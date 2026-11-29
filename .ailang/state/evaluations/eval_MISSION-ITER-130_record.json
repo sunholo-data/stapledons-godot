@@ -1,0 +1,28 @@
+{
+ "iteration": 130,
+ "judge_model": "claude-sonnet-5-5 (Agent tool)",
+ "score": 93,
+ "pass": true,
+ "parts": {"disposition": 27, "facts": 39, "mechanics": 19, "clarity": 8},
+ "blocking": [],
+ "notes": [
+  "design_docs/stapledon-mission-log.md Evaluation line and Routing evidence: 'JUDGE_TOKENS' placeholder and 'see the judge line' need this score (93, PASS) before commit.",
+  "Log 'Why this fire ran' / Ruled-out / Retro 2: the record states the lane-fallback bar as the sole cause ('the lane-fallback bar alone woke it'). It is the best-supported cause (snapshot 521892eb equals 129's and no nightly arrived) but gate-5-retro.md IDLE RECORD also bars recording while any item is 'waiting on a clock (standing rule 8)', and rows 7bc/7ay/7bb wait on the next nightly. Fix: add 'the clock-wait clause (rows waiting on the next nightly) would also have barred a record' to retro item 2, or say 'the lane-fallback bar, and possibly the nightly-wait clause'.",
+  "Retro item 2 claims 128 and 129 both 'did not record'; no ~/.ailang/state/mission-stapledon-idle-fingerprint record file exists and the 16:06Z/22:06Z IDLE control is from an earlier recorded fingerprint, so this holds, but the 'same snapshot as 129' proof rests on one .pending file plus 129's log text; acceptable."
+ ],
+ "rechecked": [
+  "origin/main 466ee85c = iteration 129 record merge (#494); clone HEAD same; ledger valid 170 rows; --open lists D-166, D-168..D-177 (11 rows)",
+  "#392 44 comments, last 2026-11-29T07:11:16Z; #474 23 and #450 28 comments, all sunholo-voight-kampff (control: group_by returned the loop author, so the listing works); no MarkEdmondson1234",
+  "idle-fingerprint.pending = 521892eb5edd... head=beb17c4 ledger=170 open=11 directives=0 inbox=0 red=0 fire=stapledon-1795973158-15876; no idle-fingerprint record file in ~/.ailang/state",
+  "slot verdicts: 04:36:08Z COMPLETED 1758 s, 11:25:33Z COMPLETED 2970 s, 11-28 16:06:39Z and 22:06:47Z IDLE 0 s (control)",
+  "gate-5-retro.md IDLE RECORD: 'Never record if ... the fire degraded (a failed probe, a controller or role fallback...)' and standing-rule-8 clock wait; gate-2-pick.md ADMISSIBILITY: harness work is escalation not a fix",
+  "ailang mission ticket open line: '15 none skill:idle-record-barred-on-degraded-no-pick-fire (stapledon,world; first 2026-11-09)'; /tmp/iter130/ticket.txt contents match the log",
+  "PR #435 OPEN draft; ailang-packages#206 OPEN; #144 OPEN draft; runtime/cache/registry/sunholo/observe only 0.1.0 (control: celestial, content_library, crew_core listed)",
+  "charter 613 -> 614; 3 STATUS stamps (130,129,128) all matching the regex; ITERATION 127 absent from charter; STATUS 127 line byte-identical to origin/main and last line of archive; archive 773 -> 775; rows 7av, 7bc present (7bd added)",
+  "log heading '## 130 — 2026-11-29 — ' present; index row 130 present; dashboard 34 lines",
+  "harness share 111-130: 20 headlines, HARNESS 111 and 114 = 2, 19 tagged (113 untagged)",
+  "secret scan: verdict=clean values=18 scanned=5 hits=0 control=ok; no 'closes/fixes #N' wording seen in the record text"
+ ],
+ "not_rechecked": ["ticket inbox id inbox_1795973433448_70efb77e delivery", "CPU load 5.65 / GPU 100 % at pick", "fast tier green on 466ee85c", "'14 occurrences' beyond the 15 listed by the ticket command (listing shows 15 now, likely counting this fire's occurrence)", "skill 14-file cmp to origin/dev", "row L4 text (not matched by grep; D-173 reading only)"],
+ "commands_run": ["git diff/show/wc/grep", "mission_decisions.sh --check/--open", "gh api issue comments", "gh pr view", "ailang mission ticket open", "ls registry", "mission_evidence_secret_scan.sh"]
+}
