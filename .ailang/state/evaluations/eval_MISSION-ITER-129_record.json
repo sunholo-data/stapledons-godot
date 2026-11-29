@@ -1,0 +1,29 @@
+{
+ "iteration": 129,
+ "judge_model": "claude-sonnet-5-5 (Agent tool)",
+ "score": 93,
+ "pass": true,
+ "parts": {"disposition": 28, "facts": 38, "mechanics": 19, "clarity": 8},
+ "blocking": [],
+ "notes": [
+  "design_docs/stapledon-mission-dashboard.md line 3: the opening paragraph is dense and jargon-heavy (row 7bc, 'stalled short lines', p99) and Mark's decisions only start at line 6. Fix: put 'Your calls, first:' (D-177, D-176) directly under the title line and move the nightly-slowdown story below it.",
+  "design_docs/stapledon-mission-log.md ~line 1141 / charter STATUS 129: 'why this fire ran' says iteration 128 did not record the fingerprint. The driver log shows 128 started on snapshot 1a977e7f and 129 on 521892eb; the two differ with all recorded fields equal, so the nightly report waking it (7az) is equally plausible. Fix: say 'cause not determined (lane fallback unrecorded, or a nightly wake)' as 128 did, instead of stating one cause.",
+  "design_docs/stapledon-mission-log.md: Evaluation line and dashboard line 30 still hold EVAL_PENDING; replace with this score before commit.",
+  "Charter/dashboard: 'load does not bring the stall back' is slightly strong: one night at higher load (9.49) is one data point, and 891c3bc0 (9.12 load, 5 stalls) is a second consistent one; wording is acceptable but could cite both."
+ ],
+ "rechecked": [
+  "header start/end 1795929326036..1795936272309 = 6946.273 s, 05:15:26Z-07:11:12Z, rc=2, 766 lines",
+  "own stall counter: ee568e96 766/5/110, c110ab62 766/5/110 (same five steps: sound-test x2, script-gate-selftest, script-gate-drill, sim-bootstrap-test), 891c3bc0 766/5/112, db394a2d 653/23/574, 42b68752 652/17/451",
+  "world-hosts-check 2.328 s wall / 2.760 CPU; rig-check-control 110.622 / 43.878; crewSkip 1.57, crewSkipUnheld 12.17 (log lines 6738-6739); sim extent 1652.33 s (c110ab62 1650.89)",
+  "load 232 samples mean 9.49 max 24.62; controls: db394a2d 4.03, 42b68752 3.96, c110ab62 6.30, 891c3bc0 9.12",
+  "log reds: ui-theme-check FAIL, basis-gate FAIL at demos/ship_finish_review.gd:74; 7ay pass lines (60/0, 58/0, 18/0, 9/0, ai-live-guard-static ok); suite-profile: ok",
+  "#392: 44 comments, last 2026-11-29T07:11:16Z; #474 22 and #450 28 comments, all by sunholo-voight-kampff (no MarkEdmondson1234 directive); PR #435 draft OPEN 2026-11-12T19:05:51Z; ailang-packages#206 OPEN 2026-11-21T11:14:33Z; #144 draft OPEN",
+  "git diff c110ab62 ee568e96 --stat: 6 files, all record files (charter, log, index, archive, dashboard, eval_MISSION-ITER-128 json)",
+  "no database.txt (control: 9 profile.tsv found); pgrep godot 0 matches (control: 82 claude pids)",
+  "charter 613 lines before and after; 3 STATUS stamps (129,128,127) matching regex; archive gained the 126 stamp (the removed line, plus a blank line); only prefix additions on 7as/7at/7ay/7ba/7bb/7bc; ledger valid 170 rows; log heading regex and index row 129 present; dashboard 33 lines",
+  "driver log: idle snapshot for stapledon-1795948611-17633 at 11:36:55 (head=beb17c4 ledger=170 open=11 directives=0 inbox=0 red=0)",
+  "secret scan: verdict=clean values=18 scanned=5 hits=0 control=ok"
+ ],
+ "not_rechecked": ["CPU load 2.95 and GPU 65% at pick (not recoverable after the fact)", "sound-test offsets 83 and 123 s in", "fast-tier green on ee568e96", "row 7m/7av/L4 parking details beyond reading D-168 and row 7av/7m headers", "byte-identity of the 126 stamp line (md5 not diffed against archive tail; the diff showed same prefix)"],
+ "commands_run": ["awk stall counter over profile.tsv x5", "awk load/sim extent", "gh issue/pr view, gh api comments", "grep on log", "git diff/show/wc", "mission_decisions.sh --check", "mission_evidence_secret_scan.sh", "pgrep/find controls"]
+}
