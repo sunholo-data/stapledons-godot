@@ -1,0 +1,35 @@
+{
+ "iteration": 128,
+ "judge_model": "claude-sonnet-5-5",
+ "score": 91,
+ "pass": true,
+ "parts": {"disposition": 28, "facts": 31, "mechanics": 25, "clarity": 7},
+ "blocking": [],
+ "notes": [
+  "FACT (non-blocking): the cut-night stall range '17-23' is wrong. Own counter: 468ceb97 19 (540 s), d2b2d125 12 (357 s), 42b68752 17 (451 s), db394a2d 23 (574 s). Range is 12-23. Change '17-23 on the four cut nights' to '12-23 on the four cut nights' in the STATUS 128 stamp (design_docs/stapledon-mission.md line 92), the dashboard line 3 ('against 17-23 on the four cut nights'), and the 7bc row tag/log if repeated.",
+  "WORDING: row 7az says 'the wake is shown' and the dashboard says 'Shown: a new nightly report wakes the loop'. The evidence is a hash change with every recorded field identical; the log entry does say 'Inferred from the hash, not from a field', but the STATUS stamp ('so the nightly report woke it') and dashboard drop that caveat. Change dashboard 'Shown:' to 'Likely shown (inferred from the changed hash; no field differs):' and the stamp 'so the nightly report woke it' to 'so the nightly report most likely woke it (inferred from the hash)'.",
+  "CLARITY: dashboard is 37 lines and dense with row numbers, SHAs and decision ids. First paragraph is fine, but 'Lanes', 'Package', and the long D-xxx list push the two things Mark needs (D-177 and the two red fixes) below the fold. Suggest moving the 'Human gates' D-177/D-176 lines and the 'Make the nightly green' action up directly under the first paragraph.",
+  "MINOR: stamp says driver skipped '16:06Z and 22:06Z' while the driver log is in local time (17:06:39, 23:06:47); the conversion (+1 h) is correct but only stated in the log entry.",
+  "Disposition: record-only, no pick, no new row is correct under D-168 B and D-177 default B; nothing in a green-ish 766-line night is routable, both reds are attended and standing. Open question D-177 is kept, the 81 s margin is honestly called thin."
+ ],
+ "rechecked": [
+  "Span/rc: header.txt rc=2, start 1795901436124 end 1795908554961 (7118.8 s wall; profile span_s 7118.572, 766 lines); 7200-7118.6 = 81 s margin: MATCH",
+  "Stalls own awk counter (level==1, 0.3<=cpu<=4, wall>5cpu+5): c110ab62 5/110 s, 891c3bc0 5/112, db394a2d 23/574, 42b68752 17/451: MATCH; cut-night range 12-23 not 17-23: MISMATCH (see notes)",
+  "world-hosts-check wall 2.4 (c110), 2.4 (891c), 9.5 (42b): MATCH; rig-check-control 108.9 s wall / 44.5 CPU (c110), 154.7 (891c), 321.1 (42b): MATCH; sim 1650.8 s: MATCH; crewSkip 1.53 s (c110), 4.08 s (42b), crew-perf FAIL line present on 42b: MATCH",
+  "Load c110ab62: mean 6.297 over 238 samples, max 19.17: MATCH (891c mean 9.12, 42b mean 3.96)",
+  "basis-gate: ship_finish_review.gd:74 failure on d00b9dc0, 518a56b3, 891c3bc0, c110ab62 (basis-gate count 2 each); 0 on 42b68752, 468ceb97, d2b2d125, db394a2d: MATCH. File last changed f4b3f307 2026-11-17 on origin/main: MATCH. ui-theme-check FAIL at the same log lines on all 8 logs: MATCH",
+  "7ay targets in c110ab62 log: ship-star-identification 60, free-nav-stop 58, ship-demo-consolidation 18, ship-live-demo 9, ai-live-guard-static ok; rig-check control make-test-red/long-reason/long-success ok: MATCH",
+  "Row 7ba: ps -p 84274 prints no process (rc 1), control ps -p $$ lists own pid; pgrep godot rc 1 (none): MATCH",
+  "No database.txt under rig-check (-maxdepth 2): none found, control header.txt finds 8; 328b01f8*.profile is an empty directory: MATCH",
+  "Driver log: idle skips 2026-11-28 17:06:39 and 23:06:47 local on 35ce1e14, snapshot 05:08:21 on 1a977e7f with identical head/ledger/open/directives/inbox/red fields: MATCH; inference status see notes",
+  "Issue #392: 43 comments, last 2026-11-28T23:29:22Z, 'c110ab62 ... 2 red: ui-theme-check basis-gate': MATCH",
+  "Mechanics: 3 STATUS stamps (128,127,126); stamp 125 once in archive as last line, 0 in charter; charter 613 lines before and after; archive 769 -> 771; new stamp matches regex; log heading '## 128 — 2026-11-29 — ' matches; ledger valid 170 rows; dashboard 37 lines; index +1 row for 128; set of row prefixes identical before/after (no row lost); only row-tag lines and the latest-iteration line changed outside stamps",
+  "Secret scan on the 5 files: verdict=clean values=18 scanned=5 hits=0 control=ok (pipe rc read empty because of tail; verdict line is clean)"
+ ],
+ "not_rechecked": [
+  "Blockers #435, ailang-packages#206, draft #144, observe 0.1.0 status (no network re-read)",
+  "Fast tier green on c110ab62, metered $0, clause map, issue #474 (21 comments) and #450 (28) counts",
+  "Whether the fingerprint hash is driven by the nightly comment (only the pinned idle-fingerprint description in an earlier log entry)"
+ ],
+ "commands_run": 14
+}
