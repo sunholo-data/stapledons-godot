@@ -1,0 +1,42 @@
+{
+  "iteration": 133,
+  "round": 1,
+  "judge_model": "sonnet (claude-sonnet-5-5)",
+  "score": 95,
+  "pass": true,
+  "parts": {
+    "disposition": 29,
+    "facts": 38,
+    "mechanics": 20,
+    "clarity": 8
+  },
+  "blocking": [],
+  "notes": [
+    "Sequencing: reply inbox_1796024274266_300ea3cb was still status=unread when checked; STATUS and row 7be say 'reply acknowledged'. Controller must acknowledge before committing (treated as sequencing, not a defect).",
+    "Log headline and Evaluation/base/EVALTOK placeholders are expected to be filled after this report.",
+    "Row 7be wording 'did not time out' and the 1 s retry rely on the fleet's payload text; the file lines 198/203 confirm the 'cannot lock ref' break and the '(ref-lock race)' note, but the 1 s sleep was not read.",
+    "Fast tier on a3447155 shows total_count 1 / success: a single check-run; the record calls it the control, which is accurate but thin evidence for the 'ci-fast' tier.",
+    "Classifying ADMIN and closing row 7be with no pick is the right call under D-168 B; the full fire was legitimately woken by inbox=1.",
+    "Headline length is long (index row truncated with ...), a clarity nit only."
+  ],
+  "remeasured": [
+    "Inbox: unread reply id/sha/signature/category match; status unread",
+    "merge-base --is-ancestor eb013cc8f: rc 0 in pin (5e4f111f5) and source clone (3f6437efa); invalid sha 0000000 errored (control)",
+    "pin-root.sh line 198 'cannot lock ref' break, line 203 '(ref-lock race)' note",
+    "Driver log 14:30:12-14:32:06: pin origin/dev 5e4f111f5, inputs changed inbox=1, skill-sync=error:git-timeout, ration gate anthropic google blocked, roles as claimed",
+    "#392: 46 comments, last 2026-11-30T05:12:31Z; #497 1 comment, #474 27 comments, all sunholo-voight-kampff, 0 MarkEdmondson1234",
+    "#435 OPEN draft 2026-11-12T19:05:51Z; ailang-packages#206 OPEN 2026-11-21T11:14:33Z; #144 OPEN draft",
+    "Ledger valid 170 rows; OPEN = D-166, D-168..D-177",
+    "origin/main a3447155 fast tier: 1 check run, success",
+    "Charter 615->615; ITERATION 130: 0 charter / 1 archive; 129: 1 archive; archive 779->781; moved line byte-identical (cmp); 3 STATUS stamps; regex matches; diff touches only stamp, 7be, latest-iteration line; 7bd and D-177 present; log pure append (0 deletions); dashboard 36 lines; index +1 row 133",
+    "Last 20 headlines 114-133: 19 ADMIN, 1 HARNESS, all tagged; no GitHub closing keyword followed by #N in the diff"
+  ],
+  "not_checked": [
+    "Skill-file 28-copy cmp claim",
+    "Load/GPU/pgrep readings (7ba) and gate-0/step-6a figures",
+    "Billing/credential statements",
+    "Secret scan and PR mechanics (not yet performed)",
+    "The 1 s sleep inside pin-root.sh retry",
+    "Fleet-side claims (judge PASS 87, test counts)"
+  ]
+}
