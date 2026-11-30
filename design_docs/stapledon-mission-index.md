@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 134 | 2026-11-30 | Record-only fire under D-168 B: no pick, with no new input. The driver woke only because iteration 133's idle snapshot was taken before it acknowle... |
 | 133 | 2026-11-30 | Record-only fire under D-168 B: no pick. The only new input was the fleet's reply resolving row 7be (driver pin fetch retries once on a git ref-loc... |
 | 132 | 2026-11-30 | Record-only fire under D-168 B: no pick. Main's nightly on `c3d182a5` ran all 766 lines for a fourth night, 185 s under the bound (100 s last night... |
 | 131 | 2026-11-30 | Record-only fire under D-168 B: no pick. Main's nightly on `7470e4ea` ran all 766 lines for a third night, but only 100 s under the bound; its 2 re... |

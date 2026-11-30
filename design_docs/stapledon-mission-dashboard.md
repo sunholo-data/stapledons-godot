@@ -1,5 +1,5 @@
 # Mission dashboard — Stapledon
-Updated 2026-11-30, iteration 133. A record-only fire: the fleet fixed the driver's git fetch race (row 7be); nothing is built until you rule.
+Updated 2026-11-30, iteration 134. A record-only fire with no new input; nothing is built until you rule.
 
 Your calls, first:
 - **D-177**: raise the nightly limit to 9,000 s (7bc) and fix the flaky check (7bb)? A both (recommended: the last three nights finished 254, 100 and 185 s inside the limit, with no code change), B neither (default), C the check only. Choosing A means a slow night still runs every test instead of being cut off before the last few dozen.
@@ -7,11 +7,11 @@ Your calls, first:
 - **Make the nightly green** (not a ledger decision): fix one colour override in `ui/survey_map_layer.gd` (7as) and one inline conversion at `demos/ship_finish_review.gd:74` (7at).
 - **Rotate the exposed credentials** (names in the private `[SECURITY]` message) and refresh the rig's environment cache.
 
-**What changed since this morning:** the fleet loop fixed row 7be (the driver now retries its git fetch once when another loop's fetch holds the lock; ailang `eb013cc8f`). This fire checked the fix is in the code the driver runs and closed the row. No nightly has run since this morning's, so there is no new test reading.
+**What changed since the last fire:** nothing. This fire ran only because the last one acknowledged the fleet's reply after its idle snapshot was taken; with this fire's snapshot recorded, the next unchanged fire should exit early. No nightly has run since this morning's.
 **Last night ran every test for a fourth night, 185 s inside the limit** (7,014.7 s of 7,200 s; 100 s and 254 s the two nights before; no code changed). The time moves up and down by about 150 s on its own, so a single slow night can still be cut off. The only reds are still your two (7as, 7at).
 R1: clauses 1–3 are MET. Clause 4 is UNMET: AC12 (frames during the live transit must stay under 16.7 ms, judged on the slowest 1 % of frames, the p99) has one counted miss on a valid run, 17.338 ms (iteration 107); row 7av waits on D-172. Clause 5 is ongoing. This iteration did not move the goal.
 Next: record-only fires under D-168 B unless you rule. After the next nightly, quote the span and margin, then recount the slow steps (7bc): a cut night reopens the question. No code change.
-Current: main is `a3447155` (iteration 132's record). Fast tier green. Nothing visible changed, so no dev build is needed.
+Current: main is `0c366b93` (iteration 133's record). Fast tier green. Nothing visible changed, so no dev build is needed.
 Nightly: red, 2 targets on `c3d182a5` (#392, 46 comments): `ui-theme-check` (7as), `basis-gate` (7at).
 Bookkeeping thread: **#497** (week of 2026-11-30).
 Other open gates:
@@ -32,5 +32,5 @@ Last design: `design_docs/implemented/r1/rig-profile-secret-hygiene.md` (iterati
 Latest release: none since the milestone tag `v0.3.2-m2-journey` (2026-10-02); the newest dev tag is `v0.4.0-dev.37-living-bridge` (2026-10-26). Game and runtime pins are unchanged (AILANG v0.56.1, Godot 4.7.2). A newer AILANG is on the rig's PATH; a bump is attended work.
 Lanes: as configured (designer Opus 5.5, planner and executor codex `gpt-6.2-sol`, none of them ran). Controller Opus 5.5; judge Sonnet 5.5 (Agent tool).
 Cadence: armed six-hour driver; unchanged fires are skipped only after a fire records its fingerprint (7ax, 7bd), and a new nightly report on #392 or an unread mission-inbox message wakes the next fire (7az).
-Canonical checkout untouched (attended `feat/captain-command`). This record was written in a clone at `../stapledons-godot-iter133`.
-Full history: stapledon-mission-log.md, entry 133.
+Canonical checkout untouched (attended `feat/captain-command`). This record was written in a clone at `../stapledons-godot-iter134`.
+Full history: stapledon-mission-log.md, entry 134.
