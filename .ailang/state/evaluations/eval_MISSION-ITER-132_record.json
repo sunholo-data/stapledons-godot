@@ -1,0 +1,50 @@
+{
+  "iteration": 132,
+  "round": 1,
+  "judge_model": "claude-sonnet-5-5 (Agent tool)",
+  "score": 95,
+  "pass": true,
+  "parts": {
+    "disposition": 29,
+    "facts": 38,
+    "mechanics": 19,
+    "clarity": 9
+  },
+  "blocking": [],
+  "notes": [
+    "Log says the 7470e4ea stall control reproduces at 109 s; my counter gives 108.7 s (rounds to 109). Fine.",
+    "The log's sweep counts (#474 3/57/18/0/0) were taken before the log append; the files now read 3/61/19/1/0. This is expected and not an error, but the counts are not reproducible after the commit.",
+    "Log headline and Progress line use 'counted valid-control MISS at 17.338' wording that is dense for Mark; the dashboard version is plainer and fine.",
+    "Retro item 3 (1 of 20 HARNESS) and the weekly-report-staleness explanation are hedged ('most likely') appropriately; I did not verify them.",
+    "The ITER-131 eval file is in git diff 7470e4ea c3d182a5 (6 files, all record files); the log says '6 record files', which matches."
+  ],
+  "remeasured": [
+    "span end_ms-start_ms = 7014.686 s, margin 185.3 s; start 03:15:30Z, end 05:12:24Z; rc=2; 766 profile lines",
+    "stall counter (own awk): tonight 5 / 110.4 s; 7470e4ea 5 / 108.7; db394a2d 653 lines 23 / 573.9; 42b68752 652 lines 17 / 451.5",
+    "the five stalled steps: sound-test 39.9 and 40.1 s, script-gate-selftest 11.0, script-gate-drill 21.7, sim-bootstrap-test 8.5",
+    "world-hosts-check 2.3 s wall/2.7 cpu; rig-check-control 116.7/47.6; crewSkip 1.57 s, crewSkipUnheld 12.10 s",
+    "sim extent 1589.4, sum 1589.4 over 5 level-1 lines by my filter (record says 1,665.0 by line sum over 10 lines, a different filter; extent matches); 7470e4ea extent 1671.55",
+    "load mean 10.48, max 35.39, 234 samples",
+    "log: ui-theme-check FAIL, basis-gate FAIL at demos/ship_finish_review.gd:74 (control 3 of 3), suite-profile ok, make-test-failed rc 2 via #392 comment",
+    "row 7ay targets: 60/0, 58/0 (216 s), 18/0, 9/0, ai-live-guard-static ok",
+    "fast tier on c3d182a5: 1 check run, success; origin/main still c3d182a5",
+    "charter: 3 STATUS stamps (132,131,130), 615 lines before and after; archive 777 to 779; STATUS 129 line byte-identical at archive end; ledger valid 170 rows",
+    "7 tagged rows: each new line = old line with one iteration-132 insertion, nothing else changed",
+    "log diff +51/-0 (pure append); dashboard 35 lines; index +1 row; heading regexes match (3 STATUS stamps match, 1 log heading)",
+    "gh: #474 CLOSED with 'continues in #497' comment (06:51:09Z), #497 OPEN created 06:50:29Z with 0 comments; pin files 497/474; #450 and #474 and #392 comments all by sunholo-voight-kampff only (no Mark directive)",
+    "rotation due: Monday 2026-11-30 07:00 CET = 06:00Z, fire at ~06:50Z, #474 created 2026-11-23; open issues = 2 (#497, #392), both referenced in record files, 0 orphans",
+    "git diff 7470e4ea c3d182a5 touches only design_docs/stapledon-mission* and the ITER-131 eval json"
+  ],
+  "not_checked": [
+    "GPU 44 % and CPU load 7.01 at pick",
+    "df 11 GiB and the disk-full controlplane tickets",
+    "pgrep godot result (row 7ba; point-in-time)",
+    "driver log pin 40f2fc8c0 and the 28 skill-file cmp",
+    "weekly report script output and the 22-entry count",
+    "inbox and ticket counts (21 tickets)",
+    "1 of 20 HARNESS share",
+    "gate 0 billing/armed state",
+    "index regeneration method",
+    "secret scan before push"
+  ]
+}
