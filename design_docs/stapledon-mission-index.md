@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 131 | 2026-11-30 | Record-only fire under D-168 B: no pick. Main's nightly on `7470e4ea` ran all 766 lines for a third night, but only 100 s under the bound; its 2 re... |
 | 130 | 2026-11-29 | Record-only fire under D-168 B with no new input: no nightly since `ee568e96`, no directive, no ledger change; it ran only because a lane fallback ... |
 | 129 | 2026-11-29 | Record-only fire under D-168 B: no pick. Main's nightly on `ee568e96` ran all 766 lines for a second night (254 s under the bound, at a higher load... |
 | 128 | 2026-11-29 | Record-only fire under D-168 B: no pick. Main's nightly on `c110ab62` ran all 766 lines for the first time since 2026-11-26 (81 s under the bound);... |
