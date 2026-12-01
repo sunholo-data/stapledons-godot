@@ -85,10 +85,10 @@
         "loc": 7
       },
       "status": "planned",
-      "passes": null,
+      "passes": false,
       "started": null,
       "completed": null,
-      "notes": null
+      "notes": "A1 RED/GREEN in M1-A1-red.log and M1-A1-green.log. A2 in M1-A2-red.log and M1-A2-green.log. The replay matches the denied-load baseline in M1-A2-sandbox-base.log and M1-sandbox-load.log. Qualified A2 pending."
     },
     {
       "id": "M2",
