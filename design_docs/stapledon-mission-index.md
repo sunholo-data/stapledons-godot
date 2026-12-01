@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 137 | 2026-12-01 | Rows 7bc and 7bb LANDED under D-177 A (PR #503): the nightly `rig/full` watchdog defaults to 9,000 s, and `top-target-j2` pairs its two children at... |
 | 136 | 2026-12-01 | Record-only fire under D-168 B: no pick. Main's nightly on `533a9f67` ran all 766 lines in 6,946.1 s, 253.9 s under the 7,200 s bound, on a quiet h... |
 | 135 | 2026-12-01 | Record-only fire under D-168 B: no pick. Main's nightly on `4c9d0b82` was cut at the 7,200 s bound after four full nights (734 of 766 lines), and n... |
 | 134 | 2026-11-30 | Record-only fire under D-168 B: no pick, with no new input. The driver woke only because iteration 133's idle snapshot was taken before it acknowle... |
