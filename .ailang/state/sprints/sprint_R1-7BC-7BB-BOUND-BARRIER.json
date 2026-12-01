@@ -1,9 +1,9 @@
 {
   "id": "R1-7BC-7BB-BOUND-BARRIER",
-  "status": "evaluated-pass",
+  "status": "landed",
   "notes": "Mark's D-177 A authorizes both fixes as one tooling row. The approved revision 3 governs M2. The planner found four additional keep-going expectations on the base that inherit the rig default. Their literal updates are included in M1 because A1 scans all tools and A2 invokes that fixture. Record execution evidence for A1–A8, the controller's out-of-sandbox rerun, and A9 on the PR. D-178 is outside this sprint and non-blocking.",
-  "design_doc": "design_docs/planned/r1/rig-7bc-7bb-bound-and-barrier.md",
-  "sprint_plan": "design_docs/planned/r1/rig-7bc-7bb-bound-and-barrier-sprint.md",
+  "design_doc": "design_docs/implemented/r1/rig-7bc-7bb-bound-and-barrier.md",
+  "sprint_plan": "design_docs/implemented/r1/rig-7bc-7bb-bound-and-barrier-sprint.md",
   "iteration": 137,
   "velocity": {
     "estimated_total_loc": 35,

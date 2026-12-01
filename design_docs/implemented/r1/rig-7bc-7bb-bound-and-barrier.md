@@ -1,6 +1,6 @@
 # Rows 7bc+7bb: raise the rig/full bound to 9,000 s and replace top-target-j2's overlap with a barrier (D-177, answer A)
 
-**Status:** Planned (designer note, mission iteration 137, revision 3, 2026-12-01, at HEAD `ee8e207d`). No code has landed; awaiting the sprint plan.
+**Status:** Implemented (mission iteration 137, 2026-12-01): PR #503, merge `02ca8983`; fast tier green on the PR head `05fc0916`; judge Sonnet 5.5 88 PASS (`.ailang/state/evaluations/eval_R1-7BC-7BB-BOUND-BARRIER_round_1_sonnet.json`). Designed at `ee8e207d` (revision 3).
 **Release:** r1. **Milestone:** none (merge tooling; charter rows 7bc and 7bb, ruled as **one tooling row**).
 **Priority:** P1. Three nights running, `rig/full` was cut at 7,200 s with targets unrun (D-177), and the same red nights carry a flaky control that blocks the merge gate's `make test`.
 **Implements:** ledger [D-177](../../stapledon-mission.md) answer **A**, verbatim: *"raise RIG_TEST_S from 7,200 to 9,000 s (row 7bc) and replace top-target-j2's overlap timing with a barrier (row 7bb), ahead of D-168 B, as one tooling row (fast tier, independent judge, D-166 C applies)"* (Mark, attended 2026-12-01). Charter rows [7bc](../../stapledon-mission.md) and [7bb](../../stapledon-mission.md).
