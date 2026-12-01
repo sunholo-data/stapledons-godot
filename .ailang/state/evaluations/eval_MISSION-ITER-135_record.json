@@ -1,0 +1,33 @@
+{
+ "iteration": 135,
+ "evaluator": "claude-sonnet (Agent tool)",
+ "round": 1,
+ "score": 93,
+ "pass": true,
+ "breakdown": {"disposition": 27, "facts": 38, "mechanics": 19, "clarity": 9},
+ "blocking": [],
+ "notes": [
+  "The causal wording is stronger than the evidence. 'Load alone can cut a night' and 'not by the stall' rest on one night: mean load 24.77 vs 10.48 and sim +377 s. That is a correlation with the stall ruled out, not a demonstrated cause; the record does concede that the cause of the load is unidentified.",
+  "'Load alone' is a hypothesis. Other growth is not excluded: worlds-leak +35.8 s and rig-check-control 140.8 s vs 116.7 s were quoted in the record, but no per-target load normalisation was done.",
+  "The raw db394a2d profile directory is empty on this machine (cleaned), so that control (653/23/574) could not be re-measured. It is quoted from earlier records.",
+  "Log line quoted '4 of its cases' for playthrough-negative: confirmed, 4 case lines (unknown_station, unfocused, unscripted, missing_return) vs 6 on c3d182a5. The ledger/stamp mechanics are clean."
+ ],
+ "rechecked": [
+  "span 7199.9 s (header end_ms-start_ms), rc=143, 734 lines vs 766, 21:30:29Z-23:30:29Z: match",
+  "14 missing targets: exact list match, basis-gate included; playthrough-negative 1 profiled line vs 2: match",
+  "stalls tonight 4 / 99.95 s (sound-test x2, script-gate-drill, sim-bootstrap-test); c3d182a5 766/5/110.4; 7470e4ea 766/5/108.7; 42b68752 652/17/451.5 (record says 652); db394a2d not measurable",
+  "load: tonight mean 24.77 n=240 max 74.76; c3d182a5 10.48/35.39; 7470e4ea 5.51/20.74; 42b68752 3.96/11.29: match",
+  "sim extent 1966.2 vs 1589.4 (+376.8); line sums 2051.8-ish by extent method gives 1966.15 for sim lines of 5 in my column-6 count (record's 2,051.8 / 10 lines uses a different grouping, not reproduced); c3d182a5 1589.36",
+  "probes: world-hosts-check 2.612 s wall/3.061 CPU; rig-check-control 140.753/65.247; crewSkip 1.66 s, crewSkipUnheld 13.69 s; suite-profile ok; ui-theme-check FAIL; 7ay counts 60/0, 58/0, 18/0, 9/0, ai-live-guard-static ok: match",
+  "git diff --stat c3d182a5 4c9d0b82: 8 record files: match",
+  "#392 47 comments, newest 2026-11-30T23:30:36Z, 4c9d0b82, 2 red ui-theme-check playthrough-negative; #497 4 and #474 27, all by sunholo-voight-kampff: match",
+  "PR #435 OPEN draft; ailang-packages#206 OPEN; #144 OPEN draft; observe 0.1.0 only in both caches: match",
+  "ledger check valid 170 rows; charter 615->615; archive 783->785; three STATUS stamps 135/134/133; ITERATION 132 count 0 charter / 1 archive and byte-identical to origin's line; latest-iteration line 135; six row tags; dashboard 35 lines; index +1 row; no closing keyword + #N in the new text"
+ ],
+ "not_rechecked": [
+  "db394a2d 653/23/574 control (profile dir empty)",
+  "record's sim line-sum 2,051.8 / 1,665.0 (10 lines): my grouping gave 5 lines, 1966.15 / 1589.36; the extent figures match",
+  "OPEN list D-166, D-168..D-177 (only the count of valid rows checked)",
+  "regex check of the stamp/heading format beyond visual inspection; the secret scan"
+ ]
+}
