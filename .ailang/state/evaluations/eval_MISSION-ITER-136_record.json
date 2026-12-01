@@ -1,0 +1,25 @@
+{
+ "iteration": 136,
+ "evaluator": "claude-sonnet (Agent tool)",
+ "round": 1,
+ "score": 93,
+ "pass": true,
+ "breakdown": {"disposition": 28, "facts": 37, "mechanics": 20, "clarity": 8},
+ "blocking": [],
+ "notes": [
+  "Span 6946.09 s (end_ms-start_ms), margin 253.9 s, header rc=2, 03:15:29Z-05:11:15Z, 766 profile lines: matches record. Comparison: 4c9d0b82 span 7199.9 s rc=143 734 lines; c3d182a5 span 7014.7 s rc=2 766 lines.",
+  "Stalled lines (col5=1, 0.3<=cpu<=4, wall>5cpu+5): tonight 5 / 109.6 s (sound-test x2, script-gate-selftest, script-gate-drill, sim-bootstrap-test: exactly the record's list); 4c9d0b82 4 / 99.95 s; c3d182a5 5 / 110.4 s. All match.",
+  "Load: tonight mean 7.989 max 35.05 n=232; 4c9d0b82 mean 24.77 max 74.76 n=240; c3d182a5 mean 10.48 max 35.39 n=234. Match.",
+  "sim extent: 1670.9 s tonight, 1589.4 s c3d182a5, 1966.2 s 4c9d0b82 (5 sim lines each). Match.",
+  "Log probes: world-hosts-check 2.356 s wall at 2.813 s CPU (record 2.4/2.8); rig-check-control 105.8 s at 41.3 s; crewSkip 1.52 s, crewSkipUnheld 11.88 s; suite-profile ok (log 7135); ui-theme-check FAIL (1710); basis-gate FAIL with demos/ship_finish_review.gd:74 and control 3 of 3 (8784-8785, as cited); 7ay 60/0, 58/0, 18/0, 9/0 and ai-live-guard-static ok; playthrough-negative 6 passed 0 failures (8415).",
+  "7ba: pgrep -x godot empty (rc 1); pgrep -fl godot gives one Python http.server pid 60908, lstart 08:20:04 local CET; pgrep -f claude returns pids (control). Attribution holds. Small slip: record says the server started 'three hours after the night ended'; 08:20 CET = 07:20Z is about 2.1 h after 05:11Z. Not relied on.",
+  "git diff --stat 4c9d0b82 533a9f67: 6 files, all record files (eval json, dashboard, index, log, archive, charter): 'iteration 135's record (6 record files)' correct.",
+  "GitHub: #392 48 comments, newest 2026-12-01T05:11:19Z on 533a9f67, 2 red: ui-theme-check basis-gate; #497 6 comments and #474 27 comments, all from sunholo-voight-kampff, none from MarkEdmondson1234 (#474 state CLOSED, the record does not claim otherwise). #435 OPEN draft, ailang-packages#206 OPEN, #144 OPEN draft.",
+  "Mechanics: charter 615 lines (origin 615); exactly 3 '^## STATUS 2026' stamps (136/135/134); 133 stamp present once at archive end and byte-identical to origin's line; archive 785 -> 787; six rows each equal origin's row after stripping one leading [iteration 136: ...] tag (7ay uses the [NOT SEEN iteration 136: ...] form, also identical after strip); ledger valid 170 rows; dashboard 36 lines; index +1 row (136); stamp and log heading regexes match (log heading count 1); no closing-keyword+#N in added text, control 'closes #12' matched.",
+  "Causal language is hedged this time: 'consistent with', 'proves no cause', 'two nights cannot prove a cause'. I note three full nights at load 5.5, 8.0, 10.5 and one cut night at 24.8, so the association is still n=1 for the cut case; the record says so. Dashboard 'fits last fire's reading; two nights do not prove the cause' is supported.",
+  "Disposition: record-only under D-168 B with no routable UNMET-clause row (clause 4 waits on D-172) is defensible, and the new data is correctly routed to the open D-177 without a new decision. Small deduction: the 'For Mark, first' item (1) leans on D-177 with 'margin under 5% even on a quiet night' (253.9/7200 = 3.5%): true, but 7,014 and 7,099 earlier full nights had 100-185 s margin, so the margin is not new information.",
+  "Clarity: the STATUS stamp is a very long single line (as is the convention); dashboard is plain-language and accurate."
+ ],
+ "rechecked": ["span/margin/rc/clock times/line counts x3 runs", "stalled-line count and sum x3", "load mean/max/n x3", "sim extent x2 (plus cut night)", "log probe values and reds", "7ba pgrep with control and ps lstart", "git diff --stat 4c9d0b82 533a9f67", "#392/#497/#474 comment counts, authors, newest #392 comment", "blocker states #435/#206/#144", "charter line count, stamps, archive rotation, six-row tag-only diff, ledger check, dashboard length, index, regexes, closing-keyword grep with control"],
+ "not_rechecked": ["driver pin/skill-file cmp claims, inbox contents, Go-cache 46 GB notice, GPU utilisation samples (not available to me)", "'0 of 20 HARNESS' headline share in the retro", "mission_evidence_secret_scan (post-push step)"]
+}
