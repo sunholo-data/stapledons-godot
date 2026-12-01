@@ -135,10 +135,10 @@
         "loc": 28
       },
       "status": "planned",
-      "passes": null,
+      "passes": false,
       "started": null,
       "completed": null,
-      "notes": null
+      "notes": "A1/A2 in M2-A1.log and M2-A2.log. A2 matches the sandbox base failures. A3, A6 and A8 in M2-A3.log, M2-A6.log, M2-A6-trace.log and M2-A8.log. A7 in M2-A7-unset.log, M2-A7-delay.log and M2-A7-overlap.log. A4/A5 with controller, A9 in PR CI."
     }
   ]
 }

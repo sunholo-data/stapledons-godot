@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **D-177 A** raises the nightly `rig/full` watchdog from 7,200 s to 9,000 s (row 7bc). The `top-target-j2` profiler check now uses a bounded pairing barrier, with delayed and serial controls (row 7bb).
+
 ### r1-7aw-rig-profile-secret-hygiene
 
 #### Fixed
