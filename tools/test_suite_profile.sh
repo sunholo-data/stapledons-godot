@@ -72,11 +72,37 @@ check_case() (
       run -- all
       row child | awk -F '\t' 'END {exit !($5==2 && $6=="child" && $7=="all")}' ;;
     top-target-j2)
-      printf 'all: p q\np q:\n\t@$(MAKE) child-$@\nchild-p child-q:\n\t@sleep 0.1\n' > Makefile
-      run --jobs 2 -- all
+      rm -f "$D"/child-p.started "$D"/child-q.started "$D"/child-p.paired "$D"/child-q.paired
+      printf '%s\n' \
+        '# barrier.sh ME OTHER DIR DELAY' \
+        '# DELAY=0: publish own marker, then wait for the sibling against a 15 s wall-clock deadline.' \
+        '# DELAY>0 (the drilled child): wait for the sibling marker at the same deadline, then sleep' \
+        '# DELAY (go late on purpose), then publish; either way pair iff the sibling marker appeared.' \
+        'me=$1; other=$2; d=$3; delay=$4; t0=$(date +%s)' \
+        'if [ "$delay" -gt 0 ] 2>/dev/null; then' \
+        '  while [ ! -e "$d/$other.started" ] && [ $(( $(date +%s) - t0 )) -lt 15 ]; do sleep 0.1; done' \
+        '  sleep "$delay"; : > "$d/$me.started"' \
+        'else' \
+        '  : > "$d/$me.started"' \
+        '  while [ ! -e "$d/$other.started" ] && [ $(( $(date +%s) - t0 )) -lt 15 ]; do sleep 0.1; done' \
+        'fi' \
+        'waited=$(( $(date +%s) - t0 ))' \
+        'if [ -e "$d/$other.started" ]; then printf "1 %s\n" "$waited"; else printf "0 %s\n" "$waited"; fi > "$d/$me.paired"' \
+        'exit 0' > "$D/barrier.sh"
+      printf 'all: p q\np q:\n\t@$(MAKE) child-$@\nchild-p:\n\t@sh %s/barrier.sh child-p child-q %s 0\n\t@sleep 0.1\nchild-q:\n\t@sh %s/barrier.sh child-q child-p %s %s\n\t@sleep 0.1\n' "$D" "$D" "$D" "$D" "${J2_DRILL_DELAY_S:-0}" > Makefile
+      run --jobs "${J2_JOBS:-2}" -- all
       row child-p | awk -F '\t' 'END {exit !($7=="p")}'
       row child-q | awk -F '\t' 'END {exit !($7=="q")}'
-      awk -F '\t' '$6=="child-p" {s=$1;e=$2} $6=="child-q" {q=$1;r=$2} END {exit !(s<r && q<e)}' "$D/out/profile.tsv" ;;
+      if [ "${J2_DRILL_DELAY_S:-0}" != 0 ] || [ "${J2_JOBS:-2}" != 2 ]; then
+        cat "$D"/child-p.paired "$D"/child-q.paired
+      fi
+      [ -f "$D/child-p.paired" ]
+      [ -f "$D/child-q.paired" ]
+      [ "$(cut -d' ' -f1 "$D"/child-p.paired)" = 1 ]
+      [ "$(cut -d' ' -f1 "$D"/child-q.paired)" = 1 ]
+      if [ "${J2_DRILL_DELAY_S:-0}" -ge 4 ] 2>/dev/null; then
+        [ "$(cut -d' ' -f2 "$D"/child-p.paired)" -ge 2 ]
+      fi ;;
     caller-top-poison)
       printf 'all:\n\t@true\n' > Makefile
       SUITE_TOP_TARGET=x; export SUITE_TOP_TARGET

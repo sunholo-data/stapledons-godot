@@ -1,0 +1,144 @@
+{
+  "id": "R1-7BC-7BB-BOUND-BARRIER",
+  "status": "evaluated-pass",
+  "notes": "Mark's D-177 A authorizes both fixes as one tooling row. The approved revision 3 governs M2. The planner found four additional keep-going expectations on the base that inherit the rig default. Their literal updates are included in M1 because A1 scans all tools and A2 invokes that fixture. Record execution evidence for A1–A8, the controller's out-of-sandbox rerun, and A9 on the PR. D-178 is outside this sprint and non-blocking.",
+  "design_doc": "design_docs/planned/r1/rig-7bc-7bb-bound-and-barrier.md",
+  "sprint_plan": "design_docs/planned/r1/rig-7bc-7bb-bound-and-barrier-sprint.md",
+  "iteration": 137,
+  "velocity": {
+    "estimated_total_loc": 35,
+    "estimated_minutes": 240,
+    "estimated_days": 1
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": null,
+      "action": "none",
+      "reason": "Reuses the POSIX rig control and its keep-going fixture to check the default and override."
+    },
+    {
+      "milestone": "M2",
+      "package": null,
+      "action": "none",
+      "reason": "Reuses the POSIX suite-profile harness, fixture runner, and timed recipe wrapper."
+    }
+  ],
+  "baseline": {
+    "commit": "ee8e207d",
+    "environment": "Controller out-of-sandbox baseline at untouched origin/main before routing. Planner inspected dd58a97d on sprint/r1-7bc-7bb-iter137 and verified the in-scope tool and gate sources match the base. GNU Make 3.81 and 4.4.1 are available in the planning environment.",
+    "gates": [
+      {
+        "command": "make rig-check-control",
+        "label": "PASS",
+        "rc": 0,
+        "output": "rig-check control: 27 cases, 0 failures",
+        "note": "Controller measured 157 s."
+      },
+      {
+        "command": "sh tools/test_suite_profile.sh",
+        "label": "PASS (NESTED)",
+        "rc": 0,
+        "output": "rig-check control suite-profile: ok",
+        "note": "Observed by the controller inside make rig-check-control."
+      },
+      {
+        "command": "sed -n '26p' tools/rig_check.sh; git grep -n 'bound 7200s' -- tools | wc -l",
+        "label": "RED (A1 PASS CONDITION)",
+        "rc": 0,
+        "output": "Line 26 still has TEST_S=${RIG_TEST_S:-7200}; count is 6.",
+        "note": "Planner observed two matches in test_rig_check.sh and four in test_rig_keep_going.sh. The command prints evidence and the acceptance condition determines RED."
+      }
+    ]
+  },
+  "features": [
+    {
+      "id": "M1",
+      "title": "Row 7bc · Raise the rig/full watchdog to 9,000 s",
+      "description": "Update the default and D-177 A comment. Move the two named rig-check pins and the four measured keep-going pins that inherit the default. Preserve the explicit 60 s watchdog-override.",
+      "owner": "executor",
+      "dependencies": [],
+      "files": [
+        "tools/rig_check.sh",
+        "tools/test_rig_check.sh",
+        "tools/test_rig_keep_going.sh"
+      ],
+      "test_first": [
+        "Run A1 before edits and record the old default and six stale pins.",
+        "Change only rig_check.sh:26. Run make rig-check-control and record the RED bound mismatches before updating fixtures. Require watchdog-override to continue passing on a qualified host.",
+        "Update the six literal fixture expectations. Rerun A1 and make rig-check-control GREEN."
+      ],
+      "acceptance_criteria": [
+        "A1",
+        "A2"
+      ],
+      "commands": [
+        "sed -n '26p' tools/rig_check.sh; git grep -n 'bound 7200s' -- tools | wc -l",
+        "make rig-check-control"
+      ],
+      "expected_reading": "A1 shows TEST_S=${RIG_TEST_S:-9000} with D-177 A and count 0. A2 exits 0 on the qualified host, with 27 cases and 0 failures on the controller's setup. The watchdog-override, profile-red, caller-poison and keep-going cases are ok.",
+      "mutations": [
+        "The default-only step with the old fixture expectations must fail A2 on the bound text."
+      ],
+      "estimate": {
+        "minutes": 60,
+        "loc": 7
+      },
+      "status": "planned",
+      "passes": true,
+      "started": null,
+      "completed": null,
+      "notes": "A1 RED/GREEN in M1-A1-red.log and M1-A1-green.log. A2 in M1-A2-red.log and M1-A2-green.log. The replay matches the denied-load baseline in M1-A2-sandbox-base.log and M1-sandbox-load.log. Qualified A2 pending. Controller re-run outside the sandbox, 2026-12-01: A1 0 stale pins; make rig-check-control 27/0 at the M1 commit c3ccdb3c and on the combined change."
+    },
+    {
+      "id": "M2",
+      "title": "Row 7bb · Replace top-target-j2 timing overlap with a barrier",
+      "description": "Use revision 3's stale-file guard, literal helper and fixture, delay and jobs knobs, kept attribution checks, and paired-file assertions. Add one Unreleased entry naming D-177 A and both rows.",
+      "owner": "executor",
+      "dependencies": [
+        "M1"
+      ],
+      "files": [
+        "tools/test_suite_profile.sh",
+        "CHANGELOG.md"
+      ],
+      "test_first": [
+        "Before editing the live case, use the exact A7 fixture and old overlap awk in scratch. Run the knob-unset command GREEN and J2_DRILL_DELAY_S=4 sh tools/test_suite_profile.sh top-target-j2 RED.",
+        "Implement the revision 3 barrier, then rerun the same delay-4 command GREEN (A6). Require the paired trace and child-p waited >= 2.",
+        "Run the jobs-1 negative control A8. Add the Unreleased entry and run A3–A5 plus the final A1–A2 replay. A9 runs in PR CI."
+      ],
+      "acceptance_criteria": [
+        "A3",
+        "A4",
+        "A5",
+        "A6",
+        "A7",
+        "A8",
+        "A9"
+      ],
+      "commands": [
+        "A3: sh tools/test_suite_profile.sh",
+        "A4: run the bounded 100-run idle loop in the sprint plan.",
+        "A5: run the 30-run, eight-worker load loop in the sprint plan.",
+        "A6: J2_DRILL_DELAY_S=4 sh tools/test_suite_profile.sh top-target-j2",
+        "A7: in the scratch mutant run sh tools/test_suite_profile.sh top-target-j2 with J2_DRILL_DELAY_S unset, then again with J2_DRILL_DELAY_S=4.",
+        "A8: J2_JOBS=1 sh tools/test_suite_profile.sh top-target-j2; echo rc=$?",
+        "A9 (GitHub PR CI): make ci-fast"
+      ],
+      "expected_reading": "A3 rc 0 with 0 failures. A4 100/100. A5 30/30. A6 rc 0 on an idle host, each child paired and child-p waited >= 2 for each make. A7 unset rc 0 and delay 4 rc nonzero on the old overlap assertion. A8 harness rc nonzero with child-p 0 15. A9 green on the PR.",
+      "mutations": [
+        "A7 uses the exact single-quoted fixture writer from revision 3 and the original overlap awk in a fresh scratch tools copy.",
+        "A8 forces serial make with J2_JOBS=1 through the existing submake layer."
+      ],
+      "estimate": {
+        "minutes": 180,
+        "loc": 28
+      },
+      "status": "planned",
+      "passes": true,
+      "started": null,
+      "completed": null,
+      "notes": "A1/A2 in M2-A1.log and M2-A2.log. A2 matches the sandbox base failures. A3, A6 and A8 in M2-A3.log, M2-A6.log, M2-A6-trace.log and M2-A8.log. A7 in M2-A7-unset.log, M2-A7-delay.log and M2-A7-overlap.log. A4/A5 with controller, A9 in PR CI. Controller re-run outside the sandbox, 2026-12-01: A3 44/0, A6 drill rc 0, A8 serial rc 1 (child-p 0 15), A7 mutant rc 0 unset / rc 1 at 4 s, A4 100/100, A5 30/30 under 8 load workers. Judge Sonnet 5.5 88 PASS (eval_R1-7BC-7BB-BOUND-BARRIER_round_1_sonnet.json); surviving mutant: a barrier that always writes 1 (non-blocking follow-up)."
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+"sprint_id":"R1-7BC-7BB-BOUND-BARRIER","round":1,"evaluator":"claude-sonnet-5-5","head":"6273a29a","score":88,"pass":true,
+"criteria":{"tests_pass":20,"lint_clean":9,"acceptance_criteria":26,"code_quality":11,"documentation":13,"design_fidelity":9},
+"scope":"Only tools/rig_check.sh, test_rig_check.sh, test_rig_keep_going.sh, test_suite_profile.sh, CHANGELOG.md, sprint JSON and design docs changed. The RIG_TEST_S=60 watchdog-override case is untouched (no diff hunk). Nothing beyond D-177's two items.",
+"commands":[
+{"cmd":"sed -n 26p tools/rig_check.sh; git grep -c 'bound 7200s' tools","rc":0,"last":"TEST_S=${RIG_TEST_S:-9000} ...; 0 remaining 'bound 7200s'"},
+{"cmd":"sh tools/test_suite_profile.sh","rc":0,"last":"suite-profile control: 44 cases, 0 failures"},
+{"cmd":"J2_DRILL_DELAY_S=4 sh tools/test_suite_profile.sh top-target-j2","rc":0,"last":"2 cases, 0 failures"},
+{"cmd":"J2_JOBS=1 sh tools/test_suite_profile.sh top-target-j2","rc":1,"last":"FAIL (child pairing 0 15) 2 cases, 1 failures (expected failure)"},
+{"cmd":"make rig-check-control","rc":0,"last":"rig-check control: 27 cases, 0 failures"}],
+"bound_coverage":"git grep 7200 in tools/ and mk/ finds only unrelated data (ring_golden.gd, worlds_mockup.gd, catalogue fixtures) and the explanatory comment on rig_check.sh:26. All tests of the default were updated to 9000s. rig_nightly.sh and the plist read no RIG_TEST_S and need no change. The eval-window overlap is correctly disclosed and non-blocking (D-178). check_case runs under set -e (line 58), so mid-case asserts count.",
+"mutants":[
+{"mutant":"barrier deadline 0","default":"survives (rc 0)","drill":"caught (rc 1)","serial":"fails as expected"},
+{"mutant":"always write '1 waited'","default":"survives","drill":"survives","serial":"survives (the J2_JOBS=1 control no longer fails)"},
+{"mutant":"drop stale-marker rm -f","default":"survives","drill":"survives","serial":"still fails (right)","note":"equivalent: $D is a fresh per-case dir"},
+{"mutant":"drop child-p waited>=2 check","default":"survives","drill":"survives","note":"deadline0 mutant is caught by the drill's pairing assert, so waited>=2 is partly redundant"},
+{"mutant":"waited>=2 gated off (-ge 99)","default":"survives","drill":"survives"}],
+"surviving_mutants":["always-write-1 (survives all three modes)","deadline-0 under the default run only (caught by the drill)","stale-marker rm and the waited>=2 check (equivalent or redundant)"],
+"findings":[
+{"severity":"non-blocking","text":"The always-write-1 mutant survives every mode: the barrier's own verdict is trusted, and the harness has no independent oracle such as a timestamp overlap. Better than the old flaky timestamp check, but a weaker guard against a broken barrier."},
+{"severity":"non-blocking","text":"The default run (no drill) does not catch a barrier that never waits; only the drill does. The drill is not part of make test unless the A3 loop runs it."},
+{"severity":"non-blocking","text":"Eval-window overlap from the 9,000 s bound is disclosed as the open ledger question D-178, correctly not blocking."},
+{"severity":"non-blocking","text":"Honesty: the doc states the flake did not reproduce (V11: 270/270 pass per case) and that the drill is a stand-in. The 4 s drill is a fair simulation of a late sibling. Accurate."}],
+"blocking":"none"
+}

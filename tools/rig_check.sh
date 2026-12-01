@@ -23,7 +23,7 @@
 # make), gmake-missing (the profiler on the system make).
 set -eu
 REPO=sunholo-data/stapledons-godot
-TEST_S=${RIG_TEST_S:-7200}   # make test is 66-90 min on the Studio; D-126 C (Mark, 2026-10-28)
+TEST_S=${RIG_TEST_S:-9000}   # make test is 66-90 min on the Studio; D-126 C 7,200 (2026-10-28); D-177 A 9,000 (Mark, 2026-12-01)
 GOLDEN_S=${RIG_GOLDEN_S:-1800}
 GOLDEN_SETUP="deps starmap-assets planet-assets import"   # 7af: what make golden read from make test; import last
 SETUP_S=${RIG_SETUP_S:-600}                               # per target; slowest measured 9 s

@@ -88,7 +88,7 @@ for REAL_MAKE in $makes; do
   grep -qx 'rig-check: failed targets (2): alpha-check gamma-check' "$T/out" || why="$why; stdout list"
   test "$(grep -c '^beta: 3 passed, 0 failures$' "$L")" = 1 || why="$why; beta-ok did not run (no keep-going)"
   test "$(cut -d' ' -f1 "$STUB_POSTS" | tr '\n' ' ')" = 'pending failure ' || why="$why; posts"
-  grep -Eqx 'failure [0-9]+ 01234567: make test failed \(rc 2; bound 7200s\); 2 red: alpha-check gamma-check( \(log: .*\))?' "$STUB_POSTS" || why="$why; description"
+  grep -Eqx 'failure [0-9]+ 01234567: make test failed \(rc 2; bound 9000s\); 2 red: alpha-check gamma-check( \(log: .*\))?' "$STUB_POSTS" || why="$why; description"
   if [ -z "$why" ]; then ok two-red; else no two-red "$why"; fi
   # golden-log-kept: a later --golden-only run on the same commit writes its own log; the rig/full log survives.
   cksum < "$L" > "$T/before"; rig green two-$V --golden-only; why=
@@ -109,14 +109,14 @@ for REAL_MAKE in $makes; do
   test "$(sed -n 's/^rig-check: failed targets (12): //p' "$T/out" | wc -w | tr -d ' ')" = 12 || why="$why; stdout list"
   d=$(sed -n 's/^failure \([0-9]*\) .*/\1/p' "$STUB_POSTS")
   test -n "$d" && test "$d" -le 140 || why="$why; description length ${d:-none}"
-  grep -Eq '^failure [0-9]+ 01234567: make test failed \(rc 2; bound 7200s\); 12 red: a-rather-long-failing-target-1 .* \+[0-9]+ more$' "$STUB_POSTS" || why="$why; description"
+  grep -Eq '^failure [0-9]+ 01234567: make test failed \(rc 2; bound 9000s\); 12 red: a-rather-long-failing-target-1 .* \+[0-9]+ more$' "$STUB_POSTS" || why="$why; description"
   if [ -z "$why" ]; then ok many-red; else no many-red "$why"; fi
   # hundred-red: 120 reds; the reason plus "01234567: " fits 140 exactly as written, with n1 and +119 more.
   rig hundred hundred-$V; why=; r=$(reason)
   test "$rc" = 1 || why="rc $rc"
   test -n "$r" || why="$why; no FAIL line"   # positive control: the reason capture is live
   test $((${#r} + 10)) -le 140 || why="$why; reason $((${#r} + 10)) characters"
-  test "$r" = "make test failed (rc 2; bound 7200s); 120 red: $n1 +119 more" || why="$why; reason [$r]"
+  test "$r" = "make test failed (rc 2; bound 9000s); 120 red: $n1 +119 more" || why="$why; reason [$r]"
   test "$(sed -n 's/^rig-check: failed targets (120): //p' "$T/out" | wc -w | tr -d ' ')" = 120 || why="$why; stdout list"
   if [ -z "$why" ]; then ok hundred-red; else no hundred-red "$why"; fi
   # longname-red: the first name is longer than the budget: its first 74 characters, "...", +1 more (140 in all).
@@ -124,7 +124,7 @@ for REAL_MAKE in $makes; do
   test "$rc" = 1 || why="rc $rc"
   test -n "$r" || why="$why; no FAIL line"
   test $((${#r} + 10)) -le 140 || why="$why; reason $((${#r} + 10)) characters"
-  test "$r" = "make test failed (rc 2; bound 7200s); 2 red: $(printf %s "$ln" | cut -c1-74)... +1 more" || why="$why; reason [$r]"
+  test "$r" = "make test failed (rc 2; bound 9000s); 2 red: $(printf %s "$ln" | cut -c1-74)... +1 more" || why="$why; reason [$r]"
   grep -qx "rig-check: failed targets (2): $ln b-red" "$T/out" || why="$why; stdout list"
   if [ -z "$why" ]; then ok longname-red; else no longname-red "$why"; fi
   # nightly-two-red: the issue body names both targets and carries both top-level error lines.
