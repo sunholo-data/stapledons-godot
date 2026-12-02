@@ -1,0 +1,46 @@
+{
+ "sprint_id": "R1-7AV-PUBLISH-PIN", "round": 1, "evaluator": "claude-sonnet via Agent tool",
+ "score": 88, "verdict": "PASS",
+ "rubric": {
+  "tests_pass": {"points": 20, "max": 20, "reason": "Re-measured outside the sandbox on v0.56.1: social 146/146, inline 8 pass/5 skip, crew 224/224, old 0.6.0 vs candidate named outcomes equal (224 each), all four game determinism targets rc 0 with pass lines."},
+  "lint_clean": {"points": 10, "max": 10, "reason": "check --package: 18 files (social) and 28 files (crew) all passed; pkg quality 'no gates' on both; 0 refuted under v0.56.1."},
+  "acceptance_criteria": {"points": 28, "max": 30, "reason": "M1/M2-scope ACs (AC1-AC5, AC11) all re-measured PASS. AC3's network overlap check is pending controller evidence. AC6-AC10 are later milestones. Two points held back because the release the ACs lead to cannot be published (Part 2)."},
+  "code_quality": {"points": 15, "max": 15, "reason": "Crew diff is exactly the two cohorts.ail lines, the manifest fields and the changelog stanza, plus the lock. No stray edits."},
+  "documentation": {"points": 12, "max": 15, "reason": "CHANGELOG stanza verbatim and release kind fix are correct. The executor summary is accurate. The sprint JSON milestone fields were not independently audited (UNMEASURED)."},
+  "design_fidelity": {"points": 3, "max": 10, "reason": "Candidate matches the design byte for byte and digest for digest, but the design's premise that the live validator would accept crew 0.6.1 does not hold (Part 2), so the end-to-end design is not deliverable as written."}
+ },
+ "acceptance": {
+  "AC1": {"status": "PASS", "evidence": "probe_at rc 0 under bash: 8 positive arms print [0, 0, 7, -2, 0, 0, 0], aliases match nth, 4 swapped arms exit 1 with IMP010 (eval140/w/probe.out)."},
+  "AC2": {"status": "PASS", "evidence": "gate_logs social 146/18/0.4.1 and crew 224/28/0.6.1 exit 0 under bash set -e; cmp crew-old.results crew-new.results equal, 224 lines each."},
+  "AC3": {"status": "PASS (offline)", "evidence": "kind fix, changelog_section true, smoke passed, 'no gates' on both. No PUB023 in either dry log. Network overlap evidence pending the controller."},
+  "AC4": {"status": "PASS", "evidence": "identity() under bash -e rc 0 for social (09a86dc2/9b3a358a/a175958a) and crew (5ac1a625/e69f074b/9f93dae9) against the release table. Dry runs say 'Tarball ready but not uploaded'."},
+  "AC5": {"status": "PASS", "evidence": "determinism scratch rc 0: strict digest a9a7c96e..., parity 1 case identical, replay 12 cases identical, crew-parity ok (6 recordings). Eight substituted-cache negatives each rc 2 with the full locked/current pair."},
+  "AC11": {"status": "PASS", "evidence": "diff against f16eec7 crew-core lists exactly CHANGELOG.md, ailang.lock, ailang.toml, cohorts.ail. Regenerated crew lock equals the executor's (cmp_lock). Game scratch lock equals the executor's, differs from base only in the two package rows. lock_header true on both."},
+  "AC6-AC10": {"status": "NOT IN SCOPE", "evidence": "Controller milestones M3-M5; none attempted."}
+ },
+ "mutations": [
+  {"change": "Restored the nthOr alias in cohorts.ail (scratch copy)", "expected_catcher": "check --package on v0.56.1", "observed": "CAUGHT: IMP010 nthOr not exported by std/list in session.ail and tests; rc 1"},
+  {"change": "Social pin changed to 0.4.0 in crew ailang.toml with the candidate lock", "expected_catcher": "lock --check", "observed": "CAUGHT: reports lock stale (version 0.4.1, expected 0.4.0)"},
+  {"change": "Social pin loosened to >=0.4.0", "expected_catcher": "lock", "observed": "CAUGHT: lock refuses a non-exact version and tells the author to pin an exact one"},
+  {"change": "0.6.1 changelog stanza removed", "expected_catcher": "grep -Fx '## 0.6.1' and pkg quality release check", "observed": "CAUGHT: grep rc 1; quality prints changelog_section false and 'publish would be refused'"},
+  {"change": "Behaviour change (None => 1) in at()", "expected_catcher": "identity digests", "observed": "CAUGHT: content hash ad19eef1... and tarball hash 3c50ab07... differ from the table; identity rc 1 under bash -e"},
+  {"change": "Old social or old crew bytes in the candidate cache slot (the design's eight negatives)", "expected_catcher": "game make targets", "observed": "CAUGHT: eight of eight rc 2 with 'content changed (locked ..., current ...)'"}
+ ],
+ "findings": [
+  {"severity": "blocking", "text": "crew_core 0.6.1 as built will be refused by the live registry validator (v0.64.1) with PUB006, 7 contracts refuted. This is pre-existing on package main f16eec7, so M1's patch is correct but not publishable. M3-M5 must not proceed on this design. A new design step (fix or re-scope the seven refuted contracts in functions outside cohorts.ail, which changes AC11 scope and the release digests, and needs a fresh judge round) or a ruling from Mark is required.", "evidence": "eval140/p2: v0.64.1 'verify --package . --json --wall-cap 120s' and 'publish --dry-run' on the candidate AND an unpatched f16eec7 archive give 44/124 verified, 7 refuted, PUB006, rc 1, identical function set."},
+  {"severity": "non-blocking", "text": "The Appendix A helpers (identity, gate_logs) are subshell functions with no set -e of their own. They only fail when the caller has set -e under bash. Under zsh with set -e, or in a plain bash call, they print 'OK' on mismatched digests. I saw this on the mutated dry log. Controllers must run them in bash with set -euo pipefail.", "evidence": "identity on the mutated dry log returned rc 0 in zsh and in plain bash, rc 1 under bash -euo pipefail."},
+  {"severity": "non-blocking", "text": "On v0.64.1 the candidate shows 3 Z3 encoding errors against 2 on the unpatched base (an extra one in allocate). Gate-neutral, but the candidate's verify output is not identical to the base's.", "evidence": "crew-verify.log errors=3, base-verify.log errors=2."},
+  {"severity": "non-blocking", "text": "Not independently verified: the v0.64.1 binary's tarball SHA-256 against the release .sha256 (no download made). The binary self-reports v0.64.1 commit f43d12e, matching the live validator's /version.", "evidence": "binary sha256 67c2d9b6...; --version output."}
+ ],
+ "part2": {
+  "live_validator_is_v0_64_1": {"status": "CONFIRMED", "evidence": "curl https://registry.ailang.sunholo.com/version returned validator v0.64.1, commit f43d12e."},
+  "validator_runs_verify_package_server_side": {"status": "CONFIRMED", "evidence": "At f43d12e, cmd/registry-validator/validate.go runAilangVerify runs 'ailang verify --package . --json --wall-cap 120s'. internal/pkg/quality.go raises PUB006 when Verify.Counterexample > 0. main.go:373-378 refuses with HTTP 400 on report.HasGates()."},
+  "social_dry_run_rc0_with_table_digests_on_v0_64_1": {"status": "CONFIRMED", "evidence": "eval140/p2/social-dry.rc rc=0; content 09a86dc2, interface 9b3a358a, tarball a175958a all equal the table."},
+  "crew_dry_run_rc1_PUB006_7_refuted_on_v0_64_1": {"status": "CONFIRMED", "evidence": "crew-dry.rc rc=1; '44/124 verified, 7 refuted'; PUB006; no digests. Refuted functions: traitDelta, appliedDelta, ruleSource, yieldsOf, projectName, purpose, resourceName; each reason reads 'witness replayed at runtime'."},
+  "v0_56_1_quality_reports_0_refuted": {"status": "CONFIRMED", "evidence": "crew-gate/quality.log: 'contracts: 20/124 verified, 0 refuted'."},
+  "refutations_pre_exist_on_f16eec7": {"status": "CONFIRMED", "evidence": "An unpatched fresh f16eec7 crew-core archive (its committed lock) under v0.64.1: verify 44/124, 7 refuted, same seven functions; dry run rc 1 PUB006."},
+  "release_binary_tarball_checksum": {"status": "UNMEASURED", "evidence": "Not downloaded. The binary self-reports f43d12e."},
+  "verdict_on_stopping_before_social_upload": "Correct. The controller's finding is reproduced on every point I measured. Crew 0.6.1 would be refused, so the social/crew pair cannot ship. An unused social 0.4.1 would be an immutable orphan release that nothing can pin, since the game needs crew 0.6.1 to move. Publishing is irreversible, so waiting costs nothing. Next steps: record the finding, then either revise the design to fix the seven contracts (new digests, new judge round) or get Mark's ruling."
+ },
+ "summary": "M1 candidate is correct and reproducible. Every M1-scope AC re-measured PASS, mutations were each caught by the intended gate, and the four crew files are byte-identical to the executor's (snapshot SHA-256 recorded). The release itself is blocked: the live validator v0.64.1 refuses crew_core with PUB006 (7 contracts refuted), on unpatched package main as well. Score 88, PASS for M1 as a candidate; do not proceed to M3-M5 on this design. Caveat: the helper functions only fail under bash set -e."
+}

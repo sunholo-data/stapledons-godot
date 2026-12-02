@@ -1,7 +1,7 @@
 {
   "id": "R1-7AV-PUBLISH-PIN",
   "iteration": 140,
-  "status": "planned",
+  "status": "parked",
   "design_doc": "design_docs/planned/r1/m4-7av-publish-and-pin.md",
   "sprint_plan": "design_docs/planned/r1/m4-7av-publish-and-pin-sprint.md",
   "velocity": {
@@ -10,11 +10,36 @@
     "contingency_minutes": 8
   },
   "registry_reuse": [
-    {"milestone": "M1", "package": "sunholo/crew_core", "action": "contribute", "reason": "Prepare the compatibility and release patch against the approved package main."},
-    {"milestone": "M2", "package": "sunholo/crew_core and sunholo/social_dynamics", "action": "depend", "reason": "Reconstruct and evaluate the two exact existing package candidates."},
-    {"milestone": "M3", "package": "sunholo/social_dynamics", "action": "contribute", "reason": "Land and publish the existing keyed-sort change from PR #206."},
-    {"milestone": "M4", "package": "sunholo/crew_core", "action": "contribute", "reason": "Land the reviewed compatibility patch and publish against verified social 0.4.1."},
-    {"milestone": "M5", "package": "sunholo/crew_core and sunholo/social_dynamics", "action": "depend", "reason": "Pin both published packages through their exact registry identities."}
+    {
+      "milestone": "M1",
+      "package": "sunholo/crew_core",
+      "action": "contribute",
+      "reason": "Prepare the compatibility and release patch against the approved package main."
+    },
+    {
+      "milestone": "M2",
+      "package": "sunholo/crew_core and sunholo/social_dynamics",
+      "action": "depend",
+      "reason": "Reconstruct and evaluate the two exact existing package candidates."
+    },
+    {
+      "milestone": "M3",
+      "package": "sunholo/social_dynamics",
+      "action": "contribute",
+      "reason": "Land and publish the existing keyed-sort change from PR #206."
+    },
+    {
+      "milestone": "M4",
+      "package": "sunholo/crew_core",
+      "action": "contribute",
+      "reason": "Land the reviewed compatibility patch and publish against verified social 0.4.1."
+    },
+    {
+      "milestone": "M5",
+      "package": "sunholo/crew_core and sunholo/social_dynamics",
+      "action": "depend",
+      "reason": "Pin both published packages through their exact registry identities."
+    }
   ],
   "baseline": {
     "commit": "4f6a9771",
@@ -22,49 +47,73 @@
     "gates": [
       {
         "label": "DESIGN BASELINE",
-        "verification_rows": ["V6"],
+        "verification_rows": [
+          "V6"
+        ],
         "command": "probe_at",
         "output": "8 positive arms print [0, 0, 7, -2, 0, 0, 0] and match in alias/nth pairs. Four swapped-alias arms return 1 with IMP010."
       },
       {
         "label": "DESIGN BASELINE",
-        "verification_rows": ["V11", "V22"],
+        "verification_rows": [
+          "V11",
+          "V22"
+        ],
         "command": "ailang lock and ailang lock --check in scratch, mixed-pin lock, normalized lock comparison",
         "output": "Crew resolved 3 registry rows and game 8, game lock current, only two game rows change. Mixed pin rc 1, version conflict: sunholo/social_dynamics. Fresh lock headers are v0.56.1. The earlier stale crew header accounts for its measured lock variance."
       },
       {
         "label": "DESIGN BASELINE",
-        "verification_rows": ["V14", "V15"],
+        "verification_rows": [
+          "V14",
+          "V15"
+        ],
         "command": "Social test --package ., check --package ., test --allow-skips wire.ail, pkg quality ., and publish --dry-run",
         "output": "146 passed, 0 failed, 0 skipped. 18 files checked, all passed. Inline 8 pass, 0 fail, 5 skips, including six sort cases. Quality shows no gates and passing smoke. All three pinned dry-run digests equal the release table."
       },
       {
         "label": "DESIGN BASELINE",
-        "verification_rows": ["V13", "V15", "V21"],
+        "verification_rows": [
+          "V13",
+          "V15",
+          "V21"
+        ],
         "command": "Pinned crew old/candidate test --package ., test_results and cmp, candidate check --package ., pkg quality ., and publish --dry-run; separate RC crew test",
         "output": "224 passed, 0 failed, 0 skipped; 224 identical named outcomes. 28 files checked, all passed. New/old/RC test times 147/423/150 s. Check 4.4 s warm and 120.75 s earlier; quality ca. 170 s, dry run ca. 150 s. Pinned dry-run digests match the release table."
       },
       {
         "label": "DESIGN BASELINE",
-        "verification_rows": ["V12", "V20"],
+        "verification_rows": [
+          "V12",
+          "V20"
+        ],
         "command": "determinism \"$W/home\" \"$W/bad-crew\" \"$W/bad-social\" scratch",
         "output": "Strict 486.8 s, replay 289.5 s, parity 161.0 s, crew-parity 84.3 s, all rc 0. Eight substituted cache controls rc 2, matched full old/new digest pairs. Earlier strict hit a 600 s alarm."
       },
       {
         "label": "DESIGN BASELINE",
-        "verification_rows": ["V15", "V16", "V19"],
+        "verification_rows": [
+          "V15",
+          "V16",
+          "V19"
+        ],
         "command": "Pinned and RC publish --dry-run, RC verify --package . on crew candidate and package main, sandbox registry queries",
         "output": "Offline overlap produced an informational PUB023 DNS diagnostic in the earlier run. RC social produces the same three registered digests and a different v2. RC crew returns 1 with PUB006, seven contracts refuted and no release digest. The same seven refutations occur on package main. Registry versions and fixture fetch required controller network."
       },
       {
         "label": "DESIGN BASELINE",
-        "verification_rows": ["V9", "V10"],
+        "verification_rows": [
+          "V9",
+          "V10"
+        ],
         "command": "Inspect make -qp ci-fast, Makefile, CI workflow and existing golden paths",
         "output": "27 prerequisites, pinned CI lane, and deps resolves both locks, ignores generated_at in its diff and restores the locks via Git. Existing strict, parity and replay equivalence and six crew recordings are the reference."
       },
       {
         "label": "DESIGN BASELINE",
-        "verification_rows": ["V8"],
+        "verification_rows": [
+          "V8"
+        ],
         "command": "Read iteration 108 V16/V18 and iteration 109 AC11/AC12 decision-day timing and fixture evidence",
         "output": "Historical 62.6–64.8 ms then 43.5–45.1 ms with the keyed sort, historical paired old arm 64.8–66.5 ms, control 0.32–0.34 ms. Live headless timing is pending, and AC12 GPU frame p99 is a follow-up."
       }
@@ -75,10 +124,19 @@
       "id": "M1",
       "name": "Prepare release candidates and scratch evidence",
       "owner": "executor",
-      "status": "planned",
+      "status": "passed",
       "dependencies": [],
-      "estimate": {"minutes": 42},
-      "acceptance_criteria": ["AC1", "AC2", "AC3", "AC4", "AC5", "AC11"],
+      "estimate": {
+        "minutes": 42
+      },
+      "acceptance_criteria": [
+        "AC1",
+        "AC2",
+        "AC3",
+        "AC4",
+        "AC5",
+        "AC11"
+      ],
       "commands": [
         "AC1: probe_at",
         "AC2: package_gate \"$W/social\" \"$W/home\" \"$W/social-gate\" 0.4.1; package_gate \"$W/crew\" \"$W/home\" \"$W/crew-gate\" 0.6.1; gate_logs \"$W/social-gate\" 146 18 0.4.1; gate_logs \"$W/crew-gate\" 224 28 0.6.1; cmp \"$W/crew-old.results\" \"$W/crew-new.results\"",
@@ -94,10 +152,21 @@
       "id": "M2",
       "name": "Judge the exact release candidates",
       "owner": "evaluator",
-      "status": "planned",
-      "dependencies": ["M1"],
-      "estimate": {"minutes": 40},
-      "acceptance_criteria": ["AC1", "AC2", "AC3", "AC4", "AC5", "AC6"],
+      "status": "passed",
+      "dependencies": [
+        "M1"
+      ],
+      "estimate": {
+        "minutes": 40
+      },
+      "acceptance_criteria": [
+        "AC1",
+        "AC2",
+        "AC3",
+        "AC4",
+        "AC5",
+        "AC6"
+      ],
       "commands": [
         "AC1: probe_at on reconstructed inputs",
         "AC2/AC3 (offline): package_gate on each clean reconstruction, gate_logs \"$W/social-gate\" 146 18 0.4.1 and gate_logs \"$W/crew-gate\" 224 28 0.6.1, social inline rc/counts, cmp \"$W/crew-old.results\" \"$W/crew-new.results\"",
@@ -111,10 +180,19 @@
       "id": "M3",
       "name": "Merge #206 and publish social_dynamics 0.4.1",
       "owner": "controller",
-      "status": "planned",
-      "dependencies": ["M2"],
-      "estimate": {"minutes": 15},
-      "acceptance_criteria": ["AC3", "AC4", "AC6", "AC7"],
+      "status": "blocked",
+      "dependencies": [
+        "M2"
+      ],
+      "estimate": {
+        "minutes": 15
+      },
+      "acceptance_criteria": [
+        "AC3",
+        "AC4",
+        "AC6",
+        "AC7"
+      ],
       "commands": [
         "N1/N2: gh pr view 206 --repo \"$PKG_REPO\" --json state,headRefOid,mergeable,baseRefName; ailang pkg versions for social and crew; curl -fsS --max-time 30 \"$API/version\" | jq -e '.ailang'",
         "AC6 (social): judgment predicate, gh pr merge 206 --repo \"$PKG_REPO\" --merge --match-head-commit \"$SD_HEAD\"; merge-base --is-ancestor; tree_eq \"$SD_HEAD\" \"$SD_MERGE\" packages/social-dynamics; tree_eq \"$SD_MERGE\" origin/main packages/social-dynamics",
@@ -127,10 +205,20 @@
       "id": "M4",
       "name": "Land and publish crew_core 0.6.1",
       "owner": "controller",
-      "status": "planned",
-      "dependencies": ["M3"],
-      "estimate": {"minutes": 40},
-      "acceptance_criteria": ["AC3", "AC4", "AC6", "AC7", "AC11"],
+      "status": "blocked",
+      "dependencies": [
+        "M3"
+      ],
+      "estimate": {
+        "minutes": 40
+      },
+      "acceptance_criteria": [
+        "AC3",
+        "AC4",
+        "AC6",
+        "AC7",
+        "AC11"
+      ],
       "commands": [
         "AC7 (N5): bound 180 \"$A\" lock in the crew branch with fresh HOME; lock_row \"$CC_DIR/ailang.lock\" social_dynamics 0.4.1 \"$SD_CONTENT\" \"$SD_INTERFACE\"; cmp_lock \"$CC_DIR/ailang.lock\" \"$W/crew/ailang.lock\"; lock_header each lock independently",
         "AC3/AC4 (crew): package_gate on branch and exact merge archive; gate_logs on each with 224 28 0.6.1; identity on each dry log with CC_CONTENT, CC_INTERFACE, CC_TARBALL; require live overlap evidence on publish tree",
@@ -144,10 +232,19 @@
       "id": "M5",
       "name": "Pin the game, prove determinism and record timing",
       "owner": "controller",
-      "status": "planned",
-      "dependencies": ["M4"],
-      "estimate": {"minutes": 65},
-      "acceptance_criteria": ["AC8", "AC9", "AC10", "AC11"],
+      "status": "blocked",
+      "dependencies": [
+        "M4"
+      ],
+      "estimate": {
+        "minutes": 65
+      },
+      "acceptance_criteria": [
+        "AC8",
+        "AC9",
+        "AC10",
+        "AC11"
+      ],
       "commands": [
         "AC8: bound 180 \"$A\" lock in live sim, lock_row for both published releases, compare six unchanged rows to GAME_BASE, cmp_lock candidate to scratch, lock_header each independently; commit both pin files then make deps and test \"$(cat \"$W/deps.rc\")\" = 0",
         "AC9 (local): (cd \"$GAME_CLONE\" && determinism \"$W/game-live\" \"$W/live-bad-crew\" \"$W/live-bad-social\" live); make ci-fast with pinned AILANG; test \"$(cat \"$W/ci-fast.rc\")\" = 0",
@@ -159,5 +256,5 @@
       "notes": "Start after verified crew. N7 is the timing dependency within N6 before its PR. Include local and both remote fast-tier waits in the slot. Report load and six decision/control readings, equal reply evidence and historical V8 figures. Game pin requires no dev build. File AC12 GPU re-bench separately."
     }
   ],
-  "notes": "D-172 C authorizes only these exact releases in this sprint under the full publish gate. Controller sequencing is N1, N2, N3, N4 social, N5 with N4 crew, N6 with N7 before its PR, then N8. Use bounded waits, serial heavy gates and the slot deadline. Before first upload a failed gate stops the release. Preserve immutable published versions and the old game pin on a post-publish failure, or revert both pins and lock through the fast tier if merged. A corrected release uses 0.4.2 or 0.6.2 as applicable with renewed review and verification. Planner findings are in the sprint plan."
+  "notes": "D-172 C authorizes only these exact releases in this sprint under the full publish gate. Controller sequencing is N1, N2, N3, N4 social, N5 with N4 crew, N6 with N7 before its PR, then N8. Use bounded waits, serial heavy gates and the slot deadline. Before first upload a failed gate stops the release. Preserve immutable published versions and the old game pin on a post-publish failure, or revert both pins and lock through the fast tier if merged. A corrected release uses 0.4.2 or 0.6.2 as applicable with renewed review and verification. Planner findings are in the sprint plan. Iteration 140: M1 built (codex gpt-6.2-sol) and judged PASS 88 (Sonnet); M3-M5 not started: the live validator v0.64.1 refuses crew_core 0.6.1 with PUB006 (7 refuted contracts, pre-existing on f16eec7); nothing merged or published; next row 7bh under D-179."
 }
