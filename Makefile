@@ -1281,6 +1281,10 @@ ship-star-identification-capture:
 ship-star-identification-bench:
 	$(GODOT_SIM) $(AUDIO_OFF) --path . --script tools/ship_star_identification_bench.gd
 ship-demo-ci: ship-star-identification-test
+
+ship-demo-ci: ship-star-identification-failstart
+ship-star-identification-failstart: import
+	@$(SCRIPT_GATE) ship-star-identification-failstart $(SCRATCH)/ship-star-identification-failstart.log 120 '^ship-star-identification: [1-9][0-9]* passed, 1 failures$$' 1 -- AILANG_BIN=/usr/bin/false $(GODOT) --headless --path . --script tests/test_ship_star_identification.gd
 .PHONY: free-nav-stop-test
 free-nav-stop-test: import ## free navigation, the real flow: commit, fly to Barnard's Star then alpha Cen A, HUD stop line, I offers the destination with its card
 	@$(SCRIPT_GATE) free-nav-stop-test $(SCRATCH)/free-nav-stop.log 1800 '^free-nav-stop: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_free_nav_stop.gd

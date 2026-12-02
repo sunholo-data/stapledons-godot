@@ -1,0 +1,213 @@
+{
+ "sprint_id": "R1-7BA-7AYB-REAP-FASTFAIL",
+ "round": 1,
+ "evaluator": "claude-sonnet-5-5 via Agent tool",
+ "score": 88,
+ "verdict": "PASS",
+ "rubric": {
+  "acceptance_criteria_40": {
+   "points": 38,
+   "reason": "A1-A7 re-measured and pass; A8 (GitHub fast tier) not run by me; diff matches D-176 A with no extra scope beyond the added stub-term-unblocked and sg-sup-parity drills that the design lists."
+  },
+  "test_quality_25": {
+   "points": 19,
+   "reason": "Every mutation in the design/plan table is caught; but HUP/INT handling, the 128+signal exit code and the diagnostic print are untested, and the drill cannot see removal of planet_sim.stop()."
+  },
+  "correctness_robustness_20": {
+   "points": 18,
+   "reason": "Supervisor mask-block/restore and re-entrancy guard are sound; stub-outer-term passed 3/3 under load (host load avg ~14 on 16 cpus plus 48 spin loops) at attempt 1; no leftovers."
+  },
+  "scope_hygiene_15": {
+   "points": 13,
+   "reason": "Small, confined diff; new Makefile target is not in .PHONY and ship-demo-ci edits are interleaved with the existing block; shell header and Make comment updated; script-gate-lint ok."
+  }
+ },
+ "acceptance": [
+  {
+   "id": "A1",
+   "command": "make script-gate-selftest",
+   "saw": "rc 0; ok stub-outer-term (bounded rc 124 in 5 s; attempt 1), ok sg-sup-parity, ok stub-term-unblocked, ok (21 cases: 21 stub, 0 Godot)",
+   "result": "pass"
+  },
+  {
+   "id": "A2",
+   "command": "SCRIPT_GATE_SH=<main script_gate.sh> sh tools/test_script_gate.sh",
+   "saw": "rc 1; FAIL stub-outer-term: a sleep N survived bounded's TERM+KILL; FAIL sg-sup-parity; FAIL 2 of 21 cases",
+   "result": "pass"
+  },
+  {
+   "id": "A3",
+   "command": "sed reap(0.5)->reap(3) copy via SCRIPT_GATE_SH",
+   "saw": "rc 1; FAIL stub-outer-term survived; FAIL sg-sup-parity; FAIL 2 of 21",
+   "result": "pass"
+  },
+  {
+   "id": "A4",
+   "command": "make ship-star-identification-failstart",
+   "saw": "rc 0; ok: ship-star-identification: 26 passed, 1 failures (rc 1, no SCRIPT ERROR, 5 s of 120 s)",
+   "result": "pass"
+  },
+  {
+   "id": "A5",
+   "command": "main's test copy through script_gate.sh, 60 s",
+   "saw": "ERROR actual body fields...; SCRIPT ERROR Invalid access to 'system'; FAIL timeout after 60 s (rc 142) with 1 SCRIPT ERROR line(s)",
+   "result": "pass (expected RED reproduced)"
+  },
+  {
+   "id": "A6",
+   "command": "make ship-star-identification-test",
+   "saw": "rc 0; 60 passed, 0 failures, 13 s",
+   "result": "pass"
+  },
+  {
+   "id": "A7",
+   "command": "make script-gate-lint",
+   "saw": "rc 0; ok (297 --script invocations: 179 through $(SCRIPT_GATE), 118 on the baseline)",
+   "result": "pass"
+  }
+ ],
+ "mutations": [
+  {
+   "edit": "M1 handler removed (main's supervisor text)",
+   "expected_catch": "stub-outer-term + sg-sup-parity",
+   "caught": "yes",
+   "output": "FAIL stub-outer-term ... survived; FAIL 2 of 21"
+  },
+  {
+   "edit": "M1 TERM => 15 dropped from %sn (both copies)",
+   "expected_catch": "stub-outer-term",
+   "caught": "yes",
+   "output": "FAIL stub-outer-term: a sleep 883722 survived; FAIL 1 of 21"
+  },
+  {
+   "edit": "M1 grace 0.5 -> 3 (both)",
+   "expected_catch": "stub-outer-term",
+   "caught": "yes",
+   "output": "FAIL stub-outer-term survived; 1 of 21"
+  },
+  {
+   "edit": "M1 parent mask restore omitted (both)",
+   "expected_catch": "stub-outer-term",
+   "caught": "yes",
+   "output": "FAIL stub-outer-term survived; 1 of 21"
+  },
+  {
+   "edit": "M1 child mask restore omitted (both)",
+   "expected_catch": "stub-term-unblocked",
+   "caught": "yes",
+   "output": "FAIL stub-term-unblocked: exit 0 in 1 s, want 1; 1 of 21"
+  },
+  {
+   "edit": "M1 SG_SUP left as main's / drift",
+   "expected_catch": "sg-sup-parity",
+   "caught": "yes",
+   "output": "FAIL sg-sup-parity (A2/A3 replay)"
+  },
+  {
+   "edit": "M1 reap loses the KILL escalation (TERM only)",
+   "expected_catch": "stub-ignore-alrm, stub-outer-term",
+   "caught": "yes",
+   "output": "FAIL stub-ignore-alrm (31 s); FAIL stub-outer-term; 2 of 21"
+  },
+  {
+   "edit": "M1 deadline exit 142 -> 1",
+   "expected_catch": "stub-hang etc",
+   "caught": "yes",
+   "output": "FAIL 3 of 21"
+  },
+  {
+   "edit": "M1 drop HUP => 1 from %sn",
+   "expected_catch": "none listed",
+   "caught": "no (SURVIVOR)",
+   "output": "ok (21 cases)"
+  },
+  {
+   "edit": "M1 drop INT => 2 from %sn",
+   "expected_catch": "none listed",
+   "caught": "no (SURVIVOR)",
+   "output": "ok (21 cases)"
+  },
+  {
+   "edit": "M1 handler 'exit 128 + $sn{$s}' -> 'exit 0'",
+   "expected_catch": "none listed",
+   "caught": "no (SURVIVOR)",
+   "output": "ok (21 cases); bounded's rc 124 comes from rig_check, not the supervisor"
+  },
+  {
+   "edit": "M1 remove 'return if $busy;' re-entrancy guard",
+   "expected_catch": "design admits survivor",
+   "caught": "no (known survivor)",
+   "output": "ok (21 cases)"
+  },
+  {
+   "edit": "M1 remove parent-side 'setpgrp($pid, $pid);'",
+   "expected_catch": "none",
+   "caught": "no (SURVIVOR; benign race closer)",
+   "output": "ok (21 cases)"
+  },
+  {
+   "edit": "M1 deadline reap grace 2 -> 0.1",
+   "expected_catch": "none",
+   "caught": "no (SURVIVOR, benign for TERM-ignoring child)",
+   "output": "ok (21 cases)"
+  },
+  {
+   "edit": "M1 'reap(0.5) if $pid' -> 'reap(0.5)'; empty SigSet; remove sigprocmask BLOCK",
+   "expected_catch": "none (fork-window hardening)",
+   "caught": "no (SURVIVORS; design declines fork-window drill)",
+   "output": "ok (21 cases)"
+  },
+  {
+   "edit": "M2 guard without return",
+   "expected_catch": "failstart (SCRIPT ERROR)",
+   "caught": "yes",
+   "output": "script-gate: m2noret FAIL; 1 SCRIPT ERROR line(s)"
+  },
+  {
+   "edit": "M2 guard removed so the failed check is not counted",
+   "expected_catch": "failstart",
+   "caught": "yes",
+   "output": "FAIL; rc 0, want 1; no summary line"
+  },
+  {
+   "edit": "M2 drop the diagnostic print and planet_sim.stop()",
+   "expected_catch": "none",
+   "caught": "no (SURVIVOR)",
+   "output": "ok: 26 passed, 1 failures"
+  },
+  {
+   "edit": "M2 drop planet_sim.stop() only",
+   "expected_catch": "none",
+   "caught": "no (SURVIVOR; /usr/bin/false never starts a child)",
+   "output": "ok: 26 passed, 1 failures"
+  }
+ ],
+ "findings": [
+  {
+   "severity": "non-blocking",
+   "description": "HUP and INT reaping, and the 128+signal exit code, have no test; only TERM is drilled. Dropping HUP or INT from the map, or making the handler exit 0, leaves the selftest green.",
+   "evidence": "mutations nohup, noint, exitcode all gave 'ok (21 cases)'. Suggest one drill each with kill -HUP/-INT on the supervisor and an rc assertion."
+  },
+  {
+   "severity": "non-blocking",
+   "description": "The M2 drill does not cover the sim stop() call or the 'sim start failed' message; a child left behind by a refused new_game would pass.",
+   "evidence": "m2nostop and print-removed variants gave ok 26 passed, 1 failures."
+  },
+  {
+   "severity": "non-blocking",
+   "description": "ship-star-identification-failstart is not in .PHONY (its sibling is); a stray file of that name would skip it. The ship-demo-ci prerequisite lines sit between existing target blocks.",
+   "evidence": "Makefile lines 1276 vs 1283-1287."
+  },
+  {
+   "severity": "non-blocking",
+   "description": "Robustness: stub-outer-term needs bounded() 2 s TERM-to-KILL margin; supervisor handler grace is 0.5 s. Measured 3/3 green at attempt 1 under host load ~14 on 16 cpus plus 48 spin loops. No leftover sleeps or godot after any drill (positive control: sleep from the orphan drill and mutated survivors were observed and killed by the harness).",
+   "evidence": "pgrep for '^sleep [78][0-9]{5}$' and 'godot --headless' empty before and after."
+  },
+  {
+   "severity": "non-blocking",
+   "description": "A8 (GitHub fast tier) was not run by this judge.",
+   "evidence": "out of scope per brief"
+  }
+ ],
+ "summary": "D-176 A is implemented as designed: supervisor reaps its process group on HUP/INT/TERM, and the star-identification test fails fast with a counted failure.\nA1-A7 reproduce independently; A5 reproduces the 60 s RED on main's test.\nAll mutations listed in the design are caught by the named tests.\nSurvivors are HUP/INT handling, exit code 128+sig, the stop() call and diagnostic print; none are blocking.\nNo leftover processes; the new drill stayed green under heavy load."
+}

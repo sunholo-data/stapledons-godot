@@ -1,0 +1,148 @@
+{
+  "id": "R1-7BA-7AYB-REAP-FASTFAIL",
+  "status": "evaluated-pass",
+  "notes": "D-176 A authorizes both fixes as one tooling row. Approved design revision 2 governs. The executor has no Git writes and hands off full cumulative post-milestone files under .snap/M1/ and .snap/M2/. The controller qualifies RED and GREEN outside the sandbox, commits, and adds the Unreleased changelog entry at landing. Sandbox gate output is diagnostic only. Label potentially sandbox-induced failures UNINFORMATIVE UNDER SANDBOX. Merge requires green GitHub ci-fast, qualified targeted gates, and an independent judge under D-166 C. GPU and dev-build gates are outside this tooling row.\n\nM1 A2 RED — git show baa6d803:tools/script_gate.sh > /tmp/sg_main.sh && SCRIPT_GATE_SH=/tmp/sg_main.sh SCRIPT_GATE_TMP=/tmp/sg-a2 sh tools/test_script_gate.sh: harness rc 1, 17 s, UNINFORMATIVE UNDER SANDBOX. FAIL stub-orphan-child: control (sleep 760456) not visible to pgrep; FAIL 1 of 21 cases. Reported ok stub-outer-term (rc 124 in 4 s; ready marker seen for sleep 860492, attempt 1), ok sg-sup-parity and ok stub-term-unblocked (rc 143, want 0). Cleanup check for this exact sleep was UNINFORMATIVE UNDER SANDBOX: ps rc 127 (operation not permitted); pkill -KILL -f '^sleep 860492$' rc 3 (sysmond service not found; Cannot get process list). Sleep 860492 may remain on the host. Full runner log: /tmp/stap-i138-exec-m1-a2-red.log.\nM1 A1 GREEN attempt — make script-gate-selftest: make rc 2, 18 s, UNINFORMATIVE UNDER SANDBOX. FAIL stub-orphan-child: control (sleep 765115) not visible to pgrep; FAIL 1 of 21 cases. Reported ok stub-outer-term (rc 124 in 4 s; ready marker seen, attempt 1), ok sg-sup-parity and ok stub-term-unblocked (rc 143, want 0). Full runner log: /tmp/stap-i138-exec-m1-a1.log. A2/A3 replays left for the controller because process visibility and exact orphan cleanup failed in the sandbox.\n\nM2 A5 RED — git show baa6d803:tests/test_ship_star_identification.gd > .godot/tmp/sid_main.gd && sh tools/script_gate.sh sid-main .godot/tmp/sid-main.log 60 '^ship-star-identification: [1-9][0-9]* passed, 1 failures$' 1 -- AILANG_BIN=/usr/bin/false godot --headless --path . --script .godot/tmp/sid_main.gd: gate rc 1, 60 s, UNINFORMATIVE UNDER SANDBOX. Failed to open log file for writing: user://logs/godot.log; SCRIPT ERROR: Cannot call method 'store_buffer' on a null value; timeout after 60 s (rc 142); 1 SCRIPT ERROR line(s). Full runner log: /tmp/stap-i138-exec-m2-a5.log.\nM2 A4 RED — make ship-star-identification-failstart on unchanged GDScript: make rc 2, 128 s, UNINFORMATIVE UNDER SANDBOX. The same user:// failure and null store_buffer error occurred before sim startup; timeout after 120 s (rc 142); 1 SCRIPT ERROR line(s). Full runner log: /tmp/stap-i138-exec-m2-a4-red.log.\nM2 A4 GREEN attempt — make ship-star-identification-failstart: outer 45 s cap rc 124 after 47 s, UNINFORMATIVE UNDER SANDBOX. Failed to open log file for writing: user://logs/godot.log; SCRIPT ERROR: Cannot call method 'store_buffer' on a null value; make: *** [ship-star-identification-failstart] Terminated: 15. Full runner log: /tmp/stap-i138-exec-m2-a4-green.log.\nM2 A6 GREEN attempt — make ship-star-identification-test: outer 45 s cap rc 124 after 47 s, UNINFORMATIVE UNDER SANDBOX. Failed to open log file for writing: user://logs/godot.log; SCRIPT ERROR: Cannot call method 'store_buffer' on a null value; make: *** [ship-star-identification-test] Terminated: 15. Full runner log: /tmp/stap-i138-exec-m2-a6.log.\nM2 A7 — plain make script-gate-lint: make rc 2, 1 s, measured-in-sandbox. Closure rejects three untracked snapshot Makefiles (makefile not scanned). Full runner log: /tmp/stap-i138-exec-m2-a7.log.\nM2 A7 replay — make script-gate-lint with a process-local Git core.excludesFile excluding /.snap/: make rc 0, 1 s, measured-in-sandbox. script-gate-lint: ok (297 --script invocations: 179 through $(SCRIPT_GATE), 118 on the baseline; 40 includes, all in mk/*.mk; 41 makefiles scanned). All 9 prerequisite pairs held. The temporary exclusion was removed. Full runner log: /tmp/stap-i138-exec-m2-a7-nosnap.log.\nM2 cumulative A1–A3 replay left for the controller after the M1 pgrep restriction. A8 belongs to GitHub CI. Controller (out of sandbox, 2026-12-02): M1 RED harness-only FAIL 1 of 21 (sleep survived); GREEN selftest 21/21, A2/A3 FAIL 2 of 21, lint ok, script-gate-drill 27/27; M2 RED failstart timeout 120 s + SCRIPT ERROR, A5 timeout 60 s; GREEN failstart 26/1 in 8 s, ship-star-identification-test 60/0, lint 297/179/118. The executor in-sandbox gates were UNINFORMATIVE (pgrep, ps and user:// denied); its RED drill left one TERM-immune sleep (pid 61788), killed by the controller. Judge Sonnet 5.5 round 1: 88 PASS, 0 blocking (eval_R1-7BA-7AYB-REAP-FASTFAIL_round_1_sonnet.json).",
+  "design_doc": "design_docs/planned/r1/rig-7ba-7ayb-supervisor-reap-and-fast-fail.md",
+  "sprint_plan": "design_docs/planned/r1/rig-7ba-7ayb-supervisor-reap-and-fast-fail-sprint.md",
+  "iteration": 138,
+  "velocity": {
+    "estimated_total_loc": 47,
+    "estimated_minutes": 120,
+    "estimated_days": 0.25
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": null,
+      "action": "none",
+      "reason": "Reuses the shell stub harness, the gate supervisor entry points and the real bounded() from rig_check.sh."
+    },
+    {
+      "milestone": "M2",
+      "package": null,
+      "action": "none",
+      "reason": "Reuses SimBridge, the existing counted checks and the script gate's negative-result predicate."
+    }
+  ],
+  "baseline": {
+    "commit": "baa6d803",
+    "environment": "Designer measured the base in scratch copies. The planner checked committed sources at cbb34268 on mission/stapledon-iter138. Only the approved design note differs from the base, and all requested source lines match. No planner gate runs.",
+    "gates": [
+      {
+        "command": "make script-gate-selftest",
+        "label": "PASS (DESIGN BASELINE)",
+        "rc": 0,
+        "output": "test-script-gate: ok (18 cases: 18 stub, 0 Godot)",
+        "note": "The designer measured 13 s before the three new cases (V5)."
+      },
+      {
+        "command": "git show baa6d803:tests/test_ship_star_identification.gd > .godot/tmp/sid_main.gd && sh tools/script_gate.sh sid-main .godot/tmp/sid-main.log 60 '^ship-star-identification: [1-9][0-9]* passed, 1 failures$' 1 -- AILANG_BIN=/usr/bin/false godot --headless --path . --script .godot/tmp/sid_main.gd",
+        "label": "RED (DESIGN BASELINE, A5)",
+        "rc": 1,
+        "output": "SCRIPT ERROR: Invalid access to property or key 'system'; timeout after 60 s (rc 142); 1 SCRIPT ERROR line(s).",
+        "note": "Designer measured the failed startup check, the missing system read at line 84 and the child timeout (V13, V31)."
+      }
+    ]
+  },
+  "features": [
+    {
+      "id": "M1",
+      "title": "Row 7ba · Reap the gated process group on interruption",
+      "description": "Add the three stub drills. Install the approved supervisor at tools/script_gate.sh:28 and in SG_SUP, then update both comments. Preserve the timeout path and the stated setsid/setpgrp limit.",
+      "owner": "executor",
+      "dependencies": [],
+      "files": [
+        "tools/script_gate.sh",
+        "mk/script-gates.mk",
+        "tools/test_script_gate.sh"
+      ],
+      "test_first": [
+        "Write stub-outer-term with revision 2's marker and retry, sg-sup-parity, and stub-term-unblocked after the existing orphan control.",
+        "With both supervisors unchanged, run A2. Require harness rc 1, the named surviving-sleep failure and FAIL 1 of 21 cases. The original copies still match.",
+        "Install the approved supervisor in both copies and update their comments. Run A1 GREEN. Replay A2 with only the base wrapper and A3 with only the mutant wrapper. Require both named failures for each.",
+        "Save full copies of the three post-M1 files under .snap/M1/ using repo-relative paths."
+      ],
+      "acceptance_criteria": [
+        "A1",
+        "A2",
+        "A3",
+        "A7",
+        "A8"
+      ],
+      "commands": [
+        "make script-gate-selftest 2>&1 | grep -E 'stub-outer-term|sg-sup-parity|stub-term-unblocked|^test-script-gate: ok \\('",
+        "git show baa6d803:tools/script_gate.sh > /tmp/sg_main.sh && SCRIPT_GATE_SH=/tmp/sg_main.sh SCRIPT_GATE_TMP=/tmp/sg-a2 sh tools/test_script_gate.sh | grep -E '^test-script-gate: FAIL'",
+        "sed 's/reap(0.5) if/reap(3) if/' tools/script_gate.sh > /tmp/sg_mut.sh && SCRIPT_GATE_SH=/tmp/sg_mut.sh SCRIPT_GATE_TMP=/tmp/sg-a3 sh tools/test_script_gate.sh | grep -E '^test-script-gate: FAIL'",
+        "make script-gate-lint",
+        "make ci-fast"
+      ],
+      "expected_reading": "A1 make rc 0, ok stub-outer-term with bounded rc 124 within 8 s, marker seen and sleep gone on attempt 1–3, ok sg-sup-parity, ok stub-term-unblocked with rc 143, want 0, and test-script-gate: ok (21 cases: 21 stub, 0 Godot). A2 drill-first RED has harness rc 1 and FAIL 1 of 21 cases from the survivor. A2 replay and A3 have harness rc 1, FAIL stub-outer-term for a surviving sleep, FAIL sg-sup-parity and FAIL 2 of 21 cases. A7 lint and A8 GitHub fast tier pass on the combined change.",
+      "mutations": [
+        "A2 restores the original wrapper without handlers. stub-outer-term catches the survivor and sg-sup-parity catches drift against the updated SG_SUP.",
+        "Drop TERM from the signal map, replace handler reap with TERM only, raise the grace to 3 s, or omit the parent's mask restore in both copies. Each is caught by stub-outer-term. A3's wrapper-only 3 s variant also trips parity.",
+        "Omit the child's mask restore before exec in both copies. stub-term-unblocked catches the unexpected child survival and wrapper rc 0.",
+        "Restore only the original SG_SUP. sg-sup-parity catches it.",
+        "Delay 3 s before the ready marker with the fixed supervisor. stub-outer-term retries three times and fails with environment too slow to drill. With the base supervisor V37 reports a survivor after the command reaches its marker.",
+        "Break the pgrep pattern. The existing stub-orphan-child control reports the control sleep is not visible.",
+        "The selftest leaves the busy-guard deletion alive. V28 measures the exit-code and timing difference; V24–V25 cover widened fork windows."
+      ],
+      "estimate": {
+        "minutes": 75,
+        "loc": 35
+      },
+      "status": "planned",
+      "passes": true,
+      "started": null,
+      "completed": null,
+      "notes": "A1–A3 are stub-only. The controller runs them and the signal mutations outside the sandbox. Capture the underlying process status and full log alongside filtered output."
+    },
+    {
+      "id": "M2",
+      "title": "Row 7ay (b) · Finish the star-identification test when sim startup fails",
+      "description": "Add the make-test-only failstart gate under ship-demo-ci. Guard the counted startup check, stop the sim and free the demo on failure, and use _finish() on both paths.",
+      "owner": "executor",
+      "dependencies": [
+        "M1"
+      ],
+      "files": [
+        "tests/test_ship_star_identification.gd",
+        "Makefile"
+      ],
+      "test_first": [
+        "Add ship-star-identification-failstart: import and wire it into ship-demo-ci before changing the GDScript.",
+        "With make import assets on the controller's host, run A5 and the new A4 target against unchanged GDScript. A5 must show a 60 s timeout. A4 must show the 120 s timeout. Both must show child rc 142 and one SCRIPT ERROR.",
+        "Add the counted startup guard, cleanup, _finish() and return. Require A4 GREEN at 26/1 with child rc 1 within 30 s, then A6 GREEN at 60/0.",
+        "Save all five full post-M2 files under .snap/M2/ using repo-relative paths. Replay the M1 checks and run A7 on the cumulative change. A8 runs in GitHub CI."
+      ],
+      "acceptance_criteria": [
+        "A4",
+        "A5",
+        "A6",
+        "A7",
+        "A8"
+      ],
+      "commands": [
+        "make ship-star-identification-failstart",
+        "git show baa6d803:tests/test_ship_star_identification.gd > .godot/tmp/sid_main.gd && sh tools/script_gate.sh sid-main .godot/tmp/sid-main.log 60 '^ship-star-identification: [1-9][0-9]* passed, 1 failures$' 1 -- AILANG_BIN=/usr/bin/false godot --headless --path . --script .godot/tmp/sid_main.gd",
+        "make ship-star-identification-test",
+        "make script-gate-lint",
+        "make ci-fast"
+      ],
+      "expected_reading": "A4 on unchanged GDScript fails with make rc 2, timeout after 120 s (rc 142) and 1 SCRIPT ERROR line(s). A4 on the fix has make rc 0 and prints script-gate: ship-star-identification-failstart ok: ship-star-identification: 26 passed, 1 failures (rc 1, no SCRIPT ERROR, N s of 120 s) with N <= 30. A5 gate rc 1, invalid access to 'system', timeout after 60 s (rc 142), and 1 SCRIPT ERROR line(s). A6 rc 0, ok: ship-star-identification: 60 passed, 0 failures. A7 rc 0, script-gate-lint: ok (297 --script invocations: 179 through $(SCRIPT_GATE), 118 on the baseline; …). A8 GitHub fast tier green.",
+      "mutations": [
+        "Remove the guard or restore the original test. A4 reports a timeout with child rc 142 and 1 SCRIPT ERROR line(s). A5 shows the 60 s baseline.",
+        "Remove the guard's return. A4 reports 1 SCRIPT ERROR line(s) from the dependent world read.",
+        "Finish before counting the failed check. A4 reports rc 0, want 1, and no matching summary line."
+      ],
+      "estimate": {
+        "minutes": 45,
+        "loc": 12
+      },
+      "status": "planned",
+      "passes": true,
+      "started": null,
+      "completed": null,
+      "notes": "A4–A6 run outside the sandbox by the controller with real headless Godot and make import assets. A6 also needs the pinned AILANG runtime. The controller adds CHANGELOG.md at landing."
+    }
+  ]
+}

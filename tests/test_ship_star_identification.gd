@@ -5,6 +5,8 @@ var failed := 0
 func check(ok: bool, message: String) -> void:
 	if ok:passed += 1
 	else:failed += 1; push_error(message)
+func _finish() -> void:
+	print("ship-star-identification: %d passed, %d failures" % [passed, failed]); quit(1 if failed else 0)
 func _initialize() -> void:_run.call_deferred()
 func _run() -> void:
 	var c := StarCatalogue.new(); c.count = 3
@@ -79,7 +81,11 @@ func _run() -> void:
 	identify.suppressed=false;identify.set_held(true)
 	click.alt_pressed=true;check(not identify.handle_input(click),"Option click remains look");click.alt_pressed=false
 	var planet_sim:=SimBridge.new();planet_sim.want_minor=5
-	check(planet_sim.start() and planet_sim.new_game(17),"actual body fields available for foreground test")
+	var sim_ok:=planet_sim.start() and planet_sim.new_game(17)
+	check(sim_ok,"actual body fields available for foreground test")
+	if not sim_ok:
+		print("sim start failed (%s): stopping before the world is read" % planet_sim.last_error)
+		planet_sim.stop();demo.queue_free();await process_frame;_finish();return
 	var earth:Dictionary={}
 	for body:Dictionary in planet_sim.world.system.bodies:
 		if body.id=="earth":earth=body.duplicate(true)
@@ -207,4 +213,4 @@ func _run() -> void:
 	demo.sky.starfield.set_custom_stars([{id="b",pos=n*100.,t=5700.,flux=1.}]);identify.update_candidates()
 	identify.info.records.erase("b");identify.reindex();identify.update_candidates();check(identify.candidates.is_empty(),"absent metadata fails closed")
 	demo.queue_free();await process_frame
-	print("ship-star-identification: %d passed, %d failures" % [passed, failed]); quit(1 if failed else 0)
+	_finish()
