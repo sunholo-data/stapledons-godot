@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **D-176 A** makes the nightly stop the Godot test it was running when the watchdog fires (row 7ba): the gate supervisor in `tools/script_gate.sh` and `SG_SUP` now trap HUP, INT and TERM, kill the test's process group within 0.5 s and exit 128+signal, with signals blocked across `fork` and a re-entrancy guard; new drills `stub-outer-term` (the real `bounded()`), `sg-sup-parity` and `stub-term-unblocked`. The star-identification test now fails in seconds instead of hanging to its 600 s gate when the sim does not start (row 7ay b), guarded by the new negative gate `ship-star-identification-failstart`.
 - **D-177 A** raises the nightly `rig/full` watchdog from 7,200 s to 9,000 s (row 7bc). The `top-target-j2` profiler check now uses a bounded pairing barrier, with delayed and serial controls (row 7bb).
 
 ### r1-7aw-rig-profile-secret-hygiene
