@@ -1,6 +1,6 @@
 # Sprint plan for rows 7ba and 7ay (b) · Supervisor reap and failed sim start
 
-**Sprint** R1-7BA-7AYB-REAP-FASTFAIL · **Iteration** 138 · **Release** r1 · **Status** planned. D-176 A authorizes both fixes as one tooling row. Approved revision 2 adds the ready-marker control from quorum round 2 and keeps the signal-mask and re-entrancy fixes from round 1. [Approved design](rig-7ba-7ayb-supervisor-reap-and-fast-fail.md) · [Decision ledger](../../stapledon-mission.md#decision-ledger)
+**Sprint** R1-7BA-7AYB-REAP-FASTFAIL · **Iteration** 138 · **Release** r1 · **Status** landed (PR #505, merge `0e80ae00`, judge 88 PASS). D-176 A authorizes both fixes as one tooling row. Approved revision 2 adds the ready-marker control from quorum round 2 and keeps the signal-mask and re-entrancy fixes from round 1. [Approved design](rig-7ba-7ayb-supervisor-reap-and-fast-fail.md) · [Decision ledger](../../stapledon-mission.md#decision-ledger)
 
 ## Summary and baseline
 
