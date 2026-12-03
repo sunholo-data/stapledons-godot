@@ -1,0 +1,80 @@
+{
+  "sprint_id": "R1-7AV-PUBLISH-PIN",
+  "milestone": "M2",
+  "iteration": 141,
+  "evaluator": "claude-sonnet (Agent tool)",
+  "family": "anthropic-claude",
+  "executor_family": "openai-codex",
+  "score": 91,
+  "verdict": "PASS",
+  "rubric": {
+    "faithfulness_to_design_and_independent_rebuild": {"max": 25, "score": 25, "note": "Tree rebuilt from R refs plus design text alone: 33 files incl. ailang.lock byte-identical to exec141/crew and .snap/M1 (12 handoff files), differing only in lock generated_at vs controller crew-final; all 7 contract lines, 4 test appends, CHANGELOG 0.6.1 and ailang.toml equal the design text; policy.ail byte-equal to PR 207."},
+    "contract_soundness_and_behaviour_preservation": {"max": 20, "score": 17, "note": "Only contract lines changed (diff vs f16eec7: no function body changed except cohorts at()). Contracts are true on the replayed witnesses and not vacuous except yieldsOf (length(result) <= length(s.yields) is near-tautological for a filter); 5 of 7 are only inconclusive on V, not proved."},
+    "gates_reproduced": {"max": 25, "score": 24, "note": "V verify 0 counterexamples; V and A dry runs rc 0, no gates, 0 refuted, all three hashes equal the table; A suite 231/231; check 28 files; names 224 -> 231 with exactly the 7 added. Social package not re-gated by me."},
+    "determinism_and_pin": {"max": 15, "score": 11, "note": "Own lock regeneration equals executor lock; crew-parity under candidate pin rc 0 and byte-equal to old-pin controller output; substituted crew cache rc 2 with exact digest pair. strict/parity/replay and the other 7 negatives judged from controller/executor logs, not re-run by me."},
+    "process_and_helper_controls": {"max": 15, "score": 14, "note": "7bi drill plain bash (no set -e): identity control=0 mutated=1, gate_logs control=0 mutated=1, plus extra tail-mutation and missing-dir controls non-zero. Scope exactly the 12 crew files."}
+  },
+  "acceptance_criteria": [
+    {"id": "AC1", "status": "PASS", "evidence": "My run: nth.ail prints [0, 0, 7, -2, 0, 0, 0] under A and V, interpreter and --bytecode. Swapped-alias IMP010 read from exec141/logs/ac1.log (rc 0), not re-run."},
+    {"id": "AC2", "status": "PASS", "evidence": "logs/testA.rc 0, 231 passed 0 failed; logs/checkA 28 files all passed; dryA.rc 0 and dryV.rc 0; check_crew_names against controller ctl141-old-A-test.log (224) rc 0, added = 7 witness names, lost empty. Old suite not re-run by me. gate_logs for the social half not run by me."},
+    {"id": "AC3", "status": "PASS", "evidence": "'## 0.6.1' present, kind = \"fix\", both dry runs print '✓ no gates' and 'Tarball ready but not uploaded', smoke present true passed true, no PUB023 line in my networked dry runs. Standalone 'pkg quality' not run separately; its gate is inside the A dry run."},
+    {"id": "AC4", "status": "PASS", "evidence": "Crew: identity() rc 0 on my dryA.log and dryV.log against the release table (content ec44cb78..., interface e69f074b..., tarball 4af785dd...). Social half UNMEASURED by me; exec141/logs/social-dry*-identity rc 0 read only."},
+    {"id": "AC5", "status": "UNMEASURED", "evidence": "Partial: my crew-parity under candidate pin rc 0 with sha lines identical to old-pin controller log; substituted crew cache rc 2 with expected locked/current digest pair (gn-crew.log). strict/parity/replay and 7 other negatives not re-run by me; controller ctl141-{base,final}-* all rc 0 and exec/controller final-bad-* all rc 2 read as evidence (reference only). Executor's own game targets had not run when I looked."},
+    {"id": "AC6", "status": "UNMEASURED", "evidence": "Judgment file satisfies .score>=70, .verdict==PASS, .family != executor family. tree_eq on merged package-main trees belongs to controller after merge; not measurable now."},
+    {"id": "AC11", "status": "PASS", "evidence": "Crew candidate differs from f16eec7 in exactly CHANGELOG.md, ailang.lock, ailang.toml, cohorts.ail, codec.ail, flows.ail, policy.ail, scenario.ail and 4 test files (12). Game pin changes only sim/ailang.toml and sim/ailang.lock; other six lock rows equal base."},
+    {"id": "AC12", "status": "PASS", "evidence": "V verify --package . --json on my tree: counterexample 0 (46 verified, 17 inconclusive, 58 skipped, 3 error; rc 1 as expected for non-proven). 7 witness tests pass by name under A. Helper drill rc 0."}
+  ],
+  "per_function": [
+    {"function": "codec.traitDelta", "V_verify": "inconclusive", "A_verify": "skipped per design", "witness_test": "pass"},
+    {"function": "flows.appliedDelta", "V_verify": "inconclusive", "A_verify": "skipped per design", "witness_test": "pass"},
+    {"function": "policy.ruleSource", "V_verify": "verified", "A_verify": "skipped per design", "witness_test": "pass"},
+    {"function": "scenario.yieldsOf", "V_verify": "verified", "A_verify": "skipped per design", "witness_test": "pass"},
+    {"function": "scenario.projectName", "V_verify": "inconclusive", "A_verify": "skipped per design", "witness_test": "pass"},
+    {"function": "scenario.purpose", "V_verify": "inconclusive", "A_verify": "skipped per design", "witness_test": "pass"},
+    {"function": "scenario.resourceName", "V_verify": "inconclusive", "A_verify": "skipped per design", "witness_test": "pass"}
+  ],
+  "hashes_measured": {
+    "A": {"path": "runtime/bin/ailang (game clone)", "sha256": "a0e4ba8b381c28c643b68ed3c8618f9483a775280ce7b55f44b81c66bf15cb83", "version": "v0.56.1 05c860a"},
+    "V": {"path": "scratch_i139/ctl140/v0641/bin/ailang", "sha256": "67c2d9b602f8bc73358a69b1d02b56c32800fd4bf7610d2a960f59001949488b", "version": "v0.64.1 f43d12e"},
+    "crew_core_0.6.1_V_and_A_dry_run": {
+      "content": "sha256:ec44cb78c046306f0bb044d73912d3a32b070aae947733e6fe1ab654aebb3ec4",
+      "interface": "sha256:e69f074b4ae01015a8ac92e4e1c35801af36bb5974224c3d1d5744fe81c630e4",
+      "tarball": "sha256:4af785ddf4b36ed7af55ca7175f9fd0b8eb69c429018c16707fb07ceaaacb7b8",
+      "interface_v2_V": "sha256:ifacev2:9f6bad5fba7c62fe168535d289be229210d10e615ac4ac9ae3f7e63dafccc882",
+      "interface_v2_A": "sha256:ifacev2:3dd6936de8c3ab81b1459b04730d36430bdc5f94963e12d2cda759b060efbb12",
+      "matches_release_table": true
+    },
+    "social_dynamics_0.4.1_lock_row": {"content": "sha256:09a86dc22fcb3f9317884a1333854770d4cc9786e3353e490fb0674aecb3c688", "note": "lock row and R tree at 2935883 equal the cached copy; dry runs for social not re-run"}
+  },
+  "defects": [
+    {"severity": "low", "description": "scenario.yieldsOf contract length(result) <= length(s.yields) is near-tautological for a filter and weaker than the old <= 4; design-specified and the old claim was false for directly built records.", "evidence": "scenario.ail line 371; design contract table row 4; V verifies it"},
+    {"severity": "low", "description": "Five of seven revised contracts are 'inconclusive' (bounded depth 3) on V, so they are not proved, only not refuted. PUB006 does not fire on inconclusive.", "evidence": "eval141/verify-V.json; dryV.log 0 refuted, PUB016 58 skipped"},
+    {"severity": "info", "description": "Verifier error count on unchanged functions varies by run (mine 3 incl. units.allocate, executor 2). All are Z3 sort errors in actor_policy/units, none refutations, none in the seven changed functions.", "evidence": "verify-V.json .errors vs exec141/logs/crew-verify.log"},
+    {"severity": "info", "description": "Design does not fix where yieldsOf goes in scenario_test.ail's ./scenario import; the executor's order (appended last) yields the table's content hash, a different order would change it. Release hashes are therefore sensitive to this choice but currently match.", "evidence": "my first build with yieldsOf mid-list differed from exec; restored to executor order before hashing"},
+    {"severity": "info", "description": "Judge did not re-run strict, parity, replay or the other substituted-cache negatives, nor the social package gates; AC5 and AC4-social rest on controller/executor logs. Controller must repeat before upload per M3/N2.", "evidence": "unmeasured list"}
+  ],
+  "release_blocking_defects": [],
+  "unmeasured": [
+    "AC5 strict, parity, replay under candidate pin and 7 of 8 substituted-cache negatives (command: determinism \"$W/home\" bad-crew bad-social scratch from Appendix A); controller logs ctl141-*, final-bad-* read as reference only",
+    "AC6 tree_eq on package main merges (post-merge controller step)",
+    "Social_dynamics 0.4.1 package gates and dry runs (gate_logs, release_pair_logs for social)",
+    "Old crew suite 224 re-run (used controller ctl141-old-A-test.log)",
+    "AC1 swapped-alias IMP010 negative (read from exec141/logs/ac1.log)",
+    "Standalone 'A pkg quality .' (covered inside A dry run)",
+    "AC7-AC10 are controller-phase ACs, out of M2 scope"
+  ],
+  "commands_run": [
+    {"cmd": "shasum -a 256 and --version of A and V", "log": "eval141/logs/bins.log", "rc": 0},
+    {"cmd": "V verify --package . --json (crew-V)", "log": "eval141/logs/verifyV.log", "rc": 1},
+    {"cmd": "V publish --dry-run (crew-Vd)", "log": "eval141/logs/dryV.log", "rc": 0},
+    {"cmd": "A publish --dry-run (crew-Ad)", "log": "eval141/logs/dryA.log", "rc": 0},
+    {"cmd": "A test --package . (crew-At)", "log": "eval141/logs/testA.log", "rc": 0},
+    {"cmd": "A check --package .", "log": "eval141/logs/checkA.log", "rc": 0},
+    {"cmd": "A lock in game/sim (own scratch game, own HOME)", "log": "eval141/logs/gamelock.log", "rc": 0},
+    {"cmd": "make crew-parity under candidate pin", "log": "eval141/logs/gp-crew-parity.log", "rc": 0},
+    {"cmd": "make crew-parity with substituted crew cache (expected 2)", "log": "eval141/logs/gn-crew.log", "rc": 2},
+    {"cmd": "helper_drill, extra identity and gate_logs mutations, plain bash", "log": "eval141/logs/helper-drill.log", "rc": 0},
+    {"cmd": "check_crew_names old(controller log) vs testA.log", "log": "eval141/names/", "rc": 0},
+    {"cmd": "identity() on dryA.log and dryV.log", "log": "eval141/idc.sh output", "rc": 0}
+  ]
+}
