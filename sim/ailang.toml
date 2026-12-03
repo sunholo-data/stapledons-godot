@@ -38,5 +38,5 @@ level = "experimental"
 "sunholo/celestial" = "0.7.0" # R3-TELESCOPE: tested TAN projection; prior celestial/stellar APIs retained
 "sunholo/relativity" = "0.12.0"
 "sunholo/observe" = "0.1.0" # R3-EARTH-LINK EL1: lightcone (light cone, catch-up, link windows, beam rays, the Earth rate)
-"sunholo/crew_core" = "0.6.0" # 0.6.0: stand-downs (R2-CREW-CONSOLE-V2 V8); 0.5.0: resource units as data (units.ail; the game keeps its table here): ailang-packages #146
-"sunholo/social_dynamics" = "0.4.0" # crew_core's engine; sim/protocol_crew.ail reads its State for the crew view
+"sunholo/crew_core" = "0.6.1" # pins social_dynamics 0.4.1 and preserves the 0.6.0 stand-down behaviour
+"sunholo/social_dynamics" = "0.4.1" # canonical JSON sort encodes each element once
