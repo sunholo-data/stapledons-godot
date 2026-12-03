@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 141 | 2026-12-03 | Rows 7bh and 7bi (D-179 default A, D-172 C): crew_core 0.6.1's seven contracts fixed so the v0.64.1 prover finds 0 counterexamples; the release can... |
 | 140 | 2026-12-02 | Row 7av (D-172 C) M1 built and judged, release PARKED before any upload: the live registry validator v0.64.1 refuses crew_core 0.6.1 (`PUB006`, 7 r... |
 | 138 | 2026-12-02 | Rows 7ba and 7ay (b) LANDED under D-176 A (PR #505): the gate supervisor reaps its test's process group on HUP/INT/TERM, and a failed sim start in ... |
 | 137 | 2026-12-01 | Rows 7bc and 7bb LANDED under D-177 A (PR #503): the nightly `rig/full` watchdog defaults to 9,000 s, and `top-target-j2` pairs its two children at... |
