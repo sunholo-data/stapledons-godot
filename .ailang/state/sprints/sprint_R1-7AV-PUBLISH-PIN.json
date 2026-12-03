@@ -1,7 +1,7 @@
 {
   "id": "R1-7AV-PUBLISH-PIN",
   "iteration": 141,
-  "status": "planned",
+  "status": "in_progress",
   "revision": 2,
   "design_doc": "design_docs/planned/r1/m4-7av-publish-and-pin.md",
   "sprint_plan": "design_docs/planned/r1/m4-7av-publish-and-pin-sprint.md",
@@ -147,7 +147,7 @@
       "id": "M1",
       "name": "Prepare release candidates and scratch evidence",
       "owner": "executor",
-      "status": "planned",
+      "status": "passed",
       "dependencies": [],
       "estimate": {
         "minutes": 75
@@ -172,13 +172,14 @@
         "AC11: Compare crew to the clean f16eec7 archive and deliver full cumulative copies of all twelve changed files under .snap/M1/packages/crew-core/. Confirm the two-file scratch game pin delta.",
         "AC12: bounded (cd \"$W/crew\" && HOME=\"$W/home\" \"$V\" verify --package . --json). Save JSON, stderr and rc. Check jq -e '.counterexample == 0' and each of the seven changed functions, A quality and the named witnesses. Run helper_drill \"$W/social-gate\" \"$W/helper-drill\" in Bash with errexit and pipefail off."
       ],
-      "notes": "The controller creates /Users/voightkampff/scratch_i141/exec141 and passes it with --add-dir. R at /Users/voightkampff/dev/sunholo-data/ailang-packages-iter139 stays read-only. Write within the clone and exec141 only. Keep the regenerated crew and game locks, private homes, exact candidate trees and raw logs there. No network, Git writes or publish. Label sandbox-affected results UNINFORMATIVE UNDER SANDBOX. Run heavy targets at most two at a time, write each command's rc to a file, and reap all jobs before ending the turn."
+      "notes": "The controller creates /Users/voightkampff/scratch_i141/exec141 and passes it with --add-dir. R at /Users/voightkampff/dev/sunholo-data/ailang-packages-iter139 stays read-only. Write within the clone and exec141 only. Keep the regenerated crew and game locks, private homes, exact candidate trees and raw logs there. No network, Git writes or publish. Label sandbox-affected results UNINFORMATIVE UNDER SANDBOX. Run heavy targets at most two at a time, write each command's rc to a file, and reap all jobs before ending the turn.",
+      "evidence": "executor codex gpt-6.2-sol (capped at 75 min, rc 143 after the candidate arm and the 8 negatives; the base arm was cut at its first target and is covered by controller C4/C5); tree = design_docs/reports/7av-iter141/crew-0.6.1-tree.sha256"
     },
     {
       "id": "M2",
       "name": "Judge the exact release candidates",
       "owner": "evaluator",
-      "status": "planned",
+      "status": "passed",
       "dependencies": [
         "M1"
       ],
@@ -207,7 +208,8 @@
         "AC11: Independently compare every evaluated crew source/lock file to .snap/M1 and confirm the scratch game pin-only delta.",
         "AC12: bounded (cd \"$W/crew\" && HOME=\"$W/home\" \"$V\" verify --package . --json). Save JSON, stderr and rc. Check jq -e '.counterexample == 0' and each of the seven changed functions, A quality and the named witnesses. Run helper_drill \"$W/social-gate\" \"$W/helper-drill\" in Bash with errexit and pipefail off."
       ],
-      "notes": "Reconstruct exact inputs and replay all gates in evaluator-owned scratch. Record the different evaluator family, evaluated refs, digests and raw logs. Require recorded PASS ≥ 70 before either upload. Failed, skipped or missing determinism blocks release. Offline overlap needs network qualification. The expected slot stop is after M2 with nothing published."
+      "notes": "Reconstruct exact inputs and replay all gates in evaluator-owned scratch. Record the different evaluator family, evaluated refs, digests and raw logs. Require recorded PASS ≥ 70 before either upload. Failed, skipped or missing determinism blocks release. Offline overlap needs network qualification. The expected slot stop is after M2 with nothing published.",
+      "evidence": "Sonnet (Agent tool) 91 PASS, .ailang/state/evaluations/eval_R1-7AV-PUBLISH-PIN_round_1_sonnet_iter141.json"
     },
     {
       "id": "M3",

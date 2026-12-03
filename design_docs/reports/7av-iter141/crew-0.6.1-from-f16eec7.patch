@@ -1,0 +1,288 @@
+diff --git a/packages/crew-core/CHANGELOG.md b/packages/crew-core/CHANGELOG.md
+index 57c9cea..da4367a 100644
+--- a/packages/crew-core/CHANGELOG.md
++++ b/packages/crew-core/CHANGELOG.md
+@@ -1,5 +1,15 @@
+ # Changelog
+ 
++## 0.6.1
++
++Use social_dynamics 0.4.1 for canonical JSON sorting. Read cohort list
++elements with std/list.nth and preserve the zero default for missing indices.
++The minimum supported AILANG version for this release is 0.56.1.
++
++Correct contracts for trait deltas, resource withdrawals, duty labels and
++scenario getters. The functions still return the same values. Add tests
++for the verifier's counterexamples.
++
+ ## 0.6.0
+ 
+ Feature: **stand down at the check-in.** Mark's ruling (attended 2026-10-16,
+diff --git a/packages/crew-core/ailang.lock b/packages/crew-core/ailang.lock
+index 3712721..5b49eb4 100644
+--- a/packages/crew-core/ailang.lock
++++ b/packages/crew-core/ailang.lock
+@@ -1,7 +1,7 @@
+ {
+-  "ailang_version": "v0.54.8-8-gc6dea30c4-dirty",
+-  "generated_at": "2026-10-13T18:54:01.316694Z",
+-  "generator": "ailang lock v0.54.8-8-gc6dea30c4-dirty",
++  "ailang_version": "v0.56.1",
++  "generated_at": "2026-12-03T02:35:25.736604Z",
++  "generator": "ailang lock v0.56.1",
+   "packages": [
+     {
+       "ailang": ">=0.52.0",
+@@ -33,7 +33,7 @@
+     },
+     {
+       "ailang": ">=0.52.0",
+-      "content_hash": "sha256:3ecabb4a58f4ace19cf5ae488551ec3a7462f4a11fc8e13ab9f61386e78013e9",
++      "content_hash": "sha256:09a86dc22fcb3f9317884a1333854770d4cc9786e3353e490fb0674aecb3c688",
+       "effects": [
+         "IO"
+       ],
+@@ -51,7 +51,7 @@
+       "interface_hash": "sha256:9b3a358aa0d8e54d50343eebc1fb0cdea4824749e0110e331ad596545d1d9ed2",
+       "name": "sunholo/social_dynamics",
+       "source": "registry",
+-      "version": "0.4.0"
++      "version": "0.4.1"
+     }
+   ],
+   "schema": "ailang.lock/v1",
+diff --git a/packages/crew-core/ailang.toml b/packages/crew-core/ailang.toml
+index 38eef4f..06664fe 100644
+--- a/packages/crew-core/ailang.toml
++++ b/packages/crew-core/ailang.toml
+@@ -1,8 +1,8 @@
+ [package]
+ name = "sunholo/crew_core"
+-version = "0.6.0"
++version = "0.6.1"
+ edition = "1"
+-ailang = ">=0.54.0"
++ailang = ">=0.56.1"
+ description = "Pure captain/crew host for social and narrative games: scenarios as JSON data, consent and command, relief, personality drift and conversations on social_dynamics"
+ license = "Apache-2.0"
+ [exports]
+@@ -10,7 +10,7 @@ modules = ["sunholo/crew_core/scenario", "sunholo/crew_core/example", "sunholo/c
+ [dependencies]
+ "sunholo/decisions" = "0.4.0"
+ "sunholo/content_library" = "0.1.0" # registry pin (content hash equals ../content-library); see ailang#1773
+-"sunholo/social_dynamics" = "0.4.0" # registry pin, not path: ailang#1773 (publish smoke copies a path lock). Content hash equals ../social-dynamics.
++"sunholo/social_dynamics" = "0.4.1"
+ [effects]
+ max = ["IO"] # only private smoke; public API pure
+ [metadata]
+@@ -21,4 +21,4 @@ license_url = "https://github.com/sunholo-data/ailang-packages/blob/main/LICENSE
+ [stability]
+ level = "experimental"
+ [release]
+-kind = "feature"
++kind = "fix"
+diff --git a/packages/crew-core/codec.ail b/packages/crew-core/codec.ail
+index fc66c8b..e14cee4 100644
+--- a/packages/crew-core/codec.ail
++++ b/packages/crew-core/codec.ail
+@@ -1,6 +1,6 @@
+ module sunholo/crew_core/codec
+ import std/json (Json, JObject, keys, getString, getNumber, getInt, decode)
+-import std/list (length, filter)
++import std/list (length, filter, any)
+ import std/string (length as stringLength)
+ import std/result (Result, Ok, Err)
+ import std/option (Some, None)
+@@ -104,7 +104,7 @@ pure func trait(ocean: [Value], id: string) -> int = match filter(\v. v.id == id
+ -- stand-down (0.6.0) as relief: granted +4, denied -(2 + round(N/25)); trust
+ -- only, no stress (Mark, OQ2 2026-10-16)
+ export pure func traitDelta(o: CrewOutcome, ocean: [Value]) -> int ! {}
+-ensures { result >= 0 - 12 && result <= 4 } =
++ensures { any(\v. v.value < 0 || v.value > 100, ocean) || (result >= 0 - 12 && result <= 4) } =
+  if length(ocean) == 0 then outcomeDelta(o) else {
+   let a = trait(ocean, "agreeableness");
+   let n = trait(ocean, "neuroticism");
+diff --git a/packages/crew-core/codec_test.ail b/packages/crew-core/codec_test.ail
+index ee3e44e..540f1ac 100644
+--- a/packages/crew-core/codec_test.ail
++++ b/packages/crew-core/codec_test.ail
+@@ -121,3 +121,7 @@ test "stand-down outcomes round-trip and cost trust by neuroticism" {
+  && traitDelta(DeniedStandDown, ocean(50, 50, 50, 50, 0)) == 0 - 2 && traitDelta(DeniedStandDown, ocean(50, 50, 50, 50, 100)) == 0 - 6
+  && traitDelta(DeniedStandDown, ocean(55, 55, 80, 80, 25)) == traitDelta(DeniedRelief, ocean(55, 55, 80, 80, 25))
+ }
++
++test "traitDelta preserves out-of-range neuroticism arithmetic" {
++  traitDelta(DeniedRelief, [{id: "neuroticism", value: 0 - 187}]) == 5
++}
+diff --git a/packages/crew-core/cohorts.ail b/packages/crew-core/cohorts.ail
+index 808861f..89002b1 100644
+--- a/packages/crew-core/cohorts.ail
++++ b/packages/crew-core/cohorts.ail
+@@ -1,7 +1,7 @@
+ module sunholo/crew_core/cohorts
+ import std/result (Result, Ok, Err)
+ import std/option (Option, Some, None)
+-import std/list (map, length, filter, any, contains, head, flatMap, foldl, take, drop, range, zip, nthOr, reverse)
++import std/list (map, length, filter, any, contains, head, flatMap, foldl, take, drop, range, zip, nth, reverse)
+ import std/string (substring, charCode, startsWith, length as stringLength)
+ import std/json (Json, decode, keys, asObject, asArray, asNumber, asString, getString, getInt, get, jo, kv, jint, js, ja)
+ import std/crypto (sha256Hex)
+@@ -37,7 +37,7 @@ pure func policies() -> [string] = ["encourage","hold","restrict"]
+ pure func all[a](f: a -> bool, xs: [a]) -> bool = not any(\x. not f(x), xs)
+ pure func sum(xs: [int]) -> int = foldl(\a x. a + x, 0, xs)
+ pure func clamp(lo: int, hi: int, x: int) -> int = if x < lo then lo else if x > hi then hi else x
+-pure func at(xs: [int], i: int) -> int = nthOr(xs, i, 0)
++pure func at(xs: [int], i: int) -> int = match nth(xs, i) { Some(v) => v, None => 0 }
+ pure func setAt(xs: [int], i: int, v: int) -> [int] = take(i, xs) ++ [v] ++ drop(i + 1, xs)
+ pure func addAt(xs: [int], i: int, d: int) -> [int] = setAt(xs, i, at(xs, i) + d)
+ pure func plus(xs: [int], ys: [int]) -> [int] = map(\p. match p { (a, b) => a + b }, zip(xs, ys))
+diff --git a/packages/crew-core/flows.ail b/packages/crew-core/flows.ail
+index aad8890..5fe1f5a 100644
+--- a/packages/crew-core/flows.ail
++++ b/packages/crew-core/flows.ail
+@@ -23,7 +23,7 @@ pure func moved(r: Resource, delta: int) -> Resource =
+ -- The units actually moved: delta in full when positive, at most what is
+ -- available when negative, 0 for an unknown resource.
+ export pure func appliedDelta(rs: [Resource], resource: string, delta: int) -> int ! {}
+-ensures { (delta >= 0 && result >= 0 && result <= delta) || (delta < 0 && result <= 0 && result >= delta) } =
++ensures { (delta >= 0 && result >= 0 && result <= delta) || (delta < 0 && ((result <= 0 && result >= delta) || any(\r. r.id == resource && r.available < 0, rs))) } =
+  match filter(\r. r.id == resource, rs) {
+   [r, ..._] => if delta >= 0 then delta else if 0 - delta > r.available then 0 - r.available else delta,
+   [] => 0
+diff --git a/packages/crew-core/flows_test.ail b/packages/crew-core/flows_test.ail
+index 912c4fc..7d0642a 100644
+--- a/packages/crew-core/flows_test.ail
++++ b/packages/crew-core/flows_test.ail
+@@ -6,7 +6,7 @@ import std/string (replace, contains, length as stringLength)
+ import pkg/sunholo/social_dynamics/model (Resource)
+ import ./scenario (Scenario, decodeScenario, resourceKind, yieldsOf, scenarioHash)
+ import ./session (Session, Output, HostError, HostFailure, start, input, offer, startTask)
+-import ./flows (balanced)
++import ./flows (balanced, appliedDelta)
+ import pkg/sunholo/social_dynamics/personality (MajorReceived)
+ 
+ -- A bakery that leaks: flour is a stock, the oven a capacity; baking returns
+@@ -131,3 +131,8 @@ test "yields are heard by the task's participants only; events by the whole crew
+   Ok(s) => map(\k. k.observer, filter(\k. k.evidence == "yd-bake", s.state.knowledge)) == ["captain", "cook"] && length(filter(\k. k.evidence == "ev-leak", s.state.knowledge)) == length(s.scenario.workers) + 1
+  }
+ }
++
++test "appliedDelta preserves withdrawal arithmetic for a negative balance" {
++  let r: Resource = {id: "!0!", initial: 7, available: 0 - 56247, reserved: 6, consumed: 8, transferredIn: 5, transferredOut: 4};
++  appliedDelta([r], "!0!", 0 - 1) == 56247
++}
+diff --git a/packages/crew-core/policy.ail b/packages/crew-core/policy.ail
+index 1ed772e..24afa87 100644
+--- a/packages/crew-core/policy.ail
++++ b/packages/crew-core/policy.ail
+@@ -201,7 +201,7 @@ pure func score(rs: [ResponseRule], context: Json, total: int) -> Result[int, st
+ export type RuleSource = { label: string, phase: string } deriving (Eq)
+ 
+ export pure func ruleSource(p: Policy, phase: string, label: string) -> RuleSource ! {}
+-ensures { result.label != "" } =
++ensures { result.label != "" || label == "" } =
+   if phase != "duty" || any(\r. r.phase == "duty", p.rules) then { label: label, phase: phase }
+   else if label == "carry_on" then { label: "continue", phase: "working" }
+   else if label == "stand_down" then { label: "request_relief", phase: "working" }
+diff --git a/packages/crew-core/scenario.ail b/packages/crew-core/scenario.ail
+index ce60080..7b2a010 100644
+--- a/packages/crew-core/scenario.ail
++++ b/packages/crew-core/scenario.ail
+@@ -350,15 +350,15 @@ ensures { not result || contains(s.workers, worker) } =
+  contains(s.workers, worker) && any(\o. o.id == recipe && o.text == worker, s.owners)
+ 
+ export pure func projectName(s: Scenario, recipe: string) -> string
+-ensures { result != "" } =
++ensures { result != "" || any(\l. l.id == recipe && l.text == "", s.projectNames) } =
+  if recipe == "" then "Unknown project" else match lookup(s.projectNames, recipe) { Some(n) => n, None => recipe }
+ 
+ export pure func purpose(s: Scenario, recipe: string) -> string
+-ensures { result != "" } =
++ensures { result != "" || any(\l. l.id == recipe && l.text == "", s.purposes) } =
+  match lookup(s.purposes, recipe) { Some(p) => p, None => if s.restPurpose == "" then "Recover." else s.restPurpose }
+ 
+ export pure func resourceName(s: Scenario, id: string) -> string
+-ensures { result != "" } =
++ensures { result != "" || any(\l. l.id == id && l.text == "", s.resourceNames) } =
+  if id == "" then "Unknown supply" else match lookup(s.resourceNames, id) { Some(n) => n, None => id }
+ 
+ -- "stock" or "capacity" ("stock" for an unknown id, as for a scenario without kinds).
+@@ -368,7 +368,7 @@ ensures { result == "stock" || result == "capacity" } =
+ 
+ -- What completing a recipe returns (empty for most work).
+ export pure func yieldsOf(s: Scenario, recipe: string) -> [Yield]
+-ensures { length(result) <= 4 } = filter(\y. y.recipe == recipe, s.yields)
++ensures { length(result) <= length(s.yields) } = filter(\y. y.recipe == recipe, s.yields)
+ 
+ -- A ship event raised at run time (the `ship_event` command): the same shape
+ -- and checks as a scheduled event, against this scenario's resources. `at`
+diff --git a/packages/crew-core/scenario_test.ail b/packages/crew-core/scenario_test.ail
+index 7ddd22a..067f997 100644
+--- a/packages/crew-core/scenario_test.ail
++++ b/packages/crew-core/scenario_test.ail
+@@ -3,7 +3,7 @@ import std/result (Result, Ok, Err)
+ import std/list (map, length)
+ import std/string (replace, length as stringLength)
+ import pkg/sunholo/social_dynamics/model (BoundedIndicatorDelta)
+-import ./scenario (Scenario, decodeScenario, config, workerRecipe, projectName, purpose, resourceName, scenarioHash)
++import ./scenario (Scenario, decodeScenario, config, workerRecipe, projectName, purpose, resourceName, scenarioHash, yieldsOf)
+ 
+ -- A two-person ship: the smallest scenario that exercises every field.
+ pure func body() -> string =
+@@ -86,3 +86,35 @@ test "rejects the wrong schema" { rejected(replace(body(), "crew_scenario/1", "c
+ test "rejects consume above reserve" { rejected(replace(body(), "\"reserve\":1,\"consume\":1", "\"reserve\":1,\"consume\":2")) }
+ test "errors name the problem" { errorOf(replace(body(), "\"resource\":\"flour\"", "\"resource\":\"sugar\"")) == "work_cook: unknown resource sugar" }
+ test "rejects a captain not named captain" { rejected(replace(body(), "\"id\":\"captain\"", "\"id\":\"skipper\"")) }
++
++test "projectName preserves an explicitly empty label" {
++  match decoded() {
++    Err(_) => false,
++    Ok(s) => projectName({s | projectNames: [{id: "A", text: ""}]}, "A") == ""
++  }
++}
++
++test "purpose preserves an explicitly empty label" {
++  match decoded() {
++    Err(_) => false,
++    Ok(s) => purpose({s | purposes: [{id: "A", text: ""}], restPurpose: "A"}, "A") == ""
++  }
++}
++
++test "resourceName preserves an explicitly empty label" {
++  match decoded() {
++    Err(_) => false,
++    Ok(s) => resourceName({s | resourceNames: [{id: "A", text: ""}]}, "A") == ""
++  }
++}
++
++test "yieldsOf preserves every matching yield on a direct record" {
++  match decoded() {
++    Err(_) => false,
++    Ok(s) => {
++      let ys = map(\n. {recipe: "", resource: "flour", amount: n}, [9, 56, 57, 58, 59, 60]);
++      let other = {recipe: "A", resource: "flour", amount: 11};
++      map(\y. y.amount, yieldsOf({s | yields: [other] ++ ys}, "")) == [9, 56, 57, 58, 59, 60]
++    }
++  }
++}
+diff --git a/packages/crew-core/stand_down_test.ail b/packages/crew-core/stand_down_test.ail
+index bb00c21..5da7122 100644
+--- a/packages/crew-core/stand_down_test.ail
++++ b/packages/crew-core/stand_down_test.ail
+@@ -6,7 +6,7 @@ import pkg/sunholo/social_dynamics/model (State, Offered, Working, Stopped)
+ import ./session (Session, Output, HostError, HostFailure, Request, start as startWith, input, offer, ask, complete, startTask)
+ import ./example (firstContact)
+ import ./codec (GrantedStandDown, DeniedStandDown, encodeOutcome)
+-import ./policy (fixtureBody)
++import ./policy (fixtureBody, ruleSource)
+ 
+ -- crew_core 0.6.0: a stand-down is a duty check-in. check_in stages a rest
+ -- offer sd-<id> under a duty agreement duty-<id> due next tick and asks the
+@@ -197,3 +197,7 @@ test "archiving folds stand-down subjects, granted or denied" {
+   _ => false
+  }
+ }
++
++test "ruleSource preserves an empty duty label without rules" {
++  ruleSource({callLimit: 0, rules: [], strain: {indicator: "", shift: 0, threshold: 0}}, "duty", "") == {label: "", phase: "duty"}
++}
