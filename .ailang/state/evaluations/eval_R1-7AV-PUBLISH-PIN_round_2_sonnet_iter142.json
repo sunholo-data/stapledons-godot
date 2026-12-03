@@ -1,0 +1,47 @@
+{
+ "sprint_id": "R1-7AV-PUBLISH-PIN",
+ "round": 2,
+ "milestones": ["M3", "M4"],
+ "evaluator": "sonnet",
+ "family": "anthropic-sonnet",
+ "executor_family": "anthropic-opus controller",
+ "score": 90,
+ "verdict": "PASS",
+ "blocking": [],
+ "non_blocking": [
+  "PR #217 head 3c72861 CI was still pending at evaluation time (only the 'crew' check listed, mergeStateStatus UNSTABLE). Merge should wait for green including the Crew CLI lab check; this evaluator could not confirm the lab check passes after commit 2.",
+  "AC11 as written (crew lists exactly the 12 packages/crew-core files) now fails literally: the PR diff is 14 files (adds examples/crew-lab/ailang.toml and ailang.lock). The deviation is justified but the PR body does not mention it; record it in the PR description and the sprint report/AC11 reading.",
+  "The crew-lab lock regenerated ailang_version/generator from v0.54.11 to v0.56.1 and bumped ailang bounds (>=0.54.0 -> >=0.56.1 for crew_core); a harmless side effect of relocking, but a reviewer should know.",
+  "A fresh private HOME needs `ailang lock` (network) to fetch social_dynamics 0.4.1 before a dry run; the sprint recipe should say so. The lock was unchanged by it (diff empty)."
+ ],
+ "per_check": {
+  "1_social_registry": {
+   "cmd": "curl -fsS https://registry.ailang.sunholo.com/api/packages/sunholo/social_dynamics ; read 0.4.1 entry",
+   "reading": "0.4.1 present, published_at 2026-12-03T10:55:31Z, content sha256:09a86dc2...c688, interface sha256:9b3a358a...d2ed2, tarball sha256:a1759584...7ae (all three exactly as expected), validator ailang v0.64.1, release kind fix, tests 146 passed.",
+   "subtree": "git rev-parse 2935883:packages/social-dynamics == a9c9d2f9:packages/social-dynamics == a38e5e706058172e2a1970b41fe17a6a14e3b293 (identical)."
+  },
+  "2_crew_tree_identity": {
+   "cmd": "git archive f16eec7 packages/crew-core | tar -x; git apply -p1 handoff patch; sha256 of 33 files; git rev-parse p217:packages/crew-core",
+   "reading": "33-file sha256 manifest diff empty (MANIFEST_MATCH). My rebuilt tree wrote tree id 1894b62d97d8... for packages/crew-core, identical to PR head p217:packages/crew-core and to p217~1 (f9f74b9). Commit 2 does not touch packages/crew-core."
+  },
+  "3_dry_runs": {
+   "setup": "private HOME per binary, registry cache seeded with content_library 0.1.0 and decisions 0.4.0; social 0.4.1 fetched from live registry via `ailang lock` (lock unchanged). Ran `publish --dry-run` on `git archive p217` tree. No real publish was run.",
+   "A_v0.56.1": "rc 0; compile 28 files; kind fix; tests 14 files 231 passed 0 failed; 'no gates'; tarball 112875 bytes; tarball sha256:4af785dd...b7b8; content sha256:ec44cb78...ec4; interface sha256:e69f074b...630e4; 0 PUB023/overlap lines. wall 359 s.",
+   "V_v0.64.1": "rc 0; same 28 files/231 passed/no gates; identical three hashes; 0 PUB023/overlap; wall 254 s. Binary hashes confirmed a0e4ba8b... and 67c2d9b6...",
+   "note": "v2 interface hashes differ between binaries (3dd6936d... vs 9f6bad5f...), as in prior iterations; v1 interface hash is the registered digest."
+  },
+  "4_scope_deviation": {
+   "necessary": "Yes. examples/crew-lab pinned social_dynamics 0.4.0 at root while resolving crew_core by path (now 0.6.1 requiring 0.4.1); the controller's net-bad run and first CI failure show the version conflict; lab relock log lists social 0.4.1 and crew_core 0.6.1 (path).",
+   "minimal": "Yes. Diff is one toml line plus lock lines (social 0.4.0->0.4.1 hash, crew_core 0.6.0->0.6.1 hashes/path, generator metadata). No source change.",
+   "outside_release_sources": "Yes. Lab is local-only, not in packages/crew-core, so the crew tarball/content/interface hashes are unaffected (my dry runs of the PR tree reproduce them). Lock's crew_core content/interface equal the registered digests.",
+   "ac11": "AC11 literal wording fails (14 files vs 12 listed) but intent (crew-core source scope) holds. Justified, recorded deviation, non-blocking provided the PR body/report records it.",
+   "ci": "gh pr checks 217: crew pending at evaluation time."
+  },
+  "5_ordered_gate": {
+   "controller_logs": "crew-branch-gate: check/quality/test/dry/dry-v all rc 0; 231 tests, 28 files, kind fix, '✓ no gates'; 0 PUB023/overlap in dry.log and dry-v.log; release.log shows 0.6.1 kind=fix.",
+   "ordering": "t-social-upload-start 10:54:07Z; t-social-verified 10:55:36Z; t-crew-live-lock 10:55:45Z -> social verified on the registry 9 s before crew's live lock; crew-live-lock.log resolves social_dynamics@0.4.1 (registry).",
+   "gap": "Registry published_at 10:55:31Z precedes verification, consistent."
+  }
+ },
+ "recommendation_on_crew_merge_and_publish": "Do not publish yet. Merge PR #217 only after its CI is green on head 3c72861 (watch the Crew CLI lab check), and amend the PR description to note the two crew-lab files as a justified extra to AC11. Publish crew_core 0.6.1 from the merged main commit with the same v0.64.1 client after re-verifying that packages/crew-core subtree is still tree 1894b62d97d829a8264ff52aaac2fde8b3ee5225 and the dry-run hashes still equal content ec44cb78..., interface e69f074b..., tarball 4af785dd.... A squash merge changes commit ids but not that subtree id; verify it."
+}
