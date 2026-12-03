@@ -1,7 +1,7 @@
 {
   "id": "R1-7AV-PUBLISH-PIN",
-  "iteration": 141,
-  "status": "in_progress",
+  "iteration": 143,
+  "status": "completed",
   "revision": 2,
   "design_doc": "design_docs/planned/r1/m4-7av-publish-and-pin.md",
   "sprint_plan": "design_docs/planned/r1/m4-7av-publish-and-pin-sprint.md",
@@ -215,7 +215,7 @@
       "id": "M3",
       "name": "Merge #206 and publish social_dynamics 0.4.1",
       "owner": "controller",
-      "status": "planned",
+      "status": "passed",
       "dependencies": [
         "M2"
       ],
@@ -237,13 +237,14 @@
         "N3: Refresh main and verify both subtrees. Immediately before upload require version_free for both target versions and validator_version \"$W/validator-before-social.json\". Use only V publish --key-file on the gated social archive.",
         "AC7/N4: registry_show social_dynamics 0.4.1 \"$SD_CONTENT\" \"$SD_INTERFACE\" \"$SD_TARBALL\". Save full identity and timestamp before crew live lock."
       ],
-      "notes": "Begin the release sequence when there is time for paired preflight, both publications, pinning and CI. A failed or missing gate before the first upload stops the release. Read registry state before responding to an ambiguous upload or stale index."
+      "notes": "Begin the release sequence when there is time for paired preflight, both publications, pinning and CI. A failed or missing gate before the first upload stops the release. Read registry state before responding to an ambiguous upload or stale index.",
+      "evidence": "PASSED iteration 142 (reboot orphan, adopted and verified by iteration 143): #206 merged a9c9d2f9 at 10:29:04Z; social_dynamics 0.4.1 published and verified 10:55:36Z with the release table's hashes; round-2 judge Sonnet 90 PASS (eval_R1-7AV-PUBLISH-PIN_round_2_sonnet_iter142.json)."
     },
     {
       "id": "M4",
       "name": "Land and publish crew_core 0.6.1",
       "owner": "controller",
-      "status": "planned",
+      "status": "passed",
       "dependencies": [
         "M3"
       ],
@@ -266,13 +267,14 @@
         "N5: Refresh both main subtrees and require version_free crew_core 0.6.1 and validator_version \"$W/validator-before-crew.json\" immediately before V publish --key-file on the gated crew archive.",
         "AC7/N4: registry_show crew_core 0.6.1 \"$CC_CONTENT\" \"$CC_INTERFACE\" \"$CC_TARBALL\". Then verify #207 is still OPEN at the approved head and gh pr close 207 with the crew release PR link."
       ],
-      "notes": "Social registry verification precedes crew live lock. Only the lock may differ from the crew preflight commit. Crew registry verification precedes the game pin."
+      "notes": "Social registry verification precedes crew live lock. Only the lock may differ from the crew preflight commit. Crew registry verification precedes the game pin.",
+      "evidence": "PASSED iteration 143: ailang-packages #217 (crew 0.6.1 + crew-lab lock, judged deviation) merged b3d679b3 on green Crew CLI lab; final paired gates on merged trees green (social 146/18, crew 231/28, A and V dry runs = table); crew_core 0.6.1 published 14:59:03Z and verified 14:59:04Z (full hashes); #207 closed as superseded; package main crew-lab push run success."
     },
     {
       "id": "M5",
       "name": "Pin the game, prove determinism and record timing",
       "owner": "controller",
-      "status": "planned",
+      "status": "passed",
       "dependencies": [
         "M4"
       ],
@@ -293,7 +295,8 @@
         "AC9/N6: gh pr checks \"$GAME_PR\" --repo sunholo-data/stapledons-godot. wait_run_id \"$GAME_HEAD\" pull_request before merge and wait_run_id \"$GAME_MERGE\" push after merge. gh run view plus jq -e on exact headSha, completed status and success. Watch the merge run and roll back if it stays absent or fails.",
         "N8: Controller sends the Appendix D report via A messages send to user from stapledons_godot using the GCP message store and records the receipt."
       ],
-      "notes": "Run N7 within N6 before its PR. Keep original goldens. Record package, registry and lock provenance, the independent judgment, timing and exact-head CI evidence. File the M4.6 AC12 GPU re-bench separately."
+      "notes": "Run N7 within N6 before its PR. Keep original goldens. Record package, registry and lock provenance, the independent judgment, timing and exact-head CI evidence. File the M4.6 AC12 GPU re-bench separately.",
+      "evidence": "PASSED iteration 143: game PR #509 (sim/ailang.toml + sim/ailang.lock) head 1fa82674, merge 00fe7a48; live lock = judged M1 lock; make deps, strict, parity, replay 12/12, crew-parity rc 0; 8 negatives rc 2; ci-fast rc 0 (default SCRATCH; design's absolute SCRATCH fails stellar-protocol-test, row 7bj); reply identity 640 lines dd62855c; decision-day 108-118 -> 73-85 ms/call (~31%); PR and merge fast tier success; round-3 judge Sonnet 90 PASS (eval_R1-7AV-PUBLISH-PIN_round_3_sonnet_iter143.json); N8 report inbox_1796313830166_48212b48."
     }
   ],
   "notes": "D-172 C and D-179 default A govern revision 2. Live order is N1, N2, N3, N4 social, N5 with N4 crew, N6 with N7 before its PR, then N8. Plan 205 minutes for M1, controller reruns and M2, and reserve 20 minutes for the record before the approximately 240-minute slot ends. Park after M2 with neither release published. M3–M5 add an estimated 280 minutes including CI. Stop on any failed gate before first upload. Before each upload require a fresh N2 validator check and both V dry runs rc 0 for the same approved pair. Preserve immutable versions and the old game pins after a post-publish failure, or revert both pins and the lock through fast-tier CI if merged. Corrections use 0.4.2 or 0.6.2 as applicable with renewed review and verification. Iteration 140: M1 built under the old scope and judged 88/100 PASS, then parked on PUB006 before any upload."

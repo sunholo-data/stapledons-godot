@@ -1074,3 +1074,18 @@ Round 4 applied glm's and kimi's fixes to Appendix C under the narrow-refinement
 carve-out: the overlap check matches PUB023, N2 runs one networked
 substituted-cache negative, and N6 waits for both CI runs with `wait_run_id`
 (V38–V40).
+
+## Execution (iterations 142–143, 2026-12-03)
+
+M1–M5 passed. Iteration 142 ran N1–N4 and half of N5, then died in a host reboot at about 13:09Z; iteration 143 verified its state live and finished N5–N8. Evidence: [`design_docs/reports/7av-iter143/`](../../reports/7av-iter143/README.md).
+
+| Step | Result |
+|---|---|
+| N3 social | #206 merged `a9c9d2f9` (10:29:04Z); social_dynamics 0.4.1 published and verified at 10:55:36Z with the release table's hashes. |
+| N5 crew | #217 (`3c72861`, plus a judged crew-lab lock commit outside AC11's 12-file list) merged `b3d679b3` on a green Crew CLI lab run; final paired gates green; crew_core 0.6.1 published 14:59:03Z, verified 14:59:04Z (full hashes); #207 closed as superseded. |
+| N6 game | PR #509, head `1fa82674` (2 files), merge `00fe7a48`; lock equals the M1 scratch lock apart from `generated_at`; strict, parity, replay 12/12, crew-parity rc 0; 8 negatives rc 2; PR and merge fast tier success. |
+| N7 timing | Reply identity: 640 lines, sha256 `dd62855c…1d04` under both pins. Decision-day step 118.44/113.64/108.16 → 80.20/84.72/73.34 ms per call (about 31%); still above the 50 ms tick, so AC12 needs O3. |
+| N8 report | `inbox_1796313830166_48212b48`. |
+| Judges | M3–M4 Sonnet 90 PASS (round 2, iteration 142); M4–M5 Sonnet 90 PASS (round 3, iteration 143). |
+
+**Defect in this document, found in execution:** N6's `make ci-fast "AILANG=$A" "SCRATCH=$W/run-fast"` passes an absolute `SCRATCH`, and `stellar-protocol-test` builds `../$(SCRATCH)/…`, so it fails in 0.04 s before testing anything. The fast tier passed with the Makefile's default `SCRATCH` (`.godot/tmp`). Queue row 7bj.
