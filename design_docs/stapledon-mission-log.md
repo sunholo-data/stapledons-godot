@@ -981,3 +981,61 @@ Append-only. One entry per iteration, newest at the bottom.
   - Charter: STATUS 144 added, STATUS 140 rotated to the end of the status archive. Row 7av tagged O3 BUILT/PARKED; new row 7bk; new OPEN D-180.
   - Log, index, dashboard. The design, plan, sprint JSON, evaluation and evidence travel on PR #511.
 - **Next:** row 7bk under D-172 C (D-180 default A): derive `late-reply-test`'s bounds from measured stimuli, make the stall arm deterministic, persist the failure log, kill M3 and M6. Then O3 goes into the next combined dev build for Mark's OK, merges, and AC12 is re-measured on a quiet rig (sprint M4). Rows 7bf, 7bg and 7bj wait for Mark's word (D-168 C).
+
+## 145 — 2026-12-04 — Row 7bk BUILT and judged on draft PR #511: `late-reply-test` derives its poll bounds from the run's own measured sleep lateness, and its stall arm is a valid control with a 300 ms elapsed check; green 7 of 8 under 16 busy workers against 0 of 4 for the O3 base; #511 now waits only on Mark's dev build (D-180); residuals in new row 7bl; Sonnet 76 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12). The clause-4 path moved. O3's own merge gate (row 7bk) is built and judged, so PR #511 waits only on Mark's dev-build OK under D-172 C. AC12 is re-measured on a quiet rig after the merge (O3 sprint M4). Clause 5 ongoing.
+- **Pick:** row 7bk under D-172 C (D-180 default A), named as next by iteration 144. Base main `f7f74b1bca16598f8e29992082d207fee81d5a61`, recorded at 2026-12-04T07:59:15Z. D-178 and D-180 OPEN with defaults; neither blocks this row.
+- **Preflight / observation:**
+  - Gate 0: armed, fire `stapledon-1796371069-83101` attempt 1, driver pin `b9f303103`. #497 (created 2026-11-30, no rotation due) and #474: 0 allowlisted directives. Inboxes `stapledon` and `mission-stapledon` empty. CLAIM sent to controlplane (`inbox_1796371283138_60ce2a18`). Iteration 144 reached gate-5 and posted its report; no orphan.
+  - The skill was read from the resolved symlink target. `MISSION_WORKDIR` is the attended main checkout (`feat/captain-command`, dirty); this fire did not touch it. The loop clone is `../stapledons-godot-iter144` (branch `mission/stapledon-iter144` = PR #511), reused because 7bk lands on O3's own branch.
+  - Main `f7f74b1b` CI success. Nightly #392 red on `ui-theme-check` (7as) and `basis-gate` (7at), both attended-owned and unchanged.
+  - Step 6a: 0 crash notices, 1 transcript-scan notice (fire `stapledon-1796069021-20551`, already reported).
+- **Design:** `design_docs/planned/r1/m4-7bk-late-reply-load-robust.md`, 469 lines.
+  - Designer rotation entry `pi:ollama/kimi-k3:cloud` was dead (Ollama weekly limit, HTTP 429; the probe's pi rc 0 carried `stopReason: error`), recorded with `mission-lane-dead.sh`. Fallback `claude:claude-opus-5-5` via claude-sub: round 0 about 22 min, revision 1 about 7 min, revision 2 about 5 min. Pointer written back.
+  - D1: each pre-expiry poll bound is `min(50 ms, max(10 ms, 2 × max(L_i, Q90)))` from the same run's sleep lateness, and the watchdog checks the bound's range itself. D3: a red run keeps its log under `.godot/tmp/late-reply-red`. D4: a behaviour-identical `_child_running()` seam so the round-1 survivors M3 and M6 get named arms.
+  - Quorum round 1 (Astra present, GLM and Kimi absent on the Ollama 429): **BLOCKED**. Astra: at the 50 ms ceiling the old timeout excuse spanned 52 ms, longer than the whole completion window, so every load-time `DRAIN_FAIL` was excused. The controller checked the arithmetic; revision 1 replaced the excuse with a valid control (tail confirmed readable, `MIN_BUDGET_US` 32,000 µs left) and drill DR18.
+  - Quorum round 2 (Sol and Astra present, GLM and Kimi absent): **BLOCKED**. Sol: the override called `super` even on an inconclusive attempt, so it could consume DR18's one-shot mutation. Astra: only `until − e` was checked, so a bridge that waited 2 s after completion still passed. The controller verified both premises; revision 2 applied both reviewers' own fixes under the narrow-refinement carve-out (no `super` on an inconclusive attempt, DR18b; elapsed ≤ 300 ms per attempt, DR19). There was no third round. The OpenRouter twins are not quorum providers. $0 metered.
+- **Plan / build:**
+  - Planner codex `gpt-6.2-sol` (rc 0): `-sprint.md` plus `sprint_R1-7BK-LATE-REPLY-LOAD.json` (`452ab5ce`), with 10 design corrections, a verified drill table and the AC2 load script.
+  - Executor codex `gpt-6.2-sol` (rc 0, about 25 min), no git writes; the controller rebuilt the commits from its `.snap/M<k>/` snapshots, byte-identical: M1 `a58f933e` (Makefile recipe, test, fixture), M2 `87d8a5e7` (stall arm), M3 `a1de1bb9` (seam, +6/−1 in `bridge/sim_bridge.gd`, the only production edit). Every drill red by its named FAIL line, controls green, sources restored.
+  - Controller gates outside the sandbox at `a1de1bb9`: `make ci-fast` rc 0 (940 s: strict, parity, replay 12/12, crew-parity), sim-bridge 110, sim-pipeline-test 8, script-gate-lint, uid-guard and python-guard ok. GitHub fast tier success on `a1de1bb9`.
+  - **AC2 under load** (16 busy `yes` workers, load 10.9–25.2): head 3 of 4 then 4 of 4 (7 of 8); the O3 base `eac6bf4b` with the same script 0 of 4. The one red was a 56.4 ms poll against the 50 ms ceiling, in a run whose own sleeps woke up to 143.8 ms late; its log was kept. Workers killed and counted 0.
+  - Evidence commit `22986075` adds `design_docs/reports/7bk-iter145/` (load runs, base runs, the kept red log, gate lines), the evaluation and the sprint JSON (M1–M3 passed, status `built-parked`). PR #511's body gained a 7bk section; it stays draft.
+- **Evaluation:** Sonnet (Agent tool, `agent-tool sonnet declared:alias-pin`, foreground, its own clone at `a1de1bb9`) **76/100 PASS**, 0 blocking (`eval_R1-7BK-LATE-REPLY-LOAD_round_1_sonnet.json`).
+  - It ran 20 mutations. Killed: the derived-bound formula (K3, Q90, CEILCLAMP), the live bound (WDLIVE), the valid-control rule with and without a rescue, the elapsed check, the seam three ways, M3 (NO_REREAD) and M6 (CURSOR). Survived: `CEIL60` and `FLOOR5` (the ceiling and floor constants), plus WDRANGE_ONLY and RESCUE_ONLY, which change nothing without a fault and whose faulted twins were killed.
+  - It saw `late_poll_stimulus`'s fixed 1,300 ms application bound miss by 2–5 ms in 3 of its 21 runs at ambient load 10–19. DR12 and DR18 are specified for load < 8 and stay unmeasured on a quiet host. All folded into new row 7bl.
+- **Routing evidence**
+
+  base=f7f74b1bca16598f8e29992082d207fee81d5a61@2026-12-04T09:56:05Z (Gate 4 `record gate4`; Gate 1 read the same SHA at 2026-12-04T07:59:15Z).
+
+  Resolver output:
+  - designer `recipe claude:claude-opus-5-5 declared:provider-pin`, with the rotation entry `pi:ollama/kimi-k3:cloud` dead (429) and `claude:claude-opus-5-5` used (pointer written back);
+  - planner `recipe codex:gpt-6.2-sol declared:planner-lane-default-pin` (first answer `agent-tool opus fail-closed:no-doc` before the doc existed);
+  - executor `recipe codex:gpt-6.2-sol declared:provider-pin`;
+  - evaluator `agent-tool sonnet declared:alias-pin`.
+
+  `MISSION_OVER_RATION`: google. The operator's standing request asked for each role as the routing table specifies, with the evaluator REQUIRED. Every role was spawned. The only failure was the designer rotation entry (`pi:ollama/kimi-k3:cloud`, Ollama 429), whose fallback was `claude:claude-opus-5-5`.
+
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Designer `claude:claude-opus-5-5` (claude-sub): round 0, revision 1, revision 2 (tok: not reported; subscription).
+  - Planner `codex:gpt-6.2-sol`: 135,365 tok.
+  - Executor `codex:gpt-6.2-sol`: 203,266 tok.
+  - Evaluator Agent `sonnet`: 99,489 tok, 23 tool calls, 691 s.
+  - Quorum: 2 rounds, $0 metered (codex seats; Ollama seats absent). Metered **$0 of $5**.
+
+- **CI:** main `f7f74b1b` success; PR #511 fast tier success on `a1de1bb9`. #511 is not merged this fire. The record lands as its own PR.
+- **Ruled out:**
+  - Merging #511 on the PASS: D-172 C and D-180 require Mark's dev-build OK, which goes through the next combined dev build.
+  - Widening the 50 ms ceiling inside this sprint to rescue the one red: OQ2's retune cannot reach a frozen ceiling, and doing it by hand after the judge would be an unjudged change. It goes to 7bl with a measurement-led acceptance.
+  - Running DR12 and DR18's quiet-host form now: ambient load was 10–19 all day.
+  - A third quorum round: both fixes were the reviewers' own and each premise was measured.
+- **Retro:**
+  1. Lesson: a single reviewer at a time still found real defects (the 52 ms excuse, the `super` on an inconclusive attempt, the unchecked elapsed time). With two of four seats absent on quota, the controller's job is to measure each premise before applying a fix, not to wait for a full panel.
+  2. Lesson: "no load lets a poll hold a whole slot" was a design premise, not a measurement. One run under 16 workers falsified it (a 143.8 ms sleep stall). A rule-3m ceiling needs its own in-run stimulus as much as its floor does.
+  3. Friction: the harness blocks a foreground `sleep`; bounded `until … sleep 10` loops inside `/bin/bash -c` worked. Two-argument `git rev-parse --short` failed again (the known trap).
+  4. Class share over the last 20 log headlines (124–145, with 139 and 142 unrecorded): 5 PRODUCT, 2 HARNESS (137, 138, both on Mark's orders), 13 ADMIN. Bar-moving check for the last 3: 145 moves the clause-4 path (O3's merge gate built), 144 the clause-4 path, 143 the clause-4 path. No DRIFT line.
+- **Record:**
+  - Charter: STATUS 145 added, STATUS 141 rotated to the end of the status archive. Row 7bk tagged BUILT; row 7av tagged; new row 7bl. CURRENT GOAL names iteration 145. D-180 stays OPEN.
+  - Log, index, dashboard. The design, plan, sprint JSON, evaluation and evidence travel on PR #511.
+- **Next:** row 7bl under D-172 C (it may land on #511 before Mark's OK and never delays it): make the ceiling and the 1,300 ms application bound follow measured stimuli, pin the floor and ceiling constants, and reach 8 of 8 under the 16-worker script. Then O3 joins the next combined dev build for Mark's OK (D-180), merges, and AC12 is re-measured on a quiet rig (O3 sprint M4). Rows 7bf, 7bg and 7bj wait for Mark's word (D-168 C).
