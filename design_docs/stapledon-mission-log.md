@@ -976,7 +976,7 @@ Append-only. One entry per iteration, newest at the bottom.
   1. Lesson: the judge's own flake estimate (1 in 6 at load about 24) understated the controller's measurement (3 of 4 under sustained 16-worker load). A judge's single-load sample is not a load characterisation. When a judge reports any flake, the controller re-measures under a defined sustained load before deciding merge-readiness.
   2. Lesson: a designer lane can die mid-revision on quota (Ollama 429). `mission-lane-dead.sh` plus a same-iteration codex fallback kept the design moving, and the fallback is recorded in the routing evidence rather than hidden.
   3. Friction: macOS has no `timeout`; bounded waits used a `date +%s` loop. Killing a subshell PID left its 16 `yes` children running until they were killed by PID. Kill the process group, or the workers by PID, and verify that 0 remain.
-  4. Class share over the last 20 log headlines (124–144, with 139 and 142 unrecorded): 4 PRODUCT, 2 HARNESS (137, 138, both on Mark's orders), 14 ADMIN. Bar-moving check for the last 3: 144 moves the clause-4 path (built, parked), 143 the clause-4 path, 141 the clause-4 path. No DRIFT line.
+  4. Class share over the last 20 log headlines (123–144, with 139 and 142 unrecorded): 4 PRODUCT, 2 HARNESS (137, 138, both on Mark's orders), 14 ADMIN. Bar-moving check for the last 3: 144 moves the clause-4 path (built, parked), 143 the clause-4 path, 141 the clause-4 path. No DRIFT line.
 - **Record:**
   - Charter: STATUS 144 added, STATUS 140 rotated to the end of the status archive. Row 7av tagged O3 BUILT/PARKED; new row 7bk; new OPEN D-180.
   - Log, index, dashboard. The design, plan, sprint JSON, evaluation and evidence travel on PR #511.
