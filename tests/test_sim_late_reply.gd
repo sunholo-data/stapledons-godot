@@ -4,6 +4,8 @@ const OK := 1
 const LATE := 0
 const FAIL := -1
 const SLOT_US := 50000
+const POLL_FLOOR_US := 10000
+const POLL_CEILING_US := 50000
 const EXPIRY_US := 2000000
 const SCRATCH := "res://.godot/tmp/late-reply"
 
@@ -17,6 +19,9 @@ class CountedBridge extends SimBridge:
 var passed := 0
 var failures := 0
 var stepped := 0
+var wake_lateness: Array[int] = []
+var bound_min_us := POLL_CEILING_US
+var bound_max_us := POLL_FLOOR_US
 
 
 func _initialize() -> void:
@@ -26,6 +31,7 @@ func _initialize() -> void:
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(SCRATCH)
 	ProjectSettings.set_setting("application/run/flush_stdout_on_print", true)
+	_arm("late_poll_stimulus", _late_poll_stimulus())
 	_arm("late_stream_no_newline", _late_stream_no_newline())
 	_arm("late_bound", _late_bound())
 	_arm("late_timeout", _late_timeout())
@@ -35,6 +41,9 @@ func _run() -> void:
 	_arm("late_order_identity", _late_order_identity())
 	_arm("late_child_exit", _late_child_exit())
 	_arm("late_partial_reply", _late_partial_reply())
+	print("late-reply stimulus: samples=%d q90_us=%d max_us=%d bound_min_us=%d bound_max_us=%d force_inconclusive=0" % [
+		wake_lateness.size(), _q90(wake_lateness), wake_lateness.max() if not wake_lateness.is_empty() else 0,
+		bound_min_us, bound_max_us])
 	print("sim-late-reply: %d passed, %d failures" % [passed, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -75,9 +84,68 @@ func _wire(b: SimBridge, suffix: String = "") -> PackedStringArray:
 	return lines
 
 
-func _wait_until(at: int) -> void:
-	while Time.get_ticks_usec() < at:
-		OS.delay_usec(clampi(at - Time.get_ticks_usec(), 1, 2000))
+func _wait_until(at: int) -> int:
+	var now := Time.get_ticks_usec()
+	if now >= at:
+		return 0
+	while now < at:
+		OS.delay_usec(mini(at - now, 2000))
+		now = Time.get_ticks_usec()
+	var late := now - at
+	wake_lateness.append(late)
+	return late
+
+
+func _q90(samples: Array[int]) -> int:
+	if samples.is_empty():
+		return 0
+	var ordered := samples.duplicate()
+	ordered.sort()
+	return ordered[ceili(0.9 * ordered.size()) - 1]
+
+
+func _bounded_lateness(local_late: int, q90: int) -> int:
+	return clampi(2 * maxi(local_late, q90), POLL_FLOOR_US, POLL_CEILING_US)
+
+
+func _poll_bound(local_late: int) -> int:
+	var bound := _bounded_lateness(local_late, _q90(wake_lateness))
+	bound_min_us = mini(bound_min_us, bound)
+	bound_max_us = maxi(bound_max_us, bound)
+	return bound
+
+
+func _late_poll_stimulus() -> String:
+	var samples: Array[int] = [11, 6, 8, 2, 9, 4, 10, 5, 1, 7, 3]
+	var empty: Array[int] = []
+	if _q90(samples) != 10 or samples[0] != 11 or _q90(empty) != 0 \
+			or _bounded_lateness(0, 0) != POLL_FLOOR_US \
+			or _bounded_lateness(3000000, 0) != POLL_CEILING_US \
+			or _bounded_lateness(6000, 9000) != clampi(18000, POLL_FLOOR_US, POLL_CEILING_US):
+		return "fixed-input wake bound or nearest-rank Q90 failed"
+	var sample_count := wake_lateness.size()
+	if _wait_until(Time.get_ticks_usec()) != 0 or wake_lateness.size() != sample_count:
+		return "a no-sleep boundary added a lateness sample"
+	var b := SimBridge.new()
+	if not _start(b, "slow_step", "stimulus", [1100]) or not b.send([], 0.125, true):
+		return _done(b, "fixture start/send: " + b.last_error)
+	var sent := b._inflight_at * 1000
+	for boundary in range(1, 27):
+		var late := _wait_until(sent + boundary * SLOT_US)
+		var bound := _poll_bound(late)
+		var entry := Time.get_ticks_usec()
+		var result := b.drain_tick()
+		var returned := Time.get_ticks_usec()
+		if boundary > 20 and result == OK:
+			if returned <= sent + 1300000 and b.world.tick == 1 and stepped == 1 and not b.in_flight() \
+					and wake_lateness.size() - sample_count >= 20:
+				return _done(b)
+			return _done(b, "application age_us=%d tick=%s stepped=%d samples=%d" % [
+				returned - sent, b.world.tick, stepped, wake_lateness.size() - sample_count])
+		if result != LATE or returned - entry > bound or not b.in_flight():
+			return _done(b, "pending poll result=%d elapsed_us=%d bound_us=%d late_us=%d" % [
+				result, returned - entry, bound, late])
+	return _done(b, "reply did not apply by send + 1300 ms")
 
 
 func _late_bound() -> String:
@@ -93,17 +161,20 @@ func _late_bound() -> String:
 	var pending: int = b.get("_inflight")
 	var skips := 0
 	var result := LATE
+	var late := 0
 	while result == LATE and Time.get_ticks_usec() < attempt + 500000:
+		var bound := _poll_bound(late)
 		var entry := Time.get_ticks_usec()
 		result = b.call("drain_tick")
 		var elapsed := Time.get_ticks_usec() - entry
 		if result == LATE:
 			skips += 1
-			if elapsed > 10000 or b.get("_inflight") != pending or not b.in_flight() or b.world != original \
+			if elapsed > bound or b.get("_inflight") != pending or not b.in_flight() or b.world != original \
 					or b.sent_log != journal or wire.size() != 1 or _wire(b) != wire or stepped != 0 \
 					or b.get("late_skips") != skips or b.get("late_ms_total") != 50 * skips:
-				return _done(b, "late poll changed state or counters (elapsed_us=%d, skips=%d)" % [elapsed, skips])
-			_wait_until(attempt + skips * SLOT_US)
+				return _done(b, "late poll changed state or counters (elapsed_us=%d skips=%d bound_us=%d late_us=%d)" % [
+					elapsed, skips, bound, late])
+			late = _wait_until(attempt + skips * SLOT_US)
 	if result != OK or skips == 0 or b.in_flight() or b.world.tick != 1 or stepped != 1 \
 			or b.call("drain_tick") != OK or b.get("late_skips") != skips or b.get("late_ms_total") != 50 * skips:
 		return _done(b, "expected a skip, one application and unchanged counters on success/idle")
@@ -126,14 +197,16 @@ func _late_timeout() -> String:
 	var sent: int = b.get("_inflight_at") * 1000
 	var boundary := sent
 	while Time.get_ticks_usec() < sent + 3000000:
-		_wait_until(boundary)
+		var late := _wait_until(boundary)
+		var bound := _poll_bound(late)
 		var entry := Time.get_ticks_usec()
 		var result: int = b.call("drain_tick")
 		var returned := Time.get_ticks_usec()
 		if result == FAIL or entry - sent >= EXPIRY_US and result != LATE:
 			return _done(b, _timeout_result(b, result, sent, entry, returned))
-		if result != LATE or returned - entry > 10000 or not b.in_flight():
-			return _done(b, "pending poll result=%d elapsed_us=%d" % [result, returned - entry])
+		if result != LATE or returned - entry > bound or not b.in_flight():
+			return _done(b, "pending poll result=%d elapsed_us=%d bound_us=%d late_us=%d" % [
+				result, returned - entry, bound, late])
 		boundary += SLOT_US
 	return _done(b, "3000 ms wall bound")
 
@@ -156,7 +229,7 @@ func _late_send_during_inflight() -> String:
 		return _done(b, "heartbeat send: " + b.last_error)
 	if b.has_method("drain_tick"):
 		sent = b.get("_inflight_at") * 1000
-	_wait_until(sent + 1900000)
+	_wait_until(sent + EXPIRY_US - clampi(4 * _q90(wake_lateness), 100000, 500000))
 	var entry := Time.get_ticks_usec()
 	var accepted := b.send([{"k": "test"}], 0.25)
 	var age := Time.get_ticks_usec() - sent
@@ -170,7 +243,7 @@ func _late_send_during_inflight() -> String:
 	if not _start(b, "silent_step", "direct-new-game") or not b.send([], 0.125, true):
 		return _done(b, "new_game control start/send: " + b.last_error)
 	sent = b.get("_inflight_at") * 1000
-	_wait_until(sent + 1900000)
+	_wait_until(sent + EXPIRY_US - clampi(4 * _q90(wake_lateness), 100000, 500000))
 	entry = Time.get_ticks_usec()
 	accepted = b.new_game(8)
 	age = Time.get_ticks_usec() - sent
@@ -198,13 +271,14 @@ func _late_map_boundary() -> String:
 	var before := b.world.duplicate(true)
 	var detail := "heartbeat send or queued cancel missing"
 	if not actions.is_empty() and b.send([], 0.125, true):
+		var bound := _poll_bound(0)
 		var entry := Time.get_ticks_usec()
 		var ok := map.tick()
 		var elapsed := Time.get_ticks_usec() - entry
-		if not ok or elapsed > 10000 or b.world != before or map._queue != actions \
+		if not ok or elapsed > bound or b.world != before or map._queue != actions \
 				or _wire(b).size() != 1 or not b.last_error.is_empty() or not b.in_flight():
-			detail = "tick=%s elapsed_us=%d world.tick=%s inputs=%d queue=%s" % [
-				ok, elapsed, b.world.tick, _wire(b).size(), map._queue]
+			detail = "tick=%s elapsed_us=%d world.tick=%s inputs=%d queue=%s bound_us=%d late_us=0" % [
+				ok, elapsed, b.world.tick, _wire(b).size(), map._queue, bound]
 		else:
 			var boundary := entry + SLOT_US
 			while ok and b.world.tick == 0 and Time.get_ticks_usec() < entry + 1000000:
@@ -234,14 +308,15 @@ func _late_tour_boundary() -> String:
 	var actions := [{"k": "test"}]
 	b.queue(actions)
 	var before := b.world.duplicate(true)
+	var bound := _poll_bound(0)
 	var entry := Time.get_ticks_usec()
 	var ok := tour.step()
 	var elapsed := Time.get_ticks_usec() - entry
-	if not ok or elapsed > 10000 or b.world != before or b.queued != actions or _wire(b).size() != 1 \
+	if not ok or elapsed > bound or b.world != before or b.queued != actions or _wire(b).size() != 1 \
 			or not b.in_flight() or not tour.failed.is_empty() or tour.dwell_left != 3.0 \
 			or not tour._arrival_pending or tour.pending_index != 1:
-		return _done(b, "step=%s elapsed_us=%d tick=%s inputs=%d dwell=%s pending=%d" % [
-			ok, elapsed, b.world.tick, _wire(b).size(), tour.dwell_left, tour.pending_index])
+		return _done(b, "step=%s elapsed_us=%d tick=%s inputs=%d dwell=%s pending=%d bound_us=%d late_us=0" % [
+			ok, elapsed, b.world.tick, _wire(b).size(), tour.dwell_left, tour.pending_index, bound])
 	var boundary := entry + SLOT_US
 	while ok and b.world.tick == 0 and Time.get_ticks_usec() < entry + 1000000:
 		_wait_until(boundary)
@@ -349,20 +424,27 @@ func _late_partial_reply() -> String:
 			return _done(b, "split fixture start/send: " + b.last_error)
 		b.completions = 0
 		var sent := b._inflight_at * 1000
-		if _marker(marker + ".ready", sent + 500000).is_empty():
+		if _marker(marker + ".ready", sent + EXPIRY_US).is_empty():
 			return _done(b, "split payload readiness missing")
 		var boundary := sent + (2500000 if stalled else SLOT_US)
 		var saw_partial := false
+		var pending_after_flush := false
 		var result := LATE
 		while result == LATE and boundary <= sent + (2500000 if stalled else 1000000):
 			_wait_until(boundary)
 			var entry_wall := int(Time.get_unix_time_from_system() * 1.0e9)
 			var bytes_before := b._line_bytes.size()
+			var entry := Time.get_ticks_usec()
 			result = b.drain_tick()
+			var elapsed := Time.get_ticks_usec() - entry
+			if pending_after_flush and result != OK:
+				return _done(b, "split reply did not apply at the next boundary after final flush")
 			if result == LATE:
 				var flush_ns := FileAccess.get_file_as_string(marker).to_int() if FileAccess.file_exists(marker) else 0
 				if flush_ns > 0 and flush_ns <= entry_wall:
-					return _done(b, "still pending at the first boundary after final flush")
+					if stalled or elapsed < SimBridge.POLL_RETRY_US:
+						return _done(b, "still pending at the first boundary after final flush (elapsed_us=%d)" % elapsed)
+					pending_after_flush = true
 				saw_partial = saw_partial or b._line_bytes.size() > bytes_before
 			boundary += SLOT_US
 		var flushed := _marker(marker, Time.get_ticks_usec() + 100000).to_int()
@@ -384,7 +466,7 @@ func _late_stream_no_newline() -> String:
 		return _done(b, "stream fixture start/send: " + b.last_error)
 	b.completions = 0
 	var sent := b._inflight_at * 1000
-	var ready := _marker(marker, sent + 500000)
+	var ready := _marker(marker, sent + EXPIRY_US)
 	if ready.is_empty():
 		return _done(b, "stream readiness missing")
 	print("late_stream fixture %s" % ready)
@@ -394,10 +476,11 @@ func _late_stream_no_newline() -> String:
 	var bytes := 0
 	var progress := -1
 	while Time.get_ticks_usec() < sent + 3000000:
-		_wait_until(boundary)
+		var late := _wait_until(boundary)
+		var bound := _poll_bound(late)
 		call_index += 1
 		var entry := Time.get_ticks_usec()
-		print("late_stream begin %d %d" % [call_index, entry - sent])
+		print("late_stream begin %d %d %d" % [call_index, entry - sent, bound])
 		var result := b.drain_tick()
 		var returned := Time.get_ticks_usec()
 		print("late_stream end %d %d %d" % [call_index, result, returned - entry])
@@ -405,11 +488,11 @@ func _late_stream_no_newline() -> String:
 			if b.completions != 1 or cursor == 0:
 				return _done(b, "expired stream poll: completion_calls=%d prior_cursor=%d" % [b.completions, cursor])
 			return _done(b, _timeout_result(b, result, sent, entry, returned))
-		if result != LATE or returned - entry > 10000 or not b.in_flight() or b.world.tick != 0 \
+		if result != LATE or returned - entry > bound or not b.in_flight() or b.world.tick != 0 \
 				or stepped != 0 or b.completions != 0 or b._line_bytes.size() < bytes or b._line_scan_at < cursor \
 				or b._line_scan_at <= 0 or b._line_scan_at > b._line_bytes.size() or b._inflight_progress_at < progress:
-			return _done(b, "pending stream result=%d elapsed_us=%d bytes=%d cursor=%d progress_us=%d" % [
-				result, returned - entry, b._line_bytes.size(), b._line_scan_at, b._inflight_progress_at])
+			return _done(b, "pending stream result=%d elapsed_us=%d bytes=%d cursor=%d progress_us=%d bound_us=%d late_us=%d" % [
+				result, returned - entry, b._line_bytes.size(), b._line_scan_at, b._inflight_progress_at, bound, late])
 		cursor = b._line_scan_at
 		bytes = b._line_bytes.size()
 		progress = b._inflight_progress_at

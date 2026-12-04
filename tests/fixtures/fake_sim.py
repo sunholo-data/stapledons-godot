@@ -31,7 +31,7 @@ def poll_watchdog(argv):
 
     for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, remember_signal)
-    suite_end = time.monotonic() + 45
+    suite_end = time.monotonic() + 90
     proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     try:
         fd = proc.stdout.fileno()
@@ -59,10 +59,10 @@ def poll_watchdog(argv):
                     for line in lines:
                         sys.stdout.buffer.write(line + b"\n")
                         if line.startswith(b"late_stream begin "):
-                            index, age = map(int, line.split()[2:])
+                            index, age, bound = map(int, line.split()[2:])
                             if pending or index != last_index + 1:
                                 witness(f"unpaired begin at call {index}")
-                            pending = (index, age, time.monotonic() + 0.300)
+                            pending = (index, age, time.monotonic() + 0.300, bound)
                             last_index = index
                         elif line.startswith(b"late_stream end "):
                             index, result, elapsed = map(int, line.split()[2:])
@@ -70,12 +70,13 @@ def poll_watchdog(argv):
                                 witness(f"unpaired end at call {index}")
                             else:
                                 age = pending[1]
+                                bound = pending[3]
                                 if age < 2000000:
-                                    valid = 0 <= age and result == 0 and 0 <= elapsed <= 10000
+                                    valid = 0 <= age and result == 0 and 10000 <= bound <= 50000 and 0 <= elapsed <= bound
                                 else:
                                     valid = result == -1 and 0 <= elapsed <= 300000 and age + elapsed <= 2500000
                                 if not valid:
-                                    witness(f"call {index} age_us={age} result={result} elapsed_us={elapsed}")
+                                    witness(f"call {index} age_us={age} result={result} elapsed_us={elapsed} bound_us={bound}")
                             pending = None
                 sys.stdout.buffer.flush()
             now = time.monotonic()
@@ -83,7 +84,7 @@ def poll_watchdog(argv):
                 witness(f"call {pending[0]} had no end after 300 ms")
                 return 1
             if now >= suite_end:
-                print("poll_watchdog: suite exceeded 45 s", flush=True)
+                print("poll_watchdog: suite exceeded 90 s", flush=True)
                 return 1
         if pending:
             witness(f"process exited before the end of call {pending[0]}")

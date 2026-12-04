@@ -1456,8 +1456,16 @@ sim-pipeline-test: import ## performance pass: pipelined heartbeat ticks end in 
 	@$(SCRIPT_GATE) sim-pipeline-test $(SCRATCH)/sim-pipeline.log 600 '^sim-pipeline: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_sim_pipeline.gd
 .PHONY: late-reply-test
 LATE_REPLY_LOG ?= $(SCRATCH)/late-reply.log
+LATE_REPLY_KEEP ?= $(SCRATCH)/late-reply-red
 late-reply-test: import
-	@$(SCRIPT_GATE) late-reply-test $(LATE_REPLY_LOG) 600 '^sim-late-reply: [1-9][0-9]* passed, 0 failures$$' -- python3 tests/fixtures/fake_sim.py poll_watchdog env $(GODOT_SIM) --headless --path . --script tests/test_sim_late_reply.gd
+	@$(SCRIPT_GATE) late-reply-test "$(LATE_REPLY_LOG)" 600 '^sim-late-reply: [1-9][0-9]* passed, 0 failures$$' -- python3 tests/fixtures/fake_sim.py poll_watchdog env $(GODOT_SIM) --headless --path . --script tests/test_sim_late_reply.gd \
+	  || { k="$(LATE_REPLY_KEEP)/late-reply-$$(date -u +%Y%m%dT%H%M%SZ)-$$$$.log"; \
+	       load=$$(sysctl -n vm.loadavg 2>/dev/null || { test -r /proc/loadavg && cut -d' ' -f1-3 /proc/loadavg; } || LC_ALL=C uptime | sed -nE 's/^.*load averages?:[[:space:]]*(.*)$$/\1/p'); \
+	       head=$$(git rev-parse --short HEAD); \
+	       if mkdir -p "$(LATE_REPLY_KEEP)" && cp "$(LATE_REPLY_LOG)" "$$k" && \
+	          printf 'late-reply-red: load=%s head=%s\n' "$${load:-unavailable}" "$$head" >> "$$k"; then \
+	           echo "late-reply-test: red log kept at $$k"; \
+	       else echo "late-reply-test: failed to keep red log at $$k" >&2; fi; exit 1; }
 frame-check-test: import ## B frame check: measures play in any launch, changes nothing, reports the sim's share (Mark 2026-10-14)
 	@$(SCRIPT_GATE) frame-check-test $(SCRATCH)/frame-check.log 600 '^frame-check: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_frame_check.gd
 no-twitch-test: import ## AC4, 5 (NT1, NT2): no decision from any key, click or gesture in four states; no deadlines over 600 s of fake time
