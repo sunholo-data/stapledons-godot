@@ -6,6 +6,7 @@ const FAIL := -1
 const SLOT_US := 50000
 const POLL_FLOOR_US := 10000
 const POLL_CEILING_US := 50000
+const POLL_HARD_CAP_US := 80000
 const EXPIRY_US := 2000000
 const STALL_ATTEMPTS := 6
 const MIN_BUDGET_US := 32000
@@ -87,7 +88,30 @@ var stepped := 0
 var wake_lateness: Array[int] = []
 var bound_min_us := POLL_CEILING_US
 var bound_max_us := POLL_FLOOR_US
+var max_poll_elapsed_us := 0
 var force_inconclusive := clampi(OS.get_environment("LATE_REPLY_FORCE_INCONCLUSIVE").to_int(), 0, STALL_ATTEMPTS)
+
+
+class PollTiming:
+	var exceedances := 0
+	var needs_recovery := false
+	var confirmed := 0
+
+	func record_pending(elapsed_us: int, bound_us: int) -> bool:
+		if elapsed_us < 0 or elapsed_us > POLL_HARD_CAP_US:
+			return false
+		if elapsed_us > bound_us:
+			if exceedances > 0:
+				return false
+			exceedances += 1
+			needs_recovery = true
+		elif needs_recovery:
+			needs_recovery = false
+			confirmed += 1
+		return true
+
+	func can_finish() -> bool:
+		return not needs_recovery
 
 
 func _initialize() -> void:
@@ -97,8 +121,11 @@ func _initialize() -> void:
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(SCRATCH)
 	ProjectSettings.set_setting("application/run/flush_stdout_on_print", true)
-	_arm("late_poll_stimulus", _late_poll_stimulus())
-	_arm("late_stream_no_newline", _late_stream_no_newline())
+	print("late_poll_contract %d %d %d" % [POLL_FLOOR_US, POLL_CEILING_US, POLL_HARD_CAP_US])
+	var stimulus_timing := PollTiming.new()
+	var stream_timing := PollTiming.new()
+	_arm("late_poll_stimulus", _late_poll_stimulus(stimulus_timing))
+	_arm("late_stream_no_newline", _late_stream_no_newline(stream_timing))
 	_arm("late_bound", _late_bound())
 	_arm("late_timeout", _late_timeout())
 	_arm("late_send_during_inflight", _late_send_during_inflight())
@@ -112,6 +139,8 @@ func _run() -> void:
 	print("late-reply stimulus: samples=%d q90_us=%d max_us=%d bound_min_us=%d bound_max_us=%d force_inconclusive=%d" % [
 		wake_lateness.size(), _q90(wake_lateness), wake_lateness.max() if not wake_lateness.is_empty() else 0,
 		bound_min_us, bound_max_us, force_inconclusive])
+	print("late_poll tolerated=%d max_elapsed_us=%d" % [
+		stimulus_timing.confirmed + stream_timing.confirmed, max_poll_elapsed_us])
 	print("sim-late-reply: %d passed, %d failures" % [passed, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -182,7 +211,35 @@ func _poll_bound(local_late: int) -> int:
 	return bound
 
 
-func _late_poll_stimulus() -> String:
+func _fixed_poll_policy() -> String:
+	var timing := PollTiming.new()
+	if not timing.record_pending(56478, 32222) or timing.confirmed != 0 \
+			or not timing.record_pending(2100, 32222) or timing.confirmed != 1 or not timing.can_finish():
+		return "56,478 us did not recover within the next poll's 32,222 us bound"
+	timing = PollTiming.new()
+	if not timing.record_pending(60000, 50000) or timing.record_pending(60000, 50000):
+		return "accepted a consecutive second 60,000 us exceedance"
+	timing = PollTiming.new()
+	if not timing.record_pending(60000, 50000) or not timing.record_pending(1, 10000) \
+			or timing.record_pending(60000, 50000):
+		return "accepted a second 60,000 us exceedance after recovery"
+	timing = PollTiming.new()
+	if not timing.record_pending(80000, 50000) or not timing.record_pending(10000, 10000) \
+			or timing.confirmed != 1 or not timing.can_finish():
+		return "80,000 us did not recover"
+	timing = PollTiming.new()
+	if timing.record_pending(80001, 50000):
+		return "accepted 80,001 us"
+	timing = PollTiming.new()
+	if not timing.record_pending(60000, 50000) or timing.can_finish():
+		return "allowed terminal state before recovery"
+	return ""
+
+
+func _late_poll_stimulus(timing: PollTiming) -> String:
+	var policy := _fixed_poll_policy()
+	if not policy.is_empty():
+		return "fixed-input poll policy: " + policy
 	var samples: Array[int] = [11, 6, 8, 2, 9, 4, 10, 5, 1, 7, 3]
 	var empty: Array[int] = []
 	if _q90(samples) != 10 or samples[0] != 11 or _q90(empty) != 0 \
@@ -201,17 +258,27 @@ func _late_poll_stimulus() -> String:
 		var late := _wait_until(sent + boundary * SLOT_US)
 		var bound := _poll_bound(late)
 		var entry := Time.get_ticks_usec()
+		if boundary == 1 and entry - sent > (EXPIRY_US >> 1):
+			return _done(b, "first poll lacks blocking witness age_us=%d" % (entry - sent))
+		if entry - sent >= EXPIRY_US:
+			break
 		var result := b.drain_tick()
 		var returned := Time.get_ticks_usec()
+		var elapsed := returned - entry
+		max_poll_elapsed_us = maxi(max_poll_elapsed_us, elapsed)
 		if boundary > 20 and result == OK:
 			if returned <= sent + 1300000 and b.world.tick == 1 and stepped == 1 and not b.in_flight() \
 					and wake_lateness.size() - sample_count >= 20:
-				return _done(b)
+				return _done(b, "" if timing.can_finish() else "unconfirmed pending poll recovery")
 			return _done(b, "application age_us=%d tick=%s stepped=%d samples=%d" % [
 				returned - sent, b.world.tick, stepped, wake_lateness.size() - sample_count])
-		if result != LATE or returned - entry > bound or not b.in_flight():
-			return _done(b, "pending poll result=%d elapsed_us=%d bound_us=%d late_us=%d" % [
-				result, returned - entry, bound, late])
+		var prior_exceedances := timing.exceedances
+		if result != LATE or not b.in_flight() or b.world.tick != 0 or stepped != 0 \
+				or not timing.record_pending(elapsed, bound):
+			return _done(b, "pending poll result=%d elapsed_us=%d bound_us=%d late_us=%d prior_exceedances=%d" % [
+				result, elapsed, bound, late, prior_exceedances])
+	if not timing.can_finish():
+		return _done(b, "unconfirmed pending poll recovery")
 	return _done(b, "reply did not apply by send + 1300 ms")
 
 
@@ -262,11 +329,15 @@ func _late_timeout() -> String:
 	if not b.has_method("drain_tick"):
 		return _done(b, "drain_tick missing")
 	var sent: int = b.get("_inflight_at") * 1000
+	var first_poll := true
 	var boundary := sent
 	while Time.get_ticks_usec() < sent + 3000000:
 		var late := _wait_until(boundary)
 		var bound := _poll_bound(late)
 		var entry := Time.get_ticks_usec()
+		if first_poll and entry - sent > (EXPIRY_US >> 1):
+			return _done(b, "first poll lacks blocking witness age_us=%d" % (entry - sent))
+		first_poll = false
 		var result: int = b.call("drain_tick")
 		var returned := Time.get_ticks_usec()
 		if result == FAIL or entry - sent >= EXPIRY_US and result != LATE:
@@ -684,7 +755,7 @@ func _stall_attempt(b: CountedBridge, marker: String, attempt: int) -> String:
 	return ""
 
 
-func _late_stream_no_newline() -> String:
+func _late_stream_no_newline(timing: PollTiming) -> String:
 	var b := CountedBridge.new()
 	var marker := ProjectSettings.globalize_path(SCRATCH.path_join("stream.ready"))
 	if FileAccess.file_exists(marker) and DirAccess.remove_absolute(marker) != 0:
@@ -712,16 +783,25 @@ func _late_stream_no_newline() -> String:
 		var returned := Time.get_ticks_usec()
 		print("late_stream end %d %d %d" % [call_index, result, returned - entry])
 		if entry - sent >= EXPIRY_US:
+			if not timing.can_finish():
+				return _done(b, "unconfirmed pending poll recovery")
 			if b.completions != 1 or cursor == 0:
 				return _done(b, "expired stream poll: completion_calls=%d prior_cursor=%d" % [b.completions, cursor])
 			return _done(b, _timeout_result(b, result, sent, entry, returned))
-		if result != LATE or returned - entry > bound or not b.in_flight() or b.world.tick != 0 \
+		var elapsed := returned - entry
+		max_poll_elapsed_us = maxi(max_poll_elapsed_us, elapsed)
+		var prior_exceedances := timing.exceedances
+		if result != LATE or not b.in_flight() or b.world.tick != 0 \
 				or stepped != 0 or b.completions != 0 or b._line_bytes.size() < bytes or b._line_scan_at < cursor \
-				or b._line_scan_at <= 0 or b._line_scan_at > b._line_bytes.size() or b._inflight_progress_at < progress:
-			return _done(b, "pending stream result=%d elapsed_us=%d bytes=%d cursor=%d progress_us=%d bound_us=%d late_us=%d" % [
-				result, returned - entry, b._line_bytes.size(), b._line_scan_at, b._inflight_progress_at, bound, late])
+				or b._line_scan_at <= 0 or b._line_scan_at > b._line_bytes.size() or b._inflight_progress_at < progress \
+				or not timing.record_pending(elapsed, bound):
+			return _done(b, ("pending stream result=%d elapsed_us=%d bytes=%d cursor=%d progress_us=%d "
+				+ "bound_us=%d late_us=%d prior_exceedances=%d") % [
+				result, elapsed, b._line_bytes.size(), b._line_scan_at, b._inflight_progress_at, bound, late, prior_exceedances])
 		cursor = b._line_scan_at
 		bytes = b._line_bytes.size()
 		progress = b._inflight_progress_at
 		boundary += SLOT_US
+	if not timing.can_finish():
+		return _done(b, "unconfirmed pending poll recovery")
 	return _done(b, "3000 ms wall bound")

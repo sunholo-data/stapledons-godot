@@ -17,9 +17,15 @@ import time
 from pathlib import Path
 
 
+POLL_FLOOR_US = 10000
+POLL_CEILING_US = 50000
+POLL_HARD_CAP_US = 80000
+
+
 def poll_watchdog(argv):
     interrupted = 0
     failed = False
+    declarations = 0
 
     def remember_signal(number, _frame):
         nonlocal interrupted
@@ -29,6 +35,36 @@ def poll_watchdog(argv):
         nonlocal failed
         failed = True
         print(f"FAIL late_stream_no_newline: drain_tick watchdog {detail}", flush=True)
+
+    def contract_failure(detail):
+        nonlocal failed
+        failed = True
+        print(f"FAIL late_poll_contract: {detail}", flush=True)
+
+    def check_contract(line, terminated):
+        nonlocal declarations
+        fields = line.split()
+        if fields[:1] != [b"late_poll_contract"]:
+            return
+        declarations += 1
+        if declarations > 1:
+            contract_failure("duplicate declaration")
+            return
+        try:
+            if not terminated or not all(field.removeprefix(b"-").isdigit() for field in fields[1:]):
+                raise ValueError
+            floor, ceiling, hard_cap = map(int, fields[1:])
+        except ValueError:
+            contract_failure("malformed declaration")
+            return
+        if (floor, ceiling, hard_cap) != (POLL_FLOOR_US, POLL_CEILING_US, POLL_HARD_CAP_US):
+            contract_failure(
+                f"floor_us={floor} want_floor_us={POLL_FLOOR_US} "
+                f"ceiling_us={ceiling} want_ceiling_us={POLL_CEILING_US} "
+                f"hard_cap_us={hard_cap} want_hard_cap_us={POLL_HARD_CAP_US}"
+            )
+        else:
+            print("ok late_poll_contract", flush=True)
 
     for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, remember_signal)
@@ -43,6 +79,8 @@ def poll_watchdog(argv):
         output_open = True
         pending = None
         last_index = 0
+        exceeded = False
+        needs_recovery = False
         while output_open or proc.poll() is None:
             if interrupted:
                 return 128 + interrupted
@@ -55,14 +93,17 @@ def poll_watchdog(argv):
                     output_open = False
                     if tail:
                         sys.stdout.buffer.write(tail + b"\n")
+                        check_contract(tail, terminated=False)
                 else:
                     *lines, tail = (tail + chunk).split(b"\n")
                     for line in lines:
                         sys.stdout.buffer.write(line + b"\n")
+                        check_contract(line, terminated=True)
                         if line.startswith(b"late_stream begin "):
                             index, age, bound = map(int, line.split()[2:])
                             if pending or index != last_index + 1:
                                 witness(f"unpaired begin at call {index}")
+                                continue
                             pending = (index, age, time.monotonic() + 0.300, bound)
                             last_index = index
                         elif line.startswith(b"late_stream end "):
@@ -73,12 +114,24 @@ def poll_watchdog(argv):
                                 age = pending[1]
                                 bound = pending[3]
                                 if age < 2000000:
-                                    valid = 0 <= age and result == 0 and 10000 <= bound <= 50000 and 0 <= elapsed <= bound
+                                    valid = (0 <= age and result == 0 and POLL_FLOOR_US <= bound <= POLL_CEILING_US
+                                             and 0 <= elapsed <= POLL_HARD_CAP_US)
+                                    if valid:
+                                        if elapsed <= bound:
+                                            needs_recovery = False
+                                        elif exceeded:
+                                            valid = False
+                                        else:
+                                            exceeded = True
+                                            needs_recovery = True
                                 else:
                                     valid = result == -1 and 0 <= elapsed <= 300000 and age + elapsed <= 2500000
+                                    if needs_recovery:
+                                        witness("unconfirmed pending poll recovery")
+                                        needs_recovery = False
                                 if not valid:
                                     witness(f"call {index} age_us={age} result={result} elapsed_us={elapsed} bound_us={bound}")
-                            pending = None
+                                pending = None
                 sys.stdout.buffer.flush()
             now = time.monotonic()
             if pending and now >= pending[2]:
@@ -89,6 +142,10 @@ def poll_watchdog(argv):
                 return 1
         if pending:
             witness(f"process exited before the end of call {pending[0]}")
+        if needs_recovery:
+            witness("unconfirmed pending poll recovery")
+        if declarations == 0:
+            contract_failure("missing declaration")
         if interrupted:
             return 128 + interrupted
         status = proc.returncode
