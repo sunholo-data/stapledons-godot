@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Protocol v2 stand-in for the bridge's failure-path tests.
 
-usage: fake_sim.py MODE [DUMP_PATH] [DELAY_MS]
+usage: fake_sim.py MODE [DUMP_PATH] [DELAY_MS_OR_MARKER]
 DUMP_PATH, if given, receives every stdin line byte for byte (tee test).
 """
-import json, sys, time
+import json, select, sys, time
+from pathlib import Path
 
 mode = sys.argv[1]
 dump = open(sys.argv[2], "wb") if len(sys.argv) > 2 and sys.argv[2] else None
@@ -22,6 +23,20 @@ def out(msg):
 
 def state(full=False, changes=None):
     return {"v": 2, "type": "state", "tick": tick, "status": "ok", "changes": changes or {}, "events": [], "refused": [], "full": full}
+
+
+def big_reply(marker):
+    reply = state()
+    reply["padding"] = ""
+    reply["padding"] = "x" * (81921 - len(json.dumps(reply, separators=(",", ":")).encode()) - 1)
+    line = json.dumps(reply, separators=(",", ":")).encode() + b"\n"
+    Path(marker + ".ready").write_text("ready")
+    sys.stdout.buffer.write(line[:69632])
+    sys.stdout.buffer.flush()
+    select.poll().poll(10)
+    sys.stdout.buffer.write(line[69632:])
+    sys.stdout.buffer.flush()
+    Path(marker).write_text(str(time.time_ns()))
 
 
 if mode == "v11":  # the retired v1.1 sim: unsolicited state line, then proto "1.1"
@@ -42,7 +57,12 @@ for raw in sys.stdin.buffer:
     elif kind == "new_game":
         out(state(True, {"clock": clock, "ship": ship}))
     elif kind == "input":
-        if mode == "truncated":
+        if mode == "empty_exit":
+            break
+        elif mode == "big_reply":
+            tick += 1
+            big_reply(sys.argv[3])
+        elif mode == "truncated":
             sys.stdout.write('{"v":2,"type":"state","tick":')
             sys.stdout.flush()
         elif mode in ("silent_step", "ignore_quit"):
@@ -54,7 +74,16 @@ for raw in sys.stdin.buffer:
             if delay_ms:
                 time.sleep(delay_ms / 1000)
             tick += 1
-            out(state())
+            reply = state()
+            for i, intent in enumerate(msg.get("intents", [])):
+                if mode == "slow_step" and intent.get("k") == "crew_order_probe":
+                    crew = {key: [] for key in ("requests", "reliefs", "heard", "resources")}
+                    crew.update(turn=tick, captaincy="consent", members=[{"id": "pilot", "indicators": {}, "trust": 0.5}])
+                    reply["changes"]["crew"] = crew
+                    reply["refused"].append({"i": i, "reason": "fixture_refusal"})
+            out(reply)
+            if mode == "reply_then_exit":
+                break
     elif kind == "quit":
         if mode == "ignore_quit":
             time.sleep(30)

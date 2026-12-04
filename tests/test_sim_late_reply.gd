@@ -6,6 +6,14 @@ const FAIL := -1
 const SLOT_US := 50000
 const EXPIRY_US := 2000000
 const SCRATCH := "res://.godot/tmp/late-reply"
+
+class CountedBridge extends SimBridge:
+	var completions := 0
+
+	func complete_reply(allowance: int, until: int) -> SimBridge.ReplyPass:
+		completions += 1
+		return super(allowance, until)
+
 var passed := 0
 var failures := 0
 var stepped := 0
@@ -22,6 +30,9 @@ func _run() -> void:
 	_arm("late_send_during_inflight", _late_send_during_inflight())
 	_arm("late_map_boundary", _late_map_boundary())
 	_arm("late_tour_boundary", _late_tour_boundary())
+	_arm("late_order_identity", _late_order_identity())
+	_arm("late_child_exit", _late_child_exit())
+	_arm("late_partial_reply", _late_partial_reply())
 	print("sim-late-reply: %d passed, %d failures" % [passed, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -238,3 +249,125 @@ func _late_tour_boundary() -> String:
 			and tour.dwell_left == tour.DWELL_SECONDS and tour.pending_index == 1 and tour.failed.is_empty() \
 			and b.queued.is_empty() and _wire(b).size() == 2 and b.sent_log[1].intents == actions
 	return _done(b, "" if progressed else "queued decision and arrival did not progress (tick=%s error=%s)" % [b.world.tick, tour.failed])
+
+
+func _late_order_identity() -> String:
+	var sync_run := _identity_run(false)
+	var pipelined_run := _identity_run(true)
+	if sync_run.has("error") or pipelined_run.has("error"):
+		return "sync=%s pipelined=%s" % [sync_run.get("error", "ok"), pipelined_run.get("error", "ok")]
+	for field in ["wire", "journal", "world", "crew", "refused"]:
+		if sync_run[field] != pipelined_run[field]:
+			return "%s differs between runs" % field
+	return ""
+
+
+func _identity_run(pipelined: bool) -> Dictionary:
+	var b := SimBridge.new()
+	if not _start(b, "slow_step", "identity-" + str(pipelined), [70]):
+		return {"error": _done(b, "fixture start: " + b.last_error)}
+	b.pipelined = pipelined
+	if not b.send([], 0.125, true):
+		return {"error": _done(b, "heartbeat send: " + b.last_error)}
+	var queued := [{"k": "crew_order_probe"}]
+	b.queue(queued)
+	if pipelined:
+		var result := b.drain_tick()
+		if result != LATE or not b.in_flight() or b.queued != queued or _wire(b).size() != 1:
+			return {"error": _done(b, "heartbeat skip did not retain the pending tick and queue")}
+		var boundary: int = b._inflight_at * 1000 + SLOT_US
+		var until := boundary + 1000000
+		while result == LATE and Time.get_ticks_usec() < until:
+			_wait_until(boundary)
+			result = b.drain_tick()
+			boundary += SLOT_US
+		if result != OK or b.world.tick != 1 or b.in_flight() or b.queued != queued:
+			return {"error": _done(b, "heartbeat did not apply before intent send")}
+	var caller := [{"k": "cancel"}]
+	var entry := Time.get_ticks_usec()
+	var sent := b.send(caller, 0.25, true)
+	var elapsed := Time.get_ticks_usec() - entry
+	var wire := _wire(b)
+	if not sent or elapsed < 60000 or b.in_flight() or b.world.tick != 2 or stepped != 2 \
+			or wire.size() != 2 or JSON.parse_string(wire[0]).tick != 1 or JSON.parse_string(wire[1]).tick != 2 \
+			or b.sent_log[1].tick != 2 or b.sent_log[1].intents != caller + queued:
+		return {"error": _done(b, "intent did not apply synchronously on tick 2 (elapsed_us=%d)" % elapsed)}
+	if b.last_refused.size() != 1 or b.last_refused[0].reason != "fixture_refusal" \
+			or int(b.last_refused[0].i) != 1 or b.queued_refused().size() != 1:
+		return {"error": _done(b, "no exercised queued refusal")}
+	if b.crew.is_empty() or b.crew.members.is_empty():
+		return {"error": _done(b, "no crew witness")}
+	var snapshot := {"wire": wire, "journal": JSON.stringify(b.sent_log), "world": JSON.stringify(b.world),
+		"crew": JSON.stringify(b.crew), "refused": JSON.stringify(b.last_refused)}
+	b.stop()
+	return snapshot
+
+
+func _late_child_exit() -> String:
+	for mode in ["reply_then_exit", "empty_exit"]:
+		var b := SimBridge.new()
+		if not _start(b, mode, mode) or not b.send([], 0.125, true):
+			return _done(b, mode + " fixture start/send: " + b.last_error)
+		var until := Time.get_ticks_usec() + 1000000
+		while OS.is_process_running(b.child_pid) and Time.get_ticks_usec() < until:
+			OS.delay_msec(2)
+		if OS.is_process_running(b.child_pid):
+			return _done(b, mode + " child stayed live")
+		var result := b.drain_tick()
+		var applied: bool = result == OK and b.world.tick == 1 and stepped == 1 and b.last_error.is_empty() \
+				and b.drain_tick() == OK and stepped == 1
+		var eof: bool = result == FAIL and b.last_error == "child_eof" and b.world.tick == 0 and stepped == 0
+		b.stop()
+		if not (applied if mode == "reply_then_exit" else eof):
+			return "%s result=%d tick=%s stepped=%d error=%s" % [mode, result, b.world.tick, stepped, b.last_error]
+	return ""
+
+
+func _marker(path: String, until: int) -> String:
+	while Time.get_ticks_usec() < until:
+		if FileAccess.file_exists(path):
+			var value := FileAccess.get_file_as_string(path)
+			if not value.is_empty():
+				return value
+		OS.delay_msec(2)
+	return ""
+
+
+func _late_partial_reply() -> String:
+	for stalled in [false, true]:
+		var b := CountedBridge.new()
+		var label := "partial-stall" if stalled else "partial-normal"
+		var marker := ProjectSettings.globalize_path(SCRATCH.path_join(label + ".flushed"))
+		for path in [marker, marker + ".ready"]:
+			if FileAccess.file_exists(path):
+				DirAccess.remove_absolute(path)
+			if FileAccess.file_exists(path):
+				return "could not clear split fixture marker"
+		if not _start(b, "big_reply", label, [marker]) or not b.send([], 0.125, true):
+			return _done(b, "split fixture start/send: " + b.last_error)
+		b.completions = 0
+		var sent := b._inflight_at * 1000
+		if _marker(marker + ".ready", sent + 500000).is_empty():
+			return _done(b, "split payload readiness missing")
+		var boundary := sent + (2500000 if stalled else SLOT_US)
+		var saw_partial := false
+		var result := LATE
+		while result == LATE and boundary <= sent + (2500000 if stalled else 1000000):
+			_wait_until(boundary)
+			var entry_wall := int(Time.get_unix_time_from_system() * 1.0e9)
+			var bytes_before := b._line_bytes.size()
+			result = b.drain_tick()
+			if result == LATE:
+				var flush_ns := FileAccess.get_file_as_string(marker).to_int() if FileAccess.file_exists(marker) else 0
+				if flush_ns > 0 and flush_ns <= entry_wall:
+					return _done(b, "still pending at the first boundary after final flush")
+				saw_partial = saw_partial or b._line_bytes.size() > bytes_before
+			boundary += SLOT_US
+		var flushed := _marker(marker, Time.get_ticks_usec() + 100000).to_int()
+		if result != OK or flushed <= 0 or b.world.tick != 1 or stepped != 1 or not b.last_error.is_empty() \
+				or b.last_line.to_utf8_buffer().size() + 1 != 81921 or b.drain_tick() != OK or stepped != 1 \
+				or b.completions != (1 if stalled else 0) or not (stalled or saw_partial):
+			return _done(b, "%s result=%d bytes=%d completions=%d partial=%s error=%s" % [
+				label, result, b.last_line.length() + 1, b.completions, saw_partial, b.last_error])
+		b.stop()
+	return ""
