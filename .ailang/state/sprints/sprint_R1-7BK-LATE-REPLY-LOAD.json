@@ -1,0 +1,135 @@
+{
+  "baseline": {
+    "commit": "78c682dd6f7da3d0588d9e007edd3bea62b98e02",
+    "environment": "mission/stapledon-iter144, sandboxed Darwin arm64, Godot 4.7.2, AILANG v0.56.1. No load workers started.",
+    "gates": [
+      {
+        "label": "PASS",
+        "command": "PATH=\"$PWD/runtime/bin:$PATH\" make late-reply-test AILANG=runtime/bin/ailang LATE_REPLY_LOG=.godot/tmp/7bk-plan/baseline.log",
+        "rc": 0,
+        "duration_seconds": 16,
+        "output": "script-gate: late-reply-test ok: sim-late-reply: 9 passed, 0 failures (rc 0, no SCRIPT ERROR, 16 s of 600 s). Duration is the counted gate, excluding import."
+      },
+      {
+        "label": "PASS",
+        "command": "SCRIPT_GATE_BASELINE_ROWS=118 sh tools/script_gate_lint.sh; bash tools/uid_guard.sh; sh tools/python_guard.sh",
+        "rc": 0,
+        "output": "298 invocations, 180 gated, 118 on baseline, 40 includes, 41 makefiles; 496 .uid files; 25 allowlisted, 0 awaiting port. Separate prerequisite probe also verified nine pairs."
+      },
+      {
+        "label": "PASS",
+        "command": "python3 -I .godot/tmp/7bk-plan/check-drills.py",
+        "rc": 0,
+        "output": "Each existing anchor matched once per substitution. DR6 is the intentional no-op. DR15 and DR17 matched only on projections of the post-M3 seam and post-M1 constants. See Plan verification for controls and per-clause counts."
+      },
+      {
+        "label": "UNINFORMATIVE UNDER SANDBOX",
+        "command": "sysctl -n vm.loadavg",
+        "rc": 1,
+        "output": "Operation not permitted. Positive control uptime returned 16.10 16.87 16.10 ambient load after the baseline."
+      }
+    ]
+  },
+  "controller_commands": [
+    "Outside the sandbox, export PATH=\"$PWD/runtime/bin:$PATH\" and rerun every milestone gate from its matching cumulative .snap/M1, .snap/M2 and .snap/M3 contents. Use the sprint plan's gate tables including all log predicates, temporary snapshot quarantine for policy lint and AC9 source diff/status checks. Verify and record exact head, load, rc and log paths.",
+    "Native M1: make late-reply-test AILANG=runtime/bin/ailang LATE_REPLY_LOG=.godot/tmp/7bk/m1.log; expect 10/0 and run the M1 log checks. Run make script-gate-lint uid-guard python-guard AILANG=runtime/bin/ailang with the sprint plan snapshot quarantine. Run M1 DR9, DR10, DR11, DR12, DR13 (legacy detail) and DR17 and the retained-log check.",
+    "Native M2: make late-reply-test AILANG=runtime/bin/ailang LATE_REPLY_LOG=.godot/tmp/7bk/m2.log; LATE_REPLY_FORCE_INCONCLUSIVE=1 make late-reply-test AILANG=runtime/bin/ailang LATE_REPLY_LOG=.godot/tmp/7bk/m2-forced.log. Expect 10/0 each and exact attempt witnesses. Run M2 DR8, DR13, DR14, DR18, DR18b and DR19.",
+    "Native M3: make late-reply-test AILANG=runtime/bin/ailang LATE_REPLY_LOG=.godot/tmp/7bk/m3.log; make sim-bridge sim-pipeline-test AILANG=runtime/bin/ailang; make script-gate-lint uid-guard python-guard AILANG=runtime/bin/ailang with snapshot quarantine. Expect 12/0, 110/0, 8/0, all policy ok lines and the exact AC9 four-file/seam and M3 arm checks.",
+    "Native AC1: run the plan's rc-first three-run Bash loop, invoking make late-reply-test AILANG=runtime/bin/ailang three times with distinct logs. Require three 12/0 gate-ok lines and rc 0 on each.",
+    "Native AC3–AC8: use bash .godot/tmp/7bk/drill.sh with the exact drill-table commands for DR1–DR19, including DR18b and its paired DR5 green. Verify every expected rc, named FAIL line and retained-log predicate. Run the separate final positive on restored files.",
+    "Native AC2: bash .godot/tmp/7bk-load/load.sh (materialize the controller-only plan block). Require four of four 12/0 runs with 16 yes workers, starting 1-min load at least 10 in each run, the expected attempt records, counted=4/4, workers_left=0 and rc 0.",
+    "Native AC12: make ci-fast AILANG=runtime/bin/ailang; require rc 0 and retain the fast-tier evidence.",
+    "On an AC2 red follow the bounded OQ2 rule in the plan. Preserve the original and revised outputs. Have a separate model independently evaluate the final gate and drill evidence before marking passes or committing snapshots."
+  ],
+  "design_doc": "design_docs/planned/r1/m4-7bk-late-reply-load-robust.md",
+  "features": [
+    {
+      "id": "M1",
+      "description": "Derive test poll bounds from independent wake lateness. Add calibration, enforce the watchdog's independent range, and keep red gate logs.",
+      "estimate": {"minutes": 20},
+      "passes": false,
+      "acceptance_criteria": [
+        "AC1 stage control: 10 late-reply arms, zero failures, and explicit stimulus and watchdog protocol witnesses.",
+        "AC3/AC6: DR9 emits the independent watchdog FAIL. DR10/DR11 emit named timing FAILs. DR12 emits a calibration FAIL in the quiet regime. DR17 rejects bound_us=2000000 independently of Godot.",
+        "AC8: DR13 leaves one kept log with its legacy stall FAIL and load/head metadata. The green gate leaves the count unchanged.",
+        "AC10: script-gate-lint, uid-guard and python-guard are green."
+      ],
+      "commands": [
+        "make late-reply-test AILANG=runtime/bin/ailang LATE_REPLY_LOG=.godot/tmp/7bk/m1.log",
+        "Run the M1 log predicates and policy block in the sprint plan: make script-gate-lint uid-guard python-guard AILANG=runtime/bin/ailang.",
+        "Run DR9, DR10, DR11, DR12, DR13 and DR17 with the plan's exact shared-wrapper commands and retained-log checks."
+      ],
+      "estimated_loc": 95,
+      "dependencies": [],
+      "owner": "executor",
+      "notes": [
+        "Files: Makefile, tests/test_sim_late_reply.gd, tests/fixtures/fake_sim.py.",
+        "Snapshot cumulative full file contents to .snap/M1/. Controller owns commits and progress verification."
+      ]
+    },
+    {
+      "id": "M2",
+      "description": "Gate the split reply's tail on completion entry, classify attempts before entering the production reader, and enforce the window and total elapsed limit.",
+      "estimate": {"minutes": 24},
+      "passes": false,
+      "acceptance_criteria": [
+        "AC7: DR8 fails the completion count. DR13 and DR14 fail the window. DR19 fails call elapsed with zero window FAIL lines.",
+        "AC7: DR18 fails at valid attempt 1; DR18b records forced attempt 1 with super_entries=0 and fails at valid attempt 2. The forced positive reaches valid attempt 2 successfully.",
+        "AC2 stall witness: exactly one valid last attempt, with any earlier attempts inconclusive."
+      ],
+      "commands": [
+        "make late-reply-test AILANG=runtime/bin/ailang LATE_REPLY_LOG=.godot/tmp/7bk/m2.log",
+        "LATE_REPLY_FORCE_INCONCLUSIVE=1 make late-reply-test AILANG=runtime/bin/ailang LATE_REPLY_LOG=.godot/tmp/7bk/m2-forced.log",
+        "Run DR8, DR13, DR14, DR18, DR18b and DR19 with the plan's exact shared-wrapper commands, attempt predicates and retained-log checks."
+      ],
+      "estimated_loc": 95,
+      "dependencies": ["M1"],
+      "owner": "executor",
+      "notes": [
+        "Files: tests/test_sim_late_reply.gd and tests/fixtures/fake_sim.py. Stage summary remains 10/0.",
+        "Snapshot all three cumulative files to .snap/M2/."
+      ]
+    },
+    {
+      "id": "M3",
+      "description": "Add the behaviour-identical liveness seam, dying-child race witness and cleanup-cursor reuse witness.",
+      "estimate": {"minutes": 16},
+      "passes": false,
+      "acceptance_criteria": [
+        "AC4: DR15 fails late_child_exit_race with child_eof, fired=1 and tick=0.",
+        "AC5: DR16 fails late_cleanup_cursor with a stale cursor after cleanup.",
+        "AC1–AC3 stage control: make and DR5 show exactly 12 arms and zero failures.",
+        "AC9–AC11: four source paths and only the named bridge seam, policy checks green, sim bridge 110/0 and sim-pipeline 8/0."
+      ],
+      "commands": [
+        "make late-reply-test AILANG=runtime/bin/ailang LATE_REPLY_LOG=.godot/tmp/7bk/m3.log",
+        "make sim-bridge sim-pipeline-test AILANG=runtime/bin/ailang",
+        "Run the M3 log and AC9 scope predicates and policy block in the sprint plan: make script-gate-lint uid-guard python-guard AILANG=runtime/bin/ailang.",
+        "Run DR15, DR16 and DR5 with the plan's exact shared-wrapper commands."
+      ],
+      "estimated_loc": 50,
+      "dependencies": ["M2"],
+      "owner": "executor",
+      "notes": [
+        "Files: bridge/sim_bridge.gd, tests/test_sim_late_reply.gd and tests/fixtures/fake_sim.py.",
+        "Snapshot all four cumulative files to .snap/M3/. The executor uses no git write operations and starts no load workers."
+      ]
+    }
+  ],
+  "id": "R1-7BK-LATE-REPLY-LOAD",
+  "iteration": 145,
+  "registry_reuse": [
+    {"milestone": "M1", "action": "none", "reason": "Existing Godot clock, local fixture watchdog and counted Make gate."},
+    {"milestone": "M2", "action": "none", "reason": "Existing local NDJSON fixture and test subclass on a native pipe."},
+    {"milestone": "M3", "action": "none", "reason": "Existing SimBridge lifecycle and Godot native process liveness."}
+  ],
+  "revision": 2,
+  "sprint_plan": "design_docs/planned/r1/m4-7bk-late-reply-load-robust-sprint.md",
+  "status": "planned",
+  "velocity": {
+    "estimated_in_slot_loc": 240,
+    "estimated_minutes": 60,
+    "slot_minutes": 60,
+    "estimated_total_loc": 240
+  }
+}
