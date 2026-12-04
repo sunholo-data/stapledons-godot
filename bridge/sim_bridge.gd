@@ -149,6 +149,7 @@ var crew: Dictionary = {}
 ## 2.14: the `similar` section of the last new_game, as sent; {} below 2.14 and between games.
 var similar: Dictionary = {}
 var _line_bytes := PackedByteArray()
+var _line_scan_at := 0
 ## R1-SHIP-UI record seam (record only; nothing sent changes): with record_sent on, every
 ## send() appends {tick, source, intents} to sent_log. `source` says who originated the
 ## line: "player" (a captain's console choice), "tour" (the guided itinerary's own legs,
@@ -248,6 +249,7 @@ func _adopt_warm() -> bool:
 	state = w.state
 	last_line = w.last_line
 	_line_bytes = w._line_bytes
+	_line_scan_at = w._line_scan_at
 	w._pid = -1 # the child is this bridge's now
 	w._pipe = null
 	w._stderr = null
@@ -292,6 +294,8 @@ func new_game(seed: int, scenario: String = "sol", diag: bool = false, params: D
 	if not archive_rows.is_empty():
 		msg["archive"] = archive_rows
 	drain() # a heartbeat still in flight answers first; then the new game replaces the world
+	if _pid < 0:
+		return false
 	_write(encode(msg))
 	if not _read_state(Time.get_ticks_msec() + 2000, "step_timeout"):
 		return false
@@ -340,6 +344,20 @@ func send(intents: Array, dtau: float, pipelined_ok := false) -> bool:
 ## one tick in flight until drained.
 var pipelined := false
 var _inflight := -1
+var _inflight_at := 0
+var _inflight_progress_at := -1
+
+## O3 (row 7av, D-172 C): bounded reply work at the existing tick boundaries.
+const DRAIN_OK := 1
+const DRAIN_LATE := 0
+const DRAIN_FAIL := -1
+const STEP_LATE_AFTER_MS := 2000
+const POLL_PASS_BYTES := 192 * 1024
+const POLL_RETRY_US := 2000
+const REPLY_COMPLETION_US := 50000
+const TICK_BOUNDARY_MS := 50
+var late_skips := 0
+var late_ms_total := 0
 
 
 func in_flight() -> bool:
@@ -351,12 +369,42 @@ func in_flight() -> bool:
 func drain() -> bool:
 	if _inflight < 0:
 		return true
+	var now := Time.get_ticks_msec()
+	var deadline := mini(now + 2000, _inflight_at + STEP_LATE_AFTER_MS)
 	var tick := _inflight
 	_inflight = -1
+	_inflight_progress_at = -1
 	var t0 := Time.get_ticks_usec()
-	var ok := _read_state(Time.get_ticks_msec() + 2000, "step_timeout") and _finish(tick)
+	var ok := _read_state(deadline, "step_timeout") and _finish(tick)
 	send_ms_total += (Time.get_ticks_usec() - t0) / 1000.0
 	return ok
+
+
+func drain_tick() -> int:
+	if _inflight < 0:
+		return DRAIN_OK
+	var t0 := Time.get_ticks_usec()
+	var deadline_us := (_inflight_at + STEP_LATE_AFTER_MS) * 1000
+	var expired := t0 >= deadline_us
+	var poll_until := t0 + POLL_RETRY_US
+	if not expired:
+		poll_until = mini(poll_until, deadline_us)
+	var r := poll_reply(POLL_PASS_BYTES, poll_until)
+	if r.status == REPLY_PENDING:
+		var can_skip := not expired
+		if can_skip:
+			send_ms_total += (Time.get_ticks_usec() - t0) / 1000.0
+			late_skips += 1
+			late_ms_total += TICK_BOUNDARY_MS
+			return DRAIN_LATE
+		if r.new_bytes > 0:
+			r = complete_reply(POLL_PASS_BYTES, t0 + REPLY_COMPLETION_US)
+	var tick := _inflight
+	_inflight = -1
+	_inflight_progress_at = -1
+	var ok := _accept_reply(r.status, "step_timeout") and _finish(tick)
+	send_ms_total += (Time.get_ticks_usec() - t0) / 1000.0
+	return DRAIN_OK if ok else DRAIN_FAIL
 
 
 func _send(intents: Array, dtau: float, pipelined_ok: bool) -> bool:
@@ -380,10 +428,14 @@ func _send(intents: Array, dtau: float, pipelined_ok: bool) -> bool:
 	intent_source = ""
 	if record_sent:
 		sent_log.append({"tick": tick, "source": source, "intents": intents.duplicate(true)})
-	_write(encode({"v": 2, "type": "input", "tick": tick, "dtau": dtau, "intents": intents}))
+	var line := encode({"v": 2, "type": "input", "tick": tick, "dtau": dtau, "intents": intents})
 	if pipelined and pipelined_ok and intents.is_empty():
 		_inflight = tick
+		_inflight_progress_at = -1
+		_inflight_at = Time.get_ticks_msec()
+		_write(line)
 		return true
+	_write(line)
 	if not _read_state(Time.get_ticks_msec() + 2000, "step_timeout"):
 		return false
 	return _finish(tick)
@@ -554,29 +606,94 @@ static func _copy_tree(src: String, dst: String) -> bool:
 	return true
 
 
+enum { REPLY_PENDING, REPLY_READY, REPLY_EOF, REPLY_BAD }
+
+class ReplyPass:
+	var status := REPLY_PENDING
+	var new_bytes := 0
+	var empty := false
+
+
 func _read_state(deadline: int, timeout_code: String) -> bool:
-	while Time.get_ticks_msec() < deadline:
-		var end := _line_bytes.find(10)
-		if end < 0:
-			var chunk := _pipe.get_buffer(4096)
+	var until := deadline * 1000
+	while Time.get_ticks_usec() < until:
+		var r := complete_reply(POLL_PASS_BYTES, until)
+		if r.status != REPLY_PENDING:
+			return _accept_reply(r.status, timeout_code)
+	return _accept_reply(REPLY_PENDING, timeout_code)
+
+
+func _accept_reply(status: int, timeout_code: String) -> bool:
+	match status:
+		REPLY_READY: return true
+		REPLY_EOF: return _fail("child_eof")
+		REPLY_BAD: return _fail("bad_response")
+		_: return _fail(timeout_code)
+
+
+func poll_reply(allowance: int, until: int) -> ReplyPass:
+	return _consume_reply(allowance, until, false)
+
+
+func complete_reply(allowance: int, until: int) -> ReplyPass:
+	return _consume_reply(allowance, until, true)
+
+
+func _consume_reply(allowance: int, until: int, wait_on_empty: bool) -> ReplyPass:
+	var r := ReplyPass.new()
+	while allowance > 0 and Time.get_ticks_usec() < until:
+		if _line_scan_at < _line_bytes.size():
+			var scan_end := mini(_line_bytes.size(), _line_scan_at + allowance)
+			var end := -1
+			if scan_end == _line_bytes.size():
+				end = _line_bytes.find(10, _line_scan_at)
+			else:
+				for i in range(_line_scan_at, scan_end):
+					if _line_bytes[i] == 10:
+						end = i
+						break
+			var next := end + 1 if end >= 0 else scan_end
+			allowance -= next - _line_scan_at
+			_line_scan_at = next
+			if end >= 0:
+				r.status = _parse_reply_line(end)
+				if r.status != REPLY_PENDING:
+					return r
+			continue
+		var size := mini(4096, allowance)
+		var chunk := _pipe.get_buffer(size)
+		if chunk.is_empty() and not OS.is_process_running(_pid):
+			# The child may have flushed and exited after the empty read.
+			chunk = _pipe.get_buffer(size)
 			if chunk.is_empty():
-				if not OS.is_process_running(_pid):
-					return _fail("child_eof")
-				OS.delay_msec(2)
-				continue
+				r.status = REPLY_EOF
+				return r
+		if not chunk.is_empty():
 			_line_bytes.append_array(chunk)
-			continue
-		var line := _line_bytes.slice(0, end).get_string_from_utf8().strip_edges()
-		_line_bytes = _line_bytes.slice(end + 1)
-		if not line.begins_with("{"):
-			continue
-		var parsed = JSON.parse_string(line)
-		if typeof(parsed) != TYPE_DICTIONARY:
-			return _fail("bad_response")
-		state = parsed
-		last_line = line
-		return true
-	return _fail(timeout_code)
+			r.new_bytes += chunk.size()
+			allowance -= chunk.size()
+			if _inflight >= 0:
+				_inflight_progress_at = Time.get_ticks_usec()
+		elif wait_on_empty:
+			OS.delay_usec(clampi(until - Time.get_ticks_usec(), 0, POLL_RETRY_US))
+		elif r.new_bytes == 0:
+			r.empty = true
+			break
+	return r
+
+
+func _parse_reply_line(end: int) -> int:
+	var line := _line_bytes.slice(0, end).get_string_from_utf8().strip_edges()
+	_line_bytes = _line_bytes.slice(end + 1)
+	_line_scan_at = 0
+	if not line.begins_with("{"):
+		return REPLY_PENDING
+	var parsed = JSON.parse_string(line)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return REPLY_BAD
+	state = parsed
+	last_line = line
+	return REPLY_READY
 
 # ------------------------------------------------------------ 2.3 system (M5.1b)
 # Parse-only: the sim computed every number; this checks the shape and keeps it.
@@ -805,6 +922,10 @@ func _cleanup() -> void:
 		OS.kill(_pid)
 	_pid = -1
 	_game = false
+	_inflight = -1
+	_inflight_progress_at = -1
+	_line_bytes.clear()
+	_line_scan_at = 0
 
 
 ## 2.18: file a tick's earth_log_tail into world.earth_log.records by from_frame: the open record

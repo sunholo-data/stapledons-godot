@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Protocol v2 stand-in for the bridge's failure-path tests.
 
-usage: fake_sim.py MODE [DUMP_PATH]
+usage: fake_sim.py MODE [DUMP_PATH] [DELAY_MS]
 DUMP_PATH, if given, receives every stdin line byte for byte (tee test).
 """
 import json, sys, time
 
 mode = sys.argv[1]
-dump = open(sys.argv[2], "wb") if len(sys.argv) > 2 else None
+dump = open(sys.argv[2], "wb") if len(sys.argv) > 2 and sys.argv[2] else None
+delay_ms = int(sys.argv[3]) if mode == "slow_step" else 0
 tick = 0
 ship = {"phase": "rest", "beta": 0, "one_minus_beta": 1, "gamma": 1, "heading": {"x": 0, "y": 0, "z": -1}, "pos": {"x": 0, "y": 0, "z": 0}, "x": 0}
 clock = {"tau": 0, "t": 0, "year": 0, "age": 30}
@@ -50,6 +51,8 @@ for raw in sys.stdin.buffer:
             tick += 2
             out(state())
         else:
+            if delay_ms:
+                time.sleep(delay_ms / 1000)
             tick += 1
             out(state())
     elif kind == "quit":
