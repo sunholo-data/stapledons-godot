@@ -8,6 +8,10 @@ const POLL_FLOOR_US := 10000
 const POLL_CEILING_US := 50000
 const POLL_HARD_CAP_US := 80000
 const EXPIRY_US := 2000000
+const STIMULUS_LABEL := "stimulus"
+const STIMULUS_PENDING_SAMPLES := 20
+const STIMULUS_RELEASE_AGE_US := 1300000
+const STIMULUS_APPLICATION_AGE_US := 1450000
 const STALL_ATTEMPTS := 6
 const MIN_BUDGET_US := 32000
 const CALL_ENTRY_LIMIT_US := 300000
@@ -236,10 +240,18 @@ func _fixed_poll_policy() -> String:
 	return ""
 
 
+func _next_stimulus_boundary(sent: int, now: int) -> int:
+	return now + SLOT_US - posmod(now - sent, SLOT_US)
+
+
 func _late_poll_stimulus(timing: PollTiming) -> String:
 	var policy := _fixed_poll_policy()
 	if not policy.is_empty():
 		return "fixed-input poll policy: " + policy
+	if _next_stimulus_boundary(0, 1299999) != 1300000:
+		return "fixed-input application schedule: 1,299,999 us must advance to 1,300,000 us"
+	if _next_stimulus_boundary(0, 1300000) != 1350000:
+		return "fixed-input application schedule: 1,300,000 us must advance to 1,350,000 us"
 	var samples: Array[int] = [11, 6, 8, 2, 9, 4, 10, 5, 1, 7, 3]
 	var empty: Array[int] = []
 	if _q90(samples) != 10 or samples[0] != 11 or _q90(empty) != 0 \
@@ -250,36 +262,98 @@ func _late_poll_stimulus(timing: PollTiming) -> String:
 	var sample_count := wake_lateness.size()
 	if _wait_until(Time.get_ticks_usec()) != 0 or wake_lateness.size() != sample_count:
 		return "a no-sleep boundary added a lateness sample"
+	var marker := ProjectSettings.globalize_path(SCRATCH.path_join(STIMULUS_LABEL + ".ndjson.ready"))
+	var markers: Array[String] = [marker, marker + ".tmp", marker + ".release"]
+	if not _clear_markers(markers):
+		return "could not clear stimulus fixture markers"
 	var b := SimBridge.new()
-	if not _start(b, "slow_step", "stimulus", [1100]) or not b.send([], 0.125, true):
-		return _done(b, "fixture start/send: " + b.last_error)
+	var detail := _stimulus_result(b, marker, timing)
+	b.stop()
+	if not _clear_markers(markers):
+		return "could not clear stimulus fixture markers (%s)" % detail
+	return detail
+
+
+func _stimulus_result(b: SimBridge, marker: String, timing: PollTiming) -> String:
+	if not _start(b, "stimulus_step", STIMULUS_LABEL, [marker]) or not b.send([], 0.125, true):
+		return "fixture start/send: " + b.last_error
+	if marker != ProjectSettings.globalize_path(b.record_path + ".ready"):
+		return "stimulus fixture marker does not match the record path"
 	var sent := b._inflight_at * 1000
-	for boundary in range(1, 27):
-		var late := _wait_until(sent + boundary * SLOT_US)
+	var expiry := sent + EXPIRY_US
+	var sample_count := wake_lateness.size()
+	var first_poll := true
+	while wake_lateness.size() - sample_count < STIMULUS_PENDING_SAMPLES:
+		var boundary := _next_stimulus_boundary(sent, Time.get_ticks_usec())
+		if boundary >= expiry:
+			break
+		var late := _wait_until(boundary)
 		var bound := _poll_bound(late)
 		var entry := Time.get_ticks_usec()
-		if boundary == 1 and entry - sent > (EXPIRY_US >> 1):
-			return _done(b, "first poll lacks blocking witness age_us=%d" % (entry - sent))
-		if entry - sent >= EXPIRY_US:
+		if first_poll and entry - sent > (EXPIRY_US >> 1):
+			return "first poll lacks blocking witness age_us=%d" % (entry - sent)
+		if entry >= expiry:
 			break
+		first_poll = false
 		var result := b.drain_tick()
-		var returned := Time.get_ticks_usec()
-		var elapsed := returned - entry
+		var elapsed := Time.get_ticks_usec() - entry
 		max_poll_elapsed_us = maxi(max_poll_elapsed_us, elapsed)
-		if boundary > 20 and result == OK:
-			if returned <= sent + 1300000 and b.world.tick == 1 and stepped == 1 and not b.in_flight() \
-					and wake_lateness.size() - sample_count >= 20:
-				return _done(b, "" if timing.can_finish() else "unconfirmed pending poll recovery")
-			return _done(b, "application age_us=%d tick=%s stepped=%d samples=%d" % [
-				returned - sent, b.world.tick, stepped, wake_lateness.size() - sample_count])
 		var prior_exceedances := timing.exceedances
 		if result != LATE or not b.in_flight() or b.world.tick != 0 or stepped != 0 \
 				or not timing.record_pending(elapsed, bound):
-			return _done(b, "pending poll result=%d elapsed_us=%d bound_us=%d late_us=%d prior_exceedances=%d" % [
-				result, elapsed, bound, late, prior_exceedances])
-	if not timing.can_finish():
-		return _done(b, "unconfirmed pending poll recovery")
-	return _done(b, "reply did not apply by send + 1300 ms")
+			return "pending poll result=%d elapsed_us=%d bound_us=%d late_us=%d prior_exceedances=%d" % [
+				result, elapsed, bound, late, prior_exceedances]
+	var pending_samples := wake_lateness.size() - sample_count
+	if pending_samples != STIMULUS_PENDING_SAMPLES or first_poll:
+		if not timing.can_finish():
+			return "unconfirmed pending poll recovery"
+		return "fixture pending samples=%d expected=%d" % [pending_samples, STIMULUS_PENDING_SAMPLES]
+
+	var release_entry_us := Time.get_ticks_usec()
+	if release_entry_us - sent > STIMULUS_RELEASE_AGE_US:
+		return "fixture release age_us=%d limit_us=%d" % [release_entry_us - sent, STIMULUS_RELEASE_AGE_US]
+	var release := FileAccess.open(marker + ".release", FileAccess.WRITE)
+	if release == null:
+		return "could not publish stimulus fixture release"
+	release.store_string("release")
+	release.close()
+	var release_us := Time.get_ticks_usec()
+	if release_us - sent > STIMULUS_RELEASE_AGE_US:
+		return "fixture release age_us=%d limit_us=%d" % [release_us - sent, STIMULUS_RELEASE_AGE_US]
+
+	var ready := _marker(marker, expiry, 1000)
+	var ready_seen_us := Time.get_ticks_usec()
+	if ready.is_empty() or ready_seen_us >= expiry:
+		return "fixture readiness missing"
+	var application_due_us := _next_stimulus_boundary(sent, ready_seen_us)
+	if application_due_us >= expiry:
+		return "application boundary at expiry"
+	var deadline_us := sent + STIMULUS_APPLICATION_AGE_US
+	var late := _wait_until(application_due_us)
+	var bound := _poll_bound(late)
+	var entry := Time.get_ticks_usec()
+	if entry < application_due_us or entry >= deadline_us:
+		return "application missed boundary due_us=%d entry_us=%d deadline_us=%d" % [
+			application_due_us - sent, entry - sent, deadline_us - sent]
+	var result := b.drain_tick()
+	var application_returned_us := Time.get_ticks_usec()
+	var elapsed := application_returned_us - entry
+	max_poll_elapsed_us = maxi(max_poll_elapsed_us, elapsed)
+	if result != OK or b.world.tick != 1 or stepped != 1 or b.in_flight():
+		return ("application ready boundary result=%d release_us=%d ready_us=%d due_us=%d "
+			+ "entry_us=%d tick=%s stepped=%d inflight=%s") % [
+			result, release_us - sent, ready_seen_us - sent, application_due_us - sent, entry - sent,
+			b.world.tick, stepped, b.in_flight()]
+	if application_returned_us > deadline_us:
+		return "application deadline returned_us=%d deadline_us=%d" % [
+			application_returned_us - sent, deadline_us - sent]
+	if elapsed < 0 or elapsed > bound or not timing.record_pending(elapsed, bound):
+		return "application poll elapsed_us=%d bound_us=%d" % [elapsed, bound]
+	print(("late_poll application: release_us=%d ready_us=%d due_us=%d entry_us=%d "
+		+ "bound_us=%d deadline_us=%d returned_us=%d samples=%d") % [
+		release_us - sent, ready_seen_us - sent, application_due_us - sent, entry - sent, bound,
+		deadline_us - sent, application_returned_us - sent, pending_samples])
+	return ""
 
 
 func _late_bound() -> String:
@@ -538,13 +612,13 @@ func _late_child_exit() -> String:
 	return ""
 
 
-func _marker(path: String, until: int) -> String:
+func _marker(path: String, until: int, interval_us: int = 2000) -> String:
 	while Time.get_ticks_usec() < until:
 		if FileAccess.file_exists(path):
 			var value := FileAccess.get_file_as_string(path)
 			if not value.is_empty():
 				return value
-		OS.delay_msec(2)
+		OS.delay_usec(interval_us)
 	return ""
 
 

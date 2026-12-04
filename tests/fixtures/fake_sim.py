@@ -265,6 +265,15 @@ for raw in sys.stdin.buffer:
             tick += 1
             if not big_reply(sys.argv[3], sys.argv[4:] == ["gated"]):
                 break
+        elif mode == "stimulus_step":
+            stimulus_marker = sys.argv[3]
+            time.sleep(1.1)
+            if not wait_for_release(stimulus_marker, 0.001):
+                break
+            tick += 1
+            out(state())
+            Path(stimulus_marker + ".tmp").write_text("flushed")
+            os.replace(stimulus_marker + ".tmp", stimulus_marker)
         elif mode == "exit_on_release":
             marker = sys.argv[3]
             if not wait_for_release(marker, 0.001):
