@@ -1,0 +1,4 @@
+60c60
+< source <(sed -n '/^bounded() {$/,/^}$/p' "$W")
+---
+> eval "$(sed -n '/^bounded() {$/,/^}$/p' "$W")"

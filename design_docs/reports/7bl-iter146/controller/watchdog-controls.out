@@ -1,0 +1,96 @@
+poll_watchdog: process_pid=51195
+late_poll_contract 10000 50000 80000
+ok late_poll_contract
+late_stream begin 1 50000 10000
+late_stream end 1 0 1
+late_stream begin 2 100000 50000
+late_stream end 2 0 1
+late_stream begin 3 2000000 50000
+late_stream end 3 -1 1
+poll_watchdog: process_pid=51200
+late_poll_contract 10000 50000 80000
+ok late_poll_contract
+late_stream begin 1 50000 9999
+late_stream end 1 0 1
+FAIL late_stream_no_newline: drain_tick watchdog call 1 age_us=50000 result=0 elapsed_us=1 bound_us=9999
+poll_watchdog: process_pid=51206
+late_poll_contract 10000 50000 80000
+ok late_poll_contract
+late_stream begin 1 50000 50001
+late_stream end 1 0 1
+FAIL late_stream_no_newline: drain_tick watchdog call 1 age_us=50000 result=0 elapsed_us=1 bound_us=50001
+poll_watchdog: process_pid=51212
+late_poll_contract 10000 50000 80000
+ok late_poll_contract
+late_stream begin 1 50000 50000
+late_stream end 1 0 80000
+late_stream begin 2 150000 10000
+late_stream end 2 0 10000
+late_stream begin 3 2000000 50000
+late_stream end 3 -1 1
+poll_watchdog: process_pid=51218
+late_poll_contract 10000 50000 80000
+ok late_poll_contract
+late_stream begin 1 50000 50000
+late_stream end 1 0 80001
+FAIL late_stream_no_newline: drain_tick watchdog call 1 age_us=50000 result=0 elapsed_us=80001 bound_us=50000
+poll_watchdog: process_pid=51226
+late_poll_contract 10000 50000 80000
+ok late_poll_contract
+late_stream begin 1 50000 50000
+late_stream end 1 0 60000
+late_stream begin 2 150000 10000
+late_stream end 2 0 10001
+FAIL late_stream_no_newline: drain_tick watchdog call 2 age_us=150000 result=0 elapsed_us=10001 bound_us=10000
+FAIL late_stream_no_newline: drain_tick watchdog unconfirmed pending poll recovery
+poll_watchdog: process_pid=51235
+late_poll_contract 10000 50000 80000
+ok late_poll_contract
+late_stream begin 1 50000 50000
+late_stream end 1 0 60000
+late_stream begin 2 150000 10000
+late_stream end 2 0 1
+late_stream begin 3 200000 50000
+late_stream end 3 0 60000
+FAIL late_stream_no_newline: drain_tick watchdog call 3 age_us=200000 result=0 elapsed_us=60000 bound_us=50000
+poll_watchdog: process_pid=51245
+late_poll_contract 10000 50000 80000
+ok late_poll_contract
+late_stream begin 1 1950000 50000
+late_stream end 1 0 60000
+late_stream begin 2 2000000 50000
+late_stream end 2 -1 1
+FAIL late_stream_no_newline: drain_tick watchdog unconfirmed pending poll recovery
+poll_watchdog: process_pid=51251
+late_poll_contract 10000 50000 80000
+ok late_poll_contract
+late_stream begin 1 50000 50000
+late_stream end 1 0 60000
+FAIL late_stream_no_newline: drain_tick watchdog unconfirmed pending poll recovery
+--- tests/fixtures/fake_sim.py	2026-12-04 19:00:04
++++ .godot/tmp/7bl/range-off.py	2026-12-04 19:32:39
+@@ -114,7 +114,7 @@
+                                 age = pending[1]
+                                 bound = pending[3]
+                                 if age < 2000000:
+-                                    valid = (0 <= age and result == 0 and POLL_FLOOR_US <= bound <= POLL_CEILING_US
++                                    valid = (0 <= age and result == 0 and 0 <= bound
+                                              and 0 <= elapsed <= POLL_HARD_CAP_US)
+                                     if valid:
+                                         if elapsed <= bound:
+poll_watchdog: process_pid=51259
+late_poll_contract 10000 50000 80000
+ok late_poll_contract
+late_stream begin 1 50000 50001
+late_stream end 1 0 1
+late_stream begin 2 100000 50000
+late_stream end 2 0 1
+late_stream begin 3 2000000 50000
+late_stream end 3 -1 1
+poll_watchdog: process_pid=51264
+late_poll_contract 10000 50000 80000
+ok late_poll_contract
+sim-late-reply: 12 passed, 0 failures
+late_poll_contract 10000 50000 80000
+FAIL late_poll_contract: duplicate declaration
+wdctl rc=0 secs=1
