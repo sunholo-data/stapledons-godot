@@ -12,10 +12,16 @@ var stepped := 0
 
 
 func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(SCRATCH)
 	_arm("late_bound", _late_bound())
 	_arm("late_timeout", _late_timeout())
 	_arm("late_send_during_inflight", _late_send_during_inflight())
+	_arm("late_map_boundary", _late_map_boundary())
+	_arm("late_tour_boundary", _late_tour_boundary())
 	print("sim-late-reply: %d passed, %d failures" % [passed, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -162,3 +168,73 @@ func _late_send_during_inflight() -> String:
 		return _done(b, "new_game after heartbeat: entry_us=%d age_us=%d error=%s" % [
 			entry - sent, age, b.last_error])
 	return _done(b)
+
+
+func _late_map_boundary() -> String:
+	var b := SimBridge.new()
+	if not _start(b, "slow_step", "map", [120]):
+		return _done(b, "fixture start: " + b.last_error)
+	b.world["params"] = {"cruise_phi_min": 0.1, "cruise_phi_max": 2.0, "cruise_phi_default": 0.5}
+	b.world["journey"] = {"state": "idle"}
+	var map := GalaxyMap.new()
+	map.auto_tick = false
+	root.add_child(map)
+	map.attach(b)
+	map.press_cancel()
+	var actions := map._queue.duplicate(true)
+	var before := b.world.duplicate(true)
+	var detail := "heartbeat send or queued cancel missing"
+	if not actions.is_empty() and b.send([], 0.125, true):
+		var entry := Time.get_ticks_usec()
+		var ok := map.tick()
+		var elapsed := Time.get_ticks_usec() - entry
+		if not ok or elapsed > 10000 or b.world != before or map._queue != actions \
+				or _wire(b).size() != 1 or not b.last_error.is_empty() or not b.in_flight():
+			detail = "tick=%s elapsed_us=%d world.tick=%s inputs=%d queue=%s" % [
+				ok, elapsed, b.world.tick, _wire(b).size(), map._queue]
+		else:
+			var boundary := entry + SLOT_US
+			while ok and b.world.tick == 0 and Time.get_ticks_usec() < entry + 1000000:
+				_wait_until(boundary)
+				ok = map.tick()
+				boundary += SLOT_US
+			detail = "" if ok and b.world.tick == 2 and not b.in_flight() \
+					and map._queue.is_empty() and _wire(b).size() == 2 and b.sent_log[1].intents == actions \
+					and b.last_error.is_empty() else "queued cancel did not advance (tick=%s error=%s)" % [b.world.tick, b.last_error]
+	map.free()
+	return _done(b, detail)
+
+
+func _late_tour_boundary() -> String:
+	var b := SimBridge.new()
+	if not _start(b, "slow_step", "tour", [120]):
+		return _done(b, "fixture start: " + b.last_error)
+	var tour := preload("res://demos/solar_departure.gd").new()
+	b.world["journey"] = {"state": "arrived"}
+	b.world["solar_departure"] = {"legs": [{"kind": "body", "id": "earth"}, {"kind": "body", "id": "mars"}]}
+	if not tour.attach(b, []) or not b.send([], 0.125, true):
+		return _done(b, "tour attach or heartbeat send failed")
+	tour.leg_index = 0
+	tour.pending_index = 1
+	tour.dwell_left = 3.0
+	tour._arrival_pending = true
+	var actions := [{"k": "test"}]
+	b.queue(actions)
+	var before := b.world.duplicate(true)
+	var entry := Time.get_ticks_usec()
+	var ok := tour.step()
+	var elapsed := Time.get_ticks_usec() - entry
+	if not ok or elapsed > 10000 or b.world != before or b.queued != actions or _wire(b).size() != 1 \
+			or not b.in_flight() or not tour.failed.is_empty() or tour.dwell_left != 3.0 \
+			or not tour._arrival_pending or tour.pending_index != 1:
+		return _done(b, "step=%s elapsed_us=%d tick=%s inputs=%d dwell=%s pending=%d" % [
+			ok, elapsed, b.world.tick, _wire(b).size(), tour.dwell_left, tour.pending_index])
+	var boundary := entry + SLOT_US
+	while ok and b.world.tick == 0 and Time.get_ticks_usec() < entry + 1000000:
+		_wait_until(boundary)
+		ok = tour.step()
+		boundary += SLOT_US
+	var progressed: bool = ok and b.world.tick == 2 and not b.in_flight() and not tour._arrival_pending \
+			and tour.dwell_left == tour.DWELL_SECONDS and tour.pending_index == 1 and tour.failed.is_empty() \
+			and b.queued.is_empty() and _wire(b).size() == 2 and b.sent_log[1].intents == actions
+	return _done(b, "" if progressed else "queued decision and arrival did not progress (tick=%s error=%s)" % [b.world.tick, tour.failed])
