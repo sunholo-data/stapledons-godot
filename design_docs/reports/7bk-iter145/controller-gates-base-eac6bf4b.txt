@@ -1,0 +1,7 @@
+script-gate-lint rc=0 4s load={ 23.55 19.54 15.02 }
+uid-guard rc=0 0s load={ 23.55 19.54 15.02 }
+python-guard rc=0 2s load={ 23.03 19.50 15.03 }
+sim-bridge rc=0 160s load={ 20.01 22.05 16.99 }
+sim-pipeline-test rc=0 144s load={ 11.87 17.52 15.90 }
+late-reply-test rc=0 18s load={ 9.70 16.66 15.63 }
+DONE

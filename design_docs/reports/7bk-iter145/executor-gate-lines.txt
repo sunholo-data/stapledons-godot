@@ -1,0 +1,152 @@
+
+M1
+
+[base.out]
+script-gate: late-reply-test ok: sim-late-reply: 9 passed, 0 failures (rc 0, no SCRIPT ERROR, 16 s of 600 s)
+
+[m1.out]
+script-gate: late-reply-test ok: sim-late-reply: 10 passed, 0 failures (rc 0, no SCRIPT ERROR, 18 s of 600 s)
+gate_rc=0
+
+[m1-policy.out]
+script-gate-lint: ok (298 --script invocations: 180 through $(SCRIPT_GATE), 118 on the baseline; 40 includes, all in mk/*.mk; 41 makefiles scanned)
+script-gate-prereqs: ok (9 pairs hold in Makefile: constellation-test:starmap-assets planets-test:planet-assets planet-textures-check:planet-assets ship-console-test:ship-baseline ci-fast:replay-map-index ci-fast:similar-main-guard ci-fast:similar-guard-controls ci-fast:session-minor-guard ci-fast:session-minor-guard-controls)
+uid-guard: ok (496 .uid files)
+python-guard: ok (25 allowlisted, 0 awaiting AILANG port)
+gate_rc=0
+
+[m1-dr9.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.oBoIma/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+[m1-dr10.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.y2CBwf/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+[m1-dr11.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.HO1CL2/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+[m1-dr12.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.zlwy0x/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+[m1-dr13.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.iVEOIt/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+[m1-dr17.out]
+script-gate: late-reply-test FAIL; rc 1, want 0 (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.Tk46Pl/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+[m1-retention-green.out]
+script-gate: late-reply-test ok: sim-late-reply: 10 passed, 0 failures (rc 0, no SCRIPT ERROR, 18 s of 600 s)
+gate_rc=0
+
+M2
+
+[m2-red.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log .godot/tmp/7bk/m2-red.log)
+gate_rc=2
+
+[m2-red-fixed.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log .godot/tmp/7bk/m2-red-fixed.log)
+gate_rc=2
+
+[m2.out]
+script-gate: late-reply-test ok: sim-late-reply: 10 passed, 0 failures (rc 0, no SCRIPT ERROR, 18 s of 600 s)
+gate_rc=0
+
+[m2-forced.out]
+script-gate: late-reply-test ok: sim-late-reply: 10 passed, 0 failures (rc 0, no SCRIPT ERROR, 20 s of 600 s)
+gate_rc=0
+
+[m2-dr8.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.eIwxNL/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+[m2-dr13.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.384pwI/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+[m2-dr14.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.DxsiwX/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+[m2-dr18.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.3TxMys/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+[m2-dr18b.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.Hf2C6X/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+[m2-dr19.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.NJtHi2/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+M3
+
+[m3-red.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log .godot/tmp/7bk/m3-red.log)
+gate_rc=2
+
+[m3-red-fixed.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log .godot/tmp/7bk/m3-red-fixed.log)
+gate_rc=2
+
+[m3.out]
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 19 s of 600 s)
+gate_rc=0
+
+[m3-policy.out]
+script-gate-lint: ok (298 --script invocations: 180 through $(SCRIPT_GATE), 118 on the baseline; 40 includes, all in mk/*.mk; 41 makefiles scanned)
+script-gate-prereqs: ok (9 pairs hold in Makefile: constellation-test:starmap-assets planets-test:planet-assets planet-textures-check:planet-assets ship-console-test:ship-baseline ci-fast:replay-map-index ci-fast:similar-main-guard ci-fast:similar-guard-controls ci-fast:session-minor-guard ci-fast:session-minor-guard-controls)
+uid-guard: ok (496 .uid files)
+python-guard: ok (25 allowlisted, 0 awaiting AILANG port)
+gate_rc=0
+
+[m3-dr15.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.ZA6uEz/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+[m3-dr16.out]
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bk/drill.jrp0t3/late-reply.log)
+drill: red as expected (make rc 2)
+wrapper_rc=2
+
+[m3-dr6.out]
+drill: mutation changed nothing
+wrapper_rc=3
+
+[m3-dr18b-positive.out]
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 20 s of 600 s)
+drill: green as expected (make rc 0)
+wrapper_rc=0
+
+[m3-dr5.out]
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 17 s of 600 s)
+drill: green as expected (make rc 0)
+wrapper_rc=0
+
+[m3-restored.out]
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 18 s of 600 s)
+gate_rc=0
+
+[m3-adjacent.out]
+script-gate: sim-bridge ok: sim bridge: 110 passed, 0 failures (rc 0, no SCRIPT ERROR, 98 s of 900 s)
+script-gate: sim-pipeline-test ok: sim-pipeline: 8 passed, 0 failures (rc 0, no SCRIPT ERROR, 137 s of 600 s)
+gate_rc=0

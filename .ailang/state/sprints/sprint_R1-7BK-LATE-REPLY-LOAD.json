@@ -46,8 +46,10 @@
     {
       "id": "M1",
       "description": "Derive test poll bounds from independent wake lateness. Add calibration, enforce the watchdog's independent range, and keep red gate logs.",
-      "estimate": {"minutes": 20},
-      "passes": false,
+      "estimate": {
+        "minutes": 20
+      },
+      "passes": true,
       "acceptance_criteria": [
         "AC1 stage control: 10 late-reply arms, zero failures, and explicit stimulus and watchdog protocol witnesses.",
         "AC3/AC6: DR9 emits the independent watchdog FAIL. DR10/DR11 emit named timing FAILs. DR12 emits a calibration FAIL in the quiet regime. DR17 rejects bound_us=2000000 independently of Godot.",
@@ -190,13 +192,15 @@
         "DR12 named red observed at starting 1-min load 32.35 with bound_max_us=21640. DR13 named red at starting load 41.66. Native quiet acceptance remains pending (plan requires <8). No load workers started.",
         "UNINFORMATIVE UNDER SANDBOX: ps was denied (Operation not permitted). Godot import could not save editor settings in ~/Library/Application Support/Godot, and counted runs could not write user://logs. The headless gate itself ran to completion."
       ],
-      "progress": "awaiting_native_quiet_verification"
+      "progress": "controller-verified outside the sandbox at a1de1bb9 (iteration 145)"
     },
     {
       "id": "M2",
       "description": "Gate the split reply's tail on completion entry, classify attempts before entering the production reader, and enforce the window and total elapsed limit.",
-      "estimate": {"minutes": 24},
-      "passes": false,
+      "estimate": {
+        "minutes": 24
+      },
+      "passes": true,
       "acceptance_criteria": [
         "AC7: DR8 fails the completion count. DR13 and DR14 fail the window. DR19 fails call elapsed with zero window FAIL lines.",
         "AC7: DR18 fails at valid attempt 1; DR18b records forced attempt 1 with super_entries=0 and fails at valid attempt 2. The forced positive reaches valid attempt 2 successfully.",
@@ -208,7 +212,9 @@
         "Run DR8, DR13, DR14, DR18, DR18b and DR19 with the plan's exact shared-wrapper commands, attempt predicates and retained-log checks."
       ],
       "estimated_loc": 95,
-      "dependencies": ["M1"],
+      "dependencies": [
+        "M1"
+      ],
       "owner": "executor",
       "notes": [
         "Files: tests/test_sim_late_reply.gd and tests/fixtures/fake_sim.py. Stage summary remains 10/0.",
@@ -365,13 +371,15 @@
         "DR19: exact anchor counts 1, rc and required witnesses verified, original SHA-256 verified",
         "DR19: native quiet witness pending, starting uptime load 18.83"
       ],
-      "progress": "awaiting_native_quiet_verification"
+      "progress": "controller-verified outside the sandbox at a1de1bb9 (iteration 145)"
     },
     {
       "id": "M3",
       "description": "Add the behaviour-identical liveness seam, dying-child race witness and cleanup-cursor reuse witness.",
-      "estimate": {"minutes": 16},
-      "passes": false,
+      "estimate": {
+        "minutes": 16
+      },
+      "passes": true,
       "acceptance_criteria": [
         "AC4: DR15 fails late_child_exit_race with child_eof, fired=1 and tick=0.",
         "AC5: DR16 fails late_cleanup_cursor with a stale cursor after cleanup.",
@@ -385,7 +393,9 @@
         "Run DR15, DR16 and DR5 with the plan's exact shared-wrapper commands."
       ],
       "estimated_loc": 50,
-      "dependencies": ["M2"],
+      "dependencies": [
+        "M2"
+      ],
       "owner": "executor",
       "notes": [
         "Files: bridge/sim_bridge.gd, tests/test_sim_late_reply.gd and tests/fixtures/fake_sim.py.",
@@ -520,23 +530,45 @@
         "Policy gates temporarily quarantined .snap and restored it on exit. All drill SHA-256 checks passed and all tracked edits are in the permitted five paths including this JSON.",
         "Executor gates and named controls are complete. All passes flags remain false per the plan's controller verification handoff. M1 and M2 quiet witnesses also remain pending because the measured drill starts were above 8."
       ],
-      "progress": "executor_verified"
+      "progress": "controller-verified outside the sandbox at a1de1bb9 (iteration 145)"
     }
   ],
   "id": "R1-7BK-LATE-REPLY-LOAD",
   "iteration": 145,
   "registry_reuse": [
-    {"milestone": "M1", "action": "none", "reason": "Existing Godot clock, local fixture watchdog and counted Make gate."},
-    {"milestone": "M2", "action": "none", "reason": "Existing local NDJSON fixture and test subclass on a native pipe."},
-    {"milestone": "M3", "action": "none", "reason": "Existing SimBridge lifecycle and Godot native process liveness."}
+    {
+      "milestone": "M1",
+      "action": "none",
+      "reason": "Existing Godot clock, local fixture watchdog and counted Make gate."
+    },
+    {
+      "milestone": "M2",
+      "action": "none",
+      "reason": "Existing local NDJSON fixture and test subclass on a native pipe."
+    },
+    {
+      "milestone": "M3",
+      "action": "none",
+      "reason": "Existing SimBridge lifecycle and Godot native process liveness."
+    }
   ],
   "revision": 2,
   "sprint_plan": "design_docs/planned/r1/m4-7bk-late-reply-load-robust-sprint.md",
-  "status": "awaiting_controller_verification",
+  "status": "built-parked",
   "velocity": {
     "estimated_in_slot_loc": 240,
     "estimated_minutes": 60,
     "slot_minutes": 60,
     "estimated_total_loc": 240
+  },
+  "controller_verification": {
+    "date": "2026-12-04",
+    "head": "a1de1bb9",
+    "outside_sandbox": true,
+    "commit_rebuild": "M1 a58f933e, M2 87d8a5e7, M3 a1de1bb9 rebuilt from .snap/M1..M3; late-reply-test at each boundary 10/10/12 passed; final tree sha256 5/5 identical to the executor tree",
+    "ac2": "set 1: 3 of 4 (run 2 red: late_stream_no_newline pending poll 56416 us > 50000 us ceiling, load 22.56, run max wake lateness 143798 us; kept log design_docs/reports/7bk-iter145/ac2-head-set1-run2-red.log); set 2: 4 of 4 at load 14.58-25.24, workers_left=0; head total 7 of 8. Paired base eac6bf4b same script same day: 0 of 4 (load 20.23-26.94)",
+    "gates": "script-gate-lint, uid-guard, python-guard rc 0; sim-bridge 110 passed; sim-pipeline 8 passed (design_docs/reports/7bk-iter145/controller-gates-head.txt)",
+    "judge": "Sonnet round 1: 76 PASS, 0 blocking (.ailang/state/evaluations/eval_R1-7BK-LATE-REPLY-LOAD_round_1_sonnet.json)",
+    "residuals": "ceiling-bound red under host stalls > 50 ms; late_poll_stimulus fixed 1300 ms application bound (judge: 3 of 21 runs at load 10-19); CEIL60 and FLOOR5 survive. Queue row 7bl."
   }
 }
