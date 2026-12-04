@@ -25,6 +25,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(SCRATCH)
+	ProjectSettings.set_setting("application/run/flush_stdout_on_print", true)
+	_arm("late_stream_no_newline", _late_stream_no_newline())
 	_arm("late_bound", _late_bound())
 	_arm("late_timeout", _late_timeout())
 	_arm("late_send_during_inflight", _late_send_during_inflight())
@@ -371,3 +373,45 @@ func _late_partial_reply() -> String:
 				label, result, b.last_line.length() + 1, b.completions, saw_partial, b.last_error])
 		b.stop()
 	return ""
+
+
+func _late_stream_no_newline() -> String:
+	var b := CountedBridge.new()
+	var marker := ProjectSettings.globalize_path(SCRATCH.path_join("stream.ready"))
+	if FileAccess.file_exists(marker) and DirAccess.remove_absolute(marker) != 0:
+		return "could not clear stream readiness marker"
+	if not _start(b, "newline_free_stream", "stream", [marker]) or not b.send([], 0.125, true):
+		return _done(b, "stream fixture start/send: " + b.last_error)
+	b.completions = 0
+	var sent := b._inflight_at * 1000
+	var ready := _marker(marker, sent + 500000)
+	if ready.is_empty():
+		return _done(b, "stream readiness missing")
+	print("late_stream fixture %s" % ready)
+	var boundary := sent + SLOT_US
+	var call_index := 0
+	var cursor := 0
+	var bytes := 0
+	var progress := -1
+	while Time.get_ticks_usec() < sent + 3000000:
+		_wait_until(boundary)
+		call_index += 1
+		var entry := Time.get_ticks_usec()
+		print("late_stream begin %d %d" % [call_index, entry - sent])
+		var result := b.drain_tick()
+		var returned := Time.get_ticks_usec()
+		print("late_stream end %d %d %d" % [call_index, result, returned - entry])
+		if entry - sent >= EXPIRY_US:
+			if b.completions != 1 or cursor == 0:
+				return _done(b, "expired stream poll: completion_calls=%d prior_cursor=%d" % [b.completions, cursor])
+			return _done(b, _timeout_result(b, result, sent, entry, returned))
+		if result != LATE or returned - entry > 10000 or not b.in_flight() or b.world.tick != 0 \
+				or stepped != 0 or b.completions != 0 or b._line_bytes.size() < bytes or b._line_scan_at < cursor \
+				or b._line_scan_at <= 0 or b._line_scan_at > b._line_bytes.size() or b._inflight_progress_at < progress:
+			return _done(b, "pending stream result=%d elapsed_us=%d bytes=%d cursor=%d progress_us=%d" % [
+				result, returned - entry, b._line_bytes.size(), b._line_scan_at, b._inflight_progress_at])
+		cursor = b._line_scan_at
+		bytes = b._line_bytes.size()
+		progress = b._inflight_progress_at
+		boundary += SLOT_US
+	return _done(b, "3000 ms wall bound")

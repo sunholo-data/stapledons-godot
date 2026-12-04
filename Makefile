@@ -1457,7 +1457,7 @@ sim-pipeline-test: import ## performance pass: pipelined heartbeat ticks end in 
 .PHONY: late-reply-test
 LATE_REPLY_LOG ?= $(SCRATCH)/late-reply.log
 late-reply-test: import
-	@$(SCRIPT_GATE) late-reply-test $(LATE_REPLY_LOG) 600 '^sim-late-reply: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_sim_late_reply.gd
+	@$(SCRIPT_GATE) late-reply-test $(LATE_REPLY_LOG) 600 '^sim-late-reply: [1-9][0-9]* passed, 0 failures$$' -- python3 tests/fixtures/fake_sim.py poll_watchdog env $(GODOT_SIM) --headless --path . --script tests/test_sim_late_reply.gd
 frame-check-test: import ## B frame check: measures play in any launch, changes nothing, reports the sim's share (Mark 2026-10-14)
 	@$(SCRIPT_GATE) frame-check-test $(SCRATCH)/frame-check.log 600 '^frame-check: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_frame_check.gd
 no-twitch-test: import ## AC4, 5 (NT1, NT2): no decision from any key, click or gesture in four states; no deadlines over 600 s of fake time

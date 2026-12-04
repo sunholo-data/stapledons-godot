@@ -2,12 +2,107 @@
 """Protocol v2 stand-in for the bridge's failure-path tests.
 
 usage: fake_sim.py MODE [DUMP_PATH] [DELAY_MS_OR_MARKER]
+       fake_sim.py poll_watchdog COMMAND [ARG ...]
 DUMP_PATH, if given, receives every stdin line byte for byte (tee test).
 """
-import json, select, sys, time
+import json
+import math
+import os
+import select
+import signal
+import subprocess
+import sys
+import time
 from pathlib import Path
 
+
+def poll_watchdog(argv):
+    interrupted = 0
+    failed = False
+
+    def remember_signal(number, _frame):
+        nonlocal interrupted
+        interrupted = number
+
+    def witness(detail):
+        nonlocal failed
+        failed = True
+        print(f"FAIL late_stream_no_newline: drain_tick watchdog {detail}", flush=True)
+
+    for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, remember_signal)
+    suite_end = time.monotonic() + 45
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    try:
+        fd = proc.stdout.fileno()
+        poller = select.poll()
+        poller.register(fd, select.POLLIN | select.POLLHUP | select.POLLERR)
+        print(f"poll_watchdog: process_pid={proc.pid}", flush=True)
+        tail = b""
+        output_open = True
+        pending = None
+        last_index = 0
+        while output_open or proc.poll() is None:
+            if interrupted:
+                return 128 + interrupted
+            wake = min(suite_end, pending[2]) if pending else suite_end
+            wait_ms = max(0, min(50, math.ceil((wake - time.monotonic()) * 1000)))
+            if poller.poll(wait_ms):
+                chunk = os.read(fd, 16384)
+                if not chunk:
+                    poller.unregister(fd)
+                    output_open = False
+                    if tail:
+                        sys.stdout.buffer.write(tail + b"\n")
+                else:
+                    *lines, tail = (tail + chunk).split(b"\n")
+                    for line in lines:
+                        sys.stdout.buffer.write(line + b"\n")
+                        if line.startswith(b"late_stream begin "):
+                            index, age = map(int, line.split()[2:])
+                            if pending or index != last_index + 1:
+                                witness(f"unpaired begin at call {index}")
+                            pending = (index, age, time.monotonic() + 0.300)
+                            last_index = index
+                        elif line.startswith(b"late_stream end "):
+                            index, result, elapsed = map(int, line.split()[2:])
+                            if not pending or pending[0] != index:
+                                witness(f"unpaired end at call {index}")
+                            else:
+                                age = pending[1]
+                                if age < 2000000:
+                                    valid = 0 <= age and result == 0 and 0 <= elapsed <= 10000
+                                else:
+                                    valid = result == -1 and 0 <= elapsed <= 300000 and age + elapsed <= 2500000
+                                if not valid:
+                                    witness(f"call {index} age_us={age} result={result} elapsed_us={elapsed}")
+                            pending = None
+                sys.stdout.buffer.flush()
+            now = time.monotonic()
+            if pending and now >= pending[2]:
+                witness(f"call {pending[0]} had no end after 300 ms")
+                return 1
+            if now >= suite_end:
+                print("poll_watchdog: suite exceeded 45 s", flush=True)
+                return 1
+        if pending:
+            witness(f"process exited before the end of call {pending[0]}")
+        if interrupted:
+            return 128 + interrupted
+        status = proc.returncode
+        return max(int(failed), 128 - status if status < 0 else status)
+    finally:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait(timeout=0.3)
+        proc.stdout.close()
+
+
 mode = sys.argv[1]
+if mode == "poll_watchdog":
+    sys.exit(poll_watchdog(sys.argv[2:]))
 dump = open(sys.argv[2], "wb") if len(sys.argv) > 2 and sys.argv[2] else None
 delay_ms = int(sys.argv[3]) if mode == "slow_step" else 0
 tick = 0
@@ -39,6 +134,20 @@ def big_reply(marker):
     Path(marker).write_text(str(time.time_ns()))
 
 
+def newline_free_stream(marker):
+    pipe = sys.stdout.buffer
+    chunk = b"x" * 4096
+    try:
+        pipe.write(chunk)
+        pipe.flush()
+        Path(marker).write_text(f"pid={os.getpid()} pgid={os.getpgrp()}")
+        while True:
+            pipe.write(chunk)
+            pipe.flush()
+    except BrokenPipeError:
+        os._exit(0)
+
+
 if mode == "v11":  # the retired v1.1 sim: unsolicited state line, then proto "1.1"
     out({"tick": 0, "beta": 0, "status": "ok"})
 for raw in sys.stdin.buffer:
@@ -62,6 +171,8 @@ for raw in sys.stdin.buffer:
         elif mode == "big_reply":
             tick += 1
             big_reply(sys.argv[3])
+        elif mode == "newline_free_stream":
+            newline_free_stream(sys.argv[3])
         elif mode == "truncated":
             sys.stdout.write('{"v":2,"type":"state","tick":')
             sys.stdout.flush()
