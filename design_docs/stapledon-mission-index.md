@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 145 | 2026-12-04 | Row 7bk BUILT and judged on draft PR #511: `late-reply-test` derives its poll bounds from the run's own measured sleep lateness, and its stall arm ... |
 | 144 | 2026-12-04 | Row 7av O3 BUILT and judged, PARKED as draft PR #511: the frame no longer waits on a late heartbeat reply from the sim (`SimBridge.drain_tick()`, s... |
 | 143 | 2026-12-03 | Row 7av M3–M5 LANDED under D-172 C: social_dynamics 0.4.1 and crew_core 0.6.1 are on the registry with the release table's hashes and the game pins... |
 | 141 | 2026-12-03 | Rows 7bh and 7bi (D-179 default A, D-172 C): crew_core 0.6.1's seven contracts fixed so the v0.64.1 prover finds 0 counterexamples; the release can... |
