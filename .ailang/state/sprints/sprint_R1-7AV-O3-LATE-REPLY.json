@@ -2,7 +2,7 @@
   "id": "R1-7AV-O3-LATE-REPLY",
   "iteration": 144,
   "revision": 2,
-  "status": "planned",
+  "status": "built-parked",
   "design_doc": "design_docs/planned/r1/m4-7av-o3-late-reply.md",
   "sprint_plan": "design_docs/planned/r1/m4-7av-o3-late-reply-sprint.md",
   "velocity": {
@@ -143,7 +143,7 @@
       "estimate": {
         "minutes": 26
       },
-      "passes": false,
+      "passes": true,
       "acceptance_criteria": [
         "AC1",
         "AC2 (silent and direct callers)",
@@ -156,7 +156,14 @@
       ],
       "estimated_loc": 215,
       "dependencies": [],
-      "owner": "executor"
+      "owner": "executor",
+      "notes": [
+        "Red 9.875 s, 0 passed / 3 failures without SCRIPT ERROR: late_bound and late_timeout: drain_tick missing; late_send_during_inflight: entry_us=1904934 age_us=3914903 inputs=1 error=step_timeout.",
+        "Green 10.684 s: sim-late-reply: 3 passed, 0 failures. sim bridge: 110 passed, 0 failures (94.082 s).",
+        "Snapshot .snap/M1. The lint closure includes untracked Makefiles, so the snapshot directory was held in ignored scratch during the lint rerun. Lint passed in 1.364 s with 118 baseline rows and nine prerequisite pairs.",
+        "A later split-reply red exposed ordinary scan overhead. The M1 snapshot now uses the native forward search when the unscanned buffer fits the allowance, with the bounded loop for a shorter scan. Rechecked M1: 3 passed / 0 failures (10.750 s), bridge 110 / 0 (89.218 s), lint green (1.313 s)."
+      ],
+      "controller_note": "Controller, outside sandbox at 05ab94b4: late-reply-test 9/0, sim-bridge 110, sim-pipeline-test 8, ui 205, solar-departure 134, ship-demo-consolidation, ci-fast rc 0 (strict, parity, replay 12/12, crew-parity), playthrough 143081; DR1-DR4, DR7 red by name. Judge Sonnet 86 PASS."
     },
     {
       "id": "M2",
@@ -164,7 +171,7 @@
       "estimate": {
         "minutes": 19
       },
-      "passes": false,
+      "passes": true,
       "acceptance_criteria": [
         "AC3 (drivers)",
         "AC4",
@@ -181,7 +188,16 @@
       "dependencies": [
         "M1"
       ],
-      "owner": "executor"
+      "owner": "executor",
+      "notes": [
+        "Red 12.355 s: late_map_boundary tick=true elapsed_us=534767 world.tick=2 inputs=2 queue=[]; late_tour_boundary step=true elapsed_us=548521 tick=2 inputs=2 dwell=12.0 pending=1; 3 passed / 2 failures without SCRIPT ERROR.",
+        "Green 12.401 s: sim-late-reply: 5 passed, 0 failures. Recovery checks use 50 ms boundaries with a 1 s cutoff because the first 200 ms follow-up could still see a pending fixture.",
+        "Unpaced pipeline 37.755 s, 5 passed / 3 failures: guided loop reached 20000 attempts while still committed. The unchanged heartbeat median control also missed on that run (19.83 ms synchronous, 5.77 ms pipelined).",
+        "Paced sim-pipeline: 8 passed, 0 failures (190.149 s). Guided voyage 510 synchronous / 1330 pipelined attempts, both arrived with identical journals and worlds; heartbeat medians 34.67 ms synchronous / 6.00 ms pipelined.",
+        "ship-demo-consolidation: 18 passed, 0 failures (11.771 s). Snapshot .snap/M2.",
+        "Rechecked the M2 stop after the M1 scan fix: 5 passed / 0 failures (12.265 s)."
+      ],
+      "controller_note": "Controller, outside sandbox at 05ab94b4: late-reply-test 9/0, sim-bridge 110, sim-pipeline-test 8, ui 205, solar-departure 134, ship-demo-consolidation, ci-fast rc 0 (strict, parity, replay 12/12, crew-parity), playthrough 143081; DR1-DR4, DR7 red by name. Judge Sonnet 86 PASS."
     },
     {
       "id": "M3a",
@@ -203,7 +219,14 @@
       "dependencies": [
         "M2"
       ],
-      "owner": "executor"
+      "owner": "executor",
+      "notes": [
+        "Red 15.048 s: late_order_identity: no exercised queued refusal in either run; late_child_exit: reply_then_exit child stayed live; late_partial_reply: split payload readiness missing; 5 passed / 3 failures without SCRIPT ERROR.",
+        "First fixture run 16.367 s: the stalled case delegated one completion but hit step_timeout. The host's Python 10 ms sleep took 18–90 ms in a bounded probe. The fixture's 10 ms poll timer measured about 11–12 ms and preserved the two flushes, with no change to the bridge limit.",
+        "Green 15.684 s: sim-late-reply: 8 passed, 0 failures. Python guard passed. Snapshot .snap/M3a.",
+        "The first M3b red also showed an intermittent partial-reply miss at the first boundary after final flush. After updating and rechecking the M1 scan, the M3a snapshot reached 8 passed / 0 failures again (15.585 s)."
+      ],
+      "controller_note": "Green at normal load (controller 20 of 20 runs at load <= 7.5; judge 5 of 6), but RED under sustained load: 3 of 4 runs with 16 busy CPU workers (load 11.7-25.6): late_stream_no_newline pre-expiry poll 16-29 ms vs the 10 ms bound; one late_partial_reply step_timeout in the stall case. The nightly reaches load 10-13. Row 7bk: derive the bounds from the measured stimulus before O3 merges."
     },
     {
       "id": "M3b",
@@ -229,7 +252,15 @@
       "dependencies": [
         "M3a"
       ],
-      "owner": "executor"
+      "owner": "executor",
+      "notes": [
+        "Red 16.639 s: FAIL late_stream_no_newline: stream readiness missing; 8 passed / 1 failure without SCRIPT ERROR.",
+        "Green 18.782 s: sim-late-reply: 9 passed, 0 failures. Maximum measured pre-expiry stream poll 1766 us, first expired at age 2000044 us returned DRAIN_FAIL in 34300 us.",
+        "Checked that the supervised Godot and stream fixture exited on the green run. A standalone watchdog timeout control killed the parent at the 300 ms limit and its detached stream fixture exited on pipe closure. A standalone measured-duration control reported its violation while forwarding later output.",
+        "sim-pipeline: 8 passed, 0 failures (133.790 s). Guided voyage 510 synchronous / 1019 pipelined attempts, both arrived with identical journals and worlds. Consolidation 18 / 0 (8.610 s). Lint 118 baseline rows and nine pairs (1.329 s). Python guard green (0.695 s).",
+        "UID guard green on the existing index (495 UIDs, 0.175 s). New Godot-generated UID present in .snap/M1; controller verifies 496 after staging. Snapshot .snap/M3b. No executor gate was classified uninformative under sandbox."
+      ],
+      "controller_note": "Green at normal load (controller 20 of 20 runs at load <= 7.5; judge 5 of 6), but RED under sustained load: 3 of 4 runs with 16 busy CPU workers (load 11.7-25.6): late_stream_no_newline pre-expiry poll 16-29 ms vs the 10 ms bound; one late_partial_reply step_timeout in the stall case. The nightly reaches load 10-13. Row 7bk: derive the bounds from the measured stimulus before O3 merges."
     },
     {
       "id": "M4",
@@ -255,7 +286,11 @@
       "dependencies": [
         "M3b"
       ],
-      "owner": "controller"
+      "owner": "controller",
+      "notes": [
+        "Deferred to the controller, including bench counters, the counted GPU report, the changelog fragment and Mark's dated dev-build approval."
+      ],
+      "controller_note": "Parked for Mark: GPU AC12 re-measure and dev-build OK (D-172 C, D-180)."
     }
   ],
   "controller_commands": [

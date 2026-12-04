@@ -1,0 +1,14 @@
+import rc=0
+control-before rc=0 19s sim-late-reply: 9 passed, 0 failures
+DR1 rc=2 11s want=2
+DR2 rc=2 10s want=2
+DR3 rc=2 24s want=2
+DR4 rc=2 17s want=2
+DR5 rc=0 21s want=0
+DR6 rc=3 0s want=3
+DR7 rc=2 18s want=2
+DR8 rc=2 19s want=2
+DR9 rc=2 3s want=2
+control-after rc=0 19s sim-late-reply: 9 passed, 0 failures
+restore-dirty-lines        0
+DONE
