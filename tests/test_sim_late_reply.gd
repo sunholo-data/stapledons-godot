@@ -7,14 +7,51 @@ const SLOT_US := 50000
 const POLL_FLOOR_US := 10000
 const POLL_CEILING_US := 50000
 const EXPIRY_US := 2000000
+const STALL_ATTEMPTS := 6
+const MIN_BUDGET_US := 32000
+const CALL_ENTRY_LIMIT_US := 300000
 const SCRATCH := "res://.godot/tmp/late-reply"
 
 class CountedBridge extends SimBridge:
 	var completions := 0
+	var release_path := ""
+	var ready_path := ""
+	var force_inconclusive := false
+	var valid_control := false
+	var ready := false
+	var forced := false
+	var a_read := 0
+	var budget_us := 0
+	var super_entries := 0
+	var super_us := -1
+	var completion_until := 0
 
 	func complete_reply(allowance: int, until: int) -> SimBridge.ReplyPass:
 		completions += 1
-		return super(allowance, until)
+		if release_path.is_empty():
+			return super(allowance, until)
+		completion_until = until
+		a_read = _line_bytes.size()
+		var release := FileAccess.open(release_path, FileAccess.WRITE)
+		release_path = ""
+		if release != null:
+			release.store_string("release")
+			release.close()
+		var setup_until := until - MIN_BUDGET_US
+		while not FileAccess.file_exists(ready_path) and Time.get_ticks_usec() < setup_until:
+			OS.delay_usec(100)
+		ready = FileAccess.file_exists(ready_path)
+		budget_us = until - Time.get_ticks_usec()
+		var has_budget := ready and budget_us >= MIN_BUDGET_US
+		forced = force_inconclusive and has_budget
+		valid_control = has_budget and not forced
+		if not valid_control:
+			return SimBridge.ReplyPass.new()
+		super_entries = 1
+		var entry := Time.get_ticks_usec()
+		var result := super(allowance, until)
+		super_us = Time.get_ticks_usec() - entry
+		return result
 
 var passed := 0
 var failures := 0
@@ -22,6 +59,7 @@ var stepped := 0
 var wake_lateness: Array[int] = []
 var bound_min_us := POLL_CEILING_US
 var bound_max_us := POLL_FLOOR_US
+var force_inconclusive := clampi(OS.get_environment("LATE_REPLY_FORCE_INCONCLUSIVE").to_int(), 0, STALL_ATTEMPTS)
 
 
 func _initialize() -> void:
@@ -41,9 +79,9 @@ func _run() -> void:
 	_arm("late_order_identity", _late_order_identity())
 	_arm("late_child_exit", _late_child_exit())
 	_arm("late_partial_reply", _late_partial_reply())
-	print("late-reply stimulus: samples=%d q90_us=%d max_us=%d bound_min_us=%d bound_max_us=%d force_inconclusive=0" % [
+	print("late-reply stimulus: samples=%d q90_us=%d max_us=%d bound_min_us=%d bound_max_us=%d force_inconclusive=%d" % [
 		wake_lateness.size(), _q90(wake_lateness), wake_lateness.max() if not wake_lateness.is_empty() else 0,
-		bound_min_us, bound_max_us])
+		bound_min_us, bound_max_us, force_inconclusive])
 	print("sim-late-reply: %d passed, %d failures" % [passed, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -410,50 +448,122 @@ func _marker(path: String, until: int) -> String:
 	return ""
 
 
+func _clear_markers(paths: Array[String]) -> bool:
+	var cleared := true
+	for path in paths:
+		if FileAccess.file_exists(path) and DirAccess.remove_absolute(path) != 0:
+			cleared = false
+	return cleared
+
+
 func _late_partial_reply() -> String:
-	for stalled in [false, true]:
+	var normal := _late_partial_normal()
+	if not normal.is_empty():
+		return normal
+	var marker := ProjectSettings.globalize_path(SCRATCH.path_join("partial-stall.flushed"))
+	var markers: Array[String] = [marker, marker + ".ready", marker + ".release", marker + ".tmp"]
+	var inconclusive: Array[String] = []
+	for attempt in range(1, STALL_ATTEMPTS + 1):
+		if not _clear_markers(markers):
+			return "could not clear stall fixture markers"
 		var b := CountedBridge.new()
-		var label := "partial-stall" if stalled else "partial-normal"
-		var marker := ProjectSettings.globalize_path(SCRATCH.path_join(label + ".flushed"))
-		for path in [marker, marker + ".ready"]:
-			if FileAccess.file_exists(path):
-				DirAccess.remove_absolute(path)
-			if FileAccess.file_exists(path):
-				return "could not clear split fixture marker"
-		if not _start(b, "big_reply", label, [marker]) or not b.send([], 0.125, true):
-			return _done(b, "split fixture start/send: " + b.last_error)
-		b.completions = 0
-		var sent := b._inflight_at * 1000
-		if _marker(marker + ".ready", sent + EXPIRY_US).is_empty():
-			return _done(b, "split payload readiness missing")
-		var boundary := sent + (2500000 if stalled else SLOT_US)
-		var saw_partial := false
-		var pending_after_flush := false
-		var result := LATE
-		while result == LATE and boundary <= sent + (2500000 if stalled else 1000000):
-			_wait_until(boundary)
-			var entry_wall := int(Time.get_unix_time_from_system() * 1.0e9)
-			var bytes_before := b._line_bytes.size()
-			var entry := Time.get_ticks_usec()
-			result = b.drain_tick()
-			var elapsed := Time.get_ticks_usec() - entry
-			if pending_after_flush and result != OK:
-				return _done(b, "split reply did not apply at the next boundary after final flush")
-			if result == LATE:
-				var flush_ns := FileAccess.get_file_as_string(marker).to_int() if FileAccess.file_exists(marker) else 0
-				if flush_ns > 0 and flush_ns <= entry_wall:
-					if stalled or elapsed < SimBridge.POLL_RETRY_US:
-						return _done(b, "still pending at the first boundary after final flush (elapsed_us=%d)" % elapsed)
-					pending_after_flush = true
-				saw_partial = saw_partial or b._line_bytes.size() > bytes_before
-			boundary += SLOT_US
-		var flushed := _marker(marker, Time.get_ticks_usec() + 100000).to_int()
-		if result != OK or flushed <= 0 or b.world.tick != 1 or stepped != 1 or not b.last_error.is_empty() \
-				or b.last_line.to_utf8_buffer().size() + 1 != 81921 or b.drain_tick() != OK or stepped != 1 \
-				or b.completions != (1 if stalled else 0) or not (stalled or saw_partial):
-			return _done(b, "%s result=%d bytes=%d completions=%d partial=%s error=%s" % [
-				label, result, b.last_line.length() + 1, b.completions, saw_partial, b.last_error])
+		var detail := _stall_attempt(b, marker, attempt)
 		b.stop()
+		if not _clear_markers(markers):
+			return "could not clear stall fixture markers after attempt %d (%s)" % [attempt, detail]
+		if not detail.is_empty() or b.valid_control:
+			return detail
+		inconclusive.append("ready=%d forced=%d a_read=%d budget_us=%d" % [
+			int(b.ready), int(b.forced), b.a_read, b.budget_us])
+	return "partial-stall no valid control in %d attempts (%s)" % [STALL_ATTEMPTS, " | ".join(inconclusive)]
+
+
+func _late_partial_normal() -> String:
+	var b := CountedBridge.new()
+	var marker := ProjectSettings.globalize_path(SCRATCH.path_join("partial-normal.flushed"))
+	if not _clear_markers([marker, marker + ".ready"]):
+		return "could not clear split fixture marker"
+	if not _start(b, "big_reply", "partial-normal", [marker]) or not b.send([], 0.125, true):
+		return _done(b, "split fixture start/send: " + b.last_error)
+	b.completions = 0
+	var sent := b._inflight_at * 1000
+	if _marker(marker + ".ready", sent + EXPIRY_US).is_empty():
+		return _done(b, "split payload readiness missing")
+	var boundary := sent + SLOT_US
+	var saw_partial := false
+	var pending_after_flush := false
+	var result := LATE
+	while result == LATE and boundary <= sent + 1000000:
+		_wait_until(boundary)
+		var entry_wall := int(Time.get_unix_time_from_system() * 1.0e9)
+		var bytes_before := b._line_bytes.size()
+		var entry := Time.get_ticks_usec()
+		result = b.drain_tick()
+		var elapsed := Time.get_ticks_usec() - entry
+		if pending_after_flush and result != OK:
+			return _done(b, "split reply did not apply at the next boundary after final flush")
+		if result == LATE:
+			var flush_ns := FileAccess.get_file_as_string(marker).to_int() if FileAccess.file_exists(marker) else 0
+			if flush_ns > 0 and flush_ns <= entry_wall:
+				if elapsed < SimBridge.POLL_RETRY_US:
+					return _done(b, "still pending at the first boundary after final flush (elapsed_us=%d)" % elapsed)
+				pending_after_flush = true
+			saw_partial = saw_partial or b._line_bytes.size() > bytes_before
+		boundary += SLOT_US
+	var flushed := _marker(marker, Time.get_ticks_usec() + 100000).to_int()
+	if not _split_applied(b, result) or flushed <= 0 or b.completions != 0 or not saw_partial:
+		return _done(b, "partial-normal result=%d bytes=%d completions=%d partial=%s error=%s" % [
+			result, b.last_line.length() + 1, b.completions, saw_partial, b.last_error])
+	return _done(b)
+
+
+func _split_applied(b: CountedBridge, result: int) -> bool:
+	return result == OK and b.world.tick == 1 and stepped == 1 and b.last_error.is_empty() \
+			and b.last_line.to_utf8_buffer().size() + 1 == 81921 and b.drain_tick() == OK and stepped == 1
+
+
+func _stall_attempt(b: CountedBridge, marker: String, attempt: int) -> String:
+	var label := "partial-stall attempt %d" % attempt
+	if not _start(b, "big_reply", "partial-stall", [marker, "gated"]) or not b.send([], 0.125, true):
+		return "%s fixture start/send: %s" % [label, b.last_error]
+	b.completions = 0
+	b.release_path = marker + ".release"
+	b.ready_path = marker
+	b.force_inconclusive = attempt <= force_inconclusive
+	var pid := b.child_pid
+	var sent := b._inflight_at * 1000
+	if _marker(marker + ".ready", sent + EXPIRY_US).is_empty():
+		return "%s split payload readiness missing" % label
+	var late := _wait_until(sent + 2500000)
+	var bound := _poll_bound(late)
+	var entry := Time.get_ticks_usec()
+	var result := b.drain_tick()
+	var elapsed := Time.get_ticks_usec() - entry
+	var window := b.completion_until - entry
+	var setup := "valid" if b.valid_control else "inconclusive"
+	print(("late_partial_reply stall attempt %d class=%s result=%d ready=%d forced=%d a_read=%d "
+			+ "budget_us=%d super_entries=%d super_us=%d window_us=%d elapsed_us=%d") % [
+		attempt, setup, result, int(b.ready), int(b.forced), b.a_read, b.budget_us, b.super_entries, b.super_us,
+		window, elapsed])
+	if b.completions != 1:
+		return "%s completions=%d result=%d error=%s child_alive=%s" % [
+			label, b.completions, result, b.last_error, OS.is_process_running(pid)]
+	if window < SLOT_US or window > SLOT_US + bound:
+		return "%s window_us=%d bound_us=%d late_us=%d" % [label, window, bound, late]
+	if elapsed > CALL_ENTRY_LIMIT_US:
+		return "%s elapsed_us=%d window_us=%d super_entries=%d" % [label, elapsed, window, b.super_entries]
+	if b.super_entries != int(b.valid_control):
+		return "%s super_entries=%d class=%s" % [label, b.super_entries, setup]
+	if b.valid_control:
+		if not _split_applied(b, result):
+			return ("%s valid control result=%d error=%s budget_us=%d super_us=%d stepped=%d "
+					+ "completions=%d child_alive=%s") % [
+				label, result, b.last_error, b.budget_us, b.super_us, stepped, b.completions,
+				OS.is_process_running(pid)]
+	elif result != FAIL or b.last_error != "step_timeout" or b._pid != -1 \
+			or OS.is_process_running(pid) or b.world.tick != 0 or stepped != 0:
+		return "%s inconclusive result=%d error=%s tick=%s stepped=%d child_alive=%s" % [
+			label, result, b.last_error, b.world.tick, stepped, OS.is_process_running(pid)]
 	return ""
 
 

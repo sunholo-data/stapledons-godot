@@ -2,6 +2,7 @@
 """Protocol v2 stand-in for the bridge's failure-path tests.
 
 usage: fake_sim.py MODE [DUMP_PATH] [DELAY_MS_OR_MARKER]
+       fake_sim.py big_reply DUMP_PATH MARKER gated
        fake_sim.py poll_watchdog COMMAND [ARG ...]
 DUMP_PATH, if given, receives every stdin line byte for byte (tee test).
 """
@@ -121,18 +122,52 @@ def state(full=False, changes=None):
     return {"v": 2, "type": "state", "tick": tick, "status": "ok", "changes": changes or {}, "events": [], "refused": [], "full": full}
 
 
-def big_reply(marker):
+def wait_for_release(marker, interval):
+    release = Path(marker + ".release")
+    stop_at = time.monotonic() + 10
+    stdin = select.poll()
+    stdin.register(sys.stdin.fileno(), select.POLLIN | select.POLLHUP | select.POLLERR)
+    while not release.exists() and time.monotonic() < stop_at:
+        if stdin.poll(0):
+            raw = sys.stdin.buffer.readline()
+            if not raw:
+                return False
+            if dump:
+                dump.write(raw)
+                dump.flush()
+            if json.loads(raw).get("type") == "quit":
+                return False
+        time.sleep(interval)
+    return release.exists()
+
+
+def big_reply(marker, gated):
     reply = state()
     reply["padding"] = ""
     reply["padding"] = "x" * (81921 - len(json.dumps(reply, separators=(",", ":")).encode()) - 1)
     line = json.dumps(reply, separators=(",", ":")).encode() + b"\n"
-    Path(marker + ".ready").write_text("ready")
-    sys.stdout.buffer.write(line[:69632])
-    sys.stdout.buffer.flush()
-    select.poll().poll(10)
-    sys.stdout.buffer.write(line[69632:])
-    sys.stdout.buffer.flush()
-    Path(marker).write_text(str(time.time_ns()))
+    split = 32768 if gated else 69632
+    try:
+        if not gated:
+            Path(marker + ".ready").write_text("ready")
+        sys.stdout.buffer.write(line[:split])
+        sys.stdout.buffer.flush()
+        if gated:
+            Path(marker + ".ready").write_text("ready")
+            if not wait_for_release(marker, 0.0002):
+                return False
+        else:
+            select.poll().poll(10)
+        sys.stdout.buffer.write(line[split:])
+        sys.stdout.buffer.flush()
+    except BrokenPipeError:
+        os._exit(0)
+    if gated:
+        Path(marker + ".tmp").write_text("flushed")
+        os.replace(marker + ".tmp", marker)
+    else:
+        Path(marker).write_text(str(time.time_ns()))
+    return True
 
 
 def newline_free_stream(marker):
@@ -171,7 +206,8 @@ for raw in sys.stdin.buffer:
             break
         elif mode == "big_reply":
             tick += 1
-            big_reply(sys.argv[3])
+            if not big_reply(sys.argv[3], sys.argv[4:] == ["gated"]):
+                break
         elif mode == "newline_free_stream":
             newline_free_stream(sys.argv[3])
         elif mode == "truncated":
