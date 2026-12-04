@@ -208,6 +208,14 @@ for raw in sys.stdin.buffer:
             tick += 1
             if not big_reply(sys.argv[3], sys.argv[4:] == ["gated"]):
                 break
+        elif mode == "exit_on_release":
+            marker = sys.argv[3]
+            if not wait_for_release(marker, 0.001):
+                break
+            tick += 1
+            out(state())
+            Path(marker).write_text("flushed")
+            os._exit(0)
         elif mode == "newline_free_stream":
             newline_free_stream(sys.argv[3])
         elif mode == "truncated":

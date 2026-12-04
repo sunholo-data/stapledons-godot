@@ -662,7 +662,7 @@ func _consume_reply(allowance: int, until: int, wait_on_empty: bool) -> ReplyPas
 			continue
 		var size := mini(4096, allowance)
 		var chunk := _pipe.get_buffer(size)
-		if chunk.is_empty() and not OS.is_process_running(_pid):
+		if chunk.is_empty() and not _child_running():
 			# The child may have flushed and exited after the empty read.
 			chunk = _pipe.get_buffer(size)
 			if chunk.is_empty():
@@ -680,6 +680,11 @@ func _consume_reply(allowance: int, until: int, wait_on_empty: bool) -> ReplyPas
 			r.empty = true
 			break
 	return r
+
+## Row 7bk: the liveness check of the dying-child re-read, overridable so the late-reply test can
+## land a child's final flush and exit between the empty read and this check (judge mutation M3).
+func _child_running() -> bool:
+	return OS.is_process_running(_pid)
 
 
 func _parse_reply_line(end: int) -> int:

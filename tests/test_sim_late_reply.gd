@@ -11,6 +11,7 @@ const STALL_ATTEMPTS := 6
 const MIN_BUDGET_US := 32000
 const CALL_ENTRY_LIMIT_US := 300000
 const SCRATCH := "res://.godot/tmp/late-reply"
+const FIXTURE := "res://tests/fixtures/fake_sim.py"
 
 class CountedBridge extends SimBridge:
 	var completions := 0
@@ -53,6 +54,33 @@ class CountedBridge extends SimBridge:
 		super_us = Time.get_ticks_usec() - entry
 		return result
 
+
+class ExitRaceBridge extends SimBridge:
+	var release_path := ""
+	var fired := 0
+	var setup_error := ""
+
+	func _child_running() -> bool:
+		if release_path.is_empty():
+			return OS.is_process_running(_pid)
+		fired += 1
+		var release := FileAccess.open(release_path, FileAccess.WRITE)
+		release_path = ""
+		if release == null:
+			setup_error = "could not publish release"
+			return OS.is_process_running(_pid)
+		release.store_string("release")
+		release.close()
+		var until := Time.get_ticks_usec() + 2000000
+		var running := OS.is_process_running(_pid)
+		while running and Time.get_ticks_usec() < until:
+			OS.delay_msec(1)
+			running = OS.is_process_running(_pid)
+		if running:
+			setup_error = "child stayed live after release"
+		return running
+
+
 var passed := 0
 var failures := 0
 var stepped := 0
@@ -78,6 +106,8 @@ func _run() -> void:
 	_arm("late_tour_boundary", _late_tour_boundary())
 	_arm("late_order_identity", _late_order_identity())
 	_arm("late_child_exit", _late_child_exit())
+	_arm("late_child_exit_race", _late_child_exit_race())
+	_arm("late_cleanup_cursor", _late_cleanup_cursor())
 	_arm("late_partial_reply", _late_partial_reply())
 	print("late-reply stimulus: samples=%d q90_us=%d max_us=%d bound_min_us=%d bound_max_us=%d force_inconclusive=%d" % [
 		wake_lateness.size(), _q90(wake_lateness), wake_lateness.max() if not wake_lateness.is_empty() else 0,
@@ -99,8 +129,7 @@ func _start(b: SimBridge, mode: String, label: String, extra: Array = []) -> boo
 	b.pipelined = true
 	b.record_sent = true
 	b.record_path = SCRATCH.path_join(label + ".ndjson")
-	var args := ["res://tests/fixtures/fake_sim.py", mode, ProjectSettings.globalize_path(b.record_path + ".child")]
-	args[0] = ProjectSettings.globalize_path(args[0])
+	var args := [ProjectSettings.globalize_path(FIXTURE), mode, ProjectSettings.globalize_path(b.record_path + ".child")]
 	args.append_array(extra)
 	b.launch_override = {"bin": "python3", "args": args}
 	stepped = 0
@@ -454,6 +483,94 @@ func _clear_markers(paths: Array[String]) -> bool:
 		if FileAccess.file_exists(path) and DirAccess.remove_absolute(path) != 0:
 			cleared = false
 	return cleared
+
+
+func _late_child_exit_race() -> String:
+	var b := ExitRaceBridge.new()
+	var marker := ProjectSettings.globalize_path(SCRATCH.path_join("child-exit-race.flushed"))
+	var markers: Array[String] = [marker, marker + ".release"]
+	if not _clear_markers(markers):
+		return "could not clear exit-race fixture markers"
+	var detail := _exit_race_result(b, marker)
+	b.stop()
+	if not _clear_markers(markers):
+		return "could not clear exit-race fixture markers (%s)" % detail
+	return detail
+
+
+func _exit_race_result(b: ExitRaceBridge, marker: String) -> String:
+	if not _start(b, "exit_on_release", "child-exit-race", [marker]) or not b.send([], 0.125, true):
+		return "fixture start/send: " + b.last_error
+	var pid := b.child_pid
+	b.release_path = marker + ".release"
+	var result := b.drain_tick()
+	if result == FAIL or b.fired != 1 or not b.setup_error.is_empty():
+		return "result=%d error=%s fired=%d tick=%s setup=%s" % [
+			result, b.last_error, b.fired, b.world.tick, b.setup_error]
+	var boundary := Time.get_ticks_usec() + SLOT_US
+	for _i in range(3):
+		if result != LATE:
+			break
+		_wait_until(boundary)
+		result = b.drain_tick()
+		boundary += SLOT_US
+	if result != OK or b.world.tick != 1 or stepped != 1 or not b.last_error.is_empty() \
+			or OS.is_process_running(pid) or not FileAccess.file_exists(marker):
+		return "result=%d error=%s fired=%d tick=%s stepped=%d child_alive=%s" % [
+			result, b.last_error, b.fired, b.world.tick, stepped, OS.is_process_running(pid)]
+	return ""
+
+
+func _late_cleanup_cursor() -> String:
+	var b := SimBridge.new()
+	var marker := ProjectSettings.globalize_path(SCRATCH.path_join("cleanup.ready"))
+	if not _clear_markers([marker]):
+		return "could not clear cleanup fixture marker"
+	var detail := _cleanup_cursor_result(b, marker)
+	b.stop()
+	if not _clear_markers([marker]):
+		return "could not clear cleanup fixture marker (%s)" % detail
+	return detail
+
+
+func _cleanup_cursor_result(b: SimBridge, marker: String) -> String:
+	if not _start(b, "newline_free_stream", "cleanup", [marker]) or not b.send([], 0.125, true):
+		return "fixture start/send: " + b.last_error
+	var pid := b.child_pid
+	var sent := b._inflight_at * 1000
+	if _marker(marker, sent + EXPIRY_US).is_empty():
+		return "stream readiness missing"
+	for slot in [1, 2]:
+		_wait_until(sent + slot * SLOT_US)
+		if Time.get_ticks_usec() - sent >= EXPIRY_US or b.drain_tick() != LATE:
+			return "stream did not stay pending before cleanup (slot=%d error=%s)" % [slot, b.last_error]
+	if b._line_scan_at < 4096 or b._line_bytes.size() < b._line_scan_at:
+		return "stream cursor precondition cursor=%d bytes=%d" % [b._line_scan_at, b._line_bytes.size()]
+	b._fail("step_timeout")
+	var cursor := b._line_scan_at
+	var bytes := b._line_bytes.size()
+	var cleanup_pid := b._pid
+	var alive := OS.is_process_running(pid)
+	var pending := b.in_flight()
+	b.launch_override = {"bin": "python3", "args": [ProjectSettings.globalize_path(FIXTURE), "default"]}
+	b.record_path = ""
+	stepped = 0
+	var result := FAIL
+	var restarted := false
+	if b.start() and b.new_game(7) and b.send([], 0.125, true):
+		var boundary := b._inflight_at * 1000
+		var until := boundary + 1000000
+		result = LATE
+		while result == LATE and boundary <= until and Time.get_ticks_usec() < until:
+			_wait_until(boundary)
+			result = b.drain_tick()
+			boundary += SLOT_US
+		restarted = result == OK and Time.get_ticks_usec() <= until and b.world.tick == 1 and stepped == 1
+	if cursor != 0 or bytes != 0 or cleanup_pid != -1 or alive or pending or not restarted:
+		return ("after cleanup cursor=%d bytes=%d pid=%d child_alive=%s pending=%s "
+				+ "restart=%s result=%d tick=%s error=%s") % [
+			cursor, bytes, cleanup_pid, alive, pending, restarted, result, b.world.get("tick"), b.last_error]
+	return ""
 
 
 func _late_partial_reply() -> String:
