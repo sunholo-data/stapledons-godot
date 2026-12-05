@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 147 | 2026-12-05 | Record-only fire under D-168 C: no pick. Nothing on a bar clause is routable (O3 on #511 waits on Mark's dev-build OK, D-180; L11 on attended #435)... |
 | 146 | 2026-12-04 | Row 7bl BUILT and judged on draft PR #511: `late-reply-test` tolerates one recovered host stall per arm under an 80 ms cap, pins its floor, ceiling... |
 | 145 | 2026-12-04 | Row 7bk BUILT and judged on draft PR #511: `late-reply-test` derives its poll bounds from the run's own measured sleep lateness, and its stall arm ... |
 | 144 | 2026-12-04 | Row 7av O3 BUILT and judged, PARKED as draft PR #511: the frame no longer waits on a late heartbeat reply from the sim (`SimBridge.drain_tick()`, s... |

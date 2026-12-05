@@ -1,0 +1,32 @@
+{
+ "iteration": 147,
+ "evaluator": "sonnet, Agent tool",
+ "score": 90,
+ "pass": true,
+ "breakdown": {"disposition": 26, "facts": 35, "mechanics": 20, "clarity": 9},
+ "disposition_verdict": "AGREE (with a caveat). My own reading: D-168 C (Mark, 2026-12-01) says finish 7ap/7aq then idle in record-only fires 'whenever no product work or explicitly authorized row is routable'. D-172 C authorizes designing O3; D-180 default A names row 7bk only. 7bl and 7bm are successive self-filed polish rows; 7bm is not a merge gate and its own text says it never delays #511. Nothing in the ledger names 7bm, so it is not 'explicitly authorized'. Rows 7av/7bk/7bl wait on Mark's dev-build OK (D-180 OPEN); 7m AC1 waits on 7av and a quiet rig (GPU 100 percent); L11 waits on attended #435 (draft, untouched since 2026-11-12); 7bf/7bg/7bj say 'filed, not authorized'. No row moves bar clause 4 that the loop may take. Caveat: iteration 146 wrote 7bm as 'routable under D-172 C ... take it only when nothing on a bar clause is routable', and that condition is literally true now, so a reader could argue the opposite; the controller's resolution (D-168 C governs, retro lesson about citing the authorising ruling) is the more faithful reading, and the cost of holding is nil since 7bm blocks nothing. I would not build anything.",
+ "findings": [
+  {"id": "F1", "blocking": false, "claim": "Log entry 147, STATUS 147 and the 7as tag say the nightly profiled 766 lines.", "measured": "profile.tsv has 767 lines (wc -l and awk NR both 767, no header, no totals row); the log's own totals line (log line 8846) reads 'lines=767'. Earlier nightlies (iteration 135-ish) quoted 766 for another run, so this may be a copied number.", "note": "Off by one on a stated fact; the 'all lines ran' conclusion stands. Fix to 767 or say how 766 was derived."},
+  {"id": "F2", "blocking": false, "claim": "Load mean 6.86, max 14.05 over 236 samples.", "measured": "load.tsv has 237 rows; mean 6.853 over all 237, 6.857 (6.86) only if the first row (1796419833 5.95, equal to load_start) is skipped; max 14.05 correct.", "note": "Ambiguous counting convention; state whether the first sample is excluded. Immaterial to any decision."},
+  {"id": "F3", "blocking": false, "claim": "Disposition hold of 7bm rests on D-168 C while the row (and iteration 146) called it routable.", "measured": "Row 7bm as written by iteration 146 says 'routable under D-172 C, lowest in the family'. The controller retagged it HELD and said so openly.", "note": "Defensible and well explained; flagged only because Mark may prefer the loop to take it. The dashboard asks him, which is the right channel."}
+ ],
+ "remeasured": [
+  "span end_ms 1796426938461 - start_ms 1796419833172 = 7,105,289 ms = 7,105.3 s; margin to 9,000 s = 1,894.7 s; rc=2 (header.txt)",
+  "ui-theme-check: FAIL at log line 1710; demos/ship_finish_review.gd:74 at log line 8791 (both correct)",
+  "load.tsv 237 rows, mean 6.853/6.857, max 14.05",
+  "PR #511 OPEN, draft, 0 comments, 0 reviews, updatedAt 2026-12-04T18:53:17Z, head 4d87f9c5; PR #435 OPEN, draft, updatedAt 2026-11-12T19:05:51Z (1 comment)",
+  "issue #497 22 comments (open); #474 27 comments (CLOSED); #392 56 comments, newest 2026-12-04T23:29:02Z",
+  "main 80fee1a4: check-runs total_count 1, 'fast tier' success; combined status failure is only rig/full (the nightly), consistent with the record",
+  "ledger: mission_decisions.sh --check valid, 173 rows; OPEN rows D-178, D-179, D-180 exactly",
+  "charter 626 lines on origin/main and in the clone; 3 '^## STATUS 2026' stamps (147, 146, 145); STATUS 144 line is the last line of the status archive and cmp-identical to origin/main's",
+  "queue rows 7av, 7bk, 7bl, 7bm, 7m, 7as, 7at, 7bf, 7bg, 7bj and L11 all still present; 7as/7at tags are prepended (old text kept); 7bm tagged HELD",
+  "STATUS heading regex matches 3; log has 20 '## N — ' entries, exactly 1 '## 147 — 2026-12-05 — '; entry 125 in log archive with 38 added lines equal to its 38-line body on origin/main; index has 1 added row for 147; dashboard 25 lines (<=40)",
+  "D-168, D-172, D-180 and rows 7av/7bk/7bl/7bm/7bf/7bg/7bj and the Order update paragraphs read in full"
+ ],
+ "not_checked": [
+  "GPU utilisation 100 percent at 02:22 CET and the preflight/driver details (gate 0, step 6a, skill-file cmp, inbox counts): not reproducible from my vantage",
+  "That #497 holds no allowlisted directive (read count only, not each comment)",
+  "ailang pkg info observe 0.1.0 only",
+  "The Evaluation/Judge placeholders (mine to fill)"
+ ]
+}
