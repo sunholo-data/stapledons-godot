@@ -982,7 +982,10 @@ func press_cancel() -> void:
 func tick() -> bool:
 	if sim == null:
 		return false
-	if not sim.drain(): # a pipelined heartbeat (SimBridge.pipelined): decide on the current world
+	var d := sim.drain_tick()
+	if d == SimBridge.DRAIN_LATE:
+		return true
+	if d != SimBridge.DRAIN_OK:
 		return false
 	# A commit confirmed at the helm goes out even if the helm closed before this tick.
 	# Observation disables new decisions, while already-authorised queued work still goes out.

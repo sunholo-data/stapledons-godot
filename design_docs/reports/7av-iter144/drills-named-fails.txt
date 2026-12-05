@@ -1,0 +1,33 @@
+== DR1
+FAIL late_map_boundary: tick=false elapsed_us=302627 world.tick=0 inputs=1 queue=[{ "k": "cancel" }]
+FAIL late_tour_boundary: step=false elapsed_us=320554 tick=0 inputs=1 dwell=3.0 pending=1
+FAIL late_order_identity: sync=ok pipelined=heartbeat skip did not retain the pending tick and queue
+FAIL late_partial_reply: partial-normal result=1 bytes=81921 completions=1 partial=false error=
+== DR2
+FAIL late_map_boundary: tick=true elapsed_us=58 world.tick=0 inputs=1 queue=[{ "k": "cancel" }]
+FAIL late_tour_boundary: step=true elapsed_us=22 tick=0 inputs=1 dwell=3.0 pending=1
+FAIL late_order_identity: sync=ok pipelined=heartbeat skip did not retain the pending tick and queue
+FAIL late_partial_reply: partial-normal result=1 bytes=262 completions=0 partial=true error=
+== DR3
+FAIL late_partial_reply: partial-stall result=0 bytes=262 completions=0 partial=true error=
+FAIL late_timeout: 3000 ms wall bound
+drill: red as expected (make rc 2)
+== DR4
+FAIL late_map_boundary: tick=false elapsed_us=30 world.tick=0 inputs=1 queue=[{ "k": "cancel" }]
+FAIL late_map_boundary: tick=false elapsed_us=30 world.tick=0 inputs=1 queue=[{ "k": "cancel" }]
+drill: red as expected (make rc 2)
+== DR5
+drill: green as expected (make rc 0)
+== DR6
+drill: mutation changed nothing
+== DR7
+FAIL late_send_during_inflight: direct send: entry_us=1909114 age_us=3952632 inputs=1 error=step_timeout
+drill: red as expected (make rc 2)
+== DR8
+FAIL late_partial_reply: partial-stall result=-1 bytes=262 completions=0 partial=false error=step_timeout
+FAIL late_partial_reply: partial-stall result=-1 bytes=262 completions=0 partial=false error=step_timeout
+drill: red as expected (make rc 2)
+== DR9
+FAIL late_stream_no_newline: drain_tick watchdog call 1 had no end after 300 ms
+FAIL late_stream_no_newline: drain_tick watchdog call 1 had no end after 300 ms
+drill: red as expected (make rc 2)
