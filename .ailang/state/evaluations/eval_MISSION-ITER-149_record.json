@@ -1,0 +1,18 @@
+{
+  "sprint_id": "MISSION-ITER-149",
+  "subject": "stapledon iteration 149 record-only fire (no pick under D-168 C)",
+  "judge": {"path": "agent-tool", "model": "sonnet", "controller": "claude:claude-opus-5-5", "tokens": 57114, "tool_calls": 9, "duration_s": 45},
+  "round": 1,
+  "score": 94,
+  "breakdown": {"disposition": 29, "facts": 34, "mechanics": 24, "clarity": 7},
+  "verdict": "PASS",
+  "disposition": "agree",
+  "blocking_findings": [],
+  "findings": [
+    {"id": "F1", "blocking": false, "text": "Judge's own load reading at 03:15 CET was 5.05/5.56/5.34 against the record's 8.10/5.61/5.27 at 03:11; a different minute, conclusion (not quiet) holds."},
+    {"id": "F2", "blocking": false, "text": "STATUS 149 is one long paragraph, as were 147 and 148."},
+    {"id": "F3", "blocking": false, "text": "Dashboard's 22:30 to 00:28 CET nightly window is correct."},
+    {"id": "F4", "blocking": false, "text": "Iteration 148 record merge at 09:08 CET (08:08Z) is correct."}
+  ],
+  "not_checked": ["ticket id", "step 6a", "inboxes", "driver pin", "archive bodies beyond headings", "pre-push secret scan"]
+}
