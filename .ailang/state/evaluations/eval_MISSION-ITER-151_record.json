@@ -1,0 +1,63 @@
+{
+  "sprint_id": "MISSION-ITER-151",
+  "subject": "stapledon iteration 151 record-only fire (no pick under D-168 C)",
+  "judge": {
+    "path": "agent-tool",
+    "model": "sonnet",
+    "controller": "claude:claude-opus-5-5",
+    "tokens": 63924,
+    "tool_calls": 13,
+    "duration_s": 60
+  },
+  "round": 1,
+  "score": 93,
+  "breakdown": {
+    "disposition": 29,
+    "facts": 34,
+    "mechanics": 24,
+    "clarity": 6
+  },
+  "verdict": "PASS",
+  "disposition": "agree",
+  "blocking_findings": [],
+  "findings": [
+    {
+      "id": "F1",
+      "blocking": false,
+      "text": "Independent disposition: 7av waits on Mark's dev-build OK (D-180 OPEN) then the AC12 re-measure; 7bf, 7bg, 7bj are 'filed, not authorized' under D-168 C; 7bm is HELD (neither D-172 C nor D-180 default A names it; D-168 C idles unless a row is explicitly authorized); L11 waits on attended #435. Nothing routable, so no-pick is right. Caveat: row 7bm's body still says 'routable under D-172 C'; only the HELD tag prefix reflects the ruling, a mild internal tension."
+    },
+    {
+      "id": "F2",
+      "blocking": false,
+      "text": "Wake cause confirmed from the driver log: 150's snapshot 53d704cd head=7d3b689 ledger=173 open=3 directives=0 inbox=1 red=0; this fire's 3ba48fc5 identical but inbox=0. Newest non-record commit on origin/main is 7d3b689c, so the fleet-fix 'head held' claim is true."
+    },
+    {
+      "id": "F3",
+      "blocking": false,
+      "text": "Facts re-measured: #511 OPEN draft 4d87f9c5, 0 comments, 0 reviews, updated 2026-12-04T18:53:17Z; #435 OPEN draft, 2026-11-12T19:05:51Z; #518 merged 2026-12-06T08:51:52Z; observe latest v0.1.0; #392 last comment 2026-12-06T05:13:52Z (59 comments); af075866 check-runs total 1 success; #497 26 comments, 0 from MarkEdmondson1234; open PRs 511/435/380/373; ledger valid 173 rows, OPEN D-178/D-179/D-180."
+    },
+    {
+      "id": "F4",
+      "blocking": false,
+      "text": "Rotation lossless: live log 20 entries 130-151 (139 and 142 never had entries, as stated), archive 124 to 125 (129 added, no duplicates), index has row 151, STATUS block has 151/150/149 with 148 appended last to the status archive, charter 626 lines before and after, harness share 2/20 (12 ADMIN, 6 PRODUCT, 2 HARNESS; 137 and 138)."
+    },
+    {
+      "id": "F5",
+      "blocking": false,
+      "text": "No closing keywords in the diff. Only placeholders are the expected JUDGE_PENDING, BASE_PENDING, EVAL_TOK_PENDING; main af075866, checks=1 and 26 comments are consistent across charter, log and dashboard. Dashboard and index updated coherently."
+    },
+    {
+      "id": "F6",
+      "blocking": false,
+      "text": "Minor: the log entry is dense (a very long headline and Retro 1 detail) for a no-op fire, and the log entry's claim 'next nightly will run on af075866 or this record's merge' is a prediction, not a fact."
+    }
+  ],
+  "not_checked": [
+    "Load 6.67/6.51/6.32 reading at 16:08 CET (not reproducible after the fact)",
+    "Skill-file cmp and driver pin 6ec95363c ancestry of 48c8b60fc",
+    "Step 6a crash-notice scan, inbox emptiness and ticket id inbox_1796569856215_f8b1e8fd",
+    "Full 'Died-mid-flight' clone porcelain state of ../stapledons-godot-iter144 and iter150",
+    "mission_evidence_secret_scan.sh results",
+    "Full content of the idle-fingerprint hash composition (only the displayed fields compared)"
+  ]
+}
