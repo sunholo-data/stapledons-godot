@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 150 | 2026-12-06 | Record-only fire under D-168 C: no pick, the fourth in a row. The new inputs are main's nightly on `252ccfef`, iteration 149's own record merge (76... |
 | 149 | 2026-12-06 | Record-only fire under D-168 C: no pick, the third in a row. The only new input is main's nightly on `30386639`, iteration 148's own record merge (... |
 | 148 | 2026-12-05 | Record-only fire under D-168 C: no pick, the second in a row. The only new input is main's nightly on `2de0ad91` (767 lines in 7,352.6 s, the same ... |
 | 147 | 2026-12-05 | Record-only fire under D-168 C: no pick. Nothing on a bar clause is routable (O3 on #511 waits on Mark's dev-build OK, D-180; L11 on attended #435)... |
