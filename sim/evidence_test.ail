@@ -5,15 +5,19 @@ module stapledons/sim/evidence_test
 -- and the interpreter. Distances that test a threshold sit one printed digit
 -- either side of the registry row (stapledons-design physics/observation.md).
 import ./evidence (Target, Observation, Emission, Method, DirectImaging, Transit, Radio, Quantity, QPlanet, QOxygen, QOxygenMethane, QRedEdge, QLeakage,
- Level, Hint, Strong, observeTarget, observeAtStop, observeAtCruise, emissionAt, targetOf, targetsOf, signalUniforms, cosInclination,
- cruiseDoppler, cruiseReadable, falsePositives, signalOf, detections, ledgerText, inSystemLy, stagesOf)
+ Level, Hint, Strong, WorldBelief, observeTarget, observeAtStop, observeAtCruise, emissionAt, targetOf, targetsOf, signalUniforms, cosInclination,
+ cruiseDoppler, cruiseReadable, falsePositives, signalOf, detections, ledgerText, inSystemLy, stagesOf,
+ priorOf, toWorldsBelief, beliefOf, worldCandidates, targetHostClasses, evidenceWireText)
 import ./data/detect (Suite, Detect, shipSuite, largeArray, radarShare, imagingBudget, absMagV, referenceTelescope, configuredDetector, noDetector, idealDetector, leakReachLy)
+import ./data/presets (presetOf)
 import ./worlds_model (StarRow, Planet, systemFrom)
 import ./tools/exoplanets (curatedPlanets)
+import pkg/sunholo/worlds/baseline (baseline)
 import pkg/sunholo/worlds/history (History, Sterile, Complex, Remnant, Technological, stateAt)
 import pkg/sunholo/worlds/occurrence (MDwarf)
-import pkg/sunholo/worlds/dial (zeroDial)
-import pkg/sunholo/observe/belief (HostFGK, HostM, Leakage, O2, likelihood, stateOfIndex)
+import pkg/sunholo/worlds/dial (zeroDial, applyDial)
+import pkg/sunholo/worlds/propagate (validBelief as validWorldsBelief)
+import pkg/sunholo/observe/belief (HostFGK, HostM, Leakage, O2, likelihood, stateOfIndex, sumsToOne, pLife, pMind, pLifeCeiling)
 import pkg/sunholo/observe/constants (parsecM, lightYearM, pi, auM, earthRadiusM, snrHint)
 import pkg/sunholo/observe/photon (sunBlackbody, planetContrast)
 import pkg/sunholo/celestial/kepler (Vec3)
@@ -229,17 +233,64 @@ pure func seam() -> bool = match configuredDetector() {
 }
 test "the calibration seam has a photon-budget detector whose support is an output of the budgets" {seam()}
 
+-- ---------- RT2b: posterior beliefs, AC3 bound, AC4 D-68 leak test ----------
+pure func stapledonPrior() -> [float] = priorOf(applyDial(baseline(),(presetOf("stapledon")).dial))
+pure func lonelyPrior() -> [float] = priorOf(applyDial(baseline(),zeroDial()))
+
+pure func beliefPosteriors() -> bool {
+ let pr=stapledonPrior();
+ let ts=[twin("near-life",10.0,living(),quiet()),redWorld("mdwarf-o2",3.0,sterile(),[0.1,0.5,0.5]),
+  {twin("loud-tech",100.0,always(),loud()) | catalogued:true},
+  {twin("silent-known",100.0,sterile(),quiet()) | catalogued:true}];
+ let rs=observeAtStop(suite(),look(),ts,origin(),2050.0);
+ let cs=worldCandidates(pr,targetHostClasses(ts),rs);
+ let nearC=filter(\c. c.world=="near-life",cs);
+ let redC=filter(\c. c.world=="mdwarf-o2",cs);
+ let techC=filter(\c. c.world=="loud-tech",cs);
+ let silentC=filter(\c. c.world=="silent-known",cs);
+ let ceiling=pLifeCeiling(pr,O2,HostM);
+ sumsToOne(pr) && sumsToOne(lonelyPrior())
+ && length(cs)==3 && length(silentC)==0
+ && all(\c. sumsToOne(c.p) && validWorldsBelief(toWorldsBelief(c.p)) && length(detections(c.records))>=1,cs)
+ && all(\c. c.kind=="bio" && c.sure=="strong" && pLife(c.p)>pLife(pr) && c.movedMost!=None,nearC)
+ && all(\c. c.kind=="bio" && pLife(c.p)<=ceiling+0.000000000001,redC)
+ && all(\c. c.kind=="techno" && c.sure=="strong" && pMind(c.p)>pMind(pr),techC)
+}
+test "RT2b: posteriors sum to 1, silent worlds stay off candidate list, M-dwarf O2 stays under pLifeCeiling" {beliefPosteriors()}
+
+pure func wireWith(far:History,farU:[float],inside:History) -> string {
+ let pr=stapledonPrior();
+ let ts=[twin("near",10.0,living(),quiet()),twin("far",500.0,far,farU),twin("inside-iwa",80.0,inside,quiet())];
+ let rs=observeAtStop(suite(),look(),ts,origin(),2050.0);
+ evidenceWireText("stop",2050.0,worldCandidates(pr,targetHostClasses(ts),rs))
+}
+pure func d68WireClean() -> bool {
+ let w1=wireWith(sterile(),quiet(),sterile());
+ let w2=wireWith(always(),loud(),living());
+ let w3=wireWith(living(),[0.001,0.001,0.5],always());
+ w1==w2 && w1==w3
+ && not contains(w1,"\"truth\"") && not contains(w1,"\"true_state\"") && not contains(w1,"\"history\"")
+ && not contains(w1,"\"dial\"") && not contains(w1,"\"preset\"") && not contains(w1,"\"prior\"")
+ && not contains(w1,"\"recommended\"") && not contains(w1,"\"fit_score\"")
+ && contains(w1,"\"near\"") && not contains(w1,"\"far\"") && not contains(w1,"\"inside-iwa\"")
+}
+test "RT2b AC4 (D-68): flipping unreachable world truth leaves the evidence wire byte-identical and leaks no hidden fields" {d68WireClean()}
+
+export pure func evidenceD68() -> string = if d68WireClean() && unreachable() && noSilentLeak() then "evidence-d68-ok" else "EVIDENCE-D68-FAIL"
+
 pure func checks() -> [(string,bool)] = [("traces",traces()),("belowNoise",belowNoise()),
  ("abioticOxygen",abioticOxygen(0.011) && abioticOxygen(0.1) && abioticOxygen(0.199)),("notesBlind",notesBlind()),("quietMinds",quietMinds()),
  ("unreachable",unreachable()),("noSilentLeak",noSilentLeak()),("lightCone",lightCone()),("ob10",ob10()),("ob15",ob15()),("twinInTheLook",twinInTheLook()),("ob24",ob24()),
  ("ob51",ob51()),("ob52",ob52()),("transit",transit()),("measuredInclination",measuredInclination()),("cruise",cruise()),
- ("deterministic",deterministic()),("seam",seam())]
+ ("deterministic",deterministic()),("seam",seam()),("beliefPosteriors",beliefPosteriors()),("d68WireClean",d68WireClean())]
 export pure func evidenceVm() -> string = match filter(\c. match c {(_,ok)=>not ok},checks()) {
  []=>"evidence-ok",
  bad=>"EVIDENCE-FAIL: ${join(",",map(\c. match c {(name,_)=>name},bad))}"
 }
--- A whole ledger, floats and all, for the VM = interpreter byte comparison.
-export pure func ledgerVm() -> string = ledgerText(observeAtStop(suite(),look(),
- [twin("near",10.0,living(),quiet()),{twin("known-far",120.0,always(),loud()) | catalogued:true},redWorld("red",3.0,sterile(),[0.1,0.5,0.5]),
-  compact("compact",40.0,{x:0.0,y:0.0,z:1.0})]++trappist(7),origin(),12.5)
- ++observeAtCruise(suite(),[side(always())],origin(),0.0,{x:1.0,y:0.0,z:0.0},0.5))
+-- A whole ledger + beliefs wire, floats and all, for the VM = interpreter byte comparison.
+export pure func ledgerVm() -> string {
+ let ts=[twin("near",10.0,living(),quiet()),{twin("known-far",120.0,always(),loud()) | catalogued:true},redWorld("red",3.0,sterile(),[0.1,0.5,0.5]),
+  compact("compact",40.0,{x:0.0,y:0.0,z:1.0})]++trappist(7);
+ let rs=observeAtStop(suite(),look(),ts,origin(),12.5)++observeAtCruise(suite(),[side(always())],origin(),0.0,{x:1.0,y:0.0,z:0.0},0.5);
+ "${ledgerText(rs)}\n${evidenceWireText("stop",12.5,worldCandidates(stapledonPrior(),targetHostClasses(ts),rs))}"
+}

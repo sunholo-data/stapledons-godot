@@ -25,13 +25,39 @@ module stapledons/sim/finder
 -- Earth years = the plan's galaxy time, ship years = its proper time, and the mass is the
 -- trip's energy ledger over c^2 (D-69: the drive turns mass into light), the uniform medium's
 -- or, under lism-1, the route's column.
-import ./core (Params as ShipParams, Plan, PlanView, planView)
-import ./data/presets (Preset)
+import ./core (World, Params as ShipParams, Plan, PlanView, Planned, AtRest, planView, position, cruisePhiDefault)
+import ./data/presets (Preset, presetOf)
+import ./data/offers (OfferRow, offerRow)
+import ./data/detect (Suite, shipSuite)
+import ./evidence (Target as EvTarget, Observation, WorldBelief, Method, DirectImaging, Transit, Radio,
+  Quantity, QPlanet, QOxygen, QOxygenMethane, QRedEdge, QLeakage,
+  targetsOf, observeAtStop, observeAtCruise, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
+  detections, methodName, quantityName, observationJson, beliefProbsJson, hostClassName)
+import ./worlds_registry (CatalogueRow)
+import ./worlds_catalogue (rowOf)
+import ./worlds_model (StarRow, Planet as ModelPlanet, systemFrom)
+import ./census (observedIndex, observedFor)
+import ./tools/exoplanets (Planet as ObservedPlanet)
+import ./rng (idHash, keyed, unit53)
+import ./crew (CrewState)
+import ./crew_resources (bubbleResources)
+import pkg/sunholo/crew_core/units (UnitDef)
+import pkg/sunholo/social_dynamics/model (Resource, Actor)
 import pkg/sunholo/worlds/baseline (baseline)
 import pkg/sunholo/worlds/dial (Params as WorldParams, applyDial)
+import pkg/sunholo/worlds/history (Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
 import pkg/sunholo/worlds/propagate (Belief, PredictionError, propagateExact)
+import pkg/sunholo/observe/belief (HostClass, HostM, HostFGK)
+import pkg/sunholo/observe/constants (auM, lightYearM, snrHint, snrStrong)
+import pkg/sunholo/relativity/kinematics (standardGravity)
+import pkg/sunholo/relativity/journey (planBurnCoastBurn, planFlipAndBurn)
+import pkg/sunholo/relativity/medium (cSI, tripEnergy)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/result (Result, Ok, Err)
 import std/option (Option, Some, None)
+import std/list (map, filter, flatMap, foldl, length, take, any, range)
+import std/math (intToFloat, exp)
+import std/json (Json, jo, kv, ja, js, jnum, jb, jn, encode)
 
 -- Why no prediction was computed. BadLightAge and BadTravelTime are this module's: a negative
 -- or non-finite part (tested before the two are summed, so -5 and 10 never pass as 5).
@@ -95,4 +121,334 @@ export pure func candidate(belief: Belief, preset: Preset, lightAgeYears: float,
   let cost = legCost(p, pl);
   { lightAgeYears: lightAgeYears, staleYearsAtArrival: staleYearsAtArrival(lightAgeYears, cost.earthYears), atLastLight: belief,
     atArrival: predictionAtArrival(belief, universeOf(preset), lightAgeYears, cost.earthYears), cost: cost }
+}
+
+-- ------------------------------------------------------------ RT4b: belief-weighted offers
+-- D-11: offers are chances of what a world could teach (efficiencies and minds), never raw atoms
+-- from living worlds, and never a combined fit score or recommendation (AC7).
+export type Offer = {
+  mass: float, water: float, power: float, heat: float,
+  garden: float, fabrication: float, compute: float, signal: float,
+  mind: float
+}
+
+pure func clamp01(x: float) -> float = if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+pure func mixField(b: Belief, pick: OfferRow -> float) -> float =
+  clamp01(
+    b.sterile * pick(offerRow(Sterile)) +
+    b.microbial * pick(offerRow(Microbial)) +
+    b.complex * pick(offerRow(Complex)) +
+    b.preTech * pick(offerRow(PreTech)) +
+    b.technological * pick(offerRow(Technological)) +
+    b.remnant * pick(offerRow(Remnant)) +
+    b.transcended * pick(offerRow(Transcended)) +
+    b.ecocide * pick(offerRow(Ecocide))
+  )
+
+export pure func offerForBelief(b: Belief) -> Offer = {
+  mass: mixField(b, \r. r.mass),
+  water: mixField(b, \r. r.water),
+  power: mixField(b, \r. r.power),
+  heat: mixField(b, \r. r.heat),
+  garden: mixField(b, \r. r.garden),
+  fabrication: mixField(b, \r. r.fabrication),
+  compute: mixField(b, \r. r.compute),
+  signal: mixField(b, \r. r.signal),
+  mind: mixField(b, \r. r.mind)
+}
+
+export pure func offerAtArrival(p: Prediction) -> Option[Offer] =
+  match p {
+    ExactLaw(b) => Some(offerForBelief(b)),
+    NoPrediction(_) => None
+  }
+
+export pure func offerResourcesJson(o: Offer) -> Json =
+  jo([kv("mass", jnum(o.mass)), kv("water", jnum(o.water)), kv("power", jnum(o.power)), kv("heat", jnum(o.heat)),
+    kv("garden", jnum(o.garden)), kv("fabrication", jnum(o.fabrication)), kv("compute", jnum(o.compute)), kv("signal", jnum(o.signal))])
+
+-- ------------------------------------------------------------ RT4a: ship needs
+-- Pure ranking of the eight bubble resources by tightness, plus one crew need from mood/strain.
+-- Falls back to stock tightness only (and says so in `basis`) when capacity data is missing.
+export type ResourceNeed = { id: string, tightness: float, kind: string }
+export type CrewNeed = { kind: string, label: string, tightness: float }
+export type ShipNeeds = { ranked: [ResourceNeed], tightest: [string], basis: string, crewNeed: CrewNeed }
+
+pure func findResource(id: string, rs: [Resource]) -> Option[Resource] =
+  match rs {
+    [] => None,
+    r :: rest => if r.id == id then Some(r) else findResource(id, rest)
+  }
+
+pure func poolTightness(r: Resource) -> float {
+  let total = r.available + r.reserved + r.consumed;
+  if total <= 0 then 0.0 else clamp01(1.0 - intToFloat(r.available) / intToFloat(total))
+}
+
+pure func maxF(a: float, b: float) -> float = if a > b then a else b
+
+pure func insertNeed(n: ResourceNeed, sorted: [ResourceNeed]) -> [ResourceNeed] =
+  match sorted {
+    [] => [n],
+    x :: rest => if n.tightness > x.tightness then n :: sorted else x :: insertNeed(n, rest)
+  }
+
+pure func sortNeeds(xs: [ResourceNeed], acc: [ResourceNeed]) -> [ResourceNeed] =
+  match xs {
+    [] => acc,
+    x :: rest => sortNeeds(rest, insertNeed(x, acc))
+  }
+
+pure func actorStressVal(a: Actor) -> float =
+  match filter(\v. v.id == "stress", a.indicators) {
+    v :: _ => intToFloat(v.value),
+    [] => 0.0
+  }
+
+pure func crewNeedOf(crew: Option[CrewState]) -> CrewNeed =
+  match crew {
+    None => { kind: "none", label: "No crew host active.", tightness: 0.0 },
+    Some(c) => {
+      let members = filter(\a. a.id != "captain", c.session.state.actors);
+      let n = length(members);
+      let avgStress = if n <= 0 then 0.0 else foldl(\acc a. acc + actorStressVal(a), 0.0, members) / intToFloat(n);
+      let holds = length(c.holds);
+      if holds > 0 || avgStress >= 60.0 then
+        { kind: "rest_and_meaning", label: "Crew strain is high; a quiet world or an answer could steady them.", tightness: clamp01(avgStress / 100.0) }
+      else if avgStress >= 30.0 then
+        { kind: "minds", label: "The crew is looking for a voice beyond the hull.", tightness: clamp01(avgStress / 100.0) }
+      else
+        { kind: "wonder", label: "The crew is steady and ready to witness something new.", tightness: clamp01(0.25 + avgStress / 200.0) }
+    }
+  }
+
+export pure func shipNeeds(availableKg: float, nominalMassKg: float, crew: Option[CrewState]) -> ShipNeeds {
+  let massStock = if nominalMassKg > 0.0 then clamp01(1.0 - availableKg / nominalMassKg) else 1.0;
+  let crewRs = match crew { Some(c) => c.session.state.resources, None => [] };
+  let hasCap = any(\r. r.id != "mass" && r.id != "water", crewRs);
+  let basis = if hasCap then "stocks_and_capacities" else "stock_tightness_only";
+  let score = \u. {
+    let t = match findResource(u.id, crewRs) {
+      Some(r) => if u.id == "mass" then maxF(massStock, poolTightness(r)) else poolTightness(r),
+      None => if u.id == "mass" then massStock else if u.id == "water" && not hasCap then 0.2 else 0.0
+    };
+    { id: u.id, tightness: t, kind: u.kind }
+  };
+  let ranked = sortNeeds(map(score, bubbleResources()), []);
+  let tightest = map(\r. r.id, take(2, ranked));
+  { ranked: ranked, tightest: tightest, basis: basis, crewNeed: crewNeedOf(crew) }
+}
+
+export pure func shipNeedsJson(n: ShipNeeds) -> Json =
+  jo([
+    kv("basis", js(n.basis)),
+    kv("tightest", ja(map(js, n.tightest))),
+    kv("ranked", ja(map(\r. jo([kv("id", js(r.id)), kv("tightness", jnum(r.tightness)), kv("kind", js(r.kind))]), n.ranked))),
+    kv("crew_need", jo([kv("kind", js(n.crewNeed.kind)), kv("label", js(n.crewNeed.label)), kv("tightness", jnum(n.crewNeed.tightness))]))
+  ])
+
+-- ------------------------------------------------------------ Protocol 2.19: evidence wire section
+-- Pure projection of observations, posterior beliefs, arrival predictions, time-first leg costs,
+-- belief-weighted offers and ship needs. D-68: no candidate field reads hidden History/truth except
+-- through its Observation records; no preset/dial/prior/fit_score/recommended ever goes on the wire.
+
+pure func legCostForHost(w: World, hostId: string, distLy: float) -> LegCost =
+  match w.journey {
+    Planned(pl) => if pl.target.id == hostId then legCost(w.params, pl) else defaultLegCost(w.params, distLy),
+    _ => defaultLegCost(w.params, distLy)
+  }
+
+pure func defaultLegCost(p: ShipParams, distLy: float) -> LegCost =
+  if distLy <= 0.0 then { earthYears: 0.0, shipYears: 0.0, massKg: 0.0 } else {
+    let direct = planBurnCoastBurn(distLy, p.boostG * standardGravity(), cruisePhiDefault(p));
+    let e = tripEnergy(direct, p.mEffKg, p.ismNCm3 * 1000000.0, p.bubbleRadiusM);
+    { earthYears: direct.trip.galaxyTime, shipYears: direct.trip.shipTime, massKg: e.total / (cSI() * cSI()) }
+  }
+
+pure func hostLabel(hc: HostClass, teffK: float) -> string =
+  match hc {
+    HostM => "Red dwarf",
+    HostFGK => if teffK > 0.0 && teffK < 5000.0 then "Orange dwarf" else "Sun-like star"
+  }
+
+pure func starRgb(teffK: float) -> [float] =
+  if teffK <= 0.0 then [1.0, 0.93, 0.80]
+  else if teffK < 3900.0 then [1.0, 0.55, 0.35]
+  else if teffK < 5000.0 then [1.0, 0.78, 0.54]
+  else if teffK < 6200.0 then [1.0, 0.94, 0.82]
+  else [0.82, 0.90, 1.0]
+
+pure func uniqueStrings(xs: [string]) -> [string] =
+  foldl(\acc s. if any(\old. old == s, acc) then acc else acc ++ [s], [], xs)
+
+pure func hasDetQ(rs: [Observation], q: Quantity) -> bool =
+  any(\o. o.detected && o.quantity == q, rs)
+
+-- One-sentence factual caption built strictly from observed records and host class (D-21: no numerals; D-68: no truth).
+pure func seenCaption(wb: WorldBelief) -> string {
+  let rs = wb.records;
+  let o2ch4 = hasDetQ(rs, QOxygenMethane);
+  let o2 = hasDetQ(rs, QOxygen);
+  let edge = hasDetQ(rs, QRedEdge);
+  let leak = hasDetQ(rs, QLeakage);
+  if leak && (o2ch4 || o2) then "Narrowband radio leakage above the noise, beside an oxygenated atmosphere."
+  else if leak then "Narrowband radio leakage above the noise floor; no atmosphere resolved."
+  else if o2ch4 && edge then "Oxygen with methane and a surface reflectance edge in reflected light."
+  else if o2ch4 then "Oxygen and methane together in reflected light; chemical disequilibrium."
+  else if o2 && edge then "Oxygen and a surface reflectance edge in reflected light."
+  else if o2 then (match wb.hostClass {
+    HostM => "Oxygen alone around a red dwarf; water photolysis can mimic it without life.",
+    HostFGK => "Oxygen in reflected light without methane; abiotic sources remain possible."
+  })
+  else if edge then "A surface reflectance edge in reflected light; minerals can mimic it."
+  else "A planet detected in the census. No atmosphere reading above the noise yet."
+}
+
+-- Synthetic spectrum curve built strictly from the candidate's OBSERVED records and SNR (D-68: never truth).
+pure func gaussDip(lam: float, center: float, sigma: float, depth: float) -> float {
+  let u = (lam - center) / sigma;
+  depth * exp(0.0 - 0.5 * u * u)
+}
+
+pure func spectrumJson(wb: WorldBelief) -> Json {
+  let rs = wb.records;
+  let o2ch4 = hasDetQ(rs, QOxygenMethane);
+  let o2 = o2ch4 || hasDetQ(rs, QOxygen);
+  let edge = hasDetQ(rs, QRedEdge);
+  let xs = map(\i. 0.60 + intToFloat(i) * 0.01, range(0, 41));
+  let modelAt = \lam. {
+    let base = if edge then (if lam < 0.71 then 0.68 else 0.68 + 0.32 * (1.0 - exp(0.0 - (lam - 0.71) / 0.025))) else 1.0;
+    let dO2 = if o2 then gaussDip(lam, 0.762, 0.011, 0.42) else 0.0;
+    let dCh4 = if o2ch4 then gaussDip(lam, 0.89, 0.018, 0.22) else 0.0;
+    let v = base - dO2 - dCh4;
+    if v < 0.05 then 0.05 else if v > 1.05 then 1.05 else v
+  };
+  let model = map(modelAt, xs);
+  let noiseAmp = if wb.snr > 1.0 then 0.35 / wb.snr else 0.12;
+  let wKey = idHash(wb.world);
+  let counts = map(\i. {
+    let m = modelAt(0.60 + intToFloat(i) * 0.01);
+    let u = unit53(keyed(0, 0x73706563, wKey, i)) * 2.0 - 1.0;
+    let c = m + u * noiseAmp;
+    if c < 0.02 then 0.02 else if c > 1.12 then 1.12 else c
+  }, range(0, 41));
+  let lines = [
+    jo([kv("id", js("edge")), kv("lambda_um", jnum(0.71)), kv("fired", jb(edge))]),
+    jo([kv("id", js("o2")), kv("lambda_um", jnum(0.762)), kv("fired", jb(o2))]),
+    jo([kv("id", js("ch4")), kv("lambda_um", jnum(0.89)), kv("fired", jb(o2ch4))]),
+    jo([kv("id", js("h2o")), kv("lambda_um", jnum(0.94)), kv("fired", jb(false))])
+  ];
+  jo([kv("lambda_um", ja(map(jnum, xs))), kv("counts", ja(map(jnum, counts))), kv("model", ja(map(jnum, model))), kv("lines", ja(lines))])
+}
+
+pure func worldsBeliefJson(b: Belief) -> Json =
+  jo([kv("sterile", jnum(b.sterile)), kv("microbial", jnum(b.microbial)), kv("complex", jnum(b.complex)),
+    kv("pretech", jnum(b.preTech)), kv("technological", jnum(b.technological)), kv("remnant", jnum(b.remnant)),
+    kv("transcended", jnum(b.transcended)), kv("ecocide", jnum(b.ecocide))])
+
+pure func emptyOffer() -> Offer =
+  { mass: 0.0, water: 0.0, power: 0.0, heat: 0.0, garden: 0.0, fabrication: 0.0, compute: 0.0, signal: 0.0, mind: 0.0 }
+
+type WorldMeta = { world: string, name: string, host: string, pos: Vec3, teffK: float, aAu: Option[float] }
+
+pure func findMeta(world: string, ms: [WorldMeta]) -> Option[WorldMeta] =
+  match ms {
+    [] => None,
+    m :: rest => if m.world == world then Some(m) else findMeta(world, rest)
+  }
+
+pure func candidateWireJson(w: World, suite: Suite, universe: WorldParams, obsPos: Vec3, time: float, metas: [WorldMeta], wb: WorldBelief) -> Json {
+  let meta = findMeta(wb.world, metas);
+  let name = match meta { Some(m) => m.name, None => wb.world };
+  let teffK = match meta { Some(m) => m.teffK, None => 5772.0 };
+  let distLy = match meta { Some(m) => norm(sub(m.pos, obsPos)), None => 0.0 };
+  let lightAge = if time >= wb.lastLightYear then time - wb.lastLightYear else distLy;
+  let cost = legCostForHost(w, wb.host, distLy);
+  let stale = staleYearsAtArrival(lightAge, cost.earthYears);
+  let pred = predictionAtArrival(toWorldsBelief(wb.p), universe, lightAge, cost.earthYears);
+  let off = match offerAtArrival(pred) { Some(o) => o, None => emptyOffer() };
+  let lamOverD = suite.telescope.lambda0M / suite.telescope.optics.apertureM;
+  let auLd = if distLy > 0.0 then (auM() / (distLy * lightYearM())) / lamOverD else 0.0;
+  let sepLd = match meta { Some(m) => match m.aAu { Some(a) => a * auLd, None => 0.0 }, None => 0.0 };
+  let dets = detections(wb.records);
+  let sigs = uniqueStrings(map(\o. quantityName(o.quantity), dets));
+  let meths = uniqueStrings(map(\o. methodName(o.method), dets));
+  jo([
+    kv("id", js(wb.world)),
+    kv("world", js(wb.world)),
+    kv("host", js(wb.host)),
+    kv("name", js(name)),
+    kv("host_class", js(hostLabel(wb.hostClass, teffK))),
+    kv("host_class_code", js(hostClassName(wb.hostClass))),
+    kv("distance_ly", jnum(distLy)),
+    kv("kind", js(wb.kind)),
+    kv("signals", ja(map(js, sigs))),
+    kv("methods", ja(map(js, meths))),
+    kv("belief", jo([
+      kv("sure", js(wb.sure)),
+      kv("snr", jnum(wb.snr)),
+      kv("light_age_years", jnum(lightAge)),
+      kv("last_light_year", jnum(wb.lastLightYear)),
+      kv("p", beliefProbsJson(wb.p)),
+      kv("moved_most", match wb.movedMost { Some(o) => observationJson(o), None => jn() })
+    ])),
+    kv("arrival", match pred {
+      ExactLaw(b) => jo([kv("law", js("exact")), kv("p", worldsBeliefJson(b))]),
+      NoPrediction(_) => jo([kv("law", js("none")), kv("p", jo([]))])
+    }),
+    kv("cost", jo([
+      kv("earth_years", jnum(cost.earthYears)),
+      kv("ship_years", jnum(cost.shipYears)),
+      kv("mass_kg", jnum(cost.massKg)),
+      kv("stale_years", match stale { Some(x) => jnum(x), None => jn() })
+    ])),
+    kv("offer", offerResourcesJson(off)),
+    kv("mind", jnum(off.mind)),
+    kv("seen", js(seenCaption(wb))),
+    kv("image", jo([
+      kv("separation_lambda_d", jnum(sepLd)),
+      kv("au_lambda_d", jnum(auLd)),
+      kv("star_rgb", ja(map(jnum, starRgb(teffK))))
+    ])),
+    kv("spectrum", spectrumJson(wb)),
+    kv("records", ja(map(observationJson, wb.records)))
+  ])
+}
+
+export pure func encodeEvidenceSection(w: World, hosts: [CatalogueRow], ps: [ObservedPlanet]) -> string {
+  let preset = presetOf(w.preset);
+  let universe = universeOf(preset);
+  let prior = priorOf(universe);
+  let suite = shipSuite();
+  let obsPos = position(w.ship);
+  let time = w.params.epoch + w.ship.motion.t;
+  let idx = observedIndex(ps);
+  let built = flatMap(\r. {
+    let srow = rowOf(r.id, r.pos, r.v, r.teff, r.flags, ps);
+    let sys = systemFrom(w.seed, preset.dial, srow, observedFor(idx, r.id));
+    let ts = targetsOf(w.seed, srow, sys.planets);
+    let ms = map(\p. { world: p.id, name: p.name, host: srow.id, pos: srow.pos, teffK: srow.teff, aAu: p.aAu }, sys.planets);
+    [(ts, ms)]
+  }, hosts);
+  let targets = flatMap(\p. match p { (ts, _) => ts }, built);
+  let metas = flatMap(\p. match p { (_, ms) => ms }, built);
+  let atRest = w.ship.phase == AtRest;
+  let rs = if atRest then observeAtStop(suite, suite.stopLookS, targets, obsPos, time)
+    else observeAtCruise(suite, targets, obsPos, time, w.ship.heading, w.ship.motion.phi);
+  let cands = worldCandidates(prior, targetHostClasses(targets), rs);
+  let needs = shipNeeds(w.ledger.availableKg, w.params.mEffKg, w.crew);
+  encode(jo([
+    kv("mode", js(if atRest then "stop" else "cruise")),
+    kv("epoch", jnum(time)),
+    kv("doom_years", jnum(16000.0)),
+    kv("voyage_years", jnum(100.0)),
+    kv("free_mass_kg", jnum(w.ledger.availableKg)),
+    kv("snr_hint", jnum(snrHint())),
+    kv("snr_strong", jnum(snrStrong())),
+    kv("iwa_lambda_d", jnum(suite.telescope.optics.iwaScales)),
+    kv("needs", ja(map(js, needs.tightest))),
+    kv("ship_needs", shipNeedsJson(needs)),
+    kv("candidates", ja(map(\wb. candidateWireJson(w, suite, universe, obsPos, time, metas, wb), cands)))
+  ]))
 }

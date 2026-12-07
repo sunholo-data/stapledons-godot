@@ -6,12 +6,15 @@ module stapledons/sim/finder_test
 -- values come from the journey core's own Plan, from the packages called directly, or from
 -- the package's reference table; never from this module's output.
 import ./finder (Prediction, ExactLaw, NoPrediction, NoReason, BadLightAge, BadTravelTime, Refused, LegCost, Candidate,
-  staleYearsAtArrival, universeOf, predictionAtArrival, legCost, legCostOfView, candidate)
-import ./core (World, Params as ShipParams, Target, Intent, IPlan, Plan, PlanView, Planned, newWorld, defaultParams, tick, planView, journeyView)
+  Offer, ResourceNeed, CrewNeed, ShipNeeds,
+  staleYearsAtArrival, universeOf, predictionAtArrival, legCost, legCostOfView, candidate,
+  offerForBelief, offerAtArrival, offerResourcesJson, shipNeeds, shipNeedsJson)
+import ./core (World, Params as ShipParams, Target, Intent, IPlan, Plan, PlanView, Planned, newWorld, defaultParams, tick, planView, journeyView, withCrewNamed)
 import ./data/presets (Preset, presetOf)
+import ./data/offers (offerRow)
 import pkg/sunholo/worlds/baseline (baseline)
 import pkg/sunholo/worlds/dial (Params as WorldParams, applyDial, zeroDial)
-import pkg/sunholo/worlds/history (Technological, Remnant, PreTech)
+import pkg/sunholo/worlds/history (Sterile, Microbial, Complex, Technological, Remnant, PreTech)
 import pkg/sunholo/worlds/propagate (Belief, PredictionError, InvalidParams, InvalidBelief, InvalidYears, OutsideExactDomain, SeenImpossible,
   certain, exactDomain, propagateExact, validBelief)
 import pkg/sunholo/relativity/journey (planBurnCoastBurn)
@@ -22,7 +25,8 @@ import pkg/sunholo/relativity/hyper (absf)
 import pkg/sunholo/celestial/frames (unitFromAngles)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/list (foldl)
+import std/list (foldl, length)
+import std/string (contains)
 import std/json (Json, encode, jo, kv, js, jnum, ja, jn)
 
 pure func fAll(xs: [bool]) -> bool = foldl(\acc x. acc && x, true, xs)
@@ -244,6 +248,53 @@ export pure func finderProbe(n: int) -> string =
     probeOf(acenWorld(), mixed(), presetOf("teeming"), 0.0 - 5.0)]))
 test "determinism: the same inputs give the same bytes" { finderProbe(0) == finderProbe(1) }
 
+-- ------------------------------------------------------------ RT4a & RT4b: shipNeeds and belief-weighted offers
+pure func checkOffers() -> bool {
+  let livingOffer = offerForBelief(certain(Complex));
+  let techOffer = offerForBelief(certain(Technological));
+  let halfLifePred = predictionAtArrival(certain(Technological), lonely(), 4.37, 50000.0 - 4.37);
+  let arrivalOfferOk = match offerAtArrival(halfLifePred) {
+    Some(o) => o.power < techOffer.power && o.power > 0.0 && o.garden > 0.0,
+    None => false
+  };
+  let refusedOfferOk = match offerAtArrival(predictionAtArrival(notABelief(), lonely(), 10.0, 10.0)) {
+    None => true,
+    Some(_) => false
+  };
+  let wire = encode(offerResourcesJson(offerForBelief(mixed())));
+  -- D-11: living world offers zero raw mass; knowledge efficiencies only
+  livingOffer.mass == 0.0 && livingOffer.garden == (offerRow(Complex)).garden && livingOffer.water == (offerRow(Complex)).water &&
+  techOffer.power == (offerRow(Technological)).power && techOffer.mind == (offerRow(Technological)).mind &&
+  arrivalOfferOk && refusedOfferOk &&
+  not contains(wire, "recommended") && not contains(wire, "fit_score")
+}
+test "RT4b (AC7, D-11): offers are belief-weighted, propagated to arrival, living worlds offer zero mass, no fit score" { checkOffers() }
+
+pure func checkShipNeeds() -> bool {
+  -- Without crew: falls back to stock tightness only and says so in basis
+  let noCrew = shipNeeds(40000.0, 100000.0, None);
+  let noCrewRepeat = shipNeeds(40000.0, 100000.0, None);
+  let noCrewWire = encode(shipNeedsJson(noCrew));
+  -- With synced crew aboard: stocks and capacities
+  let withCrewOk = match withCrewNamed(newWorld(3, false, defaultParams()), "consent", true) {
+    Ok(w) => {
+      let n = shipNeeds(w.ledger.availableKg, w.params.mEffKg, w.crew);
+      let wire = encode(shipNeedsJson(n));
+      length(n.ranked) == 8 && length(n.tightest) == 2 &&
+      n.crewNeed.kind != "none" &&
+      not contains(wire, "recommended") && not contains(wire, "fit_score")
+    },
+    Err(_) => false
+  };
+  noCrew.basis == "stock_tightness_only" && length(noCrew.ranked) == 8 && length(noCrew.tightest) == 2 &&
+  noCrewWire == encode(shipNeedsJson(noCrewRepeat)) &&
+  noCrew.crewNeed.kind == "none" &&
+  (match noCrew.tightest { first :: _ => first == "mass", [] => false }) &&
+  not contains(noCrewWire, "recommended") && not contains(noCrewWire, "fit_score") &&
+  withCrewOk
+}
+test "RT4a (AC7): shipNeeds is pure, ranks all eight resources, falls back to stock_tightness_only when capacity missing, no fit score" { checkShipNeeds() }
+
 export pure func finderVm(n: int) -> string =
-  if checkAcenCost() && checkAldebaranCost() && checkOneCall() && checkZero() && checkHalfLife() && checkRefusals() && checkCandidate() && checkUniverse() && checkNoStaleNumber() && finderProbe(0) == finderProbe(1)
+  if checkAcenCost() && checkAldebaranCost() && checkOneCall() && checkZero() && checkHalfLife() && checkRefusals() && checkCandidate() && checkUniverse() && checkNoStaleNumber() && checkOffers() && checkShipNeeds() && finderProbe(0) == finderProbe(1)
   then "finder-ok" else "finder-BAD"

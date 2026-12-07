@@ -1,0 +1,36 @@
+module stapledons/sim/data/offers_test
+
+-- R3-REASONS RT4b (D-11 / OQ4 / OQ5): tests for the offers table.
+import ./offers (OfferRow, offerRow, allOfferRows, resourceIds)
+import pkg/sunholo/worlds/history (Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
+import std/list (length, foldl)
+
+pure func inUnit(x: float) -> bool = x >= 0.0 && x <= 1.0
+pure func rowValid(r: OfferRow) -> bool =
+  inUnit(r.mass) && inUnit(r.water) && inUnit(r.power) && inUnit(r.heat) &&
+  inUnit(r.garden) && inUnit(r.fabrication) && inUnit(r.compute) && inUnit(r.signal) && inUnit(r.mind)
+
+test "all eight states are covered and every weight is in [0, 1]" {
+  length(allOfferRows()) == 8 && length(resourceIds()) == 8 &&
+  foldl(\ok r. ok && rowValid(r), true, allOfferRows())
+}
+
+test "D-11: living non-technological worlds never offer raw mass or engineering tech; only garden, water and minds" {
+  let m = offerRow(Microbial);
+  let c = offerRow(Complex);
+  let p = offerRow(PreTech);
+  m.mass == 0.0 && c.mass == 0.0 && p.mass == 0.0 &&
+  m.power == 0.0 && c.power == 0.0 && p.power == 0.0 &&
+  m.fabrication == 0.0 && c.fabrication == 0.0 && p.fabrication == 0.0 &&
+  m.garden > 0.0 && m.water > 0.0 && c.garden > m.garden && c.water > m.water && p.mind > c.mind
+}
+
+test "sterile worlds offer nothing aboard; technological worlds exceed remnants in every engineering efficiency" {
+  let s = offerRow(Sterile);
+  let t = offerRow(Technological);
+  let r = offerRow(Remnant);
+  s.mass == 0.0 && s.water == 0.0 && s.power == 0.0 && s.heat == 0.0 &&
+  s.garden == 0.0 && s.fabrication == 0.0 && s.compute == 0.0 && s.signal == 0.0 && s.mind == 0.0 &&
+  t.power > r.power && t.heat > r.heat && t.fabrication > r.fabrication &&
+  t.compute > r.compute && t.signal > r.signal && t.mass > r.mass && t.mind > r.mind
+}

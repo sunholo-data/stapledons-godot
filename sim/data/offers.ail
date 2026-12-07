@@ -1,0 +1,81 @@
+module stapledons/sim/data/offers
+
+-- R3-REASONS RT4b (design r3/reasons-to-travel.md §RT4; OQ4, OQ5; ledger D-11):
+-- what a world in each PlanetState could teach the ship.
+--
+-- CANON RULE (D-11, inner-shapes-outer §3): only light crosses the wall, so a world
+-- never gives the ship raw material / atoms. Living worlds without technology
+-- (Microbial, Complex, PreTech) offer ZERO mass; they can only improve `garden`
+-- and `water` slowly through the ship's own biological study, plus wonder/culture
+-- for the crew. Technological worlds can teach drive efficiency (lowering the
+-- ship's mass bill), engineering efficiencies, and ideas/news/maps.
+--
+-- Every weight is in [0.0, 1.0] and represents a statement of chance / ceiling of
+-- what could be learned, never a guaranteed delivery (track K owns contact).
+-- Every number here is a canon-adjacent design value awaiting Mark's review (OQ5).
+import pkg/sunholo/worlds/history (PlanetState, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
+
+export type OfferRow = {
+  state: PlanetState,
+  mass: float,
+  water: float,
+  power: float,
+  heat: float,
+  garden: float,
+  fabrication: float,
+  compute: float,
+  signal: float,
+  mind: float,
+  ideas: [string]
+}
+
+export pure func resourceIds() -> [string] =
+  ["mass", "water", "power", "heat", "garden", "fabrication", "compute", "signal"]
+
+export pure func offerRow(s: PlanetState) -> OfferRow =
+  match s {
+    Sterile => {
+      state: Sterile,
+      mass: 0.0, water: 0.0, power: 0.0, heat: 0.0, garden: 0.0, fabrication: 0.0, compute: 0.0, signal: 0.0,
+      mind: 0.0, ideas: []
+    },
+    Microbial => {
+      state: Microbial,
+      mass: 0.0, water: 0.25, power: 0.0, heat: 0.0, garden: 0.35, fabrication: 0.0, compute: 0.0, signal: 0.0,
+      mind: 0.15, ideas: ["second_genesis"]
+    },
+    Complex => {
+      state: Complex,
+      mass: 0.0, water: 0.45, power: 0.0, heat: 0.0, garden: 0.65, fabrication: 0.0, compute: 0.0, signal: 0.0,
+      mind: 0.30, ideas: ["wonder", "second_genesis"]
+    },
+    PreTech => {
+      state: PreTech,
+      mass: 0.0, water: 0.15, power: 0.0, heat: 0.0, garden: 0.25, fabrication: 0.0, compute: 0.0, signal: 0.0,
+      mind: 0.70, ideas: ["culture_to_witness", "whether_to_speak"]
+    },
+    Technological => {
+      state: Technological,
+      mass: 0.60, water: 0.15, power: 0.75, heat: 0.70, garden: 0.15, fabrication: 0.75, compute: 0.80, signal: 0.85,
+      mind: 0.95, ideas: ["philosophy", "maps", "news", "answer"]
+    },
+    Remnant => {
+      state: Remnant,
+      mass: 0.20, water: 0.10, power: 0.30, heat: 0.25, garden: 0.10, fabrication: 0.35, compute: 0.35, signal: 0.30,
+      mind: 0.45, ideas: ["grief", "warning"]
+    },
+    Transcended => {
+      state: Transcended,
+      mass: 0.15, water: 0.0, power: 0.25, heat: 0.20, garden: 0.0, fabrication: 0.0, compute: 0.40, signal: 0.45,
+      mind: 0.60, ideas: ["mystery", "wonder"]
+    },
+    Ecocide => {
+      state: Ecocide,
+      mass: 0.0, water: 0.0, power: 0.0, heat: 0.15, garden: 0.0, fabrication: 0.15, compute: 0.0, signal: 0.0,
+      mind: 0.35, ideas: ["grief", "warning"]
+    }
+  }
+
+export pure func allOfferRows() -> [OfferRow] =
+  [offerRow(Sterile), offerRow(Microbial), offerRow(Complex), offerRow(PreTech),
+   offerRow(Technological), offerRow(Remnant), offerRow(Transcended), offerRow(Ecocide)]

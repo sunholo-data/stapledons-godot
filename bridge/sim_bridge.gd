@@ -75,11 +75,14 @@ const WORLDS_MINOR := 17
 ## alone as `earth_log_tail`, which take_earth_log_tail() files by from_frame. Storage only, no arithmetic.
 ## Also `course` {ship_years_left} and the read-only `earth_weeks` intent.
 const EARTH_LOG_MINOR := 18
+## Protocol 2.19 (R3-REASONS RT2b/RT4): `evidence`, the destination finder's observations, posterior
+## beliefs, arrival predictions, time-first leg costs, belief-weighted offers and ship needs.
+const EVIDENCE_MINOR := 19
 ## 7al: the protocol minor the game's three sessions ask: the map (main.gd _run_map), the ship
 ## (demos/ship_geometry_demo.gd _create_navigation) and the loading jump's prefetch (ui/loading_jump.gd _work_sim).
 ## A bump the game adopts moves this line; the session-minor guard and the four test comparisons follow it.
 ## Keep it equal to a protocol minor above (the guard checks this).
-const SESSION_MINOR := 18
+const SESSION_MINOR := 19
 const WORK_STATES := ["held", "stand_down_asked", "relief_asked", "concern", "declined", "deferred", "asked", "agreed", "offered", "resting", "working", "done", "stopped", "free"]
 const STOP_KINDS := ["braking", "check_in", "chunk"]
 const CREW_INTENTS := ["crew_offer", "crew_ask", "crew_start", "crew_relief", "crew_cancel", "crew_reply", "crew_policy", "crew_orders", "crew_resume", "crew_stand_down"]
@@ -148,6 +151,8 @@ var gr: Dictionary = {}
 var crew: Dictionary = {}
 ## 2.14: the `similar` section of the last new_game, as sent; {} below 2.14 and between games.
 var similar: Dictionary = {}
+## 2.19: the `evidence` section (candidates, beliefs, offers, ship needs); {} below 2.19.
+var evidence: Dictionary = {}
 var _line_bytes := PackedByteArray()
 ## R1-SHIP-UI record seam (record only; nothing sent changes): with record_sent on, every
 ## send() appends {tick, source, intents} to sent_log. `source` says who originated the
@@ -307,7 +312,8 @@ func new_game(seed: int, scenario: String = "sol", diag: bool = false, params: D
 	gr = {}
 	crew = {}
 	similar = {}
-	if not _take_system(state["changes"]) or not _take_gr(state["changes"]) or not _take_crew(state["changes"]) or not _take_similar(state["changes"]):
+	evidence = {}
+	if not _take_system(state["changes"]) or not _take_gr(state["changes"]) or not _take_crew(state["changes"]) or not _take_similar(state["changes"]) or not _take_evidence(state["changes"]):
 		return _fail("bad_response")
 	world = state["changes"].duplicate(true)
 	world["tick"] = 0
@@ -400,6 +406,7 @@ func _finish(tick: int) -> bool:
 		return _fail("bad_response")
 	var changes: Dictionary = state["changes"]
 	if not _take_system(changes) or not _take_plan_nav(changes) or not _take_gr(changes) or not _take_crew(changes) \
+			or not _take_evidence(changes) \
 			or (changes.has("cruise") and parse_cruise(changes["cruise"]).is_empty()):
 		return _fail("bad_response")
 	for section in changes:
@@ -708,6 +715,18 @@ func _take_similar(changes: Dictionary) -> bool:
 	if typeof(changes["similar"]) != TYPE_DICTIONARY:
 		return false
 	similar = parse_similar(changes["similar"])
+	return true
+
+## The `evidence` section (2.19) as sent, deep-copied; {} unless it is a Dictionary.
+static func parse_evidence(v: Variant) -> Dictionary:
+	return v.duplicate(true) if typeof(v) == TYPE_DICTIONARY else {}
+
+func _take_evidence(changes: Dictionary) -> bool:
+	if not changes.has("evidence"):
+		return true
+	if typeof(changes["evidence"]) != TYPE_DICTIONARY:
+		return false
+	evidence = parse_evidence(changes["evidence"])
 	return true
 
 ## R2-CREW C6: queue intents for the next tick (after the caller's own, before the relay's).

@@ -1,0 +1,456 @@
+class_name FinderOverlay
+extends PanelContainer
+## R3-REASONS RT5b (design r3/reasons-to-travel.md §RT5, AC10): map marks, picture-first
+## signal and resource filters, time-prominent reach rings, and Earth-time-first sorting
+## (no sort named or flagged as "best" or "recommended").
+##
+## Strictly uses StapledonTheme (no StyleBoxFlat.new() or add_theme_color_override).
+## Pure static helpers (filter_candidates, sort_candidates, reach_rings_ly) are tested
+## directly in tests/test_finder_ui.gd.
+
+signal candidate_picked(candidate_index: int, candidate: Dictionary)
+signal filter_changed
+
+const SIGNAL_FILTERS := [
+	{"id": "all", "label": "All"},
+	{"id": "bio", "label": "Bio"},
+	{"id": "o2_edge", "label": "O₂ / Edge"},
+	{"id": "leakage", "label": "Radio"},
+	{"id": "transit", "label": "Transit"},
+]
+
+const SORT_OPTIONS := [
+	{"id": "earth_years", "label": "Earth time"},
+	{"id": "ship_years", "label": "Ship time"},
+	{"id": "light_age_years", "label": "Light age"},
+	{"id": "distance_ly", "label": "Distance"},
+]
+
+const RESOURCE_LABELS := {
+	"mass": "Mass",
+	"water": "Water",
+	"power": "Power",
+	"heat": "Heat",
+	"garden": "Garden",
+	"fabrication": "Fab",
+	"compute": "Comp",
+	"signal": "Sig",
+}
+
+const OFFER_THRESHOLD := 0.05
+
+var signal_filter := "all"
+var resource_filter := "" # "" = any resource, else one of ReasonCard.RESOURCES
+var sort_key := "earth_years" # Earth-time cost is the default order (Mark 2026-11-12)
+var show_reach_rings := true
+var show_marks := true
+
+var _view: Dictionary = {}
+var _filtered: Array = [] # Array of {"index": int, "candidate": Dictionary}
+var _signal_buttons := {}
+var _resource_buttons := {}
+var _sort_buttons := {}
+var _rings_toggle: CheckButton
+var _summary_label: Label
+var _list_box: VBoxContainer
+
+## Recorded marks and rings from the last draw_on() call, for headless verification.
+var drawn_marks: Array = []
+var drawn_rings: Array = []
+
+
+func _init() -> void:
+	name = "FinderOverlay"
+	theme = StapledonTheme.theme()
+	theme_type_variation = "HUDPanel"
+	custom_minimum_size = Vector2(310, 0)
+	_build_ui()
+
+
+func _build_ui() -> void:
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 6)
+	add_child(root)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	root.add_child(header)
+
+	var title := Label.new()
+	title.text = "DESTINATION FINDER"
+	title.theme_type_variation = "HUDCaption"
+	title.add_theme_font_size_override("font_size", 13)
+	header.add_child(title)
+
+	_rings_toggle = CheckButton.new()
+	_rings_toggle.name = "ReachRingsToggle"
+	_rings_toggle.text = "Reach rings"
+	_rings_toggle.button_pressed = show_reach_rings
+	_rings_toggle.toggled.connect(func(on: bool) -> void:
+		show_reach_rings = on
+		filter_changed.emit())
+	header.add_child(_rings_toggle)
+
+	var sig_label := Label.new()
+	sig_label.text = "Signals"
+	sig_label.theme_type_variation = "HUDHint"
+	sig_label.add_theme_font_size_override("font_size", 11)
+	root.add_child(sig_label)
+
+	var sig_row := HFlowContainer.new()
+	sig_row.add_theme_constant_override("h_separation", 4)
+	sig_row.add_theme_constant_override("v_separation", 4)
+	root.add_child(sig_row)
+	for spec: Dictionary in SIGNAL_FILTERS:
+		var btn := Button.new()
+		btn.text = str(spec.label)
+		btn.toggle_mode = true
+		btn.theme_type_variation = "HUDSelected" if spec.id == signal_filter else "HUDFlat"
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.button_pressed = spec.id == signal_filter
+		btn.pressed.connect(set_signal_filter.bind(str(spec.id)))
+		sig_row.add_child(btn)
+		_signal_buttons[str(spec.id)] = btn
+
+	var res_label := Label.new()
+	res_label.text = "Could improve aboard (ship needs ringed)"
+	res_label.theme_type_variation = "HUDHint"
+	res_label.add_theme_font_size_override("font_size", 11)
+	root.add_child(res_label)
+
+	var res_row := HFlowContainer.new()
+	res_row.add_theme_constant_override("h_separation", 4)
+	res_row.add_theme_constant_override("v_separation", 4)
+	root.add_child(res_row)
+	for res_id: String in ReasonCard.RESOURCES:
+		var btn := Button.new()
+		btn.text = str(RESOURCE_LABELS.get(res_id, res_id))
+		btn.toggle_mode = true
+		btn.theme_type_variation = "HUDFlat"
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.pressed.connect(toggle_resource_filter.bind(res_id))
+		res_row.add_child(btn)
+		_resource_buttons[res_id] = btn
+
+	var sort_label := Label.new()
+	sort_label.text = "Order by"
+	sort_label.theme_type_variation = "HUDHint"
+	sort_label.add_theme_font_size_override("font_size", 11)
+	root.add_child(sort_label)
+
+	var sort_row := HFlowContainer.new()
+	sort_row.add_theme_constant_override("h_separation", 4)
+	sort_row.add_theme_constant_override("v_separation", 4)
+	root.add_child(sort_row)
+	for spec: Dictionary in SORT_OPTIONS:
+		var btn := Button.new()
+		btn.text = str(spec.label)
+		btn.toggle_mode = true
+		btn.theme_type_variation = "HUDSelected" if spec.id == sort_key else "HUDFlat"
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.button_pressed = spec.id == sort_key
+		btn.pressed.connect(set_sort_key.bind(str(spec.id)))
+		sort_row.add_child(btn)
+		_sort_buttons[str(spec.id)] = btn
+
+	_summary_label = Label.new()
+	_summary_label.text = "No survey candidates yet"
+	_summary_label.theme_type_variation = "HUDHint"
+	_summary_label.add_theme_font_size_override("font_size", 11)
+	root.add_child(_summary_label)
+
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(290, 120)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
+
+	_list_box = VBoxContainer.new()
+	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list_box.add_theme_constant_override("separation", 3)
+	scroll.add_child(_list_box)
+
+
+func set_signal_filter(f: String) -> void:
+	signal_filter = f
+	for k: String in _signal_buttons:
+		var b: Button = _signal_buttons[k]
+		b.set_pressed_no_signal(k == signal_filter)
+		b.theme_type_variation = "HUDSelected" if k == signal_filter else "HUDFlat"
+	_rebuild_list()
+	filter_changed.emit()
+
+
+func toggle_resource_filter(res_id: String) -> void:
+	resource_filter = "" if resource_filter == res_id else res_id
+	for k: String in _resource_buttons:
+		var b: Button = _resource_buttons[k]
+		b.set_pressed_no_signal(k == resource_filter)
+		b.theme_type_variation = "HUDSelected" if k == resource_filter else "HUDFlat"
+	_rebuild_list()
+	filter_changed.emit()
+
+
+func set_sort_key(k: String) -> void:
+	if not SORT_OPTIONS.any(func(s: Dictionary) -> bool: return s.id == k):
+		return
+	sort_key = k
+	for id: String in _sort_buttons:
+		var b: Button = _sort_buttons[id]
+		b.set_pressed_no_signal(id == sort_key)
+		b.theme_type_variation = "HUDSelected" if id == sort_key else "HUDFlat"
+	_rebuild_list()
+	filter_changed.emit()
+
+
+func refresh(view: Dictionary) -> void:
+	_view = view
+	var sec := section_of(view)
+	var needs: Array = sec.get("needs", []) if sec is Dictionary else []
+	for res_id: String in _resource_buttons:
+		var b: Button = _resource_buttons[res_id]
+		var base_label := str(RESOURCE_LABELS.get(res_id, res_id))
+		b.text = ("○ " + base_label) if needs.has(res_id) else base_label
+	_rebuild_list()
+
+
+func filtered_entries() -> Array:
+	return _filtered
+
+
+func _rebuild_list() -> void:
+	var sec := section_of(_view)
+	var raw_cands: Array = sec.get("candidates", []) if sec is Dictionary else []
+	var indexed: Array = []
+	for i in raw_cands.size():
+		if raw_cands[i] is Dictionary:
+			indexed.append({"index": i, "candidate": raw_cands[i]})
+	var kept := filter_entries(indexed, signal_filter, resource_filter)
+	_filtered = sort_entries(kept, sort_key)
+	_summary_label.text = "%d of %d candidates" % [_filtered.size(), raw_cands.size()]
+	for child in _list_box.get_children():
+		_list_box.remove_child(child)
+		child.queue_free()
+	var limit := mini(_filtered.size(), 12)
+	for j in limit:
+		var entry: Dictionary = _filtered[j]
+		var c: Dictionary = entry.candidate
+		var btn := Button.new()
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.theme_type_variation = "HUDFlat"
+		btn.add_theme_font_size_override("font_size", 11)
+		var kind_tag := _kind_glyph(str(c.get("kind", "hz")))
+		var earth_yr := float(c.get("cost", {}).get("earth_years", 0.0))
+		var ship_yr := float(c.get("cost", {}).get("ship_years", 0.0))
+		btn.text = "%s %s  ·  E %.1f yr / S %.1f yr" % [kind_tag, str(c.get("name", c.get("id", "?"))), earth_yr, ship_yr]
+		btn.pressed.connect(func() -> void: candidate_picked.emit(int(entry.index), c))
+		_list_box.add_child(btn)
+
+
+static func _kind_glyph(kind: String) -> String:
+	match kind:
+		"tech", "techno": return "✦"
+		"bio": return "◈"
+		_: return "◇"
+
+
+static func section_of(view: Dictionary) -> Dictionary:
+	if view.has("finder") and view["finder"] is Dictionary:
+		return view["finder"]
+	if view.has("evidence") and view["evidence"] is Dictionary:
+		return view["evidence"]
+	return {}
+
+
+## Pure filter over candidate dictionaries (AC10).
+static func filter_candidates(candidates: Array, sig_filter: String, res_filter: String) -> Array:
+	var out: Array = []
+	for c: Variant in candidates:
+		if c is Dictionary and matches_filters(c, sig_filter, res_filter):
+			out.append(c)
+	return out
+
+
+static func filter_entries(entries: Array, sig_filter: String, res_filter: String) -> Array:
+	var out: Array = []
+	for e: Variant in entries:
+		if e is Dictionary and matches_filters(e.get("candidate", {}), sig_filter, res_filter):
+			out.append(e)
+	return out
+
+
+static func matches_filters(c: Dictionary, sig_filter: String, res_filter: String) -> bool:
+	if not _matches_signal(c, sig_filter):
+		return false
+	if res_filter != "":
+		var offer: Variant = c.get("offer", {})
+		if not (offer is Dictionary) or float(offer.get(res_filter, 0.0)) <= OFFER_THRESHOLD:
+			return false
+	return true
+
+
+static func _matches_signal(c: Dictionary, sig_filter: String) -> bool:
+	if sig_filter == "" or sig_filter == "all":
+		return true
+	var kind := str(c.get("kind", ""))
+	var signals: Array = c.get("signals", []) if c.get("signals") is Array else []
+	var methods: Array = c.get("methods", []) if c.get("methods") is Array else []
+	var spec_lines: Array = c.get("spectrum", {}).get("lines", []) if c.get("spectrum") is Dictionary else []
+	match sig_filter:
+		"bio":
+			return kind == "bio" or signals.has("o2") or signals.has("o2_ch4") or signals.has("red_edge")
+		"o2_edge":
+			if signals.has("o2") or signals.has("o2_ch4") or signals.has("red_edge"):
+				return true
+			for ln: Variant in spec_lines:
+				if ln is Dictionary and bool(ln.get("fired", false)) and str(ln.get("id", "")) in ["o2", "ch4", "edge"]:
+					return true
+			return false
+		"leakage":
+			return kind == "tech" or kind == "techno" or signals.has("leakage") or methods.has("radio")
+		"transit":
+			return methods.has("transit") or kind == "hz"
+	return true
+
+
+## Pure deterministic sort (AC10): Earth-time cost first by default; no "best" or "recommended".
+static func sort_candidates(candidates: Array, key: String = "earth_years") -> Array:
+	var out := candidates.duplicate()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var va := sort_metric(a, key)
+		var vb := sort_metric(b, key)
+		if not is_equal_approx(va, vb):
+			return va < vb
+		return str(a.get("id", "")) < str(b.get("id", "")))
+	return out
+
+
+static func sort_entries(entries: Array, key: String = "earth_years") -> Array:
+	var out := entries.duplicate()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ca: Dictionary = a.get("candidate", {})
+		var cb: Dictionary = b.get("candidate", {})
+		var va := sort_metric(ca, key)
+		var vb := sort_metric(cb, key)
+		if not is_equal_approx(va, vb):
+			return va < vb
+		return str(ca.get("id", "")) < str(cb.get("id", "")))
+	return out
+
+
+static func sort_metric(c: Dictionary, key: String) -> float:
+	match key:
+		"earth_years":
+			return float(c.get("cost", {}).get("earth_years", INF))
+		"ship_years":
+			return float(c.get("cost", {}).get("ship_years", INF))
+		"light_age_years":
+			return float(c.get("belief", {}).get("light_age_years", INF))
+		"distance_ly":
+			return float(c.get("distance_ly", INF))
+	return float(c.get("cost", {}).get("earth_years", INF))
+
+
+## Reach rings around the ship (time prominent, mass fainter — Mark 2026-11-12).
+## Radii in light-years for visual framing on the galactic plane.
+static func reach_rings_ly(view: Dictionary, cruise_beta: float = 0.99) -> Array:
+	var sec := section_of(view)
+	var b := clampf(cruise_beta, 0.1, 0.9999)
+	var earth_cap := minf(float(sec.get("doom_years", 16000.0)) * b * 0.004, 65.0) # visible Earth-time horizon (~64 ly = ~65 Earth yr)
+	var ship_cap := minf(float(sec.get("voyage_years", 100.0)) * 0.35, 38.0) # crew ship-time ring
+	var free_mass := float(sec.get("free_mass_kg", 20000.0))
+	var mass_cap := clampf(free_mass / 500.0, 12.0, 75.0)
+	return [
+		{"kind": "earth_time", "label": "Earth-time reach", "radius_ly": earth_cap, "prominent": true},
+		{"kind": "ship_time", "label": "Ship-time reach", "radius_ly": ship_cap, "prominent": true},
+		{"kind": "mass", "label": "Mass reach", "radius_ly": mass_cap, "prominent": false},
+	]
+
+
+## Draw reach rings and candidate map marks on GalaxyMap's _overlay canvas.
+func draw_on(canvas: Control, camera: Camera3D, ship_world: Variant, pos_for_candidate: Callable, selected_host: String = "") -> void:
+	drawn_marks.clear()
+	drawn_rings.clear()
+	if canvas == null or camera == null:
+		return
+	var font := ThemeDB.fallback_font
+	if show_reach_rings and ship_world != null and ship_world is Vector3:
+		_draw_reach_rings(canvas, camera, font, ship_world as Vector3)
+	if show_marks:
+		_draw_candidate_marks(canvas, camera, font, pos_for_candidate, selected_host)
+
+
+func _draw_reach_rings(canvas: Control, camera: Camera3D, font: Font, ship_world: Vector3) -> void:
+	var ship_gal := Starfield.world_to_galactic(ship_world)
+	var rings := reach_rings_ly(_view)
+	for ring: Dictionary in rings:
+		var r: float = float(ring.radius_ly)
+		var pts := PackedVector2Array()
+		var ok := true
+		for k in 97:
+			var a := TAU * k / 96.0
+			var w := Starfield.galactic_to_world(ship_gal + Vector3(cos(a) * r, sin(a) * r, 0.0))
+			if camera.is_position_behind(w):
+				ok = false
+				break
+			pts.append(camera.unproject_position(w))
+		if not ok:
+			continue
+		var prominent: bool = bool(ring.prominent)
+		var col := StapledonTheme.CORAL if ring.kind == "earth_time" else (StapledonTheme.TEAL_LIGHT if ring.kind == "ship_time" else Color(StapledonTheme.DIM, 0.35))
+		var width := 2.2 if prominent else 1.0
+		if prominent:
+			canvas.draw_polyline(pts, Color(col, 0.72), width, true)
+		else:
+			for i in range(0, pts.size() - 1, 2):
+				canvas.draw_line(pts[i], pts[i + 1], col, width, true)
+		var label_pt := pts[pts.size() / 4]
+		canvas.draw_string(font, label_pt + Vector2(4, -4), str(ring.label), HORIZONTAL_ALIGNMENT_LEFT, -1, 11 if prominent else 10, Color(col, 0.85 if prominent else 0.45))
+		drawn_rings.append({"kind": str(ring.kind), "radius_ly": r, "prominent": prominent, "width": width})
+
+
+func _draw_candidate_marks(canvas: Control, camera: Camera3D, font: Font, pos_for_candidate: Callable, selected_host: String) -> void:
+	var seen_hosts := {}
+	for entry: Dictionary in _filtered:
+		var c: Dictionary = entry.candidate
+		var host := str(c.get("host", c.get("id", "")))
+		if seen_hosts.has(host):
+			continue
+		seen_hosts[host] = true
+		var wpos: Variant = pos_for_candidate.call(c)
+		if wpos == null or not (wpos is Vector3) or camera.is_position_behind(wpos as Vector3):
+			continue
+		var sp := camera.unproject_position(wpos as Vector3)
+		var kind := str(c.get("kind", "hz"))
+		var light_age := float(c.get("belief", {}).get("light_age_years", 0.0))
+		var alpha := clampf(1.0 - light_age / 120.0, 0.30, 0.95)
+		var is_sel := selected_host != "" and host == selected_host
+		_draw_mark(canvas, sp, kind, alpha, is_sel)
+		if is_sel or kind != "hz":
+			canvas.draw_string(font, sp + Vector2(12, -8), str(c.get("name", host)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(StapledonTheme.CREAM, alpha))
+		drawn_marks.append({"id": str(c.get("id", "")), "host": host, "kind": kind, "screen_pos": sp, "alpha": alpha})
+
+
+func _draw_mark(canvas: Control, center: Vector2, kind: String, alpha: float, selected: bool) -> void:
+	var r := 9.0 if selected else 7.0
+	match kind:
+		"tech", "techno":
+			var col := Color(StapledonTheme.OCHRE_LIGHT, alpha)
+			var pts := PackedVector2Array()
+			for i in 7:
+				var a := -PI * 0.5 + TAU * i / 6.0
+				pts.append(center + Vector2(cos(a), sin(a)) * r)
+			canvas.draw_colored_polygon(pts, Color(StapledonTheme.OCHRE, alpha * 0.35))
+			canvas.draw_polyline(pts, col, 2.0 if selected else 1.5, true)
+		"bio":
+			var col := Color(StapledonTheme.MINT, alpha)
+			var pts := PackedVector2Array([
+				center + Vector2(0, -r), center + Vector2(r, 0),
+				center + Vector2(0, r), center + Vector2(-r, 0), center + Vector2(0, -r)
+			])
+			canvas.draw_colored_polygon(pts, Color(StapledonTheme.TEAL, alpha * 0.35))
+			canvas.draw_polyline(pts, col, 2.0 if selected else 1.5, true)
+			canvas.draw_circle(center, 2.5, col)
+		_:
+			var col := Color(StapledonTheme.TEAL_LIGHT, alpha)
+			canvas.draw_circle(center, r * 0.65, Color(StapledonTheme.TEAL, alpha * 0.22))
+			canvas.draw_arc(center, r * 0.75, 0.0, TAU, 20, col, 1.5 if selected else 1.1, true)
