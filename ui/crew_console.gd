@@ -22,6 +22,7 @@ signal title_changed(text: String)
 
 const TITLE_BOARD := "Crew console · the crew and their work"
 const TITLE_CALL := "Crew console · on the internal videocom"
+const TITLE_POPULATION := "Crew console · ship society and cohorts"
 const ROW_H := 64.0
 const FACE_ROW := 56.0
 const PORTRAIT := 240.0
@@ -31,6 +32,10 @@ const SHORT_PRESET := {"off": "Off", "critical_only": "Critical only", "hands_on
 
 var crew: Dictionary = {}
 var call_id := ""            ## the member on the call ("" is the board)
+var active_view := "roster"  ## "roster" | "population" (R2-CREW-POP society tab)
+var archive_trusted := false ## D-73 OQ5: numeric unrest metrics appear only when the Archive is trusted
+var population_override: Dictionary = {}
+var population_panel: CrewPopulationPanel = null
 var opened_by := ""          ## "select" or "incoming"
 var armed := ""              ## the decision awaiting its confirming press
 var sending: Dictionary = {} ## member id -> true while an intent about them is queued
@@ -134,6 +139,7 @@ func open_call(id: String) -> void:
 
 
 func _open(id: String, by: String) -> void:
+	active_view = "roster"
 	if call_id != id:
 		armed = ""
 		focus_action = CrewConsoleModel.first_focus(CrewConsoleModel.member(crew, id), crew, _client())
@@ -150,6 +156,28 @@ func end_call() -> void:
 	_build()
 
 
+## Switch to the Ship Society / Cohorts view (R2-CREW-POP). Navigation only: no intent.
+func show_population_view(pop_override: Dictionary = {}) -> void:
+	if not pop_override.is_empty():
+		population_override = pop_override.duplicate(true)
+	active_view = "population"
+	call_id = ""
+	armed = ""
+	_build()
+
+
+func show_roster_view() -> void:
+	active_view = "roster"
+	armed = ""
+	_build()
+
+
+func set_archive_trusted(trusted: bool) -> void:
+	archive_trusted = trusted
+	if active_view == "population":
+		_build()
+
+
 ## The captain's press. Navigation (call, end_call, how, quick) never emits; every decision arms on
 ## the first press and is sent on the second. A member whose intent is still on its way takes none.
 func press(action: String) -> Array:
@@ -160,6 +188,13 @@ func press(action: String) -> Array:
 			return []
 		"end_call":
 			end_call()
+			return []
+		"view":
+			var target := action.get_slice(":", 1)
+			if target == "population":
+				show_population_view()
+			else:
+				show_roster_view()
 			return []
 		"how":
 			how[action.get_slice(":", 1)] = action.get_slice(":", 2)
@@ -371,22 +406,29 @@ func _build() -> void:
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
-	var t := TITLE_CALL if call_id != "" else TITLE_BOARD
+	population_panel = null
+	var t := title()
 	if t != _title:
 		_title = t
 		title_changed.emit(t)
-	if crew.is_empty():
+	if crew.is_empty() and population_override.is_empty():
 		add_child(_bind("client.crew.empty", "crew_copy:empty", 14, CrewPalette.DIM))
 		return
-	if call_id == "":
-		_board()
-	else:
+	if call_id != "":
 		_call()
+	elif active_view == "population":
+		_population_view()
+	else:
+		_board()
 	_apply_focus()
 
 
 func title() -> String:
-	return TITLE_CALL if call_id != "" else TITLE_BOARD
+	if call_id != "":
+		return TITLE_CALL
+	if active_view == "population":
+		return TITLE_POPULATION
+	return TITLE_BOARD
 
 
 func _member_field(id: String, key: String) -> String:
@@ -756,7 +798,35 @@ func _strip() -> Control:
 		dots.tooltip_text = "%s: %s free of %s" % [CrewPage.resource_name(str(rs[k].get("id", ""))), CrewPage.words(dots.free_n), CrewPage.words(dots.total)]
 		g.add_child(dots)
 		row.add_child(g)
+	var soc := _button("Tab_Society", "Society", "view:population")
+	soc.tooltip_text = "Ship society: cohorts, mood distributions and birth policy"
+	row.add_child(soc)
 	return box
+
+
+func _population_view() -> void:
+	var bar := HBoxContainer.new()
+	bar.name = "SocietyTabBar"
+	bar.add_theme_constant_override("separation", 8)
+	var back := _button("Tab_Roster", "Featured crew", "view:roster")
+	back.tooltip_text = "Return to the featured crew roster"
+	bar.add_child(back)
+	var cur := _button("Tab_SocietyActive", "Ship society", "", false, true)
+	cur.disabled = true
+	bar.add_child(cur)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(gap)
+	var esc := _button("BackToCrew", "Back [Esc]", "view:roster")
+	bar.add_child(esc)
+	add_child(bar)
+	population_panel = CrewPopulationPanel.new()
+	population_panel.compact = true
+	population_panel.intents.connect(func(list: Array) -> void: intents.emit(list))
+	population_panel.show_population(crew, population_override)
+	if archive_trusted != population_panel.archive_trusted:
+		population_panel.set_archive_trusted(archive_trusted)
+	add_child(population_panel)
 
 
 func _row(m: Dictionary) -> Control:
@@ -1313,6 +1383,8 @@ func key(event: InputEvent) -> bool:
 				_build()
 			elif call_id != "":
 				end_call()
+			elif active_view == "population":
+				show_roster_view()
 			else:
 				return false
 	return true
