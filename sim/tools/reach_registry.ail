@@ -1,0 +1,421 @@
+module stapledons/sim/tools/reach_registry
+-- R3-REACH RE1a1/RE1a2: 100 pc (326 ly) columnar binary star registry builder.
+--
+-- Pure core + FS entry. Reads GCNS table1c.dat (quality flags + parallax >= 10 mas),
+-- gcns.csv (photometry + base coordinates), truth/positions.csv (truth-1 identity
+-- and position resolution), companions/companions.csv (system-root parallax), and
+-- data/starmap/stars.json (25 pc navigation stars excluded by truth identity).
+--
+-- Columnar binary layout (56 bytes/row, all little-endian, bulk-decodable in both
+-- AILANG std/array and Godot PackedByteArray; PAUSE1 sign-off on RE0's layout):
+--   Block 0: xyz_f64       (24 * N bytes = 3 * N float64 LE: galactic x, y, z in ly)
+--   Block 1: phot_f32      (12 * N bytes = 3 * N float32 LE: V mag, Teff K, flags)
+--   Block 2: id_hilo_f64   (16 * N bytes = 2 * N float64 LE: hi32, lo32 of Gaia DR3 id;
+--                           0, 0 for non-Gaia truth-relabeled ids listed in sidecar id_overrides)
+--   Block 3: id_order_f32  ( 4 * N bytes =     N float32 LE: row indices sorted by (hi32, lo32)
+--                           ascending, enabling O(log N) binary search without load-time maps)
+--
+-- Rows are sorted by 40 ly leaf cell (cx, cy, cz) then star id ascending.
+-- Quality flags live in bits 5..8, preserving catalogue.ail bits 0..4 unchanged:
+--   1   white dwarf (WDprob > 0.5)
+--   2   missing Gaia photometry
+--   4   white dwarf blackbody photometry
+--   8   Hipparcos photometry
+--   16  colour outside invertible range
+--   32  destination (OQ3: plx/e_plx >= 10 and full G/BP/RP photometry; includes RUWE-only)
+--   64  RUWE-fail (RUWE >= 1.4 or absent; destination + RUWE-fail = "probable binary")
+--   128 parallax-fail (e_plx <= 0 or plx/e_plx < 10)
+--   256 no-colour (missing G, BP, or RP)
+
+import ./catalogue (Row, transform)
+import ./extract (number)
+import ./starmap (mapId, duplicateIds)
+import ./truth (Truth, Index, parseTruth, index, applyGcns)
+import ./companions (Link)
+import ./bright_main (readLinks)
+import stapledons/sim/worlds_registry (catalogueRows)
+import stapledons/sim/rng (shr)
+import std/array as A
+import std/bytes (concatList, length as byteLength)
+import std/crypto (sha256Hex, sha256Bytes)
+import std/fs (readFileResult, writeFileBytes, writeFileResult, renameFileResult, removeFileResult, mkdirAllResult, fileExists)
+import std/io (println, eprintln, exit)
+import std/json (Json, encode, jo, kv, ja, js, jint, jnum)
+import std/list (map, filter, flatMap, foldl, sortBy, zipWith, range, length as size, mapAccumL)
+import std/map (fromList, lookup, member)
+import std/math (floor, floatToInt, intToFloat)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (substring, trim, length as slen, split, concat, join, compare, startsWith, stringToInt, intToStr)
+
+export pure func formatVersion() -> int = 1
+export pure func recordBytes() -> int = 56
+export pure func leafSizeLy() -> float = 40.0
+export pure func reachRadiusPc() -> float = 100.0
+export pure func reachRadiusLy() -> float = 326.1563777
+export pure func ruweLimit() -> float = 1.4
+export pure func plxSnrLimit() -> float = 10.0
+
+export pure func flagDestination() -> int = 32
+export pure func flagRuweFail() -> int = 64
+export pure func flagParallaxFail() -> int = 128
+export pure func flagNoColour() -> int = 256
+
+export type Quality = {
+  id: string,
+  plxOk: bool,
+  ruweFail: bool,
+  noColour: bool,
+  destination: bool,
+  flags: int
+}
+
+export type LeafEntry = { cx: int, cy: int, cz: int, start: int, count: int }
+export type IdOverride = { index: int, id: string }
+
+export type FlagCounts = {
+  gcnsPlx10: int,
+  truthDropped: int,
+  starsJsonExcluded: int,
+  registryRows: int,
+  destinations: int,
+  probableBinary: int,
+  parallaxFail: int,
+  noColour: int,
+  whiteDwarf: int,
+  totalGcnsDestinations: int,
+  totalGcnsProbableBinary: int,
+  totalGcnsParallaxFail: int,
+  totalGcnsNoColour: int,
+  leaves: int
+}
+
+export type BuiltRegistry = {
+  rows: [Row],
+  leaves: [LeafEntry],
+  overrides: [IdOverride],
+  bin: bytes,
+  binSha: string,
+  counts: FlagCounts
+}
+
+export pure func leafCoord(v: float) -> int = floatToInt(floor(v / leafSizeLy()))
+
+pure func colAt(line: string, lo: int, hi: int) -> string =
+  if slen(line) < lo then ""
+  else substring(line, lo - 1, if hi < slen(line) then hi else slen(line))
+
+pure func hasField(s: string) -> bool {
+  let t = trim(s);
+  t != "" && t != "-"
+}
+
+-- Compute Reach quality flags for a star with positive parallax.
+export pure func qualityFlags(plx: float, eplx: float, ruwe: Option[float], hasG: bool, hasBp: bool, hasRp: bool) -> int
+  requires { plx > 0.0 }
+{
+  let plxOk = eplx > 0.0 && plx / eplx >= plxSnrLimit();
+  let ruweFail = match ruwe { Some(r) => r >= ruweLimit(), None => true };
+  let noColour = !(hasG && hasBp && hasRp);
+  let dest = plxOk && !noColour;
+  (if dest then flagDestination() else 0) +
+  (if ruweFail then flagRuweFail() else 0) +
+  (if !plxOk then flagParallaxFail() else 0) +
+  (if noColour then flagNoColour() else 0)
+}
+
+pure func parseQualityLine(line: string) -> [Quality] {
+  if slen(line) < 77 then []
+  else match number(colAt(line, 69, 77)) {
+    None => [],
+    Some(plx) => if plx < 10.0 then [] else {
+      let id = trim(colAt(line, 3, 21));
+      if id == "" then [] else {
+        let eplx = match number(colAt(line, 79, 85)) { Some(e) => e, None => 0.0 };
+        let ruwe = number(colAt(line, 188, 194));
+        let hasG = hasField(colAt(line, 123, 130));
+        let hasBp = hasField(colAt(line, 142, 149));
+        let hasRp = hasField(colAt(line, 161, 168));
+        let fl = qualityFlags(plx, eplx, ruwe, hasG, hasBp, hasRp);
+        let plxOk = (fl & flagParallaxFail()) == 0;
+        let ruweFail = (fl & flagRuweFail()) != 0;
+        let noColour = (fl & flagNoColour()) != 0;
+        let dest = (fl & flagDestination()) != 0;
+        [{ id: id, plxOk: plxOk, ruweFail: ruweFail, noColour: noColour, destination: dest, flags: fl }]
+      }
+    }
+  }
+}
+
+export pure func parseTable1cQuality(text: string) -> [Quality] =
+  flatMap(parseQualityLine, split(text, "\n"))
+
+pure func cmpInt(a: int, b: int) -> int = if a < b then -1 else if a > b then 1 else 0
+
+pure func cmpLeafRow(a: Row, b: Row) -> int {
+  let dx = cmpInt(leafCoord(a.x), leafCoord(b.x));
+  if dx != 0 then dx else {
+    let dy = cmpInt(leafCoord(a.y), leafCoord(b.y));
+    if dy != 0 then dy else {
+      let dz = cmpInt(leafCoord(a.z), leafCoord(b.z));
+      if dz != 0 then dz else compare(a.id, b.id)
+    }
+  }
+}
+
+-- Build leaf index in O(N) via mapAccumL (zero quadratic consing).
+export pure func buildLeafIndex(sortedRows: [Row]) -> [LeafEntry] {
+  if size(sortedRows) == 0 then []
+  else {
+    let indexed = zipWith(\i r. (i, leafCoord(r.x), leafCoord(r.y), leafCoord(r.z)), range(0, size(sortedRows)), sortedRows);
+    let emptyRun = { cx: 0, cy: 0, cz: 0, start: 0, count: 0 };
+    match mapAccumL(\run item. match item {
+      (i, cx, cy, cz) =>
+        if run.count == 0 then (emptyRun, { cx: cx, cy: cy, cz: cz, start: i, count: 1 })
+        else if run.cx == cx && run.cy == cy && run.cz == cz then (emptyRun, { run | count: run.count + 1 })
+        else (run, { cx: cx, cy: cy, cz: cz, start: i, count: 1 })
+    }, emptyRun, indexed) {
+      (emitted, last) => filter(\e. e.count > 0, emitted) ++ (if last.count > 0 then [last] else [])
+    }
+  }
+}
+
+-- Split a Gaia DR3 star id into exact (hi32, lo32) float64 pair; non-Gaia -> (0.0, 0.0).
+export pure func gaiaIdHiLo(id: string) -> (float, float) =
+  if !startsWith(id, "Gaia DR3 ") then (0.0, 0.0)
+  else match stringToInt(substring(id, 9, slen(id))) {
+    Some(g) => (intToFloat(shr(g, 32)), intToFloat(g & 0xffffffff)),
+    None => (0.0, 0.0)
+  }
+
+export pure func isGaiaDr3Id(id: string) -> bool =
+  startsWith(id, "Gaia DR3 ") && match stringToInt(substring(id, 9, slen(id))) { Some(g) => g > 0, None => false }
+
+pure func cmpIdOrder(a: (int, float, float), b: (int, float, float)) -> int =
+  match (a, b) {
+    ((ia, ha, la), (ib, hb, lb)) =>
+      if ha < hb then -1 else if ha > hb then 1
+      else if la < lb then -1 else if la > lb then 1
+      else cmpInt(ia, ib)
+  }
+
+export pure func encodeColumns(rows: [Row]) -> bytes
+  ensures { byteLength(result) == recordBytes() * size(rows) }
+{
+  let xyz = A.encodeF64LE(A.fromList(flatMap(\r. [r.x, r.y, r.z], rows)));
+  let phot = A.encodeF32LE(A.fromList(flatMap(\r. [r.v, r.teff, intToFloat(r.flags)], rows)));
+  let pairs = map(\r. gaiaIdHiLo(r.id), rows);
+  let ids = A.encodeF64LE(A.fromList(flatMap(\p. match p { (hi, lo) => [hi, lo] }, pairs)));
+  let keyed = zipWith(\i p. match p { (hi, lo) => (i, hi, lo) }, range(0, size(rows)), pairs);
+  let ordered = sortBy(cmpIdOrder, keyed);
+  let ord = A.encodeF32LE(A.fromList(map(\x. match x { (i, _, _) => intToFloat(i) }, ordered)));
+  concatList([xyz, phot, ids, ord])
+}
+
+pure func countBit(rows: [Row], mask: int) -> int =
+  foldl(\n r. if (r.flags & mask) != 0 then n + 1 else n, 0, rows)
+
+pure func countProbableBinary(rows: [Row]) -> int =
+  foldl(\n r. if (r.flags & flagDestination()) != 0 && (r.flags & flagRuweFail()) != 0 then n + 1 else n, 0, rows)
+
+pure func collectOverrides(rows: [Row]) -> [IdOverride] =
+  flatMap(\pair. match pair { (i, r) => if isGaiaDr3Id(r.id) then [] else [{ index: i, id: r.id }] },
+    zipWith(\i r. (i, r), range(0, size(rows)), rows))
+
+-- Pure registry builder from pre-parsed inputs.
+export pure func buildFromInputs(
+  qualities: [Quality],
+  gcnsRows: [Row],
+  truthIdx: Index,
+  links: Array[Link],
+  excludeIds: [string]
+) -> Result[BuiltRegistry, string] {
+  let qMap = fromList(map(\q. (q.id, q.flags), qualities));
+  let navMap = fromList(map(\id. (id, true), excludeIds));
+  -- Keep GCNS rows that passed plx >= 10 mas in table1c.dat and attach Reach quality flags.
+  let flagged = flatMap(\r. match lookup(qMap, r.id) {
+    None => [],
+    Some(qf) => [{ r | flags: r.flags + qf }]
+  }, gcnsRows);
+  -- Apply truth-1 (position / relabel / drop) and companion parallax rules.
+  let truthApplied = applyGcns(flagged, truthIdx, links);
+  let truthDropped = size(flagged) - size(truthApplied);
+  -- Label bare Gaia ids as "Gaia DR3 <id>" so they match stars.json's truth identity format.
+  let labelled = map(\r. { r | id: mapId(r.id) }, truthApplied);
+  -- Exclude stars already present in stars.json by truth identity.
+  let kept = filter(\r. !member(navMap, r.id), labelled);
+  let excluded = size(labelled) - size(kept);
+  match duplicateIds(map(\r. r.id, kept)) {
+    d :: ds => Err(concat(["reach registry: duplicate id ", join(" ", d :: ds)])),
+    [] => {
+      let sorted = sortBy(cmpLeafRow, kept);
+      let leaves = buildLeafIndex(sorted);
+      let overrides = collectOverrides(sorted);
+      let bin = encodeColumns(sorted);
+      let binSha = sha256Bytes(bin);
+      let counts = {
+        gcnsPlx10: size(qualities),
+        truthDropped: truthDropped,
+        starsJsonExcluded: excluded,
+        registryRows: size(sorted),
+        destinations: countBit(sorted, flagDestination()),
+        probableBinary: countProbableBinary(sorted),
+        parallaxFail: countBit(sorted, flagParallaxFail()),
+        noColour: countBit(sorted, flagNoColour()),
+        whiteDwarf: countBit(sorted, 1),
+        totalGcnsDestinations: foldl(\n q. if q.destination then n + 1 else n, 0, qualities),
+        totalGcnsProbableBinary: foldl(\n q. if q.destination && q.ruweFail then n + 1 else n, 0, qualities),
+        totalGcnsParallaxFail: foldl(\n q. if !q.plxOk then n + 1 else n, 0, qualities),
+        totalGcnsNoColour: foldl(\n q. if q.noColour then n + 1 else n, 0, qualities),
+        leaves: size(leaves)
+      };
+      Ok({ rows: sorted, leaves: leaves, overrides: overrides, bin: bin, binSha: binSha, counts: counts })
+    }
+  }
+}
+
+export pure func sidecarJson(
+  reg: BuiltRegistry,
+  shas: { table1c: string, gcns: string, truth: string, companions: string, starsJson: string }
+) -> string {
+  let n = reg.counts.registryRows;
+  let xyzLen = 24 * n;
+  let photLen = 12 * n;
+  let idLen = 16 * n;
+  let ordLen = 4 * n;
+  let cols = ja([
+    jo([kv("name", js("xyz_f64")), kv("type", js("f64le")), kv("stride", jint(3)), kv("offset_bytes", jint(0)), kv("length_bytes", jint(xyzLen))]),
+    jo([kv("name", js("phot_f32")), kv("type", js("f32le")), kv("stride", jint(3)), kv("offset_bytes", jint(xyzLen)), kv("length_bytes", jint(photLen))]),
+    jo([kv("name", js("id_hilo_f64")), kv("type", js("f64le")), kv("stride", jint(2)), kv("offset_bytes", jint(xyzLen + photLen)), kv("length_bytes", jint(idLen))]),
+    jo([kv("name", js("id_order_f32")), kv("type", js("f32le")), kv("stride", jint(1)), kv("offset_bytes", jint(xyzLen + photLen + idLen)), kv("length_bytes", jint(ordLen))])
+  ]);
+  let flMeta = jo([
+    kv("wd", jint(1)), kv("missing_phot", jint(2)), kv("wd_blackbody", jint(4)), kv("hip", jint(8)), kv("out_of_range", jint(16)),
+    kv("destination", jint(flagDestination())), kv("ruwe_fail", jint(flagRuweFail())),
+    kv("parallax_fail", jint(flagParallaxFail())), kv("no_colour", jint(flagNoColour()))
+  ]);
+  let c = reg.counts;
+  let cJson = jo([
+    kv("gcns_plx10", jint(c.gcnsPlx10)),
+    kv("truth_dropped", jint(c.truthDropped)),
+    kv("stars_json_excluded", jint(c.starsJsonExcluded)),
+    kv("registry_rows", jint(c.registryRows)),
+    kv("destinations", jint(c.destinations)),
+    kv("probable_binary", jint(c.probableBinary)),
+    kv("parallax_fail", jint(c.parallaxFail)),
+    kv("no_colour", jint(c.noColour)),
+    kv("white_dwarf", jint(c.whiteDwarf)),
+    kv("total_gcns_destinations", jint(c.totalGcnsDestinations)),
+    kv("total_gcns_probable_binary", jint(c.totalGcnsProbableBinary)),
+    kv("total_gcns_parallax_fail", jint(c.totalGcnsParallaxFail)),
+    kv("total_gcns_no_colour", jint(c.totalGcnsNoColour)),
+    kv("leaves", jint(c.leaves))
+  ]);
+  let ovJson = ja(map(\o. ja([jint(o.index), js(o.id)]), reg.overrides));
+  let lfJson = ja(map(\l. ja([jint(l.cx), jint(l.cy), jint(l.cz), jint(l.start), jint(l.count)]), reg.leaves));
+  let shaJson = jo([
+    kv("bin", js(reg.binSha)),
+    kv("table1c", js(shas.table1c)),
+    kv("gcns", js(shas.gcns)),
+    kv("truth", js(shas.truth)),
+    kv("companions", js(shas.companions)),
+    kv("stars_json", js(shas.starsJson))
+  ]);
+  concat([encode(jo([
+    kv("format_version", jint(formatVersion())),
+    kv("layout", js("columnar")),
+    kv("record_bytes", jint(recordBytes())),
+    kv("columns", cols),
+    kv("count", jint(n)),
+    kv("source", js("GCNS 100 pc (parallax >= 10 mas), truth-1 + companion rule, excluding stars.json overlap")),
+    kv("radius_pc", jnum(reachRadiusPc())),
+    kv("radius_ly", jnum(reachRadiusLy())),
+    kv("leaf_size_ly", jnum(leafSizeLy())),
+    kv("model_version", js("cells-1")),
+    kv("flags", flMeta),
+    kv("counts", cJson),
+    kv("id_overrides", ovJson),
+    kv("leaves", lfJson),
+    kv("sha256", shaJson)
+  ])), "\n"])
+}
+
+func fail(msg: string) -> () ! {IO} {
+  eprintln(concat(["reach-registry: FAIL ", msg]));
+  exit(1)
+}
+
+func writeAtomic(binPath: string, jsonPath: string, bin: bytes, sidecar: string) -> Result[(), string] ! {FS} {
+  let binTmp = concat([binPath, ".tmp"]);
+  let jsonTmp = concat([jsonPath, ".tmp"]);
+  match writeFileResult(binTmp, "") {
+    Err(e) => Err(e),
+    Ok(_) => {
+      writeFileBytes(binTmp, bin);
+      match writeFileResult(jsonTmp, sidecar) {
+        Err(e) => { if fileExists(binTmp) then { let _ = removeFileResult(binTmp); () } else (); Err(e) },
+        Ok(_) => match renameFileResult(binTmp, binPath) {
+          Err(e) => Err(e),
+          Ok(_) => renameFileResult(jsonTmp, jsonPath)
+        }
+      }
+    }
+  }
+}
+
+export func main(a: {
+  table1c: string,
+  gcns: string,
+  truth: string,
+  companions: string,
+  starsJson: string,
+  outDir: string
+}) -> () ! {FS, IO} {
+  match readFileResult(a.table1c) { Err(e) => fail(e), Ok(t1c) =>
+  match readFileResult(a.gcns) { Err(e) => fail(e), Ok(gcnsText) =>
+  match readFileResult(a.truth) { Err(e) => fail(e), Ok(truthText) =>
+  match readFileResult(a.companions) { Err(e) => fail(e), Ok(compText) =>
+  match readFileResult(a.starsJson) { Err(e) => fail(e), Ok(starsText) =>
+  match transform(gcnsText) { Err(e) => fail(e), Ok(parsed) =>
+  match parseTruth(truthText) { Err(e) => fail(e), Ok(tr) =>
+  match readLinks(compText) { Err(e) => fail(e), Ok(links) => {
+    let navIds = map(\r. r.id, catalogueRows(starsText));
+    let qualities = parseTable1cQuality(t1c);
+    match buildFromInputs(qualities, parsed.rows, index(tr), links, navIds) {
+      Err(e) => fail(e),
+      Ok(reg) => {
+        let sidecar = sidecarJson(reg, {
+          table1c: sha256Hex(t1c),
+          gcns: sha256Hex(gcnsText),
+          truth: sha256Hex(truthText),
+          companions: sha256Hex(compText),
+          starsJson: sha256Hex(starsText)
+        });
+        match mkdirAllResult(a.outDir) {
+          Err(e) => fail(e),
+          Ok(_) => {
+            let binPath = concat([a.outDir, "/reach_100pc.bin"]);
+            let jsonPath = concat([a.outDir, "/reach_100pc.json"]);
+            match writeAtomic(binPath, jsonPath, reg.bin, sidecar) {
+              Err(e) => fail(e),
+              Ok(_) => {
+                let c = reg.counts;
+                println(concat([
+                  "reach-registry: ", intToStr(c.registryRows), " rows (",
+                  intToStr(c.gcnsPlx10), " plx>=10, ", intToStr(c.truthDropped), " truth-drop, ",
+                  intToStr(c.starsJsonExcluded), " stars.json-overlap); dest ",
+                  intToStr(c.destinations), " (GCNS total ", intToStr(c.totalGcnsDestinations),
+                  ", probable-binary ", intToStr(c.probableBinary), "/", intToStr(c.totalGcnsProbableBinary),
+                  ", plx-fail ", intToStr(c.parallaxFail), "/", intToStr(c.totalGcnsParallaxFail),
+                  ", no-colour ", intToStr(c.noColour), "/", intToStr(c.totalGcnsNoColour),
+                  "); ", intToStr(c.leaves), " leaves -> ", binPath, " (",
+                  intToStr(byteLength(reg.bin)), " B, sha256=", substring(reg.binSha, 0, 16), ")"
+                ]))
+              }
+            }
+          }
+        }
+      }
+    }
+  } } } } } } } } }
+}
