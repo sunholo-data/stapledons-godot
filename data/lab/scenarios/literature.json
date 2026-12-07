@@ -1,0 +1,15 @@
+{
+  "format": "lab-scenario-2",
+  "id": "literature",
+  "version": 1,
+  "baseline": { "registry": "baseline-2026.11", "departures": "stapledons-design physics/life-and-worlds.md §7 @ 0038428f1eed" },
+  "summary": "The literature-grounded baseline with no departures of its own. Each seed draws an unselected universe from the pinned prior ranges on a 100,000-year Earth clock and a 3,000 light-year play area, listening only for Earth-like radar and TV leakage. Most draws leave the local galaxy silent.",
+  "switches": [
+    { "switch": "earth_clock_yr", "value": 100000 },
+    { "switch": "reach_ly", "value": 3000 },
+    { "switch": "universe_rule", "value": "pure" },
+    { "switch": "lifetime_prior", "value": "canon" },
+    { "switch": "signature_classes", "value": ["radar", "tv"] },
+    { "switch": "quiet_minds", "value": false }
+  ]
+}
