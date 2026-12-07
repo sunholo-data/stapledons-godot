@@ -6,6 +6,7 @@ module stapledons/sim/reach
 -- Pure module: runs under --strict-bytecode (make strict). All file I/O lives
 -- in callers (sim/ship.ail, test harnesses).
 
+import ./worlds_registry (CatalogueRow)
 import ./worlds_catalogue (rowOf)
 import ./worlds_model (StarRow, Planet, System, Habitability, NotHabitable,
   habOf, slotEligible, surveyApplies, systemFrom, historyUniforms,
@@ -24,7 +25,7 @@ import std/bytes (slice, length as byteLength)
 import std/crypto (sha256Bytes)
 import std/json (Json, decode, encode, jo, kv, ja, js, jnum, jint, get, getString, getNumber, getArray, asArray, asString, asNumber)
 import std/list (map, filter, flatMap, foldl, sortBy, range, length as size, nth_or)
-import std/map (fromList, lookup, member, empty as emptyMap)
+import std/map (fromList, lookup, member, empty as emptyMap, insert)
 import std/math (floor, floatToInt, intToFloat, sqrt)
 import std/option (Option, Some, None, getOrElse)
 import std/result (Result, Ok, Err)
@@ -428,3 +429,28 @@ export pure func radioQuery(
 
 export pure func encodeRareHits(hits: [RareHit]) -> string =
   encode(ja(map(\h. jo([kv("id", js(h.starId)), kv("techT", jnum(h.techT)), kv("endT", jnum(h.endT))]), hits)))
+
+-- RE1c1: Derive all measured exoplanet hosts within 100 pc from ReachRegistry + exoplanet
+-- snapshot at session start (appended after base 25 pc hosts, sorted by star id, deduplicated).
+pure func hostIdOfPlanet(p: ObservedPlanet) -> string =
+  if p.hostId != "" then p.hostId else p.archiveHostId
+
+pure func collectExtraIds(ps: [ObservedPlanet], seen: Map[string, bool], acc: [string]) -> [string] =
+  match ps {
+    [] => acc,
+    p :: rest => {
+      let id = hostIdOfPlanet(p);
+      if id == "" || member(seen, id) then collectExtraIds(rest, seen, acc)
+      else collectExtraIds(rest, insert(seen, id, true), id :: acc)
+    }
+  }
+
+export pure func reachMeasuredHosts(reg: ReachRegistry, baseHosts: [CatalogueRow], ps: [ObservedPlanet]) -> [CatalogueRow] {
+  let seen = fromList(map(\r. (r.id, true), baseHosts));
+  let extraIds = sortBy(compare, collectExtraIds(ps, seen, []));
+  let extraRows = flatMap(\id. match starById(reg, id) {
+    Some(s) => [{ id: s.id, pos: s.pos, v: s.v, teff: s.teff, flags: s.flags }],
+    None => []
+  }, extraIds);
+  baseHosts ++ extraRows
+}
