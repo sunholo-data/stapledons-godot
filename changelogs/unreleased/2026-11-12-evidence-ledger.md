@@ -8,4 +8,4 @@ Nothing changes on screen or on the wire yet. The simulation can now work out wh
 - At cruise only a coarse census runs: planets by direct imaging after a one-hour look, in directions where the Doppler shift keeps the light inside the instrument's design band.
 - `make lore-values` now lists the 52 OB rows of `physics/observation.md`, and `make lore-check` binds Archive numbers to them.
 
-Requires `sunholo/observe` 0.2.0, which is built but not yet published; until it is pinned, `make evidence-test` runs through `tools/observe_dev.sh`.
+Pinned to published `sunholo/observe` 0.2.0 in `sim/ailang.toml` and `sim/ailang.lock`.

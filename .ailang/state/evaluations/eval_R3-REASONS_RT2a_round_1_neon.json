@@ -1,0 +1,36 @@
+{
+  "sprint": "R3-REASONS",
+  "milestone": "RT2a",
+  "pr": 435,
+  "round": 1,
+  "author": "claude-fable-5-2",
+  "judge": "gemini-4-neon (generator != judge)",
+  "evaluated_at": "2026-12-07",
+  "score": 86,
+  "pass_threshold": 70,
+  "verdict": "PASS",
+  "may_merge": true,
+  "rubric": {
+    "acceptance_criteria_AC2_AC3_AC9_and_OB_lore": { "max": 35, "score": 32 },
+    "tests_can_fail_and_controls": { "max": 20, "score": 18 },
+    "definition_of_done_gates": { "max": 20, "score": 16 },
+    "design_fidelity_docs_scope": { "max": 15, "score": 12 },
+    "code_quality_and_precision": { "max": 10, "score": 8 }
+  },
+  "blocking": [],
+  "non_blocking": [
+    "CLAUDE.md gate 3 follow-up: three physics/instrument formulas composed in sim/ have no OB check rows yet — absMagV (sim/data/detect.ail:55-58), relativistic Doppler transformation of imagingBudget/clearsIwa (sim/data/detect.ail:65-75), and transitLook depth/duration (sim/evidence.ail:209-224). Transparently disclosed in PR #435 and built from package primitives; graduate to sunholo/observe with OB rows before RT5/transit spectroscopy.",
+    "sim/evidence.ail:203,214-215 neglects grazing transits (b < 1.0 only) and requires floor(seconds/period) >= 1, so a 30-day stop look never records transits for periods > 30 d (e.g., Earth-like orbits); documented in module header.",
+    "sim/tools/evidence_probe.ail:81,106 excludes Transcended from its diagnostic living count (grouping Ecocide || Transcended), whereas sunholo/observe/belief.ail counts Transcended as living; probe-only diagnostic discrepancy, does not affect sim/evidence.ail.",
+    "sim/evidence.ail:67 and sim/tools/calibrate_budget.ail:17 import std/list.nth_or (valid on pinned AILANG v0.56.1; renamed to nthOr in v1.0.0-rc.5 — minor touchpoint when stapledons-godot bumps its runtime pin).",
+    "Five design constants marked DESIGN in sim/data/detect.ail (stopLookS=30 d, cruiseLookS=1 h, design band 0.5-1.0 um, assumedGeomAlbedo=0.2, radarShare=0.10) remain unreviewed defaults tracked for the RT2b candidate-counts pause."
+  ],
+  "verified_controls": {
+    "ac2_traceability_and_noise_floor": "every record names world/host/instrument and clears snr >= 5; sub-noise worlds emit no records",
+    "ac3_false_positives_and_quiet_minds": "desiccated M-dwarf abiotic O2 carries falsePositiveNotes blind to ground truth (identical JSON for living vs sterile O2); quiet technological world emits no leakage detection and records silence only when catalogued or imaged",
+    "d68_groundwork": "flipping hidden state of unreachable worlds leaves ledgerText byte-identical; unseen worlds emit zero non-detection records",
+    "light_cone_and_doppler": "emission uses observe/lightcone.seenAt + worlds/history.stateAt; cruiseDoppler uses relativity/optics.gammaOnePlusBetaCos with no 1.0 - beta",
+    "ob_lore_binding": "52 OB rows parsed from data/lore/physics/observation.md into check_values.json; 1-digit drift negative controls in lore_values_test.ail and tests/test_lore_check.sh",
+    "pure_vm_parity": "sim/evidence.ail and sim/data/detect.ail are pure, no wire/Godot changes, strict VM = interpreter verified on evidenceVm and ledgerVm"
+  }
+}

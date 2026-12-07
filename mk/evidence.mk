@@ -1,7 +1,5 @@
 # R3-REASONS RT2a: the ship's detector and the evidence ledger (sim/data/detect.ail, sim/evidence.ail).
-# Headless and pure. These need sunholo/observe 0.2.0. Until it is published and pinned in
-# sim/ailang.toml, run them against the development overlay:
-#   OBSERVE_DEV_PACKAGE=$(tools/observe_dev.sh path) make evidence-test evidence-parity AILANG=tools/observe_ailang.sh
+# Headless and pure. Uses published sunholo/observe 0.2.0 pinned in sim/ailang.toml.
 EVIDENCE_RUN = $(AILANG) run --quiet --package-dir sim
 .PHONY: evidence-test evidence-parity
 evidence-test:     ## R3-REASONS AC2, AC3: records trace to a world and an instrument; false positives; D-68 groundwork; the light cone; OB thresholds and reach (strict VM)
