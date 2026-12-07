@@ -1,0 +1,120 @@
+-- R2-KERR K1.2: Strict-VM = Interpreter accuracy & zero-false-capture proof suite
+-- for stapledons/kerr_table/kerr_table over sunholo/relativity 0.14.0.
+module stapledons/kerr_table/kerr_table_test
+
+import std/result (Ok, Err)
+import std/string (join, concat)
+import pkg/sunholo/relativity/hyper (absf)
+import pkg/sunholo/relativity/schwarzschild (shadowAngularRadius)
+import pkg/sunholo/relativity/geodesic (deflectionExactAt)
+import ./kerr_table (
+  KerrRow, RowAccuracy, defaultStep, boundaryAngle, splitF32, reconstructSplit,
+  deltaFromSplit, bakeRow, evalRow, rowAllFinite, measureRowAccuracy, accuracySummary
+)
+
+pure func budgetRad() -> float = 1.2e-4
+
+pure func checkRowBudget(u: float, s: float, chi: float, nCols: int, stride: int) -> bool =
+  match bakeRow(u, s, chi, nCols, defaultStep()) {
+    Err(_) => false,
+    Ok(row) => rowAllFinite(row) && match measureRowAccuracy(row, false, defaultStep(), stride) {
+      Err(_) => false,
+      Ok(acc) => acc.falseCaptures == 0
+        && acc.maxBendErr < budgetRad()
+        && acc.maxTwistErr < budgetRad()
+        && acc.maxSkyErr < budgetRad()
+        && acc.psiBSplitErr < 1.0e-13
+    }
+  }
+
+test "split hi+lo F32 boundary keeps ~1e-14 rad precision at u=6, s=0.9, chi=0.7" {
+  let exact = boundaryAngle(6.0, 0.9, 0.7);
+  let sp = splitF32(exact);
+  let rec = reconstructSplit(sp);
+  let d = deltaFromSplit(exact + exact * 1.0e-8, sp);
+  absf(rec - exact) < 1.0e-13 && d > 0.0 && absf(d - exact * 1.0e-8) < 1.0e-13
+}
+
+test "equatorial reflection symmetry psiB(chi) == psiB(-chi) at s=0.9" {
+  let a = boundaryAngle(6.0, 0.9, 0.7);
+  let b = boundaryAngle(6.0, 0.9, -0.7);
+  absf(a - b) < 1.0e-14
+}
+
+test "zero-spin boundary and deflection reduce to Schwarzschild Synge & Darwin" {
+  let u = 6.0;
+  let psiB = boundaryAngle(u, 0.0, 0.7);
+  let synge = shadowAngularRadius(3.0);
+  absf(psiB - synge) < 1.0e-12 && match bakeRow(u, 0.0, 0.7, 160, defaultStep()) {
+    Err(_) => false,
+    Ok(row) => {
+      let ev = evalRow(row, 1.2);
+      !ev.captured && absf(ev.bend - deflectionExactAt(3.0, 1.2)) < budgetRad() && absf(ev.twist) < 1.0e-12
+    }
+  }
+}
+
+test "u=6, s=0.9, chi=0.7 fixed format passes <1.2e-4 rad with 0 false captures while legacy F32 fails" {
+  match bakeRow(6.0, 0.9, 0.7, 256, defaultStep()) {
+    Err(_) => false,
+    Ok(row) => rowAllFinite(row) && match measureRowAccuracy(row, false, defaultStep(), 4) {
+      Err(_) => false,
+      Ok(fixed) => match measureRowAccuracy(row, true, defaultStep(), 4) {
+        Err(_) => false,
+        Ok(legacy) =>
+          fixed.falseCaptures == 0
+          && fixed.maxBendErr < budgetRad()
+          && fixed.maxTwistErr < budgetRad()
+          && fixed.maxSkyErr < budgetRad()
+          && fixed.psiBSplitErr < 1.0e-13
+          && (legacy.falseCaptures > 0 || legacy.maxBendErr > budgetRad())
+      }
+    }
+  }
+}
+
+test "all target spins s=0, 0.5, 0.9, 0.998 meet <1.2e-4 rad and 0 false captures" {
+  checkRowBudget(6.0, 0.0, 0.7, 160, 8)
+  && checkRowBudget(6.0, 0.5, 0.7, 256, 8)
+  && checkRowBudget(6.0, 0.9, 0.0, 160, 8)
+  && checkRowBudget(6.0, 0.9, 3.141592653589793, 160, 8)
+  && checkRowBudget(6.0, 0.998, 0.7, 256, 8)
+}
+
+pure func reportCase(label: string, u: float, s: float, chi: float, nCols: int, stride: int, legacy: bool) -> string =
+  match bakeRow(u, s, chi, nCols, defaultStep()) {
+    Err(m) => concat([label, " ERR:", m]),
+    Ok(row) => match measureRowAccuracy(row, legacy, defaultStep(), stride) {
+      Err(m) => concat([label, " PROBE_ERR:", m]),
+      Ok(acc) => accuracySummary(label, acc)
+    }
+  }
+
+-- Strict-VM = Interpreter parity & evidence report entry.
+export pure func kerrTableReport(nCols: int) -> string {
+  let stride = if nCols >= 256 then 8 else 4;
+  join("\n", [
+    reportCase("fixed_u6_s0.9_chi0.7", 6.0, 0.9, 0.7, nCols, stride, false),
+    reportCase("legacy_u6_s0.9_chi0.7", 6.0, 0.9, 0.7, nCols, stride, true),
+    reportCase("fixed_u6_s0.0_chi0.7", 6.0, 0.0, 0.7, nCols, stride, false),
+    reportCase("fixed_u6_s0.5_chi0.7", 6.0, 0.5, 0.7, nCols, stride, false),
+    reportCase("fixed_u6_s0.998_chi0.7", 6.0, 0.998, 0.7, nCols, stride, false)
+  ])
+}
+
+-- Fast focused strict-VM == interpreter bit-parity entry covering boundary bisection,
+-- split hi+lo F32 quantization, Carter tracing, cubic Lagrange, and legacy comparison.
+export pure func kerrParityProbe(nCols: int) -> string =
+  match bakeRow(6.0, 0.9, 0.7, nCols, defaultStep()) {
+    Err(m) => concat(["ERR:", m]),
+    Ok(row) => match measureRowAccuracy(row, false, defaultStep(), 8) {
+      Err(m) => concat(["FIXED_ERR:", m]),
+      Ok(fixed) => match measureRowAccuracy(row, true, defaultStep(), 8) {
+        Err(m) => concat(["LEGACY_ERR:", m]),
+        Ok(legacy) => join("\n", [
+          accuracySummary("parity_fixed", fixed),
+          accuracySummary("parity_legacy", legacy)
+        ])
+      }
+    }
+  }

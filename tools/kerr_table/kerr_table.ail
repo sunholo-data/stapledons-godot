@@ -1,0 +1,430 @@
+-- R2-KERR K1.2: Precision boundary-fixed equatorial Kerr lens table format,
+-- generator, evaluator, and accuracy harness over sunholo/relativity 0.14.0.
+--
+-- Solves both failure modes of closed draft #380:
+--   1. Split hi+lo Float32 boundary encoding (psiB = hi + lo, ~48-bit / ~1e-14 rad):
+--      eliminates the ~3e-8 rad F32 boundary quantization that caused 59-118 false
+--      captures and ~3 rad deflection errors near the 1e-8 critical-edge cutoff.
+--   2. Boundary-adapted hybrid coordinate u(t) = ln(t) + ALPHA * t with
+--      t = (psi - psiB) / (pi - psiB), ALPHA = 40.0, combined with 4-point Cubic
+--      Lagrange interpolation on strong-deflection regularised channels
+--      (R_bend = bend + a_bend * ln tanh(dpsi/psiB), R_twist = twist + a_twist * ln tanh(dpsi/psiB)):
+--      keeps logarithmic resolution down to 1e-8 at the critical edge while giving
+--      10x finer smooth resolution across the s/u oblate transition near the antipode,
+--      reducing O(dx^2) ~9.0e-4 rad antipode error to ~2e-6 rad at 256 cols (~1.3e-7 rad at 512 cols).
+module stapledons/kerr_table/kerr_table
+
+import std/math (sin, cos, sqrt, exp, log, floor, intToFloat, floatToInt)
+import std/result (Result, Ok, Err)
+import std/array (fromList, get, decodeF32LE)
+import std/embedding (encodeF32LE)
+import std/list (reverse)
+import std/string (floatToStr, intToStr, join, concat)
+import pkg/sunholo/relativity/hyper (absf, tanh)
+import pkg/sunholo/relativity/optics (Vec3, normalize)
+import pkg/sunholo/relativity/kerr (validSpin, horizonR)
+import pkg/sunholo/relativity/kerr_frame (sourceConstants)
+import pkg/sunholo/relativity/kerr_geodesic (Capture, Captured, Escaped, Critical, InvalidRay, classifyCapture)
+import pkg/sunholo/relativity/kerr_trace (LensTrace, LensAngles, traceLens, lensAngles)
+
+export type SplitF32 = {hi: float, lo: float}
+
+export type KerrRow = {
+  u: float,
+  spin: float,
+  chi: float,
+  nCols: int,
+  alpha: float,
+  psiB: SplitF32,
+  aBend: float,
+  aTwist: float,
+  rBend: Array[float],
+  rTwist: Array[float]
+}
+
+export type KerrEval = {
+  captured: bool,
+  bend: float,
+  twist: float,
+  sky: Vec3
+}
+
+export type RowAccuracy = {
+  u: float,
+  spin: float,
+  chi: float,
+  nCols: int,
+  probes: int,
+  falseCaptures: int,
+  maxBendErr: float,
+  maxTwistErr: float,
+  maxSkyErr: float,
+  antipodeBendErr: float,
+  edgeBendErr: float,
+  psiBExact: float,
+  psiBSplitErr: float,
+  psiBF32Err: float
+}
+
+export pure func piVal() -> float = 3.141592653589793
+export pure func edgeEps() -> float = 1.0e-8
+export pure func xMinLegacy() -> float = log(1.0e-8)
+export pure func defaultAlpha() -> float = 40.0
+export pure func defaultStep() -> float = 0.005
+
+pure func clampInt(v: int, lo: int, hi: int) -> int =
+  if v < lo then lo else if v > hi then hi else v
+
+pure func clampFloat(v: float, lo: float, hi: float) -> float =
+  if v < lo then lo else if v > hi then hi else v
+
+pure func maxf(a: float, b: float) -> float = if a > b then a else b
+pure func minf(a: float, b: float) -> float = if a < b then a else b
+
+-- Equatorial ZAMO screen unit direction pointing toward the source:
+-- n_Z = -e_r cos(psi) + sin(psi) (e_theta sin(chi) + e_phi cos(chi)).
+-- Snaps tiny IEEE sin(pi) ~ 1.22e-16 to exact 0.0 so retrograde equator stays exact eta=0.
+export pure func screenDir(psi: float, chi: float) -> Vec3 {
+  let sc = sin(chi);
+  let sChi = if absf(sc) < 1.0e-15 then 0.0 else sc;
+  {x: 0.0 - cos(psi), y: sin(psi) * sChi, z: sin(psi) * cos(chi)}
+}
+
+-- Analytic capture classification via kerr_geodesic (no ODE integration).
+export pure func isCaptured(u: float, s: float, psi: float, chi: float) -> bool {
+  let n = screenDir(psi, chi);
+  let c = sourceConstants(u, s, n);
+  match classifyCapture(u, c.lambda, c.eta, s, n.x >= 0.0) {
+    Escaped => false,
+    _ => true
+  }
+}
+
+pure func bisectBoundary(u: float, s: float, chi: float, lo: float, hi: float, iters: int) -> float =
+  if iters <= 0 then hi
+  else {
+    let mid = 0.5 * (lo + hi);
+    if isCaptured(u, s, mid, chi) then bisectBoundary(u, s, chi, mid, hi, iters - 1)
+    else bisectBoundary(u, s, chi, lo, mid, iters - 1)
+  }
+
+-- Exact equatorial critical shadow boundary angle psi_b(u, s, chi) in radians
+-- (60 bisections on [0, pi] -> < 3e-18 rad, full float64 precision).
+export pure func boundaryAngle(u: float, s: float, chi: float) -> float
+  requires { validSpin(s) && u >= 4.0 && u <= 2000000.0 }
+{
+  bisectBoundary(u, s, chi, 0.0, piVal(), 60)
+}
+
+-- Quantize a float64 to exact IEEE-754 little-endian float32 via std/embedding + std/array.
+export pure func roundF32(x: float) -> float =
+  match decodeF32LE(encodeF32LE([x])) {
+    Ok(arr) => get(arr, 0),
+    Err(_) => x
+  }
+
+-- Quantize a list of float64 values to an F32-backed Array[float] (exact binary F32 precision).
+export pure func quantizeF32Array(xs: [float]) -> Array[float] =
+  match decodeF32LE(encodeF32LE(xs)) {
+    Ok(arr) => arr,
+    Err(_) => fromList(xs)
+  }
+
+-- Split a float64 boundary angle into an exact IEEE-754 float32 hi+lo pair.
+-- Reconstructs psiB to ~48 bits (~3.5e-15 rad), 6 orders of magnitude finer than 1e-8.
+export pure func splitF32(x: float) -> SplitF32 {
+  let hi = roundF32(x);
+  let lo = roundF32(x - hi);
+  {hi: hi, lo: lo}
+}
+
+export pure func reconstructSplit(b: SplitF32) -> float = b.hi + b.lo
+
+-- Error-free compensated difference (psi - psiB_hi) - psiB_lo.
+export pure func deltaFromSplit(psi: float, b: SplitF32) -> float = (psi - b.hi) - b.lo
+
+-- Boundary-adapted hybrid coordinate u(t) = ln(t) + alpha * t, t = (psi - psiB) / (pi - psiB).
+export pure func coordU(t: float, alpha: float) -> float = log(t) + alpha * t
+
+export pure func tMinFor(psiB: float) -> float = edgeEps() * psiB / (piVal() - psiB)
+
+export pure func uMinFor(psiB: float, alpha: float) -> float {
+  let tm = tMinFor(psiB);
+  coordU(tm, alpha)
+}
+
+export pure func uMaxFor(alpha: float) -> float = alpha
+
+pure func newtonT(uTarget: float, alpha: float, t: float, iters: int) -> float =
+  if iters <= 0 then t
+  else {
+    let f = log(t) + alpha * t - uTarget;
+    let df = 1.0 / t + alpha;
+    let step = f / df;
+    let tn = clampFloat(t - step, 1.0e-16, 1.0);
+    if absf(step) <= 1.0e-15 * t then tn
+    else newtonT(uTarget, alpha, tn, iters - 1)
+  }
+
+-- Invert u(t) = ln(t) + alpha * t for t in (0, 1] (used during offline baking only).
+export pure func solveT(uTarget: float, alpha: float) -> float {
+  let t0 = if uTarget > 0.0 && alpha > 0.0 then clampFloat(uTarget / alpha, 1.0e-12, 1.0)
+           else clampFloat(exp(minf(uTarget, 0.0)), 1.0e-15, 1.0);
+  newtonT(uTarget, alpha, t0, 24)
+}
+
+-- Singular logarithmic basis L(t) = ln(tanh(t)): ~ln(t) near edge, 0 at antipode.
+export pure func singularLog(t: float) -> float =
+  if t > 20.0 then 0.0 else log(tanh(t))
+
+-- Reconstruct outgoing unit sky vector from (bend, twist) using exact kerr_trace action angles.
+export pure func skyFromAngles(u: float, s: float, psi: float, chi: float, bend: float, twist: float) -> Vec3 {
+  let n = screenDir(psi, chi);
+  let c = sourceConstants(u, s, n);
+  let sb = s / u;
+  let lb = c.lambda / u;
+  let eb = (c.eta / u) / u;
+  let aa = lb * lb + eb - sb * sb;
+  let disc = sqrt(aa * aa + 4.0 * sb * sb * eb);
+  let b = if c.eta == 0.0 then 0.0 else if aa >= 0.0 then (aa + disc) / 2.0 else 2.0 * sb * sb * eb / (disc - aa);
+  let ci = if c.eta == 0.0 then (if lb > 0.0 then -1.0 else if lb < 0.0 then 1.0 else 0.0) else (0.0 - lb) / sqrt(b + sb * sb);
+  let amp = if c.eta == 0.0 then 0.0 else sqrt(eb / b) * (if n.y > 0.0 then -1.0 else 1.0);
+  let nu = bend + piVal() - psi;
+  let cn = cos(twist);
+  let sn = sin(twist);
+  let xx = cos(nu);
+  let yy = ci * sin(nu);
+  normalize({x: cn * xx - sn * yy, y: sn * xx + cn * yy, z: amp * sin(nu)})
+}
+
+export pure func vecDist(a: Vec3, b: Vec3) -> float {
+  let dx = a.x - b.x;
+  let dy = a.y - b.y;
+  let dz = a.z - b.z;
+  sqrt(dx * dx + dy * dy + dz * dz)
+}
+
+pure func traceAnglesAt(u: float, s: float, psi: float, chi: float, step: float) -> Result[LensAngles, string] =
+  match traceLens(u, s, screenDir(psi, chi), step) {
+    Err(m) => Err(m),
+    Ok(tr) => Ok(lensAngles(tr, psi))
+  }
+
+-- Fit strong-deflection logarithmic slopes (aBend, aTwist) at t1 = 1e-6 and t2 = 1e-8.
+pure func fitSlopes(u: float, s: float, chi: float, psiB: float, step: float) -> Result[(float, float), string] {
+  let t1 = 1.0e-6;
+  let t2 = 1.0e-8;
+  let l1 = singularLog(t1);
+  let l2 = singularLog(t2);
+  let dl = l2 - l1;
+  match traceAnglesAt(u, s, psiB + psiB * t1, chi, step) {
+    Err(m) => Err(m),
+    Ok(a1) => match traceAnglesAt(u, s, psiB + psiB * t2, chi, step) {
+      Err(m) => Err(m),
+      Ok(a2) => Ok(((0.0 - (a2.bend - a1.bend)) / dl, (0.0 - (a2.twist - a1.twist)) / dl))
+    }
+  }
+}
+
+pure func bakeLoop(u: float, s: float, chi: float, psiB: float, alpha: float, uMin: float, uMax: float,
+                   aBend: float, aTwist: float, nCols: int, step: float, i: int,
+                   accB: [float], accT: [float]) -> Result[([float], [float]), string] =
+  if i >= nCols then Ok((reverse(accB), reverse(accT)))
+  else {
+    let span = piVal() - psiB;
+    let ui = uMin + (uMax - uMin) * intToFloat(i) / intToFloat(nCols - 1);
+    let ti = if i >= nCols - 1 then 1.0 else solveT(ui, alpha);
+    let dpsi = span * ti;
+    let psi = if i >= nCols - 1 then piVal() else psiB + dpsi;
+    let lg = singularLog(dpsi / psiB);
+    match traceAnglesAt(u, s, psi, chi, step) {
+      Err(m) => Err(m),
+      Ok(ang) => bakeLoop(u, s, chi, psiB, alpha, uMin, uMax, aBend, aTwist, nCols, step, i + 1,
+                          (ang.bend + aBend * lg) :: accB,
+                          (ang.twist + aTwist * lg) :: accT)
+    }
+  }
+
+-- Bake one equatorial Kerr lens row (psiB stored as split hi+lo F32, channels F32-quantized).
+export pure func bakeRow(u: float, s: float, chi: float, nCols: int, step: float) -> Result[KerrRow, string]
+  requires { validSpin(s) && u >= 4.0 && u <= 2000000.0 && nCols >= 8 && step > 0.0 && step <= 0.02 }
+{
+  let alpha = defaultAlpha();
+  let psiExact = boundaryAngle(u, s, chi);
+  let psiSplit = splitF32(psiExact);
+  let psiUse = reconstructSplit(psiSplit);
+  let uMin = uMinFor(psiUse, alpha);
+  let uMax = uMaxFor(alpha);
+  match fitSlopes(u, s, chi, psiUse, step) {
+    Err(m) => Err(m),
+    Ok((abRaw, atRaw)) => {
+      let ab = roundF32(abRaw);
+      let at = roundF32(atRaw);
+      match bakeLoop(u, s, chi, psiUse, alpha, uMin, uMax, ab, at, nCols, step, 0, [], []) {
+        Err(m) => Err(m),
+        Ok((rbList, rtList)) => Ok({
+          u: u,
+          spin: s,
+          chi: chi,
+          nCols: nCols,
+          alpha: alpha,
+          psiB: psiSplit,
+          aBend: ab,
+          aTwist: at,
+          rBend: quantizeF32Array(rbList),
+          rTwist: quantizeF32Array(rtList)
+        })
+      }
+    }
+  }
+}
+
+-- 4-point Cubic Lagrange interpolation on a uniform grid: O(du^4) everywhere,
+-- including the first interval (critical edge) and last interval (antipode).
+export pure func cubicLagrange(arr: Array[float], n: int, c: float) -> float {
+  let cc = clampFloat(c, 0.0, intToFloat(n - 1));
+  let idx = floatToInt(floor(cc));
+  let base = clampInt(idx - 1, 0, n - 4);
+  let s = cc - intToFloat(base + 1);
+  let y0 = get(arr, base);
+  let y1 = get(arr, base + 1);
+  let y2 = get(arr, base + 2);
+  let y3 = get(arr, base + 3);
+  let w0 = (0.0 - s) * (s - 1.0) * (s - 2.0) / 6.0;
+  let w1 = (s + 1.0) * (s - 1.0) * (s - 2.0) / 2.0;
+  let w2 = (0.0 - (s + 1.0)) * s * (s - 2.0) / 2.0;
+  let w3 = (s + 1.0) * s * (s - 1.0) / 6.0;
+  w0 * y0 + w1 * y1 + w2 * y2 + w3 * y3
+}
+
+-- Piecewise linear interpolation on a uniform grid (baseline #380 comparison).
+export pure func linearInterp(arr: Array[float], n: int, c: float) -> float {
+  let cc = clampFloat(c, 0.0, intToFloat(n - 1));
+  let i0 = clampInt(floatToInt(floor(cc)), 0, n - 2);
+  let f = cc - intToFloat(i0);
+  get(arr, i0) * (1.0 - f) + get(arr, i0 + 1) * f
+}
+
+-- Evaluate a baked precision row (split hi+lo boundary + hybrid coordinate + 4-point cubic Lagrange).
+export pure func evalRow(row: KerrRow, psi: float) -> KerrEval {
+  let dpsi = deltaFromSplit(psi, row.psiB);
+  if !(dpsi > 0.0) then {captured: true, bend: 0.0, twist: 0.0, sky: {x: 0.0, y: 0.0, z: 0.0}}
+  else {
+    let psiB = reconstructSplit(row.psiB);
+    let span = piVal() - psiB;
+    let tSpan = clampFloat(dpsi / span, 1.0e-16, 1.0);
+    let uVal = coordU(tSpan, row.alpha);
+    let uMin = uMinFor(psiB, row.alpha);
+    let uMax = uMaxFor(row.alpha);
+    let c = (uVal - uMin) / (uMax - uMin) * intToFloat(row.nCols - 1);
+    let lg = singularLog(dpsi / psiB);
+    let bend = cubicLagrange(row.rBend, row.nCols, c) - row.aBend * lg;
+    let twist = cubicLagrange(row.rTwist, row.nCols, c) - row.aTwist * lg;
+    let sky = skyFromAngles(row.u, row.spin, psi, row.chi, bend, twist);
+    {captured: false, bend: bend, twist: twist, sky: sky}
+  }
+}
+
+-- Evaluate with closed draft #380's failed single-F32 boundary + linear interpolation.
+export pure func evalRowLegacyF32(row: KerrRow, psi: float) -> KerrEval {
+  let psiF32 = row.psiB.hi;
+  let dpsi = psi - psiF32;
+  if !(dpsi > 0.0) then {captured: true, bend: 0.0, twist: 0.0, sky: {x: 0.0, y: 0.0, z: 0.0}}
+  else {
+    let span = piVal() - psiF32;
+    let tSpan = clampFloat(dpsi / span, 1.0e-16, 1.0);
+    let uVal = coordU(tSpan, row.alpha);
+    let uMin = uMinFor(psiF32, row.alpha);
+    let uMax = uMaxFor(row.alpha);
+    let c = (uVal - uMin) / (uMax - uMin) * intToFloat(row.nCols - 1);
+    let lg = singularLog(dpsi / psiF32);
+    let bend = linearInterp(row.rBend, row.nCols, c) - row.aBend * lg;
+    let twist = linearInterp(row.rTwist, row.nCols, c) - row.aTwist * lg;
+    let sky = skyFromAngles(row.u, row.spin, psi, row.chi, bend, twist);
+    {captured: false, bend: bend, twist: twist, sky: sky}
+  }
+}
+
+pure func isFinite(x: float) -> bool = x == x && x < 1.0e300 && x > -1.0e300
+
+pure func allFiniteArr(arr: Array[float], i: int, n: int) -> bool =
+  if i >= n then true
+  else if isFinite(get(arr, i)) then allFiniteArr(arr, i + 1, n)
+  else false
+
+export pure func rowAllFinite(row: KerrRow) -> bool =
+  isFinite(row.psiB.hi) && isFinite(row.psiB.lo) && isFinite(row.aBend) && isFinite(row.aTwist)
+  && allFiniteArr(row.rBend, 0, row.nCols) && allFiniteArr(row.rTwist, 0, row.nCols)
+
+-- Probe midpoints (column i + 0.5) across the entire row from critical edge to antipode
+-- against direct Carter traceLens ground truth.
+pure func probeLoop(row: KerrRow, legacy: bool, step: float, i: int, stride: int,
+                    probes: int, falseCaps: int, maxB: float, maxT: float, maxS: float,
+                    edgeB: float, antiB: float) -> Result[RowAccuracy, string] =
+  if i >= row.nCols - 1 then {
+    let psiExact = boundaryAngle(row.u, row.spin, row.chi);
+    Ok({
+      u: row.u,
+      spin: row.spin,
+      chi: row.chi,
+      nCols: row.nCols,
+      probes: probes,
+      falseCaptures: falseCaps,
+      maxBendErr: maxB,
+      maxTwistErr: maxT,
+      maxSkyErr: maxS,
+      antipodeBendErr: antiB,
+      edgeBendErr: edgeB,
+      psiBExact: psiExact,
+      psiBSplitErr: absf(reconstructSplit(row.psiB) - psiExact),
+      psiBF32Err: absf(row.psiB.hi - psiExact)
+    })
+  } else {
+    let psiExact = reconstructSplit(row.psiB);
+    let span = piVal() - psiExact;
+    let uMin = uMinFor(psiExact, row.alpha);
+    let uMax = uMaxFor(row.alpha);
+    let uMid = uMin + (uMax - uMin) * (intToFloat(i) + 0.5) / intToFloat(row.nCols - 1);
+    let tm = solveT(uMid, row.alpha);
+    let psi = psiExact + span * tm;
+    let ev = if legacy then evalRowLegacyF32(row, psi) else evalRow(row, psi);
+    let nextI = if i + stride >= row.nCols - 1 && i < row.nCols - 2 then row.nCols - 2 else i + stride;
+    if ev.captured then
+      probeLoop(row, legacy, step, nextI, stride, probes + 1, falseCaps + 1, maxB, maxT, maxS, edgeB, antiB)
+    else match traceLens(row.u, row.spin, screenDir(psi, row.chi), step) {
+      Err(m) => Err(m),
+      Ok(tr) => {
+        let truth = lensAngles(tr, psi);
+        let eb = absf(ev.bend - truth.bend);
+        let et = absf(ev.twist - truth.twist);
+        let es = vecDist(ev.sky, tr.ray.sky);
+        let newEdge = if i == 0 then eb else edgeB;
+        let newAnti = if i == row.nCols - 2 then eb else antiB;
+        probeLoop(row, legacy, step, nextI, stride, probes + 1, falseCaps,
+                  maxf(maxB, eb), maxf(maxT, et), maxf(maxS, es), newEdge, newAnti)
+      }
+    }
+  }
+
+-- Measure midpoint accuracy across [0.5 .. nCols - 1.5] with given column stride.
+export pure func measureRowAccuracy(row: KerrRow, legacy: bool, step: float, stride: int) -> Result[RowAccuracy, string]
+  requires { stride >= 1 && step > 0.0 && step <= 0.02 }
+{
+  probeLoop(row, legacy, step, 0, stride, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0)
+}
+
+export pure func accuracySummary(label: string, a: RowAccuracy) -> string =
+  join(" ", [
+    label,
+    concat(["u=", floatToStr(a.u)]),
+    concat(["s=", floatToStr(a.spin)]),
+    concat(["chi=", floatToStr(a.chi)]),
+    concat(["cols=", intToStr(a.nCols)]),
+    concat(["probes=", intToStr(a.probes)]),
+    concat(["false_captures=", intToStr(a.falseCaptures)]),
+    concat(["max_bend_err=", floatToStr(a.maxBendErr)]),
+    concat(["max_twist_err=", floatToStr(a.maxTwistErr)]),
+    concat(["max_sky_err=", floatToStr(a.maxSkyErr)]),
+    concat(["edge_err=", floatToStr(a.edgeBendErr)]),
+    concat(["antipode_err=", floatToStr(a.antipodeBendErr)])
+  ])

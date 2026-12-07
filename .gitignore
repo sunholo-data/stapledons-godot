@@ -24,6 +24,7 @@ data/starmap/stars_*.bak
 ai_core/
 **/.ailang/cache/
 tools/glow_probe/.ailang/
+tools/kerr_table/.ailang/
 # M5.2a: planet textures are fetched by make planet-assets (pins in data/planets/SHA256SUMS), never committed
 assets/planets/
 planet_bundle/
