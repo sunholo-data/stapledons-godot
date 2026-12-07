@@ -4530,6 +4530,13 @@
       "kind": "bookkeeping: record assignment, no scope or approval change",
       "summary": "K1.1a-a3 landed without RK-3 (static limit record, the constant 2 at the equator) and RK-9 (dimensionless horizon angular velocity record), because both would exceed its 140-line cap (150 with them). Both records are owed before K1.1a-a5's completeness audit, which requires RK-1..13: fold them into K1.1a-a4 if its cap allows, otherwise into a5. Carried with them from the a3 evals: an off-equator static_limit anchor or drop of the unused cos_theta parameter (round 1 N1, round 2 NB1), and a guard on the Decimal precision (round 2 V10: precision 20 survives, reproduced by the controller).",
       "passes_changed": true
+    },
+    {
+      "id": "track3-k12-k13-boundary-fixed",
+      "author": "kerr-track (Neon swarm Track 3, branch feat/c3-kerr-black-holes)",
+      "kind": "implementation: K1.2 boundary-fixed lens table + K1.3 float64 CPU mirror + deterministic CPU preview renders",
+      "summary": "Pinned published sunholo/relativity@0.14.0 in standalone AILANG package tools/kerr_table/ (leaving sim/ailang.toml at 0.12.0 until sunholo/observe 0.2.1 bumps its transitive relativity pin for K1.4). Solved draft #380's K1.2 failures via split hi+lo F32 boundary encoding (~1e-14 rad, 0 false captures) + boundary-adapted hybrid coordinate u(t)=ln(t)+40*t + 4-point Cubic Lagrange interpolation: achieved ~2.06e-6 rad max error at 256 cols (~1.30e-7 rad at 512 cols) with 0 false captures at u=6, s=0.9, chi=0.7 and <1.2e-5 rad across spins 0, 0.5, 0.9, 0.998 (strict VM == interpreter). Implemented K1.3 float64 CPU mirror physics/kerr.gd verified against RK-1..RK-18, RK-Q1, V33 frame/boost, DI-10 Weyl tides, near-critical Carter probes and K1.2 tables (tests/test_kerr_physics.gd, 108/108 pass via SCRIPT_GATE), plus deterministic 1280x720 CPU preview renders (tools/kerr_preview_capture.gd -> renders/kerr_preview/).",
+      "passes_changed": false
     }
   ]
 }
