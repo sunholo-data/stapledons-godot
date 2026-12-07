@@ -106,12 +106,13 @@ static func _unit(value) -> bool:
 
 func _build() -> void:
 	_built = true
+	theme = StapledonTheme.theme()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
 	var label := Label.new()
 	label.text = FRAME_LABEL
 	label.position = Vector2(12,12)
-	label.add_theme_color_override("font_color",Color(.65,.9,1.))
+	label.theme_type_variation = "HUDAccent"
 	add_child(label)
 	field_choice.position = Vector2(12,42)
 	field_choice.tooltip_text = "Registered survey fields; distances are not assigned"
