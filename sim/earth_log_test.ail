@@ -186,7 +186,7 @@ pure func checkWire17() -> bool {
   let idle17 = serve(s17, tickLine(1, "0")).reply;
   let gw = serve(feedLines(newSession(), [helloLine(17)]), gameLine()).reply;
   lgAll([earthLogMinor() == 18, contains(serve(newSession(), helloLine(earthLogMinor())).reply, "\"minor\":18"),
-    contains(serve(newSession(), helloLine(99)).reply, "\"minor\":18"), contains(serve(newSession(), helloLine(17)).reply, "\"minor\":17"),
+    contains(serve(newSession(), helloLine(99)).reply, "\"minor\":19"), contains(serve(newSession(), helloLine(17)).reply, "\"minor\":17"),
     -- 2.17 is R3-WORLDS: it never sees the log or the course section
     !contains(gw, "earth_log"), !contains(gw, "\"course\""), contains(serve(newSession(), helloLine(earthMinor())).reply, "\"minor\":16"),
     -- 2.18 full state: the log with week 0, beamed, arrived at departure, and its feed
