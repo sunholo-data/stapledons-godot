@@ -1,25 +1,23 @@
 # Mission dashboard — Stapledon
-Updated 2026-12-06, iteration 152. **Record-only fire, the sixth in a row: nothing was built and nothing on the bar changed.** The only work on the bar (O3, PR #511) is waiting for you to try it. This fire was woken by a real input: the fleet's reply saying it fixed iteration 151's ticket (acknowledging an inbox message no longer wakes the next fire). The fix is already in the driver this fire ran on.
+Updated 2026-12-07, iteration 153. **Record-only fire, the seventh in a row: the loop built nothing, but your attended day moved four things, and this fire records them.** The only loop work on the bar (O3, PR #511) still waits for you to try it.
 
 Your calls, first:
-- **D-180** (open, its default A is done): O3 is ready for you to try. Put #511 in the next combined dev build, and it merges on your OK. A skipped tick's 50 ms of ship time is dropped, which keeps replays byte-identical. B: carry that time forward (replays then depend on machine speed). C: hold O3. **Also say if you want row 7bm** (more mutation polish on O3's test, not needed to merge); until then the loop idles.
-- **D-178** (open, blocks nothing): accept that the 9,000 s nightly bound can run into the AILANG eval window (A, recommended, default), or stop late starts (B).
-- **D-179** (still OPEN; its default A is done, crew_core 0.6.1 published in iteration 143): no action needed beyond closing it.
+- **D-180** (open, its default A is done): O3 is ready for you to try. Put #511 in the next combined dev build, and it merges on your OK. A skipped tick's 50 ms of ship time is dropped, which keeps replays byte-identical. B: carry that time forward (replays then depend on machine speed). C: hold O3. #511 left draft today through the shared bot account, with no comment; the loop does not read that as your OK. **Also say if you want row 7bm** (more mutation polish on O3's test, not needed to merge).
+- **The loop has no product row left.** L11 (R3-REASONS) finished attended today. Name the next loop-suitable row if you want the loop working rather than idling (D-168 C).
 - **Rows 7bf, 7bg and 7bj** are filed, not authorized (D-168 C).
-- **Make the nightly green** (not a ledger decision): 7as (`ui-theme-check`) and 7at (`demos/ship_finish_review.gd:74`).
 
-**What happened this fire:** read everything, found no ruling, no directive, no new nightly and no blocker moved, acknowledged the fleet's reply, and stopped.
-- Wake cause: the idle snapshot differed from iteration 151's only in `inbox` (0 → 1): the fleet's `harness-resolved` reply (ailang#2661, `98162eb3d`). Acknowledged; no queue row to unpark.
-- #511 unchanged since 2026-12-04 (draft, no comments, no reviews); #435 unchanged since 2026-11-12.
+**What changed today (attended):**
+- L11 done: #435 (RT2a) merged; Wave-3 #522 integrated RT2b, RT4a/RT4b, RT5b/RT5c (plus R3-REACH, R2-KERR tables, R2-CREW-POP). Only RT6 is left, and the loop never takes it.
+- Nightly reds 7as and 7at fixed in #521; tonight's nightly confirms (the last report, on `77237736`, predates the fix).
+- D-178 (A) and D-179 (A) resolved by your attended rulings; provenance reads `attended` for both. D-180 is the only open row.
 
 R1: clauses 1–3 MET; clause 4 UNMET (AC12); clause 5 ongoing.
-Next: O3 (#511, with 7bk and 7bl) goes into the next combined dev build, merges on your OK, then AC12 is re-measured on a quiet rig. Record-only fires until then; the next fire should be skipped as idle (the first live test of the inbox fix).
-Current: main is `ca812f62` (#519), plus this fire's record PR. #511 is a draft at `4d87f9c5`; no dev build was published (one combined build, your rule).
-Nightly: red on #392: `ui-theme-check` (7as) and `basis-gate` (7at); last run on `252ccfef`, none since.
-Bookkeeping thread: **#497** (week of 2026-11-30; rotates after Monday 2026-12-07 07:00).
-Blocked: L11 waits on attended #435, which needs `sunholo/observe` 0.2.0.
+Next: O3 (#511, with 7bk and 7bl) goes into the next combined dev build, merges on your OK, then AC12 is re-measured on a quiet rig (not quiet at this fire: GPU 100 %, load 9.8). Record-only fires until then.
+Current: main is `10a770f7` (#522), plus this fire's record PR. #511 is at `4d87f9c5`, 50 commits behind main.
+Nightly: #392 open; last run on `77237736` red on `ui-theme-check` and `basis-gate`, both since fixed in #521.
+Bookkeeping thread: **#523** (week of 2026-12-07; opened this fire, #497 closed).
 Latest release: none since `v0.3.2-m2-journey`; newest dev tag `v0.4.0-dev.37-living-bridge`. Pins: AILANG v0.56.1, Godot 4.7.2, crew_core 0.6.1, social_dynamics 0.4.1.
 Lanes this fire: judge Sonnet (Agent tool) only; no designer, planner or executor. Metered $0 of $5.
 Cadence: armed six-hour driver. A ruling, a directive, a changed nightly result on #392 or an unread mission-inbox message wakes the next fire.
-Canonical checkout untouched (attended `feat/captain-command`). Loop clone `../stapledons-godot-iter144` (PR #511); record clone `../stapledons-godot-iter152`. Merged record clone 151 deleted.
-Full history: stapledon-mission-log.md, entry 152.
+Canonical checkout untouched (`main`, clean). Record clone `../stapledons-godot-iter153`. No other side clones.
+Full history: stapledon-mission-log.md, entry 153.

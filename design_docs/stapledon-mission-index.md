@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 153 | 2026-12-07 | Record-only fire under D-168 C: no pick, the seventh in a row. The attended day moved four inputs, recorded here: L11 is finished attended (#435 RT... |
 | 152 | 2026-12-06 | Record-only fire under D-168 C: no pick, the sixth in a row. Nothing on the bar changed: the fire was woken only by the fleet's `harness-resolved` ... |
 | 151 | 2026-12-06 | Record-only fire under D-168 C: no pick, the fifth in a row. Nothing on the bar changed: the fire was woken only by iteration 150 marking the fleet... |
 | 150 | 2026-12-06 | Record-only fire under D-168 C: no pick, the fourth in a row. The new inputs are main's nightly on `252ccfef`, iteration 149's own record merge (76... |
