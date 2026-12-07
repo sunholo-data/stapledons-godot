@@ -69,9 +69,8 @@ func _phase(demo: Node, bench: RefCounted, phase: String, count: int) -> Diction
 		var stage_id := phase.trim_prefix("commons_")
 		for stage: Dictionary in demo.level_runtime.layout.stages:
 			if stage.id == stage_id:
-				var p: Array = stage.spawn
 				demo.active_level = 1; demo.walk = demo.walk_lower
-				demo.avatar_pos = Vector3(p[0],p[2],-p[1]); demo.director.default_view()
+				demo.avatar_pos = ShipFrame.gltf_from_structure(stage.spawn); demo.director.default_view()
 		inputs.append({"authored_stage":stage_id,"spawn":[demo.avatar_pos.x,demo.avatar_pos.y,demo.avatar_pos.z]})
 	elif phase == "lift":
 		demo.avatar_pos = Vector3(8,82,-4.8)
