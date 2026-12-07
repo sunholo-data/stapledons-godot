@@ -1,0 +1,23 @@
+final-social-gate: ✓ 18 files checked, all passed!
+final-social-gate: 13 tests: 8 passed, 0 failed, 5 skipped (1.755528793s)
+final-social-gate: ✓ no gates
+final-social-gate:   Tarball hash: sha256:a175958a8d2465ba3c3cc0cc641677d88bb6dd11a6976457472c28424fcd37ae
+final-social-gate:   Content hash: sha256:09a86dc22fcb3f9317884a1333854770d4cc9786e3353e490fb0674aecb3c688
+final-social-gate:   Interface hash: sha256:9b3a358aa0d8e54d50343eebc1fb0cdea4824749e0110e331ad596545d1d9ed2
+final-social-gate: ✓ no gates
+final-social-gate:   Tarball hash: sha256:a175958a8d2465ba3c3cc0cc641677d88bb6dd11a6976457472c28424fcd37ae
+final-social-gate:   Content hash: sha256:09a86dc22fcb3f9317884a1333854770d4cc9786e3353e490fb0674aecb3c688
+final-social-gate:   Interface hash: sha256:9b3a358aa0d8e54d50343eebc1fb0cdea4824749e0110e331ad596545d1d9ed2
+final-social-gate: ✓ no gates
+final-social-gate: 146 tests: 146 passed, 0 failed, 0 skipped (2.828912043s)
+final-crew-gate: ✓ no gates
+final-crew-gate: ✓ no gates
+final-crew-gate:   Tarball hash: sha256:4af785ddf4b36ed7af55ca7175f9fd0b8eb69c429018c16707fb07ceaaacb7b8
+final-crew-gate:   Content hash: sha256:ec44cb78c046306f0bb044d73912d3a32b070aae947733e6fe1ab654aebb3ec4
+final-crew-gate:   Interface hash: sha256:e69f074b4ae01015a8ac92e4e1c35801af36bb5974224c3d1d5744fe81c630e4
+final-crew-gate: ✓ no gates
+final-crew-gate:   Tarball hash: sha256:4af785ddf4b36ed7af55ca7175f9fd0b8eb69c429018c16707fb07ceaaacb7b8
+final-crew-gate:   Content hash: sha256:ec44cb78c046306f0bb044d73912d3a32b070aae947733e6fe1ab654aebb3ec4
+final-crew-gate:   Interface hash: sha256:e69f074b4ae01015a8ac92e4e1c35801af36bb5974224c3d1d5744fe81c630e4
+final-crew-gate: ✓ 28 files checked, all passed!
+final-crew-gate: 231 tests: 231 passed, 0 failed, 0 skipped (9m13.881244178s)

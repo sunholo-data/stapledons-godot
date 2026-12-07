@@ -1,0 +1,33 @@
+{
+  "sprint_id": "MISSION-ITER-152",
+  "subject": "stapledon iteration 152 record-only fire (no pick under D-168 C)",
+  "judge": {
+    "path": "agent-tool",
+    "model": "sonnet",
+    "controller": "claude:claude-opus-5-5",
+    "tokens": 56535,
+    "tool_calls": 9,
+    "duration_s": 42
+  },
+  "round": 1,
+  "score": 93,
+  "breakdown": {"disposition": 29, "facts": 33, "mechanics": 23, "clarity": 8},
+  "verdict": "PASS",
+  "disposition": "agree",
+  "blocking_findings": [],
+  "findings": [
+    {"id": "F1", "blocking": false, "text": "Independent disposition: agree, nothing routable under D-168 C. 7bf/7bg/7bj filed not authorized; 7bm HELD (no ruling names it); D-172 C covers O3 and D-180 default A covers 7bk, both done; D-179 default A done though the row is OPEN; 7av waits on Mark's dev-build OK; L11 blocked; 7as/7at attended. Re-measured #511 OPEN draft 4d87f9c5 2026-12-04T18:53:17Z 0 comments 0 reviews; #435 OPEN draft 2026-11-12T19:05:51Z; sunholo/observe v0.1.0; #497 27 comments, 0 from Mark; #392 59 comments, last 2026-12-06T05:13:52Z; ledger 173 valid, OPEN D-178/D-179/D-180."},
+    {"id": "F2", "blocking": false, "text": "Wake cause confirmed: snapshots 16:07:05 and 22:47:25 identical except inbox 0 -> 1. Reply inbox_1796593108551_70bc27d9 harness-resolved, sha 98162eb3d757..., signature idle-fingerprint:controller-inbox-ack-rewakes-next-fire, read, slots_lost 1; driver pin HEAD 98162eb3d; signature absent from `ailang mission ticket open`."},
+    {"id": "F3", "blocking": false, "text": "Main ca812f62: 1 check run, success; PR #519 MERGED."},
+    {"id": "F4", "blocking": false, "text": "Rotation lossless: charter 626 -> 626; STATUS 152/151/150 live; STATUS 149 once at the end of the status archive after 148; CURRENT GOAL 152; live log 20 entries (131-138, 140, 141, 143-152); entry 130 once in the log archive with its body identical to origin/main; index row 152; queue row 7bm intact; tags 12 ADMIN, 6 PRODUCT, 2 HARNESS."},
+    {"id": "F5", "blocking": false, "text": "Only the expected placeholders (JUDGE_PENDING, EVAL_PENDING, BASE_PENDING, EVAL_TOK_PENDING); no closing keywords in added lines; dashboard 25 lines and consistent."},
+    {"id": "F6", "blocking": false, "text": "Minor: 'the next fire should be skipped as idle' is a prediction, hedged enough not to be a defect."},
+    {"id": "F7", "blocking": false, "text": "Process: the judge's first queue grep surfaced the head of STATUS 152 before its Step 1 conclusion was written; the conclusion rests on the queue rows, ledger and live measurements."}
+  ],
+  "not_checked": [
+    "That no nightly ran after 252ccfef beyond #392's last comment time (rig log not read)",
+    "Step 6a rc 0, 0 crash notices, 1 transcript-scan notice",
+    "Metered $0 of $5",
+    "The judge's own result as written into the record (filled after the judge ran)"
+  ]
+}

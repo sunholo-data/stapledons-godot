@@ -1,11 +1,11 @@
 {
   "ailang_version": "v0.56.1",
-  "generated_at": "2026-11-03T08:47:20.593615Z",
+  "generated_at": "2026-12-03T14:59:13.709039Z",
   "generator": "ailang lock v0.56.1",
   "packages": [
     {
       "ailang": ">=0.52.0",
-      "content_hash": "sha256:1f060862c67d3ba68f519102ad2aee2634ce43adb04e0c1b72375f84ad68d4c6",
+      "content_hash": "sha256:df92069acad0a7470cbdb71b409e9885e3640579da50f5b00d8de04db7ffb230",
       "effects": [
         "IO"
       ],
@@ -17,15 +17,16 @@
         "sunholo/celestial/ism",
         "sunholo/celestial/kepler",
         "sunholo/celestial/lighttime",
+        "sunholo/celestial/projection",
         "sunholo/celestial/reflect",
         "sunholo/celestial/rings",
         "sunholo/celestial/stellar",
         "sunholo/celestial/stellar_ld"
       ],
-      "interface_hash": "sha256:6c390e178f02c4fd8bfe6bca43998e7394525982d50bef855bdce6249d2bc863",
+      "interface_hash": "sha256:4af30c759c917b09dbfe636b1f93f2bbf1bb2dfaeb9f6c01fb413a75862cdef3",
       "name": "sunholo/celestial",
       "source": "registry",
-      "version": "0.6.0"
+      "version": "0.7.0"
     },
     {
       "ailang": ">=0.52.0",
@@ -40,8 +41,8 @@
       "version": "0.1.0"
     },
     {
-      "ailang": ">=0.54.0",
-      "content_hash": "sha256:2f225363ef8a900ea60e6fae3af1893230d65b4f1d4e082d9dee147e239ce589",
+      "ailang": ">=0.56.1",
+      "content_hash": "sha256:ec44cb78c046306f0bb044d73912d3a32b070aae947733e6fe1ab654aebb3ec4",
       "effects": [
         "IO"
       ],
@@ -60,10 +61,10 @@
         "sunholo/crew_core/session",
         "sunholo/crew_core/units"
       ],
-      "interface_hash": "sha256:3a651a57e87e4f843dec1856c89d0f95c0f71d58f618a146414510c5a2f1046d",
+      "interface_hash": "sha256:e69f074b4ae01015a8ac92e4e1c35801af36bb5974224c3d1d5744fe81c630e4",
       "name": "sunholo/crew_core",
       "source": "registry",
-      "version": "0.6.0"
+      "version": "0.6.1"
     },
     {
       "ailang": ">=0.40.0",
@@ -123,7 +124,7 @@
     },
     {
       "ailang": ">=0.52.0",
-      "content_hash": "sha256:3ecabb4a58f4ace19cf5ae488551ec3a7462f4a11fc8e13ab9f61386e78013e9",
+      "content_hash": "sha256:09a86dc22fcb3f9317884a1333854770d4cc9786e3353e490fb0674aecb3c688",
       "effects": [
         "IO"
       ],
@@ -141,11 +142,11 @@
       "interface_hash": "sha256:9b3a358aa0d8e54d50343eebc1fb0cdea4824749e0110e331ad596545d1d9ed2",
       "name": "sunholo/social_dynamics",
       "source": "registry",
-      "version": "0.4.0"
+      "version": "0.4.1"
     },
     {
       "ailang": ">=0.56.1",
-      "content_hash": "sha256:7425165215985ccf5def68e99108b60a1aad0335651d182b2df292a016545a02",
+      "content_hash": "sha256:59b019bb14383430451214e6be5c7b272afbccbb515f1bb22f8de269dad0caae",
       "effects": [
         "IO"
       ],
@@ -156,12 +157,13 @@
         "sunholo/worlds/epoch_statistics",
         "sunholo/worlds/history",
         "sunholo/worlds/occurrence",
-        "sunholo/worlds/planet_model"
+        "sunholo/worlds/planet_model",
+        "sunholo/worlds/propagate"
       ],
-      "interface_hash": "sha256:897fa144481330593f5cae539430e4cf8a8f28fca73d3b7d2c17529a0042d501",
+      "interface_hash": "sha256:e2daf5a89e43a2a68430f550236e8a2fb7982e4ef04ad9e9a8e7de34835827f4",
       "name": "sunholo/worlds",
       "source": "registry",
-      "version": "0.1.0"
+      "version": "0.2.1"
     }
   ],
   "schema": "ailang.lock/v1",

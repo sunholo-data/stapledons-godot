@@ -1,0 +1,57 @@
+{
+  "sprint_id": "MISSION-ITER-150",
+  "subject": "stapledon iteration 150 record-only fire (no pick under D-168 C)",
+  "judge": {
+    "path": "agent-tool",
+    "model": "sonnet",
+    "controller": "claude:claude-opus-5-5",
+    "tokens": 55775,
+    "tool_calls": 8,
+    "duration_s": 34
+  },
+  "round": 1,
+  "score": 94,
+  "breakdown": {
+    "disposition": 29,
+    "facts": 34,
+    "mechanics": 24,
+    "clarity": 7
+  },
+  "verdict": "PASS",
+  "disposition": "agree",
+  "blocking_findings": [],
+  "findings": [
+    {
+      "id": "F1",
+      "blocking": false,
+      "text": "Every number re-measured matches: 7,099.413 s, load mean 7.076 / max 17.56 over 237 samples, 767 profile lines, 04:15 to 06:13 CET, red lines 1710 and 8791-8792, ledger 173 rows with OPEN D-178/D-179/D-180."
+    },
+    {
+      "id": "F2",
+      "blocking": false,
+      "text": "No closing keyword followed by an issue number appears anywhere in the diff."
+    },
+    {
+      "id": "F3",
+      "blocking": false,
+      "text": "Rows 7bf, 7bg, 7bj and 7bm are filed or HELD with no ruling naming them, so D-168 C leaves nothing routable; #511 (draft, 0 comments, 0 reviews, 2026-12-04T18:53:17Z), #435 and observe 0.1.0 all unchanged."
+    },
+    {
+      "id": "F4",
+      "blocking": false,
+      "text": "Dashboard has 26 lines, log has 20 live entries (129-150) with 128 archived, 3 STATUS stamps, charter 626 lines before and after, so rotation lost nothing."
+    },
+    {
+      "id": "F5",
+      "blocking": false,
+      "text": "The fleet reply content (inbox id, ailang#2647) was not independently re-read, only the ancestry of 48c8b60fc was confirmed."
+    }
+  ],
+  "not_checked": [
+    "fleet harness-resolved reply text and ailang#2647",
+    "inbox emptiness",
+    "step 6a crash and transcript-scan notices",
+    "full text of rows 7bm and 7bf beyond their headers",
+    "7m-d and 7av tail text"
+  ]
+}

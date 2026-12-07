@@ -1,0 +1,22 @@
+{
+ "iteration": 134, "round": 1, "judge_model": "claude-sonnet-5-5", "score": 94, "pass": true,
+ "parts": {"disposition": 28, "facts": 38, "mechanics": 19, "clarity": 9},
+ "blocking": [],
+ "notes": [
+  "Record-only/no-pick under D-168 B is correct: no new directive, no nightly, blockers unchanged, rig load/GPU busy; nothing routable skipped.",
+  "Iteration 131 filed row 7be (a harness ticket) but its log headline is tagged [ADMIN]; the 0-of-20 HARNESS count is consistent with headline tags but a strict reader could count 131 as harness work. Minor.",
+  "Fingerprint hash differs between 14:32:06 and 21:00:56 lines as well as inbox=; the record says only the visible field inbox differs, which is accurate (hash is a digest of the fields)."
+ ],
+ "remeasured": [
+  "#392: 46 comments, last 2026-11-30T05:12:31Z (matches)",
+  "#497: 2 comments, both sunholo-voight-kampff; #474: 27, all sunholo-voight-kampff (matches; no MarkEdmondson1234)",
+  "PR #435 OPEN draft updated 2026-11-12T19:05:51Z; ailang-packages #206 OPEN not draft 2026-11-21T11:14:33Z; #144 OPEN draft; PR 99999 negative control errors; observe registry: 0.1.0 only",
+  "Driver log: 14:32:06 snapshot head=beb17c4 ledger=170 open=11 directives=0 inbox=1; 21:00:56 changed line identical but inbox=0 (and its hash equals the 07:44 snapshot's)",
+  "origin/main = 0c366b93 (also latest commit); fast tier check-run success (1 run)",
+  "Ledger: valid, 170 rows; OPEN D-166, D-168..D-177 (11)",
+  "Charter 615 lines vs origin 615; 3 STATUS 2026 stamps; ITERATION 131: 0 in charter, 1 in archive; archive last line cmp-identical to origin STATUS 131; charter diff = stamps + latest-iteration line; 7be queue row present once; log diff pure append (0 deleted lines, 40 added); stamp regex matches all 3; dashboard 36 lines; index +1 row only (134)",
+  "Last 20 headlines 115-134: 20 tagged [ADMIN], 0 [HARNESS]",
+  "No auto-close wording (regex hit nothing in the diff)"
+ ],
+ "not_checked": ["Quota/GPU/load figures at 20:09Z (point-in-time)", "Skill-file cmp claims (28 copies)", "Secret scan of staged bytes", "Retro claims about iteration 133 git-timeout"]
+}

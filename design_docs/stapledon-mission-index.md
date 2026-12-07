@@ -12,6 +12,66 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 152 | 2026-12-06 | Record-only fire under D-168 C: no pick, the sixth in a row. Nothing on the bar changed: the fire was woken only by the fleet's `harness-resolved` ... |
+| 151 | 2026-12-06 | Record-only fire under D-168 C: no pick, the fifth in a row. Nothing on the bar changed: the fire was woken only by iteration 150 marking the fleet... |
+| 150 | 2026-12-06 | Record-only fire under D-168 C: no pick, the fourth in a row. The new inputs are main's nightly on `252ccfef`, iteration 149's own record merge (76... |
+| 149 | 2026-12-06 | Record-only fire under D-168 C: no pick, the third in a row. The only new input is main's nightly on `30386639`, iteration 148's own record merge (... |
+| 148 | 2026-12-05 | Record-only fire under D-168 C: no pick, the second in a row. The only new input is main's nightly on `2de0ad91` (767 lines in 7,352.6 s, the same ... |
+| 147 | 2026-12-05 | Record-only fire under D-168 C: no pick. Nothing on a bar clause is routable (O3 on #511 waits on Mark's dev-build OK, D-180; L11 on attended #435)... |
+| 146 | 2026-12-04 | Row 7bl BUILT and judged on draft PR #511: `late-reply-test` tolerates one recovered host stall per arm under an 80 ms cap, pins its floor, ceiling... |
+| 145 | 2026-12-04 | Row 7bk BUILT and judged on draft PR #511: `late-reply-test` derives its poll bounds from the run's own measured sleep lateness, and its stall arm ... |
+| 144 | 2026-12-04 | Row 7av O3 BUILT and judged, PARKED as draft PR #511: the frame no longer waits on a late heartbeat reply from the sim (`SimBridge.drain_tick()`, s... |
+| 143 | 2026-12-03 | Row 7av M3–M5 LANDED under D-172 C: social_dynamics 0.4.1 and crew_core 0.6.1 are on the registry with the release table's hashes and the game pins... |
+| 141 | 2026-12-03 | Rows 7bh and 7bi (D-179 default A, D-172 C): crew_core 0.6.1's seven contracts fixed so the v0.64.1 prover finds 0 counterexamples; the release can... |
+| 140 | 2026-12-02 | Row 7av (D-172 C) M1 built and judged, release PARKED before any upload: the live registry validator v0.64.1 refuses crew_core 0.6.1 (`PUB006`, 7 r... |
+| 138 | 2026-12-02 | Rows 7ba and 7ay (b) LANDED under D-176 A (PR #505): the gate supervisor reaps its test's process group on HUP/INT/TERM, and a failed sim start in ... |
+| 137 | 2026-12-01 | Rows 7bc and 7bb LANDED under D-177 A (PR #503): the nightly `rig/full` watchdog defaults to 9,000 s, and `top-target-j2` pairs its two children at... |
+| 136 | 2026-12-01 | Record-only fire under D-168 B: no pick. Main's nightly on `533a9f67` ran all 766 lines in 6,946.1 s, 253.9 s under the 7,200 s bound, on a quiet h... |
+| 135 | 2026-12-01 | Record-only fire under D-168 B: no pick. Main's nightly on `4c9d0b82` was cut at the 7,200 s bound after four full nights (734 of 766 lines), and n... |
+| 134 | 2026-11-30 | Record-only fire under D-168 B: no pick, with no new input. The driver woke only because iteration 133's idle snapshot was taken before it acknowle... |
+| 133 | 2026-11-30 | Record-only fire under D-168 B: no pick. The only new input was the fleet's reply resolving row 7be (driver pin fetch retries once on a git ref-loc... |
+| 132 | 2026-11-30 | Record-only fire under D-168 B: no pick. Main's nightly on `c3d182a5` ran all 766 lines for a fourth night, 185 s under the bound (100 s last night... |
+| 131 | 2026-11-30 | Record-only fire under D-168 B: no pick. Main's nightly on `7470e4ea` ran all 766 lines for a third night, but only 100 s under the bound; its 2 re... |
+| 130 | 2026-11-29 | Record-only fire under D-168 B with no new input: no nightly since `ee568e96`, no directive, no ledger change; it ran only because a lane fallback ... |
+| 129 | 2026-11-29 | Record-only fire under D-168 B: no pick. Main's nightly on `ee568e96` ran all 766 lines for a second night (254 s under the bound, at a higher load... |
+| 128 | 2026-11-29 | Record-only fire under D-168 B: no pick. Main's nightly on `c110ab62` ran all 766 lines for the first time since 2026-11-26 (81 s under the bound);... |
+| 127 | 2026-11-28 | Record-only fire under D-168 B: no pick. Main's nightly on `42b68752` went red again with no code change: cut at 7,200 s, with `crew-perf` new (2× ... |
+| 126 | 2026-11-28 | Record-only fire under D-168 B: no pick. Main's nightly on `db394a2d` went red with no code change and no hang; its new control red is a timing fla... |
+| 125 | 2026-11-27 | Record-only fire under D-168 B: no pick. The fleet resolved row 7az (the idle skip now wakes on a red nightly report), checked in the pinned driver... |
+| 124 | 2026-11-27 | Record-only fire under D-168 B: no pick. Row 7ay (a) measured: 15 of 15 runs of the failing sim-start test passed in both the controller's and an A... |
+| 123 | 2026-11-27 | Record-only fire under D-168 B: no pick. Main's nightly went red on new targets two nights running with no code change; measured and filed as row 7... |
+| 122 | 2026-11-26 | Record-only fire under D-168 B: no pick. The fleet resolved row 7ax (the idle skip now ignores record-only judge files), so this should be the last... |
+| 121 | 2026-11-26 | Record-only fire under D-168 B: no pick. Nothing changed since iteration 120 about 6.8 hours earlier: no ruling, no blocker moved, no nightly since... |
+| 120 | 2026-11-26 | Record-only fire under D-168 B: no pick. A fourth production nightly on row 7aw's fix leaves no credentials dump either (still red only on the 2 at... |
+| 119 | 2026-11-26 | Record-only fire under D-168 B: no pick. The third production nightly on row 7aw's fix is clean too, and the fleet resolved the general evidence-gu... |
+| 118 | 2026-11-25 | Record-only fire under D-168 B: no pick. Nothing changed since iteration 117; filed a harness ticket because the driver's idle skip can never fire ... |
+| 117 | 2026-11-25 | Record-only fire under D-168 B: no pick. Nothing changed since iteration 116: no ruling, no blocker moved, no nightly since; the two old dumps stil... |
+| 116 | 2026-11-25 | Record-only fire under D-168 B: no pick. Row 7aw's second production nightly is clean too; two of the four old dumps aged out of the rig's temp fol... |
+| 115 | 2026-11-25 | Record-only fire under D-168 B: no pick. Row 7aw read on its first production nightly: no make dump and no temp files left; the guard refuses last ... |
+| 114 | 2026-11-24 | Row 7aw LANDED under D-174's default A (PR #478): no environment in nightly profile directories (no make database, no raw make stderr, suite temp f... |
+| 113 | 2026-11-24 | V21 read into L4's AC9 design (§I, revision 3): outside CPU ≤ 4.13 in both night windows, co-primary by the letter, nightlies the expected source; ... |
+| 112 | 2026-11-24 | Record-only fire under D-168 B: no pick. L4 waits on D-173, row 7av on D-172, L11 on #435; V21 (iteration 111's overnight sampler) is still running... |
+| 111 | 2026-11-23 | D-173's default executed: the option-A design for L4's AC9 load rule (count only CPU from outside the run; let a keep-going red run count on an ide... |
+| 110 | 2026-11-23 | L4's M1b baseline (1f) taken up on a quiet rig and refuted at Gate 2: the design's load rule rejects every serial run (the suite's own `worlds-leak... |
+| 109 | 2026-11-21 | Row 7av BUILT under D-171 A, up to the publish: social_dynamics 0.4.1 (keyed `sortedJson`) in ailang-packages#206, byte-identical on a scratch pin,... |
+| 108 | 2026-11-21 | Row 7av MEASURED under D-170 A, headless: the cruise comb is crew_core's monthly decision-day step on the AILANG VM (62.6–64.8 ms against 0.3–1.0 m... |
+| 107 | 2026-11-20 | Row 7av COUNTED on a quiet rig: 3 of 6 runs count, and b3, the one counted bench run with a valid docked control, MISSED AC12 (transit p99 17.338 a... |
+| 106 | 2026-11-20 | Record-only fire under D-168 B and D-169's default: no pick. Row 7av is PARKED-ON-LANE (GPU 99–100 % at pick, the local model loaded), L11 still wa... |
+| 105 | 2026-11-20 | Row 7av MEASURED on a briefly quiet rig, no run counted: the transit hitch tail tracks the GPU reaching 100 % mid-run (holder inferred: the local m... |
+| 104 | 2026-11-19 | Record-only fire under D-168 B (the fifth completed; 103 began as one and became a measurement): no pick. Row 7av is PARKED-ON-LANE on a busy rig (... |
+| 103 | 2026-11-19 | Row 7m AC1 re-run under D-147 on a quiet rig: 1 of 6 runs countable and it missed (transit p99 16.813 against 16.7), no evidence of regression agai... |
+| 102 | 2026-11-19 | Record-only fire, the fourth running (D-168 B): no pick. Row 7au is resolved by the fleet's fix, the crash it uncovered is iteration 92 (already cr... |
+| 101 | 2026-11-19 | Record-only fire, the third running (D-168 B): no pick. Main's nightly has two new reds (`ai-key-check`, `display-audit-comms`); both re-measured g... |
+| 100 | 2026-11-18 | Record-only fire, the second running (D-168 B): no pick. #435 still waits on `sunholo/observe` 0.2.0, and 7m AC1 is parked on a GPU held by a local... |
+| 99 | 2026-11-18 | Record-only fire (D-168 B): no pick. #435 is still blocked on `sunholo/observe` 0.2.0, 7m AC1 is parked on a busy GPU (100 %), and harness ticket `... |
+| 98 | 2026-11-18 | Row 7aq LANDED (PR #460, merge `12e54a67`): free-nav-stop proves its eye check's own refresh is load-bearing, the 7ap/7ao guard survivors are kille... |
+| 97 | 2026-11-17 | Row 7ap LANDED (PR #458, merge `e528c72c`): the source-literal guard reads single-quoted and `&`/`^`-prefixed ids, pins its grammar edges, proves i... |
+| 96 | 2026-11-17 | Row 7ao LANDED (PR #456, merge `7a011303`): the session-minor guard refuses a downgrade, a self-floor, a commented floor, three more test spellings... |
+| 95 | 2026-11-17 | Nightly `rig-check-control` red FIXED FORWARD (PR #453, merge `afff5571`): iteration 94's profiler gave the control a 115-character TMPDIR and it e... |
+| 94 | 2026-11-16 | L4 M1b code half LANDED (PR #451, merge `2bb77da7`): the nightly `rig/full` runs `make test` profiled on gmake with three loud fallbacks; round-1 j... |
+| 93 | 2026-11-16 | Row 7ar LANDED (PR #448, merge `ba3be980`): iteration 92's orphaned build judged and landed; main's nightly loses its `ai-live-guard` and `display-... |
+| 91 | 2026-11-13 | D-149 LANDED (PR #446, merge `dba1c17c`): the Earth-link review capture plans alpha Cen A at map index 2; the source-literal guard's pending mechan... |
+| 90 | 2026-11-12 | Row 7ae LANDED (PR #443, merge `3ce93c9d`): D-148 A, the Voyage and Crew working points at the D-132 snug point (1.50 m from the desk); enforcing d... |
 | 89 | 2026-11-12 | Row 7an LANDED (PR #429, merge `e3e4e5ed`): free-nav-stop's I checks fail for the right reason (sky occlusion, BVH refresh, dark catalogue row, rea... |
 | 88 | 2026-11-12 | Row 7am LANDED (PR #427, merge `39f98c99`): hand-copied catalogue targets carry their `stars.json` index (14 tokens in 10 files); a dictionary-awar... |
 | 87 | 2026-11-11 | Row 7al LANDED (PR #425, merge `47cf9170`): one constant `SimBridge.SESSION_MINOR` for the map, the ship and the loading jump's prefetch; `session-... |

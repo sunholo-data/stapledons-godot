@@ -1,0 +1,34 @@
+{
+ "iteration": 131,
+ "judge_model": "claude-sonnet-5-5 (Agent tool)",
+ "score": 94,
+ "pass": true,
+ "parts": {"disposition": 28, "facts": 39, "mechanics": 19, "clarity": 8},
+ "blocking": [],
+ "notes": [
+  "design_docs/stapledon-mission-log.md Evaluation line and Routing evidence: EVAL_PLACEHOLDER and EVALTOK_PLACEHOLDER must be filled with this score (94, PASS) before commit (expected).",
+  "Log Measurement says the stall counter is iteration 128's /tmp/iter128_stall/stall.sh; it was reused, not independently derived. The independent recount (own awk, same rule) matches every figure, so no change to numbers; consider noting that the counter is a rule, not a trusted script.",
+  "Log Pick quotes #474 as '25 comments, all the loop's' with the last at 2026-11-30T00:18:10Z (the loop's own comment during this fire); the read happened at 00:22Z, so the count is right but the comment is this fire's own. State that, so it is not mistaken for new input.",
+  "Dashboard is mostly plain-language but still uses 'p99', row ids (7as/7at/7bc) and 'OQ1 with OQ3' without a gloss; give each open call one sentence of what choosing A changes, and spell out 'p99' as 'slowest 1 % of frames' only (already done once; drop the symbol).",
+  "Retro 4 says a new nightly report 'would have woken it anyway (7az)'; supported, no fix needed."
+ ],
+ "rechecked": [
+  "origin/main = clone HEAD = 7470e4ea; git diff ee568e96 7470e4ea: 7 files, all record files (2 evals, dashboard, index, log, archive, charter)",
+  "profile header: start_ms 1795987833472, end_ms 1795994932936 (21:30:33Z to 23:28:52Z, 7,099.5 s), rc=2, 766 lines; own stall counter: tonight 766/5/109 s (sound-test 39.9 and 39.8 s at 3.8/3.9 s CPU, script-gate-selftest 9.9, script-gate-drill 21.6, sim-bootstrap-test 8.4); controls ee568e96 766/5/110, c110ab62 766/5/110, 891c3bc0 766/5/112, db394a2d 653/23/574, 42b68752 652/17/451 - all match",
+  "probes: world-hosts-check 2.4 s at 2.92 s CPU; rig-check-control 109.0 s at 44.4 s; crewSkip 1.56 s; crewSkipUnheld 12.20 s; sim extent 1671.6 s and line sum 1753.6 s (10 lines) vs ee568e96 1652.3 and 1733.0; load 237 samples, mean 5.51, max 20.74; suite-profile ok",
+  "log: 'ui-theme-check: FAIL', 'basis-gate: FAIL (1 inline conversion(s)... control caught 3 of 3)'; 7ay targets 60/0, 58/0 (221 s), 18/0, 9/0, ai-live-guard-static ok",
+  "driver log: exactly 1 'DRIVER PIN FAILED' line, 01:17:22 local, cannot lock ref refs/remotes/origin/dev, 40f2fc8c0 vs 9882de48e, WORKING TREE at f3aa83bf; ailang clone HEAD 9882de48e, origin/dev 40f2fc8c0, 2 behind",
+  "mission-control skill resolves to ailang/.claude/skills/mission-control; 14 files all identical to origin/dev; tools/launchd/mission-control.sh, lib/pin-root.sh, mission-heartbeat.sh, scripts/mission_directives.sh, mission_decisions.sh identical to origin/dev",
+  "ledger valid 170 rows; --open lists D-166, D-168..D-177 (11)",
+  "gh: #392 45 comments last 2026-11-29T23:28:57Z; #474 25 and #450 28, authors only sunholo-voight-kampff (no MarkEdmondson1234); PR #435 OPEN draft; ailang-packages#206 OPEN, #144 OPEN draft; one check run on 7470e4ea (fast tier, success)",
+  "harness ticket driver:pin-fetch-ref-lock-race IS listed in `ailang mission ticket open --json` with the iteration 131 evidence",
+  "charter 614 -> 615, archive 775 -> 777; 3 STATUS stamps (131,130,129); ITERATION 128: charter 0 / archive 1 and the archive's last line byte-identical to the origin/main charter line; ITERATION 127: archive 1; rows 7ba/7bb/7bc plus 7as/7at/7ay carry iteration 131; 7be follows 7bd; latest-iteration line says 131; index row 131 present; dashboard 34 lines",
+  "secret scan on all 5 changed files: verdict=clean values=18 scanned=1 hits=0 control=ok"
+ ],
+ "not_rechecked": [
+  "Harness-share count over headlines 112-131 (1 of 20) and the 113 untagged claim",
+  "ioreg GPU 100 % and CPU load 19.10 at 00:22Z (time-bound, gone)",
+  "Inbox contents, controlplane notices, billing CLEAN, step 6a transcript scan, weekly sweep timing",
+  "Row-tag exactness for 7ay's older bracketed history and the 7be row text beyond its first line"
+ ]
+}

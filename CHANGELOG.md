@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+- **Row 7av M3–M5 (D-172 C): the game pins crew_core 0.6.1 and social_dynamics 0.4.1** (PR #509). social_dynamics 0.4.1 encodes each element once in `sortedJson`; crew_core 0.6.1 pins it and narrows seven contracts the registry's v0.64.1 prover refuted, with witness tests and no behaviour change. Both were published from ailang-packages #206 and #217 with the planned hashes. Replays, crew parity and the strict VM are byte-identical; the decision-day step is about 31% faster (73–85 ms per call, from 108–118). Judges: Sonnet 91, 90 and 90 PASS.
+- **D-176 A** makes the nightly stop the Godot test it was running when the watchdog fires (row 7ba): the gate supervisor in `tools/script_gate.sh` and `SG_SUP` now trap HUP, INT and TERM, kill the test's process group within 0.5 s and exit 128+signal, with signals blocked across `fork` and a re-entrancy guard; new drills `stub-outer-term` (the real `bounded()`), `sg-sup-parity` and `stub-term-unblocked`. The star-identification test now fails in seconds instead of hanging to its 600 s gate when the sim does not start (row 7ay b), guarded by the new negative gate `ship-star-identification-failstart`.
+- **D-177 A** raises the nightly `rig/full` watchdog from 7,200 s to 9,000 s (row 7bc). The `top-target-j2` profiler check now uses a bounded pairing barrier, with delayed and serial controls (row 7bb).
+
+### r1-7aw-rig-profile-secret-hygiene
+
+#### Fixed
+
+- **The evidence publisher checks for credential values before upload** (D-174, sprint R1-7AW-PROFILE-SECRETS). An optional names file extends the set of credential variables it checks. The profiler streams the make database, records the numeric query status, and removes recipe temporary files when the run exits. The nightly rig control exercises synthetic leaks and upload refusals with a stubbed `gsutil`.
+- The evidence guard scans tarballs up to three levels deep and rejects corrupt or deeper packs. The controls cover make query diagnostics on both GNU make versions and detect values under `GIT_PAT`, `X_AUTH`, and `MY_CREDENTIAL`.
+
+### r1-rig-test-speed-m1b-fix (2026-11-17)
+
+#### Fixed
+
+- **The nightly `rig-check-control` is green again** (issue #392; red on both nights since L4 M1b landed, main 2bb77da7 and c69a3bd5; sprint R1-RIG-TEST-SPEED M1b-fix). The profiler sets `TMPDIR` to its `--out` directory, which is long, and the control built its temp path under it; the 100-character budget test then exited 1 with no output in 14 ms. The control takes the caller's `TMPDIR` only when its own paths still fit, falls back to `/tmp` otherwise, and any precondition that fails prints `rig-check control: FAIL: <reason>` before exiting non-zero. `caller-poison` now carries a `TMPDIR` of at least 110 characters, so the control is tested under the profiler's condition. The case count is unchanged (26 outer, 25 nested).
+
+### r1-rig-test-speed-m1b (2026-11-16)
+
+#### Added
+
+- **The rig's nightly `make test` runs profiled** (R1-RIG-TEST-SPEED M1b, design 1d/1e; D-129 A). The make-test half of `tools/rig_check.sh` runs serially under `tools/suite_profile.sh` with gmake, the raw rows land in `<sha>.profile/` beside the log, and the log ends with the summary's top 10; `RIG_TRACE=1` adds `--trace`. Three loud fallbacks log `rig-check FALLBACK <reason>` and mark the success status: `profile-off` (`RIG_PROFILE=0`, plain make), `profile-absent` (plain make), `gmake-missing` (the profiler on the system make). The baseline runs (three comparable serial gmake runs, plus the system-make fallback run) are still owed to the controller.
+- Evaluation: Sonnet 5.5 66/100 FAIL in round 1 (blocking: a `--golden-only` run deleted the same commit's `<sha>.profile/`, so the nightly's golden half would have erased every night's rows), fixed in revision 1 with new cases `golden-keeps-profile`, `profile-trace` and `profile-red` (26 cases); round 2 88/100 PASS. The cross-vendor MiniMax M3 judge timed out without a verdict. Known gaps (non-blocking): the summary's top-10 cut and totals line, the `bounded` wrapper on the `gmake-missing` branch and the stale-profile removal are not pinned by a case; the control reads the host load through the real profiler, so it fails where `sysctl` is denied (the M1a control stubs it). One real `rig/full` of the profiled path on the Studio (mission iteration 94, sampled load median 15.9) ran over its 7,200 s watchdog with load timeouts; it showed gmake, the rows, the named failing targets and the closing summary working end to end, and it is not a baseline run.
+
+### m4-7ar-nightly-live-guard-monitor-count (2026-11-16)
+
+#### Fixed
+
+- **Main's nightly `make test` loses two of its reds** (row 7ar, issue #392; built in mission iteration 92, judged and landed in iteration 93; sprint R1-7AR-NIGHTLY-LIVE-GUARD-MONITOR-COUNT). `ai-live-guard`: the five `--entry` call sites from the universe-lab and reach merges (`mk/lab.mk` lines 62, 63 and 70, `tools/lab_probe.py`, `tools/reach_probe.py`) now clear `AI_LIVE` with `env -u AI_LIVE`; a new `ai-live-guard-static` target runs the static rules under `$(SCRIPT_GATE)` (120 s) and joins `ci-fast`, so this class fails at PR time; every guard run in the mutant loop is bounded (`tools/deadline.sh`, 60 s) and a mutant counts as caught only on rc 1 plus its rule line; a new mutant row covers the `mk/lab.mk` shape. `display-audit-monitor-controls`: the `unbound` and `stale` controls pinned 46 samples, and the crew playthrough gives 45 since #443 (D-148 A); the new `tools/monitor_control_check.sh` reads the count from the run, requires at least 10 samples and fills in the expected counts and frames.
+- Evaluation: Sonnet 5.5 90/100 PASS. The cross-vendor MiniMax M3 run timed out without a verdict; its partial readings agree with Sonnet's. Known gaps (non-blocking): no case tests exactly 10 samples (`-ge` to `-gt` survives); removing the recipe line that requires the vacuous run be refused for the samples-floor reason survives the target (only the floor drill catches it); the rule-E runs' rc-1 branch has no drill. Not in this row: the third red at `36f4ab4c`, `ui-theme-check` (a hard-coded colour override in `ui/survey_map_layer.gd` from the attended telescope merge, #438), is handed to its owner.
+
+### m4-d149-earth-link-alpha-index (2026-11-13)
+
+#### Fixed
+
+- **The Earth-link review capture plans alpha Cen A at its real map index** (D-149, Mark's ruling of 2026-11-12; mission iteration 91, sprint R1-D149-EARTH-LINK-ALPHA). `tools/earth_link_capture.gd`'s `ALPHA` target moves from index 1 to 2, so the `a_outbound` map frame of `make capture-earth-link` shows `CNS5:3627  ·  4.32 ly`, as the live map does; its title and the other frames are unchanged. The source-literal guard in `make replay-map-index` (`ci-fast`, `make test`) loses its `SOURCE_PENDING` mechanism: every wrong hand-written `{index, id}` pair now fails, and a new positive control names the fixed pair.
+- Evaluations: Sonnet 5.5 93/100, MiniMax M3 88/100 (cross-vendor). Known gaps (non-blocking): weakening the guard's own `assertEqual(bad, [])` (for example to `assertEqual(bad, bad)`) stays green even with a wrong pair present, because nothing tests the assertion itself (controller reproduced); the new positive control pins line 16, so a harmless line shift fails it loudly. Follow-ups in the charter's iteration-91 backlog line.
+
 ### m4-7an-free-nav-stop-guard-edges (2026-11-12)
 
 #### Added
@@ -13,7 +51,7 @@
 
 #### Added
 
-- **Hand-written catalogue targets are checked at their PR** (7am, sprint R1-7AM-ALPHA-INDEX). `make replay-map-index` (already in `ci-fast` and `make test`) now also scans tracked `*.gd` and `*.py` sources for hand-written `"index"`/`"id"` pairs. The scan is dictionary-aware and takes either key order, with `\"`, `\\` and `\uXXXX` decoding in id literals; any other escape fails by name. A new wrong pair fails at its PR. `tools/earth_link_capture.gd` stays at index 1 as the guard's one pending entry until Mark answers OQ1. The `ci-fast: replay-map-index` edge joins `SG_PREREQS` (pin 5), so dropping the edge fails `script-gate-lint` by name.
+- **Hand-written catalogue targets are checked at their PR** (7am, sprint R1-7AM-ALPHA-INDEX). `make replay-map-index` (already in `ci-fast` and `make test`) now also scans tracked `*.gd` and `*.py` sources for hand-written `"index"`/`"id"` pairs. The scan is dictionary-aware and takes either key order, with `\"`, `\\` and `\uXXXX` decoding in id literals; any other escape fails by name. A new wrong pair fails at its PR. `tools/earth_link_capture.gd` stays at index 1 as the guard's one pending entry until Mark answers OQ1. (D-149, iteration 91: moved to 2, and the pending mechanism removed.) The `ci-fast: replay-map-index` edge joins `SG_PREREQS` (pin 5), so dropping the edge fails `script-gate-lint` by name.
 
 #### Fixed
 

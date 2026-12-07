@@ -1,0 +1,303 @@
+{
+  "id": "R1-7AV-PUBLISH-PIN",
+  "iteration": 143,
+  "status": "completed",
+  "revision": 2,
+  "design_doc": "design_docs/planned/r1/m4-7av-publish-and-pin.md",
+  "sprint_plan": "design_docs/planned/r1/m4-7av-publish-and-pin-sprint.md",
+  "velocity": {
+    "estimated_minutes": 505,
+    "slot_minutes": 240,
+    "contingency_minutes": 15
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": "sunholo/crew_core",
+      "action": "contribute",
+      "reason": "Rebuild the revised crew contribution against the exact social candidate. V24–V26."
+    },
+    {
+      "milestone": "M2",
+      "package": "sunholo/crew_core and sunholo/social_dynamics",
+      "action": "depend",
+      "reason": "Reconstruct and evaluate the approved trees and both pin sets. V24, V29 and V32."
+    },
+    {
+      "milestone": "M3",
+      "package": "sunholo/social_dynamics",
+      "action": "contribute",
+      "reason": "Land and publish #206's keyed sort after the paired gate. V24 and V29."
+    },
+    {
+      "milestone": "M4",
+      "package": "sunholo/crew_core",
+      "action": "contribute",
+      "reason": "Land the reviewed crew tree with the live social dependency and publish it. V26, V29 and V37."
+    },
+    {
+      "milestone": "M5",
+      "package": "sunholo/crew_core and sunholo/social_dynamics",
+      "action": "depend",
+      "reason": "Pin both verified releases by exact registry identity. V32 and V37."
+    }
+  ],
+  "baseline": {
+    "commit": "d1c9f147",
+    "environment": "Read-only iteration 141 rehearsal at /Users/voightkampff/scratch_i141 on branch sprint/r1-7bh-crew-contracts-iter141. Approved design HEAD fe286243. Package main f16eec7, #206 at 2935883, #207 at 3f44661. A v0.56.1 (05c860a), SHA-256 a0e4ba8b381c28c643b68ed3c8618f9483a775280ce7b55f44b81c66bf15cb83. V v0.64.1 (f43d12e), SHA-256 67c2d9b602f8bc73358a69b1d02b56c32800fd4bf7610d2a960f59001949488b. RC v1.0.0-rc.3-36-ga177cb6fd1 for the accessor probe. Separate private cache homes. Outside-sandbox reruns used at most two heavy targets on a 16-core host at load 9–37. Appendix C release evidence remains pending.",
+    "gates": [
+      {
+        "label": "DESIGN BASELINE",
+        "verification_rows": [
+          "V2",
+          "V6",
+          "V24"
+        ],
+        "command": "probe_at",
+        "output": "Eight positive arms match the exact bytes [0, 0, 7, -2, 0, 0, 0]. Four wrong-alias arms return 1 with IMP010."
+      },
+      {
+        "label": "DESIGN BASELINE",
+        "verification_rows": [
+          "V25",
+          "V26",
+          "V34"
+        ],
+        "command": "Clean crew archive and #207 hunk comparison, design reconstruction and A witness-only run",
+        "output": "Twelve paths, 77 additions and 22 deletions. The exact ruleSource hunk and design source reconstruction match. Seven final witnesses pass with ordered integer yield amounts."
+      },
+      {
+        "label": "DESIGN BASELINE",
+        "verification_rows": [
+          "V14",
+          "V29"
+        ],
+        "command": "Social A test/check/inline/quality and both A/V dry runs",
+        "output": "146 passing, 18 files, inline 8 passing and 5 existing skips. Dry-run rc 0 on both clients with the release table's full content, interface and tarball hashes."
+      },
+      {
+        "label": "DESIGN BASELINE",
+        "verification_rows": [
+          "V28",
+          "V29",
+          "V31",
+          "C1",
+          "C2",
+          "C3",
+          "C4"
+        ],
+        "command": "Crew A test/check and names comparison, A and V publish --dry-run",
+        "output": "231 passing, 28 files checked. Old crew 224 passing with no names lost and exactly seven additions. Crew suite 12–13 min, V dry run about 10 min, A dry run about 13 min. Both dry runs rc 0, zero refutations and all three hashes match."
+      },
+      {
+        "label": "DESIGN BASELINE",
+        "verification_rows": [
+          "V27",
+          "V28",
+          "V30"
+        ],
+        "command": "Crew verify --package . --json and Appendix A helper_drill",
+        "output": "Standalone verifier JSON complete with zero counterexamples even at rc 1. V has two bounded verifications, four inconclusive and one skipped among the revised functions. A skips all seven. Both helper controls return 0 and both mutations return 1."
+      },
+      {
+        "label": "DESIGN BASELINE",
+        "verification_rows": [
+          "V22",
+          "V32",
+          "V36"
+        ],
+        "command": "Scratch locks, lock --check, lock_row and lock_header",
+        "output": "Scratch crew and game locks generated with A. Only two game rows change. Pinned header checks pass on the real lock and fail on both mutations."
+      },
+      {
+        "label": "DESIGN BASELINE",
+        "verification_rows": [
+          "V32",
+          "V33",
+          "C5"
+        ],
+        "command": "Old and new strict, parity, replay and crew-parity, plus both substituted-cache arms",
+        "output": "All eight controller positives return 0. Crossing digest matches, parity is identical, 12 replays are byte-identical and six crew recordings agree. Per pin replay about 10 min, strict about 11 min, parity about 4 min and crew-parity about 2 min. All eight final cache controls return 2 with the full digest pairs."
+      },
+      {
+        "label": "DESIGN BASELINE",
+        "verification_rows": [
+          "V35",
+          "V37",
+          "V38",
+          "V39",
+          "V40",
+          "C6"
+        ],
+        "command": "Saved validator and registry replies, network overlap logs, networked negative and wait_run_id drill",
+        "output": ".validator is v0.64.1. Version and hash selectors pass their controls. Networked logs lack PUB023. The substituted crew cache returns 2 with expected hashes despite network access. The CI poll handles immediate, delayed and absent runs."
+      },
+      {
+        "label": "DESIGN BASELINE",
+        "verification_rows": [
+          "V8"
+        ],
+        "command": "Historical iteration 108 and 109 decision-day timing",
+        "output": "62.6–64.8 ms in 108, 43.5–45.1 ms with the keyed sort in 109 and 64.8–66.5 ms in 109's paired old arm. N7 supplies the live-pin sample."
+      }
+    ]
+  },
+  "features": [
+    {
+      "id": "M1",
+      "name": "Prepare release candidates and scratch evidence",
+      "owner": "executor",
+      "status": "passed",
+      "dependencies": [],
+      "estimate": {
+        "minutes": 75
+      },
+      "acceptance_criteria": [
+        "AC1",
+        "AC2",
+        "AC3",
+        "AC4",
+        "AC5",
+        "AC11",
+        "AC12"
+      ],
+      "commands": [
+        "AC1: Appendix A probe_at on A and the V2 RC in both engines, with four wrong-alias IMP010 controls.",
+        "Scratch setup: archive #206 at 2935883, rebuild crew from f16eec7 with the iteration-140 M1 delta, the seven exact contract and test edits, and #207's ruleSource hunk. Use Appendix A A lock for old crew in oldhome, then candidate crew and game in dependency order. Run A lock --check in scratch game and check both release lock headers, exact lock_row values and the other six game rows.",
+        "AC2/AC3: package_gate \"$W/social\" \"$W/home\" \"$W/social-gate\" 0.4.1 && package_gate \"$W/crew\" \"$W/home\" \"$W/crew-gate\" 0.6.1 (ordered A test, check, social inline, quality, release checks, A dry run and V dry run)",
+        "AC2/AC3: gate_logs \"$W/social-gate\" 146 18 0.4.1 && gate_logs \"$W/crew-gate\" 231 28 0.6.1. Check nonempty release stanzas, kind fix, quality sections, smoke, no gates and social inline rc/counts",
+        "AC2: (cd \"$W/ccold\" && HOME=\"$W/oldhome\" run_logged \"$W/crew-old-test.log\" 1800 \"$A\" test --package .) && check_crew_names \"$W/crew-old-test.log\" \"$W/crew-gate/test.log\" \"$W/crew-names\"",
+        "AC4: release_pair_logs \"$W/social-gate\" \"$W/crew-gate\" checks both dry-run logs for each package against the full release table. Save v2 separately by producing binary.",
+        "AC5: (cd \"$W/game-base\" && determinism_base \"$W/oldhome\" base) && (cd \"$W/game\" && determinism \"$W/home\" \"$W/bad-crew\" \"$W/bad-social\" scratch). Require eight positive rc 0 runs and eight candidate cache controls at rc 2 with both full hashes.",
+        "AC11: Compare crew to the clean f16eec7 archive and deliver full cumulative copies of all twelve changed files under .snap/M1/packages/crew-core/. Confirm the two-file scratch game pin delta.",
+        "AC12: bounded (cd \"$W/crew\" && HOME=\"$W/home\" \"$V\" verify --package . --json). Save JSON, stderr and rc. Check jq -e '.counterexample == 0' and each of the seven changed functions, A quality and the named witnesses. Run helper_drill \"$W/social-gate\" \"$W/helper-drill\" in Bash with errexit and pipefail off."
+      ],
+      "notes": "The controller creates /Users/voightkampff/scratch_i141/exec141 and passes it with --add-dir. R at /Users/voightkampff/dev/sunholo-data/ailang-packages-iter139 stays read-only. Write within the clone and exec141 only. Keep the regenerated crew and game locks, private homes, exact candidate trees and raw logs there. No network, Git writes or publish. Label sandbox-affected results UNINFORMATIVE UNDER SANDBOX. Run heavy targets at most two at a time, write each command's rc to a file, and reap all jobs before ending the turn.",
+      "evidence": "executor codex gpt-6.2-sol (capped at 75 min, rc 143 after the candidate arm and the 8 negatives; the base arm was cut at its first target and is covered by controller C4/C5); tree = design_docs/reports/7av-iter141/crew-0.6.1-tree.sha256"
+    },
+    {
+      "id": "M2",
+      "name": "Judge the exact release candidates",
+      "owner": "evaluator",
+      "status": "passed",
+      "dependencies": [
+        "M1"
+      ],
+      "estimate": {
+        "minutes": 65
+      },
+      "acceptance_criteria": [
+        "AC1",
+        "AC2",
+        "AC3",
+        "AC4",
+        "AC5",
+        "AC6",
+        "AC11",
+        "AC12"
+      ],
+      "commands": [
+        "Before the judge, the controller reruns M1 gates outside the sandbox on the reconstructed exact handoff. Preserve a separate 65-minute allowance and all raw evidence.",
+        "AC1: probe_at in independent evaluator scratch.",
+        "AC2/AC3: package_gate \"$W/social\" \"$W/home\" \"$W/social-gate\" 0.4.1 && package_gate \"$W/crew\" \"$W/home\" \"$W/crew-gate\" 0.6.1 (ordered A test, check, social inline, quality, release checks, A dry run and V dry run)",
+        "AC2/AC3: gate_logs \"$W/social-gate\" 146 18 0.4.1 && gate_logs \"$W/crew-gate\" 231 28 0.6.1. Check nonempty release stanzas, kind fix, quality sections, smoke, no gates and social inline rc/counts",
+        "AC2: (cd \"$W/ccold\" && HOME=\"$W/oldhome\" run_logged \"$W/crew-old-test.log\" 1800 \"$A\" test --package .) && check_crew_names \"$W/crew-old-test.log\" \"$W/crew-gate/test.log\" \"$W/crew-names\"",
+        "AC4: release_pair_logs \"$W/social-gate\" \"$W/crew-gate\" checks both dry-run logs for each package against the full release table. Save v2 separately by producing binary.",
+        "AC5: (cd \"$W/game-base\" && determinism_base \"$W/oldhome\" base) && (cd \"$W/game\" && determinism \"$W/home\" \"$W/bad-crew\" \"$W/bad-social\" scratch). Require eight positive rc 0 runs and eight candidate cache controls at rc 2 with both full hashes.",
+        "AC6: jq -e --arg family \"$EXECUTOR_FAMILY\" '($family | length > 0) and (.score | type == \"number\") and (.family | type == \"string\" and length > 0) and .score >= 70 and .verdict == \"PASS\" and .family != $family' \"$W/judgment.json\"",
+        "AC11: Independently compare every evaluated crew source/lock file to .snap/M1 and confirm the scratch game pin-only delta.",
+        "AC12: bounded (cd \"$W/crew\" && HOME=\"$W/home\" \"$V\" verify --package . --json). Save JSON, stderr and rc. Check jq -e '.counterexample == 0' and each of the seven changed functions, A quality and the named witnesses. Run helper_drill \"$W/social-gate\" \"$W/helper-drill\" in Bash with errexit and pipefail off."
+      ],
+      "notes": "Reconstruct exact inputs and replay all gates in evaluator-owned scratch. Record the different evaluator family, evaluated refs, digests and raw logs. Require recorded PASS ≥ 70 before either upload. Failed, skipped or missing determinism blocks release. Offline overlap needs network qualification. The expected slot stop is after M2 with nothing published.",
+      "evidence": "Sonnet (Agent tool) 91 PASS, .ailang/state/evaluations/eval_R1-7AV-PUBLISH-PIN_round_1_sonnet_iter141.json"
+    },
+    {
+      "id": "M3",
+      "name": "Merge #206 and publish social_dynamics 0.4.1",
+      "owner": "controller",
+      "status": "passed",
+      "dependencies": [
+        "M2"
+      ],
+      "estimate": {
+        "minutes": 65
+      },
+      "acceptance_criteria": [
+        "AC3",
+        "AC4",
+        "AC6",
+        "AC7",
+        "AC11"
+      ],
+      "commands": [
+        "N1/N2: gh pr view for #206 and #207 at approved heads, check applicable #206 checks. Run pkg versions, version_free and validator_version. On the evaluated game copy with crew bytes substituted, run N2's networked bound 300 make strict, capture expected rc 2 and require the exact V39 full digest pair.",
+        "AC6: Check recorded judgment, gh pr merge 206 --match-head-commit, merge-base --is-ancestor and tree_eq from SD_HEAD through SD_MERGE to origin/main. Record CC_PREFLIGHT with the evaluated twelve-file crew patch and scratch lock.",
+        "AC11: git -C \"$PKG_CLONE\" diff --name-only \"$CC_BASE\" \"$CC_PREFLIGHT\" equals the twelve design paths. Require exact evaluated source and lock.",
+        "AC3/AC4: package_gate on SD_MERGE and CC_PREFLIGHT archives with only exact social seeded in preflight crew HOME, then release_pair_logs and require_overlap_log. Save the ref pair and the two V dry-run rc 0 values. Any PUB023 on a networked gate log stops release.",
+        "N3: Refresh main and verify both subtrees. Immediately before upload require version_free for both target versions and validator_version \"$W/validator-before-social.json\". Use only V publish --key-file on the gated social archive.",
+        "AC7/N4: registry_show social_dynamics 0.4.1 \"$SD_CONTENT\" \"$SD_INTERFACE\" \"$SD_TARBALL\". Save full identity and timestamp before crew live lock."
+      ],
+      "notes": "Begin the release sequence when there is time for paired preflight, both publications, pinning and CI. A failed or missing gate before the first upload stops the release. Read registry state before responding to an ambiguous upload or stale index.",
+      "evidence": "PASSED iteration 142 (reboot orphan, adopted and verified by iteration 143): #206 merged a9c9d2f9 at 10:29:04Z; social_dynamics 0.4.1 published and verified 10:55:36Z with the release table's hashes; round-2 judge Sonnet 90 PASS (eval_R1-7AV-PUBLISH-PIN_round_2_sonnet_iter142.json)."
+    },
+    {
+      "id": "M4",
+      "name": "Land and publish crew_core 0.6.1",
+      "owner": "controller",
+      "status": "passed",
+      "dependencies": [
+        "M3"
+      ],
+      "estimate": {
+        "minutes": 115
+      },
+      "acceptance_criteria": [
+        "AC3",
+        "AC4",
+        "AC6",
+        "AC7",
+        "AC11"
+      ],
+      "commands": [
+        "AC7/N5: After N4 social verification, fetch main and verify both subtrees. Run A lock in the crew branch with fresh crew-live HOME. Run lock_row on social 0.4.1, cmp_lock against $W/crew/ailang.lock and lock_header on both locks. Keep the timestamped lock log.",
+        "AC3/AC4: Require branch package_gate, gate_logs with 231/28, identity on dry.log and dry-v.log, and require_overlap_log. Amend the preflight commit with the live lock only.",
+        "AC11: git -C \"$PKG_CLONE\" diff --name-only \"$CC_BASE\" \"$CC_HEAD\" yields exactly the twelve approved crew paths.",
+        "AC6: Open crew PR, credit #207, observe exact-head checks or zero-check rollup. Merge with --match-head-commit, prove merge ancestry and tree_eq between CC_HEAD, CC_MERGE and origin/main.",
+        "AC3/AC4: package_gate for the archived SD_MERGE and CC_MERGE trees using the verified live dependency for crew. Run release_pair_logs and require_overlap_log, record exact paired refs and both V dry-run rc 0 values. Any PUB023 on a networked gate log stops release.",
+        "N5: Refresh both main subtrees and require version_free crew_core 0.6.1 and validator_version \"$W/validator-before-crew.json\" immediately before V publish --key-file on the gated crew archive.",
+        "AC7/N4: registry_show crew_core 0.6.1 \"$CC_CONTENT\" \"$CC_INTERFACE\" \"$CC_TARBALL\". Then verify #207 is still OPEN at the approved head and gh pr close 207 with the crew release PR link."
+      ],
+      "notes": "Social registry verification precedes crew live lock. Only the lock may differ from the crew preflight commit. Crew registry verification precedes the game pin.",
+      "evidence": "PASSED iteration 143: ailang-packages #217 (crew 0.6.1 + crew-lab lock, judged deviation) merged b3d679b3 on green Crew CLI lab; final paired gates on merged trees green (social 146/18, crew 231/28, A and V dry runs = table); crew_core 0.6.1 published 14:59:03Z and verified 14:59:04Z (full hashes); #207 closed as superseded; package main crew-lab push run success."
+    },
+    {
+      "id": "M5",
+      "name": "Pin the game, prove determinism and record timing",
+      "owner": "controller",
+      "status": "passed",
+      "dependencies": [
+        "M4"
+      ],
+      "estimate": {
+        "minutes": 100
+      },
+      "acceptance_criteria": [
+        "AC8",
+        "AC9",
+        "AC10",
+        "AC11"
+      ],
+      "commands": [
+        "AC8/N6: A lock from sim in game-live HOME, lock_row for social and crew, cmp_lock against \"$W/game/sim/ailang.lock\", both lock_header checks and the six other base rows. Commit pins and lock before make deps, then test \"$(cat \"$W/deps.rc\")\" = 0.",
+        "AC11: git -C \"$GAME_CLONE\" diff --name-only \"$GAME_BASE\" \"$GAME_HEAD\" yields only sim/ailang.lock and sim/ailang.toml.",
+        "AC9: (cd \"$GAME_CLONE\" && determinism \"$W/game-live\" \"$W/live-bad-crew\" \"$W/live-bad-social\" live). Run local make ci-fast with A and test \"$(cat \"$W/ci-fast.rc\")\" = 0.",
+        "AC10/N7: Before opening the game PR, verify the iteration-108 bundle SHA-256 and two fixture paths. Run Appendix B reply_check and decision_series. Keep the three serial old/new pairs, load, control and decision per-call timings, deltas and full V8 comparison.",
+        "AC9/N6: gh pr checks \"$GAME_PR\" --repo sunholo-data/stapledons-godot. wait_run_id \"$GAME_HEAD\" pull_request before merge and wait_run_id \"$GAME_MERGE\" push after merge. gh run view plus jq -e on exact headSha, completed status and success. Watch the merge run and roll back if it stays absent or fails.",
+        "N8: Controller sends the Appendix D report via A messages send to user from stapledons_godot using the GCP message store and records the receipt."
+      ],
+      "notes": "Run N7 within N6 before its PR. Keep original goldens. Record package, registry and lock provenance, the independent judgment, timing and exact-head CI evidence. File the M4.6 AC12 GPU re-bench separately.",
+      "evidence": "PASSED iteration 143: game PR #509 (sim/ailang.toml + sim/ailang.lock) head 1fa82674, merge 00fe7a48; live lock = judged M1 lock; make deps, strict, parity, replay 12/12, crew-parity rc 0; 8 negatives rc 2; ci-fast rc 0 (default SCRATCH; design's absolute SCRATCH fails stellar-protocol-test, row 7bj); reply identity 640 lines dd62855c; decision-day 108-118 -> 73-85 ms/call (~31%); PR and merge fast tier success; round-3 judge Sonnet 90 PASS (eval_R1-7AV-PUBLISH-PIN_round_3_sonnet_iter143.json); N8 report inbox_1796313830166_48212b48."
+    }
+  ],
+  "notes": "D-172 C and D-179 default A govern revision 2. Live order is N1, N2, N3, N4 social, N5 with N4 crew, N6 with N7 before its PR, then N8. Plan 205 minutes for M1, controller reruns and M2, and reserve 20 minutes for the record before the approximately 240-minute slot ends. Park after M2 with neither release published. M3–M5 add an estimated 280 minutes including CI. Stop on any failed gate before first upload. Before each upload require a fresh N2 validator check and both V dry runs rc 0 for the same approved pair. Preserve immutable versions and the old game pins after a post-publish failure, or revert both pins and the lock through fast-tier CI if merged. Corrections use 0.4.2 or 0.6.2 as applicable with renewed review and verification. Iteration 140: M1 built under the old scope and judged 88/100 PASS, then parked on PUB006 before any upload."
+}

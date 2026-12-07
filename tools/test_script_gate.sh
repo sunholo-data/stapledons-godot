@@ -58,6 +58,36 @@ sleep 1
 if ! pgrep -f "^sleep $c\$" > /dev/null 2>&1; then echo "test-script-gate: FAIL stub-orphan-child: control (sleep $c) not visible to pgrep"; bad=$((bad + 1)); fi
 kill "$ctl" 2>/dev/null; pkill -f "^sleep $c\$" 2>/dev/null; wait "$ctl" 2>/dev/null
 if pgrep -f "^sleep $o\$" > /dev/null 2>&1; then echo "test-script-gate: FAIL stub-orphan-child: a sleep $o survived the group kill"; pkill -f "^sleep $o\$" 2>/dev/null; bad=$((bad + 1)); fi
+# 7ba: exercise rig_check.sh's actual outer deadline without running its top-level commands.
+# bounded() TERMs the wrapper's group, then KILLs it after 2 s. The TERM-ignoring sleep
+# is in the supervisor's child group and must be KILLed by the supervisor before then.
+# The ready marker proves the gated command reached the sleep before judging its survival.
+# Retry a missing marker with a fresh sleep duration, up to three attempts.
+# The earlier orphan control proves that pgrep can see a sleep with this command pattern.
+eval "$(sed -n '/^bounded() {$/,/^}$/p' "${RIG_CHECK_SH:-tools/rig_check.sh}")"
+n=$((n + 1)) a=0 v=slow
+while [ "$a" -lt 3 ] && [ "$v" = slow ]; do
+  a=$((a + 1)) r=$((800000 + ($$ + a * 37) % 100000)) t0=$(date +%s); rm -f "$tmp/s19.ready"
+  bounded 2 sh "$gate" stub-outer-term "$tmp/s19.log" 60 "$S" -- sh -c "trap '' TERM; : > '$tmp/s19.ready'; exec sleep $r" > /dev/null 2>&1
+  brc=$? secs=$(($(date +%s) - t0))
+  if [ ! -e "$tmp/s19.ready" ]; then pkill -KILL -f "^sleep $r\$" 2>/dev/null; echo "test-script-gate: stub-outer-term attempt $a of 3: no ready marker (bounded rc $brc in $secs s)"
+  elif pgrep -f "^sleep $r\$" > /dev/null 2>&1; then v=survived; pkill -KILL -f "^sleep $r\$" 2>/dev/null
+  elif [ "$brc" != 124 ] || [ "$secs" -gt 8 ]; then v=rc
+  else v=ok; fi
+done
+case $v in
+  ok) echo "test-script-gate: ok   stub-outer-term (bounded rc 124 in $secs s; ready marker seen, sleep $r gone; attempt $a)" ;;
+  slow) echo "test-script-gate: FAIL stub-outer-term: environment too slow to drill (no ready marker in 3 attempts)"; bad=$((bad + 1)) ;;
+  survived) echo "test-script-gate: FAIL stub-outer-term: a sleep $r survived bounded's TERM+KILL (bounded rc $brc in $secs s)"; bad=$((bad + 1)) ;;
+  *) echo "test-script-gate: FAIL stub-outer-term: bounded rc $brc in $secs s, want 124 within 8 s"; bad=$((bad + 1)) ;;
+esac
+n=$((n + 1))
+gate_sup=$(sed -n "s/^perl -e '\(.*\)' .*/\1/p" "$gate")
+make_sup=$(sed -n "s/^SG_SUP = perl -e '\(.*\)'$/\1/p" mk/script-gates.mk | sed 's/[$][$]/$/g')
+if [ -n "$gate_sup" ] && [ "$gate_sup" = "$make_sup" ]; then echo "test-script-gate: ok   sg-sup-parity"
+else echo "test-script-gate: FAIL sg-sup-parity: script_gate.sh and SG_SUP differ"; bad=$((bad + 1)); fi
+# The gated command must inherit the original signal mask across exec.
+case_ stub-term-unblocked 1 10 'rc 143, want 0' sh "$gate" stub-term-unblocked "$tmp/s20.log" 5 "$S" -- sh -c 'kill -TERM $$; echo "drill: 1 passed, 0 failures"'
 stub=$n
 if [ "${1:-}" = --godot ]; then
   G=${GODOT:-godot}

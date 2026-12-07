@@ -14,13 +14,14 @@ SG_LINT = SCRIPT_GATE_BASELINE_ROWS=$(SCRIPT_GATE_BASELINE_ROWS) sh $(SG_TOOLS)/
 # Gates whose test needs fetched assets keep the target that fetches them (B3; iteration 70 judge survivor:
 # constellation-test without starmap-assets was red in a fresh clone, unseen). Checked in make -p by script-gate-lint.
 # B4: ship-console-test reads build/ship-baseline (make ship-baseline); without it the test is red in a fresh clone.
-SG_PREREQS := constellation-test:starmap-assets planets-test:planet-assets planet-textures-check:planet-assets ship-console-test:ship-baseline ci-fast:replay-map-index
+# 7ap: the 7ah/7al guard targets keep their ci-fast edges (a dropped edge leaves the fast tier green).
+SG_PREREQS := constellation-test:starmap-assets planets-test:planet-assets planet-textures-check:planet-assets ship-console-test:ship-baseline ci-fast:replay-map-index ci-fast:similar-main-guard ci-fast:similar-guard-controls ci-fast:session-minor-guard ci-fast:session-minor-guard-controls
 # Pairs in SG_PREREQS, distinct (B4; iteration 71 judge survivor: dropping a pair passed, because the negative control
 # and the real check both read the list). script-gate-lint fails on any mismatch; the pin moves with the pairs, and only up.
-SG_PREREQS_PAIRS := 5
+SG_PREREQS_PAIRS := 9
 # Outer deadline for the self-tests (round-2 amendment A2): the same process-group supervisor as tools/script_gate.sh,
-# so a broken helper cannot hang make test. Usage: $(SG_SUP) SECS command...
-SG_SUP = perl -e 'use POSIX ":sys_wait_h"; my $$secs = shift; my $$pid = fork; die "fork: $$!" unless defined $$pid; if ($$pid == 0) { setpgrp(0, 0); exec @ARGV or exit 127; } my $$end = time + $$secs; my $$st; while (1) { my $$r = waitpid($$pid, WNOHANG); if ($$r == $$pid) { $$st = $$?; last } if (time >= $$end) { kill "TERM", -$$pid; my $$g = time + 2; while (time < $$g) { last if waitpid($$pid, WNOHANG) == $$pid; select(undef, undef, undef, 0.1) } kill "KILL", -$$pid; waitpid($$pid, 0); kill "KILL", -$$pid; exit 142 } select(undef, undef, undef, 0.1) } exit($$st & 127 ? 128 + ($$st & 127) : $$st >> 8)'
+# It also reaps the child group on HUP, INT or TERM. Usage: $(SG_SUP) SECS command...
+SG_SUP = perl -e 'use POSIX qw(:sys_wait_h :signal_h); use Time::HiRes (); my $$secs = shift; my ($$pid, $$busy); sub reap { $$busy = 1; my $$g = Time::HiRes::time() + shift; kill "TERM", -$$pid; while (Time::HiRes::time() < $$g) { last if waitpid($$pid, WNOHANG) == $$pid; select(undef, undef, undef, 0.05) } kill "KILL", -$$pid; waitpid($$pid, 0); kill "KILL", -$$pid } my %sn = (HUP => 1, INT => 2, TERM => 15); for my $$s (keys %sn) { $$SIG{$$s} = sub { return if $$busy; reap(0.5) if $$pid; exit 128 + $$sn{$$s} } } my ($$set, $$old) = (POSIX::SigSet->new(SIGHUP, SIGINT, SIGTERM), POSIX::SigSet->new); sigprocmask(SIG_BLOCK, $$set, $$old); $$pid = fork; die "fork: $$!" unless defined $$pid; if ($$pid == 0) { setpgrp(0, 0); sigprocmask(SIG_SETMASK, $$old); exec @ARGV or exit 127; } setpgrp($$pid, $$pid); sigprocmask(SIG_SETMASK, $$old); my $$end = time + $$secs; my $$st; while (1) { my $$r = waitpid($$pid, WNOHANG); if ($$r == $$pid) { $$st = $$?; last } if (time >= $$end) { reap(2); exit 142 } select(undef, undef, undef, 0.1) } exit($$st & 127 ? 128 + ($$st & 127) : $$st >> 8)'
 
 .PHONY: script-gate-lint script-gate-selftest script-gate-drill script-gate-inventory
 test: script-gate-lint script-gate-selftest script-gate-drill
@@ -51,6 +52,11 @@ script-gate-lint: ## row 7x ratchet: every --script gate runs through $(SCRIPT_G
 	    || ! grep -q '^script-gate-prereqs: constellation-test lost its prerequisite starmap-assets ' $(SCRATCH)/script-gate/prereqs-negative.log \
 	    || ! grep -q '^script-gate-prereqs: missing-target has no rule' $(SCRATCH)/script-gate/prereqs-negative.log; then \
 	    cat $(SCRATCH)/script-gate/prereqs-negative.log; echo "script-gate-lint: FAIL the prerequisite control (constellation-test without starmap-assets) was not refused by name"; exit 1; fi
+	@# 7aq (iteration-97 fold-in m33): two rule stanzas for one target read first-match-wins; awk's !seen pins it.
+	@if sh $(SG_TOOLS)/script_gate_prereqs.sh $(SG_FIX)/prereq_dupe.mk.txt dupe:wanted-prereq > $(SCRATCH)/script-gate/prereqs-dupe.log 2>&1; then \
+	    cat $(SCRATCH)/script-gate/prereqs-dupe.log; echo "script-gate-lint: FAIL the duplicate-rule control passed (first-match-wins is unpinned)"; exit 1; \
+	  elif ! grep -q '^script-gate-prereqs: dupe lost its prerequisite wanted-prereq (dupe:: nothing-here)$$' $(SCRATCH)/script-gate/prereqs-dupe.log; then \
+	    cat $(SCRATCH)/script-gate/prereqs-dupe.log; echo "script-gate-lint: FAIL the duplicate-rule control named the wrong stanza"; exit 1; fi
 	@test "$(words $(SG_PREREQS))" = "$(SG_PREREQS_PAIRS)" && test "$(words $(sort $(SG_PREREQS)))" = "$(SG_PREREQS_PAIRS)" \
 	  || { echo "script-gate-lint: SG_PREREQS holds $(words $(SG_PREREQS)) pairs ($(words $(sort $(SG_PREREQS))) distinct) but SG_PREREQS_PAIRS is $(SG_PREREQS_PAIRS): the pin moves with the pairs, and only up"; exit 1; }
 	@sh $(SG_TOOLS)/script_gate_prereqs.sh Makefile $(SG_PREREQS)
