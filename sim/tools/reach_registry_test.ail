@@ -1,0 +1,202 @@
+module stapledons/sim/tools/reach_registry_test
+-- R3-REACH RE1a1: named pure checks for sim/tools/reach_registry.ail (strict VM = interpreter).
+import ./reach_registry (
+  Quality, LeafEntry, BuiltRegistry,
+  recordBytes, leafSizeLy, leafCoord,
+  flagDestination, flagRuweFail, flagParallaxFail, flagNoColour,
+  qualityFlags, parseTable1cQuality, buildLeafIndex, gaiaIdHiLo,
+  encodeColumns, buildFromInputs, sidecarJson
+)
+import ./catalogue (Row)
+import ./truth (Truth, index)
+import ./companions (Link)
+import std/array as A
+import std/bytes (slice, length as byteLength)
+import std/list (map, filter, length as size, nth_or)
+import std/math (floatToInt)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, join, repeat, length as slen, contains)
+
+pure func failedChecks(checks: [(string, bool)]) -> [string] =
+  map(\c. match c { (n, _) => n }, filter(\c. match c { (_, ok) => !ok }, checks))
+
+pure func verdictOf(tag: string, bad: [string]) -> string =
+  match bad { [] => concat([tag, "-ok"]), _ => concat([tag, "-BAD: ", join(",", bad)]) }
+
+pure func padRight(s: string, w: int) -> string =
+  if slen(s) >= w then s else concat([s, repeat(" ", w - slen(s))])
+
+pure func padLeft(s: string, w: int) -> string =
+  if slen(s) >= w then s else concat([repeat(" ", w - slen(s)), s])
+
+-- Build a synthetic 760-byte table1c.dat line with exact VizieR J/A+A/649/A6 column positions.
+pure func mkTable1cLine(id: string, plx: string, eplx: string, g: string, bp: string, rp: string, ruwe: string) -> string {
+  let c1 = concat(["  ", padLeft(id, 19)]);             -- 1..21
+  let c2 = concat([c1, repeat(" ", 47)]);               -- 22..68
+  let c3 = concat([c2, padLeft(plx, 9), " "]);          -- 69..78
+  let c4 = concat([c3, padLeft(eplx, 7)]);              -- 79..85
+  let c5 = concat([c4, repeat(" ", 37)]);               -- 86..122
+  let c6 = concat([c5, padLeft(g, 8)]);                 -- 123..130
+  let c7 = concat([c6, repeat(" ", 11)]);               -- 131..141
+  let c8 = concat([c7, padLeft(bp, 8)]);                -- 142..149
+  let c9 = concat([c8, repeat(" ", 11)]);               -- 150..160
+  let c10 = concat([c9, padLeft(rp, 8)]);               -- 161..168
+  let c11 = concat([c10, repeat(" ", 19)]);             -- 169..187
+  let c12 = concat([c11, padLeft(ruwe, 7)]);            -- 188..194
+  padRight(c12, 760)
+}
+
+pure func mkRow(id: string, x: float, y: float, z: float, v: float, teff: float, flags: int) -> Row =
+  { id: id, x: x, y: y, z: z, teff: teff, v: v, flags: flags }
+
+pure func mkTruth(id: string, gaia: string, action: string, x: string, y: string, z: string) -> Truth =
+  { id: id, gaia: gaia, action: action, x: x, y: y, z: z, source: "test", adopted: "cns5",
+    plx: "20.0", eplx: "0.1", gplx: "20.0", geplx: "0.1", ruwe: "1.0", sep: 0.0, disagree: false, resolution: "" }
+
+-- 1. Quality flag rules: full-L3, RUWE-only (probable binary), parallax-fail, no-colour.
+pure func checkQualityFlags() -> bool {
+  let clean = qualityFlags(20.0, 0.5, Some(1.1), true, true, true);
+  let probBin = qualityFlags(20.0, 0.5, Some(2.4), true, true, true);
+  let plxFail = qualityFlags(12.0, 2.0, Some(1.0), true, true, true);
+  let noCol = qualityFlags(15.0, 0.2, Some(1.0), true, false, true);
+  let missingRuwe = qualityFlags(20.0, 0.5, None, true, true, true);
+  clean == flagDestination() &&
+  probBin == flagDestination() + flagRuweFail() &&
+  plxFail == flagParallaxFail() &&
+  noCol == flagNoColour() &&
+  missingRuwe == flagDestination() + flagRuweFail()
+}
+
+-- 2. Fixed-width table1c.dat parsing and parallax >= 10 mas cut.
+pure func checkParseTable1c() -> bool {
+  let text = join("\n", [
+    mkTable1cLine("1000000000000000001", "15.000", "0.05000", "12.3456", "13.0000", "11.5000", "1.05"),
+    mkTable1cLine("1000000000000000002", "12.500", "0.04000", "10.1000", "10.5000", "9.6000", "3.42"),
+    mkTable1cLine("1000000000000000003", "10.200", "1.50000", "18.0000", "19.0000", "17.0000", "1.10"),
+    mkTable1cLine("1000000000000000004", "11.000", "0.08000", "15.0000", "", "14.0000", "1.01"),
+    mkTable1cLine("1000000000000000005", "9.999",  "0.02000", "11.0000", "11.5000", "10.5000", "1.00")
+  ]);
+  let qs = parseTable1cQuality(text);
+  size(qs) == 4 &&
+  (nth_or(qs, 0, { id: "", plxOk: false, ruweFail: false, noColour: false, destination: false, flags: 0 })).flags == flagDestination() &&
+  (nth_or(qs, 1, { id: "", plxOk: false, ruweFail: false, noColour: false, destination: false, flags: 0 })).flags == flagDestination() + flagRuweFail() &&
+  (nth_or(qs, 2, { id: "", plxOk: false, ruweFail: false, noColour: false, destination: false, flags: 0 })).flags == flagParallaxFail() &&
+  (nth_or(qs, 3, { id: "", plxOk: false, ruweFail: false, noColour: false, destination: false, flags: 0 })).flags == flagNoColour()
+}
+
+-- 3. Truth identity exclusion (direct 25 pc Gaia overlap, cross-identified CNS5 relabel overlap,
+--    truth drop, and non-Gaia relabel outside 25 pc kept as id_override).
+pure func checkBuildAndExclusions() -> bool {
+  let text = join("\n", [
+    mkTable1cLine("1001", "50.000", "0.05000", "9.0000", "9.5000", "8.5000", "1.00"),   -- 25 pc Gaia overlap
+    mkTable1cLine("1002", "45.000", "0.05000", "10.0000", "10.5000", "9.5000", "1.00"), -- cross-id to CNS5:7 in stars.json
+    mkTable1cLine("1003", "60.000", "0.05000", "4.0000", "4.5000", "3.5000", "1.00"),   -- truth drop (HIP bright)
+    mkTable1cLine("2001", "15.000", "0.05000", "12.0000", "12.5000", "11.5000", "1.02"), -- kept clean dest
+    mkTable1cLine("2002", "14.000", "0.05000", "11.0000", "11.5000", "10.5000", "2.80"), -- kept probable binary
+    mkTable1cLine("2003", "11.000", "0.05000", "13.0000", "13.5000", "12.5000", "1.00"), -- kept CNS5:99 relabel outside 25 pc
+    mkTable1cLine("2004", "10.500", "2.00000", "17.0000", "18.0000", "16.0000", "1.00"), -- kept parallax-fail
+    mkTable1cLine("2005", "10.200", "0.05000", "16.0000", "", "15.0000", "1.00")         -- kept no-colour
+  ]);
+  let qs = parseTable1cQuality(text);
+  let gcns = [
+    mkRow("1001", 10.0, 0.0, 0.0, 9.0, 5000.0, 0),
+    mkRow("1002", 12.0, 0.0, 0.0, 10.0, 4800.0, 0),
+    mkRow("1003", 8.0, 0.0, 0.0, 4.0, 6000.0, 0),
+    mkRow("2001", 100.0, 5.0, -3.0, 12.0, 4500.0, 0),
+    mkRow("2002", 105.0, 10.0, -2.0, 11.0, 4200.0, 0),
+    mkRow("2003", -85.0, 20.0, 10.0, 13.0, 3800.0, 0),
+    mkRow("2004", 210.0, -45.0, 5.0, 17.0, 3100.0, 0),
+    mkRow("2005", 215.0, -42.0, 6.0, 99.0, 0.0, 2)
+  ];
+  let tr = index([
+    mkTruth("CNS5:7", "1002", "relabel", "12.1", "0.0", "0.0"),
+    mkTruth("HIP 9", "1003", "drop", "8.0", "0.0", "0.0"),
+    mkTruth("CNS5:99", "2003", "relabel", "-86.5", "20.25", "10.125")
+  ]);
+  let emptyLinks : Array[Link] = A.empty();
+  let navIds = ["Gaia DR3 1001", "CNS5:7", "HIP 9"];
+  match buildFromInputs(qs, gcns, tr, emptyLinks, navIds) {
+    Err(_) => false,
+    Ok(reg) => {
+      let c = reg.counts;
+      let sc = sidecarJson(reg, { table1c: "a", gcns: "b", truth: "c", companions: "d", starsJson: "e" });
+      c.gcnsPlx10 == 8 &&
+      c.truthDropped == 1 &&
+      c.starsJsonExcluded == 2 &&
+      c.registryRows == 5 &&
+      c.destinations == 3 &&
+      c.probableBinary == 1 &&
+      c.parallaxFail == 1 &&
+      c.noColour == 1 &&
+      c.leaves == 3 &&
+      size(reg.overrides) == 1 &&
+      (nth_or(reg.overrides, 0, { index: -1, id: "" })).id == "CNS5:99" &&
+      byteLength(reg.bin) == 5 * recordBytes() &&
+      contains(sc, "\"layout\":\"columnar\"") &&
+      contains(sc, "\"CNS5:99\"")
+    }
+  }
+}
+
+-- 4. Duplicate identity is refused.
+pure func checkDuplicateRefused() -> bool {
+  let qs = parseTable1cQuality(mkTable1cLine("5001", "15.0", "0.05", "11.0", "11.5", "10.5", "1.0"));
+  let dupRows = [
+    mkRow("5001", 100.0, 0.0, 0.0, 11.0, 5000.0, 0),
+    mkRow("5001", 100.0, 0.0, 0.0, 11.0, 5000.0, 0)
+  ];
+  let emptyLinks : Array[Link] = A.empty();
+  match buildFromInputs(qs, dupRows, index([]), emptyLinks, []) {
+    Err(e) => contains(e, "duplicate"),
+    Ok(_) => false
+  }
+}
+
+-- 5. Columnar binary encoding round-trip (float64 xyz, float32 v/teff/flags, 64-bit Gaia id hi/lo).
+pure func checkBinaryRoundTrip() -> bool {
+  let bigId = "Gaia DR3 6917516623776023296";
+  let rows = [
+    mkRow(bigId, -123.456789012, 234.567890123, -45.678901234, 11.25, 4321.5, flagDestination() + flagRuweFail()),
+    mkRow("CNS5:65", 82.5, -10.25, 3.75, 13.5, 3600.0, flagDestination())
+  ];
+  let bin = encodeColumns(rows);
+  let n = size(rows);
+  match (slice(bin, 0, 24 * n), slice(bin, 24 * n, 12 * n), slice(bin, 36 * n, 16 * n), slice(bin, 52 * n, 4 * n)) {
+    (Some(bXyz), Some(bPhot), Some(bIds), Some(bOrd)) =>
+      match (A.decodeF64LE(bXyz), A.decodeF32LE(bPhot), A.decodeF64LE(bIds), A.decodeF32LE(bOrd)) {
+        (Ok(xyz), Ok(phot), Ok(ids), Ok(ord)) => {
+          let g0 = (floatToInt(A.get(ids, 0)) << 32) + floatToInt(A.get(ids, 1));
+          let g1 = (floatToInt(A.get(ids, 2)) << 32) + floatToInt(A.get(ids, 3));
+          -- CNS5:65 has (0,0) so it sorts first (row 1), Gaia id sorts second (row 0).
+          A.get(xyz, 0) == -123.456789012 &&
+          A.get(xyz, 1) == 234.567890123 &&
+          A.get(xyz, 2) == -45.678901234 &&
+          A.get(xyz, 3) == 82.5 &&
+          A.get(phot, 0) == 11.25 &&
+          A.get(phot, 1) == 4321.5 &&
+          floatToInt(A.get(phot, 2)) == flagDestination() + flagRuweFail() &&
+          g0 == 6917516623776023296 &&
+          g1 == 0 &&
+          floatToInt(A.get(ord, 0)) == 1 &&
+          floatToInt(A.get(ord, 1)) == 0
+        },
+        _ => false
+      },
+    _ => false
+  }
+}
+
+-- 6. Leaf coordinate floor symmetry around zero (-0.1 -> -1, 0.0 -> 0, 39.9 -> 0, 40.0 -> 1).
+pure func checkLeafCoords() -> bool =
+  leafCoord(-40.1) == -2 && leafCoord(-40.0) == -1 && leafCoord(-0.001) == -1 &&
+  leafCoord(0.0) == 0 && leafCoord(39.999) == 0 && leafCoord(40.0) == 1
+
+export pure func reachRegistryVm(_: int) -> string = verdictOf("reach-registry", failedChecks([
+  ("quality_flags", checkQualityFlags()),
+  ("parse_table1c", checkParseTable1c()),
+  ("build_and_exclusions", checkBuildAndExclusions()),
+  ("duplicate_refused", checkDuplicateRefused()),
+  ("binary_round_trip", checkBinaryRoundTrip()),
+  ("leaf_coords", checkLeafCoords())
+]))

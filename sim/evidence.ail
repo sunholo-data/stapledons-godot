@@ -53,20 +53,23 @@ module stapledons/sim/evidence
 import ./data/detect (Suite, Telescope, assumedGeomAlbedo, radarShare, imagingSnr, clearsIwa, aboveFloor, leakSnr)
 import ./worlds_model (StarRow, Planet, PSynthesised, NotHabitable)
 import ./rng (idHash, keyed, unit53)
-import pkg/sunholo/worlds/history (History, PlanetState, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide, stateAt)
+import pkg/sunholo/worlds/dial (Params as WorldParams)
+import pkg/sunholo/worlds/history (History, PlanetState, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide, stateAt, preTechLeadLoYr, preTechLeadHiYr, ecocideShare, transcendenceShare)
+import pkg/sunholo/worlds/epoch_statistics (historyProbabilities, traceCappedMean)
+import pkg/sunholo/worlds/propagate (Belief as WorldsBelief)
 import pkg/sunholo/worlds/occurrence (MDwarf)
 import pkg/sunholo/worlds/planet_model (centralRadiusEarth)
 import pkg/sunholo/observe/lightcone (seenAt)
-import pkg/sunholo/observe/belief (Signal, O2, O2CH4, RedEdge, Leakage, HostClass, HostFGK, HostM, likelihood, stateOfIndex)
+import pkg/sunholo/observe/belief (Signal, O2, O2CH4, RedEdge, Leakage, HostClass, HostFGK, HostM, Observation as BeliefObs, Posterior, likelihood, stateOfIndex, posterior, pLife, pMind, pLifeCeiling)
 import pkg/sunholo/observe/constants (pi, lightYearM, auM, earthRadiusM, solarRadiusM, snrHint, snrStrong)
 import pkg/sunholo/observe/photon (Blackbody, planetContrast, photonRate, snr as photonSnr, darkRate)
 import pkg/sunholo/observe/link (fluxWm2)
 import pkg/sunholo/relativity/optics (gammaOnePlusBetaCos)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/option (Option, Some, None)
-import std/list (map, filter, flatMap, nth_or, length)
+import std/list (map, filter, flatMap, nth_or, length, foldl, any)
 import std/math (sqrt, sin, cos, floor, abs_Float)
-import std/json (Json, jo, kv, ja, js, jnum, jb, encode)
+import std/json (Json, jo, kv, ja, js, jnum, jb, jn, encode)
 
 -- ---------- the records ----------
 export type Method = DirectImaging | Transit | Radio deriving (Eq)
@@ -343,3 +346,93 @@ export pure func observationJson(o:Observation) -> Json = jo([kv("world",js(o.wo
  kv("snr",jnum(o.snr)),kv("level",js(if o.level==Strong then "strong" else "hint")),kv("last_light_year",jnum(o.lastLightYear)),
  kv("false_positive_notes",ja(map(js,o.falsePositiveNotes)))])
 export pure func ledgerText(rs:[Observation]) -> string = encode(ja(map(observationJson,rs)))
+
+-- ---------- RT2b: priors, posterior beliefs, candidates, and wire encoding ----------
+-- Analytic epoch-0 prior over the eight planet states from the session's dialled
+-- WorldParams (sunholo/worlds history + epoch_statistics). Never exposed on the wire
+-- (premise §5 / D-68: the luck number stays hidden).
+pure func posF(x:float) -> float = if x>0.0 then x else 0.0
+export pure func priorOf(p:WorldParams) -> [float] =
+ if p.windowYr<=0.0 then [1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0] else {
+  let hp=historyProbabilities(p,0.0);
+  let lineage=p.fLife*p.fMinds*p.fTech;
+  let sterile=posF(1.0-p.fLife);
+  let microbial=posF(p.fLife*(1.0-p.fComplex));
+  let preTech=lineage*traceCappedMean(preTechLeadLoYr(),preTechLeadHiYr(),p.windowYr/2.0)/p.windowYr;
+  let tech=hp.tech;
+  let rem=hp.remnant;
+  let ended=lineage*posF(p.windowYr/2.0-p.lifetimeYr)/p.windowYr;
+  let trans=ended*transcendenceShare();
+  let eco=ended*ecocideShare();
+  let comp=posF(p.fLife*p.fComplex-preTech-tech-rem-trans-eco);
+  let raw=[sterile,microbial,comp,preTech,tech,rem,trans,eco];
+  let tot=foldl(\a x. a+x,0.0,raw);
+  if tot>0.0 then map(\x. x/tot,raw) else [1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]
+ }
+
+export pure func toWorldsBelief(p:[float]) -> WorldsBelief =
+ {sterile:nth_or(p,0,0.0),microbial:nth_or(p,1,0.0),complex:nth_or(p,2,0.0),preTech:nth_or(p,3,0.0),
+  technological:nth_or(p,4,0.0),remnant:nth_or(p,5,0.0),transcended:nth_or(p,6,0.0),ecocide:nth_or(p,7,0.0)}
+
+-- One candidate world's posterior belief at last light, built strictly from its
+-- observations, its observable stellar host class, and the hidden session prior.
+export type WorldBelief = {world:string,host:string,hostClass:HostClass,lastLightYear:float,
+ snr:float,sure:string,kind:string,p:[float],movedMost:Option[Observation],records:[Observation]}
+
+pure func nthOpt[a](xs:[a],idx:int) -> Option[a] = match xs {
+ []=>None,
+ x::rest=>if idx==0 then Some(x) else if idx<0 then None else nthOpt(rest,idx-1)
+}
+pure func toBeliefPairs(rs:[Observation]) -> [(Observation,BeliefObs)] =
+ flatMap(\o. match signalOf(o.quantity) {Some(sig)=>[(o,{signal:sig,detected:o.detected,snr:o.snr})],None=>[]},rs)
+pure func maxObsSnr(rs:[Observation]) -> float = foldl(\acc o. if o.snr>acc then o.snr else acc,0.0,rs)
+
+export pure func beliefOf(prior:[float],world:string,host:string,hostClass:HostClass,rs:[Observation]) -> WorldBelief {
+ let pairs=toBeliefPairs(rs);
+ let bObs=map(\x. match x {(_,b)=>b},pairs);
+ let post=posterior(prior,hostClass,bObs);
+ let moved=if post.movedMost>=0 then nthOpt(map(\x. match x {(o,_)=>o},pairs),post.movedMost) else None;
+ let dets=detections(rs);
+ let sigDets=filter(\o. o.quantity!=QPlanet,dets);
+ let sigSnr=maxObsSnr(sigDets);
+ let snr=if sigSnr>0.0 then sigSnr else maxObsSnr(dets);
+ let sure=if sigSnr>=snrStrong() then "strong" else if sigSnr>=snrHint() then "hint" else "none";
+ let kind=if any(\o. o.quantity==QLeakage,dets) then "techno"
+  else if any(\o. o.quantity==QOxygen || o.quantity==QOxygenMethane || o.quantity==QRedEdge,dets) then "bio"
+  else "hz";
+ let lastLight=match rs {o::_=>o.lastLightYear,[]=>0.0};
+ {world:world,host:host,hostClass:hostClass,lastLightYear:lastLight,snr:snr,sure:sure,kind:kind,p:post.p,movedMost:moved,records:rs}
+}
+
+pure func uniqueWorlds(rs:[Observation]) -> [(string,string)] =
+ foldl(\acc o. if any(\p. match p {(w,_)=>w==o.world},acc) then acc else acc++[(o.world,o.host)],[],rs)
+pure func lookupHostClass(world:string,hcs:[(string,HostClass)]) -> HostClass = match hcs {
+ []=>HostFGK,
+ (w,hc)::rest=>if w==world then hc else lookupHostClass(world,rest)
+}
+export pure func targetHostClasses(ts:[Target]) -> [(string,HostClass)] = map(\t. (t.world,t.hostClass),ts)
+
+-- AC2: only worlds with at least one detected record above the noise appear as candidates.
+-- D-68: accepts only the prior, observable host classes, and observations (never History/truth).
+export pure func worldCandidates(prior:[float],hostClasses:[(string,HostClass)],rs:[Observation]) -> [WorldBelief] =
+ flatMap(\wh. match wh {(w,h)=>{
+  let wrs=filter(\o. o.world==w,rs);
+  if length(detections(wrs))==0 then [] else [beliefOf(prior,w,h,lookupHostClass(w,hostClasses),wrs)]
+ }},uniqueWorlds(rs))
+
+export pure func hostClassName(hc:HostClass) -> string = match hc {HostM=>"HostM",HostFGK=>"HostFGK"}
+export pure func beliefProbsJson(p:[float]) -> Json =
+ jo([kv("sterile",jnum(nth_or(p,0,0.0))),kv("microbial",jnum(nth_or(p,1,0.0))),kv("complex",jnum(nth_or(p,2,0.0))),
+  kv("pretech",jnum(nth_or(p,3,0.0))),kv("technological",jnum(nth_or(p,4,0.0))),kv("remnant",jnum(nth_or(p,5,0.0))),
+  kv("transcended",jnum(nth_or(p,6,0.0))),kv("ecocide",jnum(nth_or(p,7,0.0)))])
+export pure func worldBeliefJson(wb:WorldBelief) -> Json =
+ jo([kv("world",js(wb.world)),kv("host",js(wb.host)),kv("host_class",js(hostClassName(wb.hostClass))),
+  kv("kind",js(wb.kind)),kv("sure",js(wb.sure)),kv("snr",jnum(wb.snr)),kv("last_light_year",jnum(wb.lastLightYear)),
+  kv("p",beliefProbsJson(wb.p)),
+  kv("moved_most",match wb.movedMost {Some(o)=>observationJson(o),None=>jn()}),
+  kv("records",ja(map(observationJson,wb.records)))])
+export pure func evidenceWireJson(mode:string,epoch:float,candidates:[WorldBelief]) -> Json =
+ jo([kv("mode",js(mode)),kv("epoch",jnum(epoch)),kv("snr_hint",jnum(snrHint())),kv("snr_strong",jnum(snrStrong())),
+  kv("candidates",ja(map(worldBeliefJson,candidates)))])
+export pure func evidenceWireText(mode:string,epoch:float,candidates:[WorldBelief]) -> string =
+ encode(evidenceWireJson(mode,epoch,candidates))

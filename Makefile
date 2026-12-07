@@ -1608,3 +1608,5 @@ import-keep-check:
 	  for d in art/ship-dimensions-v1 art/ship-dimensions-v2; do git ls-files --error-unmatch $$d/.gdignore >/dev/null 2>&1 || { echo "FAIL $$d/.gdignore missing: a fresh clone's import stops on its Blender masters"; bad=1; }; done; \
 	  test $$bad = 0 && echo "import-keep-check: $$n raw-read files keep their source in the export; Blender masters ignored"
 test: import-keep-check
+
+include mk/kerr.mk

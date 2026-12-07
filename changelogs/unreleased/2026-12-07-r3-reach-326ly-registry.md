@@ -1,0 +1,5 @@
+### Added
+
+- 326 ly (100 pc) Gaia Reach columnar registry builder and pure query layer (R3-REACH RE1a/RE1b): `sim/tools/reach_registry.ail` encodes 297,123 GCNS stars beyond `stars.json` into a 56-byte columnar binary (`reach_100pc.bin` + sidecar, 2,835 40-ly leaves, quality flags including probable binaries) pinned in `data/starmap/SHA256SUMS` and fetched by `make starmap-assets`.
+- Pure strict-VM spatial queries in `sim/reach.ail`: O(log N) star-by-id lookup, `planById` with `unknown_star` / `not_a_destination` refusals and `beyondSurveyedMedium` flag, 59 ly imaging and 168 ly radio queries verified byte-identical across strict VM and interpreter (`make reach-test`, `make reach-agree`, `make reach-budget`).
+- Godot binary registry loader and level-of-detail module (RE1d): `ui/reach_registry.gd` (float64 truth positions + SHA-256 verification), `ui/map_lod.gd` (pure width rules, never-culled marks, 2-level ray-cone cell picking), preview captures at 30/100/326 ly (`tools/reach_capture.gd`), and headless tests (`make map-registry-test`, `make map-lod-test`).

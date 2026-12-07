@@ -21,6 +21,7 @@ import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/json (Json, JNull, JObject, decode, getString, encode, jo, ja, kv, js, jnum)
 import pkg/sunholo/crew_core/session (Session, Request, Bank, moot)
+import pkg/sunholo/crew_core/cohorts (populationJson)
 import pkg/sunholo/crew_core/conversations (Issue, Suggestion, suggestions)
 import pkg/sunholo/social_dynamics/model (State, Actor, Value, Task, TaskStatus, Offered, Working, Completed, Stopped, Relief, Evidence, Resource)
 import ./crew (CrewState, CrewCmd, CrewLine, CrewName, CrewHold, crewTurn, workTerms)
@@ -288,5 +289,5 @@ export pure func crewViewAt(c: CrewState, emotions: bool, console: bool) -> stri
       usedOf(map(\r. { id: r.id, value: r.consumed }, filter(\r. r.consumed > 0, st.resources)))))),
     kv("tick", jnum(intToFloat(st.tick))), kv("revision", jnum(intToFloat(st.revision))),
     kv("concerns", ja(map(concernObj, concernsOf(s))))
-  ]))
+  ] ++ (match s.population { Some(p) => [kv("population", populationJson(p))], None => [] })))
 }

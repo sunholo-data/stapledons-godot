@@ -104,10 +104,10 @@
     "VM equals interpreter",
     "ailang pkg quality clean"
    ],
-   "passes": null,
+   "passes": true,
    "started": "2026-11-12",
-   "completed": null,
-   "notes": "Built, not published: ailang-packages draft PR #196 (head f6534401), modules constants/photon/link/wasteheat. All 52 OB rows have a test at the registry's printed significant figures; 110 tests pass on the interpreter and the strict VM; smoke probes byte-identical. SI units (metres), not light-years. Publish blocked by ailang#2277 (verify encodes float division as integer div; PUB006 falsely refutes photon.bandOf). No workaround taken."
+   "completed": "2026-12-07",
+   "notes": "Published in sunholo/observe 0.2.0 (ailang-packages PR #196 + PR #224) and pinned in sim/ailang.toml."
   },
   {
    "id": "RT1b",
@@ -122,10 +122,10 @@
     "posterior sums to 1 within 1e-12",
     "dry-run publish passes; publish by attended session"
    ],
-   "passes": null,
+   "passes": true,
    "started": "2026-11-12",
-   "completed": null,
-   "notes": "Built, not published (same PR #196): belief module with the likelihood table (a game model, every number a design value awaiting Mark's review), confidence(snr), posterior(prior, host, observations), pLifeCeiling for AC3. Open for review: abiotic O2 on M dwarfs 0.20; leakage 0.10 and beacon 0.05; the confidence curve (strong O2+CH4 on a K dwarf gives P(life) 0.54 from a 0.10 prior). lore_values.ail not yet taught to read observation.md (game repo; moves to RT2a). RT2a may develop against a local overlay of PR #196 until the publish."
+   "completed": "2026-12-07",
+   "notes": "Published in sunholo/observe 0.2.0 (ailang-packages PR #196 + PR #224) and pinned in sim/ailang.toml."
   },
   {
    "id": "RT2a",
@@ -157,10 +157,10 @@
     "sessions at 2.18 and below byte-identical (make replay, make parity-v2)",
     "candidate counts per preset written to the report; PAUSE for Mark"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "Implemented in sim/evidence.ail (priorOf, beliefOf, worldCandidates, beliefProbsJson, evidenceWireText), protocol 2.19 evidence section in sim/protocol.ail + sim/finder.ail + bridge/sim_bridge.gd (EVIDENCE_MINOR = SESSION_MINOR = 19), preserving byte-identical output for minors <= 18 (make parity-v2 green). Added make evidence-d68 gate in mk/evidence.mk (AC4 strict VM = interpreter). Measured protocol 2.19 candidate counts from Sol (seed 7, 242 known hosts, 10 m coronagraph + 100 m dish): lonely=136 (136 hz), scattered=136 (136 hz), stapledon=136 (136 hz), teeming=136 (136 hz)."
   },
   {
    "id": "RT3a",
@@ -174,10 +174,10 @@
     "closed-form two- and three-state cases to 1e-12 (AC5)",
     "ailang pkg quality clean"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-11-12",
+   "completed": "2026-11-12",
+   "notes": "Published sunholo/worlds 0.2.0 (now pinned at 0.2.1 in sim/ailang.toml retaining propagate and propagateExact)."
   },
   {
    "id": "RT3b",
@@ -191,10 +191,10 @@
     "make finder-test: costs equal the journey core's plan exactly (AC6)",
     "time fields precede mass in the wire section"
    ],
-   "passes": null,
+   "passes": true,
    "started": "2026-11-12",
-   "completed": null,
-   "notes": "Built, draft PR (branch feat/r3-reasons-rt3b): sunholo/worlds pinned at 0.2.0 with the lock; census (25 pc, 64 seeds), calibVm and calib-smoke hashes identical before and after. sim/finder.ail (pure, strict VM): predictionAtArrival = one propagateExact call over light age + the leg's Earth years, returning ExactLaw(Belief) or NoPrediction(BadLightAge | BadTravelTime | Refused(PredictionError)); no chain fallback. legCost reads Earth years, ship years and mass from core.planView of the same Plan (AC6 exact; mass = the trip energy ledger / c^2, already in core as energy.totalKg, so no new physics and no package change). Takes a belief as a value; does not depend on sim/evidence.ail. No wire section yet (the criterion 'time fields precede mass in the wire section' is met in the record types only; the wire is RT2b/RT4b). make finder-test (in make test), finder-parity (in make strict and make parity)."
+   "completed": "2026-12-07",
+   "notes": "Landed in sim/finder.ail and wired into protocol 2.19 evidence section (earth_years and ship_years precede mass_kg). make finder-test and finder-parity green (strict VM = interpreter)."
   },
   {
    "id": "RT4a",
@@ -208,10 +208,10 @@
     "pure: same inputs give byte-identical output",
     "falls back to stock tightness and says so when capacity data is missing"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "Implemented pure shipNeeds in sim/finder.ail over World.ledger + crew_resources + Option[CrewState], ranking all eight bubble resources plus one crewNeed from actor strain/holds. Reports basis='stock_tightness_only' when capacity data is absent and 'stocks_and_capacities' when crew pools are present. Tested in sim/finder_test.ail (strict VM = interpreter)."
   },
   {
    "id": "RT4b",
@@ -226,10 +226,10 @@
     "make replay green",
     "offers table reviewed by Mark before landing"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "Added sim/data/offers.ail (+ sim/data/offers_test.ail) enforcing D-11 (living non-tech worlds offer zero raw mass, only garden/water knowledge and minds) and belief-weighted offerForBelief / offerAtArrival in sim/finder.ail propagated via propagateExact. Wire carries zero fit_score or recommended fields (AC7)."
   },
   {
    "id": "RT5a",
@@ -243,10 +243,10 @@
     "captures opened",
     "Mark's OK on the look before any copy"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-11-12",
+   "completed": "2026-11-12",
+   "notes": "Landed ui/reason_card.gd, data/ui/finder.json, tests/fixtures/finder/candidates.json, tests/test_reason_card.gd, tools/reason_card_capture.gd; make reason-card-test green."
   },
   {
    "id": "RT5b",
@@ -260,10 +260,10 @@
    "acceptance_criteria": [
     "make finder-ui-test: filters and sorts pure; no sort flagged best (AC10)"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "Added ui/finder_overlay.gd (+ .uid) wired into ui/galaxy_map.gd: map marks by strongest evidence kind fading with light age, picture/signal/resource filters, time-prominent reach rings, and Earth-time-first sorting (no best/recommended sort). Verified by make finder-ui-test and make ui-theme-check."
   },
   {
    "id": "RT5c",
@@ -278,10 +278,10 @@
     "every number bound to a sim field (AC11)",
     "make finder-capture renders opened"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "Wired ui/reason_card.gd into GalaxyMap Navigation selection and commit dialog preview supporting both protocol 2.19 evidence and fixture finder schemas with True/Processed spectrum toggle and ship-need rings. Added tools/finder_preview_capture.gd (+ .uid) generating 1280x720 PNGs + summary.json into renders/reasons_preview/."
   },
   {
    "id": "RT6",

@@ -643,3 +643,15 @@ ai-style-frame: import ai-core-assets ai-core-bundle   ## AI.10a/b (GPU window):
 	@lib=$$(sed -n 's/^lib=//p' $(AI_SF)/lib.txt); $(AI_CORE_RUN) --entry main --args-json "{\"dir\":\"$$lib\"}" ai/tools/playback_verify.ail
 	@test -s $(SF_OUT)/contact_sheet.png && test -s $(SF_OUT)/line.ogg && test -s $(SF_OUT)/frame.avi && test -s $(SF_OUT)/timeline.json
 	@echo "ai-style-frame: $$(ls $(SF_OUT)/swap_*.png | wc -l | tr -d ' ') swap PNGs, contact_sheet.png, line.ogg ($$(wc -c < $(SF_OUT)/line.ogg | tr -d ' ') bytes), frame.avi ($$(du -h $(SF_OUT)/frame.avi | cut -f1)) in $(SF_OUT)/; open and look at them"
+
+# ---------------------------------------------------------------- R2-CREW-POP + AI.10b workbench
+.PHONY: crew-population-ui-test medic-emotion-timeline-test society-ai-preview-capture
+
+crew-population-ui-test: import ## R2-CREW-POP: ship cohort society UI, 4-band mood/trust split, D-73 Archive trust guard, birth_policy selector & CrewConsole Society tab
+	@$(SCRIPT_GATE) crew-population-ui-test $(SCRATCH)/crew-population-ui-test.log 300 '^crew-population-ui: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT) --headless --path . --script tests/test_crew_population_ui.gd
+
+medic-emotion-timeline-test: import ## AI.10b workbench: 8-emotion Medic portraits, marker grammar, stub voice assembly, timed swaps & frame-break screening
+	@$(SCRIPT_GATE) medic-emotion-timeline-test $(SCRATCH)/medic-emotion-timeline-test.log 600 '^medic-emotion-timeline: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_medic_emotion_timeline.gd
+
+society-ai-preview-capture: import ## R2-CREW-POP + AI.10b: 1280x720 preview stills, animated 8-emotion WebP, stub WAV & manifest -> renders/society_ai_preview/
+	@$(SCRIPT_GATE) society-ai-preview-capture $(SCRATCH)/society-ai-preview-capture.log 600 '^society-ai-preview-capture: [1-9][0-9]* frames, 0 failures$$' -- $(GODOT_SIM) $(AUDIO_OFF) --path . --resolution 1280x720 --script tools/society_ai_preview_capture.gd

@@ -1,0 +1,430 @@
+module stapledons/sim/reach
+-- R3-REACH RE1b1-RE1b3: Pure 100 pc (326 ly) reach queries, 40 ly leaf index,
+-- O(log N) star lookup by id, plan-by-id with refusals and OQ6 unsurveyed-medium
+-- flag, 59 ly direct-imaging ball query, and 168 ly radio one-draw rare query.
+--
+-- Pure module: runs under --strict-bytecode (make strict). All file I/O lives
+-- in callers (sim/ship.ail, test harnesses).
+
+import ./worlds_catalogue (rowOf)
+import ./worlds_model (StarRow, Planet, System, Habitability, NotHabitable,
+  habOf, slotEligible, surveyApplies, systemFrom, historyUniforms,
+  prepareHistoryDrawPlan, historyUniformsFromPlan, HistoryDrawPlan)
+import ./census (observedFor)
+import ./tools/exoplanets (Planet as ObservedPlanet)
+import ./rng (idHash, keyed, unit53, shr)
+import pkg/sunholo/celestial/kepler (Vec3, norm)
+import pkg/sunholo/relativity/journey (TripPlan, planBurnCoastBurn)
+import pkg/sunholo/worlds/baseline (baseline)
+import pkg/sunholo/worlds/dial (Dial, Params, applyDial)
+import pkg/sunholo/worlds/history (History, historyOf)
+import pkg/sunholo/worlds/occurrence (etaEarth)
+import std/array as A
+import std/bytes (slice, length as byteLength)
+import std/crypto (sha256Bytes)
+import std/json (Json, decode, encode, jo, kv, ja, js, jnum, jint, get, getString, getNumber, getArray, asArray, asString, asNumber)
+import std/list (map, filter, flatMap, foldl, sortBy, range, length as size, nth_or)
+import std/map (fromList, lookup, member, empty as emptyMap)
+import std/math (floor, floatToInt, intToFloat, sqrt)
+import std/option (Option, Some, None, getOrElse)
+import std/result (Result, Ok, Err)
+import std/string (concat, intToStr, startsWith, substring, length as slen, stringToInt, compare)
+
+export pure func formatVersion() -> int = 1
+export pure func recordBytes() -> int = 56
+export pure func leafSizeLy() -> float = 40.0
+export pure func imagingRadiusLy() -> float = 59.0
+export pure func radioRadiusLy() -> float = 168.0
+export pure func reachRadiusLy() -> float = 326.1563777
+-- Redfield & Linsky (2008) / lism-1 surveyed cloud extent: 15 pc (OQ6).
+export pure func surveyedMediumRadiusLy() -> float = 48.923456655
+export pure func mindsWindowYr() -> float = 16000.0
+
+export pure func flagDestination() -> int = 32
+export pure func flagRuweFail() -> int = 64
+export pure func flagParallaxFail() -> int = 128
+export pure func flagNoColour() -> int = 256
+
+export type ReachStar = { id: string, pos: Vec3, v: float, teff: float, flags: int }
+export type LeafAddr = { cx: int, cy: int, cz: int }
+export type LeafRange = { cx: int, cy: int, cz: int, start: int, count: int }
+
+export type ReachRegistry = {
+  count: int,
+  xyz: Array[float],
+  phot: Array[float],
+  ids: Array[float],
+  idOrder: Array[float],
+  leaves: Map[string, LeafRange],
+  leafList: [LeafRange],
+  overrides: Map[int, string],
+  overrideById: Map[string, int],
+  binSha: string
+}
+
+export type ReachPlan = {
+  starId: string,
+  pos: Vec3,
+  distanceLy: float,
+  trip: TripPlan,
+  beyondSurveyedMedium: bool,
+  probableBinary: bool,
+  hasEvidence: bool
+}
+
+export type RareHit = { starId: string, techT: float, endT: float }
+
+-- 40 ly leaf address along one axis; ensures a position always falls inside its leaf.
+export pure func leafCoord(v: float) -> int
+  ensures { intToFloat(result) * leafSizeLy() <= v && v < intToFloat(result + 1) * leafSizeLy() }
+  tests [
+    (-40.1, -2),
+    (-40.0, -1),
+    (-0.001, -1),
+    (0.0, 0),
+    (39.999, 0),
+    (40.0, 1)
+  ]
+{
+  floatToInt(floor(v / leafSizeLy()))
+}
+
+export pure func leafOf(pos: Vec3) -> LeafAddr =
+  { cx: leafCoord(pos.x), cy: leafCoord(pos.y), cz: leafCoord(pos.z) }
+
+export pure func leafKey(cx: int, cy: int, cz: int) -> string =
+  concat([intToStr(cx), ",", intToStr(cy), ",", intToStr(cz)])
+
+export pure func leafEq(a: LeafAddr, b: LeafAddr) -> bool = a.cx == b.cx && a.cy == b.cy && a.cz == b.cz
+export pure func leafContains(a: LeafAddr, pos: Vec3) -> bool = leafEq(leafOf(pos), a)
+
+export pure func isDestination(s: ReachStar) -> bool = (s.flags & flagDestination()) != 0
+export pure func isProbableBinary(s: ReachStar) -> bool =
+  (s.flags & flagDestination()) != 0 && (s.flags & flagRuweFail()) != 0
+
+export pure func dist3(a: Vec3, b: Vec3) -> float {
+  let dx = b.x - a.x;
+  let dy = b.y - a.y;
+  let dz = b.z - a.z;
+  sqrt(dx * dx + dy * dy + dz * dz)
+}
+
+pure func dist2(a: Vec3, b: Vec3) -> float {
+  let dx = b.x - a.x;
+  let dy = b.y - a.y;
+  let dz = b.z - a.z;
+  dx * dx + dy * dy + dz * dz
+}
+
+-- OQ6: true when either endpoint leaves the 15 pc surveyed lism-1 volume.
+export pure func beyondSurveyedMedium(from: Vec3, to: Vec3) -> bool {
+  let r = surveyedMediumRadiusLy();
+  norm(from) > r || norm(to) > r
+}
+
+pure func jsonInt(j: Json, k: string) -> Option[int] =
+  match getNumber(j, k) { Some(v) => Some(floatToInt(v)), None => None }
+
+pure func parseLeafEntry(j: Json) -> Option[LeafRange] =
+  match asArray(j) {
+    Some([a, b, c, d, e]) => match (asNumber(a), asNumber(b), asNumber(c), asNumber(d), asNumber(e)) {
+      (Some(cx), Some(cy), Some(cz), Some(st), Some(cnt)) =>
+        Some({ cx: floatToInt(cx), cy: floatToInt(cy), cz: floatToInt(cz), start: floatToInt(st), count: floatToInt(cnt) }),
+      _ => None
+    },
+    _ => None
+  }
+
+pure func parseOverrideEntry(j: Json) -> Option[(int, string)] =
+  match asArray(j) {
+    Some([a, b]) => match (asNumber(a), asString(b)) {
+      (Some(idx), Some(id)) => Some((floatToInt(idx), id)),
+      _ => None
+    },
+    _ => None
+  }
+
+-- Pure verified columnar binary + sidecar decoder. Refuses missing/corrupt/mismatched data.
+export pure func decodeRegistry(bin: bytes, sidecarText: string) -> Result[ReachRegistry, string] =
+  match decode(sidecarText) {
+    Err(e) => Err(concat(["reach registry: invalid sidecar JSON: ", e])),
+    Ok(meta) => {
+      let fv = getOrElse(jsonInt(meta, "format_version"), -1);
+      let lay = getOrElse(getString(meta, "layout"), "");
+      let rb = getOrElse(jsonInt(meta, "record_bytes"), -1);
+      let n = getOrElse(jsonInt(meta, "count"), -1);
+      let wantSha = match get(meta, "sha256") {
+        Some(sObj) => getOrElse(getString(sObj, "bin"), ""),
+        None => ""
+      };
+      if fv != formatVersion() then Err("reach registry: unsupported format_version")
+      else if lay != "columnar" then Err("reach registry: unsupported layout")
+      else if rb != recordBytes() then Err("reach registry: wrong record_bytes")
+      else if n < 0 then Err("reach registry: negative count")
+      else if slen(wantSha) != 64 then Err("reach registry: missing sha256.bin")
+      else if byteLength(bin) != n * recordBytes() then Err("reach registry: binary size mismatch")
+      else {
+        let gotSha = sha256Bytes(bin);
+        if gotSha != wantSha then Err("reach registry: sha256 mismatch")
+        else match (slice(bin, 0, 24 * n), slice(bin, 24 * n, 12 * n), slice(bin, 36 * n, 16 * n), slice(bin, 52 * n, 4 * n)) {
+          (Some(bXyz), Some(bPhot), Some(bIds), Some(bOrd)) =>
+            match (A.decodeF64LE(bXyz), A.decodeF32LE(bPhot), A.decodeF64LE(bIds), A.decodeF32LE(bOrd)) {
+              (Ok(xyz), Ok(phot), Ok(ids), Ok(idOrder)) =>
+                match getArray(meta, "leaves") {
+                  None => Err("reach registry: missing leaves index"),
+                  Some(lfRaw) => {
+                    let parsedLeaves = flatMap(\j. match parseLeafEntry(j) { Some(l) => [l], None => [] }, lfRaw);
+                    let leafSum = foldl(\s l. s + l.count, 0, parsedLeaves);
+                    if size(parsedLeaves) != size(lfRaw) then Err("reach registry: malformed leaf entry")
+                    else if leafSum != n then Err("reach registry: leaf count sum mismatch")
+                    else {
+                      let ovRaw = getOrElse(getArray(meta, "id_overrides"), []);
+                      let ovPairs = flatMap(\j. match parseOverrideEntry(j) { Some(p) => [p], None => [] }, ovRaw);
+                      let lfMap = fromList(map(\l. (leafKey(l.cx, l.cy, l.cz), l), parsedLeaves));
+                      let ovByIdx = fromList(ovPairs);
+                      let ovById = fromList(map(\p. match p { (i, id) => (id, i) }, ovPairs));
+                      Ok({
+                        count: n, xyz: xyz, phot: phot, ids: ids, idOrder: idOrder,
+                        leaves: lfMap, leafList: parsedLeaves,
+                        overrides: ovByIdx, overrideById: ovById, binSha: gotSha
+                      })
+                    }
+                  }
+                },
+              _ => Err("reach registry: binary column decode failed")
+            },
+          _ => Err("reach registry: binary column slice failed")
+        }
+      }
+    }
+  }
+
+export pure func starIdAt(reg: ReachRegistry, i: int) -> string =
+  match lookup(reg.overrides, i) {
+    Some(oid) => oid,
+    None => {
+      let hi = floatToInt(A.get(reg.ids, 2 * i));
+      let lo = floatToInt(A.get(reg.ids, 2 * i + 1));
+      concat(["Gaia DR3 ", intToStr((hi << 32) + lo)])
+    }
+  }
+
+export pure func starAt(reg: ReachRegistry, i: int) -> ReachStar = {
+  id: starIdAt(reg, i),
+  pos: { x: A.get(reg.xyz, 3 * i), y: A.get(reg.xyz, 3 * i + 1), z: A.get(reg.xyz, 3 * i + 2) },
+  v: A.get(reg.phot, 3 * i),
+  teff: A.get(reg.phot, 3 * i + 1),
+  flags: floatToInt(A.get(reg.phot, 3 * i + 2))
+}
+
+pure func bsearchGaia(reg: ReachRegistry, tHi: float, tLo: float, lo: int, hi: int) -> Option[int] =
+  if lo > hi then None
+  else {
+    let mid = (lo + hi) / 2;
+    let row = floatToInt(A.get(reg.idOrder, mid));
+    let rHi = A.get(reg.ids, 2 * row);
+    let rLo = A.get(reg.ids, 2 * row + 1);
+    if rHi < tHi || (rHi == tHi && rLo < tLo) then bsearchGaia(reg, tHi, tLo, mid + 1, hi)
+    else if rHi > tHi || rLo > tLo then bsearchGaia(reg, tHi, tLo, lo, mid - 1)
+    else Some(row)
+  }
+
+export pure func starIndexById(reg: ReachRegistry, id: string) -> Option[int] =
+  match lookup(reg.overrideById, id) {
+    Some(idx) => Some(idx),
+    None =>
+      if !startsWith(id, "Gaia DR3 ") || reg.count == 0 then None
+      else match stringToInt(substring(id, 9, slen(id))) {
+        Some(g) => if g <= 0 then None else bsearchGaia(reg, intToFloat(shr(g, 32)), intToFloat(g & 0xffffffff), 0, reg.count - 1),
+        None => None
+      }
+  }
+
+export pure func starById(reg: ReachRegistry, id: string) -> Option[ReachStar] =
+  match starIndexById(reg, id) {
+    Some(idx) => Some(starAt(reg, idx)),
+    None => None
+  }
+
+export pure func starsInLeaf(reg: ReachRegistry, cx: int, cy: int, cz: int) -> [ReachStar] =
+  match lookup(reg.leaves, leafKey(cx, cy, cz)) {
+    None => [],
+    Some(lr) => map(\i. starAt(reg, i), range(lr.start, lr.start + lr.count))
+  }
+
+pure func clampF(v: float, lo: float, hi: float) -> float =
+  if v < lo then lo else if v > hi then hi else v
+
+pure func leafTouchesBall(l: LeafRange, c: Vec3, r2: float) -> bool {
+  let s = leafSizeLy();
+  let nx = clampF(c.x, intToFloat(l.cx) * s, intToFloat(l.cx + 1) * s) - c.x;
+  let ny = clampF(c.y, intToFloat(l.cy) * s, intToFloat(l.cy + 1) * s) - c.y;
+  let nz = clampF(c.z, intToFloat(l.cz) * s, intToFloat(l.cz + 1) * s) - c.z;
+  nx * nx + ny * ny + nz * nz <= r2
+}
+
+export pure func leavesInBall(reg: ReachRegistry, center: Vec3, radius: float) -> [LeafRange]
+  requires { radius >= 0.0 }
+{
+  let x0 = leafCoord(center.x - radius);
+  let x1 = leafCoord(center.x + radius);
+  let y0 = leafCoord(center.y - radius);
+  let y1 = leafCoord(center.y + radius);
+  let z0 = leafCoord(center.z - radius);
+  let z1 = leafCoord(center.z + radius);
+  let r2 = radius * radius;
+  flatMap(\cx. flatMap(\cy. flatMap(\cz.
+    match lookup(reg.leaves, leafKey(cx, cy, cz)) {
+      None => [],
+      Some(lr) => if leafTouchesBall(lr, center, r2) then [lr] else []
+    }, range(z0, z1 + 1)), range(y0, y1 + 1)), range(x0, x1 + 1))
+}
+
+export pure func starsInBall(reg: ReachRegistry, center: Vec3, radius: float) -> [ReachStar]
+  requires { radius >= 0.0 }
+{
+  let r2 = radius * radius;
+  let lfs = leavesInBall(reg, center, radius);
+  flatMap(\lr. flatMap(\i. {
+    let x = A.get(reg.xyz, 3 * i);
+    let y = A.get(reg.xyz, 3 * i + 1);
+    let z = A.get(reg.xyz, 3 * i + 2);
+    let dx = x - center.x;
+    let dy = y - center.y;
+    let dz = z - center.z;
+    if dx * dx + dy * dy + dz * dz <= r2 then [starAt(reg, i)] else []
+  }, range(lr.start, lr.start + lr.count)), lfs)
+}
+
+-- Plan a voyage by star id against both stars.json (navStars) and ReachRegistry.
+-- Refusals: "unknown_star", "not_a_destination" (overridden if star has an evidence record).
+export pure func planById(
+  reg: ReachRegistry,
+  navStars: Map[string, ReachStar],
+  evidenceIds: Map[string, bool],
+  from: Vec3,
+  starId: string,
+  accelCPerYr: float,
+  cruisePhi: float
+) -> Result[ReachPlan, string] {
+  let hasEv = member(evidenceIds, starId);
+  match lookup(navStars, starId) {
+    Some(nav) => {
+      let d = dist3(from, nav.pos);
+      let trip = planBurnCoastBurn(d, accelCPerYr, cruisePhi);
+      Ok({
+        starId: nav.id, pos: nav.pos, distanceLy: d, trip: trip,
+        beyondSurveyedMedium: beyondSurveyedMedium(from, nav.pos),
+        probableBinary: false, hasEvidence: hasEv
+      })
+    },
+    None => match starById(reg, starId) {
+      None => Err("unknown_star"),
+      Some(star) =>
+        if !(isDestination(star) || hasEv) then Err("not_a_destination")
+        else {
+          let d = dist3(from, star.pos);
+          let trip = planBurnCoastBurn(d, accelCPerYr, cruisePhi);
+          Ok({
+            starId: star.id, pos: star.pos, distanceLy: d, trip: trip,
+            beyondSurveyedMedium: beyondSurveyedMedium(from, star.pos),
+            probableBinary: isProbableBinary(star), hasEvidence: hasEv
+          })
+        }
+    }
+  }
+}
+
+pure func toStarRow(s: ReachStar, obsIdx: Map[string, [ObservedPlanet]]) -> StarRow =
+  rowOf(s.id, s.pos, s.v, s.teff, s.flags, observedFor(obsIdx, s.id))
+
+pure func ballStarsCombined(reg: ReachRegistry, navStars: [ReachStar], observer: Vec3, radius: float) -> [ReachStar] {
+  let r2 = radius * radius;
+  let navIn = filter(\s. dist2(s.pos, observer) <= r2, navStars);
+  let regIn = starsInBall(reg, observer, radius);
+  sortBy(\a b. compare(a.id, b.id), navIn ++ regIn)
+}
+
+-- Direct-imaging query (OB-24: 59 ly): full systemFrom for every star in the ball.
+export pure func imagingQuery(
+  reg: ReachRegistry,
+  navStars: [ReachStar],
+  obsIdx: Map[string, [ObservedPlanet]],
+  seed: int,
+  dial: Dial,
+  observer: Vec3,
+  radius: float
+) -> [System]
+  requires { radius >= 0.0 }
+{
+  let stars = ballStarsCombined(reg, navStars, observer, radius);
+  map(\s. {
+    let obs = observedFor(obsIdx, s.id);
+    let row = rowOf(s.id, s.pos, s.v, s.teff, s.flags, obs);
+    systemFrom(seed, dial, row, obs)
+  }, stars)
+}
+
+-- Extract rare technological hits overlapping [0, windowYr] from full System generation.
+export pure func filterFullRare(systems: [System], windowYr: float) -> [RareHit] =
+  flatMap(\s. flatMap(\p. match p.history.mind {
+    Some(m) => if m.techT <= windowYr && m.endT > 0.0 then [{ starId: s.starId, techT: m.techT, endT: m.endT }] else [],
+    None => []
+  }, s.planets), systems)
+
+-- Radio rare-world query over a list of prepared StarRows with arbitrary Params
+-- (used for both standard dials and RE1b3's 1x / 10x density fixtures).
+export pure func radioQueryRows(
+  rows: [StarRow],
+  obsIdx: Map[string, [ObservedPlanet]],
+  seed: int,
+  p: Params,
+  windowYr: float
+) -> [RareHit] =
+  flatMap(\row. {
+    let obs = observedFor(obsIdx, row.id);
+    let plan = prepareHistoryDrawPlan(row, obs);
+    flatMap(\u. {
+      let h = historyOf(p, true, u);
+      match h.mind {
+        Some(m) => if m.techT <= windowYr && m.endT > 0.0 then [{ starId: row.id, techT: m.techT, endT: m.endT }] else [],
+        None => []
+      }
+    }, historyUniformsFromPlan(seed, p, plan))
+  }, rows)
+
+export type RadioEntry = { starId: string, plan: HistoryDrawPlan }
+
+export pure func prepareRadioEntries(rows: [StarRow], obsIdx: Map[string, [ObservedPlanet]]) -> [RadioEntry] =
+  map(\row. { starId: row.id, plan: prepareHistoryDrawPlan(row, observedFor(obsIdx, row.id)) }, rows)
+
+export pure func radioQueryPrepared(entries: [RadioEntry], seed: int, p: Params, windowYr: float) -> [RareHit] =
+  flatMap(\e. flatMap(\u. {
+    let h = historyOf(p, true, u);
+    match h.mind {
+      Some(m) => if m.techT <= windowYr && m.endT > 0.0 then [{ starId: e.starId, techT: m.techT, endT: m.endT }] else [],
+      None => []
+    }
+  }, historyUniformsFromPlan(seed, p, e.plan)), entries)
+
+-- Radio rare-world query (OB-51: 168 ly) over tier A for any observer position and dial.
+-- Agrees byte-for-byte with filterFullRare(imagingQuery(...)).
+export pure func radioQuery(
+  reg: ReachRegistry,
+  navStars: [ReachStar],
+  obsIdx: Map[string, [ObservedPlanet]],
+  seed: int,
+  dial: Dial,
+  observer: Vec3,
+  radius: float
+) -> [RareHit]
+  requires { radius >= 0.0 }
+{
+  let p = applyDial(baseline(), dial);
+  let stars = ballStarsCombined(reg, navStars, observer, radius);
+  let rows = map(\s. toStarRow(s, obsIdx), stars);
+  radioQueryRows(rows, obsIdx, seed, p, mindsWindowYr())
+}
+
+export pure func encodeRareHits(hits: [RareHit]) -> string =
+  encode(ja(map(\h. jo([kv("id", js(h.starId)), kv("techT", jnum(h.techT)), kv("endT", jnum(h.endT))]), hits)))

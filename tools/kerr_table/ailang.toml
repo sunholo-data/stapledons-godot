@@ -1,0 +1,17 @@
+[package]
+name = "stapledons/kerr_table"
+version = "0.1.0"
+edition = "1"
+description = "R2-KERR K1.2 precision boundary-fixed equatorial Kerr lens table format, generator, and evaluator over sunholo/relativity 0.14.0. Standalone package until sunholo/observe 0.2.1 bumps its transitive relativity pin from 0.12.0 to 0.14.0."
+
+[exports]
+modules = [
+  "stapledons/kerr_table/kerr_table",
+  "stapledons/kerr_table/kerr_table_test"
+]
+
+[effects]
+max = ["IO"]
+
+[dependencies]
+"sunholo/relativity" = "0.14.0"

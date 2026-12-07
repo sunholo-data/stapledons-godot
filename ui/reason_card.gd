@@ -146,8 +146,12 @@ func set_processed(on: bool) -> void:
 	queue_redraw()
 
 
+func _section_key() -> String:
+	return "finder" if view.has("finder") else "evidence"
+
+
 func candidate() -> Dictionary:
-	var c: Variant = GalaxyMap.field_value(view, "finder.candidates.%d" % index)
+	var c: Variant = GalaxyMap.field_value(view, "%s.candidates.%d" % [_section_key(), index])
 	return c if c is Dictionary else {}
 
 
@@ -155,7 +159,7 @@ func refresh(v: Dictionary, i := -1) -> void:
 	view = v
 	if i >= 0:
 		index = i
-	var base := "finder.candidates.%d." % index
+	var base := "%s.candidates.%d." % [_section_key(), index]
 	var has := not candidate().is_empty()
 	_labels.name.compose([[base + "name", "text"]])
 	_labels.sub.compose([[base + "distance_ly", "finder_ly"], "  ·  ", [base + "host_class", "text"]])
@@ -182,7 +186,7 @@ static func _num(d: Variant, k: String) -> float:
 ## scale the sim gives (finder.doom_years, voyage_years, free_mass_kg); nothing shown is computed here.
 func _place() -> void:
 	var c := candidate()
-	var f: Variant = view.get("finder", {})
+	var f: Variant = view.get(_section_key(), {})
 	var w := maxf(size.x, MIN_SIZE.x)
 	var h := maxf(size.y, MIN_SIZE.y)
 	var head := 46.0

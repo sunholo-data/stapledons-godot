@@ -214,6 +214,15 @@ var ism_layer := IsmLayer.new() # R1-ISM-DUST I6: the medium layer (D), a displa
 var earth_beams := EarthBeams.new() # R3-EARTH-LINK EL4: Earth's beams (F6), on by default
 var earth_toggle := CheckButton.new()
 var earth_legend := Label.new()
+## R3-REASONS RT5b/RT5c: destination finder overlay (map marks, picture filters, reach rings, Earth-time sort)
+## and reason card (Navigation selection & commit preview, True vs Processed spectrum, ship-need rings).
+var finder_overlay := FinderOverlay.new()
+var finder_toggle := CheckButton.new()
+var reason_card_button := Button.new()
+var reason_card_sheet := PanelContainer.new()
+var reason_card := ReasonCard.new()
+var commit_reason_card := ReasonCard.new()
+var _selected_candidate_index := -1
 
 var _points := MultiMeshInstance3D.new()
 var _overlay := Control.new()
@@ -330,6 +339,12 @@ func _build() -> void:
 	plot_inspection_button.pressed.connect(plot_inspected_star)
 	plot_inspection_button.hide()
 	observation_controls.add_child(plot_inspection_button)
+	reason_card_button.name = "ReasonCardButton"
+	reason_card_button.text = "Reason card"
+	reason_card_button.tooltip_text = "Open the destination reason card (spectrum, belief, ship needs and costs)"
+	reason_card_button.pressed.connect(toggle_reason_card)
+	reason_card_button.visible = false
+	observation_controls.add_child(reason_card_button)
 	box.add_child(observation_controls)
 	survey_button.text = "Euclid sky context · directions only"
 	survey_button.toggled.connect(set_survey_context)
@@ -375,6 +390,12 @@ func _build() -> void:
 	earth_toggle.button_pressed = earth_beams.visible
 	earth_toggle.toggled.connect(set_earth_beams_visible)
 	medium_controls.add_child(earth_toggle)
+	finder_toggle.name = "FinderToggle"
+	finder_toggle.text = "Destination finder"
+	finder_toggle.tooltip_text = "Show destination finder marks, signal filters and time-prominent reach rings"
+	finder_toggle.button_pressed = true
+	finder_toggle.toggled.connect(set_finder_visible)
+	medium_controls.add_child(finder_toggle)
 	details.add_child(medium_controls)
 	earth_legend.text = str(bw.legend)
 	earth_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -435,6 +456,7 @@ func _build() -> void:
 	hint.visible = show_hint
 	box.add_child(hint)
 	_build_dialog(layer)
+	_build_finder_ui(layer)
 	var observer_layer := CanvasLayer.new()
 	observer_layer.layer = 40
 	add_child(observer_layer)
@@ -511,6 +533,102 @@ func _build_dialog(layer: CanvasLayer) -> void:
 	row.add_child(hold_button)
 	row.add_child(back_button)
 	box.add_child(row)
+	commit_reason_card.visible = false
+	commit_reason_card.custom_minimum_size = Vector2(720, 420)
+	box.add_child(commit_reason_card)
+
+
+func _build_finder_ui(layer: CanvasLayer) -> void:
+	finder_overlay.position = Vector2(14, 14)
+	finder_overlay.visible = false
+	finder_overlay.filter_changed.connect(func() -> void: _overlay.queue_redraw())
+	finder_overlay.candidate_picked.connect(_on_finder_candidate_picked)
+	layer.add_child(finder_overlay)
+	reason_card_sheet.name = "ReasonCardSheet"
+	reason_card_sheet.theme = StapledonTheme.theme()
+	reason_card_sheet.theme_type_variation = "HUDCard"
+	reason_card_sheet.position = Vector2(24, 90)
+	reason_card_sheet.visible = false
+	layer.add_child(reason_card_sheet)
+	var card_box := VBoxContainer.new()
+	card_box.add_theme_constant_override("separation", 6)
+	reason_card_sheet.add_child(card_box)
+	var bar := HBoxContainer.new()
+	var card_title := Label.new()
+	card_title.text = "REASON CARD"
+	card_title.theme_type_variation = "HUDCaption"
+	card_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(card_title)
+	var close_btn := Button.new()
+	close_btn.text = "Close"
+	close_btn.theme_type_variation = "HUDFlat"
+	close_btn.pressed.connect(func() -> void: reason_card_sheet.visible = false)
+	bar.add_child(close_btn)
+	card_box.add_child(bar)
+	card_box.add_child(reason_card)
+
+
+func set_finder_visible(on: bool) -> void:
+	finder_toggle.set_pressed_no_signal(on)
+	finder_overlay.show_marks = on
+	finder_overlay.show_reach_rings = on and finder_overlay._rings_toggle.button_pressed
+	var has_data := not FinderOverlay.section_of(_last_view).is_empty()
+	finder_overlay.visible = on and has_data and not survey_context
+	_overlay.queue_redraw()
+
+
+func toggle_reason_card() -> void:
+	var idx := _active_candidate_index()
+	if idx < 0:
+		reason_card_sheet.visible = false
+		return
+	reason_card.refresh(_last_view, idx)
+	reason_card_sheet.visible = not reason_card_sheet.visible
+
+
+func _candidate_index_for_host(host_id: String) -> int:
+	if host_id == "":
+		return -1
+	var cands: Array = FinderOverlay.section_of(_last_view).get("candidates", [])
+	for i in cands.size():
+		var c: Variant = cands[i]
+		if c is Dictionary and (str(c.get("host", "")) == host_id or str(c.get("id", "")) == host_id):
+			return i
+	return -1
+
+
+func _active_candidate_index() -> int:
+	var cands: Array = FinderOverlay.section_of(_last_view).get("candidates", [])
+	var target_host := ""
+	if selected_index >= 0 and selected_index < catalogue.size():
+		target_host = str(catalogue[selected_index].get("id", ""))
+	elif sim != null:
+		var t: Variant = field_value(sim.world, "journey.plan.target")
+		if t is Dictionary:
+			target_host = str(t.get("id", ""))
+	if _selected_candidate_index >= 0 and _selected_candidate_index < cands.size():
+		var sel_c: Dictionary = cands[_selected_candidate_index]
+		if target_host == "" or str(sel_c.get("host", "")) == target_host or str(sel_c.get("id", "")) == target_host:
+			return _selected_candidate_index
+	return _candidate_index_for_host(target_host)
+
+
+func _candidate_world_pos(c: Dictionary) -> Variant:
+	var idx := index_of(str(c.get("host", "")))
+	if idx >= 0:
+		return world_pos(idx)
+	return null
+
+
+func _on_finder_candidate_picked(cand_idx: int, c: Dictionary) -> void:
+	_selected_candidate_index = cand_idx
+	var star_idx := index_of(str(c.get("host", "")))
+	if star_idx >= 0:
+		select(star_idx)
+		frame_star(star_idx)
+	reason_card.refresh(_last_view, cand_idx)
+	reason_card_sheet.visible = true
+	_overlay.queue_redraw()
 
 
 ## Catalogue as parsed dictionaries; positions stay float64 for the sim. The
@@ -1319,6 +1437,19 @@ func refresh() -> void:
 				binding.bind(drows[i / 2].field, drows[i / 2].fmt)
 				binding.record_context = true
 				binding.update_from(_last_view)
+		var commit_cand := _active_candidate_index()
+		commit_reason_card.visible = commit_cand >= 0
+		if commit_cand >= 0:
+			commit_reason_card.refresh(_last_view, commit_cand)
+	var has_finder := not FinderOverlay.section_of(_last_view).is_empty()
+	finder_overlay.refresh(_last_view)
+	finder_overlay.visible = has_finder and finder_toggle.button_pressed and not survey_context
+	var active_cand := _active_candidate_index()
+	reason_card_button.visible = active_cand >= 0 and not survey_context
+	if reason_card_sheet.visible and active_cand >= 0:
+		reason_card.refresh(_last_view, active_cand)
+	elif active_cand < 0:
+		reason_card_sheet.visible = false
 	earth_beams.refresh(_last_view)
 	_overlay.queue_redraw()
 
@@ -1662,6 +1793,10 @@ func _draw_overlay() -> void:
 	var plan_media: Variant = field_value(sim.world, "journey.plan.media") if sim != null else null
 	ism_layer.draw(_overlay, camera, func(v: Vector3) -> Vector3: return Starfield.galactic_to_world(v), IsmLayer.route_pieces(Starfield.world_to_galactic(route[0]), Starfield.world_to_galactic(route[1]), plan_media) if route.size() == 2 and plan_media is Array else [])
 	earth_beams.draw_on(_overlay, camera, func(v: Vector3) -> Vector3: return Starfield.galactic_to_world(v))
+	if not FinderOverlay.section_of(_last_view).is_empty() and finder_toggle.button_pressed:
+		var sel_host := str(catalogue[selected_index].get("id", "")) if selected_index >= 0 and selected_index < catalogue.size() else ""
+		var swp: Variant = ship_world_pos()
+		finder_overlay.draw_on(_overlay, camera, swp if swp != null else Vector3.ZERO, _candidate_world_pos, sel_host)
 	if route.size()==2 and not camera.is_position_behind(route[0]) and not camera.is_position_behind(route[1]):
 		_overlay.draw_dashed_line(camera.unproject_position(route[0]),camera.unproject_position(route[1]),Color(0.5,0.85,1.,.7),1.5,6.)
 		_overlay.draw_string(font,camera.unproject_position(route[0])+Vector2(8,16),departure_label(),HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color(.65,.8,1.))

@@ -1,0 +1,5 @@
+# Generated 100 pc Gaia Reach columnar binary registry (make reach-registry; ~15 MB, pinned in SHA256SUMS).
+reach_100pc.bin
+reach_100pc.json
+reach_100pc.*.tmp
+reach_100pc.*.bak
