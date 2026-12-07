@@ -1,0 +1,192 @@
+{
+ "sprint_id": "R1-7BK-LATE-REPLY-LOAD",
+ "round": 1,
+ "evaluator": "claude-sonnet-5-5 (judge, iteration 145)",
+ "base_sha": "452ab5ce",
+ "head_sha": "a1de1bb9",
+ "score": 76,
+ "verdict": "PASS",
+ "rubric": {
+  "acceptance_criteria_30": 23,
+  "code_quality_and_mutation_strength_25": 19,
+  "correctness_under_load_20": 13,
+  "contracts_and_scope_15": 14,
+  "process_and_evidence_10": 7,
+  "note": "AC2 needed a second 16-worker run to reach 4/4 and surviving mutations show unexercised guards"
+ },
+ "blocking_findings": [],
+ "non_blocking_findings": [
+  "AC2 first controller run was 3/4 (run 2 red, kept log late-reply-20261204T092842Z-96584.log: late_stream_no_newline pending poll elapsed_us=56416 > bound 50000 ceiling at load 22.56, max wake lateness 143 ms). The second run was 4/4. A 56 ms pending poll at the ceiling is a host-only red that OQ2's retune cannot fix (CEILING is frozen), so residual flake under extreme load remains (about 1 in 8 under 16 workers vs base 0/4 and 4 different reds on base).",
+  "Observed in my own runs at ambient load 10-19: late_poll_stimulus 'application age_us=1302473/1302552/1304976' (1300 ms application deadline for a 1100 ms slow_step) in 3 of 21 runs (during FLOOR5_WDOFF, WDLIVE, CURSOR mutations that do not touch that arm's timing), 0 of 3 unmutated runs. The arm is new in M1; it is a residual load-sensitive check.",
+  "Surviving mutation CEIL60 (POLL_CEILING_US 50000->60000): the 50 ms ceiling literal is asserted against itself in late_poll_stimulus and the watchdog range only trips if an observed bound exceeds 50000, so a ceiling raise is not detected in a normal run.",
+  "Surviving mutation FLOOR5 (POLL_FLOOR_US 10000->5000) and WDRANGE_ONLY: under real load the derived bound is never at the floor, so fake_sim's 10000<=bound<=50000 range check is not exercised by any normal run. It is live (WDLIVE: bound+60000 produced watchdog FAIL lines with bound_us 78412 etc.; with the range check also removed WDLIVE_OFF went green), but only an injected fault shows it.",
+  "RESCUE_ONLY (valid-control rule replaced by a rescue) and ELAPSED_DELAY_CHECKOFF survive without an injected fault; the rules are load-bearing only with a fault (VC_FAULT1 red -> VC_FAULT1_RESCUE green; ELAPSED_DELAY red -> CHECKOFF green). This is the expected shape, recorded so nobody reads it as extra coverage.",
+  "AC12 (make ci-fast at head) was still running in the controller dir at the end (head-ci-fast.txt, pid 25986, last lines the strict-VM checks), UNMEASURED by me. Controller sim-bridge 110 passed and sim-pipeline 8 passed at head.",
+  "Host load during my drills was 8 to 24 (1-min), above the <8 the plan specifies for DR12/DR18, so I did not run those and make no claim about them."
+ ],
+ "acceptance": {
+  "AC1": "MET: make late-reply-test x3 (2 earlier + 1 later) each rc 0 with 'script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 17-18 s of 600 s)' at load 8-17.",
+  "AC2": "MET ON RERUN, first run NOT MET: /tmp/ac2_load_iter145.txt counted=3/4 (run 2 rc=2, red kept log shows late_stream_no_newline poll 56416 us over the 50000 ceiling at load 22.56; runs 1,3,4 rc 0, each with exactly one valid stall line, force_inconclusive=0, workers_left=0). /tmp/ac2_load2_iter145.txt counted=4/4, loads 14.58-25.24, all valid at attempt 1, workers_left=0. /tmp/ac2_base_iter145.txt: base 0/4 with partial_reply/stream_no_newline FAILs. Net: head 7/8 vs base 0/4, not the 100% the AC text wants.",
+  "AC3": "UNMEASURED as a whole (I did not run DR1-DR9); mutation coverage of the same arms is in the mutations list (K3, Q90, CEILCLAMP, SEAM_*, CURSOR, NO_REREAD). Executor transcript not re-verified.",
+  "AC4": "MET by my NO_REREAD mutation: FAIL late_child_exit_race: result=-1 error=child_eof fired=1; also SEAM_REVERT FAIL late_child_exit_race fired=0.",
+  "AC5": "MET by my CURSOR mutation: FAIL late_cleanup_cursor: after cleanup cursor=196608 (and BYTESCLEAR bytes=196608).",
+  "AC6": "PARTLY MET: derived bound formula killed (K3, Q90, CEILCLAMP) and watchdog bound range killed with a fault (WDLIVE); DR10-DR12/DR17 not run, ceiling and floor literals survive.",
+  "AC7": "PARTLY MET: VC_FAULT1 red 'partial-stall attempt 1 valid control' with no rescue; ELAPSED_DELAY red 'attempt 1 elapsed_us=495429 window_us=50004'; DR8/DR13/DR14/DR18/DR18b/DR19 not run (load > 8).",
+  "AC8": "MET: 13 red runs under my LATE_REPLY_KEEP kept 13 logs with load/head trailer, green runs kept none (default keep dir absent after green). Head red log in kept dir carries 'late-reply-red: load={ 22.56 13.75 13.34 } head=a1de1bb9'.",
+  "AC9": "MET: files = sprint JSON, Makefile, bridge/sim_bridge.gd, tests/fixtures/fake_sim.py, tests/test_sim_late_reply.gd; no sim/shader/physics edit; sim_bridge numstat 6 added 1 deleted; grep count 4.",
+  "AC10": "MET: script-gate-lint ok (298 invocations), uid-guard ok (496), python-guard ok (25 allowlisted).",
+  "AC11": "MET per controller files: sim bridge 110 passed, sim-pipeline 8 passed at head (not re-run by me).",
+  "AC12": "UNMEASURED: controller make ci-fast still running when I finished."
+ },
+ "mutations": [
+  {
+   "id": "K3",
+   "change": "2*maxi -> 3*maxi in _bounded_lateness",
+   "expected": "FAIL late_poll_stimulus",
+   "observed": "FAIL late_poll_stimulus: fixed-input wake bound or nearest-rank Q90 failed (rc 2)",
+   "survived": false
+  },
+  {
+   "id": "Q90",
+   "change": "ceili(0.9*n) -> ceili(0.5*n)",
+   "expected": "FAIL late_poll_stimulus",
+   "observed": "FAIL late_poll_stimulus fixed-input (rc 2)",
+   "survived": false
+  },
+  {
+   "id": "CEIL60",
+   "change": "POLL_CEILING_US 50000 -> 60000",
+   "expected": "FAIL (ceiling pinned)",
+   "observed": "12 passed, rc 0",
+   "survived": true
+  },
+  {
+   "id": "CEILCLAMP",
+   "change": "clamp upper 50000 const -> 500000 in _bounded_lateness",
+   "expected": "FAIL late_poll_stimulus",
+   "observed": "FAIL late_poll_stimulus fixed-input (rc 2)",
+   "survived": false
+  },
+  {
+   "id": "FLOOR5",
+   "change": "POLL_FLOOR_US 10000 -> 5000",
+   "expected": "watchdog range FAIL",
+   "observed": "12 passed, rc 0 (floor never reached under load)",
+   "survived": true
+  },
+  {
+   "id": "FLOOR5_WDOFF",
+   "change": "FLOOR5 plus fake_sim range check relaxed to bound>=0",
+   "expected": "green",
+   "observed": "rc 2 from unrelated late_poll_stimulus age_us=1302473 (load flake)",
+   "survived": false
+  },
+  {
+   "id": "WDRANGE_ONLY",
+   "change": "fake_sim range check relaxed alone",
+   "expected": "green in normal run",
+   "observed": "12 passed, rc 0",
+   "survived": true
+  },
+  {
+   "id": "WDLIVE",
+   "change": "_poll_bound returns bound+60000 (tests loosened, bound printed out of range)",
+   "expected": "watchdog FAIL on range",
+   "observed": "FAIL late_stream_no_newline: drain_tick watchdog call N ... bound_us=78412.. (rc 2)",
+   "survived": false
+  },
+  {
+   "id": "WDLIVE_OFF",
+   "change": "WDLIVE plus range check relaxed",
+   "expected": "green (shows range check is the catcher)",
+   "observed": "12 passed, rc 0",
+   "survived": false
+  },
+  {
+   "id": "VC_FAULT1",
+   "change": "valid control forced to fail on attempt 1 (no rescue)",
+   "expected": "FAIL attempt 1 valid control, no later attempt",
+   "observed": "FAIL late_partial_reply: partial-stall attempt 1 valid control ... (rc 2)",
+   "survived": false
+  },
+  {
+   "id": "VC_FAULT1_RESCUE",
+   "change": "VC_FAULT1 plus rescue (loop continues after a failed valid control)",
+   "expected": "green = rescue masks fault",
+   "observed": "12 passed, rc 0 (so the unmutated rule is what keeps it red)",
+   "survived": false
+  },
+  {
+   "id": "RESCUE_ONLY",
+   "change": "rescue alone, no fault",
+   "expected": "survives without fault",
+   "observed": "12 passed, rc 0",
+   "survived": true
+  },
+  {
+   "id": "ELAPSED_DELAY",
+   "change": "350 ms delay after production read in valid control",
+   "expected": "FAIL elapsed_us",
+   "observed": "FAIL attempt 1 elapsed_us=495429 window_us=50004 super_entries=1 (rc 2)",
+   "survived": false
+  },
+  {
+   "id": "ELAPSED_DELAY_CHECKOFF",
+   "change": "ELAPSED_DELAY plus 300 ms check disabled",
+   "expected": "green",
+   "observed": "12 passed, rc 0 (check is the sole catcher)",
+   "survived": false
+  },
+  {
+   "id": "SEAM_REVERT",
+   "change": "bridge: not _child_running() -> not OS.is_process_running(_pid)",
+   "expected": "FAIL late_child_exit_race",
+   "observed": "FAIL late_child_exit_race: fired=0 (rc 2)",
+   "survived": false
+  },
+  {
+   "id": "SEAM_TRUE",
+   "change": "_child_running returns true",
+   "expected": "FAIL",
+   "observed": "FAIL late_child_exit: empty_exit step_timeout",
+   "survived": false
+  },
+  {
+   "id": "SEAM_FALSE",
+   "change": "_child_running returns false",
+   "expected": "FAIL",
+   "observed": "8 arms FAIL child_eof",
+   "survived": false
+  },
+  {
+   "id": "NO_REREAD",
+   "change": "M3: delete second get_buffer after dead child",
+   "expected": "FAIL late_child_exit_race",
+   "observed": "FAIL late_child_exit_race: result=-1 error=child_eof fired=1 (rc 2)",
+   "survived": false
+  },
+  {
+   "id": "CURSOR",
+   "change": "M6: delete _line_scan_at=0 in _cleanup",
+   "expected": "FAIL late_cleanup_cursor",
+   "observed": "FAIL late_cleanup_cursor cursor=196608 (rc 2)",
+   "survived": false
+  },
+  {
+   "id": "BYTESCLEAR",
+   "change": "delete _line_bytes.clear() in _cleanup",
+   "expected": "FAIL late_cleanup_cursor",
+   "observed": "FAIL late_cleanup_cursor bytes=196608 (rc 2)",
+   "survived": false
+  }
+ ],
+ "restore": "Every mutation restored from a pre-run copy; shasum of test_sim_late_reply.gd, sim_bridge.gd, fake_sim.py, Makefile compared to the a1de1bb9 baseline after each (restored-ok x20) and again at the end; git status clean. Baseline shasums in .godot/tmp/7bk/base.sha of the judge clone.",
+ "commands_run": [
+  "make late-reply-test x3 (rc 0 each)",
+  "make script-gate-lint uid-guard python-guard (ok)",
+  "git diff 452ab5ce a1de1bb9 (read in full)",
+  "20 mutation runs via .godot/tmp/7bk/m.sh (own bounded wrapper using make late-reply-test)",
+  "read /tmp/ac2_load_iter145.txt, ac2_load2_iter145.txt, ac2_base_iter145.txt, kept red logs, controller 7bk-ctl summaries",
+  "AC8/AC9 checks (keep dir count 13, numstat 6/1, grep 4)"
+ ]
+}

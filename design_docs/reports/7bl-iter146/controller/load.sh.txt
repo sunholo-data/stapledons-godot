@@ -1,0 +1,243 @@
+#!/usr/bin/env bash
+set -o pipefail
+export PATH="$PWD/runtime/bin:$PATH" LATE_REPLY_FORCE_INCONCLUSIVE=0
+check_head() {
+    awk '
+        BEGIN {
+            split("release_us ready_us due_us entry_us bound_us deadline_us returned_us samples", fields)
+        }
+        /^late_poll_contract 10000 50000 80000$/ { declaration++ }
+        /^ok late_poll_contract$/ { policy++ }
+        /^late_stream fixture pid=[1-9][0-9]* pgid=[1-9][0-9]*$/ { fixture++ }
+        /^ok late_poll_stimulus$/ { stimulus++ }
+        /^late_poll application:/ {
+            app++
+            if (NF != 10) bad++
+            for (i=3; i<=NF; i++) {
+                if ($i !~ /^[a-z_]+=[0-9]+$/) bad++
+                split($i, kv, "=")
+                if (kv[1] != fields[i-2]) bad++
+                v[kv[1]]=kv[2]+0
+            }
+            elapsed=v["returned_us"]-v["entry_us"]
+            if (v["samples"] != 20 || v["release_us"] <= 0 ||
+                v["release_us"] > 1300000 || v["ready_us"] < v["release_us"] ||
+                v["due_us"] % 50000 || v["due_us"] <= v["ready_us"] ||
+                v["due_us"] - v["ready_us"] > 50000 || v["entry_us"] < v["due_us"] ||
+                v["deadline_us"] != 1450000 || v["entry_us"] >= v["deadline_us"] ||
+                v["returned_us"] > v["deadline_us"] || elapsed < 0 ||
+                v["bound_us"] < 10000 || v["bound_us"] > 50000 || elapsed > v["bound_us"]) bad++
+        }
+        /^late_poll tolerated=/ {
+            timing++
+            if ($0 !~ /^late_poll tolerated=[012] max_elapsed_us=[0-9]+$/) bad++
+            split($2, count, "="); split($3, max, "=")
+            tolerated=count[2]+0; max_elapsed=max[2]+0
+        }
+        /^late-reply stimulus:/ { summaries++; if ($NF == "force_inconclusive=0") normal++ }
+        /^late_partial_reply stall attempt / {
+            if (valid) bad++
+            if ($5 == "class=valid" && $6 == "result=1") valid++
+            else if ($5 != "class=inconclusive") bad++
+        }
+        /^sim-late-reply: 12 passed, 0 failures$/ { suite++ }
+        /^FAIL |SCRIPT ERROR/ { bad++ }
+        END {
+            if (declaration != 1 || policy != 1 || fixture != 1 || stimulus != 1 ||
+                app != 1 || timing != 1 || summaries != 1 ||
+                normal != 1 || valid != 1 || suite != 1 || max_elapsed < elapsed ||
+                max_elapsed > 80000 || (tolerated && max_elapsed <= 10000) || bad) exit 1
+            print tolerated
+        }
+    ' "$1"
+}
+if [[ "${1:-}" == check-head ]]; then
+    check_head "${2:?raw gate log}"
+    exit "$?"
+fi
+
+W=.godot/tmp/7bl/drill.sh
+source <(sed -n '/^bounded() {$/,/^}$/p' "$W")
+declare -F bounded >/dev/null || exit 1
+D=$(mktemp -d .godot/tmp/7bl/load.XXXXXX) || exit 1
+files=(tests/test_sim_late_reply.gd tests/fixtures/fake_sim.py)
+pids=()
+restore=0
+install_files() {
+    local version="$1" file
+    for file in "${files[@]}"; do
+        cp -p "$D/$version-${file##*/}" "$file" &&
+            cmp -s "$D/$version-${file##*/}" "$file" || return 1
+    done
+}
+cleanup() {
+    local pid left=0 status=0
+    for pid in "${pids[@]}"; do kill -TERM "$pid" 2>/dev/null || :; done
+    for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || :; done
+    for pid in "${pids[@]}"; do
+        if kill -0 "$pid" 2>/dev/null; then left=$((left + 1)); fi
+    done
+    if (( restore )); then install_files head || status=1; fi
+    printf 'workers_left=%s\n' "$left"
+    [[ "$left" == 0 && "$status" == 0 ]]
+}
+trap 'rc=$?; cleanup || rc=1; exit "$rc"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+printf 'evidence_dir=%s\n' "$D"
+if [[ "${1:-}" != blocking-drills ]]; then
+    for file in "${files[@]}"; do
+        cp -p "$file" "$D/head-${file##*/}" &&
+            git show "22986075:$file" > "$D/base-${file##*/}" || exit 1
+    done
+    shasum -a 256 "$D"/head-* "$D"/base-* || exit 1
+    restore=1
+fi
+for ((i = 0; i < 16; i++)); do
+    yes > /dev/null &
+    pids+=("$!")
+done
+printf '%s\n' "${pids[@]}" > "$D/pids" || exit 1
+load_at_least_ten() {
+    awk '$1 == "{" && $2 + 0 >= 10 { good=1 } END { exit !good }' <<< "$1"
+}
+live_workers() {
+    local pid live=0
+    for pid in "${pids[@]}"; do
+        if kill -0 "$pid" 2>/dev/null; then live=$((live + 1)); fi
+    done
+    printf '%s\n' "$live"
+}
+stop_at=$(($(date +%s) + 180))
+while :; do
+    load=$(sysctl -n vm.loadavg) || exit 1
+    if load_at_least_ten "$load"; then break; fi
+    (( $(date +%s) < stop_at )) || exit 1
+    sleep 2
+done
+
+if [[ "${1:-}" == blocking-drills ]]; then
+    export LATE_REPLY_KEEP="$PWD/$D/red"
+    poll_to_deadline='s/^(\tvar r := )poll_reply\(POLL_PASS_BYTES, poll_until\)$/${1}complete_reply(POLL_PASS_BYTES, deadline_us)/m'
+    poll_for_100ms='s/^const POLL_RETRY_US := 2000$/const POLL_RETRY_US := 100000/m; s/^(\tvar r := )poll_reply\(POLL_PASS_BYTES, poll_until\)$/${1}complete_reply(POLL_PASS_BYTES, poll_until)/m'
+    blocking_drill() {
+        local label="$1" expr="$2" minimum="$3" rc
+        local live load
+        live=$(live_workers)
+        load=$(sysctl -n vm.loadavg) || return 1
+        printf '%s workers=%s load %s\n' "$label" "$live" "$load"
+        [[ "$live" == 16 ]] && load_at_least_ten "$load" || return 1
+        bash "$W" "$PWD" bridge/sim_bridge.gd red "$expr" late_poll_stimulus late_timeout > "$D/$label.txt" 2>&1
+        rc=$?
+        cat "$D/$label.txt"
+        printf '%s rc=%s\n' "$label" "$rc"
+        [[ "$rc" == 2 && $(live_workers) == 16 ]] &&
+            rg -q '^drill: red as expected \(make rc 2\)$' "$D/$label.txt" &&
+            awk -v min="$minimum" '
+                /^FAIL (late_timeout|late_poll_stimulus): pending poll result=0 elapsed_us=/ {
+                    split($6, elapsed, "=")
+                    if ($6 ~ /^elapsed_us=[0-9]+$/ && elapsed[2] + 0 >= min) ok[$2]=1
+                }
+                END { exit !(ok["late_timeout:"] && ok["late_poll_stimulus:"]) }
+            ' "$D/$label.txt"
+    }
+    dr10=0
+    dr11=0
+    blocking_drill DR10 "$poll_to_deadline" 1000000 || dr10=$?
+    blocking_drill DR11 "$poll_for_100ms" 100000 || dr11=$?
+    (( dr10 == 0 && dr11 == 0 ))
+    exit "$?"
+fi
+
+base_residual() {
+    awk '
+        /^FAIL late_stream_no_newline: pending stream result=0 elapsed_us=[0-9]+ / ||
+        /^FAIL late_poll_stimulus: pending poll result=0 elapsed_us=[0-9]+ / {
+            split($6, elapsed, "=")
+            for (i=7; i<=NF; i++) {
+                if ($i ~ /^bound_us=[0-9]+$/) {
+                    split($i, bound, "=")
+                    if (elapsed[2]+0 > bound[2]+0) residual=1
+                }
+            }
+        }
+        /^FAIL late_stream_no_newline: drain_tick watchdog call [0-9]+ age_us=[0-9]+ result=0 elapsed_us=[0-9]+ bound_us=[0-9]+$/ {
+            split($7, age, "=")
+            split($9, elapsed, "=")
+            split($10, bound, "=")
+            if (age[2]+0 < 2000000 && elapsed[2]+0 > bound[2]+0) residual=1
+        }
+        /^FAIL late_poll_stimulus: application age_us=[0-9]+ / {
+            split($4, age, "=")
+            if (age[2]+0 > 1300000) residual=1
+        }
+        END { exit !residual }
+    ' "$1"
+}
+
+paired_set() {
+    local set="$1" r version live load out log rc n
+    local head_ok=0 head_attempts=0 tolerated=0 base_valid=0 base_red=0 residual_red=0
+    for ((r=1; r<=16 && (head_attempts<8 || base_valid<8); r++)); do
+        for version in head base; do
+            if [[ "$version" == head && "$head_attempts" == 8 ]] ||
+                [[ "$version" == base && "$base_valid" == 8 ]]; then
+                continue
+            fi
+            install_files "$version" || return 1
+            live=$(live_workers)
+            load=$(sysctl -n vm.loadavg) || return 1
+            printf 'set=%s run=%s source=%s workers=%s load %s\n' "$set" "$r" "$version" "$live" "$load"
+            if [[ "$live" != 16 ]] || ! load_at_least_ten "$load"; then
+                continue
+            fi
+            out="$D/$set-$r-$version.make"
+            log="$D/$set-$r-$version.log"
+            bounded 125 make late-reply-test LATE_REPLY_LOG="$log" LATE_REPLY_KEEP="$D/red" > "$out" 2>&1
+            rc=$?
+            printf 'set=%s run=%s source=%s rc=%s\n' "$set" "$r" "$version" "$rc"
+            rg '^script-gate: late-reply-test|^late-reply-test: red log kept' "$out"
+            [[ -s "$log" ]] && rg '^late_poll |^FAIL ' "$log"
+            if [[ $(live_workers) != 16 ]]; then
+                continue
+            fi
+            if [[ "$version" == head ]]; then
+                head_attempts=$((head_attempts + 1))
+            fi
+            if [[ "$rc" == 0 ]] &&
+                [[ $(rg -c '^script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures ' "$out") == 1 ]]; then
+                if [[ "$version" == head ]]; then
+                    if n=$(check_head "$log"); then
+                        head_ok=$((head_ok + 1))
+                        tolerated=$((tolerated + n))
+                    fi
+                elif [[ -s "$log" ]]; then
+                    base_valid=$((base_valid + 1))
+                fi
+            elif [[ "$version" == base && "$rc" == 2 ]] &&
+                rg -q '^script-gate: late-reply-test FAIL; rc 1, want 0;' "$out" &&
+                rg -q '^FAIL ' "$log" &&
+                ! rg -q 'SCRIPT ERROR|Parse Error|Traceback|poll_watchdog: suite exceeded' "$log"; then
+                base_valid=$((base_valid + 1))
+                base_red=$((base_red + 1))
+                if base_residual "$log"; then
+                    residual_red=$((residual_red + 1))
+                fi
+            fi
+        done
+    done
+    printf 'set=%s counted=%s/8 head_attempts=%s/8 head_tolerated=%s base_red=%s base_counted=%s/8 base_residual_red=%s\n' \
+        "$set" "$head_ok" "$head_attempts" "$tolerated" "$base_red" "$base_valid" "$residual_red"
+    (( head_ok == 8 && head_attempts == 8 && base_valid == 8 )) || return 1
+    if (( tolerated == 0 && residual_red == 0 )); then
+        printf 'AC2 inconclusive set=%s\n' "$set"
+        return 3
+    fi
+    return 0
+}
+for set in 1 2; do
+    paired_set "$set"
+    rc=$?
+    [[ "$rc" == 3 && "$set" == 1 ]] || exit "$rc"
+done

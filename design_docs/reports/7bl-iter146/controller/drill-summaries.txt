@@ -1,0 +1,271 @@
+== APP-EXPIRED
+APP-EXPIRED rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.2WgbxX/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: application boundary at expiry
+== APP-GRID
+APP-GRID rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.dGz5a2/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: fixed-input application schedule: 1,299,999 us must advance to 1,300,000 us
+== APP-LATE1
+APP-LATE1 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.T2x5Ar/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: application ready boundary result=0 release_us=1002957 ready_us=1253082 due_us=1300000 entry_us=1301154 tick=0 stepped=0 inflight=true
+== APP-MARKER
+APP-MARKER rc=2 sha256=0ba4140ccbd6e37dff31355eeb37802582be8fcded88010fefab5775501546d6
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.p0xj0t/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: fixture readiness missing
+== APP-OVERRUN
+APP-OVERRUN rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.6c9joy/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: application deadline returned_us=1450001 deadline_us=1450000
+== APP-RELEASE-LATE
+APP-RELEASE-LATE rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.BWVld7/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: fixture release age_us=2095886 limit_us=1300000
+== CAP100
+CAP100 rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.ygKb7O/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_contract: floor_us=10000 want_floor_us=10000 ceiling_us=50000 want_ceiling_us=50000 hard_cap_us=100000 want_hard_cap_us=80000
+FAIL late_poll_stimulus: fixed-input poll policy: accepted 80,001 us
+== CEIL60
+CEIL60 rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0 (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.wsbLkv/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_contract: floor_us=10000 want_floor_us=10000 ceiling_us=60000 want_ceiling_us=50000 hard_cap_us=80000 want_hard_cap_us=80000
+== CONTRACT-BAD
+CONTRACT-BAD rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0 (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.YfW5EZ/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_contract: malformed declaration
+== CONTRACT-DUP
+CONTRACT-DUP rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0 (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.po0RBw/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_contract: duplicate declaration
+== CONTRACT-MISSING
+CONTRACT-MISSING rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0 (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.njFj2x/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_contract: missing declaration
+== DR1
+DR1 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.tLihLl/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: pending poll result=-1 elapsed_us=1027303 bound_us=10000 late_us=3166 prior_exceedances=0
+FAIL late_stream_no_newline: drain_tick watchdog call 1 age_us=58587 result=-1 elapsed_us=32835 bound_us=17052
+FAIL late_stream_no_newline: pending stream result=-1 elapsed_us=32835 bytes=0 cursor=0 progress_us=-1 bound_us=17052 late_us=8526 prior_exceedances=0
+FAIL late_bound: expected a skip, one application and unchanged counters on success/idle
+FAIL late_timeout: result=-1 error=step_timeout age_us=24534 elapsed_us=23536 child_alive=false
+FAIL late_map_boundary: tick=false elapsed_us=309761 world.tick=0 inputs=1 queue=[{ "k": "cancel" }] bound_us=17052 late_us=0
+FAIL late_tour_boundary: step=false elapsed_us=264861 tick=0 inputs=1 dwell=3.0 pending=1 bound_us=17052 late_us=0
+FAIL late_order_identity: sync=ok pipelined=heartbeat skip did not retain the pending tick and queue
+FAIL late_cleanup_cursor: stream did not stay pending before cleanup (slot=1 error=step_timeout)
+FAIL late_partial_reply: partial-normal result=1 bytes=81921 completions=1 partial=false error=
+== DR10
+DR10 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.fuUbTb/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: pending poll result=0 elapsed_us=1952948 bound_us=10000 late_us=410 prior_exceedances=0
+FAIL late_stream_no_newline: pending stream result=0 elapsed_us=619 bytes=98304 cursor=98304 progress_us=2714796 bound_us=26260 late_us=13130 prior_exceedances=0
+FAIL late_bound: expected a skip, one application and unchanged counters on success/idle
+FAIL late_timeout: pending poll result=0 elapsed_us=2014038 bound_us=26260 late_us=0
+FAIL late_map_boundary: tick=true elapsed_us=542291 world.tick=2 inputs=2 queue=[] bound_us=26260 late_us=0
+FAIL late_tour_boundary: step=true elapsed_us=550403 tick=2 inputs=2 dwell=12.0 pending=1 bound_us=26260 late_us=0
+FAIL late_order_identity: sync=ok pipelined=heartbeat skip did not retain the pending tick and queue
+FAIL late_partial_reply: partial-normal result=1 bytes=81921 completions=1 partial=false error=
+== DR11
+DR11 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.2C6xVp/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: pending poll result=0 elapsed_us=247974 bound_us=10000 late_us=344 prior_exceedances=0
+FAIL late_stream_no_newline: pending stream result=0 elapsed_us=779 bytes=98304 cursor=98304 progress_us=3677756 bound_us=10000 late_us=4941 prior_exceedances=0
+FAIL late_bound: late poll changed state or counters (elapsed_us=226828 skips=1 bound_us=10000 late_us=0)
+FAIL late_timeout: pending poll result=0 elapsed_us=236418 bound_us=10000 late_us=0
+FAIL late_map_boundary: tick=true elapsed_us=244095 world.tick=0 inputs=1 queue=[{ "k": "cancel" }] bound_us=25358 late_us=0
+FAIL late_tour_boundary: step=true elapsed_us=236286 tick=0 inputs=1 dwell=3.0 pending=1 bound_us=25358 late_us=0
+FAIL late_partial_reply: partial-normal result=1 bytes=81921 completions=2 partial=true error=
+== DR12
+DR12 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.ugEwT2/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: pending poll result=0 elapsed_us=126647 bound_us=12164 late_us=6082 prior_exceedances=0
+FAIL late_stream_no_newline: drain_tick watchdog call 1 age_us=50421 result=0 elapsed_us=133668 bound_us=12164
+FAIL late_stream_no_newline: pending stream result=0 elapsed_us=133668 bytes=98304 cursor=98304 progress_us=2673918 bound_us=12164 late_us=380 prior_exceedances=0
+FAIL late_bound: late poll changed state or counters (elapsed_us=147692 skips=1 bound_us=12164 late_us=0)
+FAIL late_timeout: pending poll result=0 elapsed_us=177773 bound_us=12164 late_us=0
+FAIL late_map_boundary: tick=true elapsed_us=162539 world.tick=0 inputs=1 queue=[{ "k": "cancel" }] bound_us=29936 late_us=0
+FAIL late_tour_boundary: step=true elapsed_us=177875 tick=0 inputs=1 dwell=3.0 pending=1 bound_us=29936 late_us=0
+INCONCLUSIVE: one-minute load >= 8
+missing exact witness ^FAIL late_poll_stimulus: pending poll result=0 elapsed_us=\d+ bound_us=\d+ late_us=\d+ prior_exceedances=1$
+== DR13
+DR13 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.i6tWhz/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_partial_reply: partial-stall attempt 1 window_us=3 bound_us=23358 late_us=1039
+INCONCLUSIVE: one-minute load >= 8
+== DR14
+DR14 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.3AApWU/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_partial_reply: partial-stall attempt 1 window_us=2000004 bound_us=22350 late_us=3226
+INCONCLUSIVE: one-minute load >= 8
+== DR15
+DR15 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.R5jrzH/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_child_exit_race: result=-1 error=child_eof fired=1 tick=0 setup=
+== DR16
+DR16 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.7By3et/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_cleanup_cursor: after cleanup cursor=196608 bytes=0 pid=-1 child_alive=false pending=false restart=false result=-1 tick=0 error=startup_timeout
+== DR17
+DR17 rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0 (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.uFT63U/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_contract: floor_us=2000000 want_floor_us=10000 ceiling_us=2000000 want_ceiling_us=50000 hard_cap_us=80000 want_hard_cap_us=80000
+FAIL late_stream_no_newline: drain_tick watchdog call 1 age_us=60837 result=0 elapsed_us=421 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 2 age_us=109182 result=0 elapsed_us=923 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 3 age_us=150206 result=0 elapsed_us=1102 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 4 age_us=209565 result=0 elapsed_us=1037 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 5 age_us=254334 result=0 elapsed_us=839 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 6 age_us=307409 result=0 elapsed_us=671 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 7 age_us=364350 result=0 elapsed_us=667 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 8 age_us=403054 result=0 elapsed_us=696 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 9 age_us=459641 result=0 elapsed_us=806 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 10 age_us=501291 result=0 elapsed_us=1245 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 11 age_us=557890 result=0 elapsed_us=661 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 12 age_us=603936 result=0 elapsed_us=676 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 13 age_us=655446 result=0 elapsed_us=340 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 14 age_us=703992 result=0 elapsed_us=656 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 15 age_us=756903 result=0 elapsed_us=680 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 16 age_us=808923 result=0 elapsed_us=981 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 17 age_us=854701 result=0 elapsed_us=1530 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 18 age_us=909584 result=0 elapsed_us=1328 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 19 age_us=953365 result=0 elapsed_us=535 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 20 age_us=1006432 result=0 elapsed_us=729 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 21 age_us=1051489 result=0 elapsed_us=689 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 22 age_us=1107628 result=0 elapsed_us=761 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 23 age_us=1163006 result=0 elapsed_us=677 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 24 age_us=1211275 result=0 elapsed_us=987 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 25 age_us=1262684 result=0 elapsed_us=534 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 26 age_us=1301949 result=0 elapsed_us=904 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 27 age_us=1353783 result=0 elapsed_us=890 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 28 age_us=1405377 result=0 elapsed_us=696 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 29 age_us=1452508 result=0 elapsed_us=348 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 30 age_us=1502241 result=0 elapsed_us=969 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 31 age_us=1557288 result=0 elapsed_us=675 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 32 age_us=1606685 result=0 elapsed_us=678 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 33 age_us=1660126 result=0 elapsed_us=1517 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 34 age_us=1700108 result=0 elapsed_us=1135 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 35 age_us=1752177 result=0 elapsed_us=698 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 36 age_us=1800110 result=0 elapsed_us=977 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 37 age_us=1853893 result=0 elapsed_us=952 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 38 age_us=1903249 result=0 elapsed_us=736 bound_us=2000000
+FAIL late_stream_no_newline: drain_tick watchdog call 39 age_us=1954415 result=0 elapsed_us=1051 bound_us=2000000
+== DR18
+DR18 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.b40ARp/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_partial_reply: partial-stall attempt 1 valid control result=-1 error=step_timeout budget_us=46506 super_us=196060 stepped=0 completions=1 child_alive=false
+INCONCLUSIVE: one-minute load >= 8
+== DR18b-positive
+DR18b positive rc=0 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 19 s of 600 s)
+drill: green as expected (make rc 0)
+== DR18b
+DR18b rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.nLEOI5/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_partial_reply: partial-stall attempt 2 valid control result=-1 error=step_timeout budget_us=45131 super_us=191575 stepped=0 completions=1 child_alive=false
+INCONCLUSIVE: one-minute load >= 8
+== DR19
+DR19 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.oGjChE/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_partial_reply: partial-stall attempt 1 elapsed_us=2147824 window_us=50003 super_entries=1
+INCONCLUSIVE: one-minute load >= 8
+== DR2
+DR2 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.GNwyZ9/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: pending poll result=0 elapsed_us=56 bound_us=10000 late_us=343 prior_exceedances=0
+FAIL late_stream_no_newline: pending stream result=0 elapsed_us=385 bytes=98304 cursor=98304 progress_us=1681866 bound_us=16732 late_us=8366 prior_exceedances=0
+FAIL late_bound: late poll changed state or counters (elapsed_us=27 skips=1 bound_us=16732 late_us=0)
+FAIL late_timeout: pending poll result=0 elapsed_us=18 bound_us=16732 late_us=0
+FAIL late_map_boundary: tick=true elapsed_us=38 world.tick=0 inputs=1 queue=[{ "k": "cancel" }] bound_us=16732 late_us=0
+FAIL late_tour_boundary: step=true elapsed_us=28 tick=0 inputs=1 dwell=3.0 pending=1 bound_us=16732 late_us=0
+FAIL late_order_identity: sync=ok pipelined=heartbeat skip did not retain the pending tick and queue
+FAIL late_child_exit_race: result=1 error= fired=1 tick=0 stepped=0 child_alive=false
+FAIL late_cleanup_cursor: stream did not stay pending before cleanup (slot=2 error=)
+FAIL late_partial_reply: partial-normal result=1 bytes=262 completions=0 partial=true error=
+== DR3
+DR3 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.zvg32T/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_stream_no_newline: drain_tick watchdog call 40 age_us=2012805 result=0 elapsed_us=2075 bound_us=50000
+FAIL late_stream_no_newline: expired stream poll: completion_calls=0 prior_cursor=2834432
+FAIL late_timeout: 3000 ms wall bound
+FAIL late_send_during_inflight: direct send: entry_us=1913367 age_us=3971504 inputs=1 error=step_timeout
+FAIL late_partial_reply: partial-stall attempt 1 completions=0 result=0 error= child_alive=true
+== DR4
+DR4 rc=2 sha256=033687887bc906e575dc7a3f073559ef428bb85710379590d3a34c8ae829861b
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.u5mp6L/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_map_boundary: tick=false elapsed_us=66 world.tick=0 inputs=1 queue=[{ "k": "cancel" }] bound_us=22538 late_us=0
+== DR5
+DR5 rc=0 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test ok: sim-late-reply: 12 passed, 0 failures (rc 0, no SCRIPT ERROR, 17 s of 600 s)
+drill: green as expected (make rc 0)
+== DR6
+DR6 rc=3 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+drill: mutation changed nothing
+== DR7
+DR7 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.62TFvL/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_send_during_inflight: direct send: entry_us=1904226 age_us=3969762 inputs=1 error=step_timeout
+== DR8
+DR8 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.KG4jX4/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_stream_no_newline: expired stream poll: completion_calls=0 prior_cursor=3833856
+FAIL late_partial_reply: partial-stall attempt 1 completions=0 result=-1 error=step_timeout child_alive=false
+INCONCLUSIVE: one-minute load >= 8
+== DR9
+DR9 rc=2 sha256=f331c576f8c679f6ec258c77b4a858e16c160869a891dcea094dc7494f79c80f
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.u5xt3z/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_stream_no_newline: drain_tick watchdog call 1 had no end after 300 ms
+== FLOOR5
+FLOOR5 rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0 (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.LTyB11/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_contract: floor_us=5000 want_floor_us=10000 ceiling_us=50000 want_ceiling_us=50000 hard_cap_us=80000 want_hard_cap_us=80000
+== POLL-CAP-OFF
+POLL-CAP-OFF rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.HMofBj/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: fixed-input poll policy: accepted 80,001 us
+== POLL-COUNT-OFF
+POLL-COUNT-OFF rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.N3wWCP/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: fixed-input poll policy: accepted a consecutive second 60,000 us exceedance
+== POLL-TAIL-OFF
+POLL-TAIL-OFF rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.yuxytU/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_poll_stimulus: fixed-input poll policy: allowed terminal state before recovery
+== TIMEOUT-LATE-ENTRY
+TIMEOUT-LATE-ENTRY rc=2 sha256=90ec5c537d97ccac4b1eae717bf210872571c83eac2694038d8541373608a6c5
+script-gate: late-reply-test FAIL; rc 1, want 0; no summary line matching ^sim-late-reply: [1-9][0-9]* passed, 0 failures$ (rc 1 with no summary is a load failure, not a result) (log /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter144/.godot/tmp/7bl/drill.BwKjAx/late-reply.log)
+drill: red as expected (make rc 2)
+FAIL late_timeout: first poll lacks blocking witness age_us=1902069
