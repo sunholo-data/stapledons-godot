@@ -1,0 +1,55 @@
+{
+  "sprint_id": "MISSION-ITER-153",
+  "subject": "Iteration 153 record-only fire: no pick under D-168 C (seventh in a row); four attended inputs recorded",
+  "judge": {
+    "path": "agent-tool",
+    "model": "sonnet",
+    "controller": "claude:claude-opus-5-5",
+    "tokens": 49084,
+    "tool_calls": 8,
+    "duration_s": 58
+  },
+  "round": 1,
+  "score": 94,
+  "breakdown": {
+    "disposition": 29,
+    "facts": 33,
+    "mechanics": 24,
+    "clarity": 8
+  },
+  "verdict": "PASS",
+  "disposition": "agree",
+  "blocking_findings": [],
+  "findings": [
+    {
+      "id": "F1",
+      "blocking": false,
+      "text": "STATUS cites the driver snapshot as head=901bf6a, but main is 10a770f7 (901bf6a is #522's branch tip, an ancestor of 10a770f7). Quoted from the snapshot so not false, but a reader may take 901bf6a for main; add a clause saying it is #522's branch tip."
+    },
+    {
+      "id": "F2",
+      "blocking": false,
+      "text": "mission_ledger_provenance.sh on the uncommitted record charter returns instrument-failure (uncommitted target changes). The attended verdicts only reproduce on the committed charter on main (D-178 attended 8c4939de, D-179 attended bddced6f, D-180 never-resolved). The claim is right; the stamp could name the file it was run on."
+    },
+    {
+      "id": "F3",
+      "blocking": false,
+      "text": "Harness share 2/20 holds on the live log headlines (133, 134 mention harness/fleet/driver), but 151 and 152 also mention the fleet/harness reply; the count depends on how a headline is classified."
+    },
+    {
+      "id": "F4",
+      "blocking": false,
+      "text": "Dashboard asks Mark to name the next loop-suitable row, which is the right ask. D-180 is still the only open row, and the ask on it is unchanged."
+    }
+  ],
+  "remeasured": [
+    "#435 merged 2026-12-07T18:59:25Z ba90e9d3 (27 files); #522 merged 21:16:51Z 10a770f7 (73 files, body says 'approved on the Tailscale review hub'); #521 merged 17:07:14Z 9146bce4 (3 files: demos/ship_finish_review.gd, ui/survey_map_layer.gd, charter)",
+    "#511 OPEN, isDraft=false, head 4d87f9c5, 0 comments, 0 reviews, body still 'Draft: do not merge'; ready_for_review at 2026-12-07T16:23:59Z by sunholo-voight-kampff",
+    "sprint_R3-REASONS.json: all features passes=true except RT6 (null); L11 text excludes RT6 for the loop",
+    "#392 last comment 2026-12-07T06:13:54Z on 77237736; 9146bce4 is NOT an ancestor of 77237736 (fix post-dates the last nightly)",
+    "main 10a770f7 CI: fast tier success (1 check); open issues 2 (#497, #392)",
+    "ledger valid 173 rows; one OPEN (D-180); provenance on committed charter: D-178 attended 8c4939de, D-179 attended bddced6f, D-180 never-resolved",
+    "STATUS stamps 153/152/151, heading regex matches 3, charter 626 lines; STATUS 150 appended to status archive; log has 20 live entries 132-153 without 139/142; entry 131 with body in the log archive; queue rows 7av 7bk 7bl 7bm 7m L4 7bf 7bg 7bj intact",
+    "Driver log 23:31:09 'no-pick idle record expired'; snapshot 23:31:56 head=901bf6a; only PLACEHOLDER tokens and JUDGE_SCORE remain unfilled"
+  ]
+}
