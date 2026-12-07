@@ -52,6 +52,7 @@ include mk/finder.mk
 include mk/lab.mk
 include mk/npc-painted.mk
 include mk/worlds.mk
+include mk/evidence.mk
 include mk/reach.mk
 include mk/ship-finish.mk
 include mk/playable-voyage.mk

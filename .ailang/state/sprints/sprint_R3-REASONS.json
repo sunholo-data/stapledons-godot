@@ -139,10 +139,10 @@
     "make evidence-test: AC2 and AC3 green",
     "make strict and make parity green"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-11-12",
+   "completed": "2026-12-07",
+   "notes": "Published sunholo/observe 0.2.0 (ailang-packages PR #196 + dual-compat PR #224, merge 8f8762e) and pinned in sim/ailang.toml and sim/ailang.lock; overlay scripts tools/observe_dev.sh and tools/observe_ailang.sh removed. detect.ail: the 10 m reference coronagraph with zodi, the 100 m dish, a photon-budget Detect for the calibration seam; provisional gone. evidence.ail: emission from the true state at the emitted time, records from the budgets (direct imaging, spectrum, transit census, radio leakage), silences only for known worlds, coarse census at cruise by Doppler factor. Not modelled: transit spectroscopy (no OB row), so worlds inside the inner working angle get no oxygen reading. lore_values reads the 52 OB rows. Cross-family evaluation (Gemini 4 Neon) passed (86/100). Design values awaiting review: 30-day stop look, 1-hour cruise look, 0.5-1.0 um design band, albedo 0.2 for every planet."
   },
   {
    "id": "RT2b",
