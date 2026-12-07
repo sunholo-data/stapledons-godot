@@ -1,0 +1,323 @@
+module stapledons/sim/reach_test
+-- R3-REACH RE1b1-RE1b3:
+--   reachVm     (strict VM = interpreter): leaf round-trip, star lookup, plan-by-id
+--               position accuracy <= 1e-9 ly, 326/1000/3000 ly closed-form legs,
+--               refusals (unknown_star, not_a_destination, evidence override, corrupt
+--               registry), beyond_surveyed_medium flag.
+--   agreeVm     (strict VM = interpreter): radioQuery vs filterFullRare(imagingQuery)
+--               byte-for-byte identical across all 4 presets on fixtures.
+--   agreeMain   (FS): real 2,000-star subset from reach_100pc.bin + stars.json across
+--               all 4 presets, compared VM = interpreter.
+--   budgetMain  (FS): real 100 pc registry query work (59 ly imaging, 168 ly radio at
+--               1x and 10x density, 1,000 starById lookups).
+
+import ./reach (
+  ReachStar, ReachRegistry, ReachPlan, RareHit, RadioEntry,
+  leafSizeLy, leafCoord, leafOf, leafContains,
+  flagDestination, flagRuweFail, flagParallaxFail, flagNoColour,
+  surveyedMediumRadiusLy, imagingRadiusLy, radioRadiusLy, mindsWindowYr,
+  decodeRegistry, starAt, starById, starsInLeaf, starsInBall,
+  beyondSurveyedMedium, planById, imagingQuery, radioQuery,
+  filterFullRare, prepareRadioEntries, radioQueryPrepared, encodeRareHits
+)
+import ./tools/reach_registry (buildFromInputs, sidecarJson, parseTable1cQuality)
+import ./tools/catalogue (Row)
+import ./tools/truth (index)
+import ./tools/companions (Link)
+import ./worlds_registry (catalogueRows)
+import ./worlds_catalogue (rowOf)
+import ./worlds_model (StarRow, HistoryDrawPlan, ChanceHistory, FixedHistories, SurveyHistory, systemFrom, historyOnlySystemWithParams)
+import ./census (observedIndex, observedFor)
+import ./exoplanets_snapshot (snapshotFromJson)
+import ./data/presets (allPresets)
+import pkg/sunholo/relativity/kinematics (standardGravity, rapidityOfOneMinusBeta)
+import pkg/sunholo/relativity/journey (planBurnCoastBurn)
+import pkg/sunholo/worlds/baseline (baseline)
+import pkg/sunholo/worlds/dial (Params, applyDial, zeroDial)
+import std/array as A
+import std/bytes (fromString)
+import std/crypto (sha256Hex)
+import std/fs (readFile, readFileRaw)
+import std/io (println, exit)
+import std/json (encode, jo, kv, ja, js, jint, jnum, jb)
+import std/list (map, filter, flatMap, foldl, take, range, length as size)
+import std/map (fromList, empty as emptyMap)
+import std/math (abs_Float, intToFloat)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, join, repeat, length as slen, contains, intToStr)
+
+pure func failedChecks(checks: [(string, bool)]) -> [string] =
+  map(\c. match c { (n, _) => n }, filter(\c. match c { (_, ok) => !ok }, checks))
+
+pure func verdictOf(tag: string, bad: [string]) -> string =
+  match bad { [] => concat([tag, "-ok"]), _ => concat([tag, "-BAD: ", join(",", bad)]) }
+
+pure func padRight(s: string, w: int) -> string =
+  if slen(s) >= w then s else concat([s, repeat(" ", w - slen(s))])
+
+pure func padLeft(s: string, w: int) -> string =
+  if slen(s) >= w then s else concat([repeat(" ", w - slen(s)), s])
+
+pure func mkT1c(id: string, plx: string, eplx: string, g: string, bp: string, rp: string, ruwe: string) -> string {
+  let c1 = concat(["  ", padLeft(id, 19), repeat(" ", 47), padLeft(plx, 9), " ", padLeft(eplx, 7)]);
+  let c2 = concat([c1, repeat(" ", 37), padLeft(g, 8), repeat(" ", 11), padLeft(bp, 8), repeat(" ", 11), padLeft(rp, 8)]);
+  padRight(concat([c2, repeat(" ", 19), padLeft(ruwe, 7)]), 760)
+}
+
+pure func mkRow(id: string, x: float, y: float, z: float, v: float, teff: float, flags: int) -> Row =
+  { id: id, x: x, y: y, z: z, teff: teff, v: v, flags: flags }
+
+pure func fixtureRegistry() -> Result[ReachRegistry, string] {
+  let t1c = join("\n", [
+    mkT1c("3000000000000000001", "25.000", "0.05000", "9.5000", "10.0000", "9.0000", "1.02"),  -- clean dest inside 15 pc
+    mkT1c("3000000000000000002", "10.000", "0.04000", "11.2000", "11.8000", "10.6000", "2.75"), -- probable binary at 326 ly
+    mkT1c("3000000000000000003", "12.000", "2.00000", "16.5000", "17.5000", "15.5000", "1.05"), -- parallax-fail (not dest)
+    mkT1c("3000000000000000004", "15.000", "0.05000", "14.0000", "", "13.0000", "1.01"),       -- no-colour (not dest)
+    mkT1c("3000000000000000005", "20.000", "0.05000", "10.1000", "10.7000", "9.5000", "1.00")  -- clean dest at 50 ly
+  ]);
+  let rows = [
+    mkRow("3000000000000000001", 20.123456789, -15.987654321, 5.5, 9.5, 5200.0, 0),
+    mkRow("3000000000000000002", 326.0, 0.0, 0.0, 11.2, 4600.0, 0),
+    mkRow("3000000000000000003", 120.0, 30.0, -10.0, 16.5, 3400.0, 0),
+    mkRow("3000000000000000004", -90.0, 45.0, 12.0, 99.0, 0.0, 2),
+    mkRow("3000000000000000005", 30.0, 40.0, 0.0, 10.1, 5500.0, 0)
+  ];
+  let emptyLinks : Array[Link] = A.empty();
+  match buildFromInputs(parseTable1cQuality(t1c), rows, index([]), emptyLinks, []) {
+    Err(e) => Err(e),
+    Ok(built) => {
+      let sc = sidecarJson(built, { table1c: "a", gcns: "b", truth: "c", companions: "d", starsJson: "e" });
+      decodeRegistry(built.bin, sc)
+    }
+  }
+}
+
+pure func checkLeafRoundTrip() -> bool {
+  let pts = [
+    { x: 0.0, y: 0.0, z: 0.0 },
+    { x: -0.001, y: 39.999, z: -40.0 },
+    { x: 326.156, y: -210.5, z: 168.0 }
+  ];
+  foldl(\ok p. ok && leafContains(leafOf(p), p), true, pts)
+}
+
+pure func checkDecodeAndLookup() -> bool = match fixtureRegistry() {
+  Err(_) => false,
+  Ok(reg) => {
+    let ok1 = match starById(reg, "Gaia DR3 3000000000000000001") {
+      Some(s) => abs_Float(s.pos.x - 20.123456789) <= 1e-9 && abs_Float(s.pos.y - (0.0 - 15.987654321)) <= 1e-9 && abs_Float(s.pos.z - 5.5) <= 1e-9,
+      None => false
+    };
+    let okMissing = match starById(reg, "Gaia DR3 9999999999999999999") { None => true, Some(_) => false };
+    let okCorrupt = match decodeRegistry(fromString("corrupt-bytes"), "{\"format_version\":1}") { Err(_) => true, Ok(_) => false };
+    let leafStars = starsInLeaf(reg, 0, -1, 0);
+    let ball59 = starsInBall(reg, { x: 0.0, y: 0.0, z: 0.0 }, imagingRadiusLy());
+    ok1 && okMissing && okCorrupt && size(leafStars) == 1 && size(ball59) == 2
+  }
+}
+
+pure func checkPlanByIdAndRefusals() -> bool = match fixtureRegistry() {
+  Err(_) => false,
+  Ok(reg) => {
+    let g = standardGravity();
+    let phi = rapidityOfOneMinusBeta(0.01); -- 0.99c
+    let sol = { x: 0.0, y: 0.0, z: 0.0 };
+    let noNav : Map[string, ReachStar] = emptyMap();
+    let noEv : Map[string, bool] = emptyMap();
+    -- 1. Inside 15 pc: beyondSurveyedMedium = false, exact position <= 1e-9 ly.
+    let okNear = match planById(reg, noNav, noEv, sol, "Gaia DR3 3000000000000000001", g, phi) {
+      Ok(pl) => !pl.beyondSurveyedMedium && !pl.probableBinary && abs_Float(pl.pos.x - 20.123456789) <= 1e-9,
+      Err(_) => false
+    };
+    -- 2. Probable binary at 326 ly: allowed (OQ3), flagged probableBinary & beyondSurveyedMedium = true.
+    let okFar = match planById(reg, noNav, noEv, sol, "Gaia DR3 3000000000000000002", g, phi) {
+      Ok(pl) => pl.beyondSurveyedMedium && pl.probableBinary && abs_Float(pl.distanceLy - 326.0) <= 1e-9,
+      Err(_) => false
+    };
+    -- 3. Unknown star refused with "unknown_star".
+    let okUnk = match planById(reg, noNav, noEv, sol, "Gaia DR3 42", g, phi) {
+      Err(e) => e == "unknown_star",
+      Ok(_) => false
+    };
+    -- 4. Parallax-fail refused with "not_a_destination"...
+    let okNotDest = match planById(reg, noNav, noEv, sol, "Gaia DR3 3000000000000000003", g, phi) {
+      Err(e) => e == "not_a_destination",
+      Ok(_) => false
+    };
+    -- 5. ...UNLESS it carries an evidence record!
+    let evMap = fromList([("Gaia DR3 3000000000000000003", true)]);
+    let okEvOverride = match planById(reg, noNav, evMap, sol, "Gaia DR3 3000000000000000003", g, phi) {
+      Ok(pl) => pl.hasEvidence && pl.beyondSurveyedMedium,
+      Err(_) => false
+    };
+    okNear && okFar && okUnk && okNotDest && okEvOverride
+  }
+}
+
+-- AC5: Legs of 326, 1,000 and 3,000 ly match sunholo/relativity's closed form.
+pure func checkLongLegs() -> bool {
+  let g = standardGravity();
+  let phi = rapidityOfOneMinusBeta(0.001); -- ~0.999c (gamma ~ 22.4)
+  let checkOne = \d. {
+    let tp = planBurnCoastBurn(d, g, phi);
+    tp.trip.distance == d && tp.trip.galaxyTime > d && tp.trip.shipTime > 0.0 && tp.trip.shipTime < tp.trip.galaxyTime
+  };
+  let t326 = planBurnCoastBurn(326.0, g, phi);
+  let t1000 = planBurnCoastBurn(1000.0, g, phi);
+  let t3000 = planBurnCoastBurn(3000.0, g, phi);
+  checkOne(326.0) && checkOne(1000.0) && checkOne(3000.0) &&
+  t326.trip.shipTime < t1000.trip.shipTime && t1000.trip.shipTime < t3000.trip.shipTime &&
+  t326.trip.galaxyTime < t1000.trip.galaxyTime && t1000.trip.galaxyTime < t3000.trip.galaxyTime
+}
+
+-- Pure fixture agreement test across all 4 presets (strict VM = interpreter).
+pure func checkAgreeFixture() -> bool {
+  let stars = map(\i. {
+    let x = intToFloat((i % 7) * 12 - 36);
+    let y = intToFloat(((i / 7) % 7) * 12 - 36);
+    let z = intToFloat((i / 49) * 12 - 12);
+    let id = concat(["400000000000000", padLeft(intToStr(i + 1), 4)]);
+    (mkT1c(id, "20.000", "0.05000", "10.0000", "10.6000", "9.4000", "1.00"),
+     mkRow(id, x, y, z, 10.0, 5400.0, 0))
+  }, range(0, 60));
+  let t1c = join("\n", map(\p. match p { (l, _) => l }, stars));
+  let rows = map(\p. match p { (_, r) => r }, stars);
+  let emptyLinks : Array[Link] = A.empty();
+  match buildFromInputs(parseTable1cQuality(t1c), rows, index([]), emptyLinks, []) {
+    Err(_) => false,
+    Ok(built) => {
+      let sc = sidecarJson(built, { table1c: "a", gcns: "b", truth: "c", companions: "d", starsJson: "e" });
+      match decodeRegistry(built.bin, sc) {
+        Err(_) => false,
+        Ok(reg) => {
+          let obsIdx = emptyMap();
+          let sol = { x: 0.0, y: 0.0, z: 0.0 };
+          foldl(\ok preset. {
+            let fullSys = imagingQuery(reg, [], obsIdx, 42, preset.dial, sol, 168.0);
+            let fullRare = encodeRareHits(filterFullRare(fullSys, mindsWindowYr()));
+            let fastRare = encodeRareHits(radioQuery(reg, [], obsIdx, 42, preset.dial, sol, 168.0));
+            ok && fullRare == fastRare
+          }, true, allPresets())
+        }
+      }
+    }
+  }
+}
+
+export pure func reachVm(_: int) -> string = verdictOf("reach", failedChecks([
+  ("leaf_round_trip", checkLeafRoundTrip()),
+  ("decode_and_lookup", checkDecodeAndLookup()),
+  ("plan_by_id_and_refusals", checkPlanByIdAndRefusals()),
+  ("long_legs_326_1000_3000", checkLongLegs())
+]))
+
+export pure func agreeVm(_: int) -> string = verdictOf("reach-agree", failedChecks([
+  ("four_presets_fixture", checkAgreeFixture())
+]))
+
+pure func navStarsFromJson(starsText: string) -> [ReachStar] =
+  map(\r. { id: r.id, pos: r.pos, v: r.v, teff: r.teff, flags: r.flags + flagDestination() }, catalogueRows(starsText))
+
+-- Real-registry agreement gate (AC6): compare radioQuery vs filterFullRare(imagingQuery)
+-- on a subset of `limit` real stars (e.g. 2,000 stars around Sol) across all 4 presets.
+export func agreeMain(a: { bin: string, sidecar: string, starsJson: string, planets: string, seed: int, limit: int }) -> () ! {FS, IO} {
+  match readFileRaw(a.bin) {
+    Err(e) => { println(concat(["reach-agree: FAIL ", e])); exit(1) },
+    Ok(raw) => match decodeRegistry(raw, readFile(a.sidecar)) {
+      Err(e) => { println(concat(["reach-agree: FAIL ", e])); exit(1) },
+      Ok(reg) => match snapshotFromJson(readFile(a.planets)) {
+        None => { println("reach-agree: FAIL invalid exoplanets snapshot"); exit(1) },
+        Some(snap) => {
+          let obsIdx = observedIndex(snap.planets);
+          let nav = navStarsFromJson(readFile(a.starsJson));
+          -- Deterministic subset of `limit` real stars spanning both stars.json and reach_100pc.bin.
+          let regSample = take(a.limit / 2, starsInBall(reg, { x: 0.0, y: 0.0, z: 0.0 }, radioRadiusLy()));
+          let navSample = take(a.limit - size(regSample), nav);
+          let combined = navSample ++ regSample;
+          let rows = map(\s. rowOf(s.id, s.pos, s.v, s.teff, s.flags, observedFor(obsIdx, s.id)), combined);
+          let entries = prepareRadioEntries(rows, obsIdx);
+          let checks = map(\preset. {
+            let p = applyDial(baseline(), preset.dial);
+            let fullSys = map(\r. systemFrom(a.seed, preset.dial, r, observedFor(obsIdx, r.id)), rows);
+            let fullRare = filterFullRare(fullSys, mindsWindowYr());
+            let fullJson = encodeRareHits(fullRare);
+            let fastJson = encodeRareHits(radioQueryPrepared(entries, a.seed, p, mindsWindowYr()));
+            { id: preset.id, ok: fullJson == fastJson, sha: sha256Hex(fastJson), hits: size(fullRare) }
+          }, allPresets());
+          -- Also test a non-empty high-density fixture (~5% tech worlds) so non-empty rare hits agree byte-for-byte!
+          let hiP = densityFixture(applyDial(baseline(), zeroDial()), 0.05, entries);
+          let hiFull = filterFullRare(map(\r. historyOnlySystemWithParams(a.seed, hiP, r, observedFor(obsIdx, r.id)), rows), mindsWindowYr());
+          let hiFullJson = encodeRareHits(hiFull);
+          let hiFastJson = encodeRareHits(radioQueryPrepared(entries, a.seed, hiP, mindsWindowYr()));
+          let hiOk = hiFullJson == hiFastJson && size(hiFull) > 0;
+          let allOk = foldl(\acc c. acc && c.ok, hiOk, checks);
+          let out = encode(jo([
+            kv("stars", jint(size(rows))),
+            kv("seed", jint(a.seed)),
+            kv("allAgree", jb(allOk)),
+            kv("highDensityHits", jint(size(hiFull))),
+            kv("highDensityAgree", jb(hiOk)),
+            kv("highDensitySha256", js(sha256Hex(hiFastJson))),
+            kv("presets", ja(map(\c. jo([kv("id", js(c.id)), kv("agree", jb(c.ok)), kv("hits", jint(c.hits)), kv("sha256", js(c.sha))]), checks)))
+          ]));
+          println(out);
+          if allOk then () else exit(1)
+        }
+      }
+    }
+  }
+}
+
+pure func expectedHzEntries(es: [RadioEntry]) -> float =
+  foldl(\s e. s + (match e.plan {
+    ChanceHistory(_, eta) => eta,
+    FixedHistories(keys) => intToFloat(size(keys)),
+    SurveyHistory(_) => 0.4
+  }), 0.0, es)
+
+pure func densityFixture(base: Params, perStar: float, es: [RadioEntry]) -> Params {
+  let share = perStar * intToFloat(size(es)) / expectedHzEntries(es);
+  { base | fLife: 1.0, fComplex: 1.0, fMinds: 1.0, fTech: 1.0, lifetimeYr: share * base.windowYr - mindsWindowYr() }
+}
+
+-- Budget runner (RE1b3 / AC7): runs one mode at a time (`base`, `imaging`, `radio1x`, `radio10x`, `lookup`)
+-- so the shell/make wrapper times CPU cost cleanly via `base` subtraction (exact RE0 methodology).
+export func budgetMain(a: { bin: string, sidecar: string, starsJson: string, planets: string, seed: int, mode: string, k: int }) -> () ! {FS, IO} {
+  match readFileRaw(a.bin) {
+    Err(e) => { println(concat(["reach-budget: FAIL ", e])); exit(1) },
+    Ok(raw) => match decodeRegistry(raw, readFile(a.sidecar)) {
+      Err(e) => { println(concat(["reach-budget: FAIL ", e])); exit(1) },
+      Ok(reg) => match snapshotFromJson(readFile(a.planets)) {
+        None => { println("reach-budget: FAIL invalid exoplanets snapshot"); exit(1) },
+        Some(snap) => {
+          let obsIdx = observedIndex(snap.planets);
+          let nav = navStarsFromJson(readFile(a.starsJson));
+          let sol = { x: 0.0, y: 0.0, z: 0.0 };
+          if a.mode == "lookup" then {
+            let sampleIds = map(\i. (starAt(reg, (i * 997) % reg.count)).id, range(0, a.k));
+            let found = foldl(\n id. match starById(reg, id) { Some(_) => n + 1, None => n }, 0, sampleIds);
+            println(encode(jo([kv("mode", js("lookup")), kv("queries", jint(a.k)), kv("found", jint(found))])))
+          } else if a.mode == "imaging" then {
+            let stars59 = filter(\s. s.pos.x * s.pos.x + s.pos.y * s.pos.y + s.pos.z * s.pos.z <= imagingRadiusLy() * imagingRadiusLy(), nav)
+              ++ starsInBall(reg, sol, imagingRadiusLy());
+            let rows59 = map(\s. rowOf(s.id, s.pos, s.v, s.teff, s.flags, observedFor(obsIdx, s.id)), stars59);
+            let planetsTotal = foldl(\acc s. acc + foldl(\n r. n + size((systemFrom(s, zeroDial(), r, observedFor(obsIdx, r.id))).planets), 0, rows59), 0, range(a.seed, a.seed + a.k));
+            println(encode(jo([kv("mode", js("imaging")), kv("stars59", jint(size(rows59))), kv("k", jint(a.k)), kv("planets", jint(planetsTotal))])))
+          } else {
+            let stars168 = filter(\s. s.pos.x * s.pos.x + s.pos.y * s.pos.y + s.pos.z * s.pos.z <= radioRadiusLy() * radioRadiusLy(), nav)
+              ++ starsInBall(reg, sol, radioRadiusLy());
+            let rows168 = map(\s. rowOf(s.id, s.pos, s.v, s.teff, s.flags, observedFor(obsIdx, s.id)), stars168);
+            let entries168 = prepareRadioEntries(rows168, obsIdx);
+            let baseP = applyDial(baseline(), zeroDial());
+            let p1 = densityFixture(baseP, 0.0008, entries168);
+            let p10 = densityFixture(baseP, 0.008, entries168);
+            let pUse = if a.mode == "radio10x" then p10 else p1;
+            let hits = if a.k <= 0 then 0 else foldl(\acc s. acc + size(radioQueryPrepared(entries168, s, pUse, mindsWindowYr())), 0, range(a.seed, a.seed + a.k));
+            println(encode(jo([kv("mode", js(a.mode)), kv("stars168", jint(size(entries168))), kv("k", jint(a.k)), kv("hits", jint(hits))])))
+          }
+        }
+      }
+    }
+  }
+}

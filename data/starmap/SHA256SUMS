@@ -5,3 +5,6 @@
 # Format: <sha256> tier <path>.
 0c706d9bc1a83d5fadeb8eab0f221e3c6b1effeafe5d5bea3002b7d58fb704b2 tier data/starmap/stars_large.bin
 d82b01d39b2771b1ab71d7f4db437bcf2da309dd0861c9e3904fa0d274b5c104 tier data/starmap/stars_large.json
+# R3-REACH RE1a2 (100 pc columnar registry, 297,123 rows, built on ailang v0.56.1; kind=reach until attended GCS publish):
+f9f8d59da1747de67c12fb4f8e6815d4dca2db99fb96c4a3c60831424aff7ddc reach data/starmap/reach_100pc.bin
+8580ded80c8cd0d0e52d8de2cc792f460ace4346f96aac77af8ec899cec3ffb3 reach data/starmap/reach_100pc.json

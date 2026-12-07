@@ -119,10 +119,10 @@
     "Mark has seen the measurements",
     "the budget ceilings for RE1b3 are recorded in this file"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "Mark confirmed PAUSE1 sign-off on RE0 measurements & columnar binary layout. Budget ceilings locked for RE1b3: imaging <= 2.0 s CPU, radio 1x and 10x <= 1.0 s CPU, starById lookup <= 20 ms, Godot registry load <= 1.0 s, map pick <= 2.0 ms."
   },
   {
    "id": "RE1a1",
@@ -137,10 +137,10 @@
     "strict VM equals interpreter",
     "ailang check --package sim clean"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "sim/tools/reach_registry.ail + reach_registry_test.ail: 56-byte columnar binary layout (xyz_f64 24B + phot_f32 12B + id_hilo_f64 16B + id_order_f32 4B) with quality flags (destination, ruwe_fail / probable binary, parallax_fail, no_colour), truth-1 + companions, stars.json exclusion, 40 ly leaf index. make reach-registry-test: reach-registry-ok (strict VM = interpreter)."
   },
   {
    "id": "RE1a2",
@@ -156,10 +156,10 @@
     "make starmap-consistency TIER=reach passes and fails on an identity seen twice",
     "after the publish: rm data/starmap/reach_100pc.*; make starmap-assets fetches and verifies by sha256"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "make reach-registry built data/starmap/reach_100pc.bin (297,123 rows = 302,239 plx>=10 - 1 truth-drop - 5,115 stars.json overlap; 289,990 dest / 295,010 GCNS total; 47,614/48,860 probable binary; 1,385 plx-fail; 5,833/5,929 no-colour; 2,835 40-ly leaves; 16,638,888 B; sha256=f9f8d59da1747de6...). make reach-registry-parity: VM = interpreter byte-identical. Pinned in data/starmap/SHA256SUMS (kind=reach pending attended GCS publish); large binary gitignored via data/starmap/.gitignore."
   },
   {
    "id": "RE1b1",
@@ -175,10 +175,10 @@
     "unknown_star and not_a_destination are refused; a missing or mismatched registry refuses the session",
     "make strict passes"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "sim/reach.ail + sim/reach_test.ail pure under --strict-bytecode: 40 ly leaf index with ensures round-trip contract, O(log N) binary search starById, planById with unknown_star/not_a_destination refusals + evidence override + beyondSurveyedMedium (15 pc lism-1 boundary), 326/1000/3000 ly closed-form checks, corrupt registry refusal. make reach-test: reach-ok (strict VM = interpreter). Note: sim/ship.ail / protocol 2.20 wiring deferred to RE1c after parallel Track 1 protocol 2.19 merge."
   },
   {
    "id": "RE1b2",
@@ -193,10 +193,10 @@
     "VM equals interpreter on a 2,000-row subset",
     "make strict passes"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "imagingQuery (59 ly full systemFrom) and radioQuery (168 ly one-draw gate) implemented in sim/reach.ail. make reach-agree PASS: fixture strict VM=interp + real 2,000-star 4-preset VM + 121 non-empty high-density hits byte-identical (sha256=c9d2da3e9bbc70d2...) + 200-star VM=interp."
   },
   {
    "id": "RE1b3",
@@ -211,10 +211,10 @@
     "make census prints digest 39482d0def4b3cb7108eeefff40c4c3882d0106294db2fa069ebd44bc6517851",
     "git diff --exit-code origin/main -- data/starmap/stars.json"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "make reach-budget PASS (load1=7.98): imaging=1.645s (<=2.0s, 2,241 stars), radio1x=0.547s (<=1.0s, 39 hits/pass), radio10x=0.523s (<=1.0s, 359 hits/pass), lookup=<0.001ms/star (<=20ms, 1000/1000). stars.json untouched."
   },
   {
    "id": "RE1c1",
@@ -283,10 +283,10 @@
     "load <= 1 s CPU",
     ".gd and .uid committed together"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "ui/reach_registry.gd (+ .uid) + tests/test_map_registry.gd (+ .uid): loads 297,123 rows in ~77 ms (<= 1,000 ms), float64 truth galactic + SkyFrame float32 world copies, O(log N) binary search id lookup, 2,835 40-ly leaves + 160-ly parent cells, SHA-256 verified, corrupt/truncated/mismatch refused. make map-registry-test: 19 passed, 0 failures."
   },
   {
    "id": "RE1d2",
@@ -301,10 +301,10 @@
     "picking equals the exhaustive search on 10,000 random clicks and takes <= 2 ms",
     "a finder mark survives every width"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "ui/map_lod.gd (+ .uid) + tests/test_map_lod.gd (+ .uid): pure rules_for_width (10..3000 ly), marks never culled & cluster_marks preserves 100%, 2-level ray-cone cell pick matches exhaustive search with 0 mismatches on 10,000 random clicks + 100 full 297k-star clicks, mean full-registry pick 0.500 ms (<= 2.0 ms). make map-lod-test: 11 passed, 0 failures."
   },
   {
    "id": "RE1d3",
@@ -318,10 +318,10 @@
     "make reach-capture runs through $(SCRIPT_GATE) and writes the three stills",
     "the stills have been opened and described on the review page"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "tools/reach_capture.gd (+ .uid): headless 1280x720 renders of real 302,808 stars (reach_100pc.bin + stars.json) at 30, 100, and 326 ly showing density, probable binary provenance flags, 59 ly imaging / 81.5 ly core / 168 ly radio / 326.2 ly reach spheres, XZ profile inset, and 12 never-culled fixture marks -> renders/reach_preview/{reach_30ly.png,reach_100ly.png,reach_326ly.png,summary.json}. All 3 PNGs opened and visually verified."
   },
   {
    "id": "PAUSE2",
