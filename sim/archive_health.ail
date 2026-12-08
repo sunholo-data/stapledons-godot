@@ -15,6 +15,7 @@ import ./consequence (Entry)
 export pure func startHealth() -> int = 100
 export pure func decadeLoss() -> int = 1
 export pure func grZoneLoss() -> int = 10
+export pure func integrityRepairPerPass() -> int = 12
 
 pure func clampHealth(h: int) -> int = if h < 0 then 0 else if h > 100 then 100 else h
 
@@ -24,3 +25,13 @@ export pure func memoryHealthOf(tauYears: float, log: [Entry]) -> int {
   let zones = length(filter(\e. e.kind == "bh_enter", log));
   clampHealth(startHealth() - decadeLoss() * decades - grZoneLoss() * zones)
 }
+
+-- R2-CREW-WORK W4 + R2-ARCHIVE-NPC A1: completed `archive_integrity_pass` work raises Archive
+-- memory integrity deterministically without altering the baseline `memoryHealthOf` wire contract.
+export pure func archiveIntegrityAfterPass(currentIntegrity: int, completedPasses: int) -> int {
+  let passes = if completedPasses < 0 then 0 else completedPasses;
+  clampHealth(currentIntegrity + integrityRepairPerPass() * passes)
+}
+
+export pure func memoryHealthWithRepairs(tauYears: float, log: [Entry], completedPasses: int) -> int =
+  archiveIntegrityAfterPass(memoryHealthOf(tauYears, log), completedPasses)
