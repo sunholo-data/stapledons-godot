@@ -132,7 +132,32 @@ Only the **unattended** loop is barred from resolving rows itself. This is
      near c.
    - Every lookup table must be finite across its whole range, with a test.
 6. **Determinism.** The simulation has no hidden state. Given the same seed and
-   inputs, it must produce byte-identical output.
+   inputs, it must produce byte-identical output. Every AI output (prose or bounded
+   candidate selection) enters the sim solely as a validated, recorded input (`D-7`)
+   with a deterministic pure-AILANG fallback offline.
+7. **Gameplay mechanics, decision quality & self-play illumination**
+   ([design_docs/planned/r3/strategy-playtest-and-spire-director.md](design_docs/planned/r3/strategy-playtest-and-spire-director.md)).
+   Never optimize or gate on a single numerical "fun KPI" (Goodhart's Law). Every
+   design doc, sprint, and evaluation touching player choices, resources, pacing,
+   or events must satisfy four rules:
+   - **Strategy-first UX:** `0 ms` point-and-click and hotkey screen access; visual
+     character movement and beauty are ambient diorama presentation, never physics-collision
+     gates blocking decisions.
+   - **Meier/Johnson decision structure:** choices must be *informed* (variables bound on
+     the card via `D-21` before confirm, never blind coin flips), trade *incommensurable*
+     currencies (crew proper years vs. free mass vs. Earth centuries vs. Archive trust),
+     flip *situationally* across ship/star states, and avoid a single dominant strategy.
+   - **Three-layer playtesting:** (1) pure-AILANG *pathology guardrails* (catching physics
+     or hidden-truth leaks `D-68`, dead/dominant options, and early soft-locks—never
+     auto-tuning silently to hit a percentage), (2) *Quality-Diversity (`MAP-Elites`)
+     persona illumination* proving distinct Captain archetypes produce distinct viable
+     voyages, and (3) *player-visible-only think-aloud game runs* critiqued for real
+     dramatic friction.
+   - **Diegetic Spire-coupled AI pacing:** AI event guidance selects *only* among
+     sim-legal, pre-authored candidates (`D-7`), never overrides player choices, never
+     exposes fourth-wall "Director/Orchestrator" UI, and manifests high-resonance nudges
+     solely through in-world Spire/Archive tells (light, hum, `ArchivePresenceView`
+     sensor-confusion clues).
 
 ## Python
 

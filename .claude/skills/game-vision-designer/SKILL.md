@@ -65,8 +65,13 @@ When validating a feature against vision:
 2. **Check each pillar**:
    - Does feature serve this pillar? How?
    - Does it conflict? How?
-3. **Check decisions** - Any prior decisions relevant?
-4. **Report** - ALIGNED / NEEDS DISCUSSION / CONFLICTS
+3. **Check mechanics & decision quality** (`design_docs/planned/r3/strategy-playtest-and-spire-director.md` — never use a single numerical "fun KPI"):
+   - **Informed agency:** Can the player see the variables (`D-21`) and anticipate the risk before committing, rather than flipping a blind coin?
+   - **Incommensurable trade-offs:** Does the choice trade apples vs. oranges (e.g., crew years vs. reaction mass vs. Earth centuries vs. Archive trust) rather than one collapsible currency?
+   - **Situational, not global:** Does the right answer flip across realistic ship/star contexts so no single dominant strategy optimizes the fun out of the game?
+   - **Persona diversity & Think-Aloud playability:** Do distinct Captain personas (*Beacon-Sprinter*, *Ark-Shepherd*, *Earth-Tethered*, *Archive-Skeptic*) illuminate distinct viable arcs, and does any AI event guidance stay `D-7`-recorded, bounded to sim-legal candidates, and diegetically tied to Spire/Archive tells (zero fourth-wall UI)?
+4. **Check decisions** - Any prior decisions relevant?
+5. **Report** - ALIGNED / NEEDS DISCUSSION / CONFLICTS
 
 ### 3. Decision Logging Mode
 

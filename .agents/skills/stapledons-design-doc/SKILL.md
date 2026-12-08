@@ -125,6 +125,11 @@ Precision and determinism are design decisions here, not afterthoughts:
 - every lookup table finite over its range;
 - no hidden state, and every AI output recorded as a sim input (D-7).
 
+Gameplay mechanics and decision quality (`design_docs/planned/r3/strategy-playtest-and-spire-director.md`) are also design decisions, never afterthoughts. Whenever a doc touches player choices, resources, pacing, or events, state explicitly:
+- **Meier/Johnson decision structure:** how the choice is *informed* on the card before confirm (`D-21`, not a blind coin flip), which *incommensurable* currencies it trades (crew years vs. mass vs. Earth centuries vs. Archive trust), and which board states flip the preferred option (no global dominant strategy);
+- **Goodhart-safe evaluation:** never invent a scalar "fun KPI". Check mechanics via pure-AILANG pathology guardrails (no hidden-truth leaks `D-68`, no dead/dominant options, no Leg 1–2 lock-in), Quality-Diversity (`MAP-Elites`) persona illumination across Captain archetypes, and player-visible-only think-aloud game runs;
+- **Strategy-first UX & diegetic Spire AI:** `0 ms` mouse/hotkey screen access (no walk/collision blocking), and any AI event curation chooses strictly among sim-legal authored candidates (`D-7` recorded, pure-AILANG offline fallback) whose only in-world footprint is diegetic Spire/Archive resonance—never fourth-wall Director UI.
+
 **Acceptance criteria.** A table. **Every row names the command that checks it**: `make test`,
 `make golden`, `make capture`, a named test, or a check value RS-n or HB-n asserted in
 `tests/test_physics.gd`. The sprint evaluator scores these rows, so a criterion no command can
