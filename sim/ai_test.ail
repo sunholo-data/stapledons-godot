@@ -7,7 +7,7 @@ module stapledons/sim/ai_test
 -- `aiVm` runs them on the strict VM (`make strict-ai`, AC7 part).
 import ./core (World, Params, Intent, IPlan, ICommit, IThrust, IRecord, IAiOpen, IAiCancel, Event, Refusal, Ticked, Committed, Idle, Planned,
   defaultParams, newWorld, tick)
-import ./ai (AiOpen, AiEvent, ERequest, EFallback, EAcceptedText, EAcceptedMedia, AiRequest, OpenReq, CStr, CList, emotions8, validEntityId, maxCharsFor)
+import ./ai (AiOpen, AiEvent, ERequest, EFallback, EAcceptedText, EAcceptedMedia, AiRequest, OpenReq, CStr, CList, emotions8, validEntityId, maxCharsFor, effectiveMaxCharsFor)
 import ./rng (Rng, SAi, value, top53)
 import ./protocol (StateMsg, Session, newSession, serve, decodeState, encodeState)
 import std/option (Option, Some, None)
@@ -484,9 +484,27 @@ pure func checkAiFeed() -> bool {
     refusesWith(w, feedOpen("12345678"), "ai_bad_key")])
 }
 
+pure func checkAiDirector() -> bool {
+  let w = play();
+  let dirOpen = {open("text", "director", "spire") | emotions: Some(["neutral"]), context: [{ name: "beat", value: CStr("rising") }, { name: "candidates", value: CList(["deep_spectrum_flicker", "spire_baseline_drift"]) }]};
+  let t = run(w, [IAiOpen(dirOpen)]);
+  let recOk = acceptsIn(t.world, txt("1", "{neutral} spire_baseline_drift spire_echo"), "1", "1:text:spire_baseline_drift spire_echo:1");
+  let recLong = closesIn(t.world, txt("1", repeat("a", 121)), "1", "ai_length");
+  let recDigit = closesIn(t.world, txt("1", "{neutral} cand_2"), "1", "ai_numeral");
+  allTrue([
+    effectiveMaxCharsFor("director") == 120,
+    maxCharsFor("news") == 280,
+    accepts(w, dirOpen),
+    (match requests(t.events) { r :: [] => r.kind == "text" && r.purpose == "director" && r.constraints.maxChars == 120 && r.constraints.noNumerals, _ => false }),
+    refusesWith(w, {open("portrait", "director", "spire") | emotion: Some("neutral")}, "ai_kind"),
+    refusesWith(w, open("avatar", "director", "spire"), "ai_kind"),
+    recOk, recLong, recDigit
+  ])
+}
+
 export pure func aiVm(n: int) -> string =
   if checkAiOpenRefusals() && checkAiRequestFields() && checkAiIds() && checkAiSeeds() && checkAiExpiry() && checkAiCancel() && checkAiNeverTouchesJourney() &&
-    checkAiRefusals() && checkAiOnce() && checkAiHash() && checkAiLines() && checkAiOpenPrecedence() && checkAiRecordWhileCommitted() && checkAiFeed()
+    checkAiRefusals() && checkAiOnce() && checkAiHash() && checkAiLines() && checkAiOpenPrecedence() && checkAiRecordWhileCommitted() && checkAiFeed() && checkAiDirector()
   then join("\n", replies(newSession(), script()) ++ ["ai-ok"]) else "ai-BAD"
 
 test "AC3 ai_open refusals: ai_kind, diag_only, ai_bad_key, ai_stale, ai_too_many open nothing" { checkAiOpenRefusals() }
@@ -503,3 +521,4 @@ test "AC6 sha256Hex(body) equals the shasum vectors, non-ASCII included" { check
 test "ai.lines keeps the last 64 accepted lines; ai_stale past them" { checkAiLines() }
 test "ai_open refusal order holds with a full queue; emotions deduplicated" { checkAiOpenPrecedence() }
 test "record accepted while committed, journey stays committed" { checkAiRecordWhileCommitted() }
+test "SD2 director purpose: text-only, 120-char cap, noNumerals, accepts legal snake_case candidate_id" { checkAiDirector() }

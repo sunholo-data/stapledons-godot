@@ -65,7 +65,7 @@ pure func checkArchivePrompt() -> bool {
   says({a | context: [{ name: "canon", value: CList(["archive.fig"]) }]}, "- archive.fig: Light at a figure on the instruments.")
 }
 
-export pure func promptChecks() -> bool = checkPromptGuardrails() && checkPromptContext() && checkPromptLore() && checkArchivePrompt()
+export pure func promptChecks() -> bool = checkPromptGuardrails() && checkPromptContext() && checkPromptLore() && checkArchivePrompt() && checkDirectorPrompt()
 
 test "AI.5 prompts carry the no-verdict guardrail, the palette, no_numerals and the cap" { checkPromptGuardrails() }
 test "AI.5 prompts name the speaker, the context and lore snippets by id" { checkPromptContext() }
@@ -116,3 +116,30 @@ pure func checkTellingPrompt() -> bool {
   says(t, "Never step outside the ship") && noneSaid(t, ["game", "player", "simulation", "fiction", "Stapledon's Voyage", "loop", "previous run"])
 }
 test "R2-INTERLUDE I4: the telling's prompt is the Archive's own, with the digest as its sensors" { checkTellingPrompt() }
+
+-- R3-STRATEGY-SPIRE SD2: bounded D-7 director prompt enforces Meier/Johnson & Ludi rules and
+-- returns a single legal snake_case candidate_id token with zero digits.
+export pure func directorRq() -> Request = {promptRq("director", ["neutral"], true) |
+  key: { kind: "text", entityId: "spire", emotion: "-", ageStage: 0, variant: "-" },
+  constraints: { maxChars: 120, noNumerals: true, emotions: ["neutral"] },
+  context: [
+    { name: "beat", value: CStr("rising") },
+    { name: "active_arc", value: CStr("spire_echo") },
+    { name: "recent", value: CList(["deep_spectrum_flicker"]) },
+    { name: "candidates", value: CList(["archive_missing_watch", "spire_baseline_drift"]) },
+    { name: "tradeoffs", value: CList(["archive_missing_watch archive_trust_vs_crew", "spire_baseline_drift spire_calm_vs_anomaly"]) }
+  ],
+  cast: None}
+pure func checkDirectorPrompt() -> bool {
+  let d = directorRq();
+  says(d, "Meier/Johnson") && says(d, "Ludi") &&
+  says(d, "never judge the captain's choices") &&
+  says(d, "snake_case candidate_id") &&
+  says(d, "never invent a candidate_id outside the candidates list") &&
+  says(d, "Write no digits at all") &&
+  says(d, "under 120 characters") &&
+  says(d, "beat: rising") &&
+  says(d, "candidates: archive_missing_watch, spire_baseline_drift") &&
+  !says(d, "Speaker:")
+}
+test "SD2 director prompt: Meier/Johnson + Ludi drama rules, verbatim candidate_id, no numerals" { checkDirectorPrompt() }

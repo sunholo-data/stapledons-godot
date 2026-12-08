@@ -1,0 +1,273 @@
+module stapledons/sim/orchestrator_test
+
+-- Wave 6 SD2 + diegetic SD3 cues: unit tests + 12-beat seeded campaign parity probe.
+-- Runs on --strict-bytecode and verifies VM == interpreter byte-for-byte.
+
+import std/option (Option, Some, None)
+import std/list (map, foldl, length as listLen, nthOr)
+import std/string (concat, join, intToStr, contains)
+import std/crypto (sha256Hex)
+import ./orchestrator (
+  Beat, Quiet, Rising, Crisis, Resolution,
+  TensionAxes, ArcKind, ArcFaction, ArcArchiveDoubt, ArcSignalChase, ArcGenerations, ArcSpireEcho,
+  EventCategory, CatDiscovery, CatInternal, CatArchive, CatResource, CatExternal, CatMystery,
+  ResonanceBand, BandCalm, BandAttentive, BandEcho,
+  PresenceHint, HintListening, HintUnsure, HintTheSpire,
+  ChoiceSource, AiAccepted, AiFallback, SeededOffline,
+  EventTemplate, OrchestratorContext, OrchestratorState, EventCandidate, CandidatePool,
+  DirectorReply, ReplyNone, ReplyRecord, ReplyFallback, SpireCue, DirectorDecision,
+  initialState, eventLibrary, computeTension, computeSpireResonance, legalCandidates,
+  directorAiOpen, parseDirectorReply, resolveDirectorChoice, spireCueOf, encodeSpireCueJson,
+  diegeticCueClean, beatName, arcName, resonanceBandName, presenceHintName, choiceSourceName
+)
+import ./core (defaultParams, newWorld, tick, IAiOpen, IRecord, Event)
+import ./ai (AiEvent, ERequest, EAcceptedText, validEntityId, effectiveMaxCharsFor)
+
+-- ------------------------------------------------------------ Helpers
+
+pure func allTrue(xs: [bool]) -> bool = foldl(\acc x. acc && x, true, xs)
+pure func anyTrue(xs: [bool]) -> bool = foldl(\acc x. acc || x, false, xs)
+
+pure func hasDigit(s: string) -> bool =
+  contains(s, "0") || contains(s, "1") || contains(s, "2") || contains(s, "3") || contains(s, "4") ||
+  contains(s, "5") || contains(s, "6") || contains(s, "7") || contains(s, "8") || contains(s, "9")
+
+pure func calmCtx() -> OrchestratorContext = {
+  crossings: 0, earthYears: 3.0, shipYears: 0.4,
+  massReservePct: 92, gardenYieldPct: 94, cohortCohesionPct: 90,
+  archiveMemoryHealthPct: 96, archiveTrustPct: 78,
+  activeLeads: 2, dejaVuProximity: 0.0, spireInspected: false, spireDampingActive: false
+}
+
+pure func midCtx() -> OrchestratorContext = {
+  crossings: 2, earthYears: 34.0, shipYears: 4.5,
+  massReservePct: 58, gardenYieldPct: 68, cohortCohesionPct: 64,
+  archiveMemoryHealthPct: 62, archiveTrustPct: 54,
+  activeLeads: 3, dejaVuProximity: 0.45, spireInspected: true, spireDampingActive: false
+}
+
+pure func deepSpireCtx(damped: bool) -> OrchestratorContext = {
+  crossings: 5, earthYears: 112.0, shipYears: 14.0,
+  massReservePct: 36, gardenYieldPct: 52, cohortCohesionPct: 48,
+  archiveMemoryHealthPct: 28, archiveTrustPct: 38,
+  activeLeads: 4, dejaVuProximity: 0.85, spireInspected: true, spireDampingActive: damped
+}
+
+pure func hasCategory(lib: [EventTemplate], cat: EventCategory) -> bool =
+  anyTrue(map(\t. t.category == cat, lib))
+
+pure func hasArc(lib: [EventTemplate], arc: ArcKind) -> bool =
+  anyTrue(map(\t. t.arc == arc, lib))
+
+-- ------------------------------------------------------------ Core Checks
+
+pure func checkLibraryCoverage() -> bool {
+  let lib = eventLibrary();
+  listLen(lib) >= 10 &&
+  hasCategory(lib, CatDiscovery) && hasCategory(lib, CatInternal) && hasCategory(lib, CatArchive) &&
+  hasCategory(lib, CatResource) && hasCategory(lib, CatExternal) && hasCategory(lib, CatMystery) &&
+  hasArc(lib, ArcFaction) && hasArc(lib, ArcArchiveDoubt) && hasArc(lib, ArcSignalChase) &&
+  hasArc(lib, ArcGenerations) && hasArc(lib, ArcSpireEcho) &&
+  allTrue(map(\t. validEntityId(t.id) && !hasDigit(t.id) && !hasDigit(t.title) && listLen(t.outcomes) >= 2, lib))
+}
+
+pure func checkTensionAndResonance() -> bool {
+  let tc = computeTension(calmCtx());
+  let td = computeTension(deepSpireCtx(false));
+  let rc = computeSpireResonance(calmCtx());
+  let rm = computeSpireResonance(midCtx());
+  let rd = computeSpireResonance(deepSpireCtx(false));
+  let rdDamped = computeSpireResonance(deepSpireCtx(true));
+  let rmDamped = computeSpireResonance({ midCtx() | spireDampingActive: true });
+  tc.faction >= 0 && tc.faction <= 100 && tc.resource >= 0 && tc.resource <= 100 &&
+  tc.archive >= 0 && tc.archive <= 100 && tc.deepTime >= 0 && tc.deepTime <= 100 &&
+  tc.discovery >= 0 && tc.discovery <= 100 &&
+  td.archive > tc.archive && td.deepTime > tc.deepTime && td.resource > tc.resource &&
+  rc < 0.25 && rm >= 0.45 && rm < 0.80 && rd >= 0.85 && rd <= 1.0 &&
+  -- OQ3: Spire damping halves resonance (0.5x)
+  rdDamped <= rd * 0.501 && rdDamped >= rd * 0.499 &&
+  rmDamped <= rm * 0.501 && rmDamped >= rm * 0.499
+}
+
+pure func checkLegalCandidateBounds() -> bool {
+  let s0 = initialState();
+  let pCalm = legalCandidates(42, s0, calmCtx());
+  let pMid = legalCandidates(42, s0, midCtx());
+  let pDeep = legalCandidates(42, s0, deepSpireCtx(false));
+  let pDamped = legalCandidates(42, s0, deepSpireCtx(true));
+  -- Heavy cooldown pressure still guarantees 2..5 legal candidates
+  let allCooling = map(\t. { templateId: t.id, readyBeat: 99 }, eventLibrary());
+  let pCool = legalCandidates(42, { s0 | cooldowns: allCooling }, calmCtx());
+  let nCalm = listLen(pCalm.candidates);
+  let nMid = listLen(pMid.candidates);
+  let nDeep = listLen(pDeep.candidates);
+  let nCool = listLen(pCool.candidates);
+  nCalm >= 2 && nCalm <= 5 &&
+  nMid >= 2 && nMid <= 5 &&
+  nDeep >= 2 && nDeep <= 5 &&
+  nCool >= 2 && nCool <= 5 &&
+  pDeep.spireResonance > pDamped.spireResonance &&
+  pCalm.rng.ai == s0.rng.ai + 1 &&
+  -- Deterministic repeat on same seed/state
+  pMid.seededPick.template.id == legalCandidates(42, s0, midCtx()).seededPick.template.id
+}
+
+pure func checkDirectorSandboxing() -> bool {
+  let s0 = initialState();
+  let ctx = deepSpireCtx(false);
+  let pool = legalCandidates(77, s0, ctx);
+  let secondCand = nthOr(pool.candidates, 1, pool.seededPick);
+  let seedId = pool.seededPick.template.id;
+  let validId = secondCand.template.id;
+  -- Valid recorded pick with emotion marker + resonance tag is accepted
+  let dOk = resolveDirectorChoice(77, s0, ctx, ReplyRecord(concat(["{neutral} ", validId, " spire_echo"])));
+  -- Plain valid ID without marker is also accepted
+  let dPlain = resolveDirectorChoice(77, s0, ctx, ReplyRecord(validId));
+  -- Hallucinated / illegal ID falls back deterministically to seededPick
+  let dIllegal = resolveDirectorChoice(77, s0, ctx, ReplyRecord("{neutral} invented_miracle_drive"));
+  -- Malformed / digit / empty replies fall back deterministically to seededPick
+  let dEmpty = resolveDirectorChoice(77, s0, ctx, ReplyRecord(""));
+  let dDigits = resolveDirectorChoice(77, s0, ctx, ReplyRecord("123_bad"));
+  -- EFallback reasons (offline, no_key, budget, timeout) fall back deterministically to seededPick
+  let dOffline = resolveDirectorChoice(77, s0, ctx, ReplyFallback("offline"));
+  let dNoKey = resolveDirectorChoice(77, s0, ctx, ReplyFallback("no_key"));
+  let dBudget = resolveDirectorChoice(77, s0, ctx, ReplyFallback("budget"));
+  let dTimeout = resolveDirectorChoice(77, s0, ctx, ReplyFallback("timeout"));
+  let dNone = resolveDirectorChoice(77, s0, ctx, ReplyNone);
+  -- Precondition-failed ID (spire_self_ref_collision on calm early voyage) is refused into ai_fallback
+  let calmPool = legalCandidates(77, s0, calmCtx());
+  let dPrecond = resolveDirectorChoice(77, s0, calmCtx(), ReplyRecord("{neutral} spire_self_ref_collision"));
+  dOk.source == AiAccepted && dOk.picked.template.id == validId && dOk.resonanceTag == "spire_echo" &&
+  dPlain.source == AiAccepted && dPlain.picked.template.id == validId &&
+  dIllegal.source == AiFallback("illegal_candidate") && dIllegal.picked.template.id == seedId &&
+  dEmpty.source == AiFallback("malformed_candidate") && dEmpty.picked.template.id == seedId &&
+  dDigits.source == AiFallback("malformed_candidate") && dDigits.picked.template.id == seedId &&
+  dOffline.source == AiFallback("offline") && dOffline.picked.template.id == seedId &&
+  dNoKey.source == AiFallback("no_key") && dNoKey.picked.template.id == seedId &&
+  dBudget.source == AiFallback("budget") && dBudget.picked.template.id == seedId &&
+  dTimeout.source == AiFallback("timeout") && dTimeout.picked.template.id == seedId &&
+  dNone.source == SeededOffline && dNone.picked.template.id == seedId &&
+  dPrecond.source == AiFallback("illegal_candidate") && dPrecond.picked.template.id == calmPool.seededPick.template.id
+}
+
+pure func checkDiegeticCuesAndFirewall() -> bool {
+  let s0 = initialState();
+  let dCalm = resolveDirectorChoice(19, s0, calmCtx(), ReplyNone);
+  let dMid = resolveDirectorChoice(19, s0, midCtx(), ReplyNone);
+  let dDeep = resolveDirectorChoice(19, s0, deepSpireCtx(false), ReplyRecord("{neutral} spire_self_ref_collision spire_echo"));
+  let dDamped = resolveDirectorChoice(19, s0, deepSpireCtx(true), ReplyNone);
+  let allClean = allTrue(map(\tpl. {
+    let c: EventCandidate = { template: tpl, score: 1.0, candidateResonance: tpl.resonanceBias };
+    let q0 = spireCueOf(0.10, c, "calm", false);
+    let q1 = spireCueOf(0.55, c, "subtle", false);
+    let q2 = spireCueOf(0.92, c, "spire_echo", false);
+    diegeticCueClean(q0) && diegeticCueClean(q1) && diegeticCueClean(q2) &&
+    q0.lightPulse >= 0.0 && q0.lightPulse <= 1.0 && q0.humDetuneCents >= 0.0 && q0.humDetuneCents <= 18.0 &&
+    q1.lightPulse >= 0.0 && q1.lightPulse <= 1.0 && q1.humDetuneCents >= 0.0 && q1.humDetuneCents <= 18.0 &&
+    q2.lightPulse >= 0.0 && q2.lightPulse <= 1.0 && q2.humDetuneCents >= 0.0 && q2.humDetuneCents <= 18.0
+  }, eventLibrary()));
+  let jDeep = encodeSpireCueJson(dDeep.cue);
+  dCalm.cue.resonanceBand == BandCalm && dCalm.cue.presenceHint == HintListening && dCalm.cue.archiveNote == "" &&
+  dMid.cue.resonanceBand == BandAttentive && dMid.cue.presenceHint == HintUnsure && dMid.cue.archiveNote != "" &&
+  dDeep.cue.resonanceBand == BandEcho && dDeep.cue.presenceHint == HintTheSpire &&
+  dDeep.cue.humDetuneCents > dDamped.cue.humDetuneCents &&
+  dDamped.cue.resonanceBand != BandEcho &&
+  contains(jDeep, "\"resonance_band\":\"echo\"") &&
+  contains(jDeep, "\"presence_hint\":\"the_spire\"") &&
+  contains(jDeep, "\"archive_note\":") &&
+  allClean
+}
+
+pure func acceptedTextOf(es: [Event]) -> string =
+  match es {
+    [] => "",
+    e :: rest => match e.ai {
+      Some(ev) => match ev { EAcceptedText(t) => t.text, _ => acceptedTextOf(rest) },
+      None => acceptedTextOf(rest)
+    }
+  }
+
+-- End-to-end D-7 wire integration through sim/core.tick + sim/ai.ail "director" purpose.
+pure func checkCoreAiDirectorRoundTrip() -> bool {
+  let s0 = initialState();
+  let ctx = deepSpireCtx(false);
+  let pool = legalCandidates(101, s0, ctx);
+  let pickId = nthOr(pool.candidates, 0, pool.seededPick).template.id;
+  let openReq = directorAiOpen(s0, pool);
+  let w0 = newWorld(101, false, defaultParams());
+  let t1 = tick(w0, { dtau: 0.0, intents: [IAiOpen(openReq)] });
+  let body = concat(["{neutral} ", pickId, " spire_echo"]);
+  let rec = IRecord({ source: "ai", req: "1", kind: "text", sha256: sha256Hex(body), body: body });
+  let t2 = tick(t1.world, { dtau: 0.0, intents: [rec] });
+  let txt = acceptedTextOf(t2.events);
+  let dec = resolveDirectorChoice(101, s0, ctx, ReplyRecord(txt));
+  listLen(t1.refused) == 0 && listLen(t2.refused) == 0 &&
+  effectiveMaxCharsFor("director") == 120 &&
+  dec.source == AiAccepted && dec.picked.template.id == pickId && dec.resonanceTag == "spire_echo" &&
+  diegeticCueClean(dec.cue)
+}
+
+-- ------------------------------------------------------------ 12-Beat Seeded Campaign Replay Probe (AC5)
+
+pure func campaignContext(step: int) -> OrchestratorContext =
+  if step < 3 then calmCtx()
+  else if step < 6 then midCtx()
+  else if step < 9 then deepSpireCtx(false)
+  else if step < 11 then deepSpireCtx(true)
+  else deepSpireCtx(false)
+
+pure func campaignReply(step: int, pool: CandidatePool) -> DirectorReply {
+  let altId = nthOr(pool.candidates, 1, pool.seededPick).template.id;
+  let firstId = nthOr(pool.candidates, 0, pool.seededPick).template.id;
+  if step == 0 then ReplyNone
+  else if step == 1 then ReplyRecord(concat(["{neutral} ", altId, " subtle"]))
+  else if step == 2 then ReplyFallback("offline")
+  else if step == 3 then ReplyRecord("{neutral} not_a_real_event")
+  else if step == 4 then ReplyRecord(concat(["{neutral} ", firstId, " subtle"]))
+  else if step == 5 then ReplyFallback("timeout")
+  else if step == 6 then ReplyRecord(concat(["{neutral} ", altId, " spire_echo"]))
+  else if step == 7 then ReplyRecord("999_digits_forbidden")
+  else if step == 8 then ReplyFallback("budget")
+  else if step == 9 then ReplyRecord(concat(["{neutral} ", firstId, " calm"]))
+  else if step == 10 then ReplyFallback("no_key")
+  else ReplyRecord(concat(["{neutral} ", altId, " spire_echo"]))
+}
+
+pure func runCampaign(seed: int, step: int, limit: int, st: OrchestratorState, acc: [string]) -> [string] =
+  if step >= limit then acc
+  else {
+    let ctx = campaignContext(step);
+    let pool = legalCandidates(seed, st, ctx);
+    let rep = campaignReply(step, pool);
+    let dec = resolveDirectorChoice(seed, st, ctx, rep);
+    let line = join("|", [
+      intToStr(step),
+      beatName(st.beat),
+      beatName(dec.nextState.beat),
+      dec.picked.template.id,
+      choiceSourceName(dec.source),
+      encodeSpireCueJson(dec.cue)
+    ]);
+    runCampaign(seed, step + 1, limit, dec.nextState, acc ++ [line])
+  }
+
+export pure func orchestratorCampaignVm(_u: int) -> string =
+  join("\n", runCampaign(2026, 0, 12, initialState(), []))
+
+export pure func orchestratorVm(_u: int) -> string {
+  let ok = checkLibraryCoverage() && checkTensionAndResonance() && checkLegalCandidateBounds() &&
+    checkDirectorSandboxing() && checkDiegeticCuesAndFirewall() && checkCoreAiDirectorRoundTrip();
+  let lines = runCampaign(2026, 0, 12, initialState(), []);
+  let same = join("\n", lines) == orchestratorCampaignVm(0);
+  if ok && same && listLen(lines) == 12 then "orchestrator-ok" else "orchestrator-BAD"
+}
+
+-- ------------------------------------------------------------ Unit Tests
+
+test "SD2 authored event library has >= 10 templates across all 6 categories and 5 arcs with digit-free IDs" { checkLibraryCoverage() }
+test "SD2 tension axes clamp 0..100 and spireResonance scales monotonically with 0.5x OQ3 damping" { checkTensionAndResonance() }
+test "SD2 legalCandidates always returns 2..5 legal candidates and deterministic seededPick via SAi" { checkLegalCandidateBounds() }
+test "AC5 D-7 director sandboxing accepts valid legal IDs and refuses unknown/malformed/fallback into seededPick" { checkDirectorSandboxing() }
+test "AC6 diegetic Spire cues project calm/attentive/echo with zero fourth-wall meta-words or digits" { checkDiegeticCuesAndFirewall() }
+test "SD2 end-to-end sim/core ai_open + record round-trip for purpose director" { checkCoreAiDirectorRoundTrip() }
+test "AC5 12-beat seeded campaign replays deterministically" { orchestratorVm(0) == "orchestrator-ok" }
