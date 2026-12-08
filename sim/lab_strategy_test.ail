@@ -1,0 +1,201 @@
+module stapledons/sim/lab_strategy_test
+
+-- R3-UNIVERSE-LAB UL3d tests: Lead records, all 4 captain strategies, audit-item-9
+-- affordable-candidate fallback (C5), Earth-time reserve & return leg, and closed-form
+-- planBurnCoastBurn leg costs at 100 / 1,000 / 10,000 ly.
+-- Wholly pure and strict-VM clean.
+import ./lab_strategy (LeadKind, LeadTechno, LeadRemnant, LeadBio, LeadPlanet, Lead,
+  Strategy, LegCost, VoyageBudget, PlanChoice, Visit, ReturnHome, StayAndEnd,
+  ranger, surveyor, beaconHunter, homebody, allStrategies, strategyById, adaptStrategy,
+  legCost, legCostBetween, returnLegCost, legCostTable, referenceDistancesLy, legCostJson,
+  initialBudget, canAfford, canReturnHome, betterLead, chooseNextLead, clampStay,
+  phiGamma707, phiGamma22, strategyJson)
+import pkg/sunholo/relativity/journey (planBurnCoastBurn)
+import pkg/sunholo/relativity/kinematics (standardGravity)
+import std/list (foldl, map, length)
+import std/option (Option, Some, None)
+import std/math (abs_Float)
+import std/json (encode, jo, kv, ja)
+
+pure func all(xs: [bool]) -> bool = foldl(\a x. a && x, true, xs)
+pure func near(a: float, b: float, tol: float) -> bool = abs_Float(a - b) <= tol
+
+pure func mkLead(world: string, x: float, kind: LeadKind, snr: float) -> Lead = {
+  world: world,
+  host: "host-${world}",
+  pos: { x: x, y: 0.0, z: 0.0 },
+  kind: kind,
+  strength: snr,
+  snr: snr,
+  strong: snr >= 10.0,
+  distanceLy: abs_Float(x),
+  lightAgeYr: abs_Float(x)
+}
+
+-- ------------------------------------------------------------ closed-form legs at 100 / 1,000 / 10,000 ly
+pure func checkOneLeg(d: float, phi: float) -> bool {
+  let g = standardGravity();
+  let c = legCost(d, g, phi);
+  let ref = planBurnCoastBurn(d, g, phi);
+  c.distanceLy == ref.trip.distance &&
+  c.shipYears == ref.trip.shipTime &&
+  c.earthYears == ref.trip.galaxyTime &&
+  c.peakGamma == ref.trip.peakGamma &&
+  c.peakBeta == ref.trip.peakBeta &&
+  c.fellBack == ref.fellBack &&
+  c.earthYears >= c.shipYears
+}
+
+pure func checkLegTable() -> bool {
+  let ds = referenceDistancesLy();
+  let tbl707 = legCostTable(standardGravity(), phiGamma707(), ds);
+  let tbl22 = legCostTable(standardGravity(), phiGamma22(), ds);
+  length(tbl707) == 3 &&
+  length(tbl22) == 3 &&
+  all(map(\d. checkOneLeg(d, phiGamma707()), ds)) &&
+  all(map(\d. checkOneLeg(d, phiGamma22()), ds)) &&
+  -- 100 ly at 1g flip-and-burn is ~9 ship years; 1,000 ly ~13.4; 10,000 ly ~26.2
+  { let c100 = legCost(100.0, standardGravity(), phiGamma707()); c100.shipYears > 8.0 && c100.shipYears < 10.0 && c100.earthYears > 100.0 && c100.earthYears < 103.0 } &&
+  { let c1000 = legCost(1000.0, standardGravity(), phiGamma707()); c1000.shipYears > 12.0 && c1000.shipYears < 15.0 && c1000.earthYears > 1000.0 && c1000.earthYears < 1005.0 } &&
+  { let c10000 = legCost(10000.0, standardGravity(), phiGamma707()); c10000.shipYears > 24.0 && c10000.shipYears < 30.0 && c10000.earthYears > 10000.0 && c10000.earthYears < 10010.0 }
+}
+test "legs of 100, 1,000 and 10,000 ly equal planBurnCoastBurn closed form exactly" { checkLegTable() }
+
+-- ------------------------------------------------------------ audit item 9 (C5): affordable fallback
+-- Best lead is a SNR=80 technosignature at 2,800 ly (round trip ~5,604 Earth yr),
+-- but only 400 Earth yr remain on the Earth clock. A nearer SNR=12 bio lead at 80 ly
+-- (round trip ~164 Earth yr) IS affordable. The strategy MUST skip the unaffordable
+-- best lead and fly to the nearer affordable lead instead of ending the voyage.
+pure func checkAuditItem9EarthClock() -> bool {
+  let s = ranger();
+  let b = { pos: { x: 0.0, y: 0.0, z: 0.0 }, shipTimeYr: 20.0, earthTimeYr: 99600.0, maxShipClockYr: 100.0, maxEarthClockYr: 100000.0 };
+  let farBest = mkLead("far-techno", 2800.0, LeadTechno, 80.0);
+  let nearOk = mkLead("near-bio", 80.0, LeadBio, 12.0);
+  not canAfford(s, b, farBest.pos) &&
+  canAfford(s, b, nearOk.pos) &&
+  (match chooseNextLead(s, b, [farBest, nearOk], []) {
+    Visit(chosen, leg) => chosen.world == "near-bio" && b.earthTimeYr + leg.earthYears + (returnLegCost(s, chosen.pos)).earthYears <= b.maxEarthClockYr,
+    _ => false
+  })
+}
+test "audit item 9 (C5): unaffordable best lead on Earth clock is skipped for nearer affordable lead" { checkAuditItem9EarthClock() }
+
+-- Same C5 check on the ship clock: 12 ship-years left -> cannot afford 2,000 ly round-trip (~28 ship-yr),
+-- CAN afford a 15 ly round-trip (~11 ship-yr).
+pure func checkAuditItem9ShipClock() -> bool {
+  let s = ranger();
+  let b = { pos: { x: 0.0, y: 0.0, z: 0.0 }, shipTimeYr: 88.0, earthTimeYr: 1000.0, maxShipClockYr: 100.0, maxEarthClockYr: 100000.0 };
+  let farBest = mkLead("far-techno", 2000.0, LeadTechno, 100.0);
+  let nearOk = mkLead("near-remnant", 15.0, LeadRemnant, 15.0);
+  not canAfford(s, b, farBest.pos) &&
+  canAfford(s, b, nearOk.pos) &&
+  (match chooseNextLead(s, b, [farBest, nearOk], []) {
+    Visit(chosen, leg) => chosen.world == "near-remnant" && b.shipTimeYr + leg.shipYears + (returnLegCost(s, chosen.pos)).shipYears <= b.maxShipClockYr,
+    _ => false
+  })
+}
+test "audit item 9 (C5): unaffordable best lead on ship clock is skipped for nearer affordable lead" { checkAuditItem9ShipClock() }
+
+-- ------------------------------------------------------------ Earth-time reserve & return leg
+pure func checkReserveAndReturn() -> bool {
+  let hb = homebody(); -- range 326.2 ly, earthClock 16000, earthReserveYr 1000, returnToEarth true
+  let bStart = { pos: { x: 0.0, y: 0.0, z: 0.0 }, shipTimeYr: 10.0, earthTimeYr: 14700.0, maxShipClockYr: 100.0, maxEarthClockYr: 16000.0 };
+  -- Remaining before reserve = 300 yr. A 200 ly trip needs ~404 yr round trip -> unaffordable!
+  -- A 100 ly trip needs ~204 yr round trip -> affordable with 1000 yr reserve intact!
+  let tooFar = mkLead("w200", 200.0, LeadTechno, 40.0);
+  let fits = mkLead("w100", 100.0, LeadBio, 12.0);
+  let atOutpost = { pos: { x: 100.0, y: 0.0, z: 0.0 }, shipTimeYr: 30.0, earthTimeYr: 14900.0, maxShipClockYr: 100.0, maxEarthClockYr: 16000.0 };
+  not canAfford(hb, bStart, tooFar.pos) &&
+  canAfford(hb, bStart, fits.pos) &&
+  (match chooseNextLead(hb, atOutpost, [tooFar], ["w100"]) {
+    ReturnHome(ret) => ret.distanceLy == 100.0 && atOutpost.earthTimeYr + ret.earthYears <= atOutpost.maxEarthClockYr,
+    _ => false
+  })
+}
+test "Earth-time reserve and return leg are honoured; ship returns home when no more leads fit" { checkReserveAndReturn() }
+
+-- ------------------------------------------------------------ multi-leg clock invariant
+type SimState = { budget: VoyageBudget, visited: [string], legs: int, returned: bool }
+
+pure func stepSim(s: Strategy, leads: [Lead], st: SimState, fuel: int) -> SimState =
+  if fuel <= 0 then st
+  else match chooseNextLead(s, st.budget, leads, st.visited) {
+    StayAndEnd => st,
+    ReturnHome(ret) => {
+      let b2 = { st.budget | pos: { x: 0.0, y: 0.0, z: 0.0 }, shipTimeYr: st.budget.shipTimeYr + ret.shipYears, earthTimeYr: st.budget.earthTimeYr + ret.earthYears };
+      { budget: b2, visited: st.visited, legs: st.legs + 1, returned: true }
+    },
+    Visit(l, leg) => {
+      let bArr = { st.budget | pos: l.pos, shipTimeYr: st.budget.shipTimeYr + leg.shipYears, earthTimeYr: st.budget.earthTimeYr + leg.earthYears };
+      let stay = clampStay(s, bArr);
+      let bNext = { bArr | shipTimeYr: bArr.shipTimeYr + stay, earthTimeYr: bArr.earthTimeYr + stay };
+      stepSim(s, leads, { budget: bNext, visited: l.world :: st.visited, legs: st.legs + 1, returned: false }, fuel - 1)
+    }
+  }
+
+pure func checkNeverExceedsClocks() -> bool {
+  let leads = [
+    mkLead("w1", 25.0, LeadBio, 14.0),
+    mkLead("w2", 140.0, LeadTechno, 25.0),
+    mkLead("w3", 600.0, LeadRemnant, 18.0),
+    mkLead("w4", 2400.0, LeadTechno, 50.0),
+    mkLead("w5", 8500.0, LeadTechno, 90.0)
+  ];
+  all(map(\s. {
+    let fin = stepSim(s, leads, { budget: initialBudget(s), visited: [], legs: 0, returned: false }, 20);
+    fin.budget.shipTimeYr <= fin.budget.maxShipClockYr + 1.0e-9 &&
+    fin.budget.earthTimeYr <= fin.budget.maxEarthClockYr + 1.0e-9 &&
+    fin.budget.earthTimeYr >= fin.budget.shipTimeYr &&
+    fin.legs >= 1 &&
+    (not s.returnToEarth || fin.returned)
+  }, allStrategies()))
+}
+test "every captain strategy flies valid legs and never exceeds ship or Earth clocks" { checkNeverExceedsClocks() }
+
+-- ------------------------------------------------------------ strategy catalog & ranking differences
+pure func checkStrategiesCatalog() -> bool {
+  let ss = allStrategies();
+  let r = ranger();
+  let sv = surveyor();
+  let bh = beaconHunter();
+  let hb = homebody();
+  let nearStrongBio = mkLead("a-near-bio", 30.0, LeadBio, 18.0);
+  let farWeakTechno = mkLead("b-far-techno", 800.0, LeadTechno, 6.0);
+  let veryFarTechno = mkLead("c-very-far-techno", 6000.0, LeadTechno, 30.0);
+  length(ss) == 4 &&
+  (match strategyById("ranger") { Some(x) => x.rangeLy == 3000.0, None => false }) &&
+  (match strategyById("surveyor") { Some(x) => x.rangeLy == 1000.0, None => false }) &&
+  (match strategyById("beacon-hunter") { Some(x) => x.rangeLy == 10000.0, None => false }) &&
+  (match strategyById("homebody") { Some(x) => x.rangeLy > 326.0 && x.rangeLy < 327.0, None => false }) &&
+  (match strategyById("unknown") { None => true, Some(_) => false }) &&
+  -- Ranger prefers techno over bio even if farther
+  betterLead(r, { x: 0.0, y: 0.0, z: 0.0 }, farWeakTechno, nearStrongBio) &&
+  -- Surveyor prefers strong near bio over hint-only far techno
+  betterLead(sv, { x: 0.0, y: 0.0, z: 0.0 }, nearStrongBio, farWeakTechno) &&
+  -- Beacon-hunter can afford 6,000 ly techno whereas Ranger (3,000 ly cap) cannot
+  canAfford(bh, initialBudget(bh), veryFarTechno.pos) &&
+  not canAfford(r, initialBudget(r), veryFarTechno.pos) &&
+  -- Homebody stays inside 326.2 ly
+  not canAfford(hb, initialBudget(hb), farWeakTechno.pos) &&
+  canAfford(hb, initialBudget(hb), nearStrongBio.pos) &&
+  -- adaptStrategy updates scenario clock and reach
+  (adaptStrategy(r, 50000.0, 2000.0)).earthClockYr == 50000.0 &&
+  (adaptStrategy(r, 50000.0, 2000.0)).rangeLy == 2000.0
+}
+test "all 4 captain strategies (Ranger, Surveyor, Beacon-hunter, Homebody) are defined and rank distinctly" { checkStrategiesCatalog() }
+
+-- ------------------------------------------------------------ strict VM = interpreter parity
+export pure func strategyProbe(n: int) -> string =
+  encode(jo([
+    kv("strategies", ja(map(strategyJson, allStrategies()))),
+    kv("legs_gamma707", ja(map(legCostJson, legCostTable(standardGravity(), phiGamma707(), referenceDistancesLy())))),
+    kv("legs_gamma22", ja(map(legCostJson, legCostTable(standardGravity(), phiGamma22(), referenceDistancesLy()))))
+  ]))
+
+export pure func strategyNotStrict(n: int) -> string = ""
+
+export pure func strategyVm(n: int) -> string =
+  if checkLegTable() && checkAuditItem9EarthClock() && checkAuditItem9ShipClock() &&
+     checkReserveAndReturn() && checkNeverExceedsClocks() && checkStrategiesCatalog() &&
+     strategyProbe(0) == strategyProbe(1)
+  then "strategy-ok" else "strategy-BAD"

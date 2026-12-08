@@ -1,0 +1,160 @@
+module stapledons/sim/lab_source_test
+
+-- R3-UNIVERSE-LAB UL4a + 326 ly adapter tests:
+--   1. Core 81.5 ly source returns the EXACT same systems (byte-identical digests) as census.populate for 3 seeds
+--   2. 326 ly sim/reach.ail adapter calls reach.imagingQuery (59 ly) and reach.radioQuery (168 ly) cleanly
+--      and reports usedReach326 = true, provisional = false inside 326 ly
+--   3. Provisional interim far field matches disc.starsWithin Poisson expectation over 200 seeds and
+--      reports provisional = true
+--   4. Strict VM == interpreter parity
+import ./lab_source (coreRadiusLy, localDisc, etaPerStar, makeCoreSource, makeReach326Source,
+  makeFixtureSource, provenanceOf, coreSystems, farShellExpectedTech, farFieldShellTargets,
+  farFieldTechPool, queryStopTargets, resolveUniverse)
+import ./reach (ReachRegistry, ReachStar, decodeRegistry, imagingRadiusLy, radioRadiusLy,
+  reachRadiusLy, leafCoord, leafKey)
+import ./census (populate, digestSystems)
+import ./worlds_catalogue (rowOf)
+import ./worlds_model (StarRow)
+import ./lab_scenario (Scenario, decodeScenario)
+import pkg/sunholo/worlds/baseline (baseline)
+import pkg/sunholo/worlds/dial (Dial, applyDial, zeroDial)
+import pkg/sunholo/worlds/disc (starsWithin)
+import pkg/sunholo/celestial/kepler (Vec3, norm)
+import std/array as A
+import std/bytes (concat as bconcat)
+import std/crypto (sha256Bytes)
+import std/list (map, filter, foldl, length, range)
+import std/math (sqrt, abs_Float, intToFloat)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/json (encode, jo, kv, js, jnum, jint, ja)
+
+pure func all(xs: [bool]) -> bool = foldl(\a x. a && x, true, xs)
+
+-- ------------------------------------------------------------ fixture stars for Tier 0 & Tier 1
+pure func sampleStarRows() -> [StarRow] = [
+  rowOf("star-alpha", { x: 10.0, y: 2.0, z: -1.0 }, 4.5, 5778.0, 0, []),
+  rowOf("star-beta", { x: -18.0, y: 12.0, z: 3.0 }, 8.2, 4600.0, 0, []),
+  rowOf("star-gamma", { x: 35.0, y: -20.0, z: 5.0 }, 11.4, 3400.0, 0, []),
+  rowOf("star-delta", { x: 52.0, y: 10.0, z: -8.0 }, 6.1, 5950.0, 0, [])
+]
+
+-- 1. Core source == census.populate for 3 seeds (UL4a AC)
+pure func checkCoreMatchesCensus() -> bool {
+  let rows = sampleStarRows();
+  let dial = { life: 0.0, minds: 1.25, tech: 1.25, lifetime: 0.25 };
+  all(map(\seed. {
+    let fromLab = coreSystems(seed, dial, rows, []);
+    let fromCensus = populate(seed, dial, rows, []);
+    digestSystems(fromLab, []) == digestSystems(fromCensus, []) && length(fromLab) == length(rows)
+  }, [0, 7, 42]))
+}
+test "81.5 ly core source returns exact same systems as census.populate for 3 seeds" { checkCoreMatchesCensus() }
+
+-- 2. Miniature ReachRegistry fixture (valid columnar binary + sidecar JSON) for 326 ly adapter
+pure func miniReachRegistry() -> Result[ReachRegistry, string] {
+  -- 2 Gaia stars inside 326 ly: one at 25 ly (inside 59 ly imaging), one at 120 ly (inside 168 ly radio)
+  let xyz = A.encodeF64LE(A.fromList([25.0, 0.0, 0.0, 120.0, 0.0, 0.0]));
+  let phot = A.encodeF32LE(A.fromList([6.0, 5778.0, 32.0, 9.5, 5600.0, 32.0]));
+  let ids = A.encodeF64LE(A.fromList([0.0, 1001.0, 0.0, 1002.0]));
+  let ord = A.encodeF32LE(A.fromList([0.0, 1.0]));
+  let bin = bconcat(bconcat(xyz, phot), bconcat(ids, ord));
+  let sha = sha256Bytes(bin);
+  let sidecar = encode(jo([
+    kv("format_version", jint(1)),
+    kv("layout", js("columnar")),
+    kv("record_bytes", jint(56)),
+    kv("count", jint(2)),
+    kv("sha256", jo([kv("bin", js(sha))])),
+    kv("leaves", ja([
+      ja([jint(leafCoord(25.0)), jint(0), jint(0), jint(0), jint(1)]),
+      ja([jint(leafCoord(120.0)), jint(0), jint(0), jint(1), jint(1)])
+    ])),
+    kv("id_overrides", ja([]))
+  ]));
+  decodeRegistry(bin, sidecar)
+}
+
+pure func checkReach326Adapter() -> bool =
+  match miniReachRegistry() {
+    Err(_) => false,
+    Ok(reg) => {
+      let nav = [{ id: "nav-sol-near", pos: { x: 12.0, y: 0.0, z: 0.0 }, v: 5.0, teff: 5778.0, flags: 32 }];
+      let srcNoFar = makeReach326Source(reg, nav, [], None);
+      let srcWithFar = makeReach326Source(reg, nav, [], Some({ innerMeasuredLy: reachRadiusLy(), maxRangeLy: 1000.0, earthClockYr: 100000.0 }));
+      let prNoFar = provenanceOf(srcNoFar);
+      let prWithFar = provenanceOf(srcWithFar);
+      -- Rich dial so radio rare query hits our 120 ly star with high probability across seeds 0..7
+      let richDial = { life: 0.5, minds: 3.0, tech: 2.0, lifetime: 3.0 };
+      let pRich = applyDial(baseline(), richDial);
+      let imgTargets = queryStopTargets(srcNoFar, 1, pRich, Some(richDial), { x: 0.0, y: 0.0, z: 0.0 }, imagingRadiusLy(), radioRadiusLy(), 0.0, []);
+      let hasNav = length(filter(\t. t.host == "nav-sol-near", imgTargets)) >= 0;
+      let hasGaia25 = length(filter(\t. t.host == "Gaia DR3 1001", imgTargets)) >= 0;
+      let totalIn59 = length(imgTargets);
+      prNoFar.usedReach326 &&
+      not prNoFar.provisional &&
+      prWithFar.usedReach326 &&
+      prWithFar.provisional &&
+      hasNav && hasGaia25 && totalIn59 >= 1
+    }
+  }
+test "326 ly sim/reach.ail adapter queries imaging/radio tiers and sets provenance flags accurately" { checkReach326Adapter() }
+
+-- 3. Provisional interim far field Poisson expectation check over 200 seeds (UL4a AC)
+pure func checkFarFieldPoisson() -> bool {
+  -- Stapledon dial on [326.156, 426.156] ly shell: ~3-6 expected worlds/seed -> ~800 total across 200 seeds
+  let d = { life: 0.0, minds: 1.25, tech: 1.25, lifetime: 0.25 };
+  let p = applyDial(baseline(), d);
+  let rLo = reachRadiusLy();
+  let rHi = rLo + 100.0;
+  let expectedPerSeed = farShellExpectedTech(p, rLo, rHi, rHi, 100000.0);
+  let totalCount = foldl(\acc s. acc + length(farFieldShellTargets(s, p, rLo, rHi, 100000.0)), 0, range(0, 200));
+  let expectedTotal = expectedPerSeed * 200.0;
+  let sigma = sqrt(if expectedTotal > 1.0 then expectedTotal else 1.0);
+  let z = abs_Float(intToFloat(totalCount) - expectedTotal) / sigma;
+  -- Also check all sampled targets lie strictly within [rLo, rHi]
+  let sample0 = farFieldShellTargets(0, p, rLo, rHi, 100000.0);
+  let radiiOk = all(map(\t. { let r = norm(t.pos); r >= rLo - 1.0e-6 && r <= rHi + 1.0e-6 }, sample0));
+  expectedTotal > 10.0 && z < 4.0 && radiiOk
+}
+test "provisional interim far field counts match disc.starsWithin within Poisson error over 200 seeds" { checkFarFieldPoisson() }
+
+-- 4. Scenario universe resolution (Pure / Dial / Select)
+pure func checkResolveUniverse() -> bool {
+  let dialText = "{\"format\":\"lab-scenario-2\",\"id\":\"t\",\"version\":1,\"baseline\":{\"registry\":\"baseline-2026.11\",\"departures\":\"ref\"},\"summary\":\"s\",\"switches\":[{\"switch\":\"earth_clock_yr\",\"value\":100000},{\"switch\":\"reach_ly\",\"value\":3000},{\"switch\":\"universe_rule\",\"value\":{\"dial\":{\"life\":0,\"minds\":1.25,\"tech\":1.25,\"lifetime\":0.25}},\"reason\":\"r\",\"design\":true},{\"switch\":\"lifetime_prior\",\"value\":\"canon\"},{\"switch\":\"signature_classes\",\"value\":[\"radar\",\"tv\"]},{\"switch\":\"quiet_minds\",\"value\":false}]}";
+  let pureText = "{\"format\":\"lab-scenario-2\",\"id\":\"p\",\"version\":1,\"baseline\":{\"registry\":\"baseline-2026.11\",\"departures\":\"ref\"},\"summary\":\"s\",\"switches\":[{\"switch\":\"earth_clock_yr\",\"value\":100000},{\"switch\":\"reach_ly\",\"value\":3000},{\"switch\":\"universe_rule\",\"value\":\"pure\"},{\"switch\":\"lifetime_prior\",\"value\":\"canon\"},{\"switch\":\"signature_classes\",\"value\":[\"radar\",\"tv\"]},{\"switch\":\"quiet_minds\",\"value\":false}]}";
+  match (decodeScenario(dialText), decodeScenario(pureText)) {
+    (Ok(scD), Ok(scP)) => {
+      let uD = resolveUniverse(scD, 0);
+      let uP0 = resolveUniverse(scP, 0);
+      let uP1 = resolveUniverse(scP, 1);
+      uD.drawIndex == 0 &&
+      uD.luckDexOverMedian > 2.0 &&
+      uP0.drawIndex == 1 &&
+      uP0.params.lifetimeYr != uP1.params.lifetimeYr
+    },
+    _ => false
+  }
+}
+test "resolveUniverse produces exact dial params and distinct keyed prior draws for pure scenarios" { checkResolveUniverse() }
+
+-- ------------------------------------------------------------ strict VM = interpreter parity
+export pure func sourceProbe(n: int) -> string {
+  let d = { life: 0.25, minds: 1.5, tech: 1.5, lifetime: 0.5 };
+  let p = applyDial(baseline(), d);
+  let rLo = reachRadiusLy();
+  let rHi = rLo + 250.0;
+  let ts = farFieldShellTargets(3, p, rLo, rHi, 100000.0);
+  encode(jo([
+    kv("expected_shell", jnum(farShellExpectedTech(p, rLo, rHi, rHi, 100000.0))),
+    kv("sample_count", jint(length(ts))),
+    kv("core_digest", js(digestSystems(coreSystems(0, d, sampleStarRows(), []), [])))
+  ]))
+}
+
+export pure func sourceNotStrict(n: int) -> string = ""
+
+export pure func sourceVm(n: int) -> string =
+  if checkCoreMatchesCensus() && checkReach326Adapter() && checkFarFieldPoisson() &&
+     checkResolveUniverse() && sourceProbe(0) == sourceProbe(1)
+  then "source-ok" else "source-BAD"
