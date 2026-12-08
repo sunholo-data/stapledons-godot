@@ -37,7 +37,7 @@ level = "experimental"
 [dependencies]
 "sunholo/worlds" = "0.2.1" # retains main's propagate API; dependency-only celestial 0.7.0 patch
 "sunholo/celestial" = "0.7.0" # R3-TELESCOPE: tested TAN projection; prior celestial/stellar APIs retained
-"sunholo/relativity" = "0.12.0"
-"sunholo/observe" = "0.2.0" # R3-EARTH-LINK EL1 + R3-REASONS RT1/RT2a: lightcone, constants, photon, link, wasteheat, belief
+"sunholo/relativity" = "0.14.0"
+"sunholo/observe" = "0.2.1" # R3-EARTH-LINK EL1 + R3-REASONS RT1/RT2a + Wave 4: lightcone, constants, photon, link, wasteheat, belief (relativity 0.14.0)
 "sunholo/crew_core" = "0.6.1" # pins social_dynamics 0.4.1 and preserves the 0.6.0 stand-down behaviour
 "sunholo/social_dynamics" = "0.4.1" # canonical JSON sort encodes each element once
