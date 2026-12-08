@@ -14,10 +14,10 @@ module stapledons/sim/tools/lens_lut_main
 import ./lens_lut (nCols, nRows, stepH, invFwdSamples, xMin, yMin, yMax, rowRadius, fwdRow, invRow, fwdSlice, allFinite)
 import ./catalogue_main (Pkg, lockPackage)
 import std/embedding (encodeF32LE)
-import std/bytes (concatList, slice, toBase64, fromBase64, length as blen)
+import std/bytes (concatList, sliceLen, toBase64, fromBase64, length as blen)
 import std/crypto (sha256Bytes)
 import std/json (Json, encode, decode, jo, kv, js, jint, jnum, ja, get, asString)
-import std/fs (readFileResult, readFileBytes, writeFileBytes, writeFileResult, renameFileResult, removeFileResult, mkdirAllResult, fileExists)
+import std/fs (readFileResult, readFileBase64, writeFileBytes, writeFileResult, renameFileResult, removeFileResult, mkdirAllResult, fileExists)
 import std/io (println, eprintln, exit)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -50,14 +50,14 @@ func writeChecked(path: string, b: bytes) -> Result[(), string] ! {FS} = match w
   Err(e) => Err(e),
   Ok(_) => {
     writeFileBytes(path, b);
-    match readFileBytes(path) {
+    match readFileBase64(path) {
       Err(e) => Err(e),
       Ok(b64) => if b64 == toBase64(b) then Ok(()) else Err(concat(["bytes read back from ", path, " differ"]))
     }
   }
 }
 
-func readBytes(path: string) -> Result[bytes, string] ! {FS} = match readFileBytes(path) {
+func readBytes(path: string) -> Result[bytes, string] ! {FS} = match readFileBase64(path) {
   Err(e) => Err(concat(["cannot read ", path, ": ", e])),
   Ok(b64) => match fromBase64(b64) { Some(b) => Ok(b), None => Err(concat([path, ": bytes did not decode"])) }
 }
@@ -157,7 +157,7 @@ export func assemble(a: {table: string, shards: int, out: string, lock: string, 
 export pure func sampleRow(k: int) -> int = if k >= nRows() / 32 then nRows() - 1 else k * 32
 export pure func sampleCol(k: int) -> int = if k >= nCols() / 64 then nCols() - 1 else k * 64
 
-pure func same(file: bytes, off: int, want: bytes) -> bool = match slice(file, off, blen(want)) {
+pure func same(file: bytes, off: int, want: bytes) -> bool = match sliceLen(file, off, blen(want)) {
   Some(got) => toBase64(got) == toBase64(want),
   None => false
 }

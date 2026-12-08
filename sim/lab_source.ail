@@ -33,7 +33,7 @@ import pkg/sunholo/celestial/ism (poissonDraw)
 import std/option (Option, Some, None, getOrElse)
 import std/list (map, filter, flatMap, foldl, sortBy, any, length, reverse)
 import std/map (fromList, lookup, member)
-import std/math (sqrt, pow, exp, sin, cos, abs_Float, intToFloat, floatToInt, floor, log10)
+import std/math (sqrt, pow, exp, sin, cos, absFloat, intToFloat, floatToInt, floor, log10)
 import std/string (compare)
 import std/json (Json, jo, kv, js, jnum, jb)
 
@@ -388,7 +388,7 @@ pure func sampleShellPos(seed: int, key: int, rMin: float, rMax: float, n: int) 
   let mu = 2.0 * farRnd(seed, key, n + 1) - 1.0;
   let phi = 6.283185307179586 * farRnd(seed, key, n + 2);
   let z = r * mu;
-  if farRnd(seed, key, n + 3) < exp(0.0 - abs_Float(z) / (300.0 * 3.26156)) || n >= 200
+  if farRnd(seed, key, n + 3) < exp(0.0 - absFloat(z) / (300.0 * 3.26156)) || n >= 200
   then { x: r * sqrt(maxf(0.0, 1.0 - mu * mu)) * cos(phi), y: r * sqrt(maxf(0.0, 1.0 - mu * mu)) * sin(phi), z: z }
   else sampleShellPos(seed, key, rMin, rMax, n + 4)
 }
@@ -525,7 +525,7 @@ pure func buildBioCell(
       y: (intToFloat(cy) + farRnd(seed, key, 21)) * 20.0,
       z: (intToFloat(cz) + farRnd(seed, key, 22)) * 20.0
     };
-    let inDisc = farRnd(seed, key, 23) < exp(0.0 - abs_Float(pos.z) / (300.0 * 3.26156));
+    let inDisc = farRnd(seed, key, 23) < exp(0.0 - absFloat(pos.z) / (300.0 * 3.26156));
     let keep = inDisc && norm(pos) > innerMeasuredLy && norm(sub(pos, obs)) <= radiusLy;
     let nextAcc =
       if not keep then acc

@@ -47,8 +47,6 @@ LAB_RUN = $(AILANG) run --quiet --package-dir sim
 lab-test: lab-parity lab-scenarios lab-stats-oracle ## R3-UNIVERSE-LAB UL3: the lab's named checks (scenario format; statistics), strict VM = interpreter, the committed scenario files (AC5) and the statistics oracle
 	@mkdir -p $(SCRATCH)
 	@cd sim && $(AILANG) test $(LAB_TESTS) > ../$(SCRATCH)/lab-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:' $(SCRATCH)/lab-test.log; test $$rc = 0 || { grep -B1 -A3 'expected' $(SCRATCH)/lab-test.log; exit 1; }
-	@# The gap below is a test that passes today and fails at the bump; this line keeps it in sight.
-	@grep -q 'KNOWN GAP (v0.56.1' $(SCRATCH)/lab-test.log && echo "lab-test: KNOWN GAP on the pinned AILANG v0.56.1: a scenario file with text after its closing brace is accepted and shares a digest (std/json decode; fixed upstream by v0.60.0; not worked around). Re-check at the next runtime bump: the KNOWN GAP test fails then and is flipped."
 test: lab-test
 
 # Each entry on the strict VM and on the interpreter, byte for byte; an entry with a third

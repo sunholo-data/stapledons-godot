@@ -1,7 +1,7 @@
 module stapledons/sim/tools/strategy_playtest_test
 
 -- Unit and parity tests for sim/tools/strategy_playtest.ail.
--- Strict-bytecode clean; zero nth_or / nthOr usage.
+-- Strict-bytecode clean; zero nthOr / nthOr usage.
 
 import ./strategy_playtest (
   listAt, burnProfiles, computeFlight, distanceBuckets, playtestPresets, priorVec,

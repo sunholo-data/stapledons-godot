@@ -14,7 +14,7 @@ import pkg/sunholo/worlds/baseline (baseline)
 import pkg/sunholo/worlds/dial (Dial, Params, applyDial, luckDex)
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/epoch_statistics (historyProbabilities)
-import std/list (map, flatMap, filter, foldl, length, sortBy, nth_or)
+import std/list (map, flatMap, filter, foldl, length, sortBy, nthOr)
 import std/math (intToFloat)
 import std/json (Json, jo, kv, ja, js, jnum, jint, jb, encode)
 import std/option (Some, None)
@@ -25,8 +25,8 @@ pure func detector() -> Detect = match configuredDetector() {Some(d)=>d,None=>no
 pure func stat(xs:[int]) -> Json {
  let sorted=sortBy(\a b. if a<b then -1 else if a>b then 1 else 0,xs);
  let n=length(xs);
- jo([kv("mean",jnum(intToFloat(foldl(\a x. a+x,0,xs))/intToFloat(n))),kv("min",jint(nth_or(sorted,0,0))),
-  kv("median",jint(nth_or(sorted,(n-1)/2,0))),kv("max",jint(nth_or(sorted,n-1,0)))])
+ jo([kv("mean",jnum(intToFloat(foldl(\a x. a+x,0,xs))/intToFloat(n))),kv("min",jint(nthOr(sorted,0,0))),
+  kv("median",jint(nthOr(sorted,(n-1)/2,0))),kv("max",jint(nthOr(sorted,n-1,0)))])
 }
 pure func meanF(xs:[float]) -> float = foldl(\a x. a+x,0.0,xs)/intToFloat(length(xs))
 pure func strategyJson(rows:[Row],s:Strategy) -> Json {

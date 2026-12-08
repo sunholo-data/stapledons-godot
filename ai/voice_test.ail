@@ -6,23 +6,23 @@ module stapledons/ai/voice_test
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (startsWith, length, concat)
-import std/bytes (toString, slice)
+import std/bytes (toString, sliceLen)
 import std/bytes as B
 import ./voice (Clip, periodFor, toneSamples, stubPcm, assemble, markedLine, voiceVariant, voiceDescriptor)
 
 pure func clipOf(segs: [{emotion: string, text: string}]) -> Option[Clip] =
   match assemble(pcms(segs)) { Ok(c) => Some(c), Err(_) => None }
 pure func pcms(segs: [{emotion: string, text: string}]) -> [bytes] = match segs { [] => [], s :: r => stubPcm(s) :: pcms(r) }
--- std/bytes.slice(b, start, length).
-pure func oggHead(c: Clip) -> bool = match slice(c.ogg, 0, 4) { Some(h) => toString(h) == "OggS", None => false }
+-- std/bytes.sliceLen(b, start, length).
+pure func oggHead(c: Clip) -> bool = match sliceLen(c.ogg, 0, 4) { Some(h) => toString(h) == "OggS", None => false }
 
 -- Pitch by emotion, length by text: 50 ms a code point, 200 ms..8 s, whole periods.
 pure func checkVoicePcm() -> bool =
   periodFor("neutral") == 100 && periodFor("grieving") == 44 && periodFor("happy") == 92 &&
   toneSamples("Hi", 100) == 4800 && toneSamples("Stub line one for medic.", 100) == 28800 && toneSamples("Élise", 44) == 5984 &&
   toneSamples("x", 92) == 4784 && B.length(stubPcm({ emotion: "neutral", text: "Stub line one for medic." })) == 57600 &&
-  (match slice(stubPcm({ emotion: "neutral", text: "Hi" }), 0, 4) { Some(h) => B.toInts(h) == [184, 11, 184, 11], None => false }) &&
-  (match slice(stubPcm({ emotion: "neutral", text: "Hi" }), 100, 4) { Some(h) => B.toInts(h) == [72, 244, 72, 244], None => false })
+  (match sliceLen(stubPcm({ emotion: "neutral", text: "Hi" }), 0, 4) { Some(h) => B.toInts(h) == [184, 11, 184, 11], None => false }) &&
+  (match sliceLen(stubPcm({ emotion: "neutral", text: "Hi" }), 100, 4) { Some(h) => B.toInts(h) == [72, 244, 72, 244], None => false })
 
 -- One clip per line: offsets from 0, strictly increasing, below the duration.
 pure func checkVoiceClip() -> bool =

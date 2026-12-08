@@ -19,7 +19,7 @@ import std/option (Option, Some, None, getOrElse)
 import std/list (foldl, map, filter, sortBy, length, any, zipWith, flatMap, drop)
 import std/map (fromList, lookup, member)
 import std/string (compare)
-import std/math (sqrt, intToFloat, abs_Float as abs)
+import std/math (sqrt, intToFloat, absFloat as abs)
 import std/json (Json, jo, kv, ja, js, jnum, jint, jb, encode)
 import std/crypto (sha256Hex)
 

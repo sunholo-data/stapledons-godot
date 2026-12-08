@@ -9,7 +9,7 @@ module stapledons/ai/stub_test
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (concat, join, length, contains, startsWith, endsWith)
-import std/bytes (fromBase64, fromString, toString, slice)
+import std/bytes (fromBase64, fromString, toString, sliceLen)
 import std/crypto (sha256Bytes)
 import ./key (CacheKey)
 import ./route (Routing, parseRouting)
@@ -207,7 +207,7 @@ export pure func checkStubRefusals() -> bool =
 pure func increasing(xs: [int], prev: int, dur: int) -> bool = match xs { [] => true, x :: r => x > prev && x < dur && increasing(r, x, dur) }
 pure func noSide(b: Blob) -> bool = match b.side { Some(_) => false, None => true }
 pure func wavHead(b: Blob) -> bool = match b.side {
-  Some(s) => s.ext == "wav" && (match slice(s.data, 0, 4) { Some(h) => toString(h) == "RIFF", None => false }) && contains(b.index, concat(["\"wav_sha256\":\"", sha256Bytes(s.data), "\""])),
+  Some(s) => s.ext == "wav" && (match sliceLen(s.data, 0, 4) { Some(h) => toString(h) == "RIFF", None => false }) && contains(b.index, concat(["\"wav_sha256\":\"", sha256Bytes(s.data), "\""])),
   None => false }
 export pure func checkVoiceIndex() -> bool {
   let three = {voiceRq("13") | segments: Some([{ emotion: "neutral", text: "Hi" }, { emotion: "grieving", text: "I know, I know." }, { emotion: "loving", text: "Sleep." }])};

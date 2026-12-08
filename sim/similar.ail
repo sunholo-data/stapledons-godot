@@ -1,7 +1,7 @@
 module stapledons/sim/similar
 
 -- R2-SIMILAR-S0 S0.1. Pure catalogue composition; no protocol or ship state.
-import std/math (log, abs_Float)
+import std/math (log, absFloat)
 import std/embedding (euclidean_distance)
 import std/list (map, filter, take)
 import std/option (Option, Some, None)
@@ -20,7 +20,7 @@ export type Prepared = {worlds: [World], excluded: [string]}
 export type Neighbour = {id: string, name: string, distance: float}
 export type Ranked = {world: World, vector: [float], nearest: [Neighbour]}
 
-pure func positive(x: float) -> bool = x > 0.0 && x == x && abs_Float(x) <= 1.7976931348623157e308
+pure func positive(x: float) -> bool = x > 0.0 && x == x && absFloat(x) <= 1.7976931348623157e308
 pure func valid(w: World) -> bool = positive(w.radiusEarth) && positive(w.massEarth) && positive(w.sEarth)
 -- Read the normalization references from Earth's cited row, not a duplicate
 -- constant or the archive's slightly different nominal Earth radius.

@@ -17,7 +17,7 @@ module stapledons/ai/tools/core_import
 -- blender@<commit>:<path> or "service" (a line accepted from the library).
 -- SHA256SUMS lists each blob at its layer path, then index.ndjson, so it pins
 -- the index bytes as well and `shasum -a 256 -c` reads it.
-import std/fs (readFileBytes, readFileResult, writeFile, writeFileBytes, mkdirAll, fileExists)
+import std/fs (readFileBase64, readFileResult, writeFile, writeFileBytes, mkdirAll, fileExists)
 import std/bytes (fromBase64)
 import std/bytes as B
 import std/crypto (sha256Bytes, sha256Hex)
@@ -124,7 +124,7 @@ export pure func verifyCore(index: string, sums: string) -> Result[string, strin
 -- ------------------------------------------------------------ effects
 func coreFail(msg: string) -> () ! {IO} = { println(concat(["core: ", msg])); exit(1) }
 func coreReadBytes(path: string) -> Result[bytes, string] ! {FS} =
-  match readFileBytes(path) {
+  match readFileBase64(path) {
     Ok(b64) => (match fromBase64(b64) { Some(b) => Ok(b), None => Err(concat(["cannot decode ", path])) }),
     Err(_) => Err(concat(["cannot read ", path]))
   }

@@ -4,7 +4,7 @@ module stapledons/sim/tools/observations
 -- projection. Parse it strictly; no numeric ID coercion, guessed associations,
 -- inferred morphology, distance or light age. All pure work is VM-parity gated.
 import std/string (split, trim, replace, join, contains, chars, substring, length, stringToFloat, stringToInt, compare)
-import std/list (map, filter, any, sortBy, nth_or, length as size)
+import std/list (map, filter, any, sortBy, nthOr, length as size)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/json (Json, JNull, encode, jo, kv, js, ja, jnum, jint)
@@ -25,7 +25,7 @@ export pure func csvHeader() -> string =
 
 export pure func compositeId(tile: string, source: string) -> string = "${release()}:${sourceTable()}:${tile}:${source}"
 
-pure func at(xs: [string], i: int) -> string = nth_or(xs, i, "")
+pure func at(xs: [string], i: int) -> string = nthOr(xs, i, "")
 
 pure func digit(c: string) -> bool =
   c == "0" || c == "1" || c == "2" || c == "3" || c == "4" || c == "5" || c == "6" || c == "7" || c == "8" || c == "9"

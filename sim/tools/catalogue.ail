@@ -1,6 +1,6 @@
 module stapledons/sim/tools/catalogue
 import std/string (split, trim, stringToFloat, concat)
-import std/list (foldl, sortBy, map, filter, flatMap, head, length, take, nth_or)
+import std/list (foldl, sortBy, map, filter, flatMap, head, length, take, nthOr)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import pkg/sunholo/relativity/photometry (teffFromBpRp, vFromG, bpRpInTable)
@@ -47,7 +47,7 @@ export pure func okValues[a](xs: [Result[a,string]]) -> [a] =
   flatMap(\r. match r { Ok(v) => [v], Err(_) => [] },xs)
 -- Remove exactly one final empty CSV line; blanks inside the catalogue are malformed.
 pure func withoutTrailingBlank(lines: [string]) -> [string] =
-  if length(lines) > 0 && nth_or(lines,length(lines)-1,"x") == "" then take(length(lines)-1,lines) else lines
+  if length(lines) > 0 && nthOr(lines,length(lines)-1,"x") == "" then take(length(lines)-1,lines) else lines
 -- WD rows carry flags 3 (missing), 5 or 21 (colour outside the invertible range); never 1 alone.
 -- whiteDwarf and missingRow list whole flag values, so they depend on convert's encoding above: a new
 -- bit must be added here too. tools/catalogue_stats.gd (make test) fails any tier holding a flags value

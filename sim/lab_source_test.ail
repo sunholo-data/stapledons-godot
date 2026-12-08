@@ -24,7 +24,7 @@ import std/array as A
 import std/bytes (concat as bconcat)
 import std/crypto (sha256Bytes)
 import std/list (map, filter, foldl, length, range)
-import std/math (sqrt, abs_Float, intToFloat)
+import std/math (sqrt, absFloat, intToFloat)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/json (encode, jo, kv, js, jnum, jint, ja)
@@ -111,7 +111,7 @@ pure func checkFarFieldPoisson() -> bool {
   let totalCount = foldl(\acc s. acc + length(farFieldShellTargets(s, p, rLo, rHi, 100000.0)), 0, range(0, 200));
   let expectedTotal = expectedPerSeed * 200.0;
   let sigma = sqrt(if expectedTotal > 1.0 then expectedTotal else 1.0);
-  let z = abs_Float(intToFloat(totalCount) - expectedTotal) / sigma;
+  let z = absFloat(intToFloat(totalCount) - expectedTotal) / sigma;
   -- Also check all sampled targets lie strictly within [rLo, rHi]
   let sample0 = farFieldShellTargets(0, p, rLo, rHi, 100000.0);
   let radiiOk = all(map(\t. { let r = norm(t.pos); r >= rLo - 1.0e-6 && r <= rHi + 1.0e-6 }, sample0));

@@ -30,7 +30,7 @@ import ./voice (Clip, assemble)
 export type Attempt = { outcome: Result[string, string], units: Units, tries: int }
 export type Spoken = { outcome: Result[Clip, string], units: Units }
 
-pure func msg(role: string, content: string) -> Message = { role: role, content: content, tool_calls: [], tool_call_id: "", images: [] }
+pure func msg(role: string, content: string) -> Message = { role: role, content: content, tool_calls: [], tool_call_id: "", media: [] }
 pure func noUnits() -> Units = { tokensIn: 0, tokensOut: 0, calls: 0 }
 pure func plus(u: Units, i: int, o: int) -> Units = { tokensIn: u.tokensIn + i, tokensOut: u.tokensOut + o, calls: u.calls + 1 }
 -- A reply that did not parse is still one call and its tokens when it was billed (AI.9).

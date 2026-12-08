@@ -23,7 +23,7 @@
 module stapledons/sim/tools/ism_build
 
 import std/string (split, trim, startsWith, stringToFloat, concat, join, floatToStr, contains, stringToInt, length as slen)
-import std/list (sortBy, length, nth_or, map, filter, foldl, reverse)
+import std/list (sortBy, length, nthOr, map, filter, foldl, reverse)
 import std/math (pow, sqrt, cos, acos, intToFloat)
 import std/fs (readFileResult, writeFileResult)
 import std/io (println, eprintln, exit)
@@ -50,7 +50,7 @@ export type MemberRow = { cloud: string, star: string, hd: string, d: float, log
 
 pure func num(s: string) -> float = match stringToFloat(trim(s)) { Some(x) => x, None => 0.0 }
 pure func has(s: string) -> bool = match stringToFloat(trim(s)) { Some(_) => true, None => false }
-pure func col(fs: [string], i: int) -> string = nth_or(fs, i, "")
+pure func col(fs: [string], i: int) -> string = nthOr(fs, i, "")
 
 export pure func dataLines(text: string) -> [[string]] =
   map(\l. split(l, "\t"), filter(\l. slen(trim(l)) > 0 && !startsWith(l, "#"), split(text, "\n")))
@@ -127,7 +127,7 @@ pure func dotL(a: [float], b: [float], acc: float) -> float = match a {
 }
 
 pure func addRow(o: Obs, i: int, acc: [float]) -> [float] =
-  map(\pair. match pair { (j, v) => v + o.w2 * nth_or(o.y, i, 0.0) * (if j < 9 then nth_or(o.y, j, 0.0) else o.d) }, zipIdx(acc, 0, []))
+  map(\pair. match pair { (j, v) => v + o.w2 * nthOr(o.y, i, 0.0) * (if j < 9 then nthOr(o.y, j, 0.0) else o.d) }, zipIdx(acc, 0, []))
 
 pure func zipIdx(xs: [float], i: int, acc: [(int, float)]) -> [(int, float)] = match xs {
   [] => reverse(acc),
@@ -197,7 +197,7 @@ export pure func median(xs: [float]) -> float {
   let s = sortBy(cmpF, xs);
   let n = length(s);
   if n == 0 then 0.0
-  else if n % 2 == 1 then nth_or(s, n / 2, 0.0) else 0.5 * (nth_or(s, n / 2 - 1, 0.0) + nth_or(s, n / 2, 0.0))
+  else if n % 2 == 1 then nthOr(s, n / 2, 0.0) else 0.5 * (nthOr(s, n / 2 - 1, 0.0) + nthOr(s, n / 2, 0.0))
 }
 
 -- Median |d_obs - d_model| over the used rows (AC1, IS-13).

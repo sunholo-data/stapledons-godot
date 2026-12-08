@@ -5,7 +5,7 @@ import ./ism (DustCfg, defaultDustCfg, efficacyAt, lutArray, thresholdRadius)
 import ./data/ism (grainAMin, grainRho, efficacyStep)
 import pkg/sunholo/relativity/dust (grainMassOf, grainKinetic)
 import std/math (log, exp, sqrt, pow, intToFloat)
-import std/list (nth_or)
+import std/list (nthOr)
 import std/array (get, length as alen, fromList)
 
 pure func referencePeak(lut: Array[float], ke: float, c: DustCfg) -> float {
@@ -38,13 +38,13 @@ pure func check(lut: Array[float], phi: float, bg: float, contrast: float, c: Du
   && (!interior || !referenceOk(lut, actual * (1.0 - 4e-12), phi, bg * contrast, c))
 }
 pure func cfgAt(i: int) -> DustCfg {
-  let c = defaultDustCfg(nth_or([1e-14, 1e-10, 1e-5], (i / 8) % 3, 1e-10), nth_or([0.01, 0.5, 0.99], (i / 24) % 3, 0.5), 100.0);
-  {c | rSpot: nth_or([0.05, 0.5, 5.0], (i / 72) % 3, 0.5), tau: nth_or([0.002, 0.2, 20.0], (i / 216) % 3, 0.2),
-       aMax: nth_or([2e-8, 9e-6, 1e-4], (i / 17) % 3, 9e-6)}
+  let c = defaultDustCfg(nthOr([1e-14, 1e-10, 1e-5], (i / 8) % 3, 1e-10), nthOr([0.01, 0.5, 0.99], (i / 24) % 3, 0.5), 100.0);
+  {c | rSpot: nthOr([0.05, 0.5, 5.0], (i / 72) % 3, 0.5), tau: nthOr([0.002, 0.2, 20.0], (i / 216) % 3, 0.2),
+       aMax: nthOr([2e-8, 9e-6, 1e-4], (i / 17) % 3, 9e-6)}
 }
 pure func grid(lut: Array[float], i: int, n: int) -> bool =
   if i >= n then true else {
-    let phi = nth_or([0.0, 1e-10, 0.1, 1.0, 3.8002011672502, 7.254, 12.0, 18.0], i % 8, 1.0);
+    let phi = nthOr([0.0, 1e-10, 0.1, 1.0, 3.8002011672502, 7.254, 12.0, 18.0], i % 8, 1.0);
     let bg = pow(10.0, -16.0 + intToFloat((i / 3) % 9) * 3.0);
     check(lut, phi, bg, 0.05, cfgAt(i)) && check(lut, phi, bg, 1.0, cfgAt(i)) && grid(lut, i + 1, n)
   }

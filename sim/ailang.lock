@@ -1,11 +1,11 @@
 {
-  "ailang_version": "v0.56.1",
-  "generated_at": "2026-12-08T11:28:09.204319Z",
-  "generator": "ailang lock v0.56.1",
+  "ailang_version": "v1.0.0-rc.5",
+  "generated_at": "2026-12-08T13:27:32.406885Z",
+  "generator": "ailang lock v1.0.0-rc.5",
   "packages": [
     {
-      "ailang": ">=0.52.0",
-      "content_hash": "sha256:df92069acad0a7470cbdb71b409e9885e3640579da50f5b00d8de04db7ffb230",
+      "ailang": ">=0.64.0",
+      "content_hash": "sha256:61c95e17616498200871d3f61242f06ae3e7f7548b385e183be739df1fa17251",
       "effects": [
         "IO"
       ],
@@ -23,10 +23,10 @@
         "sunholo/celestial/stellar",
         "sunholo/celestial/stellar_ld"
       ],
-      "interface_hash": "sha256:4af30c759c917b09dbfe636b1f93f2bbf1bb2dfaeb9f6c01fb413a75862cdef3",
+      "interface_hash": "sha256:f58701f7837dec77f71c8118cdb05fae4a4c1c844bc8e5f96272aa07adee7c67",
       "name": "sunholo/celestial",
       "source": "registry",
-      "version": "0.7.0"
+      "version": "0.7.1"
     },
     {
       "ailang": ">=0.52.0",
@@ -83,7 +83,7 @@
       "version": "0.4.0"
     },
     {
-      "ailang": ">=0.54.18",
+      "ailang": ">=0.64.0",
       "content_hash": "sha256:5b9533b729a594674f5c19f9e99ce84a72ce57280875d645881583494b2c4c30",
       "effects": [
         "IO"
@@ -96,14 +96,14 @@
         "sunholo/observe/photon",
         "sunholo/observe/wasteheat"
       ],
-      "interface_hash": "sha256:a55c4c565f5f7d171b03878857e700bd26ef360f16d1a02f273c8d504720f31b",
+      "interface_hash": "sha256:fc1f07d54bb05b706832476494f68bd743066973062e744ebe7ddc6c99e0b874",
       "name": "sunholo/observe",
       "source": "registry",
-      "version": "0.2.1"
+      "version": "0.2.2"
     },
     {
-      "ailang": ">=0.45.0",
-      "content_hash": "sha256:cbc8bbe0f7ebc1cda4e893a052ee6b54c7e0a5f6901343ed7c7bd62bfc78c32f",
+      "ailang": ">=0.64.0",
+      "content_hash": "sha256:5a712bcf58663932225ffa4031154cbb011c19d1e393b01cff25f81192e45ed8",
       "effects": [
         "IO"
       ],
@@ -133,10 +133,10 @@
         "sunholo/relativity/photometry_table",
         "sunholo/relativity/schwarzschild"
       ],
-      "interface_hash": "sha256:5a9293388a07f40bf3f36767aea6210206099e0da34b6f7dd38d0407702d0f6c",
+      "interface_hash": "sha256:99addf8f8d5a4771dacf4b8a2f0e0400fe440589acfb5c7b8e55f2926258e18c",
       "name": "sunholo/relativity",
       "source": "registry",
-      "version": "0.14.0"
+      "version": "0.14.1"
     },
     {
       "ailang": ">=0.52.0",
@@ -161,8 +161,8 @@
       "version": "0.4.1"
     },
     {
-      "ailang": ">=0.56.1",
-      "content_hash": "sha256:59b019bb14383430451214e6be5c7b272afbccbb515f1bb22f8de269dad0caae",
+      "ailang": ">=0.64.0",
+      "content_hash": "sha256:5cb5f55c277662194ef6e793b6d31b3e4a0af0c909de99dc2fc7368b87ce9fbf",
       "effects": [
         "IO"
       ],
@@ -174,12 +174,13 @@
         "sunholo/worlds/history",
         "sunholo/worlds/occurrence",
         "sunholo/worlds/planet_model",
-        "sunholo/worlds/propagate"
+        "sunholo/worlds/propagate",
+        "sunholo/worlds/selection"
       ],
-      "interface_hash": "sha256:e2daf5a89e43a2a68430f550236e8a2fb7982e4ef04ad9e9a8e7de34835827f4",
+      "interface_hash": "sha256:348421f322d282cd85630538135c7bf654e96f7c169d1621f4166efd1bb716ca",
       "name": "sunholo/worlds",
       "source": "registry",
-      "version": "0.2.1"
+      "version": "0.3.1"
     }
   ],
   "schema": "ailang.lock/v1",

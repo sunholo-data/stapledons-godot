@@ -34,7 +34,7 @@ import std/json (Json, decode, encode, jo, kv, js, jnum, jint, jb, getArray, get
 import std/math (floatToInt)
 import std/bytes (fromBase64)
 import std/crypto (sha256Hex)
-import std/fs (readFile, readFileBytes)
+import std/fs (readFile, readFileBase64)
 import std/io (println, exit)
 
 pure func seenQty(rs: [Observation], q: Quantity) -> bool =
@@ -177,7 +177,7 @@ export func realAgree(a: { registry: string, planets: string, reachBin: string, 
   match snapshotFromJson(readFile(a.planets)) {
     None => { println("lab-agree: FAIL malformed planets JSON"); exit(1) },
     Some(snapshot) => {
-      let binRes = match readFileBytes(a.reachBin) {
+      let binRes = match readFileBase64(a.reachBin) {
         Err(e) => Err("read ${a.reachBin}: ${e}"),
         Ok(b64) => match fromBase64(b64) { Some(b) => Ok(b), None => Err("invalid base64 from ${a.reachBin}") }
       };

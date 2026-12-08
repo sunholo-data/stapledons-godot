@@ -34,7 +34,7 @@ pure func clampPhi(p: ShipParams, phi: float) -> float {
   if phi < lo then lo else if phi > hi then hi else phi
 }
 
--- Pure indexed lookup avoiding std/list nth_or / nthOr cross-version drift.
+-- Pure indexed lookup avoiding std/list nthOr / nthOr cross-version drift.
 pure func listAt[a](xs: [a], idx: int) -> Option[a] =
   match xs {
     [] => None,

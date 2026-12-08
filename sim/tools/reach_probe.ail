@@ -18,11 +18,11 @@ import pkg/sunholo/worlds/baseline (baseline)
 import pkg/sunholo/worlds/dial (Params, applyDial, zeroDial)
 import pkg/sunholo/worlds/history (historyOf)
 import std/array as A
-import std/bytes (slice, toInts, length as byteLength)
+import std/bytes (sliceLen, toInts, length as byteLength)
 import std/fs (readFile, writeFile, readFileRaw, writeFileBytes)
 import std/io (println, exit)
 import std/json (Json, encode, jo, kv, ja, js, jnum, jint, jb)
-import std/list (map, filter, flatMap, foldl, range, length, sortBy, nth_or, mapAccumL)
+import std/list (map, filter, flatMap, foldl, range, length, sortBy, nthOr, mapAccumL)
 import std/math (intToFloat, floatToInt, floor)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -187,12 +187,12 @@ export func ioWriteMain(a:{out:string, rows:int}) -> () ! {FS, IO} {
   println(encode(jo([kv("rows", jint(a.rows)), kv("bytes", jint(a.rows * 48))])))
 }
 pure func checksum(arr:Array[float]) -> float = A.sum(arr)
-pure func leafSum(raw:bytes, offset:int, size:int) -> float = match slice(raw, offset, size) {
+pure func leafSum(raw:bytes, offset:int, size:int) -> float = match sliceLen(raw, offset, size) {
   None => -1.0, Some(part) => match A.decodeF64LE(part) { Ok(arr) => checksum(arr), Err(_) => -1.0 }
 }
 -- One row decoded field by field, as a mixed row (float64 position, an int64 id, two
 -- more numbers) would have to be: three slices, two float decodes and eight bytes folded.
-pure func mixedRow(raw:bytes, off:int) -> float = match (slice(raw, off, 24), slice(raw, off + 24, 8), slice(raw, off + 32, 16)) {
+pure func mixedRow(raw:bytes, off:int) -> float = match (sliceLen(raw, off, 24), sliceLen(raw, off + 24, 8), sliceLen(raw, off + 32, 16)) {
   (Some(pos), Some(ident), Some(rest)) => match (A.decodeF64LE(pos), A.decodeF64LE(rest)) {
     (Ok(xyz), Ok(vt)) => A.sum(xyz) + A.sum(vt) + intToFloat(foldl(\v b. v * 256 + b, 0, toInts(ident)) % 1024),
     _ => -1.0
@@ -243,8 +243,8 @@ pure func leafCounts(sorted:[int]) -> [(int, int)] =
 pure func statsJson(label:string, counts:[int]) -> Json {
   let s = sortBy(\a b. a - b, counts);
   let n = length(s);
-  jo([kv("set", js(label)), kv("leaves", jint(n)), kv("min", jint(nth_or(s, 0, 0))), kv("median", jint(nth_or(s, n / 2, 0))),
-    kv("max", jint(nth_or(s, n - 1, 0))), kv("stars", jint(foldl(\a c. a + c, 0, s)))])
+  jo([kv("set", js(label)), kv("leaves", jint(n)), kv("min", jint(nthOr(s, 0, 0))), kv("median", jint(nthOr(s, n / 2, 0))),
+    kv("max", jint(nthOr(s, n - 1, 0))), kv("stars", jint(foldl(\a c. a + c, 0, s)))])
 }
 pure func leafJson(rows:[Row], side:float) -> Json {
   let keys = sortBy(\a b. a - b, map(\r. cellOf(r.x, side) * 1048576 + cellOf(r.y, side) * 1024 + cellOf(r.z, side), rows));

@@ -11,8 +11,8 @@ import ./catalogue (Row)
 import ./truth (Truth, index)
 import ./companions (Link)
 import std/array as A
-import std/bytes (slice, length as byteLength)
-import std/list (map, filter, length as size, nth_or)
+import std/bytes (sliceLen, length as byteLength)
+import std/list (map, filter, length as size, nthOr)
 import std/math (floatToInt)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -79,10 +79,10 @@ pure func checkParseTable1c() -> bool {
   ]);
   let qs = parseTable1cQuality(text);
   size(qs) == 4 &&
-  (nth_or(qs, 0, { id: "", plxOk: false, ruweFail: false, noColour: false, destination: false, flags: 0 })).flags == flagDestination() &&
-  (nth_or(qs, 1, { id: "", plxOk: false, ruweFail: false, noColour: false, destination: false, flags: 0 })).flags == flagDestination() + flagRuweFail() &&
-  (nth_or(qs, 2, { id: "", plxOk: false, ruweFail: false, noColour: false, destination: false, flags: 0 })).flags == flagParallaxFail() &&
-  (nth_or(qs, 3, { id: "", plxOk: false, ruweFail: false, noColour: false, destination: false, flags: 0 })).flags == flagNoColour()
+  (nthOr(qs, 0, { id: "", plxOk: false, ruweFail: false, noColour: false, destination: false, flags: 0 })).flags == flagDestination() &&
+  (nthOr(qs, 1, { id: "", plxOk: false, ruweFail: false, noColour: false, destination: false, flags: 0 })).flags == flagDestination() + flagRuweFail() &&
+  (nthOr(qs, 2, { id: "", plxOk: false, ruweFail: false, noColour: false, destination: false, flags: 0 })).flags == flagParallaxFail() &&
+  (nthOr(qs, 3, { id: "", plxOk: false, ruweFail: false, noColour: false, destination: false, flags: 0 })).flags == flagNoColour()
 }
 
 -- 3. Truth identity exclusion (direct 25 pc Gaia overlap, cross-identified CNS5 relabel overlap,
@@ -131,7 +131,7 @@ pure func checkBuildAndExclusions() -> bool {
       c.noColour == 1 &&
       c.leaves == 3 &&
       size(reg.overrides) == 1 &&
-      (nth_or(reg.overrides, 0, { index: -1, id: "" })).id == "CNS5:99" &&
+      (nthOr(reg.overrides, 0, { index: -1, id: "" })).id == "CNS5:99" &&
       byteLength(reg.bin) == 5 * recordBytes() &&
       contains(sc, "\"layout\":\"columnar\"") &&
       contains(sc, "\"CNS5:99\"")
@@ -162,7 +162,7 @@ pure func checkBinaryRoundTrip() -> bool {
   ];
   let bin = encodeColumns(rows);
   let n = size(rows);
-  match (slice(bin, 0, 24 * n), slice(bin, 24 * n, 12 * n), slice(bin, 36 * n, 16 * n), slice(bin, 52 * n, 4 * n)) {
+  match (sliceLen(bin, 0, 24 * n), sliceLen(bin, 24 * n, 12 * n), sliceLen(bin, 36 * n, 16 * n), sliceLen(bin, 52 * n, 4 * n)) {
     (Some(bXyz), Some(bPhot), Some(bIds), Some(bOrd)) =>
       match (A.decodeF64LE(bXyz), A.decodeF32LE(bPhot), A.decodeF64LE(bIds), A.decodeF32LE(bOrd)) {
         (Ok(xyz), Ok(phot), Ok(ids), Ok(ord)) => {

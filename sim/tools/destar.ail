@@ -31,7 +31,7 @@ import std/result (Result, Ok, Err)
 import std/math (sqrt, atan2, asin, sin, cos, floor, ceil, log10, floatToInt, intToFloat, PI)
 import std/array (fromList, get, make, updateMany, length as alen)
 import std/bytes (fromBase64, byteAt, fromInts, concatList, length as blen)
-import std/fs (readFile, readFileBytes, writeFile, writeFileBytes)
+import std/fs (readFile, readFileBase64, writeFile, writeFileBytes)
 import std/io (println, exit)
 import pkg/sunholo/relativity/photometry (vFromG)
 
@@ -429,7 +429,7 @@ pure func reportJson(r: Result2, maskedPx: int, img: Img) -> string =
     "]\n}\n"])
 
 export func main(a: { rgb: string, w: int, h: int, hip: string, gcns: string, cns5: string, patches: string, report: string }) -> () ! {FS, IO} =
-  match readFileBytes(a.rgb) {
+  match readFileBase64(a.rgb) {
     Err(e) => { println(concat(["ERROR: ", e])); exit(2) },
     Ok(s) => match fromBase64(s) {
       None => { println("ERROR: rgb dump is not valid base64"); exit(2) },

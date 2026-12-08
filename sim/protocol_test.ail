@@ -8,12 +8,13 @@ module stapledons/sim/protocol_test
 -- and the 2.1 AI codecs (AI.2: ai_open, ai_cancel, the AI events, the `ai`
 -- change-set section) with no wire change for a 2.0 session.
 -- `protocolVm` runs the checks on the strict VM (`make strict`, AC10).
-import ./core (initShip, step, turn, position, Intent, ICrew, IEarthWeeks, IPlan, ICommit, ICancel, IThrust, IHeading, IRecord, IDraw, IEcho, IAiOpen, IAiCancel, PlanReq, Params, Refusal, Event, Crossing, Residuals, Drawn, event, defaultParams,
+import ./core (initShip, step, turn, position, Intent, ICrew, IEarthWeeks, IPlan, IPlanBody, ICommit, ICancel, IThrust, IHeading, IRecord, IDraw, IEcho, IAiOpen, IAiCancel, IWarp, IGrApproach, IGrHover, IGrOrbit, IGrRing, PlanReq, Params, Refusal, Event, Crossing, Residuals, Drawn, event, defaultParams,
   Target, PlanView, JourneyView, Energy, Ism, World, newWorld, tick, journeyView, cruisePhiMin, cruisePhiMax, cruisePhiDefault)
+import ./navigation (BodyReq, Timing)
 import ./protocol (Input, GHello, GNewGame, GInput, GQuit, StateMsg, Clock, ShipView, LedgerView, HelloMsg, Session, Served, decodeInput, encodeInput, decodeState, encodeState, encodeHello, decodeHello, helloMsg, newSession, serve, num)
 import ./rng (Rng, Stream, SJourney, SNews, value, top53)
 import ./ai (AiOpen, AiEvent, ERequest, EAcceptedText, EAcceptedMedia, EFallback, AiRequest, AiSeg, CacheKey, Constraints, CtxVal, CStr, CList, CtxField, AiView, OpenView, cancelReasons)
-import std/json (Json, JObject, JNumber, JString, JArray, JBool, JNull, kv)
+import std/json (Json, JObject, JInt, JNumber, JString, JArray, JBool, JNull, kv, asNumber)
 import pkg/sunholo/relativity/medium (photonDriveEnergy)
 import pkg/sunholo/relativity/optics (Vec3)
 import std/json (decode, getString, getNumber)
@@ -49,9 +50,15 @@ pure func allEq(f: (a, a) -> bool, xs: [a], ys: [a]) -> bool =
 
 pure func planEq(p: PlanReq, q: PlanReq) -> bool =
   p.target.index == q.target.index && p.target.id == q.target.id && veq(p.target.pos, q.target.pos) && feq(p.cruisePhi, q.cruisePhi) && oeq(p.flipG, q.flipG)
+pure func timingEq(a: Timing, b: Timing) -> bool =
+  feq(a.boostS, b.boostS) && feq(a.cruiseS, b.cruiseS) && feq(a.approachS, b.approachS) && feq(a.approachDeg, b.approachDeg)
+pure func bodyReqEq(p: BodyReq, q: BodyReq) -> bool =
+  p.id == q.id && feq(p.cruisePhi, q.cruisePhi) && p.mode == q.mode && oeq(p.standoffKm, q.standoffKm) &&
+  feq(p.bKm, q.bKm) && feq(p.clockDeg, q.clockDeg) && oeq(p.runOutKm, q.runOutKm) && someEq(timingEq, p.timing, q.timing)
 pure func intentEq(a: Intent, b: Intent) -> bool =
   match a {
     IPlan(p) => match b { IPlan(q) => planEq(p, q), _ => false },
+    IPlanBody(p) => match b { IPlanBody(q) => bodyReqEq(p, q), _ => false },
     ICommit(n) => match b { ICommit(m) => n == m, _ => false },
     ICancel => match b { ICancel => true, _ => false },
     IThrust(x) => match b { IThrust(y) => feq(x, y), _ => false },
@@ -61,6 +68,11 @@ pure func intentEq(a: Intent, b: Intent) -> bool =
     IEcho(p) => match b { IEcho(q) => planEq(p, q), _ => false },
     IAiOpen(o) => match b { IAiOpen(q) => aiOpenEq(o, q), _ => false },
     IAiCancel(c) => match b { IAiCancel(d) => c.req == d.req && c.reason == d.reason, _ => false },
+    IWarp(x) => match b { IWarp(y) => feq(x, y), _ => false },
+    IGrApproach(x) => match b { IGrApproach(y) => feq(x.toR, y.toR) && feq(x.betaLocal, y.betaLocal), _ => false },
+    IGrHover => match b { IGrHover => true, _ => false },
+    IGrOrbit => match b { IGrOrbit => true, _ => false },
+    IGrRing => match b { IGrRing => true, _ => false },
     ICrew(c) => match b { ICrew(d) => c.kind == d.kind && c.line == d.line && c.askId == d.askId && c.asMode == d.asMode && c.startMode == d.startMode, _ => false },
     IEarthWeeks(q) => match b { IEarthWeeks(r) => q.from == r.from && q.to == r.to, _ => false }
   }
@@ -512,7 +524,7 @@ pure func exampleRequest() -> AiRequest = { req: "7", kind: "text", purpose: "li
 pure func exampleWire() -> string =
   "{\"k\":\"ai_request\",\"req\":\"7\",\"kind\":\"text\",\"purpose\":\"line\",\"key\":{\"kind\":\"text\",\"entity_id\":\"medic\",\"emotion\":\"-\",\"age_stage\":0,\"variant\":\"-\"},\"seed\":123456789012345,\"constraints\":{\"max_chars\":280,\"no_numerals\":true,\"emotions\":[\"neutral\",\"loving\",\"grieving\"]},\"context\":{\"topic\":\"first_night_aboard\",\"canon\":[\"archive.two-clocks\"]},\"expires_tick\":3607}"
 pure func aiEv(e: AiEvent, k: string) -> Event = {event(k) | ai: Some(e)}
-pure func descriptor() -> Json = JObject([kv("key", JObject([kv("kind", JString("voice"))])), kv("duration_ms", JNumber(5300.0)), kv("segments_ms", JArray([JNumber(0.0), JNumber(2100.0)])), kv("ok", JBool(true)), kv("none", JNull)])
+pure func descriptor() -> Json = JObject([kv("key", JObject([kv("kind", JString("voice"))])), kv("duration_ms", JInt(5300)), kv("segments_ms", JArray([JInt(0), JInt(2100)])), kv("ok", JBool(true)), kv("none", JNull)])
 pure func aiStates() -> [StateMsg] = [
   { tick: 9, status: "ok", clock: None, ship: None, journey: None, ledger: None, rng: Some({journey: 0, crew: 0, events: 0, galaxy: 0, ai: 3, news: 0}), params: None,
     ai: Some({lastReq: maxInt(), open: [{req: "1", kind: "text", expiresTick: 3601}, {req: "9007199254740991", kind: "portrait", expiresTick: maxInt()}], core: hexA()}),
@@ -688,7 +700,7 @@ pure func similarShape(line: string) -> bool {
   && all(\w. jsonKeys(w) == ["id", "name", "s_earth", "vector", "near"]
     && (match getString(w, "name") { Some(n) => n != "", None => false })
     && (match getNumber(w, "s_earth") { Some(s) => s > 0.0 && s - s == 0.0, None => false })
-    && (match jsonArray(w, "vector") { [JNumber(a), JNumber(b), JNumber(c)] => a - a == 0.0 && b - b == 0.0 && c - c == 0.0, _ => false })
+    && (match map(asNumber, jsonArray(w, "vector")) { [Some(a), Some(b), Some(c)] => a - a == 0.0 && b - b == 0.0 && c - c == 0.0, _ => false })
     && listLength(jsonArray(w, "near")) == 3
     && all(\n. jsonKeys(n) == ["id", "d"] && worldId(n) != worldId(w)
       && listLength(filter(\id. id == worldId(n), similarIds())) == 1

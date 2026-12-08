@@ -3,7 +3,7 @@ module stapledons/sim/tools/strategy_playtest
 -- Wave 5 Track 4: "150-Year Campaign in 3 Minutes" Strategy Playtest Pack Generator.
 -- Pure AILANG generator (zero FS imports, strict-bytecode clean, VM == interpreter)
 -- using real stapledons/sim + sunholo/relativity + sunholo/worlds + sunholo/observe maths.
--- Avoids std/list.nth_or / nthOr for cross-version (v0.56.1 + v1.0.0) cleanliness.
+-- Avoids std/list.nthOr / nthOr for cross-version (v0.56.1 + v1.0.0) cleanliness.
 
 import stapledons/sim/core (Params as ShipParams, defaultParams, availableKgStart)
 import stapledons/sim/finder (Prediction, ExactLaw, NoPrediction, universeOf, predictionAtArrival, offerForBelief)
@@ -25,7 +25,7 @@ import std/option (Option, Some, None)
 import std/json (Json, encode, jo, kv, ja, js, jnum, jint, jb)
 import std/io (println)
 
--- 3-line pure list indexing helper (no nth_or / nthOr).
+-- 3-line pure list indexing helper (no nthOr / nthOr).
 export pure func listAt[a](xs: [a], idx: int, fallback: a) -> a =
   match xs {
     [] => fallback,
@@ -174,7 +174,7 @@ export pure func playtestPresets() -> [PresetSpec] = [
   }
 ]
 
--- Analytic 8-state prior over WorldParams (matches sim/evidence.ail priorOf without nth_or).
+-- Analytic 8-state prior over WorldParams (matches sim/evidence.ail priorOf without nthOr).
 export pure func priorVec(p: WorldParams) -> [float] =
   if p.windowYr <= 0.0 then [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] else {
     let hp = historyProbabilities(p, 0.0);
