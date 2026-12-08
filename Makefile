@@ -1610,3 +1610,4 @@ import-keep-check:
 test: import-keep-check
 
 include mk/kerr.mk
+include mk/strategy-dock.mk

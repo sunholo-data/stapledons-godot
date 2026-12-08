@@ -136,6 +136,8 @@ var live_journey := false
 var leg_from := "Earth"
 var last_stop := "Earth"
 var journey_auto_tick := true
+var strategy_pace_mult := 1.0 # Wave 5: 1x / 4x strategy sim tick pacing multiplier
+var _strategy_paused := false
 var _journey_accum := 0.
 var solar_tour: RefCounted
 ## Launched from the title screen (main.gd): Esc and the HUD's menu button return
@@ -472,18 +474,20 @@ func toggle_telescope(on: Variant = null) -> bool:
 	elif want and (telescope == null or not telescope.visible):
 		if telescope != null:telescope.level = 1
 	if want and telescope == null:
-		_telescope_layer = CanvasLayer.new();_telescope_layer.layer = 13;add_child(_telescope_layer)
+		_telescope_layer = CanvasLayer.new();_telescope_layer.layer = 15;add_child(_telescope_layer)
 		telescope = TelescopeView.new();telescope.sv = sky.system_view;telescope.view_fov_deg = sky.camera.fov
 		telescope.position = Vector2(24, 140);_telescope_layer.add_child(telescope)
 	if telescope != null:
 		telescope.visible = want
 		if want:telescope.refresh(sky_world)
+	if consoles != null and consoles.strategy_dock != null:
+		consoles.strategy_dock.refresh()
 	return want
 
 
 func _process(delta: float) -> void:
 	if telescope != null and telescope.visible:
-		if at_helm_closeup() or telescope.get_meta("pinned", false):telescope.refresh(sky_world)
+		if at_helm_closeup() or telescope.get_meta("pinned", false) or (consoles != null and consoles.strategy_mode):telescope.refresh(sky_world)
 		else:telescope.visible = false
 	var uploaded:Dictionary=benchmark.upload.poll()
 	if not uploaded.is_empty():
@@ -499,14 +503,15 @@ func _process(delta: float) -> void:
 	_walking=false
 	# Performance pass: the live game pipelines heartbeat ticks (SimBridge.pipelined); tests and
 	# scripted runs drive ticks themselves and stay synchronous.
+	var pace:float=maxf(1.,strategy_pace_mult)
 	if journey_sim!=null:journey_sim.pipelined=journey_auto_tick and not benchmark.running
 	if journey_map!=null and journey_auto_tick and not benchmark.running:
-		_journey_accum=minf(_journey_accum+delta,4./GalaxyMap.TICK_HZ)
+		_journey_accum=minf(_journey_accum+delta*pace,(4.*pace)/GalaxyMap.TICK_HZ)
 		while _journey_accum>=1./GalaxyMap.TICK_HZ:
 			_journey_accum-=1./GalaxyMap.TICK_HZ
 			journey_tick()
 	if black_hole!=null and journey_auto_tick and not benchmark.running:
-		_bh_accum=minf(_bh_accum+delta,4./BlackHoleVisit.TICK_HZ)
+		_bh_accum=minf(_bh_accum+delta*pace,(4.*pace)/BlackHoleVisit.TICK_HZ)
 		while _bh_accum>=1./BlackHoleVisit.TICK_HZ and black_hole!=null:
 			_bh_accum-=1./BlackHoleVisit.TICK_HZ
 			bh_tick()
@@ -554,13 +559,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if benchmark.running:return
 	if consoles != null and consoles.command.visible and consoles.command.key(event):
 		get_viewport().set_input_as_handled();return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_T and at_helm_closeup():
+	if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_T or event.keycode == KEY_T) and at_helm_closeup() and (consoles == null or not consoles.strategy_mode):
 		toggle_telescope();get_viewport().set_input_as_handled();return
 	if UiScale.handle(get_window(),event):
 		_resize();get_viewport().set_input_as_handled();return
 	if navigation_window!=null and navigation_window.visible:return
 	# D4: at a console the wheel, scroll and pinch belong to the panel; the camera never moves.
-	if camera_mode=="console" and (event is InputEventPanGesture or event is InputEventMagnifyGesture or (event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN])):return
+	if (camera_mode=="console" or (consoles!=null and consoles.focused!="")) and (event is InputEventPanGesture or event is InputEventMagnifyGesture or (event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN])):return
 	if free_camera_on():_free_camera_input(event)
 	else:
 		# R2-CAMERA D1/D5: fixed zoom levels. One wheel notch, one accumulated trackpad unit or one
@@ -579,6 +584,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	# R2-CREW-CONSOLE-V2 V6: at the Crew console its keys and the pad are the console's first
 	# (focus, answers 1-4, Ask/Order, Esc disarms then ends a call); what it leaves falls through.
 	if consoles.focused=="crew" and consoles.crew_console!=null and consoles.crew_console.key(event):
+		get_viewport().set_input_as_handled();return
+	if consoles!=null and consoles.strategy_dock!=null and consoles.strategy_dock.key(event):
 		get_viewport().set_input_as_handled();return
 	if event is InputEventJoypadButton and event.pressed:
 		if event.button_index==JOY_BUTTON_A:use_nearest()
@@ -608,7 +615,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_G:
 				if dev_controls():guides.visible=not guides.visible
 			KEY_B:frame_check.start(self) # a measurement of what the player is doing, in any launch (Mark, 2026-10-14)
-			KEY_M:open_chart()
+			KEY_M:
+				if consoles!=null and consoles.strategy_mode and solar_tour==null and consoles.strategy_dock!=null:consoles.strategy_dock.trigger("navigation")
+				else:open_chart()
 			KEY_E:use_nearest()
 			KEY_ESCAPE:escape()
 ## R2-CAMERA D5: the named camera actions (CameraDirector.ACTIONS: keys and joypad buttons).
@@ -620,7 +629,7 @@ func _camera_action(event: InputEvent) -> bool:
 		if action=="camera_free_toggle":
 			if dev_controls():set_free_camera(not free_camera_on())
 			return dev_controls()
-		if camera_mode=="console":return true
+		if camera_mode=="console" or (consoles!=null and consoles.focused!=""):return true
 		match action:
 			"camera_level_in":
 				if free_camera_on():_zoom(-2.)
@@ -746,6 +755,10 @@ func escape() -> void:
 	_sync_pointer()
 func _escape_top() -> void:
 	if consoles.escape():return
+	if telescope!=null and telescope.visible:
+		telescope.visible=false
+		if consoles!=null and consoles.strategy_dock!=null:consoles.strategy_dock.refresh()
+		return
 	if ai_keys_open():close_ai_keys();return
 	if codex!=null and codex.panel.visible:codex.close()
 	elif ship_hud.tab_panel.visible:ship_hud.toggle_tab()
@@ -764,6 +777,7 @@ func use_nearest() -> bool:
 func return_to_menu() -> void:
 	if not menu_return or benchmark.running:return
 	menu_return=false # once: the scene change is deferred
+	if consoles!=null and consoles.strategy_dock!=null:consoles.strategy_dock.visible=false
 	get_tree().change_scene_to_file("res://main.tscn")
 func _zoom(amount: float) -> void:
 	if amount==0. or benchmark.running or (lift!=null and lift.travelling()):return
@@ -1010,7 +1024,7 @@ func open_navigation() -> void:
 	_apply_navigation_orders()
 	journey_map.set_observer_context(sky_world, sky.system_view)
 	journey_map.set_confirm_twice(confirm_mode=="twice")
-	journey_map.set_mode("helm", not consoles.command.visible if consoles != null else true)
+	journey_map.set_mode("helm", not (consoles != null and (consoles.command.visible or consoles.interaction_origin == "strategy")))
 	var entry:Control=navigation_window.find_child("SgrAEntry",true,false)
 	if entry!=null:entry.visible=solar_tour==null or solar_tour.complete
 	navigation_window.borderless=true;navigation_window.title="Navigation station · E / Esc steps back"
@@ -1081,6 +1095,8 @@ func _create_navigation(scenario:String, initialise_plan := true) -> void:
 		navigation_window.close_requested.connect(_navigation_key.bind(KEY_ESCAPE))
 		navigation_window.window_input.connect(func(event:InputEvent)->void:
 			if consoles != null and consoles.command.visible and consoles.command.key(event):
+				navigation_window.set_input_as_handled();return
+			if consoles != null and consoles.strategy_dock != null and consoles.strategy_dock.key(event, true):
 				navigation_window.set_input_as_handled();return
 			if event is InputEventKey and event.pressed and not event.echo:_navigation_key(event.physical_keycode))
 		add_child(navigation_window)
@@ -1583,6 +1599,47 @@ func toggle_tour_pause() -> void:
 	elif journey_map!=null:
 		journey_map.paused=not journey_map.paused
 		note("Time paused [P]. The ship keeps its course; resume to reach the stop before changing destination." if journey_map.paused else "Time resumed [P].")
+	else:
+		_strategy_paused = not _strategy_paused
+	if consoles != null and consoles.strategy_dock != null: consoles.strategy_dock.refresh()
+func is_time_paused() -> bool:
+	if solar_tour != null: return bool(solar_tour.paused)
+	if journey_map != null: return bool(journey_map.paused)
+	return _strategy_paused
+func set_strategy_pace(mult: float) -> float:
+	strategy_pace_mult = 4.0 if mult >= 2.0 else 1.0
+	if consoles != null and consoles.strategy_dock != null: consoles.strategy_dock.refresh()
+	return strategy_pace_mult
+func toggle_strategy_pace() -> float:
+	return set_strategy_pace(4.0 if strategy_pace_mult < 2.0 else 1.0)
+## Wave 5 Track 1: 1-click Bridge <-> Commons deck switch without walking 30 m to the lift.
+func switch_deck(target_level: int = -1) -> bool:
+	if benchmark.running or lift == null or lift.stops.size() < 2: return false
+	if consoles != null and consoles.command != null and consoles.command.visible: consoles.command.close()
+	if seated(): stand_chair()
+	if consoles != null and not consoles.focused.is_empty(): consoles.leave()
+	elif navigation_window != null and navigation_window.visible: close_navigation()
+	if lift.travelling():
+		lift.skip()
+		if consoles != null and consoles.strategy_dock != null: consoles.strategy_dock.refresh()
+		return true
+	var dest_level: int = (1 if active_level == 0 else 0) if target_level < 0 else target_level
+	if dest_level == active_level or dest_level < 0 or dest_level >= lift.stops.size(): return false
+	var dest_id := str(lift.stops[dest_level].id)
+	if walk_for_level(dest_id) == null: return false
+	if consoles != null: consoles.cancel_walk()
+	var board_pt := Lift.BOARD_POINT
+	board_pt.y = float(lift.stops[active_level].z_m)
+	avatar_pos = board_pt
+	_anim_pos = avatar_pos
+	if not lift.board(dest_id): return false
+	lift.skip()
+	_anim_pos = avatar_pos
+	if avatar.get_parent() == geometry: avatar.position = avatar_pos
+	if level_runtime != null: level_runtime.set_active(active_level == 1)
+	_sync_observer()
+	if consoles != null and consoles.strategy_dock != null: consoles.strategy_dock.refresh()
+	return true
 ## The tour card's Skip dwell: the itinerary's own next leg comes forward (pacing).
 func skip_dwell() -> bool:
 	if solar_tour != null and solar_tour.complete and not live_journey: return start_guided_finale() # the final stop: Sgr A* now
@@ -1862,7 +1919,7 @@ func panel_open() -> bool:
 	return benchmark.running or (navigation_window!=null and navigation_window.visible) or (ship_hud!=null and ship_hud.tab_panel.visible) or (codex!=null and codex.panel.visible) or (crossing_review!=null and crossing_review.visible) or (star_identification!=null and (star_identification.held or star_identification.card.visible))
 ## Pointer belongs to an open interactive surface (clicks reach consoles and panels through it).
 func pointer_required() -> bool:
-	return ai_keys_open() or camera_mode=="console" or benchmark.running or (navigation_window!=null and navigation_window.visible) or (ship_hud!=null and ship_hud.tab_panel.visible) or (codex!=null and codex.panel.visible) or (crossing_review!=null and crossing_review.visible) or (star_identification!=null and (star_identification.held or star_identification.card.visible))
+	return ai_keys_open() or camera_mode=="console" or (consoles!=null and consoles.focused!="") or benchmark.running or (navigation_window!=null and navigation_window.visible) or (ship_hud!=null and ship_hud.tab_panel.visible) or (codex!=null and codex.panel.visible) or (crossing_review!=null and crossing_review.visible) or (star_identification!=null and (star_identification.held or star_identification.card.visible))
 ## R2-CAMERA D7: only the developer free camera captures the mouse, and only when no panel needs
 ## it; a player's pointer is always visible.
 func wants_capture() -> bool:

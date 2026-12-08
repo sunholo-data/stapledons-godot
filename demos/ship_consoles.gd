@@ -53,14 +53,20 @@ var now_s := 0.0
 var stations := {} # id -> {id, name, active, meshes: [{name, node, origin, box, use}], use, path_len}
 var mesh_station := {} # mesh name -> station id
 var focused := ""
-var interaction_origin := "station" # D-150: chair authority is separate from the active system.
+var interaction_origin := "station" # D-150: chair authority is separate from the active system; "strategy" = 0 ms dock/click access.
+var strategy_mode := true
 var command: CaptainCommand
+var strategy_dock: StrategyDock
 var focus_mesh := ""
 var used_once := false
 var confirm_mode := "hold"
 var walking := PackedVector3Array()
 var walk_target := ""
 var _open_on_arrival := "" # D-132: finish the short real approach before reaching onto a low desk
+var _ambient_glide := false # Wave 5: non-blocking background Captain motion while a strategy panel stays open
+var _waypoint_glide := {}
+var _waypoints_script: Variant = null
+var _waypoints_engine: Variant = null
 var _confirm := {} # {id, action, held_s, holding, armed, button, label}
 var _aimed := ""
 var _glow: Array = [] # [MeshInstance3D, StandardMaterial3D]
@@ -126,6 +132,9 @@ func setup(owner_demo: Node) -> void:
 	command = CaptainCommand.new(self)
 	panel_layer.add_child(command)
 	panel.move_to_front() # system content above the shell, confined to its content rectangle
+	strategy_dock = StrategyDock.new(self)
+	panel_layer.add_child(strategy_dock)
+	strategy_dock.move_to_front()
 	_build_screens()
 
 
@@ -252,7 +261,7 @@ func prompt_text() -> String:
 	if demo.active_level == 1:
 		return ""
 	if not _aimed.is_empty():
-		return "%s · click to walk there" % stations[_aimed].name
+		return "%s · click to open" % stations[_aimed].name if strategy_mode else "%s · click to walk there" % stations[_aimed].name
 	return ""
 
 
@@ -472,13 +481,74 @@ func leave() -> void:
 	if focused.is_empty():
 		return
 	var id := focused
+	var was_strategy := interaction_origin == "strategy"
 	focused = ""
+	interaction_origin = "station"
 	_cancel_confirm()
 	if id == "crew" and crew_console != null: # stepping back ends a call and disarms (V3)
 		crew_console.armed = ""
 		crew_console.call_id = ""
 	_close_panel(id)
-	demo.director.restore()
+	if not was_strategy:
+		demo.director.restore()
+	if strategy_dock != null:
+		strategy_dock.refresh()
+
+
+## Wave 5 Track 1: instant 0 ms strategy-origin station access from anywhere on Bridge or Commons
+## without REACH_M or chair-seat bottlenecks, rendering the crisp 2D panel directly on panel_layer.
+func open_strategy_station(id: String) -> bool:
+	if not stations.has(id) or not ACTIONS.has(id):
+		return false
+	var st: Dictionary = stations[id]
+	if not st.active:
+		demo.refuse("The %s is offline (reserved for the crew)." % st.name)
+		return false
+	if command != null and command.visible:
+		command.close()
+	if id == "navigation" and demo.solar_tour != null:
+		if not focused.is_empty():
+			leave()
+		demo.open_chart()
+		if strategy_dock != null:
+			strategy_dock.refresh()
+		return true
+	if focused == id and interaction_origin == "strategy" and panel.visible:
+		return true
+	if not focused.is_empty():
+		var was := focused
+		focused = ""
+		_cancel_confirm()
+		if was == "crew" and crew_console != null:
+			crew_console.armed = ""
+			crew_console.call_id = ""
+		if demo.crossing_review != null:
+			demo.crossing_review.armed = false
+			demo.crossing_review._resume_text()
+		if demo.journey_map != null:
+			demo.journey_map.disarm()
+			demo.journey_map.release_commit()
+			demo.journey_map.close_commit_dialog()
+		_close_panel(was)
+	elif id != "navigation" and demo.navigation_window != null and demo.navigation_window.visible:
+		demo.close_navigation()
+	interaction_origin = "strategy"
+	focused = id
+	focus_mesh = ""
+	if id == "comms":
+		_comms().feed.begin_visit()
+	if not used_once:
+		used_once = true
+		set_glow(false)
+		if demo.ship_hud != null:
+			demo.ship_hud.hint.visible = false
+	_cancel_confirm()
+	_open_panel(id)
+	if strategy_dock != null:
+		strategy_dock.move_to_front()
+		strategy_dock.refresh()
+	used.emit(id, "open")
+	return true
 
 
 ## D-150: a seated command origin hosts the same panel/handlers without desk reach or dolly.
@@ -556,12 +626,80 @@ func cancel_walk() -> void:
 	walking = PackedVector3Array()
 	walk_target = ""
 	_open_on_arrival = ""
+	_ambient_glide = false
+	_waypoint_glide = {}
+
+
+## Non-blocking ambient Captain motion toward a station while a strategy panel stays open.
+## Uses ShipWaypoints if available on disk, else falls back to WalkArea.path without delaying
+## or closing the active screen.
+func ambient_glide_to(id: String) -> bool:
+	if demo == null or demo.active_level != 0 or (demo.lift != null and demo.lift.travelling()) or (demo.has_method("seated") and demo.seated()):
+		return false
+	if not stations.has(id) and id != "chair":
+		return false
+	_open_on_arrival = ""
+	_waypoint_glide = {}
+	if ResourceLoader.exists("res://demos/ship_waypoints.gd"):
+		if _waypoints_script == null:
+			_waypoints_script = ResourceLoader.load("res://demos/ship_waypoints.gd")
+		if _waypoints_engine == null and _waypoints_script != null:
+			if _waypoints_script.has_method("shared"):
+				_waypoints_engine = _waypoints_script.call("shared")
+			elif _waypoints_script.has_method("new"):
+				_waypoints_engine = _waypoints_script.new()
+		if _waypoints_engine != null and _waypoints_engine.has_method("plan_to_anchor"):
+			var plan: Dictionary = _waypoints_engine.call("plan_to_anchor", demo.active_level, demo.avatar_pos, id)
+			var pts: Variant = plan.get("points")
+			if pts is PackedVector3Array and not (pts as PackedVector3Array).is_empty():
+				_waypoint_glide = _waypoints_script.call("start_glide", plan) if _waypoints_script != null and _waypoints_script.has_method("start_glide") else plan
+				walking = PackedVector3Array()
+				walk_target = id
+				_ambient_glide = true
+				return true
+	var target: Vector3 = demo.walk_bridge.closest_walkable(demo.chair_seat() - demo.chair_facing(), 3.0) if id == "chair" else stations[id].use
+	if demo.avatar_pos.distance_to(target) <= 0.05:
+		if stations.has(id):
+			_face_captain_only(id)
+		return true
+	var p: PackedVector3Array = demo.walk.path(demo.avatar_pos, target)
+	if p.is_empty():
+		return false
+	walking = p
+	walk_target = id
+	_ambient_glide = true
+	return true
+
+
+func is_ambient_gliding() -> bool:
+	return _ambient_glide and (not walking.is_empty() or not _waypoint_glide.is_empty())
+
+
+func _face_captain_only(id: String) -> void:
+	var m := _mesh(STATIONS[id].walk)
+	if m.is_empty():
+		return
+	var c: Vector3 = m.box.get_center()
+	demo.captain_yaw = atan2(c.z - demo.avatar_pos.z, c.x - demo.avatar_pos.x)
 
 
 func _advance_walk(dt: float) -> void:
 	if demo.seated():
 		cancel_walk()
 		return
+	if not _waypoint_glide.is_empty():
+		var stepper: Variant = _waypoints_script if _waypoints_script != null and _waypoints_script.has_method("step_glide") else (_waypoints_engine if _waypoints_engine != null and _waypoints_engine.has_method("step_glide") else null)
+		if stepper != null:
+			var step_out: Dictionary = stepper.call("step_glide", _waypoint_glide, demo.avatar_pos, demo.captain_yaw, dt, WALK_SPEED_MPS, demo.camera_motion == "reduced")
+			if step_out.get("pos") is Vector3:
+				demo.avatar_pos = step_out.pos
+			if step_out.has("yaw"):
+				demo.captain_yaw = float(step_out.yaw)
+			if bool(step_out.get("arrived", false)):
+				_waypoint_glide = {}
+				walk_target = ""
+				_ambient_glide = false
+			return
 	if walking.is_empty():
 		return
 	var budget := WALK_SPEED_MPS * dt
@@ -586,9 +724,15 @@ func _advance_walk(dt: float) -> void:
 			budget = 0.0
 	if walking.is_empty():
 		var id := walk_target
+		var was_ambient := _ambient_glide
 		var open_after_walk := _open_on_arrival == id and not id.is_empty()
 		walk_target = ""
 		_open_on_arrival = ""
+		_ambient_glide = false
+		if was_ambient:
+			if stations.has(id):
+				_face_captain_only(id)
+			return
 		if id == "chair": demo.sit_chair()
 		if stations.has(id):
 			face(id)
@@ -632,19 +776,25 @@ func station_at(canvas_point: Vector2) -> String:
 	return mesh_station.get(String(n.name), "") if n != null else ""
 
 
-## A click: use the console in reach, else walk to it.
+## A click: in strategy_mode, open the clicked console in 0 ms while gliding the Captain
+## ambiently in the background; in legacy mode, use in reach else walk there.
 func click(canvas_point: Vector2) -> bool:
 	if not focused.is_empty() or demo.active_level != 0 or demo.seated():
 		return false
 	var id := station_at(canvas_point)
 	if id.is_empty():
 		return false
-	for m: Dictionary in stations[id].meshes:
-		if footprint_distance(m.box, demo.avatar_pos) <= REACH_M:
-			return use(id, "open")
 	if not stations[id].active:
 		demo.refuse("The %s is offline (reserved for the crew)." % stations[id].name)
 		return true
+	if strategy_mode:
+		var opened := open_strategy_station(id)
+		if opened:
+			ambient_glide_to(id)
+		return opened
+	for m: Dictionary in stations[id].meshes:
+		if footprint_distance(m.box, demo.avatar_pos) <= REACH_M:
+			return use(id, "open")
 	return walk_to(id)
 
 
@@ -754,6 +904,8 @@ func advance(dt: float) -> void:
 	dt = maxf(dt, 0.0)
 	now_s += dt
 	command.advance()
+	if strategy_dock != null:
+		strategy_dock.advance()
 	if archive_ask.check_timeout():
 		_show_answer()
 	_advance_walk(dt)
@@ -973,11 +1125,15 @@ func panel_rect() -> Rect2:
 	if command != null and command.visible:
 		return command.content_rect()
 	var hud: ShipHud = demo.ship_hud
+	var bottom := 64.0
 	if focused == "crew":
+		if interaction_origin == "strategy" and strategy_dock != null and strategy_dock.visible:
+			var top_c := hud.strip_bottom() + 8.0
+			return Rect2(Vector2(ShipHud.MARGIN, top_c), Vector2(maxf(240.0, hud.size.x - 2.0 * ShipHud.MARGIN), maxf(160.0, hud.size.y - top_c - bottom)))
 		return crew_panel_rect(hud.size, hud.strip_bottom())
 	var top := hud.strip_bottom() + 8.0
 	var right := hud.size.x - ShipHud.MARGIN if focused == "navigation" else hud.column.position.x - ShipHud.MARGIN
-	return Rect2(Vector2(ShipHud.MARGIN, top), Vector2(maxf(240.0, right - ShipHud.MARGIN), maxf(160.0, hud.size.y - top - 64.0)))
+	return Rect2(Vector2(ShipHud.MARGIN, top), Vector2(maxf(240.0, right - ShipHud.MARGIN), maxf(160.0, hud.size.y - top - bottom)))
 
 
 ## R2-CREW-CONSOLE-V2 V3: the Crew console takes the whole width under the HUD strip, as the helm
@@ -1216,6 +1372,8 @@ func _crew_panel() -> void:
 	var sim = demo.get("journey_sim") if demo != null else null
 	if not (sim is SimBridge) or (sim as SimBridge).crew.is_empty():
 		panel_body.add_child(_label("No crew aboard yet: they join when a voyage begins.", 14))
+		if interaction_origin == "strategy":
+			demo.note("Solo voyage: no crew aboard yet.")
 		return
 	_crew_section()
 
