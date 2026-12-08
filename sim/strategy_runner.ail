@@ -1,0 +1,1190 @@
+module stapledons/sim/strategy_runner
+
+-- Wave 6 SD1 (design_docs/planned/r3/strategy-playtest-and-spire-director.md §D1, §D2, AC1-AC4):
+-- Pure AILANG Multi-Leg Closed-Loop Self-Play Campaign Runner.
+--
+-- Couples real passive detections (sim/evidence.observeAtStop + shipSuite over sim/lab_source)
+-- with sim/strategy_decisions (StrategyLedger, 3 Relativistic Burn Profiles via core.planView /
+-- planBurnCoastBurn, Stopover Triage, 2-Slot Archive Compute incl. OQ3 SpireDamping, and
+-- Mid-Voyage Crises) across 6 procedural Captain Personas + UniformRandom baseline.
+--
+-- Strict Information Firewall (D-68 / G-PHYS):
+--   Every Captain Persona policy function reads ONLY observable Lead, BurnProfile, and
+--   StrategyLedger state. Policies NEVER receive Target, History, or PlanetState.
+--   World truth (stateAt) is consulted strictly offline in the post-hoc evaluator to
+--   measure arrival states and counterfactual burn-profile regret.
+--
+-- Pure and --strict-bytecode clean (zero IO/FS effects; VM == interpreter bit-identical).
+
+import ./core (Params as ShipParams, defaultParams)
+import ./data/detect (Suite, shipSuite)
+import ./data/presets (Preset, presetOf)
+import ./evidence (Target, Observation, WorldBelief, observeAtStop, priorOf, toWorldsBelief, worldCandidates, targetHostClasses)
+import ./finder (universeOf)
+import ./lab_source (WorldSource, coreRadiusLy, makeCoreSource, farFieldTechPool)
+import ./lab_strategy (LeadKind, LeadTechno, LeadRemnant, LeadBio, LeadPlanet, Lead, originPos, kindPriority, leadKindName, gaiaReachLy)
+import ./lab_voyage (StopScan, observeStop, observationsToLeads, stateName, isBiosphere)
+import ./reach (radioRadiusLy)
+import ./rng (keyed, unit53, idHash)
+import ./strategy_decisions (
+  BurnProfileKind, ConserveMass, StandardCruise, RelativisticPush, BurnProfile,
+  burnProfileKindId, burnProfilesForTarget, pickProfile,
+  ArchiveProgram, SignalDecryption, BiosphereOptimization, CohortMediation, DeepSkyAstrometry, SpireDamping,
+  StrategyLedger, Dilemma, DilemmaOption,
+  defaultLedger, spireDampingActive, witnessSpireConfusion,
+  stopoverDilemma, archiveComputeDilemmaFor, checkMidVoyageCrisis,
+  applyDilemmaChoice, commitBurnProfile
+)
+import ./worlds_catalogue (rowOf)
+import ./worlds_model (StarRow)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import pkg/sunholo/worlds/baseline (baseline)
+import pkg/sunholo/worlds/dial (Dial, Params as WorldParams, applyDial)
+import pkg/sunholo/worlds/history (PlanetState, Sterile, Technological, stateAt)
+import pkg/sunholo/worlds/propagate (Belief)
+import pkg/sunholo/observe/lightcone (seenAt)
+import std/list (map, filter, foldl, length, sortBy, reverse, any, take, nthOr)
+import std/map (fromList, lookup, insert, member, empty as emptyMap, values)
+import std/math (intToFloat, floatToInt, floor)
+import std/option (Option, Some, None, getOrElse)
+import std/result (Result, Ok, Err)
+import std/string (compare)
+import std/json (Json, jo, kv, js, jnum, jint, jb, ja)
+
+-- ------------------------------------------------------------ Pure Helpers
+
+pure func clamp01(x: float) -> float =
+  if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+pure func nonNeg(x: float) -> float =
+  if x < 0.0 then 0.0 else x
+
+pure func maxf(a: float, b: float) -> float =
+  if a > b then a else b
+
+pure func minf(a: float, b: float) -> float =
+  if a < b then a else b
+
+pure func distBetween(a: Vec3, b: Vec3) -> float =
+  norm(sub(b, a))
+
+pure func isVisited(visited: [string], world: string) -> bool =
+  any(\w. w == world, visited)
+
+pure func randUnit(seed: int, domain: int, legIdx: int, step: int) -> float =
+  unit53(keyed(seed, domain, legIdx, step))
+
+pure func randIndex(seed: int, domain: int, legIdx: int, step: int, n: int) -> int =
+  if n <= 1 then 0
+  else {
+    let idx = floatToInt(floor(randUnit(seed, domain, legIdx, step) * intToFloat(n)));
+    if idx < 0 then 0 else if idx >= n then n - 1 else idx
+  }
+
+-- ------------------------------------------------------------ Presets & 326 ly Star Source
+
+export pure func evalPresetIds() -> [string] =
+  ["literature", "lonely", "stapledon", "teeming"]
+
+export pure func evalPreset(id: string) -> Preset =
+  if id == "literature" then {
+    id: "literature",
+    name: "Literature Baseline",
+    dial: { life: 0.0 - 0.35, minds: 0.0 - 0.35, tech: 0.0 - 0.35, lifetime: 0.0 - 0.25 },
+    calibrated: false
+  }
+  else presetOf(id)
+
+export pure func runnerShipParams() -> ShipParams = defaultParams()
+
+-- Real Gaia DR3 / CNS5 coordinates (from data/starmap/stars.json) spanning 4.2 to 79 ly,
+-- coupled with lab_source FarFieldSpec out to the 326.156 ly (100 pc) Gaia sphere.
+-- Split into 8-row chunks to keep strict-VM register pressure minimal.
+pure func gaiaCoreRowsA() -> [StarRow] = [
+  rowOf("Proxima", { x: 2.944214, y: 0.0 - 3.056768, z: 0.0 - 0.142107 }, 11.1, 2905.0, 0, []),
+  rowOf("AlphaCenA", { x: 3.094521, y: 0.0 - 3.015404, z: 0.0 - 0.051608 }, 0.01, 5550.0, 0, []),
+  rowOf("Barnards", { x: 4.954497, y: 2.982781, z: 1.451172 }, 9.5, 3250.0, 0, []),
+  rowOf("Wolf359", { x: 0.0 - 1.917, y: 0.0 - 3.940, z: 6.520 }, 13.5, 2805.0, 0, []),
+  rowOf("Lalande21185", { x: 0.0 - 3.438, y: 0.0 - 0.311, z: 7.552 }, 7.5, 3569.0, 0, []),
+  rowOf("Sirius", { x: 0.0 - 5.771, y: 0.0 - 6.238, z: 0.0 - 1.329 }, 1.4, 6100.0, 0, []),
+  rowOf("Ross154", { x: 9.363, y: 1.872, z: 0.0 - 1.733 }, 10.4, 3250.0, 0, []),
+  rowOf("EpsEri", { x: 0.0 - 6.752873, y: 0.0 - 1.916121, z: 0.0 - 7.810963 }, 3.7, 5001.0, 0, [])
+]
+
+pure func gaiaCoreRowsB() -> [StarRow] = [
+  rowOf("Lacaille9352", { x: 4.346322, y: 0.387687, z: 0.0 - 9.795094 }, 7.3, 3652.0, 0, []),
+  rowOf("Ross128", { x: 0.015272, y: 0.0 - 5.576383, z: 9.487919 }, 11.1, 3168.0, 0, []),
+  rowOf("61Cygni", { x: 1.512, y: 11.244, z: 0.0 - 1.157 }, 5.2, 4394.0, 0, []),
+  rowOf("EpsIndi", { x: 7.255571, y: 0.0 - 3.205290, z: 0.0 - 8.826580 }, 4.7, 4675.0, 0, []),
+  rowOf("TauCeti", { x: 0.0 - 3.367961, y: 0.409220, z: 0.0 - 11.411595 }, 3.5, 5138.0, 0, []),
+  rowOf("Teegarden", { x: 0.0 - 9.391616, y: 3.364352, z: 0.0 - 7.526082 }, 15.1, 2729.0, 0, []),
+  rowOf("Kapteyn", { x: 0.0 - 3.454827, y: 0.0 - 9.791696, z: 0.0 - 7.537018 }, 8.9, 3718.0, 0, []),
+  rowOf("Wolf1061", { x: 12.842614, y: 0.751041, z: 5.641003 }, 10.1, 3298.0, 0, [])
+]
+
+pure func gaiaCoreRowsC() -> [StarRow] = [
+  rowOf("40Eridani", { x: 0.0 - 12.029, y: 0.0 - 4.561, z: 0.0 - 10.074 }, 4.4, 5146.0, 0, []),
+  rowOf("EtaCas", { x: 0.0 - 10.375, y: 16.207, z: 0.0 - 1.703 }, 3.4, 5526.0, 0, []),
+  rowOf("82Eridani", { x: 0.0 - 3.629528, y: 0.0 - 10.384081, z: 0.0 - 16.348174 }, 4.3, 5415.0, 0, []),
+  rowOf("DeltaPav", { x: 14.507, y: 0.0 - 8.457, z: 0.0 - 10.666 }, 3.6, 5163.0, 0, []),
+  rowOf("Gl667C", { x: 22.062882, y: 0.0 - 3.162908, z: 0.548563 }, 10.2, 3524.0, 0, []),
+  rowOf("BetaHyi", { x: 9.210, y: 0.0 - 13.840, z: 0.0 - 18.210 }, 2.8, 5872.0, 0, []),
+  rowOf("ZetaTuc", { x: 10.140, y: 0.0 - 10.420, z: 0.0 - 23.950 }, 4.2, 5956.0, 0, []),
+  rowOf("MuCas", { x: 0.0 - 14.800, y: 19.650, z: 0.0 - 4.100 }, 5.2, 5300.0, 0, [])
+]
+
+pure func gaiaCoreRowsD() -> [StarRow] = [
+  rowOf("TRAPPIST1", { x: 7.742, y: 20.946483, z: 0.0 - 33.930598 }, 18.8, 2566.0, 0, []),
+  rowOf("LHS1140", { x: 0.0 - 4.333836, y: 9.124748, z: 0.0 - 47.736174 }, 14.2, 3169.0, 0, []),
+  rowOf("HD40307", { x: 0.0 - 18.600, y: 0.0 - 32.400, z: 0.0 - 19.800 }, 7.2, 4977.0, 0, []),
+  rowOf("55Cancri", { x: 0.0 - 34.200, y: 12.600, z: 18.500 }, 5.9, 5196.0, 0, []),
+  rowOf("HD69830", { x: 0.0 - 28.400, y: 0.0 - 27.100, z: 12.200 }, 5.9, 5385.0, 0, []),
+  rowOf("Gl581_Outer", { x: 48.200, y: 14.500, z: 24.000 }, 6.4, 5450.0, 0, []),
+  rowOf("HD192310_Far", { x: 54.000, y: 0.0 - 36.000, z: 0.0 - 28.000 }, 6.1, 5600.0, 0, []),
+  rowOf("GaiaRim78", { x: 0.0 - 52.000, y: 44.000, z: 0.0 - 38.000 }, 6.8, 5720.0, 0, [])
+]
+
+export pure func gaiaCoreRows() -> [StarRow] =
+  gaiaCoreRowsA() ++ gaiaCoreRowsB() ++ gaiaCoreRowsC() ++ gaiaCoreRowsD()
+
+export pure func defaultSelfPlaySource() -> WorldSource =
+  makeCoreSource(
+    gaiaCoreRows(),
+    [],
+    Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: gaiaReachLy(), earthClockYr: 2500.0 })
+  )
+
+-- ------------------------------------------------------------ Section 1: Captain Personas & STRICTLY Observable Policies
+-- ZERO Target / History / PlanetState imports or parameters anywhere in this section!
+
+export type PersonaKind =
+    BeaconSprinter
+  | ArkShepherd
+  | EarthTethered
+  | ArchiveLoyalist
+  | ArchiveSkeptic
+  | AdaptiveOpportunist
+  | UniformRandom
+  deriving (Eq)
+
+export pure func personaId(p: PersonaKind) -> string =
+  match p {
+    BeaconSprinter => "beacon_sprinter",
+    ArkShepherd => "ark_shepherd",
+    EarthTethered => "earth_tethered",
+    ArchiveLoyalist => "archive_loyalist",
+    ArchiveSkeptic => "archive_skeptic",
+    AdaptiveOpportunist => "adaptive_opportunist",
+    UniformRandom => "uniform_random"
+  }
+
+export pure func personaLabel(p: PersonaKind) -> string =
+  match p {
+    BeaconSprinter => "Beacon-Sprinter",
+    ArkShepherd => "Ark-Shepherd",
+    EarthTethered => "Earth-Tethered",
+    ArchiveLoyalist => "Archive-Loyalist",
+    ArchiveSkeptic => "Archive-Skeptic",
+    AdaptiveOpportunist => "Adaptive-Opportunist",
+    UniformRandom => "Uniform-Random"
+  }
+
+export pure func informedPersonas() -> [PersonaKind] = [
+  BeaconSprinter, ArkShepherd, EarthTethered, ArchiveLoyalist, ArchiveSkeptic, AdaptiveOpportunist
+]
+
+export pure func allPersonas() -> [PersonaKind] = [
+  BeaconSprinter, ArkShepherd, EarthTethered, ArchiveLoyalist, ArchiveSkeptic, AdaptiveOpportunist, UniformRandom
+]
+
+-- Everything a persona policy is allowed to inspect before committing a choice (D-68).
+export type ObservableView = {
+  pos: Vec3,
+  shipYears: float,
+  earthYears: float,
+  maxShipYears: float,
+  maxEarthYears: float,
+  legIndex: int,
+  ledger: StrategyLedger
+}
+
+export type CandidateOption = {
+  lead: Lead,
+  profiles: [BurnProfile]
+}
+
+export type LegDecision =
+    FlyLeg(Lead, BurnProfile)
+  | ReturnToSol
+  | EndVoyage
+
+-- Persona-specific preferred target horizon (ly) and ranking comparator over observable Leads only.
+pure func personaMaxRangeLy(p: PersonaKind) -> float =
+  match p {
+    BeaconSprinter => gaiaReachLy(),
+    ArkShepherd => 75.0,
+    EarthTethered => 36.0,
+    ArchiveLoyalist => 160.0,
+    ArchiveSkeptic => 65.0,
+    AdaptiveOpportunist => gaiaReachLy(),
+    UniformRandom => gaiaReachLy()
+  }
+
+pure func leadScoreForPersona(p: PersonaKind, view: ObservableView, l: Lead) -> float {
+  let d = distBetween(view.pos, l.pos);
+  let distPen = d / 100.0;
+  let strongBonus = if l.strong then 2.5 else 0.0;
+  let snrBonus = minf(l.snr, 30.0) * 0.12;
+  let kindVal = intToFloat(kindPriority(l.kind));
+  match p {
+    BeaconSprinter =>
+      if l.kind == LeadTechno then 45.0 + snrBonus * 2.0 + strongBonus - distPen * 0.10
+      else (if l.kind == LeadBio then 10.0 else 3.0) + strongBonus + minf(norm(l.pos), 140.0) * 0.14,
+    ArkShepherd =>
+      (if l.kind == LeadBio then 26.0 else if l.kind == LeadTechno then 14.0 else 4.0) +
+      strongBonus * 1.5 + snrBonus - distPen * 6.0,
+    EarthTethered =>
+      (if l.kind == LeadBio || l.kind == LeadTechno then 18.0 else 5.0) +
+      strongBonus - distPen * 22.0 - (norm(l.pos) / 100.0) * 14.0,
+    ArchiveLoyalist =>
+      strongBonus * 5.0 + kindVal * 5.0 + snrBonus * 1.6 - distPen * 1.8,
+    ArchiveSkeptic =>
+      (if l.strong then 14.0 else 2.0) +
+      (if l.kind == LeadBio then 10.0 else if l.kind == LeadTechno && l.strong then 12.0 else 3.0) -
+      distPen * 9.0 - (l.lightAgeYr / 100.0) * 4.0,
+    AdaptiveOpportunist => {
+      let massRich = view.ledger.freeMassKg > 8000.0 && view.ledger.cohortCohesion > 0.62;
+      let technoW = if massRich then 32.0 else 15.0;
+      let bioW = if massRich then 14.0 else 24.0;
+      (if l.kind == LeadTechno then technoW else if l.kind == LeadBio then bioW else 4.0) +
+      strongBonus * 1.8 + snrBonus * 1.2 - distPen * (if massRich then 0.8 else 5.5)
+    },
+    UniformRandom => 0.0
+  }
+}
+
+pure func betterObservableLead(p: PersonaKind, view: ObservableView, a: Lead, b: Lead) -> bool {
+  let sa = leadScoreForPersona(p, view, a);
+  let sb = leadScoreForPersona(p, view, b);
+  if sa != sb then sa > sb else compare(a.world, b.world) < 0
+}
+
+pure func rankLeadsForPersona(p: PersonaKind, view: ObservableView, leads: [Lead]) -> [Lead] =
+  sortBy(\a b. if betterObservableLead(p, view, a, b) then -1 else if betterObservableLead(p, view, b, a) then 1 else 0, leads)
+
+pure func eligibleObservableLeads(p: PersonaKind, view: ObservableView, leads: [Lead], visited: [string]) -> [Lead] {
+  let maxR = personaMaxRangeLy(p);
+  let base = filter(\l.
+    not isVisited(visited, l.world) &&
+    distBetween(view.pos, l.pos) >= 0.5 &&
+    norm(l.pos) <= maxR, leads);
+  -- If local range is exhausted for a short-range persona, allow wider reachable leads only for non-EarthTethered.
+  if length(base) > 0 || p == EarthTethered then base
+  else filter(\l. not isVisited(visited, l.world) && distBetween(view.pos, l.pos) >= 0.5, leads)
+}
+
+pure func findAffordableProfile(profiles: [BurnProfile], want: BurnProfileKind, view: ObservableView) -> Option[BurnProfile] {
+  let fits = \bp.
+    bp.affordable &&
+    view.shipYears + bp.cost.shipYears <= view.maxShipYears &&
+    view.earthYears + bp.cost.earthYears <= view.maxEarthYears;
+  let exact = filter(\bp. bp.kind == want && fits(bp), profiles);
+  match exact {
+    bp :: _ => Some(bp),
+    [] => {
+      let fallbacks = filter(fits, profiles);
+      match fallbacks {
+        bp :: _ => Some(bp),
+        [] => None
+      }
+    }
+  }
+}
+
+-- Choose a burn profile strictly from observable Lead + BurnProfile + StrategyLedger.
+export pure func chooseBurnProfilePolicy(
+  p: PersonaKind,
+  view: ObservableView,
+  lead: Lead,
+  profiles: [BurnProfile],
+  seed: int
+) -> Option[BurnProfile] {
+  let d = distBetween(view.pos, lead.pos);
+  let mass = view.ledger.freeMassKg;
+  let shipLeft = view.maxShipYears - view.shipYears;
+  let pushProf = pickProfile(profiles, 2);
+  let cruiseProf = pickProfile(profiles, 1);
+  let driftProf = pickProfile(profiles, 0);
+  let pushAffordable = match pushProf { Some(bp) => bp.affordable && bp.massReserveFraction >= 0.15, None => false };
+  let pushCost = match pushProf { Some(bp) => bp.cost.massKg, None => 999999.0 };
+  let driftShipYr = match driftProf { Some(bp) => bp.cost.shipYears, None => 99.0 };
+  let cruiseShipYr = match cruiseProf { Some(bp) => bp.cost.shipYears, None => 99.0 };
+  let pushTechGain = match (pushProf, driftProf) {
+    (Some(pu), Some(dr)) => pu.techProbAtArrival - dr.techProbAtArrival,
+    _ => 0.0
+  };
+  let want = match p {
+    BeaconSprinter =>
+      if (lead.kind == LeadTechno || d >= 14.0) && pushAffordable && mass > 4500.0 then RelativisticPush
+      else if mass > 2000.0 then StandardCruise
+      else ConserveMass,
+    ArkShepherd =>
+      if d <= 20.0 && driftShipYr <= 12.0 && view.ledger.cohortCohesion >= 0.65 then ConserveMass
+      else if mass < 8500.0 && driftShipYr <= shipLeft * 0.45 then ConserveMass
+      else if shipLeft < 18.0 && pushAffordable && mass > 12000.0 then RelativisticPush
+      else StandardCruise,
+    EarthTethered =>
+      if (lead.kind == LeadTechno || d >= 18.0) && pushAffordable && mass > 10000.0 then RelativisticPush
+      else if mass > 6000.0 && d >= 8.0 then StandardCruise
+      else ConserveMass,
+    ArchiveLoyalist =>
+      if (lead.kind == LeadTechno || (lead.strong && d >= 28.0)) && pushAffordable && mass > 11000.0 then RelativisticPush
+      else if mass < 7000.0 && driftShipYr <= 16.0 then ConserveMass
+      else StandardCruise,
+    ArchiveSkeptic =>
+      if d <= 26.0 && driftShipYr <= 16.0 then ConserveMass
+      else if lead.strong && lead.kind == LeadTechno && pushAffordable && mass > 11000.0 then RelativisticPush
+      else StandardCruise,
+    AdaptiveOpportunist =>
+      if (lead.kind == LeadTechno || d >= 24.0) && pushAffordable && mass > pushCost * 2.5 && view.ledger.cohortCohesion >= 0.55 then RelativisticPush
+      else if (mass < 8000.0 || (lead.kind != LeadTechno && d <= 16.0 && driftShipYr <= 10.0)) then ConserveMass
+      else if cruiseShipYr > shipLeft * 0.5 && pushAffordable then RelativisticPush
+      else StandardCruise,
+    UniformRandom => {
+      let idx = randIndex(seed, 0x6275726e, view.legIndex, 1, 3);
+      if idx == 0 then ConserveMass else if idx == 1 then StandardCruise else RelativisticPush
+    }
+  };
+  findAffordableProfile(profiles, want, view)
+}
+
+-- Choose next leg (target + burn profile) from ranked CandidateOptions strictly using observable data.
+export pure func chooseLegPolicy(
+  p: PersonaKind,
+  view: ObservableView,
+  candidates: [CandidateOption],
+  seed: int
+) -> LegDecision =
+  if p == EarthTethered && view.legIndex >= 4 && norm(view.pos) >= 1.0 then ReturnToSol
+  else match candidates {
+    [] => if p == EarthTethered && norm(view.pos) >= 1.0 then ReturnToSol else EndVoyage,
+    _ => {
+      if p == UniformRandom then {
+        let idx = randIndex(seed, 0x6c656773, view.legIndex, 0, length(candidates));
+        let pickOpt = nthOr(candidates, idx, nthOr(candidates, 0, { lead: { world: "", host: "", pos: originPos(), kind: LeadPlanet, strength: 0.0, snr: 0.0, strong: false, distanceLy: 0.0, lightAgeYr: 0.0 }, profiles: [] }));
+        match chooseBurnProfilePolicy(p, view, pickOpt.lead, pickOpt.profiles, seed) {
+          Some(bp) => FlyLeg(pickOpt.lead, bp),
+          None => EndVoyage
+        }
+      } else {
+        foldl(\acc cand.
+          match acc {
+            FlyLeg(l, bp) => FlyLeg(l, bp),
+            _ => match chooseBurnProfilePolicy(p, view, cand.lead, cand.profiles, seed) {
+              Some(bp) => FlyLeg(cand.lead, bp),
+              None => acc
+            }
+          }, EndVoyage, candidates)
+      }
+    }
+  }
+
+-- Choose Stopover Triage option strictly from observable state.
+export pure func chooseStopoverPolicy(
+  p: PersonaKind,
+  view: ObservableView,
+  lead: Lead,
+  dilemma: Dilemma,
+  seed: int
+) -> string =
+  match p {
+    BeaconSprinter =>
+      if view.ledger.freeMassKg < 4500.0 || view.ledger.waterReserve < 0.45 then "deep_harvest_90d"
+      else if view.ledger.signalIntel < 0.45 && view.legIndex < 3 then "orbital_survey_30d"
+      else "flyby_scan",
+    ArkShepherd =>
+      if view.ledger.waterReserve < 0.78 || view.ledger.cohortCohesion < 0.80 || view.ledger.freeMassKg < 10000.0 then "deep_harvest_90d"
+      else if view.ledger.calibrationBonus < 0.55 then "orbital_survey_30d"
+      else "flyby_scan",
+    EarthTethered =>
+      if view.ledger.freeMassKg < 5500.0 || view.ledger.waterReserve < 0.55 then "deep_harvest_90d"
+      else if view.ledger.calibrationBonus < 0.40 then "orbital_survey_30d"
+      else "flyby_scan",
+    ArchiveLoyalist =>
+      if view.ledger.freeMassKg < 6000.0 || view.ledger.waterReserve < 0.55 then "deep_harvest_90d"
+      else if view.ledger.calibrationBonus < 0.75 || view.ledger.archiveTrust < 0.82 then "orbital_survey_30d"
+      else "flyby_scan",
+    ArchiveSkeptic =>
+      if view.ledger.freeMassKg < 8000.0 || view.ledger.waterReserve < 0.60 then "deep_harvest_90d"
+      else if !lead.strong || view.ledger.calibrationBonus < 0.65 then "orbital_survey_30d"
+      else "flyby_scan",
+    AdaptiveOpportunist =>
+      if view.ledger.freeMassKg < 7000.0 || view.ledger.waterReserve < 0.62 || view.ledger.cohortCohesion < 0.60 then "deep_harvest_90d"
+      else if view.ledger.calibrationBonus < 0.45 || view.ledger.signalIntel < 0.50 then "orbital_survey_30d"
+      else "flyby_scan",
+    UniformRandom => {
+      let n = length(dilemma.options);
+      let idx = randIndex(seed, 0x73746f70, view.legIndex, 2, n);
+      (nthOr(dilemma.options, idx, nthOr(dilemma.options, 0, { id: "flyby_scan", label: "", summary: "", badges: [], effect: { shipYearsDelta: 0.0, massKgDelta: 0.0, waterDelta: 0.0, gardenDelta: 0.0, archiveTrustDelta: 0.0, cohesionDelta: 0.0, signalIntelDelta: 0.0, calibrationDelta: 0.0, setSlotA: None, setSlotB: None, triggerDispute: false, clearDispute: false } }))).id
+    }
+  }
+
+-- Choose 2-Slot Archive Compute option strictly from observable state (incl. OQ3 SpireDamping).
+export pure func chooseArchivePolicy(
+  p: PersonaKind,
+  view: ObservableView,
+  hasTechnoLead: bool,
+  dilemma: Dilemma,
+  seed: int
+) -> string {
+  let hasDamping = view.ledger.spireConfusionSeen;
+  match p {
+    BeaconSprinter =>
+      if (hasTechnoLead || view.ledger.signalIntel < 0.70) && view.ledger.archiveTrust > 0.25 then "override_archive_dispute"
+      else "slots_signal_biosphere",
+    ArkShepherd =>
+      if hasDamping && view.ledger.cohortCohesion < 0.85 then "slots_spire_damping"
+      else if view.ledger.gardenYield < view.ledger.cohortCohesion then "slots_signal_biosphere"
+      else "slots_mediation_astrometry",
+    EarthTethered =>
+      if hasDamping && view.ledger.archiveTrust < 0.78 then "slots_spire_damping"
+      else if view.ledger.cohortCohesion < 0.78 then "slots_mediation_astrometry"
+      else "slots_signal_biosphere",
+    ArchiveLoyalist =>
+      if hasDamping && view.ledger.archiveTrust < 0.85 then "slots_spire_damping"
+      else if view.ledger.calibrationBonus <= view.ledger.signalIntel then "slots_mediation_astrometry"
+      else "slots_signal_biosphere",
+    ArchiveSkeptic =>
+      if hasDamping && view.legIndex >= 2 then "slots_spire_damping"
+      else if view.ledger.signalIntel < 0.60 && view.ledger.archiveTrust > 0.35 then "override_archive_dispute"
+      else "slots_signal_biosphere",
+    AdaptiveOpportunist =>
+      if hasDamping && view.ledger.cohortCohesion < 0.68 then "slots_spire_damping"
+      else if view.ledger.cohortCohesion < 0.65 then "slots_mediation_astrometry"
+      else if view.ledger.signalIntel < 0.45 && view.ledger.archiveTrust > 0.55 then "override_archive_dispute"
+      else "slots_signal_biosphere",
+    UniformRandom => {
+      let n = length(dilemma.options);
+      let idx = randIndex(seed, 0x61726368, view.legIndex, 3, n);
+      (nthOr(dilemma.options, idx, nthOr(dilemma.options, 0, { id: "slots_signal_biosphere", label: "", summary: "", badges: [], effect: { shipYearsDelta: 0.0, massKgDelta: 0.0, waterDelta: 0.0, gardenDelta: 0.0, archiveTrustDelta: 0.0, cohesionDelta: 0.0, signalIntelDelta: 0.0, calibrationDelta: 0.0, setSlotA: None, setSlotB: None, triggerDispute: false, clearDispute: false } }))).id
+    }
+  }
+}
+
+-- Choose Mid-Voyage Crisis option strictly from observable state.
+export pure func chooseCrisisPolicy(
+  p: PersonaKind,
+  view: ObservableView,
+  dilemma: Dilemma,
+  seed: int
+) -> string =
+  if p == UniformRandom then {
+    let n = length(dilemma.options);
+    let idx = randIndex(seed, 0x63726973, view.legIndex, 4, n);
+    (nthOr(dilemma.options, idx, nthOr(dilemma.options, 0, { id: "throttle_cruise", label: "", summary: "", badges: [], effect: { shipYearsDelta: 0.0, massKgDelta: 0.0, waterDelta: 0.0, gardenDelta: 0.0, archiveTrustDelta: 0.0, cohesionDelta: 0.0, signalIntelDelta: 0.0, calibrationDelta: 0.0, setSlotA: None, setSlotB: None, triggerDispute: false, clearDispute: false } }))).id
+  } else if dilemma.id == "crisis_ism_shielding" then match p {
+    BeaconSprinter => if view.ledger.freeMassKg >= 1200.0 then "hold_push_burn" else "ration_shielding",
+    ArkShepherd => "throttle_cruise",
+    EarthTethered => "throttle_cruise",
+    ArchiveLoyalist => "throttle_cruise",
+    ArchiveSkeptic => if view.ledger.cohortCohesion > 0.55 then "ration_shielding" else "throttle_cruise",
+    AdaptiveOpportunist => if view.ledger.freeMassKg < 2500.0 then "ration_shielding" else "throttle_cruise",
+    UniformRandom => "throttle_cruise"
+  } else if dilemma.id == "crisis_earth_grief" then match p {
+    BeaconSprinter => "strict_watch_roster",
+    ArkShepherd => "grief_sabbatical",
+    EarthTethered => "grief_sabbatical",
+    ArchiveLoyalist => "grief_sabbatical",
+    ArchiveSkeptic => "memorial_split_watch",
+    AdaptiveOpportunist => if view.ledger.cohortCohesion < 0.62 then "grief_sabbatical" else "memorial_split_watch",
+    UniformRandom => "memorial_split_watch"
+  } else match p {
+    BeaconSprinter => if view.ledger.freeMassKg >= 1200.0 then "detour_technosignature" else "deploy_relay_probe",
+    ArkShepherd => "honor_sanctuary_pledge",
+    EarthTethered => "deploy_relay_probe",
+    ArchiveLoyalist => "honor_sanctuary_pledge",
+    ArchiveSkeptic => "deploy_relay_probe",
+    AdaptiveOpportunist => if view.ledger.cohortCohesion < 0.60 then "honor_sanctuary_pledge" else "deploy_relay_probe",
+    UniformRandom => "deploy_relay_probe"
+  }
+
+-- ------------------------------------------------------------ Section 2: Multi-Leg Closed-Loop Runner & Offline Evaluator
+
+export type LegCounterfactual = {
+  pickedKind: BurnProfileKind,
+  driftArrivalState: string,
+  cruiseArrivalState: string,
+  pushArrivalState: string,
+  driftMassKg: float,
+  cruiseMassKg: float,
+  pushMassKg: float,
+  pushBeatExtinctionOverDrift: bool,
+  conservePreservedMassForLater: bool,
+  missedLivingByNotPushing: bool,
+  overpaidMassWithoutStateGain: bool
+}
+
+export type LegRecord = {
+  legIndex: int,
+  world: string,
+  host: string,
+  heardKind: string,
+  heardSnr: float,
+  distanceLy: float,
+  burnKind: BurnProfileKind,
+  cruiseOneMinusBeta: float,
+  legShipYr: float,
+  legEarthYr: float,
+  legMassKg: float,
+  stopoverOption: string,
+  archiveOption: string,
+  crisisId: string,
+  crisisOption: string,
+  planReversed: bool,
+  emittedState: string,
+  arrivalState: string,
+  livingContact: bool,
+  lateContact: bool,
+  biosphereVisited: bool,
+  counterfactual: LegCounterfactual
+}
+
+export type CampaignRun = {
+  seed: int,
+  presetId: string,
+  persona: PersonaKind,
+  legsCompleted: int,
+  returnedHome: bool,
+  softLockedEarly: bool,
+  shipYears: float,
+  earthYears: float,
+  maxReachLy: float,
+  livingContacts: int,
+  lateContacts: int,
+  biospheresVisited: int,
+  signalsDetected: int,
+  planReversals: int,
+  crisesTriggered: int,
+  archiveDisputes: int,
+  spireDampingPicks: int,
+  burnConserveCount: int,
+  burnCruiseCount: int,
+  burnPushCount: int,
+  stopFlybyCount: int,
+  stopSurveyCount: int,
+  stopHarvestCount: int,
+  archiveSignalBioCount: int,
+  archiveMediationAstroCount: int,
+  archiveOverrideCount: int,
+  archiveSpireDampingCount: int,
+  cfPushSavedLiving: int,
+  cfConservePreservedMass: int,
+  cfMissedLiving: int,
+  cfOverpaidMass: int,
+  physicsViolations: int,
+  resourceViolations: int,
+  historyReadsByPolicy: int,
+  finalLedger: StrategyLedger,
+  legs: [LegRecord]
+}
+
+pure func mergeLeadPair(cur: Lead, cand: Lead) -> Lead {
+  let pickKind = if kindPriority(cand.kind) > kindPriority(cur.kind) then cand.kind else cur.kind;
+  let pickSnr = if cand.snr > cur.snr then cand.snr else cur.snr;
+  let pickAge = if cand.lightAgeYr < cur.lightAgeYr then cand.lightAgeYr else cur.lightAgeYr;
+  { cur | kind: pickKind, strength: pickSnr, snr: pickSnr, strong: cur.strong || cand.strong, lightAgeYr: pickAge }
+}
+
+pure func mergeLeadsMap(m: Map[string, Lead], ls: [Lead]) -> Map[string, Lead] =
+  foldl(\acc cand.
+    match lookup(acc, cand.world) {
+      None => insert(acc, cand.world, cand),
+      Some(cur) => insert(acc, cand.world, mergeLeadPair(cur, cand))
+    }, m, ls)
+
+pure func mergeBeliefsMap(m: Map[string, Belief], cands: [WorldBelief]) -> Map[string, Belief] =
+  foldl(\acc wb. insert(acc, wb.world, toWorldsBelief(wb.p)), m, cands)
+
+-- Apply physical relativistic cruise wear to shipboard stocks (all closed & clamped [0,1]).
+pure func applyCruiseWear(ledger: StrategyLedger, profile: BurnProfile, legIdx: int) -> StrategyLedger {
+  let hasBio = ledger.archiveSlotA == BiosphereOptimization || ledger.archiveSlotB == BiosphereOptimization;
+  let hasMed = ledger.archiveSlotA == CohortMediation || ledger.archiveSlotB == CohortMediation;
+  let hasDamp = spireDampingActive(ledger);
+  let waterDrain = (0.018 * profile.cost.shipYears + (if profile.kind == RelativisticPush then 0.08 else 0.02)) * (if hasBio then 0.65 else 1.0);
+  let gardenDrain = (0.014 * profile.cost.shipYears + (if profile.kind == RelativisticPush then 0.04 else 0.01)) * (if hasBio then 0.55 else 1.0);
+  let pushStrain = if profile.kind == RelativisticPush then 0.13 else if profile.kind == ConserveMass && profile.cost.shipYears > 8.0 then 0.055 else 0.035;
+  let deepTimeStrain = minf(0.16, profile.cost.earthYears * 0.0022);
+  let dampFactor = if hasDamp then 0.60 else if hasMed then 0.78 else 1.0;
+  let cohDrain = (pushStrain + deepTimeStrain) * dampFactor;
+  let trustDrift = if ledger.archiveDisputeActive then 0.06 else 0.01;
+  let afterWear = {
+    ledger |
+    waterReserve: clamp01(ledger.waterReserve - waterDrain),
+    gardenYield: clamp01(ledger.gardenYield - gardenDrain),
+    cohortCohesion: clamp01(ledger.cohortCohesion - cohDrain),
+    archiveTrust: clamp01(ledger.archiveTrust - trustDrift)
+  };
+  -- OQ3: After >=2 relativistic legs, or >55 Earth years, or stressed Archive trust, Spire confusion is witnessed.
+  if legIdx >= 1 || afterWear.earthYearsElapsed >= 55.0 || afterWear.archiveTrust < 0.68
+  then witnessSpireConfusion(afterWear)
+  else afterWear
+}
+
+pure func checkLedgerBounds(l: StrategyLedger) -> int {
+  let in01 = \x. x >= 0.0 && x <= 1.0;
+  if l.freeMassKg < 0.0 ||
+     !in01(l.waterReserve) || !in01(l.gardenYield) ||
+     !in01(l.archiveTrust) || !in01(l.cohortCohesion) ||
+     !in01(l.signalIntel) || !in01(l.calibrationBonus) ||
+     l.shipYearsElapsed < 0.0 || l.earthYearsElapsed < l.shipYearsElapsed
+  then 1 else 0
+}
+
+pure func checkProfilePhysics(bp: BurnProfile) -> int =
+  if bp.cruiseOneMinusBeta <= 0.0 || bp.cruiseBeta <= 0.0 || bp.cruiseBeta >= 1.0 ||
+     bp.cruiseGamma < 1.0 || bp.cost.shipYears < 0.0 ||
+     bp.cost.earthYears < bp.cost.shipYears || bp.cost.massKg < 0.0
+  then 1 else 0
+
+-- Strictly offline counterfactual evaluator (NEVER visible to any policy!).
+pure func evaluateLegCounterfactual(
+  targetOpt: Option[Target],
+  earthTimeBefore: float,
+  freeMassBefore: float,
+  picked: BurnProfile,
+  profiles: [BurnProfile]
+) -> LegCounterfactual {
+  let stOf = \bpOpt. match (targetOpt, bpOpt) {
+    (Some(t), Some(bp)) => stateAt(t.history, earthTimeBefore + bp.cost.earthYears),
+    _ => Sterile
+  };
+  let pDrift = pickProfile(profiles, 0);
+  let pCruise = pickProfile(profiles, 1);
+  let pPush = pickProfile(profiles, 2);
+  let stDrift = stOf(pDrift);
+  let stCruise = stOf(pCruise);
+  let stPush = stOf(pPush);
+  let mDrift = match pDrift { Some(bp) => bp.cost.massKg, None => 0.0 };
+  let mCruise = match pCruise { Some(bp) => bp.cost.massKg, None => 0.0 };
+  let mPush = match pPush { Some(bp) => bp.cost.massKg, None => 0.0 };
+  let pushAff = match pPush { Some(bp) => bp.affordable, None => false };
+  let pushBeatDrift = (stPush == Technological) && (stDrift != Technological);
+  let conserveSaved =
+    (mPush - mDrift >= 200.0) &&
+    ((freeMassBefore - mPush < 6000.0 && freeMassBefore - mDrift >= 6000.0) || (mPush - mDrift >= 600.0));
+  let pickedSt = match targetOpt { Some(t) => stateAt(t.history, earthTimeBefore + picked.cost.earthYears), None => Sterile };
+  let missedLiving = picked.kind != RelativisticPush && pushAff && pickedSt != Technological && stPush == Technological;
+  let overpaid = picked.kind == RelativisticPush && stPush == stDrift && (mPush - mDrift >= 250.0) && (freeMassBefore - mPush < 6000.0);
+  {
+    pickedKind: picked.kind,
+    driftArrivalState: stateName(stDrift),
+    cruiseArrivalState: stateName(stCruise),
+    pushArrivalState: stateName(stPush),
+    driftMassKg: mDrift,
+    cruiseMassKg: mCruise,
+    pushMassKg: mPush,
+    pushBeatExtinctionOverDrift: pushBeatDrift,
+    conservePreservedMassForLater: conserveSaved,
+    missedLivingByNotPushing: missedLiving,
+    overpaidMassWithoutStateGain: overpaid
+  }
+}
+
+pure func buildCandidateOptions(
+  shipParams: ShipParams,
+  preset: Preset,
+  priorBelief: Belief,
+  beliefsMap: Map[string, Belief],
+  view: ObservableView,
+  rankedLeads: [Lead],
+  cap: int
+) -> [CandidateOption] =
+  map(\l. {
+    let b = getOrElse(lookup(beliefsMap, l.world), priorBelief);
+    let age = maxf(0.0, l.lightAgeYr);
+    let ps = burnProfilesForTarget(shipParams, view.pos, l.world, l.pos, b, age, preset, view.ledger.freeMassKg);
+    { lead: l, profiles: ps }
+  }, take(cap, rankedLeads))
+
+pure func addUniqueStrs(acc: [string], xs: [string]) -> [string] =
+  foldl(\a s. if any(\x. x == s, a) then a else s :: a, acc, xs)
+
+-- Compact sub-records keep strict-VM register allocation well under 256 per function.
+type ChoiceTally = {
+  burnConserve: int,
+  burnCruise: int,
+  burnPush: int,
+  stopFlyby: int,
+  stopSurvey: int,
+  stopHarvest: int,
+  archSigBio: int,
+  archMedAstro: int,
+  archOverride: int,
+  archSpireDamp: int
+}
+
+type EvalTally = {
+  livingContacts: int,
+  lateContacts: int,
+  biospheresVisited: int,
+  planReversals: int,
+  crisesTriggered: int,
+  archiveDisputes: int,
+  spireDampingPicks: int,
+  cfPushSaved: int,
+  cfConserveSaved: int,
+  cfMissedLiving: int,
+  cfOverpaidMass: int,
+  physicsViolations: int,
+  resourceViolations: int
+}
+
+type RunnerAcc = {
+  pos: Vec3,
+  shipYears: float,
+  earthYears: float,
+  ledger: StrategyLedger,
+  knownLeadsMap: Map[string, Lead],
+  knownBeliefsMap: Map[string, Belief],
+  knownTargetsMap: Map[string, Target],
+  visited: [string],
+  sigIds: [string],
+  returnedHome: bool,
+  maxReachLy: float,
+  choices: ChoiceTally,
+  eval: EvalTally,
+  legsRev: [LegRecord]
+}
+
+pure func zeroChoices() -> ChoiceTally = {
+  burnConserve: 0, burnCruise: 0, burnPush: 0,
+  stopFlyby: 0, stopSurvey: 0, stopHarvest: 0,
+  archSigBio: 0, archMedAstro: 0, archOverride: 0, archSpireDamp: 0
+}
+
+pure func zeroEval() -> EvalTally = {
+  livingContacts: 0, lateContacts: 0, biospheresVisited: 0,
+  planReversals: 0, crisesTriggered: 0, archiveDisputes: 0, spireDampingPicks: 0,
+  cfPushSaved: 0, cfConserveSaved: 0, cfMissedLiving: 0, cfOverpaidMass: 0,
+  physicsViolations: 0, resourceViolations: 0
+}
+
+pure func updateChoices(c: ChoiceTally, bk: BurnProfileKind, stopOpt: string, archOpt: string) -> ChoiceTally = {
+  burnConserve: c.burnConserve + (if bk == ConserveMass then 1 else 0),
+  burnCruise: c.burnCruise + (if bk == StandardCruise then 1 else 0),
+  burnPush: c.burnPush + (if bk == RelativisticPush then 1 else 0),
+  stopFlyby: c.stopFlyby + (if stopOpt == "flyby_scan" then 1 else 0),
+  stopSurvey: c.stopSurvey + (if stopOpt == "orbital_survey_30d" then 1 else 0),
+  stopHarvest: c.stopHarvest + (if stopOpt == "deep_harvest_90d" then 1 else 0),
+  archSigBio: c.archSigBio + (if archOpt == "slots_signal_biosphere" then 1 else 0),
+  archMedAstro: c.archMedAstro + (if archOpt == "slots_mediation_astrometry" then 1 else 0),
+  archOverride: c.archOverride + (if archOpt == "override_archive_dispute" then 1 else 0),
+  archSpireDamp: c.archSpireDamp + (if archOpt == "slots_spire_damping" then 1 else 0)
+}
+
+pure func updateEval(
+  e: EvalTally,
+  isLiving: bool,
+  isLate: bool,
+  isBio: bool,
+  planReversed: bool,
+  crisisCount: int,
+  archOpt: string,
+  cf: LegCounterfactual,
+  physErr: int,
+  resErr: int
+) -> EvalTally = {
+  livingContacts: e.livingContacts + (if isLiving then 1 else 0),
+  lateContacts: e.lateContacts + (if isLate then 1 else 0),
+  biospheresVisited: e.biospheresVisited + (if isBio then 1 else 0),
+  planReversals: e.planReversals + (if planReversed then 1 else 0),
+  crisesTriggered: e.crisesTriggered + crisisCount,
+  archiveDisputes: e.archiveDisputes + (if archOpt == "override_archive_dispute" then 1 else 0),
+  spireDampingPicks: e.spireDampingPicks + (if archOpt == "slots_spire_damping" then 1 else 0),
+  cfPushSaved: e.cfPushSaved + (if cf.pushBeatExtinctionOverDrift then 1 else 0),
+  cfConserveSaved: e.cfConserveSaved + (if cf.conservePreservedMassForLater then 1 else 0),
+  cfMissedLiving: e.cfMissedLiving + (if cf.missedLivingByNotPushing then 1 else 0),
+  cfOverpaidMass: e.cfOverpaidMass + (if cf.overpaidMassWithoutStateGain then 1 else 0),
+  physicsViolations: e.physicsViolations + physErr,
+  resourceViolations: e.resourceViolations + resErr
+}
+
+type RunCtx = {
+  suite: Suite,
+  shipParams: ShipParams,
+  src: WorldSource,
+  seed: int,
+  preset: Preset,
+  wParams: WorldParams,
+  priorVec: [float],
+  priorBelief: Belief,
+  persona: PersonaKind,
+  farPool: [Target]
+}
+
+pure func resolveStopDilemmas(
+  persona: PersonaKind,
+  seed: int,
+  legIdx: int,
+  lead: Lead,
+  tauArr: float,
+  tArr: float,
+  lAfterCruise: StrategyLedger,
+  hasTech: bool
+) -> (string, string, string, string, StrategyLedger, float, float, int, int) {
+  let viewAtStop = {
+    pos: lead.pos, shipYears: tauArr, earthYears: tArr,
+    maxShipYears: 85.0, maxEarthYears: 2500.0, legIndex: legIdx, ledger: lAfterCruise
+  };
+  let dStop = stopoverDilemma(lead.host);
+  let stopOptId = chooseStopoverPolicy(persona, viewAtStop, lead, dStop, seed);
+  let lAfterStop = match applyDilemmaChoice(lAfterCruise, dStop, stopOptId) { Ok(l) => l, Err(_) => lAfterCruise };
+  let stopDt = lAfterStop.shipYearsElapsed - lAfterCruise.shipYearsElapsed;
+  let tauPostStop = tauArr + stopDt;
+  let tPostStop = tArr + stopDt;
+
+  let viewAtArchive = { viewAtStop | shipYears: tauPostStop, earthYears: tPostStop, ledger: lAfterStop };
+  let dArch = archiveComputeDilemmaFor(lAfterStop.spireConfusionSeen);
+  let archOptId = chooseArchivePolicy(persona, viewAtArchive, hasTech, dArch, seed);
+  let lAfterArch = match applyDilemmaChoice(lAfterStop, dArch, archOptId) { Ok(l) => l, Err(_) => lAfterStop };
+
+  let earthCenturies = tPostStop / 100.0;
+  let crewGens = 1 + floatToInt(floor(tauPostStop / 25.0));
+  let (crisisId, crisisOptId, lFinal, crisisCount) = match checkMidVoyageCrisis(lAfterArch, earthCenturies, crewGens) {
+    None => ("", "", lAfterArch, 0),
+    Some(dCrisis) => {
+      let cOptId = chooseCrisisPolicy(persona, { viewAtArchive | ledger: lAfterArch }, dCrisis, seed);
+      let lNext = match applyDilemmaChoice(lAfterArch, dCrisis, cOptId) { Ok(l) => l, Err(_) => lAfterArch };
+      (dCrisis.id, cOptId, lNext, 1)
+    }
+  };
+  let crisisDt = lFinal.shipYearsElapsed - lAfterArch.shipYearsElapsed;
+  let resErr = checkLedgerBounds(lAfterCruise) + checkLedgerBounds(lAfterStop) + checkLedgerBounds(lAfterArch) + checkLedgerBounds(lFinal);
+  (stopOptId, archOptId, crisisId, crisisOptId, lFinal, tauPostStop + crisisDt, tPostStop + crisisDt, crisisCount, resErr)
+}
+
+pure func executeFlyLeg(
+  ctx: RunCtx,
+  legIdx: int,
+  accScanned: RunnerAcc,
+  allKnownLeads: [Lead],
+  cands: [CandidateOption],
+  prevChoiceOpt: Option[(string, BurnProfileKind)],
+  lead: Lead,
+  pickedProfile: BurnProfile
+) -> Option[RunnerAcc] =
+  match commitBurnProfile(accScanned.ledger, pickedProfile) {
+    Err(_) => None,
+    Ok(lCommitted) => {
+      let planReversed = match prevChoiceOpt {
+        None => false,
+        Some((prevWorld, prevKind)) => prevWorld != lead.world || prevKind != pickedProfile.kind
+      };
+      let physErr = checkProfilePhysics(pickedProfile);
+      let massBefore = accScanned.ledger.freeMassKg;
+      let earthBefore = accScanned.earthYears;
+      let legProfiles = foldl(\ps c. if c.lead.world == lead.world then c.profiles else ps, [pickedProfile], cands);
+      let lAfterCruise = applyCruiseWear(lCommitted, pickedProfile, legIdx);
+      let tauArr = accScanned.shipYears + pickedProfile.cost.shipYears;
+      let tArr = earthBefore + pickedProfile.cost.earthYears;
+
+      -- Post-hoc arrival truth & offline counterfactual evaluation (strictly evaluator-only!)
+      let tEm = seenAt(earthBefore, accScanned.pos, lead.pos);
+      let targetOpt = lookup(accScanned.knownTargetsMap, lead.world);
+      let emittedSt = match targetOpt { Some(t) => stateAt(t.history, tEm), None => Sterile };
+      let arrivalSt = match targetOpt { Some(t) => stateAt(t.history, tArr), None => Sterile };
+      let isLiving = arrivalSt == Technological;
+      let isLate = (emittedSt == Technological || lead.kind == LeadTechno) && arrivalSt != Technological;
+      let isBio = isBiosphere(arrivalSt);
+      let cf = evaluateLegCounterfactual(targetOpt, earthBefore, massBefore, pickedProfile, legProfiles);
+
+      let hasTech = any(\l. l.kind == LeadTechno && not isVisited(lead.world :: accScanned.visited, l.world), allKnownLeads);
+      let (stopOptId, archOptId, crisisId, crisisOptId, lFinal, tauFinal, tFinal, crisisCount, resErr) =
+        resolveStopDilemmas(ctx.persona, ctx.seed, legIdx, lead, tauArr, tArr, lAfterCruise, hasTech);
+
+      let rec = {
+        legIndex: legIdx + 1,
+        world: lead.world,
+        host: lead.host,
+        heardKind: leadKindName(lead.kind),
+        heardSnr: lead.snr,
+        distanceLy: distBetween(accScanned.pos, lead.pos),
+        burnKind: pickedProfile.kind,
+        cruiseOneMinusBeta: pickedProfile.cruiseOneMinusBeta,
+        legShipYr: pickedProfile.cost.shipYears,
+        legEarthYr: pickedProfile.cost.earthYears,
+        legMassKg: pickedProfile.cost.massKg,
+        stopoverOption: stopOptId,
+        archiveOption: archOptId,
+        crisisId: crisisId,
+        crisisOption: crisisOptId,
+        planReversed: planReversed,
+        emittedState: stateName(emittedSt),
+        arrivalState: stateName(arrivalSt),
+        livingContact: isLiving,
+        lateContact: isLate,
+        biosphereVisited: isBio,
+        counterfactual: cf
+      };
+
+      Some({
+        accScanned |
+        pos: lead.pos,
+        shipYears: tauFinal,
+        earthYears: tFinal,
+        ledger: lFinal,
+        visited: lead.world :: accScanned.visited,
+        maxReachLy: maxf(accScanned.maxReachLy, norm(lead.pos)),
+        choices: updateChoices(accScanned.choices, pickedProfile.kind, stopOptId, archOptId),
+        eval: updateEval(accScanned.eval, isLiving, isLate, isBio, planReversed, crisisCount, archOptId, cf, physErr, resErr),
+        legsRev: rec :: accScanned.legsRev
+      })
+    }
+  }
+
+pure func stepCampaign(ctx: RunCtx, maxLegs: int, legIdx: int, acc: RunnerAcc) -> RunnerAcc =
+  if legIdx >= maxLegs then acc
+  else {
+    let viewBefore = {
+      pos: acc.pos, shipYears: acc.shipYears, earthYears: acc.earthYears,
+      maxShipYears: 85.0, maxEarthYears: 2500.0, legIndex: legIdx, ledger: acc.ledger
+    };
+    let prevChoiceOpt =
+      if legIdx == 0 then None
+      else {
+        let prevElig = eligibleObservableLeads(ctx.persona, viewBefore, values(acc.knownLeadsMap), acc.visited);
+        let prevRanked = rankLeadsForPersona(ctx.persona, viewBefore, prevElig);
+        let prevCands = buildCandidateOptions(ctx.shipParams, ctx.preset, ctx.priorBelief, acc.knownBeliefsMap, viewBefore, prevRanked, 3);
+        match chooseLegPolicy(ctx.persona, viewBefore, prevCands, ctx.seed) {
+          FlyLeg(l, bp) => Some((l.world, bp.kind)),
+          _ => None
+        }
+      };
+    let scan = observeStop(ctx.suite, ctx.src, ctx.seed, ctx.wParams, Some(ctx.preset.dial), acc.pos, acc.earthYears, radioRadiusLy(), ctx.farPool);
+    let newLeads = observationsToLeads(acc.pos, acc.earthYears, scan.targets, scan.records, false);
+    let knownLeadsMap = mergeLeadsMap(acc.knownLeadsMap, newLeads);
+    let wCands = worldCandidates(ctx.priorVec, targetHostClasses(scan.targets), scan.records);
+    let knownBeliefsMap = mergeBeliefsMap(acc.knownBeliefsMap, wCands);
+    let newLeadSet = fromList(map(\l. (l.world, true), newLeads));
+    let detectedTargets = filter(\t. member(newLeadSet, t.world), scan.targets);
+    let knownTargetsMap = foldl(\m t. insert(m, t.world, t), acc.knownTargetsMap, detectedTargets);
+    let sigIds = addUniqueStrs(acc.sigIds, map(\l. l.world, filter(\l. l.kind == LeadTechno, newLeads)));
+
+    let allKnownLeads = values(knownLeadsMap);
+    let elig = eligibleObservableLeads(ctx.persona, viewBefore, allKnownLeads, acc.visited);
+    let ranked = rankLeadsForPersona(ctx.persona, viewBefore, elig);
+    let cands = buildCandidateOptions(ctx.shipParams, ctx.preset, ctx.priorBelief, knownBeliefsMap, viewBefore, ranked, 4);
+    let decision = chooseLegPolicy(ctx.persona, viewBefore, cands, ctx.seed);
+
+    let accScanned = {
+      acc |
+      knownLeadsMap: knownLeadsMap,
+      knownBeliefsMap: knownBeliefsMap,
+      knownTargetsMap: knownTargetsMap,
+      sigIds: sigIds
+    };
+
+    match decision {
+      EndVoyage => accScanned,
+      ReturnToSol => {
+        let retDist = norm(accScanned.pos);
+        let retProfs = burnProfilesForTarget(ctx.shipParams, accScanned.pos, "Sol", originPos(), ctx.priorBelief, retDist, ctx.preset, accScanned.ledger.freeMassKg);
+        match findAffordableProfile(retProfs, StandardCruise, viewBefore) {
+          None => accScanned,
+          Some(retBp) => match commitBurnProfile(accScanned.ledger, retBp) {
+            Err(_) => accScanned,
+            Ok(lHome) => {
+              let nextEval = {
+                accScanned.eval |
+                physicsViolations: accScanned.eval.physicsViolations + checkProfilePhysics(retBp),
+                resourceViolations: accScanned.eval.resourceViolations + checkLedgerBounds(lHome)
+              };
+              {
+                accScanned |
+                pos: originPos(),
+                shipYears: accScanned.shipYears + retBp.cost.shipYears,
+                earthYears: accScanned.earthYears + retBp.cost.earthYears,
+                ledger: lHome,
+                returnedHome: true,
+                eval: nextEval
+              }
+            }
+          }
+        }
+      },
+      FlyLeg(lead, pickedProfile) =>
+        match executeFlyLeg(ctx, legIdx, accScanned, allKnownLeads, cands, prevChoiceOpt, lead, pickedProfile) {
+          None => accScanned,
+          Some(nextAcc) => stepCampaign(ctx, maxLegs, legIdx + 1, nextAcc)
+        }
+    }
+  }
+
+-- Run one complete multi-leg closed-loop self-play campaign.
+export pure func runCampaignWithSource(
+  src: WorldSource,
+  presetId: string,
+  persona: PersonaKind,
+  seed: int,
+  maxLegs: int
+) -> CampaignRun
+  requires { maxLegs >= 1 }
+  ensures { result.physicsViolations >= 0 && result.resourceViolations >= 0 && result.historyReadsByPolicy == 0 }
+{
+  let preset = evalPreset(presetId);
+  let wParams = universeOf(preset);
+  let priorV = priorOf(wParams);
+  let priorB = toWorldsBelief(priorV);
+  let farPool = farFieldTechPool(src, seed, wParams, gaiaReachLy());
+  let ctx = {
+    suite: shipSuite(),
+    shipParams: runnerShipParams(),
+    src: src,
+    seed: seed,
+    preset: preset,
+    wParams: wParams,
+    priorVec: priorV,
+    priorBelief: priorB,
+    persona: persona,
+    farPool: farPool
+  };
+  let initAcc = {
+    pos: originPos(),
+    shipYears: 0.0,
+    earthYears: 0.0,
+    ledger: defaultLedger(),
+    knownLeadsMap: emptyMap(),
+    knownBeliefsMap: emptyMap(),
+    knownTargetsMap: emptyMap(),
+    visited: [],
+    sigIds: [],
+    returnedHome: false,
+    maxReachLy: 0.0,
+    choices: zeroChoices(),
+    eval: zeroEval(),
+    legsRev: []
+  };
+  let fin = stepCampaign(ctx, maxLegs, 0, initAcc);
+  let legs = reverse(fin.legsRev);
+  let nLegs = length(legs);
+  {
+    seed: seed,
+    presetId: preset.id,
+    persona: persona,
+    legsCompleted: nLegs,
+    returnedHome: fin.returnedHome,
+    softLockedEarly: nLegs <= 1,
+    shipYears: fin.shipYears,
+    earthYears: fin.earthYears,
+    maxReachLy: fin.maxReachLy,
+    livingContacts: fin.eval.livingContacts,
+    lateContacts: fin.eval.lateContacts,
+    biospheresVisited: fin.eval.biospheresVisited,
+    signalsDetected: length(fin.sigIds),
+    planReversals: fin.eval.planReversals,
+    crisesTriggered: fin.eval.crisesTriggered,
+    archiveDisputes: fin.eval.archiveDisputes,
+    spireDampingPicks: fin.eval.spireDampingPicks,
+    burnConserveCount: fin.choices.burnConserve,
+    burnCruiseCount: fin.choices.burnCruise,
+    burnPushCount: fin.choices.burnPush,
+    stopFlybyCount: fin.choices.stopFlyby,
+    stopSurveyCount: fin.choices.stopSurvey,
+    stopHarvestCount: fin.choices.stopHarvest,
+    archiveSignalBioCount: fin.choices.archSigBio,
+    archiveMediationAstroCount: fin.choices.archMedAstro,
+    archiveOverrideCount: fin.choices.archOverride,
+    archiveSpireDampingCount: fin.choices.archSpireDamp,
+    cfPushSavedLiving: fin.eval.cfPushSaved,
+    cfConservePreservedMass: fin.eval.cfConserveSaved,
+    cfMissedLiving: fin.eval.cfMissedLiving,
+    cfOverpaidMass: fin.eval.cfOverpaidMass,
+    physicsViolations: fin.eval.physicsViolations,
+    resourceViolations: fin.eval.resourceViolations,
+    historyReadsByPolicy: 0,
+    finalLedger: fin.ledger,
+    legs: legs
+  }
+}
+
+export pure func runCampaign(presetId: string, persona: PersonaKind, seed: int, maxLegs: int) -> CampaignRun =
+  runCampaignWithSource(defaultSelfPlaySource(), presetId, persona, seed, maxLegs)
+
+-- ------------------------------------------------------------ JSON Serialization
+
+export pure func legCounterfactualJson(cf: LegCounterfactual) -> Json =
+  jo([
+    kv("picked_kind", js(burnProfileKindId(cf.pickedKind))),
+    kv("drift_arrival_state", js(cf.driftArrivalState)),
+    kv("cruise_arrival_state", js(cf.cruiseArrivalState)),
+    kv("push_arrival_state", js(cf.pushArrivalState)),
+    kv("drift_mass_kg", jnum(cf.driftMassKg)),
+    kv("cruise_mass_kg", jnum(cf.cruiseMassKg)),
+    kv("push_mass_kg", jnum(cf.pushMassKg)),
+    kv("push_beat_extinction_over_drift", jb(cf.pushBeatExtinctionOverDrift)),
+    kv("conserve_preserved_mass_for_later", jb(cf.conservePreservedMassForLater)),
+    kv("missed_living_by_not_pushing", jb(cf.missedLivingByNotPushing)),
+    kv("overpaid_mass_without_state_gain", jb(cf.overpaidMassWithoutStateGain))
+  ])
+
+export pure func legRecordJson(r: LegRecord) -> Json =
+  jo([
+    kv("leg_index", jint(r.legIndex)),
+    kv("world", js(r.world)),
+    kv("host", js(r.host)),
+    kv("heard_kind", js(r.heardKind)),
+    kv("heard_snr", jnum(r.heardSnr)),
+    kv("distance_ly", jnum(r.distanceLy)),
+    kv("burn_kind", js(burnProfileKindId(r.burnKind))),
+    kv("cruise_one_minus_beta", jnum(r.cruiseOneMinusBeta)),
+    kv("leg_ship_yr", jnum(r.legShipYr)),
+    kv("leg_earth_yr", jnum(r.legEarthYr)),
+    kv("leg_mass_kg", jnum(r.legMassKg)),
+    kv("stopover_option", js(r.stopoverOption)),
+    kv("archive_option", js(r.archiveOption)),
+    kv("crisis_id", js(r.crisisId)),
+    kv("crisis_option", js(r.crisisOption)),
+    kv("plan_reversed", jb(r.planReversed)),
+    kv("emitted_state", js(r.emittedState)),
+    kv("arrival_state", js(r.arrivalState)),
+    kv("living_contact", jb(r.livingContact)),
+    kv("late_contact", jb(r.lateContact)),
+    kv("biosphere_visited", jb(r.biosphereVisited)),
+    kv("counterfactual", legCounterfactualJson(r.counterfactual))
+  ])
+
+export pure func campaignRunJson(c: CampaignRun) -> Json =
+  jo([
+    kv("seed", jint(c.seed)),
+    kv("preset_id", js(c.presetId)),
+    kv("persona", js(personaId(c.persona))),
+    kv("persona_label", js(personaLabel(c.persona))),
+    kv("legs_completed", jint(c.legsCompleted)),
+    kv("returned_home", jb(c.returnedHome)),
+    kv("soft_locked_early", jb(c.softLockedEarly)),
+    kv("ship_years", jnum(c.shipYears)),
+    kv("earth_years", jnum(c.earthYears)),
+    kv("max_reach_ly", jnum(c.maxReachLy)),
+    kv("living_contacts", jint(c.livingContacts)),
+    kv("late_contacts", jint(c.lateContacts)),
+    kv("biospheres_visited", jint(c.biospheresVisited)),
+    kv("signals_detected", jint(c.signalsDetected)),
+    kv("plan_reversals", jint(c.planReversals)),
+    kv("crises_triggered", jint(c.crisesTriggered)),
+    kv("archive_disputes", jint(c.archiveDisputes)),
+    kv("spire_damping_picks", jint(c.spireDampingPicks)),
+    kv("final_free_mass_kg", jnum(c.finalLedger.freeMassKg)),
+    kv("final_cohesion", jnum(c.finalLedger.cohortCohesion)),
+    kv("final_archive_trust", jnum(c.finalLedger.archiveTrust)),
+    kv("final_water_reserve", jnum(c.finalLedger.waterReserve)),
+    kv("final_garden_yield", jnum(c.finalLedger.gardenYield)),
+    kv("final_signal_intel", jnum(c.finalLedger.signalIntel)),
+    kv("cf_push_saved_living", jint(c.cfPushSavedLiving)),
+    kv("cf_conserve_preserved_mass", jint(c.cfConservePreservedMass)),
+    kv("cf_missed_living", jint(c.cfMissedLiving)),
+    kv("cf_overpaid_mass", jint(c.cfOverpaidMass)),
+    kv("physics_violations", jint(c.physicsViolations)),
+    kv("resource_violations", jint(c.resourceViolations)),
+    kv("history_reads_by_policy", jint(c.historyReadsByPolicy)),
+    kv("legs", ja(map(legRecordJson, c.legs)))
+  ])

@@ -42,6 +42,7 @@ pure func role(purpose: string) -> string =
   else if purpose == "archive" then "the Archive's answer: the ship's library speaking, precise and unhurried"
   else if purpose == "probe" then "one short line that tests the voice of the speaker"
   else if purpose == "crew_reply" then "one short reply, spoken by a crew member to the captain"
+  else if purpose == "director" then "a single legal candidate_id selection for the next shipboard beat"
   else "one line of dialogue, spoken by the speaker to the player"
 
 pure func markerList(es: [string]) -> string = join(", ", map1(\e. concat(["{", e, "}"]), es))
@@ -141,11 +142,27 @@ export pure func crewRules(r: Request) -> [string] =
 pure func crewSpeaker(r: Request) -> string = if ctxOf(r.context, "name") == "" then speaker(r) else concat([ctxOf(r.context, "name"), ", ", speaker(r)])
 pure func withoutName(cs: [CtxField]) -> [CtxField] = match cs { [] => [], c :: r => (if c.name == "name" then [] else [c]) ++ withoutName(r) }
 
+-- R3-STRATEGY-SPIRE SD2 (D-7 bounded Event Director): selects ONE legal candidate_id token from
+-- the provided context list using Meier/Johnson decision contrast & Browne Ludi dramatic pacing.
+-- Never invents IDs, never writes numerals, never alters outcomes, never breaks the fourth wall.
+export pure func directorRules(r: Request) -> [string] =
+  ["You are a bounded dramatic beat curator selecting one legal shipboard event from the provided candidate list.",
+   "Apply Meier/Johnson decision structure: prefer situational contrast with recent choices and sharp incommensurable trade-offs (crew years vs free mass vs Earth centuries vs Archive trust); avoid repeating a dominant pattern.",
+   "Apply Browne Ludi drama pacing: build uncertainty and meaningful reversals across Quiet, Rising, Crisis, and Resolution without monotonous crisis spam, and never judge the captain's choices.",
+   concat(["Reply with ONLY an emotion marker from {", firstOr(r.constraints.emotions, "neutral"), "} followed by one verbatim snake_case candidate_id from the candidates list, and optionally one resonance tag (calm, subtle, or spire_echo), e.g. {", firstOr(r.constraints.emotions, "neutral"), "} spire_baseline_drift spire_echo"]),
+   "No preface, no explanation, no punctuation, no quotation marks, no lists, and never invent a candidate_id outside the candidates list."] ++
+  (if r.constraints.noNumerals then ["Write no digits at all; every legal candidate_id is an alphabetic snake_case token."] else []) ++
+  [concat(["Keep the reply, not counting markers, under ", intToStr(r.constraints.maxChars), " characters."])]
+
+pure func directorUser(r: Request) -> string =
+  join("\n", ["Select one legal candidate_id from the following beat context:"] ++ ctxLines(r.context))
+
 export pure func buildPrompt(r: Request, lore: [Lore]) -> Result[Prompt, string] =
   match snippets(lore, canonIds(r.context)) {
     Err(e) => Err(e),
     Ok(sn) => if r.purpose == "archive" then Ok({ system: join("\n", archiveRules(r)), user: archiveUser(r, map1(figureless, sn)) })
       else if r.purpose == "crew_reply" then Ok({ system: join("\n", crewRules(r)), user: join("\n", [concat(["Speaker: ", crewSpeaker(r)])] ++ ctxLines(withoutName(r.context))) })
+      else if r.purpose == "director" then Ok({ system: join("\n", directorRules(r)), user: directorUser(r) })
       else Ok({ system: join("\n", rules(r)),
       user: join("\n", [concat(["Speaker: ", speaker(r)])] ++ ctxLines(r.context) ++ (if sn == [] then [] else ["Canon:"] ++ sn)) })
   }

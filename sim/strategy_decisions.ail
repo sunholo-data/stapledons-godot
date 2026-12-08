@@ -79,9 +79,9 @@ export pure func burnProfileLabel(k: BurnProfileKind) -> string =
 export pure func burnProfilePhi(p: ShipParams, k: BurnProfileKind) -> float {
   let nom = cruisePhiDefault(p);
   let raw = match k {
-    ConserveMass => 0.60 * nom,
+    ConserveMass => 0.56 * nom,
     StandardCruise => nom,
-    RelativisticPush => 1.45 * nom
+    RelativisticPush => 2.15 * nom
   };
   clampPhi(p, raw)
 }
@@ -195,6 +195,7 @@ export type ArchiveProgram =
   | BiosphereOptimization
   | CohortMediation
   | DeepSkyAstrometry
+  | SpireDamping
   deriving (Eq)
 
 export type StrategyLedger = {
@@ -205,6 +206,7 @@ export type StrategyLedger = {
   archiveSlotB: ArchiveProgram,
   archiveTrust: float,
   archiveDisputeActive: bool,
+  spireConfusionSeen: bool,
   cohortCohesion: float,
   signalIntel: float,
   calibrationBonus: float,
@@ -252,6 +254,7 @@ export pure func defaultLedger() -> StrategyLedger = {
   archiveSlotB: BiosphereOptimization,
   archiveTrust: 0.75,
   archiveDisputeActive: false,
+  spireConfusionSeen: false,
   cohortCohesion: 0.78,
   signalIntel: 0.25,
   calibrationBonus: 0.10,
@@ -259,6 +262,12 @@ export pure func defaultLedger() -> StrategyLedger = {
   earthYearsElapsed: 0.0,
   decisionsMade: 0
 }
+
+export pure func spireDampingActive(l: StrategyLedger) -> bool =
+  l.archiveSlotA == SpireDamping || l.archiveSlotB == SpireDamping
+
+export pure func witnessSpireConfusion(l: StrategyLedger) -> StrategyLedger =
+  { l | spireConfusionSeen: true }
 
 export pure func categoryId(c: DilemmaCategory) -> string =
   match c {
@@ -272,7 +281,8 @@ export pure func archiveProgramId(prog: ArchiveProgram) -> string =
     SignalDecryption => "signal_decryption",
     BiosphereOptimization => "biosphere_optimization",
     CohortMediation => "cohort_mediation",
-    DeepSkyAstrometry => "deep_sky_astrometry"
+    DeepSkyAstrometry => "deep_sky_astrometry",
+    SpireDamping => "spire_damping"
   }
 
 export pure func archiveProgramLabel(prog: ArchiveProgram) -> string =
@@ -280,7 +290,8 @@ export pure func archiveProgramLabel(prog: ArchiveProgram) -> string =
     SignalDecryption => "Signal Decryption",
     BiosphereOptimization => "Biosphere Stewardship",
     CohortMediation => "Cohort Mediation",
-    DeepSkyAstrometry => "Deep-Sky Astrometry"
+    DeepSkyAstrometry => "Deep-Sky Astrometry",
+    SpireDamping => "Spire Baseline Damping"
   }
 
 pure func zeroEffect() -> DilemmaEffect = {
@@ -329,13 +340,17 @@ export pure func stopoverDilemma(targetName: string) -> Dilemma = {
   ]
 }
 
--- 2. Two-Slot Archive Compute Allocation + Override Archive Dispute Hold.
-export pure func archiveComputeDilemma() -> Dilemma = {
-  id: "archive_compute_slots",
-  category: ArchiveComputeSlots,
-  title: "Archive Compute Allocation",
-  brief: "The Spire holds two active focus partitions. Assign them by consensus, or override the Archive dispute hold for maximum survey throughput.",
-  options: [
+-- 2. Two-Slot Archive Compute Allocation + Override Archive Dispute Hold (+ OQ3 SpireDamping once confusion witnessed).
+pure func spireDampingOption() -> DilemmaOption = {
+  id: "slots_spire_damping",
+  label: "Spire Damping + Mediation",
+  summary: "Dedicate one Archive partition to damp anomalous Spire baseline drift and steady cohort watches, accepting lower signal throughput.",
+  badges: ["Slot A: Spire Damping", "Slot B: Mediation", "+12% Cohesion", "+6% Trust", "-6% Intel"],
+  effect: { zeroEffect() | cohesionDelta: 0.12, archiveTrustDelta: 0.06, signalIntelDelta: 0.0 - 0.06, setSlotA: Some(SpireDamping), setSlotB: Some(CohortMediation), clearDispute: true }
+}
+
+export pure func archiveComputeDilemmaFor(spireConfusionSeen: bool) -> Dilemma {
+  let baseOpts = [
     {
       id: "slots_signal_biosphere",
       label: "Signal + Biosphere",
@@ -357,8 +372,18 @@ export pure func archiveComputeDilemma() -> Dilemma = {
       badges: ["Slot A: Signal", "Slot B: Astrometry", "+22% Intel", "+18% Calib", "-18% Trust", "Dispute Flag"],
       effect: { zeroEffect() | signalIntelDelta: 0.22, calibrationDelta: 0.18, archiveTrustDelta: 0.0 - 0.18, setSlotA: Some(SignalDecryption), setSlotB: Some(DeepSkyAstrometry), triggerDispute: true }
     }
-  ]
+  ];
+  {
+    id: "archive_compute_slots",
+    category: ArchiveComputeSlots,
+    title: "Archive Compute Allocation",
+    brief: "The Spire holds two active focus partitions. Assign them by consensus, or override the Archive dispute hold for maximum survey throughput.",
+    options: if spireConfusionSeen then baseOpts ++ [spireDampingOption()] else baseOpts
+  }
 }
+
+export pure func archiveComputeDilemma() -> Dilemma =
+  archiveComputeDilemmaFor(false)
 
 -- Direct 2-slot compute allocation helper for arbitrary pairs + optional dispute override.
 export pure func allocateArchiveSlots(
@@ -369,10 +394,12 @@ export pure func allocateArchiveSlots(
 ) -> StrategyLedger {
   let finalA = if overrideDispute then SignalDecryption else slotA;
   let finalB = if overrideDispute then DeepSkyAstrometry else slotB;
-  let trustDelta = if overrideDispute then 0.0 - 0.18 else 0.02;
-  let intelBonus = if finalA == SignalDecryption || finalB == SignalDecryption then (if overrideDispute then 0.22 else 0.08) else 0.0;
+  let damping = finalA == SpireDamping || finalB == SpireDamping;
+  let trustDelta = if overrideDispute then 0.0 - 0.18 else if damping then 0.05 else 0.02;
+  let intelBase = if finalA == SignalDecryption || finalB == SignalDecryption then (if overrideDispute then 0.22 else 0.08) else 0.0;
+  let intelBonus = if damping && !overrideDispute then intelBase - 0.04 else intelBase;
   let gardenBonus = if finalA == BiosphereOptimization || finalB == BiosphereOptimization then 0.06 else 0.0;
-  let cohesionBonus = if finalA == CohortMediation || finalB == CohortMediation then 0.08 else 0.0;
+  let cohesionBonus = (if finalA == CohortMediation || finalB == CohortMediation then 0.08 else 0.0) + (if damping then 0.08 else 0.0);
   let calibBonus = if finalA == DeepSkyAstrometry || finalB == DeepSkyAstrometry then (if overrideDispute then 0.18 else 0.10) else 0.0;
   {
     ledger |
@@ -482,7 +509,7 @@ export pure func sanctuaryDetourCrisis() -> Dilemma = {
 -- Deterministic crisis trigger evaluator from low mass, high Earth-century divergence,
 -- or generational turnover / strained cohesion.
 export pure func checkMidVoyageCrisis(ledger: StrategyLedger, earthCenturies: float, crewGenerations: int) -> Option[Dilemma] =
-  if ledger.freeMassKg < 4000.0 then Some(ismShieldingCrisis())
+  if ledger.freeMassKg < 6000.0 then Some(ismShieldingCrisis())
   else if earthCenturies >= 1.5 then Some(earthGriefCrisis())
   else if crewGenerations >= 2 || ledger.cohortCohesion < 0.55 then Some(sanctuaryDetourCrisis())
   else None
@@ -501,6 +528,7 @@ pure func applyEffect(l: StrategyLedger, e: DilemmaEffect) -> StrategyLedger = {
   archiveSlotB: match e.setSlotB { Some(p) => p, None => l.archiveSlotB },
   archiveTrust: clamp01(l.archiveTrust + e.archiveTrustDelta),
   archiveDisputeActive: if e.triggerDispute then true else if e.clearDispute then false else l.archiveDisputeActive,
+  spireConfusionSeen: l.spireConfusionSeen,
   cohortCohesion: clamp01(l.cohortCohesion + e.cohesionDelta),
   signalIntel: clamp01(l.signalIntel + e.signalIntelDelta),
   calibrationBonus: clamp01(l.calibrationBonus + e.calibrationDelta),
@@ -639,6 +667,8 @@ export pure func ledgerJsonValue(l: StrategyLedger) -> Json =
     kv("archive_slot_b_label", js(archiveProgramLabel(l.archiveSlotB))),
     kv("archive_trust", jnum(l.archiveTrust)),
     kv("archive_dispute_active", jb(l.archiveDisputeActive)),
+    kv("spire_confusion_seen", jb(l.spireConfusionSeen)),
+    kv("spire_damping_active", jb(spireDampingActive(l))),
     kv("cohort_cohesion", jnum(l.cohortCohesion)),
     kv("signal_intel", jnum(l.signalIntel)),
     kv("calibration_bonus", jnum(l.calibrationBonus)),

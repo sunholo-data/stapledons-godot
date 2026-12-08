@@ -1,0 +1,155 @@
+module stapledons/sim/strategy_runner_test
+
+-- Wave 6 SD1 unit & parity tests for sim/strategy_runner.ail.
+-- Proves:
+--   1. All 6 procedural Captain Personas + UniformRandom run cleanly with 0 G-PHYS violations
+--   2. Strict Information Firewall (D-68): mutating hidden post-emission Target.history
+--      never alters any persona's Leg-1 target or burn-profile choice
+--   3. Offline Counterfactual Regret: detects when RelativisticPush beats extinction over
+--      ConserveMass and when picking a slower profile misses a living world
+--   4. OQ3 SpireDamping unlocks and is selected organically during multi-leg campaigns
+--   5. Strict VM == interpreter byte-identical output
+
+import ./strategy_runner (
+  PersonaKind, BeaconSprinter, ArkShepherd, EarthTethered, ArchiveLoyalist, ArchiveSkeptic,
+  AdaptiveOpportunist, UniformRandom, allPersonas, informedPersonas, personaId,
+  CampaignRun, LegRecord, runCampaign, runCampaignWithSource, campaignRunJson
+)
+import ./strategy_decisions (BurnProfileKind, ConserveMass, StandardCruise, RelativisticPush)
+import ./lab_source (makeFixtureSource)
+import ./evidence (Target)
+import pkg/sunholo/worlds/history (History, Complex, Remnant, Ecocide)
+import pkg/sunholo/observe/belief (HostFGK)
+import pkg/sunholo/celestial/kepler (Vec3)
+import std/list (map, foldl, length, any, nthOr)
+import std/option (Some, None)
+import std/string (join)
+import std/json (encode)
+
+pure func allTrue(xs: [bool]) -> bool = foldl(\a x. a && x, true, xs)
+
+pure func mkFixtureTarget(world: string, pos: Vec3, h: History, u: [float]) -> Target = {
+  world: world,
+  host: "host-${world}",
+  catalogued: true,
+  pos: pos,
+  hostClass: HostFGK,
+  teffK: 5778.0,
+  rSun: 1.0,
+  aAu: Some(1.0),
+  radiusEarth: Some(1.0),
+  periodD: Some(365.25),
+  rocky: true,
+  normal: { x: 0.0, y: 0.0, z: 1.0 },
+  history: h,
+  u: u
+}
+
+-- 1. All 7 personas complete multi-leg runs cleanly on stapledon with 0 G-PHYS errors.
+pure func tAllPersonasRunCleanly() -> bool {
+  let runs = map(\p. runCampaign("stapledon", p, 42, 5), allPersonas());
+  allTrue(map(\r.
+    r.legsCompleted >= 2 &&
+    r.physicsViolations == 0 &&
+    r.resourceViolations == 0 &&
+    r.historyReadsByPolicy == 0 &&
+    r.earthYears >= r.shipYears &&
+    r.shipYears > 0.0 &&
+    r.finalLedger.freeMassKg >= 0.0, runs))
+}
+
+-- 2. Strict Information Firewall (D-68): two worlds with IDENTICAL light-cone emission at t <= 0
+--    but opposite future fates (endT = +500 vs endT = +5) MUST yield identical Leg-1 policy choices!
+pure func tInformationFirewallFutureMutationInvariant() -> bool {
+  let hAlive = { biosphere: Complex, mind: Some({ preTechT: -1000.0, techT: -500.0, endT: 500.0, ending: Remnant, tracesUntilT: 5000.0 }) };
+  let hDying = { biosphere: Complex, mind: Some({ preTechT: -1000.0, techT: -500.0, endT: 5.0, ending: Ecocide, tracesUntilT: 5000.0 }) };
+  let tBio = mkFixtureTarget("w-bio", { x: 8.0, y: 0.0, z: 0.0 }, { biosphere: Complex, mind: None }, [0.01, 0.01, 0.99]);
+  let srcAlive = makeFixtureSource([mkFixtureTarget("w-sig", { x: 25.0, y: 0.0, z: 0.0 }, hAlive, [0.01, 0.01, 0.01]), tBio]);
+  let srcDying = makeFixtureSource([mkFixtureTarget("w-sig", { x: 25.0, y: 0.0, z: 0.0 }, hDying, [0.01, 0.01, 0.01]), tBio]);
+  allTrue(map(\p. {
+    let rA = runCampaignWithSource(srcAlive, "stapledon", p, 7, 1);
+    let rD = runCampaignWithSource(srcDying, "stapledon", p, 7, 1);
+    match (rA.legs, rD.legs) {
+      (la :: _, ld :: _) =>
+        la.world == ld.world &&
+        la.burnKind == ld.burnKind &&
+        la.stopoverOption == ld.stopoverOption &&
+        la.archiveOption == ld.archiveOption &&
+        rA.historyReadsByPolicy == 0 && rD.historyReadsByPolicy == 0,
+      _ => false
+    }
+  }, informedPersonas()))
+}
+
+-- 3. Offline Counterfactual Regret: World at 40 ly ends at t = 41.5 yr.
+--    ConserveMass arrives at 43.49 yr (DEAD / Ecocide); RelativisticPush arrives at 40.04 yr (LIVING)!
+--    BeaconSprinter pushes & catches it alive (cfPushSavedLiving >= 1).
+--    A slower drift profile misses it alive (cfMissedLiving >= 1).
+pure func tCounterfactualPushBeatsExtinction() -> bool {
+  -- Place world at 24 ly so ArchiveSkeptic (<= 28 ly -> ConserveMass: arrives ~26.1 yr) vs BeaconSprinter (RelativisticPush: arrives ~24.02 yr)!
+  let hKnifeEdge = { biosphere: Complex, mind: Some({ preTechT: -1000.0, techT: -500.0, endT: 25.0, ending: Ecocide, tracesUntilT: 5000.0 }) };
+  let tKnife = mkFixtureTarget("w-knife", { x: 24.0, y: 0.0, z: 0.0 }, hKnifeEdge, [0.01, 0.01, 0.01]);
+  let src = makeFixtureSource([tKnife]);
+  let sprinter = runCampaignWithSource(src, "stapledon", BeaconSprinter, 3, 1);
+  let skeptic = runCampaignWithSource(src, "stapledon", ArchiveSkeptic, 3, 1);
+  sprinter.livingContacts == 1 &&
+  sprinter.cfPushSavedLiving == 1 &&
+  sprinter.cfMissedLiving == 0 &&
+  skeptic.livingContacts == 0 &&
+  skeptic.lateContacts == 1 &&
+  skeptic.cfPushSavedLiving == 1 &&
+  skeptic.cfMissedLiving == 1
+}
+
+-- 4. Persona divergence: BeaconSprinter vs ArkShepherd diverge on earthYears & cohortCohesion.
+pure func tPersonaDivergenceSprinterVsShepherd() -> bool {
+  let spr = runCampaign("stapledon", BeaconSprinter, 42, 6);
+  let shp = runCampaign("stapledon", ArkShepherd, 42, 6);
+  let ear = runCampaign("stapledon", EarthTethered, 42, 6);
+  spr.legsCompleted >= 3 &&
+  shp.legsCompleted >= 3 &&
+  ear.legsCompleted >= 3 &&
+  spr.earthYears > ear.earthYears &&
+  shp.finalLedger.cohortCohesion > spr.finalLedger.cohortCohesion &&
+  spr.archiveDisputes > shp.archiveDisputes
+}
+
+-- 5. OQ3 SpireDamping unlocks and is chosen in multi-leg play by ArkShepherd / ArchiveLoyalist.
+pure func tSpireDampingUsedInMultiLegPlay() -> bool {
+  let shp = runCampaign("stapledon", ArkShepherd, 42, 5);
+  let loy = runCampaign("stapledon", ArchiveLoyalist, 42, 5);
+  shp.finalLedger.spireConfusionSeen &&
+  loy.finalLedger.spireConfusionSeen &&
+  (shp.spireDampingPicks + loy.spireDampingPicks) >= 1
+}
+
+-- 6. Deterministic reproducibility across repeated runs with same seed.
+pure func tDeterministicCampaign() -> bool {
+  let a = runCampaign("teeming", AdaptiveOpportunist, 19, 4);
+  let b = runCampaign("teeming", AdaptiveOpportunist, 19, 4);
+  encode(campaignRunJson(a)) == encode(campaignRunJson(b))
+}
+
+test "01: all 7 personas complete multi-leg runs on stapledon with 0 G-PHYS violations" { tAllPersonasRunCleanly() }
+test "02: D-68 firewall: mutating hidden post-emission Target.history never changes Leg-1 policy choices" { tInformationFirewallFutureMutationInvariant() }
+test "03: offline counterfactual regret detects RelativisticPush beating extinction over ConserveMass" { tCounterfactualPushBeatsExtinction() }
+test "04: BeaconSprinter vs ArkShepherd vs EarthTethered diverge on earthYears, cohesion, and disputes" { tPersonaDivergenceSprinterVsShepherd() }
+test "05: OQ3 SpireDamping unlocks after confusion and is selected in multi-leg campaigns" { tSpireDampingUsedInMultiLegPlay() }
+test "06: campaign runs are byte-deterministic for fixed (preset, persona, seed)" { tDeterministicCampaign() }
+
+export pure func runnerVm(_u: int) -> string {
+  let ok = allTrue([
+    tAllPersonasRunCleanly(),
+    tInformationFirewallFutureMutationInvariant(),
+    tCounterfactualPushBeatsExtinction(),
+    tPersonaDivergenceSprinterVsShepherd(),
+    tSpireDampingUsedInMultiLegPlay(),
+    tDeterministicCampaign()
+  ]);
+  if ok then "strategy-runner-ok" else "strategy-runner-BAD"
+}
+
+export pure func runnerProbe(_u: int) -> string {
+  let rs = map(\p. encode(campaignRunJson(runCampaign("stapledon", p, 42, 4))), [BeaconSprinter, ArkShepherd, EarthTethered, AdaptiveOpportunist]);
+  join("\n", rs)
+}

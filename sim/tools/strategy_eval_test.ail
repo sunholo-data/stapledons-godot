@@ -1,0 +1,238 @@
+module stapledons/sim/tools/strategy_eval_test
+
+-- Wave 6 SD1 unit & negative-control tests for sim/tools/strategy_eval.ail (AC2, AC3, AC4).
+-- Explicitly proves with rigged negative-control fixtures that:
+--   1. G-DOM catches BOTH a dominant option (>80%) AND a dead option (<5%)
+--   2. G-AGENCY catches a zero-effect coin-flip table (informed personas == UniformRandom)
+--   3. G-DRAMA catches both early Leg-1 soft-locks and zero plan-reversal static runs
+--   4. G-PHYS catches hidden-truth mutant leaks (historyReadsByPolicy > 0), physics errors,
+--      and negative resource stock violations
+--   5. Layer 2 MAP-Elites grid projects distinct behavior niches cleanly
+
+import stapledons/sim/tools/strategy_eval (
+  PhysGuard, evalPhysicsGuard,
+  ChoiceTable, OptionShare, DomGuard, evalDominanceTable,
+  PersonaMetrics, AgencyGuard, evalAgencyFromMetrics,
+  DramaGuard, evalDramaFromRuns,
+  binEarthDivergence, binSanctuaryCharacter, buildIlluminationGrid,
+  IlluminationGrid
+)
+import stapledons/sim/strategy_runner (
+  PersonaKind, BeaconSprinter, ArkShepherd, EarthTethered, ArchiveLoyalist, ArchiveSkeptic,
+  AdaptiveOpportunist, UniformRandom, CampaignRun
+)
+import stapledons/sim/strategy_decisions (defaultLedger)
+import std/list (foldl, any)
+
+pure func allTrue(xs: [bool]) -> bool = foldl(\a x. a && x, true, xs)
+
+pure func mkSynthRun(
+  persona: PersonaKind,
+  presetId: string,
+  seed: int,
+  legs: int,
+  earthYr: float,
+  cohesion: float,
+  pushCount: int,
+  disputes: int,
+  reversals: int,
+  physErr: int,
+  resErr: int,
+  histErr: int
+) -> CampaignRun = {
+  seed: seed,
+  presetId: presetId,
+  persona: persona,
+  legsCompleted: legs,
+  returnedHome: false,
+  softLockedEarly: legs <= 1,
+  shipYears: earthYr * 0.2,
+  earthYears: earthYr,
+  maxReachLy: earthYr * 0.5,
+  livingContacts: 1,
+  lateContacts: 0,
+  biospheresVisited: 2,
+  signalsDetected: 2,
+  planReversals: reversals,
+  crisesTriggered: 1,
+  archiveDisputes: disputes,
+  spireDampingPicks: 0,
+  burnConserveCount: 1,
+  burnCruiseCount: 2,
+  burnPushCount: pushCount,
+  stopFlybyCount: 1,
+  stopSurveyCount: 2,
+  stopHarvestCount: 1,
+  archiveSignalBioCount: 2,
+  archiveMediationAstroCount: 1,
+  archiveOverrideCount: disputes,
+  archiveSpireDampingCount: 1,
+  cfPushSavedLiving: 0,
+  cfConservePreservedMass: 1,
+  cfMissedLiving: 0,
+  cfOverpaidMass: 0,
+  physicsViolations: physErr,
+  resourceViolations: resErr,
+  historyReadsByPolicy: histErr,
+  finalLedger: { defaultLedger() | cohortCohesion: cohesion, waterReserve: cohesion, archiveTrust: cohesion },
+  legs: []
+}
+
+pure func mkMetrics(
+  p: PersonaKind,
+  earthYr: float,
+  cohesion: float,
+  trust: float,
+  intel: float,
+  living: float
+) -> PersonaMetrics = {
+  persona: p,
+  runCount: 8,
+  meanLegs: 5.0,
+  meanShipYears: 12.0,
+  meanEarthYears: earthYr,
+  meanMaxReachLy: 45.0,
+  meanLivingContacts: living,
+  meanLateContacts: 0.25,
+  meanBiospheres: 2.0,
+  meanCohesion: cohesion,
+  meanArchiveTrust: trust,
+  meanWaterReserve: cohesion,
+  meanGardenYield: 0.75,
+  meanSignalIntel: intel,
+  meanCalibration: trust,
+  meanFreeMassKg: 12000.0,
+  meanPlanReversals: 1.5,
+  totalArchiveDisputes: 1,
+  totalSpireDamping: 2
+}
+
+-- 1. Negative Control (AC3): Rigged dominant table MUST flag dominant (>80%) and dead (<5%) options.
+pure func tDominanceCatchesRiggedTable() -> bool {
+  let rigged = {
+    burnConserve: 3,    -- 3% -> dead!
+    burnCruise: 92,     -- 92% -> dominant!
+    burnPush: 5,        -- 5% -> healthy edge
+    stopFlyby: 88,      -- 88% -> dominant!
+    stopSurvey: 10,     -- 10%
+    stopHarvest: 2,     -- 2% -> dead!
+    archSigBio: 40,
+    archMedAstro: 30,
+    archOverride: 20,
+    archSpireDamp: 10
+  };
+  let dom = evalDominanceTable(rigged);
+  let hasCruiseDom = any(\s. s.optionId == "standard_cruise" && s.flag == "dominant", dom.shares);
+  let hasConserveDead = any(\s. s.optionId == "conserve_mass" && s.flag == "dead", dom.shares);
+  let hasHarvestDead = any(\s. s.optionId == "deep_harvest_90d" && s.flag == "dead", dom.shares);
+  !dom.passed && dom.dominantCount == 2 && dom.deadCount == 2 && hasCruiseDom && hasConserveDead && hasHarvestDead
+}
+
+-- 2. Positive Control: Balanced table passes G-DOM cleanly.
+pure func tDominancePassesBalancedTable() -> bool {
+  let balanced = {
+    burnConserve: 30, burnCruise: 45, burnPush: 25,
+    stopFlyby: 35, stopSurvey: 35, stopHarvest: 30,
+    archSigBio: 30, archMedAstro: 30, archOverride: 20, archSpireDamp: 20
+  };
+  let dom = evalDominanceTable(balanced);
+  dom.passed && dom.dominantCount == 0 && dom.deadCount == 0
+}
+
+-- 3. Negative Control (AC3): Zero-effect coin-flip table MUST fail G-AGENCY with "coin_flip_no_agency".
+pure func tAgencyCatchesCoinFlipTable() -> bool {
+  let coinFlip = [
+    mkMetrics(UniformRandom, 180.0, 0.65, 0.70, 0.50, 0.50),
+    mkMetrics(BeaconSprinter, 180.0, 0.65, 0.70, 0.50, 0.50),
+    mkMetrics(ArkShepherd, 180.0, 0.65, 0.70, 0.50, 0.50),
+    mkMetrics(EarthTethered, 180.0, 0.65, 0.70, 0.50, 0.50),
+    mkMetrics(ArchiveLoyalist, 180.0, 0.65, 0.70, 0.50, 0.50)
+  ];
+  let ag = evalAgencyFromMetrics(coinFlip);
+  !ag.passed && ag.axesBeaten == 0 && ag.flag == "coin_flip_no_agency"
+}
+
+-- 4. Positive Control: Distinct informed personas beat UniformRandom on all 4 axes.
+pure func tAgencyPassesSeparatedTable() -> bool {
+  let separated = [
+    mkMetrics(UniformRandom, 180.0, 0.60, 0.65, 0.45, 0.30),
+    mkMetrics(BeaconSprinter, 320.0, 0.45, 0.40, 0.85, 1.10),
+    mkMetrics(ArkShepherd, 120.0, 0.90, 0.80, 0.50, 0.40),
+    mkMetrics(EarthTethered, 70.0, 0.75, 0.75, 0.50, 0.40),
+    mkMetrics(ArchiveLoyalist, 160.0, 0.75, 0.92, 0.60, 0.50)
+  ];
+  let ag = evalAgencyFromMetrics(separated);
+  ag.passed && ag.axesBeaten == 4 && ag.flag == "healthy_agency"
+}
+
+-- 5. Negative Control (AC3): G-DRAMA catches both early soft-locks and zero plan reversals.
+pure func tDramaCatchesSoftLocksAndStaticRuns() -> bool {
+  let lockedRuns = [
+    mkSynthRun(BeaconSprinter, "stapledon", 1, 1, 30.0, 0.7, 1, 0, 0, 0, 0, 0),
+    mkSynthRun(ArkShepherd, "stapledon", 2, 1, 20.0, 0.8, 0, 0, 0, 0, 0, 0)
+  ];
+  let staticRuns = [
+    mkSynthRun(BeaconSprinter, "stapledon", 1, 5, 220.0, 0.5, 3, 2, 0, 0, 0, 0),
+    mkSynthRun(ArkShepherd, "stapledon", 2, 5, 90.0, 0.88, 0, 0, 0, 0, 0, 0)
+  ];
+  let healthyRuns = [
+    mkSynthRun(BeaconSprinter, "stapledon", 1, 5, 220.0, 0.5, 3, 2, 2, 0, 0, 0),
+    mkSynthRun(ArkShepherd, "stapledon", 2, 5, 90.0, 0.88, 0, 0, 1, 0, 0, 0)
+  ];
+  let dLock = evalDramaFromRuns(lockedRuns);
+  let dStatic = evalDramaFromRuns(staticRuns);
+  let dOk = evalDramaFromRuns(healthyRuns);
+  !dLock.passed && dLock.flag == "early_soft_lock" &&
+  !dStatic.passed && dStatic.flag == "static_no_reversals" &&
+  dOk.passed && dOk.flag == "healthy_drama"
+}
+
+-- 6. Negative Control (AC2): G-PHYS rejects hidden-truth mutant, physics error, and resource error.
+pure func tPhysicsGuardCatchesMutants() -> bool {
+  let clean = [mkSynthRun(ArkShepherd, "stapledon", 1, 4, 80.0, 0.8, 0, 0, 1, 0, 0, 0)];
+  let mutantHist = [mkSynthRun(ArkShepherd, "stapledon", 1, 4, 80.0, 0.8, 0, 0, 1, 0, 0, 1)];
+  let mutantPhys = [mkSynthRun(ArkShepherd, "stapledon", 1, 4, 80.0, 0.8, 0, 0, 1, 1, 0, 0)];
+  let mutantRes = [mkSynthRun(ArkShepherd, "stapledon", 1, 4, 80.0, 0.8, 0, 0, 1, 0, 1, 0)];
+  (evalPhysicsGuard(clean)).passed &&
+  !(evalPhysicsGuard(mutantHist)).passed &&
+  !(evalPhysicsGuard(mutantPhys)).passed &&
+  !(evalPhysicsGuard(mutantRes)).passed
+}
+
+-- 7. Layer 2 MAP-Elites Grid projection & AC4 divergence test.
+pure func tIlluminationGridProjections() -> bool {
+  let runs = [
+    mkSynthRun(EarthTethered, "stapledon", 1, 4, 55.0, 0.82, 0, 0, 1, 0, 0, 0),
+    mkSynthRun(ArkShepherd, "stapledon", 2, 5, 110.0, 0.90, 0, 0, 1, 0, 0, 0),
+    mkSynthRun(ArchiveLoyalist, "stapledon", 3, 5, 180.0, 0.72, 1, 0, 2, 0, 0, 0),
+    mkSynthRun(BeaconSprinter, "stapledon", 4, 5, 310.0, 0.42, 4, 3, 2, 0, 0, 0)
+  ];
+  let g = buildIlluminationGrid("stapledon", runs);
+  binEarthDivergence(55.0) == 0 &&
+  binEarthDivergence(110.0) == 1 &&
+  binEarthDivergence(180.0) == 2 &&
+  binEarthDivergence(310.0) == 3 &&
+  g.illuminatedCells == 4 &&
+  g.ac4Passed
+}
+
+test "01: G-DOM negative control catches rigged dominant (>80%) and dead (<5%) options" { tDominanceCatchesRiggedTable() }
+test "02: G-DOM passes balanced multi-strategy choice distribution" { tDominancePassesBalancedTable() }
+test "03: G-AGENCY negative control catches zero-effect coin-flip table" { tAgencyCatchesCoinFlipTable() }
+test "04: G-AGENCY passes when informed personas separate from UniformRandom" { tAgencyPassesSeparatedTable() }
+test "05: G-DRAMA negative control catches early soft-locks and zero plan reversals" { tDramaCatchesSoftLocksAndStaticRuns() }
+test "06: G-PHYS negative control rejects hidden-truth mutant, physics error, and resource error" { tPhysicsGuardCatchesMutants() }
+test "07: Layer 2 MAP-Elites 4x4 grid illuminates distinct niches and validates AC4 divergence" { tIlluminationGridProjections() }
+
+export pure func evalTestVm(_u: int) -> string {
+  let ok = allTrue([
+    tDominanceCatchesRiggedTable(),
+    tDominancePassesBalancedTable(),
+    tAgencyCatchesCoinFlipTable(),
+    tAgencyPassesSeparatedTable(),
+    tDramaCatchesSoftLocksAndStaticRuns(),
+    tPhysicsGuardCatchesMutants(),
+    tIlluminationGridProjections()
+  ]);
+  if ok then "strategy-eval-test-ok" else "strategy-eval-test-BAD"
+}

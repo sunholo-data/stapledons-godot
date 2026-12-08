@@ -55,6 +55,11 @@ var integrity_pct := 88.0
 var confidence_pct := 82.0
 var phase := 0.0
 var show_overlay_glyphs := true
+var spire_resonance_band := "calm"
+var spire_clue_id := ""
+var spire_archive_note := ""
+var spire_light_pulse := 0.0
+var spire_hum_detune_cents := 0.0
 
 var _rect: ColorRect = null
 var _mat: ShaderMaterial = null
@@ -111,6 +116,40 @@ func set_phase(phase_val: float) -> void:
 	_sync_visuals()
 
 
+## Wave 6 SD3: apply a diegetic Spire resonance cue smoothly without blocking console access.
+## Transitions listening / unsure / the_spire and exposes the in-world archive_note caption.
+func apply_spire_cue(raw_cue: Dictionary, phase_val := -1.0) -> String:
+	var cue := SpireResonanceCue.normalize_cue(raw_cue)
+	spire_resonance_band = str(cue["resonance_band"])
+	spire_clue_id = str(cue["clue_id"])
+	spire_archive_note = str(cue["archive_note"])
+	spire_light_pulse = float(cue["light_pulse"])
+	spire_hum_detune_cents = float(cue["hum_detune_cents"])
+	var hint := str(cue["presence_hint"])
+	var next_conf := confidence_pct
+	if hint == "unsure":
+		next_conf = minf(confidence_pct, 46.0)
+	elif hint == "listening":
+		next_conf = maxf(confidence_pct, 78.0)
+	set_presence_state(hint, integrity_pct, next_conf, phase_val)
+	return presence_state
+
+
+func clear_spire_cue() -> void:
+	spire_resonance_band = "calm"
+	spire_clue_id = ""
+	spire_archive_note = ""
+	spire_light_pulse = 0.0
+	spire_hum_detune_cents = 0.0
+	set_presence_state("listening", integrity_pct, maxf(confidence_pct, 78.0))
+
+
+func active_caption() -> String:
+	if not spire_archive_note.is_empty():
+		return spire_archive_note
+	return state_caption(presence_state)
+
+
 func _palette_for(state_name: String) -> Array:
 	match state_name:
 		"listening":
@@ -138,7 +177,7 @@ func _sync_visuals() -> void:
 	var pal := _palette_for(presence_state)
 	var primary: Color = pal[0]
 	var secondary: Color = pal[1]
-	tooltip_text = "%s — %s" % [state_label(presence_state), state_caption(presence_state)]
+	tooltip_text = "%s — %s" % [state_label(presence_state), active_caption()]
 	if _mat != null:
 		_mat.set_shader_parameter("u_state", int(STATE_IDS.get(presence_state, 0)))
 		_mat.set_shader_parameter("u_phase", phase)
