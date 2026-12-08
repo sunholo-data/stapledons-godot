@@ -97,8 +97,8 @@ Charon stays provisional (cast file) until the audition (archive-voice OQ1). The
 |---|---|---|
 | A1 | crew_core's archive actor: trust moves by the table, captain coupling, integrity decay and repair; claims hold on v3 | crew-lab claims plus `make crew-sync-check` |
 | A1 | Parity: the game and standalone crew_core match byte for byte with the Archive aboard | `make crew-parity` |
-| A2 | The Crew console shows the Archive card, with integrity, trust by name and no Offer | `make archive-npc-ui-test` |
-| A3 | The Archive terminal's call panel shows the presence in the state the answer implies (unsure for inference, failing at low integrity) | `make archive-npc-ui-test` |
+| A2 | The Crew console shows the Archive card, with integrity, trust by name and no Offer | `make archive-npc-ui-test` (component, on a fixture state; live Archive state open, see r2-2-crew-work-archive-gates-sprint.md) |
+| A3 | The Archive terminal's call panel shows the presence in the state the answer implies (unsure for inference, failing at low integrity) | `make archive-npc-ui-test` (component; the live terminal panel still shows text only, see r2-2-crew-work-archive-gates-sprint.md) |
 | A3 | No decision on one press, including Back the Archive (NT3) | `make archive-npc-ui-test` |
 
 ## Open questions for Mark
