@@ -351,37 +351,38 @@ static func sort_metric(c: Dictionary, key: String) -> float:
 
 
 ## Reach rings around the ship (time prominent, mass fainter — Mark 2026-11-12).
-## Radii in light-years for visual framing on the galactic plane.
-static func reach_rings_ly(view: Dictionary, cruise_beta: float = 0.99) -> Array:
+## Radii in light-years for visual framing on the galactic plane (scales up to 326 ly when reach is active).
+static func reach_rings_ly(view: Dictionary, cruise_beta: float = 0.99, max_span_ly: float = 81.5) -> Array:
 	var sec := section_of(view)
 	var b := clampf(cruise_beta, 0.1, 0.9999)
-	var earth_cap := minf(float(sec.get("doom_years", 16000.0)) * b * 0.004, 65.0) # visible Earth-time horizon (~64 ly = ~65 Earth yr)
-	var ship_cap := minf(float(sec.get("voyage_years", 100.0)) * 0.35, 38.0) # crew ship-time ring
+	var span := maxf(max_span_ly, 65.0)
+	var earth_cap := minf(float(sec.get("doom_years", 16000.0)) * b * (0.02 if span > 120.0 else 0.004), minf(span, 326.1564))
+	var ship_cap := minf(float(sec.get("voyage_years", 100.0)) * (1.68 if span > 120.0 else 0.35), minf(span * 0.56, 168.0))
 	var free_mass := float(sec.get("free_mass_kg", 20000.0))
-	var mass_cap := clampf(free_mass / 500.0, 12.0, 75.0)
+	var mass_cap := clampf(free_mass / (100.0 if span > 120.0 else 500.0), 12.0, minf(span * 0.80, 260.0))
 	return [
-		{"kind": "earth_time", "label": "Earth-time reach", "radius_ly": earth_cap, "prominent": true},
-		{"kind": "ship_time", "label": "Ship-time reach", "radius_ly": ship_cap, "prominent": true},
-		{"kind": "mass", "label": "Mass reach", "radius_ly": mass_cap, "prominent": false},
+		{"kind": "earth_time", "label": "Earth-time reach (%.0f ly)" % earth_cap, "radius_ly": earth_cap, "prominent": true},
+		{"kind": "ship_time", "label": "Ship-time reach (%.0f ly)" % ship_cap, "radius_ly": ship_cap, "prominent": true},
+		{"kind": "mass", "label": "Mass reach (%.0f ly)" % mass_cap, "radius_ly": mass_cap, "prominent": false},
 	]
 
 
 ## Draw reach rings and candidate map marks on GalaxyMap's _overlay canvas.
-func draw_on(canvas: Control, camera: Camera3D, ship_world: Variant, pos_for_candidate: Callable, selected_host: String = "") -> void:
+func draw_on(canvas: Control, camera: Camera3D, ship_world: Variant, pos_for_candidate: Callable, selected_host: String = "", max_span_ly: float = 81.5) -> void:
 	drawn_marks.clear()
 	drawn_rings.clear()
 	if canvas == null or camera == null:
 		return
 	var font := ThemeDB.fallback_font
 	if show_reach_rings and ship_world != null and ship_world is Vector3:
-		_draw_reach_rings(canvas, camera, font, ship_world as Vector3)
+		_draw_reach_rings(canvas, camera, font, ship_world as Vector3, max_span_ly)
 	if show_marks:
 		_draw_candidate_marks(canvas, camera, font, pos_for_candidate, selected_host)
 
 
-func _draw_reach_rings(canvas: Control, camera: Camera3D, font: Font, ship_world: Vector3) -> void:
+func _draw_reach_rings(canvas: Control, camera: Camera3D, font: Font, ship_world: Vector3, max_span_ly: float = 81.5) -> void:
 	var ship_gal := Starfield.world_to_galactic(ship_world)
-	var rings := reach_rings_ly(_view)
+	var rings := reach_rings_ly(_view, 0.99, max_span_ly)
 	for ring: Dictionary in rings:
 		var r: float = float(ring.radius_ly)
 		var pts := PackedVector2Array()

@@ -7,7 +7,8 @@ import ./worlds_model (Planet, PMeasured, PCandidate, PSynthesised, NotHabitable
 import ./tools/exoplanets (Planet as ObservedPlanet)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/option (Option, Some, None)
-import std/list (map, filter, flatMap, foldl, length, any)
+import std/list (map, filter, flatMap, foldl, length, any, reverse)
+import std/map (empty as emptyMap, lookup, insert)
 import std/json (Json, jo, kv, ja, js, jnum, jint, jb, jn, encode)
 import std/string (startsWith, substring, length as textLength)
 
@@ -25,25 +26,41 @@ pure func canonical(id:string,ps:[ObservedPlanet]) -> string =
  else match filter(\p. p.id==id,ps) {p::_=>p.hostId,[]=>id}
 pure func uniqueRows(rs:[CatalogueRow]) -> [CatalogueRow] = foldl(\acc r.
  if any(\old. old.id==r.id,acc) then acc else acc++[r],[],rs)
-pure func hostView(seed:int,r:CatalogueRow,ps:[ObservedPlanet]) -> Json {
- let planets=system(seed,r,ps);
+pure func planetHostKey(p:ObservedPlanet) -> string = if p.hostId!="" then p.hostId else p.archiveHostId
+pure func indexObserved(ps:[ObservedPlanet]) -> Map[string,[ObservedPlanet]] {
+ let rev=foldl(\m p. {
+  let k=planetHostKey(p);
+  if k=="" then m else insert(m,k,p::(match lookup(m,k) {Some(xs)=>xs,None=>[]}))
+ },emptyMap(),ps);
+ rev
+}
+pure func observedAt(idx:Map[string,[ObservedPlanet]],id:string) -> [ObservedPlanet] =
+ match lookup(idx,id) {Some(xs)=>reverse(xs),None=>[]}
+pure func systemAtHost(seed:int,r:CatalogueRow,idx:Map[string,[ObservedPlanet]]) -> [Planet] {
+ let ps=observedAt(idx,r.id);
+ (physicalSystem(seed,rowOf(r.id,r.pos,r.v,r.teff,r.flags,ps),ps)).planets
+}
+pure func hostViewIdx(seed:int,r:CatalogueRow,idx:Map[string,[ObservedPlanet]]) -> Json {
+ let planets=systemAtHost(seed,r,idx);
  jo([kv("star_id",js(r.id)),kv("planets",jint(length(planets))),kv("hz",jint(length(filter(\p. p.hab!=NotHabitable,planets)))),kv("debated",jb(any(\p. p.hab==HabitabilityDebated,planets)))])
 }
 -- Cross-section directory only. A catalogue planet need not have a modelled
 -- disc in the legacy body renderer; this never invents an appearance for it.
 export pure func visiblePlanetIds(seed:int,shipPos:Vec3,hosts:[CatalogueRow],ps:[ObservedPlanet],visitedRows:[CatalogueRow]) -> [string] {
+ let idx=indexObserved(ps);
  let rows=hosts++filter(\r. not any(\h. h.id==r.id,hosts),uniqueRows(visitedRows));
- flatMap(\r. map(\p. p.id,system(seed,r,ps)),filter(\r. norm(sub(r.pos,shipPos))<0.1,rows))
+ flatMap(\r. map(\p. p.id,systemAtHost(seed,r,idx)),filter(\r. norm(sub(r.pos,shipPos))<0.1,rows))
 }
 export pure func encodeWorlds(seed:int,shipPos:Vec3,targetId:string,hosts:[CatalogueRow],ps:[ObservedPlanet],visitedRows:[CatalogueRow],full:bool) -> string {
  -- Generated host identities are unique. Deduplicate only the short visited
  -- tail; folding over the whole host catalogue would be quadratic per tick.
+ let idx=indexObserved(ps);
  let rows=hosts++filter(\r. not any(\h. h.id==r.id,hosts),uniqueRows(visitedRows));
  let target=canonical(targetId,ps);
  let targetRows=filter(\r. r.id==target,rows);
  let local=filter(\r. norm(sub(r.pos,shipPos))<0.1,rows);
- let fields=[kv("target",ja(flatMap(\r. map(planetView,filter(\p. p.prov!=PSynthesised,system(seed,r,ps))),targetRows))),
- kv("system",ja(flatMap(\r. map(planetView,system(seed,r,ps)),local)))];
+ let fields=[kv("target",ja(flatMap(\r. map(planetView,filter(\p. p.prov!=PSynthesised,systemAtHost(seed,r,idx))),targetRows))),
+ kv("system",ja(flatMap(\r. map(planetView,systemAtHost(seed,r,idx)),local)))];
  encode(jo((if full then [kv("meta",jo([kv("model",js("worlds-1")),kv("baseline",js("baseline-2026.11")),kv("data",js("exoplanets-2026.11"))])),
- kv("hosts",ja(map(\r. hostView(seed,r,ps),hosts)))] else [])++fields))
+ kv("hosts",ja(map(\r. hostViewIdx(seed,r,idx),hosts)))] else [])++fields))
 }

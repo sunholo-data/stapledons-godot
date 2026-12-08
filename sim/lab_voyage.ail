@@ -1,0 +1,544 @@
+module stapledons/sim/lab_voyage
+
+-- R3-UNIVERSE-LAB UL4b + UL4c (design r3/universe-lab.md, "One model, two uses"; OQ5):
+-- multi-stop relativistic voyages driven exclusively by the game's own detector
+-- (sim/evidence.observeAtStop with sim/data/detect.shipSuite) over the unified world-source
+-- (sim/lab_source) and pure captain strategies (sim/lab_strategy).
+--
+-- Pure and strict-VM clean. Never imports sim/calibrate or Detect.response.
+import ./evidence (Target, Observation, Quantity, QPlanet, QOxygen, QOxygenMethane, QRedEdge, QLeakage,
+  Level, Strong, observeAtStop, detections, ledgerText)
+import ./data/detect (Suite, shipSuite)
+import ./lab_source (WorldSource, ResolvedUniverse, provenanceOf, farFieldTechPool, queryStopTargets,
+  findTargetByWorld, resolveUniverse)
+import ./lab_strategy (LeadKind, LeadTechno, LeadRemnant, LeadBio, LeadPlanet, Lead, Strategy,
+  LegCost, VoyageBudget, PlanChoice, Visit, ReturnHome, StayAndEnd,
+  originPos, initialBudget, chooseNextLead, clampStay, kindPriority, leadKindName, adaptStrategy)
+import ./lab_scenario (Scenario, SignatureClass, Beacon, Structure)
+import ./reach (imagingRadiusLy, radioRadiusLy)
+import pkg/sunholo/worlds/dial (Dial, Params)
+import pkg/sunholo/worlds/history (PlanetState, Sterile, Microbial, Complex, PreTech, Technological,
+  Remnant, Transcended, Ecocide, stateAt)
+import pkg/sunholo/observe/lightcone (seenAt)
+import pkg/sunholo/observe/constants (snrHint, snrStrong)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import std/list (map, filter, foldl, flatMap, any, length, sortBy, reverse)
+import std/map (fromList, lookup, insert, member, empty as emptyMap, values)
+import std/option (Option, Some, None, getOrElse)
+import std/math (intToFloat, floatToInt)
+import std/string (compare)
+import std/json (Json, jo, kv, js, jnum, jint, jb, ja, jn, getString, getNumber, getBool, getArray, get)
+
+-- ------------------------------------------------------------ state classification (OQ5)
+export pure func stateName(s: PlanetState) -> string =
+  match s {
+    Sterile => "sterile",
+    Microbial => "microbial",
+    Complex => "complex",
+    PreTech => "pretech",
+    Technological => "technological",
+    Remnant => "remnant",
+    Transcended => "transcended",
+    Ecocide => "ecocide"
+  }
+
+export pure func isBiosphere(s: PlanetState) -> bool =
+  s == Microbial || s == Complex || s == PreTech || s == Technological || s == Remnant
+
+export pure func isEndedState(s: PlanetState) -> bool =
+  s == Remnant || s == Ecocide || s == Transcended
+
+-- ------------------------------------------------------------ records -> Leads (never reads History)
+pure func isBioQty(q: Quantity) -> bool =
+  q == QOxygen || q == QOxygenMethane || q == QRedEdge
+
+pure func leadKindOf(q: Quantity) -> LeadKind =
+  match q {
+    QLeakage => LeadTechno,
+    QOxygen => LeadBio,
+    QOxygenMethane => LeadBio,
+    QRedEdge => LeadBio,
+    QPlanet => LeadPlanet
+  }
+
+pure func mergeLeadPair(cur: Lead, cand: Lead) -> Lead {
+  let pickKind = if kindPriority(cand.kind) > kindPriority(cur.kind) then cand.kind else cur.kind;
+  let pickSnr = if cand.snr > cur.snr then cand.snr else cur.snr;
+  let pickLightAge = if cand.lightAgeYr < cur.lightAgeYr then cand.lightAgeYr else cur.lightAgeYr;
+  { cur | kind: pickKind, strength: pickSnr, snr: pickSnr, strong: pickSnr >= snrStrong(), lightAgeYr: pickLightAge }
+}
+
+pure func mergeLeadsMap(m: Map[string, Lead], ls: [Lead]) -> Map[string, Lead] =
+  foldl(\acc cand.
+    match lookup(acc, cand.world) {
+      None => insert(acc, cand.world, cand),
+      Some(cur) => insert(acc, cand.world, mergeLeadPair(cur, cand))
+    }, m, ls)
+
+-- Build pure Lead records from passive Observation records (never reads Target.history).
+-- Uses Map for O(N log N) scaling across full 5,685+ star registries.
+export pure func observationsToLeads(obsPos: Vec3, timeYr: float, ts: [Target], rs: [Observation], quietMinds: bool) -> [Lead] {
+  let posMap = fromList(map(\t. (t.world, t.pos), ts));
+  let dets = filter(\o. o.detected && (not quietMinds || o.quantity != QLeakage), rs);
+  let raw = flatMap(\o.
+    match lookup(posMap, o.world) {
+      None => [],
+      Some(p) => {
+        let d = norm(sub(p, obsPos));
+        let age = timeYr - o.lastLightYear;
+        [{
+          world: o.world, host: o.host, pos: p,
+          kind: leadKindOf(o.quantity),
+          strength: o.snr, snr: o.snr, strong: o.level == Strong,
+          distanceLy: d, lightAgeYr: if age < 0.0 then 0.0 else age
+        }]
+      }
+    }, dets);
+  sortBy(\a b. compare(a.world, b.world), values(mergeLeadsMap(emptyMap(), raw)))
+}
+
+-- ------------------------------------------------------------ one stop observation (make lab-agree seam)
+export type StopScan = {
+  targets: [Target],
+  records: [Observation]
+}
+
+-- Direct single-stop observation through the game's own detector (evidence.observeAtStop).
+-- `make lab-agree` compares records from this exact call against direct observeAtStop byte-for-byte.
+export pure func observeStop(
+  suite: Suite,
+  src: WorldSource,
+  seed: int,
+  p: Params,
+  dialOpt: Option[Dial],
+  obsPos: Vec3,
+  timeYr: float,
+  farRadiusLy: float,
+  farPool: [Target]
+) -> StopScan {
+  let ts = queryStopTargets(src, seed, p, dialOpt, obsPos, imagingRadiusLy(), radioRadiusLy(), farRadiusLy, farPool);
+  let rs = observeAtStop(suite, suite.stopLookS, ts, obsPos, timeYr);
+  { targets: ts, records: rs }
+}
+
+-- ------------------------------------------------------------ voyage journal & result types
+export type StopLog = {
+  stopIndex: int,
+  world: string,
+  host: string,
+  distanceLy: float,
+  legShipYr: float,
+  legEarthYr: float,
+  heardKind: string,
+  heardSnr: float,
+  emittedState: string,
+  arrivalState: string,
+  lateContact: bool,
+  shipTimeYr: float,
+  earthTimeYr: float
+}
+
+export type VoyageResult = {
+  seed: int,
+  scenarioId: string,
+  strategyId: string,
+  drawIndex: int,
+  luckDex: float,
+  arrivals: int,
+  returnedHome: bool,
+  bioDetectedTrue: int,
+  bioDetectedFalse: int,
+  signalsDetected: int,
+  signalsEndedAtEmission: int,
+  livingContacts: int,
+  lateContacts: int,
+  remnantsCollapse: int,
+  remnantsEcocide: int,
+  remnantsTranscended: int,
+  biospheresVisited: int,
+  shipYears: float,
+  earthYears: float,
+  maxReachLy: float,
+  firstContactShipYr: Option[float],
+  firstContactEarthYr: Option[float],
+  provisional: bool,
+  usedReach326: bool,
+  sourceLabel: string,
+  stops: [StopLog]
+}
+
+-- ------------------------------------------------------------ post-hoc detection accounting (report only)
+pure func uniqueStrs(xs: [string]) -> [string] =
+  foldl(\acc s. if any(\x. x == s, acc) then acc else s :: acc, [], xs)
+
+pure func addUnique(acc: [string], xs: [string]) -> [string] =
+  foldl(\a s. if any(\x. x == s, a) then a else s :: a, acc, xs)
+
+pure func bioWorldsFromScan(tMap: Map[string, Target], rs: [Observation]) -> ([string], [string]) {
+  let bioObs = filter(\o. o.detected && isBioQty(o.quantity), rs);
+  let wIds = uniqueStrs(map(\o. o.world, bioObs));
+  let timeMap = fromList(map(\o. (o.world, o.lastLightYear), bioObs));
+  foldl(\pair w.
+    match pair {
+      (trues, falses) =>
+        match lookup(tMap, w) {
+          None => pair,
+          Some(t) => {
+            let obsTime = getOrElse(lookup(timeMap, w), 0.0);
+            let st = stateAt(t.history, obsTime);
+            if isBiosphere(st) then (w :: trues, falses) else (trues, w :: falses)
+          }
+        }
+    }, ([], []), wIds)
+}
+
+pure func signalWorldsFromScan(tMap: Map[string, Target], rs: [Observation], quietMinds: bool) -> ([string], [string]) =
+  if quietMinds then ([], [])
+  else {
+    let sigObs = filter(\o. o.detected && o.quantity == QLeakage, rs);
+    let wIds = uniqueStrs(map(\o. o.world, sigObs));
+    let timeMap = fromList(map(\o. (o.world, o.lastLightYear), sigObs));
+    foldl(\pair w.
+      match pair {
+        (heard, endedNow) =>
+          match lookup(tMap, w) {
+            None => pair,
+            Some(t) => {
+              let obsTime = getOrElse(lookup(timeMap, w), 0.0);
+              let emittedSt = stateAt(t.history, obsTime);
+              (w :: heard, if emittedSt != Technological then w :: endedNow else endedNow)
+            }
+          }
+      }, ([], []), wIds)
+  }
+
+-- ------------------------------------------------------------ multi-stop voyage state machine
+type Acc = {
+  budget: VoyageBudget,
+  knownLeadsMap: Map[string, Lead],
+  knownTargetsMap: Map[string, Target],
+  visited: [string],
+  bioTrueIds: [string],
+  bioFalseIds: [string],
+  sigIds: [string],
+  sigEndedAtNowIds: [string],
+  arrivals: int,
+  returnedHome: bool,
+  livingContacts: int,
+  lateContacts: int,
+  remnantsCollapse: int,
+  remnantsEcocide: int,
+  remnantsTranscended: int,
+  biospheresVisited: int,
+  maxReachLy: float,
+  firstContactShipYr: Option[float],
+  firstContactEarthYr: Option[float],
+  stopsRev: [StopLog]
+}
+
+pure func maxf(a: float, b: float) -> float = if a > b then a else b
+
+pure func stepVoyage(
+  suite: Suite,
+  src: WorldSource,
+  seed: int,
+  p: Params,
+  dialOpt: Option[Dial],
+  strat: Strategy,
+  quietMinds: bool,
+  farPool: [Target],
+  maxStops: int,
+  acc: Acc
+) -> Acc =
+  if maxStops <= 0 then acc
+  else {
+    let scan = observeStop(suite, src, seed, p, dialOpt, acc.budget.pos, acc.budget.earthTimeYr, radioRadiusLy(), farPool);
+    let newLeads = observationsToLeads(acc.budget.pos, acc.budget.earthTimeYr, scan.targets, scan.records, quietMinds);
+    let knownLeadsMap = mergeLeadsMap(acc.knownLeadsMap, newLeads);
+    let newLeadSet = fromList(map(\l. (l.world, true), newLeads));
+    let detectedTargets = filter(\t. member(newLeadSet, t.world), scan.targets);
+    let knownTargetsMap = foldl(\m t. insert(m, t.world, t), acc.knownTargetsMap, detectedTargets);
+    let bioPair = bioWorldsFromScan(knownTargetsMap, scan.records);
+    let sigPair = signalWorldsFromScan(knownTargetsMap, scan.records, quietMinds);
+    let bioTrueIds = match bioPair { (tr, _) => addUnique(acc.bioTrueIds, tr) };
+    let bioFalseIds = match bioPair { (_, fa) => addUnique(acc.bioFalseIds, fa) };
+    let sigIds = match sigPair { (sg, _) => addUnique(acc.sigIds, sg) };
+    -- Also track signals whose source already died in the light-travel gap before we even left
+    let sigEndedNow = foldl(\es w.
+      match lookup(knownTargetsMap, w) {
+        None => es,
+        Some(t) =>
+          if stateAt(t.history, acc.budget.earthTimeYr) != Technological && not any(\x. x == w, es)
+          then w :: es else es
+      }, acc.sigEndedAtNowIds, sigIds);
+    let accScanned = {
+      acc |
+      knownLeadsMap: knownLeadsMap,
+      knownTargetsMap: knownTargetsMap,
+      bioTrueIds: bioTrueIds,
+      bioFalseIds: bioFalseIds,
+      sigIds: sigIds,
+      sigEndedAtNowIds: sigEndedNow
+    };
+    let knownLeads = values(knownLeadsMap);
+    match chooseNextLead(strat, accScanned.budget, knownLeads, accScanned.visited) {
+      StayAndEnd => accScanned,
+      ReturnHome(ret) => {
+        let bHome = {
+          accScanned.budget |
+          pos: originPos(),
+          shipTimeYr: accScanned.budget.shipTimeYr + ret.shipYears,
+          earthTimeYr: accScanned.budget.earthTimeYr + ret.earthYears
+        };
+        { accScanned | budget: bHome, returnedHome: true }
+      },
+      Visit(lead, leg) => {
+        let tArr = accScanned.budget.earthTimeYr + leg.earthYears;
+        let tauArr = accScanned.budget.shipTimeYr + leg.shipYears;
+        let tEm = seenAt(accScanned.budget.earthTimeYr, accScanned.budget.pos, lead.pos);
+        let targetOpt = lookup(knownTargetsMap, lead.world);
+        let emittedSt = match targetOpt { Some(t) => stateAt(t.history, tEm), None => Sterile };
+        let arrivalSt = match targetOpt { Some(t) => stateAt(t.history, tArr), None => Sterile };
+        let isLivingContact = arrivalSt == Technological;
+        -- Late contact: world was Technological when its light left (or signal was heard),
+        -- but had ended by the time the ship arrived!
+        let isLateContact = (emittedSt == Technological || lead.kind == LeadTechno) && arrivalSt != Technological;
+        let logEntry = {
+          stopIndex: accScanned.arrivals + 1,
+          world: lead.world,
+          host: lead.host,
+          distanceLy: leg.distanceLy,
+          legShipYr: leg.shipYears,
+          legEarthYr: leg.earthYears,
+          heardKind: leadKindName(lead.kind),
+          heardSnr: lead.snr,
+          emittedState: stateName(emittedSt),
+          arrivalState: stateName(arrivalSt),
+          lateContact: isLateContact,
+          shipTimeYr: tauArr,
+          earthTimeYr: tArr
+        };
+        let bArr = { accScanned.budget | pos: lead.pos, shipTimeYr: tauArr, earthTimeYr: tArr };
+        let stay = clampStay(strat, bArr);
+        let bAfterStay = { bArr | shipTimeYr: bArr.shipTimeYr + stay, earthTimeYr: bArr.earthTimeYr + stay };
+        let firstShip = match accScanned.firstContactShipYr {
+          Some(x) => Some(x),
+          None => if isLivingContact then Some(tauArr) else None
+        };
+        let firstEarth = match accScanned.firstContactEarthYr {
+          Some(x) => Some(x),
+          None => if isLivingContact then Some(tArr) else None
+        };
+        let nextAcc = {
+          accScanned |
+          budget: bAfterStay,
+          visited: lead.world :: accScanned.visited,
+          arrivals: accScanned.arrivals + 1,
+          livingContacts: accScanned.livingContacts + (if isLivingContact then 1 else 0),
+          lateContacts: accScanned.lateContacts + (if isLateContact then 1 else 0),
+          remnantsCollapse: accScanned.remnantsCollapse + (if arrivalSt == Remnant then 1 else 0),
+          remnantsEcocide: accScanned.remnantsEcocide + (if arrivalSt == Ecocide then 1 else 0),
+          remnantsTranscended: accScanned.remnantsTranscended + (if arrivalSt == Transcended then 1 else 0),
+          biospheresVisited: accScanned.biospheresVisited + (if isBiosphere(arrivalSt) then 1 else 0),
+          maxReachLy: maxf(accScanned.maxReachLy, norm(lead.pos)),
+          firstContactShipYr: firstShip,
+          firstContactEarthYr: firstEarth,
+          stopsRev: logEntry :: accScanned.stopsRev
+        };
+        stepVoyage(suite, src, seed, p, dialOpt, strat, quietMinds, farPool, maxStops - 1, nextAcc)
+      }
+    }
+  }
+
+-- Fly a complete relativistic voyage for (seed, scenarioId, resolvedUniverse, strategy).
+export pure func flyVoyageWithParams(
+  suite: Suite,
+  src: WorldSource,
+  seed: int,
+  scenarioId: string,
+  univ: ResolvedUniverse,
+  strat: Strategy,
+  quietMinds: bool,
+  maxStops: int
+) -> VoyageResult
+  requires { maxStops >= 1 }
+  ensures { result.shipYears >= 0.0 && result.earthYears >= result.shipYears && result.arrivals >= 0 && result.livingContacts >= 0 && result.lateContacts >= 0 }
+{
+  let prov = provenanceOf(src);
+  let farPool = farFieldTechPool(src, seed, univ.params, strat.rangeLy);
+  let initAcc = {
+    budget: initialBudget(strat),
+    knownLeadsMap: emptyMap(),
+    knownTargetsMap: emptyMap(),
+    visited: [],
+    bioTrueIds: [],
+    bioFalseIds: [],
+    sigIds: [],
+    sigEndedAtNowIds: [],
+    arrivals: 0,
+    returnedHome: false,
+    livingContacts: 0,
+    lateContacts: 0,
+    remnantsCollapse: 0,
+    remnantsEcocide: 0,
+    remnantsTranscended: 0,
+    biospheresVisited: 0,
+    maxReachLy: 0.0,
+    firstContactShipYr: None,
+    firstContactEarthYr: None,
+    stopsRev: []
+  };
+  let fin = stepVoyage(suite, src, seed, univ.params, univ.dial, strat, quietMinds, farPool, maxStops, initAcc);
+  {
+    seed: seed,
+    scenarioId: scenarioId,
+    strategyId: strat.id,
+    drawIndex: univ.drawIndex,
+    luckDex: univ.luckDexOverMedian,
+    arrivals: fin.arrivals,
+    returnedHome: fin.returnedHome,
+    bioDetectedTrue: length(fin.bioTrueIds),
+    bioDetectedFalse: length(fin.bioFalseIds),
+    signalsDetected: length(fin.sigIds),
+    signalsEndedAtEmission: length(fin.sigEndedAtNowIds),
+    livingContacts: fin.livingContacts,
+    lateContacts: fin.lateContacts,
+    remnantsCollapse: fin.remnantsCollapse,
+    remnantsEcocide: fin.remnantsEcocide,
+    remnantsTranscended: fin.remnantsTranscended,
+    biospheresVisited: fin.biospheresVisited,
+    shipYears: fin.budget.shipTimeYr,
+    earthYears: fin.budget.earthTimeYr,
+    maxReachLy: fin.maxReachLy,
+    firstContactShipYr: fin.firstContactShipYr,
+    firstContactEarthYr: fin.firstContactEarthYr,
+    provisional: prov.provisional,
+    usedReach326: prov.usedReach326,
+    sourceLabel: prov.label,
+    stops: reverse(fin.stopsRev)
+  }
+}
+
+-- Convenience entry for flying one Scenario + Strategy + Seed with shipSuite().
+export pure func flyScenarioVoyage(
+  src: WorldSource,
+  sc: Scenario,
+  baseStrategy: Strategy,
+  seed: int,
+  maxStops: int
+) -> VoyageResult
+  requires { maxStops >= 1 }
+{
+  let univ = resolveUniverse(sc, seed);
+  let strat = adaptStrategy(baseStrategy, sc.settings.earthClockYr, sc.settings.reachLy);
+  flyVoyageWithParams(shipSuite(), src, seed, sc.id, univ, strat, sc.settings.quietMinds, maxStops)
+}
+
+-- ------------------------------------------------------------ JSON encoding & decoding (for shards)
+pure func optNumJson(x: Option[float]) -> Json =
+  match x { Some(v) => jnum(v), None => jn() }
+
+export pure func stopLogJson(s: StopLog) -> Json =
+  jo([
+    kv("stop_index", jint(s.stopIndex)),
+    kv("world", js(s.world)),
+    kv("host", js(s.host)),
+    kv("distance_ly", jnum(s.distanceLy)),
+    kv("leg_ship_yr", jnum(s.legShipYr)),
+    kv("leg_earth_yr", jnum(s.legEarthYr)),
+    kv("heard_kind", js(s.heardKind)),
+    kv("heard_snr", jnum(s.heardSnr)),
+    kv("emitted_state", js(s.emittedState)),
+    kv("arrival_state", js(s.arrivalState)),
+    kv("late_contact", jb(s.lateContact)),
+    kv("ship_time_yr", jnum(s.shipTimeYr)),
+    kv("earth_time_yr", jnum(s.earthTimeYr))
+  ])
+
+export pure func voyageResultJson(r: VoyageResult) -> Json =
+  jo([
+    kv("seed", jint(r.seed)),
+    kv("scenario_id", js(r.scenarioId)),
+    kv("strategy_id", js(r.strategyId)),
+    kv("draw_index", jint(r.drawIndex)),
+    kv("luck_dex", jnum(r.luckDex)),
+    kv("arrivals", jint(r.arrivals)),
+    kv("returned_home", jb(r.returnedHome)),
+    kv("bio_detected_true", jint(r.bioDetectedTrue)),
+    kv("bio_detected_false", jint(r.bioDetectedFalse)),
+    kv("signals_detected", jint(r.signalsDetected)),
+    kv("signals_ended_at_emission", jint(r.signalsEndedAtEmission)),
+    kv("living_contacts", jint(r.livingContacts)),
+    kv("late_contacts", jint(r.lateContacts)),
+    kv("remnants_collapse", jint(r.remnantsCollapse)),
+    kv("remnants_ecocide", jint(r.remnantsEcocide)),
+    kv("remnants_transcended", jint(r.remnantsTranscended)),
+    kv("biospheres_visited", jint(r.biospheresVisited)),
+    kv("ship_years", jnum(r.shipYears)),
+    kv("earth_years", jnum(r.earthYears)),
+    kv("max_reach_ly", jnum(r.maxReachLy)),
+    kv("first_contact_ship_yr", optNumJson(r.firstContactShipYr)),
+    kv("first_contact_earth_yr", optNumJson(r.firstContactEarthYr)),
+    kv("provisional", jb(r.provisional)),
+    kv("used_reach_326", jb(r.usedReach326)),
+    kv("source_label", js(r.sourceLabel)),
+    kv("stops", ja(map(stopLogJson, r.stops)))
+  ])
+
+pure func numField(j: Json, k: string) -> float = getOrElse(getNumber(j, k), 0.0)
+pure func intField(j: Json, k: string) -> int = floatToInt(numField(j, k))
+pure func strField(j: Json, k: string) -> string = getOrElse(getString(j, k), "")
+pure func boolField(j: Json, k: string) -> bool = getOrElse(getBool(j, k), false)
+pure func optNumField(j: Json, k: string) -> Option[float] = getNumber(j, k)
+
+pure func decodeStopLog(j: Json) -> StopLog = {
+  stopIndex: intField(j, "stop_index"),
+  world: strField(j, "world"),
+  host: strField(j, "host"),
+  distanceLy: numField(j, "distance_ly"),
+  legShipYr: numField(j, "leg_ship_yr"),
+  legEarthYr: numField(j, "leg_earth_yr"),
+  heardKind: strField(j, "heard_kind"),
+  heardSnr: numField(j, "heard_snr"),
+  emittedState: strField(j, "emitted_state"),
+  arrivalState: strField(j, "arrival_state"),
+  lateContact: boolField(j, "late_contact"),
+  shipTimeYr: numField(j, "ship_time_yr"),
+  earthTimeYr: numField(j, "earth_time_yr")
+}
+
+export pure func decodeVoyageResult(j: Json) -> Option[VoyageResult] =
+  match (getString(j, "scenario_id"), getString(j, "strategy_id")) {
+    (Some(scId), Some(stId)) => {
+      let stopsRaw = getOrElse(getArray(j, "stops"), []);
+      Some({
+        seed: intField(j, "seed"),
+        scenarioId: scId,
+        strategyId: stId,
+        drawIndex: intField(j, "draw_index"),
+        luckDex: numField(j, "luck_dex"),
+        arrivals: intField(j, "arrivals"),
+        returnedHome: boolField(j, "returned_home"),
+        bioDetectedTrue: intField(j, "bio_detected_true"),
+        bioDetectedFalse: intField(j, "bio_detected_false"),
+        signalsDetected: intField(j, "signals_detected"),
+        signalsEndedAtEmission: intField(j, "signals_ended_at_emission"),
+        livingContacts: intField(j, "living_contacts"),
+        lateContacts: intField(j, "late_contacts"),
+        remnantsCollapse: intField(j, "remnants_collapse"),
+        remnantsEcocide: intField(j, "remnants_ecocide"),
+        remnantsTranscended: intField(j, "remnants_transcended"),
+        biospheresVisited: intField(j, "biospheres_visited"),
+        shipYears: numField(j, "ship_years"),
+        earthYears: numField(j, "earth_years"),
+        maxReachLy: numField(j, "max_reach_ly"),
+        firstContactShipYr: optNumField(j, "first_contact_ship_yr"),
+        firstContactEarthYr: optNumField(j, "first_contact_earth_yr"),
+        provisional: boolField(j, "provisional"),
+        usedReach326: boolField(j, "used_reach_326"),
+        sourceLabel: strField(j, "source_label"),
+        stops: map(decodeStopLog, stopsRaw)
+      })
+    },
+    _ => None
+  }

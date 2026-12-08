@@ -78,11 +78,14 @@ const EARTH_LOG_MINOR := 18
 ## Protocol 2.19 (R3-REASONS RT2b/RT4): `evidence`, the destination finder's observations, posterior
 ## beliefs, arrival predictions, time-first leg costs, belief-weighted offers and ship needs.
 const EVIDENCE_MINOR := 19
+## Protocol 2.20 (R3-REACH RE1c): `reach.meta`, 100 pc measured hosts from the reach registry,
+## star plan-by-id intent & echo, and `beyond_surveyed_medium` / `probable_binary` plan fields.
+const REACH_MINOR := 20
 ## 7al: the protocol minor the game's three sessions ask: the map (main.gd _run_map), the ship
 ## (demos/ship_geometry_demo.gd _create_navigation) and the loading jump's prefetch (ui/loading_jump.gd _work_sim).
 ## A bump the game adopts moves this line; the session-minor guard and the four test comparisons follow it.
 ## Keep it equal to a protocol minor above (the guard checks this).
-const SESSION_MINOR := 19
+const SESSION_MINOR := 20
 const WORK_STATES := ["held", "stand_down_asked", "relief_asked", "concern", "declined", "deferred", "asked", "agreed", "offered", "resting", "working", "done", "stopped", "free"]
 const STOP_KINDS := ["braking", "check_in", "chunk"]
 const CREW_INTENTS := ["crew_offer", "crew_ask", "crew_start", "crew_relief", "crew_cancel", "crew_reply", "crew_policy", "crew_orders", "crew_resume", "crew_stand_down"]
@@ -153,6 +156,8 @@ var crew: Dictionary = {}
 var similar: Dictionary = {}
 ## 2.19: the `evidence` section (candidates, beliefs, offers, ship needs); {} below 2.19.
 var evidence: Dictionary = {}
+## 2.20: the `reach` section (`meta` with tier radii, leaf size, registry sha); {} below 2.20.
+var reach: Dictionary = {}
 var _line_bytes := PackedByteArray()
 ## R1-SHIP-UI record seam (record only; nothing sent changes): with record_sent on, every
 ## send() appends {tick, source, intents} to sent_log. `source` says who originated the
@@ -298,7 +303,8 @@ func new_game(seed: int, scenario: String = "sol", diag: bool = false, params: D
 		msg["archive"] = archive_rows
 	drain() # a heartbeat still in flight answers first; then the new game replaces the world
 	_write(encode(msg))
-	if not _read_state(Time.get_ticks_msec() + 2000, "step_timeout"):
+	var ng_timeout := 10000 if (want_minor >= REACH_MINOR and launch_override.is_empty()) else 2000
+	if not _read_state(Time.get_ticks_msec() + ng_timeout, "step_timeout"):
 		return false
 	if state.get("type") != "state":
 		return _fail("bad_response")
@@ -313,7 +319,8 @@ func new_game(seed: int, scenario: String = "sol", diag: bool = false, params: D
 	crew = {}
 	similar = {}
 	evidence = {}
-	if not _take_system(state["changes"]) or not _take_gr(state["changes"]) or not _take_crew(state["changes"]) or not _take_similar(state["changes"]) or not _take_evidence(state["changes"]):
+	reach = {}
+	if not _take_system(state["changes"]) or not _take_gr(state["changes"]) or not _take_crew(state["changes"]) or not _take_similar(state["changes"]) or not _take_evidence(state["changes"]) or not _take_reach(state["changes"]):
 		return _fail("bad_response")
 	world = state["changes"].duplicate(true)
 	world["tick"] = 0
@@ -480,6 +487,11 @@ static func _run_args(ailang: String, sim_dir: String) -> PackedStringArray:
 		"--caps", "IO", "--entry", "main", sim_dir.path_join(SIM_FILE.get_file())])
 
 
+static func _run_args_reach(ailang: String, sim_dir: String, paths: Dictionary) -> PackedStringArray:
+	return PackedStringArray([ailang, "run", "--quiet", "--bytecode", "--package-dir", sim_dir,
+		"--caps", "IO,FS", "--entry", "mainReach", "--args-json", encode(paths), sim_dir.path_join(SIM_FILE.get_file())])
+
+
 ## Editor / source checkout: ailang from AILANG_BIN or PATH, sim from the repo.
 ## Exported build: the bundled runtime (pinned ailang + package cache + sim),
 ## unpacked once per version into user://, run with its own HOME because
@@ -490,7 +502,14 @@ func _launch_plan() -> Dictionary:
 		if bin == "":
 			push_error("ailang not found; set AILANG_BIN or add it to PATH")
 			return {}
-		var dev_args := _run_args(bin, ProjectSettings.globalize_path("res://" + SIM_FILE.get_base_dir()))
+		var sim_dir := ProjectSettings.globalize_path("res://" + SIM_FILE.get_base_dir())
+		var reach_bin := ProjectSettings.globalize_path("res://data/starmap/reach_100pc.bin")
+		var reach_json := ProjectSettings.globalize_path("res://data/starmap/reach_100pc.json")
+		var stars_json := ProjectSettings.globalize_path("res://data/starmap/stars.json")
+		if want_minor >= REACH_MINOR and FileAccess.file_exists(reach_bin) and FileAccess.file_exists(reach_json):
+			var reach_args := _run_args_reach(bin, sim_dir, {"bin": reach_bin, "sidecar": reach_json, "starsJson": stars_json})
+			return {"bin": reach_args[0], "args": reach_args.slice(1)}
+		var dev_args := _run_args(bin, sim_dir)
 		return {"bin": dev_args[0], "args": dev_args.slice(1)}
 	var root := _unpack_runtime()
 	if root == "":
@@ -727,6 +746,23 @@ func _take_evidence(changes: Dictionary) -> bool:
 	if typeof(changes["evidence"]) != TYPE_DICTIONARY:
 		return false
 	evidence = parse_evidence(changes["evidence"])
+	return true
+
+## 2.20 (R3-REACH RE1c): star plan-by-id intent. The sim resolves float64 position and
+## provenance flags from the 100 pc reach registry or stars.json by catalogue id.
+static func star_plan_by_id(id: String, cruise_phi: float) -> Dictionary:
+	return {"k": "plan", "target": {"kind": "star", "id": id}, "cruise_phi": cruise_phi}
+
+## The `reach` section (2.20, new_game) as sent, deep-copied; {} unless it is a Dictionary.
+static func parse_reach(v: Variant) -> Dictionary:
+	return v.duplicate(true) if typeof(v) == TYPE_DICTIONARY else {}
+
+func _take_reach(changes: Dictionary) -> bool:
+	if not changes.has("reach"):
+		return true
+	if typeof(changes["reach"]) != TYPE_DICTIONARY:
+		return false
+	reach = parse_reach(changes["reach"])
 	return true
 
 ## R2-CREW C6: queue intents for the next tick (after the caller's own, before the relay's).
