@@ -26,7 +26,14 @@ import ./celestial (SystemView, BodyView, solSystem, systemAt, defaultEpochJd)
 import std/json (get, getArray)
 import std/list (length as listLength, filter)
 import std/string (split, concat)
-import ./protocol (relativityPin)
+import ./protocol (relativityPin, reachMinor, newSessionWithReach, newSessionReachError, withReachEvidence)
+import ./reach (ReachRegistry, decodeRegistry, flagDestination, flagRuweFail, flagParallaxFail)
+import ./tools/reach_registry (buildFromInputs, sidecarJson, parseTable1cQuality)
+import ./tools/catalogue (Row as CatRow)
+import ./tools/truth (index as truthIndex)
+import ./tools/companions (Link as CompLink)
+import std/array as Arr
+import std/string (repeat, length as slen)
 
 pure func status(line: string) -> string =
   match decode(line) { Ok(j) => match getString(j, "status") { Some(x) => x, None => "missing" }, Err(_) => "decode_error" }
@@ -711,10 +718,10 @@ pure func similarBeforeArchive(line: string) -> bool = match split(line, ",\"sim
     [raw, _] => match decode(raw) { Ok(j) => j == similarJson(line), Err(_) => false }, _ => false
   }, _ => false
 }
-test "S0.2 negotiation preserves 13..19 and caps 99 at 19 (R3-WORLDS 2.17, R3-COMMS-V2 2.18, R3-REASONS 2.19) and pin" {
-  map(helloMinor, [13, 14, 15, 16, 17, 18, 19, 99]) == [13, 14, 15, 16, 17, 18, 19, 19]
-  && map(\m. (serve(newSession(), helloWant(m))).session.minor, [13, 14, 15, 16, 17, 18, 19, 99]) == [13, 14, 15, 16, 17, 18, 19, 19]
-  && all(\m. (helloFor(m)).relativity == "0.12.0", [13, 14, 15, 16, 99])
+test "S0.2 negotiation preserves 13..20 and caps 99 at 20 (R3-WORLDS 2.17, R3-COMMS-V2 2.18, R3-REASONS 2.19, R3-REACH 2.20) and pin" {
+  map(helloMinor, [13, 14, 15, 16, 17, 18, 19, 20, 99]) == [13, 14, 15, 16, 17, 18, 19, 20, 20]
+  && map(\m. (serve(newSession(), helloWant(m))).session.minor, [13, 14, 15, 16, 17, 18, 19, 20, 99]) == [13, 14, 15, 16, 17, 18, 19, 20, 20]
+  && all(\m. (helloFor(m)).relativity == "0.12.0", [13, 14, 15, 16, 20, 99])
   && relativityPin() == "0.12.0"
 }
 test "2.17 unknown or non-string preset is bad_game; omission keeps the default" {
@@ -735,4 +742,72 @@ test "S0.2 absent at every minor below 14" {
 }
 test "S0.2 raw similar immediately before archive in every scenario" {
   all(\sc. similarBeforeArchive((similarStart(15, sc)).reply), ["sol", "solar_departure", "free_nav", "sgr_a"])
+}
+
+pure func pPadLeft(s: string, w: int) -> string = if slen(s) >= w then s else concat([repeat(" ", w - slen(s)), s])
+pure func pPadRight(s: string, w: int) -> string = if slen(s) >= w then s else concat([s, repeat(" ", w - slen(s))])
+pure func pT1c(id: string, plx: string, eplx: string, g: string, bp: string, rp: string, ruwe: string) -> string {
+  let c1 = concat(["  ", pPadLeft(id, 19), repeat(" ", 47), pPadLeft(plx, 9), " ", pPadLeft(eplx, 7)]);
+  let c2 = concat([c1, repeat(" ", 37), pPadLeft(g, 8), repeat(" ", 11), pPadLeft(bp, 8), repeat(" ", 11), pPadLeft(rp, 8)]);
+  pPadRight(concat([c2, repeat(" ", 19), pPadLeft(ruwe, 7)]), 760)
+}
+pure func pCatRow(id: string, x: float, y: float, z: float, v: float, teff: float, flags: int) -> CatRow =
+  { id: id, x: x, y: y, z: z, teff: teff, v: v, flags: flags }
+pure func pReachFixture() -> Option[ReachRegistry] {
+  let t1c = join("\n", [
+    pT1c("5000000000000000001", "30.000", "0.05000", "9.2000", "9.7000", "8.7000", "1.01"),
+    pT1c("5000000000000000002", "10.000", "0.04000", "11.1000", "11.7000", "10.5000", "2.60"),
+    pT1c("5000000000000000003", "12.000", "2.50000", "16.0000", "17.0000", "15.0000", "1.02")
+  ]);
+  let rows = [
+    pCatRow("5000000000000000001", 20.0, 0.0, 0.0, 9.2, 5400.0, 0),
+    pCatRow("5000000000000000002", 326.0, 0.0, 0.0, 11.1, 4700.0, 0),
+    pCatRow("5000000000000000003", 120.0, 0.0, 0.0, 16.0, 3400.0, 0)
+  ];
+  let noLinks : Array[CompLink] = Arr.empty();
+  match buildFromInputs(parseTable1cQuality(t1c), rows, truthIndex([]), noLinks, []) {
+    Err(_) => None,
+    Ok(built) => match decodeRegistry(built.bin, sidecarJson(built, { table1c: "a", gcns: "b", truth: "c", companions: "d", starsJson: "e" })) {
+      Ok(reg) => Some(reg),
+      Err(_) => None
+    }
+  }
+}
+
+test "2.20 reach.meta on new_game, absent <= 2.19; corrupt registry refuses new_game" {
+  let g19 = (serve((serve(newSession(), helloWant(19))).session, newGame("\"seed\":1,\"scenario\":\"sol\",\"diag\":true"))).reply;
+  let g20 = (serve((serve(newSession(), helloWant(20))).session, newGame("\"seed\":1,\"scenario\":\"sol\",\"diag\":true"))).reply;
+  let bad = (serve((serve(newSessionReachError("sha256 mismatch"), helloWant(20))).session, newGame("\"seed\":1,\"scenario\":\"sol\",\"diag\":true"))).reply;
+  reachMinor() == 20
+  && !contains(g19, "\"reach\":")
+  && contains(g20, "\"reach\":{\"meta\":{\"model\":\"cells-1\",\"leaf_size_ly\":40,")
+  && contains(bad, "\"status\":\"bad_reach_registry\"")
+}
+
+test "2.20 plan-by-id & echo resolve 326 ly targets, beyond_surveyed_medium, probable_binary, refusals; <2.20 rejects" {
+  match pReachFixture() {
+    None => false,
+    Some(reg) => {
+      let s0 = (serve(newSessionWithReach(reg, []), helloWant(20))).session;
+      let g = serve(s0, newGame("\"seed\":1,\"scenario\":\"sol\",\"diag\":true"));
+      let rNear = serve(g.session, "{\"v\":2,\"type\":\"input\",\"tick\":1,\"dtau\":0,\"intents\":[{\"k\":\"plan\",\"target\":{\"kind\":\"star\",\"id\":\"Gaia DR3 5000000000000000001\"},\"cruise_phi\":2.6466524123622457}]}");
+      let rFar = serve(rNear.session, "{\"v\":2,\"type\":\"input\",\"tick\":2,\"dtau\":0,\"intents\":[{\"k\":\"plan\",\"target\":{\"kind\":\"star\",\"id\":\"Gaia DR3 5000000000000000002\"},\"cruise_phi\":2.6466524123622457}]}");
+      let rEcho = serve(rFar.session, "{\"v\":2,\"type\":\"input\",\"tick\":3,\"dtau\":0,\"intents\":[{\"k\":\"echo\",\"target\":{\"kind\":\"star\",\"id\":\"Gaia DR3 5000000000000000002\"},\"cruise_phi\":2.6466524123622457}]}");
+      let rUnk = serve(rEcho.session, "{\"v\":2,\"type\":\"input\",\"tick\":4,\"dtau\":0,\"intents\":[{\"k\":\"plan\",\"target\":{\"kind\":\"star\",\"id\":\"Gaia DR3 42\"},\"cruise_phi\":2.6466524123622457}]}");
+      let rNotDest = serve(rUnk.session, "{\"v\":2,\"type\":\"input\",\"tick\":5,\"dtau\":0,\"intents\":[{\"k\":\"plan\",\"target\":{\"kind\":\"star\",\"id\":\"Gaia DR3 5000000000000000003\"},\"cruise_phi\":2.6466524123622457}]}");
+      let sEv = withReachEvidence(rNotDest.session, ["Gaia DR3 5000000000000000003"]);
+      let rEvOk = serve(sEv, "{\"v\":2,\"type\":\"input\",\"tick\":6,\"dtau\":0,\"intents\":[{\"k\":\"plan\",\"target\":{\"kind\":\"star\",\"id\":\"Gaia DR3 5000000000000000003\"},\"cruise_phi\":2.6466524123622457}]}");
+      let s19 = (serve((serve(newSessionWithReach(reg, []), helloWant(19))).session, newGame("\"seed\":1,\"scenario\":\"sol\",\"diag\":true"))).session;
+      let r19 = serve(s19, "{\"v\":2,\"type\":\"input\",\"tick\":1,\"dtau\":0,\"intents\":[{\"k\":\"plan\",\"target\":{\"kind\":\"star\",\"id\":\"Gaia DR3 5000000000000000001\"},\"cruise_phi\":2.6466524123622457}]}");
+      contains(g.reply, "\"registry_loaded\":true,\"registry_count\":3")
+      && contains(rNear.reply, "\"beyond_surveyed_medium\":false") && contains(rNear.reply, "\"probable_binary\":false")
+      && contains(rFar.reply, "\"beyond_surveyed_medium\":true") && contains(rFar.reply, "\"probable_binary\":true")
+      && contains(rFar.reply, "\"distance\":326")
+      && contains(rEcho.reply, "\"k\":\"echo\"") && contains(rEcho.reply, "Gaia DR3 5000000000000000002") && contains(rEcho.reply, "\"x\":326")
+      && contains(rUnk.reply, "\"reason\":\"unknown_star\"")
+      && contains(rNotDest.reply, "\"reason\":\"not_a_destination\"")
+      && contains(rEvOk.reply, "\"refused\":[]") && contains(rEvOk.reply, "\"beyond_surveyed_medium\":true")
+      && contains(r19.reply, "\"status\":\"bad_intent\"")
+    }
+  }
 }

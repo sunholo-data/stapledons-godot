@@ -14,6 +14,7 @@ import std/option (Option, Some, None)
 import std/string (concat, join, length, substring, startsWith, endsWith, contains, intToStr, split)
 import std/math (floor, floatToInt, intToFloat)
 import std/list (map)
+import std/map (empty as emptyMap, fromList, lookup)
 import pkg/sunholo/relativity/optics (Vec3, norm)
 import pkg/sunholo/relativity/kinematics (betaOf, gammaOf, oneMinusBeta)
 import pkg/sunholo/relativity/hyper (absf)
@@ -48,6 +49,7 @@ import pkg/sunholo/celestial/stellar (solarLogg)
 import ./similar (Ranked, Neighbour, similarWorlds, excluded)
 import ./protocol_worlds (encodeWorlds, visiblePlanetIds)
 import ./finder (encodeEvidenceSection)
+import ./reach (ReachRegistry, ReachStar, leafSizeLy, imagingRadiusLy, radioRadiusLy, reachRadiusLy, surveyedMediumRadiusLy, beyondSurveyedMedium, starById, isDestination, isProbableBinary, reachMeasuredHosts)
 import ./worlds_registry (CatalogueRow)
 import ./data/world_hosts (knownHostRows)
 import ./tools/exoplanets (Planet as ObservedWorldPlanet)
@@ -86,7 +88,8 @@ export pure func relativityPinNav() -> string = "0.9.0"
 -- Protocol 2.2 (M4.1): a client that asks for minor >= 2 is answered minor 2 and gets the
 -- `consequence` section and `ship.ism`; every other client sees the 2.1 stream byte for byte.
 export pure func helloFor(want: int) -> HelloMsg =
-  if want >= evidenceMinor() then {helloMsg() | minor: evidenceMinor(), relativity: relativityPin()}
+  if want >= reachMinor() then {helloMsg() | minor: reachMinor(), relativity: relativityPin()}
+  else if want >= evidenceMinor() then {helloMsg() | minor: evidenceMinor(), relativity: relativityPin()}
   else if want >= earthLogMinor() then {helloMsg() | minor: earthLogMinor(), relativity: relativityPin()}
   else if want >= worldsMinor() then {helloMsg() | minor: worldsMinor(), relativity: relativityPin()}
   else if want >= earthMinor() then {helloMsg() | minor: earthMinor(), relativity: relativityPin()}
@@ -208,6 +211,41 @@ export pure func earthLogMinor() -> int = worldsMinor() + 1
 -- arrival predictions, time-first leg costs, belief-weighted offers, ship needs, and raw records).
 -- Never in a black hole's scenario, never below minor 19; sessions at <= 2.18 are byte-identical.
 export pure func evidenceMinor() -> int = earthLogMinor() + 1
+-- Protocol 2.20 (R3-REACH RE1c): `reach.meta` in new_game, 100 pc measured hosts derived from
+-- ReachRegistry + exoplanet table, star plan-by-id intent & echo, and `beyond_surveyed_medium`
+-- / `probable_binary` on `journey.plan`. Sessions at <= 2.19 are byte-identical.
+export pure func reachMinor() -> int = evidenceMinor() + 1
+pure func reachMetaObj(s: Session) -> string {
+  let loaded = match s.reachReg { Some(_) => true, None => false };
+  let cnt = match s.reachReg { Some(r) => r.count, None => 0 };
+  let sha = match s.reachReg { Some(r) => r.binSha, None => "" };
+  obj([f("meta", obj([
+    f("model", q("cells-1")),
+    f("leaf_size_ly", num(leafSizeLy())),
+    f("tier_a_radius_ly", num(reachRadiusLy())),
+    f("imaging_radius_ly", num(imagingRadiusLy())),
+    f("radio_radius_ly", num(radioRadiusLy())),
+    f("surveyed_medium_radius_ly", num(surveyedMediumRadiusLy())),
+    f("registry_loaded", bool(loaded)),
+    f("registry_count", intToStr(cnt)),
+    f("registry_sha256", q(sha))
+  ]))])
+}
+pure func reachFull(s: Session, w: World) -> [string] =
+  if s.minor >= reachMinor() && !w.gr.active then [f("reach", reachMetaObj(s))] else []
+pure func planProbableBinary(reg: Option[ReachRegistry], starId: string) -> bool =
+  match reg {
+    None => false,
+    Some(r) => match starById(r, starId) { Some(st) => isProbableBinary(st), None => false }
+  }
+pure func planReachFields(s: Session, w: World) -> [string] =
+  match currentPlan(w) {
+    None => [],
+    Some(pl) => [
+      f("beyond_surveyed_medium", bool(beyondSurveyedMedium(pl.from, pl.target.pos))),
+      f("probable_binary", bool(planProbableBinary(s.reachReg, pl.target.id)))
+    ]
+  }
 pure func evidenceFull(s: Session, w: World) -> [string] =
   if s.minor >= evidenceMinor() && !w.gr.active then [f("evidence", encodeEvidenceSection(w, s.worldsHosts, s.worldsPlanets))] else []
 pure func withEvidence(s: Session, before: World, after: World, x: Extras) -> Extras =
@@ -237,7 +275,7 @@ pure func withEarthLog(s: Session, before: World, after: World, x: Extras) -> Ex
   if s.minor < earthLogMinor() || after.gr.active then x
   else if openKey(before.elog) == openKey(after.elog) then x
   else {x | tail: x.tail ++ [f("earth_log_tail", encodeEarthLogTail(after.elog, after.params.epoch, after.seed))]}
-pure func sessionMinor(want: int) -> int = if want >= evidenceMinor() then evidenceMinor() else if want >= earthLogMinor() then earthLogMinor() else if want >= worldsMinor() then worldsMinor() else if want >= earthMinor() then earthMinor() else if want >= archiveMinor() then archiveMinor() else if want >= similarMinor() then similarMinor() else if want >= surfaceMinor() then surfaceMinor() else if want >= homeTiersMinor() then homeTiersMinor() else if want >= consoleMinor() then consoleMinor() else if want >= interludeMinor() then interludeMinor() else if want >= crewMinor() then crewMinor() else if want >= ismMinor() then ismMinor() else if want >= stopsMinor() then stopsMinor() else if want >= grMinor() then grMinor() else if want >= departureMinor() then departureMinor() else if want >= navMinor() then navMinor() else if want >= systemMinor() then systemMinor() else if want >= 2 then 2 else want
+pure func sessionMinor(want: int) -> int = if want >= reachMinor() then reachMinor() else if want >= evidenceMinor() then evidenceMinor() else if want >= earthLogMinor() then earthLogMinor() else if want >= worldsMinor() then worldsMinor() else if want >= earthMinor() then earthMinor() else if want >= archiveMinor() then archiveMinor() else if want >= similarMinor() then similarMinor() else if want >= surfaceMinor() then surfaceMinor() else if want >= homeTiersMinor() then homeTiersMinor() else if want >= consoleMinor() then consoleMinor() else if want >= interludeMinor() then interludeMinor() else if want >= crewMinor() then crewMinor() else if want >= ismMinor() then ismMinor() else if want >= stopsMinor() then stopsMinor() else if want >= grMinor() then grMinor() else if want >= departureMinor() then departureMinor() else if want >= navMinor() then navMinor() else if want >= systemMinor() then systemMinor() else if want >= 2 then 2 else want
 
 -- ------------------------------------------------------------ writing
 pure func trimZeros(s: string) -> string = if endsWith(s, "0") then trimZeros(substring(s, 0, length(s) - 1)) else s
@@ -367,9 +405,16 @@ pure func encodeJourneyDepartureM(minor: int, w: World) -> string {
     ++ (if minor >= ismMinor() then planIsmFields(w) else []);
   obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields(v) ++ extra), j.plan))
 }
+pure func encodeJourneyDepartureS(s: Session, w: World) -> string {
+  let j = journeyView(w);
+  let extra = (match navOf(w) { Some(n) => navFields(n), None => [] }) ++ opt("departure", vec, departureOf(w)) ++ opt("heading", vec, journeyHeadingOf(w))
+    ++ (if s.minor >= ismMinor() then planIsmFields(w) else [])
+    ++ (if s.minor >= reachMinor() then planReachFields(s, w) else []);
+  obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields(v) ++ extra), j.plan))
+}
 pure func withDeparture(s: Session, before: World, after: World, x: Extras) -> Extras =
   if s.minor < departureMinor() then x
-  else { let ja = encodeJourneyDepartureM(s.minor, after); {x | journey: if encodeJourneyDepartureM(s.minor, before) == ja then None else Some(ja)} }
+  else { let ja = encodeJourneyDepartureS(s, after); {x | journey: if encodeJourneyDepartureS(s, before) == ja then None else Some(ja)} }
 -- Events: {k} plus the echo's plan fields, a phase crossing {from, to, tau}
 -- the arrival residuals {residual_x, residual_t, residual_phi} or a draw
 -- {stream, n, value} (value: the top 53 bits, an exact JSON integer).
@@ -890,10 +935,16 @@ export pure func decodeHello(line: string) -> Result[HelloMsg, string] =
 -- (including a new_game that fails scenario validation) change nothing;
 -- refused intents are listed and the tick proceeds.
 -- minor: the negotiated protocol minor (2 turns on the consequence section and ship.ism).
-export type Session = { hello: bool, minor: int, game: Option[World], worldsPlanets: [ObservedWorldPlanet], worldsHosts: [CatalogueRow] }
+export type Session = { hello: bool, minor: int, game: Option[World], worldsPlanets: [ObservedWorldPlanet], worldsHosts: [CatalogueRow], reachReg: Option[ReachRegistry], reachNav: Map[string, ReachStar], reachEvidence: Map[string, bool], reachErr: Option[string] }
 export type Served = { session: Session, reply: string }
 
-export pure func newSession() -> Session = { hello: false, minor: 0, game: None, worldsPlanets: [], worldsHosts: [] }
+export pure func newSession() -> Session = { hello: false, minor: 0, game: None, worldsPlanets: [], worldsHosts: [], reachReg: None, reachNav: emptyMap(), reachEvidence: emptyMap(), reachErr: None }
+export pure func newSessionWithReach(reg: ReachRegistry, navStars: [ReachStar]) -> Session =
+  { newSession() | reachReg: Some(reg), reachNav: fromList(map(\st. (st.id, st), navStars)) }
+export pure func newSessionReachError(err: string) -> Session =
+  { newSession() | reachErr: Some(err) }
+export pure func withReachEvidence(s: Session, ids: [string]) -> Session =
+  { s | reachEvidence: fromList(map(\id. (id, true), ids)) }
 pure func clockOf(p: Params, s: Ship) -> Clock = { tau: s.motion.tau, t: s.motion.t, year: p.epoch + s.motion.t, age: p.startAge + s.motion.tau }
 pure func shipOf(s: Ship) -> ShipView {
   let phi = s.motion.phi;
@@ -1005,11 +1056,122 @@ pure func tickExtras(s:Session,w:World,next:World) -> Extras {
  xw
 }
 
+pure func isStarByIdTarget(j: Json) -> bool =
+  match get(j, "target") {
+    Some(t) =>
+      getString(t, "kind") == Some("star")
+      || (has(t, "id") && !has(t, "pos") && !has(t, "index") && getString(t, "kind") != Some("body")),
+    None => false
+  }
+pure func isStarByIdIntent(j: Json) -> bool =
+  match getString(j, "k") {
+    Some(k) => (k == "plan" || k == "echo") && isStarByIdTarget(j),
+    None => false
+  }
+pure func anyStarById(xs: [Json]) -> bool =
+  match xs { [] => false, x :: r => isStarByIdIntent(x) || anyStarById(r) }
+pure func resolveReachStar(s: Session, id: string) -> Result[ReachStar, string] =
+  match lookup(s.reachNav, id) {
+    Some(nav) => Ok(nav),
+    None => match s.reachReg {
+      None => Err("unknown_star"),
+      Some(reg) => match starById(reg, id) {
+        None => Err("unknown_star"),
+        Some(st) => if isDestination(st) || (match lookup(s.reachEvidence, id) { Some(_) => true, None => false }) then Ok(st) else Err("not_a_destination")
+      }
+    }
+  }
+pure func starInfoFromReach(st: ReachStar) -> Option[StarInfo] =
+  if st.v < 99.0 && st.teff > 0.0 then Some({ name: st.id, v: st.v, teff: st.teff }) else None
+type IndexedIntents = { kept: [(int, Intent)], refused: [Refusal] }
+pure func resolveIntentsAt(s: Session, w: World, xs: [Json], idx: int, kept: [(int, Intent)], refused: [Refusal]) -> Result[IndexedIntents, string] =
+  match xs {
+    [] => Ok({ kept: kept, refused: refused }),
+    x :: r =>
+      if isStarByIdIntent(x) then {
+        let k = match getString(x, "k") { Some(v) => v, None => "" };
+        match get(x, "target") {
+          None => Err("bad_intent"),
+          Some(t) => match (getString(t, "id"), numF(x, "cruise_phi"), if has(x, "flip_g") then bind(req(numF(x, "flip_g"), "bad_intent"), \g. Ok(Some(g))) else Ok(None)) {
+            (Some(id), Some(phi), Ok(flip)) =>
+              if k == "plan" && (journeyView(w)).state == "committed" then
+                resolveIntentsAt(s, w, r, idx + 1, kept, refused ++ [{ i: idx, reason: "committed" }])
+              else match resolveReachStar(s, id) {
+                Err(why) => resolveIntentsAt(s, w, r, idx + 1, kept, refused ++ [{ i: idx, reason: why }]),
+                Ok(st) => {
+                  let reqObj = { target: { index: 0, id: st.id, pos: st.pos }, cruisePhi: phi, flipG: flip, star: starInfoFromReach(st) };
+                  let intent = if k == "echo" then IEcho(reqObj) else IPlan(reqObj);
+                  resolveIntentsAt(s, w, r, idx + 1, kept ++ [(idx, intent)], refused)
+                }
+              },
+            _ => Err("bad_intent")
+          }
+        }
+      } else match decodeIntent(x) {
+        Err(c) => Err(c),
+        Ok(it) => resolveIntentsAt(s, w, r, idx + 1, kept ++ [(idx, it)], refused)
+      }
+  }
+pure func origIndexAt(kept: [(int, Intent)], pos: int) -> int =
+  match kept {
+    [] => pos,
+    (orig, _) :: r => if pos == 0 then orig else origIndexAt(r, pos - 1)
+  }
+pure func insertRefusal(x: Refusal, xs: [Refusal]) -> [Refusal] =
+  match xs { [] => [x], y :: r => if x.i <= y.i then x :: xs else y :: insertRefusal(x, r) }
+pure func mergeRefusals(a: [Refusal], b: [Refusal]) -> [Refusal] =
+  match a { [] => b, x :: r => mergeRefusals(r, insertRefusal(x, b)) }
+pure func finishTick(s: Session, w: World, next: World, intents: [Intent], events: [Event], refused: [Refusal]) -> Served {
+  let state = { tick: next.tick, status: "ok", clock: changed(encodeClock, clockOf(w.params, w.ship), clockOf(next.params, next.ship)),
+    ship: changed(encodeShip, shipOf(w.ship), shipOf(next.ship)), journey: changed(encodeJourney, journeyView(w), journeyView(next)),
+    ledger: changed(encodeLedger, ledgerOf(w.ledger), ledgerOf(next.ledger)), rng: changed(encodeRng, w.rng, next.rng), params: None,
+    ai: changed(encodeAiView, aiView(w.ai), aiView(next.ai)), events: events, refused: refused, full: false };
+  { session: {s | game: Some(next)}, reply: if s.minor >= 2 then encodeStateX({state | ship: None}, withEvidence(s, w, next, withWeeks(s, intents, next, withCourse(s, w, next, withEarthLog(s, w, next, tickExtras(s,w,next)))))) else encodeState(state) }
+}
+pure func tryServeReachInput(s: Session, w: World, line: string) -> Option[Served] =
+  if s.minor < reachMinor() || !contains(line, "\"target\"") then None
+  else match envelopeOf(line, "") {
+    Err(_) => None,
+    Ok(j) =>
+      if getString(j, "type") != Some("input") then None
+      else match getArray(j, "intents") {
+        None => None,
+        Some(xs) =>
+          if !anyStarById(xs) then None
+          else match (natF(j, "tick"), numF(j, "dtau")) {
+            (None, _) => Some(malformed(s, "bad_tick")),
+            (_, None) => Some(malformed(s, "bad_step")),
+            (Some(tk), Some(dtau)) =>
+              if tk != w.tick + 1 then Some(malformed(s, "bad_tick"))
+              else if !(dtau >= 0.0 && dtau <= 1.0) then Some(malformed(s, "bad_step"))
+              else match resolveIntentsAt(s, w, xs, 0, [], []) {
+                Err(c) => Some(malformed(s, c)),
+                Ok(res) => {
+                  let intents = map(\p. match p { (_, it) => it }, res.kept);
+                  let t = tick(w, { dtau: dtau, intents: intents });
+                  let remapped = map(\rf. { i: origIndexAt(res.kept, rf.i), reason: rf.reason }, t.refused);
+                  Some(finishTick(s, w, t.world, intents, t.events, mergeRefusals(res.refused, remapped)))
+                }
+              }
+          }
+      }
+  }
+
 export pure func serve(s: Session, line: string) -> Served =
+  match (if s.hello then match s.game { Some(w) => tryServeReachInput(s, w, line), None => None } else None) {
+    Some(served) => served,
+    None =>
   match decodeInput(line) {
     Err(c) => malformed(s, c),
     Ok(m) => match m {
-      GHello(h) => { session: {s | hello: true, minor: sessionMinor(h.minor), worldsPlanets: if sessionMinor(h.minor)>=worldsMinor() then (match s.worldsPlanets {[]=>measuredWorldPlanets(),ps=>ps}) else s.worldsPlanets, worldsHosts: if sessionMinor(h.minor)>=worldsMinor() then (match s.worldsHosts {[]=>knownHostRows(),rs=>rs}) else s.worldsHosts}, reply: encodeHello(helloFor(h.minor)) },
+      GHello(h) => {
+        let mi = sessionMinor(h.minor);
+        let ps = if mi >= worldsMinor() then (match s.worldsPlanets {[]=>measuredWorldPlanets(),xs=>xs}) else s.worldsPlanets;
+        let hs = if mi >= reachMinor() then (match s.reachReg { Some(reg) => reachMeasuredHosts(reg, knownHostRows(), ps), None => knownHostRows() })
+          else if mi >= worldsMinor() then (match s.worldsHosts {[]=>knownHostRows(),rs=>rs})
+          else s.worldsHosts;
+        { session: {s | hello: true, minor: mi, worldsPlanets: ps, worldsHosts: hs}, reply: encodeHello(helloFor(h.minor)) }
+      },
       GQuit => { session: s, reply: "" },
       GNewGame(g) => if !s.hello then malformed(s, "no_hello") else if g.scenario == "solar_departure" && s.minor < departureMinor() then malformed(s, "bad_game")
         else if g.scenario == "free_nav" && s.minor < stopsMinor() then malformed(s, "bad_game")
@@ -1017,7 +1179,8 @@ export pure func serve(s: Session, line: string) -> Served =
         else if g.scenario != "sgr_a" && hasBh(g.params) then malformed(s, "bad_params")
         else if s.minor < ismMinor() && hasIsmModel(g.params) then malformed(s, "bad_params")
         else if s.minor < crewMinor() && g.crew != None then malformed(s, "bad_game")
-        else if s.minor >= worldsMinor() && not validWorldsPreset(line) then malformed(s, "bad_game") else {
+        else if s.minor >= worldsMinor() && not validWorldsPreset(line) then malformed(s, "bad_game")
+        else if s.minor >= reachMinor() && (match s.reachErr { Some(_) => true, None => false }) then malformed(s, "bad_reach_registry") else {
         let p = applyAll(if s.minor >= ismMinor() && g.scenario != "sgr_a" then {defaultParams() | ismModel: 1.0} else defaultParams(), flatParams(g.params));
         match scenarioError(p) {
           Some(c) => malformed(s, c),
@@ -1043,7 +1206,7 @@ export pure func serve(s: Session, line: string) -> Served =
               let st = {tick: 0, status: "ok", clock: Some(clockOf(w.params, w.ship)), ship: Some(shipOf(w.ship)),
                 journey: Some(journeyView(w)), ledger: Some(ledgerOf(w.ledger)), rng: Some(w.rng), params: Some(w.params), ai: Some(aiView(w.ai)),
                 events: if w.gr.active then [archiveEvent("bh_enter")] else [], refused: [], full: true};
-              { session: {s | game: Some(w)}, reply: if s.minor >= 2 then encodeStateX({st | ship: None}, { ship: Some(shipSectionM(s.minor, w)), tail: [f("consequence", encodeCq(cqView(w), 0))] ++ systemFull(s, w) ++ crewFull(s, w) ++ cruiseFull(s, w) ++ similarFull(s) ++ archiveFull(s, w) ++ earthFull(s, w) ++ worldsFull(s, w) ++ earthLogFull(s, w) ++ courseFull(s, w) ++ evidenceFull(s, w) ++ (if g.scenario == "solar_departure" then [f("solar_departure", solarTour(w.params))] else []) ++ grFull(s, w), journey: None }) else encodeState(st) }
+              { session: {s | game: Some(w)}, reply: if s.minor >= 2 then encodeStateX({st | ship: None}, { ship: Some(shipSectionM(s.minor, w)), tail: [f("consequence", encodeCq(cqView(w), 0))] ++ systemFull(s, w) ++ crewFull(s, w) ++ cruiseFull(s, w) ++ similarFull(s) ++ archiveFull(s, w) ++ earthFull(s, w) ++ worldsFull(s, w) ++ earthLogFull(s, w) ++ courseFull(s, w) ++ evidenceFull(s, w) ++ reachFull(s, w) ++ (if g.scenario == "solar_departure" then [f("solar_departure", solarTour(w.params))] else []) ++ grFull(s, w), journey: None }) else encodeState(st) }
               }
               }
             }
@@ -1058,13 +1221,9 @@ export pure func serve(s: Session, line: string) -> Served =
           else if s.minor < consoleMinor() && hasCrewEnvelope(i.intents) then malformed(s, "bad_intent")
           else if s.minor < earthLogMinor() && hasWeeksIntent(i.intents) then malformed(s, "bad_intent") else {
           let t = tick(w, {dtau: i.dtau, intents: i.intents});
-          let next = t.world;
-          let state = { tick: next.tick, status: "ok", clock: changed(encodeClock, clockOf(w.params, w.ship), clockOf(next.params, next.ship)),
-            ship: changed(encodeShip, shipOf(w.ship), shipOf(next.ship)), journey: changed(encodeJourney, journeyView(w), journeyView(next)),
-            ledger: changed(encodeLedger, ledgerOf(w.ledger), ledgerOf(next.ledger)), rng: changed(encodeRng, w.rng, next.rng), params: None,
-            ai: changed(encodeAiView, aiView(w.ai), aiView(next.ai)), events: t.events, refused: t.refused, full: false };
-          { session: {s | game: Some(next)}, reply: if s.minor >= 2 then encodeStateX({state | ship: None}, withEvidence(s, w, next, withWeeks(s, i.intents, next, withCourse(s, w, next, withEarthLog(s, w, next, tickExtras(s,w,next)))))) else encodeState(state) }
+          finishTick(s, w, t.world, i.intents, t.events, t.refused)
         }
       }
     }
+  }
   }

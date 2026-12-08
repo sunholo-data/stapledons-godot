@@ -1,0 +1,172 @@
+module stapledons/sim/hindsight_test
+
+-- R3-REASONS RT6 (AC12) tests:
+--   1. Living biosphere confirmed (O2 + CH4 + Red Edge -> Complex life at t_arrive).
+--   2. Desiccated M-dwarf O2 false positive (HostM O2 only -> Sterile at t_arrive).
+--   3. Late contact remnant (radio leakage at t_emit, civilisation ends before t_arrive -> Remnant).
+--   4. AC12: hindsight report's predicted column equals the distribution stored at commit, byte for byte.
+--   5. D-11: resolved offers reflect actual planet state (living -> garden/water, no raw mass; remnant -> weaker engineering).
+--   6. Strict VM == interpreter byte-identical parity (hindsightVm, hindsightProbe).
+
+import ./hindsight (
+  HindsightOutcome, LivingConfirmed, MindsConfirmed, MDwarfO2FalsePositive, LateContactRemnant,
+  UnexpectedLife, SterileConfirmed, SilentRuins,
+  CommitSnapshot, HindsightReport,
+  captureAtCommit, resolveArrival, encodePredictedColumn, encodeHindsight, outcomeKey, stateKey
+)
+import ./evidence (
+  Observation, WorldBelief, Method, Quantity, DirectImaging, Radio, QOxygen, QOxygenMethane, QRedEdge, QLeakage,
+  Hint, Strong, priorOf, beliefOf, falsePositives
+)
+import ./finder (universeOf)
+import ./data/offers (offerRow)
+import ./data/presets (presetOf)
+import pkg/sunholo/worlds/history (History, Sterile, Complex, Technological, Remnant, stateAt)
+import pkg/sunholo/observe/belief (HostClass, HostFGK, HostM)
+import std/option (Some, None)
+import std/list (foldl, filter, map)
+import std/string (concat, join, contains)
+
+pure func mkObs(world: string, host: string, q: Quantity, meth: Method, snr: float, tEmit: float, hc: HostClass) -> Observation = {
+  world: world,
+  host: host,
+  instrument: if meth == Radio then "dish-100m" else "tel-10m",
+  method: meth,
+  quantity: q,
+  detected: true,
+  value: 1.0,
+  snr: snr,
+  level: if snr >= 10.0 then Strong else Hint,
+  lastLightYear: tEmit,
+  falsePositiveNotes: falsePositives(q, hc)
+}
+
+pure func presetStd() -> Preset = presetOf("stapledon")
+pure func priorStd() -> [float] = priorOf(universeOf(presetStd()))
+
+-- Scenario 1: Living biosphere confirmed (24 ly FGK host, O2+CH4 & Red Edge).
+export pure func livingConfirmedReport() -> HindsightReport {
+  let tEmit = 2000.0;
+  let tCommit = 2024.0;
+  let legYr = 28.5;
+  let tArrive = tCommit + legYr;
+  let rs = [
+    mkObs("tau-ceti-e", "HIP 8102", QOxygenMethane, DirectImaging, 12.4, tEmit, HostFGK),
+    mkObs("tau-ceti-e", "HIP 8102", QRedEdge, DirectImaging, 10.8, tEmit, HostFGK)
+  ];
+  let wb = beliefOf(priorStd(), "tau-ceti-e", "HIP 8102", HostFGK, rs);
+  let snap = captureAtCommit("Tau Ceti e", "Oxygen with methane and a surface reflectance edge in reflected light.", wb, presetStd(), tCommit, legYr);
+  let hist : History = { biosphere: Complex, mind: None };
+  resolveArrival(snap, hist, tArrive)
+}
+
+-- Scenario 2: Desiccated M-dwarf O2 false positive (18 ly red dwarf, O2 without CH4 -> Sterile).
+export pure func mdwarfFalsePositiveReport() -> HindsightReport {
+  let tEmit = 2006.0;
+  let tCommit = 2024.0;
+  let legYr = 22.0;
+  let tArrive = tCommit + legYr;
+  let rs = [
+    mkObs("gliese-1061-d", "Gaia DR3 4848140361962951552", QOxygen, DirectImaging, 7.6, tEmit, HostM)
+  ];
+  let wb = beliefOf(priorStd(), "gliese-1061-d", "Gaia DR3 4848140361962951552", HostM, rs);
+  let snap = captureAtCommit("Gliese 1061 d", "Oxygen alone around a red dwarf; water photolysis can mimic it without life.", wb, presetStd(), tCommit, legYr);
+  let hist : History = { biosphere: Sterile, mind: None };
+  resolveArrival(snap, hist, tArrive)
+}
+
+-- Scenario 3: Late contact remnant (148 ly radio leakage left at t_emit while tech active;
+-- civilisation ended during the 148 yr light-travel + 165 yr flight -> Remnant at t_arrive).
+export pure func lateContactRemnantReport() -> HindsightReport {
+  let tEmit = 1876.0;
+  let tCommit = 2024.0;
+  let legYr = 165.0;
+  let tArrive = tCommit + legYr;
+  let rs = [
+    mkObs("reach-148-b", "Gaia DR3 3000000000000000148", QLeakage, Radio, 14.2, tEmit, HostFGK)
+  ];
+  let wb = beliefOf(priorStd(), "reach-148-b", "Gaia DR3 3000000000000000148", HostFGK, rs);
+  let snap = captureAtCommit("Gaia DR3 3000000000000000148 b", "Narrowband radio leakage above the noise floor; no atmosphere resolved.", wb, presetStd(), tCommit, legYr);
+  let hist : History = { biosphere: Complex, mind: Some({ preTechT: -50000.0, techT: -2000.0, endT: 2080.0, ending: Remnant, tracesUntilT: 102080.0 }) };
+  resolveArrival(snap, hist, tArrive)
+}
+
+-- AC12: predicted column at arrival equals commit snapshot's predicted column byte-for-byte.
+pure func checkAc12ByteIdentical() -> bool {
+  let tEmit = 1876.0;
+  let tCommit = 2024.0;
+  let legYr = 165.0;
+  let rs = [mkObs("reach-148-b", "Gaia DR3 3000000000000000148", QLeakage, Radio, 14.2, tEmit, HostFGK)];
+  let wb = beliefOf(priorStd(), "reach-148-b", "Gaia DR3 3000000000000000148", HostFGK, rs);
+  let snap = captureAtCommit("Gaia DR3 3000000000000000148 b", "Radio leakage.", wb, presetStd(), tCommit, legYr);
+  let commitBytes = encodePredictedColumn(snap.predictedAtArrival);
+  let rep = resolveArrival(snap, { biosphere: Complex, mind: Some({ preTechT: -50000.0, techT: -2000.0, endT: 2080.0, ending: Remnant, tracesUntilT: 102080.0 }) }, tCommit + legYr);
+  let arrivalBytes = encodePredictedColumn(rep.predictedAtArrival);
+  commitBytes == arrivalBytes && contains(arrivalBytes, "\"law\":\"exact\"")
+}
+
+pure func checkLivingScenario() -> bool {
+  let r = livingConfirmedReport();
+  let js = encodeHindsight(r);
+  r.outcome == LivingConfirmed &&
+  r.actualState == Complex &&
+  r.resolvedOffer.garden > 0.5 &&
+  r.resolvedOffer.water > 0.3 &&
+  r.resolvedOffer.mass == 0.0 &&
+  r.lightAgeAtCommit == 24.0 &&
+  r.totalStalenessYears == 52.5 &&
+  contains(js, "\"outcome\":\"living_confirmed\"") &&
+  contains(js, "\"state\":\"complex\"")
+}
+
+pure func checkMDwarfFalsePositive() -> bool {
+  let r = mdwarfFalsePositiveReport();
+  let js = encodeHindsight(r);
+  r.outcome == MDwarfO2FalsePositive &&
+  r.actualState == Sterile &&
+  r.resolvedOffer.garden == 0.0 &&
+  r.resolvedOffer.power == 0.0 &&
+  r.resolvedOffer.mind == 0.0 &&
+  contains(js, "\"outcome\":\"o2_false_positive\"") &&
+  contains(js, "water photolysis")
+}
+
+pure func checkLateContactRemnant() -> bool {
+  let r = lateContactRemnantReport();
+  let js = encodeHindsight(r);
+  r.outcome == LateContactRemnant &&
+  r.actualState == Remnant &&
+  r.lightAgeAtCommit == 148.0 &&
+  r.totalStalenessYears == 313.0 &&
+  r.resolvedOffer.power == (offerRow(Remnant)).power &&
+  r.resolvedOffer.power < (offerRow(Technological)).power &&
+  r.resolvedOffer.mind == (offerRow(Remnant)).mind &&
+  contains(js, "\"outcome\":\"late_contact_remnant\"") &&
+  contains(js, "\"state\":\"remnant\"")
+}
+
+test "AC12: hindsight predicted column equals commit distribution byte-for-byte" { checkAc12ByteIdentical() }
+test "RT6: living biosphere confirmed resolves garden/water offers with zero raw mass (D-11)" { checkLivingScenario() }
+test "RT6: desiccated M-dwarf O2 false positive resolves to sterile with abiotic O2 notes" { checkMDwarfFalsePositive() }
+test "RT6: late contact whose civilisation fell silent during flight resolves to remnant" { checkLateContactRemnant() }
+
+pure func failedChecks(checks: [(string, bool)]) -> [string] =
+  map(\c. match c { (n, _) => n }, filter(\c. match c { (_, ok) => !ok }, checks))
+
+export pure func hindsightVm(_: int) -> string =
+  match failedChecks([
+    ("ac12_byte_identical", checkAc12ByteIdentical()),
+    ("living_confirmed", checkLivingScenario()),
+    ("mdwarf_false_positive", checkMDwarfFalsePositive()),
+    ("late_contact_remnant", checkLateContactRemnant())
+  ]) {
+    [] => "hindsight-ok",
+    bad => concat(["hindsight-BAD: ", join(",", bad)])
+  }
+
+export pure func hindsightProbe(_: int) -> string =
+  join("\n", [
+    encodeHindsight(livingConfirmedReport()),
+    encodeHindsight(mdwarfFalsePositiveReport()),
+    encodeHindsight(lateContactRemnantReport())
+  ])

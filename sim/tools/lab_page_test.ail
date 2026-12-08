@@ -1,0 +1,116 @@
+module stapledons/sim/tools/lab_page_test
+
+-- R3-UNIVERSE-LAB UL6c pure tests (strict-VM clean):
+--   1. renderPage generates plain-language prose, strategy table, leg-cost table, DESIGN & PROVISIONAL labels
+--   2. checkPage passes on the generated page
+--   3. 1-digit hand-edit negative control FAILS checkPage immediately (AC13)
+--   4. Unsettled target mutated to "met" FAILS checkPage immediately
+--   5. Strict VM == interpreter parity
+import stapledons/sim/tools/lab_page (renderPage, checkPage)
+import std/result (Ok, Err)
+import std/string (contains, replace)
+import std/json (Json, encode, jo, kv, js, jnum, jint, jb, ja)
+
+pure func mkMetric(v: float) -> Json =
+  jo([kv("n", jint(16)), kv("mean", jnum(v)), kv("spread", jnum(0.5)), kv("se", jnum(0.12)),
+    kv("ci_low", jnum(v - 0.25)), kv("ci_high", jnum(v + 0.25)), kv("median", jnum(v)), kv("p10", jnum(0.0)), kv("p90", jnum(v + 1.0))])
+
+pure func fixtureStrat() -> Json =
+  jo([
+    kv("id", js("ranger")), kv("name", js("Ranger")), kv("range_ly", jnum(3000.0)), kv("earth_clock_yr", jnum(100000.0)),
+    kv("return_to_earth", jb(true)), kv("seed_count", jint(16)), kv("empty_voyage_fraction", jnum(0.125)), kv("returned_home_fraction", jnum(0.875)),
+    kv("metrics", jo([
+      kv("arrivals", mkMetric(5.25)), kv("bio_detected_true", mkMetric(12.5)), kv("bio_detected_false", mkMetric(1.25)),
+      kv("signals_detected", mkMetric(1.5)), kv("living_contacts", mkMetric(1.1)), kv("late_contacts", mkMetric(0.4)),
+      kv("remnants_collapse", mkMetric(0.3)), kv("remnants_ecocide", mkMetric(0.1)), kv("remnants_transcended", mkMetric(0.0)),
+      kv("biospheres_visited", mkMetric(4.2)), kv("ship_years", mkMetric(64.5)), kv("earth_years", mkMetric(8420.0)), kv("max_reach_ly", mkMetric(1450.0))
+    ]))
+  ])
+
+pure func fixtureScenarioBlock() -> Json =
+  jo([
+    kv("id", js("stapledon")), kv("version", jint(1)), kv("digest", js("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")),
+    kv("summary", js("Fixture scenario summary.")), kv("earth_clock_yr", jnum(100000.0)), kv("reach_ly", jnum(3000.0)),
+    kv("departures", ja([jo([kv("name", js("universe_rule")), kv("reason", js("test")), kv("basis", js("DESIGN"))])]))
+  ])
+
+pure func fixtureInputsBlock() -> Json =
+  jo([
+    kv("ailang_version", js("v0.56.1")), kv("mode", js("reach326_full")), kv("seeds", ja([jint(0)])),
+    kv("seed_count", jint(16)), kv("inputs_digest", js("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")),
+    kv("source_provenance", jo([kv("label", js("stars.json-81.5ly+reach-326ly+provisional-far-field"))]))
+  ])
+
+pure func fixtureFlagsBlock() -> Json =
+  jo([
+    kv("provisional", jb(true)), kv("used_reach_326", jb(true)),
+    kv("design_values_in_use", ja([js("radar_share=0.10 (DESIGN)"), js("interim_far_field (PROVISIONAL)")])),
+    kv("unsettled_targets", ja([js("ranger_living_contacts")]))
+  ])
+
+pure func fixtureClosedForm() -> Json =
+  jo([
+    kv("stars_within_reach", jnum(123456.0)), kv("expected_habitable", jnum(24691.0)),
+    kv("expected_living_tech_at_0", jnum(2.4)), kv("expected_remnants_at_0", jnum(0.9)),
+    kv("expected_late_share", jnum(0.05)), kv("luck_dex_over_median", jnum(2.75)), kv("mean_draw_index", jnum(0.0))
+  ])
+
+pure func fixtureTypical() -> Json =
+  jo([
+    kv("seed", jint(3)), kv("arrivals", jint(1)), kv("living_contacts", jint(1)), kv("late_contacts", jint(0)),
+    kv("remnants_collapse", jint(0)), kv("remnants_ecocide", jint(0)), kv("remnants_transcended", jint(0)),
+    kv("ship_years", jnum(22.4)), kv("earth_years", jnum(240.5)), kv("max_reach_ly", jnum(118.2)), kv("returned_home", jb(true)),
+    kv("stops", ja([jo([
+      kv("stop_index", jint(1)), kv("host", js("Gaia DR3 1001")), kv("distance_ly", jnum(118.2)),
+      kv("heard_kind", js("techno")), kv("heard_snr", jnum(14.5)), kv("emitted_state", js("technological")),
+      kv("arrival_state", js("technological")), kv("late_contact", jb(false)), kv("leg_ship_yr", jnum(9.4)), kv("leg_earth_yr", jnum(120.1))
+    ])]))
+  ])
+
+pure func fixtureResultJson() -> string =
+  encode(jo([
+    kv("format", js("lab-result-1")),
+    kv("scenario", fixtureScenarioBlock()),
+    kv("inputs", fixtureInputsBlock()),
+    kv("flags", fixtureFlagsBlock()),
+    kv("closed_form", fixtureClosedForm()),
+    kv("leg_cost_reference", ja([jo([kv("distance_ly", jnum(100.0)), kv("ship_years", jnum(9.12)), kv("earth_years", jnum(101.9)), kv("peak_gamma", jnum(52.4))])])),
+    kv("strategies", ja([fixtureStrat()])),
+    kv("targets", ja([jo([kv("name", js("ranger_living_contacts")), kv("band_lo", jnum(0.5)), kv("band_hi", jnum(4.0)),
+      kv("mean", jnum(1.1)), kv("ci_low", jnum(0.4)), kv("ci_high", jnum(1.8)), kv("verdict", js("unsettled"))])])),
+    kv("typical_voyage", fixtureTypical()),
+    kv("digest", js("cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"))
+  ]))
+
+pure func checkRenderAndBind() -> bool {
+  let raw = fixtureResultJson();
+  match renderPage(raw) {
+    Err(_) => false,
+    Ok(md) => {
+      let okClean = match checkPage(raw, md) { Ok(_) => true, Err(_) => false };
+      -- 1-digit hand-edit negative control: change "64.5" -> "64.6"
+      let edited1 = replace(md, "64.5", "64.6");
+      let failsEdit1 = match checkPage(raw, edited1) { Err(_) => true, Ok(_) => false };
+      -- Unsettled target falsified to "met" negative control
+      let editedVerdict = replace(md, "**unsettled**", "**met**");
+      let failsVerdict = match checkPage(raw, editedVerdict) { Err(_) => true, Ok(_) => false };
+      okClean &&
+      edited1 != md &&
+      failsEdit1 &&
+      editedVerdict != md &&
+      failsVerdict &&
+      contains(md, "PROVISIONAL") &&
+      contains(md, "DESIGN") &&
+      contains(md, "Gaia DR3 1001")
+    }
+  }
+}
+test "page generator binds every number and rejects 1-digit hand-edits and falsified verdicts" { checkRenderAndBind() }
+
+export pure func pageProbe(n: int) -> string =
+  match renderPage(fixtureResultJson()) { Ok(md) => md, Err(e) => "ERR:${e}" }
+
+export pure func pageNotStrict(n: int) -> string = ""
+
+export pure func pageVm(n: int) -> string =
+  if checkRenderAndBind() && pageProbe(0) == pageProbe(1) then "page-ok" else "page-BAD"

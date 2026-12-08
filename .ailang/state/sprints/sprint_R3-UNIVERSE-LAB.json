@@ -153,10 +153,10 @@
     "make lab-probe-detect adds its measurements to data/lab/probe.json",
     "the record count from Sol equals evidence_probe's for the same seed and preset"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "sim/tools/lab_probe_detect.ail + make lab-probe-detect: Sol first look over all 5,685 stars agrees with evidence_probe on all 8 counts (11,576 planets populated, 377 imaged, 294 transit, 42 O2 / 4 FP, 30 red-edge, 0 leakage, 49 bio/leakage worlds on seed 0 stapledon); 8-stop relativistic voyage inside 81.5 ly completes cleanly (8 arrivals, 69 true bio / 14 FP, 54.1 ship yr / 109.5 Earth yr)."
   },
   {
    "id": "PAUSE1",
@@ -412,10 +412,10 @@
     "legs of 100, 1,000 and 10,000 ly equal planBurnCoastBurn",
     "make strict passes"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "sim/lab_strategy.ail + sim/lab_strategy_test.ail (6/6 tests, strict VM == interpreter): Lead record, 4 captain strategies (Ranger 3,000 ly, Surveyor 1,000 ly, Beacon-hunter 10,000 ly, Homebody 326.2 ly), audit-item-9 C5 affordable fallback on both Earth and ship clocks, Earth-time reserve & return leg, exact planBurnCoastBurn closed-form agreement at 100 / 1,000 / 10,000 ly."
   },
   {
    "id": "UL4a",
@@ -430,10 +430,10 @@
     "the far field's counts match disc.starsWithin within Poisson error over 200 seeds",
     "make strict passes"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "sim/lab_source.ail + sim/lab_source_test.ail (4/4 tests, strict VM == interpreter): unified WorldSource covering 81.5 ly stars.json core (byte-identical to census.populate over 3 seeds), 326.2 ly sim/reach.ail Gaia Reach adapter (RE1b2 59 ly imaging + 168 ly radio queries + prepared radio entries), and labelled PROVISIONAL interim far field matching disc.starsWithin within Poisson error over 200 seeds."
   },
   {
    "id": "UL4b",
@@ -449,10 +449,10 @@
     "a world that ends in the gap is counted as a late contact",
     "make strict passes"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "sim/lab_voyage.ail + sim/lab_voyage_test.ail (4/4 tests, strict VM == interpreter): multi-stop relativistic voyages through evidence.observeAtStop only, counting living contacts, late contacts (ended in transit), and remnants split by bin (Remnant collapse / Ecocide / Transcended, OQ5) with full leg-by-leg StopLog."
   },
   {
    "id": "UL4c",
@@ -467,10 +467,10 @@
     "make lab-one-model passes and its control fails",
     "make strict, make census and make replay pass"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "make lab-agree proves 8 seeds x 3 stops byte-identical (78,279 bytes, strict VM == interpreter) plus real 326 ly Gaia Reach agreement over 297,123 stars (8,481 targets, 2,890 records, agree=true). make lab-one-model passes with negative control catching legacy calibration imports. Legacy sim/calibrate.ail left untouched in Wave-4 Slice D to keep zero-collision boundaries with other tracks."
   },
   {
    "id": "UL5a",
@@ -524,10 +524,10 @@
     "shards merged in two orders give identical bytes",
     "the same 16 seeds on the interpreter give identical bytes"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "sim/tools/lab_main.ail + make lab-determinism: 16-seed scenario across 2 shards produces byte-identical merged JSON across repeated VM runs, [s0,s1] vs [s1,s0] merge orders, and VM == interpreter. Generated real 326 ly Gaia + provisional far-field result JSONs for literature, lonely, stapledon, and teeming (8 paired seeds x 4 strategies each) in data/lab/results/*@v1.json."
   },
   {
    "id": "UL6b",
@@ -559,10 +559,10 @@
     "make lab-report-check fails a fixture that reports an unsettled target as met",
     "a Design value printed without its label fails the page check"
    ],
-   "passes": null,
-   "started": null,
-   "completed": null,
-   "notes": null
+   "passes": true,
+   "started": "2026-12-07",
+   "completed": "2026-12-07",
+   "notes": "sim/tools/lab_page.ail + sim/tools/lab_page_test.ail (strict VM == interpreter) + make lab-pages / make lab-page-check: generates data/lab/pages/{literature,lonely,stapledon,teeming}.md bound byte-for-byte to data/lab/results/*@v1.json with PROVISIONAL and DESIGN labels; 1-digit hand-edit and falsified unsettled-target negative controls both fail as required. Plus tools/lab_preview_capture.gd via $(SCRIPT_GATE) rendering 3 crisp 1280x720 dashboard PNGs + summary.json."
   },
   {
    "id": "UL6d",

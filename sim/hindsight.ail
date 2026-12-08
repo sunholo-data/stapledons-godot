@@ -1,0 +1,323 @@
+module stapledons/sim/hindsight
+
+-- R3-REASONS RT6 (design r3/reasons-to-travel.md §RT6, AC12): Arrival Hindsight.
+-- Pure and strict-VM clean. Compares what the ship's light cone showed when it
+-- committed (t_emit -> t_commit) against what was predicted at arrival (frozen
+-- verbatim from commit, AC12) and what actually exists when the ship arrives
+-- (t_arrive). Offers resolve from chances into what this world can actually
+-- teach aboard (D-11; delivery is Track K).
+
+import ./finder (Prediction, ExactLaw, NoPrediction, Offer, universeOf, predictionAtArrival, offerForBelief, offerAtArrival, offerResourcesJson)
+import ./evidence (WorldBelief, Observation, Quantity, QOxygen, QOxygenMethane, QRedEdge, QLeakage, detections, quantityName, toWorldsBelief, hostClassName)
+import ./data/presets (Preset)
+import pkg/sunholo/worlds/history (History, PlanetState, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide, stateAt)
+import pkg/sunholo/worlds/propagate (Belief)
+import pkg/sunholo/observe/belief (HostClass, HostM, HostFGK)
+import std/list (map, filter, foldl, any)
+import std/option (Option, Some, None)
+import std/json (Json, jo, kv, ja, js, jnum, encode)
+
+export type HindsightOutcome =
+  LivingConfirmed
+  | MindsConfirmed
+  | MDwarfO2FalsePositive
+  | LateContactRemnant
+  | UnexpectedLife
+  | SterileConfirmed
+  | SilentRuins
+  deriving (Eq)
+
+export type CommitSnapshot = {
+  worldId: string,
+  hostId: string,
+  name: string,
+  hostClass: HostClass,
+  tEmit: float,
+  tCommit: float,
+  lightAgeAtCommit: float,
+  legEarthYears: float,
+  snr: float,
+  sure: string,
+  seenCaption: string,
+  observedSignals: [string],
+  falsePositiveNotes: [string],
+  beliefAtCommit: Belief,
+  predictedAtArrival: Prediction,
+  expectedOffer: Offer
+}
+
+export type HindsightReport = {
+  worldId: string,
+  hostId: string,
+  name: string,
+  hostClass: HostClass,
+  tEmit: float,
+  tCommit: float,
+  tArrive: float,
+  lightAgeAtCommit: float,
+  totalStalenessYears: float,
+  snr: float,
+  sure: string,
+  seenCaption: string,
+  observedSignals: [string],
+  falsePositiveNotes: [string],
+  beliefAtCommit: Belief,
+  predictedAtArrival: Prediction,
+  actualState: PlanetState,
+  actualBelief: Belief,
+  expectedOffer: Offer,
+  resolvedOffer: Offer,
+  outcome: HindsightOutcome,
+  outcomeTitle: string,
+  outcomeSummary: string
+}
+
+pure func emptyOffer() -> Offer =
+  { mass: 0.0, water: 0.0, power: 0.0, heat: 0.0, garden: 0.0, fabrication: 0.0, compute: 0.0, signal: 0.0, mind: 0.0 }
+
+pure func uniqueStrings(xs: [string]) -> [string] =
+  foldl(\acc s. if any(\old. old == s, acc) then acc else acc ++ [s], [], xs)
+
+pure func allFpNotes(rs: [Observation]) -> [string] =
+  uniqueStrings(foldl(\acc o. acc ++ o.falsePositiveNotes, [], detections(rs)))
+
+export pure func stateKey(s: PlanetState) -> string = match s {
+  Sterile => "sterile",
+  Microbial => "microbial",
+  Complex => "complex",
+  PreTech => "pretech",
+  Technological => "technological",
+  Remnant => "remnant",
+  Transcended => "transcended",
+  Ecocide => "ecocide"
+}
+
+export pure func stateLabel(s: PlanetState) -> string = match s {
+  Sterile => "Sterile",
+  Microbial => "Microbes",
+  Complex => "Complex life",
+  PreTech => "Minds, no technology",
+  Technological => "Technological",
+  Remnant => "Remnant",
+  Transcended => "Transcended",
+  Ecocide => "Ecocide"
+}
+
+export pure func outcomeKey(o: HindsightOutcome) -> string = match o {
+  LivingConfirmed => "living_confirmed",
+  MindsConfirmed => "minds_confirmed",
+  MDwarfO2FalsePositive => "o2_false_positive",
+  LateContactRemnant => "late_contact_remnant",
+  UnexpectedLife => "unexpected_life",
+  SterileConfirmed => "sterile_confirmed",
+  SilentRuins => "silent_ruins"
+}
+
+export pure func stateOneHot(s: PlanetState) -> Belief = {
+  sterile: if s == Sterile then 1.0 else 0.0,
+  microbial: if s == Microbial then 1.0 else 0.0,
+  complex: if s == Complex then 1.0 else 0.0,
+  preTech: if s == PreTech then 1.0 else 0.0,
+  technological: if s == Technological then 1.0 else 0.0,
+  remnant: if s == Remnant then 1.0 else 0.0,
+  transcended: if s == Transcended then 1.0 else 0.0,
+  ecocide: if s == Ecocide then 1.0 else 0.0
+}
+
+pure func hasSig(sigs: [string], k: string) -> bool = any(\s. s == k, sigs)
+
+-- Freeze what the ship believed and predicted at commit time (AC12).
+export pure func captureAtCommit(
+  name: string,
+  seenCaption: string,
+  wb: WorldBelief,
+  preset: Preset,
+  tCommit: float,
+  legEarthYears: float
+) -> CommitSnapshot {
+  let lightAge = if tCommit >= wb.lastLightYear then tCommit - wb.lastLightYear else 0.0;
+  let bCommit = toWorldsBelief(wb.p);
+  let pred = predictionAtArrival(bCommit, universeOf(preset), lightAge, legEarthYears);
+  let expOffer = match offerAtArrival(pred) { Some(o) => o, None => emptyOffer() };
+  let dets = detections(wb.records);
+  let sigs = uniqueStrings(map(\o. quantityName(o.quantity), dets));
+  {
+    worldId: wb.world,
+    hostId: wb.host,
+    name: name,
+    hostClass: wb.hostClass,
+    tEmit: wb.lastLightYear,
+    tCommit: tCommit,
+    lightAgeAtCommit: lightAge,
+    legEarthYears: legEarthYears,
+    snr: wb.snr,
+    sure: wb.sure,
+    seenCaption: seenCaption,
+    observedSignals: sigs,
+    falsePositiveNotes: allFpNotes(wb.records),
+    beliefAtCommit: bCommit,
+    predictedAtArrival: pred,
+    expectedOffer: expOffer
+  }
+}
+
+-- Classify how reality at t_arrive compares with what the light cone showed at t_emit.
+export pure func classifyOutcome(
+  hostClass: HostClass,
+  observedSignals: [string],
+  beliefAtCommit: Belief,
+  actualState: PlanetState
+) -> HindsightOutcome {
+  let sawO2Only = hasSig(observedSignals, "o2") && !hasSig(observedSignals, "o2_ch4") && !hasSig(observedSignals, "red_edge");
+  let sawBio = hasSig(observedSignals, "o2") || hasSig(observedSignals, "o2_ch4") || hasSig(observedSignals, "red_edge");
+  let sawRadio = hasSig(observedSignals, "leakage");
+  let expectedTech = sawRadio || beliefAtCommit.technological >= 0.20;
+  match actualState {
+    Sterile =>
+      if hostClass == HostM && sawO2Only then MDwarfO2FalsePositive
+      else SterileConfirmed,
+    Microbial =>
+      if sawBio || beliefAtCommit.microbial + beliefAtCommit.complex >= 0.20 then LivingConfirmed
+      else UnexpectedLife,
+    Complex =>
+      if sawBio || beliefAtCommit.microbial + beliefAtCommit.complex >= 0.20 then LivingConfirmed
+      else UnexpectedLife,
+    PreTech =>
+      if sawBio || sawRadio || beliefAtCommit.preTech + beliefAtCommit.technological >= 0.10 then MindsConfirmed
+      else UnexpectedLife,
+    Technological =>
+      if sawRadio || sawBio || beliefAtCommit.technological >= 0.05 then MindsConfirmed
+      else UnexpectedLife,
+    Remnant =>
+      if expectedTech then LateContactRemnant else SilentRuins,
+    Ecocide =>
+      if expectedTech then LateContactRemnant else SilentRuins,
+    Transcended =>
+      if expectedTech then LateContactRemnant else SilentRuins
+  }
+}
+
+pure func outcomeTitleOf(o: HindsightOutcome, actualState: PlanetState) -> string = match o {
+  LivingConfirmed => "Living biosphere confirmed",
+  MindsConfirmed => if actualState == Technological then "Active technological minds confirmed" else "Pre-technological minds discovered",
+  MDwarfO2FalsePositive => "Desiccated M-dwarf O2 false positive",
+  LateContactRemnant =>
+    if actualState == Ecocide then "Late contact: fell silent in ecocide"
+    else if actualState == Transcended then "Late contact: departed before arrival"
+    else "Late contact: civilisation fell silent in flight",
+  UnexpectedLife => "Quiet world hosting unexpected life",
+  SterileConfirmed => "Sterile world, as the noise allowed",
+  SilentRuins => "Silent ruins without prior broadcast"
+}
+
+pure func outcomeSummaryOf(o: HindsightOutcome, actualState: PlanetState) -> string = match o {
+  LivingConfirmed =>
+    "The remote biosignature held up on arrival. A living biosphere is present; study of its biology can steadily improve garden and water recovery aboard.",
+  MindsConfirmed =>
+    if actualState == Technological then "The signal survived the crossing. Active technological minds are present and capable of exchanging engineering principles, maps, and ideas."
+    else "Living minds inhabit this world without radio technology. They offer little hardware efficiency aboard, but a culture to witness and the question of whether to speak.",
+  MDwarfO2FalsePositive =>
+    "No life is here. Ultraviolet flares from the active red dwarf split atmospheric water and left abiotic oxygen over a desiccated rock — a false positive nothing at departure could rule out.",
+  LateContactRemnant =>
+    if actualState == Ecocide then "The radio leakage left while their transmitters still ran. During the centuries of light-travel and flight, their biosphere collapsed; only traces and a warning remain."
+    else if actualState == Transcended then "The broadcasts arrived from an earlier age. By the ship's arrival, the senders had moved beyond detectable industry, leaving faint high-energy traces."
+    else "The radio signal was already old when it reached the dish, and the flight added centuries more. Their civilisation fell silent before the ship arrived; only ruins remain.",
+  UnexpectedLife =>
+    "No atmospheric or radio signature cleared the instruments from afar, yet arrival uncovered living systems hidden beneath the detection floor.",
+  SterileConfirmed =>
+    "A barren world, consistent with the unresolved remote readings. No biological or engineering efficiencies can be drawn from it.",
+  SilentRuins =>
+    "Ancient remnants sit under a quiet sky. No leakage ever reached the ship's dish, yet traces of an earlier technological age persist on the surface."
+}
+
+-- Resolve the arrival hindsight report.
+-- AC12: `predictedAtArrival` is copied verbatim from `snap.predictedAtArrival`
+-- without recomputation so the predicted column is byte-identical to commit.
+export pure func resolveArrival(snap: CommitSnapshot, history: History, tArrive: float) -> HindsightReport {
+  let actual = stateAt(history, tArrive);
+  let actualP = stateOneHot(actual);
+  let resolved = offerForBelief(actualP);
+  let outcome = classifyOutcome(snap.hostClass, snap.observedSignals, snap.beliefAtCommit, actual);
+  let totalStale = if tArrive >= snap.tEmit then tArrive - snap.tEmit else 0.0;
+  {
+    worldId: snap.worldId,
+    hostId: snap.hostId,
+    name: snap.name,
+    hostClass: snap.hostClass,
+    tEmit: snap.tEmit,
+    tCommit: snap.tCommit,
+    tArrive: tArrive,
+    lightAgeAtCommit: snap.lightAgeAtCommit,
+    totalStalenessYears: totalStale,
+    snr: snap.snr,
+    sure: snap.sure,
+    seenCaption: snap.seenCaption,
+    observedSignals: snap.observedSignals,
+    falsePositiveNotes: snap.falsePositiveNotes,
+    beliefAtCommit: snap.beliefAtCommit,
+    predictedAtArrival: snap.predictedAtArrival,
+    actualState: actual,
+    actualBelief: actualP,
+    expectedOffer: snap.expectedOffer,
+    resolvedOffer: resolved,
+    outcome: outcome,
+    outcomeTitle: outcomeTitleOf(outcome, actual),
+    outcomeSummary: outcomeSummaryOf(outcome, actual)
+  }
+}
+
+export pure func beliefJson(b: Belief) -> Json =
+  jo([
+    kv("sterile", jnum(b.sterile)),
+    kv("microbial", jnum(b.microbial)),
+    kv("complex", jnum(b.complex)),
+    kv("pretech", jnum(b.preTech)),
+    kv("technological", jnum(b.technological)),
+    kv("remnant", jnum(b.remnant)),
+    kv("transcended", jnum(b.transcended)),
+    kv("ecocide", jnum(b.ecocide))
+  ])
+
+export pure func predictionJson(p: Prediction) -> Json = match p {
+  ExactLaw(b) => jo([kv("law", js("exact")), kv("p", beliefJson(b))]),
+  NoPrediction(_) => jo([kv("law", js("none")), kv("p", jo([]))])
+}
+
+-- Canonical byte-level encoding of the predicted column (AC12 comparison witness).
+export pure func encodePredictedColumn(p: Prediction) -> string = encode(predictionJson(p))
+
+export pure func hindsightJson(r: HindsightReport) -> Json =
+  jo([
+    kv("world_id", js(r.worldId)),
+    kv("host_id", js(r.hostId)),
+    kv("name", js(r.name)),
+    kv("host_class", js(hostClassName(r.hostClass))),
+    kv("t_emit", jnum(r.tEmit)),
+    kv("t_commit", jnum(r.tCommit)),
+    kv("t_arrive", jnum(r.tArrive)),
+    kv("light_age_at_commit", jnum(r.lightAgeAtCommit)),
+    kv("total_staleness_years", jnum(r.totalStalenessYears)),
+    kv("outcome", js(outcomeKey(r.outcome))),
+    kv("outcome_title", js(r.outcomeTitle)),
+    kv("outcome_summary", js(r.outcomeSummary)),
+    kv("light_said", jo([
+      kv("snr", jnum(r.snr)),
+      kv("sure", js(r.sure)),
+      kv("seen", js(r.seenCaption)),
+      kv("signals", ja(map(js, r.observedSignals))),
+      kv("false_positive_notes", ja(map(js, r.falsePositiveNotes))),
+      kv("p", beliefJson(r.beliefAtCommit))
+    ])),
+    kv("predicted", predictionJson(r.predictedAtArrival)),
+    kv("actual", jo([
+      kv("state", js(stateKey(r.actualState))),
+      kv("state_label", js(stateLabel(r.actualState))),
+      kv("p", beliefJson(r.actualBelief))
+    ])),
+    kv("offer_expected", offerResourcesJson(r.expectedOffer)),
+    kv("mind_expected", jnum(r.expectedOffer.mind)),
+    kv("offer_resolved", offerResourcesJson(r.resolvedOffer)),
+    kv("mind_resolved", jnum(r.resolvedOffer.mind))
+  ])
+
+export pure func encodeHindsight(r: HindsightReport) -> string = encode(hindsightJson(r))
