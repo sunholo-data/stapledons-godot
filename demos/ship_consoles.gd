@@ -691,6 +691,8 @@ func _advance_walk(dt: float) -> void:
 		var stepper: Variant = _waypoints_script if _waypoints_script != null and _waypoints_script.has_method("step_glide") else (_waypoints_engine if _waypoints_engine != null and _waypoints_engine.has_method("step_glide") else null)
 		if stepper != null:
 			var step_out: Dictionary = stepper.call("step_glide", _waypoint_glide, demo.avatar_pos, demo.captain_yaw, dt, WALK_SPEED_MPS, demo.camera_motion == "reduced")
+			if step_out.get("state") is Dictionary:
+				_waypoint_glide = step_out.state
 			if step_out.get("pos") is Vector3:
 				demo.avatar_pos = step_out.pos
 			if step_out.has("yaw"):
