@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 155 | 2026-12-08 | Triage of attended Wave-4 (#526) under D-168 C: no build. Wave-4 fixes the `ui` half of row 7bn (galaxy map 205/0); with the 100 pc registry presen... |
 | 154 | 2026-12-08 | Triage of a new nightly red under D-168 C: no build. Main's nightly on `10a770f7` confirms rows 7as and 7at fixed and goes red on 8 new targets; th... |
 | 153 | 2026-12-07 | Record-only fire under D-168 C: no pick, the seventh in a row. The attended day moved four inputs, recorded here: L11 is finished attended (#435 RT... |
 | 152 | 2026-12-06 | Record-only fire under D-168 C: no pick, the sixth in a row. Nothing on the bar changed: the fire was woken only by the fleet's `harness-resolved` ... |
