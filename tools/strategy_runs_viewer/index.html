@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Stapledon's Voyage — Autonomous Runs &amp; Illumination Explorer</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Persistent Top Observatory Bar -->
+    <header class="top-bar" role="banner">
+      <div class="brand-cluster">
+        <div class="brand-mark" aria-hidden="true">✦</div>
+        <div class="brand-titles">
+          <h1 class="brand-title">STAPLEDON RUN EXPLORER</h1>
+          <div class="brand-sub" id="explorer-subtitle">Real Godot + AILANG Headless Voyages · Goodhart-Safe Illumination</div>
+        </div>
+      </div>
+
+      <div class="telemetry-strip" aria-label="Suite Summary">
+        <div class="stat-pill" title="Real headless Godot + live SimBridge campaigns recorded">
+          <span class="stat-label">GODOT RUNS</span>
+          <span class="stat-val gold" id="sum-runs">—</span>
+          <span class="stat-sub" id="sum-legs">— legs</span>
+        </div>
+        <div class="stat-pill" title="D-68 Information Firewall: hidden truth reads across all runs">
+          <span class="stat-label">TRUTH LEAKS</span>
+          <span class="stat-val mint" id="sum-leaks">0</span>
+          <span class="stat-sub">D-68 Firewall</span>
+        </div>
+        <div class="stat-pill" title="StrategyDock 0 ms station switches verified across runs">
+          <span class="stat-label">DOCK SWITCHES</span>
+          <span class="stat-val teal" id="sum-switches">—</span>
+          <span class="stat-sub">0 ms / 0 blocked</span>
+        </div>
+        <div class="stat-pill" title="AILANG replay.py VM determinism verification">
+          <span class="stat-label">REPLAY PROOF</span>
+          <span class="stat-val mint" id="sum-replay">VM OK</span>
+          <span class="stat-sub" id="sum-source">Loading…</span>
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <a class="btn btn-ghost btn-sm" href="../playtest/">Interactive Playtester ↗</a>
+        <a class="btn btn-gold btn-sm" href="../">Preview Hub ↗</a>
+      </div>
+    </header>
+
+    <!-- Primary Tab Navigation -->
+    <nav class="tab-bar" role="tablist" aria-label="Explorer Views">
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="runs">
+        <span class="tab-key">1</span>
+        <span>Think-Aloud Game Runs</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="illumination">
+        <span class="tab-key">2</span>
+        <span>Persona Illumination Grid &amp; Guardrails</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="critic">
+        <span class="tab-key">3</span>
+        <span>Design Critic Findings</span>
+      </button>
+    </nav>
+
+    <main class="explorer-main">
+      <!-- TAB 1: THINK-ALOUD GAME RUNS -->
+      <section class="tab-panel active" id="tab-runs" data-tab="runs" role="tabpanel">
+        <!-- 4-Persona Selector & Side-by-Side Comparison Strip -->
+        <div class="persona-grid" id="persona-cards" aria-label="Captain Persona Runs"></div>
+
+        <!-- Selected Persona Voyage Detail -->
+        <div class="voyage-workspace">
+          <div class="panel leg-replay-panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title" id="active-persona-title">SELECT A PERSONA VOYAGE</h2>
+                <p class="panel-hint" id="active-persona-summary">Loading real Godot + AILANG session telemetry…</p>
+              </div>
+              <div class="replay-nav" aria-label="Leg Replay Controls">
+                <button class="btn btn-ghost btn-sm" id="btn-prev-leg">← Prev Leg</button>
+                <div class="leg-pills" id="leg-pills"></div>
+                <button class="btn btn-ghost btn-sm" id="btn-next-leg">Next Leg →</button>
+              </div>
+            </div>
+
+            <!-- Selected Leg Telemetry & Diary -->
+            <div id="leg-detail-view" class="leg-detail-view"></div>
+          </div>
+
+          <!-- Right Sidebar: Telemetry Curves + Firewall & Spire Cues -->
+          <aside class="voyage-sidebar">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">LEG TELEMETRY CURVES</h2>
+                  <p class="panel-hint">Ship proper years vs. Earth centuries vs. reaction mass burned.</p>
+                </div>
+              </div>
+              <div id="voyage-charts" class="charts-stack"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 class="panel-title">FIREWALL &amp; REPLAY AUDIT</h2>
+                  <p class="panel-hint">Strict D-68 player-visible-only boundary and NDJSON replay proof.</p>
+                </div>
+              </div>
+              <div id="audit-summary" class="audit-summary"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 2: PERSONA ILLUMINATION GRID (MAP-ELITES) & GUARDRAILS -->
+      <section class="tab-panel" id="tab-illumination" data-tab="illumination" role="tabpanel">
+        <div class="goodhart-banner" role="note">
+          <div class="goodhart-icon" aria-hidden="true">◈</div>
+          <div>
+            <strong>Goodhart-Safe Discipline (No Single "Fun KPI"):</strong>
+            Pathology guardrails (<code>G-PHYS</code>, <code>G-DOM</code>, <code>G-AGENCY</code>, <code>G-DRAMA</code>) detect broken physics, dominant/dead options, coin-flip lack of agency, and soft-locks. Quality-Diversity (<code>MAP-Elites</code>) proves distinct Captain value systems carve distinct viable trajectories — never ranking one playstyle "best".
+          </div>
+          <span class="badge badge-teal" id="illum-source-badge">Checking illumination pack…</span>
+        </div>
+
+        <!-- Pathology Guardrail Badges -->
+        <div class="guardrail-grid" id="guardrail-cards" aria-label="Pathology Guardrails"></div>
+
+        <!-- 2D Behavior Illumination Grid + Counterfactual Regret -->
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">MAP-ELITES 2D BEHAVIOR ILLUMINATION GRID</h2>
+                <p class="panel-hint">X: Earth-Century Divergence · Y: Sanctuary Cohesion vs. High-Risk Signal Sprint. Click any lit cell to inspect.</p>
+              </div>
+            </div>
+            <div id="map-elites-grid" class="map-elites-wrap"></div>
+            <div id="map-elites-inspector" class="cell-inspector"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">COUNTERFACTUAL REGRET CALLOUTS</h2>
+                <p class="panel-hint">Offline developer analysis only (never exposed in-game; Pillar 1). Shows where swapping Burn Profiles materially flips outcomes.</p>
+              </div>
+            </div>
+            <div id="regret-list" class="regret-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: DESIGN CRITIC FINDINGS -->
+      <section class="tab-panel" id="tab-critic" data-tab="critic" role="tabpanel">
+        <div class="panel critic-hero">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">DESIGN CRITIC SYNTHESIS — FOUR REAL GODOT + AILANG RUNS</h2>
+              <p class="panel-hint" id="critic-meta">Grounded directly in measured session.ndjson trajectories, sunholo/observe detections, and StrategyDock telemetry.</p>
+            </div>
+            <div class="top-controls">
+              <a class="btn btn-teal btn-sm" href="../playtest/">Open Interactive Playtester ↗</a>
+              <a class="btn btn-ghost btn-sm" href="../">Back to Preview Hub ↗</a>
+            </div>
+          </div>
+          <p class="critic-lead" id="critic-executive"></p>
+        </div>
+
+        <div class="three-col" id="critic-columns"></div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">CONCRETE NEXT BALANCE &amp; UX OPPORTUNITIES</h2>
+              <p class="panel-hint">Actionable engineering and design follow-ups citing measured evidence from the runs.</p>
+            </div>
+          </div>
+          <div id="critic-actions" class="actions-grid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

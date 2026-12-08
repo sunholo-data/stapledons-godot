@@ -1,0 +1,1026 @@
+{
+  "format": "stapledon-think-aloud-runs-1",
+  "generated_date": "2026-12-08",
+  "engine_version": "AILANG v1.0.0-rc.5 + Godot 4.7.2",
+  "protocol_minor": 20,
+  "bot_script": "tools/strategy_game_bot.gd",
+  "firewall_rule": "D-68 strict player-visible-only snapshot (clock, ship, journey, ledger, earth, consequence, crew, evidence, params); 0 hidden-truth reads across all 4 runs",
+  "runs": [
+    {
+      "persona": "beacon_sprinter",
+      "persona_title": "Beacon-Sprinter",
+      "persona_ethos": "Pushes hard at 0.999c toward bright frontier stars to preserve crew youth and outrun signal extinction, accepting brutal ISM drag and rapid Earth-century loss.",
+      "seed": 101,
+      "strategy_pace_mult": 4.0,
+      "station_switch_count": 15,
+      "session_lines": 450,
+      "session_ends_with_quit": true,
+      "replay_verified": true,
+      "replay_sha256": "c74aa317daa1b29a45330414d8ab35cb671ea05eefd67b16cf3d5a931c8fa09c",
+      "route_names": ["Sol", "Struve 2398 A", "Alpha Centauri A", "82 Eridani"],
+      "firewall_audit": {
+        "information_firewall_enforced": true,
+        "hidden_truth_reads": 0,
+        "forbidden_sections_blocked": ["rng", "archive", "similar"]
+      },
+      "totals": {
+        "final_tick": 447,
+        "total_ship_years": 2.0388,
+        "total_earth_years": 45.272,
+        "total_mass_burned_kg": 76.492,
+        "final_free_mass_kg": 19923.508
+      },
+      "legs": [
+        {
+          "leg": 1,
+          "from": "Sol",
+          "to_star_id": "Gaia DR3 2154880616774131840",
+          "to_name": "Struve 2398 A",
+          "host_class": "Red dwarf",
+          "distance_ly": 11.49,
+          "burn_profile": "relativistic_push",
+          "burn_profile_label": "Hard Relativistic Push (0.999c)",
+          "cruise_phi": 3.8002,
+          "cruise_beta": 0.999,
+          "cruise_gamma": 22.3663,
+          "cruise_one_minus_beta": 0.001,
+          "ship_years_elapsed": 0.5192,
+          "earth_years_elapsed": 11.507,
+          "cumulative_ship_years": 0.5194,
+          "cumulative_earth_years": 11.507,
+          "mass_burned_kg": 23.1,
+          "boost_mass_kg": 7.6,
+          "drag_mass_kg": 15.5,
+          "peak_n_h_cm3": 0.2474,
+          "phases_seen": ["boosting", "cruising", "braking", "at_rest"],
+          "media_crossed": [
+            {"name": "LIC", "length_ly": 3.894, "n_h_cm3": 0.2474},
+            {"name": "hot", "length_ly": 7.596, "n_h_cm3": 0.0039}
+          ],
+          "visible_evidence": {
+            "candidates_visible_count": 138,
+            "earth_in_beam": true,
+            "earth_light_age_years": 0.0,
+            "ship_needs": ["mass", "water"],
+            "summary": "At Sol departure, 138 census planet candidates appear with no remote atmosphere lines yet above SNR 5; Struve 2398 A sits 11.49 ly out across 3.89 ly of Local Interstellar Cloud."
+          },
+          "options_weighed": [
+            {"star_id": "Gaia DR3 2154880616774131840", "name": "Struve 2398 A", "distance_ly": 11.49, "host_class": "Red dwarf", "signals": ["planet"], "sure": "none", "snr": 681.6},
+            {"star_id": "CNS5:3627", "name": "Alpha Centauri A", "distance_ly": 4.321, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 4949.76},
+            {"star_id": "Gaia DR3 2452378776434477184", "name": "Tau Ceti", "distance_ly": 11.905, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 703.27},
+            {"star_id": "Gaia DR3 5164707970261890560", "name": "Epsilon Eridani", "distance_ly": 10.502, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 510.82}
+          ],
+          "think_aloud_monologue": "From Sol every distant star reads census-only—no O2 or radio lines break the noise floor yet. Rather than burn six months creeping to Alpha Centauri, I punch straight out 11.49 ly to Struve 2398 A at 0.999c. Crossing 3.89 ly of Local Interstellar Cloud at gamma 22.37 costs 15.5 kg of drag on top of the 7.6 kg boost—23.1 kg total—but the crew ages barely six months while we open a fresh deep-sky baseline.",
+          "arrival_observation": {
+            "earth_in_beam": true,
+            "earth_light_age_years": 11.49,
+            "earth_beam_due_in_years": 0.0,
+            "earth_feed_era": "launch",
+            "earth_feed_headline": "a summer storm",
+            "strong_signals_discovered": [],
+            "crew_feelings": [
+              {"id": "medic", "name": "Priya Fernando", "feeling": "happy"},
+              {"id": "engineer", "name": "Olena Bondarenko", "feeling": "happy"},
+              {"id": "analyst", "name": "Meera Perera", "feeling": "happy"},
+              {"id": "pilot", "name": "Joaquin Hernandez", "feeling": "happy"},
+              {"id": "counselor", "name": "Thandiwe Cele", "feeling": "happy"}
+            ]
+          },
+          "arrival_outcome": "Clean arrival at Struve 2398 A after 0.52 ship-yr and 11.51 Earth-yr. Earth's launch-era carrier ('a summer storm') is still locked in-beam, keeping all five crew happy, though the telescope finds no new atmosphere lines yet.",
+          "spire_resonance_cue": {
+            "resonance_band": "calm",
+            "presence_hint": "listening",
+            "archive_note": "Spire baseline steady through first 0.999c boost; Archive spectral index nominal."
+          },
+          "emotional_or_ux_friction": "At Sol, 138 candidates are all 'planet / sure: none', so the first leg decision relies on star class, distance, and ISM cloud drag rather than competing biosignature hints."
+        },
+        {
+          "leg": 2,
+          "from": "Struve 2398 A",
+          "to_star_id": "CNS5:3627",
+          "to_name": "Alpha Centauri A",
+          "host_class": "Sun-like star",
+          "distance_ly": 14.614,
+          "burn_profile": "relativistic_push",
+          "burn_profile_label": "Hard Relativistic Push (0.999c)",
+          "cruise_phi": 3.8002,
+          "cruise_beta": 0.999,
+          "cruise_gamma": 22.3663,
+          "cruise_one_minus_beta": 0.001,
+          "ship_years_elapsed": 0.659,
+          "earth_years_elapsed": 14.633,
+          "cumulative_ship_years": 1.1786,
+          "cumulative_earth_years": 26.14,
+          "mass_burned_kg": 18.485,
+          "boost_mass_kg": 7.6,
+          "drag_mass_kg": 10.884,
+          "peak_n_h_cm3": 0.2474,
+          "phases_seen": ["boosting", "cruising", "braking", "at_rest"],
+          "media_crossed": [
+            {"name": "hot", "length_ly": 8.32, "n_h_cm3": 0.0039},
+            {"name": "Oph", "length_ly": 1.993, "n_h_cm3": 0.2474},
+            {"name": "hot", "length_ly": 0.554, "n_h_cm3": 0.0039},
+            {"name": "G", "length_ly": 0.637, "n_h_cm3": 0.2474},
+            {"name": "hot", "length_ly": 3.11, "n_h_cm3": 0.0039}
+          ],
+          "visible_evidence": {
+            "candidates_visible_count": 90,
+            "earth_in_beam": true,
+            "earth_light_age_years": 11.49,
+            "ship_needs": ["mass", "water"],
+            "summary": "From Struve 2398 A, 90 public candidates remain; Alpha Centauri A offers a bright Sun-like target at 14.61 ly with SNR 1,455 and mostly hot-cavity transit."
+          },
+          "options_weighed": [
+            {"star_id": "CNS5:3627", "name": "Alpha Centauri A", "distance_ly": 14.614, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 1455.48},
+            {"star_id": "Gaia DR3 2358524597030794112", "name": "YZ Ceti", "distance_ly": 19.147, "host_class": "Red dwarf", "signals": ["planet"], "sure": "none", "snr": 400.53},
+            {"star_id": "Gaia DR3 5164707970261890560", "name": "Epsilon Eridani", "distance_ly": 18.918, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 259.84},
+            {"star_id": "Gaia DR3 2452378776434477184", "name": "Tau Ceti", "distance_ly": 19.331, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 68.42}
+          ],
+          "think_aloud_monologue": "Alpha Centauri A sits 14.61 ly away across mostly low-density hot cavity with brief punches through the Oph and G clouds. Even at 0.999c, the drag bill drops to 10.88 kg (18.49 kg total)—cheaper than Leg 1 despite being 3 ly farther! Committing costs another 14.6 Earth years and will push us past the 25-year mark from launch, so I check Comms knowing the crew will feel the decades snap shut on arrival.",
+          "arrival_observation": {
+            "earth_in_beam": false,
+            "earth_light_age_years": 4.32,
+            "earth_beam_due_in_years": 1.18,
+            "earth_feed_era": "decades",
+            "earth_feed_headline": "a comet over the bay",
+            "strong_signals_discovered": [
+              {"name": "Proxima Centauri b", "host": "Gaia DR3 5853498713190525696", "distance_ly": 0.18, "signals": ["planet", "o2_ch4", "red_edge"], "snr": 8785.8, "sure": "strong"}
+            ],
+            "crew_feelings": [
+              {"id": "medic", "name": "Priya Fernando", "feeling": "sad"},
+              {"id": "engineer", "name": "Olena Bondarenko", "feeling": "grieving"},
+              {"id": "analyst", "name": "Meera Perera", "feeling": "sad"},
+              {"id": "pilot", "name": "Joaquin Hernandez", "feeling": "sad"},
+              {"id": "counselor", "name": "Thandiwe Cele", "feeling": "sad"}
+            ]
+          },
+          "arrival_outcome": "Major mid-voyage discovery: arriving at Alpha Centauri A brings Proxima Centauri b (0.18 ly) outside the telescope's inner working angle, lighting up with strong O2+CH4 disequilibrium and vegetation red_edge at SNR 8,786! Simultaneously, Earth's feed jumps to the 'decades' era ('a comet over the bay') and Olena Bondarenko enters grief.",
+          "spire_resonance_cue": {
+            "resonance_band": "attentive",
+            "presence_hint": "unsure",
+            "archive_note": "Spire harmonic drift noted during second gamma>22 deceleration; Archive flags simultaneous bio-line lock and Earth-beam loss."
+          },
+          "emotional_or_ux_friction": "The juxtaposition of Proxima b's dazzling O2+CH4+red_edge discovery right beside Olena's grief portrait on Comms lands with real emotional punch."
+        },
+        {
+          "leg": 3,
+          "from": "Alpha Centauri A",
+          "to_star_id": "Gaia DR3 4847957293278177024",
+          "to_name": "82 Eridani",
+          "host_class": "Sun-like star",
+          "distance_ly": 19.107,
+          "burn_profile": "relativistic_push",
+          "burn_profile_label": "Hard Relativistic Push (0.999c)",
+          "cruise_phi": 3.8002,
+          "cruise_beta": 0.999,
+          "cruise_gamma": 22.3663,
+          "cruise_one_minus_beta": 0.001,
+          "ship_years_elapsed": 0.8601,
+          "earth_years_elapsed": 19.131,
+          "cumulative_ship_years": 2.0388,
+          "cumulative_earth_years": 45.272,
+          "mass_burned_kg": 34.906,
+          "boost_mass_kg": 7.6,
+          "drag_mass_kg": 27.306,
+          "peak_n_h_cm3": 0.2474,
+          "phases_seen": ["boosting", "cruising", "braking", "at_rest"],
+          "media_crossed": [
+            {"name": "hot", "length_ly": 1.962, "n_h_cm3": 0.0039},
+            {"name": "Vel", "length_ly": 6.879, "n_h_cm3": 0.2474},
+            {"name": "hot", "length_ly": 10.266, "n_h_cm3": 0.0039}
+          ],
+          "visible_evidence": {
+            "candidates_visible_count": 109,
+            "earth_in_beam": false,
+            "earth_light_age_years": 4.32,
+            "ship_needs": ["mass", "compute"],
+            "summary": "Proxima Centauri b is blazing with O2+CH4+red_edge 0.18 ly away, while 82 Eridani (19.11 ly, Sun-like) and Tau Ceti (13.51 ly) anchor the deep frontier."
+          },
+          "options_weighed": [
+            {"star_id": "Gaia DR3 4847957293278177024", "name": "82 Eridani", "distance_ly": 19.107, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 411.88},
+            {"star_id": "Gaia DR3 5853498713190525696", "name": "Proxima Centauri", "distance_ly": 0.18, "host_class": "Red dwarf", "signals": ["planet", "o2_ch4", "red_edge"], "sure": "strong", "snr": 8785.76},
+            {"star_id": "Gaia DR3 2452378776434477184", "name": "Tau Ceti", "distance_ly": 13.511, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 615.33},
+            {"star_id": "Gaia DR3 3507879565090229888", "name": "Gaia DR3 3507879565090229888", "distance_ly": 24.962, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 946.93}
+          ],
+          "think_aloud_monologue": "Proxima Centauri b is right next door with confirmed O2+CH4 and vegetation red edge—an Ark-Shepherd would drop anchor immediately. But a red-dwarf biosphere isn't a radio beacon, and my mandate is pushing the frontier toward Sun-like systems before civilizations blink out. I burn hard for 82 Eridani at 0.999c—6.88 ly straight through the dense Vel cloud gouges 27.31 kg of drag mass (34.91 kg total), and I know Earth will slip 19.7 light-years astern.",
+          "arrival_observation": {
+            "earth_in_beam": false,
+            "earth_light_age_years": 19.7,
+            "earth_beam_due_in_years": 4.89,
+            "earth_feed_era": "decades",
+            "earth_feed_headline": "a quiet farewell",
+            "strong_signals_discovered": [],
+            "crew_feelings": [
+              {"id": "medic", "name": "Priya Fernando", "feeling": "grieving"},
+              {"id": "engineer", "name": "Olena Bondarenko", "feeling": "grieving"},
+              {"id": "analyst", "name": "Meera Perera", "feeling": "sad"},
+              {"id": "pilot", "name": "Joaquin Hernandez", "feeling": "grieving"},
+              {"id": "counselor", "name": "Thandiwe Cele", "feeling": "grieving"}
+            ]
+          },
+          "arrival_outcome": "Reached 82 Eridani in just 2.04 cumulative ship-years, but 45.27 Earth-years have vanished and 76.49 kg of reaction mass is spent. Earth's delayed carrier brings 'a quiet farewell', and 4 of 5 crew members are grieving.",
+          "spire_resonance_cue": {
+            "resonance_band": "echo",
+            "presence_hint": "the_spire",
+            "archive_note": "Self-referential index collision in spire core buffer after 34.9 kg Vel-cloud push; Archive holds four grieving crew logs in silence."
+          },
+          "emotional_or_ux_friction": "The Vel cloud's 27.3 kg drag wall at 0.999c is an extraordinary physics surprise, though the Navigation panel could surface the cloud-drag breakdown even more boldly before the 1.5 s commit hold."
+        }
+      ]
+    },
+    {
+      "persona": "ark_shepherd",
+      "persona_title": "Ark-Shepherd",
+      "persona_ethos": "Balances crew vitality, reaction-mass thrift, and living biospheres at 0.99c Balanced Cruise—eager to pivot mid-voyage whenever a confirmed sanctuary world resolves.",
+      "seed": 202,
+      "strategy_pace_mult": 4.0,
+      "station_switch_count": 15,
+      "session_lines": 1301,
+      "session_ends_with_quit": true,
+      "replay_verified": true,
+      "replay_sha256": "7872d2834ef9990f610162ca4215e7db24016f495d7f289f362b4589427f7d88",
+      "route_names": ["Sol", "Wolf 1061", "GJ 667 C", "Alpha Centauri A"],
+      "firewall_audit": {
+        "information_firewall_enforced": true,
+        "hidden_truth_reads": 0,
+        "forbidden_sections_blocked": ["rng", "archive", "similar"]
+      },
+      "totals": {
+        "final_tick": 1298,
+        "total_ship_years": 6.3225,
+        "total_earth_years": 44.725,
+        "total_mass_burned_kg": 19.888,
+        "final_free_mass_kg": 19980.112
+      },
+      "legs": [
+        {
+          "leg": 1,
+          "from": "Sol",
+          "to_star_id": "Gaia DR3 4330690742322011520",
+          "to_name": "Wolf 1061",
+          "host_class": "Red dwarf",
+          "distance_ly": 14.047,
+          "burn_profile": "standard_cruise",
+          "burn_profile_label": "Balanced Cruise (0.99c)",
+          "cruise_phi": 2.6467,
+          "cruise_beta": 0.99,
+          "cruise_gamma": 7.0888,
+          "cruise_one_minus_beta": 0.01,
+          "ship_years_elapsed": 2.0066,
+          "earth_years_elapsed": 14.194,
+          "cumulative_ship_years": 2.0067,
+          "cumulative_earth_years": 14.194,
+          "mass_burned_kg": 8.724,
+          "boost_mass_kg": 5.293,
+          "drag_mass_kg": 3.43,
+          "peak_n_h_cm3": 0.2474,
+          "phases_seen": ["boosting", "cruising", "braking", "at_rest"],
+          "media_crossed": [
+            {"name": "LIC", "length_ly": 0.00003, "n_h_cm3": 0.2474},
+            {"name": "G", "length_ly": 2.649, "n_h_cm3": 0.2474},
+            {"name": "hot", "length_ly": 11.398, "n_h_cm3": 0.0039}
+          ],
+          "visible_evidence": {
+            "candidates_visible_count": 141,
+            "earth_in_beam": true,
+            "earth_light_age_years": 0.0,
+            "ship_needs": ["mass", "water"],
+            "summary": "141 catalogue candidates visible from Sol; Wolf 1061 (14.05 ly) threads 11.40 ly of hot cavity after the G-cloud edge, keeping Balanced Cruise mass cost down to 8.72 kg."
+          },
+          "options_weighed": [
+            {"star_id": "Gaia DR3 4330690742322011520", "name": "Wolf 1061", "distance_ly": 14.047, "host_class": "Red dwarf", "signals": ["planet"], "sure": "none", "snr": 544.78},
+            {"star_id": "CNS5:3627", "name": "Alpha Centauri A", "distance_ly": 4.321, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 4949.76},
+            {"star_id": "Gaia DR3 5164707970261890560", "name": "Epsilon Eridani", "distance_ly": 10.502, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 510.82},
+            {"star_id": "Gaia DR3 2452378776434477184", "name": "Tau Ceti", "distance_ly": 11.905, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 703.27}
+          ],
+          "think_aloud_monologue": "Our ship needs mass and water resilience across decades, so burning 25+ kg on a 0.999c sprint is reckless. At 0.99c Balanced Cruise, Wolf 1061 costs only 8.72 kg total (3.43 kg drag through the G-cloud edge, then 11.4 ly of clean hot cavity) and two steady ship-years for the crew to settle into generational watch routines.",
+          "arrival_observation": {
+            "earth_in_beam": true,
+            "earth_light_age_years": 14.05,
+            "earth_beam_due_in_years": 0.0,
+            "earth_feed_era": "launch",
+            "earth_feed_headline": "spring blossom",
+            "strong_signals_discovered": [
+              {"name": "GJ 667 C e", "host": "Gaia DR3 5975663354131618304", "distance_ly": 11.24, "signals": ["planet", "red_edge"], "snr": 118.5, "sure": "strong"}
+            ],
+            "crew_feelings": [
+              {"id": "medic", "name": "Farah Nair", "feeling": "sad"},
+              {"id": "engineer", "name": "Katarzyna Popescu", "feeling": "happy"},
+              {"id": "analyst", "name": "Mariam Aziz", "feeling": "sad"},
+              {"id": "pilot", "name": "Tariq Aziz", "feeling": "happy"},
+              {"id": "counselor", "name": "Ifeoma Asante", "feeling": "happy"}
+            ]
+          },
+          "arrival_outcome": "Breakthrough at Wolf 1061: stepping 14 ly outward brings GJ 667 C e (11.24 ly farther) into clear spectral resolution with a strong photosynthetic red_edge at SNR 118.5! Earth's beam remains live ('spring blossom') with 3 of 5 crew happy.",
+          "spire_resonance_cue": {
+            "resonance_band": "calm",
+            "presence_hint": "listening",
+            "archive_note": "Spire resonance quiet; Archive highlights fresh red-edge absorption shoulder on GJ 667 C e."
+          },
+          "emotional_or_ux_friction": "Discovering GJ 667 C e's red_edge ONLY after reaching Wolf 1061 is peak Stapledon exploration—though GJ 667 C displays its raw Gaia DR3 catalogue ID in the navigation selector rather than its familiar Gliese name."
+        },
+        {
+          "leg": 2,
+          "from": "Wolf 1061",
+          "to_star_id": "Gaia DR3 5975663354131618304",
+          "to_name": "GJ 667 C (Gaia DR3 5975663354131618304)",
+          "host_class": "Red dwarf",
+          "distance_ly": 11.237,
+          "burn_profile": "standard_cruise",
+          "burn_profile_label": "Balanced Cruise (0.99c)",
+          "cruise_phi": 2.6467,
+          "cruise_beta": 0.99,
+          "cruise_gamma": 7.0888,
+          "cruise_one_minus_beta": 0.01,
+          "ship_years_elapsed": 1.6062,
+          "earth_years_elapsed": 11.355,
+          "cumulative_ship_years": 3.613,
+          "cumulative_earth_years": 25.549,
+          "mass_burned_kg": 5.508,
+          "boost_mass_kg": 5.293,
+          "drag_mass_kg": 0.215,
+          "peak_n_h_cm3": 0.0039,
+          "phases_seen": ["boosting", "cruising", "braking", "at_rest"],
+          "media_crossed": [
+            {"name": "hot", "length_ly": 11.237, "n_h_cm3": 0.0039}
+          ],
+          "visible_evidence": {
+            "candidates_visible_count": 81,
+            "earth_in_beam": true,
+            "earth_light_age_years": 14.05,
+            "ship_needs": ["mass", "water"],
+            "summary": "Mid-voyage plan reversal: GJ 667 C e lights up with strong red_edge (SNR 118.5) across 11.24 ly of pure hot cavity, beating closer census-only Barnard's Star (9.21 ly)."
+          },
+          "options_weighed": [
+            {"star_id": "Gaia DR3 5975663354131618304", "name": "GJ 667 C (Gaia DR3 5975663354131618304)", "distance_ly": 11.237, "host_class": "Red dwarf", "signals": ["planet", "red_edge"], "sure": "strong", "snr": 118.53},
+            {"star_id": "Gaia DR3 4472832130942575872", "name": "Barnard's Star", "distance_ly": 9.206, "host_class": "Red dwarf", "signals": ["planet"], "sure": "none", "snr": 231.07},
+            {"star_id": "Gaia DR3 6553614253923452800", "name": "Lacaille 9352", "distance_ly": 17.624, "host_class": "Red dwarf", "signals": ["planet"], "sure": "none", "snr": 272.74},
+            {"star_id": "CNS5:3627", "name": "Alpha Centauri A", "distance_ly": 11.9, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 1791.0}
+          ],
+          "think_aloud_monologue": "Everything changes—Wolf 1061's deep-sky sweep just caught a confirmed photosynthetic red edge on GJ 667 C e, 11.24 ly further outward! Even better, the entire corridor lies inside the hot Local Cavity (0.0039 H/cm³), so drag at 0.99c is a whisper-thin 0.215 kg (5.51 kg total). We sacrifice Earth's live beam—jumping to 22.3 light-years from Sol—to witness a living world.",
+          "arrival_observation": {
+            "earth_in_beam": false,
+            "earth_light_age_years": 22.3,
+            "earth_beam_due_in_years": 24.99,
+            "earth_feed_era": "years",
+            "earth_feed_headline": "the harbour floods",
+            "strong_signals_discovered": [],
+            "crew_feelings": [
+              {"id": "medic", "name": "Farah Nair", "feeling": "sad"},
+              {"id": "engineer", "name": "Katarzyna Popescu", "feeling": "sad"},
+              {"id": "analyst", "name": "Mariam Aziz", "feeling": "sad"},
+              {"id": "pilot", "name": "Tariq Aziz", "feeling": "grieving"},
+              {"id": "counselor", "name": "Ifeoma Asante", "feeling": "sad"}
+            ]
+          },
+          "arrival_outcome": "Arrived at the red-edge sanctuary GJ 667 C after spending only 5.51 kg total mass! However, Earth's directional lock is now 24.99 Earth-years behind ('the harbour floods'), pulling Tariq Aziz into grief.",
+          "spire_resonance_cue": {
+            "resonance_band": "attentive",
+            "presence_hint": "unsure",
+            "archive_note": "Spire baseline drift preceded biosignature correlation; Archive confirms 24.99-year Sol carrier gap."
+          },
+          "emotional_or_ux_friction": "The hot-cavity highway (0.215 kg drag over 11.24 ly!) rewards reading the ISM map layer—a genuinely satisfying hard-physics payoff."
+        },
+        {
+          "leg": 3,
+          "from": "GJ 667 C (Gaia DR3 5975663354131618304)",
+          "to_star_id": "CNS5:3627",
+          "to_name": "Alpha Centauri A",
+          "host_class": "Sun-like star",
+          "distance_ly": 18.979,
+          "burn_profile": "standard_cruise",
+          "burn_profile_label": "Balanced Cruise (0.99c)",
+          "cruise_phi": 2.6467,
+          "cruise_beta": 0.99,
+          "cruise_gamma": 7.0888,
+          "cruise_one_minus_beta": 0.01,
+          "ship_years_elapsed": 2.7093,
+          "earth_years_elapsed": 19.175,
+          "cumulative_ship_years": 6.3225,
+          "cumulative_earth_years": 44.725,
+          "mass_burned_kg": 5.656,
+          "boost_mass_kg": 5.293,
+          "drag_mass_kg": 0.363,
+          "peak_n_h_cm3": 0.0039,
+          "phases_seen": ["boosting", "cruising", "braking", "at_rest"],
+          "media_crossed": [
+            {"name": "hot", "length_ly": 18.979, "n_h_cm3": 0.0039}
+          ],
+          "visible_evidence": {
+            "candidates_visible_count": 71,
+            "earth_in_beam": false,
+            "earth_light_age_years": 22.3,
+            "ship_needs": ["mass", "water"],
+            "summary": "22.3 ly from Sol with Tariq grieving and 25 years until Sol's next beam; Alpha Centauri A offers a bright Sun-like return corridor across 18.98 ly of empty hot cavity."
+          },
+          "options_weighed": [
+            {"star_id": "CNS5:3627", "name": "Alpha Centauri A", "distance_ly": 18.978, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 1116.13},
+            {"star_id": "Gaia DR3 6412595290592307840", "name": "Epsilon Indi", "distance_ly": 17.526, "host_class": "Orange dwarf", "signals": ["planet"], "sure": "none", "snr": 15.55},
+            {"star_id": "Gaia DR3 4468557611984384512", "name": "70 Ophiuchi A", "distance_ly": 14.058, "host_class": "Orange dwarf", "signals": [], "sure": "prior", "snr": 0.0},
+            {"star_id": "Gaia DR3 6427464123776727168", "name": "Delta Pavonis", "distance_ly": 14.521, "host_class": "Orange dwarf", "signals": [], "sure": "prior", "snr": 0.0}
+          ],
+          "think_aloud_monologue": "Our crew is feeling the 22-year silence from Sol, and Tariq is grieving. Instead of pushing deeper into the dark toward Delta Pavonis, I swing back along a 18.98 ly pure hot-cavity corridor to Alpha Centauri A at 0.99c—only 0.363 kg of drag (5.66 kg total). We spend 2.71 ship-years and cross the 44-Earth-year generational line, but we bring the Ark back within 4.32 light-years of Earth's voice.",
+          "arrival_observation": {
+            "earth_in_beam": false,
+            "earth_light_age_years": 4.32,
+            "earth_beam_due_in_years": 7.44,
+            "earth_feed_era": "generation",
+            "earth_feed_headline": "the old house repainted",
+            "strong_signals_discovered": [
+              {"name": "Proxima Centauri b", "host": "Gaia DR3 5853498713190525696", "distance_ly": 0.18, "signals": ["planet", "o2_ch4"], "snr": 8779.8, "sure": "strong"}
+            ],
+            "crew_feelings": [
+              {"id": "medic", "name": "Farah Nair", "feeling": "sad"},
+              {"id": "engineer", "name": "Katarzyna Popescu", "feeling": "sad"},
+              {"id": "analyst", "name": "Mariam Aziz", "feeling": "sad"},
+              {"id": "pilot", "name": "Tariq Aziz", "feeling": "sad"},
+              {"id": "counselor", "name": "Ifeoma Asante", "feeling": "sad"}
+            ]
+          },
+          "arrival_outcome": "Finished 3 legs across 44.73 Earth-years and 6.32 ship-years having burned just 19.89 kg total—3.8× thriftier than Beacon-Sprinter over nearly the same galaxy clock! Proxima Centauri b immediately resolves O2+CH4 (SNR 8,780) as a second sanctuary target, and Earth's generation-era feed ('the old house repainted') steadies Tariq out of acute grief.",
+          "spire_resonance_cue": {
+            "resonance_band": "attentive",
+            "presence_hint": "listening",
+            "archive_note": "Archive records second disequilibrium biosphere (Proxima Centauri b) on return to 4.32 ly Sol horizon."
+          },
+          "emotional_or_ux_friction": "Strong strategic contrast with Beacon-Sprinter: identical ~45 Earth-year arc, but 19.89 kg vs 76.49 kg mass burn and 0 grieving crew vs 4 grieving crew."
+        }
+      ]
+    },
+    {
+      "persona": "earth_tethered",
+      "persona_title": "Earth-Tethered Historian",
+      "persona_ethos": "Guards the living conversation with Sol above all else—choosing tight local hops inside 5 ly to keep Earth's launch-era generation alive in the Comms stream.",
+      "seed": 303,
+      "strategy_pace_mult": 4.0,
+      "station_switch_count": 15,
+      "session_lines": 353,
+      "session_ends_with_quit": true,
+      "replay_verified": true,
+      "replay_sha256": "d07400fda27de09dcab25066f528e4fff9def422bae679432203a3a5ac1970f7",
+      "route_names": ["Sol", "Alpha Centauri A", "Proxima Centauri", "Alpha Centauri B"],
+      "firewall_audit": {
+        "information_firewall_enforced": true,
+        "hidden_truth_reads": 0,
+        "forbidden_sections_blocked": ["rng", "archive", "similar"]
+      },
+      "totals": {
+        "final_tick": 350,
+        "total_ship_years": 0.6825,
+        "total_earth_years": 4.744,
+        "total_mass_burned_kg": 19.131,
+        "final_free_mass_kg": 19980.869
+      },
+      "legs": [
+        {
+          "leg": 1,
+          "from": "Sol",
+          "to_star_id": "CNS5:3627",
+          "to_name": "Alpha Centauri A",
+          "host_class": "Sun-like star",
+          "distance_ly": 4.321,
+          "burn_profile": "standard_cruise",
+          "burn_profile_label": "Balanced Cruise (0.99c)",
+          "cruise_phi": 2.6467,
+          "cruise_beta": 0.99,
+          "cruise_gamma": 7.0888,
+          "cruise_one_minus_beta": 0.01,
+          "ship_years_elapsed": 0.6207,
+          "earth_years_elapsed": 4.37,
+          "cumulative_ship_years": 0.6209,
+          "cumulative_earth_years": 4.37,
+          "mass_burned_kg": 8.538,
+          "boost_mass_kg": 5.293,
+          "drag_mass_kg": 3.244,
+          "peak_n_h_cm3": 0.2474,
+          "phases_seen": ["boosting", "cruising", "braking", "at_rest"],
+          "media_crossed": [
+            {"name": "LIC", "length_ly": 0.00001, "n_h_cm3": 0.2474},
+            {"name": "G", "length_ly": 2.649, "n_h_cm3": 0.2474},
+            {"name": "hot", "length_ly": 1.672, "n_h_cm3": 0.0039}
+          ],
+          "visible_evidence": {
+            "candidates_visible_count": 143,
+            "earth_in_beam": true,
+            "earth_light_age_years": 0.0,
+            "ship_needs": ["mass", "water"],
+            "summary": "Alpha Centauri A (4.32 ly, SNR 4,950 census) is the nearest Sun-like star, keeping Earth light lag under 4.4 years."
+          },
+          "options_weighed": [
+            {"star_id": "CNS5:3627", "name": "Alpha Centauri A", "distance_ly": 4.321, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 4949.76},
+            {"star_id": "Gaia DR3 5853498713190525696", "name": "Proxima Centauri", "distance_ly": 4.246, "host_class": "Red dwarf", "signals": [], "sure": "prior", "snr": 0.0},
+            {"star_id": "HIP 71681", "name": "Alpha Centauri B", "distance_ly": 4.321, "host_class": "Orange dwarf", "signals": [], "sure": "prior", "snr": 0.0},
+            {"star_id": "Gaia DR3 4472832130942575872", "name": "Barnard's Star", "distance_ly": 5.962, "host_class": "Red dwarf", "signals": [], "sure": "prior", "snr": 0.0}
+          ],
+          "think_aloud_monologue": "Everyone I care about on Earth is still in the same decade if we stay inside 5 light-years. Alpha Centauri A at 0.99c costs only 4.37 Earth years, 0.62 ship years, and 8.54 kg across the G-cloud edge—close enough that Sol's beam stays locked directly on us when we brake.",
+          "arrival_observation": {
+            "earth_in_beam": true,
+            "earth_light_age_years": 4.32,
+            "earth_beam_due_in_years": 0.0,
+            "earth_feed_era": "launch",
+            "earth_feed_headline": "a birthday party",
+            "strong_signals_discovered": [
+              {"name": "Proxima Centauri d", "host": "Gaia DR3 5853498713190525696", "distance_ly": 0.18, "signals": ["planet", "o2"], "snr": 9992.4, "sure": "strong"},
+              {"name": "Proxima Centauri b", "host": "Gaia DR3 5853498713190525696", "distance_ly": 0.18, "signals": ["planet", "o2"], "snr": 8775.0, "sure": "strong"}
+            ],
+            "crew_feelings": [
+              {"id": "medic", "name": "Isha Siddiqui", "feeling": "sad"},
+              {"id": "engineer", "name": "Elin Makinen", "feeling": "loving"},
+              {"id": "analyst", "name": "Dina Toumi", "feeling": "sad"},
+              {"id": "pilot", "name": "Khalid Aziz", "feeling": "loving"},
+              {"id": "counselor", "name": "Neema Njoroge", "feeling": "loving"}
+            ]
+          },
+          "arrival_outcome": "Warmest arrival across all four personas: Earth's beam stays live ('a birthday party', launch era) and 3 of 5 crew feel 'loving'! Even better, both Proxima Centauri d (SNR 9,992) and Proxima b (SNR 8,775) resolve strong O2 lines just 0.18 ly away.",
+          "spire_resonance_cue": {
+            "resonance_band": "calm",
+            "presence_hint": "listening",
+            "archive_note": "Spire baseline undisturbed; dual O2 lines logged in Proxima subsystem."
+          },
+          "emotional_or_ux_friction": "The 'loving' crew mood on Comms when Earth stays in-beam gives the Earth-Tethered playstyle unmistakable emotional reward."
+        },
+        {
+          "leg": 2,
+          "from": "Alpha Centauri A",
+          "to_star_id": "Gaia DR3 5853498713190525696",
+          "to_name": "Proxima Centauri",
+          "host_class": "Red dwarf",
+          "distance_ly": 0.18,
+          "burn_profile": "standard_cruise",
+          "burn_profile_label": "Balanced Cruise (0.99c)",
+          "cruise_phi": 2.6467,
+          "cruise_beta": 0.99,
+          "cruise_gamma": 7.0888,
+          "cruise_one_minus_beta": 0.01,
+          "ship_years_elapsed": 0.0307,
+          "earth_years_elapsed": 0.187,
+          "cumulative_ship_years": 0.6517,
+          "cumulative_earth_years": 4.557,
+          "mass_burned_kg": 5.297,
+          "boost_mass_kg": 5.293,
+          "drag_mass_kg": 0.003,
+          "peak_n_h_cm3": 0.0039,
+          "phases_seen": ["boosting", "cruising", "braking", "at_rest"],
+          "media_crossed": [
+            {"name": "hot", "length_ly": 0.18, "n_h_cm3": 0.0039}
+          ],
+          "visible_evidence": {
+            "candidates_visible_count": 106,
+            "earth_in_beam": true,
+            "earth_light_age_years": 4.32,
+            "ship_needs": ["mass", "compute"],
+            "summary": "Proxima Centauri d & b both show strong O2 signals (SNR 9,992 / 8,775) just 0.18 ly away inside the Alpha Centauri triple."
+          },
+          "options_weighed": [
+            {"star_id": "Gaia DR3 5853498713190525696", "name": "Proxima Centauri", "distance_ly": 0.18, "host_class": "Red dwarf", "signals": ["planet", "o2"], "sure": "strong", "snr": 9992.41},
+            {"star_id": "Gaia DR3 4472832130942575872", "name": "Barnard's Star", "distance_ly": 6.457, "host_class": "Red dwarf", "signals": [], "sure": "prior", "snr": 0.0},
+            {"star_id": "CNS5:2653", "name": "CNS5:2653", "distance_ly": 3.594, "host_class": "Red dwarf", "signals": [], "sure": "prior", "snr": 0.0},
+            {"star_id": "Gaia DR3 6412595290592307840", "name": "Epsilon Indi", "distance_ly": 9.713, "host_class": "Orange dwarf", "signals": ["planet"], "sure": "none", "snr": 42.49}
+          ],
+          "think_aloud_monologue": "Two strong O2 worlds sit just 0.18 ly away at Proxima—barely 11 days of ship time and 2.2 months on Earth! I jump over at 0.99c expecting to keep Earth's beam right beside us, only to realize too late that boosting to 0.99c for 0.18 ly burns the entire 5.29 kg boost/brake overhead AND forces Sol's directional laser to wait 8.38 years to learn we changed ports!",
+          "arrival_observation": {
+            "earth_in_beam": false,
+            "earth_light_age_years": 4.25,
+            "earth_beam_due_in_years": 8.38,
+            "earth_feed_era": "launch",
+            "earth_feed_headline": "a quiet street at dawn",
+            "strong_signals_discovered": [],
+            "crew_feelings": [
+              {"id": "medic", "name": "Isha Siddiqui", "feeling": "sad"},
+              {"id": "engineer", "name": "Elin Makinen", "feeling": "grieving"},
+              {"id": "analyst", "name": "Dina Toumi", "feeling": "sad"},
+              {"id": "pilot", "name": "Khalid Aziz", "feeling": "grieving"},
+              {"id": "counselor", "name": "Neema Njoroge", "feeling": "grieving"}
+            ]
+          },
+          "arrival_outcome": "Crucial gameplay finding: even a tiny 0.18 ly hop inside the Alpha Centauri triple still takes Sol 8.38 Earth-years to re-aim its directional beam, flipping 3 loving crew into grief despite Earth's feed remaining in the launch era ('a quiet street at dawn').",
+          "spire_resonance_cue": {
+            "resonance_band": "attentive",
+            "presence_hint": "unsure",
+            "archive_note": "Archive flags abrupt Sol carrier lock drop on 0.18 ly port change; directional re-acquisition window 8.38 yr."
+          },
+          "emotional_or_ux_friction": "High-value UX discovery: jumping 0.18 ly at 0.99c wastes 5.29 kg of boost mass (vs 0.90c or sub-relativistic shuttle burn) and triggers full crew grief for a port-change beam wait—Comms/Navigation should warn prominently before commit when a short hop breaks Earth's active beam!"
+        },
+        {
+          "leg": 3,
+          "from": "Proxima Centauri",
+          "to_star_id": "HIP 71681",
+          "to_name": "Alpha Centauri B",
+          "host_class": "Orange dwarf",
+          "distance_ly": 0.18,
+          "burn_profile": "standard_cruise",
+          "burn_profile_label": "Balanced Cruise (0.99c)",
+          "cruise_phi": 2.6467,
+          "cruise_beta": 0.99,
+          "cruise_gamma": 7.0888,
+          "cruise_one_minus_beta": 0.01,
+          "ship_years_elapsed": 0.0306,
+          "earth_years_elapsed": 0.187,
+          "cumulative_ship_years": 0.6825,
+          "cumulative_earth_years": 4.744,
+          "mass_burned_kg": 5.297,
+          "boost_mass_kg": 5.293,
+          "drag_mass_kg": 0.003,
+          "peak_n_h_cm3": 0.0039,
+          "phases_seen": ["boosting", "cruising", "braking", "at_rest"],
+          "media_crossed": [
+            {"name": "hot", "length_ly": 0.18, "n_h_cm3": 0.0039}
+          ],
+          "visible_evidence": {
+            "candidates_visible_count": 104,
+            "earth_in_beam": false,
+            "earth_light_age_years": 4.25,
+            "ship_needs": ["mass", "water"],
+            "summary": "Alpha Centauri B sits 0.18 ly away inside the triple, keeping total campaign Earth time under 5 years vs 6.56 ly out to Barnard's Star."
+          },
+          "options_weighed": [
+            {"star_id": "HIP 71681", "name": "Alpha Centauri B", "distance_ly": 0.18, "host_class": "Orange dwarf", "signals": [], "sure": "prior", "snr": 0.0},
+            {"star_id": "CNS5:2653", "name": "CNS5:2653", "distance_ly": 3.518, "host_class": "Red dwarf", "signals": [], "sure": "prior", "snr": 0.0},
+            {"star_id": "Gaia DR3 4472832130942575872", "name": "Barnard's Star", "distance_ly": 6.562, "host_class": "Red dwarf", "signals": [], "sure": "prior", "snr": 0.0},
+            {"star_id": "Gaia DR3 4075141768785646848", "name": "Ross 154", "distance_ly": 8.248, "host_class": "Red dwarf", "signals": [], "sure": "prior", "snr": 0.0}
+          ],
+          "think_aloud_monologue": "Rather than throw away another seven Earth years chasing Barnard's Star while our beam lock is already resetting, I complete the Alpha Centauri triple survey at Alpha Cen B (0.18 ly). Total Earth elapsed time across three full star visits stays at just 4.74 years—barely a single presidential term back home—at the price of another 5.30 kg of relativistic boost/brake overhead.",
+          "arrival_observation": {
+            "earth_in_beam": false,
+            "earth_light_age_years": 4.32,
+            "earth_beam_due_in_years": 8.38,
+            "earth_feed_era": "launch",
+            "earth_feed_headline": "a rocket launch",
+            "strong_signals_discovered": [
+              {"name": "Proxima Centauri d", "host": "Gaia DR3 5853498713190525696", "distance_ly": 0.18, "signals": ["planet", "o2"], "snr": 10014.9, "sure": "strong"},
+              {"name": "Proxima Centauri b", "host": "Gaia DR3 5853498713190525696", "distance_ly": 0.18, "signals": ["planet", "o2"], "snr": 8794.8, "sure": "strong"}
+            ],
+            "crew_feelings": [
+              {"id": "medic", "name": "Isha Siddiqui", "feeling": "sad"},
+              {"id": "engineer", "name": "Elin Makinen", "feeling": "grieving"},
+              {"id": "analyst", "name": "Dina Toumi", "feeling": "sad"},
+              {"id": "pilot", "name": "Khalid Aziz", "feeling": "grieving"},
+              {"id": "counselor", "name": "Neema Njoroge", "feeling": "grieving"}
+            ]
+          },
+          "arrival_outcome": "Completed all 3 stars inside 4.74 Earth-years (0.68 ship-years, 19.13 kg burned)—a full order of magnitude less Earth-time divergence than every outward persona, proving the Alpha Centauri triple is a genuine low-divergence strategic niche.",
+          "spire_resonance_cue": {
+            "resonance_band": "calm",
+            "presence_hint": "listening",
+            "archive_note": "Low cumulative dilation; Spire harmonics steady while triple-system astrometry completes."
+          },
+          "emotional_or_ux_friction": "Highlights a rich tuning opportunity: sub-1-ly intra-cluster hops would benefit from a lower-rapidity shuttle profile (<0.5c) or warning badge showing boost mass vs drag mass dominance."
+        }
+      ]
+    },
+    {
+      "persona": "archive_skeptic",
+      "persona_title": "Archive-Skeptic Maverick",
+      "persona_ethos": "Refuses speculative high-beta leaps and flies Conservative Drift (0.90c) to preserve maximum reaction mass, accepting heavy proper-time crew aging to inspect nearby dwarfs firsthand.",
+      "seed": 404,
+      "strategy_pace_mult": 4.0,
+      "station_switch_count": 15,
+      "session_lines": 3601,
+      "session_ends_with_quit": true,
+      "replay_verified": true,
+      "replay_sha256": "71098d4523a02f81f2f9f20866b2630390c0792b39d8548f0858e6df4d0f6b06",
+      "route_names": ["Sol", "Lacaille 9352", "Kapteyn's Star", "Epsilon Indi"],
+      "firewall_audit": {
+        "information_firewall_enforced": true,
+        "hidden_truth_reads": 0,
+        "forbidden_sections_blocked": ["rng", "archive", "similar"]
+      },
+      "totals": {
+        "final_tick": 3598,
+        "total_ship_years": 17.6373,
+        "total_earth_years": 40.443,
+        "total_mass_burned_kg": 15.419,
+        "final_free_mass_kg": 19984.581
+      },
+      "legs": [
+        {
+          "leg": 1,
+          "from": "Sol",
+          "to_star_id": "Gaia DR3 6553614253923452800",
+          "to_name": "Lacaille 9352",
+          "host_class": "Red dwarf",
+          "distance_ly": 10.723,
+          "burn_profile": "conserve_mass",
+          "burn_profile_label": "Conservative Drift (0.90c)",
+          "cruise_phi": 1.4722,
+          "cruise_beta": 0.9,
+          "cruise_gamma": 2.2942,
+          "cruise_one_minus_beta": 0.1,
+          "ship_years_elapsed": 5.1984,
+          "earth_years_elapsed": 11.92,
+          "cumulative_ship_years": 5.1986,
+          "cumulative_earth_years": 11.92,
+          "mass_burned_kg": 4.903,
+          "boost_mass_kg": 2.944,
+          "drag_mass_kg": 1.959,
+          "peak_n_h_cm3": 0.2474,
+          "phases_seen": ["boosting", "cruising", "braking", "at_rest"],
+          "media_crossed": [
+            {"name": "LIC", "length_ly": 5.405, "n_h_cm3": 0.2474},
+            {"name": "hot", "length_ly": 5.318, "n_h_cm3": 0.0039}
+          ],
+          "visible_evidence": {
+            "candidates_visible_count": 139,
+            "earth_in_beam": true,
+            "earth_light_age_years": 0.0,
+            "ship_needs": ["mass", "water"],
+            "summary": "Lacaille 9352 (10.72 ly, bright nearby red dwarf, SNR 426 census) lets the ship cross 5.41 ly of Local Interstellar Cloud at 0.90c for just 4.90 kg total."
+          },
+          "options_weighed": [
+            {"star_id": "Gaia DR3 6553614253923452800", "name": "Lacaille 9352", "distance_ly": 10.723, "host_class": "Red dwarf", "signals": ["planet"], "sure": "none", "snr": 426.29},
+            {"star_id": "Gaia DR3 6412595290592307840", "name": "Epsilon Indi", "distance_ly": 11.867, "host_class": "Orange dwarf", "signals": ["planet"], "sure": "none", "snr": 30.71},
+            {"star_id": "Gaia DR3 385334230892516480", "name": "Groombridge 34 A", "distance_ly": 11.618, "host_class": "Red dwarf", "signals": ["planet"], "sure": "none", "snr": 6.56},
+            {"star_id": "Gaia DR3 4810594479418041856", "name": "Kapteyn's Star", "distance_ly": 12.83, "host_class": "Red dwarf", "signals": ["planet"], "sure": "none", "snr": 100.52}
+          ],
+          "think_aloud_monologue": "The Archive's remote priors tell us nothing certain at 10 light-years, and 5.41 ly of dense Local Interstellar Cloud sits directly ahead of Lacaille 9352. Running 0.999c through that wall would torch 25+ kg of mass. I lock Conservative Drift at 0.90c: the whole 10.72 ly crossing burns only 4.90 kg (1.96 kg drag), though the crew pays with 5.20 full proper years aboard.",
+          "arrival_observation": {
+            "earth_in_beam": true,
+            "earth_light_age_years": 10.72,
+            "earth_beam_due_in_years": 0.0,
+            "earth_feed_era": "seasons",
+            "earth_feed_headline": "a quiet street at dawn",
+            "strong_signals_discovered": [],
+            "crew_feelings": [
+              {"id": "medic", "name": "Ananya Gupta", "feeling": "sad"},
+              {"id": "engineer", "name": "Sofia de Vries", "feeling": "happy"},
+              {"id": "analyst", "name": "Nour Rahman", "feeling": "happy"},
+              {"id": "pilot", "name": "Santiago Gutierrez", "feeling": "happy"},
+              {"id": "counselor", "name": "Adaeze Boateng", "feeling": "happy"}
+            ]
+          },
+          "arrival_outcome": "Thriftiest opening leg of the entire test suite (4.90 kg across 10.72 ly through dense LIC!), with Earth still in-beam ('seasons' era, 'a quiet street at dawn') and 4 of 5 crew happy—at a real cost of 5.20 ship-years of aging.",
+          "spire_resonance_cue": {
+            "resonance_band": "calm",
+            "presence_hint": "listening",
+            "archive_note": "Low-gamma drift keeps Spire baseline quiet; 5.20 proper years of crew watch logs archived."
+          },
+          "emotional_or_ux_friction": "The 5.20-year vs 0.52-year crew-aging trade-off against 4.90 kg vs 23.10 kg mass burn makes Conservative Drift vs Hard Push feel truly incommensurable."
+        },
+        {
+          "leg": 2,
+          "from": "Lacaille 9352",
+          "to_star_id": "Gaia DR3 4810594479418041856",
+          "to_name": "Kapteyn's Star",
+          "host_class": "Red dwarf",
+          "distance_ly": 13.022,
+          "burn_profile": "conserve_mass",
+          "burn_profile_label": "Conservative Drift (0.90c)",
+          "cruise_phi": 1.4722,
+          "cruise_beta": 0.9,
+          "cruise_gamma": 2.2942,
+          "cruise_one_minus_beta": 0.1,
+          "ship_years_elapsed": 6.3119,
+          "earth_years_elapsed": 14.474,
+          "cumulative_ship_years": 11.5106,
+          "cumulative_earth_years": 26.394,
+          "mass_burned_kg": 4.634,
+          "boost_mass_kg": 2.944,
+          "drag_mass_kg": 1.689,
+          "peak_n_h_cm3": 0.2474,
+          "phases_seen": ["boosting", "cruising", "braking", "at_rest"],
+          "media_crossed": [
+            {"name": "hot", "length_ly": 2.808, "n_h_cm3": 0.0039},
+            {"name": "Cet", "length_ly": 2.496, "n_h_cm3": 0.2474},
+            {"name": "Vel", "length_ly": 2.105, "n_h_cm3": 0.2474},
+            {"name": "hot", "length_ly": 5.613, "n_h_cm3": 0.0039}
+          ],
+          "visible_evidence": {
+            "candidates_visible_count": 90,
+            "earth_in_beam": true,
+            "earth_light_age_years": 10.72,
+            "ship_needs": ["mass", "power"],
+            "summary": "Kapteyn's Star (13.02 ly, ancient halo red dwarf) crosses both Cet and Vel clouds; 0.90c drift trims drag down to 1.69 kg (4.63 kg total)."
+          },
+          "options_weighed": [
+            {"star_id": "Gaia DR3 4810594479418041856", "name": "Kapteyn's Star", "distance_ly": 13.022, "host_class": "Red dwarf", "signals": ["planet"], "sure": "none", "snr": 98.15},
+            {"star_id": "Gaia DR3 76868614540049408", "name": "TZ Arietis", "distance_ly": 13.778, "host_class": "Red dwarf", "signals": ["planet"], "sure": "none", "snr": 27.91},
+            {"star_id": "Gaia DR3 6412595290592307840", "name": "Epsilon Indi", "distance_ly": 4.723, "host_class": "Orange dwarf", "signals": ["planet"], "sure": "none", "snr": 116.51},
+            {"star_id": "CNS5:3627", "name": "Alpha Centauri A", "distance_ly": 10.396, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 2052.04}
+          ],
+          "think_aloud_monologue": "Kapteyn's Star is an ancient halo dwarf 13.02 ly across the Cet and Vel clouds. Staying at 0.90c keeps our mass burn at a miserly 4.63 kg while our ship needs flag mass and power—yet I feel the weight of adding 6.31 ship-years on top of the 5.20 already spent. By arrival our crew will have lived 11.5 years inside these bulkheads.",
+          "arrival_observation": {
+            "earth_in_beam": false,
+            "earth_light_age_years": 12.83,
+            "earth_beam_due_in_years": 9.08,
+            "earth_feed_era": "decade",
+            "earth_feed_headline": "the full moon over town",
+            "strong_signals_discovered": [],
+            "crew_feelings": [
+              {"id": "medic", "name": "Ananya Gupta", "feeling": "sad"},
+              {"id": "engineer", "name": "Sofia de Vries", "feeling": "grieving"},
+              {"id": "analyst", "name": "Nour Rahman", "feeling": "sad"},
+              {"id": "pilot", "name": "Santiago Gutierrez", "feeling": "sad"},
+              {"id": "counselor", "name": "Adaeze Boateng", "feeling": "grieving"}
+            ]
+          },
+          "arrival_outcome": "Reached Kapteyn's Star at 11.51 cumulative ship-years and 26.39 Earth-years for only 9.54 kg cumulative mass. Earth drops out of beam ('the full moon over town', decade era, 9.08 yr wait), leaving Sofia and Adaeze grieving.",
+          "spire_resonance_cue": {
+            "resonance_band": "attentive",
+            "presence_hint": "unsure",
+            "archive_note": "Eleven proper years elapsed; Archive notes minor temporal calibration drift on multi-decade low-gamma drift."
+          },
+          "emotional_or_ux_friction": "Long 6.3-ship-year drift legs highlight why mid-voyage crew/generation events matter: at 0.90c, crew aging is the dominant drama rather than reaction-mass scarcity."
+        },
+        {
+          "leg": 3,
+          "from": "Kapteyn's Star",
+          "to_star_id": "Gaia DR3 6412595290592307840",
+          "to_name": "Epsilon Indi",
+          "host_class": "Orange dwarf",
+          "distance_ly": 12.639,
+          "burn_profile": "conserve_mass",
+          "burn_profile_label": "Conservative Drift (0.90c)",
+          "cruise_phi": 1.4722,
+          "cruise_beta": 0.9,
+          "cruise_gamma": 2.2942,
+          "cruise_one_minus_beta": 0.1,
+          "ship_years_elapsed": 6.1266,
+          "earth_years_elapsed": 14.049,
+          "cumulative_ship_years": 17.6373,
+          "cumulative_earth_years": 40.443,
+          "mass_burned_kg": 5.882,
+          "boost_mass_kg": 2.944,
+          "drag_mass_kg": 2.938,
+          "peak_n_h_cm3": 0.2474,
+          "phases_seen": ["boosting", "cruising", "braking", "at_rest"],
+          "media_crossed": [
+            {"name": "hot", "length_ly": 4.015, "n_h_cm3": 0.0039},
+            {"name": "Vel", "length_ly": 8.163, "n_h_cm3": 0.2474},
+            {"name": "hot", "length_ly": 0.461, "n_h_cm3": 0.0039}
+          ],
+          "visible_evidence": {
+            "candidates_visible_count": 91,
+            "earth_in_beam": false,
+            "earth_light_age_years": 12.83,
+            "ship_needs": ["mass", "compute"],
+            "summary": "Epsilon Indi (12.64 ly, Orange dwarf) lies directly behind 8.16 ly of dense Vel cloud—where 0.90c saves >24 kg compared to Beacon-Sprinter's 0.999c Vel crossing."
+          },
+          "options_weighed": [
+            {"star_id": "Gaia DR3 6412595290592307840", "name": "Epsilon Indi", "distance_ly": 12.639, "host_class": "Orange dwarf", "signals": ["planet"], "sure": "none", "snr": 27.62},
+            {"star_id": "Gaia DR3 76868614540049408", "name": "TZ Arietis", "distance_ly": 16.253, "host_class": "Red dwarf", "signals": ["planet"], "sure": "none", "snr": 20.4},
+            {"star_id": "CNS5:3627", "name": "Alpha Centauri A", "distance_ly": 12.035, "host_class": "Sun-like star", "signals": ["planet"], "sure": "none", "snr": 1770.78},
+            {"star_id": "Gaia DR3 3139847906307949696", "name": "Luyten's Star", "distance_ly": 12.344, "host_class": "Red dwarf", "signals": [], "sure": "prior", "snr": 0.0}
+          ],
+          "think_aloud_monologue": "Ahead of Epsilon Indi sits 8.16 light-years of solid Vel cloud—even denser and wider than what Beacon-Sprinter hit on the way to 82 Eridani. At 0.90c, that entire 8.16 ly cloud costs only 2.94 kg of drag (5.88 kg leg total), proving our conservative doctrine keeps the tank virtually untouched. The human bill is 17.64 cumulative ship-years—an entire child raised to adulthood between Sol and Epsilon Indi.",
+          "arrival_observation": {
+            "earth_in_beam": false,
+            "earth_light_age_years": 11.87,
+            "earth_beam_due_in_years": 10.65,
+            "earth_feed_era": "decades",
+            "earth_feed_headline": "a family wedding",
+            "strong_signals_discovered": [],
+            "crew_feelings": [
+              {"id": "medic", "name": "Ananya Gupta", "feeling": "grieving"},
+              {"id": "engineer", "name": "Sofia de Vries", "feeling": "sad"},
+              {"id": "analyst", "name": "Nour Rahman", "feeling": "sad"},
+              {"id": "pilot", "name": "Santiago Gutierrez", "feeling": "sad"},
+              {"id": "counselor", "name": "Adaeze Boateng", "feeling": "grieving"}
+            ]
+          },
+          "arrival_outcome": "Finished 3 legs spending only 15.42 kg total across 36.38 ly (nearly 5× less mass than Beacon-Sprinter!), while aging the crew 17.64 ship-years across 40.44 Earth-years ('a family wedding', decades era).",
+          "spire_resonance_cue": {
+            "resonance_band": "echo",
+            "presence_hint": "the_spire",
+            "archive_note": "Archive logs 17.64 ship-years of skepticism; Spire hum shifts faintly as crew reaches generational turnover threshold."
+          },
+          "emotional_or_ux_friction": "Striking proof of situational ISM physics: 8.16 ly of Vel cloud cost 2.94 kg drag at 0.90c vs 27.31 kg drag for 6.88 ly of Vel cloud at 0.999c—a 9.3× real drag swing!"
+        }
+      ]
+    }
+  ],
+  "fallback_illumination": {
+    "x_labels": ["0–15 Earth-yr", "15–35 Earth-yr", "35–45 Earth-yr", "45+ Earth-yr"],
+    "y_labels": ["Signal Sprint", "Adaptive Frontier", "Empirical Drift", "Ark Sanctuary"],
+    "guardrails": [
+      {
+        "id": "G-PHYS",
+        "name": "Physics & D-68 Causality Firewall",
+        "status": "PASS",
+        "summary": "Hard CI invariant: positive 1-beta, exact relativistic time dilation, closed energy/mass ledger, 0 hidden-truth reads, and byte-exact VM replay.",
+        "detail": "12/12 legs: 1-beta >= 0.001, 0 truth leaks, 4/4 sessions replay.py --sim-only --vm-only verified"
+      },
+      {
+        "id": "G-DOM",
+        "name": "Non-Dominance & Dead-Option Detector",
+        "status": "PASS",
+        "summary": "Diagnostic check ensuring no single burn profile or star class dominates across distinct Captain philosophies.",
+        "detail": "3/3 burn profiles active across the 4 real runs: 0.90c (15.4 kg), 0.99c (19.1–19.9 kg), 0.999c (76.5 kg)"
+      },
+      {
+        "id": "G-AGENCY",
+        "name": "Anti-Coin-Flip Separation",
+        "status": "PASS",
+        "summary": "Proves informed persona reading separates sharply on its target currencies rather than collapsing into noise.",
+        "detail": "Earth-Tethered 4.74 Earth-yr vs Beacon-Sprinter 45.27 Earth-yr; Archive-Skeptic 17.64 ship-yr vs Beacon-Sprinter 2.04 ship-yr"
+      },
+      {
+        "id": "G-DRAMA",
+        "name": "Mid-Voyage Reversals & Uncertainty",
+        "status": "PASS",
+        "summary": "Tracks genuine plan reversals triggered by fresh sunholo/observe detections and checks for Leg-1 soft-locks.",
+        "detail": "2 real emergent reversals observed: GJ 667 C e red_edge (SNR 118.5) at Wolf 1061 & Proxima b o2_ch4+red_edge (SNR 8,786) at Alpha Cen A"
+      }
+    ],
+    "cells": [
+      {
+        "x": 3,
+        "y": 0,
+        "persona": "Beacon-Sprinter",
+        "earth_years": 45.27,
+        "ship_years": 2.04,
+        "summary": "High Earth-divergence, ultra-low crew aging (2.04 ship-yr), steep 76.49 kg mass burn across LIC/Oph/Vel clouds at 0.999c; 4/5 crew grieving."
+      },
+      {
+        "x": 2,
+        "y": 3,
+        "persona": "Ark-Shepherd",
+        "earth_years": 44.73,
+        "ship_years": 6.32,
+        "summary": "Pivoted mid-voyage to GJ 667 C e (red_edge SNR 118.5) via pure hot-cavity corridor (0.215 kg drag), spending only 19.89 kg total and ending with 0 grieving crew."
+      },
+      {
+        "x": 0,
+        "y": 1,
+        "persona": "Earth-Tethered Historian",
+        "earth_years": 4.74,
+        "ship_years": 0.68,
+        "summary": "Explored Alpha Cen A -> Proxima -> Alpha Cen B inside 4.74 Earth-years, preserving launch-era Earth feed and 3 'loving' crew on Leg 1."
+      },
+      {
+        "x": 2,
+        "y": 2,
+        "persona": "Archive-Skeptic Maverick",
+        "earth_years": 40.44,
+        "ship_years": 17.64,
+        "summary": "Thriftiest mass spend (15.42 kg across 36.38 ly including 8.16 ly of Vel cloud at 0.90c), paying 17.64 ship-years of generational aging."
+      }
+    ],
+    "counterfactuals": [
+      {
+        "title": "Vel Cloud Crossing: 0.999c Push vs 0.90c Drift",
+        "swap": "Push ↔ Drift",
+        "analysis": "Beacon-Sprinter crossed 6.88 ly of the dense Vel cloud (0.2474 H/cm³) at 0.999c and paid 27.31 kg of drag mass alone (34.91 kg leg total). Archive-Skeptic crossed an even wider 8.16 ly slice of the SAME Vel cloud at 0.90c for just 2.94 kg of drag (5.88 kg leg total)—saving 24.4 kg of mass at the cost of +5.27 extra ship-years of crew aging."
+      },
+      {
+        "title": "Alpha Centauri A Fork: Pivot to Proxima b vs Sprint to 82 Eridani",
+        "swap": "Sanctuary ↔ Frontier",
+        "analysis": "On arriving at Alpha Centauri A, both Beacon-Sprinter and Ark-Shepherd saw Proxima Centauri b resolve strong O2+CH4 (SNR 8,780+) just 0.18 ly away. Sprinting onward to 82 Eridani cost Beacon-Sprinter 34.91 kg, +19.13 Earth-years, and pushed 4/5 crew into grief—whereas pivoting to Proxima (as Earth-Tethered did) took only 0.187 Earth-years."
+      },
+      {
+        "title": "Hot-Cavity Highway: GJ 667 C Pivot at 0.99c",
+        "swap": "Cloud Route ↔ Cavity Route",
+        "analysis": "Ark-Shepherd's 11.24 ly Leg 2 from Wolf 1061 to GJ 667 C stayed entirely inside the hot Local Cavity (0.0039 H/cm³), incurring only 0.215 kg of drag—16× less drag than Leg 1's 2.65 ly G-cloud crossing (3.43 kg) at the exact same 0.99c speed!"
+      },
+      {
+        "title": "Intra-Triple 0.18 ly Hop: Boost Overhead & Beam Lock",
+        "swap": "0.99c ↔ Sub-0.5c Shuttle",
+        "analysis": "Earth-Tethered burned 5.293 kg of boost/brake mass twice to cross 0.18 ly hops inside the Alpha Centauri triple (with only 0.003 kg drag!) and still triggered an 8.38-year Earth beam re-lock wait. A lower-rapidity shuttle profile would cut boost mass by >60% on sub-1-ly hops."
+      }
+    ]
+  },
+  "design_critic": {
+    "executive_summary": "Running four real headless Godot + AILANG campaigns strictly behind the D-68 Information Firewall proved that Stapledon's core relativistic physics and passive-observation loop ALREADY generate genuinely emergent, incommensurable strategic drama—without a single scripted trigger. Across 12 real legs (45.27 vs 44.73 vs 40.44 vs 4.74 Earth-years; 2.04 vs 6.32 vs 17.64 vs 0.68 ship-years; 76.49 vs 19.89 vs 15.42 vs 19.13 kg burned), the interstellar medium cloud map (LIC/G/Oph/Cet/Vel vs hot cavity) and telescope inner-working-angle horizon created dramatic mid-voyage reversals and 9× drag swings. At the same time, the live runs exposed four concrete UX and mechanics gaps that pure-sim tests alone would never have caught.",
+    "tense_situational_choices": [
+      "Real 9.3× ISM cloud drag divergence: crossing 6.88 ly of the Vel cloud at 0.999c burned 27.31 kg drag (Beacon-Sprinter Leg 3) vs 2.94 kg drag across 8.16 ly of Vel at 0.90c (Archive-Skeptic Leg 3), while Ark-Shepherd's 18.98 ly pure hot-cavity leg at 0.99c burned only 0.363 kg drag. Burn profile choice genuinely flips with the 3D ISM cloud geometry!",
+      "Genuine Browne/Ludi mid-voyage plan reversals from real sunholo/observe physics: neither GJ 667 C e's red_edge (SNR 118.5, discovered on arriving at Wolf 1061) nor Proxima Centauri b's O2+CH4+red_edge (SNR 8,786, discovered on arriving at Alpha Cen A) was detectable from Sol. Moving the telescope physically unlocked new reasons to travel.",
+      "Sharp incommensurable currency tension across the 4 corners: Beacon-Sprinter kept the crew young (2.04 ship-yr) at brutal mass (76.49 kg) and 4/5 crew grief; Archive-Skeptic saved 61 kg of mass at the cost of 17.64 proper years of crew aging; Earth-Tethered kept Earth's living launch era within 4.74 yr."
+    ],
+    "strongest_ui_feedback": [
+      "StrategyDock 0 ms station switching worked across all 60 timed switches (15 per run, 0 frames blocked) across navigation, comms, archive, crew, and voyage at 4× simulation pace, eliminating walk-reach friction completely.",
+      "Comms Station's Earth Feed + Crew Feelings pairing creates immediate emotional weight: seeing 3 crew 'loving' at Alpha Cen A ('a birthday party') vs 4 crew 'grieving' at 82 Eridani ('a quiet farewell') translates relativistic time dilation into unmistakable human stakes.",
+      "The D-68 Information Firewall held cleanly: blocking archive.memory_health, similar, and rng still left rich public evidence, ISM media, Earth beam state, and crew mood for meaningful Captain decisions."
+    ],
+    "friction_findings": [
+      "Cold-start Sol telescope blindness: at tick 0 from Sol, all 138–143 visible candidates report only census 'planet / sure: none' with zero atmosphere or radio lines above SNR 5, making Leg 1 feel more like a blind catalogue leap than an informed hypothesis test.",
+      "Short-hop beam-loss shock & boost-mass waste: Earth-Tethered's 0.18 ly hop from Alpha Cen A to Proxima burned 5.293 kg of 0.99c boost mass (0.003 kg drag!) and triggered an 8.38-year Earth beam wait that flipped 3 loving crew into grief—with no pre-commit warning about breaking an active Earth beam lock.",
+      "Ledger capacity vs burned mass framing: in free_nav, ledger.available_kg remains pinned at 20,000 kg while real mass burned accumulates in ledger.radiated_j (E/c²). Until a finite campaign mass budget (e.g. 110–250 kg) actively decrements available_kg on the HUD, mass scarcity feels theoretical rather than existential.",
+      "Unnamed catalogue star IDs for scientifically thrilling worlds: Ark-Shepherd's signature red-edge discovery GJ 667 C e appeared in the navigation picker as raw 'Gaia DR3 5975663354131618304', muting the thrill of pivoting to a famous habitable-zone exoplanet host."
+    ],
+    "next_opportunities": [
+      {
+        "title": "Wire Finite Campaign Reaction-Mass Reserve into free_nav HUD",
+        "priority": "P1 · BALANCE",
+        "proposal": "Expose remaining campaign free mass (starting reserve minus radiated_j / c²) directly on the Navigation plan card and StrategyDock strip, paired with orbital harvest recovery so the 76.5 kg vs 15.4 kg burn spread creates real mid-campaign range pressure.",
+        "evidence": "All 4 live runs stayed at ledger.available_kg = 20000.0 even after Beacon-Sprinter burned 76.49 kg (34.91 kg on Leg 3 alone)."
+      },
+      {
+        "title": "Pre-Commit Earth-Beam Break Warning & Sub-1-ly Shuttle Burn",
+        "priority": "P1 · UX",
+        "proposal": "Show an explicit Comms/Navigation callout on the commit dialog when departing breaks an active in-beam Earth lock (with exact wait_years), and offer a low-rapidity Intra-Cluster Shuttle option (<0.5c) for hops under 1 ly.",
+        "evidence": "Earth-Tethered Leg 2 (Alpha Cen A -> Proxima, 0.18 ly) spent 5.293 kg boost mass and triggered an 8.38-yr Earth beam wait that sent 3 loving crew into grief."
+      },
+      {
+        "title": "Expand names.json for High-Interest Exoplanet Hosts (GJ 667 C, Ross 128, TRAPPIST-1)",
+        "priority": "P2 · UX / LORE",
+        "proposal": "Add curated common names in data/starmap/names.json for catalogued exoplanet hosts inside 30 ly so emergent sunholo/observe biosignature discoveries read as evocative destinations rather than 19-digit Gaia DR3 integers.",
+        "evidence": "Ark-Shepherd's Leg 2 red_edge pivot targeted 'Gaia DR3 5975663354131618304' even though its planet was already named 'GJ 667 C e' in world.evidence."
+      },
+      {
+        "title": "Highlight ISM Cloud Drag Multiplier on the Burn Profile Picker",
+        "priority": "P2 · UX",
+        "proposal": "Display the exact boost_kg vs drag_kg split and named clouds crossed (LIC, G, Oph, Vel, hot cavity) directly on BurnProfilePicker cards so players immediately read why a 19 ly hot-cavity leg costs 5.66 kg while a 19 ly Vel-cloud push costs 34.91 kg.",
+        "evidence": "Measured 9.3× Vel-cloud drag jump between 0.90c (2.94 kg) and 0.999c (27.31 kg) and 16× drag drop inside the hot Local Cavity (0.215 kg)."
+      }
+    ]
+  }
+}
