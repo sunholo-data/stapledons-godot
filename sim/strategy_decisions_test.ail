@@ -9,10 +9,10 @@ import ./strategy_decisions (
   burnProfileKindId, burnProfileLabel, burnProfilePhi, livingProbOf, techProbOf,
   burnProfilesForTarget, burnProfilesForDistance, pickProfile,
   DilemmaCategory, StopoverStance, ArchiveComputeSlots, GenerationalCrisis,
-  ArchiveProgram, SignalDecryption, BiosphereOptimization, CohortMediation, DeepSkyAstrometry,
+  ArchiveProgram, SignalDecryption, BiosphereOptimization, CohortMediation, DeepSkyAstrometry, SpireDamping,
   StrategyLedger, DilemmaEffect, DilemmaOption, Dilemma,
-  defaultLedger, categoryId, archiveProgramId, archiveProgramLabel,
-  stopoverDilemma, archiveComputeDilemma, allocateArchiveSlots,
+  defaultLedger, spireDampingActive, witnessSpireConfusion, categoryId, archiveProgramId, archiveProgramLabel,
+  stopoverDilemma, archiveComputeDilemma, archiveComputeDilemmaFor, allocateArchiveSlots,
   ismShieldingCrisis, earthGriefCrisis, sanctuaryDetourCrisis, checkMidVoyageCrisis,
   applyDilemmaChoice, commitBurnProfile,
   burnProfilesJson, dilemmaJson, ledgerJson
@@ -335,7 +335,29 @@ pure func tJsonEncodersAndNoJudgingWords() -> bool {
   !contains(all, "best")
 }
 
--- ------------------------------------------------------------ 20 Named Tests
+pure func tSpireDampingUnlocksAfterConfusion() -> bool {
+  let l0 = defaultLedger();
+  let dBefore = archiveComputeDilemmaFor(l0.spireConfusionSeen);
+  let lSeen = witnessSpireConfusion(l0);
+  let dAfter = archiveComputeDilemmaFor(lSeen.spireConfusionSeen);
+  let beforeOk = length(dBefore.options) == 3 && !spireDampingActive(l0);
+  let afterOk = match applyDilemmaChoice(lSeen, dAfter, "slots_spire_damping") {
+    Ok(l1) =>
+      length(dAfter.options) == 4 &&
+      l1.archiveSlotA == SpireDamping &&
+      l1.archiveSlotB == CohortMediation &&
+      spireDampingActive(l1) &&
+      l1.cohortCohesion > lSeen.cohortCohesion &&
+      l1.archiveTrust > lSeen.archiveTrust &&
+      l1.signalIntel < lSeen.signalIntel &&
+      archiveProgramId(SpireDamping) == "spire_damping",
+    Err(_) => false
+  };
+  let direct = allocateArchiveSlots(lSeen, SpireDamping, BiosphereOptimization, false);
+  beforeOk && afterOk && spireDampingActive(direct) && direct.cohortCohesion > lSeen.cohortCohesion
+}
+
+-- ------------------------------------------------------------ 21 Named Tests
 
 test "01: burnProfilesForDistance returns 3 distinct ordered relativistic profiles" { tThreeDistinctProfiles() }
 test "02: shipYears strictly decreases as rapidity increases across the 3 burn profiles" { tShipYearsMonotonicDecreasing() }
@@ -357,6 +379,7 @@ test "17: checkMidVoyageCrisis triggers deterministically on low mass, Earth cen
 test "18: clamp invariants keep freeMassKg >= 0 and all normalized ledger metrics in [0, 1]" { tClampInvariantsOnExtremeDeltas() }
 test "19: applyDilemmaChoice rejects unknown option ids with explicit Err" { tUnknownOptionRejected() }
 test "20: JSON encoders emit complete schema with zero judging words (no best/recommended/optimal)" { tJsonEncodersAndNoJudgingWords() }
+test "21: OQ3 SpireDamping unlocks only after spireConfusionSeen and trades signalIntel for cohesion/trust" { tSpireDampingUnlocksAfterConfusion() }
 
 -- ------------------------------------------------------------ Strict VM == Interpreter Parity Entries
 
@@ -381,7 +404,8 @@ export pure func strategyDecisionsVm(_u: int) -> string {
     tCrisisTriggersDeterministic(),
     tClampInvariantsOnExtremeDeltas(),
     tUnknownOptionRejected(),
-    tJsonEncodersAndNoJudgingWords()
+    tJsonEncodersAndNoJudgingWords(),
+    tSpireDampingUnlocksAfterConfusion()
   ]);
   if ok then "strategy-decisions-ok" else "strategy-decisions-BAD"
 }
