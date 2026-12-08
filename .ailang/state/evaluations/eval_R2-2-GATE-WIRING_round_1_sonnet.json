@@ -1,0 +1,32 @@
+{
+ "sprint_id": "R2-2-GATE-WIRING",
+ "round": 1,
+ "judge_model": "claude-sonnet-5-5",
+ "score": 84,
+ "pass": true,
+ "breakdown": {"correctness_gates": 35, "scope_dispositions": 24, "evidence_mechanics": 18, "clarity": 7},
+ "blocking_findings": [],
+ "non_blocking_findings": [
+  "F1: ci-fast wires only crew-work-effects-test; archive-npc-ui-test is in test only. Justified (Godot, ~5 s, headless but ci-fast is AILANG-focused), but the commit message and CHANGELOG say 'both run in make test', which is accurate; the AC table cells naming archive-npc-ui-test are therefore nightly-only gates, not merge gates.",
+  "F2: The A2 'card with no Offer' check runs on a fixture state (arch_state dict) not live sim state; the AC cell wording 'The Crew console shows the Archive card' is satisfied only at component level. Same caveat as the audit; the W2/W4 cells do carry '(components; live integration open)', the A2/A3 cells do not.",
+  "F3: crew_work_effects is referenced by sim/ailang.toml (module list) and mirrored in comments in ui/*.gd; no sim entry module (ship/core/main) imports it. ui/crew_console.gd emits stay_requested and a {k:stay_a_while} intent, but no non-test code connects stay_requested and sim/protocol.ail handles no 'stay'. I confirmed the audit claim, the UI half emits an intent nothing consumes.",
+  "F4: Replacing crew-console-test / no-twitch-test in the A2/A3 cells lost nothing: both are still reached by make test (grep -c 1 each in make -n), and archive-npc-ui-test itself checks the two-press NT1 arm then confirm of Back the Archive/Back the crew. It does not subsume the console's general NT3 coverage, so the cells now cover only the Archive dispute, not 'no decision on one press' for all decisions; minor over-claim."
+ ],
+ "remeasured": [
+  {"cmd": "make -n SHELL=/usr/bin/true test|ci-fast | grep -c crew_work_effects_test.ail on 34303e46", "result": "0 / 0 (control: 'strict' matches 160 / 80, so the expansion works)"},
+  {"cmd": "same on 28a1762b", "result": "test: effects=3, ui(test_crew_work_and_archive_npc.gd)=1; ci-fast: effects=3, ui=0. Matches the claim. Instrument valid: before=0, after>0, control nonzero, other targets still expanded."},
+  {"cmd": "make crew-work-effects-test", "result": "rc 0, 'crew-work-effects-ok (strict VM = interpreter)', 11 s"},
+  {"cmd": "make archive-npc-ui-test", "result": "rc 0, 'archive-npc-ui: 25 passed, 0 failures', 5 s"},
+  {"cmd": "mutation sim/crew_work_effects_test.ail line 45 '== 7' -> '== 8'", "result": "make rc 2, gate red; git checkout restore, git diff --quiet, gate green again"},
+  {"cmd": "mutation tests/test_crew_work_and_archive_npc.gd line 209 'Confirm: Back the Archive' -> '...Archivx'", "result": "script-gate FAIL rc 2; restored, git diff --quiet, 25 passed again"},
+  {"cmd": "mission_ledger_provenance.sh --id D-180", "result": "verdict=fleet flip=ec8d12aa; author Voight-Kampff (bot); the ledger text itself says 'Mark Edmondson, attended 2026-12-08'"},
+  {"cmd": "git grep crew_work_effects / stay in non-test code", "result": "no sim/ship|core|main import; ui/crew_console.gd:401 emits stay_requested, no connect outside tests; protocol.ail has no stay handler"}
+ ],
+ "disposition_verdicts": {
+  "1": "agree: re-open D-180 and flag. The skill rule keys on provenance, and the text claiming attended authority is not evidence under it. Ask Mark for one line. Note the cost: D-180 A also carried 'proceed into the R2 refill tranche', so re-opening it removes the stated basis for the tranche.",
+  "2": "agree with reservation: R2-2 can still be taken on D-168 C ('explicitly authorized row routable') only if the queue text is treated as an attended groom; that is the same commit as D-180, so the controller is trusting one half of ec8d12aa and not the other. It is defensible because queue text has no provenance contract, but say so in the record, and keep the work to the narrowest reading (a headless gate-wiring hygiene slice, no player-facing change, no spend), which is within what any routable row would allow. If Mark does not confirm, nothing here is hard to revert.",
+  "3": "agree: R2-0 premise-failed (7as/7at fixed in #521, confirmed by 2026-12-07 nightly); R2-1 is new player-facing UI, attended-only per charter line 423.",
+  "4": "agree: file the W2/W4 live integration (sim consumer for the stay_a_while intent, protocol handler, sim/core import, strict VM + parity) as a design-doc-first queue row. It is the genuinely missing slice. It touches sim core and protocol, so check whether it is headless-routable; the player-visible part stays attended."
+ },
+ "audit_claim": "Verified. W2/W4 and the A2/A3 presence helpers exist as components plus a UI that emits an unconsumed intent. The gate wiring is still worth landing: it is cheap (~16 s), stops the components rotting unseen in a nightly that never ran them, and the AC cells are honest about the W2/W4 status. The A2/A3 cells should carry the same 'components' caveat."
+}

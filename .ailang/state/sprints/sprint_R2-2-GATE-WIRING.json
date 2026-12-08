@@ -1,0 +1,95 @@
+{
+  "id": "R2-2-GATE-WIRING",
+  "status": "executed",
+  "notes": "R2-2 gate wiring only. The plan audits both crew-work.md and archive-npc.md and records the remaining live integration gaps. Execution and evaluation are pending.",
+  "design_doc": "design_docs/planned/r2/crew-work.md",
+  "sprint_plan": "design_docs/planned/r2/r2-2-crew-work-archive-gates-sprint.md",
+  "iteration": 156,
+  "velocity": {
+    "estimated_total_loc": 9,
+    "estimated_minutes": 30,
+    "estimated_days": 0.1
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": null,
+      "action": "none",
+      "reason": "Reuses the existing recipes and package pins."
+    }
+  ],
+  "baseline": {
+    "commit": "34303e46",
+    "environment": "Standalone results measured by the controller outside the sandbox. The planner used read-only inspection and dry runs with the recipe shell disabled.",
+    "gates": [
+      {
+        "command": "make crew-work-effects-test",
+        "label": "PASS",
+        "rc": 0,
+        "output": "crew-work-effects-test: crew-work-effects-ok (strict VM = interpreter)",
+        "note": "Controller measured about 28 s."
+      },
+      {
+        "command": "make archive-npc-ui-test",
+        "label": "PASS",
+        "rc": 0,
+        "output": "archive-npc-ui: 25 passed, 0 failures",
+        "note": "Controller measured about 24 s including import."
+      }
+    ]
+  },
+  "features": [
+    {
+      "id": "M1",
+      "title": "Wire crew-work and Archive NPC acceptance gates",
+      "description": "Add the sim gate to test and ci-fast and the Archive UI gate to test in mk/ai.mk. Correct the W2, W4, A2 and both A3 command cells and add one Unreleased changelog entry.",
+      "owner": "executor",
+      "dependencies": [],
+      "files": [
+        "mk/ai.mk",
+        "design_docs/planned/r2/crew-work.md",
+        "design_docs/planned/r2/archive-npc.md",
+        "CHANGELOG.md"
+      ],
+      "test_first": [
+        "Confirm that neither existing gate appears in either aggregate dry run on the baseline. Pass SHELL=/usr/bin/true to suppress recursive recipes when checking the direct edges.",
+        "Add the prerequisite lines and repeat the dry runs, then run the targeted gates and mutation control on the qualified host."
+      ],
+      "acceptance_criteria": [
+        "AC1",
+        "AC2",
+        "AC3",
+        "AC4",
+        "AC5",
+        "AC6",
+        "AC7",
+        "AC8",
+        "AC9"
+      ],
+      "commands": [
+        "make -n test | grep -c 'crew_work_effects_test.ail'",
+        "make -n test | grep -c test_crew_work_and_archive_npc.gd",
+        "make -n ci-fast | grep -c crew_work_effects_test.ail",
+        "make -n ci-fast | grep -c test_crew_work_and_archive_npc.gd",
+        "make crew-work-effects-test",
+        "make archive-npc-ui-test",
+        "make uid-guard",
+        "make script-gate-lint",
+        "make crew-work-effects-test"
+      ],
+      "expected_reading": "AC1\u2013AC3 count at least one match. AC4 prints zero. AC5\u2013AC8 exit 0. AC9 exits nonzero with the named W2 clock assertion failing, and AC5 returns to green after byte-for-byte restoration.",
+      "mutations": [
+        "For AC9, temporarily change r1.shipDays == 1 to r1.shipDays == 2 in the one-day/one-week clock test in sim/crew_work_effects_test.ail. Restore from a temporary copy and verify with cmp. The evaluator repeats this control."
+      ],
+      "estimate": {
+        "minutes": 30,
+        "loc": 9
+      },
+      "status": "planned",
+      "passes": true,
+      "started": "2026-12-08T19:27:00Z",
+      "completed": "2026-12-08",
+      "notes": "Wired crew-work-effects-test into make test and make ci-fast, and archive-npc-ui-test into make test. Updated the W2, W4, A2 and both A3 command cells, noted the open W2/W4 live integration, and added one Unreleased changelog entry. Gate execution is pending with the controller. Controller re-run outside the sandbox on the executor tree (iteration 156): dry-run counts test 3/1, ci-fast 3/0, base control test 0 ci-fast 0; crew-work-effects-test rc 0 crew-work-effects-ok (strict VM = interpreter); archive-npc-ui-test rc 0 25 passed 0 failures; uid-guard rc 0 (536); script-gate-lint rc 0; mutation r1.shipDays == 2 -> rc 2, 13 passed 1 failed, restored (cmp), rc 0."
+    }
+  ]
+}
