@@ -424,13 +424,15 @@ export pure func encodeEvidenceSection(w: World, hosts: [CatalogueRow], ps: [Obs
   let obsPos = position(w.ship);
   let time = w.params.epoch + w.ship.motion.t;
   let idx = observedIndex(ps);
+  let nearHosts = filter(\r. norm(sub(r.pos, obsPos)) <= 168.5, hosts);
   let built = flatMap(\r. {
-    let srow = rowOf(r.id, r.pos, r.v, r.teff, r.flags, ps);
-    let sys = systemFrom(w.seed, preset.dial, srow, observedFor(idx, r.id));
+    let obs = observedFor(idx, r.id);
+    let srow = rowOf(r.id, r.pos, r.v, r.teff, r.flags, obs);
+    let sys = systemFrom(w.seed, preset.dial, srow, obs);
     let ts = targetsOf(w.seed, srow, sys.planets);
     let ms = map(\p. { world: p.id, name: p.name, host: srow.id, pos: srow.pos, teffK: srow.teff, aAu: p.aAu }, sys.planets);
     [(ts, ms)]
-  }, hosts);
+  }, nearHosts);
   let targets = flatMap(\p. match p { (ts, _) => ts }, built);
   let metas = flatMap(\p. match p { (_, ms) => ms }, built);
   let atRest = w.ship.phase == AtRest;

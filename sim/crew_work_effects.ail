@@ -1,0 +1,449 @@
+module stapledons/sim/crew_work_effects
+
+-- R2-CREW-WORK W2 ("Stay a while") + W4 (ship-system consequences) and R2-ARCHIVE-NPC A2/A3
+-- (Archive crew trust, dispute hold coupling preview, and 5-state Spire Presence derivation).
+-- Pure, deterministic, strict-bytecode safe: no I/O, no hidden state.
+--
+-- W2 ("Stay a while"): at rest at a stop, ship proper time and Earth calendar time advance
+-- together (1 ship-day == 1 Earth-day). Confirmed modes:
+--   "one_day"    -> 1 day
+--   "one_week"   -> 7 days
+--   "until_done" -> exact remaining days for live working tasks (0 if none, capped at 30)
+-- Every crew day runs through batched crew stepping (autoStep) and halts immediately on any
+-- open or newly raised crew hold, so work completes at rest with honest time cost and holds
+-- are never slept through.
+--
+-- W4 (Ship-system consequences across 4 real systems):
+--   navigation_prep        (work_pilot, course_check)        -> course 0..100, leg correction days
+--   drive_seal             (work_engineer, heat_watch)       -> drive 0..100, GR thermal multiplier & headroom
+--   comms_calibration      (work_medic, record_messages)     -> comms 0..100, link window margin & queued replies
+--   archive_integrity_pass (work_analyst)                    -> archive 0..100, Archive integrity repair points
+
+import std/string (concat, join, intToStr)
+import std/list (filter, map, foldl, length, any, head)
+import std/option (Option, Some, None)
+import std/math (intToFloat)
+import std/json (encode, jo, ja, kv, js, jnum, jint, jb)
+import pkg/sunholo/social_dynamics/model (Task, Working, Completed)
+import ./crew (CrewState, CrewHold, daysPerYear)
+import ./crew_auto (autoStep)
+import ./rng (Rng)
+import ./archive_health (integrityRepairPerPass, archiveIntegrityAfterPass)
+
+-- ------------------------------------------------------------------ helpers
+
+pure func clampInt(v: int, lo: int, hi: int) -> int =
+  if v < lo then lo else if v > hi then hi else v
+
+pure func maxInt(a: int, b: int) -> int = if a >= b then a else b
+
+pure func minInt(a: int, b: int) -> int = if a <= b then a else b
+
+pure func listHasStr(xs: [string], x: string) -> bool = match xs {
+  [] => false,
+  y :: r => y == x || listHasStr(r, x)
+}
+
+export pure func maxStayDays() -> int = 30
+export pure func baselineReadout() -> int = 50
+export pure func workBoostPerPass() -> int = 30
+export pure func decayDaysPerPoint() -> int = 15
+
+-- ------------------------------------------------------------------ W4: Ship-system consequences
+
+export type WorkEffects = {
+  course: int,
+  drive: int,
+  comms: int,
+  archiveScore: int,
+  archiveIntegrityGain: int,
+  messagesQueued: int,
+  navigationPasses: int,
+  drivePasses: int,
+  commsPasses: int,
+  archivePasses: int
+} deriving (Eq)
+
+-- Map both canonical W4 recipe IDs and current departure scenario.json recipes to their ship system.
+export pure func workSystemOf(recipe: string) -> string =
+  if recipe == "navigation_prep" || recipe == "work_pilot" || recipe == "course_check" then "navigation_prep"
+  else if recipe == "drive_seal" || recipe == "work_engineer" || recipe == "heat_watch" then "drive_seal"
+  else if recipe == "comms_calibration" || recipe == "work_medic" || recipe == "record_messages" then "comms_calibration"
+  else if recipe == "archive_integrity_pass" || recipe == "work_analyst" then "archive_integrity_pass"
+  else if recipe == "work_counselor" || recipe == "counselor_checkins" || recipe == "counselor_rites" then "morale_care"
+  else "general"
+
+pure func countSystem(recipes: [string], sys: string) -> int =
+  length(filter(\r. workSystemOf(r) == sys, recipes))
+
+pure func decayOf(daysElapsed: int) -> int =
+  if daysElapsed <= 0 then 0 else daysElapsed / decayDaysPerPoint()
+
+-- Deterministic W4 readouts from a list of completed work recipes and elapsed ship days.
+-- Archive integrity does NOT decay with ship time (R2-ARCHIVE-NPC OQ4: events only).
+export pure func workEffectsFromCompleted(recipes: [string], daysElapsed: int) -> WorkEffects {
+  let navN = countSystem(recipes, "navigation_prep");
+  let drvN = countSystem(recipes, "drive_seal");
+  let comN = countSystem(recipes, "comms_calibration");
+  let arcN = countSystem(recipes, "archive_integrity_pass");
+  let decay = decayOf(daysElapsed);
+  let course = clampInt(baselineReadout() + navN * workBoostPerPass() - decay, 0, 100);
+  let drive = clampInt(baselineReadout() + drvN * workBoostPerPass() - decay, 0, 100);
+  let comms = clampInt(baselineReadout() + comN * workBoostPerPass() - decay, 0, 100);
+  let arcScore = clampInt(baselineReadout() + arcN * workBoostPerPass(), 0, 100);
+  {
+    course: course,
+    drive: drive,
+    comms: comms,
+    archiveScore: arcScore,
+    archiveIntegrityGain: arcN * integrityRepairPerPass(),
+    messagesQueued: comN,
+    navigationPasses: navN,
+    drivePasses: drvN,
+    commsPasses: comN,
+    archivePasses: arcN
+  }
+}
+
+-- All completed task recipes in the live crew session.
+export pure func completedRecipesOf(c: CrewState) -> [string] =
+  map(\t. t.recipe, filter(\t. t.status == Completed, c.session.state.tasks))
+
+export pure func workEffectsFromCrew(c: CrewState) -> WorkEffects =
+  workEffectsFromCompleted(completedRecipesOf(c), c.turn)
+
+-- Consequence 1 (`navigation_prep`): an unplotted leg costs up to 5% extra ship days (crew-work OQ3).
+-- Well-plotted course (>= 80) has 0 correction days; baseline (50) costs 2%; unplotted (0) costs 5%.
+export pure func legCorrectionDays(course: int, baseLegDays: float) -> float {
+  if baseLegDays <= 0.0 then 0.0
+  else if course >= 80 then 0.0
+  else {
+    let deficit = intToFloat(80 - clampInt(course, 0, 80)) / 80.0;
+    baseLegDays * 0.05 * deficit
+  }
+}
+
+-- Consequence 2 (`drive_seal`): GR thermal multiplier & thermal headroom.
+-- Low drive (<= 20) costs +50% GR heat (1.50x, crew-work OQ3); baseline (50) is 1.00x;
+-- sealed drive (>= 80) lowers thermal load to 0.80x (+20% thermal headroom).
+export pure func grHeatMultiplier(drive: int) -> float {
+  let d = clampInt(drive, 0, 100);
+  if d >= 80 then 0.80
+  else if d >= 50 then 1.0 - (intToFloat(d - 50) / 30.0) * 0.20
+  else 1.0 + (intToFloat(50 - d) / 50.0) * 0.50
+}
+
+export pure func driveThermalHeadroomPct(drive: int) -> int {
+  let d = clampInt(drive, 0, 100);
+  if d >= 80 then 20
+  else if d >= 50 then ((d - 50) * 20) / 30
+  else 0 - (((50 - d) * 50) / 50)
+}
+
+export pure func topSpeedAllowed(drive: int) -> bool = drive >= 30
+
+-- Consequence 3 (`comms_calibration`): antenna link window margin percentage (-10% .. +25%).
+export pure func linkWindowMarginPct(comms: int) -> int {
+  let c = clampInt(comms, 0, 100);
+  if c >= 80 then 25
+  else if c >= 50 then ((c - 50) * 25) / 30
+  else 0 - (((50 - c) * 10) / 50)
+}
+
+-- Consequence 4 (`archive_integrity_pass`): raises Archive memory integrity deterministically.
+export pure func applyArchiveIntegrityWork(currentIntegrity: int, e: WorkEffects) -> int =
+  archiveIntegrityAfterPass(currentIntegrity, e.archivePasses)
+
+-- Short in-world word readouts for Crew Console (D-21: no digits, crew-work OQ4).
+export pure func courseWord(course: int) -> string =
+  if course >= 80 then "plotted"
+  else if course >= 50 then "steady"
+  else if course >= 25 then "drifting"
+  else "unplotted"
+
+export pure func driveWord(drive: int) -> string =
+  if drive >= 80 then "sealed"
+  else if drive >= 50 then "nominal"
+  else if drive >= 30 then "warm"
+  else "strained"
+
+export pure func commsWord(comms: int) -> string =
+  if comms >= 80 then "calibrated"
+  else if comms >= 50 then "clear"
+  else if comms >= 25 then "narrow"
+  else "uncalibrated"
+
+export pure func archiveWord(integrity: int) -> string =
+  if integrity >= 80 then "intact"
+  else if integrity >= 55 then "steady"
+  else if integrity >= 36 then "worn"
+  else "fading"
+
+export pure func encodeWorkEffects(e: WorkEffects) -> string =
+  encode(jo([
+    kv("course", jint(e.course)),
+    kv("course_word", js(courseWord(e.course))),
+    kv("drive", jint(e.drive)),
+    kv("drive_word", js(driveWord(e.drive))),
+    kv("drive_headroom_pct", jint(driveThermalHeadroomPct(e.drive))),
+    kv("top_speed_allowed", jb(topSpeedAllowed(e.drive))),
+    kv("comms", jint(e.comms)),
+    kv("comms_word", js(commsWord(e.comms))),
+    kv("link_margin_pct", jint(linkWindowMarginPct(e.comms))),
+    kv("messages_queued", jint(e.messagesQueued)),
+    kv("archive_score", jint(e.archiveScore)),
+    kv("archive_word", js(archiveWord(e.archiveScore))),
+    kv("archive_integrity_gain", jint(e.archiveIntegrityGain)),
+    kv("passes", jo([
+      kv("navigation_prep", jint(e.navigationPasses)),
+      kv("drive_seal", jint(e.drivePasses)),
+      kv("comms_calibration", jint(e.commsPasses)),
+      kv("archive_integrity_pass", jint(e.archivePasses))
+    ]))
+  ]))
+
+-- ------------------------------------------------------------------ W2: "Stay a while" at a stop
+
+export type StayResult = {
+  crew: CrewState,
+  rng: Rng,
+  mode: string,
+  requestedDays: int,
+  daysPassed: int,
+  shipDays: int,
+  earthDays: int,
+  shipYears: float,
+  earthYears: float,
+  haltedByHold: bool,
+  holdId: string,
+  completedRecipes: [string],
+  effects: WorkEffects,
+  refused: Option[string]
+}
+
+pure func isWorkingTask(t: Task) -> bool = match t.status { Working => true, _ => false }
+
+-- Maximum remaining crew days among all live working tasks (0 if nobody is working).
+export pure func workingRemainingDays(c: CrewState) -> int {
+  let ts = filter(isWorkingTask, c.session.state.tasks);
+  let rem = foldl(\acc t. maxInt(acc, maxInt(0, t.due - c.turn)), 0, ts);
+  minInt(rem, maxStayDays())
+}
+
+-- How many crew days a "Stay a while" mode asks to advance.
+export pure func staySpanDays(c: CrewState, mode: string) -> int =
+  if mode == "one_day" then 1
+  else if mode == "one_week" then 7
+  else if mode == "until_done" then workingRemainingDays(c)
+  else 0 - 1
+
+pure func oneCrewDayYears() -> float = 1.0 / daysPerYear() + 0.0000001
+
+pure func newlyCompleted(before: [Task], after: [Task]) -> [string] {
+  let beforeDoneIds = map(\t. t.id, filter(\t. t.status == Completed, before));
+  let added = filter(\t. t.status == Completed && !listHasStr(beforeDoneIds, t.id), after);
+  map(\t. t.recipe, added)
+}
+
+pure func firstHoldId(hs: [CrewHold]) -> string = match head(hs) {
+  Some(h) => h.id,
+  None => ""
+}
+
+pure func stayLoop(c: CrewState, seed: int, rng: Rng, mode: string, nearStar: bool, left: int, passed: int) -> (CrewState, Rng, int, bool, Option[string]) =
+  if length(c.holds) > 0 then (c, rng, passed, true, None)
+  else if left <= 0 then (c, rng, passed, false, None)
+  else if mode == "until_done" && workingRemainingDays(c) <= 0 then (c, rng, passed, false, None)
+  else {
+    let step = autoStep(c, seed, rng, oneCrewDayYears(), nearStar);
+    match step.stepped.refused {
+      Some(err) => (step.stepped.crew, step.stepped.rng, passed, false, Some(err)),
+      None => {
+        let c1 = step.stepped.crew;
+        let steppedDays = maxInt(0, c1.turn - c.turn);
+        let nextPassed = passed + steppedDays;
+        if length(step.holds) > 0 || length(c1.holds) > 0 then (c1, step.stepped.rng, nextPassed, true, None)
+        else if steppedDays == 0 then (c1, step.stepped.rng, nextPassed, false, None)
+        else stayLoop(c1, seed, step.stepped.rng, mode, nearStar, left - steppedDays, nextPassed)
+      }
+    }
+  }
+
+-- Confirmed "Stay a while" at a stop.
+-- At rest, ship clock and Earth clock advance together (shipDays == earthDays, shipYears == earthYears).
+-- Halts immediately on any pre-existing or newly raised crew hold.
+export pure func stayAWhile(c: CrewState, seed: int, rng: Rng, mode: string, nearStar: bool) -> StayResult {
+  let span = staySpanDays(c, mode);
+  if span < 0 then {
+    crew: c, rng: rng, mode: mode, requestedDays: 0, daysPassed: 0,
+    shipDays: 0, earthDays: 0, shipYears: 0.0, earthYears: 0.0,
+    haltedByHold: length(c.holds) > 0, holdId: firstHoldId(c.holds),
+    completedRecipes: [], effects: workEffectsFromCrew(c),
+    refused: Some(concat(["unknown_stay_mode:", mode]))
+  }
+  else if length(c.holds) > 0 then {
+    crew: c, rng: rng, mode: mode, requestedDays: span, daysPassed: 0,
+    shipDays: 0, earthDays: 0, shipYears: 0.0, earthYears: 0.0,
+    haltedByHold: true, holdId: firstHoldId(c.holds),
+    completedRecipes: [], effects: workEffectsFromCrew(c),
+    refused: None
+  }
+  else {
+    let beforeTasks = c.session.state.tasks;
+    let res = stayLoop(c, seed, rng, mode, nearStar, span, 0);
+    match res {
+      (cFinal, rngFinal, passed, halted, err) => {
+        let yrs = intToFloat(passed) / daysPerYear();
+        {
+          crew: cFinal,
+          rng: rngFinal,
+          mode: mode,
+          requestedDays: span,
+          daysPassed: passed,
+          shipDays: passed,
+          earthDays: passed,
+          shipYears: yrs,
+          earthYears: yrs,
+          haltedByHold: halted,
+          holdId: firstHoldId(cFinal.holds),
+          completedRecipes: newlyCompleted(beforeTasks, cFinal.session.state.tasks),
+          effects: workEffectsFromCrew(cFinal),
+          refused: err
+        }
+      }
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ R2-ARCHIVE-NPC A2 + A3
+
+export type ArchiveTrustEntry = { id: string, name: string, trust: int } deriving (Eq)
+
+export type ArchiveDispute = {
+  id: string,
+  challengerId: string,
+  challengerName: string,
+  topic: string,
+  detail: string
+} deriving (Eq)
+
+export type ArchiveNpcState = {
+  integrity: int,
+  confidence: int,
+  crewTrust: [ArchiveTrustEntry],
+  disputeHold: Option[ArchiveDispute],
+  couplingEnabled: bool
+} deriving (Eq)
+
+export type ArchiveDisputeOutcome = {
+  state: ArchiveNpcState,
+  choice: string,
+  loyalistCaptainDelta: int,
+  skepticCaptainDelta: int,
+  archiveTrustDelta: int,
+  confidenceDelta: int,
+  summary: string
+} deriving (Eq)
+
+-- Canonical 5 Spire Presence states (R2-ARCHIVE-NPC A3).
+export pure func presenceStates() -> [string] =
+  ["listening", "answering", "unsure", "failing", "the_spire"]
+
+export pure func presenceStateOf(integrity: int, confidence: int, askState: string, spireTopic: bool) -> string =
+  if spireTopic then "the_spire"
+  else if integrity <= 35 || askState == "damaged" then "failing"
+  else if askState == "waiting" || askState == "idle" then "listening"
+  else if confidence < 50 || askState == "offline" then "unsure"
+  else "answering"
+
+-- Named crew trust/doubt readout ("Ligaya Reyes trusts it · Andrei Shevchenko doubts it").
+pure func trustNames(xs: [ArchiveTrustEntry]) -> [string] =
+  map(\e. e.name, filter(\e. e.trust >= 60, xs))
+
+pure func doubtNames(xs: [ArchiveTrustEntry]) -> [string] =
+  map(\e. e.name, filter(\e. e.trust <= 40, xs))
+
+pure func joinNames(xs: [string]) -> string = match xs {
+  [] => "",
+  [a] => a,
+  [a, b] => concat([a, " and ", b]),
+  _ => join(", ", xs)
+}
+
+export pure func trustSummary(xs: [ArchiveTrustEntry]) -> string {
+  let tr = trustNames(xs);
+  let db = doubtNames(xs);
+  let trClause = match tr {
+    [] => "",
+    [a] => concat([a, " trusts it"]),
+    _ => concat([joinNames(tr), " trust it"])
+  };
+  let dbClause = match db {
+    [] => "",
+    [a] => concat([a, " doubts it"]),
+    _ => concat([joinNames(db), " doubt it"])
+  };
+  if trClause != "" && dbClause != "" then concat([trClause, " · ", dbClause])
+  else if trClause != "" then trClause
+  else if dbClause != "" then dbClause
+  else "The crew are still weighing the Archive."
+}
+
+-- Resolve an Archive dispute hold: "back_archive" vs "back_crew".
+-- Respects OQ3 coupling switch (off by default, previewable when enabled).
+export pure func resolveArchiveDispute(st: ArchiveNpcState, choice: string) -> ArchiveDisputeOutcome {
+  if choice == "back_archive" then {
+    let updatedTrust = map(\e.
+      if e.trust >= 60 then { e | trust: clampInt(e.trust + 6, 0, 100) }
+      else if e.trust <= 40 then { e | trust: clampInt(e.trust - 8, 0, 100) }
+      else { e | trust: clampInt(e.trust + 2, 0, 100) },
+      st.crewTrust);
+    let nextSt = {
+      st |
+      confidence: clampInt(st.confidence + 8, 0, 100),
+      crewTrust: updatedTrust,
+      disputeHold: None
+    };
+    {
+      state: nextSt,
+      choice: "back_archive",
+      loyalistCaptainDelta: if st.couplingEnabled then 6 else 0,
+      skepticCaptainDelta: if st.couplingEnabled then (0 - 8) else 0,
+      archiveTrustDelta: 6,
+      confidenceDelta: 8,
+      summary: if st.couplingEnabled then "Backed the Archive: loyalists draw closer to you while skeptics pull back." else "Backed the Archive: loyalists trust it more; skeptics deepen their doubt."
+    }
+  } else {
+    let updatedTrust = map(\e.
+      if e.trust <= 40 then { e | trust: clampInt(e.trust + 4, 0, 100) }
+      else if e.trust >= 60 then { e | trust: clampInt(e.trust - 5, 0, 100) }
+      else { e | trust: clampInt(e.trust - 2, 0, 100) },
+      st.crewTrust);
+    let nextSt = {
+      st |
+      confidence: clampInt(st.confidence - 10, 0, 100),
+      crewTrust: updatedTrust,
+      disputeHold: None
+    };
+    {
+      state: nextSt,
+      choice: "back_crew",
+      loyalistCaptainDelta: if st.couplingEnabled then (0 - 4) else 0,
+      skepticCaptainDelta: if st.couplingEnabled then 7 else 0,
+      archiveTrustDelta: 0 - 5,
+      confidenceDelta: 0 - 10,
+      summary: if st.couplingEnabled then "Backed the crew: skeptics regain trust in you and the Archive tempers its certainty." else "Backed the crew: the crew feel heard and the Archive tempers its certainty."
+    }
+  }
+}
+
+export pure func encodeArchiveNpcState(st: ArchiveNpcState, askState: string, spireTopic: bool) -> string =
+  encode(jo([
+    kv("integrity", jint(st.integrity)),
+    kv("confidence", jint(st.confidence)),
+    kv("presence_state", js(presenceStateOf(st.integrity, st.confidence, askState, spireTopic))),
+    kv("trust_summary", js(trustSummary(st.crewTrust))),
+    kv("coupling_enabled", jb(st.couplingEnabled)),
+    kv("has_dispute", jb(match st.disputeHold { Some(_) => true, None => false })),
+    kv("crew_trust", ja(map(\e. jo([kv("id", js(e.id)), kv("name", js(e.name)), kv("trust", jint(e.trust))]), st.crewTrust)))
+  ]))

@@ -1,0 +1,639 @@
+module stapledons/sim/lab_source
+
+-- R3-UNIVERSE-LAB UL4a + 326 ly R3-REACH Adapter (design r3/universe-lab.md, "World sources,
+-- by distance"): one unified world-source interface covering:
+--   1. Tier 0 (<= 81.5 ly): stars.json registry via worlds_model.systemFrom (same path as census.populate)
+--   2. Tier 1 (<= 326.2 ly): 100 pc Gaia Reach registry via sim/reach.ail (RE1b2 imagingQuery 59 ly
+--      and radioQuery / radioQueryRows 168 ly)
+--   3. Tier 2 (> measured radius): labelled PROVISIONAL interim far field using worlds/disc
+--      (LW-1, LW-2), worlds/history.historyOf, and measured-core FGK/M host templates
+--   4. Fixture source: explicit [Target] list for deterministic unit tests and lab-agree checks
+--
+-- Pure and strict-VM clean. Never imports sim/calibrate or Detect.response. All file I/O lives
+-- in tool shells.
+import ./reach (ReachRegistry, ReachStar, RareHit, RadioEntry, imagingRadiusLy, radioRadiusLy, reachRadiusLy,
+  starById, starsInBall, imagingQuery, radioQuery, radioQueryRows, prepareRadioEntries, radioQueryPrepared)
+import ./worlds_catalogue (rowOf)
+import ./worlds_model (StarRow, Planet, System, Provenance, PSynthesised, Habitability, Habitable,
+  HabitabilityDebated, NotHabitable, systemFrom)
+import ./census (observedIndex, observedFor, withHistoryParams)
+import ./evidence (Target, targetOf, targetsOf)
+import ./tools/exoplanets (Planet as ObservedPlanet)
+import ./lab_scenario (Scenario, UniverseRule, Pure, Dial as ScenDial, Select, Band, Bands,
+  LifetimePrior, Canon, SandbergAsPrinted, priorBoundsYr)
+import ./rng (keyed, unit53, idHash)
+import pkg/sunholo/worlds/baseline (Factor, Prior, LogUniform, Fixed, baseline, quantileOf)
+import pkg/sunholo/worlds/dial (Dial, Params, applyDial, zeroDial, luckDex)
+import pkg/sunholo/worlds/disc (Disc, starsWithin, aliveWithin)
+import pkg/sunholo/worlds/history (History, historyOf)
+import pkg/sunholo/worlds/occurrence (StarClass, FGK, MDwarf)
+import pkg/sunholo/worlds/epoch_statistics (traceCappedMean)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import pkg/sunholo/celestial/ism (poissonDraw)
+import std/option (Option, Some, None, getOrElse)
+import std/list (map, filter, flatMap, foldl, sortBy, any, length, reverse)
+import std/map (fromList, lookup, member)
+import std/math (sqrt, pow, exp, sin, cos, abs_Float, intToFloat, floatToInt, floor, log10)
+import std/string (compare)
+import std/json (Json, jo, kv, js, jnum, jb)
+
+-- ------------------------------------------------------------ constants & provenance
+export pure func coreRadiusLy() -> float = 81.539094425
+export pure func farFieldDomain() -> int = 0x6c6162666172 -- "labfar"
+export pure func universeDrawDomain() -> int = 0x756e69766572 -- "univer"
+
+-- Local thin disc (LW-1, LW-2) and habitable-zone occurrence per star (LW-3..6):
+-- 0.20 * 0.40 (FGK) + 0.75 * 0.16 (M-dwarf) = 0.20.
+export pure func localDisc() -> Disc = { rho0Pc3: 0.079, scaleHeightPc: 300.0 }
+export pure func etaPerStar() -> float = 0.20 * 0.40 + 0.75 * 0.16
+pure func fgkShareOfHab() -> float = (0.20 * 0.40) / etaPerStar()
+
+export type SourceProvenance = {
+  tier0CoreLy: float,
+  tier1ReachLy: float,
+  farFieldMaxLy: float,
+  usedReach326: bool,
+  provisional: bool,
+  label: string
+}
+
+export pure func provenanceJson(pr: SourceProvenance) -> Json =
+  jo([
+    kv("tier0_core_ly", jnum(pr.tier0CoreLy)),
+    kv("tier1_reach_ly", jnum(pr.tier1ReachLy)),
+    kv("far_field_max_ly", jnum(pr.farFieldMaxLy)),
+    kv("used_reach_326", jb(pr.usedReach326)),
+    kv("provisional", jb(pr.provisional)),
+    kv("label", js(pr.label))
+  ])
+
+-- ------------------------------------------------------------ scenario -> Params resolution
+pure func priorOf(fs: [Factor], key: string) -> Prior =
+  match fs {
+    [] => Fixed(0.0),
+    f :: rest => if f.key == key then f.prior else priorOf(rest, key)
+  }
+
+pure func fixedOf(fs: [Factor], key: string) -> float = quantileOf(priorOf(fs, key), 0.5)
+
+pure func lifetimePriorOf(lp: LifetimePrior) -> Prior =
+  match priorBoundsYr(lp) { (lo, hi) => LogUniform(lo, hi) }
+
+pure func baselineForPrior(lp: LifetimePrior) -> [Factor] =
+  map(\f. if f.key == "lifetime" then { f | prior: lifetimePriorOf(lp) } else f, baseline())
+
+-- One keyed parameter draw from the priors for (seed, drawIndex).
+export pure func drawPriorParams(lp: LifetimePrior, seed: int, drawIdx: int) -> Params {
+  let b = baselineForPrior(lp);
+  let u0 = unit53(keyed(seed, universeDrawDomain(), drawIdx, 0));
+  let u1 = unit53(keyed(seed, universeDrawDomain(), drawIdx, 1));
+  let u2 = unit53(keyed(seed, universeDrawDomain(), drawIdx, 2));
+  let u3 = unit53(keyed(seed, universeDrawDomain(), drawIdx, 3));
+  let minds = quantileOf(priorOf(b, "minds"), u1);
+  let complexBase = fixedOf(b, "complex");
+  let complex = if complexBase < minds then minds else complexBase;
+  {
+    fLife: quantileOf(priorOf(b, "life"), u0),
+    fComplex: complex,
+    fMinds: minds,
+    fTech: quantileOf(priorOf(b, "tech"), u2),
+    lifetimeYr: quantileOf(priorOf(b, "lifetime"), u3),
+    windowYr: fixedOf(b, "window"),
+    remnantLoYr: fixedOf(b, "remnantLo"),
+    remnantHiYr: fixedOf(b, "remnantHi")
+  }
+}
+
+pure func inBand(x: float, b: Band) -> bool =
+  (match b.lo { Some(l) => x >= l, None => true }) &&
+  (match b.hi { Some(h) => x <= h, None => true })
+
+pure func minf(a: float, b: float) -> float = if a < b then a else b
+pure func maxf(a: float, b: float) -> float = if a > b then a else b
+
+-- Closed-form acceptance statistics at reference radius R (universe-lab.md "The acceptance test").
+pure func passesBands(p: Params, reachLy: float, bands: Bands) -> bool {
+  let perStar = etaPerStar() * p.fLife * p.fMinds * p.fTech;
+  let found = aliveWithin(localDisc(), reachLy, perStar, p);
+  let ended =
+    if p.lifetimeYr > 0.0
+    then found * 0.75 * traceCappedMean(p.remnantLoYr, p.remnantHiYr, maxf(0.0, p.windowYr / 2.0 - p.lifetimeYr)) / p.lifetimeYr
+    else 0.0;
+  let late = found * minf(1.0, (2.0 * reachLy * 0.5) / maxf(p.lifetimeYr, 1.0));
+  inBand(found, bands.found) && inBand(ended, bands.ended) && inBand(late, bands.late)
+}
+
+export type ResolvedUniverse = {
+  params: Params,
+  dial: Option[Dial],
+  drawIndex: int,
+  luckDexOverMedian: float
+}
+
+pure func luckOverMedian(lp: LifetimePrior, p: Params) -> float {
+  let z = applyDial(baselineForPrior(lp), zeroDial());
+  let safeLog = \x. if x > 1.0e-300 then log10(x) else -300.0;
+  (safeLog(p.fLife) - safeLog(z.fLife)) +
+  (safeLog(p.fMinds) - safeLog(z.fMinds)) +
+  (safeLog(p.fTech) - safeLog(z.fTech)) +
+  (safeLog(p.lifetimeYr) - safeLog(z.lifetimeYr))
+}
+
+pure func selectDrawLoop(lp: LifetimePrior, seed: int, reachLy: float, bands: Bands, idx: int, cap: int) -> ResolvedUniverse =
+  if idx > cap then {
+    let p = drawPriorParams(lp, seed, 1);
+    { params: p, dial: None, drawIndex: cap, luckDexOverMedian: luckOverMedian(lp, p) }
+  } else {
+    let p = drawPriorParams(lp, seed, idx);
+    if passesBands(p, reachLy, bands)
+    then { params: p, dial: None, drawIndex: idx, luckDexOverMedian: luckOverMedian(lp, p) }
+    else selectDrawLoop(lp, seed, reachLy, bands, idx + 1, cap)
+  }
+
+export pure func resolveUniverse(sc: Scenario, seed: int) -> ResolvedUniverse {
+  let lp = sc.settings.lifetimePrior;
+  let base = baselineForPrior(lp);
+  match sc.settings.rule {
+    Pure => {
+      let p = drawPriorParams(lp, seed, 1);
+      { params: p, dial: None, drawIndex: 1, luckDexOverMedian: luckOverMedian(lp, p) }
+    },
+    ScenDial(o) => {
+      let d = { life: o.life, minds: o.minds, tech: o.tech, lifetime: o.lifetime };
+      let p = applyDial(base, d);
+      { params: p, dial: Some(d), drawIndex: 0, luckDexOverMedian: luckDex(base, d) }
+    },
+    Select(bands) => selectDrawLoop(lp, seed, sc.settings.reachLy, bands, 1, 2048)
+  }
+}
+
+-- ------------------------------------------------------------ unified world-source types
+export type CoreData = {
+  rows: [StarRow],
+  obsIdx: Map[string, [ObservedPlanet]],
+  radiusLy: float
+}
+
+export type Reach326Data = {
+  reg: ReachRegistry,
+  navStars: [ReachStar],
+  navById: Map[string, ReachStar],
+  obsIdx: Map[string, [ObservedPlanet]],
+  radiusLy: float,
+  preparedRadio: Option[[RadioEntry]]
+}
+
+export type FarFieldSpec = {
+  innerMeasuredLy: float,
+  maxRangeLy: float,
+  earthClockYr: float
+}
+
+export type WorldSource =
+    SourceFixture([Target])
+  | SourceCore(CoreData, Option[FarFieldSpec])
+  | SourceReach326(Reach326Data, Option[FarFieldSpec])
+
+export pure func makeCoreSource(rows: [StarRow], known: [ObservedPlanet], farField: Option[FarFieldSpec]) -> WorldSource =
+  SourceCore({ rows: sortBy(\a b. compare(a.id, b.id), rows), obsIdx: observedIndex(known), radiusLy: coreRadiusLy() }, farField)
+
+export pure func makeReach326Source(
+  reg: ReachRegistry,
+  navStars: [ReachStar],
+  known: [ObservedPlanet],
+  farField: Option[FarFieldSpec]
+) -> WorldSource {
+  let navMap = fromList(map(\s. (s.id, s), navStars));
+  SourceReach326({
+    reg: reg, navStars: navStars, navById: navMap, obsIdx: observedIndex(known),
+    radiusLy: reachRadiusLy(), preparedRadio: None
+  }, farField)
+}
+
+-- Precompute RE1b2 RadioEntry draw plans ONCE for stars within `prepRadiusLy` of Sol so
+-- multi-seed runs execute radioQueryPrepared in ~0.2 s/seed instead of rebuilding StarRows.
+export pure func makeReach326PreparedSource(
+  reg: ReachRegistry,
+  navStars: [ReachStar],
+  known: [ObservedPlanet],
+  prepRadiusLy: float,
+  farField: Option[FarFieldSpec]
+) -> WorldSource {
+  let obsIdx = observedIndex(known);
+  let navMap = fromList(map(\s. (s.id, s), navStars));
+  let regBall = starsInBall(reg, { x: 0.0, y: 0.0, z: 0.0 }, prepRadiusLy);
+  let combined = navStars ++ regBall;
+  let rows = map(\s. reachStarRow(s, obsIdx), combined);
+  let entries = prepareRadioEntries(rows, obsIdx);
+  SourceReach326({
+    reg: reg, navStars: navStars, navById: navMap, obsIdx: obsIdx,
+    radiusLy: reachRadiusLy(), preparedRadio: Some(entries)
+  }, farField)
+}
+
+export pure func makeFixtureSource(targets: [Target]) -> WorldSource = SourceFixture(targets)
+
+export pure func provenanceOf(src: WorldSource) -> SourceProvenance =
+  match src {
+    SourceFixture(_) => {
+      tier0CoreLy: 0.0, tier1ReachLy: 0.0, farFieldMaxLy: 0.0,
+      usedReach326: false, provisional: false, label: "fixture"
+    },
+    SourceCore(c, ff) => match ff {
+      None => {
+        tier0CoreLy: c.radiusLy, tier1ReachLy: 0.0, farFieldMaxLy: 0.0,
+        usedReach326: false, provisional: false, label: "stars.json-81.5ly"
+      },
+      Some(f) => {
+        tier0CoreLy: c.radiusLy, tier1ReachLy: 0.0, farFieldMaxLy: f.maxRangeLy,
+        usedReach326: false, provisional: f.maxRangeLy > c.radiusLy,
+        label: if f.maxRangeLy > c.radiusLy then "stars.json-81.5ly+provisional-far-field" else "stars.json-81.5ly"
+      }
+    },
+    SourceReach326(r, ff) => match ff {
+      None => {
+        tier0CoreLy: coreRadiusLy(), tier1ReachLy: r.radiusLy, farFieldMaxLy: 0.0,
+        usedReach326: true, provisional: false, label: "stars.json-81.5ly+reach-326ly"
+      },
+      Some(f) => {
+        tier0CoreLy: coreRadiusLy(), tier1ReachLy: r.radiusLy, farFieldMaxLy: f.maxRangeLy,
+        usedReach326: true, provisional: f.maxRangeLy > r.radiusLy,
+        label: if f.maxRangeLy > r.radiusLy then "stars.json-81.5ly+reach-326ly+provisional-far-field" else "stars.json-81.5ly+reach-326ly"
+      }
+    }
+  }
+
+-- ------------------------------------------------------------ Tier 0: 81.5 ly stars.json core
+-- Exact census.populate path (for UL4a AC: returns the exact same systems as census.populate).
+export pure func coreSystems(seed: int, dial: Dial, rows: [StarRow], known: [ObservedPlanet]) -> [System] {
+  let idx = observedIndex(known);
+  map(\r. systemFrom(seed, dial, r, observedFor(idx, r.id)), sortBy(\a b. compare(a.id, b.id), rows))
+}
+
+pure func populateRowWithParams(seed: int, p: Params, obsIdx: Map[string, [ObservedPlanet]], row: StarRow) -> [Target] {
+  let baseSys = systemFrom(seed, zeroDial(), row, observedFor(obsIdx, row.id));
+  let sys = withHistoryParams(seed, p, baseSys);
+  targetsOf(seed, row, sys.planets)
+}
+
+pure func coreTargetsInBall(c: CoreData, seed: int, p: Params, obs: Vec3, radiusLy: float) -> [Target] {
+  let inBall = filter(\r. norm(sub(r.pos, obs)) <= radiusLy, c.rows);
+  flatMap(\r. populateRowWithParams(seed, p, c.obsIdx, r), inBall)
+}
+
+-- ------------------------------------------------------------ Tier 1: 326 ly sim/reach.ail adapter
+pure func reachStarRow(s: ReachStar, obsIdx: Map[string, [ObservedPlanet]]) -> StarRow =
+  rowOf(s.id, s.pos, s.v, s.teff, s.flags, observedFor(obsIdx, s.id))
+
+pure func reachStarById(r: Reach326Data, id: string) -> Option[ReachStar] =
+  match lookup(r.navById, id) {
+    Some(s) => Some(s),
+    None => starById(r.reg, id)
+  }
+
+-- RE1b2 direct-imaging ball query (default 59 ly) via sim/reach.ail.
+-- Computes rowOf once per star in the ball (same star set and systemFrom as reach.imagingQuery).
+export pure func reachImagingTargets(
+  r: Reach326Data,
+  seed: int,
+  p: Params,
+  obs: Vec3,
+  radiusLy: float
+) -> [Target]
+  requires { radiusLy >= 0.0 }
+{
+  let navIn = filter(\s. norm(sub(s.pos, obs)) <= radiusLy, r.navStars);
+  let regIn = starsInBall(r.reg, obs, radiusLy);
+  let stars = sortBy(\a b. compare(a.id, b.id), navIn ++ regIn);
+  flatMap(\star. {
+    let row = reachStarRow(star, r.obsIdx);
+    populateRowWithParams(seed, p, r.obsIdx, row)
+  }, stars)
+}
+
+pure func uniqueStarIds(hits: [RareHit]) -> [string] =
+  foldl(\acc h. if any(\x. x == h.starId, acc) then acc else h.starId :: acc, [], hits)
+
+-- RE1b2 radio rare-world query (default 168 ly) via sim/reach.ail.
+-- Uses precomputed RadioEntry draw plans when present (byte-identical to radioQuery), else
+-- runs reach.radioQuery / radioQueryRows directly.
+export pure func reachRadioTargets(
+  r: Reach326Data,
+  seed: int,
+  p: Params,
+  dialOpt: Option[Dial],
+  obs: Vec3,
+  radiusLy: float,
+  windowYr: float
+) -> [Target]
+  requires { radiusLy >= 0.0 }
+{
+  let hits = match r.preparedRadio {
+    Some(entries) => {
+      let allHits = radioQueryPrepared(entries, seed, p, windowYr);
+      filter(\h. match reachStarById(r, h.starId) {
+        Some(st) => norm(sub(st.pos, obs)) <= radiusLy,
+        None => false
+      }, allHits)
+    },
+    None => match dialOpt {
+      Some(d) =>
+        if windowYr <= 16000.0
+        then radioQuery(r.reg, r.navStars, r.obsIdx, seed, d, obs, radiusLy)
+        else {
+          let navIn = filter(\s. norm(sub(s.pos, obs)) <= radiusLy, r.navStars);
+          let regIn = starsInBall(r.reg, obs, radiusLy);
+          let stars = sortBy(\a b. compare(a.id, b.id), navIn ++ regIn);
+          let rows = map(\s. reachStarRow(s, r.obsIdx), stars);
+          radioQueryRows(rows, r.obsIdx, seed, p, windowYr)
+        },
+      None => {
+        let navIn = filter(\s. norm(sub(s.pos, obs)) <= radiusLy, r.navStars);
+        let regIn = starsInBall(r.reg, obs, radiusLy);
+        let stars = sortBy(\a b. compare(a.id, b.id), navIn ++ regIn);
+        let rows = map(\s. reachStarRow(s, r.obsIdx), stars);
+        radioQueryRows(rows, r.obsIdx, seed, p, windowYr)
+      }
+    }
+  };
+  let starIds = sortBy(compare, uniqueStarIds(hits));
+  flatMap(\sid.
+    match reachStarById(r, sid) {
+      None => [],
+      Some(star) => {
+        let row = reachStarRow(star, r.obsIdx);
+        populateRowWithParams(seed, p, r.obsIdx, row)
+      }
+    }, starIds)
+}
+
+-- ------------------------------------------------------------ Tier 2: provisional interim far field
+pure func farRnd(seed: int, key: int, n: int) -> float =
+  unit53(keyed(seed, farFieldDomain(), key, n))
+
+pure func poissonParts(seed: int, key: int, left: float, n: int, total: int) -> int =
+  if left <= 0.0 then total
+  else {
+    let part = minf(left, 20.0);
+    poissonParts(seed, key, left - part, n + 1, total + poissonDraw(part, farRnd(seed, key, 2 * n), farRnd(seed, key, 2 * n + 1)))
+  }
+
+export pure func poissonCount(seed: int, key: int, mean: float) -> int =
+  if mean <= 0.0 then 0 else poissonParts(seed, key, mean, 0, 0)
+
+-- Vertical exponential rejection matching sunholo/worlds/disc (h = 300 pc = 978.468 ly).
+pure func sampleShellPos(seed: int, key: int, rMin: float, rMax: float, n: int) -> Vec3 {
+  let r3 = rMin * rMin * rMin + farRnd(seed, key, n) * (rMax * rMax * rMax - rMin * rMin * rMin);
+  let r = pow(r3, 1.0 / 3.0);
+  let mu = 2.0 * farRnd(seed, key, n + 1) - 1.0;
+  let phi = 6.283185307179586 * farRnd(seed, key, n + 2);
+  let z = r * mu;
+  if farRnd(seed, key, n + 3) < exp(0.0 - abs_Float(z) / (300.0 * 3.26156)) || n >= 200
+  then { x: r * sqrt(maxf(0.0, 1.0 - mu * mu)) * cos(phi), y: r * sqrt(maxf(0.0, 1.0 - mu * mu)) * sin(phi), z: z }
+  else sampleShellPos(seed, key, rMin, rMax, n + 4)
+}
+
+-- Measured-core host template: FGK (Sun-like HZ at 1 AU) or M-dwarf (3200 K, HZ at 0.12 AU).
+pure func templateHostRow(id: string, pos: Vec3, isFgk: bool) -> StarRow =
+  if isFgk then { id: id, pos: pos, v: 8.0, teff: 5778.0, starClass: FGK, lSun: 1.0, rSun: 1.0, mSun: 1.0 }
+  else { id: id, pos: pos, v: 13.0, teff: 3200.0, starClass: MDwarf, lSun: 0.015, rSun: 0.35, mSun: 0.35 }
+
+pure func templatePlanet(hostId: string, isFgk: bool, h: History) -> Planet = {
+  id: "far:${hostId}:hz",
+  name: "${hostId} b",
+  slot: "hz",
+  prov: PSynthesised,
+  cite: "provisional interim far field (LW-1/LW-2 disc, core host template)",
+  aAu: Some(if isFgk then 1.0 else 0.122),
+  periodD: Some(if isFgk then 365.25 else 26.0),
+  radiusEarth: Some(1.0),
+  massEarth: Some(1.0),
+  minimumMass: false,
+  teqK: Some(255.0),
+  insolation: Some(1.0),
+  hab: if isFgk then Habitable else HabitabilityDebated,
+  history: h,
+  observed: None
+}
+
+-- Past-light-cone onset window for worlds that can be Technological at any stop in [0, earthClockYr]
+-- within maxRangeLy: endT = onset + lifetimeYr >= -2 * maxRangeLy.
+export pure func farOnsetLo(p: Params, maxRangeLy: float) -> float =
+  maxf(0.0 - p.windowYr / 2.0, 0.0 - 2.0 * maxRangeLy - p.lifetimeYr)
+
+export pure func farOnsetHi(p: Params, earthClockYr: float) -> float =
+  minf(p.windowYr / 2.0, earthClockYr)
+
+-- Expected technological-lineage count in spherical shell [rLo, rHi] whose onset lands
+-- inside [farOnsetLo, farOnsetHi]. Exact under worlds/disc.starsWithin.
+export pure func farShellExpectedTech(p: Params, rLo: float, rHi: float, maxRangeLy: float, earthClockYr: float) -> float
+  requires { rLo >= 0.0 && rHi >= rLo }
+{
+  let dStars = starsWithin(localDisc(), rHi) - starsWithin(localDisc(), rLo);
+  let span = maxf(0.0, farOnsetHi(p, earthClockYr) - farOnsetLo(p, maxRangeLy));
+  dStars * etaPerStar() * p.fLife * p.fMinds * p.fTech * span / p.windowYr
+}
+
+pure func farTechTarget(seed: int, shellIdx: int, n: int, rLo: float, rHi: float, p: Params, maxRangeLy: float, earthClockYr: float) -> Target {
+  let hostId = "far:${show(shellIdx)}:${show(n)}";
+  let key = idHash(hostId);
+  let pos = sampleShellPos(seed, key, rLo, rHi, 100);
+  let isFgk = farRnd(seed, key, 10) < fgkShareOfHab();
+  let lo = farOnsetLo(p, maxRangeLy);
+  let hi = farOnsetHi(p, earthClockYr);
+  let onset = lo + (hi - lo) * farRnd(seed, key, 4);
+  let us = [
+    0.0,
+    p.fMinds * farRnd(seed, key, 1),
+    farRnd(seed, key, 2),
+    p.fTech * farRnd(seed, key, 3),
+    onset / p.windowYr + 0.5,
+    farRnd(seed, key, 5),
+    farRnd(seed, key, 6),
+    farRnd(seed, key, 7)
+  ];
+  let h = historyOf(p, true, us);
+  let row = templateHostRow(hostId, pos, isFgk);
+  targetOf(seed, row, templatePlanet(hostId, isFgk, h))
+}
+
+pure func buildShellTargets(
+  seed: int, shellIdx: int, n: int, count: int, rLo: float, rHi: float,
+  p: Params, maxRangeLy: float, earthClockYr: float, acc: [Target]
+) -> [Target] =
+  if n >= count then acc
+  else buildShellTargets(seed, shellIdx, n + 1, count, rLo, rHi, p, maxRangeLy, earthClockYr,
+    farTechTarget(seed, shellIdx, n, rLo, rHi, p, maxRangeLy, earthClockYr) :: acc)
+
+-- Sample provisional far-field technological worlds across fixed 250 ly shells from
+-- rMin (innerMeasuredLy) up to rMax (maxRangeLy). Fixed shell keys keep interior shells
+-- unchanged when maxRangeLy grows.
+export pure func farFieldShellTargets(
+  seed: int,
+  p: Params,
+  rMin: float,
+  rMax: float,
+  earthClockYr: float
+) -> [Target]
+  requires { rMin >= 0.0 && rMax >= rMin }
+{
+  farShellLoop(seed, 0, rMin, rMax, p, earthClockYr, [])
+}
+
+pure func farShellLoop(
+  seed: int, shellIdx: int, rMin: float, rMax: float,
+  p: Params, earthClockYr: float, acc: [Target]
+) -> [Target] {
+  let lo = rMin + intToFloat(shellIdx) * 250.0;
+  if lo >= rMax then acc
+  else {
+    let hi = minf(lo + 250.0, rMax);
+    let mean = farShellExpectedTech(p, lo, hi, rMax, earthClockYr);
+    let cnt = poissonCount(seed, idHash("far-shell-count:${show(shellIdx)}"), mean);
+    let ws = buildShellTargets(seed, shellIdx, 0, cnt, lo, hi, p, rMax, earthClockYr, []);
+    farShellLoop(seed, shellIdx + 1, rMin, rMax, p, earthClockYr, ws ++ acc)
+  }
+}
+
+-- Sample provisional far-field local biospheres in 20 ly cells around `obs` outside
+-- `innerMeasuredLy` (used when a ship stops beyond the measured Gaia sphere).
+pure func intsRangeAcc(lo: int, cur: int, acc: [int]) -> [int] =
+  if cur < lo then acc else intsRangeAcc(lo, cur - 1, cur :: acc)
+
+pure func intsRange(lo: int, hi: int) -> [int] =
+  if lo > hi then [] else intsRangeAcc(lo, hi, [])
+
+pure func farCellTargets(
+  seed: int, cx: int, cy: int, cz: int, p: Params, innerMeasuredLy: float, obs: Vec3, radiusLy: float
+) -> [Target] {
+  let cellKeyStr = "${show(cx)},${show(cy)},${show(cz)}";
+  let mean = 0.079 * pow(20.0 / 3.26156, 3.0) * etaPerStar() * p.fLife;
+  let cnt = poissonCount(seed, idHash("far-bio-cell:${cellKeyStr}"), mean);
+  buildBioCell(seed, cellKeyStr, 0, cnt, cx, cy, cz, p, innerMeasuredLy, obs, radiusLy, [])
+}
+
+pure func buildBioCell(
+  seed: int, cellKeyStr: string, n: int, cnt: int, cx: int, cy: int, cz: int,
+  p: Params, innerMeasuredLy: float, obs: Vec3, radiusLy: float, acc: [Target]
+) -> [Target] =
+  if n >= cnt then acc
+  else {
+    let hostId = "farbio:${cellKeyStr}:${show(n)}";
+    let key = idHash(hostId);
+    let pos = {
+      x: (intToFloat(cx) + farRnd(seed, key, 20)) * 20.0,
+      y: (intToFloat(cy) + farRnd(seed, key, 21)) * 20.0,
+      z: (intToFloat(cz) + farRnd(seed, key, 22)) * 20.0
+    };
+    let inDisc = farRnd(seed, key, 23) < exp(0.0 - abs_Float(pos.z) / (300.0 * 3.26156));
+    let keep = inDisc && norm(pos) > innerMeasuredLy && norm(sub(pos, obs)) <= radiusLy;
+    let nextAcc =
+      if not keep then acc
+      else {
+        let isFgk = farRnd(seed, key, 10) < fgkShareOfHab();
+        let us = [0.0, farRnd(seed, key, 1), farRnd(seed, key, 2), farRnd(seed, key, 3), farRnd(seed, key, 4), farRnd(seed, key, 5), farRnd(seed, key, 6), farRnd(seed, key, 7)];
+        let h = historyOf(p, true, us);
+        let row = templateHostRow(hostId, pos, isFgk);
+        targetOf(seed, row, templatePlanet(hostId, isFgk, h)) :: acc
+      };
+    buildBioCell(seed, cellKeyStr, n + 1, cnt, cx, cy, cz, p, innerMeasuredLy, obs, radiusLy, nextAcc)
+  }
+
+pure func farLocalBiospheres(
+  seed: int, p: Params, innerMeasuredLy: float, obs: Vec3, radiusLy: float
+) -> [Target] =
+  if norm(obs) + radiusLy <= innerMeasuredLy || radiusLy <= 0.0 then []
+  else {
+    let xs = intsRange(floatToInt(floor((obs.x - radiusLy) / 20.0)), floatToInt(floor((obs.x + radiusLy) / 20.0)));
+    let ys = intsRange(floatToInt(floor((obs.y - radiusLy) / 20.0)), floatToInt(floor((obs.y + radiusLy) / 20.0)));
+    let zs = intsRange(floatToInt(floor((obs.z - radiusLy) / 20.0)), floatToInt(floor((obs.z + radiusLy) / 20.0)));
+    flatMap(\x. flatMap(\y. flatMap(\z. farCellTargets(seed, x, y, z, p, innerMeasuredLy, obs, radiusLy), zs), ys), xs)
+  }
+
+-- ------------------------------------------------------------ unified query entry points
+-- Tail-recursive deduplication on sorted targets (safe for 10,000+ planets on the VM stack).
+pure func dedupTargets(ts: [Target]) -> [Target] {
+  let sorted = sortBy(\a b. compare(a.world, b.world), ts);
+  let res = foldl(\st t.
+    match st {
+      (prev, acc) => if t.world == prev then (prev, acc) else (t.world, t :: acc)
+    }, ("", []), sorted);
+  match res { (_, acc) => reverse(acc) }
+}
+
+-- Precompute far-field technological targets once per (seed, params, stratRangeLy) so multi-stop
+-- voyages reuse the same far-field worlds identically at every stop without oversampling past
+-- the strategy's own rangeLy.
+export pure func farFieldTechPool(src: WorldSource, seed: int, p: Params, stratRangeLy: float) -> [Target] =
+  match src {
+    SourceFixture(_) => [],
+    SourceCore(_, None) => [],
+    SourceCore(_, Some(ff)) => {
+      let hi = minf(ff.maxRangeLy, stratRangeLy);
+      if hi > ff.innerMeasuredLy
+      then farFieldShellTargets(seed, p, ff.innerMeasuredLy, hi, ff.earthClockYr)
+      else []
+    },
+    SourceReach326(_, None) => [],
+    SourceReach326(_, Some(ff)) => {
+      let hi = minf(ff.maxRangeLy, stratRangeLy);
+      if hi > ff.innerMeasuredLy
+      then farFieldShellTargets(seed, p, ff.innerMeasuredLy, hi, ff.earthClockYr)
+      else []
+    }
+  }
+
+-- Query all targets observable from `obs`:
+--   - direct-imaging ball within `imgRadiusLy` (default 59 ly, OB-24)
+--   - radio rare-world ball within `radRadiusLy` (default 168 ly, OB-51; or extended for far field)
+--   - precomputed far-field technological targets within `farRadiusLy`
+export pure func queryStopTargets(
+  src: WorldSource,
+  seed: int,
+  p: Params,
+  dialOpt: Option[Dial],
+  obs: Vec3,
+  imgRadiusLy: float,
+  radRadiusLy: float,
+  farRadiusLy: float,
+  farPool: [Target]
+) -> [Target]
+  requires { imgRadiusLy >= 0.0 && radRadiusLy >= 0.0 && farRadiusLy >= 0.0 }
+{
+  let farNearby = filter(\t. norm(sub(t.pos, obs)) <= farRadiusLy, farPool);
+  match src {
+    SourceFixture(ts) =>
+      filter(\t. norm(sub(t.pos, obs)) <= maxf(imgRadiusLy, maxf(radRadiusLy, farRadiusLy)), ts),
+    SourceCore(c, ff) => {
+      let coreTs = coreTargetsInBall(c, seed, p, obs, maxf(imgRadiusLy, radRadiusLy));
+      let farBio = match ff {
+        None => [],
+        Some(f) => farLocalBiospheres(seed, p, f.innerMeasuredLy, obs, imgRadiusLy)
+      };
+      dedupTargets(coreTs ++ farBio ++ farNearby)
+    },
+    SourceReach326(r, ff) => {
+      let imgTs =
+        if norm(obs) - imgRadiusLy <= r.radiusLy
+        then reachImagingTargets(r, seed, p, obs, imgRadiusLy)
+        else [];
+      let radWindow = match ff { Some(f) => f.earthClockYr, None => 16000.0 };
+      let radTs =
+        if norm(obs) - radRadiusLy <= r.radiusLy
+        then reachRadioTargets(r, seed, p, dialOpt, obs, radRadiusLy, radWindow)
+        else [];
+      let farBio = match ff {
+        None => [],
+        Some(f) => farLocalBiospheres(seed, p, f.innerMeasuredLy, obs, imgRadiusLy)
+      };
+      dedupTargets(imgTs ++ radTs ++ farBio ++ farNearby)
+    }
+  }
+}
+
+-- Direct lookup of a target's truth on arrival (for any world id discovered during the voyage).
+export pure func findTargetByWorld(worldId: string, ts: [Target]) -> Option[Target] =
+  match ts {
+    [] => None,
+    t :: rest => if t.world == worldId then Some(t) else findTargetByWorld(worldId, rest)
+  }

@@ -1,0 +1,444 @@
+module stapledons/sim/tools/lab_main
+
+-- R3-UNIVERSE-LAB UL6a (design r3/universe-lab.md, "Shards and the overnight queue"; AC4):
+-- deterministic shard runner and order-independent shard merger.
+--
+-- Every shard runs one scenario over a seed range across all 4 captain strategies (Ranger,
+-- Surveyor, Beacon-hunter, Homebody) and writes a canonical JSON shard with its inputs_digest.
+-- `merge` combines any list of shards in ANY order, sorting rows canonically by (strategy_id,
+-- seed) before aggregating with sim/lab_stats, so merging [A, B] and [B, A] produces
+-- BYTE-IDENTICAL JSON and identical sha256 digests on both VM and interpreter.
+import stapledons/sim/lab_scenario (Scenario, Basis, Source, Design, decodeScenario, digest, refusalText)
+import stapledons/sim/lab_stats (Summary, Interval, TargetBand, Verdict, Met, Missed, Unsettled,
+  verdictName, summary, meanInterval, medianInterval, p10Interval, p90Interval, verdict)
+import stapledons/sim/lab_strategy (Strategy, allStrategies, adaptStrategy, legCostTable,
+  referenceDistancesLy, legCostJson, phiGamma707)
+import stapledons/sim/lab_source (WorldSource, SourceProvenance, FarFieldSpec, coreRadiusLy,
+  localDisc, etaPerStar, makeCoreSource, makeReach326PreparedSource, provenanceOf, provenanceJson,
+  resolveUniverse)
+import stapledons/sim/lab_voyage (VoyageResult, flyScenarioVoyage, voyageResultJson, decodeVoyageResult)
+import stapledons/sim/reach (ReachStar, reachRadiusLy, decodeRegistry)
+import stapledons/sim/exoplanets_snapshot (snapshotFromJson)
+import stapledons/sim/worlds_catalogue (rowOf, rowsFromJsonWith)
+import stapledons/sim/worlds_model (StarRow)
+import pkg/sunholo/relativity/kinematics (standardGravity)
+import pkg/sunholo/worlds/disc (starsWithin, aliveWithin)
+import pkg/sunholo/worlds/epoch_statistics (traceCappedMean)
+import std/list (map, filter, flatMap, foldl, sortBy, length, range, nth_or, any)
+import std/math (intToFloat, floatToInt, floor, abs_Float)
+import std/option (Option, Some, None, getOrElse)
+import std/result (Result, Ok, Err)
+import std/string (compare, join, formatFixed)
+import std/bytes (fromBase64)
+import std/crypto (sha256Hex)
+import std/json (Json, decode, encode, jo, kv, js, jnum, jint, jb, ja, jn, get, getString, getNumber, getArray)
+import std/fs (readFile, readFileBytes, writeFile)
+import std/io (println, exit)
+
+-- ------------------------------------------------------------ helpers
+pure func minf(a: float, b: float) -> float = if a < b then a else b
+pure func maxf(a: float, b: float) -> float = if a > b then a else b
+pure func cmpFloat(a: float, b: float) -> int = if a < b then -1 else if a > b then 1 else 0
+
+pure func sampleQuantile(xs: [float], q: float) -> float {
+  let n = length(xs);
+  if n == 0 then 0.0
+  else {
+    let sorted = sortBy(cmpFloat, xs);
+    let h = intToFloat(n - 1) * q;
+    let i = floatToInt(floor(h));
+    let x0 = nth_or(sorted, i, 0.0);
+    if i + 1 >= n then x0 else x0 + (h - intToFloat(i)) * (nth_or(sorted, i + 1, x0) - x0)
+  }
+}
+
+pure func metricJson(xs: [float]) -> Json {
+  let n = length(xs);
+  let m = match summary(xs) { Ok(s) => s.mean, Err(_) => if n == 1 then nth_or(xs, 0, 0.0) else 0.0 };
+  let sp = match summary(xs) { Ok(s) => s.spread, Err(_) => 0.0 };
+  let se = match summary(xs) { Ok(s) => s.standardError, Err(_) => 0.0 };
+  let ci = match meanInterval(xs) { Ok(i) => (i.low, i.high), Err(_) => (m, m) };
+  let med = match medianInterval(xs) { Ok(qi) => qi.estimate, Err(_) => sampleQuantile(xs, 0.5) };
+  let q10 = match p10Interval(xs) { Ok(qi) => qi.estimate, Err(_) => sampleQuantile(xs, 0.1) };
+  let q90 = match p90Interval(xs) { Ok(qi) => qi.estimate, Err(_) => sampleQuantile(xs, 0.9) };
+  match ci {
+    (lo, hi) => jo([
+      kv("n", jint(n)),
+      kv("mean", jnum(m)),
+      kv("spread", jnum(sp)),
+      kv("se", jnum(se)),
+      kv("ci_low", jnum(lo)),
+      kv("ci_high", jnum(hi)),
+      kv("median", jnum(med)),
+      kv("p10", jnum(q10)),
+      kv("p90", jnum(q90))
+    ])
+  }
+}
+
+pure func meanOf(xs: [float]) -> float =
+  if length(xs) == 0 then 0.0 else foldl(\a x. a + x, 0.0, xs) / intToFloat(length(xs))
+
+pure func fracWhere(pred: VoyageResult -> bool, rs: [VoyageResult]) -> float =
+  if length(rs) == 0 then 0.0
+  else intToFloat(length(filter(pred, rs))) / intToFloat(length(rs))
+
+-- Canonical ordering of rows: by strategy_id then seed (makes merge order-independent!).
+pure func cmpRow(a: VoyageResult, b: VoyageResult) -> int {
+  let c = compare(a.strategyId, b.strategyId);
+  if c != 0 then c else if a.seed < b.seed then -1 else if a.seed > b.seed then 1 else 0
+}
+
+pure func dedupRows(rs: [VoyageResult]) -> [VoyageResult] {
+  let sorted = sortBy(cmpRow, rs);
+  let res = foldl(\st r.
+    match st {
+      (prevSt, prevSeed, acc) =>
+        if r.strategyId == prevSt && r.seed == prevSeed then (prevSt, prevSeed, acc)
+        else (r.strategyId, r.seed, r :: acc)
+    }, ("", -999999, []), sorted);
+  match res { (_, _, acc) => sortBy(cmpRow, acc) }
+}
+
+pure func uniqueSortedInts(xs: [int]) -> [int] {
+  let sorted = sortBy(\a b. if a < b then -1 else if a > b then 1 else 0, xs);
+  let res = foldl(\st x.
+    match st {
+      (prev, acc) => if x == prev then (prev, acc) else (x, x :: acc)
+    }, (-999999, []), sorted);
+  match res { (_, acc) => sortBy(\a b. if a < b then -1 else if a > b then 1 else 0, acc) }
+}
+
+-- ------------------------------------------------------------ strategy summary & targets
+pure func strategySummaryJson(sc: Scenario, baseStrat: Strategy, allRows: [VoyageResult]) -> Json {
+  let s = adaptStrategy(baseStrat, sc.settings.earthClockYr, sc.settings.reachLy);
+  let rs = filter(\r. r.strategyId == s.id, allRows);
+  let fOf = \fn. map(\r. intToFloat(fn(r)), rs);
+  let flOf = \fn. map(fn, rs);
+  jo([
+    kv("id", js(s.id)),
+    kv("name", js(s.name)),
+    kv("range_ly", jnum(s.rangeLy)),
+    kv("earth_clock_yr", jnum(s.earthClockYr)),
+    kv("return_to_earth", jb(s.returnToEarth)),
+    kv("seed_count", jint(length(rs))),
+    kv("empty_voyage_fraction", jnum(fracWhere(\r. r.arrivals == 0, rs))),
+    kv("returned_home_fraction", jnum(fracWhere(\r. r.returnedHome, rs))),
+    kv("metrics", jo([
+      kv("arrivals", metricJson(fOf(\r. r.arrivals))),
+      kv("bio_detected_true", metricJson(fOf(\r. r.bioDetectedTrue))),
+      kv("bio_detected_false", metricJson(fOf(\r. r.bioDetectedFalse))),
+      kv("signals_detected", metricJson(fOf(\r. r.signalsDetected))),
+      kv("living_contacts", metricJson(fOf(\r. r.livingContacts))),
+      kv("late_contacts", metricJson(fOf(\r. r.lateContacts))),
+      kv("remnants_collapse", metricJson(fOf(\r. r.remnantsCollapse))),
+      kv("remnants_ecocide", metricJson(fOf(\r. r.remnantsEcocide))),
+      kv("remnants_transcended", metricJson(fOf(\r. r.remnantsTranscended))),
+      kv("biospheres_visited", metricJson(fOf(\r. r.biospheresVisited))),
+      kv("ship_years", metricJson(flOf(\r. r.shipYears))),
+      kv("earth_years", metricJson(flOf(\r. r.earthYears))),
+      kv("max_reach_ly", metricJson(flOf(\r. r.maxReachLy)))
+    ]))
+  ])
+}
+
+type TargetEval = { name: string, lo: float, hi: float, meanVal: float, ciLow: float, ciHigh: float, verdictStr: string }
+
+pure func evalTarget(name: string, xs: [float], lo: float, hi: float) -> TargetEval {
+  let band = { lo: Some(lo), hi: Some(hi) };
+  match meanInterval(xs) {
+    Err(_) => { name: name, lo: lo, hi: hi, meanVal: meanOf(xs), ciLow: meanOf(xs), ciHigh: meanOf(xs), verdictStr: "unsettled" },
+    Ok(iv) => {
+      let vStr = match verdict(iv, band) { Ok(v) => verdictName(v), Err(_) => "unsettled" };
+      { name: name, lo: lo, hi: hi, meanVal: meanOf(xs), ciLow: iv.low, ciHigh: iv.high, verdictStr: vStr }
+    }
+  }
+}
+
+pure func targetJson(t: TargetEval) -> Json =
+  jo([
+    kv("name", js(t.name)),
+    kv("band_lo", jnum(t.lo)),
+    kv("band_hi", jnum(t.hi)),
+    kv("mean", jnum(t.meanVal)),
+    kv("ci_low", jnum(t.ciLow)),
+    kv("ci_high", jnum(t.ciHigh)),
+    kv("verdict", js(t.verdictStr))
+  ])
+
+-- Pick the Ranger run nearest the median (contacts + lateContacts, arrivals), tie-broken by lowest seed.
+pure func pickTypicalVoyage(rs: [VoyageResult]) -> Option[VoyageResult] {
+  let rangers = filter(\r. r.strategyId == "ranger", rs);
+  match rangers {
+    [] => match rs { r :: _ => Some(r), [] => None },
+    first :: _ => {
+      let medC = sampleQuantile(map(\r. intToFloat(r.livingContacts + r.lateContacts), rangers), 0.5);
+      let medA = sampleQuantile(map(\r. intToFloat(r.arrivals), rangers), 0.5);
+      let score = \r. abs_Float(intToFloat(r.livingContacts + r.lateContacts) - medC) * 4.0 + abs_Float(intToFloat(r.arrivals) - medA);
+      let best = foldl(\cur r.
+        if score(r) < score(cur) || (score(r) == score(cur) && r.seed < cur.seed) then r else cur,
+        first, rangers);
+      Some(best)
+    }
+  }
+}
+
+-- ------------------------------------------------------------ pure canonical merge
+pure func buildResultJson(sc: Scenario, mode: string, prov: SourceProvenance, rawRows: [VoyageResult]) -> Json {
+  let rows = dedupRows(rawRows);
+  let seeds = uniqueSortedInts(map(\r. r.seed, rows));
+  let scDigest = digest(sc);
+  let inputsDigest = sha256Hex("${scDigest}|${mode}|${prov.label}|${join(",", map(\s. show(s), seeds))}");
+  let rangerRows = filter(\r. r.strategyId == "ranger", rows);
+  let tLiving = evalTarget("ranger_living_contacts", map(\r. intToFloat(r.livingContacts), rangerRows), 0.5, 4.0);
+  let tBio = evalTarget("ranger_biospheres_visited", map(\r. intToFloat(r.biospheresVisited), rangerRows), 2.0, 10.0);
+  let tRem = evalTarget("ranger_late_or_remnants", map(\r. intToFloat(r.lateContacts + r.remnantsCollapse + r.remnantsEcocide), rangerRows), 0.1, 5.0);
+  let targets = [tLiving, tBio, tRem];
+  let unsettled = map(\t. t.name, filter(\t. t.verdictStr == "unsettled", targets));
+  -- Closed-form expectations at scenario reachLy using median/reference resolved params
+  let refUniv = resolveUniverse(sc, 0);
+  let p = refUniv.params;
+  let reachLy = sc.settings.reachLy;
+  let starsR = starsWithin(localDisc(), reachLy);
+  let expHab = starsR * etaPerStar();
+  let perStar = etaPerStar() * p.fLife * p.fMinds * p.fTech;
+  let expTech = aliveWithin(localDisc(), reachLy, perStar, p);
+  let expRem =
+    if p.lifetimeYr > 0.0
+    then expTech * 0.75 * traceCappedMean(p.remnantLoYr, p.remnantHiYr, maxf(0.0, p.windowYr / 2.0 - p.lifetimeYr)) / p.lifetimeYr
+    else 0.0;
+  let expLateShare = minf(1.0, reachLy / maxf(p.lifetimeYr, 1.0));
+  let meanLuck = meanOf(map(\r. r.luckDex, rangerRows));
+  let meanDrawIdx = meanOf(map(\r. intToFloat(r.drawIndex), rangerRows));
+  let designValues = [
+    "radar_share=0.10 (DESIGN)",
+    "stop_look_s=2592000 (DESIGN)",
+    "ending_shares=0.75/0.15/0.10 (DESIGN)"
+  ] ++ (if prov.provisional then ["interim_far_field (PROVISIONAL)"] else []);
+  let depJson = map(\d. jo([
+    kv("name", js(d.name)),
+    kv("reason", js(d.reason)),
+    kv("basis", js(match d.basis { Source(s) => s, Design => "DESIGN" }))
+  ]), sc.departures);
+  let body = jo([
+    kv("format", js("lab-result-1")),
+    kv("scenario", jo([
+      kv("id", js(sc.id)),
+      kv("version", jint(sc.version)),
+      kv("digest", js(scDigest)),
+      kv("summary", js(sc.summary)),
+      kv("earth_clock_yr", jnum(sc.settings.earthClockYr)),
+      kv("reach_ly", jnum(sc.settings.reachLy)),
+      kv("departures", ja(depJson))
+    ])),
+    kv("inputs", jo([
+      kv("ailang_version", js("v0.56.1")),
+      kv("mode", js(mode)),
+      kv("seeds", ja(map(\s. jint(s), seeds))),
+      kv("seed_count", jint(length(seeds))),
+      kv("inputs_digest", js(inputsDigest)),
+      kv("source_provenance", provenanceJson(prov))
+    ])),
+    kv("flags", jo([
+      kv("provisional", jb(prov.provisional)),
+      kv("used_reach_326", jb(prov.usedReach326)),
+      kv("design_values_in_use", ja(map(js, designValues))),
+      kv("unsettled_targets", ja(map(js, unsettled)))
+    ])),
+    kv("closed_form", jo([
+      kv("stars_within_reach", jnum(starsR)),
+      kv("expected_habitable", jnum(expHab)),
+      kv("expected_living_tech_at_0", jnum(expTech)),
+      kv("expected_remnants_at_0", jnum(expRem)),
+      kv("expected_late_share", jnum(expLateShare)),
+      kv("luck_dex_over_median", jnum(meanLuck)),
+      kv("mean_draw_index", jnum(meanDrawIdx))
+    ])),
+    kv("leg_cost_reference", ja(map(legCostJson, legCostTable(standardGravity(), phiGamma707(), referenceDistancesLy())))),
+    kv("strategies", ja(map(\st. strategySummaryJson(sc, st, rows), allStrategies()))),
+    kv("targets", ja(map(targetJson, targets))),
+    kv("typical_voyage", match pickTypicalVoyage(rows) { Some(v) => voyageResultJson(v), None => jn() })
+  ]);
+  let resultDigest = sha256Hex(encode(body));
+  match body {
+    JObject(kvs) => jo(kvs ++ [kv("digest", js(resultDigest))]),
+    _ => body
+  }
+}
+
+-- ------------------------------------------------------------ source builders (I/O shell)
+pure func parseNavStars(text: string) -> [ReachStar] =
+  match decode(text) {
+    Err(_) => [],
+    Ok(j) => match getArray(j, "stars") {
+      None => [],
+      Some(xs) => flatMap(\x.
+        match (getString(x, "id"), getNumber(x, "x"), getNumber(x, "y"), getNumber(x, "z"), getNumber(x, "vmag"), getNumber(x, "teff")) {
+          (Some(id), Some(px), Some(py), Some(pz), Some(v), Some(t)) =>
+            [{ id: id, pos: { x: px, y: py, z: pz }, v: v, teff: t, flags: floatToInt(getOrElse(getNumber(x, "flags"), 32.0)) }],
+          _ => []
+        }, xs)
+    }
+  }
+
+-- Fast deterministic 18-star core fixture for `make lab-determinism` VM == interpreter checks.
+pure func determinismFixtureRows() -> [StarRow] = [
+  rowOf("det-01", { x: 8.5, y: 2.1, z: -0.9 }, 4.5, 5778.0, 0, []),
+  rowOf("det-02", { x: -12.4, y: 6.3, z: 1.8 }, 5.4, 5400.0, 0, []),
+  rowOf("det-03", { x: 18.0, y: -11.2, z: 2.5 }, 6.8, 4900.0, 0, []),
+  rowOf("det-04", { x: -24.5, y: -14.0, z: -3.2 }, 7.2, 5650.0, 0, []),
+  rowOf("det-05", { x: 31.0, y: 19.5, z: 4.1 }, 8.9, 3600.0, 0, []),
+  rowOf("det-06", { x: -38.2, y: 21.0, z: -5.4 }, 6.1, 6020.0, 0, []),
+  rowOf("det-07", { x: 46.0, y: -25.0, z: 6.0 }, 9.4, 3400.0, 0, []),
+  rowOf("det-08", { x: 54.0, y: 12.0, z: -7.5 }, 5.9, 5820.0, 0, []),
+  rowOf("det-09", { x: -62.0, y: -28.0, z: 8.2 }, 7.5, 5200.0, 0, []),
+  rowOf("det-10", { x: 75.0, y: 34.0, z: -4.0 }, 8.1, 5500.0, 0, []),
+  rowOf("det-11", { x: -92.0, y: 48.0, z: 9.0 }, 8.6, 5700.0, 0, []),
+  rowOf("det-12", { x: 118.0, y: -56.0, z: -11.0 }, 9.1, 5100.0, 0, [])
+]
+
+func loadSource(mode: string, starsPath: string, planetsPath: string, reachBin: string, reachJson: string, sc: Scenario) -> Result[WorldSource, string] ! {FS} =
+  if mode == "fixture_det" then {
+    let ff = Some({ innerMeasuredLy: 140.0, maxRangeLy: 800.0, earthClockYr: sc.settings.earthClockYr });
+    Ok(makeCoreSource(determinismFixtureRows(), [], ff))
+  } else match snapshotFromJson(readFile(planetsPath)) {
+    None => Err("malformed planets JSON: ${planetsPath}"),
+    Some(snap) => {
+      let maxFar = maxf(sc.settings.reachLy, 10000.0);
+      if mode == "reach326_full" then {
+        match readFileBytes(reachBin) {
+          Err(e) => Err("read ${reachBin}: ${e}"),
+          Ok(b64) => match fromBase64(b64) {
+            None => Err("invalid base64 from ${reachBin}"),
+            Some(bin) => match decodeRegistry(bin, readFile(reachJson)) {
+              Err(msg) => Err(msg),
+              Ok(reg) => {
+                let navStars = parseNavStars(readFile(starsPath));
+                let ff = Some({ innerMeasuredLy: reachRadiusLy(), maxRangeLy: maxFar, earthClockYr: sc.settings.earthClockYr });
+                Ok(makeReach326PreparedSource(reg, navStars, snap.planets, 168.0, ff))
+              }
+            }
+          }
+        }
+      } else {
+        let rows = rowsFromJsonWith(readFile(starsPath), snap.planets);
+        let ff = Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: maxFar, earthClockYr: sc.settings.earthClockYr });
+        Ok(makeCoreSource(rows, snap.planets, ff))
+      }
+    }
+  }
+
+pure func runRowsForSeeds(src: WorldSource, sc: Scenario, seeds: [int], maxStops: int) -> [VoyageResult] =
+  flatMap(\seed. map(\st. flyScenarioVoyage(src, sc, st, seed, maxStops), allStrategies()), seeds)
+
+-- ------------------------------------------------------------ CLI entries
+export func shard(a: {
+  scenario: string, firstSeed: int, seeds: int, shardId: string, mode: string,
+  stars: string, planets: string, reachBin: string, reachJson: string, maxStops: int, out: string
+}) -> () ! {FS, IO} =
+  match decodeScenario(readFile(a.scenario)) {
+    Err(r) => { println("lab-main shard: FAIL ${refusalText(r)}"); exit(1) },
+    Ok(sc) => match loadSource(a.mode, a.stars, a.planets, a.reachBin, a.reachJson, sc) {
+      Err(msg) => { println("lab-main shard: FAIL ${msg}"); exit(1) },
+      Ok(src) => {
+        let seedList = range(a.firstSeed, a.firstSeed + a.seeds);
+        let rows = sortBy(cmpRow, runRowsForSeeds(src, sc, seedList, a.maxStops));
+        let prov = provenanceOf(src);
+        let scDigest = digest(sc);
+        let inputsDigest = sha256Hex("${scDigest}|${a.mode}|${prov.label}|${show(a.firstSeed)}..${show(a.firstSeed + a.seeds - 1)}");
+        let payload = jo([
+          kv("format", js("lab-shard-1")),
+          kv("scenario_id", js(sc.id)),
+          kv("scenario_digest", js(scDigest)),
+          kv("shard_id", js(a.shardId)),
+          kv("mode", js(a.mode)),
+          kv("first_seed", jint(a.firstSeed)),
+          kv("seed_count", jint(a.seeds)),
+          kv("inputs_digest", js(inputsDigest)),
+          kv("source_provenance", provenanceJson(prov)),
+          kv("rows", ja(map(voyageResultJson, rows)))
+        ]);
+        let shardDigest = sha256Hex(encode(payload));
+        let outJson = match payload { JObject(kvs) => encode(jo(kvs ++ [kv("shard_digest", js(shardDigest))])), _ => encode(payload) };
+        writeFile(a.out, "${outJson}\n");
+        println("lab-shard: ${sc.id} shard=${a.shardId} seeds=${show(a.firstSeed)}..${show(a.firstSeed + a.seeds - 1)} rows=${show(length(rows))} sha256=${shardDigest}")
+      }
+    }
+  }
+
+pure func decodeProv(j: Json) -> SourceProvenance = {
+  tier0CoreLy: getOrElse(getNumber(j, "tier0_core_ly"), 0.0),
+  tier1ReachLy: getOrElse(getNumber(j, "tier1_reach_ly"), 0.0),
+  farFieldMaxLy: getOrElse(getNumber(j, "far_field_max_ly"), 0.0),
+  usedReach326: match get(j, "used_reach_326") { Some(JBool(b)) => b, _ => false },
+  provisional: match get(j, "provisional") { Some(JBool(b)) => b, _ => false },
+  label: getOrElse(getString(j, "label"), "unknown")
+}
+
+func readShard(wantDigest: string, path: string) -> Result[(string, SourceProvenance, [VoyageResult]), string] ! {FS} =
+  match decode(readFile(path)) {
+    Err(e) => Err("${path}: invalid JSON (${e})"),
+    Ok(j) => {
+      let scD = getOrElse(getString(j, "scenario_digest"), "");
+      let mode = getOrElse(getString(j, "mode"), "");
+      let prov = match get(j, "source_provenance") { Some(p) => decodeProv(p), None => decodeProv(j) };
+      if scD != wantDigest then Err("${path}: scenario_digest mismatch")
+      else match getArray(j, "rows") {
+        None => Err("${path}: missing rows"),
+        Some(items) => {
+          let rows = flatMap(\item. match decodeVoyageResult(item) { Some(r) => [r], None => [] }, items);
+          Ok((mode, prov, rows))
+        }
+      }
+    }
+  }
+
+func readAllShards(wantDigest: string, paths: [string]) -> Result[(string, SourceProvenance, [VoyageResult]), string] ! {FS} =
+  match paths {
+    [] => Err("no shard files given"),
+    p :: rest => match readShard(wantDigest, p) {
+      Err(e) => Err(e),
+      Ok((mode, prov, rows)) => match rest {
+        [] => Ok((mode, prov, rows)),
+        _ => match readAllShards(wantDigest, rest) {
+          Err(e) => Err(e),
+          Ok((_, _, moreRows)) => Ok((mode, prov, rows ++ moreRows))
+        }
+      }
+    }
+  }
+
+export func merge(a: { scenario: string, shards: [string], out: string }) -> () ! {FS, IO} =
+  match decodeScenario(readFile(a.scenario)) {
+    Err(r) => { println("lab-main merge: FAIL ${refusalText(r)}"); exit(1) },
+    Ok(sc) => match readAllShards(digest(sc), a.shards) {
+      Err(msg) => { println("lab-main merge: FAIL ${msg}"); exit(1) },
+      Ok((mode, prov, allRows)) => {
+        let resJson = buildResultJson(sc, mode, prov, allRows);
+        let outText = encode(resJson);
+        let dg = getOrElse(getString(resJson, "digest"), "");
+        writeFile(a.out, "${outText}\n");
+        println("lab-merge: ${sc.id} shards=${show(length(a.shards))} rows=${show(length(allRows))} digest=${dg}")
+      }
+    }
+  }
+
+export func runScenario(a: {
+  scenario: string, firstSeed: int, seeds: int, mode: string,
+  stars: string, planets: string, reachBin: string, reachJson: string, maxStops: int, out: string
+}) -> () ! {FS, IO} =
+  match decodeScenario(readFile(a.scenario)) {
+    Err(r) => { println("lab-main runScenario: FAIL ${refusalText(r)}"); exit(1) },
+    Ok(sc) => match loadSource(a.mode, a.stars, a.planets, a.reachBin, a.reachJson, sc) {
+      Err(msg) => { println("lab-main runScenario: FAIL ${msg}"); exit(1) },
+      Ok(src) => {
+        let seedList = range(a.firstSeed, a.firstSeed + a.seeds);
+        let rows = runRowsForSeeds(src, sc, seedList, a.maxStops);
+        let resJson = buildResultJson(sc, a.mode, provenanceOf(src), rows);
+        let outText = encode(resJson);
+        let dg = getOrElse(getString(resJson, "digest"), "");
+        writeFile(a.out, "${outText}\n");
+        println("lab-run: ${sc.id} seeds=${show(a.seeds)} mode=${a.mode} digest=${dg}")
+      }
+    }
+  }

@@ -1,0 +1,183 @@
+module stapledons/sim/lab_voyage_test
+
+-- R3-UNIVERSE-LAB UL4b + UL4c tests:
+--   1. Hand-built 3-world fixture: living contact + late contact (Ecocide in transit) + biosphere
+--   2. Remnant / Ecocide / Transcended ended-state bins (OQ5)
+--   3. make lab-agree (AC1): records inside observeStop are BYTE-IDENTICAL to direct
+--      evidence.observeAtStop across 8 seeds x 3 stops on both strict VM and interpreter
+--   4. VoyageResult JSON round-trip & clock monotonicity
+import ./lab_voyage (StopScan, VoyageResult, observeStop, observationsToLeads, flyVoyageWithParams,
+  voyageResultJson, decodeVoyageResult)
+import ./lab_source (makeFixtureSource, makeCoreSource, ResolvedUniverse)
+import ./lab_strategy (ranger, homebody, surveyor)
+import ./evidence (Target, observeAtStop, ledgerText)
+import ./data/detect (shipSuite)
+import ./worlds_catalogue (rowOf)
+import ./worlds_model (StarRow)
+import pkg/sunholo/worlds/baseline (baseline)
+import pkg/sunholo/worlds/dial (applyDial, zeroDial)
+import pkg/sunholo/worlds/history (History, PlanetState, Sterile, Microbial, Complex, PreTech,
+  Technological, Remnant, Transcended, Ecocide)
+import pkg/sunholo/observe/belief (HostFGK)
+import pkg/sunholo/celestial/kepler (Vec3)
+import std/list (map, foldl, length, range)
+import std/option (Option, Some, None)
+import std/result (Ok, Err)
+import std/string (join)
+import std/json (encode, decode)
+
+pure func all(xs: [bool]) -> bool = foldl(\a x. a && x, true, xs)
+
+-- Build an Earth-twin Target around a Sun-twin at `pos` with explicit History and radar-loud uniforms.
+pure func mkTarget(world: string, pos: Vec3, h: History, u: [float]) -> Target = {
+  world: world,
+  host: "host-${world}",
+  catalogued: true,
+  pos: pos,
+  hostClass: HostFGK,
+  teffK: 5778.0,
+  rSun: 1.0,
+  aAu: Some(1.0),
+  radiusEarth: Some(1.0),
+  periodD: Some(365.25),
+  rocky: true,
+  normal: { x: 0.0, y: 0.0, z: 1.0 },
+  history: h,
+  u: u
+}
+
+pure func zeroUniv() -> ResolvedUniverse = {
+  params: applyDial(baseline(), zeroDial()),
+  dial: Some(zeroDial()),
+  drawIndex: 0,
+  luckDexOverMedian: 0.0
+}
+
+-- 1. Hand-built 3-world fixture:
+--   - World A (10 ly): Technological from t = -500 to t = +500 -> alive on arrival (~11.9 yr) -> living contact!
+--   - World B (25 ly): Technological from t = -500 to t = +5 (ending = Ecocide) -> heard alive at tEm = -25 yr,
+--     DEAD by Ecocide on arrival (~27+ yr) -> LATE CONTACT + remnantsEcocide == 1!
+--   - World C (12 ly): Complex biosphere (O2 + CH4, no tech) -> detected & visited as biosphere!
+pure func checkThreeWorldFixture() -> bool {
+  let hLiving = { biosphere: Complex, mind: Some({ preTechT: -1000.0, techT: -500.0, endT: 500.0, ending: Remnant, tracesUntilT: 5000.0 }) };
+  let hLateEco = { biosphere: Complex, mind: Some({ preTechT: -1000.0, techT: -500.0, endT: 5.0, ending: Ecocide, tracesUntilT: 5000.0 }) };
+  let hBio = { biosphere: Complex, mind: None };
+  -- u = [0.01, 0.01, 0.01] guarantees O2/O2CH4, RedEdge, and radar-loud (< 0.10)
+  let tA = mkTarget("w-living", { x: 10.0, y: 0.0, z: 0.0 }, hLiving, [0.01, 0.01, 0.01]);
+  let tB = mkTarget("w-late-ecocide", { x: 0.0, y: 25.0, z: 0.0 }, hLateEco, [0.01, 0.01, 0.01]);
+  let tC = mkTarget("w-bio", { x: -12.0, y: 0.0, z: 0.0 }, hBio, [0.01, 0.01, 0.99]);
+  let src = makeFixtureSource([tA, tB, tC]);
+  let res = flyVoyageWithParams(shipSuite(), src, 0, "fixture-3w", zeroUniv(), ranger(), false, 10);
+  res.arrivals == 3 &&
+  res.livingContacts == 1 &&
+  res.lateContacts == 1 &&
+  res.remnantsEcocide == 1 &&
+  res.remnantsCollapse == 0 &&
+  res.remnantsTranscended == 0 &&
+  res.biospheresVisited == 2 &&
+  res.signalsDetected == 2 &&
+  res.returnedHome &&
+  res.shipYears > 0.0 &&
+  res.earthYears >= res.shipYears &&
+  length(res.stops) == 3
+}
+test "three-world fixture counts living contact, late contact (Ecocide in transit), and biosphere exactly" { checkThreeWorldFixture() }
+
+-- 2. Ended-state bins (OQ5): Remnant (collapse) vs Ecocide vs Transcended
+pure func checkEndedStateBins() -> bool {
+  -- Three worlds heard Technological at emission (tEm < 0), each ending at t = 2 yr in a distinct bin
+  let mkDying = \id x endSt. mkTarget(id, { x: x, y: 0.0, z: 0.0 },
+    { biosphere: Complex, mind: Some({ preTechT: -1000.0, techT: -500.0, endT: 2.0, ending: endSt, tracesUntilT: 50000.0 }) },
+    [0.01, 0.01, 0.01]);
+  let src = makeFixtureSource([
+    mkDying("w-rem", 15.0, Remnant),
+    mkDying("w-eco", 22.0, Ecocide),
+    mkDying("w-trn", 30.0, Transcended)
+  ]);
+  let res = flyVoyageWithParams(shipSuite(), src, 1, "fixture-bins", zeroUniv(), ranger(), false, 10);
+  res.arrivals == 3 &&
+  res.livingContacts == 0 &&
+  res.lateContacts == 3 &&
+  res.remnantsCollapse == 1 &&
+  res.remnantsEcocide == 1 &&
+  res.remnantsTranscended == 1 &&
+  res.biospheresVisited == 1 -- Collapse retains background biosphere; Ecocide & Transcended do not
+}
+test "late contacts bin separately into Remnant, Ecocide, and Transcended (OQ5)" { checkEndedStateBins() }
+
+-- 3. Quiet minds switch suppresses radio leakage leads
+pure func checkQuietMinds() -> bool {
+  let hTech = { biosphere: Complex, mind: Some({ preTechT: -1000.0, techT: -500.0, endT: 5000.0, ending: Remnant, tracesUntilT: 50000.0 }) };
+  -- At 90 ly: outside direct imaging (~59 ly), inside radar reach (168 ly)
+  let tFarTech = mkTarget("w-radio-90", { x: 90.0, y: 0.0, z: 0.0 }, hTech, [0.01, 0.01, 0.01]);
+  let src = makeFixtureSource([tFarTech]);
+  let loudRes = flyVoyageWithParams(shipSuite(), src, 0, "loud", zeroUniv(), ranger(), false, 5);
+  let quietRes = flyVoyageWithParams(shipSuite(), src, 0, "quiet", zeroUniv(), ranger(), true, 5);
+  loudRes.signalsDetected == 1 && loudRes.livingContacts == 1 &&
+  quietRes.signalsDetected == 0 && quietRes.arrivals == 0
+}
+test "quiet_minds switch suppresses radio leakage leads cleanly" { checkQuietMinds() }
+
+-- 4. JSON round-trip of VoyageResult
+pure func checkJsonRoundTrip() -> bool {
+  let hLiving = { biosphere: Complex, mind: Some({ preTechT: -1000.0, techT: -500.0, endT: 500.0, ending: Remnant, tracesUntilT: 5000.0 }) };
+  let src = makeFixtureSource([mkTarget("w1", { x: 10.0, y: 0.0, z: 0.0 }, hLiving, [0.01, 0.01, 0.01])]);
+  let r1 = flyVoyageWithParams(shipSuite(), src, 7, "rt", zeroUniv(), ranger(), false, 5);
+  let txt1 = encode(voyageResultJson(r1));
+  match decode(txt1) {
+    Err(_) => false,
+    Ok(j) => match decodeVoyageResult(j) {
+      None => false,
+      Some(r2) => encode(voyageResultJson(r2)) == txt1
+    }
+  }
+}
+test "VoyageResult encodes and decodes losslessly for shard merges" { checkJsonRoundTrip() }
+
+-- 5. AC1 (`make lab-agree`): 8 seeds x 3 stops over core stars, comparing lab observeStop
+--    records against a direct evidence.observeAtStop call byte-for-byte.
+pure func agreeStarRows() -> [StarRow] = [
+  rowOf("agree-1", { x: 8.0, y: 3.0, z: -1.0 }, 4.2, 5778.0, 0, []),
+  rowOf("agree-2", { x: -14.0, y: 9.0, z: 2.0 }, 6.1, 5200.0, 0, []),
+  rowOf("agree-3", { x: 22.0, y: -15.0, z: 4.0 }, 9.8, 3500.0, 0, []),
+  rowOf("agree-4", { x: -30.0, y: -12.0, z: -6.0 }, 5.5, 6100.0, 0, []),
+  rowOf("agree-5", { x: 45.0, y: 18.0, z: 7.0 }, 7.0, 5600.0, 0, [])
+]
+
+pure func agreeStops() -> [(Vec3, float)] = [
+  ({ x: 0.0, y: 0.0, z: 0.0 }, 0.0),
+  ({ x: 8.0, y: 3.0, z: -1.0 }, 15.5),
+  ({ x: -14.0, y: 9.0, z: 2.0 }, 48.25)
+]
+
+pure func agreeOnePair(src: WorldSource, seed: int, stop: (Vec3, float)) -> (bool, string) =
+  match stop {
+    (pos, t) => {
+      let suite = shipSuite();
+      let dial = { life: 0.25, minds: 1.5, tech: 1.5, lifetime: 0.5 };
+      let p = applyDial(baseline(), dial);
+      let scan = observeStop(suite, src, seed, p, Some(dial), pos, t, 0.0, []);
+      let direct = observeAtStop(suite, suite.stopLookS, scan.targets, pos, t);
+      let labBytes = ledgerText(scan.records);
+      let dirBytes = ledgerText(direct);
+      (labBytes == dirBytes, labBytes)
+    }
+  }
+
+export pure func voyageAgreeVm(n: int) -> string {
+  let src = makeCoreSource(agreeStarRows(), [], None);
+  let pairs = foldl(\acc seed.
+    foldl(\a st. agreeOnePair(src, seed, st) :: a, acc, agreeStops()),
+    [], range(0, 8));
+  let allEq = foldl(\ok pr. match pr { (b, _) => ok && b }, true, pairs);
+  let nonEmpty = foldl(\cnt pr. match pr { (_, txt) => if txt != "[]" then cnt + 1 else cnt }, 0, pairs);
+  if allEq && nonEmpty > 0 then join("\n", map(\pr. match pr { (_, txt) => txt }, pairs))
+  else "AGREE-FAIL"
+}
+
+export pure func voyageNotStrict(n: int) -> string = ""
+
+export pure func voyageVm(n: int) -> string =
+  if checkThreeWorldFixture() && checkEndedStateBins() && checkQuietMinds() && checkJsonRoundTrip() &&
+     voyageAgreeVm(0) != "AGREE-FAIL" && voyageAgreeVm(0) == voyageAgreeVm(1)
+  then "voyage-ok" else "voyage-BAD"

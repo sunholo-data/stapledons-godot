@@ -1,0 +1,20 @@
+{
+  "format": "lab-scenario-2",
+  "id": "teeming",
+  "version": 1,
+  "baseline": { "registry": "baseline-2026.11", "departures": "stapledons-design physics/life-and-worlds.md §7 @ 0038428f1eed" },
+  "summary": "Teeming Galaxy (+3.75 dex above prior medians: life +0.25, minds +1.50, tech +1.50, lifetime +0.50). A bright upper-bound scenario where Sol hears multiple signals inside the 326 ly Gaia sphere and captains face rich trade-offs between living contacts, late contacts, and Earth-time cost.",
+  "switches": [
+    { "switch": "earth_clock_yr", "value": 100000 },
+    { "switch": "reach_ly", "value": 3000 },
+    {
+      "switch": "universe_rule",
+      "value": { "dial": { "life": 0.25, "minds": 1.5, "tech": 1.5, "lifetime": 0.5 } },
+      "reason": "Upper-bound development calibration candidate for the Teeming Galaxy setting: tests high-density multi-contact voyages and late-contact rates across all four captain strategies.",
+      "source": "sim/data/presets.ail (D-144 development candidate); Ledger D-156"
+    },
+    { "switch": "lifetime_prior", "value": "canon" },
+    { "switch": "signature_classes", "value": ["radar", "tv"] },
+    { "switch": "quiet_minds", "value": false }
+  ]
+}

@@ -1,0 +1,379 @@
+module stapledons/sim/lab_strategy
+
+-- R3-UNIVERSE-LAB UL3d (design r3/universe-lab.md, "Reference strategies for a 100,000-year
+-- clock"; C5 / audit item 9): captain strategies as pure data, leg costs from
+-- sunholo/relativity planBurnCoastBurn, Earth-time reserve and return leg, and the
+-- affordable-candidate fallback.
+--
+-- Pure and strict-VM clean. Reads only Lead records (never sim/evidence internals or
+-- hidden planet histories), keeping the strategy seam independent of world truth.
+import pkg/sunholo/relativity/journey (TripPlan, planBurnCoastBurn)
+import pkg/sunholo/relativity/hyper (acosh1p)
+import pkg/sunholo/relativity/kinematics (standardGravity)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import std/list (map, filter, foldl, any, length)
+import std/option (Option, Some, None)
+import std/string (compare)
+import std/json (Json, jo, kv, js, jnum, jb, ja)
+
+-- ------------------------------------------------------------ leads and strategies
+export type LeadKind = LeadTechno | LeadRemnant | LeadBio | LeadPlanet deriving (Eq)
+
+export pure func leadKindName(k: LeadKind) -> string =
+  match k {
+    LeadTechno => "techno",
+    LeadRemnant => "remnant",
+    LeadBio => "bio",
+    LeadPlanet => "planet"
+  }
+
+-- Higher priority number = preferred when ranking by evidence kind.
+export pure func kindPriority(k: LeadKind) -> int =
+  match k {
+    LeadTechno => 4,
+    LeadRemnant => 3,
+    LeadBio => 2,
+    LeadPlanet => 1
+  }
+
+-- Everything a captain strategy is allowed to know about a candidate world:
+-- strictly derived from passive observations, never hidden arrival truth.
+export type Lead = {
+  world: string,
+  host: string,
+  pos: Vec3,
+  kind: LeadKind,
+  strength: float,
+  snr: float,
+  strong: bool,
+  distanceLy: float,
+  lightAgeYr: float
+}
+
+export type RankingRule =
+    StrongestFirst      -- Ranger: techno > remnant > bio > planet, then SNR desc, then nearer
+  | NearestStrongFirst  -- Surveyor: strong evidence before hint, techno/remnant/bio before planet, then nearer
+  | BeaconFirst         -- Beacon-hunter: techno strongly preferred (SNR desc), then far reach
+  | ConservativeLocal   -- Homebody: nearest strong bio/techno inside the 326 ly Gaia sphere
+  deriving (Eq)
+
+export pure func rankingName(r: RankingRule) -> string =
+  match r {
+    StrongestFirst => "strongest_first",
+    NearestStrongFirst => "nearest_strong_first",
+    BeaconFirst => "beacon_first",
+    ConservativeLocal => "conservative_local"
+  }
+
+export type Strategy = {
+  id: string,
+  name: string,
+  rangeLy: float,
+  cruisePhi: float,
+  accelCPerYr: float,
+  stayYr: float,
+  shipClockYr: float,
+  earthClockYr: float,
+  returnToEarth: bool,
+  earthReserveYr: float,
+  minSnr: float,
+  ranking: RankingRule
+}
+
+export pure func originPos() -> Vec3 = { x: 0.0, y: 0.0, z: 0.0 }
+export pure func defaultShipClockYr() -> float = 100.0
+export pure func defaultEarthClockYr() -> float = 100000.0
+export pure func gaiaReachLy() -> float = 326.1563777
+
+-- Gamma 707 cap (acosh(707) = acosh1p(706)) and moderate gamma 22 cruise (acosh1p(21)),
+-- both at 1 g proper acceleration (standardGravity()).
+export pure func phiGamma707() -> float = acosh1p(706.0)
+export pure func phiGamma22() -> float = acosh1p(21.0)
+
+-- The 4 reference captain strategies:
+--   Ranger (3,000 ly)        binding strategy (OQ3): strongest evidence first, returns to Earth
+--   Surveyor (1,000 ly)      systematic regional survey, nearest strong evidence first, returns to Earth
+--   Beacon-hunter (10,000 ly) chases technosignatures anywhere within 10,000 ly, spends the clock
+--   Homebody (326.2 ly)      stays inside the measured 100 pc Gaia sphere, keeps a 1,000 yr reserve
+export pure func ranger() -> Strategy = {
+  id: "ranger",
+  name: "Ranger",
+  rangeLy: 3000.0,
+  cruisePhi: phiGamma707(),
+  accelCPerYr: standardGravity(),
+  stayYr: 2.0,
+  shipClockYr: defaultShipClockYr(),
+  earthClockYr: defaultEarthClockYr(),
+  returnToEarth: true,
+  earthReserveYr: 0.0,
+  minSnr: 5.0,
+  ranking: StrongestFirst
+}
+
+export pure func surveyor() -> Strategy = {
+  id: "surveyor",
+  name: "Surveyor",
+  rangeLy: 1000.0,
+  cruisePhi: phiGamma22(),
+  accelCPerYr: standardGravity(),
+  stayYr: 3.0,
+  shipClockYr: defaultShipClockYr(),
+  earthClockYr: defaultEarthClockYr(),
+  returnToEarth: true,
+  earthReserveYr: 500.0,
+  minSnr: 5.0,
+  ranking: NearestStrongFirst
+}
+
+export pure func beaconHunter() -> Strategy = {
+  id: "beacon-hunter",
+  name: "Beacon-hunter",
+  rangeLy: 10000.0,
+  cruisePhi: phiGamma707(),
+  accelCPerYr: standardGravity(),
+  stayYr: 1.5,
+  shipClockYr: defaultShipClockYr(),
+  earthClockYr: defaultEarthClockYr(),
+  returnToEarth: false,
+  earthReserveYr: 0.0,
+  minSnr: 5.0,
+  ranking: BeaconFirst
+}
+
+export pure func homebody() -> Strategy = {
+  id: "homebody",
+  name: "Homebody",
+  rangeLy: gaiaReachLy(),
+  cruisePhi: phiGamma22(),
+  accelCPerYr: standardGravity(),
+  stayYr: 5.0,
+  shipClockYr: defaultShipClockYr(),
+  earthClockYr: 16000.0,
+  returnToEarth: true,
+  earthReserveYr: 1000.0,
+  minSnr: 5.0,
+  ranking: ConservativeLocal
+}
+
+export pure func allStrategies() -> [Strategy] = [ranger(), surveyor(), beaconHunter(), homebody()]
+
+pure func findStrategy(id: string, ss: [Strategy]) -> Option[Strategy] =
+  match ss {
+    [] => None,
+    s :: rest => if s.id == id then Some(s) else findStrategy(id, rest)
+  }
+
+export pure func strategyById(id: string) -> Option[Strategy] = findStrategy(id, allStrategies())
+
+pure func minf(a: float, b: float) -> float = if a < b then a else b
+pure func maxf(a: float, b: float) -> float = if a > b then a else b
+
+-- Adapt a strategy to a scenario's Earth clock and play-area reach.
+-- Ranger adopts the scenario's reach directly; Surveyor and Homebody stay capped at
+-- min(own range, scenario reach); Beacon-hunter keeps at least its 10,000 ly reach
+-- unless the Earth clock itself limits it.
+export pure func adaptStrategy(s: Strategy, scenarioEarthClockYr: float, scenarioReachLy: float) -> Strategy {
+  let clock = if s.id == "homebody" then minf(s.earthClockYr, scenarioEarthClockYr) else scenarioEarthClockYr;
+  let reach =
+    if s.id == "ranger" then scenarioReachLy
+    else if s.id == "beacon-hunter" then maxf(s.rangeLy, scenarioReachLy)
+    else minf(s.rangeLy, scenarioReachLy);
+  { s | earthClockYr: clock, rangeLy: reach }
+}
+
+-- ------------------------------------------------------------ relativistic leg costs
+export type LegCost = {
+  distanceLy: float,
+  shipYears: float,
+  earthYears: float,
+  peakGamma: float,
+  peakBeta: float,
+  fellBack: bool
+}
+
+export pure func zeroLegCost() -> LegCost = {
+  distanceLy: 0.0,
+  shipYears: 0.0,
+  earthYears: 0.0,
+  peakGamma: 1.0,
+  peakBeta: 0.0,
+  fellBack: false
+}
+
+export pure func legCost(distanceLy: float, accelCPerYr: float, cruisePhi: float) -> LegCost
+  requires { distanceLy >= 0.0 && accelCPerYr > 0.0 && cruisePhi > 0.0 }
+  ensures { result.earthYears >= result.shipYears && result.shipYears >= 0.0 }
+{
+  if distanceLy <= 0.0 then zeroLegCost()
+  else {
+    let plan = planBurnCoastBurn(distanceLy, accelCPerYr, cruisePhi);
+    {
+      distanceLy: plan.trip.distance,
+      shipYears: plan.trip.shipTime,
+      earthYears: plan.trip.galaxyTime,
+      peakGamma: plan.trip.peakGamma,
+      peakBeta: plan.trip.peakBeta,
+      fellBack: plan.fellBack
+    }
+  }
+}
+
+export pure func legCostBetween(s: Strategy, fromPos: Vec3, toPos: Vec3) -> LegCost =
+  legCost(norm(sub(toPos, fromPos)), s.accelCPerYr, s.cruisePhi)
+
+export pure func returnLegCost(s: Strategy, fromPos: Vec3) -> LegCost =
+  legCost(norm(fromPos), s.accelCPerYr, s.cruisePhi)
+
+-- Closed-form leg-cost reference table (e.g. at [100.0, 1000.0, 10000.0] ly).
+export pure func legCostTable(accelCPerYr: float, cruisePhi: float, distances: [float]) -> [LegCost] =
+  map(\d. legCost(d, accelCPerYr, cruisePhi), distances)
+
+export pure func referenceDistancesLy() -> [float] = [100.0, 1000.0, 10000.0]
+
+export pure func legCostJson(c: LegCost) -> Json =
+  jo([
+    kv("distance_ly", jnum(c.distanceLy)),
+    kv("ship_years", jnum(c.shipYears)),
+    kv("earth_years", jnum(c.earthYears)),
+    kv("peak_gamma", jnum(c.peakGamma)),
+    kv("peak_beta", jnum(c.peakBeta)),
+    kv("fell_back", jb(c.fellBack))
+  ])
+
+-- ------------------------------------------------------------ budgets, affordability, ranking
+export type VoyageBudget = {
+  pos: Vec3,
+  shipTimeYr: float,
+  earthTimeYr: float,
+  maxShipClockYr: float,
+  maxEarthClockYr: float
+}
+
+export pure func initialBudget(s: Strategy) -> VoyageBudget = {
+  pos: originPos(),
+  shipTimeYr: 0.0,
+  earthTimeYr: 0.0,
+  maxShipClockYr: s.shipClockYr,
+  maxEarthClockYr: s.earthClockYr
+}
+
+export type PlanChoice =
+    Visit(Lead, LegCost)
+  | ReturnHome(LegCost)
+  | StayAndEnd
+
+-- True iff flying from b.pos to targetPos fits inside rangeLy, shipClock, EarthClock,
+-- Earth-time reserve, AND (when returnToEarth is true) the return leg back to Sol.
+export pure func canAfford(s: Strategy, b: VoyageBudget, targetPos: Vec3) -> bool {
+  let distFromSol = norm(targetPos);
+  if distFromSol > s.rangeLy then false
+  else {
+    let go = legCostBetween(s, b.pos, targetPos);
+    let ret = if s.returnToEarth then returnLegCost(s, targetPos) else zeroLegCost();
+    let shipTotal = b.shipTimeYr + go.shipYears + ret.shipYears;
+    let earthTotal = b.earthTimeYr + go.earthYears + ret.earthYears + s.earthReserveYr;
+    shipTotal <= b.maxShipClockYr && earthTotal <= b.maxEarthClockYr
+  }
+}
+
+-- True iff returning to Sol from b.pos fits inside both clocks (Earth reserve is a
+-- margin kept at home, so arrival back at Sol leaves at least earthReserveYr unused).
+export pure func canReturnHome(s: Strategy, b: VoyageBudget) -> bool {
+  let ret = returnLegCost(s, b.pos);
+  b.shipTimeYr + ret.shipYears <= b.maxShipClockYr &&
+  b.earthTimeYr + ret.earthYears <= b.maxEarthClockYr
+}
+
+-- Distance from current ship position to lead.
+pure func distFromShip(pos: Vec3, l: Lead) -> float = norm(sub(l.pos, pos))
+
+-- True if candidate `a` is strictly preferred over candidate `b` under strategy `s`.
+-- Always breaks ties deterministically by world id.
+export pure func betterLead(s: Strategy, pos: Vec3, a: Lead, b: Lead) -> bool {
+  let da = distFromShip(pos, a);
+  let db = distFromShip(pos, b);
+  let pa = kindPriority(a.kind);
+  let pb = kindPriority(b.kind);
+  match s.ranking {
+    StrongestFirst =>
+      if pa != pb then pa > pb
+      else if a.snr != b.snr then a.snr > b.snr
+      else if da != db then da < db
+      else compare(a.world, b.world) < 0,
+    NearestStrongFirst =>
+      if a.strong != b.strong then a.strong
+      else if (a.kind != LeadPlanet) != (b.kind != LeadPlanet) then a.kind != LeadPlanet
+      else if pa != pb && (a.kind == LeadTechno || b.kind == LeadTechno) then pa > pb
+      else if da != db then da < db
+      else if a.snr != b.snr then a.snr > b.snr
+      else compare(a.world, b.world) < 0,
+    BeaconFirst =>
+      if (a.kind == LeadTechno) != (b.kind == LeadTechno) then a.kind == LeadTechno
+      else if pa != pb then pa > pb
+      else if a.snr != b.snr then a.snr > b.snr
+      else if da != db then da < db
+      else compare(a.world, b.world) < 0,
+    ConservativeLocal =>
+      if (a.kind != LeadPlanet) != (b.kind != LeadPlanet) then a.kind != LeadPlanet
+      else if a.strong != b.strong then a.strong
+      else if da != db then da < db
+      else if pa != pb then pa > pb
+      else if a.snr != b.snr then a.snr > b.snr
+      else compare(a.world, b.world) < 0
+  }
+}
+
+pure func isVisited(visited: [string], world: string) -> bool = any(\w. w == world, visited)
+
+-- Eligibility BEFORE picking the best lead:
+--   1. not already visited
+--   2. clears strategy's minimum SNR
+--   3. strictly inside range and AFFORDABLE under both clocks + return reserve (C5 / audit item 9)
+-- Because unaffordable leads are filtered out before ranking, an unaffordable best lead
+-- NEVER terminates the voyage when a nearer affordable lead exists.
+pure func eligibleLead(s: Strategy, b: VoyageBudget, visited: [string], l: Lead) -> bool =
+  not isVisited(visited, l.world) &&
+  l.snr >= s.minSnr &&
+  norm(sub(l.pos, b.pos)) >= 0.1 &&
+  canAfford(s, b, l.pos)
+
+pure func pickBest(s: Strategy, pos: Vec3, leads: [Lead]) -> Option[Lead] =
+  foldl(\best l. match best {
+    None => Some(l),
+    Some(cur) => if betterLead(s, pos, l, cur) then Some(l) else Some(cur)
+  }, None, leads)
+
+-- Choose the next action for the ship.
+export pure func chooseNextLead(s: Strategy, b: VoyageBudget, leads: [Lead], visited: [string]) -> PlanChoice {
+  let affordable = filter(\l. eligibleLead(s, b, visited, l), leads);
+  match pickBest(s, b.pos, affordable) {
+    Some(l) => Visit(l, legCostBetween(s, b.pos, l.pos)),
+    None =>
+      if s.returnToEarth && norm(b.pos) >= 0.1 && canReturnHome(s, b)
+      then ReturnHome(returnLegCost(s, b.pos))
+      else StayAndEnd
+  }
+}
+
+-- Clamp stay duration so neither clock nor the return-leg budget is ever exceeded.
+export pure func clampStay(s: Strategy, b: VoyageBudget) -> float {
+  let ret = if s.returnToEarth then returnLegCost(s, b.pos) else zeroLegCost();
+  let shipAvail = b.maxShipClockYr - b.shipTimeYr - ret.shipYears;
+  let earthAvail = b.maxEarthClockYr - b.earthTimeYr - ret.earthYears - s.earthReserveYr;
+  let avail = minf(shipAvail, earthAvail);
+  if avail <= 0.0 then 0.0 else minf(s.stayYr, avail)
+}
+
+export pure func strategyJson(s: Strategy) -> Json =
+  jo([
+    kv("id", js(s.id)),
+    kv("name", js(s.name)),
+    kv("range_ly", jnum(s.rangeLy)),
+    kv("cruise_phi", jnum(s.cruisePhi)),
+    kv("stay_yr", jnum(s.stayYr)),
+    kv("ship_clock_yr", jnum(s.shipClockYr)),
+    kv("earth_clock_yr", jnum(s.earthClockYr)),
+    kv("return_to_earth", jb(s.returnToEarth)),
+    kv("earth_reserve_yr", jnum(s.earthReserveYr)),
+    kv("ranking", js(rankingName(s.ranking)))
+  ])

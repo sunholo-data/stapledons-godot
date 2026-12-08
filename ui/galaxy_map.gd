@@ -75,8 +75,9 @@ const RINGS_LY := [5.0, 10.0, 20.0, 50.0]
 const PANEL_WIDTH := 430
 ## Camera distance limits and one zoom notch (wheel, key, pan-gesture unit).
 const DIST_MIN := 2.0
-const DIST_MAX := 400.0
+const DIST_MAX := 900.0
 const ZOOM_NOTCH := 0.9
+const REACH_RINGS_LY := [59.0, 81.5391, 168.0, 326.1564]
 
 ## Panel rows in display order: [label, sim field, format]. Both clocks first,
 ## then arrival, the crew-age placeholders, then speed, energy, ISM and CMB.
@@ -194,6 +195,7 @@ var selected_body := ""
 var paused := false
 var progress_bar := ProgressBar.new()
 var dialog := PanelContainer.new()
+var _dialog_box := VBoxContainer.new()
 var dialog_title := ComposedBinding.new()
 var dialog_grid := GridContainer.new()
 var hold_button := Button.new()
@@ -223,6 +225,29 @@ var reason_card_sheet := PanelContainer.new()
 var reason_card := ReasonCard.new()
 var commit_reason_card := ReasonCard.new()
 var _selected_candidate_index := -1
+## R3-REASONS RT6: Arrival Hindsight Card (commit light-cone belief vs t_arrive reality).
+var hindsight_button := Button.new()
+var hindsight_card_sheet := PanelContainer.new()
+var hindsight_card := HindsightCard.new()
+var _committed_candidate_snapshot: Dictionary = {}
+var _committed_epoch := 0.0
+var _arrival_hindsight: Dictionary = {}
+## R3-REACH RE1d4: 100 pc (326 ly) columnar star registry, leaf-grouped LOD points,
+## <= 2 ms cell picking, probable-binary badges, plan-by-id & beyond_surveyed_medium notice.
+var reach_registry: ReachRegistry = null
+var selected_reach_index := -1
+var selected_star_id := ""
+var last_pick_ms := 0.0
+var reach_drawn_count := 0
+var reach_leaves_active := 0
+var _reach_points_root := Node3D.new()
+var _reach_parent_meshes: Array[MultiMeshInstance3D] = []
+var _reach_lod_key := ""
+var _reach_material: ShaderMaterial = null
+var _names_by_id: Dictionary = {}
+var _cat_world_pos := PackedVector3Array()
+var _probable_binary_badge := Label.new()
+var _unsurveyed_medium_notice := Label.new()
 
 var _points := MultiMeshInstance3D.new()
 var _overlay := Control.new()
@@ -264,11 +289,13 @@ func _build() -> void:
 	we.environment = env
 	add_child(we)
 	camera.near = 0.05
-	camera.far = 2000.0
+	camera.far = 4000.0
 	camera.fov = 60.0
 	add_child(camera)
 	camera.current = true
 	add_child(_points)
+	_reach_points_root.name = "ReachPointsRoot"
+	add_child(_reach_points_root)
 	var layer := CanvasLayer.new()
 	_map_canvas = layer
 	add_child(layer)
@@ -345,6 +372,12 @@ func _build() -> void:
 	reason_card_button.pressed.connect(toggle_reason_card)
 	reason_card_button.visible = false
 	observation_controls.add_child(reason_card_button)
+	hindsight_button.name = "HindsightCardButton"
+	hindsight_button.text = "Arrival hindsight"
+	hindsight_button.tooltip_text = "Compare what the light cone showed at commit against what actually exists on arrival"
+	hindsight_button.pressed.connect(toggle_hindsight_card)
+	hindsight_button.visible = false
+	observation_controls.add_child(hindsight_button)
 	box.add_child(observation_controls)
 	survey_button.text = "Euclid sky context · directions only"
 	survey_button.toggled.connect(set_survey_context)
@@ -363,6 +396,22 @@ func _build() -> void:
 		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size.x=PANEL_WIDTH-40
 		details.add_child(label)
+	_probable_binary_badge.name = "ProbableBinaryBadge"
+	_probable_binary_badge.text = "Probable binary (Gaia RUWE excess · valid distance)"
+	_probable_binary_badge.theme_type_variation = "HUDCaption"
+	_probable_binary_badge.add_theme_font_size_override("font_size", 12)
+	_probable_binary_badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_probable_binary_badge.custom_minimum_size.x = PANEL_WIDTH - 40
+	_probable_binary_badge.visible = false
+	details.add_child(_probable_binary_badge)
+	_unsurveyed_medium_notice.name = "BeyondSurveyedMediumNotice"
+	_unsurveyed_medium_notice.text = "Medium beyond the surveyed volume: assumed hot gas"
+	_unsurveyed_medium_notice.theme_type_variation = "HUDWarn"
+	_unsurveyed_medium_notice.add_theme_font_size_override("font_size", 12)
+	_unsurveyed_medium_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_unsurveyed_medium_notice.custom_minimum_size.x = PANEL_WIDTH - 40
+	_unsurveyed_medium_notice.visible = false
+	details.add_child(_unsurveyed_medium_notice)
 	details.add_child(special_destinations)
 	details.add_child(system_box)
 	var medium_controls := HFlowContainer.new()
@@ -494,11 +543,10 @@ func _build_dialog(layer: CanvasLayer) -> void:
 	dialog.theme = StapledonTheme.theme()
 	dialog.theme_type_variation = "HUDDialog"
 	layer.add_child(dialog)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	dialog.add_child(box)
+	_dialog_box.add_theme_constant_override("separation", 10)
+	dialog.add_child(_dialog_box)
 	dialog_title.add_theme_font_size_override("font_size", 21)
-	box.add_child(dialog_title)
+	_dialog_box.add_child(dialog_title)
 	dialog_grid.columns = 2
 	dialog_grid.add_theme_constant_override("h_separation", 18)
 	for i in COMMIT_ROWS.size() * 2:
@@ -507,19 +555,19 @@ func _build_dialog(layer: CanvasLayer) -> void:
 		if i % 2 == 0:
 			l.theme_type_variation = "HUDCaption"
 		dialog_grid.add_child(l)
-	box.add_child(dialog_grid)
+	_dialog_box.add_child(dialog_grid)
 	var warn := ComposedBinding.new()
 	warn.record_context = true
 	warn.compose(["A commitment cannot be undone. Hold Space or the button for ", ["client.map.hold_s", "%.1f"], " s.\nPress-twice mode: Space twice. Esc backs out."])
 	warn.update_from({"client": {"map": {"hold_s": HOLD_S}}})
 	warn.theme_type_variation = "HUDWarn"
-	box.add_child(warn)
+	_dialog_box.add_child(warn)
 	hold_bar.show_percentage = false
 	hold_bar.step = 0.0
 
 	hold_bar.max_value = HOLD_S
 	hold_bar.custom_minimum_size = Vector2(0, 12)
-	box.add_child(hold_bar)
+	_dialog_box.add_child(hold_bar)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	hold_button.text = "Hold to commit [Space]"
@@ -532,10 +580,9 @@ func _build_dialog(layer: CanvasLayer) -> void:
 	back_button.pressed.connect(func() -> void: close_commit_dialog())
 	row.add_child(hold_button)
 	row.add_child(back_button)
-	box.add_child(row)
+	_dialog_box.add_child(row)
 	commit_reason_card.visible = false
 	commit_reason_card.custom_minimum_size = Vector2(720, 420)
-	box.add_child(commit_reason_card)
 
 
 func _build_finder_ui(layer: CanvasLayer) -> void:
@@ -566,6 +613,47 @@ func _build_finder_ui(layer: CanvasLayer) -> void:
 	bar.add_child(close_btn)
 	card_box.add_child(bar)
 	card_box.add_child(reason_card)
+	hindsight_card_sheet.name = "HindsightCardSheet"
+	hindsight_card_sheet.theme = StapledonTheme.theme()
+	hindsight_card_sheet.theme_type_variation = "HUDCard"
+	hindsight_card_sheet.position = Vector2(24, 60)
+	hindsight_card_sheet.visible = false
+	layer.add_child(hindsight_card_sheet)
+	var h_box := VBoxContainer.new()
+	h_box.add_theme_constant_override("separation", 6)
+	hindsight_card_sheet.add_child(h_box)
+	var h_bar := HBoxContainer.new()
+	var h_title := Label.new()
+	h_title.text = "ARRIVAL HINDSIGHT"
+	h_title.theme_type_variation = "HUDCaption"
+	h_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h_bar.add_child(h_title)
+	var h_close := Button.new()
+	h_close.text = "Close"
+	h_close.theme_type_variation = "HUDFlat"
+	h_close.pressed.connect(close_hindsight_card)
+	h_bar.add_child(h_close)
+	h_box.add_child(h_bar)
+	h_box.add_child(hindsight_card)
+
+
+func open_hindsight_card(report_data: Dictionary) -> void:
+	_arrival_hindsight = report_data.duplicate(true)
+	hindsight_card.refresh(_arrival_hindsight)
+	hindsight_card_sheet.visible = true
+	hindsight_button.visible = true
+
+
+func close_hindsight_card() -> void:
+	hindsight_card_sheet.visible = false
+
+
+func toggle_hindsight_card() -> void:
+	if _arrival_hindsight.is_empty():
+		hindsight_card_sheet.visible = false
+		return
+	hindsight_card.refresh(_arrival_hindsight)
+	hindsight_card_sheet.visible = not hindsight_card_sheet.visible
 
 
 func set_finder_visible(on: bool) -> void:
@@ -602,6 +690,8 @@ func _active_candidate_index() -> int:
 	var target_host := ""
 	if selected_index >= 0 and selected_index < catalogue.size():
 		target_host = str(catalogue[selected_index].get("id", ""))
+	elif selected_reach_index >= 0 and reach_registry != null and selected_reach_index < reach_registry.count:
+		target_host = reach_registry.id_of(selected_reach_index)
 	elif sim != null:
 		var t: Variant = field_value(sim.world, "journey.plan.target")
 		if t is Dictionary:
@@ -614,18 +704,31 @@ func _active_candidate_index() -> int:
 
 
 func _candidate_world_pos(c: Dictionary) -> Variant:
-	var idx := index_of(str(c.get("host", "")))
+	var hid := str(c.get("host", ""))
+	var idx := index_of(hid)
 	if idx >= 0:
 		return world_pos(idx)
+	if reach_registry != null:
+		var ridx := reach_registry.index_of_id(hid)
+		if ridx >= 0:
+			return reach_registry.world_position(ridx)
+	if c.has("pos") and c["pos"] is Dictionary:
+		return _map_position(c["pos"])
 	return null
 
 
 func _on_finder_candidate_picked(cand_idx: int, c: Dictionary) -> void:
 	_selected_candidate_index = cand_idx
-	var star_idx := index_of(str(c.get("host", "")))
+	var hid := str(c.get("host", ""))
+	var star_idx := index_of(hid)
 	if star_idx >= 0:
 		select(star_idx)
 		frame_star(star_idx)
+	elif reach_registry != null:
+		var ridx := reach_registry.index_of_id(hid)
+		if ridx >= 0:
+			select_reach_star(ridx)
+			frame_reach_star(ridx)
 	reason_card.refresh(_last_view, cand_idx)
 	reason_card_sheet.visible = true
 	_overlay.queue_redraw()
@@ -655,16 +758,181 @@ func load_catalogue(path: String) -> void:
 	mm.use_custom_data = true
 	mm.mesh = quad
 	mm.instance_count = catalogue.size()
+	_cat_world_pos.resize(catalogue.size())
 	for i in catalogue.size():
 		var s: Dictionary = catalogue[i]
+		var wp := world_pos(i)
+		_cat_world_pos[i] = wp
 		var rgb := Blackbody.rgb_unit_luminance(point_teff(s))
 		rgb /= maxf(rgb.x, maxf(rgb.y, rgb.z))
 		var px := clampf(5.5 - 0.3 * float(s["vmag"]), 1.3, 6.0) # V 99 (no photometry): the smallest point
 		var glow := clampf(0.95 - 0.04 * float(s["vmag"]), 0.3, 0.95)
-		mm.set_instance_transform(i, Transform3D(Basis(), world_pos(i)))
+		mm.set_instance_transform(i, Transform3D(Basis(), wp))
 		mm.set_instance_custom_data(i, Color(rgb.x * glow, rgb.y * glow, rgb.z * glow, px))
 	_points.multimesh = mm
 	_points.extra_cull_margin = 16384.0
+
+
+## R3-REACH RE1d4: load the 100 pc (326 ly) columnar binary star registry and build
+## leaf-grouped MultiMesh LOD points (float64 truth positions kept for planning).
+func load_reach_registry(dir := "res://data/starmap") -> bool:
+	_build()
+	var reg := ReachRegistry.load_default(dir)
+	if reg == null:
+		reach_registry = null
+		return false
+	reach_registry = reg
+	_reach_lod_key = ""
+	if _reach_material == null:
+		_reach_material = ShaderMaterial.new()
+		_reach_material.shader = STAR_SHADER
+	_rebuild_reach_lod(true)
+	_overlay.queue_redraw()
+	return true
+
+
+## Horizontal view width in light-years at the current camera distance (drives MapLod).
+func view_width_ly() -> float:
+	var vp_rect := camera.get_viewport().get_visible_rect().size if camera.get_viewport() != null else Vector2.ZERO
+	var sz := vp_rect if vp_rect.y > 1.0 else (_overlay.size if _overlay.size.y > 1.0 else Vector2(1280.0, 720.0))
+	var aspect := sz.x / maxf(sz.y, 1.0)
+	return 2.0 * dist * tan(deg_to_rad(camera.fov) * 0.5) * aspect
+
+
+func lod_rules() -> Dictionary:
+	return MapLod.rules_for_width(view_width_ly())
+
+
+func _marked_host_set() -> Dictionary:
+	var out := {}
+	for c: Variant in FinderOverlay.section_of(_last_view).get("candidates", []):
+		if c is Dictionary:
+			var hid := str(c.get("host", ""))
+			if not hid.is_empty():
+				out[hid] = true
+	return out
+
+
+func _clear_reach_meshes() -> void:
+	for mi in _reach_parent_meshes:
+		if is_instance_valid(mi):
+			_reach_points_root.remove_child(mi)
+			mi.queue_free()
+	_reach_parent_meshes.clear()
+
+
+## Rebuild leaf-grouped 300k-star MultiMesh points from ReachRegistry using MapLod rules.
+## Groups stars by 40 ly leaf cells within 160 ly parent buckets; marks are NEVER culled.
+func _rebuild_reach_lod(force := false) -> void:
+	if reach_registry == null or reach_registry.count == 0:
+		return
+	var rules := lod_rules()
+	var band := str(rules.get("band", "regional"))
+	var vcut := float(rules.get("vmag_limit", 12.0))
+	var vbucket := snappedf(vcut, 0.5)
+	var pivot_gal := Starfield.world_to_galactic(pivot)
+	var pleaf := reach_registry.leaf_of_galactic(pivot_gal.x, pivot_gal.y, pivot_gal.z)
+	var key := "%s:%.1f:%d,%d,%d" % [band, vbucket, pleaf.x, pleaf.y, pleaf.z] if band == "local" else "%s:%.1f" % [band, vbucket]
+	if not force and key == _reach_lod_key:
+		return
+	_reach_lod_key = key
+	_clear_reach_meshes()
+
+	var reg := reach_registry
+	var marked_hosts := _marked_host_set()
+	var marked_rows := {}
+	for hid: String in marked_hosts:
+		var ridx := reg.index_of_id(hid)
+		if ridx >= 0:
+			marked_rows[ridx] = true
+	if selected_reach_index >= 0 and selected_reach_index < reg.count:
+		marked_rows[selected_reach_index] = true
+
+	var phot := reg.phot_f32
+	var w_pos := reg.pos_world_f32
+	var lf_starts := reg.leaf_starts
+	var lf_counts := reg.leaf_counts
+	var lf_min_v := reg.leaf_min_vmag
+	var lf_coords := reg.leaf_coords
+	var p_lists := reg.parent_leaf_lists
+	var p_min_v := reg.parent_min_vmag
+	var show_bin_tint := bool(rules.get("show_probable_binary_badge", false))
+	var local_mode := band == "local"
+	var quad := QuadMesh.new()
+	quad.material = _reach_material
+
+	reach_drawn_count = 0
+	reach_leaves_active = 0
+	var max_total := 45000 if not local_mode else 60000
+	var stride := 1
+	if not local_mode and vcut > 13.0:
+		stride = 2
+
+	for pi in p_lists.size():
+		if reach_drawn_count >= max_total:
+			break
+		if not local_mode and p_min_v[pi] > vcut and marked_rows.is_empty():
+			continue
+		var leaves_arr: PackedInt32Array = p_lists[pi]
+		var picked := PackedInt32Array()
+		for li in leaves_arr:
+			if local_mode:
+				var lc := lf_coords[li]
+				if absi(lc.x - pleaf.x) > 2 or absi(lc.y - pleaf.y) > 2 or absi(lc.z - pleaf.z) > 2:
+					continue
+			elif lf_min_v[li] > vcut and marked_rows.is_empty():
+				continue
+			var st := lf_starts[li]
+			var en := st + lf_counts[li]
+			var leaf_had := false
+			for i in range(st, en):
+				var has_mark := marked_rows.has(i)
+				if not has_mark:
+					if stride > 1 and (i % stride) != 0:
+						continue
+					var vm := phot[3 * i]
+					if vm >= 99.0 or (not local_mode and vm > vcut):
+						continue
+				picked.append(i)
+				leaf_had = true
+				if picked.size() + reach_drawn_count >= max_total:
+					break
+			if leaf_had:
+				reach_leaves_active += 1
+			if picked.size() + reach_drawn_count >= max_total:
+				break
+		if picked.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = quad
+		mm.instance_count = picked.size()
+		for k in picked.size():
+			var idx := picked[k]
+			var vm := phot[3 * idx]
+			var tf := phot[3 * idx + 1]
+			var fl := int(phot[3 * idx + 2])
+			var rgb := Blackbody.rgb_unit_luminance(tf if tf > 0.0 else 4000.0)
+			rgb /= maxf(rgb.x, maxf(rgb.y, rgb.z))
+			var is_pbin := (fl & ReachRegistry.FLAG_DESTINATION) != 0 and (fl & ReachRegistry.FLAG_RUWE_FAIL) != 0
+			if show_bin_tint and is_pbin:
+				rgb = rgb.lerp(Vector3(0.96, 0.72, 0.30), 0.45)
+			var px := clampf(4.8 - 0.24 * vm, 1.1, 4.6)
+			var glow := clampf(0.88 - 0.045 * vm, 0.22, 0.88)
+			mm.set_instance_transform(k, Transform3D(Basis(), w_pos[idx]))
+			mm.set_instance_custom_data(k, Color(rgb.x * glow, rgb.y * glow, rgb.z * glow, px))
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.extra_cull_margin = 16384.0
+		_reach_points_root.add_child(mi)
+		_reach_parent_meshes.append(mi)
+		reach_drawn_count += picked.size()
+
+
+## Search stars across both the 25 pc named catalogue and the 326 ly reach registry.
+func search_stars(query: String, max_results := 16) -> Array:
+	return MapLod.search(reach_registry, _names_by_id, query, max_results)
 
 
 ## Point colour (drawing only): the catalogue teff, or a neutral 4,000 K for a
@@ -684,14 +952,19 @@ func index_of(id: String) -> int:
 ## Returns the number of names loaded.
 func load_names(path: String) -> int:
 	names.clear()
+	_names_by_id.clear()
 	name_mismatches = 0
 	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if typeof(data) != TYPE_DICTIONARY:
 		return 0
 	for r: Dictionary in data.get("names", []):
-		var i := index_of(String(r.get("id", "")))
+		var sid := String(r.get("id", ""))
+		var nm := String(r.get("name", ""))
+		if not sid.is_empty() and not nm.is_empty() and not _names_by_id.has(sid):
+			_names_by_id[sid] = nm
+		var i := index_of(sid)
 		if i >= 0 and not names.has(i):
-			names[i] = String(r["name"])
+			names[i] = nm
 		else:
 			name_mismatches += 1
 	_overlay.queue_redraw()
@@ -752,6 +1025,60 @@ func plan_intent(i: int) -> Dictionary:
 	return intent
 
 
+func plan_by_id_intent(star_id: String, reach_idx := -1) -> Dictionary:
+	var minor := int(sim.hello_reply.get("proto", {}).get("minor", 0)) if sim != null else 0
+	if minor >= SimBridge.REACH_MINOR:
+		return SimBridge.star_plan_by_id(star_id, cruise_phi)
+	if reach_registry != null:
+		var ridx := reach_idx if reach_idx >= 0 else reach_registry.index_of_id(star_id)
+		if ridx >= 0:
+			var p := reach_registry.truth_position_ly(ridx)
+			var intent := {"k": "plan", "target": {"index": 0, "id": star_id, "pos": {"x": p[0], "y": p[1], "z": p[2]}}, "cruise_phi": cruise_phi}
+			if reach_registry.vmag(ridx) < 99.0 and reach_registry.teff(ridx) > 0.0:
+				intent["star"] = {"name": str(_names_by_id.get(star_id, star_id)), "v": reach_registry.vmag(ridx), "teff": reach_registry.teff(ridx)}
+			return intent
+	return SimBridge.star_plan_by_id(star_id, cruise_phi)
+
+
+## Select a 100 pc (326 ly) reach star by row index in reach_registry and plan by id.
+func select_reach_star(row_idx: int) -> bool:
+	if survey_context or (observation_panel != null and observation_panel.visible):
+		return false
+	if reach_registry == null or row_idx < 0 or row_idx >= reach_registry.count:
+		return false
+	selected_index = -1
+	selected_reach_index = row_idx
+	selected_star_id = reach_registry.id_of(row_idx)
+	home_highlight = false
+	selected_body = ""
+	if planning():
+		_pending = plan_by_id_intent(selected_star_id, row_idx)
+	observation_selection = {"kind": "catalogue", "id": selected_star_id}
+	_refresh_observation_actions()
+	target_selected.emit(selected_star_id)
+	_overlay.queue_redraw()
+	return true
+
+
+## Select any star by catalogue id (25 pc stars.json first, then 100 pc reach_registry).
+func select_by_id(star_id: String) -> bool:
+	var idx := index_of(star_id)
+	if idx >= 0:
+		return select(idx)
+	if reach_registry != null:
+		var ridx := reach_registry.index_of_id(star_id)
+		if ridx >= 0:
+			return select_reach_star(ridx)
+	return false
+
+
+func frame_reach_star(row_idx: int) -> void:
+	if reach_registry == null or row_idx < 0 or row_idx >= reach_registry.count:
+		return
+	var ship = ship_world_pos()
+	_frame_points(PackedVector3Array([ship if ship != null else Vector3.ZERO, reach_registry.world_position(row_idx)]))
+
+
 ## The player picked star i: plan it on the next tick and tell listeners.
 func select(i: int) -> bool:
 	if not preselect(i):
@@ -769,6 +1096,8 @@ func preselect(i: int) -> bool:
 	if i < 0 or i >= catalogue.size():
 		return false
 	selected_index = i
+	selected_reach_index = -1
+	selected_star_id = str(catalogue[i]["id"])
 	home_highlight = false;selected_body = ""
 	if planning():_pending = plan_intent(i)
 	_overlay.queue_redraw()
@@ -870,6 +1199,7 @@ func set_survey_context(on: bool) -> void:
 	survey_layer.layout_for(get_viewport().get_visible_rect().size, PANEL_WIDTH)
 	survey_layer.activate(on)
 	_points.visible = not on
+	_reach_points_root.visible = not on
 	earth_beams.visible = not on and earth_toggle.button_pressed
 	for control in [centre_button, fit_button, home_button, ism_toggle, local_ism_button, earth_toggle, commit_button, cancel_button]:
 		control.disabled = on
@@ -973,7 +1303,7 @@ var home_highlight := false
 
 func plan_home() -> void:
 	if not planning():return
-	selected_index = -1;selected_body = ""
+	selected_index = -1;selected_reach_index = -1;selected_star_id = "";selected_body = ""
 	home_highlight = true
 	plan_target(HOME)
 	_overlay.queue_redraw()
@@ -985,6 +1315,8 @@ func set_cruise_phi(phi: float, clamp: bool = true) -> void:
 	slider.set_value_no_signal(cruise_phi)
 	if selected_index >= 0 and planning():
 		_pending = plan_intent(selected_index)
+	elif selected_reach_index >= 0 and reach_registry != null and planning():
+		_pending = plan_by_id_intent(selected_star_id, selected_reach_index)
 
 
 func journey_state() -> String:
@@ -1030,6 +1362,13 @@ func hold_commit(delta: float) -> bool:
 
 ## The confirmed commit for the plan the dialog shows: queued for the next tick.
 func _commit_now() -> void:
+	var cand_idx := _active_candidate_index()
+	var cands: Array = FinderOverlay.section_of(_last_view).get("candidates", [])
+	if cand_idx >= 0 and cand_idx < cands.size() and cands[cand_idx] is Dictionary:
+		_committed_candidate_snapshot = (cands[cand_idx] as Dictionary).duplicate(true)
+		_committed_epoch = float(field_value(sim.world, "clock.year")) if sim != null and field_value(sim.world, "clock.year") != null else 0.0
+	else:
+		_committed_candidate_snapshot = {}
 	_queue.append({"k": "commit", "plan_id": dialog_plan_id})
 	close_commit_dialog()
 
@@ -1172,6 +1511,8 @@ static func refusal_text(reason: String) -> String:
 		"not_visitable": return "This body has no supported stop with measured radius and brightness."
 		"stale_plan": return "The ship or destination moved since planning. Select the destination again."
 		"no_converge": return "The moving-body intercept did not converge. Try another destination or speed."
+		"unknown_star": return "Unknown catalogue star id in the 100 pc reach registry."
+		"not_a_destination": return "This star failed astrometry quality cuts and has no evidence record."
 	return reason
 
 
@@ -1188,6 +1529,11 @@ func _process(delta: float) -> void:
 		_accum -= 1.0 / TICK_HZ
 		tick()
 	_overlay.queue_redraw()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(commit_reason_card) and commit_reason_card.get_parent() == null:
+		commit_reason_card.free()
 
 
 ## Losing window focus releases the hold (the button-up may never arrive).
@@ -1281,6 +1627,8 @@ func target_name() -> String:
 	var i := int(t["index"])
 	if i >= 0 and i < catalogue.size() and catalogue[i]["id"] == t["id"]:
 		return display_name(i)
+	if _names_by_id.has(str(t["id"])):
+		return str(_names_by_id[str(t["id"])])
 	for b in sim.world.get("system", {}).get("bodies", []): # an in-system body plan
 		if b.get("id", "") == t["id"]:return str(b.get("name", t["id"]))
 	return String(t["id"])
@@ -1328,6 +1676,8 @@ func status_text() -> String:
 		s += "  ·  " + _refusal_note
 	if field_value(sim.world, "journey.plan.fell_back") == true:
 		s += "  ·  fell back to flip-and-burn"
+	if field_value(sim.world, "journey.plan.beyond_surveyed_medium") == true:
+		s += "  ·  beyond surveyed medium (assumed hot gas)"
 	if guided_read_only:s += "\nGuided tour owns the journey · browse and recenter only"
 	return s
 
@@ -1351,6 +1701,11 @@ func _refresh_view() -> void:
 		if i >= 0 and i < catalogue.size() and catalogue[i].id == target.id:
 			inputs["target_id"] = catalogue[i].id
 			if catalogue[i].has("dist_ly"): inputs["distance_ly"] = float(catalogue[i].dist_ly)
+		elif reach_registry != null:
+			var ridx := reach_registry.index_of_id(str(target.id))
+			if ridx >= 0:
+				inputs["target_id"] = str(target.id)
+				inputs["distance_ly"] = reach_registry.distance_ly(ridx)
 	if _catalogue_coverage.has("count") and _catalogue_coverage.has("radius_pc"):
 		inputs["count"] = int(_catalogue_coverage.count)
 		inputs["radius_pc"] = float(_catalogue_coverage.radius_pc)
@@ -1390,6 +1745,15 @@ func refresh() -> void:
 		_sentence(_subtitle, [["client.map.target_id", "%s"]] + ([" · distance unavailable"] if i >= 0 and i < catalogue.size() and catalogue[i].id == t.id else []))
 	_refresh_system_list()
 	_refresh_observation_actions()
+	var is_pbin: bool = field_value(sim.world, "journey.plan.probable_binary") == true
+	if not is_pbin and selected_reach_index >= 0 and reach_registry != null and selected_reach_index < reach_registry.count:
+		is_pbin = reach_registry.is_probable_binary(selected_reach_index)
+	_probable_binary_badge.visible = is_pbin and not survey_context
+	_unsurveyed_medium_notice.visible = field_value(sim.world, "journey.plan.beyond_surveyed_medium") == true and not survey_context
+	if journey_state() == "arrived" and not _committed_candidate_snapshot.is_empty() and _arrival_hindsight.is_empty():
+		var t_arr := float(field_value(sim.world, "clock.year")) if field_value(sim.world, "clock.year") != null else _committed_epoch
+		_arrival_hindsight = HindsightCard.from_commit_and_arrival(_committed_candidate_snapshot, "complex", _committed_epoch, t_arr)
+	hindsight_button.visible = not _arrival_hindsight.is_empty() and not survey_context
 	home_button.disabled = guided_read_only or survey_context
 	_status.text = status_text()
 	commit_button.disabled = guided_read_only or survey_context or journey_state() != "planned"
@@ -1440,7 +1804,11 @@ func refresh() -> void:
 		var commit_cand := _active_candidate_index()
 		commit_reason_card.visible = commit_cand >= 0
 		if commit_cand >= 0:
+			if commit_reason_card.get_parent() != _dialog_box:
+				_dialog_box.add_child(commit_reason_card)
 			commit_reason_card.refresh(_last_view, commit_cand)
+		elif commit_reason_card.get_parent() == _dialog_box:
+			_dialog_box.remove_child(commit_reason_card)
 	var has_finder := not FinderOverlay.section_of(_last_view).is_empty()
 	finder_overlay.refresh(_last_view)
 	finder_overlay.visible = has_finder and finder_toggle.button_pressed and not survey_context
@@ -1459,6 +1827,8 @@ func refresh() -> void:
 func _update_camera() -> void:
 	var off := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch)) * dist
 	camera.look_at_from_position(pivot + off, pivot, Vector3.UP)
+	if reach_registry != null:
+		_rebuild_reach_lod(false)
 
 
 ## Explicit known-star handoff frames the current ship and selected row.
@@ -1480,6 +1850,8 @@ func route_points() -> PackedVector3Array:
 		return PackedVector3Array([_map_position(plan.departure),_map_position(plan.target.pos)])
 	var target = catalogue[selected_index] if selected_index >= 0 else null
 	if target != null:return PackedVector3Array([ship,world_pos(selected_index)])
+	if selected_reach_index >= 0 and reach_registry != null and selected_reach_index < reach_registry.count:
+		return PackedVector3Array([ship, reach_registry.world_position(selected_reach_index)])
 	if plan != null:return PackedVector3Array([ship,_map_position(plan.target.pos)])
 	return PackedVector3Array()
 
@@ -1594,6 +1966,89 @@ func pick(click: Vector2) -> int:
 	return SOL_PICK if hit == catalogue.size() else hit
 
 
+## Fast inline picker over cached 25 pc world positions + Sol (same geometry as MapLod.pick_star).
+func _pick_catalogue_fast(click: Vector2, vp: Vector2) -> int:
+	var n := _cat_world_pos.size()
+	var cam_pos := camera.global_position
+	var cam_basis := camera.global_basis
+	var half_w := 0.5 * vp.x
+	var half_h := 0.5 * vp.y
+	var focal := half_h / tan(deg_to_rad(camera.fov * 0.5))
+	var cpx := cam_pos.x; var cpy := cam_pos.y; var cpz := cam_pos.z
+	var crx := cam_basis.x.x; var cry := cam_basis.x.y; var crz := cam_basis.x.z
+	var cux := cam_basis.y.x; var cuy := cam_basis.y.y; var cuz := cam_basis.y.z
+	var cbx := cam_basis.z.x; var cby := cam_basis.z.y; var cbz := cam_basis.z.z
+	var r2_max := PICK_RADIUS_PX * PICK_RADIUS_PX
+	var near_clip := camera.near
+	var best := -1
+	var best_d2 := r2_max
+	# First check if cursor ray even intersects the 25 pc (82 ly) core sphere!
+	var cu := (click.x - half_w) / focal
+	var cv := -(click.y - half_h) / focal
+	var rdx := crx * cu + cux * cv - cbx
+	var rdy := cry * cu + cuy * cv - cby
+	var rdz := crz * cu + cuz * cv - cbz
+	var inv_rn := 1.0 / sqrt(rdx * rdx + rdy * rdy + rdz * rdz)
+	rdx *= inv_rn; rdy *= inv_rn; rdz *= inv_rn
+	var ox := -cpx; var oy := -cpy; var oz := -cpz
+	var ot := ox * rdx + oy * rdy + oz * rdz
+	var tan_cone := (PICK_RADIUS_PX + 0.5) / focal
+	var core_r := 84.0
+	var lim := (ot if ot > 0.0 else 0.0) * tan_cone + core_r * (1.0 + tan_cone)
+	if ot + core_r > 0.0 and (ox * ox + oy * oy + oz * oz - ot * ot) <= lim * lim:
+		var pts := _cat_world_pos
+		for i in n:
+			var sw := pts[i]
+			var rx := sw.x - cpx; var ry := sw.y - cpy; var rz := sw.z - cpz
+			var sd := -(rx * cbx + ry * cby + rz * cbz)
+			if sd <= near_clip:
+				continue
+			var inv_d := focal / sd
+			var dx := half_w + (rx * crx + ry * cry + rz * crz) * inv_d - click.x
+			var dy := half_h - (rx * cux + ry * cuy + rz * cuz) * inv_d - click.y
+			var d2 := dx * dx + dy * dy
+			if d2 <= best_d2:
+				best = i
+				best_d2 = d2
+		# Check Sol at origin
+		var sd0 := -(ox * cbx + oy * cby + oz * cbz)
+		if sd0 > near_clip:
+			var inv0 := focal / sd0
+			var dx0 := half_w + (ox * crx + oy * cry + oz * crz) * inv0 - click.x
+			var dy0 := half_h - (ox * cux + oy * cuy + oz * cuz) * inv0 - click.y
+			if dx0 * dx0 + dy0 * dy0 <= best_d2:
+				return SOL_PICK
+	return best
+
+
+## Cell-accelerated picking across stars.json + 300k-star ReachRegistry (<= 2 ms via MapLod).
+func pick_reach(click: Vector2) -> Dictionary:
+	var t0 := Time.get_ticks_usec()
+	var vp_rect := camera.get_viewport().get_visible_rect().size if camera.get_viewport() != null else Vector2.ZERO
+	var vp := vp_rect if vp_rect.y > 1.0 else (_overlay.size if _overlay.size.y > 1.0 else Vector2(1280.0, 720.0))
+	var cat_hit := _pick_catalogue_fast(click, vp)
+	if cat_hit == SOL_PICK:
+		last_pick_ms = float(Time.get_ticks_usec() - t0) / 1000.0
+		return {"source": "sol", "index": SOL_PICK, "id": "Sol", "probable_binary": false, "destination": true}
+	if cat_hit >= 0:
+		last_pick_ms = float(Time.get_ticks_usec() - t0) / 1000.0
+		return {"source": "catalogue", "index": cat_hit, "id": str(catalogue[cat_hit]["id"]), "probable_binary": false, "destination": true}
+	if reach_registry != null and reach_registry.count > 0:
+		var vcut := float(lod_rules().get("vmag_limit", 99.0))
+		var ridx := MapLod.pick_star(reach_registry, camera.global_position, camera.global_basis, camera.fov, vp, click, PICK_RADIUS_PX, vcut, camera.near)
+		last_pick_ms = float(Time.get_ticks_usec() - t0) / 1000.0
+		if ridx >= 0:
+			return {
+				"source": "reach",
+				"index": ridx,
+				"id": reach_registry.id_of(ridx),
+				"probable_binary": reach_registry.is_probable_binary(ridx),
+				"destination": reach_registry.is_destination(ridx),
+			}
+	last_pick_ms = float(Time.get_ticks_usec() - t0) / 1000.0
+	return {"source": "none", "index": -1, "id": "", "probable_binary": false, "destination": false}
+
+
 static func nearest_index(pts: PackedVector2Array, click: Vector2, radius: float) -> int:
 	var best := -1
 	var best_d := radius
@@ -1673,11 +2128,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				_drag_from = mb.position
 				_dragging = false
 			elif not _dragging and not survey_context:
-				var hit := pick(mb.position)
-				if hit == SOL_PICK:
+				var hit := pick_reach(mb.position)
+				if hit.source == "sol":
 					plan_home()
-				elif hit >= 0:
-					select(hit)
+				elif hit.source == "catalogue":
+					select(int(hit.index))
+				elif hit.source == "reach":
+					select_reach_star(int(hit.index))
 		_update_camera()
 	elif event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
 		var mm := event as InputEventMouseMotion
@@ -1733,7 +2190,8 @@ func _draw_overlay() -> void:
 	var faint := Color(0.35, 0.45, 0.6, 0.35)
 	if _overlay.size.x <= PANEL_WIDTH + 60 or _overlay.size.y <= 24:return
 	var view := Rect2(Vector2(8, 8), _overlay.size - Vector2(PANEL_WIDTH + 60, 24))
-	for r: float in RINGS_LY: # scale rings in the galactic plane around Sol
+	var active_rings: Array = REACH_RINGS_LY if (reach_registry != null and view_width_ly() > 110.0) else RINGS_LY
+	for r: float in active_rings: # scale rings in the galactic plane around Sol
 		var pts := PackedVector2Array()
 		var visible := true
 		for k in 97:
@@ -1744,13 +2202,17 @@ func _draw_overlay() -> void:
 				break
 			pts.append(camera.unproject_position(w))
 		if visible:
-			_overlay.draw_polyline(pts, faint, 1.0, true)
+			var is_326 := r > 300.0
+			var is_168 := r > 150.0 and r <= 200.0
+			var ring_col := Color(StapledonTheme.OCHRE_LIGHT, 0.65) if is_326 else (Color(StapledonTheme.MINT, 0.55) if is_168 else faint)
+			_overlay.draw_polyline(pts, ring_col, 1.8 if is_326 else (1.4 if is_168 else 1.0), true)
 			var at := Vector2(-1, -1)
 			for p in pts: # label at the lowest on-screen point of the ring
 				if view.has_point(p) and p.y > at.y:
 					at = p
 			if at.y >= 0.0:
-				_overlay.draw_string(font, at + Vector2(4, -4), "%d ly" % int(r), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.5, 0.6, 0.8, 0.8))
+				var ring_lbl := "326 ly (100 pc Gaia reach)" if is_326 else ("168 ly (radio dish)" if is_168 else ("81.5 ly (25 pc core)" if (r > 75.0 and r < 90.0) else ("%d ly (imaging)" % int(r) if (reach_registry != null and int(r) == 59) else "%d ly" % int(r))))
+				_overlay.draw_string(font, at + Vector2(4, -4), ring_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(ring_col.r, ring_col.g, ring_col.b, 0.92) if (is_326 or is_168) else Color(0.5, 0.6, 0.8, 0.8))
 	var taken: Array[Vector2] = [] # label spots already used (A/B pairs share a position)
 	var boxes: Array[Rect2] = [] # drawn label boxes: a faint name never overlaps one (M1.7 eval: Luyten 726-8 A over Gliese 1)
 	if not camera.is_position_behind(Vector3.ZERO):
@@ -1768,6 +2230,20 @@ func _draw_overlay() -> void:
 		_overlay.draw_string(font, sp + Vector2(14, 18), display_name(focus_index), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.6, 0.9, 1.0))
 		taken.append(sp)
 		boxes.append(label_box(font, sp + Vector2(14, 18), display_name(focus_index), 16))
+	elif selected_reach_index >= 0 and reach_registry != null and selected_reach_index < reach_registry.count:
+		var rw := reach_registry.world_position(selected_reach_index)
+		if not camera.is_position_behind(rw):
+			var sp := camera.unproject_position(rw)
+			var is_pbin := reach_registry.is_probable_binary(selected_reach_index)
+			var col := StapledonTheme.OCHRE_LIGHT if is_pbin else Color(0.5, 0.85, 1.0)
+			_overlay.draw_arc(sp, 11.0, 0.0, TAU, 40, col, 2.0, true)
+			if is_pbin:
+				_overlay.draw_arc(sp, 15.0, 0.0, TAU, 40, Color(StapledonTheme.OCHRE_LIGHT, 0.65), 1.2, true)
+			var rname := str(_names_by_id.get(selected_star_id, selected_star_id))
+			var badge_txt := rname + ("  [probable binary]" if is_pbin else "")
+			_overlay.draw_string(font, sp + Vector2(14, 18), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+			taken.append(sp)
+			boxes.append(label_box(font, sp + Vector2(14, 18), badge_txt, 14))
 	var inspected := inspection_index()
 	if inspected >= 0 and inspected != selected_index and not camera.is_position_behind(world_pos(inspected)):
 		var at := screen_position(inspected)
@@ -1794,9 +2270,10 @@ func _draw_overlay() -> void:
 	ism_layer.draw(_overlay, camera, func(v: Vector3) -> Vector3: return Starfield.galactic_to_world(v), IsmLayer.route_pieces(Starfield.world_to_galactic(route[0]), Starfield.world_to_galactic(route[1]), plan_media) if route.size() == 2 and plan_media is Array else [])
 	earth_beams.draw_on(_overlay, camera, func(v: Vector3) -> Vector3: return Starfield.galactic_to_world(v))
 	if not FinderOverlay.section_of(_last_view).is_empty() and finder_toggle.button_pressed:
-		var sel_host := str(catalogue[selected_index].get("id", "")) if selected_index >= 0 and selected_index < catalogue.size() else ""
+		var sel_host := str(catalogue[selected_index].get("id", "")) if selected_index >= 0 and selected_index < catalogue.size() else selected_star_id
 		var swp: Variant = ship_world_pos()
-		finder_overlay.draw_on(_overlay, camera, swp if swp != null else Vector3.ZERO, _candidate_world_pos, sel_host)
+		var ring_span := 326.1564 if (reach_registry != null and view_width_ly() > 110.0) else 81.5
+		finder_overlay.draw_on(_overlay, camera, swp if swp != null else Vector3.ZERO, _candidate_world_pos, sel_host, ring_span)
 	if route.size()==2 and not camera.is_position_behind(route[0]) and not camera.is_position_behind(route[1]):
 		_overlay.draw_dashed_line(camera.unproject_position(route[0]),camera.unproject_position(route[1]),Color(0.5,0.85,1.,.7),1.5,6.)
 		_overlay.draw_string(font,camera.unproject_position(route[0])+Vector2(8,16),departure_label(),HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color(.65,.8,1.))

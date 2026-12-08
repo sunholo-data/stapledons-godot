@@ -1,0 +1,20 @@
+{
+  "format": "lab-scenario-2",
+  "id": "stapledon",
+  "version": 1,
+  "baseline": { "registry": "baseline-2026.11", "departures": "stapledons-design physics/life-and-worlds.md §7 @ 0038428f1eed" },
+  "summary": "Stapledon's Voyage, the canonical calibrated-candidate universe (+2.75 dex above prior medians: minds +1.25, tech +1.25, lifetime +0.25). Rich enough for rare living contacts and haunting late contacts across a 100,000-year Earth clock while keeping silence the rule between stars.",
+  "switches": [
+    { "switch": "earth_clock_yr", "value": 100000 },
+    { "switch": "reach_ly", "value": 3000 },
+    {
+      "switch": "universe_rule",
+      "value": { "dial": { "life": 0, "minds": 1.25, "tech": 1.25, "lifetime": 0.25 } },
+      "reason": "Development calibration candidate for the flagship Stapledon's Voyage setting: raises technological incidence so voyages within 3,000 ly encounter biospheres, ruins, and occasional living or late contacts.",
+      "source": "sim/data/presets.ail (D-144 development candidate); Ledger D-156"
+    },
+    { "switch": "lifetime_prior", "value": "canon" },
+    { "switch": "signature_classes", "value": ["radar", "tv"] },
+    { "switch": "quiet_minds", "value": false }
+  ]
+}
