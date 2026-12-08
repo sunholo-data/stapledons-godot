@@ -537,13 +537,11 @@ Backlog (iteration 90, row 7ae, evals `eval_R1-7AE-BRIDGE-OPERATOR-CONTACT_round
 
 ## Queue (top = next; tags: [NEXT] [IN-SPRINT] [PARKED] [LANDED] [RULED OUT])
 
-### REFILL TRANCHE 2026-12-08 (Mark, attended) — NIGHTLY GREEN & R2 NEXT
-Authorized by Mark (attended 2026-12-08) to resume active product delivery immediately:
-- `[NEXT]` **R2-0 · Nightly green (`ui-theme-check` / `basis-gate`)**: fix the two standing nightly reds (`7as` / `7at`) so main's nightly returns to green.
-- `[NEXT]` **R2-1 · Crew simulation depth** — `design_docs/planned/r2/crew-population.md` & `design_docs/planned/r2/crew-work.md`.
-- `[NEXT]` **R2-2 · Kerr black holes** — `design_docs/planned/r2/kerr-black-holes.md` (sprint plan `kerr-black-holes-sprint.md` ready).
-- `[NEXT]` **R2-3 · Archive NPC** — `design_docs/planned/r2/archive-npc.md`.
-- `[NEXT]` **R2-4 · CI test tiers** — `design_docs/planned/r2/ci-test-tiers.md`.
+### REFILL TRANCHE 2026-12-08 (Mark, attended) — NIGHTLY GREEN & POST-WAVE-4 REMAINING R2
+Authorized by Mark (attended 2026-12-08) to resume active product delivery (stale Wave-3/Wave-4 shipped items — `kerr-black-holes`, `ci-test-tiers`, and `ed6fad1c` slices — excluded):
+- `[NEXT]` **R2-0 · Nightly green (`ui-theme-check` / `basis-gate`)**: fix the standing nightly reds (`7as` / `7at`) so main's nightly returns to green (note: `D-181` Wave-3 map numerals and `D-182` Wave-4 helm commit test remain in the ledger for Mark's OK).
+- `[NEXT]` **R2-1 · Crew population in-game display** — `design_docs/planned/r2/crew-population.md` (cohorts shipped in `crew_core 0.4.0`; in-game cohort display not yet built).
+- `[NEXT]` **R2-2 · Post-Wave-4 `crew-work` / `archive-npc` gap audit** — verify what remains unshipped after `ed6fad1c` (`w4-c-crew-work-archive-npc`, W2/W4 + A2/A3 landed) and execute only genuinely missing slices (e.g. W3/W5 or doc moves to `implemented/r2/`).
 
 0. [RESOLVED iteration 33] **CI recovery** (iterations 31–32). Resume predicate met first-party: the portrait audit row and the no-hold `crewSkipUnheld` ceiling landed through attended PR #242 (merge `429ac0a`, commit `2551111`) after #243 was closed unmerged; main CI is `success` on `429ac0a` (38737637197) and on `7fbeb99` (38737667855). The tip `eb43598` is a GITHUB_TOKEN changelog commit with no runs by construction. The loop built no competing repair. Iteration 32's record (draft PR #244) is folded into iteration 33's record PR.
 7j. [HARNESS] [RESOLVED iteration 33: resume predicate met] **ticket:agent-tool:sonnet-unavailable** (iterations 31–32). Under a Claude controller, resolver `agent-tool sonnet declared:alias-pin` spawned a native Sonnet evaluator that returned an independent deliverable (`eval_R1-M4-JOURNEY_7ig_round_1.json`, 84 PASS) on a model distinct from the Haiku executor. The iteration-31/32 failure was the Codex controller's OpenAI-only native catalogue. Fleet ticket left for the fleet loop to close. Iteration 64: the fleet closed it (`harness-resolved`, D-FLEET-24 A, ailang#2053, `3d9112bb`); acknowledged.
