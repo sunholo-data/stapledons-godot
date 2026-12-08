@@ -178,6 +178,7 @@ export pure func holdLine(rule: string) -> string =
   else if rule == "argument" then "is arguing with the crew over what the ship lost."
   else if rule == "uncovered" then "has raised something only you can answer."
   else if rule == "stand_down" then "needs to stand down for a while."
+  else if rule == "archive_dispute" then "disputes what the Archive remembers."
   else if rule == "stuck" then "is stuck: the same thing keeps failing, and auto-run can't get past it."
   else "needs the captain."
 pure func holdObjE(c: CrewState, h: CrewHold) -> Json = match holdObj(c, h) {

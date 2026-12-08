@@ -1,0 +1,214 @@
+module stapledons/sim/crew_work_effects_test
+
+-- R2-CREW-WORK W2 + W4 & R2-ARCHIVE-NPC A2 + A3 tests + strict-bytecode VM == interpreter entry.
+import std/string (concat, join, contains, intToStr)
+import std/list (length, any)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import ./crew (CrewState, initCrew, crewIntents, CrewCmd, daysPerYear)
+import ./crew_auto (setPreset)
+import ./rng (zeroRng)
+import ./consequence (entry)
+import ./archive_health (memoryHealthOf, memoryHealthWithRepairs, integrityRepairPerPass)
+import ./protocol_crew (holdLine)
+import ./crew_work_effects (
+  WorkEffects, StayResult, ArchiveNpcState, ArchiveTrustEntry, ArchiveDispute,
+  workSystemOf, workEffectsFromCompleted, workEffectsFromCrew,
+  legCorrectionDays, grHeatMultiplier, driveThermalHeadroomPct, topSpeedAllowed,
+  linkWindowMarginPct, applyArchiveIntegrityWork,
+  courseWord, driveWord, commsWord, archiveWord, encodeWorkEffects,
+  staySpanDays, stayAWhile, workingRemainingDays,
+  presenceStates, presenceStateOf, trustSummary, resolveArchiveDispute, encodeArchiveNpcState
+)
+
+pure func offerStartCmds(actor: string, task: string, req: string) -> [(int, CrewCmd)] = [
+  (0, { kind: "crew_offer", line: concat(["{\"command\":\"offer\",\"worker\":\"", actor, "\",\"recipe\":\"work_", actor, "\",\"id\":\"", task, "\"}"]), askId: None, asMode: "", startMode: "now" }),
+  (1, { kind: "crew_ask", line: concat(["{\"command\":\"ask\",\"actor\":\"", actor, "\",\"task\":\"", task, "\",\"id\":\"", req, "\"}"]), askId: Some(req), asMode: "", startMode: "" })
+]
+
+pure func startWork(c: CrewState, actor: string, task: string, req: string) -> Option[CrewState] {
+  let ap = crewIntents(Some(c), 7, zeroRng(), offerStartCmds(actor, task, req));
+  if length(ap.refused) == 0 then ap.crew else None
+}
+
+-- ------------------------------------------------------------------ W2 tests
+
+test "W2 staySpanDays: one_day is 1, one_week is 7, until_done matches live working task duration" {
+  match initCrew("orders") {
+    Err(_) => false,
+    Ok(c0) => {
+      let idleSpan = staySpanDays(c0, "until_done");
+      match startWork(c0, "engineer", "t-eng-1", "r-eng-1") {
+        None => false,
+        Some(c1) =>
+          staySpanDays(c0, "one_day") == 1
+          && staySpanDays(c0, "one_week") == 7
+          && idleSpan == 0
+          && staySpanDays(c1, "until_done") == 3
+          && staySpanDays(c1, "bogus") < 0
+      }
+    }
+  }
+}
+
+test "W2 stayAWhile one_day and one_week advance ship and Earth clocks together at rest" {
+  match initCrew("orders") {
+    Err(_) => false,
+    Ok(c0) => {
+      let r1 = stayAWhile(c0, 7, zeroRng(), "one_day", true);
+      let r7 = stayAWhile(r1.crew, 7, r1.rng, "one_week", true);
+      r1.daysPassed == 1 && r1.shipDays == 1 && r1.earthDays == 1
+      && r1.shipYears == r1.earthYears && r1.shipYears > 0.0
+      && r7.daysPassed == 7 && r7.shipDays == 7 && r7.earthDays == 7
+      && r7.crew.turn == 8 && !r1.haltedByHold && !r7.haltedByHold
+    }
+  }
+}
+
+test "W2 stayAWhile until_done completes active crew work at rest and updates W4 effects" {
+  match initCrew("orders") {
+    Err(_) => false,
+    Ok(c0) => match startWork(c0, "engineer", "t-eng-seal", "r-eng-seal") {
+      None => false,
+      Some(c1) => match startWork(c1, "pilot", "t-pil-plot", "r-pil-plot") {
+        None => false,
+        Some(c2) => {
+          let stayed = stayAWhile(c2, 7, zeroRng(), "until_done", true);
+          stayed.daysPassed == 3
+          && stayed.shipDays == 3
+          && stayed.earthDays == 3
+          && !stayed.haltedByHold
+          && workingRemainingDays(stayed.crew) == 0
+          && stayed.effects.navigationPasses == 1
+          && stayed.effects.drivePasses == 1
+          && stayed.effects.course == 80
+          && stayed.effects.drive == 80
+          && any(\r. r == "work_engineer", stayed.completedRecipes)
+          && any(\r. r == "work_pilot", stayed.completedRecipes)
+        }
+      }
+    }
+  }
+}
+
+test "W2 stayAWhile halts immediately on a crew hold without advancing past the hold" {
+  match initCrew("consent") {
+    Err(_) => false,
+    Ok(c0) => {
+      let armed = setPreset(c0, 2, zeroRng(), "hands_on");
+      let stayed = stayAWhile(armed.crew, 2, armed.rng, "one_week", true);
+      let retry = stayAWhile(stayed.crew, 2, stayed.rng, "one_week", true);
+      stayed.haltedByHold
+      && stayed.daysPassed < 7
+      && stayed.holdId != ""
+      && retry.haltedByHold
+      && retry.daysPassed == 0
+      && retry.crew.turn == stayed.crew.turn
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ W4 tests
+
+test "W4 all four ship systems produce deterministic, measurable consequences" {
+  let base = workEffectsFromCompleted([], 0);
+  let unworked = workEffectsFromCompleted([], 600);
+  let full = workEffectsFromCompleted(["navigation_prep", "drive_seal", "comms_calibration", "archive_integrity_pass"], 0);
+  let legacy = workEffectsFromCompleted(["work_pilot", "work_engineer", "work_medic", "work_analyst"], 0);
+
+  -- Navigation prep: plotted course removes leg correction days; unplotted costs extra days
+  let corrFull = legCorrectionDays(full.course, 100.0);
+  let corrLow = legCorrectionDays(unworked.course, 100.0);
+
+  -- Drive seal: sealed drive lowers GR heat (0.80x, +20% headroom); strained raises heat toward 1.50x
+  let heatFull = grHeatMultiplier(full.drive);
+  let heatLow = grHeatMultiplier(unworked.drive);
+
+  -- Comms calibration: raises link window margin & queues Earth replies
+  let marginFull = linkWindowMarginPct(full.comms);
+  let marginLow = linkWindowMarginPct(unworked.comms);
+
+  -- Archive integrity pass: raises Archive memory health even after GR zone loss
+  let bhLog = [entry(1, "bh_enter", "Sgr A*", 0.0, 0.0), entry(2, "bh_enter", "Sgr A*", 0.0, 0.0)];
+  let rawHealth = memoryHealthOf(20.0, bhLog);
+  let repairedHealth = memoryHealthWithRepairs(20.0, bhLog, full.archivePasses);
+
+  full == legacy
+  && base.course == 50 && base.drive == 50 && base.comms == 50 && base.archiveScore == 50
+  && full.course == 80 && full.drive == 80 && full.comms == 80 && full.archiveScore == 80
+  && corrFull == 0.0 && corrLow > 4.0 && corrLow <= 5.0
+  && heatFull == 0.80 && heatLow > 1.35 && heatLow <= 1.50
+  && driveThermalHeadroomPct(full.drive) == 20 && topSpeedAllowed(full.drive) && !topSpeedAllowed(unworked.drive)
+  && marginFull == 25 && marginLow < 0 && full.messagesQueued == 1
+  && rawHealth == 78 && repairedHealth == 78 + integrityRepairPerPass()
+  && applyArchiveIntegrityWork(rawHealth, full) == repairedHealth
+  && courseWord(full.course) == "plotted" && driveWord(full.drive) == "sealed"
+  && commsWord(full.comms) == "calibrated" && archiveWord(repairedHealth) == "intact"
+}
+
+-- ------------------------------------------------------------------ A2 + A3 tests
+
+test "A2/A3 Archive NPC trust readout, dispute resolution, and all 5 Spire Presence states" {
+  let crewTrust = [
+    { id: "medic", name: "Ligaya Reyes", trust: 76 },
+    { id: "engineer", name: "Andrei Shevchenko", trust: 28 },
+    { id: "pilot", name: "Hassan Hamdan", trust: 52 }
+  ];
+  let dispute = Some({
+    id: "disp-1",
+    challengerId: "engineer",
+    challengerName: "Andrei Shevchenko",
+    topic: "drive_log",
+    detail: "Andrei says the Archive clipped three days from the radiator inspection log."
+  });
+  let stOff: ArchiveNpcState = { integrity: 82, confidence: 74, crewTrust: crewTrust, disputeHold: dispute, couplingEnabled: false };
+  let stOn: ArchiveNpcState = { stOff | couplingEnabled: true };
+
+  let backedOff = resolveArchiveDispute(stOff, "back_archive");
+  let backedOn = resolveArchiveDispute(stOn, "back_archive");
+  let crewBacked = resolveArchiveDispute(stOn, "back_crew");
+
+  trustSummary(crewTrust) == "Ligaya Reyes trusts it · Andrei Shevchenko doubts it"
+  && holdLine("archive_dispute") == "disputes what the Archive remembers."
+  && backedOff.loyalistCaptainDelta == 0 && backedOff.skepticCaptainDelta == 0
+  && backedOn.loyalistCaptainDelta > 0 && backedOn.skepticCaptainDelta < 0
+  && crewBacked.skepticCaptainDelta > 0 && crewBacked.confidenceDelta < 0
+  && presenceStates() == ["listening", "answering", "unsure", "failing", "the_spire"]
+  && presenceStateOf(88, 80, "waiting", false) == "listening"
+  && presenceStateOf(88, 80, "answered", false) == "answering"
+  && presenceStateOf(88, 42, "answered", false) == "unsure"
+  && presenceStateOf(30, 80, "answered", false) == "failing"
+  && presenceStateOf(88, 80, "answered", true) == "the_spire"
+}
+
+-- Strict-bytecode VM == interpreter parity entry (`make crew-work-effects-test`).
+export pure func workEffectsVm(_u: int) -> string {
+  let eFull = workEffectsFromCompleted(["navigation_prep", "drive_seal", "comms_calibration", "archive_integrity_pass"], 0);
+  let stayLine = match initCrew("orders") {
+    Err(err) => concat(["stay-err:", err]),
+    Ok(c0) => match startWork(c0, "engineer", "t-vm-eng", "r-vm-eng") {
+      None => "stay-start-err",
+      Some(c1) => {
+        let s = stayAWhile(c1, 7, zeroRng(), "until_done", true);
+        concat(["stay:", intToStr(s.daysPassed), ":", intToStr(s.shipDays), ":", intToStr(s.earthDays), ":", intToStr(s.effects.drive)])
+      }
+    }
+  };
+  let arch: ArchiveNpcState = {
+    integrity: 84,
+    confidence: 78,
+    crewTrust: [
+      { id: "medic", name: "Ligaya Reyes", trust: 76 },
+      { id: "engineer", name: "Andrei Shevchenko", trust: 28 }
+    ],
+    disputeHold: None,
+    couplingEnabled: true
+  };
+  join("\n", [
+    encodeWorkEffects(eFull),
+    stayLine,
+    encodeArchiveNpcState(arch, "answered", false),
+    encodeArchiveNpcState(arch, "answered", true),
+    "crew-work-effects-ok"
+  ])
+}

@@ -1,0 +1,25 @@
+{
+ "iteration": 154,
+ "judge_model": "claude-sonnet-5-5",
+ "score": 91,
+ "pass": true,
+ "breakdown": {"disposition": 32, "facts": 33, "mechanics": 19, "clarity": 7},
+ "disposition_verdict": "agree: attended player-facing UI, D-168 C precedent (7as/7at), CLAUDE.md fix-or-revert is the nightly owner's job; revert of #522 would drop a whole approved wave. Triage + hand over + ask D-181 (default B) is right.",
+ "blocking_findings": [],
+ "non_blocking_findings": [
+  "A newer #392 report exists (2026-12-08T05:20:50Z, head 195d2b85, 7 red, ai-loopback NOT in the list). It postdates the record's observation, but it supports the 'watch, do not file' call on ai-loopback and confirms the other 7; the entry could cite it as a second reading before merge.",
+  "Attribution of playable-voyage-test, scene-session-audits, display-audit-interlude and display-audit-crew is by log only (the entry says so honestly); the headline '7 of 8 bisected' slightly overstates experiment coverage (2 experiments cover ui and display-audit-comms; the rest by shared finder line).",
+  "D-181 default B equals existing D-168 C behaviour, so the recommendation A (ahead of D-168) is a permission ask, consistent with D-176 precedent; fine. The ask is a bit long for one-word email reading, though the A/B/C labels and plain first sentence are clear.",
+  "mission_ledger_provenance for D-180 reports instrument-failure ('uncommitted target changes') only because the record is uncommitted; not a defect."
+ ],
+ "remeasured": [
+  "Pinned ailang v0.56.1 confirmed.",
+  "make ui at 10a770f7: galaxy map 193 passed, 12 failures (matches).",
+  "make ui at ba90e9d3: 205 passed, 0 failures (matches).",
+  "Experiment 2 (ui/galaxy_map.gd:538 box.add_child(commit_reason_card) -> pass) at 10a770f7: 205 passed, 0 failures (matches); line 229 of ui/finder_overlay.gd confirmed as the %d of %d candidates label; test at tests/test_galaxy_map.gd:614 confirmed.",
+  "Nightly log 10a770f7: 784-ish lines/ui-theme-check and basis-gate ok lines present (7as/7at confirmed); ai-loopback 'unexpected paths' failure present at line 7202.",
+  "git log --first-parent 77237736..origin/main: 9146bce4, ba90e9d3, 10a770f7, 195d2b85 (matches). #511 OPEN, not draft by API (isDraft false), 0 comments, head 4d87f9c5, updated 2026-12-07T16:23:59Z (matches).",
+  "Ledger: valid, 174 rows, OPEN D-180 and D-181. Charter has exactly STATUS 154/153/152, heading regex matches; STATUS 151 is at the end of the status archive once; rows 7av, 7bk, 7bl, 7bm, 7bn present; L11 references intact (the one lost is in the rotated 151 stamp).",
+  "Not re-run: experiments 1 and 3, display-audit-comms, loopback runs. Judge clone deleted; controller clone still shows the 3 uncommitted record files."
+ ]
+}

@@ -24,6 +24,8 @@ const TIDE_ORBIT := 3
 
 const GM_SUN_SI := 1.3271244e20 # IAU 2015 nominal GM_sun, m^3/s^2
 const C_SI := 299792458.0       # m/s, exact
+const G0_SI := 9.80665          # standard gravity, m/s^2
+const RS_PER_MSUN_M := 2.0 * GM_SUN_SI / (C_SI * C_SI)
 const X_MIN := -18.420680743952367 # ln(1e-8)
 const EDGE_EPS := 1.0e-8
 const DEFAULT_ALPHA := 40.0
@@ -393,6 +395,41 @@ static func gamma_velocity(v: PackedFloat64Array) -> float:
 	return 1.0 / sqrt((1.0 - b) * (1.0 + b))
 
 
+## Precision-safe 1 - |v| complement via gamma (no catastrophic cancellation near c).
+static func one_minus_beta_velocity(v: PackedFloat64Array) -> float:
+	var b := sqrt(_dot3(v, v))
+	var g := gamma_velocity(v)
+	return 1.0 / (g * g * (1.0 + b))
+
+
+## Schwarzschild radius r_s = 2 G M / c^2 in metres for a given mass in solar masses.
+static func rs_metres(mass_msun: float) -> float:
+	return mass_msun * RS_PER_MSUN_M
+
+
+## Equatorial frame-dragging angular velocity omega in SI rad/s.
+static func frame_drag_rad_s(r_rs: float, mass_msun: float, s: float) -> float:
+	var u := 2.0 * r_rs
+	var m_time_s := (mass_msun * GM_SUN_SI) / (C_SI * C_SI * C_SI)
+	return frame_drag_omega(u, 0.0, s) / m_time_s
+
+
+## Exact equatorial static hover proper acceleration |a| in m/s^2:
+## |a| = sqrt(g^{rr}) * (1/2) d/dr ln(-g_tt) = 2 * sqrt(Delta(u)) / (u^2 * (u - 2)) in c^2 / r_s.
+## Reduces bit-identically to Schwarzschild 1 / (2 r^2 sqrt(1 - 1/r)) at s = 0.
+static func hover_accel_si(r_rs: float, mass_msun: float, s: float) -> float:
+	var rs := rs_metres(mass_msun)
+	if s == 0.0:
+		return (C_SI * C_SI / rs) / (2.0 * r_rs * r_rs * sqrt(1.0 - 1.0 / r_rs))
+	var u := 2.0 * r_rs
+	return (C_SI * C_SI / rs) * (2.0 * sqrt(metric_delta(u, s)) / (u * u * (u - 2.0)))
+
+
+## Photon-drive hover power per kg of effective bubble mass (W/kg): a_hover * c.
+static func hover_power_per_kg(r_rs: float, mass_msun: float, s: float) -> float:
+	return hover_accel_si(r_rs, mass_msun, s) * C_SI
+
+
 ## Single pure Lorentz boost of source direction n by velocity v with explicit gamma g.
 ## Inverse aberration (ship -> ZAMO) calls boost_source(n_ship, -v_Z, g_Z).
 static func boost_source(n: PackedFloat64Array, v: PackedFloat64Array, g: float) -> PackedFloat64Array:
@@ -505,6 +542,23 @@ static func tidal_readout(u: float, s: float, mode: int, param: float = 0.0) -> 
 		"stretch": (d - t["rr"] - t["pp"]) * 0.5,
 		"transverse": (d + t["rr"] + t["pp"]) * 0.5,
 		"polar": t["tt"]
+	}
+
+
+## Full equatorial Weyl tidal accelerations across a bubble radius (default 100 m) in standard g.
+static func tidal_readout_g(r_rs: float, mass_msun: float, s: float, mode: int,
+		bubble_radius_m: float = 100.0, param: float = 0.0) -> Dictionary:
+	var u := 2.0 * r_rs
+	var t := tidal_readout(u, s, mode, param)
+	var rs := rs_metres(mass_msun)
+	var scale := (C_SI * C_SI) / (rs * rs) * bubble_radius_m / G0_SI
+	return {
+		"stretch_g": float(t["stretch"]) * scale,
+		"transverse_g": float(t["transverse"]) * scale,
+		"polar_g": float(t["polar"]) * scale,
+		"stretch_rs": float(t["stretch"]),
+		"transverse_rs": float(t["transverse"]),
+		"polar_rs": float(t["polar"])
 	}
 
 
