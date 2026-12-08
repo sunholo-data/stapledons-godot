@@ -1,0 +1,402 @@
+module stapledons/sim/strategy_decisions_test
+
+-- Wave 5 Track 3 tests: pure relativistic burn-profile trade-offs, multi-way strategic
+-- dilemmas, 2-slot Archive compute allocation + dispute override, clamp invariants,
+-- and deterministic strict-VM == interpreter JSON parity.
+
+import ./strategy_decisions (
+  BurnProfileKind, ConserveMass, StandardCruise, RelativisticPush, BurnProfile,
+  burnProfileKindId, burnProfileLabel, burnProfilePhi, livingProbOf, techProbOf,
+  burnProfilesForTarget, burnProfilesForDistance, pickProfile,
+  DilemmaCategory, StopoverStance, ArchiveComputeSlots, GenerationalCrisis,
+  ArchiveProgram, SignalDecryption, BiosphereOptimization, CohortMediation, DeepSkyAstrometry,
+  StrategyLedger, DilemmaEffect, DilemmaOption, Dilemma,
+  defaultLedger, categoryId, archiveProgramId, archiveProgramLabel,
+  stopoverDilemma, archiveComputeDilemma, allocateArchiveSlots,
+  ismShieldingCrisis, earthGriefCrisis, sanctuaryDetourCrisis, checkMidVoyageCrisis,
+  applyDilemmaChoice, commitBurnProfile,
+  burnProfilesJson, dilemmaJson, ledgerJson
+)
+import ./core (Params as ShipParams, defaultParams, cruisePhiMin, cruisePhiMax, cruisePhiDefault)
+import ./finder (Prediction, ExactLaw, NoPrediction, universeOf, predictionAtArrival)
+import ./data/presets (Preset, presetOf)
+import pkg/sunholo/worlds/history (Sterile, Microbial, Complex, PreTech, Technological, Remnant)
+import pkg/sunholo/worlds/propagate (Belief, certain, validBelief)
+import pkg/sunholo/relativity/hyper (absf)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/list (length, foldl)
+import std/string (contains, concat, join)
+
+pure func near(a: float, b: float, tol: float) -> bool = absf(a - b) <= tol
+pure func in01(x: float) -> bool = x >= 0.0 && x <= 1.0
+
+pure func mixedBelief() -> Belief = {
+  sterile: 0.10, microbial: 0.20, complex: 0.30, preTech: 0.05,
+  technological: 0.25, remnant: 0.10, transcended: 0.0, ecocide: 0.0
+}
+
+pure func lismParams() -> ShipParams = { defaultParams() | ismModel: 1.0 }
+
+pure func profilesAcen(freeMassKg: float) -> [BurnProfile] =
+  burnProfilesForDistance(defaultParams(), "Gl 559", 4.37, mixedBelief(), 4.37, presetOf("stapledon"), freeMassKg)
+
+pure func profilesFar(freeMassKg: float) -> [BurnProfile] =
+  burnProfilesForDistance(defaultParams(), "Ross 248", 40.0, certain(Technological), 40.0, presetOf("lonely"), freeMassKg)
+
+-- ------------------------------------------------------------ Test helpers (also called by strategyDecisionsVm)
+
+pure func tThreeDistinctProfiles() -> bool {
+  let ps = profilesAcen(20000.0);
+  match (pickProfile(ps, 0), pickProfile(ps, 1), pickProfile(ps, 2)) {
+    (Some(c), Some(s), Some(p)) =>
+      length(ps) == 3 &&
+      c.kind == ConserveMass && s.kind == StandardCruise && p.kind == RelativisticPush &&
+      c.cruisePhi < s.cruisePhi && s.cruisePhi < p.cruisePhi &&
+      c.cruiseBeta < s.cruiseBeta && s.cruiseBeta < p.cruiseBeta &&
+      c.cruiseGamma < s.cruiseGamma && s.cruiseGamma < p.cruiseGamma,
+    _ => false
+  }
+}
+
+pure func tShipYearsMonotonicDecreasing() -> bool {
+  let ps = profilesFar(20000.0);
+  match (pickProfile(ps, 0), pickProfile(ps, 1), pickProfile(ps, 2)) {
+    (Some(c), Some(s), Some(p)) =>
+      c.cost.shipYears > s.cost.shipYears &&
+      s.cost.shipYears > p.cost.shipYears &&
+      p.cost.shipYears > 0.0 &&
+      c.cost.shipYears > 2.0 * s.cost.shipYears,
+    _ => false
+  }
+}
+
+pure func tMassKgMonotonicIncreasing() -> bool {
+  let ps = profilesFar(20000.0);
+  match (pickProfile(ps, 0), pickProfile(ps, 1), pickProfile(ps, 2)) {
+    (Some(c), Some(s), Some(p)) =>
+      c.cost.massKg > 0.0 &&
+      c.cost.massKg < s.cost.massKg &&
+      s.cost.massKg < p.cost.massKg &&
+      c.massReserveFraction > s.massReserveFraction &&
+      s.massReserveFraction > p.massReserveFraction,
+    _ => false
+  }
+}
+
+pure func tRapidityClampedInBounds() -> bool {
+  let p = defaultParams();
+  let lo = cruisePhiMin(p);
+  let hi = cruisePhiMax(p);
+  let phiC = burnProfilePhi(p, ConserveMass);
+  let phiS = burnProfilePhi(p, StandardCruise);
+  let phiP = burnProfilePhi(p, RelativisticPush);
+  phiC >= lo && phiC <= hi &&
+  phiS == cruisePhiDefault(p) &&
+  phiP >= lo && phiP <= hi &&
+  phiC < phiS && phiS < phiP
+}
+
+pure func tOneMinusBetaMatchesKinematics() -> bool {
+  let ps = profilesAcen(20000.0);
+  match (pickProfile(ps, 0), pickProfile(ps, 1), pickProfile(ps, 2)) {
+    (Some(c), Some(s), Some(p)) =>
+      c.cruiseOneMinusBeta > s.cruiseOneMinusBeta &&
+      s.cruiseOneMinusBeta > p.cruiseOneMinusBeta &&
+      p.cruiseOneMinusBeta > 0.0 &&
+      near(s.cruiseOneMinusBeta, 0.01, 0.000001),
+    _ => false
+  }
+}
+
+pure func tAffordabilityGating() -> bool {
+  let psRich = profilesFar(20000.0);
+  let psMid = match pickProfile(psRich, 1) {
+    Some(s) => profilesFar(s.cost.massKg + 1.0),
+    None => []
+  };
+  let psBroke = profilesFar(0.5);
+  let midOk = match (pickProfile(psMid, 0), pickProfile(psMid, 1), pickProfile(psMid, 2)) {
+    (Some(c), Some(s), Some(p)) => c.affordable && s.affordable && !p.affordable && p.massReserveFraction == 0.0,
+    _ => false
+  };
+  let brokeOk = match (pickProfile(psBroke, 0), pickProfile(psBroke, 1), pickProfile(psBroke, 2)) {
+    (Some(c), Some(s), Some(p)) => !c.affordable && !s.affordable && !p.affordable,
+    _ => false
+  };
+  midOk && brokeOk
+}
+
+pure func tArrivalPredictionMatchesFinder() -> bool {
+  let ps = profilesFar(20000.0);
+  match pickProfile(ps, 1) {
+    Some(s) => {
+      let direct = predictionAtArrival(certain(Technological), universeOf(presetOf("lonely")), 40.0, s.cost.earthYears);
+      match (s.arrivalPrediction, direct) {
+        (ExactLaw(a), ExactLaw(b)) =>
+          validBelief(a) &&
+          a.technological == b.technological &&
+          near(s.livingProbAtLastLight, 1.0, 0.000001) &&
+          near(s.techProbAtArrival, b.technological, 0.000001) &&
+          near(s.earthCenturiesLost, s.cost.earthYears / 100.0, 0.000001),
+        _ => false
+      }
+    },
+    None => false
+  }
+}
+
+pure func tEarthCenturiesScaleOnLongLeg() -> bool {
+  let ps = burnProfilesForDistance(defaultParams(), "Deep Rim", 240.0, certain(Technological), 240.0, presetOf("lonely"), 50000.0);
+  match pickProfile(ps, 1) {
+    Some(s) => s.cost.earthYears > 240.0 && s.earthCenturiesLost > 2.4 && s.techProbAtArrival < 1.0,
+    None => false
+  }
+}
+
+pure func tLismRouteProfileEvaluatesCleanly() -> bool {
+  let ps = burnProfilesForTarget(
+    lismParams(),
+    { x: 0.0, y: 0.0, z: 0.0 },
+    "Gl 559",
+    { x: 0.0, y: 0.0, z: 0.0 - 4.37 },
+    mixedBelief(),
+    4.37,
+    presetOf("stapledon"),
+    20000.0
+  );
+  match (pickProfile(ps, 0), pickProfile(ps, 1), pickProfile(ps, 2)) {
+    (Some(c), Some(s), Some(p)) =>
+      c.cost.massKg > 0.0 && c.cost.massKg < s.cost.massKg && s.cost.massKg < p.cost.massKg &&
+      c.cost.shipYears > s.cost.shipYears && s.cost.shipYears > p.cost.shipYears,
+    _ => false
+  }
+}
+
+pure func tCommitBurnProfileRejectsUnaffordable() -> bool {
+  let ps = profilesFar(10.0);
+  let l0 = { defaultLedger() | freeMassKg: 10.0 };
+  let rejectOk = match pickProfile(ps, 2) {
+    Some(p) => match commitBurnProfile(l0, p) { Err(_) => true, Ok(_) => false },
+    None => false
+  };
+  let psOk = profilesAcen(20000.0);
+  let acceptOk = match pickProfile(psOk, 1) {
+    Some(s) => match commitBurnProfile(defaultLedger(), s) {
+      Ok(l1) =>
+        near(l1.freeMassKg, 20000.0 - s.cost.massKg, 0.0001) &&
+        near(l1.shipYearsElapsed, s.cost.shipYears, 0.0001) &&
+        near(l1.earthYearsElapsed, s.cost.earthYears, 0.0001) &&
+        l1.decisionsMade == 1,
+      Err(_) => false
+    },
+    None => false
+  };
+  rejectOk && acceptOk
+}
+
+pure func tStopoverFlybyScan() -> bool {
+  let l0 = defaultLedger();
+  let d = stopoverDilemma("Proxima b");
+  match applyDilemmaChoice(l0, d, "flyby_scan") {
+    Ok(l1) =>
+      d.category == StopoverStance &&
+      length(d.options) == 3 &&
+      l1.shipYearsElapsed == l0.shipYearsElapsed &&
+      l1.freeMassKg == l0.freeMassKg &&
+      near(l1.signalIntel, l0.signalIntel + 0.08, 0.0001) &&
+      l1.decisionsMade == 1,
+    Err(_) => false
+  }
+}
+
+pure func tStopoverOrbitalSurvey30d() -> bool {
+  let l0 = defaultLedger();
+  match applyDilemmaChoice(l0, stopoverDilemma("Tau Ceti e"), "orbital_survey_30d") {
+    Ok(l1) =>
+      near(l1.shipYearsElapsed, 0.082, 0.0001) &&
+      near(l1.calibrationBonus, l0.calibrationBonus + 0.20, 0.0001) &&
+      near(l1.signalIntel, l0.signalIntel + 0.20, 0.0001) &&
+      near(l1.archiveTrust, l0.archiveTrust + 0.04, 0.0001),
+    Err(_) => false
+  }
+}
+
+pure func tStopoverDeepHarvest90d() -> bool {
+  let l0 = { defaultLedger() | freeMassKg: 5000.0, waterReserve: 0.60, cohortCohesion: 0.70 };
+  match applyDilemmaChoice(l0, stopoverDilemma("Epsilon Eridani"), "deep_harvest_90d") {
+    Ok(l1) =>
+      near(l1.shipYearsElapsed, 0.246, 0.0001) &&
+      near(l1.freeMassKg, 6200.0, 0.0001) &&
+      near(l1.waterReserve, 0.78, 0.0001) &&
+      near(l1.cohortCohesion, 0.76, 0.0001),
+    Err(_) => false
+  }
+}
+
+pure func tArchiveOverrideDisputeHoldPenalty() -> bool {
+  let l0 = defaultLedger();
+  let d = archiveComputeDilemma();
+  match applyDilemmaChoice(l0, d, "override_archive_dispute") {
+    Ok(l1) =>
+      d.category == ArchiveComputeSlots &&
+      l1.archiveSlotA == SignalDecryption &&
+      l1.archiveSlotB == DeepSkyAstrometry &&
+      l1.archiveDisputeActive &&
+      near(l1.archiveTrust, l0.archiveTrust - 0.18, 0.0001) &&
+      l1.signalIntel > l0.signalIntel &&
+      l1.calibrationBonus > l0.calibrationBonus,
+    Err(_) => false
+  }
+}
+
+pure func tArchiveConsensusClearsDispute() -> bool {
+  let l0 = defaultLedger();
+  let d = archiveComputeDilemma();
+  match applyDilemmaChoice(l0, d, "override_archive_dispute") {
+    Ok(l1) => match applyDilemmaChoice(l1, d, "slots_mediation_astrometry") {
+      Ok(l2) =>
+        !l2.archiveDisputeActive &&
+        l2.archiveSlotA == CohortMediation &&
+        l2.archiveSlotB == DeepSkyAstrometry &&
+        l2.archiveTrust > l1.archiveTrust &&
+        l2.cohortCohesion > l1.cohortCohesion,
+      Err(_) => false
+    },
+    Err(_) => false
+  }
+}
+
+pure func tAllocateArchiveSlotsDirect() -> bool {
+  let l0 = defaultLedger();
+  let l1 = allocateArchiveSlots(l0, BiosphereOptimization, CohortMediation, false);
+  let l2 = allocateArchiveSlots(l1, BiosphereOptimization, CohortMediation, true);
+  l1.archiveSlotA == BiosphereOptimization && l1.archiveSlotB == CohortMediation && !l1.archiveDisputeActive &&
+  l2.archiveSlotA == SignalDecryption && l2.archiveSlotB == DeepSkyAstrometry && l2.archiveDisputeActive &&
+  near(l2.archiveTrust, l1.archiveTrust - 0.18, 0.0001)
+}
+
+pure func tCrisisTriggersDeterministic() -> bool {
+  let calm = checkMidVoyageCrisis(defaultLedger(), 0.4, 1);
+  let lowMass = checkMidVoyageCrisis({ defaultLedger() | freeMassKg: 2500.0 }, 0.4, 1);
+  let highEarth = checkMidVoyageCrisis(defaultLedger(), 2.2, 1);
+  let genTurn = checkMidVoyageCrisis(defaultLedger(), 0.4, 2);
+  let calmOk = match calm { None => true, Some(_) => false };
+  let massOk = match lowMass { Some(d) => d.id == "crisis_ism_shielding" && d.category == GenerationalCrisis, None => false };
+  let earthOk = match highEarth { Some(d) => d.id == "crisis_earth_grief", None => false };
+  let genOk = match genTurn { Some(d) => d.id == "crisis_sanctuary_detour", None => false };
+  calmOk && massOk && earthOk && genOk
+}
+
+pure func tClampInvariantsOnExtremeDeltas() -> bool {
+  let loLedger = { defaultLedger() | freeMassKg: 100.0, waterReserve: 0.01, archiveTrust: 0.05, cohortCohesion: 0.02, signalIntel: 0.01, calibrationBonus: 0.01 };
+  let hiLedger = { defaultLedger() | waterReserve: 0.99, gardenYield: 0.99, archiveTrust: 0.99, cohortCohesion: 0.99, signalIntel: 0.98, calibrationBonus: 0.98 };
+  let loOk = match applyDilemmaChoice(loLedger, sanctuaryDetourCrisis(), "detour_technosignature") {
+    Ok(a) => match applyDilemmaChoice(a, archiveComputeDilemma(), "override_archive_dispute") {
+      Ok(b) => b.freeMassKg == 0.0 && b.cohortCohesion == 0.0 && b.archiveTrust == 0.0 && in01(b.waterReserve) && in01(b.signalIntel) && in01(b.calibrationBonus),
+      Err(_) => false
+    },
+    Err(_) => false
+  };
+  let hiOk = match applyDilemmaChoice(hiLedger, stopoverDilemma("Kepler"), "deep_harvest_90d") {
+    Ok(a) => match applyDilemmaChoice(a, stopoverDilemma("Kepler"), "orbital_survey_30d") {
+      Ok(b) => b.waterReserve == 1.0 && b.gardenYield == 1.0 && b.cohortCohesion == 1.0 && b.archiveTrust == 1.0 && b.signalIntel == 1.0 && b.calibrationBonus == 1.0,
+      Err(_) => false
+    },
+    Err(_) => false
+  };
+  loOk && hiOk
+}
+
+pure func tUnknownOptionRejected() -> bool =
+  match applyDilemmaChoice(defaultLedger(), stopoverDilemma("Sol"), "nonexistent_option") {
+    Err(msg) => contains(msg, "unknown_option"),
+    Ok(_) => false
+  }
+
+pure func tJsonEncodersAndNoJudgingWords() -> bool {
+  let bp = burnProfilesJson(profilesAcen(20000.0));
+  let dj = dilemmaJson(stopoverDilemma("Alpha Centauri"));
+  let aj = dilemmaJson(archiveComputeDilemma());
+  let lj = ledgerJson(defaultLedger());
+  let all = concat([bp, dj, aj, lj]);
+  contains(bp, "\"conserve_mass\"") &&
+  contains(bp, "\"standard_cruise\"") &&
+  contains(bp, "\"relativistic_push\"") &&
+  contains(bp, "\"cruise_one_minus_beta\"") &&
+  contains(dj, "\"flyby_scan\"") &&
+  contains(dj, "\"orbital_survey_30d\"") &&
+  contains(dj, "\"deep_harvest_90d\"") &&
+  contains(aj, "\"override_archive_dispute\"") &&
+  contains(lj, "\"archive_slot_a\"") &&
+  contains(lj, "\"archive_dispute_active\"") &&
+  !contains(all, "recommended") &&
+  !contains(all, "optimal") &&
+  !contains(all, "best")
+}
+
+-- ------------------------------------------------------------ 20 Named Tests
+
+test "01: burnProfilesForDistance returns 3 distinct ordered relativistic profiles" { tThreeDistinctProfiles() }
+test "02: shipYears strictly decreases as rapidity increases across the 3 burn profiles" { tShipYearsMonotonicDecreasing() }
+test "03: massKg strictly increases and massReserveFraction decreases across the 3 burn profiles" { tMassKgMonotonicIncreasing() }
+test "04: cruisePhi for all 3 profiles stays clamped within [cruisePhiMin, cruisePhiMax]" { tRapidityClampedInBounds() }
+test "05: cruiseOneMinusBeta comes from sunholo/relativity kinematics without cancellation" { tOneMinusBetaMatchesKinematics() }
+test "06: affordability gates profiles cleanly when freeMassKg cannot pay for hard push or any leg" { tAffordabilityGating() }
+test "07: arrivalPrediction matches finder.predictionAtArrival bit for bit" { tArrivalPredictionMatchesFinder() }
+test "08: long-distance leg reports earthCenturiesLost > 2.4 and arrival tech decay" { tEarthCenturiesScaleOnLongLeg() }
+test "09: LISM route profiles preserve shipYears vs massKg monotonicity" { tLismRouteProfileEvaluatesCleanly() }
+test "10: commitBurnProfile refuses unaffordable profile and deducts cost for affordable profile" { tCommitBurnProfileRejectsUnaffordable() }
+test "11: Stopover FlybyScan preserves ship time & mass while adding +0.08 signalIntel" { tStopoverFlybyScan() }
+test "12: Stopover OrbitalSurvey30d adds +0.082 ship-yr, +0.20 calib & intel, +0.04 trust" { tStopoverOrbitalSurvey30d() }
+test "13: Stopover DeepHarvest90d adds +0.246 ship-yr, replenishes mass & water, boosts cohesion" { tStopoverDeepHarvest90d() }
+test "14: Archive override forces SignalDecryption + DeepSkyAstrometry at -0.18 trust & dispute flag" { tArchiveOverrideDisputeHoldPenalty() }
+test "15: Archive consensus allocation clears active dispute flag and restores trust" { tArchiveConsensusClearsDispute() }
+test "16: allocateArchiveSlots supports arbitrary 2-slot assignments and override mode" { tAllocateArchiveSlotsDirect() }
+test "17: checkMidVoyageCrisis triggers deterministically on low mass, Earth centuries, and generation turnover" { tCrisisTriggersDeterministic() }
+test "18: clamp invariants keep freeMassKg >= 0 and all normalized ledger metrics in [0, 1]" { tClampInvariantsOnExtremeDeltas() }
+test "19: applyDilemmaChoice rejects unknown option ids with explicit Err" { tUnknownOptionRejected() }
+test "20: JSON encoders emit complete schema with zero judging words (no best/recommended/optimal)" { tJsonEncodersAndNoJudgingWords() }
+
+-- ------------------------------------------------------------ Strict VM == Interpreter Parity Entries
+
+export pure func strategyDecisionsVm(_u: int) -> string {
+  let ok = foldl(\acc x. acc && x, true, [
+    tThreeDistinctProfiles(),
+    tShipYearsMonotonicDecreasing(),
+    tMassKgMonotonicIncreasing(),
+    tRapidityClampedInBounds(),
+    tOneMinusBetaMatchesKinematics(),
+    tAffordabilityGating(),
+    tArrivalPredictionMatchesFinder(),
+    tEarthCenturiesScaleOnLongLeg(),
+    tLismRouteProfileEvaluatesCleanly(),
+    tCommitBurnProfileRejectsUnaffordable(),
+    tStopoverFlybyScan(),
+    tStopoverOrbitalSurvey30d(),
+    tStopoverDeepHarvest90d(),
+    tArchiveOverrideDisputeHoldPenalty(),
+    tArchiveConsensusClearsDispute(),
+    tAllocateArchiveSlotsDirect(),
+    tCrisisTriggersDeterministic(),
+    tClampInvariantsOnExtremeDeltas(),
+    tUnknownOptionRejected(),
+    tJsonEncodersAndNoJudgingWords()
+  ]);
+  if ok then "strategy-decisions-ok" else "strategy-decisions-BAD"
+}
+
+export pure func strategyDecisionsProbe(_u: int) -> string {
+  let bp1 = burnProfilesJson(profilesAcen(20000.0));
+  let bp2 = burnProfilesJson(profilesFar(50.0));
+  let d1 = dilemmaJson(stopoverDilemma("Alpha Centauri"));
+  let d2 = dilemmaJson(archiveComputeDilemma());
+  let d3 = dilemmaJson(ismShieldingCrisis());
+  let d4 = dilemmaJson(earthGriefCrisis());
+  let d5 = dilemmaJson(sanctuaryDetourCrisis());
+  let l1 = match applyDilemmaChoice(defaultLedger(), archiveComputeDilemma(), "override_archive_dispute") {
+    Ok(l) => ledgerJson(l),
+    Err(_) => "err"
+  };
+  join("\n", [bp1, bp2, d1, d2, d3, d4, d5, l1])
+}

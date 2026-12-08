@@ -1,0 +1,863 @@
+module stapledons/sim/tools/strategy_playtest
+
+-- Wave 5 Track 4: "150-Year Campaign in 3 Minutes" Strategy Playtest Pack Generator.
+-- Pure AILANG generator (zero FS imports, strict-bytecode clean, VM == interpreter)
+-- using real stapledons/sim + sunholo/relativity + sunholo/worlds + sunholo/observe maths.
+-- Avoids std/list.nth_or / nthOr for cross-version (v0.56.1 + v1.0.0) cleanliness.
+
+import stapledons/sim/core (Params as ShipParams, defaultParams, availableKgStart)
+import stapledons/sim/finder (Prediction, ExactLaw, NoPrediction, universeOf, predictionAtArrival, offerForBelief)
+import stapledons/sim/data/presets (Preset, presetOf)
+import stapledons/sim/rng (idHash, keyed, unit53)
+import pkg/sunholo/relativity/journey (TripPlan, planBurnCoastBurn)
+import pkg/sunholo/relativity/kinematics (standardGravity, betaOf, gammaOf, oneMinusBeta, rapidityOfBeta, rapidityOfOneMinusBeta)
+import pkg/sunholo/relativity/medium (cSI, tripEnergy)
+import pkg/sunholo/worlds/baseline (baseline)
+import pkg/sunholo/worlds/dial (Dial, Params as WorldParams, applyDial)
+import pkg/sunholo/worlds/history (Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide, preTechLeadLoYr, preTechLeadHiYr, ecocideShare, transcendenceShare)
+import pkg/sunholo/worlds/epoch_statistics (historyProbabilities, traceCappedMean)
+import pkg/sunholo/worlds/propagate (Belief, propagateExact, certain, validBelief)
+import pkg/sunholo/observe/belief (HostClass, HostFGK, HostM, Signal, O2, O2CH4, RedEdge, Leakage, Observation as BeliefObs, posterior)
+import std/list (map, foldl, length, filter)
+import std/math (sqrt, intToFloat)
+import std/result (Result, Ok, Err)
+import std/option (Option, Some, None)
+import std/json (Json, encode, jo, kv, ja, js, jnum, jint, jb)
+import std/io (println)
+
+-- 3-line pure list indexing helper (no nth_or / nthOr).
+export pure func listAt[a](xs: [a], idx: int, fallback: a) -> a =
+  match xs {
+    [] => fallback,
+    x :: rest => if idx == 0 then x else if idx < 0 then fallback else listAt(rest, idx - 1, fallback)
+  }
+
+pure func posF(x: float) -> float = if x > 0.0 then x else 0.0
+pure func dist3(x: float, y: float, z: float) -> float = sqrt(x * x + y * y + z * z)
+
+-- ------------------------------------------------------------ Burn Profiles
+-- Three relativistic cruise profiles spanning the ship's strategic envelope.
+-- Every speed uses rapidityOfBeta / rapidityOfOneMinusBeta (zero 1.0 - beta cancellation).
+export type BurnProfile = {
+  id: string,
+  name: string,
+  shortName: string,
+  tagline: string,
+  cruisePhi: float,
+  ismRiskNote: string,
+  cohesionNote: string
+}
+
+export pure func burnProfiles() -> [BurnProfile] = [
+  {
+    id: "drift",
+    name: "Conservative Drift",
+    shortName: "Drift (0.90c)",
+    tagline: "Saves reaction mass and shielding; crew ages across full generational watches.",
+    cruisePhi: rapidityOfBeta(0.90),
+    ismRiskNote: "Low forward drag & dust flux",
+    cohesionNote: "Long shipboard years increase generational turnover"
+  },
+  {
+    id: "cruise",
+    name: "Balanced Cruise",
+    shortName: "Cruise (0.99c)",
+    tagline: "Stapledon standard cruise: strong Lorentz compression with sustainable drag.",
+    cruisePhi: rapidityOfBeta(0.99),
+    ismRiskNote: "Moderate ISM drag (0.349 kg/ly)",
+    cohesionNote: "Steady multi-decade watch rhythm"
+  },
+  {
+    id: "push",
+    name: "Hard Relativistic Push",
+    shortName: "Push (0.999c)",
+    tagline: "Extreme time dilation compresses decades into months at steep mass & radiation cost.",
+    cruisePhi: rapidityOfOneMinusBeta(0.001),
+    ismRiskNote: "Severe forward drag & radiation load",
+    cohesionNote: "Minimal crew aging; severe Earth-century shock"
+  }
+]
+
+export type FlightPoint = {
+  distanceLy: float,
+  shipYears: float,
+  earthYears: float,
+  massKg: float,
+  boostKg: float,
+  dragKg: float,
+  peakBeta: float,
+  peakOneMinusBeta: float,
+  peakGamma: float,
+  peakPhi: float,
+  tauBurn: float,
+  tauCoast: float
+}
+
+export pure func computeFlight(p: ShipParams, distLy: float, cruisePhi: float) -> FlightPoint =
+  if distLy <= 0.0 then {
+    distanceLy: 0.0, shipYears: 0.0, earthYears: 0.0, massKg: 0.0, boostKg: 0.0, dragKg: 0.0,
+    peakBeta: 0.0, peakOneMinusBeta: 1.0, peakGamma: 1.0, peakPhi: 0.0, tauBurn: 0.0, tauCoast: 0.0
+  } else {
+    let tp = planBurnCoastBurn(distLy, p.boostG * standardGravity(), cruisePhi);
+    let e = tripEnergy(tp, p.mEffKg, p.ismNCm3 * 1000000.0, p.bubbleRadiusM);
+    let c2 = cSI() * cSI();
+    {
+      distanceLy: distLy,
+      shipYears: tp.trip.shipTime,
+      earthYears: tp.trip.galaxyTime,
+      massKg: e.total / c2,
+      boostKg: e.boost / c2,
+      dragKg: e.drag / c2,
+      peakBeta: betaOf(tp.phiPeak),
+      peakOneMinusBeta: oneMinusBeta(tp.phiPeak),
+      peakGamma: gammaOf(tp.phiPeak),
+      peakPhi: tp.phiPeak,
+      tauBurn: tp.tauBurn,
+      tauCoast: tp.tauCoast
+    }
+  }
+
+export pure func distanceBuckets() -> [float] = [
+  1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 15.0, 18.0, 22.0, 26.0, 30.0, 35.0, 40.0, 45.0, 50.0, 60.0, 75.0, 90.0
+]
+
+pure func flightPointJson(fp: FlightPoint) -> Json =
+  jo([
+    kv("distance_ly", jnum(fp.distanceLy)),
+    kv("ship_years", jnum(fp.shipYears)),
+    kv("earth_years", jnum(fp.earthYears)),
+    kv("mass_kg", jnum(fp.massKg)),
+    kv("boost_kg", jnum(fp.boostKg)),
+    kv("drag_kg", jnum(fp.dragKg)),
+    kv("peak_beta", jnum(fp.peakBeta)),
+    kv("one_minus_beta", jnum(fp.peakOneMinusBeta)),
+    kv("peak_gamma", jnum(fp.peakGamma)),
+    kv("peak_phi", jnum(fp.peakPhi)),
+    kv("tau_burn", jnum(fp.tauBurn)),
+    kv("tau_coast", jnum(fp.tauCoast))
+  ])
+
+-- ------------------------------------------------------------ Universe Presets
+-- Four astrobiological presets: literature (conservative median), lonely (D-144 zero-dial),
+-- stapledon (canon), teeming (high-life/high-mind).
+export type PresetSpec = {
+  id: string,
+  name: string,
+  summary: string,
+  universe: WorldParams
+}
+
+export pure func playtestPresets() -> [PresetSpec] = [
+  {
+    id: "literature",
+    name: "Literature Baseline",
+    summary: "Conservative astrobiology prior: biospheres are scarce and technological windows brief.",
+    universe: applyDial(baseline(), { life: 0.0 - 0.35, minds: 0.0 - 0.35, tech: 0.0 - 0.35, lifetime: 0.0 - 0.25 })
+  },
+  {
+    id: "lonely",
+    name: "Lonely Universe",
+    summary: "Calibrated D-144 zero-dial median: life exists in the neighborhood, but active minds are rare.",
+    universe: universeOf(presetOf("lonely"))
+  },
+  {
+    id: "stapledon",
+    name: "Stapledon's Voyage",
+    summary: "Canon campaign balance: biospheres reward deep scans, with sparse remnants and fleeting signals.",
+    universe: universeOf(presetOf("stapledon"))
+  },
+  {
+    id: "teeming",
+    name: "Teeming Galaxy",
+    summary: "Rich living neighborhood with overlapping complex biospheres and reachable technosignatures.",
+    universe: universeOf(presetOf("teeming"))
+  }
+]
+
+-- Analytic 8-state prior over WorldParams (matches sim/evidence.ail priorOf without nth_or).
+export pure func priorVec(p: WorldParams) -> [float] =
+  if p.windowYr <= 0.0 then [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] else {
+    let hp = historyProbabilities(p, 0.0);
+    let lineage = p.fLife * p.fMinds * p.fTech;
+    let sterile = posF(1.0 - p.fLife);
+    let microbial = posF(p.fLife * (1.0 - p.fComplex));
+    let preTech = lineage * traceCappedMean(preTechLeadLoYr(), preTechLeadHiYr(), p.windowYr / 2.0) / p.windowYr;
+    let tech = hp.tech;
+    let rem = hp.remnant;
+    let ended = lineage * posF(p.windowYr / 2.0 - p.lifetimeYr) / p.windowYr;
+    let trans = ended * transcendenceShare();
+    let eco = ended * ecocideShare();
+    let comp = posF(p.fLife * p.fComplex - preTech - tech - rem - trans - eco);
+    let raw = [sterile, microbial, comp, preTech, tech, rem, trans, eco];
+    let tot = foldl(\acc x. acc + x, 0.0, raw);
+    if tot > 0.0 then map(\x. x / tot, raw) else [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  }
+
+export pure func vecToBelief(v: [float]) -> Belief = {
+  sterile: listAt(v, 0, 0.0),
+  microbial: listAt(v, 1, 0.0),
+  complex: listAt(v, 2, 0.0),
+  preTech: listAt(v, 3, 0.0),
+  technological: listAt(v, 4, 0.0),
+  remnant: listAt(v, 5, 0.0),
+  transcended: listAt(v, 6, 0.0),
+  ecocide: listAt(v, 7, 0.0)
+}
+
+export pure func beliefToJson(b: Belief) -> Json =
+  jo([
+    kv("sterile", jnum(b.sterile)),
+    kv("microbial", jnum(b.microbial)),
+    kv("complex", jnum(b.complex)),
+    kv("pretech", jnum(b.preTech)),
+    kv("technological", jnum(b.technological)),
+    kv("remnant", jnum(b.remnant)),
+    kv("transcended", jnum(b.transcended)),
+    kv("ecocide", jnum(b.ecocide))
+  ])
+
+pure func beliefToArr(b: Belief) -> Json =
+  ja([
+    jnum(b.sterile), jnum(b.microbial), jnum(b.complex), jnum(b.preTech),
+    jnum(b.technological), jnum(b.remnant), jnum(b.transcended), jnum(b.ecocide)
+  ])
+
+-- Exact propagateExact basis evolution matrix for arbitrary client-side star-to-star propagation.
+-- Because propagateExact is linear in initial belief b, P(b, dt) = sum_i b_i * basis[i](dt).
+export pure func propagationHorizons() -> [float] = [
+  5.0, 15.0, 30.0, 60.0, 100.0, 150.0, 250.0, 500.0, 1000.0, 5000.0
+]
+
+pure func basisBeliefs() -> [Belief] = [
+  certain(Sterile), certain(Microbial), certain(Complex), certain(PreTech),
+  certain(Technological), certain(Remnant), certain(Transcended), certain(Ecocide)
+]
+
+pure func propagateBasisAt(u: WorldParams, dt: float) -> Json =
+  jo([
+    kv("dt_years", jnum(dt)),
+    kv("columns", ja(map(\b0.
+      match propagateExact(b0, u, dt) {
+        Ok(b1) => beliefToArr(b1),
+        Err(_) => beliefToArr(b0)
+      }, basisBeliefs())))
+  ])
+
+-- ------------------------------------------------------------ Iconic Reachable Star Systems (<= 50 ly)
+-- Coordinates taken verbatim from data/starmap/stars.json & sim/data/world_hosts.ail.
+export type StarEntry = {
+  id: string,
+  catalogueId: string,
+  name: string,
+  x: float,
+  y: float,
+  z: float,
+  spectral: string,
+  teffK: float,
+  hostClass: HostClass,
+  worldName: string,
+  worldSummary: string,
+  initialSignals: [Signal],
+  scanSignals: [Signal],
+  signalLabels: [string],
+  massHarvestKg: float,
+  loreHook: string
+}
+
+export pure func starCatalogue() -> [StarEntry] = [
+  {
+    id: "proxima", catalogueId: "Gaia DR3 5853498713190525696", name: "Proxima Centauri",
+    x: 2.944214, y: 0.0 - 3.056768, z: 0.0 - 0.142107,
+    spectral: "M5.5 V", teffK: 2905.0, hostClass: HostM,
+    worldName: "Proxima Centauri b",
+    worldSummary: "Tidally locked rocky world inside a flaring red dwarf habitable zone.",
+    initialSignals: [O2], scanSignals: [O2, RedEdge], signalLabels: ["o2"],
+    massHarvestKg: 6.0,
+    loreHook: "Closest harbour from Sol; abiotic photolysis can mimic oxygen around flare dwarfs."
+  },
+  {
+    id: "alpha-cen-a", catalogueId: "CNS5:3627", name: "Alpha Centauri A",
+    x: 3.094521, y: 0.0 - 3.015404, z: 0.0 - 0.051608,
+    spectral: "G2 V", teffK: 5550.0, hostClass: HostFGK,
+    worldName: "Alpha Centauri A b",
+    worldSummary: "Temperate giant candidate in a Sun-like binary with potential exomoon orbits.",
+    initialSignals: [], scanSignals: [O2], signalLabels: ["census"],
+    massHarvestKg: 12.0,
+    loreHook: "Bright solar twin and traditional first proving jump for Higgs-bubble drives."
+  },
+  {
+    id: "barnards-star", catalogueId: "Gaia DR3 4472832130942575872", name: "Barnard's Star",
+    x: 4.954497, y: 2.982781, z: 1.451172,
+    spectral: "M4 V", teffK: 3250.0, hostClass: HostM,
+    worldName: "Barnard b",
+    worldSummary: "Ancient low-metallicity red dwarf system with tight terrestrial orbits.",
+    initialSignals: [], scanSignals: [O2], signalLabels: ["census"],
+    massHarvestKg: 8.0,
+    loreHook: "Ten-billion-year-old star passing swiftly through the solar neighborhood."
+  },
+  {
+    id: "luhman-16", catalogueId: "CNS5:2653", name: "Luhman 16",
+    x: 1.699145, y: 0.0 - 6.262309, z: 0.600756,
+    spectral: "L8 / T1", teffK: 1350.0, hostClass: HostM,
+    worldName: "Luhman 16 AB Belt",
+    worldSummary: "Twin brown dwarfs rich in cold volatile ice and unperturbed orbital dust.",
+    initialSignals: [], scanSignals: [], signalLabels: ["debris"],
+    massHarvestKg: 22.0,
+    loreHook: "No warm biosphere, but an unmatched reaction-mass refuelling depot on southern routes."
+  },
+  {
+    id: "wolf-359", catalogueId: "Gaia DR3 3864972938605115520", name: "Wolf 359",
+    x: 0.0 - 1.917, y: 0.0 - 3.940, z: 6.520,
+    spectral: "M6 V", teffK: 2805.0, hostClass: HostM,
+    worldName: "Wolf 359 c",
+    worldSummary: "Dim flare dwarf with intermittent broadband radio bursts masking narrowband lines.",
+    initialSignals: [O2], scanSignals: [O2], signalLabels: ["o2"],
+    massHarvestKg: 5.0,
+    loreHook: "High-flare corona complicates remote spectroscopy; arrival resolves the ambiguity."
+  },
+  {
+    id: "lalande-21185", catalogueId: "Gaia DR3 762815470562110464", name: "Lalande 21185",
+    x: 0.0 - 3.438, y: 0.0 - 0.311, z: 7.552,
+    spectral: "M2 V", teffK: 3569.0, hostClass: HostM,
+    worldName: "Lalande 21185 c",
+    worldSummary: "Calm northern red dwarf with confirmed super-Earth architecture.",
+    initialSignals: [RedEdge], scanSignals: [RedEdge, O2CH4], signalLabels: ["red_edge"],
+    massHarvestKg: 8.0,
+    loreHook: "Subtle surface reflectance edge appears in stacked direct-imaging frames."
+  },
+  {
+    id: "sirius", catalogueId: "CNS5:1676", name: "Sirius A/B",
+    x: 0.0 - 5.771, y: 0.0 - 6.238, z: 0.0 - 1.329,
+    spectral: "A1 V / DA2", teffK: 9597.0, hostClass: HostFGK,
+    worldName: "Sirius B Remnant Halo",
+    worldSummary: "Luminous white-blue primary paired with a degenerate white dwarf companion.",
+    initialSignals: [], scanSignals: [], signalLabels: ["remnant_watch"],
+    massHarvestKg: 16.0,
+    loreHook: "Sirius B shed its outer envelope 120 Myr ago; any ancient survivor orbits in cold dust."
+  },
+  {
+    id: "ross-154", catalogueId: "Gaia DR3 4075141768785646848", name: "Ross 154",
+    x: 9.363, y: 1.872, z: 0.0 - 1.733,
+    spectral: "M3.5 V", teffK: 3250.0, hostClass: HostM,
+    worldName: "Ross 154 d",
+    worldSummary: "Galactic-core-ward red dwarf sitting in a low-density ISM corridor.",
+    initialSignals: [O2], scanSignals: [O2, O2CH4], signalLabels: ["o2"],
+    massHarvestKg: 7.0,
+    loreHook: "Convenient stepping-stone toward Wolf 1061 and Gliese 667C."
+  },
+  {
+    id: "epsilon-eridani", catalogueId: "Gaia DR3 5164707970261890560", name: "Epsilon Eridani",
+    x: 0.0 - 6.752873, y: 0.0 - 1.916121, z: 0.0 - 7.810963,
+    spectral: "K2 V", teffK: 5001.0, hostClass: HostFGK,
+    worldName: "Epsilon Eridani c",
+    worldSummary: "Young orange dwarf sculpted by dual asteroid belts and a giant outer shepherd.",
+    initialSignals: [O2], scanSignals: [O2, O2CH4], signalLabels: ["o2"],
+    massHarvestKg: 16.0,
+    loreHook: "Rich outer belts yield generous reaction mass; young oceans may already breathe."
+  },
+  {
+    id: "lacaille-9352", catalogueId: "Gaia DR3 6553614253923452800", name: "Lacaille 9352",
+    x: 4.346322, y: 0.387687, z: 0.0 - 9.795094,
+    spectral: "M0.5 V", teffK: 3652.0, hostClass: HostM,
+    worldName: "Lacaille 9352 c",
+    worldSummary: "Remarkably quiet early-M dwarf hosting paired rocky super-Earths.",
+    initialSignals: [O2, RedEdge], scanSignals: [O2CH4, RedEdge], signalLabels: ["o2", "red_edge"],
+    massHarvestKg: 8.0,
+    loreHook: "Low stellar activity makes its oxygen-edge pairing far harder to dismiss as abiotic."
+  },
+  {
+    id: "ross-128", catalogueId: "Gaia DR3 3796072592206250624", name: "Ross 128",
+    x: 0.015272, y: 0.0 - 5.576383, z: 9.487919,
+    spectral: "M4 V", teffK: 3168.0, hostClass: HostM,
+    worldName: "Ross 128 b",
+    worldSummary: "Temperate Earth-mass world orbiting a serene, low-flare red dwarf.",
+    initialSignals: [O2CH4], scanSignals: [O2CH4, RedEdge], signalLabels: ["o2_ch4"],
+    massHarvestKg: 7.0,
+    loreHook: "Clear oxygen-methane chemical disequilibrium detected above the noise floor."
+  },
+  {
+    id: "61-cygni", catalogueId: "Gaia DR3 1872046609345556480", name: "61 Cygni A/B",
+    x: 1.512, y: 11.244, z: 0.0 - 1.157,
+    spectral: "K5 V", teffK: 4394.0, hostClass: HostFGK,
+    worldName: "61 Cygni A d",
+    worldSummary: "Six-billion-year-old K-dwarf pair with long-term orbital stability.",
+    initialSignals: [O2, RedEdge], scanSignals: [O2CH4, RedEdge], signalLabels: ["o2", "red_edge"],
+    massHarvestKg: 11.0,
+    loreHook: "First star ever measured by parallax; prime northern anchor for multi-leg routes."
+  },
+  {
+    id: "procyon", catalogueId: "CNS5:1895", name: "Procyon",
+    x: 0.0 - 9.290, y: 0.0 - 6.196, z: 2.583,
+    spectral: "F5 IV-V", teffK: 6582.0, hostClass: HostFGK,
+    worldName: "Procyon Outer Belt",
+    worldSummary: "Bright subgiant nearing the end of its main sequence beside a compact white dwarf.",
+    initialSignals: [], scanSignals: [Leakage], signalLabels: ["census"],
+    massHarvestKg: 14.0,
+    loreHook: "Warming habitable zone forces any elder minds outward—or into quiet migration."
+  },
+  {
+    id: "epsilon-indi", catalogueId: "Gaia DR3 6412595290592307840", name: "Epsilon Indi",
+    x: 7.255571, y: 0.0 - 3.205290, z: 0.0 - 8.826580,
+    spectral: "K5 V", teffK: 4675.0, hostClass: HostFGK,
+    worldName: "Epsilon Indi A c",
+    worldSummary: "Orange dwarf with wide brown-dwarf companions and sheltered inner orbits.",
+    initialSignals: [O2], scanSignals: [O2CH4, RedEdge], signalLabels: ["o2"],
+    massHarvestKg: 13.0,
+    loreHook: "Gateway star linking Tau Ceti and Lacaille 9352 to Delta Pavonis."
+  },
+  {
+    id: "tau-ceti", catalogueId: "Gaia DR3 2452378776434477184", name: "Tau Ceti",
+    x: 0.0 - 3.367961, y: 0.409220, z: 0.0 - 11.411595,
+    spectral: "G8 V", teffK: 5138.0, hostClass: HostFGK,
+    worldName: "Tau Ceti e",
+    worldSummary: "Single, stable Sun-like star framed by a dense icy debris disk and temperate worlds.",
+    initialSignals: [O2CH4, RedEdge], scanSignals: [O2CH4, RedEdge, Leakage], signalLabels: ["o2_ch4", "red_edge"],
+    massHarvestKg: 15.0,
+    loreHook: "Strongest multi-channel biosphere signature inside 15 light-years."
+  },
+  {
+    id: "teegardens-star", catalogueId: "Gaia DR3 35227046884571776", name: "Teegarden's Star",
+    x: 0.0 - 9.391616, y: 3.364352, z: 0.0 - 7.526082,
+    spectral: "M7 V", teffK: 2729.0, hostClass: HostM,
+    worldName: "Teegarden b",
+    worldSummary: "Ultra-cool dwarf with twin Earth-mass planets sharing an Earth-transit ecliptic.",
+    initialSignals: [O2CH4], scanSignals: [O2CH4, RedEdge], signalLabels: ["o2_ch4"],
+    massHarvestKg: 5.0,
+    loreHook: "Any observer on Teegarden b can watch Earth transit the Sun."
+  },
+  {
+    id: "kapteyns-star", catalogueId: "Gaia DR3 4810594479418041856", name: "Kapteyn's Star",
+    x: 0.0 - 3.454827, y: 0.0 - 9.791696, z: 0.0 - 7.537018,
+    spectral: "M1 VI", teffK: 3718.0, hostClass: HostM,
+    worldName: "Kapteyn b",
+    worldSummary: "Ancient halo subdwarf stripped from an accreted dwarf galaxy 11 Gyr ago.",
+    initialSignals: [RedEdge], scanSignals: [RedEdge, Leakage], signalLabels: ["red_edge"],
+    massHarvestKg: 6.0,
+    loreHook: "Oldest nearby star; if minds ever rose here, only deep ruins or quiet archives remain."
+  },
+  {
+    id: "wolf-1061", catalogueId: "Gaia DR3 4330690742322011520", name: "Wolf 1061",
+    x: 12.842614, y: 0.751041, z: 5.641003,
+    spectral: "M3 V", teffK: 3298.0, hostClass: HostM,
+    worldName: "Wolf 1061 c",
+    worldSummary: "Compact rocky super-Earth skimming the warm inner edge of its habitable zone.",
+    initialSignals: [O2], scanSignals: [O2, O2CH4], signalLabels: ["o2"],
+    massHarvestKg: 7.0,
+    loreHook: "Bridges the inner neighborhood to the 22 ly Gliese 667C triple."
+  },
+  {
+    id: "40-eridani", catalogueId: "Gaia DR3 3195919528989223040", name: "40 Eridani A (Keid)",
+    x: 0.0 - 12.029, y: 0.0 - 4.561, z: 0.0 - 10.074,
+    spectral: "K0.5 V", teffK: 5146.0, hostClass: HostFGK,
+    worldName: "40 Eridani A d",
+    worldSummary: "Calm orange dwarf paired with a distant white-dwarf / red-dwarf binary.",
+    initialSignals: [O2CH4, RedEdge], scanSignals: [O2CH4, RedEdge], signalLabels: ["o2_ch4", "red_edge"],
+    massHarvestKg: 12.0,
+    loreHook: "Classic long-lived K-dwarf target with crisp oxygen-methane contrast."
+  },
+  {
+    id: "eta-cassiopeiae", catalogueId: "Gaia DR3 425040000962559616", name: "Eta Cassiopeiae A",
+    x: 0.0 - 10.375, y: 16.207, z: 0.0 - 1.703,
+    spectral: "G0 V", teffK: 5526.0, hostClass: HostFGK,
+    worldName: "Eta Cassiopeiae A c",
+    worldSummary: "Solar-type primary with an uncrowded habitable zone and clean imaging separation.",
+    initialSignals: [O2CH4], scanSignals: [O2CH4, RedEdge, Leakage], signalLabels: ["o2_ch4"],
+    massHarvestKg: 13.0,
+    loreHook: "Northern solar analogue; remote survey catches a faint periodic carrier drift."
+  },
+  {
+    id: "82-eridani", catalogueId: "Gaia DR3 4847957293278177024", name: "82 G. Eridani",
+    x: 0.0 - 3.629528, y: 0.0 - 10.384081, z: 0.0 - 16.348174,
+    spectral: "G6 V", teffK: 5415.0, hostClass: HostFGK,
+    worldName: "HD 20794 d",
+    worldSummary: "Metal-poor G-dwarf hosting a confirmed super-Earth cycling through its habitable zone.",
+    initialSignals: [O2, RedEdge], scanSignals: [O2CH4, RedEdge], signalLabels: ["o2", "red_edge"],
+    massHarvestKg: 11.0,
+    loreHook: "Eccentric temperate orbit creates extreme seasonal biosphere swings."
+  },
+  {
+    id: "delta-pavonis", catalogueId: "Gaia DR3 6427464123776727168", name: "Delta Pavonis",
+    x: 14.507, y: 0.0 - 8.457, z: 0.0 - 10.666,
+    spectral: "G8 IV", teffK: 5163.0, hostClass: HostFGK,
+    worldName: "Delta Pavonis c",
+    worldSummary: "Aging metal-rich solar analogue with a faint narrowband radio leakage hint.",
+    initialSignals: [O2CH4, Leakage], scanSignals: [O2CH4, RedEdge, Leakage], signalLabels: ["o2_ch4", "leakage"],
+    massHarvestKg: 14.0,
+    loreHook: "Light left 20 years ago carrying narrowband leakage—will they still be transmitting on arrival?"
+  },
+  {
+    id: "gliese-667c", catalogueId: "Gaia DR3 5975663354131618304", name: "Gliese 667C",
+    x: 22.062882, y: 0.0 - 3.162908, z: 0.548563,
+    spectral: "M1.5 V", teffK: 3524.0, hostClass: HostM,
+    worldName: "Gliese 667C c",
+    worldSummary: "Triple-star red dwarf lit by twin bright orange suns on the sky; stacked temperate worlds.",
+    initialSignals: [O2CH4, RedEdge], scanSignals: [O2CH4, RedEdge, Leakage], signalLabels: ["o2_ch4", "red_edge"],
+    massHarvestKg: 10.0,
+    loreHook: "Three habitable-zone super-Earths make every decade spent reaching it pay triple dividends."
+  },
+  {
+    id: "trappist-1", catalogueId: "Gaia DR3 2635476908753563008", name: "TRAPPIST-1",
+    x: 7.742, y: 20.946483, z: 0.0 - 33.930598,
+    spectral: "M8 V", teffK: 2566.0, hostClass: HostM,
+    worldName: "TRAPPIST-1 e",
+    worldSummary: "Seven-planet resonant chain with three temperate worlds and an anomalous narrowband carrier.",
+    initialSignals: [O2CH4, RedEdge, Leakage], scanSignals: [O2CH4, RedEdge, Leakage], signalLabels: ["o2_ch4", "red_edge", "leakage"],
+    massHarvestKg: 11.0,
+    loreHook: "40.6 light-years out: a century-scale commitment where sibling worlds share one narrow sky."
+  },
+  {
+    id: "lhs-1140", catalogueId: "Gaia DR3 2371032916186181760", name: "LHS 1140",
+    x: 0.0 - 4.333836, y: 9.124748, z: 0.0 - 47.736174,
+    spectral: "M4.5 V", teffK: 3169.0, hostClass: HostM,
+    worldName: "LHS 1140 b",
+    worldSummary: "Temperate ocean super-Earth near the 50 ly horizon with strong nitrogen-oxygen spectroscopy.",
+    initialSignals: [O2CH4, RedEdge], scanSignals: [O2CH4, RedEdge, Leakage], signalLabels: ["o2_ch4", "red_edge"],
+    massHarvestKg: 12.0,
+    loreHook: "Deepest frontier star in the 50 ly deck; demands a Hard Push or multi-generation commitment."
+  }
+]
+
+-- Posterior belief via sunholo/observe/belief given prior, host class, detected signals, and SNR.
+pure func beliefAfterSignals(prior: [float], hc: HostClass, sigs: [Signal], snrVal: float) -> Belief {
+  let obs = map(\s. { signal: s, detected: true, snr: snrVal }, sigs);
+  let post = posterior(prior, hc, obs);
+  vecToBelief(post.p)
+}
+
+pure func presetStarBeliefJson(p: ShipParams, ps: PresetSpec, st: StarEntry) -> Json {
+  let prior = priorVec(ps.universe);
+  let d = dist3(st.x, st.y, st.z);
+  let bInit = beliefAfterSignals(prior, st.hostClass, st.initialSignals, 7.5);
+  let bScan = beliefAfterSignals(prior, st.hostClass, st.scanSignals, 12.0);
+  let arrivalFor = \bp. {
+    let fp = computeFlight(p, d, bp.cruisePhi);
+    let pred = predictionAtArrival(bInit, ps.universe, d, fp.earthYears);
+    let bArr = match pred { ExactLaw(b) => b, NoPrediction(_) => bInit };
+    let off = offerForBelief(bArr);
+    kv(bp.id, jo([
+      kv("earth_years", jnum(fp.earthYears)),
+      kv("ship_years", jnum(fp.shipYears)),
+      kv("mass_kg", jnum(fp.massKg)),
+      kv("stale_years", jnum(d + fp.earthYears)),
+      kv("belief", beliefToJson(bArr)),
+      kv("offer_mind", jnum(off.mind)),
+      kv("offer_signal", jnum(off.signal)),
+      kv("offer_garden", jnum(off.garden))
+    ]))
+  };
+  jo([
+    kv("at_last_light", beliefToJson(bInit)),
+    kv("after_deep_scan", beliefToJson(bScan)),
+    kv("at_arrival_from_sol", jo(map(arrivalFor, burnProfiles())))
+  ])
+}
+
+pure func starJson(p: ShipParams, st: StarEntry) -> Json {
+  let d = dist3(st.x, st.y, st.z);
+  let hcStr = match st.hostClass { HostM => "M", HostFGK => "FGK" };
+  let fromSol = map(\bp. kv(bp.id, flightPointJson(computeFlight(p, d, bp.cruisePhi))), burnProfiles());
+  let presetBlocks = map(\ps. kv(ps.id, presetStarBeliefJson(p, ps, st)), playtestPresets());
+  jo([
+    kv("id", js(st.id)),
+    kv("catalogue_id", js(st.catalogueId)),
+    kv("name", js(st.name)),
+    kv("x", jnum(st.x)),
+    kv("y", jnum(st.y)),
+    kv("z", jnum(st.z)),
+    kv("distance_ly", jnum(d)),
+    kv("spectral", js(st.spectral)),
+    kv("teff_k", jnum(st.teffK)),
+    kv("host_class", js(hcStr)),
+    kv("world_name", js(st.worldName)),
+    kv("world_summary", js(st.worldSummary)),
+    kv("signals", ja(map(js, st.signalLabels))),
+    kv("mass_harvest_kg", jnum(st.massHarvestKg)),
+    kv("lore_hook", js(st.loreHook)),
+    kv("from_sol", jo(fromSol)),
+    kv("presets", jo(presetBlocks))
+  ])
+}
+
+-- ------------------------------------------------------------ 12 Curated Multi-Way Strategic Dilemmas
+export type DilemmaChoice = {
+  id: string,
+  label: string,
+  summary: string,
+  cohesionDelta: float,
+  moraleDelta: float,
+  massDeltaKg: float,
+  archiveDelta: float,
+  shipYearsDelta: float,
+  earthYearsDelta: float,
+  signalBoost: float,
+  tag: string
+}
+
+export type Dilemma = {
+  id: string,
+  category: string,
+  title: string,
+  triggerPhase: string,
+  prompt: string,
+  stakes: string,
+  choices: [DilemmaChoice]
+}
+
+export pure func strategicDilemmas() -> [Dilemma] = [
+  {
+    id: "stopover_triage",
+    category: "Stopover Triage",
+    title: "Flare-Stripped Biosignature at Orbit Entry",
+    triggerPhase: "arrival",
+    prompt: "Close-range spectrometry catches transient oxygen over a thin ocean, but stellar flares are already saturating the receiver. Do we linger to confirm life, harvest ice and run, or expend an autonomous probe?",
+    stakes: "Time spent in orbit ages Earth and burns crew patience; leaving too early risks missing a real biosphere.",
+    choices: [
+      { id: "deep_survey", label: "Commit 1.5-Year Orbital Survey", summary: "Confirm biosphere chemistry with high certainty at the cost of time and cohesion.", cohesionDelta: -4.0, moraleDelta: 5.0, massDeltaKg: -4.0, archiveDelta: 6.0, shipYearsDelta: 1.5, earthYearsDelta: 1.5, signalBoost: 0.22, tag: "thorough_science" },
+      { id: "harvest_run", label: "Skim Volatiles & Plot Next Burn", summary: "Replenish reaction mass and push onward while the window is young.", cohesionDelta: 2.0, moraleDelta: -3.0, massDeltaKg: 12.0, archiveDelta: -2.0, shipYearsDelta: 0.2, earthYearsDelta: 0.2, signalBoost: 0.0, tag: "pragmatic_logistics" },
+      { id: "drop_probe", label: "Drop Autonomous Relay Probe", summary: "Spend fabricated mass for delayed telemetry without stalling the voyage.", cohesionDelta: 1.0, moraleDelta: 3.0, massDeltaKg: -9.0, archiveDelta: 4.0, shipYearsDelta: 0.3, earthYearsDelta: 0.3, signalBoost: 0.12, tag: "probe_investment" }
+    ]
+  },
+  {
+    id: "archive_compute_split",
+    category: "2-Slot Archive Compute",
+    title: "Archive Compute Contention Under Cruise",
+    triggerPhase: "cruise",
+    prompt: "Both Archive inference slots are saturated: incoming narrowband fringes need decryption while the biosphere gardens demand thermal rebalancing.",
+    stakes: "Archive compute is strictly 2-slot; starving one discipline shows up on the next arrival ledger.",
+    choices: [
+      { id: "prioritize_signal", label: "Lock Both Slots to Signal Decryption", summary: "Sharpen belief posteriors across the forward cone while rationing garden yield.", cohesionDelta: -3.0, moraleDelta: 2.0, massDeltaKg: -3.0, archiveDelta: 5.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.20, tag: "signal_first" },
+      { id: "balance_slots", label: "Split Slots: Biosphere + Mediation", summary: "Stabilize crew life support and cohesion; accept noisier long-range forecasts.", cohesionDelta: 7.0, moraleDelta: 4.0, massDeltaKg: 5.0, archiveDelta: 2.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.04, tag: "civic_balance" },
+      { id: "overclock_spire", label: "Overclock Archive Thermal Envelope", summary: "Run both tasks simultaneously at the expense of reaction mass and Archive wear.", cohesionDelta: 1.0, moraleDelta: 1.0, massDeltaKg: -8.0, archiveDelta: -7.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.16, tag: "archive_strain" }
+    ]
+  },
+  {
+    id: "archive_dispute_hold",
+    category: "Archive Dispute Hold",
+    title: "Archive Safety Hold on Unverified Target",
+    triggerPhase: "arrival",
+    prompt: "The Ship Archive raises a formal Dispute Hold: the target's narrowband carrier has a 38% false-positive rate and the Commons has not ratified another century-scale burn.",
+    stakes: "Honoring the hold costs Earth years; invoking Captain's Override fractures Archive authority.",
+    choices: [
+      { id: "honor_hold", label: "Honor Hold & Run Full Verification", summary: "Preserve Archive integrity and crew consent while 4 Earth years slip past.", cohesionDelta: 6.0, moraleDelta: 2.0, massDeltaKg: -4.0, archiveDelta: 8.0, shipYearsDelta: 1.2, earthYearsDelta: 4.0, signalBoost: 0.14, tag: "consensual_governance" },
+      { id: "override_archive", label: "Invoke Captain's Override", summary: "Clear the hold immediately to keep campaign tempo, scarring Archive trust.", cohesionDelta: -8.0, moraleDelta: -4.0, massDeltaKg: 0.0, archiveDelta: -14.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.0, tag: "captain_override" },
+      { id: "commons_compact", label: "Convene Emergency Commons Compact", summary: "Trade minor mass reserves for civic stipends to win swift ratification.", cohesionDelta: 4.0, moraleDelta: 5.0, massDeltaKg: -7.0, archiveDelta: 3.0, shipYearsDelta: 0.4, earthYearsDelta: 0.6, signalBoost: 0.06, tag: "civic_compact" }
+    ]
+  },
+  {
+    id: "cohort_turnover",
+    category: "Cohort Generational Turnover",
+    title: "The Second-Born Watch Demands Helm Voice",
+    triggerPhase: "mid_campaign",
+    prompt: "Crew members born aboard the ship now outnumber the Sol-born founders. They remember Earth only as delayed video packets and demand equal vote on destination charters.",
+    stakes: "How you hand over command determines whether the voyage stays unified across generations.",
+    choices: [
+      { id: "empower_shipborn", label: "Seat Ship-Born Cohort on Helm Council", summary: "Boost long-term cohesion and morale; Earth-return nostalgia fades.", cohesionDelta: 10.0, moraleDelta: 7.0, massDeltaKg: 0.0, archiveDelta: 4.0, shipYearsDelta: 0.2, earthYearsDelta: 0.2, signalBoost: 0.05, tag: "shipborn_charter" },
+      { id: "preserve_founders", label: "Uphold Sol-Charter Seniority", summary: "Keep tight operational discipline and mass discipline, risking resentment.", cohesionDelta: -9.0, moraleDelta: -5.0, massDeltaKg: 6.0, archiveDelta: 2.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.0, tag: "founder_orthodoxy" },
+      { id: "mixed_apprenticeship", label: "Institute Joint Archive Mentorship", summary: "Slow cruise prep slightly to cross-train both cohorts evenly.", cohesionDelta: 5.0, moraleDelta: 4.0, massDeltaKg: -6.0, archiveDelta: 6.0, shipYearsDelta: 0.6, earthYearsDelta: 0.6, signalBoost: 0.04, tag: "bridge_generations" }
+    ]
+  },
+  {
+    id: "faint_tech_detour",
+    category: "Faint Technosignature Detour",
+    title: "Off-Axis 1420 MHz Carrier Pulse",
+    triggerPhase: "cruise",
+    prompt: "During mid-leg coasting, the lateral dish catches a coherent 9-second pulse 18 degrees off heading. Decelerating to look costs precious reaction mass; ignoring it may pass the only living mind in this sector.",
+    stakes: "Classic relativistic commitment trap: information decays while you hesitate.",
+    choices: [
+      { id: "slew_dish", label: "Burn Attitude Mass for Lateral Deep Look", summary: "Expend reaction mass to capture high-SNR spectrum without aborting the leg.", cohesionDelta: 2.0, moraleDelta: 6.0, massDeltaKg: -10.0, archiveDelta: 4.0, shipYearsDelta: 0.1, earthYearsDelta: 0.3, signalBoost: 0.25, tag: "off_axis_verify" },
+      { id: "log_for_next", label: "Archive Bearing for Next Departure", summary: "Protect current leg budget and feed the bearing into the Star Chart ledger.", cohesionDelta: 1.0, moraleDelta: -2.0, massDeltaKg: 0.0, archiveDelta: 3.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.10, tag: "disciplined_course" },
+      { id: "dismiss_artifact", label: "Flag as Instrumental Alias & Hold Speed", summary: "Zero delay and zero mass cost, but crew wonder what we left unread.", cohesionDelta: -3.0, moraleDelta: -5.0, massDeltaKg: 6.0, archiveDelta: -3.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.0, tag: "ignore_hint" }
+    ]
+  },
+  {
+    id: "ism_shielding_ration",
+    category: "ISM Shielding Rationing",
+    title: "Local Interstellar Cloud Dust Wall",
+    triggerPhase: "cruise",
+    prompt: "Ahead of the Higgs bubble lies a dense neutral-hydrogen filament. Sustaining high rapidity through the grain wall spikes forward glow and drag dissipation.",
+    stakes: "Protects reaction mass vs. protecting ship time and hull wear.",
+    choices: [
+      { id: "throttle_down", label: "Throttle Down Across Filament", summary: "Save reaction mass and preserve bubble optics at the cost of extra ship years.", cohesionDelta: 2.0, moraleDelta: -2.0, massDeltaKg: 10.0, archiveDelta: 2.0, shipYearsDelta: 1.4, earthYearsDelta: 2.8, signalBoost: 0.0, tag: "cautious_throttle" },
+      { id: "reinforce_bubble", label: "Pump Reaction Mass Into Forward Field", summary: "Hold cruise schedule cleanly by burning extra mass against mirror drag.", cohesionDelta: 3.0, moraleDelta: 3.0, massDeltaKg: -12.0, archiveDelta: 1.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.0, tag: "mass_shielding" },
+      { id: "thin_margin", label: "Ride Thin Margin & Divert Hull Cooling", summary: "Keep speed and mass intact, forcing harsh thermal rationing in the Commons.", cohesionDelta: -7.0, moraleDelta: -6.0, massDeltaKg: 0.0, archiveDelta: -4.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.0, tag: "austere_crossing" }
+    ]
+  },
+  {
+    id: "earth_link_silence",
+    category: "Earth-Link Silence",
+    title: "47 Years Without Carrier Lock From Sol",
+    triggerPhase: "mid_campaign",
+    prompt: "Doppler-shifted packets from Sol have thinned to noise. Either Earth changed modulation standards generations ago, or the deep-space transmitter fell quiet.",
+    stakes: "Facing the silence defines the ship's cultural identity for the rest of the 150-year voyage.",
+    choices: [
+      { id: "reconstruct_feed", label: "Dedicate Archive & Dish to Signal Recovery", summary: "Recover fragmented centuries of Earth history, steadying Sol-born elders.", cohesionDelta: 5.0, moraleDelta: 6.0, massDeltaKg: -5.0, archiveDelta: 6.0, shipYearsDelta: 0.4, earthYearsDelta: 0.8, signalBoost: 0.05, tag: "earth_memory" },
+      { id: "declare_autonomy", label: "Ratify Sovereign Shipboard Epoch", summary: "Turn attention fully forward to the stars; high morale among young cohorts, shock to elders.", cohesionDelta: 3.0, moraleDelta: 4.0, massDeltaKg: 4.0, archiveDelta: -3.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.08, tag: "forward_identity" },
+      { id: "tightbeam_memorial", label: "Send High-Energy Tightbeam Chronicle", summary: "Spend reaction mass to broadcast every discovery homeward for future centuries.", cohesionDelta: 8.0, moraleDelta: 8.0, massDeltaKg: -10.0, archiveDelta: 5.0, shipYearsDelta: 0.1, earthYearsDelta: 0.1, signalBoost: 0.0, tag: "sol_beacon" }
+    ]
+  },
+  {
+    id: "biosphere_quarantine",
+    category: "Stopover Triage",
+    title: "Biosphere Quarantine vs. Atmospheric Scoop",
+    triggerPhase: "arrival",
+    prompt: "Direct imaging reveals rich pigment bands across temperate continents. Engineers want to scoop upper-atmosphere volatiles; biologists warn even sterile hulls carry contamination risk.",
+    stakes: "Scientific ethics vs. tangible logistical recovery.",
+    choices: [
+      { id: "strict_quarantine", label: "Enforce Zero-Contact Orbital Protocol", summary: "Protect an alien biosphere cleanly; boosts Archive ethics and morale.", cohesionDelta: 5.0, moraleDelta: 6.0, massDeltaKg: -6.0, archiveDelta: 8.0, shipYearsDelta: 0.5, earthYearsDelta: 0.5, signalBoost: 0.10, tag: "prime_quarantine" },
+      { id: "sterile_scoop", label: "Run High-Altitude Sterile Volatiles Scoop", summary: "Harvest useful reaction mass while gathering trace organic aerosols.", cohesionDelta: -3.0, moraleDelta: 1.0, massDeltaKg: 13.0, archiveDelta: -5.0, shipYearsDelta: 0.3, earthYearsDelta: 0.3, signalBoost: 0.12, tag: "pragmatic_scoop" },
+      { id: "outer_moon_harvest", label: "Mine Outer Ice Moon Only", summary: "Safe compromise yielding moderate mass for extra in-system transit time.", cohesionDelta: 4.0, moraleDelta: 3.0, massDeltaKg: 8.0, archiveDelta: 3.0, shipYearsDelta: 0.9, earthYearsDelta: 0.9, signalBoost: 0.04, tag: "outer_harvest" }
+    ]
+  },
+  {
+    id: "remnant_vault",
+    category: "Remnant Archaeology",
+    title: "Silent Orbital Megastructure in Resonant Drift",
+    triggerPhase: "late_campaign",
+    prompt: "No radio voice answers our hail, yet a shattered ring of mirror-shards circles the inner terminator—an unmistakable technological remnant aged millennia.",
+    stakes: "Uncovering dead minds can transform Archive knowledge—or stall you while living signals die out.",
+    choices: [
+      { id: "full_excavation", label: "Spend 2.5 Ship Years Decoding the Vault", summary: "Unlocks deep civilization records and massive Archive insight.", cohesionDelta: 4.0, moraleDelta: 9.0, massDeltaKg: -6.0, archiveDelta: 14.0, shipYearsDelta: 2.5, earthYearsDelta: 2.5, signalBoost: 0.18, tag: "deep_archaeology" },
+      { id: "salvage_and_scan", label: "Copy Beacon Headers & Salvage Alloy Mass", summary: "Fast pragmatic haul that strengthens the ship for a final frontier leg.", cohesionDelta: 1.0, moraleDelta: 2.0, massDeltaKg: 14.0, archiveDelta: 2.0, shipYearsDelta: 0.4, earthYearsDelta: 0.4, signalBoost: 0.06, tag: "remnant_salvage" },
+      { id: "chase_living", label: "Log Coordinates & Push Toward Living Signals", summary: "Refuse to linger among ghosts; keep every year for active contact.", cohesionDelta: -2.0, moraleDelta: 3.0, massDeltaKg: 0.0, archiveDelta: -2.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.10, tag: "living_priority" }
+    ]
+  },
+  {
+    id: "watch_policy_schism",
+    category: "Crew & Cohorts",
+    title: "Birth & Watch Policy Compact",
+    triggerPhase: "mid_campaign",
+    prompt: "Biosphere engineers report two competing futures: open family quotas for a multi-generation ark, or tight population discipline built for swift relativistic dashes.",
+    stakes: "Shapes cohort resilience versus mass/consumables burn for all remaining legs.",
+    choices: [
+      { id: "ark_compact", label: "Adopt Open Generational Ark Charter", summary: "High morale and strong cohesion, with heavier life-support mass overhead.", cohesionDelta: 9.0, moraleDelta: 8.0, massDeltaKg: -8.0, archiveDelta: 3.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.0, tag: "ark_charter" },
+      { id: "lean_watch", label: "Maintain Lean Expedition Watch", summary: "Conserves reaction mass and heat budget for Hard Relativistic Pushes.", cohesionDelta: -6.0, moraleDelta: -3.0, massDeltaKg: 9.0, archiveDelta: 1.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.04, tag: "lean_expedition" },
+      { id: "archive_rotations", label: "Archive-Mediated Staggered Cohorts", summary: "Balanced policy keeping both cohesion and mass reserves steady.", cohesionDelta: 4.0, moraleDelta: 3.0, massDeltaKg: 4.0, archiveDelta: 5.0, shipYearsDelta: 0.1, earthYearsDelta: 0.1, signalBoost: 0.02, tag: "balanced_watch" }
+    ]
+  },
+  {
+    id: "relativistic_homesickness",
+    category: "Earth-Link Silence",
+    title: "Century-Gap Grief Across the Commons",
+    triggerPhase: "late_campaign",
+    prompt: "The Earth-year clock has crossed two centuries since departure. Every face the founders knew at Sol is gone, and grief ripples through the Commons deck.",
+    stakes: "Morale collapse can derail the final legs unless the captain gives the voyage meaning.",
+    choices: [
+      { id: "commons_vigil", label: "Hold a Shipwide Commons Vigil", summary: "Pause acceleration prep to mourn together, restoring deep cohesion.", cohesionDelta: 11.0, moraleDelta: 9.0, massDeltaKg: -4.0, archiveDelta: 4.0, shipYearsDelta: 0.5, earthYearsDelta: 0.5, signalBoost: 0.0, tag: "commons_vigil" },
+      { id: "rally_wonder", label: "Open Deep-Sky Dome & Rally Around Wonder", summary: "Channel grief into a focused optical survey of the outer frontier.", cohesionDelta: 3.0, moraleDelta: 7.0, massDeltaKg: -10.0, archiveDelta: 3.0, shipYearsDelta: 0.2, earthYearsDelta: 0.2, signalBoost: 0.15, tag: "wonder_rally" },
+      { id: "archive_synthesis", label: "Commission Archive Living-Memory Chorus", summary: "Use Archive compute to weave Sol's history with ship-born art.", cohesionDelta: 6.0, moraleDelta: 5.0, massDeltaKg: 0.0, archiveDelta: -4.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.05, tag: "memory_chorus" }
+    ]
+  },
+  {
+    id: "horizon_gamble",
+    category: "Horizon Endgame",
+    title: "The 150-Year Horizon Gamble",
+    triggerPhase: "late_campaign",
+    prompt: "With over a century of Earth time elapsed, the crew faces its defining final decision: gamble remaining reaction mass on a high-gamma reach into the deep frontier, or consolidate the discoveries already won.",
+    stakes: "Determines the civilization legacy written on the final Arrival Post-Mortem.",
+    choices: [
+      { id: "frontier_push", label: "Commit Reserve Mass to the Deep Frontier", summary: "Push toward distant high-value signals (TRAPPIST-1 / LHS 1140) on bold margins.", cohesionDelta: -3.0, moraleDelta: 9.0, massDeltaKg: -10.0, archiveDelta: 5.0, shipYearsDelta: 0.0, earthYearsDelta: 0.0, signalBoost: 0.20, tag: "frontier_gamble" },
+      { id: "consolidate_ledger", label: "Consolidate Survey & Preserve Ark", summary: "Protect crew generations and ship reserves for a serene closing chapter.", cohesionDelta: 8.0, moraleDelta: 5.0, massDeltaKg: 9.0, archiveDelta: 6.0, shipYearsDelta: 0.3, earthYearsDelta: 0.3, signalBoost: 0.04, tag: "safe_consolidation" },
+      { id: "broadcast_legacy", label: "Transmit Full Voyage Archive Toward Sol", summary: "Spend reserve energy to engrave humanity's interstellar witness onto the sky.", cohesionDelta: 6.0, moraleDelta: 8.0, massDeltaKg: -7.0, archiveDelta: 10.0, shipYearsDelta: 0.2, earthYearsDelta: 0.2, signalBoost: 0.08, tag: "legacy_broadcast" }
+    ]
+  }
+]
+
+pure func choiceJson(c: DilemmaChoice) -> Json =
+  jo([
+    kv("id", js(c.id)),
+    kv("label", js(c.label)),
+    kv("summary", js(c.summary)),
+    kv("cohesion_delta", jnum(c.cohesionDelta)),
+    kv("morale_delta", jnum(c.moraleDelta)),
+    kv("mass_delta_kg", jnum(c.massDeltaKg)),
+    kv("archive_delta", jnum(c.archiveDelta)),
+    kv("ship_years_delta", jnum(c.shipYearsDelta)),
+    kv("earth_years_delta", jnum(c.earthYearsDelta)),
+    kv("signal_boost", jnum(c.signalBoost)),
+    kv("tag", js(c.tag))
+  ])
+
+pure func dilemmaJson(d: Dilemma) -> Json =
+  jo([
+    kv("id", js(d.id)),
+    kv("category", js(d.category)),
+    kv("title", js(d.title)),
+    kv("trigger_phase", js(d.triggerPhase)),
+    kv("prompt", js(d.prompt)),
+    kv("stakes", js(d.stakes)),
+    kv("choices", ja(map(choiceJson, d.choices)))
+  ])
+
+-- ------------------------------------------------------------ Full Campaign Pack JSON
+pure func burnProfileJson(p: ShipParams, bp: BurnProfile) -> Json =
+  jo([
+    kv("id", js(bp.id)),
+    kv("name", js(bp.name)),
+    kv("short_name", js(bp.shortName)),
+    kv("tagline", js(bp.tagline)),
+    kv("cruise_phi", jnum(bp.cruisePhi)),
+    kv("nominal_beta", jnum(betaOf(bp.cruisePhi))),
+    kv("nominal_one_minus_beta", jnum(oneMinusBeta(bp.cruisePhi))),
+    kv("nominal_gamma", jnum(gammaOf(bp.cruisePhi))),
+    kv("ism_risk_note", js(bp.ismRiskNote)),
+    kv("cohesion_note", js(bp.cohesionNote)),
+    kv("flight_table", ja(map(\d. flightPointJson(computeFlight(p, d, bp.cruisePhi)), distanceBuckets())))
+  ])
+
+pure func presetJson(ps: PresetSpec) -> Json {
+  let pr = vecToBelief(priorVec(ps.universe));
+  jo([
+    kv("id", js(ps.id)),
+    kv("name", js(ps.name)),
+    kv("summary", js(ps.summary)),
+    kv("prior", beliefToJson(pr)),
+    kv("propagation_matrix", ja(map(\dt. propagateBasisAt(ps.universe, dt), propagationHorizons())))
+  ])
+}
+
+export pure func buildPackJson(seed: int) -> string {
+  let p = defaultParams();
+  let stars = starCatalogue();
+  let dilemmas = strategicDilemmas();
+  let profiles = burnProfiles();
+  let presets = playtestPresets();
+  encode(jo([
+    kv("format", js("stapledon-strategy-playtest-pack-1")),
+    kv("seed", jint(seed)),
+    kv("physics", jo([
+      kv("boost_g", jnum(p.boostG)),
+      kv("m_eff_kg", jnum(p.mEffKg)),
+      kv("ism_n_cm3", jnum(p.ismNCm3)),
+      kv("bubble_radius_m", jnum(p.bubbleRadiusM)),
+      kv("nominal_available_kg", jnum(availableKgStart())),
+      kv("campaign_starting_mass_kg", jnum(110.0)),
+      kv("campaign_target_earth_years", jnum(150.0)),
+      kv("generation_length_ship_years", jnum(25.0))
+    ])),
+    kv("origin", jo([
+      kv("id", js("sol")),
+      kv("name", js("Sol")),
+      kv("x", jnum(0.0)),
+      kv("y", jnum(0.0)),
+      kv("z", jnum(0.0)),
+      kv("spectral", js("G2 V")),
+      kv("teff_k", jnum(5772.0))
+    ])),
+    kv("state_keys", ja(map(js, ["sterile", "microbial", "complex", "pretech", "technological", "remnant", "transcended", "ecocide"]))),
+    kv("burn_profiles", ja(map(\bp. burnProfileJson(p, bp), profiles))),
+    kv("presets", ja(map(presetJson, presets))),
+    kv("stars", ja(map(\st. starJson(p, st), stars))),
+    kv("dilemmas", ja(map(dilemmaJson, dilemmas)))
+  ]))
+}
+
+export pure func packDigestLine(seed: int) -> string {
+  let p = defaultParams();
+  let f10 = computeFlight(p, 10.0, rapidityOfBeta(0.99));
+  let f40 = computeFlight(p, 40.0, rapidityOfOneMinusBeta(0.001));
+  "pack stars=${show(length(starCatalogue()))} presets=${show(length(playtestPresets()))} profiles=${show(length(burnProfiles()))} dilemmas=${show(length(strategicDilemmas()))} leg10_t=${show(f10.earthYears)} leg10_tau=${show(f10.shipYears)} leg10_kg=${show(f10.massKg)} leg40_kg=${show(f40.massKg)}"
+}
+
+export func main(seed: int) -> () ! {IO} {
+  println(buildPackJson(seed))
+}
