@@ -1,0 +1,789 @@
+module stapledons/sim/orchestrator
+
+-- Wave 6 SD2 + diegetic SD3 cues (design_docs/planned/r3/strategy-playtest-and-spire-director.md §D3–§D5):
+-- Pure AILANG Spire-Coupled AI Event Director (R2-VOYAGE-LIFE G3).
+-- Pure: no effects, passes --strict-bytecode, VM == interpreter bit-identical.
+--
+-- Core invariants (Gates 4, 6, 7 & D-7 / D-21 / D-67 / D-68 / OQ1–OQ5):
+--   1. The pure sim owns all legality, preconditions, cooldowns, state transitions, and authored outcomes.
+--   2. legalCandidates() produces 2..5 legal EventCandidates plus a deterministic pure-AILANG seededPick
+--      from Rng (SAi stream) so offline runs require zero external service.
+--   3. resolveDirectorChoice() validates any recorded "director" AI reply strictly against the legal
+--      candidate set; any unknown ID, malformed reply, or EFallback deterministically takes seededPick.
+--   4. spireResonance (0.0..1.0) rises with relativistic crossings, deja-vu proximity, and low Archive
+--      memory health, and is damped 0.5x when spireDampingActive == true (OQ3).
+--   5. spireCueOf() / encodeSpireCueJson() emit ONLY in-world diegetic Spire/Archive tells with zero
+--      fourth-wall meta-words and zero raw tension/weight leaks.
+
+import std/option (Option, Some, None)
+import std/list (nthOr, map, foldl, filter, length as listLen)
+import std/string (concat, join, split, trim, toLower, contains, length as strLen, substring)
+import std/math (intToFloat, floatToInt)
+import std/json (Json, jo, kv, js, jnum, encode)
+import ./rng (Rng, SAi, draw, unit53, zeroRng)
+import ./ai (AiOpen, CtxField, CStr, CList, validEntityId)
+
+-- ------------------------------------------------------------ Core Types
+
+export type Beat = Quiet | Rising | Crisis | Resolution deriving (Eq)
+
+export type TensionAxes = {
+  faction: int,
+  resource: int,
+  archive: int,
+  deepTime: int,
+  discovery: int
+}
+
+export type ArcKind =
+  ArcFaction
+  | ArcArchiveDoubt
+  | ArcSignalChase
+  | ArcGenerations
+  | ArcSpireEcho
+  deriving (Eq)
+
+export type EventCategory =
+  CatDiscovery
+  | CatInternal
+  | CatArchive
+  | CatResource
+  | CatExternal
+  | CatMystery
+  deriving (Eq)
+
+export type ResonanceBand = BandCalm | BandAttentive | BandEcho deriving (Eq)
+
+export type PresenceHint = HintListening | HintUnsure | HintTheSpire deriving (Eq)
+
+export type ChoiceSource =
+  AiAccepted
+  | AiFallback(string)
+  | SeededOffline
+  deriving (Eq)
+
+export type EventOutcome = {
+  id: string,
+  label: string,
+  factionDelta: int,
+  resourceDelta: int,
+  archiveDelta: int,
+  deepTimeDelta: int,
+  discoveryDelta: int,
+  trustDelta: int
+}
+
+export type EventTemplate = {
+  id: string,
+  title: string,
+  category: EventCategory,
+  arc: ArcKind,
+  minFaction: int,
+  minResource: int,
+  minArchive: int,
+  minDeepTime: int,
+  minDiscovery: int,
+  minCrossings: int,
+  minSpireResonance: float,
+  cooldownBeats: int,
+  baseWeight: float,
+  resonanceBias: float,
+  tradeoffTag: string,
+  clueId: string,
+  outcomes: [EventOutcome]
+}
+
+export type OrchestratorContext = {
+  crossings: int,
+  earthYears: float,
+  shipYears: float,
+  massReservePct: int,
+  gardenYieldPct: int,
+  cohortCohesionPct: int,
+  archiveMemoryHealthPct: int,
+  archiveTrustPct: int,
+  activeLeads: int,
+  dejaVuProximity: float,
+  spireInspected: bool,
+  spireDampingActive: bool
+}
+
+export type Cooldown = { templateId: string, readyBeat: int }
+
+export type OrchestratorState = {
+  beatIndex: int,
+  beat: Beat,
+  tension: TensionAxes,
+  activeArc: Option[ArcKind],
+  cooldowns: [Cooldown],
+  spireResonance: float,
+  recentChoices: [string],
+  lastPickedId: string,
+  rng: Rng
+}
+
+export type EventCandidate = {
+  template: EventTemplate,
+  score: float,
+  candidateResonance: float
+}
+
+export type CandidatePool = {
+  candidates: [EventCandidate],
+  spireResonance: float,
+  seededPick: EventCandidate,
+  rng: Rng
+}
+
+export type DirectorReply =
+  ReplyNone
+  | ReplyRecord(string)
+  | ReplyFallback(string)
+
+export type SpireCue = {
+  resonanceBand: ResonanceBand,
+  presenceHint: PresenceHint,
+  lightPulse: float,
+  humDetuneCents: float,
+  clueId: string,
+  archiveNote: string
+}
+
+export type DirectorDecision = {
+  picked: EventCandidate,
+  source: ChoiceSource,
+  resonanceTag: string,
+  cue: SpireCue,
+  nextState: OrchestratorState
+}
+
+-- ------------------------------------------------------------ Pure Helpers
+
+pure func clampInt(x: int, lo: int, hi: int) -> int =
+  if x < lo then lo else if x > hi then hi else x
+
+pure func clampFloat(x: float, lo: float, hi: float) -> float =
+  if x < lo then lo else if x > hi then hi else x
+
+pure func clamp01(x: float) -> float = clampFloat(x, 0.0, 1.0)
+
+pure func minFloat(a: float, b: float) -> float = if a < b then a else b
+
+pure func round3(x: float) -> float = intToFloat(floatToInt(x * 1000.0 + 0.5)) / 1000.0
+
+pure func memberStr(x: string, xs: [string]) -> bool =
+  match xs {
+    [] => false,
+    y :: rest => x == y || memberStr(x, rest)
+  }
+
+pure func takeN[a](xs: [a], n: int) -> [a] =
+  if n <= 0 then []
+  else match xs {
+    [] => [],
+    x :: rest => x :: takeN(rest, n - 1)
+  }
+
+export pure func beatName(b: Beat) -> string =
+  match b {
+    Quiet => "quiet",
+    Rising => "rising",
+    Crisis => "crisis",
+    Resolution => "resolution"
+  }
+
+export pure func arcName(a: ArcKind) -> string =
+  match a {
+    ArcFaction => "faction",
+    ArcArchiveDoubt => "archive_doubt",
+    ArcSignalChase => "signal_chase",
+    ArcGenerations => "generations",
+    ArcSpireEcho => "spire_echo"
+  }
+
+export pure func categoryName(c: EventCategory) -> string =
+  match c {
+    CatDiscovery => "discovery",
+    CatInternal => "internal",
+    CatArchive => "archive",
+    CatResource => "resource",
+    CatExternal => "external",
+    CatMystery => "mystery"
+  }
+
+export pure func resonanceBandName(b: ResonanceBand) -> string =
+  match b {
+    BandCalm => "calm",
+    BandAttentive => "attentive",
+    BandEcho => "echo"
+  }
+
+export pure func presenceHintName(h: PresenceHint) -> string =
+  match h {
+    HintListening => "listening",
+    HintUnsure => "unsure",
+    HintTheSpire => "the_spire"
+  }
+
+export pure func choiceSourceName(s: ChoiceSource) -> string =
+  match s {
+    AiAccepted => "ai_accepted",
+    AiFallback(r) => concat(["ai_fallback:", r]),
+    SeededOffline => "seeded_offline"
+  }
+
+export pure func initialState() -> OrchestratorState = {
+  beatIndex: 0,
+  beat: Quiet,
+  tension: { faction: 15, resource: 15, archive: 10, deepTime: 5, discovery: 20 },
+  activeArc: None,
+  cooldowns: [],
+  spireResonance: 0.0,
+  recentChoices: [],
+  lastPickedId: "",
+  rng: zeroRng()
+}
+
+-- ------------------------------------------------------------ Authored Event Library (12 canonical templates)
+
+export pure func eventLibrary() -> [EventTemplate] = [
+  {
+    id: "deep_spectrum_flicker",
+    title: "Faint atmospheric band in approaching starlight",
+    category: CatDiscovery,
+    arc: ArcSignalChase,
+    minFaction: 0, minResource: 0, minArchive: 0, minDeepTime: 0, minDiscovery: 10,
+    minCrossings: 0, minSpireResonance: 0.0,
+    cooldownBeats: 3, baseWeight: 1.05, resonanceBias: 0.20,
+    tradeoffTag: "mass_vs_discovery",
+    clueId: "",
+    outcomes: [
+      { id: "commit_survey_burn", label: "Commit survey burn", factionDelta: 4, resourceDelta: 12, archiveDelta: -2, deepTimeDelta: 6, discoveryDelta: 16, trustDelta: 2 },
+      { id: "log_and_drift", label: "Log spectra and hold course", factionDelta: -2, resourceDelta: -4, archiveDelta: 2, deepTimeDelta: 2, discoveryDelta: -6, trustDelta: 0 }
+    ]
+  },
+  {
+    id: "relay_carrier_whisper",
+    title: "Narrowband carrier fragment above background noise",
+    category: CatDiscovery,
+    arc: ArcSignalChase,
+    minFaction: 0, minResource: 0, minArchive: 0, minDeepTime: 5, minDiscovery: 25,
+    minCrossings: 0, minSpireResonance: 0.0,
+    cooldownBeats: 4, baseWeight: 1.0, resonanceBias: 0.35,
+    tradeoffTag: "archive_slot_vs_signal",
+    clueId: "",
+    outcomes: [
+      { id: "dedicate_archive_decrypt", label: "Assign Archive decryption slot", factionDelta: 3, resourceDelta: 4, archiveDelta: 6, deepTimeDelta: 8, discoveryDelta: 20, trustDelta: 4 },
+      { id: "passive_record_only", label: "Record passively for later review", factionDelta: -3, resourceDelta: -2, archiveDelta: -4, deepTimeDelta: 0, discoveryDelta: -8, trustDelta: -2 }
+    ]
+  },
+  {
+    id: "watch_shift_dispute",
+    title: "Bridge and Commons watches split on maintenance priority",
+    category: CatInternal,
+    arc: ArcFaction,
+    minFaction: 10, minResource: 0, minArchive: 0, minDeepTime: 0, minDiscovery: 0,
+    minCrossings: 0, minSpireResonance: 0.0,
+    cooldownBeats: 3, baseWeight: 1.0, resonanceBias: 0.15,
+    tradeoffTag: "cohesion_vs_readiness",
+    clueId: "",
+    outcomes: [
+      { id: "favor_commons_rest", label: "Protect Commons rest cycle", factionDelta: -12, resourceDelta: 8, archiveDelta: 0, deepTimeDelta: 4, discoveryDelta: -4, trustDelta: 2 },
+      { id: "enforce_drive_watch", label: "Keep drive watch at full staffing", factionDelta: 14, resourceDelta: -8, archiveDelta: 2, deepTimeDelta: -2, discoveryDelta: 4, trustDelta: -4 }
+    ]
+  },
+  {
+    id: "household_naming_rite",
+    title: "Ship-born household proposes a revised deck charter",
+    category: CatInternal,
+    arc: ArcGenerations,
+    minFaction: 0, minResource: 0, minArchive: 0, minDeepTime: 10, minDiscovery: 0,
+    minCrossings: 1, minSpireResonance: 0.0,
+    cooldownBeats: 4, baseWeight: 0.95, resonanceBias: 0.25,
+    tradeoffTag: "tradition_vs_ship_home",
+    clueId: "",
+    outcomes: [
+      { id: "adopt_ship_charter", label: "Ratify the ship-born charter", factionDelta: -8, resourceDelta: 2, archiveDelta: 4, deepTimeDelta: 6, discoveryDelta: 0, trustDelta: -3 },
+      { id: "preserve_departure_oath", label: "Hold to the departure charter", factionDelta: 10, resourceDelta: -2, archiveDelta: -4, deepTimeDelta: -4, discoveryDelta: 0, trustDelta: 4 }
+    ]
+  },
+  {
+    id: "archive_missing_watch",
+    title: "Engineer finds missing watch entries in the Archive ledger",
+    category: CatArchive,
+    arc: ArcArchiveDoubt,
+    minFaction: 5, minResource: 0, minArchive: 15, minDeepTime: 0, minDiscovery: 0,
+    minCrossings: 0, minSpireResonance: 0.10,
+    cooldownBeats: 3, baseWeight: 1.10, resonanceBias: 0.65,
+    tradeoffTag: "archive_trust_vs_crew",
+    clueId: "archive_seam",
+    outcomes: [
+      { id: "back_archive_ledger", label: "Back the Archive ledger", factionDelta: 12, resourceDelta: -4, archiveDelta: -10, deepTimeDelta: 0, discoveryDelta: 4, trustDelta: 10 },
+      { id: "back_engineering_watch", label: "Back the engineering watch", factionDelta: -10, resourceDelta: 4, archiveDelta: 10, deepTimeDelta: 0, discoveryDelta: -2, trustDelta: -12 }
+    ]
+  },
+  {
+    id: "reconstructed_entry_fault",
+    title: "Archive flags a star-chart note as inferred rather than witnessed",
+    category: CatArchive,
+    arc: ArcArchiveDoubt,
+    minFaction: 0, minResource: 0, minArchive: 25, minDeepTime: 10, minDiscovery: 0,
+    minCrossings: 1, minSpireResonance: 0.25,
+    cooldownBeats: 4, baseWeight: 1.05, resonanceBias: 0.72,
+    tradeoffTag: "archive_integrity_vs_speed",
+    clueId: "memory_inference",
+    outcomes: [
+      { id: "halt_for_calibration", label: "Pause for Archive calibration pass", factionDelta: -4, resourceDelta: 4, archiveDelta: -14, deepTimeDelta: 8, discoveryDelta: -4, trustDelta: 8 },
+      { id: "fly_on_inference", label: "Proceed on inferred bearings", factionDelta: 6, resourceDelta: -4, archiveDelta: 12, deepTimeDelta: -4, discoveryDelta: 8, trustDelta: -8 }
+    ]
+  },
+  {
+    id: "biosphere_mineral_strain",
+    title: "Garden terraces report mineral depletion after cruise thrust",
+    category: CatResource,
+    arc: ArcGenerations,
+    minFaction: 0, minResource: 15, minArchive: 0, minDeepTime: 0, minDiscovery: 0,
+    minCrossings: 0, minSpireResonance: 0.0,
+    cooldownBeats: 3, baseWeight: 1.0, resonanceBias: 0.15,
+    tradeoffTag: "free_mass_vs_rations",
+    clueId: "",
+    outcomes: [
+      { id: "divert_hull_mass", label: "Divert free mass to soil recovery", factionDelta: -6, resourceDelta: -10, archiveDelta: 0, deepTimeDelta: 4, discoveryDelta: -4, trustDelta: 2 },
+      { id: "tighten_terrace_rations", label: "Trim rations until next harvest stop", factionDelta: 12, resourceDelta: 6, archiveDelta: 0, deepTimeDelta: 0, discoveryDelta: 2, trustDelta: -2 }
+    ]
+  },
+  {
+    id: "reaction_mass_trim",
+    title: "Drive section warns braking reserve is thinning for the next leg",
+    category: CatResource,
+    arc: ArcFaction,
+    minFaction: 0, minResource: 25, minArchive: 0, minDeepTime: 0, minDiscovery: 0,
+    minCrossings: 0, minSpireResonance: 0.0,
+    cooldownBeats: 4, baseWeight: 1.05, resonanceBias: 0.20,
+    tradeoffTag: "earth_centuries_vs_mass",
+    clueId: "",
+    outcomes: [
+      { id: "step_down_cruise_profile", label: "Step down to conservative drift", factionDelta: -4, resourceDelta: -14, archiveDelta: 0, deepTimeDelta: 14, discoveryDelta: -6, trustDelta: 0 },
+      { id: "strip_spare_ballast", label: "Reclaim structural ballast for fuel", factionDelta: 10, resourceDelta: -4, archiveDelta: 4, deepTimeDelta: -6, discoveryDelta: 6, trustDelta: -4 }
+    ]
+  },
+  {
+    id: "late_light_from_home",
+    title: "Coastal broadcast from Earth arrives across decades of light-lag",
+    category: CatExternal,
+    arc: ArcGenerations,
+    minFaction: 0, minResource: 0, minArchive: 0, minDeepTime: 5, minDiscovery: 0,
+    minCrossings: 0, minSpireResonance: 0.0,
+    cooldownBeats: 3, baseWeight: 0.98, resonanceBias: 0.30,
+    tradeoffTag: "grief_vs_earth_memory",
+    clueId: "",
+    outcomes: [
+      { id: "play_in_commons", label: "Broadcast in Commons hall", factionDelta: -4, resourceDelta: 0, archiveDelta: -4, deepTimeDelta: 10, discoveryDelta: 0, trustDelta: 4 },
+      { id: "seal_in_archive_log", label: "Seal into private Archive log", factionDelta: 8, resourceDelta: 0, archiveDelta: 6, deepTimeDelta: -4, discoveryDelta: 0, trustDelta: -4 }
+    ]
+  },
+  {
+    id: "silent_world_afterglow",
+    title: "Fresh spectra show a bright target cooled into silence long ago",
+    category: CatExternal,
+    arc: ArcSignalChase,
+    minFaction: 0, minResource: 0, minArchive: 0, minDeepTime: 15, minDiscovery: 15,
+    minCrossings: 1, minSpireResonance: 0.15,
+    cooldownBeats: 4, baseWeight: 0.95, resonanceBias: 0.45,
+    tradeoffTag: "closure_vs_new_lead",
+    clueId: "",
+    outcomes: [
+      { id: "orbit_for_archaeology", label: "Linger to map the silent surface", factionDelta: -2, resourceDelta: 8, archiveDelta: -6, deepTimeDelta: 12, discoveryDelta: 10, trustDelta: 4 },
+      { id: "break_for_live_signal", label: "Break orbit for a fresher signal", factionDelta: 6, resourceDelta: 10, archiveDelta: 4, deepTimeDelta: 6, discoveryDelta: 14, trustDelta: -2 }
+    ]
+  },
+  {
+    id: "spire_baseline_drift",
+    title: "Archive logs a Spire baseline drift preceding its own sensor fault",
+    category: CatMystery,
+    arc: ArcSpireEcho,
+    minFaction: 0, minResource: 0, minArchive: 15, minDeepTime: 10, minDiscovery: 0,
+    minCrossings: 1, minSpireResonance: 0.35,
+    cooldownBeats: 3, baseWeight: 1.12, resonanceBias: 0.92,
+    tradeoffTag: "spire_calm_vs_anomaly",
+    clueId: "temporal_drift",
+    outcomes: [
+      { id: "damp_spire_harmonics", label: "Assign Spire baseline damping", factionDelta: -8, resourceDelta: 4, archiveDelta: -8, deepTimeDelta: 0, discoveryDelta: -8, trustDelta: 4 },
+      { id: "listen_to_spire_echo", label: "Leave diagnostics open to the drift", factionDelta: 6, resourceDelta: 0, archiveDelta: 10, deepTimeDelta: 4, discoveryDelta: 14, trustDelta: -4 }
+    ]
+  },
+  {
+    id: "spire_self_ref_collision",
+    title: "Spire core buffer surfaces an unrecorded star pattern in familiar phase",
+    category: CatMystery,
+    arc: ArcSpireEcho,
+    minFaction: 0, minResource: 0, minArchive: 20, minDeepTime: 15, minDiscovery: 10,
+    minCrossings: 2, minSpireResonance: 0.45,
+    cooldownBeats: 4, baseWeight: 1.15, resonanceBias: 0.96,
+    tradeoffTag: "familiar_star_vs_caution",
+    clueId: "self_ref_index",
+    outcomes: [
+      { id: "follow_spire_bearing", label: "Cross-check the familiar bearing", factionDelta: 4, resourceDelta: 6, archiveDelta: 12, deepTimeDelta: 6, discoveryDelta: 18, trustDelta: -6 },
+      { id: "purge_collision_buffer", label: "Quarantine the colliding buffer", factionDelta: -6, resourceDelta: -2, archiveDelta: -10, deepTimeDelta: 0, discoveryDelta: -10, trustDelta: 6 }
+    ]
+  }
+]
+
+-- ------------------------------------------------------------ Tension & Spire Resonance
+
+export pure func computeTension(ctx: OrchestratorContext) -> TensionAxes {
+  let coh = clampInt(ctx.cohortCohesionPct, 0, 100);
+  let mass = clampInt(ctx.massReservePct, 0, 100);
+  let garden = clampInt(ctx.gardenYieldPct, 0, 100);
+  let mem = clampInt(ctx.archiveMemoryHealthPct, 0, 100);
+  let trust = clampInt(ctx.archiveTrustPct, 0, 100);
+  let factionT = clampInt(((100 - coh) * 7 + (100 - trust) * 3) / 10, 0, 100);
+  let resourceT = clampInt(((100 - mass) * 6 + (100 - garden) * 4) / 10, 0, 100);
+  let archiveT = clampInt(((100 - mem) * 7 + (100 - trust) * 3) / 10, 0, 100);
+  let deepTimeT = clampInt(floatToInt(ctx.earthYears * 0.65) + ctx.crossings * 6, 0, 100);
+  let discoveryT = clampInt(ctx.activeLeads * 18 + floatToInt(clamp01(ctx.dejaVuProximity) * 35.0), 0, 100);
+  {
+    faction: factionT,
+    resource: resourceT,
+    archive: archiveT,
+    deepTime: deepTimeT,
+    discovery: discoveryT
+  }
+}
+
+-- Spire resonance (0.0..1.0): boosted by relativistic crossings, deja-vu world proximity,
+-- low Archive memory health, and Spire inspection; damped by 0.5x when spireDampingActive (OQ3).
+export pure func computeSpireResonance(ctx: OrchestratorContext) -> float {
+  let crossTerm = minFloat(0.38, intToFloat(clampInt(ctx.crossings, 0, 10)) * 0.08);
+  let dejaTerm = clamp01(ctx.dejaVuProximity) * 0.34;
+  let memLoss = intToFloat(100 - clampInt(ctx.archiveMemoryHealthPct, 0, 100)) / 100.0;
+  let memTerm = clamp01(memLoss) * 0.32;
+  let inspTerm = if ctx.spireInspected then 0.12 else 0.0;
+  let raw = clamp01(crossTerm + dejaTerm + memTerm + inspTerm);
+  let damped = if ctx.spireDampingActive then raw * 0.5 else raw;
+  round3(clamp01(damped))
+}
+
+-- ------------------------------------------------------------ Cooldowns, Preconditions & Scoring
+
+pure func isOffCooldown(cds: [Cooldown], tplId: string, beatIdx: int) -> bool =
+  match cds {
+    [] => true,
+    c :: rest => if c.templateId == tplId then beatIdx >= c.readyBeat else isOffCooldown(rest, tplId, beatIdx)
+  }
+
+pure func pruneAndSetCooldown(cds: [Cooldown], tplId: string, readyAt: int, nowBeat: int) -> [Cooldown] {
+  let kept = filter(\c. c.templateId != tplId && c.readyBeat > nowBeat, cds);
+  { templateId: tplId, readyBeat: readyAt } :: kept
+}
+
+pure func preconditionsMet(tpl: EventTemplate, t: TensionAxes, ctx: OrchestratorContext, res: float) -> bool =
+  t.faction >= tpl.minFaction &&
+  t.resource >= tpl.minResource &&
+  t.archive >= tpl.minArchive &&
+  t.deepTime >= tpl.minDeepTime &&
+  t.discovery >= tpl.minDiscovery &&
+  ctx.crossings >= tpl.minCrossings &&
+  res >= tpl.minSpireResonance
+
+pure func beatBonus(b: Beat, c: EventCategory) -> float =
+  match b {
+    Quiet => match c { CatDiscovery => 0.35, CatExternal => 0.30, CatInternal => 0.15, CatMystery => 0.10, _ => 0.0 },
+    Rising => match c { CatArchive => 0.30, CatDiscovery => 0.25, CatMystery => 0.30, CatInternal => 0.20, _ => 0.15 },
+    Crisis => match c { CatResource => 0.40, CatInternal => 0.35, CatArchive => 0.35, CatMystery => 0.35, _ => 0.10 },
+    Resolution => match c { CatExternal => 0.35, CatInternal => 0.25, CatDiscovery => 0.20, _ => 0.10 }
+  }
+
+pure func tensionDrive(t: TensionAxes, c: EventCategory) -> float =
+  match c {
+    CatDiscovery => intToFloat(t.discovery) / 100.0,
+    CatInternal => intToFloat(t.faction) / 100.0,
+    CatArchive => intToFloat(t.archive) / 100.0,
+    CatResource => intToFloat(t.resource) / 100.0,
+    CatExternal => intToFloat(t.deepTime) / 100.0,
+    CatMystery => intToFloat(t.archive + t.deepTime) / 200.0
+  }
+
+pure func scoreCandidate(state: OrchestratorState, t: TensionAxes, res: float, tpl: EventTemplate) -> EventCandidate {
+  let arcBoost = match state.activeArc {
+    Some(a) => if a == tpl.arc then 0.22 else 0.0,
+    None => 0.0
+  };
+  let repeatPenalty = if tpl.id == state.lastPickedId then 0.65 else if memberStr(tpl.id, state.recentChoices) then 0.30 else 0.0;
+  let spireBoost = res * tpl.resonanceBias * 0.90;
+  let rawScore = tpl.baseWeight + beatBonus(state.beat, tpl.category) + tensionDrive(t, tpl.category) * 0.55 + arcBoost + spireBoost - repeatPenalty;
+  let score = round3(if rawScore < 0.05 then 0.05 else rawScore);
+  let candRes = round3(clamp01(res * 0.65 + tpl.resonanceBias * 0.35));
+  { template: tpl, score: score, candidateResonance: candRes }
+}
+
+-- Deterministic insertion sort: score descending, template.id ascending on ties.
+pure func candBefore(a: EventCandidate, b: EventCandidate) -> bool =
+  if a.score > b.score then true
+  else if a.score < b.score then false
+  else a.template.id < b.template.id
+
+pure func insertCand(x: EventCandidate, sorted: [EventCandidate]) -> [EventCandidate] =
+  match sorted {
+    [] => [x],
+    y :: rest => if candBefore(x, y) then x :: y :: rest else y :: insertCand(x, rest)
+  }
+
+pure func sortCandidates(xs: [EventCandidate]) -> [EventCandidate] =
+  match xs {
+    [] => [],
+    x :: rest => insertCand(x, sortCandidates(rest))
+  }
+
+pure func appendUniqueCands(base: [EventCandidate], extra: [EventCandidate]) -> [EventCandidate] =
+  match extra {
+    [] => base,
+    e :: rest =>
+      let seen = map(\c. c.template.id, base);
+      let next = if memberStr(e.template.id, seen) then base else base ++ [e];
+      appendUniqueCands(next, rest)
+  }
+
+pure func sumScores(xs: [EventCandidate]) -> float =
+  foldl(\acc c. acc + c.score, 0.0, xs)
+
+pure func pickByThreshold(xs: [EventCandidate], target: float, acc: float, fallback: EventCandidate) -> EventCandidate =
+  match xs {
+    [] => fallback,
+    c :: rest =>
+      let nextAcc = acc + c.score;
+      if target <= nextAcc then c else pickByThreshold(rest, target, nextAcc, c)
+  }
+
+-- Generates 2..5 legal EventCandidates, computes spireResonance, and selects a deterministic seededPick via Rng (SAi).
+export pure func legalCandidates(seed: int, state: OrchestratorState, ctx: OrchestratorContext) -> CandidatePool {
+  let t = computeTension(ctx);
+  let res = computeSpireResonance(ctx);
+  let lib = eventLibrary();
+  let strictTpls = filter(\tpl. isOffCooldown(state.cooldowns, tpl.id, state.beatIndex) && preconditionsMet(tpl, t, ctx, res), lib);
+  let strictCands = sortCandidates(map(\tpl. scoreCandidate(state, t, res, tpl), strictTpls));
+  let ensured = if listLen(strictCands) >= 2 then strictCands
+    else {
+      let relaxedTpls = filter(\tpl. preconditionsMet(tpl, t, ctx, res), lib);
+      let relaxedCands = sortCandidates(map(\tpl. scoreCandidate(state, t, res, tpl), relaxedTpls));
+      let merged = appendUniqueCands(strictCands, relaxedCands);
+      if listLen(merged) >= 2 then merged
+      else {
+        let baseCands = sortCandidates(map(\tpl. scoreCandidate(state, t, res, tpl), filter(\tpl. tpl.category != CatMystery, lib)));
+        appendUniqueCands(merged, baseCands)
+      }
+    };
+  let poolCands = takeN(ensured, 5);
+  let fallbackCand = nthOr(poolCands, 0, scoreCandidate(state, t, res, nthOr(lib, 0, {
+    id: "deep_spectrum_flicker", title: "Faint atmospheric band", category: CatDiscovery, arc: ArcSignalChase,
+    minFaction: 0, minResource: 0, minArchive: 0, minDeepTime: 0, minDiscovery: 0, minCrossings: 0, minSpireResonance: 0.0,
+    cooldownBeats: 3, baseWeight: 1.0, resonanceBias: 0.2, tradeoffTag: "mass_vs_discovery", clueId: "", outcomes: []
+  })));
+  let d = draw(seed, state.rng, SAi);
+  let u = unit53(d.value);
+  let total = sumScores(poolCands);
+  let picked = pickByThreshold(poolCands, u * total, 0.0, fallbackCand);
+  { candidates: poolCands, spireResonance: res, seededPick: picked, rng: d.rng }
+}
+
+-- ------------------------------------------------------------ D-7 AI Director Request & Bounded Validation
+
+export pure func directorAiOpen(state: OrchestratorState, pool: CandidatePool) -> AiOpen {
+  let candIds = map(\c. c.template.id, pool.candidates);
+  let tradeoffs = map(\c. concat([c.template.id, " ", c.template.tradeoffTag]), pool.candidates);
+  let arcStr = match state.activeArc { Some(a) => arcName(a), None => "none" };
+  let ctxFields: [CtxField] = [
+    { name: "beat", value: CStr(beatName(state.beat)) },
+    { name: "active_arc", value: CStr(arcStr) },
+    { name: "recent", value: CList(state.recentChoices) },
+    { name: "candidates", value: CList(candIds) },
+    { name: "tradeoffs", value: CList(tradeoffs) }
+  ];
+  {
+    kind: "text",
+    purpose: "director",
+    entityId: "spire",
+    emotion: None,
+    ageStage: None,
+    lineReq: None,
+    emotions: Some(["neutral"]),
+    context: ctxFields
+  }
+}
+
+-- Strips a leading "{emotion}" marker if present, then extracts (candidate_id, optional resonance tag).
+pure func stripLeadingMarker(s: string) -> string {
+  let t = trim(s);
+  let n = strLen(t);
+  if n >= 3 && substring(t, 0, 1) == "{" then stripUntilCloseBrace(t, 1, n) else t
+}
+
+pure func stripUntilCloseBrace(s: string, i: int, n: int) -> string =
+  if i >= n then s
+  else if substring(s, i, i + 1) == "}" then trim(substring(s, i + 1, n))
+  else stripUntilCloseBrace(s, i + 1, n)
+
+pure func nonEmptyTokens(xs: [string]) -> [string] =
+  filter(\x. x != "", map(\x. trim(x), xs))
+
+pure func validResonanceTag(s: string) -> bool =
+  s == "calm" || s == "subtle" || s == "spire_echo"
+
+export pure func parseDirectorReply(raw: string) -> { candidateId: string, resonanceTag: string } {
+  let cleaned = toLower(stripLeadingMarker(raw));
+  let toks = nonEmptyTokens(split(cleaned, " "));
+  let cid = nthOr(toks, 0, "");
+  let rawTag = nthOr(toks, 1, "");
+  let tag = if validResonanceTag(rawTag) then rawTag else "calm";
+  { candidateId: cid, resonanceTag: tag }
+}
+
+pure func findCandidate(xs: [EventCandidate], cid: string) -> Option[EventCandidate] =
+  match xs {
+    [] => None,
+    c :: rest => if c.template.id == cid then Some(c) else findCandidate(rest, cid)
+  }
+
+pure func maxTensionAxis(t: TensionAxes) -> int {
+  let a = if t.faction > t.resource then t.faction else t.resource;
+  let b = if t.archive > t.deepTime then t.archive else t.deepTime;
+  let c = if a > b then a else b;
+  if c > t.discovery then c else t.discovery
+}
+
+export pure func nextBeat(cur: Beat, t: TensionAxes, picked: EventCandidate) -> Beat {
+  let peak = maxTensionAxis(t);
+  match cur {
+    Quiet => Rising,
+    Rising => if peak >= 45 || picked.template.category == CatMystery || picked.template.category == CatResource then Crisis else Rising,
+    Crisis => Resolution,
+    Resolution => Quiet
+  }
+}
+
+-- ------------------------------------------------------------ Diegetic Spire Cue Projection (D-67 / D-68 / OQ1 / OQ3)
+
+export pure func canonicalArchiveNote(clueId: string, band: ResonanceBand) -> string =
+  match band {
+    BandCalm => "",
+    _ =>
+      if clueId == "temporal_drift" then "Spire baseline drift preceded this diagnostic flag; compensating."
+      else if clueId == "self_ref_index" then "Self-referential index collision in spire core buffer."
+      else if clueId == "archive_seam" then "Archive ledger seam drifted where the index meets the basalt core."
+      else if clueId == "memory_inference" then "Archive records here are thin; spire harmonics overlap the catalogued watch."
+      else if band == BandEcho then "Spire baseline drift preceded this diagnostic flag; compensating."
+      else "Spire bridge lamp and tonal floor shifted phase without a helm command."
+  }
+
+export pure func spireCueOf(spireResonance: float, picked: EventCandidate, resonanceTag: string, damped: bool) -> SpireCue {
+  let tagBoost = if resonanceTag == "spire_echo" && !damped then 0.08 else if resonanceTag == "subtle" && !damped then 0.03 else 0.0;
+  let effRaw = clamp01(spireResonance * 0.78 + picked.candidateResonance * 0.22 + tagBoost);
+  let eff = if damped then clamp01(minFloat(effRaw, spireResonance * 1.15)) else effRaw;
+  let band = if eff >= 0.72 then BandEcho else if eff >= 0.45 then BandAttentive else BandCalm;
+  let hint = match band {
+    BandCalm => HintListening,
+    BandAttentive => HintUnsure,
+    BandEcho => HintTheSpire
+  };
+  let lightPulse = round3(match band {
+    BandCalm => eff * 0.30,
+    BandAttentive => 0.28 + (eff - 0.45) * 1.20,
+    BandEcho => clamp01(0.65 + (eff - 0.72) * 1.25)
+  });
+  let humCents = round3(clampFloat(match band {
+    BandCalm => eff * 5.0,
+    BandAttentive => 4.5 + (eff - 0.45) * 20.0,
+    BandEcho => 11.0 + (eff - 0.72) * 25.0
+  }, 0.0, 18.0));
+  let clueId = match band {
+    BandCalm => "",
+    BandAttentive => if picked.template.clueId != "" then picked.template.clueId else "basalt_phase",
+    BandEcho => if picked.template.clueId != "" then picked.template.clueId else "temporal_drift"
+  };
+  let note = canonicalArchiveNote(clueId, band);
+  {
+    resonanceBand: band,
+    presenceHint: hint,
+    lightPulse: lightPulse,
+    humDetuneCents: humCents,
+    clueId: clueId,
+    archiveNote: note
+  }
+}
+
+export pure func encodeSpireCueJson(cue: SpireCue) -> string =
+  encode(jo([
+    kv("resonance_band", js(resonanceBandName(cue.resonanceBand))),
+    kv("presence_hint", js(presenceHintName(cue.presenceHint))),
+    kv("light_pulse", jnum(cue.lightPulse)),
+    kv("hum_detune_cents", jnum(cue.humDetuneCents)),
+    kv("clue_id", js(cue.clueId)),
+    kv("archive_note", js(cue.archiveNote))
+  ]))
+
+-- Verifies a projected Spire cue JSON string exposes zero fourth-wall meta words.
+export pure func forbiddenMetaWords() -> [string] =
+  ["orchestrator", "director", "tension", "arc_", "ai_", "game", "player", "simulation", "multiverse", "loop", "reset"]
+
+pure func anyContains(haystack: string, needles: [string]) -> bool =
+  match needles {
+    [] => false,
+    w :: rest => contains(haystack, w) || anyContains(haystack, rest)
+  }
+
+export pure func diegeticCueClean(cue: SpireCue) -> bool {
+  let encoded = toLower(encodeSpireCueJson(cue));
+  let note = cue.archiveNote;
+  let noteHasDigit =
+    contains(note, "0") || contains(note, "1") || contains(note, "2") || contains(note, "3") || contains(note, "4") ||
+    contains(note, "5") || contains(note, "6") || contains(note, "7") || contains(note, "8") || contains(note, "9");
+  !anyContains(encoded, forbiddenMetaWords()) && !noteHasDigit
+}
+
+-- Bounded D-7 resolution: accepts ONLY a legal candidate_id from legalCandidates(); any invalid,
+-- empty, hallucinated, or fallback reply deterministically picks seededPick.
+export pure func resolveDirectorChoice(
+  seed: int,
+  state: OrchestratorState,
+  ctx: OrchestratorContext,
+  reply: DirectorReply
+) -> DirectorDecision {
+  let pool = legalCandidates(seed, state, ctx);
+  let t = computeTension(ctx);
+  let resolved = match reply {
+    ReplyNone => { picked: pool.seededPick, source: SeededOffline, tag: "calm" },
+    ReplyFallback(why) => { picked: pool.seededPick, source: AiFallback(if why == "" then "offline" else why), tag: "calm" },
+    ReplyRecord(body) => {
+      let parsed = parseDirectorReply(body);
+      if !validEntityId(parsed.candidateId) then
+        { picked: pool.seededPick, source: AiFallback("malformed_candidate"), tag: "calm" }
+      else match findCandidate(pool.candidates, parsed.candidateId) {
+        Some(c) => { picked: c, source: AiAccepted, tag: parsed.resonanceTag },
+        None => { picked: pool.seededPick, source: AiFallback("illegal_candidate"), tag: "calm" }
+      }
+    }
+  };
+  let nextBeatIdx = state.beatIndex + 1;
+  let readyAt = nextBeatIdx + resolved.picked.template.cooldownBeats;
+  let nextCds = pruneAndSetCooldown(state.cooldowns, resolved.picked.template.id, readyAt, nextBeatIdx);
+  let nextRecent = takeN(resolved.picked.template.id :: state.recentChoices, 3);
+  let nextSt: OrchestratorState = {
+    beatIndex: nextBeatIdx,
+    beat: nextBeat(state.beat, t, resolved.picked),
+    tension: t,
+    activeArc: Some(resolved.picked.template.arc),
+    cooldowns: nextCds,
+    spireResonance: pool.spireResonance,
+    recentChoices: nextRecent,
+    lastPickedId: resolved.picked.template.id,
+    rng: pool.rng
+  };
+  let cue = spireCueOf(pool.spireResonance, resolved.picked, resolved.tag, ctx.spireDampingActive);
+  {
+    picked: resolved.picked,
+    source: resolved.source,
+    resonanceTag: resolved.tag,
+    cue: cue,
+    nextState: nextSt
+  }
+}

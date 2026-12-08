@@ -1615,3 +1615,4 @@ include mk/kerr.mk
 include mk/strategy-dock.mk
 include mk/ship-waypoints.mk
 include mk/strategy-eval.mk
+include mk/spire-director.mk
