@@ -655,3 +655,20 @@ medic-emotion-timeline-test: import ## AI.10b workbench: 8-emotion Medic portrai
 
 society-ai-preview-capture: import ## R2-CREW-POP + AI.10b: 1280x720 preview stills, animated 8-emotion WebP, stub WAV & manifest -> renders/society_ai_preview/
 	@$(SCRIPT_GATE) society-ai-preview-capture $(SCRATCH)/society-ai-preview-capture.log 600 '^society-ai-preview-capture: [1-9][0-9]* frames, 0 failures$$' -- $(GODOT_SIM) $(AUDIO_OFF) --path . --resolution 1280x720 --script tools/society_ai_preview_capture.gd
+
+# ---------------------------------------------------------------- R2-CREW-WORK W2/W4 + R2-ARCHIVE-NPC A2/A3
+.PHONY: crew-work-effects-test archive-npc-ui-test slice-c-preview-capture
+
+crew-work-effects-test: ## R2-CREW-WORK W2/W4 + R2-ARCHIVE-NPC A2/A3: AILANG unit tests + strict bytecode VM == interpreter parity
+	@mkdir -p $(SCRATCH)
+	cd sim && $(AILANG) test crew_work_effects_test.ail archive_health_test.ail
+	@$(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry workEffectsVm --args-json 0 sim/crew_work_effects_test.ail > $(SCRATCH)/crew-work-effects-vm.txt
+	@$(AILANG) run --quiet --package-dir sim --entry workEffectsVm --args-json 0 sim/crew_work_effects_test.ail > $(SCRATCH)/crew-work-effects-interp.txt
+	@cmp $(SCRATCH)/crew-work-effects-vm.txt $(SCRATCH)/crew-work-effects-interp.txt && test "$$(tail -1 $(SCRATCH)/crew-work-effects-vm.txt)" = "crew-work-effects-ok" && \
+	  echo "crew-work-effects-test: $$(tail -1 $(SCRATCH)/crew-work-effects-vm.txt) (strict VM = interpreter)"
+
+archive-npc-ui-test: import ## R2-CREW-WORK W2/W4 + R2-ARCHIVE-NPC A2/A3: Stay a while, 4 ship-system consequences, Special Archive Card, dispute hold & 5-state Spire Presence
+	@$(SCRIPT_GATE) archive-npc-ui-test $(SCRATCH)/archive-npc-ui-test.log 300 '^archive-npc-ui: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT) --headless --path . --script tests/test_crew_work_and_archive_npc.gd
+
+slice-c-preview-capture: import ## R2-CREW-WORK + R2-ARCHIVE-NPC: 1280x720 PNG stills, animated 5-state Spire Presence WebP & manifest -> renders/slice_c_preview/
+	@$(SCRIPT_GATE) slice-c-preview-capture $(SCRATCH)/slice-c-preview-capture.log 600 '^slice-c-preview-capture: [1-9][0-9]* frames, 0 failures$$' -- $(GODOT_SIM) $(AUDIO_OFF) --path . --resolution 1280x720 --script tools/slice_c_preview_capture.gd

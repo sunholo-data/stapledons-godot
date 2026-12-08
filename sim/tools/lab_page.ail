@@ -1,0 +1,296 @@
+module stapledons/sim/tools/lab_page
+
+-- R3-UNIVERSE-LAB UL6c (design r3/universe-lab.md, "Outputs: The page"; AC13):
+-- generates plain-language scenario pages (`data/lab/pages/<scenario>.md`) from a canonical
+-- `lab-result-1` result JSON, and strictly verifies that every number, target verdict,
+-- PROVISIONAL flag, and DESIGN label on a page binds byte-for-byte to the result JSON.
+--
+-- Pure rendering & checking core (strict-VM clean, tested by lab_page_test.ail); file I/O
+-- lives solely in the `generate` and `check` tool entries.
+import std/json (Json, decode, get, getString, getNumber, getBool, getArray)
+import std/list (map, filter, foldl, length, nth_or)
+import std/math (floatToInt, intToFloat)
+import std/option (Option, Some, None, getOrElse)
+import std/result (Result, Ok, Err)
+import std/string (join, formatFixed, contains, split)
+import std/fs (readFile, writeFile)
+import std/io (println, exit)
+
+-- ------------------------------------------------------------ JSON helpers
+pure func jStr(j: Json, k: string) -> string = getOrElse(getString(j, k), "")
+pure func jNum(j: Json, k: string) -> float = getOrElse(getNumber(j, k), 0.0)
+pure func jInt(j: Json, k: string) -> int = floatToInt(jNum(j, k))
+pure func jBool(j: Json, k: string) -> bool = getOrElse(getBool(j, k), false)
+pure func jArr(j: Json, k: string) -> [Json] = getOrElse(getArray(j, k), [])
+
+pure func f1(x: float) -> string = formatFixed(x, 1)
+pure func f2(x: float) -> string = formatFixed(x, 2)
+pure func f0(x: float) -> string = formatFixed(x, 0)
+pure func pct(x: float) -> string = "${formatFixed(x * 100.0, 1)}%"
+
+pure func metricField(metrics: Json, name: string, key: string) -> float =
+  match get(metrics, name) { Some(m) => jNum(m, key), None => 0.0 }
+
+pure func findStrategy(ss: [Json], id: string) -> Option[Json] =
+  match ss {
+    [] => None,
+    s :: rest => if jStr(s, "id") == id then Some(s) else findStrategy(rest, id)
+  }
+
+-- ------------------------------------------------------------ plain-language narration
+pure func solVoice(bioTrue: float, bioFalse: float, sigs: float) -> string =
+  if sigs >= 1.0 then
+    "From Sol, the ship's instruments pick up both living skies and active radio traffic: an average of ${f2(bioTrue)} true biosignatures (plus ${f2(bioFalse)} abiotic false positives) and ${f2(sigs)} technological radio signals across a Ranger voyage."
+  else if sigs >= 0.05 then
+    "From Sol, the sky is mostly quiet on the radio band (${f2(sigs)} signals per Ranger voyage), while the 10 m coronagraph resolves ${f2(bioTrue)} true biosignature worlds (alongside ${f2(bioFalse)} sterile false positives) inside its 59 ly direct-imaging sphere."
+  else
+    "From Sol, the radio band is silent (${f2(sigs)} signals per Ranger voyage). A captain leaves on biosignatures alone: ${f2(bioTrue)} true living worlds and ${f2(bioFalse)} sterile false positives cleared by the 10 m coronagraph."
+
+pure func stopSentence(st: Json) -> string {
+  let idx = jInt(st, "stop_index");
+  let host = jStr(st, "host");
+  let dist = f1(jNum(st, "distance_ly"));
+  let kind = jStr(st, "heard_kind");
+  let snr = f1(jNum(st, "heard_snr"));
+  let emSt = jStr(st, "emitted_state");
+  let arrSt = jStr(st, "arrival_state");
+  let late = jBool(st, "late_contact");
+  let legS = f1(jNum(st, "leg_ship_yr"));
+  let legE = f1(jNum(st, "leg_earth_yr"));
+  let tag = if late then " — **LATE CONTACT** (ended while the light or ship was in transit!)" else "";
+  "- **Stop ${show(idx)} — ${host} (${dist} ly):** heard `${kind}` at SNR ${snr} (emitted state `${emSt}`); arrived to find `${arrSt}`${tag}. Leg cost: ${legS} ship years, ${legE} Earth years."
+}
+
+pure func typicalSection(tvOpt: Option[Json]) -> [string] =
+  match tvOpt {
+    None => ["No representative Ranger voyage was recorded in this result file."],
+    Some(tv) => {
+      let seed = jInt(tv, "seed");
+      let arr = jInt(tv, "arrivals");
+      let liv = jInt(tv, "living_contacts");
+      let late = jInt(tv, "late_contacts");
+      let remC = jInt(tv, "remnants_collapse");
+      let remE = jInt(tv, "remnants_ecocide");
+      let remT = jInt(tv, "remnants_transcended");
+      let shipYr = f1(jNum(tv, "ship_years"));
+      let earthYr = f1(jNum(tv, "earth_years"));
+      let reach = f1(jNum(tv, "max_reach_ly"));
+      let home = if jBool(tv, "returned_home") then "returned to Sol" else "ended away from Sol";
+      let stops = jArr(tv, "stops");
+      let leadLine = "Representative Ranger voyage (seed ${show(seed)}, nearest the median): ${show(arr)} arrivals out to ${reach} ly, ${home} after ${shipYr} ship years and ${earthYr} Earth years (${show(liv)} living contacts, ${show(late)} late contacts, ${show(remC)} Collapse / ${show(remE)} Ecocide / ${show(remT)} Transcended ruins).";
+      if length(stops) == 0 then [leadLine, "", "- No affordable leads cleared threshold on this seed; the ship remained at Sol."]
+      else [leadLine, ""] ++ map(stopSentence, stops)
+    }
+  }
+
+pure func strategyRow(s: Json) -> string {
+  let name = jStr(s, "name");
+  let rng = f0(jNum(s, "range_ly"));
+  let m = match get(s, "metrics") { Some(x) => x, None => s };
+  let arr = "${f2(metricField(m, "arrivals", "mean"))} ± ${f2(metricField(m, "arrivals", "se"))}";
+  let bio = "${f2(metricField(m, "bio_detected_true", "mean"))} (${f2(metricField(m, "bio_detected_false", "mean"))} FP)";
+  let sig = f2(metricField(m, "signals_detected", "mean"));
+  let liv = "${f2(metricField(m, "living_contacts", "mean"))} ± ${f2(metricField(m, "living_contacts", "se"))}";
+  let late = f2(metricField(m, "late_contacts", "mean"));
+  let rem = "${f2(metricField(m, "remnants_collapse", "mean"))} / ${f2(metricField(m, "remnants_ecocide", "mean"))} / ${f2(metricField(m, "remnants_transcended", "mean"))}";
+  let ship = f1(metricField(m, "ship_years", "mean"));
+  let earth = f0(metricField(m, "earth_years", "mean"));
+  let maxR = f1(metricField(m, "max_reach_ly", "mean"));
+  "| ${name} | ${rng} ly | ${arr} | ${bio} | ${sig} | ${liv} | ${late} | ${rem} | ${ship} yr | ${earth} yr | ${maxR} ly |"
+}
+
+pure func targetRow(t: Json) -> string {
+  let name = jStr(t, "name");
+  let lo = f2(jNum(t, "band_lo"));
+  let hi = f2(jNum(t, "band_hi"));
+  let m = f2(jNum(t, "mean"));
+  let ciLo = f2(jNum(t, "ci_low"));
+  let ciHi = f2(jNum(t, "ci_high"));
+  let v = jStr(t, "verdict");
+  "| `${name}` | [${lo}, ${hi}] | ${m} | [${ciLo}, ${ciHi}] | **${v}** |"
+}
+
+pure func departureLine(d: Json) -> string =
+  "- `${jStr(d, "name")}` (${jStr(d, "basis")}): ${jStr(d, "reason")}"
+
+pure func legRow(c: Json) -> string =
+  "| ${f0(jNum(c, "distance_ly"))} ly | ${f2(jNum(c, "ship_years"))} yr | ${f1(jNum(c, "earth_years"))} yr | ${f1(jNum(c, "peak_gamma"))} |"
+
+pure func headerSection(sc: Json, inp: Json, fl: Json, rangerM: Json) -> [string] {
+  let scId = jStr(sc, "id");
+  let scVer = jInt(sc, "version");
+  let seedsN = jInt(inp, "seed_count");
+  let provLabel = match get(inp, "source_provenance") { Some(pr) => jStr(pr, "label"), None => "unknown" };
+  let provisional = jBool(fl, "provisional");
+  let used326 = jBool(fl, "used_reach_326");
+  let provBadge = if provisional then "**PROVISIONAL** (uses interim far field beyond measured 326 ly Gaia sphere)" else "Measured stars only (non-provisional)";
+  let reachNote = if used326 then "326.2 ly Gaia Reach (`sim/reach.ail` + `reach_100pc.bin`)" else "81.5 ly core (`stars.json`)";
+  let bioTrue = metricField(rangerM, "bio_detected_true", "mean");
+  let bioFalse = metricField(rangerM, "bio_detected_false", "mean");
+  let sigs = metricField(rangerM, "signals_detected", "mean");
+  let livingM = metricField(rangerM, "living_contacts", "mean");
+  let lateM = metricField(rangerM, "late_contacts", "mean");
+  let earthM = metricField(rangerM, "earth_years", "mean");
+  let shipM = metricField(rangerM, "ship_years", "mean");
+  [
+    "# Universe Lab Scenario: `${scId}` (v${show(scVer)})",
+    "",
+    "> **Status:** ${provBadge} | **World source:** ${reachNote} (`${provLabel}`) | **Seeds:** ${show(seedsN)}",
+    "",
+    jStr(sc, "summary"),
+    "",
+    "## What a player hears from Sol",
+    "",
+    solVoice(bioTrue, bioFalse, sigs),
+    "",
+    "Under the binding **Ranger** strategy (${f0(jNum(sc, "reach_ly"))} ly play area, ${f0(jNum(sc, "earth_clock_yr"))} yr Earth clock), an average voyage achieves **${f2(livingM)} living contacts** and **${f2(lateM)} late contacts**, paying **${f1(shipM)} ship years** aboard and **${f0(earthM)} Earth years** at home.",
+    "",
+    "## A typical voyage, leg by leg",
+    ""
+  ]
+}
+
+pure func badSection(sc: Json, cf: Json, rangerM: Json, rangerEmpty: float, rangerHome: float) -> [string] {
+  let bioTrue = metricField(rangerM, "bio_detected_true", "mean");
+  let bioFalse = metricField(rangerM, "bio_detected_false", "mean");
+  let lateM = metricField(rangerM, "late_contacts", "mean");
+  [
+    "",
+    "## How often it goes badly",
+    "",
+    "- **Empty voyages (0 arrivals):** ${pct(rangerEmpty)} of Ranger seeds.",
+    "- **Returned to Sol within the Earth clock:** ${pct(rangerHome)} of Ranger seeds.",
+    "- **Abiotic false positives recorded:** ${f2(bioFalse)} per Ranger voyage (shown on the map beside ${f2(bioTrue)} true biosignatures).",
+    "- **Late contacts (died in transit):** ${f2(lateM)} per Ranger voyage (closed-form transit-loss share at ${f0(jNum(sc, "reach_ly"))} ly: ${pct(jNum(cf, "expected_late_share"))})."
+  ]
+}
+
+pure func tablesSection(seedsN: int, strategies: [Json], targets: [Json]) -> [string] =
+  [
+    "",
+    "## Strategy comparison (${show(seedsN)} paired seeds)",
+    "",
+    "| Strategy | Range | Arrivals (mean ± SE) | Bio True (FP) | Signals | Living Contacts (mean ± SE) | Late Contacts | Ruins (Col / Eco / Trn) | Ship yr | Earth yr | Max reach |",
+    "|---|---|---|---|---|---|---|---|---|---|---|"
+  ] ++ map(strategyRow, strategies) ++ [
+    "",
+    "## Target verdicts (binding Ranger mean, 95% t-interval)",
+    "",
+    "| Target | Band | Mean | 95% CI | Verdict |",
+    "|---|---|---|---|---|"
+  ] ++ map(targetRow, targets)
+
+pure func closedFormSection(sc: Json, cf: Json, legs: [Json]) -> [string] =
+  [
+    "",
+    "## How lucky this universe is & closed-form reference",
+    "",
+    "- **Luck over prior medians:** ${f2(jNum(cf, "luck_dex_over_median"))} dex (mean draw index: ${f1(jNum(cf, "mean_draw_index"))}).",
+    "- **Disc stars within ${f0(jNum(sc, "reach_ly"))} ly:** ${f0(jNum(cf, "stars_within_reach"))} stars (${f0(jNum(cf, "expected_habitable"))} habitable-zone worlds).",
+    "- **Closed-form expected living technological worlds at t = 0:** ${f2(jNum(cf, "expected_living_tech_at_0"))}; **Collapse remnants at t = 0:** ${f2(jNum(cf, "expected_remnants_at_0"))}.",
+    "",
+    "### Relativistic leg-cost reference (`planBurnCoastBurn`, 1 g, γ ≤ 707)",
+    "",
+    "| Distance | Ship time | Earth time | Peak γ |",
+    "|---|---|---|---|"
+  ] ++ map(legRow, legs)
+
+pure func footerSection(j: Json, sc: Json, inp: Json, fl: Json) -> [string] {
+  let deps = jArr(sc, "departures");
+  let designVals = map(\x. match x { JString(s) => s, _ => "" }, jArr(fl, "design_values_in_use"));
+  [
+    "",
+    "## Assumptions, departures & DESIGN values",
+    "",
+    "### Scenario departures from registry baseline (`baseline-2026.11`)",
+    ""
+  ] ++ (if length(deps) == 0 then ["- None (0 departures of its own beyond the 14 pinned registry baseline departures)."] else map(departureLine, deps)) ++ [
+    "",
+    "### Active DESIGN and PROVISIONAL values",
+    ""
+  ] ++ map(\v. "- ${v}", designVals) ++ [
+    "",
+    "## Provenance & Digest Binding",
+    "",
+    "- `scenario_id`: `${jStr(sc, "id")}`",
+    "- `scenario_digest`: `${jStr(sc, "digest")}`",
+    "- `result_digest`: `${jStr(j, "digest")}`",
+    "- `inputs_digest`: `${jStr(inp, "inputs_digest")}`",
+    "- `mode`: `${jStr(inp, "mode")}`",
+    "- `seeds`: `${show(jInt(inp, "seed_count"))}`"
+  ]
+}
+
+-- Pure generator: `lab-result-1` JSON text -> canonical Markdown scenario page.
+export pure func renderPage(resultJsonText: string) -> Result[string, string] =
+  match decode(resultJsonText) {
+    Err(e) => Err("invalid result JSON: ${e}"),
+    Ok(j) =>
+      if jStr(j, "format") != "lab-result-1" then Err("unexpected result format")
+      else match (get(j, "scenario"), get(j, "inputs"), get(j, "flags"), get(j, "closed_form")) {
+        (Some(sc), Some(inp), Some(fl), Some(cf)) => {
+          let strategies = jArr(j, "strategies");
+          let rangerOpt = findStrategy(strategies, "ranger");
+          let rangerM = match rangerOpt { Some(rs) => match get(rs, "metrics") { Some(m) => m, None => rs }, None => j };
+          let rangerEmpty = match rangerOpt { Some(rs) => jNum(rs, "empty_voyage_fraction"), None => 0.0 };
+          let rangerHome = match rangerOpt { Some(rs) => jNum(rs, "returned_home_fraction"), None => 0.0 };
+          let lines =
+            headerSection(sc, inp, fl, rangerM) ++
+            typicalSection(get(j, "typical_voyage")) ++
+            badSection(sc, cf, rangerM, rangerEmpty, rangerHome) ++
+            tablesSection(jInt(inp, "seed_count"), strategies, jArr(j, "targets")) ++
+            closedFormSection(sc, cf, jArr(j, "leg_cost_reference")) ++
+            footerSection(j, sc, inp, fl);
+          Ok("${join("\n", lines)}\n")
+        },
+        _ => Err("result JSON missing required top-level blocks")
+      }
+  }
+
+pure func firstDiffLine(aLines: [string], bLines: [string], idx: int) -> string =
+  match (aLines, bLines) {
+    ([], []) => "identical",
+    ([], b :: _) => "line ${show(idx)}: extra line in page",
+    (a :: _, []) => "line ${show(idx)}: missing line from page",
+    (a :: ra, b :: rb) => if a != b then "line ${show(idx)}: expected \"${a}\" but got \"${b}\"" else firstDiffLine(ra, rb, idx + 1)
+  }
+
+-- Pure verifier: binds every number, PROVISIONAL badge, DESIGN label, and target verdict
+-- on the page strictly to the canonical result JSON. Any 1-digit hand edit fails immediately.
+export pure func checkPage(resultJsonText: string, pageMarkdown: string) -> Result[string, string] =
+  match renderPage(resultJsonText) {
+    Err(e) => Err(e),
+    Ok(expected) =>
+      if pageMarkdown != expected then
+        Err("page does not match result JSON (${firstDiffLine(split(expected, "\n"), split(pageMarkdown, "\n"), 1)})")
+      else match decode(resultJsonText) {
+        Err(e) => Err(e),
+        Ok(j) => {
+          let fl = match get(j, "flags") { Some(f) => f, None => j };
+          let prov = jBool(fl, "provisional");
+          let designList = jArr(fl, "design_values_in_use");
+          let unsettledTargets = map(\x. match x { JString(s) => s, _ => "" }, jArr(fl, "unsettled_targets"));
+          let badUnsettled = filter(\tName. contains(pageMarkdown, "| `${tName}` |") && contains(pageMarkdown, "| `${tName}` |") && not contains(pageMarkdown, "**unsettled**"), unsettledTargets);
+          if prov && not contains(pageMarkdown, "PROVISIONAL") then Err("provisional result missing PROVISIONAL label on page")
+          else if length(designList) > 0 && not contains(pageMarkdown, "DESIGN") then Err("DESIGN values in use missing DESIGN label on page")
+          else if length(badUnsettled) > 0 then Err("unsettled target reported incorrectly")
+          else Ok("bound to result_digest=${jStr(j, "digest")}")
+        }
+      }
+  }
+
+-- ------------------------------------------------------------ CLI entries
+export func generate(a: { result: string, out: string }) -> () ! {FS, IO} =
+  match renderPage(readFile(a.result)) {
+    Err(msg) => { println("lab-page generate: FAIL ${msg}"); exit(1) },
+    Ok(md) => {
+      writeFile(a.out, md);
+      println("lab-page: wrote ${a.out} from ${a.result}")
+    }
+  }
+
+export func check(a: { result: string, page: string }) -> () ! {FS, IO} =
+  match checkPage(readFile(a.result), readFile(a.page)) {
+    Err(msg) => { println("lab-page-check: FAIL ${a.page}: ${msg}"); exit(1) },
+    Ok(info) => println("lab-page-check: OK ${a.page} (${info})")
+  }

@@ -1,0 +1,223 @@
+module stapledons/sim/tools/lab_probe_detect
+
+-- R3-UNIVERSE-LAB UL0b + real-registry lab-agree probe:
+--   1. solLook: Sol's first look over the 5,685-system stars.json registry, reporting
+--      exact record counts matching sim/tools/evidence_probe.ail for the same seed & preset.
+--   2. voyage8: an 8-stop relativistic voyage inside 81.5 ly via lab_source + lab_voyage +
+--      lab_strategy, reporting stop counts, timings, candidate-table size, and agreement.
+--   3. realAgree: verifies observeStop == direct evidence.observeAtStop byte-for-byte over
+--      the REAL 326 ly Gaia Reach registry (reach_100pc.bin + stars.json).
+--
+-- Tool shell (! {FS, IO}); all simulation & detection logic lives in pure modules.
+import stapledons/sim/evidence (Target, Observation, Quantity, QPlanet, QOxygen, QOxygenMethane,
+  QRedEdge, QLeakage, Method, DirectImaging, Transit, targetOf, emissionAt, observeTarget,
+  observeAtStop, ledgerText, inSystemLy)
+import stapledons/sim/data/detect (Suite, shipSuite)
+import stapledons/sim/data/presets (Preset, presetOf)
+import stapledons/sim/exoplanets_snapshot (snapshotFromJson)
+import stapledons/sim/worlds_catalogue (rowsFromJsonWith)
+import stapledons/sim/worlds_model (StarRow, NotHabitable, systemFrom)
+import stapledons/sim/census (observedIndex, observedFor)
+import stapledons/sim/reach (ReachStar, decodeRegistry)
+import stapledons/sim/lab_source (makeCoreSource, makeReach326Source, coreRadiusLy, ResolvedUniverse)
+import stapledons/sim/lab_strategy (homebody)
+import stapledons/sim/lab_voyage (observeStop, flyVoyageWithParams)
+import pkg/sunholo/worlds/baseline (baseline)
+import pkg/sunholo/worlds/dial (applyDial, luckDex)
+import pkg/sunholo/worlds/history (PlanetState, Sterile)
+import pkg/sunholo/observe/lightcone (seenAt)
+import pkg/sunholo/celestial/kepler (Vec3, norm)
+import std/list (map, flatMap, filter, foldl, length, any)
+import std/option (Option, Some, None, getOrElse)
+import std/result (Ok, Err)
+import std/json (Json, decode, encode, jo, kv, js, jnum, jint, jb, getArray, getString, getNumber)
+import std/math (floatToInt)
+import std/bytes (fromBase64)
+import std/crypto (sha256Hex)
+import std/fs (readFile, readFileBytes)
+import std/io (println, exit)
+
+pure func seenQty(rs: [Observation], q: Quantity) -> bool =
+  any(\o. o.detected && o.quantity == q, rs)
+
+type SolCounts = {
+  planetsPopulated: int,
+  planetsInSystem: int,
+  imaged: int,
+  transit: int,
+  oxygenAll: int,
+  oxygenFp: int,
+  redEdgeAll: int,
+  redEdgeFp: int,
+  leakage: int,
+  worldsWithBioOrLeak: int,
+  totalRecords: int
+}
+
+pure func zeroSolCounts() -> SolCounts = {
+  planetsPopulated: 0, planetsInSystem: 0, imaged: 0, transit: 0,
+  oxygenAll: 0, oxygenFp: 0, redEdgeAll: 0, redEdgeFp: 0,
+  leakage: 0, worldsWithBioOrLeak: 0, totalRecords: 0
+}
+
+pure func one(b: bool) -> int = if b then 1 else 0
+
+pure func tallyTarget(suite: Suite, obs: Vec3, acc: SolCounts, t: Target) -> SolCounts {
+  let d = norm(t.pos);
+  if d < inSystemLy() then { acc | planetsInSystem: acc.planetsInSystem + 1 }
+  else {
+    let rs = observeTarget(suite, suite.stopLookS, t, obs, 0.0);
+    let e = emissionAt(t, seenAt(0.0, obs, t.pos));
+    let ox = seenQty(rs, QOxygen) || seenQty(rs, QOxygenMethane);
+    let re = seenQty(rs, QRedEdge);
+    let lk = seenQty(rs, QLeakage);
+    let im = any(\o. o.quantity == QPlanet && o.method == DirectImaging, rs);
+    let tr = any(\o. o.quantity == QPlanet && o.method == Transit, rs);
+    {
+      planetsPopulated: acc.planetsPopulated + 1,
+      planetsInSystem: acc.planetsInSystem,
+      imaged: acc.imaged + one(im),
+      transit: acc.transit + one(tr),
+      oxygenAll: acc.oxygenAll + one(ox),
+      oxygenFp: acc.oxygenFp + one(ox && e.state == Sterile),
+      redEdgeAll: acc.redEdgeAll + one(re),
+      redEdgeFp: acc.redEdgeFp + one(re && e.state == Sterile),
+      leakage: acc.leakage + one(lk),
+      worldsWithBioOrLeak: acc.worldsWithBioOrLeak + one(ox || re || lk),
+      totalRecords: acc.totalRecords + length(rs)
+    }
+  }
+}
+
+-- UL0b entry 1: Sol's first look over the 5,685-system registry (agrees with evidence_probe).
+export func solLook(a: { registry: string, planets: string, seed: int, preset: string }) -> () ! {FS, IO} =
+  match snapshotFromJson(readFile(a.planets)) {
+    None => { println("lab-probe-detect: FAIL malformed planets JSON"); exit(1) },
+    Some(snapshot) => {
+      let known = snapshot.planets;
+      let rows = rowsFromJsonWith(readFile(a.registry), known);
+      let idx = observedIndex(known);
+      let ps = presetOf(a.preset);
+      let suite = shipSuite();
+      let obs = { x: 0.0, y: 0.0, z: 0.0 };
+      let counts = foldl(\acc row. {
+        let sys = systemFrom(a.seed, ps.dial, row, observedFor(idx, row.id));
+        foldl(\a2 p. tallyTarget(suite, obs, a2, targetOf(a.seed, row, p)), acc, sys.planets)
+      }, zeroSolCounts(), rows);
+      println(encode(jo([
+        kv("probe", js("sol_look")),
+        kv("seed", jint(a.seed)),
+        kv("preset", js(ps.id)),
+        kv("systems", jint(length(rows))),
+        kv("planets_populated", jint(counts.planetsPopulated)),
+        kv("planets_in_system", jint(counts.planetsInSystem)),
+        kv("planets_imaged", jint(counts.imaged)),
+        kv("planets_transit", jint(counts.transit)),
+        kv("oxygen_all", jint(counts.oxygenAll)),
+        kv("oxygen_fp", jint(counts.oxygenFp)),
+        kv("red_edge_all", jint(counts.redEdgeAll)),
+        kv("red_edge_fp", jint(counts.redEdgeFp)),
+        kv("leakage", jint(counts.leakage)),
+        kv("worlds_with_bio_or_leakage", jint(counts.worldsWithBioOrLeak)),
+        kv("total_records", jint(counts.totalRecords))
+      ])))
+    }
+  }
+
+-- UL0b entry 2: 8-stop relativistic voyage inside 81.5 ly over the real 5,685-system registry.
+export func voyage8(a: { registry: string, planets: string, seed: int, preset: string }) -> () ! {FS, IO} =
+  match snapshotFromJson(readFile(a.planets)) {
+    None => { println("lab-probe-detect: FAIL malformed planets JSON"); exit(1) },
+    Some(snapshot) => {
+      let known = snapshot.planets;
+      let rows = rowsFromJsonWith(readFile(a.registry), known);
+      let ps = presetOf(a.preset);
+      let p = applyDial(baseline(), ps.dial);
+      let univ = { params: p, dial: Some(ps.dial), drawIndex: 0, luckDexOverMedian: luckDex(baseline(), ps.dial) };
+      let src = makeCoreSource(rows, known, None);
+      let hb = homebody();
+      let strat = { hb | rangeLy: coreRadiusLy(), stayYr: 2.0 };
+      let res = flyVoyageWithParams(shipSuite(), src, a.seed, ps.id, univ, strat, false, 8);
+      println(encode(jo([
+        kv("probe", js("voyage8_core")),
+        kv("seed", jint(a.seed)),
+        kv("preset", js(ps.id)),
+        kv("systems", jint(length(rows))),
+        kv("arrivals", jint(res.arrivals)),
+        kv("returned_home", jb(res.returnedHome)),
+        kv("bio_detected_true", jint(res.bioDetectedTrue)),
+        kv("bio_detected_false", jint(res.bioDetectedFalse)),
+        kv("signals_detected", jint(res.signalsDetected)),
+        kv("living_contacts", jint(res.livingContacts)),
+        kv("late_contacts", jint(res.lateContacts)),
+        kv("biospheres_visited", jint(res.biospheresVisited)),
+        kv("ship_years", jnum(res.shipYears)),
+        kv("earth_years", jnum(res.earthYears)),
+        kv("max_reach_ly", jnum(res.maxReachLy))
+      ])))
+    }
+  }
+
+pure func parseNavStars(text: string) -> [ReachStar] =
+  match decode(text) {
+    Err(_) => [],
+    Ok(j) => match getArray(j, "stars") {
+      None => [],
+      Some(xs) => flatMap(\x.
+        match (getString(x, "id"), getNumber(x, "x"), getNumber(x, "y"), getNumber(x, "z"), getNumber(x, "vmag"), getNumber(x, "teff")) {
+          (Some(id), Some(px), Some(py), Some(pz), Some(v), Some(t)) =>
+            [{ id: id, pos: { x: px, y: py, z: pz }, v: v, teff: t, flags: floatToInt(getOrElse(getNumber(x, "flags"), 32.0)) }],
+          _ => []
+        }, xs)
+    }
+  }
+
+-- Real-data 326 ly Gaia Reach agreement check (`make lab-agree` real-registry leg).
+export func realAgree(a: { registry: string, planets: string, reachBin: string, reachJson: string, seed: int, preset: string }) -> () ! {FS, IO} =
+  match snapshotFromJson(readFile(a.planets)) {
+    None => { println("lab-agree: FAIL malformed planets JSON"); exit(1) },
+    Some(snapshot) => {
+      let binRes = match readFileBytes(a.reachBin) {
+        Err(e) => Err("read ${a.reachBin}: ${e}"),
+        Ok(b64) => match fromBase64(b64) { Some(b) => Ok(b), None => Err("invalid base64 from ${a.reachBin}") }
+      };
+      let sidecar = readFile(a.reachJson);
+      match binRes {
+        Err(msg) => { println("lab-agree: FAIL ${msg}"); exit(1) },
+        Ok(bin) => match decodeRegistry(bin, sidecar) {
+        Err(msg) => { println("lab-agree: FAIL ${msg}"); exit(1) },
+        Ok(reg) => {
+          let navStars = parseNavStars(readFile(a.registry));
+          let src = makeReach326Source(reg, navStars, snapshot.planets, None);
+          let ps = presetOf(a.preset);
+          let p = applyDial(baseline(), ps.dial);
+          let suite = shipSuite();
+          let stops = [({ x: 0.0, y: 0.0, z: 0.0 }, 0.0), ({ x: 120.0, y: 0.0, z: 0.0 }, 135.0)];
+          let checks = map(\st. match st {
+            (pos, t) => {
+              let scan = observeStop(suite, src, a.seed, p, Some(ps.dial), pos, t, 0.0, []);
+              let direct = observeAtStop(suite, suite.stopLookS, scan.targets, pos, t);
+              let lb = ledgerText(scan.records);
+              let db = ledgerText(direct);
+              (lb == db, length(scan.targets), length(scan.records), sha256Hex(lb))
+            }
+          }, stops);
+          let allOk = foldl(\ok c. match c { (b, _, _, _) => ok && b }, true, checks);
+          let totalTargets = foldl(\s c. match c { (_, nt, _, _) => s + nt }, 0, checks);
+          let totalRecords = foldl(\s c. match c { (_, _, nr, _) => s + nr }, 0, checks);
+          let digest = sha256Hex(foldl(\s c. match c { (_, _, _, h) => "${s}${h}" }, "", checks));
+          println(encode(jo([
+            kv("agree", jb(allOk)),
+            kv("used_reach_326", jb(true)),
+            kv("reach_stars", jint(reg.count)),
+            kv("stops_checked", jint(length(stops))),
+            kv("targets_total", jint(totalTargets)),
+            kv("records_total", jint(totalRecords)),
+            kv("ledger_digest", js(digest))
+          ])));
+          if allOk then () else exit(1)
+        }
+        }
+      }
+    }
+  }

@@ -21,9 +21,22 @@ const TIMEOUT_MS := 45000
 var question := ""
 var answer := ""
 var state := "idle" # idle | waiting | answered | offline | damaged
+var presence_state := "listening" # listening | answering | unsure | failing | the_spire
+var integrity := 100
+var confidence := 85
 var req := "" # the sim's request id for the open question, once its ai_request event arrives
 var asked := 0
 var asked_at_ms := 0
+
+
+## Update the Spire Presence state from the current Archive integrity, confidence, ask state and topic.
+func update_presence(integrity_val := -1, confidence_val := -1) -> String:
+	if integrity_val >= 0:
+		integrity = clampi(integrity_val, 0, 100)
+	if confidence_val >= 0:
+		confidence = clampi(confidence_val, 0, 100)
+	presence_state = ArchivePresenceView.derive_state(integrity, confidence, state, question + " " + answer)
+	return presence_state
 
 
 ## The sensor feed, from the sim's world (and the ship's own name for where it is).
@@ -83,14 +96,17 @@ func ask(q: String, relay: AiRelay, world: Dictionary, where := "") -> bool:
 	if relay == null or not relay.enabled or relay.mode in ["off", "replay"] or relay.route_for("text") == "":
 		state = "offline"
 		answer = OFFLINE
+		update_presence()
 		return true
 	if not relay.open("text", "archive", ENTITY, open_fields(q, world, where)):
 		state = "offline"
 		answer = OFFLINE
+		update_presence()
 		return true
 	state = "waiting"
 	answer = THINKING
 	asked_at_ms = Time.get_ticks_msec()
+	update_presence()
 	return true
 
 
@@ -102,6 +118,7 @@ func check_timeout(now_ms := -1) -> bool:
 		return false
 	state = "damaged"
 	answer = DAMAGED
+	update_presence()
 	return true
 
 
@@ -110,6 +127,7 @@ func abandon() -> void:
 	if state == "waiting":
 		state = "damaged"
 		answer = DAMAGED
+		update_presence()
 
 
 ## The sim's events for one step: the request id, then its answer or its fallback.
@@ -124,6 +142,7 @@ func on_events(events: Array, refused: Array = [], relay_intents: Array = [], re
 					and not (relay_intents[k].get("context") is Dictionary and relay_intents[k].context.has("narration")):
 				state = "damaged"
 				answer = DAMAGED
+				update_presence()
 				return
 	for e in events:
 		if not e is Dictionary:
@@ -135,9 +154,11 @@ func on_events(events: Array, refused: Array = [], relay_intents: Array = [], re
 		elif k == "ai_accepted" and str(e.get("req", "")) == req and not req.is_empty() and e.get("kind") == "text":
 			answer = unmarked(str(e.get("text", "")))
 			state = "answered"
+			update_presence()
 		elif k == "ai_fallback" and str(e.get("req", "")) == req and not req.is_empty():
 			answer = DAMAGED
 			state = "damaged"
+			update_presence()
 
 
 ## The display text without its emotion markers ("{curious} The hull ..." -> "The hull ...").

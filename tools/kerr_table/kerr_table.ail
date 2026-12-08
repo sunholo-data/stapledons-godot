@@ -428,3 +428,16 @@ export pure func accuracySummary(label: string, a: RowAccuracy) -> string =
     concat(["edge_err=", floatToStr(a.edgeBendErr)]),
     concat(["antipode_err=", floatToStr(a.antipodeBendErr)])
   ])
+
+-- Canonical equatorial GPU preset grid parameters (R2-KERR K1.5/K1.6).
+export pure func presetSpins() -> [float] = [0.0, 0.5, 0.9, 0.998]
+export pure func presetRadiiRs() -> [float] = [10.0, 5.0, 3.0]
+
+-- Pack one row's boundary/slope metadata into the 4-float GPU RGBA32F texel order:
+-- (psiB.hi, psiB.lo, aBend, aTwist).
+export pure func boundaryTexel(row: KerrRow) -> [float] =
+  [row.psiB.hi, row.psiB.lo, row.aBend, row.aTwist]
+
+-- Encode a row's GPU boundary texel as 16 bytes of little-endian IEEE-754 float32.
+export pure func encodeBoundaryTexelF32(row: KerrRow) -> bytes =
+  encodeF32LE(boundaryTexel(row))

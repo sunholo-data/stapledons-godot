@@ -19,6 +19,9 @@ extends VBoxContainer
 
 signal intents(list: Array)
 signal title_changed(text: String)
+signal stay_requested(mode: String, days: int)
+signal archive_terminal_requested()
+signal archive_dispute_resolved(choice: String, outcome: Dictionary)
 
 const TITLE_BOARD := "Crew console · the crew and their work"
 const TITLE_CALL := "Crew console · on the internal videocom"
@@ -36,6 +39,12 @@ var active_view := "roster"  ## "roster" | "population" (R2-CREW-POP society tab
 var archive_trusted := false ## D-73 OQ5: numeric unrest metrics appear only when the Archive is trusted
 var population_override: Dictionary = {}
 var population_panel: CrewPopulationPanel = null
+var at_stop := true          ## R2-CREW-WORK W2: "Stay a while" is available when parked at a stop
+var archive_state: Dictionary = {} ## R2-ARCHIVE-NPC A2: Archive integrity, confidence, trust & dispute state
+var archive_card: ArchiveCrewCard = null
+var work_effects_override: Dictionary = {} ## R2-CREW-WORK W4: explicit readout override (else derived from crew)
+var completed_work_log: Array = []
+var last_stay_summary := ""
 var opened_by := ""          ## "select" or "incoming"
 var armed := ""              ## the decision awaiting its confirming press
 var sending: Dictionary = {} ## member id -> true while an intent about them is queued
@@ -49,6 +58,7 @@ var focus_action := ""       ## V6: the focused control's action (the console ke
 static var _serial := 0      ## ids count across every console in the process (a reused id is refused)
 var _states: Dictionary = {}
 var _title := ""
+var _pending_arch_armed := ""
 
 
 func _init() -> void:
@@ -178,6 +188,148 @@ func set_archive_trusted(trusted: bool) -> void:
 		_build()
 
 
+## R2-ARCHIVE-NPC A2: update the Special Archive Card state (integrity, confidence, crew trust, dispute hold).
+func set_archive_state(st: Dictionary) -> void:
+	archive_state = st.duplicate(true)
+	if not crew.is_empty():
+		_build()
+
+
+## R2-CREW-WORK W4: override or merge ship-system consequence readouts on the Crew Console.
+func set_work_effects(eff: Dictionary) -> void:
+	work_effects_override = eff.duplicate(true)
+	if not crew.is_empty():
+		_build()
+
+
+## R2-CREW-WORK W2: toggle parked-at-stop availability of the "Stay a while" controls.
+func set_at_stop(parked: bool) -> void:
+	at_stop = parked
+	if armed.begins_with("stay:") and not at_stop:
+		armed = ""
+	if not crew.is_empty():
+		_build()
+
+
+## R2-CREW-WORK W4: record a completed job recipe and immediately update ship-system consequences
+## (and Archive memory integrity when an `archive_integrity_pass` / `work_analyst` finishes).
+func apply_completed_work(recipe: String) -> Dictionary:
+	completed_work_log.append(recipe)
+	var eff := current_work_effects()
+	if work_system_of(recipe) == "archive_integrity_pass":
+		var st := _resolved_archive_state()
+		st["integrity"] = clampi(int(st.get("integrity", 86)) + 12, 0, 100)
+		archive_state = st
+	if not crew.is_empty():
+		_build()
+	return eff
+
+
+## Pure W4 ship-system readout calculation mirroring sim/crew_work_effects.ail.
+static func work_system_of(recipe: String) -> String:
+	if recipe in ["navigation_prep", "work_pilot", "course_check"]:
+		return "navigation_prep"
+	if recipe in ["drive_seal", "work_engineer", "heat_watch"]:
+		return "drive_seal"
+	if recipe in ["comms_calibration", "work_medic", "record_messages"]:
+		return "comms_calibration"
+	if recipe in ["archive_integrity_pass", "work_analyst"]:
+		return "archive_integrity_pass"
+	return "general"
+
+
+static func compute_work_effects(crew_section: Dictionary, extra_completed: Array = [], days_elapsed := -1) -> Dictionary:
+	var recipes: Array = []
+	for m in crew_section.get("members", []):
+		if m is Dictionary and m.get("done") is Dictionary:
+			var r := str((m["done"] as Dictionary).get("recipe", ""))
+			if r != "":
+				recipes.append(r)
+	for r in extra_completed:
+		recipes.append(str(r))
+	var nav_n := 0
+	var drv_n := 0
+	var com_n := 0
+	var arc_n := 0
+	for r in recipes:
+		match work_system_of(str(r)):
+			"navigation_prep": nav_n += 1
+			"drive_seal": drv_n += 1
+			"comms_calibration": com_n += 1
+			"archive_integrity_pass": arc_n += 1
+	var elapsed := int(crew_section.get("turn", 0)) if days_elapsed < 0 else days_elapsed
+	var decay := maxi(0, elapsed / 15)
+	var course := clampi(50 + nav_n * 30 - decay, 0, 100)
+	var drive := clampi(50 + drv_n * 30 - decay, 0, 100)
+	var comms := clampi(50 + com_n * 30 - decay, 0, 100)
+	var archive_score := clampi(50 + arc_n * 30, 0, 100)
+	var corr_pct := 0.0 if course >= 80 else (5.0 * float(80 - course) / 80.0)
+	var heat_mult := 0.80 if drive >= 80 else (1.0 - (float(drive - 50) / 30.0) * 0.20 if drive >= 50 else 1.0 + (float(50 - drive) / 50.0) * 0.50)
+	var headroom_pct := 20 if drive >= 80 else (((drive - 50) * 20) / 30 if drive >= 50 else -(((50 - drive) * 50) / 50))
+	var link_margin_pct := 25 if comms >= 80 else (((comms - 50) * 25) / 30 if comms >= 50 else -(((50 - comms) * 10) / 50))
+	return {
+		"course": course,
+		"course_word": "plotted" if course >= 80 else ("steady" if course >= 50 else ("drifting" if course >= 25 else "unplotted")),
+		"leg_correction_pct": corr_pct,
+		"drive": drive,
+		"drive_word": "sealed" if drive >= 80 else ("nominal" if drive >= 50 else ("warm" if drive >= 30 else "strained")),
+		"gr_heat_multiplier": heat_mult,
+		"drive_headroom_pct": headroom_pct,
+		"top_speed_allowed": drive >= 30,
+		"comms": comms,
+		"comms_word": "calibrated" if comms >= 80 else ("clear" if comms >= 50 else ("narrow" if comms >= 25 else "uncalibrated")),
+		"link_margin_pct": link_margin_pct,
+		"messages_queued": com_n,
+		"archive_score": archive_score,
+		"archive_word": "intact" if archive_score >= 80 else ("steady" if archive_score >= 55 else ("worn" if archive_score >= 36 else "fading")),
+		"archive_integrity_gain": arc_n * 12,
+		"passes": {
+			"navigation_prep": nav_n,
+			"drive_seal": drv_n,
+			"comms_calibration": com_n,
+			"archive_integrity_pass": arc_n,
+		},
+	}
+
+
+func current_work_effects() -> Dictionary:
+	var eff := compute_work_effects(crew, completed_work_log)
+	for k in work_effects_override:
+		eff[k] = work_effects_override[k]
+	return eff
+
+
+func working_remaining_days() -> int:
+	var turn := int(crew.get("turn", 0))
+	var rem := 0
+	for m in crew.get("members", []):
+		if not m is Dictionary:
+			continue
+		var w = m.get("work")
+		if w is Dictionary and str(w.get("status", "")) == "working":
+			rem = maxi(rem, maxi(0, int(w.get("due", turn)) - turn))
+	return mini(rem, 30)
+
+
+func stay_span_days(mode: String) -> int:
+	match mode:
+		"one_day": return 1
+		"one_week": return 7
+		"until_done": return working_remaining_days()
+	return 0
+
+
+func has_open_hold() -> bool:
+	if not crew.get("holds", []).is_empty():
+		return true
+	var st := _resolved_archive_state()
+	return st.get("dispute") is Dictionary and not (st["dispute"] as Dictionary).is_empty()
+
+
+func _resolved_archive_state() -> Dictionary:
+	return ArchiveCrewCard.normalized_state(archive_state, crew)
+
+
 ## The captain's press. Navigation (call, end_call, how, quick) never emits; every decision arms on
 ## the first press and is sent on the second. A member whose intent is still on its way takes none.
 func press(action: String) -> Array:
@@ -195,6 +347,14 @@ func press(action: String) -> Array:
 				show_population_view()
 			else:
 				show_roster_view()
+			return []
+		"archive":
+			var sub_a := action.get_slice(":", 1)
+			if sub_a == "ask":
+				archive_terminal_requested.emit()
+				return []
+			if sub_a == "dispute" and archive_card != null:
+				return archive_card.press_dispute(action.get_slice(":", 2))
 			return []
 		"how":
 			how[action.get_slice(":", 1)] = action.get_slice(":", 2)
@@ -234,6 +394,11 @@ func press(action: String) -> Array:
 		sending[who] = true
 		notices.erase(who)
 		said[who] = captain_words(action)
+	if kind == "stay":
+		var mode := action.get_slice(":", 1)
+		var days := stay_span_days(mode)
+		last_stay_summary = "Stayed %s day%s at rest; ship and home clocks moved together." % [CrewPage.words(days), "" if days == 1 else "s"]
+		stay_requested.emit(mode, days)
 	intents.emit(list)
 	_build()
 	return list
@@ -290,6 +455,12 @@ func intents_for(action: String) -> Array:
 			return reply_intents(parts[1], parts[2])
 		"standdown": # V8 (crew_core 0.6): let them rest, or ask them to carry on
 			return [SimBridge.crew_intent("crew_stand_down", {"command": "resolve_stand_down", "id": parts[1], "release": parts[2] == "true"})]
+		"stay": # R2-CREW-WORK W2: confirmed stay-a-while at a stop (halted immediately on any crew hold)
+			var mode := parts[1]
+			var days := stay_span_days(mode)
+			if not at_stop or has_open_hold() or days <= 0:
+				return []
+			return [{"k": "stay_a_while", "mode": mode, "days": days}]
 	return []
 
 
@@ -350,6 +521,31 @@ func _client() -> Dictionary:
 	return {"sending": sending, "how": how}
 
 
+func _stay_view_fields() -> Dictionary:
+	var note := "Ship and home clocks advance together at rest; any crew hold halts the wait."
+	if has_open_hold():
+		note = "Crew hold open; resolve it before staying at this stop."
+	elif last_stay_summary != "":
+		note = last_stay_summary
+	return {
+		"heading": "Stay a while:",
+		"note": note,
+	}
+
+
+func _work_effects_view_fields() -> Dictionary:
+	var eff := current_work_effects()
+	var arch_st := _resolved_archive_state()
+	var arch_word := ArchiveCrewCard.integrity_word(int(arch_st["integrity"])).to_lower()
+	return {
+		"heading": "Ship systems:",
+		"course": "Course: " + str(eff["course_word"]),
+		"drive": "Drive: " + str(eff["drive_word"]),
+		"comms": "Link: " + str(eff["comms_word"]),
+		"archive": "Archive: " + arch_word,
+	}
+
+
 ## The view every binding reads: the sim's crew section, and the client's own call state.
 func view() -> Dictionary:
 	var send := {}
@@ -359,7 +555,14 @@ func view() -> Dictionary:
 	for m in crew.get("members", []):
 		if m is Dictionary:
 			howv[str(m["id"])] = CrewConsoleModel.how_of(crew, str(m["id"]), _client())
-	return {"crew": crew, "client": {"crew": {"call": call_id, "sending": send, "how": howv, "notice": notices.duplicate(), "said": said.duplicate(), "ai_text": ai_text.duplicate(), "empty": ""}}}
+	var arch_armed := archive_card.armed_choice if archive_card != null else ""
+	return {"crew": crew, "client": {"crew": {
+		"call": call_id, "sending": send, "how": howv, "notice": notices.duplicate(),
+		"said": said.duplicate(), "ai_text": ai_text.duplicate(), "empty": "",
+		"archive": ArchiveCrewCard.view_fields(_resolved_archive_state(), arch_armed),
+		"stay": _stay_view_fields(),
+		"work_effects": _work_effects_view_fields(),
+	}}}
 
 
 func _bind(field: String, fmt: String, px: int, color: Color) -> DisplayBinding:
@@ -403,10 +606,13 @@ func _inline(l: Label) -> Label:
 # ------------------------------------------------------------------ building
 
 func _build() -> void:
+	var prev_arch_armed := archive_card.armed_choice if archive_card != null else ""
 	for c in get_children():
 		remove_child(c)
 		c.queue_free()
 	population_panel = null
+	archive_card = null
+	_pending_arch_armed = prev_arch_armed
 	var t := title()
 	if t != _title:
 		_title = t
@@ -536,6 +742,13 @@ func _icon(kind: String, color: Color, px: float, tip := "") -> CrewChip.ChipIco
 
 ## A press while a control is disabled sends nothing (the model's `enabled`, eval D2).
 func _enabled(action: String) -> bool:
+	if action.begins_with("stay:"):
+		if not at_stop or has_open_hold():
+			return false
+		var mode := action.get_slice(":", 1)
+		if mode == "until_done":
+			return working_remaining_days() > 0
+		return mode in ["one_day", "one_week"]
 	var who := actor_of(action)
 	var m := CrewConsoleModel.member(crew, who if who != "" else call_id)
 	if m.is_empty():
@@ -716,6 +929,8 @@ func _face_chip(oid: String) -> Control:
 
 func _board() -> void:
 	add_child(_strip())
+	add_child(_archive_card_widget())
+	add_child(_work_and_stay_bar())
 	var rows := VBoxContainer.new()
 	rows.name = "Roster"
 	rows.add_theme_constant_override("separation", 4)
@@ -746,6 +961,92 @@ func _board() -> void:
 	else:
 		lg.add_child(_inline(_copy("legend", 12, CrewPalette.DIM)))
 	add_child(lg)
+
+
+## R2-ARCHIVE-NPC A2: Special Archive Card pinned at the top of the Crew Console roster.
+func _archive_card_widget() -> Control:
+	archive_card = ArchiveCrewCard.new()
+	archive_card.compact = true
+	archive_card.armed_choice = _pending_arch_armed
+	archive_card.ask_archive_requested.connect(func() -> void: archive_terminal_requested.emit())
+	archive_card.dispute_resolved.connect(func(choice: String, outcome: Dictionary) -> void:
+		archive_state = outcome["state"]
+		archive_dispute_resolved.emit(choice, outcome)
+		_build())
+	archive_card.intents.connect(func(list: Array) -> void: intents.emit(list))
+	archive_card.show_archive(_resolved_archive_state(), crew, view())
+	return archive_card
+
+
+## R2-CREW-WORK W2 ("Stay a while") + W4 (ship-system consequences) board bar.
+## Every label is a DisplayBinding with font_size >= 12 and zero digits (V7 + D-21).
+func _work_and_stay_bar() -> Control:
+	var box := PanelContainer.new()
+	box.name = "WorkStayBar"
+	box.add_theme_stylebox_override("panel", _panel(CrewPalette.ROW, CrewPalette.EDGE, 1, 6, 8.0))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	box.add_child(col)
+
+	var eff := current_work_effects()
+	var sys_row := HFlowContainer.new()
+	sys_row.name = "WorkEffectsBar"
+	sys_row.add_theme_constant_override("h_separation", 12)
+	sys_row.add_theme_constant_override("v_separation", 2)
+	sys_row.add_child(_inline(_bind("client.crew.work_effects.heading", "%s", 12, CrewPalette.DIM)))
+
+	var c_lbl := _inline(_bind("client.crew.work_effects.course", "%s", 12, CrewPalette.color_of("working") if int(eff["course"]) >= 80 else CrewPalette.TEXT))
+	c_lbl.name = "Effect_course"
+	c_lbl.tooltip_text = "Navigation prep: plotted course removes leg correction days."
+	sys_row.add_child(c_lbl)
+
+	var d_lbl := _inline(_bind("client.crew.work_effects.drive", "%s", 12, CrewPalette.color_of("working") if int(eff["drive"]) >= 80 else (CrewPalette.color_of("concern") if int(eff["drive"]) < 50 else CrewPalette.TEXT)))
+	d_lbl.name = "Effect_drive"
+	d_lbl.tooltip_text = "Drive seal: thermal headroom during deep gravity approaches."
+	sys_row.add_child(d_lbl)
+
+	var m_lbl := _inline(_bind("client.crew.work_effects.comms", "%s", 12, CrewPalette.color_of("working") if int(eff["comms"]) >= 80 else CrewPalette.TEXT))
+	m_lbl.name = "Effect_comms"
+	m_lbl.tooltip_text = "Antenna calibration: link window margin and queued messages home."
+	sys_row.add_child(m_lbl)
+
+	var a_lbl := _inline(_bind("client.crew.work_effects.archive", "%s", 12, CrewPalette.color_of("working") if int(_resolved_archive_state()["integrity"]) >= 80 else CrewPalette.TEXT))
+	a_lbl.name = "Effect_archive"
+	a_lbl.tooltip_text = "Archive integrity pass: restores memory health and lowers misremembering."
+	sys_row.add_child(a_lbl)
+	col.add_child(sys_row)
+
+	if at_stop:
+		var stay_row := HFlowContainer.new()
+		stay_row.name = "StayWhileBar"
+		stay_row.add_theme_constant_override("h_separation", 8)
+		stay_row.add_theme_constant_override("v_separation", 4)
+		stay_row.add_child(_inline(_bind("client.crew.stay.heading", "%s", 12, CrewPalette.DIM)))
+
+		var held := has_open_hold()
+		var rem_days := working_remaining_days()
+		var specs := [
+			["one_day", "One day", "Confirm: Stay one day", not held, "Advance one ship day and one home day at rest."],
+			["one_week", "One week", "Confirm: Stay one week", not held, "Advance one ship week and one home week at rest."],
+			["until_done", "Until current work finishes", "Confirm: Stay until work finishes", (not held) and rem_days > 0,
+				"Advance at rest until current crew work completes; halts on any hold." if rem_days > 0 else "No crew work is currently under way."],
+		]
+		for sp in specs:
+			var mode: String = sp[0]
+			var act := "stay:" + mode
+			var b := _button("Stay_" + mode, str(sp[1]), act, false, mode == "until_done" and bool(sp[3]))
+			if armed == act:
+				b.text = str(sp[2])
+			b.disabled = not bool(sp[3])
+			b.tooltip_text = str(sp[4])
+			b.add_theme_font_size_override("font_size", 12)
+			stay_row.add_child(b)
+
+		var note := _bind("client.crew.stay.note", "%s", 12, CrewPalette.color_of("held") if held else CrewPalette.DIM)
+		note.name = "StayNote"
+		stay_row.add_child(note)
+		col.add_child(stay_row)
+	return box
 
 
 ## The header strip: the ship default and auto-run (both global, both confirmed), and the ship's
