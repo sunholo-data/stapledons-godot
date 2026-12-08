@@ -1,0 +1,651 @@
+module stapledons/sim/strategy_decisions
+
+-- Wave 5 Track 3: High-Stakes Strategic Decisions & Relativistic Burn-Profile Trade-Offs.
+-- Pure AILANG module: no effects, passes --strict-bytecode, VM == interpreter bit-identical.
+-- Physics & arrival predictions delegate strictly to sim/core (planView), sim/finder (candidate),
+-- sunholo/relativity, and sunholo/worlds (propagateExact). Never computes 1.0 - beta directly.
+
+import ./core (Params as ShipParams, Plan, PlanView, Target, planView, planIsmOf, isLism, cruisePhiMin, cruisePhiMax, cruisePhiDefault)
+import ./finder (LegCost, Prediction, ExactLaw, NoPrediction, NoReason, BadLightAge, BadTravelTime, Refused, Candidate, candidate)
+import ./data/presets (Preset, presetOf)
+import pkg/sunholo/relativity/kinematics (standardGravity)
+import pkg/sunholo/relativity/journey (planBurnCoastBurn)
+import pkg/sunholo/relativity/medium (accelSI, brakeHoldsAgainstDrag)
+import pkg/sunholo/relativity/optics (Vec3, norm, normalize)
+import pkg/sunholo/worlds/propagate (Belief, PredictionError, InvalidParams, InvalidBelief, InvalidYears, OutsideExactDomain, SeenImpossible)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/list (map)
+import std/math (intToFloat)
+import std/string (concat)
+import std/json (Json, jo, kv, ja, js, jnum, jb, jn, encode)
+
+-- ------------------------------------------------------------ Pure local helpers (v0.56.1 & v1.0.0 safe)
+
+pure func clamp01(x: float) -> float =
+  if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+pure func nonNeg(x: float) -> float =
+  if x < 0.0 then 0.0 else x
+
+pure func clampPhi(p: ShipParams, phi: float) -> float {
+  let lo = cruisePhiMin(p);
+  let hi = cruisePhiMax(p);
+  if phi < lo then lo else if phi > hi then hi else phi
+}
+
+-- Pure indexed lookup avoiding std/list nthOr / nthOr cross-version drift.
+pure func listAt[a](xs: [a], idx: int) -> Option[a] =
+  match xs {
+    [] => None,
+    x :: rest => if idx <= 0 then Some(x) else listAt(rest, idx - 1)
+  }
+
+-- ------------------------------------------------------------ Part A: Relativistic Burn-Profile Dilemma
+
+export type BurnProfileKind = ConserveMass | StandardCruise | RelativisticPush deriving (Eq)
+
+export type BurnProfile = {
+  kind: BurnProfileKind,
+  label: string,
+  cruisePhi: float,
+  cruiseBeta: float,
+  cruiseOneMinusBeta: float,
+  cruiseGamma: float,
+  cost: LegCost,
+  massReserveFraction: float,
+  affordable: bool,
+  arrivalPrediction: Prediction,
+  livingProbAtLastLight: float,
+  livingProbAtArrival: float,
+  techProbAtArrival: float,
+  earthCenturiesLost: float
+}
+
+export pure func burnProfileKindId(k: BurnProfileKind) -> string =
+  match k {
+    ConserveMass => "conserve_mass",
+    StandardCruise => "standard_cruise",
+    RelativisticPush => "relativistic_push"
+  }
+
+export pure func burnProfileLabel(k: BurnProfileKind) -> string =
+  match k {
+    ConserveMass => "Conserve Mass",
+    StandardCruise => "Standard Cruise",
+    RelativisticPush => "Relativistic Push"
+  }
+
+export pure func burnProfilePhi(p: ShipParams, k: BurnProfileKind) -> float {
+  let nom = cruisePhiDefault(p);
+  let raw = match k {
+    ConserveMass => 0.60 * nom,
+    StandardCruise => nom,
+    RelativisticPush => 1.45 * nom
+  };
+  clampPhi(p, raw)
+}
+
+export pure func livingProbOf(b: Belief) -> float =
+  clamp01(b.microbial + b.complex + b.preTech + b.technological + b.transcended)
+
+export pure func techProbOf(b: Belief) -> float =
+  clamp01(b.technological)
+
+pure func buildPlan(p: ShipParams, fromPos: Vec3, targetId: string, targetPos: Vec3, phi: float) -> Plan {
+  let dv = { x: targetPos.x - fromPos.x, y: targetPos.y - fromPos.y, z: targetPos.z - fromPos.z };
+  let d = norm(dv);
+  let h = if d > 0.0 then normalize(dv) else { x: 0.0, y: 0.0, z: 0.0 - 1.0 };
+  let dist = if d > 0.0 then d else 0.001;
+  let tp = planBurnCoastBurn(dist, p.boostG * standardGravity(), phi);
+  let ism = if isLism(p) then Some(planIsmOf(p, fromPos, h, tp)) else None;
+  { id: 0, target: { index: 0, id: targetId, pos: targetPos }, from: fromPos, heading: h, flip: false, trip: tp, nav: None, ism: ism }
+}
+
+pure func driveHoldsForPlan(p: ShipParams, pl: Plan) -> bool =
+  match pl.ism {
+    None => true,
+    Some(pis) => brakeHoldsAgainstDrag(p.mEffKg, accelSI(pl.trip.a), pis.peak.nEff, pl.trip.phiPeak, p.bubbleRadiusM)
+  }
+
+pure func evaluateBurnProfile(
+  p: ShipParams,
+  fromPos: Vec3,
+  targetId: string,
+  targetPos: Vec3,
+  belief: Belief,
+  lightAgeYears: float,
+  preset: Preset,
+  freeMassKg: float,
+  k: BurnProfileKind
+) -> BurnProfile {
+  let phi = burnProfilePhi(p, k);
+  let pl = buildPlan(p, fromPos, targetId, targetPos, phi);
+  let pv = planView(p, pl, 0.0, 0.0);
+  let cand = candidate(belief, preset, lightAgeYears, p, pl);
+  let cost = cand.cost;
+  let massOk = freeMassKg >= cost.massKg && cost.massKg >= 0.0;
+  let affordable = massOk && driveHoldsForPlan(p, pl);
+  let reserveFrac = if freeMassKg <= 0.0 then 0.0 else clamp01((freeMassKg - cost.massKg) / freeMassKg);
+  let livingNow = livingProbOf(belief);
+  let arrivalLiving = match cand.atArrival {
+    ExactLaw(b) => livingProbOf(b),
+    NoPrediction(_) => 0.0
+  };
+  let arrivalTech = match cand.atArrival {
+    ExactLaw(b) => techProbOf(b),
+    NoPrediction(_) => 0.0
+  };
+  {
+    kind: k,
+    label: burnProfileLabel(k),
+    cruisePhi: pv.cruisePhi,
+    cruiseBeta: pv.cruiseBeta,
+    cruiseOneMinusBeta: pv.cruiseOneMinusBeta,
+    cruiseGamma: pv.cruiseGamma,
+    cost: cost,
+    massReserveFraction: reserveFrac,
+    affordable: affordable,
+    arrivalPrediction: cand.atArrival,
+    livingProbAtLastLight: livingNow,
+    livingProbAtArrival: arrivalLiving,
+    techProbAtArrival: arrivalTech,
+    earthCenturiesLost: cost.earthYears / 100.0
+  }
+}
+
+-- Computes all 3 relativistic flight profiles (ConserveMass, StandardCruise, RelativisticPush)
+-- for a destination using core.planView and finder.candidate.
+export pure func burnProfilesForTarget(
+  p: ShipParams,
+  fromPos: Vec3,
+  targetId: string,
+  targetPos: Vec3,
+  belief: Belief,
+  lightAgeYears: float,
+  preset: Preset,
+  freeMassKg: float
+) -> [BurnProfile] = [
+  evaluateBurnProfile(p, fromPos, targetId, targetPos, belief, lightAgeYears, preset, freeMassKg, ConserveMass),
+  evaluateBurnProfile(p, fromPos, targetId, targetPos, belief, lightAgeYears, preset, freeMassKg, StandardCruise),
+  evaluateBurnProfile(p, fromPos, targetId, targetPos, belief, lightAgeYears, preset, freeMassKg, RelativisticPush)
+]
+
+-- Convenience wrapper for a straight-line distance in light-years along -Z from the origin.
+export pure func burnProfilesForDistance(
+  p: ShipParams,
+  targetId: string,
+  distLy: float,
+  belief: Belief,
+  lightAgeYears: float,
+  preset: Preset,
+  freeMassKg: float
+) -> [BurnProfile] =
+  burnProfilesForTarget(p, { x: 0.0, y: 0.0, z: 0.0 }, targetId, { x: 0.0, y: 0.0, z: 0.0 - distLy }, belief, lightAgeYears, preset, freeMassKg)
+
+export pure func pickProfile(profiles: [BurnProfile], idx: int) -> Option[BurnProfile] =
+  listAt(profiles, idx)
+
+-- ------------------------------------------------------------ Part B: Shipboard & Stopover Strategic Dilemmas
+
+export type DilemmaCategory = StopoverStance | ArchiveComputeSlots | GenerationalCrisis deriving (Eq)
+
+export type ArchiveProgram =
+  SignalDecryption
+  | BiosphereOptimization
+  | CohortMediation
+  | DeepSkyAstrometry
+  deriving (Eq)
+
+export type StrategyLedger = {
+  freeMassKg: float,
+  waterReserve: float,
+  gardenYield: float,
+  archiveSlotA: ArchiveProgram,
+  archiveSlotB: ArchiveProgram,
+  archiveTrust: float,
+  archiveDisputeActive: bool,
+  cohortCohesion: float,
+  signalIntel: float,
+  calibrationBonus: float,
+  shipYearsElapsed: float,
+  earthYearsElapsed: float,
+  decisionsMade: int
+}
+
+export type DilemmaEffect = {
+  shipYearsDelta: float,
+  massKgDelta: float,
+  waterDelta: float,
+  gardenDelta: float,
+  archiveTrustDelta: float,
+  cohesionDelta: float,
+  signalIntelDelta: float,
+  calibrationDelta: float,
+  setSlotA: Option[ArchiveProgram],
+  setSlotB: Option[ArchiveProgram],
+  triggerDispute: bool,
+  clearDispute: bool
+}
+
+export type DilemmaOption = {
+  id: string,
+  label: string,
+  summary: string,
+  badges: [string],
+  effect: DilemmaEffect
+}
+
+export type Dilemma = {
+  id: string,
+  category: DilemmaCategory,
+  title: string,
+  brief: string,
+  options: [DilemmaOption]
+}
+
+export pure func defaultLedger() -> StrategyLedger = {
+  freeMassKg: 20000.0,
+  waterReserve: 0.85,
+  gardenYield: 0.80,
+  archiveSlotA: SignalDecryption,
+  archiveSlotB: BiosphereOptimization,
+  archiveTrust: 0.75,
+  archiveDisputeActive: false,
+  cohortCohesion: 0.78,
+  signalIntel: 0.25,
+  calibrationBonus: 0.10,
+  shipYearsElapsed: 0.0,
+  earthYearsElapsed: 0.0,
+  decisionsMade: 0
+}
+
+export pure func categoryId(c: DilemmaCategory) -> string =
+  match c {
+    StopoverStance => "stopover_stance",
+    ArchiveComputeSlots => "archive_compute_slots",
+    GenerationalCrisis => "generational_crisis"
+  }
+
+export pure func archiveProgramId(prog: ArchiveProgram) -> string =
+  match prog {
+    SignalDecryption => "signal_decryption",
+    BiosphereOptimization => "biosphere_optimization",
+    CohortMediation => "cohort_mediation",
+    DeepSkyAstrometry => "deep_sky_astrometry"
+  }
+
+export pure func archiveProgramLabel(prog: ArchiveProgram) -> string =
+  match prog {
+    SignalDecryption => "Signal Decryption",
+    BiosphereOptimization => "Biosphere Stewardship",
+    CohortMediation => "Cohort Mediation",
+    DeepSkyAstrometry => "Deep-Sky Astrometry"
+  }
+
+pure func zeroEffect() -> DilemmaEffect = {
+  shipYearsDelta: 0.0,
+  massKgDelta: 0.0,
+  waterDelta: 0.0,
+  gardenDelta: 0.0,
+  archiveTrustDelta: 0.0,
+  cohesionDelta: 0.0,
+  signalIntelDelta: 0.0,
+  calibrationDelta: 0.0,
+  setSlotA: None,
+  setSlotB: None,
+  triggerDispute: false,
+  clearDispute: false
+}
+
+-- 1. Stopover Triage (at arrival): FlybyScan, OrbitalSurvey30d, DeepHarvest90d.
+export pure func stopoverDilemma(targetName: string) -> Dilemma = {
+  id: "stopover_triage",
+  category: StopoverStance,
+  title: "Stopover Triage",
+  brief: concat(["The drive cools in orbit near ", targetName, ". Commit proper time to harvest mass and calibrate instruments, or preserve momentum for the next leg."]),
+  options: [
+    {
+      id: "flyby_scan",
+      label: "Flyby Scan",
+      summary: "Sweep wide-band telemetry on the approach arc and keep the departure window immediate.",
+      badges: ["+0 d Ship", "+8% Intel", "0 kg Mass"],
+      effect: { zeroEffect() | signalIntelDelta: 0.08 }
+    },
+    {
+      id: "orbital_survey_30d",
+      label: "Orbital Survey (30d)",
+      summary: "Hold station for thirty ship-days to refine spectrometer baselines and cross-check Archive models.",
+      badges: ["+30 d Ship", "+20% Calib", "+20% Intel", "+4% Trust"],
+      effect: { zeroEffect() | shipYearsDelta: 0.082, calibrationDelta: 0.20, signalIntelDelta: 0.20, archiveTrustDelta: 0.04 }
+    },
+    {
+      id: "deep_harvest_90d",
+      label: "Deep Harvest (90d)",
+      summary: "Spend a quarter ship-year skimming icy bodies for reaction mass, water reserves, and crew shore-rest.",
+      badges: ["+90 d Ship", "+1,200 kg Mass", "+18% Water", "+6% Cohesion"],
+      effect: { zeroEffect() | shipYearsDelta: 0.246, massKgDelta: 1200.0, waterDelta: 0.18, gardenDelta: 0.05, cohesionDelta: 0.06 }
+    }
+  ]
+}
+
+-- 2. Two-Slot Archive Compute Allocation + Override Archive Dispute Hold.
+export pure func archiveComputeDilemma() -> Dilemma = {
+  id: "archive_compute_slots",
+  category: ArchiveComputeSlots,
+  title: "Archive Compute Allocation",
+  brief: "The Spire holds two active focus partitions. Assign them by consensus, or override the Archive dispute hold for maximum survey throughput.",
+  options: [
+    {
+      id: "slots_signal_biosphere",
+      label: "Signal + Biosphere",
+      summary: "Pair Signal Decryption with Biosphere Stewardship to raise yield while parsing incoming narrowband frames.",
+      badges: ["Slot A: Signal", "Slot B: Biosphere", "+10% Intel", "+8% Garden", "+3% Trust"],
+      effect: { zeroEffect() | signalIntelDelta: 0.10, gardenDelta: 0.08, archiveTrustDelta: 0.03, setSlotA: Some(SignalDecryption), setSlotB: Some(BiosphereOptimization), clearDispute: true }
+    },
+    {
+      id: "slots_mediation_astrometry",
+      label: "Mediation + Astrometry",
+      summary: "Pair Cohort Mediation with Deep-Sky Astrometry to steady generational rosters and sharpen distant targets.",
+      badges: ["Slot A: Mediation", "Slot B: Astrometry", "+10% Cohesion", "+12% Calib", "+4% Trust"],
+      effect: { zeroEffect() | cohesionDelta: 0.10, calibrationDelta: 0.12, archiveTrustDelta: 0.04, setSlotA: Some(CohortMediation), setSlotB: Some(DeepSkyAstrometry), clearDispute: true }
+    },
+    {
+      id: "override_archive_dispute",
+      label: "Override Archive Hold",
+      summary: "Force Signal Decryption and Deep-Sky Astrometry onto both cores immediately, triggering a formal Archive dispute flag.",
+      badges: ["Slot A: Signal", "Slot B: Astrometry", "+22% Intel", "+18% Calib", "-18% Trust", "Dispute Flag"],
+      effect: { zeroEffect() | signalIntelDelta: 0.22, calibrationDelta: 0.18, archiveTrustDelta: 0.0 - 0.18, setSlotA: Some(SignalDecryption), setSlotB: Some(DeepSkyAstrometry), triggerDispute: true }
+    }
+  ]
+}
+
+-- Direct 2-slot compute allocation helper for arbitrary pairs + optional dispute override.
+export pure func allocateArchiveSlots(
+  ledger: StrategyLedger,
+  slotA: ArchiveProgram,
+  slotB: ArchiveProgram,
+  overrideDispute: bool
+) -> StrategyLedger {
+  let finalA = if overrideDispute then SignalDecryption else slotA;
+  let finalB = if overrideDispute then DeepSkyAstrometry else slotB;
+  let trustDelta = if overrideDispute then 0.0 - 0.18 else 0.02;
+  let intelBonus = if finalA == SignalDecryption || finalB == SignalDecryption then (if overrideDispute then 0.22 else 0.08) else 0.0;
+  let gardenBonus = if finalA == BiosphereOptimization || finalB == BiosphereOptimization then 0.06 else 0.0;
+  let cohesionBonus = if finalA == CohortMediation || finalB == CohortMediation then 0.08 else 0.0;
+  let calibBonus = if finalA == DeepSkyAstrometry || finalB == DeepSkyAstrometry then (if overrideDispute then 0.18 else 0.10) else 0.0;
+  {
+    ledger |
+    archiveSlotA: finalA,
+    archiveSlotB: finalB,
+    archiveTrust: clamp01(ledger.archiveTrust + trustDelta),
+    archiveDisputeActive: if overrideDispute then true else ledger.archiveDisputeActive,
+    signalIntel: clamp01(ledger.signalIntel + intelBonus),
+    gardenYield: clamp01(ledger.gardenYield + gardenBonus),
+    cohortCohesion: clamp01(ledger.cohortCohesion + cohesionBonus),
+    calibrationBonus: clamp01(ledger.calibrationBonus + calibBonus),
+    decisionsMade: ledger.decisionsMade + 1
+  }
+}
+
+-- 3. Mid-Voyage Strategic Crises (3 authored crises + deterministic trigger evaluator).
+export pure func ismShieldingCrisis() -> Dilemma = {
+  id: "crisis_ism_shielding",
+  category: GenerationalCrisis,
+  title: "ISM Dust Shielding Rationing",
+  brief: "Free reaction mass has dropped below reserve margins. Shave forward dust-shielding mass, drop cruise rapidity, or burn into reserves to hold schedule.",
+  options: [
+    {
+      id: "ration_shielding",
+      label: "Ration Shielding Mass",
+      summary: "Reclaim 900 kg from secondary shielding baffles, accepting tighter radiation watches for the crew.",
+      badges: ["+900 kg Mass", "+15 d Ship", "-8% Cohesion", "-5% Trust"],
+      effect: { zeroEffect() | massKgDelta: 900.0, shipYearsDelta: 0.041, cohesionDelta: 0.0 - 0.08, archiveTrustDelta: 0.0 - 0.05 }
+    },
+    {
+      id: "throttle_cruise",
+      label: "Drop Cruise Rapidity",
+      summary: "Ease drag load along the dust cloud, saving 450 kg at the cost of four months of proper time.",
+      badges: ["+450 kg Mass", "+128 d Ship", "+4% Cohesion", "+3% Trust"],
+      effect: { zeroEffect() | massKgDelta: 450.0, shipYearsDelta: 0.35, cohesionDelta: 0.04, archiveTrustDelta: 0.03 }
+    },
+    {
+      id: "hold_push_burn",
+      label: "Hold Relativistic Push",
+      summary: "Draw 650 kg from reserves to maintain full shielding and cruise speed through the cloud.",
+      badges: ["-650 kg Mass", "+6% Intel", "+4% Calib", "-4% Water"],
+      effect: { zeroEffect() | massKgDelta: 0.0 - 650.0, signalIntelDelta: 0.06, calibrationDelta: 0.04, waterDelta: 0.0 - 0.04 }
+    }
+  ]
+}
+
+export pure func earthGriefCrisis() -> Dilemma = {
+  id: "crisis_earth_grief",
+  category: GenerationalCrisis,
+  title: "Earth-Link Cultural Grief",
+  brief: "Centuries have slipped past in the home feed. Crew cohorts report acute deep-time grief as familiar languages and lineages vanish from Earth telemetry.",
+  options: [
+    {
+      id: "grief_sabbatical",
+      label: "Cultural Grief Sabbatical",
+      summary: "Pause non-essential survey shifts for thirty ship-days of commons remembrance and cohort counseling.",
+      badges: ["+30 d Ship", "+14% Cohesion", "+5% Trust", "-4% Calib"],
+      effect: { zeroEffect() | shipYearsDelta: 0.082, cohesionDelta: 0.14, archiveTrustDelta: 0.05, calibrationDelta: 0.0 - 0.04 }
+    },
+    {
+      id: "memorial_split_watch",
+      label: "Split Memorial Watch",
+      summary: "Rotate ten ship-days of reduced watches while archiving the latest Earth broadcast stack.",
+      badges: ["+10 d Ship", "+6% Cohesion", "+4% Intel", "+2% Garden"],
+      effect: { zeroEffect() | shipYearsDelta: 0.027, cohesionDelta: 0.06, signalIntelDelta: 0.04, gardenDelta: 0.02 }
+    },
+    {
+      id: "strict_watch_roster",
+      label: "Strict Watch Roster",
+      summary: "Keep every telescope and calibration shift on schedule; cohesion suffers while instrument data climbs.",
+      badges: ["+0 d Ship", "-12% Cohesion", "+10% Calib", "+8% Intel"],
+      effect: { zeroEffect() | cohesionDelta: 0.0 - 0.12, calibrationDelta: 0.10, signalIntelDelta: 0.08 }
+    }
+  ]
+}
+
+export pure func sanctuaryDetourCrisis() -> Dilemma = {
+  id: "crisis_sanctuary_detour",
+  category: GenerationalCrisis,
+  title: "Technosignature Detour vs Sanctuary Pledge",
+  brief: "A faint narrowband carrier flickered off-axis just as a new generation takes watch. Divert toward the signal, or honor the pledge to reach a living sanctuary first.",
+  options: [
+    {
+      id: "detour_technosignature",
+      label: "Detour for Technosignature",
+      summary: "Burn 800 kg to swing toward the faint carrier; high intelligence gain at real cohort strain.",
+      badges: ["-800 kg Mass", "+55 d Ship", "+22% Intel", "+12% Calib", "-10% Cohesion"],
+      effect: { zeroEffect() | massKgDelta: 0.0 - 800.0, shipYearsDelta: 0.15, signalIntelDelta: 0.22, calibrationDelta: 0.12, cohesionDelta: 0.0 - 0.10 }
+    },
+    {
+      id: "honor_sanctuary_pledge",
+      label: "Honor Sanctuary Pledge",
+      summary: "Hold course for the habitable world; cohorts rally around the shared promise and tend the gardens.",
+      badges: ["+12% Cohesion", "+8% Garden", "+5% Trust", "-5% Intel"],
+      effect: { zeroEffect() | cohesionDelta: 0.12, gardenDelta: 0.08, archiveTrustDelta: 0.05, signalIntelDelta: 0.0 - 0.05 }
+    },
+    {
+      id: "deploy_relay_probe",
+      label: "Deploy Relay & Hold Course",
+      summary: "Release a 300 kg passive listener along the off-axis vector while keeping the hull on sanctuary course.",
+      badges: ["-300 kg Mass", "+10% Intel", "+6% Calib", "+4% Cohesion"],
+      effect: { zeroEffect() | massKgDelta: 0.0 - 300.0, signalIntelDelta: 0.10, calibrationDelta: 0.06, cohesionDelta: 0.04 }
+    }
+  ]
+}
+
+-- Deterministic crisis trigger evaluator from low mass, high Earth-century divergence,
+-- or generational turnover / strained cohesion.
+export pure func checkMidVoyageCrisis(ledger: StrategyLedger, earthCenturies: float, crewGenerations: int) -> Option[Dilemma] =
+  if ledger.freeMassKg < 4000.0 then Some(ismShieldingCrisis())
+  else if earthCenturies >= 1.5 then Some(earthGriefCrisis())
+  else if crewGenerations >= 2 || ledger.cohortCohesion < 0.55 then Some(sanctuaryDetourCrisis())
+  else None
+
+pure func findOption(opts: [DilemmaOption], optionId: string) -> Option[DilemmaOption] =
+  match opts {
+    [] => None,
+    o :: rest => if o.id == optionId then Some(o) else findOption(rest, optionId)
+  }
+
+pure func applyEffect(l: StrategyLedger, e: DilemmaEffect) -> StrategyLedger = {
+  freeMassKg: nonNeg(l.freeMassKg + e.massKgDelta),
+  waterReserve: clamp01(l.waterReserve + e.waterDelta),
+  gardenYield: clamp01(l.gardenYield + e.gardenDelta),
+  archiveSlotA: match e.setSlotA { Some(p) => p, None => l.archiveSlotA },
+  archiveSlotB: match e.setSlotB { Some(p) => p, None => l.archiveSlotB },
+  archiveTrust: clamp01(l.archiveTrust + e.archiveTrustDelta),
+  archiveDisputeActive: if e.triggerDispute then true else if e.clearDispute then false else l.archiveDisputeActive,
+  cohortCohesion: clamp01(l.cohortCohesion + e.cohesionDelta),
+  signalIntel: clamp01(l.signalIntel + e.signalIntelDelta),
+  calibrationBonus: clamp01(l.calibrationBonus + e.calibrationDelta),
+  shipYearsElapsed: l.shipYearsElapsed + nonNeg(e.shipYearsDelta),
+  earthYearsElapsed: l.earthYearsElapsed + nonNeg(e.shipYearsDelta),
+  decisionsMade: l.decisionsMade + 1
+}
+
+export pure func applyDilemmaChoice(ledger: StrategyLedger, dilemma: Dilemma, optionId: string) -> Result[StrategyLedger, string] =
+  match findOption(dilemma.options, optionId) {
+    None => Err(concat(["unknown_option:", optionId])),
+    Some(opt) => Ok(applyEffect(ledger, opt.effect))
+  }
+
+export pure func commitBurnProfile(ledger: StrategyLedger, profile: BurnProfile) -> Result[StrategyLedger, string] =
+  if !profile.affordable || ledger.freeMassKg < profile.cost.massKg then Err("unaffordable_burn_profile")
+  else Ok({
+    ledger |
+    freeMassKg: nonNeg(ledger.freeMassKg - profile.cost.massKg),
+    shipYearsElapsed: ledger.shipYearsElapsed + nonNeg(profile.cost.shipYears),
+    earthYearsElapsed: ledger.earthYearsElapsed + nonNeg(profile.cost.earthYears),
+    decisionsMade: ledger.decisionsMade + 1
+  })
+
+-- ------------------------------------------------------------ JSON Encoders (Zero GDScript physics math)
+
+pure func predErrorName(e: PredictionError) -> string =
+  if e == InvalidParams then "invalid_params"
+  else if e == InvalidBelief then "invalid_belief"
+  else if e == InvalidYears then "invalid_years"
+  else if e == OutsideExactDomain then "outside_exact_domain"
+  else if e == SeenImpossible then "seen_impossible"
+  else "invalid_rates"
+
+pure func beliefJsonValue(b: Belief) -> Json =
+  jo([
+    kv("sterile", jnum(b.sterile)),
+    kv("microbial", jnum(b.microbial)),
+    kv("complex", jnum(b.complex)),
+    kv("pre_tech", jnum(b.preTech)),
+    kv("technological", jnum(b.technological)),
+    kv("remnant", jnum(b.remnant)),
+    kv("transcended", jnum(b.transcended)),
+    kv("ecocide", jnum(b.ecocide))
+  ])
+
+pure func predictionJsonValue(pred: Prediction) -> Json =
+  match pred {
+    ExactLaw(b) => jo([kv("law", js("exact")), kv("belief", beliefJsonValue(b))]),
+    NoPrediction(why) => jo([
+      kv("law", js("none")),
+      kv("reason", js(match why {
+        BadLightAge => "bad_light_age",
+        BadTravelTime => "bad_travel_time",
+        Refused(e) => predErrorName(e)
+      }))
+    ])
+  }
+
+export pure func burnProfileJsonValue(bp: BurnProfile) -> Json =
+  jo([
+    kv("kind", js(burnProfileKindId(bp.kind))),
+    kv("label", js(bp.label)),
+    kv("cruise_phi", jnum(bp.cruisePhi)),
+    kv("cruise_beta", jnum(bp.cruiseBeta)),
+    kv("cruise_one_minus_beta", jnum(bp.cruiseOneMinusBeta)),
+    kv("cruise_gamma", jnum(bp.cruiseGamma)),
+    kv("cost", jo([
+      kv("earth_years", jnum(bp.cost.earthYears)),
+      kv("ship_years", jnum(bp.cost.shipYears)),
+      kv("mass_kg", jnum(bp.cost.massKg))
+    ])),
+    kv("mass_reserve_fraction", jnum(bp.massReserveFraction)),
+    kv("affordable", jb(bp.affordable)),
+    kv("arrival_prediction", predictionJsonValue(bp.arrivalPrediction)),
+    kv("living_prob_at_last_light", jnum(bp.livingProbAtLastLight)),
+    kv("living_prob_at_arrival", jnum(bp.livingProbAtArrival)),
+    kv("tech_prob_at_arrival", jnum(bp.techProbAtArrival)),
+    kv("earth_centuries_lost", jnum(bp.earthCenturiesLost))
+  ])
+
+export pure func burnProfilesJson(bps: [BurnProfile]) -> string =
+  encode(jo([kv("profiles", ja(map(burnProfileJsonValue, bps)))]))
+
+pure func optProgramJson(op: Option[ArchiveProgram]) -> Json =
+  match op {
+    None => jn(),
+    Some(p) => js(archiveProgramId(p))
+  }
+
+pure func effectJsonValue(e: DilemmaEffect) -> Json =
+  jo([
+    kv("ship_years_delta", jnum(e.shipYearsDelta)),
+    kv("mass_kg_delta", jnum(e.massKgDelta)),
+    kv("water_delta", jnum(e.waterDelta)),
+    kv("garden_delta", jnum(e.gardenDelta)),
+    kv("archive_trust_delta", jnum(e.archiveTrustDelta)),
+    kv("cohesion_delta", jnum(e.cohesionDelta)),
+    kv("signal_intel_delta", jnum(e.signalIntelDelta)),
+    kv("calibration_delta", jnum(e.calibrationDelta)),
+    kv("set_slot_a", optProgramJson(e.setSlotA)),
+    kv("set_slot_b", optProgramJson(e.setSlotB)),
+    kv("trigger_dispute", jb(e.triggerDispute)),
+    kv("clear_dispute", jb(e.clearDispute))
+  ])
+
+pure func optionJsonValue(o: DilemmaOption) -> Json =
+  jo([
+    kv("id", js(o.id)),
+    kv("label", js(o.label)),
+    kv("summary", js(o.summary)),
+    kv("badges", ja(map(js, o.badges))),
+    kv("effect", effectJsonValue(o.effect))
+  ])
+
+export pure func dilemmaJsonValue(d: Dilemma) -> Json =
+  jo([
+    kv("id", js(d.id)),
+    kv("category", js(categoryId(d.category))),
+    kv("title", js(d.title)),
+    kv("brief", js(d.brief)),
+    kv("options", ja(map(optionJsonValue, d.options)))
+  ])
+
+export pure func dilemmaJson(d: Dilemma) -> string =
+  encode(dilemmaJsonValue(d))
+
+export pure func ledgerJsonValue(l: StrategyLedger) -> Json =
+  jo([
+    kv("free_mass_kg", jnum(l.freeMassKg)),
+    kv("water_reserve", jnum(l.waterReserve)),
+    kv("garden_yield", jnum(l.gardenYield)),
+    kv("archive_slot_a", js(archiveProgramId(l.archiveSlotA))),
+    kv("archive_slot_a_label", js(archiveProgramLabel(l.archiveSlotA))),
+    kv("archive_slot_b", js(archiveProgramId(l.archiveSlotB))),
+    kv("archive_slot_b_label", js(archiveProgramLabel(l.archiveSlotB))),
+    kv("archive_trust", jnum(l.archiveTrust)),
+    kv("archive_dispute_active", jb(l.archiveDisputeActive)),
+    kv("cohort_cohesion", jnum(l.cohortCohesion)),
+    kv("signal_intel", jnum(l.signalIntel)),
+    kv("calibration_bonus", jnum(l.calibrationBonus)),
+    kv("ship_years_elapsed", jnum(l.shipYearsElapsed)),
+    kv("earth_years_elapsed", jnum(l.earthYearsElapsed)),
+    kv("decisions_made", jnum(intToFloat(l.decisionsMade)))
+  ])
+
+export pure func ledgerJson(l: StrategyLedger) -> string =
+  encode(ledgerJsonValue(l))

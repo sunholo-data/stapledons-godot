@@ -8,7 +8,7 @@ module stapledons/sim/protocol
 -- repairs for std/json v0.50.0 (whole floats >= 1e17 are printed as integer
 -- digits, which decode saturates at 2^63-1; -0.0 is printed as "0"): those are
 -- written in exponent form and as "-0.0". Exact integers stay in [0, 2^53).
-import std/json (Json, encode, decode, js, jnum, get, has, getNumber, getString, getBool, getArray, asObject)
+import std/json (Json, encode, decode, js, jnum, get, has, getNumber, getString, getBool, getArray, asObject, asNumber)
 import std/result (Result, Ok, Err)
 import std/option (Option, Some, None)
 import std/string (concat, join, length, substring, startsWith, endsWith, contains, intToStr, split)
@@ -752,7 +752,7 @@ pure func inRange(n: string, v: float) -> bool =
   else if n == "bh_r" then v >= 2.0 && v <= 1000000.0
   else false
 pure func decodeOverride(e: {key: string, value: Json}) -> Result[Override, string] =
-  match e.value { JNumber(v) => check(finite(v) && inRange(e.key, v), {name: e.key, value: v}, "bad_params"), _ => Err("bad_params") }
+  match asNumber(e.value) { Some(v) => check(finite(v) && inRange(e.key, v), {name: e.key, value: v}, "bad_params"), None => Err("bad_params") }
 @allow_empty_ok("absent params means no overrides; the scenario defaults apply")
 pure func decodeParams(j: Json) -> Result[[Override], string] =
   if !has(j, "params") then Ok([])

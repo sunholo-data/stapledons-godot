@@ -348,17 +348,12 @@ pure func checkInvisible() -> bool =
   ])
 test "a reason, source or summary with no visible character (zero-width space and its kin) is refused" { checkInvisible() }
 
--- ------------------------------------------------------------ KNOWN GAP on the pinned runtime
--- On AILANG v0.56.1 std/json `decode` accepts text after the closing brace, so two different
--- files (one with trailing text) decode to the same scenario and share a digest. Fixed
--- upstream by v0.60.0 ("decode: trailing data"); NOT worked around here. This test states
--- today's behaviour and is written to FAIL when the runtime is bumped: flip it then to
---   refused-as-NotJson, and delete the gap line from `make lab-test`.
+-- ------------------------------------------------------------ trailing text after closing brace
+-- On AILANG v1.0.0-rc.5+ std/json `decode` rejects text after the closing brace ("decode: trailing data").
 pure func checkTrailingTextGap() -> bool =
-  (match decodeScenario("${literature()} trailing text") { Ok(_) => true, Err(_) => false }) &&
-  digestOf("${literature()} trailing text") == digestOf(literature()) &&
-  digestOf("${literature()}{\"format\":\"x\"}") == digestOf(literature())
-test "KNOWN GAP (v0.56.1, re-check at the next bump): text after the closing brace is accepted and does not change the digest" { checkTrailingTextGap() }
+  (match decodeScenario("${literature()} trailing text") { Err(NotJson(_)) => true, _ => false }) &&
+  (match decodeScenario("${literature()}{\"format\":\"x\"}") { Err(NotJson(_)) => true, _ => false })
+test "trailing text after the closing brace is refused as NotJson" { checkTrailingTextGap() }
 
 -- ------------------------------------------------------------ determinism, VM = interpreter
 pure func outcome(text: string) -> string = match decodeScenario(text) { Ok(sc) => "${digest(sc)} ${canonical(sc)}", Err(r) => "refused: ${refusalText(r)}" }

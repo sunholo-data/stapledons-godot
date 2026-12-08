@@ -42,7 +42,7 @@ import std/io (println, exit)
 import std/json (encode, jo, kv, ja, js, jint, jnum, jb)
 import std/list (map, filter, flatMap, foldl, take, range, length as size)
 import std/map (fromList, empty as emptyMap)
-import std/math (abs_Float, intToFloat)
+import std/math (absFloat, intToFloat)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (concat, join, repeat, length as slen, contains, intToStr)
@@ -106,7 +106,7 @@ pure func checkDecodeAndLookup() -> bool = match fixtureRegistry() {
   Err(_) => false,
   Ok(reg) => {
     let ok1 = match starById(reg, "Gaia DR3 3000000000000000001") {
-      Some(s) => abs_Float(s.pos.x - 20.123456789) <= 1e-9 && abs_Float(s.pos.y - (0.0 - 15.987654321)) <= 1e-9 && abs_Float(s.pos.z - 5.5) <= 1e-9,
+      Some(s) => absFloat(s.pos.x - 20.123456789) <= 1e-9 && absFloat(s.pos.y - (0.0 - 15.987654321)) <= 1e-9 && absFloat(s.pos.z - 5.5) <= 1e-9,
       None => false
     };
     let okMissing = match starById(reg, "Gaia DR3 9999999999999999999") { None => true, Some(_) => false };
@@ -127,12 +127,12 @@ pure func checkPlanByIdAndRefusals() -> bool = match fixtureRegistry() {
     let noEv : Map[string, bool] = emptyMap();
     -- 1. Inside 15 pc: beyondSurveyedMedium = false, exact position <= 1e-9 ly.
     let okNear = match planById(reg, noNav, noEv, sol, "Gaia DR3 3000000000000000001", g, phi) {
-      Ok(pl) => !pl.beyondSurveyedMedium && !pl.probableBinary && abs_Float(pl.pos.x - 20.123456789) <= 1e-9,
+      Ok(pl) => !pl.beyondSurveyedMedium && !pl.probableBinary && absFloat(pl.pos.x - 20.123456789) <= 1e-9,
       Err(_) => false
     };
     -- 2. Probable binary at 326 ly: allowed (OQ3), flagged probableBinary & beyondSurveyedMedium = true.
     let okFar = match planById(reg, noNav, noEv, sol, "Gaia DR3 3000000000000000002", g, phi) {
-      Ok(pl) => pl.beyondSurveyedMedium && pl.probableBinary && abs_Float(pl.distanceLy - 326.0) <= 1e-9,
+      Ok(pl) => pl.beyondSurveyedMedium && pl.probableBinary && absFloat(pl.distanceLy - 326.0) <= 1e-9,
       Err(_) => false
     };
     -- 3. Unknown star refused with "unknown_star".

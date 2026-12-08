@@ -1,0 +1,132 @@
+module stapledons/sim/tools/strategy_playtest_test
+
+-- Unit and parity tests for sim/tools/strategy_playtest.ail.
+-- Strict-bytecode clean; zero nthOr / nthOr usage.
+
+import ./strategy_playtest (
+  listAt, burnProfiles, computeFlight, distanceBuckets, playtestPresets, priorVec,
+  vecToBelief, propagationHorizons, starCatalogue, strategicDilemmas, buildPackJson, packDigestLine
+)
+import stapledons/sim/core (defaultParams)
+import pkg/sunholo/relativity/kinematics (rapidityOfBeta, rapidityOfOneMinusBeta)
+import pkg/sunholo/relativity/hyper (absf)
+import pkg/sunholo/worlds/propagate (validBelief)
+import std/list (map, foldl, length, any)
+import std/math (sqrt)
+import std/result (Ok, Err)
+import std/option (Some, None)
+import std/json (decode, getString, getArray, getObject)
+
+pure func allTrue(xs: [bool]) -> bool = foldl(\acc x. acc && x, true, xs)
+pure func near(a: float, b: float, tol: float) -> bool = absf(a - b) <= tol
+
+pure func sumFloats(xs: [float]) -> float = foldl(\acc x. acc + x, 0.0, xs)
+
+pure func monotonicDistances(phi: float, ds: [float]) -> bool =
+  match ds {
+    [] => true,
+    [_] => true,
+    a :: b :: rest => {
+      let p = defaultParams();
+      let fa = computeFlight(p, a, phi);
+      let fb = computeFlight(p, b, phi);
+      let ok = fa.earthYears > 0.0 && fa.shipYears > 0.0 && fa.massKg > 0.0
+        && fa.earthYears > fa.shipYears
+        && fb.earthYears > fa.earthYears
+        && fb.shipYears > fa.shipYears
+        && fb.massKg > fa.massKg
+        && fb.peakGamma >= fa.peakGamma;
+      ok && monotonicDistances(phi, b :: rest)
+    }
+  }
+
+pure func checkFlightMonotonicity() -> bool =
+  allTrue(map(\bp. monotonicDistances(bp.cruisePhi, distanceBuckets()), burnProfiles()))
+
+pure func checkProfileTradeoffs() -> bool {
+  let p = defaultParams();
+  let d = 20.0;
+  let fDrift = computeFlight(p, d, rapidityOfBeta(0.90));
+  let fCruise = computeFlight(p, d, rapidityOfBeta(0.99));
+  let fPush = computeFlight(p, d, rapidityOfOneMinusBeta(0.001));
+  fDrift.shipYears > fCruise.shipYears
+  && fCruise.shipYears > fPush.shipYears
+  && fDrift.earthYears > fCruise.earthYears
+  && fCruise.earthYears > fPush.earthYears
+  && fDrift.massKg < fCruise.massKg
+  && fCruise.massKg < fPush.massKg
+  && fDrift.peakGamma < fCruise.peakGamma
+  && fCruise.peakGamma < fPush.peakGamma
+  && fPush.peakOneMinusBeta > 0.0
+  && fPush.peakOneMinusBeta <= 0.001001
+}
+
+pure func checkAcenBenchmark() -> bool {
+  let f = computeFlight(defaultParams(), 4.37, rapidityOfBeta(0.99));
+  near(f.earthYears, 4.414, 0.002)
+  && near(f.shipYears, 0.623, 0.002)
+  && near(f.massKg, 6.818, 0.005)
+}
+
+pure func checkCatalogueBounds() -> bool {
+  let stars = starCatalogue();
+  let n = length(stars);
+  let within50 = allTrue(map(\s. {
+    let d = sqrt(s.x * s.x + s.y * s.y + s.z * s.z);
+    d > 4.0 && d < 50.0 && s.teffK > 1000.0 && s.massHarvestKg > 0.0
+  }, stars));
+  n >= 24 && within50
+}
+
+pure func checkPresetsValid() -> bool {
+  let ps = playtestPresets();
+  let okLen = length(ps) == 4;
+  let okPriors = allTrue(map(\pr. {
+    let v = priorVec(pr.universe);
+    let b = vecToBelief(v);
+    length(v) == 8 && near(sumFloats(v), 1.0, 0.000001) && validBelief(b)
+  }, ps));
+  let lit = listAt(ps, 0, prDummy());
+  let teem = listAt(ps, 3, prDummy());
+  okLen && okPriors && lit.id == "literature" && teem.id == "teeming"
+}
+
+pure func prDummy() -> { id: string, name: string, summary: string, universe: { fLife: float, fComplex: float, fMinds: float, fTech: float, lifetimeYr: float, windowYr: float, remnantLoYr: float, remnantHiYr: float } } =
+  { id: "dummy", name: "dummy", summary: "", universe: { fLife: 0.1, fComplex: 0.1, fMinds: 0.1, fTech: 0.1, lifetimeYr: 1000.0, windowYr: 1000000.0, remnantLoYr: 1000.0, remnantHiYr: 10000.0 } }
+
+pure func checkDilemmas() -> bool {
+  let ds = strategicDilemmas();
+  length(ds) == 12 && allTrue(map(\d. length(d.choices) == 3, ds))
+}
+
+pure func checkPackJsonSchema() -> bool {
+  let raw = buildPackJson(42);
+  match decode(raw) {
+    Err(_) => false,
+    Ok(j) => {
+      let fmtOk = match getString(j, "format") { Some(s) => s == "stapledon-strategy-playtest-pack-1", None => false };
+      let profOk = match getArray(j, "burn_profiles") { Some(xs) => length(xs) == 3, None => false };
+      let presOk = match getArray(j, "presets") { Some(xs) => length(xs) == 4, None => false };
+      let starOk = match getArray(j, "stars") { Some(xs) => length(xs) >= 24, None => false };
+      let dilOk = match getArray(j, "dilemmas") { Some(xs) => length(xs) == 12, None => false };
+      let physOk = match getObject(j, "physics") { Some(_) => true, None => false };
+      fmtOk && profOk && presOk && starOk && dilOk && physOk
+    }
+  }
+}
+
+test "relativistic flight tables are positive and strictly monotonic in distance" { checkFlightMonotonicity() }
+test "burn profiles trade off ship time against reaction mass monotonically" { checkProfileTradeoffs() }
+test "Sol to Alpha Centauri at 0.99c matches Stapledon core benchmark (4.414 yr, 0.623 yr, 6.818 kg)" { checkAcenBenchmark() }
+test "star catalogue has >= 24 iconic stars all inside 50 ly" { checkCatalogueBounds() }
+test "all 4 universe presets yield valid 8-state probability priors" { checkPresetsValid() }
+test "dilemma deck contains 12 curated 3-way strategic dilemmas" { checkDilemmas() }
+test "generated pack JSON decodes cleanly with full schema" { checkPackJsonSchema() }
+
+export pure func playtestVm(_: int) -> string =
+  if checkFlightMonotonicity() && checkProfileTradeoffs() && checkAcenBenchmark()
+     && checkCatalogueBounds() && checkPresetsValid() && checkDilemmas() && checkPackJsonSchema()
+  then "strategy-playtest-ok"
+  else "strategy-playtest-fail"
+
+export pure func playtestProbe(_: int) -> string = packDigestLine(42)

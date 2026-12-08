@@ -14,11 +14,11 @@ import pkg/sunholo/relativity/journey (planBurnCoastBurn)
 import pkg/sunholo/relativity/kinematics (standardGravity)
 import std/list (foldl, map, length)
 import std/option (Option, Some, None)
-import std/math (abs_Float)
+import std/math (absFloat)
 import std/json (encode, jo, kv, ja)
 
 pure func all(xs: [bool]) -> bool = foldl(\a x. a && x, true, xs)
-pure func near(a: float, b: float, tol: float) -> bool = abs_Float(a - b) <= tol
+pure func near(a: float, b: float, tol: float) -> bool = absFloat(a - b) <= tol
 
 pure func mkLead(world: string, x: float, kind: LeadKind, snr: float) -> Lead = {
   world: world,
@@ -28,8 +28,8 @@ pure func mkLead(world: string, x: float, kind: LeadKind, snr: float) -> Lead = 
   strength: snr,
   snr: snr,
   strong: snr >= 10.0,
-  distanceLy: abs_Float(x),
-  lightAgeYr: abs_Float(x)
+  distanceLy: absFloat(x),
+  lightAgeYr: absFloat(x)
 }
 
 -- ------------------------------------------------------------ closed-form legs at 100 / 1,000 / 10,000 ly

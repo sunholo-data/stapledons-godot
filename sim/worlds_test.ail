@@ -10,7 +10,7 @@ import std/list (length, filter, any, map, range, flatMap)
 import std/option (None, Some)
 import pkg/sunholo/celestial/gravity (gmSunNominal, gmEarthNominal)
 import pkg/sunholo/celestial/kepler (period)
-import std/math (abs_Float)
+import std/math (absFloat)
 import pkg/sunholo/worlds/baseline (baseline)
 import pkg/sunholo/worlds/dial (applyDial)
 import pkg/sunholo/worlds/disc (aliveWithin)
@@ -25,7 +25,7 @@ export pure func baselineReachVm() -> float {
  aliveWithin({rho0Pc3:0.079,scaleHeightPc:300.0},1000.0,occurrence*p.fLife*p.fMinds*p.fTech,p)
 }
 test "W2.5 baseline median gives about 0.05 civilisations alive within 1000 ly" {
- abs_Float(baselineReachVm()-0.05)<0.005
+ absFloat(baselineReachVm()-0.05)<0.005
 }
 export pure func solarRow() -> StarRow = {id:"test-sun",pos:{x:10.0,y:0.0,z:0.0},v:2.2,teff:5780.0,starClass:FGK,lSun:1.0,rSun:1.0,mSun:1.0}
 pure func measured() -> bool {
@@ -110,7 +110,7 @@ pure func relativeKepler() -> bool {
  (Some(a),Some(days),Some(m))=>{
   let au=149597870.7;
   let gm=(gmSunNominal()*0.1+gmEarthNominal()*m)*86400.0*86400.0/(au*au*au);
-  abs_Float(period(gm,a)-days)<1e-10*days
+  absFloat(period(gm,a)-days)<1e-10*days
  },_=>false},s.planets)
 }
 test "synthetic relative Kepler orbits include stellar and planetary GM" {relativeKepler()}

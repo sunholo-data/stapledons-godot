@@ -3,7 +3,7 @@ module stapledons/sim/similar_test
 -- R2-SIMILAR-S0 S0.1: every row of the sprint's test table, before implementation.
 import std/list (map, filter, length, any)
 import std/string (concat)
-import std/math (log, abs_Float)
+import std/math (log, absFloat)
 import std/option (Option, Some, None)
 import std/result (Ok, Err)
 import std/embedding (euclidean_distance)
@@ -19,8 +19,8 @@ import ./solar_departure (initialize, intentForLeg)
 pure func allOf(p: a -> bool, xs: [a]) -> bool = match xs { [] => true, x :: r => p(x) && allOf(p, r) }
 pure func unique(xs: [string]) -> bool = match xs { [] => true, x :: r => !any(\y. x == y, r) && unique(r) }
 -- Independent of the production guard: rejects both infinities and NaN.
-pure func finite(x: float) -> bool = x == x && abs_Float(x) <= 1.7976931348623157e308
-pure func near(a: float, b: float) -> bool = abs_Float(a - b) < 1.0e-9
+pure func finite(x: float) -> bool = x == x && absFloat(x) <= 1.7976931348623157e308
+pure func near(a: float, b: float) -> bool = absFloat(a - b) < 1.0e-9
 pure func named(id: string, xs: [Ranked]) -> [Neighbour] = match xs {
   [] => [], x :: r => if x.world.id == id then x.nearest else named(id, r)
 }

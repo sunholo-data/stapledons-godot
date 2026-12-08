@@ -14,7 +14,7 @@ SCRATCH := .godot/tmp
 # sunholo/relativity 0.10.0 _smoke digests, strict VM = interpreter (pinned from the package; the oracle must agree to 1e-9)
 GEODESIC_LENS_DIGEST := 8.612720147193743
 GEODESIC_SCHW_DIGEST := 92833.6848137945
-AILANG_RELEASE ?= v0.56.1
+AILANG_RELEASE ?= v1.0.0-rc.5
 RUNTIME := runtime
 APP := build/macos/Stapledons Voyage.app
 
@@ -49,6 +49,7 @@ include mk/telescope-first-entry.mk
 include mk/levels.mk
 include mk/commons-civic.mk
 include mk/finder.mk
+include mk/strategy-decisions.mk
 include mk/lab.mk
 include mk/npc-painted.mk
 include mk/worlds.mk
@@ -57,6 +58,7 @@ include mk/reach.mk
 include mk/ship-finish.mk
 include mk/playable-voyage.mk
 include mk/content.mk
+include mk/strategy-playtest.mk
 
 import:            ## register class_name scripts (needed once after clone)
 	$(GODOT) --headless --path . --import
@@ -1610,3 +1612,5 @@ import-keep-check:
 test: import-keep-check
 
 include mk/kerr.mk
+include mk/strategy-dock.mk
+include mk/ship-waypoints.mk

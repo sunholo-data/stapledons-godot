@@ -7,7 +7,7 @@ import stapledons/sim/calibrate_search (grid,searchGrid)
 import stapledons/sim/data/presets (Preset,allPresets,presetOf)
 import stapledons/sim/data/detect (idealDetector,configuredDetector)
 import pkg/sunholo/worlds/baseline (baselineVersion)
-import std/list (map,flatMap,filter,sortBy,length,nth_or)
+import std/list (map,flatMap,filter,sortBy,length,nthOr)
 import std/math (intToFloat,floatToInt,floor)
 import std/json (Json,jo,kv,js,jnum,jint,jb,ja,encode)
 import std/string (concat)
@@ -22,7 +22,7 @@ export func probe(a:{seed:int,preset:string,strategy:string,supportLy:float,doom
  println(rowJson(simulate(a.seed,presetOf(a.preset),strategyOf(a.strategy),a.doom,idealDetector(a.supportLy))))
 }
 pure func count(r:Row,key:string) -> int = if key=="detected" then r.detected else if key=="visited" then r.visited else if key=="remnants" then r.remnants else if key=="signals" then r.signals else r.contacts
-pure func quantile(xs:[int],u:float) -> int = nth_or(xs,floatToInt(floor(u*intToFloat(length(xs)-1))),0)
+pure func quantile(xs:[int],u:float) -> int = nthOr(xs,floatToInt(floor(u*intToFloat(length(xs)-1))),0)
 pure func summary(rs:[Row],ps:Preset,s:Strategy) -> Json {
  let rows=filter(\r. r.preset==ps.id && r.strategy==s.id,rs);
  jo([kv("preset",js(ps.id)),kv("strategy",js(s.id)),kv("final_preset",jb(ps.calibrated)),kv("seeds",jint(length(rows))),

@@ -5,7 +5,7 @@ module stapledons/ai/tools/playback_verify_test
 -- another clip's sha fails.
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/bytes (fromInts, concatList, slice)
+import std/bytes (fromInts, concatList, sliceLen)
 import std/bytes as B
 import std/crypto (sha256Bytes)
 import stapledons/ai/voice (Clip, stubPcm, assemble)
@@ -14,7 +14,7 @@ import ./playback_verify (playbackError)
 pure func pvtClip(text: string) -> Option[Clip] =
   match assemble([stubPcm({ emotion: "neutral", text: "Hi there." }), stubPcm({ emotion: "grieving", text: text })]) { Ok(c) => Some(c), Err(_) => None }
 pure func pvtFlip(b: bytes, at: int) -> bytes =
-  match slice(b, 0, at) { Some(a) => (match slice(b, at + 1, B.length(b) - at - 1) { Some(z) => concatList([a, fromInts([7]), z]), None => b }), None => b }
+  match sliceLen(b, 0, at) { Some(a) => (match sliceLen(b, at + 1, B.length(b) - at - 1) { Some(z) => concatList([a, fromInts([7]), z]), None => b }), None => b }
 
 export pure func checkPlayback() -> bool =
   match pvtClip("Sleep now.") {

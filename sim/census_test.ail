@@ -13,7 +13,7 @@ import pkg/sunholo/worlds/occurrence (FGK,MDwarf,Other)
 import pkg/sunholo/worlds/dial (Dial, zeroDial)
 import std/list (map, reverse, length, foldl, range)
 import std/json (encode,ja,jo,kv,js)
-import std/math (intToFloat, sqrt, abs_Float as abs)
+import std/math (intToFloat, sqrt, absFloat as abs)
 import pkg/sunholo/worlds/baseline (baseline)
 import pkg/sunholo/worlds/dial (applyDial)
 

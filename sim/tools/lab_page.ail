@@ -8,7 +8,7 @@ module stapledons/sim/tools/lab_page
 -- Pure rendering & checking core (strict-VM clean, tested by lab_page_test.ail); file I/O
 -- lives solely in the `generate` and `check` tool entries.
 import std/json (Json, decode, get, getString, getNumber, getBool, getArray)
-import std/list (map, filter, foldl, length, nth_or)
+import std/list (map, filter, foldl, length, nthOr)
 import std/math (floatToInt, intToFloat)
 import std/option (Option, Some, None, getOrElse)
 import std/result (Result, Ok, Err)

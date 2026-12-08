@@ -34,7 +34,7 @@ pure func rp(t: string, f: string) -> Reply = { content: t, finish: f, tokensIn:
 pure func checkReplyText() -> bool =
   textOf(rp(" {neutral} Yes. ", "stop"), pal()) == Ok("{neutral} Yes.") && textOf(rp("{neutral} Yes.", "length"), pal()) == Err("bad_output") &&
   textOf(rp("{neutral} Yes.", "MAX_TOKENS"), pal()) == Err("bad_output") && textOf(rp("{\"kind\":\"Wait\"}", "stop"), pal()) == Err("bad_output") &&
-  (stepReply({ message: { role: "assistant", content: "{neutral} Hi.", tool_calls: [], tool_call_id: "", images: [] }, tool_calls: [], finish_reason: "stop",
+  (stepReply({ message: { role: "assistant", content: "{neutral} Hi.", tool_calls: [], tool_call_id: "", media: [] }, tool_calls: [], finish_reason: "stop",
      input_tokens: 7, output_tokens: 3, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }) == { content: "{neutral} Hi.", finish: "stop", tokensIn: 7, tokensOut: 3 })
 
 -- OpenRouter: the request body, and the chat-completions response shapes.

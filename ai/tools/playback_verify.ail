@@ -12,8 +12,8 @@ module stapledons/ai/tools/playback_verify
 -- from, so it is regenerable from the same PCM and nothing else.
 --   main  {dir}: every voice line of <dir>/index.ndjson; prints one summary
 --         line, or the first failure and exits 1. `make ai-playback-verify`.
-import std/fs (readFileBytes, readFileResult, fileExists)
-import std/bytes (fromBase64, slice)
+import std/fs (readFileBase64, readFileResult, fileExists)
+import std/bytes (fromBase64, sliceLen)
 import std/bytes as B
 import std/audio (wavHeader, durationMs, encode, OggOpus)
 import std/crypto (sha256Bytes)
@@ -31,10 +31,10 @@ export pure func playbackError(wav: bytes, wavSha: string, sha: string, ms: int)
   let n = B.length(wav) - 44;
   if sha256Bytes(wav) != wavSha then Some("not the WAV the index line names (wav_sha256)")
   else if n < 0 then Some("shorter than a WAV header")
-  else match slice(wav, 0, 44) {
+  else match sliceLen(wav, 0, 44) {
     None => Some("shorter than a WAV header"),
     Some(h) => if sha256Bytes(h) != sha256Bytes(wavHeader(n, 24000, 1, 16)) then Some("not the canonical 24 kHz mono 16-bit header")
-      else match slice(wav, 44, n) {
+      else match sliceLen(wav, 44, n) {
         None => Some("no PCM"),
         Some(pcm) => if durationMs(n, 24000, 1, 16) != ms then Some("length does not give duration_ms")
           else match encode(pcm, 24000, 1, OggOpus(24000)) {
@@ -46,7 +46,7 @@ export pure func playbackError(wav: bytes, wavSha: string, sha: string, ms: int)
 }
 
 func pvBytes(path: string) -> Option[bytes] ! {FS} =
-  if !fileExists(path) then None else match readFileBytes(path) { Ok(b64) => fromBase64(b64), Err(_) => None }
+  if !fileExists(path) then None else match readFileBase64(path) { Ok(b64) => fromBase64(b64), Err(_) => None }
 
 pure func pvField(line: string, k: string) -> string =
   match decode(line) { Ok(j) => (match getString(j, k) { Some(s) => s, None => "" }), Err(_) => "" }

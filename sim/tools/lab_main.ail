@@ -24,15 +24,15 @@ import stapledons/sim/worlds_model (StarRow)
 import pkg/sunholo/relativity/kinematics (standardGravity)
 import pkg/sunholo/worlds/disc (starsWithin, aliveWithin)
 import pkg/sunholo/worlds/epoch_statistics (traceCappedMean)
-import std/list (map, filter, flatMap, foldl, sortBy, length, range, nth_or, any)
-import std/math (intToFloat, floatToInt, floor, abs_Float)
+import std/list (map, filter, flatMap, foldl, sortBy, length, range, nthOr, any)
+import std/math (intToFloat, floatToInt, floor, absFloat)
 import std/option (Option, Some, None, getOrElse)
 import std/result (Result, Ok, Err)
 import std/string (compare, join, formatFixed)
 import std/bytes (fromBase64)
 import std/crypto (sha256Hex)
 import std/json (Json, decode, encode, jo, kv, js, jnum, jint, jb, ja, jn, get, getString, getNumber, getArray)
-import std/fs (readFile, readFileBytes, writeFile)
+import std/fs (readFile, readFileBase64, writeFile)
 import std/io (println, exit)
 
 -- ------------------------------------------------------------ helpers
@@ -47,14 +47,14 @@ pure func sampleQuantile(xs: [float], q: float) -> float {
     let sorted = sortBy(cmpFloat, xs);
     let h = intToFloat(n - 1) * q;
     let i = floatToInt(floor(h));
-    let x0 = nth_or(sorted, i, 0.0);
-    if i + 1 >= n then x0 else x0 + (h - intToFloat(i)) * (nth_or(sorted, i + 1, x0) - x0)
+    let x0 = nthOr(sorted, i, 0.0);
+    if i + 1 >= n then x0 else x0 + (h - intToFloat(i)) * (nthOr(sorted, i + 1, x0) - x0)
   }
 }
 
 pure func metricJson(xs: [float]) -> Json {
   let n = length(xs);
-  let m = match summary(xs) { Ok(s) => s.mean, Err(_) => if n == 1 then nth_or(xs, 0, 0.0) else 0.0 };
+  let m = match summary(xs) { Ok(s) => s.mean, Err(_) => if n == 1 then nthOr(xs, 0, 0.0) else 0.0 };
   let sp = match summary(xs) { Ok(s) => s.spread, Err(_) => 0.0 };
   let se = match summary(xs) { Ok(s) => s.standardError, Err(_) => 0.0 };
   let ci = match meanInterval(xs) { Ok(i) => (i.low, i.high), Err(_) => (m, m) };
@@ -174,7 +174,7 @@ pure func pickTypicalVoyage(rs: [VoyageResult]) -> Option[VoyageResult] {
     first :: _ => {
       let medC = sampleQuantile(map(\r. intToFloat(r.livingContacts + r.lateContacts), rangers), 0.5);
       let medA = sampleQuantile(map(\r. intToFloat(r.arrivals), rangers), 0.5);
-      let score = \r. abs_Float(intToFloat(r.livingContacts + r.lateContacts) - medC) * 4.0 + abs_Float(intToFloat(r.arrivals) - medA);
+      let score = \r. absFloat(intToFloat(r.livingContacts + r.lateContacts) - medC) * 4.0 + absFloat(intToFloat(r.arrivals) - medA);
       let best = foldl(\cur r.
         if score(r) < score(cur) || (score(r) == score(cur) && r.seed < cur.seed) then r else cur,
         first, rangers);
@@ -232,7 +232,7 @@ pure func buildResultJson(sc: Scenario, mode: string, prov: SourceProvenance, ra
       kv("departures", ja(depJson))
     ])),
     kv("inputs", jo([
-      kv("ailang_version", js("v0.56.1")),
+      kv("ailang_version", js("v1.0.0-rc.5")),
       kv("mode", js(mode)),
       kv("seeds", ja(map(\s. jint(s), seeds))),
       kv("seed_count", jint(length(seeds))),
@@ -306,7 +306,7 @@ func loadSource(mode: string, starsPath: string, planetsPath: string, reachBin: 
     Some(snap) => {
       let maxFar = maxf(sc.settings.reachLy, 10000.0);
       if mode == "reach326_full" then {
-        match readFileBytes(reachBin) {
+        match readFileBase64(reachBin) {
           Err(e) => Err("read ${reachBin}: ${e}"),
           Ok(b64) => match fromBase64(b64) {
             None => Err("invalid base64 from ${reachBin}"),

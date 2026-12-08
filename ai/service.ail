@@ -23,7 +23,7 @@ module stapledons/ai/service
 -- prices.json, lore.json, models.json and emotion_styles.json are read from
 -- the routing file's directory. A bad configuration prints one `fatal` line.
 import std/io (readLineOpt, println, flush)
-import std/fs (readFileResult, readFileBytes, mkdirAll)
+import std/fs (readFileResult, readFileBase64, mkdirAll)
 import std/env (getEnvOr)
 import std/result (Result, Ok, Err)
 import std/option (Option, Some, None)
@@ -79,13 +79,13 @@ func stubLoop(cfg: Session, c: Ctx, p: Provider, l: Ledger) -> () ! {IO, FS} =
     Ask(r) => { let s = handle(c, l, r); run(cfg.cache_dir, s.acts); stubLoop(cfg, c, p, s.ledger) }
   }
 
--- readFileBytes returns the file as base64 text (undocumented; reported upstream);
+-- readFileBase64 returns the file as base64 text (undocumented; reported upstream);
 -- the stub decodes it with std/bytes.fromBase64.
 @allow_empty_ok("the recursion base: every emotion has been loaded")
 func loadPngs(dir: string, es: [string]) -> Result[[Png], string] ! {FS} =
   match es {
     [] => Ok([]),
-    e :: more => match readFileBytes(concat([dir, "/stub_portrait_", e, ".png"])) {
+    e :: more => match readFileBase64(concat([dir, "/stub_portrait_", e, ".png"])) {
       Ok(b64) => (match loadPngs(dir, more) { Ok(ps) => Ok({ emotion: e, b64: b64 } :: ps), Err(x) => Err(x) }),
       Err(_) => Err(concat(["config: missing ", dir, "/stub_portrait_", e, ".png"]))
     }

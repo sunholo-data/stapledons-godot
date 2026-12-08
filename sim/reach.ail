@@ -21,10 +21,10 @@ import pkg/sunholo/worlds/dial (Dial, Params, applyDial)
 import pkg/sunholo/worlds/history (History, historyOf)
 import pkg/sunholo/worlds/occurrence (etaEarth)
 import std/array as A
-import std/bytes (slice, length as byteLength)
+import std/bytes (sliceLen, length as byteLength)
 import std/crypto (sha256Bytes)
 import std/json (Json, decode, encode, jo, kv, ja, js, jnum, jint, get, getString, getNumber, getArray, asArray, asString, asNumber)
-import std/list (map, filter, flatMap, foldl, sortBy, range, length as size, nth_or)
+import std/list (map, filter, flatMap, foldl, sortBy, range, length as size, nthOr)
 import std/map (fromList, lookup, member, empty as emptyMap, insert)
 import std/math (floor, floatToInt, intToFloat, sqrt)
 import std/option (Option, Some, None, getOrElse)
@@ -167,7 +167,7 @@ export pure func decodeRegistry(bin: bytes, sidecarText: string) -> Result[Reach
       else {
         let gotSha = sha256Bytes(bin);
         if gotSha != wantSha then Err("reach registry: sha256 mismatch")
-        else match (slice(bin, 0, 24 * n), slice(bin, 24 * n, 12 * n), slice(bin, 36 * n, 16 * n), slice(bin, 52 * n, 4 * n)) {
+        else match (sliceLen(bin, 0, 24 * n), sliceLen(bin, 24 * n, 12 * n), sliceLen(bin, 36 * n, 16 * n), sliceLen(bin, 52 * n, 4 * n)) {
           (Some(bXyz), Some(bPhot), Some(bIds), Some(bOrd)) =>
             match (A.decodeF64LE(bXyz), A.decodeF32LE(bPhot), A.decodeF64LE(bIds), A.decodeF32LE(bOrd)) {
               (Ok(xyz), Ok(phot), Ok(ids), Ok(idOrder)) =>

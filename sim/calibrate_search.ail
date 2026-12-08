@@ -5,7 +5,7 @@ module stapledons/sim/calibrate_search
 import ./calibrate (Row,cautious,wanderer,simulate)
 import ./data/detect (Detect)
 import pkg/sunholo/worlds/dial (Dial)
-import std/list (map,flatMap,filter,foldl,length,sortBy,nth_or)
+import std/list (map,flatMap,filter,foldl,length,sortBy,nthOr)
 import std/math (intToFloat,floatToInt,floor)
 
 export type Score = {dial:Dial,fits:bool,loss:float,conflicts:[string]}
@@ -21,7 +21,7 @@ export pure func targetBands(id:string) -> [Band] =
 pure func count(r:Row,key:string) -> int = if key=="detected" then r.detected else if key=="visited" then r.visited else if key=="remnants" then r.remnants else if key=="signals" then r.signals else r.contacts
 pure func med(rows:[Row],key:string) -> float {
  let xs=sortBy(\a b. if a<b then -1 else if a>b then 1 else 0,map(\r. count(r,key),rows));
- intToFloat(nth_or(xs,floatToInt(floor(intToFloat(length(xs)-1)/2.0)),0))
+ intToFloat(nthOr(xs,floatToInt(floor(intToFloat(length(xs)-1)/2.0)),0))
 }
 pure func oneBand(s:Score,rows:[Row],strategy:string,b:Band) -> Score {
  let value=med(rows,b.key);

@@ -12,6 +12,8 @@ extends Control
 ## True and Processed (standing order 2026-10-30): True draws the recorded counts; Processed lays the
 ## fitted model over them. Neither draws a line the instrument did not record.
 
+signal burn_profile_selected(kind: String, cruise_phi: float)
+
 const COPY_PATH := "res://data/ui/finder.json"
 const RESOURCES := ["mass", "water", "power", "heat", "garden", "fabrication", "compute", "signal"]
 const STATES := ["sterile", "microbial", "complex", "pretech", "technological", "remnant", "transcended", "ecocide"]
@@ -63,6 +65,7 @@ var drawn := {"planet": false, "model": false, "rings": [], "hidden_note": false
 var _labels := {} # name -> ComposedBinding
 var _toggle_true: Button
 var _toggle_processed: Button
+var burn_picker: BurnProfilePicker = null
 
 
 static var _words_cache: Dictionary = {}
@@ -174,7 +177,30 @@ func refresh(v: Dictionary, i := -1) -> void:
 	for k: String in _labels:
 		_labels[k].visible = has
 		_labels[k].update_from(view)
+	if not has and burn_picker != null:
+		burn_picker.visible = false
 	set_processed(processed)
+	_place()
+
+
+## Optional non-breaking slot for the 3-column BurnProfilePicker (Wave 5 Track 3).
+## Stays hidden when empty so all existing ReasonCard tests and DisplayBinding audits pass untouched.
+func attach_burn_profiles(profiles: Array, auto_select_standard := false) -> void:
+	if profiles.is_empty():
+		if burn_picker != null:
+			burn_picker.visible = false
+			burn_picker.set_profiles([])
+		custom_minimum_size = MIN_SIZE
+		_place()
+		return
+	if burn_picker == null:
+		burn_picker = BurnProfilePicker.new()
+		burn_picker.profile_selected.connect(func(kind: String, phi: float) -> void:
+			burn_profile_selected.emit(kind, phi))
+		add_child(burn_picker)
+	burn_picker.set_profiles(profiles, auto_select_standard)
+	burn_picker.visible = true
+	custom_minimum_size = Vector2(MIN_SIZE.x, MIN_SIZE.y + 224.0)
 	_place()
 
 
@@ -188,7 +214,8 @@ func _place() -> void:
 	var c := candidate()
 	var f: Variant = view.get(_section_key(), {})
 	var w := maxf(size.x, MIN_SIZE.x)
-	var h := maxf(size.y, MIN_SIZE.y)
+	var picker_open := burn_picker != null and burn_picker.visible
+	var h := maxf(size.y - 224.0, MIN_SIZE.y) if picker_open else maxf(size.y, MIN_SIZE.y)
 	var head := 46.0
 	var foot := 172.0
 	var pw := (w - PAD * 4.0) / 3.0
@@ -262,6 +289,9 @@ func _place() -> void:
 	states_arrival = _states(c.get("arrival", {}).get("p", {}), Rect2(sx, sy + 30, w - sx - PAD, 20))
 	_labels.seen.position = Vector2(PAD, sy + 84)
 	_labels.seen.size = Vector2(w - PAD * 2.0, 44)
+	if picker_open:
+		burn_picker.position = Vector2(PAD, h)
+		burn_picker.size = Vector2(w - PAD * 2.0, 214.0)
 	queue_redraw()
 
 

@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Stapledon's Voyage — 150-Year Strategy Playtest Workbench</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Persistent Top Bridge Telemetry Strip -->
+    <header class="top-bar" role="banner">
+      <div class="brand-cluster">
+        <div class="brand-mark" aria-hidden="true">✦</div>
+        <div class="brand-titles">
+          <h1 class="brand-title">STAPLEDON STRATEGY DECK</h1>
+          <div class="brand-sub" id="campaign-subtitle">Loading AILANG campaign pack…</div>
+        </div>
+      </div>
+
+      <div class="telemetry-strip" aria-label="Voyage Telemetry">
+        <div class="stat-pill" title="Elapsed galaxy / Earth frame time (primary cost)">
+          <span class="stat-label">EARTH CLOCK</span>
+          <span class="stat-val gold" id="hud-earth-years">0.0 yr</span>
+          <span class="stat-sub" id="hud-earth-date">AD 2124</span>
+        </div>
+        <div class="stat-pill" title="Elapsed shipboard proper time and crew generations">
+          <span class="stat-label">SHIP / GEN</span>
+          <span class="stat-val teal" id="hud-ship-years">0.0 yr</span>
+          <span class="stat-sub" id="hud-generations">Gen 1.0</span>
+        </div>
+        <div class="stat-pill" title="Available Higgs-drive reaction mass">
+          <span class="stat-label">FREE MASS</span>
+          <span class="stat-val" id="hud-mass">110 kg</span>
+          <span class="stat-sub" id="hud-location">At Sol</span>
+        </div>
+        <div class="stat-pill" title="Crew cohesion and morale across cohorts">
+          <span class="stat-label">COHESION / MORALE</span>
+          <span class="stat-val" id="hud-crew">82% / 84%</span>
+          <span class="stat-sub" id="hud-leg">Leg 0 / 7</span>
+        </div>
+        <div class="stat-pill" title="Ship Archive trust and compute readiness">
+          <span class="stat-label">ARCHIVE</span>
+          <span class="stat-val" id="hud-archive">95%</span>
+          <span class="stat-sub" id="hud-hold-badge">Clear</span>
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <label class="preset-wrap">
+          <span class="sr-only">Universe Preset</span>
+          <select id="preset-select" class="select-ctrl" aria-label="Universe Preset"></select>
+        </label>
+        <button id="btn-conclude" class="btn btn-ghost btn-sm" title="Review Post-Mortem after 5+ legs">Post-Mortem</button>
+        <button id="btn-new-voyage" class="btn btn-gold btn-sm" title="Start a fresh 150-year campaign">New Voyage</button>
+      </div>
+    </header>
+
+    <!-- Century Horizon Progress Ribbon -->
+    <div class="horizon-ribbon" aria-label="150-Year Campaign Progress">
+      <div class="horizon-meta">
+        <span>CAMPAIGN HORIZON</span>
+        <span id="horizon-label">0.0 / 150 Earth yr · 0 discoveries</span>
+      </div>
+      <div class="horizon-track">
+        <div class="horizon-fill" id="horizon-fill" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <!-- Main Deck Viewport: 6 Instant 0 ms Screens -->
+    <main class="deck-main" id="deck-main">
+      <!-- SCREEN 1: STAR CHART & COURSE PLOTTER -->
+      <section class="screen active" id="screen-map" data-screen="map" aria-label="Star Chart and Course Plotter">
+        <div class="map-layout">
+          <div class="panel map-stage-panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">STAR CHART &amp; COURSE PLOTTER</h2>
+                <p class="panel-hint">Click any star inside 50 ly to compare 3 relativistic burn profiles and arrival signal survival.</p>
+              </div>
+              <div class="filter-row">
+                <div class="chip-group" id="map-filter-group">
+                  <button class="chip active" data-filter="all">All (25)</button>
+                  <button class="chip" data-filter="bio">Biosignatures</button>
+                  <button class="chip" data-filter="radio">Radio Leakage</button>
+                  <button class="chip" data-filter="unvisited">Unvisited</button>
+                </div>
+                <button class="chip" id="btn-toggle-plane" title="Switch 3D projection plane">Plane: XY</button>
+              </div>
+            </div>
+            <div class="map-canvas-wrap">
+              <svg id="star-map-svg" class="star-map-svg" viewBox="-56 -56 112 112" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Interactive 50 light-year star chart"></svg>
+              <div class="map-legend">
+                <span><i class="dot dot-sol"></i> Sol</span>
+                <span><i class="dot dot-ship"></i> Ship</span>
+                <span><i class="dot dot-radio"></i> Leakage</span>
+                <span><i class="dot dot-bio"></i> O₂ / Red Edge</span>
+                <span><i class="dot dot-visited"></i> Surveyed</span>
+              </div>
+            </div>
+          </div>
+
+          <aside class="panel plotter-panel" aria-label="Selected Star Reason Card and Burn Plotter">
+            <div id="selected-star-card" class="plotter-body">
+              <!-- Populated dynamically -->
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- SCREEN 2: COMMS & EARTH FEED -->
+      <section class="screen" id="screen-comms" data-screen="comms" aria-label="Comms and Earth Feed">
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">SOL CARRIER &amp; EARTH CLOCK</h2>
+                <p class="panel-hint">Relativistic dilation pulls the ship forward while Earth centuries slip past behind the light cone.</p>
+              </div>
+              <button class="btn btn-teal btn-sm" id="btn-tightbeam">Send Tightbeam (-5 kg)</button>
+            </div>
+            <div id="comms-telemetry" class="comms-telemetry"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">EARTH FEED &amp; CULTURAL DIVERGENCE LOG</h2>
+                <p class="panel-hint">Delayed packets decoded across the light-cone gap from Sol.</p>
+              </div>
+            </div>
+            <div id="comms-feed-list" class="feed-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 3: CREW & COHORTS -->
+      <section class="screen" id="screen-crew" data-screen="crew" aria-label="Crew and Cohorts">
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">GENERATIONAL TURNOVER &amp; COHORTS</h2>
+                <p class="panel-hint">Every 25 shipboard years shifts watch ownership to a new generation born between the stars.</p>
+              </div>
+            </div>
+            <div id="crew-cohorts-view"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">BIRTH &amp; WATCH POLICY STANCE</h2>
+                <p class="panel-hint">Active civic charter governing cohort cohesion, morale recovery, and life-support mass overhead.</p>
+              </div>
+            </div>
+            <div id="crew-policy-view"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 4: ARCHIVE & 2-SLOT COMPUTE -->
+      <section class="screen" id="screen-archive" data-screen="archive" aria-label="Archive and 2-Slot Compute">
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">2-SLOT ARCHIVE COMPUTE ALLOCATOR</h2>
+                <p class="panel-hint">Assign exactly two inference slots before each leg. Reassign freely at 0 ms cost.</p>
+              </div>
+              <span class="badge badge-teal" id="archive-slots-badge">2 / 2 Allocated</span>
+            </div>
+            <div id="archive-slots-view"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">ARCHIVE GOVERNANCE &amp; DISPUTE HOLDS</h2>
+                <p class="panel-hint">The Archive enforces evidence standards. Overriding a hold keeps tempo at real trust cost.</p>
+              </div>
+            </div>
+            <div id="archive-governance-view"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 5: TELESCOPE & BELIEF LEDGER -->
+      <section class="screen" id="screen-telescope" data-screen="telescope" aria-label="Telescope and Belief Ledger">
+        <div class="panel full-panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">TELESCOPE &amp; 8-STATE BAYESIAN BELIEF LEDGER</h2>
+              <p class="panel-hint">Every belief is computed from real AILANG priors + sunholo/observe posteriors + propagateExact arrival laws.</p>
+            </div>
+            <div class="filter-row">
+              <div class="chip-group" id="ledger-sort-group">
+                <button class="chip active" data-sort="distance">Sort: Distance</button>
+                <button class="chip" data-sort="mind">Sort: P(Mind)</button>
+                <button class="chip" data-sort="life">Sort: P(Biosphere)</button>
+                <button class="chip" data-sort="remnant">Sort: P(Remnant)</button>
+              </div>
+            </div>
+          </div>
+          <div id="telescope-ledger-view" class="ledger-table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- SCREEN 6: VOYAGE TELEMETRY & BALANCE NOTES -->
+      <section class="screen" id="screen-telemetry" data-screen="telemetry" aria-label="Voyage Telemetry and Balance Notes">
+        <div class="two-col">
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">LIVE VOYAGE CURVES</h2>
+                <p class="panel-hint">Earth years, ship years, free reaction mass, crew cohesion, and Archive integrity across legs.</p>
+              </div>
+            </div>
+            <div id="telemetry-charts-view" class="charts-grid"></div>
+            <div class="chronicle-box">
+              <h3 class="sub-head">LEG CHRONICLE</h3>
+              <div id="leg-chronicle-list" class="chronicle-list"></div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">PLAYTEST TUNING &amp; BALANCE REPORT</h2>
+                <p class="panel-hint">Adjust pacing feel live, jot notes, and export a 1-click JSON tuning report.</p>
+              </div>
+              <button class="btn btn-gold btn-sm" id="btn-copy-report">Copy Tuning Report JSON</button>
+            </div>
+            <div id="tuning-controls-view"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Strategy Command Dock (0 ms click + hotkeys) -->
+    <nav class="command-dock" aria-label="Strategy Command Dock">
+      <button class="dock-btn active" data-screen="map">
+        <span class="dock-key">1 · M</span>
+        <span class="dock-name">Star Chart</span>
+      </button>
+      <button class="dock-btn" data-screen="comms">
+        <span class="dock-key">2</span>
+        <span class="dock-name">Comms &amp; Earth</span>
+      </button>
+      <button class="dock-btn" data-screen="crew">
+        <span class="dock-key">3 · C</span>
+        <span class="dock-name">Crew &amp; Cohorts</span>
+      </button>
+      <button class="dock-btn" data-screen="archive">
+        <span class="dock-key">4 · A</span>
+        <span class="dock-name">Archive Compute</span>
+      </button>
+      <button class="dock-btn" data-screen="telescope">
+        <span class="dock-key">5 · T</span>
+        <span class="dock-name">Telescope Ledger</span>
+      </button>
+      <button class="dock-btn" data-screen="telemetry">
+        <span class="dock-key">6</span>
+        <span class="dock-name">Telemetry &amp; Notes</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Strategic Dilemma Modal -->
+  <div id="modal-dilemma" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dilemma-title">
+    <div class="modal-card">
+      <div class="modal-eyebrow" id="dilemma-category">STRATEGIC DILEMMA</div>
+      <h2 class="modal-title" id="dilemma-title"></h2>
+      <p class="modal-prompt" id="dilemma-prompt"></p>
+      <div class="modal-stakes" id="dilemma-stakes"></div>
+      <div class="dilemma-choices" id="dilemma-choices"></div>
+    </div>
+  </div>
+
+  <!-- Arrival Discovery Toast / Banner -->
+  <div id="modal-arrival" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="arrival-title">
+    <div class="modal-card arrival-card">
+      <div class="modal-eyebrow" id="arrival-eyebrow">ARRIVAL REPORT</div>
+      <h2 class="modal-title" id="arrival-title"></h2>
+      <div id="arrival-body"></div>
+      <div class="modal-actions">
+        <button id="btn-arrival-continue" class="btn btn-gold">Continue Campaign</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Final Post-Mortem Modal -->
+  <div id="modal-postmortem" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pm-title">
+    <div class="modal-card postmortem-card">
+      <div class="modal-eyebrow">ARRIVAL &amp; CIVILIZATION POST-MORTEM</div>
+      <h2 class="modal-title" id="pm-title"></h2>
+      <div id="pm-body"></div>
+      <div class="modal-actions">
+        <button id="btn-pm-copy" class="btn btn-teal">Copy Tuning Report JSON</button>
+        <button id="btn-pm-close" class="btn btn-ghost">Inspect Deck</button>
+        <button id="btn-pm-restart" class="btn btn-gold">New 150-Year Voyage</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast feedback -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

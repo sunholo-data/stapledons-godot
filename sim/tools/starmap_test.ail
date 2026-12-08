@@ -3,7 +3,7 @@ module stapledons/sim/tools/starmap_test
 import ./catalogue (Row)
 import ./starmap (mapId, mapRows, mapJson, mapRadiusLy, distLy, duplicateIds, starJson)
 import std/string (concat, join, split, startsWith)
-import std/list (map, filter, length as size, nth_or)
+import std/list (map, filter, length as size, nthOr)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/json (Json, decode, encode, get, asArray, asNumber, asString, jo)
@@ -60,12 +60,12 @@ pure func checkJson() -> bool {
     Ok(j) => {
       let ss = stars(j);
       num(j, "count") == 3.0 && num(j, "count_quick") == 2.0 && num(j, "count_bright") == 1.0 && num(j, "version") == 2.0 &&
-      size(ss) == 3 && str(nth_or(ss, 2, jo([])), "id") == "Gaia DR3 4472832130942575872" &&
-      str(nth_or(ss, 0, jo([])), "id") == "HIP 71681" && str(nth_or(ss, 1, jo([])), "id") == "CNS5:3627" &&
-      num(nth_or(ss, 1, jo([])), "x") == 3.094521 && num(nth_or(ss, 1, jo([])), "z") == 0.0 - 0.051608 &&
-      num(nth_or(ss, 1, jo([])), "dist_ly") == distLy(acenA()) && num(nth_or(ss, 1, jo([])), "vmag") == 0.0 - 0.01 &&
-      num(nth_or(ss, 1, jo([])), "flags") == 8.0 &&
-      size(split(text, "\n")) == 3 + 3 + 1 && startsWith(nth_or(split(text, "\n"), 2, ""), "{\"id\":")
+      size(ss) == 3 && str(nthOr(ss, 2, jo([])), "id") == "Gaia DR3 4472832130942575872" &&
+      str(nthOr(ss, 0, jo([])), "id") == "HIP 71681" && str(nthOr(ss, 1, jo([])), "id") == "CNS5:3627" &&
+      num(nthOr(ss, 1, jo([])), "x") == 3.094521 && num(nthOr(ss, 1, jo([])), "z") == 0.0 - 0.051608 &&
+      num(nthOr(ss, 1, jo([])), "dist_ly") == distLy(acenA()) && num(nthOr(ss, 1, jo([])), "vmag") == 0.0 - 0.01 &&
+      num(nthOr(ss, 1, jo([])), "flags") == 8.0 &&
+      size(split(text, "\n")) == 3 + 3 + 1 && startsWith(nthOr(split(text, "\n"), 2, ""), "{\"id\":")
     },
     Err(_) => false
   }

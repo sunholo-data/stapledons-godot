@@ -7,7 +7,7 @@ module stapledons/sim/tools/extract_test
 --   extractFixtures the fixture checks (needs FS, so --bytecode), compared with the interpreter.
 import ./extract (number, fmt6, distanceLy, icrsToGalactic, parseCns5, parseGcns, buildCsv, Row)
 import std/string (concat, join, split, substring, trim, contains, startsWith, length, stringToFloat)
-import std/list (map, filter, foldl, length as len, nth_or)
+import std/list (map, filter, foldl, length as len, nthOr)
 import std/option (Option, Some, None)
 import std/result (Ok, Err)
 import std/math (sqrt, atan2, asin, PI)
@@ -84,7 +84,7 @@ pure func distLB(r: Row) -> (float, float, float) {
 }
 
 pure func rowAt(rows: [Row], i: int) -> Row =
-  nth_or(rows, i, { id: "", x: 0.0, y: 0.0, z: 0.0, g: None, bprp: None, wd: 0 - 1 })
+  nthOr(rows, i, { id: "", x: 0.0, y: 0.0, z: 0.0, g: None, bprp: None, wd: 0 - 1 })
 
 pure func field(f: string) -> float = match stringToFloat(trim(f)) { Some(v) => v, None => 0.0 - 999.0 }
 
@@ -97,9 +97,9 @@ pure func idsVerbatim(csv: [string], raw: string) -> bool {
   let body = filter(\l. l != "", match csv { [_, ...rest] => rest, [] => [] });
   let rawLines = filter(\l. trim(l) != "", split(raw, "\n"));
   len(body) == len(rawLines) && foldl(\ok p. ok && p, true, map(\i. {
-      let id = nth_or(split(nth_or(body, i, ""), ","), 0, "?");
+      let id = nthOr(split(nthOr(body, i, ""), ","), 0, "?");
       let bare = if startsWith(id, "CNS5:") then substring(id, 5, length(id)) else id;
-      contains(nth_or(rawLines, i, ""), bare)
+      contains(nthOr(rawLines, i, ""), bare)
     }, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]))
 }
 
@@ -114,7 +114,7 @@ export func extractFixtures(dir: string) -> string ! {FS} {
   let gMiss = fx(dir, "gcns_missing_phot.dat");
   let a = parseCns5(alpha);
   let ar = rowAt(a.rows, 0);
-  let gLine = nth_or(split(gHead, "\n"), 0, "");
+  let gLine = nthOr(split(gHead, "\n"), 0, "");
   let g1 = parseGcns(concat([gLine, "\n"]));
   let gr = rowAt(g1.rows, 0);
   let wd = \name. match parseGcns(fx(dir, name)) { p => (p.skipped, map(\r. r.wd, p.rows)) };
@@ -123,8 +123,8 @@ export func extractFixtures(dir: string) -> string ! {FS} {
   let plx = parseCns5(concat([cHead, nullPlx]));
   let cCsv = csvLines("cns5", cHead);
   let gCsv = csvLines("gcns", gHead);
-  let first = nth_or(split(cHead, "\n"), 0, "");
-  let f1 = split(nth_or(cCsv, 1, ""), ",");
+  let first = nthOr(split(cHead, "\n"), 0, "");
+  let f1 = split(nthOr(cCsv, 1, ""), ",");
   let gm = parseGcns(gMiss);
   verdict("extract-fixtures", failed([
     -- alpha Cen pins the pc->ly factor and the rotation matrix
@@ -145,22 +145,22 @@ export func extractFixtures(dir: string) -> string ! {FS} {
     -- missing photometry is never defaulted
     ("missing-phot", isNone(rowAt(both.rows, 0).g) && isNone(rowAt(both.rows, 0).bprp) &&
       isNone(rowAt(both.rows, 3).g) && isNone(rowAt(both.rows, 3).bprp)),
-    ("missing-phot-csv", match split(nth_or(csvLines("cns5", alpha), 1, ""), ",") { [_, _, _, _, g, c, _] => g == "" && c == "", _ => false }),
+    ("missing-phot-csv", match split(nthOr(csvLines("cns5", alpha), 1, ""), ",") { [_, _, _, _, g, c, _] => g == "" && c == "", _ => false }),
     ("bprp-needs-both", bp.skipped == 0 && len(bp.rows) == 1 && !isNone(rowAt(bp.rows, 0).g) && isNone(rowAt(bp.rows, 0).bprp) &&
-      nth_or(split(nth_or(csvLines("cns5", bpBlank), 1, ""), ","), 5, "?") == ""),
+      nthOr(split(nthOr(csvLines("cns5", bpBlank), 1, ""), ","), 5, "?") == ""),
     ("gcns-partial-phot", gm.skipped == 0 && len(gm.rows) == 1 && isNone(rowAt(gm.rows, 0).g) && isNone(rowAt(gm.rows, 0).bprp)),
     -- parallax skip count
     ("plx-skip", len(plx.rows) == 20 && plx.skipped == 1 &&
       foldl(\ok r. ok && (match distLB(r) { (d, _, _) => d > 0.0 && d < 10000.0 }), true, plx.rows)),
     -- schema, ids verbatim, column order
-    ("cns5-schema", nth_or(cCsv, 0, "") == "id,x,y,z,G,BPRP,wd" && len(filter(\l. l != "", cCsv)) == 21 &&
+    ("cns5-schema", nthOr(cCsv, 0, "") == "id,x,y,z,G,BPRP,wd" && len(filter(\l. l != "", cCsv)) == 21 &&
       foldl(\ok l. ok && (l == "" || len(split(l, ",")) == 7), true, cCsv)),
-    ("cns5-first-id", nth_or(f1, 0, "") == "1871118140493076224" && trim(substring(first, 27, 46)) == "1871118140493076224"),
+    ("cns5-first-id", nthOr(f1, 0, "") == "1871118140493076224" && trim(substring(first, 27, 46)) == "1871118140493076224"),
     ("cns5-ids-verbatim", idsVerbatim(cCsv, cHead)),
-    ("cns5-columns", near(field(nth_or(f1, 4, "")), field(substring(first, 361, 371)), 0.000001) &&
-      near(field(nth_or(f1, 5, "")), field(substring(first, 394, 404)) - field(substring(first, 427, 437)), 0.000001)),
-    ("gcns-schema", nth_or(gCsv, 0, "") == "id,x,y,z,G,BPRP,wd" && len(filter(\l. l != "", gCsv)) == 21 &&
-      nth_or(split(nth_or(gCsv, 1, ""), ","), 0, "") == "2334666126716440064" && idsVerbatim(gCsv, gHead)),
+    ("cns5-columns", near(field(nthOr(f1, 4, "")), field(substring(first, 361, 371)), 0.000001) &&
+      near(field(nthOr(f1, 5, "")), field(substring(first, 394, 404)) - field(substring(first, 427, 437)), 0.000001)),
+    ("gcns-schema", nthOr(gCsv, 0, "") == "id,x,y,z,G,BPRP,wd" && len(filter(\l. l != "", gCsv)) == 21 &&
+      nthOr(split(nthOr(gCsv, 1, ""), ","), 0, "") == "2334666126716440064" && idsVerbatim(gCsv, gHead)),
     ("cns5-id-fallback", rowAt(parseCns5(cHead).rows, 2).id == "CNS5:5240"),
     -- loud failure: a non-empty input that parses to nothing is refused
     ("empty-refused", trim(nullPlx) != "" && match buildCsv("cns5", nullPlx) { Err(_) => true, Ok(_) => false }),

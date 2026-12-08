@@ -6,7 +6,7 @@ import ./truth (Ast, Pos, CrossId, Truth, Index, truthRows, disagrees, resolve, 
 import ./catalogue (Row)
 import ./companions (Link, linkIndex, applyRows)
 import std/string (concat, join, startsWith, split, floatToStr)
-import std/list (map, filter, flatMap, length as size, nth_or)
+import std/list (map, filter, flatMap, length as size, nthOr)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/math (sqrt)
@@ -72,9 +72,9 @@ pure func checkTable() -> bool {
   map(\t. t.gaia, ts) == ["1", "2", "8", "9"] && map(\t. t.id, ts) == ["1", "2", "HIP 4", "CNS5:7"] &&
   map(\t. t.action, ts) == ["position", "position", "drop", "relabel"] &&
   map(\t. t.disagree, ts) == [true, false, false, false] &&
-  startsWith(nth_or(map(\t. t.resolution, ts), 0, ""), "better parallax") && nth_or(map(\t. t.x, ts), 3, "") == "0.0" &&
-  nth_or(map(\t. t.z, ts), 3, "") == "181.2" && nth_or(map(\t. t.adopted, ts), 3, "") == "gcns" &&
-  nth_or(map(\t. t.adopted, ts), 0, "") == "cns5" && size(unresolved(ts)) == 0
+  startsWith(nthOr(map(\t. t.resolution, ts), 0, ""), "better parallax") && nthOr(map(\t. t.x, ts), 3, "") == "0.0" &&
+  nthOr(map(\t. t.z, ts), 3, "") == "181.2" && nthOr(map(\t. t.adopted, ts), 3, "") == "gcns" &&
+  nthOr(map(\t. t.adopted, ts), 0, "") == "cns5" && size(unresolved(ts)) == 0
 }
 -- A repeated identity is refused.
 pure func checkRepeat() -> bool = match truthRows([ast("2", 1.0, 0.1, edr3(), 0.0, "1"), ast("2", 1.0, 0.1, edr3(), 0.0, "1")], [ast("2", 1.0, 0.1, "", 1.0, "1")],

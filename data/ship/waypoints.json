@@ -1,0 +1,427 @@
+{
+  "schema": "stapledons.ship.waypoints/1",
+  "about": "Authored obstacle-free diorama waypoint graph for Bridge (level 0, y=82.0) and Commons (level 1, y=57.025). Coordinates are in Godot glTF metres (x, y, z) matching WalkArea and ShipConsoles.",
+  "levels": {
+    "0": {
+      "id": "bridge",
+      "name": "Bridge",
+      "deck_y_m": 82.0,
+      "nodes": [
+        {
+          "id": "spawn",
+          "level": 0,
+          "kind": "transit",
+          "label": "Bridge centre",
+          "pos": [0.0, 82.0, -13.0],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "chair",
+          "level": 0,
+          "kind": "station",
+          "label": "Captain's chair",
+          "pos": [-2.107, 82.0, -10.263],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "navigation",
+          "level": 0,
+          "kind": "station",
+          "label": "Navigation station",
+          "pos": [0.0, 82.0, -15.0],
+          "yaw": -1.570796,
+          "pose": "use_mid"
+        },
+        {
+          "id": "voyage",
+          "level": 0,
+          "kind": "station",
+          "label": "Voyage console",
+          "pos": [-12.708, 82.0, -11.442],
+          "yaw": -2.408554,
+          "pose": "use_low"
+        },
+        {
+          "id": "crew",
+          "level": 0,
+          "kind": "station",
+          "label": "Crew console",
+          "pos": [12.708, 82.0, -11.442],
+          "yaw": -0.733038,
+          "pose": "use_low"
+        },
+        {
+          "id": "comms",
+          "level": 0,
+          "kind": "station",
+          "label": "Comms station",
+          "pos": [-8.687, 82.0, -15.047],
+          "yaw": -2.094395,
+          "pose": "use_mid"
+        },
+        {
+          "id": "archive",
+          "level": 0,
+          "kind": "station",
+          "label": "Archive terminal",
+          "pos": [-3.942, 82.0, 3.558],
+          "yaw": -0.994200,
+          "pose": "use_mid"
+        },
+        {
+          "id": "bow_window",
+          "level": 0,
+          "kind": "scenic",
+          "label": "Bow window",
+          "pos": [0.0, 82.0, -19.5],
+          "yaw": -1.570796,
+          "pose": "look_up"
+        },
+        {
+          "id": "starboard_rail",
+          "level": 0,
+          "kind": "scenic",
+          "label": "Starboard rail",
+          "pos": [16.0, 82.0, -3.5],
+          "yaw": 0.0,
+          "pose": "look_up"
+        },
+        {
+          "id": "port_rail",
+          "level": 0,
+          "kind": "scenic",
+          "label": "Port rail",
+          "pos": [-16.0, 82.0, -3.5],
+          "yaw": 3.141593,
+          "pose": "look_up"
+        },
+        {
+          "id": "lift",
+          "level": 0,
+          "kind": "transit",
+          "label": "Bridge lift",
+          "pos": [8.0, 82.0, -4.8],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_nav_gap_e",
+          "level": 0,
+          "kind": "hub",
+          "label": "Navigation starboard gap",
+          "pos": [2.0, 82.0, -16.8],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_nav_gap_w",
+          "level": 0,
+          "kind": "hub",
+          "label": "Navigation port gap",
+          "pos": [-2.0, 82.0, -16.8],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_bow_e",
+          "level": 0,
+          "kind": "hub",
+          "label": "Bow promenade starboard",
+          "pos": [2.0, 82.0, -19.0],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_bow_w",
+          "level": 0,
+          "kind": "hub",
+          "label": "Bow promenade port",
+          "pos": [-2.0, 82.0, -19.0],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_helm_e",
+          "level": 0,
+          "kind": "hub",
+          "label": "Helm starboard lane",
+          "pos": [4.0, 82.0, -12.5],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_helm_w",
+          "level": 0,
+          "kind": "hub",
+          "label": "Helm port lane",
+          "pos": [-6.5, 82.0, -12.5],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_spire_n",
+          "level": 0,
+          "kind": "hub",
+          "label": "Spire north clearing",
+          "pos": [0.0, 82.0, -6.5],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_spire_nw",
+          "level": 0,
+          "kind": "hub",
+          "label": "Spire northwest lane",
+          "pos": [-5.5, 82.0, -6.5],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_spire_ne",
+          "level": 0,
+          "kind": "hub",
+          "label": "Spire northeast lane",
+          "pos": [4.5, 82.0, -3.5],
+          "yaw": 0.0,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_lift_approach",
+          "level": 0,
+          "kind": "hub",
+          "label": "Lift landing approach",
+          "pos": [8.0, 82.0, -3.2],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_spire_w",
+          "level": 0,
+          "kind": "hub",
+          "label": "Spire port lane",
+          "pos": [-6.5, 82.0, 0.0],
+          "yaw": 3.141593,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_spire_e",
+          "level": 0,
+          "kind": "hub",
+          "label": "Spire starboard lane",
+          "pos": [5.5, 82.0, 0.0],
+          "yaw": 0.0,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_spire_s",
+          "level": 0,
+          "kind": "hub",
+          "label": "Spire aft clearing",
+          "pos": [0.0, 82.0, 6.5],
+          "yaw": 1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_spire_se",
+          "level": 0,
+          "kind": "hub",
+          "label": "Spire southeast lane",
+          "pos": [5.5, 82.0, 4.8],
+          "yaw": 0.785398,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_stbd_bow",
+          "level": 0,
+          "kind": "hub",
+          "label": "Starboard fore lane",
+          "pos": [12.0, 82.0, -5.0],
+          "yaw": 0.0,
+          "pose": "idle"
+        },
+        {
+          "id": "hub_port_bow",
+          "level": 0,
+          "kind": "hub",
+          "label": "Port fore lane",
+          "pos": [-12.0, 82.0, -6.5],
+          "yaw": 3.141593,
+          "pose": "idle"
+        }
+      ],
+      "edges": [
+        ["spawn", "navigation"],
+        ["spawn", "hub_helm_e"],
+        ["spawn", "hub_spire_n"],
+        ["navigation", "hub_nav_gap_e"],
+        ["navigation", "hub_nav_gap_w"],
+        ["navigation", "hub_helm_e"],
+        ["hub_nav_gap_e", "hub_bow_e"],
+        ["hub_nav_gap_w", "hub_bow_w"],
+        ["hub_bow_e", "bow_window"],
+        ["hub_bow_w", "bow_window"],
+        ["hub_bow_e", "hub_bow_w"],
+        ["chair", "hub_spire_n"],
+        ["chair", "hub_spire_nw"],
+        ["hub_helm_w", "comms"],
+        ["hub_helm_w", "voyage"],
+        ["hub_helm_w", "hub_spire_nw"],
+        ["hub_helm_w", "hub_port_bow"],
+        ["comms", "voyage"],
+        ["hub_helm_e", "crew"],
+        ["hub_helm_e", "hub_spire_n"],
+        ["crew", "hub_stbd_bow"],
+        ["hub_stbd_bow", "hub_lift_approach"],
+        ["hub_stbd_bow", "starboard_rail"],
+        ["hub_spire_n", "hub_spire_nw"],
+        ["hub_spire_n", "hub_spire_ne"],
+        ["hub_spire_ne", "hub_lift_approach"],
+        ["hub_spire_ne", "hub_spire_e"],
+        ["hub_lift_approach", "lift"],
+        ["hub_lift_approach", "hub_spire_e"],
+        ["hub_spire_e", "starboard_rail"],
+        ["hub_spire_e", "hub_spire_se"],
+        ["hub_spire_se", "hub_spire_s"],
+        ["hub_spire_nw", "hub_port_bow"],
+        ["hub_spire_nw", "hub_spire_w"],
+        ["hub_port_bow", "voyage"],
+        ["hub_port_bow", "port_rail"],
+        ["hub_spire_w", "port_rail"],
+        ["hub_spire_w", "archive"],
+        ["archive", "hub_spire_s"]
+      ]
+    },
+    "1": {
+      "id": "commons",
+      "name": "Commons",
+      "deck_y_m": 57.025,
+      "nodes": [
+        {
+          "id": "lift",
+          "level": 1,
+          "kind": "transit",
+          "label": "Commons lift",
+          "pos": [8.0, 57.025, -4.8],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "commons_entry",
+          "level": 1,
+          "kind": "transit",
+          "label": "Commons entry",
+          "pos": [16.0, 57.025, -4.8],
+          "yaw": 0.0,
+          "pose": "idle"
+        },
+        {
+          "id": "commons_agora",
+          "level": 1,
+          "kind": "scenic",
+          "label": "Commons agora",
+          "pos": [25.0, 57.025, -7.5],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "commons_overlook",
+          "level": 1,
+          "kind": "scenic",
+          "label": "Bow overlook",
+          "pos": [26.0, 57.025, -16.0],
+          "yaw": -1.570796,
+          "pose": "look_up"
+        },
+        {
+          "id": "commons_garden",
+          "level": 1,
+          "kind": "scenic",
+          "label": "Planted garden",
+          "pos": [25.0, 57.025, 3.0],
+          "yaw": 1.570796,
+          "pose": "look_up"
+        },
+        {
+          "id": "commons_promenade",
+          "level": 1,
+          "kind": "scenic",
+          "label": "Arcade promenade",
+          "pos": [35.5, 57.025, -6.0],
+          "yaw": 0.0,
+          "pose": "look_up"
+        },
+        {
+          "id": "commons_hub_gate",
+          "level": 1,
+          "kind": "hub",
+          "label": "Landing gate",
+          "pos": [13.0, 57.025, -4.8],
+          "yaw": 0.0,
+          "pose": "idle"
+        },
+        {
+          "id": "commons_hub_plaza_w",
+          "level": 1,
+          "kind": "hub",
+          "label": "West plaza",
+          "pos": [20.0, 57.025, -5.5],
+          "yaw": 0.0,
+          "pose": "idle"
+        },
+        {
+          "id": "commons_hub_plaza_n",
+          "level": 1,
+          "kind": "hub",
+          "label": "North plaza",
+          "pos": [25.5, 57.025, -12.0],
+          "yaw": -1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "commons_hub_plaza_s",
+          "level": 1,
+          "kind": "hub",
+          "label": "South plaza",
+          "pos": [25.0, 57.025, -2.5],
+          "yaw": 1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "commons_hub_garden_n",
+          "level": 1,
+          "kind": "hub",
+          "label": "Garden walk",
+          "pos": [25.0, 57.025, 0.5],
+          "yaw": 1.570796,
+          "pose": "idle"
+        },
+        {
+          "id": "commons_hub_plaza_e",
+          "level": 1,
+          "kind": "hub",
+          "label": "East plaza",
+          "pos": [31.5, 57.025, -6.5],
+          "yaw": 0.0,
+          "pose": "idle"
+        }
+      ],
+      "edges": [
+        ["lift", "commons_hub_gate"],
+        ["commons_hub_gate", "commons_entry"],
+        ["commons_entry", "commons_hub_plaza_w"],
+        ["commons_hub_plaza_w", "commons_agora"],
+        ["commons_hub_plaza_w", "commons_hub_plaza_s"],
+        ["commons_agora", "commons_hub_plaza_n"],
+        ["commons_agora", "commons_hub_plaza_s"],
+        ["commons_agora", "commons_hub_plaza_e"],
+        ["commons_hub_plaza_n", "commons_overlook"],
+        ["commons_hub_plaza_n", "commons_hub_plaza_e"],
+        ["commons_hub_plaza_s", "commons_hub_garden_n"],
+        ["commons_hub_garden_n", "commons_garden"],
+        ["commons_hub_plaza_e", "commons_promenade"]
+      ]
+    }
+  }
+}

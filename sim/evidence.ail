@@ -67,8 +67,8 @@ import pkg/sunholo/observe/link (fluxWm2)
 import pkg/sunholo/relativity/optics (gammaOnePlusBetaCos)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/option (Option, Some, None)
-import std/list (map, filter, flatMap, nth_or, length, foldl, any)
-import std/math (sqrt, sin, cos, floor, abs_Float)
+import std/list (map, filter, flatMap, nthOr, length, foldl, any)
+import std/math (sqrt, sin, cos, floor, absFloat)
 import std/json (Json, jo, kv, ja, js, jnum, jb, jn, encode)
 
 -- ---------- the records ----------
@@ -85,7 +85,7 @@ export type Level = Hint | Strong deriving (Eq)
 --                  would have reached had the signal been there
 --   lastLightYear  galaxy year the light left (the ship's time minus the distance)
 export type Observation = {world:string,host:string,instrument:string,method:Method,quantity:Quantity,detected:bool,
- value:float,snr:float,level:Level,lastLightYear:float,falsePositiveNotes:[string]}
+ value:float,snr:float,level:Level,lastLightYear:float,falsePositiveNotes:[string]} deriving (Eq)
 
 -- ---------- a world as the instruments meet it ----------
 -- catalogued: the planet is in the public catalogue (measured or candidate),
@@ -120,7 +120,7 @@ export pure func orbitNormal(seed:int,row:StarRow,p:Planet) -> Vec3 {
  match measuredInclDeg(p) {
   Some(deg)=>if r<=0.0 then {x:0.0,y:0.0,z:1.0} else {
    let s=scale(row.pos,1.0/r);
-   let e1=unit(cross(s,if abs_Float(s.x)<0.9 then {x:1.0,y:0.0,z:0.0} else {x:0.0,y:1.0,z:0.0}));
+   let e1=unit(cross(s,if absFloat(s.x)<0.9 then {x:1.0,y:0.0,z:0.0} else {x:0.0,y:1.0,z:0.0}));
    let e2=cross(s,e1);
    let i=deg*pi()/180.0;
    add(scale(s,cos(i)),scale(add(scale(e1,cos(psi)),scale(e2,sin(psi))),sin(i)))
@@ -158,10 +158,10 @@ pure func chance(sig:Signal,t:Target,s:PlanetState) -> float = likelihood(sig,t.
 export pure func emissionAt(t:Target,tEm:float) -> Emission {
  let s=stateAt(t.history,tEm);
  let surface=t.rocky || s!=Sterile;
- let uo=nth_or(t.u,0,1.0);
+ let uo=nthOr(t.u,0,1.0);
  {state:s,oxygen:surface && uo<chance(O2,t,s),methane:surface && uo<chance(O2CH4,t,s),
-  redEdge:surface && nth_or(t.u,1,1.0)<chance(RedEdge,t,s),
-  tv:s==Technological,radar:s==Technological && nth_or(t.u,2,1.0)<radarShare()}
+  redEdge:surface && nthOr(t.u,1,1.0)<chance(RedEdge,t,s),
+  tv:s==Technological,radar:s==Technological && nthOr(t.u,2,1.0)<radarShare()}
 }
 
 -- ---------- recording: what the instruments clear ----------
@@ -198,7 +198,7 @@ pure func directLook(s:Suite,t:Target,dist:float,localZodi:float,dop:float,secon
 export pure func cosInclination(t:Target,obs:Vec3) -> float {
  let l=sub(t.pos,obs);
  let d=norm(l);
- if d<=0.0 then 1.0 else abs_Float(dot(t.normal,l))/d
+ if d<=0.0 then 1.0 else absFloat(dot(t.normal,l))/d
 }
 -- The transit's impact parameter b = a |cos i| / R_star from obs; a planet
 -- with b < 1 crosses its star's disc (planet radius neglected).
@@ -303,7 +303,7 @@ export pure func cruiseDoppler(pos:Vec3,obs:Vec3,heading:Vec3,phi:float) -> floa
  let d=norm(l);
  let h=norm(heading);
  let c=if d<=0.0 || h<=0.0 then 0.0 else (if phi<0.0 then -1.0 else 1.0)*dot(l,heading)/(d*h);
- gammaOnePlusBetaCos(abs_Float(phi),if c>1.0 then 1.0 else if c< -1.0 then -1.0 else c)
+ gammaOnePlusBetaCos(absFloat(phi),if c>1.0 then 1.0 else if c< -1.0 then -1.0 else c)
 }
 -- The light counted in the design element left the source at lambda0 x D. A
 -- direction is read only while that stays inside the design band; ahead of a
@@ -371,8 +371,8 @@ export pure func priorOf(p:WorldParams) -> [float] =
  }
 
 export pure func toWorldsBelief(p:[float]) -> WorldsBelief =
- {sterile:nth_or(p,0,0.0),microbial:nth_or(p,1,0.0),complex:nth_or(p,2,0.0),preTech:nth_or(p,3,0.0),
-  technological:nth_or(p,4,0.0),remnant:nth_or(p,5,0.0),transcended:nth_or(p,6,0.0),ecocide:nth_or(p,7,0.0)}
+ {sterile:nthOr(p,0,0.0),microbial:nthOr(p,1,0.0),complex:nthOr(p,2,0.0),preTech:nthOr(p,3,0.0),
+  technological:nthOr(p,4,0.0),remnant:nthOr(p,5,0.0),transcended:nthOr(p,6,0.0),ecocide:nthOr(p,7,0.0)}
 
 -- One candidate world's posterior belief at last light, built strictly from its
 -- observations, its observable stellar host class, and the hidden session prior.
@@ -422,9 +422,9 @@ export pure func worldCandidates(prior:[float],hostClasses:[(string,HostClass)],
 
 export pure func hostClassName(hc:HostClass) -> string = match hc {HostM=>"HostM",HostFGK=>"HostFGK"}
 export pure func beliefProbsJson(p:[float]) -> Json =
- jo([kv("sterile",jnum(nth_or(p,0,0.0))),kv("microbial",jnum(nth_or(p,1,0.0))),kv("complex",jnum(nth_or(p,2,0.0))),
-  kv("pretech",jnum(nth_or(p,3,0.0))),kv("technological",jnum(nth_or(p,4,0.0))),kv("remnant",jnum(nth_or(p,5,0.0))),
-  kv("transcended",jnum(nth_or(p,6,0.0))),kv("ecocide",jnum(nth_or(p,7,0.0)))])
+ jo([kv("sterile",jnum(nthOr(p,0,0.0))),kv("microbial",jnum(nthOr(p,1,0.0))),kv("complex",jnum(nthOr(p,2,0.0))),
+  kv("pretech",jnum(nthOr(p,3,0.0))),kv("technological",jnum(nthOr(p,4,0.0))),kv("remnant",jnum(nthOr(p,5,0.0))),
+  kv("transcended",jnum(nthOr(p,6,0.0))),kv("ecocide",jnum(nthOr(p,7,0.0)))])
 export pure func worldBeliefJson(wb:WorldBelief) -> Json =
  jo([kv("world",js(wb.world)),kv("host",js(wb.host)),kv("host_class",js(hostClassName(wb.hostClass))),
   kv("kind",js(wb.kind)),kv("sure",js(wb.sure)),kv("snr",jnum(wb.snr)),kv("last_light_year",jnum(wb.lastLightYear)),

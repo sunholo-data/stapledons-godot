@@ -52,12 +52,8 @@ module stapledons/sim/lab_scenario
 -- or baseline reference changes, and does not depend on the file's key order, switch order or whitespace. The
 -- canonical text is itself a valid scenario file (the round trip).
 --
--- KNOWN GAP on the pinned runtime (v0.56.1): std/json `decode` accepts text after the closing
--- brace, so a file with trailing text is accepted and shares the digest of the file without
--- it. Fixed upstream by v0.60.0 (`decode: trailing data`); not worked around here. A test
--- states today's behaviour and fails at the bump (lab_scenario_test, "KNOWN GAP"), and
--- `make lab-test` prints the gap. RE-CHECK AT THE NEXT RUNTIME BUMP.
-import std/json (Json, JNull, JBool, JNumber, JString, JArray, JObject, decode, encode, jo, kv, js, jnum, jb, ja, jn)
+-- On AILANG v1.0.0-rc.5+, std/json `decode` rejects text after the closing brace (`NotJson`).
+import std/json (Json, JNull, JBool, JString, JArray, JObject, asNumber, decode, encode, jo, kv, js, jnum, jb, ja, jn)
 import std/crypto (sha256Hex)
 import std/list (map, filter, foldl, any, length)
 import std/math (floor, floatToInt, intToFloat)
@@ -340,15 +336,15 @@ pure func namesRefusal(es: [Entry]) -> Option[Refusal] {
   }
 }
 
-pure func numberOf(j: Json, name: string, want: string) -> Result[float, Refusal] = match j { JNumber(x) => Ok(x), _ => Err(BadValue(name, want)) }
-pure func boundOf(j: Json) -> Option[Option[float]] = match j { JNull => Some(None), JNumber(x) => Some(Some(x)), _ => None }
+pure func numberOf(j: Json, name: string, want: string) -> Result[float, Refusal] = match asNumber(j) { Some(x) => Ok(x), None => Err(BadValue(name, want)) }
+pure func boundOf(j: Json) -> Option[Option[float]] = match j { JNull => Some(None), _ => match asNumber(j) { Some(x) => Some(Some(x)), None => None } }
 pure func bandOf(j: Option[Json]) -> Option[Band] =
   match j {
     Some(JArray([lo, hi])) => (match boundOf(lo) { Some(l) => (match boundOf(hi) { Some(h) => Some({ lo: l, hi: h }), None => None }), None => None }),
     _ => None
   }
 pure func ruleWant() -> string = "\"pure\", {\"dial\": {life, minds, tech, lifetime}} or {\"select\": {found, ended, late}} with each band [lo, hi]"
-pure func num(kvs: [KV], k: string) -> Option[float] = match field(kvs, k) { Some(JNumber(x)) => Some(x), _ => None }
+pure func num(kvs: [KV], k: string) -> Option[float] = match field(kvs, k) { Some(j) => asNumber(j), None => None }
 pure func dialOf(j: Json) -> Result[UniverseRule, Refusal] =
   match shape(j, "universe_rule dial", ["life", "minds", "tech", "lifetime"]) {
     Err(r) => Err(r),
@@ -417,8 +413,10 @@ pure func notesOf(es: [Entry]) -> [Departure] =
 pure func versionOf(kvs: [KV]) -> Result[int, Refusal] =
   match field(kvs, "version") {
     None => Err(MissingKey("the scenario", "version")),
-    Some(JNumber(x)) => if x - x == 0.0 && floor(x) == x && x >= 1.0 && x <= 1000000.0 then Ok(floatToInt(x)) else Err(BadVersion),
-    Some(_) => Err(BadVersion)
+    Some(j) => match asNumber(j) {
+      Some(x) => if x - x == 0.0 && floor(x) == x && x >= 1.0 && x <= 1000000.0 then Ok(floatToInt(x)) else Err(BadVersion),
+      None => Err(BadVersion)
+    }
   }
 
 pure func baselineOf(kvs: [KV]) -> Result[BaselineRef, Refusal] =

@@ -16,7 +16,7 @@ import std/list (foldl, filter, map, length as size, concat as append)
 import std/crypto (sha256Hex, sha256Bytes)
 import std/bytes (fromBase64, toBase64)
 import std/json (Json, encode, decode, jo, kv, js, jint, ja, get, asString, asArray)
-import std/fs (readFileResult, readFileBytes, writeFileBytes, writeFileResult, renameFileResult, removeFileResult, mkdirAllResult, fileExists)
+import std/fs (readFileResult, readFileBase64, writeFileBytes, writeFileResult, renameFileResult, removeFileResult, mkdirAllResult, fileExists)
 import std/io (println, eprintln, exit)
 
 export type Pkg = {name: string, version: string, hash: string}
@@ -94,7 +94,7 @@ export pure func outputName(dir: string, tier: string, ext: string) -> string =
   concat([if endsWith(dir,"/") then substring(dir,0,length(dir)-1) else dir, "/stars_", tier, ".", ext])
 
 export func fail(msg: string) -> () ! {IO} { eprintln(concat(["catalogue: refused, nothing written: ",msg])); exit(1) }
-export func rawDigest(path: string) -> Result[string,string] ! {FS} = match readFileBytes(path) {
+export func rawDigest(path: string) -> Result[string,string] ! {FS} = match readFileBase64(path) {
   Err(e) => Err(concat(["cannot read raw ",path,": ",e])),
   Ok(b64) => match fromBase64(b64) { Some(b) => Ok(sha256Bytes(b)), None => Err("raw bytes did not decode") }
 }
@@ -105,7 +105,7 @@ func writeBytesChecked(path: string, b: bytes) -> Result[(),string] ! {FS} = mat
   Err(e) => Err(e),
   Ok(_) => {
     writeFileBytes(path,b);
-    match readFileBytes(path) {
+    match readFileBase64(path) {
       Err(e) => Err(e),
       Ok(b64) => if b64 == toBase64(b) then Ok(()) else Err("bytes read back differ from bytes written")
     }

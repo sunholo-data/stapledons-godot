@@ -17,7 +17,7 @@ import pkg/sunholo/relativity/journey (planBurnCoastBurn)
 import pkg/sunholo/relativity/hyper (acosh1p)
 import pkg/sunholo/relativity/kinematics (standardGravity)
 import std/option (Option,Some,None)
-import std/math (sqrt,pow,exp,sin,cos,abs_Float,intToFloat,floatToInt,floor)
+import std/math (sqrt,pow,exp,sin,cos,absFloat,intToFloat,floatToInt,floor)
 import std/list (map,filter,foldl,length,any,flatMap)
 import std/json (Json,encode,jo,kv,js,jnum,jint,jb,ja)
 
@@ -58,7 +58,7 @@ pure func positionTrial(seed:int,key:int,rMin:float,rMax:float,n:int) -> Vec3 {
  let mu=2.0*rnd(seed,key,n+1)-1.0;
  let phi=6.283185307179586*rnd(seed,key,n+2);
  let z=r*mu;
- if rnd(seed,key,n+3)<exp(-abs_Float(z)/(300.0*3.26156)) then
+ if rnd(seed,key,n+3)<exp(-absFloat(z)/(300.0*3.26156)) then
  {x:r*sqrt(1.0-mu*mu)*cos(phi),y:r*sqrt(1.0-mu*mu)*sin(phi),z:z}
  else positionTrial(seed,key,rMin,rMax,n+4)
 }
@@ -97,7 +97,7 @@ pure func localPlanet(seed:int,cell:string,n:int,x:int,y:int,z:int,p:Params,r:fl
  let key=idHash("cell:${cell}:${show(n)}");
  let pos={x:(intToFloat(x)+rnd(seed,key,20))*10.0,y:(intToFloat(y)+rnd(seed,key,21))*10.0,z:(intToFloat(z)+rnd(seed,key,22))*10.0};
  let h=historyOf(p,true,[0.0,rnd(seed,key,1),rnd(seed,key,2),rnd(seed,key,3),rnd(seed,key,4),rnd(seed,key,5),rnd(seed,key,6),rnd(seed,key,7)]);
- if norm(pos)>r || rnd(seed,key,23)>=exp(-abs_Float(pos.z)/(300.0*3.26156)) || eligibleTech(h,p,r,doom) then []
+ if norm(pos)>r || rnd(seed,key,23)>=exp(-absFloat(pos.z)/(300.0*3.26156)) || eligibleTech(h,p,r,doom) then []
  else [{id:"cell:${cell}:${show(n)}",pos:pos,history:\unit. h,loudness:rnd(seed,key,8)}]
 }
 pure func localBuild(seed:int,cell:string,n:int,count:int,x:int,y:int,z:int,p:Params,r:float,doom:float,acc:[ModelWorld]) -> [ModelWorld] =
