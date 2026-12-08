@@ -1616,3 +1616,4 @@ include mk/strategy-dock.mk
 include mk/ship-waypoints.mk
 include mk/strategy-eval.mk
 include mk/spire-director.mk
+include mk/strategy-game-run.mk
