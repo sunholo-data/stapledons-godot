@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The two Wave 4 gates now run in `make test`** (R2-2-GATE-WIRING). The AILANG parity gate `crew-work-effects-test` also runs in `make ci-fast`. The Archive NPC UI gate is `archive-npc-ui-test`.
 - **Row 7av M3–M5 (D-172 C): the game pins crew_core 0.6.1 and social_dynamics 0.4.1** (PR #509). social_dynamics 0.4.1 encodes each element once in `sortedJson`; crew_core 0.6.1 pins it and narrows seven contracts the registry's v0.64.1 prover refuted, with witness tests and no behaviour change. Both were published from ailang-packages #206 and #217 with the planned hashes. Replays, crew parity and the strict VM are byte-identical; the decision-day step is about 31% faster (73–85 ms per call, from 108–118). Judges: Sonnet 91, 90 and 90 PASS.
 - **D-176 A** makes the nightly stop the Godot test it was running when the watchdog fires (row 7ba): the gate supervisor in `tools/script_gate.sh` and `SG_SUP` now trap HUP, INT and TERM, kill the test's process group within 0.5 s and exit 128+signal, with signals blocked across `fork` and a re-entrancy guard; new drills `stub-outer-term` (the real `bounded()`), `sg-sup-parity` and `stub-term-unblocked`. The star-identification test now fails in seconds instead of hanging to its 600 s gate when the sim does not start (row 7ay b), guarded by the new negative gate `ship-star-identification-failstart`.
 - **D-177 A** raises the nightly `rig/full` watchdog from 7,200 s to 9,000 s (row 7bc). The `top-target-j2` profiler check now uses a bounded pairing barrier, with delayed and serial controls (row 7bb).
