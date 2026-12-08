@@ -26,7 +26,8 @@ modules = [
   "stapledons/sim/finder", "stapledons/sim/finder_test", "stapledons/sim/data/offers", "stapledons/sim/data/offers_test",
   "stapledons/sim/tools/lab_probe",
   "stapledons/sim/lab_scenario", "stapledons/sim/lab_scenario_test", "stapledons/sim/tools/lab_scenarios",
-  "stapledons/sim/lab_stats", "stapledons/sim/lab_stats_test"]
+  "stapledons/sim/lab_stats", "stapledons/sim/lab_stats_test",
+  "stapledons/sim/tools/strategy_playtest", "stapledons/sim/tools/strategy_playtest_test"]
 
 [effects]
 max = ["IO", "FS"]
