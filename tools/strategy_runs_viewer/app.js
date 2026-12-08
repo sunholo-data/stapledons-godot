@@ -396,51 +396,121 @@
       };
     }
 
-    // Adapt either native strategy_illumination.json schema from SD1 or our fallback shape.
+    // Adapt native SD1 strategy_illumination.json schema or fallback shape cleanly.
     const guardrails = [];
     if (Array.isArray(raw.guardrails)) {
       raw.guardrails.forEach((g) => guardrails.push(g));
     } else if (raw.guardrails && typeof raw.guardrails === "object") {
-      Object.entries(raw.guardrails).forEach(([k, v]) => {
-        if (v && typeof v === "object") {
-          guardrails.push({
-            id: k.toUpperCase(),
-            name: v.name || k,
-            status: v.pass === false ? "REVIEW" : v.status || "PASS",
-            summary: v.summary || v.message || JSON.stringify(v),
-            detail: v.detail || "",
-          });
-        }
-      });
+      const g = raw.guardrails;
+      if (g.g_phys) {
+        const p = g.g_phys;
+        guardrails.push({
+          id: "G-PHYS",
+          name: "Physics, Resources & D-68 Firewall",
+          status: p.passed === false ? "FAIL" : "PASS",
+          summary: `${p.total_runs ?? 0} campaigns / ${p.total_legs ?? 0} legs · ${p.physics_violations ?? 0} physics errors, ${p.resource_violations ?? 0} mass bounds errors, ${p.history_reads_by_policy ?? 0} hidden-truth reads.`,
+          detail: "Hard CI gate: sunholo/relativity oneMinusBeta > 0, closed D-69 mass/resource stocks, zero policy Target.history reads.",
+        });
+      }
+      if (g.g_dom) {
+        const d = g.g_dom;
+        const shares = Array.isArray(d.shares) ? d.shares : [];
+        const burnText = shares
+          .filter((s) => s.category === "burn_profile")
+          .map((s) => `${s.option_id.replace(/_/g, " ")} ${Math.round(Number(s.share || 0) * 100)}%`)
+          .join(" · ");
+        guardrails.push({
+          id: "G-DOM",
+          name: "Dominance & Dead-Option Detector",
+          status: d.passed === false ? "REVIEW" : "PASS",
+          summary: `${d.dominant_count ?? 0} dominant (>80%), ${d.dead_count ?? 0} dead (<5%) across burn, stopover, and Archive slot choices.`,
+          detail: burnText ? `Burn mix: ${burnText}.` : "Non-dominant situational choice distribution.",
+        });
+      }
+      if (g.g_agency) {
+        const a = g.g_agency;
+        guardrails.push({
+          id: "G-AGENCY",
+          name: "Anti-Coin-Flip Skill Separation",
+          status: a.passed === false ? "REVIEW" : "PASS",
+          summary: `Informed personas beat UniformRandom on ${a.axes_beaten ?? 0}/${a.axes_total ?? 4} target axes (ArkShepherd +${Math.round(Number(a.shepherd_cohesion_advantage || 0) * 100)}% coh, EarthTethered -${fmt(a.earth_tethered_time_saved_yr || 0, 1)} Earth-yr).`,
+          detail: `ArchiveLoyalist trust +${Math.round(Number(a.loyalist_trust_advantage || 0) * 100)}% · flag: ${a.flag || "healthy_agency"}.`,
+        });
+      }
+      if (g.g_drama) {
+        const dr = g.g_drama;
+        guardrails.push({
+          id: "G-DRAMA",
+          name: "Ludi Reversals & Soft-Lock Detector",
+          status: dr.passed === false ? "REVIEW" : "PASS",
+          summary: `Plan reversal rate ${fmt(Number(dr.plan_reversal_rate || 0) * 100, 1)}% (${dr.plan_reversals ?? 0}/${dr.post_leg1_steps ?? 0} post-Leg-1 legs), ${dr.early_soft_locks ?? 0} early soft-locks, ${dr.crises_triggered ?? 0} crises.`,
+          detail: `Goodhart-safe diagnostic (OQ4 review evidence, never a scalar fun KPI) · flag: ${dr.flag || "healthy_drama"}.`,
+        });
+      }
     }
 
+    const stap = raw.stapledon_illumination || raw.grid || raw.illumination_grid || {};
+    const rawCells = stap.cells || raw.cells || [];
     const cells = [];
-    const rawCells = raw.grid?.cells || raw.illumination_grid?.cells || raw.cells || [];
+    const prettyPersona = (id) =>
+      String(id || "Elite")
+        .split("_")
+        .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ""))
+        .join("-");
     if (Array.isArray(rawCells)) {
       rawCells.forEach((c) => {
+        const pName = prettyPersona(c.persona || c.elite_persona || c.label || "Elite");
+        const ey = Number(c.earth_years ?? c.elite_earth_years ?? c.mean_earth_years ?? 0);
+        const coh = c.cohesion ?? c.elite_cohesion ?? c.mean_cohesion ?? null;
+        const runCount = Number(c.run_count ?? 1);
+        const cohortList = Array.isArray(c.personas) ? c.personas.map(prettyPersona).join(", ") : pName;
         cells.push({
-          x: Number(c.x ?? c.col ?? 0),
-          y: Number(c.y ?? c.row ?? 0),
-          persona: c.persona || c.elite_persona || c.label || "Elite",
-          earth_years: Number(c.earth_years ?? c.mean_earth_years ?? 0),
-          ship_years: Number(c.ship_years ?? c.mean_ship_years ?? 0),
-          cohesion: c.cohesion ?? c.mean_cohesion ?? null,
-          summary: c.summary || c.note || `Illuminated by ${c.persona || "persona"}`,
+          x: Number(c.x ?? c.bx ?? c.col ?? 0),
+          y: Number(c.y ?? c.by ?? c.row ?? 0),
+          persona: pName,
+          earth_years: ey,
+          ship_years: c.ship_years != null || c.mean_ship_years != null ? Number(c.ship_years ?? c.mean_ship_years) : null,
+          cohesion: coh,
+          summary:
+            c.summary ||
+            c.note ||
+            `${pName} elite (${fmt(ey, 1)} Earth-yr, ${coh != null ? `${Math.round(Number(coh) * 100)}% cohesion` : "n/a"}, ${c.elite_legs ?? "?"} legs, seed ${c.elite_seed ?? "—"}). Occupied by ${runCount} run(s): ${cohortList}.`,
         });
       });
     }
 
-    const counterfactuals = Array.isArray(raw.counterfactuals)
-      ? raw.counterfactuals
-      : Array.isArray(raw.counterfactual_regret)
-      ? raw.counterfactual_regret
-      : fallback.counterfactuals || [];
+    let counterfactuals = [];
+    if (Array.isArray(raw.counterfactuals)) {
+      counterfactuals = raw.counterfactuals;
+    } else if (raw.counterfactuals && typeof raw.counterfactuals === "object") {
+      const cf = raw.counterfactuals;
+      counterfactuals.push({
+        title: `AILANG 56-Campaign Matrix (${cf.total_legs ?? 0} evaluated legs)`,
+        swap: `ConserveMass preserved ${cf.conserve_preserved_mass ?? 0} legs`,
+        analysis: `Across ${raw.total_runs ?? 56} pure-AILANG campaigns (${cf.total_legs ?? 0} legs): ConserveMass preserved critical mass reserve on ${cf.conserve_preserved_mass ?? 0} legs, RelativisticPush saved living arrival on ${cf.push_saved_living ?? 0} matrix legs (plus knife-edge living-vs-extinction unit proof in strategy_runner_test.ail), missed living = ${cf.missed_living_by_not_pushing ?? 0}, overpaid mass = ${cf.overpaid_mass_without_state_gain ?? 0}.`,
+      });
+      if (stap.sprinter_vs_shepherd) {
+        const sv = stap.sprinter_vs_shepherd;
+        counterfactuals.push({
+          title: "MAP-Elites Divergence: Beacon-Sprinter vs. Ark-Shepherd (AC4)",
+          swap: `${stap.illuminated_cells ?? cells.length}/${stap.total_cells ?? 16} niches lit`,
+          analysis: `On preset stapledon, Beacon-Sprinter spends ${fmt(sv.sprinter_mean_earth_years || 0, 1)} mean Earth-yr at ${Math.round(Number(sv.sprinter_mean_cohesion || 0) * 100)}% cohesion vs. Ark-Shepherd's ${fmt(sv.shepherd_mean_earth_years || 0, 1)} mean Earth-yr at ${Math.round(Number(sv.shepherd_mean_cohesion || 0) * 100)}% cohesion — proving radically distinct viable voyages without a single dominant strategy.`,
+        });
+      }
+      if (Array.isArray(fallback.counterfactuals)) {
+        counterfactuals = counterfactuals.concat(fallback.counterfactuals);
+      }
+    } else if (Array.isArray(raw.counterfactual_regret)) {
+      counterfactuals = raw.counterfactual_regret;
+    } else {
+      counterfactuals = fallback.counterfactuals || [];
+    }
 
     return {
-      sourceLabel: "Live AILANG strategy_illumination.json",
+      sourceLabel: `Live AILANG strategy_illumination.json (${stap.illuminated_cells ?? cells.length}/${stap.total_cells ?? 16} cells · ${raw.total_runs ?? 56} runs)`,
       guardrails: guardrails.length ? guardrails : fallback.guardrails || [],
-      xLabels: raw.grid?.x_labels || raw.x_labels || fallback.x_labels || ["0–15 yr", "15–40 yr", "40–80 yr", "80+ yr"],
-      yLabels: raw.grid?.y_labels || raw.y_labels || fallback.y_labels || ["Signal Sprint", "Adaptive Frontier", "Empirical Caution", "Ark Sanctuary"],
+      xLabels: stap.x_labels || raw.x_labels || fallback.x_labels || ["0–15 yr", "15–40 yr", "40–80 yr", "80+ yr"],
+      yLabels: stap.y_labels || raw.y_labels || fallback.y_labels || ["Signal Sprint", "Adaptive Frontier", "Empirical Caution", "Ark Sanctuary"],
       cells: cells.length ? cells : fallback.cells || [],
       counterfactuals,
     };
@@ -491,7 +561,7 @@
           cellsHtml.push(`
             <button class="me-cell lit ${selected ? "selected" : ""}" data-cell-key="${key}">
               <div class="me-cell-title">${esc(top.persona)}</div>
-              <div class="me-cell-meta">${fmt(top.earth_years, 1)} Earth-yr · ${fmt(top.ship_years, 2)} ship-yr</div>
+              <div class="me-cell-meta">${fmt(top.earth_years, 1)} Earth-yr · ${top.cohesion != null ? `${Math.round(Number(top.cohesion) * 100)}% coh` : `${fmt(top.ship_years || 0, 2)} ship-yr`}</div>
             </button>
           `);
         } else {

@@ -21,7 +21,7 @@ const CALM_CUE := {
 }
 
 ## Forbidden fourth-wall words and digits that must never surface in player-visible Spire/Archive notes.
-const FORBIDDEN_RE_PATTERN := "(?i)(\\b(orchestrator|director|tension|game|games|gameplay|player|simulation|simulator|multiverse|loop|loops|reset|iteration|placeholder|shader)\\b|\\barc_|\\bai_|[0-9])"
+const FORBIDDEN_RE_PATTERN := "(?i)(\\b(orchestrator|director|tension|ai|game|games|gameplay|player|simulation|simulator|multiverse|loop|loops|reset|iteration|placeholder|shader)\\b|\\barc_|\\bai_|[0-9])"
 
 
 static func is_in_world_clean(text: String) -> bool:

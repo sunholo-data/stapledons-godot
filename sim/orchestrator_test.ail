@@ -4,6 +4,7 @@ module stapledons/sim/orchestrator_test
 -- Runs on --strict-bytecode and verifies VM == interpreter byte-for-byte.
 
 import std/option (Option, Some, None)
+import std/result (Ok, Err)
 import std/list (map, foldl, length as listLen, nthOr)
 import std/string (concat, join, intToStr, contains)
 import std/crypto (sha256Hex)
@@ -22,6 +23,7 @@ import ./orchestrator (
 )
 import ./core (defaultParams, newWorld, tick, IAiOpen, IRecord, Event)
 import ./ai (AiEvent, ERequest, EAcceptedText, validEntityId, effectiveMaxCharsFor)
+import ./strategy_decisions (defaultLedger, witnessSpireConfusion, archiveComputeDilemmaFor, applyDilemmaChoice, spireDampingActive as ledgerSpireDamping)
 
 -- ------------------------------------------------------------ Helpers
 
@@ -254,9 +256,35 @@ pure func runCampaign(seed: int, step: int, limit: int, st: OrchestratorState, a
 export pure func orchestratorCampaignVm(_u: int) -> string =
   join("\n", runCampaign(2026, 0, 12, initialState(), []))
 
+-- Cross-module OQ3 integration: witnessing Spire confusion in sim/strategy_decisions unlocks
+-- slots_spire_damping, activating ledger spireDampingActive(l) and halving orchestrator spireResonance.
+pure func checkCrossModuleSpireDamping() -> bool {
+  let l0 = defaultLedger();
+  let lWitnessed = witnessSpireConfusion(l0);
+  let dil = archiveComputeDilemmaFor(lWitnessed.spireConfusionSeen);
+  match applyDilemmaChoice(lWitnessed, dil, "slots_spire_damping") {
+    Err(_) => false,
+    Ok(lDamped) => {
+      let baseCtx = deepSpireCtx(ledgerSpireDamping(l0));
+      let dampedCtx = deepSpireCtx(ledgerSpireDamping(lDamped));
+      let rBase = computeSpireResonance(baseCtx);
+      let rDamped = computeSpireResonance(dampedCtx);
+      let s0 = initialState();
+      let dBase = resolveDirectorChoice(303, s0, baseCtx, ReplyRecord("{neutral} spire_self_ref_collision spire_echo"));
+      let dDamped = resolveDirectorChoice(303, s0, dampedCtx, ReplyNone);
+      !ledgerSpireDamping(l0) && ledgerSpireDamping(lDamped) &&
+      rDamped <= rBase * 0.501 && rDamped >= rBase * 0.499 &&
+      dBase.cue.resonanceBand == BandEcho && dBase.cue.presenceHint == HintTheSpire &&
+      dDamped.cue.resonanceBand != BandEcho && dDamped.cue.humDetuneCents < dBase.cue.humDetuneCents &&
+      diegeticCueClean(dDamped.cue)
+    }
+  }
+}
+
 export pure func orchestratorVm(_u: int) -> string {
   let ok = checkLibraryCoverage() && checkTensionAndResonance() && checkLegalCandidateBounds() &&
-    checkDirectorSandboxing() && checkDiegeticCuesAndFirewall() && checkCoreAiDirectorRoundTrip();
+    checkDirectorSandboxing() && checkDiegeticCuesAndFirewall() && checkCoreAiDirectorRoundTrip() &&
+    checkCrossModuleSpireDamping();
   let lines = runCampaign(2026, 0, 12, initialState(), []);
   let same = join("\n", lines) == orchestratorCampaignVm(0);
   if ok && same && listLen(lines) == 12 then "orchestrator-ok" else "orchestrator-BAD"
@@ -271,3 +299,4 @@ test "AC5 D-7 director sandboxing accepts valid legal IDs and refuses unknown/ma
 test "AC6 diegetic Spire cues project calm/attentive/echo with zero fourth-wall meta-words or digits" { checkDiegeticCuesAndFirewall() }
 test "SD2 end-to-end sim/core ai_open + record round-trip for purpose director" { checkCoreAiDirectorRoundTrip() }
 test "AC5 12-beat seeded campaign replays deterministically" { orchestratorVm(0) == "orchestrator-ok" }
+test "OQ3 cross-module alignment: strategy_decisions SpireDamping halves orchestrator spireResonance and softens diegetic cue" { checkCrossModuleSpireDamping() }
