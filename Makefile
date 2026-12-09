@@ -47,6 +47,7 @@ include mk/observation-pin.mk
 include mk/observation-oracle.mk
 include mk/telescope-first-entry.mk
 include mk/levels.mk
+include mk/voyage-events.mk
 include mk/commons-civic.mk
 include mk/town-governance.mk
 include mk/finder.mk
