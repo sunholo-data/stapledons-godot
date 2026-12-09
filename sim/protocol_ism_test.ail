@@ -6,7 +6,7 @@ module stapledons/sim/protocol_ism_test
 
 import std/string (concat, join, contains, intToStr)
 import std/list (foldl)
-import ./protocol (Session, newSession, serve, ismMinor, relativityPin)
+import ./protocol (Session, newSession, serve, ismMinor)
 
 pure func helloLine(minor: int) -> string = concat(["{\"v\":2,\"type\":\"hello\",\"want\":{\"major\":2,\"minor\":", intToStr(minor), "}}"])
 pure func gameLine(params: string) -> string = concat(["{\"v\":2,\"type\":\"new_game\",\"seed\":7,\"scenario\":\"sol\",\"diag\":false", params, "}"])
@@ -19,9 +19,9 @@ pure func at(minor: int, params: string) -> Session = feed(newSession(), [helloL
 pure func planAld099() -> string = "{\"k\":\"plan\",\"target\":{\"index\":2,\"id\":\"CNS5:1142\",\"pos\":{\"x\":-62.516711,\"y\":-1.060038,\"z\":-23.064639}},\"cruise_phi\":2.6466524123622457}"
 pure func planAld() -> string = "{\"k\":\"plan\",\"target\":{\"index\":2,\"id\":\"CNS5:1142\",\"pos\":{\"x\":-62.516711,\"y\":-1.060038,\"z\":-23.064639}},\"cruise_phi\":3.8002011672502}"
 
-test "2.8 hello: minor 8 reports the current relativity pin (0.12.0)" {
-  ismMinor() == 8 && relativityPin() == "0.12.0"
-  && contains(reply(newSession(), helloLine(8)), concat(["\"minor\":8},\"sim\":\"stapledons/sim 0.1.0\",\"relativity\":\"", relativityPin(), "\""]))
+test "2.8 hello: minor 8 reports the frozen relativity pin (0.12.0)" {
+  ismMinor() == 8
+  && contains(reply(newSession(), helloLine(8)), "\"minor\":8},\"sim\":\"stapledons/sim 0.1.0\",\"relativity\":\"0.12.0\"")
 }
 
 test "a new 2.8 game is lism-1: Sol in the LIC (n_H 0.2474); a 2.6 game has no medium members" {

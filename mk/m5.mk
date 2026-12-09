@@ -28,9 +28,9 @@ strict-m5:         ## sim/data/{sol,acen}.ail checks (celestial_test dataVm): st
 	@cmp $(SCRATCH)/m5-nav-vm.txt $(SCRATCH)/m5-nav-interp.txt && test "$$(tail -1 $(SCRATCH)/m5-nav-vm.txt)" = "navigation-ok" && \
 	  echo "strict-m5 navigationVm: $$(tail -1 $(SCRATCH)/m5-nav-vm.txt), $$(wc -l < $(SCRATCH)/m5-nav-vm.txt | tr -d ' ') lines, digest $$(shasum -a 256 $(SCRATCH)/m5-nav-vm.txt | cut -c1-16) (strict VM = interpreter)"
 
-# M5.5a, split by M3.1c: minors 4-5 report the frozen "0.9.0" (relativityPinNav); the highest
-# minor (>= 6, GR) reports relativityPin(), which must be the pin in sim/ailang.toml.
-hello-pin:         ## protocol.ail relativityPin() (the current pin, reported from the newest minor) == the sunholo/relativity pin in sim/ailang.toml; minors 4-5 stay 0.9.0, minor 6 stays 0.10.0
+# Protocol 2.20 reports relativityPin(), which must match the pin in sim/ailang.toml.
+# Minors 1-19 keep their frozen hello pins; the gate also checks relativityPinNav() (minors 4-5).
+hello-pin:         ## current 2.20 hello matches the sim/ailang.toml pin; minors 1-19 keep their frozen pins
 	@pin=$$(sed -n 's/^"sunholo\/relativity" = "\(.*\)"/\1/p' sim/ailang.toml); \
 	said=$$(sed -n 's/^export pure func relativityPin() -> string = "\(.*\)"/\1/p' sim/protocol.ail); \
 	nav=$$(sed -n 's/^export pure func relativityPinNav() -> string = "\(.*\)"/\1/p' sim/protocol.ail); \

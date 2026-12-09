@@ -5,9 +5,9 @@ extends SceneTree
 ##   godot --headless --path . --script tests/test_dust_flash.gd      (make dust-flash-test)
 ## The GPU half (G-ISM-1..4) is tools/ism_golden.gd (make golden).
 
-## tools/ism_dust_ref.py --emit-relativity (= sunholo/relativity 0.12.0 dust_test.ail): a 5 um
-## grain (3,300 kg/m^3) at 0.999c, r_s 0.5 m, tau 0.2 s, eps 1e-10, f_in 0.5:
-## [t s, T K, E W/m^2, L cd/m^2].
+## Reference rows from sunholo/relativity 0.12.0 dust_test.ail (tools/ism_dust_ref.py
+## --emit-relativity): a 5 um grain (3,300 kg/m^3) at 0.999c, r_s 0.5 m, tau 0.2 s,
+## eps 1e-10, f_in 0.5. Columns [t s, T K, E W/m^2, L cd/m^2].
 const KE5 := 3318048.4379902543
 const AG := [[0.0, 4393.268808506808, 0.0010561676206489823, 0.022493611688749904],
 	[0.1, 3877.0461157287746, 0.0006405980437193497, 0.010325915137666883],

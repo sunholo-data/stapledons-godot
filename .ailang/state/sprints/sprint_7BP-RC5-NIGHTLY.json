@@ -122,9 +122,9 @@
       },
       "status": "planned",
       "passes": false,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "started": "2026-12-09T02:33:36Z",
+      "completed": "2026-12-09T03:13:13Z",
+      "notes": "Pinned AILANG v1.0.0-rc.5. AILANG prompt version loaded: v0.16.21. Pre-edit hello-pin rc 2 (manifest 0.14.1, current hello 0.12.0, navigation 0.9.0). The additional pre-fix named-test run hit its 120 s deadline (rc 124). The new pin matrix returned protocol-BAD through the strict entry before the protocol change. M1-01 rc 0 (0.14.1, navigation 0.9.0). M1-02 rc 0 (protocol 40 passed, interlude 14 passed, zero failures, frozen stream digests match). M1-03 runner rc 124 at 1,200 s, UNINFORMATIVE UNDER SANDBOX. The type-check reported 210 files checked, all passed. The 80-file package suite produced no final count and the Godot steps were not reached. M1-04 rc 0 (protocol-ok, 18 lines, digest f736163faa6de646, strict VM = interpreter). M1-05 rc 0 (navigation-ok, 8 lines, digest e5c9789f38a1252c, strict VM = interpreter). M1-06 rc 0 (19/7/16/7 passed, zero failures, encoded 2.8 hello keeps 0.12.0). M1-07 rc 0 (43 lines with impacts, digest 7349a893b8dfeb7c, run 1 = run 2 = interpreter). M1-08 rc 0 (diagonal and M4 replays match their goldens, v2 has 23 identical lines, v2 system has four lines after the 2.3 hello, GR 2.6 keeps 0.10.0, M4 state-unchanged=PASS and one-bit control detected, frozen 2.7 stream matches). M1-09 rc 0 (all four 2.13–2.15 fixture comparisons match, both similarity oracles ok, 15 guard controls rejected and three accepted). M1-13 rc 0 (empty diff against 789603dd). M1-16 rc 0 (29 passed, zero failures), UNINFORMATIVE UNDER SANDBOX because this gate uses Godot. M1-17 rc 0 (0.0.0 mutant rejected with rc 2, restoration cmp rc 0, restored hello-pin rc 0). Both-01 rc 0 (536 tracked UIDs). Controller base ci-fast rc 0 in 699 s. Checkout tip c1aeb6e9 is the plan commit on top of 789603dd. Wired the matrix into protocolVm to provide the strict coverage named in the plan."
     },
     {
       "id": "M2",
@@ -165,9 +165,9 @@
       },
       "status": "planned",
       "passes": false,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "started": "2026-12-09T02:33:36Z",
+      "completed": "2026-12-09T03:13:24Z",
+      "notes": "Pinned AILANG v1.0.0-rc.5. Pre-edit ai-adapter rc 2 at E_CAPS_MISSING for AI and Net, after adapter-ok and the prompt golden comparisons. M2-01 rc 0 (adapter-ok, prompt goldens match, all four config fatals match and no live cache created, summary names IO,FS,Env,Net,AI). M2-02 rc 0 (ai-live-guard: ok, 113 make/shell/CI files and 616 test/tool scripts, launch builder, settings). M2-04 rc 0 (mutated expectation rejected with rc 2, original Gemini GOOGLE_API_KEY is empty config fatal seen, no E_CAPS_MISSING, restoration cmp rc 0 and restored ai-adapter rc 0). Both-01 rc 0 (536 tracked UIDs). Controller base ci-fast rc 0 in 699 s."
     }
   ]
 }
