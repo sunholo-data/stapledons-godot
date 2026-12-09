@@ -53,6 +53,7 @@ func _run() -> void:
 	await test_overlay_standalone_and_voice_cleanliness()
 	await test_title_screen_opening_toggle()
 	await test_ship_consoles_six_stage_walkthrough()
+	await test_cross_slice_integration_hooks()
 	print("spire-prologue: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
 
@@ -303,4 +304,74 @@ func test_ship_consoles_six_stage_walkthrough() -> void:
 	check("Skip intro button on Emergence Card jumps straight to Stage 6 Compass",
 		s_ov.current_stage_id() == SpirePrologueOverlay.STAGE_6 and not s_ov.card_panel.visible and s_ov.compass_panel.visible)
 	skip_demo.queue_free()
+	await process_frame
+
+
+func test_cross_slice_integration_hooks() -> void:
+	var demo: Node = await new_demo({"from_menu": true, "opening_mode": "direct"})
+	var c: ShipConsoles = demo.consoles
+	var deck: VoyageEventDeck = c.voyage_event_deck
+
+	# Hook A: Opening Crew in strategy mode defaults CrewConsole to "decisions" (Situation -> Portrait Assignment).
+	check("VoyageEventDeck mounted on ShipConsoles and starts unobtrusively hidden with 0 dispatches",
+		deck != null and deck.get_parent() == c.panel_layer and not deck.visible and deck.get_event_log().is_empty())
+	check("Opening Crew via strategy dock opens CrewConsole on 'decisions' view",
+		c.open_strategy_station("crew")
+		and c.crew_console != null
+		and c.crew_console.active_view == "decisions")
+	c.leave()
+	demo._process(0.05)
+
+	# Hook B: ObservationPanel sky survey dwell announces Biosignature discovery on VoyageEventDeck with crew reactions,
+	# pauses ship time, and routes choice_selected follow-up cleanly.
+	var obs := ObsPanel.new()
+	root.add_child(obs)
+	c.connect_observation_panel(obs)
+	obs.open_sky_survey("sweep_1hr")
+	obs.dwell_deep_button.pressed.emit()
+	demo._process(0.05)
+	var active_ev: Dictionary = deck.get_active_event()
+	check("Hook B: Sky survey dwell triggers Biosignature discovery card with >=2 crew reactions & pauses time",
+		deck.visible and deck.is_card_open()
+		and str(active_ev.get("badge_kind", "")) == "biosignature"
+		and (active_ev.get("reactions", []) as Array).size() >= 2
+		and demo.is_time_paused())
+	# Pick the focus_star follow-up choice to verify routing -> Navigation & time resume.
+	var focus_choice_id := ""
+	for ch_var in active_ev.get("choices", []):
+		if ch_var is Dictionary and str((ch_var as Dictionary).get("follow_up_action", "")).begins_with("focus_star:"):
+			focus_choice_id = str((ch_var as Dictionary).get("id", ""))
+			break
+	if focus_choice_id.is_empty() and not (active_ev.get("choices", []) as Array).is_empty():
+		focus_choice_id = str(((active_ev.get("choices", []) as Array)[0] as Dictionary).get("id", ""))
+	deck.select_choice(focus_choice_id)
+	demo._process(0.05)
+	check("Hook B: Selecting focus_star choice closes event card, resumes time, and opens Navigation",
+		not deck.is_card_open() and not demo.is_time_paused() and c.focused == "navigation")
+	obs.queue_free()
+	await process_frame
+
+	# Hook C: Non-Sol orbital arrival automatically transitions ContactConsole out of Earth-Orbit Standby.
+	var cc := c._ensure_contact_console()
+	check("Hook C: ContactConsole starts in Earth-Orbit Standby before non-Sol arrival",
+		not cc.has_active_alien_target)
+	check("Hook C: Select Barnard's Star for interstellar leg",
+		c.use("navigation", "select", "Gaia DR3 4472832130942575872") and demo.journey_map.tick())
+	c.leave()
+	demo.live_journey = true
+	demo._process(0.05)
+	demo.live_journey = false
+	demo._process(0.05)
+	var saw_arrival_event := false
+	for ev: Dictionary in deck.get_event_log():
+		if str(ev.get("template_id", "")) == "disc_orbital_arrival":
+			saw_arrival_event = true
+			break
+	check("Hook C: Non-Sol arrival flips ContactConsole to active orbital target & logs arrival dispatch",
+		cc.has_active_alien_target
+		and not cc.target_name.is_empty()
+		and cc.target_name.to_lower() != "earth"
+		and saw_arrival_event)
+
+	demo.queue_free()
 	await process_frame
