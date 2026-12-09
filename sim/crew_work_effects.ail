@@ -81,11 +81,11 @@ pure func decayOf(daysElapsed: int) -> int =
 
 -- Deterministic W4 readouts from a list of completed work recipes and elapsed ship days.
 -- Archive integrity does NOT decay with ship time (R2-ARCHIVE-NPC OQ4: events only).
-export pure func workEffectsFromCompleted(recipes: [string], daysElapsed: int) -> WorkEffects {
-  let navN = countSystem(recipes, "navigation_prep");
-  let drvN = countSystem(recipes, "drive_seal");
-  let comN = countSystem(recipes, "comms_calibration");
-  let arcN = countSystem(recipes, "archive_integrity_pass");
+pure func workEffects(count: string -> int, daysElapsed: int) -> WorkEffects {
+  let navN = count("navigation_prep");
+  let drvN = count("drive_seal");
+  let comN = count("comms_calibration");
+  let arcN = count("archive_integrity_pass");
   let decay = decayOf(daysElapsed);
   let course = clampInt(baselineReadout() + navN * workBoostPerPass() - decay, 0, 100);
   let drive = clampInt(baselineReadout() + drvN * workBoostPerPass() - decay, 0, 100);
@@ -105,12 +105,19 @@ export pure func workEffectsFromCompleted(recipes: [string], daysElapsed: int) -
   }
 }
 
+export pure func workEffectsFromCompleted(recipes: [string], daysElapsed: int) -> WorkEffects =
+  workEffects(\sys. countSystem(recipes, sys), daysElapsed)
+
 -- All completed task recipes in the live crew session.
 export pure func completedRecipesOf(c: CrewState) -> [string] =
   map(\t. t.recipe, filter(\t. t.status == Completed, c.session.state.tasks))
 
-export pure func workEffectsFromCrew(c: CrewState) -> WorkEffects =
-  workEffectsFromCompleted(completedRecipesOf(c), c.turn)
+export pure func workEffectsFromCrew(c: CrewState) -> WorkEffects {
+  let live = completedRecipesOf(c);
+  let archived = c.session.archive.completed;
+  workEffects(\sys. countSystem(live, sys)
+    + foldl(\n t. if workSystemOf(t.id) == sys then n + t.count else n, 0, archived), c.turn)
+}
 
 -- Consequence 1 (`navigation_prep`): an unplotted leg costs up to 5% extra ship days (crew-work OQ3).
 -- Well-plotted course (>= 80) has 0 correction days; baseline (50) costs 2%; unplotted (0) costs 5%.
@@ -183,8 +190,10 @@ export pure func encodeWorkEffects(e: WorkEffects) -> string =
   encode(jo([
     kv("course", jint(e.course)),
     kv("course_word", js(courseWord(e.course))),
+    kv("leg_correction_pct", jnum(legCorrectionDays(e.course, 100.0))),
     kv("drive", jint(e.drive)),
     kv("drive_word", js(driveWord(e.drive))),
+    kv("gr_heat_multiplier", jnum(grHeatMultiplier(e.drive))),
     kv("drive_headroom_pct", jint(driveThermalHeadroomPct(e.drive))),
     kv("top_speed_allowed", jb(topSpeedAllowed(e.drive))),
     kv("comms", jint(e.comms)),

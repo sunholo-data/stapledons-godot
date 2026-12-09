@@ -6,7 +6,7 @@ module stapledons/sim/core
 
 import std/option (Option, Some, None)
 import std/result (Ok, Err)
-import std/math (intToFloat)
+import std/math (intToFloat, floatToInt, floor)
 import std/list (map, reverse, filter, any, length)
 import std/string (concat, intToStr, floatToStr)
 import std/json (decode, getString)
@@ -26,10 +26,10 @@ import ./navigation (BodyReq, NavPlan, NavCtx, Leg, planBody, staleAt, finiteSto
 import ./inferred_stars (CatStar, inferStar, remember)
 import ./stops (starStopKm, starStopKmFor)
 import pkg/sunholo/celestial/stellar (loggFromMassRadius)
-import ./crew (CrewState, CrewCmd, CrewLine, CrewHold, CrewRefusal, daysPerYear, initCrew, crewTick, crewIntents, raiseShipEvents, noteLine, withNames)
+import ./crew (CrewState, CrewCmd, CrewLine, CrewHold, CrewRefusal, daysPerYear, initCrew, initCrewWithHeat, crewTick, crewIntents, raiseShipEvents, noteLine, withNames)
 import ./crew_names (nameCrew, nameCrewFit, nameOf)
 import ./crew_auto (autoStep, setPreset, resume)
-import ./crew_work_effects (stayAWhile, staySpanDays)
+import ./crew_work_effects (stayAWhile, staySpanDays, workEffectsFromCrew, grHeatMultiplier)
 import ./cruise_digest (Digest, Snap, MediumRef, CrewTick, beginDigest, foldDigest)
 import pkg/sunholo/crew_core/scenario (projectName, purpose as recipePurpose)
 import ./crew_events (Moments, noMoments, shipEvents)
@@ -172,7 +172,7 @@ export pure func emptyDust() -> DustState = { last: noDust([]), legExpected: 0.0
 -- cruiseDigest: the crossing review's digest (R2-INTERLUDE I2, sim/cruise_digest.ail; digestAfter).
 -- link: the plans sent home and Earth's hearing of them (R3-EARTH-LINK, sim/earth_link.ail; linkAfter).
 -- elog: the received-frame log (R3-COMMS-V2, sim/earth_log.ail; logAfter): every Earth week that has reached the ship.
-export type World = { tick: int, seed: int, preset: string, dataVersion: string, params: Params, ship: Ship, journey: Journey, lastPlanId: int, ledger: Ledger, rng: Rng, diag: bool, ai: AiState, cq: Cq, gr: GrState, dust: DustState, catStars: [CatStar], crew: Option[CrewState], cruiseDigest: Option[Digest], link: Link, elog: ELog }
+export type World = { tick: int, seed: int, preset: string, dataVersion: string, params: Params, ship: Ship, journey: Journey, lastPlanId: int, ledger: Ledger, rng: Rng, diag: bool, ai: AiState, cq: Cq, gr: GrState, dust: DustState, catStars: [CatStar], crew: Option[CrewState], workFx: bool, cruiseDigest: Option[Digest], link: Link, elog: ELog }
 export type TickInput = { dtau: float, intents: [Intent] }
 export type Ticked = { world: World, refused: [Refusal], events: [Event] }
 -- Journey state machine (design §M2.3; the commit rule is Pillar 1):
@@ -201,7 +201,7 @@ export type Journey = Idle | Planned(Plan) | Committed(Commitment) | Arrived(Com
 export pure func newWorld(seed: int, diag: bool, p: Params) -> World =
   { tick: 0, seed: seed, preset: "stapledon", dataVersion: "exoplanets-2026.11", params: p, ship: initShip(), journey: Idle, lastPlanId: 0,
     ledger: { mEffKg: p.mEffKg, availableKg: availableKgStart(), boostJ: 0.0, dragJ: 0.0 },
-    rng: zeroRng(), diag: diag, ai: emptyAi(), cq: emptyCq(), gr: grOff(), dust: {emptyDust() | medium: mediumHere(p, position(initShip()))}, catStars: [], crew: None, cruiseDigest: None, link: emptyLink(), elog: emptyLog() }
+    rng: zeroRng(), diag: diag, ai: emptyAi(), cq: emptyCq(), gr: grOff(), dust: {emptyDust() | medium: mediumHere(p, position(initShip()))}, catStars: [], crew: None, workFx: false, cruiseDigest: None, link: emptyLink(), elog: emptyLog() }
 
 -- ISM density: scenario cm^-3 to the package's m^-3.
 pure func ismPerM3(p: Params) -> float = p.ismNCm3 * 1000000.0
@@ -919,13 +919,23 @@ pure func mergeRefused(a: [Refusal], b: [Refusal]) -> [Refusal] = match (a, b) {
 export pure func withCrew(w: World, captaincy: string) -> Result[World, string] = withCrewNamed(w, captaincy, true)
 -- D-80 (R2-CREW-CONSOLE-V2): `fit` draws names that fit the faces (crew_names.nameCrewFit, protocol
 -- 2.11 and newer); without it, the older draw, so streams below 2.11 keep their bytes. Same crew draws.
-export pure func withCrewNamed(w: World, captaincy: string, fit: bool) -> Result[World, string] = match initCrew(captaincy) {
-  Ok(c) => match lintAgainstShip(c.session.scenario, shipUnits(w.ledger.availableKg)) {
-    -- D-74: the crew's names are drawn from the crew stream at new game.
-    [] => { let n = if fit then nameCrewFit(w.seed, w.rng, c.session.scenario.workers) else nameCrew(w.seed, w.rng, c.session.scenario.workers); Ok({ w | crew: Some(withNames(c, n.names)), rng: n.rng }) },
-    p :: _ => Err(concat(["crew pack: ", p]))
-  },
-  Err(e) => Err(e)
+export pure func withCrewNamed(w: World, captaincy: string, fit: bool) -> Result[World, string] =
+  withCrewForGame(w, captaincy, fit, false)
+
+export pure func withCrewForGame(w: World, captaincy: string, fit: bool, workFx: bool) -> Result[World, string] = {
+  let units = shipUnits(w.ledger.availableKg);
+  let crew = if workFx && w.gr.active then match filter(\u. u.id == "heat", units) {
+    [heat] => initCrewWithHeat(captaincy, heat.value),
+    _ => initCrew(captaincy)
+  } else initCrew(captaincy);
+  match crew {
+    Ok(c) => match lintAgainstShip(c.session.scenario, units) {
+      -- D-74: the crew's names are drawn from the crew stream at new game.
+      [] => { let n = if fit then nameCrewFit(w.seed, w.rng, c.session.scenario.workers) else nameCrew(w.seed, w.rng, c.session.scenario.workers); Ok({ w | crew: Some(withNames(c, n.names)), rng: n.rng, workFx: workFx }) },
+      p :: _ => Err(concat(["crew pack: ", p]))
+    },
+    Err(e) => Err(e)
+  }
 }
 
 -- R2-CREW C5: an ai_request (kind text, purpose crew_reply) for each answered ask, in order. The
@@ -958,6 +968,10 @@ export pure func crewMoments(before: World, after: World) -> Moments = {
   let m = noMoments(after.tick);
   let grStart = after.gr.active && after.gr.mode == "approach" && before.gr.mode != "approach";
   let grEnd = before.gr.mode == "approach" && after.gr.mode == "hover";
+  let heatCost = if grStart && before.workFx then match before.crew {
+    Some(c) => floatToInt(floor(2.0 * grHeatMultiplier((workEffectsFromCrew(c)).drive) + 0.5)),
+    None => m.grHeatCost
+  } else m.grHeatCost;
   let news = match after.cq.news { Some(n) => if newsKey(after.cq.news) != newsKey(before.cq.news) then Some(n.templateId) else None, None => None };
   let arrived = match (before.journey, after.journey) { (Committed(_), Arrived(c)) => Some(c.plan.id), _ => None };
   let committed = match (before.journey, after.journey) {
@@ -965,7 +979,7 @@ export pure func crewMoments(before: World, after: World) -> Moments = {
     (_, Committed(c)) => Some({ plan: c.plan.id, massKg: (planView(after.params, c.plan, c.tau0, c.t0)).energy.totalKg }),
     _ => None
   };
-  { m | grStart: grStart, grEnd: grEnd, newsTemplate: news, arrivedPlan: arrived, committed: committed }
+  { m | grStart: grStart, grEnd: grEnd, grHeatCost: heatCost, newsTemplate: news, arrivedPlan: arrived, committed: committed }
 }
 
 -- ------------------------------------------------------------ consequence readouts (M4.1)

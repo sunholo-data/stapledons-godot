@@ -28,10 +28,11 @@ import ./core (Ship, position, phaseName, World, newWorld, tick, withLog, shipYe
   Target, PlanReq, StarInfo, Intent, IPlan, IPlanBody, ICommit, ICancel, IThrust, IHeading, IRecord, IDraw, IEcho, IAiOpen, IAiCancel, IWarp, Refusal, Event, Crossing, Residuals, Params, defaultParams,
   Drawn, PlanView, Drive, JourneyView, Energy, Ism, journeyView, cruisePhiMin, cruisePhiMax, cruisePhiDefault,
   CqView, cqView, ismNow, dragEnergyJ, isWarpLevel, withArchive, navOf, departureOf, journeyHeadingOf,
-  IGrApproach, IGrHover, IGrOrbit, IGrRing, ICrew, IStay, StayEvent, IEarthWeeks, WeeksReq, withHole, archiveEvent, withCrewNamed, earthOf)
+  IGrApproach, IGrHover, IGrOrbit, IGrRing, ICrew, IStay, StayEvent, IEarthWeeks, WeeksReq, withHole, archiveEvent, withCrewForGame, earthOf)
 import ./protocol_earth (encodeEarth, encodeEarthLog, encodeEarthLogTail, encodeEarthWeeks, openKey)
 import ./protocol_crew (decodeCrewEnvelope, hasEnvelope, crewIntentNames, crewViewAt, crewHoldJson, crewFacesOf)
 import ./protocol_interlude (cruiseStop, encodeCruiseSectionAt)
+import ./crew_work_effects (encodeWorkEffects, workEffectsFromCrew)
 import ./gr (GrView, grView, sgrAWith, sgrAMassMsun)
 import ./consequence (News, Entry, ArchiveRow, IsmNow, tierName, isHint)
 import ./rng (Rng, streamName, streamOf, rngId)
@@ -1000,7 +1001,8 @@ pure func hasWeeksIntent(xs: [Intent]) -> bool = match xs { [] => false, x :: r 
 pure func isGrIntent(x: Intent) -> bool = match x { IGrApproach(_) => true, IGrHover => true, IGrOrbit => true, IGrRing => true, _ => false }
 pure func hasGrIntent(xs: [Intent]) -> bool = match xs { [] => false, x :: r => isGrIntent(x) || hasGrIntent(r) }
 pure func hasCrewIntent(xs: [Intent]) -> bool = match xs { [] => false, x :: r => (match x { ICrew(_) => true, _ => false }) || hasCrewIntent(r) }
-pure func hasStayIntent(xs: [Intent]) -> bool = match xs { [] => false, x :: r => (match x { IStay(_) => true, _ => false }) || hasStayIntent(r) }
+pure func hasStayIntent(xs: [Json]) -> bool =
+  match xs { [] => false, x :: r => getString(x, "k") == Some("stay_a_while") || hasStayIntent(r) }
 pure func hasCrewEnvelope(xs: [Intent]) -> bool = match xs { [] => false, x :: r => (match x { ICrew(c) => hasEnvelope(c), _ => false }) || hasCrewEnvelope(r) }
 pure func member(x: string, xs: [string]) -> bool = match xs { [] => false, y :: r => x == y || member(x, r) }
 -- 2.9 crew section: in full states, and on a tick whenever it changed (crew aboard only).
@@ -1013,6 +1015,15 @@ pure func withCrewSection(s: Session, before: World, after: World, x: Extras) ->
     None => x,
     Some(c) => { let a = crewView(s, c); if (match before.crew { Some(b) => crewView(s, b) == a, None => false }) then x else {x | tail: x.tail ++ [f("crew", a)]} }
   }
+-- 2.21: the full work readout at new game, then only when it changes.
+pure func workSection(c: CrewState) -> string = f("work", encodeWorkEffects(workEffectsFromCrew(c)))
+pure func workFull(s: Session, w: World) -> [string] =
+  if s.minor < workMinor() || !w.workFx then []
+  else match w.crew { Some(c) => [workSection(c)], None => [] }
+pure func withWorkSection(s: Session, before: World, after: World, x: Extras) -> Extras {
+  let work = workFull(s, after);
+  if work == [] || work == workFull(s, before) then x else {x | tail: x.tail ++ work}
+}
 -- 2.10 cruise section: on every tick that ends on a committed journey (it moves with the clock),
 -- with the digest (I2); on the arrival tick the digest alone (frozen from then to the next commit).
 pure func withCruise(s: Session, before: World, after: World, x: Extras) -> Extras =
@@ -1072,7 +1083,7 @@ pure func tickExtras(s:Session,w:World,next:World) -> Extras {
  let xs=withSystem(s,w,next,xd);
  let xg=withGr(s,w,next,xs);
  let xc=withCrewSection(s,w,next,xg);
- let xr=withCruise(s,w,next,xc);
+ let xr=withCruise(s,w,next,withWorkSection(s,w,next,xc));
  let xa=withArchiveHealth(s,w,next,xr);
  let xe=withEarth(s,w,next,xa);
  let xw=withWorlds(s,w,next,xe);
@@ -1151,43 +1162,32 @@ pure func finishTick(s: Session, w: World, next: World, intents: [Intent], event
     ai: changed(encodeAiView, aiView(w.ai), aiView(next.ai)), events: events, refused: refused, full: false };
   { session: {s | game: Some(next)}, reply: if s.minor >= 2 then encodeStateX({state | ship: None}, withEvidence(s, w, next, withWeeks(s, intents, next, withCourse(s, w, next, withEarthLog(s, w, next, tickExtras(s,w,next)))))) else encodeState(state) }
 }
-pure func tryServeReachInput(s: Session, w: World, line: string) -> Option[Served] =
-  if s.minor < reachMinor() || !contains(line, "\"target\"") then None
-  else match envelopeOf(line, "") {
-    Err(_) => None,
-    Ok(j) =>
-      if getString(j, "type") != Some("input") then None
-      else match getArray(j, "intents") {
-        None => None,
-        Some(xs) =>
-          if !anyStarById(xs) then None
-          else match (natF(j, "tick"), numF(j, "dtau")) {
-            (None, _) => Some(malformed(s, "bad_tick")),
-            (_, None) => Some(malformed(s, "bad_step")),
-            (Some(tk), Some(dtau)) =>
-              if tk != w.tick + 1 then Some(malformed(s, "bad_tick"))
-              else if !(dtau >= 0.0 && dtau <= 1.0) then Some(malformed(s, "bad_step"))
-              else match resolveIntentsAt(s, w, xs, 0, [], []) {
-                Err(c) => Some(malformed(s, c)),
-                Ok(res) => {
-                  let intents = map(\p. match p { (_, it) => it }, res.kept);
-                  if s.minor < workMinor() && hasStayIntent(intents) then Some(malformed(s, "bad_intent"))
-                  else {
-                    let t = tick(w, { dtau: dtau, intents: intents });
-                    let remapped = map(\rf. { i: origIndexAt(res.kept, rf.i), reason: rf.reason }, t.refused);
-                    Some(finishTick(s, w, t.world, intents, t.events, mergeRefusals(res.refused, remapped)))
-                  }
-                }
-              }
+pure func tryServeReachInput(s: Session, w: World, j: Json) -> Option[Served] =
+  if s.minor < reachMinor() then None
+  else match getArray(j, "intents") {
+    None => None,
+    Some(xs) =>
+      if !anyStarById(xs) then None
+      else match (natF(j, "tick"), numF(j, "dtau")) {
+        (None, _) => Some(malformed(s, "bad_tick")),
+        (_, None) => Some(malformed(s, "bad_step")),
+        (Some(tk), Some(dtau)) =>
+          if tk != w.tick + 1 then Some(malformed(s, "bad_tick"))
+          else if !(dtau >= 0.0 && dtau <= 1.0) then Some(malformed(s, "bad_step"))
+          else match resolveIntentsAt(s, w, xs, 0, [], []) {
+            Err(c) => Some(malformed(s, c)),
+            Ok(res) => {
+              let intents = map(\p. match p { (_, it) => it }, res.kept);
+              let t = tick(w, { dtau: dtau, intents: intents });
+              let remapped = map(\rf. { i: origIndexAt(res.kept, rf.i), reason: rf.reason }, t.refused);
+              Some(finishTick(s, w, t.world, intents, t.events, mergeRefusals(res.refused, remapped)))
+            }
           }
       }
   }
 
-export pure func serve(s: Session, line: string) -> Served =
-  match (if s.hello then match s.game { Some(w) => tryServeReachInput(s, w, line), None => None } else None) {
-    Some(served) => served,
-    None =>
-  match decodeInput(line) {
+pure func serveMessage(s: Session, line: string, decoded: Result[Input, string]) -> Served =
+  match decoded {
     Err(c) => malformed(s, c),
     Ok(m) => match m {
       GHello(h) => {
@@ -1226,13 +1226,13 @@ export pure func serve(s: Session, line: string) -> Served =
               -- below minor 2 the consequence tracking is off: the stream is exactly M2's
               let wa = if s.minor >= 2 then withArchive(w1, rows) else {w1 | cq: {w1.cq | on: false}};
               -- 2.9: the synced crew aboard (the pack is proven valid by make crew-sync-check and the crew tests)
-              let wc = match g.crew { None => wa, Some(cap) => match withCrewNamed(wa, cap, s.minor >= consoleMinor()) { Ok(x) => x, Err(_) => wa } };
+              let wc = match g.crew { None => wa, Some(cap) => match withCrewForGame(wa, cap, s.minor >= consoleMinor(), s.minor >= workMinor()) { Ok(x) => x, Err(_) => wa } };
               -- 2.18: the light already aboard at the start is logged (week 0 at departure)
               let w = withLog(wc);
               let st = {tick: 0, status: "ok", clock: Some(clockOf(w.params, w.ship)), ship: Some(shipOf(w.ship)),
                 journey: Some(journeyView(w)), ledger: Some(ledgerOf(w.ledger)), rng: Some(w.rng), params: Some(w.params), ai: Some(aiView(w.ai)),
                 events: if w.gr.active then [archiveEvent("bh_enter")] else [], refused: [], full: true};
-              { session: {s | game: Some(w)}, reply: if s.minor >= 2 then encodeStateX({st | ship: None}, { ship: Some(shipSectionM(s.minor, w)), tail: [f("consequence", encodeCq(cqView(w), 0))] ++ systemFull(s, w) ++ crewFull(s, w) ++ cruiseFull(s, w) ++ similarFull(s) ++ archiveFull(s, w) ++ earthFull(s, w) ++ worldsFull(s, w) ++ earthLogFull(s, w) ++ courseFull(s, w) ++ evidenceFull(s, w) ++ reachFull(s, w) ++ (if g.scenario == "solar_departure" then [f("solar_departure", solarTour(w.params))] else []) ++ grFull(s, w), journey: None }) else encodeState(st) }
+              { session: {s | game: Some(w)}, reply: if s.minor >= 2 then encodeStateX({st | ship: None}, { ship: Some(shipSectionM(s.minor, w)), tail: [f("consequence", encodeCq(cqView(w), 0))] ++ systemFull(s, w) ++ crewFull(s, w) ++ workFull(s, w) ++ cruiseFull(s, w) ++ similarFull(s) ++ archiveFull(s, w) ++ earthFull(s, w) ++ worldsFull(s, w) ++ earthLogFull(s, w) ++ courseFull(s, w) ++ evidenceFull(s, w) ++ reachFull(s, w) ++ (if g.scenario == "solar_departure" then [f("solar_departure", solarTour(w.params))] else []) ++ grFull(s, w), journey: None }) else encodeState(st) }
               }
               }
             }
@@ -1244,7 +1244,6 @@ export pure func serve(s: Session, line: string) -> Served =
         Some(w) => if i.tick != w.tick + 1 then malformed(s, "bad_tick") else if s.minor < navMinor() && hasBodyPlan(i.intents) then malformed(s, "bad_intent")
           else if s.minor < grMinor() && hasGrIntent(i.intents) then malformed(s, "bad_intent")
           else if s.minor < crewMinor() && hasCrewIntent(i.intents) then malformed(s, "bad_intent")
-          else if s.minor < workMinor() && hasStayIntent(i.intents) then malformed(s, "bad_intent")
           else if s.minor < consoleMinor() && hasCrewEnvelope(i.intents) then malformed(s, "bad_intent")
           else if s.minor < earthLogMinor() && hasWeeksIntent(i.intents) then malformed(s, "bad_intent") else {
           let t = tick(w, {dtau: i.dtau, intents: i.intents});
@@ -1253,4 +1252,24 @@ export pure func serve(s: Session, line: string) -> Served =
       }
     }
   }
+
+-- Seal the whole old-minor line before either input path can validate its other intents.
+pure func serveEnvelope(s: Session, line: string, j: Json, kind: string) -> Served =
+  if kind != "input" || !s.hello then serveMessage(s, line, inputOf(kind, j))
+  else {
+    let stay = s.minor < workMinor() && (match getArray(j, "intents") { Some(xs) => hasStayIntent(xs), None => false });
+    if stay then malformed(s, "bad_intent")
+    else match (if contains(line, "\"target\"") then match s.game { Some(w) => tryServeReachInput(s, w, j), None => None } else None) {
+      Some(served) => served,
+      None => serveMessage(s, line, inputOf(kind, j))
+    }
+  }
+
+export pure func serve(s: Session, line: string) -> Served =
+  match envelopeOf(line, "") {
+    Err(c) => malformed(s, c),
+    Ok(j) => match getString(j, "type") {
+      Some(kind) => serveEnvelope(s, line, j, kind),
+      None => malformed(s, "bad_cmd")
+    }
   }

@@ -18,7 +18,7 @@ import std/string (concat, intToStr)
 import std/list (filter, head, map, any)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/json (encode, decode, get, getString, jo, ja, kv, js, jnum, jint)
+import std/json (encode, decode, get, getString, getArray, asObject, jo, ja, kv, js, jnum, jint)
 import std/math (floor, floatToInt, intToFloat)
 import pkg/sunholo/crew_core/scenario (Scenario, ShipEvent, decodeScenario, yieldsOf)
 import pkg/sunholo/social_dynamics/model (Working)
@@ -69,7 +69,9 @@ export pure func advanceLine(tick: int) -> string =
 pure func hostError(e: HostError) -> string = encodeHostError(e)
 
 -- The synced pack, decoded. Err names the field crew_core rejected.
-export pure func pack() -> Result[(Scenario, Policy), string] = match decodeScenario(scenarioJson()) {
+export pure func pack() -> Result[(Scenario, Policy), string] = packFrom(scenarioJson())
+
+pure func packFrom(raw: string) -> Result[(Scenario, Policy), string] = match decodeScenario(raw) {
   Err(e) => Err(concat(["crew scenario: ", e])),
   Ok(sc) => match decodePolicy(policyJson()) {
     Err(e) => Err(concat(["crew policy: ", e])),
@@ -80,8 +82,11 @@ export pure func pack() -> Result[(Scenario, Policy), string] = match decodeScen
 -- A crew on the synced pack. `traced` keeps crew_core's journal records (the parity tool); the
 -- game runs untraced (crew_core's batch mode). Returns the crew and the start record.
 export pure func initCrewWith(captaincy: string, traced: bool) -> Result[(CrewState, string), string] =
+  initCrewFrom(captaincy, traced, pack())
+
+pure func initCrewFrom(captaincy: string, traced: bool, packed: Result[(Scenario, Policy), string]) -> Result[(CrewState, string), string] =
   if captaincy != "consent" && captaincy != "orders" then Err(concat(["crew captaincy: ", captaincy])) else
-  match pack() {
+  match packed {
     Err(e) => Err(e),
     Ok((sc, p)) => match start(sc, startLine(captaincy)) {
       Err(e) => Err(hostError(e)),
@@ -90,6 +95,22 @@ export pure func initCrewWith(captaincy: string, traced: bool) -> Result[(CrewSt
   }
 export pure func initCrew(captaincy: string) -> Result[CrewState, string] =
   match initCrewWith(captaincy, false) { Ok((c, _)) => Ok(c), Err(e) => Err(e) }
+
+-- A GR session allocates the ship's known radiator headroom at crew initialization.
+-- Decode the augmented pack so crew_core sees the same supply in config, state and scenario.
+export pure func initCrewWithHeat(captaincy: string, units: int) -> Result[CrewState, string] =
+  match decode(scenarioJson()) {
+    Err(_) => Err("crew scenario: invalid JSON"),
+    Ok(j) => match (asObject(j), getArray(j, "resources")) {
+      (Some(fields), Some(supplies)) => {
+        let radiator = jo([kv("id", js("heat")), kv("name", js("Radiator headroom (50 kW)")),
+          kv("initial", jint(units)), kv("kind", js("capacity"))]);
+        let raw = encode(jo(map(\f. if f.key == "resources" then kv(f.key, ja(supplies ++ [radiator])) else f, fields)));
+        match initCrewFrom(captaincy, false, packFrom(raw)) { Ok((c, _)) => Ok(c), Err(e) => Err(e) }
+      },
+      _ => Err("crew scenario: missing resources")
+    }
+  }
 
 -- Whole ship-days in rem + dtau ship-years, and the ship-years left over.
 export type Days = { days: int, left: float }

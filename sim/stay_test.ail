@@ -6,8 +6,10 @@ import ./protocol (Served, num)
 import ./protocol_crew (crewViewAt)
 import ./protocol_earth (encodeEarthWeeks)
 import pkg/sunholo/relativity/hyper (absf)
-import ./protocol (Session, newSession, newSessionWithReach, serve, helloFor, decodeInput, encodeInput, decodeState, encodeState)
+import ./protocol (Session, GInput, newSession, newSessionWithReach, serve, helloFor, decodeInput, encodeInput, decodeState, encodeState)
 import ./protocol_test (feed, helloWant, newGame, pReachFixture, stateOf, tickLine)
+import pkg/sunholo/social_dynamics/model (Completed)
+import std/json (Json, decode, encode, get, getNumber)
 import std/list (map, length, filter)
 import std/option (Some, None)
 import std/result (Ok, Err)
@@ -65,6 +67,18 @@ pure func checkLegacy() -> bool {
     })
 }
 
+pure func checkLegacyUnknownStar() -> bool {
+  let s = (newCrewGame(20, "sgr_a", "")).session;
+  let unknown = "{\"k\":\"plan\",\"target\":{\"kind\":\"star\",\"id\":\"missing-star\"},\"cruise_phi\":2.6466524123622457}";
+  let badThrust = "{\"k\":\"thrust\",\"thrust\":2}";
+  let control = stateOf(serve(s, tickLine(1, "0", unknown)).reply);
+  control.tick == 1 && map(\r. r.reason, control.refused) == ["unknown_star"]
+    && rejectedWithoutTick(s, concat([unknown, ",", week()]), "")
+    && rejectedWithoutTick(s, concat([week(), ",", unknown, ",", badThrust]), "")
+    && rejectedWithoutTick(s, concat([badThrust, ",", week()]), "")
+    && stateOf(serve(s, tickLine(1, "2", concat([unknown, ",", week()]))).reply).status == "bad_intent"
+}
+
 pure func stayEventLine() -> string =
   "{\"v\":2,\"type\":\"state\",\"tick\":1,\"status\":\"ok\",\"changes\":{},\"events\":[{\"k\":\"stay\",\"mode\":\"until_done\",\"requested_days\":3,\"days\":3,\"ship_days\":3,\"earth_days\":3,\"halted_by_hold\":false,\"hold\":\"\",\"completed\":[\"work_pilot\"]}],\"refused\":[],\"full\":false}"
 
@@ -73,13 +87,17 @@ pure func checkEventCodec() -> bool =
 
 test "stayWire" { checkWire() }
 test "stayLegacy" { checkLegacy() }
+test "stayLegacyUnknownStar" { checkLegacyUnknownStar() }
 test "stayEventCodec" { checkEventCodec() }
 
 pure func years(days: float) -> float = days / daysPerYear()
 pure func near(a: float, b: float) -> bool = absf(a - b) <= 0.000000001
 pure func run(w: World, dtau: float, intents: [Intent]) -> Ticked = tick(w, {dtau: dtau, intents: intents})
 pure func stay(mode: string) -> Intent = IStay({mode: mode, days: None})
--- Start with the crew and Earth log, then negotiate the stay protocol for the test ticks.
+pure func newCrewGame(minor: int, scenario: string, crew: string) -> Served =
+  feed(newSession(), [helloWant(minor), newGame(concat(["\"seed\":2,\"scenario\":\"", scenario,
+    "\",\"diag\":true", if crew == "" then "" else concat([",\"crew\":\"", crew, "\""])]))])
+-- The M1 clock fixtures only need the Earth-log setup and the 2.21 stay decoder.
 pure func game(scenario: string, crew: string) -> Session =
   feed(newSession(), [helloWant(18),
     newGame(concat(["\"seed\":2,\"scenario\":\"", scenario, "\",\"diag\":true,\"crew\":\"", crew, "\""])),
@@ -246,8 +264,10 @@ pure func checkHoldDay3() -> bool = match withCrew(newWorld(2, false, defaultPar
 
 pure func offerWork(actor: string, task: string) -> Intent =
   crewCmd("crew_offer", concat(["{\"command\":\"offer\",\"worker\":\"", actor, "\",\"recipe\":\"work_", actor, "\",\"id\":\"", task, "\"}"]), "")
+pure func startWorkIntents(actor: string, task: string) -> [Intent] =
+  [offerWork(actor, task), crewCmd("crew_start", startTaskLine(task), "orders")]
 pure func startWork(w: World, actor: string, task: string) -> Ticked =
-  run(w, 0.0, [offerWork(actor, task), crewCmd("crew_start", startTaskLine(task), "orders")])
+  run(w, 0.0, startWorkIntents(actor, task))
 
 pure func checkBoundedAndIdle(s: Session) -> bool = match s.game {
   None => false,
@@ -326,6 +346,98 @@ pure func checkMixed(s: Session, weeks: Served) -> bool =
     _ => false
   }
 
+pure func section(reply: string, key: string) -> Option[Json] =
+  match decode(reply) {
+    Ok(j) => match get(j, "changes") { Some(c) => get(c, key), None => None },
+    Err(_) => None
+  }
+pure func sectionText(reply: string, key: string) -> string =
+  match section(reply, key) { Some(j) => encode(j), None => "missing" }
+pure func workReading(reply: string, drive: float, passes: float) -> bool =
+  match section(reply, "work") {
+    Some(j) => getNumber(j, "drive") == Some(drive)
+      && (match get(j, "passes") { Some(p) => getNumber(p, "drive_seal") == Some(passes), None => false }),
+    None => false
+  }
+pure func checkWorkSection(full: Served) -> (bool, string) {
+  let old = newCrewGame(20, "sgr_a", "orders");
+  let plain = newCrewGame(21, "sgr_a", "");
+  let oldUpgraded = serve(old.session, helloWant(21));
+  let oldTick = replyTick(oldUpgraded.session, 1, years(15.25), "");
+  let muted = serve(full.session, helloWant(20));
+  let mutedTick = replyTick(muted.session, 1, years(15.25), "");
+  let working = serve(full.session, encodeInput(GInput({tick: 1, dtau: 0.0, intents: startWorkIntents("engineer", "t-work")})));
+  let done = replyTick(working.session, 2, 0.0, stayLine("until_done", ""));
+  let unchanged = replyTick(done.session, 3, 0.0, week());
+  let day15 = replyTick(unchanged.session, 4, years(5.25), "");
+  let ok = stateOf(full.reply).status == "ok" && stateOf(old.reply).status == "ok" && stateOf(plain.reply).status == "ok"
+    && section(old.reply, "crew") != None && section(plain.reply, "crew") == None
+    && section(old.reply, "work") == None && section(plain.reply, "work") == None
+    && stateOf(oldTick.reply).status == "ok" && section(oldTick.reply, "work") == None
+    && stateOf(mutedTick.reply).status == "ok" && section(mutedTick.reply, "work") == None
+    && workReading(full.reply, 50.0, 0.0) && section(full.reply, "course") != None
+    && stateOf(working.reply).status == "ok" && length(stateOf(working.reply).refused) == 0 && section(working.reply, "work") == None
+    && span(stateOf(done.reply).events, "until_done", 3, 3, "", ["work_engineer"])
+    && workReading(done.reply, 80.0, 1.0) && stateOf(unchanged.reply).status == "ok" && section(unchanged.reply, "work") == None
+    && stateOf(day15.reply).status == "ok" && workReading(day15.reply, 79.0, 1.0);
+  (ok, join("\n", map(\r. sectionText(r, "work"), [full.reply, working.reply, done.reply, unchanged.reply, day15.reply])))
+}
+
+pure func heatFixture(w: World, day: int, sealed: bool) -> World =
+  match w.crew {
+    None => w,
+    Some(c) => {
+      let s = c.session;
+      let st = s.state;
+      let tasks = if sealed then map(\t. {t | status: Completed}, st.tasks) else st.tasks;
+      let heat = {id: "heat", initial: 20, available: 20, reserved: 0, consumed: 0, transferredIn: 0, transferredOut: 0};
+      let sc = s.scenario;
+      let scenario = {sc | resources: filter(\r. r.id != "heat", sc.resources) ++ [heat],
+        kinds: filter(\r. r.id != "heat", sc.kinds) ++ [{id: "heat", text: "capacity"}]};
+      let resources = filter(\r. r.id != "heat", st.resources) ++ [heat];
+      {w | crew: Some({c | turn: day, session: {s | scenario: scenario, state: {st | tick: day, tasks: tasks, resources: resources}}})}
+    }
+  }
+pure func heat(w: World) -> int =
+  match w.crew {
+    Some(c) => match filter(\r. r.id == "heat", c.session.state.resources) { [r] => r.available, _ => -1 },
+    None => -1
+  }
+pure func grTransfers(w: World) -> [(string, int)] =
+  match w.crew {
+    Some(c) => map(\e. (e.id, match e.transfers { [tr] => if tr.resource == "heat" then tr.delta else 0, _ => 0 }),
+      filter(\e. contains(e.id, "gr-in-") || contains(e.id, "gr-out-"), c.session.scenario.events)),
+    None => []
+  }
+pure func heatCase(base: World, day: int, sealed: bool, cost: int) -> (bool, string) {
+  let prepared = if sealed then (startWork(base, "engineer", "t-gr-seal")).world else base;
+  let w = heatFixture(prepared, day, sealed);
+  let start = run(w, 0.0, [IGrApproach({toR: 999000.0, betaLocal: 0.25})]);
+  let flying = run(start.world, years(1.25), []);
+  let end = run(flying.world, years(2.0), []);
+  let entry = concat(["gr-in-", show(start.world.tick)]);
+  let exit = concat(["gr-out-", show(end.world.tick)]);
+  let transfers = grTransfers(end.world);
+  let balances = [heat(w), heat(flying.world), heat(end.world)];
+  (start.world.gr.mode == "approach" && flying.world.gr.mode == "approach" && end.world.gr.mode == "hover"
+    && refusals(start) == [] && refusals(flying) == [] && refusals(end) == []
+    && grTransfers(start.world) == [(entry, 0 - cost)] && grTransfers(flying.world) == [(entry, 0 - cost)]
+    && transfers == [(entry, 0 - cost), (exit, 2)] && balances == [20, 20 - cost, 22 - cost],
+    concat([show(transfers), " balances ", show(balances)]))
+}
+pure func checkHeatTransfers() -> (bool, string) =
+  match ((newCrewGame(21, "sgr_a", "orders")).session.game, (newCrewGame(20, "sgr_a", "orders")).session.game) {
+    (Some(current), Some(legacy)) => {
+      let live = run(current, 0.0, [IGrApproach({toR: 999000.0, betaLocal: 0.25})]);
+      let balance = [heat(current), heat(live.world)];
+      let results = [heatCase(current, 750, false, 3), heatCase(current, 0, false, 2),
+        heatCase(current, 0, true, 2), heatCase(legacy, 750, false, 2)];
+      (balance == [4, 2] && heat(legacy) == -1 && filter(\r. match r { (ok, _) => !ok }, results) == [],
+        join("\n", map(\r. match r { (_, actual) => actual }, results) ++ [concat(["Live GR heat: ", show(balance)])]))
+    },
+    _ => (false, "missing GR world")
+  }
+
 test "stayWeekClocks" { let s = game("sol", "orders"); checkWeekClocks(s, weekReply(s, 0.0)) }
 test "stayOneDayEquivalence" { let s = game("sol", "orders"); checkOneDayEquivalence(s, weekReply(s, 0.0)) }
 test "stayRefusals" { checkRefusals(game("sol", "orders")) }
@@ -334,17 +446,24 @@ test "stayHoldDay3" { checkHoldDay3() }
 test "stayBoundedAndIdle" { checkBoundedAndIdle(game("sol", "orders")) }
 test "stayThirtyDays" { checkThirtyDays(game("sol", "orders")) }
 test "stayMixed" { let s = game("sol", "orders"); checkMixed(s, weeksReply(s)) }
+test "workSectionDelta" { match checkWorkSection(newCrewGame(21, "sol", "orders")) { (ok, _) => ok } }
+test "workHeatTransfers" { match checkHeatTransfers() { (ok, _) => ok } }
 
 export pure func stayVm(_u: int) -> string {
   let s = game("sol", "orders");
   let week = weekReply(s, 0.0);
   let weeks = weeksReply(s);
+  let (workOk, work) = checkWorkSection(newCrewGame(21, "sol", "orders"));
+  let (heatOk, heatLog) = checkHeatTransfers();
   let checks = [
-    ("stayWire", checkWire()), ("stayLegacy", checkLegacy()), ("stayEventCodec", checkEventCodec()),
+    ("stayWire", checkWire()), ("stayLegacy", checkLegacy()), ("stayLegacyUnknownStar", checkLegacyUnknownStar()),
+    ("stayEventCodec", checkEventCodec()),
     ("stayWeekClocks", checkWeekClocks(s, week)), ("stayOneDayEquivalence", checkOneDayEquivalence(s, week)),
     ("stayRefusals", checkRefusals(s)), ("stayDtauCap", checkDtauCap(s)), ("stayHoldDay3", checkHoldDay3()),
-    ("stayBoundedAndIdle", checkBoundedAndIdle(s)), ("stayThirtyDays", checkThirtyDays(s)), ("stayMixed", checkMixed(s, weeks))
+    ("stayBoundedAndIdle", checkBoundedAndIdle(s)), ("stayThirtyDays", checkThirtyDays(s)), ("stayMixed", checkMixed(s, weeks)),
+    ("workSectionDelta", workOk), ("workHeatTransfers", heatOk)
   ];
   let failed = map(\row. match row { (name, _) => name }, filter(\row. match row { (_, ok) => !ok }, checks));
-  join("\n", [week.reply, weeks.reply, show(checks), if length(failed) == 0 then "stay-ok" else concat(["stay-BAD ", join(", ", failed)])])
+  join("\n", [week.reply, weeks.reply, work, heatLog, show(checks),
+    if length(failed) == 0 then "stay-ok" else concat(["stay-BAD ", join(", ", failed)])])
 }
