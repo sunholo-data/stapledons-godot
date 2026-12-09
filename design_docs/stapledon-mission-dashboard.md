@@ -1,24 +1,23 @@
 # Mission dashboard — Stapledon
-Updated 2026-12-08, iteration 156. **Your refill tranche put the loop back on product work. It took R2-2, the post-Wave-4 crew-work / Archive audit: Wave-4's two test gates now run every night (they ran in neither `make test` nor the fast tier), and the audit found that "Stay a while" and the work consequences are not live in the game yet.** PR #530, judge Sonnet 84 PASS.
+Updated 2026-12-09, iteration 157. **Main's nightly on `789603dd` went red on 11 targets, 5 of them new. The loop fixed the two that broke in the AILANG rc.5 migration (`hello-pin`, `ai-adapter`) in PR #531, judge Sonnet 88 PASS. It filed the other three new ones, which sit in your files or need a publish.** The fix also stops `make publish-dev`'s strict export check from failing on the old relativity 0.12.0 cache witness.
 
 Your calls, first:
-- **D-180** (re-opened): the commit that marked it "A" (`ec8d12aa`, your Wave-5 session) was a hand edit under the bot identity, so the provenance check reads `fleet` and the loop may not treat it as your ruling. If A is your answer, confirm it in one line (`mission_answer.sh --id D-180 --answer "A"`, or comment `D-180: A` on #523). Nothing waits on it: O3 (#511) still merges only on your dev-build OK.
-- **D-182**: with the 100 pc registry present, committing a course at the helm fails in tests (row 7bo). Default B (your session fixes it).
-- **D-181**: the finder's "138 of 138 candidates" numerals (row 7bn's other half). Default B.
-- **Wave-6's own gates** (`spire-director-test`, `orchestrator-replay-test`) are also in neither `make test` nor `ci-fast`. Say if you want the loop to wire them as it did Wave-4's.
+- **D-183**: sunholo/audio 0.6.0 no longer type-checks on rc.5, so `sound-synth-check` is red (row 7bq). The fix, audio 0.6.2, is already merged in ailang-packages but was never published. A: the loop publishes it and pins `tools/audio`. Default B: your R2-SOUND session does it.
+- **D-184**: two attended changes broke nightly tests. Since #528, M no longer opens the chart in `ship-console-test` (row 7br): was that intended? Since Wave-4, the commit dialog's reason card is used after it is freed (row 7bs). Recommendation C: the loop fixes 7bs only. Default B: your sessions fix both.
+- **D-180** (re-opened in iteration 156): confirm A in one line if it is your ruling. Nothing waits on it.
+- **D-181** (finder numerals, row 7bn) and **D-182** (helm commit with the 100 pc registry, row 7bo): unchanged. On 7bo, the nightly actually read `comms-station` 42/0, `slice-a` 17/0 and `ui` 205/0, so its predicted red did not show (one night's log).
 
-**What changed since iteration 155:**
-- #528 (AILANG v1.0.0-rc.5, Wave-5) and #529 (Wave-6 strategy/Spire) merged; fast tier green on `34303e46`.
-- Your tranche: R2-0 was already done (7as/7at fixed in #521, confirmed by the 12-07 nightly). R2-1 (cohort display) is new player-facing UI, so it stays with your sessions. R2-2 built (above).
-- New row **R2-2b**: wire W2 (Stay a while) and W4 (work consequences) into the live sim. Today the Crew console sends `stay_a_while` and the sim ignores it; `sim/crew_work_effects.ail` is only used by its test.
+**What changed since iteration 156:**
+- #530 (R2-2 gate wiring) merged. The 2026-12-08 nightly ran on `789603dd`: 11 red. In brief: 2 fixed by #531, 3 new rows (7bq–7bs), 6 already row 7bn.
+- PR #531: protocol 2.20 now reports relativity 0.14.1 (2.8–2.19 keep 0.12.0, so no golden changes); the AI refusal test grants the caps the game's launch grants. `ci-fast`, `make sim` and 10k replays are green.
 
 R1: clauses 1–3 MET; clause 4 UNMET (AC12: O3 waits on your dev-build OK, then a quiet-rig re-measure); clause 5 ongoing.
-Next: R2-2b, design doc first (sim half only; anything you see stays attended). Tonight's nightly is the first to run the two Wave-4 gates, once #530 merges.
-Current: main is `34303e46`, plus PR #530. #511 is at `4d87f9c5`, unchanged.
-Nightly: #392 open; last red on 7 targets (row 7bn) on `195d2b85`; 7bo expected red from the next run.
+Next: R2-2b (W2/W4 into the live sim), design doc first, unless D-183 or D-184 gets an A or C.
+Current: main is `789603dd`, plus PR #531. #511 is at `4d87f9c5`, unchanged.
+Nightly: #392 open; last red on 11 targets on `789603dd`; after #531, expect 9.
 Bookkeeping thread: **#523** (week of 2026-12-07).
-Latest release: none since `v0.3.2-m2-journey`; newest dev tag `v0.4.0-dev.37-living-bridge`. Pins: AILANG v1.0.0-rc.5, Godot 4.7.2, crew_core 0.6.1, social_dynamics 0.4.1.
-Lanes this fire: planner and executor codex `gpt-6.2-sol`; judge Sonnet (Agent tool) 84 PASS; no designer (no new doc). Metered $0 of $5.
+Latest release: none since `v0.3.2-m2-journey`; newest dev tag `v0.4.0-dev.37-living-bridge`. Pins: AILANG v1.0.0-rc.5, Godot 4.7.2, relativity 0.14.1, crew_core 0.6.1, social_dynamics 0.4.1, audio 0.6.0 (`tools/audio` only).
+Lanes this fire: planner and executor codex `gpt-6.2-sol`; judge Sonnet (Agent tool) 88 PASS; no designer (no design doc needed). Metered $0 of $5.
 Cadence: armed six-hour driver. A ruling, a directive, a changed nightly result on #392 or an unread mission-inbox message wakes the next fire.
-Canonical checkout untouched (`main`, clean). Record clone `../stapledons-godot-mission-i156`. No other side clones.
-Full history: stapledon-mission-log.md, entry 156.
+Canonical checkout untouched (`main`, clean, 4 behind origin). Side clones `../stapledons-godot-iter157` (record and build) and `../stapledons-godot-iter157-judge` (judge).
+Full history: stapledon-mission-log.md, entry 157.
