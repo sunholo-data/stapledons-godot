@@ -55,6 +55,7 @@ include mk/npc-painted.mk
 include mk/worlds.mk
 include mk/evidence.mk
 include mk/reach.mk
+include mk/reach-cells.mk
 include mk/ship-finish.mk
 include mk/playable-voyage.mk
 include mk/content.mk

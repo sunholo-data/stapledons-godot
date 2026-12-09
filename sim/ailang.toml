@@ -13,7 +13,7 @@ modules = [
   "stapledons/sim/calibrate", "stapledons/sim/calibrate_test", "stapledons/sim/calibrate_search", "stapledons/sim/calibrate_search_test",
   "stapledons/sim/data/presets", "stapledons/sim/data/detect", "stapledons/sim/data/worlds_rules", "stapledons/sim/tools/calibrate_main", "stapledons/sim/tools/worlds_mock_data",
   "stapledons/sim/exoplanets_snapshot",
-  "stapledons/sim/worlds_registry", "stapledons/sim/data/world_hosts", "stapledons/sim/tools/world_hosts_main", "stapledons/sim/tools/reach_registry", "stapledons/sim/tools/reach_registry_test", "stapledons/sim/reach", "stapledons/sim/reach_test",
+  "stapledons/sim/worlds_registry", "stapledons/sim/data/world_hosts", "stapledons/sim/tools/world_hosts_main", "stapledons/sim/tools/reach_registry", "stapledons/sim/tools/reach_registry_test", "stapledons/sim/reach", "stapledons/sim/reach_test", "stapledons/sim/cells", "stapledons/sim/cells_test",
   "stapledons/sim/tools/exoplanets",
   "stapledons/sim/tools/observations", "stapledons/sim/tools/observations_test",
   "stapledons/sim/tools/observation_footprint", "stapledons/sim/tools/observation_footprint_test",
