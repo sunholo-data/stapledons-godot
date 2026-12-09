@@ -13,6 +13,22 @@ extends Control
 
 signal chosen(route: String)
 signal cosmos_mode_changed(mode: String)
+signal opening_mode_changed(mode: String)
+
+const OPENING_MODES := [
+	{
+		"id": "emergence",
+		"label": "Opening: Ergosphere emergence",
+		"note": "Begin at ergosphere emergence with the waking Spire guiding you back to Earth orbit and your first crossing.",
+	},
+	{
+		"id": "direct",
+		"label": "Opening: Direct bridge readiness",
+		"note": "Begin straight on the ready bridge in Earth orbit with only the compact Directive Compass active.",
+	},
+]
+
+static var chosen_opening_mode := "emergence"
 
 const UNIVERSE_MODES := [
 	{
@@ -54,9 +70,14 @@ var sky: InteriorSky = null
 var sky_rect := TextureRect.new()
 var buttons := {}
 var universe_mode := "select"
+var selector_row := HBoxContainer.new()
 var cosmos_box := PanelContainer.new()
 var cosmos_buttons := {}
 var cosmos_note := Label.new()
+var opening_mode := "emergence"
+var opening_box := PanelContainer.new()
+var opening_buttons := {}
+var opening_note := Label.new()
 var hint := Label.new()
 var version_label := Label.new()
 var menu := VBoxContainer.new()
@@ -204,7 +225,11 @@ func _build_menu() -> void:
 	var gap2 := Control.new()
 	gap2.custom_minimum_size = Vector2(0, 10)
 	col.add_child(gap2)
+	selector_row.name = "VoyageSetupSelectors"
+	selector_row.add_theme_constant_override("separation", 10)
+	col.add_child(selector_row)
 	_build_cosmos_selector()
+	_build_opening_selector()
 	var gap3 := Control.new()
 	gap3.custom_minimum_size = Vector2(0, 8)
 	col.add_child(gap3)
@@ -232,8 +257,8 @@ func _build_cosmos_selector() -> void:
 	cosmos_box.name = "CosmosRuleSelector"
 	cosmos_box.theme_type_variation = "HUDCard"
 	cosmos_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	cosmos_box.custom_minimum_size = Vector2(380, 0)
-	col.add_child(cosmos_box)
+	cosmos_box.custom_minimum_size = Vector2(360, 0)
+	selector_row.add_child(cosmos_box)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	cosmos_box.add_child(box)
@@ -252,12 +277,61 @@ func _build_cosmos_selector() -> void:
 		b.pressed.connect(func() -> void: set_universe_mode(mid))
 		row.add_child(b)
 		cosmos_buttons[mid] = b
-	cosmos_note.custom_minimum_size = Vector2(350, 0)
+	cosmos_note.custom_minimum_size = Vector2(330, 0)
 	cosmos_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cosmos_note.add_theme_font_size_override("font_size", 11)
 	cosmos_note.theme_type_variation = "HUDHint"
 	box.add_child(cosmos_note)
 	set_universe_mode(universe_mode)
+
+
+func _build_opening_selector() -> void:
+	opening_box.name = "OpeningModeSelector"
+	opening_box.theme_type_variation = "HUDCard"
+	opening_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	opening_box.custom_minimum_size = Vector2(360, 0)
+	selector_row.add_child(opening_box)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	opening_box.add_child(box)
+	box.add_child(_label("VOYAGE OPENING", 12, "HUDCaption"))
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	box.add_child(row)
+	for spec: Dictionary in OPENING_MODES:
+		var mid: String = spec.id
+		var b := Button.new()
+		b.name = "OpeningMode_" + mid
+		b.text = spec.label
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 13)
+		b.pressed.connect(func() -> void: set_opening_mode(mid))
+		row.add_child(b)
+		opening_buttons[mid] = b
+	opening_note.custom_minimum_size = Vector2(330, 0)
+	opening_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	opening_note.add_theme_font_size_override("font_size", 11)
+	opening_note.theme_type_variation = "HUDHint"
+	box.add_child(opening_note)
+	set_opening_mode(opening_mode)
+
+
+func set_opening_mode(mode: String) -> void:
+	opening_mode = "direct" if mode == "direct" else "emergence"
+	chosen_opening_mode = opening_mode
+	for spec: Dictionary in OPENING_MODES:
+		var mid: String = spec.id
+		var b := opening_buttons.get(mid) as Button
+		if b != null:
+			b.theme_type_variation = "HUDSelected" if mid == opening_mode else "HUDButton"
+		if mid == opening_mode:
+			opening_note.text = spec.note
+	opening_mode_changed.emit(opening_mode)
+
+
+func selected_opening_mode() -> String:
+	return opening_mode
 
 
 func set_universe_mode(mode: String) -> void:
@@ -280,7 +354,9 @@ func open_panel(p: Control) -> void:
 	settings_panel.visible = p == settings_panel
 	credits_panel.visible = p == credits_panel
 	menu.visible = false
+	selector_row.visible = false
 	cosmos_box.visible = false
+	opening_box.visible = false
 	hint.visible = false
 	col.visible = p != credits_panel # the full-screen credits replace the title
 	var first: Control = view_option if p == settings_panel else p.find_child("Back", true, false)
@@ -317,7 +393,9 @@ func close_panels() -> void:
 	settings_panel.visible = false
 	credits_panel.visible = false
 	menu.visible = true
+	selector_row.visible = true
 	cosmos_box.visible = true
+	opening_box.visible = true
 	hint.visible = true
 	col.visible = true
 	if was != "":

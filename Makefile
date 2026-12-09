@@ -1625,3 +1625,4 @@ include mk/spire-director.mk
 include mk/strategy-game-run.mk
 include mk/epic-voyage.mk
 include mk/contact-network.mk
+include mk/spire-prologue.mk
