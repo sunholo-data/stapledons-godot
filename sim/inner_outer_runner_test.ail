@@ -1,0 +1,129 @@
+module stapledons/sim/inner_outer_runner_test
+
+-- Pure + strict-VM/interpreter parity tests for sim/inner_outer_runner.ail (Wave 8 Slice 2).
+
+import ./inner_outer_runner (
+  TownCurriculum, CurrEarthHeritage, CurrClosedLoopEcology,
+  CurrXenolinguisticsPhilosophy, CurrRelativisticSpireScience,
+  allCurricula,
+  GovernanceStance, GovPeacefulCivic, GovFracturedAuthoritarian,
+  InnerOuterResult, PairedPeaceDividend, runInnerOuterCampaign, runPairedSeed
+)
+import ./universe (
+  selectPresetUniverse, selectHardcoreUniverse,
+  stapledon3000LyProbability, stapledon3000LySetting, selectUniverseWithProb, defaultSelectionCap
+)
+import std/list (map, foldl, length)
+import std/result (Ok, Err)
+import std/string (concat, formatFixed, intToStr)
+
+pure func checkPairedPeaceDividendSelect() -> bool =
+  match stapledon3000LyProbability() {
+    Err(_) => false,
+    Ok(pr) => match selectUniverseWithProb(42, stapledon3000LySetting(), pr, defaultSelectionCap()) {
+      Err(_) => false,
+      Ok(u) => {
+        let pairs = map(\c. runPairedSeed(u, c), allCurricula());
+        let allZeroMass = foldl(\ok p. ok && p.peaceful.totalExternalMassKg == 0.0 && p.fractured.totalExternalMassKg == 0.0, true, pairs);
+        let allZeroPhys = foldl(\ok p. ok && p.peaceful.physicsViolations == 0 && p.fractured.physicsViolations == 0 && not p.peaceful.softLock && not p.fractured.softLock, true, pairs);
+        let peaceClean = foldl(\ok p. ok && p.peaceful.politicalMurders == 0 && p.peaceful.rogueBroadcasts == 0 && not p.peaceful.mutinyCoupOccurred, true, pairs);
+        let fracEscalates = foldl(\ok p. ok && p.fractured.rogueBroadcasts > 0 && p.fractured.politicalMurders > 0 && p.fractured.defianceEvents > 0, true, pairs);
+        let peaceWinsEarth = foldl(\ok p. ok && p.earthReadinessDelta > 0.0 && p.earthCohesionDelta > 0.0, true, pairs);
+        let totalPeaceLeagues = foldl(\acc p. acc + p.peaceful.leagueCount, 0, pairs);
+        let totalFracConflicts = foldl(\acc p. acc + p.fractured.warsTriggered + p.fractured.inducedEcocides + p.fractured.hostileExpansions, 0, pairs);
+        allZeroMass && allZeroPhys && peaceClean && fracEscalates && peaceWinsEarth && totalPeaceLeagues > 0 && totalFracConflicts > 0
+      }
+    }
+  }
+
+test "paired-seed ModeSelect proves peaceful interior beats fractured interior on Earth salvation, leagues, murders & wars" {
+  checkPairedPeaceDividendSelect()
+}
+
+pure func checkHardcorePurePaired() -> bool =
+  match selectHardcoreUniverse(42) {
+    Err(_) => false,
+    Ok(u) => {
+      let p = runPairedSeed(u, CurrEarthHeritage);
+      p.peaceful.modeTag == "pure" &&
+      p.peaceful.physicsViolations == 0 &&
+      p.fractured.physicsViolations == 0 &&
+      p.peaceful.totalExternalMassKg == 0.0 &&
+      p.fractured.totalExternalMassKg == 0.0 &&
+      not p.peaceful.softLock &&
+      not p.fractured.softLock &&
+      p.earthCohesionDelta > 0.0 &&
+      p.peaceful.politicalMurders == 0 &&
+      p.fractured.rogueBroadcasts > 0
+    }
+  }
+
+test "paired-seed ModePure Draw #1 runs cleanly with 0.0 kg mass, 0 physics violations, and positive peace dividend" {
+  checkHardcorePurePaired()
+}
+
+pure func checkCurriculaDiverge() -> bool =
+  match selectPresetUniverse(19, "stapledon") {
+    Err(_) => false,
+    Ok(u) => {
+      let eh = runInnerOuterCampaign(u, CurrEarthHeritage, GovPeacefulCivic);
+      let ec = runInnerOuterCampaign(u, CurrClosedLoopEcology, GovPeacefulCivic);
+      let xl = runInnerOuterCampaign(u, CurrXenolinguisticsPhilosophy, GovPeacefulCivic);
+      let rs = runInnerOuterCampaign(u, CurrRelativisticSpireScience, GovPeacefulCivic);
+      let all = [eh, ec, xl, rs];
+      let valid = foldl(\ok r. ok && r.physicsViolations == 0 && r.totalExternalMassKg == 0.0 && not r.softLock, true, all);
+      let popDiverge = ec.finalPopulation > rs.finalPopulation;
+      let reachDiverge = rs.maxRadiusFromSolLy > ec.maxRadiusFromSolLy;
+      valid && popDiverge && reachDiverge
+    }
+  }
+
+test "all 4 Education Curricula produce genuinely distinct internal population vs deep-space reach outcomes" {
+  checkCurriculaDiverge()
+}
+
+pure func checkDeterminism() -> bool =
+  match selectPresetUniverse(53, "stapledon") {
+    Err(_) => false,
+    Ok(u) => {
+      let a = runPairedSeed(u, CurrXenolinguisticsPhilosophy);
+      let b = runPairedSeed(u, CurrXenolinguisticsPhilosophy);
+      a == b
+    }
+  }
+
+test "inner_outer_runner paired-seed execution is strictly deterministic" {
+  checkDeterminism()
+}
+
+-- Strict-VM == interpreter parity entry point.
+export pure func innerOuterVm(unused: int) -> string =
+  match selectPresetUniverse(42, "stapledon") {
+    Err(_) => "inner-outer-err-dial",
+    Ok(uDial) => match selectHardcoreUniverse(42) {
+      Err(_) => "inner-outer-err-pure",
+      Ok(uPure) => {
+        let pXl = runPairedSeed(uDial, CurrXenolinguisticsPhilosophy);
+        let pRs = runPairedSeed(uDial, CurrRelativisticSpireScience);
+        let pPure = runPairedSeed(uPure, CurrEarthHeritage);
+        let bad =
+          pXl.peaceful.physicsViolations + pXl.fractured.physicsViolations +
+          pRs.peaceful.physicsViolations + pRs.fractured.physicsViolations +
+          pPure.peaceful.physicsViolations + pPure.fractured.physicsViolations;
+        let mass =
+          pXl.peaceful.totalExternalMassKg + pXl.fractured.totalExternalMassKg +
+          pRs.peaceful.totalExternalMassKg + pRs.fractured.totalExternalMassKg +
+          pPure.peaceful.totalExternalMassKg + pPure.fractured.totalExternalMassKg;
+        if bad != 0 || mass != 0.0 || pXl.earthReadinessDelta <= 0.0 || pXl.fractured.politicalMurders <= 0 then
+          "inner-outer-FAIL"
+        else concat([
+          "inner-outer-ok peaceReady=", formatFixed(pXl.peaceful.earthSalvationReadiness, 4),
+          " fracReady=", formatFixed(pXl.fractured.earthSalvationReadiness, 4),
+          " leagues=", intToStr(pXl.peaceful.leagueCount),
+          " fracMurders=", intToStr(pXl.fractured.politicalMurders),
+          " fracRogues=", intToStr(pXl.fractured.rogueBroadcasts),
+          " massKg=", formatFixed(mass, 1)
+        ])
+      }
+    }
+  }

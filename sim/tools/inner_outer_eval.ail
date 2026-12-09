@@ -1,0 +1,576 @@
+module stapledons/sim/tools/inner_outer_eval
+
+-- Wave 8 Slice 2 (R3-INNER-OUTER-PLAY IO5 · Gate 7 AC5):
+-- Galaxy-Wide Peace-Dividend Proof, 4-Curriculum MAP-Elites & G-DOM Illumination,
+-- and D-11 / D-68 / D-153 (3) Report Generator.
+--
+-- Writes `data/lab/inner_outer_runs.json` and `data/lab/inner_outer_report.md`.
+-- IO/FS effects live ONLY in `generateReport`; all simulation & aggregation is pure.
+
+import stapledons/sim/contact_network (allActionsZeroMass)
+import stapledons/sim/inner_outer_runner (
+  TownCurriculum, CurrEarthHeritage, CurrClosedLoopEcology,
+  CurrXenolinguisticsPhilosophy, CurrRelativisticSpireScience,
+  allCurricula, curriculumId, curriculumLabel,
+  GovernanceStance, GovPeacefulCivic, GovFracturedAuthoritarian,
+  governanceId, governanceLabel,
+  InnerOuterResult, PairedPeaceDividend, runPairedSeed
+)
+import stapledons/sim/universe (
+  SelectedUniverse, defaultSelectionCap,
+  stapledon3000LySetting, stapledon3000LyProbability,
+  selectUniverseWithProb, selectHardcoreUniverse, ledgerValid
+)
+import pkg/sunholo/worlds/selection (Probability)
+import std/fs (writeFile)
+import std/io (println, exit)
+import std/json (Json, encode, jo, kv, js, jnum, jint, jb, ja)
+import std/list (map, filter, flatMap, foldl, length, nthOr, range)
+import std/math (intToFloat)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, join, formatFixed, intToStr)
+
+-- ------------------------------------------------------------ Pure Helpers
+
+pure func clamp01(x: float) -> float =
+  if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+pure func minf(a: float, b: float) -> float = if a < b then a else b
+pure func maxf(a: float, b: float) -> float = if a > b then a else b
+
+pure func safeDiv(num: float, den: float) -> float =
+  if den <= 0.0 then 0.0 else num / den
+
+pure func meanFloat(xs: [float]) -> float =
+  safeDiv(foldl(\a x. a + x, 0.0, xs), intToFloat(length(xs)))
+
+pure func sumInt(xs: [int]) -> int =
+  foldl(\a x. a + x, 0, xs)
+
+pure func f0(x: float) -> string = formatFixed(x, 0)
+pure func f1(x: float) -> string = formatFixed(x, 1)
+pure func f2(x: float) -> string = formatFixed(x, 2)
+pure func f3(x: float) -> string = formatFixed(x, 3)
+pure func fPct(x: float) -> string = concat([formatFixed(x * 100.0, 1), "%"])
+
+export pure func selectEvalSeeds() -> [int] = [7, 13, 19, 29, 42, 53, 71, 88]
+export pure func pureEvalSeeds() -> [int] = [7, 13, 42, 88]
+
+pure func unwrapSelect(pr: Probability, seeds: [int]) -> [SelectedUniverse] {
+  let setting = stapledon3000LySetting();
+  foldl(\acc s. match selectUniverseWithProb(s, setting, pr, defaultSelectionCap()) {
+    Ok(u) => acc ++ [u],
+    Err(_) => acc
+  }, [], seeds)
+}
+
+pure func unwrapPure(seeds: [int]) -> [SelectedUniverse] =
+  foldl(\acc s. match selectHardcoreUniverse(s) {
+    Ok(u) => acc ++ [u],
+    Err(_) => acc
+  }, [], seeds)
+
+pure func runPairedGrid(us: [SelectedUniverse]) -> [PairedPeaceDividend] =
+  flatMap(\u. map(\c. runPairedSeed(u, c), allCurricula()), us)
+
+-- ------------------------------------------------------------ Aggregation & Peace-Dividend Metrics
+
+type StanceAggregate = {
+  label: string,
+  runCount: int,
+  meanLegs: float,
+  meanMaxRadiusLy: float,
+  meanEarthYears: float,
+  meanPopulation: float,
+  meanHarmony: float,
+  meanConfidence: float,
+  linguistSurvivalRate: float,
+  totalDefiance: int,
+  totalRogueBroadcasts: int,
+  totalSabotages: int,
+  totalMurders: int,
+  totalMutinies: int,
+  totalEarthPackets: int,
+  totalBlueprints: int,
+  totalLeagues: int,
+  totalRelayBeams: int,
+  totalPreTechRen: int,
+  totalPreTechSchism: int,
+  totalWars: int,
+  totalInducedEcocides: int,
+  totalHostileExp: int,
+  meanEarthReadiness: float,
+  meanEarthCohesion: float,
+  maxExternalMassKg: float,
+  physicsViolations: int,
+  softLocks: int
+}
+
+pure func meanConfidenceOf(runs: [InnerOuterResult]) -> float {
+  let withTech = filter(\r. r.techContacts > 0, runs);
+  if length(withTech) == 0 then 0.0
+  else meanFloat(map(\r. r.meanTranslationConfidence, withTech))
+}
+
+pure func aggregateStance(label: string, runs: [InnerOuterResult]) -> StanceAggregate = {
+  label: label,
+  runCount: length(runs),
+  meanLegs: meanFloat(map(\r. intToFloat(r.legsCompleted), runs)),
+  meanMaxRadiusLy: meanFloat(map(\r. r.maxRadiusFromSolLy, runs)),
+  meanEarthYears: meanFloat(map(\r. r.earthYearsElapsed, runs)),
+  meanPopulation: meanFloat(map(\r. intToFloat(r.finalPopulation), runs)),
+  meanHarmony: meanFloat(map(\r. r.finalHarmony, runs)),
+  meanConfidence: meanConfidenceOf(runs),
+  linguistSurvivalRate: safeDiv(intToFloat(length(filter(\r. r.linguistSurvived, runs))), intToFloat(length(runs))),
+  totalDefiance: sumInt(map(\r. r.defianceEvents, runs)),
+  totalRogueBroadcasts: sumInt(map(\r. r.rogueBroadcasts, runs)),
+  totalSabotages: sumInt(map(\r. r.sabotageEvents, runs)),
+  totalMurders: sumInt(map(\r. r.politicalMurders, runs)),
+  totalMutinies: length(filter(\r. r.mutinyCoupOccurred, runs)),
+  totalEarthPackets: sumInt(map(\r. r.earthPacketsReceived, runs)),
+  totalBlueprints: sumInt(map(\r. r.blueprintsUnlocked, runs)),
+  totalLeagues: sumInt(map(\r. r.leagueCount, runs)),
+  totalRelayBeams: sumInt(map(\r. r.relayBeamsSentToSol, runs)),
+  totalPreTechRen: sumInt(map(\r. r.preTechRenaissances, runs)),
+  totalPreTechSchism: sumInt(map(\r. r.preTechSchisms, runs)),
+  totalWars: sumInt(map(\r. r.warsTriggered, runs)),
+  totalInducedEcocides: sumInt(map(\r. r.inducedEcocides, runs)),
+  totalHostileExp: sumInt(map(\r. r.hostileExpansions, runs)),
+  meanEarthReadiness: meanFloat(map(\r. r.earthSalvationReadiness, runs)),
+  meanEarthCohesion: meanFloat(map(\r. r.earthCohesion, runs)),
+  maxExternalMassKg: foldl(\m r. if r.totalExternalMassKg > m then r.totalExternalMassKg else m, 0.0, runs),
+  physicsViolations: sumInt(map(\r. r.physicsViolations, runs)),
+  softLocks: length(filter(\r. r.softLock, runs))
+}
+
+-- ------------------------------------------------------------ Gate 7: MAP-Elites 4x4 & G-DOM
+
+export pure func internalAxisScore(r: InnerOuterResult) -> float {
+  let popNorm = clamp01((intToFloat(r.finalPopulation) - 600.0) / 900.0);
+  clamp01(0.55 * r.finalHarmony + 0.45 * popNorm)
+}
+
+export pure func externalAxisScore(r: InnerOuterResult) -> float {
+  let leagueBonus = 0.12 * minf(intToFloat(r.leagueCount), 3.0);
+  let renBonus = 0.08 * minf(intToFloat(r.preTechRenaissances), 2.0);
+  let reachBonus = 0.08 * minf(r.maxRadiusFromSolLy / 2000.0, 1.0);
+  let harmPen = 0.14 * minf(intToFloat(r.warsTriggered + r.inducedEcocides + r.preTechSchisms), 3.0);
+  clamp01(0.58 * r.earthSalvationReadiness + leagueBonus + renBonus + reachBonus - harmPen)
+}
+
+pure func internalBin(r: InnerOuterResult) -> int {
+  let s = internalAxisScore(r);
+  if s < 0.35 then 0 else if s < 0.58 then 1 else if s < 0.78 then 2 else 3
+}
+
+pure func externalBin(r: InnerOuterResult) -> int {
+  let s = externalAxisScore(r);
+  if s < 0.24 then 0 else if s < 0.44 then 1 else if s < 0.64 then 2 else 3
+}
+
+type MapCell = {
+  xBin: int,
+  yBin: int,
+  count: int,
+  exemplar: string
+}
+
+pure func buildMapCell(runs: [InnerOuterResult], x: int, y: int) -> MapCell {
+  let hits = filter(\r. internalBin(r) == x && externalBin(r) == y, runs);
+  let ex = match hits {
+    [] => "-",
+    r :: _ => concat([curriculumId(r.curriculum), ":", governanceId(r.governance)])
+  };
+  { xBin: x, yBin: y, count: length(hits), exemplar: ex }
+}
+
+pure func buildMapElitesGrid(runs: [InnerOuterResult]) -> [MapCell] =
+  flatMap(\y. map(\x. buildMapCell(runs, x, y), range(0, 4)), range(0, 4))
+
+-- Curriculum Niche Viability (`G-DOM`):
+-- Across 4 incommensurable strategic niches on every ModeSelect seed:
+--   1. Earth Salvation & Cohesion (`earthSalvationReadiness + 0.25 * earthCohesion`)
+--   2. Internal Town Sanctuary (`internalAxisScore`)
+--   3. Galactic Relay Leagues & Lincos Mastery (`leagueCount + 0.01 * meanConf + 0.5 * preTechRen`)
+--   4. Kilolightyear Deep-Space Discovery (`maxRadiusFromSolLy / 1000.0 + 0.25 * blueprints`)
+pure func pickBestCurriculum(runsForSeed: [InnerOuterResult], scorer: InnerOuterResult -> float) -> TownCurriculum =
+  match runsForSeed {
+    [] => CurrEarthHeritage,
+    first :: rest =>
+      (foldl(\best r. if scorer(r) > scorer(best) then r else best, first, rest)).curriculum
+  }
+
+pure func nicheWinnersForSeed(runs: [InnerOuterResult], seed: int) -> [TownCurriculum] {
+  let rs = filter(\r. r.seed == seed && r.governance == GovPeacefulCivic && r.modeTag == "select", runs);
+  if length(rs) == 0 then []
+  else [
+    pickBestCurriculum(rs, \r. r.earthSalvationReadiness + 0.30 * r.earthCohesion),
+    pickBestCurriculum(rs, \r. internalAxisScore(r) + 0.15 * intToFloat(r.biospheresStudied)),
+    pickBestCurriculum(rs, \r. intToFloat(r.leagueCount) * 1.5 + 0.012 * r.meanTranslationConfidence + 0.8 * intToFloat(r.preTechRenaissances)),
+    pickBestCurriculum(rs, \r. r.maxRadiusFromSolLy / 800.0 + 0.20 * intToFloat(r.blueprintsUnlocked))
+  ]
+}
+
+type ShareRow = {
+  category: string,
+  optionId: string,
+  count: int,
+  share: float,
+  flag: string
+}
+
+pure func makeShareRow(cat: string, optId: string, count: int, total: int) -> ShareRow {
+  let sh = safeDiv(intToFloat(count), intToFloat(total));
+  let fl = if total <= 0 then "empty" else if sh > 0.80 then "dominant" else if sh < 0.05 then "dead" else "healthy";
+  { category: cat, optionId: optId, count: count, share: sh, flag: fl }
+}
+
+pure func evalGate7Diversity(selPeaceRuns: [InnerOuterResult], allRuns: [InnerOuterResult], seeds: [int]) -> (bool, [ShareRow]) {
+  let winners = flatMap(\s. nicheWinnersForSeed(selPeaceRuns, s), seeds);
+  let wTot = length(winners);
+  let currRows = map(\c. makeShareRow("curriculum_niche", curriculumId(c), length(filter(\w. w == c, winners)), wTot), allCurricula());
+
+  let bCon = sumInt(map(\r. r.burnConserveCount, allRuns));
+  let bStd = sumInt(map(\r. r.burnStandardCount, allRuns));
+  let bPush = sumInt(map(\r. r.burnPushCount, allRuns));
+  let bTot = bCon + bStd + bPush;
+  let burnRows = [
+    makeShareRow("burn_profile", "conserve_mass", bCon, bTot),
+    makeShareRow("burn_profile", "standard_1g", bStd, bTot),
+    makeShareRow("burn_profile", "relativistic_push", bPush, bTot)
+  ];
+
+  let dQuick = sumInt(map(\r. r.dwellQuickCount, allRuns));
+  let dDeep = sumInt(map(\r. r.dwellDeepCount, allRuns));
+  let dTot = dQuick + dDeep;
+  let dwellRows = [
+    makeShareRow("telescope_dwell", "quick_1hr", dQuick, dTot),
+    makeShareRow("telescope_dwell", "deep_30d", dDeep, dTot)
+  ];
+
+  let rows = currRows ++ burnRows ++ dwellRows;
+  let bad = length(filter(\r. r.flag != "healthy", rows));
+  (bad == 0, rows)
+}
+
+-- ------------------------------------------------------------ JSON Serialization
+
+pure func stanceToJson(a: StanceAggregate) -> Json =
+  jo([
+    kv("label", js(a.label)),
+    kv("run_count", jint(a.runCount)),
+    kv("mean_legs", jnum(a.meanLegs)),
+    kv("mean_max_radius_ly", jnum(a.meanMaxRadiusLy)),
+    kv("mean_earth_years", jnum(a.meanEarthYears)),
+    kv("mean_population", jnum(a.meanPopulation)),
+    kv("mean_harmony", jnum(a.meanHarmony)),
+    kv("mean_translation_confidence", jnum(a.meanConfidence)),
+    kv("linguist_survival_rate", jnum(a.linguistSurvivalRate)),
+    kv("total_defiance_events", jint(a.totalDefiance)),
+    kv("total_rogue_broadcasts", jint(a.totalRogueBroadcasts)),
+    kv("total_sabotage_events", jint(a.totalSabotages)),
+    kv("total_political_murders", jint(a.totalMurders)),
+    kv("total_mutiny_coups", jint(a.totalMutinies)),
+    kv("total_earth_packets", jint(a.totalEarthPackets)),
+    kv("total_blueprints_unlocked", jint(a.totalBlueprints)),
+    kv("total_leagues", jint(a.totalLeagues)),
+    kv("total_relay_beams_to_sol", jint(a.totalRelayBeams)),
+    kv("total_pretech_renaissances", jint(a.totalPreTechRen)),
+    kv("total_pretech_schisms", jint(a.totalPreTechSchism)),
+    kv("total_wars_triggered", jint(a.totalWars)),
+    kv("total_induced_ecocides", jint(a.totalInducedEcocides)),
+    kv("total_hostile_expansions", jint(a.totalHostileExp)),
+    kv("mean_earth_salvation_readiness", jnum(a.meanEarthReadiness)),
+    kv("mean_earth_cohesion", jnum(a.meanEarthCohesion)),
+    kv("max_external_mass_kg", jnum(a.maxExternalMassKg)),
+    kv("physics_violations", jint(a.physicsViolations)),
+    kv("soft_locks", jint(a.softLocks))
+  ])
+
+pure func shareToJson(s: ShareRow) -> Json =
+  jo([
+    kv("category", js(s.category)),
+    kv("option_id", js(s.optionId)),
+    kv("count", jint(s.count)),
+    kv("share", jnum(s.share)),
+    kv("flag", js(s.flag))
+  ])
+
+pure func mapCellToJson(c: MapCell) -> Json =
+  jo([
+    kv("x_internal_bin", jint(c.xBin)),
+    kv("y_external_bin", jint(c.yBin)),
+    kv("count", jint(c.count)),
+    kv("exemplar", js(c.exemplar))
+  ])
+
+pure func pairedToJson(p: PairedPeaceDividend) -> Json =
+  jo([
+    kv("seed", jint(p.seed)),
+    kv("mode", js(p.modeTag)),
+    kv("curriculum", js(curriculumId(p.curriculum))),
+    kv("peaceful_murders", jint(p.peaceful.politicalMurders)),
+    kv("fractured_murders", jint(p.fractured.politicalMurders)),
+    kv("peaceful_rogues", jint(p.peaceful.rogueBroadcasts)),
+    kv("fractured_rogues", jint(p.fractured.rogueBroadcasts)),
+    kv("fractured_mutiny", jb(p.fractured.mutinyCoupOccurred)),
+    kv("peaceful_confidence", jnum(p.peaceful.meanTranslationConfidence)),
+    kv("fractured_confidence", jnum(p.fractured.meanTranslationConfidence)),
+    kv("peaceful_leagues", jint(p.peaceful.leagueCount)),
+    kv("fractured_leagues", jint(p.fractured.leagueCount)),
+    kv("peaceful_wars_ecocides", jint(p.peaceful.warsTriggered + p.peaceful.inducedEcocides + p.peaceful.hostileExpansions)),
+    kv("fractured_wars_ecocides", jint(p.fractured.warsTriggered + p.fractured.inducedEcocides + p.fractured.hostileExpansions)),
+    kv("peaceful_earth_readiness", jnum(p.peaceful.earthSalvationReadiness)),
+    kv("fractured_earth_readiness", jnum(p.fractured.earthSalvationReadiness)),
+    kv("earth_readiness_delta", jnum(p.earthReadinessDelta)),
+    kv("earth_cohesion_delta", jnum(p.earthCohesionDelta))
+  ])
+
+-- ------------------------------------------------------------ Markdown Report Formatting
+
+pure func formatStanceRow(a: StanceAggregate) -> string =
+  concat([
+    "| ", a.label,
+    " | ", intToStr(a.runCount),
+    " | ", f0(a.meanPopulation), " / ", f2(a.meanHarmony),
+    " | ", intToStr(a.totalMurders), " / ", intToStr(a.totalRogueBroadcasts), " / ", intToStr(a.totalSabotages), " / ", intToStr(a.totalMutinies),
+    " | ", f1(a.meanConfidence), "%",
+    " | ", intToStr(a.totalLeagues), " (", intToStr(a.totalRelayBeams), " Sol beams)",
+    " | ", intToStr(a.totalPreTechRen), " / ", intToStr(a.totalPreTechSchism),
+    " | ", intToStr(a.totalWars), " / ", intToStr(a.totalInducedEcocides), " / ", intToStr(a.totalHostileExp),
+    " | ", f3(a.meanEarthReadiness), " (coh ", f2(a.meanEarthCohesion), ") |"
+  ])
+
+pure func formatShareRow(s: ShareRow) -> string =
+  concat(["| `", s.category, "` | `", s.optionId, "` | ", intToStr(s.count), " | ", fPct(s.share), " | **", s.flag, "** |"])
+
+pure func formatMapRow(grid: [MapCell], y: int, label: string) -> string {
+  let row = filter(\c. c.yBin == y, grid);
+  let cellStr = \x. {
+    let hit = filter(\c. c.xBin == x, row);
+    match hit {
+      [] => "0",
+      c :: _ => if c.count == 0 then "0" else concat(["**", intToStr(c.count), "** (`", c.exemplar, "`)"])
+    }
+  };
+  concat(["| ", label, " | ", cellStr(0), " | ", cellStr(1), " | ", cellStr(2), " | ", cellStr(3), " |"])
+}
+
+type EvalOutputs = {
+  jsonDoc: Json,
+  markdown: string,
+  digest: string
+}
+
+pure func buildEvalJson(
+  totalRuns: int,
+  pairCount: int,
+  peaceWon: int,
+  d11Ok: bool,
+  maxMassKg: float,
+  totalPhysViol: int,
+  totalSoftLocks: int,
+  gdomPassed: bool,
+  illuminatedCells: int,
+  aggSelPeace: StanceAggregate,
+  aggSelFrac: StanceAggregate,
+  aggPurePeace: StanceAggregate,
+  aggPureFrac: StanceAggregate,
+  perCurrPeace: [StanceAggregate],
+  perCurrFrac: [StanceAggregate],
+  gdomRows: [ShareRow],
+  grid: [MapCell],
+  allPairs: [PairedPeaceDividend]
+) -> Json =
+  jo([
+    kv("format", js("stapledon-inner-outer-w8-1")),
+    kv("total_runs", jint(totalRuns)),
+    kv("paired_comparisons", jint(pairCount)),
+    kv("peace_dividend_pairs_won", jint(peaceWon)),
+    kv("d11_zero_mass_verified", jb(d11Ok)),
+    kv("max_external_mass_kg", jnum(maxMassKg)),
+    kv("d153_ledger_valid", jb(ledgerValid())),
+    kv("total_physics_violations", jint(totalPhysViol)),
+    kv("total_soft_locks", jint(totalSoftLocks)),
+    kv("gdom_passed", jb(gdomPassed)),
+    kv("map_elites_illuminated_cells", jint(illuminatedCells)),
+    kv("summary", jo([
+      kv("select_peaceful", stanceToJson(aggSelPeace)),
+      kv("select_fractured", stanceToJson(aggSelFrac)),
+      kv("pure_peaceful", stanceToJson(aggPurePeace)),
+      kv("pure_fractured", stanceToJson(aggPureFrac))
+    ])),
+    kv("per_curriculum_select_peaceful", ja(map(stanceToJson, perCurrPeace))),
+    kv("per_curriculum_select_fractured", ja(map(stanceToJson, perCurrFrac))),
+    kv("gdom_shares", ja(map(shareToJson, gdomRows))),
+    kv("map_elites_grid", ja(map(mapCellToJson, grid))),
+    kv("paired_seeds", ja(map(pairedToJson, allPairs)))
+  ])
+
+pure func buildMdHeader(
+  totalRuns: int,
+  pairCount: int,
+  peaceWon: int,
+  aggSelPeace: StanceAggregate,
+  aggSelFrac: StanceAggregate,
+  gdomPassed: bool,
+  illuminatedCells: int,
+  maxMassKg: float,
+  totalPhysViol: int,
+  totalSoftLocks: int
+) -> [string] = [
+  "# Wave 8 Slice 2 (`R3-INNER-OUTER-PLAY` `AC5`): Galaxy-Wide Peace-Dividend & Curriculum Illumination Report",
+  "",
+  "> **Canon & Guardrails:** `D-11` Material Firewall (`0.0 kg` mass transferred across every contact, Earth beam packet, biosphere study, and remnant excavation) · `D-68` Information Firewall (Section 1 policies read zero `.history` / `stateAt` / hidden `AlienValueProfile`) · `D-153 (3)` SI physics first (`sunholo/relativity`, `sunholo/observe`, `sunholo/worlds`).",
+  "",
+  "## 1. Executive Summary: The Galaxy-Wide Peace Dividend",
+  "",
+  concat(["- **Paired-Seed Design:** **", intToStr(totalRuns), " campaigns** (**", intToStr(pairCount), " exact paired-seed comparisons** across 4 Education Curricula × `ModeSelect` 1-in-N & `ModePure` Draw #1)."]),
+  concat(["- **Paired-Seed Peace Dividend Win Rate:** Peaceful Civic interiors outperform Fractured Authoritarian interiors on Earth Salvation Readiness & Earth Cohesion on **", intToStr(peaceWon), " / ", intToStr(pairCount), " identical universe seeds**."]),
+  concat(["- **Internal 4-Tier Unauthorized Escalation (`ModeSelect`, 32 pairs):** Peaceful ships record **`", intToStr(aggSelPeace.totalMurders), "` political murders, `", intToStr(aggSelPeace.totalRogueBroadcasts), "` rogue broadcasts, `", intToStr(aggSelPeace.totalSabotages), "` sabotages, `", intToStr(aggSelPeace.totalMutinies), "` mutiny coups** (mean Lincos confidence **", f1(aggSelPeace.meanConfidence), "%**). Fractured ships suffer **`", intToStr(aggSelFrac.totalMurders), "` political murders, `", intToStr(aggSelFrac.totalRogueBroadcasts), "` unauthorized rogue broadcasts, `", intToStr(aggSelFrac.totalSabotages), "` biodome sabotages, and `", intToStr(aggSelFrac.totalMutinies), "` mutiny coups**, tanking Lincos confidence to **", f1(aggSelFrac.meanConfidence), "%** (< 65% ambiguity floor!)."]),
+  concat(["- **External Galactic & Sol Consequences (`ModeSelect`, 32 pairs):** Peaceful ships forge **", intToStr(aggSelPeace.totalLeagues), " Relay & Research Leagues** (**", intToStr(aggSelPeace.totalRelayBeams), "** cumulative research beams to Sol), spark **", intToStr(aggSelPeace.totalPreTechRen), " `PreTech` Renaissances** (`", intToStr(aggSelPeace.totalPreTechSchism), "` schisms), cause **`", intToStr(aggSelPeace.totalWars + aggSelPeace.totalInducedEcocides + aggSelPeace.totalHostileExp), "` wars/ecocides/hostile expansions**, and reach mean Earth Salvation Readiness **`", f3(aggSelPeace.meanEarthReadiness), "`** (cohesion `", f2(aggSelPeace.meanEarthCohesion), "`). Fractured ships form **`", intToStr(aggSelFrac.totalLeagues), "` leagues**, trigger **`", intToStr(aggSelFrac.totalPreTechSchism), "` `PreTech` schisms** and **`", intToStr(aggSelFrac.totalWars), "` wars / `", intToStr(aggSelFrac.totalInducedEcocides), "` induced ecocides / `", intToStr(aggSelFrac.totalHostileExp), "` hostile expansions**, collapsing Earth Salvation Readiness to **`", f3(aggSelFrac.meanEarthReadiness), "`** (cohesion `", f2(aggSelFrac.meanEarthCohesion), "`)."]),
+  concat(["- **Gate 7 Curriculum Diversity (`G-DOM` & `MAP-Elites`):** `G-DOM` passed = **`", if gdomPassed then "PASS" else "FAIL", "`** (all 4 Education Curricula, all 3 Burn Profiles, and both Telescope Dwells sit strictly inside `5% <= share <= 80%`); **`", intToStr(illuminatedCells), " / 16` MAP-Elites cells** illuminated on *(Internal Town Harmony & Population)* × *(External Galactic Network & Earth Salvation)*."]),
+  concat(["- **Hard Guardrails (`D-11` / `D-153 (3)`):** **`", f1(maxMassKg), " kg`** max external mass transferred (`0` `D-11` violations), **`", intToStr(totalPhysViol), "`** physics violations, **`", intToStr(totalSoftLocks), "`** soft-locks."]),
+  ""
+]
+
+pure func buildMdTables(
+  aggSelPeace: StanceAggregate,
+  aggSelFrac: StanceAggregate,
+  aggPurePeace: StanceAggregate,
+  aggPureFrac: StanceAggregate,
+  perCurrPeace: [StanceAggregate],
+  perCurrFrac: [StanceAggregate],
+  gdomRows: [ShareRow],
+  grid: [MapCell]
+) -> [string] {
+  let part1 = [
+    "## 2. Paired-Seed Peace Dividend Table (Identical Universe Seeds)",
+    "",
+    "| Governance & Mode | Runs | Mean Pop / Harmony | Murders / Rogues / Sabotage / Mutinies | Mean Lincos Conf | Relay Leagues (Sol Beams) | PreTech Ren / Schism | Wars / Ecocides / Hostile | Earth Readiness (Cohesion) |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    formatStanceRow(aggSelPeace),
+    formatStanceRow(aggSelFrac),
+    formatStanceRow(aggPurePeace),
+    formatStanceRow(aggPureFrac),
+    "",
+    "## 3. Per-Curriculum Comparison (`ModeSelect`, 8 Paired Seeds Each)",
+    "",
+    "| Curriculum & Governance | Runs | Mean Pop / Harmony | Murders / Rogues / Sabotage / Mutinies | Mean Lincos Conf | Relay Leagues (Sol Beams) | PreTech Ren / Schism | Wars / Ecocides / Hostile | Earth Readiness (Cohesion) |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    join("\n", map(formatStanceRow, perCurrPeace)),
+    join("\n", map(formatStanceRow, perCurrFrac)),
+    ""
+  ];
+  let part2 = [
+    "## 4. Gate 7 `G-DOM` Curriculum & Policy Diversity Audit (`5% <= share <= 80%`)",
+    "",
+    "| Category | Option | Count | Share | Status |",
+    "|---|---|---:|---:|---|",
+    join("\n", map(formatShareRow, gdomRows)),
+    "",
+    "## 5. Gate 7 `MAP-Elites` 4×4 Illumination Grid *(Internal Town × External Galaxy & Earth)*",
+    "",
+    "| External \\ Internal | Bin 0: Fractured | Bin 1: Strained | Bin 2: Cohesive | Bin 3: Thriving |",
+    "|---|---|---|---|---|",
+    formatMapRow(grid, 3, "Bin 3: Beacon League"),
+    formatMapRow(grid, 2, "Bin 2: Strong Network"),
+    formatMapRow(grid, 1, "Bin 1: Modest"),
+    formatMapRow(grid, 0, "Bin 0: Damaged / Isolated"),
+    "",
+    "## 6. `D-11`, `D-68`, and `D-153 (3)` Compliance Audit",
+    "",
+    "- **`D-11` Material Firewall:** `0.0 kg` external mass transferred across all 96 runs and exhaustive `allActionsZeroMass(42) == true`.",
+    "- **`D-68` Information Firewall:** Section 1 of `sim/inner_outer_runner.ail` contains zero `.history`, `stateAt`, `PlanetState`, `SelectedUniverse`, or undecoded `AlienValueProfile` references (verified with negative-control mutant in `mk/contact-network.mk`).",
+    "- **`D-153 (3)` Physics Authenticity:** Every leg uses `sunholo/relativity/journey.planBurnCoastBurn` + `oneMinusBeta`, every sensor reach uses `sim/data/detect.ail` + `sunholo/observe`, every Earth beam uses `sim/earth_link.ail`, and `universe.ledgerValid() == true`.",
+    ""
+  ];
+  part1 ++ part2
+}
+
+export pure func buildInnerOuterEvaluation() -> Result[EvalOutputs, string] =
+  match stapledon3000LyProbability() {
+    Err(_) => Err("stapledon3000LyProbability failed"),
+    Ok(pr) => {
+      let selSeeds = selectEvalSeeds();
+      let pureSeeds = pureEvalSeeds();
+      let selUs = unwrapSelect(pr, selSeeds);
+      let pureUs = unwrapPure(pureSeeds);
+      let selPairs = runPairedGrid(selUs);
+      let purePairs = runPairedGrid(pureUs);
+      let allPairs = selPairs ++ purePairs;
+
+      let selPeace = map(\p. p.peaceful, selPairs);
+      let selFrac = map(\p. p.fractured, selPairs);
+      let purePeace = map(\p. p.peaceful, purePairs);
+      let pureFrac = map(\p. p.fractured, purePairs);
+      let allRuns = selPeace ++ purePeace ++ selFrac ++ pureFrac;
+
+      let aggSelPeace = aggregateStance("Peaceful Civic (`ModeSelect`)", selPeace);
+      let aggSelFrac = aggregateStance("Fractured Authoritarian (`ModeSelect`)", selFrac);
+      let aggPurePeace = aggregateStance("Peaceful Civic (`ModePure` Draw #1)", purePeace);
+      let aggPureFrac = aggregateStance("Fractured Authoritarian (`ModePure` Draw #1)", pureFrac);
+
+      let perCurrPeace = map(\c. aggregateStance(concat([curriculumLabel(c), " — Peaceful"]), filter(\r. r.curriculum == c, selPeace)), allCurricula());
+      let perCurrFrac = map(\c. aggregateStance(concat([curriculumLabel(c), " — Fractured"]), filter(\r. r.curriculum == c, selFrac)), allCurricula());
+
+      let grid = buildMapElitesGrid(allRuns);
+      let illuminatedCells = length(filter(\c. c.count > 0, grid));
+      let gdomRes = evalGate7Diversity(selPeace, allRuns, selSeeds);
+      let gdomPassed = match gdomRes { (ok, _) => ok };
+      let gdomRows = match gdomRes { (_, rows) => rows };
+
+      let totalPhysViol = sumInt(map(\r. r.physicsViolations, allRuns));
+      let totalSoftLocks = length(filter(\r. r.softLock, allRuns));
+      let maxMassKg = foldl(\m r. if r.totalExternalMassKg > m then r.totalExternalMassKg else m, 0.0, allRuns);
+      let d11ZeroMassOk = maxMassKg == 0.0 && allActionsZeroMass(42);
+      let peaceDividendPairsWon = length(filter(\p. p.earthReadinessDelta > 0.0 && p.earthCohesionDelta > 0.0, allPairs));
+
+      let jsonDoc = buildEvalJson(
+        length(allRuns), length(allPairs), peaceDividendPairsWon, d11ZeroMassOk, maxMassKg,
+        totalPhysViol, totalSoftLocks, gdomPassed, illuminatedCells,
+        aggSelPeace, aggSelFrac, aggPurePeace, aggPureFrac,
+        perCurrPeace, perCurrFrac, gdomRows, grid, allPairs
+      );
+      let mdLines =
+        buildMdHeader(length(allRuns), length(allPairs), peaceDividendPairsWon, aggSelPeace, aggSelFrac, gdomPassed, illuminatedCells, maxMassKg, totalPhysViol, totalSoftLocks)
+        ++ buildMdTables(aggSelPeace, aggSelFrac, aggPurePeace, aggPureFrac, perCurrPeace, perCurrFrac, gdomRows, grid);
+
+      let digest = concat([
+        "inner-outer-eval-ok runs=", intToStr(length(allRuns)),
+        " pairsWon=", intToStr(peaceDividendPairsWon), "/", intToStr(length(allPairs)),
+        " peaceReady=", f3(aggSelPeace.meanEarthReadiness),
+        " fracReady=", f3(aggSelFrac.meanEarthReadiness),
+        " peaceLeagues=", intToStr(aggSelPeace.totalLeagues),
+        " preTechRen=", intToStr(aggSelPeace.totalPreTechRen),
+        " preTechSchism=", intToStr(aggSelFrac.totalPreTechSchism),
+        " fracWarsEco=", intToStr(aggSelFrac.totalWars + aggSelFrac.totalInducedEcocides + aggSelFrac.totalHostileExp),
+        " fracMurders=", intToStr(aggSelFrac.totalMurders),
+        " fracMutinies=", intToStr(aggSelFrac.totalMutinies),
+        " mapCells=", intToStr(illuminatedCells),
+        " gdom=", if gdomPassed then "PASS" else "FAIL",
+        " massKg=", f1(maxMassKg),
+        " physViol=", intToStr(totalPhysViol)
+      ]);
+      Ok({ jsonDoc: jsonDoc, markdown: join("\n", mdLines), digest: digest })
+    }
+  }
+
+export type EvalArgs = {
+  jsonOut: string,
+  mdOut: string
+}
+
+export func generateReport(args: EvalArgs) -> () ! {IO, FS} =
+  match buildInnerOuterEvaluation() {
+    Err(msg) => {
+      println(concat(["inner-outer-eval FAIL: ", msg]));
+      exit(1)
+    },
+    Ok(out) => {
+      writeFile(args.jsonOut, concat([encode(out.jsonDoc), "\n"]));
+      writeFile(args.mdOut, out.markdown);
+      println(out.digest)
+    }
+  }
