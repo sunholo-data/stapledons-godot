@@ -45,6 +45,11 @@ const ACTIONS := {
 	"comms": ["open", "listen", "log"], # R3-EARTH-LINK EL3: Earth's Listen pane and the Exchange log
 	"archive": ["open", "news", "log", "ask", "codex"], # D-66 H2 + D-68: news from home and this voyage's log; starting over is the title screen's New game, never a console. R1-ARCHIVE-VOICE: ask the Archive; codex returns to the entries
 }
+## Wave 8 IO4: translucent 3D-framing workspaces mounted directly on panel_layer (never opaque HUDSheet).
+const OVERLAY_WORKSPACES := {
+	"town": "Commons Town Council",
+	"contact": "Orbital Contact Console",
+}
 const ITINERARY := "Earth → Sun → Jupiter → Callisto → Saturn → α Centauri → α Cen A → TRAPPIST-1 → Aldebaran"
 const HINT := "Run the ship from the captain's chair, or use the individual bridge consoles. Tab · Walk to."
 
@@ -93,6 +98,11 @@ var body_scroll := ScrollContainer.new()
 var crew_console: CrewConsole
 var comms_station: CommsStation ## R3-EARTH-LINK EL3b: kept across refreshes and visits, so the feed and the chosen pane survive
 var comms_panel: CommsPanel ## the station's words layer (EL3's Listen pane and Exchange log)
+var town_council: TownCouncilPanel ## Wave 8 IO4: Commons Town Governance & Biodome overlay
+var contact_console: ContactConsole ## Wave 8 IO4: Bridge 5-Pane Orbital Contact Console overlay
+var _unlocked_blueprints: Dictionary = {}
+var _wired_obs_panels: Array = []
+var last_chart_handoff: Dictionary = {}
 var crew_summary: Label ## the Voyage console's one-line crew summary (crew-work W1)
 var _crew_sim: SimBridge
 var step_back := Button.new()
@@ -240,7 +250,8 @@ func prompt_text() -> String:
 	if command.visible:
 		return "Captain's chair · Esc close · Ctrl+Tab or shoulder buttons change system"
 	if focused != "":
-		return "%s · E or Esc steps back" % stations[focused].name
+		var focus_name: String = str(OVERLAY_WORKSPACES[focused]) if OVERLAY_WORKSPACES.has(focused) else str(stations[focused].name)
+		return "%s · E or Esc steps back" % focus_name
 	if demo.has_method("seated") and demo.seated():
 		return "Captain's chair · E command · a move key stands"
 	if not walk_target.is_empty():
@@ -495,15 +506,17 @@ func leave() -> void:
 		strategy_dock.refresh()
 
 
-## Wave 5 Track 1: instant 0 ms strategy-origin station access from anywhere on Bridge or Commons
-## without REACH_M or chair-seat bottlenecks, rendering the crisp 2D panel directly on panel_layer.
+## Wave 5 Track 1 + Wave 8 IO4: instant 0 ms strategy-origin station & overlay access from anywhere
+## on Bridge or Commons without REACH_M or chair-seat bottlenecks.
 func open_strategy_station(id: String) -> bool:
-	if not stations.has(id) or not ACTIONS.has(id):
+	var is_overlay: bool = OVERLAY_WORKSPACES.has(id)
+	if not is_overlay and (not stations.has(id) or not ACTIONS.has(id)):
 		return false
-	var st: Dictionary = stations[id]
-	if not st.active:
-		demo.refuse("The %s is offline (reserved for the crew)." % st.name)
-		return false
+	if not is_overlay:
+		var st: Dictionary = stations[id]
+		if not st.active:
+			demo.refuse("The %s is offline (reserved for the crew)." % st.name)
+			return false
 	if command != null and command.visible:
 		command.close()
 	if id == "navigation" and demo.solar_tour != null:
@@ -513,7 +526,7 @@ func open_strategy_station(id: String) -> bool:
 		if strategy_dock != null:
 			strategy_dock.refresh()
 		return true
-	if focused == id and interaction_origin == "strategy" and panel.visible:
+	if focused == id and interaction_origin == "strategy" and (panel.visible or (id == "town" and town_council != null and town_council.visible) or (id == "contact" and contact_console != null and contact_console.visible)):
 		return true
 	if not focused.is_empty():
 		var was := focused
@@ -535,15 +548,25 @@ func open_strategy_station(id: String) -> bool:
 	interaction_origin = "strategy"
 	focused = id
 	focus_mesh = ""
-	if id == "comms":
-		_comms().feed.begin_visit()
 	if not used_once:
 		used_once = true
 		set_glow(false)
 		if demo.ship_hud != null:
 			demo.ship_hud.hint.visible = false
 	_cancel_confirm()
-	_open_panel(id)
+	if is_overlay:
+		panel.visible = false
+		if id == "town":
+			var tc := _ensure_town_council()
+			tc.open_panel()
+		elif id == "contact":
+			var cc := _ensure_contact_console()
+			_sync_contact_voices()
+			cc.open_panel()
+	else:
+		if id == "comms":
+			_comms().feed.begin_visit()
+		_open_panel(id)
 	if strategy_dock != null:
 		strategy_dock.move_to_front()
 		strategy_dock.refresh()
@@ -908,6 +931,8 @@ func advance(dt: float) -> void:
 	command.advance()
 	if strategy_dock != null:
 		strategy_dock.advance()
+	if demo != null and demo.journey_map != null and demo.journey_map.observation_panel != null:
+		connect_observation_panel(demo.journey_map.observation_panel)
 	if archive_ask.check_timeout():
 		_show_answer()
 	_advance_walk(dt)
@@ -1195,6 +1220,10 @@ func _fit_archive() -> void:
 
 func _close_panel(id: String) -> void:
 	panel.visible = false
+	if id == "town" and town_council != null:
+		town_council.visible = false
+	if id == "contact" and contact_console != null:
+		contact_console.visible = false
 	for c in panel_body.get_children():
 		panel_body.remove_child(c)
 		if c != comms_station and c != crew_console: # persistent systems keep pending responses and selection
@@ -1206,6 +1235,78 @@ func _close_panel(id: String) -> void:
 		(demo.codex.get_parent() as CanvasLayer).layer = 13
 	if id == "archive" and news_panel != null:
 		news_panel.close(); legacy_screen.visible = false; answer_panel.visible = false
+
+
+func _ensure_town_council() -> TownCouncilPanel:
+	if town_council == null:
+		town_council = TownCouncilPanel.new()
+		town_council.closed.connect(func() -> void:
+			if focused == "town": leave())
+		town_council.blueprint_fabricated.connect(_on_blueprint_fabricated)
+		town_council.voice_status_changed.connect(func(_vid: String, _alive: bool) -> void:
+			_sync_contact_voices())
+		panel_layer.add_child(town_council)
+		if strategy_dock != null:
+			strategy_dock.move_to_front()
+	return town_council
+
+
+func _ensure_contact_console() -> ContactConsole:
+	if contact_console == null:
+		contact_console = ContactConsole.new()
+		contact_console.closed.connect(func() -> void:
+			if focused == "contact": leave())
+		contact_console.blueprint_discovered.connect(func(bp: Dictionary) -> void:
+			_ensure_town_council().add_discovered_blueprint(bp))
+		for bp_id: String in _unlocked_blueprints:
+			if bool(_unlocked_blueprints[bp_id]):
+				contact_console.unlock_blueprint(bp_id)
+		panel_layer.add_child(contact_console)
+		if strategy_dock != null:
+			strategy_dock.move_to_front()
+	return contact_console
+
+
+func _sync_contact_voices() -> void:
+	if town_council != null and contact_console != null:
+		contact_console.sync_voices(town_council.get_all_voices())
+
+
+func _on_blueprint_fabricated(bp_id: String) -> void:
+	_unlocked_blueprints[bp_id] = true
+	if contact_console != null:
+		contact_console.unlock_blueprint(bp_id)
+	if demo != null and demo.journey_map != null and demo.journey_map.observation_panel != null:
+		connect_observation_panel(demo.journey_map.observation_panel)
+	for obs in _wired_obs_panels:
+		if is_instance_valid(obs) and obs.has_method("unlock_blueprint"):
+			obs.unlock_blueprint(bp_id)
+
+
+func connect_observation_panel(obs: Control) -> void:
+	if obs == null:
+		return
+	if not _wired_obs_panels.has(obs):
+		_wired_obs_panels.append(obs)
+		if obs.has_signal("open_map") and not obs.open_map.is_connected(_on_observation_open_map):
+			obs.open_map.connect(_on_observation_open_map)
+	for bp_id: String in _unlocked_blueprints:
+		if bool(_unlocked_blueprints[bp_id]) and obs.has_method("unlock_blueprint"):
+			obs.unlock_blueprint(bp_id)
+
+
+func _on_observation_open_map(ref: Dictionary) -> void:
+	last_chart_handoff = ref.duplicate(true)
+	if demo == null:
+		return
+	if focused != "navigation":
+		open_strategy_station("navigation")
+	if demo.journey_map != null:
+		var kind := str(ref.get("kind", ""))
+		if kind == "catalogue":
+			demo.journey_map.focus_object(ref, true)
+		elif kind == "syn1":
+			demo.journey_map.observation_selection = ref.duplicate(true)
 
 
 ## The news and legacy panels over the Archive terminal's panel (made once; M4.4's ui, unchanged).
