@@ -13,11 +13,12 @@ module stapledons/sim/data/detect
 -- Units: the sim's (light-years, AU); converted to the package's SI here.
 -- Design values (no registry row; each awaits review) are marked DESIGN.
 import std/option (Option, Some)
-import std/math (log10)
+import std/math (log10, sqrt)
 import pkg/sunholo/observe/constants (pi, lightYearM, parsecM, auM, earthRadiusM, snrHint)
-import pkg/sunholo/observe/photon (Instrument as Coronagraph, Zodi, Blackbody, Band, Budget, sunBlackbody, bandOf, photonFlux,
+import pkg/sunholo/observe/photon (Instrument as Coronagraph, Zodi, Blackbody, Band, Budget, sunBlackbody, bandOf, photonFlux, photonRate,
   planetContrast, planetBudget, observable, noiseFloorContrast, snr as photonSnr, iwaLimitDistanceM, referenceInstrument, referenceZodi)
 import pkg/sunholo/observe/link (linkSnr, integratedSnr, reachM, referenceDishAreaM2, referenceTsysK, largeArrayAreaM2, eirpFromErpW)
+import pkg/sunholo/observe/wasteheat (wasteHeatFactor, wasteHeatExcess, wasteHeatFractionFor)
 
 -- censusBand: the V-like top hat the transit photometry counts in.
 -- designLoM..designHiM: the rest wavelengths the planet model (one grey
@@ -105,7 +106,7 @@ export pure func twinResponse(s:Suite,distanceLy:float) -> float {
 export pure func techResponse(s:Suite,distanceLy:float,rank:float) -> float =
  hintOrZero(leakSnr(s.receiver,if rank<radarShare() then s.radar else s.tv,positive(distanceLy)))
 pure func maxf(a:float,b:float) -> float = if a>b then a else b
-pure func twinReachLy(s:Suite) -> float = iwaLimitDistanceM(auM(),s.telescope.optics.iwaScales,s.telescope.lambda0M,s.telescope.optics.apertureM)/lightYearM()
+export pure func twinReachLy(s:Suite) -> float = iwaLimitDistanceM(auM(),s.telescope.optics.iwaScales,s.telescope.lambda0M,s.telescope.optics.apertureM)/lightYearM()
 export pure func budgetDetector(s:Suite) -> Detect = {id:"observe-0.2.0:${s.telescope.id}+${s.receiver.id}",
  supportLy:maxf(twinReachLy(s),maxf(leakReachLy(s.receiver,s.radar,snrHint()),leakReachLy(s.receiver,s.tv,snrHint()))),
  bioSupportLy:twinReachLy(s),photonBudget:true,response:\kind distance rank. if kind=="biosphere" then twinResponse(s,distance) else if kind=="technology" then techResponse(s,distance,rank) else 0.0}
@@ -114,3 +115,104 @@ export pure func configuredDetector() -> Option[Detect] = Some(budgetDetector(sh
 -- selection, not a telescope reach: every state inside it is detected at unit strength.
 export pure func idealDetector(supportLy:float) -> Detect =
  {id:"ideal-diagnostic-only",supportLy:supportLy,bioSupportLy:supportLy,photonBudget:false,response:\kind distance rank. if distance<=supportLy then 1.0 else 0.0}
+
+-- ---------- UL2 additive SI long-range dwell & mid-IR waste-heat budgets ----------
+-- Every reach below is an output of sunholo/observe SI link/photon/wasteheat
+-- physics (no authored distance caps). Every unmeasured operational/EIRP choice
+-- carries a DESIGN tag and an explicit gameplay reason (D-153 (3)).
+
+-- DESIGN (D-153 (3)): 1-hour targeted cruise/survey dwell on the OB-31 2e13 W
+-- planetary radar in a 1 Hz channel. Gameplay reason: rewards pausing or aiming
+-- a 1-hour survey dwell with radiometer integration gain 3600^(1/4) (~7.75x),
+-- extending 100 m dish reach from ~168 ly to ~1,303 ly purely via SI physics.
+export pure func radarDwell1HrLeak() -> Leak = {eirpW:20000000000000.0,bandwidthHz:1.0,seconds:3600.0}
+
+-- DESIGN (D-153 (3)): 30-day stopover deep radio integration (stopLookS) on the
+-- OB-31 2e13 W planetary radar in a 1 Hz channel. Gameplay reason: gives a full
+-- stopover stare enough radiometer gain (2592000^(1/4) ~ 40.1x) to cover the
+-- entire 3,000 ly sphere (~6,750 ly on the 100 m dish; galactic on 1 km^2 array)
+-- strictly from SI radiometer physics rather than an invented range cap.
+export pure func radarStopover30dLeak() -> Leak = {eirpW:20000000000000.0,bandwidthHz:1.0,seconds:2592000.0}
+
+-- DESIGN (D-153 (3)): 5e13 W narrowband (0.1 Hz) high-gain targeted/sweeping
+-- beacon listened for 1 hour (3600 s). Gameplay reason: gives mature
+-- technological civilisations a deliberate lighthouse detectable past 3,000 ly
+-- (~3,665 ly on the 100 m dish in a 1-hour listen) while creating light-cone
+-- suspense over whether the sender is still alive when the ship arrives.
+export pure func targetedBeaconLeak() -> Leak = {eirpW:50000000000000.0,bandwidthHz:0.1,seconds:3600.0}
+
+-- Mid-IR Kardashev megastructure photometer (OB-38..OB-40, Wright et al. 2014).
+-- Unresolved 10 um broadband photometry: a fraction gamma of starlight absorbed
+-- and re-radiated at wasteTempK produces fractional excess E = wasteHeatExcess.
+-- DESIGN (D-153 (3)): 10 m aperture (ship telescope), 0.15 broadband mid-IR
+-- throughput (no coronagraph masks), 2 um N-band filter around 10 um, 300 K
+-- waste-heat temperature (OB-38), 0.05 (5%) systematic stellar SED calibration
+-- floor (matching empirical WISE/G-hat floors so dust/model residuals cannot
+-- mimic megastructures), and 3600 s (1 hr) survey dwell.
+export type MirPhotometer = {
+ id:string,
+ apertureM:float,
+ throughput:float,
+ lambda0M:float,
+ bandwidthM:float,
+ wasteTempK:float,
+ calibFloorExcess:float,
+ lookS:float
+}
+
+export pure func referenceMirPhotometer() -> MirPhotometer = {
+ id:"mir-10m-10um",
+ apertureM:10.0,
+ throughput:0.15,
+ lambda0M:0.00001,
+ bandwidthM:0.000002,
+ wasteTempK:300.0,
+ calibFloorExcess:0.05,
+ lookS:3600.0
+}
+
+-- Mid-IR waste-heat detection SNR combining sunholo/observe/wasteheat excess
+-- against Poisson photon shot noise sqrt(starCounts * (1 + excess)) and the
+-- systematic SED calibration floor (calibFloorExcess * starCounts) in quadrature.
+-- Both gamma (K1 -> K2 waste-heat fraction) and distanceLy physically govern SNR.
+export pure func mirWasteHeatSnr(m:MirPhotometer,star:Blackbody,gamma:float,distanceLy:float) -> float {
+ let d=positive(distanceLy);
+ if gamma<=0.0 || gamma>=1.0 || m.apertureM<=0.0 || m.throughput<=0.0 || m.lookS<=0.0
+    || m.lambda0M<=0.0 || m.bandwidthM<=0.0 || m.lambda0M<=m.bandwidthM/2.0
+    || m.bandwidthM<0.0000000000001*m.lambda0M
+    || star.tempK<=0.0 || star.radiusM<=0.0
+    || m.lambda0M*star.tempK<0.000021 || m.lambda0M*m.wasteTempK<0.000021
+ then 0.0
+ else {
+  let mirBand=bandOf(m.lambda0M,m.bandwidthM);
+  if mirBand.hiM*star.tempK>0.7 then 0.0
+  else {
+   let excess=wasteHeatExcess(gamma,m.lambda0M,star.tempK,m.wasteTempK);
+   let starRate=photonRate(star,d*lightYearM(),m.apertureM,mirBand,m.throughput);
+   let starCounts=(1.0-gamma)*starRate*m.lookS;
+   let signalCounts=excess*starCounts;
+   let shotVar=starCounts*(1.0+excess);
+   let sysNoise=m.calibFloorExcess*starCounts;
+   let noiseCounts=sqrt(shotVar+sysNoise*sysNoise);
+   if noiseCounts>0.0 then signalCounts/noiseCounts else 0.0
+  }
+ }
+}
+
+-- Direct re-export helpers wrapping sunholo/observe/wasteheat for callers
+-- inspecting OB-38..OB-40 spectral factors and minimum detectable gamma.
+export pure func mirWasteHeatFactor(m:MirPhotometer,star:Blackbody) -> float =
+ if m.lambda0M<=0.0 || star.tempK<=0.0 || m.wasteTempK<=0.0
+    || m.lambda0M*star.tempK<0.000021 || m.lambda0M*m.wasteTempK<0.000021
+ then 0.0
+ else wasteHeatFactor(m.lambda0M,star.tempK,m.wasteTempK)
+
+export pure func mirMinGammaForExcess(m:MirPhotometer,star:Blackbody,targetExcess:float) -> float =
+ if targetExcess<0.0 || m.lambda0M<=0.0 || star.tempK<=0.0 || m.wasteTempK<=0.0
+    || m.lambda0M*star.tempK<0.000021 || m.lambda0M*m.wasteTempK<0.000021
+ then 0.0
+ else {
+  let k=wasteHeatFactor(m.lambda0M,star.tempK,m.wasteTempK);
+  if targetExcess>1000000000000.0*k then 0.0
+  else wasteHeatFractionFor(targetExcess,m.lambda0M,star.tempK,m.wasteTempK)
+ }
