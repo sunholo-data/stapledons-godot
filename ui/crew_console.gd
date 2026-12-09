@@ -26,6 +26,7 @@ signal archive_dispute_resolved(choice: String, outcome: Dictionary)
 const TITLE_BOARD := "Crew console · the crew and their work"
 const TITLE_CALL := "Crew console · on the internal videocom"
 const TITLE_POPULATION := "Crew console · ship society and cohorts"
+const TITLE_DECISIONS := "Crew console · situations & assignments"
 const ROW_H := 64.0
 const FACE_ROW := 56.0
 const PORTRAIT := 240.0
@@ -35,10 +36,12 @@ const SHORT_PRESET := {"off": "Off", "critical_only": "Critical only", "hands_on
 
 var crew: Dictionary = {}
 var call_id := ""            ## the member on the call ("" is the board)
-var active_view := "roster"  ## "roster" | "population" (R2-CREW-POP society tab)
+var active_view := "roster"  ## "roster" | "decisions" | "population"
 var archive_trusted := false ## D-73 OQ5: numeric unrest metrics appear only when the Archive is trusted
 var population_override: Dictionary = {}
 var population_panel: CrewPopulationPanel = null
+var decision_cards: CrewDecisionCards = null
+var _decision_assignments: Dictionary = {}
 var at_stop := true          ## R2-CREW-WORK W2: "Stay a while" is available when parked at a stop
 var archive_state: Dictionary = {} ## R2-ARCHIVE-NPC A2: Archive integrity, confidence, trust & dispute state
 var archive_card: ArchiveCrewCard = null
@@ -89,7 +92,7 @@ func show_crew(section: Dictionary) -> void:
 	if call_id != "" and CrewConsoleModel.member(crew, call_id).is_empty():
 		call_id = ""
 	for id in incoming:
-		if call_id == "" and armed == "":
+		if active_view == "roster" and call_id == "" and armed == "":
 			_open(id, "incoming")
 		elif id != call_id:
 			pulse[id] = true
@@ -180,6 +183,22 @@ func show_roster_view() -> void:
 	active_view = "roster"
 	armed = ""
 	_build()
+
+
+func show_decisions_view() -> void:
+	active_view = "decisions"
+	call_id = ""
+	armed = ""
+	_build()
+
+
+## Switch this CrewConsole instance to default to plain-English Situation Cards (Wave 9 W9-4).
+func enable_decisions_default() -> void:
+	active_view = "decisions"
+	call_id = ""
+	armed = ""
+	if not crew.is_empty():
+		_build()
 
 
 func set_archive_trusted(trusted: bool) -> void:
@@ -345,6 +364,8 @@ func press(action: String) -> Array:
 			var target := action.get_slice(":", 1)
 			if target == "population":
 				show_population_view()
+			elif target == "decisions":
+				show_decisions_view()
 			else:
 				show_roster_view()
 			return []
@@ -611,6 +632,7 @@ func _build() -> void:
 		remove_child(c)
 		c.queue_free()
 	population_panel = null
+	decision_cards = null
 	archive_card = null
 	_pending_arch_armed = prev_arch_armed
 	var t := title()
@@ -622,6 +644,8 @@ func _build() -> void:
 		return
 	if call_id != "":
 		_call()
+	elif active_view == "decisions":
+		_decisions_view()
 	elif active_view == "population":
 		_population_view()
 	else:
@@ -632,6 +656,8 @@ func _build() -> void:
 func title() -> String:
 	if call_id != "":
 		return TITLE_CALL
+	if active_view == "decisions":
+		return TITLE_DECISIONS
 	if active_view == "population":
 		return TITLE_POPULATION
 	return TITLE_BOARD
@@ -1099,20 +1125,77 @@ func _strip() -> Control:
 		dots.tooltip_text = "%s: %s free of %s" % [CrewPage.resource_name(str(rs[k].get("id", ""))), CrewPage.words(dots.free_n), CrewPage.words(dots.total)]
 		g.add_child(dots)
 		row.add_child(g)
+	var dec := _button("Tab_Decisions", "Situations & Assignments", "view:decisions")
+	dec.tooltip_text = "Shipboard situations: assign an officer to each active decision"
+	row.add_child(dec)
 	var soc := _button("Tab_Society", "Society", "view:population")
 	soc.tooltip_text = "Ship society: cohorts, mood distributions and birth policy"
 	row.add_child(soc)
 	return box
 
 
+func _decisions_view() -> void:
+	var bar := HBoxContainer.new()
+	bar.name = "DecisionsTabBar"
+	bar.add_theme_constant_override("separation", 8)
+	var cur := _button("Tab_DecisionsActive", "Situations & Assignments", "", false, true)
+	cur.disabled = true
+	bar.add_child(cur)
+	var ros := _button("Tab_Roster", "Detailed Roster", "view:roster")
+	ros.tooltip_text = "Open detailed crew roster and videocom calls"
+	bar.add_child(ros)
+	var soc := _button("Tab_Society", "Society & Cohorts", "view:population")
+	soc.tooltip_text = "Ship society: cohorts, mood distributions and birth policy"
+	bar.add_child(soc)
+	add_child(bar)
+	decision_cards = CrewDecisionCards.new()
+	decision_cards.assign_requested.connect(_on_decision_assigned)
+	decision_cards.show_situations(crew, _decision_assignments)
+	add_child(decision_cards)
+
+
+func _on_decision_assigned(member_id: String, situation_id: String, approach_tag: String) -> void:
+	_decision_assignments[situation_id] = member_id
+	var m := CrewConsoleModel.member(crew, member_id)
+	if m.is_empty() or sending.has(member_id):
+		return
+	var s := CrewConsoleModel.state(m, _client())
+	var out: Array = []
+	var q := CrewConsoleModel.concern_of(crew, member_id)
+	if not q.is_empty() and s in ["concern", "declined", "deferred"]:
+		var issue := str(q.get("issue", ""))
+		out = reply_intents(issue, approach_tag)
+		if out.is_empty() and q.get("options") is Array and not (q["options"] as Array).is_empty():
+			var first_app := str((q["options"] as Array)[0].get("approach", ""))
+			if not first_app.is_empty():
+				out = reply_intents(issue, first_app)
+	elif s == "agreed" and m.get("work") is Dictionary:
+		var task := str((m["work"] as Dictionary).get("task", ""))
+		if not task.is_empty():
+			out = intents_for("start:" + task)
+	elif s in ["free", "done", "stopped"]:
+		out = offer_intents(member_id, "now" if CrewConsoleModel.how_of(crew, member_id, _client()) == "orders" else "on_accept")
+	elif s == "held" and str(m.get("stand_down", "")) == "":
+		var hold := CrewConsoleModel.hold_of(crew, member_id)
+		if not hold.is_empty():
+			out = intents_for("resume:" + str(hold.get("id", "")))
+	if not out.is_empty():
+		sending[member_id] = true
+		notices.erase(member_id)
+		intents.emit(out)
+
+
 func _population_view() -> void:
 	var bar := HBoxContainer.new()
 	bar.name = "SocietyTabBar"
 	bar.add_theme_constant_override("separation", 8)
-	var back := _button("Tab_Roster", "Featured crew", "view:roster")
+	var dec := _button("Tab_Decisions", "Situations & Assignments", "view:decisions")
+	dec.tooltip_text = "Shipboard situations: assign an officer to each active decision"
+	bar.add_child(dec)
+	var back := _button("Tab_Roster", "Detailed Roster", "view:roster")
 	back.tooltip_text = "Return to the featured crew roster"
 	bar.add_child(back)
-	var cur := _button("Tab_SocietyActive", "Ship society", "", false, true)
+	var cur := _button("Tab_SocietyActive", "Society & Cohorts", "", false, true)
 	cur.disabled = true
 	bar.add_child(cur)
 	var gap := Control.new()

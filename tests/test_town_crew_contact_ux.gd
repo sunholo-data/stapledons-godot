@@ -1,0 +1,290 @@
+extends SceneTree
+## Wave 9 Slice 4 (W9-4) Headless Godot UX Gate:
+##   1. TownCouncilPanel: visual-first 3-step Town Cards (default "1. Town School" with 4 concise cards,
+##      sliders & locked blueprints collapsed by default, >= 35% 3D Commons viewport open, clean step switches).
+##   2. CrewDecisionCards + CrewConsole: plain-English Situation Cards with real Crew Portraits & 1-click
+##      "Assign <First Name>" buttons when enable_decisions_default() is called, emitting legal crew intents
+##      while keeping CrewConsole.new() defaulting to "roster" untouched.
+##   3. ContactConsole: context-aware Earth-Orbit Standby Card by default (has_active_alien_target == false,
+##      "Sweep Sky" / "Star Chart" next-step buttons, 5-pane console collapsed), transitioning cleanly into
+##      guided 1-step-at-a-time orbital contact (Biosphere -> PreTech -> Step 1 Decode -> Step 2 Compose).
+##   4. D-67 / D-68 clean in-world voice across all visible labels and buttons.
+
+var passes := 0
+var failures := 0
+
+
+func check(label: String, ok: bool) -> void:
+	if ok:
+		passes += 1
+	else:
+		failures += 1
+	print("%s %s" % ["ok" if ok else "FAIL", label])
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _collect_visible_text(node: Node) -> Array[String]:
+	var out: Array[String] = []
+	if node is CanvasItem and not (node as CanvasItem).visible:
+		return out
+	if node is Label:
+		out.append((node as Label).text)
+	elif node is Button:
+		out.append((node as Button).text)
+	for child in node.get_children():
+		out.append_array(_collect_visible_text(child))
+	return out
+
+
+func _has_forbidden_words(texts: Array[String]) -> Array[String]:
+	var forbidden := ["game", "gameplay", "player", "tutorial", "simulation", "placeholder", "anthropic", "selection", "multiverse", "luck"]
+	var rx_map := {}
+	for w: String in forbidden:
+		rx_map[w] = RegEx.create_from_string("\\b" + w + "\\b")
+	var hits: Array[String] = []
+	for t: String in texts:
+		var low := t.to_lower()
+		for w: String in forbidden:
+			if (rx_map[w] as RegEx).search(low) != null:
+				hits.append("%s in '%s'" % [w, t])
+	return hits
+
+
+func _run() -> void:
+	await test_town_3_step_visual_cards()
+	await test_crew_situation_assignment_cards()
+	await test_contact_context_aware_steps()
+	print("town-crew-contact-ux: %d passed, %d failures" % [passes, failures])
+	quit(1 if failures else 0)
+
+
+func test_town_3_step_visual_cards() -> void:
+	var town := TownCouncilPanel.new()
+	root.add_child(town)
+	await process_frame
+	town.open_panel()
+
+	check("Town opens cleanly on Step 1 (Town School) with >= 50%% 3D Commons viewport open (%.2f)" % town.viewport_open_fraction(),
+		town.active_mode == "school"
+		and (town.mode_containers["school"] as Control).visible
+		and not (town.mode_containers["families"] as Control).visible
+		and not (town.mode_containers["upgrades"] as Control).visible
+		and town.viewport_open_fraction() >= 0.50)
+
+	check("Town header displays compact citizen count, calm mood badge, Earth link, and 4 resource ProgressBars",
+		town.pop_label.text.contains("1,000 Citizens")
+		and town.mood_badge.text.contains("Town Mood: Calm")
+		and town.earth_link_label.text.contains("Earth Link")
+		and town.resource_bars.size() == 4)
+
+	check("Step 1 Town School shows 4 concise choice cards with Select Focus / Active buttons",
+		town.curriculum_cards.size() == 4
+		and (town.curriculum_buttons["earth_heritage"] as Button).text.contains("Active")
+		and (town.curriculum_buttons["closed_loop_ecology"] as Button).text == "Select Focus")
+
+	# Sliders and locked blueprints are collapsed by default (zero text walls).
+	check("Town hides advanced bed sliders, civic voice tables, and locked schematics by default",
+		not town.advanced_beds_box.visible
+		and not town.civic_details_box.visible
+		and not town.locked_blueprints_box.visible)
+
+	# Clicking curriculum switches active badge immediately.
+	(town.curriculum_buttons["xenolinguistics_philosophy"] as Button).pressed.emit()
+	check("Clicking Alien Languages & Thought card switches active focus immediately",
+		town.primary_curriculum == "xenolinguistics_philosophy"
+		and (town.curriculum_buttons["xenolinguistics_philosophy"] as Button).text.contains("Active"))
+
+	# Step 2: Families & Gardens.
+	(town.mode_buttons["families"] as Button).pressed.emit()
+	check("Step 2 Families & Gardens shows 3 clear presets + Hold Commons Festival while keeping sliders collapsed",
+		town.active_mode == "families"
+		and (town.mode_containers["families"] as Control).visible
+		and not (town.mode_containers["school"] as Control).visible
+		and (town.birth_buttons["encourage"] as Button).text == "Grow Families"
+		and (town.birth_buttons["hold"] as Button).text == "Steady Balance"
+		and (town.birth_buttons["restrict"] as Button).text == "Conserve Reserves"
+		and (town.ritual_buttons["founding_day"] as Button).text == "Hold Commons Festival"
+		and not town.advanced_beds_box.visible)
+
+	town.advanced_beds_toggle.pressed.emit()
+	check("Expanding Advanced bed ratios reveals the 4 biodome sliders on demand",
+		town.advanced_beds_box.visible and town.bed_sliders.size() == 4)
+
+	# Step 3: Build Upgrades.
+	(town.mode_buttons["upgrades"] as Button).pressed.emit()
+	check("Step 3 Build Upgrades shows ready-to-build upgrade cards first and collapses locked schematics",
+		town.active_mode == "upgrades"
+		and (town.mode_containers["upgrades"] as Control).visible
+		and town.ready_blueprint_count() > 0
+		and town.ready_blueprints_box.get_child_count() == town.ready_blueprint_count()
+		and not town.locked_blueprints_box.visible
+		and town.locked_blueprints_box.get_child_count() > 0)
+
+	var town_hits := _has_forbidden_words(_collect_visible_text(town))
+	check("TownCouncilPanel visible copy has zero forbidden D-67/D-68 words %s" % [town_hits], town_hits.is_empty())
+
+	town.queue_free()
+	await process_frame
+
+
+func test_crew_situation_assignment_cards() -> void:
+	var board_crew: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/crew/console_v2/board.json"))
+	var mixed_crew: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/crew/console_v2/mixed.json"))
+
+	# 1. Default CrewConsole.new() MUST stay on "roster" so legacy tests pass untouched.
+	var default_cc := CrewConsole.new()
+	root.add_child(default_cc)
+	default_cc.show_crew(board_crew)
+	check("CrewConsole.new() keeps active_view == 'roster' by default and exposes Situations & Assignments tab",
+		default_cc.active_view == "roster"
+		and default_cc.decision_cards == null
+		and default_cc.find_child("Tab_Decisions", true, false) != null)
+	default_cc.queue_free()
+
+	# 2. enable_decisions_default() displays plain-English Situation Cards with Crew Portrait Assignment buttons.
+	var cc := CrewConsole.new()
+	root.add_child(cc)
+	cc.enable_decisions_default()
+	cc.show_crew(board_crew)
+	await process_frame
+
+	check("enable_decisions_default() opens Situations & Assignments view with 1-3 Situation Cards",
+		cc.active_view == "decisions"
+		and cc.decision_cards != null
+		and cc.decision_cards.situation_cards.size() >= 1
+		and cc.decision_cards.situation_cards.size() <= 3)
+
+	var first_sit: Dictionary = cc.decision_cards.get_situations()[0]
+	var sid: String = str(first_sit.id)
+	var first_cand_id: String = str(first_sit.candidates[0].id)
+	var assign_btn: Button = cc.decision_cards.assign_buttons.get("%s:%s" % [sid, first_cand_id]) as Button
+	var portrait := cc.decision_cards.find_child("Portrait_%s_%s" % [sid, first_cand_id], true, false) as TextureRect
+	check("Situation Card shows real Crew Portrait texture and plain-English 'Assign <First Name>' button",
+		assign_btn != null
+		and assign_btn.text.begins_with("Assign ")
+		and portrait != null
+		and portrait.texture != null)
+
+	var all_texts := _collect_visible_text(cc.decision_cards)
+	var has_raw_protocol := all_texts.any(func(t: String) -> bool: return t.contains("work_state") or t.contains("work_medic") or t.contains("tc0-"))
+	check("Situation Cards show plain English with zero raw internal protocol strings", not has_raw_protocol)
+
+	# Clicking Assign emits legal crew_core intent and immediately marks officer as Assigned — In Progress.
+	var emitted_intents := []
+	cc.intents.connect(func(list: Array) -> void: emitted_intents.append(list))
+	assign_btn.pressed.emit()
+	await process_frame
+
+	var status_lbl := cc.decision_cards.status_labels.get(sid) as Label
+	check("Clicking Assign emits legal crew_core offer/ask intent and updates card to Assigned — In Progress",
+		emitted_intents.size() == 1
+		and (emitted_intents[0] as Array).size() >= 1
+		and status_lbl != null
+		and status_lbl.text.contains("Assigned — In Progress"))
+
+	# Mixed crew with active concerns surfaces urgent Crew Priority situation at the top.
+	cc.show_crew(mixed_crew)
+	await process_frame
+	var top_mixed: Dictionary = cc.decision_cards.get_situations()[0]
+	check("Active crew concerns surface first as urgent plain-English Crew Priority situation",
+		str(top_mixed.get("badge", "")) == "CREW PRIORITY" and str(top_mixed.get("title", "")).contains("Needs a Decision"))
+
+	var crew_hits := _has_forbidden_words(_collect_visible_text(cc.decision_cards))
+	check("CrewDecisionCards copy has zero forbidden D-67/D-68 words %s" % [crew_hits], crew_hits.is_empty())
+
+	cc.queue_free()
+	await process_frame
+
+
+func test_contact_context_aware_steps() -> void:
+	var contact := ContactConsole.new()
+	root.add_child(contact)
+	await process_frame
+	contact.open_panel()
+
+	# 1. Default in Earth Orbit (has_active_alien_target == false): Standby Guide, 5-pane console collapsed.
+	check("ContactConsole defaults to Earth-Orbit Standby (has_active_alien_target == false) with 5-pane console collapsed",
+		not contact.has_active_alien_target
+		and contact.standby_card.visible
+		and not contact.guided_card.visible
+		and not contact.details_container.visible
+		and contact.viewport_open_fraction() >= 0.45)
+
+	check("Earth-Orbit Standby displays clear title, Sol Laser Link pill, and Sweep Sky / Star Chart buttons",
+		contact.standby_title_label.text.contains("Standing By in Earth Orbit")
+		and contact.standby_earth_pill.text.contains("Sol Laser Link")
+		and contact.sweep_sky_button.text.contains("Sweep Sky")
+		and contact.star_chart_button.text.contains("Star Chart"))
+
+	var nav_signals := []
+	contact.sky_survey_requested.connect(func() -> void: nav_signals.append("sky"))
+	contact.star_chart_requested.connect(func() -> void: nav_signals.append("chart"))
+	contact.sweep_sky_button.pressed.emit()
+	contact.star_chart_button.pressed.emit()
+	check("Standby next-step buttons emit sky_survey_requested and star_chart_requested",
+		nav_signals == ["sky", "chart"])
+
+	# 2. Biosphere orbital target -> Step 1: Living Biosphere Below.
+	contact.set_orbital_target({
+		"star_id": "syn1:4,2,-1:bio01",
+		"name": "Tau Ceti e",
+		"distance_ly": 11.9,
+		"orbital_regime": "biosphere",
+	})
+	check("Biosphere target opens Step 1 Living Biosphere card with Sequence Biochemistry CTA",
+		contact.has_active_alien_target
+		and not contact.standby_card.visible
+		and contact.guided_card.visible
+		and contact.guided_step_banner.text.contains("Living Biosphere Below")
+		and contact.guided_biosphere_button.is_inside_tree()
+		and contact.guided_biosphere_button.get_parent() != contact._guided_pool)
+
+	# 3. PreTech orbital target -> Step 1: Pre-Industrial Culture Below.
+	contact.set_orbital_target({
+		"star_id": "syn1:9,12,-1:pre01",
+		"name": "Cygni-Ridge Basin",
+		"distance_ly": 84.2,
+		"orbital_regime": "pretech",
+	})
+	check("PreTech target opens Step 1 Pre-Industrial Culture card with Observe Quietly vs Illuminate Primer",
+		contact.guided_step_banner.text.contains("Pre-Industrial Culture Below")
+		and contact.guided_witness_button.get_parent() != contact._guided_pool
+		and contact.guided_reveal_button.get_parent() != contact._guided_pool)
+
+	# 4. Technological target (< 65% confidence) -> Step 1 of 2 Decode -> advances to Step 2 of 2 Compose.
+	contact.set_orbital_target({
+		"star_id": "syn1:18,-4,2:7f9a31c2e4",
+		"name": "Kepler-Field Relay 18",
+		"distance_ly": 742.6,
+		"orbital_regime": "technological",
+		"translation_confidence": 45.0,
+	})
+	check("Technological target (< 65%%) opens Step 1 of 2 Decode Alien Mathematical Primer",
+		contact.guided_step_banner.text.contains("Step 1 of 2: Decode Alien Mathematical Primer")
+		and contact.guided_decode_button.get_parent() != contact._guided_pool)
+
+	# Assign linguists twice (45 -> 57 -> 69 >= 65%) -> automatically transitions to Step 2 of 2!
+	contact.guided_decode_button.pressed.emit()
+	contact.guided_decode_button.pressed.emit()
+	check("Decoding past 65%% advances automatically to Step 2 of 2: Channel Open — Choose Message & Speaker",
+		contact.translation_confidence >= 65.0
+		and contact.guided_step_banner.text.contains("Step 2 of 2: Channel Open")
+		and contact.guided_transmit_button.get_parent() != contact._guided_pool
+		and contact.guided_beam_sol_button.get_parent() != contact._guided_pool)
+
+	# Disclosure toggle expands/collapses Detailed 5-Pane Signal Console on demand.
+	contact.details_toggle_button.pressed.emit()
+	check("Detailed 5-Pane Signal Console toggle expands full 5-pane inspector on demand",
+		contact.details_expanded and contact.details_container.visible)
+	contact.details_toggle_button.pressed.emit()
+	check("Detailed 5-Pane Signal Console toggle collapses cleanly again",
+		not contact.details_expanded and not contact.details_container.visible)
+
+	var contact_hits := _has_forbidden_words(_collect_visible_text(contact))
+	check("ContactConsole visible copy has zero forbidden D-67/D-68 words %s" % [contact_hits], contact_hits.is_empty())
+
+	contact.queue_free()
+	await process_frame
