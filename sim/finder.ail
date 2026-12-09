@@ -57,6 +57,8 @@ import std/result (Result, Ok, Err)
 import std/option (Option, Some, None)
 import std/list (map, filter, flatMap, foldl, length, take, any, range)
 import std/math (intToFloat, exp)
+import std/map (empty as emptyMap, insert, lookup, member)
+import std/string (concat, join, substring, length as slen)
 import std/json (Json, jo, kv, ja, js, jnum, jb, jn, encode)
 
 -- Why no prediction was computed. BadLightAge and BadTravelTime are this module's: a negative
@@ -453,4 +455,227 @@ export pure func encodeEvidenceSection(w: World, hosts: [CatalogueRow], ps: [Obs
     kv("ship_needs", shipNeedsJson(needs)),
     kv("candidates", ja(map(\wb. candidateWireJson(w, suite, universe, obsPos, time, metas, wb), cands)))
   ]))
+}
+
+-- ------------------------------------------------------------ W9-1: Prepared stop cache & incremental candidate encoding
+-- Reuses the full stop/cruise observation snapshot, world metadata, static candidate JSON prefix/suffix
+-- (including the 41-point synthetic spectrum and raw observation records), and pre-encoded default-cost
+-- candidate strings across star clicks (IPlan) and cruise-rapidity slider drags while the observation state
+-- is unchanged. Byte-for-byte identical to encodeEvidenceSection above.
+
+type PreparedCandidate = {
+  host: string,
+  world: string,
+  worldsBelief: Belief,
+  distLy: float,
+  lightAge: float,
+  prefixStr: string,
+  suffixStr: string,
+  defaultEncoded: string
+}
+
+type FinderCacheKey = {
+  seed: int,
+  preset: string,
+  atRest: bool,
+  obsPos: Vec3,
+  time: float,
+  heading: Vec3,
+  phi: float,
+  boostG: float,
+  mEffKg: float,
+  ismNCm3: float,
+  bubbleRadiusM: float,
+  cruiseMinBeta: float,
+  capOneMinusBeta: float
+}
+
+export type PreparedFinderCache = {
+  key: FinderCacheKey,
+  universe: WorldParams,
+  entries: [PreparedCandidate],
+  hostSet: Map[string, bool],
+  defaultCandidatesJson: string
+}
+
+pure func sameVec3(a: Vec3, b: Vec3) -> bool = a.x == b.x && a.y == b.y && a.z == b.z
+
+pure func cacheKeyOf(w: World) -> FinderCacheKey = {
+  seed: w.seed,
+  preset: w.preset,
+  atRest: w.ship.phase == AtRest,
+  obsPos: position(w.ship),
+  time: w.params.epoch + w.ship.motion.t,
+  heading: w.ship.heading,
+  phi: w.ship.motion.phi,
+  boostG: w.params.boostG,
+  mEffKg: w.params.mEffKg,
+  ismNCm3: w.params.ismNCm3,
+  bubbleRadiusM: w.params.bubbleRadiusM,
+  cruiseMinBeta: w.params.cruiseMinBeta,
+  capOneMinusBeta: w.params.capOneMinusBeta
+}
+
+pure func sameCacheKey(a: FinderCacheKey, b: FinderCacheKey) -> bool =
+  a.seed == b.seed && a.preset == b.preset && a.atRest == b.atRest &&
+  sameVec3(a.obsPos, b.obsPos) && a.time == b.time &&
+  (a.atRest || (sameVec3(a.heading, b.heading) && a.phi == b.phi)) &&
+  a.boostG == b.boostG && a.mEffKg == b.mEffKg && a.ismNCm3 == b.ismNCm3 &&
+  a.bubbleRadiusM == b.bubbleRadiusM && a.cruiseMinBeta == b.cruiseMinBeta &&
+  a.capOneMinusBeta == b.capOneMinusBeta
+
+pure func stripCloseBrace(s: string) -> string = substring(s, 0, slen(s) - 1)
+pure func stripOpenBrace(s: string) -> string = substring(s, 1, slen(s))
+pure func stripBothBraces(s: string) -> string = substring(s, 1, slen(s) - 1)
+
+pure func buildMetaMap(ms: [WorldMeta]) -> Map[string, WorldMeta] =
+  foldl(\acc m. if member(acc, m.world) then acc else insert(acc, m.world, m), emptyMap(), ms)
+
+pure func candidateMiddleFields(universe: WorldParams, worldsBelief: Belief, lightAge: float, cost: LegCost) -> string {
+  let stale = staleYearsAtArrival(lightAge, cost.earthYears);
+  let pred = predictionAtArrival(worldsBelief, universe, lightAge, cost.earthYears);
+  let off = match offerAtArrival(pred) { Some(o) => o, None => emptyOffer() };
+  stripBothBraces(encode(jo([
+    kv("arrival", match pred {
+      ExactLaw(b) => jo([kv("law", js("exact")), kv("p", worldsBeliefJson(b))]),
+      NoPrediction(_) => jo([kv("law", js("none")), kv("p", jo([]))])
+    }),
+    kv("cost", jo([
+      kv("earth_years", jnum(cost.earthYears)),
+      kv("ship_years", jnum(cost.shipYears)),
+      kv("mass_kg", jnum(cost.massKg)),
+      kv("stale_years", match stale { Some(x) => jnum(x), None => jn() })
+    ])),
+    kv("offer", offerResourcesJson(off)),
+    kv("mind", jnum(off.mind))
+  ])))
+}
+
+pure func prepareCandidate(w: World, suite: Suite, universe: WorldParams, obsPos: Vec3, time: float, metasMap: Map[string, WorldMeta], wb: WorldBelief) -> PreparedCandidate {
+  let meta = lookup(metasMap, wb.world);
+  let name = match meta { Some(m) => m.name, None => wb.world };
+  let teffK = match meta { Some(m) => m.teffK, None => 5772.0 };
+  let distLy = match meta { Some(m) => norm(sub(m.pos, obsPos)), None => 0.0 };
+  let lightAge = if time >= wb.lastLightYear then time - wb.lastLightYear else distLy;
+  let lamOverD = suite.telescope.lambda0M / suite.telescope.optics.apertureM;
+  let auLd = if distLy > 0.0 then (auM() / (distLy * lightYearM())) / lamOverD else 0.0;
+  let sepLd = match meta { Some(m) => match m.aAu { Some(a) => a * auLd, None => 0.0 }, None => 0.0 };
+  let dets = detections(wb.records);
+  let sigs = uniqueStrings(map(\o. quantityName(o.quantity), dets));
+  let meths = uniqueStrings(map(\o. methodName(o.method), dets));
+  let prefixStr = stripCloseBrace(encode(jo([
+    kv("id", js(wb.world)),
+    kv("world", js(wb.world)),
+    kv("host", js(wb.host)),
+    kv("name", js(name)),
+    kv("host_class", js(hostLabel(wb.hostClass, teffK))),
+    kv("host_class_code", js(hostClassName(wb.hostClass))),
+    kv("distance_ly", jnum(distLy)),
+    kv("kind", js(wb.kind)),
+    kv("signals", ja(map(js, sigs))),
+    kv("methods", ja(map(js, meths))),
+    kv("belief", jo([
+      kv("sure", js(wb.sure)),
+      kv("snr", jnum(wb.snr)),
+      kv("light_age_years", jnum(lightAge)),
+      kv("last_light_year", jnum(wb.lastLightYear)),
+      kv("p", beliefProbsJson(wb.p)),
+      kv("moved_most", match wb.movedMost { Some(o) => observationJson(o), None => jn() })
+    ]))
+  ])));
+  let suffixStr = stripOpenBrace(encode(jo([
+    kv("seen", js(seenCaption(wb))),
+    kv("image", jo([
+      kv("separation_lambda_d", jnum(sepLd)),
+      kv("au_lambda_d", jnum(auLd)),
+      kv("star_rgb", ja(map(jnum, starRgb(teffK))))
+    ])),
+    kv("spectrum", spectrumJson(wb)),
+    kv("records", ja(map(observationJson, wb.records)))
+  ])));
+  let wbBelief = toWorldsBelief(wb.p);
+  let defCost = defaultLegCost(w.params, distLy);
+  let defMid = candidateMiddleFields(universe, wbBelief, lightAge, defCost);
+  let defEnc = concat([prefixStr, ",", defMid, ",", suffixStr]);
+  {
+    host: wb.host,
+    world: wb.world,
+    worldsBelief: wbBelief,
+    distLy: distLy,
+    lightAge: lightAge,
+    prefixStr: prefixStr,
+    suffixStr: suffixStr,
+    defaultEncoded: defEnc
+  }
+}
+
+export pure func prepareEvidenceCache(w: World, hosts: [CatalogueRow], obsIdx: Map[string, [ObservedPlanet]]) -> PreparedFinderCache {
+  let key = cacheKeyOf(w);
+  let preset = presetOf(w.preset);
+  let universe = universeOf(preset);
+  let prior = priorOf(universe);
+  let suite = shipSuite();
+  let obsPos = key.obsPos;
+  let time = key.time;
+  let nearHosts = filter(\r. norm(sub(r.pos, obsPos)) <= 168.5, hosts);
+  let built = flatMap(\r. {
+    let obs = observedFor(obsIdx, r.id);
+    let srow = rowOf(r.id, r.pos, r.v, r.teff, r.flags, obs);
+    let sys = systemFrom(w.seed, preset.dial, srow, obs);
+    let ts = targetsOf(w.seed, srow, sys.planets);
+    let ms = map(\p. { world: p.id, name: p.name, host: srow.id, pos: srow.pos, teffK: srow.teff, aAu: p.aAu }, sys.planets);
+    [(ts, ms)]
+  }, nearHosts);
+  let targets = flatMap(\p. match p { (ts, _) => ts }, built);
+  let metas = flatMap(\p. match p { (_, ms) => ms }, built);
+  let metasMap = buildMetaMap(metas);
+  let rs = if key.atRest then observeAtStop(suite, suite.stopLookS, targets, obsPos, time)
+    else observeAtCruise(suite, targets, obsPos, time, key.heading, key.phi);
+  let cands = worldCandidates(prior, targetHostClasses(targets), rs);
+  let entries = map(\wb. prepareCandidate(w, suite, universe, obsPos, time, metasMap, wb), cands);
+  let hostSet = foldl(\acc e. insert(acc, e.host, true), emptyMap(), entries);
+  let defaultCandidatesJson = concat(["[", join(",", map(\e. e.defaultEncoded, entries)), "]"]);
+  {
+    key: key,
+    universe: universe,
+    entries: entries,
+    hostSet: hostSet,
+    defaultCandidatesJson: defaultCandidatesJson
+  }
+}
+
+export pure func encodeEvidenceCached(cache: Option[PreparedFinderCache], w: World, hosts: [CatalogueRow], obsIdx: Map[string, [ObservedPlanet]]) -> (PreparedFinderCache, string) {
+  let key = cacheKeyOf(w);
+  let nextCache = match cache {
+    Some(c) => if sameCacheKey(c.key, key) then c else prepareEvidenceCache(w, hosts, obsIdx),
+    None => prepareEvidenceCache(w, hosts, obsIdx)
+  };
+  let suite = shipSuite();
+  let needs = shipNeeds(w.ledger.availableKg, w.params.mEffKg, w.crew);
+  let header = stripCloseBrace(encode(jo([
+    kv("mode", js(if key.atRest then "stop" else "cruise")),
+    kv("epoch", jnum(key.time)),
+    kv("doom_years", jnum(16000.0)),
+    kv("voyage_years", jnum(100.0)),
+    kv("free_mass_kg", jnum(w.ledger.availableKg)),
+    kv("snr_hint", jnum(snrHint())),
+    kv("snr_strong", jnum(snrStrong())),
+    kv("iwa_lambda_d", jnum(suite.telescope.optics.iwaScales)),
+    kv("needs", ja(map(js, needs.tightest))),
+    kv("ship_needs", shipNeedsJson(needs))
+  ])));
+  let candsJson = match w.journey {
+    Planned(pl) =>
+      if member(nextCache.hostSet, pl.target.id) then {
+        let plannedCost = legCost(w.params, pl);
+        let parts = map(\e.
+          if e.host == pl.target.id then
+            concat([e.prefixStr, ",", candidateMiddleFields(nextCache.universe, e.worldsBelief, e.lightAge, plannedCost), ",", e.suffixStr])
+          else e.defaultEncoded
+        , nextCache.entries);
+        concat(["[", join(",", parts), "]"])
+      } else nextCache.defaultCandidatesJson,
+    _ => nextCache.defaultCandidatesJson
+  };
+  (nextCache, concat([header, ",\"candidates\":", candsJson, "}"]))
 }

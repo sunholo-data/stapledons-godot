@@ -50,6 +50,7 @@ include mk/levels.mk
 include mk/commons-civic.mk
 include mk/town-governance.mk
 include mk/finder.mk
+include mk/finder-perf.mk
 include mk/strategy-decisions.mk
 include mk/lab.mk
 include mk/npc-painted.mk
