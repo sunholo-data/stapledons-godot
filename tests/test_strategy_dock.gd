@@ -101,10 +101,9 @@ func test_instant_dock_and_hotkeys() -> void:
 	check("mouse Voyage swaps from Archive in 0 ms (closes codex)", c.focused == "voyage" and c.interaction_origin == "strategy" and c.panel.visible and not demo.codex.panel.visible and dock.button("voyage").theme_type_variation == "HUDSelected")
 	dock.button("telescope").pressed.emit()
 	demo._process(0.05)
-	check("mouse Telescope opens from anywhere without at_helm_closeup() and persists across frames", not demo.at_helm_closeup() and demo.telescope != null and demo.telescope.visible and dock.button("telescope").theme_type_variation == "HUDSelected")
-	dock.button("telescope").pressed.emit() # level 1 -> 2
-	dock.button("telescope").pressed.emit() # level 2 -> off
-	check("mouse Telescope cycles closed", not demo.telescope.visible and dock.button("telescope").theme_type_variation == "HUDButton")
+	check("mouse Telescope opens interactive Sky Survey ObservationPanel (not stuck Sun box) and persists across frames", not demo.at_helm_closeup() and demo.journey_map != null and demo.journey_map.observation_panel != null and demo.journey_map.observation_panel.visible and demo.journey_map.observation_panel.mode == "sky_survey" and (demo.telescope == null or not demo.telescope.visible) and dock.button("telescope").theme_type_variation == "HUDSelected")
+	dock.button("telescope").pressed.emit() # open -> closed
+	check("mouse Telescope toggles closed cleanly", not demo.journey_map.observation_panel.visible and dock.button("telescope").theme_type_variation == "HUDButton")
 	demo._unhandled_input(key_ev(KEY_ESCAPE))
 	check("Esc closes open strategy station in 0 ms", c.focused == "" and not c.panel.visible and c.interaction_origin == "station")
 	# 2. Keyboard shortcuts on Bridge from >10 m away.
@@ -120,8 +119,8 @@ func test_instant_dock_and_hotkeys() -> void:
 	check("KEY_U swaps to Voyage in 0 ms", c.focused == "voyage" and not demo.codex.panel.visible)
 	demo._unhandled_input(key_ev(KEY_T))
 	demo._process(0.05)
-	check("KEY_T toggles Telescope from anywhere on Bridge", demo.telescope != null and demo.telescope.visible)
-	demo.toggle_telescope(false)
+	check("KEY_T toggles Sky Survey Telescope from anywhere on Bridge", demo.journey_map != null and demo.journey_map.observation_panel != null and demo.journey_map.observation_panel.visible and demo.journey_map.observation_panel.mode == "sky_survey")
+	demo.toggle_sky_survey_telescope()
 	demo._unhandled_input(key_ev(KEY_U))
 	check("KEY_U toggles Voyage closed", c.focused == "" and not c.panel.visible)
 	# 3. Same 0 ms access from Commons (active_level == 1, >25 m below Bridge)!
@@ -142,8 +141,8 @@ func test_instant_dock_and_hotkeys() -> void:
 	check("Commons KEY_U swaps to Voyage in 0 ms", demo.active_level == 1 and c.focused == "voyage" and c.panel.visible)
 	demo._unhandled_input(key_ev(KEY_T))
 	demo._process(0.05)
-	check("Commons KEY_T opens Telescope from Commons", demo.active_level == 1 and demo.telescope != null and demo.telescope.visible)
-	demo.toggle_telescope(false)
+	check("Commons KEY_T opens Sky Survey Telescope from Commons", demo.active_level == 1 and demo.journey_map != null and demo.journey_map.observation_panel != null and demo.journey_map.observation_panel.visible and demo.journey_map.observation_panel.mode == "sky_survey")
+	demo.toggle_sky_survey_telescope()
 	demo._unhandled_input(key_ev(KEY_ESCAPE))
 	check("Commons Esc closes station cleanly", c.focused == "" and not c.panel.visible)
 	# 4. Guided tour preserves read-only chart via Navigation [M] AND direct open_chart().

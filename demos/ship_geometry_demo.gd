@@ -74,6 +74,11 @@ var consoles: ShipConsoles
 ## R2-STAR-SURFACES D-111 A1: the helm's telescope (ui/telescope_view.gd), T at the navigation console.
 var telescope: TelescopeView
 var _telescope_layer: CanvasLayer
+var _telescope_opened_nav_window := false
+var _loading_banner: PanelContainer = null
+var _loading_label: Label = null
+var _loading_bar: ProgressBar = null
+var last_loading_message := ""
 ## Tests: Esc's last resort (main menu or quit) can be switched off.
 var escape_exits := true
 ## R2-CAMERA D7: mouse look is the developer free camera's only (F8 / --free-camera, command-line
@@ -485,6 +490,101 @@ func toggle_telescope(on: Variant = null) -> bool:
 	return want
 
 
+## Wave 9 W9-2: StrategyDock Telescope [T] opens the interactive ObservationPanel in
+## "sky_survey" mode (with movable/targetable "live" mode and "archive" tabs) instead of
+## the unmovable legacy 240x240 Sun box. Preserves toggle_telescope() for legacy helm tests.
+func toggle_sky_survey_telescope() -> bool:
+	if telescope != null and telescope.visible:
+		telescope.visible = false
+	if journey_map != null and journey_map.observation_panel != null and journey_map.observation_panel.visible:
+		journey_map.close_observation()
+		if _telescope_opened_nav_window:
+			_telescope_opened_nav_window = false
+			if consoles == null or (consoles.focused != "navigation" and not consoles.command.visible):
+				close_navigation()
+		if consoles != null and consoles.strategy_dock != null:
+			consoles.strategy_dock.refresh()
+		return false
+	var nav_was_visible := navigation_window != null and navigation_window.visible
+	if not _open_observation_host():
+		return false
+	_telescope_opened_nav_window = not nav_was_visible and (consoles == null or (consoles.focused != "navigation" and not consoles.command.visible))
+	if consoles != null and consoles.has_method("connect_observation_panel") and journey_map.observation_panel != null:
+		consoles.connect_observation_panel(journey_map.observation_panel)
+	if journey_map.observation_panel != null and not journey_map.observation_panel.closed.is_connected(_on_sky_survey_telescope_closed):
+		journey_map.observation_panel.closed.connect(_on_sky_survey_telescope_closed)
+	journey_map.set_observer_context(sky_world, sky.system_view)
+	if _telescope_opened_nav_window and navigation_window != null:
+		navigation_window.title = "Telescope · Sky Survey · T / Esc close"
+	var opened: bool = journey_map.open_observation({}, "sky_survey")
+	if not opened and _telescope_opened_nav_window:
+		_telescope_opened_nav_window = false
+		close_navigation()
+	if consoles != null and consoles.strategy_dock != null:
+		consoles.strategy_dock.refresh()
+	return opened
+
+
+func _on_sky_survey_telescope_closed() -> void:
+	if _telescope_opened_nav_window:
+		var transitioning := journey_map != null and bool(journey_map.get("_closing_for_map"))
+		_telescope_opened_nav_window = false
+		if not transitioning and (consoles == null or (consoles.focused != "navigation" and not consoles.command.visible)):
+			close_navigation()
+	if consoles != null and consoles.strategy_dock != null:
+		consoles.strategy_dock.refresh()
+
+
+func show_loading_banner(message: String) -> void:
+	last_loading_message = message
+	if _loading_banner == null:
+		var host_layer: Node = consoles.panel_layer if consoles != null and consoles.panel_layer != null else null
+		if host_layer == null:
+			var layer := CanvasLayer.new()
+			layer.layer = 35
+			add_child(layer)
+			host_layer = layer
+		_loading_banner = PanelContainer.new()
+		_loading_banner.name = "ActivityLoadingBanner"
+		_loading_banner.theme = StapledonTheme.theme()
+		_loading_banner.theme_type_variation = "HUDPanel"
+		_loading_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 4)
+		_loading_banner.add_child(vb)
+		_loading_label = Label.new()
+		_loading_label.name = "ActivityLoadingLabel"
+		_loading_label.theme_type_variation = "HUDAccent"
+		_loading_label.add_theme_font_size_override("font_size", 13)
+		vb.add_child(_loading_label)
+		_loading_bar = ProgressBar.new()
+		_loading_bar.name = "ActivityLoadingBar"
+		_loading_bar.theme_type_variation = "HUDProgress"
+		_loading_bar.show_percentage = false
+		_loading_bar.min_value = 0.0
+		_loading_bar.max_value = 100.0
+		_loading_bar.value = 45.0
+		_loading_bar.custom_minimum_size = Vector2(360, 8)
+		vb.add_child(_loading_bar)
+		host_layer.add_child(_loading_banner)
+	_loading_label.text = message
+	var view: Vector2 = ship_hud.size if ship_hud != null and ship_hud.size.x > 0.0 else Vector2(1280.0, 720.0)
+	_loading_banner.reset_size()
+	var w := maxf(380.0, _loading_banner.size.x)
+	var top := (ship_hud.strip_bottom() if ship_hud != null else 48.0) + 12.0
+	_loading_banner.position = Vector2(maxf(12.0, (view.x - w) * 0.5), top)
+	_loading_banner.visible = true
+
+
+func hide_loading_banner() -> void:
+	if _loading_banner != null:
+		_loading_banner.visible = false
+
+
+func is_loading_banner_visible() -> bool:
+	return _loading_banner != null and _loading_banner.visible
+
+
 func _process(delta: float) -> void:
 	if telescope != null and telescope.visible:
 		if at_helm_closeup() or telescope.get_meta("pinned", false) or (consoles != null and consoles.strategy_mode):telescope.refresh(sky_world)
@@ -755,6 +855,10 @@ func escape() -> void:
 	_sync_pointer()
 func _escape_top() -> void:
 	if consoles.escape():return
+	if journey_map != null and journey_map.observation_panel != null and journey_map.observation_panel.visible:
+		journey_map.close_observation()
+		if consoles != null and consoles.strategy_dock != null:consoles.strategy_dock.refresh()
+		return
 	if telescope!=null and telescope.visible:
 		telescope.visible=false
 		if consoles!=null and consoles.strategy_dock!=null:consoles.strategy_dock.refresh()
@@ -1019,6 +1123,7 @@ func _identification_smoke() -> void:
 func open_navigation() -> void:
 	if black_hole!=null:
 		refuse("Navigation is for flat space: leave Sgr A* first.");return
+	_telescope_opened_nav_window = false
 	_create_navigation("sol")
 	if navigation_window==null:return
 	_apply_navigation_orders()
@@ -1034,6 +1139,7 @@ func open_navigation() -> void:
 func open_chart() -> void:
 	if black_hole!=null:
 		note("The star chart is for flat space; at Sgr A* the stop ladder is at the navigation station.");return
+	_telescope_opened_nav_window = false
 	_create_navigation("sol", false)
 	if navigation_window==null:return
 	journey_map.set_observer_context(sky_world, sky.system_view)
@@ -1060,6 +1166,7 @@ func _place_navigation(rect: Rect2) -> void:
 func _create_navigation(scenario:String, initialise_plan := true) -> void:
 	if benchmark.running:return
 	if journey_map==null:
+		show_loading_banner("Initialising star chart & 100 pc Gaia ephemeris…")
 		journey_sim=SimBridge.new();journey_sim.want_minor=SimBridge.SESSION_MINOR # R3-COMMS-V2: 2.18 (the received-frame log, the history wall); R3-EARTH-LINK: 2.16 (Earth's link, the comms station); D-113: 2.15 (the Archive's Memory Health for the spire's sound); R2-STAR-SURFACES: 2.13; R2-HOME-TIERS: 2.12; R2-CREW C4: the crew aboard (2.9); R2-INTERLUDE: the chunked crossing (2.10); R2-CREW-CONSOLE-V2: the console (2.11)
 		# D-66 H1: setup_options["record"] tees this session's NDJSON (M4.5's playthrough audit
 		# replays it). A recording session never adopts the loading jump's prefetched sim
@@ -1078,6 +1185,7 @@ func _create_navigation(scenario:String, initialise_plan := true) -> void:
 		# R2-CREW C4: a consent crew by default (D-70 OQ5); setup_options["crew"] = "orders", or "" for none.
 		var crew_captaincy:=str(setup_options.get("crew","consent"))
 		if not journey_sim.start() or not journey_sim.new_game(int(setup_options.get("seed",424242)),live_scenario,false,params,ai_core,crew_captaincy):
+			hide_loading_banner()
 			refuse("Navigation unavailable: "+journey_sim.last_error)
 			journey_sim.stop();journey_sim=null;return
 		# C8: the voyage auto-runs the crew and stops only for critical moments (the lab's rules).
@@ -1118,6 +1226,7 @@ func _create_navigation(scenario:String, initialise_plan := true) -> void:
 			_apply_journey_world()
 			journey_tick()
 		_reset_hud_session()
+		hide_loading_banner()
 func _apply_navigation_orders() -> void:
 	if not _navigation_orders_pending or journey_sim == null: return
 	journey_sim.queue([SimBridge.crew_intent("crew_orders", {"command":"orders", "preset":"critical_only"})])

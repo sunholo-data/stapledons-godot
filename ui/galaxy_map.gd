@@ -79,6 +79,11 @@ const DIST_MAX := FarFieldMapLod.EPIC_DIST_MAX
 const ZOOM_NOTCH := 0.9
 const REACH_RINGS_LY := [59.0, 81.5391, 168.0, 326.1564]
 const EPIC_RINGS_LY := FarFieldMapLod.EPIC_RINGS_LY
+const BURN_PROFILES := [
+	{"id": "conserve_mass", "card_label": "Conserve Mass", "panel_label": "Mass-saver", "factor": 0.56, "tip": "Lower cruise rapidity: conserves drive mass and shielding"},
+	{"id": "standard_cruise", "card_label": "Standard Cruise (0.99c)", "panel_label": "Balanced 0.99c", "factor": 1.0, "tip": "Nominal 0.99c cruise: balanced crew time, Earth time, and mass burn"},
+	{"id": "relativistic_push", "card_label": "Relativistic Push", "panel_label": "High-γ Push", "factor": 2.15, "tip": "Higher Lorentz factor: shorter crew proper time at greater mass and ISM load"},
+]
 
 ## Panel rows in display order: [label, sim field, format]. Both clocks first,
 ## then arrival, the crew-age placeholders, then speed, energy, ISM and CMB.
@@ -158,6 +163,13 @@ var guided_read_only := false # guided itinerary owns planning/commit/cancel
 ## selection sends nothing, and it carries over when the helm opens).
 var mode := "helm"
 var chart_banner := Label.new()
+var enable_helm_button := Button.new()
+var burn_profile_row := HBoxContainer.new()
+var burn_profile_buttons := {}
+var computing_banner := PanelContainer.new()
+var computing_label := Label.new()
+var _computing_anim := 0.0
+var _closing_for_map := false
 ## §C4 accessibility: the commit dialog's button confirms by pressing twice, not holding.
 var confirm_twice := false
 var armed := false
@@ -224,6 +236,15 @@ var finder_toggle := CheckButton.new()
 var reason_card_button := Button.new()
 var reason_card_sheet := PanelContainer.new()
 var reason_card := ReasonCard.new()
+var reason_profile_row := HBoxContainer.new()
+var reason_profile_buttons := {}
+var reason_plot_button := Button.new()
+var reason_browse_button := Button.new()
+var reason_computing_label := Label.new()
+var discovery_spotlight := PanelContainer.new()
+var discovery_spotlight_label := Label.new()
+var discovery_spotlight_button := Button.new()
+var _spotlight_candidate_index := -1
 var commit_reason_card := ReasonCard.new()
 var _selected_candidate_index := -1
 ## R3-REASONS RT6: Arrival Hindsight Card (commit light-cone belief vs t_arrive reality).
@@ -330,6 +351,14 @@ func _build() -> void:
 	chart_banner.theme_type_variation = "HUDCaption"
 	chart_banner.visible = false
 	box.add_child(chart_banner)
+	enable_helm_button.name = "EnableHelmButton"
+	enable_helm_button.text = "Enable Course Plotting (Helm)"
+	enable_helm_button.tooltip_text = "Switch from read-only Star Chart directly into Helm course plotting"
+	enable_helm_button.theme_type_variation = "HUDSelected"
+	enable_helm_button.focus_mode = Control.FOCUS_NONE
+	enable_helm_button.visible = false
+	enable_helm_button.pressed.connect(enable_helm_plotting)
+	box.add_child(enable_helm_button)
 	for l in [_title, _status]:
 		l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x=PANEL_WIDTH-40
@@ -478,11 +507,38 @@ func _build() -> void:
 	box.add_child(_speed)
 	_speed.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_speed.custom_minimum_size.x=PANEL_WIDTH-40
+	burn_profile_row.name = "BurnProfileRow"
+	burn_profile_row.add_theme_constant_override("separation", 4)
+	for spec: Dictionary in BURN_PROFILES:
+		var bid := str(spec.id)
+		var pb := Button.new()
+		pb.name = "BurnProfile_" + bid
+		pb.text = str(spec.panel_label)
+		pb.tooltip_text = str(spec.tip)
+		pb.theme_type_variation = "HUDSelected" if bid == "standard_cruise" else "HUDButton"
+		pb.focus_mode = Control.FOCUS_NONE
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pb.add_theme_font_size_override("font_size", 11)
+		pb.pressed.connect(apply_burn_profile.bind(bid))
+		burn_profile_row.add_child(pb)
+		burn_profile_buttons[bid] = pb
+	box.add_child(burn_profile_row)
 	slider.step = 0.0
 	slider.custom_minimum_size = Vector2(PANEL_WIDTH - 40, 24)
 	slider.value_changed.connect(func(v: float) -> void: set_cruise_phi(v))
 	# M2.6a eval: the default track was too faint; the theme's HSlider track and fill (R2-BRIDGE-STYLE ST4).
 	box.add_child(slider)
+	computing_banner.name = "MapComputingBanner"
+	computing_banner.theme_type_variation = "HUDPanel"
+	computing_banner.visible = false
+	computing_label.name = "MapComputingLabel"
+	computing_label.text = "Computing relativistic trajectory & arrival belief…"
+	computing_label.theme_type_variation = "HUDAccent"
+	computing_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	computing_label.custom_minimum_size.x = PANEL_WIDTH - 56
+	computing_label.add_theme_font_size_override("font_size", 12)
+	computing_banner.add_child(computing_label)
+	box.add_child(computing_banner)
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 10)
 	commit_button.text = "Review journey [Enter]"
@@ -514,12 +570,19 @@ func _build() -> void:
 	observer_layer.add_child(observation_panel)
 	observation_panel.closed.connect(func(): _map_canvas.show())
 	observation_panel.open_map.connect(func(reference):
-		focus_object(reference, true)
-		observation_panel.close_panel())
+		_closing_for_map = true
+		if str(reference.get("kind", "")) == "syn1":
+			focus_sky_detection(reference)
+		else:
+			focus_object(reference, true)
+		observation_panel.close_panel()
+		_closing_for_map = false)
 	observation_panel.open_field_map.connect(func(plate_id):
+		_closing_for_map = true
 		set_survey_context(true)
 		_frame_survey(plate_id)
-		observation_panel.close_panel())
+		observation_panel.close_panel()
+		_closing_for_map = false)
 	telescope_requested.connect(func(reference): open_observation(reference))
 	inspect_requested.connect(func(reference):
 		if open_observation(reference):
@@ -614,6 +677,79 @@ func _build_finder_ui(layer: CanvasLayer) -> void:
 	bar.add_child(close_btn)
 	card_box.add_child(bar)
 	card_box.add_child(reason_card)
+	var decision_box := VBoxContainer.new()
+	decision_box.name = "ReasonCourseDecisionBar"
+	decision_box.add_theme_constant_override("separation", 6)
+	decision_box.add_child(HSeparator.new())
+	var prof_lbl := Label.new()
+	prof_lbl.text = "COURSE BURN PROFILE"
+	prof_lbl.theme_type_variation = "HUDCaption"
+	prof_lbl.add_theme_font_size_override("font_size", 11)
+	decision_box.add_child(prof_lbl)
+	reason_profile_row.name = "ReasonBurnProfileRow"
+	reason_profile_row.add_theme_constant_override("separation", 6)
+	for spec: Dictionary in BURN_PROFILES:
+		var bid := str(spec.id)
+		var rb := Button.new()
+		rb.name = "ReasonBurn_" + bid
+		rb.text = str(spec.card_label)
+		rb.tooltip_text = str(spec.tip)
+		rb.theme_type_variation = "HUDSelected" if bid == "standard_cruise" else "HUDButton"
+		rb.focus_mode = Control.FOCUS_NONE
+		rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rb.add_theme_font_size_override("font_size", 12)
+		rb.pressed.connect(apply_burn_profile.bind(bid))
+		reason_profile_row.add_child(rb)
+		reason_profile_buttons[bid] = rb
+	decision_box.add_child(reason_profile_row)
+	var action_row := HBoxContainer.new()
+	action_row.name = "ReasonActionFooter"
+	action_row.add_theme_constant_override("separation", 8)
+	reason_plot_button.name = "ReasonPlotReviewButton"
+	reason_plot_button.text = "Plot & Review Journey →"
+	reason_plot_button.tooltip_text = "Plot this course immediately and open the Commit Review dialog"
+	reason_plot_button.theme_type_variation = "HUDSelected"
+	reason_plot_button.focus_mode = Control.FOCUS_NONE
+	reason_plot_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reason_plot_button.pressed.connect(plot_and_review_reason_candidate)
+	action_row.add_child(reason_plot_button)
+	reason_browse_button.name = "ReasonKeepBrowsingButton"
+	reason_browse_button.text = "Keep Browsing Map"
+	reason_browse_button.theme_type_variation = "HUDButton"
+	reason_browse_button.focus_mode = Control.FOCUS_NONE
+	reason_browse_button.pressed.connect(func() -> void: reason_card_sheet.visible = false)
+	action_row.add_child(reason_browse_button)
+	decision_box.add_child(action_row)
+	reason_computing_label.name = "ReasonComputingLabel"
+	reason_computing_label.text = "Computing relativistic trajectory & arrival belief…"
+	reason_computing_label.theme_type_variation = "HUDAccent"
+	reason_computing_label.add_theme_font_size_override("font_size", 11)
+	reason_computing_label.visible = false
+	decision_box.add_child(reason_computing_label)
+	card_box.add_child(decision_box)
+	discovery_spotlight.name = "DiscoverySpotlightBanner"
+	discovery_spotlight.theme = StapledonTheme.theme()
+	discovery_spotlight.theme_type_variation = "HUDCard"
+	discovery_spotlight.position = Vector2(336, 14)
+	discovery_spotlight.custom_minimum_size = Vector2(460, 0)
+	discovery_spotlight.visible = false
+	var spot_row := HBoxContainer.new()
+	spot_row.add_theme_constant_override("separation", 10)
+	discovery_spotlight.add_child(spot_row)
+	discovery_spotlight_label.name = "DiscoverySpotlightLabel"
+	discovery_spotlight_label.theme_type_variation = "HUDAccent"
+	discovery_spotlight_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	discovery_spotlight_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	discovery_spotlight_label.custom_minimum_size.x = 290
+	discovery_spotlight_label.add_theme_font_size_override("font_size", 12)
+	spot_row.add_child(discovery_spotlight_label)
+	discovery_spotlight_button.name = "DiscoverySpotlightPlotButton"
+	discovery_spotlight_button.text = "Focus & Plot Course →"
+	discovery_spotlight_button.theme_type_variation = "HUDSelected"
+	discovery_spotlight_button.focus_mode = Control.FOCUS_NONE
+	discovery_spotlight_button.pressed.connect(focus_spotlight_discovery)
+	spot_row.add_child(discovery_spotlight_button)
+	layer.add_child(discovery_spotlight)
 	hindsight_card_sheet.name = "HindsightCardSheet"
 	hindsight_card_sheet.theme = StapledonTheme.theme()
 	hindsight_card_sheet.theme_type_variation = "HUDCard"
@@ -732,7 +868,173 @@ func _on_finder_candidate_picked(cand_idx: int, c: Dictionary) -> void:
 			frame_reach_star(ridx)
 	reason_card.refresh(_last_view, cand_idx)
 	reason_card_sheet.visible = true
+	_update_burn_profile_buttons()
+	_sync_computing_indicator()
 	_overlay.queue_redraw()
+
+
+func burn_profile_phi(kind: String) -> float:
+	if phi_default <= 0.0 and phi_max <= 0.0:
+		return 0.0
+	for spec: Dictionary in BURN_PROFILES:
+		if str(spec.id) == kind:
+			return clampf(phi_default * float(spec.factor), phi_min, phi_max)
+	return clampf(phi_default, phi_min, phi_max)
+
+
+func apply_burn_profile(kind: String) -> bool:
+	var target_phi := burn_profile_phi(kind)
+	if target_phi <= 0.0 and phi_max <= 0.0:
+		return false
+	set_cruise_phi(target_phi)
+	_update_burn_profile_buttons()
+	_sync_computing_indicator()
+	if reason_card_sheet.visible:
+		var cand_idx := _active_candidate_index()
+		if cand_idx >= 0:
+			reason_card.refresh(_last_view, cand_idx)
+	return true
+
+
+func _update_burn_profile_buttons() -> void:
+	var best_id := "standard_cruise"
+	var best_diff := INF
+	for spec: Dictionary in BURN_PROFILES:
+		var bid := str(spec.id)
+		var d := absf(cruise_phi - burn_profile_phi(bid))
+		if d < best_diff:
+			best_diff = d
+			best_id = bid
+	var locked := guided_read_only or survey_context or journey_state() == "committed"
+	for bid: String in burn_profile_buttons:
+		var pb: Button = burn_profile_buttons[bid]
+		pb.theme_type_variation = "HUDSelected" if bid == best_id else "HUDButton"
+		pb.disabled = locked
+	for bid: String in reason_profile_buttons:
+		var rb: Button = reason_profile_buttons[bid]
+		rb.theme_type_variation = "HUDSelected" if bid == best_id else "HUDButton"
+		rb.disabled = locked
+	reason_plot_button.disabled = sim == null or guided_read_only or survey_context or journey_state() == "committed"
+
+
+func enable_helm_plotting() -> bool:
+	if guided_read_only:
+		return false
+	set_mode("helm", true)
+	if sim != null and not _pending.is_empty():
+		tick()
+	return mode == "helm"
+
+
+func plot_and_review_reason_candidate() -> bool:
+	if sim == null or guided_read_only or journey_state() == "committed":
+		return false
+	if mode != "helm":
+		set_mode("helm", true)
+	var cand_idx := _active_candidate_index()
+	var cands: Array = FinderOverlay.section_of(_last_view).get("candidates", [])
+	if cand_idx >= 0 and cand_idx < cands.size() and cands[cand_idx] is Dictionary:
+		var c: Dictionary = cands[cand_idx]
+		var hid := str(c.get("host", ""))
+		var current_tid := str(field_value(sim.world, "journey.plan.target.id") if field_value(sim.world, "journey.plan.target.id") != null else "")
+		if not hid.is_empty() and (current_tid != hid or journey_state() != "planned"):
+			if not select_by_id(hid):
+				if c.has("pos") and c["pos"] is Dictionary:
+					plan_target({"index": 0, "id": hid, "pos": c["pos"]})
+	if not _pending.is_empty():
+		tick()
+	elif journey_state() != "planned":
+		if selected_index >= 0:
+			_pending = plan_intent(selected_index)
+			tick()
+		elif selected_reach_index >= 0 and reach_registry != null:
+			_pending = plan_by_id_intent(selected_star_id, selected_reach_index)
+			tick()
+	reason_card_sheet.visible = false
+	_sync_computing_indicator()
+	return open_commit_dialog()
+
+
+func focus_spotlight_discovery() -> bool:
+	var cands: Array = FinderOverlay.section_of(_last_view).get("candidates", [])
+	if _spotlight_candidate_index < 0 or _spotlight_candidate_index >= cands.size():
+		return false
+	var c: Variant = cands[_spotlight_candidate_index]
+	if not (c is Dictionary):
+		return false
+	if mode != "helm" and not guided_read_only:
+		set_mode("helm", false)
+	_on_finder_candidate_picked(_spotlight_candidate_index, c as Dictionary)
+	if sim != null and not _pending.is_empty():
+		tick()
+	return true
+
+
+func focus_sky_detection(reference: Dictionary) -> bool:
+	var sid := str(reference.get("star_id", reference.get("id", "")))
+	if sid.is_empty():
+		return false
+	observation_selection = reference.duplicate(true)
+	set_survey_context(false)
+	var idx := index_of(sid)
+	if idx >= 0:
+		frame_star(idx)
+		_refresh_observation_actions()
+		_overlay.queue_redraw()
+		return true
+	if reach_registry != null:
+		var ridx := reach_registry.index_of_id(sid)
+		if ridx >= 0:
+			frame_reach_star(ridx)
+			_refresh_observation_actions()
+			_overlay.queue_redraw()
+			return true
+	var p: Variant = reference.get("pos", [])
+	if p is Array and (p as Array).size() >= 3:
+		var ship = ship_world_pos()
+		var target_w := Starfield.galactic_to_world(Vector3(float(p[0]), float(p[1]), float(p[2])))
+		_frame_points(PackedVector3Array([ship if ship != null else Vector3.ZERO, target_w]))
+		_refresh_observation_actions()
+		_overlay.queue_redraw()
+		return true
+	return false
+
+
+func _sync_computing_indicator() -> void:
+	var busy := not _pending.is_empty() and planning()
+	computing_banner.visible = busy
+	reason_computing_label.visible = busy and reason_card_sheet.visible
+	if busy:
+		var dots := int(floor(_computing_anim * 4.0)) % 3
+		var msg := "Computing relativistic trajectory & arrival belief" + ("." if dots == 0 else (".." if dots == 1 else "…"))
+		computing_label.text = msg
+		reason_computing_label.text = msg
+
+
+func _refresh_discovery_spotlight() -> void:
+	if survey_context:
+		discovery_spotlight.visible = false
+		_spotlight_candidate_index = -1
+		return
+	var best := FinderOverlay.spotlight_candidate(_last_view, 5.0)
+	if best.is_empty():
+		discovery_spotlight.visible = false
+		_spotlight_candidate_index = -1
+		return
+	_spotlight_candidate_index = int(best.index)
+	var c: Dictionary = best.candidate
+	var cls := str(best.signal_class)
+	var snr := float(best.snr)
+	var cname := str(c.get("name", c.get("host", c.get("id", "Unknown"))))
+	var dist_ly := float(c.get("distance_ly", 0.0))
+	var sure := str(c.get("belief", {}).get("sure", "")) if c.get("belief") is Dictionary else ""
+	var host_cls := str(c.get("host_class", "")).to_lower()
+	var caution := " · caution: red-dwarf abiotic O2 ambiguity" if (cls == "bio" and (sure == "hint" or host_cls.contains("red") or host_cls.contains("m"))) else ""
+	if cls == "bio":
+		discovery_spotlight_label.text = "★ BIOSIGNATURE EVIDENCE DETECTED — Potential Living Atmosphere at %s (%.1f ly · SNR %.1f)%s" % [cname, dist_ly, snr, caution]
+	else:
+		discovery_spotlight_label.text = "◈ ARTIFICIAL SIGNAL DETECTED — %s (%.1f ly · SNR %.1f)" % [cname, dist_ly, snr]
+	discovery_spotlight.visible = true
 
 
 ## Catalogue as parsed dictionaries; positions stay float64 for the sim. The
@@ -1054,6 +1356,7 @@ func select_reach_star(row_idx: int) -> bool:
 	selected_body = ""
 	if planning():
 		_pending = plan_by_id_intent(selected_star_id, row_idx)
+	_sync_computing_indicator()
 	observation_selection = {"kind": "catalogue", "id": selected_star_id}
 	_refresh_observation_actions()
 	target_selected.emit(selected_star_id)
@@ -1101,6 +1404,7 @@ func preselect(i: int) -> bool:
 	selected_star_id = str(catalogue[i]["id"])
 	home_highlight = false;selected_body = ""
 	if planning():_pending = plan_intent(i)
+	_sync_computing_indicator()
 	_overlay.queue_redraw()
 	return true
 
@@ -1229,6 +1533,7 @@ func _frame_survey(plate_id: String) -> void:
 func plan_target(target: Dictionary) -> void:
 	if not planning():return
 	_pending = {"k": "plan", "target": target, "cruise_phi": cruise_phi}
+	_sync_computing_indicator()
 
 
 ## M4.4 the return trip: Sol is home, not a catalogue star. Plan it (the sim plans from where the ship
@@ -1318,6 +1623,8 @@ func set_cruise_phi(phi: float, clamp: bool = true) -> void:
 		_pending = plan_intent(selected_index)
 	elif selected_reach_index >= 0 and reach_registry != null and planning():
 		_pending = plan_by_id_intent(selected_star_id, selected_reach_index)
+	_update_burn_profile_buttons()
+	_sync_computing_indicator()
 
 
 func journey_state() -> String:
@@ -1407,15 +1714,21 @@ func set_mode(m: String, carry_selection := true) -> void:
 	if m == "helm": set_survey_context(false)
 	mode = "chart" if m == "chart" else "helm"
 	var helm := mode == "helm"
-	for c: Control in [slider, commit_button, cancel_button, home_button, system_box, _speed]:
+	for c: Control in [burn_profile_row, slider, commit_button, cancel_button, home_button, system_box, _speed]:
 		c.visible = helm
 	chart_banner.visible = not helm
+	enable_helm_button.visible = (not helm) and not guided_read_only
 	special_destinations.visible=helm
 	if not helm:
 		close_commit_dialog()
 		_pending = {}
-	elif carry_selection and selected_index >= 0 and planning() and str(field_value(sim.world, "journey.plan.target.id") if sim != null else "") != str(catalogue[selected_index]["id"]):
-		_pending = plan_intent(selected_index) # the chart's selection carries over (unless already the plan)
+	elif carry_selection and planning():
+		var cur_tid := str(field_value(sim.world, "journey.plan.target.id") if sim != null and field_value(sim.world, "journey.plan.target.id") != null else "")
+		if selected_index >= 0 and cur_tid != str(catalogue[selected_index]["id"]):
+			_pending = plan_intent(selected_index) # the chart's selection carries over (unless already the plan)
+		elif selected_reach_index >= 0 and reach_registry != null and cur_tid != selected_star_id:
+			_pending = plan_by_id_intent(selected_star_id, selected_reach_index)
+	_sync_computing_indicator()
 	_refresh_observation_actions()
 	refresh()
 
@@ -1520,6 +1833,9 @@ static func refusal_text(reason: String) -> String:
 func _process(delta: float) -> void:
 	if _holding:
 		hold_commit(minf(delta, MAX_HOLD_DT))
+	if not _pending.is_empty():
+		_computing_anim += maxf(delta, 0.0)
+		_sync_computing_indicator()
 	# Self-heal: a pipelined heartbeat (SimBridge.send/drain) or another caller can advance sim.world without a refresh.
 	if sim != null and int(_last_view.get("tick", -1)) != int(sim.world.get("tick", -1)):
 		refresh()
@@ -1830,6 +2146,10 @@ func refresh() -> void:
 		reason_card.refresh(_last_view, active_cand)
 	elif active_cand < 0:
 		reason_card_sheet.visible = false
+	enable_helm_button.visible = (mode == "chart") and not guided_read_only
+	_update_burn_profile_buttons()
+	_sync_computing_indicator()
+	_refresh_discovery_spotlight()
 	earth_beams.refresh(_last_view)
 	_overlay.queue_redraw()
 

@@ -226,30 +226,150 @@ func _rebuild_list() -> void:
 			indexed.append({"index": i, "candidate": raw_cands[i]})
 	var kept := filter_entries(indexed, signal_filter, resource_filter)
 	_filtered = sort_entries(kept, sort_key)
-	_summary_label.text = "%d of %d candidates" % [_filtered.size(), raw_cands.size()]
+	var major_entries: Array = []
+	var census_entries: Array = []
+	for entry: Dictionary in _filtered:
+		if is_major_signal(entry.candidate):
+			major_entries.append(entry)
+		else:
+			census_entries.append(entry)
+	var major_count := major_entries.size()
+	_summary_label.text = "%d of %d targets (%d major signal%s)" % [_filtered.size(), raw_cands.size(), major_count, "" if major_count == 1 else "s"] if major_count > 0 else "%d of %d candidates" % [_filtered.size(), raw_cands.size()]
 	for child in _list_box.get_children():
 		_list_box.remove_child(child)
 		child.queue_free()
-	var limit := mini(_filtered.size(), 12)
-	for j in limit:
-		var entry: Dictionary = _filtered[j]
-		var c: Dictionary = entry.candidate
-		var btn := Button.new()
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.theme_type_variation = "HUDFlat"
-		btn.add_theme_font_size_override("font_size", 11)
+	var added := 0
+	var max_rows := 14
+	if not major_entries.is_empty():
+		var m_hdr := Label.new()
+		m_hdr.name = "MajorDiscoveriesHeader"
+		m_hdr.text = "★ LIFE & SIGNAL DISCOVERIES"
+		m_hdr.theme_type_variation = "HUDCardTitle"
+		m_hdr.add_theme_font_size_override("font_size", 11)
+		_list_box.add_child(m_hdr)
+		for entry: Dictionary in major_entries:
+			if added >= max_rows:
+				break
+			_list_box.add_child(_make_candidate_button(entry, true))
+			added += 1
+	if not census_entries.is_empty() and added < max_rows:
+		if not major_entries.is_empty():
+			_list_box.add_child(HSeparator.new())
+		var c_hdr := Label.new()
+		c_hdr.name = "CensusCandidatesHeader"
+		c_hdr.text = "HABITABLE-ZONE CENSUS"
+		c_hdr.theme_type_variation = "HUDCaption"
+		c_hdr.add_theme_font_size_override("font_size", 10)
+		_list_box.add_child(c_hdr)
+		for entry: Dictionary in census_entries:
+			if added >= max_rows:
+				break
+			_list_box.add_child(_make_candidate_button(entry, false))
+			added += 1
+
+
+func _make_candidate_button(entry: Dictionary, is_major: bool) -> Button:
+	var c: Dictionary = entry.candidate
+	var btn := Button.new()
+	btn.name = "CandidateRow_" + str(entry.index)
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.theme_type_variation = "HUDButton" if is_major else "HUDFlat"
+	btn.add_theme_font_size_override("font_size", 11)
+	var badge := signal_badge(c)
+	var earth_yr := float(c.get("cost", {}).get("earth_years", 0.0))
+	var ship_yr := float(c.get("cost", {}).get("ship_years", 0.0))
+	var snr := candidate_snr(c)
+	if is_major:
+		btn.text = "%s %s · E %.1f yr / S %.1f yr%s" % [badge, str(c.get("name", c.get("id", "?"))), earth_yr, ship_yr, (" · SNR %.1f" % snr) if snr > 0.0 else ""]
+	else:
 		var kind_tag := _kind_glyph(str(c.get("kind", "hz")))
-		var earth_yr := float(c.get("cost", {}).get("earth_years", 0.0))
-		var ship_yr := float(c.get("cost", {}).get("ship_years", 0.0))
 		btn.text = "%s %s  ·  E %.1f yr / S %.1f yr" % [kind_tag, str(c.get("name", c.get("id", "?"))), earth_yr, ship_yr]
-		btn.pressed.connect(func() -> void: candidate_picked.emit(int(entry.index), c))
-		_list_box.add_child(btn)
+	btn.pressed.connect(func() -> void: candidate_picked.emit(int(entry.index), c))
+	return btn
+
+
+static func classify_signal(c: Dictionary) -> String:
+	var kind := str(c.get("kind", "")).to_lower()
+	var signals: Array = c.get("signals", []) if c.get("signals") is Array else []
+	var methods: Array = c.get("methods", []) if c.get("methods") is Array else []
+	var channel := str(c.get("channel", "")).to_lower()
+	if kind in ["tech", "techno", "technosignature"] or signals.has("leakage") or signals.has("beacon") or methods.has("radio") or channel.contains("beacon") or channel.contains("carrier") or channel.contains("10 um") or channel.contains("mid-ir"):
+		return "techno"
+	if kind in ["bio", "biosignature"] or signals.has("o2") or signals.has("o2_ch4") or signals.has("red_edge") or channel.contains("o2") or channel.contains("ch4") or channel.contains("red edge"):
+		return "bio"
+	var spec_lines: Array = c.get("spectrum", {}).get("lines", []) if c.get("spectrum") is Dictionary else []
+	for ln: Variant in spec_lines:
+		if ln is Dictionary and bool(ln.get("fired", false)) and str(ln.get("id", "")) in ["o2", "ch4", "edge"]:
+			return "bio"
+	return "census"
+
+
+static func is_major_signal(c: Dictionary) -> bool:
+	return classify_signal(c) in ["bio", "techno"]
+
+
+static func candidate_snr(c: Dictionary) -> float:
+	if c.has("snr"):
+		return float(c.get("snr", 0.0))
+	var belief: Variant = c.get("belief", {})
+	if belief is Dictionary and belief.has("snr"):
+		return float(belief.get("snr", 0.0))
+	return 0.0
+
+
+static func signal_badge(c: Dictionary) -> String:
+	match classify_signal(c):
+		"bio": return "[★ BIO · LIVING AIR]"
+		"techno": return "[◈ TECH · ARTIFICIAL]"
+		_: return "[◇ CENSUS]"
+
+
+## Priority-grouped order putting Bio & Technosignature discoveries strictly above Census
+## while preserving the caller's existing sort order within each group.
+static func priority_group_entries(entries: Array) -> Array:
+	var bio_list: Array = []
+	var tech_list: Array = []
+	var census_list: Array = []
+	for e: Variant in entries:
+		if not (e is Dictionary):
+			continue
+		var c: Dictionary = e.get("candidate", e)
+		match classify_signal(c):
+			"bio": bio_list.append(e)
+			"techno": tech_list.append(e)
+			_: census_list.append(e)
+	return bio_list + tech_list + census_list
+
+
+## Top major discovery (SNR >= 5.0, preferring bio evidence first then highest SNR) for spotlight banners.
+static func spotlight_candidate(view: Dictionary, min_snr := 5.0) -> Dictionary:
+	var sec := section_of(view)
+	var raw_cands: Array = sec.get("candidates", []) if sec is Dictionary else []
+	var best := {}
+	var best_rank := -1
+	var best_snr := -1.0
+	for i in raw_cands.size():
+		if not (raw_cands[i] is Dictionary):
+			continue
+		var c: Dictionary = raw_cands[i]
+		var cls := classify_signal(c)
+		if cls == "census":
+			continue
+		var snr := candidate_snr(c)
+		if snr < min_snr:
+			continue
+		var rank := 2 if cls == "bio" else 1
+		if rank > best_rank or (rank == best_rank and snr > best_snr):
+			best_rank = rank
+			best_snr = snr
+			best = {"index": i, "candidate": c, "signal_class": cls, "snr": snr}
+	return best
 
 
 static func _kind_glyph(kind: String) -> String:
 	match kind:
-		"tech", "techno": return "✦"
-		"bio": return "◈"
+		"tech", "techno", "technosignature": return "◈"
+		"bio", "biosignature": return "★"
 		_: return "◇"
 
 
@@ -411,7 +531,8 @@ func _draw_reach_rings(canvas: Control, camera: Camera3D, font: Font, ship_world
 
 func _draw_candidate_marks(canvas: Control, camera: Camera3D, font: Font, pos_for_candidate: Callable, selected_host: String) -> void:
 	var seen_hosts := {}
-	for entry: Dictionary in _filtered:
+	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.0045)
+	for entry: Dictionary in priority_group_entries(_filtered):
 		var c: Dictionary = entry.candidate
 		var host := str(c.get("host", c.get("id", "")))
 		if seen_hosts.has(host):
@@ -422,35 +543,65 @@ func _draw_candidate_marks(canvas: Control, camera: Camera3D, font: Font, pos_fo
 			continue
 		var sp := camera.unproject_position(wpos as Vector3)
 		var kind := str(c.get("kind", "hz"))
+		var cls := classify_signal(c)
 		var light_age := float(c.get("belief", {}).get("light_age_years", 0.0))
 		var alpha := clampf(1.0 - light_age / 120.0, 0.30, 0.95)
 		var is_sel := selected_host != "" and host == selected_host
-		_draw_mark(canvas, sp, kind, alpha, is_sel)
-		if is_sel or kind != "hz":
-			canvas.draw_string(font, sp + Vector2(12, -8), str(c.get("name", host)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(StapledonTheme.CREAM, alpha))
-		drawn_marks.append({"id": str(c.get("id", "")), "host": host, "kind": kind, "screen_pos": sp, "alpha": alpha})
+		var star_name := str(c.get("name", host))
+		_draw_mark(canvas, sp, cls if cls != "census" else kind, alpha, is_sel, pulse)
+		var callout := ""
+		if cls == "bio":
+			callout = "★ BIO · %s" % star_name
+			canvas.draw_string(font, sp + Vector2(18, -10), callout, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(StapledonTheme.MINT, maxf(alpha, 0.92)))
+		elif cls == "techno":
+			callout = "◈ SIGNAL · %s" % star_name
+			canvas.draw_string(font, sp + Vector2(18, -10), callout, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(StapledonTheme.OCHRE_LIGHT, maxf(alpha, 0.92)))
+		elif is_sel:
+			callout = star_name
+			canvas.draw_string(font, sp + Vector2(12, -8), callout, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(StapledonTheme.CREAM, alpha))
+		drawn_marks.append({
+			"id": str(c.get("id", "")),
+			"host": host,
+			"kind": kind,
+			"signal_class": cls,
+			"beacon": cls,
+			"callout": callout,
+			"pulsing": cls in ["bio", "techno"],
+			"screen_pos": sp,
+			"alpha": alpha,
+		})
 
 
-func _draw_mark(canvas: Control, center: Vector2, kind: String, alpha: float, selected: bool) -> void:
-	var r := 9.0 if selected else 7.0
+func _draw_mark(canvas: Control, center: Vector2, kind: String, alpha: float, selected: bool, pulse := 0.5) -> void:
+	var r := 9.0 if selected else 7.5
 	match kind:
-		"tech", "techno":
-			var col := Color(StapledonTheme.OCHRE_LIGHT, alpha)
+		"tech", "techno", "technosignature":
+			var col := Color(StapledonTheme.OCHRE_LIGHT, maxf(alpha, 0.88))
+			var outer_r := (13.0 + 4.0 * pulse) if selected else (11.5 + 3.5 * pulse)
+			var diamond := PackedVector2Array([
+				center + Vector2(0, -outer_r), center + Vector2(outer_r, 0),
+				center + Vector2(0, outer_r), center + Vector2(-outer_r, 0), center + Vector2(0, -outer_r)
+			])
+			canvas.draw_polyline(diamond, Color(StapledonTheme.OCHRE_LIGHT, 0.45 + 0.45 * pulse), 2.0, true)
 			var pts := PackedVector2Array()
 			for i in 7:
 				var a := -PI * 0.5 + TAU * i / 6.0
 				pts.append(center + Vector2(cos(a), sin(a)) * r)
-			canvas.draw_colored_polygon(pts, Color(StapledonTheme.OCHRE, alpha * 0.35))
-			canvas.draw_polyline(pts, col, 2.0 if selected else 1.5, true)
-		"bio":
-			var col := Color(StapledonTheme.MINT, alpha)
+			canvas.draw_colored_polygon(pts, Color(StapledonTheme.OCHRE, alpha * 0.42))
+			canvas.draw_polyline(pts, col, 2.2 if selected else 1.8, true)
+		"bio", "biosignature":
+			var col := Color(StapledonTheme.MINT, maxf(alpha, 0.9))
+			var halo_a := 12.0 + 3.0 * pulse
+			var halo_b := 17.0 + 4.5 * pulse
+			canvas.draw_arc(center, halo_a, 0.0, TAU, 32, Color(StapledonTheme.MINT, 0.55 + 0.35 * pulse), 2.0, true)
+			canvas.draw_arc(center, halo_b, 0.0, TAU, 32, Color(StapledonTheme.TEAL_LIGHT, 0.30 + 0.35 * pulse), 1.4, true)
 			var pts := PackedVector2Array([
 				center + Vector2(0, -r), center + Vector2(r, 0),
 				center + Vector2(0, r), center + Vector2(-r, 0), center + Vector2(0, -r)
 			])
-			canvas.draw_colored_polygon(pts, Color(StapledonTheme.TEAL, alpha * 0.35))
-			canvas.draw_polyline(pts, col, 2.0 if selected else 1.5, true)
-			canvas.draw_circle(center, 2.5, col)
+			canvas.draw_colored_polygon(pts, Color(StapledonTheme.TEAL, alpha * 0.45))
+			canvas.draw_polyline(pts, col, 2.2 if selected else 1.8, true)
+			canvas.draw_circle(center, 3.0, col)
 		_:
 			var col := Color(StapledonTheme.TEAL_LIGHT, alpha)
 			canvas.draw_circle(center, r * 0.65, Color(StapledonTheme.TEAL, alpha * 0.22))

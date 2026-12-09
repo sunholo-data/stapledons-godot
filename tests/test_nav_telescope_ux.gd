@@ -1,0 +1,368 @@
+extends SceneTree
+## Wave 9 Slice 2 (W9-2): Navigation Map, Telescope UX, 4-Bay Console Dock,
+## Computing Indicators, and Biosignature / Technosignature Discovery Spotlight gate.
+## Run: make nav-telescope-ux-test
+
+const ObsPanel := preload("res://ui/observation_panel.gd")
+
+var passes := 0
+var failures := 0
+
+
+func check(label: String, ok: bool) -> void:
+	if ok:
+		passes += 1
+	else:
+		failures += 1
+	print("%s %s" % ["ok" if ok else "FAIL", label])
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _new_demo(opts := {}) -> Node:
+	var demo: Node = load("res://demos/ship_geometry_demo.tscn").instantiate()
+	var o := {
+		"stars": false,
+		"background": false,
+		"live_start": false,
+		"sky_state": "rest",
+		"from_menu": true,
+		"sound": false,
+		"settings_dir": "user://test_nav_telescope_ux",
+	}
+	o.merge(opts, true)
+	DirAccess.make_dir_recursive_absolute("user://test_nav_telescope_ux")
+	demo.setup_options = o
+	root.add_child(demo)
+	await process_frame
+	demo.auto = false
+	demo.journey_auto_tick = false
+	demo.escape_exits = false
+	demo._process(0.016)
+	return demo
+
+
+func _run() -> void:
+	await test_dock_bays_and_telescope_sky_survey()
+	await test_live_telescope_target_pan_zoom()
+	await test_galaxy_map_reason_card_burn_profiles_and_chart_promotion()
+	await test_biosignature_spotlight_priority_and_beacons()
+	print("nav-telescope-ux: %d passed, %d failures" % [passes, failures])
+	quit(1 if failures else 0)
+
+
+func test_dock_bays_and_telescope_sky_survey() -> void:
+	var demo: Node = await _new_demo()
+	var c: ShipConsoles = demo.consoles
+	var dock: StrategyDock = c.strategy_dock
+
+	# 1. 4-Bay Console-Style Bottom Command Bar.
+	check("Dock groups controls into 4 diegetic console bays",
+		dock.bays.size() == 4
+		and dock.bays.has("helm_sky") and dock.bays.has("town_crew")
+		and dock.bays.has("comms_archive") and dock.bays.has("chrono"))
+	check("Dock bay headers use uppercase HUDCaption titles",
+		dock.bay_headers["helm_sky"].text == "HELM & SKY"
+		and dock.bay_headers["town_crew"].text == "TOWN & CREW"
+		and dock.bay_headers["comms_archive"].text == "COMMS & ARCHIVE"
+		and dock.bay_headers["chrono"].text == "CHRONO"
+		and dock.bay_headers["helm_sky"].theme_type_variation == "HUDCaption")
+	var sep_count := 0
+	for ch in dock.row.get_children():
+		if ch is VSeparator:
+			sep_count += 1
+	check("Dock separates the 4 bays with 3 VSeparators and preserves all 11 buttons",
+		sep_count == 3 and dock.buttons.size() == 11
+		and dock.button("telescope").text == "Sky Survey"
+		and dock.button("navigation").text == "Star Chart"
+		and dock.button("telescope").tooltip_text.contains("[T]"))
+
+	# 2. Triggering StrategyDock telescope cold-inits host with loading banner, opens sky_survey (NOT legacy Sun box).
+	check("Demo starts without navigation_window before first telescope click", demo.journey_map == null)
+	check("StrategyDock.trigger('telescope') opens ObservationPanel in sky_survey mode",
+		dock.trigger("telescope")
+		and demo.journey_map != null
+		and demo.journey_map.observation_panel != null
+		and demo.journey_map.observation_panel.visible
+		and demo.journey_map.observation_panel.mode == "sky_survey"
+		and (demo.telescope == null or not demo.telescope.visible))
+	check("Cold navigation init recorded loading banner message and hid banner after init",
+		demo.last_loading_message.contains("Initialising star chart") and not demo.is_loading_banner_visible())
+	check("Dock_telescope highlights HUDSelected while Sky Survey is open (and Dock_navigation does not)",
+		dock.button("telescope").theme_type_variation == "HUDSelected"
+		and dock.button("navigation").theme_type_variation == "HUDButton")
+
+	# 3. Sky Survey dwell triggers integrating activity banner cleanly.
+	var obs: Control = demo.journey_map.observation_panel
+	obs.dwell_deep_button.pressed.emit()
+	check("30-day Deep Listen activates ObservationPanel integrating activity banner",
+		obs.dwell_mode == "deep_30d" and obs.is_activity_visible() and obs.activity_label.text.contains("Integrating"))
+	obs._process(0.6)
+	check("ObservationPanel integrating activity banner clears cleanly after duration", not obs.is_activity_visible())
+
+	# 4. Triggering telescope again closes ObservationPanel AND hides navigation_window opened solely as host.
+	check("Second StrategyDock.trigger('telescope') closes ObservationPanel and host window cleanly",
+		dock.trigger("telescope")
+		and not obs.visible
+		and not demo.navigation_window.visible
+		and dock.button("telescope").theme_type_variation == "HUDButton")
+
+	# 5. Clicking Examine on Star Chart transitions cleanly to GalaxyMap focused on the selected lead.
+	dock.trigger("telescope")
+	check("Sky Survey reopens cleanly for Examine on Star Chart handoff", obs.visible and obs.mode == "sky_survey")
+	obs.select_sky_detection("CNS5:3627")
+	obs.examine_chart_button.pressed.emit()
+	await process_frame
+	check("Examine on Star Chart closes ObservationPanel and focuses target on Star Chart",
+		not obs.visible and demo.navigation_window.visible
+		and str(demo.journey_map.observation_selection.get("id", "")) == "CNS5:3627")
+	demo.close_navigation()
+
+	# 6. Legacy toggle_telescope() stays preserved for helm close-up tests; StrategyDock hides legacy box if open.
+	check("Legacy demo.toggle_telescope(true) remains callable directly", demo.toggle_telescope(true) and demo.telescope != null and demo.telescope.visible)
+	dock.trigger("telescope")
+	check("StrategyDock.trigger('telescope') hides legacy Sun box and opens Sky Survey instead",
+		not demo.telescope.visible and demo.journey_map.observation_panel.visible and demo.journey_map.observation_panel.mode == "sky_survey")
+	dock.trigger("telescope")
+
+	demo.queue_free()
+	await process_frame
+
+
+func test_live_telescope_target_pan_zoom() -> void:
+	var obs := ObsPanel.new()
+	obs.size = Vector2(960, 560)
+	root.add_child(obs)
+	var idx := preload("res://ui/observation_index.gd").new()
+	idx.load_files()
+	var sinfo := preload("res://ui/star_info.gd").new()
+	sinfo.load_files()
+	var sample_world := {
+		"system": {
+			"bodies": [
+				{"id": "sun", "name": "Sun", "kind": "star", "radius_km": 696340.0, "rel_km": {"x": 1.496e8, "y": 0.0, "z": 0.0}},
+				{"id": "earth", "name": "Earth", "kind": "planet", "radius_km": 6371.0, "rel_km": {"x": 42000.0, "y": 0.0, "z": 0.0}},
+				{"id": "jupiter", "name": "Jupiter", "kind": "planet", "radius_km": 69911.0, "rel_km": {"x": 7.5e8, "y": 1.0e8, "z": 0.0}},
+				{"id": "saturn", "name": "Saturn", "kind": "planet", "radius_km": 58232.0, "rel_km": {"x": -1.4e9, "y": 2.0e8, "z": 0.0}},
+			]
+		}
+	}
+	obs.configure(idx, sinfo, sample_world, null)
+	obs.open_reference({"kind": "body", "id": "sun"}, "live")
+	await process_frame
+
+	check("Live mode exposes live_controls bar with target picker, pan/zoom, and Sky Survey CTA",
+		obs.mode == "live" and obs.live_controls.visible
+		and obs.live_target_picker.item_count >= 5
+		and obs.live_whole_button.visible and obs.live_close_button.visible
+		and obs.live_to_survey_button.visible)
+
+	# Switch live target to Jupiter and verify optical slew + pan + magnification + reset.
+	check("Live target selector switches to Jupiter cleanly", obs.select_live_target("jupiter") and obs.live_target_id == "jupiter" and obs.reference.get("id") == "jupiter")
+	obs.live_pan_left_button.pressed.emit()
+	obs.live_pan_up_button.pressed.emit()
+	check("Live pan offset buttons move live_pan smoothly", obs.live_pan.x > 0.0 and obs.live_pan.y > 0.0)
+	obs.live_zoom_in_button.pressed.emit()
+	check("Live magnification + button increases live_zoom", obs.live_zoom > 1.2)
+	obs.live_close_button.pressed.emit()
+	check("Close limb button engages level 2 magnification", obs.live_view.level == 2 and obs.live_zoom >= 2.0 and obs.live_close_button.theme_type_variation == "HUDSelected")
+	obs.live_reset_button.pressed.emit()
+	check("Reset view restores level 1, zoom 1.0, pan (0, 0)", obs.live_view.level == 1 and is_equal_approx(obs.live_zoom, 1.0) and obs.live_pan.is_equal_approx(Vector2.ZERO))
+
+	# 1-click button switches from Live straight to Sky Survey.
+	obs.live_to_survey_button.pressed.emit()
+	check("Live -> Sky Survey 1-click button switches mode to sky_survey", obs.mode == "sky_survey" and not obs.live_controls.visible)
+
+	obs.queue_free()
+	await process_frame
+
+
+func test_galaxy_map_reason_card_burn_profiles_and_chart_promotion() -> void:
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/finder/candidates.json"))
+	check("Finder fixture loads for ReasonCard / BurnProfile tests", raw is Dictionary and raw.has("finder"))
+	var cands: Array = raw.finder.candidates
+
+	var sim := SimBridge.new()
+	sim.want_minor = SimBridge.SESSION_MINOR
+	check("SimBridge starts for GalaxyMap UX test", sim.start() and sim.new_game(424242, "free_nav", false, {"standoff_au": 1000.0, "stop_rule": 54.0}))
+	var map := GalaxyMap.new()
+	map.auto_tick = false
+	map.show_hint = false
+	root.add_child(map)
+	map.load_catalogue("res://data/starmap/stars.json")
+	map.load_names("res://data/starmap/names.json")
+	map.attach(sim)
+	await process_frame
+
+	# Start in read-only "chart" mode (like Title Screen Galaxy Map or open_chart()).
+	map.set_mode("chart")
+	check("Read-only chart mode (not guided) shows Enable Course Plotting (Helm) button and hides slider",
+		map.mode == "chart" and map.chart_banner.visible and map.enable_helm_button.visible
+		and not map.slider.visible and not map.burn_profile_row.visible)
+
+	# Clicking Enable Course Plotting (Helm) promotes directly to helm mode with Burn Profile presets visible.
+	map.enable_helm_button.pressed.emit()
+	check("Enable Course Plotting button promotes chart -> helm and reveals Burn Profile presets above slider",
+		map.mode == "helm" and not map.chart_banner.visible and not map.enable_helm_button.visible
+		and map.slider.visible and map.burn_profile_row.visible and map.burn_profile_buttons.size() == 3)
+
+	# Switch back to "chart" mode, inject finder candidates mapped to real stars (Alpha Cen A & Tau Ceti), and click a candidate.
+	map.set_mode("chart")
+	var mapped_cands: Array = []
+	var acen_idx := map.index_of("CNS5:3627")
+	var host_ids := ["CNS5:3627", str(map.catalogue[1].id), str(map.catalogue[2].id)]
+	for k in mini(3, cands.size()):
+		var dup: Dictionary = cands[k].duplicate(true)
+		dup["host"] = host_ids[k]
+		mapped_cands.append(dup)
+	var live_ev: Dictionary = raw.finder.duplicate(true)
+	live_ev["candidates"] = mapped_cands
+	map.sim.world["evidence"] = live_ev
+	map.refresh()
+
+	# Pick candidate 1 (bio) while still in chart mode!
+	map._on_finder_candidate_picked(1, mapped_cands[1])
+	await process_frame
+	check("Clicking Finder candidate opens ReasonCardSheet with 3 Burn Profile quick-buttons + Plot & Review Journey",
+		map.reason_card_sheet.visible
+		and map.reason_profile_buttons.size() == 3
+		and map.reason_plot_button.visible and not map.reason_plot_button.disabled
+		and map.reason_browse_button.visible)
+
+	# Click Conserve Mass then Relativistic Push on the Reason Card and verify cruise_phi changes immediately.
+	var phi_std: float = map.burn_profile_phi("standard_cruise")
+	(map.reason_profile_buttons["conserve_mass"] as Button).pressed.emit()
+	var phi_low: float = map.cruise_phi
+	(map.reason_profile_buttons["relativistic_push"] as Button).pressed.emit()
+	var phi_high: float = map.cruise_phi
+	check("Reason Card Burn Profile buttons update cruise_phi monotonically (%.3f < %.3f < %.3f)" % [phi_low, phi_std, phi_high],
+		phi_low < phi_std and phi_std < phi_high)
+	(map.reason_profile_buttons["standard_cruise"] as Button).pressed.emit()
+
+	# Click "Plot & Review Journey ->" directly from ReasonCardSheet while starting in chart mode!
+	map.reason_plot_button.pressed.emit()
+	await process_frame
+	check("Plot & Review Journey promotes chart -> helm, flushes plan in 0 frames, closes sheet, and opens Commit Dialog ready to hold",
+		map.mode == "helm"
+		and not map.reason_card_sheet.visible
+		and map.journey_state() == "planned"
+		and map.dialog.visible
+		and map.hold_button.visible and not map.hold_button.disabled)
+	map.close_commit_dialog()
+
+	# Verify computing indicator appears on star click (_pending non-empty) and clears once ticked!
+	map.select(acen_idx)
+	check("Star click activates GalaxyMap computing banner while plan is pending",
+		not map._pending.is_empty() and map.computing_banner.visible)
+	map.tick()
+	check("GalaxyMap computing banner clears once sim tick completes the plan",
+		map._pending.is_empty() and not map.computing_banner.visible and map.journey_state() == "planned")
+
+	# Guided read-only mode still hides Enable Course Plotting and disables ReasonCard Plot button.
+	map.guided_read_only = true
+	map.set_mode("chart")
+	check("guided_read_only keeps Enable Course Plotting hidden and Plot button disabled",
+		not map.enable_helm_button.visible and map.reason_plot_button.disabled)
+
+	sim.stop()
+	map.queue_free()
+	await process_frame
+
+
+func test_biosignature_spotlight_priority_and_beacons() -> void:
+	# 1. ObservationPanel sky_survey priority grouping & Biosignature Discovery Spotlight.
+	var obs := ObsPanel.new()
+	obs.size = Vector2(960, 560)
+	root.add_child(obs)
+	obs.set_sky_detections([
+		{"star_id": "census-1", "label": "Gliese Census 1", "pos": [12.0, 2.0, -1.0], "distance_ly": 12.2, "channel": "Transit HZ", "kind": "hz", "snr": 4.2, "light_age_yr": 12.2, "min_dwell": "sweep_1hr", "ambiguity": "Temperate transit only."},
+		{"star_id": "tech-1", "label": "Vela Beacon", "pos": [40.0, -10.0, 5.0], "distance_ly": 41.5, "channel": "Targeted beacon", "kind": "technosignature", "snr": 11.4, "light_age_yr": 41.5, "min_dwell": "sweep_1hr", "ambiguity": "Repeating pulse train."},
+		{"star_id": "bio-1", "label": "Tau Ceti f", "pos": [-3.0, 10.0, 5.0], "distance_ly": 11.9, "channel": "O2 + CH4 disequilibrium", "kind": "biosignature", "snr": 9.8, "light_age_yr": 11.9, "min_dwell": "sweep_1hr", "sure": "hint", "ambiguity": "Abiotic O2 photochemical ambiguity on M-dwarf."},
+	])
+	obs.open_sky_survey()
+	await process_frame
+	var vis := obs.visible_sky_detections()
+	check("ObservationPanel priority-sorts Bio and Techno strictly above Census detections",
+		vis.size() == 3 and str(vis[0].star_id) == "bio-1" and str(vis[1].star_id) == "tech-1" and str(vis[2].star_id) == "census-1")
+	check("ObservationPanel displays Biosignature Discovery Spotlight Banner with caution and 1-click Plot CTA",
+		obs.discovery_spotlight.visible
+		and obs.discovery_spotlight_label.text.contains("★ BIOSIGNATURE EVIDENCE DETECTED")
+		and obs.discovery_spotlight_label.text.contains("Tau Ceti f")
+		and obs.discovery_spotlight_button.text.contains("Focus & Plot Course"))
+	var spotlight_emitted := []
+	obs.open_map.connect(func(ref: Dictionary) -> void: spotlight_emitted.append(ref))
+	obs.discovery_spotlight_button.pressed.emit()
+	check("ObservationPanel spotlight Focus & Plot Course emits open_map for the bio discovery",
+		spotlight_emitted.size() == 1 and str(spotlight_emitted[0].get("star_id", "")) == "bio-1")
+	obs.queue_free()
+	await process_frame
+
+	# 2. FinderOverlay priority grouping + GalaxyMap Discovery Spotlight + 3D pulsing bio/techno beacons.
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/finder/candidates.json"))
+	var cands: Array = raw.finder.candidates
+	var map := GalaxyMap.new()
+	map.auto_tick = false
+	map.show_hint = false
+	root.add_child(map)
+	map.load_catalogue("res://data/starmap/stars.json")
+	map.load_names("res://data/starmap/names.json")
+	await process_frame
+	var mapped_cands: Array = []
+	for k in mini(4, cands.size()):
+		var dup: Dictionary = cands[k].duplicate(true)
+		dup["host"] = str(map.catalogue[k].id)
+		mapped_cands.append(dup)
+	var live_ev: Dictionary = raw.finder.duplicate(true)
+	live_ev["candidates"] = mapped_cands
+	map._last_view = {
+		"tick": 0,
+		"ship": {"pos": {"x": 0.0, "y": 0.0, "z": 0.0}, "phase": "at_rest"},
+		"evidence": live_ev,
+	}
+	map.finder_overlay.refresh(map._last_view)
+	map.finder_overlay.visible = true
+	map._refresh_discovery_spotlight()
+	check("GalaxyMap displays Biosignature Discovery Spotlight Banner when bio candidate has SNR >= 5",
+		map.discovery_spotlight.visible
+		and map.discovery_spotlight_label.text.contains("★ BIOSIGNATURE EVIDENCE DETECTED")
+		and map.discovery_spotlight_button.visible)
+
+	# Verify FinderOverlay UI list puts ★ LIFE & SIGNAL DISCOVERIES strictly above HABITABLE-ZONE CENSUS.
+	var list_children := map.finder_overlay._list_box.get_children()
+	var major_hdr_idx := -1
+	var census_hdr_idx := -1
+	var first_btn_text := ""
+	for i in list_children.size():
+		var ch := list_children[i]
+		if ch is Label and (ch as Label).text.contains("LIFE & SIGNAL DISCOVERIES"):
+			major_hdr_idx = i
+		elif ch is Label and (ch as Label).text.contains("HABITABLE-ZONE CENSUS"):
+			census_hdr_idx = i
+		elif ch is Button and first_btn_text.is_empty():
+			first_btn_text = (ch as Button).text
+	check("FinderOverlay groups ★ LIFE & SIGNAL DISCOVERIES above HABITABLE-ZONE CENSUS with high-contrast badges",
+		major_hdr_idx >= 0 and census_hdr_idx > major_hdr_idx
+		and (first_btn_text.contains("[★ BIO · LIVING AIR]") or first_btn_text.contains("[◈ TECH · ARTIFICIAL]")))
+
+	# Verify 3D map beacons draw pulsing bio/techno callouts!
+	map.dist = 160.0
+	map.pitch = -0.7
+	map._update_camera()
+	map._overlay.size = Vector2(1280, 720)
+	map._overlay.queue_redraw()
+	await process_frame
+	await process_frame
+	var saw_bio_beacon := false
+	var saw_tech_beacon := false
+	for m: Dictionary in map.finder_overlay.drawn_marks:
+		if str(m.get("beacon", "")) == "bio" and bool(m.get("pulsing", false)) and str(m.get("callout", "")).begins_with("★ BIO ·"):
+			saw_bio_beacon = true
+		if str(m.get("beacon", "")) == "techno" and bool(m.get("pulsing", false)) and str(m.get("callout", "")).begins_with("◈ SIGNAL ·"):
+			saw_tech_beacon = true
+	check("3D GalaxyMap renders unmistakable pulsing bio (★ BIO) & techno (◈ SIGNAL) beacon callouts",
+		saw_bio_beacon and saw_tech_beacon)
+
+	map.queue_free()
+	await process_frame
