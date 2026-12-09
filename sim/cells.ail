@@ -1,0 +1,633 @@
+module stapledons/sim/cells
+-- R3-REACH RE2 (1,000 ly) & RE3 (3,000 ly): deterministic 40 ly leaf cell
+-- generator with exact two-layer Poisson thinning (candidate + common),
+-- strict inner cut at 100 pc (326.1563777 ly: augment, never replace), and
+-- opaque syn1:<cx>,<cy>,<cz>:<10-hex> public ids (D-68 non-leakage).
+--
+-- Pure module: runs under --strict-bytecode (VM == interpreter bit-identical).
+
+import ./reach (leafSizeLy, leafCoord, leafKey, reachRadiusLy)
+import ./worlds_model (StarRow)
+import ./evidence (Target, signalUniforms)
+import ./rng (idHash, keyed, mix64, unit53, shr)
+import pkg/sunholo/celestial/kepler (Vec3, norm, period)
+import pkg/sunholo/celestial/gravity (gmSunNominal, gmEarthNominal)
+import pkg/sunholo/celestial/ephemeris (auKm)
+import pkg/sunholo/celestial/habitability (hzFluxes, hzDistanceAu)
+import pkg/sunholo/celestial/ism (poissonDraw)
+import pkg/sunholo/observe/belief (HostFGK, HostM)
+import pkg/sunholo/relativity/photometry (radiusSunFromLuminosity)
+import pkg/sunholo/worlds/dial (Params)
+import pkg/sunholo/worlds/disc (Disc)
+import pkg/sunholo/worlds/history (History, historyOf)
+import pkg/sunholo/worlds/occurrence (StarClass, FGK, MDwarf, Other, etaEarth)
+import pkg/sunholo/worlds/planet_model (dwarfMassSun)
+import std/list (map, filter, flatMap, foldl, sortBy, range, nthOr, length as size)
+import std/math (exp, absFloat, intToFloat, pow, sqrt, log10, sin, cos)
+import std/option (Option, Some, None)
+import std/string (concat, intToStr, startsWith, substring, split, stringToInt, compare, length as slen)
+
+-- ---------- pinned model constants (LW-1, LW-2, RE2, RE3) ----------
+
+export pure func modelVersion() -> string = "cells-1"
+export pure func re2RadiusLy() -> float = 1000.0
+export pure func re3RadiusLy() -> float = 3000.0
+export pure func parsecLy() -> float = 3.261563777
+export pure func rho0Pc3() -> float = 0.079
+export pure func scaleHeightPc() -> float = 300.0
+export pure func thinDisc() -> Disc = { rho0Pc3: rho0Pc3(), scaleHeightPc: scaleHeightPc() }
+
+-- Rare-onset envelope [-2.05e8, +2.0e6] yr inside sunholo/worlds@0.3.1/baseline's
+-- 5.0e9 yr window [-2.5e9, +2.5e9] yr => uEnvLo = 0.459, uEnvHi = 0.5004, wEnv = 0.0414.
+-- Covers up to 100 Myr lifetime + 100 Myr remnant + 100,000 yr Earth clock + 3,000 yr light cone.
+export pure func envLoYr() -> float = 0.0 - 2.05e8
+export pure func envHiYr() -> float = 2.0e6
+export pure func onsetWindowRefYr() -> float = 5.0e9
+export pure func uEnvLo() -> float = 0.459
+export pure func uEnvHi() -> float = 0.5004
+export pure func wEnv() -> float = 0.0414
+export pure func qCandidate() -> float = wEnv()
+
+-- Play-window bounds for rare-trace filtering (3,000 ly light cone back; 100,000 yr Earth clock ahead).
+export pure func playWindowLoYr() -> float = 0.0 - 3000.0
+export pure func playWindowHiYr() -> float = 100000.0
+
+-- Fixed domain tags for independent keyed PRNG streams (ASCII tags).
+pure func domainCount() -> int = 0x63656c6c636e74   -- "cellcnt"
+pure func domainToken() -> int = 0x63656c6c746f6b   -- "celltok"
+pure func domainStar() -> int = 0x63656c6c737472    -- "cellstr"
+pure func domainHist() -> int = 0x63656c6c686973    -- "cellhis"
+pure func domainOrbit() -> int = 0x63656c6c6f7262   -- "cellorb"
+
+pure func layerCommon() -> int = 0
+pure func layerCandidate() -> int = 1
+
+-- ---------- exported types ----------
+
+export type Syn1Id = { cx: int, cy: int, cz: int, token: string } deriving (Eq)
+
+export type CellStar = {
+  id: string,
+  pos: Vec3,
+  v: float,
+  teff: float,
+  hostIsFgk: bool,
+  row: StarRow,
+  primaryTarget: Option[Target]
+}
+
+-- ---------- leaf geometry & thin-disc density ----------
+
+export pure func leafCenterZLy(cz: int) -> float =
+  (intToFloat(cz) + 0.5) * leafSizeLy()
+
+-- Mean star count in a 40^3 ly^3 leaf centered at zMidLy under the pinned thin disc.
+export pure func muLeaf(cz: int) -> float {
+  let sidePc = leafSizeLy() / parsecLy();
+  let volPc3 = sidePc * sidePc * sidePc;
+  let zMidPc = absFloat(leafCenterZLy(cz)) / parsecLy();
+  volPc3 * rho0Pc3() * exp(0.0 - zMidPc / scaleHeightPc())
+}
+
+pure func clampF(v: float, lo: float, hi: float) -> float =
+  if v < lo then lo else if v > hi then hi else v
+
+pure func leafMinDist2(cx: int, cy: int, cz: int, c: Vec3) -> float {
+  let s = leafSizeLy();
+  let nx = clampF(c.x, intToFloat(cx) * s, intToFloat(cx + 1) * s) - c.x;
+  let ny = clampF(c.y, intToFloat(cy) * s, intToFloat(cy + 1) * s) - c.y;
+  let nz = clampF(c.z, intToFloat(cz) * s, intToFloat(cz + 1) * s) - c.z;
+  nx * nx + ny * ny + nz * nz
+}
+
+pure func farAxis(c: float, lo: float, hi: float) -> float {
+  let dLo = absFloat(c - lo);
+  let dHi = absFloat(c - hi);
+  if dLo > dHi then dLo else dHi
+}
+
+pure func leafMaxDist2(cx: int, cy: int, cz: int, c: Vec3) -> float {
+  let s = leafSizeLy();
+  let fx = farAxis(c.x, intToFloat(cx) * s, intToFloat(cx + 1) * s);
+  let fy = farAxis(c.y, intToFloat(cy) * s, intToFloat(cy + 1) * s);
+  let fz = farAxis(c.z, intToFloat(cz) * s, intToFloat(cz + 1) * s);
+  fx * fx + fy * fy + fz * fz
+}
+
+pure func leafCanHaveStars(cx: int, cy: int, cz: int, maxRadiusLy: float) -> bool {
+  let sol = { x: 0.0, y: 0.0, z: 0.0 };
+  let rIn = reachRadiusLy();
+  maxRadiusLy > rIn &&
+  leafMaxDist2(cx, cy, cz, sol) > rIn * rIn &&
+  leafMinDist2(cx, cy, cz, sol) <= maxRadiusLy * maxRadiusLy
+}
+
+-- ---------- opaque syn1: IDs (D-68 strict non-leakage) ----------
+
+pure func hexDigit(n: int) -> string =
+  nthOr(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"], n & 15, "0")
+
+pure func hex10Loop(v: int, i: int, acc: [string]) -> [string] =
+  if i <= 0 then acc else hex10Loop(shr(v, 4), i - 1, hexDigit(v & 15) :: acc)
+
+pure func tokenHex10(raw64: int) -> string =
+  concat(hex10Loop(shr(raw64, 24), 10, []))
+
+pure func isHexChar(c: string) -> bool =
+  (compare(c, "0") >= 0 && compare(c, "9") <= 0) || (compare(c, "a") >= 0 && compare(c, "f") <= 0)
+
+pure func allHexLoop(s: string, i: int, n: int) -> bool =
+  if i >= n then true
+  else if isHexChar(substring(s, i, i + 1)) then allHexLoop(s, i + 1, n)
+  else false
+
+pure func isValidToken(tok: string) -> bool =
+  slen(tok) == 10 && allHexLoop(tok, 0, 10)
+
+pure func parseExactInt(s: string) -> Option[int] =
+  if slen(s) == 0 then None
+  else match stringToInt(s) {
+    Some(v) => if intToStr(v) == s then Some(v) else None,
+    None => None
+  }
+
+export pure func formatSyn1Id(cx: int, cy: int, cz: int, token: string) -> string =
+  concat(["syn1:", leafKey(cx, cy, cz), ":", token])
+
+export pure func parseSyn1Id(id: string) -> Option[Syn1Id] =
+  if !startsWith(id, "syn1:") then None
+  else {
+    let body = substring(id, 5, slen(id));
+    match split(body, ":") {
+      [coords, tok] =>
+        if !isValidToken(tok) then None
+        else match split(coords, ",") {
+          [sx, sy, sz] => match (parseExactInt(sx), parseExactInt(sy), parseExactInt(sz)) {
+            (Some(cx), Some(cy), Some(cz)) => Some({ cx: cx, cy: cy, cz: cz, token: tok }),
+            _ => None
+          },
+          _ => None
+        },
+      _ => None
+    }
+  }
+
+export pure func isSyn1Id(id: string) -> bool =
+  match parseSyn1Id(id) { Some(_) => true, None => false }
+
+-- ---------- exact Poisson splitting & conditioned onset uniforms ----------
+
+pure func minF(a: float, b: float) -> float = if a < b then a else b
+pure func maxF(a: float, b: float) -> float = if a > b then a else b
+
+-- Exact Poisson(mean) by summing independent Poisson(<= 20.0) components so the
+-- inversion branch of poissonDraw is always used (no Gaussian rounding seam at 30).
+pure func poissonParts(seed: int, key: int, left: float, idx: int, acc: int) -> int =
+  if left <= 0.0 then acc
+  else {
+    let part = minF(left, 20.0);
+    let u = unit53(keyed(seed, domainCount(), key, 2 * idx));
+    let v = unit53(keyed(seed, domainCount(), key, 2 * idx + 1));
+    poissonParts(seed, key, left - part, idx + 1, acc + poissonDraw(part, u, v))
+  }
+
+pure func leafLayerCount(seed: int, leafHash: int, layerTag: int, mean: float) -> int {
+  let key = leafHash ^ mix64(layerTag + 17);
+  poissonParts(seed, key, mean, 0, 0)
+}
+
+pure func clampUnit(u: float) -> float =
+  if u < 0.0 then 0.0 else if u >= 1.0 then 0.9999999999999999 else u
+
+-- Candidate layer: map uRaw in [0, 1) uniformly into [uEnvLo, uEnvHi).
+pure func mapCandidateOnset(uRaw: float) -> float =
+  clampUnit(uEnvLo() + uRaw * wEnv())
+
+-- Common layer: map uRaw in [0, 1) uniformly into [0, uEnvLo) U [uEnvHi, 1).
+pure func mapCommonOnset(uRaw: float) -> float {
+  let scaled = uRaw * (1.0 - wEnv());
+  clampUnit(if scaled < uEnvLo() then scaled else scaled + wEnv())
+}
+
+pure func onsetForLayer(layerTag: int, uRaw: float) -> float =
+  if layerTag == layerCandidate() then mapCandidateOnset(uRaw) else mapCommonOnset(uRaw)
+
+-- ---------- star & primary HZ planet synthesis ----------
+
+pure func starKeyOf(leafHash: int, layerTag: int, slotIdx: int) -> int =
+  leafHash ^ mix64(layerTag * 65536 + slotIdx)
+
+pure func starTokenOf(seed: int, leafHash: int, layerTag: int, slotIdx: int) -> string =
+  tokenHex10(keyed(seed, domainToken(), leafHash, layerTag * 65536 + slotIdx))
+
+pure func starPosOf(seed: int, cx: int, cy: int, cz: int, starKey: int) -> Vec3 {
+  let s = leafSizeLy();
+  let ux = unit53(keyed(seed, domainStar(), starKey, 0));
+  let uy = unit53(keyed(seed, domainStar(), starKey, 1));
+  let uz = unit53(keyed(seed, domainStar(), starKey, 2));
+  {
+    x: (intToFloat(cx) + ux) * s,
+    y: (intToFloat(cy) + uy) * s,
+    z: (intToFloat(cz) + uz) * s
+  }
+}
+
+-- Host spectral class mix (LW-3, LW-4): 20% FGK, 75% M-dwarf, 5% bright A/giant (Other).
+pure func starClassOf(uClass: float) -> StarClass =
+  if uClass < 0.20 then FGK else if uClass < 0.95 then MDwarf else Other
+
+pure func teffOf(cls: StarClass, uTeff: float) -> float =
+  match cls {
+    FGK => 4000.0 + uTeff * 2600.0,
+    MDwarf => 2800.0 + uTeff * 1050.0,
+    Other => 7600.0 + uTeff * 2400.0
+  }
+
+pure func massOf(cls: StarClass, teff: float, uTeff: float) -> float =
+  match cls {
+    FGK => dwarfMassSun(teff),
+    MDwarf => dwarfMassSun(teff),
+    Other => 1.8 + uTeff * 0.8
+  }
+
+pure func lumOf(cls: StarClass, mSun: float, uTeff: float) -> float =
+  match cls {
+    FGK => pow(mSun, 3.9),
+    MDwarf => 0.23 * pow(mSun, 2.3),
+    Other => 15.0 + uTeff * 85.0
+  }
+
+pure func absVOf(cls: StarClass, teff: float, uTeff: float) -> float =
+  match cls {
+    FGK => 4.83 - 7.5 * (teff - 5772.0) / 2600.0,
+    MDwarf => 9.5 + (3850.0 - teff) / 1050.0 * 6.0,
+    Other => 1.2 - uTeff * 1.4
+  }
+
+pure func gmAuDay(mSun: float, mPlanetEarth: float) -> float =
+  (gmSunNominal() * mSun + gmEarthNominal() * mPlanetEarth) * 86400.0 * 86400.0 / (auKm() * auKm() * auKm())
+
+pure func synthOrbitNormal(seed: int, starKey: int) -> Vec3 {
+  let psi = 6.283185307179586 * unit53(keyed(seed, domainOrbit(), starKey, 0));
+  let z = 2.0 * unit53(keyed(seed, domainOrbit(), starKey, 1)) - 1.0;
+  let q = sqrt(maxF(0.0, 1.0 - z * z));
+  { x: q * cos(psi), y: q * sin(psi), z: z }
+}
+
+pure func computePrimaryHistory(seed: int, p: Params, layerTag: int, starKey: int) -> History {
+  let u0 = unit53(keyed(seed, domainHist(), starKey, 0));
+  let u1 = unit53(keyed(seed, domainHist(), starKey, 1));
+  let u2 = unit53(keyed(seed, domainHist(), starKey, 2));
+  let u3 = unit53(keyed(seed, domainHist(), starKey, 3));
+  let u4 = onsetForLayer(layerTag, unit53(keyed(seed, domainHist(), starKey, 4)));
+  let u5 = unit53(keyed(seed, domainHist(), starKey, 5));
+  let u6 = unit53(keyed(seed, domainHist(), starKey, 6));
+  let u7 = unit53(keyed(seed, domainHist(), starKey, 7));
+  historyOf(p, true, [u0, u1, u2, u3, u4, u5, u6, u7])
+}
+
+pure func buildPrimaryTargetWithHistory(
+  seed: int,
+  id: string,
+  pos: Vec3,
+  cls: StarClass,
+  teff: float,
+  lSun: float,
+  rSun: float,
+  mSun: float,
+  starKey: int,
+  h: History
+) -> Target {
+  let hz = hzFluxes(teff);
+  let lo = hzDistanceAu(lSun, hz.runaway);
+  let hi = hzDistanceAu(lSun, hz.maximum);
+  let uOrb = unit53(keyed(seed, domainStar(), starKey, 6));
+  let a = lo * pow(hi / lo, uOrb);
+  let days = period(gmAuDay(mSun, 1.0), a);
+  {
+    world: concat(["synth:", id, ":hz"]),
+    host: id,
+    catalogued: false,
+    pos: pos,
+    hostClass: if cls == MDwarf then HostM else HostFGK,
+    teffK: teff,
+    rSun: rSun,
+    aAu: Some(a),
+    radiusEarth: Some(1.0),
+    periodD: Some(days),
+    rocky: true,
+    normal: synthOrbitNormal(seed, starKey),
+    history: h,
+    u: signalUniforms(seed, id, "hz")
+  }
+}
+
+pure func buildCellStar(
+  seed: int,
+  p: Params,
+  cx: int,
+  cy: int,
+  cz: int,
+  leafHash: int,
+  layerTag: int,
+  slotIdx: int,
+  maxRadiusLy: float
+) -> Option[CellStar] {
+  let starKey = starKeyOf(leafHash, layerTag, slotIdx);
+  let pos = starPosOf(seed, cx, cy, cz, starKey);
+  let r = norm(pos);
+  if r <= reachRadiusLy() || r > maxRadiusLy then None
+  else {
+    let tok = starTokenOf(seed, leafHash, layerTag, slotIdx);
+    let id = formatSyn1Id(cx, cy, cz, tok);
+    let uClass = unit53(keyed(seed, domainStar(), starKey, 3));
+    let uTeff = unit53(keyed(seed, domainStar(), starKey, 4));
+    let uHz = unit53(keyed(seed, domainStar(), starKey, 5));
+    let cls = starClassOf(uClass);
+    let teff = teffOf(cls, uTeff);
+    let mSun = massOf(cls, teff, uTeff);
+    let lSun = lumOf(cls, mSun, uTeff);
+    let rSun = radiusSunFromLuminosity(lSun, teff);
+    let dPc = r / parsecLy();
+    let v = absVOf(cls, teff, uTeff) + 5.0 * log10(dPc / 10.0);
+    let row: StarRow = {
+      id: id, pos: pos, v: v, teff: teff, starClass: cls,
+      lSun: lSun, rSun: rSun, mSun: mSun
+    };
+    let prim: Option[Target] =
+      if cls == Other || uHz >= etaEarth(cls) then None
+      else {
+        let h = computePrimaryHistory(seed, p, layerTag, starKey);
+        Some(buildPrimaryTargetWithHistory(seed, id, pos, cls, teff, lSun, rSun, mSun, starKey, h))
+      };
+    Some({
+      id: id, pos: pos, v: v, teff: teff, hostIsFgk: cls == FGK,
+      row: row, primaryTarget: prim
+    })
+  }
+}
+
+pure func generateLayerLoop(
+  seed: int,
+  p: Params,
+  cx: int,
+  cy: int,
+  cz: int,
+  leafHash: int,
+  layerTag: int,
+  slotIdx: int,
+  count: int,
+  maxRadiusLy: float,
+  acc: [CellStar]
+) -> [CellStar] =
+  if slotIdx >= count then acc
+  else match buildCellStar(seed, p, cx, cy, cz, leafHash, layerTag, slotIdx, maxRadiusLy) {
+    Some(st) => generateLayerLoop(seed, p, cx, cy, cz, leafHash, layerTag, slotIdx + 1, count, maxRadiusLy, st :: acc),
+    None => generateLayerLoop(seed, p, cx, cy, cz, leafHash, layerTag, slotIdx + 1, count, maxRadiusLy, acc)
+  }
+
+-- ---------- exported query API ----------
+
+-- True when a world's intelligent-lineage epoch (PreTech, Technological, or
+-- Remnant / Transcended / Ecocide trace) overlaps [loYr, hiYr].
+export pure func hasRareTraceInWindow(h: History, loYr: float, hiYr: float) -> bool =
+  match h.mind {
+    None => false,
+    Some(m) => m.preTechT <= hiYr && m.tracesUntilT >= loYr
+  }
+
+-- Fast rare-world leaf scan: draws only the candidate layer (q = wEnv = 0.0414),
+-- sorted by opaque syn1: id.
+export pure func cellCandidatesInLeaf(
+  seed: int,
+  p: Params,
+  cx: int,
+  cy: int,
+  cz: int,
+  maxRadiusLy: float
+) -> [CellStar] {
+  if !leafCanHaveStars(cx, cy, cz, maxRadiusLy) then []
+  else {
+    let leafHash = idHash(leafKey(cx, cy, cz));
+    let nCand = leafLayerCount(seed, leafHash, layerCandidate(), qCandidate() * muLeaf(cz));
+    let stars = generateLayerLoop(seed, p, cx, cy, cz, leafHash, layerCandidate(), 0, nCand, maxRadiusLy, []);
+    sortBy(\a b. compare(a.id, b.id), stars)
+  }
+}
+
+-- Full leaf materialisation: draws candidate + common layers and sorts strictly
+-- by opaque syn1: id so neither order nor token reveals layer origin (D-68).
+export pure func cellFullLeaf(
+  seed: int,
+  p: Params,
+  cx: int,
+  cy: int,
+  cz: int,
+  maxRadiusLy: float
+) -> [CellStar] {
+  if !leafCanHaveStars(cx, cy, cz, maxRadiusLy) then []
+  else {
+    let leafHash = idHash(leafKey(cx, cy, cz));
+    let mu = muLeaf(cz);
+    let nCand = leafLayerCount(seed, leafHash, layerCandidate(), qCandidate() * mu);
+    let nComm = leafLayerCount(seed, leafHash, layerCommon(), (1.0 - qCandidate()) * mu);
+    let withCand = generateLayerLoop(seed, p, cx, cy, cz, leafHash, layerCandidate(), 0, nCand, maxRadiusLy, []);
+    let allStars = generateLayerLoop(seed, p, cx, cy, cz, leafHash, layerCommon(), 0, nComm, maxRadiusLy, withCand);
+    sortBy(\a b. compare(a.id, b.id), allStars)
+  }
+}
+
+pure func findLayerSlotByToken(
+  seed: int,
+  p: Params,
+  cx: int,
+  cy: int,
+  cz: int,
+  leafHash: int,
+  layerTag: int,
+  slotIdx: int,
+  count: int,
+  wantTok: string,
+  maxRadiusLy: float
+) -> Option[CellStar] =
+  if slotIdx >= count then None
+  else if starTokenOf(seed, leafHash, layerTag, slotIdx) == wantTok then
+    buildCellStar(seed, p, cx, cy, cz, leafHash, layerTag, slotIdx, maxRadiusLy)
+  else
+    findLayerSlotByToken(seed, p, cx, cy, cz, leafHash, layerTag, slotIdx + 1, count, wantTok, maxRadiusLy)
+
+-- Resolve any syn1: star on demand by parsing its leaf address (cx, cy, cz)
+-- and checking only that single leaf without scanning neighbours.
+export pure func cellStarById(
+  seed: int,
+  p: Params,
+  id: string,
+  maxRadiusLy: float
+) -> Option[CellStar] =
+  match parseSyn1Id(id) {
+    None => None,
+    Some(parsed) =>
+      if !leafCanHaveStars(parsed.cx, parsed.cy, parsed.cz, maxRadiusLy) then None
+      else {
+        let leafHash = idHash(leafKey(parsed.cx, parsed.cy, parsed.cz));
+        let mu = muLeaf(parsed.cz);
+        let nCand = leafLayerCount(seed, leafHash, layerCandidate(), qCandidate() * mu);
+        match findLayerSlotByToken(seed, p, parsed.cx, parsed.cy, parsed.cz, leafHash, layerCandidate(), 0, nCand, parsed.token, maxRadiusLy) {
+          Some(st) => Some(st),
+          None => {
+            let nComm = leafLayerCount(seed, leafHash, layerCommon(), (1.0 - qCandidate()) * mu);
+            findLayerSlotByToken(seed, p, parsed.cx, parsed.cy, parsed.cz, leafHash, layerCommon(), 0, nComm, parsed.token, maxRadiusLy)
+          }
+        }
+      }
+  }
+
+-- ---------- fast spherical-shell rare-candidate scan ----------
+
+pure func dist2Vec(a: Vec3, b: Vec3) -> float {
+  let dx = b.x - a.x;
+  let dy = b.y - a.y;
+  let dz = b.z - a.z;
+  dx * dx + dy * dy + dz * dz
+}
+
+pure func scanCandidateSlotsInShell(
+  seed: int,
+  p: Params,
+  cx: int,
+  cy: int,
+  cz: int,
+  leafHash: int,
+  slotIdx: int,
+  count: int,
+  center: Vec3,
+  effInner2: float,
+  outer2: float,
+  rIn2: float,
+  acc: [Target]
+) -> [Target] =
+  if slotIdx >= count then acc
+  else {
+    let starKey = starKeyOf(leafHash, layerCandidate(), slotIdx);
+    let pos = starPosOf(seed, cx, cy, cz, starKey);
+    let rOrig2 = pos.x * pos.x + pos.y * pos.y + pos.z * pos.z;
+    let dCtr2 = dist2Vec(pos, center);
+    if rOrig2 <= rIn2 || dCtr2 <= effInner2 || dCtr2 > outer2 then
+      scanCandidateSlotsInShell(seed, p, cx, cy, cz, leafHash, slotIdx + 1, count, center, effInner2, outer2, rIn2, acc)
+    else {
+      let uClass = unit53(keyed(seed, domainStar(), starKey, 3));
+      let cls = starClassOf(uClass);
+      let uHz = unit53(keyed(seed, domainStar(), starKey, 5));
+      if cls == Other || uHz >= etaEarth(cls) then
+        scanCandidateSlotsInShell(seed, p, cx, cy, cz, leafHash, slotIdx + 1, count, center, effInner2, outer2, rIn2, acc)
+      else {
+        let h = computePrimaryHistory(seed, p, layerCandidate(), starKey);
+        if !hasRareTraceInWindow(h, playWindowLoYr(), playWindowHiYr()) then
+          scanCandidateSlotsInShell(seed, p, cx, cy, cz, leafHash, slotIdx + 1, count, center, effInner2, outer2, rIn2, acc)
+        else {
+          let tok = starTokenOf(seed, leafHash, layerCandidate(), slotIdx);
+          let id = formatSyn1Id(cx, cy, cz, tok);
+          let uTeff = unit53(keyed(seed, domainStar(), starKey, 4));
+          let teff = teffOf(cls, uTeff);
+          let mSun = massOf(cls, teff, uTeff);
+          let lSun = lumOf(cls, mSun, uTeff);
+          let rSun = radiusSunFromLuminosity(lSun, teff);
+          let tgt = buildPrimaryTargetWithHistory(seed, id, pos, cls, teff, lSun, rSun, mSun, starKey, h);
+          scanCandidateSlotsInShell(seed, p, cx, cy, cz, leafHash, slotIdx + 1, count, center, effInner2, outer2, rIn2, tgt :: acc)
+        }
+      }
+    }
+  }
+
+pure func scanZRange(
+  seed: int,
+  p: Params,
+  cx: int,
+  cy: int,
+  cz: int,
+  z1: int,
+  center: Vec3,
+  effInner2: float,
+  outer2: float,
+  rIn2: float,
+  acc: [Target]
+) -> [Target] =
+  if cz > z1 then acc
+  else {
+    let sol = { x: 0.0, y: 0.0, z: 0.0 };
+    let nextAcc =
+      if leafMinDist2(cx, cy, cz, center) <= outer2 &&
+         leafMaxDist2(cx, cy, cz, center) > effInner2 &&
+         leafMaxDist2(cx, cy, cz, sol) > rIn2 then {
+        let leafHash = idHash(leafKey(cx, cy, cz));
+        let nCand = leafLayerCount(seed, leafHash, layerCandidate(), qCandidate() * muLeaf(cz));
+        scanCandidateSlotsInShell(seed, p, cx, cy, cz, leafHash, 0, nCand, center, effInner2, outer2, rIn2, acc)
+      } else acc;
+    scanZRange(seed, p, cx, cy, cz + 1, z1, center, effInner2, outer2, rIn2, nextAcc)
+  }
+
+pure func scanYRange(
+  seed: int,
+  p: Params,
+  cx: int,
+  cy: int,
+  y1: int,
+  z0: int,
+  z1: int,
+  center: Vec3,
+  effInner2: float,
+  outer2: float,
+  rIn2: float,
+  acc: [Target]
+) -> [Target] =
+  if cy > y1 then acc
+  else {
+    let nextAcc = scanZRange(seed, p, cx, cy, z0, z1, center, effInner2, outer2, rIn2, acc);
+    scanYRange(seed, p, cx, cy + 1, y1, z0, z1, center, effInner2, outer2, rIn2, nextAcc)
+  }
+
+pure func scanXRange(
+  seed: int,
+  p: Params,
+  cx: int,
+  x1: int,
+  y0: int,
+  y1: int,
+  z0: int,
+  z1: int,
+  center: Vec3,
+  effInner2: float,
+  outer2: float,
+  rIn2: float,
+  acc: [Target]
+) -> [Target] =
+  if cx > x1 then acc
+  else {
+    let nextAcc = scanYRange(seed, p, cx, y0, y1, z0, z1, center, effInner2, outer2, rIn2, acc);
+    scanXRange(seed, p, cx + 1, x1, y0, y1, z0, z1, center, effInner2, outer2, rIn2, nextAcc)
+  }
+
+-- Iterate all 40 ly leaves intersecting the spherical shell
+-- [max(326.1563777, innerLy), outerLy] around `center` and return candidate
+-- Targets whose intelligent-lineage trace overlaps the play window.
+export pure func cellRareCandidatesInShell(
+  seed: int,
+  p: Params,
+  center: Vec3,
+  innerLy: float,
+  outerLy: float
+) -> [Target] {
+  let effInner = maxF(reachRadiusLy(), innerLy);
+  if outerLy <= effInner then []
+  else {
+    let x0 = leafCoord(center.x - outerLy);
+    let x1 = leafCoord(center.x + outerLy);
+    let y0 = leafCoord(center.y - outerLy);
+    let y1 = leafCoord(center.y + outerLy);
+    let z0 = leafCoord(center.z - outerLy);
+    let z1 = leafCoord(center.z + outerLy);
+    let rIn = reachRadiusLy();
+    let hits = scanXRange(seed, p, x0, x1, y0, y1, z0, z1, center, effInner * effInner, outerLy * outerLy, rIn * rIn, []);
+    sortBy(\a b. compare(a.world, b.world), hits)
+  }
+}

@@ -75,9 +75,10 @@ const RINGS_LY := [5.0, 10.0, 20.0, 50.0]
 const PANEL_WIDTH := 430
 ## Camera distance limits and one zoom notch (wheel, key, pan-gesture unit).
 const DIST_MIN := 2.0
-const DIST_MAX := 900.0
+const DIST_MAX := FarFieldMapLod.EPIC_DIST_MAX
 const ZOOM_NOTCH := 0.9
 const REACH_RINGS_LY := [59.0, 81.5391, 168.0, 326.1564]
+const EPIC_RINGS_LY := FarFieldMapLod.EPIC_RINGS_LY
 
 ## Panel rows in display order: [label, sim field, format]. Both clocks first,
 ## then arrival, the crew-age placeholders, then speed, energy, ISM and CMB.
@@ -289,7 +290,7 @@ func _build() -> void:
 	we.environment = env
 	add_child(we)
 	camera.near = 0.05
-	camera.far = 4000.0
+	camera.far = 12000.0
 	camera.fov = 60.0
 	add_child(camera)
 	camera.current = true
@@ -1654,7 +1655,14 @@ func subtitle_text() -> String:
 	var i := int(t["index"])
 	if i >= 0 and i < catalogue.size() and catalogue[i]["id"] == t["id"]:
 		return preload("res://ui/star_info.gd").catalogue_subtitle(catalogue[i])
-	return String(t["id"])
+	var sid := String(t["id"])
+	if FarFieldMapLod.is_synthesised_star_id(sid):
+		return FarFieldMapLod.subtitle_with_provenance(sid)
+	return sid
+
+
+static func star_display_tint(star_id: String, base_color: Color) -> Color:
+	return FarFieldMapLod.star_tint_for(star_id, base_color)
 
 
 static func speed_label(plan: Dictionary) -> String:
@@ -1738,11 +1746,15 @@ func refresh() -> void:
 	if not _last_view.client.map.has("target_id"):
 		_sentence(_subtitle, [])
 	elif _last_view.client.map.has("distance_ly"):
-		_sentence(_subtitle, [["client.map.target_id", "%s"], "  ·  ", ["client.map.distance_ly", "%.2f"], " ly"])
+		var tid_d := str(_last_view.client.map.target_id)
+		var prov_suffix := ["  ·  " + FarFieldMapLod.provenance_badge(tid_d)] if FarFieldMapLod.is_synthesised_star_id(tid_d) else []
+		_sentence(_subtitle, [["client.map.target_id", "%s"], "  ·  ", ["client.map.distance_ly", "%.2f"], " ly"] + prov_suffix)
 	else:
 		var t: Dictionary = field_value(sim.world, "journey.plan.target")
 		var i := int(t.index)
-		_sentence(_subtitle, [["client.map.target_id", "%s"]] + ([" · distance unavailable"] if i >= 0 and i < catalogue.size() and catalogue[i].id == t.id else []))
+		var tid := str(t.id)
+		var extra := ["  ·  " + FarFieldMapLod.provenance_badge(tid)] if FarFieldMapLod.is_synthesised_star_id(tid) else ([" · distance unavailable"] if i >= 0 and i < catalogue.size() and catalogue[i].id == t.id else [])
+		_sentence(_subtitle, [["client.map.target_id", "%s"]] + extra)
 	_refresh_system_list()
 	_refresh_observation_actions()
 	var is_pbin: bool = field_value(sim.world, "journey.plan.probable_binary") == true
@@ -2190,7 +2202,23 @@ func _draw_overlay() -> void:
 	var faint := Color(0.35, 0.45, 0.6, 0.35)
 	if _overlay.size.x <= PANEL_WIDTH + 60 or _overlay.size.y <= 24:return
 	var view := Rect2(Vector2(8, 8), _overlay.size - Vector2(PANEL_WIDTH + 60, 24))
-	var active_rings: Array = REACH_RINGS_LY if (reach_registry != null and view_width_ly() > 110.0) else RINGS_LY
+	var far_field := dist > 450.0
+	var haze_alpha := FarFieldMapLod.density_haze_alpha(dist)
+	if haze_alpha > 0.001:
+		for band_r: float in [650.0, 1000.0, 1800.0, 3000.0]:
+			var hpts := PackedVector2Array()
+			var hvis := true
+			for k in 65:
+				var a := TAU * k / 64.0
+				var hw := Starfield.galactic_to_world(Vector3(cos(a) * band_r, sin(a) * band_r, 0.0))
+				if camera.is_position_behind(hw):
+					hvis = false
+					break
+				hpts.append(camera.unproject_position(hw))
+			if hvis:
+				var band_col := FarFieldMapLod.star_tint_for("syn1:0,0,0:0000000000", Color(StapledonTheme.TEAL_LIGHT, haze_alpha * 0.45))
+				_overlay.draw_polyline(hpts, band_col, 3.0, true)
+	var active_rings: Array = EPIC_RINGS_LY if far_field else (REACH_RINGS_LY if (reach_registry != null and view_width_ly() > 110.0) else RINGS_LY)
 	for r: float in active_rings: # scale rings in the galactic plane around Sol
 		var pts := PackedVector2Array()
 		var visible := true
@@ -2202,17 +2230,41 @@ func _draw_overlay() -> void:
 				break
 			pts.append(camera.unproject_position(w))
 		if visible:
-			var is_326 := r > 300.0
+			var is_far_outer := r >= 950.0
+			var is_326 := r > 300.0 and r < 400.0
 			var is_168 := r > 150.0 and r <= 200.0
-			var ring_col := Color(StapledonTheme.OCHRE_LIGHT, 0.65) if is_326 else (Color(StapledonTheme.MINT, 0.55) if is_168 else faint)
-			_overlay.draw_polyline(pts, ring_col, 1.8 if is_326 else (1.4 if is_168 else 1.0), true)
+			var ring_col := Color(StapledonTheme.TEAL_LIGHT, 0.55) if is_far_outer else (Color(StapledonTheme.OCHRE_LIGHT, 0.65) if is_326 else (Color(StapledonTheme.MINT, 0.55) if is_168 else faint))
+			_overlay.draw_polyline(pts, ring_col, 1.8 if (is_326 or is_far_outer) else (1.4 if is_168 else 1.0), true)
 			var at := Vector2(-1, -1)
 			for p in pts: # label at the lowest on-screen point of the ring
 				if view.has_point(p) and p.y > at.y:
 					at = p
 			if at.y >= 0.0:
-				var ring_lbl := "326 ly (100 pc Gaia reach)" if is_326 else ("168 ly (radio dish)" if is_168 else ("81.5 ly (25 pc core)" if (r > 75.0 and r < 90.0) else ("%d ly (imaging)" % int(r) if (reach_registry != null and int(r) == 59) else "%d ly" % int(r))))
-				_overlay.draw_string(font, at + Vector2(4, -4), ring_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(ring_col.r, ring_col.g, ring_col.b, 0.92) if (is_326 or is_168) else Color(0.5, 0.6, 0.8, 0.8))
+				var ring_lbl := FarFieldMapLod.ring_label(r) if (far_field or is_far_outer) else ("326 ly (100 pc Gaia reach)" if is_326 else ("168 ly (radio dish)" if is_168 else ("81.5 ly (25 pc core)" if (r > 75.0 and r < 90.0) else ("%d ly (imaging)" % int(r) if (reach_registry != null and int(r) == 59) else "%d ly" % int(r)))))
+				_overlay.draw_string(font, at + Vector2(4, -4), ring_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(ring_col.r, ring_col.g, ring_col.b, 0.92) if (is_326 or is_168 or is_far_outer) else Color(0.5, 0.6, 0.8, 0.8))
+	if far_field and sim != null:
+		var years_rem_v: Variant = field_value(sim.world, "journey.plan.years_left")
+		if years_rem_v != null:
+			var doom_r := FarFieldMapLod.doom_horizon_ly(float(years_rem_v))
+			if doom_r > 20.0:
+				var dpts := PackedVector2Array()
+				var dvis := true
+				for k in 97:
+					var a := TAU * k / 96.0
+					var dw := Starfield.galactic_to_world(Vector3(cos(a) * doom_r, sin(a) * doom_r, 0.0))
+					if camera.is_position_behind(dw):
+						dvis = false
+						break
+					dpts.append(camera.unproject_position(dw))
+				if dvis:
+					var dcol := Color(StapledonTheme.CORAL, 0.75)
+					_overlay.draw_polyline(dpts, dcol, 1.5, true)
+					var dat := Vector2(-1, -1)
+					for p in dpts:
+						if view.has_point(p) and p.y > dat.y:
+							dat = p
+					if dat.y >= 0.0:
+						_overlay.draw_string(font, dat + Vector2(4, -4), "%.0f ly (causal horizon)" % doom_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(StapledonTheme.CORAL, 0.92))
 	var taken: Array[Vector2] = [] # label spots already used (A/B pairs share a position)
 	var boxes: Array[Rect2] = [] # drawn label boxes: a faint name never overlaps one (M1.7 eval: Luyten 726-8 A over Gliese 1)
 	if not camera.is_position_behind(Vector3.ZERO):

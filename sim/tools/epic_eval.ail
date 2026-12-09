@@ -1,0 +1,497 @@
+module stapledons/sim/tools/epic_eval
+
+-- Wave 7 Slice 3: 3,000 ly / 100,000 Earth-yr Multi-Leg Campaign Evaluator & D-153 (3) Report Generator.
+--
+-- Evaluates Honest 1-in-N Anthropic Selection (`ModeSelect`), Hardcore Draw #1 (`ModePure`), and
+-- `stapledon` Preset (`ModeDial`) across 4 distinct Captain personas over the 3,000 ly sphere
+-- and 100,000-yr Earth clock, writing `data/lab/epic_3000ly_runs.json` and
+-- `data/lab/epic_3000ly_report.md`.
+--
+-- IO/FS effects live ONLY in `generateReport` (this file is under `sim/tools/`);
+-- every simulation & aggregation function is pure and --strict-bytecode clean.
+
+import stapledons/sim/universe (
+  SelectedUniverse, LedgerEntry,
+  epicSectorRadiusLy, epicEarthBudgetYr, defaultSelectionCap,
+  hzWorldsWithin3000Ly, radarQuickReachLy, radarDeepReachLy, beaconQuickReachLy, referenceMidIrExcess,
+  stapledon3000LySetting, stapledon3000LyProbability,
+  selectUniverseWithProb, selectHardcoreUniverse, selectPresetUniverse,
+  physicsDesignLedger, ledgerValid
+)
+import stapledons/sim/epic_campaign (
+  EpicPersona, DeepListenerArchivist, RelativisticVanguard, GenerationSteward, HardcoreSurveyor,
+  allEpicPersonas, epicPersonaId, epicPersonaLabel,
+  LegLogEntry, EpicCampaignResult, runEpicCampaign
+)
+import pkg/sunholo/worlds/selection (Probability, expectedDraws)
+import std/fs (writeFile)
+import std/io (println, exit)
+import std/json (Json, encode, jo, kv, js, jnum, jint, jb, ja)
+import std/list (map, filter, flatMap, foldl, length, nthOr, take)
+import std/math (intToFloat)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, join, formatFixed, intToStr)
+
+-- ------------------------------------------------------------ Pure Aggregation Helpers
+
+pure func safeDiv(num: float, den: float) -> float =
+  if den <= 0.0 then 0.0 else num / den
+
+pure func meanFloat(xs: [float]) -> float =
+  safeDiv(foldl(\a x. a + x, 0.0, xs), intToFloat(length(xs)))
+
+pure func maxFloat(xs: [float]) -> float =
+  foldl(\a x. if x > a then x else a, 0.0, xs)
+
+pure func minFloat(xs: [float]) -> float =
+  match xs {
+    [] => 0.0,
+    x :: rest => foldl(\a v. if v < a then v else a, x, rest)
+  }
+
+pure func sumInt(xs: [int]) -> int =
+  foldl(\a x. a + x, 0, xs)
+
+pure func maxInt(xs: [int]) -> int =
+  foldl(\a x. if x > a then x else a, 0, xs)
+
+pure func minIntList(xs: [int]) -> int =
+  match xs {
+    [] => 0,
+    x :: rest => foldl(\a v. if v < a then v else a, x, rest)
+  }
+
+pure func f0(x: float) -> string = formatFixed(x, 0)
+pure func f1(x: float) -> string = formatFixed(x, 1)
+pure func f2(x: float) -> string = formatFixed(x, 2)
+pure func f6(x: float) -> string = formatFixed(x, 6)
+
+export pure func selectSeeds() -> [int] =
+  [7, 13, 19, 29, 42, 53, 71, 88, 101, 137, 173, 211]
+
+export pure func compareSeeds() -> [int] =
+  [7, 13, 19, 29, 42, 53, 71, 88]
+
+type AggregateRow = {
+  label: string,
+  runCount: int,
+  physicsViolations: int,
+  softLocks: int,
+  meanLegs: float,
+  meanMaxRadiusLy: float,
+  maxRadiusLy: float,
+  meanTotalDistLy: float,
+  meanEarthYears: float,
+  maxEarthYears: float,
+  meanShipYears: float,
+  meanPeakGamma: float,
+  totalLiving: int,
+  totalLate: int,
+  totalSilentMega: int,
+  totalBiospheres: int,
+  totalAstro: int
+}
+
+pure func aggregateRuns(label: string, runs: [EpicCampaignResult]) -> AggregateRow = {
+  label: label,
+  runCount: length(runs),
+  physicsViolations: sumInt(map(\r. r.physicsViolations, runs)),
+  softLocks: length(filter(\r. r.softLock, runs)),
+  meanLegs: meanFloat(map(\r. intToFloat(r.legsCompleted), runs)),
+  meanMaxRadiusLy: meanFloat(map(\r. r.maxRadiusFromSolLy, runs)),
+  maxRadiusLy: maxFloat(map(\r. r.maxRadiusFromSolLy, runs)),
+  meanTotalDistLy: meanFloat(map(\r. r.totalDistanceFlownLy, runs)),
+  meanEarthYears: meanFloat(map(\r. r.earthYearsElapsed, runs)),
+  maxEarthYears: maxFloat(map(\r. r.earthYearsElapsed, runs)),
+  meanShipYears: meanFloat(map(\r. r.shipProperYearsElapsed, runs)),
+  meanPeakGamma: meanFloat(map(\r. r.peakGammaReached, runs)),
+  totalLiving: sumInt(map(\r. r.livingContacts, runs)),
+  totalLate: sumInt(map(\r. r.lateContacts, runs)),
+  totalSilentMega: sumInt(map(\r. r.silentMegastructures, runs)),
+  totalBiospheres: sumInt(map(\r. r.biospheresSurveyed, runs)),
+  totalAstro: sumInt(map(\r. r.astrophysicalSurveys, runs))
+}
+
+pure func unwrapSelectUniverses(pr: Probability, seeds: [int]) -> [SelectedUniverse] {
+  let setting = stapledon3000LySetting();
+  foldl(\acc s. match selectUniverseWithProb(s, setting, pr, defaultSelectionCap()) {
+    Ok(u) => acc ++ [u],
+    Err(_) => acc
+  }, [], seeds)
+}
+
+pure func unwrapPureUniverses(seeds: [int]) -> [SelectedUniverse] =
+  foldl(\acc s. match selectHardcoreUniverse(s) {
+    Ok(u) => acc ++ [u],
+    Err(_) => acc
+  }, [], seeds)
+
+pure func unwrapDialUniverses(seeds: [int]) -> [SelectedUniverse] =
+  foldl(\acc s. match selectPresetUniverse(s, "stapledon") {
+    Ok(u) => acc ++ [u],
+    Err(_) => acc
+  }, [], seeds)
+
+pure func runAllPersonas(us: [SelectedUniverse]) -> [EpicCampaignResult] =
+  flatMap(\u. map(\p. runEpicCampaign(u, p), allEpicPersonas()), us)
+
+-- ------------------------------------------------------------ JSON Serialization
+
+pure func aggregateToJson(a: AggregateRow) -> Json =
+  jo([
+    kv("label", js(a.label)),
+    kv("run_count", jint(a.runCount)),
+    kv("physics_violations", jint(a.physicsViolations)),
+    kv("soft_locks", jint(a.softLocks)),
+    kv("mean_legs", jnum(a.meanLegs)),
+    kv("mean_max_radius_ly", jnum(a.meanMaxRadiusLy)),
+    kv("max_radius_ly", jnum(a.maxRadiusLy)),
+    kv("mean_total_distance_ly", jnum(a.meanTotalDistLy)),
+    kv("mean_earth_years", jnum(a.meanEarthYears)),
+    kv("max_earth_years", jnum(a.maxEarthYears)),
+    kv("mean_ship_years", jnum(a.meanShipYears)),
+    kv("mean_peak_gamma", jnum(a.meanPeakGamma)),
+    kv("total_living_contacts", jint(a.totalLiving)),
+    kv("total_late_contacts", jint(a.totalLate)),
+    kv("total_silent_megastructures", jint(a.totalSilentMega)),
+    kv("total_biospheres", jint(a.totalBiospheres)),
+    kv("total_astrophysical_surveys", jint(a.totalAstro))
+  ])
+
+pure func drawSampleToJson(u: SelectedUniverse) -> Json =
+  jo([
+    kv("seed", jint(u.seed)),
+    kv("draw_index_n", jint(u.drawIndexN)),
+    kv("lifetime_yr", jnum(u.params.lifetimeYr)),
+    kv("luck_over_median_dex", jnum(u.luckOverMedianDex)),
+    kv("luck_over_mean_dex", jnum(u.luckOverMeanDex)),
+    kv("luck_tail_p", jnum(u.luckTailP)),
+    kv("expected_found_3000ly", jnum(u.stats.found)),
+    kv("expected_ended_3000ly", jnum(u.stats.ended)),
+    kv("expected_late_3000ly", jnum(u.stats.late))
+  ])
+
+pure func ledgerToJson(e: LedgerEntry) -> Json =
+  jo([
+    kv("parameter", js(e.parameter)),
+    kv("value", js(e.value)),
+    kv("category", js(e.category)),
+    kv("source_or_reason", js(e.sourceOrReason))
+  ])
+
+pure func logEntryToJson(l: LegLogEntry) -> Json =
+  jo([
+    kv("leg_index", jint(l.legIndex)),
+    kv("world_id", js(l.worldId)),
+    kv("channel", js(l.cueChannel)),
+    kv("dwell", js(l.dwellTag)),
+    kv("rapidity_profile", js(l.rapidityProfile)),
+    kv("peak_gamma", jnum(l.peakGamma)),
+    kv("dist_ly", jnum(l.distLy)),
+    kv("dist_from_sol_ly", jnum(l.distFromSolLy)),
+    kv("leg_ship_yr", jnum(l.legShipYr)),
+    kv("leg_earth_yr", jnum(l.legEarthYr)),
+    kv("cumulative_ship_yr", jnum(l.cumulativeShipYr)),
+    kv("cumulative_earth_yr", jnum(l.cumulativeEarthYr)),
+    kv("emitted_state", js(l.emittedState)),
+    kv("arrival_state", js(l.arrivalState)),
+    kv("outcome", js(l.outcomeTag)),
+    kv("rationale", js(l.rationale))
+  ])
+
+pure func campaignSummaryToJson(r: EpicCampaignResult) -> Json =
+  jo([
+    kv("seed", jint(r.seed)),
+    kv("mode", js(r.modeTag)),
+    kv("persona", js(epicPersonaId(r.persona))),
+    kv("draw_index_n", jint(r.drawIndexN)),
+    kv("legs_completed", jint(r.legsCompleted)),
+    kv("max_radius_from_sol_ly", jnum(r.maxRadiusFromSolLy)),
+    kv("total_distance_flown_ly", jnum(r.totalDistanceFlownLy)),
+    kv("earth_years_elapsed", jnum(r.earthYearsElapsed)),
+    kv("ship_proper_years_elapsed", jnum(r.shipProperYearsElapsed)),
+    kv("peak_gamma_reached", jnum(r.peakGammaReached)),
+    kv("living_contacts", jint(r.livingContacts)),
+    kv("late_contacts", jint(r.lateContacts)),
+    kv("silent_megastructures", jint(r.silentMegastructures)),
+    kv("biospheres_surveyed", jint(r.biospheresSurveyed)),
+    kv("astrophysical_surveys", jint(r.astrophysicalSurveys)),
+    kv("physics_violations", jint(r.physicsViolations)),
+    kv("soft_lock", jb(r.softLock)),
+    kv("logs", ja(map(logEntryToJson, r.logs)))
+  ])
+
+-- Pick representative sample voyages for the report:
+--   1. First select run with a poignant late contact (if any), else first RelativisticVanguard select run
+--   2. First DeepListenerArchivist select run with silent megastructures
+--   3. First HardcoreSurveyor pure (Draw #1) run
+pure func findFirst(pred: EpicCampaignResult -> bool, rs: [EpicCampaignResult]) -> Option[EpicCampaignResult] =
+  match rs {
+    [] => None,
+    r :: rest => if pred(r) then Some(r) else findFirst(pred, rest)
+  }
+
+pure func pickSampleVoyages(selRuns: [EpicCampaignResult], pureRuns: [EpicCampaignResult]) -> [EpicCampaignResult] {
+  let lateSample = match findFirst(\r. r.lateContacts > 0, selRuns) {
+    Some(r) => [r],
+    None => match findFirst(\r. r.persona == RelativisticVanguard, selRuns) { Some(r) => [r], None => [] }
+  };
+  let archSample = match findFirst(\r. r.persona == DeepListenerArchivist && r.silentMegastructures > 0, selRuns) {
+    Some(r) => [r],
+    None => match findFirst(\r. r.persona == DeepListenerArchivist, selRuns) { Some(r) => [r], None => [] }
+  };
+  let vangSample = match findFirst(\r. r.persona == RelativisticVanguard && r.maxRadiusFromSolLy >= 1500.0, selRuns) {
+    Some(r) => [r],
+    None => []
+  };
+  let hardSample = match findFirst(\r. r.persona == HardcoreSurveyor && r.livingContacts == 0 && r.silentMegastructures == 0 && r.legsCompleted >= 3, pureRuns) {
+    Some(r) => [r],
+    None => match findFirst(\r. r.persona == HardcoreSurveyor, pureRuns) { Some(r) => [r], None => [] }
+  };
+  lateSample ++ archSample ++ vangSample ++ hardSample
+}
+
+-- ------------------------------------------------------------ Markdown Report Formatting
+
+pure func formatLedgerRow(e: LedgerEntry) -> string =
+  concat(["| ", e.parameter, " | `", e.value, "` | **", e.category, "** | ", e.sourceOrReason, " |"])
+
+pure func formatDrawRow(u: SelectedUniverse) -> string =
+  concat([
+    "| ", intToStr(u.seed),
+    " | **", intToStr(u.drawIndexN), "** | ", f0(u.params.lifetimeYr),
+    " yr | ", f2(u.luckOverMedianDex), " dex | ", f2(u.luckOverMeanDex),
+    " dex | ", f1(u.stats.found), " | ", f0(u.stats.ended), " | ", f2(u.stats.late), " |"
+  ])
+
+pure func formatAggRow(a: AggregateRow) -> string =
+  concat([
+    "| ", a.label,
+    " | ", intToStr(a.runCount),
+    " | ", f1(a.meanLegs),
+    " | ", f0(a.meanMaxRadiusLy), " (max ", f0(a.maxRadiusLy), ") ly",
+    " | ", f0(a.meanTotalDistLy), " ly",
+    " | ", f0(a.meanEarthYears), " (max ", f0(a.maxEarthYears), ") yr",
+    " | ", f1(a.meanShipYears), " yr",
+    " | ", f1(a.meanPeakGamma),
+    " | ", intToStr(a.totalLiving), " / ", intToStr(a.totalLate), " / ", intToStr(a.totalSilentMega),
+    " | ", intToStr(a.totalBiospheres), " / ", intToStr(a.totalAstro),
+    " | ", intToStr(a.physicsViolations), " / ", intToStr(a.softLocks), " |"
+  ])
+
+pure func formatLegLine(l: LegLogEntry) -> string =
+  concat([
+    "- **Leg ", intToStr(l.legIndex), "** (`", l.dwellTag, "` -> `", l.rapidityProfile, "`, gamma=", f1(l.peakGamma), "): ",
+    l.rationale, " -> Arrived at t_Earth=", f0(l.cumulativeEarthYr), " yr (ship=", f1(l.cumulativeShipYr),
+    " yr, r_Sol=", f0(l.distFromSolLy), " ly): emitted `", l.emittedState, "`, arrived `", l.arrivalState,
+    "` [**", l.outcomeTag, "**]."
+  ])
+
+pure func formatVoyageSection(r: EpicCampaignResult) -> string =
+  concat([
+    "### ", epicPersonaLabel(r.persona), " — Mode `", r.modeTag, "`, Seed `", intToStr(r.seed),
+    "` (Draw N=", intToStr(r.drawIndexN), ", max r=", f0(r.maxRadiusFromSolLy), " ly, Earth=",
+    f0(r.earthYearsElapsed), " yr, Ship=", f1(r.shipProperYearsElapsed), " yr, Living=",
+    intToStr(r.livingContacts), ", Late=", intToStr(r.lateContacts), ", Silent-IR=",
+    intToStr(r.silentMegastructures), ")\n\n",
+    join("\n", map(formatLegLine, r.logs))
+  ])
+
+type SuiteOutputs = {
+  jsonDoc: Json,
+  markdown: string,
+  digest: string
+}
+
+pure func buildMdHeader(
+  pr: Probability,
+  oneInN: float,
+  minDrawN: int,
+  maxDrawN: int,
+  meanDrawN: float,
+  totalRuns: int,
+  totalPhysViol: int,
+  totalSoftLocks: int,
+  aggSelect: AggregateRow,
+  aggPure: AggregateRow
+) -> [string] = [
+  "# Wave 7 Slice 3: Honest `1-in-N` Anthropic Selection & 3,000 ly / 100,000 Earth-yr Epic Voyage Report",
+  "",
+  "> **Standing Rule `D-153 (3)`:** *\"we try to be as physics based as possible, and if not we have a real game reason.\"*\n> **Firewall `D-68`:** Every Captain decision policy reads strictly player-visible cues & relativistic `TripPlan`s (`PublicUniverseView` only). `drawIndexN`, `expectedOneInN`, `luckDex`, and `WorldParams` remain sealed until the W4 Archive/Spire endgame reveal (`revealUniverseAtArchive(u, true)`).",
+  "",
+  "## 1. Executive Summary: Distance, Time, and Honest `1-in-N` Anthropic Luck",
+  "",
+  concat(["- **Galactic Volume (`sunholo/worlds@0.3.1/disc`):** `3,000 ly` thin-disc sphere encloses **", f0(hzWorldsWithin3000Ly()), " habitable-zone worlds** (0.20 HZ worlds/star × ~1.043×10^8 stars; zero magic numbers)."]),
+  concat(["- **SI Observation Reach (`sim/data/detect.ail` & `sunholo/observe@0.2.2`):** 100 m dish (eff 0.70, 25 K) reaches **", f1(radarQuickReachLy()), " ly** on a 1-hr planetary radar dwell (OB-33/OB-51) and **", f1(radarDeepReachLy()), " ly** on a 30-day stopover dwell; targeted 5e13 W (0.1 Hz) beacons reach **", f1(beaconQuickReachLy()), " ly** (1 hr); Wright et al. (2014) 10 um mid-IR waste-heat excess (`mir-10m-10um`, T_w=300 K) for a K1.5 1% swarm is **", f2(referenceMidIrExcess()), "** (evaluated via `detect.mirWasteHeatSnr` shot noise + 5% SED floor across the full 3,000 ly sphere)."]),
+  concat(["- **Exact Analytical `1-in-N` (`sunholo/worlds@0.3.1/selection`):** Under `stapledon3000LySetting()` (`found ∈ [3, 800]`, `ended ≥ 10`, `late ≥ 0.25`, `endedYr = 10 Myr`, `gapYr = 3,000 yr`), exact 2D Gauss-Legendre quadrature gives **`p = ", f6(pr.p), "`** (numerical change `", f6(pr.error), "`) → **Expected `1-in-N = 1 in ", f2(oneInN), "` universes** drawn honestly from Sandberg's priors!"]),
+  concat(["- **Empirical Honest Rejection Sampling (12 seeds):** Observed draw indices `N` span **`", intToStr(minDrawN), "` to `", intToStr(maxDrawN), "`** with sample mean **`N = ", f1(meanDrawN), "`** (geometric around `1/p = ", f2(oneInN), "`). Zero parameter distortion, zero silent band relaxation."]),
+  concat(["- **Epic Scale & Guardrails (", intToStr(totalRuns), " campaigns across `select`, `pure`, `dial`):** **`", intToStr(totalPhysViol), "` physics violations**, **`", intToStr(totalSoftLocks), "` soft-locks**. `ModeSelect` voyages span up to **`", f0(aggSelect.maxRadiusLy), " ly`** from Sol and **`", f0(aggSelect.maxEarthYears), "` Earth years** in **`", f1(aggSelect.meanShipYears), "` mean ship proper years** (via 1g relativistic `planBurnCoastBurn` up to `gamma ~ 70.7`)."]),
+  concat(["- **Contact Richness (`ModeSelect`, 48 voyages):** **", intToStr(aggSelect.totalLiving), " living civilizations met alive**, **", intToStr(aggSelect.totalLate), " poignant light-cone late contacts** (heard alive at emission, arrived after silence), and **", intToStr(aggSelect.totalSilentMega), " silent mid-IR megastructures/remnants**."]),
+  concat(["- **Hardcore Mode (`ModePure` Draw #1, 32 voyages):** Takes Draw #1 unconditionally with zero tilting. Even in sterile-of-tech Draw #1 universes, voyages fly mean **`", f0(aggPure.meanMaxRadiusLy), " ly`** (max **`", f0(aggPure.maxRadiusLy), " ly`**) across **`", f1(aggPure.meanLegs), "`** legs (**", intToStr(aggPure.totalBiospheres), "** biospheres + **", intToStr(aggPure.totalAstro), "** deep astrophysical surveys) with **`", intToStr(aggPure.softLocks), "` soft-locks**."]),
+  ""
+]
+
+pure func buildMdTables(
+  selUs: [SelectedUniverse],
+  aggSelect: AggregateRow,
+  aggPure: AggregateRow,
+  aggDial: AggregateRow,
+  perPersonaSelect: [AggregateRow],
+  perPersonaPure: [AggregateRow],
+  samples: [EpicCampaignResult]
+) -> [string] {
+  let sec2 = [
+    "## 2. `D-153 (3)` Physics-vs-Design Ledger",
+    "",
+    "| Parameter | Value | Category | Package Source / Gameplay Reason |",
+    "|---|---|---|---|",
+    join("\n", map(formatLedgerRow, physicsDesignLedger())),
+    "",
+    "## 3. Honest `1-in-N` Anthropic Draw Distribution (12 Seeds, `ModeSelect`)",
+    "",
+    "| Seed | Draw Index `N` | Civilisation Lifetime `L` | Luck vs Median | Luck vs Mean | `E[found]` (3,000 ly) | `E[ended]` | `E[late]` |",
+    "|---:|---:|---:|---:|---:|---:|---:|---:|",
+    join("\n", map(formatDrawRow, selUs)),
+    ""
+  ];
+  let sec4 = [
+    "## 4. Mode Comparison (`select` vs `pure` Hardcore vs `dial` Stapledon)",
+    "",
+    "| Mode | Runs | Mean Legs | Max Radius from Sol | Mean Path Flown | Earth Years | Ship Proper Years | Mean Peak `γ` | Living / Late / Silent-IR | Bio / Astro | PhysViol / SoftLock |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    formatAggRow(aggSelect),
+    formatAggRow(aggPure),
+    formatAggRow(aggDial),
+    "",
+    "## 5. Captain Persona Illumination (`ModeSelect`, 12 Seeds Each)",
+    "",
+    "| Persona | Runs | Mean Legs | Max Radius from Sol | Mean Path Flown | Earth Years | Ship Proper Years | Mean Peak `γ` | Living / Late / Silent-IR | Bio / Astro | PhysViol / SoftLock |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    join("\n", map(formatAggRow, perPersonaSelect)),
+    ""
+  ];
+  let sec6 = [
+    "## 6. Hardcore Draw #1 Persona Viability (`ModePure`, 8 Seeds Each)",
+    "",
+    "| Persona | Runs | Mean Legs | Max Radius from Sol | Mean Path Flown | Earth Years | Ship Proper Years | Mean Peak `γ` | Living / Late / Silent-IR | Bio / Astro | PhysViol / SoftLock |",
+    "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    join("\n", map(formatAggRow, perPersonaPure)),
+    "",
+    "## 7. Sample Multi-Millennium Think-Aloud Voyage Logs",
+    "",
+    "Every leg decision below was produced strictly from player-visible sensor cues and `planBurnCoastBurn` options (`D-68`); `emitted`/`arrival` states are appended strictly offline by the post-hoc evaluator.",
+    "",
+    join("\n\n", map(formatVoyageSection, samples)),
+    ""
+  ];
+  sec2 ++ sec4 ++ sec6
+}
+
+export pure func buildFullEvaluation() -> Result[SuiteOutputs, string] =
+  match stapledon3000LyProbability() {
+    Err(_) => Err("acceptanceProbability failed"),
+    Ok(pr) => match expectedDraws(pr) {
+      Err(_) => Err("expectedDraws failed"),
+      Ok(oneInN) => {
+        let selUs = unwrapSelectUniverses(pr, selectSeeds());
+        let pureUs = unwrapPureUniverses(compareSeeds());
+        let dialUs = unwrapDialUniverses(compareSeeds());
+        let selRuns = runAllPersonas(selUs);
+        let pureRuns = runAllPersonas(pureUs);
+        let dialRuns = runAllPersonas(dialUs);
+        let allRuns = selRuns ++ pureRuns ++ dialRuns;
+
+        let aggSelect = aggregateRuns("Honest 1-in-N Select (`ModeSelect`)", selRuns);
+        let aggPure = aggregateRuns("Hardcore Draw #1 (`ModePure`)", pureRuns);
+        let aggDial = aggregateRuns("Stapledon Preset (`ModeDial`)", dialRuns);
+
+        let perPersonaSelect = map(\p.
+          aggregateRuns(epicPersonaLabel(p), filter(\r. r.persona == p, selRuns)),
+          allEpicPersonas()
+        );
+        let perPersonaPure = map(\p.
+          aggregateRuns(concat([epicPersonaLabel(p), " (Pure #1)"]), filter(\r. r.persona == p, pureRuns)),
+          allEpicPersonas()
+        );
+
+        let drawNs = map(\u. u.drawIndexN, selUs);
+        let meanDrawN = meanFloat(map(\n. intToFloat(n), drawNs));
+        let minDrawN = minIntList(drawNs);
+        let maxDrawN = maxInt(drawNs);
+        let totalPhysViol = sumInt(map(\r. r.physicsViolations, allRuns));
+        let totalSoftLocks = length(filter(\r. r.softLock, allRuns));
+        let samples = pickSampleVoyages(selRuns, pureRuns);
+
+        let jsonDoc = jo([
+          kv("format", js("stapledon-epic-3000ly-1")),
+          kv("d153_ledger_valid", jb(ledgerValid())),
+          kv("total_campaigns", jint(length(allRuns))),
+          kv("total_physics_violations", jint(totalPhysViol)),
+          kv("total_soft_locks", jint(totalSoftLocks)),
+          kv("anthropic_setting", jo([
+            kv("sector_radius_ly", jnum(epicSectorRadiusLy())),
+            kv("earth_budget_yr", jnum(epicEarthBudgetYr())),
+            kv("hz_worlds_3000ly", jnum(hzWorldsWithin3000Ly())),
+            kv("radar_1hr_reach_ly", jnum(radarQuickReachLy())),
+            kv("radar_30d_reach_ly", jnum(radarDeepReachLy())),
+            kv("beacon_1hr_reach_ly", jnum(beaconQuickReachLy())),
+            kv("mid_ir_excess_ref", jnum(referenceMidIrExcess())),
+            kv("acceptance_prob", jnum(pr.p)),
+            kv("acceptance_prob_error", jnum(pr.error)),
+            kv("expected_one_in_n", jnum(oneInN)),
+            kv("empirical_mean_draw_n", jnum(meanDrawN)),
+            kv("empirical_min_draw_n", jint(minDrawN)),
+            kv("empirical_max_draw_n", jint(maxDrawN))
+          ])),
+          kv("draw_samples", ja(map(drawSampleToJson, selUs))),
+          kv("modes", jo([
+            kv("select", aggregateToJson(aggSelect)),
+            kv("pure", aggregateToJson(aggPure)),
+            kv("dial", aggregateToJson(aggDial))
+          ])),
+          kv("personas_select", ja(map(aggregateToJson, perPersonaSelect))),
+          kv("personas_pure", ja(map(aggregateToJson, perPersonaPure))),
+          kv("d153_ledger", ja(map(ledgerToJson, physicsDesignLedger()))),
+          kv("sample_voyages", ja(map(campaignSummaryToJson, samples)))
+        ]);
+
+        let mdLines =
+          buildMdHeader(pr, oneInN, minDrawN, maxDrawN, meanDrawN, length(allRuns), totalPhysViol, totalSoftLocks, aggSelect, aggPure)
+          ++ buildMdTables(selUs, aggSelect, aggPure, aggDial, perPersonaSelect, perPersonaPure, samples);
+
+        let digest = concat([
+          "epic-eval-ok runs=", intToStr(length(allRuns)),
+          " p=", f6(pr.p),
+          " oneInN=", f2(oneInN),
+          " meanN=", f1(meanDrawN),
+          " maxR=", f0(aggSelect.maxRadiusLy),
+          " maxE=", f0(aggSelect.maxEarthYears),
+          " live=", intToStr(aggSelect.totalLiving),
+          " late=", intToStr(aggSelect.totalLate),
+          " mega=", intToStr(aggSelect.totalSilentMega),
+          " physViol=", intToStr(totalPhysViol),
+          " softLock=", intToStr(totalSoftLocks)
+        ]);
+        Ok({ jsonDoc: jsonDoc, markdown: join("\n", mdLines), digest: digest })
+      }
+    }
+  }
+
+export type ReportArgs = {
+  jsonOut: string,
+  mdOut: string
+}
+
+export func generateReport(args: ReportArgs) -> () ! {IO, FS} =
+  match buildFullEvaluation() {
+    Err(msg) => {
+      println(concat(["epic-eval FAIL: ", msg]));
+      exit(1)
+    },
+    Ok(out) => {
+      writeFile(args.jsonOut, concat([encode(out.jsonDoc), "\n"]));
+      writeFile(args.mdOut, out.markdown);
+      println(out.digest)
+    }
+  }

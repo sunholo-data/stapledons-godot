@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stapledon's Voyage · Wave 7 Epic 3,000 ly &amp; 1-in-N Explorer</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <div>
+          <div class="brand-title">Stapledon's Voyage · Wave 7 Epic Explorer</div>
+          <div class="brand-sub">3,000 ly Thin-Disc Sphere · 100,000 Earth-yr Clock · Honest 1-in-N Selection · D-153 (3) &amp; D-68</div>
+        </div>
+      </div>
+      <nav class="nav-links" aria-label="Back navigation">
+        <a class="nav-pill" href="../">← Preview Hub</a>
+        <a class="nav-pill" href="../runs/">W6 Runs</a>
+        <a class="nav-pill" href="../playtest/">W5 Deck</a>
+        <a class="nav-pill" href="./epic_3000ly_runs.json" target="_blank">epic_3000ly_runs.json</a>
+        <a class="nav-pill" href="./signature_ladder.json" target="_blank">signature_ladder.json</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="eyebrow">WAVE 7 INTEGRATED · sunholo/worlds@0.3.1 · sunholo/observe@0.2.2 · sunholo/relativity@0.14.1 · AILANG v1.0.0-rc.5</div>
+      <h1>Honest <code>1-in-N</code> Anthropic Selection &amp; 3,000 ly Relativistic Voyages</h1>
+      <p class="lead">
+        Zero parameter tilting, zero authored distance caps, zero <code>D-68</code> hidden-truth leaks.
+        Every sensing reach flows from SI radio/photon/mid-IR equations (<code>sim/data/detect.ail</code> &amp; <code>sim/signature_ladder.ail</code>),
+        every far-field world uses opaque <code>syn1:&lt;cx&gt;,&lt;cy&gt;,&lt;cz&gt;:&lt;10-hex&gt;</code> IDs (<code>sim/cells.ail</code>),
+        and every <code>DESIGN</code> choice carries an explicit gameplay reason per Mark's <code>D-153 (3)</code> rule.
+      </p>
+      <div class="kpi-grid" id="kpi-strip">
+        <div class="kpi"><div class="kpi-label">HZ Worlds (3,000 ly)</div><div class="kpi-val" id="kpi-hz">—</div><div class="kpi-sub">disc.starsWithin × 0.20</div></div>
+        <div class="kpi"><div class="kpi-label">Exact Analytical 1-in-N</div><div class="kpi-val accent" id="kpi-onein">—</div><div class="kpi-sub" id="kpi-prob">p = —</div></div>
+        <div class="kpi"><div class="kpi-label">Empirical Mean Draw N</div><div class="kpi-val" id="kpi-meann">—</div><div class="kpi-sub" id="kpi-nrange">12 seeds, honest rejection</div></div>
+        <div class="kpi"><div class="kpi-label">Max Reach / Earth Span</div><div class="kpi-val mint" id="kpi-span">—</div><div class="kpi-sub" id="kpi-ship">1g planBurnCoastBurn</div></div>
+        <div class="kpi"><div class="kpi-label">Contacts (ModeSelect)</div><div class="kpi-val" id="kpi-contacts">—</div><div class="kpi-sub">Living / Late / Silent-IR</div></div>
+        <div class="kpi"><div class="kpi-label">Guardrails (112 runs)</div><div class="kpi-val mint" id="kpi-guard">—</div><div class="kpi-sub">PhysViol / SoftLocks</div></div>
+      </div>
+    </section>
+
+    <div class="tab-bar" role="tablist" aria-label="Explorer sections">
+      <button class="tab-btn active" type="button" data-tab="anthropic">1. Honest 1-in-N Selection &amp; D-68 Reveal</button>
+      <button class="tab-btn" type="button" data-tab="ladder">2. SI Signature Ladder (59 ly → 3,000+ ly)</button>
+      <button class="tab-btn" type="button" data-tab="voyages">3. 3,000 ly Voyages &amp; Think-Aloud Logs</button>
+      <button class="tab-btn" type="button" data-tab="ledger">4. D-153 (3) Physics-vs-Design Ledger</button>
+    </div>
+
+    <!-- TAB 1: ANTHROPIC SELECTION -->
+    <section class="panel active" id="tab-anthropic">
+      <div class="split-2">
+        <div class="card">
+          <h2>Empirical Draw Index <code>N</code> vs Analytical <code>1/p</code></h2>
+          <p class="muted">Honest rejection sampling from Sandberg's priors (<code>sunholo/worlds@0.3.1/selection</code>). Each bar is the actual first accepted draw <code>N</code> for a seed; dashed amber line is exact analytical <code>1/p</code>.</p>
+          <div class="chart-box" id="draw-chart"></div>
+        </div>
+        <div class="card">
+          <h2><code>D-68</code> Archive Reveal Seam Simulator</h2>
+          <p class="muted">During play, Captain policies and protocol wire see ONLY <code>PublicUniverseView</code>. Toggle W4 Spire endgame completion to inspect what <code>revealUniverseAtArchive(u, spireEndgameReached)</code> unlocks.</p>
+          <div class="controls-row">
+            <label>Seed:
+              <select id="reveal-seed-select"></select>
+            </label>
+            <label class="toggle-wrap">
+              <input type="checkbox" id="reveal-toggle">
+              <span>W4 Spire Endgame Reached (<code>spireEndgameReached = true</code>)</span>
+            </label>
+          </div>
+          <div class="reveal-grid">
+            <div class="reveal-box">
+              <div class="box-title">Always Public (<code>PublicUniverseView</code>)</div>
+              <pre id="public-view-json"></pre>
+            </div>
+            <div class="reveal-box" id="archive-reveal-box">
+              <div class="box-title">Archive Reveal (<code>revealUniverseAtArchive</code>)</div>
+              <pre id="archive-reveal-json"></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>12-Seed Honest Rejection Sampling Table (<code>ModeSelect</code>)</h2>
+        <div class="table-wrap">
+          <table id="draws-table">
+            <thead>
+              <tr>
+                <th>Seed</th><th class="num">Draw N</th><th class="num">Lifetime L (yr)</th>
+                <th class="num">Luck vs Median</th><th class="num">Luck vs Mean</th>
+                <th class="num">E[found]</th><th class="num">E[ended]</th><th class="num">E[late]</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: SI SIGNATURE LADDER -->
+    <section class="panel" id="tab-ladder">
+      <div class="card">
+        <h2>Physics-Derived Sensing Reach Ladder (Log Scale, Zero Authored Distance Caps)</h2>
+        <p class="muted">Live SI budgets from <code>sim/signature_ladder.ail</code> &amp; <code>sim/data/detect.ail</code> on <code>sunholo/observe@0.2.2</code>. Switch dwell mode to see exact radiometer (<code>t^0.25</code>) and 10 um mid-IR photon-budget scaling.</p>
+        <div class="controls-row" id="ladder-dwell-picker"></div>
+        <div id="ladder-chart" class="ladder-bars"></div>
+      </div>
+      <div class="card">
+        <h2>Signature Ladder Specifications &amp; Provenance</h2>
+        <div class="table-wrap">
+          <table id="ladder-table">
+            <thead>
+              <tr>
+                <th>Channel / Class</th><th>Instrument</th>
+                <th class="num">Hint Reach (ly)</th><th class="num">Strong Reach (ly)</th>
+                <th>Persists After End</th><th>D-153 Provenance Summary</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: VOYAGES & THINK-ALOUD LOGS -->
+    <section class="panel" id="tab-voyages">
+      <div class="card">
+        <h2>Mode Comparison: Honest <code>1-in-N</code> vs Hardcore Draw #1 vs Stapledon Dial</h2>
+        <div class="table-wrap">
+          <table id="modes-table">
+            <thead>
+              <tr>
+                <th>Mode</th><th class="num">Runs</th><th class="num">Mean Legs</th>
+                <th class="num">Mean / Max Radius (ly)</th><th class="num">Mean Path (ly)</th>
+                <th class="num">Mean / Max Earth yr</th><th class="num">Mean Ship yr</th>
+                <th class="num">Peak γ</th><th class="num">Living / Late / Silent-IR</th>
+                <th class="num">Bio / Astro</th><th class="num">Viol / SoftLock</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Captain Persona Illumination (<code>ModeSelect</code> vs <code>ModePure</code> Hardcore)</h2>
+        <div class="controls-row">
+          <button class="seg-btn active" type="button" data-persona-mode="select">ModeSelect (12 seeds each)</button>
+          <button class="seg-btn" type="button" data-persona-mode="pure">ModePure Draw #1 (8 seeds each)</button>
+        </div>
+        <div class="table-wrap">
+          <table id="personas-table">
+            <thead>
+              <tr>
+                <th>Persona</th><th class="num">Runs</th><th class="num">Mean Legs</th>
+                <th class="num">Mean / Max Radius (ly)</th><th class="num">Mean Path (ly)</th>
+                <th class="num">Mean / Max Earth yr</th><th class="num">Mean Ship yr</th>
+                <th class="num">Peak γ</th><th class="num">Living / Late / Silent-IR</th>
+                <th class="num">Bio / Astro</th><th class="num">Viol / SoftLock</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Sample Multi-Millennium Think-Aloud Voyages (Opaque <code>syn1:</code> IDs)</h2>
+        <div class="controls-row" id="voyage-picker"></div>
+        <div id="voyage-summary" class="voyage-banner"></div>
+        <div class="chart-box" id="voyage-svg-box"></div>
+        <div id="voyage-legs" class="leg-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: D-153 LEDGER -->
+    <section class="panel" id="tab-ledger">
+      <div class="card">
+        <h2><code>D-153 (3)</code> Standing Rule Ledger: Physics Equations vs Gameplay Design Choices</h2>
+        <div class="controls-row">
+          <button class="seg-btn active" type="button" data-ledger-filter="ALL">All Entries</button>
+          <button class="seg-btn" type="button" data-ledger-filter="PHYSICS">PHYSICS Only</button>
+          <button class="seg-btn" type="button" data-ledger-filter="DESIGN">DESIGN Only</button>
+        </div>
+        <div class="table-wrap">
+          <table id="ledger-table">
+            <thead>
+              <tr><th>Parameter</th><th>Value</th><th>Category</th><th>Package Source / Gameplay Reason</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

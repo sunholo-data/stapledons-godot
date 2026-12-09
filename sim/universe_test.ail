@@ -1,0 +1,171 @@
+module stapledons/sim/universe_test
+
+-- Pure + strict-VM/interpreter parity tests for sim/universe.ail (Wave 7 Slice 3).
+
+import ./universe (
+  epicSectorRadiusLy, epicEarthBudgetYr, defaultSelectionCap,
+  canonBaseline, hzWorldsPerStar, hzWorldsWithin3000Ly,
+  radarQuickReachLy, radarDeepReachLy, beaconQuickReachLy, referenceMidIrExcess,
+  stapledon3000LyReachKnots, stapledon3000LySetting, stapledon3000LyProbability,
+  UniverseMode, ModeSelect, ModePure, ModeDial,
+  SelectedUniverse, PublicUniverseView, AnthropicReveal,
+  publicUniverseView, revealUniverseAtArchive,
+  selectUniverse, selectUniverseWithCap, selectUniverseWithProb,
+  selectStapledonUniverse, selectHardcoreUniverse, selectPresetUniverse,
+  physicsDesignLedger, ledgerValid
+)
+import pkg/sunholo/worlds/selection (Band, Between, expectedDraws, accepts)
+import std/list (length)
+import std/math (absFloat)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, formatFixed, intToStr)
+
+pure func approx(a: float, b: float, rel: float) -> bool =
+  absFloat(a - b) <= rel * (if absFloat(b) > 1.0 then absFloat(b) else 1.0)
+
+pure func checkHz() -> bool {
+  let hz = hzWorldsWithin3000Ly();
+  approx(hzWorldsPerStar(), 0.20, 1e-12) && hz > 20000000.0 && hz < 22000000.0
+}
+
+test "hzWorldsWithin3000Ly derived from disc and baseline occurrence" { checkHz() }
+
+pure func checkSiReaches() -> bool {
+  let rq = radarQuickReachLy();
+  let rd = radarDeepReachLy();
+  let bq = beaconQuickReachLy();
+  let ir = referenceMidIrExcess();
+  rq > 1200.0 && rq < 1450.0 && bq > 3500.0 && bq < 3900.0 && rd > 6000.0 && rd > bq && bq > rq && ir > 3.0
+}
+
+test "SI radio reaches and mid-IR excess are physically positive and ordered" { checkSiReaches() }
+
+pure func checkAnalyticalProb() -> bool =
+  match stapledon3000LyProbability() {
+    Err(_) => false,
+    Ok(pr) =>
+      pr.p > 0.0001 && pr.p < 0.5 && pr.error <= 1e-6 * pr.p &&
+      match expectedDraws(pr) {
+        Err(_) => false,
+        Ok(n) => n > 2.0 && n < 10000.0
+      }
+  }
+
+test "stapledon3000LySetting converges analytically with realistic 1-in-N" { checkAnalyticalProb() }
+
+pure func checkModeSelect() -> bool =
+  match selectStapledonUniverse(42) {
+    Err(_) => false,
+    Ok(u) =>
+      u.modeTag == "select" &&
+      u.drawIndexN >= 1 &&
+      u.expectedOneInN > 2.0 &&
+      u.stats.found >= 3.0 && u.stats.found <= 800.0 &&
+      u.stats.ended >= 10.0 &&
+      u.stats.late >= 0.25 &&
+      match accepts(stapledon3000LySetting(), u.params) {
+        Ok(ok) => ok,
+        Err(_) => false
+      }
+  }
+
+test "honest ModeSelect accepts draw N and satisfies statistics bands" { checkModeSelect() }
+
+pure func checkModePure() -> bool =
+  match selectHardcoreUniverse(42) {
+    Err(_) => false,
+    Ok(u) =>
+      u.modeTag == "pure" &&
+      u.drawIndexN == 1 &&
+      u.expectedOneInN == 1.0 &&
+      u.acceptanceProb == 1.0
+  }
+
+test "ModePure takes Draw #1 unconditionally without tilting" { checkModePure() }
+
+pure func checkModeDial() -> bool =
+  match selectPresetUniverse(42, "stapledon") {
+    Err(_) => false,
+    Ok(s) => match selectPresetUniverse(42, "lonely") {
+      Err(_) => false,
+      Ok(l) => match selectPresetUniverse(42, "teeming") {
+        Err(_) => false,
+        Ok(t) =>
+          s.modeTag == "dial" && s.drawIndexN == 0 &&
+          l.stats.found < s.stats.found && s.stats.found < t.stats.found
+      }
+    }
+  }
+
+test "ModeDial works for stapledon, lonely, teeming presets" { checkModeDial() }
+
+pure func checkFirewall() -> bool =
+  match selectStapledonUniverse(7) {
+    Err(_) => false,
+    Ok(u) => {
+      let pub = publicUniverseView(u);
+      let pubOk = pub.seed == 7 && pub.modeTag == "select" && pub.earthBudgetYr == 100000.0 && pub.sectorRadiusLy == 3000.0;
+      let sealed = match revealUniverseAtArchive(u, false) { None => true, Some(_) => false };
+      let revealed = match revealUniverseAtArchive(u, true) {
+        None => false,
+        Some(rev) =>
+          rev.drawIndexN == u.drawIndexN &&
+          approx(rev.expectedOneInN, u.expectedOneInN, 1e-12) &&
+          approx(rev.luckOverMedianDex, u.luckOverMedianDex, 1e-12) &&
+          approx(rev.expectedFound3000Ly, u.stats.found, 1e-12)
+      };
+      pubOk && sealed && revealed
+    }
+  }
+
+test "D-68 Archive reveal firewall seals drawIndexN and luck until spireEndgameReached" { checkFirewall() }
+
+pure func checkImpossibleCap() -> bool {
+  let impossible = { stapledon3000LySetting() | found: Between(1.0e12, 2.0e12) };
+  match selectUniverseWithCap(1, ModeSelect(impossible), 5) {
+    Err(_) => true,
+    Ok(_) => false
+  }
+}
+
+test "selection refuses impossible cap rather than silently relaxing" { checkImpossibleCap() }
+
+test "D-153 (3) physics-vs-design ledger is complete and non-empty" {
+  length(physicsDesignLedger()) >= 10 && ledgerValid()
+}
+
+-- Strict-VM == interpreter parity entry point (runs across 3 modes and prints deterministic summary).
+export pure func universeVm(unused: int) -> string {
+  let setting = stapledon3000LySetting();
+  match stapledon3000LyProbability() {
+    Err(_) => "universe-err-prob",
+    Ok(pr) => match selectUniverseWithProb(42, setting, pr, defaultSelectionCap()) {
+      Err(_) => "universe-err-select",
+      Ok(uSel) => match selectUniverseWithProb(101, setting, pr, defaultSelectionCap()) {
+        Err(_) => "universe-err-select2",
+        Ok(uSel2) => match selectHardcoreUniverse(42) {
+          Err(_) => "universe-err-pure",
+          Ok(uPure) => match selectPresetUniverse(42, "stapledon") {
+            Err(_) => "universe-err-dial",
+            Ok(uDial) => {
+              let blocked = match revealUniverseAtArchive(uSel, false) { None => 1, Some(_) => 0 };
+              let opened = match revealUniverseAtArchive(uSel, true) { Some(r) => r.drawIndexN, None => 0 };
+              if blocked != 1 || opened != uSel.drawIndexN then "universe-err-firewall"
+              else concat([
+                "universe-ok hz=", formatFixed(hzWorldsWithin3000Ly(), 0),
+                " radar1h=", formatFixed(radarQuickReachLy(), 1),
+                " p=", formatFixed(uSel.acceptanceProb, 6),
+                " oneInN=", formatFixed(uSel.expectedOneInN, 2),
+                " n42=", intToStr(uSel.drawIndexN),
+                " n101=", intToStr(uSel2.drawIndexN),
+                " pureFound=", formatFixed(uPure.stats.found, 4),
+                " dialFound=", formatFixed(uDial.stats.found, 1)
+              ])
+            }
+          }
+        }
+      }
+    }
+  }
+}

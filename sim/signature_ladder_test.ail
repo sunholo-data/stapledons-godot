@@ -1,0 +1,283 @@
+module stapledons/sim/signature_ladder_test
+-- UL2 Physics-Derived Long-Range Signature Ladder tests & strict-VM parity.
+-- Covers OB-51 (1s), 1hr/30d radiometer scaling, 1 km^2 array, targeted beacon,
+-- OB-38..OB-40 mid-IR waste heat, Remnant persistence, D-68 firewall, light-cone
+-- causality, and D-153 (3) non-empty DESIGN provenance reasons.
+
+import ./signature_ladder (
+  ParamOrigin, OriginPhysics, OriginDesign, ParamProvenance,
+  DwellMode, DwellSweep1s, DwellCruise1Hr, DwellStopover30d, DwellDeepArray30d,
+  SignatureClass, SigBiosphereO2, SigRadarSweep, SigRadarDwell, SigTargetedBeacon, SigMirMegastructure,
+  SignatureSpec, LongRangeCue,
+  signatureLadder, specForClass, allDesignReasonsNonEmpty,
+  mirReachLy, bioReachLy, megastructureGamma, mirPhotometerFor, mirGammaK13, mirGammaK15, mirGammaMature,
+  observeLongRangeTarget, observeLongRange, cueCleanD68, cuesCleanD68, cuesText, ladderSummaryJson
+)
+import ./data/detect (
+  shipSuite, referenceDish, largeArray, radarLeak, radarDwell1HrLeak, radarStopover30dLeak,
+  targetedBeaconLeak, referenceMirPhotometer, leakReachLy, mirWasteHeatSnr, mirWasteHeatFactor, mirMinGammaForExcess
+)
+import ./evidence (Target, Hint, Strong)
+import pkg/sunholo/worlds/history (History, PlanetState, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide, stateAt)
+import pkg/sunholo/observe/constants (snrHint, snrStrong)
+import pkg/sunholo/observe/photon (sunBlackbody)
+import pkg/sunholo/observe/wasteheat (wasteHeatFactor, wasteHeatExcess)
+import pkg/sunholo/observe/belief (HostFGK, HostM)
+import pkg/sunholo/celestial/kepler (Vec3)
+import std/option (Option, Some, None)
+import std/list (map, filter, any, length)
+import std/math (absFloat, pow)
+import std/string (join, contains)
+
+pure func allBool[a](f: a -> bool, xs: [a]) -> bool = not any(\x. not f(x), xs)
+pure func origin() -> Vec3 = { x: 0.0, y: 0.0, z: 0.0 }
+pure func atX(x: float) -> Vec3 = { x: x, y: 0.0, z: 0.0 }
+
+pure func sterileHist() -> History = { biosphere: Sterile, mind: None }
+pure func livingHist() -> History = { biosphere: Complex, mind: None }
+pure func civHist(pre: float, tech: float, endT: float, ending: PlanetState, traces: float) -> History =
+  { biosphere: Complex, mind: Some({ preTechT: pre, techT: tech, endT: endT, ending: ending, tracesUntilT: traces }) }
+
+-- Sun-twin Earth-twin test target with explicit 6-element uniform vector:
+-- [uO2, uRedEdge, uRadar, uBeacon, uMir, uMirScale]
+pure func testTarget(world: string, x: float, h: History, u: [float]) -> Target = {
+  world: world,
+  host: "host-${world}",
+  catalogued: false,
+  pos: atX(x),
+  hostClass: HostFGK,
+  teffK: 5772.0,
+  rSun: 1.0,
+  aAu: Some(1.0),
+  radiusEarth: Some(1.0),
+  periodD: Some(365.25),
+  rocky: true,
+  normal: { x: 1.0, y: 0.0, z: 0.0 },
+  history: h,
+  u: u
+}
+
+pure func loudAll() -> [float] = [0.1, 0.1, 0.05, 0.05, 0.05, 0.5]
+pure func quietAll() -> [float] = [0.99, 0.99, 0.99, 0.99, 0.99, 0.5]
+pure func mirOnly() -> [float] = [0.99, 0.99, 0.99, 0.99, 0.05, 0.5]
+pure func hasChannel(cs: [LongRangeCue], ch: string) -> bool = any(\c. c.channelId == ch, cs)
+
+-- ---------- 1. OB-51 & SI radiometer scaling ----------
+
+pure func ob51AndRadiometerScaling() -> bool {
+  let r1s = leakReachLy(referenceDish(), radarLeak(), snrHint());
+  let r1hr = leakReachLy(referenceDish(), radarDwell1HrLeak(), snrHint());
+  let r30d = leakReachLy(referenceDish(), radarStopover30dLeak(), snrHint());
+  let rArray30d = leakReachLy(largeArray(), radarStopover30dLeak(), snrHint());
+  let rBeacon1hr = leakReachLy(referenceDish(), targetedBeaconLeak(), snrHint());
+  let expected1hr = pow(3600.0, 0.25) * r1s;
+  let expected30d = pow(2592000.0, 0.25) * r1s;
+  absFloat(r1s - 168.1) < 0.5
+  && absFloat(r1s - 168.3) < 0.05
+  && absFloat(r1hr - 1303.6) < 5.0
+  && absFloat(r1hr - expected1hr) < 0.01
+  && absFloat(r30d - expected30d) < 0.1
+  && r30d > 3000.0
+  && rArray30d > r30d
+  && rArray30d > 3000.0
+  && rBeacon1hr > 3000.0
+}
+test "OB-51 1s sweep (~168 ly), 1-hr dwell (~1,303 ly), and 30d/array/beacon (>3,000 ly) from pure SI link physics" {
+  ob51AndRadiometerScaling()
+}
+
+-- ---------- 2. OB-38..OB-40 mid-IR waste-heat physics ----------
+
+pure func ob38AndMirPhysics() -> bool {
+  let sun = sunBlackbody();
+  let mir = referenceMirPhotometer();
+  let k = wasteHeatFactor(0.00001, sun.tempK, 300.0);
+  let ex = wasteHeatExcess(0.001, 0.00001, sun.tempK, 300.0);
+  let kWrap = mirWasteHeatFactor(mir, sun);
+  let gBack = mirMinGammaForExcess(mir, sun, ex);
+  let snrBelowFloor = mirWasteHeatSnr(mir, sun, 0.0001, 10.0);
+  let snrK13Near = mirWasteHeatSnr(mir, sun, mirGammaK13(), 100.0);
+  let snrK13Far = mirWasteHeatSnr(mir, sun, mirGammaK13(), 3000.0);
+  let snrK15Far = mirWasteHeatSnr(mir, sun, mirGammaK15(), 3000.0);
+  let reachK13Hint = mirReachLy(mir, sun, mirGammaK13(), snrHint());
+  let reachK13Strong = mirReachLy(mir, sun, mirGammaK13(), snrStrong());
+  let reachK15Hint = mirReachLy(mir, sun, mirGammaK15(), snrHint());
+  let reachK15Strong = mirReachLy(mir, sun, mirGammaK15(), snrStrong());
+  let reachMatureHint = mirReachLy(mir, sun, mirGammaMature(), snrHint());
+  absFloat(k - 323.22) < 0.1
+  && absFloat(kWrap - k) < 0.000001
+  && absFloat(ex - 0.3235) < 0.001
+  && absFloat(gBack - 0.001) < 0.000000001
+  && snrBelowFloor < snrHint()
+  && snrK13Near >= snrHint()
+  && snrK13Far >= snrHint()
+  && snrK13Near >= snrK13Far
+  && snrK15Far >= snrStrong()
+  && snrK15Far > snrK13Far
+  && reachK13Hint > 3000.0
+  && reachK13Strong == 0.0
+  && reachK15Hint > reachK13Hint
+  && reachK15Strong > 3000.0
+  && reachMatureHint > reachK15Hint
+  && mirWasteHeatSnr(mir, sun, mirGammaK13(), reachK13Hint * 0.999) >= snrHint()
+  && mirWasteHeatSnr(mir, sun, mirGammaK13(), reachK13Hint * 1.001) < snrHint()
+}
+test "OB-38/OB-39 wasteHeatFactor (~323.2), wasteHeatExcess (~0.3235), and distance/gamma-governed MIR reach" {
+  ob38AndMirPhysics()
+}
+
+-- ---------- 3. Ladder table & D-153 (3) provenance verification ----------
+
+pure func ladderProvenanceAndRows() -> bool {
+  let lSweep = signatureLadder(DwellSweep1s);
+  let lCruise = signatureLadder(DwellCruise1Hr);
+  let lStop = signatureLadder(DwellStopover30d);
+  let lArray = signatureLadder(DwellDeepArray30d);
+  let bioStop = match specForClass(lStop, SigBiosphereO2) { Some(sp) => sp.reachHintLy, None => 0.0 };
+  let radar1hr = match specForClass(lCruise, SigRadarDwell) { Some(sp) => sp.reachHintLy, None => 0.0 };
+  let radar30d = match specForClass(lStop, SigRadarDwell) { Some(sp) => sp.reachHintLy, None => 0.0 };
+  let beacon1hr = match specForClass(lCruise, SigTargetedBeacon) { Some(sp) => sp.reachHintLy, None => 0.0 };
+  let mir1hr = match specForClass(lCruise, SigMirMegastructure) { Some(sp) => sp.reachHintLy, None => 0.0 };
+  let badSpec = match specForClass(lCruise, SigTargetedBeacon) {
+    Some(sp) => [{ sp | provenance: [{ param: "bad", valueText: "1", origin: OriginDesign("   ") }] }],
+    None => []
+  };
+  let summary = ladderSummaryJson(DwellCruise1Hr);
+  length(lSweep) == 5 && length(lCruise) == 5 && length(lStop) == 5 && length(lArray) == 5
+  && allDesignReasonsNonEmpty(lSweep)
+  && allDesignReasonsNonEmpty(lCruise)
+  && allDesignReasonsNonEmpty(lStop)
+  && allDesignReasonsNonEmpty(lArray)
+  && not allDesignReasonsNonEmpty(badSpec)
+  && absFloat(bioStop - 59.45) < 0.05
+  && absFloat(radar1hr - 1303.6) < 5.0
+  && radar30d > 3000.0
+  && beacon1hr > 3000.0
+  && mir1hr > 3000.0
+  && contains(summary, "\"all_design_reasons_non_empty\":true")
+  && contains(summary, "\"origin\":\"DESIGN\"")
+  && contains(summary, "\"origin\":\"PHYSICS\"")
+}
+test "D-153 (3) signatureLadder computes live SI reaches and rejects empty DESIGN reasons" {
+  ladderProvenanceAndRows()
+}
+
+-- ---------- 4. Remnant megastructure persistence & D-68 firewall ----------
+
+pure func remnantMirAndD68() -> bool {
+  -- A civilization that ran 20,000 yr, ended 5,000 yr ago, now a Remnant at 1,500 ly.
+  let remH = civHist(-40000.0, -25000.0, -5000.0, Remnant, 500000.0);
+  let remT = testTarget("derelict-1500", 1500.0, remH, loudAll());
+  let cues = observeLongRangeTarget(7, DwellStopover30d, remT, origin(), 0.0);
+  let techH = civHist(-40000.0, -25000.0, 50000.0, Remnant, 500000.0);
+  let transH = civHist(-80000.0, -60000.0, -10000.0, Transcended, 500000.0);
+  let ecoH = civHist(-40000.0, -25000.0, -5000.0, Ecocide, 500000.0);
+  let allWorldCues = observeLongRange(7, DwellStopover30d, [
+    testTarget("w-bio", 30.0, livingHist(), loudAll()),
+    testTarget("w-tech", 100.0, techH, loudAll()),
+    testTarget("w-rem", 1500.0, remH, loudAll()),
+    testTarget("w-trans", 2000.0, transH, loudAll()),
+    testTarget("w-eco", 500.0, ecoH, loudAll()),
+    testTarget("w-sterile", 500.0, sterileHist(), quietAll())
+  ], origin(), 0.0);
+  let farQuiet1 = cuesText(observeLongRange(7, DwellSweep1s, [testTarget("beyond", 500.0, sterileHist(), quietAll())], origin(), 0.0));
+  let farQuiet2 = cuesText(observeLongRange(7, DwellSweep1s, [testTarget("beyond", 500.0, techH, quietAll())], origin(), 0.0));
+  stateAt(remH, -1500.0) == Remnant
+  && megastructureGamma(remH, -1500.0, 0.05, 0.5) >= 0.0015
+  && length(cues) == 1
+  && hasChannel(cues, "mid-ir-excess")
+  && not hasChannel(cues, "radar-sweep")
+  && not hasChannel(cues, "radar-dwell")
+  && not hasChannel(cues, "targeted-beacon")
+  && any(\c. c.ambiguityNote == "Mid-IR thermal excess without narrowband carrier: active megastructure, quiet culture, or derelict collector swarm", cues)
+  && cuesCleanD68(cues)
+  && cuesCleanD68(allWorldCues)
+  && length(allWorldCues) >= 6
+  && farQuiet1 == farQuiet2
+}
+test "Remnant megastructure emits mid-IR excess with zero radio carrier and LongRangeCue leaks zero PlanetState tokens (D-68)" {
+  remnantMirAndD68()
+}
+
+-- ---------- 5. Light-cone causality across 1,200 ly ----------
+
+pure func lightConeCausality1200Ly() -> bool {
+  -- Civilization 1,200 ly away: turned Technological at t = -800 yr, lifetime 900 yr -> died at t = +100 yr.
+  let h = civHist(-20000.0, -800.0, 100.0, Remnant, 100000.0);
+  let target = testTarget("distant-1200", 1200.0, h, loudAll());
+  -- At shipTimeYr = 0: light left at tEm = -1200 < -800 (PreTech, not yet Technological) -> invisible.
+  let atT0 = observeLongRangeTarget(11, DwellCruise1Hr, target, origin(), 0.0);
+  -- At shipTimeYr = +500: light left at tEm = -700 (in [-800, +100) -> Technological!),
+  -- even though in galaxy time t = +500 the civilization died 400 yr ago (Remnant)!
+  let atT500 = observeLongRangeTarget(11, DwellCruise1Hr, target, origin(), 500.0);
+  -- At shipTimeYr = +1400: light left at tEm = +200 (> +100 -> Remnant!), radio falls silent while derelict MIR persists!
+  let atT1400 = observeLongRangeTarget(11, DwellCruise1Hr, target, origin(), 1400.0);
+  stateAt(h, -1200.0) == PreTech
+  && stateAt(h, -700.0) == Technological
+  && stateAt(h, 500.0) == Remnant
+  && length(atT0) == 0
+  && hasChannel(atT500, "radar-dwell")
+  && allBool(\c. absFloat(c.emittedYear - (0.0 - 700.0)) < 0.000001 && absFloat(c.distanceLy - 1200.0) < 0.000001, atT500)
+  && cuesCleanD68(atT500)
+  && not hasChannel(atT1400, "radar-dwell")
+  && not hasChannel(atT1400, "radar-sweep")
+  && hasChannel(atT1400, "mid-ir-excess")
+  && allBool(\c. absFloat(c.emittedYear - 200.0) < 0.000001, atT1400)
+}
+test "light-cone causality: 1,200 ly civilization (tech at -800, died at +100) invisible at t=0, heard alive at t=+500, silent derelict at t=+1400" {
+  lightConeCausality1200Ly()
+}
+
+-- ---------- 6. M-dwarf MIR contrast, Transcended beacons & 3-uniform seeded targets ----------
+
+pure func mDwarfMirAndTranscended() -> bool {
+  let mir = referenceMirPhotometer();
+  let mStar = { tempK: 3000.0, radiusM: 0.15 * 695700000.0 };
+  let rM13 = mirReachLy(mir, mStar, mirGammaK13(), snrHint());
+  let rM15 = mirReachLy(mir, mStar, mirGammaK15(), snrHint());
+  let transH = civHist(-80000.0, -60000.0, -10000.0, Transcended, 500000.0);
+  -- Transcended world at 2,500 ly with uBeacon=0.02 (< 0.05) and uMir=0.10 (< 0.60)
+  let transT = testTarget("trans-2500", 2500.0, transH, [0.5, 0.5, 0.5, 0.02, 0.10, 0.5]);
+  let transCues = observeLongRangeTarget(3, DwellCruise1Hr, transT, origin(), 0.0);
+  -- Standard 3-element Target.u (like evidence.targetOf) uses deterministic rng draws
+  let seededT = testTarget("seeded-1000", 1000.0, transH, [0.5, 0.5, 0.5]);
+  let s1 = cuesText(observeLongRangeTarget(42, DwellStopover30d, seededT, origin(), 0.0));
+  let s2 = cuesText(observeLongRangeTarget(42, DwellStopover30d, seededT, origin(), 0.0));
+  rM13 == 0.0
+  && rM15 > 3000.0
+  && hasChannel(transCues, "targeted-beacon")
+  && hasChannel(transCues, "mid-ir-excess")
+  && not hasChannel(transCues, "radar-dwell")
+  && cuesCleanD68(transCues)
+  && s1 == s2
+}
+test "M-dwarf K1.3 hides under SED floor while K1.5 clears >3,000 ly; Transcended emits beacon + MIR; 3-uniform targets are deterministic" {
+  mDwarfMirAndTranscended()
+}
+
+-- ---------- 7. Strict-VM == interpreter parity entry points ----------
+
+pure func checks() -> [(string, bool)] = [
+  ("ob51AndRadiometerScaling", ob51AndRadiometerScaling()),
+  ("ob38AndMirPhysics", ob38AndMirPhysics()),
+  ("ladderProvenanceAndRows", ladderProvenanceAndRows()),
+  ("remnantMirAndD68", remnantMirAndD68()),
+  ("lightConeCausality1200Ly", lightConeCausality1200Ly()),
+  ("mDwarfMirAndTranscended", mDwarfMirAndTranscended())
+]
+
+export pure func signatureLadderVm() -> string =
+  match filter(\c. match c { (_, ok) => not ok }, checks()) {
+    [] => "signature-ladder-ok",
+    bad => "SIGNATURE-LADDER-FAIL: ${join(",", map(\c. match c { (name, _) => name }, bad))}"
+  }
+
+export pure func signatureLadderProbe() -> string {
+  let remH = civHist(-40000.0, -25000.0, -5000.0, Remnant, 500000.0);
+  let causalH = civHist(-20000.0, -800.0, 100.0, Remnant, 100000.0);
+  let cues = observeLongRange(7, DwellCruise1Hr, [
+    testTarget("derelict-1500", 1500.0, remH, loudAll()),
+    testTarget("distant-1200", 1200.0, causalH, loudAll())
+  ], origin(), 500.0);
+  "${ladderSummaryJson(DwellSweep1s)}\n${ladderSummaryJson(DwellCruise1Hr)}\n${ladderSummaryJson(DwellStopover30d)}\n${ladderSummaryJson(DwellDeepArray30d)}\n${cuesText(cues)}"
+}

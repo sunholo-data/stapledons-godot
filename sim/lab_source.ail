@@ -11,7 +11,8 @@ module stapledons/sim/lab_source
 --
 -- Pure and strict-VM clean. Never imports sim/calibrate or Detect.response. All file I/O lives
 -- in tool shells.
-import ./reach (ReachRegistry, ReachStar, RareHit, RadioEntry, imagingRadiusLy, radioRadiusLy, reachRadiusLy,
+import ./cells (CellStar, re3RadiusLy, cellFullLeaf, cellStarById, cellRareCandidatesInShell)
+import ./reach (ReachRegistry, ReachStar, RareHit, RadioEntry, imagingRadiusLy, radioRadiusLy, reachRadiusLy, leafCoord,
   starById, starsInBall, imagingQuery, radioQuery, radioQueryRows, prepareRadioEntries, radioQueryPrepared)
 import ./worlds_catalogue (rowOf)
 import ./worlds_model (StarRow, Planet, System, Provenance, PSynthesised, Habitability, Habitable,
@@ -193,6 +194,7 @@ export type WorldSource =
     SourceFixture([Target])
   | SourceCore(CoreData, Option[FarFieldSpec])
   | SourceReach326(Reach326Data, Option[FarFieldSpec])
+  | SourceReach3000Cells(Reach326Data, float)
 
 export pure func makeCoreSource(rows: [StarRow], known: [ObservedPlanet], farField: Option[FarFieldSpec]) -> WorldSource =
   SourceCore({ rows: sortBy(\a b. compare(a.id, b.id), rows), obsIdx: observedIndex(known), radiusLy: coreRadiusLy() }, farField)
@@ -233,6 +235,24 @@ export pure func makeReach326PreparedSource(
 
 export pure func makeFixtureSource(targets: [Target]) -> WorldSource = SourceFixture(targets)
 
+-- Non-provisional RE2/RE3 Tier-2 world source combining 100 pc Gaia Reach registry with
+-- deterministic 40 ly thin-disc cells (`sim/cells.ail`) out to `maxRadiusLy` (1,000 or 3,000 ly).
+export pure func makeReach3000CellsSource(
+  reg: ReachRegistry,
+  navStars: [ReachStar],
+  known: [ObservedPlanet],
+  maxRadiusLy: float
+) -> WorldSource {
+  let navMap = fromList(map(\s. (s.id, s), navStars));
+  SourceReach3000Cells({
+    reg: reg, navStars: navStars, navById: navMap, obsIdx: observedIndex(known),
+    radiusLy: reachRadiusLy(), preparedRadio: None
+  }, maxRadiusLy)
+}
+
+export pure func cellStarLookup(seed: int, p: Params, id: string, maxRadiusLy: float) -> Option[CellStar] =
+  cellStarById(seed, p, id, maxRadiusLy)
+
 export pure func provenanceOf(src: WorldSource) -> SourceProvenance =
   match src {
     SourceFixture(_) => {
@@ -260,6 +280,11 @@ export pure func provenanceOf(src: WorldSource) -> SourceProvenance =
         usedReach326: true, provisional: f.maxRangeLy > r.radiusLy,
         label: if f.maxRangeLy > r.radiusLy then "stars.json-81.5ly+reach-326ly+provisional-far-field" else "stars.json-81.5ly+reach-326ly"
       }
+    },
+    SourceReach3000Cells(r, maxR) => {
+      tier0CoreLy: coreRadiusLy(), tier1ReachLy: r.radiusLy, farFieldMaxLy: maxR,
+      usedReach326: true, provisional: false,
+      label: if maxR > 1500.0 then "stars.json-81.5ly+reach-326ly+cells-3000ly" else "stars.json-81.5ly+reach-326ly+cells-1000ly"
     }
   }
 
@@ -580,7 +605,26 @@ export pure func farFieldTechPool(src: WorldSource, seed: int, p: Params, stratR
       if hi > ff.innerMeasuredLy
       then farFieldShellTargets(seed, p, ff.innerMeasuredLy, hi, ff.earthClockYr)
       else []
+    },
+    SourceReach3000Cells(r, maxR) => {
+      let hi = minf(maxR, stratRangeLy);
+      if hi > r.radiusLy
+      then cellRareCandidatesInShell(seed, p, { x: 0.0, y: 0.0, z: 0.0 }, r.radiusLy, hi)
+      else []
     }
+  }
+
+pure func cellTargetsInBall(seed: int, p: Params, maxRadiusLy: float, obs: Vec3, radiusLy: float) -> [Target] =
+  if norm(obs) + radiusLy <= reachRadiusLy() || radiusLy <= 0.0 then []
+  else {
+    let xs = intsRange(leafCoord(obs.x - radiusLy), leafCoord(obs.x + radiusLy));
+    let ys = intsRange(leafCoord(obs.y - radiusLy), leafCoord(obs.y + radiusLy));
+    let zs = intsRange(leafCoord(obs.z - radiusLy), leafCoord(obs.z + radiusLy));
+    let stars = flatMap(\cx. flatMap(\cy. flatMap(\cz. cellFullLeaf(seed, p, cx, cy, cz, maxRadiusLy), zs), ys), xs);
+    foldl(\acc st. match st.primaryTarget {
+      None => acc,
+      Some(t) => if norm(sub(t.pos, obs)) <= radiusLy then t :: acc else acc
+    }, [], stars)
   }
 
 -- Query all targets observable from `obs`:
@@ -627,6 +671,18 @@ export pure func queryStopTargets(
         Some(f) => farLocalBiospheres(seed, p, f.innerMeasuredLy, obs, imgRadiusLy)
       };
       dedupTargets(imgTs ++ radTs ++ farBio ++ farNearby)
+    },
+    SourceReach3000Cells(r, maxR) => {
+      let imgTs =
+        if norm(obs) - imgRadiusLy <= r.radiusLy
+        then reachImagingTargets(r, seed, p, obs, imgRadiusLy)
+        else [];
+      let radTs =
+        if norm(obs) - radRadiusLy <= r.radiusLy
+        then reachRadioTargets(r, seed, p, dialOpt, obs, radRadiusLy, 100000.0)
+        else [];
+      let cellBio = cellTargetsInBall(seed, p, maxR, obs, imgRadiusLy);
+      dedupTargets(imgTs ++ radTs ++ cellBio ++ farNearby)
     }
   }
 }
