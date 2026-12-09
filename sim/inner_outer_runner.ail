@@ -1,0 +1,1188 @@
+module stapledons/sim/inner_outer_runner
+
+-- Wave 8 Slice 2 (R3-INNER-OUTER-PLAY IO5 / Gate 7 AC5):
+-- Self-contained 3,000 ly / 100,000 Earth-yr Inner-Shapes-Outer Campaign Runner.
+--
+-- Tests 4 Town Education Curricula x Peaceful Civic vs. Fractured/Authoritarian
+-- Governance across paired identical universe seeds (ModeSelect & ModePure),
+-- coupling:
+--   - `sim/universe.ail` (honest 1-in-N Anthropic Selection + Hardcore Draw #1)
+--   - `sim/cells.ail` (`syn1:` opaque star IDs)
+--   - `sim/signature_ladder.ail` & `sim/data/detect.ail` (unified SI 1hr/30d dwells)
+--   - `sunholo/relativity/journey.planBurnCoastBurn` & `oneMinusBeta`
+--   - `sim/earth_link.ail` (RS-26..37 `inBeam` & `sendPlan`)
+--   - `sim/contact_network.ail` (Two-Way Earth Beam, Track K Contact Ladder, Galactic Network)
+--
+-- Strict D-68 Policy Information Firewall:
+--   Section 1 (Captain & Town Policies) reads ONLY player-visible structs
+--   (`InnerOuterView`, `VisibleSkyCue`, `BurnOption`, `TownPublicState`,
+--   `ObservedAlienValues`). ZERO `.history`, `stateAt`, `PlanetState`,
+--   `CampaignWorld`, `SelectedUniverse`, `drawIndexN`, `expectedOneInN`,
+--   `luckOver`, or undecoded `AlienValueProfile` references exist in Section 1!
+--
+-- Strict D-11 Material Firewall:
+--   Every leg, Earth packet, biosphere study, contact reply, and remnant excavation
+--   transfers strictly 0.0 kg external mass.
+--
+-- Pure and --strict-bytecode clean (zero IO/FS effects; VM == interpreter bit-identical).
+
+import ./cells (formatSyn1Id)
+import ./contact_network (
+  EarthSalvationState, initialEarthSalvation,
+  advanceEarthBeamInbound, receiveFromEarthLink,
+  SolFindingKind, SolAlienGrScience, SolMegastructurePhysics, SolBiosphereSecondGenesis,
+  SolHabitableMapsAndDrives, SolRemnantDoomPairedHope, SolRogueDespairLeak,
+  earthSalvationReadiness,
+  AlienValueProfile, seedAlienValueProfile,
+  studyBiosphere,
+  PreTechAction, WitnessQuietly, RevealSkyPrimer, RogueManifestoLeak, resolvePreTechVisit,
+  DecodingState, initialDecoding, advanceDecoding, ObservedAlienValues, observeAlienValues,
+  PayloadKind, PayBlueprint, PayStarMap, PayPhilosophy, PayEarthDoomWarning, PayAskEarthRelayFavour,
+  SpeakerVoice, ContactOutcomeKind,
+  OutcomeTrustAlliance, OutcomeMeasuredExchange, OutcomeSuspiciousSilence,
+  OutcomeHostileExpansion, OutcomeInterstellarConflict, OutcomeInducedEcocide,
+  appraiseAndReply, excavateRemnant,
+  GalacticNetwork, emptyGalacticNetwork, queueSolBeamInNetwork,
+  registerPreTechEncounter, registerTechContact, seedStarMapIntroduction,
+  advanceGalacticNetwork
+)
+import ./data/detect (
+  shipSuite, referenceDish,
+  leakSnr, mirWasteHeatSnr, imagingSnr, clearsIwa, aboveFloor, assumedGeomAlbedo
+)
+import ./earth_link (Link, emptyLink, sendPlan, inBeam as earthLinkInBeam)
+import ./reach (leafCoord)
+import ./rng (keyed, unit53, shr)
+import ./signature_ladder (
+  DwellMode as LadderDwell, DwellCruise1Hr, DwellDeepArray30d,
+  receiverForDwell, radarDwellLeakFor, beaconLeakFor, mirPhotometerFor, bioLookSecondsFor
+)
+import ./universe (
+  SelectedUniverse, PublicUniverseView, publicUniverseView,
+  epicSectorRadiusLy, epicEarthBudgetYr, canonDisc, hzWorldsWithin3000Ly,
+  stapledon3000LySetting
+)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import pkg/sunholo/observe/constants (pi, auM, earthRadiusM, solarRadiusM, lightYearM, snrHint)
+import pkg/sunholo/observe/lightcone (seenAt)
+import pkg/sunholo/observe/photon (Blackbody, planetContrast, photonRate)
+import pkg/sunholo/observe/wasteheat (wasteHeatExcess)
+import pkg/sunholo/relativity/journey (TripPlan, planBurnCoastBurn)
+import pkg/sunholo/relativity/kinematics (standardGravity, oneMinusBeta)
+import pkg/sunholo/worlds/dial (Params as WorldParams)
+import pkg/sunholo/worlds/disc (radiusQuantile)
+import pkg/sunholo/worlds/history (
+  PlanetState, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide,
+  History, historyOf, stateAt
+)
+import std/list (map, filter, foldl, length, sortBy, any, range, nthOr, reverse)
+import std/math (sin, cos, sqrt, log, exp, intToFloat, floatToInt, floor)
+import std/option (Option, Some, None)
+import std/string (compare, concat)
+
+-- ------------------------------------------------------------ Shared Pure Math Helpers
+
+pure func clamp01(x: float) -> float =
+  if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+pure func maxf(a: float, b: float) -> float = if a > b then a else b
+pure func minf(a: float, b: float) -> float = if a < b then a else b
+pure func minInt(a: int, b: int) -> int = if a < b then a else b
+pure func distBetween(a: Vec3, b: Vec3) -> float = norm(sub(b, a))
+pure func isVisited(visited: [string], worldId: string) -> bool = any(\w. w == worldId, visited)
+
+-- ============================================================
+-- Section 1: Captain & Town Policies (STRICT D-68 Information Firewall)
+-- ZERO .history / stateAt / PlanetState / CampaignWorld / SelectedUniverse /
+-- drawIndexN / expectedOneInN / luckOver / AlienValueProfile references here!
+-- ============================================================
+
+export type TownCurriculum =
+    CurrEarthHeritage
+  | CurrClosedLoopEcology
+  | CurrXenolinguisticsPhilosophy
+  | CurrRelativisticSpireScience
+  deriving (Eq)
+
+export pure func allCurricula() -> [TownCurriculum] = [
+  CurrEarthHeritage,
+  CurrClosedLoopEcology,
+  CurrXenolinguisticsPhilosophy,
+  CurrRelativisticSpireScience
+]
+
+export pure func curriculumId(c: TownCurriculum) -> string =
+  match c {
+    CurrEarthHeritage => "earth_heritage",
+    CurrClosedLoopEcology => "closed_loop_ecology",
+    CurrXenolinguisticsPhilosophy => "xenolinguistics_philosophy",
+    CurrRelativisticSpireScience => "relativistic_spire_science"
+  }
+
+export pure func curriculumLabel(c: TownCurriculum) -> string =
+  match c {
+    CurrEarthHeritage => "Earth Heritage",
+    CurrClosedLoopEcology => "Closed-Loop Ecology",
+    CurrXenolinguisticsPhilosophy => "Xenolinguistics & Philosophy",
+    CurrRelativisticSpireScience => "Relativistic & Spire Science"
+  }
+
+export type GovernanceStance =
+    GovPeacefulCivic
+  | GovFracturedAuthoritarian
+  deriving (Eq)
+
+export pure func governanceId(g: GovernanceStance) -> string =
+  match g {
+    GovPeacefulCivic => "peaceful_civic",
+    GovFracturedAuthoritarian => "fractured_authoritarian"
+  }
+
+export pure func governanceLabel(g: GovernanceStance) -> string =
+  match g {
+    GovPeacefulCivic => "Peaceful Civic Commons",
+    GovFracturedAuthoritarian => "Fractured Authoritarian"
+  }
+
+export type SurveyDwellChoice =
+    DwellQuick1Hr
+  | DwellDeep30d
+  deriving (Eq)
+
+export type BurnProfileChoice =
+    BurnConserve
+  | BurnStandard1g
+  | BurnRelativisticPush
+  deriving (Eq)
+
+export pure func burnPhi(b: BurnProfileChoice) -> float =
+  match b {
+    BurnConserve => 2.65,
+    BurnStandard1g => 3.80,
+    BurnRelativisticPush => 4.95
+  }
+
+-- Strictly player-visible sky cue (zero hidden PlanetState/History fields).
+export type VisibleSkyCue = {
+  worldId: string,
+  pos: Vec3,
+  distFromObsLy: float,
+  distFromSolLy: float,
+  channelId: string,
+  snr: float,
+  midIrExcess: float,
+  lightTimeYr: float
+} deriving (Eq)
+
+export type BurnOption = {
+  profile: BurnProfileChoice,
+  phi: float,
+  plan: TripPlan,
+  fuelCost: float,
+  affordable: bool
+}
+
+export type TownPublicState = {
+  curriculum: TownCurriculum,
+  governance: GovernanceStance,
+  population: int,
+  harmony: float,
+  breakingShare: float,
+  linguistIntact: bool,
+  computeSlots: int,
+  blueprintsCount: int,
+  inEarthBeam: bool
+} deriving (Eq)
+
+export type InnerOuterView = {
+  pos: Vec3,
+  earthYears: float,
+  shipYears: float,
+  earthBudgetYr: float,
+  maxShipYears: float,
+  fuelMargin: float,
+  legIndex: int,
+  town: TownPublicState,
+  publicUniverse: PublicUniverseView
+} deriving (Eq)
+
+export type LegChoice =
+    CommitLeg(VisibleSkyCue, BurnOption)
+  | EndCampaign
+  deriving (Eq)
+
+export pure func legBurnFuelCost(b: BurnProfileChoice, distLy: float) -> float {
+  let base = match b {
+    BurnConserve => 0.052,
+    BurnStandard1g => 0.090,
+    BurnRelativisticPush => 0.138
+  };
+  base + distLy * 0.000020
+}
+
+export pure func buildBurnOption(view: InnerOuterView, distLy: float, b: BurnProfileChoice) -> BurnOption {
+  let phi = burnPhi(b);
+  let plan = planBurnCoastBurn(distLy, standardGravity(), phi);
+  let fc = legBurnFuelCost(b, distLy);
+  let ok =
+    fc <= view.fuelMargin &&
+    view.shipYears + plan.trip.shipTime <= view.maxShipYears &&
+    view.earthYears + plan.trip.galaxyTime <= view.earthBudgetYr;
+  { profile: b, phi: phi, plan: plan, fuelCost: fc, affordable: ok }
+}
+
+export pure func chooseSurveyDwell(view: InnerOuterView, quickCues: [VisibleSkyCue]) -> SurveyDwellChoice {
+  let canAfford = view.fuelMargin >= 0.14 && view.shipYears + 0.10 <= view.maxShipYears;
+  let hasCloseTarget = any(\c. c.distFromObsLy <= 450.0, quickCues);
+  if not canAfford then DwellQuick1Hr
+  else match view.town.curriculum {
+    CurrEarthHeritage => if view.legIndex == 0 || not hasCloseTarget then DwellDeep30d else DwellQuick1Hr,
+    CurrClosedLoopEcology => if hasCloseTarget && view.legIndex > 0 then DwellQuick1Hr else DwellDeep30d,
+    CurrXenolinguisticsPhilosophy => DwellDeep30d,
+    CurrRelativisticSpireScience => if view.legIndex % 2 == 0 then DwellDeep30d else DwellQuick1Hr
+  }
+}
+
+pure func channelWeight(c: TownCurriculum, ch: string) -> float =
+  match c {
+    CurrEarthHeritage =>
+      if ch == "targeted-beacon" then 42.0
+      else if ch == "radar-dwell" then 40.0
+      else if ch == "biosphere-o2" then 36.0
+      else if ch == "mid-ir-excess" then 28.0
+      else 16.0,
+    CurrClosedLoopEcology =>
+      if ch == "biosphere-o2" then 58.0
+      else if ch == "exoplanet-survey" then 30.0
+      else if ch == "radar-dwell" then 34.0
+      else if ch == "targeted-beacon" then 32.0
+      else 22.0,
+    CurrXenolinguisticsPhilosophy =>
+      if ch == "targeted-beacon" then 62.0
+      else if ch == "radar-dwell" then 54.0
+      else if ch == "mid-ir-excess" then 34.0
+      else if ch == "biosphere-o2" then 28.0
+      else 14.0,
+    CurrRelativisticSpireScience =>
+      if ch == "mid-ir-excess" then 64.0
+      else if ch == "targeted-beacon" then 52.0
+      else if ch == "radar-dwell" then 38.0
+      else if ch == "biosphere-o2" then 14.0
+      else 12.0
+  }
+
+pure func scoreVisibleCue(view: InnerOuterView, c: VisibleSkyCue) -> float {
+  let base = channelWeight(view.town.curriculum, c.channelId);
+  let snrBonus = minf(c.snr, 40.0) * 0.22;
+  let irBonus = minf(c.midIrExcess, 2.0) * 7.5;
+  let rangeBias = match view.town.curriculum {
+    -- EarthHeritage prefers staying closer to Sol's ray & shorter Earth-clock jumps.
+    CurrEarthHeritage => 0.0 - c.distFromSolLy * 0.012 - c.distFromObsLy * 0.008,
+    -- ClosedLoopEcology prefers nearby biospheres / low proper-time risk.
+    CurrClosedLoopEcology => 0.0 - c.distFromObsLy * 0.016,
+    -- Xenolinguistics chases rich carriers across mid-to-far sector.
+    CurrXenolinguisticsPhilosophy => minf(c.distFromObsLy, 1800.0) * 0.006,
+    -- RelativisticSpireScience pushes deep into 1,500-2,900 ly frontiers.
+    CurrRelativisticSpireScience => minf(c.distFromSolLy, 2900.0) * 0.014
+  };
+  base + snrBonus + irBonus + rangeBias
+}
+
+pure func compareVisibleCues(view: InnerOuterView, a: VisibleSkyCue, b: VisibleSkyCue) -> int {
+  let sa = scoreVisibleCue(view, a);
+  let sb = scoreVisibleCue(view, b);
+  if sa > sb then 0 - 1
+  else if sa < sb then 1
+  else compare(a.worldId, b.worldId)
+}
+
+pure func preferredBurnFor(view: InnerOuterView, c: VisibleSkyCue) -> BurnProfileChoice =
+  match view.town.curriculum {
+    CurrEarthHeritage =>
+      if c.distFromObsLy >= 650.0 && view.fuelMargin >= 0.30 then BurnStandard1g else BurnConserve,
+    CurrClosedLoopEcology =>
+      if c.distFromObsLy >= 900.0 && view.fuelMargin >= 0.34 then BurnStandard1g else BurnConserve,
+    CurrXenolinguisticsPhilosophy =>
+      if c.distFromObsLy >= 1100.0 && view.fuelMargin >= 0.30 then BurnRelativisticPush
+      else if c.distFromObsLy >= 220.0 then BurnStandard1g
+      else BurnConserve,
+    CurrRelativisticSpireScience =>
+      if c.distFromObsLy >= 350.0 && view.fuelMargin >= 0.22 then BurnRelativisticPush
+      else BurnStandard1g
+  }
+
+pure func pickAffordableBurn(opts: [BurnOption], want: BurnProfileChoice) -> Option[BurnOption] {
+  let exact = filter(\o. o.affordable && o.profile == want, opts);
+  match exact {
+    o :: _ => Some(o),
+    [] => match reverse(filter(\o. o.affordable, opts)) {
+      o :: _ => Some(o),
+      [] => None
+    }
+  }
+}
+
+pure func chooseFirstLeg(view: InnerOuterView, ranked: [VisibleSkyCue]) -> LegChoice =
+  match ranked {
+    [] => EndCampaign,
+    c :: rest => {
+      let opts = [
+        buildBurnOption(view, c.distFromObsLy, BurnConserve),
+        buildBurnOption(view, c.distFromObsLy, BurnStandard1g),
+        buildBurnOption(view, c.distFromObsLy, BurnRelativisticPush)
+      ];
+      match pickAffordableBurn(opts, preferredBurnFor(view, c)) {
+        None => chooseFirstLeg(view, rest),
+        Some(chosen) => CommitLeg(c, chosen)
+      }
+    }
+  }
+
+export pure func decideNextLeg(
+  view: InnerOuterView,
+  cues: [VisibleSkyCue],
+  visited: [string]
+) -> LegChoice {
+  let eligible = filter(\c. not isVisited(visited, c.worldId) && c.distFromObsLy >= 5.0, cues);
+  let ranked = sortBy(\a b. compareVisibleCues(view, a, b), eligible);
+  chooseFirstLeg(view, ranked)
+}
+
+-- Strictly observable contact-policy decision (reads ONLY ObservedAlienValues & TownPublicState).
+export pure func decideObservedContactPayload(
+  town: TownPublicState,
+  obs: ObservedAlienValues,
+  neighborOpt: Option[(string, Vec3)]
+) -> (PayloadKind, SpeakerVoice) {
+  let tone = match town.curriculum {
+    CurrEarthHeritage => "steward",
+    CurrClosedLoopEcology => "consensus",
+    CurrXenolinguisticsPhilosophy => "scholarly",
+    CurrRelativisticSpireScience => "scientific"
+  };
+  let seemsExpansionist = obs.clearReading && obs.expansionDrive.low >= 0.62;
+  let hedged = town.governance == GovFracturedAuthoritarian || town.breakingShare >= 0.20;
+  let voice: SpeakerVoice = { speakerTone: tone, isHedged: hedged, isUnauthorizedRogue: false };
+  if seemsExpansionist then
+    -- Informed peaceful captain withholds StarMap / coordinates when clear reading flags expansionism!
+    (PayPhilosophy("cautious_greeting"), voice)
+  else match neighborOpt {
+    Some((nid, npos)) =>
+      if town.curriculum == CurrXenolinguisticsPhilosophy || town.curriculum == CurrRelativisticSpireScience then
+        (PayStarMap(nid, npos), voice)
+      else
+        (PayAskEarthRelayFavour, voice),
+    None =>
+      if town.curriculum == CurrEarthHeritage then (PayAskEarthRelayFavour, voice)
+      else if town.curriculum == CurrClosedLoopEcology then (PayPhilosophy("ecological_stewardship"), voice)
+      else (PayAskEarthRelayFavour, voice)
+  }
+}
+
+export pure func decidePreTechStance(town: TownPublicState) -> PreTechAction =
+  match town.curriculum {
+    CurrClosedLoopEcology => WitnessQuietly,
+    CurrEarthHeritage => RevealSkyPrimer,
+    CurrXenolinguisticsPhilosophy => RevealSkyPrimer,
+    CurrRelativisticSpireScience => RevealSkyPrimer
+  }
+
+-- ============================================================
+-- Section 2: 3,000 ly Field, Town Escalation Ladder & Offline Evaluator
+-- Hidden truth (`History`, `stateAt`, `PlanetState`, `AlienValueProfile`) lives ONLY below.
+-- ============================================================
+
+type CampaignWorld = {
+  worldId: string,
+  pos: Vec3,
+  starTempK: float,
+  history: History,
+  radarRank: float,
+  beaconRank: float,
+  wasteHeatGamma: float,
+  transitCandidate: bool
+}
+
+pure func ioFieldDomain() -> int = 1230000193 -- "IOFL"
+pure func ioTokenDomain() -> int = 1230000212 -- "IOTK"
+
+pure func rngU(seed: int, salt: int, idx: int, slot: int) -> float =
+  unit53(keyed(seed, ioFieldDomain() ^ salt, idx, slot))
+
+pure func hexChar(n: int) -> string =
+  nthOr(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"], n & 15, "0")
+
+pure func hex10(v: int, i: int, acc: [string]) -> [string] =
+  if i <= 0 then acc else hex10(shr(v, 4), i - 1, hexChar(v & 15) :: acc)
+
+pure func opaqueSyn1Id(seed: int, pos: Vec3, salt: int, idx: int) -> string {
+  let raw = keyed(seed, ioTokenDomain(), salt * 65536 + idx, 0);
+  let tok = concat(hex10(shr(raw, 24), 10, []));
+  formatSyn1Id(leafCoord(pos.x), leafCoord(pos.y), leafCoord(pos.z), tok)
+}
+
+pure func knuthLoop(seed: int, salt: int, lBound: float, k: int, prod: float) -> int =
+  if k >= 64 then k
+  else {
+    let u = maxf(rngU(seed, salt, k, 9), 1e-12);
+    let nextP = prod * u;
+    if nextP <= lBound then k else knuthLoop(seed, salt, lBound, k + 1, nextP)
+  }
+
+pure func samplePoisson(seed: int, salt: int, lambda: float) -> int =
+  if lambda <= 0.0 then 0
+  else if lambda <= 32.0 then knuthLoop(seed, salt, exp(0.0 - lambda), 0, 1.0)
+  else {
+    let u1 = maxf(rngU(seed, salt, 0, 11), 1e-12);
+    let u2 = rngU(seed, salt, 0, 12);
+    let z = sqrt(0.0 - 2.0 * log(u1)) * cos(6.283185307179586 * u2);
+    let raw = floatToInt(floor(lambda + sqrt(lambda) * z + 0.5));
+    if raw < 0 then 0 else raw
+  }
+
+pure func discPositionAt(rLy: float, uAz: float, uZ: float) -> Vec3 {
+  let az = 6.283185307179586 * uAz;
+  let zMax = minf(978.5, rLy * 0.65);
+  let z = (uZ * 2.0 - 1.0) * zMax;
+  let rXy = sqrt(maxf(rLy * rLy - z * z, 0.0));
+  { x: rXy * cos(az), y: rXy * sin(az), z: z }
+}
+
+pure func starTempFromU(u: float) -> float =
+  if u < 0.70 then 3200.0 + u * 1200.0 else 4800.0 + (u - 0.70) * 4500.0
+
+pure func makeLocalWorld(seed: int, params: WorldParams, salt: int, idx: int, rMin: float, rMax: float) -> CampaignWorld {
+  let uR = rngU(seed, salt, idx, 0);
+  let rLy = rMin + uR * (rMax - rMin);
+  let pos = discPositionAt(rLy, rngU(seed, salt, idx, 1), rngU(seed, salt, idx, 2));
+  let u8 = [
+    rngU(seed, salt + 1, idx, 0), rngU(seed, salt + 1, idx, 1), rngU(seed, salt + 1, idx, 2), rngU(seed, salt + 1, idx, 3),
+    rngU(seed, salt + 1, idx, 4), rngU(seed, salt + 1, idx, 5), rngU(seed, salt + 1, idx, 6), rngU(seed, salt + 1, idx, 7)
+  ];
+  let hist = historyOf(params, true, u8);
+  let whU = rngU(seed, salt + 2, idx, 2);
+  let whGamma = if whU < 0.15 then 0.01 + whU * 0.2 else 0.0;
+  {
+    worldId: opaqueSyn1Id(seed, pos, salt, idx),
+    pos: pos,
+    starTempK: starTempFromU(rngU(seed, salt + 2, idx, 3)),
+    history: hist,
+    radarRank: rngU(seed, salt + 2, idx, 0),
+    beaconRank: rngU(seed, salt + 2, idx, 1),
+    wasteHeatGamma: whGamma,
+    transitCandidate: true
+  }
+}
+
+pure func makeRareWorld(
+  seed: int,
+  params: WorldParams,
+  salt: int,
+  idx: int,
+  tMinYr: float,
+  tMaxYr: float,
+  rMinClamp: float,
+  rMaxClamp: float
+) -> CampaignWorld {
+  let uRad = maxf(0.002, minf(0.998, rngU(seed, salt, idx, 0)));
+  let rRaw = radiusQuantile(canonDisc(), rMaxClamp, uRad);
+  let rLy = maxf(rMinClamp, minf(rMaxClamp - 5.0, rRaw));
+  let pos = discPositionAt(rLy, rngU(seed, salt, idx, 1), rngU(seed, salt, idx, 2));
+  let uLife = minf(0.999999999, rngU(seed, salt + 1, idx, 0) * params.fLife);
+  let uRank = minf(0.999999999, rngU(seed, salt + 1, idx, 1) * params.fMinds);
+  let uRes = rngU(seed, salt + 1, idx, 2);
+  let uTech = minf(0.999999999, rngU(seed, salt + 1, idx, 3) * params.fTech);
+  let uOnLo = clamp01(0.5 + tMinYr / params.windowYr);
+  let uOnHi = minf(0.999999, maxf(uOnLo + 1e-12, clamp01(0.5 + tMaxYr / params.windowYr)));
+  let uOnset = uOnLo + rngU(seed, salt + 1, idx, 4) * (uOnHi - uOnLo);
+  let u8 = [
+    uLife, uRank, uRes, uTech, uOnset,
+    rngU(seed, salt + 1, idx, 5),
+    rngU(seed, salt + 1, idx, 6),
+    rngU(seed, salt + 1, idx, 7)
+  ];
+  let hist = historyOf(params, true, u8);
+  let whDraw = rngU(seed, salt + 2, idx, 2);
+  let whGamma = if whDraw < 0.58 then 0.008 + whDraw * 0.12 else 0.0;
+  {
+    worldId: opaqueSyn1Id(seed, pos, salt, idx),
+    pos: pos,
+    starTempK: starTempFromU(rngU(seed, salt + 2, idx, 3)),
+    history: hist,
+    radarRank: rngU(seed, salt + 2, idx, 0),
+    beaconRank: rngU(seed, salt + 2, idx, 1),
+    wasteHeatGamma: whGamma,
+    transitCandidate: rLy < 1400.0
+  }
+}
+
+pure func generateCampaignField(u: SelectedUniverse) -> [CampaignWorld] {
+  let p = u.params;
+  let setting = stapledon3000LySetting();
+  let hz = hzWorldsWithin3000Ly();
+  let everRate = hz * p.fLife * p.fMinds * p.fTech;
+
+  let t0Span = minf(p.windowYr, p.lifetimeYr + 3000.0);
+  let kT0 = minInt(samplePoisson(u.seed, 201, everRate * (t0Span / p.windowYr)), 20);
+  let remAfterT0 = maxf(p.windowYr - t0Span, 0.0);
+  let futureSpan = minf(remAfterT0, u.earthBudgetYr);
+  let kFuture = minInt(samplePoisson(u.seed, 251, everRate * (futureSpan / p.windowYr)), 12);
+  let remAfterLive = maxf(remAfterT0 - futureSpan, 0.0);
+  let endedSpan = minf(remAfterLive, setting.endedYr);
+  let kEnded = minInt(samplePoisson(u.seed, 301, everRate * (endedSpan / p.windowYr)), 14);
+
+  let localBio = map(\i. makeLocalWorld(u.seed, p, 111, i, 18.0, 56.0), range(0, 6));
+  let deepSurvey = map(\i. makeLocalWorld(u.seed, p, 121, i + 100, 180.0, 1500.0), range(0, 10));
+  let hasMinds = p.fLife > 0.0 && p.fMinds > 0.0 && p.fTech > 0.0;
+  let tLiveMin = 0.0 - (p.lifetimeYr + 3000.0);
+  let liveT0 =
+    if kT0 <= 0 || not hasMinds then []
+    else map(\i. makeRareWorld(u.seed, p, 401, i, tLiveMin, 0.0, 120.0, epicSectorRadiusLy()), range(0, kT0));
+  -- Emerging PreTech -> Tech worlds during the 100,000-yr campaign (natural PreTech lead 10^4..10^5 yr):
+  -- nearby ones (22..56 ly) are observable strictly via coronagraphic O2; deeper ones via V-band transit survey.
+  let kNearPre = if kFuture >= 3 then 3 else kFuture;
+  let nearPreTech =
+    if kNearPre <= 0 || not hasMinds then []
+    else map(\i. makeRareWorld(u.seed, p, 451, i, 12000.0, 48000.0, 22.0, 56.0), range(0, kNearPre));
+  let farPreTech =
+    if kFuture <= kNearPre || not hasMinds then []
+    else map(\i. makeRareWorld(u.seed, p, 461, i, 12000.0, u.earthBudgetYr, 120.0, 1400.0), range(0, kFuture - kNearPre));
+  let tEndMin = 0.0 - (p.lifetimeYr + setting.endedYr + 3000.0);
+  let ended =
+    if kEnded <= 0 || not hasMinds then []
+    else map(\i. makeRareWorld(u.seed, p, 501, i, tEndMin, tLiveMin, 120.0, epicSectorRadiusLy()), range(0, kEnded));
+
+  localBio ++ nearPreTech ++ deepSurvey ++ liveT0 ++ farPreTech ++ ended
+}
+
+pure func toLadderDwell(d: SurveyDwellChoice) -> LadderDwell =
+  match d {
+    DwellQuick1Hr => DwellCruise1Hr,
+    DwellDeep30d => DwellDeepArray30d
+  }
+
+pure func starBb(tempK: float) -> Blackbody =
+  { tempK: tempK, radiusM: solarRadiusM() * (tempK / 5778.0) }
+
+pure func twinContrast() -> float =
+  planetContrast(assumedGeomAlbedo(), earthRadiusM(), auM(), pi() / 2.0)
+
+pure func observeCampaignWorld(obsPos: Vec3, obsEarthYr: float, dwell: SurveyDwellChoice, w: CampaignWorld) -> Option[VisibleSkyCue] {
+  let d = distBetween(obsPos, w.pos);
+  if d < 1.0 then None
+  else {
+    let tEmit = seenAt(obsEarthYr, obsPos, w.pos);
+    let emitted = stateAt(w.history, tEmit);
+    let ld = toLadderDwell(dwell);
+    let suite = shipSuite();
+    let bb = starBb(w.starTempK);
+    let mirInst = mirPhotometerFor(ld);
+    let lookS = bioLookSecondsFor(ld);
+    let dSol = norm(w.pos);
+
+    let beaconSnr =
+      if emitted == Technological && w.beaconRank < 0.45 then leakSnr(referenceDish(), beaconLeakFor(ld), d)
+      else 0.0;
+    let radarSnr =
+      if emitted == Technological && w.radarRank < 0.38 then leakSnr(receiverForDwell(ld), radarDwellLeakFor(ld), d)
+      else 0.0;
+    let irActive = emitted == Technological || emitted == Transcended || emitted == Remnant;
+    let irExcess =
+      if irActive && w.wasteHeatGamma > 0.0 then wasteHeatExcess(w.wasteHeatGamma, mirInst.lambda0M, bb.tempK, mirInst.wasteTempK)
+      else 0.0;
+    let irSnr =
+      if irActive && w.wasteHeatGamma > 0.0 then mirWasteHeatSnr(mirInst, bb, w.wasteHeatGamma, d)
+      else 0.0;
+    let isBio = emitted == Microbial || emitted == Complex || emitted == PreTech || emitted == Technological;
+    let bioSnr =
+      if isBio && clearsIwa(suite.telescope, 1.0, d, 1.0) && aboveFloor(suite.telescope, twinContrast()) then
+        imagingSnr(suite.telescope, bb, twinContrast(), d, 1.0, 1.0, lookS)
+      else 0.0;
+    let tRate =
+      if w.transitCandidate then
+        photonRate(bb, d * lightYearM(), suite.telescope.optics.apertureM, suite.telescope.censusBand, suite.telescope.optics.throughput)
+      else 0.0;
+    let surveySnr = if tRate > 0.0 then 0.0001 * sqrt(tRate * lookS) else 0.0;
+
+    if beaconSnr >= snrHint() then
+      Some({ worldId: w.worldId, pos: w.pos, distFromObsLy: d, distFromSolLy: dSol, channelId: "targeted-beacon", snr: beaconSnr, midIrExcess: irExcess, lightTimeYr: d })
+    else if radarSnr >= snrHint() then
+      Some({ worldId: w.worldId, pos: w.pos, distFromObsLy: d, distFromSolLy: dSol, channelId: "radar-dwell", snr: radarSnr, midIrExcess: irExcess, lightTimeYr: d })
+    else if irSnr >= snrHint() then
+      Some({ worldId: w.worldId, pos: w.pos, distFromObsLy: d, distFromSolLy: dSol, channelId: "mid-ir-excess", snr: irSnr, midIrExcess: irExcess, lightTimeYr: d })
+    else if bioSnr >= snrHint() then
+      Some({ worldId: w.worldId, pos: w.pos, distFromObsLy: d, distFromSolLy: dSol, channelId: "biosphere-o2", snr: bioSnr, midIrExcess: 0.0, lightTimeYr: d })
+    else if surveySnr >= snrHint() then
+      Some({ worldId: w.worldId, pos: w.pos, distFromObsLy: d, distFromSolLy: dSol, channelId: "exoplanet-survey", snr: surveySnr, midIrExcess: 0.0, lightTimeYr: d })
+    else None
+  }
+}
+
+pure func collectVisibleCues(obsPos: Vec3, obsEarthYr: float, dwell: SurveyDwellChoice, worlds: [CampaignWorld]) -> [VisibleSkyCue] =
+  foldl(\acc w. match observeCampaignWorld(obsPos, obsEarthYr, dwell, w) {
+    None => acc,
+    Some(c) => c :: acc
+  }, [], worlds)
+
+pure func findCampaignWorld(worldId: string, worlds: [CampaignWorld]) -> Option[CampaignWorld] =
+  match worlds {
+    [] => None,
+    w :: rest => if w.worldId == worldId then Some(w) else findCampaignWorld(worldId, rest)
+  }
+
+-- Pick an unvisited known cue as a candidate StarMap neighbor (strictly from visible cues).
+pure func pickNeighborCue(excludeId: string, cues: [VisibleSkyCue]) -> Option[(string, Vec3)] =
+  match cues {
+    [] => None,
+    c :: rest => if c.worldId != excludeId then Some((c.worldId, c.pos)) else pickNeighborCue(excludeId, rest)
+  }
+
+-- ============================================================
+-- Campaign Result & 4-Tier Unauthorized Escalation Model (§IO1.3b)
+-- ============================================================
+
+export type InnerOuterResult = {
+  seed: int,
+  modeTag: string,
+  curriculum: TownCurriculum,
+  governance: GovernanceStance,
+  legsCompleted: int,
+  maxRadiusFromSolLy: float,
+  earthYearsElapsed: float,
+  shipYearsElapsed: float,
+  finalPopulation: int,
+  finalHarmony: float,
+  meanTranslationConfidence: float,
+  linguistSurvived: bool,
+  -- 4-Tier Unauthorized Escalation Ladder counts (§IO1.3b, OQ5):
+  defianceEvents: int,
+  rogueBroadcasts: int,
+  sabotageEvents: int,
+  politicalMurders: int,
+  mutinyCoupOccurred: bool,
+  -- External Galactic & Earth outcomes:
+  earthPacketsReceived: int,
+  blueprintsUnlocked: int,
+  biospheresStudied: int,
+  preTechVisits: int,
+  techContacts: int,
+  remnantsExcavated: int,
+  leagueCount: int,
+  relayBeamsSentToSol: int,
+  preTechRenaissances: int,
+  preTechSchisms: int,
+  warsTriggered: int,
+  inducedEcocides: int,
+  hostileExpansions: int,
+  earthSalvationReadiness: float,
+  earthCohesion: float,
+  -- Choice telemetry for Gate 7 G-DOM:
+  burnConserveCount: int,
+  burnStandardCount: int,
+  burnPushCount: int,
+  dwellQuickCount: int,
+  dwellDeepCount: int,
+  -- Hard Guardrails (D-11, D-68, D-153):
+  totalExternalMassKg: float,
+  physicsViolations: int,
+  softLock: bool
+} deriving (Eq)
+
+type SimAcc = {
+  view: InnerOuterView,
+  link: Link,
+  net: GalacticNetwork,
+  visited: [string],
+  maxRadiusLy: float,
+  -- Town escalation telemetry:
+  defiance: int,
+  rogues: int,
+  sabotages: int,
+  murders: int,
+  mutiny: bool,
+  -- Contact & discovery telemetry:
+  earthPkts: int,
+  blueprints: int,
+  bioCount: int,
+  preTechCount: int,
+  techCount: int,
+  remCount: int,
+  confSum: float,
+  confSamples: int,
+  -- Choices:
+  burnCon: int,
+  burnStd: int,
+  burnPush: int,
+  dwellQuick: int,
+  dwellDeep: int,
+  physViol: int
+}
+
+pure func curriculumLinguistMult(c: TownCurriculum, linguistIntact: bool) -> float =
+  if not linguistIntact then 0.22
+  else match c {
+    CurrXenolinguisticsPhilosophy => 2.0,
+    CurrRelativisticSpireScience => 1.35,
+    CurrEarthHeritage => 1.15,
+    CurrClosedLoopEcology => 1.05
+  }
+
+pure func curriculumSolLegitimacy(c: TownCurriculum, harmony: float) -> float {
+  let base = match c {
+    CurrEarthHeritage => 1.35,
+    CurrClosedLoopEcology => 1.05,
+    CurrXenolinguisticsPhilosophy => 0.95,
+    CurrRelativisticSpireScience => 1.00
+  };
+  base * (0.50 + 0.50 * harmony)
+}
+
+pure func curriculumEcologyBonus(c: TownCurriculum) -> float =
+  match c {
+    CurrClosedLoopEcology => 1.35,
+    CurrEarthHeritage => 1.05,
+    CurrXenolinguisticsPhilosophy => 0.95,
+    CurrRelativisticSpireScience => 0.90
+  }
+
+pure func stepTownLeg(
+  seed: int,
+  legIdx: int,
+  town: TownPublicState,
+  legShipYr: float,
+  legEarthYr: float,
+  inBeamNow: bool
+) -> (TownPublicState, int, int, int, int, bool) {
+  let uEsc = rngU(seed, 701, legIdx, 0);
+  match town.governance {
+    GovPeacefulCivic => {
+      -- Well-governed Commons: civic rituals & balanced biodome beds keep town cohesive.
+      let popGrow = match town.curriculum {
+        CurrClosedLoopEcology => 52,
+        CurrEarthHeritage => 38,
+        CurrXenolinguisticsPhilosophy => 28,
+        CurrRelativisticSpireScience => 18
+      };
+      let nextPop = minInt(1500, town.population + popGrow);
+      let strain =
+        (if not inBeamNow && town.curriculum == CurrEarthHeritage then 0.04 else 0.01) +
+        (if legEarthYr > 2200.0 && town.curriculum == CurrEarthHeritage then 0.03 else 0.0) +
+        (if legShipYr > 18.0 && town.curriculum == CurrRelativisticSpireScience then 0.04 else 0.0);
+      let recovery = match town.curriculum {
+        CurrClosedLoopEcology => 0.06,
+        CurrEarthHeritage => 0.04,
+        CurrXenolinguisticsPhilosophy => 0.03,
+        CurrRelativisticSpireScience => 0.025
+      };
+      let nextHarmony = clamp01(maxf(0.66, town.harmony - strain + recovery));
+      let nextTown: TownPublicState = {
+        town |
+        population: nextPop,
+        harmony: nextHarmony,
+        breakingShare: clamp01(0.05 * (1.0 - nextHarmony)),
+        inEarthBeam: inBeamNow
+      };
+      (nextTown, 0, 0, 0, 0, false)
+    },
+    GovFracturedAuthoritarian => {
+      -- Authoritarian / neglected Commons escalates across Tiers 1..4 (§IO1.3b, OQ5):
+      --   Tier 1: Civic defiance & hedging every leg
+      --   Tier 2: Frequent unauthorized rogue broadcasts (antenna hijack!)
+      --   Tier 3: Biodome sabotage + political murder of chief linguist / featured voice
+      --   Tier 4: Violent mutiny coup once harmony collapses on deeper legs
+      let nextHarmony = clamp01(town.harmony - 0.14 - (if legShipYr > 10.0 then 0.05 else 0.02));
+      let nextBreaking = clamp01(town.breakingShare + 0.16);
+      let defInc = 1;
+      let rogueInc = if nextBreaking >= 0.22 || legIdx >= 1 then 1 else 0;
+      let sabInc = if legIdx >= 2 && uEsc < 0.78 then 1 else 0;
+      let murderNow = legIdx >= 2 && town.linguistIntact && (nextBreaking >= 0.35 || uEsc < 0.85);
+      let murderInc = if murderNow then 1 else if legIdx >= 3 && uEsc < 0.45 then 1 else 0;
+      let mutinyNow = legIdx >= 4 && nextHarmony <= 0.24 && (not town.linguistIntact || nextBreaking >= 0.65);
+      let popDrop = 28 + sabInc * 35 + murderInc * 12;
+      let nextPop = if town.population - popDrop < 620 then 620 else town.population - popDrop;
+      let nextTown: TownPublicState = {
+        town |
+        population: nextPop,
+        harmony: nextHarmony,
+        breakingShare: nextBreaking,
+        linguistIntact: if murderNow then false else town.linguistIntact,
+        inEarthBeam: inBeamNow
+      };
+      (nextTown, defInc, rogueInc, sabInc, murderInc, mutinyNow)
+    }
+  }
+}
+
+pure func runCampaignLoop(
+  worlds: [CampaignWorld],
+  maxLegs: int,
+  acc: SimAcc
+) -> SimAcc =
+  if acc.mutiny || acc.view.legIndex >= maxLegs then acc
+  else {
+    -- Step 1: Quick 1-hr SI scan + Policy dwell choice (D-68 observable only).
+    let quickCues = collectVisibleCues(acc.view.pos, acc.view.earthYears, DwellQuick1Hr, worlds);
+    let dwell = chooseSurveyDwell(acc.view, quickCues);
+    let cues = match dwell {
+      DwellQuick1Hr => quickCues,
+      DwellDeep30d => collectVisibleCues(acc.view.pos, acc.view.earthYears, DwellDeep30d, worlds)
+    };
+    let dwellShip = match dwell { DwellQuick1Hr => 0.000114, DwellDeep30d => 0.0821 };
+    let dwellFuel = match dwell { DwellQuick1Hr => 0.0, DwellDeep30d => 0.020 };
+    let viewAfterDwell: InnerOuterView = {
+      acc.view |
+      shipYears: acc.view.shipYears + dwellShip,
+      earthYears: acc.view.earthYears + dwellShip,
+      fuelMargin: maxf(0.0, acc.view.fuelMargin - dwellFuel)
+    };
+
+    -- Step 2: Captain policy selects destination & burn profile strictly from visible cues.
+    match decideNextLeg(viewAfterDwell, cues, acc.visited) {
+      EndCampaign => {
+        acc |
+        view: viewAfterDwell,
+        dwellQuick: acc.dwellQuick + if dwell == DwellQuick1Hr then 1 else 0,
+        dwellDeep: acc.dwellDeep + if dwell == DwellDeep30d then 1 else 0
+      },
+      CommitLeg(cue, burnOpt) => {
+        let plan = burnOpt.plan;
+        let newShipYr = viewAfterDwell.shipYears + plan.trip.shipTime;
+        let newEarthYr = viewAfterDwell.earthYears + plan.trip.galaxyTime;
+        let omb = oneMinusBeta(plan.phiPeak);
+        let badPhys =
+          plan.trip.peakGamma < 1.0 ||
+          omb <= 0.0 ||
+          plan.trip.galaxyTime < plan.trip.shipTime ||
+          newEarthYr > viewAfterDwell.earthBudgetYr + 0.001;
+        let violInc = if badPhys then 1 else 0;
+
+        -- Step 3: Earth-link beam tracking & inbound Earth R&D packets (OQ2 / RS-26).
+        let legId = viewAfterDwell.legIndex + 1;
+        let nextLink = sendPlan(acc.link, legId, cue.worldId, viewAfterDwell.pos, cue.pos, viewAfterDwell.earthYears, viewAfterDwell.shipYears, plan.trip.galaxyTime);
+        let inBeamNow = earthLinkInBeam(nextLink, newEarthYr, cue.pos, None);
+        let inboundStep = receiveFromEarthLink(nextLink, newEarthYr, cue.pos, None, acc.net.earth);
+        let netAfterEarthIn: GalacticNetwork = {
+          acc.net |
+          earth: inboundStep.nextEarth,
+          totalExternalMassKg: acc.net.totalExternalMassKg + inboundStep.externalMassKg
+        };
+        let newEarthBps = length(filter(\p. p.blueprintId != "", inboundStep.packets));
+
+        -- Step 4: Step Town Governance & 4-Tier Unauthorized Escalation Ladder.
+        let townStep = stepTownLeg(acc.net.seed, legId, viewAfterDwell.town, plan.trip.shipTime, plan.trip.galaxyTime, inBeamNow);
+        let nextTown0 = match townStep { (t, _, _, _, _, _) => t };
+        let defInc = match townStep { (_, d, _, _, _, _) => d };
+        let rogueBaseInc = match townStep { (_, _, r, _, _, _) => r };
+        let sabInc = match townStep { (_, _, _, s, _, _) => s };
+        let murInc = match townStep { (_, _, _, _, m, _) => m };
+        let mutinyNow = match townStep { (_, _, _, _, _, mu) => mu };
+
+        -- Step 5: Resolve Orbital Arrival against hidden world state (D-68: NEVER fed back to Section 1!).
+        let arrivalState = match findCampaignWorld(cue.worldId, worlds) {
+          None => Sterile,
+          Some(w) => stateAt(w.history, newEarthYr)
+        };
+        let legSeed = acc.net.seed;
+        let solLegit = curriculumSolLegitimacy(nextTown0.curriculum, nextTown0.harmony);
+
+        -- Advance galactic network up to arrival galaxy year before resolving orbital contact.
+        let netAtArr = advanceGalacticNetwork(netAfterEarthIn, newEarthYr);
+
+        let contactOutcome = match arrivalState {
+          Microbial => {
+            let bio = studyBiosphere(legSeed, cue.worldId, Microbial, curriculumEcologyBonus(nextTown0.curriculum), 60.0);
+            let n1 = queueSolBeamInNetwork(netAtArr, SolBiosphereSecondGenesis, cue.pos, newEarthYr, solLegit, false);
+            let n2 = if rogueBaseInc > 0 then queueSolBeamInNetwork(n1, SolRogueDespairLeak, cue.pos, newEarthYr + 1.0, 0.4, true) else n1;
+            (n2, if bio.blueprintId != "" then 1 else 0, 1, 0, 0, 0, 0.0, 0, rogueBaseInc)
+          },
+          Complex => {
+            let bio = studyBiosphere(legSeed, cue.worldId, Complex, curriculumEcologyBonus(nextTown0.curriculum), 75.0);
+            let n1 = queueSolBeamInNetwork(netAtArr, SolBiosphereSecondGenesis, cue.pos, newEarthYr, solLegit, false);
+            let n2 = if rogueBaseInc > 0 then queueSolBeamInNetwork(n1, SolRogueDespairLeak, cue.pos, newEarthYr + 1.0, 0.4, true) else n1;
+            (n2, if bio.blueprintId != "" then 1 else 0, 1, 0, 0, 0, 0.0, 0, rogueBaseInc)
+          },
+          PreTech => {
+            -- Fractured ship suffers a rogue unauthorized manifesto leak into PreTech skies!
+            let isRogueLeak = nextTown0.governance == GovFracturedAuthoritarian && rogueBaseInc > 0;
+            let action = if isRogueLeak then RogueManifestoLeak else decidePreTechStance(nextTown0);
+            let _visit = resolvePreTechVisit(cue.worldId, action);
+            let n1 = registerPreTechEncounter(netAtArr, cue.worldId, cue.pos, newEarthYr, action, nextTown0.harmony);
+            let n2 =
+              if isRogueLeak then queueSolBeamInNetwork(n1, SolRogueDespairLeak, cue.pos, newEarthYr + 1.0, 0.4, true)
+              else queueSolBeamInNetwork(n1, SolHabitableMapsAndDrives, cue.pos, newEarthYr, solLegit, false);
+            (n2, 0, 0, 1, 0, 0, 0.0, 0, if isRogueLeak then rogueBaseInc + 1 else rogueBaseInc)
+          },
+          Technological => {
+            let prof = seedAlienValueProfile(legSeed, cue.worldId);
+            let dec0 = initialDecoding(cue.worldId, nextTown0.linguistIntact);
+            let lingMult = curriculumLinguistMult(nextTown0.curriculum, nextTown0.linguistIntact);
+            let dec = advanceDecoding(lingMult, nextTown0.computeSlots, 75.0, dec0);
+            let obsVals = observeAlienValues(prof, dec.translationConfidence);
+            let neighborOpt = pickNeighborCue(cue.worldId, cues);
+            let policyChoice = decideObservedContactPayload(nextTown0, obsVals, neighborOpt);
+            let plannedPayload = match policyChoice { (pl, _) => pl };
+            let plannedVoice = match policyChoice { (_, v) => v };
+
+            -- On a fractured ship, dissident cohorts hijack the antenna to leak coordinates/drives!
+            let rogueHijack = nextTown0.governance == GovFracturedAuthoritarian && (rogueBaseInc > 0 || not nextTown0.linguistIntact);
+            let finalVoice: SpeakerVoice =
+              if rogueHijack then { speakerTone: "panic", isHedged: true, isUnauthorizedRogue: true }
+              else plannedVoice;
+            let finalPayload =
+              if rogueHijack then PayEarthDoomWarning
+              else plannedPayload;
+            let reply = appraiseAndReply(legSeed, cue.worldId, cue.pos, cue.pos, newEarthYr, prof, dec.translationConfidence, finalPayload, finalVoice, nextTown0.harmony);
+            let n1 = registerTechContact(netAtArr, cue.worldId, cue.pos, newEarthYr, prof, reply, nextTown0.harmony);
+            let n2 = match neighborOpt {
+              Some((nid, npos)) =>
+                if rogueHijack then
+                  seedStarMapIntroduction(n1, cue.worldId, cue.pos, nid, npos, newEarthYr, false, true)
+                else if reply.outcome == OutcomeTrustAlliance || reply.outcome == OutcomeMeasuredExchange then
+                  seedStarMapIntroduction(n1, cue.worldId, cue.pos, nid, npos, newEarthYr, false, false)
+                else n1,
+              None => n1
+            };
+            let n3 =
+              if rogueHijack then queueSolBeamInNetwork(n2, SolRogueDespairLeak, cue.pos, newEarthYr + 1.0, 0.4, true)
+              else if reply.outcome == OutcomeTrustAlliance then queueSolBeamInNetwork(n2, SolAlienGrScience, cue.pos, newEarthYr, solLegit, false)
+              else queueSolBeamInNetwork(n2, SolHabitableMapsAndDrives, cue.pos, newEarthYr, solLegit, false);
+            (n3, if reply.unlockedBlueprintId != "" then 1 else 0, 0, 0, 1, 0, dec.translationConfidence, 1, if rogueHijack then rogueBaseInc + 1 else rogueBaseInc)
+          },
+          Transcended => {
+            let prof = seedAlienValueProfile(legSeed, cue.worldId);
+            let dec = advanceDecoding(curriculumLinguistMult(nextTown0.curriculum, nextTown0.linguistIntact), nextTown0.computeSlots, 75.0, initialDecoding(cue.worldId, nextTown0.linguistIntact));
+            let rogueHijack = nextTown0.governance == GovFracturedAuthoritarian && rogueBaseInc > 0;
+            let voice: SpeakerVoice = if rogueHijack then { speakerTone: "zealot", isHedged: true, isUnauthorizedRogue: true } else { speakerTone: "scholarly", isHedged: false, isUnauthorizedRogue: false };
+            let reply = appraiseAndReply(legSeed, cue.worldId, cue.pos, cue.pos, newEarthYr, prof, dec.translationConfidence, PayAskEarthRelayFavour, voice, nextTown0.harmony);
+            let n1 = registerTechContact(netAtArr, cue.worldId, cue.pos, newEarthYr, prof, reply, nextTown0.harmony);
+            let n2 =
+              if rogueHijack then queueSolBeamInNetwork(n1, SolRogueDespairLeak, cue.pos, newEarthYr + 1.0, 0.4, true)
+              else queueSolBeamInNetwork(n1, SolMegastructurePhysics, cue.pos, newEarthYr, solLegit, false);
+            (n2, if reply.unlockedBlueprintId != "" then 1 else 0, 0, 0, 1, 0, dec.translationConfidence, 1, if rogueHijack then rogueBaseInc + 1 else rogueBaseInc)
+          },
+          Remnant => {
+            let ex = excavateRemnant(legSeed, cue.worldId, Remnant, nextTown0.computeSlots, curriculumLinguistMult(nextTown0.curriculum, nextTown0.linguistIntact), 50.0);
+            let n1 =
+              if nextTown0.governance == GovFracturedAuthoritarian then queueSolBeamInNetwork(netAtArr, SolRogueDespairLeak, cue.pos, newEarthYr, 0.4, true)
+              else queueSolBeamInNetwork(netAtArr, SolRemnantDoomPairedHope, cue.pos, newEarthYr, solLegit, false);
+            (n1, if ex.salvageBlueprintId != "" then 1 else 0, 0, 0, 0, 1, 0.0, 0, rogueBaseInc)
+          },
+          Ecocide => {
+            let ex = excavateRemnant(legSeed, cue.worldId, Ecocide, nextTown0.computeSlots, curriculumLinguistMult(nextTown0.curriculum, nextTown0.linguistIntact), 50.0);
+            let n1 =
+              if nextTown0.governance == GovFracturedAuthoritarian then queueSolBeamInNetwork(netAtArr, SolRogueDespairLeak, cue.pos, newEarthYr, 0.35, true)
+              else queueSolBeamInNetwork(netAtArr, SolRemnantDoomPairedHope, cue.pos, newEarthYr, solLegit, false);
+            (n1, if ex.salvageBlueprintId != "" then 1 else 0, 0, 0, 0, 1, 0.0, 0, rogueBaseInc)
+          },
+          Sterile => {
+            -- Even a sterile stopover on a fractured ship can leak panicked transmissions to Sol.
+            let n1 =
+              if nextTown0.governance == GovFracturedAuthoritarian && rogueBaseInc > 0 then
+                queueSolBeamInNetwork(netAtArr, SolRogueDespairLeak, cue.pos, newEarthYr, 0.4, true)
+              else
+                queueSolBeamInNetwork(netAtArr, SolHabitableMapsAndDrives, cue.pos, newEarthYr, solLegit * 0.55, false);
+            (n1, 0, 0, 0, 0, 0, 0.0, 0, rogueBaseInc)
+          }
+        };
+
+        let netAfterContact = match contactOutcome { (n, _, _, _, _, _, _, _, _) => n };
+        let bpGain = newEarthBps + match contactOutcome { (_, b, _, _, _, _, _, _, _) => b };
+        let bioInc = match contactOutcome { (_, _, bi, _, _, _, _, _, _) => bi };
+        let ptInc = match contactOutcome { (_, _, _, pt, _, _, _, _, _) => pt };
+        let techInc = match contactOutcome { (_, _, _, _, tc, _, _, _, _) => tc };
+        let remInc = match contactOutcome { (_, _, _, _, _, rm, _, _, _) => rm };
+        let confAdd = match contactOutcome { (_, _, _, _, _, _, cf, _, _) => cf };
+        let confCnt = match contactOutcome { (_, _, _, _, _, _, _, cc, _) => cc };
+        let roguesTotalInc = match contactOutcome { (_, _, _, _, _, _, _, _, rg) => rg };
+
+        -- If Tier 4 Mutiny occurred, the mutineer regime blasts panic & coordinates across the sector!
+        let netAfterMutiny =
+          if mutinyNow then {
+            let nM1 = queueSolBeamInNetwork(netAfterContact, SolRogueDespairLeak, cue.pos, newEarthYr + 5.0, 0.2, true);
+            match pickNeighborCue(cue.worldId, cues) {
+              Some((nid, npos)) => seedStarMapIntroduction(nM1, cue.worldId, cue.pos, nid, npos, newEarthYr + 10.0, false, true),
+              None => nM1
+            }
+          } else netAfterContact;
+
+        let nextBpsTotal = acc.blueprints + bpGain;
+        let nextComputeSlots = if nextBpsTotal >= 4 then 4 else if nextBpsTotal >= 2 then 3 else nextTown0.computeSlots;
+        let nextTown: TownPublicState = { nextTown0 | computeSlots: nextComputeSlots, blueprintsCount: nextBpsTotal };
+        let nextFuel = minf(1.0, maxf(0.0, viewAfterDwell.fuelMargin - burnOpt.fuelCost + 0.055));
+        let nextView: InnerOuterView = {
+          viewAfterDwell |
+          pos: cue.pos,
+          earthYears: newEarthYr,
+          shipYears: newShipYr,
+          fuelMargin: nextFuel,
+          legIndex: legId,
+          town: nextTown
+        };
+        let nextAcc: SimAcc = {
+          view: nextView,
+          link: nextLink,
+          net: netAfterMutiny,
+          visited: cue.worldId :: acc.visited,
+          maxRadiusLy: maxf(acc.maxRadiusLy, cue.distFromSolLy),
+          defiance: acc.defiance + defInc,
+          rogues: acc.rogues + roguesTotalInc,
+          sabotages: acc.sabotages + sabInc,
+          murders: acc.murders + murInc,
+          mutiny: mutinyNow,
+          earthPkts: acc.earthPkts + length(inboundStep.packets),
+          blueprints: nextBpsTotal,
+          bioCount: acc.bioCount + bioInc,
+          preTechCount: acc.preTechCount + ptInc,
+          techCount: acc.techCount + techInc,
+          remCount: acc.remCount + remInc,
+          confSum: acc.confSum + confAdd,
+          confSamples: acc.confSamples + confCnt,
+          burnCon: acc.burnCon + if burnOpt.profile == BurnConserve then 1 else 0,
+          burnStd: acc.burnStd + if burnOpt.profile == BurnStandard1g then 1 else 0,
+          burnPush: acc.burnPush + if burnOpt.profile == BurnRelativisticPush then 1 else 0,
+          dwellQuick: acc.dwellQuick + if dwell == DwellQuick1Hr then 1 else 0,
+          dwellDeep: acc.dwellDeep + if dwell == DwellDeep30d then 1 else 0,
+          physViol: acc.physViol + violInc
+        };
+        runCampaignLoop(worlds, maxLegs, nextAcc)
+      }
+    }
+  }
+
+-- Run one full 3,000 ly / 100,000 Earth-yr Inner-Shapes-Outer campaign + Year 1,000,000
+-- galactic network epilogue settling (`advanceGalacticNetwork` to `earthYears + 6000.0`).
+export pure func runInnerOuterCampaign(
+  u: SelectedUniverse,
+  curriculum: TownCurriculum,
+  governance: GovernanceStance
+) -> InnerOuterResult {
+  let worlds = generateCampaignField(u);
+  let initSlots = if curriculum == CurrRelativisticSpireScience then 3 else 2;
+  let initHarmony = match governance { GovPeacefulCivic => 0.84, GovFracturedAuthoritarian => 0.56 };
+  let initTown: TownPublicState = {
+    curriculum: curriculum,
+    governance: governance,
+    population: 1000,
+    harmony: initHarmony,
+    breakingShare: match governance { GovPeacefulCivic => 0.02, GovFracturedAuthoritarian => 0.14 },
+    linguistIntact: true,
+    computeSlots: initSlots,
+    blueprintsCount: 0,
+    inEarthBeam: true
+  };
+  let initView: InnerOuterView = {
+    pos: { x: 0.0, y: 0.0, z: 0.0 },
+    earthYears: 0.0,
+    shipYears: 0.0,
+    earthBudgetYr: u.earthBudgetYr,
+    maxShipYears: 120.0,
+    fuelMargin: 1.0,
+    legIndex: 0,
+    town: initTown,
+    publicUniverse: publicUniverseView(u)
+  };
+  let acc0: SimAcc = {
+    view: initView,
+    link: emptyLink(),
+    net: emptyGalacticNetwork(u.seed),
+    visited: [],
+    maxRadiusLy: 0.0,
+    defiance: 0,
+    rogues: 0,
+    sabotages: 0,
+    murders: 0,
+    mutiny: false,
+    earthPkts: 0,
+    blueprints: 0,
+    bioCount: 0,
+    preTechCount: 0,
+    techCount: 0,
+    remCount: 0,
+    confSum: 0.0,
+    confSamples: 0,
+    burnCon: 0,
+    burnStd: 0,
+    burnPush: 0,
+    dwellQuick: 0,
+    dwellDeep: 0,
+    physViol: 0
+  };
+  let done = runCampaignLoop(worlds, 7, acc0);
+  -- Settle light-cone deliveries, PreTech evolutions (+500..5,000 yr), and InterCiv links in epilogue!
+  let epilogueYr = done.view.earthYears + 6000.0;
+  let finalNet = advanceGalacticNetwork(done.net, epilogueYr);
+  let meanConf = if done.confSamples > 0 then done.confSum / intToFloat(done.confSamples) else 0.0;
+  {
+    seed: u.seed,
+    modeTag: u.modeTag,
+    curriculum: curriculum,
+    governance: governance,
+    legsCompleted: done.view.legIndex,
+    maxRadiusFromSolLy: done.maxRadiusLy,
+    earthYearsElapsed: done.view.earthYears,
+    shipYearsElapsed: done.view.shipYears,
+    finalPopulation: done.view.town.population,
+    finalHarmony: done.view.town.harmony,
+    meanTranslationConfidence: meanConf,
+    linguistSurvived: done.view.town.linguistIntact,
+    defianceEvents: done.defiance,
+    rogueBroadcasts: done.rogues,
+    sabotageEvents: done.sabotages,
+    politicalMurders: done.murders,
+    mutinyCoupOccurred: done.mutiny,
+    earthPacketsReceived: done.earthPkts,
+    blueprintsUnlocked: done.blueprints,
+    biospheresStudied: done.bioCount,
+    preTechVisits: done.preTechCount,
+    techContacts: done.techCount,
+    remnantsExcavated: done.remCount,
+    leagueCount: finalNet.leagueCount,
+    relayBeamsSentToSol: finalNet.relayBeamsSentToSol,
+    preTechRenaissances: finalNet.preTechRenaissances,
+    preTechSchisms: finalNet.preTechSchisms,
+    warsTriggered: finalNet.warsTriggered,
+    inducedEcocides: finalNet.inducedEcocides,
+    hostileExpansions: finalNet.hostileExpansions,
+    earthSalvationReadiness: earthSalvationReadiness(finalNet.earth),
+    earthCohesion: finalNet.earth.earthCohesion,
+    burnConserveCount: done.burnCon,
+    burnStandardCount: done.burnStd,
+    burnPushCount: done.burnPush,
+    dwellQuickCount: done.dwellQuick,
+    dwellDeepCount: done.dwellDeep,
+    totalExternalMassKg: finalNet.totalExternalMassKg,
+    physicsViolations: done.physViol,
+    softLock: done.view.legIndex == 0
+  }
+}
+
+-- Paired-seed peace-dividend comparison on one identical universe & curriculum.
+export type PairedPeaceDividend = {
+  seed: int,
+  modeTag: string,
+  curriculum: TownCurriculum,
+  peaceful: InnerOuterResult,
+  fractured: InnerOuterResult,
+  earthReadinessDelta: float,
+  earthCohesionDelta: float,
+  leagueDelta: int,
+  warEcocideDelta: int,
+  confidenceDelta: float
+} deriving (Eq)
+
+export pure func runPairedSeed(u: SelectedUniverse, c: TownCurriculum) -> PairedPeaceDividend {
+  let p = runInnerOuterCampaign(u, c, GovPeacefulCivic);
+  let f = runInnerOuterCampaign(u, c, GovFracturedAuthoritarian);
+  {
+    seed: u.seed,
+    modeTag: u.modeTag,
+    curriculum: c,
+    peaceful: p,
+    fractured: f,
+    earthReadinessDelta: p.earthSalvationReadiness - f.earthSalvationReadiness,
+    earthCohesionDelta: p.earthCohesion - f.earthCohesion,
+    leagueDelta: p.leagueCount - f.leagueCount,
+    warEcocideDelta: (f.warsTriggered + f.inducedEcocides + f.hostileExpansions) - (p.warsTriggered + p.inducedEcocides + p.hostileExpansions),
+    confidenceDelta: p.meanTranslationConfidence - f.meanTranslationConfidence
+  }
+}

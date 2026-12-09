@@ -1,0 +1,1173 @@
+module stapledons/sim/contact_network
+
+-- Wave 8 Slice 2 (R3-INNER-OUTER-PLAY IO2 · Track K):
+-- Pure, --strict-bytecode clean Orbital Contact Ladder, Two-Way Earth R&D Beam (OQ2),
+-- and Inter-Civilization Galactic Network Perturbation Engine.
+--
+-- Standing Canon & Firewalls:
+--   - D-11 (Material Firewall): ONLY light crosses the Higgs bubble wall. Every
+--     Earth packet, biosphere study, alien exchange, remnant excavation, and Sol
+--     transmission transfers strictly 0.0 kg of external mass.
+--   - D-68 (Information Firewall): `contactViewJson` never exposes undecoded true
+--     alien value profiles when translationConfidence < 65%, never exposes raw
+--     PlanetState truth labels, and never exposes future network resolutions whose
+--     light has not yet arrived at the ship.
+--   - RS-26 / OQ2 (Two-Way Earth Beam): inbound Earth R&D packets arrive every
+--     250.0 Earth-years ONLY while `earth_link.inBeam == true`; outbound beams
+--     arrive at Sol at `tArriveSol = tGalaxy + norm(shipPos)`.
+
+import ./earth_link (Link, LinkLeg, inBeam as earthInBeam)
+import ./data/offers (offerRow)
+import ./rng (idHash, keyed, unit53)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import pkg/sunholo/observe/lightcone (seenAt)
+import pkg/sunholo/worlds/history (
+  PlanetState, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide
+)
+import std/json (Json, encode, jo, kv, js, jnum, jint, jb, ja)
+import std/list (map, filter, foldl, length, nthOr, any, range)
+import std/math (floor, floatToInt, intToFloat)
+import std/option (Option, Some, None)
+import std/string (concat, toLower, contains)
+
+-- ============================================================
+-- Shared Pure Math & RNG Helpers
+-- ============================================================
+
+pure func clamp01(x: float) -> float =
+  if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+pure func clampRange(x: float, lo: float, hi: float) -> float =
+  if x < lo then lo else if x > hi then hi else x
+
+pure func maxf(a: float, b: float) -> float = if a > b then a else b
+pure func minf(a: float, b: float) -> float = if a < b then a else b
+
+pure func distVec(a: Vec3, b: Vec3) -> float = norm(sub(b, a))
+
+pure func contactDomain() -> int = 1263487316 -- "KNET"
+
+pure func seededU(seed: int, idStr: string, slot: int) -> float =
+  unit53(keyed(seed, contactDomain(), idHash(idStr), slot))
+
+-- ============================================================
+-- 1. Two-Way Earth R&D Beam & Salvation State (OQ2, RS-26)
+-- ============================================================
+
+export pure func earthPacketCadenceYr() -> float = 250.0
+
+export type EarthSalvationState = {
+  stellarEngine: float,
+  blackHoleCounter: float,
+  diasporaArks: float,
+  sargassoShelter: float,
+  earthCohesion: float,
+  lastPacketEpochYr: float
+} deriving (Eq)
+
+export pure func initialEarthSalvation() -> EarthSalvationState = {
+  stellarEngine: 0.12,
+  blackHoleCounter: 0.08,
+  diasporaArks: 0.15,
+  sargassoShelter: 0.18,
+  earthCohesion: 0.72,
+  lastPacketEpochYr: 0.0
+}
+
+export type EarthBeamPacket = {
+  packetIndex: int,
+  epochYr: float,
+  blueprintId: string,
+  ethosNote: string,
+  externalMassKg: float
+} deriving (Eq)
+
+export pure func earthBlueprintOrder() -> [string] = [
+  "bp_fabrication_recycler",
+  "bp_lincos_correlator",
+  "bp_closed_cycle_radiators",
+  "bp_phased_array_1km2",
+  "bp_quantum_lattice_slot3"
+]
+
+pure func earthPacketBlueprint(idx: int) -> string =
+  if idx >= 1 && idx <= 5 then nthOr(earthBlueprintOrder(), idx - 1, "")
+  else ""
+
+pure func earthPacketEthos(idx: int) -> string =
+  if idx == 1 then "Sol Century III: orbital recycling treaties keep the inner belt fed while the first arks wait for word."
+  else if idx == 2 then "Sol Century V: mathematicians publish a general Lincos correlator built for noisy interstellar carriers."
+  else if idx == 3 then "Sol Century VIII: closed-cycle radiator guilds standardise low-loss thermal loops across the lunar domes."
+  else if idx == 4 then "Sol Millennium I: the outer-system baseline links a kilometre-scale virtual radio array."
+  else if idx == 5 then "Sol Century XIII: quantum-lattice archival cores enter service so centuries of civic memory stay whole."
+  else "Sol Deep Epoch: relay historians archive another quarter-millennium of civic debates and stellar cartography."
+
+pure func buildEarthPacket(idx: int) -> EarthBeamPacket = {
+  packetIndex: idx,
+  epochYr: intToFloat(idx) * earthPacketCadenceYr(),
+  blueprintId: earthPacketBlueprint(idx),
+  ethosNote: earthPacketEthos(idx),
+  externalMassKg: 0.0
+}
+
+-- Inbound Earth R&D Beam (`OQ2`):
+-- Every 250.0 Earth-years of received light (`newestLightT`) while `inBeam == true`
+-- yields a deterministic Earth R&D blueprint unlock + historical ethos note.
+-- When `inBeam == false` (off-axis triangleExcess / linkWindow), yields `[]`!
+export pure func receiveEarthBeamPackets(
+  inBeam: bool,
+  newestLightT: float,
+  lastPacketEpochYr: float
+) -> [EarthBeamPacket] =
+  if not inBeam || newestLightT <= 0.0 then []
+  else {
+    let prevStep = if lastPacketEpochYr < 0.0 then 0 else floatToInt(floor(lastPacketEpochYr / earthPacketCadenceYr()));
+    let nextStep = floatToInt(floor(newestLightT / earthPacketCadenceYr()));
+    if nextStep <= prevStep then []
+    else {
+      -- Cap single-step burst to 64 packets for constant-time determinism on huge jumps.
+      let cappedNext = if nextStep - prevStep > 64 then prevStep + 64 else nextStep;
+      map(buildEarthPacket, range(prevStep + 1, cappedNext + 1))
+    }
+  }
+
+export type InboundEarthStep = {
+  nextEarth: EarthSalvationState,
+  packets: [EarthBeamPacket],
+  externalMassKg: float
+} deriving (Eq)
+
+export pure func advanceEarthBeamInbound(
+  earth: EarthSalvationState,
+  inBeam: bool,
+  newestLightT: float
+) -> InboundEarthStep {
+  let pkts = receiveEarthBeamPackets(inBeam, newestLightT, earth.lastPacketEpochYr);
+  let nextEpoch =
+    if length(pkts) > 0 then
+      foldl(\acc p. if p.epochYr > acc then p.epochYr else acc, earth.lastPacketEpochYr, pkts)
+    else earth.lastPacketEpochYr;
+  {
+    nextEarth: { earth | lastPacketEpochYr: nextEpoch },
+    packets: pkts,
+    externalMassKg: 0.0
+  }
+}
+
+-- Convenience bridge directly taking `sim/earth_link.Link` geometry (`RS-26..37`).
+export pure func receiveFromEarthLink(
+  link: Link,
+  tGalaxy: float,
+  shipPos: Vec3,
+  leg: Option[LinkLeg],
+  earth: EarthSalvationState
+) -> InboundEarthStep {
+  let here = earthInBeam(link, tGalaxy, shipPos, leg);
+  let newestLightT = seenAt(tGalaxy, shipPos, { x: 0.0, y: 0.0, z: 0.0 });
+  advanceEarthBeamInbound(earth, here, newestLightT)
+}
+
+-- Outbound Sol Transmissions (`D-11` / `RS-26`):
+export type SolFindingKind =
+    SolAlienGrScience
+  | SolMegastructurePhysics
+  | SolBiosphereSecondGenesis
+  | SolHabitableMapsAndDrives
+  | SolRemnantDoomPairedHope
+  | SolRogueDespairLeak
+  deriving (Eq)
+
+export type SolTransmission = {
+  txId: int,
+  kind: SolFindingKind,
+  fromPos: Vec3,
+  sentGalaxyYr: float,
+  tArriveSol: float,
+  legitimacy: float,
+  isUnauthorizedRogue: bool,
+  externalMassKg: float
+} deriving (Eq)
+
+-- Queues a light-speed transmission from `shipPos` at `tGalaxy`, arriving at Sol
+-- strictly at `tArriveSol = tGalaxy + norm(shipPos)` (c = 1 ly/yr, Sol at origin).
+export pure func beamToSol(
+  txId: int,
+  kind: SolFindingKind,
+  shipPos: Vec3,
+  tGalaxy: float,
+  legitimacy: float,
+  isUnauthorizedRogue: bool
+) -> SolTransmission = {
+  txId: txId,
+  kind: kind,
+  fromPos: shipPos,
+  sentGalaxyYr: tGalaxy,
+  tArriveSol: tGalaxy + norm(shipPos),
+  legitimacy: clampRange(legitimacy, 0.1, 1.5),
+  isUnauthorizedRogue: isUnauthorizedRogue,
+  externalMassKg: 0.0
+}
+
+pure func applySolTransmission(earth: EarthSalvationState, tx: SolTransmission) -> EarthSalvationState {
+  let leg = tx.legitimacy;
+  let cohScale = 0.35 + 0.65 * earth.earthCohesion;
+  if tx.isUnauthorizedRogue || tx.kind == SolRogueDespairLeak then {
+    -- Rogue despair/murder-crisis leaks erode Earth's political cohesion & stall megaprojects.
+    let nextCoh = clamp01(earth.earthCohesion - 0.14);
+    {
+      earth |
+      earthCohesion: nextCoh,
+      stellarEngine: clamp01(earth.stellarEngine - 0.025),
+      diasporaArks: clamp01(earth.diasporaArks - 0.02)
+    }
+  } else match tx.kind {
+    SolAlienGrScience => {
+      earth |
+      stellarEngine: clamp01(earth.stellarEngine + 0.13 * leg * cohScale),
+      blackHoleCounter: clamp01(earth.blackHoleCounter + 0.15 * leg * cohScale),
+      earthCohesion: clamp01(earth.earthCohesion + 0.03 * leg)
+    },
+    SolMegastructurePhysics => {
+      earth |
+      stellarEngine: clamp01(earth.stellarEngine + 0.16 * leg * cohScale),
+      blackHoleCounter: clamp01(earth.blackHoleCounter + 0.11 * leg * cohScale),
+      earthCohesion: clamp01(earth.earthCohesion + 0.025 * leg)
+    },
+    SolBiosphereSecondGenesis => {
+      earth |
+      sargassoShelter: clamp01(earth.sargassoShelter + 0.14 * leg * cohScale),
+      earthCohesion: clamp01(earth.earthCohesion + 0.03 * leg)
+    },
+    SolHabitableMapsAndDrives => {
+      earth |
+      diasporaArks: clamp01(earth.diasporaArks + 0.16 * leg * cohScale),
+      earthCohesion: clamp01(earth.earthCohesion + 0.02 * leg)
+    },
+    SolRemnantDoomPairedHope => {
+      earth |
+      stellarEngine: clamp01(earth.stellarEngine + 0.05 * leg * cohScale),
+      sargassoShelter: clamp01(earth.sargassoShelter + 0.05 * leg * cohScale),
+      earthCohesion: clamp01(earth.earthCohesion + if leg >= 0.85 then 0.01 else (0.0 - 0.04))
+    },
+    SolRogueDespairLeak => {
+      earth |
+      earthCohesion: clamp01(earth.earthCohesion - 0.14)
+    }
+  }
+}
+
+export pure func deliverSolTransmissions(
+  earth: EarthSalvationState,
+  tGalaxy: float,
+  queue: [SolTransmission]
+) -> (EarthSalvationState, [SolTransmission]) {
+  let arrived = filter(\tx. tx.tArriveSol <= tGalaxy, queue);
+  let pending = filter(\tx. tx.tArriveSol > tGalaxy, queue);
+  let nextEarth = foldl(applySolTransmission, earth, arrived);
+  (nextEarth, pending)
+}
+
+-- Composite salvation readiness in [0, 1], gated by Earth's political cohesion:
+-- even great blueprints cannot save a world torn apart by panic leaks.
+export pure func earthSalvationReadiness(e: EarthSalvationState) -> float {
+  let bestPath = maxf(maxf(e.stellarEngine, e.blackHoleCounter), maxf(e.diasporaArks, e.sargassoShelter));
+  let meanPaths = 0.25 * (e.stellarEngine + e.blackHoleCounter + e.diasporaArks + e.sargassoShelter);
+  clamp01((0.55 * bestPath + 0.45 * meanPaths) * (0.30 + 0.70 * e.earthCohesion))
+}
+
+-- ============================================================
+-- 2. Alien Value Profiles & Orbital Contact Ladder (Track K)
+-- ============================================================
+
+export type AlienValueProfile = {
+  speciesId: string,
+  consensusTempo: float,
+  silenceCourtesy: float,
+  entropyDread: float,
+  expansionDrive: float,
+  archivalReverence: float
+} deriving (Eq)
+
+-- Deterministically seeded non-human value axes per `syn1:` / catalogue world ID.
+export pure func seedAlienValueProfile(seed: int, worldId: string) -> AlienValueProfile = {
+  speciesId: worldId,
+  consensusTempo: 0.05 + 0.90 * seededU(seed, worldId, 1),
+  silenceCourtesy: 0.05 + 0.90 * seededU(seed, worldId, 2),
+  entropyDread: 0.05 + 0.90 * seededU(seed, worldId, 3),
+  expansionDrive: 0.05 + 0.90 * seededU(seed, worldId, 4),
+  archivalReverence: 0.05 + 0.90 * seededU(seed, worldId, 5)
+}
+
+-- ---------- 2a. Living Biospheres (Microbial / Complex) ----------
+
+export type BiosphereStudyOutcome = {
+  worldId: string,
+  blueprintId: string,
+  ideaTag: string,
+  wonderGain: float,
+  gardenEfficiencyGain: float,
+  waterEfficiencyGain: float,
+  externalMassKg: float
+} deriving (Eq)
+
+export pure func biosphereBlueprints() -> [string] = [
+  "bp_red_edge_pigments",
+  "bp_extremophile_membranes",
+  "bp_mycelial_soil"
+]
+
+-- Strict D-11: yields 0.0 kg external mass, unlocks one of the 3 xenobiology
+-- blueprints for Commons XenobiologyTrialBeds, and returns `"second_genesis"` wonder.
+export pure func studyBiosphere(
+  seed: int,
+  worldId: string,
+  state: PlanetState,
+  ecologyBonus: float,
+  days: float
+) -> BiosphereStudyOutcome {
+  let row = offerRow(state);
+  let effDays = clampRange(days, 1.0, 120.0) / 60.0;
+  let u = seededU(seed, worldId, 11);
+  let bp =
+    if state == Microbial then
+      if u < 0.55 then "bp_red_edge_pigments" else "bp_extremophile_membranes"
+    else if state == Complex then
+      if u < 0.34 then "bp_red_edge_pigments"
+      else if u < 0.67 then "bp_extremophile_membranes"
+      else "bp_mycelial_soil"
+    else "";
+  let validBio = state == Microbial || state == Complex;
+  {
+    worldId: worldId,
+    blueprintId: bp,
+    ideaTag: if validBio then "second_genesis" else "sterile_survey",
+    wonderGain: if validBio then clamp01((row.mind + 0.18) * effDays * maxf(0.8, ecologyBonus)) else 0.0,
+    gardenEfficiencyGain: if validBio then row.garden * 0.25 * effDays * maxf(0.8, ecologyBonus) else 0.0,
+    waterEfficiencyGain: if validBio then row.water * 0.20 * effDays * maxf(0.8, ecologyBonus) else 0.0,
+    externalMassKg: 0.0
+  }
+}
+
+-- ---------- 2b. Pre-Technological Minds (PreTech) ----------
+
+export type PreTechAction =
+    WitnessQuietly
+  | RevealSkyPrimer
+  | RogueManifestoLeak
+  deriving (Eq)
+
+export type PreTechEvolution =
+    PreTechUnperturbed
+  | PreTechRenaissance
+  | PreTechWandererCult
+  | PreTechSchismCollapse
+  deriving (Eq)
+
+export type PreTechVisitResult = {
+  worldId: string,
+  action: PreTechAction,
+  townMeaningRestored: float,
+  perturbationSeeded: bool,
+  externalMassKg: float
+} deriving (Eq)
+
+export pure func resolvePreTechVisit(worldId: string, action: PreTechAction) -> PreTechVisitResult =
+  match action {
+    WitnessQuietly => {
+      worldId: worldId,
+      action: WitnessQuietly,
+      townMeaningRestored: 0.24,
+      perturbationSeeded: false,
+      externalMassKg: 0.0
+    },
+    RevealSkyPrimer => {
+      worldId: worldId,
+      action: RevealSkyPrimer,
+      townMeaningRestored: 0.14,
+      perturbationSeeded: true,
+      externalMassKg: 0.0
+    },
+    RogueManifestoLeak => {
+      worldId: worldId,
+      action: RogueManifestoLeak,
+      townMeaningRestored: 0.0,
+      perturbationSeeded: true,
+      externalMassKg: 0.0
+    }
+  }
+
+export pure func evolvePreTech(
+  profile: AlienValueProfile,
+  action: PreTechAction,
+  elapsedGalaxyYr: float,
+  townHarmonyAtContact: float
+) -> PreTechEvolution =
+  if elapsedGalaxyYr < 500.0 then PreTechUnperturbed
+  else match action {
+    WitnessQuietly => PreTechUnperturbed,
+    RogueManifestoLeak =>
+      if profile.expansionDrive > 0.65 && elapsedGalaxyYr < 2000.0 then PreTechWandererCult
+      else PreTechSchismCollapse,
+    RevealSkyPrimer =>
+      if townHarmonyAtContact >= 0.60 && (profile.consensusTempo + profile.archivalReverence) >= 0.85 then
+        PreTechRenaissance
+      else if profile.entropyDread > 0.78 && townHarmonyAtContact < 0.45 then
+        PreTechSchismCollapse
+      else if elapsedGalaxyYr >= 1200.0 && profile.archivalReverence >= 0.45 then
+        PreTechRenaissance
+      else
+        PreTechWandererCult
+  }
+
+-- ---------- 2c. Lincos Primer & Decoding (Technological / Transcended) ----------
+
+export type DecodingState = {
+  worldId: string,
+  translationConfidence: float,
+  daysSpent: float,
+  linguistIntact: bool
+} deriving (Eq)
+
+export pure func initialDecoding(worldId: string, linguistIntact: bool) -> DecodingState = {
+  worldId: worldId,
+  translationConfidence: 8.0,
+  daysSpent: 0.0,
+  linguistIntact: linguistIntact
+}
+
+-- Raises `translationConfidence` in [0.0, 100.0].
+-- If a town's chief linguist was murdered (`not linguistIntact`) or severely
+-- under-educated (`linguistMultiplier <= 0.35`), both decoding rate and ceiling
+-- are degraded below 65% so hidden alien axes remain ambiguous!
+export pure func advanceDecoding(
+  linguistMultiplier: float,
+  computeSlots: int,
+  days: float,
+  current: DecodingState
+) -> DecodingState {
+  let safeDays = maxf(0.0, days);
+  let slots = if computeSlots < 1 then 1 else if computeSlots > 4 then 4 else computeSlots;
+  let effLing =
+    if not current.linguistIntact then minf(maxf(0.05, linguistMultiplier), 0.30)
+    else clampRange(linguistMultiplier, 0.15, 2.5);
+  let cap =
+    if not current.linguistIntact then 54.0
+    else if effLing <= 0.35 then 58.0
+    else minf(98.5, 68.0 + intToFloat(slots) * 6.5 + effLing * 8.0);
+  let gainPerDay = (0.45 + 0.30 * intToFloat(slots)) * effLing;
+  let remaining = maxf(0.0, cap - current.translationConfidence);
+  let rawStep = gainPerDay * safeDays;
+  let delta = remaining * (rawStep / (rawStep + 22.0));
+  let nextConf = clampRange(current.translationConfidence + delta, 0.0, cap);
+  {
+    current |
+    translationConfidence: nextConf,
+    daysSpent: current.daysSpent + safeDays
+  }
+}
+
+export type ValueBound = {
+  low: float,
+  high: float
+} deriving (Eq)
+
+-- D-68 player-facing view of alien value axes: when `confidence < 65.0`,
+-- masks true values behind wide uncertainty intervals (`clearReading == false`).
+export type ObservedAlienValues = {
+  speciesId: string,
+  confidence: float,
+  clearReading: bool,
+  consensusTempo: ValueBound,
+  silenceCourtesy: ValueBound,
+  entropyDread: ValueBound,
+  expansionDrive: ValueBound,
+  archivalReverence: ValueBound
+} deriving (Eq)
+
+pure func boundAxis(trueVal: float, radius: float, bias: float) -> ValueBound {
+  -- Quantize center when uncertain so player cannot invert midpoint to exact hidden float.
+  let center = if radius >= 0.15 then clamp01(trueVal + bias * radius * 0.45) else trueVal;
+  { low: clamp01(center - radius), high: clamp01(center + radius) }
+}
+
+export pure func observeAlienValues(profile: AlienValueProfile, confidence: float) -> ObservedAlienValues {
+  let conf = clampRange(confidence, 0.0, 100.0);
+  let clear = conf >= 65.0;
+  let radius =
+    if clear then maxf(0.02, (100.0 - conf) / 100.0 * 0.18)
+    else maxf(0.22, (100.0 - conf) / 100.0 * 0.55);
+  let b1 = seededU(71, profile.speciesId, 21) * 2.0 - 1.0;
+  let b2 = seededU(71, profile.speciesId, 22) * 2.0 - 1.0;
+  let b3 = seededU(71, profile.speciesId, 23) * 2.0 - 1.0;
+  let b4 = seededU(71, profile.speciesId, 24) * 2.0 - 1.0;
+  let b5 = seededU(71, profile.speciesId, 25) * 2.0 - 1.0;
+  {
+    speciesId: profile.speciesId,
+    confidence: conf,
+    clearReading: clear,
+    consensusTempo: boundAxis(profile.consensusTempo, radius, b1),
+    silenceCourtesy: boundAxis(profile.silenceCourtesy, radius, b2),
+    entropyDread: boundAxis(profile.entropyDread, radius, b3),
+    expansionDrive: boundAxis(profile.expansionDrive, radius, b4),
+    archivalReverence: boundAxis(profile.archivalReverence, radius, b5)
+  }
+}
+
+-- ---------- 2d. Compose, Crew Voice & Alien Appraisal ----------
+
+export type PayloadKind =
+    PayBlueprint
+  | PayStarMap(string, Vec3)
+  | PayPhilosophy(string)
+  | PayEarthDoomWarning
+  | PayAskEarthRelayFavour
+  deriving (Eq)
+
+export type SpeakerVoice = {
+  speakerTone: string,
+  isHedged: bool,
+  isUnauthorizedRogue: bool
+} deriving (Eq)
+
+export type ContactOutcomeKind =
+    OutcomeTrustAlliance
+  | OutcomeMeasuredExchange
+  | OutcomeSuspiciousSilence
+  | OutcomeHostileExpansion
+  | OutcomeInterstellarConflict
+  | OutcomeInducedEcocide
+  deriving (Eq)
+
+export pure func contactOutcomeName(o: ContactOutcomeKind) -> string =
+  match o {
+    OutcomeTrustAlliance => "trust_alliance",
+    OutcomeMeasuredExchange => "measured_exchange",
+    OutcomeSuspiciousSilence => "suspicious_silence",
+    OutcomeHostileExpansion => "hostile_expansion",
+    OutcomeInterstellarConflict => "interstellar_conflict",
+    OutcomeInducedEcocide => "induced_ecocide"
+  }
+
+export type ContactReply = {
+  worldId: string,
+  outcome: ContactOutcomeKind,
+  trustDelta: float,
+  unlockedBlueprintId: string,
+  grantedStarMapTarget: string,
+  earthRelayFavourGranted: bool,
+  philosophyContagion: string,
+  replyArriveGalaxyYr: float,
+  externalMassKg: float
+} deriving (Eq)
+
+export pure func alienBlueprints() -> [string] = [
+  "bp_mir_nuller_10um",
+  "bp_magnetic_dust_deflector",
+  "bp_quantum_lattice_slot4",
+  "bp_spire_harmonic_baffle"
+]
+
+pure func pickAlienBlueprint(seed: int, worldId: string) -> string {
+  let idx = floatToInt(floor(seededU(seed, worldId, 31) * 4.0));
+  nthOr(alienBlueprints(), idx, "bp_mir_nuller_10um")
+}
+
+pure func isDangerousLeakPayload(p: PayloadKind) -> bool =
+  match p {
+    PayBlueprint => true,
+    PayStarMap(_, _) => true,
+    PayEarthDoomWarning => true,
+    PayPhilosophy(tag) => tag == "hostile_challenge" || tag == "zealot_manifesto",
+    PayAskEarthRelayFavour => false
+  }
+
+pure func toneAffinity(profile: AlienValueProfile, tone: string) -> float =
+  if tone == "consensus" || tone == "steward" then 0.25 * profile.consensusTempo + 0.15 * profile.silenceCourtesy
+  else if tone == "scholarly" || tone == "archivist" then 0.28 * profile.archivalReverence + 0.12 * profile.consensusTempo
+  else if tone == "scientific" then 0.20 * profile.archivalReverence + 0.15 * (1.0 - profile.entropyDread)
+  else if tone == "zealot" || tone == "panic" || tone == "hostile" then 0.0 - 0.35
+  else 0.05
+
+-- Evaluates an alien civilization's response to a composed (or rogue) transmission.
+-- In-system reply lag = max(0.0002 yr, 2 * dist); interstellar replies travel at c.
+export pure func appraiseAndReply(
+  seed: int,
+  worldId: string,
+  worldPos: Vec3,
+  shipPos: Vec3,
+  tSendGalaxyYr: float,
+  profile: AlienValueProfile,
+  confidence: float,
+  payload: PayloadKind,
+  voice: SpeakerVoice,
+  townHarmony: float
+) -> ContactReply {
+  let dist = distVec(shipPos, worldPos);
+  let lagYr = if dist < 0.01 then 0.0002 else 2.0 * dist;
+  let replyYr = tSendGalaxyYr + lagYr;
+  let conf = clampRange(confidence, 0.0, 100.0);
+  let harmony = clamp01(townHarmony);
+
+  -- Unauthorized rogue leaks of Earth coordinates / drives / hostile challenges to
+  -- high-expansionDrive or high-entropyDread worlds trigger catastrophic external cascades!
+  if voice.isUnauthorizedRogue then {
+    let dangerous = isDangerousLeakPayload(payload);
+    let outcome =
+      if dangerous && profile.expansionDrive >= 0.55 then
+        if profile.entropyDread >= 0.62 then OutcomeInducedEcocide
+        else if profile.expansionDrive >= 0.72 then OutcomeInterstellarConflict
+        else OutcomeHostileExpansion
+      else if dangerous && profile.entropyDread >= 0.65 then
+        OutcomeInducedEcocide
+      else if profile.expansionDrive >= 0.45 then
+        OutcomeHostileExpansion
+      else
+        OutcomeSuspiciousSilence;
+    {
+      worldId: worldId,
+      outcome: outcome,
+      trustDelta: 0.0 - 0.45,
+      unlockedBlueprintId: "",
+      grantedStarMapTarget: "",
+      earthRelayFavourGranted: false,
+      philosophyContagion: "factional_dread",
+      replyArriveGalaxyYr: replyYr,
+      externalMassKg: 0.0
+    }
+  } else {
+    let hedgePenalty = if voice.isHedged then 0.30 else 0.0;
+    let confFactor = if conf >= 65.0 then 0.35 + 0.25 * ((conf - 65.0) / 35.0) else (conf / 65.0) * 0.22;
+    let aff = toneAffinity(profile, voice.speakerTone);
+    let peaceBonus = 0.25 * harmony;
+    let civReceptivity = 0.45 * profile.consensusTempo + 0.40 * profile.archivalReverence - 0.30 * profile.expansionDrive;
+    let score = confFactor + aff + peaceBonus + civReceptivity - hedgePenalty;
+
+    if conf < 65.0 && profile.expansionDrive >= 0.72 && isDangerousLeakPayload(payload) then {
+      -- Blindly sharing drives/coordinates with a misread expansionist world (linguist dead!).
+      {
+        worldId: worldId,
+        outcome: OutcomeHostileExpansion,
+        trustDelta: 0.0 - 0.30,
+        unlockedBlueprintId: "",
+        grantedStarMapTarget: "",
+        earthRelayFavourGranted: false,
+        philosophyContagion: "expansionist_shock",
+        replyArriveGalaxyYr: replyYr,
+        externalMassKg: 0.0
+      }
+    } else if not voice.isHedged && conf >= 65.0 && harmony >= 0.60 && score >= 0.68 then {
+      let bp = pickAlienBlueprint(seed, worldId);
+      let grantFavour =
+        payload == PayAskEarthRelayFavour ||
+        payload == PayEarthDoomWarning ||
+        profile.archivalReverence >= 0.45 ||
+        profile.consensusTempo >= 0.50;
+      {
+        worldId: worldId,
+        outcome: OutcomeTrustAlliance,
+        trustDelta: 0.32,
+        unlockedBlueprintId: bp,
+        grantedStarMapTarget: concat(["relay:", worldId]),
+        earthRelayFavourGranted: grantFavour,
+        philosophyContagion: if profile.archivalReverence >= 0.60 then "archival_serenity" else "consensus_ethic",
+        replyArriveGalaxyYr: replyYr,
+        externalMassKg: 0.0
+      }
+    } else if not voice.isHedged && score >= 0.42 then {
+      let bp = if conf >= 65.0 then pickAlienBlueprint(seed, worldId) else "";
+      {
+        worldId: worldId,
+        outcome: OutcomeMeasuredExchange,
+        trustDelta: 0.12,
+        unlockedBlueprintId: bp,
+        grantedStarMapTarget: "",
+        earthRelayFavourGranted: false,
+        philosophyContagion: "measured_relativism",
+        replyArriveGalaxyYr: replyYr,
+        externalMassKg: 0.0
+      }
+    } else {
+      {
+        worldId: worldId,
+        outcome: OutcomeSuspiciousSilence,
+        trustDelta: if voice.isHedged then 0.0 - 0.18 else 0.0 - 0.06,
+        unlockedBlueprintId: "",
+        grantedStarMapTarget: "",
+        earthRelayFavourGranted: false,
+        philosophyContagion: "quiet_alienation",
+        replyArriveGalaxyYr: replyYr,
+        externalMassKg: 0.0
+      }
+    }
+  }
+}
+
+-- ---------- 2e. Remnant / Ecocide Archaeological Excavation ----------
+
+export type RemnantExcavation = {
+  worldId: string,
+  salvageBlueprintId: string,
+  ideaTag: string,
+  griefStrain: float,
+  solWarningUseful: bool,
+  externalMassKg: float
+} deriving (Eq)
+
+-- Decodes final beacon loops of a Remnant or Ecocide world.
+-- Yields 0.0 kg external mass (`D-11`), a salvage efficiency blueprint, and
+-- `"light_from_the_dead"` philosophical grief test.
+export pure func excavateRemnant(
+  seed: int,
+  worldId: string,
+  state: PlanetState,
+  computeSlots: int,
+  linguistMultiplier: float,
+  days: float
+) -> RemnantExcavation {
+  let valid = state == Remnant || state == Ecocide;
+  let slots = if computeSlots < 1 then 1 else computeSlots;
+  let decodePower = clamp01((days / 45.0) * (0.4 + 0.2 * intToFloat(slots)) * maxf(0.25, linguistMultiplier));
+  let u = seededU(seed, worldId, 41);
+  let bp =
+    if not valid || decodePower < 0.25 then ""
+    else if u < 0.34 then "bp_mir_nuller_10um"
+    else if u < 0.67 then "bp_spire_harmonic_baffle"
+    else "bp_magnetic_dust_deflector";
+  let grief =
+    if state == Ecocide then 0.26
+    else if state == Remnant then 0.18
+    else 0.0;
+  {
+    worldId: worldId,
+    salvageBlueprintId: bp,
+    ideaTag: if valid then "light_from_the_dead" else "quiet_ruin",
+    griefStrain: grief,
+    solWarningUseful: valid && decodePower >= 0.45,
+    externalMassKg: 0.0
+  }
+}
+
+-- ============================================================
+-- 3. Inter-Civilization Galactic Network Perturbation
+-- ============================================================
+
+export type CivStatus =
+    CivLiving
+  | CivPreTech(PreTechEvolution)
+  | CivLeagueMember
+  | CivHostileExpansion
+  | CivWar
+  | CivInducedEcocide
+  | CivRemnant
+  deriving (Eq)
+
+export type NetworkNode = {
+  worldId: string,
+  pos: Vec3,
+  profile: AlienValueProfile,
+  status: CivStatus,
+  trust: float,
+  relayFavourActive: bool,
+  lastRelayBeamYr: float,
+  preTechAction: Option[PreTechAction],
+  perturbedAtYr: float,
+  harmonyAtContact: float
+} deriving (Eq)
+
+export type InterCivLink = {
+  linkId: int,
+  fromWorldId: string,
+  toWorldId: string,
+  fromPos: Vec3,
+  toPos: Vec3,
+  sentGalaxyYr: float,
+  arriveGalaxyYr: float,
+  isSublightProbe: bool,
+  isRecklessOrRogue: bool,
+  resolved: bool
+} deriving (Eq)
+
+export type GalacticNetwork = {
+  seed: int,
+  galaxyYr: float,
+  earth: EarthSalvationState,
+  solQueue: [SolTransmission],
+  nodes: [NetworkNode],
+  links: [InterCivLink],
+  nextTxId: int,
+  nextLinkId: int,
+  leagueCount: int,
+  relayBeamsSentToSol: int,
+  preTechRenaissances: int,
+  preTechWandererCults: int,
+  preTechSchisms: int,
+  warsTriggered: int,
+  inducedEcocides: int,
+  hostileExpansions: int,
+  totalExternalMassKg: float
+} deriving (Eq)
+
+export pure func emptyGalacticNetwork(seed: int) -> GalacticNetwork = {
+  seed: seed,
+  galaxyYr: 0.0,
+  earth: initialEarthSalvation(),
+  solQueue: [],
+  nodes: [],
+  links: [],
+  nextTxId: 1,
+  nextLinkId: 1,
+  leagueCount: 0,
+  relayBeamsSentToSol: 0,
+  preTechRenaissances: 0,
+  preTechWandererCults: 0,
+  preTechSchisms: 0,
+  warsTriggered: 0,
+  inducedEcocides: 0,
+  hostileExpansions: 0,
+  totalExternalMassKg: 0.0
+}
+
+pure func findNode(nodes: [NetworkNode], worldId: string) -> Option[NetworkNode] =
+  match nodes {
+    [] => None,
+    n :: rest => if n.worldId == worldId then Some(n) else findNode(rest, worldId)
+  }
+
+pure func upsertNode(nodes: [NetworkNode], node: NetworkNode) -> [NetworkNode] =
+  if any(\n. n.worldId == node.worldId, nodes) then
+    map(\n. if n.worldId == node.worldId then node else n, nodes)
+  else
+    nodes ++ [node]
+
+export pure func queueSolBeamInNetwork(
+  net: GalacticNetwork,
+  kind: SolFindingKind,
+  shipPos: Vec3,
+  tGalaxy: float,
+  legitimacy: float,
+  isUnauthorizedRogue: bool
+) -> GalacticNetwork {
+  let tx = beamToSol(net.nextTxId, kind, shipPos, tGalaxy, legitimacy, isUnauthorizedRogue);
+  {
+    net |
+    solQueue: net.solQueue ++ [tx],
+    nextTxId: net.nextTxId + 1,
+    totalExternalMassKg: net.totalExternalMassKg + tx.externalMassKg
+  }
+}
+
+export pure func registerPreTechEncounter(
+  net: GalacticNetwork,
+  worldId: string,
+  pos: Vec3,
+  tGalaxy: float,
+  action: PreTechAction,
+  townHarmony: float
+) -> GalacticNetwork {
+  let profile = seedAlienValueProfile(net.seed, worldId);
+  let node: NetworkNode = {
+    worldId: worldId,
+    pos: pos,
+    profile: profile,
+    status: CivPreTech(PreTechUnperturbed),
+    trust: 0.5,
+    relayFavourActive: false,
+    lastRelayBeamYr: tGalaxy,
+    preTechAction: Some(action),
+    perturbedAtYr: tGalaxy,
+    harmonyAtContact: clamp01(townHarmony)
+  };
+  { net | nodes: upsertNode(net.nodes, node) }
+}
+
+export pure func registerTechContact(
+  net: GalacticNetwork,
+  worldId: string,
+  pos: Vec3,
+  tGalaxy: float,
+  profile: AlienValueProfile,
+  reply: ContactReply,
+  townHarmony: float
+) -> GalacticNetwork {
+  let status = match reply.outcome {
+    OutcomeTrustAlliance => if reply.earthRelayFavourGranted then CivLeagueMember else CivLiving,
+    OutcomeMeasuredExchange => CivLiving,
+    OutcomeSuspiciousSilence => CivLiving,
+    OutcomeHostileExpansion => CivHostileExpansion,
+    OutcomeInterstellarConflict => CivWar,
+    OutcomeInducedEcocide => CivInducedEcocide
+  };
+  let prev = findNode(net.nodes, worldId);
+  let prevTrust = match prev { Some(p) => p.trust, None => 0.5 };
+  let node: NetworkNode = {
+    worldId: worldId,
+    pos: pos,
+    profile: profile,
+    status: status,
+    trust: clamp01(prevTrust + reply.trustDelta),
+    relayFavourActive: reply.earthRelayFavourGranted,
+    lastRelayBeamYr: tGalaxy,
+    preTechAction: None,
+    perturbedAtYr: tGalaxy,
+    harmonyAtContact: clamp01(townHarmony)
+  };
+  let nextWars = net.warsTriggered + if reply.outcome == OutcomeInterstellarConflict then 1 else 0;
+  let nextEco = net.inducedEcocides + if reply.outcome == OutcomeInducedEcocide then 1 else 0;
+  let nextHostile = net.hostileExpansions + if reply.outcome == OutcomeHostileExpansion then 1 else 0;
+  let nextLeagues = net.leagueCount + if reply.outcome == OutcomeTrustAlliance && reply.earthRelayFavourGranted then 1 else 0;
+  {
+    net |
+    nodes: upsertNode(net.nodes, node),
+    warsTriggered: nextWars,
+    inducedEcocides: nextEco,
+    hostileExpansions: nextHostile,
+    leagueCount: nextLeagues,
+    totalExternalMassKg: net.totalExternalMassKg + reply.externalMassKg
+  }
+}
+
+-- Seed a light-speed or sub-light (0.10c probe) inter-civ link when a ship
+-- shares a Star Map (or leaks coordinates) from World A naming Neighbor B.
+export pure func seedStarMapIntroduction(
+  net: GalacticNetwork,
+  fromWorldId: string,
+  fromPos: Vec3,
+  toWorldId: string,
+  toPos: Vec3,
+  tGalaxy: float,
+  isSublightProbe: bool,
+  isRecklessOrRogue: bool
+) -> GalacticNetwork {
+  let d = distVec(fromPos, toPos);
+  let travelYr = if isSublightProbe then d / 0.10 else d;
+  let link: InterCivLink = {
+    linkId: net.nextLinkId,
+    fromWorldId: fromWorldId,
+    toWorldId: toWorldId,
+    fromPos: fromPos,
+    toPos: toPos,
+    sentGalaxyYr: tGalaxy,
+    arriveGalaxyYr: tGalaxy + maxf(1.0, travelYr),
+    isSublightProbe: isSublightProbe,
+    isRecklessOrRogue: isRecklessOrRogue,
+    resolved: false
+  };
+  {
+    net |
+    links: net.links ++ [link],
+    nextLinkId: net.nextLinkId + 1
+  }
+}
+
+pure func pairCompatible(a: AlienValueProfile, b: AlienValueProfile) -> bool =
+  (a.consensusTempo + b.consensusTempo >= 0.70 || a.archivalReverence + b.archivalReverence >= 0.75) &&
+  a.expansionDrive < 0.78 && b.expansionDrive < 0.78
+
+pure func stepPreTechNodes(net: GalacticNetwork, toGalaxyYr: float) -> GalacticNetwork =
+  foldl(\acc node.
+    match (node.status, node.preTechAction) {
+      (CivPreTech(PreTechUnperturbed), Some(act)) => {
+        let elapsed = toGalaxyYr - node.perturbedAtYr;
+        let ev = evolvePreTech(node.profile, act, elapsed, node.harmonyAtContact);
+        if ev == PreTechUnperturbed then acc
+        else {
+          let updatedNode = { node | status: CivPreTech(ev) };
+          let renInc = if ev == PreTechRenaissance then 1 else 0;
+          let cultInc = if ev == PreTechWandererCult then 1 else 0;
+          let schInc = if ev == PreTechSchismCollapse then 1 else 0;
+          {
+            acc |
+            nodes: upsertNode(acc.nodes, updatedNode),
+            preTechRenaissances: acc.preTechRenaissances + renInc,
+            preTechWandererCults: acc.preTechWandererCults + cultInc,
+            preTechSchisms: acc.preTechSchisms + schInc
+          }
+        }
+      },
+      _ => acc
+    },
+    net,
+    net.nodes
+  )
+
+pure func markNodeStatus(nodes: [NetworkNode], worldId: string, st: CivStatus, relayOn: bool) -> [NetworkNode] =
+  map(\n. if n.worldId == worldId then { n | status: st, relayFavourActive: n.relayFavourActive || relayOn } else n, nodes)
+
+pure func stepInterCivLinks(net: GalacticNetwork, toGalaxyYr: float) -> GalacticNetwork =
+  foldl(\acc lk.
+    if lk.resolved || lk.arriveGalaxyYr > toGalaxyYr then acc
+    else {
+      let profA = match findNode(acc.nodes, lk.fromWorldId) {
+        Some(n) => n.profile,
+        None => seedAlienValueProfile(acc.seed, lk.fromWorldId)
+      };
+      let profB = match findNode(acc.nodes, lk.toWorldId) {
+        Some(n) => n.profile,
+        None => seedAlienValueProfile(acc.seed, lk.toWorldId)
+      };
+      let markResolved = map(\x. if x.linkId == lk.linkId then { x | resolved: true } else x, acc.links);
+      if not lk.isRecklessOrRogue && pairCompatible(profA, profB) then {
+        -- Peaceful introduction forms a Relay & Research League beaming science toward Sol!
+        let nextNodes = markNodeStatus(markNodeStatus(acc.nodes, lk.fromWorldId, CivLeagueMember, true), lk.toWorldId, CivLeagueMember, true);
+        let relayTx = beamToSol(acc.nextTxId, SolAlienGrScience, lk.toPos, lk.arriveGalaxyYr, 1.05, false);
+        {
+          acc |
+          nodes: nextNodes,
+          links: markResolved,
+          solQueue: acc.solQueue ++ [relayTx],
+          nextTxId: acc.nextTxId + 1,
+          leagueCount: acc.leagueCount + 1,
+          relayBeamsSentToSol: acc.relayBeamsSentToSol + 1
+        }
+      } else if lk.isRecklessOrRogue || profA.expansionDrive >= 0.70 || profB.expansionDrive >= 0.70 then {
+        -- Reckless/rogue introduction or predator map leak sparks interstellar war or ecocide!
+        let isEco = (profA.entropyDread + profB.entropyDread) >= 1.15;
+        let nextSt = if isEco then CivInducedEcocide else CivWar;
+        let nextNodes = markNodeStatus(markNodeStatus(acc.nodes, lk.fromWorldId, nextSt, false), lk.toWorldId, nextSt, false);
+        {
+          acc |
+          nodes: nextNodes,
+          links: markResolved,
+          warsTriggered: acc.warsTriggered + if isEco then 0 else 1,
+          inducedEcocides: acc.inducedEcocides + if isEco then 1 else 0
+        }
+      } else {
+        { acc | links: markResolved }
+      }
+    },
+    net,
+    net.links
+  )
+
+pure func emitLeagueRelayBeams(net: GalacticNetwork, toGalaxyYr: float) -> GalacticNetwork =
+  foldl(\acc node.
+    if node.relayFavourActive && (node.status == CivLeagueMember || node.status == CivLiving) && (toGalaxyYr - node.lastRelayBeamYr) >= 1500.0 then {
+      let tx = beamToSol(acc.nextTxId, SolMegastructurePhysics, node.pos, toGalaxyYr, 0.95, false);
+      let updated = { node | lastRelayBeamYr: toGalaxyYr };
+      {
+        acc |
+        nodes: upsertNode(acc.nodes, updated),
+        solQueue: acc.solQueue ++ [tx],
+        nextTxId: acc.nextTxId + 1,
+        relayBeamsSentToSol: acc.relayBeamsSentToSol + 1
+      }
+    } else acc,
+    net,
+    net.nodes
+  )
+
+-- Pure deterministic evolution of all perturbed worlds, inter-civ introductions,
+-- relay league Sol beams, and arriving Sol transmissions up to `toGalaxyYr`.
+export pure func advanceGalacticNetwork(net: GalacticNetwork, toGalaxyYr: float) -> GalacticNetwork {
+  if toGalaxyYr <= net.galaxyYr then net
+  else {
+    let n1 = stepPreTechNodes(net, toGalaxyYr);
+    let n2 = stepInterCivLinks(n1, toGalaxyYr);
+    let n3 = emitLeagueRelayBeams(n2, toGalaxyYr);
+    let delivered = deliverSolTransmissions(n3.earth, toGalaxyYr, n3.solQueue);
+    let nextEarth = match delivered { (e, _) => e };
+    let remQueue = match delivered { (_, q) => q };
+    {
+      n3 |
+      galaxyYr: toGalaxyYr,
+      earth: nextEarth,
+      solQueue: remQueue
+    }
+  }
+}
+
+-- ============================================================
+-- 4. Strict D-68 Player-Facing ContactViewJson & Firewall Audit
+-- ============================================================
+
+pure func boundJson(b: ValueBound) -> Json =
+  jo([kv("low", jnum(b.low)), kv("high", jnum(b.high))])
+
+pure func observedValuesJson(v: ObservedAlienValues) -> Json =
+  jo([
+    kv("species_id", js(v.speciesId)),
+    kv("translation_confidence", jnum(v.confidence)),
+    kv("clear_reading", jb(v.clearReading)),
+    kv("consensus_tempo", boundJson(v.consensusTempo)),
+    kv("silence_courtesy", boundJson(v.silenceCourtesy)),
+    kv("entropy_dread", boundJson(v.entropyDread)),
+    kv("expansion_drive", boundJson(v.expansionDrive)),
+    kv("archival_reverence", boundJson(v.archivalReverence))
+  ])
+
+pure func heardLinkJson(lk: InterCivLink) -> Json =
+  jo([
+    kv("link_id", jint(lk.linkId)),
+    kv("from_world", js(lk.fromWorldId)),
+    kv("to_world", js(lk.toWorldId)),
+    kv("sent_galaxy_yr", jnum(lk.sentGalaxyYr)),
+    kv("arrived_galaxy_yr", jnum(lk.arriveGalaxyYr)),
+    kv("mode", js(if lk.isSublightProbe then "sublight_probe" else "light_beam"))
+  ])
+
+-- Strict D-68 Player View JSON:
+--   - Never exposes raw undecoded AlienValueProfile floats (always interval-bounded via observeAlienValues).
+--   - Never exposes future inter-civ links before their light reaches `shipPos` (`arrive + dist(toPos, shipPos) <= tGalaxy`).
+--   - Never exposes raw PlanetState truth labels or future Earth outcomes before Sol's light reaches the ship.
+export pure func contactViewJson(
+  net: GalacticNetwork,
+  shipPos: Vec3,
+  tGalaxy: float,
+  inBeam: bool,
+  activeTargetProfile: Option[AlienValueProfile],
+  decoding: Option[DecodingState]
+) -> string {
+  let newestEarthLightYr = seenAt(tGalaxy, shipPos, { x: 0.0, y: 0.0, z: 0.0 });
+  let heardLinks = filter(\lk. lk.resolved && (lk.arriveGalaxyYr + distVec(lk.toPos, shipPos)) <= tGalaxy, net.links);
+  let targetObs = match (activeTargetProfile, decoding) {
+    (Some(prof), Some(dec)) => observedValuesJson(observeAlienValues(prof, dec.translationConfidence)),
+    _ => jo([kv("status", js("no_active_carrier"))])
+  };
+  encode(jo([
+    kv("galaxy_yr", jnum(tGalaxy)),
+    kv("earth_in_beam", jb(inBeam)),
+    kv("earth_newest_light_yr", jnum(newestEarthLightYr)),
+    kv("earth_last_packet_epoch_yr", jnum(net.earth.lastPacketEpochYr)),
+    kv("active_target_decoding", targetObs),
+    kv("heard_inter_civ_links", ja(map(heardLinkJson, heardLinks))),
+    kv("external_mass_transferred_kg", jnum(0.0))
+  ]))
+}
+
+pure func forbiddenD68Tokens() -> [string] = [
+  "sterile", "microbial", "complex", "pretech", "technological", "remnant", "transcended", "ecocide",
+  "drawindexn", "expectedoneinn", "luckover", "truevalues", "futureoutcome"
+]
+
+export pure func contactViewCleanD68(jsonStr: string) -> bool {
+  let raw = toLower(jsonStr);
+  not any(\tok. contains(raw, tok), forbiddenD68Tokens())
+}
+
+-- Exhaustive D-11 Zero-Mass-Transfer audit over every action class in Track K & OQ2.
+export pure func allActionsZeroMass(seed: int) -> bool {
+  let pkts = receiveEarthBeamPackets(true, 1500.0, 0.0);
+  let pktsZero = foldl(\ok p. ok && p.externalMassKg == 0.0, true, pkts);
+  let solTx = beamToSol(1, SolAlienGrScience, { x: 300.0, y: 0.0, z: 0.0 }, 500.0, 1.0, false);
+  let bioM = studyBiosphere(seed, "syn1:1,0,0:0123456789", Microbial, 1.2, 60.0);
+  let bioC = studyBiosphere(seed, "syn1:2,0,0:0123456789", Complex, 1.2, 60.0);
+  let ptW = resolvePreTechVisit("syn1:3,0,0:0123456789", WitnessQuietly);
+  let ptR = resolvePreTechVisit("syn1:3,0,0:0123456789", RevealSkyPrimer);
+  let ptL = resolvePreTechVisit("syn1:3,0,0:0123456789", RogueManifestoLeak);
+  let prof = seedAlienValueProfile(seed, "syn1:4,0,0:0123456789");
+  let repPeace = appraiseAndReply(seed, "syn1:4,0,0:0123456789", { x: 400.0, y: 0.0, z: 0.0 }, { x: 400.0, y: 0.0, z: 0.0 }, 1000.0, prof, 90.0, PayAskEarthRelayFavour, { speakerTone: "consensus", isHedged: false, isUnauthorizedRogue: false }, 0.9);
+  let repRogue = appraiseAndReply(seed, "syn1:4,0,0:0123456789", { x: 400.0, y: 0.0, z: 0.0 }, { x: 400.0, y: 0.0, z: 0.0 }, 1000.0, prof, 30.0, PayEarthDoomWarning, { speakerTone: "panic", isHedged: true, isUnauthorizedRogue: true }, 0.2);
+  let rem = excavateRemnant(seed, "syn1:5,0,0:0123456789", Remnant, 2, 1.0, 45.0);
+  let eco = excavateRemnant(seed, "syn1:6,0,0:0123456789", Ecocide, 2, 1.0, 45.0);
+  pktsZero &&
+  solTx.externalMassKg == 0.0 &&
+  bioM.externalMassKg == 0.0 &&
+  bioC.externalMassKg == 0.0 &&
+  ptW.externalMassKg == 0.0 &&
+  ptR.externalMassKg == 0.0 &&
+  ptL.externalMassKg == 0.0 &&
+  repPeace.externalMassKg == 0.0 &&
+  repRogue.externalMassKg == 0.0 &&
+  rem.externalMassKg == 0.0 &&
+  eco.externalMassKg == 0.0
+}
