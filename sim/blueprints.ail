@@ -1,0 +1,587 @@
+module stapledons/sim/blueprints
+
+-- R3-INNER-OUTER-PLAY IO1 (design r3/inner-outer-town-and-contact.md §IO1.4, OQ1, OQ4, AC2, D-11):
+-- Strict zero-external-mass screen-progression blueprint registry.
+--
+-- CANON INVARIANTS:
+--   1. D-11 (Strict Material Firewall): only light crosses the Higgs bubble wall. Discovering a
+--      blueprint adds 0.0 kg of external mass; fabricating it spends internal `fabrication`
+--      bay-shifts and re-allocates internal `mass` blocks (`10 kg` blocks) within the closed ship
+--      without ever increasing total closed-ship mass.
+--   2. OQ4 (Normative Special Relativity): Drive & ISM blueprints NEVER violate the ideal
+--      relativistic photon-rocket floor E = (gamma - 1) m c^2. They only reduce ISM dust
+--      shielding overhead, improve closed-cycle heat headroom, or cut internal fabrication waste.
+--   3. Pure AILANG: passes --strict-bytecode, bit-identical VM == interpreter.
+
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/list (map, filter, foldl, any, length)
+import std/math (floatToInt, intToFloat)
+import std/string (concat)
+import std/json (Json, jo, kv, ja, js, jnum, jint, jb, jn, encode)
+
+-- --------------------------------------------------------------------------- Domains & Origins
+
+export type BlueprintDomain =
+  | DomainTelescope
+  | DomainBiodome
+  | DomainDriveIsm
+  | DomainArchiveSpire
+  deriving (Eq)
+
+export type BlueprintOrigin =
+  | BpFromEarthBeam
+  | BpFromTownRnD
+  | BpFromBiosphere
+  | BpFromAlienExchange
+  | BpFromRemnantSalvage
+  deriving (Eq)
+
+export type ScreenUnlock =
+  | UnlockTelescopePhasedArray1Km2
+  | UnlockTelescopeMirNuller10Um
+  | UnlockTelescopeLincosCorrelator
+  | UnlockBiodomeRedEdgePigments
+  | UnlockBiodomeExtremophileMembranes
+  | UnlockBiodomeMycelialSoil
+  | UnlockDriveMagneticDustDeflector
+  | UnlockDriveClosedCycleRadiators
+  | UnlockDriveFabricationRecycler
+  | UnlockArchiveSlot3AndMinorCurriculum
+  | UnlockArchiveSlot4
+  | UnlockSpireHarmonicBaffle
+  deriving (Eq)
+
+export pure func blueprintDomainId(d: BlueprintDomain) -> string =
+  match d {
+    DomainTelescope => "telescope",
+    DomainBiodome => "biodome",
+    DomainDriveIsm => "drive_ism",
+    DomainArchiveSpire => "archive_spire"
+  }
+
+export pure func blueprintDomainLabel(d: BlueprintDomain) -> string =
+  match d {
+    DomainTelescope => "Bow Telescope & Finder",
+    DomainBiodome => "Commons Biodome",
+    DomainDriveIsm => "Drive & ISM Engineering",
+    DomainArchiveSpire => "Archive & Spire"
+  }
+
+export pure func blueprintDomainOf(s: string) -> Option[BlueprintDomain] =
+  if s == "telescope" then Some(DomainTelescope)
+  else if s == "biodome" then Some(DomainBiodome)
+  else if s == "drive_ism" then Some(DomainDriveIsm)
+  else if s == "archive_spire" then Some(DomainArchiveSpire)
+  else None
+
+export pure func blueprintOriginId(o: BlueprintOrigin) -> string =
+  match o {
+    BpFromEarthBeam => "earth_beam",
+    BpFromTownRnD => "town_rnd",
+    BpFromBiosphere => "biosphere",
+    BpFromAlienExchange => "alien_exchange",
+    BpFromRemnantSalvage => "remnant_salvage"
+  }
+
+export pure func blueprintOriginLabel(o: BlueprintOrigin) -> string =
+  match o {
+    BpFromEarthBeam => "Sol Optical Beam R&D",
+    BpFromTownRnD => "Commons Workshop R&D",
+    BpFromBiosphere => "Orbital Biosphere Study",
+    BpFromAlienExchange => "Contact Exchange",
+    BpFromRemnantSalvage => "Remnant Beacon Excavation"
+  }
+
+export pure func blueprintOriginOf(s: string) -> Option[BlueprintOrigin] =
+  if s == "earth_beam" then Some(BpFromEarthBeam)
+  else if s == "town_rnd" then Some(BpFromTownRnD)
+  else if s == "biosphere" then Some(BpFromBiosphere)
+  else if s == "alien_exchange" then Some(BpFromAlienExchange)
+  else if s == "remnant_salvage" then Some(BpFromRemnantSalvage)
+  else None
+
+export pure func screenUnlockId(u: ScreenUnlock) -> string =
+  match u {
+    UnlockTelescopePhasedArray1Km2 => "telescope_phased_array_1km2",
+    UnlockTelescopeMirNuller10Um => "telescope_mir_nuller_10um",
+    UnlockTelescopeLincosCorrelator => "telescope_lincos_correlator",
+    UnlockBiodomeRedEdgePigments => "biodome_red_edge_pigments",
+    UnlockBiodomeExtremophileMembranes => "biodome_extremophile_membranes",
+    UnlockBiodomeMycelialSoil => "biodome_mycelial_soil",
+    UnlockDriveMagneticDustDeflector => "drive_magnetic_dust_deflector",
+    UnlockDriveClosedCycleRadiators => "drive_closed_cycle_radiators",
+    UnlockDriveFabricationRecycler => "drive_fabrication_recycler",
+    UnlockArchiveSlot3AndMinorCurriculum => "archive_slot3_and_minor_curriculum",
+    UnlockArchiveSlot4 => "archive_slot4",
+    UnlockSpireHarmonicBaffle => "spire_harmonic_baffle"
+  }
+
+-- --------------------------------------------------------------------------- Blueprint Specs
+
+export type BlueprintSpec = {
+  id: string,
+  name: string,
+  domain: BlueprintDomain,
+  origin: BlueprintOrigin,
+  unlock: ScreenUnlock,
+  summary: string,
+  prerequisiteId: Option[string],
+  fabricationShifts: int,
+  internalMassBlocks: int,
+  externalMassAddedKg: float,
+  violatesPhotonRocketFloor: bool
+} deriving (Eq)
+
+export pure func allBlueprints() -> [BlueprintSpec] = [
+  -- DomainTelescope (3)
+  {
+    id: "bp_phased_array_1km2",
+    name: "Virtual Phased-Array Feed (1 km2)",
+    domain: DomainTelescope,
+    origin: BpFromEarthBeam,
+    unlock: UnlockTelescopePhasedArray1Km2,
+    summary: "Synthesises a 1 km2 aperture feed across the bow hull receivers, opening deep far-field Telescope dwells.",
+    prerequisiteId: None,
+    fabricationShifts: 14,
+    internalMassBlocks: 6,
+    externalMassAddedKg: 0.0,
+    violatesPhotonRocketFloor: false
+  },
+  {
+    id: "bp_mir_nuller_10um",
+    name: "10 um Mid-IR Nulling Interferometer",
+    domain: DomainTelescope,
+    origin: BpFromAlienExchange,
+    unlock: UnlockTelescopeMirNuller10Um,
+    summary: "Cuts the 10 um mid-infrared SED floor from 5% to 0.5%, separating faint waste heat from zodiacal dust.",
+    prerequisiteId: None,
+    fabricationShifts: 18,
+    internalMassBlocks: 8,
+    externalMassAddedKg: 0.0,
+    violatesPhotonRocketFloor: false
+  },
+  {
+    id: "bp_lincos_correlator",
+    name: "Lincos Pulse Auto-Correlator",
+    domain: DomainTelescope,
+    origin: BpFromEarthBeam,
+    unlock: UnlockTelescopeLincosCorrelator,
+    summary: "Accelerates mathematical primer correlation and symbol alignment by 40% during Contact decoding.",
+    prerequisiteId: None,
+    fabricationShifts: 10,
+    internalMassBlocks: 3,
+    externalMassAddedKg: 0.0,
+    violatesPhotonRocketFloor: false
+  },
+  -- DomainBiodome (3)
+  {
+    id: "bp_red_edge_pigments",
+    name: "Second-Genesis Red-Edge Pigments",
+    domain: DomainBiodome,
+    origin: BpFromBiosphere,
+    unlock: UnlockBiodomeRedEdgePigments,
+    summary: "Adapts broad-spectrum photosynthetic pathways from orbital spectroscopy, raising Commons garden yield by 30% per power unit.",
+    prerequisiteId: None,
+    fabricationShifts: 8,
+    internalMassBlocks: 2,
+    externalMassAddedKg: 0.0,
+    violatesPhotonRocketFloor: false
+  },
+  {
+    id: "bp_extremophile_membranes",
+    name: "Extremophile Brine Membranes",
+    domain: DomainBiodome,
+    origin: BpFromBiosphere,
+    unlock: UnlockBiodomeExtremophileMembranes,
+    summary: "Upgrades Commons filtration loops with bio-templated nanopores, boosting closed-loop water recovery by 25%.",
+    prerequisiteId: None,
+    fabricationShifts: 10,
+    internalMassBlocks: 4,
+    externalMassAddedKg: 0.0,
+    violatesPhotonRocketFloor: false
+  },
+  {
+    id: "bp_mycelial_soil",
+    name: "Closed-Cycle Mycelial Soil",
+    domain: DomainBiodome,
+    origin: BpFromBiosphere,
+    unlock: UnlockBiodomeMycelialSoil,
+    summary: "Balances Commons root microbiota across staple and trial beds, halving crop blight risk.",
+    prerequisiteId: None,
+    fabricationShifts: 9,
+    internalMassBlocks: 3,
+    externalMassAddedKg: 0.0,
+    violatesPhotonRocketFloor: false
+  },
+  -- DomainDriveIsm (3 — OQ4 strict relativistic photon-rocket compliance)
+  {
+    id: "bp_magnetic_dust_deflector",
+    name: "Magnetic Dust Deflector",
+    domain: DomainDriveIsm,
+    origin: BpFromAlienExchange,
+    unlock: UnlockDriveMagneticDustDeflector,
+    summary: "Ionises and steers interstellar dust ahead of the bow, cutting high-gamma ISM shielding overhead by 35% within strict relativistic energy bounds.",
+    prerequisiteId: None,
+    fabricationShifts: 20,
+    internalMassBlocks: 10,
+    externalMassAddedKg: 0.0,
+    violatesPhotonRocketFloor: false
+  },
+  {
+    id: "bp_closed_cycle_radiators",
+    name: "Closed-Cycle Droplet Radiators",
+    domain: DomainDriveIsm,
+    origin: BpFromEarthBeam,
+    unlock: UnlockDriveClosedCycleRadiators,
+    summary: "Expands internal thermal rejection manifolds, adding 25% heat headroom without altering total hull mass.",
+    prerequisiteId: None,
+    fabricationShifts: 12,
+    internalMassBlocks: 7,
+    externalMassAddedKg: 0.0,
+    violatesPhotonRocketFloor: false
+  },
+  {
+    id: "bp_fabrication_recycler",
+    name: "Zero-Slag Fabrication Recycler",
+    domain: DomainDriveIsm,
+    origin: BpFromEarthBeam,
+    unlock: UnlockDriveFabricationRecycler,
+    summary: "Reclaims sinter dust and tooling swarf inside the ship bays, cutting internal fabrication waste and shift demand by 25%.",
+    prerequisiteId: None,
+    fabricationShifts: 10,
+    internalMassBlocks: 4,
+    externalMassAddedKg: 0.0,
+    violatesPhotonRocketFloor: false
+  },
+  -- DomainArchiveSpire (3)
+  {
+    id: "bp_quantum_lattice_slot3",
+    name: "Quantum-Lattice Compute Bank III",
+    domain: DomainArchiveSpire,
+    origin: BpFromEarthBeam,
+    unlock: UnlockArchiveSlot3AndMinorCurriculum,
+    summary: "Brings a third Archive compute slot online and enables a 70/30 Primary + Minor curriculum split in the Commons school.",
+    prerequisiteId: None,
+    fabricationShifts: 16,
+    internalMassBlocks: 5,
+    externalMassAddedKg: 0.0,
+    violatesPhotonRocketFloor: false
+  },
+  {
+    id: "bp_quantum_lattice_slot4",
+    name: "Quantum-Lattice Compute Bank IV",
+    domain: DomainArchiveSpire,
+    origin: BpFromAlienExchange,
+    unlock: UnlockArchiveSlot4,
+    summary: "Completes the quad-lattice Archive core, unlocking a fourth concurrent compute slot for deep-sky and Lincos work.",
+    prerequisiteId: Some("bp_quantum_lattice_slot3"),
+    fabricationShifts: 22,
+    internalMassBlocks: 7,
+    externalMassAddedKg: 0.0,
+    violatesPhotonRocketFloor: false
+  },
+  {
+    id: "bp_spire_harmonic_baffle",
+    name: "Spire Harmonic Baffle",
+    domain: DomainArchiveSpire,
+    origin: BpFromRemnantSalvage,
+    unlock: UnlockSpireHarmonicBaffle,
+    summary: "Damps standing acoustic and field harmonics around the Spire column, strengthening resonance damping during high-stress legs.",
+    prerequisiteId: None,
+    fabricationShifts: 18,
+    internalMassBlocks: 6,
+    externalMassAddedKg: 0.0,
+    violatesPhotonRocketFloor: false
+  }
+]
+
+pure func findSpec(specs: [BlueprintSpec], id: string) -> Option[BlueprintSpec] =
+  match specs {
+    [] => None,
+    s :: rest => if s.id == id then Some(s) else findSpec(rest, id)
+  }
+
+export pure func blueprintById(id: string) -> Option[BlueprintSpec] =
+  findSpec(allBlueprints(), id)
+
+export pure func blueprintsByDomain(d: BlueprintDomain) -> [BlueprintSpec] =
+  filter(\s. s.domain == d, allBlueprints())
+
+export pure func blueprintsByOrigin(o: BlueprintOrigin) -> [BlueprintSpec] =
+  filter(\s. s.origin == o, allBlueprints())
+
+-- --------------------------------------------------------------------------- Registry State
+
+export type BlueprintWork = {
+  id: string,
+  shiftsRemaining: int
+} deriving (Eq)
+
+export type BlueprintRegistry = {
+  discovered: [string],
+  inProgress: Option[BlueprintWork],
+  fabricated: [string]
+} deriving (Eq)
+
+export type FabricationStepResult = {
+  registry: BlueprintRegistry,
+  completedId: Option[string],
+  externalMassAddedKg: float
+} deriving (Eq)
+
+export type ScreenUnlockFlags = {
+  phasedArray1Km2: bool,
+  mirNuller10Um: bool,
+  lincosCorrelator: bool,
+  redEdgePigments: bool,
+  extremophileMembranes: bool,
+  mycelialSoil: bool,
+  magneticDustDeflector: bool,
+  closedCycleRadiators: bool,
+  fabricationRecycler: bool,
+  archiveSlot3AndMinor: bool,
+  archiveSlot4: bool,
+  spireHarmonicBaffle: bool,
+  mirSedFloorFraction: float,
+  lincosDecodingBonus: float,
+  gardenYieldMultiplier: float,
+  waterRecoveryBonus: float,
+  blightRiskMultiplier: float,
+  ismShieldOverheadMultiplier: float,
+  heatHeadroomMultiplier: float,
+  fabricationWasteMultiplier: float,
+  archiveComputeSlots: int,
+  minorCurriculumUnlocked: bool,
+  spireDampingStrength: float,
+  externalMassAddedKg: float
+} deriving (Eq)
+
+export type ClosedMassAudit = {
+  totalMassAfterKg: float,
+  externalMassDeltaKg: float,
+  d11Compliant: bool,
+  oq4Compliant: bool
+} deriving (Eq)
+
+export pure func emptyBlueprintRegistry() -> BlueprintRegistry = {
+  discovered: [],
+  inProgress: None,
+  fabricated: []
+}
+
+pure func containsId(ids: [string], target: string) -> bool =
+  any(\x. x == target, ids)
+
+pure func appendUnique(ids: [string], item: string) -> [string] =
+  if containsId(ids, item) then ids else ids ++ [item]
+
+export pure func isDiscovered(reg: BlueprintRegistry, id: string) -> bool =
+  containsId(reg.discovered, id)
+
+export pure func isFabricated(reg: BlueprintRegistry, id: string) -> bool =
+  containsId(reg.fabricated, id)
+
+export pure func effectiveShiftCost(reg: BlueprintRegistry, spec: BlueprintSpec) -> int {
+  let raw = spec.fabricationShifts;
+  let adjusted =
+    if isFabricated(reg, "bp_fabrication_recycler")
+    then floatToInt(intToFloat(raw) * 0.75 + 0.5)
+    else raw;
+  if adjusted < 1 then 1 else adjusted
+}
+
+-- D-11: Discovering a blueprint records pure information (0.0 kg external mass).
+export pure func discoverBlueprint(reg: BlueprintRegistry, id: string) -> Result[BlueprintRegistry, string] =
+  match blueprintById(id) {
+    None => Err(concat(["unknown blueprint id: ", id])),
+    Some(_) => Ok({ reg | discovered: appendUnique(reg.discovered, id) })
+  }
+
+export pure func discoverMany(reg: BlueprintRegistry, ids: [string]) -> BlueprintRegistry =
+  foldl(\acc id. match discoverBlueprint(acc, id) { Ok(next) => next, Err(_) => acc }, reg, ids)
+
+-- D-11: Fabricating re-allocates internal `mass` blocks within the closed bubble and queues
+-- internal `fabrication` bay-shifts; external mass added is strictly 0.0 kg.
+export pure func startFabrication(
+  reg: BlueprintRegistry,
+  id: string,
+  availableInternalMassBlocks: int
+) -> Result[BlueprintRegistry, string] =
+  match blueprintById(id) {
+    None => Err(concat(["unknown blueprint id: ", id])),
+    Some(spec) =>
+      if !isDiscovered(reg, id) then Err(concat(["blueprint not yet discovered: ", id]))
+      else if isFabricated(reg, id) then Err(concat(["blueprint already fabricated: ", id]))
+      else match reg.inProgress {
+        Some(w) => Err(concat(["fabrication bay busy with: ", w.id])),
+        None => {
+          let prereqOk = match spec.prerequisiteId {
+            None => true,
+            Some(pid) => isFabricated(reg, pid)
+          };
+          if !prereqOk then Err(concat(["prerequisite blueprint not fabricated for: ", id]))
+          else if availableInternalMassBlocks < spec.internalMassBlocks
+          then Err(concat(["insufficient internal mass blocks to re-allocate for: ", id]))
+          else Ok({
+            reg |
+            inProgress: Some({ id: id, shiftsRemaining: effectiveShiftCost(reg, spec) })
+          })
+        }
+      }
+  }
+
+export pure func advanceFabrication(reg: BlueprintRegistry, bayShifts: int) -> FabricationStepResult {
+  let spent = if bayShifts > 0 then bayShifts else 0;
+  match reg.inProgress {
+    None => { registry: reg, completedId: None, externalMassAddedKg: 0.0 },
+    Some(work) => {
+      let rem = work.shiftsRemaining - spent;
+      if rem <= 0 then {
+        registry: {
+          reg |
+          inProgress: None,
+          fabricated: appendUnique(reg.fabricated, work.id)
+        },
+        completedId: Some(work.id),
+        externalMassAddedKg: 0.0
+      } else {
+        registry: {
+          reg |
+          inProgress: Some({ id: work.id, shiftsRemaining: rem })
+        },
+        completedId: None,
+        externalMassAddedKg: 0.0
+      }
+    }
+  }
+}
+
+export pure func screenUnlocksOf(reg: BlueprintRegistry) -> ScreenUnlockFlags {
+  let phased = isFabricated(reg, "bp_phased_array_1km2");
+  let mir = isFabricated(reg, "bp_mir_nuller_10um");
+  let corr = isFabricated(reg, "bp_lincos_correlator");
+  let redEdge = isFabricated(reg, "bp_red_edge_pigments");
+  let extMem = isFabricated(reg, "bp_extremophile_membranes");
+  let mycel = isFabricated(reg, "bp_mycelial_soil");
+  let magDefl = isFabricated(reg, "bp_magnetic_dust_deflector");
+  let rad = isFabricated(reg, "bp_closed_cycle_radiators");
+  let recyc = isFabricated(reg, "bp_fabrication_recycler");
+  let slot3 = isFabricated(reg, "bp_quantum_lattice_slot3");
+  let slot4 = isFabricated(reg, "bp_quantum_lattice_slot4");
+  let baffle = isFabricated(reg, "bp_spire_harmonic_baffle");
+  let slots = if slot4 then 4 else if slot3 then 3 else 2;
+  {
+    phasedArray1Km2: phased,
+    mirNuller10Um: mir,
+    lincosCorrelator: corr,
+    redEdgePigments: redEdge,
+    extremophileMembranes: extMem,
+    mycelialSoil: mycel,
+    magneticDustDeflector: magDefl,
+    closedCycleRadiators: rad,
+    fabricationRecycler: recyc,
+    archiveSlot3AndMinor: slot3,
+    archiveSlot4: slot4,
+    spireHarmonicBaffle: baffle,
+    mirSedFloorFraction: if mir then 0.005 else 0.05,
+    lincosDecodingBonus: if corr then 1.40 else 1.0,
+    gardenYieldMultiplier: if redEdge then 1.30 else 1.0,
+    waterRecoveryBonus: if extMem then 1.25 else 1.0,
+    blightRiskMultiplier: if mycel then 0.50 else 1.0,
+    ismShieldOverheadMultiplier: if magDefl then 0.65 else 1.0,
+    heatHeadroomMultiplier: if rad then 1.25 else 1.0,
+    fabricationWasteMultiplier: if recyc then 0.75 else 1.0,
+    archiveComputeSlots: slots,
+    minorCurriculumUnlocked: slot3,
+    spireDampingStrength: if baffle then 1.50 else 1.0,
+    externalMassAddedKg: 0.0
+  }
+}
+
+-- AC2: Verify strict D-11 closed-ship mass conservation and OQ4 SR photon-rocket compliance.
+export pure func verifyClosedShipMassInvariant(
+  shipTotalMassKg: float,
+  regBefore: BlueprintRegistry,
+  regAfter: BlueprintRegistry
+) -> ClosedMassAudit {
+  let specMassSum = foldl(\acc s. acc + s.externalMassAddedKg, 0.0, allBlueprints());
+  let anySrViolation = any(\s. s.violatesPhotonRocketFloor, allBlueprints());
+  let beforeFlags = screenUnlocksOf(regBefore);
+  let afterFlags = screenUnlocksOf(regAfter);
+  let delta = specMassSum + (afterFlags.externalMassAddedKg - beforeFlags.externalMassAddedKg);
+  {
+    totalMassAfterKg: shipTotalMassKg + delta,
+    externalMassDeltaKg: delta,
+    d11Compliant: delta == 0.0 && length(allBlueprints()) == 12,
+    oq4Compliant: !anySrViolation
+  }
+}
+
+-- --------------------------------------------------------------------------- JSON Encoding
+
+export pure func encodeBlueprintSpecJson(spec: BlueprintSpec) -> Json {
+  let prereqJ = match spec.prerequisiteId {
+    None => jn(),
+    Some(pid) => js(pid)
+  };
+  jo([
+    kv("id", js(spec.id)),
+    kv("name", js(spec.name)),
+    kv("domain", js(blueprintDomainId(spec.domain))),
+    kv("origin", js(blueprintOriginId(spec.origin))),
+    kv("unlock", js(screenUnlockId(spec.unlock))),
+    kv("summary", js(spec.summary)),
+    kv("prerequisite_id", prereqJ),
+    kv("fabrication_shifts", jint(spec.fabricationShifts)),
+    kv("internal_mass_blocks", jint(spec.internalMassBlocks)),
+    kv("external_mass_added_kg", jnum(spec.externalMassAddedKg))
+  ])
+}
+
+export pure func encodeScreenUnlockFlagsJson(f: ScreenUnlockFlags) -> Json =
+  jo([
+    kv("phased_array_1km2", jb(f.phasedArray1Km2)),
+    kv("mir_nuller_10um", jb(f.mirNuller10Um)),
+    kv("lincos_correlator", jb(f.lincosCorrelator)),
+    kv("red_edge_pigments", jb(f.redEdgePigments)),
+    kv("extremophile_membranes", jb(f.extremophileMembranes)),
+    kv("mycelial_soil", jb(f.mycelialSoil)),
+    kv("magnetic_dust_deflector", jb(f.magneticDustDeflector)),
+    kv("closed_cycle_radiators", jb(f.closedCycleRadiators)),
+    kv("fabrication_recycler", jb(f.fabricationRecycler)),
+    kv("archive_slot3_and_minor", jb(f.archiveSlot3AndMinor)),
+    kv("archive_slot4", jb(f.archiveSlot4)),
+    kv("spire_harmonic_baffle", jb(f.spireHarmonicBaffle)),
+    kv("mir_sed_floor_fraction", jnum(f.mirSedFloorFraction)),
+    kv("lincos_decoding_bonus", jnum(f.lincosDecodingBonus)),
+    kv("garden_yield_multiplier", jnum(f.gardenYieldMultiplier)),
+    kv("water_recovery_bonus", jnum(f.waterRecoveryBonus)),
+    kv("blight_risk_multiplier", jnum(f.blightRiskMultiplier)),
+    kv("ism_shield_overhead_multiplier", jnum(f.ismShieldOverheadMultiplier)),
+    kv("heat_headroom_multiplier", jnum(f.heatHeadroomMultiplier)),
+    kv("fabrication_waste_multiplier", jnum(f.fabricationWasteMultiplier)),
+    kv("archive_compute_slots", jint(f.archiveComputeSlots)),
+    kv("minor_curriculum_unlocked", jb(f.minorCurriculumUnlocked)),
+    kv("spire_damping_strength", jnum(f.spireDampingStrength)),
+    kv("external_mass_added_kg", jnum(f.externalMassAddedKg))
+  ])
+
+export pure func encodeBlueprintRegistryJson(reg: BlueprintRegistry) -> Json {
+  let inProgJ = match reg.inProgress {
+    None => jn(),
+    Some(w) => jo([
+      kv("id", js(w.id)),
+      kv("shifts_remaining", jint(w.shiftsRemaining))
+    ])
+  };
+  jo([
+    kv("discovered", ja(map(\s. js(s), reg.discovered))),
+    kv("in_progress", inProgJ),
+    kv("fabricated", ja(map(\s. js(s), reg.fabricated))),
+    kv("unlocks", encodeScreenUnlockFlagsJson(screenUnlocksOf(reg)))
+  ])
+}
+
+export pure func blueprintRegistryJson(reg: BlueprintRegistry) -> string =
+  encode(encodeBlueprintRegistryJson(reg))

@@ -11,12 +11,14 @@ const BUTTONS := [
 	{"id": "navigation", "label": "Navigation [M]", "tip": "Open Helm / Destination Finder & Course Plotter [M]"},
 	{"id": "comms", "label": "Comms [2/Click]", "tip": "Open Comms & Earth Feed [2 or Click]"},
 	{"id": "crew", "label": "Crew [C]", "tip": "Open Crew & Society console [C]"},
+	{"id": "town", "label": "Town [G]", "tip": "Open Commons Town Council & Biodome [G]"},
+	{"id": "contact", "label": "Contact [X]", "tip": "Open Orbital Contact Console [X]"},
 	{"id": "archive", "label": "Archive [Y]", "tip": "Open Archive & Spire [Y]"},
 	{"id": "telescope", "label": "Telescope [T]", "tip": "Toggle Telescope & Survey [T]"},
 	{"id": "voyage", "label": "Voyage [U]", "tip": "Open Voyage & Systems console [U]"},
 	{"id": "deck", "label": "Deck [L]", "tip": "Switch between Bridge and Commons [L]"},
 	{"id": "pace", "label": "Pace [P]", "tip": "Pause or resume time [P]"},
-	{"id": "fast_pace", "label": "1×", "tip": "Toggle simulation pacing (1× / 4×)"},
+	{"id": "fast_pace", "label": "1×", "tip": "Toggle pacing (1× / 4×)"},
 ]
 
 const BOTTOM_MARGIN := 8.0
@@ -117,6 +119,8 @@ func refresh() -> void:
 		"navigation": nav_open,
 		"comms": consoles.focused == "comms",
 		"crew": consoles.focused == "crew",
+		"town": consoles.focused == "town" or (consoles.town_council != null and consoles.town_council.visible),
+		"contact": consoles.focused == "contact" or (consoles.contact_console != null and consoles.contact_console.visible),
 		"archive": consoles.focused == "archive",
 		"telescope": tele_open,
 		"voyage": consoles.focused == "voyage",
@@ -160,7 +164,7 @@ func trigger(id: String) -> bool:
 				ok = true
 			else:
 				ok = consoles.open_strategy_station("navigation")
-		"comms", "crew", "archive", "voyage":
+		"comms", "crew", "town", "contact", "archive", "voyage":
 			if consoles.focused == id and consoles.interaction_origin == "strategy":
 				consoles.leave()
 				ok = true
@@ -214,6 +218,13 @@ func key(event: InputEvent, from_nav_window := false) -> bool:
 	match code:
 		KEY_C:
 			return trigger("crew")
+		KEY_G:
+			# Preserve CLI developer orbit-guides shortcut [G] when no console is open.
+			if d.dev_controls() and not from_nav_window and consoles.focused.is_empty():
+				return false
+			return trigger("town")
+		KEY_X:
+			return trigger("contact")
 		KEY_Y:
 			return trigger("archive")
 		KEY_T:

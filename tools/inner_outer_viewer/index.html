@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wave 8 · Inner-Shapes-Outer &amp; Peace-Dividend Explorer · Stapledon's Voyage</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <div class="brand-title">Stapledon's Voyage · Wave 8 Inner-Shapes-Outer Explorer</div>
+          <div class="brand-sub">Small-Town Bubble Governance, 4-Tier Escalation Ladder, Track K Contact &amp; Paired-Seed Peace Dividend</div>
+        </div>
+      </div>
+      <nav class="nav-links">
+        <a class="nav-pill" href="../">Preview Hub</a>
+        <a class="nav-pill" href="../epic/">3,000 ly Epic</a>
+        <a class="nav-pill" href="../runs/">Strategy Runs</a>
+        <a class="nav-pill" href="../playtest/">Playtest</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="eyebrow">WAVE 8 · UNIFIED TOWN GOVERNANCE + BLUEPRINTS + TRACK K CONTACT NETWORK</div>
+      <h1>Peaceful Interior Commons → Galaxy-Wide Consequences</h1>
+      <p class="lead">
+        Live self-play evidence from the unified pure-AILANG engine (<code>sim/town_governance.ail</code> + <code>sim/blueprints.ail</code> + <code>sim/contact_network.ail</code>):
+        identical universe seeds paired across <strong>Peaceful Civic Commons</strong> vs. <strong>Fractured Authoritarian</strong> governance over 4 generational Education Curricula.
+      </p>
+      <div id="kpi-grid" class="kpi-grid"></div>
+    </section>
+
+    <div class="tab-bar" role="tablist">
+      <button class="tab-btn active" data-tab="dividend">Paired Peace Dividend</button>
+      <button class="tab-btn" data-tab="curricula">4 Education Curricula</button>
+      <button class="tab-btn" data-tab="map-elites">MAP-Elites &amp; G-DOM</button>
+      <button class="tab-btn" data-tab="guardrails">D-11 / D-68 Guardrails</button>
+    </div>
+
+    <section id="tab-dividend" class="panel active">
+      <div class="split-2" id="stance-cards"></div>
+      <div class="card">
+        <div class="controls-row">
+          <h2>Paired Identical-Seed Comparisons</h2>
+          <label>Mode:
+            <select id="filter-mode">
+              <option value="all">All Modes</option>
+              <option value="select">ModeSelect (Standard)</option>
+              <option value="pure">ModePure (Unfiltered Draw #1)</option>
+            </select>
+          </label>
+          <label>Curriculum:
+            <select id="filter-curriculum">
+              <option value="all">All 4 Curricula</option>
+              <option value="earth_heritage">Earth Heritage</option>
+              <option value="closed_loop_ecology">Closed-Loop Ecology</option>
+              <option value="xenolinguistics_philosophy">Xenolinguistics &amp; Philosophy</option>
+              <option value="relativistic_spire_science">Relativistic &amp; Spire Science</option>
+            </select>
+          </label>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Seed</th>
+                <th>Mode</th>
+                <th>Curriculum</th>
+                <th>Peaceful vs Fractured Earth Readiness</th>
+                <th>Cohesion Δ</th>
+                <th>Leagues (P / F)</th>
+                <th>Wars+Ecocide (P / F)</th>
+                <th>Lincos Conf (P / F)</th>
+                <th>Frac Murders / Rogues / Mutiny</th>
+              </tr>
+            </thead>
+            <tbody id="paired-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-curricula" class="panel">
+      <div class="card">
+        <h2>4 Education Curricula — Peaceful Civic (ModeSelect)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Curriculum</th>
+                <th>Mean Pop</th>
+                <th>Mean Radius (ly)</th>
+                <th>Harmony</th>
+                <th>Lincos Conf</th>
+                <th>Leagues</th>
+                <th>Sol Beams</th>
+                <th>Blueprints</th>
+                <th>Earth Readiness</th>
+              </tr>
+            </thead>
+            <tbody id="curr-peace-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h2>4 Education Curricula — Fractured Authoritarian (ModeSelect)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Curriculum</th>
+                <th>Mean Pop</th>
+                <th>Harmony</th>
+                <th>Defiance</th>
+                <th>Rogues</th>
+                <th>Sabotage</th>
+                <th>Murders</th>
+                <th>Mutinies</th>
+                <th>Wars+Ecocides</th>
+                <th>Earth Readiness</th>
+              </tr>
+            </thead>
+            <tbody id="curr-frac-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-map-elites" class="panel">
+      <div class="split-2">
+        <div class="card">
+          <h2>4×4 MAP-Elites Illumination</h2>
+          <p class="muted">X: Internal Town Harmony &amp; Population · Y: External Galactic Network &amp; Earth Salvation</p>
+          <div id="map-grid" class="map-grid"></div>
+        </div>
+        <div class="card">
+          <h2>Gate 7 G-DOM Choice Diversity (5% ≤ share ≤ 80%)</h2>
+          <p class="muted">Proves zero dominant strategy across Curricula, Burn Profiles, and Telescope Dwells.</p>
+          <div id="gdom-bars" class="gdom-bars"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-guardrails" class="panel">
+      <div class="card" id="guardrails-body"></div>
+    </section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>
