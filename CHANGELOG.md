@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Stay a while now spends crew days at a stop** (R2-2b M1). Protocol 2.21 advances the ship and Earth clocks together, reports completed work, and stops when the crew opens a hold. `make stay-test` checks the wire, elapsed time, and strict VM parity.
 - Fixed AILANG v1.0.0-rc.5 migration fallout in the nightly `hello-pin` and `ai-adapter` targets. The current protocol hello reports relativity 0.14.1, and the adapter harness grants the live entry's declared capabilities with ADC disabled so it reaches the refusal checks.
 - **The two Wave 4 gates now run in `make test`** (R2-2-GATE-WIRING). The AILANG parity gate `crew-work-effects-test` also runs in `make ci-fast`. The Archive NPC UI gate is `archive-npc-ui-test`.
 - **Row 7av M3–M5 (D-172 C): the game pins crew_core 0.6.1 and social_dynamics 0.4.1** (PR #509). social_dynamics 0.4.1 encodes each element once in `sortedJson`; crew_core 0.6.1 pins it and narrows seven contracts the registry's v0.64.1 prover refuted, with witness tests and no behaviour change. Both were published from ailang-packages #206 and #217 with the planned hashes. Replays, crew parity and the strict VM are byte-identical; the decision-day step is about 31% faster (73–85 ms per call, from 108–118). Judges: Sonnet 91, 90 and 90 PASS.

@@ -130,7 +130,7 @@ Readouts show at the Crew console and, where they act, at the station they affec
 | W1-2 | The real sim refuses a third compute user with `crew:blocked:insufficient_resource:compute`, and the page names who holds the slots | `make crew-console-test` |
 | W1-3 | The Crew console is live; the Voyage console shows a summary, not the page | `make ship-console-test` |
 | W1-4 | No decision on one press (NT3 with the page on its own console) | `make no-twitch-test` |
-| W2 | "Stay a while" advances ship time at rest, deterministically; a hold stops it; nothing advances on a timer | `make crew-work-effects-test` and `make archive-npc-ui-test` (components; live integration open, see r2-2-crew-work-archive-gates-sprint.md) |
+| W2 | "Stay a while" advances ship time at rest, deterministically; a hold stops it; nothing advances on a timer | `make stay-test` and [the Sol stay replay](../../../tests/replays/stay_at_stop.ndjson) cover the live sim. `make crew-work-effects-test` and `make archive-npc-ui-test` cover the components. |
 | W3 | Each crew member has recurring work; the lab's claims hold on v3 | crew-lab claims plus `make crew-sync-check` |
 | W4 | Each readout changes its system: an unplotted leg costs correction days, a low drive costs heat, recorded messages produce a reply | `make crew-work-effects-test` and `make archive-npc-ui-test` (components; live integration open, see r2-2-crew-work-archive-gates-sprint.md) |
 | W5 | A 10-year skip under critical-only keeps work flowing with zero host errors | `make crew-perf` plus the 0.4.1 gate |

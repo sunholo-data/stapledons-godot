@@ -7,7 +7,7 @@ module stapledons/sim/core
 import std/option (Option, Some, None)
 import std/result (Ok, Err)
 import std/math (intToFloat)
-import std/list (map, reverse, filter, any)
+import std/list (map, reverse, filter, any, length)
 import std/string (concat, intToStr, floatToStr)
 import std/json (decode, getString)
 import pkg/sunholo/relativity/kinematics (Motion, rest, accelerate, standardGravity, betaOf, gammaOf, oneMinusBeta, rapidityOfBeta, rapidityOfOneMinusBeta)
@@ -26,9 +26,10 @@ import ./navigation (BodyReq, NavPlan, NavCtx, Leg, planBody, staleAt, finiteSto
 import ./inferred_stars (CatStar, inferStar, remember)
 import ./stops (starStopKm, starStopKmFor)
 import pkg/sunholo/celestial/stellar (loggFromMassRadius)
-import ./crew (CrewState, CrewCmd, CrewLine, CrewHold, CrewRefusal, initCrew, crewTick, crewIntents, raiseShipEvents, noteLine, withNames)
+import ./crew (CrewState, CrewCmd, CrewLine, CrewHold, CrewRefusal, daysPerYear, initCrew, crewTick, crewIntents, raiseShipEvents, noteLine, withNames)
 import ./crew_names (nameCrew, nameCrewFit, nameOf)
 import ./crew_auto (autoStep, setPreset, resume)
+import ./crew_work_effects (stayAWhile, staySpanDays)
 import ./cruise_digest (Digest, Snap, MediumRef, CrewTick, beginDigest, foldDigest)
 import pkg/sunholo/crew_core/scenario (projectName, purpose as recipePurpose)
 import ./crew_events (Moments, noMoments, shipEvents)
@@ -240,7 +241,7 @@ pure func ledgerAfter(l: Ledger, p: Params, ship: Ship, before: Motion, after: M
   else {l | dragJ: l.dragJ + mirrorDragPower(ismPerM3(p), absf(after.phi), p.bubbleRadiusM) * dtau * julianYearS()}
 
 -- at: the number of the tick being computed (AI request open/expiry ticks).
-type Pending = { ship: Ship, thrust: float, journey: Journey, lastPlanId: int, seed: int, rng: Rng, ai: AiState, gr: GrState, at: int, refused: [Refusal], events: [Event], i: int, catStars: [CatStar] }
+type Pending = { ship: Ship, thrust: float, journey: Journey, lastPlanId: int, seed: int, rng: Rng, ai: AiState, gr: GrState, at: int, staying: bool, refused: [Refusal], events: [Event], i: int, catStars: [CatStar] }
 pure func refuseIntent(a: Pending, why: string) -> Pending = {a | refused: {i: a.i, reason: why} :: a.refused}
 pure func noteEvent(a: Pending, k: string) -> Pending = {a | events: event(k) :: a.events}
 
@@ -473,8 +474,10 @@ pure func drawIntent(a: Pending, st: Stream) -> Pending {
   let d = draw(a.seed, a.rng, st);
   {a | rng: d.rng, events: {event("draw") | drew: Some({ stream: streamName(st), n: d.n, value: top53(d.value) })} :: a.events}
 }
+pure func blockedWhileStaying(it: Intent) -> bool =
+  match it { IThrust(_) => true, IGrApproach(_) => true, _ => false }
 pure func applyIntent(diag: bool, p: Params, a: Pending, it: Intent) -> Pending {
-  let r = match a.journey {
+  let r = if a.staying && blockedWhileStaying(it) then refuseIntent(a, "stay:mixed") else match a.journey {
     Committed(_) => refuseWhileCommitted(diag, p, a, it),
     _ => applyFree(diag, p, a, it)
   };
@@ -566,11 +569,11 @@ pure func fly(p: Params, f: Flight, rem: float) -> Flight {
 -- advance the ship by dtau: under the autopilot while committed,
 -- otherwise by the diag thrust with the phase derived from it; the ledger
 -- follows either way.
-pure func tickBase(w: World, input: TickInput) -> Ticked
+pure func tickBase(w: World, input: TickInput, staying: bool) -> Ticked
   requires { input.dtau >= 0.0 }
   ensures { result.world.tick == w.tick + 1 }
 {
-  let applied = applyIntents(w.diag, w.params, {ship: w.ship, thrust: 0.0, journey: w.journey, lastPlanId: w.lastPlanId, seed: w.seed, rng: w.rng, ai: w.ai, gr: w.gr, at: w.tick + 1, refused: [], events: [], i: 0, catStars: w.catStars}, input.intents);
+  let applied = applyIntents(w.diag, w.params, {ship: w.ship, thrust: 0.0, journey: w.journey, lastPlanId: w.lastPlanId, seed: w.seed, rng: w.rng, ai: w.ai, gr: w.gr, at: w.tick + 1, staying: staying, refused: [], events: [], i: 0, catStars: w.catStars}, input.intents);
   let ex = expire(w.tick + 1, applied.ai);
   let a = {applied | ai: ex.ai, events: aiEvents(ex.events, applied.events)};
   match a.journey {
@@ -727,6 +730,53 @@ pure func observeOn(before: World, after: World, es: [Event]) -> World {
   { after | cq: unlock(o.cq, after.tick, m.tau, m.t, after.ship.phase == Cruising, beta(after.ship), gamma(after.ship)), rng: o.rng }
 }
 
+-- A stay uses the crew immediately, then adds exactly the elapsed days to the physics tick.
+-- Leave the intents in place so both the normal intent fold and the crew refusals keep their indices.
+type StayPass = { world: World, dtau: float, staying: bool, refused: [Refusal], events: [Event] }
+pure func stayRequests(xs: [Intent], i: int) -> [(int, StayReq)] =
+  match xs {
+    [] => [],
+    x :: rest => match x {
+      IStay(req) => (i, req) :: stayRequests(rest, i + 1),
+      _ => stayRequests(rest, i + 1)
+    }
+  }
+pure func conflictsWithStay(it: Intent) -> bool =
+  match it { ICommit(_) => true, IThrust(t) => t != 0.0, IGrApproach(_) => true, _ => false }
+pure func crewHoldEvent(h: CrewHold) -> Event = {event("crew_hold") | crewHold: Some(h)}
+pure func applyStay(w: World, input: TickInput) -> StayPass {
+  let plain = {world: w, dtau: input.dtau, staying: false, refused: [], events: []};
+  match stayRequests(input.intents, 0) {
+    [] => plain,
+    (i, req) :: rest => {
+      let duplicates = map(\item. match item { (j, _) => {i: j, reason: "stay:twice"} }, rest);
+      let refuse = \why. {plain | refused: {i: i, reason: why} :: duplicates};
+      match w.crew {
+        None => refuse("crew:no_crew"),
+        Some(c) => {
+          let mixed = any(conflictsWithStay, input.intents);
+          let span = staySpanDays(c, req.mode);
+          if length(c.holds) > 0 then refuse("stay:held")
+          else if mixed then refuse("stay:mixed")
+          else if w.gr.active then refuse("stay:gr")
+          else if isCommitted(w.journey) || absf(w.ship.motion.phi) >= restTolerance() then refuse("stay:moving")
+          else if span == 0 then refuse("stay:idle")
+          else if input.dtau + intToFloat(span) / daysPerYear() > 1.0 then refuse("stay:dtau")
+          else {
+            let r = stayAWhile(c, w.seed, w.rng, req.mode, true);
+            let stayDtau = input.dtau + intToFloat(r.daysPassed) / daysPerYear();
+            let payload = {mode: r.mode, requestedDays: r.requestedDays, days: r.daysPassed, shipDays: r.shipDays,
+              earthDays: r.earthDays, haltedByHold: r.haltedByHold, hold: r.holdId, completed: r.completedRecipes};
+            let refused = match r.refused { Some(e) => {i: i, reason: concat(["crew:", e])} :: duplicates, None => duplicates };
+            {world: {w | crew: Some(r.crew), rng: r.rng}, dtau: stayDtau, staying: true, refused: refused,
+              events: {event("stay") | stay: Some(payload)} :: map(crewHoldEvent, r.crew.holds)}
+          }
+        }
+      }
+    }
+  }
+}
+
 export pure func tick(w: World, input: TickInput) -> Ticked
   requires { input.dtau >= 0.0 }
   ensures { result.world.tick == w.tick + 1 }
@@ -739,8 +789,10 @@ export pure func tick(w: World, input: TickInput) -> Ticked
   -- C5: every answered ask opens a crew_reply AI request; the decision is already made (D-20).
   let cl = crewLines({ w | crew: ci.crew, rng: ci.rng }, ci.answered, []);
   let w1 = cl.world;
-  let r0 = tickBase(w1, input);
-  let r = { r0 | refused: mergeRefused(r0.refused, map(\x. { i: x.i, reason: x.reason }, ci.refused)), events: cl.events ++ r0.events };
+  let st = applyStay(w1, input);
+  let r0 = tickBase(st.world, {input | dtau: st.dtau}, st.staying);
+  let crewRefusals = map(\x. { i: x.i, reason: x.reason }, ci.refused);
+  let r = { r0 | refused: mergeRefused(r0.refused, mergeRefused(crewRefusals, st.refused)), events: cl.events ++ st.events ++ r0.events };
   let o0 = observe(w1, r.world, r.events);
   -- R2-CREW C3: this tick's physics moments reach an aboard crew as ship events (sim/crew_events.ail).
   let o = match o0.crew {
@@ -759,7 +811,7 @@ export pure func tick(w: World, input: TickInput) -> Ticked
       let lk = linkAfter(w, o);
       let wa = { o | crew: Some(a.stepped.crew), rng: a.stepped.rng, link: lk, elog: logAfter(o, lk) };
       { world: { wa | cruiseDigest: digestAfter(w, wa, { ct | log: a.log, holds: a.holds }) }, refused: r.refused,
-        events: r.events ++ map(\h. { event("crew_hold") | crewHold: Some(h) }, a.holds) }
+        events: r.events ++ map(crewHoldEvent, a.holds) }
     }
   }
 }

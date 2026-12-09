@@ -255,13 +255,15 @@ pure func stayLoop(c: CrewState, seed: int, rng: Rng, mode: string, nearStar: bo
   else if left <= 0 then (c, rng, passed, false, None)
   else if mode == "until_done" && workingRemainingDays(c) <= 0 then (c, rng, passed, false, None)
   else {
-    let step = autoStep(c, seed, rng, oneCrewDayYears(), nearStar);
+    -- The epsilon makes one whole day robust against floating-point rounding in daysIn.
+    -- A stay day has no fractional carry of its own, even if a stand-down prevents the step.
+    let step = autoStep({c | dayRem: 0.0}, seed, rng, oneCrewDayYears(), nearStar);
+    let c1 = {step.stepped.crew | dayRem: c.dayRem};
+    let steppedDays = maxInt(0, c1.turn - c.turn);
+    let nextPassed = passed + steppedDays;
     match step.stepped.refused {
-      Some(err) => (step.stepped.crew, step.stepped.rng, passed, false, Some(err)),
+      Some(err) => (c1, step.stepped.rng, nextPassed, false, Some(err)),
       None => {
-        let c1 = step.stepped.crew;
-        let steppedDays = maxInt(0, c1.turn - c.turn);
-        let nextPassed = passed + steppedDays;
         if length(step.holds) > 0 || length(c1.holds) > 0 then (c1, step.stepped.rng, nextPassed, true, None)
         else if steppedDays == 0 then (c1, step.stepped.rng, nextPassed, false, None)
         else stayLoop(c1, seed, step.stepped.rng, mode, nearStar, left - steppedDays, nextPassed)

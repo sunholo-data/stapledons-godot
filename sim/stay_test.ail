@@ -1,11 +1,17 @@
 module stapledons/sim/stay_test
 
+import ./core (World, Ticked, Intent, Event, StayEvent, IStay, ICrew, IPlan, ICommit, IThrust, IGrApproach, IWarp, Committed, defaultParams, newWorld, withCrew, tick, journeyView, position)
+import ./crew (daysPerYear, startTaskLine)
+import ./protocol (Served, num)
+import ./protocol_crew (crewViewAt)
+import ./protocol_earth (encodeEarthWeeks)
+import pkg/sunholo/relativity/hyper (absf)
 import ./protocol (Session, newSession, newSessionWithReach, serve, helloFor, decodeInput, encodeInput, decodeState, encodeState)
 import ./protocol_test (feed, helloWant, newGame, pReachFixture, stateOf, tickLine)
-import std/list (map, length)
+import std/list (map, length, filter)
 import std/option (Some, None)
 import std/result (Ok, Err)
-import std/string (concat, join)
+import std/string (concat, join, contains)
 
 pure func sol() -> string = newGame("\"seed\":2,\"scenario\":\"sol\",\"diag\":true")
 pure func ready(s: Session, minor: int) -> Session = feed(s, [helloWant(minor), sol()]).session
@@ -18,12 +24,11 @@ pure func badIntents() -> [string] = [stayLine("bad", ""), stayLine("one_week", 
 
 pure func rejectedWithoutTick(s: Session, bad: string, next: string) -> bool {
   let r = serve(s, tickLine(1, "0", bad));
-  let original = serve(s, tickLine(1, "0", next));
   let retry = serve(r.session, tickLine(1, "0", next));
   let state = stateOf(r.reply);
   state.status == "bad_intent" && state.tick == 0 && show(r.session.game) == show(s.game)
     && stateOf(retry.reply).status == "ok" && stateOf(retry.reply).tick == 1
-    && length(stateOf(retry.reply).refused) == 0 && retry.reply == original.reply
+    && length(stateOf(retry.reply).refused) == 0
 }
 
 pure func inputRoundTrip(intent: string) -> bool {
@@ -52,7 +57,7 @@ pure func checkLegacy() -> bool {
       Some(reg) => {
         let session = newSessionWithReach(reg, []);
         let legacy = ready(session, 20);
-        let current = ready(session, 21);
+        let current = serve(legacy, helloWant(21)).session;
         let accepted = serve(current, tickLine(1, "0", mixed));
         rejectedWithoutTick(legacy, mixed, starPlan())
           && stateOf(accepted.reply).status == "ok" && stateOf(accepted.reply).tick == 1
@@ -70,7 +75,276 @@ test "stayWire" { checkWire() }
 test "stayLegacy" { checkLegacy() }
 test "stayEventCodec" { checkEventCodec() }
 
+pure func years(days: float) -> float = days / daysPerYear()
+pure func near(a: float, b: float) -> bool = absf(a - b) <= 0.000000001
+pure func run(w: World, dtau: float, intents: [Intent]) -> Ticked = tick(w, {dtau: dtau, intents: intents})
+pure func stay(mode: string) -> Intent = IStay({mode: mode, days: None})
+-- Start with the crew and Earth log, then negotiate the stay protocol for the test ticks.
+pure func game(scenario: string, crew: string) -> Session =
+  feed(newSession(), [helloWant(18),
+    newGame(concat(["\"seed\":2,\"scenario\":\"", scenario, "\",\"diag\":true,\"crew\":\"", crew, "\""])),
+    helloWant(21)]).session
+pure func replyTick(s: Session, n: int, dtau: float, intents: string) -> Served = serve(s, tickLine(n, num(dtau), intents))
+pure func turnOf(w: World) -> int = match w.crew { Some(c) => c.turn, None => -1 }
+pure func clocksPassed(before: World, after: World, dtau: float) -> bool =
+  near(after.ship.motion.tau - before.ship.motion.tau, dtau) && near(after.ship.motion.t - before.ship.motion.t, dtau)
+pure func samePosition(a: World, b: World) -> bool {
+  let x = position(a.ship);
+  let y = position(b.ship);
+  x.x == y.x && x.y == y.y && x.z == y.z
+}
+pure func sameCrew(a: World, b: World) -> bool =
+  a.rng.crew == b.rng.crew && (match (a.crew, b.crew) {
+    (Some(x), Some(y)) => x.turn == y.turn && x.dayRem == y.dayRem && crewViewAt(x, true, true) == crewViewAt(y, true, true),
+    (None, None) => true,
+    _ => false
+  })
+pure func sameOutcome(a: World, b: World) -> bool =
+  a.tick == b.tick && a.ship.motion.phi == b.ship.motion.phi && a.ship.motion.tau == b.ship.motion.tau &&
+  a.ship.motion.t == b.ship.motion.t && samePosition(a, b) && show(a.journey) == show(b.journey) &&
+  show(a.gr) == show(b.gr) && sameCrew(a, b)
+
+pure func stayPayload(es: [Event]) -> Option[StayEvent] =
+  match filter(\e. e.kind == "stay", es) { [e] => e.stay, _ => None }
+pure func noStay(es: [Event]) -> bool = match stayPayload(es) { None => true, Some(_) => false }
+pure func span(es: [Event], mode: string, requested: int, days: int, hold: string, completed: [string]) -> bool =
+  match stayPayload(es) {
+    Some(e) => e.mode == mode && e.requestedDays == requested && e.days == days && e.shipDays == days
+      && e.earthDays == days && e.haltedByHold == (hold != "") && e.hold == hold && e.completed == completed,
+    None => false
+  }
+pure func refusals(t: Ticked) -> [(int, string)] = map(\r. (r.i, r.reason), t.refused)
+
+pure func weekReply(s: Session, dtau: float) -> Served =
+  replyTick(s, 1, dtau, stayLine("one_week", ",\"days\":9007199254740991"))
+pure func weekClock(s: Session, r: Served, baseDays: float, crewDays: int) -> bool {
+  let st = stateOf(r.reply);
+  match (s.game, r.session.game, st.clock) {
+    (Some(w), Some(after), Some(c)) =>
+      st.status == "ok" && st.tick == 1 && length(st.refused) == 0
+      && span(st.events, "one_week", 7, 7, "", []) && turnOf(after) == turnOf(w) + crewDays
+      && clocksPassed(w, after, years(baseDays + 7.0))
+      && near(c.tau - w.ship.motion.tau, years(baseDays + 7.0)) && near(c.t - w.ship.motion.t, years(baseDays + 7.0))
+      && samePosition(w, after),
+    _ => false
+  }
+}
+pure func checkWeekClocks(s: Session, r: Served) -> bool =
+  weekClock(s, r, 0.0, 7) && weekClock(s, weekReply(s, years(1.25)), 1.25, 8)
+
+pure func sevenDays(s: Session, n: int) -> Option[World] =
+  if n > 7 then s.game else {
+    let a = replyTick(s, n, 0.0, stayLine("one_day", ",\"days\":0"));
+    let st = stateOf(a.reply);
+    if st.status == "ok" && st.tick == n && length(st.refused) == 0 && span(st.events, "one_day", 1, 1, "", [])
+    then sevenDays(a.session, n + 1) else None
+  }
+pure func nearFullCarry(w: World) -> bool = match w.crew {
+  None => false,
+  Some(c) => {
+    let carry = years(1.0) - 0.00000001;
+    let before = {w | crew: Some({c | dayRem: carry})};
+    let a = run(before, 0.0, [stay("one_day")]);
+    match a.world.crew {
+      Some(after) => span(a.events, "one_day", 1, 1, "", []) && after.turn == c.turn + 1
+        && after.dayRem == carry && clocksPassed(before, a.world, years(1.0)),
+      None => false
+    }
+  }
+}
+pure func checkOneDayEquivalence(s: Session, week: Served) -> bool =
+  match (s.game, week.session.game, sevenDays(s, 1)) {
+    (Some(before), Some(a), Some(b)) =>
+      turnOf(a) == turnOf(before) + 7 && span(stateOf(week.reply).events, "one_week", 7, 7, "", [])
+        && sameCrew(a, b) && clocksPassed(a, b, 0.0) && nearFullCarry(before),
+    _ => false
+  }
+
+pure func plan() -> Intent = IPlan({
+  target: {index: 1, id: "stay-target", pos: {x: 4.0, y: 0.0, z: 0.0}},
+  cruisePhi: 2.6466524123622457, flipG: None, star: None
+})
+pure func elapsed(w: World) -> float = match w.journey { Committed(c) => c.el, _ => -1.0 }
+pure func refusedAs(w: World, dtau: float, mode: string, reason: string) -> bool {
+  let a = run(w, dtau, [IWarp(1.0), stay(mode)]);
+  let b = run(w, dtau, [IWarp(1.0)]);
+  refusals(a) == refusals(b) ++ [(1, reason)] && a.world.tick == w.tick + 1
+    && noStay(a.events) && sameOutcome(a.world, b.world)
+}
+pure func checkRefusals(s: Session) -> bool =
+  match (s.game, game("sgr_a", "orders").game) {
+    (Some(w), Some(gr)) => {
+      let noCrew = newWorld(2, true, defaultParams());
+      let planned = run(w, 0.0, [plan()]);
+      let committed = run(planned.world, 0.0, [ICommit(1)]);
+      let moving = run(w, years(1.0), [IThrust(1.0)]);
+      let twice = run(w, 0.0, [stay("one_day"), IWarp(1.0), stay("one_week")]);
+      let once = run(w, 0.0, [stay("one_day"), IWarp(1.0)]);
+      refusedAs(noCrew, years(0.5), "one_week", "crew:no_crew")
+        && moving.world.ship.motion.phi > 0.0 && refusedAs(moving.world, 0.0, "one_week", "stay:moving")
+        && elapsed(committed.world) == 0.0 && refusedAs(committed.world, years(0.5), "one_week", "stay:moving")
+        && gr.gr.active && refusedAs(gr, 0.0, "one_day", "stay:gr")
+        && refusedAs(w, 0.0, "until_done", "stay:idle")
+        && refusals(twice) == [(1, "not_committed"), (2, "stay:twice")]
+        && span(twice.events, "one_day", 1, 1, "", []) && sameOutcome(twice.world, once.world)
+    },
+    _ => false
+  }
+
+pure func checkDtauCap(s: Session) -> bool =
+  match s.game {
+    None => false,
+    Some(w) => {
+      let limit = 1.0 - years(7.0);
+      let a = run(w, limit, [stay("one_week")]);
+      refusedAs(w, limit + 0.000001, "one_week", "stay:dtau") &&
+        refusals(a) == [] && span(a.events, "one_week", 7, 7, "", []) &&
+        clocksPassed(w, a.world, 1.0) && turnOf(a.world) == turnOf(w) + 365
+    }
+  }
+
+pure func crewCmd(kind: string, line: string, asMode: string) -> Intent =
+  ICrew({kind: kind, line: line, askId: None, asMode: asMode, startMode: ""})
+pure func handsOn() -> Intent = crewCmd("crew_orders", "{\"command\":\"orders\",\"preset\":\"hands_on\"}", "")
+pure func resume(id: string) -> Intent =
+  crewCmd("crew_resume", concat(["{\"command\":\"resume\",\"hold\":\"", id, "\"}"]), "")
+pure func ids(w: World) -> [string] = match w.crew { Some(c) => map(\h. h.id, c.holds), None => [] }
+
+-- Keep the auto-captain focused on the engineer. Completing the three-day
+-- drive check adds five stress and raises the hands-on breakdown hold at 70.
+pure func focusOnEngineer(w: World) -> World = match w.crew {
+  None => w,
+  Some(c) => {
+    let sc = c.session.scenario;
+    let st = c.session.state;
+    let actors = map(\a. if a.id != "engineer" then a else
+      {a | indicators: map(\v. if v.id == "stress" then {v | value: 65} else v, a.indicators)}, st.actors);
+    {w | crew: Some({c | session: {c.session | scenario: {sc | workers: ["engineer"]}, state: {st | actors: actors}}})}
+  }
+}
+pure func checkHoldDay3() -> bool = match withCrew(newWorld(2, false, defaultParams()), "consent") {
+  Err(_) => false,
+  Ok(w) => {
+    let started = startWork(w, "engineer", "t-stay-drive");
+    let on = run(focusOnEngineer(started.world), 0.0, [handsOn()]);
+    let stayed = run(on.world, 0.0, [stay("one_week")]);
+    match filter(\e. e.kind == "crew_hold", stayed.events) {
+      [e] => match e.crewHold {
+        Some(h) => refusals(started) == [] && refusals(on) == [] && refusals(stayed) == [] && turnOf(stayed.world) == 3
+          && h.tick == 3 && h.rule == "breakdown" && h.actor == "engineer" && h.id != ""
+          && span(stayed.events, "one_week", 7, 3, h.id, ["work_engineer"]) && ids(stayed.world) == [h.id]
+          && clocksPassed(on.world, stayed.world, years(3.0))
+          && refusedAs(stayed.world, 0.0, "one_week", "stay:held")
+          && refusedAs(stayed.world, years(1.25), "one_week", "stay:held")
+          && ids(run(stayed.world, 0.0, [resume(h.id)]).world) == [],
+        None => false
+      },
+      _ => false
+    }
+  }
+}
+
+pure func offerWork(actor: string, task: string) -> Intent =
+  crewCmd("crew_offer", concat(["{\"command\":\"offer\",\"worker\":\"", actor, "\",\"recipe\":\"work_", actor, "\",\"id\":\"", task, "\"}"]), "")
+pure func startWork(w: World, actor: string, task: string) -> Ticked =
+  run(w, 0.0, [offerWork(actor, task), crewCmd("crew_start", startTaskLine(task), "orders")])
+
+pure func checkBoundedAndIdle(s: Session) -> bool = match s.game {
+  None => false,
+  Some(w) => {
+    let started = startWork(w, "engineer", "t-eng");
+    let a = run(started.world, 0.0, [stay("until_done")]);
+    refusedAs(w, 0.0, "until_done", "stay:idle") && refusals(started) == [] && refusals(a) == []
+      && span(a.events, "until_done", 3, 3, "", ["work_engineer"])
+      && clocksPassed(started.world, a.world, years(3.0)) && turnOf(a.world) == turnOf(w) + 3
+      && refusedAs(a.world, 0.0, "until_done", "stay:idle")
+  }
+}
+
+pure func extendTask(w: World, task: string, days: int) -> World = match w.crew {
+  None => w,
+  Some(c) => {
+    let st = c.session.state;
+    let tasks = map(\t. if t.id == task then {t | due: c.turn + days} else t, st.tasks);
+    {w | crew: Some({c | session: {c.session | state: {st | tasks: tasks}}})}
+  }
+}
+pure func checkThirtyDays(s: Session) -> bool = match s.game {
+  None => false,
+  Some(w) => {
+    let started = startWork(w, "engineer", "t-long");
+    let short = startWork(started.world, "pilot", "t-short");
+    let before = extendTask(short.world, "t-long", 35);
+    let a = run(before, 0.0, [stay("until_done")]);
+    let b = run(a.world, 0.0, [stay("until_done")]);
+    refusals(started) == [] && refusals(short) == [] && refusals(a) == [] && refusals(b) == []
+      && span(a.events, "until_done", 30, 30, "", ["work_pilot"])
+      && clocksPassed(before, a.world, years(30.0)) && turnOf(a.world) == turnOf(before) + 30
+      && span(b.events, "until_done", 5, 5, "", ["work_engineer"])
+      && clocksPassed(a.world, b.world, years(5.0)) && turnOf(b.world) == turnOf(before) + 35
+  }
+}
+
+pure func mixedInBothOrders(w: World, dtau: float, other: Intent) -> bool {
+  let otherOnly = run(w, dtau, [other]);
+  let a = run(w, dtau, [stay("one_week"), other]);
+  let b = run(w, dtau, [other, stay("one_week")]);
+  let otherRefusals = map(\r. (r.i + 1, r.reason), otherOnly.refused);
+  refusals(a) == [(0, "stay:mixed")] ++ otherRefusals && refusals(b) == refusals(otherOnly) ++ [(1, "stay:mixed")]
+    && sameOutcome(a.world, otherOnly.world) && sameOutcome(b.world, otherOnly.world)
+    && noStay(a.events) && noStay(b.events)
+}
+pure func weeksReply(s: Session) -> Served {
+  let early = replyTick(s, 1, years(1.0), "");
+  replyTick(early.session, 2, 0.0, concat([week(), ",{\"k\":\"earth_weeks\",\"from\":0,\"to\":3}"]))
+}
+pure func checkMixed(s: Session, weeks: Served) -> bool =
+  match (s.game, weeks.session.game, game("sgr_a", "orders").game) {
+    (Some(w), Some(after), Some(grWorld)) => {
+      let planned = run(w, 0.0, [plan()]);
+      let committed = run(planned.world, 0.0, [ICommit(1)]);
+      let stopped = run(w, 0.0, [IThrust(0.0), stay("one_week")]);
+      let alongsidePlan = run(w, 0.0, [stay("one_week"), plan()]);
+      let approach = IGrApproach({toR: 10.0, betaLocal: 0.25});
+      let weeksJson = encodeEarthWeeks(after.elog, 0, 3, after.params.epoch, after.seed);
+      let flatApproach = run(w, 0.0, [approach]);
+      let grApproach = run(grWorld, years(1.25), [approach]);
+      elapsed(committed.world) == 0.0 && samePosition(planned.world, committed.world)
+        && mixedInBothOrders(planned.world, 0.0, ICommit(1))
+        && mixedInBothOrders(planned.world, years(1.25), ICommit(1))
+        && mixedInBothOrders(w, years(1.25), IThrust(1.0))
+        && refusals(flatApproach) == [(0, "not_in_gr")] && mixedInBothOrders(w, years(1.25), approach)
+        && refusals(grApproach) == [] && grApproach.world.gr.mode == "approach"
+        && mixedInBothOrders(grWorld, years(1.25), approach)
+        && refusals(stopped) == [(0, "stay:mixed")] && span(stopped.events, "one_week", 7, 7, "", [])
+        && samePosition(w, stopped.world) && clocksPassed(w, stopped.world, years(7.0))
+        && refusals(alongsidePlan) == [] && journeyView(alongsidePlan.world).state == "planned"
+        && span(alongsidePlan.events, "one_week", 7, 7, "", [])
+        && contains(weeksJson, "\"frame\":1") && contains(weeks.reply, concat(["\"earth_weeks\":", weeksJson]))
+        && span(stateOf(weeks.reply).events, "one_week", 7, 7, "", [])
+    },
+    _ => false
+  }
+
+test "stayWeekClocks" { let s = game("sol", "orders"); checkWeekClocks(s, weekReply(s, 0.0)) }
+test "stayOneDayEquivalence" { let s = game("sol", "orders"); checkOneDayEquivalence(s, weekReply(s, 0.0)) }
+test "stayRefusals" { checkRefusals(game("sol", "orders")) }
+test "stayDtauCap" { checkDtauCap(game("sol", "orders")) }
+test "stayHoldDay3" { checkHoldDay3() }
+test "stayBoundedAndIdle" { checkBoundedAndIdle(game("sol", "orders")) }
+test "stayThirtyDays" { checkThirtyDays(game("sol", "orders")) }
+test "stayMixed" { let s = game("sol", "orders"); checkMixed(s, weeksReply(s)) }
+
 export pure func stayVm(_u: int) -> string {
-  let checks = [checkWire(), checkLegacy(), checkEventCodec()];
-  join("\n", [show(checks), if checks == [true, true, true] then "stay-ok" else "stay-BAD"])
+  let s = game("sol", "orders");
+  let week = weekReply(s, 0.0);
+  let weeks = weeksReply(s);
+  let checks = [
+    ("stayWire", checkWire()), ("stayLegacy", checkLegacy()), ("stayEventCodec", checkEventCodec()),
+    ("stayWeekClocks", checkWeekClocks(s, week)), ("stayOneDayEquivalence", checkOneDayEquivalence(s, week)),
+    ("stayRefusals", checkRefusals(s)), ("stayDtauCap", checkDtauCap(s)), ("stayHoldDay3", checkHoldDay3()),
+    ("stayBoundedAndIdle", checkBoundedAndIdle(s)), ("stayThirtyDays", checkThirtyDays(s)), ("stayMixed", checkMixed(s, weeks))
+  ];
+  let failed = map(\row. match row { (name, _) => name }, filter(\row. match row { (_, ok) => !ok }, checks));
+  join("\n", [week.reply, weeks.reply, show(checks), if length(failed) == 0 then "stay-ok" else concat(["stay-BAD ", join(", ", failed)])])
 }

@@ -7,7 +7,7 @@ import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import ./crew (CrewState, initCrew, crewIntents, CrewCmd, daysPerYear)
 import ./crew_auto (setPreset)
-import ./rng (zeroRng)
+import ./rng (Rng, zeroRng)
 import ./consequence (entry)
 import ./archive_health (memoryHealthOf, memoryHealthWithRepairs, integrityRepairPerPass)
 import ./protocol_crew (holdLine)
@@ -105,6 +105,27 @@ test "W2 stayAWhile halts immediately on a crew hold without advancing past the 
       && retry.daysPassed == 0
       && retry.crew.turn == stayed.crew.turn
     }
+  }
+}
+
+pure func idleWeeks(c: CrewState, rng: Rng, prior: WorkEffects, left: int) -> bool =
+  if left == 0 then true else {
+    let a = stayAWhile(c, 7, rng, "one_week", true);
+    let e = a.effects;
+    a.requestedDays == 7 && a.daysPassed == 7 && a.shipDays == 7 && a.earthDays == 7
+      && a.crew.turn == c.turn + 7 && a.crew.dayRem == c.dayRem
+      && !a.haltedByHold && a.refused == None && a.completedRecipes == []
+      && e.course >= 0 && e.course <= prior.course && prior.course <= 100
+      && e.drive >= 0 && e.drive <= prior.drive && prior.drive <= 100
+      && e.comms >= 0 && e.comms <= prior.comms && prior.comms <= 100
+      && e.archiveScore >= 0 && e.archiveScore <= prior.archiveScore && prior.archiveScore <= 100
+      && idleWeeks(a.crew, a.rng, e, left - 1)
+  }
+
+test "W2 200 idle weeks keep readouts bounded without increasing them or changing fractional crew time" {
+  match initCrew("orders") {
+    Ok(c) => idleWeeks(c, zeroRng(), workEffectsFromCrew(c), 200),
+    Err(_) => false
   }
 }
 
