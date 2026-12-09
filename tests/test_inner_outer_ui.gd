@@ -50,6 +50,7 @@ func _has_full_opaque_rect(node: Node) -> bool:
 func _run() -> void:
 	await test_ac6_observation_sky_survey()
 	await test_ac7_town_and_contact_panels()
+	await test_canonical_sim_json_ingestion()
 	await test_strategy_dock_and_consoles_integration()
 	await test_title_screen_cosmos_selector()
 	print("inner-outer-ui: %d passed, %d failures" % [passes, failures])
@@ -139,10 +140,13 @@ func test_ac7_town_and_contact_panels() -> void:
 	check("AC7 ContactConsole leaves >=35% 3D Bridge bow viewport open (%.2f)" % contact.viewport_open_fraction(),
 		contact.viewport_open_fraction() >= 0.35 and not _has_full_opaque_rect(contact))
 
-	# Curriculum & Minor Curriculum unlock via bp_quantum_lattice_slot3.
-	check("AC7 TownCouncil switches primary curriculum", town.set_curriculum("XenolinguisticsPhilosophy") and town.primary_curriculum == "XenolinguisticsPhilosophy")
+	# Curriculum & Minor Curriculum unlock via bp_quantum_lattice_slot3 (canonical snake_case IDs).
+	check("AC7 TownCouncil carries all 8 canonical featured voices and 12 canonical blueprints",
+		town.get_all_voices().size() == 8 and town.blueprints.size() == 12)
+	check("AC7 TownCouncil switches primary curriculum (snake_case)",
+		town.set_curriculum("xenolinguistics_philosophy") and town.primary_curriculum == "xenolinguistics_philosophy")
 	check("AC7 Minor curriculum starts locked before bp_quantum_lattice_slot3",
-		town.minor_curriculum_option.disabled and not town.set_minor_curriculum("ClosedLoopEcology"))
+		town.minor_curriculum_option.disabled and not town.set_minor_curriculum("closed_loop_ecology"))
 	var fab_signals := []
 	town.blueprint_fabricated.connect(func(bp_id: String) -> void: fab_signals.append(bp_id))
 	var mass_before: int = int(town.bubble_resources.mass)
@@ -152,15 +156,15 @@ func test_ac7_town_and_contact_panels() -> void:
 		and fab_signals.has("bp_quantum_lattice_slot3"))
 	check("AC7 Minor curriculum unlocks after bp_quantum_lattice_slot3 fabrication",
 		not town.minor_curriculum_option.disabled
-		and town.set_minor_curriculum("ClosedLoopEcology")
-		and town.minor_curriculum == "ClosedLoopEcology")
+		and town.set_minor_curriculum("closed_loop_ecology")
+		and town.minor_curriculum == "closed_loop_ecology")
 
-	# Birth policy, Commons 100 m^2 bed sliders, and Civic Rituals.
+	# Birth policy, Commons 100 m^2 bed sliders (canonical keys), and Civic Rituals.
 	check("AC7 Birth policy updates to restrict and encourage",
 		town.set_birth_policy("restrict") and town.birth_policy == "restrict"
 		and town.set_birth_policy("encourage") and town.birth_policy == "encourage")
-	town.set_bed_allocation("staple_crops", 85.0)
-	var bed_sum: float = float(town.bed_mix.staple_crops) + float(town.bed_mix.membrane_water) + float(town.bed_mix.xenobiology_trials) + float(town.bed_mix.civic_parklands)
+	town.set_bed_allocation("staple_pct", 85.0)
+	var bed_sum: float = float(town.bed_mix.staple_pct) + float(town.bed_mix.water_membrane_pct) + float(town.bed_mix.xeno_trial_pct) + float(town.bed_mix.civic_park_pct)
 	check("AC7 Commons bed sliders rebalance to 100%% and raise blight warning at 85%% staples (sum=%.1f)" % bed_sum,
 		absf(bed_sum - 100.0) < 0.1 and town.bed_advisory.text.contains("blight"))
 	var rituals := []
@@ -169,15 +173,15 @@ func test_ac7_town_and_contact_panels() -> void:
 
 	# Voice sync & political murder -> disables voice in ContactConsole Compose.
 	contact.sync_voices(town.get_all_voices())
-	check("AC7 ContactConsole Compose allows selecting living Chief Linguist", contact.select_speaker("tariq_al_mansoor"))
-	check("AC7 TownCouncil records featured voice political murder", town.mark_voice_murdered("tariq_al_mansoor"))
+	check("AC7 ContactConsole Compose allows selecting living Xenolinguist Nadia Voronova", contact.select_speaker("voice_nadia_voronova"))
+	check("AC7 TownCouncil records featured voice political murder", town.mark_voice_murdered("voice_nadia_voronova"))
 	contact.sync_voices(town.get_all_voices())
-	var murdered_btn := contact.speaker_buttons.get("tariq_al_mansoor") as Button
+	var murdered_btn := contact.speaker_buttons.get("voice_nadia_voronova") as Button
 	check("AC7 murdered voice is disabled & memorialized in ContactConsole Compose and cannot be selected",
 		murdered_btn != null and murdered_btn.disabled
 		and murdered_btn.text.contains("Assassinated in factional feud")
-		and contact.active_speaker_id != "tariq_al_mansoor"
-		and not contact.select_speaker("tariq_al_mansoor"))
+		and contact.active_speaker_id != "voice_nadia_voronova"
+		and not contact.select_speaker("voice_nadia_voronova"))
 
 	# D-11 zero physical mass-trade options in ContactConsole Compose.
 	var has_mass_trade := false
@@ -188,7 +192,7 @@ func test_ac7_town_and_contact_panels() -> void:
 	check("AC7 ContactConsole Compose enforces D-11 (5 light-only payload blocks, zero physical mass trade)",
 		ContactConsole.PAYLOAD_BLOCKS.size() == 5 and not has_mass_trade)
 
-	# 5 Panes + Lincos Decode + Correlator + Biosphere / PreTech + Compose + Sol Beam + Rogue Broadcast.
+	# 5 Panes + Lincos Decode + Correlator (1.40x) + Biosphere / PreTech + Compose + Sol Beam + Rogue Broadcast.
 	for pid in ["listen", "decode", "compose", "exchange_log", "worlds"]:
 		check("AC7 ContactConsole selects pane %s" % pid, contact.select_pane(pid) and contact.active_pane == pid)
 	contact.select_pane("decode")
@@ -199,8 +203,8 @@ func test_ac7_town_and_contact_panels() -> void:
 	var conf1: float = contact.translation_confidence
 	contact.assign_linguist_decode()
 	var gain_boosted: float = contact.translation_confidence - conf1
-	check("AC7 Lincos decode advances confidence and bp_lincos_correlator doubles speed (+%.0f vs +%.0f)" % [gain_boosted, gain_base],
-		gain_base > 0.0 and gain_boosted >= gain_base * 1.9)
+	check("AC7 Lincos decode advances confidence and bp_lincos_correlator boosts speed by 1.40x (+%.1f vs +%.1f)" % [gain_boosted, gain_base],
+		gain_base > 0.0 and is_equal_approx(gain_boosted, gain_base * 1.40))
 	var discovered_bps := []
 	contact.blueprint_discovered.connect(func(bp: Dictionary) -> void: discovered_bps.append(bp))
 	contact.run_biosphere_spectroscopy()
@@ -226,6 +230,88 @@ func test_ac7_town_and_contact_panels() -> void:
 			found_rogue = true
 			break
 	check("AC7 Exchange Log visibly flags unauthorized rogue broadcast with dual-frame timestamps", found_rogue)
+
+	town.queue_free()
+	contact.queue_free()
+	await process_frame
+
+
+## Polish 2 & 3: End-to-end ingestion of canonical sim/town_governance.ail `townStateJson`
+## + sim/blueprints.ail `blueprintRegistryJson` payloads and pure in-world headings (D-67).
+func test_canonical_sim_json_ingestion() -> void:
+	var town := TownCouncilPanel.new()
+	var contact := ContactConsole.new()
+	root.add_child(town)
+	root.add_child(contact)
+	await process_frame
+
+	var sim_town_json := {
+		"year_tau": 28,
+		"total_headcount": 1284,
+		"primary_curriculum": "relativistic_spire_science",
+		"minor_curriculum": "closed_loop_ecology",
+		"birth_policy": "encourage",
+		"commons_beds": {
+			"staple_pct": 40,
+			"water_membrane_pct": 22,
+			"xeno_trial_pct": 13,
+			"civic_park_pct": 25,
+		},
+		"dissent_warning_active": true,
+		"blueprints": {
+			"discovered": ["bp_quantum_lattice_slot3", "bp_lincos_correlator", "bp_extremophile_membranes"],
+			"in_progress": null,
+			"fabricated": ["bp_quantum_lattice_slot3", "bp_lincos_correlator"],
+			"unlocks": {
+				"archive_slot3_and_minor": true,
+				"minor_curriculum_unlocked": true,
+				"lincos_correlator": true,
+				"lincos_decoding_bonus": 1.40,
+			},
+		},
+		"cohorts": [
+			{"id": "founders_gardeners", "guild": "gardeners", "generation": "founders", "headcount": 320, "mood": {"content": 260, "uneasy": 45, "strained": 15, "breaking": 0}},
+			{"id": "shipborn_engineers", "guild": "engineers", "generation": "ship_born", "headcount": 340, "mood": {"content": 280, "uneasy": 40, "strained": 16, "breaking": 4}},
+			{"id": "shipnative_linguists", "guild": "linguists", "generation": "ship_native", "headcount": 310, "mood": {"content": 220, "uneasy": 55, "strained": 25, "breaking": 10}},
+			{"id": "shipnative_navigators", "guild": "navigators", "generation": "ship_native", "headcount": 314, "mood": {"content": 250, "uneasy": 44, "strained": 18, "breaking": 2}},
+		],
+		"voices": [
+			{"id": "voice_marta_okonkwo", "name": "Marta Okonkwo", "guild": "gardeners", "generation": "founders", "skill_rating": 0.88, "tone": "steward", "status": "alive", "death_year_tau": null, "death_reason": null},
+			{"id": "voice_saira_qadri", "name": "Saira Qadri", "guild": "linguists", "generation": "founders", "skill_rating": 0.92, "tone": "diplomat", "status": "murdered", "death_year_tau": 24, "death_reason": "assassinated during shipnative_linguists factional rift"},
+			{"id": "voice_nadia_voronova", "name": "Nadia Voronova", "guild": "linguists", "generation": "ship_native", "skill_rating": 0.94, "tone": "xenolinguist", "status": "alive", "death_year_tau": null, "death_reason": null},
+		],
+		"unauthorized_events": [
+			{"year_tau": 24, "tier": "tier3_sabotage_or_murder", "actor_cohort_id": "shipnative_linguists", "summary": "Saira Qadri murdered in Commons corridor during bitter guild schism."},
+		],
+	}
+
+	town.apply_town_state(sim_town_json)
+	contact.sync_voices(town.get_all_voices())
+
+	check("Sim JSON ingestion maps total_headcount, snake_case curricula & minor unlock",
+		town.population_total == 1284
+		and town.primary_curriculum == "relativistic_spire_science"
+		and town.minor_curriculum == "closed_loop_ecology"
+		and town.is_minor_curriculum_unlocked()
+		and not town.minor_curriculum_option.disabled)
+	check("Sim JSON ingestion maps canonical commons_beds keys",
+		is_equal_approx(float(town.bed_mix.staple_pct), 40.0)
+		and is_equal_approx(float(town.bed_mix.water_membrane_pct), 22.0)
+		and is_equal_approx(float(town.bed_mix.xeno_trial_pct), 13.0)
+		and is_equal_approx(float(town.bed_mix.civic_park_pct), 25.0))
+	var saira_btn := contact.speaker_buttons.get("voice_saira_qadri") as Button
+	check("Sim JSON ingestion disables murdered voice (status == murdered) in ContactConsole Compose",
+		saira_btn != null and saira_btn.disabled and not contact.select_speaker("voice_saira_qadri")
+		and contact.select_speaker("voice_nadia_voronova"))
+
+	# Verify D-67 pure in-world headings (zero OQ1/OQ5/D-11 doc IDs in visible Labels).
+	var found_doc_id := false
+	for panel_node in [town, contact]:
+		for l in panel_node.find_children("*", "Label", true, false):
+			var txt: String = (l as Label).text
+			if txt.contains("OQ1") or txt.contains("OQ5") or txt.contains("D-11"):
+				found_doc_id = true
+	check("D-67 TownCouncilPanel & ContactConsole labels contain zero design-doc IDs (OQ1/OQ5/D-11)", not found_doc_id)
 
 	town.queue_free()
 	contact.queue_free()
@@ -291,8 +377,8 @@ func test_strategy_dock_and_consoles_integration() -> void:
 	check("TownCouncil fabricate bp_lincos_correlator propagates live to ContactConsole",
 		c.town_council.fabricate_blueprint("bp_lincos_correlator") and c.contact_console.correlator_unlocked)
 	# Cross-panel live propagation: TownCouncil voice murder -> ContactConsole immediately disables voice.
-	c.town_council.mark_voice_murdered("marta_chen")
-	var marta_btn := c.contact_console.speaker_buttons.get("marta_chen") as Button
+	c.town_council.mark_voice_murdered("voice_marta_okonkwo")
+	var marta_btn := c.contact_console.speaker_buttons.get("voice_marta_okonkwo") as Button
 	check("TownCouncil voice murder propagates live to ContactConsole Compose",
 		marta_btn != null and marta_btn.disabled)
 	# Cross-panel live propagation: ObservationPanel Examine on Star Chart -> ShipConsoles handoff.

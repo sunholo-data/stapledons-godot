@@ -16,28 +16,28 @@ signal voice_status_changed(voice_id: String, alive: bool)
 
 const CURRICULA := [
 	{
-		"id": "EarthHeritage",
+		"id": "earth_heritage",
 		"label": "Earth Heritage",
 		"internal": "Stabilizes Founder-Ship-Native trust; +50% adoption of Earth-beam R&D packets.",
 		"external": "Outbound beams to Sol carry political legitimacy for coordinated Earth survival.",
 		"risk": "Long Earth-clock jumps or off-ray silence strike morale twice as hard.",
 	},
 	{
-		"id": "ClosedLoopEcology",
+		"id": "closed_loop_ecology",
 		"label": "Closed-Loop Ecology",
 		"internal": "+25% Commons garden & water resilience; halves biodome blight loss.",
 		"external": "Signals stewardship that earns high trust with long-lived consensus worlds.",
 		"risk": "Grows cautious Preserver majorities opposing high-gamma sprints or sky-reveals.",
 	},
 	{
-		"id": "XenolinguisticsPhilosophy",
+		"id": "xenolinguistics_philosophy",
 		"label": "Xenolinguistics & Philosophy",
 		"internal": "2.0x Lincos primer and remnant archive decoding speed; higher confidence cap.",
 		"external": "Unlocks multi-axiom Contact framing across unfamiliar alien value axes.",
 		"risk": "Youth cohorts grow porous to contagious alien fatalism or collectivism.",
 	},
 	{
-		"id": "RelativisticSpireScience",
+		"id": "relativistic_spire_science",
 		"label": "Relativistic & Spire Science",
 		"internal": "+1 effective compute & signal throughput; steadier crew under high-gamma cruise.",
 		"external": "Unlocks precise astrometric and gravitational exchanges with advanced worlds.",
@@ -64,10 +64,10 @@ const BIRTH_POLICIES := [
 ]
 
 const BED_ZONES := [
-	{"id": "staple_crops", "label": "Staple Crops"},
-	{"id": "membrane_water", "label": "Membrane Water Loop"},
-	{"id": "xenobiology_trials", "label": "Xenobiology Trial Beds"},
-	{"id": "civic_parklands", "label": "Civic Parklands"},
+	{"id": "staple_pct", "label": "Staple Crops"},
+	{"id": "water_membrane_pct", "label": "Membrane Water Loop"},
+	{"id": "xeno_trial_pct", "label": "Xenobiology Trial Beds"},
+	{"id": "civic_park_pct", "label": "Civic Parklands"},
 ]
 
 const RITUALS := [
@@ -75,6 +75,28 @@ const RITUALS := [
 	{"id": "garden_renewal", "label": "Garden Renewal", "cost": "1 shift · 3 water"},
 	{"id": "light_watch", "label": "Light-Watch", "cost": "1 shift · 2 power"},
 ]
+
+const GUILD_LABELS := {
+	"gardeners": "Gardeners",
+	"engineers": "Engineers",
+	"linguists": "Linguists & Archivists",
+	"navigators": "Navigators",
+}
+
+const DOMAIN_LABELS := {
+	"telescope": "Bow Telescope & Finder",
+	"biodome": "Commons Biodome",
+	"drive_ism": "Drive & ISM Engineering",
+	"archive_spire": "Archive & Spire",
+}
+
+const ORIGIN_LABELS := {
+	"earth_beam": "Sol Optical Beam R&D",
+	"town_rnd": "Commons Workshop R&D",
+	"biosphere": "Orbital Biosphere Study",
+	"alien_exchange": "Contact Exchange",
+	"remnant_salvage": "Remnant Beacon Excavation",
+}
 
 const RESOURCE_KEYS := ["mass", "water", "power", "heat", "garden", "fabrication", "compute", "signal"]
 const RESOURCE_LABELS := {
@@ -88,57 +110,164 @@ const RESOURCE_LABELS := {
 	"signal": "Signal",
 }
 
+## All 12 canonical blueprints matching sim/blueprints.ail (strict 0.0 kg external mass).
 const DEFAULT_BLUEPRINTS := [
 	{
 		"id": "bp_phased_array_1km2",
-		"name": "1 km^2 Phased-Array Feed",
-		"source": "Earth Beam R&D",
-		"domain": "Telescope",
-		"bay_shifts": 6,
-		"mass_blocks": 3,
-		"effect": "Unlocks virtual 1 km^2 interferometric dwell on Bow Telescope.",
+		"name": "Virtual Phased-Array Feed (1 km2)",
+		"domain": "telescope",
+		"origin": "earth_beam",
+		"fabrication_shifts": 14,
+		"internal_mass_blocks": 6,
+		"prerequisite_id": "",
+		"summary": "Synthesises a 1 km2 aperture feed across the bow hull receivers, opening deep far-field Telescope dwells.",
+		"discovered": true,
 		"fabricated": false,
 	},
 	{
 		"id": "bp_mir_nuller_10um",
-		"name": "10 um Mid-IR Nuller",
-		"source": "Alien Exchange / Stellar Trace",
-		"domain": "Telescope",
-		"bay_shifts": 8,
-		"mass_blocks": 4,
-		"effect": "Cuts mid-IR floor from 5% to 0.5% to isolate quiet thermal swarms.",
-		"fabricated": false,
-	},
-	{
-		"id": "bp_quantum_lattice_slot3",
-		"name": "3rd Quantum-Lattice Compute Slot",
-		"source": "Earth Beam R&D",
-		"domain": "Town & Archive",
-		"bay_shifts": 7,
-		"mass_blocks": 2,
-		"effect": "Unlocks Primary + Minor (70/30) Town Education Curriculum split.",
+		"name": "10 um Mid-IR Nulling Interferometer",
+		"domain": "telescope",
+		"origin": "alien_exchange",
+		"fabrication_shifts": 18,
+		"internal_mass_blocks": 8,
+		"prerequisite_id": "",
+		"summary": "Cuts the 10 um mid-infrared SED floor from 5% to 0.5%, separating faint waste heat from zodiacal dust.",
+		"discovered": true,
 		"fabricated": false,
 	},
 	{
 		"id": "bp_lincos_correlator",
 		"name": "Lincos Pulse Auto-Correlator",
-		"source": "Remnant Archive",
-		"domain": "Contact Console",
-		"bay_shifts": 5,
-		"mass_blocks": 2,
-		"effect": "Doubles Lincos primer decoding speed in the Contact Console.",
+		"domain": "telescope",
+		"origin": "earth_beam",
+		"fabrication_shifts": 10,
+		"internal_mass_blocks": 3,
+		"prerequisite_id": "",
+		"summary": "Accelerates mathematical primer correlation and symbol alignment by 40% (1.40x) during Contact decoding.",
+		"discovered": true,
 		"fabricated": false,
 	},
 	{
 		"id": "bp_red_edge_pigments",
 		"name": "Second-Genesis Red-Edge Pigments",
-		"source": "Biosphere Spectroscopy",
-		"domain": "Commons Biodome",
-		"bay_shifts": 4,
-		"mass_blocks": 1,
-		"effect": "+30% Commons garden yield per kW inside Xenobiology Trial Beds.",
+		"domain": "biodome",
+		"origin": "biosphere",
+		"fabrication_shifts": 8,
+		"internal_mass_blocks": 2,
+		"prerequisite_id": "",
+		"summary": "Adapts broad-spectrum photosynthetic pathways from orbital spectroscopy, raising Commons garden yield by 30% per power unit.",
+		"discovered": true,
 		"fabricated": false,
 	},
+	{
+		"id": "bp_extremophile_membranes",
+		"name": "Extremophile Brine Membranes",
+		"domain": "biodome",
+		"origin": "biosphere",
+		"fabrication_shifts": 10,
+		"internal_mass_blocks": 4,
+		"prerequisite_id": "",
+		"summary": "Upgrades Commons filtration loops with bio-templated nanopores, boosting closed-loop water recovery by 25%.",
+		"discovered": false,
+		"fabricated": false,
+	},
+	{
+		"id": "bp_mycelial_soil",
+		"name": "Closed-Cycle Mycelial Soil",
+		"domain": "biodome",
+		"origin": "biosphere",
+		"fabrication_shifts": 9,
+		"internal_mass_blocks": 3,
+		"prerequisite_id": "",
+		"summary": "Balances Commons root microbiota across staple and trial beds, halving crop blight risk.",
+		"discovered": false,
+		"fabricated": false,
+	},
+	{
+		"id": "bp_magnetic_dust_deflector",
+		"name": "Magnetic Dust Deflector",
+		"domain": "drive_ism",
+		"origin": "alien_exchange",
+		"fabrication_shifts": 20,
+		"internal_mass_blocks": 10,
+		"prerequisite_id": "",
+		"summary": "Ionises and steers interstellar dust ahead of the bow, cutting high-gamma ISM shielding overhead by 35% within strict relativistic energy bounds.",
+		"discovered": false,
+		"fabricated": false,
+	},
+	{
+		"id": "bp_closed_cycle_radiators",
+		"name": "Closed-Cycle Droplet Radiators",
+		"domain": "drive_ism",
+		"origin": "earth_beam",
+		"fabrication_shifts": 12,
+		"internal_mass_blocks": 7,
+		"prerequisite_id": "",
+		"summary": "Expands internal thermal rejection manifolds, adding 25% heat headroom without altering total hull mass.",
+		"discovered": false,
+		"fabricated": false,
+	},
+	{
+		"id": "bp_fabrication_recycler",
+		"name": "Zero-Slag Fabrication Recycler",
+		"domain": "drive_ism",
+		"origin": "earth_beam",
+		"fabrication_shifts": 10,
+		"internal_mass_blocks": 4,
+		"prerequisite_id": "",
+		"summary": "Reclaims sinter dust and tooling swarf inside the ship bays, cutting internal fabrication waste and shift demand by 25%.",
+		"discovered": false,
+		"fabricated": false,
+	},
+	{
+		"id": "bp_quantum_lattice_slot3",
+		"name": "Quantum-Lattice Compute Bank III",
+		"domain": "archive_spire",
+		"origin": "earth_beam",
+		"fabrication_shifts": 16,
+		"internal_mass_blocks": 5,
+		"prerequisite_id": "",
+		"summary": "Brings a third Archive compute slot online and enables a 70/30 Primary + Minor curriculum split in the Commons school.",
+		"discovered": true,
+		"fabricated": false,
+	},
+	{
+		"id": "bp_quantum_lattice_slot4",
+		"name": "Quantum-Lattice Compute Bank IV",
+		"domain": "archive_spire",
+		"origin": "alien_exchange",
+		"fabrication_shifts": 22,
+		"internal_mass_blocks": 7,
+		"prerequisite_id": "bp_quantum_lattice_slot3",
+		"summary": "Completes the quad-lattice Archive core, unlocking a fourth concurrent compute slot for deep-sky and Lincos work.",
+		"discovered": false,
+		"fabricated": false,
+	},
+	{
+		"id": "bp_spire_harmonic_baffle",
+		"name": "Spire Harmonic Baffle",
+		"domain": "archive_spire",
+		"origin": "remnant_salvage",
+		"fabrication_shifts": 18,
+		"internal_mass_blocks": 6,
+		"prerequisite_id": "",
+		"summary": "Damps standing acoustic and field harmonics around the Spire column, strengthening resonance damping during high-stress legs.",
+		"discovered": false,
+		"fabricated": false,
+	},
+]
+
+## All 8 canonical featured voices matching sim/town_governance.ail initialVoices().
+const DEFAULT_VOICES := [
+	{"id": "voice_marta_okonkwo", "name": "Marta Okonkwo", "guild": "gardeners", "generation": "founders", "skill_rating": 0.88, "tone": "steward", "status": "alive", "death_reason": ""},
+	{"id": "voice_tomas_lindholm", "name": "Tomas Lindholm", "guild": "engineers", "generation": "founders", "skill_rating": 0.90, "tone": "pragmatist", "status": "alive", "death_reason": ""},
+	{"id": "voice_saira_qadri", "name": "Saira Qadri", "guild": "linguists", "generation": "founders", "skill_rating": 0.92, "tone": "diplomat", "status": "alive", "death_reason": ""},
+	{"id": "voice_kenji_takahashi", "name": "Kenji Takahashi", "guild": "navigators", "generation": "founders", "skill_rating": 0.89, "tone": "explorer", "status": "alive", "death_reason": ""},
+	{"id": "voice_ines_carvalho", "name": "Ines Carvalho", "guild": "gardeners", "generation": "ship_born", "skill_rating": 0.82, "tone": "ecologist", "status": "alive", "death_reason": ""},
+	{"id": "voice_darius_mensah", "name": "Darius Mensah", "guild": "engineers", "generation": "ship_born", "skill_rating": 0.84, "tone": "builder", "status": "alive", "death_reason": ""},
+	{"id": "voice_nadia_voronova", "name": "Nadia Voronova", "guild": "linguists", "generation": "ship_native", "skill_rating": 0.94, "tone": "xenolinguist", "status": "alive", "death_reason": ""},
+	{"id": "voice_arjun_nair", "name": "Arjun Nair", "guild": "navigators", "generation": "ship_native", "skill_rating": 0.86, "tone": "relativist", "status": "alive", "death_reason": ""},
 ]
 
 # Panel containers (framed around open center 3D Commons viewport).
@@ -177,9 +306,9 @@ var blueprint_buttons := {} # bp_id -> Button
 var fabrication_status := Label.new()
 
 # Live state model.
-var population_total := 1040
+var population_total := 1000
 var population_cap := 1500
-var generations := {"founders": 38, "ship_born": 44, "ship_native": 18}
+var generations := {"founders": 52, "ship_born": 25, "ship_native": 23}
 var earth_in_beam := true
 var earth_rd_epoch_yr := 250.0
 var bubble_resources := {
@@ -188,32 +317,27 @@ var bubble_resources := {
 	"power": 88,
 	"heat": 74,
 	"garden": 80,
-	"fabrication": 24,
+	"fabrication": 64,
 	"compute": 18,
 	"signal": 72,
 }
-var primary_curriculum := "EarthHeritage"
+var primary_curriculum := "earth_heritage"
 var minor_curriculum := ""
 var birth_policy := "hold"
 var total_lit_beds := 20 # units of 100 m^2 lit beds in the Commons
 var bed_mix := {
-	"staple_crops": 45.0,
-	"membrane_water": 25.0,
-	"xenobiology_trials": 15.0,
-	"civic_parklands": 15.0,
+	"staple_pct": 45.0,
+	"water_membrane_pct": 20.0,
+	"xeno_trial_pct": 10.0,
+	"civic_park_pct": 25.0,
 }
 var guilds := [
-	{"id": "gardeners", "label": "Gardeners", "mood": [190, 52, 18, 4]},
-	{"id": "engineers", "label": "Engineers", "mood": [175, 64, 24, 9]},
-	{"id": "linguists", "label": "Linguists & Archivists", "mood": [168, 56, 22, 6]},
-	{"id": "navigators", "label": "Navigators", "mood": [182, 48, 16, 6]},
+	{"id": "gardeners", "label": "Gardeners", "mood": [206, 48, 11, 0]},
+	{"id": "engineers", "label": "Engineers", "mood": [206, 48, 11, 0]},
+	{"id": "linguists", "label": "Linguists & Archivists", "mood": [183, 42, 10, 0]},
+	{"id": "navigators", "label": "Navigators", "mood": [183, 42, 10, 0]},
 ]
-var featured_voices := [
-	{"id": "marta_chen", "name": "Marta Chen", "role": "Chief Gardener", "guild": "Gardeners", "trait": "Ecological steward", "alive": true, "death_reason": ""},
-	{"id": "tariq_al_mansoor", "name": "Tariq Al-Mansoor", "role": "Chief Linguist", "guild": "Linguists & Archivists", "trait": "Lincos bridge-builder", "alive": true, "death_reason": ""},
-	{"id": "elena_kovacs", "name": "Elena Kovacs", "role": "Drive Master", "guild": "Engineers", "trait": "Relativistic pragmatist", "alive": true, "death_reason": ""},
-	{"id": "soren_lind", "name": "Soren Lind", "role": "Astrogation Lead", "guild": "Navigators", "trait": "Far-horizon scout", "alive": true, "death_reason": ""},
-]
+var featured_voices: Array = []
 var dissent_warnings: Array = []
 var unauthorized_events: Array = []
 var blueprints: Array = []
@@ -230,6 +354,8 @@ func _init() -> void:
 	theme = StapledonTheme.theme()
 	for bp: Dictionary in DEFAULT_BLUEPRINTS:
 		blueprints.append(bp.duplicate(true))
+	for v: Dictionary in DEFAULT_VOICES:
+		featured_voices.append(v.duplicate(true))
 	_build_ui()
 	_refresh_all()
 
@@ -330,7 +456,7 @@ func _build_ui() -> void:
 	var edu_box := VBoxContainer.new()
 	edu_box.add_theme_constant_override("separation", 5)
 	edu_card.add_child(edu_box)
-	edu_box.add_child(_make_label("EDUCATION CURRICULUM (OQ1)", "HUDCardTitle", 13, false))
+	edu_box.add_child(_make_label("EDUCATION CURRICULUM", "HUDCardTitle", 13, false))
 	var cur_grid := GridContainer.new()
 	cur_grid.columns = 2
 	cur_grid.add_theme_constant_override("h_separation", 6)
@@ -479,7 +605,7 @@ func _build_ui() -> void:
 	var coh_box := VBoxContainer.new()
 	coh_box.add_theme_constant_override("separation", 5)
 	coh_card.add_child(coh_box)
-	coh_box.add_child(_make_label("COHORT MOOD & UNAUTHORIZED WATCH (OQ5)", "HUDCardTitle", 13, false))
+	coh_box.add_child(_make_label("COHORT MOOD & UNAUTHORIZED WATCH", "HUDCardTitle", 13, false))
 	escalation_banner = _make_label("", "HUDOk", 12)
 	coh_box.add_child(escalation_banner)
 	guild_box.add_theme_constant_override("separation", 3)
@@ -516,7 +642,7 @@ func _build_ui() -> void:
 	var bp_outer := VBoxContainer.new()
 	bp_outer.add_theme_constant_override("separation", 5)
 	bp_card.add_child(bp_outer)
-	bp_outer.add_child(_make_label("BLUEPRINT FABRICATION BAY (D-11 INTERNAL MASS)", "HUDCardTitle", 13, false))
+	bp_outer.add_child(_make_label("BLUEPRINT FABRICATION BAY · INTERNAL MASS", "HUDCardTitle", 13, false))
 	blueprint_box.add_theme_constant_override("separation", 5)
 	bp_outer.add_child(blueprint_box)
 	fabrication_status = _make_label("Blueprints reallocate internal bay-shifts and internal mass blocks only; zero external mass crosses the wall.", "HUDHint", 11)
@@ -543,8 +669,12 @@ func viewport_open_fraction() -> float:
 	return clampf(1.0 - covered, 0.0, 1.0)
 
 
+## Ingests canonical sim/town_governance.ail `townStateJson` & sim/blueprints.ail
+## `blueprintRegistryJson` dictionaries (as well as partial UI overrides).
 func apply_town_state(state: Dictionary) -> void:
-	if state.has("population"):
+	if state.has("total_headcount"):
+		population_total = int(state.total_headcount)
+	elif state.has("population"):
 		population_total = int(state.population)
 	if state.has("population_cap"):
 		population_cap = int(state.population_cap)
@@ -558,30 +688,114 @@ func apply_town_state(state: Dictionary) -> void:
 		for k: String in RESOURCE_KEYS:
 			if (state.resources as Dictionary).has(k):
 				bubble_resources[k] = int(state.resources[k])
-	if state.has("curriculum"):
+	if state.has("primary_curriculum") and state.primary_curriculum != null:
+		primary_curriculum = str(state.primary_curriculum)
+	elif state.has("curriculum"):
 		primary_curriculum = str(state.curriculum)
 	if state.has("minor_curriculum"):
-		minor_curriculum = str(state.minor_curriculum)
+		minor_curriculum = "" if state.minor_curriculum == null else str(state.minor_curriculum)
 	if state.has("birth_policy"):
 		birth_policy = str(state.birth_policy)
-	if state.get("bed_mix") is Dictionary:
+	var beds_in: Variant = state.get("commons_beds", state.get("bed_mix", null))
+	if beds_in is Dictionary:
+		var bd := beds_in as Dictionary
 		for z: Dictionary in BED_ZONES:
-			if (state.bed_mix as Dictionary).has(z.id):
-				bed_mix[z.id] = float(state.bed_mix[z.id])
-	if state.get("guilds") is Array:
+			if bd.has(z.id):
+				bed_mix[z.id] = float(bd[z.id])
+	if state.get("cohorts") is Array:
+		_ingest_canonical_cohorts(state.cohorts as Array)
+	elif state.get("guilds") is Array:
 		guilds = (state.guilds as Array).duplicate(true)
 	if state.get("voices") is Array:
-		featured_voices = (state.voices as Array).duplicate(true)
+		featured_voices = []
+		for raw_v in (state.voices as Array):
+			if raw_v is Dictionary:
+				featured_voices.append(_normalize_voice(raw_v as Dictionary))
 	if state.get("dissent_warnings") is Array:
 		dissent_warnings = (state.dissent_warnings as Array).duplicate(true)
+	elif state.has("dissent_warning_active"):
+		if bool(state.dissent_warning_active):
+			dissent_warnings = ["Active cohort strain — review Commons policies before unrest escalates."]
+		else:
+			dissent_warnings = []
 	if state.get("unauthorized_events") is Array:
 		unauthorized_events = (state.unauthorized_events as Array).duplicate(true)
-	if state.get("blueprints") is Array:
-		blueprints = (state.blueprints as Array).duplicate(true)
+	var bps_in: Variant = state.get("blueprints", null)
+	if bps_in is Dictionary:
+		apply_blueprint_registry(bps_in as Dictionary)
+	elif bps_in is Array:
+		blueprints = (bps_in as Array).duplicate(true)
 		for bp: Dictionary in blueprints:
 			if bool(bp.get("fabricated", false)):
 				unlocked_blueprints[str(bp.get("id", ""))] = true
 	_refresh_all()
+
+
+func apply_blueprint_registry(reg: Dictionary) -> void:
+	var disc: Array = reg.get("discovered", []) if reg.get("discovered") is Array else []
+	var fab: Array = reg.get("fabricated", []) if reg.get("fabricated") is Array else []
+	for bp: Dictionary in blueprints:
+		var bid := str(bp.get("id", ""))
+		if disc.has(bid) or fab.has(bid):
+			bp["discovered"] = true
+		if fab.has(bid):
+			bp["fabricated"] = true
+			unlocked_blueprints[bid] = true
+	var unlocks: Variant = reg.get("unlocks", null)
+	if unlocks is Dictionary:
+		var u := unlocks as Dictionary
+		if bool(u.get("archive_slot3_and_minor", false)) or bool(u.get("minor_curriculum_unlocked", false)):
+			unlocked_blueprints["bp_quantum_lattice_slot3"] = true
+		if bool(u.get("phased_array_1km2", false)):
+			unlocked_blueprints["bp_phased_array_1km2"] = true
+		if bool(u.get("mir_nuller_10um", false)):
+			unlocked_blueprints["bp_mir_nuller_10um"] = true
+		if bool(u.get("lincos_correlator", false)):
+			unlocked_blueprints["bp_lincos_correlator"] = true
+
+
+func _ingest_canonical_cohorts(cohorts: Array) -> void:
+	var guild_order := ["gardeners", "engineers", "linguists", "navigators"]
+	var agg := {}
+	for gid: String in guild_order:
+		agg[gid] = [0, 0, 0, 0]
+	var gen_totals := {"founders": 0, "ship_born": 0, "ship_native": 0}
+	var total := 0
+	for raw_c in cohorts:
+		if not (raw_c is Dictionary):
+			continue
+		var c := raw_c as Dictionary
+		var gid := str(c.get("guild", "gardeners"))
+		var gen := str(c.get("generation", "founders"))
+		var hc := int(c.get("headcount", 0))
+		total += hc
+		if gen_totals.has(gen):
+			gen_totals[gen] = int(gen_totals[gen]) + hc
+		var m_raw: Variant = c.get("mood", {})
+		if agg.has(gid) and m_raw is Dictionary:
+			var m := m_raw as Dictionary
+			var cur: Array = agg[gid]
+			cur[0] = int(cur[0]) + int(m.get("content", 0))
+			cur[1] = int(cur[1]) + int(m.get("uneasy", 0))
+			cur[2] = int(cur[2]) + int(m.get("strained", 0))
+			cur[3] = int(cur[3]) + int(m.get("breaking", 0))
+	if total > 0:
+		population_total = total
+		for gk: String in gen_totals:
+			generations[gk] = int(round(float(gen_totals[gk]) * 100.0 / float(total)))
+	guilds = []
+	for gid: String in guild_order:
+		guilds.append({"id": gid, "label": GUILD_LABELS.get(gid, gid), "mood": agg[gid]})
+
+
+static func _normalize_voice(v: Dictionary) -> Dictionary:
+	var out := v.duplicate(true)
+	if not out.has("status"):
+		out["status"] = "alive" if bool(out.get("alive", true)) else "murdered"
+	out["alive"] = str(out.get("status", "alive")) == "alive"
+	if out.get("death_reason") == null:
+		out["death_reason"] = ""
+	return out
 
 
 func set_curriculum(id: String) -> bool:
@@ -676,8 +890,11 @@ func add_discovered_blueprint(bp: Dictionary) -> void:
 		return
 	for existing: Dictionary in blueprints:
 		if str(existing.get("id", "")) == bid:
+			existing["discovered"] = true
+			_refresh_blueprints()
 			return
 	var row := bp.duplicate(true)
+	row["discovered"] = true
 	if not row.has("fabricated"):
 		row["fabricated"] = false
 	blueprints.append(row)
@@ -688,6 +905,7 @@ func unlock_blueprint(bp_id: String) -> void:
 	unlocked_blueprints[bp_id] = true
 	for bp: Dictionary in blueprints:
 		if str(bp.get("id", "")) == bp_id:
+			bp["discovered"] = true
 			bp["fabricated"] = true
 	_refresh_all()
 
@@ -697,17 +915,23 @@ func fabricate_blueprint(bp_id: String) -> bool:
 		if str(bp.get("id", "")) == bp_id:
 			if bool(bp.get("fabricated", false)):
 				return true
-			var shifts := int(bp.get("bay_shifts", 1))
-			var mass_cost := int(bp.get("mass_blocks", 1))
+			var prereq := str(bp.get("prerequisite_id", ""))
+			if not prereq.is_empty() and not bool(unlocked_blueprints.get(prereq, false)):
+				fabrication_status.text = "Requires %s before fabricating %s." % [prereq, bp.name]
+				fabrication_status.theme_type_variation = "HUDWarn"
+				return false
+			var shifts := int(bp.get("fabrication_shifts", bp.get("bay_shifts", 1)))
+			var mass_cost := int(bp.get("internal_mass_blocks", bp.get("mass_blocks", 1)))
 			if int(bubble_resources.get("fabrication", 0)) < shifts or int(bubble_resources.get("mass", 0)) < mass_cost:
 				fabrication_status.text = "Insufficient internal bay-shifts (%d needed) or mass blocks (%d needed)." % [shifts, mass_cost]
 				fabrication_status.theme_type_variation = "HUDWarn"
 				return false
 			bubble_resources["fabrication"] = int(bubble_resources.get("fabrication", 0)) - shifts
 			bubble_resources["mass"] = int(bubble_resources.get("mass", 0)) - mass_cost
+			bp["discovered"] = true
 			bp["fabricated"] = true
 			unlocked_blueprints[bp_id] = true
-			fabrication_status.text = "Fabricated %s using %d internal bay-shifts and %d internal mass blocks." % [bp.name, shifts, mass_cost]
+			fabrication_status.text = "Fabricated %s using %d internal bay-shifts and %d internal mass blocks (0.0 kg external)." % [bp.name, shifts, mass_cost]
 			fabrication_status.theme_type_variation = "HUDOk"
 			_refresh_all()
 			blueprint_fabricated.emit(bp_id)
@@ -719,12 +943,13 @@ func fabricate_blueprint(bp_id: String) -> bool:
 func mark_voice_murdered(voice_id: String, reason := "Assassinated in factional feud") -> bool:
 	for v: Dictionary in featured_voices:
 		if str(v.get("id", "")) == voice_id:
+			v["status"] = "murdered"
 			v["alive"] = false
 			v["death_reason"] = reason
 			record_unauthorized_event({
-				"tier": 3,
+				"tier": "tier3_sabotage_or_murder",
 				"kind": "political_murder",
-				"summary": "%s (%s): %s." % [v.name, v.role, reason],
+				"summary": "%s (%s): %s." % [v.name, GUILD_LABELS.get(str(v.get("guild", "")), str(v.get("guild", ""))), reason],
 			})
 			_refresh_all()
 			voice_status_changed.emit(voice_id, false)
@@ -742,7 +967,7 @@ func record_unauthorized_event(ev: Dictionary) -> void:
 func get_living_voices() -> Array:
 	var out: Array = []
 	for v: Dictionary in featured_voices:
-		if bool(v.get("alive", true)):
+		if str(v.get("status", "alive")) == "alive" and bool(v.get("alive", true)):
 			out.append(v.duplicate(true))
 	return out
 
@@ -750,7 +975,7 @@ func get_living_voices() -> Array:
 func get_all_voices() -> Array:
 	var out: Array = []
 	for v: Dictionary in featured_voices:
-		out.append(v.duplicate(true))
+		out.append(_normalize_voice(v))
 	return out
 
 
@@ -832,9 +1057,9 @@ func _refresh_beds() -> void:
 		if sl != null:
 			sl.value = pct
 	_updating_sliders = false
-	var staple := float(bed_mix.get("staple_crops", 0.0))
-	var park := float(bed_mix.get("civic_parklands", 0.0))
-	var xeno := float(bed_mix.get("xenobiology_trials", 0.0))
+	var staple := float(bed_mix.get("staple_pct", 0.0))
+	var park := float(bed_mix.get("civic_park_pct", 0.0))
+	var xeno := float(bed_mix.get("xeno_trial_pct", 0.0))
 	if staple >= 80.0:
 		bed_advisory.text = "High staple intensity (%.0f%%): elevated nitrogen & blight risk; parklands pinched." % staple
 		bed_advisory.theme_type_variation = "HUDWarn"
@@ -898,9 +1123,9 @@ func _refresh_cohorts() -> void:
 		unauthorized_log_box.add_child(_make_label("No unauthorized acts recorded on this leg.", "HUDHint", 11))
 	else:
 		for ev: Dictionary in unauthorized_events:
-			var tier := int(ev.get("tier", 1))
+			var tier_label := str(ev.get("tier", "1"))
 			unauthorized_log_box.add_child(_make_label(
-				"[Tier %d] %s" % [tier, str(ev.get("summary", ev.get("kind", "Unauthorized act")))],
+				"[%s] %s" % [tier_label, str(ev.get("summary", ev.get("kind", "Unauthorized act")))],
 				"HUDWarn", 11))
 
 
@@ -909,15 +1134,19 @@ func _refresh_voices() -> void:
 		voices_box.remove_child(c)
 		c.queue_free()
 	for v: Dictionary in featured_voices:
-		var alive := bool(v.get("alive", true))
-		if alive:
+		var nv := _normalize_voice(v)
+		var g_label := str(GUILD_LABELS.get(str(nv.get("guild", "")), str(nv.get("guild", ""))))
+		var tone_label := str(nv.get("tone", nv.get("trait", "")))
+		if bool(nv.get("alive", true)):
 			voices_box.add_child(_make_label(
-				"%s · %s (%s) · %s" % [v.name, v.role, v.guild, v.trait],
+				"%s · %s · %s" % [nv.name, g_label, tone_label],
 				"HUDAccent", 11))
 		else:
-			var reason := str(v.get("death_reason", "Assassinated in factional feud"))
+			var reason := str(nv.get("death_reason", ""))
+			if reason.is_empty():
+				reason = "Assassinated in factional feud"
 			voices_box.add_child(_make_label(
-				"%s · %s · %s" % [v.name, v.role, reason],
+				"%s · %s · %s" % [nv.name, g_label, reason],
 				"HUDWarn", 11))
 
 
@@ -929,20 +1158,26 @@ func _refresh_blueprints() -> void:
 	for bp: Dictionary in blueprints:
 		var bid := str(bp.get("id", ""))
 		var fab := bool(bp.get("fabricated", false)) or bool(unlocked_blueprints.get(bid, false))
+		var disc := bool(bp.get("discovered", true)) or fab
+		var domain_label := str(DOMAIN_LABELS.get(str(bp.get("domain", "")), str(bp.get("domain", ""))))
+		var origin_label := str(ORIGIN_LABELS.get(str(bp.get("origin", "")), str(bp.get("source", ""))))
+		var shifts := int(bp.get("fabrication_shifts", bp.get("bay_shifts", 0)))
+		var mass_b := int(bp.get("internal_mass_blocks", bp.get("mass_blocks", 0)))
+		var summary_txt := str(bp.get("summary", bp.get("effect", "")))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
 		blueprint_box.add_child(row)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)
-		info.add_child(_make_label("%s (%s)" % [bp.name, bp.domain], "HUDOk" if fab else "HUDLabel", 12))
+		info.add_child(_make_label("%s (%s)" % [bp.name, domain_label], "HUDOk" if fab else ("HUDLabel" if disc else "HUDDisabled"), 12))
 		info.add_child(_make_label(
-			"%s · %d bay-shifts, %d internal mass · %s" % [bp.source, int(bp.bay_shifts), int(bp.mass_blocks), bp.effect],
+			"%s · %d bay-shifts, %d internal mass · %s" % [origin_label, shifts, mass_b, summary_txt],
 			"HUDHint", 11))
 		var btn := Button.new()
 		btn.name = "Fabricate_" + bid
-		btn.text = "Fabricated" if fab else "Fabricate"
-		btn.disabled = fab
+		btn.text = "Fabricated" if fab else ("Fabricate" if disc else "Undiscovered")
+		btn.disabled = fab or not disc
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.theme_type_variation = "HUDSelected" if fab else "HUDButton"
 		btn.add_theme_font_size_override("font_size", 11)

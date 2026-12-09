@@ -136,12 +136,16 @@ var alien_axes := [
 ]
 var picked_payloads := {"efficiency_blueprint": true}
 var voices: Array = [
-	{"id": "marta_chen", "name": "Marta Chen", "role": "Chief Gardener", "guild": "Gardeners", "trait": "Ecological steward", "alive": true, "death_reason": ""},
-	{"id": "tariq_al_mansoor", "name": "Tariq Al-Mansoor", "role": "Chief Linguist", "guild": "Linguists & Archivists", "trait": "Lincos bridge-builder", "alive": true, "death_reason": ""},
-	{"id": "elena_kovacs", "name": "Elena Kovacs", "role": "Drive Master", "guild": "Engineers", "trait": "Relativistic pragmatist", "alive": true, "death_reason": ""},
-	{"id": "soren_lind", "name": "Soren Lind", "role": "Astrogation Lead", "guild": "Navigators", "trait": "Far-horizon scout", "alive": true, "death_reason": ""},
+	{"id": "voice_marta_okonkwo", "name": "Marta Okonkwo", "guild": "gardeners", "generation": "founders", "skill_rating": 0.88, "tone": "steward", "status": "alive", "death_reason": ""},
+	{"id": "voice_tomas_lindholm", "name": "Tomas Lindholm", "guild": "engineers", "generation": "founders", "skill_rating": 0.90, "tone": "pragmatist", "status": "alive", "death_reason": ""},
+	{"id": "voice_saira_qadri", "name": "Saira Qadri", "guild": "linguists", "generation": "founders", "skill_rating": 0.92, "tone": "diplomat", "status": "alive", "death_reason": ""},
+	{"id": "voice_kenji_takahashi", "name": "Kenji Takahashi", "guild": "navigators", "generation": "founders", "skill_rating": 0.89, "tone": "explorer", "status": "alive", "death_reason": ""},
+	{"id": "voice_ines_carvalho", "name": "Ines Carvalho", "guild": "gardeners", "generation": "ship_born", "skill_rating": 0.82, "tone": "ecologist", "status": "alive", "death_reason": ""},
+	{"id": "voice_darius_mensah", "name": "Darius Mensah", "guild": "engineers", "generation": "ship_born", "skill_rating": 0.84, "tone": "builder", "status": "alive", "death_reason": ""},
+	{"id": "voice_nadia_voronova", "name": "Nadia Voronova", "guild": "linguists", "generation": "ship_native", "skill_rating": 0.94, "tone": "xenolinguist", "status": "alive", "death_reason": ""},
+	{"id": "voice_arjun_nair", "name": "Arjun Nair", "guild": "navigators", "generation": "ship_native", "skill_rating": 0.86, "tone": "relativist", "status": "alive", "death_reason": ""},
 ]
-var active_speaker_id := "tariq_al_mansoor"
+var active_speaker_id := "voice_nadia_voronova"
 var cohort_consent := {
 	"support_pct": 74,
 	"oppose_pct": 18,
@@ -416,7 +420,7 @@ func _build_compose_pane(parent: Control) -> void:
 	var p_box := VBoxContainer.new()
 	p_box.add_theme_constant_override("separation", 4)
 	p_card.add_child(p_box)
-	p_box.add_child(_make_label("PAYLOAD BLOCKS · LIGHT ONLY (D-11)", "HUDCardTitle", 13, false))
+	p_box.add_child(_make_label("PAYLOAD BLOCKS · LIGHT ONLY", "HUDCardTitle", 13, false))
 	for spec: Dictionary in PAYLOAD_BLOCKS:
 		var pid: String = spec.id
 		var cb := CheckButton.new()
@@ -551,7 +555,16 @@ func unlock_blueprint(bp_id: String) -> void:
 
 
 func sync_voices(new_voices: Array) -> void:
-	voices = new_voices.duplicate(true)
+	voices = []
+	for raw_v in new_voices:
+		if raw_v is Dictionary:
+			var nv := (raw_v as Dictionary).duplicate(true)
+			if not nv.has("status"):
+				nv["status"] = "alive" if bool(nv.get("alive", true)) else "murdered"
+			nv["alive"] = str(nv.get("status", "alive")) == "alive"
+			if nv.get("death_reason") == null:
+				nv["death_reason"] = ""
+			voices.append(nv)
 	# Ensure active_speaker_id is still alive; otherwise fall back to first living voice.
 	if not _is_voice_alive(active_speaker_id):
 		active_speaker_id = ""
@@ -565,7 +578,7 @@ func sync_voices(new_voices: Array) -> void:
 func _is_voice_alive(voice_id: String) -> bool:
 	for v: Dictionary in voices:
 		if str(v.get("id", "")) == voice_id:
-			return bool(v.get("alive", true))
+			return str(v.get("status", "alive")) == "alive" and bool(v.get("alive", true))
 	return false
 
 
@@ -591,9 +604,9 @@ func set_payload_enabled(payload_id: String, on: bool) -> void:
 
 func assign_linguist_decode() -> void:
 	linguist_shifts_assigned += 1
-	var step := 24.0 if correlator_unlocked else 12.0
+	var step := 12.0 * (1.40 if correlator_unlocked else 1.0)
 	translation_confidence = clampf(translation_confidence + step, 0.0, 100.0)
-	decode_status_label.text = "Linguist shift assigned (+%.0f%% Lincos confidence; now %.0f%%)." % [step, translation_confidence]
+	decode_status_label.text = "Linguist shift assigned (+%.1f%% Lincos confidence; now %.1f%%)." % [step, translation_confidence]
 	decode_status_label.theme_type_variation = "HUDOk"
 	_refresh_decode()
 	contact_action.emit({"kind": "decode_assign", "confidence": translation_confidence, "shifts": linguist_shifts_assigned})
@@ -601,16 +614,17 @@ func assign_linguist_decode() -> void:
 
 func run_biosphere_spectroscopy() -> void:
 	var bp := {
-		"id": "bp_second_genesis_membrane",
-		"name": "Extremophile Membrane Loop",
-		"source": "Biosphere Spectroscopy (" + target_name + ")",
-		"domain": "Commons Biodome",
-		"bay_shifts": 4,
-		"mass_blocks": 1,
-		"effect": "+water headroom via light-sequenced alien membrane geometry (0 kg imported).",
+		"id": "bp_extremophile_membranes",
+		"name": "Extremophile Brine Membranes",
+		"origin": "biosphere",
+		"domain": "biodome",
+		"fabrication_shifts": 10,
+		"internal_mass_blocks": 4,
+		"summary": "Upgrades Commons filtration loops with bio-templated nanopores, boosting closed-loop water recovery by 25%.",
+		"discovered": true,
 		"fabricated": false,
 	}
-	decode_status_label.text = "Orbital spectroscopy complete: sequenced alien membrane blueprint (0.0 kg physical mass)."
+	decode_status_label.text = "Orbital spectroscopy complete: sequenced Extremophile Brine Membranes blueprint (0.0 kg physical mass)."
 	decode_status_label.theme_type_variation = "HUDOk"
 	blueprint_discovered.emit(bp)
 	contact_action.emit({"kind": "biosphere_study", "target": target_star_id, "blueprint_id": bp.id})
@@ -648,7 +662,8 @@ func send_composed_transmission() -> bool:
 	var speaker_name := active_speaker_id
 	for v: Dictionary in voices:
 		if str(v.get("id", "")) == active_speaker_id:
-			speaker_name = "%s (%s)" % [v.name, v.role]
+			var role_or_tone := str(v.get("role", v.get("tone", "")))
+			speaker_name = "%s (%s)" % [v.name, role_or_tone]
 			break
 	var round_trip_yr := 0.001 if orbital_regime == "technological" else target_distance_ly * 2.0
 	var entry := {
@@ -788,10 +803,10 @@ func _refresh_decode() -> void:
 	decode_progress_bar.value = translation_confidence
 	decode_confidence_label.text = "%.0f%% Lincos confidence" % translation_confidence
 	if correlator_unlocked:
-		decode_boost_label.text = "Lincos Pulse Auto-Correlator active · 2.0x primer decoding rate."
+		decode_boost_label.text = "Lincos Pulse Auto-Correlator active · +40% (1.40x) primer decoding rate."
 		decode_boost_label.theme_type_variation = "HUDOk"
 	else:
-		decode_boost_label.text = "Baseline Lincos decoder (fabricate Lincos Pulse Auto-Correlator in Commons Bay for 2.0x speed)."
+		decode_boost_label.text = "Baseline Lincos decoder (fabricate Lincos Pulse Auto-Correlator from Sol Optical Beam R&D for +40% / 1.40x speed)."
 		decode_boost_label.theme_type_variation = "HUDHint"
 	for c in decode_axes_box.get_children():
 		decode_axes_box.remove_child(c)
@@ -812,20 +827,24 @@ func _refresh_compose() -> void:
 	var living_count := 0
 	for v: Dictionary in voices:
 		var vid := str(v.get("id", ""))
-		var alive := bool(v.get("alive", true))
+		var alive := str(v.get("status", "alive")) == "alive" and bool(v.get("alive", true))
 		var b := Button.new()
 		b.name = "Speaker_" + vid
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 11)
+		var g_str := str(v.get("guild", ""))
+		var tone_str := str(v.get("tone", v.get("trait", "")))
 		if alive:
 			living_count += 1
-			b.text = "%s · %s (%s)" % [v.name, v.role, v.trait]
+			b.text = "%s · %s (%s)" % [v.name, g_str, tone_str]
 			b.disabled = false
 			b.theme_type_variation = "HUDSelected" if vid == active_speaker_id else "HUDButton"
 			b.pressed.connect(func() -> void: select_speaker(vid))
 		else:
-			var reason := str(v.get("death_reason", "Assassinated in factional feud"))
-			b.text = "%s · %s · [Unavailable — %s]" % [v.name, v.role, reason]
+			var reason := str(v.get("death_reason", ""))
+			if reason.is_empty():
+				reason = "Assassinated in factional feud"
+			b.text = "%s · %s · [Unavailable — %s]" % [v.name, g_str, reason]
 			b.disabled = true
 			b.theme_type_variation = "HUDFlat"
 		speaker_box.add_child(b)

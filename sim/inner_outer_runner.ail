@@ -26,6 +26,10 @@ module stapledons/sim/inner_outer_runner
 --
 -- Pure and --strict-bytecode clean (zero IO/FS effects; VM == interpreter bit-identical).
 
+import ./blueprints (
+  BlueprintRegistry, emptyBlueprintRegistry, allBlueprints,
+  discoverBlueprint, startFabrication, advanceFabrication, screenUnlocksOf, isFabricated
+)
 import ./cells (formatSyn1Id)
 import ./contact_network (
   EarthSalvationState, initialEarthSalvation,
@@ -57,6 +61,23 @@ import ./signature_ladder (
   DwellMode as LadderDwell, DwellCruise1Hr, DwellDeepArray30d,
   receiverForDwell, radarDwellLeakFor, beaconLeakFor, mirPhotometerFor, bioLookSecondsFor
 )
+import ./town_governance (
+  TownState, TownCurriculum as GovCurriculum,
+  CurrEarthHeritage as GovCurrEarthHeritage,
+  CurrClosedLoopEcology as GovCurrClosedLoopEcology,
+  CurrXenolinguisticsPhilosophy as GovCurrXenolinguisticsPhilosophy,
+  CurrRelativisticSpireScience as GovCurrRelativisticSpireScience,
+  BirthEncourage, BirthHold, BirthRestrict,
+  RitualFoundingDay, RitualGardenRenewal, RitualLightWatch,
+  ExternalPressures, TownCapabilities, UnauthorizedEvent,
+  Tier1CivicDefiance, Tier2RogueBroadcast, Tier3SabotageOrMurder, Tier4MutinyCoup,
+  GuildLinguists, VoiceAlive,
+  initialTownState, defaultCommonsBeds,
+  setCurriculum as govSetCurriculum, setBirthPolicy as govSetBirthPolicy,
+  setCommonsBeds as govSetCommonsBeds, setBlueprintRegistry as govSetBlueprintRegistry,
+  holdCivicRitual, townCapabilities, stepTownYears,
+  totalHeadcount, aggregateMood, murderedVoiceCount
+)
 import ./universe (
   SelectedUniverse, PublicUniverseView, publicUniverseView,
   epicSectorRadiusLy, epicEarthBudgetYr, canonDisc, hzWorldsWithin3000Ly,
@@ -78,6 +99,7 @@ import pkg/sunholo/worlds/history (
 import std/list (map, filter, foldl, length, sortBy, any, range, nthOr, reverse)
 import std/math (sin, cos, sqrt, log, exp, intToFloat, floatToInt, floor)
 import std/option (Option, Some, None)
+import std/result (Ok, Err)
 import std/string (compare, concat)
 
 -- ------------------------------------------------------------ Shared Pure Math Helpers
@@ -189,6 +211,7 @@ export type TownPublicState = {
   harmony: float,
   breakingShare: float,
   linguistIntact: bool,
+  dominantTone: string,
   computeSlots: int,
   blueprintsCount: int,
   inEarthBeam: bool
@@ -354,12 +377,14 @@ export pure func decideObservedContactPayload(
   obs: ObservedAlienValues,
   neighborOpt: Option[(string, Vec3)]
 ) -> (PayloadKind, SpeakerVoice) {
-  let tone = match town.curriculum {
-    CurrEarthHeritage => "steward",
-    CurrClosedLoopEcology => "consensus",
-    CurrXenolinguisticsPhilosophy => "scholarly",
-    CurrRelativisticSpireScience => "scientific"
-  };
+  let tone =
+    if town.dominantTone != "" then town.dominantTone
+    else match town.curriculum {
+      CurrEarthHeritage => "steward",
+      CurrClosedLoopEcology => "ecologist",
+      CurrXenolinguisticsPhilosophy => "xenolinguist",
+      CurrRelativisticSpireScience => "relativist"
+    };
   let seemsExpansionist = obs.clearReading && obs.expansionDrive.low >= 0.62;
   let hedged = town.governance == GovFracturedAuthoritarian || town.breakingShare >= 0.20;
   let voice: SpeakerVoice = { speakerTone: tone, isHedged: hedged, isUnauthorizedRogue: false };
@@ -690,6 +715,7 @@ export type InnerOuterResult = {
 
 type SimAcc = {
   view: InnerOuterView,
+  townState: TownState,
   link: Link,
   net: GalacticNetwork,
   visited: [string],
@@ -718,18 +744,115 @@ type SimAcc = {
   physViol: int
 }
 
-pure func curriculumLinguistMult(c: TownCurriculum, linguistIntact: bool) -> float =
-  if not linguistIntact then 0.22
-  else match c {
-    CurrXenolinguisticsPhilosophy => 2.0,
-    CurrRelativisticSpireScience => 1.35,
-    CurrEarthHeritage => 1.15,
-    CurrClosedLoopEcology => 1.05
+pure func toGovCurriculum(c: TownCurriculum) -> GovCurriculum =
+  match c {
+    CurrEarthHeritage => GovCurrEarthHeritage,
+    CurrClosedLoopEcology => GovCurrClosedLoopEcology,
+    CurrXenolinguisticsPhilosophy => GovCurrXenolinguisticsPhilosophy,
+    CurrRelativisticSpireScience => GovCurrRelativisticSpireScience
   }
 
-pure func curriculumSolLegitimacy(c: TownCurriculum, harmony: float) -> float {
+pure func townHarmonyOf(ts: TownState) -> float {
+  let pop = totalHeadcount(ts);
+  if pop <= 0 then 0.0
+  else {
+    let m = aggregateMood(ts.cohorts);
+    clamp01((intToFloat(m.content) + 0.50 * intToFloat(m.uneasy)) / intToFloat(pop))
+  }
+}
+
+pure func townBreakingShareOf(ts: TownState) -> float {
+  let pop = totalHeadcount(ts);
+  if pop <= 0 then 0.0
+  else clamp01(intToFloat(aggregateMood(ts.cohorts).breaking) / intToFloat(pop))
+}
+
+pure func linguistIntactOf(ts: TownState) -> bool =
+  length(filter(\v. v.guild == GuildLinguists && v.status == VoiceAlive, ts.voices)) >= 2 &&
+  murderedVoiceCount(ts.voices) == 0
+
+pure func buildTownPublicState(
+  curriculum: TownCurriculum,
+  governance: GovernanceStance,
+  ts: TownState,
+  inBeamNow: bool
+) -> TownPublicState {
+  let caps = townCapabilities(ts);
+  {
+    curriculum: curriculum,
+    governance: governance,
+    population: totalHeadcount(ts),
+    harmony: townHarmonyOf(ts),
+    breakingShare: townBreakingShareOf(ts),
+    linguistIntact: linguistIntactOf(ts),
+    dominantTone: caps.dominantOutboundTone,
+    computeSlots: caps.archiveComputeSlots,
+    blueprintsCount: length(ts.blueprints.fabricated),
+    inEarthBeam: inBeamNow
+  }
+}
+
+-- Discover and fabricate blueprints through canonical sim/blueprints.ail (strict 0.0 kg external mass).
+pure func processBlueprints(
+  reg: BlueprintRegistry,
+  newIds: [string],
+  shiftsBudget: int,
+  internalMassAvail: int
+) -> BlueprintRegistry {
+  let regDisc = foldl(\acc bid.
+    if bid == "" then acc
+    else match discoverBlueprint(acc, bid) {
+      Ok(next) => next,
+      Err(_) => acc
+    }, reg, newIds);
+  let regQueued = match regDisc.inProgress {
+    Some(_) => regDisc,
+    None => {
+      let pending = filter(\bid. not isFabricated(regDisc, bid), regDisc.discovered);
+      match pending {
+        [] => regDisc,
+        bid :: _ => match startFabrication(regDisc, bid, internalMassAvail) {
+          Ok(started) => started,
+          Err(_) => regDisc
+        }
+      }
+    }
+  };
+  let stepRes = advanceFabrication(regQueued, shiftsBudget);
+  stepRes.registry
+}
+
+pure func countTier1(evs: [UnauthorizedEvent]) -> int =
+  length(filter(\e. e.tier == Tier1CivicDefiance, evs))
+
+pure func countTier2(evs: [UnauthorizedEvent]) -> int =
+  length(filter(\e. e.tier == Tier2RogueBroadcast, evs))
+
+pure func countTier3Sabotage(evs: [UnauthorizedEvent]) -> int =
+  length(filter(\e. e.tier == Tier3SabotageOrMurder && e.murderedVoiceId == None, evs))
+
+pure func countTier3Murder(evs: [UnauthorizedEvent]) -> int =
+  length(filter(\e. e.tier == Tier3SabotageOrMurder && e.murderedVoiceId != None, evs))
+
+pure func curriculumLinguistMult(ts: TownState, c: TownCurriculum, linguistIntact: bool) -> float {
+  let caps = townCapabilities(ts);
+  let unlocks = screenUnlocksOf(ts.blueprints);
+  if not linguistIntact then 0.22
+  else {
+    let base = match c {
+      CurrXenolinguisticsPhilosophy => maxf(1.85, caps.decodingMultiplier),
+      CurrRelativisticSpireScience => maxf(1.30, caps.decodingMultiplier),
+      CurrEarthHeritage => maxf(1.10, caps.decodingMultiplier),
+      CurrClosedLoopEcology => maxf(1.05, caps.decodingMultiplier)
+    };
+    base * unlocks.lincosDecodingBonus
+  }
+}
+
+pure func curriculumSolLegitimacy(ts: TownState, c: TownCurriculum, harmony: float) -> float {
+  let caps = townCapabilities(ts);
   let base = match c {
-    CurrEarthHeritage => 1.35,
+    CurrEarthHeritage => 1.35 * (0.80 + 0.20 * caps.earthAdoptionBonus),
     CurrClosedLoopEcology => 1.05,
     CurrXenolinguisticsPhilosophy => 0.95,
     CurrRelativisticSpireScience => 1.00
@@ -737,78 +860,99 @@ pure func curriculumSolLegitimacy(c: TownCurriculum, harmony: float) -> float {
   base * (0.50 + 0.50 * harmony)
 }
 
-pure func curriculumEcologyBonus(c: TownCurriculum) -> float =
-  match c {
+pure func curriculumEcologyBonus(ts: TownState, c: TownCurriculum) -> float {
+  let caps = townCapabilities(ts);
+  let base = match c {
     CurrClosedLoopEcology => 1.35,
     CurrEarthHeritage => 1.05,
     CurrXenolinguisticsPhilosophy => 0.95,
     CurrRelativisticSpireScience => 0.90
+  };
+  base * (0.75 + 0.25 * caps.biodomeResilience)
+}
+
+pure func stepPeacefulChunked(
+  seed: int,
+  remaining: int,
+  pressures: ExternalPressures,
+  ts: TownState,
+  accEvents: [UnauthorizedEvent]
+) -> (TownState, [UnauthorizedEvent]) =
+  if remaining <= 0 then (ts, accEvents)
+  else {
+    let chunk = if remaining > 4 then 4 else remaining;
+    let stepped = stepTownYears(seed + remaining * 17, chunk, pressures, ts);
+    let healed = holdCivicRitual(
+      if remaining % 2 == 0 then RitualGardenRenewal else RitualFoundingDay,
+      stepped
+    );
+    stepPeacefulChunked(seed, remaining - chunk, pressures, healed, accEvents ++ stepped.lastStepEvents)
   }
 
-pure func stepTownLeg(
+pure func stepUnifiedTownLeg(
   seed: int,
   legIdx: int,
-  town: TownPublicState,
+  curriculum: TownCurriculum,
+  governance: GovernanceStance,
+  ts0: TownState,
   legShipYr: float,
   legEarthYr: float,
+  peakGamma: float,
   inBeamNow: bool
-) -> (TownPublicState, int, int, int, int, bool) {
-  let uEsc = rngU(seed, 701, legIdx, 0);
-  match town.governance {
+) -> (TownState, TownPublicState, int, int, int, int, bool) {
+  let rawYears = floatToInt(floor(legShipYr + 0.5));
+  let earthPerShip = legEarthYr / maxf(1.0, legShipYr);
+  match governance {
     GovPeacefulCivic => {
-      -- Well-governed Commons: civic rituals & balanced biodome beds keep town cohesive.
-      let popGrow = match town.curriculum {
-        CurrClosedLoopEcology => 52,
-        CurrEarthHeritage => 38,
-        CurrXenolinguisticsPhilosophy => 28,
-        CurrRelativisticSpireScience => 18
+      -- Well-governed Commons: periodic mid-leg civic rituals & balanced beds preserve Peace Dividend.
+      let stepYears = if rawYears < 4 then 4 else if rawYears > 16 then 16 else rawYears;
+      let pressures: ExternalPressures = {
+        inEarthBeam: inBeamNow,
+        earthYearsElapsedPerShipYr: minf(earthPerShip, 45.0),
+        cruiseGamma: minf(peakGamma, 12.0),
+        alienPhilosophyShock: 0.0,
+        contactSuppressed: false,
+        foodWaterMargin: 0.94
       };
-      let nextPop = minInt(1500, town.population + popGrow);
-      let strain =
-        (if not inBeamNow && town.curriculum == CurrEarthHeritage then 0.04 else 0.01) +
-        (if legEarthYr > 2200.0 && town.curriculum == CurrEarthHeritage then 0.03 else 0.0) +
-        (if legShipYr > 18.0 && town.curriculum == CurrRelativisticSpireScience then 0.04 else 0.0);
-      let recovery = match town.curriculum {
-        CurrClosedLoopEcology => 0.06,
-        CurrEarthHeritage => 0.04,
-        CurrXenolinguisticsPhilosophy => 0.03,
-        CurrRelativisticSpireScience => 0.025
-      };
-      let nextHarmony = clamp01(maxf(0.66, town.harmony - strain + recovery));
-      let nextTown: TownPublicState = {
-        town |
-        population: nextPop,
-        harmony: nextHarmony,
-        breakingShare: clamp01(0.05 * (1.0 - nextHarmony)),
-        inEarthBeam: inBeamNow
-      };
-      (nextTown, 0, 0, 0, 0, false)
+      let tsStart = holdCivicRitual(RitualFoundingDay, ts0);
+      let res = stepPeacefulChunked(seed + legIdx * 31, stepYears, pressures, tsStart, []);
+      let tsNext = match res { (s, _) => s };
+      let evs = match res { (_, e) => e };
+      let pub = buildTownPublicState(curriculum, governance, tsNext, inBeamNow);
+      (
+        tsNext,
+        pub,
+        countTier1(evs),
+        countTier2(evs),
+        countTier3Sabotage(evs),
+        countTier3Murder(evs),
+        tsNext.mutinyDeposed
+      )
     },
     GovFracturedAuthoritarian => {
-      -- Authoritarian / neglected Commons escalates across Tiers 1..4 (§IO1.3b, OQ5):
-      --   Tier 1: Civic defiance & hedging every leg
-      --   Tier 2: Frequent unauthorized rogue broadcasts (antenna hijack!)
-      --   Tier 3: Biodome sabotage + political murder of chief linguist / featured voice
-      --   Tier 4: Violent mutiny coup once harmony collapses on deeper legs
-      let nextHarmony = clamp01(town.harmony - 0.14 - (if legShipYr > 10.0 then 0.05 else 0.02));
-      let nextBreaking = clamp01(town.breakingShare + 0.16);
-      let defInc = 1;
-      let rogueInc = if nextBreaking >= 0.22 || legIdx >= 1 then 1 else 0;
-      let sabInc = if legIdx >= 2 && uEsc < 0.78 then 1 else 0;
-      let murderNow = legIdx >= 2 && town.linguistIntact && (nextBreaking >= 0.35 || uEsc < 0.85);
-      let murderInc = if murderNow then 1 else if legIdx >= 3 && uEsc < 0.45 then 1 else 0;
-      let mutinyNow = legIdx >= 4 && nextHarmony <= 0.24 && (not town.linguistIntact || nextBreaking >= 0.65);
-      let popDrop = 28 + sabInc * 35 + murderInc * 12;
-      let nextPop = if town.population - popDrop < 620 then 620 else town.population - popDrop;
-      let nextTown: TownPublicState = {
-        town |
-        population: nextPop,
-        harmony: nextHarmony,
-        breakingShare: nextBreaking,
-        linguistIntact: if murderNow then false else town.linguistIntact,
-        inEarthBeam: inBeamNow
+      -- Authoritarian / neglected Commons: BirthRestrict, unbalanced beds, suppressed contact &
+      -- zero civic rituals drive real sim/town_governance.ail Tier 1..4 escalation across legs!
+      let stepYears = if rawYears < 3 then 3 else if rawYears > 6 then 6 else rawYears;
+      let pressures: ExternalPressures = {
+        inEarthBeam: false,
+        earthYearsElapsedPerShipYr: maxf(earthPerShip, 280.0),
+        cruiseGamma: maxf(peakGamma, 32.0),
+        alienPhilosophyShock: 0.48,
+        contactSuppressed: true,
+        foodWaterMargin: 0.34
       };
-      (nextTown, defInc, rogueInc, sabInc, murderInc, mutinyNow)
+      let tsNext = stepTownYears(seed + legIdx * 31, stepYears, pressures, ts0);
+      let pub = buildTownPublicState(curriculum, governance, tsNext, inBeamNow);
+      let evs = tsNext.lastStepEvents;
+      (
+        tsNext,
+        pub,
+        countTier1(evs),
+        countTier2(evs),
+        countTier3Sabotage(evs),
+        countTier3Murder(evs),
+        tsNext.mutinyDeposed
+      )
     }
   }
 }
@@ -866,16 +1010,20 @@ pure func runCampaignLoop(
           earth: inboundStep.nextEarth,
           totalExternalMassKg: acc.net.totalExternalMassKg + inboundStep.externalMassKg
         };
-        let newEarthBps = length(filter(\p. p.blueprintId != "", inboundStep.packets));
+        let earthBpIds = filter(\bid. bid != "", map(\p. p.blueprintId, inboundStep.packets));
 
-        -- Step 4: Step Town Governance & 4-Tier Unauthorized Escalation Ladder.
-        let townStep = stepTownLeg(acc.net.seed, legId, viewAfterDwell.town, plan.trip.shipTime, plan.trip.galaxyTime, inBeamNow);
-        let nextTown0 = match townStep { (t, _, _, _, _, _) => t };
-        let defInc = match townStep { (_, d, _, _, _, _) => d };
-        let rogueBaseInc = match townStep { (_, _, r, _, _, _) => r };
-        let sabInc = match townStep { (_, _, _, s, _, _) => s };
-        let murInc = match townStep { (_, _, _, _, m, _) => m };
-        let mutinyNow = match townStep { (_, _, _, _, _, mu) => mu };
+        -- Step 4: Step unified sim/town_governance.ail & 4-Tier Unauthorized Escalation Ladder.
+        let townStep = stepUnifiedTownLeg(
+          acc.net.seed, legId, viewAfterDwell.town.curriculum, viewAfterDwell.town.governance,
+          acc.townState, plan.trip.shipTime, plan.trip.galaxyTime, plan.trip.peakGamma, inBeamNow
+        );
+        let tsAfterLeg = match townStep { (ts, _, _, _, _, _, _) => ts };
+        let nextTown0 = match townStep { (_, t, _, _, _, _, _) => t };
+        let defInc = match townStep { (_, _, d, _, _, _, _) => d };
+        let rogueBaseInc = match townStep { (_, _, _, r, _, _, _) => r };
+        let sabInc = match townStep { (_, _, _, _, s, _, _) => s };
+        let murInc = match townStep { (_, _, _, _, _, m, _) => m };
+        let mutinyNow = match townStep { (_, _, _, _, _, _, mu) => mu };
 
         -- Step 5: Resolve Orbital Arrival against hidden world state (D-68: NEVER fed back to Section 1!).
         let arrivalState = match findCampaignWorld(cue.worldId, worlds) {
@@ -883,23 +1031,23 @@ pure func runCampaignLoop(
           Some(w) => stateAt(w.history, newEarthYr)
         };
         let legSeed = acc.net.seed;
-        let solLegit = curriculumSolLegitimacy(nextTown0.curriculum, nextTown0.harmony);
+        let solLegit = curriculumSolLegitimacy(tsAfterLeg, nextTown0.curriculum, nextTown0.harmony);
 
         -- Advance galactic network up to arrival galaxy year before resolving orbital contact.
         let netAtArr = advanceGalacticNetwork(netAfterEarthIn, newEarthYr);
 
         let contactOutcome = match arrivalState {
           Microbial => {
-            let bio = studyBiosphere(legSeed, cue.worldId, Microbial, curriculumEcologyBonus(nextTown0.curriculum), 60.0);
+            let bio = studyBiosphere(legSeed, cue.worldId, Microbial, curriculumEcologyBonus(tsAfterLeg, nextTown0.curriculum), 60.0);
             let n1 = queueSolBeamInNetwork(netAtArr, SolBiosphereSecondGenesis, cue.pos, newEarthYr, solLegit, false);
             let n2 = if rogueBaseInc > 0 then queueSolBeamInNetwork(n1, SolRogueDespairLeak, cue.pos, newEarthYr + 1.0, 0.4, true) else n1;
-            (n2, if bio.blueprintId != "" then 1 else 0, 1, 0, 0, 0, 0.0, 0, rogueBaseInc)
+            (n2, if bio.blueprintId != "" then [bio.blueprintId] else [], 1, 0, 0, 0, 0.0, 0, rogueBaseInc)
           },
           Complex => {
-            let bio = studyBiosphere(legSeed, cue.worldId, Complex, curriculumEcologyBonus(nextTown0.curriculum), 75.0);
+            let bio = studyBiosphere(legSeed, cue.worldId, Complex, curriculumEcologyBonus(tsAfterLeg, nextTown0.curriculum), 75.0);
             let n1 = queueSolBeamInNetwork(netAtArr, SolBiosphereSecondGenesis, cue.pos, newEarthYr, solLegit, false);
             let n2 = if rogueBaseInc > 0 then queueSolBeamInNetwork(n1, SolRogueDespairLeak, cue.pos, newEarthYr + 1.0, 0.4, true) else n1;
-            (n2, if bio.blueprintId != "" then 1 else 0, 1, 0, 0, 0, 0.0, 0, rogueBaseInc)
+            (n2, if bio.blueprintId != "" then [bio.blueprintId] else [], 1, 0, 0, 0, 0.0, 0, rogueBaseInc)
           },
           PreTech => {
             -- Fractured ship suffers a rogue unauthorized manifesto leak into PreTech skies!
@@ -910,12 +1058,12 @@ pure func runCampaignLoop(
             let n2 =
               if isRogueLeak then queueSolBeamInNetwork(n1, SolRogueDespairLeak, cue.pos, newEarthYr + 1.0, 0.4, true)
               else queueSolBeamInNetwork(n1, SolHabitableMapsAndDrives, cue.pos, newEarthYr, solLegit, false);
-            (n2, 0, 0, 1, 0, 0, 0.0, 0, if isRogueLeak then rogueBaseInc + 1 else rogueBaseInc)
+            (n2, [], 0, 1, 0, 0, 0.0, 0, if isRogueLeak then rogueBaseInc + 1 else rogueBaseInc)
           },
           Technological => {
             let prof = seedAlienValueProfile(legSeed, cue.worldId);
             let dec0 = initialDecoding(cue.worldId, nextTown0.linguistIntact);
-            let lingMult = curriculumLinguistMult(nextTown0.curriculum, nextTown0.linguistIntact);
+            let lingMult = curriculumLinguistMult(tsAfterLeg, nextTown0.curriculum, nextTown0.linguistIntact);
             let dec = advanceDecoding(lingMult, nextTown0.computeSlots, 75.0, dec0);
             let obsVals = observeAlienValues(prof, dec.translationConfidence);
             let neighborOpt = pickNeighborCue(cue.worldId, cues);
@@ -946,33 +1094,33 @@ pure func runCampaignLoop(
               if rogueHijack then queueSolBeamInNetwork(n2, SolRogueDespairLeak, cue.pos, newEarthYr + 1.0, 0.4, true)
               else if reply.outcome == OutcomeTrustAlliance then queueSolBeamInNetwork(n2, SolAlienGrScience, cue.pos, newEarthYr, solLegit, false)
               else queueSolBeamInNetwork(n2, SolHabitableMapsAndDrives, cue.pos, newEarthYr, solLegit, false);
-            (n3, if reply.unlockedBlueprintId != "" then 1 else 0, 0, 0, 1, 0, dec.translationConfidence, 1, if rogueHijack then rogueBaseInc + 1 else rogueBaseInc)
+            (n3, if reply.unlockedBlueprintId != "" then [reply.unlockedBlueprintId] else [], 0, 0, 1, 0, dec.translationConfidence, 1, if rogueHijack then rogueBaseInc + 1 else rogueBaseInc)
           },
           Transcended => {
             let prof = seedAlienValueProfile(legSeed, cue.worldId);
-            let dec = advanceDecoding(curriculumLinguistMult(nextTown0.curriculum, nextTown0.linguistIntact), nextTown0.computeSlots, 75.0, initialDecoding(cue.worldId, nextTown0.linguistIntact));
+            let dec = advanceDecoding(curriculumLinguistMult(tsAfterLeg, nextTown0.curriculum, nextTown0.linguistIntact), nextTown0.computeSlots, 75.0, initialDecoding(cue.worldId, nextTown0.linguistIntact));
             let rogueHijack = nextTown0.governance == GovFracturedAuthoritarian && rogueBaseInc > 0;
-            let voice: SpeakerVoice = if rogueHijack then { speakerTone: "zealot", isHedged: true, isUnauthorizedRogue: true } else { speakerTone: "scholarly", isHedged: false, isUnauthorizedRogue: false };
+            let voice: SpeakerVoice = if rogueHijack then { speakerTone: "zealot", isHedged: true, isUnauthorizedRogue: true } else { speakerTone: nextTown0.dominantTone, isHedged: false, isUnauthorizedRogue: false };
             let reply = appraiseAndReply(legSeed, cue.worldId, cue.pos, cue.pos, newEarthYr, prof, dec.translationConfidence, PayAskEarthRelayFavour, voice, nextTown0.harmony);
             let n1 = registerTechContact(netAtArr, cue.worldId, cue.pos, newEarthYr, prof, reply, nextTown0.harmony);
             let n2 =
               if rogueHijack then queueSolBeamInNetwork(n1, SolRogueDespairLeak, cue.pos, newEarthYr + 1.0, 0.4, true)
               else queueSolBeamInNetwork(n1, SolMegastructurePhysics, cue.pos, newEarthYr, solLegit, false);
-            (n2, if reply.unlockedBlueprintId != "" then 1 else 0, 0, 0, 1, 0, dec.translationConfidence, 1, if rogueHijack then rogueBaseInc + 1 else rogueBaseInc)
+            (n2, if reply.unlockedBlueprintId != "" then [reply.unlockedBlueprintId] else [], 0, 0, 1, 0, dec.translationConfidence, 1, if rogueHijack then rogueBaseInc + 1 else rogueBaseInc)
           },
           Remnant => {
-            let ex = excavateRemnant(legSeed, cue.worldId, Remnant, nextTown0.computeSlots, curriculumLinguistMult(nextTown0.curriculum, nextTown0.linguistIntact), 50.0);
+            let ex = excavateRemnant(legSeed, cue.worldId, Remnant, nextTown0.computeSlots, curriculumLinguistMult(tsAfterLeg, nextTown0.curriculum, nextTown0.linguistIntact), 50.0);
             let n1 =
               if nextTown0.governance == GovFracturedAuthoritarian then queueSolBeamInNetwork(netAtArr, SolRogueDespairLeak, cue.pos, newEarthYr, 0.4, true)
               else queueSolBeamInNetwork(netAtArr, SolRemnantDoomPairedHope, cue.pos, newEarthYr, solLegit, false);
-            (n1, if ex.salvageBlueprintId != "" then 1 else 0, 0, 0, 0, 1, 0.0, 0, rogueBaseInc)
+            (n1, if ex.salvageBlueprintId != "" then [ex.salvageBlueprintId] else [], 0, 0, 0, 1, 0.0, 0, rogueBaseInc)
           },
           Ecocide => {
-            let ex = excavateRemnant(legSeed, cue.worldId, Ecocide, nextTown0.computeSlots, curriculumLinguistMult(nextTown0.curriculum, nextTown0.linguistIntact), 50.0);
+            let ex = excavateRemnant(legSeed, cue.worldId, Ecocide, nextTown0.computeSlots, curriculumLinguistMult(tsAfterLeg, nextTown0.curriculum, nextTown0.linguistIntact), 50.0);
             let n1 =
               if nextTown0.governance == GovFracturedAuthoritarian then queueSolBeamInNetwork(netAtArr, SolRogueDespairLeak, cue.pos, newEarthYr, 0.35, true)
               else queueSolBeamInNetwork(netAtArr, SolRemnantDoomPairedHope, cue.pos, newEarthYr, solLegit, false);
-            (n1, if ex.salvageBlueprintId != "" then 1 else 0, 0, 0, 0, 1, 0.0, 0, rogueBaseInc)
+            (n1, if ex.salvageBlueprintId != "" then [ex.salvageBlueprintId] else [], 0, 0, 0, 1, 0.0, 0, rogueBaseInc)
           },
           Sterile => {
             -- Even a sterile stopover on a fractured ship can leak panicked transmissions to Sol.
@@ -981,12 +1129,12 @@ pure func runCampaignLoop(
                 queueSolBeamInNetwork(netAtArr, SolRogueDespairLeak, cue.pos, newEarthYr, 0.4, true)
               else
                 queueSolBeamInNetwork(netAtArr, SolHabitableMapsAndDrives, cue.pos, newEarthYr, solLegit * 0.55, false);
-            (n1, 0, 0, 0, 0, 0, 0.0, 0, rogueBaseInc)
+            (n1, [], 0, 0, 0, 0, 0.0, 0, rogueBaseInc)
           }
         };
 
         let netAfterContact = match contactOutcome { (n, _, _, _, _, _, _, _, _) => n };
-        let bpGain = newEarthBps + match contactOutcome { (_, b, _, _, _, _, _, _, _) => b };
+        let contactBpIds = match contactOutcome { (_, bs, _, _, _, _, _, _, _) => bs };
         let bioInc = match contactOutcome { (_, _, bi, _, _, _, _, _, _) => bi };
         let ptInc = match contactOutcome { (_, _, _, pt, _, _, _, _, _) => pt };
         let techInc = match contactOutcome { (_, _, _, _, tc, _, _, _, _) => tc };
@@ -1005,9 +1153,12 @@ pure func runCampaignLoop(
             }
           } else netAfterContact;
 
-        let nextBpsTotal = acc.blueprints + bpGain;
-        let nextComputeSlots = if nextBpsTotal >= 4 then 4 else if nextBpsTotal >= 2 then 3 else nextTown0.computeSlots;
-        let nextTown: TownPublicState = { nextTown0 | computeSlots: nextComputeSlots, blueprintsCount: nextBpsTotal };
+        -- Step canonical sim/blueprints.ail registry (D-11 strictly 0.0 kg external mass).
+        let fabShifts = if nextTown0.governance == GovPeacefulCivic then 14 else 5;
+        let nextBpReg = processBlueprints(tsAfterLeg.blueprints, earthBpIds ++ contactBpIds, fabShifts, 16);
+        let tsFinal = govSetBlueprintRegistry(nextBpReg, tsAfterLeg);
+        let nextTown = buildTownPublicState(nextTown0.curriculum, nextTown0.governance, tsFinal, inBeamNow);
+        let nextBpsTotal = length(tsFinal.blueprints.discovered);
         let nextFuel = minf(1.0, maxf(0.0, viewAfterDwell.fuelMargin - burnOpt.fuelCost + 0.055));
         let nextView: InnerOuterView = {
           viewAfterDwell |
@@ -1020,6 +1171,7 @@ pure func runCampaignLoop(
         };
         let nextAcc: SimAcc = {
           view: nextView,
+          townState: tsFinal,
           link: nextLink,
           net: netAfterMutiny,
           visited: cue.worldId :: acc.visited,
@@ -1057,19 +1209,33 @@ export pure func runInnerOuterCampaign(
   governance: GovernanceStance
 ) -> InnerOuterResult {
   let worlds = generateCampaignField(u);
-  let initSlots = if curriculum == CurrRelativisticSpireScience then 3 else 2;
-  let initHarmony = match governance { GovPeacefulCivic => 0.84, GovFracturedAuthoritarian => 0.56 };
-  let initTown: TownPublicState = {
-    curriculum: curriculum,
-    governance: governance,
-    population: 1000,
-    harmony: initHarmony,
-    breakingShare: match governance { GovPeacefulCivic => 0.02, GovFracturedAuthoritarian => 0.14 },
-    linguistIntact: true,
-    computeSlots: initSlots,
-    blueprintsCount: 0,
-    inEarthBeam: true
+  let ts0 = initialTownState();
+  let ts1 = match govSetCurriculum(toGovCurriculum(curriculum), None, ts0) {
+    Ok(s) => s,
+    Err(_) => ts0
   };
+  let ts2 = match governance {
+    GovPeacefulCivic => {
+      let bp = match curriculum {
+        CurrClosedLoopEcology => BirthEncourage,
+        CurrEarthHeritage => BirthEncourage,
+        CurrXenolinguisticsPhilosophy => BirthHold,
+        CurrRelativisticSpireScience => BirthHold
+      };
+      let beds = match curriculum {
+        CurrClosedLoopEcology => { staplePct: 40, waterMembranePct: 22, xenoTrialPct: 13, civicParkPct: 25 },
+        _ => defaultCommonsBeds()
+      };
+      let sA = govSetBirthPolicy(bp, ts1);
+      match govSetCommonsBeds(beds, sA) { Ok(sB) => sB, Err(_) => sA }
+    },
+    GovFracturedAuthoritarian => {
+      let sA = govSetBirthPolicy(BirthRestrict, ts1);
+      let harshBeds = { staplePct: 78, waterMembranePct: 10, xenoTrialPct: 10, civicParkPct: 2 };
+      match govSetCommonsBeds(harshBeds, sA) { Ok(sB) => sB, Err(_) => sA }
+    }
+  };
+  let initTown = buildTownPublicState(curriculum, governance, ts2, true);
   let initView: InnerOuterView = {
     pos: { x: 0.0, y: 0.0, z: 0.0 },
     earthYears: 0.0,
@@ -1083,6 +1249,7 @@ export pure func runInnerOuterCampaign(
   };
   let acc0: SimAcc = {
     view: initView,
+    townState: ts2,
     link: emptyLink(),
     net: emptyGalacticNetwork(u.seed),
     visited: [],

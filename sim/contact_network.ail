@@ -582,10 +582,16 @@ pure func isDangerousLeakPayload(p: PayloadKind) -> bool =
   }
 
 pure func toneAffinity(profile: AlienValueProfile, tone: string) -> float =
-  if tone == "consensus" || tone == "steward" then 0.25 * profile.consensusTempo + 0.15 * profile.silenceCourtesy
-  else if tone == "scholarly" || tone == "archivist" then 0.28 * profile.archivalReverence + 0.12 * profile.consensusTempo
-  else if tone == "scientific" then 0.20 * profile.archivalReverence + 0.15 * (1.0 - profile.entropyDread)
-  else if tone == "zealot" || tone == "panic" || tone == "hostile" then 0.0 - 0.35
+  if tone == "consensus" || tone == "steward" || tone == "ecologist" then
+    0.25 * profile.consensusTempo + 0.15 * profile.silenceCourtesy
+  else if tone == "scholarly" || tone == "archivist" || tone == "diplomat" || tone == "xenolinguist" then
+    0.28 * profile.archivalReverence + 0.12 * profile.consensusTempo
+  else if tone == "scientific" || tone == "relativist" || tone == "explorer" then
+    0.20 * profile.archivalReverence + 0.15 * (1.0 - profile.entropyDread)
+  else if tone == "pragmatist" || tone == "builder" then
+    0.18 * profile.consensusTempo + 0.14 * profile.archivalReverence
+  else if tone == "zealot" || tone == "panic" || tone == "hostile" then
+    0.0 - 0.35
   else 0.05
 
 -- Evaluates an alien civilization's response to a composed (or rogue) transmission.
