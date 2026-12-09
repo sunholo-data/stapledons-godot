@@ -1,0 +1,47 @@
+{
+  "sprint": "7BP-RC5-NIGHTLY", "round": 1, "judge": "sonnet (claude-sonnet-5-5)",
+  "branch": "mission/stapledon-iter157", "head": "3ce6c586", "base": "789603dd",
+  "score": 88, "pass": true,
+  "criteria": {
+    "reproduction_and_fix_measured": {"max": 25, "score": 24, "note": "both targets red on base, green on head, measured by me"},
+    "design_precedent_and_no_golden_drift": {"max": 20, "score": 18, "note": "relativityPinIsm follows the Gr/Stops/Nav precedent; tests/replays and tests/fixtures byte-identical; one unmeasured Godot gate"},
+    "harness_meaning_and_safety": {"max": 20, "score": 17, "note": "refusals still come from ai/service.ail; defence in depth narrowed (non-blocking F2)"},
+    "gates_and_mutation_resistance": {"max": 20, "score": 18, "note": "protocol/ism/strict/parity/replay green; four mutations caught (hello-pin does not itself cover the ISM pin, caught by protocol tests)"},
+    "scope_and_authority": {"max": 15, "score": 11, "note": "authority is arguable but defensible; no do-not-touch file; plan JSON/doc present; export_audit.gd change not run"}
+  },
+  "measurements": {
+    "q1_base_789603dd": "make hello-pin: 'hello-pin FAILED: sim/ailang.toml pins relativity 0.14.1, protocol.ail relativityPin() says 0.12.0' (rc 2). make ai-adapter: 'E_CAPS_MISSING: entrypoint live declares {AI,Env,FS,IO,Net}; granted {Env,FS,IO}' then 'live gemini without GOOGLE_API_KEY:' (rc 2)",
+    "q1_head_3ce6c586": "make hello-pin: ok (highest-minor hello 0.14.1 = pin; minors 4-5 keep 0.9.0). make ai-adapter: adapter-ok, prompts == goldens, 'live refused before any call ... (caps IO,FS,Env,Net,AI; keys cleared)'",
+    "q2": {
+      "precedent": "git show 0322f1a9 (I-1, 2026-10-09) bumped relativityPin to 0.11.0 and froze minor 6 at 0.10.0 via new relativityPinGr, 'recorded 2.6 streams report 0.10.0'; d8963c07 (M3.1c) introduced relativityPinNav the same way; 12679446 relativityPinStops. relativityPinIsm is the same pattern, so older minors should NOT move.",
+      "no_golden_change": "git diff --exit-code 789603dd 3ce6c586 -- tests/replays tests/fixtures: rc 0",
+      "gates": "cd sim && ailang test protocol_test.ail: 40 passed 0 failed; make ism-test: 19 passed 0 failed; make strict rc 0; make parity rc 0 (diag_thrust600 VM = interpreter); make similar-test rc 0; make replay replay-compat TICKS=2000: replay-compat '4 compared, 8 skipped, nothing else moved' (I read only the tail of replay, the final lines showed ok)",
+      "new_test": "checkHelloPins() asserts every minor 0..19 and 99 pin via helloFor and via the serve()/decodeHello wire path, and is also wired into protocolVm so strict VM/interpreter see it"
+    },
+    "q3": "ai/service.ail live(): providerOf, then liveRefusal(req, present(k), AI_LIVE==1) runs BEFORE start()/liveLoop, and liveRun (the only Net/AI user) is reachable only inside liveLoop after a request arrives. The test pipes only a hello line and clears both keys and AI_LIVE (env -u ... via AI_NOKEYS); no --ai model, no --net-allow-domains, no --ai-key-file. The new caps and --ai-no-adc match bridge/ai_bridge.gd live_plan (line ~288: caps IO,FS,Env,Net,AI, --ai-no-adc). A call cannot reach a provider in this test. Test meaning kept: the four fatal strings are produced by service.ail itself.",
+    "q4_mutations": [
+      {"mutation": "relativityPinIsm -> 0.14.1", "result": "make hello-pin stays green (it does not check the Ism pin); ailang test protocol_ism_test.ail RED '2.8 hello ... frozen relativity pin' (6 passed 1 failed). Restored, git diff --quiet ok"},
+      {"mutation": "relativityPin -> 0.12.0", "result": "make hello-pin RED (rc 2). Restored"},
+      {"mutation": "ai/service.ail message 'live needs GOOGLE_API_KEY or OPENROUTER_API_KEY' -> 'live needs a key'", "result": "make ai-adapter RED 'live without keys: ... live needs a key'. Restored"},
+      {"mutation": "ai/service.ail drop the !aiLive refusal (else if false)", "result": "make ai-adapter RED 'live without AI_LIVE=1:' printing a live hello. Restored, git status clean"}
+    ]
+  },
+  "findings": [
+    {"id": "F1", "severity": "non-blocking", "summary": "hello-pin (mk/m5.mk) checks only relativityPin() and relativityPinNav(); the new relativityPinIsm (minors 8-19) and its 0.12.0 literal are guarded solely by protocol_test/checkHelloPins and protocol_ism_test, and the mk comment 'minors 1-19 keep their frozen pins' overstates the gate.", "evidence": "mutation A: Ism pin -> 0.14.1 left make hello-pin green, protocol_ism_test red."},
+    {"id": "F2", "severity": "non-blocking", "summary": "The old comment promised 'no Net, no AI: it could not spend even if a refusal were missing'. Granting Net,AI removes that second layer. In this test it is still safe only because stdin carries a hello and no key/AI model/domain list is given; mutation D shows a missing AI_LIVE refusal now yields a live hello instead of a capability failure. Acceptable and matches the real launch, but it is a real trade; the CHANGELOG/comment states it only implicitly.", "evidence": "mutation D output; ai/service.ail lines 183-200."},
+    {"id": "F3", "severity": "non-blocking", "summary": "tests/export_audit.gd witness changed to runtime/cache/registry/sunholo/relativity/0.14.1/_smoke.ail and tests/test_dust_flash.gd comment edited; I did not run the Godot gates (export-audit, dust-flash-test), so these are UNMEASURED by me. The new reason text ('Makefile runtime recipe stages the package cache from the pin') should hold because the pin is 0.14.1.", "evidence": "not run"},
+    {"id": "F4", "severity": "non-blocking", "summary": "Hard-coded '0.12.0' literals in navigation_test, protocol_interlude_test, protocol_ism_test duplicate relativityPinIsm (private, unexported). Intentional (a frozen witness independent of the code) but a future edit must change both."}
+  ],
+  "dispositions": {
+    "q5_authority": "AGREE, with a caveat. R2-0's literal premise (rows 7as/7at) is stale and its text carves out D-181/D-182, so it does not name these two targets. But its intent ('main's nightly returns to green'), CLAUDE.md ('a red night is fixed forward or reverted first thing') and the charter's toolchain-hygiene class (lines ~419/483, [LOOP]) cover rc.5-migration fallout in non-UI headless gates. Touched files: sim/protocol*.ail, mk/ai.mk, mk/m5.mk, tests/export_audit.gd, tests/test_dust_flash.gd, CHANGELOG; none is ui/galaxy_map.gd or another do-not-touch file. The caveat is that this is not an explicitly authorized row; the loop should record the reading in the charter status so Mark can overrule. It is small, reversible and headless.",
+    "q6_triage": {
+      "sound_synth_check": "VERIFIED. ailang check --package tools/audio on rc.5: levels.ail ok, levels_main.ail ok, review_main.ail FAIL, synth_main.ail FAIL. runtime/cache/registry/sunholo/audio holds 0.1.0, 0.3.0, 0.4.0, 0.5.0, 0.6.0 only, no 0.6.2. I did not independently confirm the TC_MATCH_002 line or the f9d7359 fix. Not loop-fixable without a publish; correct to leave.",
+      "captain_command_parity": "PARTLY VERIFIED. ui/galaxy_map.gd:1536 frees commit_reason_card and :226 declares it; the wording of the 'previously freed at :1805' claim does not match line numbers on this checkout (1805 is a visibility set), so the exact site is slightly off, but the file is as described. I did not run the test. Do-not-touch on R3-REASONS: agree to leave alone.",
+      "ship_console_test": "UNMEASURED by me (needs rc.5 vs v0.56.1 pairs on two merges). No contradicting evidence.",
+      "other_six_reds": "The #392 comment tail shows display-audit-comms and display-audit-interlude/crew failing on 'unbound ... 342 of 342 candidates' from the finder overlay, matching row 7bn / D-181. Consistent. playable-voyage-test and scene-session-audits not individually inspected.",
+      "comms_station_slice_a_contradiction": "UNMEASURED (optional re-run skipped). Note the contradiction with D-182 is real and worth recording as a data point against the 'stays red' prediction, but one night's log is not proof the flake/registry-dependent failure is gone."
+    }
+  },
+  "git_status_at_finish": "only .ailang/state/evaluations/eval_7BP-RC5-NIGHTLY_round_1_sonnet.json untracked; all mutations restored (git diff --quiet after each)",
+  "verdict": "PASS 88/100. No blocking findings."
+}
