@@ -1,0 +1,159 @@
+module stapledons/sim/prologue_tutorial_test
+
+-- Wave 9 Slice 3 (W9-3): Unit tests + strict-bytecode VM == interpreter parity
+-- for sim/prologue_tutorial.ail (6-stage Ergosphere Emergence Intro & Compass).
+
+import std/string (contains, concat, intToStr)
+import std/crypto (sha256Hex)
+import ./prologue_tutorial (
+  PrologueStage,
+  Stage1ErgosphereEmergence, Stage2EarthHailComms, Stage3MeetCrewAndTown,
+  Stage4BowSkySurvey, Stage5FirstCourseCommit, Stage6CampaignCompass,
+  PrologueState, PrologueView,
+  initialPrologueState, stageName, stageNumber, advancePrologue,
+  projectPrologueView, encodePrologueViewJson, prologueCopyClean
+)
+
+-- ------------------------------------------------------------ Core Checks
+
+pure func checkFullSixStageWalkthrough() -> bool {
+  let s1 = initialPrologueState(false);
+  let v1 = projectPrologueView(s1);
+  let s2 = advancePrologue("ack_emergence", s1);
+  let v2 = projectPrologueView(s2);
+  let s3 = advancePrologue("open_comms", s2);
+  let v3 = projectPrologueView(s3);
+  let s4 = advancePrologue("open_town", s3);
+  let v4 = projectPrologueView(s4);
+  let s5 = advancePrologue("open_telescope", s4);
+  let v5 = projectPrologueView(s5);
+  let s6Transit = advancePrologue("journey_committed", s5);
+  let v6Transit = projectPrologueView(s6Transit);
+  let s6Arrived = advancePrologue("journey_arrived", s6Transit);
+  let v6Arrived = projectPrologueView(s6Arrived);
+  let s6AfterContact = advancePrologue("open_contact", s6Arrived);
+  let v6Rest = projectPrologueView(s6AfterContact);
+  let s6Bp = advancePrologue("blueprint_discovered", s6AfterContact);
+  let v6Bp = projectPrologueView(s6Bp);
+  let s6Fab = advancePrologue("blueprint_fabricated", s6Bp);
+  let v6Fab = projectPrologueView(s6Fab);
+
+  s1.stage == Stage1ErgosphereEmergence && v1.spireState == "the_spire" && v1.canAcknowledge && v1.isPrologueActive &&
+  s2.stage == Stage2EarthHailComms && v2.targetStation == "comms" && contains(v2.secondaryQuote, "Alpha Centauri") && contains(v2.body, "100,000") &&
+  s3.stage == Stage3MeetCrewAndTown && v3.targetStation == "town" && contains(v3.body, "only light crosses the wall") &&
+  s4.stage == Stage4BowSkySurvey && v4.targetStation == "telescope" && contains(v4.body, "Examine on Star Chart") &&
+  s5.stage == Stage5FirstCourseCommit && v5.targetStation == "navigation" && contains(v5.body, "Burn Profile") &&
+  s6Transit.stage == Stage6CampaignCompass && !v6Transit.isPrologueActive && contains(v6Transit.directive, "Crossing under way") &&
+  s6Arrived.stage == Stage6CampaignCompass && s6Arrived.crossingsCompleted == 1 && v6Arrived.targetStation == "contact" && contains(v6Arrived.directive, "Contact [X]") &&
+  v6Rest.targetStation == "telescope" && contains(v6Rest.directive, "Ready at orbital stand-off") &&
+  v6Bp.targetStation == "town" && contains(v6Bp.directive, "Fabrication Bay") &&
+  v6Fab.targetStation == "telescope" && contains(v6Fab.directive, "Ready at orbital stand-off")
+}
+
+pure func checkAlternateTriggersAndSkip() -> bool {
+  let s1 = initialPrologueState(false);
+  -- Opening Archive [Y] advances Stage 1 -> Stage 2
+  let viaArchive = advancePrologue("open_archive", s1);
+  -- Opening Crew [C] advances Stage 3 -> Stage 4
+  let s3 = advancePrologue("open_comms", viaArchive);
+  let viaCrew = advancePrologue("open_crew", s3);
+  -- Running sky survey dwell advances Stage 4 -> Stage 5
+  let viaDwell = advancePrologue("sky_survey_dwell", viaCrew);
+  -- Skip intro from Stage 1 jumps straight to Stage 6
+  let skipped = advancePrologue("skip_intro", s1);
+  -- Direct bridge readiness starts at Stage 6
+  let direct = initialPrologueState(true);
+  -- Committing early from Stage 2 immediately enters Stage 6 transit compass
+  let earlyCommit = advancePrologue("journey_committed", viaArchive);
+  -- Unknown event is a no-op
+  let noop = advancePrologue("unknown_event_xyz", s3);
+
+  viaArchive.stage == Stage2EarthHailComms &&
+  viaCrew.stage == Stage4BowSkySurvey && viaCrew.crewOrTownVisited &&
+  viaDwell.stage == Stage5FirstCourseCommit && viaDwell.surveyRun &&
+  skipped.stage == Stage6CampaignCompass && skipped.skipped &&
+  direct.stage == Stage6CampaignCompass && direct.skipped &&
+  earlyCommit.stage == Stage6CampaignCompass && earlyCommit.inTransit &&
+  noop.stage == Stage3MeetCrewAndTown
+}
+
+pure func checkInWorldVoiceAndJson() -> bool {
+  let s1 = initialPrologueState(false);
+  let s2 = advancePrologue("ack_emergence", s1);
+  let s3 = advancePrologue("open_comms", s2);
+  let s4 = advancePrologue("open_town", s3);
+  let s5 = advancePrologue("open_telescope", s4);
+  let s6t = advancePrologue("journey_committed", s5);
+  let s6a = advancePrologue("journey_arrived", s6t);
+  let s6r = advancePrologue("open_contact", s6a);
+  let s6b = advancePrologue("blueprint_discovered", s6r);
+  let j1 = encodePrologueViewJson(s1);
+  let j2 = encodePrologueViewJson(s2);
+  let j6 = encodePrologueViewJson(s6a);
+  prologueCopyClean(s1) &&
+  prologueCopyClean(s2) &&
+  prologueCopyClean(s3) &&
+  prologueCopyClean(s4) &&
+  prologueCopyClean(s5) &&
+  prologueCopyClean(s6t) &&
+  prologueCopyClean(s6a) &&
+  prologueCopyClean(s6r) &&
+  prologueCopyClean(s6b) &&
+  contains(j1, "\"stage_id\":\"stage1_ergosphere_emergence\"") &&
+  contains(j1, "\"spire_state\":\"the_spire\"") &&
+  contains(j2, "\"stage_id\":\"stage2_earth_hail_comms\"") &&
+  contains(j6, "\"stage_id\":\"stage6_campaign_compass\"") &&
+  stageNumber(Stage1ErgosphereEmergence) == 1 &&
+  stageNumber(Stage6CampaignCompass) == 6 &&
+  stageName(Stage5FirstCourseCommit) == "stage5_first_course_commit"
+}
+
+-- ------------------------------------------------------------ Strict-VM Entry
+
+export pure func prologueVm(_unused: int) -> string {
+  let ok1 = checkFullSixStageWalkthrough();
+  let ok2 = checkAlternateTriggersAndSkip();
+  let ok3 = checkInWorldVoiceAndJson();
+  let s1 = initialPrologueState(false);
+  let s2 = advancePrologue("ack_emergence", s1);
+  let s3 = advancePrologue("open_comms", s2);
+  let s4 = advancePrologue("open_town", s3);
+  let s5 = advancePrologue("open_telescope", s4);
+  let s6t = advancePrologue("journey_committed", s5);
+  let s6a = advancePrologue("journey_arrived", s6t);
+  let s6r = advancePrologue("open_contact", s6a);
+  let s6b = advancePrologue("blueprint_discovered", s6r);
+  let transcript = concat([
+    encodePrologueViewJson(s1),
+    encodePrologueViewJson(s2),
+    encodePrologueViewJson(s3),
+    encodePrologueViewJson(s4),
+    encodePrologueViewJson(s5),
+    encodePrologueViewJson(s6t),
+    encodePrologueViewJson(s6a),
+    encodePrologueViewJson(s6b)
+  ]);
+  let digest = sha256Hex(transcript);
+  if ok1 && ok2 && ok3 then
+    concat(["prologue-ok:", digest])
+  else
+    concat(["prologue-fail:", intToStr(if ok1 then 1 else 0)])
+}
+
+-- ------------------------------------------------------------ Unit Tests
+
+test "prologue walks cleanly across all 6 stages and dynamic compass states" {
+  assert checkFullSixStageWalkthrough()
+}
+
+test "prologue handles alternate triggers, skip_intro, and direct bridge start" {
+  assert checkAlternateTriggersAndSkip()
+}
+
+test "prologue JSON and every stage copy pass D-67/D-68 voice firewall" {
+  assert checkInWorldVoiceAndJson()
+}
+
+test "prologueVm entry succeeds deterministically" {
+  assert contains(prologueVm(0), "prologue-ok:")
+}

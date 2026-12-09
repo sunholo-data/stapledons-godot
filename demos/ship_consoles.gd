@@ -62,6 +62,10 @@ var interaction_origin := "station" # D-150: chair authority is separate from th
 var strategy_mode := true
 var command: CaptainCommand
 var strategy_dock: StrategyDock
+var spire_prologue: SpirePrologueOverlay
+var _prologue_was_live_journey := false
+var _prologue_telescope_seen := false
+var _prologue_last_level := 0
 var focus_mesh := ""
 var used_once := false
 var confirm_mode := "hold"
@@ -144,7 +148,12 @@ func setup(owner_demo: Node) -> void:
 	panel.move_to_front() # system content above the shell, confined to its content rectangle
 	strategy_dock = StrategyDock.new(self)
 	panel_layer.add_child(strategy_dock)
+	spire_prologue = SpirePrologueOverlay.new(self)
+	panel_layer.add_child(spire_prologue)
 	strategy_dock.move_to_front()
+	if not strategy_dock.action_triggered.is_connected(_on_strategy_dock_action):
+		strategy_dock.action_triggered.connect(_on_strategy_dock_action)
+	_configure_prologue_from_demo()
 	_build_screens()
 
 
@@ -429,7 +438,10 @@ func _act(id: String, action: String, arg: Variant) -> bool:
 			if not map.open_commit_dialog():
 				demo.refuse("Plot a course first: select a star, Sol or a body, then commit.")
 				return false
-			return map.hold_commit(GalaxyMap.HOLD_S)
+			var committed := map.hold_commit(GalaxyMap.HOLD_S)
+			if committed:
+				notify_prologue("journey_committed")
+			return committed
 	return false
 
 
@@ -482,6 +494,7 @@ func focus(id: String, mesh_name := "") -> void:
 	demo.camera_mode = "console"
 	_cancel_confirm()
 	_open_panel(id)
+	notify_prologue("open_" + id)
 
 
 ## Step back: the camera eases back to the remembered level and sector view; the panel closes.
@@ -570,6 +583,7 @@ func open_strategy_station(id: String) -> bool:
 	if strategy_dock != null:
 		strategy_dock.move_to_front()
 		strategy_dock.refresh()
+	notify_prologue("open_" + id)
 	used.emit(id, "open")
 	return true
 
@@ -931,6 +945,7 @@ func advance(dt: float) -> void:
 	command.advance()
 	if strategy_dock != null:
 		strategy_dock.advance()
+	_advance_prologue_hooks(dt)
 	if demo != null and demo.journey_map != null and demo.journey_map.observation_panel != null:
 		connect_observation_panel(demo.journey_map.observation_panel)
 	if archive_ask.check_timeout():
@@ -1242,6 +1257,8 @@ func _ensure_town_council() -> TownCouncilPanel:
 		town_council = TownCouncilPanel.new()
 		town_council.closed.connect(func() -> void:
 			if focused == "town": leave())
+		town_council.policy_changed.connect(func(_change: Dictionary) -> void:
+			notify_prologue("town_curriculum_set"))
 		town_council.blueprint_fabricated.connect(_on_blueprint_fabricated)
 		town_council.voice_status_changed.connect(func(_vid: String, _alive: bool) -> void:
 			_sync_contact_voices())
@@ -1257,7 +1274,15 @@ func _ensure_contact_console() -> ContactConsole:
 		contact_console.closed.connect(func() -> void:
 			if focused == "contact": leave())
 		contact_console.blueprint_discovered.connect(func(bp: Dictionary) -> void:
-			_ensure_town_council().add_discovered_blueprint(bp))
+			_ensure_town_council().add_discovered_blueprint(bp)
+			notify_prologue("blueprint_discovered"))
+		if contact_console.has_signal("sky_survey_requested"):
+			contact_console.connect("sky_survey_requested", func() -> void:
+				if strategy_dock != null:
+					strategy_dock.trigger("telescope"))
+		if contact_console.has_signal("star_chart_requested"):
+			contact_console.connect("star_chart_requested", func() -> void:
+				open_strategy_station("navigation"))
 		for bp_id: String in _unlocked_blueprints:
 			if bool(_unlocked_blueprints[bp_id]):
 				contact_console.unlock_blueprint(bp_id)
@@ -1274,6 +1299,7 @@ func _sync_contact_voices() -> void:
 
 func _on_blueprint_fabricated(bp_id: String) -> void:
 	_unlocked_blueprints[bp_id] = true
+	notify_prologue("blueprint_fabricated")
 	if contact_console != null:
 		contact_console.unlock_blueprint(bp_id)
 	if demo != null and demo.journey_map != null and demo.journey_map.observation_panel != null:
@@ -1290,13 +1316,20 @@ func connect_observation_panel(obs: Control) -> void:
 		_wired_obs_panels.append(obs)
 		if obs.has_signal("open_map") and not obs.open_map.is_connected(_on_observation_open_map):
 			obs.open_map.connect(_on_observation_open_map)
+		if obs.has_signal("dwell_requested") and not obs.dwell_requested.is_connected(_on_observation_dwell):
+			obs.dwell_requested.connect(_on_observation_dwell)
 	for bp_id: String in _unlocked_blueprints:
 		if bool(_unlocked_blueprints[bp_id]) and obs.has_method("unlock_blueprint"):
 			obs.unlock_blueprint(bp_id)
 
 
+func _on_observation_dwell(_dwell_mode: String) -> void:
+	notify_prologue("sky_survey_dwell")
+
+
 func _on_observation_open_map(ref: Dictionary) -> void:
 	last_chart_handoff = ref.duplicate(true)
+	notify_prologue("examine_on_star_chart")
 	if demo == null:
 		return
 	if focused != "navigation":
@@ -1307,6 +1340,58 @@ func _on_observation_open_map(ref: Dictionary) -> void:
 			demo.journey_map.focus_object(ref, true)
 		elif kind == "syn1":
 			demo.journey_map.observation_selection = ref.duplicate(true)
+
+
+func _configure_prologue_from_demo() -> void:
+	if spire_prologue == null or demo == null:
+		return
+	var opts: Dictionary = demo.setup_options if demo.setup_options is Dictionary else {}
+	var explicit: Variant = opts.get("prologue", null)
+	var scenario_name := str(opts.get("scenario", ""))
+	var is_sgr_a := scenario_name == BlackHoleVisit.SCENARIO or demo.black_hole != null
+	var is_guided := demo.solar_tour != null
+	if explicit is bool:
+		var direct_explicit := str(opts.get("opening_mode", "")) == "direct"
+		spire_prologue.set_enabled(bool(explicit), direct_explicit)
+		return
+	if bool(opts.get("from_menu", false)) and not is_sgr_a and not is_guided:
+		var mode := str(opts.get("opening_mode", TitleScreen.chosen_opening_mode))
+		spire_prologue.set_enabled(true, mode == "direct")
+	else:
+		spire_prologue.set_enabled(false, false)
+
+
+func notify_prologue(event_tag: String) -> void:
+	if spire_prologue != null and spire_prologue.enabled:
+		spire_prologue.record_event(event_tag)
+
+
+func _on_strategy_dock_action(id: String) -> void:
+	if id == "telescope":
+		notify_prologue("open_telescope")
+	elif id == "deck" and demo != null and demo.active_level == 1:
+		notify_prologue("deck_commons")
+
+
+func _advance_prologue_hooks(dt: float) -> void:
+	if spire_prologue == null:
+		return
+	if demo != null:
+		var live_now := bool(demo.live_journey)
+		if live_now and not _prologue_was_live_journey:
+			_prologue_was_live_journey = true
+			notify_prologue("journey_committed")
+		elif not live_now and _prologue_was_live_journey:
+			_prologue_was_live_journey = false
+			notify_prologue("journey_arrived")
+		var tele_now: bool = (demo.telescope != null and demo.telescope.visible) or (demo.journey_map != null and demo.journey_map.observation_panel != null and demo.journey_map.observation_panel.visible)
+		if tele_now and not _prologue_telescope_seen:
+			notify_prologue("open_telescope")
+		_prologue_telescope_seen = tele_now
+		if demo.active_level == 1 and _prologue_last_level != 1:
+			notify_prologue("deck_commons")
+		_prologue_last_level = demo.active_level
+	spire_prologue.advance(dt)
 
 
 ## The news and legacy panels over the Archive terminal's panel (made once; M4.4's ui, unchanged).
