@@ -1,0 +1,385 @@
+module stapledons/sim/town_governance_test
+
+-- R3-INNER-OUTER-PLAY IO1: tests for sim/town_governance.ail (cohorts, demographics,
+-- 4 education curricula + OQ1 70/30 minor split, Commons beds & rituals, Mark's 4-tier
+-- Unauthorized Escalation Ladder up to political murder & mutiny, Peaceful Town Guarantee,
+-- AC4 O(1) scaling at 100 / 1,000 / 100,000 headcount, and strict-VM == interpreter parity).
+
+import ./blueprints (
+  BlueprintRegistry, emptyBlueprintRegistry, discoverBlueprint, startFabrication, advanceFabrication
+)
+import ./town_governance (
+  Generation, GenFounders, GenShipBorn, GenShipNative,
+  CivicGuild, GuildGardeners, GuildEngineers, GuildLinguists, GuildNavigators,
+  TownCurriculum, CurrEarthHeritage, CurrClosedLoopEcology, CurrXenolinguisticsPhilosophy, CurrRelativisticSpireScience,
+  BirthPolicy, BirthEncourage, BirthHold, BirthRestrict,
+  CivicRitual, RitualFoundingDay, RitualGardenRenewal, RitualLightWatch,
+  VoiceStatus, VoiceAlive, VoiceDeadNatural, VoiceMurdered,
+  UnauthorizedTier, Tier1CivicDefiance, Tier2RogueBroadcast, Tier3SabotageOrMurder, Tier4MutinyCoup,
+  OutboundLeakKind, LeakPreTechManifesto, LeakEarthCoordsAndDrive, LeakDespairToSol, LeakHostileChallenge,
+  MoodBuckets, TrustBuckets, TownCohort, FeaturedVoice, CommonsBeds, ExternalPressures,
+  TownCapabilities, UnauthorizedEvent, TownState,
+  initialTownState, initialTownStateWithHeadcount, defaultCommonsBeds, calmExternalPressures,
+  cohortBucketsValid, totalHeadcount, aggregateMood, aggregateTrust, aliveVoiceCount, murderedVoiceCount,
+  setCurriculum, setBirthPolicy, setCommonsBeds, setBlueprintRegistry, holdCivicRitual,
+  townCapabilities, stepTownYears, townStateJson
+)
+import std/list (length, map, filter, foldl, any, nthOr)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, join, contains, intToStr)
+
+pure func allTrue(xs: [bool]) -> bool = foldl(\a b. a && b, true, xs)
+
+pure func allCohortsValid(state: TownState) -> bool =
+  length(state.cohorts) == 8 && allTrue(map(\c. cohortBucketsValid(c), state.cohorts))
+
+pure func fabricateOne(reg: BlueprintRegistry, id: string) -> BlueprintRegistry =
+  match discoverBlueprint(reg, id) {
+    Err(_) => reg,
+    Ok(r1) => match startFabrication(r1, id, 100) {
+      Err(_) => r1,
+      Ok(r2) => (advanceFabrication(r2, 100)).registry
+    }
+  }
+
+pure func stepPeacefulWithRituals(seed: int, decades: int, state: TownState) -> TownState =
+  if decades <= 0 then state
+  else {
+    let s1 = stepTownYears(seed, 10, calmExternalPressures(), state);
+    let s2 = holdCivicRitual(RitualGardenRenewal, s1);
+    stepPeacefulWithRituals(seed, decades - 1, s2)
+  }
+
+pure func harshPressures() -> ExternalPressures = {
+  inEarthBeam: false,
+  earthYearsElapsedPerShipYr: 350.0,
+  cruiseGamma: 35.0,
+  alienPhilosophyShock: 0.55,
+  contactSuppressed: true,
+  foodWaterMargin: 0.35
+}
+
+pure func fracturedTownStart() -> TownState {
+  let s0 = setBirthPolicy(BirthRestrict, initialTownState());
+  let s1 = match setCommonsBeds({ staplePct: 75, waterMembranePct: 10, xenoTrialPct: 10, civicParkPct: 5 }, s0) {
+    Ok(ok) => ok,
+    Err(_) => s0
+  };
+  match setCurriculum(CurrXenolinguisticsPhilosophy, None, s1) {
+    Ok(ok) => ok,
+    Err(_) => s1
+  }
+}
+
+-- --------------------------------------------------------------------------- Unit Checks
+
+pure func tInitialStateInvariants() -> bool {
+  let s = initialTownState();
+  let hasFounders = any(\c. c.generation == GenFounders, s.cohorts);
+  let hasBorn = any(\c. c.generation == GenShipBorn, s.cohorts);
+  let hasNative = any(\c. c.generation == GenShipNative, s.cohorts);
+  let hasGard = any(\c. c.guild == GuildGardeners, s.cohorts);
+  let hasEng = any(\c. c.guild == GuildEngineers, s.cohorts);
+  let hasLing = any(\c. c.guild == GuildLinguists, s.cohorts);
+  let hasNav = any(\c. c.guild == GuildNavigators, s.cohorts);
+  let firstVoice = nthOr(s.voices, 0, {
+    id: "", name: "", guild: GuildGardeners, generation: GenFounders, skillRating: 0.0, tone: "", status: VoiceAlive
+  });
+  allCohortsValid(s) &&
+  totalHeadcount(s) == 1000 &&
+  length(s.voices) == 8 &&
+  aliveVoiceCount(s.voices) == 8 &&
+  murderedVoiceCount(s.voices) == 0 &&
+  firstVoice.name == "Marta Okonkwo" &&
+  hasFounders && hasBorn && hasNative &&
+  hasGard && hasEng && hasLing && hasNav &&
+  s.signalDiscipline &&
+  !s.mutinyDeposed
+}
+
+test "initial town has 8 cohorts, 8 alive voices, 1000 headcount, exact bucket sums" { tInitialStateInvariants() }
+
+pure func tDemographics100Years() -> bool {
+  let holdEnd = stepPeacefulWithRituals(42, 10, initialTownState());
+  let encStart = setBirthPolicy(BirthEncourage, initialTownState());
+  let encEnd = stepPeacefulWithRituals(42, 10, encStart);
+  let resStart = setBirthPolicy(BirthRestrict, initialTownState());
+  let resEnd = stepTownYears(42, 100, calmExternalPressures(), resStart);
+  let pHold = totalHeadcount(holdEnd);
+  let pEnc = totalHeadcount(encEnd);
+  let pRes = totalHeadcount(resEnd);
+  let resMood = aggregateMood(resEnd.cohorts);
+  let resTrust = aggregateTrust(resEnd.cohorts);
+  allCohortsValid(holdEnd) &&
+  allCohortsValid(encEnd) &&
+  allCohortsValid(resEnd) &&
+  pHold >= 1420 && pHold <= 1580 &&
+  pEnc > pHold + 300 &&
+  pRes < 800 &&
+  (resMood.strained + resMood.breaking) > 0 &&
+  (resTrust.skeptical + resTrust.hostile) > 0
+}
+
+test "100-yr demographics: BirthHold ~1500, BirthEncourage higher, BirthRestrict shrinks & strains" { tDemographics100Years() }
+
+pure func tFourCurriculaGradualAndDistinct() -> bool {
+  let s0 = initialTownState();
+  let c0 = townCapabilities(s0);
+  let sEh = stepPeacefulWithRituals(17, 3, s0);
+  let sEco = match setCurriculum(CurrClosedLoopEcology, None, s0) {
+    Ok(x) => stepPeacefulWithRituals(17, 3, x),
+    Err(_) => s0
+  };
+  let sXeno1 = match setCurriculum(CurrXenolinguisticsPhilosophy, None, s0) {
+    Ok(x) => stepTownYears(17, 1, calmExternalPressures(), x),
+    Err(_) => s0
+  };
+  let sXeno30 = match setCurriculum(CurrXenolinguisticsPhilosophy, None, s0) {
+    Ok(x) => stepPeacefulWithRituals(17, 3, x),
+    Err(_) => s0
+  };
+  let sRel = match setCurriculum(CurrRelativisticSpireScience, None, s0) {
+    Ok(x) => stepPeacefulWithRituals(17, 3, x),
+    Err(_) => s0
+  };
+  let capEh = townCapabilities(sEh);
+  let capEco = townCapabilities(sEco);
+  let capX1 = townCapabilities(sXeno1);
+  let capX30 = townCapabilities(sXeno30);
+  let capRel = townCapabilities(sRel);
+  -- Smooth graduation: year 1 shift is small; year 30 shift is large
+  (capX1.decodingMultiplier > c0.decodingMultiplier) &&
+  (capX30.decodingMultiplier > capX1.decodingMultiplier + 0.15) &&
+  -- Each curriculum leads on its domain modifier & tone
+  capEh.earthAdoptionBonus > capEco.earthAdoptionBonus &&
+  capEh.dominantOutboundTone == "earth_legitimate" &&
+  capEco.biodomeResilience > capEh.biodomeResilience &&
+  capEco.dominantOutboundTone == "ecological_steward" &&
+  capX30.decodingMultiplier > capRel.decodingMultiplier &&
+  capX30.alienPhilosophyPorosity > capEh.alienPhilosophyPorosity &&
+  capX30.dominantOutboundTone == "xenolinguistic_nuance" &&
+  capRel.highGammaStrainFactor < capEh.highGammaStrainFactor &&
+  capRel.dominantOutboundTone == "relativistic_explorer"
+}
+
+test "4 curricula graduate smoothly and produce distinct capabilities and outbound tones" { tFourCurriculaGradualAndDistinct() }
+
+pure func tMinorCurriculumGatedOnSlot3() -> bool {
+  let s0 = initialTownState();
+  let blockedBefore = match setCurriculum(CurrEarthHeritage, Some(CurrXenolinguisticsPhilosophy), s0) {
+    Err(_) => true,
+    Ok(_) => false
+  };
+  let regSlot3 = fabricateOne(emptyBlueprintRegistry(), "bp_quantum_lattice_slot3");
+  let s1 = setBlueprintRegistry(regSlot3, s0);
+  let sameBlocked = match setCurriculum(CurrEarthHeritage, Some(CurrEarthHeritage), s1) {
+    Err(_) => true,
+    Ok(_) => false
+  };
+  let splitOk = match setCurriculum(CurrEarthHeritage, Some(CurrXenolinguisticsPhilosophy), s1) {
+    Err(_) => false,
+    Ok(s2) => {
+      let sPureEh = stepPeacefulWithRituals(99, 3, s1);
+      let sSplit = stepPeacefulWithRituals(99, 3, s2);
+      let cPure = townCapabilities(sPureEh);
+      let cSplit = townCapabilities(sSplit);
+      cSplit.minorCurriculumAllowed &&
+      cSplit.archiveComputeSlots == 3 &&
+      cSplit.decodingMultiplier > cPure.decodingMultiplier &&
+      cSplit.earthAdoptionBonus > 1.25
+    }
+  };
+  blockedBefore && sameBlocked && splitOk
+}
+
+test "OQ1: 70/30 minor curriculum gated on bp_quantum_lattice_slot3" { tMinorCurriculumGatedOnSlot3() }
+
+pure func tCommonsBedsAndRitualHealing() -> bool {
+  let s0 = initialTownState();
+  let badSum = match setCommonsBeds({ staplePct: 50, waterMembranePct: 20, xenoTrialPct: 10, civicParkPct: 10 }, s0) {
+    Err(_) => true,
+    Ok(_) => false
+  };
+  let badNeg = match setCommonsBeds({ staplePct: 110, waterMembranePct: 0, xenoTrialPct: 0, civicParkPct: 0 - 10 }, s0) {
+    Err(_) => true,
+    Ok(_) => false
+  };
+  let stressed = stepTownYears(7, 4, harshPressures(), s0);
+  let healed = holdCivicRitual(RitualFoundingDay, stressed);
+  let mBefore = aggregateMood(stressed.cohorts);
+  let mAfter = aggregateMood(healed.cohorts);
+  badSum && badNeg &&
+  allCohortsValid(stressed) &&
+  allCohortsValid(healed) &&
+  mAfter.content >= mBefore.content &&
+  healed.meaningCrisis <= stressed.meaningCrisis
+}
+
+test "Commons beds validate sum == 100 and civic rituals heal mood and meaning crisis" { tCommonsBedsAndRitualHealing() }
+
+pure func tPeacefulTownGuarantee() -> bool {
+  let peacefulEnd = stepPeacefulWithRituals(1234, 4, initialTownState());
+  let caps = townCapabilities(peacefulEnd);
+  allCohortsValid(peacefulEnd) &&
+  peacefulEnd.yearTau == 40 &&
+  peacefulEnd.totalDefianceActs == 0 &&
+  peacefulEnd.totalRogueBroadcasts == 0 &&
+  peacefulEnd.totalMurderedVoices == 0 &&
+  length(peacefulEnd.unauthorizedLog) == 0 &&
+  aliveVoiceCount(peacefulEnd.voices) == 8 &&
+  !peacefulEnd.mutinyDeposed &&
+  peacefulEnd.signalDiscipline &&
+  caps.signalDiscipline
+}
+
+test "Peaceful well-governed town: 0 murders, 0 mutinies, 0 rogue broadcasts, signalDiscipline=true" { tPeacefulTownGuarantee() }
+
+pure func tFracturedTownFullEscalationLadder() -> bool {
+  let start = fracturedTownStart();
+  let mid = stepTownYears(2026, 8, harshPressures(), start);
+  let end = stepTownYears(2026, 27, harshPressures(), mid);
+
+  let hasTier1 = any(\ev. ev.tier == Tier1CivicDefiance, end.unauthorizedLog);
+  let hasTier2 = any(\ev. ev.tier == Tier2RogueBroadcast && ev.outboundLeak != None, end.unauthorizedLog);
+  let hasMurder = any(\ev. ev.tier == Tier3SabotageOrMurder && ev.murderedVoiceId != None, end.unauthorizedLog);
+  let hasMutiny = any(\ev. ev.tier == Tier4MutinyCoup && ev.mutinyDeposed, end.unauthorizedLog);
+
+  -- Compare decoding capability of a murdered-voice town vs an intact town with same curriculum
+  let intactSameCurr = match setCurriculum(CurrXenolinguisticsPhilosophy, None, initialTownState()) {
+    Ok(x) => stepPeacefulWithRituals(2026, 3, x),
+    Err(_) => initialTownState()
+  };
+  let capIntact = townCapabilities(intactSameCurr);
+  let capFractured = townCapabilities(end);
+
+  allCohortsValid(mid) &&
+  allCohortsValid(end) &&
+  end.dissentWarningActive &&
+  end.confrontationWarned &&
+  hasTier1 &&
+  hasTier2 &&
+  end.totalRogueBroadcasts >= 3 &&
+  hasMurder &&
+  end.totalMurderedVoices >= 1 &&
+  murderedVoiceCount(end.voices) == end.totalMurderedVoices &&
+  aliveVoiceCount(end.voices) < 8 &&
+  hasMutiny &&
+  end.mutinyDeposed &&
+  !end.signalDiscipline &&
+  !capFractured.signalDiscipline &&
+  capFractured.decodingMultiplier < capIntact.decodingMultiplier
+}
+
+test "Fractured town triggers D-21 warnings, frequent rogue broadcasts, political murder, and mutiny" { tFracturedTownFullEscalationLadder() }
+
+pure func tHeadcountScalingExactAcross100To100000() -> bool {
+  let s100 = stepTownYears(55, 30, calmExternalPressures(), initialTownStateWithHeadcount(100));
+  let s1k = stepTownYears(55, 30, calmExternalPressures(), initialTownStateWithHeadcount(1000));
+  let s100k = stepTownYears(55, 30, calmExternalPressures(), initialTownStateWithHeadcount(100000));
+  allCohortsValid(s100) &&
+  allCohortsValid(s1k) &&
+  allCohortsValid(s100k) &&
+  totalHeadcount(s100) > 105 && totalHeadcount(s100) < 125 &&
+  totalHeadcount(s1k) > 1090 && totalHeadcount(s1k) < 1180 &&
+  totalHeadcount(s100k) > 109000 && totalHeadcount(s100k) < 118000
+}
+
+test "AC4: 30-year skip scales identically and preserves exact buckets at 100, 1,000, and 100,000" { tHeadcountScalingExactAcross100To100000() }
+
+pure func tEarthBeamLossAndAlienShockTradeoffs() -> bool {
+  let sEh0 = stepPeacefulWithRituals(11, 2, initialTownState());
+  let sEco0 = match setCurriculum(CurrClosedLoopEcology, None, initialTownState()) {
+    Ok(x) => stepPeacefulWithRituals(11, 2, x),
+    Err(_) => initialTownState()
+  };
+  let sXeno0 = match setCurriculum(CurrXenolinguisticsPhilosophy, None, initialTownState()) {
+    Ok(x) => stepPeacefulWithRituals(11, 2, x),
+    Err(_) => initialTownState()
+  };
+  let noBeam = { calmExternalPressures() | inEarthBeam: false, earthYearsElapsedPerShipYr: 260.0 };
+  let ehNoBeam = stepTownYears(11, 10, noBeam, sEh0);
+  let ecoNoBeam = stepTownYears(11, 10, noBeam, sEco0);
+  let mEh = aggregateMood(ehNoBeam.cohorts);
+  let mEco = aggregateMood(ecoNoBeam.cohorts);
+
+  let shock = { calmExternalPressures() | alienPhilosophyShock: 0.70 };
+  let xenoShock = stepTownYears(11, 8, shock, sXeno0);
+  let ecoShock = stepTownYears(11, 8, shock, sEco0);
+  let mXenoS = aggregateMood(xenoShock.cohorts);
+  let mEcoS = aggregateMood(ecoShock.cohorts);
+
+  let ehTroubled = mEh.uneasy + mEh.strained * 2 + mEh.breaking * 3;
+  let ecoTroubled = mEco.uneasy + mEco.strained * 2 + mEco.breaking * 3;
+  let xenoTroubled = mXenoS.uneasy + mXenoS.strained * 2 + mXenoS.breaking * 3;
+  let ecoShockTroubled = mEcoS.uneasy + mEcoS.strained * 2 + mEcoS.breaking * 3;
+
+  ehTroubled > ecoTroubled && xenoTroubled > ecoShockTroubled
+}
+
+test "Curriculum vulnerabilities: out-of-beam hits EarthHeritage, alien shock hits high-porosity Xeno" { tEarthBeamLossAndAlienShockTradeoffs() }
+
+pure func tJsonEncoderCoversRequiredFields() -> bool {
+  let frac = stepTownYears(2026, 20, harshPressures(), fracturedTownStart());
+  let jsText = townStateJson(frac);
+  contains(jsText, "\"year_tau\":20") &&
+  contains(jsText, "\"capabilities\"") &&
+  contains(jsText, "\"blueprints\"") &&
+  contains(jsText, "\"cohorts\"") &&
+  contains(jsText, "\"voices\"") &&
+  contains(jsText, "\"unauthorized_events\"") &&
+  contains(jsText, "\"signal_discipline\":false")
+}
+
+test "encodeTownStateJson includes town, cohorts, voices, capabilities, blueprints, and events" { tJsonEncoderCoversRequiredFields() }
+
+-- --------------------------------------------------------------------------- Strict-VM == Interpreter & AC4 Perf Entry Points
+
+export pure func townGovernanceVm(_n: int) -> string {
+  let checks = [
+    ("initial_invariants", tInitialStateInvariants()),
+    ("demographics_100yr", tDemographics100Years()),
+    ("four_curricula", tFourCurriculaGradualAndDistinct()),
+    ("minor_slot3_gate", tMinorCurriculumGatedOnSlot3()),
+    ("beds_and_rituals", tCommonsBedsAndRitualHealing()),
+    ("peaceful_guarantee", tPeacefulTownGuarantee()),
+    ("fractured_escalation", tFracturedTownFullEscalationLadder()),
+    ("scaling_100_100k", tHeadcountScalingExactAcross100To100000()),
+    ("curriculum_tradeoffs", tEarthBeamLossAndAlienShockTradeoffs()),
+    ("json_encoding", tJsonEncoderCoversRequiredFields())
+  ];
+  let bad = map(\c. match c { (name, _) => name }, filter(\c. match c { (_, ok) => !ok }, checks));
+  match bad {
+    [] => "town-governance-ok",
+    _ => concat(["town-governance-BAD: ", join(",", bad)])
+  }
+}
+
+export pure func townGovernanceProbe(_n: int) -> string {
+  let peaceful = stepPeacefulWithRituals(42, 3, initialTownState());
+  let fractured = stepTownYears(2026, 25, harshPressures(), fracturedTownStart());
+  concat([townStateJson(peaceful), "\n", townStateJson(fractured)])
+}
+
+pure func repeatPerfSkips(headcount: int, reps: int, accPop: int) -> int =
+  if reps <= 0 then accPop
+  else {
+    let end = stepTownYears(77 + reps, 30, calmExternalPressures(), initialTownStateWithHeadcount(headcount));
+    repeatPerfSkips(headcount, reps - 1, accPop + totalHeadcount(end))
+  }
+
+export pure func townPerfSkip(headcount: int) -> string {
+  let start = initialTownStateWithHeadcount(headcount);
+  let end = stepTownYears(77, 30, calmExternalPressures(), start);
+  let ok = allCohortsValid(end) && end.yearTau == 30 && end.signalDiscipline;
+  concat([
+    "headcount_start=", intToStr(headcount),
+    " headcount_end=", intToStr(totalHeadcount(end)),
+    " ok=", if ok then "true" else "false"
+  ])
+}
+
+export pure func townPerfBatch20(headcount: int) -> string {
+  let sumPop = repeatPerfSkips(headcount, 20, 0);
+  concat(["headcount=", intToStr(headcount), " sum20=", intToStr(sumPop)])
+}

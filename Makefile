@@ -48,6 +48,7 @@ include mk/observation-oracle.mk
 include mk/telescope-first-entry.mk
 include mk/levels.mk
 include mk/commons-civic.mk
+include mk/town-governance.mk
 include mk/finder.mk
 include mk/strategy-decisions.mk
 include mk/lab.mk
