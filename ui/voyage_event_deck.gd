@@ -654,14 +654,9 @@ func _portrait_texture(role: String, emotion: String) -> Texture2D:
 	if _portrait_cache.has(key):
 		return _portrait_cache[key] as Texture2D
 	var tex: Texture2D = null
-	# 1. Optional assets/crew path if present
-	var crew_asset := "res://assets/crew/%s_%s.png" % [role, emotion]
-	if FileAccess.file_exists(crew_asset):
-		tex = CaptainAvatar.make_texture(crew_asset)
-	# 2. Canonical CrewPage portrait directory (res://data/crew/portraits/<role>_<emotion>.png)
-	if tex == null:
-		tex = CrewPage.face(role, emotion)
-	# 3. Fallback NPC front sprite
+	# 1. Canonical CrewPage portrait directory (res://data/crew/portraits/<role>_<emotion>.png)
+	tex = CrewPage.face(role, emotion)
+	# 2. Fallback NPC front sprite
 	if tex == null:
 		var npc_path := "res://assets/characters/npcs/%s_front.png" % role
 		if FileAccess.file_exists(npc_path):
