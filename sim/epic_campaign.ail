@@ -18,16 +18,26 @@ module stapledons/sim/epic_campaign
 --
 -- Pure and --strict-bytecode clean (zero IO/FS effects; VM == interpreter bit-identical).
 
-import ./rng (keyed, unit53)
+import ./cells (formatSyn1Id)
+import ./data/detect (
+  shipSuite, referenceDish, largeArray,
+  leakSnr, mirWasteHeatSnr, imagingSnr, clearsIwa, aboveFloor, assumedGeomAlbedo
+)
+import ./reach (leafCoord)
+import ./rng (keyed, unit53, shr)
+import ./signature_ladder (
+  DwellMode as LadderDwell, DwellCruise1Hr, DwellDeepArray30d,
+  receiverForDwell, radarDwellLeakFor, beaconLeakFor, mirPhotometerFor, bioLookSecondsFor
+)
 import ./universe (
   SelectedUniverse, PublicUniverseView, publicUniverseView,
   epicSectorRadiusLy, epicEarthBudgetYr, canonDisc, hzWorldsWithin3000Ly,
-  radarEirpW, beaconEirpW, quickDwellS, deepDwellS, stapledon3000LySetting
+  stapledon3000LySetting
 )
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
-import pkg/sunholo/observe/constants (lightYearM, snrHint)
+import pkg/sunholo/observe/constants (pi, auM, earthRadiusM, solarRadiusM, lightYearM, snrHint)
 import pkg/sunholo/observe/lightcone (seenAt)
-import pkg/sunholo/observe/link (linkSnr, integratedSnr, referenceDishAreaM2, referenceTsysK, largeArrayAreaM2)
+import pkg/sunholo/observe/photon (Blackbody, planetContrast, photonRate)
 import pkg/sunholo/observe/wasteheat (wasteHeatExcess)
 import pkg/sunholo/relativity/journey (TripPlan, planBurnCoastBurn)
 import pkg/sunholo/relativity/kinematics (standardGravity, oneMinusBeta)
@@ -90,12 +100,12 @@ export pure func allEpicPersonas() -> [EpicPersona] = [
 ]
 
 -- Dwell strategy traded against stopover ship-time & station-keeping margin.
-export type DwellMode =
+export type EpicDwellMode =
     QuickSurvey1Hr
   | DeepArray30Day
   deriving (Eq)
 
-export pure func dwellModeTag(d: DwellMode) -> string =
+export pure func dwellModeTag(d: EpicDwellMode) -> string =
   match d {
     QuickSurvey1Hr => "quick-1hr",
     DeepArray30Day => "deep-30d"
@@ -202,7 +212,7 @@ export pure func rapidityOptionsFor(view: EpicView, distLy: float) -> [RapidityO
 ]
 
 -- Persona dwell choice based strictly on player-visible bridge state and quick-scan cues.
-export pure func chooseDwellMode(p: EpicPersona, view: EpicView, quickCues: [ObservableCue]) -> DwellMode {
+export pure func chooseDwellMode(p: EpicPersona, view: EpicView, quickCues: [ObservableCue]) -> EpicDwellMode {
   let hasLongBeacon = any(\c. c.cueChannel == "targeted-beacon" && c.distFromObsLy >= 400.0, quickCues);
   let canAffordDeep = view.fuelMargin >= 0.14 && view.shipYears + 0.10 <= view.maxShipYears;
   if not canAffordDeep then QuickSurvey1Hr
@@ -353,13 +363,27 @@ type SectorWorld = {
   radarRank: float,
   beaconRank: float,
   wasteHeatGamma: float,
-  surveyKind: string
+  transitCandidate: bool
 }
 
 pure func fieldDomain() -> int = 1162889539 -- "EPIC"
+pure func tokenDomain() -> int = 1162889556 -- "EPIT"
 
 pure func rngU(seed: int, salt: int, idx: int, slot: int) -> float =
   unit53(keyed(seed, fieldDomain() ^ salt, idx, slot))
+
+pure func hexChar(n: int) -> string =
+  nthOr(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"], n & 15, "0")
+
+pure func hex10(v: int, i: int, acc: [string]) -> [string] =
+  if i <= 0 then acc else hex10(shr(v, 4), i - 1, hexChar(v & 15) :: acc)
+
+-- Opaque syn1:<cx>,<cy>,<cz>:<10-hex> world ID via sim/cells.formatSyn1Id (D-68: zero origin prefixes!).
+pure func opaqueSyn1Id(seed: int, pos: Vec3, salt: int, idx: int) -> string {
+  let raw = keyed(seed, tokenDomain(), salt * 65536 + idx, 0);
+  let tok = concat(hex10(shr(raw, 24), 10, []));
+  formatSyn1Id(leafCoord(pos.x), leafCoord(pos.y), leafCoord(pos.z), tok)
+}
 
 -- Deterministic Poisson sampler (exact Knuth for lambda <= 32, Box-Muller Normal for lambda > 32).
 pure func knuthLoop(seed: int, salt: int, lBound: float, k: int, prod: float) -> int =
@@ -394,7 +418,7 @@ pure func discPositionAt(rLy: float, uAz: float, uZ: float) -> Vec3 {
 pure func starTempFromU(u: float) -> float =
   if u < 0.70 then 3200.0 + u * 1200.0 else 4800.0 + (u - 0.70) * 4500.0
 
-pure func makeUnconditionedWorld(seed: int, params: WorldParams, idx: int, rMin: float, rMax: float, prefix: string) -> SectorWorld {
+pure func makeUnconditionedWorld(seed: int, params: WorldParams, salt: int, idx: int, rMin: float, rMax: float) -> SectorWorld {
   let uR = rngU(seed, 101, idx, 0);
   let rLy = rMin + uR * (rMax - rMin);
   let pos = discPositionAt(rLy, rngU(seed, 101, idx, 1), rngU(seed, 101, idx, 2));
@@ -406,14 +430,14 @@ pure func makeUnconditionedWorld(seed: int, params: WorldParams, idx: int, rMin:
   let whU = rngU(seed, 103, idx, 2);
   let whGamma = if whU < 0.15 then 0.01 + whU * 0.2 else 0.0;
   {
-    worldId: concat([prefix, "-", intToStr(idx + 1)]),
+    worldId: opaqueSyn1Id(seed, pos, salt, idx),
     pos: pos,
     starTempK: starTempFromU(rngU(seed, 103, idx, 3)),
     history: hist,
     radarRank: rngU(seed, 103, idx, 0),
     beaconRank: rngU(seed, 103, idx, 1),
     wasteHeatGamma: whGamma,
-    surveyKind: prefix
+    transitCandidate: true
   }
 }
 
@@ -425,8 +449,7 @@ pure func makeConditionedRareWorld(
   salt: int,
   idx: int,
   tMinYr: float,
-  tMaxYr: float,
-  prefix: string
+  tMaxYr: float
 ) -> SectorWorld {
   let uRad = maxf(0.002, minf(0.998, rngU(seed, salt, idx, 0)));
   let rRaw = radiusQuantile(canonDisc(), epicSectorRadiusLy(), uRad);
@@ -451,14 +474,14 @@ pure func makeConditionedRareWorld(
   let whDraw = rngU(seed, salt + 2, idx, 2);
   let whGamma = if whDraw < 0.55 then 0.008 + whDraw * 0.12 else 0.0;
   {
-    worldId: concat([prefix, "-", intToStr(idx + 1)]),
+    worldId: opaqueSyn1Id(seed, pos, salt, idx),
     pos: pos,
     starTempK: starTempFromU(rngU(seed, salt + 2, idx, 3)),
     history: hist,
     radarRank: rngU(seed, salt + 2, idx, 0),
     beaconRank: rngU(seed, salt + 2, idx, 1),
     wasteHeatGamma: whGamma,
-    surveyKind: prefix
+    transitCandidate: false
   }
 }
 
@@ -488,37 +511,52 @@ pure func generateSectorField(u: SelectedUniverse) -> [SectorWorld] {
   let lamEnded = everRate * (endedSpan / p.windowYr);
   let kEnded = minInt(samplePoisson(u.seed, 301, lamEnded), 18);
 
-  -- Layer A1: 8 nearby HZ worlds (18..80 ly) for coronagraphic biosphere O2 surveys
-  let localBio = map(\i. makeUnconditionedWorld(u.seed, p, i, 18.0, 80.0, "LOC"), range(0, 8));
-  -- Layer A2: 10 deep-disc exoplanet/astrophysical targets (180..1550 ly) ensuring Hardcore viability
-  let deepSurvey = map(\i. makeUnconditionedWorld(u.seed, p, i + 100, 180.0, 1550.0, "SUR"), range(0, 10));
+  -- Layer A1: 8 nearby HZ worlds (18..58 ly) inside coronagraphic IWA for O2 direct imaging
+  let localBio = map(\i. makeUnconditionedWorld(u.seed, p, 111, i, 18.0, 58.0), range(0, 8));
+  -- Layer A2: 10 deep-disc transiting HZ exoplanet targets (180..1550 ly) for Hardcore viability
+  let deepSurvey = map(\i. makeUnconditionedWorld(u.seed, p, 121, i + 100, 180.0, 1550.0), range(0, 10));
   -- Layer B1A: Active / late-window technological worlds across 120..3,000 ly at t=0
   let tLiveMin = 0.0 - (p.lifetimeYr + 3000.0);
   let liveT0Worlds =
     if kT0 <= 0 || p.fLife <= 0.0 || p.fMinds <= 0.0 || p.fTech <= 0.0 then []
-    else map(\i. makeConditionedRareWorld(u.seed, p, 401, i, tLiveMin, 0.0, "SIG"), range(0, kT0));
+    else map(\i. makeConditionedRareWorld(u.seed, p, 401, i, tLiveMin, 0.0), range(0, kT0));
   -- Layer B1B: Emerging technological worlds turning on during the 100,000-yr clock
   let liveFutureWorlds =
     if kFuture <= 0 || p.fLife <= 0.0 || p.fMinds <= 0.0 || p.fTech <= 0.0 then []
-    else map(\i. makeConditionedRareWorld(u.seed, p, 451, i, 0.0, u.earthBudgetYr, "EMG"), range(0, kFuture));
+    else map(\i. makeConditionedRareWorld(u.seed, p, 451, i, 0.0, u.earthBudgetYr), range(0, kFuture));
   -- Layer B2: Ancient remnant / silent megastructure worlds across 120..3,000 ly
   let tEndMin = 0.0 - (p.lifetimeYr + setting.endedYr + 3000.0);
   let endedWorlds =
     if kEnded <= 0 || p.fLife <= 0.0 || p.fMinds <= 0.0 || p.fTech <= 0.0 then []
-    else map(\i. makeConditionedRareWorld(u.seed, p, 501, i, tEndMin, tLiveMin, "REM"), range(0, kEnded));
+    else map(\i. makeConditionedRareWorld(u.seed, p, 501, i, tEndMin, tLiveMin), range(0, kEnded));
 
   localBio ++ deepSurvey ++ liveT0Worlds ++ liveFutureWorlds ++ endedWorlds
 }
 
--- Passive observation of one world at `(obsPos, obsEarthYr)` under `dwell` mode using real SI physics:
+pure func toLadderDwell(dwell: EpicDwellMode) -> LadderDwell =
+  match dwell {
+    QuickSurvey1Hr => DwellCruise1Hr,
+    DeepArray30Day => DwellDeepArray30d
+  }
+
+pure func starBlackbodyOf(starTempK: float) -> Blackbody =
+  { tempK: starTempK, radiusM: solarRadiusM() * (starTempK / 5778.0) }
+
+pure func twinContrastVal() -> float =
+  planetContrast(assumedGeomAlbedo(), earthRadiusM(), auM(), pi() / 2.0)
+
+-- Passive observation of one world at `(obsPos, obsEarthYr)` under `dwell` mode using 100%
+-- unified SI physics from `sim/data/detect.ail` & `sim/signature_ladder.ail` (zero proxy distance caps!):
 --   - `lightcone.seenAt` for exact emission time `tEmit = obsEarthYr - d`
---   - `link.integratedSnr(link.linkSnr(...))` for `"radar-dwell"` and `"targeted-beacon"`
---   - `wasteheat.wasteHeatExcess` for `"mid-ir-excess"`
+--   - `detect.leakSnr` + `signature_ladder.{beaconLeakFor, radarDwellLeakFor, receiverForDwell}`
+--   - `detect.mirWasteHeatSnr` + `signature_ladder.mirPhotometerFor` (10 um, 300 K, 5% SED floor)
+--   - `detect.imagingSnr` + `clearsIwa` + `aboveFloor` for coronagraphic O2 biospheres
+--   - `sunholo/observe/photon.photonRate` transit photometry SNR (`1e-4 * sqrt(N_photons)`) for exoplanet surveys
 -- Outputs strictly player-visible `ObservableCue` (ZERO PlanetState/History leaked!).
 pure func observeWorld(
   obsPos: Vec3,
   obsEarthYr: float,
-  dwell: DwellMode,
+  dwell: EpicDwellMode,
   w: SectorWorld
 ) -> Option[ObservableCue] {
   let d = distBetween(obsPos, w.pos);
@@ -526,45 +564,52 @@ pure func observeWorld(
   else {
     let tEmit = seenAt(obsEarthYr, obsPos, w.pos);
     let emitted = stateAt(w.history, tEmit);
-    let dwellS = match dwell { QuickSurvey1Hr => quickDwellS(), DeepArray30Day => deepDwellS() };
-    let areaM2 = match dwell { QuickSurvey1Hr => referenceDishAreaM2(), DeepArray30Day => largeArrayAreaM2() };
+    let ld = toLadderDwell(dwell);
+    let suite = shipSuite();
+    let starBb = starBlackbodyOf(w.starTempK);
+    let mirInst = mirPhotometerFor(ld);
+    let lookS = bioLookSecondsFor(ld);
     let tag = dwellModeTag(dwell);
     let dSol = norm(w.pos);
 
-    -- 1. Targeted Interstellar Beacon (Technological at tEmit, deliberate beam prevalence 0.42)
+    -- 1. Targeted Interstellar Beacon (5e13 W, 0.1 Hz via detect.targetedBeaconLeak)
     let beaconSnr =
       if emitted == Technological && w.beaconRank < 0.42 then
-        integratedSnr(linkSnr(beaconEirpW(), d * lightYearM(), referenceDishAreaM2(), 1.0, referenceTsysK()), 1.0, 1.0, dwellS)
+        leakSnr(referenceDish(), beaconLeakFor(ld), d)
       else 0.0;
 
-    -- 2. Planetary Radar Leakage (Technological at tEmit, beam/duty share 0.35; 1hr ~1,303 ly, 30d >3,000 ly)
+    -- 2. Planetary Radar Leakage (2e13 W, 1 Hz via detect.radarDwell1HrLeak / radarStopover30dLeak)
     let radarSnr =
       if emitted == Technological && w.radarRank < 0.35 then
-        integratedSnr(linkSnr(radarEirpW(), d * lightYearM(), areaM2, 1.0, referenceTsysK()), 1.0, 1.0, dwellS)
+        leakSnr(receiverForDwell(ld), radarDwellLeakFor(ld), d)
       else 0.0;
 
-    -- 3. Silent Mid-IR Waste-Heat Megastructure / Remnant (zero radio required!)
+    -- 3. Silent Mid-IR Waste-Heat Megastructure / Remnant (10 um, 300 K, shot noise + 5% SED floor)
     let irActive = emitted == Technological || emitted == Transcended || emitted == Remnant;
     let irExcess =
       if irActive && w.wasteHeatGamma > 0.0 then
-        wasteHeatExcess(w.wasteHeatGamma, 0.000012, w.starTempK, 300.0)
+        wasteHeatExcess(w.wasteHeatGamma, mirInst.lambda0M, starBb.tempK, mirInst.wasteTempK)
       else 0.0;
-    -- Photometric reach improves with 30-day deep array integration (1hr ~1,200 ly, 30d full 3,000 ly).
-    let irRangeLy = match dwell { QuickSurvey1Hr => 1200.0, DeepArray30Day => 3200.0 };
     let irSnr =
-      if irExcess >= 0.05 && d <= irRangeLy then
-        minf(60.0, irExcess * 45.0 * (irRangeLy / maxf(d, 50.0)))
+      if irActive && w.wasteHeatGamma > 0.0 then
+        mirWasteHeatSnr(mirInst, starBb, w.wasteHeatGamma, d)
       else 0.0;
 
-    -- 4. Coronagraphic Biosphere O2 / Deep Exoplanet Astrophysical Survey
+    -- 4. Coronagraphic Biosphere O2 Direct Imaging (exact IWA + contrast floor + photon budget)
     let isBio = emitted == Microbial || emitted == Complex || emitted == PreTech || emitted == Technological;
+    let contrast = twinContrastVal();
     let bioSnr =
-      if isBio && d <= 85.0 then 12.0 * (85.0 / maxf(d, 10.0))
-      else if isBio && d <= 450.0 && dwell == DeepArray30Day then 6.5 * (450.0 / maxf(d, 40.0))
+      if isBio && clearsIwa(suite.telescope, 1.0, d, 1.0) && aboveFloor(suite.telescope, contrast) then
+        imagingSnr(suite.telescope, starBb, contrast, d, 1.0, 1.0, lookS)
+      else 0.0;
+
+    -- 5. Broadband V-band Exoplanet Transit Photometry (exact photonRate * transit depth 1e-4)
+    let transitRate =
+      if w.transitCandidate then
+        photonRate(starBb, d * lightYearM(), suite.telescope.optics.apertureM, suite.telescope.censusBand, suite.telescope.optics.throughput)
       else 0.0;
     let surveySnr =
-      if w.surveyKind == "SUR" && d <= 1650.0 then 5.5 + (if dwell == DeepArray30Day then 3.0 else 0.0)
-      else if w.surveyKind == "LOC" && d <= 90.0 then 6.0
+      if transitRate > 0.0 then 0.0001 * sqrt(transitRate * lookS)
       else 0.0;
 
     if beaconSnr >= snrHint() then
@@ -581,7 +626,7 @@ pure func observeWorld(
   }
 }
 
-pure func collectCues(obsPos: Vec3, obsEarthYr: float, dwell: DwellMode, worlds: [SectorWorld]) -> [ObservableCue] =
+pure func collectCues(obsPos: Vec3, obsEarthYr: float, dwell: EpicDwellMode, worlds: [SectorWorld]) -> [ObservableCue] =
   foldl(\acc w. match observeWorld(obsPos, obsEarthYr, dwell, w) {
     None => acc,
     Some(c) => c :: acc

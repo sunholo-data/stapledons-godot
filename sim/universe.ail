@@ -19,10 +19,14 @@ module stapledons/sim/universe
 --
 -- Pure and --strict-bytecode clean (zero IO/FS effects; VM == interpreter bit-identical).
 
+import ./data/detect (
+  referenceDish, largeArray, radarDwell1HrLeak, radarStopover30dLeak,
+  targetedBeaconLeak, referenceMirPhotometer, leakReachLy
+)
 import ./data/presets (presetOf)
 import ./rng (keyed, unit53)
-import pkg/sunholo/observe/constants (lightYearM, snrHint)
-import pkg/sunholo/observe/link (reachM, referenceDishAreaM2, referenceTsysK, largeArrayAreaM2)
+import ./signature_ladder (mirGammaK15)
+import pkg/sunholo/observe/constants (snrHint)
 import pkg/sunholo/observe/wasteheat (wasteHeatExcess)
 import pkg/sunholo/worlds/baseline (Factor, baseline, medianOf)
 import pkg/sunholo/worlds/dial (Dial, Params as WorldParams, applyDial, zeroDial)
@@ -84,32 +88,34 @@ export pure func hzWorldsWithin(radiusLy: float) -> float =
 export pure func hzWorldsWithin3000Ly() -> float =
   hzWorldsWithin(epicSectorRadiusLy())
 
--- SI radio reaches from `sunholo/observe/link.reachM`:
---   1. Planetary radar (OB-31/OB-33: EIRP = 2e13 W, B = 1 Hz, T_sys = 25 K, 100 m dish):
---      1-hr dwell (~1,303 ly) and 30-day stopover dwell (~6,750 ly).
---   2. Targeted interstellar beacon (DESIGN: EIRP = 1e15 W, B = 1 Hz, 100 m dish):
---      1-hr dwell (~9,215 ly) covers the entire 3,000 ly sphere.
-export pure func radarEirpW() -> float = 20000000000000.0
-export pure func beaconEirpW() -> float = 1000000000000000.0
-export pure func quickDwellS() -> float = 3600.0
-export pure func deepDwellS() -> float = 2592000.0
+-- SI radio reaches from `sim/data/detect.ail` (`sunholo/observe/link.reachM`, single source of truth):
+--   1. Planetary radar (OB-31/OB-33: 2e13 W, 1 Hz, 100 m dish):
+--      1-hr dwell (~1,303.6 ly) and 30-day stopover dwell (~6,752.7 ly).
+--   2. Targeted interstellar beacon (DESIGN: 5e13 W, 0.1 Hz, 100 m dish, 1 hr):
+--      ~3,665.3 ly, covering the entire 3,000 ly sphere.
+export pure func radarEirpW() -> float = radarDwell1HrLeak().eirpW
+export pure func beaconEirpW() -> float = targetedBeaconLeak().eirpW
+export pure func quickDwellS() -> float = radarDwell1HrLeak().seconds
+export pure func deepDwellS() -> float = radarStopover30dLeak().seconds
 
 export pure func radarQuickReachLy() -> float =
-  reachM(radarEirpW(), snrHint(), referenceDishAreaM2(), referenceTsysK(), 1.0, 1.0, quickDwellS()) / lightYearM()
+  leakReachLy(referenceDish(), radarDwell1HrLeak(), snrHint())
 
 export pure func radarDeepReachLy() -> float =
-  reachM(radarEirpW(), snrHint(), referenceDishAreaM2(), referenceTsysK(), 1.0, 1.0, deepDwellS()) / lightYearM()
+  leakReachLy(referenceDish(), radarStopover30dLeak(), snrHint())
 
 export pure func beaconQuickReachLy() -> float =
-  reachM(beaconEirpW(), snrHint(), referenceDishAreaM2(), referenceTsysK(), 1.0, 1.0, quickDwellS()) / lightYearM()
+  leakReachLy(referenceDish(), targetedBeaconLeak(), snrHint())
 
 export pure func radarLargeArrayQuickReachLy() -> float =
-  reachM(radarEirpW(), snrHint(), largeArrayAreaM2(), referenceTsysK(), 1.0, 1.0, quickDwellS()) / lightYearM()
+  leakReachLy(largeArray(), radarDwell1HrLeak(), snrHint())
 
--- Mid-IR waste-heat fractional excess at 12 um for a 1% stellar-energy Dyson swarm (T_w = 300 K)
+-- Mid-IR waste-heat fractional excess at 10 um (mir-10m-10um, T_w = 300 K) for a K1.5 1% swarm
 -- around a Sun-like host (T_star = 5778 K), computed via `sunholo/observe/wasteheat.wasteHeatExcess`.
-export pure func referenceMidIrExcess() -> float =
-  wasteHeatExcess(0.01, 0.000012, 5778.0, 300.0)
+export pure func referenceMidIrExcess() -> float {
+  let m = referenceMirPhotometer();
+  wasteHeatExcess(mirGammaK15(), m.lambda0M, 5778.0, m.wasteTempK)
+}
 
 pure func minf(a: float, b: float) -> float = if a < b then a else b
 pure func clampShare(x: float) -> float = if x < 0.001 then 0.001 else if x > 0.99 then 0.99 else x
@@ -435,10 +441,10 @@ export pure func physicsDesignLedger() -> [LedgerEntry] = [
     sourceOrReason: "sunholo/observe@0.2.2/link (Sheikh et al. 2025 radiometer eq., OB-30..OB-33, OB-51)"
   },
   {
-    parameter: "Mid-IR waste-heat excess (12 um, T_w = 300 K)",
-    value: "excess(gamma=0.01) computed by exact Planck ratio",
+    parameter: "Mid-IR waste-heat photometry (10 um, T_w = 300 K)",
+    value: "mir-10m-10um excess(gamma=0.01) + shot noise + 5% SED floor",
     category: "PHYSICS",
-    sourceOrReason: "sunholo/observe@0.2.2/wasteheat (Wright et al. 2014 G-hat search, OB-38..OB-40)"
+    sourceOrReason: "sim/data/detect.mirWasteHeatSnr via sunholo/observe@0.2.2/wasteheat & photon (Wright et al. 2014, OB-38..OB-40)"
   },
   {
     parameter: "Causal light-cone emission time & relativistic flight gap",
@@ -453,10 +459,10 @@ export pure func physicsDesignLedger() -> [LedgerEntry] = [
     sourceOrReason: "sunholo/relativity@0.14.1/journey.planBurnCoastBurn (exact proper vs coordinate time, zero 1-beta cancellation)"
   },
   {
-    parameter: "Targeted interstellar beacon EIRP",
-    value: "1.0e15 W (1 Hz channel)",
+    parameter: "Targeted interstellar beacon EIRP & channel",
+    value: "5.0e13 W (0.1 Hz narrowband; ~3,665 ly 1-hr reach on 100 m dish)",
     category: "DESIGN",
-    sourceOrReason: "D-153 (3): provides sparse kilolightyear navigational anchors across the 3,000 ly sphere so players face multi-millennium light-cone gambles"
+    sourceOrReason: "D-153 (3) & sim/data/detect.targetedBeaconLeak: provides sparse kilolightyear navigational anchors across the 3,000 ly sphere so players face multi-millennium light-cone gambles"
   },
   {
     parameter: "Age-dependent signature duty/beam/prevalence shares",

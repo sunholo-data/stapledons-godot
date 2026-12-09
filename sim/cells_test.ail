@@ -85,10 +85,17 @@ pure func isRareCellStar(st: CellStar) -> bool =
 
 -- High-density Params (fLife=fComplex=fMinds=fTech=1.0, lifetime 20 Myr, remnant 10..20 Myr)
 -- guarantees non-empty rare targets across a 20-leaf sample while staying strictly inside
--- the [-62.5 Myr, +1.0 Myr] envelope (40 Myr < 62.5 Myr) for exact Thinning Equivalence.
+-- the [-205 Myr, +2.0 Myr] 5 Gyr-window envelope for exact Thinning Equivalence.
 pure func denseTestParams() -> Params {
   let base = applyDial(baseline(), (presetOf("stapledon")).dial);
   { base | fLife: 1.0, fComplex: 1.0, fMinds: 1.0, fTech: 1.0, lifetimeYr: 2.0e7, remnantLoYr: 1.0e7, remnantHiYr: 2.0e7 }
+}
+
+-- High-lifetime ModeSelect edge case (80 Myr lifetime + 10..100 Myr remnant = 180 Myr < 205 Myr)
+-- proving Thinning Equivalence across the full 5 Gyr baseline() lifetime prior [100, 1e8] yr.
+pure func highLifetimeTestParams() -> Params {
+  let base = applyDial(baseline(), (presetOf("stapledon")).dial);
+  { base | fLife: 1.0, fComplex: 1.0, fMinds: 1.0, fTech: 1.0, lifetimeYr: 8.0e7, remnantLoYr: 1.0e7, remnantHiYr: 1.0e8 }
 }
 
 -- 20 leaves spanning 400..2,800 ly across RE2 and RE3, all octants and heights.
@@ -147,11 +154,13 @@ pure func checkThinningEquivalence() -> bool {
   };
   let denseRes = checkParams(pDense);
   let denseOk = match denseRes { (eq, cnt) => eq && cnt >= 3 };
+  let hiLifeRes = checkParams(highLifetimeTestParams());
+  let hiLifeOk = match hiLifeRes { (eq, cnt) => eq && cnt >= 3 };
   let presetsOk = allTrue(map(\pr. {
     let p = applyDial(baseline(), pr.dial);
     match checkParams(p) { (eq, _) => eq }
   }, allPresets()));
-  denseOk && presetsOk
+  denseOk && hiLifeOk && presetsOk
 }
 
 -- 3. Disc density agreement across vertical column cz = 0..20 against muLeaf(cz).

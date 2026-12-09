@@ -37,15 +37,15 @@ export pure func rho0Pc3() -> float = 0.079
 export pure func scaleHeightPc() -> float = 300.0
 export pure func thinDisc() -> Disc = { rho0Pc3: rho0Pc3(), scaleHeightPc: scaleHeightPc() }
 
--- Rare-onset envelope [-1.25e8, +2.0e6] yr inside the 10 Gyr reference window
--- [-5.0e9, +5.0e9] yr => wEnv = (2.0e6 - (-1.25e8)) / 1.0e10 = 0.0127.
--- Covers 100 Myr remnant + 20 Myr lifetime + 100,000 yr Earth clock + 3,000 yr light cone.
-export pure func envLoYr() -> float = 0.0 - 1.25e8
+-- Rare-onset envelope [-2.05e8, +2.0e6] yr inside sunholo/worlds@0.3.1/baseline's
+-- 5.0e9 yr window [-2.5e9, +2.5e9] yr => uEnvLo = 0.459, uEnvHi = 0.5004, wEnv = 0.0414.
+-- Covers up to 100 Myr lifetime + 100 Myr remnant + 100,000 yr Earth clock + 3,000 yr light cone.
+export pure func envLoYr() -> float = 0.0 - 2.05e8
 export pure func envHiYr() -> float = 2.0e6
-export pure func onsetWindowRefYr() -> float = 1.0e10
-export pure func uEnvLo() -> float = 0.4875
-export pure func uEnvHi() -> float = 0.5002
-export pure func wEnv() -> float = 0.0127
+export pure func onsetWindowRefYr() -> float = 5.0e9
+export pure func uEnvLo() -> float = 0.459
+export pure func uEnvHi() -> float = 0.5004
+export pure func wEnv() -> float = 0.0414
 export pure func qCandidate() -> float = wEnv()
 
 -- Play-window bounds for rare-trace filtering (3,000 ly light cone back; 100,000 yr Earth clock ahead).
@@ -396,7 +396,7 @@ export pure func hasRareTraceInWindow(h: History, loYr: float, hiYr: float) -> b
     Some(m) => m.preTechT <= hiYr && m.tracesUntilT >= loYr
   }
 
--- Fast rare-world leaf scan: draws only the candidate layer (q = wEnv = 0.0127),
+-- Fast rare-world leaf scan: draws only the candidate layer (q = wEnv = 0.0414),
 -- sorted by opaque syn1: id.
 export pure func cellCandidatesInLeaf(
   seed: int,

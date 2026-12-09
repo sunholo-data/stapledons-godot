@@ -7,6 +7,7 @@ import ./universe (
   stapledon3000LyProbability, stapledon3000LySetting, selectUniverseWithProb,
   defaultSelectionCap
 )
+import ./cells (isSyn1Id)
 import ./epic_campaign (
   EpicPersona, DeepListenerArchivist, RelativisticVanguard, GenerationSteward, HardcoreSurveyor,
   allEpicPersonas, epicPersonaId,
@@ -28,6 +29,7 @@ pure func checkSelectVoyages() -> bool =
         let hard = runEpicCampaign(u, HardcoreSurveyor);
         let all = [arch, vang, stew, hard];
         let zeroPhys = foldl(\ok r. ok && r.physicsViolations == 0 && not r.softLock, true, all);
+        let allOpaqueSyn1 = foldl(\ok r. ok && foldl(\ok2 l. ok2 && isSyn1Id(l.worldId), true, r.logs), true, all);
         let spanOk =
           vang.maxRadiusFromSolLy >= 800.0 &&
           vang.earthYearsElapsed >= 2000.0 &&
@@ -36,7 +38,7 @@ pure func checkSelectVoyages() -> bool =
           vang.shipProperYearsElapsed <= 185.0 &&
           vang.peakGammaReached >= 20.0;
         let divergeOk = arch.deepDwellsUsed >= 1 && (vang.totalDistanceFlownLy != stew.totalDistanceFlownLy);
-        zeroPhys && spanOk && divergeOk
+        zeroPhys && allOpaqueSyn1 && spanOk && divergeOk
       }
     }
   }
