@@ -1,0 +1,128 @@
+module stapledons/sim/epic_campaign_test
+
+-- Pure + strict-VM/interpreter parity tests for sim/epic_campaign.ail (Wave 7 Slice 3).
+
+import ./universe (
+  selectStapledonUniverse, selectHardcoreUniverse, selectPresetUniverse,
+  stapledon3000LyProbability, stapledon3000LySetting, selectUniverseWithProb,
+  defaultSelectionCap
+)
+import ./epic_campaign (
+  EpicPersona, DeepListenerArchivist, RelativisticVanguard, GenerationSteward, HardcoreSurveyor,
+  allEpicPersonas, epicPersonaId,
+  EpicCampaignResult, runEpicCampaign
+)
+import std/list (map, foldl, length)
+import std/result (Ok, Err)
+import std/string (concat, formatFixed, intToStr)
+
+pure func checkSelectVoyages() -> bool =
+  match stapledon3000LyProbability() {
+    Err(_) => false,
+    Ok(pr) => match selectUniverseWithProb(42, stapledon3000LySetting(), pr, defaultSelectionCap()) {
+      Err(_) => false,
+      Ok(u) => {
+        let arch = runEpicCampaign(u, DeepListenerArchivist);
+        let vang = runEpicCampaign(u, RelativisticVanguard);
+        let stew = runEpicCampaign(u, GenerationSteward);
+        let hard = runEpicCampaign(u, HardcoreSurveyor);
+        let all = [arch, vang, stew, hard];
+        let zeroPhys = foldl(\ok r. ok && r.physicsViolations == 0 && not r.softLock, true, all);
+        let spanOk =
+          vang.maxRadiusFromSolLy >= 800.0 &&
+          vang.earthYearsElapsed >= 2000.0 &&
+          vang.earthYearsElapsed <= 100000.0 &&
+          vang.shipProperYearsElapsed >= 20.0 &&
+          vang.shipProperYearsElapsed <= 185.0 &&
+          vang.peakGammaReached >= 20.0;
+        let divergeOk = arch.deepDwellsUsed >= 1 && (vang.totalDistanceFlownLy != stew.totalDistanceFlownLy);
+        zeroPhys && spanOk && divergeOk
+      }
+    }
+  }
+
+test "3,000 ly / 100,000 Earth-yr selected campaign spans kilolightyears with zero physics violations" {
+  checkSelectVoyages()
+}
+
+pure func checkHardcoreViability() -> bool =
+  match selectHardcoreUniverse(42) {
+    Err(_) => false,
+    Ok(u) => {
+      let r = runEpicCampaign(u, HardcoreSurveyor);
+      r.modeTag == "pure" &&
+      r.drawIndexN == 1 &&
+      r.physicsViolations == 0 &&
+      not r.softLock &&
+      r.legsCompleted >= 3 &&
+      r.maxRadiusFromSolLy >= 300.0 &&
+      r.earthYearsElapsed <= 100000.0
+    }
+  }
+
+test "Hardcore ModePure Draw #1 completes meaningful 300-1500 ly surveys without soft-locking" {
+  checkHardcoreViability()
+}
+
+pure func checkPresetStapledonContacts() -> bool =
+  match selectPresetUniverse(17, "stapledon") {
+    Err(_) => false,
+    Ok(u) => {
+      let r1 = runEpicCampaign(u, DeepListenerArchivist);
+      let r2 = runEpicCampaign(u, RelativisticVanguard);
+      r1.physicsViolations == 0 && r2.physicsViolations == 0 &&
+      not r1.softLock && not r2.softLock &&
+      (r1.livingContacts + r1.lateContacts + r1.silentMegastructures + r2.livingContacts + r2.lateContacts + r2.silentMegastructures) >= 1
+    }
+  }
+
+test "stapledon preset produces living, late, or silent megastructure discoveries" {
+  checkPresetStapledonContacts()
+}
+
+pure func checkDeterminism() -> bool =
+  match selectPresetUniverse(99, "stapledon") {
+    Err(_) => false,
+    Ok(u) => {
+      let a = runEpicCampaign(u, RelativisticVanguard);
+      let b = runEpicCampaign(u, RelativisticVanguard);
+      a.legsCompleted == b.legsCompleted &&
+      a.earthYearsElapsed == b.earthYearsElapsed &&
+      a.shipProperYearsElapsed == b.shipProperYearsElapsed &&
+      a.totalDistanceFlownLy == b.totalDistanceFlownLy &&
+      a.livingContacts == b.livingContacts &&
+      a.lateContacts == b.lateContacts &&
+      a.silentMegastructures == b.silentMegastructures
+    }
+  }
+
+test "epic campaign execution is strictly deterministic" { checkDeterminism() }
+
+-- Strict-VM == interpreter parity entry point (avoids redundant quadrature by running ModePure + ModeDial + 1 ModeSelect via precomputed prob).
+export pure func epicCampaignVm(unused: int) -> string {
+  match selectPresetUniverse(42, "stapledon") {
+    Err(_) => "epic-err-dial",
+    Ok(uDial) => match selectHardcoreUniverse(42) {
+      Err(_) => "epic-err-pure",
+      Ok(uPure) => {
+        let vang = runEpicCampaign(uDial, RelativisticVanguard);
+        let arch = runEpicCampaign(uDial, DeepListenerArchivist);
+        let stew = runEpicCampaign(uDial, GenerationSteward);
+        let hard = runEpicCampaign(uPure, HardcoreSurveyor);
+        let bad = vang.physicsViolations + arch.physicsViolations + stew.physicsViolations + hard.physicsViolations;
+        if bad != 0 || vang.softLock || arch.softLock || stew.softLock || hard.softLock then "epic-err-guard"
+        else concat([
+          "epic-campaign-ok vangR=", formatFixed(vang.maxRadiusFromSolLy, 1),
+          " vangE=", formatFixed(vang.earthYearsElapsed, 0),
+          " vangS=", formatFixed(vang.shipProperYearsElapsed, 1),
+          " vangG=", formatFixed(vang.peakGammaReached, 1),
+          " archMega=", intToStr(arch.silentMegastructures),
+          " live=", intToStr(vang.livingContacts + arch.livingContacts),
+          " late=", intToStr(vang.lateContacts + arch.lateContacts),
+          " hardR=", formatFixed(hard.maxRadiusFromSolLy, 1),
+          " hardLegs=", intToStr(hard.legsCompleted)
+        ])
+      }
+    }
+  }
+}
