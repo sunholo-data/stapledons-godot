@@ -1,0 +1,173 @@
+{
+  "id": "7BP-RC5-NIGHTLY",
+  "status": "planned",
+  "notes": "Issue #392, iteration 157. M1 follows the older-minor freeze in d8963c07, 0322f1a9 and 36408932f. Only the 2.20 wire hello changes. The 2.13–2.15 fixtures and the 2.18 and 2.15 replay hashes keep their bytes. The dust test retains 0.12.0 as reference provenance. The plain pin-stops pickaxe log is empty; the merge-aware log exposes the split. M2 has one under-granted caller. Await the controller's ci-fast baseline entry in the plan.",
+  "design_doc": null,
+  "sprint_plan": "design_docs/planned/r2/7bp-rc5-nightly-fallout-sprint.md",
+  "iteration": 157,
+  "velocity": {
+    "estimated_total_loc": 39,
+    "estimated_minutes": 45,
+    "estimated_days": 0.1
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": "sunholo/relativity@0.14.1",
+      "action": "depend",
+      "reason": "Reuses the manifest and lock pin already installed by the rc.5 migration. No dependency change."
+    },
+    {
+      "milestone": "M2",
+      "package": null,
+      "action": "none",
+      "reason": "Restores the existing Make harness and the service refusal assertions."
+    }
+  ],
+  "baseline": {
+    "commit": "789603dd",
+    "environment": "Pinned AILANG v1.0.0-rc.5. Controller measured the adapter failure. Planner verified the source-only hello and UID gates and dry-ran the adapter with the recipe shell disabled.",
+    "gates": [
+      {
+        "command": "make hello-pin",
+        "label": "FAIL",
+        "rc": 2,
+        "output": "hello-pin FAILED: sim/ailang.toml pins relativity '0.14.1', protocol.ail relativityPin() says '0.12.0', relativityPinNav() '0.9.0' (must stay 0.9.0)"
+      },
+      {
+        "command": "make ai-adapter",
+        "label": "FAIL",
+        "rc": 2,
+        "output": "Error: E_CAPS_MISSING: entrypoint \"live\" declares {AI, Env, FS, IO, Net}; granted {Env, FS, IO}; missing AI, Net",
+        "note": "Controller reading."
+      },
+      {
+        "command": "make uid-guard",
+        "label": "PASS",
+        "rc": 0,
+        "output": "uid-guard: ok (536 .uid files)"
+      }
+    ]
+  },
+  "features": [
+    {
+      "id": "M1",
+      "title": "Report the migrated package pin in the current hello",
+      "description": "Advertise 0.14.1 at negotiated 2.20, freeze 2.8–2.19 at 0.12.0, update the protocol assertions and staged export witness, and preserve the replay and parity fixtures.",
+      "owner": "executor",
+      "dependencies": [],
+      "files": [
+        "sim/protocol.ail",
+        "sim/protocol_test.ail",
+        "sim/protocol_ism_test.ail",
+        "sim/navigation_test.ail",
+        "sim/protocol_interlude_test.ail",
+        "mk/m5.mk",
+        "tests/export_audit.gd",
+        "tests/test_dust_flash.gd"
+      ],
+      "test_first": [
+        "Reproduce base hello-pin rc 2. Add the expected negotiated and encoded hello readings to the existing protocol assertions and observe the 2.20 expectation fail on the base.",
+        "Correct the hello branches, update the export cache witness and clarify the dust reference. Execute the targeted tests and both shared acceptance commands."
+      ],
+      "acceptance_criteria": [
+        "M1-01",
+        "M1-02",
+        "M1-03",
+        "M1-04",
+        "M1-05",
+        "M1-06",
+        "M1-07",
+        "M1-08",
+        "M1-09",
+        "M1-10",
+        "M1-11",
+        "M1-12",
+        "M1-13",
+        "M1-14",
+        "M1-15",
+        "M1-16",
+        "M1-17",
+        "Both-01",
+        "Both-02"
+      ],
+      "commands": [
+        "make hello-pin",
+        "(cd sim && ailang test protocol_test.ail && ailang test protocol_interlude_test.ail)",
+        "make sim",
+        "make strict",
+        "make strict-m5",
+        "make ism-test",
+        "make ism-determinism",
+        "make parity parity-v2 parity-v2-system parity-gr parity-m4 ism-compat",
+        "make similar-test",
+        "make replay",
+        "make replay replay-compat TICKS=2000",
+        "make replay-scene",
+        "git diff --exit-code 789603dd -- tests/replays tests/fixtures",
+        "make export-filter-audit content-pack-test",
+        "test -f runtime/cache/registry/sunholo/relativity/0.14.1/_smoke.ail && make export-pack-check-strict && make ship-finish-pack-test",
+        "make dust-flash-test",
+        "sh -eu <<'SH'\nfile=sim/protocol.ail\nwork=$(mktemp -d)\ncp \"$file\" \"$work/original\"\ntrap 'cp \"$work/original\" \"$file\"' EXIT\nperl -pi -e 's/^(export pure func relativityPin\\(\\) -> string = )\"0\\.14\\.1\"$/$1\"0.0.0\"/ and $changed++; END { die \"pin anchor count\\n\" unless $changed == 1 }' \"$file\"\nif make hello-pin >\"$work/log\" 2>&1; then\n    cat \"$work/log\"\n    exit 1\nfi\ncat \"$work/log\"\ngrep -Fq \"pins relativity '0.14.1', protocol.ail relativityPin() says '0.0.0'\" \"$work/log\"\ncp \"$work/original\" \"$file\"\ncmp \"$work/original\" \"$file\"\ntrap - EXIT\nrm \"$work/original\" \"$work/log\"\nrmdir \"$work\"\nmake hello-pin\nSH",
+        "make uid-guard",
+        "make ci-fast"
+      ],
+      "expected_reading": "M1-01 rc 0. hello-pin: highest-minor hello reports relativity 0.14.1 = sim/ailang.toml pin; minors 4-5 keep 0.9.0.\nM1-02 rc 0 and zero failures in both files, including the pin matrix, the clamped 2.99 request and frozen interlude digests.\nM1-03 rc 0. The sim package checks and tests pass, and the sim bridge and BH HUD report zero failures.\nM1-04 rc 0. strict protocolVm: protocol-ok with strict VM and interpreter byte-identical.\nM1-05 rc 0. strict-m5 navigationVm: navigation-ok and strict VM equals interpreter.\nM1-06 rc 0 with zero failures, including the encoded 2.8 hello check for 0.12.0.\nM1-07 rc 0. Output reports lines with impacts and run 1 = run 2 = interpreter.\nM1-08 rc 0. The diagonal replay matches its golden, the v2 streams match across engines, 2.6 reports 0.10.0, M4 reports state-unchanged=PASS, and 2.7 matches its committed stream.\nM1-09 rc 0. Strict VM, VM, interpreter and repeat match, and all four existing 2.13–2.15 fixtures pass their comparisons.\nM1-10 rc 0. replay: 12 cases, all identical against the host architecture's goldens with the default 10k session.\nM1-11 rc 0 with all 12 replay cases identical, including the 2k session used by GitHub PRs. The compatibility comparison also matches the frozen 2.0 goldens after its existing field stripping.\nM1-12 rc 0. replay-scene: PASS, including input/golden controls and the frozen 2.15 scene golden.\nM1-13 rc 0 and empty diff. Both architecture sets, the scene recording and parity fixtures retain their bytes.\nM1-14 rc 0. export-filter-audit: reports zero failures and content-pack: reports passes with zero failures.\nM1-15 rc 0. export-pack-check: reports 0 skips and 0 failures, and ship-finish-pack: reports passes with zero failures on the local ZIP. The strict target invokes export-pack-check.\nM1-16 rc 0. dust-flash: reports passes and zero failures with the existing numeric checks.\nM1-17 The mutated gate exits nonzero and reports 0.14.1 in the manifest versus 0.0.0 in relativityPin(). Restoration passes cmp and the rerun exits 0.\nBoth-01 rc 0. uid-guard: ok (536 .uid files) on this base.\nBoth-02 rc 0 for the GitHub fast tier, including strict VM, parity, replay, content-pack and the static AI guard. Record the controller's base reading alongside this result and identify any pre-existing red by target and diagnostic.",
+      "mutations": [
+        "M1-17 temporarily sets relativityPin() to 0.0.0. The expected mismatch must fail hello-pin, then cmp must prove source restoration and hello-pin must pass."
+      ],
+      "estimate": {
+        "minutes": 30,
+        "loc": 35
+      },
+      "status": "planned",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M2",
+      "title": "Run all four service refusals under rc.5",
+      "description": "Grant the declared capability set in ai_live, pass --ai-no-adc and preserve the four exact service-level fatals, key isolation, unset AI_LIVE and absence of a live cache.",
+      "owner": "executor",
+      "dependencies": [],
+      "files": [
+        "mk/ai.mk"
+      ],
+      "test_first": [
+        "Reproduce the controller's base rc 2 at E_CAPS_MISSING. Confirm the dry run has four isolated hello-only live invocations.",
+        "Fix the invocation and summary, then verify the exact fatal comparisons, adapter goldens and live guards. Run the shared gates on the repaired tree."
+      ],
+      "acceptance_criteria": [
+        "M2-01",
+        "M2-02",
+        "M2-03",
+        "M2-04",
+        "Both-01",
+        "Both-02"
+      ],
+      "commands": [
+        "make ai-adapter",
+        "make ai-live-guard-static",
+        "make ai-live-guard",
+        "sh -eu <<'SH'\nfile=mk/ai.mk\nwork=$(mktemp -d)\ncp \"$file\" \"$work/original\"\ntrap 'cp \"$work/original\" \"$file\"' EXIT\nperl -pi -e 's/(provider gemini refused: GOOGLE_API_KEY is )empty/$1missing/ and $changed++; END { die \"refusal anchor count\\n\" unless $changed == 1 }' \"$file\"\nif make ai-adapter >\"$work/log\" 2>&1; then\n    cat \"$work/log\"\n    exit 1\nfi\ncat \"$work/log\"\ngrep -Fxq 'live gemini without GOOGLE_API_KEY: {\"v\":1,\"type\":\"fatal\",\"code\":\"config\",\"detail\":\"config: provider gemini refused: GOOGLE_API_KEY is empty\"}' \"$work/log\"\nif grep -Fq 'E_CAPS_MISSING' \"$work/log\"; then\n    exit 1\nfi\ncp \"$work/original\" \"$file\"\ncmp \"$work/original\" \"$file\"\ntrap - EXIT\nrm \"$work/original\" \"$work/log\"\nrmdir \"$work\"\nmake ai-adapter\nSH",
+        "make uid-guard",
+        "make ci-fast"
+      ],
+      "expected_reading": "M2-01 rc 0. adapter-ok, matching prompt goldens, all four exact config-fatal lines checked, no live cache created and the final refusal summary names caps IO,FS,Env,Net,AI.\nM2-02 rc 0. ai-live-guard: ok (... make/shell/CI files, ... test/tool scripts, launch builder, settings).\nM2-03 rc 0. The policy mutants are rejected and ai settings: ok (... passed, 0 failures; launch_default).\nM2-04 The mutated ai-adapter exits nonzero and prints the service's original missing-Google-key fatal in the comparison failure. Restoration passes cmp and the rerun exits 0.\nBoth-01 rc 0. uid-guard: ok (536 .uid files) on this base.\nBoth-02 rc 0 for the GitHub fast tier, including strict VM, parity, replay, content-pack and the static AI guard. Record the controller's base reading alongside this result and identify any pre-existing red by target and diagnostic.",
+      "mutations": [
+        "M2-04 alters the expected Gemini key refusal inside mk/ai.mk. ai-adapter must fail with the original service fatal, then cmp must prove restoration and ai-adapter must pass."
+      ],
+      "estimate": {
+        "minutes": 15,
+        "loc": 4
+      },
+      "status": "planned",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ]
+}
