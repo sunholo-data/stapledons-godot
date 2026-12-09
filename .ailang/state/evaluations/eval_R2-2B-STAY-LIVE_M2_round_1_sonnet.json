@@ -1,0 +1,105 @@
+{
+ "sprint_id": "R2-2B-STAY-LIVE",
+ "milestone": "M2",
+ "round": 1,
+ "evaluator": "sonnet",
+ "commit": "dfe162c7",
+ "score": 88,
+ "pass": true,
+ "scores": {
+  "tests_pass": 20,
+  "lint_clean": 9,
+  "acceptance": 26,
+  "code_quality": 12,
+  "documentation": 11,
+  "design_fidelity": 10
+ },
+ "findings": [
+  {
+   "id": "F1",
+   "blocking": false,
+   "text": "Replay stay_at_stop: the work section is exercised only in the 2.21 sgr_a part (full at new_game, present on ticks 2-3 when drive changes, absent on tick 4-6 unchanged; GR heat 4->2 at gr_approach, ->4 at hover). The Sol stay spans still run after a 2.18 hello then a 2.21 re-hello, so workFx is false and no work section accompanies stay completions in the recording; that pairing is covered only by stay_test workSectionDelta. N1 is closed for the work section, not for work-after-stay in the replay."
+  },
+  {
+   "id": "F2",
+   "blocking": false,
+   "text": "Deviation (b) is not named in the approved design or sprint: initCrewWithHeat injects a 'heat' capacity resource into the crew pack for 2.21 GR starts. It is necessary (crew_core forScenario drops transfers to resources the pack lacks, so gr-in/gr-out heat was a no-op) and gated (workFx && gr.active; legacy heat(legacy)==-1 is asserted). Should stay, but the design doc and CHANGELOG should state it; the replay crew state for GR games now carries heat 4."
+  },
+  {
+   "id": "F3",
+   "blocking": false,
+   "text": "Only the 0/2 cost is shown in the recorded replay (drive 80 sealed gives 2); cost 3 is unit-tested only. Wire key leg_correction_pct is computed with a 100-day base so the name is correct but the unit is easy to misread."
+  },
+  {
+   "id": "F4",
+   "blocking": false,
+   "text": "x86_64 state golden is a byte copy of arm64 (cmp same); GitHub CI result for the M2 head was not visible in gh run list at evaluation time (latest listed runs are M1 titled): UNMEASURED."
+  },
+  {
+   "id": "F5",
+   "blocking": false,
+   "text": "Strain net effect: gr-out returns a fixed +2 so a strained entry (-3) leaves net -1 per cycle on a 4-unit headroom; accepted by design doc (gr-out unchanged), but repeated cycles drain headroom; not tested."
+  }
+ ],
+ "deviations": {
+  "a": "accept: sgr_a 2.21 start is needed to exercise work at new_game and avoids the 627 KB Sol reply; Sol stays remain in the same replay",
+  "b": "keep, in scope as the minimum to make W4 heat observable; document it"
+ },
+ "carryovers": {
+  "N1": "closed for work section (new 2.21 new_game session recorded); partial for stay+work pairing (F1)",
+  "N3": "closed: serveEnvelope seals the old-minor stay line before reach path; stayLegacyUnknownStar test and n3-seal mutant red"
+ },
+ "gates": {
+  "stay-test": 0,
+  "crew-work-effects-test": 0,
+  "crew-events-check": 0,
+  "work-effects-mirror-test": 0,
+  "strict": 0,
+  "parity": 0,
+  "crew-parity": 0,
+  "replay SESSION=stay_at_stop": 0,
+  "replay": 0,
+  "replay-compat": 0,
+  "hello-pin": 0,
+  "session-minor-guard+controls": 0,
+  "uid-guard": 0,
+  "golden-diff": "only the three stay_at_stop files moved"
+ },
+ "mutation_drills": [
+  {
+   "name": "gate-newgame-workFx (minor gate true)",
+   "red": "workSectionDelta, workHeatTransfers",
+   "restored": true
+  },
+  {
+   "name": "archived-count (drop foldl)",
+   "red": "workArchivedCompletions",
+   "restored": true
+  },
+  {
+   "name": "change-compare (always emit)",
+   "red": "workSectionDelta",
+   "restored": true
+  },
+  {
+   "name": "gr-out-value (+3)",
+   "red": "workHeatTransfers",
+   "restored": true
+  },
+  {
+   "name": "rounding (+0.0)",
+   "red": "workHeatTransfers",
+   "restored": true
+  },
+  {
+   "name": "n3-seal off",
+   "red": "stayLegacy, stayLegacyUnknownStar",
+   "restored": true
+  },
+  {
+   "name": "heat workFx guard removed",
+   "red": "workHeatTransfers",
+   "restored": true
+  }
+ ]
+}

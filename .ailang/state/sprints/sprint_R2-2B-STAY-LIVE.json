@@ -358,12 +358,12 @@
         "minutes": 110,
         "loc": 205
       },
-      "status": "planned",
-      "passes": null,
+      "status": "completed",
+      "passes": true,
       "started": null,
-      "completed": null,
+      "completed": "2026-12-09",
       "notes": "AC9 covers the readouts and drive only. Record only the two new state goldens again after enabling work. AC13 is attended. The controller runs make publish-dev from the combined build and Mark runs tools/install_review_build.sh --dev. G5, the course half of AC9 and AC14–AC17 belong to R2-2c except for the M1 stay half of AC16.",
-      "controller_evidence": null
+      "controller_evidence": "Iteration 159, commit dfe162c7 (executor codex gpt-6.2-sol). Controller gates outside the sandbox on dfe162c7, rc 0 each: ci-fast (473 s), work-effects-mirror-test 113/0, crew-work-effects-test, crew-events-check, hello-pin, replay-compat 4/9, replay-map-index, uid-guard 542, script-gate-lint, slice-a-test 17/0, crew-perf. CI fast tier run 48388282472 success, x86_64 stay_at_stop sha f43d48c44b3adab6 identical. Judge Sonnet 88 PASS, 0 blocking, 7 own mutations killed (eval_R2-2B-STAY-LIVE_M2_round_1_sonnet.json). Executor deviation kept: GR-start 2.21 crews carry the radiator headroom as a crew heat resource (design doc M2, Built addition)."
     }
   ]
 }
