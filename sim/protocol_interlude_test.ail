@@ -7,7 +7,7 @@ import std/string (join, contains, replace, find, substring, length as slen)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/list (map, length, any, foldl)
-import ./protocol (Session, newSession, serve, helloFor, decodeHello, crewMinor, interludeMinor, consoleMinor, homeTiersMinor, relativityPin, cruiseFull, archiveMinor)
+import ./protocol (Session, newSession, serve, helloFor, decodeHello, crewMinor, interludeMinor, consoleMinor, homeTiersMinor, cruiseFull, archiveMinor)
 import std/crypto (sha256Hex)
 import ./home_tiers (homeTier16, homeVariant, tierLine16, tierWord16)
 import ./protocol_interlude (encodeCruise, decodeCruise, encodeDigest, encodeCruiseSection)
@@ -44,8 +44,8 @@ pure func closeAt(s: string, i: int, depth: int) -> int =
     if d == 0 && ch == "}" then i + 1 else closeAt(s, i + 1, d)
   }
 
-test "2.10 hello: minor 10 with the current relativity pin; 9 stays 9" {
-  helloFor(interludeMinor()).minor == 10 && interludeMinor() == crewMinor() + 1 && helloFor(interludeMinor()).relativity == relativityPin()
+test "2.10 hello: minor 10 keeps the frozen 0.12.0 pin; 9 stays 9" {
+  helloFor(interludeMinor()).minor == 10 && interludeMinor() == crewMinor() + 1 && helloFor(interludeMinor()).relativity == "0.12.0"
   && helloFor(crewMinor()).minor == crewMinor() && helloFor(99).minor >= interludeMinor() && helloFor(interludeMinor() + 1).minor != interludeMinor()
   && (match decodeHello(serve(newSession(), helloW(interludeMinor())).reply) { Ok(h) => h.minor == 10, Err(_) => false })
 }
@@ -148,9 +148,9 @@ test "below 2.12 the 2.10 and 2.11 streams are byte for byte what they were befo
   && sha256Hex(streamAt(consoleMinor())) == "3f17e5d3796636ca732b97d55e4ef77aed8ccc904c167490178c923d183f9f5b"
   && !contains(streamAt(consoleMinor()), "\"tier_count\":") && !contains(streamAt(consoleMinor()), "\"variant\":")
 }
-test "2.12 hello: minor 12 with the current relativity pin; 11 stays 11" {
+test "2.12 hello: minor 12 keeps the frozen 0.12.0 pin; 11 stays 11" {
   homeTiersMinor() == 12 && homeTiersMinor() == consoleMinor() + 1 && helloFor(homeTiersMinor()).minor == 12
-  && helloFor(consoleMinor()).minor == consoleMinor() && helloFor(99).minor == archiveMinor() + 5 && helloFor(homeTiersMinor()).relativity == relativityPin()
+  && helloFor(consoleMinor()).minor == consoleMinor() && helloFor(99).minor == archiveMinor() + 5 && helloFor(homeTiersMinor()).relativity == "0.12.0"
   && (match decodeHello(serve(newSession(), helloW(homeTiersMinor())).reply) { Ok(h) => h.minor == 12, Err(_) => false })
 }
 -- The session's seed is 2 (game()). The arrival leg (a ship year at speed) lands in tier one or two;

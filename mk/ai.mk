@@ -114,9 +114,9 @@ ai-stub-record:    ## regenerate the ai-stub goldens and cache sums (a reviewed 
 # {"kind":"Wait"} into bad_output after three attempts, the image adapter turns the 1x1 PNG into a
 # valid descriptor, the OpenRouter and TTS parsers decode the committed fixtures. Its stdout must
 # equal tests/ai/adapter.golden.txt, and the prompts it writes tests/ai/prompts/*.golden.txt.
-# Then the live entry's refusals, each with --caps IO,FS,Env only (no Net, no AI: it could not
-# spend even if a refusal were missing) and the keys cleared from the env: no GOOGLE_API_KEY, no
-# OPENROUTER_API_KEY, neither, and a fixture key without AI_LIVE=1.
+# Then the live entry's refusals with its declared --caps IO,FS,Env,Net,AI and --ai-no-adc.
+# Clear both provider keys and AI_LIVE to check no GOOGLE_API_KEY, no OPENROUTER_API_KEY,
+# neither key, and a fixture key without AI_LIVE=1.
 AI_A := $(SCRATCH)/ai-adapter
 AI_PURPOSES := line news archive probe crew_reply
 AI_NOKEYS = env -u GOOGLE_API_KEY -u OPENROUTER_API_KEY -u AI_LIVE GOOGLE_APPLICATION_CREDENTIALS=/nonexistent
@@ -125,7 +125,7 @@ define ai_adapter_run
 	@printf '%s' '{"routing":"data/ai/routing.json","fixtures":"ai/fixtures","requests":"tests/ai/requests.ndjson","out":"$(AI_A)"}' > $(AI_A)/lane.json
 	@$(AI_NOKEYS) $(AILANG) run --quiet --package-dir ai --caps IO,FS,AI --ai-stub --entry lane --args-file $(AI_A)/lane.json ai/adapter_lane.ail > $(AI_A)/lane.out
 endef
-ai_live = printf '{"v":1,"type":"hello","want":{"major":1}}\n' | $(AI_NOKEYS) $(1) $(AILANG) run --quiet --package-dir ai --caps IO,FS,Env --entry live --args-file $(AI_A)/$(2).json ai/service.ail
+ai_live = printf '{"v":1,"type":"hello","want":{"major":1}}\n' | $(AI_NOKEYS) $(1) $(AILANG) run --quiet --package-dir ai --caps IO,FS,Env,Net,AI --ai-no-adc --entry live --args-file $(AI_A)/$(2).json ai/service.ail
 ai_fatal = {"v":1,"type":"fatal","code":"config","detail":"config: $(1)"}
 ai-adapter:        ## AC9: adapters under --ai-stub (no Net), parsers on fixtures, prompt goldens, live refusals without keys
 	$(ai_adapter_run)
@@ -138,7 +138,7 @@ ai-adapter:        ## AC9: adapters under --ai-stub (no Net), parsers on fixture
 	@out=$$($(call ai_live,,live)); test "$$out" = '$(call ai_fatal,live needs GOOGLE_API_KEY or OPENROUTER_API_KEY)' || { echo "live without keys: $$out"; exit 1; }
 	@out=$$($(call ai_live,GOOGLE_API_KEY=fixture-not-a-key,gemini)); test "$$out" = '$(call ai_fatal,live provider refused: AI_LIVE=1 is not set (attended sessions only))' || { echo "live without AI_LIVE=1: $$out"; exit 1; }
 	@test ! -e $(AI_A)/live || { echo "a refused live start created its cache"; exit 1; }
-	@echo "ai-adapter: live refused before any call without GOOGLE_API_KEY, without OPENROUTER_API_KEY, without both, and without AI_LIVE=1 (caps IO,FS,Env; keys cleared)"
+	@echo "ai-adapter: live refused before any call without GOOGLE_API_KEY, without OPENROUTER_API_KEY, without both, and without AI_LIVE=1 (caps IO,FS,Env,Net,AI; keys cleared)"
 
 # AI.7 (carried from the AI.5 evaluation): the std/net halves of the adapters, OpenRouter
 # chat completions and Gemini TTS, against tests/fixtures/ai_loopback.py on 127.0.0.1 with fake

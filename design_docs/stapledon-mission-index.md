@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 157 | 2026-12-09 | Nightly red on `789603dd` (11 targets, 5 new): the two headless AILANG rc.5 migration breaks, `hello-pin` and `ai-adapter`, fixed forward (row 7bp,... |
 | 156 | 2026-12-08 | R2-2 M1 BUILT (PR #530): Mark's attended refill tranche re-armed product work; the gap audit found Wave-4's W2/W4 sim module is not live in the gam... |
 | 155 | 2026-12-08 | Triage of attended Wave-4 (#526) under D-168 C: no build. Wave-4 fixes the `ui` half of row 7bn (galaxy map 205/0); with the 100 pc registry presen... |
 | 154 | 2026-12-08 | Triage of a new nightly red under D-168 C: no build. Main's nightly on `10a770f7` confirms rows 7as and 7at fixed and goes red on 8 new targets; th... |

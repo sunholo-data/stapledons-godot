@@ -585,7 +585,7 @@ pure func checkHello21() -> bool {
 
 pure func encodedFixtures() -> [string] = map(encodeInput, inputFixtures() ++ aiInputs()) ++ map(encodeState, stateFixtures() ++ aiStates()) ++ [encodeHello(helloMsg())]
 export pure func protocolVm(n: int) -> string =
-  if checkFloatText() && checkInputRoundTrip() && checkStateRoundTrip() && checkHelloRoundTrip() && checkDecodeCodes() && checkHandshake() && checkParamsEcho() && checkMalformedKeepsTick() && checkRefusedProceeds() && checkDiagKinematics() && checkChangeSets() && checkParamBounds() && checkEcho() &&
+  if checkHelloPins() && checkFloatText() && checkInputRoundTrip() && checkStateRoundTrip() && checkHelloRoundTrip() && checkDecodeCodes() && checkHandshake() && checkParamsEcho() && checkMalformedKeepsTick() && checkRefusedProceeds() && checkDiagKinematics() && checkChangeSets() && checkParamBounds() && checkEcho() &&
     checkParamRange() && checkMEffTooSmall() && checkClockFields() && checkPhaseOnWire() && checkJourneyOnWire() && checkAlphaCenPanel() && checkLedgerOnWire() && checkArrivalOnWire() && checkDrawOnWire() && checkPhiBoundsEcho() && checkFlownOnWire() &&
     checkAiCodecs() && checkHello21() && checkHello23() && checkSystemOnWire() && checkEpochJd() && checkSystemRoundTrip()
   then join("\n", encodedFixtures() ++ ["protocol-ok"]) else "protocol-BAD"
@@ -730,11 +730,23 @@ pure func similarBeforeArchive(line: string) -> bool = match split(line, ",\"sim
     [raw, _] => match decode(raw) { Ok(j) => j == similarJson(line), Err(_) => false }, _ => false
   }, _ => false
 }
-test "S0.2 negotiation preserves 13..20 and caps 99 at 20 (R3-WORLDS 2.17, R3-COMMS-V2 2.18, R3-REASONS 2.19, R3-REACH 2.20) and pin" {
+pure func checkHelloPins() -> bool {
+  let pins = [(0, "0.4.0"), (1, "0.4.0"), (2, "0.4.0"), (3, "0.4.0"),
+    (4, "0.9.0"), (5, "0.9.0"), (6, "0.10.0"), (7, "0.11.0"),
+    (8, "0.12.0"), (9, "0.12.0"), (10, "0.12.0"), (11, "0.12.0"),
+    (12, "0.12.0"), (13, "0.12.0"), (14, "0.12.0"), (15, "0.12.0"),
+    (16, "0.12.0"), (17, "0.12.0"), (18, "0.12.0"), (19, "0.12.0"),
+    (20, "0.14.1"), (99, "0.14.1")];
   map(helloMinor, [13, 14, 15, 16, 17, 18, 19, 20, 99]) == [13, 14, 15, 16, 17, 18, 19, 20, 20]
   && map(\m. (serve(newSession(), helloWant(m))).session.minor, [13, 14, 15, 16, 17, 18, 19, 20, 99]) == [13, 14, 15, 16, 17, 18, 19, 20, 20]
-  && all(\m. (helloFor(m)).relativity == "0.12.0", [13, 14, 15, 16, 20, 99])
-  && relativityPin() == "0.12.0"
+  && all(\row. match row { (want, pin) => helloFor(want).relativity == pin
+    && (match decodeHello(serve(newSession(), helloWant(want)).reply) {
+      Ok(h) => h.relativity == pin, Err(_) => false
+    }) }, pins)
+  && relativityPin() == "0.14.1"
+}
+test "S0.2 negotiation preserves 13..20 and caps 99 at 20; hello pins match the negotiated minor" {
+  checkHelloPins()
 }
 test "2.17 unknown or non-string preset is bad_game; omission keeps the default" {
  let session=(serve(newSession(),helloWant(17))).session;
