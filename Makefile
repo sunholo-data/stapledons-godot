@@ -47,9 +47,11 @@ include mk/observation-pin.mk
 include mk/observation-oracle.mk
 include mk/telescope-first-entry.mk
 include mk/levels.mk
+include mk/voyage-events.mk
 include mk/commons-civic.mk
 include mk/town-governance.mk
 include mk/finder.mk
+include mk/finder-perf.mk
 include mk/strategy-decisions.mk
 include mk/lab.mk
 include mk/npc-painted.mk
@@ -63,6 +65,7 @@ include mk/playable-voyage.mk
 include mk/inner-outer-ui.mk
 include mk/content.mk
 include mk/strategy-playtest.mk
+include mk/nav-telescope-ux.mk
 
 import:            ## register class_name scripts (needed once after clone)
 	$(GODOT) --headless --path . --import
@@ -1623,3 +1626,4 @@ include mk/spire-director.mk
 include mk/strategy-game-run.mk
 include mk/epic-voyage.mk
 include mk/contact-network.mk
+include mk/spire-prologue.mk

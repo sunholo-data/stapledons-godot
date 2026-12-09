@@ -1,0 +1,306 @@
+module stapledons/sim/finder_perf_test
+
+-- W9-1: Zero-lag star selection benchmark & byte-identity proof for PreparedFinderCache
+-- and Session evidence/worlds caching at protocol 2.20 (reachMeasuredHosts + measuredWorldPlanets).
+import ./finder (PreparedFinderCache, encodeEvidenceSection, encodeEvidenceCached)
+import ./protocol (Session, Served, newSessionWithReach, serve, reachMinor)
+import ./protocol_worlds (encodeWorlds)
+import ./core (World, position, journeyView)
+import ./census (observedIndex)
+import ./data/world_hosts (knownHostRows)
+import ./data/exoplanets (planets as measuredWorldPlanets)
+import ./reach (ReachRegistry, decodeRegistry, reachMeasuredHosts)
+import ./worlds_registry (CatalogueRow)
+import ./tools/exoplanets (Planet as ObservedPlanet)
+import ./tools/reach_registry (parseTable1cQuality, buildFromInputs, sidecarJson)
+import ./tools/catalogue (Row as CatRow)
+import ./tools/truth (index as truthIndex)
+import ./tools/companions (Link as CompLink)
+import std/array as Arr
+import std/io (println, flush)
+import std/json (decode, encode, get, has)
+import std/list (map, foldl, length, nthOr, range)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, join, repeat, intToStr, length as slen)
+
+-- ------------------------------------------------------------ protocol 2.20 ReachRegistry fixture
+-- Includes two real unmatched >25 pc exoplanet hosts from measuredWorldPlanets() so
+-- reachMeasuredHosts genuinely expands knownHostRows() beyond the 25 pc set, plus a
+-- 40 ly non-host destination star for plan-by-id clicks.
+pure func padLeft(s: string, w: int) -> string = if slen(s) >= w then s else concat([repeat(" ", w - slen(s)), s])
+pure func padRight(s: string, w: int) -> string = if slen(s) >= w then s else concat([s, repeat(" ", w - slen(s))])
+pure func t1cRow(id: string, plx: string, eplx: string, g: string, bp: string, rp: string, ruwe: string) -> string {
+  let c1 = concat(["  ", padLeft(id, 19), repeat(" ", 47), padLeft(plx, 9), " ", padLeft(eplx, 7)]);
+  let c2 = concat([c1, repeat(" ", 37), padLeft(g, 8), repeat(" ", 11), padLeft(bp, 8), repeat(" ", 11), padLeft(rp, 8)]);
+  padRight(concat([c2, repeat(" ", 19), padLeft(ruwe, 7)]), 760)
+}
+pure func catRow(id: string, x: float, y: float, z: float, v: float, teff: float) -> CatRow =
+  { id: id, x: x, y: y, z: z, teff: teff, v: v, flags: 0 }
+
+pure func perfReachFixture() -> Option[ReachRegistry] {
+  let t1c = join("\n", [
+    t1cRow("5000000000000000001", "25.000", "0.05000", "9.2000", "9.7000", "8.7000", "1.01"),
+    t1cRow("3946945413106333696", "10.731", "0.04000", "4.7400", "5.2000", "4.1000", "1.02"),
+    t1cRow("1920113512486282240", "13.255", "0.04000", "5.2200", "5.7000", "4.6000", "1.01")
+  ]);
+  let rows = [
+    catRow("5000000000000000001", 40.0, 0.0, 0.0, 9.2, 5400.0),
+    catRow("3946945413106333696", -80.0, 10.0, 290.0, 4.74, 4874.0),
+    catRow("1920113512486282240", 90.0, 210.0, -70.0, 5.22, 4888.0)
+  ];
+  let noLinks : Array[CompLink] = Arr.empty();
+  match buildFromInputs(parseTable1cQuality(t1c), rows, truthIndex([]), noLinks, []) {
+    Err(_) => None,
+    Ok(built) => match decodeRegistry(built.bin, sidecarJson(built, { table1c: "a", gcns: "b", truth: "c", companions: "d", starsJson: "e" })) {
+      Ok(reg) => Some(reg),
+      Err(_) => None
+    }
+  }
+}
+
+-- ------------------------------------------------------------ 25 consecutive IPlan clicks + speed drags
+pure func hello20Line() -> string = "{\"v\":2,\"type\":\"hello\",\"want\":{\"major\":2,\"minor\":20}}"
+pure func newGameLine() -> string = "{\"v\":2,\"type\":\"new_game\",\"seed\":41,\"scenario\":\"free_nav\",\"diag\":false}"
+
+pure func planTargetJson(idx: int) -> string =
+  if idx == 0 then "{\"index\":1,\"id\":\"CNS5:3627\",\"pos\":{\"x\":3.094521,\"y\":-3.015404,\"z\":-0.051608}}"
+  else if idx == 1 then "{\"index\":2,\"id\":\"Gaia DR3 5853498713190525696\",\"pos\":{\"x\":2.944214,\"y\":-3.056768,\"z\":-0.142107}}"
+  else if idx == 2 then "{\"index\":3,\"id\":\"Gaia DR3 2635476908753563008\",\"pos\":{\"x\":12.1,\"y\":-28.4,\"z\":-26.0}}"
+  else if idx == 3 then "{\"index\":4,\"id\":\"Gaia DR3 5164707970261890560\",\"pos\":{\"x\":-6.752873,\"y\":-1.916121,\"z\":-7.810963}}"
+  else if idx == 4 then "{\"index\":5,\"id\":\"Gaia DR3 4472832130942575872\",\"pos\":{\"x\":4.954497,\"y\":2.982781,\"z\":1.451172}}"
+  else if idx == 5 then "{\"kind\":\"star\",\"id\":\"Gaia DR3 5000000000000000001\"}"
+  else if idx == 6 then "{\"index\":7,\"id\":\"non-host-star-alpha\",\"pos\":{\"x\":12.0,\"y\":5.0,\"z\":-3.0}}"
+  else "{\"index\":8,\"id\":\"Gaia DR3 6553614253923452800\",\"pos\":{\"x\":4.346322,\"y\":0.387687,\"z\":-9.795094}}"
+
+pure func clickPhiStr(step: int) -> string =
+  match step % 5 {
+    0 => "2.6466524123622457",
+    1 => "3.1",
+    2 => "2.15",
+    3 => "3.6",
+    _ => "2.85"
+  }
+
+-- Mix of distinct candidate hosts, non-host stars, 2.20 plan-by-id, and repeated clicks on the
+-- same candidate host with varying cruise_phi (speed-slider drags).
+pure func clickTargetIndex(step: int) -> int =
+  if step >= 10 && step <= 14 then 0
+  else if step >= 15 && step <= 18 then 2
+  else step % 8
+
+pure func clickLine(tickNum: int, step: int) -> string =
+  concat([
+    "{\"v\":2,\"type\":\"input\",\"tick\":", intToStr(tickNum),
+    ",\"dtau\":0,\"intents\":[{\"k\":\"plan\",\"target\":",
+    planTargetJson(clickTargetIndex(step)),
+    ",\"cruise_phi\":", clickPhiStr(step), "}]}"
+  ])
+
+pure func emptyTickLine(tickNum: int, dtau: string) -> string =
+  concat(["{\"v\":2,\"type\":\"input\",\"tick\":", intToStr(tickNum), ",\"dtau\":", dtau, ",\"intents\":[]}"])
+
+-- ------------------------------------------------------------ byte-identity helpers
+pure func extractChangeField(reply: string, key: string) -> Option[string] =
+  match decode(reply) {
+    Ok(j) => match get(j, "changes") {
+      Some(ch) => match get(ch, key) {
+        Some(v) => Some(encode(v)),
+        None => None
+      },
+      None => None
+    },
+    Err(_) => None
+  }
+
+pure func worldTargetId(w: World) -> string = match (journeyView(w)).plan { None => "", Some(p) => p.target.id }
+pure func worldVisitedRows(w: World) -> [CatalogueRow] =
+  map(\c. { id: c.id, pos: c.pos, v: c.v, teff: c.teff, flags: 0 }, w.catStars)
+
+-- Compare one cached Session tick against the independent uncached encodeEvidenceSection and
+-- encodeWorlds references: both presence/omission AND exact encoded bytes must match.
+-- Threads the previous tick's uncached references forward (since wBefore of tick k+1 is
+-- wAfter of tick k) so the theorem is checked identically without duplicating reference work.
+pure func checkTickByteIdentityWithRef(sBefore: Session, prevRefEv: string, prevRefW: string, line: string, hosts: [CatalogueRow], ps: [ObservedPlanet]) -> (Session, string, string, bool) {
+  let served = serve(sBefore, line);
+  match served.session.game {
+    Some(wAfter) => {
+      let refEvAfter = encodeEvidenceSection(wAfter, hosts, ps);
+      let expectedEv = if prevRefEv == refEvAfter then None else Some(refEvAfter);
+      let gotEv = extractChangeField(served.reply, "evidence");
+      let evMatch = gotEv == expectedEv;
+
+      let refWAfter = encodeWorlds(wAfter.seed, position(wAfter.ship), worldTargetId(wAfter), hosts, ps, worldVisitedRows(wAfter), false);
+      let expectedW = if prevRefW == refWAfter then None else Some(refWAfter);
+      let gotW = extractChangeField(served.reply, "worlds");
+      let wMatch = gotW == expectedW;
+
+      (served.session, refEvAfter, refWAfter, evMatch && wMatch)
+    },
+    None => (served.session, prevRefEv, prevRefW, false)
+  }
+}
+
+pure func checkTickByteIdentity(sBefore: Session, line: string, hosts: [CatalogueRow], ps: [ObservedPlanet]) -> (Session, bool) =
+  match sBefore.game {
+    Some(wBefore) => {
+      let refEvBefore = encodeEvidenceSection(wBefore, hosts, ps);
+      let refWBefore = encodeWorlds(wBefore.seed, position(wBefore.ship), worldTargetId(wBefore), hosts, ps, worldVisitedRows(wBefore), false);
+      match checkTickByteIdentityWithRef(sBefore, refEvBefore, refWBefore, line, hosts, ps) {
+        (sNext, _, _, ok) => (sNext, ok)
+      }
+    },
+    None => (sBefore, false)
+  }
+
+-- Direct byte-identity check of encodeEvidenceCached vs encodeEvidenceSection across N clicks,
+-- reusing the single PreparedFinderCache throughout.
+pure func checkDirectCacheSteps(s: Session, cacheOpt: Option[PreparedFinderCache], hosts: [CatalogueRow], ps: [ObservedPlanet], obsIdx: Map[string, [ObservedPlanet]], tickNum: int, step: int, total: int) -> bool =
+  if step >= total then true
+  else {
+    let served = serve(s, clickLine(tickNum, step));
+    match served.session.game {
+      None => false,
+      Some(w) => match encodeEvidenceCached(cacheOpt, w, hosts, obsIdx) {
+        (nextCache, cachedStr) => {
+          let refStr = encodeEvidenceSection(w, hosts, ps);
+          cachedStr == refStr && checkDirectCacheSteps(served.session, Some(nextCache), hosts, ps, obsIdx, tickNum + 1, step + 1, total)
+        }
+      }
+    }
+  }
+
+-- Full Session byte-identity across 25 consecutive IPlan clicks + speed drags, plus an idle
+-- zero-dtau tick, a time-advancing tick (cache invalidation!), and a post-advance click.
+pure func checkSessionSteps(s: Session, prevRefEv: string, prevRefW: string, hosts: [CatalogueRow], ps: [ObservedPlanet], tickNum: int, step: int, total: int) -> (Session, bool) =
+  if step >= total then (s, true)
+  else match checkTickByteIdentityWithRef(s, prevRefEv, prevRefW, clickLine(tickNum, step), hosts, ps) {
+    (sNext, nextRefEv, nextRefW, ok) =>
+      if !ok then (sNext, false)
+      else checkSessionSteps(sNext, nextRefEv, nextRefW, hosts, ps, tickNum + 1, step + 1, total)
+  }
+
+pure func runByteIdentityCount(clicks: int, directClicks: int) -> bool =
+  match perfReachFixture() {
+    None => false,
+    Some(reg) => {
+      let ps = measuredWorldPlanets();
+      let hosts = reachMeasuredHosts(reg, knownHostRows(), ps);
+      let s0 = (serve(newSessionWithReach(reg, []), hello20Line())).session;
+      let g = serve(s0, newGameLine());
+      match g.session.game {
+        None => false,
+        Some(w0) => {
+          let refEv0 = encodeEvidenceSection(w0, hosts, ps);
+          let refW0 = encodeWorlds(w0.seed, position(w0.ship), worldTargetId(w0), hosts, ps, worldVisitedRows(w0), false);
+          let initOk = extractChangeField(g.reply, "evidence") == Some(refEv0);
+          let hostsExpanded = length(hosts) > length(knownHostRows());
+          -- 1. Check consecutive clicks + speed drags through live cached Session vs uncached references.
+          let sessRes = checkSessionSteps(g.session, refEv0, refW0, hosts, ps, 1, 0, clicks);
+          -- 2. Check idle tick (dtau=0) + time-advancing tick (dtau=0.05) + click after time advance
+          --    (exercises EvidenceMemo tick tracking & PreparedFinderCache invalidation on time change).
+          let postTimeOk = match sessRes {
+            (sN, okN) =>
+              if !okN then false
+              else {
+                let rIdle = serve(sN, emptyTickLine(clicks + 1, "0"));
+                let rStep = serve(rIdle.session, emptyTickLine(clicks + 2, "0.05"));
+                match checkTickByteIdentity(rStep.session, clickLine(clicks + 3, 0), hosts, ps) {
+                  (sA, okA) => match checkTickByteIdentity(sA, clickLine(clicks + 4, 6), hosts, ps) {
+                    (_, okB) => okA && okB
+                  }
+                }
+              }
+          };
+          -- 3. Direct encodeEvidenceCached vs encodeEvidenceSection.
+          let obsIdx = observedIndex(ps);
+          let directOk = checkDirectCacheSteps(g.session, None, hosts, ps, obsIdx, 1, 0, directClicks);
+          initOk && hostsExpanded && postTimeOk && directOk
+        }
+      }
+    }
+  }
+
+pure func runByteIdentitySuite() -> bool = runByteIdentityCount(25, 8)
+
+test "W9-1: 25 consecutive IPlan clicks + speed drags at minor 20 are 100% byte-identical to uncached encodeEvidenceSection and encodeWorlds" {
+  runByteIdentitySuite()
+}
+
+-- Representative parity slice (6 clicks + idle + time advance + post-advance + 3 direct) for fast
+-- strict VM == interpreter comparison in `make strict` / `make parity` / `ci-fast`.
+export pure func finderPerfVm(n: int) -> string =
+  if reachMinor() == 20 && runByteIdentityCount(6, 3) then "finder-perf-ok" else "finder-perf-BAD"
+
+-- Full 25-click byte-identity theorem on strict VM.
+export pure func finderPerfFull25(n: int) -> string =
+  if reachMinor() == 20 && runByteIdentitySuite() then "finder-perf-25-ok" else "finder-perf-25-BAD"
+
+-- ------------------------------------------------------------ Zero-lag wall-clock benchmark entrypoints
+pure func runBenchClicks(s: Session, tickNum: int, step: int, total: int, accBytes: int) -> (Session, int) =
+  if step >= total then (s, accBytes)
+  else {
+    let served = serve(s, clickLine(tickNum, step));
+    runBenchClicks(served.session, tickNum + 1, step + 1, total, accBytes + slen(served.reply))
+  }
+
+-- Runs GHello + GNewGame once (cold setup), emits "start", then executes `clicks` consecutive
+-- IPlan clicks + speed drags on the strict VM and emits "done <clicks> <totalBytes>".
+export func finderPerfBench(clicks: int) -> () ! {IO} =
+  match perfReachFixture() {
+    None => println("FAIL no reach fixture"),
+    Some(reg) => {
+      let s0 = (serve(newSessionWithReach(reg, []), hello20Line())).session;
+      let g = serve(s0, newGameLine());
+      println("start");
+      flush(());
+      match runBenchClicks(g.session, 1, 0, clicks, 0) {
+        (_, totalBytes) => {
+          println(concat(["done ", intToStr(clicks), " ", intToStr(totalBytes)]));
+          flush(())
+        }
+      }
+    }
+  }
+
+pure func collectWorlds(s: Session, tickNum: int, step: int, total: int, acc: [World]) -> [World] =
+  if step >= total then acc
+  else {
+    let served = serve(s, clickLine(tickNum, step));
+    match served.session.game {
+      Some(w) => collectWorlds(served.session, tickNum + 1, step + 1, total, acc ++ [w]),
+      None => acc
+    }
+  }
+
+pure func runEvidenceOnly(cacheOpt: Option[PreparedFinderCache], ws: [World], hosts: [CatalogueRow], obsIdx: Map[string, [ObservedPlanet]], accBytes: int) -> int =
+  match ws {
+    [] => accBytes,
+    w :: rest => match encodeEvidenceCached(cacheOpt, w, hosts, obsIdx) {
+      (nextCache, evStr) => runEvidenceOnly(Some(nextCache), rest, hosts, obsIdx, accBytes + slen(evStr))
+    }
+  }
+
+-- Measures pure encodeEvidenceCached latency across `clicks` planned Worlds (isolating finder
+-- encoding from core.tick / ISM route profiling).
+export func finderEvidenceBench(clicks: int) -> () ! {IO} =
+  match perfReachFixture() {
+    None => println("FAIL no reach fixture"),
+    Some(reg) => {
+      let ps = measuredWorldPlanets();
+      let hosts = reachMeasuredHosts(reg, knownHostRows(), ps);
+      let obsIdx = observedIndex(ps);
+      let s0 = (serve(newSessionWithReach(reg, []), hello20Line())).session;
+      let g = serve(s0, newGameLine());
+      let ws = collectWorlds(g.session, 1, 0, clicks, []);
+      let warm = match g.session.game {
+        Some(w0) => match encodeEvidenceCached(None, w0, hosts, obsIdx) { (fc, _) => Some(fc) },
+        None => None
+      };
+      println("start");
+      flush(());
+      let totalBytes = runEvidenceOnly(warm, ws, hosts, obsIdx, 0);
+      println(concat(["done ", intToStr(clicks), " ", intToStr(totalBytes)]));
+      flush(())
+    }
+  }

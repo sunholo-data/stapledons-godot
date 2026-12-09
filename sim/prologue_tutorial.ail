@@ -1,0 +1,397 @@
+module stapledons/sim/prologue_tutorial
+
+-- Wave 9 Slice 3 (W9-3): Canonical Ergosphere Emergence Intro, Diegetic Spire-Guided
+-- Onboarding, and Persistent Voyage Directive Compass.
+-- Pure: no effects, passes --strict-bytecode, VM == interpreter bit-identical.
+-- Enforces D-67 (in-world voice) and D-68 (loop & selection firewall) strictly.
+
+import std/string (toLower, contains)
+import std/math (intToFloat)
+import std/json (jo, kv, js, jnum, jb, encode)
+
+-- ------------------------------------------------------------ Core Types
+
+export type PrologueStage =
+  Stage1ErgosphereEmergence
+  | Stage2EarthHailComms
+  | Stage3MeetCrewAndTown
+  | Stage4BowSkySurvey
+  | Stage5FirstCourseCommit
+  | Stage6CampaignCompass
+  deriving (Eq)
+
+export type PrologueState = {
+  stage: PrologueStage,
+  skipped: bool,
+  inTransit: bool,
+  justArrived: bool,
+  hasUnfabricatedBlueprint: bool,
+  crewOrTownVisited: bool,
+  surveyRun: bool,
+  crossingsCompleted: int
+}
+
+export type PrologueView = {
+  stageId: string,
+  stageNumber: int,
+  prologueTotalSteps: int,
+  isPrologueActive: bool,
+  spireState: string,
+  resonanceBand: string,
+  speaker: string,
+  title: string,
+  directive: string,
+  directiveShort: string,
+  body: string,
+  situationNote: string,
+  targetStation: string,
+  targetActionLabel: string,
+  targetHotkey: string,
+  secondarySpeaker: string,
+  secondaryQuote: string,
+  canSkip: bool,
+  canAcknowledge: bool,
+  ackLabel: string
+}
+
+-- ------------------------------------------------------------ Constructors & Naming
+
+export pure func initialPrologueState(directBridge: bool) -> PrologueState = {
+  stage: if directBridge then Stage6CampaignCompass else Stage1ErgosphereEmergence,
+  skipped: directBridge,
+  inTransit: false,
+  justArrived: false,
+  hasUnfabricatedBlueprint: false,
+  crewOrTownVisited: false,
+  surveyRun: false,
+  crossingsCompleted: 0
+}
+
+export pure func stageName(s: PrologueStage) -> string =
+  match s {
+    Stage1ErgosphereEmergence => "stage1_ergosphere_emergence",
+    Stage2EarthHailComms => "stage2_earth_hail_comms",
+    Stage3MeetCrewAndTown => "stage3_meet_crew_and_town",
+    Stage4BowSkySurvey => "stage4_bow_sky_survey",
+    Stage5FirstCourseCommit => "stage5_first_course_commit",
+    Stage6CampaignCompass => "stage6_campaign_compass"
+  }
+
+export pure func stageNumber(s: PrologueStage) -> int =
+  match s {
+    Stage1ErgosphereEmergence => 1,
+    Stage2EarthHailComms => 2,
+    Stage3MeetCrewAndTown => 3,
+    Stage4BowSkySurvey => 4,
+    Stage5FirstCourseCommit => 5,
+    Stage6CampaignCompass => 6
+  }
+
+-- ------------------------------------------------------------ State Machine
+
+export pure func advancePrologue(eventTag: string, state: PrologueState) -> PrologueState {
+  let tag = toLower(eventTag);
+  if tag == "skip_intro" || tag == "skip_prologue" then
+    { state | stage: Stage6CampaignCompass, skipped: true }
+  else if tag == "journey_committed" then
+    { state | stage: Stage6CampaignCompass, inTransit: true, justArrived: false }
+  else if tag == "journey_arrived" then
+    {
+      state |
+      stage: Stage6CampaignCompass,
+      inTransit: false,
+      justArrived: true,
+      crossingsCompleted: state.crossingsCompleted + 1
+    }
+  else if tag == "open_contact" || tag == "contact_opened" then
+    { state | justArrived: false }
+  else if tag == "blueprint_discovered" then
+    { state | hasUnfabricatedBlueprint: true }
+  else if tag == "blueprint_fabricated" then
+    { state | hasUnfabricatedBlueprint: false }
+  else if tag == "ack_emergence" || tag == "open_archive" || tag == "archive_opened" then
+    match state.stage {
+      Stage1ErgosphereEmergence => { state | stage: Stage2EarthHailComms },
+      _ => state
+    }
+  else if tag == "open_comms" || tag == "comms_opened" || tag == "earth_hail_answered" then
+    match state.stage {
+      Stage1ErgosphereEmergence => { state | stage: Stage3MeetCrewAndTown },
+      Stage2EarthHailComms => { state | stage: Stage3MeetCrewAndTown },
+      _ => state
+    }
+  else if tag == "open_crew" || tag == "crew_opened" || tag == "open_town" || tag == "town_opened" || tag == "town_curriculum_set" || tag == "deck_commons" then
+    match state.stage {
+      Stage3MeetCrewAndTown => { state | stage: Stage4BowSkySurvey, crewOrTownVisited: true },
+      _ => { state | crewOrTownVisited: true }
+    }
+  else if tag == "open_telescope" || tag == "telescope_opened" || tag == "sky_survey_dwell" || tag == "examine_on_star_chart" then
+    match state.stage {
+      Stage4BowSkySurvey => { state | stage: Stage5FirstCourseCommit, surveyRun: true },
+      _ => { state | surveyRun: true }
+    }
+  else if tag == "open_navigation" || tag == "navigation_opened" then
+    match state.stage {
+      Stage4BowSkySurvey => { state | stage: Stage5FirstCourseCommit },
+      _ => state
+    }
+  else
+    state
+}
+
+-- ------------------------------------------------------------ In-World Projection
+
+pure func compassView(state: PrologueState) -> PrologueView =
+  if state.inTransit then {
+    stageId: stageName(Stage6CampaignCompass),
+    stageNumber: 6,
+    prologueTotalSteps: 5,
+    isPrologueActive: false,
+    spireState: "listening",
+    resonanceBand: "calm",
+    speaker: "Bridge Watch · Spire Compass",
+    title: "Crossing Under Way",
+    directive: "Crossing under way · Monitor Earth feed [2], crew holds [C], or Commons town [G]",
+    directiveShort: "Crossing under way · Comms [2] · Crew [C] · Town [G]",
+    body: "The Higgs bubble is sealed on its relativistic trajectory. Watch Earth's optical beam on Comms [2], answer crew holds on Crew [C], or guide the sealed town on Town [G].",
+    situationNote: "In transit · Only light crosses the wall",
+    targetStation: "comms",
+    targetActionLabel: "Open Comms [2] →",
+    targetHotkey: "2",
+    secondarySpeaker: "",
+    secondaryQuote: "",
+    canSkip: false,
+    canAcknowledge: false,
+    ackLabel: ""
+  }
+  else if state.justArrived then {
+    stageId: stageName(Stage6CampaignCompass),
+    stageNumber: 6,
+    prologueTotalSteps: 5,
+    isPrologueActive: false,
+    spireState: "answering",
+    resonanceBand: "attentive",
+    speaker: "Orbital Arrival · Spire Compass",
+    title: "Orbital Stand-Off Reached",
+    directive: "Arrived in orbit · Open Contact [X] to study biosphere, decode Lincos primers, or transmit findings to Sol",
+    directiveShort: "Arrived in orbit · Open Contact [X]",
+    body: "Braking burn complete. Open Contact [X] to examine live orbital spectra, decode Lincos primers, compose a light-only reply, or beam findings back toward Sol.",
+    situationNote: "Orbital arrival · Contact [X] open",
+    targetStation: "contact",
+    targetActionLabel: "Open Contact [X] →",
+    targetHotkey: "X",
+    secondarySpeaker: "",
+    secondaryQuote: "",
+    canSkip: false,
+    canAcknowledge: false,
+    ackLabel: ""
+  }
+  else if state.hasUnfabricatedBlueprint then {
+    stageId: stageName(Stage6CampaignCompass),
+    stageNumber: 6,
+    prologueTotalSteps: 5,
+    isPrologueActive: false,
+    spireState: "answering",
+    resonanceBand: "attentive",
+    speaker: "Commons Workshop · Spire Compass",
+    title: "Schematic Ready for Fabrication",
+    directive: "New schematic in registry · Open Town [G] Fabrication Bay to upgrade ship instruments",
+    directiveShort: "New schematic ready · Open Town [G]",
+    body: "A newly decoded schematic waits in the Blueprint Registry. Open Town [G] Fabrication Bay to build the upgrade from internal ship mass and expand bridge capabilities.",
+    situationNote: "Schematic waiting · Town [G] Fabrication Bay",
+    targetStation: "town",
+    targetActionLabel: "Open Town [G] →",
+    targetHotkey: "G",
+    secondarySpeaker: "",
+    secondaryQuote: "",
+    canSkip: false,
+    canAcknowledge: false,
+    ackLabel: ""
+  }
+  else {
+    stageId: stageName(Stage6CampaignCompass),
+    stageNumber: 6,
+    prologueTotalSteps: 5,
+    isPrologueActive: false,
+    spireState: "listening",
+    resonanceBand: "calm",
+    speaker: "Bridge Watch · Spire Compass",
+    title: "Ready at Orbital Stand-Off",
+    directive: "Ready at orbital stand-off · Sweep sky in Telescope [T] or plot next crossing in Navigation [M]",
+    directiveShort: "Ready at stand-off · Telescope [T] or Navigation [M]",
+    body: "The ship holds station in flat space. Sweep the sky beyond orbit in Telescope [T] for fresh leads, or plot your next relativistic crossing in Navigation [M].",
+    situationNote: "At rest · Telescope [T] · Navigation [M]",
+    targetStation: "telescope",
+    targetActionLabel: "Open Telescope [T] →",
+    targetHotkey: "T",
+    secondarySpeaker: "",
+    secondaryQuote: "",
+    canSkip: false,
+    canAcknowledge: false,
+    ackLabel: ""
+  }
+
+export pure func projectPrologueView(state: PrologueState) -> PrologueView =
+  match state.stage {
+    Stage1ErgosphereEmergence => {
+      stageId: stageName(Stage1ErgosphereEmergence),
+      stageNumber: 1,
+      prologueTotalSteps: 5,
+      isPrologueActive: true,
+      spireState: "the_spire",
+      resonanceBand: "echo",
+      speaker: "The Archive · Spire Core",
+      title: "Ergosphere Emergence",
+      directive: "Directive 1/5 · Acknowledge emergence or consult Archive [Y] to coast back to Earth",
+      directiveShort: "Directive 1/5 · Stabilize Spire or open Archive [Y]",
+      body: "Basalt hum rising through the deck. Four years ago this Higgs bubble ship departed Earth on the maiden Alpha Centauri mission—and just emerged violently from the ergosphere of a dark, spinning ten-solar-mass black hole four light-years astern, moving toward Sol at twelve kilometres per second. Crew memories of the crossing are blank; my temporal calibration has failed. Hold attitude on the Spire and coast back to Earth orbit.",
+      situationNote: "Only light crosses the wall · Emergence astrometry recorded",
+      targetStation: "archive",
+      targetActionLabel: "Open Archive [Y] →",
+      targetHotkey: "Y",
+      secondarySpeaker: "Spire Core Telemetry",
+      secondaryQuote: "\"Temporal calibration failure. Dark 10 M_sun intruder logged 4 ly astern, closing on Sol at 12 km/s.\"",
+      canSkip: true,
+      canAcknowledge: true,
+      ackLabel: "Stabilize Attitude & Coast to Earth →"
+    },
+    Stage2EarthHailComms => {
+      stageId: stageName(Stage2EarthHailComms),
+      stageNumber: 2,
+      prologueTotalSteps: 5,
+      isPrologueActive: true,
+      spireState: "unsure",
+      resonanceBand: "attentive",
+      speaker: "Earth Control · Sol Optical Link",
+      title: "Earth's Hail in Orbit",
+      directive: "Directive 2/5 · Answer Earth's hail on Comms [2]",
+      directiveShort: "Directive 2/5 · Answer Earth on Comms [2]",
+      body: "Back in Earth orbit. Transmit our emergence astrometry on Comms [2] so terrestrial arrays can verify the intruder's microlensing parallax and confirm the tidal kick horizon: you have 100 subjective years aboard; Earth has 100,000 years. Staying inside Earth's Beam keeps centuries-ahead human R&D schematics streaming into our receivers as the clocks diverge.",
+      situationNote: "100 subjective years aboard · 100,000 years on Earth · Stay aligned with Earth's Beam",
+      targetStation: "comms",
+      targetActionLabel: "Open Comms [2] →",
+      targetHotkey: "2",
+      secondarySpeaker: "Earth Orbital Control",
+      secondaryQuote: "\"Welcome back. We lost contact four years ago. Did the Alpha Centauri mission succeed?\"",
+      canSkip: true,
+      canAcknowledge: false,
+      ackLabel: ""
+    },
+    Stage3MeetCrewAndTown => {
+      stageId: stageName(Stage3MeetCrewAndTown),
+      stageNumber: 3,
+      prologueTotalSteps: 5,
+      isPrologueActive: true,
+      spireState: "listening",
+      resonanceBand: "attentive",
+      speaker: "The Spire · Commons Resonance",
+      title: "Meet Your Crew & Bubble Town",
+      directive: "Directive 3/5 · Meet guild voices on Crew [C] or govern Commons Town [G] (Deck [L])",
+      directiveShort: "Directive 3/5 · Meet Crew [C] or Town [G]",
+      body: "One thousand citizens live sealed inside this 100-metre Higgs bubble—only light crosses the wall. Meet featured guild voices on Crew [C], or descend via Deck [L] and open Town [G] to set your opening Education Curriculum and inspect the Commons Garden Beds. How peacefully we govern the interior shapes every world our light reaches.",
+      situationNote: "1,000 citizens sealed inside · Education & Commons gardens guide the ship's voice",
+      targetStation: "town",
+      targetActionLabel: "Open Town [G] →",
+      targetHotkey: "G",
+      secondarySpeaker: "Commons Guild Voices",
+      secondaryQuote: "\"What we teach our children and tend in the garden beds decides what kind of messenger arrives across the stars.\"",
+      canSkip: true,
+      canAcknowledge: false,
+      ackLabel: ""
+    },
+    Stage4BowSkySurvey => {
+      stageId: stageName(Stage4BowSkySurvey),
+      stageNumber: 4,
+      prologueTotalSteps: 5,
+      isPrologueActive: true,
+      spireState: "answering",
+      resonanceBand: "attentive",
+      speaker: "The Archive · Bow Survey Array",
+      title: "Bow Sky Survey Beyond Sol",
+      directive: "Directive 4/5 · Open Telescope [T], run a 1-hr or 30-day listen, and Examine on Star Chart",
+      directiveShort: "Directive 4/5 · Sweep sky in Telescope [T]",
+      body: "Before burning out of Sol, listen to the sky. Open Telescope [T] to run a 1-hr Sweep or 30-day Deep Listen beyond Earth orbit for O2 atmospheres, narrowband carriers, and mid-infrared anomalies, then click Examine on Star Chart to carry a lead straight to Navigation.",
+      situationNote: "1-hr Sweep · 30-day Deep Listen · Examine on Star Chart",
+      targetStation: "telescope",
+      targetActionLabel: "Open Telescope [T] →",
+      targetHotkey: "T",
+      secondarySpeaker: "Bow Optics Officer",
+      secondaryQuote: "\"Every distant signal left its home centuries ago; our bow array reads that old light before we spend a single drop of reaction mass.\"",
+      canSkip: true,
+      canAcknowledge: false,
+      ackLabel: ""
+    },
+    Stage5FirstCourseCommit => {
+      stageId: stageName(Stage5FirstCourseCommit),
+      stageNumber: 5,
+      prologueTotalSteps: 5,
+      isPrologueActive: true,
+      spireState: "answering",
+      resonanceBand: "calm",
+      speaker: "The Archive · Astrogation Helm",
+      title: "Plot & Commit First Crossing",
+      directive: "Directive 5/5 · Pick a star & Burn Profile in Navigation [M] and Commit your crossing",
+      directiveShort: "Directive 5/5 · Plot & Commit in Navigation [M]",
+      body: "Open Navigation [M] to inspect nearby and far-field candidate stars. Weigh Ship Years against Earth Years, check Earth's Beam coverage, pick a Burn Profile, and Commit your first interstellar crossing. Once the drive lights, the choice is final.",
+      situationNote: "Weigh Ship Years vs. Earth Years · Pick Burn Profile · Commit",
+      targetStation: "navigation",
+      targetActionLabel: "Open Navigation [M] →",
+      targetHotkey: "M",
+      secondarySpeaker: "Helm Astrometry",
+      secondaryQuote: "\"Faster burns shrink ship years while Earth ages centuries ahead—choose what you are willing to leave behind.\"",
+      canSkip: true,
+      canAcknowledge: false,
+      ackLabel: ""
+    },
+    Stage6CampaignCompass => compassView(state)
+  }
+
+export pure func encodePrologueViewJson(state: PrologueState) -> string {
+  let v = projectPrologueView(state);
+  encode(jo([
+    kv("stage_id", js(v.stageId)),
+    kv("stage_number", jnum(intToFloat(v.stageNumber))),
+    kv("prologue_total_steps", jnum(intToFloat(v.prologueTotalSteps))),
+    kv("is_prologue_active", jb(v.isPrologueActive)),
+    kv("spire_state", js(v.spireState)),
+    kv("resonance_band", js(v.resonanceBand)),
+    kv("speaker", js(v.speaker)),
+    kv("title", js(v.title)),
+    kv("directive", js(v.directive)),
+    kv("directive_short", js(v.directiveShort)),
+    kv("body", js(v.body)),
+    kv("situation_note", js(v.situationNote)),
+    kv("target_station", js(v.targetStation)),
+    kv("target_action_label", js(v.targetActionLabel)),
+    kv("target_hotkey", js(v.targetHotkey)),
+    kv("secondary_speaker", js(v.secondarySpeaker)),
+    kv("secondary_quote", js(v.secondaryQuote)),
+    kv("can_skip", jb(v.canSkip)),
+    kv("can_acknowledge", jb(v.canAcknowledge)),
+    kv("ack_label", js(v.ackLabel)),
+    kv("skipped", jb(state.skipped)),
+    kv("in_transit", jb(state.inTransit)),
+    kv("just_arrived", jb(state.justArrived)),
+    kv("has_unfabricated_blueprint", jb(state.hasUnfabricatedBlueprint)),
+    kv("crossings_completed", jnum(intToFloat(state.crossingsCompleted)))
+  ]))
+}
+
+-- ------------------------------------------------------------ D-67 / D-68 Copy Guard
+
+export pure func forbiddenPrologueWords() -> [string] = [
+  "tutorial", "game", "gameplay", "player", "simulation", "simulated", "simulator",
+  "placeholder", "multiverse", "previous run", "past run", "re-run", "rerun",
+  "new game", "begin again", "start over", "anthropic", "selection", "selected",
+  "chosen", "luck", "lucky", "loop", "reset", "pocket universe", "iteration",
+  "happened before", "deja vu", "shader", "renderer", "sandbox", "hypothetical"
+]
+
+pure func anyContains(haystack: string, needles: [string]) -> bool =
+  match needles {
+    [] => false,
+    w :: rest => contains(haystack, w) || anyContains(haystack, rest)
+  }
+
+export pure func prologueCopyClean(state: PrologueState) -> bool =
+  !anyContains(toLower(encodePrologueViewJson(state)), forbiddenPrologueWords())
