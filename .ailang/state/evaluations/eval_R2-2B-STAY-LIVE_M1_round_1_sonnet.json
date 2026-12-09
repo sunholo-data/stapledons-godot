@@ -1,0 +1,230 @@
+{
+ "sprint_id": "R2-2B-STAY-LIVE",
+ "milestone": "M1",
+ "round": 1,
+ "evaluator_model": "claude-sonnet-5-5",
+ "score": 91,
+ "verdict": "PASS",
+ "blocking_findings": [],
+ "non_blocking_findings": [
+  {
+   "id": "N1",
+   "summary": "The new replay is not a native 2.21 start: hello 2.18, new_game, then a second hello at 2.21. serve accepts a mid-session hello (rewrites s.minor, keeps the game), so it is legitimate and the golden still shows a 7-day stay, until_done=2 days, a day-1 hold stop (days 1 of 7, halted_by_hold, one crew_hold), the stay:held refusal, and earth_weeks. But at M2 the design enables workFx/work at new_game when minor >= 21; a 2.18 new_game will not do that, so M2 must re-record from a true 2.21 start or the mid-session trick will hide the missing section.",
+   "evidence": "tests/replays/stay_at_stop.ndjson lines 1-3; sim/protocol.ail:1193-1199 GHello arm; state golden record 8 = stay days 1 halted_by_hold True + crew_hold; record 9 refused stay:held"
+  },
+  {
+   "id": "N2",
+   "summary": "x86_64 state golden is a byte copy of arm64, unverified until the GitHub ubuntu make replay. Consistent with history (all 14 existing arm64/x86_64 pairs in tests/replays are byte-identical) but the stay path uses float division/accumulation, so CI is the real check. Controller should confirm the fast tier's x86_64 replay is green before relying on it.",
+   "evidence": "for-loop cmp over tests/replays: every pair 'same'"
+  },
+  {
+   "id": "N3",
+   "summary": "By reading only (not run): at minor 20 in the reach path, a line carrying a stay plus an invalid star plan now decodes the stay and may return the plan resolution error instead of bad_intent. Not reachable in any recording; all minor-20 byte-identity gates pass.",
+   "evidence": "sim/protocol.ail:1171-1180 guard sits after resolveIntentsAt; previously unknown k failed at decode"
+  },
+  {
+   "id": "N4",
+   "summary": "UNMEASURED by this judge: make slice-a-test / bridge-live checks (SESSION_MINOR is now 21 for all three Godot sessions), make crew-perf, make replay-map-index, make script-gate-lint, ailang test of the 6 minor-sweep protocol test modules. These are covered by the fast tier or the controller; the Godot side-effect of SESSION_MINOR 21 (button now acts) needs Mark's dev-build OK.",
+   "evidence": "not in commands_run"
+  },
+  {
+   "id": "N5",
+   "summary": "IThrust(0.0) next to a stay is refused as stay:mixed (blockedWhileStaying matches any IThrust), so a client that always sends a zero thrust line gets a refusal row on each stay tick. Harmless and tested, but the UI intent builder should not send thrust with a stay.",
+   "evidence": "sim/core.ail blockedWhileStaying; stay_test checkMixed expects refusals(stopped) == [(0,\"stay:mixed\")]"
+  },
+  {
+   "id": "N6",
+   "summary": "hello-pin cannot distinguish the frozen minor-20 pin from the live pin while both are 0.14.1; the wire probe covers it only in structure (m8 mutant to 0.14.2 was killed by helloPinVm). When the package pin next moves, check that minor 20 stays at the old value.",
+   "evidence": "mutation m8_frozen_minor20_pin"
+  }
+ ],
+ "commands_run": [
+  {
+   "command": "make stay-test",
+   "rc": 0,
+   "summary": "11 tests: 11 passed, 0 failed (1m34s); stay-test: stay-ok (strict VM = interpreter)"
+  },
+  {
+   "command": "make crew-work-effects-test",
+   "rc": 0,
+   "summary": "crew-work-effects-ok (strict VM = interpreter)"
+  },
+  {
+   "command": "make hello-pin",
+   "rc": 0,
+   "summary": "minors 21 and 99 negotiate the manifest pin 0.14.1; minor 20 keeps 0.14.1; minors 4-5 keep 0.9.0"
+  },
+  {
+   "command": "make strict",
+   "rc": 0,
+   "summary": "all strict entries ok incl. protocolVm, digestScripted a9a7c96e...; strict VM = interpreter"
+  },
+  {
+   "command": "make parity",
+   "rc": 0,
+   "summary": "all replay cases VM == interpreter (last: diag_thrust600 ok)"
+  },
+  {
+   "command": "make replay SESSION=tests/replays/stay_at_stop.ndjson",
+   "rc": 0,
+   "summary": "replay: 1 cases, all identical; stay_at_stop 10 lines 168590 bytes sha256 11d5adecf89ea73a"
+  },
+  {
+   "command": "make replay",
+   "rc": 0,
+   "summary": "replay: 13 cases, all identical (296.0 s wall, loaded host)"
+  },
+  {
+   "command": "make replay-compat",
+   "rc": 0,
+   "summary": "replay-compat: 4 compared, 9 skipped, nothing else moved (138.6 s) (plan baseline: 8 skipped; +1 is the new stay replay)"
+  },
+  {
+   "command": "make crew-parity",
+   "rc": 0,
+   "summary": "crew-parity: ok (6 recordings, VM == interpreter)"
+  },
+  {
+   "command": "make session-minor-guard session-minor-guard-controls similar-test",
+   "rc": 0,
+   "summary": "SESSION_MINOR (21) = WORK_MINOR; controls 29 rejected, 3 accepted; similar controls 15 rejected, 3 accepted"
+  },
+  {
+   "command": "make uid-guard",
+   "rc": 0,
+   "summary": "uid-guard: ok (536 .uid files)"
+  },
+  {
+   "command": "git diff --exit-code e4dbc874 -- tests/replays tests/fixtures tests/crew (3 new stay_at_stop files excluded)",
+   "rc": 0,
+   "summary": "empty diff: every existing golden/fixture/crew recording byte-identical; unexcluded diff = exactly the 3 new files (+31 lines)"
+  },
+  {
+   "command": "cmp tests/replays/stay_at_stop.state.arm64.ndjson ...x86_64.ndjson",
+   "rc": 0,
+   "summary": "identical; all 14 other arm64/x86_64 pairs in tests/replays are also byte-identical"
+  }
+ ],
+ "mutations": [
+  {
+   "name": "m1_plus1 (plan AC11 drill)",
+   "change": "sim/core.ail:767 intToFloat(r.daysPassed) -> intToFloat(r.daysPassed + 1)",
+   "applied_cmp": "cmp differs (diff shown in log)",
+   "red_tests": [
+    "stayWeekClocks",
+    "stayOneDayEquivalence",
+    "stayDtauCap",
+    "stayHoldDay3",
+    "stayBoundedAndIdle",
+    "stayThirtyDays",
+    "stayMixed"
+   ],
+   "restored_cmp": "cmp identical to saved copy"
+  },
+  {
+   "name": "m2_requested_span",
+   "change": "sim/core.ail:767 stayDtau uses requested span instead of r.daysPassed",
+   "applied_cmp": "cmp differs (diff shown in log)",
+   "red_tests": [
+    "stayHoldDay3"
+   ],
+   "restored_cmp": "cmp identical to saved copy"
+  },
+  {
+   "name": "m3_serve_guard",
+   "change": "delete serve()'s `s.minor < workMinor() && hasStayIntent` bad_intent line",
+   "applied_cmp": "cmp differs (diff shown in log)",
+   "red_tests": [
+    "stayLegacy"
+   ],
+   "restored_cmp": "cmp identical to saved copy"
+  },
+  {
+   "name": "m4_reach_guard",
+   "change": "tryServeReachInput guard condition -> `if false`",
+   "applied_cmp": "cmp differs (diff shown in log)",
+   "red_tests": [
+    "stayLegacy"
+   ],
+   "restored_cmp": "cmp identical to saved copy"
+  },
+  {
+   "name": "m5_held_stays_spend_days",
+   "change": "delete the `length(c.holds) > 0 -> stay:held` refusal",
+   "applied_cmp": "cmp differs (diff shown in log)",
+   "red_tests": [
+    "stayHoldDay3"
+   ],
+   "restored_cmp": "cmp identical to saved copy"
+  },
+  {
+   "name": "m6_double_count",
+   "change": "ordinary autoStep(..., input.dtau, ...) -> st.dtau (stay days counted twice by crew)",
+   "applied_cmp": "cmp differs (diff shown in log)",
+   "red_tests": [
+    "stayWeekClocks",
+    "stayOneDayEquivalence",
+    "stayDtauCap",
+    "stayHoldDay3",
+    "stayBoundedAndIdle",
+    "stayThirtyDays"
+   ],
+   "restored_cmp": "cmp identical to saved copy"
+  },
+  {
+   "name": "m7_dayrem",
+   "change": "crew_work_effects.ail stayLoop: drop the dayRem restore (c1 = step.stepped.crew)",
+   "applied_cmp": "cmp differs (diff shown in log)",
+   "red_tests": [
+    "stayOneDayEquivalence"
+   ],
+   "restored_cmp": "cmp identical to saved copy"
+  },
+  {
+   "name": "m9_dtau_cap",
+   "change": "stay:dtau bound 1.0 -> 2.0",
+   "applied_cmp": "cmp differs (diff shown in log)",
+   "red_tests": [
+    "stayDtauCap"
+   ],
+   "restored_cmp": "cmp identical to saved copy"
+  },
+  {
+   "name": "m10_moving",
+   "change": "drop `absf(phi) >= restTolerance()` from stay:moving",
+   "applied_cmp": "cmp differs (diff shown in log)",
+   "red_tests": [
+    "stayRefusals"
+   ],
+   "restored_cmp": "cmp identical to saved copy"
+  },
+  {
+   "name": "m8_frozen_minor20_pin",
+   "change": "relativityPinReach() \"0.14.1\" -> \"0.14.2\"",
+   "applied_cmp": "cmp differs (diff shown in log)",
+   "red_tests": [
+    "make hello-pin rc=2: wire probe returned hello-pin-BAD"
+   ],
+   "restored_cmp": "cmp identical to saved copy"
+  },
+  {
+   "name": "m11_gr_approach_conflict",
+   "change": "remove IGrApproach from conflictsWithStay",
+   "applied_cmp": "cmp differs (diff shown in log)",
+   "red_tests": [
+    "stayMixed"
+   ],
+   "restored_cmp": "cmp identical to saved copy"
+  }
+ ],
+ "answers": {
+  "q1": "Agree. Every existing golden, fixture and crew recording is byte-identical (empty git diff vs e4dbc874 with only the 3 new files excluded; make replay 13 cases identical VM and interpreter, replay-compat, crew-parity, parity, strict all rc 0). A stay line below 2.21 is bad_intent on both input paths (serve GInput and tryServeReachInput); mutants m3 and m4 (each guard removed) are killed by stayLegacy. applyStay returns the 'plain' pass (dtau unchanged, staying false) when no stay intent exists, so tick() is unchanged for sessions without one. Not reachable from a minor-20 session except the theoretical error-precedence nit N3.",
+  "q2": "Agree. stayDtau = input.dtau + daysPassed/365.25 (daysPassed, not requested; m2 requested-span mutant killed by stayHoldDay3; +1 mutant killed by 7 tests). Crew's ordinary autoStep still receives input.dtau, not the stay-augmented dtau (m6 double-count mutant killed by 6 tests). A hold stops the stay on that day (days 3 of 7 in stayHoldDay3; days 1 in the golden) and a held crew is refused stay:held (m5 killed). A stay never shares a tick with commit, nonzero or zero thrust, or GR approach: applyStay refuses the stay as stay:mixed whatever the order, and applyIntent refuses IThrust/IGrApproach when staying; ICommit when a stay is accepted cannot occur. tickBase sees a rest ship (phi < restTolerance, not committed, GR inactive are all pre-checked), so the days integrate as rest. 7x1-day vs 1x7-day equality is asserted on crew.turn, dayRem, encoded crew view and RNG exactly and tau/t within 1e-9 with a near-full dayRem control; the dayRem-restore mutant (m7) is killed by stayOneDayEquivalence, so the assertion is non-vacuous.",
+  "q3": "Agree with a caveat. A second hello is handled by serve (GHello arm re-sets s.minor and keeps the game), so it is legitimate. The golden shows every behaviour the design asked of the stay part (week, until_done, hold stop, refused held stay, earth_weeks). Caveat N1: it is not a native 2.21 new_game, which matters for M2's work section.",
+  "q4": "Agree, honest and consistent: the commit message says it is a copy to be verified by CI; all 14 existing arm64/x86_64 pairs are byte-identical; the replay harness compares the golden for the host arch only, so the x86_64 file is exercised by the ubuntu fast tier. Controller should see that job green (N2).",
+  "q5": "Agree. G1 (hold stops stay, held stay refused, stayHoldDay3; m5 and m2 killed), G2 (200 idle weeks bounded, no increase, until_done cap 30 and the 1.0 dtau cap in stayThirtyDays/stayDtauCap/crew_work_effects_test; m9 killed) and G3 (idle stays never raise a readout, 200-week idleWeeks in crew_work_effects_test plus stay:idle) are present and non-vacuous. I did not mutation-test the G3 bound in crew_work_effects_test itself. The G1/G2 drain portion (AC14, G5) is R2-2c and correctly absent.",
+  "q6": "Agree. Diff touches sim/core.ail, sim/protocol.ail, sim/crew_work_effects.ail (stayLoop dayRem), tests, mk targets, bridge/sim_bridge.gd minor constants, CHANGELOG and one crew-work.md row. No workFx, work section, GR heat, stay:correcting or correction-day code (M2/M3 not slipped in). No ui/ edits at all (ui/galaxy_map.gd untouched). The only Godot change is the SESSION_MINOR/WORK_MINOR constants and test label text.",
+  "q7": "Merge conditions: (a) confirm the GitHub fast tier is green, in particular ubuntu x86_64 make replay for stay_at_stop (N2); (b) SESSION_MINOR is now 21 for the map, ship and loading-jump sessions, so Mark's dev-build OK matters and slice-a-test/bridge checks were not run by me (N4); (c) M2 must re-record the stay replay from a true 2.21 new_game (N1); (d) crew-perf has a known red baseline unrelated to this change per the plan."
+ },
+ "judge_notes": "All 11 mutants killed by a named test or gate; each restored by copy and proven with cmp. An earlier mutation run of mine mis-restored files (my script cd persisted into sim/); I discarded it, restored from git show HEAD, and reran every drill cleanly; git status was clean before the JSON was written."
+}

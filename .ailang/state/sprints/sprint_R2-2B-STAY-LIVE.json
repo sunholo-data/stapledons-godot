@@ -1,6 +1,6 @@
 {
   "id": "R2-2B-STAY-LIVE",
-  "status": "planned",
+  "status": "M1 done (iteration 158, PR #532); M2 next",
   "notes": "Queue R2-2b iteration 158, approved M1 and M2. M1 is split into M1a and M1b for execution. Generated state replies are excluded from LOC. Controller runs workflow gates and owns git writes. Mark owns AC13.",
   "design_doc": "design_docs/planned/r2/r2-2b-crew-work-live-sim.md",
   "sprint_plan": "design_docs/planned/r2/r2-2b-crew-work-live-sim-sprint.md",
@@ -285,11 +285,17 @@
         "loc": 390
       },
       "status": "planned",
-      "passes": null,
+      "passes": true,
       "started": null,
       "completed": null,
       "notes": "Test-first cases and mutations are specified in the plan. AC16 is the stay half only. Record new state bytes on native arm64 and x86_64 with make replay-record LOG=tests/replays/stay_at_stop.ndjson. The controller owns git writes and staging the Reach Registry for slice-a-test.",
-      "controller_evidence": null
+      "controller_evidence": null,
+      "evaluation": ".ailang/state/evaluations/eval_R2-2B-STAY-LIVE_M1_round_1_sonnet.json (Sonnet 91 PASS, 0 blocking)",
+      "commits": [
+        "d88638c6",
+        "a6462618",
+        "c3020afc"
+      ]
     },
     {
       "id": "M2",
