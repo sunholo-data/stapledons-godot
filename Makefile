@@ -63,6 +63,7 @@ include mk/playable-voyage.mk
 include mk/inner-outer-ui.mk
 include mk/content.mk
 include mk/strategy-playtest.mk
+include mk/nav-telescope-ux.mk
 
 import:            ## register class_name scripts (needed once after clone)
 	$(GODOT) --headless --path . --import
