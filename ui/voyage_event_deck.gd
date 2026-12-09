@@ -1,0 +1,1498 @@
+class_name VoyageEventDeck
+extends Control
+## Wave 9 Slice 5 (W9-5): Crusader Kings / Civ-Style General Events, Discovery Announcements,
+## Living Crew-Reaction Card & Validated AI-Growable Event Library.
+##
+## Styled 100% via StapledonTheme type variations (zero StyleBoxFlat.new(), zero color overrides).
+## Two non-intrusive visual surfaces leaving the 3D Bridge / Commons viewport open around them:
+##   1. Console Dispatch Ticker (HUDPanel docked compactly on the lower-left above StrategyDock)
+##      with live unread badge, Ship Dispatch Library count, and clickable recent dispatches.
+##   2. Event & Discovery Card (HUDCard centered upper-middle, ~560 px wide) with prominent
+##      discovery badges, concise 2-sentence narrative, 2..3 living crew portrait reactions,
+##      and 2..3 D-21 informed choice buttons with visible stakesTag subtitles.
+
+signal choice_selected(event_id: String, choice_id: String, follow_up_action: String)
+signal pause_requested(want_pause: bool)
+signal event_opened(event_id: String)
+signal library_updated(library_count: int)
+
+const SHIPPED_LIBRARY_PATH := "res://data/ai/event_library.json"
+const DEFAULT_USER_LIBRARY_DIR := "user://event_library"
+const CUSTOM_LIBRARY_FILENAME := "custom_events.json"
+const LIBRARY_SCHEMA := "voyage_event_library/1"
+const MAX_DELTA := 0.15
+const MAX_TICKER_ROWS := 3
+const MAX_EVENT_LOG := 32
+const CARD_WIDTH := 560.0
+const TICKER_WIDTH := 360.0
+
+## Canonical featured voices matching sim/town_governance.ail (all 8 ship citizens).
+const CANONICAL_VOICES := [
+	{"id": "voice_marta_okonkwo", "name": "Marta Okonkwo", "guild": "gardeners", "guild_label": "Gardeners", "generation": "founders", "portrait_role": "medic", "alive": true},
+	{"id": "voice_tomas_lindholm", "name": "Tomas Lindholm", "guild": "engineers", "guild_label": "Engineers", "generation": "founders", "portrait_role": "engineer", "alive": true},
+	{"id": "voice_saira_qadri", "name": "Saira Qadri", "guild": "linguists", "guild_label": "Linguists", "generation": "founders", "portrait_role": "analyst", "alive": true},
+	{"id": "voice_kenji_takahashi", "name": "Kenji Takahashi", "guild": "navigators", "guild_label": "Navigators", "generation": "founders", "portrait_role": "pilot", "alive": true},
+	{"id": "voice_ines_carvalho", "name": "Ines Carvalho", "guild": "gardeners", "guild_label": "Gardeners", "generation": "ship_born", "portrait_role": "counselor", "alive": true},
+	{"id": "voice_darius_mensah", "name": "Darius Mensah", "guild": "engineers", "guild_label": "Engineers", "generation": "ship_born", "portrait_role": "engineer", "alive": true},
+	{"id": "voice_nadia_voronova", "name": "Nadia Voronova", "guild": "linguists", "guild_label": "Linguists", "generation": "ship_native", "portrait_role": "analyst", "alive": true},
+	{"id": "voice_arjun_nair", "name": "Arjun Nair", "guild": "navigators", "guild_label": "Navigators", "generation": "ship_native", "portrait_role": "pilot", "alive": true},
+]
+
+const VALID_CATEGORIES := ["commons_town", "crew_factions", "cosmic_transit", "spire_archive", "civic", "crew", "cosmic", "spire"]
+const VALID_REACTION_GUILDS := [
+	"science", "ecology", "navigation", "archive", "civic", "engineering",
+	"gardeners", "engineers", "linguists", "navigators",
+]
+const BEAT_MIN_SPACING := {
+	"quiet": 2.2,
+	"rising": 1.4,
+	"crisis": 0.9,
+	"resolution": 1.8,
+}
+
+## D-67 / D-68 word firewall (checked case-insensitively on all ingested library events).
+const VOICE_FIREWALL_PATTERN := "(?i)(\\b(tutorial|game|games|gameplay|player|simulation|simulated|simulator|simulate|placeholder|multiverse|anthropic|selection|selected|chosen|luck|lucky|loop|loops|looping|reset|resets|resetting|previous\\s+run|previous\\s+voyage|past\\s+runs|re-?run|new\\s+game|start\\s+over|begin\\s+again|pocket\\s+universe|d[eé]j[aà]\\s+vu|orchestrator|director|shader|renderer)\\b)"
+
+var user_library_dir: String = DEFAULT_USER_LIBRARY_DIR
+var shipped_library_path: String = SHIPPED_LIBRARY_PATH
+var rng_seed: int = 2026
+
+var _library_events: Array[Dictionary] = []
+var _library_by_id: Dictionary = {}
+var _event_log: Array[Dictionary] = []
+var _read_ids: Dictionary = {}
+var _fired_milestones: Dictionary = {}
+var _cooldowns: Dictionary = {}
+var _recent_template_ids: Array[String] = []
+var _active_event: Dictionary = {}
+var _next_seq: int = 1
+var _pacing_ship_year: float = 0.0
+var _last_paced_ship_year: float = -10.0
+var _rng_step: int = 0
+var _pause_claimed: bool = false
+var _portrait_cache: Dictionary = {}
+
+# UI node references
+var _ticker_panel: PanelContainer = null
+var _ticker_unread_label: Label = null
+var _ticker_library_label: Label = null
+var _ticker_rows_box: VBoxContainer = null
+var _card_anchor: CenterContainer = null
+var _card_panel: PanelContainer = null
+var _card_body: VBoxContainer = null
+
+
+func _init(p_user_library_dir: String = DEFAULT_USER_LIBRARY_DIR, p_shipped_library_path: String = SHIPPED_LIBRARY_PATH) -> void:
+	name = "VoyageEventDeck"
+	user_library_dir = p_user_library_dir
+	shipped_library_path = p_shipped_library_path
+	theme = StapledonTheme.theme()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_shell()
+	reload_event_libraries()
+
+
+# ------------------------------------------------------------------ Static Validation & Authoring Helpers
+
+static func is_in_world_clean(text: String) -> bool:
+	if text.is_empty():
+		return true
+	var re := RegEx.create_from_string(VOICE_FIREWALL_PATTERN)
+	return re.search(text) == null
+
+
+static func has_control_chars(text: String) -> bool:
+	for i in text.length():
+		var code := text.unicode_at(i)
+		if code < 32:
+			return true
+	return false
+
+
+static func is_valid_id(id_str: String) -> bool:
+	if id_str.is_empty() or id_str.length() > 64:
+		return false
+	var re := RegEx.create_from_string("^[a-z][a-z0-9_-]*$")
+	return re.search(id_str) != null
+
+
+static func is_builtin_discovery_id(id_str: String) -> bool:
+	return id_str.begins_with("disc_")
+
+
+static func canonical_category(raw: String) -> String:
+	var low := raw.strip_edges().to_lower()
+	match low:
+		"civic", "commons_town":
+			return "commons_town"
+		"crew", "crew_factions":
+			return "crew_factions"
+		"cosmic", "cosmic_transit":
+			return "cosmic_transit"
+		"spire", "spire_archive":
+			return "spire_archive"
+		_:
+			return ""
+
+
+static func map_reaction_guild(raw: String) -> String:
+	var low := raw.strip_edges().to_lower()
+	match low:
+		"ecology", "civic", "gardeners":
+			return "gardeners"
+		"engineering", "engineers":
+			return "engineers"
+		"science", "archive", "linguists":
+			return "linguists"
+		"navigation", "navigators":
+			return "navigators"
+		_:
+			return ""
+
+
+static func stance_to_emotion(stance: String) -> String:
+	var low := stance.strip_edges().to_lower()
+	match low:
+		"eager", "hopeful", "celebratory", "happy":
+			return "happy"
+		"cautious", "skeptical", "wary", "curious":
+			return "curious"
+		"alarmed", "urgent", "fearful":
+			return "fearful"
+		"angry", "defiant":
+			return "angry"
+		"somber", "reflective", "sad":
+			return "sad"
+		"grieving":
+			return "grieving"
+		_:
+			return "neutral"
+
+
+static func default_eyebrow_for(category: String) -> String:
+	match category:
+		"commons_town":
+			return "COMMONS · DISPATCH"
+		"crew_factions":
+			return "CREW · DISPATCH"
+		"cosmic_transit":
+			return "COSMIC · TRANSIT"
+		"spire_archive":
+			return "SPIRE · ARCHIVE"
+		_:
+			return "DISCOVERY · LOG"
+
+
+static func default_badge_for(category: String) -> String:
+	match category:
+		"commons_town", "crew_factions":
+			return "society"
+		"cosmic_transit":
+			return "cosmic"
+		"spire_archive":
+			return "spire"
+		_:
+			return "milestone"
+
+
+static func deterministic_hash(text: String) -> String:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(text.to_utf8_buffer())
+	return ctx.finish().hex_encode()
+
+
+static func build_author_prompt(category: String, ship_context: String = "") -> String:
+	var cat := category.strip_edges()
+	if cat.is_empty():
+		cat = "commons_town"
+	var ctx_note := ship_context.strip_edges()
+	if ctx_note.is_empty():
+		ctx_note = "mid-crossing aboard the relativistic Commons vessel"
+	return (
+		"Author one shipboard dispatch JSON object matching schema %s for category '%s'. " % [LIBRARY_SCHEMA, cat]
+		+ "Current vessel context: %s. " % ctx_note
+		+ "Include keys id, category, origin ('ai'), model, prompt_version ('v1'), eyebrow, title, "
+		+ "summary (two concise sentences), ticker_line, badge_kind, is_modal, reactions (two or three distinct guilds "
+		+ "from science/ecology/navigation/archive/civic/engineering with stance and line), and choices (two or three "
+		+ "objects with id, label, stakes_tag, mood_delta in -0.15..0.15, trust_delta in -0.15..0.15, follow_up). "
+		+ "Write strictly in-world with words rather than numerals in prose and never break the fourth wall."
+	)
+
+
+## Strict validator mirroring sim/voyage_events.ail decodeAndValidateLibraryEvent.
+## Returns {"ok": bool, "error": String, "event": Dictionary}.
+static func validate_library_event_dict(raw: Dictionary) -> Dictionary:
+	if raw.is_empty():
+		return {"ok": false, "error": "empty event object", "event": {}}
+	var ev_id := str(raw.get("id", "")).strip_edges()
+	if not is_valid_id(ev_id):
+		return {"ok": false, "error": "missing or invalid event id", "event": {}}
+	if is_builtin_discovery_id(ev_id):
+		return {"ok": false, "error": "event id collides with canonical discovery id", "event": {}}
+	var cat := canonical_category(str(raw.get("category", "")))
+	if cat.is_empty():
+		return {"ok": false, "error": "invalid category", "event": {}}
+	var origin := str(raw.get("origin", "ai")).strip_edges().to_lower()
+	if origin != "authored" and origin != "ai":
+		return {"ok": false, "error": "origin must be authored or ai", "event": {}}
+	var title := str(raw.get("title", "")).strip_edges()
+	var summary := str(raw.get("summary", "")).strip_edges()
+	var eyebrow := str(raw.get("eyebrow", "")).strip_edges()
+	var ticker_line := str(raw.get("ticker_line", "")).strip_edges()
+	var badge_kind := str(raw.get("badge_kind", "")).strip_edges()
+	var model := str(raw.get("model", "")).strip_edges()
+	var prompt_version := str(raw.get("prompt_version", "v1")).strip_edges()
+	var sha := str(raw.get("sha256", "")).strip_edges()
+	if title.is_empty() or summary.is_empty():
+		return {"ok": false, "error": "missing title or summary", "event": {}}
+	for field_str: String in [ev_id, title, summary, eyebrow, ticker_line, model, prompt_version]:
+		if has_control_chars(field_str):
+			return {"ok": false, "error": "event text contains control characters", "event": {}}
+	for prose: String in [title, summary, eyebrow, ticker_line]:
+		if not is_in_world_clean(prose):
+			return {"ok": false, "error": "failed D-67/D-68 in-world voice check", "event": {}}
+		if origin == "ai" and not SpireResonanceCue.is_in_world_clean(prose):
+			return {"ok": false, "error": "AI event prose violated strict D-21/D-67 firewall", "event": {}}
+
+	var raw_reactions: Variant = raw.get("reactions", null)
+	if not (raw_reactions is Array) or (raw_reactions as Array).size() < 2:
+		return {"ok": false, "error": "event requires at least 2 crew reactions", "event": {}}
+	var clean_reactions: Array[Dictionary] = []
+	var seen_guild_tags: Dictionary = {}
+	for r_var in (raw_reactions as Array):
+		if not (r_var is Dictionary):
+			return {"ok": false, "error": "reaction entry must be an object", "event": {}}
+		var r: Dictionary = r_var
+		var raw_guild := str(r.get("guild", "")).strip_edges().to_lower()
+		var mapped_guild := map_reaction_guild(raw_guild)
+		var stance := str(r.get("stance", r.get("emotion", "neutral"))).strip_edges()
+		var line := str(r.get("line", "")).strip_edges()
+		if raw_guild.is_empty() or mapped_guild.is_empty() or not (raw_guild in VALID_REACTION_GUILDS):
+			return {"ok": false, "error": "reaction has missing or invalid guild", "event": {}}
+		if line.is_empty():
+			return {"ok": false, "error": "reaction has empty line", "event": {}}
+		if has_control_chars(raw_guild) or has_control_chars(stance) or has_control_chars(line):
+			return {"ok": false, "error": "reaction contains control characters", "event": {}}
+		if not is_in_world_clean(line) or not is_in_world_clean(stance):
+			return {"ok": false, "error": "reaction failed D-67/D-68 voice check", "event": {}}
+		if origin == "ai" and not SpireResonanceCue.is_in_world_clean(line):
+			return {"ok": false, "error": "AI reaction violated strict D-21/D-67 firewall", "event": {}}
+		seen_guild_tags[raw_guild] = true
+		clean_reactions.append({
+			"guild": raw_guild,
+			"mapped_guild": mapped_guild,
+			"stance": stance,
+			"emotion": stance_to_emotion(stance),
+			"line": line,
+		})
+	if seen_guild_tags.size() < 2:
+		return {"ok": false, "error": "event requires reactions from at least 2 distinct guilds", "event": {}}
+
+	var raw_choices: Variant = raw.get("choices", null)
+	if not (raw_choices is Array):
+		return {"ok": false, "error": "event requires choices array", "event": {}}
+	var c_arr: Array = raw_choices
+	if c_arr.size() < 2 or c_arr.size() > 3:
+		return {"ok": false, "error": "event requires 2..3 choices", "event": {}}
+	var clean_choices: Array[Dictionary] = []
+	var seen_choice_ids: Dictionary = {}
+	for c_var in c_arr:
+		if not (c_var is Dictionary):
+			return {"ok": false, "error": "choice entry must be an object", "event": {}}
+		var c: Dictionary = c_var
+		var cid := str(c.get("id", "")).strip_edges()
+		var label := str(c.get("label", "")).strip_edges()
+		var stakes := str(c.get("stakes_tag", "")).strip_edges()
+		var follow_up := str(c.get("follow_up", c.get("follow_up_action", ""))).strip_edges()
+		var resource_note := str(c.get("resource_note", stakes)).strip_edges()
+		if not is_valid_id(cid):
+			return {"ok": false, "error": "choice has missing or invalid id", "event": {}}
+		if seen_choice_ids.has(cid):
+			return {"ok": false, "error": "duplicate choice id", "event": {}}
+		if label.is_empty():
+			return {"ok": false, "error": "choice has empty label", "event": {}}
+		if stakes.is_empty():
+			return {"ok": false, "error": "choice missing required D-21 stakes_tag", "event": {}}
+		if has_control_chars(cid) or has_control_chars(label) or has_control_chars(stakes) or has_control_chars(follow_up):
+			return {"ok": false, "error": "choice contains control characters", "event": {}}
+		if not is_in_world_clean(label) or not is_in_world_clean(stakes):
+			return {"ok": false, "error": "choice failed D-67/D-68 voice check", "event": {}}
+		if not (c.get("mood_delta") is float or c.get("mood_delta") is int) or not (c.get("trust_delta") is float or c.get("trust_delta") is int):
+			return {"ok": false, "error": "choice missing numeric mood_delta or trust_delta", "event": {}}
+		var md := float(c.get("mood_delta", 0.0))
+		var td := float(c.get("trust_delta", 0.0))
+		if md < -MAX_DELTA - 0.00001 or md > MAX_DELTA + 0.00001:
+			return {"ok": false, "error": "choice mood_delta out of bounds [-0.15, +0.15]", "event": {}}
+		if td < -MAX_DELTA - 0.00001 or td > MAX_DELTA + 0.00001:
+			return {"ok": false, "error": "choice trust_delta out of bounds [-0.15, +0.15]", "event": {}}
+		seen_choice_ids[cid] = true
+		clean_choices.append({
+			"id": cid,
+			"label": label,
+			"stakes_tag": stakes,
+			"mood_delta": md,
+			"trust_delta": td,
+			"resource_note": resource_note,
+			"follow_up": follow_up,
+			"follow_up_action": follow_up,
+		})
+
+	if eyebrow.is_empty():
+		eyebrow = default_eyebrow_for(cat)
+	if ticker_line.is_empty():
+		ticker_line = "❖ " + title
+	if badge_kind.is_empty():
+		badge_kind = default_badge_for(cat)
+	if sha.is_empty():
+		sha = deterministic_hash("%s|%s|%s" % [ev_id, title, summary])
+
+	return {
+		"ok": true,
+		"error": "",
+		"event": {
+			"id": ev_id,
+			"template_id": ev_id,
+			"category": cat,
+			"origin": origin,
+			"model": model,
+			"prompt_version": prompt_version,
+			"sha256": sha,
+			"eyebrow": eyebrow,
+			"title": title,
+			"summary": summary,
+			"ticker_line": ticker_line,
+			"badge_kind": badge_kind,
+			"is_modal": bool(raw.get("is_modal", false)),
+			"reactions": clean_reactions,
+			"choices": clean_choices,
+		},
+	}
+
+
+# ------------------------------------------------------------------ Library Loading, Ingestion & Persistence
+
+func reload_event_libraries() -> int:
+	_library_events.clear()
+	_library_by_id.clear()
+	_load_library_file(shipped_library_path)
+	_load_user_library_dir()
+	_refresh_ticker()
+	library_updated.emit(_library_events.size())
+	return _library_events.size()
+
+
+func _load_library_file(path: String) -> int:
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return 0
+	var raw_text := FileAccess.get_file_as_string(path)
+	if raw_text.strip_edges().is_empty():
+		return 0
+	var parsed: Variant = JSON.parse_string(raw_text)
+	var list: Array = []
+	if parsed is Dictionary:
+		var d: Dictionary = parsed
+		if d.has("events") and d["events"] is Array:
+			list = d["events"]
+		elif d.has("id"):
+			list = [d]
+	elif parsed is Array:
+		list = parsed
+	var added := 0
+	for item in list:
+		if not (item is Dictionary):
+			continue
+		var res := validate_library_event_dict(item as Dictionary)
+		if bool(res["ok"]):
+			var ev: Dictionary = res["event"]
+			var ev_id: String = str(ev["id"])
+			if not _library_by_id.has(ev_id):
+				_library_by_id[ev_id] = ev
+				_library_events.append(ev)
+				added += 1
+	return added
+
+
+func _load_user_library_dir() -> int:
+	if user_library_dir.is_empty():
+		return 0
+	var dir := DirAccess.open(user_library_dir)
+	if dir == null:
+		return 0
+	var files: PackedStringArray = dir.get_files()
+	files.sort()
+	var total := 0
+	for fn: String in files:
+		if fn.ends_with(".json"):
+			total += _load_library_file(user_library_dir.path_join(fn))
+	return total
+
+
+## Validates, merges, and optionally persists an AI-authored event JSON object into the live library.
+func ingest_ai_event_json(raw_json: String, persist := false) -> Dictionary:
+	if raw_json.strip_edges().is_empty():
+		return {"ok": false, "event_id": "", "error": "empty JSON input", "library_count": _library_events.size()}
+	var parsed: Variant = JSON.parse_string(raw_json)
+	if not (parsed is Dictionary):
+		return {"ok": false, "event_id": "", "error": "malformed JSON object", "library_count": _library_events.size()}
+	var res := validate_library_event_dict(parsed as Dictionary)
+	if not bool(res["ok"]):
+		return {"ok": false, "event_id": "", "error": str(res["error"]), "library_count": _library_events.size()}
+	var ev: Dictionary = res["event"]
+	var ev_id: String = str(ev["id"])
+	if _library_by_id.has(ev_id):
+		return {"ok": false, "event_id": ev_id, "error": "duplicate event id already in library", "library_count": _library_events.size()}
+	_library_by_id[ev_id] = ev
+	_library_events.append(ev)
+	if persist:
+		var persist_err := _persist_custom_event(ev)
+		if not persist_err.is_empty():
+			return {"ok": false, "event_id": ev_id, "error": persist_err, "library_count": _library_events.size()}
+	_refresh_ticker()
+	library_updated.emit(_library_events.size())
+	return {"ok": true, "event_id": ev_id, "error": "", "library_count": _library_events.size()}
+
+
+func _persist_custom_event(ev: Dictionary) -> String:
+	if user_library_dir.is_empty():
+		return "user_library_dir not configured"
+	var err := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(user_library_dir))
+	if err != OK and err != ERR_ALREADY_EXISTS:
+		return "failed to create user event_library directory"
+	var custom_path := user_library_dir.path_join(CUSTOM_LIBRARY_FILENAME)
+	var existing_events: Array = []
+	if FileAccess.file_exists(custom_path):
+		var old_raw := FileAccess.get_file_as_string(custom_path)
+		var old_parsed: Variant = JSON.parse_string(old_raw)
+		if old_parsed is Dictionary and old_parsed.get("events") is Array:
+			existing_events = (old_parsed["events"] as Array).duplicate(true)
+	var found := false
+	for item in existing_events:
+		if item is Dictionary and str(item.get("id", "")) == str(ev["id"]):
+			found = true
+			break
+	if not found:
+		existing_events.append(_serializable_library_entry(ev))
+	var payload := {
+		"schema": LIBRARY_SCHEMA,
+		"generated_by": "live-ai-library",
+		"events": existing_events,
+	}
+	var fa := FileAccess.open(custom_path, FileAccess.WRITE)
+	if fa == null:
+		return "failed to open custom_events.json for writing"
+	fa.store_string(JSON.stringify(payload, "  "))
+	fa.close()
+	return ""
+
+
+static func _serializable_library_entry(ev: Dictionary) -> Dictionary:
+	var out_reactions: Array = []
+	for r in ev.get("reactions", []):
+		if r is Dictionary:
+			out_reactions.append({
+				"guild": str(r.get("guild", "ecology")),
+				"stance": str(r.get("stance", r.get("emotion", "neutral"))),
+				"line": str(r.get("line", "")),
+			})
+	var out_choices: Array = []
+	for c in ev.get("choices", []):
+		if c is Dictionary:
+			out_choices.append({
+				"id": str(c.get("id", "")),
+				"label": str(c.get("label", "")),
+				"stakes_tag": str(c.get("stakes_tag", "")),
+				"mood_delta": float(c.get("mood_delta", 0.0)),
+				"trust_delta": float(c.get("trust_delta", 0.0)),
+				"follow_up": str(c.get("follow_up", c.get("follow_up_action", ""))),
+			})
+	return {
+		"id": str(ev.get("id", "")),
+		"category": str(ev.get("category", "commons_town")),
+		"origin": str(ev.get("origin", "ai")),
+		"model": str(ev.get("model", "")),
+		"prompt_version": str(ev.get("prompt_version", "v1")),
+		"sha256": str(ev.get("sha256", "")),
+		"eyebrow": str(ev.get("eyebrow", "")),
+		"title": str(ev.get("title", "")),
+		"summary": str(ev.get("summary", "")),
+		"ticker_line": str(ev.get("ticker_line", "")),
+		"badge_kind": str(ev.get("badge_kind", "society")),
+		"is_modal": bool(ev.get("is_modal", false)),
+		"reactions": out_reactions,
+		"choices": out_choices,
+	}
+
+
+func get_library_count() -> int:
+	return _library_events.size()
+
+
+func get_library_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for ev in _library_events:
+		ids.append(str(ev.get("id", "")))
+	return ids
+
+
+func get_library_badge_text() -> String:
+	return "Ship Dispatch Library · %d archived dispatches" % _library_events.size()
+
+
+# ------------------------------------------------------------------ Living Crew Reactions & Portraits
+
+static func _living_voices_from(context: Dictionary) -> Array[Dictionary]:
+	var raw_voices: Variant = context.get("voices", null)
+	var out: Array[Dictionary] = []
+	if raw_voices is Array and not (raw_voices as Array).is_empty():
+		for v_var in (raw_voices as Array):
+			if not (v_var is Dictionary):
+				continue
+			var v: Dictionary = v_var
+			var status := str(v.get("status", "alive")).to_lower()
+			var alive_flag := bool(v.get("alive", true)) and status != "murdered" and status != "dead" and status != "dead_natural"
+			if not alive_flag:
+				continue
+			var g := map_reaction_guild(str(v.get("guild", "gardeners")))
+			if g.is_empty():
+				g = "gardeners"
+			var role := str(v.get("portrait_role", ""))
+			if role.is_empty():
+				role = _default_portrait_role(g, str(v.get("generation", "founders")))
+			out.append({
+				"id": str(v.get("id", "")),
+				"name": str(v.get("name", "Crew Member")),
+				"guild": g,
+				"guild_label": _guild_label(g),
+				"portrait_role": role,
+				"alive": true,
+			})
+		if not out.is_empty():
+			return out
+	for cv: Dictionary in CANONICAL_VOICES:
+		out.append(cv.duplicate(true))
+	return out
+
+
+static func _default_portrait_role(guild: String, generation: String) -> String:
+	match guild:
+		"gardeners":
+			return "medic" if generation == "founders" else "counselor"
+		"engineers":
+			return "engineer"
+		"linguists":
+			return "analyst"
+		"navigators":
+			return "pilot"
+		_:
+			return "medic"
+
+
+static func _guild_label(guild: String) -> String:
+	match guild:
+		"gardeners":
+			return "Gardeners"
+		"engineers":
+			return "Engineers"
+		"linguists":
+			return "Linguists"
+		"navigators":
+			return "Navigators"
+		_:
+			return "Crew"
+
+
+func _materialize_reactions(raw_reactions: Array, context: Dictionary) -> Array[Dictionary]:
+	var alive := _living_voices_from(context)
+	var used_ids: Dictionary = {}
+	var out: Array[Dictionary] = []
+	for r_var in raw_reactions:
+		if not (r_var is Dictionary):
+			continue
+		var r: Dictionary = r_var
+		if r.has("speaker_name") and r.has("portrait_role"):
+			# Already materialized (e.g. direct from sim/voyage_events.ail JSON)
+			out.append({
+				"voice_id": str(r.get("voice_id", "")),
+				"speaker_name": str(r.get("speaker_name", "Crew")),
+				"guild_label": str(r.get("guild_label", "Crew")),
+				"portrait_role": str(r.get("portrait_role", "medic")),
+				"emotion": str(r.get("emotion", "neutral")),
+				"line": str(r.get("line", "")),
+			})
+			continue
+		var want_guild := map_reaction_guild(str(r.get("mapped_guild", r.get("guild", "gardeners"))))
+		var picked: Dictionary = {}
+		for v in alive:
+			if str(v["guild"]) == want_guild and not used_ids.has(str(v["id"])):
+				picked = v
+				break
+		if picked.is_empty():
+			for v in alive:
+				if not used_ids.has(str(v["id"])):
+					picked = v
+					break
+		if picked.is_empty() and not alive.is_empty():
+			picked = alive[0]
+		if picked.is_empty():
+			continue
+		used_ids[str(picked["id"])] = true
+		out.append({
+			"voice_id": str(picked["id"]),
+			"speaker_name": str(picked["name"]),
+			"guild_label": str(picked["guild_label"]),
+			"portrait_role": str(picked["portrait_role"]),
+			"emotion": str(r.get("emotion", stance_to_emotion(str(r.get("stance", "neutral"))))),
+			"line": str(r.get("line", "")),
+		})
+	return out
+
+
+func _portrait_texture(role: String, emotion: String) -> Texture2D:
+	var key := "%s:%s" % [role, emotion]
+	if _portrait_cache.has(key):
+		return _portrait_cache[key] as Texture2D
+	var tex: Texture2D = null
+	# 1. Optional assets/crew path if present
+	var crew_asset := "res://assets/crew/%s_%s.png" % [role, emotion]
+	if FileAccess.file_exists(crew_asset):
+		tex = CaptainAvatar.make_texture(crew_asset)
+	# 2. Canonical CrewPage portrait directory (res://data/crew/portraits/<role>_<emotion>.png)
+	if tex == null:
+		tex = CrewPage.face(role, emotion)
+	# 3. Fallback NPC front sprite
+	if tex == null:
+		var npc_path := "res://assets/characters/npcs/%s_front.png" % role
+		if FileAccess.file_exists(npc_path):
+			tex = CaptainAvatar.make_texture(npc_path)
+	_portrait_cache[key] = tex
+	return tex
+
+
+# ------------------------------------------------------------------ Public Discovery & Pacing Triggers
+
+func announce_biosignature(star_id: String, star_name: String, dist_ly: float, snr: float, is_hint := false, context := {}) -> Dictionary:
+	var mkey := "%s:%s" % ["bio_hint" if is_hint else "bio", star_id]
+	if _fired_milestones.has(mkey):
+		return {}
+	_fired_milestones[mkey] = true
+	var label := star_name if not star_name.is_empty() else star_id
+	var eyebrow := "★ BIOSIGNATURE HINT" if is_hint else "★ BIOSIGNATURE DISCOVERY"
+	var title := ("★ Faint Biosignature Hint — %s" % label) if is_hint else ("★ Potential Second Genesis — %s" % label)
+	var summary := (
+		"Long-baseline spectroscopy on %s (%.1f ly) logged a tentative atmospheric disequilibrium at %.1f sigma. Additional optical integration can separate living chemistry from photochemical haze." % [label, dist_ly, snr]
+		if is_hint
+		else "The bow spectrometer resolved paired oxygen, methane, and surface red-edge bands at %s (%.1f ly, %.1f sigma). Across the decks, word is already spreading that Earth may not be the only living world." % [label, dist_ly, snr]
+	)
+	var raw_reactions := [
+		{"guild": "ecology", "stance": "hopeful", "line": "Oxygen and methane holding together at %s means a living metabolism is breathing under that sun. Our terraces will remember this watch." % label},
+		{"guild": "science", "stance": "curious", "line": "Before we celebrate a second genesis at %s, we should ask how old that biosphere is and whether anything on it ever looked up." % label},
+		{"guild": "engineering", "stance": "cautious", "line": "Hold the champagne until we clear photochemical false positives on %s. One clean Archive verification shift keeps our margins honest." % label},
+	]
+	var ev := {
+		"id": "ev_disc_%d" % _next_seq,
+		"template_id": "disc_first_biosignature",
+		"stream": "discovery",
+		"category": "discovery",
+		"eyebrow": eyebrow,
+		"title": title,
+		"summary": summary,
+		"ticker_line": "★ Bio candidate logged · %s (%.1f ly)" % [label, dist_ly],
+		"badge_kind": "biosignature",
+		"is_modal": true,
+		"ship_year": _pacing_ship_year,
+		"star_id": star_id,
+		"origin": "authored",
+		"model": "authored-canon",
+		"reactions": _materialize_reactions(raw_reactions, context),
+		"choices": [
+			{
+				"id": "announce_commons",
+				"label": "Broadcast Discovery Across Commons",
+				"stakes_tag": "+Morale · Celebrate across Commons",
+				"mood_delta": 0.12,
+				"trust_delta": 0.06,
+				"follow_up_action": "open_town",
+			},
+			{
+				"id": "verify_spectrum",
+				"label": "Verify Spectrum With Archive",
+				"stakes_tag": "Verify Spectrum · 1 Archive shift, cuts false-positive risk",
+				"mood_delta": 0.02,
+				"trust_delta": 0.08,
+				"follow_up_action": "focus_star:" + star_id,
+			},
+			{
+				"id": "plot_course",
+				"label": "Plot Course on Star Chart →",
+				"stakes_tag": "Priority Target · Opens star chart on candidate",
+				"mood_delta": 0.06,
+				"trust_delta": 0.04,
+				"follow_up_action": "focus_star:" + star_id,
+			},
+		],
+	}
+	_next_seq += 1
+	return push_event_dict(ev)
+
+
+func announce_technosignature(star_id: String, star_name: String, dist_ly: float, channel: String, snr: float, context := {}) -> Dictionary:
+	var ch := channel if not channel.is_empty() else "narrowband"
+	var mkey := "tech:%s:%s" % [star_id, ch]
+	if _fired_milestones.has(mkey):
+		return {}
+	_fired_milestones[mkey] = true
+	var label := star_name if not star_name.is_empty() else star_id
+	var raw_reactions := [
+		{"guild": "science", "stance": "curious", "line": "That carrier line from %s is too narrow to be natural plasma. Give our linguists an Archive slice to test for prime cadence." % label},
+		{"guild": "engineering", "stance": "alarmed", "line": "First we rule out sidelobe leakage on %s. Until calibration clears, every outbound transmitter lock stays shut." % label},
+		{"guild": "navigation", "stance": "wary", "line": "Remember the light-cone lag on %s: whatever lit that beacon sent it years before our bow caught the wave." % label},
+	]
+	var ev := {
+		"id": "ev_disc_%d" % _next_seq,
+		"template_id": "disc_first_technosignature",
+		"stream": "discovery",
+		"category": "discovery",
+		"eyebrow": "◈ ARTIFICIAL SIGNAL",
+		"title": "◈ Artificial Carrier in the Dark — %s" % label,
+		"summary": "Receiver arrays isolated a structured %s carrier from %s (%.1f ly) standing %.1f sigma above thermal background. No known stellar plasma sustains this narrow bandwidth." % [ch, label, dist_ly, snr],
+		"ticker_line": "◈ Artificial carrier detected · %s (%s)" % [label, ch],
+		"badge_kind": "technosignature",
+		"is_modal": true,
+		"ship_year": _pacing_ship_year,
+		"star_id": star_id,
+		"origin": "authored",
+		"model": "authored-canon",
+		"reactions": _materialize_reactions(raw_reactions, context),
+		"choices": [
+			{
+				"id": "open_contact_protocol",
+				"label": "Open Contact Console & Decode",
+				"stakes_tag": "Linguists Mobilize · Allocates decode shifts; opens Contact console",
+				"mood_delta": 0.06,
+				"trust_delta": 0.08,
+				"follow_up_action": "open_contact",
+			},
+			{
+				"id": "silent_listen_verify",
+				"label": "Enforce Radio Silence & Verify",
+				"stakes_tag": "Signal Discipline · Locks outbound relays; calms skeptical Engineers",
+				"mood_delta": -0.02,
+				"trust_delta": 0.06,
+				"follow_up_action": "focus_star:" + star_id,
+			},
+			{
+				"id": "beam_earth_alert",
+				"label": "Queue Findings for Sol Optical Beam",
+				"stakes_tag": "Inform Sol · Shares raw spectrum with Earth",
+				"mood_delta": 0.04,
+				"trust_delta": 0.04,
+				"follow_up_action": "beam_earth",
+			},
+		],
+	}
+	_next_seq += 1
+	return push_event_dict(ev)
+
+
+func announce_earth_beam_shift(in_beam: bool, earth_year: int, context := {}) -> Dictionary:
+	var mkey := "%s:%d" % ["earth_in" if in_beam else "earth_out", earth_year]
+	if _fired_milestones.has(mkey):
+		return {}
+	_fired_milestones[mkey] = true
+	var raw_reactions := [
+		{"guild": "engineering", "stance": "hopeful" if in_beam else "cautious", "line": "Sol optical carrier locked clean on the stern receiver; workshop schematics are spooling into the queue." if in_beam else "Carrier drop was geometric, not hardware wear. Our workshops remain self-reliant."},
+		{"guild": "ecology", "stance": "happy" if in_beam else "somber", "line": "Hearing coastal weather and harvest notes from Sol lifts every Founder on deck." if in_beam else "Founders are quiet along the canal tonight; a shared vigil would steady the terraces."},
+	]
+	var ev := {
+		"id": "ev_disc_%d" % _next_seq,
+		"template_id": "disc_earth_beam_acquired" if in_beam else "disc_earth_beam_lost",
+		"stream": "discovery",
+		"category": "discovery",
+		"eyebrow": "✦ SOL OPTICAL LINK" if in_beam else "✦ SOL LINK OCCULTED",
+		"title": ("Sol Beam Acquired — Earth Year %d Packet" % earth_year) if in_beam else ("Sol Optical Beam Lost — Earth Year %d" % earth_year),
+		"summary": (
+			"The stern optical receiver locked onto Sol's directional laser from Earth Year %d. Centuries-ahead engineering packets and cultural dispatches are pouring into the Archive." % earth_year
+			if in_beam
+			else "Foreground dust eclipsed Sol's optical beam near Earth Year %d. The ship flies on its own memory until the next clear line of sight opens." % earth_year
+		),
+		"ticker_line": ("✦ Sol beam acquired · Earth Year %d R&D packet" % earth_year) if in_beam else ("✦ Sol beam eclipsed · Earth Year %d" % earth_year),
+		"badge_kind": "milestone",
+		"is_modal": true,
+		"ship_year": _pacing_ship_year,
+		"star_id": "sol",
+		"origin": "authored",
+		"model": "authored-canon",
+		"reactions": _materialize_reactions(raw_reactions, context),
+		"choices": [
+			{
+				"id": "ingest_rd_first" if in_beam else "hold_light_vigil",
+				"label": "Prioritize Workshop R&D Schematics" if in_beam else "Hold Commons Light-Watch Vigil",
+				"stakes_tag": "Engineering Gain · Unlocks fabrication packets first" if in_beam else "+Morale · Steadies Founders during silence",
+				"mood_delta": -0.02 if in_beam else 0.06,
+				"trust_delta": 0.04 if in_beam else 0.06,
+				"follow_up_action": "open_town",
+			},
+			{
+				"id": "broadcast_earth_news" if in_beam else "focus_forward_sky",
+				"label": "Share Dispatches in Commons Hall" if in_beam else "Keep Watches Focused Ahead",
+				"stakes_tag": "+Morale · Comforts Founders & ship-born" if in_beam else "Steady Tempo · Preserves full shift output",
+				"mood_delta": 0.10 if in_beam else -0.04,
+				"trust_delta": 0.06 if in_beam else 0.02,
+				"follow_up_action": "beam_earth" if in_beam else "",
+			},
+		],
+	}
+	_next_seq += 1
+	return push_event_dict(ev)
+
+
+func announce_blueprint_completed(bp_id: String, bp_title: String, context := {}) -> Dictionary:
+	var mkey := "blueprint:" + bp_id
+	if _fired_milestones.has(mkey):
+		return {}
+	_fired_milestones[mkey] = true
+	var raw_reactions := [
+		{"guild": "engineering", "stance": "happy", "line": "Final acceptance trials passed with zero external hull mass added. Built from reclaimed stock and patience."},
+		{"guild": "ecology", "stance": "hopeful", "line": "Every watt and drop saved by the new fabrication gives the Commons breathing room ahead."},
+	]
+	var ev := {
+		"id": "ev_disc_%d" % _next_seq,
+		"template_id": "disc_blueprint_completed",
+		"stream": "discovery",
+		"category": "discovery",
+		"eyebrow": "⚙ FABRICATION COMPLETE",
+		"title": "New Ship System Fabricated — %s" % bp_title,
+		"summary": "The Commons workshops completed acceptance testing on %s using reclaimed internal stock. Systems are cleared for bridge integration immediately." % bp_title,
+		"ticker_line": "⚙ System fabricated · %s" % bp_title,
+		"badge_kind": "milestone",
+		"is_modal": false,
+		"ship_year": _pacing_ship_year,
+		"star_id": str(context.get("active_star_id", "")),
+		"origin": "authored",
+		"model": "authored-canon",
+		"reactions": _materialize_reactions(raw_reactions, context),
+		"choices": [
+			{
+				"id": "commission_immediately",
+				"label": "Commission System on Next Watch",
+				"stakes_tag": "Immediate Upgrade · Brings hardware online",
+				"mood_delta": 0.05,
+				"trust_delta": 0.05,
+				"follow_up_action": "open_town",
+			},
+			{
+				"id": "commend_fabricators",
+				"label": "Commend Workshop Crew in Log",
+				"stakes_tag": "+Guild Trust · Honors fabrication guild craft",
+				"mood_delta": 0.07,
+				"trust_delta": 0.07,
+				"follow_up_action": "open_town",
+			},
+		],
+	}
+	_next_seq += 1
+	return push_event_dict(ev)
+
+
+func announce_orbital_arrival(star_id: String, star_name: String, summary_kind := "", context := {}) -> Dictionary:
+	var label := star_name if not star_name.is_empty() else star_id
+	var kind_note := summary_kind if not summary_kind.is_empty() else "full-spectrum orbital survey"
+	var mkey := "arrival:%s:%s" % [star_id, kind_note]
+	if _fired_milestones.has(mkey):
+		return {}
+	_fired_milestones[mkey] = true
+	var raw_reactions := [
+		{"guild": "navigation", "stance": "happy", "line": "Braking profile complete around %s. Relative velocity is nulled and orbital passes stand ready." % label},
+		{"guild": "ecology", "stance": "hopeful", "line": "Steady spin gravity feels merciful after deceleration at %s. The terraces held root cleanly." % label},
+		{"guild": "engineering", "stance": "cautious", "line": "Radiator fins are glowing dull cherry after braking at %s. Give thermal circuits a quiet shift while sensors sweep." % label},
+	]
+	var ev := {
+		"id": "ev_disc_%d" % _next_seq,
+		"template_id": "disc_orbital_arrival",
+		"stream": "discovery",
+		"category": "discovery",
+		"eyebrow": "◎ ORBITAL ARRIVAL",
+		"title": "Braking Complete — Orbital Survey Ready at %s" % label,
+		"summary": "Deceleration burn concluded cleanly in orbit around %s. Close-range optical, thermal, and radio arrays are standing by for %s." % [label, kind_note],
+		"ticker_line": "◎ Orbital arrival · %s survey ready" % label,
+		"badge_kind": "milestone",
+		"is_modal": true,
+		"ship_year": _pacing_ship_year,
+		"star_id": star_id,
+		"origin": "authored",
+		"model": "authored-canon",
+		"reactions": _materialize_reactions(raw_reactions, context),
+		"choices": [
+			{
+				"id": "begin_orbital_survey",
+				"label": "Begin High-Resolution Survey",
+				"stakes_tag": "Full Scan · Prioritizes science arrays over radiator rest",
+				"mood_delta": 0.04,
+				"trust_delta": 0.06,
+				"follow_up_action": "focus_star:" + star_id,
+			},
+			{
+				"id": "rest_and_harvest_first",
+				"label": "Stand Down One Shift for Terrace Recovery",
+				"stakes_tag": "+Morale & Water Margin · Calms decks after braking",
+				"mood_delta": 0.08,
+				"trust_delta": 0.04,
+				"follow_up_action": "open_town",
+			},
+		],
+	}
+	_next_seq += 1
+	return push_event_dict(ev)
+
+
+## Accepts either sim/voyage_events.ail JSON or GDScript event dictionaries and logs/opens them.
+func push_event_json(raw_json: String) -> Dictionary:
+	var parsed: Variant = JSON.parse_string(raw_json)
+	if not (parsed is Dictionary):
+		return {}
+	return push_event_dict(parsed as Dictionary)
+
+
+func push_event_dict(ev: Dictionary) -> Dictionary:
+	if ev.is_empty():
+		return {}
+	var norm := _normalize_event(ev)
+	_event_log.push_front(norm)
+	if _event_log.size() > MAX_EVENT_LOG:
+		_event_log.resize(MAX_EVENT_LOG)
+	if bool(norm.get("is_modal", false)):
+		_open_event_card(norm, true)
+	else:
+		_refresh_ticker()
+	return norm
+
+
+## Deterministic beat-coupled pacing stepper drawing from the merged shipped + user AI library.
+func advance_pacing(ship_years_delta: float, context := {}) -> Dictionary:
+	_pacing_ship_year += maxf(0.0, ship_years_delta)
+	if not _active_event.is_empty() and bool(_active_event.get("is_modal", false)):
+		return {}
+	var beat := str(context.get("beat", "quiet")).to_lower()
+	var min_gap := float(BEAT_MIN_SPACING.get(beat, 2.0))
+	if _pacing_ship_year - _last_paced_ship_year < min_gap:
+		return {}
+	if _library_events.is_empty():
+		return {}
+	var eligible: Array[Dictionary] = []
+	for tpl in _library_events:
+		var tid := str(tpl.get("id", ""))
+		var ready_yr := float(_cooldowns.get(tid, -100.0))
+		if _pacing_ship_year >= ready_yr:
+			eligible.append(tpl)
+	if eligible.is_empty():
+		eligible = _library_events.duplicate()
+
+	# Deterministic seeded pick (D-7) using stable hash of seed + step + ship_year
+	_rng_step += 1
+	var h_hex := deterministic_hash("%d|%d|%d" % [rng_seed, _rng_step, eligible.size()])
+	var idx := h_hex.substr(0, 8).hex_to_int() % eligible.size()
+	var picked: Dictionary = eligible[idx]
+	var picked_id := str(picked.get("id", ""))
+	_last_paced_ship_year = _pacing_ship_year
+	_cooldowns[picked_id] = _pacing_ship_year + 8.0
+	_recent_template_ids.push_front(picked_id)
+	if _recent_template_ids.size() > 5:
+		_recent_template_ids.resize(5)
+
+	var instance := picked.duplicate(true)
+	instance["id"] = "ev_pace_%d" % _next_seq
+	instance["template_id"] = picked_id
+	instance["stream"] = "pacing"
+	instance["ship_year"] = snappedf(_pacing_ship_year, 0.01)
+	instance["star_id"] = str(context.get("active_star_id", ""))
+	instance["reactions"] = _materialize_reactions(picked.get("reactions", []), context)
+	_next_seq += 1
+	return push_event_dict(instance)
+
+
+## Draws a specific template from the live library by ID (useful for directed testing or AI cues).
+func trigger_library_event_by_id(template_id: String, context := {}) -> Dictionary:
+	if not _library_by_id.has(template_id):
+		return {}
+	var tpl: Dictionary = _library_by_id[template_id]
+	var instance := tpl.duplicate(true)
+	instance["id"] = "ev_lib_%d" % _next_seq
+	instance["template_id"] = template_id
+	instance["stream"] = "pacing"
+	instance["ship_year"] = snappedf(_pacing_ship_year, 0.01)
+	instance["star_id"] = str(context.get("active_star_id", ""))
+	instance["reactions"] = _materialize_reactions(tpl.get("reactions", []), context)
+	_next_seq += 1
+	return push_event_dict(instance)
+
+
+func open_dispatch(event_id: String) -> bool:
+	for ev in _event_log:
+		if str(ev.get("id", "")) == event_id:
+			_open_event_card(ev, bool(ev.get("is_modal", false)) and str(ev.get("resolved_choice_id", "")).is_empty())
+			return true
+	return false
+
+
+func select_choice(choice_id: String) -> Dictionary:
+	if _active_event.is_empty():
+		return {}
+	var ev_id := str(_active_event.get("id", ""))
+	var matched: Dictionary = {}
+	for c_var in _active_event.get("choices", []):
+		if c_var is Dictionary and str(c_var.get("id", "")) == choice_id:
+			matched = c_var
+			break
+	if matched.is_empty():
+		return {}
+	_active_event["resolved_choice_id"] = choice_id
+	_read_ids[ev_id] = true
+	for i in _event_log.size():
+		if str(_event_log[i].get("id", "")) == ev_id:
+			_event_log[i]["resolved_choice_id"] = choice_id
+			break
+	var follow_up := str(matched.get("follow_up_action", matched.get("follow_up", "")))
+	_close_event_card()
+	choice_selected.emit(ev_id, choice_id, follow_up)
+	return {
+		"event_id": ev_id,
+		"choice_id": choice_id,
+		"follow_up_action": follow_up,
+		"choice": matched.duplicate(true),
+	}
+
+
+func dismiss_card() -> void:
+	if _active_event.is_empty():
+		return
+	var ev_id := str(_active_event.get("id", ""))
+	_read_ids[ev_id] = true
+	_close_event_card()
+
+
+func is_card_open() -> bool:
+	return _card_panel != null and _card_panel.visible and not _active_event.is_empty()
+
+
+func get_active_event() -> Dictionary:
+	return _active_event.duplicate(true)
+
+
+func get_event_log() -> Array[Dictionary]:
+	return _event_log.duplicate(true)
+
+
+func get_unread_count() -> int:
+	var n := 0
+	for ev in _event_log:
+		if not _read_ids.has(str(ev.get("id", ""))):
+			n += 1
+	return n
+
+
+func _normalize_event(ev: Dictionary) -> Dictionary:
+	var out := ev.duplicate(true)
+	if str(out.get("id", "")).is_empty():
+		out["id"] = "ev_%d" % _next_seq
+		_next_seq += 1
+	if str(out.get("eyebrow", "")).is_empty():
+		out["eyebrow"] = default_eyebrow_for(str(out.get("category", "commons_town")))
+	if str(out.get("ticker_line", "")).is_empty():
+		out["ticker_line"] = "❖ " + str(out.get("title", "Ship Dispatch"))
+	if str(out.get("badge_kind", "")).is_empty():
+		out["badge_kind"] = default_badge_for(str(out.get("category", "commons_town")))
+	if not out.has("resolved_choice_id"):
+		out["resolved_choice_id"] = ""
+	if not out.has("reactions") or not (out["reactions"] is Array):
+		out["reactions"] = []
+	if not out.has("choices") or not (out["choices"] is Array):
+		out["choices"] = []
+	return out
+
+
+# ------------------------------------------------------------------ StapledonTheme UI Construction
+
+func _build_shell() -> void:
+	# 1. Compact Console Dispatch Ticker (lower-left above StrategyDock, leaving 3D center open)
+	_ticker_panel = PanelContainer.new()
+	_ticker_panel.name = "ConsoleDispatchTicker"
+	_ticker_panel.theme_type_variation = "HUDPanel"
+	_ticker_panel.anchor_left = 0.0
+	_ticker_panel.anchor_right = 0.0
+	_ticker_panel.anchor_top = 1.0
+	_ticker_panel.anchor_bottom = 1.0
+	_ticker_panel.offset_left = 18.0
+	_ticker_panel.offset_right = 18.0 + TICKER_WIDTH
+	_ticker_panel.offset_top = -226.0
+	_ticker_panel.offset_bottom = -86.0
+	_ticker_panel.custom_minimum_size = Vector2(TICKER_WIDTH, 118.0)
+	add_child(_ticker_panel)
+
+	var t_box := VBoxContainer.new()
+	t_box.name = "TickerVBox"
+	t_box.add_theme_constant_override("separation", 4)
+	_ticker_panel.add_child(t_box)
+
+	var t_head := HBoxContainer.new()
+	t_head.name = "TickerHeader"
+	t_head.add_theme_constant_override("separation", 8)
+	t_box.add_child(t_head)
+
+	var t_title := Label.new()
+	t_title.name = "TickerTitle"
+	t_title.text = "CONSOLE DISPATCHES"
+	t_title.theme_type_variation = "HUDCaption"
+	t_title.add_theme_font_size_override("font_size", 11)
+	t_head.add_child(t_title)
+
+	var t_spacer := Control.new()
+	t_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t_head.add_child(t_spacer)
+
+	_ticker_unread_label = Label.new()
+	_ticker_unread_label.name = "TickerUnreadBadge"
+	_ticker_unread_label.text = "Quiet watch"
+	_ticker_unread_label.theme_type_variation = "HUDHint"
+	_ticker_unread_label.add_theme_font_size_override("font_size", 11)
+	t_head.add_child(_ticker_unread_label)
+
+	_ticker_rows_box = VBoxContainer.new()
+	_ticker_rows_box.name = "TickerRows"
+	_ticker_rows_box.add_theme_constant_override("separation", 3)
+	t_box.add_child(_ticker_rows_box)
+
+	_ticker_library_label = Label.new()
+	_ticker_library_label.name = "LibraryProvenanceBadge"
+	_ticker_library_label.text = get_library_badge_text()
+	_ticker_library_label.theme_type_variation = "HUDHint"
+	_ticker_library_label.add_theme_font_size_override("font_size", 10)
+	t_box.add_child(_ticker_library_label)
+
+	# 2. Crusader Kings / Civ-Style Event & Discovery Card (centered upper-middle, ~560 px wide)
+	_card_anchor = CenterContainer.new()
+	_card_anchor.name = "EventCardAnchor"
+	_card_anchor.anchor_left = 0.0
+	_card_anchor.anchor_right = 1.0
+	_card_anchor.anchor_top = 0.0
+	_card_anchor.anchor_bottom = 0.0
+	_card_anchor.offset_top = 64.0
+	_card_anchor.offset_bottom = 580.0
+	_card_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_card_anchor)
+
+	_card_panel = PanelContainer.new()
+	_card_panel.name = "VoyageEventCard"
+	_card_panel.theme_type_variation = "HUDCard"
+	_card_panel.custom_minimum_size = Vector2(CARD_WIDTH, 0.0)
+	_card_panel.visible = false
+	_card_anchor.add_child(_card_panel)
+
+	_card_body = VBoxContainer.new()
+	_card_body.name = "EventCardBody"
+	_card_body.add_theme_constant_override("separation", 8)
+	_card_panel.add_child(_card_body)
+
+
+func _refresh_ticker() -> void:
+	if _ticker_rows_box == null:
+		return
+	for c in _ticker_rows_box.get_children():
+		_ticker_rows_box.remove_child(c)
+		c.queue_free()
+	var unread := get_unread_count()
+	if _ticker_unread_label != null:
+		if unread > 0:
+			_ticker_unread_label.text = "%d unread" % unread
+			_ticker_unread_label.theme_type_variation = "HUDWarn"
+		elif _event_log.is_empty():
+			_ticker_unread_label.text = "Quiet watch"
+			_ticker_unread_label.theme_type_variation = "HUDHint"
+		else:
+			_ticker_unread_label.text = "All reviewed"
+			_ticker_unread_label.theme_type_variation = "HUDOk"
+	if _ticker_library_label != null:
+		_ticker_library_label.text = get_library_badge_text()
+
+	if _event_log.is_empty():
+		var empty_l := Label.new()
+		empty_l.name = "TickerEmptyHint"
+		empty_l.text = "No ship dispatches logged yet."
+		empty_l.theme_type_variation = "HUDHint"
+		empty_l.add_theme_font_size_override("font_size", 11)
+		_ticker_rows_box.add_child(empty_l)
+		return
+
+	var shown := mini(_event_log.size(), MAX_TICKER_ROWS)
+	for i in shown:
+		var ev: Dictionary = _event_log[i]
+		var ev_id := str(ev.get("id", ""))
+		var resolved := not str(ev.get("resolved_choice_id", "")).is_empty()
+		var prefix := "✓ " if resolved else ""
+		var btn := Button.new()
+		btn.name = "TickerRow_%d" % i
+		btn.theme_type_variation = "HUDFlat" if resolved else "HUDButton"
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.text = prefix + str(ev.get("ticker_line", ev.get("title", "Dispatch")))
+		btn.clip_text = true
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.pressed.connect(func() -> void: open_dispatch(ev_id))
+		_ticker_rows_box.add_child(btn)
+
+
+func _open_event_card(ev: Dictionary, want_pause: bool) -> void:
+	_active_event = ev.duplicate(true)
+	var ev_id := str(_active_event.get("id", ""))
+	_read_ids[ev_id] = true
+	_rebuild_event_card()
+	if _card_panel != null:
+		_card_panel.visible = true
+	_refresh_ticker()
+	event_opened.emit(ev_id)
+	if want_pause and not _pause_claimed:
+		_pause_claimed = true
+		pause_requested.emit(true)
+
+
+func _close_event_card() -> void:
+	_active_event = {}
+	if _card_panel != null:
+		_card_panel.visible = false
+	_refresh_ticker()
+	if _pause_claimed:
+		_pause_claimed = false
+		pause_requested.emit(false)
+
+
+func _eyebrow_variation_for(badge_kind: String) -> String:
+	match badge_kind:
+		"biosignature":
+			return "HUDOk"
+		"technosignature", "crisis":
+			return "HUDWarn"
+		"milestone", "cosmic":
+			return "HUDAccent"
+		_:
+			return "HUDCaption"
+
+
+func _rebuild_event_card() -> void:
+	if _card_body == null:
+		return
+	for c in _card_body.get_children():
+		_card_body.remove_child(c)
+		c.queue_free()
+	if _active_event.is_empty():
+		return
+
+	var badge_kind := str(_active_event.get("badge_kind", "society"))
+	var resolved_id := str(_active_event.get("resolved_choice_id", ""))
+	var is_modal := bool(_active_event.get("is_modal", false))
+
+	# Top eyebrow + prominence badge + provenance + optional close button
+	var top_row := HBoxContainer.new()
+	top_row.name = "EventCardHeader"
+	top_row.add_theme_constant_override("separation", 8)
+	_card_body.add_child(top_row)
+
+	var eyebrow_l := Label.new()
+	eyebrow_l.name = "EventEyebrow"
+	eyebrow_l.text = str(_active_event.get("eyebrow", "SHIP DISPATCH"))
+	eyebrow_l.theme_type_variation = _eyebrow_variation_for(badge_kind)
+	eyebrow_l.add_theme_font_size_override("font_size", 12)
+	top_row.add_child(eyebrow_l)
+
+	if badge_kind == "biosignature" or badge_kind == "technosignature":
+		var banner := PanelContainer.new()
+		banner.name = "DiscoveryHighlightBadge"
+		banner.theme_type_variation = "HUDPanel"
+		var b_lbl := Label.new()
+		b_lbl.text = "★ BIOSIGNATURE DISCOVERY" if badge_kind == "biosignature" else "◈ ARTIFICIAL SIGNAL"
+		b_lbl.theme_type_variation = "HUDOk" if badge_kind == "biosignature" else "HUDWarn"
+		b_lbl.add_theme_font_size_override("font_size", 11)
+		banner.add_child(b_lbl)
+		top_row.add_child(banner)
+
+	var head_gap := Control.new()
+	head_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(head_gap)
+
+	var origin := str(_active_event.get("origin", "authored"))
+	var prov_l := Label.new()
+	prov_l.name = "EventOriginTag"
+	prov_l.text = "AI Chronicle" if origin == "ai" else "Ship Log"
+	prov_l.theme_type_variation = "HUDHint"
+	prov_l.add_theme_font_size_override("font_size", 10)
+	top_row.add_child(prov_l)
+
+	if not is_modal or not resolved_id.is_empty():
+		var close_btn := Button.new()
+		close_btn.name = "DismissCardButton"
+		close_btn.text = "Close"
+		close_btn.theme_type_variation = "HUDFlat"
+		close_btn.focus_mode = Control.FOCUS_NONE
+		close_btn.add_theme_font_size_override("font_size", 11)
+		close_btn.pressed.connect(dismiss_card)
+		top_row.add_child(close_btn)
+
+	# Dramatic title
+	var title_l := Label.new()
+	title_l.name = "EventTitle"
+	title_l.text = str(_active_event.get("title", ""))
+	title_l.theme_type_variation = "HUDTitle"
+	title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_l.add_theme_font_size_override("font_size", 19)
+	_card_body.add_child(title_l)
+
+	# Concise 2-sentence situation narrative
+	var summary_l := Label.new()
+	summary_l.name = "EventSummary"
+	summary_l.text = str(_active_event.get("summary", ""))
+	summary_l.theme_type_variation = "HUDLabel"
+	summary_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary_l.add_theme_font_size_override("font_size", 13)
+	_card_body.add_child(summary_l)
+
+	# Crew reactions section (2..3 living crew voices with portraits)
+	var reactions: Array = _active_event.get("reactions", [])
+	if not reactions.is_empty():
+		var r_head := Label.new()
+		r_head.name = "CrewReactionsHeading"
+		r_head.text = "CREW REACTIONS"
+		r_head.theme_type_variation = "HUDCaption"
+		r_head.add_theme_font_size_override("font_size", 11)
+		_card_body.add_child(r_head)
+
+		var r_box := VBoxContainer.new()
+		r_box.name = "CrewReactionsList"
+		r_box.add_theme_constant_override("separation", 5)
+		_card_body.add_child(r_box)
+
+		for i in reactions.size():
+			var r_var: Variant = reactions[i]
+			if not (r_var is Dictionary):
+				continue
+			var r: Dictionary = r_var
+			r_box.add_child(_build_reaction_row(r, i))
+
+	# Action choices section (2..3 big choice buttons with plain-English title + stakesTag)
+	var choices: Array = _active_event.get("choices", [])
+	if not choices.is_empty():
+		var c_head := Label.new()
+		c_head.name = "EventChoicesHeading"
+		c_head.text = "CAPTAIN'S DECISION" if resolved_id.is_empty() else "DECISION RECORDED"
+		c_head.theme_type_variation = "HUDCaption"
+		c_head.add_theme_font_size_override("font_size", 11)
+		_card_body.add_child(c_head)
+
+		var c_box := VBoxContainer.new()
+		c_box.name = "EventChoicesList"
+		c_box.add_theme_constant_override("separation", 6)
+		_card_body.add_child(c_box)
+
+		for i in choices.size():
+			var c_var: Variant = choices[i]
+			if not (c_var is Dictionary):
+				continue
+			var ch: Dictionary = c_var
+			c_box.add_child(_build_choice_button(ch, i, resolved_id))
+
+
+func _build_reaction_row(r: Dictionary, idx: int) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.name = "CrewReactionRow_%d" % idx
+	panel.theme_type_variation = "HUDPanel"
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	panel.add_child(h)
+
+	var role := str(r.get("portrait_role", "medic"))
+	var emotion := str(r.get("emotion", "neutral"))
+	var speaker := str(r.get("speaker_name", "Crew"))
+	var guild_lbl := str(r.get("guild_label", "Crew"))
+	var tex := _portrait_texture(role, emotion)
+
+	var portrait_rect := TextureRect.new()
+	portrait_rect.name = "Portrait_%d" % idx
+	portrait_rect.custom_minimum_size = Vector2(44.0, 44.0)
+	portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait_rect.texture = tex
+	portrait_rect.tooltip_text = "%s (%s · %s)" % [speaker, guild_lbl, emotion]
+	if tex != null:
+		h.add_child(portrait_rect)
+	else:
+		# Graceful CrewPalette-keyed monogram fallback if portrait image is absent
+		var badge := PanelContainer.new()
+		badge.name = "PortraitFallback_%d" % idx
+		badge.theme_type_variation = "HUDCard"
+		badge.custom_minimum_size = Vector2(44.0, 44.0)
+		var initials := Label.new()
+		initials.text = speaker.substr(0, 2).to_upper()
+		initials.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		initials.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		initials.theme_type_variation = "HUDAccent"
+		initials.tooltip_text = "%s (%s)" % [speaker, CrewPalette.word_of("working")]
+		badge.add_child(initials)
+		h.add_child(badge)
+
+	var text_col := VBoxContainer.new()
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.add_theme_constant_override("separation", 2)
+	h.add_child(text_col)
+
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 6)
+	text_col.add_child(name_row)
+
+	var name_l := Label.new()
+	name_l.name = "SpeakerName_%d" % idx
+	name_l.text = speaker
+	name_l.theme_type_variation = "HUDCardTitle"
+	name_l.add_theme_font_size_override("font_size", 12)
+	name_row.add_child(name_l)
+
+	var role_l := Label.new()
+	role_l.name = "SpeakerRole_%d" % idx
+	role_l.text = "· %s" % guild_lbl
+	role_l.theme_type_variation = "HUDAccent"
+	role_l.add_theme_font_size_override("font_size", 11)
+	name_row.add_child(role_l)
+
+	var quote_l := Label.new()
+	quote_l.name = "SpeakerQuote_%d" % idx
+	quote_l.text = "\"%s\"" % str(r.get("line", ""))
+	quote_l.theme_type_variation = "HUDLabel"
+	quote_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	quote_l.add_theme_font_size_override("font_size", 12)
+	text_col.add_child(quote_l)
+
+	return panel
+
+
+func _build_choice_button(ch: Dictionary, idx: int, resolved_id: String) -> Button:
+	var cid := str(ch.get("id", "choice_%d" % idx))
+	var label := str(ch.get("label", "Proceed"))
+	var stakes := str(ch.get("stakes_tag", ""))
+	var is_picked := (not resolved_id.is_empty() and resolved_id == cid)
+
+	var btn := Button.new()
+	btn.name = "ChoiceButton_%s" % cid
+	btn.theme_type_variation = "HUDSelected" if is_picked else "HUDButton"
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.custom_minimum_size = Vector2(0.0, 44.0)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.disabled = not resolved_id.is_empty()
+	btn.text = "%s%s\n%s" % ["✓ " if is_picked else "", label, stakes]
+	btn.add_theme_font_size_override("font_size", 12)
+	btn.set_meta("choice_id", cid)
+	btn.set_meta("stakes_tag", stakes)
+	btn.pressed.connect(func() -> void: select_choice(cid))
+	return btn
