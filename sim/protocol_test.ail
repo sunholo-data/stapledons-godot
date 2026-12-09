@@ -8,7 +8,7 @@ module stapledons/sim/protocol_test
 -- and the 2.1 AI codecs (AI.2: ai_open, ai_cancel, the AI events, the `ai`
 -- change-set section) with no wire change for a 2.0 session.
 -- `protocolVm` runs the checks on the strict VM (`make strict`, AC10).
-import ./core (initShip, step, turn, position, Intent, ICrew, IEarthWeeks, IPlan, IPlanBody, ICommit, ICancel, IThrust, IHeading, IRecord, IDraw, IEcho, IAiOpen, IAiCancel, IWarp, IGrApproach, IGrHover, IGrOrbit, IGrRing, PlanReq, Params, Refusal, Event, Crossing, Residuals, Drawn, event, defaultParams,
+import ./core (initShip, step, turn, position, Intent, ICrew, IStay, StayEvent, IEarthWeeks, IPlan, IPlanBody, ICommit, ICancel, IThrust, IHeading, IRecord, IDraw, IEcho, IAiOpen, IAiCancel, IWarp, IGrApproach, IGrHover, IGrOrbit, IGrRing, PlanReq, Params, Refusal, Event, Crossing, Residuals, Drawn, event, defaultParams,
   Target, PlanView, JourneyView, Energy, Ism, World, newWorld, tick, journeyView, cruisePhiMin, cruisePhiMax, cruisePhiDefault)
 import ./navigation (BodyReq, Timing)
 import ./protocol (Input, GHello, GNewGame, GInput, GQuit, StateMsg, Clock, ShipView, LedgerView, HelloMsg, Session, Served, decodeInput, encodeInput, decodeState, encodeState, encodeHello, decodeHello, helloMsg, newSession, serve, num)
@@ -74,6 +74,7 @@ pure func intentEq(a: Intent, b: Intent) -> bool =
     IGrOrbit => match b { IGrOrbit => true, _ => false },
     IGrRing => match b { IGrRing => true, _ => false },
     ICrew(c) => match b { ICrew(d) => c.kind == d.kind && c.line == d.line && c.askId == d.askId && c.asMode == d.asMode && c.startMode == d.startMode, _ => false },
+    IStay(r) => match b { IStay(s) => r.mode == s.mode && r.days == s.days, _ => false },
     IEarthWeeks(q) => match b { IEarthWeeks(r) => q.from == r.from && q.to == r.to, _ => false }
   }
 pure func strsEq(a: [string], b: [string]) -> bool = allEq(\x y. x == y, a, b)
@@ -117,7 +118,10 @@ pure func refusalEq(a: Refusal, b: Refusal) -> bool = a.i == b.i && a.reason == 
 pure func crossingEq(a: Crossing, b: Crossing) -> bool = a.from == b.from && a.to == b.to && feq(a.tau, b.tau)
 pure func residualsEq(a: Residuals, b: Residuals) -> bool = feq(a.x, b.x) && feq(a.t, b.t) && feq(a.phi, b.phi)
 pure func drawnEq(a: Drawn, b: Drawn) -> bool = a.stream == b.stream && a.n == b.n && a.value == b.value
-pure func eventEq(a: Event, b: Event) -> bool = a.kind == b.kind && someEq(planEq, a.echo, b.echo) && someEq(crossingEq, a.phase, b.phase) && someEq(residualsEq, a.arrived, b.arrived) && someEq(drawnEq, a.drew, b.drew) && someEq(aiEventEq, a.ai, b.ai)
+pure func stayEq(a: StayEvent, b: StayEvent) -> bool =
+  a.mode == b.mode && a.requestedDays == b.requestedDays && a.days == b.days && a.shipDays == b.shipDays &&
+  a.earthDays == b.earthDays && a.haltedByHold == b.haltedByHold && a.hold == b.hold && a.completed == b.completed
+pure func eventEq(a: Event, b: Event) -> bool = a.kind == b.kind && someEq(planEq, a.echo, b.echo) && someEq(crossingEq, a.phase, b.phase) && someEq(residualsEq, a.arrived, b.arrived) && someEq(drawnEq, a.drew, b.drew) && someEq(aiEventEq, a.ai, b.ai) && someEq(stayEq, a.stay, b.stay)
 pure func rngEq(a: Rng, b: Rng) -> bool = a.journey == b.journey && a.crew == b.crew && a.events == b.events && a.galaxy == b.galaxy && a.ai == b.ai && a.news == b.news
 pure func targetEq(a: Target, b: Target) -> bool = a.index == b.index && a.id == b.id && veq(a.pos, b.pos)
 pure func planViewEq(a: PlanView, b: PlanView) -> bool =
@@ -149,6 +153,7 @@ pure func allIntents() -> [Intent] = [
   ICrew({kind: "crew_ask", line: "{\"command\":\"ask\",\"actor\":\"medic\",\"task\":\"t1\",\"id\":\"r1\"}", askId: Some("r1"), asMode: "", startMode: ""}),
   IPlan({target: {index: maxInt(), id: "Gl 559", pos: edgeVec()}, cruisePhi: phiCap(), flipG: Some(1.0), star: None}),
   IPlan({target: {index: 0, id: "Sol \"quoted\" \\ star", pos: {x: 0.1, y: tiny(), z: -4.09}}, cruisePhi: 0.1, flipG: None, star: None}),
+  IStay({mode: "one_week", days: None}), IStay({mode: "until_done", days: Some(0)}),
   ICommit(maxInt()), ICancel, IThrust(negZero()), IThrust(-1.0),
   IHeading({x: 0.6, y: 0.8, z: negZero()}),
   IRecord({source: "ai", req: "r-1", kind: "line", sha256: "e3b0c442", body: "{\"text\":\"hi\"}"}),
@@ -178,6 +183,7 @@ pure func stateFixtures() -> [StateMsg] = [
     ledger: Some({mEffKg: 0.5, availableKg: 20000.0, radiatedJ: 1.0e308, boostJ: tiny(), dragJ: negZero()}),
     rng: Some({journey: 0, crew: 1, events: 2, galaxy: 3, ai: maxInt(), news: 9007199254740991}),
     params: Some(defaultParams()), ai: None, events: [{event("phase") | phase: Some({from: "boosting", to: "cruising", tau: 0.0000034232612397})}, {event("echo") | echo: Some(edgePlan())}, event("committed"),
+      {event("stay") | stay: Some({mode: "until_done", requestedDays: 3, days: 3, shipDays: 3, earthDays: 3, haltedByHold: false, hold: "", completed: ["work_pilot"]})},
       {event("phase") | phase: Some({from: "braking", to: "at_rest", tau: negZero()})}, {event("arrived") | arrived: Some({x: tiny(), t: 1.0e308, phi: negZero()})},
       {event("draw") | drew: Some({stream: "news", n: 0, value: 9007199254740991})}, {event("draw") | drew: Some({stream: "journey", n: maxInt(), value: 0})}], refused: [{i: 0, reason: "unsupported"}, {i: maxInt(), reason: "diag_only"}], full: true },
   { tick: maxInt(), status: "bad_tick", clock: None, ship: None, journey: None, ledger: None, rng: None, params: None, ai: None, events: [], refused: [], full: false },
@@ -207,7 +213,7 @@ pure func checkHelloRoundTrip() -> bool {
 -- ------------------------------------------------- reason codes (decode)
 pure func code(line: string) -> string = match decodeInput(line) { Ok(_) => "ok", Err(c) => c }
 pure func inp(body: string) -> string = join("", ["{\"v\":2,\"type\":\"input\",\"tick\":1,", body, "}"])
-pure func newGame(body: string) -> string = join("", ["{\"v\":2,\"type\":\"new_game\",", body, "}"])
+export pure func newGame(body: string) -> string = join("", ["{\"v\":2,\"type\":\"new_game\",", body, "}"])
 pure func intent(body: string) -> string = inp(join("", ["\"dtau\":0.1,\"intents\":[", body, "]"]))
 -- 1e400 is out of float64 range: std/json refuses the whole line since v0.52.0 (bad_json;
 -- v0.51.0 decoded it to a non-finite value, refused per field).
@@ -231,14 +237,14 @@ pure func checkDecodeCodes() -> bool =
   code(newGame("\"seed\":1,\"scenario\":\"sol\",\"diag\":true,\"params\":[]")) == "bad_params" && code(newGame("\"seed\":1,\"scenario\":\"sol\",\"diag\":true,\"params\":{\"cap_one_minus_beta\":-1e-6}")) == "bad_params"
 
 -- -------------------------------------------------- session (serve)
-pure func feed(s: Session, lines: [string]) -> Served =
+export pure func feed(s: Session, lines: [string]) -> Served =
   foldl(\acc line. serve(acc.session, line), {session: s, reply: ""}, lines)
-pure func stateOf(reply: string) -> StateMsg =
+export pure func stateOf(reply: string) -> StateMsg =
   match decodeState(reply) { Ok(m) => m, Err(e) => {tick: -1, status: e, clock: None, ship: None, journey: None, ledger: None, rng: None, params: None, ai: None, events: [], refused: [], full: false} }
 pure func hello() -> string = "{\"v\":2,\"type\":\"hello\",\"want\":{\"major\":2,\"minor\":0}}"
 pure func diagGame() -> string = newGame("\"seed\":7,\"scenario\":\"sol\",\"diag\":true")
 pure func playGame() -> string = newGame("\"seed\":7,\"scenario\":\"sol\",\"diag\":false")
-pure func tickLine(t: int, dtau: string, intents: string) -> string = join("", ["{\"v\":2,\"type\":\"input\",\"tick\":", show(t), ",\"dtau\":", dtau, ",\"intents\":[", intents, "]}"])
+export pure func tickLine(t: int, dtau: string, intents: string) -> string = join("", ["{\"v\":2,\"type\":\"input\",\"tick\":", show(t), ",\"dtau\":", dtau, ",\"intents\":[", intents, "]}"])
 pure func shipX(m: StateMsg) -> float = match m.ship { Some(v) => v.x, None => -1.0 }
 
 pure func checkHandshake() -> bool {
@@ -619,7 +625,7 @@ test "AC1 protocol 2.1: hello minor 1, AI params last in params, ai section last
 -- ------------------------------------------------- M5.1b, protocol 2.3: the system section
 -- The minor is read from systemMinor(), never written as a literal (sprint F4:
 -- whichever of M4 and M5 merges second takes the next minor).
-pure func helloWant(m: int) -> string = join("", ["{\"v\":2,\"type\":\"hello\",\"want\":{\"major\":2,\"minor\":", show(m), "}}"])
+export pure func helloWant(m: int) -> string = join("", ["{\"v\":2,\"type\":\"hello\",\"want\":{\"major\":2,\"minor\":", show(m), "}}"])
 pure func sysGame(params: string) -> string = newGame(join("", ["\"seed\":7,\"scenario\":\"sol\",\"diag\":true", params]))
 pure func helloMinor(want: int) -> int = match decodeHello(serve(newSession(), helloWant(want)).reply) { Ok(g) => g.minor, Err(_) => -1 }
 export pure func checkHello23() -> bool =
@@ -736,16 +742,20 @@ pure func checkHelloPins() -> bool {
     (8, "0.12.0"), (9, "0.12.0"), (10, "0.12.0"), (11, "0.12.0"),
     (12, "0.12.0"), (13, "0.12.0"), (14, "0.12.0"), (15, "0.12.0"),
     (16, "0.12.0"), (17, "0.12.0"), (18, "0.12.0"), (19, "0.12.0"),
-    (20, "0.14.1"), (99, "0.14.1")];
-  map(helloMinor, [13, 14, 15, 16, 17, 18, 19, 20, 99]) == [13, 14, 15, 16, 17, 18, 19, 20, 20]
-  && map(\m. (serve(newSession(), helloWant(m))).session.minor, [13, 14, 15, 16, 17, 18, 19, 20, 99]) == [13, 14, 15, 16, 17, 18, 19, 20, 20]
+    (20, "0.14.1"), (21, relativityPin()), (99, relativityPin())];
+  let wants = [13, 14, 15, 16, 17, 18, 19, 20, 21, 99];
+  let accepted = [13, 14, 15, 16, 17, 18, 19, 20, 21, 21];
+  map(helloMinor, wants) == accepted
+  && map(\m. (serve(newSession(), helloWant(m))).session.minor, wants) == accepted
   && all(\row. match row { (want, pin) => helloFor(want).relativity == pin
     && (match decodeHello(serve(newSession(), helloWant(want)).reply) {
-      Ok(h) => h.relativity == pin, Err(_) => false
+      Ok(h) => h.minor == helloMinor(want) && h.relativity == pin, Err(_) => false
     }) }, pins)
-  && relativityPin() == "0.14.1"
 }
-test "S0.2 negotiation preserves 13..20 and caps 99 at 20; hello pins match the negotiated minor" {
+export pure func helloPinVm(_u: int) -> string =
+  if checkHelloPins() then "hello-pin-ok" else "hello-pin-BAD"
+
+test "negotiation preserves 13..21 and caps 99 at 21; hello pins match the negotiated minor" {
   checkHelloPins()
 }
 test "2.17 unknown or non-string preset is bad_game; omission keeps the default" {
@@ -777,7 +787,7 @@ pure func pT1c(id: string, plx: string, eplx: string, g: string, bp: string, rp:
 }
 pure func pCatRow(id: string, x: float, y: float, z: float, v: float, teff: float, flags: int) -> CatRow =
   { id: id, x: x, y: y, z: z, teff: teff, v: v, flags: flags }
-pure func pReachFixture() -> Option[ReachRegistry] {
+export pure func pReachFixture() -> Option[ReachRegistry] {
   let t1c = join("\n", [
     pT1c("5000000000000000001", "30.000", "0.05000", "9.2000", "9.7000", "8.7000", "1.01"),
     pT1c("5000000000000000002", "10.000", "0.04000", "11.1000", "11.7000", "10.5000", "2.60"),

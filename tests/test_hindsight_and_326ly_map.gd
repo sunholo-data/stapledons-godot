@@ -1,6 +1,6 @@
 extends SceneTree
 ## Slice A Integration Test:
-##   1. RE1c Protocol 2.20 live SimBridge (reach.meta, 100 pc hosts, star plan-by-id & echo,
+##   1. RE1c live SimBridge session (reach.meta, 100 pc hosts, star plan-by-id & echo,
 ##      beyond_surveyed_medium, probable_binary, unknown_star / not_a_destination refusals)
 ##   2. RE1d4 GalaxyMap 326 ly LOD & 300k-star leaf-grouped MultiMesh, cell pick <= 2 ms,
 ##      probable-binary badge, beyond_surveyed_medium notice, clean D-21 bindings
@@ -42,8 +42,8 @@ func _find_reach_star(reg: ReachRegistry, want_pbin: bool, want_not_dest: bool, 
 
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
-	check("RE1c: SimBridge.SESSION_MINOR is 20 and >= REACH_MINOR",
-		SimBridge.SESSION_MINOR == 20 and SimBridge.SESSION_MINOR >= SimBridge.REACH_MINOR and SimBridge.SESSION_MINOR >= SimBridge.EVIDENCE_MINOR)
+	check("RE1c: SimBridge.SESSION_MINOR meets the reach and evidence floors",
+		SimBridge.SESSION_MINOR >= SimBridge.REACH_MINOR and SimBridge.SESSION_MINOR >= SimBridge.EVIDENCE_MINOR)
 
 	# 1. Load real 100 pc ReachRegistry and verify load <= 1 s.
 	var map := GalaxyMap.new()
@@ -64,11 +64,11 @@ func _run() -> void:
 	check("RE1d4: located real 100 pc probable binary, clean far star, and parallax-fail host",
 		pbin_idx >= 0 and clean_far_idx >= 0 and not_dest_idx >= 0)
 
-	# 2. Live Protocol 2.20 SimBridge session (reach.meta, 100 pc hosts, plan-by-id, echo, refusals).
+	# 2. Live SimBridge session (reach.meta, 100 pc hosts, plan-by-id, echo, refusals).
 	var sim := SimBridge.new()
 	sim.want_minor = SimBridge.SESSION_MINOR
 	var started := sim.start()
-	check("RE1c: SimBridge starts and negotiates protocol 2.20",
+	check("RE1c: SimBridge starts and negotiates SESSION_MINOR",
 		started and int(sim.hello_reply.get("proto", {}).get("minor", 0)) == SimBridge.SESSION_MINOR)
 	var ng_ok := started and sim.new_game(42, "sol", true)
 	var meta: Dictionary = sim.reach.get("meta", {})

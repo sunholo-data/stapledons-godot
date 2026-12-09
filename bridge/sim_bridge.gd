@@ -81,11 +81,13 @@ const EVIDENCE_MINOR := 19
 ## Protocol 2.20 (R3-REACH RE1c): `reach.meta`, 100 pc measured hosts from the reach registry,
 ## star plan-by-id intent & echo, and `beyond_surveyed_medium` / `probable_binary` plan fields.
 const REACH_MINOR := 20
+## Protocol 2.21 (R2-2b): live crew stays at rest.
+const WORK_MINOR := 21
 ## 7al: the protocol minor the game's three sessions ask: the map (main.gd _run_map), the ship
 ## (demos/ship_geometry_demo.gd _create_navigation) and the loading jump's prefetch (ui/loading_jump.gd _work_sim).
 ## A bump the game adopts moves this line; the session-minor guard and the four test comparisons follow it.
 ## Keep it equal to a protocol minor above (the guard checks this).
-const SESSION_MINOR := 20
+const SESSION_MINOR := 21
 const WORK_STATES := ["held", "stand_down_asked", "relief_asked", "concern", "declined", "deferred", "asked", "agreed", "offered", "resting", "working", "done", "stopped", "free"]
 const STOP_KINDS := ["braking", "check_in", "chunk"]
 const CREW_INTENTS := ["crew_offer", "crew_ask", "crew_start", "crew_relief", "crew_cancel", "crew_reply", "crew_policy", "crew_orders", "crew_resume", "crew_stand_down"]

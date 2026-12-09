@@ -109,7 +109,9 @@ export type Intent =
   | IWarp(float)
   | IGrApproach(GrApproachReq) | IGrHover | IGrOrbit | IGrRing
   | ICrew(CrewCmd)
+  | IStay(StayReq)
   | IEarthWeeks(WeeksReq)
+export type StayReq = { mode: string, days: Option[int] }
 -- R3-COMMS-V2 D1.3 (protocol 2.18): `earth_weeks`, a read-only query for a stack's weeks (Earth's feed
 -- frames from..to); it changes nothing in the world, and the session answers it from the received-frame
 -- log (sim/earth_log.ail beamedWeeks: beamed, arrived weeks only, D-68).
@@ -129,8 +131,9 @@ export type Residuals = { x: float, t: float, phi: float }
 export type Drawn = { stream: string, n: int, value: int }
 -- A `hold_limit` event (R1-ISM-DUST, protocol 2.7) follows an m_eff_too_small refusal under lism-1:
 -- the highest cruise rapidity the drive can hold on that route and the medium that sets it.
-export type Event = { kind: string, echo: Option[PlanReq], phase: Option[Crossing], arrived: Option[Residuals], drew: Option[Drawn], ai: Option[AiEvent], archive: Option[string], hold: Option[HoldInfo], crewHold: Option[CrewHold] }
-export pure func event(k: string) -> Event = { kind: k, echo: None, phase: None, arrived: None, drew: None, ai: None, archive: None, hold: None, crewHold: None }
+export type StayEvent = { mode: string, requestedDays: int, days: int, shipDays: int, earthDays: int, haltedByHold: bool, hold: string, completed: [string] }
+export type Event = { kind: string, echo: Option[PlanReq], phase: Option[Crossing], arrived: Option[Residuals], drew: Option[Drawn], ai: Option[AiEvent], archive: Option[string], hold: Option[HoldInfo], crewHold: Option[CrewHold], stay: Option[StayEvent] }
+export pure func event(k: string) -> Event = { kind: k, echo: None, phase: None, arrived: None, drew: None, ai: None, archive: None, hold: None, crewHold: None, stay: None }
 export pure func archiveEvent(name: string) -> Event = {event("archive") | archive: Some(name)}
 
 -- standoffAu: the arrival stand-off (M4.1, D-14); 0 plans to the star itself (M2),
@@ -267,6 +270,7 @@ pure func refuseWhileCommitted(diag: bool, p: Params, a: Pending, it: Intent) ->
     IGrRing => refuseIntent(a, "not_in_gr"),
     -- R2-CREW: crew intents are applied in tick() before the ship's (sim/crew.ail); never refused for a commitment
     ICrew(_) => a,
+    IStay(_) => a,
     -- R3-COMMS-V2: a read-only query of the log; never refused, nothing changes
     IEarthWeeks(_) => a
   }
@@ -459,6 +463,7 @@ pure func applyFlat(diag: bool, p: Params, a: Pending, it: Intent) -> Pending =
     IGrRing => refuseIntent(a, "not_in_gr"),
     -- R2-CREW: crew intents are applied in tick() before the ship's (sim/crew.ail); never refused for a commitment
     ICrew(_) => a,
+    IStay(_) => a,
     -- R3-COMMS-V2: a read-only query of the log; never refused, nothing changes
     IEarthWeeks(_) => a
   }

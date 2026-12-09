@@ -1,0 +1,76 @@
+module stapledons/sim/stay_test
+
+import ./protocol (Session, newSession, newSessionWithReach, serve, helloFor, decodeInput, encodeInput, decodeState, encodeState)
+import ./protocol_test (feed, helloWant, newGame, pReachFixture, stateOf, tickLine)
+import std/list (map, length)
+import std/option (Some, None)
+import std/result (Ok, Err)
+import std/string (concat, join)
+
+pure func sol() -> string = newGame("\"seed\":2,\"scenario\":\"sol\",\"diag\":true")
+pure func ready(s: Session, minor: int) -> Session = feed(s, [helloWant(minor), sol()]).session
+pure func stayLine(mode: string, daysField: string) -> string =
+  concat(["{\"k\":\"stay_a_while\",\"mode\":\"", mode, "\"", daysField, "}"])
+pure func week() -> string = stayLine("one_week", "")
+pure func wireIntents() -> [string] = [week(), stayLine("one_day", ",\"days\":32"), stayLine("until_done", ",\"days\":0")]
+pure func badIntents() -> [string] = [stayLine("bad", ""), stayLine("one_week", ",\"days\":-1"),
+  stayLine("one_week", ",\"days\":1.5"), stayLine("one_week", ",\"days\":\"7\""), stayLine("one_week", ",\"days\":null")]
+
+pure func rejectedWithoutTick(s: Session, bad: string, next: string) -> bool {
+  let r = serve(s, tickLine(1, "0", bad));
+  let original = serve(s, tickLine(1, "0", next));
+  let retry = serve(r.session, tickLine(1, "0", next));
+  let state = stateOf(r.reply);
+  state.status == "bad_intent" && state.tick == 0 && show(r.session.game) == show(s.game)
+    && stateOf(retry.reply).status == "ok" && stateOf(retry.reply).tick == 1
+    && length(stateOf(retry.reply).refused) == 0 && retry.reply == original.reply
+}
+
+pure func inputRoundTrip(intent: string) -> bool {
+  let raw = tickLine(1, "0", intent);
+  match decodeInput(raw) { Ok(i) => encodeInput(i) == raw, Err(_) => false }
+}
+
+pure func checkWire() -> bool {
+  let s = ready(newSession(), 21);
+  let r = serve(s, tickLine(1, "0", week()));
+  helloFor(21).minor == 21 && helloFor(99).minor == 21 && s.minor == 21
+    && stateOf(r.reply).status == "ok" && stateOf(r.reply).tick == 1
+    && map(inputRoundTrip, wireIntents()) == [true, true, true]
+    && map(\bad. rejectedWithoutTick(s, bad, ""), badIntents()) == [true, true, true, true, true]
+}
+
+pure func starPlan() -> string =
+  "{\"k\":\"plan\",\"target\":{\"kind\":\"star\",\"id\":\"Gaia DR3 5000000000000000001\"},\"cruise_phi\":2.6466524123622457}"
+
+pure func checkLegacy() -> bool {
+  let plain = ready(newSession(), 20);
+  let mixed = concat([starPlan(), ",", week()]);
+  rejectedWithoutTick(plain, week(), "")
+    && (match pReachFixture() {
+      None => false,
+      Some(reg) => {
+        let session = newSessionWithReach(reg, []);
+        let legacy = ready(session, 20);
+        let current = ready(session, 21);
+        let accepted = serve(current, tickLine(1, "0", mixed));
+        rejectedWithoutTick(legacy, mixed, starPlan())
+          && stateOf(accepted.reply).status == "ok" && stateOf(accepted.reply).tick == 1
+      }
+    })
+}
+
+pure func stayEventLine() -> string =
+  "{\"v\":2,\"type\":\"state\",\"tick\":1,\"status\":\"ok\",\"changes\":{},\"events\":[{\"k\":\"stay\",\"mode\":\"until_done\",\"requested_days\":3,\"days\":3,\"ship_days\":3,\"earth_days\":3,\"halted_by_hold\":false,\"hold\":\"\",\"completed\":[\"work_pilot\"]}],\"refused\":[],\"full\":false}"
+
+pure func checkEventCodec() -> bool =
+  match decodeState(stayEventLine()) { Ok(e) => encodeState(e) == stayEventLine(), Err(_) => false }
+
+test "stayWire" { checkWire() }
+test "stayLegacy" { checkLegacy() }
+test "stayEventCodec" { checkEventCodec() }
+
+export pure func stayVm(_u: int) -> string {
+  let checks = [checkWire(), checkLegacy(), checkEventCodec()];
+  join("\n", [show(checks), if checks == [true, true, true] then "stay-ok" else "stay-BAD"])
+}
