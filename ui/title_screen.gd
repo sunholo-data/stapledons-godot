@@ -12,6 +12,20 @@ extends Control
 ## Settings and Credits are panels of this screen. Esc closes a panel.
 
 signal chosen(route: String)
+signal cosmos_mode_changed(mode: String)
+
+const UNIVERSE_MODES := [
+	{
+		"id": "select",
+		"label": "Standard cosmos · 100,000 Earth yr",
+		"note": "Standard voyage horizon · 100,000 Earth yr across the local 3,000 ly disc.",
+	},
+	{
+		"id": "pure",
+		"label": "Unfiltered cosmos · 100,000 Earth yr",
+		"note": "Unfiltered first-draw cosmos · raw stellar field with zero neighbourhood conditioning.",
+	},
+]
 
 const TITLE := "STAPLEDON'S VOYAGE"
 const TAGLINE := "Travel as fast as you like. Live with the consequences." # stapledons-design README
@@ -39,6 +53,10 @@ var settings := GameSettings.new()
 var sky: InteriorSky = null
 var sky_rect := TextureRect.new()
 var buttons := {}
+var universe_mode := "select"
+var cosmos_box := PanelContainer.new()
+var cosmos_buttons := {}
+var cosmos_note := Label.new()
 var hint := Label.new()
 var version_label := Label.new()
 var menu := VBoxContainer.new()
@@ -186,6 +204,10 @@ func _build_menu() -> void:
 	var gap2 := Control.new()
 	gap2.custom_minimum_size = Vector2(0, 10)
 	col.add_child(gap2)
+	_build_cosmos_selector()
+	var gap3 := Control.new()
+	gap3.custom_minimum_size = Vector2(0, 8)
+	col.add_child(gap3)
 	hint.custom_minimum_size = Vector2(380, 0)
 	hint.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -206,10 +228,59 @@ func press(route: String) -> void:
 			chosen.emit(route)
 
 
+func _build_cosmos_selector() -> void:
+	cosmos_box.name = "CosmosRuleSelector"
+	cosmos_box.theme_type_variation = "HUDCard"
+	cosmos_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	cosmos_box.custom_minimum_size = Vector2(380, 0)
+	col.add_child(cosmos_box)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	cosmos_box.add_child(box)
+	box.add_child(_label("NEW VOYAGE COSMOS RULES", 12, "HUDCaption"))
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	box.add_child(row)
+	for spec: Dictionary in UNIVERSE_MODES:
+		var mid: String = spec.id
+		var b := Button.new()
+		b.name = "CosmosMode_" + mid
+		b.text = spec.label
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 13)
+		b.pressed.connect(func() -> void: set_universe_mode(mid))
+		row.add_child(b)
+		cosmos_buttons[mid] = b
+	cosmos_note.custom_minimum_size = Vector2(350, 0)
+	cosmos_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cosmos_note.add_theme_font_size_override("font_size", 11)
+	cosmos_note.theme_type_variation = "HUDHint"
+	box.add_child(cosmos_note)
+	set_universe_mode(universe_mode)
+
+
+func set_universe_mode(mode: String) -> void:
+	universe_mode = "pure" if mode == "pure" else "select"
+	for spec: Dictionary in UNIVERSE_MODES:
+		var mid: String = spec.id
+		var b := cosmos_buttons.get(mid) as Button
+		if b != null:
+			b.theme_type_variation = "HUDSelected" if mid == universe_mode else "HUDButton"
+		if mid == universe_mode:
+			cosmos_note.text = spec.note
+	cosmos_mode_changed.emit(universe_mode)
+
+
+func selected_universe_mode() -> String:
+	return universe_mode
+
+
 func open_panel(p: Control) -> void:
 	settings_panel.visible = p == settings_panel
 	credits_panel.visible = p == credits_panel
 	menu.visible = false
+	cosmos_box.visible = false
 	hint.visible = false
 	col.visible = p != credits_panel # the full-screen credits replace the title
 	var first: Control = view_option if p == settings_panel else p.find_child("Back", true, false)
@@ -246,6 +317,7 @@ func close_panels() -> void:
 	settings_panel.visible = false
 	credits_panel.visible = false
 	menu.visible = true
+	cosmos_box.visible = true
 	hint.visible = true
 	col.visible = true
 	if was != "":

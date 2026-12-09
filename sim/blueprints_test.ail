@@ -1,0 +1,243 @@
+module stapledons/sim/blueprints_test
+
+-- R3-INNER-OUTER-PLAY IO1: tests for sim/blueprints.ail (D-11 zero-external-mass, OQ1, OQ4, AC2).
+
+import ./blueprints (
+  BlueprintDomain, DomainTelescope, DomainBiodome, DomainDriveIsm, DomainArchiveSpire,
+  BlueprintOrigin, BpFromEarthBeam, BpFromTownRnD, BpFromBiosphere, BpFromAlienExchange, BpFromRemnantSalvage,
+  ScreenUnlock, BlueprintSpec, BlueprintWork, BlueprintRegistry, FabricationStepResult,
+  ScreenUnlockFlags, ClosedMassAudit,
+  blueprintDomainId, blueprintDomainOf, blueprintOriginId, blueprintOriginOf, screenUnlockId,
+  allBlueprints, blueprintById, blueprintsByDomain, blueprintsByOrigin,
+  emptyBlueprintRegistry, isDiscovered, isFabricated, effectiveShiftCost,
+  discoverBlueprint, discoverMany, startFabrication, advanceFabrication,
+  screenUnlocksOf, verifyClosedShipMassInvariant,
+  encodeBlueprintSpecJson, encodeBlueprintRegistryJson, blueprintRegistryJson
+)
+import std/list (length, map, filter, foldl, nthOr)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/math (absFloat)
+import std/string (concat, join, contains)
+
+pure func near(a: float, b: float, tol: float) -> bool = absFloat(a - b) <= tol
+
+pure func allTrue(xs: [bool]) -> bool = foldl(\a b. a && b, true, xs)
+
+pure func fabricateSpec(reg: BlueprintRegistry, spec: BlueprintSpec) -> Result[BlueprintRegistry, string] =
+  match discoverBlueprint(reg, spec.id) {
+    Err(e) => Err(e),
+    Ok(reg1) => match startFabrication(reg1, spec.id, 100) {
+      Err(e) => Err(e),
+      Ok(reg2) => {
+        let step = advanceFabrication(reg2, 100);
+        if step.externalMassAddedKg == 0.0 && step.completedId == Some(spec.id)
+        then Ok(step.registry)
+        else Err("unexpected fabrication step result")
+      }
+    }
+  }
+
+pure func fabricateAllSpecs(reg: BlueprintRegistry, specs: [BlueprintSpec]) -> Result[BlueprintRegistry, string] =
+  match specs {
+    [] => Ok(reg),
+    s :: rest => match fabricateSpec(reg, s) {
+      Err(e) => Err(e),
+      Ok(next) => fabricateAllSpecs(next, rest)
+    }
+  }
+
+pure func tTwelveBlueprintsAcrossFourDomains() -> bool {
+  let all = allBlueprints();
+  let tel = blueprintsByDomain(DomainTelescope);
+  let bio = blueprintsByDomain(DomainBiodome);
+  let drv = blueprintsByDomain(DomainDriveIsm);
+  let arc = blueprintsByDomain(DomainArchiveSpire);
+  let ids = map(\s. s.id, all);
+  let first = nthOr(ids, 0, "");
+  let last = nthOr(ids, 11, "");
+  length(all) == 12 &&
+  length(tel) == 3 &&
+  length(bio) == 3 &&
+  length(drv) == 3 &&
+  length(arc) == 3 &&
+  first == "bp_phased_array_1km2" &&
+  last == "bp_spire_harmonic_baffle"
+}
+
+test "allBlueprints exposes 12 specs evenly across 4 domains" { tTwelveBlueprintsAcrossFourDomains() }
+
+pure func tDomainAndOriginRoundTrip() -> bool {
+  blueprintDomainOf(blueprintDomainId(DomainTelescope)) == Some(DomainTelescope) &&
+  blueprintDomainOf(blueprintDomainId(DomainBiodome)) == Some(DomainBiodome) &&
+  blueprintDomainOf(blueprintDomainId(DomainDriveIsm)) == Some(DomainDriveIsm) &&
+  blueprintDomainOf(blueprintDomainId(DomainArchiveSpire)) == Some(DomainArchiveSpire) &&
+  blueprintDomainOf("nonexistent") == None &&
+  blueprintOriginOf(blueprintOriginId(BpFromEarthBeam)) == Some(BpFromEarthBeam) &&
+  blueprintOriginOf(blueprintOriginId(BpFromTownRnD)) == Some(BpFromTownRnD) &&
+  blueprintOriginOf(blueprintOriginId(BpFromBiosphere)) == Some(BpFromBiosphere) &&
+  blueprintOriginOf(blueprintOriginId(BpFromAlienExchange)) == Some(BpFromAlienExchange) &&
+  blueprintOriginOf(blueprintOriginId(BpFromRemnantSalvage)) == Some(BpFromRemnantSalvage) &&
+  blueprintOriginOf("nonexistent") == None
+}
+
+test "domain and origin IDs round-trip cleanly" { tDomainAndOriginRoundTrip() }
+
+pure func tZeroExternalMassAndSrComplianceAcrossAll12() -> bool {
+  let start = emptyBlueprintRegistry();
+  let shipMassKg = 185000.0;
+  let allZero = allTrue(map(\s. s.externalMassAddedKg == 0.0 && !s.violatesPhotonRocketFloor && s.fabricationShifts > 0 && s.internalMassBlocks > 0, allBlueprints()));
+  match fabricateAllSpecs(start, allBlueprints()) {
+    Err(_) => false,
+    Ok(done) => {
+      let audit = verifyClosedShipMassInvariant(shipMassKg, start, done);
+      let flags = screenUnlocksOf(done);
+      allZero &&
+      length(done.discovered) == 12 &&
+      length(done.fabricated) == 12 &&
+      done.inProgress == None &&
+      audit.d11Compliant &&
+      audit.oq4Compliant &&
+      audit.externalMassDeltaKg == 0.0 &&
+      near(audit.totalMassAfterKg, shipMassKg, 1e-9) &&
+      flags.externalMassAddedKg == 0.0
+    }
+  }
+}
+
+test "AC2 D-11 & OQ4: all 12 blueprints add 0.0 kg external mass and preserve SR floor" { tZeroExternalMassAndSrComplianceAcrossAll12() }
+
+pure func tScreenUnlockQuantitativeValues() -> bool {
+  let emptyFlags = screenUnlocksOf(emptyBlueprintRegistry());
+  let baselineOk =
+    !emptyFlags.phasedArray1Km2 &&
+    !emptyFlags.mirNuller10Um &&
+    !emptyFlags.lincosCorrelator &&
+    !emptyFlags.minorCurriculumUnlocked &&
+    near(emptyFlags.mirSedFloorFraction, 0.05, 1e-9) &&
+    near(emptyFlags.lincosDecodingBonus, 1.0, 1e-9) &&
+    near(emptyFlags.gardenYieldMultiplier, 1.0, 1e-9) &&
+    near(emptyFlags.waterRecoveryBonus, 1.0, 1e-9) &&
+    near(emptyFlags.blightRiskMultiplier, 1.0, 1e-9) &&
+    near(emptyFlags.ismShieldOverheadMultiplier, 1.0, 1e-9) &&
+    near(emptyFlags.heatHeadroomMultiplier, 1.0, 1e-9) &&
+    near(emptyFlags.fabricationWasteMultiplier, 1.0, 1e-9) &&
+    emptyFlags.archiveComputeSlots == 2 &&
+    near(emptyFlags.spireDampingStrength, 1.0, 1e-9);
+  match fabricateAllSpecs(emptyBlueprintRegistry(), allBlueprints()) {
+    Err(_) => false,
+    Ok(full) => {
+      let f = screenUnlocksOf(full);
+      baselineOk &&
+      f.phasedArray1Km2 &&
+      f.mirNuller10Um &&
+      f.lincosCorrelator &&
+      f.redEdgePigments &&
+      f.extremophileMembranes &&
+      f.mycelialSoil &&
+      f.magneticDustDeflector &&
+      f.closedCycleRadiators &&
+      f.fabricationRecycler &&
+      f.archiveSlot3AndMinor &&
+      f.archiveSlot4 &&
+      f.spireHarmonicBaffle &&
+      near(f.mirSedFloorFraction, 0.005, 1e-9) &&
+      near(f.lincosDecodingBonus, 1.40, 1e-9) &&
+      near(f.gardenYieldMultiplier, 1.30, 1e-9) &&
+      near(f.waterRecoveryBonus, 1.25, 1e-9) &&
+      near(f.blightRiskMultiplier, 0.50, 1e-9) &&
+      near(f.ismShieldOverheadMultiplier, 0.65, 1e-9) &&
+      near(f.heatHeadroomMultiplier, 1.25, 1e-9) &&
+      near(f.fabricationWasteMultiplier, 0.75, 1e-9) &&
+      f.archiveComputeSlots == 4 &&
+      f.minorCurriculumUnlocked &&
+      near(f.spireDampingStrength, 1.50, 1e-9)
+    }
+  }
+}
+
+test "screen unlock modifiers match spec values before and after fabrication" { tScreenUnlockQuantitativeValues() }
+
+pure func tPrerequisiteAndValidationGuards() -> bool {
+  let reg0 = discoverMany(emptyBlueprintRegistry(), ["bp_quantum_lattice_slot4", "bp_quantum_lattice_slot3", "bp_red_edge_pigments"]);
+  let unknownErr = match discoverBlueprint(reg0, "bp_nonexistent") { Err(_) => true, Ok(_) => false };
+  let undiscErr = match startFabrication(reg0, "bp_mycelial_soil", 100) { Err(_) => true, Ok(_) => false };
+  let prereqErr = match startFabrication(reg0, "bp_quantum_lattice_slot4", 100) { Err(_) => true, Ok(_) => false };
+  let lowMassErr = match startFabrication(reg0, "bp_quantum_lattice_slot3", 2) { Err(_) => true, Ok(_) => false };
+  let busyCheck = match startFabrication(reg0, "bp_quantum_lattice_slot3", 10) {
+    Err(_) => false,
+    Ok(reg1) => {
+      let busyErr = match startFabrication(reg1, "bp_red_edge_pigments", 10) { Err(_) => true, Ok(_) => false };
+      let half = advanceFabrication(reg1, 8);
+      let done = advanceFabrication(half.registry, 8);
+      let slot3Flags = screenUnlocksOf(done.registry);
+      let slot4NowOk = match startFabrication(done.registry, "bp_quantum_lattice_slot4", 10) { Ok(_) => true, Err(_) => false };
+      busyErr &&
+      half.completedId == None &&
+      done.completedId == Some("bp_quantum_lattice_slot3") &&
+      slot3Flags.archiveComputeSlots == 3 &&
+      slot3Flags.minorCurriculumUnlocked &&
+      slot4NowOk
+    }
+  };
+  unknownErr && undiscErr && prereqErr && lowMassErr && busyCheck
+}
+
+test "prerequisites, internal mass allocation, and busy bay guards work" { tPrerequisiteAndValidationGuards() }
+
+pure func tFabricationRecyclerCutsShifts() -> bool {
+  let reg0 = emptyBlueprintRegistry();
+  let specOpt = blueprintById("bp_magnetic_dust_deflector");
+  match specOpt {
+    None => false,
+    Some(spec) => {
+      let beforeCost = effectiveShiftCost(reg0, spec);
+      match blueprintById("bp_fabrication_recycler") {
+        None => false,
+        Some(recycSpec) => match fabricateSpec(reg0, recycSpec) {
+          Err(_) => false,
+          Ok(reg1) => {
+            let afterCost = effectiveShiftCost(reg1, spec);
+            beforeCost == 20 && afterCost == 15
+          }
+        }
+      }
+    }
+  }
+}
+
+test "bp_fabrication_recycler reduces fabrication shift demand by 25%" { tFabricationRecyclerCutsShifts() }
+
+pure func tJsonEncodingContainsKeyFields() -> bool {
+  let reg0 = discoverMany(emptyBlueprintRegistry(), ["bp_phased_array_1km2", "bp_red_edge_pigments"]);
+  match startFabrication(reg0, "bp_red_edge_pigments", 10) {
+    Err(_) => false,
+    Ok(reg1) => {
+      let s = blueprintRegistryJson(reg1);
+      contains(s, "\"bp_phased_array_1km2\"") &&
+      contains(s, "\"in_progress\"") &&
+      contains(s, "\"external_mass_added_kg\":0") &&
+      contains(s, "\"archive_compute_slots\":2")
+    }
+  }
+}
+
+test "blueprintRegistryJson encodes discovered, in_progress, fabricated, and unlocks" { tJsonEncodingContainsKeyFields() }
+
+-- Strict-VM == interpreter entry point
+export pure func blueprintsVm(_n: int) -> string {
+  let checks = [
+    ("twelve_domains", tTwelveBlueprintsAcrossFourDomains()),
+    ("domain_origin_rt", tDomainAndOriginRoundTrip()),
+    ("ac2_zero_mass_sr", tZeroExternalMassAndSrComplianceAcrossAll12()),
+    ("unlock_values", tScreenUnlockQuantitativeValues()),
+    ("prereq_guards", tPrerequisiteAndValidationGuards()),
+    ("recycler_discount", tFabricationRecyclerCutsShifts()),
+    ("json_encode", tJsonEncodingContainsKeyFields())
+  ];
+  let bad = map(\c. match c { (name, _) => name }, filter(\c. match c { (_, ok) => !ok }, checks));
+  match bad {
+    [] => "blueprints-ok",
+    _ => concat(["blueprints-BAD: ", join(",", bad)])
+  }
+}

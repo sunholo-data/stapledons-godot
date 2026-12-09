@@ -1,0 +1,893 @@
+module stapledons/sim/epic_campaign
+
+-- Wave 7 Slice 3: Autonomous 3,000 ly / 100,000 Earth-yr Multi-Leg Relativistic Campaign Simulator.
+--
+-- Couples honest 1-in-N Anthropic Selection (`sim/universe.ail` on `sunholo/worlds@0.3.1/selection`)
+-- with real relativistic burn-coast-burn flight (`sunholo/relativity@0.14.1/journey.planBurnCoastBurn`),
+-- real SI radio link budgets & mid-IR waste-heat excess (`sunholo/observe@0.2.2/link`, `wasteheat`,
+-- `lightcone.seenAt`), and exact Poisson-thinned thin-disc world histories (`sunholo/worlds/disc`,
+-- `sunholo/worlds/history`).
+--
+-- Strict D-68 Information Firewall:
+--   Section 1 (Captain Personas & Policies) reads ONLY `EpicView`, `ObservableCue`, and
+--   `RapidityOption`. It NEVER receives or inspects `.history`, `stateAt`, `PlanetState`,
+--   `SectorWorld`, `SelectedUniverse`, `drawIndexN`, `expectedOneInN`, or `luckDex`.
+--   Section 2 (Sector Field & Post-Hoc Evaluator) evaluates hidden truth strictly offline on arrival
+--   to classify Living Contacts, Poignant Light-Cone Late Contacts, Silent Megastructure/Remnant
+--   Discoveries, and Biospheres/Astrophysical Surveys.
+--
+-- Pure and --strict-bytecode clean (zero IO/FS effects; VM == interpreter bit-identical).
+
+import ./cells (formatSyn1Id)
+import ./data/detect (
+  shipSuite, referenceDish, largeArray,
+  leakSnr, mirWasteHeatSnr, imagingSnr, clearsIwa, aboveFloor, assumedGeomAlbedo
+)
+import ./reach (leafCoord)
+import ./rng (keyed, unit53, shr)
+import ./signature_ladder (
+  DwellMode as LadderDwell, DwellCruise1Hr, DwellDeepArray30d,
+  receiverForDwell, radarDwellLeakFor, beaconLeakFor, mirPhotometerFor, bioLookSecondsFor
+)
+import ./universe (
+  SelectedUniverse, PublicUniverseView, publicUniverseView,
+  epicSectorRadiusLy, epicEarthBudgetYr, canonDisc, hzWorldsWithin3000Ly,
+  stapledon3000LySetting
+)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import pkg/sunholo/observe/constants (pi, auM, earthRadiusM, solarRadiusM, lightYearM, snrHint)
+import pkg/sunholo/observe/lightcone (seenAt)
+import pkg/sunholo/observe/photon (Blackbody, planetContrast, photonRate)
+import pkg/sunholo/observe/wasteheat (wasteHeatExcess)
+import pkg/sunholo/relativity/journey (TripPlan, planBurnCoastBurn)
+import pkg/sunholo/relativity/kinematics (standardGravity, oneMinusBeta)
+import pkg/sunholo/worlds/dial (Params as WorldParams)
+import pkg/sunholo/worlds/disc (radiusQuantile)
+import pkg/sunholo/worlds/history (
+  PlanetState, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide,
+  History, historyOf, stateAt
+)
+import std/list (map, filter, foldl, length, sortBy, any, range, nthOr, reverse)
+import std/math (sin, cos, sqrt, log, exp, intToFloat, floatToInt, floor)
+import std/option (Option, Some, None)
+import std/string (compare, concat, intToStr, formatFixed)
+
+-- ------------------------------------------------------------ Shared Pure Math Helpers
+
+pure func clamp01(x: float) -> float =
+  if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+pure func maxf(a: float, b: float) -> float = if a > b then a else b
+pure func minf(a: float, b: float) -> float = if a < b then a else b
+
+pure func distBetween(a: Vec3, b: Vec3) -> float = norm(sub(b, a))
+
+pure func solOrigin() -> Vec3 = { x: 0.0, y: 0.0, z: 0.0 }
+
+pure func isVisited(visited: [string], worldId: string) -> bool =
+  any(\w. w == worldId, visited)
+
+-- ============================================================
+-- Section 1: Captain Personas & STRICTLY Observable Policies
+-- ZERO .history / stateAt / PlanetState / SectorWorld / SelectedUniverse references here!
+-- ============================================================
+
+export type EpicPersona =
+    DeepListenerArchivist
+  | RelativisticVanguard
+  | GenerationSteward
+  | HardcoreSurveyor
+  deriving (Eq)
+
+export pure func epicPersonaId(p: EpicPersona) -> string =
+  match p {
+    DeepListenerArchivist => "deep_listener_archivist",
+    RelativisticVanguard => "relativistic_vanguard",
+    GenerationSteward => "generation_steward",
+    HardcoreSurveyor => "hardcore_surveyor"
+  }
+
+export pure func epicPersonaLabel(p: EpicPersona) -> string =
+  match p {
+    DeepListenerArchivist => "Deep-Listener Archivist",
+    RelativisticVanguard => "Relativistic Vanguard",
+    GenerationSteward => "Generation Steward",
+    HardcoreSurveyor => "Hardcore Surveyor"
+  }
+
+export pure func allEpicPersonas() -> [EpicPersona] = [
+  DeepListenerArchivist, RelativisticVanguard, GenerationSteward, HardcoreSurveyor
+]
+
+-- Dwell strategy traded against stopover ship-time & station-keeping margin.
+export type EpicDwellMode =
+    QuickSurvey1Hr
+  | DeepArray30Day
+  deriving (Eq)
+
+export pure func dwellModeTag(d: EpicDwellMode) -> string =
+  match d {
+    QuickSurvey1Hr => "quick-1hr",
+    DeepArray30Day => "deep-30d"
+  }
+
+-- Three relativistic rapidity profiles at 1g (never computing 1 - beta):
+--   RapidityModerate: phi = 2.65 (~0.99c,   gamma ~ 7.1)
+--   RapidityFast:     phi = 3.80 (~0.999c,  gamma ~ 22.4)
+--   RapidityExtreme:  phi = 4.95 (~0.9999c, gamma ~ 70.7)
+export type RapidityProfile =
+    RapidityModerate
+  | RapidityFast
+  | RapidityExtreme
+  deriving (Eq)
+
+export pure func rapidityPhi(rp: RapidityProfile) -> float =
+  match rp {
+    RapidityModerate => 2.65,
+    RapidityFast => 3.80,
+    RapidityExtreme => 4.95
+  }
+
+export pure func rapidityTag(rp: RapidityProfile) -> string =
+  match rp {
+    RapidityModerate => "phi2.65-0.99c",
+    RapidityFast => "phi3.80-0.999c",
+    RapidityExtreme => "phi4.95-0.9999c"
+  }
+
+-- Player-visible cue emitted by passive ship sensors. ZERO hidden truth fields!
+export type ObservableCue = {
+  worldId: string,
+  pos: Vec3,
+  distFromObsLy: float,
+  distFromSolLy: float,
+  cueChannel: string,
+  snr: float,
+  midIrExcess: float,
+  dwellTag: string,
+  lightTimeYr: float
+}
+
+-- Player-visible burn-coast-burn option computed via sunholo/relativity/journey.planBurnCoastBurn.
+export type RapidityOption = {
+  profile: RapidityProfile,
+  phi: float,
+  plan: TripPlan,
+  fuelCost: float,
+  generationsCost: float,
+  affordable: bool
+}
+
+-- Player-visible bridge state (D-68 compliant: holds PublicUniverseView only).
+export type EpicView = {
+  pos: Vec3,
+  earthYears: float,
+  shipYears: float,
+  earthBudgetYr: float,
+  maxShipYears: float,
+  fuelMargin: float,
+  crewGenerations: float,
+  legIndex: int,
+  publicView: PublicUniverseView
+}
+
+export type EpicDecision =
+    CommitEpicLeg(ObservableCue, RapidityOption, string)
+  | ConcludeVoyage(string)
+
+-- Fuel & ISM-shielding cost for a relativistic leg (DESIGN: trades mass margin vs proper decades).
+export pure func legFuelCost(rp: RapidityProfile, distLy: float) -> float {
+  let baseBurn = match rp {
+    RapidityModerate => 0.055,
+    RapidityFast => 0.095,
+    RapidityExtreme => 0.145
+  };
+  let ismShieldWear = distLy * 0.000022;
+  baseBurn + ismShieldWear
+}
+
+export pure func buildRapidityOption(view: EpicView, distLy: float, rp: RapidityProfile) -> RapidityOption {
+  let phi = rapidityPhi(rp);
+  let plan = planBurnCoastBurn(distLy, standardGravity(), phi);
+  let fc = legFuelCost(rp, distLy);
+  let genCost = plan.trip.shipTime / 25.0;
+  let ok =
+    fc <= view.fuelMargin &&
+    view.shipYears + plan.trip.shipTime <= view.maxShipYears &&
+    view.earthYears + plan.trip.galaxyTime <= view.earthBudgetYr;
+  {
+    profile: rp,
+    phi: phi,
+    plan: plan,
+    fuelCost: fc,
+    generationsCost: genCost,
+    affordable: ok
+  }
+}
+
+export pure func rapidityOptionsFor(view: EpicView, distLy: float) -> [RapidityOption] = [
+  buildRapidityOption(view, distLy, RapidityModerate),
+  buildRapidityOption(view, distLy, RapidityFast),
+  buildRapidityOption(view, distLy, RapidityExtreme)
+]
+
+-- Persona dwell choice based strictly on player-visible bridge state and quick-scan cues.
+export pure func chooseDwellMode(p: EpicPersona, view: EpicView, quickCues: [ObservableCue]) -> EpicDwellMode {
+  let hasLongBeacon = any(\c. c.cueChannel == "targeted-beacon" && c.distFromObsLy >= 400.0, quickCues);
+  let canAffordDeep = view.fuelMargin >= 0.14 && view.shipYears + 0.10 <= view.maxShipYears;
+  if not canAffordDeep then QuickSurvey1Hr
+  else match p {
+    DeepListenerArchivist => DeepArray30Day,
+    RelativisticVanguard => if hasLongBeacon && view.legIndex > 0 then QuickSurvey1Hr else DeepArray30Day,
+    GenerationSteward => if view.legIndex == 0 || not hasLongBeacon then DeepArray30Day else QuickSurvey1Hr,
+    HardcoreSurveyor => DeepArray30Day
+  }
+}
+
+pure func channelBaseScore(p: EpicPersona, ch: string) -> float =
+  match p {
+    DeepListenerArchivist =>
+      if ch == "mid-ir-excess" then 52.0
+      else if ch == "radar-dwell" then 44.0
+      else if ch == "targeted-beacon" then 38.0
+      else if ch == "biosphere-o2" then 14.0
+      else 8.0,
+    RelativisticVanguard =>
+      if ch == "targeted-beacon" then 62.0
+      else if ch == "radar-dwell" then 42.0
+      else if ch == "mid-ir-excess" then 34.0
+      else if ch == "biosphere-o2" then 10.0
+      else 6.0,
+    GenerationSteward =>
+      if ch == "biosphere-o2" then 34.0
+      else if ch == "targeted-beacon" then 38.0
+      else if ch == "radar-dwell" then 35.0
+      else if ch == "mid-ir-excess" then 26.0
+      else 14.0,
+    HardcoreSurveyor =>
+      if ch == "targeted-beacon" then 58.0
+      else if ch == "radar-dwell" then 50.0
+      else if ch == "mid-ir-excess" then 46.0
+      else if ch == "biosphere-o2" then 30.0
+      else 22.0
+  }
+
+pure func scoreCue(p: EpicPersona, view: EpicView, c: ObservableCue) -> float {
+  let base = channelBaseScore(p, c.cueChannel);
+  let snrBonus = minf(c.snr, 40.0) * 0.25;
+  let irBonus = minf(c.midIrExcess, 2.0) * 8.0;
+  let outReachBonus = match p {
+    DeepListenerArchivist => minf(c.distFromSolLy, 2900.0) * 0.008,
+    RelativisticVanguard => minf(c.distFromObsLy, 2600.0) * 0.012,
+    GenerationSteward => 0.0 - c.distFromObsLy * 0.014,
+    HardcoreSurveyor =>
+      if view.legIndex < 3 then minf(c.distFromSolLy, 1400.0) * 0.014
+      else minf(c.distFromSolLy, 1600.0) * 0.006 - c.distFromObsLy * 0.004
+  };
+  let lightRisk = match p {
+    GenerationSteward => 0.0 - c.lightTimeYr * 0.004,
+    _ => 0.0
+  };
+  base + snrBonus + irBonus + outReachBonus + lightRisk
+}
+
+pure func cueOrder(p: EpicPersona, view: EpicView, a: ObservableCue, b: ObservableCue) -> int {
+  let sa = scoreCue(p, view, a);
+  let sb = scoreCue(p, view, b);
+  if sa > sb then 0 - 1
+  else if sa < sb then 1
+  else compare(a.worldId, b.worldId)
+}
+
+pure func preferredRapidity(p: EpicPersona, view: EpicView, c: ObservableCue) -> RapidityProfile =
+  match p {
+    DeepListenerArchivist =>
+      if c.distFromObsLy >= 1100.0 && view.fuelMargin >= 0.32 then RapidityExtreme
+      else if c.distFromObsLy >= 220.0 then RapidityFast
+      else RapidityModerate,
+    RelativisticVanguard =>
+      if c.distFromObsLy >= 350.0 && view.fuelMargin >= 0.20 then RapidityExtreme
+      else RapidityFast,
+    GenerationSteward =>
+      if c.distFromObsLy >= 950.0 && view.fuelMargin >= 0.35 then RapidityFast
+      else if c.distFromObsLy >= 320.0 && view.shipYears > 70.0 then RapidityFast
+      else RapidityModerate,
+    HardcoreSurveyor =>
+      if c.distFromObsLy >= 600.0 && view.fuelMargin >= 0.25 then RapidityFast
+      else RapidityModerate
+  }
+
+pure func pickAffordableRapidity(opts: [RapidityOption], want: RapidityProfile) -> Option[RapidityOption] {
+  let exact = filter(\o. o.affordable && o.profile == want, opts);
+  match exact {
+    o :: _ => Some(o),
+    [] => {
+      -- Fallback: prefer fastest affordable if ship time is tight, else first affordable.
+      let ok = filter(\o. o.affordable, opts);
+      match reverse(ok) {
+        o :: _ => Some(o),
+        [] => None
+      }
+    }
+  }
+}
+
+pure func chooseFirstAffordable(
+  p: EpicPersona,
+  view: EpicView,
+  ranked: [ObservableCue]
+) -> EpicDecision =
+  match ranked {
+    [] => ConcludeVoyage("No affordable unvisited targets remain within ship/Earth clocks or fuel margin."),
+    c :: rest => {
+      let opts = rapidityOptionsFor(view, c.distFromObsLy);
+      let want = preferredRapidity(p, view, c);
+      match pickAffordableRapidity(opts, want) {
+        None => chooseFirstAffordable(p, view, rest),
+        Some(chosen) => {
+          let rationale = concat([
+            epicPersonaLabel(p), " selects ", c.worldId, " [", c.cueChannel,
+            ", SNR=", formatFixed(c.snr, 1), ", d=", formatFixed(c.distFromObsLy, 0),
+            " ly, light-age=", formatFixed(c.lightTimeYr, 0), " yr] via ",
+            rapidityTag(chosen.profile), " (ship +", formatFixed(chosen.plan.trip.shipTime, 1),
+            " yr, Earth +", formatFixed(chosen.plan.trip.galaxyTime, 0), " yr)"
+          ]);
+          CommitEpicLeg(c, chosen, rationale)
+        }
+      }
+    }
+  }
+
+export pure func decideEpicLeg(
+  p: EpicPersona,
+  view: EpicView,
+  cues: [ObservableCue],
+  visited: [string]
+) -> EpicDecision {
+  let eligible = filter(\c. not isVisited(visited, c.worldId) && c.distFromObsLy >= 5.0, cues);
+  let ranked = sortBy(\a b. cueOrder(p, view, a, b), eligible);
+  chooseFirstAffordable(p, view, ranked)
+}
+
+-- ============================================================
+-- Section 2: 3,000 ly Field Generator, SI Observations & Offline Evaluator
+-- Hidden truth (`History`, `stateAt`, `PlanetState`) lives ONLY below this line.
+-- ============================================================
+
+-- Hidden sector world record (NEVER passed into Section 1!).
+type SectorWorld = {
+  worldId: string,
+  pos: Vec3,
+  starTempK: float,
+  history: History,
+  radarRank: float,
+  beaconRank: float,
+  wasteHeatGamma: float,
+  transitCandidate: bool
+}
+
+pure func fieldDomain() -> int = 1162889539 -- "EPIC"
+pure func tokenDomain() -> int = 1162889556 -- "EPIT"
+
+pure func rngU(seed: int, salt: int, idx: int, slot: int) -> float =
+  unit53(keyed(seed, fieldDomain() ^ salt, idx, slot))
+
+pure func hexChar(n: int) -> string =
+  nthOr(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"], n & 15, "0")
+
+pure func hex10(v: int, i: int, acc: [string]) -> [string] =
+  if i <= 0 then acc else hex10(shr(v, 4), i - 1, hexChar(v & 15) :: acc)
+
+-- Opaque syn1:<cx>,<cy>,<cz>:<10-hex> world ID via sim/cells.formatSyn1Id (D-68: zero origin prefixes!).
+pure func opaqueSyn1Id(seed: int, pos: Vec3, salt: int, idx: int) -> string {
+  let raw = keyed(seed, tokenDomain(), salt * 65536 + idx, 0);
+  let tok = concat(hex10(shr(raw, 24), 10, []));
+  formatSyn1Id(leafCoord(pos.x), leafCoord(pos.y), leafCoord(pos.z), tok)
+}
+
+-- Deterministic Poisson sampler (exact Knuth for lambda <= 32, Box-Muller Normal for lambda > 32).
+pure func knuthLoop(seed: int, salt: int, lBound: float, k: int, prod: float) -> int =
+  if k >= 64 then k
+  else {
+    let u = maxf(rngU(seed, salt, k, 9), 1e-12);
+    let nextP = prod * u;
+    if nextP <= lBound then k else knuthLoop(seed, salt, lBound, k + 1, nextP)
+  }
+
+pure func samplePoisson(seed: int, salt: int, lambda: float) -> int =
+  if lambda <= 0.0 then 0
+  else if lambda <= 32.0 then knuthLoop(seed, salt, exp(0.0 - lambda), 0, 1.0)
+  else {
+    let u1 = maxf(rngU(seed, salt, 0, 11), 1e-12);
+    let u2 = rngU(seed, salt, 0, 12);
+    let z = sqrt(0.0 - 2.0 * log(u1)) * cos(6.283185307179586 * u2);
+    let raw = floatToInt(floor(lambda + sqrt(lambda) * z + 0.5));
+    if raw < 0 then 0 else raw
+  }
+
+-- Position a world in the thin galactic disc at exact `radiusQuantile` distance from Sol.
+pure func discPositionAt(rLy: float, uAz: float, uZ: float) -> Vec3 {
+  let az = 6.283185307179586 * uAz;
+  -- Scale height H = 300 pc ~ 978.5 ly; clamp |z| <= 0.85 * r so xy radius stays real.
+  let zMax = minf(978.5, rLy * 0.65);
+  let z = (uZ * 2.0 - 1.0) * zMax;
+  let rXy = sqrt(maxf(rLy * rLy - z * z, 0.0));
+  { x: rXy * cos(az), y: rXy * sin(az), z: z }
+}
+
+pure func starTempFromU(u: float) -> float =
+  if u < 0.70 then 3200.0 + u * 1200.0 else 4800.0 + (u - 0.70) * 4500.0
+
+pure func makeUnconditionedWorld(seed: int, params: WorldParams, salt: int, idx: int, rMin: float, rMax: float) -> SectorWorld {
+  let uR = rngU(seed, 101, idx, 0);
+  let rLy = rMin + uR * (rMax - rMin);
+  let pos = discPositionAt(rLy, rngU(seed, 101, idx, 1), rngU(seed, 101, idx, 2));
+  let u8 = [
+    rngU(seed, 102, idx, 0), rngU(seed, 102, idx, 1), rngU(seed, 102, idx, 2), rngU(seed, 102, idx, 3),
+    rngU(seed, 102, idx, 4), rngU(seed, 102, idx, 5), rngU(seed, 102, idx, 6), rngU(seed, 102, idx, 7)
+  ];
+  let hist = historyOf(params, true, u8);
+  let whU = rngU(seed, 103, idx, 2);
+  let whGamma = if whU < 0.15 then 0.01 + whU * 0.2 else 0.0;
+  {
+    worldId: opaqueSyn1Id(seed, pos, salt, idx),
+    pos: pos,
+    starTempK: starTempFromU(rngU(seed, 103, idx, 3)),
+    history: hist,
+    radarRank: rngU(seed, 103, idx, 0),
+    beaconRank: rngU(seed, 103, idx, 1),
+    wasteHeatGamma: whGamma,
+    transitCandidate: true
+  }
+}
+
+-- Conditioned rare technological/remnant world generated through `history.historyOf` with exact
+-- Poisson-thinned onset window [tMinYr, tMaxYr].
+pure func makeConditionedRareWorld(
+  seed: int,
+  params: WorldParams,
+  salt: int,
+  idx: int,
+  tMinYr: float,
+  tMaxYr: float
+) -> SectorWorld {
+  let uRad = maxf(0.002, minf(0.998, rngU(seed, salt, idx, 0)));
+  let rRaw = radiusQuantile(canonDisc(), epicSectorRadiusLy(), uRad);
+  let rLy = maxf(120.0, minf(epicSectorRadiusLy() - 10.0, rRaw));
+  let pos = discPositionAt(rLy, rngU(seed, salt, idx, 1), rngU(seed, salt, idx, 2));
+
+  -- Map uniforms inside the exact acceptance cube of `historyOf` so every History is genuine.
+  let uLife = minf(0.999999999, rngU(seed, salt + 1, idx, 0) * params.fLife);
+  let uRank = minf(0.999999999, rngU(seed, salt + 1, idx, 1) * params.fMinds);
+  let uRes = rngU(seed, salt + 1, idx, 2);
+  let uTech = minf(0.999999999, rngU(seed, salt + 1, idx, 3) * params.fTech);
+  let uOnLo = clamp01(0.5 + tMinYr / params.windowYr);
+  let uOnHi = minf(0.999999, maxf(uOnLo + 1e-12, clamp01(0.5 + tMaxYr / params.windowYr)));
+  let uOnset = uOnLo + rngU(seed, salt + 1, idx, 4) * (uOnHi - uOnLo);
+  let u8 = [
+    uLife, uRank, uRes, uTech, uOnset,
+    rngU(seed, salt + 1, idx, 5),
+    rngU(seed, salt + 1, idx, 6),
+    rngU(seed, salt + 1, idx, 7)
+  ];
+  let hist = historyOf(params, true, u8);
+  let whDraw = rngU(seed, salt + 2, idx, 2);
+  let whGamma = if whDraw < 0.55 then 0.008 + whDraw * 0.12 else 0.0;
+  {
+    worldId: opaqueSyn1Id(seed, pos, salt, idx),
+    pos: pos,
+    starTempK: starTempFromU(rngU(seed, salt + 2, idx, 3)),
+    history: hist,
+    radarRank: rngU(seed, salt + 2, idx, 0),
+    beaconRank: rngU(seed, salt + 2, idx, 1),
+    wasteHeatGamma: whGamma,
+    transitCandidate: false
+  }
+}
+
+pure func minInt(a: int, b: int) -> int = if a < b then a else b
+
+-- Generates the complete 3,000 ly sector field from `SelectedUniverse.params` via exact Poisson thinning.
+pure func generateSectorField(u: SelectedUniverse) -> [SectorWorld] {
+  let p = u.params;
+  let setting = stapledon3000LySetting();
+  let hz = hzWorldsWithin3000Ly();
+  let everRate = hz * p.fLife * p.fMinds * p.fTech;
+
+  -- Disjoint Window 1A: Active / Late-Contact Window at Sol Departure [-(L + 3000), 0]
+  let t0Span = minf(p.windowYr, p.lifetimeYr + 3000.0);
+  let lamT0 = everRate * (t0Span / p.windowYr);
+  let kT0 = minInt(samplePoisson(u.seed, 201, lamT0), 24);
+
+  -- Disjoint Window 1B: Emerging Civilizations During the 100,000-yr Voyage (0, +earthBudgetYr]
+  let remAfterT0 = maxf(p.windowYr - t0Span, 0.0);
+  let futureSpan = minf(remAfterT0, u.earthBudgetYr);
+  let lamFuture = everRate * (futureSpan / p.windowYr);
+  let kFuture = minInt(samplePoisson(u.seed, 251, lamFuture), 14);
+
+  -- Disjoint Window 2: Ancient Remnant / Silent Megastructure Window [-(L + endedYr + 3000), -(L + 3000))
+  let remAfterLive = maxf(remAfterT0 - futureSpan, 0.0);
+  let endedSpan = minf(remAfterLive, setting.endedYr);
+  let lamEnded = everRate * (endedSpan / p.windowYr);
+  let kEnded = minInt(samplePoisson(u.seed, 301, lamEnded), 18);
+
+  -- Layer A1: 8 nearby HZ worlds (18..58 ly) inside coronagraphic IWA for O2 direct imaging
+  let localBio = map(\i. makeUnconditionedWorld(u.seed, p, 111, i, 18.0, 58.0), range(0, 8));
+  -- Layer A2: 10 deep-disc transiting HZ exoplanet targets (180..1550 ly) for Hardcore viability
+  let deepSurvey = map(\i. makeUnconditionedWorld(u.seed, p, 121, i + 100, 180.0, 1550.0), range(0, 10));
+  -- Layer B1A: Active / late-window technological worlds across 120..3,000 ly at t=0
+  let tLiveMin = 0.0 - (p.lifetimeYr + 3000.0);
+  let liveT0Worlds =
+    if kT0 <= 0 || p.fLife <= 0.0 || p.fMinds <= 0.0 || p.fTech <= 0.0 then []
+    else map(\i. makeConditionedRareWorld(u.seed, p, 401, i, tLiveMin, 0.0), range(0, kT0));
+  -- Layer B1B: Emerging technological worlds turning on during the 100,000-yr clock
+  let liveFutureWorlds =
+    if kFuture <= 0 || p.fLife <= 0.0 || p.fMinds <= 0.0 || p.fTech <= 0.0 then []
+    else map(\i. makeConditionedRareWorld(u.seed, p, 451, i, 0.0, u.earthBudgetYr), range(0, kFuture));
+  -- Layer B2: Ancient remnant / silent megastructure worlds across 120..3,000 ly
+  let tEndMin = 0.0 - (p.lifetimeYr + setting.endedYr + 3000.0);
+  let endedWorlds =
+    if kEnded <= 0 || p.fLife <= 0.0 || p.fMinds <= 0.0 || p.fTech <= 0.0 then []
+    else map(\i. makeConditionedRareWorld(u.seed, p, 501, i, tEndMin, tLiveMin), range(0, kEnded));
+
+  localBio ++ deepSurvey ++ liveT0Worlds ++ liveFutureWorlds ++ endedWorlds
+}
+
+pure func toLadderDwell(dwell: EpicDwellMode) -> LadderDwell =
+  match dwell {
+    QuickSurvey1Hr => DwellCruise1Hr,
+    DeepArray30Day => DwellDeepArray30d
+  }
+
+pure func starBlackbodyOf(starTempK: float) -> Blackbody =
+  { tempK: starTempK, radiusM: solarRadiusM() * (starTempK / 5778.0) }
+
+pure func twinContrastVal() -> float =
+  planetContrast(assumedGeomAlbedo(), earthRadiusM(), auM(), pi() / 2.0)
+
+-- Passive observation of one world at `(obsPos, obsEarthYr)` under `dwell` mode using 100%
+-- unified SI physics from `sim/data/detect.ail` & `sim/signature_ladder.ail` (zero proxy distance caps!):
+--   - `lightcone.seenAt` for exact emission time `tEmit = obsEarthYr - d`
+--   - `detect.leakSnr` + `signature_ladder.{beaconLeakFor, radarDwellLeakFor, receiverForDwell}`
+--   - `detect.mirWasteHeatSnr` + `signature_ladder.mirPhotometerFor` (10 um, 300 K, 5% SED floor)
+--   - `detect.imagingSnr` + `clearsIwa` + `aboveFloor` for coronagraphic O2 biospheres
+--   - `sunholo/observe/photon.photonRate` transit photometry SNR (`1e-4 * sqrt(N_photons)`) for exoplanet surveys
+-- Outputs strictly player-visible `ObservableCue` (ZERO PlanetState/History leaked!).
+pure func observeWorld(
+  obsPos: Vec3,
+  obsEarthYr: float,
+  dwell: EpicDwellMode,
+  w: SectorWorld
+) -> Option[ObservableCue] {
+  let d = distBetween(obsPos, w.pos);
+  if d < 1.0 then None
+  else {
+    let tEmit = seenAt(obsEarthYr, obsPos, w.pos);
+    let emitted = stateAt(w.history, tEmit);
+    let ld = toLadderDwell(dwell);
+    let suite = shipSuite();
+    let starBb = starBlackbodyOf(w.starTempK);
+    let mirInst = mirPhotometerFor(ld);
+    let lookS = bioLookSecondsFor(ld);
+    let tag = dwellModeTag(dwell);
+    let dSol = norm(w.pos);
+
+    -- 1. Targeted Interstellar Beacon (5e13 W, 0.1 Hz via detect.targetedBeaconLeak)
+    let beaconSnr =
+      if emitted == Technological && w.beaconRank < 0.42 then
+        leakSnr(referenceDish(), beaconLeakFor(ld), d)
+      else 0.0;
+
+    -- 2. Planetary Radar Leakage (2e13 W, 1 Hz via detect.radarDwell1HrLeak / radarStopover30dLeak)
+    let radarSnr =
+      if emitted == Technological && w.radarRank < 0.35 then
+        leakSnr(receiverForDwell(ld), radarDwellLeakFor(ld), d)
+      else 0.0;
+
+    -- 3. Silent Mid-IR Waste-Heat Megastructure / Remnant (10 um, 300 K, shot noise + 5% SED floor)
+    let irActive = emitted == Technological || emitted == Transcended || emitted == Remnant;
+    let irExcess =
+      if irActive && w.wasteHeatGamma > 0.0 then
+        wasteHeatExcess(w.wasteHeatGamma, mirInst.lambda0M, starBb.tempK, mirInst.wasteTempK)
+      else 0.0;
+    let irSnr =
+      if irActive && w.wasteHeatGamma > 0.0 then
+        mirWasteHeatSnr(mirInst, starBb, w.wasteHeatGamma, d)
+      else 0.0;
+
+    -- 4. Coronagraphic Biosphere O2 Direct Imaging (exact IWA + contrast floor + photon budget)
+    let isBio = emitted == Microbial || emitted == Complex || emitted == PreTech || emitted == Technological;
+    let contrast = twinContrastVal();
+    let bioSnr =
+      if isBio && clearsIwa(suite.telescope, 1.0, d, 1.0) && aboveFloor(suite.telescope, contrast) then
+        imagingSnr(suite.telescope, starBb, contrast, d, 1.0, 1.0, lookS)
+      else 0.0;
+
+    -- 5. Broadband V-band Exoplanet Transit Photometry (exact photonRate * transit depth 1e-4)
+    let transitRate =
+      if w.transitCandidate then
+        photonRate(starBb, d * lightYearM(), suite.telescope.optics.apertureM, suite.telescope.censusBand, suite.telescope.optics.throughput)
+      else 0.0;
+    let surveySnr =
+      if transitRate > 0.0 then 0.0001 * sqrt(transitRate * lookS)
+      else 0.0;
+
+    if beaconSnr >= snrHint() then
+      Some({ worldId: w.worldId, pos: w.pos, distFromObsLy: d, distFromSolLy: dSol, cueChannel: "targeted-beacon", snr: beaconSnr, midIrExcess: irExcess, dwellTag: tag, lightTimeYr: d })
+    else if radarSnr >= snrHint() then
+      Some({ worldId: w.worldId, pos: w.pos, distFromObsLy: d, distFromSolLy: dSol, cueChannel: "radar-dwell", snr: radarSnr, midIrExcess: irExcess, dwellTag: tag, lightTimeYr: d })
+    else if irSnr >= snrHint() then
+      Some({ worldId: w.worldId, pos: w.pos, distFromObsLy: d, distFromSolLy: dSol, cueChannel: "mid-ir-excess", snr: irSnr, midIrExcess: irExcess, dwellTag: tag, lightTimeYr: d })
+    else if bioSnr >= snrHint() then
+      Some({ worldId: w.worldId, pos: w.pos, distFromObsLy: d, distFromSolLy: dSol, cueChannel: "biosphere-o2", snr: bioSnr, midIrExcess: 0.0, dwellTag: tag, lightTimeYr: d })
+    else if surveySnr >= snrHint() then
+      Some({ worldId: w.worldId, pos: w.pos, distFromObsLy: d, distFromSolLy: dSol, cueChannel: "exoplanet-survey", snr: surveySnr, midIrExcess: 0.0, dwellTag: tag, lightTimeYr: d })
+    else None
+  }
+}
+
+pure func collectCues(obsPos: Vec3, obsEarthYr: float, dwell: EpicDwellMode, worlds: [SectorWorld]) -> [ObservableCue] =
+  foldl(\acc w. match observeWorld(obsPos, obsEarthYr, dwell, w) {
+    None => acc,
+    Some(c) => c :: acc
+  }, [], worlds)
+
+pure func findWorld(worldId: string, worlds: [SectorWorld]) -> Option[SectorWorld] =
+  match worlds {
+    [] => None,
+    w :: rest => if w.worldId == worldId then Some(w) else findWorld(worldId, rest)
+  }
+
+export pure func planetStateName(s: PlanetState) -> string =
+  match s {
+    Sterile => "Sterile",
+    Microbial => "Microbial",
+    Complex => "Complex",
+    PreTech => "PreTech",
+    Technological => "Technological",
+    Remnant => "Remnant",
+    Transcended => "Transcended",
+    Ecocide => "Ecocide"
+  }
+
+-- ------------------------------------------------------------ Campaign Telemetry & Log Types
+
+export type LegLogEntry = {
+  legIndex: int,
+  worldId: string,
+  cueChannel: string,
+  dwellTag: string,
+  rapidityProfile: string,
+  peakGamma: float,
+  distLy: float,
+  distFromSolLy: float,
+  legShipYr: float,
+  legEarthYr: float,
+  cumulativeShipYr: float,
+  cumulativeEarthYr: float,
+  emittedState: string,
+  arrivalState: string,
+  outcomeTag: string,
+  rationale: string
+}
+
+export type EpicCampaignResult = {
+  seed: int,
+  modeTag: string,
+  persona: EpicPersona,
+  drawIndexN: int,
+  expectedOneInN: float,
+  luckOverMedianDex: float,
+  luckOverMeanDex: float,
+  legsCompleted: int,
+  maxRadiusFromSolLy: float,
+  totalDistanceFlownLy: float,
+  earthYearsElapsed: float,
+  shipProperYearsElapsed: float,
+  crewGenerationsElapsed: float,
+  peakGammaReached: float,
+  deepDwellsUsed: int,
+  quickDwellsUsed: int,
+  livingContacts: int,
+  lateContacts: int,
+  silentMegastructures: int,
+  biospheresSurveyed: int,
+  astrophysicalSurveys: int,
+  physicsViolations: int,
+  softLock: bool,
+  logs: [LegLogEntry]
+}
+
+type RunAcc = {
+  view: EpicView,
+  visited: [string],
+  maxRadiusLy: float,
+  totalDistLy: float,
+  peakGamma: float,
+  deepDwells: int,
+  quickDwells: int,
+  living: int,
+  late: int,
+  silentMega: int,
+  biospheres: int,
+  astro: int,
+  physViol: int,
+  logsRev: [LegLogEntry]
+}
+
+pure func classifyOutcome(cueCh: string, emitted: PlanetState, arrived: PlanetState) -> string =
+  if cueCh == "mid-ir-excess" && (arrived == Remnant || arrived == Transcended || arrived == Technological) then
+    "silent-megastructure"
+  else if emitted == Technological && (arrived == Remnant || arrived == Ecocide) then
+    "late-contact"
+  else if arrived == Technological || arrived == Transcended then
+    "living-contact"
+  else if arrived == Microbial || arrived == Complex || arrived == PreTech then
+    "biosphere"
+  else
+    "astrophysical-survey"
+
+pure func runEpicLoop(
+  p: EpicPersona,
+  worlds: [SectorWorld],
+  maxLegs: int,
+  acc: RunAcc
+) -> RunAcc =
+  if acc.view.legIndex >= maxLegs then acc
+  else {
+    -- Step 1: Quick 1-hour scan from current stop (player-visible cues only)
+    let quickCues = collectCues(acc.view.pos, acc.view.earthYears, QuickSurvey1Hr, worlds);
+    -- Step 2: Persona chooses dwell investment (1hr vs 30-day deep array)
+    let dwell = chooseDwellMode(p, acc.view, quickCues);
+    let cues = match dwell {
+      QuickSurvey1Hr => quickCues,
+      DeepArray30Day => collectCues(acc.view.pos, acc.view.earthYears, DeepArray30Day, worlds)
+    };
+    let dwellShipCost = match dwell { QuickSurvey1Hr => 0.000114, DeepArray30Day => 0.0821 };
+    let dwellFuelCost = match dwell { QuickSurvey1Hr => 0.0, DeepArray30Day => 0.022 };
+    let viewAfterDwell = {
+      acc.view |
+      shipYears: acc.view.shipYears + dwellShipCost,
+      earthYears: acc.view.earthYears + dwellShipCost,
+      fuelMargin: maxf(0.0, acc.view.fuelMargin - dwellFuelCost)
+    };
+    let deepInc = match dwell { DeepArray30Day => 1, QuickSurvey1Hr => 0 };
+    let quickInc = match dwell { QuickSurvey1Hr => 1, DeepArray30Day => 0 };
+
+    -- Step 3: Persona commits leg strictly from player-visible cues + TripPlans (D-68!)
+    match decideEpicLeg(p, viewAfterDwell, cues, acc.visited) {
+      ConcludeVoyage(_) => {
+        acc |
+        view: viewAfterDwell,
+        deepDwells: acc.deepDwells + deepInc,
+        quickDwells: acc.quickDwells + quickInc
+      },
+      CommitEpicLeg(cue, opt, rationale) => {
+        let plan = opt.plan;
+        let newShipYr = viewAfterDwell.shipYears + plan.trip.shipTime;
+        let newEarthYr = viewAfterDwell.earthYears + plan.trip.galaxyTime;
+        let omb = oneMinusBeta(plan.phiPeak);
+        let badPhys =
+          plan.trip.peakGamma < 1.0 ||
+          omb <= 0.0 ||
+          plan.trip.galaxyTime < plan.trip.shipTime ||
+          newEarthYr > viewAfterDwell.earthBudgetYr + 0.001;
+        let violInc = if badPhys then 1 else 0;
+
+        -- Step 4: Offline post-hoc arrival evaluation against hidden truth (NEVER fed back to policy!)
+        let tEmit = seenAt(viewAfterDwell.earthYears, viewAfterDwell.pos, cue.pos);
+        let truthPair = match findWorld(cue.worldId, worlds) {
+          None => (Sterile, Sterile),
+          Some(w) => (stateAt(w.history, tEmit), stateAt(w.history, newEarthYr))
+        };
+        let emittedState = match truthPair { (e, _) => e };
+        let arrivalState = match truthPair { (_, a) => a };
+        let outcome = classifyOutcome(cue.cueChannel, emittedState, arrivalState);
+
+        -- Stopover refueling/harvest recovery (+0.05 margin when stopping at a star system)
+        let nextFuel = minf(1.0, maxf(0.0, viewAfterDwell.fuelMargin - opt.fuelCost + 0.05));
+        let nextView = {
+          viewAfterDwell |
+          pos: cue.pos,
+          earthYears: newEarthYr,
+          shipYears: newShipYr,
+          fuelMargin: nextFuel,
+          crewGenerations: newShipYr / 25.0,
+          legIndex: viewAfterDwell.legIndex + 1
+        };
+        let entry = {
+          legIndex: nextView.legIndex,
+          worldId: cue.worldId,
+          cueChannel: cue.cueChannel,
+          dwellTag: cue.dwellTag,
+          rapidityProfile: rapidityTag(opt.profile),
+          peakGamma: plan.trip.peakGamma,
+          distLy: cue.distFromObsLy,
+          distFromSolLy: cue.distFromSolLy,
+          legShipYr: plan.trip.shipTime,
+          legEarthYr: plan.trip.galaxyTime,
+          cumulativeShipYr: newShipYr,
+          cumulativeEarthYr: newEarthYr,
+          emittedState: planetStateName(emittedState),
+          arrivalState: planetStateName(arrivalState),
+          outcomeTag: outcome,
+          rationale: rationale
+        };
+        let nextAcc = {
+          view: nextView,
+          visited: cue.worldId :: acc.visited,
+          maxRadiusLy: maxf(acc.maxRadiusLy, cue.distFromSolLy),
+          totalDistLy: acc.totalDistLy + cue.distFromObsLy,
+          peakGamma: maxf(acc.peakGamma, plan.trip.peakGamma),
+          deepDwells: acc.deepDwells + deepInc,
+          quickDwells: acc.quickDwells + quickInc,
+          living: acc.living + (if outcome == "living-contact" then 1 else 0),
+          late: acc.late + (if outcome == "late-contact" then 1 else 0),
+          silentMega: acc.silentMega + (if outcome == "silent-megastructure" then 1 else 0),
+          biospheres: acc.biospheres + (if outcome == "biosphere" then 1 else 0),
+          astro: acc.astro + (if outcome == "astrophysical-survey" then 1 else 0),
+          physViol: acc.physViol + violInc,
+          logsRev: entry :: acc.logsRev
+        };
+        runEpicLoop(p, worlds, maxLegs, nextAcc)
+      }
+    }
+  }
+
+export pure func runEpicCampaign(u: SelectedUniverse, p: EpicPersona) -> EpicCampaignResult {
+  let worlds = generateSectorField(u);
+  let initView = {
+    pos: solOrigin(),
+    earthYears: 0.0,
+    shipYears: 0.0,
+    earthBudgetYr: u.earthBudgetYr,
+    maxShipYears: 180.0,
+    fuelMargin: 1.0,
+    crewGenerations: 0.0,
+    legIndex: 0,
+    publicView: publicUniverseView(u)
+  };
+  let initAcc = {
+    view: initView,
+    visited: [],
+    maxRadiusLy: 0.0,
+    totalDistLy: 0.0,
+    peakGamma: 1.0,
+    deepDwells: 0,
+    quickDwells: 0,
+    living: 0,
+    late: 0,
+    silentMega: 0,
+    biospheres: 0,
+    astro: 0,
+    physViol: 0,
+    logsRev: []
+  };
+  let done = runEpicLoop(p, worlds, 12, initAcc);
+  {
+    seed: u.seed,
+    modeTag: u.modeTag,
+    persona: p,
+    drawIndexN: u.drawIndexN,
+    expectedOneInN: u.expectedOneInN,
+    luckOverMedianDex: u.luckOverMedianDex,
+    luckOverMeanDex: u.luckOverMeanDex,
+    legsCompleted: done.view.legIndex,
+    maxRadiusFromSolLy: done.maxRadiusLy,
+    totalDistanceFlownLy: done.totalDistLy,
+    earthYearsElapsed: done.view.earthYears,
+    shipProperYearsElapsed: done.view.shipYears,
+    crewGenerationsElapsed: done.view.crewGenerations,
+    peakGammaReached: done.peakGamma,
+    deepDwellsUsed: done.deepDwells,
+    quickDwellsUsed: done.quickDwells,
+    livingContacts: done.living,
+    lateContacts: done.late,
+    silentMegastructures: done.silentMega,
+    biospheresSurveyed: done.biospheres,
+    astrophysicalSurveys: done.astro,
+    physicsViolations: done.physViol,
+    softLock: done.view.legIndex == 0,
+    logs: reverse(done.logsRev)
+  }
+}

@@ -1,0 +1,608 @@
+module stapledons/sim/signature_ladder
+-- UL2 Physics-Derived Long-Range Signature Ladder, D-153 (3) Provenance Ledger
+-- & Retarded Light-Cone Observer. Pure and --strict-bytecode clean.
+--
+-- Standing Rule D-153 (3): every sensing reach is computed live from SI
+-- budgets in sunholo/observe@0.2.2 (photon, link, wasteheat, lightcone,
+-- constants) via sim/data/detect.ail — never from authored distance caps.
+-- Every unmeasured prevalence, EIRP, or duty parameter carries an explicit
+-- OriginDesign(gameplayReason) entry verified by allDesignReasonsNonEmpty.
+--
+-- Information Firewall D-68: LongRangeCue records returned to captains/policies
+-- carry only observable channel, SNR, level, light-cone emittedYear, and
+-- honest scientific ambiguity notes — never PlanetState truth labels.
+
+import ./data/detect (Suite, Receiver, Leak, MirPhotometer, shipSuite, referenceTelescope, referenceDish, largeArray,
+  radarLeak, radarDwell1HrLeak, radarStopover30dLeak, targetedBeaconLeak, referenceMirPhotometer,
+  radarShare, assumedGeomAlbedo, clearsIwa, aboveFloor, imagingSnr, leakSnr, leakReachLy, twinReachLy, mirWasteHeatSnr)
+import ./evidence (Target, Level, Hint, Strong, emissionAt, inSystemLy)
+import ./rng (idHash, keyed, unit53)
+import pkg/sunholo/worlds/history (History, PlanetState, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide, stateAt)
+import pkg/sunholo/observe/lightcone (seenAt)
+import pkg/sunholo/observe/constants (pi, auM, earthRadiusM, solarRadiusM, snrHint, snrStrong)
+import pkg/sunholo/observe/photon (Blackbody, sunBlackbody, planetContrast)
+import pkg/sunholo/observe/belief (HostClass, HostM)
+import pkg/sunholo/observe/wasteheat (wasteHeatExcess)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import std/option (Option, Some, None)
+import std/list (map, filter, flatMap, nthOr, length, any)
+import std/string (length as strLength, trim, toLower, contains)
+import std/json (Json, jo, kv, ja, js, jnum, jb, encode)
+
+-- ---------- provenance ledger & ladder types ----------
+
+export type ParamOrigin = OriginPhysics(string) | OriginDesign(string) deriving (Eq)
+
+export type ParamProvenance = {
+  param: string,
+  valueText: string,
+  origin: ParamOrigin
+} deriving (Eq)
+
+export type DwellMode = DwellSweep1s | DwellCruise1Hr | DwellStopover30d | DwellDeepArray30d deriving (Eq)
+
+export type SignatureClass =
+  SigBiosphereO2
+  | SigRadarSweep
+  | SigRadarDwell
+  | SigTargetedBeacon
+  | SigMirMegastructure deriving (Eq)
+
+export type SignatureSpec = {
+  sigClass: SignatureClass,
+  id: string,
+  channelId: string,
+  instrument: string,
+  reachHintLy: float,
+  reachStrongLy: float,
+  emitterStates: [PlanetState],
+  minAgeYr: float,
+  basePrevalence: float,
+  persistsAfterEnd: bool,
+  provenance: [ParamProvenance]
+} deriving (Eq)
+
+-- D-68 player/policy-visible long-range cue: never carries PlanetState truth.
+export type LongRangeCue = {
+  world: string,
+  host: string,
+  distanceLy: float,
+  emittedYear: float,
+  channelId: string,
+  snr: float,
+  level: Level,
+  ambiguityNote: string
+} deriving (Eq)
+
+-- ---------- labelled DESIGN prevalences & maturity thresholds (D-153 (3)) ----------
+
+export pure func radarDwellShare(dwell: DwellMode) -> float = match dwell {
+  DwellSweep1s => radarShare(),
+  DwellCruise1Hr => 0.25,
+  DwellStopover30d => 0.40,
+  DwellDeepArray30d => 0.40
+}
+
+export pure func beaconMaturityYr() -> float = 1000.0
+export pure func beaconShare() -> float = 0.15
+export pure func transcendedBeaconShare() -> float = 0.05
+
+export pure func mirOnsetAgeYr() -> float = 500.0
+export pure func mirTechShare() -> float = 0.25
+export pure func mirTranscendedShare() -> float = 0.60
+export pure func mirRemnantShare() -> float = 0.35
+
+-- Reference Kardashev waste-heat fractions for SI reach tables (zero distance caps):
+--   K1.3 benchmark (OB-39): gamma = 1e-3 (0.1% starlight captured, E ~ 0.3235 on Sun)
+--   K1.5 benchmark:         gamma = 1e-2 (1.0% starlight captured, E ~ 3.265 on Sun)
+--   Mature swarm:           gamma = 1e-1 (10%  starlight captured, E ~ 35.91 on Sun)
+export pure func mirGammaK13() -> float = 0.001
+export pure func mirGammaK15() -> float = 0.01
+export pure func mirGammaMature() -> float = 0.10
+
+-- ---------- SI instrument mapping per dwell mode ----------
+
+export pure func receiverForDwell(dwell: DwellMode) -> Receiver = match dwell {
+  DwellDeepArray30d => largeArray(),
+  _ => referenceDish()
+}
+
+export pure func radarDwellLeakFor(dwell: DwellMode) -> Leak = match dwell {
+  DwellSweep1s => radarLeak(),
+  DwellCruise1Hr => radarDwell1HrLeak(),
+  DwellStopover30d => radarStopover30dLeak(),
+  DwellDeepArray30d => radarStopover30dLeak()
+}
+
+-- A 0.1 Hz narrowband channel requires B * t >= 1 (t >= 10 s) for radiometer
+-- integration in sunholo/observe/link; longer dwells integrate up to 1 hr or 30 d.
+export pure func beaconLeakFor(dwell: DwellMode) -> Leak {
+  let b = targetedBeaconLeak();
+  match dwell {
+    DwellSweep1s => { b | seconds: 10.0 },
+    DwellCruise1Hr => b,
+    DwellStopover30d => { b | seconds: 2592000.0 },
+    DwellDeepArray30d => { b | seconds: 2592000.0 }
+  }
+}
+
+export pure func mirPhotometerFor(dwell: DwellMode) -> MirPhotometer {
+  let m = referenceMirPhotometer();
+  match dwell {
+    DwellSweep1s => { m | lookS: 60.0 },
+    DwellCruise1Hr => m,
+    DwellStopover30d => { m | lookS: 2592000.0 },
+    DwellDeepArray30d => { m | lookS: 2592000.0 }
+  }
+}
+
+export pure func bioLookSecondsFor(dwell: DwellMode) -> float = match dwell {
+  DwellSweep1s => 1.0,
+  DwellCruise1Hr => 3600.0,
+  DwellStopover30d => 2592000.0,
+  DwellDeepArray30d => 2592000.0
+}
+
+-- ---------- live SI reach solvers (zero authored distance caps) ----------
+
+pure func twinContrast() -> float = planetContrast(assumedGeomAlbedo(), earthRadiusM(), auM(), pi() / 2.0)
+
+pure func bioBisect(s: Suite, lookS: float, targetSnr: float, lo: float, hi: float, steps: int) -> float =
+  if steps <= 0 then lo
+  else {
+    let mid = 0.5 * (lo + hi);
+    let x = imagingSnr(s.telescope, sunBlackbody(), twinContrast(), mid, 1.0, 1.0, lookS);
+    if x >= targetSnr then bioBisect(s, lookS, targetSnr, mid, hi, steps - 1)
+    else bioBisect(s, lookS, targetSnr, lo, mid, steps - 1)
+  }
+
+-- Live SI reach for Earth-twin O2 direct imaging inside the coronagraph's IWA.
+export pure func bioReachLy(s: Suite, lookS: float, targetSnr: float) -> float {
+  let iwaMax = twinReachLy(s);
+  let c = twinContrast();
+  if targetSnr <= 0.0 || lookS <= 0.0 || iwaMax <= 0.0 || not aboveFloor(s.telescope, c) then 0.0
+  else if imagingSnr(s.telescope, sunBlackbody(), c, iwaMax, 1.0, 1.0, lookS) >= targetSnr then iwaMax
+  else if imagingSnr(s.telescope, sunBlackbody(), c, 0.001, 1.0, 1.0, lookS) < targetSnr then 0.0
+  else bioBisect(s, lookS, targetSnr, 0.001, iwaMax, 50)
+}
+
+pure func mirBracket(m: MirPhotometer, star: Blackbody, gamma: float, targetSnr: float, lo: float, hi: float, steps: int) -> (float, float) =
+  if steps <= 0 then (lo, hi)
+  else if mirWasteHeatSnr(m, star, gamma, hi) >= targetSnr then mirBracket(m, star, gamma, targetSnr, hi, hi * 2.0, steps - 1)
+  else (lo, hi)
+
+pure func mirBisect(m: MirPhotometer, star: Blackbody, gamma: float, targetSnr: float, lo: float, hi: float, steps: int) -> float =
+  if steps <= 0 then lo
+  else {
+    let mid = 0.5 * (lo + hi);
+    if mirWasteHeatSnr(m, star, gamma, mid) >= targetSnr then mirBisect(m, star, gamma, targetSnr, mid, hi, steps - 1)
+    else mirBisect(m, star, gamma, targetSnr, lo, mid, steps - 1)
+  }
+
+-- Live SI reach for mid-IR waste-heat photometry via exponential bracketing +
+-- bisection on mirWasteHeatSnr. Returns 0.0 when excess lies below the
+-- systematic calibration floor (excess <= targetSnr * calibFloorExcess).
+export pure func mirReachLy(m: MirPhotometer, star: Blackbody, gamma: float, targetSnr: float) -> float {
+  if gamma <= 0.0 || gamma >= 1.0 || targetSnr <= 0.0
+     || m.apertureM <= 0.0 || m.throughput <= 0.0 || m.lookS <= 0.0
+     || m.lambda0M <= 0.0 || m.bandwidthM <= 0.0 || m.lambda0M <= m.bandwidthM / 2.0
+     || star.tempK <= 0.0 || star.radiusM <= 0.0
+     || m.lambda0M * star.tempK < 0.000021 || m.lambda0M * m.wasteTempK < 0.000021
+  then 0.0
+  else {
+    let ex = wasteHeatExcess(gamma, m.lambda0M, star.tempK, m.wasteTempK);
+    if m.calibFloorExcess > 0.0 && ex <= targetSnr * m.calibFloorExcess then 0.0
+    else if mirWasteHeatSnr(m, star, gamma, 0.001) < targetSnr then 0.0
+    else {
+      let (lo, hi) = mirBracket(m, star, gamma, targetSnr, 0.001, 1.0, 64);
+      mirBisect(m, star, gamma, targetSnr, lo, hi, 60)
+    }
+  }
+}
+
+-- ---------- signature ladder table ----------
+
+export pure func dwellName(dwell: DwellMode) -> string = match dwell {
+  DwellSweep1s => "sweep_1s",
+  DwellCruise1Hr => "cruise_1hr",
+  DwellStopover30d => "stopover_30d",
+  DwellDeepArray30d => "deep_array_30d"
+}
+
+export pure func signatureClassName(cls: SignatureClass) -> string = match cls {
+  SigBiosphereO2 => "biosphere_o2",
+  SigRadarSweep => "radar_sweep",
+  SigRadarDwell => "radar_dwell",
+  SigTargetedBeacon => "targeted_beacon",
+  SigMirMegastructure => "mid_ir_megastructure"
+}
+
+export pure func signatureLadder(dwell: DwellMode) -> [SignatureSpec] {
+  let s = shipSuite();
+  let rx = receiverForDwell(dwell);
+  let bioS = bioLookSecondsFor(dwell);
+  let dwellLeak = radarDwellLeakFor(dwell);
+  let beaconLeak = beaconLeakFor(dwell);
+  let mir = mirPhotometerFor(dwell);
+  let sun = sunBlackbody();
+  let bioSpec = {
+    sigClass: SigBiosphereO2,
+    id: "biosphere-o2",
+    channelId: "biosphere-o2",
+    instrument: s.telescope.id,
+    reachHintLy: bioReachLy(s, bioS, snrHint()),
+    reachStrongLy: bioReachLy(s, bioS, snrStrong()),
+    emitterStates: [Microbial, Complex, PreTech, Technological, Remnant, Transcended],
+    minAgeYr: 0.0,
+    basePrevalence: 1.0,
+    persistsAfterEnd: true,
+    provenance: [
+      { param: "coronagraph_o2_budget", valueText: "10m aperture, 0.76um, R=140, n_IWA=3.5, zodi on",
+        origin: OriginPhysics("OB-10..OB-27, OB-47..OB-50: sunholo/observe/photon Earth-twin reflected-light coronagraphy") },
+      { param: "o2_false_positive_table", valueText: "observe/belief HostFGK & HostM likelihoods",
+        origin: OriginPhysics("signals-and-instruments §4.2: biotic O2/O2+CH4 vs abiotic M-dwarf water/CO2 photolysis") },
+      { param: "stopover_look_s", valueText: "2592000 s (30 d) stop / 3600 s (1 hr) cruise",
+        origin: OriginDesign("Anchors local biosignature discovery to ~59.45 ly so nearby living worlds create early-voyage triage against distant kilolightyear technosignatures") }
+    ]
+  };
+  let radarSweepSpec = {
+    sigClass: SigRadarSweep,
+    id: "radar-sweep-1s",
+    channelId: "radar-sweep",
+    instrument: rx.id,
+    reachHintLy: leakReachLy(rx, radarLeak(), snrHint()),
+    reachStrongLy: leakReachLy(rx, radarLeak(), snrStrong()),
+    emitterStates: [Technological],
+    minAgeYr: 0.0,
+    basePrevalence: radarShare(),
+    persistsAfterEnd: false,
+    provenance: [
+      { param: "planetary_radar_budget", valueText: "EIRP 2.0e13 W, B=1.0 Hz, t=1.0 s, T_sys=25 K",
+        origin: OriginPhysics("OB-31, OB-32, OB-51: sunholo/observe/link radiometer equation on 100m dish (~168.3 ly) / 1km^2 array") },
+      { param: "radar_beam_crossing_share", valueText: "0.10",
+        origin: OriginDesign("Chance a technological world's planetary radar beam sweeps across the ship during a 1-second snapshot (kept aligned with observe/belief Leakage likelihood)") }
+    ]
+  };
+  let radarDwellSpec = {
+    sigClass: SigRadarDwell,
+    id: "radar-dwell",
+    channelId: "radar-dwell",
+    instrument: rx.id,
+    reachHintLy: leakReachLy(rx, dwellLeak, snrHint()),
+    reachStrongLy: leakReachLy(rx, dwellLeak, snrStrong()),
+    emitterStates: [Technological],
+    minAgeYr: 0.0,
+    basePrevalence: radarDwellShare(dwell),
+    persistsAfterEnd: false,
+    provenance: [
+      { param: "radiometer_integration", valueText: "EIRP 2.0e13 W, B=1.0 Hz, t=dwell_s, SNR ~ t^(1/2) => reach ~ t^(1/4)",
+        origin: OriginPhysics("OB-30..OB-32, OB-51: sunholo/observe/link integratedSnr & reachM radiometer scaling (1 hr -> ~1,303 ly, 30 d -> ~6,753 ly)") },
+      { param: "dwell_sky_capture_share", valueText: "0.25 (1 hr) / 0.40 (30 d)",
+        origin: OriginDesign("Rewards spending cruise/stopover dwell time listening: longer stares catch a larger fraction of rotating planetary radars and deep-space tracking beams") }
+    ]
+  };
+  let beaconSpec = {
+    sigClass: SigTargetedBeacon,
+    id: "targeted-beacon",
+    channelId: "targeted-beacon",
+    instrument: rx.id,
+    reachHintLy: leakReachLy(rx, beaconLeak, snrHint()),
+    reachStrongLy: leakReachLy(rx, beaconLeak, snrStrong()),
+    emitterStates: [Technological, Transcended],
+    minAgeYr: beaconMaturityYr(),
+    basePrevalence: beaconShare(),
+    persistsAfterEnd: false,
+    provenance: [
+      { param: "narrowband_link_budget", valueText: "EIRP 5.0e13 W, B=0.1 Hz, t=3600 s (1 hr) / 2592000 s (30 d)",
+        origin: OriginPhysics("OB-30, OB-35: sunholo/observe/link radiometer reach for 0.1 Hz narrowband carrier (>3,000 ly in 1 hr on 100 m dish)") },
+      { param: "beacon_eirp_and_share", valueText: "EIRP 5.0e13 W, maturity >= 1000 yr, share 0.15 Tech / 0.05 Transcended",
+        origin: OriginDesign("Gives long-lived technological civilizations a deliberate lighthouse across 1,000-3,000 ly while creating light-cone suspense: was the sender still alive when you arrive?") }
+    ]
+  };
+  let mirSpec = {
+    sigClass: SigMirMegastructure,
+    id: "mid-ir-megastructure",
+    channelId: "mid-ir-excess",
+    instrument: mir.id,
+    reachHintLy: mirReachLy(mir, sun, mirGammaK15(), snrHint()),
+    reachStrongLy: mirReachLy(mir, sun, mirGammaK15(), snrStrong()),
+    emitterStates: [Technological, Transcended, Remnant],
+    minAgeYr: mirOnsetAgeYr(),
+    basePrevalence: mirTechShare(),
+    persistsAfterEnd: true,
+    provenance: [
+      { param: "waste_heat_excess", valueText: "lambda=10 um, T_w=300 K, K_sun=323.2, E(gamma=1e-3)=0.3235",
+        origin: OriginPhysics("OB-38..OB-40: sunholo/observe/wasteheat Wright et al. 2014 G-hat mid-IR blackbody waste-heat excess") },
+      { param: "mir_photon_shot_noise", valueText: "10 m aperture, 2 um band at 10 um, Planck photonRate",
+        origin: OriginPhysics("OB-1..OB-6: sunholo/observe/photon Planck photon flux and Poisson shot noise over dwell lookS") },
+      { param: "calib_floor_and_persistence", valueText: "calibFloor=0.05, shares 0.25 Tech / 0.60 Transcended / 0.35 Remnant",
+        origin: OriginDesign("Makes silent derelict collector swarms and active Dyson structures discoverable across kilolightyears with genuine radio-silent ambiguity, while a 5% SED floor prevents false alerts on faint dust") }
+    ]
+  };
+  [bioSpec, radarSweepSpec, radarDwellSpec, beaconSpec, mirSpec]
+}
+
+export pure func specForClass(ladder: [SignatureSpec], cls: SignatureClass) -> Option[SignatureSpec] = match ladder {
+  [] => None,
+  s :: rest => if s.sigClass == cls then Some(s) else specForClass(rest, cls)
+}
+
+pure func provenanceValid(p: ParamProvenance) -> bool = match p.origin {
+  OriginPhysics(cite) => strLength(trim(cite)) > 0 && strLength(trim(p.param)) > 0,
+  OriginDesign(reason) => strLength(trim(reason)) > 0 && strLength(trim(p.param)) > 0
+}
+
+pure func allBool[a](f: a -> bool, xs: [a]) -> bool = not any(\x. not f(x), xs)
+
+export pure func allDesignReasonsNonEmpty(ladder: [SignatureSpec]) -> bool =
+  length(ladder) > 0 && allBool(\sp. length(sp.provenance) > 0 && allBool(provenanceValid, sp.provenance), ladder)
+
+-- ---------- retarded emission & Kardashev waste-heat model ----------
+
+pure func drawLadder(seed: int, host: string, world: string, n: int) -> float =
+  unit53(keyed(seed, 0x6c616464, idHash(host) ^ idHash(world), n))
+
+pure func techAgeAt(h: History, tEm: float) -> float = match h.mind {
+  None => 0.0,
+  Some(m) => if tEm >= m.techT then tEm - m.techT else 0.0
+}
+
+-- Smooth Kardashev waste-heat fraction gamma in [0, 0.40]:
+--   - Grows smoothly with technological maturity for Technological worlds
+--   - Peaks in Transcended worlds
+--   - Persists (slowly degrading) in a fraction of Remnant worlds as derelict
+--     collector swarms still re-radiating starlight at 300 K after radio silence.
+export pure func megastructureGamma(h: History, tEm: float, uMir: float, uMirScale: float) -> float {
+  let s = stateAt(h, tEm);
+  let clampedScale = if uMirScale < 0.0 then 0.0 else if uMirScale > 1.0 then 1.0 else uMirScale;
+  match (s, h.mind) {
+    (Technological, Some(m)) =>
+      if uMir >= mirTechShare() then 0.0
+      else {
+        let age = if tEm > m.techT then tEm - m.techT else 0.0;
+        if age <= 0.0 then 0.0
+        else {
+          let ramp = age / (age + 10000.0);
+          (0.002 + 0.148 * clampedScale) * ramp
+        }
+      },
+    (Transcended, Some(_)) =>
+      if uMir >= mirTranscendedShare() then 0.0
+      else 0.05 + 0.35 * clampedScale,
+    (Remnant, Some(m)) =>
+      if uMir >= mirRemnantShare() then 0.0
+      else {
+        let peakDur = if m.endT > m.techT then m.endT - m.techT else 0.0;
+        if peakDur < mirOnsetAgeYr() then 0.0
+        else {
+          let peakRamp = peakDur / (peakDur + 10000.0);
+          let peakGamma = (0.002 + 0.148 * clampedScale) * peakRamp;
+          let traceSpan = if m.tracesUntilT > m.endT then m.tracesUntilT - m.endT else 1.0;
+          let elapsed = if tEm > m.endT then tEm - m.endT else 0.0;
+          let frac = if elapsed > traceSpan then 1.0 else elapsed / traceSpan;
+          let survival = 1.0 - 0.7 * frac;
+          let g = peakGamma * survival;
+          if g > 0.0015 then g else 0.0015
+        }
+      },
+    _ => 0.0
+  }
+}
+
+-- ---------- D-68 scientific ambiguity notes (function of observable cue only) ----------
+
+pure func bioAmbiguityNote(hc: HostClass) -> string = match hc {
+  HostM => "Atmospheric O2 absorption around an M-dwarf: active biology or abiotic water/CO2 photolysis",
+  _ => "Atmospheric O2 absorption: possible photosynthetic biosphere or abiotic CO2 photolysis"
+}
+
+pure func radarSweepAmbiguityNote() -> string =
+  "Transient narrowband 1 Hz pulse consistent with planetary radar crossing the beam; could also be uncatalogued narrowband interference"
+
+pure func radarDwellAmbiguityNote() -> string =
+  "Integrated narrowband 1 Hz carrier detected across deep dwell; light left centuries or millennia ago and current emitter status is unknown"
+
+pure func beaconAmbiguityNote() -> string =
+  "High-gain 0.1 Hz narrowband lighthouse carrier; arrival lags emission by light-travel time so current source status is unknown"
+
+pure func mirAmbiguityNote(hasRadioCue: bool) -> string =
+  if hasRadioCue
+  then "Mid-IR 300 K thermal excess accompanied by narrowband radio emission: stellar energy harvesting or dense warm circumstellar dust"
+  else "Mid-IR thermal excess without narrowband carrier: active megastructure, quiet culture, or derelict collector swarm"
+
+-- ---------- retarded light-cone long-range observer ----------
+
+pure func levelOf(x: float) -> Level = if x >= snrStrong() then Strong else Hint
+
+pure func starOf(t: Target) -> Option[Blackbody] =
+  if t.teffK > 0.0 && t.rSun > 0.0 then Some({ tempK: t.teffK, radiusM: t.rSun * solarRadiusM() }) else None
+
+pure func bioCueFor(s: Suite, bioLookS: float, t: Target, dist: float, tEm: float) -> [LongRangeCue] =
+  match (starOf(t), t.aAu, t.radiusEarth) {
+    (Some(star), Some(a), Some(r)) =>
+      if a <= 0.0 || r <= 0.0 || bioLookS <= 0.0 then []
+      else {
+        let c = planetContrast(assumedGeomAlbedo(), r * earthRadiusM(), a * auM(), pi() / 2.0);
+        if not (clearsIwa(s.telescope, a, dist, 1.0) && aboveFloor(s.telescope, c)) then []
+        else {
+          let x = imagingSnr(s.telescope, star, c, dist, 1.0, 1.0, bioLookS);
+          let em = emissionAt(t, tEm);
+          if em.oxygen && x >= snrHint() then [{
+            world: t.world,
+            host: t.host,
+            distanceLy: dist,
+            emittedYear: tEm,
+            channelId: "biosphere-o2",
+            snr: x,
+            level: levelOf(x),
+            ambiguityNote: bioAmbiguityNote(t.hostClass)
+          }] else []
+        }
+      },
+    _ => []
+  }
+
+-- Observe one target on the past light cone (seenAt(shipTimeYr, obs, t.pos))
+-- under the chosen DwellMode. Returns only D-68 safe LongRangeCue records.
+export pure func observeLongRangeTarget(seed: int, dwell: DwellMode, t: Target, obs: Vec3, shipTimeYr: float) -> [LongRangeCue] {
+  let dist = norm(sub(t.pos, obs));
+  if dist < inSystemLy() then []
+  else {
+    let tEm = seenAt(shipTimeYr, obs, t.pos);
+    let emState = stateAt(t.history, tEm);
+    let age = techAgeAt(t.history, tEm);
+    let uRadar = nthOr(t.u, 2, 1.0);
+    let uBeacon = if length(t.u) > 3 then nthOr(t.u, 3, 1.0) else drawLadder(seed, t.host, t.world, 0);
+    let uMir = if length(t.u) > 4 then nthOr(t.u, 4, 1.0) else drawLadder(seed, t.host, t.world, 1);
+    let uMirScale = if length(t.u) > 5 then nthOr(t.u, 5, 0.5) else drawLadder(seed, t.host, t.world, 2);
+
+    let s = shipSuite();
+    let rx = receiverForDwell(dwell);
+    let bioCues = bioCueFor(s, bioLookSecondsFor(dwell), t, dist, tEm);
+
+    let sweepSnr = leakSnr(rx, radarLeak(), dist);
+    let sweepCues =
+      if emState == Technological && uRadar < radarShare() && sweepSnr >= snrHint() then [{
+        world: t.world,
+        host: t.host,
+        distanceLy: dist,
+        emittedYear: tEm,
+        channelId: "radar-sweep",
+        snr: sweepSnr,
+        level: levelOf(sweepSnr),
+        ambiguityNote: radarSweepAmbiguityNote()
+      }] else [];
+
+    let dwellSnr = leakSnr(rx, radarDwellLeakFor(dwell), dist);
+    let dwellCues =
+      if dwell != DwellSweep1s && emState == Technological && uRadar < radarDwellShare(dwell) && dwellSnr >= snrHint() then [{
+        world: t.world,
+        host: t.host,
+        distanceLy: dist,
+        emittedYear: tEm,
+        channelId: "radar-dwell",
+        snr: dwellSnr,
+        level: levelOf(dwellSnr),
+        ambiguityNote: radarDwellAmbiguityNote()
+      }] else [];
+
+    let beaconEmits =
+      (emState == Technological && age >= beaconMaturityYr() && uBeacon < beaconShare())
+      || (emState == Transcended && uBeacon < transcendedBeaconShare());
+    let beaconSnr = leakSnr(rx, beaconLeakFor(dwell), dist);
+    let beaconCues =
+      if beaconEmits && beaconSnr >= snrHint() then [{
+        world: t.world,
+        host: t.host,
+        distanceLy: dist,
+        emittedYear: tEm,
+        channelId: "targeted-beacon",
+        snr: beaconSnr,
+        level: levelOf(beaconSnr),
+        ambiguityNote: beaconAmbiguityNote()
+      }] else [];
+
+    let radioCues = sweepCues ++ dwellCues ++ beaconCues;
+    let hasRadioCue = length(radioCues) > 0;
+
+    let gamma = megastructureGamma(t.history, tEm, uMir, uMirScale);
+    let mir = mirPhotometerFor(dwell);
+    let mirCues = match starOf(t) {
+      None => [],
+      Some(star) =>
+        if gamma <= 0.0 then []
+        else {
+          let mSnr = mirWasteHeatSnr(mir, star, gamma, dist);
+          if mSnr >= snrHint() then [{
+            world: t.world,
+            host: t.host,
+            distanceLy: dist,
+            emittedYear: tEm,
+            channelId: "mid-ir-excess",
+            snr: mSnr,
+            level: levelOf(mSnr),
+            ambiguityNote: mirAmbiguityNote(hasRadioCue)
+          }] else []
+        }
+    };
+
+    bioCues ++ radioCues ++ mirCues
+  }
+}
+
+export pure func observeLongRange(seed: int, dwell: DwellMode, ts: [Target], obs: Vec3, shipTimeYr: float) -> [LongRangeCue] =
+  flatMap(\t. observeLongRangeTarget(seed, dwell, t, obs, shipTimeYr), ts)
+
+-- ---------- JSON serialization & D-68 firewall verifier ----------
+
+export pure func cueJson(c: LongRangeCue) -> Json = jo([
+  kv("world", js(c.world)),
+  kv("host", js(c.host)),
+  kv("distance_ly", jnum(c.distanceLy)),
+  kv("emitted_year", jnum(c.emittedYear)),
+  kv("channel", js(c.channelId)),
+  kv("snr", jnum(c.snr)),
+  kv("level", js(if c.level == Strong then "strong" else "hint")),
+  kv("ambiguity_note", js(c.ambiguityNote))
+])
+
+export pure func cuesText(cs: [LongRangeCue]) -> string = encode(ja(map(cueJson, cs)))
+
+pure func forbiddenStateTokens() -> [string] = [
+  "sterile", "microbial", "complex", "pretech", "technological", "remnant", "transcended", "ecocide"
+]
+
+-- Verifies a LongRangeCue JSON projection leaks zero PlanetState truth labels (D-68).
+export pure func cueCleanD68(c: LongRangeCue) -> bool {
+  let raw = toLower(encode(cueJson(c)));
+  not any(\tok. contains(raw, tok), forbiddenStateTokens())
+}
+
+export pure func cuesCleanD68(cs: [LongRangeCue]) -> bool = allBool(cueCleanD68, cs)
+
+pure func provenanceJson(p: ParamProvenance) -> Json = match p.origin {
+  OriginPhysics(cite) => jo([
+    kv("param", js(p.param)),
+    kv("value", js(p.valueText)),
+    kv("origin", js("PHYSICS")),
+    kv("citation", js(cite))
+  ]),
+  OriginDesign(reason) => jo([
+    kv("param", js(p.param)),
+    kv("value", js(p.valueText)),
+    kv("origin", js("DESIGN")),
+    kv("reason", js(reason))
+  ])
+}
+
+pure func specJson(sp: SignatureSpec) -> Json = jo([
+  kv("class", js(signatureClassName(sp.sigClass))),
+  kv("id", js(sp.id)),
+  kv("channel", js(sp.channelId)),
+  kv("instrument", js(sp.instrument)),
+  kv("reach_hint_ly", jnum(sp.reachHintLy)),
+  kv("reach_strong_ly", jnum(sp.reachStrongLy)),
+  kv("min_age_yr", jnum(sp.minAgeYr)),
+  kv("base_prevalence", jnum(sp.basePrevalence)),
+  kv("persists_after_end", jb(sp.persistsAfterEnd)),
+  kv("provenance", ja(map(provenanceJson, sp.provenance)))
+])
+
+export pure func ladderSummaryJson(dwell: DwellMode) -> string {
+  let ladder = signatureLadder(dwell);
+  let mir = mirPhotometerFor(dwell);
+  let sun = sunBlackbody();
+  encode(jo([
+    kv("dwell", js(dwellName(dwell))),
+    kv("all_design_reasons_non_empty", jb(allDesignReasonsNonEmpty(ladder))),
+    kv("signatures", ja(map(specJson, ladder))),
+    kv("mir_benchmarks", jo([
+      kv("k1_3_gamma_1e_3_hint_ly", jnum(mirReachLy(mir, sun, mirGammaK13(), snrHint()))),
+      kv("k1_3_gamma_1e_3_strong_ly", jnum(mirReachLy(mir, sun, mirGammaK13(), snrStrong()))),
+      kv("k1_5_gamma_1e_2_hint_ly", jnum(mirReachLy(mir, sun, mirGammaK15(), snrHint()))),
+      kv("k1_5_gamma_1e_2_strong_ly", jnum(mirReachLy(mir, sun, mirGammaK15(), snrStrong()))),
+      kv("mature_gamma_1e_1_hint_ly", jnum(mirReachLy(mir, sun, mirGammaMature(), snrHint()))),
+      kv("mature_gamma_1e_1_strong_ly", jnum(mirReachLy(mir, sun, mirGammaMature(), snrStrong())))
+    ]))
+  ]))
+}

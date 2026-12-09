@@ -1,0 +1,1331 @@
+module stapledons/sim/town_governance
+
+-- R3-INNER-OUTER-PLAY IO1 (design r3/inner-outer-town-and-contact.md §IO1, §IO1.3b, OQ1, OQ5, AC1, AC4):
+-- Small-Town Bubble Governance (~1,000 -> 1,500 people across 8 fixed cohorts & 8 featured voices),
+-- 4 Generational Education Curricula (+ 70/30 Minor split gated on bp_quantum_lattice_slot3),
+-- Commons 100 m2 Biodome Curation, Birth Policy (D-71(2)), Civic Rituals, and the 4-Tier
+-- Unauthorized Escalation Ladder (Civic Defiance -> Frequent Rogue Broadcasts -> Biodome Sabotage
+-- & Political Murder -> Bridge Mutiny Coup) plus the Galaxy-Wide Peace Dividend.
+--
+-- INVARIANTS:
+--   1. Pure AILANG: zero effects, passes --strict-bytecode, bit-identical VM == interpreter.
+--   2. Constant-time O(1) per proper year regardless of headcount (100 vs 1,000 vs 100,000; AC4).
+--   3. Exact integer conservation: for every cohort, mood buckets sum to headcount and trust
+--      buckets sum to headcount, with every bucket >= 0.
+--   4. In-world voice (D-67/D-68): all event summaries and tones stay strictly diegetic.
+
+import ./blueprints (
+  BlueprintRegistry, ScreenUnlockFlags,
+  emptyBlueprintRegistry, isFabricated, screenUnlocksOf, encodeBlueprintRegistryJson
+)
+import ./rng (keyed, unit53)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/list (map, filter, foldl, length, nthOr)
+import std/math (intToFloat, floatToInt)
+import std/string (concat, intToStr)
+import std/json (Json, jo, kv, ja, js, jnum, jint, jb, jn, encode)
+
+-- --------------------------------------------------------------------------- Core Civic Types
+
+export type Generation =
+  | GenFounders
+  | GenShipBorn
+  | GenShipNative
+  deriving (Eq)
+
+export type CivicGuild =
+  | GuildGardeners
+  | GuildEngineers
+  | GuildLinguists
+  | GuildNavigators
+  deriving (Eq)
+
+export type TownCurriculum =
+  | CurrEarthHeritage
+  | CurrClosedLoopEcology
+  | CurrXenolinguisticsPhilosophy
+  | CurrRelativisticSpireScience
+  deriving (Eq)
+
+export type BirthPolicy =
+  | BirthEncourage
+  | BirthHold
+  | BirthRestrict
+  deriving (Eq)
+
+export type CivicRitual =
+  | RitualFoundingDay
+  | RitualGardenRenewal
+  | RitualLightWatch
+  deriving (Eq)
+
+export type VoiceStatus =
+  | VoiceAlive
+  | VoiceDeadNatural(int)
+  | VoiceMurdered(int, string)
+  deriving (Eq)
+
+export type UnauthorizedTier =
+  | Tier1CivicDefiance
+  | Tier2RogueBroadcast
+  | Tier3SabotageOrMurder
+  | Tier4MutinyCoup
+  deriving (Eq)
+
+export type OutboundLeakKind =
+  | LeakPreTechManifesto
+  | LeakEarthCoordsAndDrive
+  | LeakDespairToSol
+  | LeakHostileChallenge
+  deriving (Eq)
+
+export type MoodBuckets = {
+  content: int,
+  uneasy: int,
+  strained: int,
+  breaking: int
+} deriving (Eq)
+
+export type TrustBuckets = {
+  aligned: int,
+  cautious: int,
+  skeptical: int,
+  hostile: int
+} deriving (Eq)
+
+export type CurriculumWeights = {
+  earthHeritage: float,
+  closedLoopEcology: float,
+  xenolinguistics: float,
+  relativisticSpire: float
+} deriving (Eq)
+
+export type TownCohort = {
+  id: string,
+  label: string,
+  generation: Generation,
+  guild: CivicGuild,
+  headcount: int,
+  mood: MoodBuckets,
+  trust: TrustBuckets,
+  curriculumExposure: CurriculumWeights,
+  porosity: float
+} deriving (Eq)
+
+export type FeaturedVoice = {
+  id: string,
+  name: string,
+  guild: CivicGuild,
+  generation: Generation,
+  skillRating: float,
+  tone: string,
+  status: VoiceStatus
+} deriving (Eq)
+
+export type CommonsBeds = {
+  staplePct: int,
+  waterMembranePct: int,
+  xenoTrialPct: int,
+  civicParkPct: int
+} deriving (Eq)
+
+export type ExternalPressures = {
+  inEarthBeam: bool,
+  earthYearsElapsedPerShipYr: float,
+  cruiseGamma: float,
+  alienPhilosophyShock: float,
+  contactSuppressed: bool,
+  foodWaterMargin: float
+} deriving (Eq)
+
+export type TownCapabilities = {
+  decodingMultiplier: float,
+  biodomeResilience: float,
+  earthAdoptionBonus: float,
+  highGammaStrainFactor: float,
+  alienPhilosophyPorosity: float,
+  dominantOutboundTone: string,
+  archiveComputeSlots: int,
+  minorCurriculumAllowed: bool,
+  signalDiscipline: bool
+} deriving (Eq)
+
+export type UnauthorizedEvent = {
+  yearTau: int,
+  tier: UnauthorizedTier,
+  actorCohortId: string,
+  summary: string,
+  outboundLeak: Option[OutboundLeakKind],
+  murderedVoiceId: Option[string],
+  mutinyDeposed: bool
+} deriving (Eq)
+
+export type TownState = {
+  yearTau: int,
+  cohorts: [TownCohort],
+  voices: [FeaturedVoice],
+  primaryCurriculum: TownCurriculum,
+  minorCurriculum: Option[TownCurriculum],
+  birthPolicy: BirthPolicy,
+  beds: CommonsBeds,
+  blueprints: BlueprintRegistry,
+  lastRitualYear: int,
+  meaningCrisis: float,
+  bloodFeudTrauma: float,
+  dissentWarningActive: bool,
+  confrontationHoldPending: bool,
+  confrontationWarned: bool,
+  mutinyDeposed: bool,
+  signalDiscipline: bool,
+  unauthorizedLog: [UnauthorizedEvent],
+  lastStepEvents: [UnauthorizedEvent],
+  birthCarry: float,
+  deathCarry: float,
+  totalDefianceActs: int,
+  totalRogueBroadcasts: int,
+  totalMurderedVoices: int
+} deriving (Eq)
+
+-- --------------------------------------------------------------------------- Enum String Helpers
+
+export pure func generationId(g: Generation) -> string =
+  match g {
+    GenFounders => "founders",
+    GenShipBorn => "ship_born",
+    GenShipNative => "ship_native"
+  }
+
+export pure func guildId(g: CivicGuild) -> string =
+  match g {
+    GuildGardeners => "gardeners",
+    GuildEngineers => "engineers",
+    GuildLinguists => "linguists",
+    GuildNavigators => "navigators"
+  }
+
+export pure func curriculumId(c: TownCurriculum) -> string =
+  match c {
+    CurrEarthHeritage => "earth_heritage",
+    CurrClosedLoopEcology => "closed_loop_ecology",
+    CurrXenolinguisticsPhilosophy => "xenolinguistics_philosophy",
+    CurrRelativisticSpireScience => "relativistic_spire_science"
+  }
+
+export pure func curriculumOf(s: string) -> Option[TownCurriculum] =
+  if s == "earth_heritage" then Some(CurrEarthHeritage)
+  else if s == "closed_loop_ecology" then Some(CurrClosedLoopEcology)
+  else if s == "xenolinguistics_philosophy" then Some(CurrXenolinguisticsPhilosophy)
+  else if s == "relativistic_spire_science" then Some(CurrRelativisticSpireScience)
+  else None
+
+export pure func birthPolicyId(p: BirthPolicy) -> string =
+  match p {
+    BirthEncourage => "encourage",
+    BirthHold => "hold",
+    BirthRestrict => "restrict"
+  }
+
+export pure func birthPolicyOf(s: string) -> Option[BirthPolicy] =
+  if s == "encourage" then Some(BirthEncourage)
+  else if s == "hold" then Some(BirthHold)
+  else if s == "restrict" then Some(BirthRestrict)
+  else None
+
+export pure func ritualId(r: CivicRitual) -> string =
+  match r {
+    RitualFoundingDay => "founding_day",
+    RitualGardenRenewal => "garden_renewal",
+    RitualLightWatch => "light_watch"
+  }
+
+export pure func unauthorizedTierId(t: UnauthorizedTier) -> string =
+  match t {
+    Tier1CivicDefiance => "tier1_civic_defiance",
+    Tier2RogueBroadcast => "tier2_rogue_broadcast",
+    Tier3SabotageOrMurder => "tier3_sabotage_or_murder",
+    Tier4MutinyCoup => "tier4_mutiny_coup"
+  }
+
+export pure func outboundLeakId(k: OutboundLeakKind) -> string =
+  match k {
+    LeakPreTechManifesto => "pretech_manifesto",
+    LeakEarthCoordsAndDrive => "earth_coords_and_drive",
+    LeakDespairToSol => "despair_to_sol",
+    LeakHostileChallenge => "hostile_challenge"
+  }
+
+-- --------------------------------------------------------------------------- Pure Math & Bucket Helpers
+
+pure func clamp01(x: float) -> float =
+  if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+pure func clampFloat(x: float, lo: float, hi: float) -> float =
+  if x < lo then lo else if x > hi then hi else x
+
+pure func maxInt(a: int, b: int) -> int = if a > b then a else b
+pure func minInt(a: int, b: int) -> int = if a < b then a else b
+
+export pure func moodTotal(m: MoodBuckets) -> int =
+  m.content + m.uneasy + m.strained + m.breaking
+
+export pure func trustTotal(t: TrustBuckets) -> int =
+  t.aligned + t.cautious + t.skeptical + t.hostile
+
+export pure func cohortBucketsValid(c: TownCohort) -> bool =
+  c.headcount >= 0 &&
+  c.mood.content >= 0 && c.mood.uneasy >= 0 && c.mood.strained >= 0 && c.mood.breaking >= 0 &&
+  c.trust.aligned >= 0 && c.trust.cautious >= 0 && c.trust.skeptical >= 0 && c.trust.hostile >= 0 &&
+  moodTotal(c.mood) == c.headcount &&
+  trustTotal(c.trust) == c.headcount
+
+export pure func totalHeadcount(state: TownState) -> int =
+  foldl(\acc c. acc + c.headcount, 0, state.cohorts)
+
+export pure func aggregateMood(cohorts: [TownCohort]) -> MoodBuckets =
+  foldl(
+    \acc c. {
+      content: acc.content + c.mood.content,
+      uneasy: acc.uneasy + c.mood.uneasy,
+      strained: acc.strained + c.mood.strained,
+      breaking: acc.breaking + c.mood.breaking
+    },
+    { content: 0, uneasy: 0, strained: 0, breaking: 0 },
+    cohorts
+  )
+
+export pure func aggregateTrust(cohorts: [TownCohort]) -> TrustBuckets =
+  foldl(
+    \acc c. {
+      aligned: acc.aligned + c.trust.aligned,
+      cautious: acc.cautious + c.trust.cautious,
+      skeptical: acc.skeptical + c.trust.skeptical,
+      hostile: acc.hostile + c.trust.hostile
+    },
+    { aligned: 0, cautious: 0, skeptical: 0, hostile: 0 },
+    cohorts
+  )
+
+export pure func aliveVoiceCount(voices: [FeaturedVoice]) -> int =
+  length(filter(\v. v.status == VoiceAlive, voices))
+
+export pure func murderedVoiceCount(voices: [FeaturedVoice]) -> int =
+  length(filter(\v. match v.status { VoiceMurdered(_, _) => true, _ => false }, voices))
+
+pure func makeMood(n: int, contentPct: float, uneasyPct: float, strainedPct: float) -> MoodBuckets {
+  let u = floatToInt(intToFloat(n) * uneasyPct);
+  let s = floatToInt(intToFloat(n) * strainedPct);
+  let bPct = clamp01(1.0 - contentPct - uneasyPct - strainedPct);
+  let b = floatToInt(intToFloat(n) * bPct);
+  let used = u + s + b;
+  if used <= n then { content: n - used, uneasy: u, strained: s, breaking: b }
+  else { content: n, uneasy: 0, strained: 0, breaking: 0 }
+}
+
+pure func makeTrust(n: int, alignedPct: float, cautiousPct: float, skepticalPct: float) -> TrustBuckets {
+  let c = floatToInt(intToFloat(n) * cautiousPct);
+  let s = floatToInt(intToFloat(n) * skepticalPct);
+  let hPct = clamp01(1.0 - alignedPct - cautiousPct - skepticalPct);
+  let h = floatToInt(intToFloat(n) * hPct);
+  let used = c + s + h;
+  if used <= n then { aligned: n - used, cautious: c, skeptical: s, hostile: h }
+  else { aligned: n, cautious: 0, skeptical: 0, hostile: 0 }
+}
+
+-- Shift mood along the 4-stage ladder while preserving exact sum.
+pure func shiftMoodWorse(m: MoodBuckets, rate: float) -> MoodBuckets {
+  let r = clampFloat(rate, 0.0, 0.85);
+  let c2u = minInt(m.content, floatToInt(intToFloat(m.content) * r + (if r >= 0.08 && m.content > 0 then 0.5 else 0.0)));
+  let u2s = minInt(m.uneasy, floatToInt(intToFloat(m.uneasy) * (r * 0.90) + (if r >= 0.10 && m.uneasy > 0 then 0.5 else 0.0)));
+  let s2b = minInt(m.strained, floatToInt(intToFloat(m.strained) * (r * 0.85) + (if r >= 0.12 && m.strained > 0 then 0.5 else 0.0)));
+  {
+    content: m.content - c2u,
+    uneasy: m.uneasy + c2u - u2s,
+    strained: m.strained + u2s - s2b,
+    breaking: m.breaking + s2b
+  }
+}
+
+pure func shiftMoodBetter(m: MoodBuckets, rate: float) -> MoodBuckets {
+  let r = clampFloat(rate, 0.0, 0.85);
+  let b2s = minInt(m.breaking, floatToInt(intToFloat(m.breaking) * r + (if r >= 0.08 && m.breaking > 0 then 0.6 else 0.0)));
+  let s2u = minInt(m.strained, floatToInt(intToFloat(m.strained) * r + (if r >= 0.08 && m.strained > 0 then 0.6 else 0.0)));
+  let u2c = minInt(m.uneasy, floatToInt(intToFloat(m.uneasy) * r + (if r >= 0.08 && m.uneasy > 0 then 0.6 else 0.0)));
+  {
+    content: m.content + u2c,
+    uneasy: m.uneasy + s2u - u2c,
+    strained: m.strained + b2s - s2u,
+    breaking: m.breaking - b2s
+  }
+}
+
+pure func shiftTrustWorse(t: TrustBuckets, rate: float) -> TrustBuckets {
+  let r = clampFloat(rate, 0.0, 0.85);
+  let a2c = minInt(t.aligned, floatToInt(intToFloat(t.aligned) * r + (if r >= 0.08 && t.aligned > 0 then 0.5 else 0.0)));
+  let c2s = minInt(t.cautious, floatToInt(intToFloat(t.cautious) * (r * 0.90) + (if r >= 0.10 && t.cautious > 0 then 0.5 else 0.0)));
+  let s2h = minInt(t.skeptical, floatToInt(intToFloat(t.skeptical) * (r * 0.85) + (if r >= 0.12 && t.skeptical > 0 then 0.5 else 0.0)));
+  {
+    aligned: t.aligned - a2c,
+    cautious: t.cautious + a2c - c2s,
+    skeptical: t.skeptical + c2s - s2h,
+    hostile: t.hostile + s2h
+  }
+}
+
+pure func shiftTrustBetter(t: TrustBuckets, rate: float) -> TrustBuckets {
+  let r = clampFloat(rate, 0.0, 0.85);
+  let h2s = minInt(t.hostile, floatToInt(intToFloat(t.hostile) * r + (if r >= 0.08 && t.hostile > 0 then 0.6 else 0.0)));
+  let s2c = minInt(t.skeptical, floatToInt(intToFloat(t.skeptical) * r + (if r >= 0.08 && t.skeptical > 0 then 0.6 else 0.0)));
+  let c2a = minInt(t.cautious, floatToInt(intToFloat(t.cautious) * r + (if r >= 0.08 && t.cautious > 0 then 0.6 else 0.0)));
+  {
+    aligned: t.aligned + c2a,
+    cautious: t.cautious + s2c - c2a,
+    skeptical: t.skeptical + h2s - s2c,
+    hostile: t.hostile - h2s
+  }
+}
+
+-- Remove `k` people from mood/trust buckets proportionally, guaranteeing exact sum preservation.
+pure func removeFromMood(m: MoodBuckets, k: int) -> MoodBuckets {
+  let tot = moodTotal(m);
+  let rem = minInt(maxInt(k, 0), tot);
+  if rem == 0 then m
+  else if rem >= tot then { content: 0, uneasy: 0, strained: 0, breaking: 0 }
+  else {
+    let dc = minInt(m.content, floatToInt(intToFloat(rem) * intToFloat(m.content) / intToFloat(tot)));
+    let du = minInt(m.uneasy, floatToInt(intToFloat(rem) * intToFloat(m.uneasy) / intToFloat(tot)));
+    let ds = minInt(m.strained, floatToInt(intToFloat(rem) * intToFloat(m.strained) / intToFloat(tot)));
+    let db = minInt(m.breaking, floatToInt(intToFloat(rem) * intToFloat(m.breaking) / intToFloat(tot)));
+    let left0 = rem - (dc + du + ds + db);
+    let c1 = m.content - dc;
+    let u1 = m.uneasy - du;
+    let s1 = m.strained - ds;
+    let b1 = m.breaking - db;
+    let tc = minInt(c1, left0);
+    let left1 = left0 - tc;
+    let tu = minInt(u1, left1);
+    let left2 = left1 - tu;
+    let ts = minInt(s1, left2);
+    let left3 = left2 - ts;
+    let tb = minInt(b1, left3);
+    { content: c1 - tc, uneasy: u1 - tu, strained: s1 - ts, breaking: b1 - tb }
+  }
+}
+
+pure func removeFromTrust(t: TrustBuckets, k: int) -> TrustBuckets {
+  let tot = trustTotal(t);
+  let rem = minInt(maxInt(k, 0), tot);
+  if rem == 0 then t
+  else if rem >= tot then { aligned: 0, cautious: 0, skeptical: 0, hostile: 0 }
+  else {
+    let da = minInt(t.aligned, floatToInt(intToFloat(rem) * intToFloat(t.aligned) / intToFloat(tot)));
+    let dc = minInt(t.cautious, floatToInt(intToFloat(rem) * intToFloat(t.cautious) / intToFloat(tot)));
+    let ds = minInt(t.skeptical, floatToInt(intToFloat(rem) * intToFloat(t.skeptical) / intToFloat(tot)));
+    let dh = minInt(t.hostile, floatToInt(intToFloat(rem) * intToFloat(t.hostile) / intToFloat(tot)));
+    let left0 = rem - (da + dc + ds + dh);
+    let a1 = t.aligned - da;
+    let c1 = t.cautious - dc;
+    let s1 = t.skeptical - ds;
+    let h1 = t.hostile - dh;
+    let ta = minInt(a1, left0);
+    let left1 = left0 - ta;
+    let tc = minInt(c1, left1);
+    let left2 = left1 - tc;
+    let ts = minInt(s1, left2);
+    let left3 = left2 - ts;
+    let th = minInt(h1, left3);
+    { aligned: a1 - ta, cautious: c1 - tc, skeptical: s1 - ts, hostile: h1 - th }
+  }
+}
+
+pure func addBirthsToCohort(c: TownCohort, births: int, crisis: bool) -> TownCohort =
+  if births <= 0 then c
+  else {
+    let m = if crisis
+      then { c.mood | uneasy: c.mood.uneasy + births }
+      else { c.mood | content: c.mood.content + births };
+    let t = if crisis
+      then { c.trust | cautious: c.trust.cautious + births }
+      else { c.trust | aligned: c.trust.aligned + births };
+    { c | headcount: c.headcount + births, mood: m, trust: t }
+  }
+
+pure func applyDeathsToCohort(c: TownCohort, deaths: int) -> TownCohort {
+  let d = minInt(maxInt(deaths, 0), c.headcount);
+  if d == 0 then c
+  else {
+    c |
+    headcount: c.headcount - d,
+    mood: removeFromMood(c.mood, d),
+    trust: removeFromTrust(c.trust, d)
+  }
+}
+
+-- --------------------------------------------------------------------------- Initial Town State (8 Cohorts, 8 Featured Voices)
+
+export pure func defaultCommonsBeds() -> CommonsBeds = {
+  staplePct: 45,
+  waterMembranePct: 20,
+  xenoTrialPct: 10,
+  civicParkPct: 25
+}
+
+export pure func calmExternalPressures() -> ExternalPressures = {
+  inEarthBeam: true,
+  earthYearsElapsedPerShipYr: 25.0,
+  cruiseGamma: 5.0,
+  alienPhilosophyShock: 0.0,
+  contactSuppressed: false,
+  foodWaterMargin: 0.90
+}
+
+pure func initialWeightsFor(gen: Generation, guild: CivicGuild) -> CurriculumWeights =
+  match gen {
+    GenFounders => { earthHeritage: 0.60, closedLoopEcology: 0.20, xenolinguistics: 0.10, relativisticSpire: 0.10 },
+    GenShipBorn => match guild {
+      GuildGardeners => { earthHeritage: 0.25, closedLoopEcology: 0.50, xenolinguistics: 0.15, relativisticSpire: 0.10 },
+      _ => { earthHeritage: 0.30, closedLoopEcology: 0.30, xenolinguistics: 0.15, relativisticSpire: 0.25 }
+    },
+    GenShipNative => match guild {
+      GuildLinguists => { earthHeritage: 0.15, closedLoopEcology: 0.20, xenolinguistics: 0.45, relativisticSpire: 0.20 },
+      _ => { earthHeritage: 0.15, closedLoopEcology: 0.20, xenolinguistics: 0.25, relativisticSpire: 0.40 }
+    }
+  }
+
+pure func makeCohort(id: string, label: string, gen: Generation, guild: CivicGuild, n: int) -> TownCohort {
+  let w = initialWeightsFor(gen, guild);
+  let por = clamp01(0.18 + 0.55 * w.xenolinguistics);
+  {
+    id: id,
+    label: label,
+    generation: gen,
+    guild: guild,
+    headcount: n,
+    mood: makeMood(n, 0.78, 0.18, 0.04),
+    trust: makeTrust(n, 0.74, 0.20, 0.06),
+    curriculumExposure: w,
+    porosity: por
+  }
+}
+
+export pure func initialVoices() -> [FeaturedVoice] = [
+  { id: "voice_marta_okonkwo", name: "Marta Okonkwo", guild: GuildGardeners, generation: GenFounders, skillRating: 0.88, tone: "steward", status: VoiceAlive },
+  { id: "voice_tomas_lindholm", name: "Tomas Lindholm", guild: GuildEngineers, generation: GenFounders, skillRating: 0.90, tone: "pragmatist", status: VoiceAlive },
+  { id: "voice_saira_qadri", name: "Saira Qadri", guild: GuildLinguists, generation: GenFounders, skillRating: 0.92, tone: "diplomat", status: VoiceAlive },
+  { id: "voice_kenji_takahashi", name: "Kenji Takahashi", guild: GuildNavigators, generation: GenFounders, skillRating: 0.89, tone: "explorer", status: VoiceAlive },
+  { id: "voice_ines_carvalho", name: "Ines Carvalho", guild: GuildGardeners, generation: GenShipBorn, skillRating: 0.82, tone: "ecologist", status: VoiceAlive },
+  { id: "voice_darius_mensah", name: "Darius Mensah", guild: GuildEngineers, generation: GenShipBorn, skillRating: 0.84, tone: "builder", status: VoiceAlive },
+  { id: "voice_nadia_voronova", name: "Nadia Voronova", guild: GuildLinguists, generation: GenShipNative, skillRating: 0.94, tone: "xenolinguist", status: VoiceAlive },
+  { id: "voice_arjun_nair", name: "Arjun Nair", guild: GuildNavigators, generation: GenShipNative, skillRating: 0.86, tone: "relativist", status: VoiceAlive }
+]
+
+export pure func initialTownStateWithHeadcount(totalPop: int) -> TownState {
+  let pop = if totalPop < 8 then 8 else totalPop;
+  let n0 = floatToInt(intToFloat(pop) * 0.14);
+  let n1 = floatToInt(intToFloat(pop) * 0.14);
+  let n2 = floatToInt(intToFloat(pop) * 0.12);
+  let n3 = floatToInt(intToFloat(pop) * 0.12);
+  let n4 = floatToInt(intToFloat(pop) * 0.125);
+  let n5 = floatToInt(intToFloat(pop) * 0.125);
+  let n6 = floatToInt(intToFloat(pop) * 0.115);
+  let n7 = pop - (n0 + n1 + n2 + n3 + n4 + n5 + n6);
+  let cohorts = [
+    makeCohort("founders_gardeners", "Founder Gardeners", GenFounders, GuildGardeners, n0),
+    makeCohort("founders_engineers", "Founder Engineers", GenFounders, GuildEngineers, n1),
+    makeCohort("founders_linguists", "Founder Linguists", GenFounders, GuildLinguists, n2),
+    makeCohort("founders_navigators", "Founder Navigators", GenFounders, GuildNavigators, n3),
+    makeCohort("shipborn_gardeners", "Ship-Born Gardeners", GenShipBorn, GuildGardeners, n4),
+    makeCohort("shipborn_engineers", "Ship-Born Engineers", GenShipBorn, GuildEngineers, n5),
+    makeCohort("shipnative_linguists", "Ship-Native Linguists", GenShipNative, GuildLinguists, n6),
+    makeCohort("shipnative_navigators", "Ship-Native Navigators", GenShipNative, GuildNavigators, n7)
+  ];
+  {
+    yearTau: 0,
+    cohorts: cohorts,
+    voices: initialVoices(),
+    primaryCurriculum: CurrEarthHeritage,
+    minorCurriculum: None,
+    birthPolicy: BirthHold,
+    beds: defaultCommonsBeds(),
+    blueprints: emptyBlueprintRegistry(),
+    lastRitualYear: 0,
+    meaningCrisis: 0.05,
+    bloodFeudTrauma: 0.0,
+    dissentWarningActive: false,
+    confrontationHoldPending: false,
+    confrontationWarned: false,
+    mutinyDeposed: false,
+    signalDiscipline: true,
+    unauthorizedLog: [],
+    lastStepEvents: [],
+    birthCarry: 0.0,
+    deathCarry: 0.0,
+    totalDefianceActs: 0,
+    totalRogueBroadcasts: 0,
+    totalMurderedVoices: 0
+  }
+}
+
+export pure func initialTownState() -> TownState =
+  initialTownStateWithHeadcount(1000)
+
+-- --------------------------------------------------------------------------- Policy Levers
+
+export pure func setCurriculum(
+  primary: TownCurriculum,
+  minor: Option[TownCurriculum],
+  state: TownState
+) -> Result[TownState, string] {
+  let unlocks = screenUnlocksOf(state.blueprints);
+  match minor {
+    None => Ok({ state | primaryCurriculum: primary, minorCurriculum: None }),
+    Some(m) =>
+      if !unlocks.minorCurriculumUnlocked
+      then Err("70/30 minor curriculum requires bp_quantum_lattice_slot3")
+      else if m == primary
+      then Err("minor curriculum must differ from primary curriculum")
+      else Ok({ state | primaryCurriculum: primary, minorCurriculum: Some(m) })
+  }
+}
+
+export pure func setBirthPolicy(policy: BirthPolicy, state: TownState) -> TownState =
+  { state | birthPolicy: policy }
+
+export pure func setCommonsBeds(beds: CommonsBeds, state: TownState) -> Result[TownState, string] {
+  let sum = beds.staplePct + beds.waterMembranePct + beds.xenoTrialPct + beds.civicParkPct;
+  if beds.staplePct < 0 || beds.waterMembranePct < 0 || beds.xenoTrialPct < 0 || beds.civicParkPct < 0
+  then Err("Commons bed percentages must be non-negative")
+  else if sum != 100
+  then Err(concat(["Commons beds must sum to 100, got ", intToStr(sum)]))
+  else Ok({ state | beds: beds })
+}
+
+export pure func setBlueprintRegistry(reg: BlueprintRegistry, state: TownState) -> TownState =
+  { state | blueprints: reg }
+
+export pure func holdCivicRitual(ritual: CivicRitual, state: TownState) -> TownState {
+  let moodHeal = match ritual {
+    RitualFoundingDay => 0.22,
+    RitualGardenRenewal => 0.26,
+    RitualLightWatch => 0.20
+  };
+  let trustHeal = match ritual {
+    RitualFoundingDay => 0.24,
+    RitualGardenRenewal => 0.18,
+    RitualLightWatch => 0.16
+  };
+  let meaningDrop = match ritual {
+    RitualFoundingDay => 0.16,
+    RitualGardenRenewal => 0.18,
+    RitualLightWatch => 0.24
+  };
+  let healedCohorts = map(\c. {
+    c |
+    mood: shiftMoodBetter(c.mood, moodHeal),
+    trust: shiftTrustBetter(c.trust, trustHeal)
+  }, state.cohorts);
+  {
+    state |
+    cohorts: healedCohorts,
+    lastRitualYear: state.yearTau,
+    meaningCrisis: clamp01(state.meaningCrisis - meaningDrop),
+    bloodFeudTrauma: clamp01(state.bloodFeudTrauma - 0.04)
+  }
+}
+
+-- --------------------------------------------------------------------------- Live Capabilities Computation
+
+pure func weightedCurriculumMix(cohorts: [TownCohort]) -> CurriculumWeights {
+  let pop = foldl(\a c. a + c.headcount, 0, cohorts);
+  if pop <= 0 then { earthHeritage: 0.25, closedLoopEcology: 0.25, xenolinguistics: 0.25, relativisticSpire: 0.25 }
+  else {
+    let fpop = intToFloat(pop);
+    let eh = foldl(\a c. a + intToFloat(c.headcount) * c.curriculumExposure.earthHeritage, 0.0, cohorts) / fpop;
+    let ec = foldl(\a c. a + intToFloat(c.headcount) * c.curriculumExposure.closedLoopEcology, 0.0, cohorts) / fpop;
+    let xe = foldl(\a c. a + intToFloat(c.headcount) * c.curriculumExposure.xenolinguistics, 0.0, cohorts) / fpop;
+    let rs = foldl(\a c. a + intToFloat(c.headcount) * c.curriculumExposure.relativisticSpire, 0.0, cohorts) / fpop;
+    { earthHeritage: eh, closedLoopEcology: ec, xenolinguistics: xe, relativisticSpire: rs }
+  }
+}
+
+pure func aliveSkillForGuild(voices: [FeaturedVoice], guild: CivicGuild) -> float {
+  let guildVoices = filter(\v. v.guild == guild, voices);
+  let total = length(guildVoices);
+  if total == 0 then 1.0
+  else {
+    let aliveSum = foldl(\a v. if v.status == VoiceAlive then a + v.skillRating else a, 0.0, guildVoices);
+    let fullSum = foldl(\a v. a + v.skillRating, 0.0, guildVoices);
+    if fullSum <= 0.0 then 1.0 else aliveSum / fullSum
+  }
+}
+
+export pure func townCapabilities(state: TownState) -> TownCapabilities {
+  let mix = weightedCurriculumMix(state.cohorts);
+  let unlocks = screenUnlocksOf(state.blueprints);
+  let pop = totalHeadcount(state);
+  let fpop = if pop > 0 then intToFloat(pop) else 1.0;
+  let aggMood = aggregateMood(state.cohorts);
+  let aggTrust = aggregateTrust(state.cohorts);
+  let breakingFrac = intToFloat(aggMood.breaking) / fpop;
+  let hostileFrac = intToFloat(aggTrust.hostile) / fpop;
+
+  -- Murdering guild voices permanently degrades guild craft!
+  let linguistLeadership = 0.45 + 0.55 * aliveSkillForGuild(state.voices, GuildLinguists);
+  let gardenerLeadership = 0.60 + 0.40 * aliveSkillForGuild(state.voices, GuildGardeners);
+  let navLeadership = 0.65 + 0.35 * aliveSkillForGuild(state.voices, GuildNavigators);
+
+  let decoding = (0.85 + 1.15 * mix.xenolinguistics) * unlocks.lincosDecodingBonus * linguistLeadership;
+  let bedWaterBoost = 0.90 + 0.005 * intToFloat(state.beds.waterMembranePct);
+  let bioRes = (0.88 + 0.35 * mix.closedLoopEcology) * unlocks.gardenYieldMultiplier * unlocks.waterRecoveryBonus * bedWaterBoost * gardenerLeadership;
+  let earthBonus = 1.0 + 0.50 * mix.earthHeritage;
+  let gammaStrain = clampFloat((1.05 - 0.38 * mix.relativisticSpire) * unlocks.ismShieldOverheadMultiplier / navLeadership, 0.40, 1.45);
+  let porosity = clamp01(0.18 + 0.62 * mix.xenolinguistics);
+
+  let fracturedTone = state.mutinyDeposed || breakingFrac >= 0.08 || hostileFrac >= 0.22 || !state.signalDiscipline;
+  let dominantTone =
+    if state.mutinyDeposed then "mutineer_regime"
+    else if fracturedTone then "hedged_factional"
+    else if mix.earthHeritage >= mix.closedLoopEcology && mix.earthHeritage >= mix.xenolinguistics && mix.earthHeritage >= mix.relativisticSpire
+    then "earth_legitimate"
+    else if mix.closedLoopEcology >= mix.xenolinguistics && mix.closedLoopEcology >= mix.relativisticSpire
+    then "ecological_steward"
+    else if mix.xenolinguistics >= mix.relativisticSpire
+    then "xenolinguistic_nuance"
+    else "relativistic_explorer";
+
+  {
+    decodingMultiplier: decoding,
+    biodomeResilience: bioRes,
+    earthAdoptionBonus: earthBonus,
+    highGammaStrainFactor: gammaStrain,
+    alienPhilosophyPorosity: porosity,
+    dominantOutboundTone: dominantTone,
+    archiveComputeSlots: unlocks.archiveComputeSlots,
+    minorCurriculumAllowed: unlocks.minorCurriculumUnlocked,
+    signalDiscipline: state.signalDiscipline
+  }
+}
+
+-- --------------------------------------------------------------------------- Single-Year Pure Step (O(1) over 8 cohorts)
+
+pure func curriculumIndicator(target: TownCurriculum, query: TownCurriculum) -> float =
+  if target == query then 1.0 else 0.0
+
+pure func policyTargetWeights(primary: TownCurriculum, minor: Option[TownCurriculum], minorAllowed: bool) -> CurriculumWeights {
+  let (pW, mW, mCur) = match minor {
+    Some(m) => if minorAllowed then (0.70, 0.30, m) else (1.0, 0.0, primary),
+    None => (1.0, 0.0, primary)
+  };
+  {
+    earthHeritage: pW * curriculumIndicator(primary, CurrEarthHeritage) + mW * curriculumIndicator(mCur, CurrEarthHeritage),
+    closedLoopEcology: pW * curriculumIndicator(primary, CurrClosedLoopEcology) + mW * curriculumIndicator(mCur, CurrClosedLoopEcology),
+    xenolinguistics: pW * curriculumIndicator(primary, CurrXenolinguisticsPhilosophy) + mW * curriculumIndicator(mCur, CurrXenolinguisticsPhilosophy),
+    relativisticSpire: pW * curriculumIndicator(primary, CurrRelativisticSpireScience) + mW * curriculumIndicator(mCur, CurrRelativisticSpireScience)
+  }
+}
+
+pure func blendWeights(cur: CurriculumWeights, tgt: CurriculumWeights, alpha: float) -> CurriculumWeights {
+  let keep = 1.0 - alpha;
+  {
+    earthHeritage: keep * cur.earthHeritage + alpha * tgt.earthHeritage,
+    closedLoopEcology: keep * cur.closedLoopEcology + alpha * tgt.closedLoopEcology,
+    xenolinguistics: keep * cur.xenolinguistics + alpha * tgt.xenolinguistics,
+    relativisticSpire: keep * cur.relativisticSpire + alpha * tgt.relativisticSpire
+  }
+}
+
+pure func cohortGradRate(gen: Generation) -> float =
+  match gen {
+    GenFounders => 0.02,
+    GenShipBorn => 0.09,
+    GenShipNative => 0.14
+  }
+
+pure func stepCohortMoodAndTrust(
+  c: TownCohort,
+  state: TownState,
+  pressures: ExternalPressures,
+  unlocks: ScreenUnlockFlags,
+  targetWeights: CurriculumWeights,
+  blightHit: bool
+) -> TownCohort {
+  let nextW = blendWeights(c.curriculumExposure, targetWeights, cohortGradRate(c.generation));
+  let nextPorosity = clamp01(0.18 + 0.62 * nextW.xenolinguistics);
+
+  -- Compute cohort-specific annual stress score (negative = healing, positive = deterioration)
+  let parkRelief =
+    if state.beds.civicParkPct >= 20 then 0.0 - 0.10
+    else if state.beds.civicParkPct >= 12 then 0.02
+    else 0.14;
+
+  let birthStress = match state.birthPolicy {
+    BirthRestrict => match c.generation {
+      GenFounders => 0.05,
+      GenShipBorn => 0.22,
+      GenShipNative => 0.24
+    },
+    BirthEncourage => if pressures.foodWaterMargin < 0.60 then 0.10 else 0.0 - 0.02,
+    BirthHold => 0.0 - 0.04
+  };
+
+  let earthBeamStress =
+    if !pressures.inEarthBeam
+    then (0.04 + 0.24 * nextW.earthHeritage + (if c.generation == GenFounders then 0.10 else 0.0))
+    else 0.0 - 0.02;
+
+  let earthJumpStress =
+    if pressures.earthYearsElapsedPerShipYr > 200.0
+    then 0.16 * nextW.earthHeritage
+    else 0.0;
+
+  let gammaStress =
+    if pressures.cruiseGamma > 15.0
+    then clampFloat((pressures.cruiseGamma - 15.0) * 0.008 * (1.0 - 0.45 * nextW.relativisticSpire) * unlocks.ismShieldOverheadMultiplier, 0.0, 0.22)
+    else 0.0;
+
+  let philoStress = pressures.alienPhilosophyShock * (0.20 + 0.85 * nextPorosity);
+
+  let suppressStress =
+    if pressures.contactSuppressed
+    then match c.guild {
+      GuildLinguists => 0.22,
+      GuildNavigators => 0.18,
+      _ => 0.08
+    }
+    else 0.0;
+
+  let scarcityStress =
+    if pressures.foodWaterMargin < 0.55
+    then (0.55 - pressures.foodWaterMargin) * 0.55
+    else 0.0 - 0.05;
+
+  let blightStress = if blightHit then 0.14 * (1.0 - 0.35 * nextW.closedLoopEcology) else 0.0;
+  let meaningStress = if state.meaningCrisis > 0.30 then (state.meaningCrisis - 0.30) * 0.35 else 0.0;
+  let feudStress = state.bloodFeudTrauma * 0.40;
+
+  let totalStress =
+    parkRelief + birthStress + earthBeamStress + earthJumpStress + gammaStress +
+    philoStress + suppressStress + scarcityStress + blightStress + meaningStress + feudStress;
+
+  let nextMood =
+    if totalStress > 0.01 then shiftMoodWorse(c.mood, clampFloat(totalStress * 0.42, 0.02, 0.26))
+    else shiftMoodBetter(c.mood, clampFloat(0.0 - totalStress + 0.06, 0.06, 0.32));
+
+  let trustStress = totalStress + (if state.birthPolicy == BirthRestrict && c.generation != GenFounders then 0.08 else 0.0) + feudStress * 0.5;
+  let nextTrust =
+    if trustStress > 0.01 then shiftTrustWorse(c.trust, clampFloat(trustStress * 0.38, 0.02, 0.24))
+    else shiftTrustBetter(c.trust, clampFloat(0.0 - trustStress + 0.05, 0.05, 0.28));
+
+  {
+    c |
+    mood: nextMood,
+    trust: nextTrust,
+    curriculumExposure: nextW,
+    porosity: nextPorosity
+  }
+}
+
+pure func deathWeight(c: TownCohort) -> int {
+  let avail = maxInt(c.headcount - 1, 0);
+  match c.generation {
+    GenFounders => avail * 2,
+    GenShipBorn => avail,
+    GenShipNative => avail
+  }
+}
+
+pure func applyBirthsToList(
+  cohorts: [TownCohort],
+  idx: int,
+  yearTau: int,
+  births: int,
+  crisis: bool
+) -> [TownCohort] =
+  match cohorts {
+    [] => [],
+    c :: rest => {
+      let youngSlot = idx - 4;
+      let rot = yearTau % 4;
+      let birthBase = births / 4;
+      let birthRem = births % 4;
+      let extraBirth = if youngSlot >= 0 && ((youngSlot + 4 - rot) % 4) < birthRem then 1 else 0;
+      let cBirths = if idx >= 4 then birthBase + extraBirth else 0;
+      addBirthsToCohort(c, cBirths, crisis) :: applyBirthsToList(rest, idx + 1, yearTau, births, crisis)
+    }
+  }
+
+pure func applyDeathsWeighted(
+  cohorts: [TownCohort],
+  deathsLeft: int,
+  weightLeft: int
+) -> [TownCohort] =
+  match cohorts {
+    [] => [],
+    c :: rest => {
+      let avail = maxInt(c.headcount - 1, 0);
+      let w = deathWeight(c);
+      let share =
+        if deathsLeft <= 0 || weightLeft <= 0 || avail <= 0 then 0
+        else if rest == [] then minInt(deathsLeft, avail)
+        else minInt(avail, minInt(deathsLeft, floatToInt(intToFloat(deathsLeft) * intToFloat(w) / intToFloat(weightLeft) + 0.5)));
+      let nextW = maxInt(weightLeft - w, 0);
+      applyDeathsToCohort(c, share) :: applyDeathsWeighted(rest, deathsLeft - share, nextW)
+    }
+  }
+
+pure func applyDemographicsToList(
+  cohorts: [TownCohort],
+  yearTau: int,
+  births: int,
+  deaths: int,
+  crisis: bool
+) -> [TownCohort] {
+  let withBirths = applyBirthsToList(cohorts, 0, yearTau, births, crisis);
+  let totalW = foldl(\a c. a + deathWeight(c), 0, withBirths);
+  applyDeathsWeighted(withBirths, deaths, totalW)
+}
+
+-- Pick the most strained/breaking cohort deterministically for an unauthorized act.
+pure func mostTroubledCohort(cohorts: [TownCohort], bestId: string, bestScore: float) -> string =
+  match cohorts {
+    [] => bestId,
+    c :: rest => {
+      let score =
+        if c.headcount <= 0 then 0.0 - 1.0
+        else intToFloat(c.mood.breaking * 3 + c.mood.strained * 2 + c.trust.hostile * 2) / intToFloat(c.headcount);
+      if score > bestScore then mostTroubledCohort(rest, c.id, score)
+      else mostTroubledCohort(rest, bestId, bestScore)
+    }
+  }
+
+-- Pick an alive featured voice to target for Tier 3 political murder (prioritising linguists/diplomats or highest-skill leader).
+pure func pickMurderTarget(voices: [FeaturedVoice], roll: float) -> Option[FeaturedVoice] {
+  let alive = filter(\v. v.status == VoiceAlive, voices);
+  let aliveLinguists = filter(\v. v.guild == GuildLinguists, alive);
+  let pool = if length(aliveLinguists) > 0 && roll < 0.65 then aliveLinguists else alive;
+  let n = length(pool);
+  if n == 0 then None
+  else {
+    let idx = minInt(n - 1, floatToInt(roll * intToFloat(n)));
+    let fallback = nthOr(pool, 0, {
+      id: "", name: "", guild: GuildLinguists, generation: GenFounders, skillRating: 0.0, tone: "", status: VoiceAlive
+    });
+    let chosen = nthOr(pool, idx, fallback);
+    if chosen.id == "" then None else Some(chosen)
+  }
+}
+
+pure func markVoiceMurdered(voices: [FeaturedVoice], targetId: string, yearTau: int, reason: string) -> [FeaturedVoice] =
+  map(\v. if v.id == targetId then { v | status: VoiceMurdered(yearTau, reason) } else v, voices)
+
+pure func pickLeakKind(pressures: ExternalPressures, trauma: float, roll: float) -> OutboundLeakKind =
+  if trauma >= 0.25 && roll >= 0.55 then LeakHostileChallenge
+  else if !pressures.inEarthBeam && roll < 0.35 then LeakDespairToSol
+  else if pressures.contactSuppressed && roll < 0.55 then LeakPreTechManifesto
+  else if roll < 0.60 then LeakEarthCoordsAndDrive
+  else LeakPreTechManifesto
+
+pure func leakSummary(kind: OutboundLeakKind, actorId: string) -> string =
+  match kind {
+    LeakPreTechManifesto => concat(["Rogue antenna window seized by ", actorId, ": unauthorised ideological primer beamed toward nearby worlds."]),
+    LeakEarthCoordsAndDrive => concat(["Dissidents in ", actorId, " hijacked the bow dish, transmitting Sol coordinates and drive telemetry into deep space."]),
+    LeakDespairToSol => concat(["Factional operators in ", actorId, " broke silence discipline to beam an unverified crisis dispatch toward Sol."]),
+    LeakHostileChallenge => concat(["Hardline cells in ", actorId, " broadcast a defiant warning pulse across the local sector without Bridge clearance."])
+  }
+
+pure func tier1Summary(policy: BirthPolicy, actorId: string, roll: float) -> string =
+  if policy == BirthRestrict && roll < 0.55
+  then concat(["Unregistered birth ring uncovered in ", actorId, " housing bays; clinic records altered."])
+  else if roll < 0.78
+  then concat(["Commons garden alcove seized by ", actorId, " stewards during a guild stand-down."])
+  else concat(["Unauthorised Archive compute query traced to ", actorId, " terminals."])
+
+pure func stepOneYear(
+  seed: int,
+  pressures: ExternalPressures,
+  state: TownState
+) -> TownState {
+  let nextYear = state.yearTau + 1;
+  let unlocks = screenUnlocksOf(state.blueprints);
+  let targetW = policyTargetWeights(state.primaryCurriculum, state.minorCurriculum, unlocks.minorCurriculumUnlocked);
+
+  -- Check deterministic Commons blight risk when staples dominate without mycelial soil
+  let rBlight = unit53(keyed(seed, 8101, nextYear, 0));
+  let blightChance =
+    if state.beds.staplePct >= 75
+    then 0.28 * unlocks.blightRiskMultiplier
+    else if state.beds.staplePct >= 60
+    then 0.08 * unlocks.blightRiskMultiplier
+    else 0.0;
+  let blightHit = rBlight < blightChance;
+
+  -- Update meaning crisis (rises without rituals or parklands)
+  let yearsSinceRitual = nextYear - state.lastRitualYear;
+  let parkDelta = if state.beds.civicParkPct < 15 then 0.045 else if state.beds.civicParkPct >= 22 then 0.0 - 0.025 else 0.0;
+  let ritualDelta = if yearsSinceRitual > 12 then 0.025 else if yearsSinceRitual <= 5 then 0.0 - 0.02 else 0.0;
+  let nextMeaning = clamp01(state.meaningCrisis + parkDelta + ritualDelta + (if pressures.alienPhilosophyShock > 0.3 then 0.04 else 0.0));
+
+  -- 1. Demographic step (constant time O(1) over 8 cohorts; smooth BirthHold ~1000 -> ~1500 at yr 100)
+  let pop0 = totalHeadcount(state);
+  let fertileFrac = 0.30;
+  let baseFertileBirthRate = match state.birthPolicy {
+    BirthEncourage => 0.070,
+    BirthHold => 0.048,
+    BirthRestrict => 0.020
+  };
+  let capacityDamp =
+    if state.birthPolicy == BirthEncourage && pop0 > 1800
+    then 0.65
+    else 1.0;
+  let birthRate = baseFertileBirthRate * fertileFrac * capacityDamp;
+  let scarcityDeathBump = if pressures.foodWaterMargin < 0.30 then (0.30 - pressures.foodWaterMargin) * 0.015 else 0.0;
+  let deathRate = 0.01035 + scarcityDeathBump;
+
+  let rawBirths = intToFloat(pop0) * birthRate + state.birthCarry;
+  let birthsInt = floatToInt(rawBirths);
+  let nextBirthCarry = rawBirths - intToFloat(birthsInt);
+
+  let rawDeaths = intToFloat(pop0) * deathRate + state.deathCarry;
+  let deathsInt = floatToInt(rawDeaths);
+  let nextDeathCarry = rawDeaths - intToFloat(deathsInt);
+
+  let crisisBirth = state.bloodFeudTrauma > 0.25 || pressures.foodWaterMargin < 0.45;
+  let cohortsAfterDemo = applyDemographicsToList(state.cohorts, nextYear, birthsInt, deathsInt, crisisBirth);
+
+  -- 2. Cohort mood, trust, and smooth curriculum graduation
+  let stateMid = { state | meaningCrisis: nextMeaning };
+  let cohortsNext = map(\c. stepCohortMoodAndTrust(c, stateMid, pressures, unlocks, targetW, blightHit), cohortsAfterDemo);
+
+  -- 3. Evaluate D-21 warning flags & 4-Tier Unauthorized Escalation Ladder
+  let pop1 = foldl(\a c. a + c.headcount, 0, cohortsNext);
+  let fpop1 = if pop1 > 0 then intToFloat(pop1) else 1.0;
+  let aggM = aggregateMood(cohortsNext);
+  let aggT = aggregateTrust(cohortsNext);
+  let uneasyFrac = intToFloat(aggM.uneasy) / fpop1;
+  let strainedFrac = intToFloat(aggM.strained) / fpop1;
+  let breakingFrac = intToFloat(aggM.breaking) / fpop1;
+  let troubledFrac = strainedFrac + breakingFrac;
+  let hostileFrac = intToFloat(aggT.hostile) / fpop1;
+  let oppositionFrac = intToFloat(aggT.skeptical + aggT.hostile) / fpop1;
+
+  let warningActive = troubledFrac >= 0.12 || oppositionFrac >= 0.28 || nextMeaning >= 0.45;
+  let holdPending = breakingFrac >= 0.05 || troubledFrac >= 0.20 || oppositionFrac >= 0.38;
+  let warnedNow = state.confrontationWarned || holdPending;
+
+  let peaceful = breakingFrac < 0.03 && troubledFrac < 0.12 && hostileFrac < 0.10;
+  let actorId = mostTroubledCohort(cohortsNext, "shipnative_linguists", 0.0 - 1.0);
+
+  let r1 = unit53(keyed(seed, 8102, nextYear, 1));
+  let r2 = unit53(keyed(seed, 8103, nextYear, 2));
+  let r3 = unit53(keyed(seed, 8104, nextYear, 3));
+  let rKind = unit53(keyed(seed, 8105, nextYear, 4));
+  let rTarget = unit53(keyed(seed, 8106, nextYear, 5));
+
+  -- Check Tier 4 Mutiny Coup first (requires prior D-21 confrontation warning and sustained fracture/murder spiral)
+  let mutinyFires =
+    !state.mutinyDeposed && !peaceful && state.confrontationWarned &&
+    (state.totalMurderedVoices >= 1 || state.totalRogueBroadcasts >= 4) &&
+    oppositionFrac >= 0.52 && breakingFrac >= 0.16 &&
+    (state.bloodFeudTrauma >= 0.25 || hostileFrac >= 0.34);
+
+  if mutinyFires then {
+    let ev: UnauthorizedEvent = {
+      yearTau: nextYear,
+      tier: Tier4MutinyCoup,
+      actorCohortId: actorId,
+      summary: concat(["Bridge seized by ", actorId, " coalition after sustained civic fracture; captaincy deposed."]),
+      outboundLeak: Some(LeakHostileChallenge),
+      murderedVoiceId: None,
+      mutinyDeposed: true
+    };
+    {
+      state |
+      yearTau: nextYear,
+      cohorts: cohortsNext,
+      meaningCrisis: nextMeaning,
+      bloodFeudTrauma: clamp01(state.bloodFeudTrauma + 0.20),
+      dissentWarningActive: true,
+      confrontationHoldPending: true,
+      confrontationWarned: true,
+      mutinyDeposed: true,
+      signalDiscipline: false,
+      unauthorizedLog: state.unauthorizedLog ++ [ev],
+      lastStepEvents: state.lastStepEvents ++ [ev],
+      birthCarry: nextBirthCarry,
+      deathCarry: nextDeathCarry,
+      totalRogueBroadcasts: state.totalRogueBroadcasts + 1
+    }
+  } else if state.mutinyDeposed || peaceful then {
+    -- Either already deposed or genuinely peaceful well-governed town: 0 unauthorized events!
+    let calmTrauma = clamp01(state.bloodFeudTrauma - 0.02);
+    let sigOk = !state.mutinyDeposed && state.totalRogueBroadcasts == 0 && breakingFrac < 0.05;
+    {
+      state |
+      yearTau: nextYear,
+      cohorts: cohortsNext,
+      meaningCrisis: nextMeaning,
+      bloodFeudTrauma: calmTrauma,
+      dissentWarningActive: warningActive,
+      confrontationHoldPending: holdPending,
+      confrontationWarned: warnedNow,
+      signalDiscipline: sigOk,
+      birthCarry: nextBirthCarry,
+      deathCarry: nextDeathCarry
+    }
+  } else {
+    -- Tier 1, Tier 2, Tier 3 can fire deterministically under active fracture
+    let t1Prob = clampFloat(0.25 + troubledFrac * 1.10 + (if state.birthPolicy == BirthRestrict then 0.20 else 0.0), 0.0, 0.90);
+    let t1Fires = (troubledFrac >= 0.12 || (state.birthPolicy == BirthRestrict && uneasyFrac >= 0.18)) && r1 < t1Prob;
+    let evs1: [UnauthorizedEvent] =
+      if t1Fires then [{
+        yearTau: nextYear,
+        tier: Tier1CivicDefiance,
+        actorCohortId: actorId,
+        summary: tier1Summary(state.birthPolicy, actorId, rKind),
+        outboundLeak: None,
+        murderedVoiceId: None,
+        mutinyDeposed: false
+      }] else [];
+
+    let t2Eligible = breakingFrac >= 0.05 || (troubledFrac >= 0.18 && (pressures.contactSuppressed || hostileFrac >= 0.14));
+    let t2Prob = clampFloat(0.35 + breakingFrac * 2.40 + (if pressures.contactSuppressed then 0.25 else 0.0), 0.0, 0.92);
+    let t2Fires = t2Eligible && r2 < t2Prob;
+    let leakK = pickLeakKind(pressures, state.bloodFeudTrauma, rKind);
+    let evs2: [UnauthorizedEvent] =
+      if t2Fires then [{
+        yearTau: nextYear,
+        tier: Tier2RogueBroadcast,
+        actorCohortId: actorId,
+        summary: leakSummary(leakK, actorId),
+        outboundLeak: Some(leakK),
+        murderedVoiceId: None,
+        mutinyDeposed: false
+      }] else [];
+
+    let t3Eligible = breakingFrac >= 0.11 || (breakingFrac >= 0.08 && hostileFrac >= 0.18);
+    let t3Prob = clampFloat(0.22 + breakingFrac * 2.20 + hostileFrac * 0.80, 0.0, 0.85);
+    let t3Fires = t3Eligible && r3 < t3Prob;
+
+    let priorActs = state.totalDefianceActs + state.totalRogueBroadcasts + length(evs1) + length(evs2);
+    let (voicesNext, bedsNext, cohortsFinal, traumaBump, murderedBump, evs3) =
+      if !t3Fires then (state.voices, state.beds, cohortsNext, 0.0, 0, [])
+      else {
+        let sabotageBeds = state.beds.xenoTrialPct > 0 && rTarget >= 0.70;
+        let canMurder = !sabotageBeds && (breakingFrac >= 0.13 || priorActs >= 2);
+        match if canMurder then pickMurderTarget(state.voices, rTarget) else None {
+          Some(victim) => {
+            let reason = concat(["assassinated during ", actorId, " factional rift"]);
+            let vNext = markVoiceMurdered(state.voices, victim.id, nextYear, reason);
+            let shockedCohorts = map(\c. {
+              c |
+              mood: shiftMoodWorse(c.mood, 0.18),
+              trust: shiftTrustWorse(c.trust, 0.22)
+            }, cohortsNext);
+            let ev: UnauthorizedEvent = {
+              yearTau: nextYear,
+              tier: Tier3SabotageOrMurder,
+              actorCohortId: actorId,
+              summary: concat([victim.name, " murdered in Commons corridor during bitter guild schism led by ", actorId, "."]),
+              outboundLeak: None,
+              murderedVoiceId: Some(victim.id),
+              mutinyDeposed: false
+            };
+            (vNext, state.beds, shockedCohorts, 0.35, 1, [ev])
+          },
+          None => {
+            let burnedXeno = state.beds.xenoTrialPct;
+            let bNext =
+              if burnedXeno > 0
+              then { state.beds | xenoTrialPct: 0, staplePct: state.beds.staplePct + burnedXeno }
+              else state.beds;
+            let ev: UnauthorizedEvent = {
+              yearTau: nextYear,
+              tier: Tier3SabotageOrMurder,
+              actorCohortId: actorId,
+              summary: concat(["Commons xenobiology beds sabotaged and burned by militants from ", actorId, "."]),
+              outboundLeak: None,
+              murderedVoiceId: None,
+              mutinyDeposed: false
+            };
+            (state.voices, bNext, cohortsNext, 0.14, 0, [ev])
+          }
+        }
+      };
+
+    let yearEvents = evs1 ++ evs2 ++ evs3;
+    let nextRogueTotal = state.totalRogueBroadcasts + length(evs2);
+    let nextDefianceTotal = state.totalDefianceActs + length(evs1);
+    let nextMurderTotal = state.totalMurderedVoices + murderedBump;
+    let nextTrauma = clamp01(state.bloodFeudTrauma + traumaBump - 0.01);
+    let nextSigDiscipline = state.signalDiscipline && nextRogueTotal == 0 && breakingFrac < 0.05;
+
+    {
+      state |
+      yearTau: nextYear,
+      cohorts: cohortsFinal,
+      voices: voicesNext,
+      beds: bedsNext,
+      meaningCrisis: nextMeaning,
+      bloodFeudTrauma: nextTrauma,
+      dissentWarningActive: warningActive,
+      confrontationHoldPending: holdPending,
+      confrontationWarned: warnedNow,
+      signalDiscipline: nextSigDiscipline,
+      unauthorizedLog: state.unauthorizedLog ++ yearEvents,
+      lastStepEvents: state.lastStepEvents ++ yearEvents,
+      birthCarry: nextBirthCarry,
+      deathCarry: nextDeathCarry,
+      totalDefianceActs: nextDefianceTotal,
+      totalRogueBroadcasts: nextRogueTotal,
+      totalMurderedVoices: nextMurderTotal
+    }
+  }
+}
+
+pure func stepYearsLoop(
+  seed: int,
+  remaining: int,
+  pressures: ExternalPressures,
+  state: TownState
+) -> TownState =
+  if remaining <= 0 then state
+  else stepYearsLoop(seed, remaining - 1, pressures, stepOneYear(seed, pressures, state))
+
+-- Advance the town by `years` proper ship-years in O(years * 8) time, independent of headcount!
+export pure func stepTownYears(
+  seed: int,
+  years: int,
+  externalPressures: ExternalPressures,
+  state: TownState
+) -> TownState {
+  let cleared = { state | lastStepEvents: [] };
+  stepYearsLoop(seed, years, externalPressures, cleared)
+}
+
+-- --------------------------------------------------------------------------- JSON Encoders
+
+export pure func encodeMoodJson(m: MoodBuckets) -> Json =
+  jo([
+    kv("content", jint(m.content)),
+    kv("uneasy", jint(m.uneasy)),
+    kv("strained", jint(m.strained)),
+    kv("breaking", jint(m.breaking))
+  ])
+
+export pure func encodeTrustJson(t: TrustBuckets) -> Json =
+  jo([
+    kv("aligned", jint(t.aligned)),
+    kv("cautious", jint(t.cautious)),
+    kv("skeptical", jint(t.skeptical)),
+    kv("hostile", jint(t.hostile))
+  ])
+
+export pure func encodeCohortJson(c: TownCohort) -> Json =
+  jo([
+    kv("id", js(c.id)),
+    kv("label", js(c.label)),
+    kv("generation", js(generationId(c.generation))),
+    kv("guild", js(guildId(c.guild))),
+    kv("headcount", jint(c.headcount)),
+    kv("mood", encodeMoodJson(c.mood)),
+    kv("trust", encodeTrustJson(c.trust)),
+    kv("porosity", jnum(c.porosity)),
+    kv("curriculum_exposure", jo([
+      kv("earth_heritage", jnum(c.curriculumExposure.earthHeritage)),
+      kv("closed_loop_ecology", jnum(c.curriculumExposure.closedLoopEcology)),
+      kv("xenolinguistics_philosophy", jnum(c.curriculumExposure.xenolinguistics)),
+      kv("relativistic_spire_science", jnum(c.curriculumExposure.relativisticSpire))
+    ]))
+  ])
+
+export pure func encodeVoiceJson(v: FeaturedVoice) -> Json {
+  let (stTag, yrJ, reasonJ) = match v.status {
+    VoiceAlive => ("alive", jn(), jn()),
+    VoiceDeadNatural(yr) => ("dead_natural", jint(yr), jn()),
+    VoiceMurdered(yr, why) => ("murdered", jint(yr), js(why))
+  };
+  jo([
+    kv("id", js(v.id)),
+    kv("name", js(v.name)),
+    kv("guild", js(guildId(v.guild))),
+    kv("generation", js(generationId(v.generation))),
+    kv("skill_rating", jnum(v.skillRating)),
+    kv("tone", js(v.tone)),
+    kv("status", js(stTag)),
+    kv("death_year_tau", yrJ),
+    kv("death_reason", reasonJ)
+  ])
+}
+
+export pure func encodeUnauthorizedEventJson(ev: UnauthorizedEvent) -> Json {
+  let leakJ = match ev.outboundLeak {
+    None => jn(),
+    Some(k) => js(outboundLeakId(k))
+  };
+  let murderJ = match ev.murderedVoiceId {
+    None => jn(),
+    Some(vid) => js(vid)
+  };
+  jo([
+    kv("year_tau", jint(ev.yearTau)),
+    kv("tier", js(unauthorizedTierId(ev.tier))),
+    kv("actor_cohort_id", js(ev.actorCohortId)),
+    kv("summary", js(ev.summary)),
+    kv("outbound_leak", leakJ),
+    kv("murdered_voice_id", murderJ),
+    kv("mutiny_deposed", jb(ev.mutinyDeposed))
+  ])
+}
+
+export pure func encodeCapabilitiesJson(cap: TownCapabilities) -> Json =
+  jo([
+    kv("decoding_multiplier", jnum(cap.decodingMultiplier)),
+    kv("biodome_resilience", jnum(cap.biodomeResilience)),
+    kv("earth_adoption_bonus", jnum(cap.earthAdoptionBonus)),
+    kv("high_gamma_strain_factor", jnum(cap.highGammaStrainFactor)),
+    kv("alien_philosophy_porosity", jnum(cap.alienPhilosophyPorosity)),
+    kv("dominant_outbound_tone", js(cap.dominantOutboundTone)),
+    kv("archive_compute_slots", jint(cap.archiveComputeSlots)),
+    kv("minor_curriculum_allowed", jb(cap.minorCurriculumAllowed)),
+    kv("signal_discipline", jb(cap.signalDiscipline))
+  ])
+
+export pure func encodeTownStateJson(state: TownState) -> Json {
+  let minorJ = match state.minorCurriculum {
+    None => jn(),
+    Some(m) => js(curriculumId(m))
+  };
+  let caps = townCapabilities(state);
+  jo([
+    kv("year_tau", jint(state.yearTau)),
+    kv("total_headcount", jint(totalHeadcount(state))),
+    kv("primary_curriculum", js(curriculumId(state.primaryCurriculum))),
+    kv("minor_curriculum", minorJ),
+    kv("birth_policy", js(birthPolicyId(state.birthPolicy))),
+    kv("commons_beds", jo([
+      kv("staple_pct", jint(state.beds.staplePct)),
+      kv("water_membrane_pct", jint(state.beds.waterMembranePct)),
+      kv("xeno_trial_pct", jint(state.beds.xenoTrialPct)),
+      kv("civic_park_pct", jint(state.beds.civicParkPct))
+    ])),
+    kv("last_ritual_year", jint(state.lastRitualYear)),
+    kv("meaning_crisis", jnum(state.meaningCrisis)),
+    kv("blood_feud_trauma", jnum(state.bloodFeudTrauma)),
+    kv("dissent_warning_active", jb(state.dissentWarningActive)),
+    kv("confrontation_hold_pending", jb(state.confrontationHoldPending)),
+    kv("mutiny_deposed", jb(state.mutinyDeposed)),
+    kv("signal_discipline", jb(state.signalDiscipline)),
+    kv("total_defiance_acts", jint(state.totalDefianceActs)),
+    kv("total_rogue_broadcasts", jint(state.totalRogueBroadcasts)),
+    kv("total_murdered_voices", jint(state.totalMurderedVoices)),
+    kv("alive_voices", jint(aliveVoiceCount(state.voices))),
+    kv("capabilities", encodeCapabilitiesJson(caps)),
+    kv("blueprints", encodeBlueprintRegistryJson(state.blueprints)),
+    kv("cohorts", ja(map(\c. encodeCohortJson(c), state.cohorts))),
+    kv("voices", ja(map(\v. encodeVoiceJson(v), state.voices))),
+    kv("unauthorized_events", ja(map(\ev. encodeUnauthorizedEventJson(ev), state.unauthorizedLog)))
+  ])
+}
+
+export pure func townStateJson(state: TownState) -> string =
+  encode(encodeTownStateJson(state))

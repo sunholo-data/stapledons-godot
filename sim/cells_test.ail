@@ -1,0 +1,332 @@
+module stapledons/sim/cells_test
+-- R3-REACH RE2 & RE3 pure verification + VM/interpreter parity + leaf benchmark:
+--   1. Strict inner cut <= 326.1563777 ly (0 synthesised stars inside 100 pc,
+--      including straddling boundary leaves) and outer cut <= maxRadiusLy.
+--   2. Thinning Equivalence Theorem across 20 leaves (400..2,800 ly): every
+--      rare target (PreTech/Technological/Remnant/Transcended/Ecocide trace in
+--      play window) from cellFullLeaf matches cellCandidatesInLeaf byte-for-byte
+--      in id, pos, and history.
+--   3. Disc density agreement across cz = 0..20 against muLeaf(cz) (|z| < 4)
+--      and exponential scale height exp(-|z| / 300 pc).
+--   4. D-68 syn1: ID non-leakage, parseSyn1Id round-trip & strict rejection,
+--      cellStarById resolution for both candidate and common origins, sorted order.
+--   5. cellRareCandidatesInShell agreement with leaf-by-leaf full generation.
+
+import ./cells (
+  modelVersion, re2RadiusLy, re3RadiusLy, parsecLy, rho0Pc3, scaleHeightPc,
+  wEnv, qCandidate, playWindowLoYr, playWindowHiYr,
+  leafCenterZLy, muLeaf, Syn1Id, CellStar,
+  formatSyn1Id, parseSyn1Id, isSyn1Id, hasRareTraceInWindow,
+  cellCandidatesInLeaf, cellFullLeaf, cellStarById, cellRareCandidatesInShell
+)
+import ./reach (reachRadiusLy, leafCoord)
+import ./evidence (Target)
+import ./data/presets (allPresets, presetOf)
+import pkg/sunholo/celestial/kepler (Vec3, norm)
+import pkg/sunholo/worlds/baseline (baseline)
+import pkg/sunholo/worlds/dial (Params, applyDial)
+import pkg/sunholo/worlds/history (History)
+import std/json (encode, jo, kv, ja, js, jnum, jint, jn)
+import std/list (map, filter, flatMap, foldl, sortBy, range, nthOr, length as size)
+import std/math (absFloat, exp, sqrt, intToFloat)
+import std/option (Option, Some, None)
+import std/string (concat, join, compare, substring, length as slen)
+
+pure func failedChecks(checks: [(string, bool)]) -> [string] =
+  map(\c. match c { (n, _) => n }, filter(\c. match c { (_, ok) => !ok }, checks))
+
+pure func verdictOf(tag: string, bad: [string]) -> string =
+  match bad { [] => concat([tag, "-ok"]), _ => concat([tag, "-BAD: ", join(",", bad)]) }
+
+pure func allTrue(xs: [bool]) -> bool = foldl(\a b. a && b, true, xs)
+
+pure func encodeHistory(h: History) -> string {
+  let mindJ = match h.mind {
+    None => jn(),
+    Some(m) => jo([
+      kv("pre", jnum(m.preTechT)),
+      kv("tech", jnum(m.techT)),
+      kv("end", jnum(m.endT)),
+      kv("ending", js(show(m.ending))),
+      kv("traces", jnum(m.tracesUntilT))
+    ])
+  };
+  encode(jo([kv("bio", js(show(h.biosphere))), kv("mind", mindJ)]))
+}
+
+pure func encodeRareStar(st: CellStar) -> string =
+  match st.primaryTarget {
+    None => "",
+    Some(t) => encode(jo([
+      kv("id", js(st.id)),
+      kv("world", js(t.world)),
+      kv("x", jnum(st.pos.x)),
+      kv("y", jnum(st.pos.y)),
+      kv("z", jnum(st.pos.z)),
+      kv("history", js(encodeHistory(t.history)))
+    ]))
+  }
+
+pure func encodeRareTarget(t: Target) -> string =
+  encode(jo([
+    kv("id", js(t.host)),
+    kv("world", js(t.world)),
+    kv("x", jnum(t.pos.x)),
+    kv("y", jnum(t.pos.y)),
+    kv("z", jnum(t.pos.z)),
+    kv("history", js(encodeHistory(t.history)))
+  ]))
+
+pure func isRareCellStar(st: CellStar) -> bool =
+  match st.primaryTarget {
+    None => false,
+    Some(t) => hasRareTraceInWindow(t.history, playWindowLoYr(), playWindowHiYr())
+  }
+
+-- High-density Params (fLife=fComplex=fMinds=fTech=1.0, lifetime 20 Myr, remnant 10..20 Myr)
+-- guarantees non-empty rare targets across a 20-leaf sample while staying strictly inside
+-- the [-205 Myr, +2.0 Myr] 5 Gyr-window envelope for exact Thinning Equivalence.
+pure func denseTestParams() -> Params {
+  let base = applyDial(baseline(), (presetOf("stapledon")).dial);
+  { base | fLife: 1.0, fComplex: 1.0, fMinds: 1.0, fTech: 1.0, lifetimeYr: 2.0e7, remnantLoYr: 1.0e7, remnantHiYr: 2.0e7 }
+}
+
+-- High-lifetime ModeSelect edge case (80 Myr lifetime + 10..100 Myr remnant = 180 Myr < 205 Myr)
+-- proving Thinning Equivalence across the full 5 Gyr baseline() lifetime prior [100, 1e8] yr.
+pure func highLifetimeTestParams() -> Params {
+  let base = applyDial(baseline(), (presetOf("stapledon")).dial);
+  { base | fLife: 1.0, fComplex: 1.0, fMinds: 1.0, fTech: 1.0, lifetimeYr: 8.0e7, remnantLoYr: 1.0e7, remnantHiYr: 1.0e8 }
+}
+
+-- 20 leaves spanning 400..2,800 ly across RE2 and RE3, all octants and heights.
+pure func sample20Leaves() -> [(int, int, int)] = [
+  (10, 0, 0),   (11, 2, 0),   (-12, 3, -1), (14, -4, 1),  (16, 5, 0),
+  (18, -6, 2),  (-20, 8, -2), (22, 0, 3),   (24, 10, -1), (-25, -10, 0),
+  (30, 5, 1),   (-32, 12, 2), (35, -15, -3),(40, 0, 0),   (-42, 18, 4),
+  (48, -20, -2),(52, 12, 5),  (-55, -18, 1),(60, 20, -4), (68, 10, 2)
+]
+
+-- 1. Strict inner cut <= 326.1563777 ly and outer cut <= maxRadiusLy.
+pure func checkInnerAndOuterCuts() -> bool {
+  let p = denseTestParams();
+  let rIn = reachRadiusLy();
+  -- Completely interior leaves produce 0 stars.
+  let interior = [(0, 0, 0), (3, 2, -1), (-5, 0, 0), (4, -4, 3)];
+  let zeroInside = allTrue(map(\c. match c {
+    (cx, cy, cz) => size(cellFullLeaf(42, p, cx, cy, cz, re3RadiusLy())) == 0 &&
+                    size(cellCandidatesInLeaf(42, p, cx, cy, cz, re3RadiusLy())) == 0
+  }, interior));
+  -- Straddling leaves around 326.156 ly: 0 stars with r <= rIn, > 0 stars with r > rIn.
+  let straddling = [(8, 0, 0), (-9, 0, 0), (6, 5, 1), (0, 8, 0)];
+  let straddleOk = allTrue(map(\c. match c {
+    (cx, cy, cz) => {
+      let full = cellFullLeaf(42, p, cx, cy, cz, re3RadiusLy());
+      let cand = cellCandidatesInLeaf(42, p, cx, cy, cz, re3RadiusLy());
+      let allOutsideFull = allTrue(map(\s. norm(s.pos) > rIn && norm(s.pos) <= re3RadiusLy(), full));
+      let allOutsideCand = allTrue(map(\s. norm(s.pos) > rIn && norm(s.pos) <= re3RadiusLy(), cand));
+      size(full) > 0 && allOutsideFull && allOutsideCand
+    }
+  }, straddling));
+  -- Outer cut at RE2 (1,000 ly) on straddling leaf (24, 0, 0) spanning 960..1000 and (25, 0, 0) spanning 1000..1040.
+  let re2Straddle = cellFullLeaf(42, p, 24, 0, 0, re2RadiusLy());
+  let re2Beyond = cellFullLeaf(42, p, 25, 0, 0, re2RadiusLy());
+  let re2Ok = size(re2Straddle) > 0 && allTrue(map(\s. norm(s.pos) <= re2RadiusLy(), re2Straddle)) && size(re2Beyond) == 0;
+  -- Outer cut at RE3 (3,000 ly) on leaf (74, 0, 0) spanning 2960..3000 and (75, 0, 0) spanning 3000..3040.
+  let re3Straddle = cellFullLeaf(42, p, 74, 0, 0, re3RadiusLy());
+  let re3Beyond = cellFullLeaf(42, p, 75, 0, 0, re3RadiusLy());
+  let re3Ok = size(re3Straddle) > 0 && allTrue(map(\s. norm(s.pos) <= re3RadiusLy(), re3Straddle)) && size(re3Beyond) == 0;
+  zeroInside && straddleOk && re2Ok && re3Ok
+}
+
+-- 2. Thinning Equivalence Theorem across 20 leaves at 400..2,800 ly.
+pure func checkThinningEquivalence() -> bool {
+  let leaves = sample20Leaves();
+  let pDense = denseTestParams();
+  -- Check byte-identical rare target lists for denseTestParams AND all 4 presets.
+  let checkParams = \p. {
+    let fullRare = flatMap(\c. match c {
+      (cx, cy, cz) => map(encodeRareStar, filter(isRareCellStar, cellFullLeaf(1337, p, cx, cy, cz, re3RadiusLy())))
+    }, leaves);
+    let candRare = flatMap(\c. match c {
+      (cx, cy, cz) => map(encodeRareStar, filter(isRareCellStar, cellCandidatesInLeaf(1337, p, cx, cy, cz, re3RadiusLy())))
+    }, leaves);
+    (fullRare == candRare, size(fullRare))
+  };
+  let denseRes = checkParams(pDense);
+  let denseOk = match denseRes { (eq, cnt) => eq && cnt >= 3 };
+  let hiLifeRes = checkParams(highLifetimeTestParams());
+  let hiLifeOk = match hiLifeRes { (eq, cnt) => eq && cnt >= 3 };
+  let presetsOk = allTrue(map(\pr. {
+    let p = applyDial(baseline(), pr.dial);
+    match checkParams(p) { (eq, _) => eq }
+  }, allPresets()));
+  denseOk && hiLifeOk && presetsOk
+}
+
+-- 3. Disc density agreement across vertical column cz = 0..20 against muLeaf(cz).
+pure func checkDiscDensity() -> bool {
+  let p = applyDial(baseline(), (presetOf("stapledon")).dial);
+  -- Column at cx = 15, cy = 0 (x in [600, 640], y in [0, 40], z in [0, 840]):
+  -- every leaf lies completely inside (326.156, 3000] ly with zero cut bias.
+  let czs = range(0, 21);
+  let obsPerZ = map(\cz. size(cellFullLeaf(77, p, 15, 0, cz, re3RadiusLy())), czs);
+  let expPerZ = map(muLeaf, czs);
+  let totalObs = intToFloat(foldl(\a b. a + b, 0, obsPerZ));
+  let totalExp = foldl(\a b. a + b, 0.0, expPerZ);
+  let zScore = absFloat(totalObs - totalExp) / sqrt(totalExp);
+  -- Check exponential scale-height ratio at z = 0 vs cz = 20.
+  let ratioFormula = exp((absFloat(leafCenterZLy(0)) - absFloat(leafCenterZLy(20))) / (parsecLy() * scaleHeightPc()));
+  let ratioMu = muLeaf(20) / muLeaf(0);
+  let muExact = absFloat(ratioMu - ratioFormula) < 1e-9 && muLeaf(0) > 140.0 && muLeaf(0) < 146.0;
+  -- Verify vertical falloff in realised counts (low band cz=0..4 vs high band cz=15..20).
+  let lowObs = foldl(\a cz. a + size(cellFullLeaf(77, p, 15, 0, cz, re3RadiusLy())), 0, range(0, 5));
+  let highObs = foldl(\a cz. a + size(cellFullLeaf(77, p, 15, 0, cz, re3RadiusLy())), 0, range(15, 21));
+  zScore < 4.0 && muExact && lowObs > highObs
+}
+
+pure func hexVal(c: string) -> int =
+  if c == "0" then 0 else if c == "1" then 1 else if c == "2" then 2 else if c == "3" then 3
+  else if c == "4" then 4 else if c == "5" then 5 else if c == "6" then 6 else if c == "7" then 7
+  else if c == "8" then 8 else if c == "9" then 9 else if c == "a" then 10 else if c == "b" then 11
+  else if c == "c" then 12 else if c == "d" then 13 else if c == "e" then 14 else 15
+
+pure func isSortedIds(xs: [CellStar]) -> bool =
+  match xs {
+    [] => true,
+    [_] => true,
+    a :: b :: rest => compare(a.id, b.id) < 0 && isSortedIds(b :: rest)
+  }
+
+pure func containsStr(xs: [string], s: string) -> bool =
+  foldl(\acc x. acc || x == s, false, xs)
+
+-- 4. D-68 ID non-leakage, parseSyn1Id round-trip, cellStarById for candidate & common.
+pure func checkIdNonLeakageAndLookup() -> bool {
+  let p = denseTestParams();
+  -- Strict parser checks.
+  let rtOk = match parseSyn1Id("syn1:-12,3,-4:0a9f1b2c3d") {
+    Some(s) => s == { cx: -12, cy: 3, cz: -4, token: "0a9f1b2c3d" } && formatSyn1Id(s.cx, s.cy, s.cz, s.token) == "syn1:-12,3,-4:0a9f1b2c3d",
+    None => false
+  };
+  let rejectBad = !isSyn1Id("Gaia DR3 12345") && !isSyn1Id("syn1:1,2:0123456789") &&
+                  !isSyn1Id("syn1:1,2,3:012345678") && !isSyn1Id("syn1:1,2,3:012345678G") &&
+                  !isSyn1Id("syn1:+1,2,3:0123456789") && !isSyn1Id("syn2:1,2,3:0123456789");
+  -- Inspect a leaf with both candidate and common stars.
+  let full = cellFullLeaf(42, p, 12, -3, 0, re3RadiusLy());
+  let cand = cellCandidatesInLeaf(42, p, 12, -3, 0, re3RadiusLy());
+  let sortedOk = isSortedIds(full) && isSortedIds(cand);
+  let candIds = map(\s. s.id, cand);
+  let commonStars = filter(\s. !containsStr(candIds, s.id), full);
+  -- Pick one candidate star and one common star; verify cellStarById resolves both identically.
+  let lookupCandOk = match cand {
+    [] => false,
+    c0 :: _ => match cellStarById(42, p, c0.id, re3RadiusLy()) {
+      Some(got) => got.id == c0.id && got.pos.x == c0.pos.x && got.pos.y == c0.pos.y && got.pos.z == c0.pos.z && got.v == c0.v && got.teff == c0.teff,
+      None => false
+    }
+  };
+  let lookupCommOk = match commonStars {
+    [] => false,
+    m0 :: _ => match cellStarById(42, p, m0.id, re3RadiusLy()) {
+      Some(got) => got.id == m0.id && got.pos.x == m0.pos.x && got.pos.y == m0.pos.y && got.pos.z == m0.pos.z && got.v == m0.v && got.teff == m0.teff,
+      None => false
+    }
+  };
+  let missingOk = match cellStarById(42, p, "syn1:12,-3,0:0000000000", re3RadiusLy()) { None => true, Some(_) => false };
+  -- Check token hex distribution across 20 leaves: neither candidate nor common has a fixed prefix/bit tag.
+  let leaves = sample20Leaves();
+  let allCandToks = flatMap(\c. match c {
+    (cx, cy, cz) => flatMap(\s. match parseSyn1Id(s.id) { Some(pId) => [pId.token], None => [] }, cellCandidatesInLeaf(42, p, cx, cy, cz, re3RadiusLy()))
+  }, leaves);
+  let allFullToks = flatMap(\c. match c {
+    (cx, cy, cz) => flatMap(\s. match parseSyn1Id(s.id) { Some(pId) => [pId.token], None => [] }, cellFullLeaf(42, p, cx, cy, cz, re3RadiusLy()))
+  }, leaves);
+  let candLow = size(filter(\t. hexVal(substring(t, 0, 1)) < 8, allCandToks));
+  let candHigh = size(allCandToks) - candLow;
+  let fullLow = size(filter(\t. hexVal(substring(t, 0, 1)) < 8, allFullToks));
+  let fullHigh = size(allFullToks) - fullLow;
+  -- Both low-half (0..7) and high-half (8..f) must appear in both candidate and full token sets.
+  let noBitTag = size(allCandToks) >= 10 && candLow > 0 && candHigh > 0 && fullLow > 0 && fullHigh > 0;
+  rtOk && rejectBad && sortedOk && lookupCandOk && lookupCommOk && missingOk && noBitTag
+}
+
+-- 5. cellRareCandidatesInShell matches leaf-by-leaf full generation on a shell.
+pure func checkShellScanAgreement() -> bool {
+  let p = denseTestParams();
+  let center = { x: 600.0, y: 0.0, z: 0.0 };
+  let innerLy = 340.0;
+  let outerLy = 420.0;
+  -- Note: center is at 600 ly; we scan a thin shell of radius 0..80 ly around (600, 0, 0)
+  -- by using innerLy = 0.0 -> clamped to reachRadiusLy = 326.156 ly! Wait: let's test
+  -- a Sol-centered shell [360.0, 440.0] ly which touches ~180 leaves cleanly.
+  let sol = { x: 0.0, y: 0.0, z: 0.0 };
+  let shInner = 380.0;
+  let shOuter = 430.0;
+  let shellTargets = cellRareCandidatesInShell(99, p, sol, shInner, shOuter);
+  -- Exhaustively check the exact same bounding box via cellCandidatesInLeaf filtered by radius & rare trace.
+  let lo = leafCoord(0.0 - shOuter);
+  let hi = leafCoord(shOuter);
+  let refTargets = sortBy(\a b. compare(a.world, b.world),
+    flatMap(\cx. flatMap(\cy. flatMap(\cz.
+      flatMap(\st. {
+        let r = norm(st.pos);
+        if r > shInner && r <= shOuter && isRareCellStar(st) then
+          match st.primaryTarget { Some(t) => [t], None => [] }
+        else []
+      }, cellCandidatesInLeaf(99, p, cx, cy, cz, shOuter)),
+      range(lo, hi + 1)), range(lo, hi + 1)), range(lo, hi + 1))
+  );
+  let shellJson = map(encodeRareTarget, shellTargets);
+  let refJson = map(encodeRareTarget, refTargets);
+  -- Also ensure innerLy < reachRadiusLy() never leaks any star inside 326.156 ly.
+  let clipped = cellRareCandidatesInShell(99, p, sol, 100.0, 360.0);
+  let clipOk = allTrue(map(\t. norm(t.pos) > reachRadiusLy(), clipped));
+  shellJson == refJson && size(shellTargets) > 0 && clipOk && center.x > 0.0 && innerLy < outerLy
+}
+
+export pure func cellsVm(_: int) -> string = verdictOf("cells", failedChecks([
+  ("constants", modelVersion() == "cells-1" && re2RadiusLy() == 1000.0 && re3RadiusLy() == 3000.0 && wEnv() == qCandidate()),
+  ("inner_and_outer_cuts", checkInnerAndOuterCuts()),
+  ("thinning_equivalence_20_leaves", checkThinningEquivalence()),
+  ("disc_density_column_cz_0_20", checkDiscDensity()),
+  ("d68_id_non_leakage_and_lookup", checkIdNonLeakageAndLookup()),
+  ("shell_scan_agreement", checkShellScanAgreement())
+]))
+
+-- Pure benchmark entry point for timing cellCandidatesInLeaf, cellFullLeaf, and cellStarById.
+export pure func cellsBench(nLeaves: int) -> string {
+  let p = denseTestParams();
+  let leaves = range(0, nLeaves);
+  let candTotal = foldl(\acc i. acc + size(cellCandidatesInLeaf(42, p, 12 + i, 0, 0, re3RadiusLy())), 0, leaves);
+  let fullTotal = foldl(\acc i. acc + size(cellFullLeaf(42, p, 12 + i, 0, 0, re3RadiusLy())), 0, leaves);
+  let sampleIds = flatMap(\i. match cellFullLeaf(42, p, 12 + i, 0, 0, re3RadiusLy()) {
+    [] => [],
+    s :: _ => [s.id]
+  }, range(0, if nLeaves < 10 then nLeaves else 10));
+  let resolved = size(filter(\id. match cellStarById(42, p, id, re3RadiusLy()) { Some(_) => true, None => false }, sampleIds));
+  encode(jo([
+    kv("leaves", jint(nLeaves)),
+    kv("cand_stars", jint(candTotal)),
+    kv("full_stars", jint(fullTotal)),
+    kv("resolved", jint(resolved))
+  ]))
+}
+
+-- Separate-mode benchmark entry point (cand / full / lookup / shell) for exact per-leaf CPU timing.
+export pure func cellsBenchMode(a: { mode: string, n: int }) -> string {
+  let p = denseTestParams();
+  if a.mode == "cand" then {
+    let total = foldl(\acc i. acc + size(cellCandidatesInLeaf(42, p, 12 + (i % 50), 0, 0, re3RadiusLy())), 0, range(0, a.n));
+    encode(jo([kv("mode", js("cand")), kv("n", jint(a.n)), kv("stars", jint(total))]))
+  } else if a.mode == "full" then {
+    let total = foldl(\acc i. acc + size(cellFullLeaf(42, p, 12 + (i % 50), 0, 0, re3RadiusLy())), 0, range(0, a.n));
+    encode(jo([kv("mode", js("full")), kv("n", jint(a.n)), kv("stars", jint(total))]))
+  } else if a.mode == "lookup" then {
+    let seedStar = match cellFullLeaf(42, p, 12, 0, 0, re3RadiusLy()) { [] => "", s :: _ => s.id };
+    let found = foldl(\acc _. acc + (match cellStarById(42, p, seedStar, re3RadiusLy()) { Some(_) => 1, None => 0 }), 0, range(0, a.n));
+    encode(jo([kv("mode", js("lookup")), kv("n", jint(a.n)), kv("found", jint(found))]))
+  } else {
+    let hits = size(cellRareCandidatesInShell(42, p, { x: 0.0, y: 0.0, z: 0.0 }, 326.1563777, intToFloat(a.n)));
+    encode(jo([kv("mode", js("shell")), kv("outer_ly", jint(a.n)), kv("hits", jint(hits))]))
+  }
+}

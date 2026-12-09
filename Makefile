@@ -48,15 +48,19 @@ include mk/observation-oracle.mk
 include mk/telescope-first-entry.mk
 include mk/levels.mk
 include mk/commons-civic.mk
+include mk/town-governance.mk
 include mk/finder.mk
 include mk/strategy-decisions.mk
 include mk/lab.mk
 include mk/npc-painted.mk
 include mk/worlds.mk
 include mk/evidence.mk
+include mk/signature-ladder.mk
 include mk/reach.mk
+include mk/reach-cells.mk
 include mk/ship-finish.mk
 include mk/playable-voyage.mk
+include mk/inner-outer-ui.mk
 include mk/content.mk
 include mk/strategy-playtest.mk
 
@@ -1617,3 +1621,5 @@ include mk/ship-waypoints.mk
 include mk/strategy-eval.mk
 include mk/spire-director.mk
 include mk/strategy-game-run.mk
+include mk/epic-voyage.mk
+include mk/contact-network.mk
