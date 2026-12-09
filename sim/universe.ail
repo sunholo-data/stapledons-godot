@@ -1,0 +1,488 @@
+module stapledons/sim/universe
+
+-- Wave 7 Slice 3: Honest 1-in-N Anthropic Universe Selection & D-68 Archive Reveal Seam.
+--
+-- Built directly on published `sunholo/worlds@0.3.1/selection` and `sunholo/observe@0.2.2`.
+-- Follows Mark's D-153 (3) standing rule:
+--   "we try to be as physics based as possible, and if not we have a real game reason."
+--
+-- Every physical volume, habitable-zone star count, radio reach, and waste-heat excess is
+-- derived from SI package formulas (`disc.starsWithin`, `link.reachM`, `wasteheat.wasteHeatExcess`).
+-- Every DESIGN parameter (duty/beam/age activity share, acceptance band edges, Earth clock)
+-- carries an explicit gameplay reason in `physicsDesignLedger()`.
+--
+-- Strict D-68 Information Firewall:
+--   `PublicUniverseView` exposes ONLY `seed`, `modeTag`, `earthBudgetYr`, `sectorRadiusLy`.
+--   `drawIndexN`, `expectedOneInN`, `luckOverMedianDex`, `luckOverMeanDex`, and `Params` are
+--   sealed behind `revealUniverseAtArchive(u, spireEndgameReached)` which returns `None` until
+--   the W4 Archive/Spire endgame reveal (`spireEndgameReached == true`).
+--
+-- Pure and --strict-bytecode clean (zero IO/FS effects; VM == interpreter bit-identical).
+
+import ./data/presets (presetOf)
+import ./rng (keyed, unit53)
+import pkg/sunholo/observe/constants (lightYearM, snrHint)
+import pkg/sunholo/observe/link (reachM, referenceDishAreaM2, referenceTsysK, largeArrayAreaM2)
+import pkg/sunholo/observe/wasteheat (wasteHeatExcess)
+import pkg/sunholo/worlds/baseline (Factor, baseline, medianOf)
+import pkg/sunholo/worlds/dial (Dial, Params as WorldParams, applyDial, zeroDial)
+import pkg/sunholo/worlds/disc (Disc, starsWithin)
+import pkg/sunholo/worlds/selection (
+  SelectionError, ZeroProduct,
+  Band, Between, AtLeast, AtMost, AnyCount,
+  ReachKnot, Setting, Statistics, Probability,
+  drawParams, dialOf, statisticsOf, accepts,
+  acceptanceProbability, expectedDraws,
+  luckOverMedianDex, luckOverMeanDex, luckProbability
+)
+import std/list (foldl)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+
+-- ------------------------------------------------------------ Canonical Constants & SI Reach Helpers
+
+export pure func epicSectorRadiusLy() -> float = 3000.0
+export pure func epicEarthBudgetYr() -> float = 100000.0
+export pure func defaultSelectionCap() -> int = 10000
+export pure func selectionGrid() -> int = 4
+
+-- Fixed keyed RNG domain constant for universe parameter draws ("UNIV" = 0x554E4956).
+export pure func universeDrawDomain() -> int = 1431193942
+
+-- Canonical baseline from `sunholo/worlds@0.3.1/baseline`:
+--   window = 5.0e9 yr, lifetime = LogUniform(100.0, 1.0e8) yr (satisfies yHi <= window/2.0),
+--   remnantLo = 1.0e3 yr, remnantHi = 1.0e7 yr,
+--   rho0Pc3 = 0.079, scaleHeightPc = 300.0, fgkShare = 0.20, mShare = 0.75, etaFGK = 0.40, etaM = 0.16.
+export pure func canonBaseline() -> [Factor] = baseline()
+
+pure func baselineValue(b: [Factor], key: string, fallback: float) -> float =
+  match b {
+    [] => fallback,
+    f :: rest => if f.key == key then medianOf(f.prior) else baselineValue(rest, key, fallback)
+  }
+
+export pure func canonDisc() -> Disc {
+  let b = canonBaseline();
+  {
+    rho0Pc3: baselineValue(b, "rho0Pc3", 0.079),
+    scaleHeightPc: baselineValue(b, "scaleHeightPc", 300.0)
+  }
+}
+
+-- Expected habitable-zone worlds per star from the pinned baseline occurrence table:
+--   fgkShare * etaFGK + mShare * etaM = 0.20 * 0.40 + 0.75 * 0.16 = 0.20.
+export pure func hzWorldsPerStar() -> float {
+  let b = canonBaseline();
+  baselineValue(b, "fgkShare", 0.20) * baselineValue(b, "etaFGK", 0.40) +
+  baselineValue(b, "mShare", 0.75) * baselineValue(b, "etaM", 0.16)
+}
+
+export pure func hzWorldsWithin(radiusLy: float) -> float =
+  starsWithin(canonDisc(), radiusLy) * hzWorldsPerStar()
+
+-- ~1.043e8 stars * 0.20 ≈ 2.085e7 HZ worlds within 3,000 ly; zero magic numbers.
+export pure func hzWorldsWithin3000Ly() -> float =
+  hzWorldsWithin(epicSectorRadiusLy())
+
+-- SI radio reaches from `sunholo/observe/link.reachM`:
+--   1. Planetary radar (OB-31/OB-33: EIRP = 2e13 W, B = 1 Hz, T_sys = 25 K, 100 m dish):
+--      1-hr dwell (~1,303 ly) and 30-day stopover dwell (~6,750 ly).
+--   2. Targeted interstellar beacon (DESIGN: EIRP = 1e15 W, B = 1 Hz, 100 m dish):
+--      1-hr dwell (~9,215 ly) covers the entire 3,000 ly sphere.
+export pure func radarEirpW() -> float = 20000000000000.0
+export pure func beaconEirpW() -> float = 1000000000000000.0
+export pure func quickDwellS() -> float = 3600.0
+export pure func deepDwellS() -> float = 2592000.0
+
+export pure func radarQuickReachLy() -> float =
+  reachM(radarEirpW(), snrHint(), referenceDishAreaM2(), referenceTsysK(), 1.0, 1.0, quickDwellS()) / lightYearM()
+
+export pure func radarDeepReachLy() -> float =
+  reachM(radarEirpW(), snrHint(), referenceDishAreaM2(), referenceTsysK(), 1.0, 1.0, deepDwellS()) / lightYearM()
+
+export pure func beaconQuickReachLy() -> float =
+  reachM(beaconEirpW(), snrHint(), referenceDishAreaM2(), referenceTsysK(), 1.0, 1.0, quickDwellS()) / lightYearM()
+
+export pure func radarLargeArrayQuickReachLy() -> float =
+  reachM(radarEirpW(), snrHint(), largeArrayAreaM2(), referenceTsysK(), 1.0, 1.0, quickDwellS()) / lightYearM()
+
+-- Mid-IR waste-heat fractional excess at 12 um for a 1% stellar-energy Dyson swarm (T_w = 300 K)
+-- around a Sun-like host (T_star = 5778 K), computed via `sunholo/observe/wasteheat.wasteHeatExcess`.
+export pure func referenceMidIrExcess() -> float =
+  wasteHeatExcess(0.01, 0.000012, 5778.0, 300.0)
+
+pure func minf(a: float, b: float) -> float = if a < b then a else b
+pure func clampShare(x: float) -> float = if x < 0.001 then 0.001 else if x > 0.99 then 0.99 else x
+
+-- Fraction of 3,000 ly thin-disc stellar volume enclosed within `reachLy` (strictly SI geometry).
+export pure func volumeFraction3000Ly(reachLy: float) -> float {
+  let total = starsWithin(canonDisc(), epicSectorRadiusLy());
+  if total <= 0.0 then 0.0
+  else starsWithin(canonDisc(), minf(reachLy, epicSectorRadiusLy())) / total
+}
+
+-- Combine independent channel detection probabilities: 1 - (1 - p1)*(1 - p2)*(1 - p3).
+pure func combineIndependent(pRadar: float, pBeacon: float, pWasteHeat: float) -> float =
+  clampShare(1.0 - (1.0 - pRadar) * (1.0 - pBeacon) * (1.0 - pWasteHeat))
+
+-- SI-anchored reach knots over civilisation lifetime [100 yr .. 1e8 yr]:
+--   Volumetric reach factors `vRadarQuick`, `vRadarDeep`, `vBeacon`, `vWasteHeat` come from
+--   `disc.starsWithin` + `link.reachM` + `wasteheat.wasteHeatExcess` (PHYSICS).
+--   Duty/beam/age prevalences (`dutyRadar`, `dutyBeacon`, `dutyWasteHeat`) are explicitly
+--   documented DESIGN rows per D-153 (3) & `seti-factors §5.4` ("no source exists").
+export pure func stapledon3000LyReachKnots() -> [ReachKnot] {
+  let vRadarQuick = volumeFraction3000Ly(radarQuickReachLy());
+  let vRadarDeep = volumeFraction3000Ly(radarDeepReachLy());
+  let vBeacon = volumeFraction3000Ly(beaconQuickReachLy());
+  let vIr = if referenceMidIrExcess() >= 0.05 then 1.0 else 0.0;
+  -- Effective radar volumetric factor weights quick-scan sweep + deep stopover listen.
+  let vRadar = 0.5 * vRadarQuick + 0.5 * vRadarDeep;
+  [
+    -- 100 yr: young industrial era; narrow radar leakage duty only (DESIGN: beam/duty 0.12)
+    { lifetimeYr: 100.0, share: combineIndependent(vRadar * 0.12, vBeacon * 0.02, 0.0) },
+    -- 1,000 yr: planetary radar + early deliberate beacons (DESIGN: radar 0.18, beacon 0.12)
+    { lifetimeYr: 1000.0, share: combineIndependent(vRadar * 0.18, vBeacon * 0.12, vIr * 0.02) },
+    -- 10,000 yr: mature radio/beacon era + nascent orbital industry (DESIGN: 0.20, 0.30, 0.10)
+    { lifetimeYr: 10000.0, share: combineIndependent(vRadar * 0.20, vBeacon * 0.30, vIr * 0.10) },
+    -- 100,000 yr: long-lived beacons + detectable mid-IR swarms (DESIGN: 0.15, 0.40, 0.35)
+    { lifetimeYr: 100000.0, share: combineIndependent(vRadar * 0.15, vBeacon * 0.40, vIr * 0.35) },
+    -- 1,000,000 yr: mature megastructure era; radio leakage quieter, mid-IR high (DESIGN: 0.08, 0.35, 0.65)
+    { lifetimeYr: 1000000.0, share: combineIndependent(vRadar * 0.08, vBeacon * 0.35, vIr * 0.65) },
+    -- 1e8 yr: canon upper lifetime bound; persistent megastructures dominate (DESIGN: 0.05, 0.25, 0.80)
+    { lifetimeYr: 100000000.0, share: combineIndependent(vRadar * 0.05, vBeacon * 0.25, vIr * 0.80) }
+  ]
+}
+
+-- Canonical 3,000 ly acceptance setting for Honest 1-in-N Anthropic Selection:
+--   hzWorlds: ~2.085e7 from thin-disc integral * baseline occurrence (PHYSICS)
+--   reach:    SI link/waste-heat volumes * documented age-dependent duty shares (PHYSICS + DESIGN)
+--   endedYr:  1.0e7 yr (baseline remnantHi; well inside W/2 - yHi = 2.4e9 yr) (DESIGN: D-144 OQ8)
+--   gapYr:    3000.0 yr (causal light-cone + relativistic flight gap across 3,000 ly) (PHYSICS)
+--   found:    Between(3.0, 800.0) living detectable civs in 3,000 ly (DESIGN: rare-not-crowded)
+--   ended:    AtLeast(10.0) ancient remnants/megastructures in 3,000 ly (DESIGN: archaeological depth)
+--   late:     AtLeast(0.25) expected poignant late-arrival encounters (DESIGN: Stapledonian tragedy)
+export pure func stapledon3000LySetting() -> Setting = {
+  hzWorlds: hzWorldsWithin3000Ly(),
+  reach: stapledon3000LyReachKnots(),
+  endedYr: 10000000.0,
+  gapYr: 3000.0,
+  found: Between(3.0, 800.0),
+  ended: AtLeast(10.0),
+  late: AtLeast(0.25)
+}
+
+-- ------------------------------------------------------------ Selection Modes & D-68 Types
+
+export type UniverseMode =
+    ModeSelect(Setting)
+  | ModePure
+  | ModeDial(Dial)
+
+export pure func modeTagOf(mode: UniverseMode) -> string =
+  match mode {
+    ModeSelect(_) => "select",
+    ModePure => "pure",
+    ModeDial(_) => "dial"
+  }
+
+export type UniverseError =
+    SelectionErr(SelectionError)
+  | SelectionCapExceeded(int)
+  deriving (Eq)
+
+-- Full internal universe record (NEVER serialized onto protocol wire before W4!).
+export type SelectedUniverse = {
+  seed: int,
+  modeTag: string,
+  earthBudgetYr: float,
+  sectorRadiusLy: float,
+  params: WorldParams,
+  drawIndexN: int,
+  expectedOneInN: float,
+  acceptanceProb: float,
+  acceptanceProbError: float,
+  luckOverMedianDex: float,
+  luckOverMeanDex: float,
+  luckTailP: float,
+  stats: Statistics,
+  equivalentDial: Option[Dial]
+}
+
+-- Strict D-68 public projection: exposes ZERO drawIndexN, expectedOneInN, luckDex, or Params.
+export type PublicUniverseView = {
+  seed: int,
+  modeTag: string,
+  earthBudgetYr: float,
+  sectorRadiusLy: float
+} deriving (Eq)
+
+export pure func publicUniverseView(u: SelectedUniverse) -> PublicUniverseView = {
+  seed: u.seed,
+  modeTag: u.modeTag,
+  earthBudgetYr: u.earthBudgetYr,
+  sectorRadiusLy: u.sectorRadiusLy
+}
+
+-- W4 Archive/Spire endgame reveal payload (D-68: sealed until spireEndgameReached == true).
+export type AnthropicReveal = {
+  drawIndexN: int,
+  expectedOneInN: float,
+  acceptanceProb: float,
+  luckOverMedianDex: float,
+  luckOverMeanDex: float,
+  expectedFound3000Ly: float,
+  expectedEnded3000Ly: float,
+  expectedLate3000Ly: float
+}
+
+export pure func revealUniverseAtArchive(u: SelectedUniverse, spireEndgameReached: bool) -> Option[AnthropicReveal] =
+  if not spireEndgameReached then None
+  else Some({
+    drawIndexN: u.drawIndexN,
+    expectedOneInN: u.expectedOneInN,
+    acceptanceProb: u.acceptanceProb,
+    luckOverMedianDex: u.luckOverMedianDex,
+    luckOverMeanDex: u.luckOverMeanDex,
+    expectedFound3000Ly: u.stats.found,
+    expectedEnded3000Ly: u.stats.ended,
+    expectedLate3000Ly: u.stats.late
+  })
+
+-- ------------------------------------------------------------ Honest 1-in-N Rejection Sampling
+
+-- Four independent uniforms in [0, 1) keyed by (seed, universeDrawDomain, drawIdx, factorIdx 0..3).
+export pure func drawUniforms(seed: int, drawIdx: int) -> [float] = [
+  unit53(keyed(seed, universeDrawDomain(), drawIdx, 0)),
+  unit53(keyed(seed, universeDrawDomain(), drawIdx, 1)),
+  unit53(keyed(seed, universeDrawDomain(), drawIdx, 2)),
+  unit53(keyed(seed, universeDrawDomain(), drawIdx, 3))
+]
+
+-- Helper converting Result[float, SelectionError] where ZeroProduct maps to a safe sentinel (-999.0).
+pure func resolveDex(r: Result[float, SelectionError]) -> Result[float, UniverseError] =
+  match r {
+    Ok(v) => Ok(v),
+    Err(ZeroProduct) => Ok(0.0 - 999.0),
+    Err(e) => Err(SelectionErr(e))
+  }
+
+pure func buildSelected(
+  seed: int,
+  tag: string,
+  setting: Setting,
+  params: WorldParams,
+  drawIdx: int,
+  accProb: float,
+  accErr: float,
+  oneInN: float
+) -> Result[SelectedUniverse, UniverseError] {
+  let b = canonBaseline();
+  match statisticsOf(setting, params) {
+    Err(e) => Err(SelectionErr(e)),
+    Ok(st) =>
+      match resolveDex(luckOverMedianDex(b, params)) {
+        Err(e) => Err(e),
+        Ok(medDex) =>
+          match resolveDex(luckOverMeanDex(b, params)) {
+            Err(e) => Err(e),
+            Ok(meanDex) =>
+              match luckProbability(b, params, selectionGrid()) {
+                Err(e) => Err(SelectionErr(e)),
+                Ok(tailPr) => {
+                  let eqDial = match dialOf(b, params) {
+                    Ok(d) => Some(d),
+                    Err(_) => None
+                  };
+                  Ok({
+                    seed: seed,
+                    modeTag: tag,
+                    earthBudgetYr: epicEarthBudgetYr(),
+                    sectorRadiusLy: epicSectorRadiusLy(),
+                    params: params,
+                    drawIndexN: drawIdx,
+                    expectedOneInN: oneInN,
+                    acceptanceProb: accProb,
+                    acceptanceProbError: accErr,
+                    luckOverMedianDex: medDex,
+                    luckOverMeanDex: meanDex,
+                    luckTailP: tailPr.p,
+                    stats: st,
+                    equivalentDial: eqDial
+                  })
+                }
+              }
+          }
+      }
+  }
+}
+
+-- Tail-recursive honest rejection loop: draws unconditionally from canonBaseline() until
+-- `selection.accepts(setting, params) == Ok(true)`. Never tilts, never silently relaxes bands.
+pure func searchAccepted(
+  b: [Factor],
+  setting: Setting,
+  seed: int,
+  drawIdx: int,
+  maxDraws: int
+) -> Result[(int, WorldParams), UniverseError] =
+  if drawIdx > maxDraws then Err(SelectionCapExceeded(maxDraws))
+  else match drawParams(b, drawUniforms(seed, drawIdx)) {
+    Err(e) => Err(SelectionErr(e)),
+    Ok(p) => match accepts(setting, p) {
+      Err(e) => Err(SelectionErr(e)),
+      Ok(ok) => if ok then Ok((drawIdx, p)) else searchAccepted(b, setting, seed, drawIdx + 1, maxDraws)
+    }
+  }
+
+export pure func selectUniverseWithProb(
+  seed: int,
+  setting: Setting,
+  pr: Probability,
+  maxDraws: int
+) -> Result[SelectedUniverse, UniverseError] {
+  let b = canonBaseline();
+  match expectedDraws(pr) {
+    Err(e) => Err(SelectionErr(e)),
+    Ok(oneInN) =>
+      match searchAccepted(b, setting, seed, 1, maxDraws) {
+        Err(e) => Err(e),
+        Ok(hit) => match hit {
+          (n, p) => buildSelected(seed, "select", setting, p, n, pr.p, pr.error, oneInN)
+        }
+      }
+  }
+}
+
+export pure func selectUniverseWithCap(
+  seed: int,
+  mode: UniverseMode,
+  maxDraws: int
+) -> Result[SelectedUniverse, UniverseError] {
+  let b = canonBaseline();
+  match mode {
+    ModeSelect(setting) =>
+      match acceptanceProbability(b, setting, selectionGrid()) {
+        Err(e) => Err(SelectionErr(e)),
+        Ok(pr) => selectUniverseWithProb(seed, setting, pr, maxDraws)
+      },
+    ModePure =>
+      match drawParams(b, drawUniforms(seed, 1)) {
+        Err(e) => Err(SelectionErr(e)),
+        Ok(p) => buildSelected(seed, "pure", stapledon3000LySetting(), p, 1, 1.0, 0.0, 1.0)
+      },
+    ModeDial(dial) => {
+      let p = applyDial(b, dial);
+      match luckProbability(b, p, selectionGrid()) {
+        Err(e) => Err(SelectionErr(e)),
+        Ok(pr) =>
+          match expectedDraws(pr) {
+            Err(e) => Err(SelectionErr(e)),
+            Ok(oneInN) => buildSelected(seed, "dial", stapledon3000LySetting(), p, 0, pr.p, pr.error, oneInN)
+          }
+      }
+    }
+  }
+}
+
+export pure func selectUniverse(seed: int, mode: UniverseMode) -> Result[SelectedUniverse, UniverseError] =
+  selectUniverseWithCap(seed, mode, defaultSelectionCap())
+
+export pure func selectStapledonUniverse(seed: int) -> Result[SelectedUniverse, UniverseError] =
+  selectUniverse(seed, ModeSelect(stapledon3000LySetting()))
+
+export pure func selectHardcoreUniverse(seed: int) -> Result[SelectedUniverse, UniverseError] =
+  selectUniverse(seed, ModePure)
+
+export pure func selectPresetUniverse(seed: int, presetId: string) -> Result[SelectedUniverse, UniverseError] =
+  selectUniverse(seed, ModeDial(presetOf(presetId).dial))
+
+-- Convenience analytical probability summary for the canonical 3,000 ly setting.
+export pure func stapledon3000LyProbability() -> Result[Probability, SelectionError] =
+  acceptanceProbability(canonBaseline(), stapledon3000LySetting(), selectionGrid())
+
+-- ------------------------------------------------------------ D-153 (3) Physics-vs-Design Ledger
+
+export type LedgerEntry = {
+  parameter: string,
+  value: string,
+  category: string,
+  sourceOrReason: string
+}
+
+export pure func physicsDesignLedger() -> [LedgerEntry] = [
+  {
+    parameter: "Thin-disc stellar density & scale height",
+    value: "rho0 = 0.079 pc^-3, H = 300 pc",
+    category: "PHYSICS",
+    sourceOrReason: "sunholo/worlds@0.3.1/baseline (Smart 2021, Juric 2008) via disc.starsWithin(3000 ly) ~ 1.043e8 stars"
+  },
+  {
+    parameter: "Habitable-zone worlds within 3,000 ly",
+    value: "~2.085e7 HZ worlds (0.20 per star)",
+    category: "PHYSICS",
+    sourceOrReason: "sunholo/worlds@0.3.1/baseline (fgkShare*etaFGK + mShare*etaM; Bryson 2021, Dressing 2015)"
+  },
+  {
+    parameter: "Unmeasured Drake priors & acceptance probability p",
+    value: "Sandberg 2018 rate/log-uniform priors, canon lifetime 100..1e8 yr",
+    category: "PHYSICS",
+    sourceOrReason: "sunholo/worlds@0.3.1/selection (acceptanceProbability exact 2D Gauss-Legendre quadrature, error < 1e-6*p)"
+  },
+  {
+    parameter: "Radio link budget (planetary radar & beacon reach)",
+    value: "100 m dish (eff 0.70, 25 K), 1 hr radar ~1,303 ly; 30 d radar ~6,750 ly",
+    category: "PHYSICS",
+    sourceOrReason: "sunholo/observe@0.2.2/link (Sheikh et al. 2025 radiometer eq., OB-30..OB-33, OB-51)"
+  },
+  {
+    parameter: "Mid-IR waste-heat excess (12 um, T_w = 300 K)",
+    value: "excess(gamma=0.01) computed by exact Planck ratio",
+    category: "PHYSICS",
+    sourceOrReason: "sunholo/observe@0.2.2/wasteheat (Wright et al. 2014 G-hat search, OB-38..OB-40)"
+  },
+  {
+    parameter: "Causal light-cone emission time & relativistic flight gap",
+    value: "t_emit = t_obs - d/c; gapYr = 3,000 yr across 3,000 ly sphere",
+    category: "PHYSICS",
+    sourceOrReason: "sunholo/observe@0.2.2/lightcone.seenAt + sunholo/relativity@0.14.1/journey.planBurnCoastBurn at 1g"
+  },
+  {
+    parameter: "Relativistic burn-coast-burn flight profiles (1g)",
+    value: "phi in {2.65 (gamma~7.1), 3.80 (gamma~22.4), 4.95 (gamma~70.7)}",
+    category: "PHYSICS",
+    sourceOrReason: "sunholo/relativity@0.14.1/journey.planBurnCoastBurn (exact proper vs coordinate time, zero 1-beta cancellation)"
+  },
+  {
+    parameter: "Targeted interstellar beacon EIRP",
+    value: "1.0e15 W (1 Hz channel)",
+    category: "DESIGN",
+    sourceOrReason: "D-153 (3): provides sparse kilolightyear navigational anchors across the 3,000 ly sphere so players face multi-millennium light-cone gambles"
+  },
+  {
+    parameter: "Age-dependent signature duty/beam/prevalence shares",
+    value: "ReachKnot shares over L in [100, 1e8] yr",
+    category: "DESIGN",
+    sourceOrReason: "D-153 (3) & seti-factors s5.4 (no empirical source exists): differentiates young radar civs, mature beacons, and ancient silent megastructures"
+  },
+  {
+    parameter: "Remnant & megastructure persistence horizon",
+    value: "endedYr = 1.0e7 yr (baseline remnantHi)",
+    category: "DESIGN",
+    sourceOrReason: "D-144 OQ8 / D-153 (3): preserves archaeological ruins and silent mid-IR artifacts within W/2 - yHi for non-radio discovery"
+  },
+  {
+    parameter: "Anthropic acceptance bands (found, ended, late)",
+    value: "found in [3, 800], ended >= 10, late >= 0.25",
+    category: "DESIGN",
+    sourceOrReason: "D-153 (3): guarantees an honest 1-in-N draw from Sandberg priors that is rare-not-crowded while preserving poignant late-arrival encounters; Hardcore Draw #1 bypasses bands completely"
+  },
+  {
+    parameter: "Epic campaign Earth clock budget",
+    value: "100,000 Earth years (D-154)",
+    category: "DESIGN",
+    sourceOrReason: "D-153 (3) / D-154: allows multi-leg kilolightyear arcs across the 3,000 ly sphere while making Earth-century divergence an acute irreversible cost"
+  }
+]
+
+export pure func ledgerValid() -> bool =
+  foldl(\ok e. ok && (e.category == "PHYSICS" || e.category == "DESIGN") && e.sourceOrReason != "", true, physicsDesignLedger())
