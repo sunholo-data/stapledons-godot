@@ -54,6 +54,7 @@ var show_marks := true
 
 var _view: Dictionary = {}
 var _filtered: Array = [] # Array of {"index": int, "candidate": Dictionary}
+var _synced_survey_detections: Array = []
 var quick_filter_buttons := {}
 var filters_toggle_button: Button
 var filters_drawer: VBoxContainer
@@ -291,13 +292,72 @@ func filtered_entries() -> Array:
 	return _filtered
 
 
+func sync_survey_detections(detections: Array) -> void:
+	var seen := {}
+	_synced_survey_detections.clear()
+	for d_v: Variant in detections:
+		if not (d_v is Dictionary):
+			continue
+		var d: Dictionary = (d_v as Dictionary).duplicate(true)
+		var sid := str(d.get("host", d.get("star_id", d.get("id", ""))))
+		if sid.is_empty() or seen.has(sid):
+			continue
+		seen[sid] = true
+		if not d.has("id"):
+			d["id"] = sid
+		if not d.has("host"):
+			d["host"] = sid
+		if not d.has("name"):
+			d["name"] = str(d.get("label", sid))
+		if not d.has("cost") or not (d.get("cost") is Dictionary):
+			var dist := float(d.get("distance_ly", 0.0))
+			d["cost"] = {"earth_years": dist / 0.99, "ship_years": dist / 7.09}
+		if not d.has("belief") or not (d.get("belief") is Dictionary):
+			d["belief"] = {
+				"light_age_years": float(d.get("light_age_yr", d.get("distance_ly", 0.0))),
+				"snr": float(d.get("snr", 0.0)),
+			}
+		d["survey_synced"] = true
+		_synced_survey_detections.append(d)
+	_rebuild_list()
+	filter_changed.emit()
+
+
+func sync_external_detections(dets: Array) -> void:
+	sync_survey_detections(dets)
+
+
+func clear_synced_survey_detections() -> void:
+	_synced_survey_detections.clear()
+	_rebuild_list()
+	filter_changed.emit()
+
+
+func synced_survey_detections() -> Array:
+	return _synced_survey_detections
+
+
 func _rebuild_list() -> void:
 	var sec := section_of(_view)
 	var raw_cands: Array = sec.get("candidates", []) if sec is Dictionary else []
 	var indexed: Array = []
+	var seen_keys := {}
 	for i in raw_cands.size():
 		if raw_cands[i] is Dictionary:
-			indexed.append({"index": i, "candidate": raw_cands[i]})
+			var rc: Dictionary = raw_cands[i]
+			var k := str(rc.get("host", rc.get("id", "")))
+			if not k.is_empty():
+				seen_keys[k] = true
+			indexed.append({"index": i, "candidate": rc})
+	var next_idx := raw_cands.size()
+	for sd: Dictionary in _synced_survey_detections:
+		var sk := str(sd.get("host", sd.get("id", "")))
+		if not sk.is_empty() and seen_keys.has(sk):
+			continue
+		if not sk.is_empty():
+			seen_keys[sk] = true
+		indexed.append({"index": next_idx, "candidate": sd})
+		next_idx += 1
 	var kept := filter_entries(indexed, signal_filter, resource_filter)
 	_filtered = sort_entries(kept, sort_key)
 	var major_entries: Array = []
@@ -307,8 +367,9 @@ func _rebuild_list() -> void:
 			major_entries.append(entry)
 		else:
 			census_entries.append(entry)
+	var total_cands := indexed.size()
 	var major_count := major_entries.size()
-	_summary_label.text = "%d of %d targets (%d major signal%s)" % [_filtered.size(), raw_cands.size(), major_count, "" if major_count == 1 else "s"] if major_count > 0 else "%d of %d candidates" % [_filtered.size(), raw_cands.size()]
+	_summary_label.text = "%d of %d targets (%d major signal%s)" % [_filtered.size(), total_cands, major_count, "" if major_count == 1 else "s"] if major_count > 0 else "%d of %d candidates" % [_filtered.size(), total_cands]
 	for child in _list_box.get_children():
 		_list_box.remove_child(child)
 		child.queue_free()
@@ -501,7 +562,7 @@ static func _matches_signal(c: Dictionary, sig_filter: String) -> bool:
 		"major":
 			return classify_signal(c) in ["bio", "techno"]
 		"bio":
-			return kind == "bio" or signals.has("o2") or signals.has("o2_ch4") or signals.has("red_edge")
+			return classify_signal(c) == "bio"
 		"o2_edge":
 			if signals.has("o2") or signals.has("o2_ch4") or signals.has("red_edge"):
 				return true

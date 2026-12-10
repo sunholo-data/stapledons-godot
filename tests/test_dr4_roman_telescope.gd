@@ -26,6 +26,7 @@ func _run() -> void:
 	await test_multi_observatory_instrument_switching_and_blueprints()
 	await test_gaia_dr4_dormant_bh_cards_and_handoff()
 	await test_finder_overlay_dormant_bh_beacons()
+	await test_live_evidence_parity_and_finder_sync()
 	print("dr4-roman-test: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
 
@@ -90,7 +91,7 @@ func test_multi_observatory_instrument_switching_and_blueprints() -> void:
 		and obs.observatory_instrument == "euclid_vis"
 		and obs.instrument_euclid_button.text.contains("Euclid VIS")
 		and obs.instrument_roman_button.text.contains("Roman WFI + CGI")
-		and obs.instrument_gaia_button.text.contains("Gaia DR4 Astrometry")
+		and obs.instrument_gaia_button.text.contains("Gaia DR4")
 		and obs.instrument_euclid_button.theme_type_variation == "HUDSelected")
 
 	# Switch to Archive mode and confirm Observatory Bar hides cleanly.
@@ -323,3 +324,168 @@ func test_finder_overlay_dormant_bh_beacons() -> void:
 
 	map.queue_free()
 	await process_frame
+
+
+func test_live_evidence_parity_and_finder_sync() -> void:
+	# Exact #209 scenario: live SimBridge-shaped world["evidence"] where CNS5:3627 (Alpha Cen A)
+	# has NO O2 biosignature (plain HZ transit census), while HIP 8102 (Tau Ceti e) has O2+CH4.
+	var live_world := {
+		"tick": 12,
+		"ship": {"pos": {"x": 0.0, "y": 0.0, "z": 0.0}, "phase": "at_rest"},
+		"evidence": {
+			"doom_years": 16000.0,
+			"voyage_years": 100.0,
+			"free_mass_kg": 20000.0,
+			"needs": ["water"],
+			"candidates": [
+				{
+					"id": "acen-a-b",
+					"host": "CNS5:3627",
+					"name": "alpha Centauri A b",
+					"distance_ly": 4.344,
+					"kind": "hz",
+					"signals": ["transit"],
+					"methods": ["transit"],
+					"belief": {"sure": "hint", "snr": 6.1, "light_age_years": 4.344},
+					"cost": {"earth_years": 5.2, "ship_years": 1.8},
+					"offer": {"water": 0.12},
+					"seen": "Temperate transit candidate; no atmospheric O2 detected.",
+					"records": [{"quantity": "transit", "method": "transit", "detected": true, "snr": 6.1}],
+				},
+				{
+					"id": "tau-ceti-e",
+					"host": "HIP 8102",
+					"name": "Tau Ceti e",
+					"distance_ly": 11.9,
+					"kind": "bio",
+					"signals": ["o2", "ch4"],
+					"methods": ["direct"],
+					"belief": {"sure": "strong", "snr": 10.4, "light_age_years": 11.9},
+					"cost": {"earth_years": 13.5, "ship_years": 3.4},
+					"offer": {"garden": 0.5, "water": 0.4},
+					"seen": "Simultaneous O2 and CH4 absorption bands above 10 sigma.",
+					"records": [{"quantity": "o2", "method": "direct", "detected": true, "snr": 10.4}],
+				},
+			],
+		},
+	}
+
+	var obs := ObsPanel.new()
+	obs.size = Vector2(1024, 620)
+	root.add_child(obs)
+	var finder := FinderOverlay.new()
+	root.add_child(finder)
+	obs.attach_finder_overlay(finder)
+	var synced_batches: Array = []
+	obs.survey_detections_synced.connect(func(rows: Array) -> void: synced_batches.append(rows))
+
+	obs.update_world(live_world)
+	finder.refresh(live_world)
+	obs.open_sky_survey()
+	await process_frame
+
+	# 1. Verify CNS5:3627 (Alpha Cen A) is NOT misclassified as a fake O2 bio hit in live world!
+	var vis := obs.visible_sky_detections()
+	var acen_obs: Dictionary = {}
+	var tauceti_obs: Dictionary = {}
+	for d: Dictionary in vis:
+		if str(d.get("star_id", "")) == "CNS5:3627":
+			acen_obs = d
+		elif str(d.get("star_id", "")) == "HIP 8102":
+			tauceti_obs = d
+	var finder_cands: Array = live_world.evidence.candidates
+	check("Live world['evidence']: Alpha Cen A (CNS5:3627) has NO fake O2 bio hit and agrees 100% with FinderOverlay",
+		not acen_obs.is_empty()
+		and ObsPanel.classify_sky_detection(acen_obs) == "census"
+		and FinderOverlay.classify_signal(finder_cands[0]) == "census"
+		and not str(acen_obs.get("channel", "")).to_lower().contains("o2"))
+	check("Live world['evidence']: Tau Ceti e (HIP 8102) agrees 100% as bio in both ObservationPanel and FinderOverlay",
+		not tauceti_obs.is_empty()
+		and ObsPanel.classify_sky_detection(tauceti_obs) == "bio"
+		and FinderOverlay.classify_signal(finder_cands[1]) == "bio"
+		and obs.discovery_spotlight_label.text.contains("Tau Ceti e")
+		and not obs.discovery_spotlight_label.text.contains("Alpha Cen A"))
+
+	# 2. Switch to Gaia DR4 -> syncs dormant BHs (Gaia BH21, Gaia BH1, Gaia BH3) into FinderOverlay!
+	obs.instrument_gaia_button.pressed.emit()
+	await process_frame
+	var finder_names_dr4: Array = []
+	for e: Dictionary in finder.filtered_entries():
+		finder_names_dr4.append(str(e.candidate.get("name", "")))
+	check("Switching to Gaia DR4 syncs Gaia BH21, BH1, BH3 into FinderOverlay while preserving live Alpha Cen A parity",
+		not synced_batches.is_empty()
+		and finder_names_dr4.has("Gaia BH21")
+		and finder_names_dr4.has("Gaia BH1")
+		and finder_names_dr4.has("Gaia BH3")
+		and finder_names_dr4.has("alpha Centauri A b"))
+
+	# 3. Switch to Roman WFI + CGI -> syncs dust-piercing Galactic-plane hosts (Carina Plane IR-4) into FinderOverlay!
+	obs.instrument_roman_button.pressed.emit()
+	await process_frame
+	var finder_names_roman: Array = []
+	for e: Dictionary in finder.filtered_entries():
+		finder_names_roman.append(str(e.candidate.get("name", "")))
+	check("Switching to Roman WFI + CGI syncs dust-piercing Roman hosts (Carina Plane IR-4) into FinderOverlay",
+		finder_names_roman.has("Carina Plane IR-4"))
+
+	# 4. Also verify sync_external_detections() alias directly on FinderOverlay.
+	finder.clear_synced_survey_detections()
+	finder.sync_external_detections([{"id": "GAIA-DR4:BH3", "name": "Gaia BH3", "kind": "dormant_bh", "distance_ly": 1926.0, "dark_mass_msun": 32.7, "snr": 1822.0}])
+	check("FinderOverlay.sync_external_detections() alias surfaces Gaia BH3 cleanly",
+		finder.filtered_entries().any(func(e: Dictionary) -> bool: return str(e.candidate.get("name", "")) == "Gaia BH3"))
+
+	obs.queue_free()
+	finder.queue_free()
+	await process_frame
+
+	# 5. Live SimBridge (free_nav) parity check: ObservationPanel & FinderOverlay agree 100% on CNS5:3627 and all local hosts!
+	var sim := SimBridge.new()
+	sim.want_minor = SimBridge.SESSION_MINOR
+	var started: bool = sim.start() and sim.new_game(424242, "free_nav", false, {"standoff_au": 1000.0, "stop_rule": 54.0})
+	check("Live SimBridge (free_nav) starts for ObservationPanel <-> FinderOverlay parity check", started and sim.world.get("evidence") is Dictionary)
+	if started and sim.world.get("evidence") is Dictionary:
+		var live_obs := ObsPanel.new()
+		live_obs.size = Vector2(1024, 620)
+		root.add_child(live_obs)
+		var live_finder := FinderOverlay.new()
+		root.add_child(live_finder)
+		live_obs.attach_finder_overlay(live_finder)
+		live_obs.update_world(sim.world)
+		live_finder.refresh(sim.world)
+		live_obs.open_sky_survey()
+		await process_frame
+
+		var ev_cands: Array = sim.world["evidence"].get("candidates", [])
+		var finder_class_by_host := {}
+		for c_v: Variant in ev_cands:
+			if c_v is Dictionary:
+				var c: Dictionary = c_v
+				var h := str(c.get("host", c.get("id", "")))
+				var cls := FinderOverlay.classify_signal(c)
+				if not finder_class_by_host.has(h) or cls in ["bio", "techno", "dormant_bh"]:
+					finder_class_by_host[h] = cls
+		var obs_class_by_host := {}
+		for d: Dictionary in live_obs.visible_sky_detections():
+			if float(d.get("distance_ly", 0.0)) <= ObsPanel.LOCAL_SPHERE_LY:
+				var h := str(d.get("star_id", ""))
+				var cls := ObsPanel.classify_sky_detection(d)
+				if not obs_class_by_host.has(h) or cls in ["bio", "techno", "dormant_bh"]:
+					obs_class_by_host[h] = cls
+		var all_agree := obs_class_by_host.size() == finder_class_by_host.size()
+		for h: String in finder_class_by_host:
+			if str(obs_class_by_host.get(h, "")) != str(finder_class_by_host[h]):
+				all_agree = false
+		var acen_finder_cls := str(finder_class_by_host.get("CNS5:3627", "absent"))
+		var acen_obs_cls := str(obs_class_by_host.get("CNS5:3627", "absent"))
+		check("Live SimBridge (free_nav): ObservationPanel & FinderOverlay agree 100% on CNS5:3627 (%s == %s) and all %d local hosts" % [acen_obs_cls, acen_finder_cls, finder_class_by_host.size()],
+			all_agree and acen_obs_cls == acen_finder_cls)
+
+		live_obs.instrument_gaia_button.pressed.emit()
+		await process_frame
+		check("Live SimBridge (free_nav): Gaia DR4 syncs Gaia BH21 into live FinderOverlay",
+			live_finder.filtered_entries().any(func(e: Dictionary) -> bool: return str(e.candidate.get("name", "")) == "Gaia BH21"))
+
+		live_obs.queue_free()
+		live_finder.queue_free()
+		await process_frame
+	sim.stop()

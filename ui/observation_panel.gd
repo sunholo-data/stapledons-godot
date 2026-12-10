@@ -10,21 +10,23 @@ signal open_field_map(plate_id: String)
 signal dwell_requested(dwell_mode: String)
 signal blueprint_state_changed(bp_id: String, unlocked: bool)
 signal observatory_changed(instrument_id: String)
+signal survey_detections_synced(detections: Array)
+const LOCAL_SPHERE_LY := 326.1564
 const ROMAN_DR4_MANIFEST_PATH := "res://data/observations/roman_dr4/manifest.json"
 const OBSERVATORY_INSTRUMENTS := [
 	{
 		"id": "euclid_vis",
-		"label": "Euclid VIS (Optical 0.1\"/px)",
+		"label": "Euclid VIS (Optical)",
 		"summary": "ESA Euclid DR1 optical baseline (0.1\"/px) + ship bow radiometer & 10 um mid-IR",
 	},
 	{
 		"id": "roman_wfi_cgi",
-		"label": "Roman WFI + CGI (Near-IR / Coronagraph)",
+		"label": "Roman WFI + CGI (NIR)",
 		"summary": "NASA Roman 2.4 m L2: 300 MP WFI near-IR (A_H/A_V = 0.178 dust piercing) + CGI 10^-9 coronagraph",
 	},
 	{
 		"id": "gaia_dr4",
-		"label": "Gaia DR4 Astrometry (66-mo Wobble & Dark Mass)",
+		"label": "Gaia DR4 (Astrometry)",
 		"summary": "ESA Gaia DR4 66-month micro-arcsecond astrometry: dormant stellar-mass black holes & exoplanet wobble hosts",
 	},
 ]
@@ -183,6 +185,8 @@ var active_instruments := {
 	"bp_fabry_perot_etalon": false,
 }
 var sky_detections: Array = []
+var _custom_sky_detections := false
+var _synced_finder_overlay: FinderOverlay = null
 var roman_dr4_manifest: Dictionary = {}
 var roman_wfi_detections: Array = []
 var gaia_dr4_detections: Array = []
@@ -350,8 +354,10 @@ func update_world(snapshot: Dictionary, sv = null) -> void:
 	world = snapshot
 	system_view = sv
 	live_view.sv = sv
+	_sync_sky_detections_from_world(snapshot)
 	if visible:
 		if mode == "live": _refresh_live()
+		elif mode == "sky_survey": _refresh_sky_survey()
 		if reference.get("kind") in ["catalogue", "body"]: _refresh_details()
 
 func open_reference(ref: Dictionary, preferred := "") -> bool:
@@ -1013,6 +1019,204 @@ func _load_roman_dr4_manifest() -> void:
 			})
 
 
+func attach_finder_overlay(overlay: FinderOverlay) -> void:
+	_synced_finder_overlay = overlay
+
+
+func _resolve_finder_overlay() -> FinderOverlay:
+	if _synced_finder_overlay != null and is_instance_valid(_synced_finder_overlay):
+		return _synced_finder_overlay
+	var p: Node = get_parent()
+	while p != null:
+		var cand: Variant = p.get("finder_overlay")
+		if cand is FinderOverlay:
+			return cand as FinderOverlay
+		p = p.get_parent()
+	return null
+
+
+static func _has_live_evidence(snapshot: Dictionary) -> bool:
+	return not snapshot.is_empty() and (snapshot.get("evidence") is Dictionary or snapshot.get("finder") is Dictionary)
+
+
+static func _evidence_channel_label(c: Dictionary, cls: String) -> String:
+	var sigs: Array = c.get("signals", []) if c.get("signals") is Array else []
+	var meths: Array = c.get("methods", []) if c.get("methods") is Array else []
+	var recs: Array = c.get("records", []) if c.get("records") is Array else []
+	var rec_qs: Array[String] = []
+	for rv: Variant in recs:
+		if rv is Dictionary and bool((rv as Dictionary).get("detected", true)):
+			var q := str((rv as Dictionary).get("quantity", "")).to_lower()
+			if not q.is_empty() and not rec_qs.has(q):
+				rec_qs.append(q)
+	if cls == "dormant_bh":
+		return "Gaia DR4 dark mass"
+	if cls == "bio":
+		var parts: Array[String] = []
+		if sigs.has("o2_ch4") or (sigs.has("o2") and sigs.has("ch4")) or (rec_qs.has("o2") and rec_qs.has("ch4")):
+			parts.append("O2 + CH4")
+		elif sigs.has("o2") or rec_qs.has("o2"):
+			parts.append("O2 A-band")
+		if sigs.has("red_edge") or rec_qs.has("red_edge"):
+			parts.append("Red edge")
+		return " / ".join(parts) if not parts.is_empty() else "Atmospheric biosignature"
+	if cls == "techno":
+		if sigs.has("beacon") or rec_qs.has("beacon"):
+			return "Targeted beacon"
+		if sigs.has("leakage") or meths.has("radio") or rec_qs.has("leakage"):
+			return "Radio leakage"
+		return "10 um thermal excess"
+	if meths.has("transit") or sigs.has("transit") or rec_qs.has("transit"):
+		return "Transit HZ"
+	return "Habitable-zone census"
+
+
+func _sync_sky_detections_from_world(snapshot: Dictionary) -> void:
+	if _custom_sky_detections:
+		return
+	if not _has_live_evidence(snapshot):
+		sky_detections.clear()
+		for det: Dictionary in DEFAULT_SKY_DETECTIONS:
+			sky_detections.append(det.duplicate(true))
+		return
+	var sec: Dictionary = snapshot["evidence"] if snapshot.get("evidence") is Dictionary else snapshot["finder"]
+	var derived: Array = []
+	var seen_hosts := {}
+	var raw_cands: Array = sec.get("candidates", []) if sec.get("candidates") is Array else []
+	for cv: Variant in raw_cands:
+		if not (cv is Dictionary):
+			continue
+		var c: Dictionary = cv
+		var sid := str(c.get("host", c.get("id", "")))
+		if sid.is_empty():
+			continue
+		var cls := FinderOverlay.classify_signal(c)
+		var dist_ly := float(c.get("distance_ly", 0.0))
+		var belief: Dictionary = c.get("belief", {}) if c.get("belief") is Dictionary else {}
+		var snr := FinderOverlay.candidate_snr(c)
+		var light_age := float(belief.get("light_age_years", dist_ly))
+		var pos_arr: Array = c.get("pos", []) if c.get("pos") is Array else []
+		if pos_arr.size() < 3:
+			pos_arr = [dist_ly, 0.0, 0.0]
+		var mapped_kind := "biosignature" if cls == "bio" else ("technosignature" if cls == "techno" else ("dormant_bh" if cls == "dormant_bh" else "hz"))
+		var det := {
+			"star_id": sid,
+			"world_id": str(c.get("id", c.get("world", sid))),
+			"label": str(c.get("name", sid)),
+			"pos": pos_arr,
+			"distance_ly": dist_ly,
+			"channel": _evidence_channel_label(c, cls),
+			"kind": mapped_kind,
+			"snr": snr,
+			"sure": str(belief.get("sure", "")),
+			"light_age_yr": light_age,
+			"min_dwell": "sweep_1hr",
+			"observatory": "euclid_vis",
+			"signals": (c.get("signals", []) as Array).duplicate(true) if c.get("signals") is Array else [],
+			"methods": (c.get("methods", []) as Array).duplicate(true) if c.get("methods") is Array else [],
+			"ambiguity": str(c.get("seen", "Surveyed habitable-zone candidate.")),
+		}
+		if c.has("dark_mass_msun"):
+			det["dark_mass_msun"] = float(c.get("dark_mass_msun", 0.0))
+		derived.append(det)
+		seen_hosts[sid] = true
+	var top_records: Array = sec.get("records", []) if sec.get("records") is Array else []
+	for rv: Variant in top_records:
+		if not (rv is Dictionary):
+			continue
+		var r: Dictionary = rv
+		var rsid := str(r.get("host", r.get("star_id", "")))
+		if rsid.is_empty() or seen_hosts.has(rsid) or not bool(r.get("detected", true)):
+			continue
+		var rcls := FinderOverlay.classify_signal(r)
+		var rdist := float(r.get("distance_ly", 0.0))
+		var rkind := "biosignature" if rcls == "bio" else ("technosignature" if rcls == "techno" else ("dormant_bh" if rcls == "dormant_bh" else "hz"))
+		derived.append({
+			"star_id": rsid,
+			"label": str(r.get("name", rsid)),
+			"pos": r.get("pos", [rdist, 0.0, 0.0]),
+			"distance_ly": rdist,
+			"channel": _evidence_channel_label(r, rcls),
+			"kind": rkind,
+			"snr": FinderOverlay.candidate_snr(r),
+			"light_age_yr": rdist,
+			"min_dwell": "sweep_1hr",
+			"observatory": "euclid_vis",
+			"ambiguity": str(r.get("seen", "Observed record in local survey sphere.")),
+		})
+		seen_hosts[rsid] = true
+	# Only keep far-field (> 326.156 ly) bow-survey leads alongside live local-sphere evidence;
+	# never inject local-sphere fallback rows (like hardcoded Alpha Cen A O2) into a live sim world.
+	for det: Dictionary in DEFAULT_SKY_DETECTIONS:
+		if float(det.get("distance_ly", 0.0)) > LOCAL_SPHERE_LY:
+			derived.append(det.duplicate(true))
+	sky_detections = derived
+	active_detection_index = 0
+
+
+func export_sync_detections() -> Array:
+	var out: Array = []
+	for det: Dictionary in visible_sky_detections():
+		var dist_ly := float(det.get("distance_ly", 0.0))
+		var is_far_or_ext := dist_ly > LOCAL_SPHERE_LY or observatory_instrument != "euclid_vis" or str(det.get("min_dwell", "")) == "deep_30d"
+		if not is_far_or_ext:
+			continue
+		var cls := classify_sky_detection(det)
+		var eff_snr := effective_detection_snr(det)
+		var sid := str(det.get("star_id", ""))
+		var sigs: Array = []
+		var meths: Array = []
+		var offer := {"compute": 0.2}
+		if cls == "dormant_bh":
+			sigs = ["dormant_bh", "dark_mass"]
+			meths = ["astrometry_bh"]
+		elif cls == "bio":
+			sigs = ["o2_ch4"]
+			meths = ["direct"]
+			offer = {"garden": 0.35, "water": 0.25}
+		elif cls == "techno":
+			sigs = ["beacon"]
+			meths = ["radio"]
+			offer = {"signal": 0.65}
+		else:
+			sigs = ["transit"]
+			meths = ["transit"]
+		var entry := {
+			"id": sid,
+			"host": sid,
+			"star_id": sid,
+			"name": str(det.get("label", sid)),
+			"label": str(det.get("label", sid)),
+			"kind": "dormant_bh" if cls == "dormant_bh" else ("bio" if cls == "bio" else ("technosignature" if cls == "techno" else "hz")),
+			"channel": str(det.get("channel", "")),
+			"signals": sigs,
+			"methods": meths,
+			"pos": det.get("pos", [0.0, 0.0, 0.0]),
+			"distance_ly": dist_ly,
+			"snr": eff_snr,
+			"observatory": observatory_instrument,
+			"cost": {"earth_years": dist_ly / 0.99, "ship_years": dist_ly / 7.09},
+			"belief": {"light_age_years": float(det.get("light_age_yr", dist_ly)), "snr": eff_snr},
+			"offer": offer,
+		}
+		if det.has("dark_mass_msun"):
+			entry["dark_mass_msun"] = float(det.get("dark_mass_msun", 0.0))
+			entry["kerr_spin"] = float(det.get("kerr_spin", 0.0))
+			entry["wobble_mas"] = float(det.get("wobble_mas", 0.0))
+			entry["companion_type"] = str(det.get("companion_type", ""))
+		out.append(entry)
+	return out
+
+
+func sync_to_finder_overlay() -> Array:
+	var synced := export_sync_detections()
+	var overlay := _resolve_finder_overlay()
+	if overlay != null:
+		overlay.sync_survey_detections(synced)
+	survey_detections_synced.emit(synced)
+	return synced
+
+
 func set_observatory_instrument(inst_id: String) -> bool:
 	if inst_id not in ["euclid_vis", "roman_wfi_cgi", "gaia_dr4"]:
 		return false
@@ -1025,6 +1229,7 @@ func set_observatory_instrument(inst_id: String) -> bool:
 	else:
 		show_activity("Switching to Euclid VIS optical 0.1\"/px & bow radiometer baseline", 0.40)
 	_refresh_sky_survey()
+	sync_to_finder_overlay()
 	observatory_changed.emit(inst_id)
 	return true
 
@@ -1042,6 +1247,8 @@ func set_dwell_mode(new_mode: String) -> void:
 	dwell_mode = new_mode
 	show_activity("Integrating 100 m dish 1-hr sky sweep" if dwell_mode == "sweep_1hr" else "Integrating 30-day deep array & 10 um mid-IR listen", 0.55)
 	_refresh_sky_survey()
+	if dwell_mode == "deep_30d" or observatory_instrument != "euclid_vis":
+		sync_to_finder_overlay()
 	dwell_requested.emit(dwell_mode)
 
 
@@ -1073,6 +1280,7 @@ func set_instrument_active(bp_id: String, on: bool) -> bool:
 
 
 func set_sky_detections(rows: Array) -> void:
+	_custom_sky_detections = true
 	sky_detections = rows.duplicate(true)
 	active_detection_index = 0
 	_refresh_sky_survey()
@@ -1208,6 +1416,7 @@ func examine_selected_on_chart() -> Dictionary:
 		ref["kerr_spin"] = float(det.get("kerr_spin", 0.0))
 		ref["wobble_mas"] = float(det.get("wobble_mas", 0.0))
 		ref["companion_type"] = str(det.get("companion_type", ""))
+	sync_to_finder_overlay()
 	open_map.emit(ref)
 	return ref
 
