@@ -78,6 +78,8 @@ var _escape_controller_wired: Object = null
 var _escape_was_active := false
 var _escape_paused_by_consoles := false
 var _prologue_quiet_events_fired: Dictionary = {}
+var _quiet_stretch_dwell_s := 0.0
+var _quiet_stretch_key := ""
 var focus_mesh := ""
 var used_once := false
 var confirm_mode := "hold"
@@ -965,7 +967,9 @@ func advance(dt: float) -> void:
 	dt = maxf(dt, 0.0)
 	now_s += dt
 	command.advance()
+	var escape_active := _is_escape_flight_active()
 	if strategy_dock != null:
+		strategy_dock.set_intro_flight_mode(escape_active)
 		strategy_dock.advance()
 	if resource_top_bar != null:
 		resource_top_bar.advance()
@@ -1287,17 +1291,19 @@ func _sync_ai_indicator_spire_hook() -> void:
 		var mb: Variant = demo.get("menu_button")
 		if mb is Button:
 			var mbtn := mb as Button
-			if mbtn.text != "Menu":
-				mbtn.text = "Menu"
-				mbtn.tooltip_text = "Return to Main Menu [Esc]"
-				mbtn.add_theme_font_size_override("font_size", 11)
+			if mbtn.text != "≡":
+				mbtn.text = "≡"
+				mbtn.tooltip_text = "Main menu [Esc]"
+				mbtn.custom_minimum_size = Vector2(28.0, 26.0)
+				mbtn.add_theme_font_size_override("font_size", 12)
 		var akb: Variant = demo.get("ai_keys_button")
 		if akb is Button:
 			var kbtn := akb as Button
-			if kbtn.text != "AI":
-				kbtn.text = "AI"
-				kbtn.tooltip_text = "AI Keys & Budget Settings"
-				kbtn.add_theme_font_size_override("font_size", 11)
+			if kbtn.text != "✦":
+				kbtn.text = "✦"
+				kbtn.tooltip_text = "AI & Spire link"
+				kbtn.custom_minimum_size = Vector2(28.0, 26.0)
+				kbtn.add_theme_font_size_override("font_size", 12)
 	var ai_sess: Variant = demo.get("ai_session")
 	if ai_sess == null:
 		return
@@ -1712,7 +1718,8 @@ func _sync_event_deck_visibility() -> void:
 	if demo.sky_only or (demo.benchmark != null and demo.benchmark.running) or (command != null and command.visible) or (demo.crossing_review != null and demo.crossing_review.visible) or demo.solar_tour != null or demo.black_hole != null:
 		voyage_event_deck.visible = false
 		return
-	var has_content := voyage_event_deck.is_card_open() or not voyage_event_deck.get_event_log().is_empty()
+	var has_alert := voyage_event_deck.has_method("is_alert_active") and bool(voyage_event_deck.call("is_alert_active"))
+	var has_content := voyage_event_deck.is_card_open() or has_alert or not voyage_event_deck.get_event_log().is_empty()
 	voyage_event_deck.visible = has_content
 
 
@@ -1856,6 +1863,8 @@ func _is_escape_flight_active() -> bool:
 		_escape_controller_wired = ec
 		_escape_paused_by_consoles = false
 		_prologue_quiet_events_fired.clear()
+		_quiet_stretch_dwell_s = 0.0
+		_quiet_stretch_key = ""
 		if ec.has_signal("escape_completed") and not ec.is_connected("escape_completed", _on_escape_controller_completed):
 			ec.connect("escape_completed", _on_escape_controller_completed)
 	if spire_prologue != null:
@@ -1875,8 +1884,26 @@ func _on_escape_controller_completed() -> void:
 	_escape_was_active = false
 	_escape_paused_by_consoles = false
 	_prologue_was_live_journey = false
+	_quiet_stretch_dwell_s = 0.0
+	_quiet_stretch_key = ""
+	if voyage_event_deck != null and voyage_event_deck.has_method("set_spectacle_suppressed"):
+		voyage_event_deck.call("set_spectacle_suppressed", false)
 	if spire_prologue != null and spire_prologue.enabled and spire_prologue.current_stage_id() == SpirePrologueOverlay.STAGE_1:
 		notify_prologue("earth_arrival")
+
+
+func _is_escape_close_spectacle(ec: Object) -> bool:
+	if ec == null:
+		return false
+	if ec.has_method("is_close_flyby_spectacle") and bool(ec.call("is_close_flyby_spectacle")):
+		return true
+	var pl := _escape_phase_and_leg(ec)
+	var ph := pl[0]
+	var leg := pl[1]
+	if ph in ["solar_flyby", "flyby"]:
+		if leg.contains("saturn") or leg.contains("jupiter") or leg.contains("mars"):
+			return true
+	return false
 
 
 func _escape_phase_and_leg(ec: Object) -> Array[String]:
@@ -1900,8 +1927,8 @@ func _escape_phase_and_leg(ec: Object) -> Array[String]:
 	return [ph, leg]
 
 
-## Wave 12: Between flyby spectacles, introduce canonical backstory & ship mechanics
-## through in-world VoyageEventDeck dispatches (D-67 / D-68 clean).
+## Wave 13 Slice 4: Well-paced, concise alert-first interludes during calm stretches of
+## the intro escape flight (D-67 / D-68 clean; zero dispatches during close planet flybys).
 func _maybe_dispatch_prologue_quiet_event(ec: Object) -> void:
 	if ec == null or spire_prologue == null or not spire_prologue.enabled:
 		return
@@ -1909,105 +1936,146 @@ func _maybe_dispatch_prologue_quiet_event(ec: Object) -> void:
 		return
 	if not _event_deck_enabled or voyage_event_deck == null:
 		return
+	if voyage_event_deck.is_card_open() or _is_escape_close_spectacle(ec):
+		return
 	var pl := _escape_phase_and_leg(ec)
 	var ph := pl[0]
 	var leg := pl[1]
+	var dwell_s := _quiet_stretch_dwell_s
+	if ec.has_method("phase_focus_elapsed_s"):
+		dwell_s = maxf(dwell_s, float(ec.call("phase_focus_elapsed_s")))
 	var ctx := _event_deck_context()
-	if ph in ["relativistic_return", "starbow_cruise", "cruise"]:
-		if _prologue_quiet_events_fired.has("quiet_starbow"):
+	if ph in ["kerr_orbit", "kerr_escape", "orbit"]:
+		if _prologue_quiet_events_fired.has("kerr_orbit") or dwell_s < 14.0:
 			return
-		_prologue_quiet_events_fired["quiet_starbow"] = true
-		var ev1 := {
-			"id": "ev_prologue_quiet_starbow",
-			"template_id": "prologue_four_missing_years",
-			"stream": "civic",
-			"category": "civic",
-			"eyebrow": "QUIET CROSSING · SHIP RECORD",
-			"title": "Four Missing Years & The Thousand Within",
-			"summary": "The Kerr shadow shrinks astern as the forward sky curves into the Starbow. Four years have vanished from every log since departing Sol for Alpha Centauri, yet one thousand citizens still live sealed inside our 100-metre Higgs bubble—only light crosses the wall. Use this calm interstellar stretch to inspect the Commons town or check your bridge watch; flight pauses while you read.",
-			"ticker_line": "Quiet crossing · Four missing years & 1,000 citizens inside the wall",
-			"badge_kind": "commons",
+		_prologue_quiet_events_fired["kerr_orbit"] = true
+		var ev_kerr := {
+			"id": "ev_prologue_kerr_horizon",
+			"template_id": "prologue_kerr_horizon_lock",
+			"stream": "cosmic",
+			"category": "cosmic_transit",
+			"eyebrow": "KERR ORBIT · TELEMETRY",
+			"title": "Ergosphere Horizon Lock",
+			"summary": "A ten-solar-mass spinning black hole curves the Milky Way four light-years from Sol. Periapsis frame-dragging will sling our hundred-metre Higgs bubble homeward.",
+			"ticker_line": "Kerr orbit · Periapsis frame-dragging slingshot aligned for Sol",
+			"badge_kind": "cosmic",
+			"alert_first": true,
 			"is_modal": true,
 			"origin": "authored",
 			"model": "authored-canon",
 			"reactions": voyage_event_deck._materialize_reactions([
-				{"guild": "gardeners", "stance": "cautious", "line": "Our medical bays show four missing years on every biometric clock, Captain. The thousand inside the bubble are waking with questions only the Commons Council can steady."},
-				{"guild": "gardeners", "stance": "hopeful", "line": "Whatever happened at Alpha Centauri, the terraces are green and the schools still gather. Walk Town [G] whenever you are ready to set our opening curriculum."},
-				{"guild": "engineers", "stance": "steady", "line": "Hull mass is intact behind the Higgs wall and the return burn is clean. Check the bridge roster on Crew [C] while we coast toward Sol."},
+				{"guild": "navigators", "stance": "curious", "line": "Frame-dragging aligns cleanly at periapsis; hold orbit as long as you wish before firing homeward."},
+				{"guild": "linguists", "stance": "reflective", "line": "Four years are missing from the logs, yet the Spire hums steady beneath our deck."},
 			], ctx),
 			"choices": [
 				{
-					"id": "inspect_commons_town",
-					"label": "Inspect Commons Town [G] →",
-					"stakes_tag": "Internal Governance · Flight holds while inspecting the bubble town",
-					"mood_delta": 0.03,
-					"trust_delta": 0.02,
-					"follow_up_action": "open_town",
+					"id": "hold_course_slingshot",
+					"label": "Hold Course for Slingshot",
+					"stakes_tag": "Kerr Trajectory · Continue prograde spiral to periapsis",
+					"mood_delta": 0.01,
+					"trust_delta": 0.01,
+					"follow_up_action": "",
 				},
 				{
-					"id": "check_bridge_crew",
-					"label": "Check Bridge Crew [C] →",
-					"stakes_tag": "Guild Voices · Flight holds while reviewing bridge crew",
+					"id": "open_spire_archive",
+					"label": "Open Spire Archive [Y] →",
+					"stakes_tag": "Spire Core · Flight holds while consulting Archive",
 					"mood_delta": 0.02,
-					"trust_delta": 0.02,
-					"follow_up_action": "open_crew",
+					"trust_delta": 0.03,
+					"follow_up_action": "open_archive",
 				},
+			],
+		}
+		voyage_event_deck.push_event_dict(ev_kerr)
+		_sync_event_deck_visibility()
+	elif ph in ["relativistic_return", "starbow_cruise", "cruise"]:
+		if _prologue_quiet_events_fired.has("quiet_starbow") or dwell_s < 14.0:
+			return
+		_prologue_quiet_events_fired["quiet_starbow"] = true
+		var ev1 := {
+			"id": "ev_prologue_quiet_starbow",
+			"template_id": "prologue_four_years_sol_clock",
+			"stream": "civic",
+			"category": "civic",
+			"eyebrow": "STARBOW CROSSING · SHIP RECORD",
+			"title": "Four Years on the Sol Clock",
+			"summary": "At extreme Lorentz factor, hours aboard cost four full years along the Sol light-cone. One thousand citizens wake inside the sealed bubble while the Starbow burns ahead.",
+			"ticker_line": "Starbow crossing · Hours aboard cost four years on Earth",
+			"badge_kind": "commons",
+			"alert_first": true,
+			"is_modal": true,
+			"origin": "authored",
+			"model": "authored-canon",
+			"reactions": voyage_event_deck._materialize_reactions([
+				{"guild": "gardeners", "stance": "cautious", "line": "Every biometric log missed four Sol years; the thousand citizens inside are waking with urgent questions."},
+				{"guild": "engineers", "stance": "steady", "line": "Hull seals hold at full Lorentz factor—our photon drive is already lining up for Saturn."},
+			], ctx),
+			"choices": [
 				{
-					"id": "hold_course_starbow",
-					"label": "Hold Course in Starbow",
+					"id": "watch_starbow_crossing",
+					"label": "Watch the Starbow Crossing",
 					"stakes_tag": "Continue Crossing · Resume live flight toward Saturn's rings",
 					"mood_delta": 0.01,
 					"trust_delta": 0.01,
 					"follow_up_action": "",
+				},
+				{
+					"id": "inspect_crew_watch",
+					"label": "Inspect Crew Watch [C] →",
+					"stakes_tag": "Bridge Roster · Flight holds while speaking with crew",
+					"mood_delta": 0.02,
+					"trust_delta": 0.02,
+					"follow_up_action": "open_crew",
 				},
 			],
 		}
 		voyage_event_deck.push_event_dict(ev1)
 		_sync_event_deck_visibility()
 	elif ph in ["solar_flyby", "flyby"] and leg.contains("quiet_outer"):
-		if _prologue_quiet_events_fired.has("quiet_outer"):
+		if _prologue_quiet_events_fired.has("quiet_outer") or dwell_s < 10.0:
 			return
 		_prologue_quiet_events_fired["quiet_outer"] = true
 		var ev_mid := {
 			"id": "ev_prologue_quiet_outer_sol",
-			"template_id": "prologue_sealed_biodome_mass",
+			"template_id": "prologue_town_behind_wall",
 			"stream": "spire",
 			"category": "spire_archive",
-			"eyebrow": "SPIRE RESONANCE · BIODOME & MASS",
-			"title": "The Sealed Biodome · Mass & Time Margins",
-			"summary": "Saturn's rings recede astern along our curved photon-drive arc toward Jupiter. The Spire's core resonance reminds the watch of our vessel's hard physics: inside the 100-metre Higgs wall, every ton of free reaction mass spent on speed or fabrication draws from the same finite hull budget, and every relativistic crossing trades ship years against Earth centuries.",
-			"ticker_line": "Spire note · Finite hull mass & biodome margins along outer Sol arc",
+			"eyebrow": "OUTER SOL · COMMONS WALL",
+			"title": "The Town Behind the Wall",
+			"summary": "Saturn's rings drop astern as we bank toward Jupiter. Only light crosses the Higgs boundary—every harvest, school policy, and mass gram is governed within.",
+			"ticker_line": "Outer Sol · Only light crosses our sealed Higgs boundary",
 			"badge_kind": "spire",
+			"alert_first": true,
 			"is_modal": true,
 			"origin": "authored",
 			"model": "authored-canon",
 			"reactions": voyage_event_deck._materialize_reactions([
-				{"guild": "engineers", "stance": "cautious", "line": "Our photon drive curves cleanly toward Jupiter, Captain, yet every fabrication order in Town [G] draws from the same mass reserve that pushes our crossings."},
-				{"guild": "gardeners", "stance": "hopeful", "line": "Keep our biodome terraces balanced inside the wall and the town will endure a hundred ship years—even as Earth ages millennia beyond."},
+				{"guild": "gardeners", "stance": "hopeful", "line": "Our terraces and classrooms thrive behind the wall; balanced beds will carry us a full century."},
+				{"guild": "engineers", "stance": "cautious", "line": "Every workshop build shares the same finite reaction mass budget that drives our interstellar burns."},
 			], ctx),
 			"choices": [
 				{
-					"id": "inspect_biodome_town",
-					"label": "Inspect Commons Biodome [G] →",
-					"stakes_tag": "Biodome & Mass · Flight holds while inspecting Commons Town",
-					"mood_delta": 0.02,
-					"trust_delta": 0.02,
-					"follow_up_action": "open_town",
-				},
-				{
 					"id": "continue_toward_jupiter",
-					"label": "Continue Arc Toward Jupiter",
+					"label": "Continue Toward Jupiter",
 					"stakes_tag": "Resume Flight · Curve smoothly into giant Jupiter flyby",
 					"mood_delta": 0.01,
 					"trust_delta": 0.01,
 					"follow_up_action": "",
 				},
+				{
+					"id": "inspect_commons_town",
+					"label": "Inspect Commons Town [G] →",
+					"stakes_tag": "Commons Council · Flight holds while inspecting the town",
+					"mood_delta": 0.02,
+					"trust_delta": 0.02,
+					"follow_up_action": "open_town",
+				},
 			],
 		}
 		voyage_event_deck.push_event_dict(ev_mid)
 		_sync_event_deck_visibility()
-	elif ph in ["solar_flyby", "flyby"] and leg.contains("earth"):
-		if _prologue_quiet_events_fired.has("quiet_inner_sol"):
+	elif ph in ["solar_flyby", "flyby"] and (leg.contains("quiet_inner") or leg.contains("earth")):
+		if _prologue_quiet_events_fired.has("quiet_inner_sol") or dwell_s < 8.0:
 			return
 		_prologue_quiet_events_fired["quiet_inner_sol"] = true
 		var ev2 := {
@@ -2015,34 +2083,35 @@ func _maybe_dispatch_prologue_quiet_event(ec: Object) -> void:
 			"template_id": "prologue_sol_carrier_locked",
 			"stream": "discovery",
 			"category": "discovery",
-			"eyebrow": "BOW OPTICS · SOL CARRIER LOCKED",
-			"title": "Sol Carrier Locked · The Dark Intruder Astern",
-			"summary": "Saturn's rings recede behind us as we coast across the inner Solar System. Bow optics locks onto Earth's optical beacon ahead while our emergence parallax confirms the dark ten-solar-mass Kerr intruder 4.4 light-years astern is closing on Sol at 12 km/s. Earth does not know yet—we carry the warning home. Sweep the sky in Telescope [T] before final braking, or continue into Earth orbit.",
-			"ticker_line": "Sol carrier locked · Dark 10 M_sun Kerr intruder closing on Sol at 12 km/s",
+			"eyebrow": "BOW OPTICS · SOL CARRIER",
+			"title": "Sol Carrier Locked",
+			"summary": "Four years older, Earth's optical carrier locks onto our bow receivers. Telemetry confirms a dark gravitational wake trailing from the outer dark toward Sol.",
+			"ticker_line": "Sol carrier locked · Dark gravitational wake tracked toward Sol",
 			"badge_kind": "discovery",
+			"alert_first": true,
 			"is_modal": true,
 			"origin": "authored",
 			"model": "authored-canon",
 			"reactions": voyage_event_deck._materialize_reactions([
-				{"guild": "linguists", "stance": "curious", "line": "Earth's optical carrier is bright and unsuspecting. Our emergence astrometry gives us the only parallax proof of that dark ten-solar-mass intruder—Telescope [T] is calibrated whenever you want to sweep the sky."},
-				{"guild": "navigators", "stance": "urgent", "line": "Closing speed on Sol is twelve kilometres per second. Once we finish braking into Earth's 50,000 km orbit, terrestrial arrays will need our astrometry immediately."},
+				{"guild": "linguists", "stance": "curious", "line": "Earth's optical carrier is bright and unsuspecting; bow optics holds the only parallax record."},
+				{"guild": "navigators", "stance": "urgent", "line": "Braking burn lines up cleanly for Earth's fifty-thousand-kilometre stand-off orbit."},
 			], ctx),
 			"choices": [
 				{
-					"id": "sweep_sky_telescope",
-					"label": "Sweep Sky in Telescope [T] →",
+					"id": "brake_earth_orbit",
+					"label": "Brake Into Earth Orbit",
+					"stakes_tag": "Final Approach · Settle cleanly into Earth 50,000 km orbit",
+					"mood_delta": 0.01,
+					"trust_delta": 0.02,
+					"follow_up_action": "",
+				},
+				{
+					"id": "open_sky_survey",
+					"label": "Open Sky Survey [T] →",
 					"stakes_tag": "Bow Survey Array · Flight holds while sweeping the sky",
 					"mood_delta": 0.02,
 					"trust_delta": 0.04,
 					"follow_up_action": "open_telescope",
-				},
-				{
-					"id": "continue_braking_earth",
-					"label": "Continue Braking to Earth Orbit",
-					"stakes_tag": "Final Approach · Resume smooth glide into Earth 50,000 km orbit",
-					"mood_delta": 0.01,
-					"trust_delta": 0.02,
-					"follow_up_action": "",
 				},
 			],
 		}
@@ -2082,11 +2151,13 @@ func _sync_bottom_hint_layout() -> void:
 	if demo == null or demo.ship_hud == null:
 		return
 	var hud: ShipHud = demo.ship_hud
+	if strategy_mode and hud.hint.visible:
+		var is_chair_hint := hud.hint_label.text == HINT or hud.hint_label.text.to_lower().contains("captain's chair")
+		if is_chair_hint:
+			hud.hint.visible = false
 	var dock_active: bool = strategy_mode and strategy_dock != null and strategy_dock.visible
 	if not dock_active:
 		return
-	if spire_prologue != null and spire_prologue.enabled and hud.hint.visible and hud.hint_label.text == HINT:
-		hud.hint.visible = false
 	var h: float = hud.size.y if hud.size.y > 0.0 else 720.0
 	var dock_h: float = maxf(88.0, strategy_dock.dock_height() + 12.0)
 	var dock_top: float = strategy_dock.frame.position.y if strategy_dock.frame.position.y > 0.0 else (h - dock_h)
@@ -2111,13 +2182,29 @@ func _advance_prologue_hooks(dt: float) -> void:
 			_prologue_was_live_journey = false
 			var ec_v: Variant = demo.get("escape_controller")
 			if ec_v is Object:
-				_maybe_dispatch_prologue_quiet_event(ec_v as Object)
-				_sync_escape_controller_pause(ec_v as Object)
+				var ec_obj: Object = ec_v as Object
+				var is_close_spectacle := _is_escape_close_spectacle(ec_obj)
+				if voyage_event_deck != null and voyage_event_deck.has_method("set_spectacle_suppressed"):
+					voyage_event_deck.call("set_spectacle_suppressed", is_close_spectacle)
+				var ec_paused := bool(ec_obj.get("paused")) if ec_obj.get("paused") is bool else false
+				var pl := _escape_phase_and_leg(ec_obj)
+				var stretch_key := "%s:%s" % [pl[0], pl[1]]
+				if is_close_spectacle or stretch_key != _quiet_stretch_key:
+					_quiet_stretch_key = stretch_key
+					_quiet_stretch_dwell_s = 0.0
+				elif not ec_paused:
+					_quiet_stretch_dwell_s += maxf(dt, 0.0)
+				_maybe_dispatch_prologue_quiet_event(ec_obj)
+				_sync_escape_controller_pause(ec_obj)
 		else:
 			if _escape_was_active:
 				_escape_was_active = false
 				_escape_paused_by_consoles = false
 				_prologue_was_live_journey = false
+				_quiet_stretch_dwell_s = 0.0
+				_quiet_stretch_key = ""
+				if voyage_event_deck != null and voyage_event_deck.has_method("set_spectacle_suppressed"):
+					voyage_event_deck.call("set_spectacle_suppressed", false)
 				if spire_prologue.enabled and spire_prologue.current_stage_id() == SpirePrologueOverlay.STAGE_1:
 					notify_prologue("earth_arrival")
 			var live_now := bool(demo.live_journey)

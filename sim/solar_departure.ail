@@ -99,12 +99,15 @@ export pure func intentForLeg(w: World, n: int, outbound: Target) -> Option[Inte
       else if outbound.id == leg.id then Some(IPlan({target: outbound, cruisePhi: leg.cruisePhi, flipG: None, star: None})) else None
   }
 
--- ------------------------------------------------------------ ergosphere_escape (W12-Sim)
--- Canonical ~4.55 ly rogue Kerr black hole emergence (premise-and-loop.md §1)
--- followed by a single continuous real-3D Grand Tour trajectory: relativistic
--- Starbow cruise -> curved C1 Hermite non-stop flyby past Ringed Saturn ->
--- Giant Jupiter -> Red Mars -> sunlit Earth 50,000 km arrival.
-export pure func ergosphereEscapeDistanceLy() -> float = 4.55
+-- ------------------------------------------------------------ ergosphere_escape (W13-Sim)
+-- Canonical ~3.995 ly rogue Kerr black hole emergence (premise-and-loop.md §1:
+-- "four years from Sol", "A few hours of ship-time inside the Higgs bubble has
+-- cost roughly four years of Earth-time") followed by a single continuous
+-- real-3D Grand Tour trajectory at J2000+4.00 yr: relativistic Starbow cruise
+-- (~4.0 h ship proper time, gamma ~ 8,750) -> curved C1 Hermite non-stop flyby
+-- past Ringed Saturn -> Giant Jupiter -> Red Mars -> sunlit Earth 50,000 km
+-- arrival at exact Earth +4.00 yr.
+export pure func ergosphereEscapeDistanceLy() -> float = 3.995
 export pure func saturnFlybyBkm() -> float = 240000.0
 export pure func jupiterFlybyBkm() -> float = 280000.0
 export pure func marsFlybyBkm() -> float = 28000.0
@@ -114,11 +117,12 @@ export pure func neptuneStandoffKm() -> float = defaultStopKm("neptune", radiusK
 export pure func marsStandoffKm() -> float = defaultStopKm("mars", radiusKm("mars"), 0.0)
 
 -- Single-chord continuous return timing:
--- 12 s boost (Kerr slingshot), relativistic interstellar cruise across ~4.55 ly
--- (gamma > 50 Starbow), then brake out at ~15.0 AU (outside Saturn) into a gentle
--- 220,000 s sub-relativistic Approaching Grand Tour (beta ~0.068c -> Saturn ->
--- Jupiter -> Mars -> 0.000c at Earth 50,000 km).
-export pure func escapeReturnTiming() -> Timing = { boostS: 12.0, cruiseS: 500000.0, approachS: 220000.0, approachDeg: 0.000325 }
+-- 12 s boost (Kerr slingshot), 4.0-hour relativistic interstellar Starbow cruise
+-- across ~3.995 ly (gamma ~ 8,750, phi ~ 9.77 < capPhi 10.36), then brake out at
+-- ~12.1 AU (outside Saturn's 9.015 AU orbit) into a 45-hour (162,000 s)
+-- sub-relativistic Approaching Grand Tour (beta_entry ~0.074c -> Saturn ->
+-- Jupiter -> Mars -> 0.000c at sunlit Earth 50,000 km at exact Earth +4.00 yr).
+export pure func escapeReturnTiming() -> Timing = { boostS: 12.0, cruiseS: 14400.0, approachS: 162000.0, approachDeg: 0.000405 }
 export pure func escapeFlybyTiming() -> Timing = { boostS: 8.0, cruiseS: 10.0, approachS: 8.0, approachDeg: 5.0 }
 
 pure func escapeYearS() -> float = 31557600.0
@@ -293,7 +297,7 @@ pure func grandTourAt(epochJd: float, c: Commitment, uRaw: float) -> Option[{ po
       let p1 = add(sat.pos, scale(saturnFlybyBkm(), sat.pole));
       let p2 = add(jup.pos, scale(jupiterFlybyBkm(), jup.pole));
       let p3 = add(mar.pos, scale(marsFlybyBkm(), mar.pole));
-      let uFinal = unitVec(sub(ear.pos, p3), c.plan.heading);
+      let uFinal = unitVec(add(unitVec(ear.pos, c.plan.heading), scale(0.45, unitVec(sub(ear.pos, mar.pos), c.plan.heading))), c.plan.heading);
       let p4 = sub(ear.pos, scale(50000.0, uFinal));
       let h0 = u1;
       let h1 = u2 - u1;

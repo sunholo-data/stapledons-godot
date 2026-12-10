@@ -147,12 +147,13 @@ func _build_strip() -> void:
 	view_tag.theme_type_variation = "HUDFlat"
 	view_tag.pressed.connect(func() -> void: view_tag_pressed.emit())
 	row.add_child(view_tag)
-	corner.add_theme_constant_override("separation", 4)
+	corner.add_theme_constant_override("separation", 3)
 	corner.position = Vector2(10.0, 6.0)
 	add_child(corner)
 	help_button.text = "?"
 	help_button.tooltip_text = "Tab · Controls & Ship Telemetry"
-	help_button.add_theme_font_size_override("font_size", 12)
+	help_button.custom_minimum_size = Vector2(26.0, 26.0)
+	help_button.add_theme_font_size_override("font_size", 11)
 	help_button.focus_mode = Control.FOCUS_NONE
 	help_button.pressed.connect(toggle_tab)
 	corner.add_child(help_button)
