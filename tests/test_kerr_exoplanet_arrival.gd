@@ -108,6 +108,7 @@ func _synthetic_sky_pair() -> Array[Image]:
 func _run() -> void:
 	await test_kerr_backdrop_gpu_shader_and_zero_quads()
 	await test_ergosphere_escape_three_acts_and_skip()
+	await test_w13_pipelined_interpolation_close_pass_and_pause_skip()
 	await test_exoplanet_regimes_and_textures()
 	await test_non_sol_arrival_and_course_commit_lifecycle()
 	await test_telescope_resolves_sol_planets_and_exoplanets()
@@ -338,7 +339,7 @@ func test_ergosphere_escape_three_acts_and_skip() -> void:
 	check("Act I kerr_orbit first 5 steps advance exact 5 sim ticks (%d) with sim beta < 1e-4 (%.8f)" % [tick_after_5 - tick_before, beta_orbit_5],
 		tick_after_5 - tick_before == 5 and beta_orbit_5 < 1.0e-4)
 
-	# Run through all 3 sweeping prograde orbits (24 s) into automatic slingshot!
+	# Run through all 3 sweeping prograde orbits (90 s) into automatic slingshot!
 	var seen_orbits := {1: true}
 	var min_hole_dot := 1.0
 	var min_fwd_dot := 1.0
@@ -349,7 +350,7 @@ func test_ergosphere_escape_three_acts_and_skip() -> void:
 	for _i in 125:
 		if esc.escape_phase != ErgosphereEscapeController.PHASE_KERR_ORBIT:
 			break
-		esc.step(0.2)
+		esc.step(0.75)
 		esc_demo._apply_journey_world()
 		if esc.escape_phase == ErgosphereEscapeController.PHASE_KERR_ORBIT:
 			seen_orbits[esc.current_orbit_number()] = true
@@ -373,14 +374,14 @@ func test_ergosphere_escape_three_acts_and_skip() -> void:
 		and esc.status_line().contains("Slingshot")
 		and esc.where_text().contains("ACCELERATING TO SOL"))
 
-	# Step through the 12 s periapsis slingshot burn into Act II (relativistic_return)!
+	# Step through the 30 s periapsis slingshot burn into Act II (relativistic_return)!
 	var last_slingshot_basis := esc.current_attitude_basis()
 	var max_v_mag_slingshot := 0.0
 	var max_r_slingshot := 0.0
-	for _i in 130:
+	for _i in 65:
 		if esc.escape_phase != ErgosphereEscapeController.PHASE_KERR_SLINGSHOT:
 			break
-		esc.step(0.1)
+		esc.step(0.5)
 		esc_demo._apply_journey_world()
 		var vv := esc.current_v_zamo_vec
 		max_v_mag_slingshot = maxf(max_v_mag_slingshot, sqrt(vv[0] * vv[0] + vv[1] * vv[1] + vv[2] * vv[2]))
@@ -496,10 +497,10 @@ func test_ergosphere_escape_three_acts_and_skip() -> void:
 		hold_esc.hold_orbit
 		and hold_esc.status_line().contains("Holding Orbit")
 		and hold_esc.where_text().contains("Holding Orbit"))
-	for _i in 62: # 31.0 seconds (> ORBIT_DURATION_S = 24 s!)
-		hold_esc.step(0.5)
+	for _i in 64: # 96.0 seconds (> ORBIT_DURATION_S = 90 s and > 3 hold orbits at 28 s/orbit!)
+		hold_esc.step(1.5)
 	var hold_beta := float(hold_demo.journey_sim.world.get("ship", {}).get("beta", 1.0))
-	check("Hold Orbit lingers past 30 s in kerr_orbit (orbit=%d, angle=%.1f rad, r=%.2f r_s, beta=%.8f)" % [hold_esc.current_orbit_number(), hold_esc.orbit_angle_rad, hold_esc.current_r_rs, hold_beta],
+	check("Hold Orbit lingers past 90 s in kerr_orbit (orbit=%d, angle=%.1f rad, r=%.2f r_s, beta=%.8f)" % [hold_esc.current_orbit_number(), hold_esc.orbit_angle_rad, hold_esc.current_r_rs, hold_beta],
 		hold_esc.escape_phase == ErgosphereEscapeController.PHASE_KERR_ORBIT
 		and hold_esc.orbit_angle_rad > 3.0 * TAU
 		and hold_esc.current_orbit_number() >= 4
@@ -538,10 +539,10 @@ func test_ergosphere_escape_three_acts_and_skip() -> void:
 	var seen_focus: Dictionary = {"saturn": true}
 	var saw_spectacle := false
 	var saw_quiet := false
-	for _i in 70:
+	for _i in 80:
 		if solo_esc.is_complete():
 			break
-		solo_esc.step(0.5)
+		solo_esc.step(5.0)
 		if solo_esc.escape_phase == ErgosphereEscapeController.PHASE_SOLAR_FLYBY:
 			seen_focus[solo_esc.current_leg_id()] = true
 			if solo_esc.is_close_flyby_spectacle():
@@ -588,6 +589,123 @@ func test_ergosphere_escape_three_acts_and_skip() -> void:
 		and skip_demo.sky.system_view.visible
 		and skip_demo.sky.starfield.visible)
 	skip_demo.queue_free()
+	await process_frame
+
+
+static func _body_rel_vec64(world: Dictionary, body_id: String) -> PackedFloat64Array:
+	var bodies_v: Variant = world.get("system", {}).get("bodies", [])
+	if bodies_v is Array:
+		for row_v: Variant in (bodies_v as Array):
+			if row_v is Dictionary and str((row_v as Dictionary).get("id", "")) == body_id:
+				var rk_v: Variant = (row_v as Dictionary).get("rel_km", {})
+				if rk_v is Dictionary:
+					var rk: Dictionary = rk_v as Dictionary
+					return PackedFloat64Array([float(rk.get("x", 0.0)), float(rk.get("y", 0.0)), float(rk.get("z", 0.0))])
+	return PackedFloat64Array()
+
+
+func test_w13_pipelined_interpolation_close_pass_and_pause_skip() -> void:
+	# 1. Verify ~10-minute (600 s) epic intro pacing constants.
+	var total_intro_s := ErgosphereEscapeController.ORBIT_DURATION_S \
+		+ ErgosphereEscapeController.SLINGSHOT_DURATION_S \
+		+ ErgosphereEscapeController.ACT2_SINGLE_LEG_DURATION_S \
+		+ ErgosphereEscapeController.FLYBY_GRAND_TOUR_DURATION_S
+	check("W13-2 epic intro durations total 600 s (90 + 30 + 120 + 360) with EARTH_BRAKE_MIN_TICKS=240",
+		is_equal_approx(ErgosphereEscapeController.ORBIT_DURATION_S, 90.0)
+		and is_equal_approx(ErgosphereEscapeController.SLINGSHOT_DURATION_S, 30.0)
+		and is_equal_approx(ErgosphereEscapeController.ACT2_SINGLE_LEG_DURATION_S, 120.0)
+		and is_equal_approx(ErgosphereEscapeController.FLYBY_GRAND_TOUR_DURATION_S, 360.0)
+		and is_equal_approx(total_intro_s, 600.0)
+		and ErgosphereEscapeController.EARTH_BRAKE_MIN_TICKS == 240)
+
+	# 2. Async pipelined 60/120-FPS interpolation in solar_flyby (Saturn).
+	var demo: Node = await _new_demo({"from_menu": true, "prologue": true})
+	var esc: ErgosphereEscapeController = demo.escape_controller
+	demo.journey_sim.pipelined = true
+	check("skip_next_leg advances cleanly into solar_flyby even with sim.pipelined=true",
+		esc.skip_next_leg() and esc.escape_phase == ErgosphereEscapeController.PHASE_KERR_SLINGSHOT
+		and esc.skip_next_leg() and esc.escape_phase == ErgosphereEscapeController.PHASE_RELATIVISTIC_RETURN
+		and esc.skip_next_leg() and esc.escape_phase == ErgosphereEscapeController.PHASE_SOLAR_FLYBY)
+
+	# Step 3 pipelined 20 Hz ticks so _prev_interp_state and _curr_interp_state hold consecutive ticks
+	# and a live heartbeat tick stays in flight asynchronously off the render thread.
+	for _i in 3:
+		esc.step(0.05)
+		demo._apply_journey_world()
+	check("Zero-stall async pipelining leaves heartbeat tick in flight when sim.pipelined=true",
+		demo.journey_sim.in_flight() and esc.can_interpolate_flight())
+
+	var p_sat: PackedFloat64Array = esc._prev_interp_state["bodies"]["saturn"]["rel_km"]
+	var c_sat: PackedFloat64Array = esc._curr_interp_state["bodies"]["saturn"]["rel_km"]
+	var step_dist_km := sqrt(pow(c_sat[0] - p_sat[0], 2.0) + pow(c_sat[1] - p_sat[1], 2.0) + pow(c_sat[2] - p_sat[2], 2.0))
+	var p_tau := float(esc._prev_interp_state["tau"])
+	var c_tau := float(esc._curr_interp_state["tau"])
+
+	esc.apply_visual_substep(0.025) # alpha = 0.5
+	var mid_sat := _body_rel_vec64(demo.sky_world, "saturn")
+	var sim_sat := _body_rel_vec64(demo.journey_sim.world, "saturn")
+	var expect_x := (p_sat[0] + c_sat[0]) * 0.5
+	var expect_y := (p_sat[1] + c_sat[1]) * 0.5
+	var expect_z := (p_sat[2] + c_sat[2]) * 0.5
+	var err_km := sqrt(pow(mid_sat[0] - expect_x, 2.0) + pow(mid_sat[1] - expect_y, 2.0) + pow(mid_sat[2] - expect_z, 2.0))
+	var sim_err_km := sqrt(pow(sim_sat[0] - c_sat[0], 2.0) + pow(sim_sat[1] - c_sat[1], 2.0) + pow(sim_sat[2] - c_sat[2], 2.0))
+	var mid_tau := float(demo.sky_world.get("clock", {}).get("tau", 0.0))
+	var expect_tau := (p_tau + c_tau) * 0.5
+	check("apply_visual_substep(0.025) interpolates sky_world Saturn rel_km & clock.tau halfway (step=%.0f km, err=%.4f km) without mutating sim.world" % [step_dist_km, err_km],
+		step_dist_km > 1.0
+		and mid_sat.size() == 3
+		and err_km < 1.0e-2
+		and sim_err_km < 1.0e-2
+		and absf(mid_tau - expect_tau) <= maxf(absf(c_tau - p_tau) * 1.0e-6, 1.0e-15))
+
+	# 3. toggle_pause() holds flight, phase_focus_elapsed_s(), and visual substep cleanly.
+	var focus_before_pause := esc.phase_focus_elapsed_s()
+	var tau_before_pause := float(demo.journey_sim.world.get("clock", {}).get("tau", 0.0))
+	check("toggle_pause() pauses cleanly and snaps sky_world to _curr_interp_state",
+		esc.toggle_pause() and esc.paused and focus_before_pause > 0.0)
+	var sat_when_paused := _body_rel_vec64(demo.sky_world, "saturn")
+	esc.step(0.05)
+	esc.apply_visual_substep(0.025)
+	var sat_after_paused_substep := _body_rel_vec64(demo.sky_world, "saturn")
+	var paused_move_km := sqrt(pow(sat_after_paused_substep[0] - sat_when_paused[0], 2.0) + pow(sat_after_paused_substep[1] - sat_when_paused[1], 2.0) + pow(sat_after_paused_substep[2] - sat_when_paused[2], 2.0))
+	check("While paused, step() & apply_visual_substep() hold flight, phase_focus_elapsed_s(), and sky_world still",
+		is_equal_approx(esc.phase_focus_elapsed_s(), focus_before_pause)
+		and is_equal_approx(float(demo.journey_sim.world.get("clock", {}).get("tau", 0.0)), tau_before_pause)
+		and paused_move_km < 1.0e-6)
+	check("Second toggle_pause() resumes cleanly", not esc.toggle_pause() and not esc.paused)
+
+	# 4. Saturn close-pass apparent-angular-rate throttling (< 5,000 km per 1/20 s tick when dist < 500,000 km!).
+	demo.journey_sim.pipelined = false
+	demo.journey_sim.drain()
+	# Advance cleanly to just before Saturn closest approach (u_pass = 0.18, b = 240,000 km).
+	var rem_yr := float(demo.journey_sim.world.get("consequence", {}).get("phase_remaining_yr", 0.0))
+	if esc._flyby_approach_total_yr <= 0.0 and rem_yr > 0.0:
+		esc._flyby_approach_total_yr = rem_yr
+	var u_now := esc._grand_tour_u()
+	var jump_u := maxf(0.17994 - u_now, 0.0)
+	if jump_u > 0.0 and esc._flyby_approach_total_yr > 0.0:
+		var total_jump_yr := jump_u * esc._flyby_approach_total_yr
+		for _j in 4:
+			esc._send([], total_jump_yr * 0.25, false)
+	esc._reset_interp_snapshots(true)
+	# Take 1 warm-up tick so _measured_flyby_km_per_yr locks onto the exact local spline velocity,
+	# then measure the next single 1/20 s tick at dist < 500,000 km!
+	esc.step(1.0 / 20.0)
+	var sat_before := _body_rel_vec64(demo.journey_sim.world, "saturn")
+	var dist_sat_km := sqrt(sat_before[0] * sat_before[0] + sat_before[1] * sat_before[1] + sat_before[2] * sat_before[2])
+	esc.step(1.0 / 20.0)
+	var sat_after := _body_rel_vec64(demo.journey_sim.world, "saturn")
+	var tick_move_km := sqrt(pow(sat_after[0] - sat_before[0], 2.0) + pow(sat_after[1] - sat_before[1], 2.0) + pow(sat_after[2] - sat_before[2], 2.0))
+	check("Saturn close-pass (dist=%.0f km < 500,000 km) throttles 1/20 s tick to %.0f km (< 5,000 km, never 200k+ km)" % [dist_sat_km, tick_move_km],
+		dist_sat_km < 500000.0 and tick_move_km > 50.0 and tick_move_km < 5000.0)
+
+	# 5. phase_focus_elapsed_s() resets on skip_next_leg(), and skip_to_earth_orbit() completes cleanly.
+	check("skip_next_leg() resets phase_focus_elapsed_s() and advances Saturn -> Jupiter",
+		esc.skip_next_leg() and esc.current_leg_id() == "jupiter" and is_equal_approx(esc.phase_focus_elapsed_s(), 0.0))
+	check("skip_to_earth_orbit() completes cleanly from mid-Grand-Tour",
+		esc.skip_to_earth_orbit() and esc.is_complete() and esc.escape_phase == ErgosphereEscapeController.PHASE_COMPLETE)
+
+	demo.queue_free()
 	await process_frame
 
 
