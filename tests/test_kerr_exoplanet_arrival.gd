@@ -264,9 +264,16 @@ func test_ergosphere_escape_three_acts_and_skip() -> void:
 		and not esc_demo.sky.starfield.visible
 		and not esc_demo.where_text().contains("Near Earth"))
 
-	# Step Act I (0..8 s) via controller steps: r_rs climbs 5 -> 160 r_s and hands off cleanly to Act II!
+	# Step Act I (0..8 s) via controller steps: Leg 0 is already committed at attach(), so 5 steps
+	# advance exactly 5 sim ticks (preserving 1x/4x fast-pace ratio) while r_rs climbs 5 -> 160 r_s!
+	var tick_before: int = int(esc_demo.journey_sim.world.get("tick", 0))
 	var r_start: float = esc.current_r_rs
-	for _i in 80:
+	for _i in 5:
+		esc_demo.journey_tick()
+	var tick_after_5: int = int(esc_demo.journey_sim.world.get("tick", 0))
+	check("Act I first 5 steps advance exact 5 sim ticks (no deferred plan+commit overhead: %d)" % (tick_after_5 - tick_before),
+		tick_after_5 - tick_before == 5)
+	for _i in 75:
 		esc_demo.journey_tick()
 	var r_mid: float = esc.current_r_rs
 	check("Act I escape steps climb r_rs outward while still in kerr_escape (%.1f -> %.1f r_s)" % [r_start, r_mid],

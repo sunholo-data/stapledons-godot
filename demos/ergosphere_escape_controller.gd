@@ -129,6 +129,16 @@ func attach(host_demo: Node, bridge: SimBridge, kerr_backdrop: ArrivalKerrBackdr
 			backdrop.set_sky_direction(demo._kerr_bow_direction(), demo._ship_up_world())
 		backdrop.set_v_zamo(PackedFloat64Array([current_v_zamo, 0.0, 0.0]))
 		backdrop.set_active(true)
+	# Commit Leg 0 (4.0 ly -> Neptune return burn) at dtau = 0 during attach() so the ship is
+	# committed from t = 0 (with beta = 0 at frame 0 for startup checks) and the first live
+	# step() pays exactly 1 sim tick instead of plan+commit overhead.
+	if not itinerary.is_empty():
+		_leg0_committed = true
+		if using_sim_escape and sim != null:
+			_commit_leg(0, 0.0)
+		else:
+			leg_index = 0
+			in_flight = true
 	phase_changed.emit(escape_phase)
 	return true
 
@@ -360,7 +370,7 @@ func skip_to_earth_orbit() -> bool:
 	return _finish_escape()
 
 
-func _commit_leg(idx: int) -> bool:
+func _commit_leg(idx: int, initial_dtau: float = 1.0 / (TICK_HZ * SECONDS_PER_YEAR)) -> bool:
 	if idx < 0 or idx >= itinerary.size():
 		return _finish_escape()
 	leg_index = idx
@@ -377,13 +387,13 @@ func _commit_leg(idx: int) -> bool:
 		var plan_id := int(sim.world.get("journey", {}).get("plan_id", 0))
 		_leg_plan_id = plan_id
 		_leg_start_tau = float(sim.world.get("clock", {}).get("tau", 0.0))
-		var first_dt := 1.0 / (TICK_HZ * SECONDS_PER_YEAR)
-		if not _send([{"k": "commit", "plan_id": plan_id}], first_dt):
+		if not _send([{"k": "commit", "plan_id": plan_id}], maxf(initial_dtau, 0.0)):
 			return false
 		if str(sim.world.get("journey", {}).get("state", "")) == "arrived":
 			in_flight = false
 			_on_leg_arrived()
-	_cue_bow_view()
+	if initial_dtau > 0.0:
+		_cue_bow_view()
 	leg_changed.emit(leg_index, current_leg_id(), current_leg_name())
 	return true
 

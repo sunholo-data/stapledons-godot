@@ -1146,6 +1146,8 @@ func _identification_smoke() -> void:
 func open_navigation() -> void:
 	if black_hole!=null:
 		refuse("Navigation is for flat space: leave Sgr A* first.");return
+	if escape_controller!=null and escape_controller.is_active():
+		escape_controller.skip_to_earth_orbit()
 	_telescope_opened_nav_window = false
 	_create_navigation("sol")
 	if navigation_window==null:return
