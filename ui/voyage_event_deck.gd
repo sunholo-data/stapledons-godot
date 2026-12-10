@@ -126,6 +126,9 @@ func _process(delta: float) -> void:
 	if _alert_panel != null and _alert_panel.visible:
 		_pulse_t += dt
 		_alert_panel.modulate.a = 0.86 + 0.14 * sin(_pulse_t * TAU * 1.35)
+		var want_y := _compute_alert_y()
+		if absf(_alert_panel.position.y - want_y) > 0.5:
+			_alert_panel.position.y = want_y
 	if is_card_open() and _streaming_active:
 		_stream_chars_revealed += dt * STREAM_CHARS_PER_SEC
 		if _stream_chars_revealed >= float(_stream_total_chars):
@@ -1434,6 +1437,29 @@ func _build_shell() -> void:
 	card_window = MovableHudWindow.attach(_card_panel, "Ship Dispatch", _card_chrome_row)
 
 
+static func _is_control_visible(node: Control) -> bool:
+	if node == null or not node.visible:
+		return false
+	var cur: Node = node.get_parent()
+	while cur != null:
+		if cur is CanvasItem and not (cur as CanvasItem).visible:
+			return false
+		if cur is CanvasLayer and not (cur as CanvasLayer).visible:
+			return false
+		cur = cur.get_parent()
+	return true
+
+
+func _compute_alert_y() -> float:
+	var alert_y := 80.0
+	var parent_node := get_parent()
+	if parent_node != null:
+		var compass := parent_node.find_child("DirectiveCompassPanel", true, false) as Control
+		if compass != null and _is_control_visible(compass) and compass.size.y > 0.0:
+			alert_y = maxf(alert_y, compass.position.y + compass.size.y + 8.0)
+	return alert_y
+
+
 func _center_alert_beacon() -> void:
 	if _alert_panel == null:
 		return
@@ -1444,7 +1470,7 @@ func _center_alert_beacon() -> void:
 		if vr.x > 0.0 and vr.y > 0.0:
 			vp_size = vr
 	var w := maxf(ALERT_WIDTH, _alert_panel.size.x)
-	_alert_panel.position = Vector2(maxf(12.0, (vp_size.x - w) * 0.5), 80.0)
+	_alert_panel.position = Vector2(maxf(12.0, (vp_size.x - w) * 0.5), _compute_alert_y())
 
 
 func _refresh_alert_beacon() -> void:

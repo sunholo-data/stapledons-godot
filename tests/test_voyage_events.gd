@@ -472,6 +472,27 @@ func test_w13_alert_beacon_and_spectacle_suppression() -> void:
 		not alert_panel.visible and not deck.is_alert_active() and not deck.has_pending_alert()
 		and not deck.is_card_open() and deck.get_unread_count() == 1)
 
+	# Cross-slice clearance: when a sibling DirectiveCompassPanel is visible at y=52, h=52,
+	# IncomingEventAlert clears it cleanly at y=112 (0 px overlap).
+	var mock_overlay := Control.new()
+	mock_overlay.name = "MockSpireOverlay"
+	var mock_compass := PanelContainer.new()
+	mock_compass.name = "DirectiveCompassPanel"
+	mock_compass.position = Vector2(44.5, 52.0)
+	mock_compass.size = Vector2(871.0, 52.0)
+	mock_overlay.add_child(mock_compass)
+	root.add_child(mock_overlay)
+	var compass_ev := alert_ev.duplicate(true)
+	compass_ev["id"] = "ev_w13_compass_clearance"
+	deck.push_alert_event(compass_ev)
+	check("W13-3 IncomingEventAlert clears visible sibling DirectiveCompassPanel with 0 px overlap",
+		alert_panel.visible and absf(alert_panel.position.y - 112.0) < 0.5)
+	mock_compass.visible = false
+	deck._process(0.05)
+	check("W13-3 IncomingEventAlert returns to y=80 once sibling DirectiveCompassPanel hides",
+		absf(alert_panel.position.y - 80.0) < 0.5)
+	mock_overlay.queue_free()
+
 	deck.queue_free()
 
 
