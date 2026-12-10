@@ -1,0 +1,418 @@
+module stapledons/sim/ergosphere_escape_test
+
+-- Wave-12 Slice A (W12-Sim): Pure AILANG "ergosphere_escape" scenario tests.
+-- Verifies:
+--   1. Canonical ~4.55 ly deep-space emergence aimed down the incoming Sol chord.
+--   2. Single continuous real-3D Grand Tour leg (`"earth"` / "Saturn -> Jupiter -> Mars -> Earth",
+--      0 intermediate stops, 0 refusals under both lism-1 and uniform media):
+--      - Interstellar Starbow cruise (gamma > 50);
+--      - C0 + C1 continuous entry into Approaching at ~15 AU outside Saturn (beta < 0.12);
+--      - Non-stop C1 Cubic Hermite Grand Tour through:
+--          * Ringed Saturn (< 300,000 km, ~240,000 km north pole pass, Approaching);
+--          * Giant Jupiter (< 350,000 km, ~280,000 km north pole pass, Approaching);
+--          * Red Mars (< 45,000 km, ~28,000 km north pole pass, Approaching);
+--          * Sun clearance > 0.20 AU & zero body collisions;
+--          * Sunlit Earth 50,000 km arrival (phaseDeg < 45 deg, AtRest).
+--   3. Zero-teleport finish_escape_prologue handoff after natural arrival:
+--      position(ship) changes by 0.0 km and Earth phaseDeg changes by 0.0 deg while
+--      restoring canonical defaultParams() (750,000 g, m_eff 1 kg) & 20,000 kg ledger.
+--   4. Early Skip intro mid-flight restores Earth 50,000 km standoff + canonical drive.
+--   5. Protocol version gating and strict-VM == interpreter byte-for-byte parity.
+
+import std/math (floatToInt)
+import std/result (Ok, Err)
+import std/option (Option, Some, None)
+import std/string (concat, contains, intToStr, join)
+import std/json (Json, decode, get, getString, getNumber, getArray)
+import pkg/sunholo/celestial/kepler (Vec3, sub, scale, norm, absf, dot)
+import pkg/sunholo/celestial/ephemeris (auKm)
+import pkg/sunholo/relativity/kinematics (betaOf, gammaOf)
+import ./celestial (BodyView, solSystem, bodyAt, systemAt, jdAt, lyKm)
+import ./core (World, Intent, ICommit, Planned, Arrived, Plan, newWorld, defaultParams, position, tick, phaseName, cruisePhiMax)
+import ./solar_departure (
+  TourLeg, ergosphereEscapeDistanceLy, saturnFlybyBkm, jupiterFlybyBkm, marsFlybyBkm,
+  ergosphereRogueMassMsun, ergosphereRogueSpin,
+  neptuneStandoffKm, marsStandoffKm,
+  ergosphereEscapeInitialize, ergosphereReturnLegs, ergosphereIntentForLeg, applyEscapeGrandTourSpline
+)
+import ./protocol (Session, Served, newSession, serve, num)
+
+pure func guidedParams(ismModel: float) =
+  let d = defaultParams() in
+  { d | boostG: 3000000.0, mEffKg: 10.0, capOneMinusBeta: 0.000000002, standoffAu: 1000.0, stopRule: 54.0, ismModel: ismModel }
+
+pure func startedWorld(ismModel: float) -> World {
+  let w0 = newWorld(42, false, guidedParams(ismModel));
+  match ergosphereEscapeInitialize(w0) { Ok(w) => w, Err(_) => w0 }
+}
+
+pure func earthLyAt(epochJd: float, tYears: float) -> Vec3 =
+  match bodyAt(solSystem(), "earth", jdAt(epochJd, tYears)) {
+    Some(b) => scale(1.0 / lyKm(), b.pos),
+    None => { x: 0.0, y: 0.0, z: 0.0 }
+  }
+
+pure func bodyDistKm(w: World, id: string) -> float =
+  match bodyAt(solSystem(), id, jdAt(w.params.epochJd, w.ship.motion.t)) {
+    Some(b) => norm(sub(scale(lyKm(), position(w.ship)), b.pos)),
+    None => 0.0 - 1.0
+  }
+
+pure func earthDistKm(w: World) -> float = bodyDistKm(w, "earth")
+
+pure func bodyViewOf(bs: [BodyView], id: string) -> Option[BodyView] =
+  match bs {
+    [] => None,
+    b :: rest => if b.id == id then Some(b) else bodyViewOf(rest, id)
+  }
+
+pure func bodyPhaseDeg(w: World, id: string) -> float {
+  let sv = systemAt(solSystem(), jdAt(w.params.epochJd, w.ship.motion.t), position(w.ship));
+  match bodyViewOf(sv.bodies, id) {
+    Some(b) => b.phaseDeg,
+    None => 999.0
+  }
+}
+
+pure func legListLen(xs: [TourLeg]) -> int =
+  match xs { [] => 0, _ :: r => 1 + legListLen(r) }
+
+export pure func checkInitial4Ly() -> bool {
+  let w = startedWorld(1.0);
+  let pos = position(w.ship);
+  let earthLy = earthLyAt(w.params.epochJd, 0.0);
+  let toEarth = sub(earthLy, pos);
+  let distFromSol = norm(pos);
+  let distFromEarth = norm(toEarth);
+  let aim = dot(w.ship.heading, scale(1.0 / distFromEarth, toEarth));
+  let stepped = (tick(w, { dtau: 0.0000001, intents: [] })).world;
+  let rejectReuse = match ergosphereEscapeInitialize(stepped) { Err(e) => e == "solar_start_requires_new_session", Ok(_) => false };
+  let legs = ergosphereReturnLegs();
+  let singleLegOk = match legs {
+    [leg] => leg.id == "earth" && leg.kind == "body" && leg.standoffKm == Some(50000.0)
+      && (match ergosphereIntentForLeg(1) { None => true, Some(_) => false }),
+    _ => false
+  };
+  ergosphereEscapeDistanceLy() == 4.55
+  && saturnFlybyBkm() == 240000.0
+  && jupiterFlybyBkm() == 280000.0
+  && marsFlybyBkm() == 28000.0
+  && ergosphereRogueMassMsun() == 10.0
+  && ergosphereRogueSpin() == 0.9
+  && distFromSol > 4.5
+  && absf(distFromSol - 4.55) < 0.001
+  && distFromEarth > 4.5
+  && w.tick == 0 && w.ship.motion.phi == 0.0 && w.ship.motion.tau == 0.0 && w.ship.motion.t == 0.0
+  && phaseName(w.ship.phase) == "at_rest"
+  && aim > 0.9999999
+  && legListLen(legs) == 1
+  && singleLegOk
+  && neptuneStandoffKm() > 24764.0
+  && marsStandoffKm() > 3396.19
+  && rejectReuse
+}
+test "ergosphere_escape starts ~4.55 ly from Sol at rest aimed inward with 1 Grand Tour leg and rejects reuse" { checkInitial4Ly() }
+
+pure func stepSpline(w: World, dtau: float) -> World =
+  applyEscapeGrandTourSpline((tick(w, { dtau: dtau, intents: [] })).world)
+
+export pure func checkGrandTourSpline(ismModel: float) -> bool {
+  let w0 = startedWorld(ismModel);
+  match ergosphereIntentForLeg(0) {
+    None => false,
+    Some(intent) => {
+      let pl = tick(w0, { dtau: 0.0, intents: [intent] });
+      match (pl.refused, pl.world.journey) {
+        ([], Planned(p)) => {
+          let cm = tick(pl.world, { dtau: 0.0, intents: [ICommit(p.id)] });
+          match cm.refused {
+            [] => {
+              let tauStart = p.trip.tauTotal - p.trip.tauApproach;
+              let appTau = p.trip.tauApproach;
+              let midTau = p.trip.tauBurn + p.trip.tauCoast * 0.5;
+              let wMid = stepSpline(cm.world, midTau);
+              let midGamma = gammaOf(wMid.ship.motion.phi);
+              -- C0+C1 transition into Approaching at u = 0.00
+              let wEntry = stepSpline(wMid, tauStart - midTau);
+              let entryHeadingDot = dot(wEntry.ship.heading, p.heading);
+              -- Non-stop Saturn (u=0.18), Jupiter (u=0.52), Mars (u=0.78), Sun clearance (u=0.92), Earth (u=1.00)
+              let wSat = stepSpline(wEntry, 0.18 * appTau);
+              let wJup = stepSpline(wSat, 0.34 * appTau);
+              let wMar = stepSpline(wJup, 0.26 * appTau);
+              let wSun = stepSpline(wMar, 0.14 * appTau);
+              let wArr = stepSpline(wSun, 0.08 * appTau + 0.000000000001);
+              let satDist = bodyDistKm(wSat, "saturn");
+              let jupDist = bodyDistKm(wJup, "jupiter");
+              let marDist = bodyDistKm(wMar, "mars");
+              let sunDist = bodyDistKm(wSun, "sun");
+              let earthDist = earthDistKm(wArr);
+              let earthPhase = bodyPhaseDeg(wArr, "earth");
+              let arrivedOk = match wArr.journey { Arrived(_) => true, _ => false };
+              p.target.id == "earth"
+              && appTau > 0.0
+              && phaseName(wMid.ship.phase) == "cruising"
+              && midGamma > 50.0
+              && entryHeadingDot > 0.999999999
+              && phaseName(wSat.ship.phase) == "approaching"
+              && betaOf(wSat.ship.motion.phi) > 0.0 && betaOf(wSat.ship.motion.phi) < 0.12
+              && satDist < 300000.0 && absf(satDist - saturnFlybyBkm()) < 5000.0
+              && phaseName(wJup.ship.phase) == "approaching"
+              && betaOf(wJup.ship.motion.phi) > 0.0 && betaOf(wJup.ship.motion.phi) < 0.12
+              && jupDist < 350000.0 && absf(jupDist - jupiterFlybyBkm()) < 5000.0
+              && phaseName(wMar.ship.phase) == "approaching"
+              && betaOf(wMar.ship.motion.phi) > 0.0 && betaOf(wMar.ship.motion.phi) < 0.12
+              && marDist < 45000.0 && absf(marDist - marsFlybyBkm()) < 5000.0
+              && sunDist > 0.20 * auKm()
+              && arrivedOk
+              && phaseName(wArr.ship.phase) == "at_rest"
+              && wArr.ship.motion.phi == 0.0
+              && absf(earthDist - 50000.0) < 0.01
+              && earthPhase > 5.0 && earthPhase < 45.0
+              && wArr.ship.motion.t > 4.5
+              && wArr.ship.motion.tau > 0.0
+            },
+            _ => false
+          }
+        },
+        _ => false
+      }
+    }
+  }
+}
+test "ergosphere_escape flies 1 continuous curved C1 Grand Tour ~4.55 ly -> Saturn (<300Mm) -> Jupiter (<350Mm) -> Mars (<45Mm) -> Sun (>0.20 AU) -> sunlit Earth 50,000 km (lism-1 & uniform)" {
+  checkGrandTourSpline(1.0) && checkGrandTourSpline(0.0)
+}
+
+-- ------------------------------------------------------------ wire protocol tests
+pure func hello21() -> string = "{\"v\":2,\"type\":\"hello\",\"want\":{\"major\":2,\"minor\":21}}"
+pure func escapeNewGame() -> string = "{\"v\":2,\"type\":\"new_game\",\"seed\":42,\"scenario\":\"ergosphere_escape\",\"diag\":false}"
+pure func tickLine(tk: int, dtau: string, intents: string) -> string =
+  concat(["{\"v\":2,\"type\":\"input\",\"tick\":", intToStr(tk), ",\"dtau\":", dtau, ",\"intents\":[", intents, "]}"])
+
+pure func bodyPlanJson(leg: TourLeg) -> string {
+  let sKm = match leg.standoffKm { Some(x) => num(x), None => "50000" };
+  let tm = match leg.timing {
+    Some(t) => concat([",\"timing\":{\"boost_s\":", num(t.boostS), ",\"cruise_s\":", num(t.cruiseS), ",\"approach_s\":", num(t.approachS), ",\"approach_deg\":", num(t.approachDeg), "}"]),
+    None => ""
+  };
+  concat(["{\"k\":\"plan\",\"target\":{\"kind\":\"body\",\"id\":\"", leg.id, "\"},\"cruise_phi\":", num(leg.cruisePhi), ",\"approach\":{\"mode\":\"stop\",\"standoff_km\":", sKm, "}", tm, "}"])
+}
+
+pure func jsonAt(reply: string, k1: string, k2: string) -> Option[Json] =
+  match decode(reply) {
+    Ok(j) => match get(j, k1) { Some(a) => get(a, k2), None => None },
+    Err(_) => None
+  }
+
+pure func strField(o: Option[Json], k: string) -> string =
+  match o { Some(j) => match getString(j, k) { Some(s) => s, None => "" }, None => "" }
+
+pure func numField(o: Option[Json], k: string) -> float =
+  match o { Some(j) => match getNumber(j, k) { Some(x) => x, None => 0.0 - 999999.0 }, None => 0.0 - 999999.0 }
+
+pure func vecField(o: Option[Json], k: string) -> Vec3 =
+  match o {
+    Some(j) => match get(j, k) {
+      Some(v) => { x: numField(Some(v), "x"), y: numField(Some(v), "y"), z: numField(Some(v), "z") },
+      None => { x: 0.0, y: 0.0, z: 0.0 }
+    },
+    None => { x: 0.0, y: 0.0, z: 0.0 }
+  }
+
+pure func findBodyJson(bs: [Json], id: string) -> Option[Json] =
+  match bs {
+    [] => None,
+    b :: rest => if strField(Some(b), "id") == id then Some(b) else findBodyJson(rest, id)
+  }
+
+pure func replyBodies(reply: string) -> [Json] =
+  match jsonAt(reply, "changes", "system") {
+    Some(sys) => match getArray(sys, "bodies") {
+      Some(xs) => xs,
+      None => []
+    },
+    None => []
+  }
+
+pure func replyBodyDistKm(reply: string, id: string) -> float =
+  norm(vecField(findBodyJson(replyBodies(reply), id), "rel_km"))
+
+pure func replyBodyPhaseDeg(reply: string, id: string) -> float =
+  numField(findBodyJson(replyBodies(reply), id), "phase_deg")
+
+pure func planIdOf(reply: string) -> int =
+  match jsonAt(reply, "changes", "journey") {
+    Some(j) => match getNumber(j, "plan_id") { Some(x) => floatToInt(x), None => 0 },
+    None => 0
+  }
+
+pure func shipYearsOf(reply: string) -> float =
+  match jsonAt(reply, "changes", "journey") {
+    Some(j) => numField(get(j, "plan"), "ship_years"),
+    None => 0.0
+  }
+
+pure func approachYearsOf(reply: string) -> float =
+  match jsonAt(reply, "changes", "journey") {
+    Some(j) => match get(j, "plan") {
+      Some(pl) => numField(get(pl, "drive"), "approach_minutes") / 525960.0,
+      None => 0.0
+    },
+    None => 0.0
+  }
+
+pure func checkHandoffReply(reply: string, expectedTick: int) -> bool {
+  let params = jsonAt(reply, "changes", "params");
+  let ledger = jsonAt(reply, "changes", "ledger");
+  let ship = jsonAt(reply, "changes", "ship");
+  let journey = jsonAt(reply, "changes", "journey");
+  let clock = jsonAt(reply, "changes", "clock");
+  let tNow = numField(clock, "t");
+  let pos = vecField(ship, "pos");
+  let earthLy = earthLyAt((defaultParams()).epochJd, tNow);
+  let distKm = norm(sub(pos, earthLy)) * lyKm();
+  contains(reply, concat(["\"tick\":", intToStr(expectedTick)]))
+  && contains(reply, "\"status\":\"ok\"")
+  && contains(reply, "\"refused\":[]")
+  && strField(ship, "phase") == "at_rest"
+  && numField(ship, "beta") == 0.0
+  && absf(distKm - 50000.0) < 0.01
+  && strField(journey, "state") == "idle"
+  && numField(params, "boost_g") == (defaultParams()).boostG
+  && numField(params, "m_eff_kg") == (defaultParams()).mEffKg
+  && numField(params, "cap_one_minus_beta") == (defaultParams()).capOneMinusBeta
+  && absf(numField(params, "cruise_phi_max") - cruisePhiMax(defaultParams())) < 0.000000001
+  && numField(ledger, "m_eff_kg") == 1.0
+  && numField(ledger, "available_kg") == 20000.0
+  && numField(ledger, "boost_j") == 0.0
+  && numField(ledger, "drag_j") == 0.0
+  && contains(reply, "\"system\":{")
+  && contains(reply, "\"earth\":{")
+  && contains(reply, "\"worlds\":{")
+  && contains(reply, "\"evidence\":{")
+  && contains(reply, "\"civic\":{")
+}
+
+export pure func checkWireFullPrologueAndHandoff() -> bool {
+  let h = serve(newSession(), hello21());
+  let g = serve(h.session, escapeNewGame());
+  let startPos = vecField(jsonAt(g.reply, "changes", "ship"), "pos");
+  let startOk = contains(g.reply, "\"status\":\"ok\"")
+    && contains(g.reply, "\"ergosphere_escape\":{\"emergence_ly\":4.55,\"rogue_mass_msun\":10,\"rogue_spin\":0.9,\"flyby_body\":\"saturn\",\"flyby_b_km\":240000,\"flyby_bodies\":[\"saturn\",\"jupiter\",\"mars\",\"earth\"],\"legs\":[")
+    && norm(startPos) > 4.5
+    && absf(norm(startPos) - 4.55) < 0.001
+    && numField(jsonAt(g.reply, "changes", "params"), "boost_g") == 3000000.0
+    && numField(jsonAt(g.reply, "changes", "params"), "m_eff_kg") == 10.0;
+  let leg0 = match ergosphereReturnLegs() { x :: _ => x, [] => { id: "earth", name: "Earth", kind: "body", cruisePhi: 2.6, standoffKm: Some(50000.0), timing: None } };
+  if !startOk then false
+  else {
+    let rPlan = serve(g.session, tickLine(1, "0", bodyPlanJson(leg0)));
+    let pid = planIdOf(rPlan.reply);
+    let shipYr = shipYearsOf(rPlan.reply);
+    let appYr = approachYearsOf(rPlan.reply);
+    let startApp = shipYr - appYr;
+    if !contains(rPlan.reply, "\"status\":\"ok\"") || !contains(rPlan.reply, "\"refused\":[]") || pid <= 0 || !(appYr > 0.0) then false
+    else {
+      let rCom = serve(rPlan.session, tickLine(2, "0", concat(["{\"k\":\"commit\",\"plan_id\":", intToStr(pid), "}"])));
+      let rMid = serve(rCom.session, tickLine(3, "0.005", ""));
+      let rSat = serve(rMid.session, tickLine(4, num(startApp + 0.18 * appYr - 0.005), ""));
+      let rJup = serve(rSat.session, tickLine(5, num(0.34 * appYr), ""));
+      let rMar = serve(rJup.session, tickLine(6, num(0.26 * appYr), ""));
+      let rSun = serve(rMar.session, tickLine(7, num(0.14 * appYr), ""));
+      let rArr = serve(rSun.session, tickLine(8, num(0.08 * appYr + 0.000000000001), ""));
+      let arrPos = vecField(jsonAt(rArr.reply, "changes", "ship"), "pos");
+      let arrHeading = vecField(jsonAt(rArr.reply, "changes", "ship"), "heading");
+      let arrPhaseDeg = replyBodyPhaseDeg(rArr.reply, "earth");
+      let handoff = serve(rArr.session, tickLine(9, "0", "{\"k\":\"finish_escape_prologue\"}"));
+      let hoPos = vecField(jsonAt(handoff.reply, "changes", "ship"), "pos");
+      let hoHeading = vecField(jsonAt(handoff.reply, "changes", "ship"), "heading");
+      let hoPhaseDeg = replyBodyPhaseDeg(handoff.reply, "earth");
+      -- After handoff, player can immediately plan a canonical interstellar leg at 0.99c (phi 2.6466524) with 0 refusals!
+      let postPlan = serve(handoff.session, tickLine(10, "0", "{\"k\":\"plan\",\"target\":{\"index\":1,\"id\":\"CNS5:3627\",\"pos\":{\"x\":3.094521,\"y\":-3.015404,\"z\":-0.051608}},\"cruise_phi\":2.6466524123622457}"));
+      let postCommit = serve(postPlan.session, tickLine(11, "0", concat(["{\"k\":\"commit\",\"plan_id\":", intToStr(planIdOf(postPlan.reply)), "}"])));
+      contains(rCom.reply, "\"refused\":[]")
+      && strField(jsonAt(rMid.reply, "changes", "ship"), "phase") == "cruising"
+      && numField(jsonAt(rMid.reply, "changes", "ship"), "gamma") > 50.0
+      && strField(jsonAt(rSat.reply, "changes", "ship"), "phase") == "approaching"
+      && numField(jsonAt(rSat.reply, "changes", "ship"), "beta") < 0.12
+      && replyBodyDistKm(rSat.reply, "saturn") < 300000.0
+      && strField(jsonAt(rJup.reply, "changes", "ship"), "phase") == "approaching"
+      && replyBodyDistKm(rJup.reply, "jupiter") < 350000.0
+      && strField(jsonAt(rMar.reply, "changes", "ship"), "phase") == "approaching"
+      && replyBodyDistKm(rMar.reply, "mars") < 45000.0
+      && replyBodyDistKm(rSun.reply, "sun") > 0.20 * auKm()
+      && contains(rArr.reply, "\"state\":\"arrived\"")
+      && arrPhaseDeg > 5.0 && arrPhaseDeg < 45.0
+      && norm(sub(hoPos, arrPos)) == 0.0
+      && norm(sub(hoHeading, arrHeading)) == 0.0
+      && absf(hoPhaseDeg - arrPhaseDeg) == 0.0
+      && checkHandoffReply(handoff.reply, 9)
+      && contains(postPlan.reply, "\"status\":\"ok\"") && contains(postPlan.reply, "\"refused\":[]") && contains(postPlan.reply, "\"state\":\"planned\"")
+      && contains(postCommit.reply, "\"status\":\"ok\"") && contains(postCommit.reply, "\"refused\":[]") && contains(postCommit.reply, "\"state\":\"committed\"")
+    }
+  }
+}
+test "wire 2.21: ergosphere_escape single continuous curved Grand Tour (Saturn->Jupiter->Mars->Earth) + zero-teleport finish_escape_prologue -> campaign star leg" { checkWireFullPrologueAndHandoff() }
+
+export pure func checkEarlySkipIntroMidFlight() -> bool {
+  let h = serve(newSession(), hello21());
+  let g = serve(h.session, escapeNewGame());
+  let leg0 = match ergosphereReturnLegs() { x :: _ => x, [] => { id: "earth", name: "Earth", kind: "body", cruisePhi: 2.6, standoffKm: Some(50000.0), timing: None } };
+  let rPlan = serve(g.session, tickLine(1, "0", bodyPlanJson(leg0)));
+  let rCom = serve(rPlan.session, tickLine(2, "0", "{\"k\":\"commit\",\"plan_id\":1}"));
+  let rFly = serve(rCom.session, tickLine(3, "0.005", ""));
+  let midGamma = numField(jsonAt(rFly.reply, "changes", "ship"), "gamma");
+  let midPhase = strField(jsonAt(rFly.reply, "changes", "ship"), "phase");
+  -- Player clicks Skip intro right in the middle of the ~4.55 ly relativistic cruise!
+  let skip = serve(rFly.session, tickLine(4, "0", "{\"k\":\"finish_escape_prologue\"}"));
+  -- Next tick advances smoothly with valid caches & zero refusals!
+  let after = serve(skip.session, tickLine(5, "0.001", ""));
+  midGamma > 50.0
+  && midPhase == "cruising"
+  && checkHandoffReply(skip.reply, 4)
+  && contains(after.reply, "\"tick\":5") && contains(after.reply, "\"status\":\"ok\"") && contains(after.reply, "\"refused\":[]")
+}
+test "wire 2.21: early Skip intro (finish_escape_prologue mid-flight) cancels burn and restores Earth 50,000 km + canonical drive + 20,000 kg" { checkEarlySkipIntroMidFlight() }
+
+export pure func checkProtocolGatingAndLegacy() -> bool {
+  let h6 = serve(newSession(), "{\"v\":2,\"type\":\"hello\",\"want\":{\"major\":2,\"minor\":6}}");
+  let g6 = serve(h6.session, escapeNewGame());
+  let h20 = serve(newSession(), "{\"v\":2,\"type\":\"hello\",\"want\":{\"major\":2,\"minor\":20}}");
+  let g20 = serve(h20.session, escapeNewGame());
+  let skip20 = serve(g20.session, tickLine(1, "0", "{\"k\":\"finish_escape_prologue\"}"));
+  let h21 = serve(newSession(), hello21());
+  let sgr = serve(h21.session, "{\"v\":2,\"type\":\"new_game\",\"seed\":42,\"scenario\":\"sgr_a\",\"diag\":false}");
+  let sgrSkip = serve(sgr.session, tickLine(1, "0", "{\"k\":\"finish_escape_prologue\"}"));
+  let freeNav = serve(h21.session, "{\"v\":2,\"type\":\"new_game\",\"seed\":42,\"scenario\":\"free_nav\",\"diag\":false}");
+  let freePos = vecField(jsonAt(freeNav.reply, "changes", "ship"), "pos");
+  let freeDistKm = norm(sub(freePos, earthLyAt((defaultParams()).epochJd, 0.0))) * lyKm();
+  contains(g6.reply, "\"status\":\"bad_game\"")
+  && contains(g20.reply, "\"status\":\"ok\"") && contains(g20.reply, "\"ergosphere_escape\":{")
+  && contains(skip20.reply, "\"status\":\"bad_intent\"")
+  && contains(sgrSkip.reply, "\"status\":\"ok\"") && contains(sgrSkip.reply, "\"reason\":\"in_gr\"")
+  && !contains(freeNav.reply, "\"ergosphere_escape\":")
+  && absf(freeDistKm - 50000.0) < 0.01
+  && numField(jsonAt(freeNav.reply, "changes", "params"), "boost_g") == 750000.0
+}
+test "ergosphere_escape & finish_escape_prologue respect protocol gating and leave free_nav untouched" { checkProtocolGatingAndLegacy() }
+
+export pure func ergosphereEscapeVm(n: int) -> string =
+  if checkInitial4Ly()
+    && checkGrandTourSpline(1.0)
+    && checkGrandTourSpline(0.0)
+    && checkWireFullPrologueAndHandoff()
+    && checkEarlySkipIntroMidFlight()
+    && checkProtocolGatingAndLegacy()
+  then "ergosphere-escape-ok"
+  else "ergosphere-escape-FAIL"
+
+export pure func ergosphereEscapeProbe(n: int) -> string {
+  let h = serve(newSession(), hello21());
+  let g = serve(h.session, escapeNewGame());
+  let leg0 = match ergosphereReturnLegs() { x :: _ => x, [] => { id: "earth", name: "Earth", kind: "body", cruisePhi: 2.6, standoffKm: Some(50000.0), timing: None } };
+  let r1 = serve(g.session, tickLine(1, "0", bodyPlanJson(leg0)));
+  let r2 = serve(r1.session, tickLine(2, "0", "{\"k\":\"commit\",\"plan_id\":1}"));
+  let r3 = serve(r2.session, tickLine(3, "0.005", ""));
+  let r4 = serve(r3.session, tickLine(4, "0", "{\"k\":\"finish_escape_prologue\"}"));
+  join("\n", [g.reply, r1.reply, r2.reply, r3.reply, r4.reply])
+}

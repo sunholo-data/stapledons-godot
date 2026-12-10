@@ -1,0 +1,249 @@
+module stapledons/ai/sprite_sheet
+
+-- Wave 10 Slice 1 (W10-1): Gemini Nano Banana 3 (gemini-nano-banana-3) Image Service
+-- & Sprite-Sheet Fine-Tuning Pure Core.
+--
+-- Pure AILANG: zero effects, passes --strict-bytecode, bit-identical VM == interpreter.
+-- Builds generateContent request payloads for:
+--   POST https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent
+-- supporting:
+--   * generationConfig.responseModalities = ["IMAGE", "TEXT"]
+--   * generationConfig.imageConfig:
+--       background: "TRANSPARENT" | "OPAQUE" | "AUTO"
+--       imageSize:  "1K" | "2K" | "4K"
+--       aspectRatio: "1:1" | "2:3" | "3:2" | "4:3" | "16:9" (omitted for custom grid dimensions)
+--       task:       "DEFAULT" | "UPSCALE" | "SVG_LAYERING"
+--   * Multi-reference inlineData attachments (identity_png, style_png, pose_guide_png, existing_sheet_png)
+--   * Exact Stapledon palette anchors (#F2E3C7, #D9A340, #3B2959, #423555)
+--   * Remediation of captain-anim-v3 defects (brown outer halo, alpha < 255 core translucency, boot/head drift)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/json (Json, encode, js, jo, ja, kv)
+import std/string (concat, join, intToStr, trim)
+import ./key (member)
+import ./reply (Image, ImageReply, parseGeminiImage)
+
+export pure func nanoBananaModel() -> string = "gemini-nano-banana-3"
+export pure func geminiDefaultBase() -> string = "https://generativelanguage.googleapis.com"
+export pure func geminiImageEndpoint(base: string, model: string) -> string =
+  concat([base, "/v1beta/models/", model, ":generateContent"])
+
+-- Canonical Stapledon hand-painted gouache palette anchors.
+export pure func stapledonPalette() -> [string] = ["#F2E3C7", "#D9A340", "#3B2959", "#423555"]
+export pure func paletteSpecLine() -> string =
+  "Use the exact Stapledon palette anchors: parchment cream #F2E3C7, brass amber #D9A340, spire indigo #3B2959, and shadow slate #423555."
+
+export pure func validBackgrounds() -> [string] = ["TRANSPARENT", "OPAQUE", "AUTO"]
+export pure func validImageSizes() -> [string] = ["1K", "2K", "4K"]
+export pure func validAspectRatios() -> [string] = ["1:1", "2:3", "3:2", "4:3", "16:9"]
+export pure func validTasks() -> [string] = ["DEFAULT", "UPSCALE", "SVG_LAYERING"]
+export pure func validRefRoles() -> [string] = ["identity_png", "style_png", "pose_guide_png", "existing_sheet_png"]
+
+export type ImageConfig = {
+  background: string,
+  imageSize: string,
+  aspectRatio: Option[string],
+  task: string
+} deriving (Eq)
+
+export type RefImage = {
+  role: string,
+  mimeType: string,
+  dataB64: string
+} deriving (Eq)
+
+export type GridSpec = {
+  subject: string,
+  cols: int,
+  rows: int,
+  cellW: int,
+  cellH: int,
+  anchorX: int,
+  anchorY: int,
+  styleNotes: string,
+  refs: [RefImage],
+  imageSize: string
+} deriving (Eq)
+
+export type CellFineTuneSpec = {
+  subject: string,
+  cols: int,
+  rows: int,
+  col: int,
+  row: int,
+  bootX: int,
+  bootY: int,
+  headY: int,
+  fixNotes: string,
+  refs: [RefImage],
+  imageSize: string
+} deriving (Eq)
+
+-- Default imageConfig per ai/1 request kind:
+--   portrait / avatar -> native 4-channel RGBA TRANSPARENT cutout
+--   feed              -> OPAQUE 3:2 Earth news frame
+export pure func imageConfigForKind(kind: string) -> ImageConfig =
+  if kind == "feed" then { background: "OPAQUE", imageSize: "2K", aspectRatio: Some("3:2"), task: "DEFAULT" }
+  else if kind == "avatar" then { background: "TRANSPARENT", imageSize: "1K", aspectRatio: Some("1:1"), task: "DEFAULT" }
+  else if kind == "portrait" then { background: "TRANSPARENT", imageSize: "1K", aspectRatio: Some("2:3"), task: "DEFAULT" }
+  else { background: "AUTO", imageSize: "1K", aspectRatio: Some("1:1"), task: "DEFAULT" }
+
+export pure func validateImageConfig(cfg: ImageConfig) -> Option[string] =
+  if !member(cfg.background, validBackgrounds()) then Some(concat(["invalid background: ", cfg.background]))
+  else if !member(cfg.imageSize, validImageSizes()) then Some(concat(["invalid imageSize: ", cfg.imageSize]))
+  else if !member(cfg.task, validTasks()) then Some(concat(["invalid task: ", cfg.task]))
+  else match cfg.aspectRatio {
+    None => None,
+    Some(ar) => if member(ar, validAspectRatios()) then None else Some(concat(["invalid aspectRatio: ", ar]))
+  }
+
+pure func validateRefs(refs: [RefImage]) -> Option[string] =
+  match refs {
+    [] => None,
+    r :: rest =>
+      if !member(r.role, validRefRoles()) then Some(concat(["invalid ref role: ", r.role]))
+      else if r.mimeType != "image/png" && r.mimeType != "image/jpeg" && r.mimeType != "image/webp" then Some(concat(["invalid ref mimeType: ", r.mimeType]))
+      else if trim(r.dataB64) == "" then Some(concat(["empty base64 for ref: ", r.role]))
+      else validateRefs(rest)
+  }
+
+-- Deterministic attachment order: identity_png, style_png, pose_guide_png, existing_sheet_png.
+pure func refsWithRole(refs: [RefImage], role: string) -> [RefImage] =
+  match refs {
+    [] => [],
+    r :: rest => (if r.role == role then [r] else []) ++ refsWithRole(rest, role)
+  }
+
+pure func orderedRefs(refs: [RefImage]) -> [RefImage] =
+  refsWithRole(refs, "identity_png") ++
+  refsWithRole(refs, "style_png") ++
+  refsWithRole(refs, "pose_guide_png") ++
+  refsWithRole(refs, "existing_sheet_png")
+
+pure func refLabel(role: string) -> string =
+  if role == "identity_png" then "Reference attachment (identity_png): preserve exact character face, hair, clothing, and silhouette."
+  else if role == "style_png" then "Reference attachment (style_png): match hand-painted 1970s European ink-and-gouache treatment and palette."
+  else if role == "pose_guide_png" then "Reference attachment (pose_guide_png): lock head height, torso axis, and boot sole contact coordinates."
+  else "Reference attachment (existing_sheet_png): preserve grid geometry and every untouched cell pixel-for-pixel."
+
+pure func refParts(refs: [RefImage]) -> [Json] =
+  match refs {
+    [] => [],
+    r :: rest =>
+      [jo([kv("text", js(refLabel(r.role)))]),
+       jo([kv("inlineData", jo([kv("mimeType", js(r.mimeType)), kv("data", js(r.dataB64))]))])] ++
+      refParts(rest)
+  }
+
+pure func imageConfigJson(cfg: ImageConfig) -> Json {
+  let baseKvs = [kv("background", js(cfg.background)), kv("imageSize", js(cfg.imageSize))];
+  let withAr = match cfg.aspectRatio {
+    Some(ar) => baseKvs ++ [kv("aspectRatio", js(ar))],
+    None => baseKvs
+  };
+  jo(withAr ++ [kv("task", js(cfg.task))])
+}
+
+-- Pure generateContent JSON request builder for Gemini Nano Banana 3.
+export pure func buildNanoBananaRequest(prompt: string, cfg: ImageConfig, refs: [RefImage]) -> Result[string, string] =
+  if trim(prompt) == "" then Err("prompt must not be empty")
+  else match validateImageConfig(cfg) {
+    Some(e) => Err(e),
+    None => match validateRefs(refs) {
+      Some(e) => Err(e),
+      None => {
+        let parts = [jo([kv("text", js(trim(prompt)))])] ++ refParts(orderedRefs(refs));
+        let body = jo([
+          kv("contents", ja([jo([kv("role", js("user")), kv("parts", ja(parts))])])),
+          kv("generationConfig", jo([
+            kv("responseModalities", ja([js("IMAGE"), js("TEXT")])),
+            kv("imageConfig", imageConfigJson(cfg))
+          ]))
+        ]);
+        Ok(encode(body))
+      }
+    }
+  }
+
+-- Re-exported pure response parser for Gemini Nano Banana 3 generateContent JSON.
+export pure func parseNanoBananaResponse(body: string) -> Result[ImageReply, string] = parseGeminiImage(body)
+
+-- ------------------------------------------------------------ Sprite-Sheet Authoring Prompts
+
+pure func alphaDisciplineLine() -> string =
+  "Output genuine 4-channel RGBA PNG with exact alpha=0 outside the character silhouette, zero warm or brown outer halo bleed, clean outer margin clearance, and fully opaque alpha=255 interior paint (no semi-translucent body wash)."
+
+export pure func buildGridSheetPrompt(spec: GridSpec) -> string {
+  let gridDim = concat([intToStr(spec.cols), "x", intToStr(spec.rows)]);
+  let cellDim = concat([intToStr(spec.cellW), "x", intToStr(spec.cellH)]);
+  let sheetW = spec.cols * spec.cellW;
+  let sheetH = spec.rows * spec.cellH;
+  let anchor = concat(["(", intToStr(spec.anchorX), ", ", intToStr(spec.anchorY), ")"]);
+  join(" ", [
+    concat(["Author a clean ", gridDim, " character sprite sheet for ", trim(spec.subject), "."]),
+    concat(["Exact grid geometry: ", gridDim, " uniform cells of ", cellDim, " px (total ", intToStr(sheetW), "x", intToStr(sheetH), " px), with zero gridlines, zero borders, and zero text labels."]),
+    concat(["Baseline registration: plant every cell's boot soles squarely on foot anchor ", anchor, " inside its cell with consistent head height and scale across every frame."]),
+    paletteSpecLine(),
+    alphaDisciplineLine(),
+    if trim(spec.styleNotes) == "" then "Hand-drawn 1970s European science-fiction graphic-novel ink contours and opaque gouache washes." else trim(spec.styleNotes)
+  ])
+}
+
+-- Builds a Gemini Nano Banana 3 request for a full custom-dimension sprite sheet.
+-- Omits aspectRatio because custom grid dimensions are requested, and locks background=TRANSPARENT.
+export pure func buildGridSheetRequest(spec: GridSpec) -> Result[string, string] =
+  if trim(spec.subject) == "" then Err("grid spec subject must not be empty")
+  else if spec.cols < 1 || spec.cols > 12 || spec.rows < 1 || spec.rows > 12 then Err("grid cols/rows must be in 1..12")
+  else if spec.cellW < 32 || spec.cellH < 32 then Err("grid cell dimensions must be >= 32 px")
+  else if spec.anchorX < 0 || spec.anchorX >= spec.cellW || spec.anchorY < 0 || spec.anchorY >= spec.cellH then Err("anchor outside cell bounds")
+  else buildNanoBananaRequest(
+    buildGridSheetPrompt(spec),
+    { background: "TRANSPARENT", imageSize: spec.imageSize, aspectRatio: None, task: "DEFAULT" },
+    spec.refs
+  )
+
+-- Builds the multi-turn / reference-locked single-cell repair prompt.
+export pure func buildCellFineTunePrompt(spec: CellFineTuneSpec) -> string {
+  let cellCoord = concat(["(", intToStr(spec.col), ", ", intToStr(spec.row), ")"]);
+  let gridDim = concat([intToStr(spec.cols), "x", intToStr(spec.rows)]);
+  let bootCoord = concat(["(", intToStr(spec.bootX), ", ", intToStr(spec.bootY), ")"]);
+  join(" ", [
+    concat(["Single-cell repair on ", gridDim, " sprite sheet for ", trim(spec.subject), "."]),
+    concat(["Keep grid layout and all cells except cell ", cellCoord, " identical; align cell ", cellCoord, " to attached pose guide boot/head coordinates with zero outer halo and alpha=0 outside silhouette."]),
+    concat(["Target registration inside cell ", cellCoord, ": planted boot sole anchor at ", bootCoord, " and crown head line at y=", intToStr(spec.headY), "."]),
+    "Ensure core silhouette pixels reach alpha=255 full opacity with zero semi-translucency wash and zero halo bleed into the transparent border.",
+    paletteSpecLine(),
+    if trim(spec.fixNotes) == "" then "Match surrounding cells' ink weight and gouache brush grain seamlessly." else trim(spec.fixNotes)
+  ])
+}
+
+-- Builds a Gemini Nano Banana 3 request to repair one cell (col, row) while locking all other cells.
+export pure func buildCellFineTuneRequest(spec: CellFineTuneSpec) -> Result[string, string] =
+  if trim(spec.subject) == "" then Err("fine-tune subject must not be empty")
+  else if spec.cols < 1 || spec.cols > 12 || spec.rows < 1 || spec.rows > 12 then Err("grid cols/rows must be in 1..12")
+  else if spec.col < 0 || spec.col >= spec.cols || spec.row < 0 || spec.row >= spec.rows then Err("cell (col, row) out of grid bounds")
+  else buildNanoBananaRequest(
+    buildCellFineTunePrompt(spec),
+    { background: "TRANSPARENT", imageSize: spec.imageSize, aspectRatio: None, task: "DEFAULT" },
+    spec.refs
+  )
+
+-- Builds a layer-decomposition prompt requesting isolated ink-contour, flat-gouache, and rim-lighting passes.
+export pure func buildLayerDecomposePrompt(subject: string, styleNotes: string) -> string =
+  join(" ", [
+    concat(["Decompose ", trim(subject), " into three isolated transparent RGBA art passes for clean sprite compositing:"]),
+    "(1) ink-contour pass: crisp dark-sepia linework only on transparent alpha=0 ground, zero fill;",
+    "(2) flat-gouache pass: fully opaque alpha=255 flat local color shapes without linework or outer halo bleed;",
+    "(3) rim-lighting pass: warm directional brass-amber highlight and cool indigo shadow glaze only, zero background wash.",
+    paletteSpecLine(),
+    alphaDisciplineLine(),
+    if trim(styleNotes) == "" then "Keep identical registration anchors across all three passes so they stack pixel-for-pixel." else trim(styleNotes)
+  ])
+
+export pure func buildLayerDecomposeRequest(subject: string, styleNotes: string, refs: [RefImage], imageSize: string) -> Result[string, string] =
+  if trim(subject) == "" then Err("layer decompose subject must not be empty")
+  else buildNanoBananaRequest(
+    buildLayerDecomposePrompt(subject, styleNotes),
+    { background: "TRANSPARENT", imageSize: imageSize, aspectRatio: Some("2:3"), task: "SVG_LAYERING" },
+    refs
+  )

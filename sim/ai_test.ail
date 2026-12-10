@@ -502,9 +502,26 @@ pure func checkAiDirector() -> bool {
   ])
 }
 
+pure func checkAiEventAuthor() -> bool {
+  let w = play();
+  let evOpen = {open("text", "event_author", "chronicle") | emotions: Some(["neutral", "curious"]), context: [{ name: "category", value: CStr("commons_town") }, { name: "era", value: CStr("mid_crossing") }]};
+  let t = run(w, [IAiOpen(evOpen)]);
+  let recOk = acceptsIn(t.world, txt("1", "{neutral} Terrace Glass Fogged. {curious} Gardeners and Engineers disagree on vent priority."), "1", "1:text:Terrace Glass Fogged. Gardeners and Engineers disagree on vent priority.:2");
+  let recLong = closesIn(t.world, txt("1", repeat("e", 1401)), "1", "ai_length");
+  let recDigit = closesIn(t.world, txt("1", "{neutral} Deck 4 vent tripped."), "1", "ai_numeral");
+  allTrue([
+    effectiveMaxCharsFor("event_author") == 1400,
+    accepts(w, evOpen),
+    (match requests(t.events) { r :: [] => r.kind == "text" && r.purpose == "event_author" && r.constraints.maxChars == 1400 && r.constraints.noNumerals, _ => false }),
+    refusesWith(w, {open("portrait", "event_author", "chronicle") | emotion: Some("neutral")}, "ai_kind"),
+    refusesWith(w, open("avatar", "event_author", "chronicle"), "ai_kind"),
+    recOk, recLong, recDigit
+  ])
+}
+
 export pure func aiVm(n: int) -> string =
   if checkAiOpenRefusals() && checkAiRequestFields() && checkAiIds() && checkAiSeeds() && checkAiExpiry() && checkAiCancel() && checkAiNeverTouchesJourney() &&
-    checkAiRefusals() && checkAiOnce() && checkAiHash() && checkAiLines() && checkAiOpenPrecedence() && checkAiRecordWhileCommitted() && checkAiFeed() && checkAiDirector()
+    checkAiRefusals() && checkAiOnce() && checkAiHash() && checkAiLines() && checkAiOpenPrecedence() && checkAiRecordWhileCommitted() && checkAiFeed() && checkAiDirector() && checkAiEventAuthor()
   then join("\n", replies(newSession(), script()) ++ ["ai-ok"]) else "ai-BAD"
 
 test "AC3 ai_open refusals: ai_kind, diag_only, ai_bad_key, ai_stale, ai_too_many open nothing" { checkAiOpenRefusals() }
@@ -522,3 +539,4 @@ test "ai.lines keeps the last 64 accepted lines; ai_stale past them" { checkAiLi
 test "ai_open refusal order holds with a full queue; emotions deduplicated" { checkAiOpenPrecedence() }
 test "record accepted while committed, journey stays committed" { checkAiRecordWhileCommitted() }
 test "SD2 director purpose: text-only, 120-char cap, noNumerals, accepts legal snake_case candidate_id" { checkAiDirector() }
+test "W10-1 event_author purpose: text-only, 1400-char cap, noNumerals D-7 screening" { checkAiEventAuthor() }

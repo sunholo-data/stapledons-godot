@@ -1,0 +1,167 @@
+module stapledons/ai/sprite_sheet_test
+
+-- Wave 10 Slice 1 (W10-1): Pure unit tests and strict-bytecode VM == interpreter probe
+-- for ai/sprite_sheet.ail (Gemini Nano Banana 3 request builders, multi-ref ordering,
+-- grid authoring, single-cell fine-tuning, layer decomposition, and response decoding).
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (contains, concat, join, intToStr)
+import std/json (decode, get, getObject, getArray, getString)
+import ./sprite_sheet (
+  ImageConfig, RefImage, GridSpec, CellFineTuneSpec,
+  nanoBananaModel, geminiDefaultBase, geminiImageEndpoint, stapledonPalette,
+  imageConfigForKind, validateImageConfig,
+  buildNanoBananaRequest, parseNanoBananaResponse,
+  buildGridSheetPrompt, buildGridSheetRequest,
+  buildCellFineTunePrompt, buildCellFineTuneRequest,
+  buildLayerDecomposePrompt, buildLayerDecomposeRequest
+)
+
+pure func samplePng64() -> string =
+  "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAU0lEQVR42u3YQQkAAAgEQaMZzeiWEORgtsF8tya8AgAAAAAAAAAAAAAAAAB4APRRAAAAAAAAAAAAAAAAAAAAAABZAGcOAAAAAAAAAAAAAAAAILgFvGdRS4UpY/4AAAAASUVORK5CYII="
+
+pure func sampleRefs() -> [RefImage] = [
+  { role: "existing_sheet_png", mimeType: "image/png", dataB64: samplePng64() },
+  { role: "pose_guide_png", mimeType: "image/png", dataB64: samplePng64() },
+  { role: "style_png", mimeType: "image/png", dataB64: samplePng64() },
+  { role: "identity_png", mimeType: "image/png", dataB64: samplePng64() }
+]
+
+pure func checkEndpointAndKinds() -> bool {
+  let url = geminiImageEndpoint(geminiDefaultBase(), nanoBananaModel());
+  let avatarCfg = imageConfigForKind("avatar");
+  let portraitCfg = imageConfigForKind("portrait");
+  let feedCfg = imageConfigForKind("feed");
+  url == "https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent" &&
+  avatarCfg.background == "TRANSPARENT" && avatarCfg.aspectRatio == Some("1:1") &&
+  portraitCfg.background == "TRANSPARENT" && portraitCfg.aspectRatio == Some("2:3") &&
+  feedCfg.background == "OPAQUE" && feedCfg.aspectRatio == Some("3:2") &&
+  validateImageConfig(avatarCfg) == None &&
+  validateImageConfig({ background: "MAGENTA", imageSize: "1K", aspectRatio: None, task: "DEFAULT" }) != None &&
+  validateImageConfig({ background: "TRANSPARENT", imageSize: "8K", aspectRatio: None, task: "DEFAULT" }) != None &&
+  validateImageConfig({ background: "TRANSPARENT", imageSize: "2K", aspectRatio: Some("7:5"), task: "DEFAULT" }) != None &&
+  validateImageConfig({ background: "TRANSPARENT", imageSize: "2K", aspectRatio: None, task: "MAGIC" }) != None
+}
+
+pure func checkGridSheetBuilder() -> bool {
+  let spec: GridSpec = {
+    subject: "Captain calm walk cycle",
+    cols: 4,
+    rows: 2,
+    cellW: 192,
+    cellH: 288,
+    anchorX: 96,
+    anchorY: 272,
+    styleNotes: "",
+    refs: sampleRefs(),
+    imageSize: "2K"
+  };
+  let prompt = buildGridSheetPrompt(spec);
+  let reqOk = match buildGridSheetRequest(spec) {
+    Err(_) => false,
+    Ok(body) =>
+      contains(body, "\"responseModalities\":[\"IMAGE\",\"TEXT\"]") &&
+      contains(body, "\"background\":\"TRANSPARENT\"") &&
+      contains(body, "\"imageSize\":\"2K\"") &&
+      contains(body, "\"task\":\"DEFAULT\"") &&
+      -- Custom grid dimensions MUST omit aspectRatio
+      !contains(body, "\"aspectRatio\"") &&
+      -- Exact Stapledon palette hexes enforced
+      contains(body, "#F2E3C7") && contains(body, "#D9A340") &&
+      contains(body, "#3B2959") && contains(body, "#423555") &&
+      -- Multi-ref inlineData attachments present
+      contains(body, "\"inlineData\"") &&
+      contains(body, "identity_png") && contains(body, "style_png") &&
+      contains(body, "pose_guide_png") && contains(body, "existing_sheet_png") &&
+      -- Valid JSON round-trip
+      (match decode(body) { Ok(_) => true, Err(_) => false })
+  };
+  let badGrid = match buildGridSheetRequest({ spec | cols: 0 }) { Err(_) => true, Ok(_) => false };
+  let badAnchor = match buildGridSheetRequest({ spec | anchorY: 300 }) { Err(_) => true, Ok(_) => false };
+  contains(prompt, "4x2") && contains(prompt, "(96, 272)") && contains(prompt, "alpha=0") && contains(prompt, "alpha=255") &&
+  reqOk && badGrid && badAnchor
+}
+
+pure func checkCellFineTuneBuilder() -> bool {
+  let spec: CellFineTuneSpec = {
+    subject: "Captain calm walk profile",
+    cols: 4,
+    rows: 3,
+    col: 2,
+    row: 1,
+    bootX: 96,
+    bootY: 272,
+    headY: 42,
+    fixNotes: "Eliminate brown halo around coat hem and lock planted left boot.",
+    refs: sampleRefs(),
+    imageSize: "4K"
+  };
+  let prompt = buildCellFineTunePrompt(spec);
+  let reqOk = match buildCellFineTuneRequest(spec) {
+    Err(_) => false,
+    Ok(body) =>
+      contains(body, "Keep grid layout and all cells except cell (2, 1) identical") &&
+      contains(body, "align cell (2, 1) to attached pose guide boot/head coordinates with zero outer halo and alpha=0 outside silhouette") &&
+      contains(body, "\"background\":\"TRANSPARENT\"") &&
+      contains(body, "\"imageSize\":\"4K\"") &&
+      !contains(body, "\"aspectRatio\"") &&
+      contains(body, "#F2E3C7") && contains(body, "#3B2959")
+  };
+  let badCell = match buildCellFineTuneRequest({ spec | col: 4 }) { Err(_) => true, Ok(_) => false };
+  let badRow = match buildCellFineTuneRequest({ spec | row: -1 }) { Err(_) => true, Ok(_) => false };
+  contains(prompt, "(2, 1)") && contains(prompt, "(96, 272)") && contains(prompt, "y=42") &&
+  reqOk && badCell && badRow
+}
+
+pure func checkLayerDecompose() -> bool {
+  let p = buildLayerDecomposePrompt("Medic departure portrait", "");
+  let reqOk = match buildLayerDecomposeRequest("Medic departure portrait", "", sampleRefs(), "2K") {
+    Err(_) => false,
+    Ok(body) =>
+      contains(body, "\"task\":\"SVG_LAYERING\"") &&
+      contains(body, "\"background\":\"TRANSPARENT\"") &&
+      contains(body, "\"aspectRatio\":\"2:3\"") &&
+      contains(body, "ink-contour") &&
+      contains(body, "flat-gouache") &&
+      contains(body, "rim-lighting")
+  };
+  let badEmpty = match buildLayerDecomposeRequest("  ", "", [], "1K") { Err(_) => true, Ok(_) => false };
+  contains(p, "ink-contour") && contains(p, "flat-gouache") && contains(p, "rim-lighting") &&
+  reqOk && badEmpty
+}
+
+pure func checkResponseParsingAndErrors() -> bool {
+  let okJson = join("", [
+    "{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[",
+    "{\"text\":\"Cell (2, 1) repaired.\"},",
+    "{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"", samplePng64(), "\"}}]},\"finishReason\":\"STOP\"}],",
+    "\"usageMetadata\":{\"promptTokenCount\":90,\"candidatesTokenCount\":1200}}"
+  ]);
+  let okParsed = match parseNanoBananaResponse(okJson) {
+    Ok(r) => r.image.w == 64 && r.image.h == 64 && r.caption == "Cell (2, 1) repaired." && r.tokensIn == 90 && r.tokensOut == 1200,
+    Err(_) => false
+  };
+  let badRole = match buildNanoBananaRequest("test", imageConfigForKind("avatar"), [{ role: "unknown_ref", mimeType: "image/png", dataB64: samplePng64() }]) {
+    Err(_) => true, Ok(_) => false
+  };
+  let badResp = match parseNanoBananaResponse("{\"error\":{\"code\":403,\"message\":\"denied\"}}") {
+    Err(e) => e == "provider_error", Ok(_) => false
+  };
+  okParsed && badRole && badResp
+}
+
+export pure func spriteSheetChecks() -> bool =
+  checkEndpointAndKinds() &&
+  checkGridSheetBuilder() &&
+  checkCellFineTuneBuilder() &&
+  checkLayerDecompose() &&
+  checkResponseParsingAndErrors()
+
+export pure func spriteSheetVm(_n: int) -> string =
+  if spriteSheetChecks() then "sprite-sheet-ok" else "sprite-sheet-BAD"
+
+test "W10-1 Nano Banana 3 endpoint, palette, and imageConfig validation" { checkEndpointAndKinds() }
+test "W10-1 buildGridSheetRequest enforces grid geometry, Stapledon palette, TRANSPARENT alpha, omits aspectRatio" { checkGridSheetBuilder() }
+test "W10-1 buildCellFineTuneRequest locks sibling cells and boot/head coordinates" { checkCellFineTuneBuilder() }
+test "W10-1 buildLayerDecomposePrompt requests ink-contour, flat-gouache, and rim-lighting with SVG_LAYERING" { checkLayerDecompose() }
+test "W10-1 parseNanoBananaResponse decodes inlineData PNG + caption + usage metadata" { checkResponseParsingAndErrors() }

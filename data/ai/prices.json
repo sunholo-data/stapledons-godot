@@ -4,7 +4,7 @@
   "prices": {
     "gemini": {
       "gemini-2.5-flash": {"in_per_mtok": 0.30, "out_per_mtok": 2.50},
-      "gemini-2.5-flash-image": {"per_call": 0.039},
+      "gemini-nano-banana-3": {"per_call": 0.039},
       "gemini-2.5-flash-preview-tts": {"in_per_mtok": 0.50, "out_per_mtok": 10.00}
     },
     "openrouter": {

@@ -65,7 +65,7 @@ pure func checkArchivePrompt() -> bool {
   says({a | context: [{ name: "canon", value: CList(["archive.fig"]) }]}, "- archive.fig: Light at a figure on the instruments.")
 }
 
-export pure func promptChecks() -> bool = checkPromptGuardrails() && checkPromptContext() && checkPromptLore() && checkArchivePrompt() && checkDirectorPrompt()
+export pure func promptChecks() -> bool = checkPromptGuardrails() && checkPromptContext() && checkPromptLore() && checkArchivePrompt() && checkDirectorPrompt() && checkEventAuthorPrompt()
 
 test "AI.5 prompts carry the no-verdict guardrail, the palette, no_numerals and the cap" { checkPromptGuardrails() }
 test "AI.5 prompts name the speaker, the context and lore snippets by id" { checkPromptContext() }
@@ -143,3 +143,26 @@ pure func checkDirectorPrompt() -> bool {
   !says(d, "Speaker:")
 }
 test "SD2 director prompt: Meier/Johnson + Ludi drama rules, verbatim candidate_id, no numerals" { checkDirectorPrompt() }
+
+-- W10-1 live in-game event_author prompt: strictly in-world, zero digits, 1400-char cap,
+-- emotion markers, and guild-perspective trade-off framing.
+export pure func eventAuthorRq() -> Request = {promptRq("event_author", ["neutral", "curious"], true) |
+  key: { kind: "text", entityId: "chronicle", emotion: "-", ageStage: 0, variant: "-" },
+  constraints: { maxChars: 1400, noNumerals: true, emotions: ["neutral", "curious"] },
+  context: [
+    { name: "category", value: CStr("cosmic_transit") },
+    { name: "era", value: CStr("high_gamma_crossing") }
+  ],
+  cast: None}
+pure func checkEventAuthorPrompt() -> bool {
+  let e = eventAuthorRq();
+  says(e, "shipboard chronicle dispatch") &&
+  says(e, "Gardeners, Engineers, Linguists, Navigators") &&
+  says(e, "Write no digits at all") &&
+  says(e, "under 1400 characters") &&
+  says(e, "category: cosmic_transit") &&
+  says(e, "era: high_gamma_crossing") &&
+  noneSaid(e, ["game", "player", "simulation", "multiverse", "loop", "reset"]) &&
+  !says(e, "Speaker:")
+}
+test "W10-1 event_author prompt: in-world chronicle rules, 1400-char cap, zero digits, no spoilers" { checkEventAuthorPrompt() }

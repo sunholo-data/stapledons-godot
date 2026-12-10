@@ -43,6 +43,7 @@ pure func role(purpose: string) -> string =
   else if purpose == "probe" then "one short line that tests the voice of the speaker"
   else if purpose == "crew_reply" then "one short reply, spoken by a crew member to the captain"
   else if purpose == "director" then "a single legal candidate_id selection for the next shipboard beat"
+  else if purpose == "event_author" then "one shipboard chronicle dispatch for the voyage event library"
   else "one line of dialogue, spoken by the speaker to the player"
 
 pure func markerList(es: [string]) -> string = join(", ", map1(\e. concat(["{", e, "}"]), es))
@@ -157,12 +158,29 @@ export pure func directorRules(r: Request) -> [string] =
 pure func directorUser(r: Request) -> string =
   join("\n", ["Select one legal candidate_id from the following beat context:"] ++ ctxLines(r.context))
 
+-- W10-1 live in-game event_author (D-7 / D-21 / D-67 / D-68): authors one shipboard
+-- chronicle dispatch using emotion markers and zero digits so it passes sim/ai.ail
+-- and ai/reply.ail screening before mapping into voyage_event_library/1.
+export pure func eventAuthorRules(r: Request) -> [string] =
+  ["Write one vivid, strictly in-world shipboard chronicle dispatch for the interstellar vessel's Commons and bridge log.",
+   "Frame a genuine human or technical dilemma with two or three distinct guild perspectives (Gardeners, Engineers, Linguists, Navigators) and clear incommensurable trade-offs.",
+   "Reply with the text only: no preface, no quotation marks, no lists, no stage directions.",
+   concat(["Mark each beat with an emotion marker in curly braces before it, starting with one, e.g. {", firstOr(r.constraints.emotions, "neutral"), "} Condensation misted the bow glass before dawn."]),
+   concat(["Use only these markers: ", markerList(r.constraints.emotions), ". Never use square brackets."])] ++
+  (if r.constraints.noNumerals then ["Write no digits at all; spell quantities in plain words so every instrument reading stays on ship gauges."] else []) ++
+  [concat(["Keep the text, not counting markers, under ", intToStr(r.constraints.maxChars), " characters."]),
+   "Never judge the captain's choices, never step outside the ship, and keep every Spire observation strictly sensory without speculating on hidden origins."]
+
+pure func eventAuthorUser(r: Request) -> string =
+  join("\n", ["Author one shipboard dispatch for this voyage context:"] ++ ctxLines(r.context))
+
 export pure func buildPrompt(r: Request, lore: [Lore]) -> Result[Prompt, string] =
   match snippets(lore, canonIds(r.context)) {
     Err(e) => Err(e),
     Ok(sn) => if r.purpose == "archive" then Ok({ system: join("\n", archiveRules(r)), user: archiveUser(r, map1(figureless, sn)) })
       else if r.purpose == "crew_reply" then Ok({ system: join("\n", crewRules(r)), user: join("\n", [concat(["Speaker: ", crewSpeaker(r)])] ++ ctxLines(withoutName(r.context))) })
       else if r.purpose == "director" then Ok({ system: join("\n", directorRules(r)), user: directorUser(r) })
+      else if r.purpose == "event_author" then Ok({ system: join("\n", eventAuthorRules(r)), user: eventAuthorUser(r) })
       else Ok({ system: join("\n", rules(r)),
       user: join("\n", [concat(["Speaker: ", speaker(r)])] ++ ctxLines(r.context) ++ (if sn == [] then [] else ["Canon:"] ++ sn)) })
   }

@@ -1,5 +1,5 @@
 extends SceneTree
-## Compare the live 2.21 work section with the Crew console's calculation.
+## Compare the live 2.22 work section with the Crew console's calculation.
 
 const WORK_KEYS := [
 	"course", "course_word", "leg_correction_pct", "drive", "drive_word", "gr_heat_multiplier",
@@ -126,7 +126,7 @@ func _initialize() -> void:
 
 	var plain := SimBridge.new()
 	if open_game(plain, SimBridge.WORK_MINOR, ""):
-		check("2.21 game without crew omits work", plain.crew.is_empty() and not plain.world.has("work"))
+		check("2.22 game without crew omits work", plain.crew.is_empty() and not plain.world.has("work"))
 	plain.stop()
 
 	print("work-effects-mirror: %d passed, %d failures" % [passed, failures])

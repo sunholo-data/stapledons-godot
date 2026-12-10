@@ -29,14 +29,14 @@ strict-m5:         ## sim/data/{sol,acen}.ail checks (celestial_test dataVm): st
 	  echo "strict-m5 navigationVm: $$(tail -1 $(SCRATCH)/m5-nav-vm.txt), $$(wc -l < $(SCRATCH)/m5-nav-vm.txt | tr -d ' ') lines, digest $$(shasum -a 256 $(SCRATCH)/m5-nav-vm.txt | cut -c1-16) (strict VM = interpreter)"
 
 # Match the current hello to the manifest and verify the frozen wire pins.
-hello-pin:         ## protocol 2.21 hello matches sim/ailang.toml and earlier minors keep their frozen pins
+hello-pin:         ## protocol 2.22 hello matches sim/ailang.toml and earlier minors keep their frozen pins
 	@pin=$$(sed -n 's/^"sunholo\/relativity" = "\(.*\)"$$/\1/p' sim/ailang.toml); \
 	said=$$(sed -n 's/^export pure func relativityPin() -> string = "\(.*\)"$$/\1/p' sim/protocol.ail); \
 	nav=$$(sed -n 's/^export pure func relativityPinNav() -> string = "\(.*\)"$$/\1/p' sim/protocol.ail); \
 	test -n "$$pin" && test "$$pin" = "$$said" && test "$$nav" = "0.9.0" || \
 	  { echo "hello-pin FAILED: sim/ailang.toml pins relativity '$$pin', relativityPin() says '$$said', relativityPinNav() '$$nav' (must stay 0.9.0)"; exit 1; }; \
 	wire=$$($(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry helloPinVm --args-json 0 sim/protocol_test.ail) && \
-	  test "$$wire" = "hello-pin-ok" && echo "hello-pin: minors 21 and 99 negotiate the manifest pin $$said; minor 20 keeps 0.14.1 and minors 4-5 keep $$nav" || \
+	  test "$$wire" = "hello-pin-ok" && echo "hello-pin: minors 21, 22 and 99 negotiate (22 is the newest) the manifest pin $$said; minor 20 keeps 0.14.1 and minors 4-5 keep $$nav" || \
 	  { echo "hello-pin FAILED: wire probe returned '$$wire'"; exit 1; }
 
 # M5.1b (AC4 system half): the protocol 2.3 tail of tests/fixtures/v2_session.ndjson.

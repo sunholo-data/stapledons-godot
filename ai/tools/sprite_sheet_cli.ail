@@ -1,0 +1,173 @@
+module stapledons/ai/tools/sprite_sheet_cli
+
+-- Wave 10 Slice 1 (W10-1): Gemini Nano Banana 3 Sprite-Sheet Authoring & Single-Cell Fine-Tuning CLI.
+--
+-- Offline-first by design:
+--   * `check` (--caps IO,FS): validates grid/cell/layer request builders and decodes the
+--     committed Nano Banana 3 fixture (ai/fixtures/responses/gemini_image.json) with zero network.
+--   * `runTool` (--caps IO,FS,Env,Net): builds grid, finetune, or decompose payloads with
+--     multi-reference PNG attachments (identity_png, style_png, pose_guide_png, existing_sheet_png).
+--     When `fixture_response` is supplied, decodes the fixture offline; otherwise calls
+--     gemini-nano-banana-3:generateContent ONLY when AI_LIVE=1 and GOOGLE_API_KEY is non-empty.
+import std/io (println, exit)
+import std/fs (readFileResult, readFileBase64, writeFile, writeFileBytes)
+import std/env (getEnvOr)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, join, intToStr, trim)
+import std/crypto (sha256Bytes)
+import std/bytes as B
+import stapledons/ai/sprite_sheet (
+  ImageConfig, RefImage, GridSpec, CellFineTuneSpec,
+  nanoBananaModel, geminiDefaultBase, geminiImageEndpoint,
+  buildGridSheetRequest, buildCellFineTuneRequest, buildLayerDecomposeRequest,
+  parseNanoBananaResponse
+)
+import stapledons/ai/adapters (geminiImageNetAt)
+
+export type CheckArgs = { fixture: string }
+
+export type ToolArgs = {
+  mode: string,
+  subject: string,
+  cols: int,
+  rows: int,
+  cell_w: int,
+  cell_h: int,
+  anchor_x: int,
+  anchor_y: int,
+  col: int,
+  row: int,
+  head_y: int,
+  image_size: string,
+  style_notes: string,
+  identity_png: string,
+  style_png: string,
+  pose_guide_png: string,
+  existing_sheet_png: string,
+  fixture_response: string,
+  out_request_json: string,
+  out_png: string,
+  base: string
+}
+
+@allow_empty_ok("an omitted reference PNG path legitimately yields zero attachments")
+func loadRefIfPresent(role: string, path: string) -> Result[[RefImage], string] ! {FS} =
+  if trim(path) == "" then Ok([])
+  else match readFileBase64(path) {
+    Ok(b64) => Ok([{ role: role, mimeType: "image/png", dataB64: trim(b64) }]),
+    Err(_) => Err(concat(["cannot read reference PNG (", role, "): ", path]))
+  }
+
+func loadAllRefs(a: ToolArgs) -> Result[[RefImage], string] ! {FS} =
+  match loadRefIfPresent("identity_png", a.identity_png) {
+    Err(e) => Err(e),
+    Ok(r1) => match loadRefIfPresent("style_png", a.style_png) {
+      Err(e) => Err(e),
+      Ok(r2) => match loadRefIfPresent("pose_guide_png", a.pose_guide_png) {
+        Err(e) => Err(e),
+        Ok(r3) => match loadRefIfPresent("existing_sheet_png", a.existing_sheet_png) {
+          Err(e) => Err(e),
+          Ok(r4) => Ok(r1 ++ r2 ++ r3 ++ r4)
+        }
+      }
+    }
+  }
+
+pure func buildPayloadFor(a: ToolArgs, refs: [RefImage]) -> Result[{ body: string, cfg: ImageConfig, prompt: string }, string] {
+  let sz = if trim(a.image_size) == "" then "2K" else trim(a.image_size);
+  if a.mode == "grid" then
+    let spec: GridSpec = {
+      subject: a.subject, cols: a.cols, rows: a.rows,
+      cellW: a.cell_w, cellH: a.cell_h, anchorX: a.anchor_x, anchorY: a.anchor_y,
+      styleNotes: a.style_notes, refs: refs, imageSize: sz
+    };
+    match buildGridSheetRequest(spec) {
+      Ok(body) => Ok({ body: body, cfg: { background: "TRANSPARENT", imageSize: sz, aspectRatio: None, task: "DEFAULT" }, prompt: a.subject }),
+      Err(e) => Err(e)
+    }
+  else if a.mode == "finetune" then
+    let spec: CellFineTuneSpec = {
+      subject: a.subject, cols: a.cols, rows: a.rows,
+      col: a.col, row: a.row, bootX: a.anchor_x, bootY: a.anchor_y, headY: a.head_y,
+      fixNotes: a.style_notes, refs: refs, imageSize: sz
+    };
+    match buildCellFineTuneRequest(spec) {
+      Ok(body) => Ok({ body: body, cfg: { background: "TRANSPARENT", imageSize: sz, aspectRatio: None, task: "DEFAULT" }, prompt: a.subject }),
+      Err(e) => Err(e)
+    }
+  else if a.mode == "decompose" then
+    match buildLayerDecomposeRequest(a.subject, a.style_notes, refs, sz) {
+      Ok(body) => Ok({ body: body, cfg: { background: "TRANSPARENT", imageSize: sz, aspectRatio: Some("2:3"), task: "SVG_LAYERING" }, prompt: a.subject }),
+      Err(e) => Err(e)
+    }
+  else Err(concat(["unknown mode (expected grid, finetune, or decompose): ", a.mode]))
+}
+
+-- Offline fixture check entry (used by `make sprite-sheet-test` with --caps IO,FS only).
+export func check(args: CheckArgs) -> () ! {IO, FS} {
+  let fixPath = if trim(args.fixture) == "" then "ai/fixtures/responses/gemini_image.json" else trim(args.fixture);
+  match readFileResult(fixPath) {
+    Err(_) => { println(concat(["sprite-sheet-cli: FAIL cannot read fixture ", fixPath])); exit(1) },
+    Ok(raw) => match parseNanoBananaResponse(raw) {
+      Err(e) => { println(concat(["sprite-sheet-cli: FAIL parseNanoBananaResponse: ", e])); exit(1) },
+      Ok(rep) => {
+        let gridOk = match buildGridSheetRequest({
+          subject: "Captain calm walk cycle", cols: 4, rows: 2, cellW: 192, cellH: 288,
+          anchorX: 96, anchorY: 272, styleNotes: "", refs: [], imageSize: "2K"
+        }) { Ok(_) => true, Err(_) => false };
+        let cellOk = match buildCellFineTuneRequest({
+          subject: "Captain calm walk profile", cols: 4, rows: 2, col: 1, row: 0,
+          bootX: 96, bootY: 272, headY: 40, fixNotes: "", refs: [], imageSize: "2K"
+        }) { Ok(_) => true, Err(_) => false };
+        let layerOk = match buildLayerDecomposeRequest("Medic departure portrait", "", [], "2K") { Ok(_) => true, Err(_) => false };
+        if rep.image.w == 64 && rep.image.h == 64 && gridOk && cellOk && layerOk then
+          println(concat(["sprite-sheet-cli: ok (model=", nanoBananaModel(), ", fixture=", intToStr(rep.image.w), "x", intToStr(rep.image.h), ", sha256=", sha256Bytes(rep.image.data), ")"]))
+        else {
+          println("sprite-sheet-cli: FAIL fixture or payload check failed");
+          exit(1)
+        }
+      }
+    }
+  }
+}
+
+-- Full tool entry: offline dry-run/fixture mode OR live Gemini Nano Banana 3 when AI_LIVE=1 + GOOGLE_API_KEY.
+export func runTool(args: ToolArgs) -> () ! {IO, FS, Env, Net} {
+  match loadAllRefs(args) {
+    Err(e) => { println(concat(["sprite-sheet-cli: FAIL ", e])); exit(1) },
+    Ok(refs) => match buildPayloadFor(args, refs) {
+      Err(e) => { println(concat(["sprite-sheet-cli: FAIL ", e])); exit(1) },
+      Ok(built) => {
+        if trim(args.out_request_json) != "" then writeFile(args.out_request_json, built.body) else ();
+        if trim(args.fixture_response) != "" then
+          match readFileResult(args.fixture_response) {
+            Err(_) => { println(concat(["sprite-sheet-cli: FAIL cannot read fixture ", args.fixture_response])); exit(1) },
+            Ok(raw) => match parseNanoBananaResponse(raw) {
+              Err(e) => { println(concat(["sprite-sheet-cli: FAIL fixture decode ", e])); exit(1) },
+              Ok(rep) => {
+                if trim(args.out_png) != "" then writeFileBytes(args.out_png, rep.image.data) else ();
+                println(concat(["sprite-sheet-cli: ok offline mode=", args.mode, " ", intToStr(rep.image.w), "x", intToStr(rep.image.h), " bytes=", intToStr(B.length(rep.image.data))]))
+              }
+            }
+          }
+        else {
+          let aiLive = getEnvOr("AI_LIVE", "") == "1";
+          let key = trim(getEnvOr("GOOGLE_API_KEY", ""));
+          if !aiLive || key == "" then
+            println(concat(["sprite-sheet-cli: dry-run mode=", args.mode, " endpoint=", geminiImageEndpoint(geminiDefaultBase(), nanoBananaModel()), " (set AI_LIVE=1 and GOOGLE_API_KEY to invoke live)"]))
+          else {
+            let base = if trim(args.base) == "" then geminiDefaultBase() else trim(args.base);
+            match geminiImageNetAt(base, nanoBananaModel(), key, built.prompt, built.cfg, refs) {
+              Err(e) => { println(concat(["sprite-sheet-cli: FAIL live error ", e])); exit(1) },
+              Ok(rep) => {
+                if trim(args.out_png) != "" then writeFileBytes(args.out_png, rep.image.data) else ();
+                println(concat(["sprite-sheet-cli: ok live mode=", args.mode, " ", intToStr(rep.image.w), "x", intToStr(rep.image.h), " sha256=", sha256Bytes(rep.image.data)]))
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

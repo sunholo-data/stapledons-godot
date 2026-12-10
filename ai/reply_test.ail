@@ -10,7 +10,7 @@ import std/result (Result, Ok, Err)
 import std/string (contains, join)
 import std/bytes as B
 import ./wire (Constraints)
-import ./reply (Reply, Billed, screen, outOfWorld, textOf, stepReply, openRouterBody, openRouterModel, parseOpenRouter, parseImage, pngSize, ttsBody, parseTts, billedOpenRouter, billedTts)
+import ./reply (Reply, Billed, screen, outOfWorld, textOf, stepReply, openRouterBody, openRouterModel, parseOpenRouter, parseImage, parseGeminiImage, pngSize, ttsBody, parseTts, billedOpenRouter, billedTts)
 
 pure func consOf(es: [string], n: int) -> Constraints = { maxChars: n, noNumerals: true, emotions: es }
 pure func pal() -> Constraints = consOf(["neutral", "loving", "grieving"], 280)
@@ -52,10 +52,16 @@ pure func imgErr(r: Result[a, string]) -> bool = match r { Ok(_) => false, Err(e
 pure func ttsErr(r: Result[a, string], want: string) -> bool = match r { Ok(_) => false, Err(e) => e == want }
 pure func png64() -> string = "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAU0lEQVR42u3YQQkAAAgEQaMZzeiWEORgtsF8tya8AgAAAAAAAAAAAAAAAAB4APRRAAAAAAAAAAAAAAAAAAAAAABZAGcOAAAAAAAAAAAAAAAAILgFvGdRS4UpY/4AAAAASUVORK5CYII="
 pure func png1() -> string = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
--- Images: the --ai-stub 1x1 PNG and the 64x64 placeholder decode; anything else is bad_output.
+-- Images: the --ai-stub 1x1 PNG, the 64x64 placeholder, and Gemini Nano Banana 3 generateContent responses decode; anything else is bad_output.
+pure func nanoResp(data: string, fin: string) -> string =
+  join("", ["{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"clean cutout\"},{\"inlineData\":{\"mimeType\":\"image/png\",\"data\":\"", data, "\"}}]},\"finishReason\":\"", fin, "\"}],\"usageMetadata\":{\"promptTokenCount\":42,\"candidatesTokenCount\":512}}"])
 pure func checkReplyImage() -> bool =
   (match parseImage(join("", ["{\"base64\":\"", png1(), "\",\"mime_type\":\"image/png\"}"])) { Ok(i) => i.w == 1 && i.h == 1 && B.length(i.data) == 70, Err(_) => false }) &&
   (match parseImage(join("", ["{\"base64\":\"", png64(), "\",\"mime_type\":\"image/png\"}"])) { Ok(i) => i.w == 64 && i.h == 64, Err(_) => false }) &&
+  (match parseImage(nanoResp(png64(), "STOP")) { Ok(i) => i.w == 64 && i.h == 64, Err(_) => false }) &&
+  (match parseGeminiImage(nanoResp(png64(), "STOP")) { Ok(r) => r.image.w == 64 && r.image.h == 64 && r.caption == "clean cutout" && r.tokensIn == 42 && r.tokensOut == 512, Err(_) => false }) &&
+  imgErr(parseGeminiImage(nanoResp(png64(), "SAFETY"))) &&
+  ttsErr(parseGeminiImage("{\"error\":{\"code\":429}}"), "provider_error") &&
   imgErr(parseImage("{\"base64\":\"aGVsbG8=\",\"mime_type\":\"image/png\"}")) &&
   imgErr(parseImage(join("", ["{\"base64\":\"", png1(), "\",\"mime_type\":\"image/jpeg\"}"]))) && imgErr(parseImage("{\"kind\":\"Wait\"}"))
 

@@ -11,7 +11,7 @@ module stapledons/ai/adapters
 -- provider per process (`--ai`); a per-call step() model of another provider
 -- is refused (cmd/ailang/ai_handlers.go makeModelResolver), and
 -- callImageBase64 always uses the bound model. So the live service binds
--- std/ai to Gemini (`--ai gemini-2.5-flash-image`: images, and Gemini text
+-- std/ai to Gemini (`--ai gemini-nano-banana-3`: images, and Gemini text
 -- per call), and reaches what std/ai cannot serve from that process over
 -- std/net: OpenRouter chat completions (Authorization: Bearer) and Gemini
 -- TTS (x-goog-api-key; no speech in std/ai, ailang#1495). Allowlist:
@@ -24,7 +24,8 @@ import std/net (httpRequest)
 import ./wire (Seg)
 import ./spend (Units)
 import ./provider (Job, Style, styleFor, textCap, ttsCap, textCallCap, ttsCallCap)
-import ./reply (Reply, Image, Billed, textOf, stepReply, openRouterBody, parseOpenRouter, parseImage, ttsBody, parseTts, billedOpenRouter, billedTts)
+import ./reply (Reply, Image, ImageReply, Billed, textOf, stepReply, openRouterBody, parseOpenRouter, parseImage, parseGeminiImage, ttsBody, parseTts, billedOpenRouter, billedTts)
+import ./sprite_sheet (ImageConfig, RefImage, geminiImageEndpoint, imageConfigForKind, buildNanoBananaRequest)
 import ./voice (Clip, assemble)
 
 export type Attempt = { outcome: Result[string, string], units: Units, tries: int }
@@ -77,6 +78,28 @@ export func openRouterText(j: Job, key: string) -> Attempt ! {Net} = openRouterT
 -- returns a string, not a Result: a provider failure stops the process
 -- (AI.6 supervision restarts it).
 export func geminiImage(j: Job) -> Result[Image, string] ! {AI @limit=1} = parseImage(callImageBase64(j.prompt.user, "{\"aspect_ratio\":\"1:1\"}"))
+
+-- Gemini Nano Banana 3 over std/net (generateContent with x-goog-api-key):
+-- supports imageConfig (TRANSPARENT/OPAQUE/AUTO, imageSize, aspectRatio, task)
+-- and multi-reference inlineData attachments. `base` is a parameter for loopback/stub testing.
+export pure func geminiImageBodyForJob(j: Job, refs: [RefImage]) -> Result[string, string] =
+  buildNanoBananaRequest(j.prompt.user, imageConfigForKind(j.r.kind), refs)
+
+export func geminiImageNetAt(base: string, model: string, key: string, prompt: string, cfg: ImageConfig, refs: [RefImage]) -> Result[ImageReply, string] ! {Net} =
+  match buildNanoBananaRequest(prompt, cfg, refs) {
+    Err(_) => Err("bad_request"),
+    Ok(body) => match httpRequest("POST", geminiImageEndpoint(base, model),
+        [{ name: "x-goog-api-key", value: key }, { name: "Content-Type", value: "application/json" }], body) {
+      Err(_) => Err("provider_error"),
+      Ok(resp) => parseGeminiImage(resp.body)
+    }
+  }
+
+export func geminiImageNet(j: Job, key: string, refs: [RefImage]) -> Result[Image, string] ! {Net} =
+  match geminiImageNetAt(geminiBase(), j.hop.model, key, j.prompt.user, imageConfigForKind(j.r.kind), refs) {
+    Ok(r) => Ok(r.image),
+    Err(code) => Err(code)
+  }
 
 -- TTS: one generateContent call per segment (D-20 OQ7), each with the
 -- emotion's style line and a token cap; complete speech only.

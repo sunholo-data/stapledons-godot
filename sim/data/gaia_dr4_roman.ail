@@ -1,0 +1,538 @@
+module stapledons/sim/data/gaia_dr4_roman
+
+-- Wave-10 Slice 2 (W10-Scope, D-153 (3)): December 2026 Star Charts & Space Telescopes.
+-- Pure --strict-bytecode AILANG catalogue and SI detection physics for:
+--   1. ESA Gaia Data Release 4 (DR4 — Dec 2, 2026, 66-month baseline, 2.8B sources):
+--      Dormant non-accreting stellar-mass black-hole binaries (< 3,000 ly) and
+--      high-precision astrometric exoplanet wobble hosts.
+--   2. NASA Nancy Grace Roman Space Telescope (Commissioning Mosaics — Dec 7, 2026):
+--      2.4 m L2 observatory with Wide-Field Instrument (WFI, 300 MP near-IR 0.8-2.0 um,
+--      0.11"/px, A_H/A_V = 0.178 dust piercing) and Coronagraph Instrument (CGI, 10^-9
+--      glare suppression, IWA ~ 3 lambda/D, enhanced by ship nuller blueprints).
+--
+-- Pure AILANG: passes --strict-bytecode, bit-identical VM == interpreter.
+
+import std/math (sqrt, pow)
+import std/list (map)
+import std/json (Json, jo, kv, ja, js, jnum, jint, jb, encode)
+import pkg/sunholo/observe/constants (pi, lightYearM, parsecM, auM)
+
+-- --------------------------------------------------------------------------- SI Constants
+
+pure func julianYearS() -> float = 31557600.0
+pure func gmSunM3S2() -> float = 132712440018000000000.0
+pure func jupiterMassInMsun() -> float = 0.000954588
+pure func radToMas() -> float = 206264806.24709636
+pure func romanAhOverAv() -> float = 0.178
+pure func euclidVisOverAv() -> float = 0.90
+
+-- --------------------------------------------------------------------------- SI Detection Maths
+
+export pure func totalBinaryMassMsun(periodYr: float, semiMajorAu: float) -> float =
+  if periodYr <= 0.0 || semiMajorAu <= 0.0 then 0.0
+  else {
+    let aM = semiMajorAu * auM();
+    let pS = periodYr * julianYearS();
+    let p = pi();
+    (4.0 * p * p * aM * aM * aM) / (gmSunM3S2() * pS * pS)
+  }
+
+export pure func darkCompanionMassMsun(periodYr: float, semiMajorAu: float, mStarMsun: float) -> float =
+  if periodYr <= 0.0 || semiMajorAu <= 0.0 || mStarMsun < 0.0 then 0.0
+  else {
+    let diff = totalBinaryMassMsun(periodYr, semiMajorAu) - mStarMsun;
+    if diff > 0.0 then diff else 0.0
+  }
+
+-- Binary mass function f(M) = M_dark^3 / (M_star + M_dark)^2 in solar masses,
+-- derived from SI Kepler's Third Law. Values above ~3.0 M_sun rule out neutron
+-- stars and white dwarfs, confirming a dormant stellar-mass black hole.
+export pure func binaryMassFunctionMsun(periodYr: float, semiMajorAu: float, mStarMsun: float) -> float =
+  if periodYr <= 0.0 || semiMajorAu <= 0.0 || mStarMsun <= 0.0 then 0.0
+  else {
+    let mTot = totalBinaryMassMsun(periodYr, semiMajorAu);
+    let mDark = mTot - mStarMsun;
+    if mTot <= 0.0 || mDark <= 0.0 then 0.0
+    else (mDark * mDark * mDark) / (mTot * mTot)
+  }
+
+-- Keplerian semi-major axis in AU from period (yr) and total system mass (M_sun) via SI constants.
+export pure func keplerSemiMajorAu(periodYr: float, totalMassMsun: float) -> float =
+  if periodYr <= 0.0 || totalMassMsun <= 0.0 then 0.0
+  else {
+    let pS = periodYr * julianYearS();
+    let p = pi();
+    let a3M3 = (gmSunM3S2() * totalMassMsun * pS * pS) / (4.0 * p * p);
+    pow(a3M3, 1.0 / 3.0) / auM()
+  }
+
+-- Astrometric reflex wobble semi-major axis (milli-arcseconds) of the luminous
+-- star around the system barycenter.
+export pure func astrometricWobbleMas(mCompanionMsun: float, mStarMsun: float, aAu: float, distanceLy: float) -> float =
+  if mCompanionMsun <= 0.0 || mStarMsun <= 0.0 || aAu <= 0.0 || distanceLy <= 0.0 then 0.0
+  else {
+    let aStarAu = aAu * (mCompanionMsun / (mStarMsun + mCompanionMsun));
+    let distPc = (distanceLy * lightYearM()) / parsecM();
+    1000.0 * (aStarAu / distPc)
+  }
+
+-- Gaia DR4 66-month astrometric noise floor (mas) as a function of companion V magnitude.
+-- Bright stars hit the ~15 micro-arcsecond systematic floor; fainter stars scale by photon noise.
+export pure func gaiaDr4AstrometricFloorMas(vMag: float) -> float =
+  if vMag <= 13.0 then 0.015
+  else 0.015 * pow(10.0, 0.2 * (vMag - 13.0))
+
+export pure func gaiaDr4AstrometricSnr(wobbleMas: float, vMag: float) -> float =
+  if wobbleMas <= 0.0 then 0.0
+  else wobbleMas / gaiaDr4AstrometricFloorMas(vMag)
+
+-- Roman WFI near-IR (H-band, 1.65 um) dust transmission fraction T_H(A_V),
+-- using A_H / A_V = 0.178. Demonstrates why Roman WFI pierces Galactic-plane
+-- dust lanes where Euclid optical VIS is extinguished.
+export pure func romanNirDustTransmission(avMag: float) -> float = {
+  let av = if avMag < 0.0 then 0.0 else avMag;
+  pow(10.0, -0.4 * romanAhOverAv() * av)
+}
+
+-- Euclid VIS optical dust transmission fraction T_VIS(A_V) for direct comparison.
+export pure func euclidVisDustTransmission(avMag: float) -> float = {
+  let av = if avMag < 0.0 then 0.0 else avMag;
+  pow(10.0, -0.4 * euclidVisOverAv() * av)
+}
+
+-- Roman CGI inner working angle (mas): IWA ~ 3 * lambda / D for D = 2.4 m,
+-- tightened to 2.25 * lambda / D when the ship's adaptive nuller blueprint is active.
+export pure func romanCoronagraphIwaMas(lambdaUm: float, diameterM: float, hasNullerBlueprint: bool) -> float =
+  if lambdaUm <= 0.0 || diameterM <= 0.0 then 0.0
+  else {
+    let lambdaM = lambdaUm * 0.000001;
+    let diffMas = (lambdaM / diameterM) * radToMas();
+    let mult = if hasNullerBlueprint then 2.25 else 3.0;
+    mult * diffMas
+  }
+
+-- Roman CGI coronagraphic contrast SNR at angular separation angSepMas (mas),
+-- wavelength lambdaUm (um), aperture diameterM (m), planet-to-star flux ratio,
+-- and optional ship adaptive nuller blueprint (`bp_coronagraph_nuller`).
+export pure func romanCoronagraphContrastSnr(
+  angSepMas: float,
+  lambdaUm: float,
+  diameterM: float,
+  planetStarFluxRatio: float,
+  hasNullerBlueprint: bool
+) -> float =
+  if angSepMas <= 0.0 || lambdaUm <= 0.0 || diameterM <= 0.0 || planetStarFluxRatio <= 0.0 then 0.0
+  else {
+    let iwaMas = romanCoronagraphIwaMas(lambdaUm, diameterM, hasNullerBlueprint);
+    if angSepMas < iwaMas then 0.0
+    else {
+      let ramp = (angSepMas - 0.85 * iwaMas) / (0.65 * iwaMas);
+      let throughput = if ramp > 1.0 then 1.0 else if ramp < 0.2 then 0.2 else ramp;
+      let contrastFloor = if hasNullerBlueprint then 0.0000000003 else 0.000000001;
+      let apertureGain = diameterM / 2.4;
+      (planetStarFluxRatio / contrastFloor) * throughput * apertureGain
+    }
+  }
+
+-- --------------------------------------------------------------------------- Data Types
+
+export type DormantBhBinary = {
+  id: string,
+  name: string,
+  xLy: float,
+  yLy: float,
+  zLy: float,
+  distanceLy: float,
+  companionType: string,
+  companionTeffK: float,
+  companionVMag: float,
+  companionMassMsun: float,
+  darkMassMsun: float,
+  kerrSpin: float,
+  periodYr: float,
+  semiMajorAu: float,
+  wobbleMas: float,
+  snr66Mo: float,
+  avMag: float,
+  summary: string
+} deriving (Eq)
+
+export type AstrometricHost = {
+  id: string,
+  name: string,
+  xLy: float,
+  yLy: float,
+  zLy: float,
+  distanceLy: float,
+  spectralType: string,
+  teffK: float,
+  vMag: float,
+  starMassMsun: float,
+  planetMassMjup: float,
+  periodYr: float,
+  semiMajorAu: float,
+  wobbleMas: float,
+  snr66Mo: float,
+  avMag: float,
+  angSepMas: float,
+  fluxRatio: float,
+  biosignatureCandidate: bool,
+  summary: string
+} deriving (Eq)
+
+pure func mkDormantBh(
+  id: string,
+  name: string,
+  xLy: float,
+  yLy: float,
+  zLy: float,
+  companionType: string,
+  companionTeffK: float,
+  companionVMag: float,
+  companionMassMsun: float,
+  darkMassMsun: float,
+  kerrSpin: float,
+  periodYr: float,
+  avMag: float,
+  summary: string
+) -> DormantBhBinary = {
+  let distLy = sqrt(xLy * xLy + yLy * yLy + zLy * zLy);
+  let aAu = keplerSemiMajorAu(periodYr, companionMassMsun + darkMassMsun);
+  let wobble = astrometricWobbleMas(darkMassMsun, companionMassMsun, aAu, distLy);
+  let snr = gaiaDr4AstrometricSnr(wobble, companionVMag);
+  {
+    id: id,
+    name: name,
+    xLy: xLy,
+    yLy: yLy,
+    zLy: zLy,
+    distanceLy: distLy,
+    companionType: companionType,
+    companionTeffK: companionTeffK,
+    companionVMag: companionVMag,
+    companionMassMsun: companionMassMsun,
+    darkMassMsun: darkMassMsun,
+    kerrSpin: kerrSpin,
+    periodYr: periodYr,
+    semiMajorAu: aAu,
+    wobbleMas: wobble,
+    snr66Mo: snr,
+    avMag: avMag,
+    summary: summary
+  }
+}
+
+pure func mkAstrometricHost(
+  id: string,
+  name: string,
+  xLy: float,
+  yLy: float,
+  zLy: float,
+  spectralType: string,
+  teffK: float,
+  vMag: float,
+  starMassMsun: float,
+  planetMassMjup: float,
+  periodYr: float,
+  avMag: float,
+  fluxRatio: float,
+  biosignatureCandidate: bool,
+  summary: string
+) -> AstrometricHost = {
+  let distLy = sqrt(xLy * xLy + yLy * yLy + zLy * zLy);
+  let mPlanetMsun = planetMassMjup * jupiterMassInMsun();
+  let aAu = keplerSemiMajorAu(periodYr, starMassMsun + mPlanetMsun);
+  let wobble = astrometricWobbleMas(mPlanetMsun, starMassMsun, aAu, distLy);
+  let snr = gaiaDr4AstrometricSnr(wobble, vMag);
+  let distPc = (distLy * lightYearM()) / parsecM();
+  let angSepMas = 1000.0 * (aAu / distPc);
+  {
+    id: id,
+    name: name,
+    xLy: xLy,
+    yLy: yLy,
+    zLy: zLy,
+    distanceLy: distLy,
+    spectralType: spectralType,
+    teffK: teffK,
+    vMag: vMag,
+    starMassMsun: starMassMsun,
+    planetMassMjup: planetMassMjup,
+    periodYr: periodYr,
+    semiMajorAu: aAu,
+    wobbleMas: wobble,
+    snr66Mo: snr,
+    avMag: avMag,
+    angSepMas: angSepMas,
+    fluxRatio: fluxRatio,
+    biosignatureCandidate: biosignatureCandidate,
+    summary: summary
+  }
+}
+
+-- --------------------------------------------------------------------------- Gaia DR4 Dormant Black Holes (< 3,000 ly)
+
+export pure func gaiaDr4DormantHoles() -> [DormantBhBinary] = [
+  mkDormantBh(
+    "GAIA-DR4:BH21", "Gaia BH21",
+    412.0, -486.0, 128.0,
+    "DA White Dwarf", 11400.0, 16.4, 0.62, 8.90, 0.42, 0.78, 0.45,
+    "Nearest dormant black hole in Gaia DR4 (~650 ly): compact DA white dwarf orbiting an 8.9 M_sun silent Kerr hole with zero X-ray or radio accretion excess."
+  ),
+  mkDormantBh(
+    "GAIA-DR4:BH4", "Gaia BH4",
+    -760.0, 810.0, 142.0,
+    "K1V", 5120.0, 13.45, 0.84, 11.40, 0.55, 1.24, 0.64,
+    "Orion-spur dormant BH binary resolved over 66 months of Gaia DR4 epoch astrometry; quiet K1V reflex orbit with zero optical excess."
+  ),
+  mkDormantBh(
+    "GAIA-DR4:BH7", "Gaia BH7",
+    980.0, 964.0, -172.0,
+    "F8V", 6180.0, 12.60, 1.16, 14.20, 0.63, 1.85, 0.78,
+    "Local-arm F8V star exhibiting a clean multi-mas astrometric wobble around a 14.2 M_sun non-accreting black hole."
+  ),
+  mkDormantBh(
+    "GAIA-DR4:BH1", "Gaia BH1",
+    1228.0, 924.0, 268.0,
+    "G2V", 5850.0, 13.77, 0.93, 9.62, 0.28, 0.5082, 0.92,
+    "Benchmark Ophiuchus Sun-like star in a 185.6-day orbit around a 9.62 M_sun dormant black hole; refined to sub-percent orbital precision in DR4."
+  ),
+  mkDormantBh(
+    "GAIA-DR4:BH9", "Gaia BH9",
+    -1140.0, -1210.0, 304.0,
+    "G5V", 5620.0, 14.12, 0.91, 8.10, 0.35, 0.96, 1.10,
+    "Outer-arm G5V binary with an 8.1 M_sun dark companion confirmed by DR4 time-series astrometry and radial velocities."
+  ),
+  mkDormantBh(
+    "GAIA-DR4:BH26", "Gaia BH26",
+    1280.0, -1260.0, 220.0,
+    "M0V", 3890.0, 15.85, 0.56, 7.60, 0.19, 0.88, 1.20,
+    "Low-mass M0V companion tracing a wide reflex loop around a 7.6 M_sun silent remnant in the Carina-Sagittarius bridge."
+  ),
+  mkDormantBh(
+    "GAIA-DR4:BH3", "Gaia BH3",
+    1192.0, 1482.0, -304.0,
+    "G-giant ([Fe/H] -2.56)", 5212.0, 11.23, 0.76, 32.70, 0.14, 11.60, 0.31,
+    "Ancient metal-poor halo giant in Aquila bound to a 32.7 M_sun stellar-origin black hole; 27 mas reflex swing across the 66-month DR4 baseline."
+  ),
+  mkDormantBh(
+    "GAIA-DR4:BH11", "Gaia BH11",
+    1420.0, -1440.0, 296.0,
+    "K2III", 4480.0, 12.40, 1.02, 18.60, 0.81, 3.40, 2.15,
+    "Dust-reddened K-giant binary in the inner disc; fast-spinning 18.6 M_sun dormant hole invisible to X-ray and radio surveys."
+  ),
+  mkDormantBh(
+    "GAIA-DR4:BH14", "Gaia BH14",
+    -1580.0, 1610.0, -330.0,
+    "G0V", 5940.0, 14.35, 1.04, 12.80, 0.48, 2.18, 1.42,
+    "Perseus-arm G0V astrometric binary showing a clean 12.8 M_sun dark mass solution above the 3 M_sun TOV floor."
+  ),
+  mkDormantBh(
+    "GAIA-DR4:BH15", "Gaia BH15",
+    1860.0, -1510.0, -262.0,
+    "K0III", 4820.0, 12.90, 1.08, 37.40, 0.76, 4.92, 1.85,
+    "Heaviest local-arm dormant black hole in DR4 (37.4 M_sun, high spin s = 0.76); extreme gravitational-lensing benchmark for close-approach navigation."
+  ),
+  mkDormantBh(
+    "GAIA-DR4:BH18", "Gaia BH18",
+    1920.0, 1780.0, 340.0,
+    "F5V", 6450.0, 13.80, 1.28, 22.30, 0.88, 2.95, 1.74,
+    "Rapidly spinning 22.3 M_sun dormant black hole in the Cygnus sector detected purely through 66-month DR4 epoch astrometry."
+  ),
+  mkDormantBh(
+    "GAIA-DR4:BH23", "Gaia BH23",
+    -2110.0, -1890.0, -310.0,
+    "K1V", 5050.0, 15.10, 0.82, 15.90, 0.72, 1.68, 2.35,
+    "Vela-rim K1V binary paired with a 15.9 M_sun silent black hole; zero radio or mid-IR excess."
+  )
+]
+
+-- --------------------------------------------------------------------------- Gaia DR4 Astrometric & Roman WFI/CGI Exoplanet Hosts
+
+export pure func gaiaDr4AstrometricHosts() -> [AstrometricHost] = [
+  mkAstrometricHost(
+    "DR4-HOST:EPS-ERI", "Epsilon Eridani b",
+    -6.82, -1.94, -7.75,
+    "K2V", 5084.0, 3.73, 0.82, 0.78, 7.37, 0.02, 0.0000000092, false,
+    "Nearest Jupiter-analogue astrometric wobble host; prime Roman CGI 10^-9 direct-imaging benchmark well outside the 3 lambda/D inner working angle."
+  ),
+  mkAstrometricHost(
+    "DR4-HOST:EPS-IND", "Epsilon Indi Ab",
+    5.86, -4.42, -9.38,
+    "K5V", 4649.0, 4.69, 0.76, 3.25, 45.20, 0.03, 0.0000000065, false,
+    "Cold super-Jupiter confirmed by DR4 astrometry and Roman CGI direct imaging; wide angular separation with low foreground extinction."
+  ),
+  mkAstrometricHost(
+    "DR4-HOST:TAU-CETI", "Tau Ceti Outer-HZ",
+    -3.71, -0.42, -11.31,
+    "G8V", 5344.0, 3.50, 0.78, 0.42, 3.60, 0.01, 0.0000000026, true,
+    "DR4 micro-arcsecond wobble flags an outer dynamical shepherd; Roman CGI with adaptive nuller blueprint resolves temperate inner O2/H2O bands."
+  ),
+  mkAstrometricHost(
+    "DR4-HOST:GJ-832", "Gliese 832 b",
+    9.24, -4.18, -12.64,
+    "M1.5V", 3620.0, 8.67, 0.45, 0.68, 10.00, 0.02, 0.0000000058, true,
+    "M-dwarf Jupiter analogue with crisp DR4 reflex orbit; Roman CGI direct spectra probe temperate companion volatiles."
+  ),
+  mkAstrometricHost(
+    "DR4-HOST:BETA-CVN", "Beta Canum Venaticorum",
+    -5.40, 8.22, 25.68,
+    "G0V", 5890.0, 4.26, 1.03, 1.45, 5.40, 0.02, 0.0000000032, true,
+    "Solar twin with DR4 astrometric giant; ship coronagraph adaptive nuller pushes inner temperate contrast above 5-sigma detection."
+  ),
+  mkAstrometricHost(
+    "DR4-HOST:55-CNC", "55 Cancri d",
+    -35.80, -4.90, 19.60,
+    "G8V", 5172.0, 5.95, 0.91, 3.88, 13.20, 0.03, 0.0000000084, false,
+    "Multi-planet G8V host with strong DR4 outer-giant astrometric signature and clean Roman CGI separation."
+  ),
+  mkAstrometricHost(
+    "DR4-HOST:47-UMA", "47 Ursae Majoris b",
+    -24.10, 12.60, 37.00,
+    "G1V", 5882.0, 5.04, 1.06, 2.53, 2.95, 0.04, 0.0000000078, false,
+    "Classic solar-system analogue sitting near Roman CGI's baseline 3 lambda/D edge; adaptive nuller opens crisp phase-curve spectroscopy."
+  ),
+  mkAstrometricHost(
+    "ROMAN-WFI:PUPPIS-IR25", "Puppis Drift IR-25",
+    -118.0, -179.0, -14.0,
+    "K1V", 5040.0, 11.40, 0.85, 3.10, 3.90, 3.80, 0.0000000059, false,
+    "Low-latitude Puppis dust-lane star heavily dimmed in Euclid VIS (T_VIS 4.3%) but bright in Roman WFI near-IR (T_H 53.6%)."
+  ),
+  mkAstrometricHost(
+    "ROMAN-WFI:CYG-RIFT-11", "Cygnus Rift IR-11",
+    42.0, 260.0, 12.0,
+    "K0V", 5220.0, 12.10, 0.88, 3.60, 4.10, 5.10, 0.0000000048, true,
+    "Hidden behind the Cygnus Rift dark cloud (A_V = 5.1); Roman WFI near-IR mosaic pierces the dust to reveal an HZ-shepherded O2/CH4 target."
+  ),
+  mkAstrometricHost(
+    "ROMAN-WFI:CARINA-IR4", "Carina Plane IR-4",
+    84.0, -306.0, -18.0,
+    "G3V", 5740.0, 11.85, 0.98, 4.10, 4.60, 4.80, 0.0000000062, true,
+    "Uncovered in Roman's Dec 2026 Carina Commissioning Mosaic: A_V = 4.8 extinguishes optical VIS to 1.9% while WFI H-band transmits 45.5%."
+  ),
+  mkAstrometricHost(
+    "ROMAN-WFI:VELA-IR19", "Vela Molecular IR-19",
+    -164.0, -356.0, -9.0,
+    "K2V", 4980.0, 12.35, 0.82, 4.90, 4.80, 4.20, 0.0000000051, true,
+    "Vela Molecular Ridge temperate host revealed by Roman WFI 0.8-2.0 um photometry and DR4 astrometric confirmation."
+  ),
+  mkAstrometricHost(
+    "ROMAN-WFI:SGR-IR7", "Sagittarius Plane IR-7",
+    468.0, 126.0, -16.0,
+    "G1V", 5840.0, 12.40, 1.02, 5.40, 5.20, 6.20, 0.0000000054, true,
+    "Galactic-Center commissioning mosaic target behind A_V = 6.2 dust (Euclid VIS < 0.6% transmission; Roman WFI transmits 36.2%)."
+  ),
+  mkAstrometricHost(
+    "ROMAN-WFI:NORMA-IR22", "Norma Arm IR-22",
+    452.0, -294.0, -22.0,
+    "G4V", 5680.0, 12.60, 0.96, 5.70, 5.40, 5.90, 0.0000000045, false,
+    "Inner-arm astrometric giant pair mapped through Norma dust lanes via Roman WFI near-IR and Gaia DR4 epoch astrometry."
+  ),
+  mkAstrometricHost(
+    "ROMAN-WFI:SCUTUM-IR14", "Scutum Cloud IR-14",
+    562.0, 240.0, 21.0,
+    "F9V", 6050.0, 12.50, 1.08, 6.80, 5.80, 6.80, 0.0000000042, false,
+    "Deep Galactic-plane dust target (A_V = 6.8) recovered at 32.8% flux in Roman WFI near-IR where optical VIS drops below 0.4%."
+  )
+]
+
+-- --------------------------------------------------------------------------- Deterministic JSON Encoder
+
+pure func bhToJson(b: DormantBhBinary) -> Json =
+  jo([
+    kv("id", js(b.id)),
+    kv("name", js(b.name)),
+    kv("kind", js("dormant_bh")),
+    kv("pos", ja([jnum(b.xLy), jnum(b.yLy), jnum(b.zLy)])),
+    kv("distance_ly", jnum(b.distanceLy)),
+    kv("companion_type", js(b.companionType)),
+    kv("companion_teff_k", jnum(b.companionTeffK)),
+    kv("companion_v_mag", jnum(b.companionVMag)),
+    kv("companion_mass_msun", jnum(b.companionMassMsun)),
+    kv("dark_mass_msun", jnum(b.darkMassMsun)),
+    kv("kerr_spin", jnum(b.kerrSpin)),
+    kv("period_yr", jnum(b.periodYr)),
+    kv("semi_major_au", jnum(b.semiMajorAu)),
+    kv("mass_function_msun", jnum(binaryMassFunctionMsun(b.periodYr, b.semiMajorAu, b.companionMassMsun))),
+    kv("wobble_mas", jnum(b.wobbleMas)),
+    kv("snr_66mo", jnum(b.snr66Mo)),
+    kv("av_mag", jnum(b.avMag)),
+    kv("nir_transmission", jnum(romanNirDustTransmission(b.avMag))),
+    kv("vis_transmission", jnum(euclidVisDustTransmission(b.avMag))),
+    kv("summary", js(b.summary))
+  ])
+
+pure func hostToJson(h: AstrometricHost) -> Json =
+  jo([
+    kv("id", js(h.id)),
+    kv("name", js(h.name)),
+    kv("kind", js(if h.biosignatureCandidate then "bio" else "astrometric_host")),
+    kv("pos", ja([jnum(h.xLy), jnum(h.yLy), jnum(h.zLy)])),
+    kv("distance_ly", jnum(h.distanceLy)),
+    kv("spectral_type", js(h.spectralType)),
+    kv("teff_k", jnum(h.teffK)),
+    kv("v_mag", jnum(h.vMag)),
+    kv("star_mass_msun", jnum(h.starMassMsun)),
+    kv("planet_mass_mjup", jnum(h.planetMassMjup)),
+    kv("period_yr", jnum(h.periodYr)),
+    kv("semi_major_au", jnum(h.semiMajorAu)),
+    kv("wobble_mas", jnum(h.wobbleMas)),
+    kv("snr_66mo", jnum(h.snr66Mo)),
+    kv("av_mag", jnum(h.avMag)),
+    kv("nir_transmission", jnum(romanNirDustTransmission(h.avMag))),
+    kv("vis_transmission", jnum(euclidVisDustTransmission(h.avMag))),
+    kv("ang_sep_mas", jnum(h.angSepMas)),
+    kv("flux_ratio", jnum(h.fluxRatio)),
+    kv("roman_cgi_snr_baseline", jnum(romanCoronagraphContrastSnr(h.angSepMas, 0.575, 2.4, h.fluxRatio, false))),
+    kv("roman_cgi_snr_nuller", jnum(romanCoronagraphContrastSnr(h.angSepMas, 0.575, 2.4, h.fluxRatio, true))),
+    kv("biosignature_candidate", jb(h.biosignatureCandidate)),
+    kv("summary", js(h.summary))
+  ])
+
+pure func instrumentsJson() -> Json =
+  ja([
+    jo([
+      kv("id", js("euclid_vis")),
+      kv("label", js("Euclid VIS (Optical 0.1\"/px)")),
+      kv("agency", js("ESA / Euclid Consortium / NASA")),
+      kv("release_date", js("2026-11-12")),
+      kv("aperture_m", jnum(1.2)),
+      kv("band_um", js("0.55-0.90")),
+      kv("pixel_scale_arcsec", jnum(0.10)),
+      kv("summary", js("Wide-field optical survey baseline (0.1\"/px) paired with ship bow radiometer and 10 um mid-IR."))
+    ]),
+    jo([
+      kv("id", js("roman_wfi_cgi")),
+      kv("label", js("Roman WFI + CGI (Near-IR / Coronagraph)")),
+      kv("agency", js("NASA / GSFC / STScI / IPAC")),
+      kv("release_date", js("2026-12-07")),
+      kv("aperture_m", jnum(2.4)),
+      kv("band_um", js("0.80-2.00")),
+      kv("pixel_scale_arcsec", jnum(0.11)),
+      kv("cgi_contrast_floor", jnum(0.000000001)),
+      kv("dust_ratio_ah_av", jnum(romanAhOverAv())),
+      kv("summary", js("2.4 m L2 observatory: 300 MP near-IR WFI pierces Galactic-plane dust (A_H/A_V = 0.178) and CGI suppresses starlight to 10^-9."))
+    ]),
+    jo([
+      kv("id", js("gaia_dr4")),
+      kv("label", js("Gaia DR4 Astrometry (66-mo Wobble & Dark Mass)")),
+      kv("agency", js("ESA / Gaia DPAC")),
+      kv("release_date", js("2026-12-02")),
+      kv("baseline_months", jint(66)),
+      kv("sources_billions", jnum(2.8)),
+      kv("astrometric_floor_mas", jnum(0.015)),
+      kv("summary", js("66-month micro-arcsecond epoch astrometry revealing 26 dormant stellar-mass black-hole binaries and astrometric exoplanet wobble hosts."))
+    ])
+  ])
+
+export pure func encodeRomanDr4SurveyJson() -> string =
+  encode(jo([
+    kv("format_version", jint(1)),
+    kv("id", js("roman-dr4-survey-2026-12")),
+    kv("release", js("ESA Gaia DR4 (2026-12-02) + NASA Nancy Grace Roman WFI/CGI Commissioning (2026-12-07)")),
+    kv("retrieved", js("2026-12-10")),
+    kv("credits_path", js("res://data/observations/roman_dr4/credits.md")),
+    kv("instruments", instrumentsJson()),
+    kv("dormant_black_holes", ja(map(bhToJson, gaiaDr4DormantHoles()))),
+    kv("astrometric_hosts", ja(map(hostToJson, gaiaDr4AstrometricHosts())))
+  ]))

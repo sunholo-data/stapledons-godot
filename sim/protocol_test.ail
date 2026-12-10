@@ -769,9 +769,9 @@ pure func checkHelloPins() -> bool {
     (8, "0.12.0"), (9, "0.12.0"), (10, "0.12.0"), (11, "0.12.0"),
     (12, "0.12.0"), (13, "0.12.0"), (14, "0.12.0"), (15, "0.12.0"),
     (16, "0.12.0"), (17, "0.12.0"), (18, "0.12.0"), (19, "0.12.0"),
-    (20, "0.14.1"), (21, relativityPin()), (99, relativityPin())];
-  let wants = [13, 14, 15, 16, 17, 18, 19, 20, 21, 99];
-  let accepted = [13, 14, 15, 16, 17, 18, 19, 20, 21, 21];
+    (20, "0.14.1"), (21, relativityPin()), (22, relativityPin()), (99, relativityPin())];
+  let wants = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 99];
+  let accepted = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 22];
   map(helloMinor, wants) == accepted
   && map(\m. (serve(newSession(), helloWant(m))).session.minor, wants) == accepted
   && all(\row. match row { (want, pin) => helloFor(want).relativity == pin
@@ -782,7 +782,7 @@ pure func checkHelloPins() -> bool {
 export pure func helloPinVm(_u: int) -> string =
   if checkHelloPins() then "hello-pin-ok" else "hello-pin-BAD"
 
-test "negotiation preserves 13..21 and caps 99 at 21; hello pins match the negotiated minor" {
+test "S0.2 negotiation preserves 13..22 and caps 99 at 22; hello pins match the negotiated minor" {
   checkHelloPins()
 }
 test "2.17 unknown or non-string preset is bad_game; omission keeps the default" {
@@ -871,4 +871,22 @@ test "2.20 plan-by-id & echo resolve 326 ly targets, beyond_surveyed_medium, pro
       && contains(r19.reply, "\"status\":\"bad_intent\"")
     }
   }
+}
+
+test "2.21 ergosphere_escape starts ~4.55 ly out with single Grand Tour leg metadata; finish_escape_prologue restores canonical drive & 20,000 kg at Earth 50,000 km; gated below 2.7/2.21" {
+  let g6 = serve((serve(newSession(), helloWant(6))).session, newGame("\"seed\":42,\"scenario\":\"ergosphere_escape\",\"diag\":false"));
+  let g20 = serve((serve(newSession(), helloWant(20))).session, newGame("\"seed\":42,\"scenario\":\"ergosphere_escape\",\"diag\":false"));
+  let f20 = serve(g20.session, "{\"v\":2,\"type\":\"input\",\"tick\":1,\"dtau\":0,\"intents\":[{\"k\":\"finish_escape_prologue\"}]}");
+  let g21 = serve((serve(newSession(), helloWant(21))).session, newGame("\"seed\":42,\"scenario\":\"ergosphere_escape\",\"diag\":false"));
+  let f21 = serve(g21.session, "{\"v\":2,\"type\":\"input\",\"tick\":1,\"dtau\":0,\"intents\":[{\"k\":\"finish_escape_prologue\"}]}");
+  contains(g6.reply, "\"status\":\"bad_game\"")
+  && contains(g20.reply, "\"status\":\"ok\"") && contains(g20.reply, "\"ergosphere_escape\":{\"emergence_ly\":4.55,\"rogue_mass_msun\":10,\"rogue_spin\":0.9,\"flyby_body\":\"saturn\",\"flyby_b_km\":240000,\"flyby_bodies\":[\"saturn\",\"jupiter\",\"mars\",\"earth\"],\"legs\":[")
+  && contains(f20.reply, "\"status\":\"bad_intent\"")
+  && contains(g21.reply, "\"status\":\"ok\"") && contains(g21.reply, "\"boost_g\":3000000,")
+  && contains(f21.reply, "\"status\":\"ok\"") && contains(f21.reply, "\"refused\":[]")
+  && contains(f21.reply, "\"boost_g\":750000,") && contains(f21.reply, "\"m_eff_kg\":1,")
+  && contains(f21.reply, "\"available_kg\":20000,") && contains(f21.reply, "\"state\":\"idle\"")
+  && contains(f21.reply, "\"system\":{") && contains(f21.reply, "\"earth\":{")
+  && contains(f21.reply, "\"worlds\":{") && contains(f21.reply, "\"evidence\":{")
+  && contains(f21.reply, "\"civic\":{")
 }

@@ -109,7 +109,7 @@ export pure func advancePrologue(eventTag: string, state: PrologueState) -> Prol
     { state | hasUnfabricatedBlueprint: true }
   else if tag == "blueprint_fabricated" then
     { state | hasUnfabricatedBlueprint: false }
-  else if tag == "ack_emergence" || tag == "open_archive" || tag == "archive_opened" then
+  else if tag == "ack_emergence" || tag == "open_archive" || tag == "archive_opened" || tag == "earth_arrival" || tag == "escape_completed" then
     match state.stage {
       Stage1ErgosphereEmergence => { state | stage: Stage2EarthHailComms },
       _ => state
@@ -218,7 +218,7 @@ pure func compassView(state: PrologueState) -> PrologueView =
     speaker: "Bridge Watch · Spire Compass",
     title: "Ready at Orbital Stand-Off",
     directive: "Ready at orbital stand-off · Sweep sky in Telescope [T] or plot next crossing in Navigation [M]",
-    directiveShort: "Ready at stand-off · Telescope [T] or Navigation [M]",
+    directiveShort: "Ready at orbital stand-off",
     body: "The ship holds station in flat space. Sweep the sky beyond orbit in Telescope [T] for fresh leads, or plot your next relativistic crossing in Navigation [M].",
     situationNote: "At rest · Telescope [T] · Navigation [M]",
     targetStation: "telescope",
@@ -241,19 +241,19 @@ export pure func projectPrologueView(state: PrologueState) -> PrologueView =
       spireState: "the_spire",
       resonanceBand: "echo",
       speaker: "The Archive · Spire Core",
-      title: "Ergosphere Emergence",
-      directive: "Directive 1/5 · Acknowledge emergence or consult Archive [Y] to coast back to Earth",
-      directiveShort: "Directive 1/5 · Stabilize Spire or open Archive [Y]",
-      body: "Basalt hum rising through the deck. Four years ago this Higgs bubble ship departed Earth on the maiden Alpha Centauri mission—and just emerged violently from the ergosphere of a dark, spinning ten-solar-mass black hole four light-years astern, moving toward Sol at twelve kilometres per second. Crew memories of the crossing are blank; my temporal calibration has failed. Hold attitude on the Spire and coast back to Earth orbit.",
-      situationNote: "Only light crosses the wall · Emergence astrometry recorded",
+      title: "Ergosphere Orbit · Slingshot to Sol",
+      directive: "Directive 1/5 · Kerr Orbit → Slingshot to Sol",
+      directiveShort: "Directive 1/5 · Kerr Orbit → Sol",
+      body: "Basalt hum rising through the deck. Four blank years after leaving for Alpha Centauri, we wake riding prograde equatorial orbits just outside the dark ten-solar-mass Kerr ergosphere four light-years from Sol — sealed behind a 100-metre Higgs wall where only light crosses. Speak with the Spire on Archive [Y], or harvest rotational frame-dragging in a periapsis slingshot throw: thrown clear, towards Earth at relativistic cruise to coast in non-stop past Saturn's rings, Jupiter, and Mars and brake into Earth orbit.",
+      situationNote: "~4.5 ly from Sol · Kerr orbit → slingshot → non-stop Saturn · Jupiter · Mars → Earth",
       targetStation: "archive",
       targetActionLabel: "Open Archive [Y] →",
       targetHotkey: "Y",
       secondarySpeaker: "Spire Core Telemetry",
-      secondaryQuote: "\"Temporal calibration failure. Dark 10 M_sun intruder logged 4 ly astern, closing on Sol at 12 km/s.\"",
+      secondaryQuote: "\"Prograde Kerr orbit ~4.5 ly from Sol. Dark 10 M_sun intruder spinning at s = 0.9; periapsis slingshot aligned for non-stop Saturn, Jupiter, and Mars flyby into Earth orbit.\"",
       canSkip: true,
       canAcknowledge: true,
-      ackLabel: "Stabilize Attitude & Coast to Earth →"
+      ackLabel: "Acknowledge & Continue Return →"
     },
     Stage2EarthHailComms => {
       stageId: stageName(Stage2EarthHailComms),
@@ -264,8 +264,8 @@ export pure func projectPrologueView(state: PrologueState) -> PrologueView =
       resonanceBand: "attentive",
       speaker: "Earth Control · Sol Optical Link",
       title: "Earth's Hail in Orbit",
-      directive: "Directive 2/5 · Answer Earth's hail on Comms [2]",
-      directiveShort: "Directive 2/5 · Answer Earth on Comms [2]",
+      directive: "Directive 2/5 · Hail Earth on Comms [2]",
+      directiveShort: "Directive 2/5 · Hail Earth [2]",
       body: "Back in Earth orbit. Transmit our emergence astrometry on Comms [2] so terrestrial arrays can verify the intruder's microlensing parallax and confirm the tidal kick horizon: you have 100 subjective years aboard; Earth has 100,000 years. Staying inside Earth's Beam keeps centuries-ahead human R&D schematics streaming into our receivers as the clocks diverge.",
       situationNote: "100 subjective years aboard · 100,000 years on Earth · Stay aligned with Earth's Beam",
       targetStation: "comms",

@@ -94,10 +94,17 @@ var ai_panel: PanelContainer = null
 var ai_settings := AiSettings.new()
 var credits_body := Label.new()
 var credits_scroll := ScrollContainer.new()
+var chronicles_dir := "user://chronicles"
+var archived_chronicles: Array[Dictionary] = []
+var chronicles_badge := PanelContainer.new()
+var chronicles_pill_button := Button.new()
+var chronicles_panel := PanelContainer.new()
+var chronicles_list_box := VBoxContainer.new()
+var chronicles_scroll := ScrollContainer.new()
 var _drift := 0.0
 
 
-## opts: sky (bool, default true), settings_dir (String, default user://).
+## opts: sky (bool, default true), settings_dir (String, default user://), chronicles_dir (String, optional).
 func _init(opts := {}) -> void:
 	options = opts
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -105,6 +112,10 @@ func _init(opts := {}) -> void:
 	settings.load_settings()
 	ai_settings.dir = settings.dir
 	ai_settings.load_settings()
+	if opts.has("chronicles_dir"):
+		chronicles_dir = str(opts["chronicles_dir"])
+	else:
+		chronicles_dir = settings.dir.path_join("chronicles")
 
 
 func _ready() -> void:
@@ -128,7 +139,9 @@ func _ready() -> void:
 	_build_menu()
 	_build_settings()
 	_build_credits()
+	_build_chronicles_drawer()
 	_build_footer()
+	refresh_archived_chronicles()
 	buttons["ship"].grab_focus.call_deferred()
 	print("title-screen: OK %d buttons, sky %s, build %s" % [buttons.size(), "on" if sky != null else "off", build_label()])
 
@@ -353,12 +366,14 @@ func selected_universe_mode() -> String:
 func open_panel(p: Control) -> void:
 	settings_panel.visible = p == settings_panel
 	credits_panel.visible = p == credits_panel
+	chronicles_panel.visible = p == chronicles_panel
+	chronicles_badge.visible = false
 	menu.visible = false
 	selector_row.visible = false
 	cosmos_box.visible = false
 	opening_box.visible = false
 	hint.visible = false
-	col.visible = p != credits_panel # the full-screen credits replace the title
+	col.visible = p != credits_panel and p != chronicles_panel # full-screen pages replace the title
 	var first: Control = view_option if p == settings_panel else p.find_child("Back", true, false)
 	if first != null:
 		first.grab_focus.call_deferred()
@@ -392,6 +407,8 @@ func close_panels() -> void:
 	var was := "settings" if settings_panel.visible else ("credits" if credits_panel.visible else "")
 	settings_panel.visible = false
 	credits_panel.visible = false
+	chronicles_panel.visible = false
+	chronicles_badge.visible = not archived_chronicles.is_empty()
 	menu.visible = true
 	selector_row.visible = true
 	cosmos_box.visible = true
@@ -403,7 +420,7 @@ func close_panels() -> void:
 
 
 func panel_open() -> bool:
-	return settings_panel.visible or credits_panel.visible
+	return settings_panel.visible or credits_panel.visible or chronicles_panel.visible
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -418,6 +435,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif credits_panel.visible and k.keycode in SCROLL_KEYS: # keyboard scrolling of the credits
 		credits_scroll.scroll_vertical += SCROLL_KEYS[k.keycode]
+		get_viewport().set_input_as_handled()
+	elif chronicles_panel.visible and k.keycode in SCROLL_KEYS:
+		chronicles_scroll.scroll_vertical += SCROLL_KEYS[k.keycode]
 		get_viewport().set_input_as_handled()
 
 
@@ -607,6 +627,98 @@ func _build_credits() -> void:
 	credits_body.add_theme_font_size_override("font_size", 12)
 	credits_body.theme_type_variation = "HUDLabel"
 	scroll.add_child(credits_body)
+
+
+## D-68: cross-voyage records live strictly on the out-of-world Title Screen, never aboard ship.
+func _build_chronicles_drawer() -> void:
+	chronicles_badge.name = "ArchivedChroniclesBadge"
+	chronicles_badge.theme_type_variation = "HUDCard"
+	chronicles_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_KEEP_SIZE, 24)
+	chronicles_badge.offset_top = 48
+	chronicles_badge.offset_right = -48
+	chronicles_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	chronicles_badge.visible = false
+	add_child(chronicles_badge)
+
+	var badge_box := VBoxContainer.new()
+	badge_box.add_theme_constant_override("separation", 4)
+	chronicles_badge.add_child(badge_box)
+	badge_box.add_child(_label("CROSS-VOYAGE ARCHIVE", 11, "HUDCaption"))
+	chronicles_pill_button.name = "ArchivedChroniclesButton"
+	chronicles_pill_button.text = "Archived Chronicles (0)"
+	chronicles_pill_button.focus_mode = Control.FOCUS_NONE
+	chronicles_pill_button.theme_type_variation = "HUDButton"
+	chronicles_pill_button.add_theme_font_size_override("font_size", 13)
+	chronicles_pill_button.pressed.connect(func() -> void: open_panel(chronicles_panel))
+	badge_box.add_child(chronicles_pill_button)
+
+	chronicles_panel.name = "ArchivedChroniclesPanel"
+	chronicles_panel.theme_type_variation = "HUDSheet"
+	chronicles_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	chronicles_panel.offset_left = 48
+	chronicles_panel.offset_top = 36
+	chronicles_panel.offset_right = -48
+	chronicles_panel.offset_bottom = -44
+	chronicles_panel.visible = false
+	add_child(chronicles_panel)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	chronicles_panel.add_child(box)
+
+	var head := HBoxContainer.new()
+	var t := _label("Archived Chronicles", 22, "HUDTitle")
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	head.add_child(_back_button())
+	box.add_child(head)
+
+	box.add_child(_label("Completed voyage chronicles sealed at Spire convergence (stored outside the active bubble).", 12, "HUDHint"))
+
+	chronicles_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	chronicles_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(chronicles_scroll)
+
+	chronicles_list_box.name = "ArchivedChroniclesList"
+	chronicles_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chronicles_list_box.add_theme_constant_override("separation", 8)
+	chronicles_scroll.add_child(chronicles_list_box)
+
+
+func refresh_archived_chronicles() -> int:
+	archived_chronicles = SpireEndgamePanel.list_archived_chronicles(chronicles_dir)
+	var count := archived_chronicles.size()
+	chronicles_pill_button.text = "Archived Chronicles (%d)" % count
+	chronicles_badge.visible = count > 0 and not panel_open()
+	for ch in chronicles_list_box.get_children():
+		ch.queue_free()
+	for entry: Dictionary in archived_chronicles:
+		var card := PanelContainer.new()
+		card.theme_type_variation = "HUDCard"
+		var vbox := VBoxContainer.new()
+		vbox.add_theme_constant_override("separation", 4)
+		card.add_child(vbox)
+		var seed_val := int(entry.get("seed", 0))
+		var tau_yr := float(entry.get("tau_yr", 0.0))
+		var earth_yr := float(entry.get("earth_yr", 0.0))
+		var lin: Dictionary = entry.get("generational_lineage", {}) as Dictionary
+		var ef: Dictionary = entry.get("earth_fate", {}) as Dictionary
+		var ge: Dictionary = entry.get("galaxy_epilogue", {}) as Dictionary
+		var conv: Dictionary = entry.get("spire_convergence", {}) as Dictionary
+		vbox.add_child(_label("Voyage Seed %d · %.1f Ship Yr · %.0f Earth Yr" % [seed_val, tau_yr, earth_yr], 15, "HUDCardTitle"))
+		vbox.add_child(_label("Generations: %s · Earth: %s" % [
+			str(lin.get("era_label", "Ship Lineage")),
+			str(ef.get("outcome_label", "Sol Passage")),
+		], 13, "HUDLabel"))
+		vbox.add_child(_label("Galaxy: %s · Spire Draw #%d (1 in %.2f · %+.2f dex) · %d archived dispatches" % [
+			str(ge.get("headline", "Galaxy Epilogue")),
+			int(conv.get("draw_index_n", 1)),
+			float(conv.get("expected_one_in_n", 1.0)),
+			float(conv.get("luck_over_median_dex", 0.0)),
+			int(entry.get("archived_dispatches_count", 0)),
+		], 12, "HUDHint"))
+		chronicles_list_box.add_child(card)
+	return count
 
 
 func _build_footer() -> void:
