@@ -729,6 +729,47 @@ pure func checkHeadroom(s: Session, w: World) -> bool {
     && stateOf(servedTick(original, 1.01, []).reply).status == "bad_step"
     && stateOf(replyTick(original, w.tick + 2, 0.99, "").reply).status == "bad_tick"
 }
+
+pure func checkRetryWorldCore(w: World) -> bool {
+  let owing = {w | correctionOwed: 31};
+  let intents = startWorkIntents("pilot", "retry-course");
+  -- Keep the control debt-free so any crew change comes from the intents.
+  let idle = tick(w, {dtau: 0.0, intents: []});
+  let started = tick(w, {dtau: 0.0, intents: intents});
+  let rejected = tick(owing, {dtau: 1.0, intents: intents});
+  started.retry == None && refusals(started) == [] && sameCrew(idle.world, started.world) == false
+    && rejected.retry == Some("correction_headroom") && refusals(rejected) == [] && length(rejected.events) == 0
+    && worldBytes(rejected.world) == worldBytes(owing) && show(rejected.world) == show(owing)
+}
+
+pure func checkNotWhileMoving(w: World) -> bool {
+  let owing = {w | correctionOwed: 1};
+  let moving = {owing | ship: {owing.ship | motion: {owing.ship.motion | phi: 0.25}}};
+  let atRest = run(owing, 0.0, []);
+  let inMotion = run(moving, 0.0, []);
+  paid(owing, atRest, 1)
+    && inMotion.retry == None && inMotion.world.correctionOwed == moving.correctionOwed
+    && length(filter(\e. e.kind == "correction", inMotion.events)) == 0
+}
+
+pure func checkHiddenBelow21(s: Session, w: World) -> bool {
+  let live = {s | game: Some({w | correctionOwed: 1})};
+  let old = serve(live, helloWant(20)).session;
+  let hidden = servedTick(old, 0.0, []);
+  let visible = servedTick(live, 0.0, []);
+  let hiddenState = stateOf(hidden.reply);
+  let visibleState = stateOf(visible.reply);
+  match (hidden.session.game, visible.session.game) {
+    (Some(h), Some(v)) => old.minor == 20 && live.minor == 21
+      && hiddenState.status == "ok" && visibleState.status == "ok"
+      && h.correctionOwed == 0 && v.correctionOwed == 0
+      && length(filter(\e. e.kind == "correction", hiddenState.events)) == 0
+      && contains(hidden.reply, "\"correction_days\"") == false
+      && contains(visible.reply, paymentText(1, 0, false)),
+    _ => false
+  }
+}
+
 pure func checkReachHeadroom() -> bool = match pReachFixture() {
   None => false,
   Some(reg) => {
@@ -796,6 +837,9 @@ test "correctionStayRefused" { withCorrectionWorld(\_ w. stayRefused(w)) }
 test "correctionThrustRefused" { withCorrectionWorld(\_ w. thrustRefused(w)) }
 test "correctionGrRefused" { withCorrectionWorld(\_ w. checkGrRefused({w | correctionOwed: 1})) }
 test "correctionHeadroom" { withCorrectionWorld(checkHeadroom) }
+test "correctionRetryWorldCore" { withCorrectionWorld(\_ w. checkRetryWorldCore(w)) }
+test "correctionNotWhileMoving" { withCorrectionWorld(\_ w. checkNotWhileMoving(w)) }
+test "correctionHiddenBelow21" { withCorrectionWorld(checkHiddenBelow21) }
 test "correctionReachHeadroom" { checkReachHeadroom() }
 test "correctionEarthWeeks" { checkCorrectionWeeks((newCrewGame(21, "sol", "orders")).session) }
 
@@ -820,7 +864,9 @@ export pure func stayVm(_u: int) -> string {
   let correction = match live.game {
     Some(w) => [("correctionCarry", checkCorrectionCarry(w)), ("noRestDaysFlown", checkNoRestFlown(w)),
       ("correctionStayRefused", stayRefused(w)), ("correctionThrustRefused", thrustRefused(w)),
-      ("correctionGrRefused", checkGrRefused({w | correctionOwed: 1})), ("correctionHeadroom", checkHeadroom(live, w))],
+      ("correctionGrRefused", checkGrRefused({w | correctionOwed: 1})), ("correctionHeadroom", checkHeadroom(live, w)),
+      ("correctionRetryWorldCore", checkRetryWorldCore(w)), ("correctionNotWhileMoving", checkNotWhileMoving(w)),
+      ("correctionHiddenBelow21", checkHiddenBelow21(live, w))],
     None => [("correctionWorld", false)]
   };
   let (heatOk, heatLog) = checkHeatTransfers();
