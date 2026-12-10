@@ -40,6 +40,7 @@ pure func checkFullSixStageWalkthrough() -> bool {
 
   s1.stage == Stage1ErgosphereEmergence && v1.spireState == "the_spire" && v1.canAcknowledge && v1.isPrologueActive &&
   v1.title == "Ergosphere Orbit · Slingshot to Sol" &&
+  contains(v1.body, "Alpha Centauri") && contains(v1.body, "100-metre Higgs wall") && contains(v1.body, "Archive [Y]") &&
   contains(v1.body, "four light-years from Sol") && contains(v1.body, "Kerr ergosphere") &&
   contains(v1.body, "prograde equatorial orbits") && contains(v1.body, "slingshot") &&
   contains(v1.body, "Saturn") && contains(v1.body, "Earth orbit") &&

@@ -151,6 +151,50 @@ class LegacyMockEscapeController extends RefCounted:
 			active = false
 
 
+class MockShipEscapeController extends ErgosphereEscapeController:
+	var mock_leg := "saturn"
+	var hold_orbit := false
+
+	func _init() -> void:
+		active = true
+		complete = false
+		paused = false
+		escape_phase = "kerr_orbit"
+
+	func step(_dt: float = 0.05) -> bool:
+		return true
+
+	func current_leg_id() -> String:
+		return mock_leg
+
+	func current_orbit_number() -> int:
+		return 1
+
+	func total_orbits() -> int:
+		return 3
+
+	func set_hold_orbit(on: bool) -> void:
+		hold_orbit = on
+
+	func toggle_hold_orbit() -> bool:
+		hold_orbit = not hold_orbit
+		return hold_orbit
+
+	func status_line() -> String:
+		match escape_phase:
+			"kerr_orbit":
+				return "Kerr Orbit 1/3 (~4.4 ly) · Lining up Periapsis Slingshot"
+			"kerr_slingshot":
+				return "Periapsis Slingshot Throw · Frame-Dragging Acceleration to Sol"
+			"relativistic_return":
+				return "Relativistic Starbow Cruise (~4.4 ly) → Outer Sol"
+			"solar_flyby":
+				if mock_leg == "earth":
+					return "Inner Solar System Glide → Braking for Earth (50,000 km)"
+				return "Saturn Ring Flyby (Non-Stop, 240,000 km) → Earth"
+		return ""
+
+
 class MockDemoHost extends Node:
 	var escape_controller: Object = null
 	var live_journey := false
@@ -186,6 +230,7 @@ func _count_minimize_buttons(container: Node) -> int:
 func _run() -> void:
 	await test_overlay_standalone_and_voice_cleanliness()
 	await test_live_escape_flight_sync_and_skip()
+	await test_quiet_stretch_backstory_and_auto_hold()
 	await test_title_screen_opening_toggle()
 	await test_ship_consoles_six_stage_walkthrough()
 	await test_cross_slice_integration_hooks()
@@ -354,27 +399,35 @@ func test_live_escape_flight_sync_and_skip() -> void:
 		and ov.directive_label.text == "Directive 1/5 · Kerr Slingshot → Starbow Cruise"
 		and SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
 
-	# Clicking "Skip to Starbow ->" calls skip_next_leg() -> relativistic_return with "Skip to Saturn Flyby ->".
+	# Clicking "Skip to Starbow ->" calls skip_next_leg() -> relativistic_return with "Skip to Saturn Flyby ->"
+	# and invites Crew [C], Town [G], or Archive [Y] during the quiet 4-light-year crossing.
 	ov.next_flyby_button.pressed.emit()
 	ov.advance(0.016)
-	check("Skip to Starbow -> advances to relativistic_return with Skip to Saturn Flyby ->",
+	check("Skip to Starbow -> advances to relativistic_return with Skip to Saturn Flyby -> and quiet-stretch card invite",
 		mock_ec.skip_next_calls == 1
 		and mock_ec.escape_phase == "relativistic_return"
 		and not ov.hold_orbit_button.visible
+		and ov.card_panel.visible
 		and ov.next_flyby_button.text == "Skip to Saturn Flyby →"
 		and ov.flight_status_label.text.contains("Relativistic Starbow Cruise")
+		and ov.card_body.text.contains("Town [G]")
+		and ov.card_body.text.contains("Crew [C]")
+		and ov.card_body.text.contains("Archive [Y]")
 		and ov.directive_label.text == "Directive 1/5 · Starbow Cruise → Saturn Flyby")
 
-	# Clicking "Skip to Saturn Flyby ->" calls skip_next_leg() -> non-stop solar_flyby with "Arrive at Earth ->".
+	# Clicking "Skip to Saturn Flyby ->" calls skip_next_leg() -> non-stop solar_flyby (Saturn)
+	# and auto-tucks Emergence Card so nothing obscures the 3D Bridge bow window as ringed Saturn sweeps past!
 	ov.next_flyby_button.pressed.emit()
 	ov.advance(0.016)
-	check("Skip to Saturn Flyby -> advances to non-stop Saturn ring flyby with Arrive at Earth ->",
+	check("Skip to Saturn Flyby -> advances to non-stop Saturn ring flyby, auto-tucks left card, and keeps top directive",
 		mock_ec.skip_next_calls == 2
 		and mock_ec.escape_phase == "solar_flyby"
 		and not ov.hold_orbit_button.visible
-		and ov.next_flyby_button.text == "Arrive at Earth →"
+		and not ov.card_panel.visible
+		and ov.compass_panel.visible
+		and ov.next_flyby_button.text == "Skip to Jupiter →"
 		and ov.flight_status_label.text.contains("Saturn Ring Flyby")
-		and ov.directive_label.text == "Directive 1/5 · Saturn Ring Flyby → Earth"
+		and ov.directive_label.text == "Directive 1/5 · Saturn Ring Flyby · Non-Stop Pass Toward Inner Sol"
 		and SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
 
 	# Unclipped directive check during live solar_flyby at 1280x720 and 1440x900.
@@ -386,12 +439,14 @@ func test_live_escape_flight_sync_and_skip() -> void:
 		check("Live Saturn flyby directive unclipped at %dx%d (w=%.0f >= tw=%.0f)" % [int(vp.x), int(vp.y), ov.directive_label.size.x, tw],
 			ov.directive_label.custom_minimum_size.x >= 340.0 and ov.directive_label.size.x >= tw)
 
-	# Non-stop glide past Saturn toward Earth updates status & directive dynamically.
+	# Non-stop glide past Saturn toward Earth restores left card & updates status/directive dynamically.
 	mock_ec.current_leg = "earth"
 	ov.advance(0.016)
-	check("Inner Solar System glide toward Earth updates directive to Braking into Earth Orbit",
-		ov.flight_status_label.text.contains("Braking for Earth")
+	check("Inner Solar System glide toward Earth restores briefing card and updates directive to Braking into Earth Orbit",
+		ov.card_panel.visible
+		and ov.flight_status_label.text.contains("Braking for Earth")
 		and ov.directive_label.text == "Directive 1/5 · Braking into Earth Orbit"
+		and ov.card_body.text.contains("Telescope [T]")
 		and ov.next_flyby_button.text == "Arrive at Earth →")
 
 	# Clicking "Arrive at Earth ->" completes escape flight and immediately advances Stage 1 -> Stage 2 Hail Earth [2]!
@@ -468,6 +523,140 @@ func test_live_escape_flight_sync_and_skip() -> void:
 	ov.queue_free()
 	mock_consoles.queue_free()
 	mock_demo.queue_free()
+	await process_frame
+
+
+func test_quiet_stretch_backstory_and_auto_hold() -> void:
+	TitleScreen.chosen_opening_mode = "emergence"
+	var demo: Node = await new_demo({"from_menu": true, "opening_mode": "emergence"})
+	var c: ShipConsoles = demo.consoles
+	var ov: SpirePrologueOverlay = c.spire_prologue
+	var deck: VoyageEventDeck = c.voyage_event_deck
+	var ec := MockShipEscapeController.new()
+	demo.escape_controller = ec
+	demo._process(0.05)
+	await process_frame
+
+	check("Kerr orbit spectacle keeps Emergence Card visible with 0 quiet-stretch dispatches and unpaused flight",
+		ov.card_panel.visible
+		and deck.get_event_log().is_empty()
+		and not ec.paused)
+
+	# (a) Quiet Stretch 1: entering "relativistic_return" fires Event #1 ("Four Missing Years...") & auto-pauses flight!
+	ec.escape_phase = "relativistic_return"
+	demo._process(0.05)
+	await process_frame
+	var ev1: Dictionary = deck.get_active_event()
+	var ev1_roles: Array[String] = []
+	for r_var in ev1.get("reactions", []):
+		if r_var is Dictionary:
+			ev1_roles.append(str((r_var as Dictionary).get("portrait_role", "")))
+	var ev1_text := str(ev1.get("title", "")) + "\n" + str(ev1.get("summary", ""))
+	for r_var in ev1.get("reactions", []):
+		if r_var is Dictionary:
+			ev1_text += "\n" + str((r_var as Dictionary).get("line", ""))
+	check("Quiet Stretch 1 (relativistic_return) dispatches Four Missing Years event (D-67/D-68 clean, 3 guild reactions) and pauses flight",
+		deck.visible and deck.is_card_open()
+		and str(ev1.get("title", "")) == "Four Missing Years & The Thousand Within"
+		and str(ev1.get("badge_kind", "")) == "commons"
+		and str(ev1.get("category", "")) == "civic"
+		and ev1_roles.size() == 3
+		and ev1_roles.has("medic") and ev1_roles.has("counselor") and ev1_roles.has("engineer")
+		and SpirePrologueOverlay.is_in_world_clean(ev1_text)
+		and ec.paused)
+
+	# Selecting "Inspect Commons Town [G] ->" closes card, opens Town, and keeps escape_controller paused!
+	deck.select_choice("inspect_commons_town")
+	demo._process(0.05)
+	await process_frame
+	check("Choosing Inspect Commons Town [G] opens TownCouncilPanel and keeps escape_controller paused while reading",
+		not deck.is_card_open()
+		and c.focused == "town"
+		and c.town_council != null and c.town_council.visible
+		and ec.paused
+		and ov.current_stage_id() == SpirePrologueOverlay.STAGE_1)
+
+	# Closing Town resumes flight automatically so the player never misses Saturn!
+	c.leave()
+	demo._process(0.05)
+	await process_frame
+	check("Closing Commons Town automatically unpauses escape_controller to resume live flight",
+		c.focused == "" and not ec.paused)
+
+	# (b) Spectacle 2a: "solar_flyby" at "saturn" tucks card_panel so the 3D Bridge window is completely unobstructed!
+	ec.escape_phase = "solar_flyby"
+	ec.mock_leg = "saturn"
+	demo._process(0.05)
+	await process_frame
+	check("Saturn ring flyby auto-tucks Emergence Card while keeping slim top directive bar visible and flight unpaused",
+		not ov.card_panel.visible
+		and ov.compass_panel.visible
+		and ov.directive_label.text == "Directive 1/5 · Saturn Ring Flyby · Non-Stop Pass Toward Inner Sol"
+		and not deck.is_card_open()
+		and not ec.paused)
+
+	# Quiet outer-system stretch (Saturn -> Jupiter): restores card & fires Spire Biodome/Mass note!
+	ec.mock_leg = "quiet_outer"
+	demo._process(0.05)
+	await process_frame
+	var ev_mid: Dictionary = deck.get_active_event()
+	check("Quiet stretch between Saturn & Jupiter restores card, fires Spire Biodome/Mass note (D-67/D-68 clean), and pauses flight",
+		ov.card_panel.visible
+		and deck.is_card_open()
+		and str(ev_mid.get("title", "")) == "The Sealed Biodome · Mass & Time Margins"
+		and str(ev_mid.get("badge_kind", "")) == "spire"
+		and SpirePrologueOverlay.is_in_world_clean(str(ev_mid.get("title", "")) + "\n" + str(ev_mid.get("summary", "")))
+		and ec.paused)
+	deck.select_choice("continue_toward_jupiter")
+	demo._process(0.05)
+	await process_frame
+	check("Dismissing Spire Biodome/Mass note unpauses flight cleanly toward Jupiter",
+		not deck.is_card_open() and not ec.paused)
+
+	# Spectacle 2b & 2c: Jupiter and Mars passes also auto-tuck the left card cleanly!
+	ec.mock_leg = "jupiter"
+	demo._process(0.05)
+	await process_frame
+	check("Jupiter flyby auto-tucks Emergence Card with Jupiter directive",
+		not ov.card_panel.visible and ov.directive_label.text.contains("Jupiter Flyby") and not ec.paused)
+	ec.mock_leg = "mars"
+	demo._process(0.05)
+	await process_frame
+	check("Mars flyby auto-tucks Emergence Card with Mars directive",
+		not ov.card_panel.visible and ov.directive_label.text.contains("Mars Flyby") and not ec.paused)
+
+	# (c) Quiet Stretch 2: clearing Mars into inner-system glide ("earth") restores card & fires Event #2!
+	ec.mock_leg = "earth"
+	demo._process(0.05)
+	await process_frame
+	var ev2: Dictionary = deck.get_active_event()
+	var ev2_roles: Array[String] = []
+	for r_var in ev2.get("reactions", []):
+		if r_var is Dictionary:
+			ev2_roles.append(str((r_var as Dictionary).get("portrait_role", "")))
+	var ev2_text := str(ev2.get("title", "")) + "\n" + str(ev2.get("summary", ""))
+	for r_var in ev2.get("reactions", []):
+		if r_var is Dictionary:
+			ev2_text += "\n" + str((r_var as Dictionary).get("line", ""))
+	check("Quiet Stretch 2 (inner Sol glide toward Earth) restores briefing card, fires Sol Carrier Locked event (D-67/D-68 clean), and pauses flight",
+		ov.card_panel.visible
+		and deck.visible and deck.is_card_open()
+		and str(ev2.get("title", "")) == "Sol Carrier Locked · The Dark Intruder Astern"
+		and str(ev2.get("badge_kind", "")) == "discovery"
+		and str(ev2.get("category", "")) == "discovery"
+		and ev2_roles.size() == 2
+		and ev2_roles.has("analyst") and ev2_roles.has("pilot")
+		and SpirePrologueOverlay.is_in_world_clean(ev2_text)
+		and ec.paused)
+
+	# Dismissing Event #2 resumes braking into Earth orbit cleanly.
+	deck.select_choice("continue_braking_earth")
+	demo._process(0.05)
+	await process_frame
+	check("Dismissing Sol Carrier Locked unpauses escape_controller to complete Earth braking",
+		not deck.is_card_open() and not ec.paused)
+
+	demo.queue_free()
 	await process_frame
 
 

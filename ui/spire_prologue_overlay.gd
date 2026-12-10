@@ -29,7 +29,7 @@ const FORBIDDEN_RE_PATTERN := "(?i)\\b(tutorial|game|games|gameplay|player|simul
 const TOP_GAP := 6.0
 const CARD_LEFT := 18.0
 const CARD_WIDTH := 456.0
-const COMPASS_MAX_W := 920.0
+const COMPASS_MAX_W := 1040.0
 const DIRECTIVE_MIN_W := 340.0
 
 var consoles: Node = null
@@ -439,6 +439,28 @@ func _escape_status_line(ctrl: Object) -> String:
 	return ""
 
 
+func _is_flyby_spectacle_pass(ctrl: Object = null) -> bool:
+	if stage != STAGE_1:
+		return false
+	var ec := ctrl if ctrl != null else escape_controller()
+	if not is_escape_flight_active(ec):
+		return false
+	var ph := _escape_phase(ec)
+	if not (ph in ["solar_flyby", "flyby"]):
+		return false
+	var leg := _escape_leg_id(ec)
+	if leg.contains("earth") or leg.contains("quiet"):
+		return false
+	if leg.contains("saturn") or leg.contains("jupiter") or leg.contains("mars"):
+		return true
+	var sl := _escape_status_line(ec).to_lower()
+	return (sl.contains("saturn") or sl.contains("jupiter") or sl.contains("mars")) and not sl.contains("quiet")
+
+
+func _is_saturn_spectacle_pass(ctrl: Object = null) -> bool:
+	return _is_flyby_spectacle_pass(ctrl)
+
+
 func _escape_flight_view() -> Dictionary:
 	var ec := escape_controller()
 	if not is_escape_flight_active(ec):
@@ -498,32 +520,65 @@ func _escape_flight_view() -> Dictionary:
 			"status_line": ctrl_status if not ctrl_status.is_empty() else "Relativistic Starbow Cruise (~4.4 ly) → Outer Sol",
 			"directive": "Directive 1/5 · Starbow Cruise → Saturn Flyby",
 			"directive_short": "Directive 1/5 · Starbow Cruise → Sol",
+			"card_title": "Starbow Cruise · Quiet Four-Light-Year Crossing",
+			"card_body": "The Kerr shadow shrinks astern as the forward sky bends into the relativistic Starbow. In this quiet four-light-year crossing before Sol, inspect the thousand citizens in Commons Town [G], meet bridge watch on Crew [C], or question the Spire on Archive [Y] — flight holds cleanly while you read so you never miss Saturn.",
+			"card_situation": "Quiet stretch · Crew [C] · Town [G] · Archive [Y] · Flight holds while reading",
 			"next_label": "Skip to Saturn Flyby →",
 			"next_tooltip": "Skip ahead to the non-stop Saturn ring flyby into Sol",
 		}
-	if ph in ["solar_flyby", "flyby"] or (ph.is_empty() and leg in ["neptune", "saturn", "jupiter", "mars", "earth"]):
-		var status := "Non-Stop Saturn Ring Flyby (240,000 km) → Earth"
-		var dir_line := "Directive 1/5 · Saturn Ring Flyby → Earth"
+	if ph in ["solar_flyby", "flyby"] or (ph.is_empty() and leg in ["neptune", "saturn", "jupiter", "mars", "earth", "quiet_outer", "quiet_inner"]):
+		var status := "Non-Stop Saturn Ring Flyby (240,000 km) → Jupiter · Mars · Earth"
+		var dir_line := "Directive 1/5 · Saturn Ring Flyby · Non-Stop Pass Toward Inner Sol"
 		var dir_short := "Directive 1/5 · Saturn Flyby → Earth"
-		if leg.contains("saturn") or ctrl_status.to_lower().contains("saturn"):
-			status = "Non-Stop Saturn Ring Flyby (240,000 km) → Earth"
-			dir_line = "Directive 1/5 · Saturn Ring Flyby → Earth"
-			dir_short = "Directive 1/5 · Saturn Flyby → Earth"
-		elif leg.contains("earth"):
+		var c_title := ""
+		var c_body := ""
+		var c_situation := ""
+		var next_lbl := "Arrive at Earth →"
+		var next_tip := "Complete the Solar System glide and settle into Earth 50,000 km orbit"
+		if leg.contains("earth"):
 			status = "Inner Solar System Glide → Braking for Earth (50,000 km)"
 			dir_line = "Directive 1/5 · Braking into Earth Orbit"
 			dir_short = "Directive 1/5 · Braking for Earth"
+			c_title = "Inner Sol Coast · Braking Toward Earth"
+			c_body = "Saturn, Jupiter, and Mars recede astern as we coast across the inner Solar System toward Earth. Bow optics locks onto Earth's optical beacon while emergence parallax confirms the dark ten-solar-mass intruder closing on Sol at 12 km/s — sweep the sky in Telescope [T] while flight holds, or continue braking into Earth orbit."
+			c_situation = "Quiet inner-system coast · Telescope [T] · Flight holds while reading"
+		elif leg.contains("quiet_outer"):
+			status = "Quiet Outer Sol Coast · Saturn → Giant Jupiter"
+			dir_line = "Directive 1/5 · Outer Sol Coast → Jupiter Flyby"
+			dir_short = "Directive 1/5 · Coasting to Jupiter"
+			c_title = "Outer Sol Coast · Sealed Biodome & Reaction Mass"
+			c_body = "Saturn's rings recede astern along our curved photon-drive arc toward Jupiter. Inside the 100-metre Higgs bubble, every ton of free reaction mass spent on speed or fabrication draws from the same finite hull budget — inspect Commons Town [G] or Crew [C] while flight holds."
+			c_situation = "Quiet outer-system coast · Biodome & mass budget · Flight holds while reading"
+			next_lbl = "Skip to Jupiter →"
+			next_tip = "Advance to the non-stop Jupiter flyby along our curved Sol trajectory"
+		elif leg.contains("quiet_inner"):
+			status = "Quiet Inner Sol Arc · Jupiter → Red Mars"
+			dir_line = "Directive 1/5 · Inner Sol Arc → Mars Flyby"
+			dir_short = "Directive 1/5 · Arcing to Mars"
+			c_title = "Inner Sol Arc · Banking Toward Mars"
+			c_body = "Jupiter and its Galilean moons fall astern as our photon drive banks smoothly inward toward Mars. Every instrument aboard stays open while flight holds cleanly."
+			c_situation = "Quiet inner-system arc · Mars → Earth ahead · Flight holds while reading"
+			next_lbl = "Skip to Mars →"
+			next_tip = "Advance to the non-stop Mars flyby along our curved Sol trajectory"
+		elif leg.contains("jupiter"):
+			status = "Non-Stop Giant Jupiter & Moons Flyby → Mars & Earth"
+			dir_line = "Directive 1/5 · Jupiter Flyby · Non-Stop Pass Toward Mars"
+			dir_short = "Directive 1/5 · Jupiter Flyby → Mars"
+			next_lbl = "Skip to Mars →"
+			next_tip = "Advance to the non-stop Mars flyby along our curved Sol trajectory"
+		elif leg.contains("mars"):
+			status = "Non-Stop Red Mars Pass → Braking into Earth Orbit"
+			dir_line = "Directive 1/5 · Mars Flyby · Final Arc Toward Earth"
+			dir_short = "Directive 1/5 · Mars Flyby → Earth"
+		elif leg.contains("saturn") or ctrl_status.to_lower().contains("saturn"):
+			status = "Non-Stop Saturn Ring Flyby (240,000 km) → Jupiter · Mars · Earth"
+			dir_line = "Directive 1/5 · Saturn Ring Flyby · Non-Stop Pass Toward Inner Sol"
+			dir_short = "Directive 1/5 · Saturn Flyby → Earth"
+			next_lbl = "Skip to Jupiter →"
+			next_tip = "Advance to the non-stop Jupiter flyby along our curved Sol trajectory"
 		elif leg.contains("neptune"):
 			status = "Solar System Approach · Neptune Flyby → Saturn & Earth"
 			dir_line = "Directive 1/5 · Solar Flyby · Neptune → Earth"
-			dir_short = "Directive 1/5 · Solar Flyby → Earth"
-		elif leg.contains("jupiter"):
-			status = "Solar System Approach · Jupiter Flyby → Earth"
-			dir_line = "Directive 1/5 · Solar Flyby · Jupiter → Earth"
-			dir_short = "Directive 1/5 · Solar Flyby → Earth"
-		elif leg.contains("mars"):
-			status = "Solar System Approach · Mars Pass → Earth Orbit"
-			dir_line = "Directive 1/5 · Solar Flyby · Mars → Earth"
 			dir_short = "Directive 1/5 · Solar Flyby → Earth"
 		return {
 			"sig": sig,
@@ -533,8 +588,11 @@ func _escape_flight_view() -> Dictionary:
 			"status_line": ctrl_status if not ctrl_status.is_empty() else status,
 			"directive": dir_line,
 			"directive_short": dir_short,
-			"next_label": "Arrive at Earth →",
-			"next_tooltip": "Complete the Solar System glide and settle into Earth 50,000 km orbit",
+			"card_title": c_title,
+			"card_body": c_body,
+			"card_situation": c_situation,
+			"next_label": next_lbl,
+			"next_tooltip": next_tip,
 		}
 	return {
 		"sig": sig,
@@ -656,13 +714,13 @@ func project_view() -> Dictionary:
 				"title": "Ergosphere Orbit · Slingshot to Sol",
 				"directive": "Directive 1/5 · Kerr Orbit → Slingshot to Sol",
 				"directive_short": "Directive 1/5 · Kerr Orbit → Sol",
-				"body": "Basalt hum rising through the deck. Riding prograde equatorial orbits just outside the dark ten-solar-mass Kerr ergosphere four light-years from Sol — crew memories of the crossing are blank and temporal calibration has failed. Harvest its rotational frame-dragging in a periapsis slingshot throw: thrown clear, towards Earth at relativistic cruise to coast in non-stop past Saturn's rings and brake into Earth orbit.",
-				"situation_note": "~4.4 ly from Sol · Kerr orbit → frame-dragging slingshot → non-stop Saturn flyby → Earth",
+				"body": "Basalt hum rising through the deck. Four blank years after leaving for Alpha Centauri, we wake riding prograde equatorial orbits just outside the dark ten-solar-mass Kerr ergosphere four light-years from Sol — sealed behind a 100-metre Higgs wall where only light crosses. Speak with the Spire on Archive [Y], or harvest rotational frame-dragging in a periapsis slingshot throw: thrown clear, towards Earth at relativistic cruise to coast in non-stop past Saturn's rings, Jupiter, and Mars and brake into Earth orbit.",
+				"situation_note": "~4.5 ly from Sol · Kerr orbit → slingshot → non-stop Saturn · Jupiter · Mars → Earth",
 				"target_station": "archive",
 				"target_action_label": "Open Archive [Y] →",
 				"target_hotkey": "Y",
 				"secondary_speaker": "Spire Core Telemetry",
-				"secondary_quote": "\"Prograde Kerr orbit ~4.4 ly from Sol. Dark 10 M_sun intruder spinning at s = 0.9; periapsis slingshot aligned for non-stop Saturn flyby and Earth orbit.\"",
+				"secondary_quote": "\"Prograde Kerr orbit ~4.5 ly from Sol. Dark 10 M_sun intruder spinning at s = 0.9; periapsis slingshot aligned for non-stop Saturn, Jupiter, and Mars flyby into Earth orbit.\"",
 				"can_skip": true,
 				"can_acknowledge": true,
 				"ack_label": "Acknowledge & Continue Return →",
@@ -892,14 +950,17 @@ func _refresh_view() -> void:
 		compass_action_button.text = str(v.get("target_action_label", "Open →"))
 		compass_action_button.visible = not str(v.get("target_station", "")).is_empty()
 		briefing_toggle_button.visible = intro_active
-		briefing_toggle_button.text = "Show card" if (card_minimized or (card_window != null and card_window.is_minimized)) else "Hide card"
+		briefing_toggle_button.text = "Show card" if (card_minimized or _is_saturn_spectacle_pass() or (card_window != null and card_window.is_minimized)) else "Hide card"
 		compass_skip_button.visible = bool(v.get("can_skip", false))
 
 	if presence_view != null:
 		presence_view.set_presence_state(spire_state, 86.0 if spire_state != "unsure" else 68.0, 52.0 if spire_state == "unsure" else 84.0, _phase)
 
 	card_eyebrow.text = "SPIRE GUIDANCE · STEP %d OF %d" % [int(v.get("stage_number", 1)), int(v.get("prologue_total_steps", 5))]
-	card_title.text = str(v.get("title", ""))
+	var ev_title := str(escape_view.get("card_title", ""))
+	var ev_body := str(escape_view.get("card_body", ""))
+	var ev_sit := str(escape_view.get("card_situation", ""))
+	card_title.text = ev_title if not ev_title.is_empty() else str(v.get("title", ""))
 	card_speaker.text = str(v.get("speaker", ""))
 	flight_status_label.visible = live_escape
 	if live_escape:
@@ -911,8 +972,8 @@ func _refresh_view() -> void:
 	quote_panel.visible = not q.is_empty()
 	quote_speaker.text = str(v.get("secondary_speaker", ""))
 	quote_body.text = q
-	card_body.text = str(v.get("body", ""))
-	card_situation.text = str(v.get("situation_note", ""))
+	card_body.text = ev_body if not ev_body.is_empty() else str(v.get("body", ""))
+	card_situation.text = ev_sit if not ev_sit.is_empty() else str(v.get("situation_note", ""))
 
 	var can_hold := live_escape and bool(escape_view.get("can_hold", false))
 	var holding := bool(escape_view.get("holding", false))
@@ -989,7 +1050,7 @@ func _refresh_visibility() -> void:
 		return
 	compass_panel.visible = compass_window == null or not compass_window.is_minimized
 	var intro_active := is_intro_active()
-	var want_card := intro_active and not card_minimized and not _is_station_or_window_open()
+	var want_card := intro_active and not card_minimized and not _is_station_or_window_open() and not _is_saturn_spectacle_pass()
 	if not want_card and card_window != null:
 		card_window.sync_host_closed()
 	card_panel.visible = want_card and (card_window == null or not card_window.is_minimized)
