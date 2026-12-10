@@ -39,6 +39,8 @@ pure func checkFullSixStageWalkthrough() -> bool {
   let v6Fab = projectPrologueView(s6Fab);
 
   s1.stage == Stage1ErgosphereEmergence && v1.spireState == "the_spire" && v1.canAcknowledge && v1.isPrologueActive &&
+  contains(v1.body, "four light-years from Sol") && contains(v1.body, "Kerr ergosphere") && contains(v1.body, "outer planets") &&
+  contains(v1.directive, "Escape to Sol") &&
   s2.stage == Stage2EarthHailComms && v2.targetStation == "comms" && contains(v2.secondaryQuote, "Alpha Centauri") && contains(v2.body, "100,000") &&
   s3.stage == Stage3MeetCrewAndTown && v3.targetStation == "town" && contains(v3.body, "only light crosses the wall") &&
   s4.stage == Stage4BowSkySurvey && v4.targetStation == "telescope" && contains(v4.body, "Examine on Star Chart") &&
@@ -52,8 +54,10 @@ pure func checkFullSixStageWalkthrough() -> bool {
 
 pure func checkAlternateTriggersAndSkip() -> bool {
   let s1 = initialPrologueState(false);
-  -- Opening Archive [Y] advances Stage 1 -> Stage 2
+  -- Opening Archive [Y] or arriving at Earth advances Stage 1 -> Stage 2
   let viaArchive = advancePrologue("open_archive", s1);
+  let viaEarthArrival = advancePrologue("earth_arrival", s1);
+  let viaEscapeComplete = advancePrologue("escape_completed", s1);
   -- Opening Crew [C] advances Stage 3 -> Stage 4
   let s3 = advancePrologue("open_comms", viaArchive);
   let viaCrew = advancePrologue("open_crew", s3);
@@ -69,6 +73,8 @@ pure func checkAlternateTriggersAndSkip() -> bool {
   let noop = advancePrologue("unknown_event_xyz", s3);
 
   viaArchive.stage == Stage2EarthHailComms &&
+  viaEarthArrival.stage == Stage2EarthHailComms &&
+  viaEscapeComplete.stage == Stage2EarthHailComms &&
   viaCrew.stage == Stage4BowSkySurvey && viaCrew.crewOrTownVisited &&
   viaDwell.stage == Stage5FirstCourseCommit && viaDwell.surveyRun &&
   skipped.stage == Stage6CampaignCompass && skipped.skipped &&

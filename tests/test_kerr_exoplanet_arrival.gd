@@ -1,7 +1,10 @@
 extends SceneTree
-## Wave 10 Slice 3 (W10-2): Spinning 10 M_sun Kerr Black Hole Emergence & Dormant-BH Backdrop,
-## Procedural Photometric Exoplanet Globes (~30 deg off Bridge bow), and Live TelescopeView
-## resolution of stars, Sol planets, and arrived exoplanets.
+## Wave 10 Slice 3 (W10-2) + Wave 11 Slice 2 (W11-2):
+##   - Real GPU `sky/kerr_sky.gdshader` spinning Kerr lensing via `KerrTableLoader`
+##     (ZERO QuadMesh / KerrShadowQuad / star_cell artifacts, never co-visible with Earth)
+##   - Live 3-Act `ErgosphereEscapeController` (4.0 ly Kerr Escape -> Relativistic Starbow
+##     -> Neptune / Saturn / Jupiter / Mars Flybys -> Earth 50,000 km Orbit)
+##   - Procedural Photometric Exoplanet Globes (~30 deg off Bridge bow) & Live TelescopeView
 ## Run: make kerr-exoplanet-arrival-test
 
 const ObsPanel := preload("res://ui/observation_panel.gd")
@@ -92,8 +95,19 @@ func _images_differ(a: Image, b_img: Image) -> bool:
 	return (diff_acc / float(maxi(count, 1))) > 0.04
 
 
+func _synthetic_sky_pair() -> Array[Image]:
+	var photo := Image.create(64, 32, false, Image.FORMAT_RGBA8)
+	photo.fill(Color(0.08, 0.10, 0.14, 1.0))
+	for x in 64:
+		photo.set_pixel(x, 16, Color(0.32, 0.30, 0.36, 1.0))
+	var model := Image.create(64, 32, false, Image.FORMAT_RGBA8)
+	model.fill(Color(0.45, 0.0, 0.0, 1.0))
+	return [photo, model]
+
+
 func _run() -> void:
-	await test_kerr_backdrop_physics_and_lifecycle()
+	await test_kerr_backdrop_gpu_shader_and_zero_quads()
+	await test_ergosphere_escape_three_acts_and_skip()
 	await test_exoplanet_regimes_and_textures()
 	await test_non_sol_arrival_and_course_commit_lifecycle()
 	await test_telescope_resolves_sol_planets_and_exoplanets()
@@ -101,10 +115,21 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 
-func test_kerr_backdrop_physics_and_lifecycle() -> void:
-	# 1. Exact Kerr physics from physics/kerr.gd (sunholo/relativity@0.14.1 mirror).
+func test_kerr_backdrop_gpu_shader_and_zero_quads() -> void:
+	# 1. Source & scene-tree guard: ZERO QuadMesh / KerrShadowQuad / star_cell artifacts.
+	var src := FileAccess.get_file_as_string("res://demos/arrival_kerr_backdrop.gd")
+	check("ArrivalKerrBackdrop source contains ZERO QuadMesh / KerrShadowQuad / star_cell artifacts",
+		not src.is_empty()
+		and not src.contains("QuadMesh")
+		and not src.contains("KerrShadowQuad")
+		and not src.contains("star_cell"))
+
 	var kerr_node := ArrivalKerrBackdrop.new()
 	root.add_child(kerr_node)
+	check("ArrivalKerrBackdrop spawns ZERO MeshInstance3D billboard children",
+		kerr_node.find_children("*", "MeshInstance3D", true, false).is_empty())
+
+	# 2. Exact Kerr physics from physics/kerr.gd (sunholo/relativity@0.14.1 mirror).
 	var m := kerr_node.configure(10.0, 0.9, 18.0, "10 M_sun Kerr Ergosphere")
 	var exact_pro := Kerr.boundary_angle(36.0, 0.9, PI)
 	var exact_ret := Kerr.boundary_angle(36.0, 0.9, 0.0)
@@ -119,61 +144,209 @@ func test_kerr_backdrop_physics_and_lifecycle() -> void:
 		and kerr_node.critical_curve.size() >= 64
 		and is_finite(float(m["zamo_lapse"])) and float(m["zamo_lapse"]) > 0.9)
 
-	# Zero spin reduces to symmetric Schwarzschild shadow boundary.
 	var m0 := kerr_node.configure(10.0, 0.0, 18.0)
 	check("Spin s=0 yields symmetric critical boundary (prograde == retrograde)",
 		absf(float(m0["prograde_psi_rad"]) - float(m0["retrograde_psi_rad"])) < 1.0e-9)
 
+	# 3. Real GPU kerr_sky.gdshader binding on InteriorSky with calibrated panorama + clean restore!
+	var pair := _synthetic_sky_pair()
+	var test_sky := InteriorSky.new()
+	root.add_child(test_sky)
+	test_sky.setup({"position_m": [8.0, 4.8, 83.7], "forward": [1.0, 0.0, 0.0], "up": [0.0, 0.0, 1.0]}, 78.0, Vector2i(320, 180), {
+		"stars": false,
+		"background": true,
+		"photo": pair[0],
+		"model": pair[1],
+		"planet_textures": false,
+		"planet_preload": false,
+	})
+	check("Test InteriorSky attaches synthetic panorama on SkyBackground.SHADER",
+		test_sky.has_background
+		and test_sky.background.material.shader == SkyBackground.SHADER
+		and test_sky.starfield.visible
+		and test_sky.system_view.visible)
+
+	kerr_node.attach_sky(test_sky)
+	kerr_node.configure(10.0, 0.9, 5.0, "10 M_sun Kerr Ergosphere")
+	kerr_node.set_v_zamo(PackedFloat64Array([0.18, 0.0, 0.0]))
+	kerr_node.set_active(true)
+	var mat: ShaderMaterial = test_sky.background.material
+	check("Activating ArrivalKerrBackdrop swaps sky.background.material to res://sky/kerr_sky.gdshader via KerrTableLoader",
+		kerr_node.is_active()
+		and kerr_node.is_shader_swapped()
+		and mat.shader != null
+		and mat.shader.resource_path == "res://sky/kerr_sky.gdshader"
+		and bool(mat.get_shader_parameter("kerr_on"))
+		and absf(float(mat.get_shader_parameter("kerr_spin")) - 0.9) < 1.0e-6
+		and mat.get_shader_parameter("kerr_boundary_tex") != null
+		and mat.get_shader_parameter("kerr_lens_tex") != null
+		and int(kerr_node.current_table.get("n_chi", 0)) == ArrivalKerrBackdrop.KERR_TABLE_N_CHI
+		and int(kerr_node.current_table.get("n_cols", 0)) == ArrivalKerrBackdrop.KERR_TABLE_N_COLS)
+	check("Kerr sky preserves calibrated Milky Way panorama & photometric uniforms",
+		bool(mat.get_shader_parameter("use_panorama"))
+		and bool(mat.get_shader_parameter("starfield_on"))
+		and mat.get_shader_parameter("photo") != null
+		and mat.get_shader_parameter("model") != null
+		and mat.get_shader_parameter("bb_lut") != null)
+	check("Active spinning Kerr sky hides starfield (K1.5) and hides system_view (Earth never co-visible with BH)",
+		not test_sky.starfield.visible and not test_sky.system_view.visible)
+
+	# Guard survives InteriorSky.finish_exposure_frame().
+	test_sky.finish_exposure_frame(0.016)
+	kerr_node.apply_sky_guards()
+	check("system_view and starfield stay hidden after exposure frame while Kerr sky is active",
+		not test_sky.starfield.visible and not test_sky.system_view.visible)
+
+	# Auto-handoff when r_rs > 160.0 restores SkyBackground.SHADER, starfield & system_view!
+	kerr_node.set_escape_state(165.0, PackedFloat64Array([0.55, 0.0, 0.0]), true)
+	check("Climbing past r_rs > 160 auto-deactivates Kerr sky and restores SkyBackground.SHADER + starfield + system_view",
+		not kerr_node.is_active()
+		and not kerr_node.is_shader_swapped()
+		and mat.shader == SkyBackground.SHADER
+		and test_sky.starfield.visible
+		and test_sky.system_view.visible)
+
 	# Smooth recede/dismiss animation.
 	kerr_node.configure(10.0, 0.9, 18.0)
 	kerr_node.set_active(true)
-	check("set_active(true) makes Kerr backdrop active and visible", kerr_node.is_active() and kerr_node.visible)
+	check("set_active(true) re-activates Kerr sky cleanly", kerr_node.is_active() and kerr_node.visible and mat.shader.resource_path == "res://sky/kerr_sky.gdshader")
 	kerr_node.dismiss_receding(1.0)
 	check("dismiss_receding marks active=false and begins smooth recession", not kerr_node.is_active() and kerr_node.receding and kerr_node.visible)
 	kerr_node.advance(0.5)
-	check("Halfway through recession opacity drops smoothly", kerr_node.opacity < 0.8 and kerr_node.opacity > 0.1)
+	check("Halfway through recession opacity drops and r_rs grows smoothly", kerr_node.opacity < 0.8 and kerr_node.opacity > 0.1 and kerr_node.r_rs > 25.0)
 	kerr_node.advance(0.6)
-	check("After full recession Kerr backdrop hides cleanly", not kerr_node.receding and not kerr_node.visible and kerr_node.opacity <= 0.002)
+	check("After full recession Kerr backdrop restores SkyBackground.SHADER cleanly",
+		not kerr_node.receding and not kerr_node.visible and kerr_node.opacity <= 0.002 and mat.shader == SkyBackground.SHADER and test_sky.system_view.visible)
+
 	kerr_node.queue_free()
+	test_sky.queue_free()
 	await process_frame
 
-	# 2. Automatic activation on prologue launch, OFF on plain smoke / CLI launch.
-	var smoke_demo: Node = await _new_demo({"from_menu": false})
-	check("Plain CLI/smoke launch keeps ArrivalKerrBackdrop inactive and hidden",
+
+func test_ergosphere_escape_three_acts_and_skip() -> void:
+	# 1. Plain CLI/smoke launch and Direct bridge launch keep Kerr OFF and no escape controller.
+	var smoke_demo: Node = await _new_demo({"from_menu": false, "live_start": true})
+	check("Plain CLI/smoke launch at Earth keeps ArrivalKerrBackdrop inactive and escape_controller null",
 		smoke_demo.arrival_kerr_backdrop != null
 		and not smoke_demo.arrival_kerr_backdrop.is_active()
-		and not smoke_demo.arrival_kerr_backdrop.visible)
+		and not smoke_demo.arrival_kerr_backdrop.visible
+		and smoke_demo.escape_controller == null
+		and smoke_demo.sky.system_view.visible)
 	smoke_demo.queue_free()
 	await process_frame
 
 	var disabled_demo: Node = await _new_demo({"from_menu": true, "prologue": false})
 	check("from_menu with prologue=false keeps ArrivalKerrBackdrop off",
 		disabled_demo.arrival_kerr_backdrop != null
-		and not disabled_demo.arrival_kerr_backdrop.is_active())
+		and not disabled_demo.arrival_kerr_backdrop.is_active()
+		and disabled_demo.escape_controller == null)
 	disabled_demo.queue_free()
 	await process_frame
 
-	var prologue_demo: Node = await _new_demo({"from_menu": true, "prologue": true})
-	check("Ergosphere Emergence prologue launch auto-activates 10 M_sun s=0.9 ArrivalKerrBackdrop",
-		prologue_demo.arrival_kerr_backdrop != null
-		and prologue_demo.arrival_kerr_backdrop.is_active()
-		and prologue_demo.arrival_kerr_backdrop.visible
-		and is_equal_approx(prologue_demo.arrival_kerr_backdrop.mass_msun, 10.0)
-		and is_equal_approx(prologue_demo.arrival_kerr_backdrop.spin, 0.9)
-		and prologue_demo.arrival_kerr_backdrop.prograde_psi_rad < prologue_demo.arrival_kerr_backdrop.retrograde_psi_rad)
+	var direct_demo: Node = await _new_demo({"from_menu": true, "live_start": true, "opening_mode": "direct"})
+	check("Opening: Direct bridge readiness launches Earth orbit with ArrivalKerrBackdrop off",
+		direct_demo.arrival_kerr_backdrop != null
+		and not direct_demo.arrival_kerr_backdrop.is_active()
+		and direct_demo.escape_controller == null)
+	direct_demo.queue_free()
+	await process_frame
 
-	# Dormant Gaia BH visual helper.
+	# 2. Prologue launch starts ErgosphereEscapeController in Act I (kerr_escape), NEVER showing Earth beside BH.
+	var esc_demo: Node = await _new_demo({"from_menu": true, "prologue": true})
+	var esc: ErgosphereEscapeController = esc_demo.escape_controller
+	check("prologue=true launches ErgosphereEscapeController active in Act I (kerr_escape) with Kerr sky ON & system_view hidden",
+		esc != null and esc.is_active() and not esc.is_complete()
+		and esc.escape_phase == ErgosphereEscapeController.PHASE_KERR_ESCAPE
+		and esc_demo.arrival_kerr_backdrop.is_active()
+		and is_equal_approx(esc_demo.arrival_kerr_backdrop.mass_msun, 10.0)
+		and is_equal_approx(esc_demo.arrival_kerr_backdrop.spin, 0.9)
+		and not esc_demo.sky.system_view.visible
+		and not esc_demo.sky.starfield.visible
+		and not esc_demo.where_text().contains("Near Earth"))
+
+	# Step Act I (0..8 s) via controller steps: Leg 0 is already committed at attach(), so 5 steps
+	# advance exactly 5 sim ticks (preserving 1x/4x fast-pace ratio) while r_rs climbs 5 -> 160 r_s!
+	var tick_before: int = int(esc_demo.journey_sim.world.get("tick", 0))
+	var r_start: float = esc.current_r_rs
+	for _i in 5:
+		esc_demo.journey_tick()
+	var tick_after_5: int = int(esc_demo.journey_sim.world.get("tick", 0))
+	check("Act I first 5 steps advance exact 5 sim ticks (no deferred plan+commit overhead: %d)" % (tick_after_5 - tick_before),
+		tick_after_5 - tick_before == 5)
+	for _i in 75:
+		esc_demo.journey_tick()
+	var r_mid: float = esc.current_r_rs
+	check("Act I escape steps climb r_rs outward while still in kerr_escape (%.1f -> %.1f r_s)" % [r_start, r_mid],
+		r_mid > r_start + 5.0 and esc.escape_phase == ErgosphereEscapeController.PHASE_KERR_ESCAPE and esc_demo.arrival_kerr_backdrop.is_active())
+
+	for _i in 100:
+		if esc.escape_phase != ErgosphereEscapeController.PHASE_KERR_ESCAPE:
+			break
+		esc_demo.journey_tick()
+	check("Act I -> Act II handoff at r_rs > 160 deactivates Kerr sky and enters relativistic_return",
+		esc.escape_phase == ErgosphereEscapeController.PHASE_RELATIVISTIC_RETURN
+		and not esc_demo.arrival_kerr_backdrop.is_active()
+		and esc_demo.sky.starfield.visible
+		and esc_demo.sky.system_view.visible)
+
+	# Advance Act II -> Act III (solar_flyby) through Neptune -> Saturn -> Jupiter -> Mars -> Earth!
+	check("skip_next_leg advances Act II relativistic_return -> Act III Neptune flyby",
+		esc.skip_next_leg()
+		and esc.escape_phase == ErgosphereEscapeController.PHASE_SOLAR_FLYBY
+		and esc.current_leg_id() == "neptune")
+	var expected_flybys := ["saturn", "jupiter", "mars"]
+	var flyby_ok := true
+	for planet_id: String in expected_flybys:
+		if not esc.skip_next_leg() or esc.escape_phase != ErgosphereEscapeController.PHASE_SOLAR_FLYBY or esc.current_leg_id() != planet_id:
+			flyby_ok = false
+			break
+	check("Act III sequences cleanly across Saturn -> Jupiter -> Mars flybys",
+		flyby_ok and esc.visited_legs.has("neptune") and esc.visited_legs.has("saturn") and esc.visited_legs.has("jupiter") and esc.visited_legs.has("mars"))
+
+	var completed_sig := [false]
+	esc.escape_completed.connect(func() -> void: completed_sig[0] = true)
+	check("Final Act III leg completes Earth 50,000 km arrival cleanly",
+		esc.skip_next_leg()
+		and esc.is_complete()
+		and esc.escape_phase == ErgosphereEscapeController.PHASE_COMPLETE
+		and completed_sig[0]
+		and not esc_demo.arrival_kerr_backdrop.is_active()
+		and esc_demo.sky.system_view.visible)
+
+	# Dormant Gaia BH visual helper (both scalar and Dictionary overload).
 	check("show_dormant_black_hole activates Gaia BH1 Kerr backdrop",
-		prologue_demo.show_dormant_black_hole(9.62, 0.72, "Gaia BH1")
-		and prologue_demo.arrival_kerr_backdrop.is_active()
-		and is_equal_approx(prologue_demo.arrival_kerr_backdrop.mass_msun, 9.62)
-		and prologue_demo.arrival_kerr_backdrop.label == "Gaia BH1")
-	check("set_emergence_kerr_active(false) disables Kerr backdrop cleanly",
-		not prologue_demo.set_emergence_kerr_active(false)
-		and not prologue_demo.arrival_kerr_backdrop.is_active()
-		and not prologue_demo.arrival_kerr_backdrop.visible)
+		esc_demo.show_dormant_black_hole(9.62, 0.72, "Gaia BH1")
+		and esc_demo.arrival_kerr_backdrop.is_active()
+		and is_equal_approx(esc_demo.arrival_kerr_backdrop.mass_msun, 9.62)
+		and esc_demo.arrival_kerr_backdrop.label == "Gaia BH1"
+		and not esc_demo.sky.system_view.visible)
+	check("show_dormant_black_hole accepts Dictionary spec from ShipConsoles",
+		esc_demo.show_dormant_black_hole({"name": "Gaia BH3", "mass_msun": 32.7, "spin": 0.65})
+		and esc_demo.arrival_kerr_backdrop.is_active()
+		and esc_demo.arrival_kerr_backdrop.label == "Gaia BH3")
+	check("set_emergence_kerr_active(false) disables Kerr backdrop and restores system_view",
+		not esc_demo.set_emergence_kerr_active(false)
+		and not esc_demo.arrival_kerr_backdrop.is_active()
+		and not esc_demo.arrival_kerr_backdrop.visible
+		and esc_demo.sky.system_view.visible)
 
-	prologue_demo.queue_free()
+	esc_demo.queue_free()
+	await process_frame
+
+	# 3. Skip intro (skip_to_earth_orbit) jumps cleanly from Act I straight to Earth orbit!
+	var skip_demo: Node = await _new_demo({"from_menu": true, "prologue": true})
+	var skip_esc: ErgosphereEscapeController = skip_demo.escape_controller
+	check("Fresh prologue starts in Act I before Skip intro",
+		skip_esc != null and skip_esc.is_active() and skip_demo.arrival_kerr_backdrop.is_active())
+	check("skip_to_earth_orbit jumps cleanly to Earth orbit with ArrivalKerrBackdrop OFF & system_view ON",
+		skip_esc.skip_to_earth_orbit()
+		and skip_esc.is_complete()
+		and skip_esc.escape_phase == ErgosphereEscapeController.PHASE_COMPLETE
+		and not skip_demo.arrival_kerr_backdrop.is_active()
+		and not skip_demo.arrival_kerr_backdrop.visible
+		and skip_demo.sky.system_view.visible
+		and skip_demo.sky.starfield.visible)
+	skip_demo.queue_free()
 	await process_frame
 
 
@@ -198,7 +371,6 @@ func test_exoplanet_regimes_and_textures() -> void:
 		check("ExoplanetArrivalView regime '%s' generates non-empty procedural albedo texture (%dx%d)" % [reg, view.albedo_image.get_width(), view.albedo_image.get_height()],
 			view.albedo_image != null and view.albedo_image.get_width() >= 128 and sig.non_black > sig.count / 2)
 
-	# Pairwise visual distinctness across all 5 featured regimes.
 	var all_distinct := true
 	for i in featured.size():
 		for j in range(i + 1, featured.size()):
@@ -208,7 +380,6 @@ func test_exoplanet_regimes_and_textures() -> void:
 				all_distinct = false
 	check("All 5 featured exoplanet regimes produce measurably distinct procedural surface textures", all_distinct)
 
-	# Regime-specific physical & photometric signatures.
 	var bio_alb := _image_signature(packs["biosphere"].albedo)
 	var bio_cld := _image_signature(packs["biosphere"].cloud)
 	check("biosphere has ocean specular alpha and swirling cyclone cloud cover",
@@ -225,13 +396,11 @@ func test_exoplanet_regimes_and_textures() -> void:
 	check("remnant has silent broken orbital ring",
 		bool(packs["remnant"].has_ring) and bool(packs["remnant"].ring_broken))
 
-	# Determinism check: identical regime + seed gives identical pixel bytes.
 	var p1 := ExoplanetArrivalView.generate_regime_textures("biosphere", 9911, 64, 32)
 	var p2 := ExoplanetArrivalView.generate_regime_textures("biosphere", 9911, 64, 32)
 	check("Procedural exoplanet texture generation is byte-deterministic for a given seed",
 		(p1["albedo_image"] as Image).get_data() == (p2["albedo_image"] as Image).get_data())
 
-	# Regime derivation checks (Sol vs biosphere vs eyeball M-dwarf vs technosignature vs Gaia BH).
 	var sol_spec := ExoplanetArrivalView.derive_arrival_spec({"ship": {"pos": {"x": 0.0, "y": 0.0, "z": 0.0}}}, "sol", "Sol")
 	check("derive_arrival_spec identifies Sol as is_sol=true", bool(sol_spec.get("is_sol", false)))
 
@@ -262,21 +431,25 @@ func test_exoplanet_regimes_and_textures() -> void:
 
 func test_non_sol_arrival_and_course_commit_lifecycle() -> void:
 	var demo: Node = await _new_demo({"from_menu": true, "prologue": true})
-	check("Prologue launch starts with Kerr backdrop active before first commit",
+	check("Prologue launch starts with Kerr backdrop active before skip/commit",
 		demo.arrival_kerr_backdrop.is_active())
 
-	# Open helm navigation (preselects Alpha Cen A = CNS5:3627), commit, and step to arrival.
+	# Complete escape prologue into Earth orbit, then plot & commit Alpha Cen A!
+	demo.escape_controller.skip_to_earth_orbit()
 	demo.consoles.go_to("navigation")
 	var nav_ok: bool = demo.consoles.use("navigation", "open") and demo.journey_map != null
-	check("Navigation console opens for live interstellar leg", nav_ok)
+	check("Navigation console opens for live interstellar leg after escape prologue", nav_ok)
 	if nav_ok:
+		var acen_idx: int = demo.journey_map.index_of("CNS5:3627")
+		if acen_idx >= 0:
+			demo.journey_map.select(acen_idx)
+			demo.journey_tick()
 		var committed: bool = demo.consoles.use("navigation", "commit") and demo.journey_tick()
-		check("Committing interstellar course clears Emergence Kerr backdrop",
+		check("Committing interstellar course keeps Kerr backdrop clear and enters live_journey",
 			committed and demo.live_journey
 			and not demo.arrival_kerr_backdrop.is_active()
 			and not demo.arrival_kerr_backdrop.visible)
 
-		# Step until braking finishes into non-Sol arrival (Alpha Cen A).
 		for _i in 1250:
 			if not demo.live_journey:
 				break
@@ -288,13 +461,11 @@ func test_non_sol_arrival_and_course_commit_lifecycle() -> void:
 			and demo.exoplanet_arrival_view.is_active()
 			and demo.exoplanet_arrival_view.albedo_image != null)
 
-		# Verify ~30 deg angular offset from Bridge bow (camera-forward.md D-93).
 		var bow_world: Vector3 = demo._sky_dir_from_gltf(ShipCamera.BOW)
 		var off_deg: float = demo.exoplanet_arrival_view.angular_offset_from_bow_deg(bow_world)
 		check("Arrived exoplanet sits ~30 deg off Bridge bow (measured %.1f deg)" % off_deg,
 			off_deg >= 25.0 and off_deg <= 36.0)
 
-		# Verify TelescopeView resolves the arrived exoplanet through ShipGeometryDemo.
 		demo.toggle_telescope(true)
 		demo.telescope.set_target(demo.exoplanet_arrival_view.planet_id)
 		var tele_ok: bool = demo.telescope.refresh(demo.sky_world)
@@ -308,7 +479,6 @@ func test_non_sol_arrival_and_course_commit_lifecycle() -> void:
 			tele_close and demo.telescope._label.text.contains("close limb"))
 		demo.toggle_telescope(false)
 
-		# Commit a second leg -> arrived exoplanet clears cleanly!
 		demo.consoles.use("navigation", "open")
 		var next_idx: int = demo.journey_map.index_of("HIP 71681")
 		if next_idx < 0:
@@ -325,7 +495,7 @@ func test_non_sol_arrival_and_course_commit_lifecycle() -> void:
 
 func test_telescope_resolves_sol_planets_and_exoplanets() -> void:
 	var sv := SystemView.new()
-	sv.use_textures = false # force procedural fallback in headless test
+	sv.use_textures = false
 	root.add_child(sv)
 	var exo := ExoplanetArrivalView.new()
 	root.add_child(exo)
@@ -362,7 +532,6 @@ func test_telescope_resolves_sol_planets_and_exoplanets() -> void:
 		check("TelescopeView resolves Sol planet '%s' close limb magnification" % pid,
 			ok_close and tv.has_visible_disc() and tv._label.text.contains("close limb"))
 
-	# Arrived exoplanet via pick_target / refresh (explicit and fallback).
 	tv.level = 1
 	tv.set_target("exo:vela29b")
 	var picked_exo := tv.pick_target(sample_world, exo)
@@ -372,7 +541,6 @@ func test_telescope_resolves_sol_planets_and_exoplanets() -> void:
 		and ok_exo and tv.has_visible_disc()
 		and tv._label.text.contains("Vela-Rim Beacon 29 b"))
 
-	# ObservationPanel live mode integration with SystemView + Earth/Jupiter/Saturn!
 	var obs := ObsPanel.new()
 	obs.size = Vector2(960, 560)
 	root.add_child(obs)
