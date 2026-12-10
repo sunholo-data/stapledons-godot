@@ -73,6 +73,9 @@ var confirm_mode := "hold"
 var consoles: ShipConsoles
 ## R2-STAR-SURFACES D-111 A1: the helm's telescope (ui/telescope_view.gd), T at the navigation console.
 var telescope: TelescopeView
+## Wave 10 W10-2: Spinning Kerr black-hole emergence/dormant-BH backdrop & arrival exoplanet globe.
+var arrival_kerr_backdrop: ArrivalKerrBackdrop
+var exoplanet_arrival_view: ExoplanetArrivalView
 var _telescope_layer: CanvasLayer
 var _telescope_opened_nav_window := false
 var _loading_banner: PanelContainer = null
@@ -217,6 +220,9 @@ func setup(opts := {}) -> bool:
 	captain_ring.mesh=ring_mesh;captain_ring.material_override=ring_mat;captain_ring.scale=Vector3(1,.15,1);captain_ring.visible=false;geometry.add_child(captain_ring)
 	sky.setup({"position_m":[8,4.8,83.7],"forward":[1,0,0],"up":[0,0,1]},78.,px,opts)
 	add_child(sky)
+	arrival_kerr_backdrop=ArrivalKerrBackdrop.new();sky.add_child(arrival_kerr_backdrop)
+	exoplanet_arrival_view=ExoplanetArrivalView.new();sky.add_child(exoplanet_arrival_view)
+	sky.system_view.set_meta("exoplanet_arrival_view",exoplanet_arrival_view)
 	_draw_layer(sky.get_texture(),-40);_draw_layer(geometry_view.get_texture(),-20)
 	var fade_canvas:=CanvasLayer.new();fade_canvas.layer=-10;add_child(fade_canvas) # R2-CAMERA D6: reduced-motion cut fade
 	fade_rect.color=Color(0,0,0,0);fade_rect.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -261,6 +267,8 @@ func setup(opts := {}) -> bool:
 	if opts.get("live_start",false):
 		sky_state="live";open_navigation();close_navigation()
 		if journey_map==null:sky_state="rest"
+	if _should_enable_emergence_kerr(opts):
+		set_emergence_kerr_active(true,10.0,0.9,18.0)
 	print("ship-demo-ready: OK")
 	if opts.get("civic_art",false) and not commons.is_empty():_install_civic_art.call_deferred()
 	return true
@@ -480,7 +488,7 @@ func toggle_telescope(on: Variant = null) -> bool:
 		if telescope != null:telescope.level = 1
 	if want and telescope == null:
 		_telescope_layer = CanvasLayer.new();_telescope_layer.layer = 15;add_child(_telescope_layer)
-		telescope = TelescopeView.new();telescope.sv = sky.system_view;telescope.view_fov_deg = sky.camera.fov
+		telescope = TelescopeView.new();telescope.sv = sky.system_view;telescope.exoplanet_view = exoplanet_arrival_view;telescope.view_fov_deg = sky.camera.fov
 		telescope.position = Vector2(24, 140);_telescope_layer.add_child(telescope)
 	if telescope != null:
 		telescope.visible = want
@@ -645,6 +653,8 @@ func _process(delta: float) -> void:
 	avatar_shadow.global_position=avatar.global_position
 	_animate_captain(delta)
 	_sync_observer()
+	if arrival_kerr_backdrop!=null:arrival_kerr_backdrop.advance(delta)
+	if exoplanet_arrival_view!=null:exoplanet_arrival_view.advance(delta)
 	sky.finish_exposure_frame(delta)
 	star_light.update(lighting,sky,delta)
 	var view_name: String="external pullback review — not captain eye" if camera.external and camera_mode=="player" else camera_mode
@@ -1236,6 +1246,8 @@ func start_solar_departure() -> bool:
 	if benchmark.running or live_journey or (journey_sim!=null and journey_sim.world.get("journey",{}).get("state","")=="committed"):
 		refuse("Finish the committed journey first.");return false
 	if black_hole!=null:leave_black_hole()
+	if arrival_kerr_backdrop!=null:arrival_kerr_backdrop.set_active(false)
+	if exoplanet_arrival_view!=null:exoplanet_arrival_view.clear()
 	_drop_navigation()
 	_create_navigation("solar_departure")
 	if journey_map==null:return false
@@ -1318,11 +1330,18 @@ func journey_tick() -> bool:
 	if solar_tour!=null and solar_tour.complete and not live_journey and _finale_tick():return true # the guided finale: the tour handed over
 	if live_journey and not was_committed:
 		leg_from=last_stop
+		if arrival_kerr_backdrop!=null and arrival_kerr_backdrop.is_active():
+			if journey_auto_tick:arrival_kerr_backdrop.dismiss_receding(1.8)
+			else:arrival_kerr_backdrop.set_active(false)
+		if exoplanet_arrival_view!=null and exoplanet_arrival_view.is_active():
+			exoplanet_arrival_view.clear()
 		if consoles == null or not consoles.command.visible:
 			if consoles!=null and consoles.focused=="navigation":consoles.leave() # watch the departure
 			else:close_navigation()
 			director.sky("sky_forward",true) # a chair session remains under the captain's control
-	if was_committed and not live_journey and solar_tour==null:last_stop=stop_name()
+	if was_committed and not live_journey and solar_tour==null:
+		last_stop=stop_name()
+		_on_non_sol_arrival_visuals(journey_sim.world if journey_sim!=null else sky_world)
 	return true
 ## The free-navigation stop's display name: the catalogue name of the plan's target.
 func stop_name() -> String:
@@ -1951,6 +1970,8 @@ func start_black_hole() -> bool:
 	if black_hole != null:return true
 	if live_journey or (journey_sim!=null and journey_sim.world.get("journey",{}).get("state","")=="committed"):
 		refuse("Finish the committed journey before visiting Sgr A*.");return false
+	if arrival_kerr_backdrop!=null:arrival_kerr_backdrop.set_active(false)
+	if exoplanet_arrival_view!=null:exoplanet_arrival_view.clear()
 	_drop_navigation()
 	var v:=BlackHoleVisit.new()
 	if not v.start(LoreLoader.archive_rows(LoreLoader.load_entries()["entries"])):
@@ -2140,3 +2161,89 @@ func ai_keys_open() -> bool:
 func close_ai_keys() -> void:
 	if ai_session!=null and ai_session.indicator!=null and ai_session.indicator.panel!=null:ai_session.indicator.panel.close()
 	if ai_keys_panel!=null:ai_keys_panel.close()
+
+# ------------------------------------------------------------ Wave 10 W10-2: Kerr Backdrop & Arrival Exoplanet
+func _should_enable_emergence_kerr(opts: Dictionary) -> bool:
+	var cli_args := OS.get_cmdline_user_args()
+	var is_smoke := cli_args.has("--ship-demo-smoke") or cli_args.has("--m4-smoke") or cli_args.has("--civic-playtest-smoke") or cli_args.has("--ship-identification-smoke") or cli_args.has("--solar-departure-smoke")
+	var scenario_name := str(opts.get("scenario", scenario_arg(cli_args)))
+	var is_sgr_a := scenario_name == BlackHoleVisit.SCENARIO or black_hole != null
+	if is_smoke or is_sgr_a or solar_tour != null:
+		return false
+	var explicit: Variant = opts.get("prologue", null)
+	if explicit is bool:
+		return bool(explicit) and str(opts.get("opening_mode", "")) != "direct"
+	if bool(opts.get("from_menu", false)):
+		var opening_mode := str(opts.get("opening_mode", TitleScreen.chosen_opening_mode))
+		return opening_mode != "direct"
+	return false
+
+func _sky_dir_from_gltf(gltf_dir: Vector3) -> Vector3:
+	var ship_v := PackedFloat64Array(ShipCamera.ship_vector(gltf_dir.normalized()))
+	var basis: PackedFloat64Array = camera.attitude_basis if camera.attitude_basis.size() == 9 else ShipFrame.ship_basis(camera.heading)
+	var gal := ShipFrame.to_galactic(basis, ship_v)
+	return SkyFrame.to_world(Vector3(gal[0], gal[1], gal[2])).normalized()
+
+func _ship_up_world() -> Vector3:
+	return _sky_dir_from_gltf(Vector3.UP)
+
+func _kerr_bow_direction() -> Vector3:
+	return _sky_dir_from_gltf(ArrivalKerrBackdrop.DEFAULT_BOW_DIR)
+
+func set_emergence_kerr_active(active: bool, mass_msun := 10.0, spin := 0.9, r_rs := 18.0) -> bool:
+	if arrival_kerr_backdrop == null:
+		arrival_kerr_backdrop = ArrivalKerrBackdrop.new()
+		sky.add_child(arrival_kerr_backdrop)
+	if active:
+		var lbl := "10 M_sun Kerr Ergosphere" if is_equal_approx(mass_msun, 10.0) else "%.1f M_sun Kerr Black Hole" % mass_msun
+		arrival_kerr_backdrop.configure(mass_msun, spin, r_rs, lbl)
+		arrival_kerr_backdrop.set_sky_direction(_kerr_bow_direction(), _ship_up_world())
+		arrival_kerr_backdrop.set_active(true)
+	else:
+		arrival_kerr_backdrop.set_active(false)
+	return arrival_kerr_backdrop.is_active()
+
+func show_dormant_black_hole(mass_msun: float, spin := 0.7, bh_label := "Gaia BH") -> bool:
+	if arrival_kerr_backdrop == null:
+		arrival_kerr_backdrop = ArrivalKerrBackdrop.new()
+		sky.add_child(arrival_kerr_backdrop)
+	if exoplanet_arrival_view != null:
+		exoplanet_arrival_view.clear()
+	arrival_kerr_backdrop.configure(mass_msun, spin, 16.0, bh_label)
+	arrival_kerr_backdrop.set_sky_direction(_kerr_bow_direction(), _ship_up_world())
+	arrival_kerr_backdrop.set_active(true)
+	return arrival_kerr_backdrop.is_active()
+
+func show_arrival_exoplanet(world: Dictionary, target_id := "", target_name := "") -> bool:
+	if exoplanet_arrival_view == null:
+		exoplanet_arrival_view = ExoplanetArrivalView.new()
+		sky.add_child(exoplanet_arrival_view)
+		sky.system_view.set_meta("exoplanet_arrival_view", exoplanet_arrival_view)
+	var spec := ExoplanetArrivalView.derive_arrival_spec(world, target_id, target_name, int(setup_options.get("seed", 424242)))
+	if spec.is_empty() or bool(spec.get("is_sol", false)):
+		exoplanet_arrival_view.clear()
+		return false
+	if bool(spec.get("is_black_hole", false)):
+		exoplanet_arrival_view.clear()
+		return show_dormant_black_hole(float(spec.get("mass_msun", 10.0)), float(spec.get("spin", 0.72)), str(spec.get("label", target_name)))
+	var planet_dir := ExoplanetArrivalView.bow_offset_sky_direction(camera.heading, camera.attitude_basis)
+	var star_dir := Vector3.ZERO
+	for b_row: Variant in world.get("system", {}).get("bodies", []):
+		if b_row is Dictionary and str(b_row.get("kind", "")) == "star" and b_row.has("rel_km"):
+			var w := Planets.world_of(b_row["rel_km"])
+			var d := Planets.length64(w)
+			if d > 1.0:
+				star_dir = Vector3(w[0] / d, w[1] / d, w[2] / d).normalized()
+				break
+	exoplanet_arrival_view.configure_from_spec(spec, planet_dir, star_dir, _ship_up_world())
+	return exoplanet_arrival_view.is_active()
+
+func clear_arrival_exoplanet() -> void:
+	if exoplanet_arrival_view != null:
+		exoplanet_arrival_view.clear()
+
+func _on_non_sol_arrival_visuals(world: Dictionary) -> void:
+	var plan: Variant = world.get("journey", {}).get("plan") if world.get("journey") is Dictionary else null
+	var tid := str(plan.target.get("id", "")) if plan is Dictionary and plan.get("target") is Dictionary else ""
+	var tname := last_stop if not last_stop.is_empty() and last_stop != "last stop" else tid
+	show_arrival_exoplanet(world, tid, tname)

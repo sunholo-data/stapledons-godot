@@ -61,6 +61,7 @@ pure func checkStubText() -> bool {
   let r = textRq("7");
   stubText(r) == "{neutral} Stub line seven for medic." &&
   stubText({r | req: "120", purpose: "news"}) == "{neutral} Stub news one-two-zero for medic." &&
+  stubText({r | req: "5", purpose: "event_author", key: {r.key | entityId: "chronicle"}}) == "{neutral} Stub event dispatch five for chronicle." &&
   stubText({r | purpose: "archive", constraints: {r.constraints | noNumerals: false}}) == "{neutral} Stub archive entry 7 for medic." &&
   stubText({r | constraints: {r.constraints | emotions: ["loving"]}}) == "{loving} Stub line seven for medic." &&
   stubText({r | constraints: {r.constraints | maxChars: 10}}) == "{neutral} Stub line" &&

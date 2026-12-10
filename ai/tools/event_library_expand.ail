@@ -1,0 +1,327 @@
+module stapledons/ai/tools/event_library_expand
+
+-- Wave 10 Slice 1 (W10-1): Event Library Validator & AI Expansion CLI (voyage_event_library/1).
+--
+-- Pure validator + offline-first CLI:
+--   * `validate` (--caps IO,FS): validates every event in data/ai/event_library.json
+--     for schema, uniqueness, valid IDs, canonical sha256, zero digits in prose,
+--     D-67/D-68 in-world voice, >= 2 distinct guild reactions, 2..3 bounded choices
+--     with non-empty D-21 stakes_tag, and balanced categories (>= 150 events).
+--   * `expand` (--caps IO,FS,Env,Net): runs full validation, and ONLY when AI_LIVE=1
+--     and GOOGLE_API_KEY or OPENROUTER_API_KEY is set, mints a new AI-authored event,
+--     screens, hashes, deduplicates, and merges it into the library file.
+import std/io (println, exit)
+import std/fs (readFileResult, writeFile)
+import std/env (getEnvOr)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, join, intToStr, trim, toLower, contains, startsWith, length, substring)
+import std/crypto (sha256Hex)
+import std/json (Json, decode, encode, get, getString, getNumber, getBool, getArray, getObject, jo, ja, js, jb, jnum, kv)
+import std/net (httpRequest)
+import stapledons/ai/key (member, size, validEntityId, isLowerHex)
+
+export type ValidateArgs = { library: string, min_events: int }
+export type ExpandArgs = { library: string, category: string, context: string, base: string, dry_run: bool }
+
+export pure func validEventCategories() -> [string] =
+  ["commons_town", "crew_factions", "cosmic_transit", "spire_archive"]
+
+export pure func validReactionGuilds() -> [string] =
+  ["science", "ecology", "navigation", "archive", "civic", "engineering",
+   "gardeners", "engineers", "linguists", "navigators"]
+
+export pure func forbiddenEventTerms() -> [string] = [
+  "gameplay", "player", "tutorial", "simulation", "simulated", "simulator", "simulate",
+  "placeholder", "multiverse", "previous run", "previous voyage", "past runs",
+  "anthropic", "selection", "selected", "chosen", "luck", "loop", "reset",
+  "new game", "start over", "begin again", "re-run", "pocket universe",
+  "deja vu", "orchestrator", "director", "shader", "renderer",
+  "approximation", "approximate", "invented", "fiction", "hypothetical", "sandbox"
+]
+
+pure func containsAny(hay: string, needles: [string]) -> bool =
+  match needles {
+    [] => false,
+    w :: rest => if contains(hay, w) then true else containsAny(hay, rest)
+  }
+
+pure func hasDigit(s: string) -> bool =
+  contains(s, "0") || contains(s, "1") || contains(s, "2") || contains(s, "3") || contains(s, "4") ||
+  contains(s, "5") || contains(s, "6") || contains(s, "7") || contains(s, "8") || contains(s, "9")
+
+pure func hasCtrl(s: string) -> bool =
+  contains(s, "\n") || contains(s, "\r") || contains(s, "\t")
+
+pure func hasBareGame(s: string) -> bool {
+  let pad = concat([" ", toLower(s), " "]);
+  contains(pad, " game ") || contains(pad, " games ") ||
+  contains(pad, " game.") || contains(pad, " game,") ||
+  contains(pad, " game!") || contains(pad, " game?")
+}
+
+export pure func proseClean(s: string) -> bool {
+  let low = toLower(s);
+  !hasCtrl(s) && !hasDigit(s) && !containsAny(low, forbiddenEventTerms()) && !hasBareGame(low)
+}
+
+export pure func canonicalEventSha(id: string, title: string, summary: string) -> string =
+  sha256Hex(concat([id, "|", title, "|", summary]))
+
+pure func strField(j: Json, k: string) -> string =
+  match getString(j, k) { Some(s) => trim(s), None => "" }
+
+pure func checkReactions(xs: [Json], seenGuilds: [string]) -> Result[int, string] =
+  match xs {
+    [] => Ok(size(seenGuilds)),
+    r :: rest => {
+      let g = toLower(strField(r, "guild"));
+      let st = strField(r, "stance");
+      let ln = strField(r, "line");
+      if !member(g, validReactionGuilds()) then Err(concat(["invalid reaction guild: ", g]))
+      else if st == "" || ln == "" then Err("empty reaction stance or line")
+      else if !proseClean(st) || !proseClean(ln) then Err(concat(["reaction prose failed screen: ", ln]))
+      else {
+        let nextGuilds = if member(g, seenGuilds) then seenGuilds else g :: seenGuilds;
+        checkReactions(rest, nextGuilds)
+      }
+    }
+  }
+
+pure func checkChoices(xs: [Json], seenIds: [string]) -> Result[int, string] =
+  match xs {
+    [] => Ok(size(seenIds)),
+    c :: rest => {
+      let cid = strField(c, "id");
+      let lbl = strField(c, "label");
+      let stg = strField(c, "stakes_tag");
+      if !validEntityId(cid) then Err(concat(["invalid choice id: ", cid]))
+      else if member(cid, seenIds) then Err(concat(["duplicate choice id: ", cid]))
+      else if lbl == "" || stg == "" then Err(concat(["choice missing label or stakes_tag: ", cid]))
+      else if !proseClean(lbl) || !proseClean(stg) then Err(concat(["choice prose failed screen: ", cid]))
+      else match (getNumber(c, "mood_delta"), getNumber(c, "trust_delta")) {
+        (Some(md), Some(td)) =>
+          if md < (0.0 - 0.15) || md > 0.15 then Err(concat(["choice mood_delta OOB: ", cid]))
+          else if td < (0.0 - 0.15) || td > 0.15 then Err(concat(["choice trust_delta OOB: ", cid]))
+          else checkChoices(rest, cid :: seenIds),
+        _ => Err(concat(["choice missing numeric deltas: ", cid]))
+      }
+    }
+  }
+
+export pure func validateEventJson(j: Json) -> Result[{ id: string, category: string, sha256: string }, string] {
+  let id = strField(j, "id");
+  let cat = toLower(strField(j, "category"));
+  let origin = strField(j, "origin");
+  let model = strField(j, "model");
+  let pv = strField(j, "prompt_version");
+  let sha = strField(j, "sha256");
+  let eyebrow = strField(j, "eyebrow");
+  let title = strField(j, "title");
+  let summary = strField(j, "summary");
+  let ticker = strField(j, "ticker_line");
+  let wantSha = canonicalEventSha(id, title, summary);
+  if !validEntityId(id) then Err(concat(["invalid event id: ", id]))
+  else if startsWith(id, "disc_") then Err(concat(["event id collides with disc_: ", id]))
+  else if !member(cat, validEventCategories()) then Err(concat([id, ": invalid category ", cat]))
+  else if origin != "authored" && origin != "ai" then Err(concat([id, ": invalid origin ", origin]))
+  else if model == "" || pv == "" then Err(concat([id, ": missing model or prompt_version"]))
+  else if !isLowerHex(sha, 64) || sha != wantSha then Err(concat([id, ": sha256 mismatch"]))
+  else if title == "" || summary == "" || eyebrow == "" || ticker == "" then Err(concat([id, ": missing prose fields"]))
+  else if !proseClean(eyebrow) || !proseClean(title) || !proseClean(summary) || !proseClean(ticker) then Err(concat([id, ": prose failed zero-digit or in-world screen"]))
+  else match (getArray(j, "reactions"), getArray(j, "choices")) {
+    (Some(rs), Some(cs)) =>
+      if size(rs) < 2 then Err(concat([id, ": fewer than 2 reactions"]))
+      else if size(cs) < 2 || size(cs) > 3 then Err(concat([id, ": choices must be 2..3"]))
+      else match checkReactions(rs, []) {
+        Err(e) => Err(concat([id, ": ", e])),
+        Ok(distinctGuilds) =>
+          if distinctGuilds < 2 then Err(concat([id, ": fewer than 2 distinct guilds"]))
+          else match checkChoices(cs, []) {
+            Err(e) => Err(concat([id, ": ", e])),
+            Ok(_) => Ok({ id: id, category: cat, sha256: sha })
+          }
+      },
+    _ => Err(concat([id, ": missing reactions or choices array"]))
+  }
+}
+
+export type LibraryStats = {
+  total: int,
+  commons: int,
+  crew: int,
+  cosmic: int,
+  spire: int,
+  ids: [string]
+}
+
+pure func addCat(st: LibraryStats, id: string, cat: string) -> LibraryStats = {
+  total: st.total + 1,
+  commons: st.commons + (if cat == "commons_town" then 1 else 0),
+  crew: st.crew + (if cat == "crew_factions" then 1 else 0),
+  cosmic: st.cosmic + (if cat == "cosmic_transit" then 1 else 0),
+  spire: st.spire + (if cat == "spire_archive" then 1 else 0),
+  ids: id :: st.ids
+}
+
+pure func walkLibrary(xs: [Json], st: LibraryStats) -> Result[LibraryStats, string] =
+  match xs {
+    [] => Ok(st),
+    j :: rest => match validateEventJson(j) {
+      Err(e) => Err(e),
+      Ok(info) =>
+        if member(info.id, st.ids) then Err(concat(["duplicate event id: ", info.id]))
+        else walkLibrary(rest, addCat(st, info.id, info.category))
+    }
+  }
+
+export pure func validateLibraryText(raw: string, minEvents: int) -> Result[LibraryStats, string] =
+  match decode(raw) {
+    Err(_) => Err("event_library.json is not valid JSON"),
+    Ok(j) =>
+      if strField(j, "schema") != "voyage_event_library/1" then Err("schema must be voyage_event_library/1")
+      else match getArray(j, "events") {
+        None => Err("missing events array"),
+        Some(xs) => match walkLibrary(xs, { total: 0, commons: 0, crew: 0, cosmic: 0, spire: 0, ids: [] }) {
+          Err(e) => Err(e),
+          Ok(st) =>
+            if st.total < minEvents then Err(concat(["library has ", intToStr(st.total), " events, need >= ", intToStr(minEvents)]))
+            else if st.commons < 12 || st.crew < 12 || st.cosmic < 12 || st.spire < 12 then Err("category balance below minimum 12 per category")
+            else Ok(st)
+        }
+      }
+  }
+
+export pure func buildExpandPrompt(category: string, context: string) -> string {
+  let cat = if trim(category) == "" then "commons_town" else trim(category);
+  let ctx = if trim(context) == "" then "deep relativistic crossing aboard the Commons vessel" else trim(context);
+  concat([
+    "Author ONE unique shipboard dispatch JSON object matching schema voyage_event_library/1 for category '", cat, "'. ",
+    "Context: ", ctx, ". ",
+    "Return ONLY valid JSON with keys: id (lowercase snake_case <= 32 chars, no digits, never starting with disc_), category, ",
+    "origin ('ai'), model ('gemini-2.5-flash'), prompt_version ('v1'), eyebrow, title, summary (two vivid sentences), ",
+    "ticker_line, badge_kind, is_modal, reactions (2..3 objects with distinct guild from science/ecology/navigation/archive/civic/engineering, stance, line), ",
+    "and choices (2..3 objects with id, label, stakes_tag naming the concrete trade-off, mood_delta in -0.15..0.15, trust_delta in -0.15..0.15, follow_up). ",
+    "Strict rules: zero digits in prose (spell numbers as words), strictly in-world, zero fourth-wall words, zero cosmic-origin speculation."
+  ])
+}
+
+pure func stampCanonicalSha(j: Json, modelName: string) -> Option[Json] {
+  let id = strField(j, "id");
+  let title = strField(j, "title");
+  let summary = strField(j, "summary");
+  if id == "" || title == "" || summary == "" then None
+  else match (getArray(j, "reactions"), getArray(j, "choices")) {
+    (Some(rs), Some(cs)) => Some(jo([
+      kv("id", js(id)),
+      kv("category", js(toLower(strField(j, "category")))),
+      kv("origin", js("ai")),
+      kv("model", js(modelName)),
+      kv("prompt_version", js("v1")),
+      kv("sha256", js(canonicalEventSha(id, title, summary))),
+      kv("eyebrow", js(strField(j, "eyebrow"))),
+      kv("title", js(title)),
+      kv("summary", js(summary)),
+      kv("ticker_line", js(strField(j, "ticker_line"))),
+      kv("badge_kind", js(if strField(j, "badge_kind") == "" then "society" else strField(j, "badge_kind"))),
+      kv("is_modal", jb(match getBool(j, "is_modal") { Some(b) => b, None => false })),
+      kv("reactions", ja(rs)),
+      kv("choices", ja(cs))
+    ])),
+    _ => None
+  }
+}
+
+pure func extractFirstJsonText(body: string) -> Option[string] =
+  match decode(body) {
+    Err(_) => None,
+    Ok(j) => match getArray(j, "candidates") {
+      Some(c :: _) => match getObject(c, "content") {
+        Some(ct) => match getArray(ct, "parts") {
+          Some(p :: _) => getString(p, "text"),
+          _ => None
+        },
+        None => None
+      },
+      _ => None
+    }
+  }
+
+-- Offline validation entry (`make event-library-test`, --caps IO,FS only).
+export func validate(args: ValidateArgs) -> () ! {IO, FS} {
+  let path = if trim(args.library) == "" then "data/ai/event_library.json" else trim(args.library);
+  let minEv = if args.min_events <= 0 then 150 else args.min_events;
+  match readFileResult(path) {
+    Err(_) => { println(concat(["event-library: FAIL cannot read ", path])); exit(1) },
+    Ok(raw) => match validateLibraryText(raw, minEv) {
+      Err(e) => { println(concat(["event-library: FAIL ", e])); exit(1) },
+      Ok(st) => println(concat([
+        "event-library: ok (", intToStr(st.total), " valid events; commons=", intToStr(st.commons),
+        ", crew=", intToStr(st.crew), ", cosmic=", intToStr(st.cosmic), ", spire=", intToStr(st.spire), ")"
+      ]))
+    }
+  }
+}
+
+-- Expansion CLI entry (`make event-library-expand`). Offline by default; calls Gemini live ONLY when AI_LIVE=1 and GOOGLE_API_KEY is set.
+export func expand(args: ExpandArgs) -> () ! {IO, FS, Env, Net} {
+  let path = if trim(args.library) == "" then "data/ai/event_library.json" else trim(args.library);
+  match readFileResult(path) {
+    Err(_) => { println(concat(["event-library-expand: FAIL cannot read ", path])); exit(1) },
+    Ok(raw) => match validateLibraryText(raw, 150) {
+      Err(e) => { println(concat(["event-library-expand: FAIL existing library invalid: ", e])); exit(1) },
+      Ok(st) => {
+        let aiLive = getEnvOr("AI_LIVE", "") == "1";
+        let key = trim(getEnvOr("GOOGLE_API_KEY", ""));
+        if args.dry_run || !aiLive || key == "" then
+          println(concat([
+            "event-library-expand: ok offline (", intToStr(st.total),
+            " validated events; commons=", intToStr(st.commons), ", crew=", intToStr(st.crew),
+            ", cosmic=", intToStr(st.cosmic), ", spire=", intToStr(st.spire),
+            "; set AI_LIVE=1 and GOOGLE_API_KEY to mint new AI events)"
+          ]))
+        else {
+          let base = if trim(args.base) == "" then "https://generativelanguage.googleapis.com" else trim(args.base);
+          let url = concat([base, "/v1beta/models/gemini-2.5-flash:generateContent"]);
+          let reqBody = encode(jo([
+            kv("contents", ja([jo([kv("role", js("user")), kv("parts", ja([jo([kv("text", js(buildExpandPrompt(args.category, args.context)))])]))])])),
+            kv("generationConfig", jo([kv("responseMimeType", js("application/json"))]))
+          ]));
+          match httpRequest("POST", url, [{ name: "x-goog-api-key", value: key }, { name: "Content-Type", value: "application/json" }], reqBody) {
+            Err(_) => { println("event-library-expand: FAIL provider_error"); exit(1) },
+            Ok(resp) => match extractFirstJsonText(resp.body) {
+              None => { println("event-library-expand: FAIL empty model response"); exit(1) },
+              Some(evText) => match decode(trim(evText)) {
+                Err(_) => { println("event-library-expand: FAIL model output not JSON"); exit(1) },
+                Ok(rawEv) => match stampCanonicalSha(rawEv, "gemini-2.5-flash") {
+                  None => { println("event-library-expand: FAIL incomplete AI event fields"); exit(1) },
+                  Some(stamped) => match validateEventJson(stamped) {
+                    Err(e) => { println(concat(["event-library-expand: FAIL screened out: ", e])); exit(1) },
+                    Ok(info) =>
+                      if member(info.id, st.ids) then { println(concat(["event-library-expand: duplicate id skipped: ", info.id])); () }
+                      else match decode(raw) {
+                        Ok(doc) => match getArray(doc, "events") {
+                          Some(oldXs) => {
+                            let merged = jo([
+                              kv("schema", js("voyage_event_library/1")),
+                              kv("generated_by", js("authored-chronicle-w10+ai")),
+                              kv("prompt_version", js("v1")),
+                              kv("events", ja(oldXs ++ [stamped]))
+                            ]);
+                            writeFile(path, concat([encode(merged), "\n"]));
+                            println(concat(["event-library-expand: ok merged ", info.id, " (total=", intToStr(st.total + 1), ")"]))
+                          },
+                          None => { println("event-library-expand: FAIL missing events array"); exit(1) }
+                        },
+                        Err(_) => { println("event-library-expand: FAIL re-decode"); exit(1) }
+                      }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

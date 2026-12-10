@@ -1,0 +1,267 @@
+module stapledons/sim/protocol_civic_test
+
+-- Wave-10 Slice 4 (W10-3): Pure --strict-bytecode unit & VM==interpreter parity tests
+-- for sim/protocol_civic.ail (Protocol 2.21 Live Sidecar Unification).
+
+import ./protocol_civic (
+  CivicSession, CivicIntent, CivicStepOutcome,
+  ICivicCurriculum, ICivicBirthPolicy, ICivicBeds, ICivicFestival,
+  ICivicFabricate, ICivicBeamEarth, ICivicContactAction, ICivicEventChoice,
+  isCivicIntentJson, decodeCivicIntent, initialCivicSession,
+  stepCivicWithIntents, stepCivicSession, encodeCivicJson, civicContactCleanD68
+)
+import ./core (World, newWorld, defaultParams, tick)
+import ./blueprints (isFabricated, screenUnlocksOf)
+import ./town_governance (
+  CurrEarthHeritage, CurrXenolinguisticsPhilosophy, CurrClosedLoopEcology,
+  BirthEncourage, BirthHold, BirthRestrict,
+  totalHeadcount, cohortBucketsValid
+)
+import ./contact_network (earthSalvationReadiness)
+import ./voyage_events (VoyageEvent, inWorldCleanEvent)
+import std/json (decode)
+import std/list (all, length as listLen, nthOr)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, contains, intToStr)
+
+pure func testWorld(seed: int) -> World =
+  newWorld(seed, false, defaultParams())
+
+pure func stepWorldBy(w: World, dtau: float) -> World =
+  (tick(w, { dtau: dtau, intents: [] })).world
+
+pure func advanceYearsLoop(cs: CivicSession, w: World, years: int) -> (CivicSession, World) =
+  if years <= 0 then (cs, w)
+  else {
+    let wNext = stepWorldBy(w, 1.0);
+    let out = stepCivicWithIntents(cs, w, wNext, 1.0, []);
+    advanceYearsLoop(out.session, wNext, years - 1)
+  }
+
+pure func firstEventOf(cs: CivicSession) -> Option[VoyageEvent] =
+  match cs.events.activeModal {
+    Some(ev) => Some(ev),
+    None => match cs.events.eventLog {
+      [] => None,
+      ev :: _ => Some(ev)
+    }
+  }
+
+pure func firstChoiceIdOf(ev: VoyageEvent) -> string =
+  match ev.choices {
+    [] => "",
+    ch :: _ => ch.id
+  }
+
+-- --------------------------------------------------------------------------- Unit Tests
+
+test "initialCivicSession seeds starter blueprints, D-68 clean contact view, and valid cohorts" {
+  let w0 = testWorld(42);
+  let cs0 = initialCivicSession(w0);
+  assert totalHeadcount(cs0.town) == 1000;
+  assert all(cohortBucketsValid, cs0.town.cohorts);
+  assert civicContactCleanD68(cs0);
+  assert contains(cs0.lastCivicJson, "\"bp_lincos_correlator\"");
+  assert contains(cs0.lastCivicJson, "\"external_mass_transferred_kg\":0");
+  assert !(screenUnlocksOf(cs0.town.blueprints)).minorCurriculumUnlocked
+}
+
+test "zero-dtau no-civic-intent fast path returns changedJson None" {
+  let w0 = testWorld(42);
+  let cs0 = initialCivicSession(w0);
+  let out = stepCivicWithIntents(cs0, w0, w0, 0.0, []);
+  assert listLen(out.refused) == 0;
+  assert match out.changedJson { None => true, Some(_) => false };
+  assert out.session.lastCivicJson == cs0.lastCivicJson
+}
+
+test "civic_curriculum, civic_birth_policy, civic_beds, and civic_festival update town state cleanly" {
+  let w0 = testWorld(42);
+  let cs0 = initialCivicSession(w0);
+  let out1 = stepCivicWithIntents(cs0, w0, w0, 0.0, [
+    (0, ICivicCurriculum({ primary: "xenolinguistics_philosophy", minor: None })),
+    (1, ICivicCurriculum({ primary: "xenolinguistics_philosophy", minor: Some("closed_loop_ecology") })),
+    (2, ICivicBirthPolicy({ policy: "encourage" })),
+    (3, ICivicBeds({ food: 40, oxygen: 25, medicine: 10, memorial: 25 })),
+    (4, ICivicBeds({ food: 40, oxygen: 25, medicine: 10, memorial: 10 })),
+    (5, ICivicFestival({ ritual: "garden_renewal" }))
+  ]);
+  -- Intent 1 refused (minor locked) and intent 4 refused (sum != 100) with exact original indices!
+  assert listLen(out1.refused) == 2;
+  assert match out1.refused {
+    [r1, r2] => r1.i == 1 && r1.reason == "civic:minor_curriculum_locked" && r2.i == 4 && r2.reason == "civic:invalid_beds_sum",
+    _ => false
+  };
+  assert out1.session.town.primaryCurriculum == CurrXenolinguisticsPhilosophy;
+  assert out1.session.town.birthPolicy == BirthEncourage;
+  assert out1.session.town.beds.staplePct == 40;
+  assert out1.session.town.beds.waterMembranePct == 25;
+  assert out1.session.town.beds.civicParkPct == 25;
+  assert match out1.changedJson { Some(_) => true, None => false };
+  assert all(cohortBucketsValid, out1.session.town.cohorts)
+}
+
+test "civic_fabricate completes over dtau ticks, unlocks screen flag, and keeps zero external mass" {
+  let w0 = testWorld(42);
+  let cs0 = initialCivicSession(w0);
+  let outStart = stepCivicWithIntents(cs0, w0, w0, 0.0, [
+    (0, ICivicFabricate({ blueprintId: "bp_lincos_correlator" }))
+  ]);
+  assert listLen(outStart.refused) == 0;
+  assert match outStart.session.town.blueprints.inProgress { Some(bp) => bp.id == "bp_lincos_correlator", None => false };
+
+  let w1 = stepWorldBy(w0, 1.0);
+  let outDone = stepCivicWithIntents(outStart.session, w0, w1, 1.0, []);
+  assert isFabricated(outDone.session.town.blueprints, "bp_lincos_correlator");
+  assert (screenUnlocksOf(outDone.session.town.blueprints)).lincosCorrelator;
+  assert outDone.session.network.totalExternalMassKg == 0.0;
+  assert w1.ledger.availableKg == w0.ledger.availableKg
+}
+
+test "civic_beam_earth queues and delivers light-cone Sol beam improving Earth readiness" {
+  let w0 = testWorld(42);
+  let cs0 = initialCivicSession(w0);
+  let r0 = earthSalvationReadiness(cs0.network.earth);
+  let outBeam = stepCivicWithIntents(cs0, w0, w0, 0.0, [
+    (0, ICivicBeamEarth({ payloadId: "alien_gr_science" }))
+  ]);
+  assert listLen(outBeam.refused) == 0;
+  assert outBeam.session.solBeamsSent == 1;
+  assert listLen(outBeam.session.network.solQueue) == 1;
+
+  let w1 = stepWorldBy(w0, 1.0);
+  let outDeliv = stepCivicWithIntents(outBeam.session, w0, w1, 1.0, []);
+  assert outDeliv.session.solBeamsDelivered == 1;
+  assert listLen(outDeliv.session.network.solQueue) == 0;
+  assert earthSalvationReadiness(outDeliv.session.network.earth) > r0
+}
+
+test "civic_contact_action decodes, perturbs network, stays D-68 clean, and unlocks zero-mass blueprints" {
+  let w0 = testWorld(42);
+  let cs0 = initialCivicSession(w0);
+  let outDec = stepCivicWithIntents(cs0, w0, w0, 0.0, [
+    (0, ICivicContactAction({ hostId: "tau_ceti", action: "decode", arg: "deep" })),
+    (1, ICivicContactAction({ hostId: "tau_ceti", action: "decode", arg: "deep" })),
+    (2, ICivicContactAction({ hostId: "tau_ceti", action: "stance", arg: "share_map" })),
+    (3, ICivicContactAction({ hostId: "gliese_581", action: "stance", arg: "biosphere" }))
+  ]);
+  assert listLen(outDec.refused) == 0;
+  assert outDec.session.activeHostId == "gliese_581";
+  assert listLen(outDec.session.network.nodes) >= 1;
+  assert listLen(outDec.session.network.links) == 1;
+  assert civicContactCleanD68(outDec.session);
+  assert outDec.session.network.totalExternalMassKg == 0.0
+}
+
+test "harsh low-legitimacy governance triggers unauthorized escalation while calm town stays peaceful" {
+  let w0 = testWorld(42);
+  let csCalm0 = initialCivicSession(w0);
+  let (csCalm12, _) = advanceYearsLoop(csCalm0, w0, 12);
+
+  let csHarsh0 = initialCivicSession(w0);
+  let outHarshPolicy = stepCivicWithIntents(csHarsh0, w0, w0, 0.0, [
+    (0, ICivicBirthPolicy({ policy: "conserve" })),
+    (1, ICivicBeds({ food: 85, oxygen: 10, medicine: 0, memorial: 5 })),
+    (2, ICivicContactAction({ hostId: "tau_ceti", action: "stance", arg: "silent" }))
+  ]);
+  assert listLen(outHarshPolicy.refused) == 0;
+  let (csHarsh12, _) = advanceYearsLoop(outHarshPolicy.session, w0, 12);
+
+  assert csCalm12.town.totalDefianceActs == 0;
+  assert csCalm12.town.totalRogueBroadcasts == 0;
+  assert csHarsh12.town.totalDefianceActs > 0;
+  assert csHarsh12.town.totalRogueBroadcasts > 0;
+  assert csHarsh12.solBeamsSent > 0 || listLen(csHarsh12.network.nodes) > 0 || listLen(csHarsh12.network.links) > 0
+}
+
+test "civic_event_choice resolves triggered voyage event, conserves cohorts, and blocks double resolve" {
+  let w0 = testWorld(42);
+  let cs0 = initialCivicSession(w0);
+  let w1 = stepWorldBy(w0, 1.0);
+  let outTick = stepCivicWithIntents(cs0, w0, w1, 1.0, []);
+  let evOpt = firstEventOf(outTick.session);
+  assert match evOpt { Some(e) => inWorldCleanEvent(e) && firstChoiceIdOf(e) != "", None => false };
+  let okResolve = match evOpt {
+    None => false,
+    Some(ev) => {
+      let cid = firstChoiceIdOf(ev);
+      let outRes = stepCivicWithIntents(outTick.session, w1, w1, 0.0, [
+        (0, ICivicEventChoice({ eventId: ev.id, choiceId: cid })),
+        (1, ICivicEventChoice({ eventId: ev.id, choiceId: cid }))
+      ]);
+      listLen(outRes.refused) == 1 &&
+      (match outRes.refused { [r] => r.i == 1 && r.reason == "civic:event_already_resolved", _ => false }) &&
+      all(cohortBucketsValid, outRes.session.town.cohorts)
+    }
+  };
+  assert okResolve
+}
+
+test "stepCivicSession parses raw NDJSON input lines cleanly" {
+  let w0 = testWorld(7);
+  let cs0 = initialCivicSession(w0);
+  let line = "{\"v\":2,\"type\":\"input\",\"tick\":1,\"dtau\":0,\"intents\":[{\"k\":\"civic_curriculum\",\"primary\":\"closed_loop_ecology\"},{\"k\":\"civic_birth_policy\",\"policy\":\"conserve\"}]}";
+  let out = stepCivicSession(cs0, w0, w0, 0.0, line);
+  assert listLen(out.refused) == 0;
+  assert out.session.town.primaryCurriculum == CurrClosedLoopEcology;
+  assert out.session.town.birthPolicy == BirthRestrict
+}
+
+test "decodeCivicIntent rejects malformed payloads with bad_intent" {
+  let bad1 = match decode("{\"k\":\"civic_curriculum\"}") { Ok(j) => decodeCivicIntent(j), Err(_) => Err("parse") };
+  let bad2 = match decode("{\"k\":\"civic_beds\",\"food\":50}") { Ok(j) => decodeCivicIntent(j), Err(_) => Err("parse") };
+  let bad3 = match decode("{\"k\":\"civic_unknown\"}") { Ok(j) => decodeCivicIntent(j), Err(_) => Err("parse") };
+  assert bad1 == Err("bad_intent");
+  assert bad2 == Err("bad_intent");
+  assert bad3 == Err("bad_intent")
+}
+
+-- --------------------------------------------------------------------------- Strict VM == Interpreter Parity Entrypoints
+
+export pure func protocolCivicVm(dummy: int) -> string {
+  let w0 = testWorld(42 + dummy);
+  let cs0 = initialCivicSession(w0);
+  let out0 = stepCivicWithIntents(cs0, w0, w0, 0.0, []);
+  let fastOk = match out0.changedJson { None => true, Some(_) => false };
+
+  let out1 = stepCivicWithIntents(cs0, w0, w0, 0.0, [
+    (0, ICivicCurriculum({ primary: "xenolinguistics_philosophy", minor: None })),
+    (1, ICivicFabricate({ blueprintId: "bp_lincos_correlator" })),
+    (2, ICivicBeamEarth({ payloadId: "alien_gr_science" })),
+    (3, ICivicContactAction({ hostId: "tau_ceti", action: "decode", arg: "deep" })),
+    (4, ICivicContactAction({ hostId: "tau_ceti", action: "stance", arg: "ask_favour" }))
+  ]);
+  let w1 = stepWorldBy(w0, 1.0);
+  let out2 = stepCivicWithIntents(out1.session, w0, w1, 1.0, []);
+  let fabOk = isFabricated(out2.session.town.blueprints, "bp_lincos_correlator");
+  let delivOk = out2.session.solBeamsDelivered == 1;
+  let d68Ok = civicContactCleanD68(out2.session);
+  let evResolvedOk = match firstEventOf(out2.session) {
+    None => false,
+    Some(ev) => {
+      let outEv = stepCivicWithIntents(out2.session, w1, w1, 0.0, [
+        (0, ICivicEventChoice({ eventId: ev.id, choiceId: firstChoiceIdOf(ev) }))
+      ]);
+      listLen(outEv.refused) == 0 && all(cohortBucketsValid, outEv.session.town.cohorts)
+    }
+  };
+  if fastOk && listLen(out1.refused) == 0 && fabOk && delivOk && d68Ok && evResolvedOk
+  then "protocol-civic-ok"
+  else "protocol-civic-fail"
+}
+
+export pure func protocolCivicProbe(dummy: int) -> string {
+  let w0 = testWorld(42 + dummy);
+  let cs0 = initialCivicSession(w0);
+  let out1 = stepCivicWithIntents(cs0, w0, w0, 0.0, [
+    (0, ICivicCurriculum({ primary: "xenolinguistics_philosophy", minor: None })),
+    (1, ICivicFabricate({ blueprintId: "bp_lincos_correlator" })),
+    (2, ICivicBeamEarth({ payloadId: "alien_gr_science" })),
+    (3, ICivicContactAction({ hostId: "tau_ceti", action: "decode", arg: "deep" })),
+    (4, ICivicContactAction({ hostId: "tau_ceti", action: "stance", arg: "share_map" }))
+  ]);
+  let w1 = stepWorldBy(w0, 1.0);
+  let out2 = stepCivicWithIntents(out1.session, w0, w1, 1.0, []);
+  encodeCivicJson(out2.session)
+}

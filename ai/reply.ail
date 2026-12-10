@@ -143,15 +143,74 @@ export pure func pngSize(b: bytes) -> Option[{w: int, h: int}] =
   if B.length(b) >= 24 && at(b, 0) == 137 && at(b, 1) == 80 && at(b, 2) == 78 && at(b, 3) == 71 && at(b, 12) == 73 && at(b, 13) == 72 && at(b, 14) == 68 && at(b, 15) == 82
   then Some({ w: be32(b, 16), h: be32(b, 20) }) else None
 export type Image = { data: bytes, w: int, h: int }
--- {"base64": ..., "mime_type": "image/png"} -> the PNG and its size, or bad_output.
+export type ImageReply = { image: Image, caption: string, finish: string, tokensIn: int, tokensOut: int }
+
+pure func decodePngB64(b64: string) -> Result[Image, string] =
+  match fromBase64(b64) {
+    None => Err("bad_output"),
+    Some(d) => match pngSize(d) { Some(s) => if s.w > 0 && s.h > 0 then Ok({ data: d, w: s.w, h: s.h }) else Err("bad_output"), None => Err("bad_output") }
+  }
+
+-- Find the first inlineData PNG part and optional text caption in Gemini generateContent parts.
+pure func findInlinePng(parts: [Json]) -> Option[string] =
+  match parts {
+    [] => None,
+    p :: rest => match getObject(p, "inlineData") {
+      Some(inl) => if getString(inl, "mimeType") == Some("image/png") then getString(inl, "data") else findInlinePng(rest),
+      None => findInlinePng(rest)
+    }
+  }
+pure func findPartText(parts: [Json]) -> string =
+  match parts {
+    [] => "",
+    p :: rest => match getString(p, "text") { Some(t) => trim(t), None => findPartText(rest) }
+  }
+
+-- Gemini Nano Banana 3 generateContent response parser (candidates[0].content.parts[*].inlineData).
+export pure func parseGeminiImage(body: string) -> Result[ImageReply, string] =
+  match decode(body) {
+    Err(_) => Err("provider_error"),
+    Ok(j) => match get(j, "error") {
+      Some(_) => Err("provider_error"),
+      None => match getArray(j, "candidates") {
+        None => Err("bad_output"),
+        Some(cs) => match firstOf(cs) {
+          None => Err("bad_output"),
+          Some(c) => {
+            let fin = match getString(c, "finishReason") { Some(f) => f, None => "" };
+            if fin == "SAFETY" || fin == "RECITATION" || fin == "MAX_TOKENS" then Err("bad_output")
+            else match getObject(c, "content") {
+              None => Err("bad_output"),
+              Some(ct) => match getArray(ct, "parts") {
+                None => Err("bad_output"),
+                Some(ps) => match findInlinePng(ps) {
+                  None => Err("bad_output"),
+                  Some(b64) => match decodePngB64(b64) {
+                    Err(e) => Err(e),
+                    Ok(img) => {
+                      let u = match getObject(j, "usageMetadata") { Some(x) => x, None => jo([]) };
+                      Ok({ image: img, caption: findPartText(ps), finish: fin, tokensIn: natOr(u, "promptTokenCount"), tokensOut: natOr(u, "candidatesTokenCount") })
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+-- Decodes either std/ai.callImageBase64's {"base64", "mime_type": "image/png"} OR
+-- Gemini Nano Banana 3 generateContent JSON (candidates[0].content.parts[*].inlineData).
 export pure func parseImage(text: string) -> Result[Image, string] =
   match decode(text) {
     Err(_) => Err("bad_output"),
-    Ok(j) => if getString(j, "mime_type") != Some("image/png") then Err("bad_output") else match getString(j, "base64") {
-      None => Err("bad_output"),
-      Some(b64) => match fromBase64(b64) {
+    Ok(j) => match get(j, "candidates") {
+      Some(_) => match parseGeminiImage(text) { Ok(r) => Ok(r.image), Err(_) => Err("bad_output") },
+      None => if getString(j, "mime_type") != Some("image/png") then Err("bad_output") else match getString(j, "base64") {
         None => Err("bad_output"),
-        Some(d) => match pngSize(d) { Some(s) => if s.w > 0 && s.h > 0 then Ok({ data: d, w: s.w, h: s.h }) else Err("bad_output"), None => Err("bad_output") }
+        Some(b64) => decodePngB64(b64)
       }
     }
   }

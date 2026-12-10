@@ -66,6 +66,7 @@ const PAYLOAD_BLOCKS := [
 var hindsight_panel := PanelContainer.new()
 var deck_panel := PanelContainer.new()
 var close_button := Button.new()
+var window_ctrl: MovableHudWindow = null
 
 # Header strip labels.
 var target_title_label := Label.new()
@@ -312,6 +313,10 @@ func _build_ui() -> void:
 	_build_standby_card(deck_col)
 	_build_guided_card(deck_col)
 	_build_details_drawer(deck_col)
+	window_ctrl = MovableHudWindow.attach(hindsight_panel, "Deep-Space Contact", head_row, {
+		"companion_controls": [deck_panel],
+		"minimize_insert_index": 1,
+	})
 
 
 func _build_standby_card(parent: Control) -> void:
@@ -711,6 +716,10 @@ func _build_worlds_pane(parent: Control) -> void:
 
 
 func open_panel(pane := "") -> void:
+	if window_ctrl != null:
+		window_ctrl.sync_host_closed()
+	hindsight_panel.visible = true
+	deck_panel.visible = true
 	visible = true
 	if not pane.is_empty():
 		select_pane(pane)
@@ -719,6 +728,8 @@ func open_panel(pane := "") -> void:
 
 
 func close_panel() -> void:
+	if window_ctrl != null:
+		window_ctrl.sync_host_closed()
 	visible = false
 	closed.emit()
 

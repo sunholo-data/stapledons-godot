@@ -62,8 +62,11 @@ var interaction_origin := "station" # D-150: chair authority is separate from th
 var strategy_mode := true
 var command: CaptainCommand
 var strategy_dock: StrategyDock
+var resource_top_bar: ResourceTopBar
 var spire_prologue: SpirePrologueOverlay
 var voyage_event_deck: VoyageEventDeck
+var panel_window: MovableHudWindow = null
+var _bound_ai_indicator: AiIndicator = null
 var _event_deck_enabled := false
 var _event_deck_paused_by_us := false
 var _announced_discoveries: Dictionary = {}
@@ -109,6 +112,8 @@ var comms_station: CommsStation ## R3-EARTH-LINK EL3b: kept across refreshes and
 var comms_panel: CommsPanel ## the station's words layer (EL3's Listen pane and Exchange log)
 var town_council: TownCouncilPanel ## Wave 8 IO4: Commons Town Governance & Biodome overlay
 var contact_console: ContactConsole ## Wave 8 IO4: Bridge 5-Pane Orbital Contact Console overlay
+var spire_endgame_panel: SpireEndgamePanel = null ## Wave 10 W10-4: Spire Convergence endgame overlay
+var spire_endgame_window: MovableHudWindow = null
 var _unlocked_blueprints: Dictionary = {}
 var _wired_obs_panels: Array = []
 var last_chart_handoff: Dictionary = {}
@@ -153,6 +158,8 @@ func setup(owner_demo: Node) -> void:
 	panel.move_to_front() # system content above the shell, confined to its content rectangle
 	strategy_dock = StrategyDock.new(self)
 	panel_layer.add_child(strategy_dock)
+	resource_top_bar = ResourceTopBar.new(self)
+	panel_layer.add_child(resource_top_bar)
 	spire_prologue = SpirePrologueOverlay.new(self)
 	panel_layer.add_child(spire_prologue)
 	voyage_event_deck = VoyageEventDeck.new()
@@ -164,6 +171,7 @@ func setup(owner_demo: Node) -> void:
 	if not strategy_dock.action_triggered.is_connected(_on_strategy_dock_action):
 		strategy_dock.action_triggered.connect(_on_strategy_dock_action)
 	_configure_prologue_from_demo()
+	_sync_ai_indicator_spire_hook()
 	_build_screens()
 
 
@@ -955,6 +963,9 @@ func advance(dt: float) -> void:
 	command.advance()
 	if strategy_dock != null:
 		strategy_dock.advance()
+	if resource_top_bar != null:
+		resource_top_bar.advance()
+	_sync_ai_indicator_spire_hook()
 	_advance_prologue_hooks(dt)
 	if demo != null and demo.journey_map != null and demo.journey_map.observation_panel != null:
 		connect_observation_panel(demo.journey_map.observation_panel)
@@ -1162,6 +1173,16 @@ func _build_panel() -> void:
 	step_back.focus_mode = Control.FOCUS_NONE
 	step_back.pressed.connect(leave)
 	head.add_child(step_back)
+	panel_window = MovableHudWindow.attach(panel, "Console", head, {
+		"minimize_insert_index": 1,
+		"keep_on_top": func() -> void:
+			if strategy_dock != null and is_instance_valid(strategy_dock):
+				strategy_dock.move_to_front(),
+		"on_dragged": func() -> void:
+			if focused == "archive":
+				_fit_archive(),
+		"on_minimized_changed": _on_console_panel_minimized,
+	})
 	panel_body.add_theme_constant_override("separation", 6)
 	panel_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1196,7 +1217,94 @@ static func crew_panel_rect(view: Vector2, strip_bottom: float) -> Rect2:
 	return Rect2(Vector2(ShipHud.MARGIN, top), Vector2(maxf(240.0, view.x - 2.0 * ShipHud.MARGIN), maxf(160.0, view.y - top - CREW_BOTTOM)))
 
 
+func top_chrome_bottom() -> float:
+	var b := 56.0
+	if demo != null and demo.ship_hud != null:
+		b = demo.ship_hud.strip_bottom()
+	if resource_top_bar != null and resource_top_bar.visible:
+		b = maxf(b, resource_top_bar.bar_bottom())
+	return b
+
+
+## Wave 10 Slice 6 (W10-UX): 0 ms direct entry to Speak to the Spire / Archive Ask terminal.
+func open_spire_dialogue() -> bool:
+	if not open_strategy_station("archive"):
+		return false
+	if ask_field != null and is_instance_valid(ask_field):
+		ask_field.placeholder_text = "Speak to the Spire..."
+		if ask_field.is_inside_tree():
+			ask_field.grab_focus()
+	return focused == "archive" and panel.visible and ask_field != null
+
+
+## Wave 10 Slice 6 (W10-UX): Rebinds the shipboard top-right AiIndicator badge to open Speak to
+## the Spire without editing ui/ai_indicator.gd (keeping ai_bridge_mutants.sh intact).
+## Top-left [AI keys] continues invoking ind.toggle_panel() directly for key/budget settings.
+func bind_ai_indicator_to_spire(ind: AiIndicator) -> bool:
+	if ind == null or not is_instance_valid(ind) or ind.button == null:
+		return false
+	if _bound_ai_indicator != ind:
+		_bound_ai_indicator = ind
+		if ind.button.pressed.is_connected(ind.toggle_panel):
+			ind.button.pressed.disconnect(ind.toggle_panel)
+		if not ind.button.pressed.is_connected(_on_ai_indicator_spire_pressed):
+			ind.button.pressed.connect(_on_ai_indicator_spire_pressed)
+		if ind.button.get_child_count() > 0 and ind.button.get_child(0) is HBoxContainer:
+			var row_box := ind.button.get_child(0) as HBoxContainer
+			if row_box.get_node_or_null("SpireSpeakGlyph") == null:
+				var sp_glyph := ConsoleIcons.Glyph.new("spire_speak", Vector2(18, 18), StapledonTheme.TEAL_LIGHT, StapledonTheme.OCHRE_LIGHT)
+				sp_glyph.name = "SpireSpeakGlyph"
+				sp_glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				row_box.add_child(sp_glyph)
+		ConsoleIcons.bind_hover(
+			ind.button,
+			"Speak to the Spire",
+			"4",
+			func() -> String:
+				var base := ind.text() if ind.session != null else "Archive voice"
+				return "Open the Spire dialogue terminal · %s (use top-left AI keys for settings)" % base
+		)
+	var base_tip := ind.text() if ind.session != null else "AI live"
+	var want_tip := "Speak to the Spire [4] · %s" % base_tip
+	if ind.button.tooltip_text != want_tip:
+		ind.button.tooltip_text = want_tip
+	return true
+
+
+func _on_ai_indicator_spire_pressed() -> void:
+	open_spire_dialogue()
+
+
+func _sync_ai_indicator_spire_hook() -> void:
+	if demo == null:
+		return
+	var ai_sess: Variant = demo.get("ai_session")
+	if ai_sess == null:
+		return
+	var ind: Variant = ai_sess.get("indicator")
+	if ind is AiIndicator:
+		bind_ai_indicator_to_spire(ind as AiIndicator)
+
+
+func _on_console_panel_minimized(minimized: bool) -> void:
+	if focused == "archive":
+		if demo != null and demo.codex != null and demo.codex.panel != null:
+			demo.codex.panel.visible = not minimized
+		if minimized:
+			if news_panel != null:
+				news_panel.visible = false
+			if legacy_screen != null:
+				legacy_screen.visible = false
+			if answer_panel != null:
+				answer_panel.visible = false
+		else:
+			_fit_archive()
+
+
 func _open_panel(id: String) -> void:
+	if panel_window != null:
+		panel_window.sync_host_closed()
+		panel_window.set_title(stations[id].name)
 	panel_title.text = stations[id].name
 	panel.visible = true
 	_refresh_panel()
@@ -1208,7 +1316,9 @@ func _open_panel(id: String) -> void:
 ## at the left, so its console stays in view beside it.
 func _layout_panel() -> void:
 	var r := panel_rect()
-	panel.position = r.position
+	var keep_pos := panel_window != null and panel_window.has_custom_position and (command == null or not command.visible)
+	if not keep_pos:
+		panel.position = r.position
 	if command != null and command.visible:
 		var compact: StyleBox = panel.get_theme_stylebox("panel").duplicate()
 		compact.content_margin_left = 4.
@@ -1244,10 +1354,16 @@ func _fit_archive() -> void:
 
 
 func _close_panel(id: String) -> void:
+	if panel_window != null:
+		panel_window.sync_host_closed()
 	panel.visible = false
 	if id == "town" and town_council != null:
+		if town_council.window_ctrl != null:
+			town_council.window_ctrl.sync_host_closed()
 		town_council.visible = false
 	if id == "contact" and contact_console != null:
+		if contact_console.window_ctrl != null:
+			contact_console.window_ctrl.sync_host_closed()
 		contact_console.visible = false
 	for c in panel_body.get_children():
 		panel_body.remove_child(c)
@@ -1262,13 +1378,81 @@ func _close_panel(id: String) -> void:
 		news_panel.close(); legacy_screen.visible = false; answer_panel.visible = false
 
 
+func _civic_sim() -> SimBridge:
+	if demo == null:
+		return null
+	var sim: Variant = demo.get("journey_sim")
+	if not (sim is SimBridge):
+		return null
+	var sb := sim as SimBridge
+	if not sb.has_method("civic_curriculum"):
+		return null
+	var minor := int(sb.hello_reply.get("proto", {}).get("minor", 0))
+	if minor < SimBridge.CIVIC_MINOR and sb.civic.is_empty():
+		return null
+	return sb
+
+
+func _forward_town_policy_to_sim(change: Dictionary) -> void:
+	var sb := _civic_sim()
+	if sb == null or town_council == null:
+		return
+	var kind := str(change.get("kind", ""))
+	match kind:
+		"curriculum", "minor_curriculum":
+			sb.civic_curriculum(town_council.primary_curriculum, town_council.minor_curriculum)
+		"birth_policy":
+			sb.civic_birth_policy(str(change.get("birth_policy", town_council.birth_policy)))
+		"garden_mix":
+			var bm: Dictionary = change.get("bed_mix", town_council.bed_mix) if change.get("bed_mix") is Dictionary else town_council.bed_mix
+			var food := clampi(int(round(float(bm.get("staple_pct", 45.0)))), 0, 100)
+			var oxy := clampi(int(round(float(bm.get("water_membrane_pct", 20.0)))), 0, 100 - food)
+			var med := clampi(int(round(float(bm.get("xeno_trial_pct", 10.0)))), 0, 100 - food - oxy)
+			var mem := maxi(0, 100 - food - oxy - med)
+			sb.civic_beds(food, oxy, med, mem)
+		"ritual":
+			sb.civic_festival(str(change.get("ritual", "founding_day")))
+
+
+func _forward_contact_action_to_sim(act: Dictionary) -> void:
+	var sb := _civic_sim()
+	if sb == null or contact_console == null:
+		return
+	var kind := str(act.get("kind", ""))
+	var host := str(act.get("target", contact_console.target_star_id))
+	if host.is_empty():
+		host = "sol_orbit"
+	match kind:
+		"beam_earth":
+			var payload := "alien_gr_science"
+			if contact_console.picked_payloads is Dictionary:
+				if bool(contact_console.picked_payloads.get("star_map", false)):
+					payload = "habitable_maps_and_drives"
+				elif bool(contact_console.picked_payloads.get("earth_threat_warning", false)):
+					payload = "archive_warning_hope"
+				elif bool(contact_console.picked_payloads.get("relay_sol_aid", false)):
+					payload = "megastructure_physics"
+				elif bool(contact_console.picked_payloads.get("town_philosophy", false)):
+					payload = "biosphere_second_genesis"
+			sb.civic_beam_earth(payload)
+		"decode_assign":
+			sb.civic_contact_action(host, "decode", "deep")
+		"biosphere_study":
+			sb.civic_contact_action(host, "decode", "biosphere")
+		"pretech_action":
+			sb.civic_contact_action(host, "stance", str(act.get("mode", "witness")))
+		"compose_send":
+			sb.civic_contact_action(host, "stance", "share_map")
+
+
 func _ensure_town_council() -> TownCouncilPanel:
 	if town_council == null:
 		town_council = TownCouncilPanel.new()
 		town_council.closed.connect(func() -> void:
 			if focused == "town": leave())
-		town_council.policy_changed.connect(func(_change: Dictionary) -> void:
-			notify_prologue("town_curriculum_set"))
+		town_council.policy_changed.connect(func(change: Dictionary) -> void:
+			notify_prologue("town_curriculum_set")
+			_forward_town_policy_to_sim(change))
 		town_council.blueprint_fabricated.connect(_on_blueprint_fabricated)
 		town_council.voice_status_changed.connect(func(_vid: String, _alive: bool) -> void:
 			_sync_contact_voices())
@@ -1283,6 +1467,7 @@ func _ensure_contact_console() -> ContactConsole:
 		contact_console = ContactConsole.new()
 		contact_console.closed.connect(func() -> void:
 			if focused == "contact": leave())
+		contact_console.contact_action.connect(_forward_contact_action_to_sim)
 		contact_console.blueprint_discovered.connect(func(bp: Dictionary) -> void:
 			_ensure_town_council().add_discovered_blueprint(bp)
 			notify_prologue("blueprint_discovered"))
@@ -1309,6 +1494,9 @@ func _sync_contact_voices() -> void:
 
 func _on_blueprint_fabricated(bp_id: String) -> void:
 	_unlocked_blueprints[bp_id] = true
+	var sb := _civic_sim()
+	if sb != null:
+		sb.civic_fabricate(bp_id)
 	notify_prologue("blueprint_fabricated")
 	if _event_deck_enabled and voyage_event_deck != null:
 		var bp_title := bp_id
@@ -1331,6 +1519,8 @@ func _on_blueprint_fabricated(bp_id: String) -> void:
 func connect_observation_panel(obs: Control) -> void:
 	if obs == null:
 		return
+	if demo != null and demo.journey_map != null and obs.has_method("attach_finder_overlay"):
+		obs.call("attach_finder_overlay", demo.journey_map.finder_overlay)
 	if not _wired_obs_panels.has(obs):
 		_wired_obs_panels.append(obs)
 		# GalaxyMap's shared observation_panel already owns its single open_map callback (CaptainCommand AC);
@@ -1358,8 +1548,8 @@ func announce_observation_discoveries(obs: Control) -> void:
 		return
 	var dets: Array = obs.call("visible_sky_detections")
 	var ctx := _event_deck_context()
-	# Prioritize biosignature evidence first so a Second Genesis detection leads the deck.
-	for pass_bio in [true, false]:
+	# Prioritize biosignature, then technosignature, then Gaia DR4 dormant dark mass discoveries.
+	for pass_kind: String in ["bio", "tech", "bh"]:
 		for det_var in dets:
 			if not (det_var is Dictionary):
 				continue
@@ -1375,9 +1565,10 @@ func announce_observation_discoveries(obs: Control) -> void:
 			var channel := str(det.get("channel", ""))
 			var ch_low := channel.to_lower()
 			var kind_low := str(det.get("kind", "")).to_lower()
-			var is_bio := kind_low == "biosignature" or ch_low.contains("o2") or ch_low.contains("red_edge") or ch_low.contains("red edge") or ch_low.contains("bio")
-			var is_tech := (not is_bio) and (kind_low == "technosignature" or ch_low.contains("narrowband") or ch_low.contains("beacon") or ch_low.contains("thermal") or ch_low.contains("mid-ir") or ch_low.contains("leakage") or ch_low.contains("carrier"))
-			if pass_bio and is_bio:
+			var is_bh := kind_low == "dormant_bh" or ch_low.contains("dark mass") or star_name.to_lower().begins_with("gaia bh")
+			var is_bio := (not is_bh) and (kind_low == "biosignature" or ch_low.contains("o2") or ch_low.contains("red_edge") or ch_low.contains("red edge") or ch_low.contains("bio"))
+			var is_tech := (not is_bh) and (not is_bio) and (kind_low == "technosignature" or ch_low.contains("narrowband") or ch_low.contains("beacon") or ch_low.contains("thermal") or ch_low.contains("mid-ir") or ch_low.contains("leakage") or ch_low.contains("carrier"))
+			if pass_kind == "bio" and is_bio:
 				var bkey := "bio:" + star_id
 				if not _announced_discoveries.has(bkey):
 					_announced_discoveries[bkey] = true
@@ -1385,11 +1576,55 @@ func announce_observation_discoveries(obs: Control) -> void:
 					voyage_event_deck.announce_biosignature(star_id, star_name, dist_ly, snr, is_hint, ctx)
 					_sync_event_deck_visibility()
 					return
-			elif (not pass_bio) and is_tech:
+			elif pass_kind == "tech" and is_tech:
 				var tkey := "tech:" + star_id
 				if not _announced_discoveries.has(tkey):
 					_announced_discoveries[tkey] = true
 					voyage_event_deck.announce_technosignature(star_id, star_name, dist_ly, channel, snr, ctx)
+					_sync_event_deck_visibility()
+					return
+			elif pass_kind == "bh" and is_bh:
+				var hkey := "bh:" + star_id
+				if not _announced_discoveries.has(hkey):
+					_announced_discoveries[hkey] = true
+					var bh_ev := {
+						"id": "ev_disc_bh_%s" % star_id.replace(":", "_"),
+						"template_id": "disc_dormant_bh",
+						"stream": "discovery",
+						"category": "cosmic_transit",
+						"eyebrow": "◉ DARK MASS · GAIA DR4",
+						"title": "◉ Dormant Black Hole Astrometry — %s" % star_name,
+						"summary": "Astrometric wobble on %s (%.0f ly) isolates a dark compact companion through %s. Plotting its orbital stand-off unlocks relativistic frame-dragging telemetry." % [star_name, dist_ly, channel],
+						"ticker_line": "◉ Dark mass logged · %s (%.0f ly)" % [star_name, dist_ly],
+						"badge_kind": "cosmic",
+						"is_modal": true,
+						"star_id": star_id,
+						"origin": "authored",
+						"model": "authored-canon",
+						"reactions": voyage_event_deck._materialize_reactions([
+							{"guild": "navigation", "stance": "curious", "line": "That reflex orbit around %s is clean textbook astrometry. Give me the bearings and I will check our braking margins." % star_name},
+							{"guild": "engineering", "stance": "cautious", "line": "Keep stand-off clearance wide at %s. Tidal gradients forgive nothing if we drift inside the photon belt." % star_name},
+						], ctx),
+						"choices": [
+							{
+								"id": "chart_bh_target",
+								"label": "Inspect on 3D Star Chart →",
+								"stakes_tag": "Astrometric Lead · Focuses dark-mass beacon on Star Chart",
+								"mood_delta": 0.04,
+								"trust_delta": 0.06,
+								"follow_up_action": "focus_star:" + star_id,
+							},
+							{
+								"id": "archive_bh_catalog",
+								"label": "Log Companion in Spire Archive",
+								"stakes_tag": "Archive Study · Keeps current course undisturbed",
+								"mood_delta": 0.02,
+								"trust_delta": 0.04,
+								"follow_up_action": "",
+							},
+						],
+					}
+					voyage_event_deck.push_event_dict(bh_ev)
 					_sync_event_deck_visibility()
 					return
 
@@ -1474,7 +1709,10 @@ func _on_event_deck_pause_requested(want_pause: bool) -> void:
 			demo.toggle_tour_pause()
 
 
-func _on_event_deck_choice_selected(_event_id: String, _choice_id: String, follow_up_action: String) -> void:
+func _on_event_deck_choice_selected(event_id: String, choice_id: String, follow_up_action: String) -> void:
+	var sb := _civic_sim()
+	if sb != null and not event_id.is_empty() and not choice_id.is_empty():
+		sb.civic_event_choice(event_id, choice_id)
 	_sync_event_deck_visibility()
 	var act := follow_up_action.strip_edges()
 	if act.is_empty():
@@ -1547,6 +1785,9 @@ func _handle_non_sol_arrival() -> void:
 		orbital_regime = "pretech"
 	elif handoff_ch.contains("remnant") or handoff_ch.contains("ecocide"):
 		orbital_regime = "remnant"
+	var is_bh_arrival := low_name.begins_with("gaia bh") or low_id.begins_with("dr4:") or str(last_chart_handoff.get("kind", "")).to_lower() == "dormant_bh"
+	if is_bh_arrival and demo.has_method("show_dormant_black_hole"):
+		demo.call("show_dormant_black_hole", {"name": star_name, "id": star_id, "distance_ly": dist_ly})
 	var cc := _ensure_contact_console()
 	if cc.has_method("set_orbital_target"):
 		cc.set_orbital_target({
@@ -1907,7 +2148,134 @@ func _archive_panel() -> void:
 	reading.add_child(ask_b)
 	ask_button = ask_b
 	ask_b.disabled = archive_ask.state == "waiting"
+	if is_spire_endgame_eligible(world):
+		var conv_b := Button.new()
+		conv_b.name = "SpireConvergenceButton"
+		conv_b.text = "Spire Convergence"
+		conv_b.theme_type_variation = "HUDSelected"
+		conv_b.focus_mode = Control.FOCUS_NONE
+		conv_b.pressed.connect(func() -> void: open_spire_endgame())
+		reading.add_child(conv_b)
 	# Back at the terminal: the last question and its answer (it may have arrived while away).
 	if not archive_ask.question.is_empty():
 		_reading()
 		_show_answer.call_deferred()
+
+
+func _active_world_dict() -> Dictionary:
+	if demo != null and demo.journey_sim != null and demo.journey_sim.world is Dictionary and not (demo.journey_sim.world as Dictionary).is_empty():
+		return demo.journey_sim.world
+	if demo != null and demo.sky_world is Dictionary:
+		return demo.sky_world
+	return {}
+
+
+## Canonical Wave-10 Spire Convergence eligibility matching sim/endgame_chronicle.ail.
+func is_spire_endgame_eligible(world: Dictionary = {}) -> bool:
+	var w := world if not world.is_empty() else _active_world_dict()
+	var cl: Dictionary = w.get("clock", {}) if w.get("clock") is Dictionary else {}
+	var tau := float(cl.get("tau", 0.0))
+	var earth_yr := float(cl.get("year", 0.0))
+	if tau >= 95.0 or earth_yr >= 95000.0:
+		return true
+	var has_slot3 := bool(_unlocked_blueprints.get("bp_quantum_lattice_slot3", false))
+	var civic_d: Dictionary = w.get("civic", {}) if w.get("civic") is Dictionary else {}
+	if civic_d.get("town") is Dictionary:
+		var bps: Dictionary = (civic_d["town"] as Dictionary).get("blueprints", {})
+		if bps.get("unlocks") is Dictionary and bool((bps["unlocks"] as Dictionary).get("compute_slot_3", false)):
+			has_slot3 = true
+	var contacts := 0
+	if civic_d.get("contact") is Dictionary and (civic_d["contact"] as Dictionary).get("known_hosts") is Array:
+		contacts = ((civic_d["contact"] as Dictionary)["known_hosts"] as Array).size()
+	elif contact_console != null:
+		contacts = contact_console.known_worlds.size()
+	return has_slot3 and tau >= 35.0 and contacts >= 2
+
+
+func _ensure_spire_endgame_panel() -> SpireEndgamePanel:
+	if spire_endgame_panel == null:
+		spire_endgame_panel = SpireEndgamePanel.new()
+		spire_endgame_panel.visible = false
+		spire_endgame_panel.continue_voyage_requested.connect(func() -> void:
+			if spire_endgame_window != null:
+				spire_endgame_window.sync_host_closed()
+			spire_endgame_panel.visible = false)
+		spire_endgame_panel.return_to_title_requested.connect(func() -> void:
+			if spire_endgame_window != null:
+				spire_endgame_window.sync_host_closed()
+			spire_endgame_panel.visible = false
+			if demo != null and demo.has_method("return_to_menu"):
+				demo.call("return_to_menu"))
+		panel_layer.add_child(spire_endgame_panel)
+		var head_row := spire_endgame_panel.sheet_panel.get_node_or_null("SpireEndgameRootBox/SpireEndgameHeader") as Control
+		spire_endgame_window = MovableHudWindow.attach(spire_endgame_panel.sheet_panel, "Spire Convergence", head_row)
+	return spire_endgame_panel
+
+
+func _build_live_chronicle_payload(world: Dictionary) -> Dictionary:
+	var cl: Dictionary = world.get("clock", {}) if world.get("clock") is Dictionary else {}
+	var tau := float(cl.get("tau", 0.0))
+	var earth_yr := float(cl.get("year", 0.0))
+	var seed_val := int(demo.journey_sim.last_seed) if demo != null and demo.journey_sim != null else 424242
+	var civic_d: Dictionary = world.get("civic", {}) if world.get("civic") is Dictionary else {}
+	var civic_town: Dictionary = civic_d.get("town", {}) if civic_d.get("town") is Dictionary else {}
+	var civic_contact: Dictionary = civic_d.get("contact", {}) if civic_d.get("contact") is Dictionary else {}
+	var readiness := float(civic_contact.get("earth_salvation_readiness", 0.45))
+	var beams_delivered := int(civic_contact.get("sol_beams_delivered", 0))
+	var known_count := (civic_contact.get("known_hosts", []) as Array).size() if civic_contact.get("known_hosts") is Array else (contact_console.known_worlds.size() if contact_console != null else 0)
+	var curriculum := str(civic_town.get("primary_curriculum", town_council.primary_curriculum if town_council != null else "earth_heritage"))
+	var era_id := "centennial" if tau >= 88.0 else ("ship_native" if tau >= 58.0 else ("first_handoff" if tau >= 28.0 else "founders"))
+	var voices_arr: Array = town_council.get_all_voices() if town_council != null else []
+	var earth_outcome := "EarthOrbitalDeflection" if readiness >= 0.42 else ("EarthScatteredArks" if readiness >= 0.22 else "EarthLongSilence")
+	return {
+		"schema": SpireEndgamePanel.CHRONICLE_SCHEMA,
+		"seed": seed_val,
+		"tau_yr": tau,
+		"earth_yr": earth_yr,
+		"mode_tag": "select",
+		"spire_convergence": {
+			"trigger_reason": "Spire Convergence threshold reached",
+			"headline": "The Basalt Spine Unseals Its Record",
+			"summary": "A century of shipboard witness and light-cone astrometry converges inside the Spire core.",
+			"draw_index_n": 1,
+			"expected_one_in_n": 26.73,
+			"luck_over_median_dex": 0.42,
+			"biosphere_count": maxi(1, known_count),
+			"civilization_count": known_count,
+		},
+		"generations": {
+			"era_id": era_id,
+			"era_title": era_id.capitalize().replace("_", " "),
+			"era_summary": "Generations raised inside the hundred-metre Higgs bubble carry the voyage onward.",
+			"primary_curriculum": curriculum,
+			"roster": voices_arr,
+			"memorial": [],
+		},
+		"earth_epilogue": {
+			"outcome_id": earth_outcome,
+			"outcome_title": "Earth Orbital Deflection" if readiness >= 0.42 else ("Earth Scattered Arks" if readiness >= 0.22 else "Earth Long Silence"),
+			"readiness": readiness,
+			"beamed_blueprints": beams_delivered,
+			"summary": "Light-cone packets exchanged along the Sol optical corridor shaped Earth's long century-scale response.",
+		},
+		"galaxy_epilogue": {
+			"outcome_title": "Perturbed Galactic Contact Web",
+			"worlds_contacted": known_count,
+			"summary": "Every world reached by light carries the cultural imprint of the bubble's cohorts.",
+		},
+	}
+
+
+## Wave 10 W10-4: Opens the Spire Convergence Endgame panel (respects D-68 sealed guard unless eligible or force_unseal).
+func open_spire_endgame(force_unseal := false) -> bool:
+	var p := _ensure_spire_endgame_panel()
+	var w := _active_world_dict()
+	var eligible := force_unseal or is_spire_endgame_eligible(w)
+	var payload := _build_live_chronicle_payload(w) if eligible else {}
+	p.set_climax_state(payload, eligible)
+	if spire_endgame_window != null:
+		spire_endgame_window.sync_host_closed()
+	p.sheet_panel.visible = true
+	p.visible = true
+	p.move_to_front()
+	return p.visible

@@ -7,13 +7,13 @@
       {"provider": "gemini", "model": "gemini-2.5-flash"}
     ],
     "portrait": [
-      {"provider": "gemini", "model": "gemini-2.5-flash-image"}
+      {"provider": "gemini", "model": "gemini-nano-banana-3"}
     ],
     "avatar": [
-      {"provider": "gemini", "model": "gemini-2.5-flash-image"}
+      {"provider": "gemini", "model": "gemini-nano-banana-3"}
     ],
     "feed": [
-      {"provider": "gemini", "model": "gemini-2.5-flash-image"}
+      {"provider": "gemini", "model": "gemini-nano-banana-3"}
     ],
     "voice": [
       {"provider": "gemini", "model": "gemini-2.5-flash-preview-tts"}

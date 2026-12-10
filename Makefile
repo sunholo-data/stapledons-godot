@@ -46,10 +46,13 @@ include mk/observation-publish.mk
 include mk/observation-pin.mk
 include mk/observation-oracle.mk
 include mk/telescope-first-entry.mk
+include mk/dr4-roman.mk
 include mk/levels.mk
 include mk/voyage-events.mk
+include mk/nano-banana-events.mk
 include mk/commons-civic.mk
 include mk/town-governance.mk
+include mk/protocol-221.mk
 include mk/finder.mk
 include mk/finder-perf.mk
 include mk/strategy-decisions.mk
@@ -61,11 +64,13 @@ include mk/signature-ladder.mk
 include mk/reach.mk
 include mk/reach-cells.mk
 include mk/ship-finish.mk
+include mk/kerr-exoplanet-arrival.mk
 include mk/playable-voyage.mk
 include mk/inner-outer-ui.mk
 include mk/content.mk
 include mk/strategy-playtest.mk
 include mk/nav-telescope-ux.mk
+include mk/movable-icons-hud.mk
 
 import:            ## register class_name scripts (needed once after clone)
 	$(GODOT) --headless --path . --import
@@ -859,7 +864,7 @@ publish-dev: export-macos export-smoke   ## upload this build to the private dev
 	printf '%s  %s\n' "$$sum" "$$name" | gcloud storage cp - "gs://$(DEV_BUCKET)/macos/builds/$$name.sha256" && \
 	printf '{"version":"%s","zip":"macos/builds/%s","sha256":"%s","commit":"%s","built":"%s"}\n' "$$ver" "$$name" "$$sum" "$$commit" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 	  | gcloud storage cp --cache-control="no-cache" - "gs://$(DEV_BUCKET)/macos/latest.json" && \
-	echo "publish-dev: $$name ($$sum) -> gs://$(DEV_BUCKET)/macos/latest.json"
+	{ echo "publish-dev: $$name ($$sum) -> gs://$(DEV_BUCKET)/macos/latest.json"; rm -f "$$zip"; }
 
 .PHONY: catalogue-vm
 catalogue-vm:     ## T1 transform/selection + T3 validation, T4 N3 (exact 50,000 quota with missing rows between), first-error order, writer plan: strict VM, interpreter and exact anchors
@@ -1627,3 +1632,4 @@ include mk/strategy-game-run.mk
 include mk/epic-voyage.mk
 include mk/contact-network.mk
 include mk/spire-prologue.mk
+include mk/endgame-generations.mk

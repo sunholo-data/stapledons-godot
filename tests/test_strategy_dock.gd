@@ -74,7 +74,10 @@ func test_instant_dock_and_hotkeys() -> void:
 	var demo: Node = await new_demo()
 	var c: ShipConsoles = demo.consoles
 	var dock: StrategyDock = c.strategy_dock
-	check("StrategyDock installed on consoles.panel_layer", dock != null and dock.get_parent() == c.panel_layer and dock.visible)
+	check("StrategyDock installed on consoles.panel_layer with 11 ConsoleIcons.Glyph buttons",
+		dock != null and dock.get_parent() == c.panel_layer and dock.visible
+		and dock.glyphs.size() == 11 and dock.button("navigation").text == ""
+		and dock.button("navigation").tooltip_text.contains("[M]"))
 	check("strategy_mode defaults to true", c.strategy_mode)
 	# Place captain far (>10 m) from Navigation station on Bridge.
 	demo.avatar_pos = far_bridge_pos(demo, "navigation")
