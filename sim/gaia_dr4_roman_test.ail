@@ -1,0 +1,129 @@
+module stapledons/sim/gaia_dr4_roman_test
+
+-- Wave-10 Slice 2 (W10-Scope): Pure --strict-bytecode unit & physics checks for
+-- ESA Gaia DR4 Dormant Black Holes / Astrometric Hosts & NASA Roman WFI/CGI.
+
+import ./data/gaia_dr4_roman (
+  DormantBhBinary,
+  AstrometricHost,
+  gaiaDr4DormantHoles,
+  gaiaDr4AstrometricHosts,
+  binaryMassFunctionMsun,
+  darkCompanionMassMsun,
+  keplerSemiMajorAu,
+  astrometricWobbleMas,
+  gaiaDr4AstrometricFloorMas,
+  gaiaDr4AstrometricSnr,
+  romanNirDustTransmission,
+  euclidVisDustTransmission,
+  romanCoronagraphIwaMas,
+  romanCoronagraphContrastSnr,
+  encodeRomanDr4SurveyJson
+)
+import std/list (length, foldl, any)
+import std/math (absFloat, sqrt)
+import std/string (contains)
+
+export pure func romanDr4SurveyJsonEntry(_: int) -> string =
+  encodeRomanDr4SurveyJson()
+
+pure func bhValid(b: DormantBhBinary) -> bool = {
+  let r3d = sqrt(b.xLy * b.xLy + b.yLy * b.yLy + b.zLy * b.zLy);
+  let fM = binaryMassFunctionMsun(b.periodYr, b.semiMajorAu, b.companionMassMsun);
+  let mDark = darkCompanionMassMsun(b.periodYr, b.semiMajorAu, b.companionMassMsun);
+  let wob = astrometricWobbleMas(b.darkMassMsun, b.companionMassMsun, b.semiMajorAu, b.distanceLy);
+  b.distanceLy > 0.0 && b.distanceLy < 3000.0 &&
+  absFloat(r3d - b.distanceLy) < 0.001 &&
+  b.darkMassMsun > 5.0 &&
+  absFloat(mDark - b.darkMassMsun) < 0.05 &&
+  fM > 3.0 &&
+  b.kerrSpin >= 0.0 && b.kerrSpin <= 0.95 &&
+  absFloat(wob - b.wobbleMas) < 0.001 &&
+  b.wobbleMas > 0.1 &&
+  b.snr66Mo >= 5.0
+}
+
+pure func hostValid(h: AstrometricHost) -> bool = {
+  let r3d = sqrt(h.xLy * h.xLy + h.yLy * h.yLy + h.zLy * h.zLy);
+  h.distanceLy > 0.0 && h.distanceLy < 1000.0 &&
+  absFloat(r3d - h.distanceLy) < 0.001 &&
+  h.wobbleMas > 0.0 &&
+  h.snr66Mo >= 5.0 &&
+  h.teffK > 2500.0 && h.teffK < 12000.0
+}
+
+test "catalogue sizes and anchor dormant black holes (BH21, BH1, BH3, BH15)" {
+  let bhs = gaiaDr4DormantHoles();
+  let hosts = gaiaDr4AstrometricHosts();
+  length(bhs) >= 10 &&
+  length(hosts) >= 12 &&
+  any(\b. b.name == "Gaia BH21" && b.distanceLy > 600.0 && b.distanceLy < 700.0, bhs) &&
+  any(\b. b.name == "Gaia BH1" && absFloat(b.distanceLy - 1560.0) < 5.0 && absFloat(b.darkMassMsun - 9.62) < 0.05, bhs) &&
+  any(\b. b.name == "Gaia BH3" && absFloat(b.distanceLy - 1926.0) < 5.0 && absFloat(b.darkMassMsun - 32.7) < 0.05, bhs) &&
+  any(\b. b.name == "Gaia BH15" && absFloat(b.darkMassMsun - 37.4) < 0.05, bhs)
+}
+
+test "every Gaia DR4 dormant black hole passes SI Kepler mass function, spin bounds, and SNR >= 5" {
+  foldl(\ok b. ok && bhValid(b), true, gaiaDr4DormantHoles())
+}
+
+test "every Gaia DR4 astrometric exoplanet host passes 3D distance consistency and DR4 SNR >= 5" {
+  foldl(\ok h. ok && hostValid(h), true, gaiaDr4AstrometricHosts())
+}
+
+test "SI binaryMassFunctionMsun and astrometricWobbleMas match Gaia BH1 benchmark" {
+  let aAu = keplerSemiMajorAu(0.5082, 0.93 + 9.62);
+  let fM = binaryMassFunctionMsun(0.5082, aAu, 0.93);
+  let wob = astrometricWobbleMas(9.62, 0.93, aAu, 1560.0);
+  let snr = gaiaDr4AstrometricSnr(wob, 13.77);
+  absFloat(aAu - 1.397) < 0.01 &&
+  absFloat(fM - 8.00) < 0.05 &&
+  absFloat(wob - 2.67) < 0.05 &&
+  snr > 100.0 &&
+  binaryMassFunctionMsun(0.0, 1.0, 1.0) == 0.0 &&
+  astrometricWobbleMas(1.0, 1.0, 1.0, 0.0) == 0.0
+}
+
+test "Roman WFI near-IR dust transmission (A_H/A_V = 0.178) pierces dust far better than Euclid VIS" {
+  let tNir0 = romanNirDustTransmission(0.0);
+  let tNir5 = romanNirDustTransmission(5.0);
+  let tVis5 = euclidVisDustTransmission(5.0);
+  let tNirNeg = romanNirDustTransmission(-2.0);
+  absFloat(tNir0 - 1.0) < 0.0001 &&
+  absFloat(tNirNeg - 1.0) < 0.0001 &&
+  absFloat(tNir5 - 0.44055) < 0.002 &&
+  tVis5 < 0.02 &&
+  tNir5 > 25.0 * tVis5
+}
+
+test "Roman CGI coronagraph enforces 3 lambda/D IWA and boosts contrast with nuller blueprint" {
+  let iwaBase = romanCoronagraphIwaMas(0.575, 2.4, false);
+  let iwaNull = romanCoronagraphIwaMas(0.575, 2.4, true);
+  let occluded = romanCoronagraphContrastSnr(90.0, 0.575, 2.4, 0.000000008, false);
+  let baseSnr = romanCoronagraphContrastSnr(300.0, 0.575, 2.4, 0.000000008, false);
+  let nullSnr = romanCoronagraphContrastSnr(300.0, 0.575, 2.4, 0.000000008, true);
+  let tightBase = romanCoronagraphContrastSnr(130.0, 0.575, 2.4, 0.000000005, false);
+  let tightNull = romanCoronagraphContrastSnr(130.0, 0.575, 2.4, 0.000000005, true);
+  absFloat(iwaBase - 148.25) < 0.5 &&
+  iwaNull < iwaBase &&
+  occluded == 0.0 &&
+  absFloat(baseSnr - 8.0) < 0.1 &&
+  nullSnr > 3.0 * baseSnr &&
+  tightBase == 0.0 &&
+  tightNull > 5.0
+}
+
+test "encodeRomanDr4SurveyJson emits deterministic canonical survey JSON with all flagship targets" {
+  let s1 = encodeRomanDr4SurveyJson();
+  let s2 = encodeRomanDr4SurveyJson();
+  s1 == s2 &&
+  contains(s1, "\"roman-dr4-survey-2026-12\"") &&
+  contains(s1, "\"Gaia BH21\"") &&
+  contains(s1, "\"Gaia BH1\"") &&
+  contains(s1, "\"Gaia BH3\"") &&
+  contains(s1, "\"Gaia BH15\"") &&
+  contains(s1, "\"euclid_vis\"") &&
+  contains(s1, "\"roman_wfi_cgi\"") &&
+  contains(s1, "\"gaia_dr4\"") &&
+  contains(s1, "\"Carina Plane IR-4\"")
+}
