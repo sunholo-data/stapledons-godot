@@ -1,0 +1,282 @@
+{
+  "id": "R2-2C-CORRECTION",
+  "status": "planned",
+  "notes": "R2-2c carries R2-2b M3 and the approved round-2 quorum fixes. M1 and M2 are built at this base. Generated replay state goldens are excluded from LOC. Controller runs gates outside the sandbox and owns git writes. AC13 and the OQ2 commit-card display are attended.",
+  "design_doc": "design_docs/planned/r2/r2-2b-crew-work-live-sim.md",
+  "sprint_plan": "design_docs/planned/r2/r2-2c-course-correction-sprint.md",
+  "iteration": 160,
+  "velocity": {
+    "estimated_total_loc": 605,
+    "estimated_minutes": 280,
+    "estimated_days": 1
+  },
+  "registry_reuse": [
+    {
+      "milestone": "C1",
+      "package": "sunholo/crew_core@0.6.1",
+      "action": "depend",
+      "reason": "Reuse crew live and archived completion readouts and the existing sunholo/relativity@0.14.1 trip proper time."
+    },
+    {
+      "milestone": "C2",
+      "package": "sunholo/crew_core@0.6.1",
+      "action": "depend",
+      "reason": "Reuse the shared stay day loop, stand-down handling and the existing sunholo/relativity@0.14.1 at-rest integration."
+    },
+    {
+      "milestone": "C3",
+      "package": "none",
+      "action": "none",
+      "reason": "Retry and recording reuse this repository's SimBridge and tools/replay.py. No package-like capability is added."
+    }
+  ],
+  "baseline": {
+    "commit": "74a272477934b08baa86056e0efe9923e97b517a",
+    "environment": "controller, outside the sandbox, pinned AILANG v1.0.0-rc.5",
+    "gates": [
+      {
+        "command": "ailang check --package sim",
+        "label": "PASS",
+        "rc": 0,
+        "output": "234 files checked."
+      },
+      {
+        "command": "make ci-fast",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "baseline: see controller gate log"
+      },
+      {
+        "command": "make stay-test",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "baseline: see controller gate log"
+      },
+      {
+        "command": "make crew-work-effects-test",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "baseline: see controller gate log"
+      },
+      {
+        "command": "make work-effects-mirror-test",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "baseline: see controller gate log"
+      },
+      {
+        "command": "make hello-pin",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "baseline: see controller gate log"
+      },
+      {
+        "command": "make crew-events-check",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "baseline: see controller gate log"
+      },
+      {
+        "command": "make replay-compat",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "baseline: see controller gate log"
+      },
+      {
+        "command": "make replay-map-index",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "baseline: see controller gate log"
+      },
+      {
+        "command": "make finder-perf-test",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "baseline: see controller gate log"
+      },
+      {
+        "command": "make voyage-events-sim-test",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "baseline: see controller gate log"
+      },
+      {
+        "command": "make spire-prologue-ail-test",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "baseline: see controller gate log"
+      },
+      {
+        "command": "make uid-guard",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "baseline: see controller gate log"
+      },
+      {
+        "command": "make script-gate-lint",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "baseline: see controller gate log"
+      }
+    ]
+  },
+  "features": [
+    {
+      "id": "C1",
+      "title": "Quote and carry the leg's cost",
+      "description": "Use the existing course readout to quote correction_days and freeze it at commit, then transfer the charge to correctionOwed on arrival.",
+      "owner": "executor",
+      "dependencies": [],
+      "files": [
+        "sim/core.ail",
+        "sim/protocol.ail",
+        "sim/core_test.ail",
+        "sim/protocol_test.ail",
+        "sim/stay_test.ail"
+      ],
+      "test_first": true,
+      "acceptance_criteria": [
+        "AC9"
+      ],
+      "commands": [
+        "ailang check --package sim",
+        "make stay-test",
+        "(cd sim && ailang test --bytecode core_test.ail protocol_test.ail)",
+        "make crew-work-effects-test",
+        "make hello-pin",
+        "make strict",
+        "make parity",
+        "make replay SESSION=tests/replays/stay_at_stop.ndjson",
+        "sh -s C1 <<'SH'\nwork=$(mktemp -d) || exit 1\nfile=\nrestore() {\n    cp \"$work/original\" \"$file\" || exit 1\n    cmp \"$work/original\" \"$file\" || exit 1\n    file=\n}\ncleanup() {\n    if test -n \"$file\"; then restore || exit 1; fi\n    rm -f \"$work/original\" \"$work/log\" || exit 1\n    rmdir \"$work\" || exit 1\n}\ntrap cleanup 0 || exit 1\ntrap 'exit 1' HUP INT TERM || exit 1\nmutate() {\n    source=$1 old=$2 new=$3 target=$4 witness=$5\n    make \"$target\" || exit 1\n    cp \"$source\" \"$work/original\" || exit 1\n    file=$source\n    OLD=\"$old\" NEW=\"$new\" perl -pi -e '\n        s/^([ \\t]*)\\Q$ENV{OLD}\\E$/$1$ENV{NEW}/ and $n++;\n        END { die \"expected one mutation anchor\\n\" unless $n == 1 }\n    ' \"$file\" || exit 1\n    if cmp -s \"$work/original\" \"$file\"; then\n        exit 1\n    else\n        test \"$?\" -eq 1 || exit 1\n    fi\n    if make \"$target\" >\"$work/log\" 2>&1; then\n        cat \"$work/log\" || exit 1\n        exit 1\n    else\n        test \"$?\" -eq 2 || exit 1\n    fi\n    cat \"$work/log\" || exit 1\n    awk -v witness=\"$witness\" 'index($0, witness) && ($0 ~ /[Ff][Aa][Ii][Ll]|✗/) { found=1 } END { exit(found ? 0 : 1) }' \"$work/log\" || exit 1\n    restore || exit 1\n    make \"$target\" || exit 1\n}\n\ncase \"$1\" in\nC1)\n    # freezeAtZero\n    mutate sim/core.ail \\\n      'let correction = courseCorrectionDays(a.workFx, a.crew, pl.trip.tauTotal);' \\\n      'let correction = courseCorrectionDays(a.workFx, a.crew, 0.0);' \\\n      stay-test correctionCourseQuote || exit 1\n    ;;\nC2)\n    # subtractRequestedDays (AC15)\n    mutate sim/core.ail \\\n      'let owed = w.correctionOwed - r.daysPassed;' \\\n      'let owed = w.correctionOwed - n;' \\\n      stay-test correction730HoldDay3 || exit 1\n    # allowFinalCommit\n    mutate sim/core.ail 'ICommit(_) => a.correcting,' 'ICommit(_) => false,' \\\n      stay-test noRestDaysFlown || exit 1\n    # allowStayWhileOwed\n    mutate sim/core.ail \\\n      'if w.correctionOwed > 0 then {plain | refused: map(\\item. match item { (i, _) => {i: i, reason: \"stay:correcting\"} }, requests)}' \\\n      'if w.correctionOwed < 0 then {plain | refused: map(\\item. match item { (i, _) => {i: i, reason: \"stay:correcting\"} }, requests)}' \\\n      stay-test correctionStayRefused || exit 1\n    # allowThrustWhileOwed\n    mutate sim/core.ail 'IThrust(_) => a.correcting,' 'IThrust(_) => false,' \\\n      stay-test correctionThrustRefused || exit 1\n    # allowGrWhileOwed\n    mutate sim/core.ail 'IGrApproach(_) => a.correcting,' 'IGrApproach(_) => false,' \\\n      stay-test correctionGrRefused || exit 1\n    # ignoreCorrectionHeadroom\n    mutate sim/core.ail \\\n      'let overCap = input.dtau + intToFloat(n) / daysPerYear() > 1.0;' \\\n      'let overCap = input.dtau + intToFloat(n) / daysPerYear() > 2.0;' \\\n      stay-test correctionHeadroom || exit 1\n    ;;\nC3)\n    # recordOversizedInput. Leave transmission correct but write the attempt to replay.\n    mutate bridge/sim_bridge.gd '_pending_record = retry_line' '_pending_record = initial_line' \\\n      sim-bridge 'correction retry records normalized input' || exit 1\n    ;;\n*) exit 1 ;;\nesac\nSH"
+      ],
+      "expected_reading": "The live plan and committed event carry floor(5% of fixture ship days) at course 0 and an explicit zero at 80. The quote freezes at commit and transfers once on arrival without changing flight. Legacy transcripts and the existing stay replay are byte-identical. stay-ok matches in strict VM and the interpreter. The named mutation fails, cmp proves restoration, and the gate is green again.",
+      "mutations": [
+        "freezeAtZero → correctionCourseQuote"
+      ],
+      "estimate": {
+        "minutes": 75,
+        "loc": 170
+      },
+      "status": "planned",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": "AC9 is the course half. Use a true minor-21 crew game for opt-in and retain the minor-18-to-21 non-opted-in game as a control. D-185 OQ2 C is wire-only.",
+      "controller_evidence": null,
+      "evaluation": null,
+      "commits": []
+    },
+    {
+      "id": "C2",
+      "title": "Drain at rest and reject oversized ticks atomically",
+      "description": "Share the hold-stopping day loop, guard all movement intents on pre-drain debt and return the correction_headroom retry from both validated input paths without publishing world or cache changes.",
+      "owner": "executor",
+      "dependencies": [
+        "C1"
+      ],
+      "files": [
+        "sim/core.ail",
+        "sim/crew_work_effects.ail",
+        "sim/protocol.ail",
+        "sim/protocol_test.ail",
+        "sim/stay_test.ail",
+        "mk/ai.mk"
+      ],
+      "test_first": true,
+      "acceptance_criteria": [
+        "AC14",
+        "AC15",
+        "AC16",
+        "AC17"
+      ],
+      "commands": [
+        "ailang check --package sim",
+        "make stay-test",
+        "(cd sim && ailang test --bytecode core_test.ail protocol_test.ail)",
+        "make strict",
+        "make parity",
+        "make crew-perf",
+        "make finder-perf-test",
+        "make crew-events-check",
+        "make replay SESSION=tests/replays/stay_at_stop.ndjson",
+        "sh -s C2 <<'SH'\nwork=$(mktemp -d) || exit 1\nfile=\nrestore() {\n    cp \"$work/original\" \"$file\" || exit 1\n    cmp \"$work/original\" \"$file\" || exit 1\n    file=\n}\ncleanup() {\n    if test -n \"$file\"; then restore || exit 1; fi\n    rm -f \"$work/original\" \"$work/log\" || exit 1\n    rmdir \"$work\" || exit 1\n}\ntrap cleanup 0 || exit 1\ntrap 'exit 1' HUP INT TERM || exit 1\nmutate() {\n    source=$1 old=$2 new=$3 target=$4 witness=$5\n    make \"$target\" || exit 1\n    cp \"$source\" \"$work/original\" || exit 1\n    file=$source\n    OLD=\"$old\" NEW=\"$new\" perl -pi -e '\n        s/^([ \\t]*)\\Q$ENV{OLD}\\E$/$1$ENV{NEW}/ and $n++;\n        END { die \"expected one mutation anchor\\n\" unless $n == 1 }\n    ' \"$file\" || exit 1\n    if cmp -s \"$work/original\" \"$file\"; then\n        exit 1\n    else\n        test \"$?\" -eq 1 || exit 1\n    fi\n    if make \"$target\" >\"$work/log\" 2>&1; then\n        cat \"$work/log\" || exit 1\n        exit 1\n    else\n        test \"$?\" -eq 2 || exit 1\n    fi\n    cat \"$work/log\" || exit 1\n    awk -v witness=\"$witness\" 'index($0, witness) && ($0 ~ /[Ff][Aa][Ii][Ll]|✗/) { found=1 } END { exit(found ? 0 : 1) }' \"$work/log\" || exit 1\n    restore || exit 1\n    make \"$target\" || exit 1\n}\n\ncase \"$1\" in\nC1)\n    # freezeAtZero\n    mutate sim/core.ail \\\n      'let correction = courseCorrectionDays(a.workFx, a.crew, pl.trip.tauTotal);' \\\n      'let correction = courseCorrectionDays(a.workFx, a.crew, 0.0);' \\\n      stay-test correctionCourseQuote || exit 1\n    ;;\nC2)\n    # subtractRequestedDays (AC15)\n    mutate sim/core.ail \\\n      'let owed = w.correctionOwed - r.daysPassed;' \\\n      'let owed = w.correctionOwed - n;' \\\n      stay-test correction730HoldDay3 || exit 1\n    # allowFinalCommit\n    mutate sim/core.ail 'ICommit(_) => a.correcting,' 'ICommit(_) => false,' \\\n      stay-test noRestDaysFlown || exit 1\n    # allowStayWhileOwed\n    mutate sim/core.ail \\\n      'if w.correctionOwed > 0 then {plain | refused: map(\\item. match item { (i, _) => {i: i, reason: \"stay:correcting\"} }, requests)}' \\\n      'if w.correctionOwed < 0 then {plain | refused: map(\\item. match item { (i, _) => {i: i, reason: \"stay:correcting\"} }, requests)}' \\\n      stay-test correctionStayRefused || exit 1\n    # allowThrustWhileOwed\n    mutate sim/core.ail 'IThrust(_) => a.correcting,' 'IThrust(_) => false,' \\\n      stay-test correctionThrustRefused || exit 1\n    # allowGrWhileOwed\n    mutate sim/core.ail 'IGrApproach(_) => a.correcting,' 'IGrApproach(_) => false,' \\\n      stay-test correctionGrRefused || exit 1\n    # ignoreCorrectionHeadroom\n    mutate sim/core.ail \\\n      'let overCap = input.dtau + intToFloat(n) / daysPerYear() > 1.0;' \\\n      'let overCap = input.dtau + intToFloat(n) / daysPerYear() > 2.0;' \\\n      stay-test correctionHeadroom || exit 1\n    ;;\nC3)\n    # recordOversizedInput. Leave transmission correct but write the attempt to replay.\n    mutate bridge/sim_bridge.gd '_pending_record = retry_line' '_pending_record = initial_line' \\\n      sim-bridge 'correction retry records normalized input' || exit 1\n    ;;\n*) exit 1 ;;\nesac\nSH"
+      ],
+      "expected_reading": "AC14 pays exactly 3 + 24 × 30 + 7 days, holds at 727, then accepts commit one tick after zero with elapsed zero. Base time alone can bank in dayRem. Refusal indices survive, Earth weeks are from the after-world, and no rest days are flown. Both oversized inputs preserve encoded and internal world, tick, intents and all six session caches. The zero-base resubmission matches the clean control through the next reply. Strict/interpreter checks, finder and existing crew budgets pass. Every drill hits its named assertion and cp/cmp plus restored gate pass.",
+      "mutations": [
+        "subtractRequestedDays → correction730HoldDay3",
+        "allowFinalCommit → noRestDaysFlown",
+        "allowStayWhileOwed → correctionStayRefused",
+        "allowThrustWhileOwed → correctionThrustRefused",
+        "allowGrWhileOwed → correctionGrRefused",
+        "ignoreCorrectionHeadroom → correctionHeadroom"
+      ],
+      "estimate": {
+        "minutes": 115,
+        "loc": 245
+      },
+      "status": "planned",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": "AC17 here covers the sim and cache half. C3 covers the bridge. Use actual counts from stayLoop, including interrupted zero-day chunks, and keep the original Session on retry.",
+      "controller_evidence": null,
+      "evaluation": null,
+      "commits": []
+    },
+    {
+      "id": "C3",
+      "title": "Resubmit once in the bridge and record the drain",
+      "description": "Reuse sim-bridge's existing test entry to cover retry in synchronous and pipelined sends and verify the accepted input tee. Record the new 2.21 Sol correction session using the native replay harness.",
+      "owner": "executor",
+      "dependencies": [
+        "C2"
+      ],
+      "files": [
+        "bridge/sim_bridge.gd",
+        "tests/test_sim_bridge.gd",
+        "tests/replays/course_correction.ndjson",
+        "tests/replays/course_correction.state.arm64.sha256",
+        "tests/replays/course_correction.state.x86_64.sha256",
+        "CHANGELOG.md"
+      ],
+      "test_first": true,
+      "acceptance_criteria": [
+        "AC17"
+      ],
+      "commands": [
+        "make import",
+        "make sim-bridge",
+        "make stay-test",
+        "make work-effects-mirror-test",
+        "make replay-record LOG=tests/replays/course_correction.ndjson",
+        "cp tests/replays/course_correction.state.arm64.sha256 tests/replays/course_correction.state.x86_64.sha256",
+        "make replay SESSION=tests/replays/course_correction.ndjson",
+        "make replay-map-index",
+        "git diff --exit-code 74a27247 -- tests/replays tests/fixtures tests/crew ':(exclude)tests/replays/course_correction.ndjson' ':(exclude)tests/replays/course_correction.state.arm64.sha256' ':(exclude)tests/replays/course_correction.state.x86_64.sha256'",
+        "make replay",
+        "make replay TICKS=2000",
+        "make replay-compat",
+        "make crew-parity",
+        "make script-gate-lint",
+        "make uid-guard",
+        "sh -s C3 <<'SH'\nwork=$(mktemp -d) || exit 1\nfile=\nrestore() {\n    cp \"$work/original\" \"$file\" || exit 1\n    cmp \"$work/original\" \"$file\" || exit 1\n    file=\n}\ncleanup() {\n    if test -n \"$file\"; then restore || exit 1; fi\n    rm -f \"$work/original\" \"$work/log\" || exit 1\n    rmdir \"$work\" || exit 1\n}\ntrap cleanup 0 || exit 1\ntrap 'exit 1' HUP INT TERM || exit 1\nmutate() {\n    source=$1 old=$2 new=$3 target=$4 witness=$5\n    make \"$target\" || exit 1\n    cp \"$source\" \"$work/original\" || exit 1\n    file=$source\n    OLD=\"$old\" NEW=\"$new\" perl -pi -e '\n        s/^([ \\t]*)\\Q$ENV{OLD}\\E$/$1$ENV{NEW}/ and $n++;\n        END { die \"expected one mutation anchor\\n\" unless $n == 1 }\n    ' \"$file\" || exit 1\n    if cmp -s \"$work/original\" \"$file\"; then\n        exit 1\n    else\n        test \"$?\" -eq 1 || exit 1\n    fi\n    if make \"$target\" >\"$work/log\" 2>&1; then\n        cat \"$work/log\" || exit 1\n        exit 1\n    else\n        test \"$?\" -eq 2 || exit 1\n    fi\n    cat \"$work/log\" || exit 1\n    awk -v witness=\"$witness\" 'index($0, witness) && ($0 ~ /[Ff][Aa][Ii][Ll]|✗/) { found=1 } END { exit(found ? 0 : 1) }' \"$work/log\" || exit 1\n    restore || exit 1\n    make \"$target\" || exit 1\n}\n\ncase \"$1\" in\nC1)\n    # freezeAtZero\n    mutate sim/core.ail \\\n      'let correction = courseCorrectionDays(a.workFx, a.crew, pl.trip.tauTotal);' \\\n      'let correction = courseCorrectionDays(a.workFx, a.crew, 0.0);' \\\n      stay-test correctionCourseQuote || exit 1\n    ;;\nC2)\n    # subtractRequestedDays (AC15)\n    mutate sim/core.ail \\\n      'let owed = w.correctionOwed - r.daysPassed;' \\\n      'let owed = w.correctionOwed - n;' \\\n      stay-test correction730HoldDay3 || exit 1\n    # allowFinalCommit\n    mutate sim/core.ail 'ICommit(_) => a.correcting,' 'ICommit(_) => false,' \\\n      stay-test noRestDaysFlown || exit 1\n    # allowStayWhileOwed\n    mutate sim/core.ail \\\n      'if w.correctionOwed > 0 then {plain | refused: map(\\item. match item { (i, _) => {i: i, reason: \"stay:correcting\"} }, requests)}' \\\n      'if w.correctionOwed < 0 then {plain | refused: map(\\item. match item { (i, _) => {i: i, reason: \"stay:correcting\"} }, requests)}' \\\n      stay-test correctionStayRefused || exit 1\n    # allowThrustWhileOwed\n    mutate sim/core.ail 'IThrust(_) => a.correcting,' 'IThrust(_) => false,' \\\n      stay-test correctionThrustRefused || exit 1\n    # allowGrWhileOwed\n    mutate sim/core.ail 'IGrApproach(_) => a.correcting,' 'IGrApproach(_) => false,' \\\n      stay-test correctionGrRefused || exit 1\n    # ignoreCorrectionHeadroom\n    mutate sim/core.ail \\\n      'let overCap = input.dtau + intToFloat(n) / daysPerYear() > 1.0;' \\\n      'let overCap = input.dtau + intToFloat(n) / daysPerYear() > 2.0;' \\\n      stay-test correctionHeadroom || exit 1\n    ;;\nC3)\n    # recordOversizedInput. Leave transmission correct but write the attempt to replay.\n    mutate bridge/sim_bridge.gd '_pending_record = retry_line' '_pending_record = initial_line' \\\n      sim-bridge 'correction retry records normalized input' || exit 1\n    ;;\n*) exit 1 ;;\nesac\nSH"
+      ],
+      "expected_reading": "sim bridge reports a positive pass count and zero failures. The fake child sees both attempts at one tick and the recorded stream contains the accepted zero-base input only. Intent order, offsets and single observer delivery hold in the synchronous and pipelined cases. The new replay raw tail carries multiple payments, a final-drain refusal, and the next successful commit. Its native VM and interpreter streams match their goldens on arm64 and x86_64, and the existing replay, fixture and crew corpus stays byte-identical. The recorder mutant fails, then cp/cmp and the restored gate succeed.",
+      "mutations": [
+        "recordOversizedInput → correction retry records normalized input"
+      ],
+      "estimate": {
+        "minutes": 90,
+        "loc": 190
+      },
+      "status": "planned",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": "Follow c3020afc and dfe162c7: seed the x86_64 digest with the arm64 bytes and verify via native pinned Linux CI. If bytes diverge, record natively and reverify. Controller runs workflow commands and the remaining compatibility gates listed in the plan. AC13 is pending on PR #532.",
+      "controller_evidence": null,
+      "evaluation": null,
+      "commits": []
+    }
+  ]
+}
