@@ -29,7 +29,7 @@ import pkg/sunholo/celestial/stellar (loggFromMassRadius)
 import ./crew (CrewState, CrewCmd, CrewLine, CrewHold, CrewRefusal, daysPerYear, initCrew, initCrewWithHeat, crewTick, crewIntents, raiseShipEvents, noteLine, withNames)
 import ./crew_names (nameCrew, nameCrewFit, nameOf)
 import ./crew_auto (autoStep, setPreset, resume)
-import ./crew_work_effects (stayAWhile, staySpanDays, workEffectsFromCrew, legCorrectionDays, grHeatMultiplier)
+import ./crew_work_effects (stayAWhile, staySpanDays, workEffectsFromCrew, legCorrectionDays, grHeatMultiplier, restDays, maxStayDays)
 import ./cruise_digest (Digest, Snap, MediumRef, CrewTick, beginDigest, foldDigest)
 import pkg/sunholo/crew_core/scenario (projectName, purpose as recipePurpose)
 import ./crew_events (Moments, noMoments, shipEvents)
@@ -133,8 +133,9 @@ export type Drawn = { stream: string, n: int, value: int }
 -- A `hold_limit` event (R1-ISM-DUST, protocol 2.7) follows an m_eff_too_small refusal under lism-1:
 -- the highest cruise rapidity the drive can hold on that route and the medium that sets it.
 export type StayEvent = { mode: string, requestedDays: int, days: int, shipDays: int, earthDays: int, haltedByHold: bool, hold: string, completed: [string] }
-export type Event = { kind: string, echo: Option[PlanReq], phase: Option[Crossing], arrived: Option[Residuals], drew: Option[Drawn], ai: Option[AiEvent], archive: Option[string], hold: Option[HoldInfo], crewHold: Option[CrewHold], stay: Option[StayEvent], correctionDays: Option[int] }
-export pure func event(k: string) -> Event = { kind: k, echo: None, phase: None, arrived: None, drew: None, ai: None, archive: None, hold: None, crewHold: None, stay: None, correctionDays: None }
+export type CorrectionEvent = { days: int, owed: int, haltedByHold: bool }
+export type Event = { kind: string, echo: Option[PlanReq], phase: Option[Crossing], arrived: Option[Residuals], drew: Option[Drawn], ai: Option[AiEvent], archive: Option[string], hold: Option[HoldInfo], crewHold: Option[CrewHold], stay: Option[StayEvent], correctionDays: Option[int], correction: Option[CorrectionEvent] }
+export pure func event(k: string) -> Event = { kind: k, echo: None, phase: None, arrived: None, drew: None, ai: None, archive: None, hold: None, crewHold: None, stay: None, correctionDays: None, correction: None }
 export pure func archiveEvent(name: string) -> Event = {event("archive") | archive: Some(name)}
 
 -- standoffAu: the arrival stand-off (M4.1, D-14); 0 plans to the star itself (M2),
@@ -174,7 +175,7 @@ export pure func emptyDust() -> DustState = { last: noDust([]), legExpected: 0.0
 -- elog: the received-frame log (R3-COMMS-V2, sim/earth_log.ail; logAfter): every Earth week that has reached the ship.
 export type World = { tick: int, seed: int, preset: string, dataVersion: string, params: Params, ship: Ship, journey: Journey, lastPlanId: int, ledger: Ledger, rng: Rng, diag: bool, ai: AiState, cq: Cq, gr: GrState, dust: DustState, catStars: [CatStar], crew: Option[CrewState], workFx: bool, legCorrection: int, correctionOwed: int, cruiseDigest: Option[Digest], link: Link, elog: ELog }
 export type TickInput = { dtau: float, intents: [Intent] }
-export type Ticked = { world: World, refused: [Refusal], events: [Event] }
+export type Ticked = { world: World, refused: [Refusal], events: [Event], retry: Option[string] }
 -- Journey state machine (design §M2.3; the commit rule is Pillar 1):
 --   Idle/Arrived --plan--> Planned --plan--> Planned (replan, new id)
 --   Planned --cancel--> Idle
@@ -241,7 +242,7 @@ pure func ledgerAfter(l: Ledger, p: Params, ship: Ship, before: Motion, after: M
   else {l | dragJ: l.dragJ + mirrorDragPower(ismPerM3(p), absf(after.phi), p.bubbleRadiusM) * dtau * julianYearS()}
 
 -- at: the number of the tick being computed (AI request open/expiry ticks).
-type Pending = { ship: Ship, thrust: float, journey: Journey, lastPlanId: int, seed: int, rng: Rng, ai: AiState, gr: GrState, at: int, staying: bool, crew: Option[CrewState], workFx: bool, refused: [Refusal], events: [Event], i: int, catStars: [CatStar] }
+type Pending = { ship: Ship, thrust: float, journey: Journey, lastPlanId: int, seed: int, rng: Rng, ai: AiState, gr: GrState, at: int, staying: bool, correcting: bool, crew: Option[CrewState], workFx: bool, refused: [Refusal], events: [Event], i: int, catStars: [CatStar] }
 pure func refuseIntent(a: Pending, why: string) -> Pending = {a | refused: {i: a.i, reason: why} :: a.refused}
 
 -- The commit rule (Pillar 1, AC7, narrowed by D-20 on 2026-10-02): a
@@ -487,7 +488,15 @@ pure func drawIntent(a: Pending, st: Stream) -> Pending {
 pure func blockedWhileStaying(it: Intent) -> bool =
   match it { IThrust(_) => true, IGrApproach(_) => true, _ => false }
 pure func applyIntent(diag: bool, p: Params, a: Pending, it: Intent) -> Pending {
-  let r = if a.staying && blockedWhileStaying(it) then refuseIntent(a, "stay:mixed") else match a.journey {
+  let correcting = match it {
+    ICommit(_) => a.correcting,
+    IThrust(_) => a.correcting,
+    IGrApproach(_) => a.correcting,
+    _ => false
+  };
+  let r = if correcting then refuseIntent(a, "correcting")
+    else if a.staying && blockedWhileStaying(it) then refuseIntent(a, "stay:mixed")
+    else match a.journey {
     Committed(_) => refuseWhileCommitted(diag, p, a, it),
     _ => applyFree(diag, p, a, it)
   };
@@ -579,11 +588,11 @@ pure func fly(p: Params, f: Flight, rem: float) -> Flight {
 -- advance the ship by dtau: under the autopilot while committed,
 -- otherwise by the diag thrust with the phase derived from it; the ledger
 -- follows either way.
-pure func tickBase(w: World, input: TickInput, staying: bool) -> Ticked
+pure func tickBase(w: World, input: TickInput, staying: bool, correcting: bool) -> Ticked
   requires { input.dtau >= 0.0 }
   ensures { result.world.tick == w.tick + 1 }
 {
-  let applied = applyIntents(w.diag, w.params, {ship: w.ship, thrust: 0.0, journey: w.journey, lastPlanId: w.lastPlanId, seed: w.seed, rng: w.rng, ai: w.ai, gr: w.gr, at: w.tick + 1, staying: staying, crew: w.crew, workFx: w.workFx, refused: [], events: [], i: 0, catStars: w.catStars}, input.intents);
+  let applied = applyIntents(w.diag, w.params, {ship: w.ship, thrust: 0.0, journey: w.journey, lastPlanId: w.lastPlanId, seed: w.seed, rng: w.rng, ai: w.ai, gr: w.gr, at: w.tick + 1, staying: staying, correcting: correcting, crew: w.crew, workFx: w.workFx, refused: [], events: [], i: 0, catStars: w.catStars}, input.intents);
   let ex = expire(w.tick + 1, applied.ai);
   let a = {applied | ai: ex.ai, events: aiEvents(ex.events, applied.events)};
   match a.journey {
@@ -594,14 +603,14 @@ pure func tickBase(w: World, input: TickInput, staying: bool) -> Ticked
                 legCorrection: if f.arrived then 0 else charge,
                 correctionOwed: if f.arrived then charge else w.correctionOwed, journey: if f.arrived then Arrived(f.c) else Committed(f.c), lastPlanId: a.lastPlanId, ledger: f.ledger, rng: a.rng, ai: a.ai,
                 catStars: a.catStars, dust: dustAfter(w, a.ship, f.ship, input.dtau, Some(c.plan), match w.journey { Committed(_) => false, _ => true })},
-        refused: reversed(a.refused, []), events: reversed(f.events, []) }
+        refused: reversed(a.refused, []), events: reversed(f.events, []), retry: None }
     },
     _ => if a.gr.active then grTick(w, a, input.dtau) else {
       let moved = step(a.ship, a.thrust, input.dtau);
       let next = {moved | phase: derivePhase(moved.motion.phi, a.thrust)};
       { world: {w | tick: w.tick + 1, ship: next, journey: a.journey, lastPlanId: a.lastPlanId, ledger: ledgerAfter(w.ledger, w.params, a.ship, a.ship.motion, next.motion, a.thrust, input.dtau), rng: a.rng, ai: a.ai,
                 catStars: a.catStars, dust: dustAfter(w, a.ship, next, input.dtau, None, false)},
-        refused: reversed(a.refused, []), events: reversed(a.events, []) }
+        refused: reversed(a.refused, []), events: reversed(a.events, []), retry: None }
     }
   }
 }
@@ -670,7 +679,7 @@ pure func grTick(w: World, a: Pending, dtau: float) -> Ticked {
   let ship = { motion: motion, heading: a.ship.heading, origin: grShipPos(h.gr), x0: motion.x, phase: AtRest };
   let evs = match h.archive { Some(n) => archiveEvent(n) :: a.events, None => a.events };
   { world: {w | tick: w.tick + 1, ship: ship, journey: a.journey, lastPlanId: a.lastPlanId, rng: a.rng, ai: a.ai, gr: h.gr, catStars: a.catStars},
-    refused: reversed(a.refused, []), events: reversed(evs, []) }
+    refused: reversed(a.refused, []), events: reversed(evs, []), retry: None }
 }
 -- A black-hole scenario's world (M3.4b): the ship hovering in g, facing the hole, and the
 -- archive event bh_enter in the legacy log at tick 0 (new_game reports it as an event).
@@ -759,7 +768,9 @@ pure func conflictsWithStay(it: Intent) -> bool =
 pure func crewHoldEvent(h: CrewHold) -> Event = {event("crew_hold") | crewHold: Some(h)}
 pure func applyStay(w: World, input: TickInput) -> StayPass {
   let plain = {world: w, dtau: input.dtau, staying: false, refused: [], events: []};
-  match stayRequests(input.intents, 0) {
+  let requests = stayRequests(input.intents, 0);
+  if w.correctionOwed > 0 then {plain | refused: map(\item. match item { (i, _) => {i: i, reason: "stay:correcting"} }, requests)}
+  else match requests {
     [] => plain,
     (i, req) :: rest => {
       let duplicates = map(\item. match item { (j, _) => {i: j, reason: "stay:twice"} }, rest);
@@ -790,21 +801,50 @@ pure func applyStay(w: World, input: TickInput) -> StayPass {
   }
 }
 
+pure func scheduledCorrection(w: World) -> int =
+  if !w.workFx || w.correctionOwed <= 0 || w.gr.active || isCommitted(w.journey)
+    || absf(w.ship.motion.phi) >= restTolerance() then 0
+  else match w.crew {
+    Some(c) => if length(c.holds) > 0 then 0 else if w.correctionOwed < maxStayDays() then w.correctionOwed else maxStayDays(),
+    None => 0
+  }
+
+pure func payCorrection(st: StayPass, c: CrewState, n: int) -> StayPass {
+  let w = st.world;
+  let r = restDays(c, w.seed, w.rng, n);
+  let owed = w.correctionOwed - r.daysPassed;
+  let correction = {event("correction") | correction: Some({days: r.daysPassed, owed: owed, haltedByHold: r.haltedByHold})};
+  {st | world: {w | crew: Some(r.crew), rng: r.rng, correctionOwed: owed},
+    dtau: st.dtau + intToFloat(r.daysPassed) / daysPerYear(), events: map(crewHoldEvent, r.crew.holds) ++ [correction]}
+}
+
 export pure func tick(w: World, input: TickInput) -> Ticked
   requires { input.dtau >= 0.0 }
-  ensures { result.world.tick == w.tick + 1 }
+  ensures { result.world.tick == (match result.retry { None => w.tick + 1, Some(_) => w.tick }) }
 {
   -- R2-CREW C2: the captain's crew intents first (they may draw on the crew stream), in order.
   -- C8: crew_orders and crew_resume are the sim's own (auto-run presets, holds); the rest go to crew_core.
-  let cc = crewControl(w.crew, w.seed, w.rng, controlCmds(crewCmds(input.intents, 0)), []);
-  let ci0 = crewIntents(cc.crew, w.seed, cc.rng, coreCmds(crewCmds(input.intents, 0)));
-  let ci = { ci0 | refused: mergeRefused(map(\x. { i: x.i, reason: x.reason }, cc.refused), map(\x. { i: x.i, reason: x.reason }, ci0.refused)) };
+  let cmds = crewCmds(input.intents, 0);
+  let core = coreCmds(cmds);
+  let cc = crewControl(w.crew, w.seed, w.rng, controlCmds(cmds), []);
+  let ci = crewIntents(cc.crew, w.seed, cc.rng, core);
   -- C5: every answered ask opens a crew_reply AI request; the decision is already made (D-20).
-  let cl = crewLines({ w | crew: ci.crew, rng: ci.rng }, ci.answered, []);
+  let cl = crewLines({w | crew: ci.crew, rng: ci.rng}, ci.answered, []);
+  -- Check the whole chunk before publishing any crew or ship changes.
+  let n = scheduledCorrection(cl.world);
+  let overCap = input.dtau + intToFloat(n) / daysPerYear() > 1.0;
+  if n > 0 && overCap then {world: w, refused: [], events: [], retry: Some("correction_headroom")}
+  else {
+    let st = applyStay(cl.world, input);
+    let spent = match cl.world.crew { Some(c) => if n > 0 then payCorrection(st, c, n) else st, None => st };
+    acceptedTick(w, input, cl, spent, mergeRefused(cc.refused, ci.refused), accepted(core, ci.refused))
+  }
+}
+
+pure func acceptedTick(w: World, input: TickInput, cl: CrewOpened, st: StayPass, crewRefusals: [Refusal], captain: [string]) -> Ticked {
   let w1 = cl.world;
-  let st = applyStay(w1, input);
-  let r0 = tickBase(st.world, {input | dtau: st.dtau}, st.staying);
-  let crewRefusals = map(\x. { i: x.i, reason: x.reason }, ci.refused);
+  -- The debt at tick entry still blocks flight on the final paying tick.
+  let r0 = tickBase(st.world, {input | dtau: st.dtau}, st.staying, w.correctionOwed > 0);
   let r = { r0 | refused: mergeRefused(r0.refused, mergeRefused(crewRefusals, st.refused)), events: cl.events ++ st.events ++ r0.events };
   let o0 = observe(w1, r.world, r.events);
   -- R2-CREW C3: this tick's physics moments reach an aboard crew as ship events (sim/crew_events.ail).
@@ -816,15 +856,15 @@ export pure func tick(w: World, input: TickInput) -> Ticked
   -- C8: auto-run (sim/crew_auto.ail) checks in daily near stars, monthly on a committed leg (D-76).
   let nearStar = match o.journey { Committed(_) => false, _ => true };
   -- R2-INTERLUDE I2: the cruise digest folds the tick (sim/cruise_digest.ail; digestAfter).
-  let ct = { turnBefore: match w1.crew { Some(c) => c.turn, None => 0 }, answered: cl.noted, log: [], holds: [], captain: accepted(coreCmds(crewCmds(input.intents, 0)), ci0.refused) };
+  let ct = { turnBefore: match w1.crew { Some(c) => c.turn, None => 0 }, answered: cl.noted, log: [], holds: [], captain: captain };
   match o.crew {
-    None => { let lk = linkAfter(w, o); { world: { o | cruiseDigest: digestAfter(w, o, ct), link: lk, elog: logAfter(o, lk) }, refused: r.refused, events: r.events } },
+    None => { let lk = linkAfter(w, o); { world: { o | cruiseDigest: digestAfter(w, o, ct), link: lk, elog: logAfter(o, lk) }, refused: r.refused, events: r.events, retry: None } },
     Some(cr) => {
       let a = autoStep(cr, o.seed, o.rng, input.dtau, nearStar);
       let lk = linkAfter(w, o);
       let wa = { o | crew: Some(a.stepped.crew), rng: a.stepped.rng, link: lk, elog: logAfter(o, lk) };
       { world: { wa | cruiseDigest: digestAfter(w, wa, { ct | log: a.log, holds: a.holds }) }, refused: r.refused,
-        events: r.events ++ map(crewHoldEvent, a.holds) }
+        events: r.events ++ map(crewHoldEvent, a.holds), retry: None }
     }
   }
 }

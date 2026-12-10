@@ -280,6 +280,13 @@ pure func stayLoop(c: CrewState, seed: int, rng: Rng, mode: string, nearStar: bo
     }
   }
 
+export type RestDays = { crew: CrewState, rng: Rng, daysPassed: int, haltedByHold: bool, refused: Option[string] }
+export pure func restDays(c: CrewState, seed: int, rng: Rng, n: int) -> RestDays =
+  match stayLoop(c, seed, rng, "fixed", true, n, 0) {
+    (after, nextRng, passed, halted, err) =>
+      {crew: after, rng: nextRng, daysPassed: passed, haltedByHold: halted, refused: err}
+  }
+
 -- Confirmed "Stay a while" at a stop.
 -- At rest, ship clock and Earth clock advance together (shipDays == earthDays, shipYears == earthYears).
 -- Halts immediately on any pre-existing or newly raised crew hold.

@@ -659,7 +659,7 @@ society-ai-preview-capture: import ## R2-CREW-POP + AI.10b: 1280x720 preview sti
 # ---------------------------------------------------------------- R2-CREW-WORK W2/W4 + R2-ARCHIVE-NPC A2/A3
 .PHONY: stay-test work-effects-mirror-test
 
-stay-test: ## R2-2b live stay, wire and work effects: named tests, strict VM == interpreter
+stay-test: ## live stay, work effects and course correction: named tests, strict VM == interpreter
 	@mkdir -p $(SCRATCH)
 	cd sim && $(AILANG) test stay_test.ail
 	@$(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry stayVm --args-json 0 sim/stay_test.ail > $(SCRATCH)/stay-vm.txt

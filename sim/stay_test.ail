@@ -1,6 +1,6 @@
 module stapledons/sim/stay_test
 
-import ./core (World, Ticked, Intent, Event, StayEvent, IStay, ICrew, IPlan, ICommit, IThrust, IGrApproach, IWarp, Planned, Committed, Arrived, defaultParams, newWorld, withCrew, tick, journeyView, position)
+import ./core (World, Ticked, Intent, Event, StayEvent, IStay, ICrew, IPlan, ICommit, IThrust, IGrApproach, IEarthWeeks, IWarp, Planned, Committed, Arrived, defaultParams, newWorld, withCrew, tick, journeyView, position)
 import ./crew (daysPerYear, startTaskLine)
 import ./protocol (Served, StateMsg, num)
 import ./protocol_crew (crewViewAt)
@@ -12,7 +12,7 @@ import pkg/sunholo/social_dynamics/model (Completed)
 import ./crew_work_effects (workEffectsFromCrew)
 import std/math (floor, floatToInt, intToFloat)
 import std/crypto (sha256Hex)
-import std/json (Json, decode, encode, get, getNumber)
+import std/json (Json, JArray, JString, decode, encode, get, getNumber)
 import std/list (map, length, filter)
 import std/option (Some, None)
 import std/result (Ok, Err)
@@ -552,26 +552,252 @@ pure func legacySessions() -> [Session] =
 pure func legacyCorrectionDigest(s: Session) -> string {
   let p = servedTick(s, 0.0, [plan()]);
   let c = servedTick(p.session, 0.0, [ICommit(1)]);
-  match c.session.game {
-    Some(w) => if zeroCorrection(w) && typedQuote(stateOf(p.reply)) == None && typedQuote(stateOf(c.reply)) == None
+  let a = servedTick(c.session, 1.0, []);
+  let n = servedTick(a.session, 0.0, []);
+  match (c.session.game, n.session.game) {
+    (Some(w), Some(after)) => if zeroCorrection(w) && zeroCorrection(after) && typedQuote(stateOf(p.reply)) == None && typedQuote(stateOf(c.reply)) == None
       && !contains(encodeState(stateOf(c.reply)), "\"correction_days\"")
-      && eventKinds(stateOf(c.reply).events) == ["committed"] then sha256Hex(join("\n", [p.reply, c.reply])) else "unexpected legacy fields",
-    None => "missing legacy game"
+      && eventKinds(stateOf(c.reply).events) == ["committed"] then concat([sha256Hex(join("\n", [p.reply, c.reply])), " ",
+        sha256Hex(join("\n", [a.reply, n.reply]))]) else "unexpected legacy fields",
+    _ => "missing legacy game"
   }
 }
 pure func checkCorrectionLegacy(live: Session) -> bool {
   let p = servedTick(live, 0.0, [plan()]);
   let c = servedTick(p.session, 0.0, [ICommit(1)]);
   map(legacyCorrectionDigest, legacySessions()) == [
-    "d7091a4475f54c6e6791c7ee21dc09e4b70766b43d2e94dae77c28ad5002d103",
-    "a57fd2e316a134b172a57989213daa73ec89864c5cb04e6b47af07ed9b593099",
-    "d7091a4475f54c6e6791c7ee21dc09e4b70766b43d2e94dae77c28ad5002d103"
+    "d7091a4475f54c6e6791c7ee21dc09e4b70766b43d2e94dae77c28ad5002d103 6a595c0223bc96ee57a514ebcbb1dcd45edbd383fb8ae184d4fa527bdcd55799",
+    "a57fd2e316a134b172a57989213daa73ec89864c5cb04e6b47af07ed9b593099 102c944f637fbfb48732669f90aee7127539fcb31e433a8f77c528c4084c505c",
+    "d7091a4475f54c6e6791c7ee21dc09e4b70766b43d2e94dae77c28ad5002d103 6a595c0223bc96ee57a514ebcbb1dcd45edbd383fb8ae184d4fa527bdcd55799"
   ] && planQuote(p.reply) != None
     && eventKinds(stateOf(c.reply).events) == ["committed"] && contains(c.reply, "\"correction_days\"")
 }
 test "correctionCourseQuote" { checkCourseQuote((newCrewGame(21, "sol", "orders")).session) }
 test "correctionArrival" { checkCorrectionArrival((newCrewGame(21, "sol", "orders")).session) }
 test "correctionLegacy" { checkCorrectionLegacy((newCrewGame(21, "sol", "orders")).session) }
+
+pure func off() -> Intent = crewCmd("crew_orders", "{\"command\":\"orders\",\"preset\":\"off\"}", "")
+pure func armBreakdown(w: World) -> World =
+  run(focusOnEngineer((startWork(w, "engineer", "t-correction")).world), 0.0, [handsOn()]).world
+pure func carryOf(w: World) -> float = match w.crew { Some(c) => c.dayRem, None => -1.0 }
+pure func standDown(w: World, carry: float) -> World = match w.crew {
+  None => w,
+  Some(c) => {w | crew: Some({c | auto: None, dayRem: carry,
+    holds: [{id: "h-stand-down", rule: "stand_down", actor: "pilot", task: "", tick: c.turn, detail: ""}]})}
+}
+pure func paymentText(days: int, owed: int, halted: bool) -> string =
+  concat(["{\"k\":\"correction\",\"days\":", show(days), ",\"owed\":", show(owed), ",\"halted_by_hold\":", show(halted), "}"])
+pure func paid(w: World, r: Ticked, days: int) -> bool =
+  r.world.correctionOwed == w.correctionOwed - days && turnOf(r.world) == turnOf(w) + days
+    && r.world.tick == w.tick + 1 && samePosition(w, r.world) && clocksPassed(w, r.world, years(intToFloat(days)))
+    && length(filter(\e. e.kind == "correction", r.events)) == (if days > 0 then 1 else 0)
+pure func draining(origin: World, w: World, left: int, ins: [Intent]) -> bool {
+  let r = run(w, 0.0, ins ++ [ICommit(1)]);
+  let days = if left > 1 then 30 else 7;
+  paid(w, r, days) && refusals(r) == [(length(ins), "correcting")] &&
+    (if left > 1 then draining(origin, r.world, left - 1, []) else {
+      let next = run(r.world, 0.0, [ICommit(1)]);
+      r.world.correctionOwed == 0 && refusals(next) == [] && elapsed(next.world) == 0.0
+        && paid(r.world, next, 0) && clocksPassed(origin, r.world, years(730.0))
+        && turnOf(r.world) == turnOf(origin) + 730
+    })
+}
+pure func checkCorrection730(s: Session) -> bool = match s.game {
+  None => false,
+  Some(w) => {
+    let armed = {armBreakdown(w) | correctionOwed: 730};
+    let original = {s | game: Some(armed)};
+    let intents = [plan(), ICommit(1)];
+    let oversized = servedTick(original, 1.0, intents);
+    let first = servedTick(oversized.session, 0.0, intents);
+    match first.session.game {
+      Some(held) => {
+        let id = match ids(held) { [hold] => hold, _ => "" };
+        let st = stateOf(first.reply);
+        let paused = run(held, 0.0, [ICommit(1)]);
+        let again = run(paused.world, 0.0, [ICommit(1)]);
+        retried(original, oversized, armed.tick) && id == "h3-breakdown-engineer" && ids(again.world) == [id]
+          && contains(first.reply, paymentText(3, 727, true)) && map(\r. (r.i, r.reason), st.refused) == [(1, "correcting")]
+          && eventKinds(st.events) == ["crew_hold", "correction"] && turnOf(held) == turnOf(armed) + 3
+          && held.correctionOwed == 727 && clocksPassed(armed, held, years(3.0)) && samePosition(armed, held)
+          && paid(held, paused, 0) && paid(paused.world, again, 0)
+          && refusals(paused) == [(0, "correcting")] && refusals(again) == [(0, "correcting")]
+          && draining(armed, again.world, 25, [resume(id), off()])
+      },
+      None => false
+    }
+  }
+}
+
+pure func checkCorrectionCarry(w: World) -> bool {
+  let owing = {w | correctionOwed: 4};
+  let held = standDown(owing, years(0.875));
+  let base = years(0.25);
+  let parked = run(held, base, [stay("one_day")]);
+  let released = run(parked.world, 0.0, [resume("h-stand-down")]);
+  let carry = years(1.0) - 0.00000001;
+  let fractional = match owing.crew { Some(c) => {owing | crew: Some({c | dayRem: carry})}, None => owing };
+  let paidWithCarry = run(fractional, 0.0, []);
+  parked.world.correctionOwed == 4 && turnOf(parked.world) == turnOf(held) && clocksPassed(held, parked.world, base)
+    && carryOf(parked.world) == carryOf(held) + base && refusals(parked) == [(0, "stay:correcting")]
+    && ids(released.world) == [] && released.world.correctionOwed == 0 && turnOf(released.world) == turnOf(held) + 5
+    && near(carryOf(released.world), years(0.125)) && clocksPassed(parked.world, released.world, years(4.0))
+    && paid(fractional, paidWithCarry, 4) && carryOf(paidWithCarry.world) == carry
+}
+
+pure func refusedDuring(w: World, base: float, it: Intent, why: string) -> bool {
+  let other = IEarthWeeks({from: 0, to: 0});
+  let control = run(w, base, []);
+  let a = run(w, base, [other, it]);
+  let b = run(w, base, [it, other]);
+  refusals(a) == [(1, why)] && refusals(b) == [(0, why)]
+    && show(a.world) == show(control.world) && show(b.world) == show(control.world)
+}
+pure func checkNoRestFlown(w: World) -> bool {
+  let planned = run(w, 0.0, [plan()]).world;
+  let owing = {planned | correctionOwed: 1};
+  let final = run(owing, 0.0, [ICommit(1)]);
+  let leave = run(final.world, 0.0, [ICommit(1)]);
+  let rest = run(planned, years(1.0), []);
+  refusals(final) == [(0, "correcting")] && paid(owing, final, 1)
+    && sameOutcome(final.world, rest.world) && show(final.world.ledger) == show(rest.world.ledger)
+    && refusals(leave) == [] && elapsed(leave.world) == 0.0
+}
+pure func checkGrRefused(w: World) -> bool {
+  let flat = IGrApproach({toR: 10.0, betaLocal: 0.25});
+  refusedDuring(w, 0.0, flat, "correcting") &&
+    (match (newCrewGame(21, "sgr_a", "orders")).session.game {
+      Some(gr) => {
+        let approach = IGrApproach({toR: 999000.0, betaLocal: 0.25});
+        let base = years(0.5);
+        let owe = {gr | correctionOwed: 7};
+        let rejected = run(owe, base, [approach]);
+        let control = run(gr, base, []);
+        refusals(run(gr, base, [approach])) == [] && refusals(rejected) == [(0, "correcting")]
+          && rejected.world.correctionOwed == 7 && sameOutcome(rejected.world, control.world)
+          && show(rejected.world.ledger) == show(control.world.ledger)
+      },
+      None => false
+    })
+}
+
+pure func retryText(tick: int) -> string =
+  concat(["{\"v\":2,\"type\":\"state\",\"tick\":", show(tick),
+    ",\"status\":\"retry\",\"code\":\"correction_headroom\",\"changes\":{},\"events\":[],\"refused\":[],\"full\":false}"])
+pure func cacheValues(s: Session) -> [string] =
+  [show(s.finderCache), show(s.lastEvidenceJson), show(s.lastWorldsDeltaJson),
+   show(s.lastJourneyJson), show(s.lastEarthJson), show(s.worldsLocalCache)]
+pure func populatedCaches(s: Session) -> bool =
+  match (s.finderCache, s.lastEvidenceJson, s.lastWorldsDeltaJson, s.lastJourneyJson, s.lastEarthJson, s.worldsLocalCache) {
+    (Some(_), Some(_), Some(_), Some(_), Some(_), Some(_)) => true,
+    _ => false
+  }
+pure func worldBytes(w: World) -> string =
+  encode(JArray(map(\s. JString(s), [show(w.ship), show(journeyView(w)), show(w.ledger), show(w.rng),
+    match w.crew { Some(c) => crewViewAt(c, true, true), None => "" }])))
+pure func sameSessionGame(a: Session, b: Session) -> bool = match (a.game, b.game) {
+  (Some(x), Some(y)) => worldBytes(x) == worldBytes(y) && show(x) == show(y) && cacheValues(a) == cacheValues(b),
+  _ => false
+}
+pure func retried(s: Session, rejected: Served, at: int) -> bool =
+  let m = stateOf(rejected.reply) in
+  rejected.reply == retryText(at) && m.code == Some("correction_headroom") && encodeState(m) == rejected.reply
+    && sameSessionGame(s, rejected.session)
+pure func checkHeadroom(s: Session, w: World) -> bool {
+  let owing = {w | correctionOwed: 31};
+  let original = {s | game: Some(owing)};
+  let cmd = startWorkIntents("pilot", "retry-course");
+  let a = servedTick(original, 1.0, cmd);
+  let retry = servedTick(a.session, 0.0, cmd);
+  let control = servedTick(original, 0.0, cmd);
+  let limit = 1.0 - years(30.0);
+  let exact = servedTick(original, limit, []);
+  let held = {original | game: Some(standDown(owing, 0.0))};
+  let resumeCmd = [resume("h-stand-down"), off()];
+  let resumeRetry = servedTick(held, 1.0, resumeCmd);
+  let resumeZero = servedTick(resumeRetry.session, 0.0, resumeCmd);
+  let old = serve(original, helloWant(20)).session;
+  let oldRetry = servedTick(old, 1.0, []);
+  populatedCaches(original) && retried(original, a, w.tick)
+    && retried(original, servedTick(original, 0.99, cmd), w.tick)
+    && retried(original, servedTick(original, limit + 0.000000001, []), w.tick)
+    && retry.reply == control.reply && sameSessionGame(retry.session, control.session)
+    && contains(retry.reply, paymentText(30, 1, false)) && contains(exact.reply, paymentText(30, 1, false))
+    && stateOf(servedTick(held, 1.0, []).reply).status == "ok" && retried(held, resumeRetry, w.tick)
+    && contains(resumeZero.reply, paymentText(30, 1, false))
+    && stateOf(oldRetry.reply).status == "bad_step" && sameSessionGame(old, oldRetry.session)
+    && stateOf(servedTick(original, 1.01, []).reply).status == "bad_step"
+    && stateOf(replyTick(original, w.tick + 2, 0.99, "").reply).status == "bad_tick"
+}
+pure func checkReachHeadroom() -> bool = match pReachFixture() {
+  None => false,
+  Some(reg) => {
+    let s = feed(newSessionWithReach(reg, []), [helloWant(21), newGame("\"seed\":2,\"scenario\":\"sol\",\"diag\":true,\"crew\":\"orders\"")]).session;
+    match s.game {
+      None => false,
+      Some(w) => {
+        let original = {s | game: Some({w | correctionOwed: 31})};
+        let intents = concat(["{\"k\":\"plan\",\"target\":{\"kind\":\"star\",\"id\":\"missing-star\"},\"cruise_phi\":2.6},",
+          starPlan(), ",{\"k\":\"thrust\",\"thrust\":1}"]);
+        let oversized = replyTick(original, w.tick + 1, 0.99, intents);
+        let retry = replyTick(oversized.session, w.tick + 1, 0.0, intents);
+        let control = replyTick(original, w.tick + 1, 0.0, intents);
+        let next = servedTick(retry.session, 0.0, [plan()]);
+        let nextControl = servedTick(control.session, 0.0, [plan()]);
+        retried(original, oversized, w.tick) && populatedCaches(original)
+          && map(\r. (r.i, r.reason), stateOf(retry.reply).refused) == [(0, "unknown_star"), (2, "correcting")]
+          && planQuote(retry.reply) != None && retry.reply == control.reply && sameSessionGame(retry.session, control.session)
+          && next.reply == nextControl.reply && sameSessionGame(next.session, nextControl.session)
+          && contains(next.reply, paymentText(1, 0, false)) && section(next.reply, "journey") != None
+      }
+    }
+  }
+}
+pure func checkCorrectionWeeks(s: Session) -> bool {
+  let depart = servedTick(s, 0.0, [plan(), ICommit(1)]);
+  let arrival = servedTick(depart.session, 1.0, []).session;
+  match arrival.game {
+    None => false,
+    Some(w) => {
+      let ow = {arrival | game: Some({w | correctionOwed: 30})};
+      let firstWeek = w.elog.lastFrame + 1;
+      let query = [IEarthWeeks({from: firstWeek, to: firstWeek + 7})];
+      let drained = servedTick(ow, 0.0, query);
+      let ref = servedTick({arrival | game: Some({w | correctionOwed: 0})}, years(30.0), query);
+      let rejected = servedTick(ow, 1.0, query);
+      match (drained.session.game, ref.session.game) {
+        (Some(a), Some(b)) =>
+          retried(ow, rejected, w.tick) && contains(drained.reply, paymentText(30, 0, false))
+            && contains(encodeState(stateOf(drained.reply)), paymentText(30, 0, false))
+            && clocksPassed(w, a, years(30.0)) && samePosition(w, a) && clocksPassed(a, b, 0.0)
+            && show(a.elog) == show(b.elog) && show(w.elog) != show(a.elog) && show(a.link) == show(b.link)
+            && contains(sectionText(drained.reply, "earth_weeks"), concat(["\"frame\":", show(firstWeek)]))
+            && sectionText(drained.reply, "earth_weeks") == sectionText(ref.reply, "earth_weeks")
+            && section(drained.reply, "journey") == None && eventKinds(stateOf(drained.reply).events) == ["correction"]
+            && a.rng.news == w.rng.news && show(a.cruiseDigest) == show(w.cruiseDigest),
+        _ => false
+      }
+    }
+  }
+}
+
+pure func withCorrectionWorld(check: (Session, World) -> bool) -> bool {
+  let s = (newCrewGame(21, "sol", "orders")).session;
+  match s.game { Some(w) => check(s, w), None => false }
+}
+pure func stayRefused(w: World) -> bool = refusedDuring({w | correctionOwed: 1}, 0.0, stay("one_week"), "stay:correcting")
+pure func thrustRefused(w: World) -> bool =
+  let owing = {w | correctionOwed: 1} in
+  refusedDuring(owing, 0.0, IThrust(1.0), "correcting") && refusedDuring(owing, 0.0, IThrust(0.0), "correcting")
+test "correction730HoldDay3" { checkCorrection730((newCrewGame(21, "sol", "consent")).session) }
+test "correctionCarry" { withCorrectionWorld(\_ w. checkCorrectionCarry(w)) }
+test "noRestDaysFlown" { withCorrectionWorld(\_ w. checkNoRestFlown(w)) }
+test "correctionStayRefused" { withCorrectionWorld(\_ w. stayRefused(w)) }
+test "correctionThrustRefused" { withCorrectionWorld(\_ w. thrustRefused(w)) }
+test "correctionGrRefused" { withCorrectionWorld(\_ w. checkGrRefused({w | correctionOwed: 1})) }
+test "correctionHeadroom" { withCorrectionWorld(checkHeadroom) }
+test "correctionReachHeadroom" { checkReachHeadroom() }
+test "correctionEarthWeeks" { checkCorrectionWeeks((newCrewGame(21, "sol", "orders")).session) }
 
 test "stayWeekClocks" { let s = game("sol", "orders"); checkWeekClocks(s, weekReply(s, 0.0)) }
 test "stayOneDayEquivalence" { let s = game("sol", "orders"); checkOneDayEquivalence(s, weekReply(s, 0.0)) }
@@ -590,6 +816,13 @@ export pure func stayVm(_u: int) -> string {
   let weeks = weeksReply(s);
   let (workOk, work) = checkWorkSection(newCrewGame(21, "sol", "orders"));
   let live = (newCrewGame(21, "sol", "orders")).session;
+  let holdDrain = checkCorrection730((newCrewGame(21, "sol", "consent")).session);
+  let correction = match live.game {
+    Some(w) => [("correctionCarry", checkCorrectionCarry(w)), ("noRestDaysFlown", checkNoRestFlown(w)),
+      ("correctionStayRefused", stayRefused(w)), ("correctionThrustRefused", thrustRefused(w)),
+      ("correctionGrRefused", checkGrRefused({w | correctionOwed: 1})), ("correctionHeadroom", checkHeadroom(live, w))],
+    None => [("correctionWorld", false)]
+  };
   let (heatOk, heatLog) = checkHeatTransfers();
   let checks = [
     ("stayWire", checkWire()), ("stayLegacy", checkLegacy()), ("stayLegacyUnknownStar", checkLegacyUnknownStar()),
@@ -599,9 +832,10 @@ export pure func stayVm(_u: int) -> string {
     ("stayBoundedAndIdle", checkBoundedAndIdle(s)), ("stayThirtyDays", checkThirtyDays(s)), ("stayMixed", checkMixed(s, weeks)),
     ("workSectionDelta", workOk), ("workHeatTransfers", heatOk),
     ("correctionCourseQuote", checkCourseQuote(live)), ("correctionArrival", checkCorrectionArrival(live)),
-    ("correctionLegacy", checkCorrectionLegacy(live))
-  ];
+    ("correctionLegacy", checkCorrectionLegacy(live)), ("correction730HoldDay3", holdDrain),
+    ("correctionReachHeadroom", checkReachHeadroom()), ("correctionEarthWeeks", checkCorrectionWeeks(live))
+  ] ++ correction;
   let failed = map(\row. match row { (name, _) => name }, filter(\row. match row { (_, ok) => !ok }, checks));
-  join("\n", [week.reply, weeks.reply, work, heatLog, show(checks),
+  join("\n", [week.reply, weeks.reply, work, heatLog, retryText(0), paymentText(3, 727, true), show(checks),
     if length(failed) == 0 then "stay-ok" else concat(["stay-BAD ", join(", ", failed)])])
 }
