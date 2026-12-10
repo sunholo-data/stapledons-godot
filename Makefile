@@ -50,6 +50,7 @@ include mk/dr4-roman.mk
 include mk/levels.mk
 include mk/voyage-events.mk
 include mk/nano-banana-events.mk
+include mk/ergosphere-escape.mk
 include mk/commons-civic.mk
 include mk/town-governance.mk
 include mk/protocol-221.mk
