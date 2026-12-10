@@ -736,16 +736,16 @@ pure func checkHelloPins() -> bool {
     (8, "0.12.0"), (9, "0.12.0"), (10, "0.12.0"), (11, "0.12.0"),
     (12, "0.12.0"), (13, "0.12.0"), (14, "0.12.0"), (15, "0.12.0"),
     (16, "0.12.0"), (17, "0.12.0"), (18, "0.12.0"), (19, "0.12.0"),
-    (20, "0.14.1"), (99, "0.14.1")];
-  map(helloMinor, [13, 14, 15, 16, 17, 18, 19, 20, 99]) == [13, 14, 15, 16, 17, 18, 19, 20, 20]
-  && map(\m. (serve(newSession(), helloWant(m))).session.minor, [13, 14, 15, 16, 17, 18, 19, 20, 99]) == [13, 14, 15, 16, 17, 18, 19, 20, 20]
+    (20, "0.14.1"), (21, "0.14.1"), (99, "0.14.1")];
+  map(helloMinor, [13, 14, 15, 16, 17, 18, 19, 20, 21, 99]) == [13, 14, 15, 16, 17, 18, 19, 20, 21, 21]
+  && map(\m. (serve(newSession(), helloWant(m))).session.minor, [13, 14, 15, 16, 17, 18, 19, 20, 21, 99]) == [13, 14, 15, 16, 17, 18, 19, 20, 21, 21]
   && all(\row. match row { (want, pin) => helloFor(want).relativity == pin
     && (match decodeHello(serve(newSession(), helloWant(want)).reply) {
       Ok(h) => h.relativity == pin, Err(_) => false
     }) }, pins)
   && relativityPin() == "0.14.1"
 }
-test "S0.2 negotiation preserves 13..20 and caps 99 at 20; hello pins match the negotiated minor" {
+test "S0.2 negotiation preserves 13..21 and caps 99 at 21; hello pins match the negotiated minor" {
   checkHelloPins()
 }
 test "2.17 unknown or non-string preset is bad_game; omission keeps the default" {

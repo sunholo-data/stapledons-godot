@@ -52,6 +52,7 @@ include mk/voyage-events.mk
 include mk/nano-banana-events.mk
 include mk/commons-civic.mk
 include mk/town-governance.mk
+include mk/protocol-221.mk
 include mk/finder.mk
 include mk/finder-perf.mk
 include mk/strategy-decisions.mk
@@ -862,7 +863,7 @@ publish-dev: export-macos export-smoke   ## upload this build to the private dev
 	printf '%s  %s\n' "$$sum" "$$name" | gcloud storage cp - "gs://$(DEV_BUCKET)/macos/builds/$$name.sha256" && \
 	printf '{"version":"%s","zip":"macos/builds/%s","sha256":"%s","commit":"%s","built":"%s"}\n' "$$ver" "$$name" "$$sum" "$$commit" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
 	  | gcloud storage cp --cache-control="no-cache" - "gs://$(DEV_BUCKET)/macos/latest.json" && \
-	echo "publish-dev: $$name ($$sum) -> gs://$(DEV_BUCKET)/macos/latest.json"
+	{ echo "publish-dev: $$name ($$sum) -> gs://$(DEV_BUCKET)/macos/latest.json"; rm -f "$$zip"; }
 
 .PHONY: catalogue-vm
 catalogue-vm:     ## T1 transform/selection + T3 validation, T4 N3 (exact 50,000 quota with missing rows between), first-error order, writer plan: strict VM, interpreter and exact anchors

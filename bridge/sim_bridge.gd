@@ -81,11 +81,15 @@ const EVIDENCE_MINOR := 19
 ## Protocol 2.20 (R3-REACH RE1c): `reach.meta`, 100 pc measured hosts from the reach registry,
 ## star plan-by-id intent & echo, and `beyond_surveyed_medium` / `probable_binary` plan fields.
 const REACH_MINOR := 20
+## Protocol 2.21 (W10-3, R3-INNER-OUTER-PLAY IO3): live sidecar unification (`civic` section:
+## town governance, blueprint fabrication, two-way Earth R&D beam, galactic contact network, and
+## beat-coupled voyage events) plus additive `civic_*` intents, delta-memoized.
+const CIVIC_MINOR := 21
 ## 7al: the protocol minor the game's three sessions ask: the map (main.gd _run_map), the ship
 ## (demos/ship_geometry_demo.gd _create_navigation) and the loading jump's prefetch (ui/loading_jump.gd _work_sim).
 ## A bump the game adopts moves this line; the session-minor guard and the four test comparisons follow it.
 ## Keep it equal to a protocol minor above (the guard checks this).
-const SESSION_MINOR := 20
+const SESSION_MINOR := 21
 const WORK_STATES := ["held", "stand_down_asked", "relief_asked", "concern", "declined", "deferred", "asked", "agreed", "offered", "resting", "working", "done", "stopped", "free"]
 const STOP_KINDS := ["braking", "check_in", "chunk"]
 const CREW_INTENTS := ["crew_offer", "crew_ask", "crew_start", "crew_relief", "crew_cancel", "crew_reply", "crew_policy", "crew_orders", "crew_resume", "crew_stand_down"]
@@ -158,6 +162,8 @@ var similar: Dictionary = {}
 var evidence: Dictionary = {}
 ## 2.20: the `reach` section (`meta` with tier radii, leaf size, registry sha); {} below 2.20.
 var reach: Dictionary = {}
+## 2.21: the `civic` section (`town`, `contact`, `events`); {} below 2.21 or in black-hole mode.
+var civic: Dictionary = {}
 var _line_bytes := PackedByteArray()
 ## R1-SHIP-UI record seam (record only; nothing sent changes): with record_sent on, every
 ## send() appends {tick, source, intents} to sent_log. `source` says who originated the
@@ -320,7 +326,8 @@ func new_game(seed: int, scenario: String = "sol", diag: bool = false, params: D
 	similar = {}
 	evidence = {}
 	reach = {}
-	if not _take_system(state["changes"]) or not _take_gr(state["changes"]) or not _take_crew(state["changes"]) or not _take_similar(state["changes"]) or not _take_evidence(state["changes"]) or not _take_reach(state["changes"]):
+	civic = {}
+	if not _take_system(state["changes"]) or not _take_gr(state["changes"]) or not _take_crew(state["changes"]) or not _take_similar(state["changes"]) or not _take_evidence(state["changes"]) or not _take_reach(state["changes"]) or not _take_civic(state["changes"]):
 		return _fail("bad_response")
 	world = state["changes"].duplicate(true)
 	world["tick"] = 0
@@ -413,7 +420,7 @@ func _finish(tick: int) -> bool:
 		return _fail("bad_response")
 	var changes: Dictionary = state["changes"]
 	if not _take_system(changes) or not _take_plan_nav(changes) or not _take_gr(changes) or not _take_crew(changes) \
-			or not _take_evidence(changes) \
+			or not _take_evidence(changes) or not _take_civic(changes) \
 			or (changes.has("cruise") and parse_cruise(changes["cruise"]).is_empty()):
 		return _fail("bad_response")
 	for section in changes:
@@ -764,6 +771,77 @@ func _take_reach(changes: Dictionary) -> bool:
 		return false
 	reach = parse_reach(changes["reach"])
 	return true
+
+# ------------------------------------------------------------ 2.21 civic (W10-3)
+## The `civic` section (2.21: `town`, `contact`, `events`), checked for top-level structure and
+## deep-copied; {} if invalid.
+static func parse_civic(v: Variant) -> Dictionary:
+	if typeof(v) != TYPE_DICTIONARY:
+		return {}
+	if typeof(v.get("town")) != TYPE_DICTIONARY or typeof(v.get("contact")) != TYPE_DICTIONARY or typeof(v.get("events")) != TYPE_DICTIONARY:
+		return {}
+	return v.duplicate(true)
+
+func _take_civic(changes: Dictionary) -> bool:
+	if not changes.has("civic"):
+		return true
+	var parsed := parse_civic(changes["civic"])
+	if parsed.is_empty():
+		return false
+	civic = parsed
+	return true
+
+static func civic_curriculum_intent(primary: String, minor: String = "") -> Dictionary:
+	var intent := {"k": "civic_curriculum", "primary": primary}
+	if minor != "":
+		intent["minor"] = minor
+	return intent
+
+static func civic_birth_policy_intent(policy: String) -> Dictionary:
+	return {"k": "civic_birth_policy", "policy": policy}
+
+static func civic_beds_intent(food: int, oxygen: int, medicine: int, memorial: int) -> Dictionary:
+	return {"k": "civic_beds", "food": food, "oxygen": oxygen, "medicine": medicine, "memorial": memorial}
+
+static func civic_festival_intent(ritual: String = "founding_day") -> Dictionary:
+	return {"k": "civic_festival", "ritual": ritual}
+
+static func civic_fabricate_intent(blueprint_id: String) -> Dictionary:
+	return {"k": "civic_fabricate", "blueprint_id": blueprint_id}
+
+static func civic_beam_earth_intent(payload_id: String) -> Dictionary:
+	return {"k": "civic_beam_earth", "payload_id": payload_id}
+
+static func civic_contact_action_intent(host_id: String, action: String, arg: String = "") -> Dictionary:
+	return {"k": "civic_contact_action", "host_id": host_id, "action": action, "arg": arg}
+
+static func civic_event_choice_intent(event_id: String, choice_id: String) -> Dictionary:
+	return {"k": "civic_event_choice", "event_id": event_id, "choice_id": choice_id}
+
+## Convenience 2.21 intent senders (execute immediately over the live bridge and update `world["civic"]`).
+func civic_curriculum(primary: String, minor: String = "", dtau: float = 0.0) -> bool:
+	return send([civic_curriculum_intent(primary, minor)], dtau)
+
+func civic_birth_policy(policy: String, dtau: float = 0.0) -> bool:
+	return send([civic_birth_policy_intent(policy)], dtau)
+
+func civic_beds(food: int, oxygen: int, medicine: int, memorial: int, dtau: float = 0.0) -> bool:
+	return send([civic_beds_intent(food, oxygen, medicine, memorial)], dtau)
+
+func civic_festival(ritual: String = "founding_day", dtau: float = 0.0) -> bool:
+	return send([civic_festival_intent(ritual)], dtau)
+
+func civic_fabricate(blueprint_id: String, dtau: float = 0.0) -> bool:
+	return send([civic_fabricate_intent(blueprint_id)], dtau)
+
+func civic_beam_earth(payload_id: String, dtau: float = 0.0) -> bool:
+	return send([civic_beam_earth_intent(payload_id)], dtau)
+
+func civic_contact_action(host_id: String, action: String, arg: String = "", dtau: float = 0.0) -> bool:
+	return send([civic_contact_action_intent(host_id, action, arg)], dtau)
+
+func civic_event_choice(event_id: String, choice_id: String, dtau: float = 0.0) -> bool:
+	return send([civic_event_choice_intent(event_id, choice_id)], dtau)
 
 ## R2-CREW C6: queue intents for the next tick (after the caller's own, before the relay's).
 func queue(list: Array) -> void:
