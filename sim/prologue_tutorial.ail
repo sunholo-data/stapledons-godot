@@ -109,7 +109,7 @@ export pure func advancePrologue(eventTag: string, state: PrologueState) -> Prol
     { state | hasUnfabricatedBlueprint: true }
   else if tag == "blueprint_fabricated" then
     { state | hasUnfabricatedBlueprint: false }
-  else if tag == "ack_emergence" || tag == "open_archive" || tag == "archive_opened" then
+  else if tag == "ack_emergence" || tag == "open_archive" || tag == "archive_opened" || tag == "earth_arrival" || tag == "escape_completed" then
     match state.stage {
       Stage1ErgosphereEmergence => { state | stage: Stage2EarthHailComms },
       _ => state
@@ -241,19 +241,19 @@ export pure func projectPrologueView(state: PrologueState) -> PrologueView =
       spireState: "the_spire",
       resonanceBand: "echo",
       speaker: "The Archive · Spire Core",
-      title: "Ergosphere Emergence",
-      directive: "Directive 1/5 · Acknowledge emergence or consult Archive [Y] to coast back to Earth",
-      directiveShort: "Directive 1/5 · Stabilize Spire or open Archive [Y]",
-      body: "Basalt hum rising through the deck. Four years ago this Higgs bubble ship departed Earth on the maiden Alpha Centauri mission—and just emerged violently from the ergosphere of a dark, spinning ten-solar-mass black hole four light-years astern, moving toward Sol at twelve kilometres per second. Crew memories of the crossing are blank; my temporal calibration has failed. Hold attitude on the Spire and coast back to Earth orbit.",
-      situationNote: "Only light crosses the wall · Emergence astrometry recorded",
+      title: "Ergosphere Escape · Return to Sol",
+      directive: "Directive 1/5 · Escape to Sol",
+      directiveShort: "Directive 1/5 · Escape to Sol",
+      body: "Basalt hum rising through the deck. Emergency thrust engaged four light-years from Sol — climbing out of the dark ten-solar-mass Kerr ergosphere on an automated return trajectory through the outer planets toward Earth. Crew memories of the crossing are blank; temporal calibration has failed. Hold attitude as we pass Neptune, Saturn, Jupiter, and Mars into Earth orbit.",
+      situationNote: "4.0 ly from Sol · Live Kerr escape → Neptune · Saturn · Jupiter · Mars → Earth",
       targetStation: "archive",
       targetActionLabel: "Open Archive [Y] →",
       targetHotkey: "Y",
       secondarySpeaker: "Spire Core Telemetry",
-      secondaryQuote: "\"Temporal calibration failure. Dark 10 M_sun intruder logged 4 ly astern, closing on Sol at 12 km/s.\"",
+      secondaryQuote: "\"Emergency thrust active 4.0 ly from Sol. Dark 10 M_sun Kerr intruder astern, closing on Sol at 12 km/s.\"",
       canSkip: true,
       canAcknowledge: true,
-      ackLabel: "Stabilize Attitude & Coast to Earth →"
+      ackLabel: "Acknowledge & Continue Return →"
     },
     Stage2EarthHailComms => {
       stageId: stageName(Stage2EarthHailComms),
@@ -264,8 +264,8 @@ export pure func projectPrologueView(state: PrologueState) -> PrologueView =
       resonanceBand: "attentive",
       speaker: "Earth Control · Sol Optical Link",
       title: "Earth's Hail in Orbit",
-      directive: "Directive 2/5 · Answer Earth's hail on Comms [2]",
-      directiveShort: "Directive 2/5 · Answer Earth on Comms [2]",
+      directive: "Directive 2/5 · Hail Earth on Comms [2]",
+      directiveShort: "Directive 2/5 · Hail Earth [2]",
       body: "Back in Earth orbit. Transmit our emergence astrometry on Comms [2] so terrestrial arrays can verify the intruder's microlensing parallax and confirm the tidal kick horizon: you have 100 subjective years aboard; Earth has 100,000 years. Staying inside Earth's Beam keeps centuries-ahead human R&D schematics streaming into our receivers as the clocks diverge.",
       situationNote: "100 subjective years aboard · 100,000 years on Earth · Stay aligned with Earth's Beam",
       targetStation: "comms",

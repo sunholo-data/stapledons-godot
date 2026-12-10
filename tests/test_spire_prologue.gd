@@ -49,8 +49,76 @@ func _collect_visible_copy(node: Node) -> String:
 	return "\n".join(chunks)
 
 
+class MockEscapeController extends RefCounted:
+	signal escape_completed
+	var active := true
+	var escape_phase := "kerr_escape"
+	var current_leg := "neptune"
+	var skip_next_calls := 0
+	var skip_to_earth_calls := 0
+
+	func is_complete() -> bool:
+		return not active or escape_phase in ["complete", "earth_arrival"]
+
+	func current_leg_id() -> String:
+		return current_leg
+
+	func skip_next_leg() -> void:
+		skip_next_calls += 1
+		if escape_phase == "kerr_escape":
+			escape_phase = "relativistic_return"
+		elif escape_phase == "relativistic_return":
+			escape_phase = "solar_flyby"
+			current_leg = "saturn"
+		elif escape_phase == "solar_flyby" and current_leg == "saturn":
+			current_leg = "jupiter"
+		else:
+			escape_phase = "complete"
+			active = false
+			escape_completed.emit()
+
+	func skip_to_earth_orbit() -> void:
+		skip_to_earth_calls += 1
+		escape_phase = "complete"
+		active = false
+		escape_completed.emit()
+
+
+class MockDemoHost extends Node:
+	var escape_controller: Object = null
+	var live_journey := false
+	var sky_only := false
+	var benchmark: Variant = null
+	var crossing_review: Variant = null
+	var solar_tour: Variant = null
+	var black_hole: Variant = null
+	var navigation_window: Variant = null
+	var journey_map: Variant = null
+	var ship_hud: Variant = null
+
+
+class MockConsolesHost extends Node:
+	var strategy_mode := true
+	var focused := ""
+	var demo: Node = null
+	var command: Variant = null
+	var strategy_dock: Variant = null
+
+
+func _count_minimize_buttons(container: Node) -> int:
+	var count := 0
+	for b in container.find_children("*", "Button", true, false):
+		var btn := b as Button
+		var nm := btn.name.to_lower()
+		var txt := btn.text.strip_edges()
+		if nm.contains("minimize") or nm.contains("collapse") or txt in ["-", "−", "–", "▬"]:
+			count += 1
+	return count
+
+
 func _run() -> void:
 	await test_overlay_standalone_and_voice_cleanliness()
+	await test_live_escape_flight_sync_and_skip()
 	await test_title_screen_opening_toggle()
 	await test_ship_consoles_six_stage_walkthrough()
 	await test_cross_slice_integration_hooks()
@@ -65,23 +133,42 @@ func test_overlay_standalone_and_voice_cleanliness() -> void:
 	ov.set_enabled(true, false)
 	ov.layout_for(Vector2(1280, 720), 56.0)
 
-	check("standalone overlay starts at Stage 1 Ergosphere Emergence with the_spire presence",
+	check("standalone overlay starts at Stage 1 Ergosphere Escape with the_spire presence and 4 ly return copy",
 		ov.current_stage_id() == SpirePrologueOverlay.STAGE_1
 		and ov.current_stage_number() == 1
 		and ov.is_intro_active()
 		and ov.presence_view.presence_state == "the_spire"
 		and ov.compass_panel.visible
-		and ov.card_panel.visible)
+		and ov.card_panel.visible
+		and ov.card_body.text.contains("four light-years from Sol")
+		and ov.card_body.text.contains("Kerr ergosphere")
+		and ov.card_body.text.contains("outer planets")
+		and ov.directive_label.text.contains("Escape to Sol"))
 	check("Stage 1 copy is 100%% D-67/D-68 in-world clean",
 		SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
+	check("Top Directive Compass bar has exactly 1 minimize button and Emergence Card has exactly 1 minimize button",
+		_count_minimize_buttons(ov.compass_panel) == 1
+		and _count_minimize_buttons(ov.card_panel) == 1
+		and ov.compass_panel.find_child("CompassCollapseButton", true, false) == null)
 
-	# Collapse and expand compass bar pill.
+	# Unclipped Directive Pill width across 1280x720 and 1440x900 viewports.
+	for vp: Vector2 in [Vector2(1280, 720), Vector2(1440, 900)]:
+		ov.layout_for(vp, 56.0)
+		await process_frame
+		var font: Font = ov.directive_label.get_theme_font("font")
+		var text_w: float = font.get_string_size(ov.directive_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x if font != null else 180.0
+		check("Directive pill unclipped at %dx%d (dir_w=%.0f >= text_w=%.0f and min>=340)" % [int(vp.x), int(vp.y), ov.directive_label.size.x, text_w],
+			ov.directive_label.custom_minimum_size.x >= 340.0
+			and ov.directive_label.size.x >= text_w
+			and not ov.directive_label.text.contains("Acknowl"))
+
+	# Collapse and expand compass bar pill programmatically.
 	ov.set_compass_collapsed(true)
 	check("compass collapses to compact 1-line pill",
-		ov.compass_collapsed and not ov.compass_action_button.visible and ov.collapse_button.text == "+")
+		ov.compass_collapsed and not ov.compass_action_button.visible)
 	ov.set_compass_collapsed(false)
 	check("compass expands back to full directive bar",
-		not ov.compass_collapsed and ov.compass_action_button.visible and ov.collapse_button.text == "−")
+		not ov.compass_collapsed and ov.compass_action_button.visible)
 
 	# Walk through Stages 1 -> 6 and check D-67/D-68 voice cleanliness at every stage & compass branch.
 	var voice_clean_all := true
@@ -120,6 +207,75 @@ func test_overlay_standalone_and_voice_cleanliness() -> void:
 		ov.current_stage_id() == SpirePrologueOverlay.STAGE_6 and not ov.is_intro_active() and skipped_sig.size() == 1)
 
 	ov.queue_free()
+	await process_frame
+
+
+func test_live_escape_flight_sync_and_skip() -> void:
+	var mock_demo := MockDemoHost.new()
+	var mock_ec := MockEscapeController.new()
+	mock_demo.escape_controller = mock_ec
+	var mock_consoles := MockConsolesHost.new()
+	mock_consoles.demo = mock_demo
+	root.add_child(mock_demo)
+	root.add_child(mock_consoles)
+
+	var ov := SpirePrologueOverlay.new(mock_consoles)
+	root.add_child(ov)
+	await process_frame
+	ov.set_enabled(true, false)
+	ov.advance(0.016)
+	ov.layout_for(Vector2(1280, 720), 56.0)
+	await process_frame
+
+	check("Live escape flight shows Act I Kerr well status, Next Flyby button alongside Open Archive [Y], and clean copy",
+		ov.flight_status_label.visible
+		and ov.flight_status_label.text.contains("Escaping Rogue Kerr Well (4.0 ly)")
+		and ov.directive_label.text.contains("Escaping Rogue Kerr Well")
+		and ov.next_flyby_button.visible
+		and ov.next_flyby_button.text == "Next Flyby →"
+		and ov.primary_action_button.visible
+		and ov.primary_action_button.text.contains("Open Archive [Y]")
+		and SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
+
+	# Clicking "Next Flyby ->" calls escape_controller.skip_next_leg() and updates live status across acts.
+	ov.next_flyby_button.pressed.emit()
+	ov.advance(0.016)
+	check("Next Flyby -> advances to Relativistic Starbow Cruise status line",
+		mock_ec.skip_next_calls == 1
+		and ov.flight_status_label.text.contains("Relativistic Starbow Cruise")
+		and ov.directive_label.text.contains("Relativistic Starbow"))
+
+	ov.next_flyby_button.pressed.emit()
+	ov.advance(0.016)
+	check("Next Flyby -> advances to Solar System Approach Saturn Flyby status line",
+		mock_ec.skip_next_calls == 2
+		and ov.flight_status_label.text.contains("Saturn Flyby")
+		and ov.directive_label.text.contains("Saturn"))
+
+	# Reaching Earth arrival / complete automatically advances Stage 1 -> Stage 2 Hail Earth [2]!
+	mock_ec.escape_phase = "complete"
+	mock_ec.active = false
+	ov.advance(0.016)
+	check("Escape flight reaching Earth orbit auto-advances Stage 1 -> Stage 2 Hail Earth on Comms [2]",
+		ov.current_stage_id() == SpirePrologueOverlay.STAGE_2
+		and not ov.flight_status_label.visible
+		and not ov.next_flyby_button.visible
+		and ov.directive_label.text.contains("Hail Earth on Comms [2]"))
+
+	# Skip intro calls escape_controller.skip_to_earth_orbit() when escape_controller is active!
+	var skip_ec := MockEscapeController.new()
+	mock_demo.escape_controller = skip_ec
+	ov.set_enabled(true, false)
+	ov.advance(0.016)
+	ov.compass_skip_button.pressed.emit()
+	check("Skip intro invokes escape_controller.skip_to_earth_orbit() and jumps to Stage 6 Compass",
+		skip_ec.skip_to_earth_calls == 1
+		and skip_ec.is_complete()
+		and ov.current_stage_id() == SpirePrologueOverlay.STAGE_6)
+
+	ov.queue_free()
+	mock_consoles.queue_free()
+	mock_demo.queue_free()
 	await process_frame
 
 
@@ -208,6 +364,18 @@ func test_ship_consoles_six_stage_walkthrough() -> void:
 	var dock_top: float = dock.frame.position.y
 	check("Emergence Card stays clear of StrategyDock (card_bottom=%.0f <= dock_top=%.0f)" % [card_bottom, dock_top],
 		dock_top > 0.0 and card_bottom <= dock_top + 2.0)
+
+	# Bottom hint toast suppressed during opening AND never overlaps StrategyDock when shown!
+	check("Redundant ShipConsoles.HINT toast suppressed while SpirePrologueOverlay guides opening",
+		not demo.ship_hud.hint.visible)
+	demo.ship_hud.show_hint("Bridge tactical notice: solar optical corridor aligned.")
+	demo._process(0.016)
+	await process_frame
+	var hint_rect: Rect2 = demo.ship_hud.hint.get_global_rect()
+	var dock_rect: Rect2 = dock.frame.get_global_rect()
+	check("Visible ShipHud hint toast sits cleanly above StrategyDock with zero intersection",
+		demo.ship_hud.hint.visible and not hint_rect.intersects(dock_rect) and hint_rect.end.y <= dock_rect.position.y + 0.5)
+	demo.ship_hud.hint.visible = false
 
 	# Stage 1 -> Stage 2 via Acknowledge button on Emergence Card.
 	ov.ack_button.pressed.emit()
