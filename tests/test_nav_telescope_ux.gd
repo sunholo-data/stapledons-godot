@@ -73,11 +73,14 @@ func test_dock_bays_and_telescope_sky_survey() -> void:
 	for ch in dock.row.get_children():
 		if ch is VSeparator:
 			sep_count += 1
-	check("Dock separates the 4 bays with 3 VSeparators and preserves all 11 buttons",
+	check("Dock separates the 4 bays with 3 VSeparators and preserves all 11 icon buttons with glyphs & tooltips",
 		sep_count == 3 and dock.buttons.size() == 11
-		and dock.button("telescope").text == "Sky Survey"
-		and dock.button("navigation").text == "Star Chart"
-		and dock.button("telescope").tooltip_text.contains("[T]"))
+		and dock.button("telescope").text == "" and dock.glyph("telescope") != null
+		and dock.button("navigation").text == "" and dock.glyph("navigation") != null
+		and dock.button("telescope").tooltip_text.contains("Sky Survey")
+		and dock.button("telescope").tooltip_text.contains("[T]")
+		and dock.button("navigation").tooltip_text.contains("Star Chart")
+		and dock.button("navigation").tooltip_text.contains("[M]"))
 
 	# 2. Triggering StrategyDock telescope cold-inits host with loading banner, opens sky_survey (NOT legacy Sun box).
 	check("Demo starts without navigation_window before first telescope click", demo.journey_map == null)

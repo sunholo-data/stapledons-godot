@@ -1,24 +1,25 @@
 class_name StrategyDock
 extends Control
-## Wave 5 Track 1: always-available Strategy Command Bar docked at the bottom-center of
-## consoles.panel_layer across Bridge (level 0) and Commons (level 1). Provides 0 ms 1-click
-## mouse and hotkey access to every strategic screen without walk-reach bottlenecks.
+## Wave 5 Track 1 + Wave 10 Slice 6 (W10-UX): Icon-first 4-bay Strategy Command Bar docked
+## at the bottom-center of consoles.panel_layer across Bridge (level 0) and Commons (level 1).
+## Provides 0 ms 1-click mouse and hotkey access to every strategic screen with crisp
+## ConsoleIcons vector glyphs and instant ConsoleHoverPopup cards.
 ## Styled strictly via StapledonTheme (zero StyleBoxFlat.new / add_theme_color_override).
 
 signal action_triggered(id: String)
 
 const BUTTONS := [
-	{"id": "telescope", "label": "Sky Survey", "tip": "Open Bridge Bow Sky Survey & Live Telescope [T]"},
-	{"id": "navigation", "label": "Star Chart", "tip": "Open Helm Star Chart & Course Plotter [M]"},
-	{"id": "town", "label": "Commons", "tip": "Open Commons Town Council & Biodome [G]"},
-	{"id": "crew", "label": "Crew", "tip": "Open Crew & Society console [C]"},
-	{"id": "comms", "label": "Earth Link", "tip": "Open Comms & Earth Feed [2]"},
-	{"id": "contact", "label": "Contact", "tip": "Open Deep-Space Contact Console [X]"},
-	{"id": "archive", "label": "Archive", "tip": "Open Archive & Spire [Y]"},
-	{"id": "voyage", "label": "Voyage", "tip": "Open Voyage & Systems console [U]"},
-	{"id": "deck", "label": "Bridge", "tip": "Switch between Bridge and Commons [L]"},
-	{"id": "pace", "label": "Pace", "tip": "Pause or resume time [P]"},
-	{"id": "fast_pace", "label": "1×", "tip": "Toggle pacing (1× / 4×)"},
+	{"id": "telescope", "icon": "telescope", "title": "Sky Survey", "hotkey": "T", "desc": "Sweep the sky for biosignatures & signals"},
+	{"id": "navigation", "icon": "navigation", "title": "Star Chart", "hotkey": "M", "desc": "3D relativistic navigation & life finder"},
+	{"id": "town", "icon": "town", "title": "Commons Town", "hotkey": "G", "desc": "Govern Commons Town Council, schools & biodome"},
+	{"id": "crew", "icon": "crew", "title": "Crew & Society", "hotkey": "C", "desc": "Speak with officers and answer crew holds"},
+	{"id": "comms", "icon": "comms", "title": "Earth Link", "hotkey": "2", "desc": "Sol optical beam, Earth feed & R&D stream"},
+	{"id": "contact", "icon": "contact", "title": "Deep-Space Contact", "hotkey": "X", "desc": "Decode Lincos primers & compose light-only replies"},
+	{"id": "archive", "icon": "archive", "title": "Archive & Spire", "hotkey": "Y", "desc": "Consult the Spire, Codex & Voyage log"},
+	{"id": "voyage", "icon": "voyage", "title": "Voyage & Systems", "hotkey": "U", "desc": "Guided voyage itinerary & ship readiness"},
+	{"id": "deck", "icon": "deck", "title": "Switch Deck", "hotkey": "L", "desc": "Move instantly between Bridge and Commons"},
+	{"id": "pace", "icon": "pace_pause", "title": "Pause / Resume", "hotkey": "P", "desc": "Pause or resume relativistic clocks"},
+	{"id": "fast_pace", "icon": "fast_pace", "title": "Chrono Speed", "hotkey": "", "desc": "Toggle watch pacing between 1× and 4×"},
 ]
 
 const BAYS := [
@@ -34,8 +35,11 @@ var consoles: Node
 var frame := PanelContainer.new()
 var row := HBoxContainer.new()
 var buttons := {} # id -> Button
+var glyphs := {} # id -> ConsoleIcons.Glyph
 var bays := {} # bay_id -> VBoxContainer
 var bay_headers := {} # bay_id -> Label
+var _hover_titles := {} # id -> String
+var _hover_descs := {} # id -> String
 var _last_size := Vector2.ZERO
 
 
@@ -82,14 +86,47 @@ func _init(host: Node = null) -> void:
 		bay_box.add_child(btn_row)
 		for id_v in bay_spec.ids:
 			var id: String = str(id_v)
-			var spec: Dictionary = specs_by_id.get(id, {"id": id, "label": id.capitalize(), "tip": ""})
+			var spec: Dictionary = specs_by_id.get(id, {"id": id, "icon": id, "title": id.capitalize(), "hotkey": "", "desc": ""})
 			var b := Button.new()
 			b.name = "Dock_" + id
-			b.text = str(spec.label)
-			b.tooltip_text = str(spec.tip)
 			b.focus_mode = Control.FOCUS_NONE
 			b.theme_type_variation = "HUDButton"
 			b.add_theme_font_size_override("font_size", 12)
+			var icon_name := str(spec.get("icon", id))
+			var glyph: ConsoleIcons.Glyph
+			if id == "fast_pace":
+				b.text = "1×"
+				b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				b.custom_minimum_size = Vector2(58.0, 40.0)
+				glyph = ConsoleIcons.Glyph.new(icon_name, Vector2(18, 18), StapledonTheme.CREAM, StapledonTheme.OCHRE_LIGHT)
+				glyph.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+				glyph.offset_left = 8.0
+				glyph.offset_top = -9.0
+				glyph.offset_right = 26.0
+				glyph.offset_bottom = 9.0
+				b.add_child(glyph)
+			else:
+				b.text = ""
+				b.custom_minimum_size = Vector2(44.0, 40.0)
+				var center := CenterContainer.new()
+				center.name = "IconCenter"
+				center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				glyph = ConsoleIcons.Glyph.new(icon_name, Vector2(24, 24), StapledonTheme.CREAM, StapledonTheme.OCHRE_LIGHT)
+				center.add_child(glyph)
+				b.add_child(center)
+			glyphs[id] = glyph
+			var title_s := str(spec.get("title", id.capitalize()))
+			var hk_s := str(spec.get("hotkey", ""))
+			var desc_s := str(spec.get("desc", ""))
+			_hover_titles[id] = title_s
+			_hover_descs[id] = desc_s
+			ConsoleIcons.bind_hover(
+				b,
+				func() -> String: return str(_hover_titles.get(id, title_s)),
+				hk_s,
+				func() -> String: return str(_hover_descs.get(id, desc_s))
+			)
 			b.pressed.connect(func() -> void: trigger(id))
 			btn_row.add_child(b)
 			buttons[id] = b
@@ -97,6 +134,10 @@ func _init(host: Node = null) -> void:
 
 func button(id: String) -> Button:
 	return buttons.get(id) as Button
+
+
+func glyph(id: String) -> ConsoleIcons.Glyph:
+	return glyphs.get(id) as ConsoleIcons.Glyph
 
 
 func should_show() -> bool:
@@ -173,16 +214,35 @@ func refresh() -> void:
 	}
 	var deck_btn := buttons.get("deck") as Button
 	if deck_btn != null:
-		deck_btn.text = "Commons" if d.active_level == 1 else "Bridge"
+		deck_btn.text = ""
+		_hover_titles["deck"] = "Commons Deck" if d.active_level == 1 else "Bridge Deck"
+		_hover_descs["deck"] = "Currently on Commons — click to return to Bridge" if d.active_level == 1 else "Currently on Bridge — click to descend to Commons"
+		deck_btn.tooltip_text = "%s [L] — %s" % [_hover_titles["deck"], _hover_descs["deck"]]
 	var pace_btn := buttons.get("pace") as Button
+	var pace_glyph := glyphs.get("pace") as ConsoleIcons.Glyph
 	if pace_btn != null:
-		pace_btn.text = "Paused" if paused else "Pace"
+		pace_btn.text = ""
+		if pace_glyph != null:
+			pace_glyph.set_icon("pace_play" if paused else "pace_pause")
+		_hover_titles["pace"] = "Time Paused" if paused else "Pause Time"
+		_hover_descs["pace"] = "Clocks paused — click to resume watch" if paused else "Clocks running — click to pause watch"
+		pace_btn.tooltip_text = "%s [P] — %s" % [_hover_titles["pace"], _hover_descs["pace"]]
 	var fast_btn := buttons.get("fast_pace") as Button
 	if fast_btn != null:
 		fast_btn.text = "4×" if fast else "1×"
+		_hover_titles["fast_pace"] = "Chrono Speed (4×)" if fast else "Chrono Speed (1×)"
+		_hover_descs["fast_pace"] = "Accelerated 4× watch — click to return to 1×" if fast else "Standard 1× watch — click to accelerate to 4×"
+		fast_btn.tooltip_text = "%s — %s" % [_hover_titles["fast_pace"], _hover_descs["fast_pace"]]
 	for id: String in buttons:
+		var is_on: bool = bool(active.get(id, false))
 		var b := buttons[id] as Button
-		b.theme_type_variation = "HUDSelected" if active.get(id, false) else "HUDButton"
+		b.theme_type_variation = "HUDSelected" if is_on else "HUDButton"
+		var g := glyphs.get(id) as ConsoleIcons.Glyph
+		if g != null:
+			if is_on:
+				g.set_colors(StapledonTheme.OCHRE_LIGHT, StapledonTheme.TEAL_LIGHT)
+			else:
+				g.set_colors(StapledonTheme.CREAM, StapledonTheme.OCHRE_LIGHT)
 
 
 func trigger(id: String) -> bool:
