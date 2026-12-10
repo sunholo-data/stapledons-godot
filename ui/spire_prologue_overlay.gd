@@ -28,8 +28,8 @@ const FORBIDDEN_RE_PATTERN := "(?i)\\b(tutorial|game|games|gameplay|player|simul
 
 const TOP_GAP := 6.0
 const CARD_LEFT := 18.0
-const CARD_WIDTH := 456.0
-const COMPASS_MAX_W := 920.0
+const CARD_WIDTH := 368.0
+const COMPASS_MAX_W := 1040.0
 const DIRECTIVE_MIN_W := 340.0
 
 var consoles: Node = null
@@ -73,6 +73,7 @@ var quote_speaker := Label.new()
 var quote_body := Label.new()
 var card_body := Label.new()
 var card_situation := Label.new()
+var hold_orbit_button := Button.new()
 var next_flyby_button := Button.new()
 var ack_button := Button.new()
 var primary_action_button := Button.new()
@@ -173,7 +174,7 @@ func _build_card() -> void:
 
 	presence_view = ArchivePresenceView.new()
 	presence_view.name = "EmergencePresenceView"
-	presence_view.custom_minimum_size = Vector2(72, 72)
+	presence_view.custom_minimum_size = Vector2(56, 56)
 	presence_view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(presence_view)
 
@@ -182,20 +183,20 @@ func _build_card() -> void:
 	titles.add_theme_constant_override("separation", 2)
 	header.add_child(titles)
 
-	card_eyebrow = _label("SPIRE RESONANCE · STEP 1 OF 5", 11, "HUDCaption")
+	card_eyebrow = _label("SPIRE RESONANCE · STEP 1 OF 5", 10, "HUDCaption")
 	card_eyebrow.name = "EmergenceEyebrow"
 	titles.add_child(card_eyebrow)
 
-	card_title = _label("Ergosphere Escape · Return to Sol", 18, "HUDCardTitle", true)
+	card_title = _label("Ergosphere Orbit · Slingshot to Sol", 16, "HUDCardTitle", true)
 	card_title.name = "EmergenceTitle"
 	titles.add_child(card_title)
 
-	card_speaker = _label("The Archive · Spire Core", 12, "HUDAccent", true)
+	card_speaker = _label("The Archive · Spire Core", 11, "HUDAccent", true)
 	card_speaker.name = "EmergenceSpeaker"
 	titles.add_child(card_speaker)
 
 	# Live escape & Solar System flyby status ribbon (shown during active escape_controller flight)
-	flight_status_label = _label("", 12, "HUDCardTitle", true)
+	flight_status_label = _label("", 11, "HUDCardTitle", true)
 	flight_status_label.name = "EmergenceFlightStatus"
 	flight_status_label.visible = false
 	vbox.add_child(flight_status_label)
@@ -206,19 +207,19 @@ func _build_card() -> void:
 	vbox.add_child(quote_panel)
 
 	var qbox := VBoxContainer.new()
-	qbox.add_theme_constant_override("separation", 3)
+	qbox.add_theme_constant_override("separation", 2)
 	quote_panel.add_child(qbox)
 
-	quote_speaker = _label("", 11, "HUDCaption", true)
+	quote_speaker = _label("", 10, "HUDCaption", true)
 	quote_speaker.name = "EmergenceQuoteSpeaker"
 	qbox.add_child(quote_speaker)
 
-	quote_body = _label("", 13, "HUDAccent", true)
+	quote_body = _label("", 12, "HUDAccent", true)
 	quote_body.name = "EmergenceQuoteBody"
 	qbox.add_child(quote_body)
 
 	# Atmospheric in-world narrative & situation ribbon
-	card_body = _label("", 13, "HUDLabel", true)
+	card_body = _label("", 12, "HUDLabel", true)
 	card_body.name = "EmergenceNarrative"
 	vbox.add_child(card_body)
 
@@ -233,9 +234,19 @@ func _build_card() -> void:
 	actions.add_theme_constant_override("v_separation", 6)
 	vbox.add_child(actions)
 
+	hold_orbit_button.name = "EmergenceHoldOrbitButton"
+	hold_orbit_button.text = "Hold Kerr Orbit"
+	hold_orbit_button.tooltip_text = "Linger in prograde orbit around the spinning black hole until you fire the slingshot burn"
+	hold_orbit_button.theme_type_variation = "HUDButton"
+	hold_orbit_button.focus_mode = Control.FOCUS_NONE
+	hold_orbit_button.add_theme_font_size_override("font_size", 12)
+	hold_orbit_button.visible = false
+	hold_orbit_button.pressed.connect(_on_hold_orbit_pressed)
+	actions.add_child(hold_orbit_button)
+
 	next_flyby_button.name = "EmergenceNextFlybyButton"
-	next_flyby_button.text = "Next Flyby →"
-	next_flyby_button.tooltip_text = "Advance to the next leg of the Solar System return trajectory"
+	next_flyby_button.text = "Fire Slingshot →"
+	next_flyby_button.tooltip_text = "Fire the periapsis frame-dragging slingshot burn toward Sol immediately"
 	next_flyby_button.theme_type_variation = "HUDSelected"
 	next_flyby_button.focus_mode = Control.FOCUS_NONE
 	next_flyby_button.add_theme_font_size_override("font_size", 12)
@@ -275,8 +286,18 @@ func _build_card() -> void:
 	actions.add_child(card_skip_button)
 
 	card_window = MovableHudWindow.attach(card_panel, "Spire Briefing", header, {
-		"on_minimized_changed": func(_m: bool) -> void: _refresh_view(),
+		"on_minimized_changed": func(_m: bool) -> void:
+			_refresh_view()
+			_refresh_visibility(),
 	})
+
+
+func _is_stage6_idle_at_rest() -> bool:
+	return stage == STAGE_6 and not in_transit and not just_arrived and not has_unfabricated_blueprint
+
+
+func _sync_default_compass_collapse() -> void:
+	compass_collapsed = _is_stage6_idle_at_rest()
 
 
 ## Activate or deactivate the overlay. When direct_bridge is true, starts directly at Stage 6
@@ -294,6 +315,7 @@ func set_enabled(on: bool, direct_bridge := false) -> void:
 		survey_run = false
 		crossings_completed = 0
 		card_minimized = direct_bridge
+		_sync_default_compass_collapse()
 	_refresh_view()
 	_refresh_visibility()
 
@@ -381,55 +403,218 @@ func is_escape_flight_active(ctrl: Object = null) -> bool:
 	return not ph.is_empty() and ph != "idle"
 
 
+func _is_kerr_orbit_phase(ph: String) -> bool:
+	return ph in ["kerr_orbit", "kerr_escape", "orbit"]
+
+
+func _escape_hold_orbit(ctrl: Object) -> bool:
+	if ctrl == null:
+		return false
+	var ho: Variant = ctrl.get("hold_orbit")
+	if ho is bool:
+		return bool(ho)
+	if ctrl.has_method("is_holding_orbit"):
+		return bool(ctrl.call("is_holding_orbit"))
+	return false
+
+
+func _escape_orbit_counts(ctrl: Object) -> Vector2i:
+	if ctrl == null:
+		return Vector2i(0, 0)
+	var cur := 0
+	var tot := 0
+	if ctrl.has_method("current_orbit_number"):
+		cur = int(ctrl.call("current_orbit_number"))
+	else:
+		var c_prop: Variant = ctrl.get("current_orbit")
+		if c_prop is int or c_prop is float:
+			cur = int(c_prop)
+	if ctrl.has_method("total_orbits"):
+		tot = int(ctrl.call("total_orbits"))
+	else:
+		var t_prop: Variant = ctrl.get("total_orbits")
+		if t_prop is int or t_prop is float:
+			tot = int(t_prop)
+	return Vector2i(cur, tot)
+
+
+func _escape_status_line(ctrl: Object) -> String:
+	if ctrl == null:
+		return ""
+	if ctrl.has_method("status_line"):
+		var sl: Variant = ctrl.call("status_line")
+		if sl != null:
+			var s := str(sl).strip_edges()
+			if not s.is_empty():
+				return s
+	return ""
+
+
+func _is_flyby_spectacle_pass(ctrl: Object = null) -> bool:
+	if stage != STAGE_1:
+		return false
+	var ec := ctrl if ctrl != null else escape_controller()
+	if not is_escape_flight_active(ec):
+		return false
+	var ph := _escape_phase(ec)
+	if not (ph in ["solar_flyby", "flyby"]):
+		return false
+	var leg := _escape_leg_id(ec)
+	if leg.contains("earth") or leg.contains("quiet"):
+		return false
+	if leg.contains("saturn") or leg.contains("jupiter") or leg.contains("mars"):
+		return true
+	var sl := _escape_status_line(ec).to_lower()
+	return (sl.contains("saturn") or sl.contains("jupiter") or sl.contains("mars")) and not sl.contains("quiet")
+
+
+func _is_saturn_spectacle_pass(ctrl: Object = null) -> bool:
+	return _is_flyby_spectacle_pass(ctrl)
+
+
 func _escape_flight_view() -> Dictionary:
 	var ec := escape_controller()
 	if not is_escape_flight_active(ec):
 		return {}
 	var ph := _escape_phase(ec)
 	var leg := _escape_leg_id(ec)
-	if ph in ["kerr_escape", "escape", "emergence"]:
+	var holding := _escape_hold_orbit(ec)
+	var orbits := _escape_orbit_counts(ec)
+	var ctrl_status := _escape_status_line(ec)
+	var sig := "%s:%s:%d:%d/%d:%s" % [ph, leg, 1 if holding else 0, orbits.x, orbits.y, ctrl_status]
+
+	if _is_kerr_orbit_phase(ph) or ph == "emergence":
+		var fallback_status := ""
+		var dir_line := ""
+		var dir_short := ""
+		if holding:
+			fallback_status = "Holding Kerr Orbit · 10 M_sun Spinning Black Hole (~4.4 ly)"
+			dir_line = "Directive 1/5 · Holding Kerr Orbit → Slingshot"
+			dir_short = "Directive 1/5 · Holding Kerr Orbit"
+		elif orbits.x > 0 and orbits.y > 0:
+			fallback_status = "Kerr Orbit %d/%d (~4.4 ly) · Lining up Periapsis Slingshot" % [orbits.x, orbits.y]
+			dir_line = "Directive 1/5 · Kerr Orbit %d/%d → Slingshot" % [orbits.x, orbits.y]
+			dir_short = "Directive 1/5 · Kerr Orbit %d/%d" % [orbits.x, orbits.y]
+		else:
+			fallback_status = "Kerr Orbit (~4.4 ly) · Lining up Periapsis Slingshot to Sol"
+			dir_line = "Directive 1/5 · Kerr Orbit → Slingshot to Sol"
+			dir_short = "Directive 1/5 · Kerr Orbit → Sol"
 		return {
-			"sig": ph + ":" + leg,
-			"status_line": "Escaping Rogue Kerr Well (4.0 ly) → Accelerating to Sol",
-			"directive": "Directive 1/5 · Escaping Rogue Kerr Well (4.0 ly) → Sol",
-			"directive_short": "Directive 1/5 · Escaping Kerr Well (4.0 ly)",
+			"sig": sig,
+			"phase": ph,
+			"can_hold": _is_kerr_orbit_phase(ph),
+			"holding": holding,
+			"status_line": ctrl_status if not ctrl_status.is_empty() else fallback_status,
+			"directive": dir_line,
+			"directive_short": dir_short,
+			"next_label": "Fire Slingshot →",
+			"next_tooltip": "Fire the periapsis frame-dragging slingshot burn toward Sol immediately",
+		}
+	if ph in ["kerr_slingshot", "slingshot"]:
+		return {
+			"sig": sig,
+			"phase": ph,
+			"can_hold": false,
+			"holding": false,
+			"status_line": ctrl_status if not ctrl_status.is_empty() else "Periapsis Frame-Dragging Slingshot → Accelerating to Sol",
+			"directive": "Directive 1/5 · Kerr Slingshot → Starbow Cruise",
+			"directive_short": "Directive 1/5 · Kerr Slingshot → Sol",
+			"next_label": "Skip to Starbow →",
+			"next_tooltip": "Skip ahead to relativistic Starbow cruise toward Sol",
 		}
 	if ph in ["relativistic_return", "starbow_cruise", "cruise"]:
 		return {
-			"sig": ph + ":" + leg,
-			"status_line": "Relativistic Starbow Cruise → Approaching Outer Planets",
-			"directive": "Directive 1/5 · Relativistic Starbow Cruise → Outer Planets",
+			"sig": sig,
+			"phase": ph,
+			"can_hold": false,
+			"holding": false,
+			"status_line": ctrl_status if not ctrl_status.is_empty() else "Relativistic Starbow Cruise (~4.4 ly) → Outer Sol",
+			"directive": "Directive 1/5 · Starbow Cruise → Saturn Flyby",
 			"directive_short": "Directive 1/5 · Starbow Cruise → Sol",
+			"card_title": "Starbow Cruise · Quiet Four-Light-Year Crossing",
+			"card_body": "The Kerr shadow shrinks astern as the forward sky bends into the relativistic Starbow. In this quiet four-light-year crossing before Sol, inspect the thousand citizens in Commons Town [G], meet bridge watch on Crew [C], or question the Spire on Archive [Y] — flight holds cleanly while you read so you never miss Saturn.",
+			"card_situation": "Quiet stretch · Crew [C] · Town [G] · Archive [Y] · Flight holds while reading",
+			"next_label": "Skip to Saturn Flyby →",
+			"next_tooltip": "Skip ahead to the non-stop Saturn ring flyby into Sol",
 		}
-	if ph in ["solar_flyby", "flyby"] or (ph.is_empty() and leg in ["neptune", "saturn", "jupiter", "mars", "earth"]):
-		var status := "Solar System Approach · Saturn / Jupiter Flyby → Earth"
-		var dir_line := "Directive 1/5 · Solar System Flyby → Earth"
-		if leg.contains("neptune"):
-			status = "Solar System Approach · Neptune Flyby → Saturn / Jupiter / Earth"
-			dir_line = "Directive 1/5 · Solar Flyby · Neptune → Earth"
-		elif leg.contains("saturn"):
-			status = "Solar System Approach · Ringed Saturn Flyby → Jupiter / Earth"
-			dir_line = "Directive 1/5 · Solar Flyby · Saturn → Earth"
-		elif leg.contains("jupiter"):
-			status = "Solar System Approach · Giant Jupiter Flyby → Mars / Earth"
-			dir_line = "Directive 1/5 · Solar Flyby · Jupiter → Earth"
-		elif leg.contains("mars"):
-			status = "Solar System Approach · Mars Pass → Braking into Earth Orbit"
-			dir_line = "Directive 1/5 · Solar Flyby · Mars → Earth"
-		elif leg.contains("earth"):
-			status = "Solar System Approach · Final Braking → Earth 50,000 km Orbit"
+	if ph in ["solar_flyby", "flyby"] or (ph.is_empty() and leg in ["neptune", "saturn", "jupiter", "mars", "earth", "quiet_outer", "quiet_inner"]):
+		var status := "Non-Stop Saturn Ring Flyby (240,000 km) → Jupiter · Mars · Earth"
+		var dir_line := "Directive 1/5 · Saturn Ring Flyby · Non-Stop Pass Toward Inner Sol"
+		var dir_short := "Directive 1/5 · Saturn Flyby → Earth"
+		var c_title := ""
+		var c_body := ""
+		var c_situation := ""
+		var next_lbl := "Arrive at Earth →"
+		var next_tip := "Complete the Solar System glide and settle into Earth 50,000 km orbit"
+		if leg.contains("earth"):
+			status = "Inner Solar System Glide → Braking for Earth (50,000 km)"
 			dir_line = "Directive 1/5 · Braking into Earth Orbit"
+			dir_short = "Directive 1/5 · Braking for Earth"
+			c_title = "Inner Sol Coast · Braking Toward Earth"
+			c_body = "Saturn, Jupiter, and Mars recede astern as we coast across the inner Solar System toward Earth. Bow optics locks onto Earth's optical beacon while emergence parallax confirms the dark ten-solar-mass intruder closing on Sol at 12 km/s — sweep the sky in Telescope [T] while flight holds, or continue braking into Earth orbit."
+			c_situation = "Quiet inner-system coast · Telescope [T] · Flight holds while reading"
+		elif leg.contains("quiet_outer"):
+			status = "Quiet Outer Sol Coast · Saturn → Giant Jupiter"
+			dir_line = "Directive 1/5 · Outer Sol Coast → Jupiter Flyby"
+			dir_short = "Directive 1/5 · Coasting to Jupiter"
+			c_title = "Outer Sol Coast · Sealed Biodome & Reaction Mass"
+			c_body = "Saturn's rings recede astern along our curved photon-drive arc toward Jupiter. Inside the 100-metre Higgs bubble, every ton of free reaction mass spent on speed or fabrication draws from the same finite hull budget — inspect Commons Town [G] or Crew [C] while flight holds."
+			c_situation = "Quiet outer-system coast · Biodome & mass budget · Flight holds while reading"
+			next_lbl = "Skip to Jupiter →"
+			next_tip = "Advance to the non-stop Jupiter flyby along our curved Sol trajectory"
+		elif leg.contains("quiet_inner"):
+			status = "Quiet Inner Sol Arc · Jupiter → Red Mars"
+			dir_line = "Directive 1/5 · Inner Sol Arc → Mars Flyby"
+			dir_short = "Directive 1/5 · Arcing to Mars"
+			c_title = "Inner Sol Arc · Banking Toward Mars"
+			c_body = "Jupiter and its Galilean moons fall astern as our photon drive banks smoothly inward toward Mars. Every instrument aboard stays open while flight holds cleanly."
+			c_situation = "Quiet inner-system arc · Mars → Earth ahead · Flight holds while reading"
+			next_lbl = "Skip to Mars →"
+			next_tip = "Advance to the non-stop Mars flyby along our curved Sol trajectory"
+		elif leg.contains("jupiter"):
+			status = "Non-Stop Giant Jupiter & Moons Flyby → Mars & Earth"
+			dir_line = "Directive 1/5 · Jupiter Flyby · Non-Stop Pass Toward Mars"
+			dir_short = "Directive 1/5 · Jupiter Flyby → Mars"
+			next_lbl = "Skip to Mars →"
+			next_tip = "Advance to the non-stop Mars flyby along our curved Sol trajectory"
+		elif leg.contains("mars"):
+			status = "Non-Stop Red Mars Pass → Braking into Earth Orbit"
+			dir_line = "Directive 1/5 · Mars Flyby · Final Arc Toward Earth"
+			dir_short = "Directive 1/5 · Mars Flyby → Earth"
+		elif leg.contains("saturn") or ctrl_status.to_lower().contains("saturn"):
+			status = "Non-Stop Saturn Ring Flyby (240,000 km) → Jupiter · Mars · Earth"
+			dir_line = "Directive 1/5 · Saturn Ring Flyby · Non-Stop Pass Toward Inner Sol"
+			dir_short = "Directive 1/5 · Saturn Flyby → Earth"
+			next_lbl = "Skip to Jupiter →"
+			next_tip = "Advance to the non-stop Jupiter flyby along our curved Sol trajectory"
+		elif leg.contains("neptune"):
+			status = "Solar System Approach · Neptune Flyby → Saturn & Earth"
+			dir_line = "Directive 1/5 · Solar Flyby · Neptune → Earth"
+			dir_short = "Directive 1/5 · Solar Flyby → Earth"
 		return {
-			"sig": ph + ":" + leg,
-			"status_line": status,
+			"sig": sig,
+			"phase": ph,
+			"can_hold": false,
+			"holding": false,
+			"status_line": ctrl_status if not ctrl_status.is_empty() else status,
 			"directive": dir_line,
-			"directive_short": "Directive 1/5 · Solar Flyby → Earth",
+			"directive_short": dir_short,
+			"card_title": c_title,
+			"card_body": c_body,
+			"card_situation": c_situation,
+			"next_label": next_lbl,
+			"next_tooltip": next_tip,
 		}
 	return {
-		"sig": (ph if not ph.is_empty() else "kerr_escape") + ":" + leg,
-		"status_line": "Escaping Rogue Kerr Well (4.0 ly) → Accelerating to Sol",
-		"directive": "Directive 1/5 · Escaping Rogue Kerr Well (4.0 ly) → Sol",
-		"directive_short": "Directive 1/5 · Escaping Kerr Well (4.0 ly)",
+		"sig": sig,
+		"phase": ph,
+		"can_hold": false,
+		"holding": false,
+		"status_line": ctrl_status if not ctrl_status.is_empty() else "Kerr Orbit (~4.4 ly) · Lining up Periapsis Slingshot to Sol",
+		"directive": "Directive 1/5 · Kerr Orbit → Slingshot to Sol",
+		"directive_short": "Directive 1/5 · Kerr Orbit → Sol",
+		"next_label": "Fire Slingshot →",
+		"next_tooltip": "Advance to the next phase of the return trajectory to Sol",
 	}
 
 
@@ -493,10 +678,12 @@ func record_event(event_tag: String) -> String:
 			_escape_was_active = false
 			_last_escape_sig = ""
 		card_minimized = (stage == STAGE_6)
+		_sync_default_compass_collapse()
 		_refresh_view()
 		_refresh_visibility()
 		stage_changed.emit(stage, current_stage_number())
 	elif in_transit != prev_transit or just_arrived != prev_arrived or has_unfabricated_blueprint != prev_bp:
+		_sync_default_compass_collapse()
 		_refresh_view()
 		_refresh_visibility()
 	return stage
@@ -518,6 +705,7 @@ func apply_prologue_view_json(json_text: String) -> bool:
 	has_unfabricated_blueprint = bool(d.get("has_unfabricated_blueprint", false))
 	crossings_completed = int(d.get("crossings_completed", 0))
 	_canonical_override = d.duplicate(true)
+	_sync_default_compass_collapse()
 	_refresh_view()
 	_refresh_visibility()
 	return true
@@ -537,16 +725,16 @@ func project_view() -> Dictionary:
 				"spire_state": "the_spire",
 				"resonance_band": "echo",
 				"speaker": "The Archive · Spire Core",
-				"title": "Ergosphere Escape · Return to Sol",
-				"directive": "Directive 1/5 · Escape to Sol",
-				"directive_short": "Directive 1/5 · Escape to Sol",
-				"body": "Basalt hum rising through the deck. Emergency thrust engaged four light-years from Sol — climbing out of the dark ten-solar-mass Kerr ergosphere on an automated return trajectory through the outer planets toward Earth. Crew memories of the crossing are blank; temporal calibration has failed. Hold attitude as we pass Neptune, Saturn, Jupiter, and Mars into Earth orbit.",
-				"situation_note": "4.0 ly from Sol · Live Kerr escape → Neptune · Saturn · Jupiter · Mars → Earth",
+				"title": "Ergosphere Orbit · Slingshot to Sol",
+				"directive": "Directive 1/5 · Kerr Orbit → Slingshot to Sol",
+				"directive_short": "Directive 1/5 · Kerr Orbit → Sol",
+				"body": "Basalt hum rising through the deck. Four blank years after leaving for Alpha Centauri, we wake riding prograde equatorial orbits just outside the dark ten-solar-mass Kerr ergosphere four light-years from Sol — sealed behind a 100-metre Higgs wall where only light crosses. Speak with the Spire on Archive [Y], or harvest rotational frame-dragging in a periapsis slingshot throw: thrown clear, towards Earth at relativistic cruise to coast in non-stop past Saturn's rings, Jupiter, and Mars and brake into Earth orbit.",
+				"situation_note": "~4.5 ly from Sol · Kerr orbit → slingshot → non-stop Saturn · Jupiter · Mars → Earth",
 				"target_station": "archive",
 				"target_action_label": "Open Archive [Y] →",
 				"target_hotkey": "Y",
 				"secondary_speaker": "Spire Core Telemetry",
-				"secondary_quote": "\"Emergency thrust active 4.0 ly from Sol. Dark 10 M_sun Kerr intruder astern, closing on Sol at 12 km/s.\"",
+				"secondary_quote": "\"Prograde Kerr orbit ~4.5 ly from Sol. Dark 10 M_sun intruder spinning at s = 0.9; periapsis slingshot aligned for non-stop Saturn, Jupiter, and Mars flyby into Earth orbit.\"",
 				"can_skip": true,
 				"can_acknowledge": true,
 				"ack_label": "Acknowledge & Continue Return →",
@@ -727,7 +915,7 @@ func _compass_stage_view() -> Dictionary:
 		"speaker": "Bridge Watch · Spire Compass",
 		"title": "Ready at Orbital Stand-Off",
 		"directive": "Ready at orbital stand-off · Sweep sky in Telescope [T] or plot next crossing in Navigation [M]",
-		"directive_short": "Ready at stand-off · Telescope [T] or Navigation [M]",
+		"directive_short": "Ready at orbital stand-off",
 		"body": "The ship holds station in flat space. Sweep the sky beyond orbit in Telescope [T] for fresh leads, or plot your next relativistic crossing in Navigation [M].",
 		"situation_note": "At rest · Telescope [T] · Navigation [M]",
 		"target_station": "telescope",
@@ -763,7 +951,8 @@ func _refresh_view() -> void:
 	if compass_collapsed:
 		directive_label.text = str(escape_view.get("directive_short", v.get("directive_short", v.get("directive", ""))))
 		compass_action_button.visible = false
-		briefing_toggle_button.visible = intro_active
+		briefing_toggle_button.visible = intro_active and not card_panel.visible
+		briefing_toggle_button.text = "Briefing"
 		compass_skip_button.visible = false
 	else:
 		var dir_text := str(escape_view.get("directive", v.get("directive", ""))).strip_edges()
@@ -775,29 +964,49 @@ func _refresh_view() -> void:
 			directive_label.text = "Directive · " + dir_text
 		compass_action_button.text = str(v.get("target_action_label", "Open →"))
 		compass_action_button.visible = not str(v.get("target_station", "")).is_empty()
-		briefing_toggle_button.visible = intro_active
-		briefing_toggle_button.text = "Show card" if (card_minimized or (card_window != null and card_window.is_minimized)) else "Hide card"
+		briefing_toggle_button.text = "Briefing"
+		briefing_toggle_button.visible = intro_active and (card_minimized or _is_flyby_spectacle_pass() or _is_event_card_open() or _is_station_or_window_open() or (card_window != null and card_window.is_minimized))
 		compass_skip_button.visible = bool(v.get("can_skip", false))
 
 	if presence_view != null:
 		presence_view.set_presence_state(spire_state, 86.0 if spire_state != "unsure" else 68.0, 52.0 if spire_state == "unsure" else 84.0, _phase)
 
 	card_eyebrow.text = "SPIRE GUIDANCE · STEP %d OF %d" % [int(v.get("stage_number", 1)), int(v.get("prologue_total_steps", 5))]
-	card_title.text = str(v.get("title", ""))
+	var ev_title := str(escape_view.get("card_title", ""))
+	var ev_body := str(escape_view.get("card_body", ""))
+	var ev_sit := str(escape_view.get("card_situation", ""))
+	card_title.text = ev_title if not ev_title.is_empty() else str(v.get("title", ""))
 	card_speaker.text = str(v.get("speaker", ""))
 	flight_status_label.visible = live_escape
 	if live_escape:
-		flight_status_label.text = "Live Flight · " + str(escape_view.get("status_line", ""))
+		var sl := str(escape_view.get("status_line", ""))
+		flight_status_label.text = sl if sl.begins_with("Live Flight") else ("Live Flight · " + sl)
 	else:
 		flight_status_label.text = ""
 	var q := str(v.get("secondary_quote", ""))
 	quote_panel.visible = not q.is_empty()
 	quote_speaker.text = str(v.get("secondary_speaker", ""))
 	quote_body.text = q
-	card_body.text = str(v.get("body", ""))
-	card_situation.text = str(v.get("situation_note", ""))
+	card_body.text = ev_body if not ev_body.is_empty() else str(v.get("body", ""))
+	card_situation.text = ev_sit if not ev_sit.is_empty() else str(v.get("situation_note", ""))
+
+	var can_hold := live_escape and bool(escape_view.get("can_hold", false))
+	var holding := bool(escape_view.get("holding", false))
+	hold_orbit_button.visible = can_hold
+	if can_hold:
+		if holding:
+			hold_orbit_button.text = "Resume Slingshot Count"
+			hold_orbit_button.tooltip_text = "Resume final spiral to periapsis and fire the slingshot burn toward Sol"
+			hold_orbit_button.theme_type_variation = "HUDSelected"
+		else:
+			hold_orbit_button.text = "Hold Kerr Orbit"
+			hold_orbit_button.tooltip_text = "Linger in prograde orbit around the spinning black hole until you fire the slingshot burn"
+			hold_orbit_button.theme_type_variation = "HUDButton"
 
 	next_flyby_button.visible = live_escape
+	if live_escape:
+		next_flyby_button.text = str(escape_view.get("next_label", "Fire Slingshot →"))
+		next_flyby_button.tooltip_text = str(escape_view.get("next_tooltip", "Advance to the next phase of the return trajectory"))
 	var can_ack := bool(v.get("can_acknowledge", false))
 	ack_button.visible = can_ack
 	if can_ack:
@@ -846,6 +1055,15 @@ func _is_station_or_window_open() -> bool:
 	return false
 
 
+func _is_event_card_open() -> bool:
+	if consoles == null:
+		return false
+	var deck: Variant = consoles.get("voyage_event_deck")
+	if deck is Object and (deck as Object).has_method("is_card_open"):
+		return bool((deck as Object).call("is_card_open"))
+	return false
+
+
 func _refresh_visibility() -> void:
 	visible = should_show()
 	if not visible:
@@ -856,10 +1074,13 @@ func _refresh_visibility() -> void:
 		return
 	compass_panel.visible = compass_window == null or not compass_window.is_minimized
 	var intro_active := is_intro_active()
-	var want_card := intro_active and not card_minimized and not _is_station_or_window_open()
+	var want_card := intro_active and not card_minimized and not _is_station_or_window_open() and not _is_flyby_spectacle_pass() and not _is_event_card_open()
 	if not want_card and card_window != null:
 		card_window.sync_host_closed()
 	card_panel.visible = want_card and (card_window == null or not card_window.is_minimized)
+	briefing_toggle_button.visible = intro_active and not card_panel.visible
+	if briefing_toggle_button.visible:
+		briefing_toggle_button.text = "Briefing"
 
 
 func _measure_directive_text_width() -> float:
@@ -892,7 +1113,7 @@ func layout_for(view: Vector2, strip_bottom := 56.0) -> void:
 	chrome_w += float(vis_children) * 8.0
 	var avail_dir_w := maxf(180.0, max_w - chrome_w)
 	var text_w := _measure_directive_text_width()
-	var dir_min_floor := 220.0 if compass_collapsed else minf(DIRECTIVE_MIN_W, avail_dir_w)
+	var dir_min_floor := 160.0 if compass_collapsed else minf(DIRECTIVE_MIN_W, avail_dir_w)
 	var want_dir_w := clampf(maxf(dir_min_floor, text_w), 160.0, avail_dir_w)
 	directive_label.custom_minimum_size = Vector2(want_dir_w, 0.0)
 
@@ -976,10 +1197,31 @@ func _on_toggle_briefing() -> void:
 	_layout_current()
 
 
+func _on_hold_orbit_pressed() -> void:
+	var ctrl := escape_controller()
+	if ctrl == null:
+		return
+	if ctrl.has_method("toggle_hold_orbit"):
+		ctrl.call("toggle_hold_orbit")
+	elif ctrl.has_method("set_hold_orbit"):
+		ctrl.call("set_hold_orbit", not _escape_hold_orbit(ctrl))
+	else:
+		var cur: Variant = ctrl.get("hold_orbit")
+		if cur is bool:
+			ctrl.set("hold_orbit", not bool(cur))
+	_last_escape_sig = str(_escape_flight_view().get("sig", ""))
+	_refresh_view()
+	_layout_current()
+
+
 func _on_next_flyby_pressed() -> void:
 	var ctrl := escape_controller()
-	if ctrl != null and ctrl.has_method("skip_next_leg"):
-		ctrl.call("skip_next_leg")
+	if ctrl != null:
+		var ph := _escape_phase(ctrl)
+		if _is_kerr_orbit_phase(ph) and ctrl.has_method("trigger_slingshot"):
+			ctrl.call("trigger_slingshot")
+		elif ctrl.has_method("skip_next_leg"):
+			ctrl.call("skip_next_leg")
 	if not is_escape_flight_active(ctrl) and stage == STAGE_1:
 		_escape_was_active = false
 		_last_escape_sig = ""
@@ -1023,3 +1265,5 @@ func _dispatch_station(station_id: String) -> void:
 		return
 	if consoles.has_method("open_strategy_station"):
 		consoles.open_strategy_station(station_id)
+	else:
+		record_event("open_" + station_id)

@@ -71,6 +71,15 @@ func test_console_icons_and_strategy_dock() -> void:
 	var demo: Node = await _new_demo()
 	var dock: StrategyDock = demo.consoles.strategy_dock
 	check("StrategyDock has 4 bays and 11 buttons", dock != null and dock.bays.size() == 4 and dock.buttons.size() == 11)
+	var headers_hidden := dock.bay_headers.size() == 4
+	for bay_id: String in dock.bay_headers:
+		if (dock.bay_headers[bay_id] as Control).visible:
+			headers_hidden = false
+	check("W12-4 StrategyDock hides all 4 BayHeader labels for a sleek single-row icon dock",
+		headers_hidden
+		and dock.button("telescope").custom_minimum_size == Vector2(38.0, 34.0)
+		and dock.button("fast_pace").custom_minimum_size == Vector2(50.0, 34.0)
+		and dock.frame.size.y <= 58.0)
 
 	var empty_text_count := 0
 	var glyph_count := 0
@@ -119,6 +128,38 @@ func test_resource_top_bar_live_and_routing() -> void:
 		bar != null and bar.get_parent() == c.panel_layer and bar.visible and bar.pills.size() == 6)
 
 	# Non-overlapping with top-left corner buttons, top-center StatusStrip, and top-right AiIndicator.
+	check("W12-4 ShipHud uses compact '?' help button and single-row slim StatusStrip",
+		demo.ship_hud.help_button.text == "?" and demo.ship_hud.strip.size.y <= 46.0)
+	for vp_sz: Vector2 in [Vector2(1280.0, 720.0), Vector2(1600.0, 900.0)]:
+		demo.ship_hud.size = vp_sz
+		demo.ship_hud._layout()
+		bar.layout_for(demo.ship_hud)
+		var b_rect := Rect2(bar.position, bar.size)
+		var s_rect := Rect2(demo.ship_hud.strip.position, demo.ship_hud.strip.size)
+		var c_rect := Rect2(demo.ship_hud.corner.position, demo.ship_hud.corner.size)
+		check("W12-4 ResourceTopBar docks inline with StatusStrip on one top row at %s without overlap (bar=%s strip=%s)" % [vp_sz, b_rect, s_rect],
+			bar.is_inline
+			and absf(b_rect.position.y - s_rect.position.y) <= 1.0
+			and b_rect.position.x >= s_rect.end.x + 7.5
+			and b_rect.end.x <= vp_sz.x - 148.0 + 0.5
+			and not b_rect.intersects(s_rect)
+			and not b_rect.intersects(c_rect))
+	# Narrow viewport fallback: resets inline partner width and stacks cleanly below without overlap.
+	demo.ship_hud.size = Vector2(760.0, 540.0)
+	demo.ship_hud._layout()
+	bar.layout_for(demo.ship_hud)
+	var nb_rect := Rect2(bar.position, bar.size)
+	var ns_rect := Rect2(demo.ship_hud.strip.position, demo.ship_hud.strip.size)
+	var nc_rect := Rect2(demo.ship_hud.corner.position, demo.ship_hud.corner.size)
+	check("W12-4 Narrow viewport falls back cleanly below StatusStrip with zero overlap",
+		not bar.is_inline
+		and demo.ship_hud.inline_partner_width == 0.0
+		and nb_rect.position.y >= maxf(ns_rect.end.y, nc_rect.end.y)
+		and not nb_rect.intersects(ns_rect)
+		and not nb_rect.intersects(nc_rect))
+	demo.ship_hud.size = Vector2(1280.0, 720.0)
+	demo.ship_hud._layout()
+	bar.layout_for(demo.ship_hud)
 	var bar_rect := Rect2(bar.position, bar.size)
 	var strip_rect := Rect2(demo.ship_hud.strip.position, demo.ship_hud.strip.size)
 	var corner_rect := Rect2(demo.ship_hud.corner.position, demo.ship_hud.corner.size)
@@ -305,11 +346,18 @@ func test_movable_windows_and_spire_directive() -> void:
 	check("ContactConsole [□] restores cleanly", not cc_win.is_minimized and cc.hindsight_panel.visible and cc.deck_panel.visible)
 	c.leave()
 
-	# 4. VoyageEventDeck event card movable & minimizable (chrome persists across rebuilds).
+	# 4. VoyageEventDeck event card movable & minimizable + auto-hiding empty ConsoleDispatchTicker.
 	var deck := VoyageEventDeck.new("user://test_movable_icons_hud/events")
 	root.add_child(deck)
 	await process_frame
+	check("W12-4 ConsoleDispatchTicker stays hidden when event log is empty",
+		deck._ticker_panel != null and not deck._ticker_panel.visible
+		and deck._ticker_library_label != null and not deck._ticker_library_label.visible)
 	deck.announce_biosignature("CNS5:3627", "Alpha Centauri A", 4.37, 11.2, false)
+	check("W12-4 ConsoleDispatchTicker reveals compactly once a dispatch arrives",
+		deck._ticker_panel.visible
+		and deck._ticker_panel.custom_minimum_size.x <= 300.0
+		and not deck._ticker_library_label.visible)
 	var ev_win: MovableHudWindow = deck.card_window
 	check("VoyageEventDeck event card is open and has MovableHudWindow attached",
 		deck._card_panel.visible and ev_win != null and ev_win.minimize_button != null)

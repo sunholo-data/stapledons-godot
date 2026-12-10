@@ -26,7 +26,8 @@ const MARGIN := 12.0
 const FADE_IN_S := 0.4
 const FADE_OUT_S := 0.6
 const MAX_EXPANDED := 2
-const CLOCK_SIZE := 17
+const CLOCK_SIZE := 15
+const SMALL_SIZE := 11
 ## §A2 priority, high to low (the I card is ShipStarIdentification's own panel and the
 ## cruise interlude keeps its crossing review (R2-INTERLUDE I3); both are listed so the order is complete).
 ## dev.31: the arrival card leads, so its Dismiss button is never folded into a chip.
@@ -74,6 +75,7 @@ var _bindings: Array = []
 var _bindings_dirty := true
 var _last_view: Dictionary = {}
 var _level_context := {"id": "bridge", "name": "Bridge"}
+var inline_partner_width: float = 0.0
 
 
 func setup(developer: bool) -> void:
@@ -101,26 +103,23 @@ static func _shadow(l: Control) -> void:
 
 func _caption(l: Label, text: String, _themed := true) -> Label:
 	l.text = text
-	l.add_theme_font_size_override("font_size", 11)
+	l.add_theme_font_size_override("font_size", SMALL_SIZE)
 	l.theme_type_variation = "HUDCaption"
 	return l
 
 
 func _build_strip() -> void:
 	strip.name = "StatusStrip"
-	# R2-BRIDGE-STYLE S4 (ST2): the status strip is the first panel on the HUD theme (the ink panel,
-	# the palette, Josefin Sans and Nunito); the rest of the HUD follows at ST4.
+	# R2-BRIDGE-STYLE S4 (ST2): single-row slim top bezel on the HUD theme.
 	strip.theme = StapledonTheme.theme()
 	strip.theme_type_variation = "HUDPanel"
 	strip.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(strip)
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 1)
-	strip.add_child(rows)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.name = "StatusStripRow"
+	row.add_theme_constant_override("separation", 5)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	rows.add_child(row)
+	strip.add_child(row)
 	row.add_child(_caption(ship_cap, "Ship", true))
 	row.add_child(ship_clock)
 	row.add_child(_caption(home_cap, "Earth", true))
@@ -128,28 +127,31 @@ func _build_strip() -> void:
 	for c in [ship_clock, home_clock]:
 		c.add_theme_font_size_override("font_size", CLOCK_SIZE)
 		c.theme_type_variation = "HUDClock"
-	view_tag.name = "ViewTag"
-	view_tag.flat = true
-	view_tag.add_theme_font_size_override("font_size", 12)
-	view_tag.tooltip_text = "V: Auto (bodies faded to fit) or Realistic (one exposure)"
-	view_tag.focus_mode = Control.FOCUS_NONE
-	view_tag.theme_type_variation = "HUDButton"
-	view_tag.pressed.connect(func() -> void: view_tag_pressed.emit())
-	speed.add_theme_font_size_override("font_size", 13)
+	speed.add_theme_font_size_override("font_size", SMALL_SIZE)
 	speed.theme_type_variation = "HUDValue"
 	row.add_child(speed)
-	row.add_child(view_tag)
-	var row2 := HBoxContainer.new()
-	row2.add_theme_constant_override("separation", 14)
-	row2.alignment = BoxContainer.ALIGNMENT_CENTER
-	rows.add_child(row2)
 	for b: DisplayBinding in [where, distance]:
-		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_font_size_override("font_size", SMALL_SIZE)
 		b.theme_type_variation = "HUDValue"
-		row2.add_child(b)
-	corner.position = Vector2(MARGIN, MARGIN)
+		b.clip_text = true
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		row.add_child(b)
+	view_tag.name = "ViewTag"
+	view_tag.flat = true
+	view_tag.clip_text = true
+	view_tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	view_tag.add_theme_font_size_override("font_size", SMALL_SIZE)
+	view_tag.tooltip_text = "V: Auto (bodies faded to fit) or Realistic (one exposure)"
+	view_tag.focus_mode = Control.FOCUS_NONE
+	view_tag.theme_type_variation = "HUDFlat"
+	view_tag.pressed.connect(func() -> void: view_tag_pressed.emit())
+	row.add_child(view_tag)
+	corner.add_theme_constant_override("separation", 4)
+	corner.position = Vector2(10.0, 6.0)
 	add_child(corner)
-	help_button.text = "Tab · help"
+	help_button.text = "?"
+	help_button.tooltip_text = "Tab · Controls & Ship Telemetry"
 	help_button.add_theme_font_size_override("font_size", 12)
 	help_button.focus_mode = Control.FOCUS_NONE
 	help_button.pressed.connect(toggle_tab)
@@ -176,8 +178,8 @@ func _build_prompt() -> void:
 	var row := HBoxContainer.new()
 	hint.add_child(row)
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint_label.custom_minimum_size.x = 420
-	hint_label.add_theme_font_size_override("font_size", 13)
+	hint_label.custom_minimum_size.x = 340
+	hint_label.add_theme_font_size_override("font_size", 12)
 	row.add_child(hint_label)
 	var ok := Button.new()
 	ok.text = "Got it"
@@ -293,13 +295,59 @@ func _binding_row(parent: Container, caption: String, field: String, fmt: String
 
 # ------------------------------------------------------------------ layout
 
+func set_inline_partner_width(w: float) -> void:
+	var clamped := maxf(0.0, w)
+	if absf(inline_partner_width - clamped) <= 0.5:
+		return
+	inline_partner_width = clamped
+	_layout()
+
+
+func _fit_strip_slots(w: float) -> void:
+	var wide := w >= 1440.0
+	var where_cap := 240.0 if wide else 132.0
+	var dist_cap := 210.0 if wide else 116.0
+	var tag_cap := 110.0 if wide else 52.0
+	for pair: Array in [[where, where_cap], [distance, dist_cap]]:
+		var lbl: Label = pair[0]
+		var cap: float = float(pair[1])
+		if lbl.text.is_empty():
+			lbl.custom_minimum_size.x = 0.0
+			lbl.tooltip_text = ""
+		else:
+			var f: Font = lbl.get_theme_font("font")
+			var nat_w: float = (f.get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL_SIZE).x + 2.0) if f != null else float(lbl.text.length()) * 6.5
+			lbl.custom_minimum_size.x = ceilf(minf(nat_w, cap))
+			lbl.tooltip_text = lbl.text if nat_w > cap else ""
+	if view_tag.text.is_empty():
+		view_tag.custom_minimum_size.x = 0.0
+	else:
+		var tf: Font = view_tag.get_theme_font("font")
+		var tag_w: float = (tf.get_string_size(view_tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL_SIZE).x + 4.0) if tf != null else float(view_tag.text.length()) * 6.5
+		view_tag.custom_minimum_size.x = ceilf(minf(tag_w, tag_cap))
+
+
 func _layout() -> void:
 	var w := size.x
 	var h := size.y
+	_fit_strip_slots(w)
+	corner.reset_size()
+	var corner_w := maxf(corner.size.x, corner.get_combined_minimum_size().x)
+	var corner_end := corner.position.x + corner_w
 	strip.reset_size()
-	var sw := minf(strip.get_combined_minimum_size().x, w - 2.0 * (corner.get_combined_minimum_size().x + 2.0 * MARGIN))
-	strip.size.x = sw
-	strip.position = Vector2(maxf(0.0, (w - sw) * 0.5), 6.0)
+	var natural_sw := strip.get_combined_minimum_size().x
+	if inline_partner_width > 0.0:
+		var max_sw := maxf(160.0, w - corner_end - 10.0 - 8.0 - inline_partner_width - 148.0)
+		var sw := minf(natural_sw, max_sw)
+		strip.size.x = sw
+		var combined_w := sw + 8.0 + inline_partner_width
+		var ideal_x := (w - combined_w) * 0.5
+		var max_x := maxf(corner_end + 10.0, w - 148.0 - combined_w)
+		strip.position = Vector2(clampf(ideal_x, corner_end + 10.0, max_x), 6.0)
+	else:
+		var sw := minf(natural_sw, maxf(160.0, w - 2.0 * (corner_w + 2.0 * MARGIN)))
+		strip.size.x = sw
+		strip.position = Vector2(maxf(0.0, (w - sw) * 0.5), 6.0)
 	var cw := card_width()
 	column.position = Vector2(w - cw - MARGIN, strip_bottom() + 8.0)
 	column.size = Vector2(cw, 0.0)
@@ -311,7 +359,7 @@ func _layout() -> void:
 				(b as Label).custom_minimum_size.x = cw - 20.0
 	prompt.size = Vector2(w - 2.0 * MARGIN, 24.0)
 	prompt.position = Vector2(MARGIN, h - 24.0 - prompt.size.y)
-	hint_label.custom_minimum_size.x = minf(420.0, maxf(100.0, w - 2.0 * MARGIN - 120.0))
+	hint_label.custom_minimum_size.x = minf(340.0, maxf(100.0, w - 2.0 * MARGIN - 120.0))
 	hint.reset_size()
 	hint.position = Vector2((w - hint.size.x) * 0.5, prompt.position.y - 16.0 - hint.size.y)
 	tab_panel.position = Vector2(MARGIN, strip_bottom() + 8.0)

@@ -21,10 +21,10 @@ const DEFAULT_USER_LIBRARY_DIR := "user://event_library"
 const CUSTOM_LIBRARY_FILENAME := "custom_events.json"
 const LIBRARY_SCHEMA := "voyage_event_library/1"
 const MAX_DELTA := 0.15
-const MAX_TICKER_ROWS := 3
+const MAX_TICKER_ROWS := 2
 const MAX_EVENT_LOG := 32
 const CARD_WIDTH := 560.0
-const TICKER_WIDTH := 360.0
+const TICKER_WIDTH := 296.0
 
 ## Canonical featured voices matching sim/town_governance.ail (all 8 ship citizens).
 const CANONICAL_VOICES := [
@@ -1113,7 +1113,7 @@ func _normalize_event(ev: Dictionary) -> Dictionary:
 # ------------------------------------------------------------------ StapledonTheme UI Construction
 
 func _build_shell() -> void:
-	# 1. Compact Console Dispatch Ticker (lower-left above StrategyDock, leaving 3D center open)
+	# 1. Compact Console Dispatch Ticker (lower-left above StrategyDock; hidden while empty)
 	_ticker_panel = PanelContainer.new()
 	_ticker_panel.name = "ConsoleDispatchTicker"
 	_ticker_panel.theme_type_variation = "HUDPanel"
@@ -1121,11 +1121,13 @@ func _build_shell() -> void:
 	_ticker_panel.anchor_right = 0.0
 	_ticker_panel.anchor_top = 1.0
 	_ticker_panel.anchor_bottom = 1.0
-	_ticker_panel.offset_left = 18.0
-	_ticker_panel.offset_right = 18.0 + TICKER_WIDTH
-	_ticker_panel.offset_top = -226.0
-	_ticker_panel.offset_bottom = -86.0
-	_ticker_panel.custom_minimum_size = Vector2(TICKER_WIDTH, 118.0)
+	_ticker_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_ticker_panel.offset_left = 14.0
+	_ticker_panel.offset_right = 14.0 + TICKER_WIDTH
+	_ticker_panel.offset_top = -56.0
+	_ticker_panel.offset_bottom = -56.0
+	_ticker_panel.custom_minimum_size = Vector2(TICKER_WIDTH, 0.0)
+	_ticker_panel.visible = not _event_log.is_empty()
 	add_child(_ticker_panel)
 
 	var t_box := VBoxContainer.new()
@@ -1167,6 +1169,7 @@ func _build_shell() -> void:
 	_ticker_library_label.text = get_library_badge_text()
 	_ticker_library_label.theme_type_variation = "HUDHint"
 	_ticker_library_label.add_theme_font_size_override("font_size", 10)
+	_ticker_library_label.visible = false
 	t_box.add_child(_ticker_library_label)
 
 	# 2. Crusader Kings / Civ-Style Event & Discovery Card (movable & minimizable, centered initially)
@@ -1249,15 +1252,17 @@ func _refresh_ticker() -> void:
 			_ticker_unread_label.theme_type_variation = "HUDOk"
 	if _ticker_library_label != null:
 		_ticker_library_label.text = get_library_badge_text()
+		_ticker_library_label.visible = false
 
 	if _event_log.is_empty():
-		var empty_l := Label.new()
-		empty_l.name = "TickerEmptyHint"
-		empty_l.text = "No ship dispatches logged yet."
-		empty_l.theme_type_variation = "HUDHint"
-		empty_l.add_theme_font_size_override("font_size", 11)
-		_ticker_rows_box.add_child(empty_l)
+		if _ticker_panel != null:
+			_ticker_panel.visible = false
+		if ticker_window != null:
+			ticker_window.sync_host_closed()
 		return
+
+	if _ticker_panel != null and (ticker_window == null or not ticker_window.is_minimized):
+		_ticker_panel.visible = true
 
 	var shown := mini(_event_log.size(), MAX_TICKER_ROWS)
 	for i in shown:
@@ -1276,6 +1281,8 @@ func _refresh_ticker() -> void:
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.pressed.connect(func() -> void: open_dispatch(ev_id))
 		_ticker_rows_box.add_child(btn)
+	if _ticker_panel != null and (ticker_window == null or not ticker_window.has_custom_position):
+		_ticker_panel.reset_size()
 
 
 func _open_event_card(ev: Dictionary, want_pause: bool) -> void:

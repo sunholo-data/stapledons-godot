@@ -197,9 +197,63 @@ func test_kerr_backdrop_gpu_shader_and_zero_quads() -> void:
 	check("system_view and starfield stay hidden after exposure frame while Kerr sky is active",
 		not test_sky.starfield.visible and not test_sky.system_view.visible)
 
-	# Auto-handoff when r_rs > 160.0 restores SkyBackground.SHADER, starfield & system_view!
-	kerr_node.set_escape_state(165.0, PackedFloat64Array([0.55, 0.0, 0.0]), true)
-	check("Climbing past r_rs > 160 auto-deactivates Kerr sky and restores SkyBackground.SHADER + starfield + system_view",
+	# 3b. Continuous 60-FPS smooth Kerr shadow boundary scaling across non-rung intermediate radii!
+	check("ArrivalKerrBackdrop has 8 escape table rungs [2.45..120] and HANDOFF_R_RS == 180",
+		ArrivalKerrBackdrop.ESCAPE_TABLE_RUNGS.size() == 8
+		and is_equal_approx(float(ArrivalKerrBackdrop.ESCAPE_TABLE_RUNGS[0]), 2.45)
+		and is_equal_approx(float(ArrivalKerrBackdrop.ESCAPE_TABLE_RUNGS[7]), 120.0)
+		and is_equal_approx(ArrivalKerrBackdrop.HANDOFF_R_RS, 180.0))
+	var test_radii := [2.6, 3.5, 5.2, 8.0, 16.0, 35.0, 80.0, 150.0]
+	var prev_pro := 10.0
+	var prev_ret := 10.0
+	var prev_tex_pro := 10.0
+	var prev_tex_ret := 10.0
+	var mono_ok := true
+	var tex_exact_ok := true
+	var finite_ok := true
+	for r_val: float in test_radii:
+		kerr_node.set_escape_state(r_val, PackedFloat64Array([0.12, 0.0, 0.45]), true)
+		var u_ex := 2.0 * r_val
+		var ex_pro := Kerr.boundary_angle(u_ex, 0.9, PI)
+		var ex_ret := Kerr.boundary_angle(u_ex, 0.9, 0.0)
+		if not (is_finite(kerr_node.prograde_psi_rad) and is_finite(kerr_node.retrograde_psi_rad)):
+			finite_ok = false
+		if not (kerr_node.prograde_psi_rad < prev_pro and kerr_node.retrograde_psi_rad < prev_ret):
+			mono_ok = false
+		if absf(float(kerr_node.current_uniforms.get("kerr_u", 0.0)) - u_ex) > 1.0e-9:
+			tex_exact_ok = false
+		var live_img: Image = kerr_node._live_boundary_img
+		var live_tex: ImageTexture = kerr_node._live_boundary_tex
+		if live_img == null or live_tex == null or mat.get_shader_parameter("kerr_boundary_tex") != live_tex:
+			tex_exact_ok = false
+		else:
+			var n_chi := live_img.get_width()
+			var px_ret := live_img.get_pixel(0, 0)
+			var px_pro := live_img.get_pixel(n_chi / 2, 0)
+			var t_ret := px_ret.r + px_ret.g
+			var t_pro := px_pro.r + px_pro.g
+			if not (is_finite(t_ret) and is_finite(t_pro) and is_finite(px_ret.b) and is_finite(px_ret.a)):
+				finite_ok = false
+			if not (t_pro < prev_tex_pro and t_ret < prev_tex_ret):
+				mono_ok = false
+			if absf(t_pro - ex_pro) > 1.0e-6 or absf(t_ret - ex_ret) > 1.0e-6:
+				tex_exact_ok = false
+			prev_tex_pro = t_pro
+			prev_tex_ret = t_ret
+		var mf := Kerr.metric_frame(u_ex, 0.9)
+		if absf(float(kerr_node.current_uniforms.get("kerr_lapse", 0.0)) - float(mf["lapse"])) > 1.0e-9:
+			tex_exact_ok = false
+		prev_pro = kerr_node.prograde_psi_rad
+		prev_ret = kerr_node.retrograde_psi_rad
+	check("Continuous boundary_tex & prograde/retrograde psi_b shrink strictly monotonically across non-rung radii with zero NaNs",
+		mono_ok and tex_exact_ok and finite_ok)
+
+	# Auto-handoff when r_rs > 180.0 restores SkyBackground.SHADER, starfield & system_view!
+	kerr_node.set_escape_state(165.0, PackedFloat64Array([0.70, 0.0, 0.25]), true)
+	check("At r_rs = 165.0 (< 180 handoff) Kerr sky remains active and continuously shrinking",
+		kerr_node.is_active() and kerr_node.is_shader_swapped() and kerr_node.prograde_psi_rad < prev_pro)
+	kerr_node.set_escape_state(185.0, PackedFloat64Array([0.78, 0.0, 0.22]), true)
+	check("Climbing past r_rs > 180 auto-deactivates Kerr sky and restores SkyBackground.SHADER + starfield + system_view",
 		not kerr_node.is_active()
 		and not kerr_node.is_shader_swapped()
 		and mat.shader == SkyBackground.SHADER
@@ -251,67 +305,149 @@ func test_ergosphere_escape_three_acts_and_skip() -> void:
 	direct_demo.queue_free()
 	await process_frame
 
-	# 2. Prologue launch starts ErgosphereEscapeController in Act I (kerr_escape), NEVER showing Earth beside BH.
+	# 2. Prologue launch starts ErgosphereEscapeController in Act I-A (kerr_orbit), NEVER showing Earth beside BH.
 	var esc_demo: Node = await _new_demo({"from_menu": true, "prologue": true})
 	var esc: ErgosphereEscapeController = esc_demo.escape_controller
-	check("prologue=true launches ErgosphereEscapeController active in Act I (kerr_escape) with Kerr sky ON & system_view hidden",
+	check("prologue=true launches ErgosphereEscapeController active in kerr_orbit (Orbit 1/3) with Kerr sky ON & system_view hidden",
 		esc != null and esc.is_active() and not esc.is_complete()
+		and esc.escape_phase == ErgosphereEscapeController.PHASE_KERR_ORBIT
 		and esc.escape_phase == ErgosphereEscapeController.PHASE_KERR_ESCAPE
+		and esc.current_orbit_number() == 1
+		and esc.total_orbits() == 3
+		and esc.has_custom_attitude()
 		and esc_demo.arrival_kerr_backdrop.is_active()
 		and is_equal_approx(esc_demo.arrival_kerr_backdrop.mass_msun, 10.0)
 		and is_equal_approx(esc_demo.arrival_kerr_backdrop.spin, 0.9)
 		and not esc_demo.sky.system_view.visible
 		and not esc_demo.sky.starfield.visible
-		and not esc_demo.where_text().contains("Near Earth"))
+		and not esc_demo.where_text().contains("Near Earth")
+		and esc.status_line().contains("Orbit 1/3")
+		and esc.where_text().contains("Kerr Prograde Orbit 1/3"))
 
-	# Step Act I (0..8 s) via controller steps: Leg 0 is already committed at attach(), so 5 steps
-	# advance exactly 5 sim ticks (preserving 1x/4x fast-pace ratio) while r_rs climbs 5 -> 160 r_s!
+	# First 5 steps advance exact 5 sim ticks (preserving 1x/4x fast-pace ratio) while ship lingers at 4.0 ly!
 	var tick_before: int = int(esc_demo.journey_sim.world.get("tick", 0))
 	var r_start: float = esc.current_r_rs
+	var hole_dir_0: Vector3 = esc.current_hole_dir_world()
+	var basis_0: PackedFloat64Array = esc.current_attitude_basis()
+	var sol_hd: Dictionary = esc_demo.journey_sim.world.get("ship", {}).get("heading", {})
+	var sol_fwd := Vector3(float(sol_hd.get("x", 0.0)), float(sol_hd.get("y", -0.6)), float(sol_hd.get("z", -0.8))).normalized()
 	for _i in 5:
 		esc_demo.journey_tick()
 	var tick_after_5: int = int(esc_demo.journey_sim.world.get("tick", 0))
-	check("Act I first 5 steps advance exact 5 sim ticks (no deferred plan+commit overhead: %d)" % (tick_after_5 - tick_before),
-		tick_after_5 - tick_before == 5)
-	for _i in 75:
-		esc_demo.journey_tick()
-	var r_mid: float = esc.current_r_rs
-	check("Act I escape steps climb r_rs outward while still in kerr_escape (%.1f -> %.1f r_s)" % [r_start, r_mid],
-		r_mid > r_start + 5.0 and esc.escape_phase == ErgosphereEscapeController.PHASE_KERR_ESCAPE and esc_demo.arrival_kerr_backdrop.is_active())
+	var beta_orbit_5: float = float(esc_demo.journey_sim.world.get("ship", {}).get("beta", 1.0))
+	check("Act I kerr_orbit first 5 steps advance exact 5 sim ticks (%d) with sim beta < 1e-4 (%.8f)" % [tick_after_5 - tick_before, beta_orbit_5],
+		tick_after_5 - tick_before == 5 and beta_orbit_5 < 1.0e-4)
 
-	for _i in 100:
-		if esc.escape_phase != ErgosphereEscapeController.PHASE_KERR_ESCAPE:
+	# Run through all 3 sweeping prograde orbits (24 s) into automatic slingshot!
+	var seen_orbits := {1: true}
+	var min_hole_dot := 1.0
+	var min_fwd_dot := 1.0
+	var min_v_phi := 1.0
+	var max_v_phi := 0.0
+	var max_angle_in_orbit := 0.0
+	var min_r_in_orbit := r_start
+	for _i in 125:
+		if esc.escape_phase != ErgosphereEscapeController.PHASE_KERR_ORBIT:
 			break
-		esc_demo.journey_tick()
-	check("Act I -> Act II handoff at r_rs > 160 deactivates Kerr sky and enters relativistic_return",
+		esc.step(0.2)
+		esc_demo._apply_journey_world()
+		if esc.escape_phase == ErgosphereEscapeController.PHASE_KERR_ORBIT:
+			seen_orbits[esc.current_orbit_number()] = true
+			max_angle_in_orbit = maxf(max_angle_in_orbit, esc.orbit_angle_rad)
+			min_r_in_orbit = minf(min_r_in_orbit, esc.current_r_rs)
+			var vp := float(esc.current_v_zamo_vec[2])
+			min_v_phi = minf(min_v_phi, vp)
+			max_v_phi = maxf(max_v_phi, vp)
+			min_hole_dot = minf(min_hole_dot, hole_dir_0.dot(esc.current_hole_dir_world()))
+			var b_now := esc.current_attitude_basis()
+			var fwd_dot := basis_0[6] * b_now[6] + basis_0[7] * b_now[7] + basis_0[8] * b_now[8]
+			min_fwd_dot = minf(min_fwd_dot, fwd_dot)
+	check("kerr_orbit sweeps 3 full prograde orbits (orbits=%s, angle=%.2f rad, r=%.2f->%.2f r_s, v_phi=%.2f..%.2fc) rotating attitude & hole_dir" % [str(seen_orbits.keys()), max_angle_in_orbit, r_start, min_r_in_orbit, min_v_phi, max_v_phi],
+		seen_orbits.has(1) and seen_orbits.has(2) and seen_orbits.has(3)
+		and max_angle_in_orbit >= 2.5 * TAU
+		and min_r_in_orbit < 2.6
+		and min_v_phi > 0.34 and max_v_phi > 0.44
+		and min_hole_dot < -0.5
+		and min_fwd_dot < -0.9
+		and esc.escape_phase == ErgosphereEscapeController.PHASE_KERR_SLINGSHOT
+		and esc.status_line().contains("Slingshot")
+		and esc.where_text().contains("ACCELERATING TO SOL"))
+
+	# Step through the 12 s periapsis slingshot burn into Act II (relativistic_return)!
+	var last_slingshot_basis := esc.current_attitude_basis()
+	var max_v_mag_slingshot := 0.0
+	var max_r_slingshot := 0.0
+	for _i in 130:
+		if esc.escape_phase != ErgosphereEscapeController.PHASE_KERR_SLINGSHOT:
+			break
+		esc.step(0.1)
+		esc_demo._apply_journey_world()
+		var vv := esc.current_v_zamo_vec
+		max_v_mag_slingshot = maxf(max_v_mag_slingshot, sqrt(vv[0] * vv[0] + vv[1] * vv[1] + vv[2] * vv[2]))
+		if esc.escape_phase == ErgosphereEscapeController.PHASE_KERR_SLINGSHOT:
+			last_slingshot_basis = esc.current_attitude_basis()
+			max_r_slingshot = maxf(max_r_slingshot, esc.current_r_rs)
+	var exit_basis := esc.current_attitude_basis()
+	var exit_fwd := Vector3(exit_basis[6], exit_basis[7], exit_basis[8]).normalized()
+	var sol_align_dot := exit_fwd.dot(sol_fwd)
+	var handoff_gamma := float(esc_demo.journey_sim.world.get("ship", {}).get("gamma", 1.0))
+	check("kerr_slingshot aligns cleanly onto Sol (dot=%.6f > 0.999), climbs past 180 r_s (max_r=%.1f, max_v=%.2fc < 0.90), reaches gamma=%.1f > 50, and hands off to relativistic_return" % [sol_align_dot, max_r_slingshot, max_v_mag_slingshot, handoff_gamma],
 		esc.escape_phase == ErgosphereEscapeController.PHASE_RELATIVISTIC_RETURN
+		and sol_align_dot > 0.999
+		and last_slingshot_basis.size() == 9
+		and max_r_slingshot > 140.0
+		and esc.current_r_rs > 180.0
+		and max_v_mag_slingshot > 0.55 and max_v_mag_slingshot < 0.90
+		and handoff_gamma > 50.0
+		and not esc.has_custom_attitude()
 		and not esc_demo.arrival_kerr_backdrop.is_active()
 		and esc_demo.sky.starfield.visible
 		and esc_demo.sky.system_view.visible)
 
-	# Advance Act II -> Act III (solar_flyby) through Neptune -> Saturn -> Jupiter -> Mars -> Earth!
-	check("skip_next_leg advances Act II relativistic_return -> Act III Neptune flyby",
-		esc.skip_next_leg()
-		and esc.escape_phase == ErgosphereEscapeController.PHASE_SOLAR_FLYBY
-		and esc.current_leg_id() == "neptune")
-	var expected_flybys := ["saturn", "jupiter", "mars"]
-	var flyby_ok := true
-	for planet_id: String in expected_flybys:
-		if not esc.skip_next_leg() or esc.escape_phase != ErgosphereEscapeController.PHASE_SOLAR_FLYBY or esc.current_leg_id() != planet_id:
-			flyby_ok = false
-			break
-	check("Act III sequences cleanly across Saturn -> Jupiter -> Mars flybys",
-		flyby_ok and esc.visited_legs.has("neptune") and esc.visited_legs.has("saturn") and esc.visited_legs.has("jupiter") and esc.visited_legs.has("mars"))
-
+	# Advance Act II -> Act III (supports BOTH Wave-12 1-leg non-stop Saturn flyby and legacy 5-leg itinerary)!
 	var completed_sig := [false]
 	esc.escape_completed.connect(func() -> void: completed_sig[0] = true)
-	check("Final Act III leg completes Earth 50,000 km arrival cleanly",
-		esc.skip_next_leg()
-		and esc.is_complete()
-		and esc.escape_phase == ErgosphereEscapeController.PHASE_COMPLETE
-		and completed_sig[0]
-		and not esc_demo.arrival_kerr_backdrop.is_active()
-		and esc_demo.sky.system_view.visible)
+	if esc.is_single_leg_flyby():
+		check("Single-leg skip_next_leg advances Act II relativistic_return -> Act III non-stop Saturn flyby (in_flight=true, dwell=0)",
+			esc.skip_next_leg()
+			and esc.escape_phase == ErgosphereEscapeController.PHASE_SOLAR_FLYBY
+			and esc.in_flight
+			and esc.dwell_left <= 0.0
+			and esc.current_leg_id() == "saturn"
+			and esc.status_line().contains("Saturn Ring Flyby (Non-Stop)"))
+		check("Single-leg Grand Tour skip_next_leg steps Saturn -> Jupiter -> Mars -> Earth cleanly",
+			esc.skip_next_leg() and esc.current_leg_id() == "jupiter"
+			and esc.skip_next_leg() and esc.current_leg_id() == "mars"
+			and esc.skip_next_leg()
+			and esc.is_complete()
+			and esc.escape_phase == ErgosphereEscapeController.PHASE_COMPLETE
+			and completed_sig[0]
+			and esc.visited_legs.has("saturn")
+			and esc.visited_legs.has("jupiter")
+			and esc.visited_legs.has("mars")
+			and esc.visited_legs.has("earth")
+			and not esc_demo.arrival_kerr_backdrop.is_active()
+			and esc_demo.sky.system_view.visible)
+	else:
+		check("skip_next_leg advances Act II relativistic_return -> Act III Neptune flyby",
+			esc.skip_next_leg()
+			and esc.escape_phase == ErgosphereEscapeController.PHASE_SOLAR_FLYBY
+			and esc.current_leg_id() == "neptune")
+		var expected_flybys := ["saturn", "jupiter", "mars"]
+		var flyby_ok := true
+		for planet_id: String in expected_flybys:
+			if not esc.skip_next_leg() or esc.escape_phase != ErgosphereEscapeController.PHASE_SOLAR_FLYBY or esc.current_leg_id() != planet_id:
+				flyby_ok = false
+				break
+		check("Act III sequences cleanly across Saturn -> Jupiter -> Mars flybys",
+			flyby_ok and esc.visited_legs.has("neptune") and esc.visited_legs.has("saturn") and esc.visited_legs.has("jupiter") and esc.visited_legs.has("mars"))
+		check("Final Act III leg completes Earth 50,000 km arrival cleanly",
+			esc.skip_next_leg()
+			and esc.is_complete()
+			and esc.escape_phase == ErgosphereEscapeController.PHASE_COMPLETE
+			and completed_sig[0]
+			and not esc_demo.arrival_kerr_backdrop.is_active()
+			and esc_demo.sky.system_view.visible)
 
 	# Dormant Gaia BH visual helper (both scalar and Dictionary overload).
 	check("show_dormant_black_hole activates Gaia BH1 Kerr backdrop",
@@ -330,8 +466,113 @@ func test_ergosphere_escape_three_acts_and_skip() -> void:
 		and not esc_demo.arrival_kerr_backdrop.visible
 		and esc_demo.sky.system_view.visible)
 
+	# Bonus 3D host-star lighting check: show_arrival_exoplanet picks NEAREST star, never index 0 ("sun")!
+	var dual_star_world := {
+		"ship": {"pos": {"x": 39.5, "y": 0.0, "z": 0.0}},
+		"system": {
+			"bodies": [
+				{"id": "sun", "kind": "star", "teff_k": 5778.0, "name": "Sun", "rel_km": {"x": -3.7e14, "y": 0.0, "z": 0.0}},
+				{"id": "trappist-1", "kind": "star", "teff_k": 2566.0, "name": "TRAPPIST-1", "rel_km": {"x": 0.0, "y": 4.0e6, "z": 0.0}},
+			]
+		},
+		"worlds": {"system": [{"id": "trappist-1e", "name": "TRAPPIST-1 e", "hab": "habitable", "radius_earth": 0.92}]},
+	}
+	var exo_lit_ok: bool = esc_demo.show_arrival_exoplanet(dual_star_world, "trappist-1", "TRAPPIST-1")
+	var expected_local_star := SkyFrame.to_world(Vector3(0.0, 1.0, 0.0)).normalized()
+	check("show_arrival_exoplanet illuminates from nearest local host star instead of index-0 Sun",
+		exo_lit_ok
+		and esc_demo.exoplanet_arrival_view != null
+		and esc_demo.exoplanet_arrival_view.sun_dir_world.dot(expected_local_star) > 0.999)
+	esc_demo.exoplanet_arrival_view.clear()
+
 	esc_demo.queue_free()
 	await process_frame
+
+	# 2b. Hold Orbit lingering (> 30 s indefinitely) + manual trigger_slingshot() & skip_next_leg() choreography!
+	var hold_demo: Node = await _new_demo({"from_menu": true, "prologue": true})
+	var hold_esc: ErgosphereEscapeController = hold_demo.escape_controller
+	hold_esc.set_hold_orbit(true)
+	check("set_hold_orbit(true) sets hold_orbit and updates status_line/where_text",
+		hold_esc.hold_orbit
+		and hold_esc.status_line().contains("Holding Orbit")
+		and hold_esc.where_text().contains("Holding Orbit"))
+	for _i in 62: # 31.0 seconds (> ORBIT_DURATION_S = 24 s!)
+		hold_esc.step(0.5)
+	var hold_beta := float(hold_demo.journey_sim.world.get("ship", {}).get("beta", 1.0))
+	check("Hold Orbit lingers past 30 s in kerr_orbit (orbit=%d, angle=%.1f rad, r=%.2f r_s, beta=%.8f)" % [hold_esc.current_orbit_number(), hold_esc.orbit_angle_rad, hold_esc.current_r_rs, hold_beta],
+		hold_esc.escape_phase == ErgosphereEscapeController.PHASE_KERR_ORBIT
+		and hold_esc.orbit_angle_rad > 3.0 * TAU
+		and hold_esc.current_orbit_number() >= 4
+		and absf(hold_esc.current_r_rs - ErgosphereEscapeController.KERR_HOLD_R_RS) < 0.25
+		and hold_beta < 1.0e-4
+		and hold_demo.arrival_kerr_backdrop.is_active())
+	check("skip_next_leg() in kerr_orbit fires trigger_slingshot() into kerr_slingshot instead of skipping past it",
+		hold_esc.skip_next_leg()
+		and hold_esc.escape_phase == ErgosphereEscapeController.PHASE_KERR_SLINGSHOT
+		and not hold_esc.hold_orbit
+		and hold_demo.arrival_kerr_backdrop.is_active())
+	check("Second skip_next_leg() in kerr_slingshot advances straight to relativistic_return",
+		hold_esc.skip_next_leg()
+		and hold_esc.escape_phase == ErgosphereEscapeController.PHASE_RELATIVISTIC_RETURN
+		and not hold_demo.arrival_kerr_backdrop.is_active())
+	hold_demo.queue_free()
+	await process_frame
+
+	# 2c. Standalone single-leg continuous non-stop Grand Tour (Saturn -> quiet -> Jupiter -> quiet -> Mars -> Earth)!
+	var solo_esc := ErgosphereEscapeController.new()
+	solo_esc.attach(null, null, null)
+	check("DEFAULT_ITINERARY is single continuous Earth leg with Grand Tour non-stop flyby timing",
+		solo_esc.is_single_leg_flyby()
+		and solo_esc.itinerary.size() == 1
+		and str(solo_esc.itinerary[0].get("id", "")) == "earth"
+		and solo_esc.flyby_bodies == ["saturn", "jupiter", "mars", "earth"])
+	solo_esc.skip_next_leg() # kerr_orbit -> kerr_slingshot
+	solo_esc.skip_next_leg() # kerr_slingshot -> relativistic_return
+	solo_esc.skip_next_leg() # relativistic_return -> solar_flyby (Saturn Ring Flyby Non-Stop!)
+	check("Single-leg standalone enters solar_flyby in_flight=true with Saturn Ring Flyby copy and zero dwell",
+		solo_esc.escape_phase == ErgosphereEscapeController.PHASE_SOLAR_FLYBY
+		and solo_esc.in_flight
+		and solo_esc.dwell_left <= 0.0
+		and solo_esc.current_leg_id() == "saturn"
+		and solo_esc.status_line().contains("Saturn Ring Flyby (Non-Stop)"))
+	var seen_focus: Dictionary = {"saturn": true}
+	var saw_spectacle := false
+	var saw_quiet := false
+	for _i in 70:
+		if solo_esc.is_complete():
+			break
+		solo_esc.step(0.5)
+		if solo_esc.escape_phase == ErgosphereEscapeController.PHASE_SOLAR_FLYBY:
+			seen_focus[solo_esc.current_leg_id()] = true
+			if solo_esc.is_close_flyby_spectacle():
+				saw_spectacle = true
+			elif solo_esc.current_leg_id() in ["quiet_outer", "quiet_inner"]:
+				saw_quiet = true
+	check("Single-leg Grand Tour glides non-stop across Saturn -> quiet_outer -> Jupiter -> quiet_inner -> Mars -> Earth",
+		seen_focus.has("saturn") and seen_focus.has("quiet_outer") and seen_focus.has("jupiter")
+		and seen_focus.has("quiet_inner") and seen_focus.has("mars") and seen_focus.has("earth")
+		and saw_spectacle and saw_quiet
+		and solo_esc.is_complete()
+		and solo_esc.visited_legs.has("saturn") and solo_esc.visited_legs.has("jupiter")
+		and solo_esc.visited_legs.has("mars") and solo_esc.visited_legs.has("earth"))
+
+	# Verify step-by-step skip_next_leg() across Grand Tour stops: Saturn -> Jupiter -> Mars -> Earth!
+	var skip_tour := ErgosphereEscapeController.new()
+	skip_tour.attach(null, null, null)
+	skip_tour.skip_next_leg() # -> kerr_slingshot
+	skip_tour.skip_next_leg() # -> relativistic_return
+	skip_tour.skip_next_leg() # -> solar_flyby (saturn)
+	var s1 := skip_tour.current_leg_id()
+	skip_tour.skip_next_leg() # -> jupiter
+	var s2 := skip_tour.current_leg_id()
+	skip_tour.skip_next_leg() # -> mars
+	var s3 := skip_tour.current_leg_id()
+	skip_tour.skip_next_leg() # -> complete (earth)
+	check("Single-leg skip_next_leg steps one planet at a time (saturn -> jupiter -> mars -> earth complete)",
+		s1 == "saturn" and s2 == "jupiter" and s3 == "mars"
+		and skip_tour.is_complete()
+		and skip_tour.visited_legs.has("saturn") and skip_tour.visited_legs.has("jupiter")
+		and skip_tour.visited_legs.has("mars") and skip_tour.visited_legs.has("earth"))
 
 	# 3. Skip intro (skip_to_earth_orbit) jumps cleanly from Act I straight to Earth orbit!
 	var skip_demo: Node = await _new_demo({"from_menu": true, "prologue": true})
