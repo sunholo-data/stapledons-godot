@@ -153,7 +153,7 @@ class LegacyMockEscapeController extends RefCounted:
 
 class MockShipEscapeController extends ErgosphereEscapeController:
 	var mock_leg := "saturn"
-	var hold_orbit := false
+	var _mock_hold_orbit := false
 
 	func _init() -> void:
 		active = true
@@ -174,11 +174,13 @@ class MockShipEscapeController extends ErgosphereEscapeController:
 		return 3
 
 	func set_hold_orbit(on: bool) -> void:
-		hold_orbit = on
+		_mock_hold_orbit = on
+		if "hold_orbit" in self:
+			set("hold_orbit", on)
 
 	func toggle_hold_orbit() -> bool:
-		hold_orbit = not hold_orbit
-		return hold_orbit
+		set_hold_orbit(not _mock_hold_orbit)
+		return _mock_hold_orbit
 
 	func status_line() -> String:
 		match escape_phase:
