@@ -1,14 +1,17 @@
 class_name VoyageEventDeck
 extends Control
-## Wave 9 Slice 5 (W9-5): Crusader Kings / Civ-Style General Events, Discovery Announcements,
-## Living Crew-Reaction Card & Validated AI-Growable Event Library.
+## Wave 9 Slice 5 (W9-5) + Wave 13 Slice 3 (W13-3): Crusader Kings / Civ-Style General Events,
+## Discovery Announcements, Attention-Drawing Alert Beacon, Live Streaming Typewriter Text,
+## Living Crew-Reaction Card & Whisper-Compact Collapsible Dispatch Pill.
 ##
 ## Styled 100% via StapledonTheme type variations (zero StyleBoxFlat.new(), zero color overrides).
-## Two non-intrusive visual surfaces leaving the 3D Bridge / Commons viewport open around them:
-##   1. Console Dispatch Ticker (HUDPanel docked compactly on the lower-left above StrategyDock)
-##      with live unread badge, Ship Dispatch Library count, and clickable recent dispatches.
-##   2. Event & Discovery Card (HUDCard centered upper-middle, ~560 px wide) with prominent
-##      discovery badges, concise 2-sentence narrative, 2..3 living crew portrait reactions,
+## Three non-intrusive visual surfaces leaving the 3D Bridge / Commons viewport open around them:
+##   1. Incoming Event Alert Beacon (HUDCard centered top-center, ~420 px wide) pulsing softly
+##      with "Read Live" and "Later" actions so quiet dispatches never ambush active flight.
+##   2. Whisper-Compact Console Dispatch Pill (HUDPanel lower-left, collapsed by default to a
+##      single-line pill with [▴] expand toggle, expanding to recent clickable dispatches).
+##   3. Event & Discovery Card (HUDCard centered upper-middle, ~560 px wide) with live
+##      typewriter streaming across EventSummary and ReactionLine_0..N, living crew portraits,
 ##      and 2..3 D-21 informed choice buttons with visible stakesTag subtitles.
 
 signal choice_selected(event_id: String, choice_id: String, follow_up_action: String)
@@ -25,6 +28,10 @@ const MAX_TICKER_ROWS := 2
 const MAX_EVENT_LOG := 32
 const CARD_WIDTH := 560.0
 const TICKER_WIDTH := 296.0
+const TICKER_COLLAPSED_WIDTH := 196.0
+const ALERT_WIDTH := 420.0
+const STREAM_CHARS_PER_SEC := 68.0
+const STREAM_ROW_DIM_ALPHA := 0.35
 
 ## Canonical featured voices matching sim/town_governance.ail (all 8 ship citizens).
 const CANONICAL_VOICES := [
@@ -71,16 +78,34 @@ var _last_paced_ship_year: float = -10.0
 var _rng_step: int = 0
 var _pause_claimed: bool = false
 var _portrait_cache: Dictionary = {}
+var _pending_alert_event: Dictionary = {}
+var _spectacle_suppressed: bool = false
+var _pulse_t: float = 0.0
+var _stream_segments: Array[Dictionary] = []
+var _stream_total_chars: int = 0
+var _stream_chars_revealed: float = 0.0
+var _streaming_active: bool = false
+var _ticker_expanded: bool = false
 
 # UI node references
+var _alert_panel: PanelContainer = null
+var _alert_pulse_dot: Label = null
+var _alert_headline_label: Label = null
+var _alert_subtitle_label: Label = null
+var _alert_open_button: Button = null
+var _alert_defer_button: Button = null
 var _ticker_panel: PanelContainer = null
+var _ticker_title_label: Label = null
 var _ticker_unread_label: Label = null
+var _ticker_expand_button: Button = null
 var _ticker_library_label: Label = null
 var _ticker_rows_box: VBoxContainer = null
 var _card_anchor: Control = null
 var _card_panel: PanelContainer = null
 var _card_chrome_row: HBoxContainer = null
 var _card_body: VBoxContainer = null
+var _stream_status_label: Label = null
+var _stream_skip_button: Button = null
 var card_window: MovableHudWindow = null
 var ticker_window: MovableHudWindow = null
 
@@ -94,6 +119,22 @@ func _init(p_user_library_dir: String = DEFAULT_USER_LIBRARY_DIR, p_shipped_libr
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_shell()
 	reload_event_libraries()
+
+
+func _process(delta: float) -> void:
+	var dt := maxf(0.0, delta)
+	if _alert_panel != null and _alert_panel.visible:
+		_pulse_t += dt
+		_alert_panel.modulate.a = 0.86 + 0.14 * sin(_pulse_t * TAU * 1.35)
+		var want_y := _compute_alert_y()
+		if absf(_alert_panel.position.y - want_y) > 0.5:
+			_alert_panel.position.y = want_y
+	if is_card_open() and _streaming_active:
+		_stream_chars_revealed += dt * STREAM_CHARS_PER_SEC
+		if _stream_chars_revealed >= float(_stream_total_chars):
+			_stream_chars_revealed = float(_stream_total_chars)
+			_streaming_active = false
+		_apply_stream_state()
 
 
 # ------------------------------------------------------------------ Static Validation & Authoring Helpers
@@ -953,6 +994,14 @@ func push_event_json(raw_json: String) -> Dictionary:
 	return push_event_dict(parsed as Dictionary)
 
 
+func push_alert_event(ev: Dictionary) -> Dictionary:
+	if ev.is_empty():
+		return {}
+	var copy := ev.duplicate(true)
+	copy["alert_first"] = true
+	return push_event_dict(copy)
+
+
 func push_event_dict(ev: Dictionary) -> Dictionary:
 	if ev.is_empty():
 		return {}
@@ -960,11 +1009,76 @@ func push_event_dict(ev: Dictionary) -> Dictionary:
 	_event_log.push_front(norm)
 	if _event_log.size() > MAX_EVENT_LOG:
 		_event_log.resize(MAX_EVENT_LOG)
-	if bool(norm.get("is_modal", false)):
+	if bool(norm.get("alert_first", false)):
+		_pending_alert_event = norm.duplicate(true)
+		_pulse_t = 0.0
+		_refresh_alert_beacon()
+		_refresh_ticker()
+	elif bool(norm.get("is_modal", false)):
 		_open_event_card(norm, true)
 	else:
 		_refresh_ticker()
 	return norm
+
+
+func is_alert_active() -> bool:
+	return _alert_panel != null and _alert_panel.visible and not _pending_alert_event.is_empty()
+
+
+func has_pending_alert() -> bool:
+	return not _pending_alert_event.is_empty()
+
+
+func open_pending_alert() -> bool:
+	if _pending_alert_event.is_empty():
+		return false
+	var ev := _pending_alert_event.duplicate(true)
+	_pending_alert_event = {}
+	_refresh_alert_beacon()
+	_open_event_card(ev, bool(ev.get("is_modal", false)))
+	return true
+
+
+func defer_pending_alert() -> void:
+	if _pending_alert_event.is_empty():
+		return
+	_pending_alert_event = {}
+	_refresh_alert_beacon()
+	_refresh_ticker()
+
+
+func set_spectacle_suppressed(suppressed: bool) -> void:
+	_spectacle_suppressed = suppressed
+	_refresh_alert_beacon()
+
+
+func is_streaming() -> bool:
+	return _streaming_active and _stream_total_chars > 0
+
+
+func stream_progress() -> float:
+	if _stream_total_chars <= 0 or not _streaming_active:
+		return 1.0
+	return clampf(_stream_chars_revealed / float(_stream_total_chars), 0.0, 1.0)
+
+
+func complete_stream() -> void:
+	_stream_chars_revealed = float(_stream_total_chars)
+	_streaming_active = false
+	_apply_stream_state()
+
+
+func is_ticker_expanded() -> bool:
+	return _ticker_expanded
+
+
+func set_ticker_expanded(expanded: bool) -> void:
+	_ticker_expanded = expanded
+	_apply_ticker_layout()
+
+
+func toggle_ticker_expanded() -> void:
+	set_ticker_expanded(not _ticker_expanded)
 
 
 ## Deterministic beat-coupled pacing stepper drawing from the merged shipped + user AI library.
@@ -1029,6 +1143,9 @@ func trigger_library_event_by_id(template_id: String, context := {}) -> Dictiona
 func open_dispatch(event_id: String) -> bool:
 	for ev in _event_log:
 		if str(ev.get("id", "")) == event_id:
+			if str(_pending_alert_event.get("id", "")) == event_id:
+				_pending_alert_event = {}
+				_refresh_alert_beacon()
 			_open_event_card(ev, bool(ev.get("is_modal", false)) and str(ev.get("resolved_choice_id", "")).is_empty())
 			return true
 	return false
@@ -1113,7 +1230,75 @@ func _normalize_event(ev: Dictionary) -> Dictionary:
 # ------------------------------------------------------------------ StapledonTheme UI Construction
 
 func _build_shell() -> void:
-	# 1. Compact Console Dispatch Ticker (lower-left above StrategyDock; hidden while empty)
+	# 1. Attention-Drawing Incoming Event Alert Beacon (centered top-center at y=80, ~420px wide)
+	_alert_panel = PanelContainer.new()
+	_alert_panel.name = "IncomingEventAlert"
+	_alert_panel.theme_type_variation = "HUDCard"
+	_alert_panel.custom_minimum_size = Vector2(ALERT_WIDTH, 0.0)
+	_alert_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_alert_panel.position = Vector2(maxf(12.0, (1280.0 - ALERT_WIDTH) * 0.5), 80.0)
+	_alert_panel.visible = false
+	add_child(_alert_panel)
+
+	var alert_col := VBoxContainer.new()
+	alert_col.name = "IncomingAlertVBox"
+	alert_col.add_theme_constant_override("separation", 6)
+	_alert_panel.add_child(alert_col)
+
+	var alert_top := HBoxContainer.new()
+	alert_top.name = "IncomingAlertHeaderRow"
+	alert_top.add_theme_constant_override("separation", 6)
+	alert_col.add_child(alert_top)
+
+	_alert_pulse_dot = Label.new()
+	_alert_pulse_dot.name = "AlertPulseIndicator"
+	_alert_pulse_dot.text = "●"
+	_alert_pulse_dot.theme_type_variation = "HUDWarn"
+	_alert_pulse_dot.add_theme_font_size_override("font_size", 12)
+	alert_top.add_child(_alert_pulse_dot)
+
+	_alert_headline_label = Label.new()
+	_alert_headline_label.name = "AlertHeadlineLabel"
+	_alert_headline_label.text = "⚡ INCOMING TRANSMISSION"
+	_alert_headline_label.theme_type_variation = "HUDCardTitle"
+	_alert_headline_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_alert_headline_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_alert_headline_label.add_theme_font_size_override("font_size", 12)
+	alert_top.add_child(_alert_headline_label)
+
+	var alert_actions := HBoxContainer.new()
+	alert_actions.name = "IncomingAlertActionsRow"
+	alert_actions.add_theme_constant_override("separation", 8)
+	alert_col.add_child(alert_actions)
+
+	_alert_subtitle_label = Label.new()
+	_alert_subtitle_label.name = "AlertSubtitleLabel"
+	_alert_subtitle_label.text = "SHIP DISPATCH"
+	_alert_subtitle_label.theme_type_variation = "HUDHint"
+	_alert_subtitle_label.clip_text = true
+	_alert_subtitle_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_alert_subtitle_label.add_theme_font_size_override("font_size", 11)
+	alert_actions.add_child(_alert_subtitle_label)
+
+	_alert_open_button = Button.new()
+	_alert_open_button.name = "AlertOpenButton"
+	_alert_open_button.text = "Read Live"
+	_alert_open_button.theme_type_variation = "HUDSelected"
+	_alert_open_button.focus_mode = Control.FOCUS_NONE
+	_alert_open_button.add_theme_font_size_override("font_size", 11)
+	_alert_open_button.pressed.connect(func() -> void: open_pending_alert())
+	alert_actions.add_child(_alert_open_button)
+
+	_alert_defer_button = Button.new()
+	_alert_defer_button.name = "AlertDeferButton"
+	_alert_defer_button.text = "Later"
+	_alert_defer_button.theme_type_variation = "HUDButton"
+	_alert_defer_button.focus_mode = Control.FOCUS_NONE
+	_alert_defer_button.add_theme_font_size_override("font_size", 11)
+	_alert_defer_button.pressed.connect(defer_pending_alert)
+	alert_actions.add_child(_alert_defer_button)
+
+	# 2. Whisper-Compact Collapsible Console Dispatch Pill (lower-left above StrategyDock; hidden while empty)
 	_ticker_panel = PanelContainer.new()
 	_ticker_panel.name = "ConsoleDispatchTicker"
 	_ticker_panel.theme_type_variation = "HUDPanel"
@@ -1123,10 +1308,10 @@ func _build_shell() -> void:
 	_ticker_panel.anchor_bottom = 1.0
 	_ticker_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_ticker_panel.offset_left = 14.0
-	_ticker_panel.offset_right = 14.0 + TICKER_WIDTH
-	_ticker_panel.offset_top = -56.0
-	_ticker_panel.offset_bottom = -56.0
-	_ticker_panel.custom_minimum_size = Vector2(TICKER_WIDTH, 0.0)
+	_ticker_panel.offset_right = 214.0
+	_ticker_panel.offset_top = -54.0
+	_ticker_panel.offset_bottom = -54.0
+	_ticker_panel.custom_minimum_size = Vector2(TICKER_COLLAPSED_WIDTH, 0.0)
 	_ticker_panel.visible = not _event_log.is_empty()
 	add_child(_ticker_panel)
 
@@ -1137,15 +1322,15 @@ func _build_shell() -> void:
 
 	var t_head := HBoxContainer.new()
 	t_head.name = "TickerHeader"
-	t_head.add_theme_constant_override("separation", 8)
+	t_head.add_theme_constant_override("separation", 6)
 	t_box.add_child(t_head)
 
-	var t_title := Label.new()
-	t_title.name = "TickerTitle"
-	t_title.text = "CONSOLE DISPATCHES"
-	t_title.theme_type_variation = "HUDCaption"
-	t_title.add_theme_font_size_override("font_size", 11)
-	t_head.add_child(t_title)
+	_ticker_title_label = Label.new()
+	_ticker_title_label.name = "TickerTitle"
+	_ticker_title_label.text = "◈ Dispatches (0)"
+	_ticker_title_label.theme_type_variation = "HUDCaption"
+	_ticker_title_label.add_theme_font_size_override("font_size", 11)
+	t_head.add_child(_ticker_title_label)
 
 	var t_spacer := Control.new()
 	t_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1157,11 +1342,23 @@ func _build_shell() -> void:
 	_ticker_unread_label.theme_type_variation = "HUDHint"
 	_ticker_unread_label.add_theme_font_size_override("font_size", 11)
 	t_head.add_child(_ticker_unread_label)
+
+	_ticker_expand_button = Button.new()
+	_ticker_expand_button.name = "TickerExpandButton"
+	_ticker_expand_button.text = "▴"
+	_ticker_expand_button.tooltip_text = "Expand dispatches"
+	_ticker_expand_button.theme_type_variation = "HUDFlat"
+	_ticker_expand_button.focus_mode = Control.FOCUS_NONE
+	_ticker_expand_button.add_theme_font_size_override("font_size", 11)
+	_ticker_expand_button.pressed.connect(toggle_ticker_expanded)
+	t_head.add_child(_ticker_expand_button)
+
 	ticker_window = MovableHudWindow.attach(_ticker_panel, "Console Dispatches", t_head)
 
 	_ticker_rows_box = VBoxContainer.new()
 	_ticker_rows_box.name = "TickerRows"
 	_ticker_rows_box.add_theme_constant_override("separation", 3)
+	_ticker_rows_box.visible = _ticker_expanded
 	t_box.add_child(_ticker_rows_box)
 
 	_ticker_library_label = Label.new()
@@ -1172,7 +1369,7 @@ func _build_shell() -> void:
 	_ticker_library_label.visible = false
 	t_box.add_child(_ticker_library_label)
 
-	# 2. Crusader Kings / Civ-Style Event & Discovery Card (movable & minimizable, centered initially)
+	# 3. Crusader Kings / Civ-Style Event & Discovery Card (movable & minimizable, centered initially)
 	_card_anchor = Control.new()
 	_card_anchor.name = "EventCardAnchor"
 	_card_anchor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1212,12 +1409,86 @@ func _build_shell() -> void:
 	drag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_card_chrome_row.add_child(drag_lbl)
 
+	_stream_status_label = Label.new()
+	_stream_status_label.name = "StreamStatusLabel"
+	_stream_status_label.text = "● LOGGED"
+	_stream_status_label.theme_type_variation = "HUDHint"
+	_stream_status_label.add_theme_font_size_override("font_size", 10)
+	_stream_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_chrome_row.add_child(_stream_status_label)
+
+	_stream_skip_button = Button.new()
+	_stream_skip_button.name = "StreamCompleteButton"
+	_stream_skip_button.text = "Instant ▸▸"
+	_stream_skip_button.theme_type_variation = "HUDFlat"
+	_stream_skip_button.focus_mode = Control.FOCUS_NONE
+	_stream_skip_button.add_theme_font_size_override("font_size", 10)
+	_stream_skip_button.visible = false
+	_stream_skip_button.pressed.connect(complete_stream)
+	_card_chrome_row.add_child(_stream_skip_button)
+
 	_card_body = VBoxContainer.new()
 	_card_body.name = "EventCardBody"
+	_card_body.mouse_filter = Control.MOUSE_FILTER_PASS
 	_card_body.add_theme_constant_override("separation", 8)
+	_card_body.gui_input.connect(_on_stream_click_input)
 	card_root.add_child(_card_body)
 
 	card_window = MovableHudWindow.attach(_card_panel, "Ship Dispatch", _card_chrome_row)
+
+
+static func _is_control_visible(node: Control) -> bool:
+	if node == null or not node.visible:
+		return false
+	var cur: Node = node.get_parent()
+	while cur != null:
+		if cur is CanvasItem and not (cur as CanvasItem).visible:
+			return false
+		if cur is CanvasLayer and not (cur as CanvasLayer).visible:
+			return false
+		cur = cur.get_parent()
+	return true
+
+
+func _compute_alert_y() -> float:
+	var alert_y := 80.0
+	var parent_node := get_parent()
+	if parent_node != null:
+		var compass := parent_node.find_child("DirectiveCompassPanel", true, false) as Control
+		if compass != null and _is_control_visible(compass) and compass.size.y > 0.0:
+			alert_y = maxf(alert_y, compass.position.y + compass.size.y + 8.0)
+	return alert_y
+
+
+func _center_alert_beacon() -> void:
+	if _alert_panel == null:
+		return
+	_alert_panel.reset_size()
+	var vp_size := Vector2(1280.0, 720.0)
+	if is_inside_tree() and get_viewport() != null:
+		var vr := get_viewport().get_visible_rect().size
+		if vr.x > 0.0 and vr.y > 0.0:
+			vp_size = vr
+	var w := maxf(ALERT_WIDTH, _alert_panel.size.x)
+	_alert_panel.position = Vector2(maxf(12.0, (vp_size.x - w) * 0.5), _compute_alert_y())
+
+
+func _refresh_alert_beacon() -> void:
+	if _alert_panel == null:
+		return
+	if _pending_alert_event.is_empty() or _spectacle_suppressed or is_card_open():
+		_alert_panel.visible = false
+		_alert_panel.modulate.a = 1.0
+		return
+	var title := str(_pending_alert_event.get("title", "Ship Dispatch"))
+	var eyebrow := str(_pending_alert_event.get("eyebrow", "SHIP DISPATCH"))
+	if _alert_headline_label != null:
+		_alert_headline_label.text = "⚡ INCOMING TRANSMISSION · %s" % title
+	if _alert_subtitle_label != null:
+		_alert_subtitle_label.text = eyebrow
+	_alert_panel.visible = true
+	_alert_panel.modulate.a = 0.86 + 0.14 * sin(_pulse_t * TAU * 1.35)
+	_center_alert_beacon()
 
 
 func _center_card_if_unmoved() -> void:
@@ -1233,6 +1504,38 @@ func _center_card_if_unmoved() -> void:
 	_card_panel.position = Vector2(maxf(12.0, (vp_size.x - w) * 0.5), 76.0)
 
 
+func _apply_ticker_layout() -> void:
+	if _ticker_rows_box != null:
+		_ticker_rows_box.visible = _ticker_expanded
+	if _ticker_expand_button != null:
+		_ticker_expand_button.text = "▾" if _ticker_expanded else "▴"
+		_ticker_expand_button.tooltip_text = "Collapse dispatches" if _ticker_expanded else "Expand dispatches"
+	if _ticker_unread_label != null:
+		var unread := get_unread_count()
+		if unread > 0:
+			_ticker_unread_label.text = ("%d unread" % unread) if _ticker_expanded else ("%d new" % unread)
+			_ticker_unread_label.theme_type_variation = "HUDWarn"
+			_ticker_unread_label.visible = true
+		elif _event_log.is_empty():
+			_ticker_unread_label.text = "Quiet watch"
+			_ticker_unread_label.theme_type_variation = "HUDHint"
+			_ticker_unread_label.visible = _ticker_expanded
+		else:
+			_ticker_unread_label.text = "All reviewed"
+			_ticker_unread_label.theme_type_variation = "HUDOk"
+			_ticker_unread_label.visible = _ticker_expanded
+	if _ticker_panel != null:
+		var target_w := TICKER_WIDTH if _ticker_expanded else TICKER_COLLAPSED_WIDTH
+		_ticker_panel.custom_minimum_size = Vector2(target_w, 0.0)
+		if ticker_window == null or not ticker_window.has_custom_position:
+			var min_sz := _ticker_panel.get_combined_minimum_size()
+			var pill_h := maxf(32.0, min_sz.y)
+			_ticker_panel.offset_left = 14.0
+			_ticker_panel.offset_right = (14.0 + TICKER_WIDTH) if _ticker_expanded else 214.0
+			_ticker_panel.offset_bottom = -54.0
+			_ticker_panel.offset_top = -54.0 - pill_h
+
+
 func _refresh_ticker() -> void:
 	if _ticker_rows_box == null:
 		return
@@ -1240,6 +1543,8 @@ func _refresh_ticker() -> void:
 		_ticker_rows_box.remove_child(c)
 		c.queue_free()
 	var unread := get_unread_count()
+	if _ticker_title_label != null:
+		_ticker_title_label.text = "◈ Dispatches (%d)" % _event_log.size()
 	if _ticker_unread_label != null:
 		if unread > 0:
 			_ticker_unread_label.text = "%d unread" % unread
@@ -1281,8 +1586,7 @@ func _refresh_ticker() -> void:
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.pressed.connect(func() -> void: open_dispatch(ev_id))
 		_ticker_rows_box.add_child(btn)
-	if _ticker_panel != null and (ticker_window == null or not ticker_window.has_custom_position):
-		_ticker_panel.reset_size()
+	_apply_ticker_layout()
 
 
 func _open_event_card(ev: Dictionary, want_pause: bool) -> void:
@@ -1296,6 +1600,7 @@ func _open_event_card(ev: Dictionary, want_pause: bool) -> void:
 	if _card_panel != null:
 		_card_panel.visible = true
 		_center_card_if_unmoved()
+	_refresh_alert_beacon()
 	_refresh_ticker()
 	event_opened.emit(ev_id)
 	if want_pause and not _pause_claimed:
@@ -1305,14 +1610,57 @@ func _open_event_card(ev: Dictionary, want_pause: bool) -> void:
 
 func _close_event_card() -> void:
 	_active_event = {}
+	_stream_segments.clear()
+	_stream_total_chars = 0
+	_stream_chars_revealed = 0.0
+	_streaming_active = false
+	_refresh_stream_chrome()
 	if card_window != null:
 		card_window.sync_host_closed()
 	if _card_panel != null:
 		_card_panel.visible = false
+	_refresh_alert_beacon()
 	_refresh_ticker()
 	if _pause_claimed:
 		_pause_claimed = false
 		pause_requested.emit(false)
+
+
+func _on_stream_click_input(event: InputEvent) -> void:
+	if is_streaming() and event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			complete_stream()
+
+
+func _apply_stream_state() -> void:
+	var remaining := _stream_total_chars if not _streaming_active else clampi(int(floor(_stream_chars_revealed)), 0, _stream_total_chars)
+	for seg in _stream_segments:
+		var lbl := seg.get("label") as Label
+		var row := seg.get("row") as Control
+		var seg_len := int(seg.get("length", 0))
+		if lbl == null or not is_instance_valid(lbl):
+			continue
+		if not _streaming_active:
+			lbl.visible_characters = seg_len
+			if row != null and is_instance_valid(row):
+				row.modulate.a = 1.0
+			continue
+		var show_n := mini(remaining, seg_len)
+		lbl.visible_characters = show_n
+		if row != null and is_instance_valid(row):
+			row.modulate.a = 1.0 if show_n > 0 else STREAM_ROW_DIM_ALPHA
+		remaining = maxi(0, remaining - seg_len)
+	_refresh_stream_chrome()
+
+
+func _refresh_stream_chrome() -> void:
+	var live := is_streaming()
+	if _stream_status_label != null:
+		_stream_status_label.text = "● LIVE STREAMING…" if live else "● LOGGED"
+		_stream_status_label.theme_type_variation = "HUDAccent" if live else "HUDHint"
+	if _stream_skip_button != null:
+		_stream_skip_button.visible = live
 
 
 func _eyebrow_variation_for(badge_kind: String) -> String:
@@ -1333,7 +1681,12 @@ func _rebuild_event_card() -> void:
 	for c in _card_body.get_children():
 		_card_body.remove_child(c)
 		c.queue_free()
+	_stream_segments.clear()
+	_stream_total_chars = 0
+	_stream_chars_revealed = 0.0
+	_streaming_active = false
 	if _active_event.is_empty():
+		_refresh_stream_chrome()
 		return
 
 	var badge_kind := str(_active_event.get("badge_kind", "society"))
@@ -1395,14 +1748,23 @@ func _rebuild_event_card() -> void:
 	title_l.add_theme_font_size_override("font_size", 19)
 	_card_body.add_child(title_l)
 
-	# Concise 2-sentence situation narrative
+	# Concise 2-sentence situation narrative (streams live via visible_characters)
 	var summary_l := Label.new()
 	summary_l.name = "EventSummary"
 	summary_l.text = str(_active_event.get("summary", ""))
 	summary_l.theme_type_variation = "HUDLabel"
 	summary_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary_l.mouse_filter = Control.MOUSE_FILTER_PASS
 	summary_l.add_theme_font_size_override("font_size", 13)
+	summary_l.gui_input.connect(_on_stream_click_input)
 	_card_body.add_child(summary_l)
+	if summary_l.text.length() > 0:
+		_stream_segments.append({
+			"label": summary_l,
+			"row": null,
+			"length": summary_l.text.length(),
+		})
+		_stream_total_chars += summary_l.text.length()
 
 	# Crew reactions section (2..3 living crew voices with portraits)
 	var reactions: Array = _active_event.get("reactions", [])
@@ -1448,12 +1810,23 @@ func _rebuild_event_card() -> void:
 			var ch: Dictionary = c_var
 			c_box.add_child(_build_choice_button(ch, i, resolved_id))
 
+	# Start live typewriter streaming from character 0 on fresh dispatches; resolved logs appear instantly
+	if resolved_id.is_empty() and _stream_total_chars > 0:
+		_streaming_active = true
+		_stream_chars_revealed = 0.0
+	else:
+		_streaming_active = false
+		_stream_chars_revealed = float(_stream_total_chars)
+	_apply_stream_state()
+
 
 func _build_reaction_row(r: Dictionary, idx: int) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.name = "CrewReactionRow_%d" % idx
 	panel.theme_type_variation = "HUDPanel"
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	panel.gui_input.connect(_on_stream_click_input)
 
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
@@ -1513,12 +1886,22 @@ func _build_reaction_row(r: Dictionary, idx: int) -> PanelContainer:
 	name_row.add_child(role_l)
 
 	var quote_l := Label.new()
-	quote_l.name = "SpeakerQuote_%d" % idx
+	quote_l.name = "ReactionLine_%d" % idx
 	quote_l.text = "\"%s\"" % str(r.get("line", ""))
 	quote_l.theme_type_variation = "HUDLabel"
 	quote_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	quote_l.mouse_filter = Control.MOUSE_FILTER_PASS
 	quote_l.add_theme_font_size_override("font_size", 12)
+	quote_l.gui_input.connect(_on_stream_click_input)
 	text_col.add_child(quote_l)
+
+	if quote_l.text.length() > 0:
+		_stream_segments.append({
+			"label": quote_l,
+			"row": panel,
+			"length": quote_l.text.length(),
+		})
+		_stream_total_chars += quote_l.text.length()
 
 	return panel
 

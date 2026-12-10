@@ -71,6 +71,14 @@ func test_console_icons_and_strategy_dock() -> void:
 	var demo: Node = await _new_demo()
 	var dock: StrategyDock = demo.consoles.strategy_dock
 	check("StrategyDock has 4 bays and 11 buttons", dock != null and dock.bays.size() == 4 and dock.buttons.size() == 11)
+	check("W13-4 Active intro escape flight starts StrategyDock in 5-icon minimal flight mode",
+		dock.intro_flight_mode and dock.visible_button_count() == 5)
+	if demo.escape_controller != null:
+		demo.escape_controller.skip_to_earth_orbit()
+		demo._process(0.016)
+		await process_frame
+	check("W13-4 Arriving at Earth unveils all 11 StrategyDock campaign buttons",
+		not dock.intro_flight_mode and dock.visible_button_count() == 11)
 	var headers_hidden := dock.bay_headers.size() == 4
 	for bay_id: String in dock.bay_headers:
 		if (dock.bay_headers[bay_id] as Control).visible:
@@ -116,6 +124,25 @@ func test_console_icons_and_strategy_dock() -> void:
 		and dock.glyph("voyage").color == StapledonTheme.OCHRE_LIGHT)
 	demo.consoles.leave()
 
+	# W13-4: Minimal 5-icon flight mode hides Town/Crew, Comms/Archive, and Voyage without dropping keys.
+	dock.set_intro_flight_mode(true)
+	check("W13-4 StrategyDock intro_flight_mode shrinks to 5 flight buttons while retaining 4 bays & 11 dictionary keys",
+		dock.intro_flight_mode
+		and dock.bays.size() == 4
+		and dock.buttons.size() == 11
+		and dock.visible_button_count() == 5
+		and not (dock.bays["town_crew"] as Control).visible
+		and not (dock.bays["comms_archive"] as Control).visible
+		and not dock.button("voyage").visible
+		and dock.button("telescope").visible
+		and dock.button("navigation").visible
+		and dock.button("deck").visible
+		and dock.button("pace").visible
+		and dock.button("fast_pace").visible)
+	dock.set_intro_flight_mode(false)
+	check("W13-4 Leaving intro_flight_mode unveils all 11 StrategyDock campaign buttons",
+		not dock.intro_flight_mode and dock.visible_button_count() == 11)
+
 	demo.queue_free()
 	await process_frame
 
@@ -124,12 +151,22 @@ func test_resource_top_bar_live_and_routing() -> void:
 	var demo: Node = await _new_demo()
 	var c: ShipConsoles = demo.consoles
 	var bar: ResourceTopBar = c.resource_top_bar
-	check("ResourceTopBar mounted on consoles.panel_layer and visible",
+	check("W13-4 ResourceTopBar hides during active intro escape flight and clears inline_partner_width",
+		bar != null and bar.get_parent() == c.panel_layer and not bar.visible and demo.ship_hud.inline_partner_width == 0.0)
+	if demo.escape_controller != null:
+		demo.escape_controller.skip_to_earth_orbit()
+		demo._process(0.016)
+		await process_frame
+	check("ResourceTopBar mounted on consoles.panel_layer and visible upon Earth arrival",
 		bar != null and bar.get_parent() == c.panel_layer and bar.visible and bar.pills.size() == 6)
 
 	# Non-overlapping with top-left corner buttons, top-center StatusStrip, and top-right AiIndicator.
-	check("W12-4 ShipHud uses compact '?' help button and single-row slim StatusStrip",
-		demo.ship_hud.help_button.text == "?" and demo.ship_hud.strip.size.y <= 46.0)
+	check("W12-4/W13-4 ShipHud uses compact '?'/'≡'/'✦' top-left glyph chips (~96 px) and single-row slim StatusStrip",
+		demo.ship_hud.help_button.text == "?"
+		and demo.menu_button.visible and demo.menu_button.text == "≡"
+		and demo.ai_keys_button.visible and demo.ai_keys_button.text == "✦"
+		and demo.ship_hud.corner.size.x <= 120.0
+		and demo.ship_hud.strip.size.y <= 46.0)
 	for vp_sz: Vector2 in [Vector2(1280.0, 720.0), Vector2(1600.0, 900.0)]:
 		demo.ship_hud.size = vp_sz
 		demo.ship_hud._layout()
@@ -244,6 +281,10 @@ func test_ai_indicator_spire_speak() -> void:
 
 func test_movable_windows_and_spire_directive() -> void:
 	var demo: Node = await _new_demo()
+	if demo.escape_controller != null:
+		demo.escape_controller.skip_to_earth_orbit()
+		demo._process(0.016)
+		await process_frame
 	var c: ShipConsoles = demo.consoles
 
 	# 1. SpirePrologueOverlay: zero "Directive: Directive" bug across all 6 stages + movable & minimizable.

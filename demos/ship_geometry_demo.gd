@@ -149,6 +149,7 @@ var journey_auto_tick := true
 var strategy_pace_mult := 1.0 # Wave 5: 1x / 4x strategy sim tick pacing multiplier
 var _strategy_paused := false
 var _journey_accum := 0.
+var _in_live_tick_loop := false
 var solar_tour: RefCounted
 ## Launched from the title screen (main.gd): Esc and the HUD's menu button return
 ## there. Every command-line launch keeps Esc = quit.
@@ -627,9 +628,11 @@ func _process(delta: float) -> void:
 			escape_ready=_escape_startup_frames>2
 	if journey_map!=null and journey_auto_tick and not benchmark.running and (not escape_running or escape_ready):
 		_journey_accum=minf(_journey_accum+delta*pace,(4.*pace)/GalaxyMap.TICK_HZ)
+		_in_live_tick_loop=true
 		while _journey_accum>=1./GalaxyMap.TICK_HZ:
 			_journey_accum-=1./GalaxyMap.TICK_HZ
 			journey_tick()
+		_in_live_tick_loop=false
 	if black_hole!=null and journey_auto_tick and not benchmark.running:
 		_bh_accum=minf(_bh_accum+delta*pace,(4.*pace)/BlackHoleVisit.TICK_HZ)
 		while _bh_accum>=1./BlackHoleVisit.TICK_HZ and black_hole!=null:
@@ -664,7 +667,7 @@ func _process(delta: float) -> void:
 	fade_rect.color.a=.85*director.fade
 	avatar_shadow.global_position=avatar.global_position
 	_animate_captain(delta)
-	if escape_running and escape_ready and journey_auto_tick and not benchmark.running and escape_controller.has_custom_attitude():
+	if escape_controller!=null and escape_controller.is_active() and escape_ready and journey_auto_tick and not benchmark.running:
 		escape_controller.apply_visual_substep(_journey_accum)
 	_sync_observer()
 	if arrival_kerr_backdrop!=null:arrival_kerr_backdrop.advance(delta)
@@ -1476,12 +1479,49 @@ func continue_interlude() -> bool:
 	if solar_tour!=null and solar_tour.interlude is CardInterlude:
 		(solar_tour.interlude as CardInterlude).finish();return true
 	return false
+static func _shallow_sky_world(src:Dictionary)->Dictionary:
+	var out:Dictionary=src.duplicate(false)
+	var clk:Variant=src.get("clock")
+	if clk is Dictionary:out["clock"]=(clk as Dictionary).duplicate(false)
+	var ship_v:Variant=src.get("ship")
+	if ship_v is Dictionary:
+		var ship_c:Dictionary=(ship_v as Dictionary).duplicate(false)
+		var pos_v:Variant=ship_c.get("pos")
+		if pos_v is Dictionary:ship_c["pos"]=(pos_v as Dictionary).duplicate(false)
+		var hd_v:Variant=ship_c.get("heading")
+		if hd_v is Dictionary:ship_c["heading"]=(hd_v as Dictionary).duplicate(false)
+		out["ship"]=ship_c
+	var cons_v:Variant=src.get("consequence")
+	if cons_v is Dictionary:out["consequence"]=(cons_v as Dictionary).duplicate(false)
+	var sys_v:Variant=src.get("system")
+	if sys_v is Dictionary:
+		var sys_c:Dictionary=(sys_v as Dictionary).duplicate(false)
+		var bodies_v:Variant=sys_c.get("bodies")
+		if bodies_v is Array:
+			var bodies_src:Array=bodies_v as Array
+			var bodies_c:Array=[]
+			bodies_c.resize(bodies_src.size())
+			for i in bodies_src.size():
+				var row_v:Variant=bodies_src[i]
+				if row_v is Dictionary:
+					var row_c:Dictionary=(row_v as Dictionary).duplicate(false)
+					var rk_v:Variant=row_c.get("rel_km")
+					if rk_v is Dictionary:row_c["rel_km"]=(rk_v as Dictionary).duplicate(false)
+					var sd_v:Variant=row_c.get("sun_dir")
+					if sd_v is Dictionary:row_c["sun_dir"]=(sd_v as Dictionary).duplicate(false)
+					bodies_c[i]=row_c
+				else:
+					bodies_c[i]=row_v
+			sys_c["bodies"]=bodies_c
+		out["system"]=sys_c
+	return out
 func _apply_journey_world()->void:
 	var escape_active:bool=escape_controller!=null and escape_controller.is_active()
 	var was_committed:=live_journey
 	live_journey=false if escape_active else (journey_map.journey_state()=="committed")
 	if live_journey or was_committed or sky_state=="live" or escape_active:
-		sky_state="live";sky_world=journey_sim.world.duplicate(true)
+		sky_state="live"
+		sky_world=_shallow_sky_world(journey_sim.world) if escape_active else journey_sim.world.duplicate(true)
 		var h:Dictionary=sky_world.ship.heading
 		camera.heading=PackedFloat64Array([h.x,h.y,h.z])
 		if escape_active and escape_controller.has_custom_attitude():
@@ -1491,7 +1531,9 @@ func _apply_journey_world()->void:
 			camera.attitude_basis=tour_attitude.current.duplicate()
 		elif solar_tour==null and black_hole==null:
 			camera.attitude_basis=PackedFloat64Array()
-		sky.apply(sky_world);_sync_observer()
+		var defer_sky:bool=_in_live_tick_loop and escape_active and escape_controller.can_interpolate_flight() and not escape_controller.paused
+		if not defer_sky:
+			sky.apply(sky_world);_sync_observer()
 		if arrival_kerr_backdrop!=null:
 			if escape_active and escape_controller.has_custom_attitude() and arrival_kerr_backdrop.is_active():
 				arrival_kerr_backdrop.set_sky_direction(escape_controller.current_hole_dir_world(), escape_controller.current_spin_axis_world())
@@ -1816,7 +1858,7 @@ func dismiss_arrival() -> void:
 func toggle_tour_pause() -> void:
 	if solar_tour != null: solar_tour.paused = not solar_tour.paused
 	elif escape_controller != null and escape_controller.is_active():
-		escape_controller.paused = not escape_controller.paused
+		escape_controller.toggle_pause()
 	elif journey_map!=null:
 		journey_map.paused=not journey_map.paused
 		note("Time paused [P]. The ship keeps its course; resume to reach the stop before changing destination." if journey_map.paused else "Time resumed [P].")
