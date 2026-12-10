@@ -29,7 +29,7 @@ import pkg/sunholo/celestial/stellar (loggFromMassRadius)
 import ./crew (CrewState, CrewCmd, CrewLine, CrewHold, CrewRefusal, daysPerYear, initCrew, initCrewWithHeat, crewTick, crewIntents, raiseShipEvents, noteLine, withNames)
 import ./crew_names (nameCrew, nameCrewFit, nameOf)
 import ./crew_auto (autoStep, setPreset, resume)
-import ./crew_work_effects (stayAWhile, staySpanDays, workEffectsFromCrew, grHeatMultiplier)
+import ./crew_work_effects (stayAWhile, staySpanDays, workEffectsFromCrew, legCorrectionDays, grHeatMultiplier)
 import ./cruise_digest (Digest, Snap, MediumRef, CrewTick, beginDigest, foldDigest)
 import pkg/sunholo/crew_core/scenario (projectName, purpose as recipePurpose)
 import ./crew_events (Moments, noMoments, shipEvents)
@@ -133,8 +133,8 @@ export type Drawn = { stream: string, n: int, value: int }
 -- A `hold_limit` event (R1-ISM-DUST, protocol 2.7) follows an m_eff_too_small refusal under lism-1:
 -- the highest cruise rapidity the drive can hold on that route and the medium that sets it.
 export type StayEvent = { mode: string, requestedDays: int, days: int, shipDays: int, earthDays: int, haltedByHold: bool, hold: string, completed: [string] }
-export type Event = { kind: string, echo: Option[PlanReq], phase: Option[Crossing], arrived: Option[Residuals], drew: Option[Drawn], ai: Option[AiEvent], archive: Option[string], hold: Option[HoldInfo], crewHold: Option[CrewHold], stay: Option[StayEvent] }
-export pure func event(k: string) -> Event = { kind: k, echo: None, phase: None, arrived: None, drew: None, ai: None, archive: None, hold: None, crewHold: None, stay: None }
+export type Event = { kind: string, echo: Option[PlanReq], phase: Option[Crossing], arrived: Option[Residuals], drew: Option[Drawn], ai: Option[AiEvent], archive: Option[string], hold: Option[HoldInfo], crewHold: Option[CrewHold], stay: Option[StayEvent], correctionDays: Option[int] }
+export pure func event(k: string) -> Event = { kind: k, echo: None, phase: None, arrived: None, drew: None, ai: None, archive: None, hold: None, crewHold: None, stay: None, correctionDays: None }
 export pure func archiveEvent(name: string) -> Event = {event("archive") | archive: Some(name)}
 
 -- standoffAu: the arrival stand-off (M4.1, D-14); 0 plans to the star itself (M2),
@@ -172,7 +172,7 @@ export pure func emptyDust() -> DustState = { last: noDust([]), legExpected: 0.0
 -- cruiseDigest: the crossing review's digest (R2-INTERLUDE I2, sim/cruise_digest.ail; digestAfter).
 -- link: the plans sent home and Earth's hearing of them (R3-EARTH-LINK, sim/earth_link.ail; linkAfter).
 -- elog: the received-frame log (R3-COMMS-V2, sim/earth_log.ail; logAfter): every Earth week that has reached the ship.
-export type World = { tick: int, seed: int, preset: string, dataVersion: string, params: Params, ship: Ship, journey: Journey, lastPlanId: int, ledger: Ledger, rng: Rng, diag: bool, ai: AiState, cq: Cq, gr: GrState, dust: DustState, catStars: [CatStar], crew: Option[CrewState], workFx: bool, cruiseDigest: Option[Digest], link: Link, elog: ELog }
+export type World = { tick: int, seed: int, preset: string, dataVersion: string, params: Params, ship: Ship, journey: Journey, lastPlanId: int, ledger: Ledger, rng: Rng, diag: bool, ai: AiState, cq: Cq, gr: GrState, dust: DustState, catStars: [CatStar], crew: Option[CrewState], workFx: bool, legCorrection: int, correctionOwed: int, cruiseDigest: Option[Digest], link: Link, elog: ELog }
 export type TickInput = { dtau: float, intents: [Intent] }
 export type Ticked = { world: World, refused: [Refusal], events: [Event] }
 -- Journey state machine (design §M2.3; the commit rule is Pillar 1):
@@ -195,13 +195,13 @@ export type Ticked = { world: World, refused: [Refusal], events: [Event] }
 -- ledger's), the grains of >= 1 um swept and the expected visible flashes.
 export type PlanIsm = { segs: [Seg], media: [MediaRow], peak: Medium, holdPhi: float, coastCol: float, grains: float, visible: float }
 export type Plan = { id: int, target: Target, from: Vec3, heading: Vec3, flip: bool, trip: TripPlan, nav: Option[NavPlan], ism: Option[PlanIsm] }
-export type Commitment = { plan: Plan, tau0: float, t0: float, el: float }
+export type Commitment = { plan: Plan, tau0: float, t0: float, el: float, correctionDays: Option[int] }
 export type Journey = Idle | Planned(Plan) | Committed(Commitment) | Arrived(Commitment)
 
 export pure func newWorld(seed: int, diag: bool, p: Params) -> World =
   { tick: 0, seed: seed, preset: "stapledon", dataVersion: "exoplanets-2026.11", params: p, ship: initShip(), journey: Idle, lastPlanId: 0,
     ledger: { mEffKg: p.mEffKg, availableKg: availableKgStart(), boostJ: 0.0, dragJ: 0.0 },
-    rng: zeroRng(), diag: diag, ai: emptyAi(), cq: emptyCq(), gr: grOff(), dust: {emptyDust() | medium: mediumHere(p, position(initShip()))}, catStars: [], crew: None, workFx: false, cruiseDigest: None, link: emptyLink(), elog: emptyLog() }
+    rng: zeroRng(), diag: diag, ai: emptyAi(), cq: emptyCq(), gr: grOff(), dust: {emptyDust() | medium: mediumHere(p, position(initShip()))}, catStars: [], crew: None, workFx: false, legCorrection: 0, correctionOwed: 0, cruiseDigest: None, link: emptyLink(), elog: emptyLog() }
 
 -- ISM density: scenario cm^-3 to the package's m^-3.
 pure func ismPerM3(p: Params) -> float = p.ismNCm3 * 1000000.0
@@ -241,9 +241,8 @@ pure func ledgerAfter(l: Ledger, p: Params, ship: Ship, before: Motion, after: M
   else {l | dragJ: l.dragJ + mirrorDragPower(ismPerM3(p), absf(after.phi), p.bubbleRadiusM) * dtau * julianYearS()}
 
 -- at: the number of the tick being computed (AI request open/expiry ticks).
-type Pending = { ship: Ship, thrust: float, journey: Journey, lastPlanId: int, seed: int, rng: Rng, ai: AiState, gr: GrState, at: int, staying: bool, refused: [Refusal], events: [Event], i: int, catStars: [CatStar] }
+type Pending = { ship: Ship, thrust: float, journey: Journey, lastPlanId: int, seed: int, rng: Rng, ai: AiState, gr: GrState, at: int, staying: bool, crew: Option[CrewState], workFx: bool, refused: [Refusal], events: [Event], i: int, catStars: [CatStar] }
 pure func refuseIntent(a: Pending, why: string) -> Pending = {a | refused: {i: a.i, reason: why} :: a.refused}
-pure func noteEvent(a: Pending, k: string) -> Pending = {a | events: event(k) :: a.events}
 
 -- The commit rule (Pillar 1, AC7, narrowed by D-20 on 2026-10-02): a
 -- committed journey refuses every journey intent and nothing else changes;
@@ -393,6 +392,14 @@ pure func storeChecked(p: Params, a: Pending, t: Target, here: Vec3, h: Vec3, fl
     else {refuseIntent(a, "m_eff_too_small") | events: holdEvent(pis.holdPhi, pis.peak) :: a.events}
   }
 
+-- The quote comes from the current work readout and the plan's proper time.
+export pure func courseCorrectionDays(workFx: bool, crew: Option[CrewState], tauTotal: float) -> Option[int] =
+  if !workFx then None
+  else match crew {
+    None => None,
+    Some(c) => Some(floatToInt(floor(legCorrectionDays((workEffectsFromCrew(c)).course, tauTotal * daysPerYear()))))
+  }
+
 -- Commit: the ship must be at rest (else `moving`) and the id must name the
 -- current plan, made from where the ship is now (else `stale_plan`). It
 -- performs the at-rest turn to the plan heading ("up" is the direction of
@@ -408,7 +415,10 @@ pure func commitIntent(a: Pending, id: int) -> Pending =
       else {
         let t = turn(a.ship, pl.heading).ship;
         let turned = {t | origin: position(t), x0: t.motion.x};
-        noteEvent({a | ship: turned, thrust: 0.0, journey: Committed({ plan: pl, tau0: turned.motion.tau, t0: turned.motion.t, el: 0.0 })}, "committed")
+        let correction = courseCorrectionDays(a.workFx, a.crew, pl.trip.tauTotal);
+        let committed = {plan: pl, tau0: turned.motion.tau, t0: turned.motion.t, el: 0.0, correctionDays: correction};
+        {a | ship: turned, thrust: 0.0, journey: Committed(committed),
+          events: {event("committed") | correctionDays: correction} :: a.events}
       }
     },
     _ => refuseIntent(a, "stale_plan")
@@ -573,13 +583,16 @@ pure func tickBase(w: World, input: TickInput, staying: bool) -> Ticked
   requires { input.dtau >= 0.0 }
   ensures { result.world.tick == w.tick + 1 }
 {
-  let applied = applyIntents(w.diag, w.params, {ship: w.ship, thrust: 0.0, journey: w.journey, lastPlanId: w.lastPlanId, seed: w.seed, rng: w.rng, ai: w.ai, gr: w.gr, at: w.tick + 1, staying: staying, refused: [], events: [], i: 0, catStars: w.catStars}, input.intents);
+  let applied = applyIntents(w.diag, w.params, {ship: w.ship, thrust: 0.0, journey: w.journey, lastPlanId: w.lastPlanId, seed: w.seed, rng: w.rng, ai: w.ai, gr: w.gr, at: w.tick + 1, staying: staying, crew: w.crew, workFx: w.workFx, refused: [], events: [], i: 0, catStars: w.catStars}, input.intents);
   let ex = expire(w.tick + 1, applied.ai);
   let a = {applied | ai: ex.ai, events: aiEvents(ex.events, applied.events)};
   match a.journey {
     Committed(c) => {
       let f = fly(w.params, {ship: a.ship, c: c, ledger: w.ledger, events: a.events, arrived: false}, input.dtau);
-      { world: {w | tick: w.tick + 1, ship: f.ship, journey: if f.arrived then Arrived(f.c) else Committed(f.c), lastPlanId: a.lastPlanId, ledger: f.ledger, rng: a.rng, ai: a.ai,
+      let charge = match c.correctionDays { Some(days) => days, None => 0 };
+      { world: {w | tick: w.tick + 1, ship: f.ship,
+                legCorrection: if f.arrived then 0 else charge,
+                correctionOwed: if f.arrived then charge else w.correctionOwed, journey: if f.arrived then Arrived(f.c) else Committed(f.c), lastPlanId: a.lastPlanId, ledger: f.ledger, rng: a.rng, ai: a.ai,
                 catStars: a.catStars, dust: dustAfter(w, a.ship, f.ship, input.dtau, Some(c.plan), match w.journey { Committed(_) => false, _ => true })},
         refused: reversed(a.refused, []), events: reversed(f.events, []) }
     },
@@ -1049,7 +1062,7 @@ export type Ism = { dragN: float, holdW: float, loadWM2: float, glowWM2: float }
 export type PlanView = { target: Target, distance: float, profile: string, fellBack: bool,
   cruisePhi: float, cruiseBeta: float, cruiseOneMinusBeta: float, cruiseGamma: float,
   boostMinutes: float, shipYears: float, earthYears: float, arriveYear: float, ageOnArrival: float, yearsLeft: float,
-  energy: Energy, ism: Ism, cmbForwardK: float, drive: Option[Drive] }
+  energy: Energy, ism: Ism, cmbForwardK: float, drive: Option[Drive], correctionDays: Option[int] }
 -- A leg with its own drive (D-46 timed legs): its thrust in g, and its final
 -- approach (minutes of proper time, the rapidity and 1 - beta where it begins).
 -- None for every plan flown at the session drive with no approach (bytes unchanged).
@@ -1097,7 +1110,7 @@ export pure func planView(p: Params, pl: Plan, tau: float, t: float) -> PlanView
     -- diag flip-and-burn plans also use their own thrust but keep their 2.x bytes.
     drive: if tp.tauApproach > 0.0 || (match pl.nav { Some(_) => tp.a != p.boostG * standardGravity(), None => false })
       then Some({ boostG: tp.a / standardGravity(), approachMinutes: tp.tauApproach * minutesPerYear(), approachPhi: tp.phiApproach, approachOneMinusBeta: oneMinusBeta(tp.phiApproach) })
-      else None }
+      else None, correctionDays: None }
 }
 
 -- The body planner's part of the current plan (M5.5a; None for a star plan or no plan).

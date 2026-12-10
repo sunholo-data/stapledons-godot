@@ -1,6 +1,6 @@
 {
   "id": "R2-2C-CORRECTION",
-  "status": "planned",
+  "status": "in_progress",
   "notes": "R2-2c carries R2-2b M3 and the approved round-2 quorum fixes. M1 and M2 are built at this base. Generated replay state goldens are excluded from LOC. Controller runs gates outside the sandbox and owns git writes. AC13 and the OQ2 commit-card display are attended.",
   "design_doc": "design_docs/planned/r2/r2-2b-crew-work-live-sim.md",
   "sprint_plan": "design_docs/planned/r2/r2-2c-course-correction-sprint.md",
@@ -157,11 +157,11 @@
         "minutes": 75,
         "loc": 170
       },
-      "status": "planned",
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": "AC9 is the course half. Use a true minor-21 crew game for opt-in and retain the minor-18-to-21 non-opted-in game as a control. D-185 OQ2 C is wire-only.",
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-10T02:56:00Z",
+      "completed": "2026-12-10T03:54:57Z",
+      "notes": "AC9 is the course half. Use a true minor-21 crew game for opt-in and retain the minor-18-to-21 non-opted-in game as a control. D-185 OQ2 C is wire-only. Named stay and codec tests red first, then all requested C1 gates green on pinned rc.5. Legacy plan and commit digest controls matched base. freezeAtZero hit correctionCourseQuote and cp/cmp restored the source before the green rerun. Source and test diff 176 net lines.",
       "controller_evidence": null,
       "evaluation": null,
       "commits": []

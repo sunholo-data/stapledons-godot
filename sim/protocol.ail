@@ -26,7 +26,7 @@ import ./destination_stars (destinationBodies, destinationCatalogueId, destinati
 import ./trappist1 (trappistBodies, hostE1Lux, hostId as trappistHostId)
 import ./core (Ship, AtRest, position, phaseName, World, newWorld, tick, withLog, shipYearsLeft, scenarioError, Ledger, isLism, mediumHere, currentMedium, Plan, PlanIsm, HoldInfo,
   Target, PlanReq, StarInfo, Intent, IPlan, IPlanBody, ICommit, ICancel, IThrust, IHeading, IRecord, IDraw, IEcho, IAiOpen, IAiCancel, IWarp, Refusal, Event, Crossing, Residuals, Params, defaultParams,
-  Drawn, PlanView, Drive, JourneyView, Energy, Ism, journeyView, cruisePhiMin, cruisePhiMax, cruisePhiDefault,
+  Drawn, PlanView, Drive, JourneyView, Planned, Committed, Arrived, Idle, courseCorrectionDays, Energy, Ism, journeyView, cruisePhiMin, cruisePhiMax, cruisePhiDefault,
   CqView, cqView, ismNow, dragEnergyJ, isWarpLevel, withArchive, navOf, departureOf, journeyHeadingOf,
   IGrApproach, IGrHover, IGrOrbit, IGrRing, ICrew, IStay, StayEvent, IEarthWeeks, WeeksReq, withHole, archiveEvent, withCrewForGame, earthOf)
 import ./protocol_earth (encodeEarth, encodeEarthLog, encodeEarthLogTail, encodeEarthWeeks, openKey)
@@ -427,8 +427,8 @@ pure func encodeClock(c: Clock) -> string = obj([f("tau", num(c.tau)), f("t", nu
 pure func encodeShip(s: ShipView) -> string = obj(shipFields(s))
 pure func shipFields(s: ShipView) -> [string] =
   [f("phase", q(s.phase)), f("beta", num(s.beta)), f("one_minus_beta", num(s.oneMinusBeta)), f("gamma", num(s.gamma)), f("heading", vec(s.heading)), f("pos", vec(s.pos)), f("x", num(s.x)), f("flown", num(s.flown))]
-pure func encodePlanView(v: PlanView) -> string = obj(planViewFields(v))
-pure func planViewFields(v: PlanView) -> [string] =
+pure func encodePlanView(v: PlanView) -> string = obj(planViewFields(v, []))
+pure func planViewFields(v: PlanView, extra: [string]) -> [string] =
   [f("target", targetObj(v.target)), f("distance", num(v.distance)), f("profile", q(v.profile)), f("fell_back", bool(v.fellBack)),
     f("cruise_phi", num(v.cruisePhi)), f("cruise_beta", num(v.cruiseBeta)), f("cruise_one_minus_beta", num(v.cruiseOneMinusBeta)), f("cruise_gamma", num(v.cruiseGamma)),
     f("boost_minutes", num(v.boostMinutes)), f("ship_years", num(v.shipYears)), f("earth_years", num(v.earthYears)),
@@ -436,6 +436,7 @@ pure func planViewFields(v: PlanView) -> [string] =
     f("energy", obj([f("boost_j", num(v.energy.boostJ)), f("brake_j", num(v.energy.brakeJ)), f("drag_j", num(v.energy.dragJ)), f("total_j", num(v.energy.totalJ)), f("total_kg", num(v.energy.totalKg))])),
     f("ism", obj([f("drag_n", num(v.ism.dragN)), f("hold_w", num(v.ism.holdW)), f("load_w_m2", num(v.ism.loadWM2)), f("glow_w_m2", num(v.ism.glowWM2))])),
     f("cmb_forward_k", num(v.cmbForwardK))] ++ opt("drive", \d. obj([f("boost_g", num(d.boostG)), f("approach_minutes", num(d.approachMinutes)), f("approach_phi", num(d.approachPhi)), f("approach_one_minus_beta", num(d.approachOneMinusBeta))]), v.drive)
+    ++ extra ++ opt("correction_days", intToStr, v.correctionDays)
 -- 2.4: a body plan's panel is the M2 panel plus target_kind, intercept{t, pos} (when and
 -- where the body is at arrival or at the pass; galaxy years, ly), and pass{t, b_km, beta,
 -- d_at_pass} for a flyby or hold{body, offset_km} for a stop. A star plan's bytes are M2's.
@@ -444,20 +445,26 @@ pure func navFields(n: NavPlan) -> [string] =
   (match n.pass { Some(p) => [f("pass", obj([f("t", num(p.t)), f("b_km", num(p.bKm)), f("beta", num(p.beta)), f("d_at_pass", num(p.dAtPass))]))],
                   None => [f("hold", obj([f("body", q(n.bodyId)), f("offset_km", num(n.standoffKm))]))] })
 pure func encodeJourneyNav(j: JourneyView, nav: Option[NavPlan]) -> string =
-  match nav { None => encodeJourney(j), Some(n) => obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields(v) ++ navFields(n)), j.plan)) }
+  match nav { None => encodeJourney(j), Some(n) => obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields(v, navFields(n))), j.plan)) }
 pure func encodeJourneyDeparture(w: World) -> string = encodeJourneyDepartureM(departureMinor(), w)
 pure func encodeJourneyDepartureM(minor: int, w: World) -> string {
   let j = journeyView(w);
   let extra = (match navOf(w) { Some(n) => navFields(n), None => [] }) ++ opt("departure", vec, departureOf(w)) ++ opt("heading", vec, journeyHeadingOf(w))
     ++ (if minor >= ismMinor() then planIsmFields(w) else []);
-  obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields(v) ++ extra), j.plan))
+  obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields(v, extra)), j.plan))
 }
 pure func encodeJourneyDepartureS(s: Session, w: World) -> string {
   let j = journeyView(w);
   let extra = (match navOf(w) { Some(n) => navFields(n), None => [] }) ++ opt("departure", vec, departureOf(w)) ++ opt("heading", vec, journeyHeadingOf(w))
     ++ (if s.minor >= ismMinor() then planIsmFields(w) else [])
     ++ (if s.minor >= reachMinor() then planReachFields(s, w) else []);
-  obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields(v) ++ extra), j.plan))
+  let correction = if s.minor < workMinor() || !w.workFx then None else match w.journey {
+    Planned(p) => courseCorrectionDays(w.workFx, w.crew, p.trip.tauTotal),
+    Committed(c) => c.correctionDays,
+    Arrived(c) => c.correctionDays,
+    Idle => None
+  };
+  obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields({v | correctionDays: correction}, extra)), j.plan))
 }
 pure func withDepartureCached(s: Session, before: World, after: World, x: Extras) -> (Session, Extras) =
   if s.minor < departureMinor() then (s, x)
@@ -484,7 +491,7 @@ pure func encodeEvent(e: Event) -> string =
     opt("stream", \d. q(d.stream), e.drew) ++ opt("n", \d. intToStr(d.n), e.drew) ++ opt("value", \d. intToStr(d.value), e.drew) ++
     (match e.ai { Some(x) => aiFields(x), None => [] }) ++ opt("event", q, e.archive) ++ opt("hold", crewHoldJson, e.crewHold) ++
     (match e.hold { Some(h) => [f("hold_max_phi", num(h.phi)), f("hold_beta", num(betaOf(h.phi))), f("hold_one_minus_beta", num(oneMinusBeta(h.phi))), f("medium", q(h.medium)), f("n_h_cm3", num(h.nH))], None => [] }) ++
-    (match e.stay { Some(s) => stayFields(s), None => [] }))
+    (match e.stay { Some(s) => stayFields(s), None => [] }) ++ opt("correction_days", intToStr, e.correctionDays))
 pure func encodeJourney(j: JourneyView) -> string = obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", encodePlanView, j.plan))
 pure func encodeRng(r: Rng) -> string =
   obj([f("journey", intToStr(r.journey)), f("crew", intToStr(r.crew)), f("events", intToStr(r.events)), f("galaxy", intToStr(r.galaxy)), f("ai", intToStr(r.ai)), f("news", intToStr(r.news))])
@@ -885,8 +892,9 @@ pure func decodePlanView(j: Json) -> Result[PlanView, string] =
   bind(n(j, "boost_minutes"), \bm. bind(n(j, "ship_years"), \sy. bind(n(j, "earth_years"), \ey.
   bind(n(j, "arrive_year"), \ay. bind(n(j, "age_on_arrival"), \aa. bind(n(j, "years_left"), \yl.
   bind(sub(j, "energy", decodeEnergy), \en. bind(sub(j, "ism", decodeIsm), \ism. bind(n(j, "cmb_forward_k"), \tk. bind(optF(j, "drive", decodeDrive), \dv.
+  bind(optIf(j, "correction_days", \x. nat(x, "correction_days")), \cd.
   Ok({target: tg, distance: dist, profile: prof, fellBack: fb, cruisePhi: phi, cruiseBeta: cb, cruiseOneMinusBeta: comb, cruiseGamma: cg,
-      boostMinutes: bm, shipYears: sy, earthYears: ey, arriveYear: ay, ageOnArrival: aa, yearsLeft: yl, energy: en, ism: ism, cmbForwardK: tk, drive: dv})))))))))))))))))))
+      boostMinutes: bm, shipYears: sy, earthYears: ey, arriveYear: ay, ageOnArrival: aa, yearsLeft: yl, energy: en, ism: ism, cmbForwardK: tk, drive: dv, correctionDays: cd}))))))))))))))))))))
 pure func decodeDrive(j: Json) -> Result[Drive, string] =
   bind(n(j, "boost_g"), \g. bind(n(j, "approach_minutes"), \am. bind(n(j, "approach_phi"), \ap. bind(n(j, "approach_one_minus_beta"), \aomb.
   Ok({boostG: g, approachMinutes: am, approachPhi: ap, approachOneMinusBeta: aomb})))))
@@ -926,7 +934,8 @@ pure func decodeEvent(e: Json) -> Result[Event, string] =
   bind(optIf(e, "from", decodeCrossing), \ph. bind(optIf(e, "residual_x", decodeResiduals), \ar. bind(optIf(e, "stream", decodeDrawn), \dr.
   bind(aiEventOf(k, e), \ae. bind(optIf(e, "event", \x. sOf(x, "event")), \arc.
   bind(if k == "stay" then bind(decodeStayEvent(e), \st. Ok(Some(st))) else Ok(None), \st.
-  Ok({kind: k, echo: echo, phase: ph, arrived: ar, drew: dr, ai: ae, archive: arc, hold: None, crewHold: None, stay: st})))))))))
+  bind(optIf(e, "correction_days", \x. nat(x, "correction_days")), \cd.
+  Ok({kind: k, echo: echo, phase: ph, arrived: ar, drew: dr, ai: ae, archive: arc, hold: None, crewHold: None, stay: st, correctionDays: cd}))))))))))
 pure func sOf(j: Json, k: string) -> Result[string, string] = req(getString(j, k), bad())
 pure func nat(j: Json, k: string) -> Result[int, string] = req(natF(j, k), bad())
 pure func decodeKey(j: Json) -> Result[CacheKey, string] =
@@ -1361,7 +1370,8 @@ pure func finishTick(s: Session, w: World, next: World, intents: [Intent], event
     ship: if s.minor >= 2 then None else changed(encodeShip, shipOf(w.ship), shipOf(next.ship)),
     journey: if s.minor >= departureMinor() then None else changed(encodeJourney, journeyView(w), journeyView(next)),
     ledger: changed(encodeLedger, ledgerOf(w.ledger), ledgerOf(next.ledger)), rng: changed(encodeRng, w.rng, next.rng), params: None,
-    ai: changed(encodeAiView, aiView(w.ai), aiView(next.ai)), events: events, refused: refused, full: false };
+    ai: changed(encodeAiView, aiView(w.ai), aiView(next.ai)), events: if s.minor >= workMinor() then events else map(\e. {e | correctionDays: None}, events),
+    refused: refused, full: false };
   if s.minor >= 2 then {
     match tickExtrasCached(s, w, next) {
       (s1, xw) => {

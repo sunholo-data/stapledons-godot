@@ -1,14 +1,17 @@
 module stapledons/sim/stay_test
 
-import ./core (World, Ticked, Intent, Event, StayEvent, IStay, ICrew, IPlan, ICommit, IThrust, IGrApproach, IWarp, Committed, defaultParams, newWorld, withCrew, tick, journeyView, position)
+import ./core (World, Ticked, Intent, Event, StayEvent, IStay, ICrew, IPlan, ICommit, IThrust, IGrApproach, IWarp, Planned, Committed, Arrived, defaultParams, newWorld, withCrew, tick, journeyView, position)
 import ./crew (daysPerYear, startTaskLine)
-import ./protocol (Served, num)
+import ./protocol (Served, StateMsg, num)
 import ./protocol_crew (crewViewAt)
 import ./protocol_earth (encodeEarthWeeks)
 import pkg/sunholo/relativity/hyper (absf)
 import ./protocol (Session, GInput, newSession, newSessionWithReach, serve, helloFor, decodeInput, encodeInput, decodeState, encodeState)
 import ./protocol_test (feed, helloWant, newGame, pReachFixture, stateOf, tickLine)
 import pkg/sunholo/social_dynamics/model (Completed)
+import ./crew_work_effects (workEffectsFromCrew)
+import std/math (floor, floatToInt, intToFloat)
+import std/crypto (sha256Hex)
 import std/json (Json, decode, encode, get, getNumber)
 import std/list (map, length, filter)
 import std/option (Some, None)
@@ -438,6 +441,138 @@ pure func checkHeatTransfers() -> (bool, string) =
     _ => (false, "missing GR world")
   }
 
+pure func servedTick(s: Session, dtau: float, intents: [Intent]) -> Served =
+  serve(s, encodeInput(GInput({tick: match s.game { Some(w) => w.tick + 1, None => 1 }, dtau: dtau, intents: intents})))
+pure func courseOf(w: World) -> int = match w.crew { Some(c) => (workEffectsFromCrew(c)).course, None => -1 }
+pure func planQuote(reply: string) -> Option[float] =
+  match section(reply, "journey") {
+    Some(j) => match get(j, "plan") { Some(p) => getNumber(p, "correction_days"), None => None },
+    None => None
+  }
+pure func eventKinds(es: [Event]) -> [string] = map(\e. e.kind, es)
+pure func quoteInt(proper: float, rate: float) -> int = floatToInt(floor(rate * proper * daysPerYear()))
+pure func quotedTrip(w: World) -> float = match w.journey { Planned(p) => p.trip.tauTotal, _ => -1.0 }
+pure func committedWire(reply: string, days: int) -> bool =
+  contains(reply, concat(["{\"k\":\"committed\",\"correction_days\":", show(days), "}"]))
+pure func typedQuote(m: StateMsg) -> Option[int] = match m.journey {
+  Some(j) => match j.plan { Some(p) => p.correctionDays, None => None },
+  None => None
+}
+pure func zeroCorrection(w: World) -> bool = w.legCorrection == 0 && w.correctionOwed == 0
+pure func quoteCase(s: Session, w: World, course: int, rate: float) -> bool {
+  let p = servedTick({s | game: Some(w)}, 0.0, [plan()]);
+  let c = servedTick(p.session, 0.0, [ICommit(1)]);
+  match (p.session.game, c.session.game) {
+    (Some(planned), Some(committed)) => {
+      let days = quoteInt(quotedTrip(planned), rate);
+      let wire = stateOf(c.reply);
+      courseOf(w) == course && (course == 80 || days > 0) && planQuote(p.reply) == Some(intToFloat(days))
+        && planQuote(c.reply) == Some(intToFloat(days)) && committedWire(c.reply, days)
+        && length(wire.refused) == 0 && typedQuote(stateOf(p.reply)) == Some(days) && typedQuote(wire) == Some(days)
+        && map(\e. e.correctionDays, wire.events) == [Some(days)]
+        && contains(encodeState(wire), concat(["\"correction_days\":", show(days)]))
+        && zeroCorrection(planned) && committed.legCorrection == days && committed.correctionOwed == 0
+        && (match committed.journey { Committed(x) => x.correctionDays == Some(days), _ => false })
+    },
+    _ => false
+  }
+}
+pure func checkCourseQuote(s: Session) -> bool = match s.game {
+  None => false,
+  Some(w) => {
+    let c0 = heatFixture(w, 750, false);
+    let start = startWork(w, "pilot", "course-pass");
+    let ready = heatFixture(start.world, 0, true);
+    let quoted = servedTick(s, 0.0, [plan()]);
+    let work = startWorkIntents("pilot", "live-course");
+    let working = servedTick(quoted.session, 0.0, work);
+    let updated = servedTick(working.session, 0.0, [stay("until_done")]);
+    let committed = servedTick(quoted.session, years(4.0), [ICommit(1)] ++ work);
+    match (updated.session.game, committed.session.game) {
+      (Some(updatedWorld), Some(after)) => {
+        let baseline = quoteInt(quotedTrip(updatedWorld), 0.01875);
+        quoteCase(s, c0, 0, 0.05) && quoteCase(s, w, 50, 0.01875) && quoteCase(s, ready, 80, 0.0)
+          && refusals(start) == [] && length(stateOf(committed.reply).refused) == 0 && courseOf(updatedWorld) == 80
+          && courseOf(after) == 80 && planQuote(quoted.reply) == Some(intToFloat(baseline))
+          && planQuote(updated.reply) == Some(0.0) && journeyView(updatedWorld).planId == 1
+          && committedWire(committed.reply, baseline) && planQuote(committed.reply) == Some(intToFloat(baseline))
+          && (match after.journey { Committed(c) => c.correctionDays == Some(baseline), _ => false })
+      },
+      _ => false
+    }
+  }
+}
+
+pure func arrivedNormally(a: Ticked, b: Ticked, proper: float) -> bool =
+  match (a.world.journey, b.world.journey) {
+    (Arrived(x), Arrived(y)) => x.el == proper && x.el == y.el && samePosition(a.world, b.world)
+      && clocksPassed(a.world, b.world, 0.0) && eventKinds(a.events) == eventKinds(b.events)
+      && length(filter(\e. e.kind == "arrived", a.events)) == 1
+      && length(filter(\e. e.kind == "correction", a.events)) == 0,
+    _ => false
+  }
+pure func checkCorrectionArrival(s: Session) -> bool = match s.game {
+  None => false,
+  Some(w) => {
+    let origin = heatFixture(w, 750, false);
+    let p = run(origin, 0.0, [plan()]).world;
+    let control = {p | workFx: false};
+    let c = run(p, 0.0, [ICommit(1)]);
+    let l = run(control, 0.0, [ICommit(1)]);
+    let proper = quotedTrip(p);
+    let mid = proper / 2.0;
+    let f = run(c.world, mid, []);
+    let g = run(l.world, mid, []);
+    let a = run(f.world, proper - mid, []);
+    let b = run(g.world, proper - mid, []);
+    let one = servedTick({s | game: Some(origin)}, 1.0, [plan(), ICommit(1)]);
+    let oneOff = servedTick({s | game: Some({origin | workFx: false})}, 1.0, [plan(), ICommit(1)]);
+    let days = quoteInt(proper, 0.05);
+    let next = run(a.world, 0.0, []);
+    zeroCorrection(p) && zeroCorrection(b.world) && c.world.legCorrection == days && c.world.correctionOwed == 0
+      && f.world.legCorrection == days && f.world.correctionOwed == 0
+      && a.world.legCorrection == 0 && a.world.correctionOwed == days
+      && next.world.correctionOwed <= days && length(filter(\e. e.kind == "arrived", next.events)) == 0
+      && samePosition(f.world, g.world) && clocksPassed(f.world, g.world, 0.0) && elapsed(f.world) == mid
+      && arrivedNormally(a, b, proper) && committedWire(one.reply, quoteInt(proper, 0.05))
+      && planQuote(one.reply) == Some(intToFloat(quoteInt(proper, 0.05)))
+      && eventKinds(stateOf(one.reply).events) == eventKinds(stateOf(oneOff.reply).events)
+      && (match (one.session.game, oneOff.session.game) {
+        (Some(x), Some(y)) => x.legCorrection == 0 && x.correctionOwed == days && zeroCorrection(y)
+          && samePosition(x, y) && clocksPassed(x, y, 0.0)
+          && (match x.journey { Arrived(c) => c.el == proper && c.correctionDays == Some(days), _ => false }),
+        _ => false
+      })
+  }
+}
+
+pure func legacySessions() -> [Session] =
+  [(newCrewGame(20, "sol", "orders")).session, (newCrewGame(21, "sol", "")).session, game("sol", "orders")]
+-- Plan and commit replies captured at b975ad48. Startup sections stay out of this check.
+pure func legacyCorrectionDigest(s: Session) -> string {
+  let p = servedTick(s, 0.0, [plan()]);
+  let c = servedTick(p.session, 0.0, [ICommit(1)]);
+  match c.session.game {
+    Some(w) => if zeroCorrection(w) && typedQuote(stateOf(p.reply)) == None && typedQuote(stateOf(c.reply)) == None
+      && !contains(encodeState(stateOf(c.reply)), "\"correction_days\"")
+      && eventKinds(stateOf(c.reply).events) == ["committed"] then sha256Hex(join("\n", [p.reply, c.reply])) else "unexpected legacy fields",
+    None => "missing legacy game"
+  }
+}
+pure func checkCorrectionLegacy(live: Session) -> bool {
+  let p = servedTick(live, 0.0, [plan()]);
+  let c = servedTick(p.session, 0.0, [ICommit(1)]);
+  map(legacyCorrectionDigest, legacySessions()) == [
+    "d7091a4475f54c6e6791c7ee21dc09e4b70766b43d2e94dae77c28ad5002d103",
+    "a57fd2e316a134b172a57989213daa73ec89864c5cb04e6b47af07ed9b593099",
+    "d7091a4475f54c6e6791c7ee21dc09e4b70766b43d2e94dae77c28ad5002d103"
+  ] && planQuote(p.reply) != None
+    && eventKinds(stateOf(c.reply).events) == ["committed"] && contains(c.reply, "\"correction_days\"")
+}
+test "correctionCourseQuote" { checkCourseQuote((newCrewGame(21, "sol", "orders")).session) }
+test "correctionArrival" { checkCorrectionArrival((newCrewGame(21, "sol", "orders")).session) }
+test "correctionLegacy" { checkCorrectionLegacy((newCrewGame(21, "sol", "orders")).session) }
+
 test "stayWeekClocks" { let s = game("sol", "orders"); checkWeekClocks(s, weekReply(s, 0.0)) }
 test "stayOneDayEquivalence" { let s = game("sol", "orders"); checkOneDayEquivalence(s, weekReply(s, 0.0)) }
 test "stayRefusals" { checkRefusals(game("sol", "orders")) }
@@ -454,6 +589,7 @@ export pure func stayVm(_u: int) -> string {
   let week = weekReply(s, 0.0);
   let weeks = weeksReply(s);
   let (workOk, work) = checkWorkSection(newCrewGame(21, "sol", "orders"));
+  let live = (newCrewGame(21, "sol", "orders")).session;
   let (heatOk, heatLog) = checkHeatTransfers();
   let checks = [
     ("stayWire", checkWire()), ("stayLegacy", checkLegacy()), ("stayLegacyUnknownStar", checkLegacyUnknownStar()),
@@ -461,7 +597,9 @@ export pure func stayVm(_u: int) -> string {
     ("stayWeekClocks", checkWeekClocks(s, week)), ("stayOneDayEquivalence", checkOneDayEquivalence(s, week)),
     ("stayRefusals", checkRefusals(s)), ("stayDtauCap", checkDtauCap(s)), ("stayHoldDay3", checkHoldDay3()),
     ("stayBoundedAndIdle", checkBoundedAndIdle(s)), ("stayThirtyDays", checkThirtyDays(s)), ("stayMixed", checkMixed(s, weeks)),
-    ("workSectionDelta", workOk), ("workHeatTransfers", heatOk)
+    ("workSectionDelta", workOk), ("workHeatTransfers", heatOk),
+    ("correctionCourseQuote", checkCourseQuote(live)), ("correctionArrival", checkCorrectionArrival(live)),
+    ("correctionLegacy", checkCorrectionLegacy(live))
   ];
   let failed = map(\row. match row { (name, _) => name }, filter(\row. match row { (_, ok) => !ok }, checks));
   join("\n", [week.reply, weeks.reply, work, heatLog, show(checks),
