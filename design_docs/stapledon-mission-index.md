@@ -12,7 +12,8 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
-| 160 | 2026-12-10 | R2-2c C1+C2 BUILT (PR #532): a badly plotted course costs correction days at the next port, quoted at commit and paid at rest in bounded hold-sto... |
+| 161 | 2026-12-10 | R2-2c C3a BUILT (PR #532, `1ef2922d`): the iteration-160 judge's three surviving correction mutations now each fail a named test; C3b held because ... |
+| 160 | 2026-12-10 | R2-2c C1+C2 BUILT (PR #532): a badly plotted course costs correction days at the next port, quoted at commit and paid at rest in bounded hold-stopp... |
 | 159 | 2026-12-09 | R2-2b M2 BUILT (PR #532): the crew's work readouts come from the live sim at protocol 2.21 (a `work` section in full at new game and on change), an... |
 | 158 | 2026-12-09 | R2-2b M1 BUILT (PR #532): Stay a while runs in the live sim (protocol 2.21). The console's `stay_a_while` intent, previously a `bad_intent` for the... |
 | 157 | 2026-12-09 | Nightly red on `789603dd` (11 targets, 5 new): the two headless AILANG rc.5 migration breaks, `hello-pin` and `ai-adapter`, fixed forward (row 7bp,... |

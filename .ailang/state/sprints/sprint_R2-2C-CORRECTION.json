@@ -273,7 +273,7 @@
       "passes": null,
       "started": null,
       "completed": null,
-      "notes": "Follow c3020afc and dfe162c7: seed the x86_64 digest with the arm64 bytes and verify via native pinned Linux CI. If bytes diverge, record natively and reverify. Controller runs workflow commands and the remaining compatibility gates listed in the plan. AC13 is pending on PR #532.",
+      "notes": "Follow c3020afc and dfe162c7: seed the x86_64 digest with the arm64 bytes and verify via native pinned Linux CI. If bytes diverge, record natively and reverify. Controller runs workflow commands and the remaining compatibility gates listed in the plan. AC13 is pending on PR #532. | C3a BUILT iteration 161 (1ef2922d): the judge's surviving mutations C, E and F from iteration 160 now each turn a named test red (correctionRetryWorldCore, correctionNotWhileMoving, correctionHiddenBelow21; also in stayVm); only sim/stay_test.ail changed; judge Sonnet 90 PASS (eval_R2-2C-CORRECTION_C3a_round_1_sonnet.json). Its surviving mutations G (correction_days map dropped, filter kept; controller-reproduced 29/29), I (retry leaks rng only; equivalent for these intents), J (>= to > at 1e-9) and N (retry leaks cl.events) go into C3b's tests. C3b (bridge resubmission at dtau = 0, make sim-bridge, the course_correction replay) is next, after PR #532 merges main a9f7b70c (Wave-10 #536 took protocol 2.21 for civic) and moves the work section, stays and the correction to 2.22. passes stays null until C3b and AC13.",
       "controller_evidence": null,
       "evaluation": null,
       "commits": []
