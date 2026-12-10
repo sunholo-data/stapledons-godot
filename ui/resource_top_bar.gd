@@ -185,12 +185,24 @@ func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> v
 	])
 	_fit_pill("mass", mass_str)
 
-	# 2. Citizens & Mood from TownCouncilPanel
+	var civic_sec: Dictionary = world.get("civic", {}) if world.get("civic") is Dictionary else {}
+	var civic_town: Dictionary = civic_sec.get("town", {}) if civic_sec.get("town") is Dictionary else {}
+	var civic_contact: Dictionary = civic_sec.get("contact", {}) if civic_sec.get("contact") is Dictionary else {}
+
+	# 2. Citizens & Mood (prefer Protocol 2.21 world["civic"].town when live, fallback to TownCouncilPanel)
 	var pop := town.population_total if town != null else 1000
+	if int(civic_town.get("total_headcount", 0)) > 0:
+		pop = int(civic_town.get("total_headcount", pop))
 	var pop_cap := town.population_cap if town != null else 1500
 	var mood_word := "Calm"
 	var mood_var := "HUDOk"
-	if town != null:
+	if bool(civic_town.get("mutiny_deposed", false)) or bool(civic_town.get("confrontation_hold_pending", false)):
+		mood_word = "Strained"
+		mood_var = "HUDWarn"
+	elif bool(civic_town.get("dissent_warning_active", false)):
+		mood_word = "Restless"
+		mood_var = "HUDWarn"
+	elif town != null:
 		if town.mood_badge != null and not town.mood_badge.text.is_empty():
 			mood_word = town.mood_badge.text.replace("Town Mood:", "").strip_edges()
 			mood_var = town.mood_badge.theme_type_variation
@@ -207,14 +219,18 @@ func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> v
 	# 3. Biodome Reserves (Food & Water %)
 	var garden_pct := int(town.bubble_resources.get("garden", 80)) if town != null else 80
 	var water_pct := int(town.bubble_resources.get("water", 82)) if town != null else 82
+	var beds_note := ""
+	if civic_town.get("commons_beds") is Dictionary:
+		var cb: Dictionary = civic_town["commons_beds"]
+		beds_note = " · Beds %d%% staple / %d%% water" % [int(cb.get("staple_pct", 45)), int(cb.get("water_membrane_pct", 20))]
 	var bio_avg := int(round((garden_pct + water_pct) * 0.5))
 	var bio_str := "%d%%" % bio_avg
 	var bio_lbl := value_labels["biodome"] as Label
 	bio_lbl.text = bio_str
 	bio_lbl.theme_type_variation = "HUDWarn" if bio_avg < 45 else ("HUDOk" if bio_avg >= 75 else "HUDValue")
 	(glyphs["biodome"] as ConsoleIcons.Glyph).set_colors(StapledonTheme.CREAM, StapledonTheme.MINT if bio_avg >= 75 else StapledonTheme.CORAL)
-	_set_breakdown("biodome", "Biodome Reserves [G] — Food & Gardens %d%% · Water Loop %d%% · %d lit beds. Click to govern Commons." % [
-		garden_pct, water_pct, town.total_lit_beds if town != null else 20,
+	_set_breakdown("biodome", "Biodome Reserves [G] — Food & Gardens %d%% · Water Loop %d%% · %d lit beds%s. Click to govern Commons." % [
+		garden_pct, water_pct, town.total_lit_beds if town != null else 20, beds_note,
 	])
 	_fit_pill("biodome", bio_str)
 
@@ -236,7 +252,7 @@ func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> v
 	])
 	_fit_pill("power", pwr_str)
 
-	# 5. Upgrades & Compute Slots (fabricated / total blueprints)
+	# 5. Upgrades & Compute Slots (prefer Protocol 2.21 world["civic"].town.blueprints when live)
 	var fab_count := 0
 	var total_bp := 12
 	var ready_bp := 0
@@ -254,6 +270,19 @@ func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> v
 						slots = maxi(slots, 4)
 				elif bool(bp.get("discovered", false)):
 					ready_bp += 1
+	if civic_town.get("blueprints") is Dictionary:
+		var cbp: Dictionary = civic_town["blueprints"]
+		var c_fab: Array = cbp.get("fabricated", []) if cbp.get("fabricated") is Array else []
+		var c_disc: Array = cbp.get("discovered", []) if cbp.get("discovered") is Array else []
+		fab_count = maxi(fab_count, c_fab.size())
+		if not c_disc.is_empty():
+			ready_bp = maxi(0, c_disc.size() - c_fab.size())
+		if cbp.get("unlocks") is Dictionary:
+			var unl: Dictionary = cbp["unlocks"]
+			if bool(unl.get("compute_slot_4", false)):
+				slots = maxi(slots, 4)
+			elif bool(unl.get("compute_slot_3", false)):
+				slots = maxi(slots, 3)
 	var comp_str := "%d/%d" % [fab_count, total_bp]
 	var comp_lbl := value_labels["compute"] as Label
 	comp_lbl.text = comp_str
@@ -263,8 +292,10 @@ func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> v
 	])
 	_fit_pill("compute", comp_str)
 
-	# 6. Sol Optical Link / Earth Readiness
-	var earth_in_beam := town.earth_in_beam if town != null else true
+	# 6. Sol Optical Link / Earth Readiness (prefer Protocol 2.21 world["civic"].contact when live)
+	var earth_in_beam := bool(civic_contact.get("earth_in_beam", town.earth_in_beam if town != null else true))
+	var has_readiness := civic_contact.has("earth_salvation_readiness")
+	var readiness_pct := int(round(clampf(float(civic_contact.get("earth_salvation_readiness", 0.0)), 0.0, 1.0) * 100.0))
 	var earth_text := "Sol Live"
 	var earth_var := "HUDOk"
 	var earth_detail := "Receiving terrestrial optical R&D stream"
@@ -275,14 +306,14 @@ func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> v
 		var in_beam := bool(ed.get("in_beam", earth_in_beam))
 		earth_in_beam = at_home or in_beam
 		if at_home:
-			earth_text = "Sol 1.00×"
+			earth_text = ("Sol %d%%" % readiness_pct) if has_readiness and readiness_pct > 0 else "Sol 1.00×"
 			earth_var = "HUDOk"
-			earth_detail = "In Earth orbit · real-time optical link"
+			earth_detail = "In Earth orbit · real-time optical link" + (" · Earth readiness %d%%" % readiness_pct if has_readiness else "")
 		elif in_beam:
 			var ny := float(ed.get("newest_light_year", 0.0))
 			earth_text = "Sol +%d y" % int(round(ny))
 			earth_var = "HUDAccent"
-			earth_detail = "Inside Earth's Beam · newest light Earth +%0.1f yr" % ny
+			earth_detail = "Inside Earth's Beam · newest light Earth +%0.1f yr" % ny + (" · Readiness %d%%" % readiness_pct if has_readiness else "")
 		else:
 			earth_text = "Off-Beam"
 			earth_var = "HUDWarn"
@@ -291,6 +322,9 @@ func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> v
 		earth_text = "Off-Beam"
 		earth_var = "HUDWarn"
 		earth_detail = "Outside Earth's optical beam"
+	elif has_readiness:
+		earth_text = "Sol %d%%" % readiness_pct
+		earth_detail = "Sol optical corridor active · Earth readiness %d%%" % readiness_pct
 	var e_lbl := value_labels["earth_link"] as Label
 	e_lbl.text = earth_text
 	e_lbl.theme_type_variation = earth_var

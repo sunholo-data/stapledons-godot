@@ -50,6 +50,7 @@ func _run() -> void:
 	await test_ai_indicator_spire_speak()
 	await test_movable_windows_and_spire_directive()
 	await test_galaxy_map_choice_first_and_movable_subpanels()
+	await test_wave10_cross_slice_integration()
 	print("movable-icons-hud: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
 
@@ -377,5 +378,97 @@ func test_galaxy_map_choice_first_and_movable_subpanels() -> void:
 	check("Engineering & ISM Telemetry drawer collapses cleanly", not map.engineering_drawer.visible)
 
 	c.leave()
+	demo.queue_free()
+	await process_frame
+
+
+func test_wave10_cross_slice_integration() -> void:
+	# 1. Teardown silence: hover_popup_for(node, false) never creates a CanvasLayer.
+	var probe := Button.new()
+	root.add_child(probe)
+	var existing_layer := root.get_node_or_null("ConsoleHoverPopupLayer")
+	if existing_layer != null:
+		existing_layer.queue_free()
+		await process_frame
+	check("ConsoleIcons.hover_popup_for(probe, false) returns null without creating layer",
+		ConsoleIcons.hover_popup_for(probe, false) == null and root.get_node_or_null("ConsoleHoverPopupLayer") == null)
+	probe.queue_free()
+	await process_frame
+
+	# 2. Live Protocol 2.21 sidecar forwarding via ShipConsoles + ResourceTopBar hydration.
+	var demo: Node = await _new_demo()
+	var c: ShipConsoles = demo.consoles
+	c.open_strategy_station("navigation")
+	await process_frame
+	var sim: SimBridge = demo.journey_sim
+	check("Wave-10 integrated ShipGeometryDemo negotiates Protocol 2.21 civic sidecar",
+		sim != null and int(sim.hello_reply.get("proto", {}).get("minor", 0)) >= SimBridge.CIVIC_MINOR
+		and sim.world.get("civic") is Dictionary)
+
+	c.open_strategy_station("town")
+	await process_frame
+	c.town_council.set_curriculum("xenolinguistics_philosophy")
+	c.town_council.set_birth_policy("encourage")
+	c.town_council.fabricate_blueprint("bp_lincos_correlator")
+	var civic_town: Dictionary = sim.world.get("civic", {}).get("town", {})
+	check("TownCouncilPanel curriculum/birth/fabricate forward live to Protocol 2.21 SimBridge",
+		str(civic_town.get("primary_curriculum", "")) == "xenolinguistics_philosophy"
+		and str(civic_town.get("birth_policy", "")) == "encourage"
+		and civic_town.get("blueprints", {}).get("in_progress") is Dictionary)
+
+	c.open_strategy_station("contact")
+	await process_frame
+	c.contact_console.beam_findings_to_sol()
+	var civic_contact: Dictionary = sim.world.get("civic", {}).get("contact", {})
+	check("ContactConsole beam_findings_to_sol forwards civic_beam_earth live to Protocol 2.21 SimBridge",
+		int(civic_contact.get("sol_beams_sent", 0)) >= 1)
+	c.leave()
+
+	# ResourceTopBar hydrates from live world["civic"] preferentially.
+	var civic_world := {
+		"ledger": {"available_kg": 19840.0},
+		"civic": {
+			"town": {
+				"total_headcount": 1234,
+				"dissent_warning_active": false,
+				"blueprints": {"fabricated": ["bp_lincos_correlator", "bp_phased_array_1km2"], "discovered": ["bp_lincos_correlator", "bp_phased_array_1km2", "bp_mir_nuller_10um"]},
+			},
+			"contact": {
+				"earth_in_beam": true,
+				"earth_salvation_readiness": 0.64,
+			},
+		},
+	}
+	c.resource_top_bar.refresh_from_sources(civic_world, null)
+	check("ResourceTopBar hydrates live headcount (1,234), fabricated upgrades (2/12), and Sol readiness (64%) from world['civic']",
+		c.resource_top_bar.value_text("citizens") == "1,234"
+		and c.resource_top_bar.value_text("compute") == "2/12"
+		and c.resource_top_bar.value_text("earth_link") == "Sol 64%")
+
+	# 3. ObservationPanel <-> FinderOverlay bidirectional sync + Gaia DR4 dormant_bh announcement.
+	var obs: Control = demo.journey_map.observation_panel
+	c.connect_observation_panel(obs)
+	check("ShipConsoles.connect_observation_panel attaches FinderOverlay onto ObservationPanel",
+		obs._synced_finder_overlay == demo.journey_map.finder_overlay)
+	obs.set_observatory_instrument("gaia_dr4")
+	obs.open_sky_survey("sweep_1hr")
+	c.announce_observation_discoveries(obs)
+	var bh_logged := false
+	for ev_v in c.voyage_event_deck.get_event_log():
+		if ev_v is Dictionary and str((ev_v as Dictionary).get("template_id", "")) == "disc_dormant_bh":
+			bh_logged = true
+			break
+	check("ShipConsoles announces Gaia DR4 dormant_bh discovery onto VoyageEventDeck", bh_logged)
+
+	# 4. SpireEndgamePanel live mounting on ShipConsoles (sealed guard + unseal + MovableHudWindow).
+	check("SpireEndgamePanel starts sealed before endgame eligibility (D-68)",
+		c.open_spire_endgame(false) and c.spire_endgame_panel != null and c.spire_endgame_panel.visible
+		and c.spire_endgame_panel.sealed_banner.visible and c.spire_endgame_window != null)
+	check("SpireEndgamePanel unseals cleanly on convergence with live chronicle & movable window",
+		c.open_spire_endgame(true) and not c.spire_endgame_panel.sealed_banner.visible
+		and c.spire_endgame_panel.tab_bar.visible)
+	c.spire_endgame_panel.continue_button.pressed.emit()
+	check("SpireEndgamePanel Continue Voyage button hides overlay cleanly", not c.spire_endgame_panel.visible)
+
 	demo.queue_free()
 	await process_frame

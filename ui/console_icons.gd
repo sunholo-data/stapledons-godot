@@ -395,7 +395,7 @@ class ConsoleHoverPopup extends PanelContainer:
 const _POPUP_LAYER_NAME := "ConsoleHoverPopupLayer"
 
 
-static func hover_popup_for(node: Node) -> ConsoleHoverPopup:
+static func hover_popup_for(node: Node, create := true) -> ConsoleHoverPopup:
 	if node == null or not is_instance_valid(node) or not node.is_inside_tree():
 		return null
 	var host: Node = node.get_window()
@@ -405,12 +405,16 @@ static func hover_popup_for(node: Node) -> ConsoleHoverPopup:
 		return null
 	var layer := host.get_node_or_null(_POPUP_LAYER_NAME) as CanvasLayer
 	if layer == null:
+		if not create:
+			return null
 		layer = CanvasLayer.new()
 		layer.name = _POPUP_LAYER_NAME
 		layer.layer = 95
 		host.add_child(layer)
 	var pop := layer.get_node_or_null("ConsoleHoverPopup") as ConsoleHoverPopup
 	if pop == null:
+		if not create:
+			return null
 		pop = ConsoleHoverPopup.new()
 		layer.add_child(pop)
 	return pop
@@ -447,18 +451,18 @@ static func bind_hover(target: Control, title_or_fn: Variant, hotkey := "", desc
 		target.mouse_exited.connect(func() -> void:
 			if not is_instance_valid(target):
 				return
-			var pop := ConsoleIcons.hover_popup_for(target)
+			var pop := ConsoleIcons.hover_popup_for(target, false)
 			if pop != null:
 				pop.hide_for(target))
 		target.hidden.connect(func() -> void:
 			if not is_instance_valid(target):
 				return
-			var pop := ConsoleIcons.hover_popup_for(target)
+			var pop := ConsoleIcons.hover_popup_for(target, false)
 			if pop != null:
 				pop.hide_for(target))
 		target.tree_exiting.connect(func() -> void:
 			if not is_instance_valid(target):
 				return
-			var pop := ConsoleIcons.hover_popup_for(target)
+			var pop := ConsoleIcons.hover_popup_for(target, false)
 			if pop != null:
 				pop.hide_for(target))
