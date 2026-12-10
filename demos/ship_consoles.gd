@@ -1283,6 +1283,21 @@ func _on_ai_indicator_spire_pressed() -> void:
 func _sync_ai_indicator_spire_hook() -> void:
 	if demo == null:
 		return
+	if strategy_mode:
+		var mb: Variant = demo.get("menu_button")
+		if mb is Button:
+			var mbtn := mb as Button
+			if mbtn.text != "Menu":
+				mbtn.text = "Menu"
+				mbtn.tooltip_text = "Return to Main Menu [Esc]"
+				mbtn.add_theme_font_size_override("font_size", 11)
+		var akb: Variant = demo.get("ai_keys_button")
+		if akb is Button:
+			var kbtn := akb as Button
+			if kbtn.text != "AI":
+				kbtn.text = "AI"
+				kbtn.tooltip_text = "AI Keys & Budget Settings"
+				kbtn.add_theme_font_size_override("font_size", 11)
 	var ai_sess: Variant = demo.get("ai_session")
 	if ai_sess == null:
 		return

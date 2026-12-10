@@ -218,7 +218,7 @@ pure func compassView(state: PrologueState) -> PrologueView =
     speaker: "Bridge Watch · Spire Compass",
     title: "Ready at Orbital Stand-Off",
     directive: "Ready at orbital stand-off · Sweep sky in Telescope [T] or plot next crossing in Navigation [M]",
-    directiveShort: "Ready at stand-off · Telescope [T] or Navigation [M]",
+    directiveShort: "Ready at orbital stand-off",
     body: "The ship holds station in flat space. Sweep the sky beyond orbit in Telescope [T] for fresh leads, or plot your next relativistic crossing in Navigation [M].",
     situationNote: "At rest · Telescope [T] · Navigation [M]",
     targetStation: "telescope",

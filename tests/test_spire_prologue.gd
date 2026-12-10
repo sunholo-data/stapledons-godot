@@ -263,10 +263,24 @@ func test_overlay_standalone_and_voice_cleanliness() -> void:
 		and ov.directive_label.text.contains("Slingshot"))
 	check("Stage 1 copy is 100%% D-67/D-68 in-world clean",
 		SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
-	check("Top Directive Compass bar has exactly 1 minimize button and Emergence Card has exactly 1 minimize button",
+	check("Top Directive Compass bar has exactly 1 minimize button, hides Briefing toggle while card is visible, and uses slim 368 px card",
 		_count_minimize_buttons(ov.compass_panel) == 1
 		and _count_minimize_buttons(ov.card_panel) == 1
-		and ov.compass_panel.find_child("CompassCollapseButton", true, false) == null)
+		and ov.compass_panel.find_child("CompassCollapseButton", true, false) == null
+		and SpirePrologueOverlay.CARD_WIDTH == 368.0
+		and not ov.briefing_toggle_button.visible)
+
+	# Minimizing card shows "Briefing" toggle button; restoring hides it again.
+	ov.card_minimized = true
+	ov._refresh_view()
+	ov._refresh_visibility()
+	check("Minimizing Stage 1 card reveals 'Briefing' toggle button in compass bar",
+		not ov.card_panel.visible and ov.briefing_toggle_button.visible and ov.briefing_toggle_button.text == "Briefing")
+	ov.card_minimized = false
+	ov._refresh_view()
+	ov._refresh_visibility()
+	check("Restoring Stage 1 card hides redundant Briefing toggle button",
+		ov.card_panel.visible and not ov.briefing_toggle_button.visible)
 
 	# Unclipped Directive Pill width across 1280x720 and 1440x900 viewports.
 	for vp: Vector2 in [Vector2(1280, 720), Vector2(1440, 900)]:
@@ -555,8 +569,9 @@ func test_quiet_stretch_backstory_and_auto_hold() -> void:
 	for r_var in ev1.get("reactions", []):
 		if r_var is Dictionary:
 			ev1_text += "\n" + str((r_var as Dictionary).get("line", ""))
-	check("Quiet Stretch 1 (relativistic_return) dispatches Four Missing Years event (D-67/D-68 clean, 3 guild reactions) and pauses flight",
+	check("Quiet Stretch 1 (relativistic_return) dispatches Four Missing Years event (D-67/D-68 clean, 3 guild reactions), hides left card (one-card-at-a-time), and pauses flight",
 		deck.visible and deck.is_card_open()
+		and not ov.card_panel.visible
 		and str(ev1.get("title", "")) == "Four Missing Years & The Thousand Within"
 		and str(ev1.get("badge_kind", "")) == "commons"
 		and str(ev1.get("category", "")) == "civic"
@@ -576,12 +591,12 @@ func test_quiet_stretch_backstory_and_auto_hold() -> void:
 		and ec.paused
 		and ov.current_stage_id() == SpirePrologueOverlay.STAGE_1)
 
-	# Closing Town resumes flight automatically so the player never misses Saturn!
+	# Closing Town resumes flight automatically and restores Stage 1 briefing card cleanly!
 	c.leave()
 	demo._process(0.05)
 	await process_frame
-	check("Closing Commons Town automatically unpauses escape_controller to resume live flight",
-		c.focused == "" and not ec.paused)
+	check("Closing Commons Town unpauses escape_controller and restores Stage 1 briefing card",
+		c.focused == "" and not ec.paused and ov.card_panel.visible)
 
 	# (b) Spectacle 2a: "solar_flyby" at "saturn" tucks card_panel so the 3D Bridge window is completely unobstructed!
 	ec.escape_phase = "solar_flyby"
@@ -591,17 +606,18 @@ func test_quiet_stretch_backstory_and_auto_hold() -> void:
 	check("Saturn ring flyby auto-tucks Emergence Card while keeping slim top directive bar visible and flight unpaused",
 		not ov.card_panel.visible
 		and ov.compass_panel.visible
+		and ov.briefing_toggle_button.visible and ov.briefing_toggle_button.text == "Briefing"
 		and ov.directive_label.text == "Directive 1/5 · Saturn Ring Flyby · Non-Stop Pass Toward Inner Sol"
 		and not deck.is_card_open()
 		and not ec.paused)
 
-	# Quiet outer-system stretch (Saturn -> Jupiter): restores card & fires Spire Biodome/Mass note!
+	# Quiet outer-system stretch (Saturn -> Jupiter): fires Spire Biodome/Mass note (hiding left card under one-card-at-a-time)!
 	ec.mock_leg = "quiet_outer"
 	demo._process(0.05)
 	await process_frame
 	var ev_mid: Dictionary = deck.get_active_event()
-	check("Quiet stretch between Saturn & Jupiter restores card, fires Spire Biodome/Mass note (D-67/D-68 clean), and pauses flight",
-		ov.card_panel.visible
+	check("Quiet stretch between Saturn & Jupiter fires Spire Biodome/Mass note (D-67/D-68 clean), keeps one-card-at-a-time, and pauses flight",
+		not ov.card_panel.visible
 		and deck.is_card_open()
 		and str(ev_mid.get("title", "")) == "The Sealed Biodome · Mass & Time Margins"
 		and str(ev_mid.get("badge_kind", "")) == "spire"
@@ -610,8 +626,8 @@ func test_quiet_stretch_backstory_and_auto_hold() -> void:
 	deck.select_choice("continue_toward_jupiter")
 	demo._process(0.05)
 	await process_frame
-	check("Dismissing Spire Biodome/Mass note unpauses flight cleanly toward Jupiter",
-		not deck.is_card_open() and not ec.paused)
+	check("Dismissing Spire Biodome/Mass note unpauses flight and restores briefing card during quiet outer stretch",
+		not deck.is_card_open() and not ec.paused and ov.card_panel.visible)
 
 	# Spectacle 2b & 2c: Jupiter and Mars passes also auto-tuck the left card cleanly!
 	ec.mock_leg = "jupiter"
@@ -625,7 +641,7 @@ func test_quiet_stretch_backstory_and_auto_hold() -> void:
 	check("Mars flyby auto-tucks Emergence Card with Mars directive",
 		not ov.card_panel.visible and ov.directive_label.text.contains("Mars Flyby") and not ec.paused)
 
-	# (c) Quiet Stretch 2: clearing Mars into inner-system glide ("earth") restores card & fires Event #2!
+	# (c) Quiet Stretch 2: clearing Mars into inner-system glide ("earth") fires Event #2 (hiding left card under one-card-at-a-time)!
 	ec.mock_leg = "earth"
 	demo._process(0.05)
 	await process_frame
@@ -638,8 +654,8 @@ func test_quiet_stretch_backstory_and_auto_hold() -> void:
 	for r_var in ev2.get("reactions", []):
 		if r_var is Dictionary:
 			ev2_text += "\n" + str((r_var as Dictionary).get("line", ""))
-	check("Quiet Stretch 2 (inner Sol glide toward Earth) restores briefing card, fires Sol Carrier Locked event (D-67/D-68 clean), and pauses flight",
-		ov.card_panel.visible
+	check("Quiet Stretch 2 (inner Sol glide toward Earth) fires Sol Carrier Locked event (D-67/D-68 clean), keeps one-card-at-a-time, and pauses flight",
+		not ov.card_panel.visible
 		and deck.visible and deck.is_card_open()
 		and str(ev2.get("title", "")) == "Sol Carrier Locked · The Dark Intruder Astern"
 		and str(ev2.get("badge_kind", "")) == "discovery"
@@ -649,12 +665,12 @@ func test_quiet_stretch_backstory_and_auto_hold() -> void:
 		and SpirePrologueOverlay.is_in_world_clean(ev2_text)
 		and ec.paused)
 
-	# Dismissing Event #2 resumes braking into Earth orbit cleanly.
+	# Dismissing Event #2 resumes braking into Earth orbit and restores the briefing card cleanly.
 	deck.select_choice("continue_braking_earth")
 	demo._process(0.05)
 	await process_frame
-	check("Dismissing Sol Carrier Locked unpauses escape_controller to complete Earth braking",
-		not deck.is_card_open() and not ec.paused)
+	check("Dismissing Sol Carrier Locked unpauses escape_controller and restores briefing card for final braking",
+		not deck.is_card_open() and not ec.paused and ov.card_panel.visible)
 
 	demo.queue_free()
 	await process_frame
@@ -721,10 +737,10 @@ func test_ship_consoles_six_stage_walkthrough() -> void:
 	# 2. Direct bridge readiness launch starts straight in Stage 6 compact compass (no card).
 	var direct_demo: Node = await new_demo({"from_menu": true, "opening_mode": "direct"})
 	var d_ov: SpirePrologueOverlay = direct_demo.consoles.spire_prologue
-	check("Direct bridge readiness starts in Stage 6 compass with emergence card hidden",
+	check("Direct bridge readiness starts in Stage 6 collapsed idle chip with emergence card hidden",
 		d_ov.enabled and d_ov.visible
 		and d_ov.current_stage_id() == SpirePrologueOverlay.STAGE_6
-		and d_ov.compass_panel.visible and not d_ov.card_panel.visible)
+		and d_ov.compass_panel.visible and d_ov.compass_collapsed and not d_ov.card_panel.visible)
 	direct_demo.queue_free()
 	await process_frame
 
@@ -838,9 +854,10 @@ func test_ship_consoles_six_stage_walkthrough() -> void:
 	ov.compass_action_button.pressed.emit()
 	demo._process(0.05)
 	check("Compass 1-click opens Town [G] Fabrication Bay", c.focused == "town" and c.town_council.visible)
-	check("Fabricating blueprint clears schematic alert and sets Compass to Ready at orbital stand-off",
+	check("Fabricating blueprint clears schematic alert, sets Compass to Ready at orbital stand-off, and collapses idle chip",
 		c.town_council.fabricate_blueprint("bp_phased_array_1km2")
 		and not ov.has_unfabricated_blueprint
+		and ov.compass_collapsed
 		and ov.directive_label.text.contains("Ready at orbital stand-off"))
 
 	# Skip intro test from a fresh emergence ship.

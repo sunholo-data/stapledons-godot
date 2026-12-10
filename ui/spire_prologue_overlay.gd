@@ -28,7 +28,7 @@ const FORBIDDEN_RE_PATTERN := "(?i)\\b(tutorial|game|games|gameplay|player|simul
 
 const TOP_GAP := 6.0
 const CARD_LEFT := 18.0
-const CARD_WIDTH := 456.0
+const CARD_WIDTH := 368.0
 const COMPASS_MAX_W := 1040.0
 const DIRECTIVE_MIN_W := 340.0
 
@@ -174,7 +174,7 @@ func _build_card() -> void:
 
 	presence_view = ArchivePresenceView.new()
 	presence_view.name = "EmergencePresenceView"
-	presence_view.custom_minimum_size = Vector2(72, 72)
+	presence_view.custom_minimum_size = Vector2(56, 56)
 	presence_view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(presence_view)
 
@@ -183,20 +183,20 @@ func _build_card() -> void:
 	titles.add_theme_constant_override("separation", 2)
 	header.add_child(titles)
 
-	card_eyebrow = _label("SPIRE RESONANCE · STEP 1 OF 5", 11, "HUDCaption")
+	card_eyebrow = _label("SPIRE RESONANCE · STEP 1 OF 5", 10, "HUDCaption")
 	card_eyebrow.name = "EmergenceEyebrow"
 	titles.add_child(card_eyebrow)
 
-	card_title = _label("Ergosphere Orbit · Slingshot to Sol", 18, "HUDCardTitle", true)
+	card_title = _label("Ergosphere Orbit · Slingshot to Sol", 16, "HUDCardTitle", true)
 	card_title.name = "EmergenceTitle"
 	titles.add_child(card_title)
 
-	card_speaker = _label("The Archive · Spire Core", 12, "HUDAccent", true)
+	card_speaker = _label("The Archive · Spire Core", 11, "HUDAccent", true)
 	card_speaker.name = "EmergenceSpeaker"
 	titles.add_child(card_speaker)
 
 	# Live escape & Solar System flyby status ribbon (shown during active escape_controller flight)
-	flight_status_label = _label("", 12, "HUDCardTitle", true)
+	flight_status_label = _label("", 11, "HUDCardTitle", true)
 	flight_status_label.name = "EmergenceFlightStatus"
 	flight_status_label.visible = false
 	vbox.add_child(flight_status_label)
@@ -207,19 +207,19 @@ func _build_card() -> void:
 	vbox.add_child(quote_panel)
 
 	var qbox := VBoxContainer.new()
-	qbox.add_theme_constant_override("separation", 3)
+	qbox.add_theme_constant_override("separation", 2)
 	quote_panel.add_child(qbox)
 
-	quote_speaker = _label("", 11, "HUDCaption", true)
+	quote_speaker = _label("", 10, "HUDCaption", true)
 	quote_speaker.name = "EmergenceQuoteSpeaker"
 	qbox.add_child(quote_speaker)
 
-	quote_body = _label("", 13, "HUDAccent", true)
+	quote_body = _label("", 12, "HUDAccent", true)
 	quote_body.name = "EmergenceQuoteBody"
 	qbox.add_child(quote_body)
 
 	# Atmospheric in-world narrative & situation ribbon
-	card_body = _label("", 13, "HUDLabel", true)
+	card_body = _label("", 12, "HUDLabel", true)
 	card_body.name = "EmergenceNarrative"
 	vbox.add_child(card_body)
 
@@ -286,8 +286,18 @@ func _build_card() -> void:
 	actions.add_child(card_skip_button)
 
 	card_window = MovableHudWindow.attach(card_panel, "Spire Briefing", header, {
-		"on_minimized_changed": func(_m: bool) -> void: _refresh_view(),
+		"on_minimized_changed": func(_m: bool) -> void:
+			_refresh_view()
+			_refresh_visibility(),
 	})
+
+
+func _is_stage6_idle_at_rest() -> bool:
+	return stage == STAGE_6 and not in_transit and not just_arrived and not has_unfabricated_blueprint
+
+
+func _sync_default_compass_collapse() -> void:
+	compass_collapsed = _is_stage6_idle_at_rest()
 
 
 ## Activate or deactivate the overlay. When direct_bridge is true, starts directly at Stage 6
@@ -305,6 +315,7 @@ func set_enabled(on: bool, direct_bridge := false) -> void:
 		survey_run = false
 		crossings_completed = 0
 		card_minimized = direct_bridge
+		_sync_default_compass_collapse()
 	_refresh_view()
 	_refresh_visibility()
 
@@ -667,10 +678,12 @@ func record_event(event_tag: String) -> String:
 			_escape_was_active = false
 			_last_escape_sig = ""
 		card_minimized = (stage == STAGE_6)
+		_sync_default_compass_collapse()
 		_refresh_view()
 		_refresh_visibility()
 		stage_changed.emit(stage, current_stage_number())
 	elif in_transit != prev_transit or just_arrived != prev_arrived or has_unfabricated_blueprint != prev_bp:
+		_sync_default_compass_collapse()
 		_refresh_view()
 		_refresh_visibility()
 	return stage
@@ -692,6 +705,7 @@ func apply_prologue_view_json(json_text: String) -> bool:
 	has_unfabricated_blueprint = bool(d.get("has_unfabricated_blueprint", false))
 	crossings_completed = int(d.get("crossings_completed", 0))
 	_canonical_override = d.duplicate(true)
+	_sync_default_compass_collapse()
 	_refresh_view()
 	_refresh_visibility()
 	return true
@@ -901,7 +915,7 @@ func _compass_stage_view() -> Dictionary:
 		"speaker": "Bridge Watch · Spire Compass",
 		"title": "Ready at Orbital Stand-Off",
 		"directive": "Ready at orbital stand-off · Sweep sky in Telescope [T] or plot next crossing in Navigation [M]",
-		"directive_short": "Ready at stand-off · Telescope [T] or Navigation [M]",
+		"directive_short": "Ready at orbital stand-off",
 		"body": "The ship holds station in flat space. Sweep the sky beyond orbit in Telescope [T] for fresh leads, or plot your next relativistic crossing in Navigation [M].",
 		"situation_note": "At rest · Telescope [T] · Navigation [M]",
 		"target_station": "telescope",
@@ -937,7 +951,8 @@ func _refresh_view() -> void:
 	if compass_collapsed:
 		directive_label.text = str(escape_view.get("directive_short", v.get("directive_short", v.get("directive", ""))))
 		compass_action_button.visible = false
-		briefing_toggle_button.visible = intro_active
+		briefing_toggle_button.visible = intro_active and not card_panel.visible
+		briefing_toggle_button.text = "Briefing"
 		compass_skip_button.visible = false
 	else:
 		var dir_text := str(escape_view.get("directive", v.get("directive", ""))).strip_edges()
@@ -949,8 +964,8 @@ func _refresh_view() -> void:
 			directive_label.text = "Directive · " + dir_text
 		compass_action_button.text = str(v.get("target_action_label", "Open →"))
 		compass_action_button.visible = not str(v.get("target_station", "")).is_empty()
-		briefing_toggle_button.visible = intro_active
-		briefing_toggle_button.text = "Show card" if (card_minimized or _is_saturn_spectacle_pass() or (card_window != null and card_window.is_minimized)) else "Hide card"
+		briefing_toggle_button.text = "Briefing"
+		briefing_toggle_button.visible = intro_active and (card_minimized or _is_flyby_spectacle_pass() or _is_event_card_open() or _is_station_or_window_open() or (card_window != null and card_window.is_minimized))
 		compass_skip_button.visible = bool(v.get("can_skip", false))
 
 	if presence_view != null:
@@ -1040,6 +1055,15 @@ func _is_station_or_window_open() -> bool:
 	return false
 
 
+func _is_event_card_open() -> bool:
+	if consoles == null:
+		return false
+	var deck: Variant = consoles.get("voyage_event_deck")
+	if deck is Object and (deck as Object).has_method("is_card_open"):
+		return bool((deck as Object).call("is_card_open"))
+	return false
+
+
 func _refresh_visibility() -> void:
 	visible = should_show()
 	if not visible:
@@ -1050,10 +1074,13 @@ func _refresh_visibility() -> void:
 		return
 	compass_panel.visible = compass_window == null or not compass_window.is_minimized
 	var intro_active := is_intro_active()
-	var want_card := intro_active and not card_minimized and not _is_station_or_window_open() and not _is_saturn_spectacle_pass()
+	var want_card := intro_active and not card_minimized and not _is_station_or_window_open() and not _is_flyby_spectacle_pass() and not _is_event_card_open()
 	if not want_card and card_window != null:
 		card_window.sync_host_closed()
 	card_panel.visible = want_card and (card_window == null or not card_window.is_minimized)
+	briefing_toggle_button.visible = intro_active and not card_panel.visible
+	if briefing_toggle_button.visible:
+		briefing_toggle_button.text = "Briefing"
 
 
 func _measure_directive_text_width() -> float:
@@ -1086,7 +1113,7 @@ func layout_for(view: Vector2, strip_bottom := 56.0) -> void:
 	chrome_w += float(vis_children) * 8.0
 	var avail_dir_w := maxf(180.0, max_w - chrome_w)
 	var text_w := _measure_directive_text_width()
-	var dir_min_floor := 220.0 if compass_collapsed else minf(DIRECTIVE_MIN_W, avail_dir_w)
+	var dir_min_floor := 160.0 if compass_collapsed else minf(DIRECTIVE_MIN_W, avail_dir_w)
 	var want_dir_w := clampf(maxf(dir_min_floor, text_w), 160.0, avail_dir_w)
 	directive_label.custom_minimum_size = Vector2(want_dir_w, 0.0)
 
