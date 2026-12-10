@@ -13,7 +13,7 @@ extends Node3D
 ##     sky is active) and deep-space separation guard (`system_view.visible = false` when
 ##     `r_rs < 500.0`) so Earth or Sol planets never appear beside a black hole.
 ##   - Restores `SkyBackground.SHADER`, standard uniforms, `starfield`, and `system_view`
-##     cleanly on `deactivate()` / `clear()` or once `r_rs > 160.0` during escape handoff.
+##     cleanly on `deactivate()` / `clear()` or once `r_rs > 180.0` during escape handoff.
 
 const N_BOUNDARY_SAMPLES := 96
 const MAX_RENDER_SPIN := 0.998
@@ -23,11 +23,12 @@ const KERR_TABLE_N_COLS := 48
 const KERR_TABLE_STEP := 0.02
 const MIN_TABLE_R_RS := 2.2
 const MAX_TABLE_R_RS := 120.0
-const HANDOFF_R_RS := 160.0
+const HANDOFF_R_RS := 180.0
 const SYSTEM_HIDE_R_RS := 500.0
-## Compact 4-rung escape table ladder (5 -> 12 -> 40 -> 120 r_s) so smooth radial climbs
-## reuse cached GPU lens tables while ZAMO boost & direction update continuously every frame.
-const ESCAPE_TABLE_RUNGS := [5.0, 12.0, 40.0, 120.0]
+## 8-rung escape table ladder (2.45 -> 120 r_s) covering close periapsis through far escape.
+## Nearest cached rung supplies 24x48 lens_tex & (a_bend, a_twist) while _live_boundary_tex
+## and metric uniforms update continuously at exact r_rs every frame with zero discrete stepping.
+const ESCAPE_TABLE_RUNGS := [2.45, 3.0, 4.2, 6.5, 11.0, 22.0, 55.0, 120.0]
 ## Default Bridge bow window anchor in glTF ship axes: ~14 deg starboard, +9 deg above
 ## deck horizon so the asymmetric Kerr shadow sits squarely above the bow rail.
 const DEFAULT_BOW_DIR := Vector3(0.240118, 0.160079, -0.957472)
@@ -80,6 +81,12 @@ var _saved_starfield_visible := true
 var _saved_system_view_visible := true
 var _saved_resolved_bodies_supported := true
 var _last_bundle_key := ""
+var _live_boundary_img: Image = null
+var _live_boundary_tex: ImageTexture = null
+var _use_continuous_boundary := false
+var _live_boundary_r_rs := -1.0
+var _live_boundary_spin := -1.0
+var _live_boundary_bundle_key := ""
 
 static var _kerr_shader: Shader = null
 static var _bundle_cache := {}
@@ -240,8 +247,8 @@ func set_v_zamo(v: PackedFloat64Array) -> void:
 		_apply_kerr_to_sky()
 
 
-## Update radius & outward ZAMO escape velocity smoothly during Act I escape climb.
-## Automatically hands off to flat SR sky once r_rs exceeds HANDOFF_R_RS (160 r_s).
+## Update radius & outward/prograde ZAMO velocity smoothly during Act I orbit & slingshot.
+## Automatically hands off to flat SR sky once r_rs exceeds HANDOFF_R_RS (180 r_s).
 func set_escape_state(r_rs_val: float, v_zamo_val: PackedFloat64Array = PackedFloat64Array([0.0, 0.0, 0.0]), quantize_table: bool = true) -> void:
 	r_rs = maxf(r_rs_val, 2.05)
 	if v_zamo_val.size() == 3:
@@ -293,7 +300,7 @@ func is_shader_swapped() -> bool:
 	return _shader_swapped
 
 
-## Smoothly recede the Kerr black hole outward past HANDOFF_R_RS (160 r_s) and restore flat SR sky.
+## Smoothly recede the Kerr black hole outward past HANDOFF_R_RS (180 r_s) and restore flat SR sky.
 func dismiss_receding(duration_s: float = 1.8) -> void:
 	if not active and not visible:
 		return
@@ -347,6 +354,7 @@ func apply_sky_guards() -> void:
 
 
 func _ensure_table_and_uniforms(quantize_table: bool) -> void:
+	_use_continuous_boundary = quantize_table
 	var target_r := quantize_escape_radius(r_rs) if quantize_table else clampf(r_rs, MIN_TABLE_R_RS, MAX_TABLE_R_RS)
 	var create_tex := _interior_sky != null and _interior_sky.has_background
 	var key := "%s|tex=%d" % [KerrTableLoader.preset_key(target_r, spin, KERR_TABLE_N_CHI, KERR_TABLE_N_COLS), 1 if create_tex else 0]
@@ -366,6 +374,84 @@ func _ensure_table_and_uniforms(quantize_table: bool) -> void:
 	_rebuild_uniforms_only()
 
 
+func _update_continuous_boundary_and_metric() -> void:
+	if current_bundle.is_empty() or current_uniforms.is_empty():
+		return
+	var r_exact := clampf(r_rs, 2.05, HANDOFF_R_RS)
+	var u_exact := 2.0 * r_exact
+	var n_chi: int = int(current_bundle.get("n_chi", KERR_TABLE_N_CHI))
+	var half := n_chi / 2
+	var needs_rebuild := _live_boundary_img == null \
+		or _live_boundary_img.get_width() != n_chi \
+		or _live_boundary_r_rs != r_exact \
+		or _live_boundary_spin != spin \
+		or _live_boundary_bundle_key != _last_bundle_key
+	if needs_rebuild:
+		var src_boundary: PackedFloat32Array = current_table.get("boundary_f32", PackedFloat32Array())
+		var src_img: Image = current_bundle.get("boundary_image", null)
+		var buf := PackedFloat32Array()
+		buf.resize(n_chi * 4)
+		var psi_pro := 0.0
+		var psi_ret := 0.0
+		for k in (half + 1):
+			var chi := TAU * float(k) / float(n_chi)
+			var psi_b := Kerr.boundary_angle(u_exact, spin, chi)
+			var hi := Kerr.round_f32(psi_b)
+			var lo := float(psi_b - hi)
+			if k == 0:
+				psi_ret = psi_b
+			elif k == half:
+				psi_pro = psi_b
+			var ab := 0.0
+			var at := 0.0
+			if src_boundary.size() >= (k + 1) * 4:
+				ab = float(src_boundary[k * 4 + 2])
+				at = float(src_boundary[k * 4 + 3])
+			elif src_img != null:
+				var px := src_img.get_pixel(k, 0)
+				ab = px.b
+				at = px.a
+			buf[k * 4 + 0] = hi
+			buf[k * 4 + 1] = lo
+			buf[k * 4 + 2] = ab
+			buf[k * 4 + 3] = at
+			if k > 0 and k < half:
+				var mk := n_chi - k
+				var mab := ab
+				var mat_v := at
+				if src_boundary.size() >= (mk + 1) * 4:
+					mab = float(src_boundary[mk * 4 + 2])
+					mat_v = float(src_boundary[mk * 4 + 3])
+				elif src_img != null:
+					var mpx := src_img.get_pixel(mk, 0)
+					mab = mpx.b
+					mat_v = mpx.a
+				buf[mk * 4 + 0] = hi
+				buf[mk * 4 + 1] = lo
+				buf[mk * 4 + 2] = mab
+				buf[mk * 4 + 3] = mat_v
+		if _live_boundary_img == null or _live_boundary_img.get_width() != n_chi:
+			_live_boundary_img = Image.create_from_data(n_chi, 1, false, Image.FORMAT_RGBAF, buf.to_byte_array())
+		else:
+			_live_boundary_img.set_data(n_chi, 1, false, Image.FORMAT_RGBAF, buf.to_byte_array())
+		if _live_boundary_tex == null or _live_boundary_tex.get_width() != n_chi:
+			_live_boundary_tex = ImageTexture.create_from_image(_live_boundary_img)
+		else:
+			_live_boundary_tex.update(_live_boundary_img)
+		prograde_psi_rad = psi_pro
+		retrograde_psi_rad = psi_ret
+		_live_boundary_r_rs = r_exact
+		_live_boundary_spin = spin
+		_live_boundary_bundle_key = _last_bundle_key
+
+	var frame := Kerr.metric_frame(u_exact, spin)
+	current_uniforms["kerr_boundary_tex"] = _live_boundary_tex
+	current_uniforms["kerr_u"] = u_exact
+	current_uniforms["kerr_lapse"] = float(frame["lapse"])
+	current_uniforms["kerr_omega"] = float(frame["omega"])
+	current_uniforms["kerr_h"] = float(frame["h"])
+
+
 func _rebuild_uniforms_only() -> void:
 	if current_bundle.is_empty():
 		return
@@ -381,7 +467,7 @@ func _rebuild_uniforms_only() -> void:
 			exp_val = float(saved_exp) if saved_exp != null else 1.0
 		var saved_px: Variant = _saved_bg_params.get("screen_px_rad", _interior_sky.exposure.pixel_rad)
 		px_rad = float(saved_px) if saved_px != null and float(saved_px) > 0.0 else 0.0016
-	# Fade photon ring gain smoothly between 100 r_s and 160 r_s for a seamless SR handoff.
+	# Fade photon ring gain smoothly between 100 r_s and 180 r_s for a seamless SR handoff.
 	var handoff_fade := 1.0
 	if r_rs > 100.0:
 		handoff_fade = clampf((HANDOFF_R_RS - r_rs) / (HANDOFF_R_RS - 100.0), 0.0, 1.0)
@@ -395,6 +481,8 @@ func _rebuild_uniforms_only() -> void:
 		"photon_ring_gain": ring_gain,
 	}
 	current_uniforms = KerrTableLoader.uniforms_for_state(current_bundle, hole_dir_world, spin_axis_world, v_zamo, opts)
+	if _use_continuous_boundary:
+		_update_continuous_boundary_and_metric()
 
 
 func _capture_bg_params() -> void:

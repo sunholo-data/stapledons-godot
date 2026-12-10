@@ -29,7 +29,7 @@ const BAYS := [
 	{"id": "chrono", "title": "CHRONO", "ids": ["voyage", "deck", "pace", "fast_pace"]},
 ]
 
-const BOTTOM_MARGIN := 8.0
+const BOTTOM_MARGIN := 6.0
 
 var consoles: Node
 var frame := PanelContainer.new()
@@ -53,7 +53,7 @@ func _init(host: Node = null) -> void:
 	frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(frame)
 	row.name = "StrategyDockRow"
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 6)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	frame.add_child(row)
 	var specs_by_id := {}
@@ -68,7 +68,7 @@ func _init(host: Node = null) -> void:
 		var bay_id: String = str(bay_spec.id)
 		var bay_box := VBoxContainer.new()
 		bay_box.name = "Bay_" + bay_id
-		bay_box.add_theme_constant_override("separation", 2)
+		bay_box.add_theme_constant_override("separation", 0)
 		row.add_child(bay_box)
 		bays[bay_id] = bay_box
 		var hdr := Label.new()
@@ -77,11 +77,12 @@ func _init(host: Node = null) -> void:
 		hdr.theme_type_variation = "HUDCaption"
 		hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		hdr.add_theme_font_size_override("font_size", 10)
+		hdr.visible = false
 		bay_box.add_child(hdr)
 		bay_headers[bay_id] = hdr
 		var btn_row := HBoxContainer.new()
 		btn_row.name = "BayButtons_" + bay_id
-		btn_row.add_theme_constant_override("separation", 4)
+		btn_row.add_theme_constant_override("separation", 3)
 		btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		bay_box.add_child(btn_row)
 		for id_v in bay_spec.ids:
@@ -91,28 +92,28 @@ func _init(host: Node = null) -> void:
 			b.name = "Dock_" + id
 			b.focus_mode = Control.FOCUS_NONE
 			b.theme_type_variation = "HUDButton"
-			b.add_theme_font_size_override("font_size", 12)
+			b.add_theme_font_size_override("font_size", 11)
 			var icon_name := str(spec.get("icon", id))
 			var glyph: ConsoleIcons.Glyph
 			if id == "fast_pace":
 				b.text = "1×"
 				b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-				b.custom_minimum_size = Vector2(58.0, 40.0)
-				glyph = ConsoleIcons.Glyph.new(icon_name, Vector2(18, 18), StapledonTheme.CREAM, StapledonTheme.OCHRE_LIGHT)
+				b.custom_minimum_size = Vector2(50.0, 34.0)
+				glyph = ConsoleIcons.Glyph.new(icon_name, Vector2(16, 16), StapledonTheme.CREAM, StapledonTheme.OCHRE_LIGHT)
 				glyph.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-				glyph.offset_left = 8.0
-				glyph.offset_top = -9.0
-				glyph.offset_right = 26.0
-				glyph.offset_bottom = 9.0
+				glyph.offset_left = 6.0
+				glyph.offset_top = -8.0
+				glyph.offset_right = 22.0
+				glyph.offset_bottom = 8.0
 				b.add_child(glyph)
 			else:
 				b.text = ""
-				b.custom_minimum_size = Vector2(44.0, 40.0)
+				b.custom_minimum_size = Vector2(38.0, 34.0)
 				var center := CenterContainer.new()
 				center.name = "IconCenter"
 				center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 				center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				glyph = ConsoleIcons.Glyph.new(icon_name, Vector2(24, 24), StapledonTheme.CREAM, StapledonTheme.OCHRE_LIGHT)
+				glyph = ConsoleIcons.Glyph.new(icon_name, Vector2(20, 20), StapledonTheme.CREAM, StapledonTheme.OCHRE_LIGHT)
 				center.add_child(glyph)
 				b.add_child(center)
 			glyphs[id] = glyph
@@ -158,7 +159,7 @@ func should_show() -> bool:
 func dock_height() -> float:
 	if not visible:
 		return 0.0
-	return maxf(56.0, frame.size.y) + BOTTOM_MARGIN
+	return maxf(44.0, frame.size.y) + BOTTOM_MARGIN
 
 
 func layout_for(view: Vector2) -> void:

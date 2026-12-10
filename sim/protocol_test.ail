@@ -836,14 +836,14 @@ test "2.20 plan-by-id & echo resolve 326 ly targets, beyond_surveyed_medium, pro
   }
 }
 
-test "2.21 ergosphere_escape starts 4.0 ly out with legs metadata; finish_escape_prologue restores canonical drive & 20,000 kg at Earth 50,000 km; gated below 2.7/2.21" {
+test "2.21 ergosphere_escape starts ~4.55 ly out with single Grand Tour leg metadata; finish_escape_prologue restores canonical drive & 20,000 kg at Earth 50,000 km; gated below 2.7/2.21" {
   let g6 = serve((serve(newSession(), helloWant(6))).session, newGame("\"seed\":42,\"scenario\":\"ergosphere_escape\",\"diag\":false"));
   let g20 = serve((serve(newSession(), helloWant(20))).session, newGame("\"seed\":42,\"scenario\":\"ergosphere_escape\",\"diag\":false"));
   let f20 = serve(g20.session, "{\"v\":2,\"type\":\"input\",\"tick\":1,\"dtau\":0,\"intents\":[{\"k\":\"finish_escape_prologue\"}]}");
   let g21 = serve((serve(newSession(), helloWant(21))).session, newGame("\"seed\":42,\"scenario\":\"ergosphere_escape\",\"diag\":false"));
   let f21 = serve(g21.session, "{\"v\":2,\"type\":\"input\",\"tick\":1,\"dtau\":0,\"intents\":[{\"k\":\"finish_escape_prologue\"}]}");
   contains(g6.reply, "\"status\":\"bad_game\"")
-  && contains(g20.reply, "\"status\":\"ok\"") && contains(g20.reply, "\"ergosphere_escape\":{\"emergence_ly\":4,\"rogue_mass_msun\":10,\"rogue_spin\":0.9,\"legs\":[")
+  && contains(g20.reply, "\"status\":\"ok\"") && contains(g20.reply, "\"ergosphere_escape\":{\"emergence_ly\":4.55,\"rogue_mass_msun\":10,\"rogue_spin\":0.9,\"flyby_body\":\"saturn\",\"flyby_b_km\":240000,\"flyby_bodies\":[\"saturn\",\"jupiter\",\"mars\",\"earth\"],\"legs\":[")
   && contains(f20.reply, "\"status\":\"bad_intent\"")
   && contains(g21.reply, "\"status\":\"ok\"") && contains(g21.reply, "\"boost_g\":3000000,")
   && contains(f21.reply, "\"status\":\"ok\"") && contains(f21.reply, "\"refused\":[]")

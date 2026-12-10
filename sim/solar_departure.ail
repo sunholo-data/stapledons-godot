@@ -4,17 +4,19 @@ module stapledons/sim/solar_departure
 -- position, and only for a NEW session: subsequent stops/turns use core.tick.
 -- Earth is the published Earth-Moon barycentre approximation (celestial0.1.0).
 -- No orbit-following force, ephemeris substitution or close-planet teleport.
+import std/math (sin)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import pkg/sunholo/celestial/kepler (Vec3, add, sub, scale, norm)
+import pkg/sunholo/celestial/kepler (Vec3, add, sub, scale, norm, dot)
 import pkg/sunholo/relativity/kinematics (rapidityOfOneMinusBeta)
+import pkg/sunholo/relativity/journey (planBurnCoastBrakeApproach, motionAt, rapidityForTimedLeg, rapidityForTimedApproach)
 import ./celestial (solSystem, bodyAt, jdAt, lyKm)
-import ./navigation (BodyReq, Timing, safetyMinKm, targetFacts, bodyPhiMax, defaultStopKm)
+import ./navigation (BodyReq, Timing, safetyMinKm, targetFacts, bodyPhiMax, defaultStopKm, tauAtX)
 import ./data/sol (sun)
 import ./destination_stars (habitableZoneKm, destinationStopKm)
 import ./alpha_centauri (stellarValue as alphaStellarValue)
 import pkg/sunholo/celestial/ephemeris (auKm)
-import ./core (World, Ship, AtRest, Params, Target, Intent, IPlanBody, IPlan, mediumHere)
+import ./core (World, Ship, AtRest, Committed, Arrived, Commitment, Params, Target, Intent, IPlanBody, IPlan, mediumHere, position)
 
 export type TourLeg = { id: string, name: string, kind: string, cruisePhi: float, standoffKm: Option[float], timing: Option[Timing] }
 -- D-46 (Mark, attended 2026-10-06): every in-system leg has the same rhythm:
@@ -97,45 +99,108 @@ export pure func intentForLeg(w: World, n: int, outbound: Target) -> Option[Inte
       else if outbound.id == leg.id then Some(IPlan({target: outbound, cruisePhi: leg.cruisePhi, flipG: None, star: None})) else None
   }
 
--- ------------------------------------------------------------ ergosphere_escape (W11-1)
--- Canonical ~4 ly rogue Kerr black hole emergence (premise-and-loop.md §1)
--- followed by an outer-to-inner Sol planetary flyby showcase into Earth 50,000 km.
-export pure func ergosphereEscapeDistanceLy() -> float = 4.0
+-- ------------------------------------------------------------ ergosphere_escape (W12-Sim)
+-- Canonical ~4.55 ly rogue Kerr black hole emergence (premise-and-loop.md §1)
+-- followed by a single continuous real-3D Grand Tour trajectory: relativistic
+-- Starbow cruise -> curved C1 Hermite non-stop flyby past Ringed Saturn ->
+-- Giant Jupiter -> Red Mars -> sunlit Earth 50,000 km arrival.
+export pure func ergosphereEscapeDistanceLy() -> float = 4.55
+export pure func saturnFlybyBkm() -> float = 240000.0
+export pure func jupiterFlybyBkm() -> float = 280000.0
+export pure func marsFlybyBkm() -> float = 28000.0
 export pure func ergosphereRogueMassMsun() -> float = 10.0
 export pure func ergosphereRogueSpin() -> float = 0.9
 export pure func neptuneStandoffKm() -> float = defaultStopKm("neptune", radiusKm("neptune"), 0.0)
 export pure func marsStandoffKm() -> float = defaultStopKm("mars", radiusKm("mars"), 0.0)
 
--- Responsive real-time timings for the prologue:
--- Leg 0 (4.0 ly -> Neptune): 8 s boost (Act I Kerr escape), relativistic cruise
--- across 4.0 ly (gamma >> 5, Starbow + aberration + Doppler), 8 s Neptune final approach.
--- Legs 1..4 (Neptune -> Saturn -> Jupiter -> Mars -> Earth 50,000 km): 8 s boost,
--- 10 s cruise, 8 s final approach at 5 deg apparent diameter.
-export pure func escapeReturnTiming() -> Timing = { boostS: 8.0, cruiseS: 500000.0, approachS: 8.0, approachDeg: 5.0 }
+-- Single-chord continuous return timing:
+-- 12 s boost (Kerr slingshot), relativistic interstellar cruise across ~4.55 ly
+-- (gamma > 50 Starbow), then brake out at ~15.0 AU (outside Saturn) into a gentle
+-- 220,000 s sub-relativistic Approaching Grand Tour (beta ~0.068c -> Saturn ->
+-- Jupiter -> Mars -> 0.000c at Earth 50,000 km).
+export pure func escapeReturnTiming() -> Timing = { boostS: 12.0, cruiseS: 500000.0, approachS: 220000.0, approachDeg: 0.000325 }
 export pure func escapeFlybyTiming() -> Timing = { boostS: 8.0, cruiseS: 10.0, approachS: 8.0, approachDeg: 5.0 }
 
--- Clean Galactic approach unit vector (exact unit norm: 0.0^2 + 0.6^2 + 0.8^2 = 1.0)
--- placing the rogue black hole 4.0 ly from Sol off the ecliptic plane so all five
--- inward planetary passes clear every planet, moon and ring system.
-pure func ergosphereApproachUnit() -> Vec3 = { x: 0.0, y: 0.6, z: 0.8 }
+pure func escapeYearS() -> float = 31557600.0
+type EscapeChord = { originLy: Vec3, heading: Vec3, tArr: float, tSat: float }
+
+pure func escapeApproach(rEarthKm: float, s: float, tm: Timing, phi: float) -> { a: float, phi: float } {
+  let xKm = rEarthKm / sin(tm.approachDeg * 3.141592653589793 / 360.0) - s;
+  let xA = if xKm > s then xKm else s;
+  let tA = tm.approachS / escapeYearS();
+  let phiA = rapidityForTimedApproach(xA / lyKm(), tA);
+  let phiUse = if phiA < phi then phiA else 0.5 * phi;
+  { a: phiUse / tA, phi: phiUse }
+}
+
+pure func saturnNorthPerp(earthPos: Vec3, satPos: Vec3, satPole: Vec3) -> Vec3 {
+  let d0 = sub(earthPos, satPos);
+  let u0 = scale(1.0 / norm(d0), d0);
+  let p = sub(satPole, scale(dot(satPole, u0), u0));
+  let pn = norm(p);
+  if pn > 0.000000001 then scale(1.0 / pn, p) else satPole
+}
+
+pure func escapeChordAt(epochJd: float, legLy: float, standoffKm: float, bKm: float, tArr: float, tSat: float) -> Option[EscapeChord] =
+  match (bodyAt(solSystem(), "earth", jdAt(epochJd, tArr)), bodyAt(solSystem(), "saturn", jdAt(epochJd, tSat))) {
+    (Some(earth), Some(sat)) => {
+      let nNorth = saturnNorthPerp(earth.pos, sat.pos, sat.pole);
+      let qSat = add(sat.pos, scale(bKm, nNorth));
+      let toEarth = sub(earth.pos, qSat);
+      let dSE = norm(toEarth);
+      let uChord = scale(1.0 / dSE, toEarth);
+      let pEarth = sub(earth.pos, scale(standoffKm, uChord));
+      let originKm = sub(pEarth, scale(legLy * lyKm(), uChord));
+      Some({ originLy: scale(1.0 / lyKm(), originKm), heading: uChord, tArr: tArr, tSat: tSat })
+    },
+    _ => None
+  }
+
+pure func solveEscapeChord(epochJd: float, earth0Km: Vec3, rEarthKm: float, legLy: float, standoffKm: float, bKm: float, tm: Timing, tArr: float, tSat: float, n: int) -> Option[EscapeChord] =
+  match escapeChordAt(epochJd, legLy, standoffKm, bKm, tArr, tSat) {
+    None => None,
+    Some(ch) =>
+      if n <= 0 then Some(ch)
+      else match (bodyAt(solSystem(), "earth", jdAt(epochJd, tArr)), bodyAt(solSystem(), "saturn", jdAt(epochJd, tSat))) {
+        (Some(earth), Some(sat)) => {
+          let originKm = scale(lyKm(), ch.originLy);
+          let dKm0 = norm(sub(earth0Km, originKm)) - standoffKm;
+          let tB = tm.boostS / escapeYearS();
+          let phi = rapidityForTimedLeg(dKm0 / lyKm(), tB, tm.cruiseS / escapeYearS());
+          let ap = escapeApproach(rEarthKm, standoffKm, tm, phi);
+          let trip = planBurnCoastBrakeApproach(legLy, phi / tB, phi, ap.a, ap.phi);
+          let nNorth = saturnNorthPerp(earth.pos, sat.pos, sat.pole);
+          let qSat = add(sat.pos, scale(bKm, nNorth));
+          let pEarth = sub(earth.pos, scale(standoffKm, ch.heading));
+          let xSatLy = legLy - norm(sub(pEarth, qSat)) / lyKm();
+          let tArrNext = trip.trip.galaxyTime;
+          let tSatNext = (motionAt(trip, tauAtX(trip, xSatLy))).t;
+          solveEscapeChord(epochJd, earth0Km, rEarthKm, legLy, standoffKm, bKm, tm, tArrNext, tSatNext, n - 1)
+        },
+        _ => None
+      }
+  }
 
 export pure func ergosphereEscapeInitialize(w: World) -> Result[World, string] =
   if w.tick != 0 || w.ship.motion.tau != 0.0 || w.ship.motion.t != 0.0 then Err("solar_start_requires_new_session")
   else match bodyAt(solSystem(), "earth", w.params.epochJd) {
     None => Err("earth_ephemeris_unavailable"),
-    Some(earth) => {
-      let origin = scale(ergosphereEscapeDistanceLy(), ergosphereApproachUnit());
-      let earthLy = scale(1.0 / lyKm(), earth.pos);
-      let toEarth = sub(earthLy, origin);
-      let heading = scale(1.0 / norm(toEarth), toEarth);
-      let ship = { w.ship | origin: origin, heading: heading, phase: AtRest };
-      Ok({ w | ship: ship, dust: { w.dust | medium: mediumHere(w.params, origin) } })
+    Some(earth0) => {
+      let legLy = ergosphereEscapeDistanceLy();
+      let tm = escapeReturnTiming();
+      match solveEscapeChord(w.params.epochJd, earth0.pos, radiusKm("earth"), legLy, 50000.0, saturnFlybyBkm(), tm, legLy, legLy, 12) {
+        None => Err("earth_ephemeris_unavailable"),
+        Some(ch) => {
+          let ship = { w.ship | origin: ch.originLy, heading: ch.heading, phase: AtRest };
+          Ok({ w | ship: ship, dust: { w.dust | medium: mediumHere(w.params, ch.originLy) } })
+        }
+      }
     }
   }
 
 -- Reposition the ship cleanly at Earth's dayside standoff (same geometry as
 -- initializeAtStandoff) at the current galaxy time + dtau, at rest, for the
--- seamless finish_escape_prologue handoff into free navigation.
+-- early Skip-intro finish_escape_prologue handoff into free navigation.
 export pure func earthStandoffShipAt(s: Ship, epochJd: float, distanceKm: float, dtau: float) -> Result[Ship, string] =
   match bodyAt(solSystem(), "earth", jdAt(epochJd, s.motion.t + dtau)) {
     None => Err("earth_ephemeris_unavailable"),
@@ -147,16 +212,136 @@ export pure func earthStandoffShipAt(s: Ship, epochJd: float, distanceKm: float,
     }
   }
 
+-- Zero-teleport finish_escape_prologue handoff: if the ship already arrived
+-- within 500,000 km of Earth along the real-3D trajectory, keep its exact
+-- position and heading without moving a single millimetre (0.000 deg phase
+-- jump); otherwise (early Skip intro) place it cleanly at Earth's standoff.
+export pure func settleEscapeShipAtEarth(s: Ship, epochJd: float, distanceKm: float, dtau: float) -> Result[Ship, string] =
+  match bodyAt(solSystem(), "earth", jdAt(epochJd, s.motion.t + dtau)) {
+    None => Err("earth_ephemeris_unavailable"),
+    Some(earth) => {
+      let hereLy = position(s);
+      let hereKm = scale(lyKm(), hereLy);
+      if norm(sub(hereKm, earth.pos)) <= 500000.0 then {
+        let m = s.motion;
+        let motion = { phi: 0.0, tau: m.tau, t: m.t, x: m.x };
+        Ok({ motion: motion, heading: s.heading, origin: hereLy, x0: m.x, phase: AtRest })
+      } else earthStandoffShipAt(s, epochJd, distanceKm, dtau)
+    }
+  }
+
 export pure func ergosphereReturnLegs() -> [TourLeg] = [
-  { id: "neptune", name: "Neptune", kind: "body", cruisePhi: solCruisePhi(), standoffKm: Some(neptuneStandoffKm()), timing: Some(escapeReturnTiming()) },
-  { id: "saturn", name: "Saturn", kind: "body", cruisePhi: solCruisePhi(), standoffKm: Some(saturnStandoffKm()), timing: Some(escapeFlybyTiming()) },
-  { id: "jupiter", name: "Jupiter", kind: "body", cruisePhi: solCruisePhi(), standoffKm: Some(jupiterStandoffKm()), timing: Some(escapeFlybyTiming()) },
-  { id: "mars", name: "Mars", kind: "body", cruisePhi: solCruisePhi(), standoffKm: Some(marsStandoffKm()), timing: Some(escapeFlybyTiming()) },
-  { id: "earth", name: "Earth", kind: "body", cruisePhi: solCruisePhi(), standoffKm: Some(50000.0), timing: Some(escapeFlybyTiming()) }
+  { id: "earth", name: "Saturn → Jupiter → Mars → Earth", kind: "body", cruisePhi: solCruisePhi(), standoffKm: Some(50000.0), timing: Some(escapeReturnTiming()) }
 ]
 
 export pure func ergosphereIntentForLeg(n: int) -> Option[Intent] =
   match legAt(ergosphereReturnLegs(), n) {
     None => None,
     Some(leg) => Some(IPlanBody({ id: leg.id, cruisePhi: leg.cruisePhi, mode: "stop", standoffKm: leg.standoffKm, bKm: 0.0, clockDeg: 0.0, runOutKm: None, timing: leg.timing }))
+  }
+
+-- ------------------------------------------------------------ C1 Grand-Tour Hermite Spline (W12-Sim)
+-- During the Approaching phase (u in [0, 1]) and Arrival (u = 1) of the single
+-- continuous ergosphere_escape leg to "earth", bank smoothly in real J2000 3D
+-- space through Ringed Saturn (u=0.18) -> Giant Jupiter (u=0.52) -> Red Mars
+-- (u=0.78) -> Sunlit Earth 50,000 km (u=1.00) with exact C0+C1 continuity from
+-- the incoming straight relativistic chord at u=0.00.
+pure func hermiteEval(p0: Vec3, p1: Vec3, m0: Vec3, m1: Vec3, h: float, s: float) -> { pos: Vec3, tan: Vec3 } {
+  let s2 = s * s;
+  let s3 = s2 * s;
+  let h00 = 2.0 * s3 - 3.0 * s2 + 1.0;
+  let h10 = s3 - 2.0 * s2 + s;
+  let h01 = (0.0 - 2.0) * s3 + 3.0 * s2;
+  let h11 = s3 - s2;
+  let pos = add(add(scale(h00, p0), scale(h10 * h, m0)), add(scale(h01, p1), scale(h11 * h, m1)));
+  let dh00 = 6.0 * s2 - 6.0 * s;
+  let dh10 = 3.0 * s2 - 4.0 * s + 1.0;
+  let dh01 = (0.0 - 6.0) * s2 + 6.0 * s;
+  let dh11 = 3.0 * s2 - 2.0 * s;
+  let tan = add(scale(1.0 / h, add(scale(dh00, p0), scale(dh01, p1))), add(scale(dh10, m0), scale(dh11, m1)));
+  { pos: pos, tan: tan }
+}
+
+pure func unitVec(v: Vec3, fallback: Vec3) -> Vec3 {
+  let n = norm(v);
+  if n > 0.000000000001 then scale(1.0 / n, v) else fallback
+}
+
+pure func smoothTangent(sPrev: Vec3, sNext: Vec3, fallback: Vec3) -> Vec3 {
+  let nPrev = norm(sPrev);
+  let nNext = norm(sNext);
+  let mag = if nPrev < nNext then nPrev else nNext;
+  let dir = unitVec(add(unitVec(sPrev, fallback), unitVec(sNext, fallback)), fallback);
+  scale(mag, dir)
+}
+
+pure func grandTourAt(epochJd: float, c: Commitment, uRaw: float) -> Option[{ posKm: Vec3, heading: Vec3 }] {
+  let tp = c.plan.trip;
+  let tauStart = tp.tauTotal - tp.tauApproach;
+  let u = if uRaw < 0.0 then 0.0 else if uRaw > 1.0 then 1.0 else uRaw;
+  let u1 = 0.18;
+  let u2 = 0.52;
+  let u3 = 0.78;
+  let t1 = c.t0 + (motionAt(tp, tauStart + u1 * tp.tauApproach)).t;
+  let t2 = c.t0 + (motionAt(tp, tauStart + u2 * tp.tauApproach)).t;
+  let t3 = c.t0 + (motionAt(tp, tauStart + u3 * tp.tauApproach)).t;
+  let t4 = c.t0 + tp.trip.galaxyTime;
+  match (bodyAt(solSystem(), "saturn", jdAt(epochJd, t1)), bodyAt(solSystem(), "jupiter", jdAt(epochJd, t2)), bodyAt(solSystem(), "mars", jdAt(epochJd, t3)), bodyAt(solSystem(), "earth", jdAt(epochJd, t4))) {
+    (Some(sat), Some(jup), Some(mar), Some(ear)) => {
+      let xStartKm = (motionAt(tp, tauStart)).x * lyKm();
+      let p0 = add(scale(lyKm(), c.plan.from), scale(xStartKm, c.plan.heading));
+      let p1 = add(sat.pos, scale(saturnFlybyBkm(), sat.pole));
+      let p2 = add(jup.pos, scale(jupiterFlybyBkm(), jup.pole));
+      let p3 = add(mar.pos, scale(marsFlybyBkm(), mar.pole));
+      let uFinal = unitVec(sub(ear.pos, p3), c.plan.heading);
+      let p4 = sub(ear.pos, scale(50000.0, uFinal));
+      let h0 = u1;
+      let h1 = u2 - u1;
+      let h2 = u3 - u2;
+      let h3 = 1.0 - u3;
+      let s0 = scale(1.0 / h0, sub(p1, p0));
+      let s1 = scale(1.0 / h1, sub(p2, p1));
+      let s2 = scale(1.0 / h2, sub(p3, p2));
+      let s3 = scale(1.0 / h3, sub(p4, p3));
+      let m0 = scale(norm(s0), c.plan.heading);
+      let m1 = smoothTangent(s0, s1, c.plan.heading);
+      let m2 = smoothTangent(s1, s2, c.plan.heading);
+      let m3 = smoothTangent(s2, s3, uFinal);
+      let m4 = scale(norm(s3), uFinal);
+      let ev =
+        if u <= u1 then hermiteEval(p0, p1, m0, m1, h0, u / h0)
+        else if u <= u2 then hermiteEval(p1, p2, m1, m2, h1, (u - u1) / h1)
+        else if u <= u3 then hermiteEval(p2, p3, m2, m3, h2, (u - u2) / h2)
+        else hermiteEval(p3, p4, m3, m4, h3, (u - u3) / h3);
+      Some({ posKm: ev.pos, heading: unitVec(ev.tan, uFinal) })
+    },
+    _ => None
+  }
+}
+
+export pure func applyEscapeGrandTourSpline(w: World) -> World =
+  match w.journey {
+    Committed(c) =>
+      if c.plan.target.id != "earth" || !(c.plan.trip.tauApproach > 0.0) || !(c.plan.trip.trip.distance > 1.0) then w
+      else {
+        let tauStart = c.plan.trip.tauTotal - c.plan.trip.tauApproach;
+        if c.el < tauStart then w
+        else match grandTourAt(w.params.epochJd, c, (c.el - tauStart) / c.plan.trip.tauApproach) {
+          None => w,
+          Some(pt) => {
+            let posLy = scale(1.0 / lyKm(), pt.posKm);
+            { w | ship: { w.ship | origin: posLy, x0: w.ship.motion.x, heading: pt.heading } }
+          }
+        }
+      },
+    Arrived(c) =>
+      if c.plan.target.id != "earth" || !(c.plan.trip.tauApproach > 0.0) || !(c.plan.trip.trip.distance > 1.0) then w
+      else match grandTourAt(w.params.epochJd, c, 1.0) {
+        None => w,
+        Some(pt) => {
+          let posLy = scale(1.0 / lyKm(), pt.posKm);
+          { w | ship: { w.ship | origin: posLy, x0: w.ship.motion.x, heading: pt.heading } }
+        }
+      },
+    _ => w
   }

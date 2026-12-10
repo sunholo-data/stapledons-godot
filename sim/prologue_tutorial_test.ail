@@ -39,8 +39,12 @@ pure func checkFullSixStageWalkthrough() -> bool {
   let v6Fab = projectPrologueView(s6Fab);
 
   s1.stage == Stage1ErgosphereEmergence && v1.spireState == "the_spire" && v1.canAcknowledge && v1.isPrologueActive &&
-  contains(v1.body, "four light-years from Sol") && contains(v1.body, "Kerr ergosphere") && contains(v1.body, "outer planets") &&
-  contains(v1.directive, "Escape to Sol") &&
+  v1.title == "Ergosphere Orbit · Slingshot to Sol" &&
+  contains(v1.body, "Alpha Centauri") && contains(v1.body, "100-metre Higgs wall") && contains(v1.body, "Archive [Y]") &&
+  contains(v1.body, "four light-years from Sol") && contains(v1.body, "Kerr ergosphere") &&
+  contains(v1.body, "prograde equatorial orbits") && contains(v1.body, "slingshot") &&
+  contains(v1.body, "Saturn") && contains(v1.body, "Earth orbit") &&
+  contains(v1.directive, "Kerr Orbit") && contains(v1.directive, "Slingshot") &&
   s2.stage == Stage2EarthHailComms && v2.targetStation == "comms" && contains(v2.secondaryQuote, "Alpha Centauri") && contains(v2.body, "100,000") &&
   s3.stage == Stage3MeetCrewAndTown && v3.targetStation == "town" && contains(v3.body, "only light crosses the wall") &&
   s4.stage == Stage4BowSkySurvey && v4.targetStation == "telescope" && contains(v4.body, "Examine on Star Chart") &&
