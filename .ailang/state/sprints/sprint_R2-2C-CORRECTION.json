@@ -161,7 +161,7 @@
       "passes": true,
       "started": "2026-12-10T02:56:00Z",
       "completed": "2026-12-10T03:54:57Z",
-      "notes": "AC9 is the course half. Use a true minor-21 crew game for opt-in and retain the minor-18-to-21 non-opted-in game as a control. D-185 OQ2 C is wire-only. Named stay and codec tests red first, then all requested C1 gates green on pinned rc.5. Legacy plan and commit digest controls matched base. freezeAtZero hit correctionCourseQuote and cp/cmp restored the source before the green rerun. Source and test diff 176 net lines.",
+      "notes": "AC9 is the course half. Use a true minor-21 crew game for opt-in and retain the minor-18-to-21 non-opted-in game as a control. D-185 OQ2 C is wire-only. Named stay and codec tests red first, then all requested C1 gates green on pinned rc.5. Legacy plan and commit digest controls matched base. freezeAtZero hit correctionCourseQuote and cp/cmp restored the source before the green rerun. Source and test diff 176 net lines. Controller gates outside the sandbox on the C1 tree, all rc 0 (check, codec tests, stay-test, crew-work-effects-test, hello-pin, strict, parity, replay, replay-compat, crew-parity, crew-events-check); commit 6147ebf3.",
       "controller_evidence": null,
       "evaluation": null,
       "commits": []
@@ -214,11 +214,11 @@
         "minutes": 115,
         "loc": 245
       },
-      "status": "planned",
-      "passes": null,
+      "status": "completed",
+      "passes": true,
       "started": null,
       "completed": null,
-      "notes": "AC17 here covers the sim and cache half. C3 covers the bridge. Use actual counts from stayLoop, including interrupted zero-day chunks, and keep the original Session on retry.",
+      "notes": "Built iteration 160 (codex gpt-6.2-sol executor; controller commit 454a6894). Tests first, seen red: correction730HoldDay3, correctionCarry, noRestDaysFlown, correctionStayRefused, correctionThrustRefused, correctionGrRefused, correctionHeadroom, correctionReachHeadroom, correctionEarthWeeks and the codec case. Controller gates outside the sandbox on the C2 tree, all rc 0: ailang check --package sim, core/protocol/consequence bytecode tests, stay-test, crew-work-effects-test, hello-pin, crew-events-check, ci-fast (2034 s at load ~20), replay-compat, session-minor-guard-controls, uid-guard, script-gate-lint, crew-perf; goldens byte-identical. finder-perf-test red on timing only (the same on main 0de28f09 at the same load; byte-identical wire bytes). Plan drills: subtractRequestedDays (AC15) and the refusal drills went red on their witnesses and restored by cmp. Judge Sonnet 91 PASS round 1, 0 blocking (eval_R2-2C-CORRECTION_C1C2_round_1_sonnet.json); its surviving mutations C (core-level retry world), E (rest-tolerance guard) and F (sub-21 correction filter) go to C3. Executor hit its 115-min cap during the drills; the controller committed from the pre-drill core copy, sha-identical.",
       "controller_evidence": null,
       "evaluation": null,
       "commits": []
