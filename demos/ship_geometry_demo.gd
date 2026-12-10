@@ -664,6 +664,8 @@ func _process(delta: float) -> void:
 	fade_rect.color.a=.85*director.fade
 	avatar_shadow.global_position=avatar.global_position
 	_animate_captain(delta)
+	if escape_running and escape_ready and journey_auto_tick and not benchmark.running and escape_controller.has_custom_attitude():
+		escape_controller.apply_visual_substep(_journey_accum)
 	_sync_observer()
 	if arrival_kerr_backdrop!=null:arrival_kerr_backdrop.advance(delta)
 	if exoplanet_arrival_view!=null:exoplanet_arrival_view.advance(delta)
@@ -1482,11 +1484,18 @@ func _apply_journey_world()->void:
 		sky_state="live";sky_world=journey_sim.world.duplicate(true)
 		var h:Dictionary=sky_world.ship.heading
 		camera.heading=PackedFloat64Array([h.x,h.y,h.z])
-		if solar_tour!=null and live_journey:
+		if escape_active and escape_controller.has_custom_attitude():
+			camera.attitude_basis=escape_controller.current_attitude_basis()
+		elif solar_tour!=null and live_journey:
 			tour_attitude.reset(ShipFrame.ship_basis(camera.heading))
 			camera.attitude_basis=tour_attitude.current.duplicate()
+		elif solar_tour==null and black_hole==null:
+			camera.attitude_basis=PackedFloat64Array()
 		sky.apply(sky_world);_sync_observer()
-		if arrival_kerr_backdrop!=null:arrival_kerr_backdrop.apply_sky_guards()
+		if arrival_kerr_backdrop!=null:
+			if escape_active and escape_controller.has_custom_attitude() and arrival_kerr_backdrop.is_active():
+				arrival_kerr_backdrop.set_sky_direction(escape_controller.current_hole_dir_world(), escape_controller.current_spin_axis_world())
+			arrival_kerr_backdrop.apply_sky_guards()
 	if journey_map != null:journey_map.set_observer_context(sky_world, sky.system_view)
 ## view: the developer free camera's first-person look at the turn's end (tilt deg, yaw rad).
 func _begin_tour_turn(target:PackedFloat64Array,view:Vector2,mode:String)->void:
@@ -2338,13 +2347,14 @@ func show_arrival_exoplanet(world: Dictionary, target_id := "", target_name := "
 		return show_dormant_black_hole(float(spec.get("mass_msun", 10.0)), float(spec.get("spin", 0.72)), str(spec.get("label", target_name)))
 	var planet_dir := ExoplanetArrivalView.bow_offset_sky_direction(camera.heading, camera.attitude_basis)
 	var star_dir := Vector3.ZERO
+	var best_star_d := INF
 	for b_row: Variant in world.get("system", {}).get("bodies", []):
 		if b_row is Dictionary and str(b_row.get("kind", "")) == "star" and b_row.has("rel_km"):
 			var w := Planets.world_of(b_row["rel_km"])
 			var d := Planets.length64(w)
-			if d > 1.0:
+			if d > 1.0 and d < best_star_d:
+				best_star_d = d
 				star_dir = Vector3(w[0] / d, w[1] / d, w[2] / d).normalized()
-				break
 	exoplanet_arrival_view.configure_from_spec(spec, planet_dir, star_dir, _ship_up_world())
 	return exoplanet_arrival_view.is_active()
 
