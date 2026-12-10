@@ -21,7 +21,7 @@ import pkg/sunholo/relativity/hyper (absf)
 import pkg/sunholo/celestial/rings (RingBand)
 import ./data/sol (Ring, rings)
 import ./solar_departure (TourLeg, initialize as solarInitialize, initializeAtStandoff as earthInitializeAt, legs as solarLegs, approximation as solarApproximation, earthStandoffKm,
-  ergosphereEscapeInitialize, ergosphereReturnLegs, ergosphereEscapeDistanceLy, ergosphereRogueMassMsun, ergosphereRogueSpin, earthStandoffShipAt)
+  ergosphereEscapeInitialize, ergosphereReturnLegs, ergosphereEscapeDistanceLy, saturnFlybyBkm, ergosphereRogueMassMsun, ergosphereRogueSpin, settleEscapeShipAtEarth, applyEscapeGrandTourSpline)
 import ./alpha_centauri (alphaBodies, catalogueId as alphaCatalogueId, stellarValue as alphaStellarValue)
 import ./destination_stars (destinationBodies, destinationCatalogueId, destinationValue)
 import ./trappist1 (trappistBodies, hostE1Lux, hostId as trappistHostId)
@@ -662,6 +662,9 @@ pure func ergosphereEscapeTour() -> string =
   obj([f("emergence_ly", num(ergosphereEscapeDistanceLy())),
     f("rogue_mass_msun", num(ergosphereRogueMassMsun())),
     f("rogue_spin", num(ergosphereRogueSpin())),
+    f("flyby_body", q("saturn")),
+    f("flyby_b_km", num(saturnFlybyBkm())),
+    f("flyby_bodies", arr([q("saturn"), q("jupiter"), q("mars"), q("earth")])),
     f("legs", arr(each(solarLegObj, ergosphereReturnLegs())))])
 -- system.jd = epoch_jd + Earth time; the ship's galactic position in ly.
 pure func systemOf(w: World) -> SystemView = systemAt(solSystem(), jdAt(w.params.epochJd, w.ship.motion.t), position(w.ship))
@@ -1021,7 +1024,8 @@ export type Session = {
   reachNav: Map[string, ReachStar],
   reachEvidence: Map[string, bool],
   reachErr: Option[string],
-  civic: Option[CivicSession]
+  civic: Option[CivicSession],
+  isErgosphereEscape: bool
 }
 export type Served = { session: Session, reply: string }
 
@@ -1045,7 +1049,8 @@ export pure func newSession() -> Session = {
   reachNav: emptyMap(),
   reachEvidence: emptyMap(),
   reachErr: None,
-  civic: None
+  civic: None,
+  isErgosphereEscape: false
 }
 export pure func newSessionWithReach(reg: ReachRegistry, navStars: [ReachStar]) -> Session =
   { newSession() | reachReg: Some(reg), reachNav: fromList(map(\st. (st.id, st), navStars)) }
@@ -1467,7 +1472,7 @@ pure func serveFinishEscape(s: Session, w: World, dtau: float, res: IndexedInten
     let pCamp = { d | epoch: w.params.epoch, startAge: w.params.startAge, epochJd: w.params.epochJd,
       aiMaxOpen: w.params.aiMaxOpen, aiTtlTicks: w.params.aiTtlTicks,
       standoffAu: 1000.0, stopRule: 54.0, ismModel: if s.minor >= ismMinor() then 1.0 else 0.0 };
-    match earthStandoffShipAt(w.ship, pCamp.epochJd, 50000.0, dtau) {
+    match settleEscapeShipAtEarth(w.ship, pCamp.epochJd, 50000.0, dtau) {
       Err(c) => malformed(s, c),
       Ok(shipCamp) => {
         let fresh = newWorld(w.seed, w.diag, pCamp);
@@ -1477,7 +1482,7 @@ pure func serveFinishEscape(s: Session, w: World, dtau: float, res: IndexedInten
           cruiseDigest: None };
         let t = tick(wCamp0, { dtau: dtau, intents: intents });
         let remapped = map(\rf. { i: origIndexAt(res.kept, rf.i), reason: rf.reason }, t.refused);
-        finishEscapeHandoffTick(s, w, t.world, dtau, intents, res.civicKept, t.events, mergeRefusals(res.refused, remapped))
+        finishEscapeHandoffTick({ s | isErgosphereEscape: false }, w, t.world, dtau, intents, res.civicKept, t.events, mergeRefusals(res.refused, remapped))
       }
     }
   }
@@ -1508,8 +1513,9 @@ pure func tryServeReachInput(s: Session, w: World, line: string) -> Option[Serve
                   if countOf(res.finishEscape) > 0 then Some(serveFinishEscape(s, w, dtau, res, intents))
                   else {
                     let t = tick(w, { dtau: dtau, intents: intents });
+                    let wNext = if s.isErgosphereEscape then applyEscapeGrandTourSpline(t.world) else t.world;
                     let remapped = map(\rf. { i: origIndexAt(res.kept, rf.i), reason: rf.reason }, t.refused);
-                    Some(finishTick(s, w, t.world, dtau, intents, res.civicKept, t.events, mergeRefusals(res.refused, remapped)))
+                    Some(finishTick(s, w, wNext, dtau, intents, res.civicKept, t.events, mergeRefusals(res.refused, remapped)))
                   }
                 }
               }
@@ -1531,7 +1537,7 @@ pure func serveHello(s: Session, major: int, minor: int) -> Served {
   { session: {s | hello: true, minor: mi, worldsPlanets: ps, worldsHosts: hs,
       worldsObsIdx: wObsIdx, worldsPlanetHostById: wPlanetHost, worldsHostsById: wHostsById,
       finderObsIdx: fObsIdx, finderCache: None, lastEvidenceJson: None, lastWorldsDeltaJson: None,
-      lastJourneyJson: None, lastEarthJson: None, worldsLocalCache: None, civic: None},
+      lastJourneyJson: None, lastEarthJson: None, worldsLocalCache: None, civic: None, isErgosphereEscape: false},
     reply: encodeHello(helloFor(minor)) }
 }
 
@@ -1590,11 +1596,11 @@ pure func serveNewGame(s: Session, line: string, g: {seed: int, scenario: string
             match (evRes, wLocalRes) {
               ((fcOpt, lastEv, evTail), (wLocOpt, lastWDelta)) => {
                 let sNext = { s | game: Some(w), finderCache: fcOpt, lastEvidenceJson: lastEv, lastWorldsDeltaJson: lastWDelta,
-                  lastJourneyJson: lastJourney, lastEarthJson: lastEarth, worldsLocalCache: wLocOpt, civic: civicOpt };
+                  lastJourneyJson: lastJourney, lastEarthJson: lastEarth, worldsLocalCache: wLocOpt, civic: civicOpt, isErgosphereEscape: g.scenario == "ergosphere_escape" };
                 { session: sNext, reply: encodeStateX({st | ship: None}, { ship: Some(shipSectionM(s.minor, w)), tail: [f("consequence", encodeCq(cqView(w), 0))] ++ systemFull(s, w) ++ crewFull(s, w) ++ cruiseFull(s, w) ++ similarFull(s) ++ archiveFull(s, w) ++ earthTail ++ worldsFull(s, w) ++ earthLogFull(s, w) ++ courseFull(s, w) ++ evTail ++ reachFull(s, w) ++ scenarioTourTail(s.minor, g.scenario, w.params) ++ grFull(s, w) ++ civicTail, journey: None }) }
               }
             }
-          } else { session: {s | game: Some(w), finderCache: None, lastEvidenceJson: None, lastWorldsDeltaJson: None, lastJourneyJson: None, lastEarthJson: None, worldsLocalCache: None, civic: None}, reply: encodeState(st) }
+          } else { session: {s | game: Some(w), finderCache: None, lastEvidenceJson: None, lastWorldsDeltaJson: None, lastJourneyJson: None, lastEarthJson: None, worldsLocalCache: None, civic: None, isErgosphereEscape: g.scenario == "ergosphere_escape"}, reply: encodeState(st) }
           }
           }
         }
@@ -1620,7 +1626,8 @@ export pure func serve(s: Session, line: string) -> Served =
           else if s.minor < consoleMinor() && hasCrewEnvelope(i.intents) then malformed(s, "bad_intent")
           else if s.minor < earthLogMinor() && hasWeeksIntent(i.intents) then malformed(s, "bad_intent") else {
           let t = tick(w, {dtau: i.dtau, intents: i.intents});
-          finishTick(s, w, t.world, i.dtau, i.intents, [], t.events, t.refused)
+          let wNext = if s.isErgosphereEscape then applyEscapeGrandTourSpline(t.world) else t.world;
+          finishTick(s, w, wNext, i.dtau, i.intents, [], t.events, t.refused)
         }
       }
     }
