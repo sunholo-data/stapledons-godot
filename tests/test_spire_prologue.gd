@@ -52,10 +52,16 @@ func _collect_visible_copy(node: Node) -> String:
 class MockEscapeController extends RefCounted:
 	signal escape_completed
 	var active := true
-	var escape_phase := "kerr_escape"
-	var current_leg := "neptune"
+	var escape_phase := "kerr_orbit"
+	var current_leg := "saturn"
+	var hold_orbit := false
+	var orbit_num := 1
+	var orbit_total := 3
+	var toggle_hold_calls := 0
+	var trigger_slingshot_calls := 0
 	var skip_next_calls := 0
 	var skip_to_earth_calls := 0
+	var custom_status_enabled := true
 
 	func is_complete() -> bool:
 		return not active or escape_phase in ["complete", "earth_arrival"]
@@ -63,15 +69,55 @@ class MockEscapeController extends RefCounted:
 	func current_leg_id() -> String:
 		return current_leg
 
+	func current_orbit_number() -> int:
+		return orbit_num
+
+	func total_orbits() -> int:
+		return orbit_total
+
+	func set_hold_orbit(on: bool) -> void:
+		hold_orbit = on
+
+	func toggle_hold_orbit() -> bool:
+		toggle_hold_calls += 1
+		hold_orbit = not hold_orbit
+		return hold_orbit
+
+	func status_line() -> String:
+		if not custom_status_enabled:
+			return ""
+		match escape_phase:
+			"kerr_orbit":
+				if hold_orbit:
+					return "Holding Kerr Orbit %d/%d · 10 M_sun Black Hole (~4.4 ly)" % [orbit_num, orbit_total]
+				return "Kerr Orbit %d/%d (~4.4 ly) · Lining up Periapsis Slingshot" % [orbit_num, orbit_total]
+			"kerr_slingshot":
+				return "Periapsis Slingshot Throw · Frame-Dragging Acceleration to Sol"
+			"relativistic_return":
+				return "Relativistic Starbow Cruise (~4.4 ly) → Outer Sol"
+			"solar_flyby":
+				if current_leg == "earth":
+					return "Inner Solar System Glide → Braking for Earth (50,000 km)"
+				return "Saturn Ring Flyby (Non-Stop, 240,000 km) → Earth"
+		return ""
+
+	func trigger_slingshot() -> bool:
+		trigger_slingshot_calls += 1
+		if escape_phase in ["kerr_orbit", "kerr_escape"]:
+			hold_orbit = false
+			escape_phase = "kerr_slingshot"
+			return true
+		return false
+
 	func skip_next_leg() -> void:
 		skip_next_calls += 1
-		if escape_phase == "kerr_escape":
+		if escape_phase in ["kerr_orbit", "kerr_escape"]:
+			trigger_slingshot()
+		elif escape_phase == "kerr_slingshot":
 			escape_phase = "relativistic_return"
 		elif escape_phase == "relativistic_return":
 			escape_phase = "solar_flyby"
 			current_leg = "saturn"
-		elif escape_phase == "solar_flyby" and current_leg == "saturn":
-			current_leg = "jupiter"
 		else:
 			escape_phase = "complete"
 			active = false
@@ -82,6 +128,27 @@ class MockEscapeController extends RefCounted:
 		escape_phase = "complete"
 		active = false
 		escape_completed.emit()
+
+
+class LegacyMockEscapeController extends RefCounted:
+	var active := true
+	var escape_phase := "kerr_escape"
+	var hold_orbit := false
+	var skip_next_calls := 0
+
+	func is_complete() -> bool:
+		return not active or escape_phase == "complete"
+
+	func set_hold_orbit(on: bool) -> void:
+		hold_orbit = on
+
+	func skip_next_leg() -> void:
+		skip_next_calls += 1
+		if escape_phase == "kerr_escape":
+			escape_phase = "relativistic_return"
+		else:
+			escape_phase = "complete"
+			active = false
 
 
 class MockDemoHost extends Node:
@@ -133,17 +200,22 @@ func test_overlay_standalone_and_voice_cleanliness() -> void:
 	ov.set_enabled(true, false)
 	ov.layout_for(Vector2(1280, 720), 56.0)
 
-	check("standalone overlay starts at Stage 1 Ergosphere Escape with the_spire presence and 4 ly return copy",
+	check("standalone overlay starts at Stage 1 Ergosphere Orbit with the_spire presence and canonical slingshot/Saturn copy",
 		ov.current_stage_id() == SpirePrologueOverlay.STAGE_1
 		and ov.current_stage_number() == 1
 		and ov.is_intro_active()
 		and ov.presence_view.presence_state == "the_spire"
 		and ov.compass_panel.visible
 		and ov.card_panel.visible
+		and ov.card_title.text == "Ergosphere Orbit · Slingshot to Sol"
 		and ov.card_body.text.contains("four light-years from Sol")
 		and ov.card_body.text.contains("Kerr ergosphere")
-		and ov.card_body.text.contains("outer planets")
-		and ov.directive_label.text.contains("Escape to Sol"))
+		and ov.card_body.text.contains("prograde equatorial orbits")
+		and ov.card_body.text.contains("slingshot")
+		and ov.card_body.text.contains("Saturn")
+		and ov.card_body.text.contains("Earth orbit")
+		and ov.directive_label.text.contains("Kerr Orbit")
+		and ov.directive_label.text.contains("Slingshot"))
 	check("Stage 1 copy is 100%% D-67/D-68 in-world clean",
 		SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
 	check("Top Directive Compass bar has exactly 1 minimize button and Emergence Card has exactly 1 minimize button",
@@ -227,42 +299,129 @@ func test_live_escape_flight_sync_and_skip() -> void:
 	ov.layout_for(Vector2(1280, 720), 56.0)
 	await process_frame
 
-	check("Live escape flight shows Act I Kerr well status, Next Flyby button alongside Open Archive [Y], and clean copy",
+	check("Live Kerr orbit phase shows status_line, Hold Kerr Orbit toggle, Fire Slingshot ->, Open Archive [Y], and clean copy",
 		ov.flight_status_label.visible
-		and ov.flight_status_label.text.contains("Escaping Rogue Kerr Well (4.0 ly)")
-		and ov.directive_label.text.contains("Escaping Rogue Kerr Well")
+		and ov.flight_status_label.text.contains("Kerr Orbit 1/3")
+		and ov.directive_label.text == "Directive 1/5 · Kerr Orbit 1/3 → Slingshot"
+		and ov.hold_orbit_button.visible
+		and ov.hold_orbit_button.text == "Hold Kerr Orbit"
+		and ov.hold_orbit_button.theme_type_variation == "HUDButton"
 		and ov.next_flyby_button.visible
-		and ov.next_flyby_button.text == "Next Flyby →"
+		and ov.next_flyby_button.text == "Fire Slingshot →"
 		and ov.primary_action_button.visible
 		and ov.primary_action_button.text.contains("Open Archive [Y]")
 		and SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
 
-	# Clicking "Next Flyby ->" calls escape_controller.skip_next_leg() and updates live status across acts.
+	# Clicking Hold Kerr Orbit toggles hold_orbit, switches to HUDSelected "Resume Slingshot Count", and refreshes immediately.
+	ov.hold_orbit_button.pressed.emit()
+	await process_frame
+	check("Clicking Hold Kerr Orbit enables hold_orbit and updates button to HUDSelected Resume Slingshot Count",
+		mock_ec.toggle_hold_calls == 1
+		and mock_ec.hold_orbit
+		and ov.hold_orbit_button.visible
+		and ov.hold_orbit_button.text == "Resume Slingshot Count"
+		and ov.hold_orbit_button.theme_type_variation == "HUDSelected"
+		and ov.flight_status_label.text.contains("Holding Kerr Orbit")
+		and ov.directive_label.text.contains("Holding Kerr Orbit")
+		and SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
+
+	# Clicking again resumes slingshot countdown.
+	ov.hold_orbit_button.pressed.emit()
+	await process_frame
+	check("Clicking Resume Slingshot Count clears hold_orbit and restores HUDButton Hold Kerr Orbit",
+		mock_ec.toggle_hold_calls == 2
+		and not mock_ec.hold_orbit
+		and ov.hold_orbit_button.text == "Hold Kerr Orbit"
+		and ov.hold_orbit_button.theme_type_variation == "HUDButton")
+
+	# Advancing orbit count updates directive live.
+	mock_ec.orbit_num = 2
+	ov.advance(0.016)
+	check("Advancing orbit counter updates live directive to Kerr Orbit 2/3",
+		ov.directive_label.text == "Directive 1/5 · Kerr Orbit 2/3 → Slingshot"
+		and ov.flight_status_label.text.contains("Kerr Orbit 2/3"))
+
+	# Clicking "Fire Slingshot ->" invokes trigger_slingshot(), hides hold_orbit_button, and transitions to kerr_slingshot.
 	ov.next_flyby_button.pressed.emit()
 	ov.advance(0.016)
-	check("Next Flyby -> advances to Relativistic Starbow Cruise status line",
+	check("Fire Slingshot -> invokes trigger_slingshot(), hides Hold Kerr Orbit, and shows Skip to Starbow ->",
+		mock_ec.trigger_slingshot_calls == 1
+		and mock_ec.escape_phase == "kerr_slingshot"
+		and not ov.hold_orbit_button.visible
+		and ov.next_flyby_button.visible
+		and ov.next_flyby_button.text == "Skip to Starbow →"
+		and ov.flight_status_label.text.contains("Periapsis Slingshot")
+		and ov.directive_label.text == "Directive 1/5 · Kerr Slingshot → Starbow Cruise"
+		and SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
+
+	# Clicking "Skip to Starbow ->" calls skip_next_leg() -> relativistic_return with "Skip to Saturn Flyby ->".
+	ov.next_flyby_button.pressed.emit()
+	ov.advance(0.016)
+	check("Skip to Starbow -> advances to relativistic_return with Skip to Saturn Flyby ->",
 		mock_ec.skip_next_calls == 1
+		and mock_ec.escape_phase == "relativistic_return"
+		and not ov.hold_orbit_button.visible
+		and ov.next_flyby_button.text == "Skip to Saturn Flyby →"
 		and ov.flight_status_label.text.contains("Relativistic Starbow Cruise")
-		and ov.directive_label.text.contains("Relativistic Starbow"))
+		and ov.directive_label.text == "Directive 1/5 · Starbow Cruise → Saturn Flyby")
 
+	# Clicking "Skip to Saturn Flyby ->" calls skip_next_leg() -> non-stop solar_flyby with "Arrive at Earth ->".
 	ov.next_flyby_button.pressed.emit()
 	ov.advance(0.016)
-	check("Next Flyby -> advances to Solar System Approach Saturn Flyby status line",
+	check("Skip to Saturn Flyby -> advances to non-stop Saturn ring flyby with Arrive at Earth ->",
 		mock_ec.skip_next_calls == 2
-		and ov.flight_status_label.text.contains("Saturn Flyby")
-		and ov.directive_label.text.contains("Saturn"))
+		and mock_ec.escape_phase == "solar_flyby"
+		and not ov.hold_orbit_button.visible
+		and ov.next_flyby_button.text == "Arrive at Earth →"
+		and ov.flight_status_label.text.contains("Saturn Ring Flyby")
+		and ov.directive_label.text == "Directive 1/5 · Saturn Ring Flyby → Earth"
+		and SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
 
-	# Reaching Earth arrival / complete automatically advances Stage 1 -> Stage 2 Hail Earth [2]!
-	mock_ec.escape_phase = "complete"
-	mock_ec.active = false
+	# Unclipped directive check during live solar_flyby at 1280x720 and 1440x900.
+	for vp: Vector2 in [Vector2(1280, 720), Vector2(1440, 900)]:
+		ov.layout_for(vp, 56.0)
+		await process_frame
+		var fnt: Font = ov.directive_label.get_theme_font("font")
+		var tw: float = fnt.get_string_size(ov.directive_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x if fnt != null else 180.0
+		check("Live Saturn flyby directive unclipped at %dx%d (w=%.0f >= tw=%.0f)" % [int(vp.x), int(vp.y), ov.directive_label.size.x, tw],
+			ov.directive_label.custom_minimum_size.x >= 340.0 and ov.directive_label.size.x >= tw)
+
+	# Non-stop glide past Saturn toward Earth updates status & directive dynamically.
+	mock_ec.current_leg = "earth"
 	ov.advance(0.016)
-	check("Escape flight reaching Earth orbit auto-advances Stage 1 -> Stage 2 Hail Earth on Comms [2]",
-		ov.current_stage_id() == SpirePrologueOverlay.STAGE_2
+	check("Inner Solar System glide toward Earth updates directive to Braking into Earth Orbit",
+		ov.flight_status_label.text.contains("Braking for Earth")
+		and ov.directive_label.text == "Directive 1/5 · Braking into Earth Orbit"
+		and ov.next_flyby_button.text == "Arrive at Earth →")
+
+	# Clicking "Arrive at Earth ->" completes escape flight and immediately advances Stage 1 -> Stage 2 Hail Earth [2]!
+	ov.next_flyby_button.pressed.emit()
+	ov.advance(0.016)
+	check("Arrive at Earth -> completes flight and auto-advances Stage 1 -> Stage 2 Hail Earth on Comms [2]",
+		mock_ec.is_complete()
+		and ov.current_stage_id() == SpirePrologueOverlay.STAGE_2
 		and not ov.flight_status_label.visible
+		and not ov.hold_orbit_button.visible
 		and not ov.next_flyby_button.visible
 		and ov.directive_label.text.contains("Hail Earth on Comms [2]"))
 
-	# Leaving Stage 1 via Acknowledge while escape_controller is active lands the ship in Earth orbit cleanly.
+	# Legacy controller fallback (no status_line / no toggle_hold_orbit / no trigger_slingshot).
+	var legacy_ec := LegacyMockEscapeController.new()
+	mock_demo.escape_controller = legacy_ec
+	ov.set_enabled(true, false)
+	ov.advance(0.016)
+	check("Legacy kerr_escape controller uses fallback status_line, set_hold_orbit, and skip_next_leg",
+		ov.hold_orbit_button.visible
+		and ov.next_flyby_button.text == "Fire Slingshot →"
+		and ov.flight_status_label.text.contains("Kerr Orbit"))
+	ov.hold_orbit_button.pressed.emit()
+	check("Legacy controller Hold Kerr Orbit falls back cleanly to set_hold_orbit",
+		legacy_ec.hold_orbit and ov.hold_orbit_button.text == "Resume Slingshot Count")
+	ov.next_flyby_button.pressed.emit()
+	check("Legacy controller Fire Slingshot -> falls back cleanly to skip_next_leg",
+		legacy_ec.skip_next_calls == 1 and legacy_ec.escape_phase == "relativistic_return")
+
+	# Leaving Stage 1 via Acknowledge while escape_controller is active settles in Earth orbit cleanly.
 	var ack_ec := MockEscapeController.new()
 	mock_demo.escape_controller = ack_ec
 	ov.set_enabled(true, false)
@@ -272,6 +431,28 @@ func test_live_escape_flight_sync_and_skip() -> void:
 		ack_ec.skip_to_earth_calls == 1
 		and ack_ec.is_complete()
 		and ov.current_stage_id() == SpirePrologueOverlay.STAGE_2)
+
+	# Leaving Stage 1 via Open Archive [Y] settles escape_controller cleanly in Earth orbit.
+	var arch_ec := MockEscapeController.new()
+	mock_demo.escape_controller = arch_ec
+	ov.set_enabled(true, false)
+	ov.advance(0.016)
+	ov.primary_action_button.pressed.emit()
+	check("Stage 1 Open Archive [Y] settles escape_controller via skip_to_earth_orbit() into Stage 2",
+		arch_ec.skip_to_earth_calls == 1
+		and arch_ec.is_complete()
+		and ov.current_stage_id() == SpirePrologueOverlay.STAGE_2)
+
+	# Leaving Stage 1 via Open Comms [2] settles escape_controller cleanly in Earth orbit.
+	var comms_ec := MockEscapeController.new()
+	mock_demo.escape_controller = comms_ec
+	ov.set_enabled(true, false)
+	ov.advance(0.016)
+	ov.record_event("open_comms")
+	check("Stage 1 Open Comms [2] settles escape_controller via skip_to_earth_orbit() into Stage 3",
+		comms_ec.skip_to_earth_calls == 1
+		and comms_ec.is_complete()
+		and ov.current_stage_id() == SpirePrologueOverlay.STAGE_3)
 
 	# Skip intro calls escape_controller.skip_to_earth_orbit() when escape_controller is active!
 	var skip_ec := MockEscapeController.new()
