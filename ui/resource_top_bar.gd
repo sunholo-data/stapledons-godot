@@ -31,6 +31,11 @@ var is_inline := false
 var _breakdowns := {} # id -> String
 var _last_view := Vector2.ZERO
 var _last_strip_bottom := -1.0
+var _last_visible := false
+var _last_strip_rect := Rect2()
+var _last_strip_visible := false
+var _last_corner_width := -1.0
+var _last_pill_sig := ""
 
 
 func _init(host: Node = null) -> void:
@@ -115,6 +120,8 @@ func should_show() -> bool:
 		return false
 	if d.crossing_review != null and d.crossing_review.visible:
 		return false
+	if consoles.has_method("_is_escape_flight_active") and bool(consoles.call("_is_escape_flight_active")):
+		return false
 	return true
 
 
@@ -181,7 +188,10 @@ func layout_for(hud: Control) -> void:
 
 
 func advance() -> void:
-	visible = should_show()
+	var want_show := should_show()
+	var vis_changed := want_show != _last_visible or visible != want_show
+	visible = want_show
+	_last_visible = want_show
 	var d: Node = consoles.demo if consoles != null else null
 	if not visible:
 		is_inline = false
@@ -196,7 +206,32 @@ func advance() -> void:
 	var town: TownCouncilPanel = consoles.town_council if consoles != null else null
 	refresh_from_sources(world, town)
 	if d.ship_hud != null:
-		layout_for(d.ship_hud)
+		var hud: Control = d.ship_hud
+		var vp := hud.size if hud.size.x > 0.0 else Vector2(1280.0, 720.0)
+		var strip_ctrl: Control = hud.get("strip") as Control
+		var strip_vis := strip_ctrl != null and strip_ctrl.visible
+		var strip_rect := Rect2(strip_ctrl.position, strip_ctrl.size) if strip_vis else Rect2()
+		var corner_ctrl: Control = hud.get("corner") as Control
+		var corner_w := maxf(corner_ctrl.size.x, corner_ctrl.get_combined_minimum_size().x) if (corner_ctrl != null and corner_ctrl.visible) else 0.0
+		var pill_sig := "%s|%s|%s|%s|%s|%s" % [
+			value_text("mass"), value_text("citizens"), value_text("biodome"),
+			value_text("power"), value_text("compute"), value_text("earth_link")
+		]
+		var needs_layout := (
+			vis_changed
+			or vp != _last_view
+			or strip_vis != _last_strip_visible
+			or strip_rect != _last_strip_rect
+			or absf(corner_w - _last_corner_width) > 0.5
+			or pill_sig != _last_pill_sig
+			or size.x <= 0.0
+		)
+		if needs_layout:
+			layout_for(hud)
+			_last_strip_visible = strip_ctrl != null and strip_ctrl.visible
+			_last_strip_rect = Rect2(strip_ctrl.position, strip_ctrl.size) if _last_strip_visible else Rect2()
+			_last_corner_width = corner_w
+			_last_pill_sig = pill_sig
 
 
 func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> void:

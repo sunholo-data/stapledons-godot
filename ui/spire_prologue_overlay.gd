@@ -28,9 +28,10 @@ const FORBIDDEN_RE_PATTERN := "(?i)\\b(tutorial|game|games|gameplay|player|simul
 
 const TOP_GAP := 6.0
 const CARD_LEFT := 18.0
-const CARD_WIDTH := 368.0
-const COMPASS_MAX_W := 1040.0
+const CARD_WIDTH := 340.0
+const COMPASS_MAX_W := 1160.0
 const DIRECTIVE_MIN_W := 340.0
+const STREAM_CHARS_PER_SEC := 68.0
 
 var consoles: Node = null
 var enabled := false
@@ -45,18 +46,26 @@ var crossings_completed := 0
 
 var compass_collapsed := false
 var card_minimized := false
+var _flight_briefing_open := false
 var _phase := 0.0
 var _last_view_size := Vector2.ZERO
 var _last_strip_bottom := 0.0
+var _layout_dirty := true
 var _canonical_override: Dictionary = {}
 var _escape_was_active := false
 var _last_escape_sig := ""
+var _body_stream_chars := 0.0
+var _body_stream_total := 0
+var _last_card_body_text := ""
 
 # Layer 1: Top-Center Persistent Directive Compass Bar.
 var compass_panel := PanelContainer.new()
 var compass_row := HBoxContainer.new()
 var spire_badge := Label.new()
 var directive_label := Label.new()
+var compass_pause_button := Button.new()
+var compass_hold_button := Button.new()
+var compass_next_button := Button.new()
 var compass_action_button := Button.new()
 var briefing_toggle_button := Button.new()
 var compass_skip_button := Button.new()
@@ -111,7 +120,7 @@ func _build_compass() -> void:
 	add_child(compass_panel)
 
 	compass_row.name = "DirectiveCompassRow"
-	compass_row.add_theme_constant_override("separation", 8)
+	compass_row.add_theme_constant_override("separation", 6)
 	compass_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	compass_panel.add_child(compass_row)
 
@@ -125,6 +134,36 @@ func _build_compass() -> void:
 	directive_label.custom_minimum_size = Vector2(DIRECTIVE_MIN_W, 0.0)
 	directive_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	compass_row.add_child(directive_label)
+
+	compass_pause_button.name = "CompassPauseButton"
+	compass_pause_button.text = "Pause [P]"
+	compass_pause_button.tooltip_text = "Pause or resume the return flight [P]"
+	compass_pause_button.theme_type_variation = "HUDButton"
+	compass_pause_button.focus_mode = Control.FOCUS_NONE
+	compass_pause_button.add_theme_font_size_override("font_size", 11)
+	compass_pause_button.visible = false
+	compass_pause_button.pressed.connect(_on_compass_pause_pressed)
+	compass_row.add_child(compass_pause_button)
+
+	compass_hold_button.name = "CompassHoldButton"
+	compass_hold_button.text = "Hold Orbit"
+	compass_hold_button.tooltip_text = "Linger in prograde orbit around the spinning black hole until you fire the slingshot"
+	compass_hold_button.theme_type_variation = "HUDButton"
+	compass_hold_button.focus_mode = Control.FOCUS_NONE
+	compass_hold_button.add_theme_font_size_override("font_size", 11)
+	compass_hold_button.visible = false
+	compass_hold_button.pressed.connect(_on_hold_orbit_pressed)
+	compass_row.add_child(compass_hold_button)
+
+	compass_next_button.name = "CompassNextButton"
+	compass_next_button.text = "Slingshot →"
+	compass_next_button.tooltip_text = "Advance to the next phase of the return trajectory"
+	compass_next_button.theme_type_variation = "HUDSelected"
+	compass_next_button.focus_mode = Control.FOCUS_NONE
+	compass_next_button.add_theme_font_size_override("font_size", 11)
+	compass_next_button.visible = false
+	compass_next_button.pressed.connect(_on_next_flyby_pressed)
+	compass_row.add_child(compass_next_button)
 
 	compass_action_button.name = "CompassActionButton"
 	compass_action_button.theme_type_variation = "HUDSelected"
@@ -163,18 +202,18 @@ func _build_card() -> void:
 
 	var vbox := VBoxContainer.new()
 	vbox.name = "EmergenceCardBody"
-	vbox.add_theme_constant_override("separation", 8)
+	vbox.add_theme_constant_override("separation", 6)
 	card_panel.add_child(vbox)
 
 	# Header: Spire Presence visual + Eyebrow / Title / Speaker
 	var header := HBoxContainer.new()
 	header.name = "EmergenceCardHeader"
-	header.add_theme_constant_override("separation", 10)
+	header.add_theme_constant_override("separation", 8)
 	vbox.add_child(header)
 
 	presence_view = ArchivePresenceView.new()
 	presence_view.name = "EmergencePresenceView"
-	presence_view.custom_minimum_size = Vector2(56, 56)
+	presence_view.custom_minimum_size = Vector2(44, 44)
 	presence_view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(presence_view)
 
@@ -221,6 +260,10 @@ func _build_card() -> void:
 	# Atmospheric in-world narrative & situation ribbon
 	card_body = _label("", 12, "HUDLabel", true)
 	card_body.name = "EmergenceNarrative"
+	card_body.mouse_filter = Control.MOUSE_FILTER_PASS
+	card_body.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and is_body_streaming():
+			complete_body_stream())
 	vbox.add_child(card_body)
 
 	card_situation = _label("", 11, "HUDHint", true)
@@ -315,6 +358,9 @@ func set_enabled(on: bool, direct_bridge := false) -> void:
 		survey_run = false
 		crossings_completed = 0
 		card_minimized = direct_bridge
+		_flight_briefing_open = false
+		_last_card_body_text = ""
+		_layout_dirty = true
 		_sync_default_compass_collapse()
 	_refresh_view()
 	_refresh_visibility()
@@ -418,6 +464,23 @@ func _escape_hold_orbit(ctrl: Object) -> bool:
 	return false
 
 
+func _is_escape_paused(ctrl: Object = null) -> bool:
+	var ec := ctrl if ctrl != null else escape_controller()
+	if ec == null:
+		return false
+	var pv: Variant = ec.get("paused")
+	return bool(pv) if pv is bool else false
+
+
+func is_body_streaming() -> bool:
+	return _body_stream_total > 0 and card_body.visible_characters >= 0 and card_body.visible_characters < _body_stream_total
+
+
+func complete_body_stream() -> void:
+	_body_stream_chars = float(_body_stream_total)
+	card_body.visible_characters = -1
+
+
 func _escape_orbit_counts(ctrl: Object) -> Vector2i:
 	if ctrl == null:
 		return Vector2i(0, 0)
@@ -479,9 +542,10 @@ func _escape_flight_view() -> Dictionary:
 	var ph := _escape_phase(ec)
 	var leg := _escape_leg_id(ec)
 	var holding := _escape_hold_orbit(ec)
+	var epaused := _is_escape_paused(ec)
 	var orbits := _escape_orbit_counts(ec)
 	var ctrl_status := _escape_status_line(ec)
-	var sig := "%s:%s:%d:%d/%d:%s" % [ph, leg, 1 if holding else 0, orbits.x, orbits.y, ctrl_status]
+	var sig := "%s:%s:%d:%d:%d/%d:%s" % [ph, leg, 1 if holding else 0, 1 if epaused else 0, orbits.x, orbits.y, ctrl_status]
 
 	if _is_kerr_orbit_phase(ph) or ph == "emergence":
 		var fallback_status := ""
@@ -504,10 +568,12 @@ func _escape_flight_view() -> Dictionary:
 			"phase": ph,
 			"can_hold": _is_kerr_orbit_phase(ph),
 			"holding": holding,
+			"paused": epaused,
 			"status_line": ctrl_status if not ctrl_status.is_empty() else fallback_status,
 			"directive": dir_line,
 			"directive_short": dir_short,
 			"next_label": "Fire Slingshot →",
+			"compass_next_label": "Slingshot →",
 			"next_tooltip": "Fire the periapsis frame-dragging slingshot burn toward Sol immediately",
 		}
 	if ph in ["kerr_slingshot", "slingshot"]:
@@ -516,10 +582,12 @@ func _escape_flight_view() -> Dictionary:
 			"phase": ph,
 			"can_hold": false,
 			"holding": false,
+			"paused": epaused,
 			"status_line": ctrl_status if not ctrl_status.is_empty() else "Periapsis Frame-Dragging Slingshot → Accelerating to Sol",
 			"directive": "Directive 1/5 · Kerr Slingshot → Starbow Cruise",
 			"directive_short": "Directive 1/5 · Kerr Slingshot → Sol",
 			"next_label": "Skip to Starbow →",
+			"compass_next_label": "Next Flyby →",
 			"next_tooltip": "Skip ahead to relativistic Starbow cruise toward Sol",
 		}
 	if ph in ["relativistic_return", "starbow_cruise", "cruise"]:
@@ -528,6 +596,7 @@ func _escape_flight_view() -> Dictionary:
 			"phase": ph,
 			"can_hold": false,
 			"holding": false,
+			"paused": epaused,
 			"status_line": ctrl_status if not ctrl_status.is_empty() else "Relativistic Starbow Cruise (~4.4 ly) → Outer Sol",
 			"directive": "Directive 1/5 · Starbow Cruise → Saturn Flyby",
 			"directive_short": "Directive 1/5 · Starbow Cruise → Sol",
@@ -535,16 +604,18 @@ func _escape_flight_view() -> Dictionary:
 			"card_body": "The Kerr shadow shrinks astern as the forward sky bends into the relativistic Starbow. In this quiet four-light-year crossing before Sol, inspect the thousand citizens in Commons Town [G], meet bridge watch on Crew [C], or question the Spire on Archive [Y] — flight holds cleanly while you read so you never miss Saturn.",
 			"card_situation": "Quiet stretch · Crew [C] · Town [G] · Archive [Y] · Flight holds while reading",
 			"next_label": "Skip to Saturn Flyby →",
+			"compass_next_label": "Next Flyby →",
 			"next_tooltip": "Skip ahead to the non-stop Saturn ring flyby into Sol",
 		}
 	if ph in ["solar_flyby", "flyby"] or (ph.is_empty() and leg in ["neptune", "saturn", "jupiter", "mars", "earth", "quiet_outer", "quiet_inner"]):
 		var status := "Non-Stop Saturn Ring Flyby (240,000 km) → Jupiter · Mars · Earth"
-		var dir_line := "Directive 1/5 · Saturn Ring Flyby · Non-Stop Pass Toward Inner Sol"
+		var dir_line := "Directive 1/5 · Saturn Ring Flyby → Inner Sol"
 		var dir_short := "Directive 1/5 · Saturn Flyby → Earth"
 		var c_title := ""
 		var c_body := ""
 		var c_situation := ""
 		var next_lbl := "Arrive at Earth →"
+		var compass_next_lbl := "Arrive Earth →"
 		var next_tip := "Complete the Solar System glide and settle into Earth 50,000 km orbit"
 		if leg.contains("earth"):
 			status = "Inner Solar System Glide → Braking for Earth (50,000 km)"
@@ -561,6 +632,7 @@ func _escape_flight_view() -> Dictionary:
 			c_body = "Saturn's rings recede astern along our curved photon-drive arc toward Jupiter. Inside the 100-metre Higgs bubble, every ton of free reaction mass spent on speed or fabrication draws from the same finite hull budget — inspect Commons Town [G] or Crew [C] while flight holds."
 			c_situation = "Quiet outer-system coast · Biodome & mass budget · Flight holds while reading"
 			next_lbl = "Skip to Jupiter →"
+			compass_next_lbl = "Next Flyby →"
 			next_tip = "Advance to the non-stop Jupiter flyby along our curved Sol trajectory"
 		elif leg.contains("quiet_inner"):
 			status = "Quiet Inner Sol Arc · Jupiter → Red Mars"
@@ -570,32 +642,37 @@ func _escape_flight_view() -> Dictionary:
 			c_body = "Jupiter and its Galilean moons fall astern as our photon drive banks smoothly inward toward Mars. Every instrument aboard stays open while flight holds cleanly."
 			c_situation = "Quiet inner-system arc · Mars → Earth ahead · Flight holds while reading"
 			next_lbl = "Skip to Mars →"
+			compass_next_lbl = "Next Flyby →"
 			next_tip = "Advance to the non-stop Mars flyby along our curved Sol trajectory"
 		elif leg.contains("jupiter"):
 			status = "Non-Stop Giant Jupiter & Moons Flyby → Mars & Earth"
-			dir_line = "Directive 1/5 · Jupiter Flyby · Non-Stop Pass Toward Mars"
+			dir_line = "Directive 1/5 · Jupiter Flyby → Mars"
 			dir_short = "Directive 1/5 · Jupiter Flyby → Mars"
 			next_lbl = "Skip to Mars →"
+			compass_next_lbl = "Next Flyby →"
 			next_tip = "Advance to the non-stop Mars flyby along our curved Sol trajectory"
 		elif leg.contains("mars"):
 			status = "Non-Stop Red Mars Pass → Braking into Earth Orbit"
-			dir_line = "Directive 1/5 · Mars Flyby · Final Arc Toward Earth"
+			dir_line = "Directive 1/5 · Mars Flyby → Earth"
 			dir_short = "Directive 1/5 · Mars Flyby → Earth"
 		elif leg.contains("saturn") or ctrl_status.to_lower().contains("saturn"):
 			status = "Non-Stop Saturn Ring Flyby (240,000 km) → Jupiter · Mars · Earth"
-			dir_line = "Directive 1/5 · Saturn Ring Flyby · Non-Stop Pass Toward Inner Sol"
+			dir_line = "Directive 1/5 · Saturn Ring Flyby → Inner Sol"
 			dir_short = "Directive 1/5 · Saturn Flyby → Earth"
 			next_lbl = "Skip to Jupiter →"
+			compass_next_lbl = "Next Flyby →"
 			next_tip = "Advance to the non-stop Jupiter flyby along our curved Sol trajectory"
 		elif leg.contains("neptune"):
 			status = "Solar System Approach · Neptune Flyby → Saturn & Earth"
 			dir_line = "Directive 1/5 · Solar Flyby · Neptune → Earth"
 			dir_short = "Directive 1/5 · Solar Flyby → Earth"
+			compass_next_lbl = "Next Flyby →"
 		return {
 			"sig": sig,
 			"phase": ph,
 			"can_hold": false,
 			"holding": false,
+			"paused": epaused,
 			"status_line": ctrl_status if not ctrl_status.is_empty() else status,
 			"directive": dir_line,
 			"directive_short": dir_short,
@@ -603,6 +680,7 @@ func _escape_flight_view() -> Dictionary:
 			"card_body": c_body,
 			"card_situation": c_situation,
 			"next_label": next_lbl,
+			"compass_next_label": compass_next_lbl,
 			"next_tooltip": next_tip,
 		}
 	return {
@@ -610,10 +688,12 @@ func _escape_flight_view() -> Dictionary:
 		"phase": ph,
 		"can_hold": false,
 		"holding": false,
+		"paused": epaused,
 		"status_line": ctrl_status if not ctrl_status.is_empty() else "Kerr Orbit (~4.4 ly) · Lining up Periapsis Slingshot to Sol",
 		"directive": "Directive 1/5 · Kerr Orbit → Slingshot to Sol",
 		"directive_short": "Directive 1/5 · Kerr Orbit → Sol",
 		"next_label": "Fire Slingshot →",
+		"compass_next_label": "Slingshot →",
 		"next_tooltip": "Advance to the next phase of the return trajectory to Sol",
 	}
 
@@ -678,6 +758,7 @@ func record_event(event_tag: String) -> String:
 			_escape_was_active = false
 			_last_escape_sig = ""
 		card_minimized = (stage == STAGE_6)
+		_flight_briefing_open = false
 		_sync_default_compass_collapse()
 		_refresh_view()
 		_refresh_visibility()
@@ -733,8 +814,8 @@ func project_view() -> Dictionary:
 				"target_station": "archive",
 				"target_action_label": "Open Archive [Y] →",
 				"target_hotkey": "Y",
-				"secondary_speaker": "Spire Core Telemetry",
-				"secondary_quote": "\"Prograde Kerr orbit ~4.5 ly from Sol. Dark 10 M_sun intruder spinning at s = 0.9; periapsis slingshot aligned for non-stop Saturn, Jupiter, and Mars flyby into Earth orbit.\"",
+				"secondary_speaker": "",
+				"secondary_quote": "",
 				"can_skip": true,
 				"can_acknowledge": true,
 				"ack_label": "Acknowledge & Continue Return →",
@@ -779,8 +860,8 @@ func project_view() -> Dictionary:
 				"target_station": "town",
 				"target_action_label": "Open Town [G] →",
 				"target_hotkey": "G",
-				"secondary_speaker": "Commons Guild Voices",
-				"secondary_quote": "\"What we teach our children and tend in the garden beds decides what kind of messenger arrives across the stars.\"",
+				"secondary_speaker": "",
+				"secondary_quote": "",
 				"can_skip": true,
 				"can_acknowledge": false,
 				"ack_label": "",
@@ -802,8 +883,8 @@ func project_view() -> Dictionary:
 				"target_station": "telescope",
 				"target_action_label": "Open Telescope [T] →",
 				"target_hotkey": "T",
-				"secondary_speaker": "Bow Optics Officer",
-				"secondary_quote": "\"Every distant signal left its home centuries ago; our bow array reads that old light before we spend a single drop of reaction mass.\"",
+				"secondary_speaker": "",
+				"secondary_quote": "",
 				"can_skip": true,
 				"can_acknowledge": false,
 				"ack_label": "",
@@ -825,8 +906,8 @@ func project_view() -> Dictionary:
 				"target_station": "navigation",
 				"target_action_label": "Open Navigation [M] →",
 				"target_hotkey": "M",
-				"secondary_speaker": "Helm Astrometry",
-				"secondary_quote": "\"Faster burns shrink ship years while Earth ages centuries ahead—choose what you are willing to leave behind.\"",
+				"secondary_speaker": "",
+				"secondary_quote": "",
 				"can_skip": true,
 				"can_acknowledge": false,
 				"ack_label": "",
@@ -937,12 +1018,16 @@ static func is_in_world_clean(text: String) -> bool:
 
 
 func _refresh_view() -> void:
+	_layout_dirty = true
 	var v := project_view()
 	var spire_state := str(v.get("spire_state", "listening"))
 	var band := str(v.get("resonance_band", "calm"))
 	var intro_active := bool(v.get("is_prologue_active", false))
 	var escape_view := _escape_flight_view() if stage == STAGE_1 else {}
 	var live_escape := not escape_view.is_empty()
+	var can_hold := live_escape and bool(escape_view.get("can_hold", false))
+	var holding := bool(escape_view.get("holding", false))
+	var epaused := live_escape and bool(escape_view.get("paused", false))
 
 	var band_label := "Echo" if band == "echo" else ("Attentive" if band == "attentive" else "Calm")
 	spire_badge.text = "[Spire · %s]" % band_label
@@ -950,9 +1035,13 @@ func _refresh_view() -> void:
 
 	if compass_collapsed:
 		directive_label.text = str(escape_view.get("directive_short", v.get("directive_short", v.get("directive", ""))))
+		compass_pause_button.visible = false
+		compass_hold_button.visible = false
+		compass_next_button.visible = false
 		compass_action_button.visible = false
 		briefing_toggle_button.visible = intro_active and not card_panel.visible
 		briefing_toggle_button.text = "Briefing"
+		briefing_toggle_button.theme_type_variation = "HUDButton"
 		compass_skip_button.visible = false
 	else:
 		var dir_text := str(escape_view.get("directive", v.get("directive", ""))).strip_edges()
@@ -962,10 +1051,22 @@ func _refresh_view() -> void:
 			directive_label.text = ""
 		else:
 			directive_label.text = "Directive · " + dir_text
+		compass_pause_button.visible = live_escape
+		if live_escape:
+			compass_pause_button.text = "Resume [P]" if epaused else "Pause [P]"
+			compass_pause_button.theme_type_variation = "HUDSelected" if epaused else "HUDButton"
+		compass_hold_button.visible = can_hold
+		if can_hold:
+			compass_hold_button.text = "Resume Count" if holding else "Hold Orbit"
+			compass_hold_button.theme_type_variation = "HUDSelected" if holding else "HUDButton"
+		compass_next_button.visible = live_escape
+		if live_escape:
+			compass_next_button.text = str(escape_view.get("compass_next_label", "Slingshot →"))
+			compass_next_button.tooltip_text = str(escape_view.get("next_tooltip", "Advance to the next phase of the return trajectory"))
 		compass_action_button.text = str(v.get("target_action_label", "Open →"))
-		compass_action_button.visible = not str(v.get("target_station", "")).is_empty()
+		compass_action_button.visible = (not live_escape) and not str(v.get("target_station", "")).is_empty()
 		briefing_toggle_button.text = "Briefing"
-		briefing_toggle_button.visible = intro_active and (card_minimized or _is_flyby_spectacle_pass() or _is_event_card_open() or _is_station_or_window_open() or (card_window != null and card_window.is_minimized))
+		briefing_toggle_button.visible = intro_active and (live_escape or card_minimized or _is_flyby_spectacle_pass() or _is_event_card_open() or _is_station_or_window_open() or (card_window != null and card_window.is_minimized))
 		compass_skip_button.visible = bool(v.get("can_skip", false))
 
 	if presence_view != null:
@@ -987,11 +1088,15 @@ func _refresh_view() -> void:
 	quote_panel.visible = not q.is_empty()
 	quote_speaker.text = str(v.get("secondary_speaker", ""))
 	quote_body.text = q
-	card_body.text = ev_body if not ev_body.is_empty() else str(v.get("body", ""))
+	var next_body := ev_body if not ev_body.is_empty() else str(v.get("body", ""))
+	card_body.text = next_body
+	if next_body != _last_card_body_text:
+		_last_card_body_text = next_body
+		_body_stream_total = next_body.length()
+		_body_stream_chars = 0.0
+		card_body.visible_characters = 0 if _body_stream_total > 0 else -1
 	card_situation.text = ev_sit if not ev_sit.is_empty() else str(v.get("situation_note", ""))
 
-	var can_hold := live_escape and bool(escape_view.get("can_hold", false))
-	var holding := bool(escape_view.get("holding", false))
 	hold_orbit_button.visible = can_hold
 	if can_hold:
 		if holding:
@@ -1065,6 +1170,9 @@ func _is_event_card_open() -> bool:
 
 
 func _refresh_visibility() -> void:
+	var prev_vis := visible
+	var prev_card_vis := card_panel.visible
+	var prev_brief_vis := briefing_toggle_button.visible
 	visible = should_show()
 	if not visible:
 		if compass_window != null:
@@ -1074,13 +1182,27 @@ func _refresh_visibility() -> void:
 		return
 	compass_panel.visible = compass_window == null or not compass_window.is_minimized
 	var intro_active := is_intro_active()
-	var want_card := intro_active and not card_minimized and not _is_station_or_window_open() and not _is_flyby_spectacle_pass() and not _is_event_card_open()
+	var live_escape := stage == STAGE_1 and is_escape_flight_active()
+	var blocked := _is_station_or_window_open() or _is_flyby_spectacle_pass() or _is_event_card_open()
+	var want_card := false
+	if intro_active and not blocked:
+		if live_escape:
+			want_card = _flight_briefing_open and not card_minimized
+		else:
+			want_card = not card_minimized
 	if not want_card and card_window != null:
 		card_window.sync_host_closed()
 	card_panel.visible = want_card and (card_window == null or not card_window.is_minimized)
-	briefing_toggle_button.visible = intro_active and not card_panel.visible
-	if briefing_toggle_button.visible:
+	if live_escape:
+		briefing_toggle_button.visible = intro_active and (not compass_collapsed or not card_panel.visible)
 		briefing_toggle_button.text = "Briefing"
+		briefing_toggle_button.theme_type_variation = "HUDSelected" if card_panel.visible else "HUDButton"
+	else:
+		briefing_toggle_button.visible = intro_active and not card_panel.visible
+		briefing_toggle_button.text = "Briefing"
+		briefing_toggle_button.theme_type_variation = "HUDButton"
+	if visible != prev_vis or card_panel.visible != prev_card_vis or briefing_toggle_button.visible != prev_brief_vis:
+		_layout_dirty = true
 
 
 func _measure_directive_text_width() -> float:
@@ -1096,11 +1218,12 @@ func _measure_directive_text_width() -> float:
 func layout_for(view: Vector2, strip_bottom := 56.0) -> void:
 	_last_view_size = view
 	_last_strip_bottom = strip_bottom
+	_layout_dirty = false
 	position = Vector2.ZERO
 	size = view
 
-	var max_w := minf(COMPASS_MAX_W, maxf(320.0, view.x - 64.0))
-	var chrome_w := 32.0
+	var max_w := minf(COMPASS_MAX_W, maxf(320.0, view.x - 32.0))
+	var chrome_w := 28.0
 	var vis_children := 0
 	for ch in compass_row.get_children():
 		if ch == directive_label or not (ch is Control):
@@ -1110,7 +1233,7 @@ func layout_for(view: Vector2, strip_bottom := 56.0) -> void:
 			continue
 		chrome_w += ctrl.get_combined_minimum_size().x
 		vis_children += 1
-	chrome_w += float(vis_children) * 8.0
+	chrome_w += float(vis_children) * 6.0
 	var avail_dir_w := maxf(180.0, max_w - chrome_w)
 	var text_w := _measure_directive_text_width()
 	var dir_min_floor := 160.0 if compass_collapsed else minf(DIRECTIVE_MIN_W, avail_dir_w)
@@ -1153,7 +1276,8 @@ func _layout_current() -> void:
 
 
 func advance(dt: float) -> void:
-	_phase += maxf(dt, 0.0)
+	var step_dt := maxf(dt, 0.0)
+	_phase += step_dt
 	var escape_now := is_escape_flight_active()
 	if escape_now:
 		_escape_was_active = true
@@ -1171,8 +1295,13 @@ func advance(dt: float) -> void:
 	_refresh_visibility()
 	if not visible:
 		return
-	if card_panel.visible and presence_view != null:
-		presence_view.set_phase(_phase)
+	if card_panel.visible:
+		if presence_view != null:
+			presence_view.set_phase(_phase)
+		if _body_stream_total > 0 and card_body.visible_characters >= 0 and card_body.visible_characters < _body_stream_total:
+			_body_stream_chars = minf(float(_body_stream_total), _body_stream_chars + step_dt * STREAM_CHARS_PER_SEC)
+			var show_n := int(floor(_body_stream_chars))
+			card_body.visible_characters = -1 if show_n >= _body_stream_total else show_n
 	var view := Vector2(1280, 720)
 	var strip_bottom := 56.0
 	if consoles != null and consoles.demo != null and consoles.demo.ship_hud != null:
@@ -1180,18 +1309,44 @@ func advance(dt: float) -> void:
 		if hud.size.x > 0.0:
 			view = hud.size
 		strip_bottom = consoles.top_chrome_bottom() if consoles.has_method("top_chrome_bottom") else hud.strip_bottom()
-	if view != _last_view_size or absf(strip_bottom - _last_strip_bottom) > 0.5 or compass_panel.size.x <= 0.0:
+	if _layout_dirty or view != _last_view_size or absf(strip_bottom - _last_strip_bottom) > 0.5 or compass_panel.size.x <= 0.0:
 		layout_for(view, strip_bottom)
-	else:
-		_layout_current()
+
+
+func _on_compass_pause_pressed() -> void:
+	var ctrl := escape_controller()
+	if ctrl != null:
+		if ctrl.has_method("toggle_pause"):
+			ctrl.call("toggle_pause")
+		else:
+			var cur: Variant = ctrl.get("paused")
+			if cur is bool:
+				ctrl.set("paused", not bool(cur))
+	elif consoles != null and consoles.demo != null and consoles.demo.has_method("toggle_tour_pause"):
+		consoles.demo.call("toggle_tour_pause")
+	if consoles != null and consoles.strategy_dock != null:
+		consoles.strategy_dock.refresh()
+	_last_escape_sig = str(_escape_flight_view().get("sig", ""))
+	_refresh_view()
+	_layout_current()
 
 
 func _on_toggle_briefing() -> void:
-	if card_window != null and card_window.is_minimized:
-		card_minimized = false
-		card_window.restore()
+	var live_escape := stage == STAGE_1 and is_escape_flight_active()
+	if live_escape:
+		if card_window != null and card_window.is_minimized:
+			_flight_briefing_open = true
+			card_minimized = false
+			card_window.restore()
+		else:
+			_flight_briefing_open = not _flight_briefing_open
+			card_minimized = false
 	else:
-		card_minimized = not card_minimized
+		if card_window != null and card_window.is_minimized:
+			card_minimized = false
+			card_window.restore()
+		else:
+			card_minimized = not card_minimized
 	_refresh_view()
 	_refresh_visibility()
 	_layout_current()
