@@ -12,9 +12,9 @@ import ./route (Routing, Route, Via, NoRoute, Hop, parseRouting, resolve, routeN
 pure func shipped() -> string = join("", [
   "{\"v\":1,\"_note\":\"x\",\"routes\":{",
   "\"text\":[{\"provider\":\"openrouter\",\"model\":\"openrouter:google/gemini-2.5-flash-lite\"},{\"provider\":\"gemini\",\"model\":\"gemini-2.5-flash\"}],",
-  "\"portrait\":[{\"provider\":\"gemini\",\"model\":\"gemini-2.5-flash-image\"}],",
-  "\"avatar\":[{\"provider\":\"gemini\",\"model\":\"gemini-2.5-flash-image\"}],",
-  "\"feed\":[{\"provider\":\"gemini\",\"model\":\"gemini-2.5-flash-image\"}],",
+  "\"portrait\":[{\"provider\":\"gemini\",\"model\":\"gemini-nano-banana-3\"}],",
+  "\"avatar\":[{\"provider\":\"gemini\",\"model\":\"gemini-nano-banana-3\"}],",
+  "\"feed\":[{\"provider\":\"gemini\",\"model\":\"gemini-nano-banana-3\"}],",
   "\"voice\":[{\"provider\":\"gemini\",\"model\":\"gemini-2.5-flash-preview-tts\"}]}}"])
 -- A table that tries to put OpenRouter first everywhere it may (text) and
 -- names Gemini second: resolution must still never pick OpenRouter for media.
@@ -40,8 +40,8 @@ pure func mediaOk(t: Routing, kind: string, model: string) -> bool =
   routeName(resolve(t, kind, ["openrouter"], false)) == "none"
 pure func checkRouteMedia() -> bool {
   let t = table();
-  mediaOk(t, "portrait", "gemini-2.5-flash-image") && mediaOk(t, "avatar", "gemini-2.5-flash-image") &&
-  mediaOk(t, "voice", "gemini-2.5-flash-preview-tts") && mediaOk(t, "feed", "gemini-2.5-flash-image") && none(resolve(t, "music", both(), false), "bad_request") &&
+  mediaOk(t, "portrait", "gemini-nano-banana-3") && mediaOk(t, "avatar", "gemini-nano-banana-3") &&
+  mediaOk(t, "voice", "gemini-2.5-flash-preview-tts") && mediaOk(t, "feed", "gemini-nano-banana-3") && none(resolve(t, "music", both(), false), "bad_request") &&
   routeName(resolve(t, "text", ["gemini"], false)) == "gemini"
 }
 

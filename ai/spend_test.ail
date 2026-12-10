@@ -9,7 +9,7 @@ import std/string (join, contains)
 import ./spend (Price, Units, Ledger, parsePrices, priceFor, cost, ledgerOf, admit, charge, total, spentBy, ceilingError, nanoOf, usdOf, usageLine, defaultCeilingUsd, ledgerFrom, spentError, maxNusd)
 
 pure func priceTable() -> string = join("", ["{\"v\":1,\"_note\":\"x\",\"prices\":{",
-  "\"gemini\":{\"gemini-2.5-flash\":{\"in_per_mtok\":0.3,\"out_per_mtok\":2.5},\"gemini-2.5-flash-image\":{\"per_call\":0.039}},",
+  "\"gemini\":{\"gemini-2.5-flash\":{\"in_per_mtok\":0.3,\"out_per_mtok\":2.5},\"gemini-nano-banana-3\":{\"per_call\":0.039}},",
   "\"openrouter\":{\"openrouter:v/m\":{\"in_per_mtok\":0.02,\"out_per_mtok\":0.04}}}}"])
 pure func spendPrices() -> [Price] = match parsePrices(priceTable()) { Ok(ps) => ps, Err(_) => [] }
 pure func priced(p: string, m: string, u: Units) -> int = match priceFor(spendPrices(), p, m) { Some(x) => cost(x, u), None => 0 - 1 }
@@ -25,7 +25,7 @@ pure func pricesRefused(t: string, want: string) -> bool = match parsePrices(t) 
 -- $/Mtok -> n$/token; tokens x price; a flat per-call price; exact sums.
 pure func checkSpendPrices() -> bool =
   priced("gemini", "gemini-2.5-flash", units(1000, 200, 1)) == 800000 &&
-  priced("gemini", "gemini-2.5-flash-image", units(0, 0, 1)) == 39000000 &&
+  priced("gemini", "gemini-nano-banana-3", units(0, 0, 1)) == 39000000 &&
   priced("openrouter", "openrouter:v/m", units(1000000, 1000000, 1)) == 60000000 &&
   priced("openrouter", "gemini-2.5-flash", units(1, 1, 1)) == 0 - 1 &&
   nanoOf(0.5) == 500000000 && usdOf(39000000) == 0.039 && nanoOf(defaultCeilingUsd()) == 500000000 &&
@@ -53,8 +53,8 @@ pure func checkSpendCeiling() -> bool =
 -- usage.ndjson: provider, route, model, units, the call's usd and running totals.
 pure func checkSpendUsage() -> bool {
   let l = charge(charge(ledgerOf(0.5), "openrouter", 1000000), "gemini", 39000000);
-  usageLine({ req: "9", provider: "stub", route: "gemini", model: "gemini-2.5-flash-image", kind: "portrait", units: units(0, 0, 1), nusd: 39000000, ms: 0 }, l) ==
-    "{\"req\":\"9\",\"provider\":\"stub\",\"route\":\"gemini\",\"model\":\"gemini-2.5-flash-image\",\"kind\":\"portrait\",\"tokens_in\":0,\"tokens_out\":0,\"calls\":1,\"usd\":0.039,\"ms\":0,\"totals\":{\"gemini\":0.039,\"openrouter\":0.001,\"all\":0.04}}"
+  usageLine({ req: "9", provider: "stub", route: "gemini", model: "gemini-nano-banana-3", kind: "portrait", units: units(0, 0, 1), nusd: 39000000, ms: 0 }, l) ==
+    "{\"req\":\"9\",\"provider\":\"stub\",\"route\":\"gemini\",\"model\":\"gemini-nano-banana-3\",\"kind\":\"portrait\",\"tokens_in\":0,\"tokens_out\":0,\"calls\":1,\"usd\":0.039,\"ms\":0,\"totals\":{\"gemini\":0.039,\"openrouter\":0.001,\"all\":0.04}}"
 }
 
 -- AI.9 hardening: a relaunched service starts from the session's spend, so
