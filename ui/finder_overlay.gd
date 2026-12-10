@@ -17,6 +17,7 @@ const SIGNAL_FILTERS := [
 	{"id": "o2_edge", "label": "O₂ / Edge"},
 	{"id": "leakage", "label": "Radio"},
 	{"id": "transit", "label": "Transit"},
+	{"id": "dormant_bh", "label": "◉ Dark Mass"},
 ]
 
 const SORT_OPTIONS := [
@@ -37,6 +38,12 @@ const RESOURCE_LABELS := {
 	"signal": "Sig",
 }
 
+const QUICK_FILTERS := [
+	{"id": "all", "label": "All"},
+	{"id": "major", "label": "★ Life & Signals"},
+	{"id": "dormant_bh", "label": "◉ Dark Mass"},
+]
+
 const OFFER_THRESHOLD := 0.05
 
 var signal_filter := "all"
@@ -47,11 +54,16 @@ var show_marks := true
 
 var _view: Dictionary = {}
 var _filtered: Array = [] # Array of {"index": int, "candidate": Dictionary}
+var _synced_survey_detections: Array = []
+var quick_filter_buttons := {}
+var filters_toggle_button: Button
+var filters_drawer: VBoxContainer
 var _signal_buttons := {}
 var _resource_buttons := {}
 var _sort_buttons := {}
 var _rings_toggle: CheckButton
 var _summary_label: Label
+var _list_scroll: ScrollContainer
 var _list_box: VBoxContainer
 
 ## Recorded marks and rings from the last draw_on() call, for headless verification.
@@ -91,16 +103,51 @@ func _build_ui() -> void:
 		filter_changed.emit())
 	header.add_child(_rings_toggle)
 
+	var quick_row := HBoxContainer.new()
+	quick_row.name = "QuickFilterRow"
+	quick_row.add_theme_constant_override("separation", 4)
+	root.add_child(quick_row)
+	for spec: Dictionary in QUICK_FILTERS:
+		var qid := str(spec.id)
+		var btn := Button.new()
+		btn.name = "QuickFilter_" + qid
+		btn.text = str(spec.label)
+		btn.toggle_mode = true
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.theme_type_variation = "HUDSelected" if qid == signal_filter else "HUDFlat"
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.button_pressed = qid == signal_filter
+		btn.pressed.connect(set_signal_filter.bind(qid))
+		quick_row.add_child(btn)
+		quick_filter_buttons[qid] = btn
+
+	filters_toggle_button = Button.new()
+	filters_toggle_button.name = "FiltersSortToggle"
+	filters_toggle_button.text = "Filters & Sort ▾"
+	filters_toggle_button.toggle_mode = true
+	filters_toggle_button.button_pressed = false
+	filters_toggle_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	filters_toggle_button.theme_type_variation = "HUDFlat"
+	filters_toggle_button.add_theme_font_size_override("font_size", 11)
+	filters_toggle_button.toggled.connect(set_filters_expanded)
+	root.add_child(filters_toggle_button)
+
+	filters_drawer = VBoxContainer.new()
+	filters_drawer.name = "FiltersSortDrawer"
+	filters_drawer.visible = false
+	filters_drawer.add_theme_constant_override("separation", 5)
+	root.add_child(filters_drawer)
+
 	var sig_label := Label.new()
 	sig_label.text = "Signals"
 	sig_label.theme_type_variation = "HUDHint"
 	sig_label.add_theme_font_size_override("font_size", 11)
-	root.add_child(sig_label)
+	filters_drawer.add_child(sig_label)
 
 	var sig_row := HFlowContainer.new()
 	sig_row.add_theme_constant_override("h_separation", 4)
 	sig_row.add_theme_constant_override("v_separation", 4)
-	root.add_child(sig_row)
+	filters_drawer.add_child(sig_row)
 	for spec: Dictionary in SIGNAL_FILTERS:
 		var btn := Button.new()
 		btn.text = str(spec.label)
@@ -116,12 +163,12 @@ func _build_ui() -> void:
 	res_label.text = "Could improve aboard (ship needs ringed)"
 	res_label.theme_type_variation = "HUDHint"
 	res_label.add_theme_font_size_override("font_size", 11)
-	root.add_child(res_label)
+	filters_drawer.add_child(res_label)
 
 	var res_row := HFlowContainer.new()
 	res_row.add_theme_constant_override("h_separation", 4)
 	res_row.add_theme_constant_override("v_separation", 4)
-	root.add_child(res_row)
+	filters_drawer.add_child(res_row)
 	for res_id: String in ReasonCard.RESOURCES:
 		var btn := Button.new()
 		btn.text = str(RESOURCE_LABELS.get(res_id, res_id))
@@ -136,12 +183,12 @@ func _build_ui() -> void:
 	sort_label.text = "Order by"
 	sort_label.theme_type_variation = "HUDHint"
 	sort_label.add_theme_font_size_override("font_size", 11)
-	root.add_child(sort_label)
+	filters_drawer.add_child(sort_label)
 
 	var sort_row := HFlowContainer.new()
 	sort_row.add_theme_constant_override("h_separation", 4)
 	sort_row.add_theme_constant_override("v_separation", 4)
-	root.add_child(sort_row)
+	filters_drawer.add_child(sort_row)
 	for spec: Dictionary in SORT_OPTIONS:
 		var btn := Button.new()
 		btn.text = str(spec.label)
@@ -159,19 +206,45 @@ func _build_ui() -> void:
 	_summary_label.add_theme_font_size_override("font_size", 11)
 	root.add_child(_summary_label)
 
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(290, 120)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root.add_child(scroll)
+	_list_scroll = ScrollContainer.new()
+	_list_scroll.custom_minimum_size = Vector2(290, 260)
+	_list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(_list_scroll)
 
 	_list_box = VBoxContainer.new()
 	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list_box.add_theme_constant_override("separation", 3)
-	scroll.add_child(_list_box)
+	_list_scroll.add_child(_list_box)
+
+
+func set_filters_expanded(expanded: bool) -> void:
+	filters_drawer.visible = expanded
+	filters_toggle_button.set_pressed_no_signal(expanded)
+	_update_filters_toggle_label()
+
+
+func _update_filters_toggle_label() -> void:
+	if filters_toggle_button == null:
+		return
+	var caret := "▴" if filters_drawer.visible else "▾"
+	var tags: Array[String] = []
+	if resource_filter != "":
+		tags.append(str(RESOURCE_LABELS.get(resource_filter, resource_filter)))
+	if sort_key != "earth_years":
+		for s: Dictionary in SORT_OPTIONS:
+			if str(s.id) == sort_key:
+				tags.append(str(s.label))
+				break
+	filters_toggle_button.text = "Filters & Sort %s" % caret if tags.is_empty() else "Filters & Sort %s · %s" % [caret, ", ".join(tags)]
 
 
 func set_signal_filter(f: String) -> void:
 	signal_filter = f
+	for k: String in quick_filter_buttons:
+		var qb: Button = quick_filter_buttons[k]
+		qb.set_pressed_no_signal(k == signal_filter)
+		qb.theme_type_variation = "HUDSelected" if k == signal_filter else "HUDFlat"
 	for k: String in _signal_buttons:
 		var b: Button = _signal_buttons[k]
 		b.set_pressed_no_signal(k == signal_filter)
@@ -186,6 +259,7 @@ func toggle_resource_filter(res_id: String) -> void:
 		var b: Button = _resource_buttons[k]
 		b.set_pressed_no_signal(k == resource_filter)
 		b.theme_type_variation = "HUDSelected" if k == resource_filter else "HUDFlat"
+	_update_filters_toggle_label()
 	_rebuild_list()
 	filter_changed.emit()
 
@@ -198,6 +272,7 @@ func set_sort_key(k: String) -> void:
 		var b: Button = _sort_buttons[id]
 		b.set_pressed_no_signal(id == sort_key)
 		b.theme_type_variation = "HUDSelected" if id == sort_key else "HUDFlat"
+	_update_filters_toggle_label()
 	_rebuild_list()
 	filter_changed.emit()
 
@@ -217,13 +292,72 @@ func filtered_entries() -> Array:
 	return _filtered
 
 
+func sync_survey_detections(detections: Array) -> void:
+	var seen := {}
+	_synced_survey_detections.clear()
+	for d_v: Variant in detections:
+		if not (d_v is Dictionary):
+			continue
+		var d: Dictionary = (d_v as Dictionary).duplicate(true)
+		var sid := str(d.get("host", d.get("star_id", d.get("id", ""))))
+		if sid.is_empty() or seen.has(sid):
+			continue
+		seen[sid] = true
+		if not d.has("id"):
+			d["id"] = sid
+		if not d.has("host"):
+			d["host"] = sid
+		if not d.has("name"):
+			d["name"] = str(d.get("label", sid))
+		if not d.has("cost") or not (d.get("cost") is Dictionary):
+			var dist := float(d.get("distance_ly", 0.0))
+			d["cost"] = {"earth_years": dist / 0.99, "ship_years": dist / 7.09}
+		if not d.has("belief") or not (d.get("belief") is Dictionary):
+			d["belief"] = {
+				"light_age_years": float(d.get("light_age_yr", d.get("distance_ly", 0.0))),
+				"snr": float(d.get("snr", 0.0)),
+			}
+		d["survey_synced"] = true
+		_synced_survey_detections.append(d)
+	_rebuild_list()
+	filter_changed.emit()
+
+
+func sync_external_detections(dets: Array) -> void:
+	sync_survey_detections(dets)
+
+
+func clear_synced_survey_detections() -> void:
+	_synced_survey_detections.clear()
+	_rebuild_list()
+	filter_changed.emit()
+
+
+func synced_survey_detections() -> Array:
+	return _synced_survey_detections
+
+
 func _rebuild_list() -> void:
 	var sec := section_of(_view)
 	var raw_cands: Array = sec.get("candidates", []) if sec is Dictionary else []
 	var indexed: Array = []
+	var seen_keys := {}
 	for i in raw_cands.size():
 		if raw_cands[i] is Dictionary:
-			indexed.append({"index": i, "candidate": raw_cands[i]})
+			var rc: Dictionary = raw_cands[i]
+			var k := str(rc.get("host", rc.get("id", "")))
+			if not k.is_empty():
+				seen_keys[k] = true
+			indexed.append({"index": i, "candidate": rc})
+	var next_idx := raw_cands.size()
+	for sd: Dictionary in _synced_survey_detections:
+		var sk := str(sd.get("host", sd.get("id", "")))
+		if not sk.is_empty() and seen_keys.has(sk):
+			continue
+		if not sk.is_empty():
+			seen_keys[sk] = true
+		indexed.append({"index": next_idx, "candidate": sd})
+		next_idx += 1
 	var kept := filter_entries(indexed, signal_filter, resource_filter)
 	_filtered = sort_entries(kept, sort_key)
 	var major_entries: Array = []
@@ -233,8 +367,9 @@ func _rebuild_list() -> void:
 			major_entries.append(entry)
 		else:
 			census_entries.append(entry)
+	var total_cands := indexed.size()
 	var major_count := major_entries.size()
-	_summary_label.text = "%d of %d targets (%d major signal%s)" % [_filtered.size(), raw_cands.size(), major_count, "" if major_count == 1 else "s"] if major_count > 0 else "%d of %d candidates" % [_filtered.size(), raw_cands.size()]
+	_summary_label.text = "%d of %d targets (%d major signal%s)" % [_filtered.size(), total_cands, major_count, "" if major_count == 1 else "s"] if major_count > 0 else "%d of %d candidates" % [_filtered.size(), total_cands]
 	for child in _list_box.get_children():
 		_list_box.remove_child(child)
 		child.queue_free()
@@ -293,6 +428,8 @@ static func classify_signal(c: Dictionary) -> String:
 	var signals: Array = c.get("signals", []) if c.get("signals") is Array else []
 	var methods: Array = c.get("methods", []) if c.get("methods") is Array else []
 	var channel := str(c.get("channel", "")).to_lower()
+	if kind in ["dormant_bh", "black_hole", "bh"] or signals.has("dormant_bh") or signals.has("dark_mass") or methods.has("astrometry_bh") or channel.contains("dark mass") or channel.contains("dormant bh") or float(c.get("dark_mass_msun", 0.0)) >= 3.0:
+		return "dormant_bh"
 	if kind in ["tech", "techno", "technosignature"] or signals.has("leakage") or signals.has("beacon") or methods.has("radio") or channel.contains("beacon") or channel.contains("carrier") or channel.contains("10 um") or channel.contains("mid-ir"):
 		return "techno"
 	if kind in ["bio", "biosignature"] or signals.has("o2") or signals.has("o2_ch4") or signals.has("red_edge") or channel.contains("o2") or channel.contains("ch4") or channel.contains("red edge"):
@@ -305,12 +442,14 @@ static func classify_signal(c: Dictionary) -> String:
 
 
 static func is_major_signal(c: Dictionary) -> bool:
-	return classify_signal(c) in ["bio", "techno"]
+	return classify_signal(c) in ["bio", "techno", "dormant_bh"]
 
 
 static func candidate_snr(c: Dictionary) -> float:
 	if c.has("snr"):
 		return float(c.get("snr", 0.0))
+	if c.has("snr_66mo"):
+		return float(c.get("snr_66mo", 0.0))
 	var belief: Variant = c.get("belief", {})
 	if belief is Dictionary and belief.has("snr"):
 		return float(belief.get("snr", 0.0))
@@ -321,14 +460,16 @@ static func signal_badge(c: Dictionary) -> String:
 	match classify_signal(c):
 		"bio": return "[★ BIO · LIVING AIR]"
 		"techno": return "[◈ TECH · ARTIFICIAL]"
+		"dormant_bh": return "[◉ DARK MASS · GAIA DR4]"
 		_: return "[◇ CENSUS]"
 
 
-## Priority-grouped order putting Bio & Technosignature discoveries strictly above Census
+## Priority-grouped order putting Bio, Technosignature & Dormant-BH discoveries strictly above Census
 ## while preserving the caller's existing sort order within each group.
 static func priority_group_entries(entries: Array) -> Array:
 	var bio_list: Array = []
 	var tech_list: Array = []
+	var bh_list: Array = []
 	var census_list: Array = []
 	for e: Variant in entries:
 		if not (e is Dictionary):
@@ -337,11 +478,12 @@ static func priority_group_entries(entries: Array) -> Array:
 		match classify_signal(c):
 			"bio": bio_list.append(e)
 			"techno": tech_list.append(e)
+			"dormant_bh": bh_list.append(e)
 			_: census_list.append(e)
-	return bio_list + tech_list + census_list
+	return bio_list + tech_list + bh_list + census_list
 
 
-## Top major discovery (SNR >= 5.0, preferring bio evidence first then highest SNR) for spotlight banners.
+## Top major discovery (SNR >= 5.0, preferring bio evidence first then techno then dormant BH) for spotlight banners.
 static func spotlight_candidate(view: Dictionary, min_snr := 5.0) -> Dictionary:
 	var sec := section_of(view)
 	var raw_cands: Array = sec.get("candidates", []) if sec is Dictionary else []
@@ -358,7 +500,7 @@ static func spotlight_candidate(view: Dictionary, min_snr := 5.0) -> Dictionary:
 		var snr := candidate_snr(c)
 		if snr < min_snr:
 			continue
-		var rank := 2 if cls == "bio" else 1
+		var rank := 3 if cls == "bio" else (2 if cls == "techno" else 1)
 		if rank > best_rank or (rank == best_rank and snr > best_snr):
 			best_rank = rank
 			best_snr = snr
@@ -370,6 +512,7 @@ static func _kind_glyph(kind: String) -> String:
 	match kind:
 		"tech", "techno", "technosignature": return "◈"
 		"bio", "biosignature": return "★"
+		"dormant_bh", "black_hole", "bh": return "◉"
 		_: return "◇"
 
 
@@ -416,8 +559,10 @@ static func _matches_signal(c: Dictionary, sig_filter: String) -> bool:
 	var methods: Array = c.get("methods", []) if c.get("methods") is Array else []
 	var spec_lines: Array = c.get("spectrum", {}).get("lines", []) if c.get("spectrum") is Dictionary else []
 	match sig_filter:
+		"major":
+			return classify_signal(c) in ["bio", "techno"]
 		"bio":
-			return kind == "bio" or signals.has("o2") or signals.has("o2_ch4") or signals.has("red_edge")
+			return classify_signal(c) == "bio"
 		"o2_edge":
 			if signals.has("o2") or signals.has("o2_ch4") or signals.has("red_edge"):
 				return true
@@ -429,6 +574,8 @@ static func _matches_signal(c: Dictionary, sig_filter: String) -> bool:
 			return kind == "tech" or kind == "techno" or signals.has("leakage") or methods.has("radio")
 		"transit":
 			return methods.has("transit") or kind == "hz"
+		"dormant_bh":
+			return classify_signal(c) == "dormant_bh"
 	return true
 
 
@@ -556,6 +703,9 @@ func _draw_candidate_marks(canvas: Control, camera: Camera3D, font: Font, pos_fo
 		elif cls == "techno":
 			callout = "◈ SIGNAL · %s" % star_name
 			canvas.draw_string(font, sp + Vector2(18, -10), callout, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(StapledonTheme.OCHRE_LIGHT, maxf(alpha, 0.92)))
+		elif cls == "dormant_bh":
+			callout = "◉ BH · %s" % star_name
+			canvas.draw_string(font, sp + Vector2(18, -10), callout, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(StapledonTheme.CORAL, maxf(alpha, 0.94)))
 		elif is_sel:
 			callout = star_name
 			canvas.draw_string(font, sp + Vector2(12, -8), callout, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(StapledonTheme.CREAM, alpha))
@@ -566,7 +716,7 @@ func _draw_candidate_marks(canvas: Control, camera: Camera3D, font: Font, pos_fo
 			"signal_class": cls,
 			"beacon": cls,
 			"callout": callout,
-			"pulsing": cls in ["bio", "techno"],
+			"pulsing": cls in ["bio", "techno", "dormant_bh"],
 			"screen_pos": sp,
 			"alpha": alpha,
 		})
@@ -575,6 +725,18 @@ func _draw_candidate_marks(canvas: Control, camera: Camera3D, font: Font, pos_fo
 func _draw_mark(canvas: Control, center: Vector2, kind: String, alpha: float, selected: bool, pulse := 0.5) -> void:
 	var r := 9.0 if selected else 7.5
 	match kind:
+		"dormant_bh", "black_hole", "bh":
+			var ring_col := Color(StapledonTheme.CORAL, maxf(alpha, 0.92))
+			var lens_col := Color(StapledonTheme.TEAL_LIGHT, 0.55 + 0.35 * pulse)
+			var halo_col := Color(StapledonTheme.VIOLET, 0.45 + 0.35 * pulse)
+			var lens_r := (14.5 + 3.5 * pulse) if selected else (13.0 + 3.0 * pulse)
+			canvas.draw_arc(center, lens_r, -PI * 0.85, -PI * 0.15, 24, lens_col, 2.2, true)
+			canvas.draw_arc(center, lens_r, PI * 0.15, PI * 0.85, 24, lens_col, 2.2, true)
+			canvas.draw_arc(center, lens_r + 3.5, -PI * 0.65, -PI * 0.35, 16, halo_col, 1.5, true)
+			canvas.draw_arc(center, lens_r + 3.5, PI * 0.35, PI * 0.65, 16, halo_col, 1.5, true)
+			canvas.draw_circle(center, r * 0.95, Color(StapledonTheme.NIGHT, 0.96))
+			canvas.draw_arc(center, r * 0.95, 0.0, TAU, 32, ring_col, 2.4 if selected else 2.0, true)
+			canvas.draw_arc(center, r * 0.55, 0.0, TAU, 24, Color(StapledonTheme.OCHRE_LIGHT, 0.65), 1.2, true)
 		"tech", "techno", "technosignature":
 			var col := Color(StapledonTheme.OCHRE_LIGHT, maxf(alpha, 0.88))
 			var outer_r := (13.0 + 4.0 * pulse) if selected else (11.5 + 3.5 * pulse)

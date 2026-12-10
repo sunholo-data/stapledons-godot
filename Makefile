@@ -46,6 +46,7 @@ include mk/observation-publish.mk
 include mk/observation-pin.mk
 include mk/observation-oracle.mk
 include mk/telescope-first-entry.mk
+include mk/dr4-roman.mk
 include mk/levels.mk
 include mk/voyage-events.mk
 include mk/nano-banana-events.mk
