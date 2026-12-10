@@ -273,6 +273,21 @@ var _unsurveyed_medium_notice := Label.new()
 
 var _points := MultiMeshInstance3D.new()
 var _overlay := Control.new()
+var inspector_panel: PanelContainer = null
+var inspector_window: MovableHudWindow = null
+var finder_window: MovableHudWindow = null
+var reason_window: MovableHudWindow = null
+var hindsight_window: MovableHudWindow = null
+var hero_stats_row := HBoxContainer.new()
+var hero_ship_time := DisplayBinding.new().bind("journey.plan.ship_years", "%.2f yr")
+var hero_earth_time := DisplayBinding.new().bind("journey.plan.earth_years", "%.1f yr")
+var hero_mass := DisplayBinding.new().bind("journey.plan.energy.total_kg", "%.1f kg")
+var map_toolbar := HFlowContainer.new()
+var medium_info_button := Button.new()
+var controls_help_button := Button.new()
+var engineering_toggle := Button.new()
+var engineering_drawer := VBoxContainer.new()
+var engineering_expanded := false
 var _title := ComposedBinding.new()
 var _subtitle := ComposedBinding.new()
 var _status := Label.new()
@@ -333,18 +348,54 @@ func _build() -> void:
 		_frame_survey(plate_id)
 		open_observation({}, "archive", plate_id))
 	var panel := PanelContainer.new()
+	panel.name = "StarInspectorPanel"
 	panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 	panel.offset_left = -PANEL_WIDTH
 	panel.theme = StapledonTheme.theme() # R2-BRIDGE-STYLE ST4
 	panel.theme_type_variation = "HUDCard"
 	layer.add_child(panel)
+	inspector_panel = panel
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	panel.add_child(box)
+
+	# Movable window header chrome + compact [i] Medium Info and [?] Map Controls hover pills.
+	var chrome_row := HBoxContainer.new()
+	chrome_row.name = "InspectorChromeRow"
+	chrome_row.add_theme_constant_override("separation", 5)
+	box.add_child(chrome_row)
+	var grip := Label.new()
+	grip.text = "⋮⋮"
+	grip.theme_type_variation = "HUDHint"
+	grip.add_theme_font_size_override("font_size", 11)
+	grip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chrome_row.add_child(grip)
+	var chrome_title := Label.new()
+	chrome_title.text = "STAR INSPECTOR"
+	chrome_title.theme_type_variation = "HUDCaption"
+	chrome_title.add_theme_font_size_override("font_size", 11)
+	chrome_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chrome_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chrome_row.add_child(chrome_title)
+	_configure_icon_button(medium_info_button, "info", "Medium Info", "D",
+		"Gas density instrument view (D) · false-colour density, approximate near/far cloud depths in light years (Redfield & Linsky; Local Bubble hot gas).",
+		Vector2(28.0, 26.0), 16.0)
+	medium_info_button.name = "MediumInfoPill"
+	medium_info_button.pressed.connect(func() -> void:
+		if not survey_context: set_ism_visible(not ism_layer.visible))
+	chrome_row.add_child(medium_info_button)
+	var controls_desc := "Select a destination → Launch Journey → confirm. Drag chart: orbit · Shift-drag: pan · Pinch or scroll / +/−: zoom · %s+/− UI size." % ("⌘" if OS.get_name() == "macOS" else "Ctrl ")
+	_configure_icon_button(controls_help_button, "help", "Map Controls", "?", controls_desc, Vector2(28.0, 26.0), 16.0)
+	controls_help_button.name = "MapControlsPill"
+	controls_help_button.pressed.connect(func() -> void: set_engineering_expanded(not engineering_expanded))
+	chrome_row.add_child(controls_help_button)
+	inspector_window = MovableHudWindow.attach(panel, "Star Inspector", chrome_row)
+
+	# 1. TOP HERO SUMMARY (Always visible, never scrolled; _title stays direct child of box for audit).
 	_title.add_theme_font_size_override("font_size", 20)
 	_title.text = "Select a star"
 	_subtitle.theme_type_variation = "HUDHint"
-	_subtitle.add_theme_font_size_override("font_size", 13)
+	_subtitle.add_theme_font_size_override("font_size", 12)
 	chart_banner.text = "Star chart · read only. Plot and commit at the navigation station (Tab · Walk to)."
 	chart_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chart_banner.custom_minimum_size.x = PANEL_WIDTH - 40
@@ -352,80 +403,176 @@ func _build() -> void:
 	chart_banner.visible = false
 	box.add_child(chart_banner)
 	enable_helm_button.name = "EnableHelmButton"
-	enable_helm_button.text = "Enable Course Plotting (Helm)"
+	enable_helm_button.text = "▶ Enable Course Plotting & Launch"
 	enable_helm_button.tooltip_text = "Switch from read-only Star Chart directly into Helm course plotting"
 	enable_helm_button.theme_type_variation = "HUDSelected"
 	enable_helm_button.focus_mode = Control.FOCUS_NONE
+	enable_helm_button.custom_minimum_size = Vector2(0.0, 42.0)
 	enable_helm_button.visible = false
 	enable_helm_button.pressed.connect(enable_helm_plotting)
 	box.add_child(enable_helm_button)
-	for l in [_title, _status]:
-		l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x=PANEL_WIDTH-40
+	for l in [_title, _subtitle, _status]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = PANEL_WIDTH - 40
 		box.add_child(l)
-	# Keep explicit framing reachable even in short windows with long plans.
-	var framing := HBoxContainer.new()
-	centre_button.text = "Centre on ship"
+
+	# 3 Bold Headline Stat Pills side-by-side (Ship Time / Earth Time / Reaction Mass — DisplayBindings!).
+	hero_stats_row.name = "HeroStatsRow"
+	hero_stats_row.add_theme_constant_override("separation", 6)
+	box.add_child(hero_stats_row)
+	for spec: Array in [
+		["HeroShipTimePill", "Ship Time", hero_ship_time, "HUDAccent"],
+		["HeroEarthTimePill", "Earth Time", hero_earth_time, "HUDValue"],
+		["HeroMassPill", "Reaction Mass", hero_mass, "HUDCardTitle"],
+	]:
+		var pill := PanelContainer.new()
+		pill.name = spec[0]
+		pill.theme_type_variation = "HUDPanel"
+		pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pbox := VBoxContainer.new()
+		pbox.add_theme_constant_override("separation", 2)
+		pill.add_child(pbox)
+		var pcap := Label.new()
+		pcap.text = spec[1]
+		pcap.theme_type_variation = "HUDCaption"
+		pcap.add_theme_font_size_override("font_size", 10)
+		pbox.add_child(pcap)
+		var pval: DisplayBinding = spec[2]
+		pval.theme_type_variation = spec[3]
+		pval.add_theme_font_size_override("font_size", 15)
+		pval.record_context = true
+		pbox.add_child(pval)
+		hero_stats_row.add_child(pill)
+
+	# 2. IMMEDIATELY BELOW: Speed Choice & Big Unmistakable Primary Launch CTA!
+	burn_profile_row.name = "BurnProfileRow"
+	burn_profile_row.add_theme_constant_override("separation", 4)
+	for spec: Dictionary in BURN_PROFILES:
+		var bid := str(spec.id)
+		var pb := Button.new()
+		pb.name = "BurnProfile_" + bid
+		pb.text = str(spec.panel_label)
+		pb.tooltip_text = str(spec.tip)
+		pb.theme_type_variation = "HUDSelected" if bid == "standard_cruise" else "HUDButton"
+		pb.focus_mode = Control.FOCUS_NONE
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pb.add_theme_font_size_override("font_size", 11)
+		pb.pressed.connect(apply_burn_profile.bind(bid))
+		burn_profile_row.add_child(pb)
+		burn_profile_buttons[bid] = pb
+	box.add_child(burn_profile_row)
+	_speed.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_speed.custom_minimum_size.x = PANEL_WIDTH - 40
+	box.add_child(_speed)
+	slider.step = 0.0
+	slider.custom_minimum_size = Vector2(PANEL_WIDTH - 40, 24)
+	slider.value_changed.connect(func(v: float) -> void: set_cruise_phi(v))
+	# M2.6a eval: the default track was too faint; the theme's HSlider track and fill (R2-BRIDGE-STYLE ST4).
+	box.add_child(slider)
+	computing_banner.name = "MapComputingBanner"
+	computing_banner.theme_type_variation = "HUDPanel"
+	computing_banner.visible = false
+	computing_label.name = "MapComputingLabel"
+	computing_label.text = "Computing relativistic trajectory & arrival belief…"
+	computing_label.theme_type_variation = "HUDAccent"
+	computing_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	computing_label.custom_minimum_size.x = PANEL_WIDTH - 56
+	computing_label.add_theme_font_size_override("font_size", 12)
+	computing_banner.add_child(computing_label)
+	box.add_child(computing_banner)
+
+	var buttons := HBoxContainer.new()
+	buttons.name = "PrimaryJourneyActions"
+	buttons.add_theme_constant_override("separation", 8)
+	commit_button.name = "LaunchJourneyButton"
+	commit_button.text = "▶ Launch Journey [Enter]"
+	commit_button.theme_type_variation = "HUDSelected"
+	commit_button.custom_minimum_size = Vector2(0.0, 46.0)
+	commit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	commit_button.add_theme_font_size_override("font_size", 15)
+	commit_button.disabled = true
+	commit_button.pressed.connect(func() -> void: launch_or_review_journey())
+	ConsoleIcons.bind_hover(commit_button, "Launch Journey", "Enter", "Open the commit confirmation dialog for the plotted crossing")
+	cancel_button.name = "CancelJourneyButton"
+	cancel_button.text = "Cancel"
+	cancel_button.custom_minimum_size = Vector2(78.0, 46.0)
+	cancel_button.pressed.connect(func() -> void: press_cancel())
+	ConsoleIcons.bind_hover(cancel_button, "Clear Course", "", "Clear the uncommitted course plan")
+	buttons.add_child(commit_button)
+	buttons.add_child(cancel_button)
+	box.add_child(buttons)
+
+	# 3. SINGLE COMPACT ICON TOOLBAR ROW FOR MAP & CAMERA TOOLS.
+	map_toolbar.name = "MapIconToolbar"
+	map_toolbar.add_theme_constant_override("h_separation", 4)
+	map_toolbar.add_theme_constant_override("v_separation", 4)
+	box.add_child(map_toolbar)
+	_configure_icon_button(centre_button, "centre", "Centre on Ship", "", "Re-centre the 3D star chart on the ship's present position", Vector2(36.0, 34.0), 18.0, true, "Centre on ship")
 	centre_button.pressed.connect(centre_on_ship)
-	fit_button.text = "Fit journey"
+	_configure_icon_button(fit_button, "fit", "Fit Journey", "", "Frame both the ship and plotted destination in view", Vector2(36.0, 34.0), 18.0, true, "Fit journey")
 	fit_button.pressed.connect(fit_journey)
-	framing.add_child(centre_button);framing.add_child(fit_button)
-	home_button.text = "Return to Sol"
-	home_button.tooltip_text = "Plan the trip home: it stops beside Earth, with the Solar System around the ship"
+	_configure_icon_button(home_button, "home", "Return to Sol", "", "Plan the trip home: stops beside Earth with the Solar System around the ship")
 	home_button.pressed.connect(plan_home)
-	framing.add_child(home_button)
-	box.add_child(framing)
-	var zoom_controls:=HBoxContainer.new()
-	zoom_in_button.text="Zoom in [+]"
-	zoom_out_button.text="Zoom out [−]"
+	_configure_icon_button(zoom_in_button, "zoom_in", "Zoom In", "+", "Zoom the 3D star chart closer", Vector2(36.0, 34.0), 20.0, false)
 	zoom_in_button.pressed.connect(zoom_notch.bind(true))
+	_configure_icon_button(zoom_out_button, "zoom_out", "Zoom Out", "−", "Zoom the 3D star chart farther out", Vector2(36.0, 34.0), 20.0, false)
 	zoom_out_button.pressed.connect(zoom_notch.bind(false))
-	zoom_controls.add_child(zoom_in_button);zoom_controls.add_child(zoom_out_button)
-	box.add_child(zoom_controls)
-	var observation_controls := HFlowContainer.new()
 	telescope_button.name = "TelescopeButton"
-	telescope_button.text = "Telescope"
-	telescope_button.tooltip_text = "Magnify a live star or browse dated Euclid observations"
+	_configure_icon_button(telescope_button, "telescope", "Telescope", "T", "Magnify a live star or browse dated Euclid observations")
 	telescope_button.pressed.connect(func(): telescope_requested.emit(observation_reference()))
-	inspect_button.text = "Inspect object"
+	_configure_icon_button(inspect_button, "inspect", "Inspect Object", "", "Open detailed optical inspection for the selected object")
 	inspect_button.pressed.connect(func(): inspect_requested.emit(observation_reference()))
-	observation_controls.add_child(telescope_button)
-	observation_controls.add_child(inspect_button)
+	reason_card_button.name = "ReasonCardButton"
+	_configure_icon_button(reason_card_button, "reason", "Reason Card", "", "Open the destination reason card (spectrum, belief, ship needs and costs)")
+	reason_card_button.pressed.connect(toggle_reason_card)
+	reason_card_button.visible = false
+	hindsight_button.name = "HindsightCardButton"
+	_configure_icon_button(hindsight_button, "archive", "Arrival Hindsight", "", "Compare what the light cone showed at commit against arrival reality")
+	hindsight_button.pressed.connect(toggle_hindsight_card)
+	hindsight_button.visible = false
+	_configure_icon_button(survey_button, "sky_context", "Euclid Sky Context", "", "Toggle directional Euclid sky survey context")
+	survey_button.toggled.connect(func(on: bool) -> void:
+		survey_button.theme_type_variation = "HUDSelected" if on else "HUDButton"
+		set_survey_context(on))
+	for tb: Button in [centre_button, fit_button, home_button, zoom_in_button, zoom_out_button, telescope_button, inspect_button, reason_card_button, hindsight_button, survey_button]:
+		map_toolbar.add_child(tb)
 	plot_inspection_button.text = "Plot inspected star"
 	plot_inspection_button.tooltip_text = "Explicitly replace the planned destination with the inspected local star"
 	plot_inspection_button.pressed.connect(plot_inspected_star)
 	plot_inspection_button.hide()
-	observation_controls.add_child(plot_inspection_button)
-	reason_card_button.name = "ReasonCardButton"
-	reason_card_button.text = "Reason card"
-	reason_card_button.tooltip_text = "Open the destination reason card (spectrum, belief, ship needs and costs)"
-	reason_card_button.pressed.connect(toggle_reason_card)
-	reason_card_button.visible = false
-	observation_controls.add_child(reason_card_button)
-	hindsight_button.name = "HindsightCardButton"
-	hindsight_button.text = "Arrival hindsight"
-	hindsight_button.tooltip_text = "Compare what the light cone showed at commit against what actually exists on arrival"
-	hindsight_button.pressed.connect(toggle_hindsight_card)
-	hindsight_button.visible = false
-	observation_controls.add_child(hindsight_button)
-	box.add_child(observation_controls)
-	survey_button.text = "Euclid sky context · directions only"
-	survey_button.toggled.connect(set_survey_context)
-	box.add_child(survey_button)
-	# All variable-height content scrolls. Start/review actions stay below it.
-	var scroll:=ScrollContainer.new()
-	scroll.name="MapDetails"
-	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size.y=80
-	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	var details:=VBoxContainer.new()
-	details.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	details.add_theme_constant_override("separation",6)
-	box.add_child(scroll);scroll.add_child(details)
-	for label:Label in [_subtitle,_clock]:
-		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		label.custom_minimum_size.x=PANEL_WIDTH-40
-		details.add_child(label)
+	box.add_child(plot_inspection_button)
+
+	# 4. COLLAPSED-BY-DEFAULT ENGINEERING & ISM TELEMETRY DRAWER.
+	box.add_child(HSeparator.new())
+	engineering_toggle.name = "EngineeringTelemetryToggle"
+	engineering_toggle.text = "Engineering & ISM Telemetry ▾"
+	engineering_toggle.theme_type_variation = "HUDFlat"
+	engineering_toggle.focus_mode = Control.FOCUS_NONE
+	engineering_toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	engineering_toggle.add_theme_font_size_override("font_size", 12)
+	engineering_toggle.pressed.connect(func() -> void: set_engineering_expanded(not engineering_expanded))
+	box.add_child(engineering_toggle)
+
+	engineering_drawer.name = "EngineeringTelemetryDrawer"
+	engineering_drawer.visible = false
+	engineering_drawer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	engineering_drawer.add_theme_constant_override("separation", 6)
+	box.add_child(engineering_drawer)
+
+	# All variable-height engineering content scrolls inside the collapsed drawer.
+	var scroll := ScrollContainer.new()
+	scroll.name = "MapDetails"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 80
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.add_theme_constant_override("separation", 6)
+	engineering_drawer.add_child(scroll)
+	scroll.add_child(details)
+	_clock.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_clock.custom_minimum_size.x = PANEL_WIDTH - 40
+	details.add_child(_clock)
 	_probable_binary_badge.name = "ProbableBinaryBadge"
 	_probable_binary_badge.text = "Probable binary (Gaia RUWE excess · valid distance)"
 	_probable_binary_badge.theme_type_variation = "HUDCaption"
@@ -445,7 +592,7 @@ func _build() -> void:
 	details.add_child(special_destinations)
 	details.add_child(system_box)
 	var medium_controls := HFlowContainer.new()
-	medium_controls.custom_minimum_size.x=PANEL_WIDTH-40
+	medium_controls.custom_minimum_size.x = PANEL_WIDTH - 40
 	ism_toggle.text = "Interstellar medium [D]"
 	ism_toggle.tooltip_text = "Local warm-cloud model. Cloud distances are in light years. Display only."
 	ism_toggle.button_pressed = ism_layer.visible
@@ -453,15 +600,15 @@ func _build() -> void:
 	local_ism_button.text = "Local ISM"
 	local_ism_button.tooltip_text = "Show the LIC and nearby warm clouds around Sol at a light-year scale."
 	local_ism_button.pressed.connect(frame_local_ism)
-	ism_depth_guides.text="Depth guides"
-	ism_depth_guides.tooltip_text="Construction lines connect approximate near/far cloud boundaries measured from Sol. They are model guides, not gas flowing from the Sun."
-	ism_depth_guides.toggled.connect(func(on:bool)->void:ism_layer.show_depth_guides=on;_overlay.queue_redraw())
-	ism_shading.text="Density shading"
-	ism_shading.tooltip_text="False-colour gas-density instrument view. These tenuous clouds are not naked-eye fog; the near/far depths are approximate."
-	ism_shading.button_pressed=ism_layer.show_surfaces
-	ism_shading.toggled.connect(func(on:bool)->void:ism_layer.show_surfaces=on;_overlay.queue_redraw())
+	ism_depth_guides.text = "Depth guides"
+	ism_depth_guides.tooltip_text = "Construction lines connect approximate near/far cloud boundaries measured from Sol. They are model guides, not gas flowing from the Sun."
+	ism_depth_guides.toggled.connect(func(on: bool) -> void: ism_layer.show_depth_guides = on; _overlay.queue_redraw())
+	ism_shading.text = "Density shading"
+	ism_shading.tooltip_text = "False-colour gas-density instrument view. These tenuous clouds are not naked-eye fog; the near/far depths are approximate."
+	ism_shading.button_pressed = ism_layer.show_surfaces
+	ism_shading.toggled.connect(func(on: bool) -> void: ism_layer.show_surfaces = on; _overlay.queue_redraw())
 	medium_controls.add_child(ism_shading)
-	medium_controls.add_child(ism_toggle); medium_controls.add_child(local_ism_button);medium_controls.add_child(ism_depth_guides)
+	medium_controls.add_child(ism_toggle); medium_controls.add_child(local_ism_button); medium_controls.add_child(ism_depth_guides)
 	var bw: Dictionary = EarthBeams.copy().words
 	earth_toggle.name = "EarthBeamsToggle"
 	earth_toggle.text = str(bw.toggle)
@@ -484,13 +631,13 @@ func _build() -> void:
 	earth_legend.visible = earth_beams.visible
 	details.add_child(earth_legend)
 	ism_legend.text = "False-colour density · sky outlines from near Sol · approximate depths · light years"
-	ism_legend.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	ism_legend.custom_minimum_size.x=PANEL_WIDTH-40
-	ism_legend.add_theme_font_size_override("font_size",12)
+	ism_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ism_legend.custom_minimum_size.x = PANEL_WIDTH - 40
+	ism_legend.add_theme_font_size_override("font_size", 12)
 	ism_legend.theme_type_variation = "HUDHint"
 	ism_legend.visible = ism_layer.visible
 	details.add_child(ism_legend)
-	_coverage.add_theme_font_size_override("font_size",12)
+	_coverage.add_theme_font_size_override("font_size", 12)
 	_coverage.theme_type_variation = "HUDHint"
 	details.add_child(_coverage)
 	progress_bar.show_percentage = false
@@ -501,66 +648,20 @@ func _build() -> void:
 	details.add_child(progress_bar)
 	_grid.columns = 2
 	_grid.add_theme_constant_override("h_separation", 14)
-	_grid.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	details.add_child(_grid)
-	box.add_child(HSeparator.new())
-	box.add_child(_speed)
-	_speed.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_speed.custom_minimum_size.x=PANEL_WIDTH-40
-	burn_profile_row.name = "BurnProfileRow"
-	burn_profile_row.add_theme_constant_override("separation", 4)
-	for spec: Dictionary in BURN_PROFILES:
-		var bid := str(spec.id)
-		var pb := Button.new()
-		pb.name = "BurnProfile_" + bid
-		pb.text = str(spec.panel_label)
-		pb.tooltip_text = str(spec.tip)
-		pb.theme_type_variation = "HUDSelected" if bid == "standard_cruise" else "HUDButton"
-		pb.focus_mode = Control.FOCUS_NONE
-		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pb.add_theme_font_size_override("font_size", 11)
-		pb.pressed.connect(apply_burn_profile.bind(bid))
-		burn_profile_row.add_child(pb)
-		burn_profile_buttons[bid] = pb
-	box.add_child(burn_profile_row)
-	slider.step = 0.0
-	slider.custom_minimum_size = Vector2(PANEL_WIDTH - 40, 24)
-	slider.value_changed.connect(func(v: float) -> void: set_cruise_phi(v))
-	# M2.6a eval: the default track was too faint; the theme's HSlider track and fill (R2-BRIDGE-STYLE ST4).
-	box.add_child(slider)
-	computing_banner.name = "MapComputingBanner"
-	computing_banner.theme_type_variation = "HUDPanel"
-	computing_banner.visible = false
-	computing_label.name = "MapComputingLabel"
-	computing_label.text = "Computing relativistic trajectory & arrival belief…"
-	computing_label.theme_type_variation = "HUDAccent"
-	computing_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	computing_label.custom_minimum_size.x = PANEL_WIDTH - 56
-	computing_label.add_theme_font_size_override("font_size", 12)
-	computing_banner.add_child(computing_label)
-	box.add_child(computing_banner)
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 10)
-	commit_button.text = "Review journey [Enter]"
-	commit_button.disabled = true
-	commit_button.pressed.connect(func() -> void: open_commit_dialog())
-	cancel_button.text = "Cancel"
-	cancel_button.pressed.connect(func() -> void: press_cancel())
-	buttons.add_child(commit_button)
-	buttons.add_child(cancel_button)
-	box.add_child(buttons)
 	var help := Label.new()
 	help.text = "Select a destination → Review journey → confirm\nDrag chart: orbit · Shift-drag: pan · wheel or +/−: zoom"
-	help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	help.custom_minimum_size.x=PANEL_WIDTH-40
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help.custom_minimum_size.x = PANEL_WIDTH - 40
 	help.theme_type_variation = "HUDHint"
-	help.add_theme_font_size_override("font_size", 13)
-	box.add_child(help)
+	help.add_theme_font_size_override("font_size", 12)
+	details.add_child(help)
 	hint.text = "Pinch or scroll to zoom · %s+/− UI size" % ("⌘" if OS.get_name() == "macOS" else "Ctrl ")
 	hint.theme_type_variation = "HUDHint"
-	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_font_size_override("font_size", 12)
 	hint.visible = show_hint
-	box.add_child(hint)
+	details.add_child(hint)
 	_build_dialog(layer)
 	_build_finder_ui(layer)
 	var observer_layer := CanvasLayer.new()
@@ -634,13 +735,17 @@ func _build_dialog(layer: CanvasLayer) -> void:
 	_dialog_box.add_child(hold_bar)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
-	hold_button.text = "Hold to commit [Space]"
+	hold_button.text = "▶ Confirm & Depart [Hold Space]"
+	hold_button.theme_type_variation = "HUDSelected"
+	hold_button.custom_minimum_size = Vector2(0.0, 42.0)
+	hold_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hold_button.button_down.connect(func() -> void:
 		if confirm_twice: confirm_press()
 		else: _holding = true)
 	hold_button.button_up.connect(func() -> void:
 		if not confirm_twice: release_commit())
 	back_button.text = "Back"
+	back_button.custom_minimum_size = Vector2(76.0, 42.0)
 	back_button.pressed.connect(func() -> void: close_commit_dialog())
 	row.add_child(hold_button)
 	row.add_child(back_button)
@@ -649,12 +754,64 @@ func _build_dialog(layer: CanvasLayer) -> void:
 	commit_reason_card.custom_minimum_size = Vector2(720, 420)
 
 
+func _configure_icon_button(btn: Button, icon_name: String, title: String, hotkey: String, desc: String, min_sz := Vector2(36.0, 34.0), glyph_px := 20.0, disable_focus := true, keep_text := "") -> void:
+	btn.text = keep_text
+	btn.theme_type_variation = "HUDButton"
+	if disable_focus:
+		btn.focus_mode = Control.FOCUS_NONE
+	if keep_text.is_empty():
+		btn.custom_minimum_size = min_sz
+		var center := CenterContainer.new()
+		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var glyph := ConsoleIcons.Glyph.new(icon_name, Vector2(glyph_px, glyph_px), StapledonTheme.CREAM, StapledonTheme.OCHRE_LIGHT)
+		center.add_child(glyph)
+		btn.add_child(center)
+	else:
+		btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.custom_minimum_size = Vector2(maxf(min_sz.x, 28.0 + keep_text.length() * 6.8), min_sz.y)
+		var glyph := ConsoleIcons.Glyph.new(icon_name, Vector2(glyph_px, glyph_px), StapledonTheme.CREAM, StapledonTheme.OCHRE_LIGHT)
+		glyph.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+		glyph.offset_left = 7.0
+		glyph.offset_top = -glyph_px * 0.5
+		glyph.offset_right = 7.0 + glyph_px
+		glyph.offset_bottom = glyph_px * 0.5
+		btn.add_child(glyph)
+	ConsoleIcons.bind_hover(btn, title, hotkey, desc)
+
+
+func set_engineering_expanded(expanded: bool) -> void:
+	engineering_expanded = expanded
+	engineering_drawer.visible = expanded
+	engineering_toggle.text = "Engineering & ISM Telemetry ▴" if expanded else "Engineering & ISM Telemetry ▾"
+
+
+func launch_or_review_journey() -> bool:
+	if sim == null or guided_read_only or survey_context:
+		return false
+	if mode != "helm":
+		enable_helm_plotting()
+	if journey_state() != "planned":
+		if selected_index >= 0:
+			_pending = plan_intent(selected_index)
+			tick()
+		elif selected_reach_index >= 0 and reach_registry != null:
+			_pending = plan_by_id_intent(selected_star_id, selected_reach_index)
+			tick()
+	return open_commit_dialog()
+
+
 func _build_finder_ui(layer: CanvasLayer) -> void:
 	finder_overlay.position = Vector2(14, 14)
 	finder_overlay.visible = false
 	finder_overlay.filter_changed.connect(func() -> void: _overlay.queue_redraw())
 	finder_overlay.candidate_picked.connect(_on_finder_candidate_picked)
 	layer.add_child(finder_overlay)
+	var finder_hdr: Control = null
+	if finder_overlay.get_child_count() > 0 and finder_overlay.get_child(0).get_child_count() > 0:
+		finder_hdr = finder_overlay.get_child(0).get_child(0) as Control
+	finder_window = MovableHudWindow.attach(finder_overlay, "Destination Finder", finder_hdr)
 	reason_card_sheet.name = "ReasonCardSheet"
 	reason_card_sheet.theme = StapledonTheme.theme()
 	reason_card_sheet.theme_type_variation = "HUDCard"
@@ -673,9 +830,12 @@ func _build_finder_ui(layer: CanvasLayer) -> void:
 	var close_btn := Button.new()
 	close_btn.text = "Close"
 	close_btn.theme_type_variation = "HUDFlat"
-	close_btn.pressed.connect(func() -> void: reason_card_sheet.visible = false)
+	close_btn.pressed.connect(func() -> void:
+		reason_card_sheet.visible = false
+		if reason_window != null: reason_window.sync_host_closed())
 	bar.add_child(close_btn)
 	card_box.add_child(bar)
+	reason_window = MovableHudWindow.attach(reason_card_sheet, "Reason Card", bar, {"minimize_insert_index": 1})
 	card_box.add_child(reason_card)
 	var decision_box := VBoxContainer.new()
 	decision_box.name = "ReasonCourseDecisionBar"
@@ -772,6 +932,7 @@ func _build_finder_ui(layer: CanvasLayer) -> void:
 	h_bar.add_child(h_close)
 	h_box.add_child(h_bar)
 	h_box.add_child(hindsight_card)
+	hindsight_window = MovableHudWindow.attach(hindsight_card_sheet, "Arrival Hindsight", h_bar, {"minimize_insert_index": 1})
 
 
 func open_hindsight_card(report_data: Dictionary) -> void:
@@ -783,6 +944,8 @@ func open_hindsight_card(report_data: Dictionary) -> void:
 
 func close_hindsight_card() -> void:
 	hindsight_card_sheet.visible = false
+	if hindsight_window != null:
+		hindsight_window.sync_host_closed()
 
 
 func toggle_hindsight_card() -> void:
@@ -798,7 +961,10 @@ func set_finder_visible(on: bool) -> void:
 	finder_overlay.show_marks = on
 	finder_overlay.show_reach_rings = on and finder_overlay._rings_toggle.button_pressed
 	var has_data := not FinderOverlay.section_of(_last_view).is_empty()
-	finder_overlay.visible = on and has_data and not survey_context
+	var should_show := on and has_data and not survey_context
+	if not should_show and finder_window != null:
+		finder_window.sync_host_closed()
+	finder_overlay.visible = should_show and (finder_window == null or not finder_window.is_minimized)
 	_overlay.queue_redraw()
 
 
@@ -1696,7 +1862,7 @@ func confirm_press() -> bool:
 
 func disarm() -> void:
 	armed = false
-	hold_button.text = "Press twice to commit [Space]" if confirm_twice else "Hold to commit [Space]"
+	hold_button.text = "▶ Confirm & Depart [Press Twice]" if confirm_twice else "▶ Confirm & Depart [Hold Space]"
 
 
 func set_confirm_twice(on: bool) -> void:
@@ -2085,6 +2251,9 @@ func refresh() -> void:
 	home_button.disabled = guided_read_only or survey_context
 	_status.text = status_text()
 	commit_button.disabled = guided_read_only or survey_context or journey_state() != "planned"
+	commit_button.theme_type_variation = "HUDButton" if commit_button.disabled else "HUDSelected"
+	for hb: DisplayBinding in [hero_ship_time, hero_earth_time, hero_mass]:
+		hb.update_from(_last_view)
 	for button:Node in special_destinations.get_children():
 		if button is Button:button.disabled=survey_context or journey_state()=="committed"
 	cancel_button.disabled = guided_read_only or survey_context
@@ -2139,7 +2308,10 @@ func refresh() -> void:
 			_dialog_box.remove_child(commit_reason_card)
 	var has_finder := not FinderOverlay.section_of(_last_view).is_empty()
 	finder_overlay.refresh(_last_view)
-	finder_overlay.visible = has_finder and finder_toggle.button_pressed and not survey_context
+	var show_finder := has_finder and finder_toggle.button_pressed and not survey_context
+	if not show_finder and finder_window != null:
+		finder_window.sync_host_closed()
+	finder_overlay.visible = show_finder and (finder_window == null or not finder_window.is_minimized)
 	var active_cand := _active_candidate_index()
 	reason_card_button.visible = active_cand >= 0 and not survey_context
 	if reason_card_sheet.visible and active_cand >= 0:
@@ -2486,12 +2658,18 @@ func _unhandled_input(event: InputEvent) -> void:
 func _input(event:InputEvent)->void:
 	if observation_panel != null and observation_panel.visible: return
 	if survey_context: return
-	if not event is InputEventKey or not planning() or not is_visible_in_tree() or not get_window().visible:return
+	if not event is InputEventKey or not is_visible_in_tree() or not get_window().visible:return
 	var key:=event as InputEventKey
 	if key.is_command_or_control_pressed() or key.alt_pressed:return
 	if key.keycode in [KEY_ENTER,KEY_KP_ENTER] and key.pressed and not key.echo:
+		if not planning() and mode == "chart" and not guided_read_only:
+			launch_or_review_journey()
+			_accept()
+			return
+		if not planning(): return
 		if not dialog.visible:open_commit_dialog()
 		_accept()
+	elif not planning(): return
 	elif key.keycode==KEY_SPACE and dialog.visible:
 		if key.pressed and not key.echo:
 			if confirm_twice:confirm_press()

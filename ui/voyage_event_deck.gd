@@ -77,9 +77,12 @@ var _ticker_panel: PanelContainer = null
 var _ticker_unread_label: Label = null
 var _ticker_library_label: Label = null
 var _ticker_rows_box: VBoxContainer = null
-var _card_anchor: CenterContainer = null
+var _card_anchor: Control = null
 var _card_panel: PanelContainer = null
+var _card_chrome_row: HBoxContainer = null
 var _card_body: VBoxContainer = null
+var card_window: MovableHudWindow = null
+var ticker_window: MovableHudWindow = null
 
 
 func _init(p_user_library_dir: String = DEFAULT_USER_LIBRARY_DIR, p_shipped_library_path: String = SHIPPED_LIBRARY_PATH) -> void:
@@ -1152,6 +1155,7 @@ func _build_shell() -> void:
 	_ticker_unread_label.theme_type_variation = "HUDHint"
 	_ticker_unread_label.add_theme_font_size_override("font_size", 11)
 	t_head.add_child(_ticker_unread_label)
+	ticker_window = MovableHudWindow.attach(_ticker_panel, "Console Dispatches", t_head)
 
 	_ticker_rows_box = VBoxContainer.new()
 	_ticker_rows_box.name = "TickerRows"
@@ -1165,15 +1169,10 @@ func _build_shell() -> void:
 	_ticker_library_label.add_theme_font_size_override("font_size", 10)
 	t_box.add_child(_ticker_library_label)
 
-	# 2. Crusader Kings / Civ-Style Event & Discovery Card (centered upper-middle, ~560 px wide)
-	_card_anchor = CenterContainer.new()
+	# 2. Crusader Kings / Civ-Style Event & Discovery Card (movable & minimizable, centered initially)
+	_card_anchor = Control.new()
 	_card_anchor.name = "EventCardAnchor"
-	_card_anchor.anchor_left = 0.0
-	_card_anchor.anchor_right = 1.0
-	_card_anchor.anchor_top = 0.0
-	_card_anchor.anchor_bottom = 0.0
-	_card_anchor.offset_top = 64.0
-	_card_anchor.offset_bottom = 580.0
+	_card_anchor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_card_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_card_anchor)
 
@@ -1181,13 +1180,54 @@ func _build_shell() -> void:
 	_card_panel.name = "VoyageEventCard"
 	_card_panel.theme_type_variation = "HUDCard"
 	_card_panel.custom_minimum_size = Vector2(CARD_WIDTH, 0.0)
+	_card_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card_panel.visible = false
 	_card_anchor.add_child(_card_panel)
+
+	var card_root := VBoxContainer.new()
+	card_root.name = "EventCardRoot"
+	card_root.add_theme_constant_override("separation", 6)
+	_card_panel.add_child(card_root)
+
+	_card_chrome_row = HBoxContainer.new()
+	_card_chrome_row.name = "EventCardChrome"
+	_card_chrome_row.add_theme_constant_override("separation", 6)
+	card_root.add_child(_card_chrome_row)
+
+	var drag_grip := Label.new()
+	drag_grip.text = "⋮⋮"
+	drag_grip.theme_type_variation = "HUDHint"
+	drag_grip.add_theme_font_size_override("font_size", 11)
+	drag_grip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_chrome_row.add_child(drag_grip)
+
+	var drag_lbl := Label.new()
+	drag_lbl.text = "SHIP DISPATCH"
+	drag_lbl.theme_type_variation = "HUDCaption"
+	drag_lbl.add_theme_font_size_override("font_size", 11)
+	drag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	drag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_chrome_row.add_child(drag_lbl)
 
 	_card_body = VBoxContainer.new()
 	_card_body.name = "EventCardBody"
 	_card_body.add_theme_constant_override("separation", 8)
-	_card_panel.add_child(_card_body)
+	card_root.add_child(_card_body)
+
+	card_window = MovableHudWindow.attach(_card_panel, "Ship Dispatch", _card_chrome_row)
+
+
+func _center_card_if_unmoved() -> void:
+	if _card_panel == null or (card_window != null and card_window.has_custom_position):
+		return
+	_card_panel.reset_size()
+	var vp_size := Vector2(1280.0, 720.0)
+	if is_inside_tree() and get_viewport() != null:
+		var vr := get_viewport().get_visible_rect().size
+		if vr.x > 0.0 and vr.y > 0.0:
+			vp_size = vr
+	var w := maxf(CARD_WIDTH, _card_panel.size.x)
+	_card_panel.position = Vector2(maxf(12.0, (vp_size.x - w) * 0.5), 76.0)
 
 
 func _refresh_ticker() -> void:
@@ -1242,9 +1282,13 @@ func _open_event_card(ev: Dictionary, want_pause: bool) -> void:
 	_active_event = ev.duplicate(true)
 	var ev_id := str(_active_event.get("id", ""))
 	_read_ids[ev_id] = true
+	if card_window != null:
+		card_window.sync_host_closed()
+		card_window.set_title(str(_active_event.get("title", "Ship Dispatch")))
 	_rebuild_event_card()
 	if _card_panel != null:
 		_card_panel.visible = true
+		_center_card_if_unmoved()
 	_refresh_ticker()
 	event_opened.emit(ev_id)
 	if want_pause and not _pause_claimed:
@@ -1254,6 +1298,8 @@ func _open_event_card(ev: Dictionary, want_pause: bool) -> void:
 
 func _close_event_card() -> void:
 	_active_event = {}
+	if card_window != null:
+		card_window.sync_host_closed()
 	if _card_panel != null:
 		_card_panel.visible = false
 	_refresh_ticker()

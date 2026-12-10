@@ -75,6 +75,8 @@ var primary_action_button := Button.new()
 var secondary_action_button := Button.new()
 var card_skip_button := Button.new()
 var card_minimize_button := Button.new()
+var compass_window: MovableHudWindow = null
+var card_window: MovableHudWindow = null
 
 
 func _init(host: Node = null) -> void:
@@ -152,6 +154,7 @@ func _build_compass() -> void:
 	collapse_button.add_theme_font_size_override("font_size", 11)
 	collapse_button.pressed.connect(func() -> void: set_compass_collapsed(not compass_collapsed))
 	compass_row.add_child(collapse_button)
+	compass_window = MovableHudWindow.attach(compass_panel, "Spire Directive", compass_row)
 
 
 func _build_card() -> void:
@@ -168,6 +171,7 @@ func _build_card() -> void:
 
 	# Header: Spire Presence visual + Eyebrow / Title / Speaker
 	var header := HBoxContainer.new()
+	header.name = "EmergenceCardHeader"
 	header.add_theme_constant_override("separation", 10)
 	vbox.add_child(header)
 
@@ -268,6 +272,7 @@ func _build_card() -> void:
 		_refresh_visibility()
 	)
 	actions.add_child(card_minimize_button)
+	card_window = MovableHudWindow.attach(card_panel, "Spire Briefing", header)
 
 
 ## Activate or deactivate the overlay. When direct_bridge is true, starts directly at Stage 6
@@ -641,7 +646,13 @@ func _refresh_view() -> void:
 		compass_skip_button.visible = false
 		collapse_button.text = "+"
 	else:
-		directive_label.text = "Current Directive: " + str(v.get("directive", ""))
+		var dir_text := str(v.get("directive", "")).strip_edges()
+		if dir_text.to_lower().begins_with("directive"):
+			directive_label.text = dir_text
+		elif dir_text.is_empty():
+			directive_label.text = ""
+		else:
+			directive_label.text = "Directive · " + dir_text
 		compass_action_button.text = str(v.get("target_action_label", "Open →"))
 		compass_action_button.visible = not str(v.get("target_station", "")).is_empty()
 		briefing_toggle_button.visible = intro_active
@@ -712,10 +723,17 @@ func _is_station_or_window_open() -> bool:
 func _refresh_visibility() -> void:
 	visible = should_show()
 	if not visible:
+		if compass_window != null:
+			compass_window.sync_host_closed()
+		if card_window != null:
+			card_window.sync_host_closed()
 		return
-	compass_panel.visible = true
+	compass_panel.visible = compass_window == null or not compass_window.is_minimized
 	var intro_active := is_intro_active()
-	card_panel.visible = intro_active and not card_minimized and not _is_station_or_window_open()
+	var want_card := intro_active and not card_minimized and not _is_station_or_window_open()
+	if not want_card and card_window != null:
+		card_window.sync_host_closed()
+	card_panel.visible = want_card and (card_window == null or not card_window.is_minimized)
 
 
 func layout_for(view: Vector2, strip_bottom := 56.0) -> void:
@@ -726,23 +744,25 @@ func layout_for(view: Vector2, strip_bottom := 56.0) -> void:
 
 	var max_w := minf(COMPASS_MAX_W, maxf(260.0, view.x - 32.0))
 	var min_w := minf(max_w, 340.0 if compass_collapsed else 600.0)
-	compass_panel.custom_minimum_size = Vector2(min_w, 0.0)
-	compass_panel.reset_size()
-	var cw := minf(maxf(compass_panel.size.x, min_w), max_w)
-	compass_panel.size.x = cw
-	var cy := strip_bottom + TOP_GAP
-	compass_panel.position = Vector2(maxf(12.0, (view.x - cw) * 0.5), cy)
+	if compass_window == null or not compass_window.has_custom_position:
+		compass_panel.custom_minimum_size = Vector2(min_w, 0.0)
+		compass_panel.reset_size()
+		var cw := minf(maxf(compass_panel.size.x, min_w), max_w)
+		compass_panel.size.x = cw
+		var cy := strip_bottom + TOP_GAP
+		compass_panel.position = Vector2(maxf(12.0, (view.x - cw) * 0.5), cy)
 
-	var card_w := minf(CARD_WIDTH, maxf(280.0, view.x * 0.44))
-	card_panel.custom_minimum_size = Vector2(card_w, 0.0)
-	card_panel.reset_size()
-	card_panel.size.x = card_w
-	var card_top := compass_panel.position.y + maxf(34.0, compass_panel.size.y) + 10.0
-	var dock_h := 64.0
-	if consoles != null and consoles.strategy_dock != null and consoles.strategy_dock.visible:
-		dock_h = consoles.strategy_dock.dock_height() + 12.0
-	var max_card_y := maxf(card_top, view.y - dock_h - card_panel.size.y)
-	card_panel.position = Vector2(CARD_LEFT, minf(card_top, max_card_y))
+	if card_window == null or not card_window.has_custom_position:
+		var card_w := minf(CARD_WIDTH, maxf(280.0, view.x * 0.44))
+		card_panel.custom_minimum_size = Vector2(card_w, 0.0)
+		card_panel.reset_size()
+		card_panel.size.x = card_w
+		var card_top := strip_bottom + TOP_GAP + maxf(34.0, compass_panel.size.y) + 8.0
+		var dock_h := 64.0
+		if consoles != null and consoles.strategy_dock != null and consoles.strategy_dock.visible:
+			dock_h = consoles.strategy_dock.dock_height() + 10.0
+		var max_card_y := maxf(8.0, view.y - dock_h - card_panel.size.y)
+		card_panel.position = Vector2(CARD_LEFT, minf(card_top, max_card_y))
 
 
 func _layout_current() -> void:
@@ -752,7 +772,7 @@ func _layout_current() -> void:
 		var hud: ShipHud = consoles.demo.ship_hud
 		if hud.size.x > 0.0:
 			view = hud.size
-		strip_bottom = hud.strip_bottom()
+		strip_bottom = consoles.top_chrome_bottom() if consoles.has_method("top_chrome_bottom") else hud.strip_bottom()
 	elif size.x > 0.0:
 		view = size
 	layout_for(view, strip_bottom)
@@ -771,7 +791,7 @@ func advance(dt: float) -> void:
 		var hud: ShipHud = consoles.demo.ship_hud
 		if hud.size.x > 0.0:
 			view = hud.size
-		strip_bottom = hud.strip_bottom()
+		strip_bottom = consoles.top_chrome_bottom() if consoles.has_method("top_chrome_bottom") else hud.strip_bottom()
 	if view != _last_view_size or absf(strip_bottom - _last_strip_bottom) > 0.5 or compass_panel.size.x <= 0.0:
 		layout_for(view, strip_bottom)
 	else:

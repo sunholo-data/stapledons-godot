@@ -301,6 +301,7 @@ const DEFAULT_VOICES := [
 var header_panel := PanelContainer.new()
 var workspace_panel := PanelContainer.new()
 var close_button := Button.new()
+var window_ctrl: MovableHudWindow = null
 
 # Compact visual header widgets.
 var pop_label := Label.new()
@@ -434,6 +435,7 @@ func _build_ui() -> void:
 	header_panel.add_child(hbox)
 
 	var top_row := HBoxContainer.new()
+	top_row.name = "TownWindowHeader"
 	top_row.add_theme_constant_override("separation", 8)
 	hbox.add_child(top_row)
 
@@ -547,6 +549,10 @@ func _build_ui() -> void:
 	_build_school_step(ws_stack)
 	_build_families_step(ws_stack)
 	_build_upgrades_step(ws_stack)
+	window_ctrl = MovableHudWindow.attach(header_panel, "Commons Town", top_row, {
+		"companion_controls": [workspace_panel],
+		"minimize_insert_index": 1,
+	})
 
 
 func _build_school_step(parent: Control) -> void:
@@ -810,11 +816,17 @@ func _build_upgrades_step(parent: Control) -> void:
 
 
 func open_panel() -> void:
+	if window_ctrl != null:
+		window_ctrl.sync_host_closed()
+	header_panel.visible = true
+	workspace_panel.visible = true
 	visible = true
 	_refresh_all()
 
 
 func close_panel() -> void:
+	if window_ctrl != null:
+		window_ctrl.sync_host_closed()
 	visible = false
 	closed.emit()
 

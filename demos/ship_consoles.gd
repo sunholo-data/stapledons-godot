@@ -62,8 +62,11 @@ var interaction_origin := "station" # D-150: chair authority is separate from th
 var strategy_mode := true
 var command: CaptainCommand
 var strategy_dock: StrategyDock
+var resource_top_bar: ResourceTopBar
 var spire_prologue: SpirePrologueOverlay
 var voyage_event_deck: VoyageEventDeck
+var panel_window: MovableHudWindow = null
+var _bound_ai_indicator: AiIndicator = null
 var _event_deck_enabled := false
 var _event_deck_paused_by_us := false
 var _announced_discoveries: Dictionary = {}
@@ -153,6 +156,8 @@ func setup(owner_demo: Node) -> void:
 	panel.move_to_front() # system content above the shell, confined to its content rectangle
 	strategy_dock = StrategyDock.new(self)
 	panel_layer.add_child(strategy_dock)
+	resource_top_bar = ResourceTopBar.new(self)
+	panel_layer.add_child(resource_top_bar)
 	spire_prologue = SpirePrologueOverlay.new(self)
 	panel_layer.add_child(spire_prologue)
 	voyage_event_deck = VoyageEventDeck.new()
@@ -164,6 +169,7 @@ func setup(owner_demo: Node) -> void:
 	if not strategy_dock.action_triggered.is_connected(_on_strategy_dock_action):
 		strategy_dock.action_triggered.connect(_on_strategy_dock_action)
 	_configure_prologue_from_demo()
+	_sync_ai_indicator_spire_hook()
 	_build_screens()
 
 
@@ -955,6 +961,9 @@ func advance(dt: float) -> void:
 	command.advance()
 	if strategy_dock != null:
 		strategy_dock.advance()
+	if resource_top_bar != null:
+		resource_top_bar.advance()
+	_sync_ai_indicator_spire_hook()
 	_advance_prologue_hooks(dt)
 	if demo != null and demo.journey_map != null and demo.journey_map.observation_panel != null:
 		connect_observation_panel(demo.journey_map.observation_panel)
@@ -1162,6 +1171,16 @@ func _build_panel() -> void:
 	step_back.focus_mode = Control.FOCUS_NONE
 	step_back.pressed.connect(leave)
 	head.add_child(step_back)
+	panel_window = MovableHudWindow.attach(panel, "Console", head, {
+		"minimize_insert_index": 1,
+		"keep_on_top": func() -> void:
+			if strategy_dock != null and is_instance_valid(strategy_dock):
+				strategy_dock.move_to_front(),
+		"on_dragged": func() -> void:
+			if focused == "archive":
+				_fit_archive(),
+		"on_minimized_changed": _on_console_panel_minimized,
+	})
 	panel_body.add_theme_constant_override("separation", 6)
 	panel_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1196,7 +1215,94 @@ static func crew_panel_rect(view: Vector2, strip_bottom: float) -> Rect2:
 	return Rect2(Vector2(ShipHud.MARGIN, top), Vector2(maxf(240.0, view.x - 2.0 * ShipHud.MARGIN), maxf(160.0, view.y - top - CREW_BOTTOM)))
 
 
+func top_chrome_bottom() -> float:
+	var b := 56.0
+	if demo != null and demo.ship_hud != null:
+		b = demo.ship_hud.strip_bottom()
+	if resource_top_bar != null and resource_top_bar.visible:
+		b = maxf(b, resource_top_bar.bar_bottom())
+	return b
+
+
+## Wave 10 Slice 6 (W10-UX): 0 ms direct entry to Speak to the Spire / Archive Ask terminal.
+func open_spire_dialogue() -> bool:
+	if not open_strategy_station("archive"):
+		return false
+	if ask_field != null and is_instance_valid(ask_field):
+		ask_field.placeholder_text = "Speak to the Spire..."
+		if ask_field.is_inside_tree():
+			ask_field.grab_focus()
+	return focused == "archive" and panel.visible and ask_field != null
+
+
+## Wave 10 Slice 6 (W10-UX): Rebinds the shipboard top-right AiIndicator badge to open Speak to
+## the Spire without editing ui/ai_indicator.gd (keeping ai_bridge_mutants.sh intact).
+## Top-left [AI keys] continues invoking ind.toggle_panel() directly for key/budget settings.
+func bind_ai_indicator_to_spire(ind: AiIndicator) -> bool:
+	if ind == null or not is_instance_valid(ind) or ind.button == null:
+		return false
+	if _bound_ai_indicator != ind:
+		_bound_ai_indicator = ind
+		if ind.button.pressed.is_connected(ind.toggle_panel):
+			ind.button.pressed.disconnect(ind.toggle_panel)
+		if not ind.button.pressed.is_connected(_on_ai_indicator_spire_pressed):
+			ind.button.pressed.connect(_on_ai_indicator_spire_pressed)
+		if ind.button.get_child_count() > 0 and ind.button.get_child(0) is HBoxContainer:
+			var row_box := ind.button.get_child(0) as HBoxContainer
+			if row_box.get_node_or_null("SpireSpeakGlyph") == null:
+				var sp_glyph := ConsoleIcons.Glyph.new("spire_speak", Vector2(18, 18), StapledonTheme.TEAL_LIGHT, StapledonTheme.OCHRE_LIGHT)
+				sp_glyph.name = "SpireSpeakGlyph"
+				sp_glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				row_box.add_child(sp_glyph)
+		ConsoleIcons.bind_hover(
+			ind.button,
+			"Speak to the Spire",
+			"4",
+			func() -> String:
+				var base := ind.text() if ind.session != null else "Archive voice"
+				return "Open the Spire dialogue terminal · %s (use top-left AI keys for settings)" % base
+		)
+	var base_tip := ind.text() if ind.session != null else "AI live"
+	var want_tip := "Speak to the Spire [4] · %s" % base_tip
+	if ind.button.tooltip_text != want_tip:
+		ind.button.tooltip_text = want_tip
+	return true
+
+
+func _on_ai_indicator_spire_pressed() -> void:
+	open_spire_dialogue()
+
+
+func _sync_ai_indicator_spire_hook() -> void:
+	if demo == null:
+		return
+	var ai_sess: Variant = demo.get("ai_session")
+	if ai_sess == null:
+		return
+	var ind: Variant = ai_sess.get("indicator")
+	if ind is AiIndicator:
+		bind_ai_indicator_to_spire(ind as AiIndicator)
+
+
+func _on_console_panel_minimized(minimized: bool) -> void:
+	if focused == "archive":
+		if demo != null and demo.codex != null and demo.codex.panel != null:
+			demo.codex.panel.visible = not minimized
+		if minimized:
+			if news_panel != null:
+				news_panel.visible = false
+			if legacy_screen != null:
+				legacy_screen.visible = false
+			if answer_panel != null:
+				answer_panel.visible = false
+		else:
+			_fit_archive()
+
+
 func _open_panel(id: String) -> void:
+	if panel_window != null:
+		panel_window.sync_host_closed()
+		panel_window.set_title(stations[id].name)
 	panel_title.text = stations[id].name
 	panel.visible = true
 	_refresh_panel()
@@ -1208,7 +1314,9 @@ func _open_panel(id: String) -> void:
 ## at the left, so its console stays in view beside it.
 func _layout_panel() -> void:
 	var r := panel_rect()
-	panel.position = r.position
+	var keep_pos := panel_window != null and panel_window.has_custom_position and (command == null or not command.visible)
+	if not keep_pos:
+		panel.position = r.position
 	if command != null and command.visible:
 		var compact: StyleBox = panel.get_theme_stylebox("panel").duplicate()
 		compact.content_margin_left = 4.
@@ -1244,10 +1352,16 @@ func _fit_archive() -> void:
 
 
 func _close_panel(id: String) -> void:
+	if panel_window != null:
+		panel_window.sync_host_closed()
 	panel.visible = false
 	if id == "town" and town_council != null:
+		if town_council.window_ctrl != null:
+			town_council.window_ctrl.sync_host_closed()
 		town_council.visible = false
 	if id == "contact" and contact_console != null:
+		if contact_console.window_ctrl != null:
+			contact_console.window_ctrl.sync_host_closed()
 		contact_console.visible = false
 	for c in panel_body.get_children():
 		panel_body.remove_child(c)
