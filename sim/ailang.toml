@@ -31,7 +31,7 @@ modules = [
   "stapledons/sim/tools/strategy_playtest", "stapledons/sim/tools/strategy_playtest_test", "stapledons/sim/contact_network", "stapledons/sim/contact_network_test", "stapledons/sim/inner_outer_runner", "stapledons/sim/inner_outer_runner_test", "stapledons/sim/tools/inner_outer_eval",
   "stapledons/sim/strategy_runner", "stapledons/sim/strategy_runner_test",
   "stapledons/sim/tools/strategy_eval", "stapledons/sim/tools/strategy_eval_test",
-  "stapledons/sim/orchestrator", "stapledons/sim/orchestrator_test", "stapledons/sim/prologue_tutorial", "stapledons/sim/prologue_tutorial_test"]
+  "stapledons/sim/orchestrator", "stapledons/sim/orchestrator_test", "stapledons/sim/prologue_tutorial", "stapledons/sim/prologue_tutorial_test", "stapledons/sim/endgame_chronicle", "stapledons/sim/endgame_chronicle_test"]
 
 [effects]
 max = ["IO", "FS"]

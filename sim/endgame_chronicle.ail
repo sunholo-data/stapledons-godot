@@ -1,0 +1,1060 @@
+module stapledons/sim/endgame_chronicle
+
+-- Wave 10 Slice 5 (W10-4): Generational Arc (0 -> 100+ Ship Yr proper time),
+-- Earth's 100,000-Year Rogue Black Hole Resolution, Spire W4 Endgame Climax
+-- with D-68 Unsealing, and Cross-Run Voyage Chronicle JSON.
+--
+-- INVARIANTS:
+--   1. Pure AILANG: zero IO/FS effects, passes --strict-bytecode, VM == interpreter bit-identical.
+--   2. Strict D-68 Firewall: `unsealSpireClimax` calls `revealUniverseAtArchive(u, spireEndgameReached)`
+--      and returns `Err("sealed_before_climax")` whenever `spireEndgameReached == false`.
+--   3. Generational Continuity: founding elders age into mentors and pass into the Commons
+--      Memorial Grove; any previously `VoiceMurdered` founder remains recorded forever.
+--   4. In-world, non-judgmental voice (D-67 / D-68 / Choices Are Final): outcomes are stated
+--      plainly without moralizing or fourth-wall vocabulary.
+
+import ./rng (keyed, idHash, unit53)
+import ./universe (SelectedUniverse, AnthropicReveal, revealUniverseAtArchive)
+import ./town_governance (
+  Generation, GenFounders, GenShipBorn, GenShipNative,
+  CivicGuild, GuildGardeners, GuildEngineers, GuildLinguists, GuildNavigators,
+  VoiceStatus, VoiceAlive, VoiceDeadNatural, VoiceMurdered,
+  FeaturedVoice, TownState, guildId, curriculumId
+)
+import ./contact_network (GalacticNetwork, earthSalvationReadiness)
+import std/json (Json, jo, kv, ja, js, jnum, jint, jb, encode)
+import std/list (map, filter, foldl, length, nthOr, any)
+import std/math (floor, floatToInt, intToFloat)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, intToStr, toLower, contains)
+
+-- ============================================================
+-- Shared Pure Helpers
+-- ============================================================
+
+pure func clamp01(x: float) -> float =
+  if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+pure func maxf(a: float, b: float) -> float =
+  if a > b then a else b
+
+pure func minf(a: float, b: float) -> float =
+  if a < b then a else b
+
+pure func chronicleDomain() -> int = 1162757187 -- "ENDC"
+
+pure func seededIndex(seed: int, tag: string, slot: int, count: int) -> int =
+  if count <= 1 then 0
+  else {
+    let u = unit53(keyed(seed, chronicleDomain(), idHash(tag), slot));
+    let idx = floatToInt(floor(u * intToFloat(count)));
+    if idx < 0 then 0 else if idx >= count then count - 1 else idx
+  }
+
+-- Normalize either canonical IDs or display names to canonical curriculum IDs.
+export pure func normalizeCurriculumId(raw: string) -> string {
+  let s = toLower(raw);
+  if contains(s, "ecology") || contains(s, "closed_loop") || contains(s, "closed-loop") then
+    "closed_loop_ecology"
+  else if contains(s, "xeno") || contains(s, "linguist") || contains(s, "philosophy") then
+    "xenolinguistics_philosophy"
+  else if contains(s, "relativ") || contains(s, "spire") then
+    "relativistic_spire_science"
+  else if contains(s, "earth") || contains(s, "heritage") || contains(s, "sol") then
+    "earth_heritage"
+  else if s == "" then
+    ""
+  else
+    "earth_heritage"
+}
+
+export pure func curriculumDisplayName(curId: string) -> string {
+  let norm = normalizeCurriculumId(curId);
+  if norm == "closed_loop_ecology" then "Closed-Loop Ecology"
+  else if norm == "xenolinguistics_philosophy" then "Xenolinguistics & Philosophy"
+  else if norm == "relativistic_spire_science" then "Relativistic & Spire Science"
+  else if norm == "earth_heritage" then "Earth Heritage"
+  else "None"
+}
+
+-- ============================================================
+-- 1. Generational Lineage Engine (0 -> 120+ Ship Yr proper time)
+-- ============================================================
+
+export type GenerationalEra =
+    EraFounders
+  | EraFirstHandOff
+  | EraShipNative
+  | EraCentennial
+  deriving (Eq)
+
+export type MemberCohortRank =
+    RankFounder
+  | RankShipBorn
+  | RankShipNative
+  | RankDeepTime
+  deriving (Eq)
+
+export type MemberStanding =
+    StandingActiveLead
+  | StandingApprentice
+  | StandingElderMentor
+  | StandingMemorialNatural
+  | StandingMemorialMurdered
+  deriving (Eq)
+
+export type LineageMember = {
+  id: string,
+  name: string,
+  guild: CivicGuild,
+  cohortRank: MemberCohortRank,
+  standing: MemberStanding,
+  ageShipYr: int,
+  specialtyTrait: string,
+  philosophicalLeaning: string,
+  curriculumImprint: string,
+  lineageNote: string
+} deriving (Eq)
+
+export type MemorialEntry = {
+  voiceId: string,
+  name: string,
+  guild: CivicGuild,
+  cohortRank: MemberCohortRank,
+  yearTau: int,
+  wasMurdered: bool,
+  epitaph: string
+} deriving (Eq)
+
+export type GenerationalLineage = {
+  seed: int,
+  tauYr: float,
+  era: GenerationalEra,
+  eraLabel: string,
+  eraSummary: string,
+  primaryCurriculum: string,
+  minorCurriculum: string,
+  activeRoster: [LineageMember],
+  memorialGrove: [MemorialEntry],
+  founderActiveCount: int,
+  shipBornActiveCount: int,
+  shipNativeActiveCount: int,
+  deepTimeActiveCount: int,
+  memorialCount: int,
+  murderedMemorialCount: int
+} deriving (Eq)
+
+export pure func eraForTau(tauYr: float) -> GenerationalEra =
+  if tauYr < 28.0 then EraFounders
+  else if tauYr < 58.0 then EraFirstHandOff
+  else if tauYr < 88.0 then EraShipNative
+  else EraCentennial
+
+export pure func eraId(era: GenerationalEra) -> string =
+  match era {
+    EraFounders => "era_founders",
+    EraFirstHandOff => "era_first_handoff",
+    EraShipNative => "era_ship_native",
+    EraCentennial => "era_centennial"
+  }
+
+export pure func eraLabelOf(era: GenerationalEra) -> string =
+  match era {
+    EraFounders => "Founders' Watch (0-28 Ship Yr)",
+    EraFirstHandOff => "First Hand-Off (28-58 Ship Yr)",
+    EraShipNative => "Ship-Native Ascendancy (58-88 Ship Yr)",
+    EraCentennial => "Centennial Custodians (88-120+ Ship Yr)"
+  }
+
+export pure func eraSummaryOf(era: GenerationalEra) -> string =
+  match era {
+    EraFounders => "Departure Founders hold the primary guild benches while the first Ship-Born apprentices enter the Town School.",
+    EraFirstHandOff => "Departure Founders step into Elder Mentor seats as the first Ship-Born cohort assumes guild stewardship shaped by the Town curriculum.",
+    EraShipNative => "Founding elders rest in the Commons Memorial Grove while Ship-Born mentors guide Ship-Native officers who have known only the Bubble and the stars.",
+    EraCentennial => "Third-generation Deep-Time custodians hold the centennial watch, carrying the memory of Earth alongside a century of shipborne craft."
+  }
+
+export pure func rankId(r: MemberCohortRank) -> string =
+  match r {
+    RankFounder => "founder",
+    RankShipBorn => "ship_born",
+    RankShipNative => "ship_native",
+    RankDeepTime => "deep_time"
+  }
+
+export pure func standingId(s: MemberStanding) -> string =
+  match s {
+    StandingActiveLead => "active_lead",
+    StandingApprentice => "apprentice",
+    StandingElderMentor => "elder_mentor",
+    StandingMemorialNatural => "memorial_natural",
+    StandingMemorialMurdered => "memorial_murdered"
+  }
+
+pure func rankFromGeneration(g: Generation) -> MemberCohortRank =
+  match g {
+    GenFounders => RankFounder,
+    GenShipBorn => RankShipBorn,
+    GenShipNative => RankShipNative
+  }
+
+pure func curriculumTraitFor(curId: string, guild: CivicGuild) -> string {
+  let norm = normalizeCurriculumId(curId);
+  if norm == "closed_loop_ecology" then
+    match guild {
+      GuildGardeners => "Mycelial Loop Architect",
+      GuildEngineers => "Zero-Loss Membrane Wright",
+      GuildLinguists => "Symbiotic Semantics Weaver",
+      GuildNavigators => "Thermal-Mass Conservator"
+    }
+  else if norm == "xenolinguistics_philosophy" then
+    match guild {
+      GuildGardeners => "Red-Edge Biosemiotician",
+      GuildEngineers => "Harmonic Transceiver Artisan",
+      GuildLinguists => "Lincos Bridge Envoy",
+      GuildNavigators => "First-Contact Astrometrist"
+    }
+  else if norm == "relativistic_spire_science" then
+    match guild {
+      GuildGardeners => "High-Gamma Canopy Tender",
+      GuildEngineers => "Spire Lattice Resonance Engineer",
+      GuildLinguists => "Deep-Time Signal Decipherer",
+      GuildNavigators => "Ergosphere Trajectory Pilot"
+    }
+  else
+    match guild {
+      GuildGardeners => "Terran Biome Steward",
+      GuildEngineers => "Sol-Spec Fabricator",
+      GuildLinguists => "Classical Protocol Scribe",
+      GuildNavigators => "Solar Vector Keeper"
+    }
+}
+
+pure func curriculumLeaningFor(primaryId: string, minorId: string) -> string {
+  let p = normalizeCurriculumId(primaryId);
+  let m = normalizeCurriculumId(minorId);
+  let base =
+    if p == "closed_loop_ecology" then "Bubble Self-Sufficiency & Closed-Loop Stewardship"
+    else if p == "xenolinguistics_philosophy" then "Cosmopolitan Pluralism & Interstellar Dialogue"
+    else if p == "relativistic_spire_science" then "Relativistic Inquiry & Spire Witness"
+    else "Sol Continuity & Civic Memory";
+  if m == "" || m == p then base
+  else concat([base, " · minor in ", curriculumDisplayName(m)])
+}
+
+pure func founderTrait(guild: CivicGuild, tone: string) -> string =
+  match guild {
+    GuildGardeners => concat(["Departure Agronomist (", tone, ")"]),
+    GuildEngineers => concat(["Hull & Reactor Founder (", tone, ")"]),
+    GuildLinguists => concat(["Sol Diplomatic Archivist (", tone, ")"]),
+    GuildNavigators => concat(["Ergosphere Crossing Pilot (", tone, ")"])
+  }
+
+pure func seedGivenNames() -> [string] = [
+  "Linnea", "Kofi", "Amara", "Mateo", "Hana", "Tariq",
+  "Soren", "Yuki", "Priya", "Rafael", "Eleni", "Chidi",
+  "Maren", "Idris", "Tessa", "Nolan"
+]
+
+pure func seedFamilyNames() -> [string] = [
+  "Osei", "Kowalski", "Bhattacharya", "Alvarez", "Varga", "Ndiaye",
+  "Sato", "Haddad", "Solberg", "Mendez", "Okafor", "Kallio",
+  "Moreau", "Farouk", "Takemura", "Pellegrini"
+]
+
+pure func syntheticOfficerName(seed: int, tag: string) -> string {
+  let gIdx = seededIndex(seed, tag, 1, length(seedGivenNames()));
+  let fIdx = seededIndex(seed, tag, 2, length(seedFamilyNames()));
+  concat([nthOr(seedGivenNames(), gIdx, "Linnea"), " ", nthOr(seedFamilyNames(), fIdx, "Osei")])
+}
+
+pure func guildBaseAge(g: CivicGuild) -> int =
+  match g {
+    GuildGardeners => 36,
+    GuildEngineers => 39,
+    GuildLinguists => 34,
+    GuildNavigators => 37
+  }
+
+pure func founderPassYear(seed: int, v: FeaturedVoice) -> int =
+  54 + seededIndex(seed, v.id, 7, 10)
+
+pure func shipBornPassYear(seed: int, idStr: string) -> int =
+  84 + seededIndex(seed, idStr, 9, 10)
+
+pure func memorialFromStatus(v: FeaturedVoice) -> Option[MemorialEntry] =
+  match v.status {
+    VoiceAlive => None,
+    VoiceDeadNatural(yr) => Some({
+      voiceId: v.id,
+      name: v.name,
+      guild: v.guild,
+      cohortRank: rankFromGeneration(v.generation),
+      yearTau: yr,
+      wasMurdered: false,
+      epitaph: concat(["Honoured in the Commons Memorial Grove after ", intToStr(yr), " ship yr of guild service."])
+    }),
+    VoiceMurdered(yr, cause) => Some({
+      voiceId: v.id,
+      name: v.name,
+      guild: v.guild,
+      cohortRank: rankFromGeneration(v.generation),
+      yearTau: yr,
+      wasMurdered: true,
+      epitaph: concat(["Recorded in the Commons Memorial Ledger (Ship Yr ", intToStr(yr), "): lost in civic violence (", cause, "). Never erased."])
+    })
+  }
+
+pure func makeNaturalMemorial(v: FeaturedVoice, yr: int, note: string) -> MemorialEntry = {
+  voiceId: v.id,
+  name: v.name,
+  guild: v.guild,
+  cohortRank: rankFromGeneration(v.generation),
+  yearTau: yr,
+  wasMurdered: false,
+  epitaph: note
+}
+
+pure func buildMemberFromVoice(
+  v: FeaturedVoice,
+  era: GenerationalEra,
+  tauInt: int,
+  primaryId: string,
+  minorId: string
+) -> Option[LineageMember] {
+  let leaning = curriculumLeaningFor(primaryId, minorId);
+  let imprint = curriculumDisplayName(primaryId);
+  match v.status {
+    VoiceDeadNatural(_) => None,
+    VoiceMurdered(_, _) => None,
+    VoiceAlive =>
+      match (v.generation, era) {
+        (GenFounders, EraFounders) => Some({
+          id: v.id,
+          name: v.name,
+          guild: v.guild,
+          cohortRank: RankFounder,
+          standing: StandingActiveLead,
+          ageShipYr: guildBaseAge(v.guild) + tauInt,
+          specialtyTrait: founderTrait(v.guild, v.tone),
+          philosophicalLeaning: "Departure Charter & Earth-Born Witness",
+          curriculumImprint: "Pre-Departure Sol Training",
+          lineageNote: "Departure Founder holding active guild chair."
+        }),
+        (GenFounders, EraFirstHandOff) => Some({
+          id: v.id,
+          name: v.name,
+          guild: v.guild,
+          cohortRank: RankFounder,
+          standing: StandingElderMentor,
+          ageShipYr: guildBaseAge(v.guild) + tauInt,
+          specialtyTrait: founderTrait(v.guild, v.tone),
+          philosophicalLeaning: "Elder Mentor · Passing the Departure Charter",
+          curriculumImprint: "Pre-Departure Sol Training",
+          lineageNote: "Founding Elder mentoring Ship-Born guild successors."
+        }),
+        (GenFounders, EraShipNative) => None,
+        (GenFounders, EraCentennial) => None,
+        (GenShipBorn, EraFounders) => Some({
+          id: v.id,
+          name: v.name,
+          guild: v.guild,
+          cohortRank: RankShipBorn,
+          standing: StandingApprentice,
+          ageShipYr: 14 + (if tauInt > 14 then tauInt - 10 else tauInt / 2),
+          specialtyTrait: curriculumTraitFor(primaryId, v.guild),
+          philosophicalLeaning: leaning,
+          curriculumImprint: imprint,
+          lineageNote: "First Ship-Born apprentice studying under Departure Founders."
+        }),
+        (GenShipBorn, EraFirstHandOff) => Some({
+          id: v.id,
+          name: v.name,
+          guild: v.guild,
+          cohortRank: RankShipBorn,
+          standing: StandingActiveLead,
+          ageShipYr: 26 + (tauInt - 20),
+          specialtyTrait: curriculumTraitFor(primaryId, v.guild),
+          philosophicalLeaning: leaning,
+          curriculumImprint: imprint,
+          lineageNote: "First Ship-Born cohort leading guild operations."
+        }),
+        (GenShipBorn, EraShipNative) => Some({
+          id: v.id,
+          name: v.name,
+          guild: v.guild,
+          cohortRank: RankShipBorn,
+          standing: StandingElderMentor,
+          ageShipYr: 56 + (tauInt - 50),
+          specialtyTrait: curriculumTraitFor(primaryId, v.guild),
+          philosophicalLeaning: leaning,
+          curriculumImprint: imprint,
+          lineageNote: "Ship-Born Elder guiding Ship-Native officers."
+        }),
+        (GenShipBorn, EraCentennial) => None,
+        (GenShipNative, EraFounders) => None,
+        (GenShipNative, EraFirstHandOff) => Some({
+          id: v.id,
+          name: v.name,
+          guild: v.guild,
+          cohortRank: RankShipNative,
+          standing: StandingApprentice,
+          ageShipYr: 12 + (tauInt - 28) / 2,
+          specialtyTrait: curriculumTraitFor(primaryId, v.guild),
+          philosophicalLeaning: leaning,
+          curriculumImprint: imprint,
+          lineageNote: "Ship-Native youth entering guild apprenticeship."
+        }),
+        (GenShipNative, EraShipNative) => Some({
+          id: v.id,
+          name: v.name,
+          guild: v.guild,
+          cohortRank: RankShipNative,
+          standing: StandingActiveLead,
+          ageShipYr: 28 + (tauInt - 58),
+          specialtyTrait: curriculumTraitFor(primaryId, v.guild),
+          philosophicalLeaning: leaning,
+          curriculumImprint: imprint,
+          lineageNote: "Ship-Native lead officer who has known only the Bubble and the stars."
+        }),
+        (GenShipNative, EraCentennial) => Some({
+          id: v.id,
+          name: v.name,
+          guild: v.guild,
+          cohortRank: RankShipNative,
+          standing: StandingElderMentor,
+          ageShipYr: 62 + (tauInt - 88),
+          specialtyTrait: curriculumTraitFor(primaryId, v.guild),
+          philosophicalLeaning: leaning,
+          curriculumImprint: imprint,
+          lineageNote: "Ship-Native Elder mentoring the centennial Deep-Time custodians."
+        })
+      }
+  }
+}
+
+pure func makeSuccessorOfficer(
+  seed: int,
+  idTag: string,
+  guild: CivicGuild,
+  rank: MemberCohortRank,
+  standing: MemberStanding,
+  age: int,
+  primaryId: string,
+  minorId: string,
+  note: string
+) -> LineageMember = {
+  id: idTag,
+  name: syntheticOfficerName(seed, idTag),
+  guild: guild,
+  cohortRank: rank,
+  standing: standing,
+  ageShipYr: age,
+  specialtyTrait: curriculumTraitFor(primaryId, guild),
+  philosophicalLeaning: curriculumLeaningFor(primaryId, minorId),
+  curriculumImprint: curriculumDisplayName(primaryId),
+  lineageNote: note
+}
+
+pure func collectSomeMembers(opts: [Option[LineageMember]]) -> [LineageMember] =
+  foldl(\acc o. match o { Some(m) => acc ++ [m], None => acc }, [], opts)
+
+pure func collectSomeMemorials(opts: [Option[MemorialEntry]]) -> [MemorialEntry] =
+  foldl(\acc o. match o { Some(m) => acc ++ [m], None => acc }, [], opts)
+
+pure func countByRank(target: MemberCohortRank, members: [LineageMember]) -> int =
+  foldl(\acc m. if m.cohortRank == target then acc + 1 else acc, 0, members)
+
+pure func countMurderedMemorials(entries: [MemorialEntry]) -> int =
+  foldl(\acc e. if e.wasMurdered then acc + 1 else acc, 0, entries)
+
+export pure func computeGenerationalRoster(
+  seed: int,
+  tauYr: float,
+  primaryCurriculum: string,
+  minorCurriculum: string,
+  baseVoices: [FeaturedVoice]
+) -> GenerationalLineage {
+  let safeTau = maxf(0.0, tauYr);
+  let tauInt = floatToInt(floor(safeTau));
+  let era = eraForTau(safeTau);
+  let pId = normalizeCurriculumId(primaryCurriculum);
+  let mId = normalizeCurriculumId(minorCurriculum);
+
+  let carriedMembers = collectSomeMembers(
+    map(\v. buildMemberFromVoice(v, era, tauInt, pId, mId), baseVoices)
+  );
+
+  -- Supplemental guild seats so each era has complete 4-guild representation across cohorts.
+  let extraMembers: [LineageMember] = match era {
+    EraFounders => [
+      makeSuccessorOfficer(seed, "sb_ling_1", GuildLinguists, RankShipBorn, StandingApprentice, 16 + tauInt / 3, pId, mId, "Ship-Born apprentice at the Lincos & Comms desk."),
+      makeSuccessorOfficer(seed, "sb_nav_1", GuildNavigators, RankShipBorn, StandingApprentice, 17 + tauInt / 3, pId, mId, "Ship-Born apprentice plotting relativistic transits.")
+    ],
+    EraFirstHandOff => [
+      makeSuccessorOfficer(seed, "sb_ling_1", GuildLinguists, RankShipBorn, StandingActiveLead, 28 + (tauInt - 28), pId, mId, "First Ship-Born Linguist Chair shaped by the Town School."),
+      makeSuccessorOfficer(seed, "sb_nav_1", GuildNavigators, RankShipBorn, StandingActiveLead, 30 + (tauInt - 28), pId, mId, "First Ship-Born Navigator Chair shaped by the Town School.")
+    ],
+    EraShipNative => [
+      makeSuccessorOfficer(seed, "sn_gard_2", GuildGardeners, RankShipNative, StandingActiveLead, 29 + (tauInt - 58), pId, mId, "Second-generation Ship-Native Steward of the Commons Biodome."),
+      makeSuccessorOfficer(seed, "sn_eng_2", GuildEngineers, RankShipNative, StandingActiveLead, 31 + (tauInt - 58), pId, mId, "Second-generation Ship-Native Chief of Bubble & Spire Fabrication."),
+      makeSuccessorOfficer(seed, "dt_ling_3", GuildLinguists, RankDeepTime, StandingApprentice, 15 + (tauInt - 58) / 2, pId, mId, "Early third-generation Deep-Time apprentice studying archived starlight.")
+    ],
+    EraCentennial => [
+      makeSuccessorOfficer(seed, "sn_gard_2", GuildGardeners, RankShipNative, StandingElderMentor, 61 + (tauInt - 88), pId, mId, "Ship-Native Elder tending the Memorial Grove & Commons canopy."),
+      makeSuccessorOfficer(seed, "sn_eng_2", GuildEngineers, RankShipNative, StandingElderMentor, 63 + (tauInt - 88), pId, mId, "Ship-Native Elder mentoring centennial fabrication engineers."),
+      makeSuccessorOfficer(seed, "dt_gard_3", GuildGardeners, RankDeepTime, StandingActiveLead, 27 + (tauInt - 88), pId, mId, "Third-generation Deep-Time custodian of the living Bubble."),
+      makeSuccessorOfficer(seed, "dt_eng_3", GuildEngineers, RankDeepTime, StandingActiveLead, 29 + (tauInt - 88), pId, mId, "Third-generation Deep-Time custodian of the Spire core & hull."),
+      makeSuccessorOfficer(seed, "dt_ling_3", GuildLinguists, RankDeepTime, StandingActiveLead, 26 + (tauInt - 88), pId, mId, "Third-generation Deep-Time custodian of interstellar correspondence."),
+      makeSuccessorOfficer(seed, "dt_nav_3", GuildNavigators, RankDeepTime, StandingActiveLead, 28 + (tauInt - 88), pId, mId, "Third-generation Deep-Time custodian of the centennial star chart.")
+    ]
+  };
+
+  let active: [LineageMember] = carriedMembers ++ extraMembers;
+
+  -- Memorial Grove: ALWAYS retains prior VoiceDeadNatural & VoiceMurdered founders,
+  -- then honours naturally passed Departure Founders (from EraShipNative onward)
+  -- and earliest Ship-Born pioneers (in EraCentennial).
+  let existingMemorials: [MemorialEntry] = collectSomeMemorials(map(memorialFromStatus, baseVoices));
+  let agedFounderMemorials: [MemorialEntry] =
+    if era == EraShipNative || era == EraCentennial then
+      collectSomeMemorials(map(\v.
+        if v.generation == GenFounders && v.status == VoiceAlive then
+          Some(makeNaturalMemorial(v, founderPassYear(seed, v),
+            concat(["Departure Founder who passed peacefully into the Commons Memorial Grove in Ship Yr ", intToStr(founderPassYear(seed, v)), "."])))
+        else None,
+        baseVoices))
+    else [];
+  let agedShipBornMemorials: [MemorialEntry] =
+    if era == EraCentennial then
+      collectSomeMemorials(map(\v.
+        if v.generation == GenShipBorn && v.status == VoiceAlive then
+          Some(makeNaturalMemorial(v, shipBornPassYear(seed, v.id),
+            concat(["First Ship-Born guild pioneer honoured in the Commons Memorial Grove in Ship Yr ", intToStr(shipBornPassYear(seed, v.id)), "."])))
+        else None,
+        baseVoices))
+    else [];
+  let memorials: [MemorialEntry] = existingMemorials ++ agedFounderMemorials ++ agedShipBornMemorials;
+
+  let cFounder = countByRank(RankFounder, active);
+  let cShipBorn = countByRank(RankShipBorn, active);
+  let cShipNative = countByRank(RankShipNative, active);
+  let cDeepTime = countByRank(RankDeepTime, active);
+  let cMurdered = countMurderedMemorials(memorials);
+
+  {
+    seed: seed,
+    tauYr: safeTau,
+    era: era,
+    eraLabel: eraLabelOf(era),
+    eraSummary: eraSummaryOf(era),
+    primaryCurriculum: pId,
+    minorCurriculum: mId,
+    activeRoster: active,
+    memorialGrove: memorials,
+    founderActiveCount: cFounder,
+    shipBornActiveCount: cShipBorn,
+    shipNativeActiveCount: cShipNative,
+    deepTimeActiveCount: cDeepTime,
+    memorialCount: length(memorials),
+    murderedMemorialCount: cMurdered
+  }
+}
+
+-- ============================================================
+-- 2. Earth's 100,000-Year Rogue Black Hole Resolution
+-- ============================================================
+-- Physical constants for the canonical Sol encounter:
+--   Mass M ~ 10 M_sun (Schwarzschild radius r_s = 2GM/c^2 ~ 29.53 km),
+--   Relative approach speed v ~ 12 km/s (~4.0028e-5 c),
+--   Initial separation d_0 ~ 4.0 ly => transit time ~ 99,930 yr (~100,000 Earth yr).
+
+export pure func rogueHoleMassSolar() -> float = 10.0
+export pure func rogueHoleSpeedKmS() -> float = 12.0
+export pure func rogueHoleInitialDistanceLy() -> float = 4.0
+export pure func rogueHoleEncounterYr() -> float = 100000.0
+export pure func rogueHoleSchwarzschildKm() -> float = 29.53
+
+export type EarthFateOutcome =
+    EarthOrbitalDeflection
+  | EarthScatteredArks
+  | EarthLongSilence
+  deriving (Eq)
+
+export type EarthFateReport = {
+  outcome: EarthFateOutcome,
+  outcomeId: string,
+  outcomeLabel: string,
+  earthYr: float,
+  approachProgress: float,
+  remainingDistanceLy: float,
+  encounterPhase: string,
+  finalized: bool,
+  rawReadiness: float,
+  effectiveReadiness: float,
+  beamedBlueprintsCount: int,
+  rogueLeakCount: int,
+  summary: string
+} deriving (Eq)
+
+export pure func earthFateId(o: EarthFateOutcome) -> string =
+  match o {
+    EarthOrbitalDeflection => "earth_orbital_deflection",
+    EarthScatteredArks => "earth_scattered_arks",
+    EarthLongSilence => "earth_long_silence"
+  }
+
+export pure func earthFateLabel(o: EarthFateOutcome) -> string =
+  match o {
+    EarthOrbitalDeflection => "Sol Orbital Deflection & Shepherded Habitats",
+    EarthScatteredArks => "Scattered Outer-Belt Arks",
+    EarthLongSilence => "The Long Silence Across Sol"
+  }
+
+-- Continuous physically grounded resolution of the 10 M_sun, 12 km/s rogue Kerr
+-- black hole passage across the 100,000 Earth-year horizon.
+-- Thresholds:
+--   effectiveReadiness >= 0.42 (and not severely fractured by rogue leaks) -> EarthOrbitalDeflection
+--   0.22 <= effectiveReadiness < 0.42 -> EarthScatteredArks
+--   effectiveReadiness < 0.22 (or fractured interior rogue leaks) -> EarthLongSilence
+export pure func resolveEarthFate(
+  earthYr: float,
+  earthReadiness: float,
+  beamedBlueprints: [string],
+  rogueLeakCount: int
+) -> EarthFateReport {
+  let safeYr = maxf(0.0, earthYr);
+  let progress = clamp01(safeYr / rogueHoleEncounterYr());
+  let remDist = maxf(0.0, rogueHoleInitialDistanceLy() * (1.0 - safeYr / rogueHoleEncounterYr()));
+  let phase =
+    if safeYr < 60000.0 then "distant_approach"
+    else if safeYr < 95000.0 then "oort_perturbation"
+    else if safeYr <= 105000.0 then "perihelion_passage"
+    else "post_passage";
+  let isFinal = safeYr >= 95000.0;
+
+  let bpCount = length(beamedBlueprints);
+  let safeLeaks = if rogueLeakCount < 0 then 0 else rogueLeakCount;
+  let bpBonus = minf(0.12, intToFloat(bpCount) * 0.025);
+  let leakPenalty = minf(0.45, intToFloat(safeLeaks) * 0.14);
+  let rawR = clamp01(earthReadiness);
+  let effR = clamp01(rawR + bpBonus - leakPenalty);
+
+  let outcome =
+    if safeLeaks >= 3 || effR < 0.22 then EarthLongSilence
+    else if effR >= 0.42 then EarthOrbitalDeflection
+    else EarthScatteredArks;
+
+  let summary = match outcome {
+    EarthOrbitalDeflection =>
+      "Drawing on beamed relativistic field blueprints and stellar-shepherding telemetry, Solar engineers redirect Oort perturbations and hold Earth's habitats intact through the 10 M_sun rogue passage.",
+    EarthScatteredArks =>
+      "Solar civilisation divides into self-sustaining outer-belt arks and deep-ice shelters as the 10 M_sun intruder perturbs the inner planets; faint beacons continue from the Kuiper scatter.",
+    EarthLongSilence =>
+      "As the 10 M_sun rogue black hole sweeps through the Oort envelope, Sol's primary optical carrier fades into background noise. No further confirmed transmissions arrive across the dark passage."
+  };
+
+  {
+    outcome: outcome,
+    outcomeId: earthFateId(outcome),
+    outcomeLabel: earthFateLabel(outcome),
+    earthYr: safeYr,
+    approachProgress: progress,
+    remainingDistanceLy: remDist,
+    encounterPhase: phase,
+    finalized: isFinal,
+    rawReadiness: rawR,
+    effectiveReadiness: effR,
+    beamedBlueprintsCount: bpCount,
+    rogueLeakCount: safeLeaks,
+    summary: summary
+  }
+}
+
+-- ============================================================
+-- 3. Galaxy Network Epilogue & Spire W4 Endgame Climax (D-68)
+-- ============================================================
+
+export type GalaxyEpilogue = {
+  postureTag: string,
+  headline: string,
+  summary: string,
+  contactsCompleted: int,
+  leagueCount: int,
+  relayBeamsSentToSol: int,
+  warsTriggered: int,
+  inducedEcocides: int,
+  silentWorldsCount: int
+} deriving (Eq)
+
+export pure func summarizeGalaxyEpilogue(
+  contactsCompleted: int,
+  leagueCount: int,
+  relayBeamsSentToSol: int,
+  warsTriggered: int,
+  inducedEcocides: int,
+  silentWorldsCount: int
+) -> GalaxyEpilogue {
+  let conflicts = warsTriggered + inducedEcocides;
+  let (tag, head, body) =
+    if conflicts > 0 && conflicts >= leagueCount then (
+      "fractured_sky",
+      "Fractured Corridors & Wary Horizons",
+      "Uncontained disclosures and strained exchanges altered local balances; several systems shifted into defensive silence or open interstellar conflict as light carried the wake outward."
+    ) else if leagueCount >= 2 || relayBeamsSentToSol >= 2 then (
+      "relay_league_network",
+      "Interstellar Relay Leagues Active",
+      "Measured correspondence linked neighbouring worlds into cooperative optical relays, folding shared astrometry and field physics back toward Sol across millennia of light travel."
+    ) else if contactsCompleted >= 1 then (
+      "measured_archipelago",
+      "Measured Archipelago of Witnesses",
+      "Isolated worlds exchanged cautious primers across vast light-cones, leaving thin but durable threads of mutual recognition across the 3,000 ly disc."
+    ) else (
+      "silent_witness",
+      "Silent Worlds Under an Unanswered Sky",
+      "The Bubble passed beside distant stars without forging enduring leagues; biospheres and ruins remained undisturbed beneath their own light."
+    );
+  {
+    postureTag: tag,
+    headline: head,
+    summary: body,
+    contactsCompleted: contactsCompleted,
+    leagueCount: leagueCount,
+    relayBeamsSentToSol: relayBeamsSentToSol,
+    warsTriggered: warsTriggered,
+    inducedEcocides: inducedEcocides,
+    silentWorldsCount: silentWorldsCount
+  }
+}
+
+export type EndgameEligibility = {
+  eligible: bool,
+  triggerReason: string,
+  spireConvergencePct: float,
+  hasThirdComputeSlot: bool,
+  tauYr: float,
+  earthYr: float,
+  contactsCompleted: int
+} deriving (Eq)
+
+-- Spire W4 Endgame Climax eligibility:
+--   (hasThirdComputeSlot && tauYr >= 35.0 && contactsCompleted >= 1)
+--   OR tauYr >= 95.0
+--   OR earthYr >= 95000.0
+export pure func evaluateEndgameEligibility(
+  hasThirdComputeSlot: bool,
+  tauYr: float,
+  earthYr: float,
+  contactsCompleted: int
+) -> EndgameEligibility {
+  let safeTau = maxf(0.0, tauYr);
+  let safeEarth = maxf(0.0, earthYr);
+  let safeContacts = if contactsCompleted < 0 then 0 else contactsCompleted;
+  let slotTrigger = hasThirdComputeSlot && safeTau >= 35.0 && safeContacts >= 1;
+  let tauTrigger = safeTau >= 95.0;
+  let earthTrigger = safeEarth >= 95000.0;
+  let isEligible = slotTrigger || tauTrigger || earthTrigger;
+  let reason =
+    if slotTrigger then "spire_resonance_convergence"
+    else if tauTrigger then "centennial_proper_time"
+    else if earthTrigger then "sol_passage_horizon"
+    else "not_yet_converged";
+
+  let tauProg = clamp01(safeTau / 95.0);
+  let earthProg = clamp01(safeEarth / 95000.0);
+  let slotProg =
+    (if hasThirdComputeSlot then 0.40 else 0.0) +
+    0.35 * clamp01(safeTau / 35.0) +
+    (if safeContacts >= 1 then 0.25 else 0.0);
+  let pct = if isEligible then 100.0 else maxf(maxf(tauProg, earthProg), slotProg) * 100.0;
+
+  {
+    eligible: isEligible,
+    triggerReason: reason,
+    spireConvergencePct: pct,
+    hasThirdComputeSlot: hasThirdComputeSlot,
+    tauYr: safeTau,
+    earthYr: safeEarth,
+    contactsCompleted: safeContacts
+  }
+}
+
+export type SpireClimaxInput = {
+  universe: SelectedUniverse,
+  spireEndgameReached: bool,
+  tauYr: float,
+  earthYr: float,
+  hasThirdComputeSlot: bool,
+  contactsCompleted: int,
+  earthReadiness: float,
+  beamedBlueprints: [string],
+  rogueLeakCount: int,
+  primaryCurriculum: string,
+  minorCurriculum: string,
+  baseVoices: [FeaturedVoice],
+  leagueCount: int,
+  relayBeamsSentToSol: int,
+  warsTriggered: int,
+  inducedEcocides: int,
+  silentWorldsCount: int,
+  archivedDispatchesCount: int
+}
+
+export type VoyageChronicle = {
+  schema: string,
+  seed: int,
+  modeTag: string,
+  tauYr: float,
+  earthYr: float,
+  eligibility: EndgameEligibility,
+  reveal: AnthropicReveal,
+  convergenceHeadline: string,
+  convergenceSummary: string,
+  lineage: GenerationalLineage,
+  earthFate: EarthFateReport,
+  galaxyEpilogue: GalaxyEpilogue,
+  archivedDispatchesCount: int
+}
+
+-- Strict D-68 Unsealing Gate:
+--   Calls `revealUniverseAtArchive(input.universe, input.spireEndgameReached)`.
+--   Returns `Err("sealed_before_climax")` whenever `spireEndgameReached == false`.
+export pure func unsealSpireClimax(input: SpireClimaxInput) -> Result[VoyageChronicle, string] =
+  match revealUniverseAtArchive(input.universe, input.spireEndgameReached) {
+    None => Err("sealed_before_climax"),
+    Some(rev) => {
+      let elig = evaluateEndgameEligibility(
+        input.hasThirdComputeSlot,
+        input.tauYr,
+        input.earthYr,
+        input.contactsCompleted
+      );
+      let lin = computeGenerationalRoster(
+        input.universe.seed,
+        input.tauYr,
+        input.primaryCurriculum,
+        input.minorCurriculum,
+        input.baseVoices
+      );
+      let earthRep = resolveEarthFate(
+        input.earthYr,
+        input.earthReadiness,
+        input.beamedBlueprints,
+        input.rogueLeakCount
+      );
+      let galEp = summarizeGalaxyEpilogue(
+        input.contactsCompleted,
+        input.leagueCount,
+        input.relayBeamsSentToSol,
+        input.warsTriggered,
+        input.inducedEcocides,
+        input.silentWorldsCount
+      );
+      let convHead =
+        if input.universe.modeTag == "pure" then
+          "Unfiltered Sky Unsealed Along the Basalt Spine"
+        else
+          "Spire Convergence · The Basalt Spine Opens Its Ledger";
+      let convBody =
+        "Counter-rotating aurorae lock along the dark spine as the Archive finally reconciles its fractured instruments with the local 3,000 ly stellar census and the Bubble's century of proper time.";
+      Ok({
+        schema: "voyage_chronicle/1",
+        seed: input.universe.seed,
+        modeTag: input.universe.modeTag,
+        tauYr: maxf(0.0, input.tauYr),
+        earthYr: maxf(0.0, input.earthYr),
+        eligibility: elig,
+        reveal: rev,
+        convergenceHeadline: convHead,
+        convergenceSummary: convBody,
+        lineage: lin,
+        earthFate: earthRep,
+        galaxyEpilogue: galEp,
+        archivedDispatchesCount: if input.archivedDispatchesCount < 0 then 0 else input.archivedDispatchesCount
+      })
+    }
+  }
+
+-- Convenience helper bridging directly from live TownState + GalacticNetwork into SpireClimaxInput.
+export pure func climaxInputFromSimState(
+  universe: SelectedUniverse,
+  spireEndgameReached: bool,
+  tauYr: float,
+  hasThirdComputeSlot: bool,
+  contactsCompleted: int,
+  beamedBlueprints: [string],
+  town: TownState,
+  net: GalacticNetwork,
+  silentWorldsCount: int,
+  archivedDispatchesCount: int
+) -> SpireClimaxInput {
+  let minorStr = match town.minorCurriculum {
+    Some(m) => curriculumId(m),
+    None => ""
+  };
+  {
+    universe: universe,
+    spireEndgameReached: spireEndgameReached,
+    tauYr: tauYr,
+    earthYr: net.galaxyYr,
+    hasThirdComputeSlot: hasThirdComputeSlot,
+    contactsCompleted: contactsCompleted,
+    earthReadiness: earthSalvationReadiness(net.earth),
+    beamedBlueprints: beamedBlueprints,
+    rogueLeakCount: town.totalRogueBroadcasts,
+    primaryCurriculum: curriculumId(town.primaryCurriculum),
+    minorCurriculum: minorStr,
+    baseVoices: town.voices,
+    leagueCount: net.leagueCount,
+    relayBeamsSentToSol: net.relayBeamsSentToSol,
+    warsTriggered: net.warsTriggered,
+    inducedEcocides: net.inducedEcocides,
+    silentWorldsCount: silentWorldsCount,
+    archivedDispatchesCount: archivedDispatchesCount
+  }
+}
+
+-- ============================================================
+-- 4. Deterministic VoyageChronicle JSON (schema: "voyage_chronicle/1")
+-- ============================================================
+
+pure func memberJson(m: LineageMember) -> Json =
+  jo([
+    kv("id", js(m.id)),
+    kv("name", js(m.name)),
+    kv("guild", js(guildId(m.guild))),
+    kv("cohort_rank", js(rankId(m.cohortRank))),
+    kv("standing", js(standingId(m.standing))),
+    kv("age_ship_yr", jint(m.ageShipYr)),
+    kv("specialty_trait", js(m.specialtyTrait)),
+    kv("philosophical_leaning", js(m.philosophicalLeaning)),
+    kv("curriculum_imprint", js(m.curriculumImprint)),
+    kv("lineage_note", js(m.lineageNote))
+  ])
+
+pure func memorialJson(e: MemorialEntry) -> Json =
+  jo([
+    kv("voice_id", js(e.voiceId)),
+    kv("name", js(e.name)),
+    kv("guild", js(guildId(e.guild))),
+    kv("cohort_rank", js(rankId(e.cohortRank))),
+    kv("year_tau", jint(e.yearTau)),
+    kv("was_murdered", jb(e.wasMurdered)),
+    kv("epitaph", js(e.epitaph))
+  ])
+
+pure func eligibilityJson(e: EndgameEligibility) -> Json =
+  jo([
+    kv("eligible", jb(e.eligible)),
+    kv("trigger_reason", js(e.triggerReason)),
+    kv("spire_convergence_pct", jnum(e.spireConvergencePct)),
+    kv("has_third_compute_slot", jb(e.hasThirdComputeSlot)),
+    kv("contacts_completed", jint(e.contactsCompleted))
+  ])
+
+pure func convergenceJson(head: string, summary: string, rev: AnthropicReveal) -> Json =
+  jo([
+    kv("headline", js(head)),
+    kv("summary", js(summary)),
+    kv("draw_index_n", jint(rev.drawIndexN)),
+    kv("expected_one_in_n", jnum(rev.expectedOneInN)),
+    kv("acceptance_prob", jnum(rev.acceptanceProb)),
+    kv("luck_over_median_dex", jnum(rev.luckOverMedianDex)),
+    kv("luck_over_mean_dex", jnum(rev.luckOverMeanDex)),
+    kv("expected_found_3000ly", jnum(rev.expectedFound3000Ly)),
+    kv("expected_ended_3000ly", jnum(rev.expectedEnded3000Ly)),
+    kv("expected_late_3000ly", jnum(rev.expectedLate3000Ly))
+  ])
+
+pure func lineageJson(lin: GenerationalLineage) -> Json =
+  jo([
+    kv("era_id", js(eraId(lin.era))),
+    kv("era_label", js(lin.eraLabel)),
+    kv("era_summary", js(lin.eraSummary)),
+    kv("primary_curriculum", js(lin.primaryCurriculum)),
+    kv("primary_curriculum_label", js(curriculumDisplayName(lin.primaryCurriculum))),
+    kv("minor_curriculum", js(lin.minorCurriculum)),
+    kv("minor_curriculum_label", js(curriculumDisplayName(lin.minorCurriculum))),
+    kv("founder_active_count", jint(lin.founderActiveCount)),
+    kv("ship_born_active_count", jint(lin.shipBornActiveCount)),
+    kv("ship_native_active_count", jint(lin.shipNativeActiveCount)),
+    kv("deep_time_active_count", jint(lin.deepTimeActiveCount)),
+    kv("memorial_count", jint(lin.memorialCount)),
+    kv("murdered_memorial_count", jint(lin.murderedMemorialCount)),
+    kv("active_roster", ja(map(memberJson, lin.activeRoster))),
+    kv("memorial_grove", ja(map(memorialJson, lin.memorialGrove)))
+  ])
+
+pure func earthFateJson(ef: EarthFateReport) -> Json =
+  jo([
+    kv("outcome_id", js(ef.outcomeId)),
+    kv("outcome_label", js(ef.outcomeLabel)),
+    kv("earth_yr", jnum(ef.earthYr)),
+    kv("approach_progress", jnum(ef.approachProgress)),
+    kv("remaining_distance_ly", jnum(ef.remainingDistanceLy)),
+    kv("encounter_phase", js(ef.encounterPhase)),
+    kv("finalized", jb(ef.finalized)),
+    kv("raw_readiness", jnum(ef.rawReadiness)),
+    kv("effective_readiness", jnum(ef.effectiveReadiness)),
+    kv("beamed_blueprints_count", jint(ef.beamedBlueprintsCount)),
+    kv("rogue_leak_count", jint(ef.rogueLeakCount)),
+    kv("summary", js(ef.summary))
+  ])
+
+pure func galaxyEpilogueJson(ge: GalaxyEpilogue) -> Json =
+  jo([
+    kv("posture_tag", js(ge.postureTag)),
+    kv("headline", js(ge.headline)),
+    kv("summary", js(ge.summary)),
+    kv("contacts_completed", jint(ge.contactsCompleted)),
+    kv("league_count", jint(ge.leagueCount)),
+    kv("relay_beams_to_sol", jint(ge.relayBeamsSentToSol)),
+    kv("wars_triggered", jint(ge.warsTriggered)),
+    kv("induced_ecocides", jint(ge.inducedEcocides)),
+    kv("silent_worlds_count", jint(ge.silentWorldsCount))
+  ])
+
+export pure func encodeGenerationalLineageJson(lin: GenerationalLineage) -> string =
+  encode(jo([
+    kv("seed", jint(lin.seed)),
+    kv("tau_yr", jnum(lin.tauYr)),
+    kv("lineage", lineageJson(lin))
+  ]))
+
+export pure func encodeVoyageChronicleJson(c: VoyageChronicle) -> string =
+  encode(jo([
+    kv("schema", js(c.schema)),
+    kv("seed", jint(c.seed)),
+    kv("mode_tag", js(c.modeTag)),
+    kv("tau_yr", jnum(c.tauYr)),
+    kv("earth_yr", jnum(c.earthYr)),
+    kv("eligibility", eligibilityJson(c.eligibility)),
+    kv("spire_convergence", convergenceJson(c.convergenceHeadline, c.convergenceSummary, c.reveal)),
+    kv("generational_lineage", lineageJson(c.lineage)),
+    kv("earth_fate", earthFateJson(c.earthFate)),
+    kv("galaxy_epilogue", galaxyEpilogueJson(c.galaxyEpilogue)),
+    kv("archived_dispatches_count", jint(c.archivedDispatchesCount))
+  ]))
+
+-- D-67 / D-68 voice audit on serialized chronicle copy (zero out-of-world or spoiler terms).
+pure func forbiddenVoiceTokens() -> [string] = [
+  concat(["ga", "me"]),
+  concat(["play", "er"]),
+  concat(["simu", "lat"]),
+  concat(["multi", "verse"]),
+  concat(["prev", "ious run"]),
+  concat(["new ga", "me"]),
+  concat(["beg", "in again"]),
+  concat(["sta", "rt over"]),
+  concat(["res", "et the universe"]),
+  concat(["place", "holder"]),
+  concat(["sha", "der"]),
+  concat(["ren", "derer"]),
+  concat(["sand", "box"])
+]
+
+export pure func chronicleCopyClean(text: string) -> bool {
+  let low = toLower(text);
+  not any(\tok. contains(low, tok), forbiddenVoiceTokens())
+}

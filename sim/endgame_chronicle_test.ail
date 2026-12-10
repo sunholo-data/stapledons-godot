@@ -1,0 +1,318 @@
+module stapledons/sim/endgame_chronicle_test
+
+-- Wave 10 Slice 5 (W10-4): Unit tests + strict-bytecode VM == interpreter parity
+-- for sim/endgame_chronicle.ail (Generational Arc, Earth 100k-yr Fate, Spire W4
+-- Endgame Climax & D-68 Unsealing, and VoyageChronicle JSON).
+
+import std/crypto (sha256Hex)
+import std/list (map, filter, length, any)
+import std/result (Ok, Err)
+import std/string (concat, contains, intToStr)
+import ./town_governance (
+  FeaturedVoice, VoiceMurdered, initialVoices
+)
+import ./universe (selectStapledonUniverse, selectHardcoreUniverse)
+import ./endgame_chronicle (
+  GenerationalEra, EraFounders, EraFirstHandOff, EraShipNative, EraCentennial,
+  MemberCohortRank, RankFounder, RankShipBorn, RankShipNative, RankDeepTime,
+  MemberStanding, StandingActiveLead, StandingElderMentor, StandingApprentice,
+  EarthFateOutcome, EarthOrbitalDeflection, EarthScatteredArks, EarthLongSilence,
+  eraForTau, eraId,
+  computeGenerationalRoster, resolveEarthFate, summarizeGalaxyEpilogue,
+  evaluateEndgameEligibility, unsealSpireClimax,
+  encodeGenerationalLineageJson, encodeVoyageChronicleJson, chronicleCopyClean
+)
+
+-- ------------------------------------------------------------ Helpers
+
+pure func voicesWithMurderedFounder() -> [FeaturedVoice] =
+  map(\v.
+    if v.id == "voice_tomas_lindholm" then
+      { v | status: VoiceMurdered(18, "biodome_manifold_sabotage") }
+    else v,
+    initialVoices()
+  )
+
+-- ------------------------------------------------------------ Core Checks
+
+pure func checkGenerationalSuccessionAndMemorial() -> bool {
+  let base = voicesWithMurderedFounder();
+  let g0 = computeGenerationalRoster(424242, 0.0, "Closed-Loop Ecology", "", base);
+  let g40 = computeGenerationalRoster(424242, 40.0, "Closed-Loop Ecology", "Xenolinguistics & Philosophy", base);
+  let g75 = computeGenerationalRoster(424242, 75.0, "Closed-Loop Ecology", "Xenolinguistics & Philosophy", base);
+  let g105 = computeGenerationalRoster(424242, 105.0, "Closed-Loop Ecology", "Xenolinguistics & Philosophy", base);
+
+  let murderedKept0 = any(\e. e.voiceId == "voice_tomas_lindholm" && e.wasMurdered, g0.memorialGrove);
+  let murderedKept40 = any(\e. e.voiceId == "voice_tomas_lindholm" && e.wasMurdered, g40.memorialGrove);
+  let murderedKept75 = any(\e. e.voiceId == "voice_tomas_lindholm" && e.wasMurdered, g75.memorialGrove);
+  let murderedKept105 = any(\e. e.voiceId == "voice_tomas_lindholm" && e.wasMurdered, g105.memorialGrove);
+
+  let foundersActiveAt0 = any(\m. m.cohortRank == RankFounder && m.standing == StandingActiveLead, g0.activeRoster);
+  let shipBornApprenticeAt0 = any(\m. m.cohortRank == RankShipBorn && m.standing == StandingApprentice, g0.activeRoster);
+
+  let foundersMentorsAt40 = any(\m. m.cohortRank == RankFounder && m.standing == StandingElderMentor, g40.activeRoster);
+  let shipBornLeadsAt40 = length(filter(\m. m.cohortRank == RankShipBorn && m.standing == StandingActiveLead, g40.activeRoster)) == 4;
+
+  let foundersGoneAt75 = g75.founderActiveCount == 0 && g75.memorialCount >= 4;
+  let shipBornMentorsAt75 = any(\m. m.cohortRank == RankShipBorn && m.standing == StandingElderMentor, g75.activeRoster);
+  let shipNativeLeadsAt75 = length(filter(\m. m.cohortRank == RankShipNative && m.standing == StandingActiveLead, g75.activeRoster)) == 4;
+
+  let deepTimeLeadsAt105 = length(filter(\m. m.cohortRank == RankDeepTime && m.standing == StandingActiveLead, g105.activeRoster)) == 4;
+  let shipNativeMentorsAt105 = any(\m. m.cohortRank == RankShipNative && m.standing == StandingElderMentor, g105.activeRoster);
+
+  g0.era == EraFounders &&
+  g40.era == EraFirstHandOff &&
+  g75.era == EraShipNative &&
+  g105.era == EraCentennial &&
+  eraId(eraForTau(12.0)) == "era_founders" &&
+  eraId(eraForTau(40.0)) == "era_first_handoff" &&
+  eraId(eraForTau(75.0)) == "era_ship_native" &&
+  eraId(eraForTau(105.0)) == "era_centennial" &&
+  murderedKept0 && murderedKept40 && murderedKept75 && murderedKept105 &&
+  g0.murderedMemorialCount == 1 && g105.murderedMemorialCount == 1 &&
+  foundersActiveAt0 && shipBornApprenticeAt0 &&
+  foundersMentorsAt40 && shipBornLeadsAt40 &&
+  foundersGoneAt75 && shipBornMentorsAt75 && shipNativeLeadsAt75 &&
+  deepTimeLeadsAt105 && shipNativeMentorsAt105 &&
+  g105.memorialCount >= 6
+}
+
+pure func checkCurriculumInfluence() -> bool {
+  let base = initialVoices();
+  let cEarth = computeGenerationalRoster(777, 42.0, "Earth Heritage", "", base);
+  let cEco = computeGenerationalRoster(777, 42.0, "Closed-Loop Ecology", "", base);
+  let cXeno = computeGenerationalRoster(777, 42.0, "Xenolinguistics & Philosophy", "", base);
+  let cSpire = computeGenerationalRoster(777, 42.0, "Relativistic & Spire Science", "Earth Heritage", base);
+
+  let jEarth = encodeGenerationalLineageJson(cEarth);
+  let jEco = encodeGenerationalLineageJson(cEco);
+  let jXeno = encodeGenerationalLineageJson(cXeno);
+  let jSpire = encodeGenerationalLineageJson(cSpire);
+
+  contains(jEarth, "Terran Biome Steward") &&
+  contains(jEco, "Mycelial Loop Architect") &&
+  contains(jXeno, "Lincos Bridge Envoy") &&
+  contains(jSpire, "Spire Lattice Resonance Engineer") &&
+  contains(jSpire, "minor in Earth Heritage") &&
+  chronicleCopyClean(jEarth) &&
+  chronicleCopyClean(jEco) &&
+  chronicleCopyClean(jXeno) &&
+  chronicleCopyClean(jSpire)
+}
+
+pure func checkEarth100kFateResolution() -> bool {
+  let early = resolveEarthFate(25000.0, 0.50, ["bp_lincos_correlator"], 0);
+  let deflect = resolveEarthFate(100000.0, 0.45, ["bp_lincos_correlator", "bp_quantum_lattice_slot3"], 0);
+  let arks = resolveEarthFate(100000.0, 0.30, [], 0);
+  let silenceLow = resolveEarthFate(100000.0, 0.14, [], 0);
+  let silenceLeak = resolveEarthFate(100000.0, 0.50, ["bp_lincos_correlator"], 3);
+
+  early.encounterPhase == "distant_approach" && !early.finalized &&
+  early.remainingDistanceLy > 2.9 && early.remainingDistanceLy < 3.1 &&
+  deflect.outcome == EarthOrbitalDeflection && deflect.finalized && deflect.remainingDistanceLy == 0.0 &&
+  deflect.effectiveReadiness > 0.49 &&
+  arks.outcome == EarthScatteredArks && arks.finalized &&
+  silenceLow.outcome == EarthLongSilence && silenceLow.finalized &&
+  silenceLeak.outcome == EarthLongSilence && silenceLeak.finalized &&
+  chronicleCopyClean(deflect.summary) &&
+  chronicleCopyClean(arks.summary) &&
+  chronicleCopyClean(silenceLow.summary)
+}
+
+pure func checkEligibilityAndD68Unsealing() -> bool {
+  let eNone = evaluateEndgameEligibility(false, 20.0, 1200.0, 0);
+  let eSlot = evaluateEndgameEligibility(true, 35.0, 4200.0, 1);
+  let eTau = evaluateEndgameEligibility(false, 95.0, 8000.0, 0);
+  let eEarth = evaluateEndgameEligibility(false, 18.0, 95000.0, 0);
+
+  let epLeague = summarizeGalaxyEpilogue(4, 3, 4, 0, 0, 1);
+  let epFracture = summarizeGalaxyEpilogue(3, 0, 0, 2, 1, 0);
+  let epSilent = summarizeGalaxyEpilogue(0, 0, 0, 0, 0, 5);
+
+  let uRes = selectStapledonUniverse(424242);
+  let sealOk = match uRes {
+    Err(_) => false,
+    Ok(u) => {
+      let baseInput = {
+        universe: u,
+        spireEndgameReached: false,
+        tauYr: 78.5,
+        earthYr: 100000.0,
+        hasThirdComputeSlot: true,
+        contactsCompleted: 3,
+        earthReadiness: 0.48,
+        beamedBlueprints: ["bp_lincos_correlator", "bp_quantum_lattice_slot3"],
+        rogueLeakCount: 0,
+        primaryCurriculum: "Xenolinguistics & Philosophy",
+        minorCurriculum: "Closed-Loop Ecology",
+        baseVoices: voicesWithMurderedFounder(),
+        leagueCount: 2,
+        relayBeamsSentToSol: 3,
+        warsTriggered: 0,
+        inducedEcocides: 0,
+        silentWorldsCount: 2,
+        archivedDispatchesCount: 19
+      };
+      let sealed = unsealSpireClimax(baseInput);
+      let unsealed = unsealSpireClimax({ baseInput | spireEndgameReached: true });
+      let sealedPass = match sealed {
+        Err(msg) => msg == "sealed_before_climax",
+        Ok(_) => false
+      };
+      let unsealedPass = match unsealed {
+        Err(_) => false,
+        Ok(ch) => {
+          let jsText = encodeVoyageChronicleJson(ch);
+          ch.schema == "voyage_chronicle/1" &&
+          ch.reveal.expectedOneInN > 20.0 && ch.reveal.expectedOneInN < 35.0 &&
+          ch.reveal.drawIndexN >= 1 &&
+          ch.earthFate.outcome == EarthOrbitalDeflection &&
+          ch.lineage.era == EraShipNative &&
+          ch.lineage.murderedMemorialCount == 1 &&
+          ch.galaxyEpilogue.postureTag == "relay_league_network" &&
+          ch.archivedDispatchesCount == 19 &&
+          contains(jsText, "\"schema\":\"voyage_chronicle/1\"") &&
+          contains(jsText, "\"expected_one_in_n\":") &&
+          contains(jsText, "\"draw_index_n\":") &&
+          contains(jsText, "\"earth_orbital_deflection\"") &&
+          chronicleCopyClean(jsText)
+        }
+      };
+      sealedPass && unsealedPass
+    }
+  };
+
+  let pureRes = selectHardcoreUniverse(909);
+  let pureOk = match pureRes {
+    Err(_) => false,
+    Ok(u) => match unsealSpireClimax({
+      universe: u,
+      spireEndgameReached: true,
+      tauYr: 102.0,
+      earthYr: 100000.0,
+      hasThirdComputeSlot: false,
+      contactsCompleted: 0,
+      earthReadiness: 0.18,
+      beamedBlueprints: [],
+      rogueLeakCount: 0,
+      primaryCurriculum: "Earth Heritage",
+      minorCurriculum: "",
+      baseVoices: initialVoices(),
+      leagueCount: 0,
+      relayBeamsSentToSol: 0,
+      warsTriggered: 0,
+      inducedEcocides: 0,
+      silentWorldsCount: 4,
+      archivedDispatchesCount: 6
+    }) {
+      Err(_) => false,
+      Ok(ch) => ch.modeTag == "pure" && ch.reveal.drawIndexN == 1 && ch.earthFate.outcome == EarthLongSilence && ch.lineage.era == EraCentennial
+    }
+  };
+
+  !eNone.eligible && eNone.triggerReason == "not_yet_converged" &&
+  eSlot.eligible && eSlot.triggerReason == "spire_resonance_convergence" &&
+  eTau.eligible && eTau.triggerReason == "centennial_proper_time" &&
+  eEarth.eligible && eEarth.triggerReason == "sol_passage_horizon" &&
+  epLeague.postureTag == "relay_league_network" &&
+  epFracture.postureTag == "fractured_sky" &&
+  epSilent.postureTag == "silent_witness" &&
+  sealOk && pureOk
+}
+
+-- ------------------------------------------------------------ Strict-VM Parity Entry
+
+export pure func sampleChronicleJson(seed: int) -> string =
+  match selectStapledonUniverse(seed) {
+    Err(_) => "{}",
+    Ok(u) => match unsealSpireClimax({
+      universe: u,
+      spireEndgameReached: true,
+      tauYr: 105.0,
+      earthYr: 100000.0,
+      hasThirdComputeSlot: true,
+      contactsCompleted: 3,
+      earthReadiness: 0.46,
+      beamedBlueprints: ["bp_lincos_correlator", "bp_quantum_lattice_slot3"],
+      rogueLeakCount: 0,
+      primaryCurriculum: "Relativistic & Spire Science",
+      minorCurriculum: "Closed-Loop Ecology",
+      baseVoices: voicesWithMurderedFounder(),
+      leagueCount: 2,
+      relayBeamsSentToSol: 3,
+      warsTriggered: 0,
+      inducedEcocides: 0,
+      silentWorldsCount: 1,
+      archivedDispatchesCount: 18
+    }) {
+      Err(_) => "{}",
+      Ok(ch) => encodeVoyageChronicleJson(ch)
+    }
+  }
+
+export pure func endgameVm(_unused: int) -> string {
+  let ok1 = checkGenerationalSuccessionAndMemorial();
+  let ok2 = checkCurriculumInfluence();
+  let ok3 = checkEarth100kFateResolution();
+  let ok4 = checkEligibilityAndD68Unsealing();
+  let uRes = selectStapledonUniverse(424242);
+  let payload = match uRes {
+    Err(_) => "err",
+    Ok(u) => match unsealSpireClimax({
+      universe: u,
+      spireEndgameReached: true,
+      tauYr: 105.0,
+      earthYr: 100000.0,
+      hasThirdComputeSlot: true,
+      contactsCompleted: 3,
+      earthReadiness: 0.46,
+      beamedBlueprints: ["bp_lincos_correlator", "bp_quantum_lattice_slot3"],
+      rogueLeakCount: 0,
+      primaryCurriculum: "Relativistic & Spire Science",
+      minorCurriculum: "Closed-Loop Ecology",
+      baseVoices: voicesWithMurderedFounder(),
+      leagueCount: 2,
+      relayBeamsSentToSol: 3,
+      warsTriggered: 0,
+      inducedEcocides: 0,
+      silentWorldsCount: 1,
+      archivedDispatchesCount: 18
+    }) {
+      Err(e) => e,
+      Ok(ch) => encodeVoyageChronicleJson(ch)
+    }
+  };
+  let digest = sha256Hex(payload);
+  if ok1 && ok2 && ok3 && ok4 && contains(payload, "\"schema\":\"voyage_chronicle/1\"") then
+    concat(["endgame-ok:", digest])
+  else
+    concat([
+      "endgame-fail:",
+      intToStr(if ok1 then 1 else 0),
+      intToStr(if ok2 then 1 else 0),
+      intToStr(if ok3 then 1 else 0),
+      intToStr(if ok4 then 1 else 0)
+    ])
+}
+
+-- ------------------------------------------------------------ Unit Tests
+
+test "generational succession advances cleanly 0 -> 40 -> 75 -> 105 yr and retains murdered founders" {
+  assert checkGenerationalSuccessionAndMemorial()
+}
+
+test "town curriculum shapes Ship-Born and Ship-Native specialty traits and leanings" {
+  assert checkCurriculumInfluence()
+}
+
+test "Earth 100,000-yr rogue black hole resolution covers deflection, scattered arks, and long silence" {
+  assert checkEarth100kFateResolution()
+}
+
+test "Spire W4 eligibility, D-68 sealed firewall, and unsealed voyage_chronicle/1 JSON pass" {
+  assert checkEligibilityAndD68Unsealing()
+}
+
+test "endgameVm deterministic parity entry succeeds" {
+  assert contains(endgameVm(0), "endgame-ok:")
+}
