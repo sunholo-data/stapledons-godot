@@ -1,0 +1,2198 @@
+module stapledons/sim/voyage_events
+
+-- Wave 9 Slice 5 (W9-5): Crusader Kings / Civ-Style General Events, Discovery Announcements
+-- & Living Crew-Reaction Engine.
+--
+-- Pure AILANG: zero effects, passes --strict-bytecode, bit-identical VM == interpreter.
+--
+-- Design invariants (Gates 4, 6, 7 & D-21 / D-67 / D-68 / D-113):
+--   1. Two unified event streams:
+--        - Milestone & Discovery announcements (triggerDiscoveryEvent): biosignature era moments,
+--          artificial carriers, Sol optical beam shifts, fabricated blueprints, orbital arrivals.
+--        - Seeded shipboard society, faction, cosmic & Spire pacing events (stepPacedEvents),
+--          coupled to sim/orchestrator.ail Beat cadence (Quiet/Rising/Crisis/Resolution) with
+--          per-template cooldowns and anti-repeat memory so voyages pace naturally without spam.
+--   2. Every VoyageEvent generates 2..3 distinct CrewReaction entries drawn strictly from LIVING
+--      FeaturedVoice citizens (town_governance.VoiceAlive ONLY; VoiceDeadNatural and VoiceMurdered
+--      are never quoted). Reactions speak in character by guild & curriculum.
+--   3. Every choice carries a non-empty D-21 stakesTag showing the concrete trade-off before click,
+--      trading incommensurable currencies (Commons morale, verification compute, water/power margin,
+--      guild trust, Earth link discipline) with optional followUpAction navigation hooks.
+--   4. Strictly in-world diegetic voice (D-67/D-68): zero fourth-wall words and zero hidden-truth
+--      spoilers in any authored title, narrative, reaction, or choice.
+
+import ./orchestrator (Beat, Quiet, Rising, Crisis, Resolution, beatName)
+import ./town_governance (
+  FeaturedVoice, CivicGuild, GuildGardeners, GuildEngineers, GuildLinguists, GuildNavigators,
+  Generation, GenFounders, GenShipBorn, GenShipNative,
+  TownCurriculum, CurrEarthHeritage, CurrClosedLoopEcology, CurrXenolinguisticsPhilosophy, CurrRelativisticSpireScience,
+  VoiceStatus, VoiceAlive, VoiceDeadNatural, VoiceMurdered,
+  initialVoices, guildId, curriculumId
+)
+import ./rng (Rng, SAi, draw, unit53, zeroRng)
+import ./ai (validEntityId)
+import std/option (Option, Some, None, getOrElse)
+import std/result (Result, Ok, Err)
+import std/list (map, filter, foldl, length as listLen, nthOr)
+import std/string (concat, join, intToStr, formatFixed, toLower, contains, startsWith, trim, length as strLen, substring)
+import std/math (intToFloat, floatToInt)
+import std/crypto (sha256Hex)
+import std/json (Json, decode, getString, getNumber, getBool, getArray, jo, kv, ja, js, jint, jnum, jb, encode)
+
+-- --------------------------------------------------------------------------- Core Types
+
+export type EventStream =
+  | StreamDiscovery
+  | StreamPacing
+  deriving (Eq)
+
+export type VoyageEventCategory =
+  | EvCatDiscovery
+  | EvCatCommonsTown
+  | EvCatCrewFactions
+  | EvCatCosmicTransit
+  | EvCatSpireArchive
+  deriving (Eq)
+
+export type DiscoveryKind =
+  | DiscFirstBiosignature(string, float, float, bool)
+  | DiscFirstTechnosignature(string, float, string, float)
+  | DiscEarthBeamShift(bool, int)
+  | DiscBlueprintCompleted(string, string)
+  | DiscOrbitalArrival(string, string)
+  deriving (Eq)
+
+export type CrewReaction = {
+  voiceId: string,
+  speakerName: string,
+  guildLabel: string,
+  portraitRole: string,
+  emotion: string,
+  line: string
+} deriving (Eq)
+
+export type EventChoice = {
+  id: string,
+  label: string,
+  stakesTag: string,
+  moodDelta: int,
+  trustDelta: int,
+  resourceNote: string,
+  followUpAction: string
+} deriving (Eq)
+
+export type VoyageEvent = {
+  id: string,
+  templateId: string,
+  stream: EventStream,
+  category: VoyageEventCategory,
+  eyebrow: string,
+  title: string,
+  summary: string,
+  tickerLine: string,
+  badgeKind: string,
+  isModal: bool,
+  shipYear: float,
+  starId: string,
+  reactions: [CrewReaction],
+  choices: [EventChoice],
+  resolvedChoiceId: string,
+  origin: string,
+  model: string,
+  promptVersion: string,
+  contentSha256: string
+} deriving (Eq)
+
+export type PacingContext = {
+  shipYear: float,
+  beat: Beat,
+  primaryCurriculum: TownCurriculum,
+  inEarthBeam: bool,
+  cruiseGamma: float,
+  gardenMarginPct: int,
+  moodPct: int,
+  archiveHealthPct: int,
+  spireResonance: float,
+  activeStarId: string,
+  voices: [FeaturedVoice]
+} deriving (Eq)
+
+export type EventCooldown = {
+  templateId: string,
+  readyShipYear: float
+} deriving (Eq)
+
+export type VoyageEventState = {
+  nextSeq: int,
+  lastEventShipYear: float,
+  cooldowns: [EventCooldown],
+  recentIds: [string],
+  firedMilestones: [string],
+  activeModal: Option[VoyageEvent],
+  eventLog: [VoyageEvent],
+  moodAdjustTotal: int,
+  trustAdjustTotal: int,
+  rng: Rng
+} deriving (Eq)
+
+export type PacedTemplate = {
+  id: string,
+  category: VoyageEventCategory,
+  eyebrow: string,
+  title: string,
+  summary: string,
+  tickerLine: string,
+  badgeKind: string,
+  isModal: bool,
+  cooldownYears: float,
+  minShipYear: float,
+  minGamma: float,
+  minSpireResonance: float,
+  preferredGuilds: [CivicGuild],
+  emotionHint: string,
+  baseWeight: float,
+  choices: [EventChoice]
+} deriving (Eq)
+
+export type EventStepResult = {
+  state: VoyageEventState,
+  triggered: Option[VoyageEvent]
+} deriving (Eq)
+
+export type ChoiceResolution = {
+  state: VoyageEventState,
+  resolvedEvent: VoyageEvent,
+  appliedChoice: Option[EventChoice]
+} deriving (Eq)
+
+-- --------------------------------------------------------------------------- String & Helper Utilities
+
+export pure func streamId(s: EventStream) -> string =
+  match s {
+    StreamDiscovery => "discovery",
+    StreamPacing => "pacing"
+  }
+
+export pure func eventCategoryId(c: VoyageEventCategory) -> string =
+  match c {
+    EvCatDiscovery => "discovery",
+    EvCatCommonsTown => "commons_town",
+    EvCatCrewFactions => "crew_factions",
+    EvCatCosmicTransit => "cosmic_transit",
+    EvCatSpireArchive => "spire_archive"
+  }
+
+export pure func guildDisplayName(g: CivicGuild) -> string =
+  match g {
+    GuildGardeners => "Gardeners",
+    GuildEngineers => "Engineers",
+    GuildLinguists => "Linguists",
+    GuildNavigators => "Navigators"
+  }
+
+export pure func portraitRoleForVoice(v: FeaturedVoice) -> string =
+  match v.guild {
+    GuildGardeners => match v.generation {
+      GenFounders => "medic",
+      _ => "counselor"
+    },
+    GuildEngineers => "engineer",
+    GuildLinguists => "analyst",
+    GuildNavigators => "pilot"
+  }
+
+pure func memberStr(x: string, xs: [string]) -> bool =
+  match xs {
+    [] => false,
+    y :: rest => if x == y then true else memberStr(x, rest)
+  }
+
+pure func takeN[a](xs: [a], n: int) -> [a] =
+  if n <= 0 then []
+  else match xs {
+    [] => [],
+    x :: rest => x :: takeN(rest, n - 1)
+  }
+
+pure func clamp01(x: float) -> float =
+  if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+pure func round2(x: float) -> float =
+  intToFloat(floatToInt(x * 100.0 + 0.5)) / 100.0
+
+export pure func initialEventState() -> VoyageEventState = {
+  nextSeq: 1,
+  lastEventShipYear: 0.0 - 10.0,
+  cooldowns: [],
+  recentIds: [],
+  firedMilestones: [],
+  activeModal: None,
+  eventLog: [],
+  moodAdjustTotal: 0,
+  trustAdjustTotal: 0,
+  rng: zeroRng()
+}
+
+export pure func calmPacingContext(shipYear: float) -> PacingContext = {
+  shipYear: shipYear,
+  beat: Quiet,
+  primaryCurriculum: CurrEarthHeritage,
+  inEarthBeam: true,
+  cruiseGamma: 4.0,
+  gardenMarginPct: 86,
+  moodPct: 78,
+  archiveHealthPct: 92,
+  spireResonance: 0.12,
+  activeStarId: "tau_ceti",
+  voices: initialVoices()
+}
+
+-- --------------------------------------------------------------------------- Living Crew Voice Filtering & Reactions
+
+export pure func livingVoices(voices: [FeaturedVoice]) -> [FeaturedVoice] =
+  filter(\v. v.status == VoiceAlive, voices)
+
+pure func hasVoiceId(xs: [FeaturedVoice], id: string) -> bool =
+  match xs {
+    [] => false,
+    v :: rest => if v.id == id then true else hasVoiceId(rest, id)
+  }
+
+pure func findLivingByGuild(alive: [FeaturedVoice], guild: CivicGuild, taken: [FeaturedVoice]) -> Option[FeaturedVoice] =
+  match alive {
+    [] => None,
+    v :: rest =>
+      if v.guild == guild && !hasVoiceId(taken, v.id) then Some(v)
+      else findLivingByGuild(rest, guild, taken)
+  }
+
+pure func pickPreferredVoices(alive: [FeaturedVoice], guilds: [CivicGuild], acc: [FeaturedVoice], maxCount: int) -> [FeaturedVoice] =
+  if listLen(acc) >= maxCount then acc
+  else match guilds {
+    [] => acc,
+    g :: rest =>
+      match findLivingByGuild(alive, g, acc) {
+        Some(v) => pickPreferredVoices(alive, rest, acc ++ [v], maxCount),
+        None => pickPreferredVoices(alive, rest, acc, maxCount)
+      }
+  }
+
+pure func fillRemainingVoices(alive: [FeaturedVoice], acc: [FeaturedVoice], targetCount: int) -> [FeaturedVoice] =
+  if listLen(acc) >= targetCount then acc
+  else match alive {
+    [] => acc,
+    v :: rest =>
+      if hasVoiceId(acc, v.id) then fillRemainingVoices(rest, acc, targetCount)
+      else fillRemainingVoices(rest, acc ++ [v], targetCount)
+  }
+
+pure func chooseRespondingVoices(voices: [FeaturedVoice], preferred: [CivicGuild], wantCount: int) -> [FeaturedVoice] {
+  let alive = livingVoices(voices);
+  let primary = pickPreferredVoices(alive, preferred, [], wantCount);
+  fillRemainingVoices(alive, primary, wantCount)
+}
+
+pure func emotionForGuildAndTopic(guild: CivicGuild, topic: string, baseEmotion: string) -> string =
+  if topic == "disc_biosignature" then
+    match guild {
+      GuildGardeners => "happy",
+      GuildLinguists => "curious",
+      GuildEngineers => "neutral",
+      GuildNavigators => "curious"
+    }
+  else if topic == "disc_technosignature" then
+    match guild {
+      GuildLinguists => "curious",
+      GuildEngineers => "fearful",
+      GuildNavigators => "curious",
+      GuildGardeners => "neutral"
+    }
+  else if topic == "disc_earth_beam_lost" then
+    match guild {
+      GuildGardeners => "sad",
+      GuildEngineers => "neutral",
+      GuildLinguists => "grieving",
+      GuildNavigators => "neutral"
+    }
+  else if topic == "disc_earth_beam_acquired" then
+    match guild {
+      GuildGardeners => "happy",
+      GuildEngineers => "happy",
+      GuildLinguists => "curious",
+      GuildNavigators => "neutral"
+    }
+  else if topic == "commons_nitrate_blight" || topic == "crew_antenna_tampering" then
+    match guild {
+      GuildGardeners => "fearful",
+      GuildEngineers => "angry",
+      GuildLinguists => "fearful",
+      GuildNavigators => "neutral"
+    }
+  else if topic == "spire_archive_crosstalk" || topic == "spire_calibration_phantom" then
+    match guild {
+      GuildEngineers => "fearful",
+      GuildLinguists => "curious",
+      GuildNavigators => "curious",
+      GuildGardeners => "neutral"
+    }
+  else baseEmotion
+
+pure func reactionLineFor(v: FeaturedVoice, topic: string, curr: TownCurriculum, starId: string) -> string {
+  let starTag = if starId == "" then "the target star" else starId;
+  if topic == "disc_biosignature" then
+    match v.guild {
+      GuildGardeners =>
+        match curr {
+          CurrClosedLoopEcology => concat(["Oxygen and methane holding together on ", starTag, " means a living metabolism is breathing under that sun. Our soil apprentices will remember this watch forever."]),
+          _ => concat(["An active biosphere signature at ", starTag, " changes everything our terraces stand for. Let the Commons hear the light curve once we confirm it."])
+        },
+      GuildLinguists => concat(["Before we celebrate a second genesis at ", starTag, ", we should ask how old that biosphere is and whether anything on it ever looked back up."]),
+      GuildEngineers => concat(["Hold the champagne until we clear photochemical false positives on ", starTag, ". One clean Archive verification shift keeps us from burning reaction mass on mirage oxygen."]),
+      GuildNavigators => concat(["That spectrum puts ", starTag, " at the top of the astrometric board. Give the helm word and I will refine the braking envelope tonight."])
+    }
+  else if topic == "disc_technosignature" then
+    match v.guild {
+      GuildLinguists => concat(["That carrier line from ", starTag, " is too narrow to be natural plasma. Give our linguists an Archive compute slice and we can test for prime cadence."]),
+      GuildEngineers => concat(["First we rule out sidelobe leakage and receiver birdies on ", starTag, ". If the narrowband excess survives calibration, every transmitter lock stays shut until you order otherwise."]),
+      GuildNavigators => concat(["Remember the light-cone lag on ", starTag, ": whatever lit that beacon sent it years before our bow caught the wave."]),
+      GuildGardeners => concat(["People in the terraced beds are already whispering about ", starTag, ". Whether it is a beacon or a relic, keep the town informed before rumor writes its own story."])
+    }
+  else if topic == "disc_earth_beam_acquired" then
+    match v.guild {
+      GuildEngineers => "Sol optical carrier locked clean on the stern receiver. Centuries of Earth workshop schematics are spooling into the fabrication queue right now.",
+      GuildGardeners => "Hearing coastal weather and harvest notes from Sol lifts every Founder on deck, even when the voices left Earth before our children were born.",
+      GuildLinguists => "Earth dialect has shifted again over the intervening centuries. Our archivists are aligning the lexicon so the whole town can read the packet.",
+      GuildNavigators => "A crisp Sol optical lock doubles as an astrometric reference baseline. Use the window while the geometry holds."
+    }
+  else if topic == "disc_earth_beam_lost" then
+    match v.guild {
+      GuildGardeners => "The stern optical link faded behind the dust lane. Founders are quiet in the parklands tonight; a shared vigil would steady the terraces.",
+      GuildEngineers => "Carrier drop was geometric, not hardware wear. We can re-acquire Sol after the next course arc, and our workshops remain self-reliant.",
+      GuildLinguists => "Silence from Sol hits hardest when our curriculum leans on Earth memory. The ship-born are already asking what belongs to us alone.",
+      GuildNavigators => "Optical occultation was on the ephemeris. We fly on our own bearings until the beam clears the foreground cloud."
+    }
+  else if topic == "disc_blueprint_completed" then
+    match v.guild {
+      GuildEngineers => "Final acceptance trials passed with zero external hull mass added. The bay crews built this from reclaimed stock and patience.",
+      GuildGardeners => "Every watt and drop saved by the new fabrication gives the Commons breathing room on the long dark legs ahead.",
+      GuildLinguists => "Archive throughput just opened a fresh margin for signal decoding. We can finally clear the backlog on faint candidates.",
+      GuildNavigators => "Better telemetry and tighter margins translate straight into deeper reach along the local arm."
+    }
+  else if topic == "disc_orbital_arrival" then
+    match v.guild {
+      GuildNavigators => concat(["Braking profile complete around ", starTag, ". Relative velocity is nulled and high-resolution orbital passes are standing by."]),
+      GuildGardeners => concat(["Steady spin gravity feels merciful after the braking burn at ", starTag, ". The terraces held root with minimal shear."]),
+      GuildEngineers => concat(["Radiator fins are glowing dull cherry after the ", starTag, " deceleration. Give the thermal circuit a quiet shift while sensors map the system."]),
+      GuildLinguists => concat(["Close-range photometry on ", starTag, " beats decades of distant inference. Every ear on the dish is open."])
+    }
+  else if topic == "commons_red_edge_harvest" then
+    match v.guild {
+      GuildGardeners => "The red-edge legume beds yielded twenty percent over baseline this cycle. We can bank dried reserves or host a Commons supper under the glass.",
+      GuildEngineers => "Surplus biomass feeds straight into the composting digesters and cuts scrubber power draw for two watches.",
+      GuildLinguists => "A shared table brings Founders and ship-born into the same room without a petition on the docket.",
+      GuildNavigators => "Full larders let us stay patient on the next survey leg instead of rushing a braking burn."
+    }
+  else if topic == "commons_nitrate_blight" then
+    match v.guild {
+      GuildGardeners => "A nitrate-fixing drift hit Bed Four overnight. Isolate the membrane line now and we lose half a crop; flush with reserve water and we save the roots.",
+      GuildEngineers => "Diverting reserve water trims our drive-cooling safety margin until the next replenishment pass. Pick which margin bends.",
+      GuildLinguists => "Word spreads fast across a thousand people in one cylinder. Tell the Commons plainly before ration rumors start.",
+      GuildNavigators => "If yield dips for a quarter-year, we should hold off on high-burn detours until the terraces recover."
+    }
+  else if topic == "commons_coming_of_age" then
+    match v.guild {
+      GuildGardeners => "Twelve ship-born youths reached watch age this quarter and petitioned to swear their oath to the ship rather than Sol.",
+      GuildLinguists =>
+        match curr {
+          CurrEarthHeritage => "Our Earth Heritage curriculum kept Sol vivid for them, yet the cylinder sky is the only horizon they have ever touched.",
+          _ => "Letting them author a ship-born stanza alongside the founding oath honors both generations without erasing either."
+        },
+      GuildEngineers => "Whatever oath they speak, we need steady hands in the fabrication bays next month.",
+      GuildNavigators => "They read relativistic starbows as easily as Founders read maps of rain. Their eyes belong on the bridge."
+    }
+  else if topic == "commons_earth_vigil" then
+    match v.guild {
+      GuildGardeners => "Founders hung paper lanterns along the water channel tonight to mark an Earth solstice none of us can witness in real time.",
+      GuildLinguists => "Recording their songs into the Commons ledger preserves accents that have already vanished back on Sol.",
+      GuildEngineers => "Power draw for the lantern bus is negligible. Let the lights burn through the night shift.",
+      GuildNavigators => "The lanterns sit right beneath the forward starbow. It is an honest reminder of how far we have come."
+    }
+  else if topic == "commons_market_dispute" then
+    match v.guild {
+      GuildGardeners => "Terrace tenders say the fabrication bays are claiming extra evening water allotments for alloy quench baths.",
+      GuildEngineers => "Every liter we pull for quench cooling goes straight back through the condenser circuit. Without bay shifts, the hull ages faster than the garden.",
+      GuildLinguists => "Both guilds are tired, not selfish. A transparent allocation ledger cools the argument faster than a decree.",
+      GuildNavigators => "Keep both bays on speaking terms before our next maneuver requires full staffing."
+    }
+  else if topic == "commons_birth_permit_ring" then
+    match v.guild {
+      GuildGardeners => "Two families bypassed the Commons birth-quota docket with forged clinic tallies. Punishing them harshly will fracture trust across the lower ring.",
+      GuildEngineers => "Habitat mass and water circuits do not negotiate with sympathy. Quietly adjusting the beds is wiser than pretending the ceiling is elastic.",
+      GuildLinguists => "People forge papers only when they fear the council stopped listening. Hear them publicly or grant a measured amnesty.",
+      GuildNavigators => "A growing town needs deliberate berth planning across decades of transit, not whispered exceptions."
+    }
+  else if topic == "crew_linguist_feud" then
+    match v.guild {
+      GuildLinguists => "Two translation teams split over our primer cadence: one wants cautious mathematical axioms, the other wants poetic metaphor to bridge alien tempo.",
+      GuildEngineers => "Archive compute slots are finite. Backing both approaches halves throughput unless we pick a primary methodology.",
+      GuildGardeners => "Give them a quiet room in the parklands to test both grammars on real transcripts instead of trading memos.",
+      GuildNavigators => "Whichever grammar stays clearest under multi-year light lag is the one that keeps the ship safe."
+    }
+  else if topic == "crew_antenna_tampering" then
+    match v.guild {
+      GuildEngineers => "Telemetry caught an unlogged slew command on the secondary optical dish at zero-three-hundred. Hardware interlocks held before any carrier fired.",
+      GuildLinguists => "Some impatient activists believe we are hiding faint replies. Lock the relays down hard, or open the raw waterfall to calm suspicion.",
+      GuildNavigators => "An unscheduled outbound ping paints our exact vector across twenty light-years. Signal discipline is hull integrity.",
+      GuildGardeners => "Keep the inquiry fair and narrow. Turning every watch into a suspect poisons the whole Commons."
+    }
+  else if topic == "crew_high_gamma_fatigue" then
+    match v.guild {
+      GuildEngineers => "At sustained relativistic cruise the dust-shield monitors hum day and night. Drive watch reaction times are drifting toward the yellow line.",
+      GuildNavigators => "Easing cruise gamma by a notch trims shield workload immediately, at the cost of extra Earth decades rolling past astern.",
+      GuildGardeners => "Rotating drive crew through two shifts in the warm parklands restores sleep faster than stimulants ever do.",
+      GuildLinguists => "Even brief quiet watches help the crew process how fast the calendar outside is slipping."
+    }
+  else if topic == "crew_guild_rivalry" then
+    match v.guild {
+      GuildEngineers => "Workshop apprentices challenged the Gardeners for the vacant mezzanine bay to expand optical mirror grinding.",
+      GuildGardeners => "That mezzanine gets the cleanest morning spectrum for seedlings. Yielding it trims our margin against future blight.",
+      GuildLinguists => "Splitting the mezzanine on rotating shifts shows both guilds they share one hull.",
+      GuildNavigators => "Better optics shorten every survey leg, while healthy beds keep us alive between stars. Either trade has real teeth."
+    }
+  else if topic == "cosmic_lism_scintillation" then
+    match v.guild {
+      GuildNavigators => "Foreground ionized dust in the local interstellar cloud is twinkling our long-baseline optical targets, briefly boosting faint background contrast.",
+      GuildLinguists => "Scintillation artifacts can mimic carrier modulation if an analyst rushes. Worth logging, worth double-checking.",
+      GuildEngineers => "Bow dust flux ticked up two percent inside the filament. Shields are comfortably within nominal thermal load.",
+      GuildGardeners => "From the observation rim the dust filament looks like pale ink across the starbow."
+    }
+  else if topic == "cosmic_starbow_vertigo" then
+    match v.guild {
+      GuildNavigators => "The forward blueshifted starbow tightened into a jewel ring this watch. Even veteran helmspeople paused when the Earth clock crossed another decade.",
+      GuildGardeners => "Two young tenders stepped off the rim walkway dizzy with deep-time grief. A grounded Commons gathering would bring everyone back to soil and bread.",
+      GuildLinguists => "We should record what this vertigo feels like in plain speech; future cohorts will need words for it.",
+      GuildEngineers => "Dimming the rim shutters for one shift is simple if you want the town to rest its eyes."
+    }
+  else if topic == "cosmic_background_transient" then
+    match v.guild {
+      GuildLinguists => "The wide-field patrol caught a millisecond radio burst off the port quarter before it vanished beneath the noise floor.",
+      GuildNavigators => "Bearings put it well outside our current reach cone, likely a flaring magnetar, though a quick sky-stare could narrow the error box.",
+      GuildEngineers => "Slewing the main dish costs half a shift of calibration overhead. Log the coordinates unless you want a dedicated stare.",
+      GuildGardeners => "Even a fleeting spark reminds the town that the dark between stars is never truly dead."
+    }
+  else if topic == "cosmic_bow_shield_micrometeor" then
+    match v.guild {
+      GuildEngineers => "A millimeter ice grain vaporized cleanly against the forward dust shield, throwing a violet flash across the bow cameras. Zero hull pit.",
+      GuildNavigators => "Cross-section matches the local cloud density model. Our deflection field earned its keep.",
+      GuildGardeners => "A handful of citizens felt the faint acoustic thump through the keel and asked if the glass held. Tell them the dome is spotless.",
+      GuildLinguists => "Spectroscopy of the impact plume gave us a free sample of interstellar water ice."
+    }
+  else if topic == "spire_harmonic_dream" then
+    match v.guild {
+      GuildGardeners => "Several night-shift tenders reported the same low acoustic hum vibrating through the terrace railings, matching the basalt Spire column.",
+      GuildEngineers => "Accelerometers show a clean sub-audible standing wave along the central mast, well below structural fatigue limits.",
+      GuildLinguists => "People describe the tone as calm rather than alarming, like a tuning fork held in another room.",
+      GuildNavigators => "The harmonic peaked right as our velocity crossed the new astrometric waypoint."
+    }
+  else if topic == "spire_archive_crosstalk" then
+    match v.guild {
+      GuildEngineers => "The Archive bus logged a parity echo along the basalt Spire conduit before any fault sensor tripped. We can run a damping pass or leave diagnostics open.",
+      GuildLinguists => "The Archive annotated the seam with calm precision, yet it could not cite which watch entered the cross-reference.",
+      GuildNavigators => "Our star charts remained exact to the milliarcsecond, so helm safety is untouched either way.",
+      GuildGardeners => "Whatever lives in that basalt core has kept us safe so far, but the crew sleeps better when the bridge understands its own instruments."
+    }
+  else if topic == "spire_calibration_phantom" then
+    match v.guild {
+      GuildLinguists => "During routine star-index scrubbing, the Archive surfaced an uncatalogued bearing flagged as familiar, with no departure record behind it.",
+      GuildEngineers => "Treat an unverified buffer line as memory drift until the optical finder proves a real star sits on that coordinate.",
+      GuildNavigators => "Pointing the bow finder along that bearing costs only one calibration shift and settles the question with light instead of guesswork.",
+      GuildGardeners => "Keep the findings on the bridge until we know whether it is an instrument ghost or a real sun."
+    }
+  else
+    match v.guild {
+      GuildEngineers => "The bridge lamp beside the basalt Spire shifted phase by a fraction of a second with no helm command on the bus.",
+      GuildLinguists => "The Archive logged the phase shift as ambient calibration and offered no further comment.",
+      GuildNavigators => "Attitude gyroscopes did not budge by a micro-radian. Steady as she goes.",
+      GuildGardeners => "Quiet oddities on a long voyage stay manageable so long as the bridge keeps honest notes."
+    }
+}
+
+pure func buildReactions(
+  voices: [FeaturedVoice],
+  preferred: [CivicGuild],
+  topic: string,
+  baseEmotion: string,
+  curr: TownCurriculum,
+  starId: string,
+  count: int
+) -> [CrewReaction] {
+  let chosen = chooseRespondingVoices(voices, preferred, count);
+  map(\v. {
+    voiceId: v.id,
+    speakerName: v.name,
+    guildLabel: guildDisplayName(v.guild),
+    portraitRole: portraitRoleForVoice(v),
+    emotion: emotionForGuildAndTopic(v.guild, topic, baseEmotion),
+    line: reactionLineFor(v, topic, curr, starId)
+  }, chosen)
+}
+
+-- --------------------------------------------------------------------------- Milestone & Discovery Announcements
+
+export pure func discoveryMilestoneKey(kind: DiscoveryKind) -> string =
+  match kind {
+    DiscFirstBiosignature(starId, _, _, isHint) =>
+      concat([if isHint then "bio_hint:" else "bio:", starId]),
+    DiscFirstTechnosignature(starId, _, channelId, _) =>
+      concat(["tech:", starId, ":", channelId]),
+    DiscEarthBeamShift(inBeam, earthYear) =>
+      concat([if inBeam then "earth_beam_in:" else "earth_beam_out:", intToStr(earthYear)]),
+    DiscBlueprintCompleted(bpId, _) =>
+      concat(["blueprint:", bpId]),
+    DiscOrbitalArrival(starId, summaryKind) =>
+      concat(["arrival:", starId, ":", summaryKind])
+  }
+
+export pure func triggerDiscoveryEvent(
+  kind: DiscoveryKind,
+  ctx: PacingContext,
+  state: VoyageEventState
+) -> EventStepResult {
+  let mKey = discoveryMilestoneKey(kind);
+  if memberStr(mKey, state.firedMilestones) then { state: state, triggered: None }
+  else {
+    let seqId = concat(["ev_disc_", intToStr(state.nextSeq)]);
+    let ev: VoyageEvent = match kind {
+      DiscFirstBiosignature(starId, distLy, snr, isHint) => {
+        let distStr = formatFixed(distLy, 1);
+        let snrStr = formatFixed(snr, 1);
+        let eyebrow = if isHint then "★ BIOSIGNATURE HINT" else "★ BIOSIGNATURE DISCOVERY";
+        let title = if isHint then concat(["★ Faint Biosignature Hint — ", starId]) else concat(["★ Potential Second Genesis — ", starId]);
+        let summary = if isHint
+          then concat(["Long-baseline spectroscopy on ", starId, " (", distStr, " ly) logged a tentative atmospheric disequilibrium at ", snrStr, " sigma. Additional optical integration can separate living chemistry from photochemical haze."])
+          else concat(["The bow spectrometer resolved paired oxygen, methane, and surface red-edge bands at ", starId, " (", distStr, " ly, ", snrStr, " sigma). Across the decks, word is already spreading that Earth may not be the only living world."]);
+        let ticker = concat(["★ Bio candidate logged · ", starId, " (", distStr, " ly)"]);
+        let reacts = buildReactions(ctx.voices, [GuildGardeners, GuildLinguists, GuildEngineers], "disc_biosignature", "curious", ctx.primaryCurriculum, starId, 3);
+        let choices: [EventChoice] = [
+          {
+            id: "announce_commons",
+            label: "Broadcast Discovery Across Commons",
+            stakesTag: "+Morale · Celebrates across Commons; raises town expectations",
+            moodDelta: 12,
+            trustDelta: 6,
+            resourceNote: "Commons morale lifts immediately",
+            followUpAction: "open_town"
+          },
+          {
+            id: "verify_spectrum",
+            label: "Verify Spectrum With Archive",
+            stakesTag: "Verify Spectrum · 1 Archive shift, cuts false-positive risk",
+            moodDelta: 2,
+            trustDelta: 8,
+            resourceNote: "Consumes 1 Archive verification shift",
+            followUpAction: concat(["focus_star:", starId])
+          },
+          {
+            id: "plot_course",
+            label: "Plot Course on Star Chart →",
+            stakesTag: "Priority Target · Opens star chart on candidate for trajectory review",
+            moodDelta: 6,
+            trustDelta: 4,
+            resourceNote: "Commits navigation focus to target",
+            followUpAction: concat(["focus_star:", starId])
+          }
+        ];
+        {
+          id: seqId,
+          templateId: "disc_first_biosignature",
+          stream: StreamDiscovery,
+          category: EvCatDiscovery,
+          eyebrow: eyebrow,
+          title: title,
+          summary: summary,
+          tickerLine: ticker,
+          badgeKind: "biosignature",
+          isModal: true,
+          shipYear: round2(ctx.shipYear),
+          starId: starId,
+          reactions: reacts,
+          choices: choices,
+          resolvedChoiceId: "",
+          origin: "authored",
+          model: "authored-canon",
+          promptVersion: "v1",
+          contentSha256: sha256Hex(concat(["disc_first_biosignature|", starId, "|", title]))
+        }
+      },
+      DiscFirstTechnosignature(starId, distLy, channelId, snr) => {
+        let distStr = formatFixed(distLy, 1);
+        let snrStr = formatFixed(snr, 1);
+        let ch = if channelId == "" then "narrowband" else channelId;
+        let title = concat(["◈ Artificial Carrier in the Dark — ", starId]);
+        let summary = concat(["Receiver arrays isolated a structured ", ch, " signal from ", starId, " (", distStr, " ly) standing ", snrStr, " sigma above thermal background. No known stellar plasma maintains this narrow bandwidth or cadence."]);
+        let ticker = concat(["◈ Artificial carrier detected · ", starId, " (", ch, ")"]);
+        let reacts = buildReactions(ctx.voices, [GuildLinguists, GuildEngineers, GuildNavigators], "disc_technosignature", "curious", ctx.primaryCurriculum, starId, 3);
+        let choices: [EventChoice] = [
+          {
+            id: "open_contact_protocol",
+            label: "Open Contact Console & Decode",
+            stakesTag: "Linguists Mobilize · Allocates decode shifts; opens Contact console",
+            moodDelta: 6,
+            trustDelta: 8,
+            resourceNote: "Assigns Linguists to passive decode",
+            followUpAction: "open_contact"
+          },
+          {
+            id: "silent_listen_verify",
+            label: "Enforce Radio Silence & Verify",
+            stakesTag: "Signal Discipline · Locks outbound relays; calms skeptical Engineers",
+            moodDelta: -2,
+            trustDelta: 6,
+            resourceNote: "Maintains strict transmitter lockout",
+            followUpAction: concat(["focus_star:", starId])
+          },
+          {
+            id: "beam_earth_alert",
+            label: "Queue Findings for Sol Optical Beam",
+            stakesTag: "Inform Sol · Shares raw spectrum with Earth; reveals our findings",
+            moodDelta: 4,
+            trustDelta: 4,
+            resourceNote: "Queues encrypted optical packet to Sol",
+            followUpAction: "beam_earth"
+          }
+        ];
+        {
+          id: seqId,
+          templateId: "disc_first_technosignature",
+          stream: StreamDiscovery,
+          category: EvCatDiscovery,
+          eyebrow: "◈ ARTIFICIAL SIGNAL",
+          title: title,
+          summary: summary,
+          tickerLine: ticker,
+          badgeKind: "technosignature",
+          isModal: true,
+          shipYear: round2(ctx.shipYear),
+          starId: starId,
+          reactions: reacts,
+          choices: choices,
+          resolvedChoiceId: "",
+          origin: "authored",
+          model: "authored-canon",
+          promptVersion: "v1",
+          contentSha256: sha256Hex(concat(["disc_first_technosignature|", starId, "|", title]))
+        }
+      },
+      DiscEarthBeamShift(inBeam, earthYear) => {
+        let yrStr = intToStr(earthYear);
+        let title = if inBeam
+          then concat(["Sol Beam Acquired — Earth Year ", yrStr, " Packet"])
+          else concat(["Sol Optical Beam Lost — Earth Year ", yrStr]);
+        let summary = if inBeam
+          then concat(["The stern optical receiver locked onto Sol's directional laser from Earth Year ", yrStr, ". Centuries-ahead engineering notes, cultural dispatches, and coastal news are now pouring into the Archive."])
+          else concat(["Foreground dust and orbital geometry eclipsed Sol's optical beam near Earth Year ", yrStr, ". The ship flies on its own memory until the next clear line of sight opens."]);
+        let ticker = if inBeam
+          then concat(["✦ Sol beam acquired · Earth Year ", yrStr, " R&D packet"])
+          else concat(["✦ Sol beam eclipsed · Earth Year ", yrStr]);
+        let topic = if inBeam then "disc_earth_beam_acquired" else "disc_earth_beam_lost";
+        let reacts = buildReactions(ctx.voices, [GuildEngineers, GuildGardeners, GuildLinguists], topic, if inBeam then "happy" else "sad", ctx.primaryCurriculum, ctx.activeStarId, 3);
+        let choices: [EventChoice] = if inBeam then [
+          {
+            id: "ingest_rd_first",
+            label: "Prioritize Workshop R&D Schematics",
+            stakesTag: "Engineering Gain · Unlocks fabrication packets first; delays family mail",
+            moodDelta: -2,
+            trustDelta: 4,
+            resourceNote: "Accelerates ship blueprint assimilation",
+            followUpAction: "open_town"
+          },
+          {
+            id: "broadcast_earth_news",
+            label: "Share Dispatches in Commons Hall",
+            stakesTag: "+Morale · Comforts Founders & ship-born; slower workshop queue",
+            moodDelta: 10,
+            trustDelta: 6,
+            resourceNote: "Boosts town cohesion across cohorts",
+            followUpAction: "beam_earth"
+          }
+        ] else [
+          {
+            id: "hold_light_vigil",
+            label: "Hold Commons Light-Watch Vigil",
+            stakesTag: "+Morale · Steadies Founders during silence; uses 1 shift",
+            moodDelta: 6,
+            trustDelta: 6,
+            resourceNote: "Eases off-beam isolation strain",
+            followUpAction: "open_town"
+          },
+          {
+            id: "focus_forward_sky",
+            label: "Keep Watches Focused Ahead",
+            stakesTag: "Steady Tempo · Preserves full shift output; Founders feel the silence",
+            moodDelta: -4,
+            trustDelta: 2,
+            resourceNote: "Maintains peak bridge survey tempo",
+            followUpAction: ""
+          }
+        ];
+        {
+          id: seqId,
+          templateId: if inBeam then "disc_earth_beam_acquired" else "disc_earth_beam_lost",
+          stream: StreamDiscovery,
+          category: EvCatDiscovery,
+          eyebrow: if inBeam then "✦ SOL OPTICAL LINK" else "✦ SOL LINK OCCULTED",
+          title: title,
+          summary: summary,
+          tickerLine: ticker,
+          badgeKind: "milestone",
+          isModal: true,
+          shipYear: round2(ctx.shipYear),
+          starId: "sol",
+          reactions: reacts,
+          choices: choices,
+          resolvedChoiceId: "",
+          origin: "authored",
+          model: "authored-canon",
+          promptVersion: "v1",
+          contentSha256: sha256Hex(concat(["disc_earth_beam|", title]))
+        }
+      },
+      DiscBlueprintCompleted(bpId, bpTitle) => {
+        let title = concat(["New Ship System Fabricated — ", bpTitle]);
+        let summary = concat(["The Commons workshops completed acceptance testing on ", bpTitle, " using reclaimed internal stock. Systems are cleared for bridge integration immediately."]);
+        let ticker = concat(["⚙ System fabricated · ", bpTitle]);
+        let reacts = buildReactions(ctx.voices, [GuildEngineers, GuildGardeners], "disc_blueprint_completed", "happy", ctx.primaryCurriculum, ctx.activeStarId, 2);
+        let choices: [EventChoice] = [
+          {
+            id: "commission_immediately",
+            label: "Commission System on Next Watch",
+            stakesTag: "Immediate Upgrade · Brings hardware online; brief bay shakedown",
+            moodDelta: 5,
+            trustDelta: 5,
+            resourceNote: concat(["Activates blueprint ", bpId]),
+            followUpAction: "open_town"
+          },
+          {
+            id: "commend_fabricators",
+            label: "Commend Workshop Crew in Log",
+            stakesTag: "+Guild Trust · Lifts Engineer morale; standard rollout pace",
+            moodDelta: 7,
+            trustDelta: 7,
+            resourceNote: "Honors fabrication guild craft",
+            followUpAction: "open_town"
+          }
+        ];
+        {
+          id: seqId,
+          templateId: "disc_blueprint_completed",
+          stream: StreamDiscovery,
+          category: EvCatDiscovery,
+          eyebrow: "⚙ FABRICATION COMPLETE",
+          title: title,
+          summary: summary,
+          tickerLine: ticker,
+          badgeKind: "milestone",
+          isModal: false,
+          shipYear: round2(ctx.shipYear),
+          starId: ctx.activeStarId,
+          reactions: reacts,
+          choices: choices,
+          resolvedChoiceId: "",
+          origin: "authored",
+          model: "authored-canon",
+          promptVersion: "v1",
+          contentSha256: sha256Hex(concat(["disc_blueprint|", bpId, "|", title]))
+        }
+      },
+      DiscOrbitalArrival(starId, summaryKind) => {
+        let kindNote = if summaryKind == "" then "full-spectrum orbital survey" else summaryKind;
+        let title = concat(["Braking Complete — Orbital Survey Ready at ", starId]);
+        let summary = concat(["Deceleration burn concluded cleanly in orbit around ", starId, ". Close-range optical, thermal, and radio arrays are ready for ", kindNote, "."]);
+        let ticker = concat(["◎ Orbital arrival · ", starId, " survey ready"]);
+        let reacts = buildReactions(ctx.voices, [GuildNavigators, GuildGardeners, GuildEngineers], "disc_orbital_arrival", "happy", ctx.primaryCurriculum, starId, 3);
+        let choices: [EventChoice] = [
+          {
+            id: "begin_orbital_survey",
+            label: "Begin High-Resolution Survey",
+            stakesTag: "Full Scan · Prioritizes science arrays over radiator rest",
+            moodDelta: 4,
+            trustDelta: 6,
+            resourceNote: "Initiates immediate close-range sweep",
+            followUpAction: concat(["focus_star:", starId])
+          },
+          {
+            id: "rest_and_harvest_first",
+            label: "Stand Down One Shift for Terrace Recovery",
+            stakesTag: "+Morale & Water Margin · Calms decks after braking; delays first scan",
+            moodDelta: 8,
+            trustDelta: 4,
+            resourceNote: "Lets gardens and radiators settle",
+            followUpAction: "open_town"
+          }
+        ];
+        {
+          id: seqId,
+          templateId: "disc_orbital_arrival",
+          stream: StreamDiscovery,
+          category: EvCatDiscovery,
+          eyebrow: "◎ ORBITAL ARRIVAL",
+          title: title,
+          summary: summary,
+          tickerLine: ticker,
+          badgeKind: "milestone",
+          isModal: true,
+          shipYear: round2(ctx.shipYear),
+          starId: starId,
+          reactions: reacts,
+          choices: choices,
+          resolvedChoiceId: "",
+          origin: "authored",
+          model: "authored-canon",
+          promptVersion: "v1",
+          contentSha256: sha256Hex(concat(["disc_orbital_arrival|", starId, "|", title]))
+        }
+      }
+    };
+    let nextModal = if ev.isModal then Some(ev) else state.activeModal;
+    let nextState: VoyageEventState = {
+      state |
+      nextSeq: state.nextSeq + 1,
+      firedMilestones: mKey :: state.firedMilestones,
+      activeModal: nextModal,
+      eventLog: takeN(ev :: state.eventLog, 32)
+    };
+    { state: nextState, triggered: Some(ev) }
+  }
+}
+
+-- --------------------------------------------------------------------------- 18 Authored Crusader Kings / Civ-Style Paced Events
+
+export pure func pacedEventLibrary() -> [PacedTemplate] = [
+  -- === Commons & Town Life (6 events) ===
+  {
+    id: "commons_red_edge_harvest",
+    category: EvCatCommonsTown,
+    eyebrow: "COMMONS · HARVEST",
+    title: "Bumper Red-Edge Harvest",
+    summary: "Terrace beds along the sunward ring produced a twenty-percent surplus in high-protein legumes and citrus greens. Guild leaders ask whether to bank the surplus or host an open Commons feast.",
+    tickerLine: "❖ Bumper red-edge harvest · surplus allocation requested",
+    badgeKind: "society",
+    isModal: false,
+    cooldownYears: 8.0,
+    minShipYear: 0.5,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildGardeners, GuildLinguists, GuildEngineers],
+    emotionHint: "happy",
+    baseWeight: 1.15,
+    choices: [
+      {
+        id: "host_commons_feast",
+        label: "Host Open Commons Supper",
+        stakesTag: "+Morale · Lifts every cohort across the ring; spends food surplus",
+        moodDelta: 10,
+        trustDelta: 6,
+        resourceNote: "Consumes surplus harvest for civic warmth",
+        followUpAction: "open_town"
+      },
+      {
+        id: "bank_emergency_larder",
+        label: "Seal Surplus Into Emergency Larder",
+        stakesTag: "+Food Margin · Buffers against blight; modest disappointment on deck",
+        moodDelta: -2,
+        trustDelta: 4,
+        resourceNote: "Adds deep-transit food reserve",
+        followUpAction: "open_town"
+      },
+      {
+        id: "compost_scrubber_boost",
+        label: "Route Biomass to Scrubber Digesters",
+        stakesTag: "+Power Headroom · Cuts life-support draw; Engineers pleased",
+        moodDelta: 2,
+        trustDelta: 4,
+        resourceNote: "Trims thermal & power overhead",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "commons_nitrate_blight",
+    category: EvCatCommonsTown,
+    eyebrow: "COMMONS · ECOLOGY ALERT",
+    title: "Hydroponic Nitrate Blight",
+    summary: "A bacterial nitrate drift struck Terrace Bed Four before dawn, yellowing half a quarter's staple crop. Flushing the line saves the roots at the cost of reserve water, while quarantining saves water but tightens rations.",
+    tickerLine: "⚠ Hydroponic nitrate blight · Bed Four containment needed",
+    badgeKind: "crisis",
+    isModal: true,
+    cooldownYears: 10.0,
+    minShipYear: 1.2,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildGardeners, GuildEngineers, GuildLinguists],
+    emotionHint: "fearful",
+    baseWeight: 1.05,
+    choices: [
+      {
+        id: "flush_reserve_water",
+        label: "Flush Membrane With Reserve Water",
+        stakesTag: "Saves Crop · Draws down water headroom; keeps rations steady",
+        moodDelta: 4,
+        trustDelta: 6,
+        resourceNote: "Spends reserve water to preserve yield",
+        followUpAction: "open_town"
+      },
+      {
+        id: "quarantine_trim_rations",
+        label: "Quarantine Bed & Trim Rations",
+        stakesTag: "Protects Water · Tightens meals for a quarter; strains morale",
+        moodDelta: -8,
+        trustDelta: -2,
+        resourceNote: "Preserves water circuit at morale cost",
+        followUpAction: "open_town"
+      },
+      {
+        id: "mobilize_all_guilds",
+        label: "Draft All Guilds for Manual Re-Seeding",
+        stakesTag: "Shared Burden · Saves water & yield; slows workshop shifts",
+        moodDelta: -2,
+        trustDelta: 8,
+        resourceNote: "Pauses fabrication for 1 shift",
+        followUpAction: "open_town"
+      }
+    ]
+  },
+  {
+    id: "commons_coming_of_age",
+    category: EvCatCommonsTown,
+    eyebrow: "COMMONS · GENERATIONS",
+    title: "Ship-Born Coming-of-Age Petition",
+    summary: "Twelve youths born under the cylinder sky petitioned the council to swear their watch oath to the ship and its voyage rather than to Sol. Founders worry that altering the departure charter weakens the promise to return.",
+    tickerLine: "⚖ Ship-born coming-of-age petition filed with council",
+    badgeKind: "society",
+    isModal: true,
+    cooldownYears: 12.0,
+    minShipYear: 2.0,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildGardeners, GuildLinguists, GuildNavigators],
+    emotionHint: "curious",
+    baseWeight: 1.05,
+    choices: [
+      {
+        id: "dual_stanza_oath",
+        label: "Adopt Dual Sol-and-Ship Stanza",
+        stakesTag: "Balanced Charter · Wins ship-born trust; mild Founder grumbling",
+        moodDelta: 6,
+        trustDelta: 6,
+        resourceNote: "Bridges generational divide",
+        followUpAction: "open_town"
+      },
+      {
+        id: "grant_ship_oath",
+        label: "Ratify the Ship-Born Oath in Full",
+        stakesTag: "Youth Ascendant · High ship-born morale; Founders feel estranged",
+        moodDelta: 4,
+        trustDelta: -4,
+        resourceNote: "Shifts town identity toward ship-native",
+        followUpAction: "open_town"
+      },
+      {
+        id: "uphold_sol_charter",
+        label: "Uphold Original Departure Oath",
+        stakesTag: "Founder Continuity · Reassures elders; cools youth enthusiasm",
+        moodDelta: -4,
+        trustDelta: 4,
+        resourceNote: "Preserves Earth Heritage legitimacy",
+        followUpAction: "open_town"
+      }
+    ]
+  },
+  {
+    id: "commons_earth_vigil",
+    category: EvCatCommonsTown,
+    eyebrow: "COMMONS · REMEMBRANCE",
+    title: "Founder Earth-Remembrance Vigil",
+    summary: "Elder Founders hung hand-folded lanterns along the Commons canal to mark a solstice passing centuries ago on Earth. Ship-born apprentices gathered quietly to listen to recorded rainstorms.",
+    tickerLine: "❖ Founder Earth-remembrance vigil lit along Commons canal",
+    badgeKind: "society",
+    isModal: false,
+    cooldownYears: 9.0,
+    minShipYear: 1.0,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildGardeners, GuildLinguists],
+    emotionHint: "sad",
+    baseWeight: 1.0,
+    choices: [
+      {
+        id: "attend_and_record",
+        label: "Attend Vigil & Archive Founder Songs",
+        stakesTag: "+Cohesion · Comforts Founders; preserves Earth dialect in Archive",
+        moodDelta: 8,
+        trustDelta: 6,
+        resourceNote: "Strengthens civic memory",
+        followUpAction: "open_town"
+      },
+      {
+        id: "keep_quiet_watch",
+        label: "Leave Lanterns Lit Through Night Watch",
+        stakesTag: "Gentle Gesture · Minimal power draw; steady shipboard calm",
+        moodDelta: 4,
+        trustDelta: 2,
+        resourceNote: "Negligible lighting bus load",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "commons_market_dispute",
+    category: EvCatCommonsTown,
+    eyebrow: "COMMONS · CIVIC ORDER",
+    title: "Commons Exchange & Water-Shift Dispute",
+    summary: "Gardeners and fabrication leads clashed at the morning council over evening condenser capacity for alloy quench baths versus seedling misting. Both guilds demand a clear ruling from the bridge.",
+    tickerLine: "⚖ Commons guild dispute · condenser priority requested",
+    badgeKind: "society",
+    isModal: true,
+    cooldownYears: 9.0,
+    minShipYear: 1.5,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildGardeners, GuildEngineers, GuildLinguists],
+    emotionHint: "angry",
+    baseWeight: 1.05,
+    choices: [
+      {
+        id: "favor_garden_misting",
+        label: "Guarantee Evening Mist for Terraces",
+        stakesTag: "+Garden Resilience · Calms Gardeners; slows fabrication queue",
+        moodDelta: 4,
+        trustDelta: 2,
+        resourceNote: "Protects terrace yield margin",
+        followUpAction: "open_town"
+      },
+      {
+        id: "favor_bay_quench",
+        label: "Grant Quench Window to Workshops",
+        stakesTag: "+Fabrication Pace · Keeps hull repairs crisp; Gardeners wary",
+        moodDelta: -2,
+        trustDelta: 2,
+        resourceNote: "Maintains full bay output",
+        followUpAction: "open_town"
+      },
+      {
+        id: "publish_shared_ledger",
+        label: "Publish Open Condenser Schedule",
+        stakesTag: "+Guild Trust · Transparent split; requires 1 shift of mediation",
+        moodDelta: 6,
+        trustDelta: 8,
+        resourceNote: "Establishes shared allocation log",
+        followUpAction: "open_town"
+      }
+    ]
+  },
+  {
+    id: "commons_birth_permit_ring",
+    category: EvCatCommonsTown,
+    eyebrow: "COMMONS · GOVERNANCE",
+    title: "Illicit Birth-Permit Registry",
+    summary: "Clinic auditors uncovered forged birth-quota entries shielding two unauthorized pregnancies on the lower habitation ring. Enforcing penalties upholds resource ceilings, while amnesty spares civic trust.",
+    tickerLine: "⚠ Illicit birth-permit entries discovered on lower ring",
+    badgeKind: "crisis",
+    isModal: true,
+    cooldownYears: 14.0,
+    minShipYear: 3.0,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildGardeners, GuildEngineers, GuildLinguists],
+    emotionHint: "fearful",
+    baseWeight: 0.95,
+    choices: [
+      {
+        id: "grant_public_amnesty",
+        label: "Grant Amnesty & Rebalance Bed Quotas",
+        stakesTag: "+Town Trust · Prevents underground resentment; trims water margin",
+        moodDelta: 8,
+        trustDelta: 8,
+        resourceNote: "Tightens per-capita habitat headroom",
+        followUpAction: "open_town"
+      },
+      {
+        id: "enforce_civic_sanction",
+        label: "Enforce Charter Sanctions Strictly",
+        stakesTag: "Protects Margins · Upholds quota law; lowers lower-ring morale",
+        moodDelta: -10,
+        trustDelta: -4,
+        resourceNote: "Preserves water & food ceiling",
+        followUpAction: "open_town"
+      },
+      {
+        id: "convene_citizens_panel",
+        label: "Convene Open Birth-Policy Review",
+        stakesTag: "Shared Legitimacy · Opens policy docket; modest delay",
+        moodDelta: 4,
+        trustDelta: 6,
+        resourceNote: "Reviews Commons birth policy openly",
+        followUpAction: "open_town"
+      }
+    ]
+  },
+
+  -- === Crew & Factions (4 events) ===
+  {
+    id: "crew_linguist_feud",
+    category: EvCatCrewFactions,
+    eyebrow: "CREW · LINGUISTS",
+    title: "Linguist Primer Methodology Feud",
+    summary: "Senior and ship-native linguists deadlocked over how to frame future contact grammars: pure mathematical axioms versus cultural metaphor. Until the bridge rules, both teams are duplicating Archive compute cycles.",
+    tickerLine: "⚖ Linguist guild split · Archive decode priority pending",
+    badgeKind: "society",
+    isModal: true,
+    cooldownYears: 10.0,
+    minShipYear: 1.8,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildLinguists, GuildEngineers, GuildNavigators],
+    emotionHint: "curious",
+    baseWeight: 1.05,
+    choices: [
+      {
+        id: "back_math_axioms",
+        label: "Standardize on Mathematical Axioms",
+        stakesTag: "Rigor First · Lower misread risk; slower cultural decoding",
+        moodDelta: -2,
+        trustDelta: 4,
+        resourceNote: "Focuses Archive compute cleanly",
+        followUpAction: "open_contact"
+      },
+      {
+        id: "back_metaphor_bridge",
+        label: "Approve Cultural Metaphor Track",
+        stakesTag: "Faster Nuance · Richer Contact framing; higher interpretive risk",
+        moodDelta: 4,
+        trustDelta: 2,
+        resourceNote: "Broadens xenolinguistic porosity",
+        followUpAction: "open_contact"
+      },
+      {
+        id: "fund_paired_benchmark",
+        label: "Run Paired Blind Decode Trial",
+        stakesTag: "Best of Both · Uses 1 extra Archive shift; unites both teams",
+        moodDelta: 6,
+        trustDelta: 8,
+        resourceNote: "Consumes 1 Archive compute shift",
+        followUpAction: "open_contact"
+      }
+    ]
+  },
+  {
+    id: "crew_antenna_tampering",
+    category: EvCatCrewFactions,
+    eyebrow: "CREW · SIGNAL DISCIPLINE",
+    title: "Unauthorized Dish Slewing Warning",
+    summary: "Security interlocks halted an unlogged night-shift slew on the secondary optical transmitter before any beam fired. Rumors say an impatient faction wanted to ping a faint star without bridge sign-off.",
+    tickerLine: "⚠ Transmitter interlock tripped · unauthorized slew halted",
+    badgeKind: "crisis",
+    isModal: true,
+    cooldownYears: 12.0,
+    minShipYear: 2.2,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildEngineers, GuildLinguists, GuildNavigators],
+    emotionHint: "angry",
+    baseWeight: 1.0,
+    choices: [
+      {
+        id: "lock_relays_audit",
+        label: "Enforce Dual-Key Bridge Lockout",
+        stakesTag: "Hard Discipline · Guarantees radio silence; cools crew trust",
+        moodDelta: -6,
+        trustDelta: -4,
+        resourceNote: "Hardens outbound signal security",
+        followUpAction: "open_contact"
+      },
+      {
+        id: "open_raw_waterfall",
+        label: "Publish Raw Receiver Waterfall to Town",
+        stakesTag: "+Transparency · Defuses secrecy rumors; requires analyst time",
+        moodDelta: 6,
+        trustDelta: 8,
+        resourceNote: "Builds public faith in bridge review",
+        followUpAction: "open_contact"
+      }
+    ]
+  },
+  {
+    id: "crew_high_gamma_fatigue",
+    category: EvCatCrewFactions,
+    eyebrow: "CREW · DRIVE WATCH",
+    title: "Drive Watch High-Gamma Fatigue",
+    summary: "Extended relativistic transit under heavy interstellar dust flux is wearing down the drive-watch technicians. Reaction times on dust-deflector balancing are drifting unless watch rotations ease.",
+    tickerLine: "⚙ Drive watch fatigue logged · rotation adjustment advised",
+    badgeKind: "society",
+    isModal: false,
+    cooldownYears: 8.0,
+    minShipYear: 1.0,
+    minGamma: 2.5,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildEngineers, GuildNavigators, GuildGardeners],
+    emotionHint: "sad",
+    baseWeight: 1.05,
+    choices: [
+      {
+        id: "rotate_through_parklands",
+        label: "Rotate Watch Into Parkland Rest",
+        stakesTag: "+Crew Health · Restores focus quickly; trims workshop tempo",
+        moodDelta: 6,
+        trustDelta: 6,
+        resourceNote: "Relieves drive watch fatigue",
+        followUpAction: "open_town"
+      },
+      {
+        id: "step_down_cruise_speed",
+        label: "Trim Cruise Speed Slightly",
+        stakesTag: "Lower Shield Load · Saves power & nerves; adds Earth years",
+        moodDelta: 4,
+        trustDelta: 4,
+        resourceNote: "Cuts dust-shield stress immediately",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "crew_guild_rivalry",
+    category: EvCatCrewFactions,
+    eyebrow: "CREW · FACTIONS",
+    title: "Guild Master Mezzanine Rivalry",
+    summary: "Master Engineers and senior Gardeners both claimed the sunward mezzanine bay—one for optical mirror grinding, the other for frost-hardy seed banks. Your ruling will echo through both guilds.",
+    tickerLine: "⚖ Guild master rivalry · sunward mezzanine claim pending",
+    badgeKind: "society",
+    isModal: true,
+    cooldownYears: 11.0,
+    minShipYear: 2.5,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildEngineers, GuildGardeners, GuildLinguists],
+    emotionHint: "angry",
+    baseWeight: 0.98,
+    choices: [
+      {
+        id: "award_optics_bench",
+        label: "Award Bay to Optical Mirror Grinding",
+        stakesTag: "+Survey Speed · Sharper telescope feed; Gardeners lose spare beds",
+        moodDelta: -2,
+        trustDelta: 4,
+        resourceNote: "Improves optical survey cadence",
+        followUpAction: "open_town"
+      },
+      {
+        id: "award_seed_vault",
+        label: "Award Bay to Terrace Seed Bank",
+        stakesTag: "+Biosphere Safety · Deeper crop margin; slower mirror work",
+        moodDelta: 4,
+        trustDelta: 4,
+        resourceNote: "Hardens Commons ecology reserves",
+        followUpAction: "open_town"
+      },
+      {
+        id: "mandate_shared_mezzanine",
+        label: "Partition Bay on Alternating Watches",
+        stakesTag: "+Civic Unity · Both guilds share space; modest setup overhead",
+        moodDelta: 6,
+        trustDelta: 8,
+        resourceNote: "Balances craft & ecology claims",
+        followUpAction: "open_town"
+      }
+    ]
+  },
+
+  -- === Cosmic & Relativistic Transit (4 events) ===
+  {
+    id: "cosmic_lism_scintillation",
+    category: EvCatCosmicTransit,
+    eyebrow: "COSMIC · INTERSTELLAR MEDIUM",
+    title: "LISM Dust-Cloud Scintillation",
+    summary: "Our bow crossed a thin ionized filament in the local interstellar medium, briefly lensing and twinkling distant starlight. Analysts note an unexpected window to check faint candidates.",
+    tickerLine: "✦ LISM dust-cloud scintillation · brief optical clarity window",
+    badgeKind: "cosmic",
+    isModal: false,
+    cooldownYears: 7.5,
+    minShipYear: 0.8,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildNavigators, GuildLinguists, GuildEngineers],
+    emotionHint: "curious",
+    baseWeight: 1.10,
+    choices: [
+      {
+        id: "capture_scintillation_pass",
+        label: "Dedicate Bow Telescope to Filament Pass",
+        stakesTag: "+Calibration Data · Sharpens background catalog; brief power draw",
+        moodDelta: 4,
+        trustDelta: 4,
+        resourceNote: "Logs ionized dust dispersion profile",
+        followUpAction: "focus_star:tau_ceti"
+      },
+      {
+        id: "log_passive_telemetry",
+        label: "Record Telemetry Passively",
+        stakesTag: "Zero Overhead · Keeps nominal watch schedule untouched",
+        moodDelta: 0,
+        trustDelta: 2,
+        resourceNote: "No extra shift allocation",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "cosmic_starbow_vertigo",
+    category: EvCatCosmicTransit,
+    eyebrow: "COSMIC · DEEP TIME",
+    title: "Relativistic Starbow Awe & Vertigo",
+    summary: "As aberration pulled the forward constellations into a luminous blue ring, the stern Earth calendar ticked past another full generation. Citizens along the rim terrace oscillate between wonder and deep-time vertigo.",
+    tickerLine: "✦ Relativistic starbow awe · deep-time vertigo along rim",
+    badgeKind: "cosmic",
+    isModal: true,
+    cooldownYears: 11.0,
+    minShipYear: 2.0,
+    minGamma: 2.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildNavigators, GuildGardeners, GuildLinguists],
+    emotionHint: "curious",
+    baseWeight: 1.05,
+    choices: [
+      {
+        id: "open_rim_lecture",
+        label: "Host Navigator Starbow Briefing on Rim",
+        stakesTag: "+Wonder & Trust · Turns dread into understanding; uses 1 shift",
+        moodDelta: 8,
+        trustDelta: 8,
+        resourceNote: "Grounds crew in relativistic beauty",
+        followUpAction: "open_town"
+      },
+      {
+        id: "dim_rim_shutters",
+        label: "Polarize Rim Shutters for Rest Cycle",
+        stakesTag: "Calm Rest · Eases vertigo quickly; enthusiasts miss the view",
+        moodDelta: 4,
+        trustDelta: 2,
+        resourceNote: "Reduces rim visual fatigue",
+        followUpAction: ""
+      },
+      {
+        id: "archive_oral_histories",
+        label: "Record Citizen Reflections in Archive",
+        stakesTag: "+Cultural Continuity · Honors grief & wonder honestly",
+        moodDelta: 6,
+        trustDelta: 6,
+        resourceNote: "Enriches Commons chronicle",
+        followUpAction: "open_town"
+      }
+    ]
+  },
+  {
+    id: "cosmic_background_transient",
+    category: EvCatCosmicTransit,
+    eyebrow: "COSMIC · PATROL ARRAY",
+    title: "Faint Background Fast Transient",
+    summary: "Wide-field radio monitors snagged a sharp millisecond burst off the port quadrant before it sank beneath galactic noise. Navigators doubt it lies inside our immediate reach, yet linguists want a quick stare.",
+    tickerLine: "◈ Faint background transient logged on port array",
+    badgeKind: "cosmic",
+    isModal: false,
+    cooldownYears: 8.5,
+    minShipYear: 1.4,
+    minGamma: 1.0,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildLinguists, GuildNavigators, GuildEngineers],
+    emotionHint: "curious",
+    baseWeight: 1.05,
+    choices: [
+      {
+        id: "slew_followup_stare",
+        label: "Slew Dish for Quick Follow-Up Stare",
+        stakesTag: "Check Anomaly · Spends half a shift; rules out local beacon",
+        moodDelta: 4,
+        trustDelta: 4,
+        resourceNote: "Verifies transient dispersion measure",
+        followUpAction: "open_contact"
+      },
+      {
+        id: "catalog_and_continue",
+        label: "Catalog Bearing & Hold Survey Plan",
+        stakesTag: "Stay on Plan · Zero calibration overhead; logged for posterity",
+        moodDelta: 0,
+        trustDelta: 2,
+        resourceNote: "Preserves current survey timetable",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "cosmic_bow_shield_micrometeor",
+    category: EvCatCosmicTransit,
+    eyebrow: "COSMIC · HULL TELEMETRY",
+    title: "Bow Dust-Impact Plasma Flash",
+    summary: "A millimeter interstellar ice grain flashed bright violet against the forward deflection field, sending a muted chime down the keel. Engineering confirms zero hull damage and a clean spectroscopic sample.",
+    tickerLine: "⚙ Bow shield flash · millimeter ice impact cleared nominal",
+    badgeKind: "cosmic",
+    isModal: false,
+    cooldownYears: 7.0,
+    minShipYear: 0.6,
+    minGamma: 1.5,
+    minSpireResonance: 0.0,
+    preferredGuilds: [GuildEngineers, GuildNavigators, GuildGardeners],
+    emotionHint: "neutral",
+    baseWeight: 1.0,
+    choices: [
+      {
+        id: "broadcast_all_clear",
+        label: "Broadcast All-Clear & Share Plume Spectrum",
+        stakesTag: "+Reassurance · Calms Commons residents; celebrates Engineering",
+        moodDelta: 6,
+        trustDelta: 4,
+        resourceNote: "Confirms bow shield integrity publicly",
+        followUpAction: ""
+      },
+      {
+        id: "run_quiet_shield_trim",
+        label: "Trim Deflector Coils Quietly",
+        stakesTag: "+Shield Margin · Optimizes power curve without waking decks",
+        moodDelta: 2,
+        trustDelta: 4,
+        resourceNote: "Fine-tunes forward field balance",
+        followUpAction: ""
+      }
+    ]
+  },
+
+  -- === Spire & Archive (4 events — D-113 subtle, ZERO D-68 spoilers) ===
+  {
+    id: "spire_harmonic_dream",
+    category: EvCatSpireArchive,
+    eyebrow: "SPIRE · ACOUSTICS",
+    title: "Spire Acoustic Harmonic Across Decks",
+    summary: "Night-watch tenders across the parklands noticed a warm sub-audible resonance humming through the railings in phase with the basalt Spire column. Structural gauges remain calm and well within tolerance.",
+    tickerLine: "◇ Spire acoustic harmonic felt along terrace railings",
+    badgeKind: "spire",
+    isModal: false,
+    cooldownYears: 9.0,
+    minShipYear: 1.5,
+    minGamma: 1.0,
+    minSpireResonance: 0.10,
+    preferredGuilds: [GuildGardeners, GuildEngineers, GuildLinguists],
+    emotionHint: "curious",
+    baseWeight: 0.95,
+    choices: [
+      {
+        id: "record_harmonic_profile",
+        label: "Record Acoustic Profile in Archive",
+        stakesTag: "Careful Observation · Adds clean baseline note without alarm",
+        moodDelta: 2,
+        trustDelta: 4,
+        resourceNote: "Logs Spire harmonic frequency",
+        followUpAction: ""
+      },
+      {
+        id: "tune_damping_mounts",
+        label: "Tighten Mast Acoustic Dampers",
+        stakesTag: "+Quiet Sleep · Mutes deck vibration; uses 1 Engineering watch",
+        moodDelta: 4,
+        trustDelta: 2,
+        resourceNote: "Reduces sub-audible mast hum",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "spire_archive_crosstalk",
+    category: EvCatSpireArchive,
+    eyebrow: "SPIRE · ARCHIVE BUS",
+    title: "Archive Memory Cross-Talk on Basalt Bus",
+    summary: "Engineers caught a brief parity echo along the basalt Spire bus where the Archive cross-referenced a watch entry before any diagnostic sensor fired. You can damp the conduit or leave diagnostics open to inspect the pattern.",
+    tickerLine: "◇ Archive bus cross-talk · basalt conduit parity echo",
+    badgeKind: "spire",
+    isModal: true,
+    cooldownYears: 11.0,
+    minShipYear: 2.0,
+    minGamma: 1.0,
+    minSpireResonance: 0.15,
+    preferredGuilds: [GuildEngineers, GuildLinguists, GuildNavigators],
+    emotionHint: "fearful",
+    baseWeight: 1.05,
+    choices: [
+      {
+        id: "damp_basalt_conduit",
+        label: "Engage Basalt Conduit Damping",
+        stakesTag: "Steady Instruments · Reassures skeptical Engineers; quiets Spire bus",
+        moodDelta: 4,
+        trustDelta: 6,
+        resourceNote: "Applies conservative bus damping",
+        followUpAction: ""
+      },
+      {
+        id: "leave_diagnostics_open",
+        label: "Leave Diagnostics Open & Observe",
+        stakesTag: "Deep Inquiry · Gathers rare Archive telemetry; unnerves watch",
+        moodDelta: -4,
+        trustDelta: -2,
+        resourceNote: "Captures full Spire bus trace",
+        followUpAction: ""
+      },
+      {
+        id: "joint_archive_review",
+        label: "Convene Joint Engineer-Linguist Audit",
+        stakesTag: "+Mutual Trust · Transparent review; spends 1 Archive compute shift",
+        moodDelta: 4,
+        trustDelta: 8,
+        resourceNote: "Aligns guild confidence in Archive",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "spire_calibration_phantom",
+    category: EvCatSpireArchive,
+    eyebrow: "SPIRE · STAR INDEX",
+    title: "Uncatalogued Bearing in Archive Buffer",
+    summary: "During star-chart scrubbing, the Spire core buffer surfaced an unattributed bearing tagged with high astrometric confidence, though no survey log recalls recording it. Pointing the finder settles whether a real world waits there.",
+    tickerLine: "◇ Uncatalogued bearing surfaced in Spire buffer",
+    badgeKind: "spire",
+    isModal: true,
+    cooldownYears: 12.0,
+    minShipYear: 2.5,
+    minGamma: 1.0,
+    minSpireResonance: 0.20,
+    preferredGuilds: [GuildLinguists, GuildNavigators, GuildEngineers],
+    emotionHint: "curious",
+    baseWeight: 1.0,
+    choices: [
+      {
+        id: "check_with_bow_finder",
+        label: "Sweep Bearing With Bow Finder",
+        stakesTag: "Test With Light · Uses 1 finder calibration shift; resolves mystery",
+        moodDelta: 4,
+        trustDelta: 4,
+        resourceNote: "Cross-checks bearing optically",
+        followUpAction: "focus_star:tau_ceti"
+      },
+      {
+        id: "quarantine_buffer_entry",
+        label: "Quarantine Unverified Buffer Entry",
+        stakesTag: "Strict Rigor · Protects chart purity; satisfies Engineers",
+        moodDelta: 2,
+        trustDelta: 6,
+        resourceNote: "Flags entry as unverified drift",
+        followUpAction: ""
+      }
+    ]
+  },
+  {
+    id: "spire_lamp_phase_shift",
+    category: EvCatSpireArchive,
+    eyebrow: "SPIRE · BRIDGE TELEMETRY",
+    title: "Bridge Lamp Phase Shift Without Helm Input",
+    summary: "The amber bridge lamp beside the basalt Spire shifted pulse phase by half a beat with no helm command logged on the console. Attitude gyros held rock steady and the Archive marked the event nominal.",
+    tickerLine: "◇ Spire bridge lamp shifted phase · gyros nominal",
+    badgeKind: "spire",
+    isModal: false,
+    cooldownYears: 8.0,
+    minShipYear: 1.2,
+    minGamma: 1.0,
+    minSpireResonance: 0.08,
+    preferredGuilds: [GuildEngineers, GuildLinguists],
+    emotionHint: "neutral",
+    baseWeight: 0.92,
+    choices: [
+      {
+        id: "log_watch_anomaly",
+        label: "Enter Note in Bridge Watch Log",
+        stakesTag: "Honest Ledger · Keeps transparent record for future watches",
+        moodDelta: 2,
+        trustDelta: 4,
+        resourceNote: "Appends quiet telemetry note",
+        followUpAction: ""
+      },
+      {
+        id: "recalibrate_lamp_bus",
+        label: "Recalibrate Bridge Lighting Bus",
+        stakesTag: "Clean Hardware · Confirms power rail stability immediately",
+        moodDelta: 2,
+        trustDelta: 2,
+        resourceNote: "Verifies bridge lamp timing",
+        followUpAction: ""
+      }
+    ]
+  }
+]
+
+-- --------------------------------------------------------------------------- Beat-Coupled Pacing & Seeded Selection
+
+export pure func minSpacingForBeat(beat: Beat) -> float =
+  match beat {
+    Quiet => 2.2,
+    Rising => 1.4,
+    Crisis => 0.9,
+    Resolution => 1.8
+  }
+
+pure func isOffCooldown(cds: [EventCooldown], tplId: string, nowYear: float) -> bool =
+  match cds {
+    [] => true,
+    c :: rest => if c.templateId == tplId then nowYear >= c.readyShipYear else isOffCooldown(rest, tplId, nowYear)
+  }
+
+pure func setCooldown(cds: [EventCooldown], tplId: string, readyYear: float, nowYear: float) -> [EventCooldown] {
+  let kept = filter(\c. c.templateId != tplId && c.readyShipYear > nowYear, cds);
+  { templateId: tplId, readyShipYear: readyYear } :: kept
+}
+
+pure func templateEligible(tpl: PacedTemplate, ctx: PacingContext, state: VoyageEventState) -> bool =
+  ctx.shipYear >= tpl.minShipYear &&
+  ctx.cruiseGamma >= tpl.minGamma &&
+  ctx.spireResonance >= tpl.minSpireResonance &&
+  isOffCooldown(state.cooldowns, tpl.id, ctx.shipYear)
+
+pure func beatCategoryWeight(beat: Beat, cat: VoyageEventCategory) -> float =
+  match beat {
+    Quiet => match cat {
+      EvCatCommonsTown => 1.25,
+      EvCatCosmicTransit => 1.20,
+      EvCatSpireArchive => 0.85,
+      _ => 0.90
+    },
+    Rising => match cat {
+      EvCatCrewFactions => 1.25,
+      EvCatCosmicTransit => 1.15,
+      EvCatSpireArchive => 1.15,
+      _ => 1.0
+    },
+    Crisis => match cat {
+      EvCatCommonsTown => 1.20,
+      EvCatCrewFactions => 1.35,
+      EvCatSpireArchive => 1.25,
+      _ => 0.85
+    },
+    Resolution => match cat {
+      EvCatCommonsTown => 1.30,
+      EvCatCosmicTransit => 1.10,
+      _ => 0.90
+    }
+  }
+
+pure func templateWeight(tpl: PacedTemplate, ctx: PacingContext, state: VoyageEventState) -> float {
+  let repeatFactor = if memberStr(tpl.id, state.recentIds) then 0.25 else 1.0;
+  let crisisBoost = if tpl.badgeKind == "crisis" && (ctx.moodPct < 60 || ctx.gardenMarginPct < 60) then 1.45 else 1.0;
+  let spireBoost = if tpl.category == EvCatSpireArchive then 0.8 + ctx.spireResonance * 1.4 else 1.0;
+  let w = tpl.baseWeight * beatCategoryWeight(ctx.beat, tpl.category) * repeatFactor * crisisBoost * spireBoost;
+  if w < 0.05 then 0.05 else w
+}
+
+pure func sumWeights(tpls: [PacedTemplate], ctx: PacingContext, state: VoyageEventState) -> float =
+  foldl(\acc t. acc + templateWeight(t, ctx, state), 0.0, tpls)
+
+pure func pickWeighted(
+  tpls: [PacedTemplate],
+  ctx: PacingContext,
+  state: VoyageEventState,
+  target: float,
+  acc: float,
+  fallback: PacedTemplate
+) -> PacedTemplate =
+  match tpls {
+    [] => fallback,
+    t :: rest =>
+      let nextAcc = acc + templateWeight(t, ctx, state);
+      if target <= nextAcc then t else pickWeighted(rest, ctx, state, target, nextAcc, t)
+  }
+
+pure func instantiatePacedEvent(tpl: PacedTemplate, seqNum: int, ctx: PacingContext) -> VoyageEvent {
+  let reactsCount = if tpl.isModal then 3 else 2;
+  let reacts = buildReactions(
+    ctx.voices,
+    tpl.preferredGuilds,
+    tpl.id,
+    tpl.emotionHint,
+    ctx.primaryCurriculum,
+    ctx.activeStarId,
+    reactsCount
+  );
+  {
+    id: concat(["ev_pace_", intToStr(seqNum)]),
+    templateId: tpl.id,
+    stream: StreamPacing,
+    category: tpl.category,
+    eyebrow: tpl.eyebrow,
+    title: tpl.title,
+    summary: tpl.summary,
+    tickerLine: tpl.tickerLine,
+    badgeKind: tpl.badgeKind,
+    isModal: tpl.isModal,
+    shipYear: round2(ctx.shipYear),
+    starId: ctx.activeStarId,
+    reactions: reacts,
+    choices: tpl.choices,
+    resolvedChoiceId: "",
+    origin: "authored",
+    model: "authored-canon",
+    promptVersion: "v1",
+    contentSha256: sha256Hex(concat([tpl.id, "|", tpl.title, "|", tpl.summary]))
+  }
+}
+
+-- Advances the beat-coupled pacing clock. Never triggers while an active modal awaits captain choice,
+-- and enforces beat-dependent minimum spacing so voyages have natural rhythm with zero event spam.
+export pure func stepPacedEvents(seed: int, ctx: PacingContext, state: VoyageEventState) -> EventStepResult {
+  match state.activeModal {
+    Some(_) => { state: state, triggered: None },
+    None => {
+      let minGap = minSpacingForBeat(ctx.beat);
+      if ctx.shipYear - state.lastEventShipYear < minGap then { state: state, triggered: None }
+      else {
+        let lib = pacedEventLibrary();
+        let strict = filter(\t. templateEligible(t, ctx, state), lib);
+        let pool = if listLen(strict) > 0 then strict
+          else filter(\t. ctx.shipYear >= t.minShipYear, lib);
+        let fallback = nthOr(lib, 0, {
+          id: "commons_red_edge_harvest", category: EvCatCommonsTown, eyebrow: "COMMONS · HARVEST",
+          title: "Bumper Red-Edge Harvest", summary: "Surplus terrace yield ready for allocation.",
+          tickerLine: "❖ Bumper harvest logged", badgeKind: "society", isModal: false,
+          cooldownYears: 8.0, minShipYear: 0.0, minGamma: 1.0, minSpireResonance: 0.0,
+          preferredGuilds: [GuildGardeners, GuildEngineers], emotionHint: "happy", baseWeight: 1.0, choices: []
+        });
+        let effectivePool = if listLen(pool) > 0 then pool else [fallback];
+        let d = draw(seed, state.rng, SAi);
+        let u = unit53(d.value);
+        let tot = sumWeights(effectivePool, ctx, state);
+        let picked = pickWeighted(effectivePool, ctx, state, u * tot, 0.0, fallback);
+        let ev = instantiatePacedEvent(picked, state.nextSeq, ctx);
+        let nextCds = setCooldown(state.cooldowns, picked.id, ctx.shipYear + picked.cooldownYears, ctx.shipYear);
+        let nextRecent = takeN(picked.id :: state.recentIds, 5);
+        let nextModal = if ev.isModal then Some(ev) else None;
+        let nextState: VoyageEventState = {
+          state |
+          nextSeq: state.nextSeq + 1,
+          lastEventShipYear: ctx.shipYear,
+          cooldowns: nextCds,
+          recentIds: nextRecent,
+          activeModal: nextModal,
+          eventLog: takeN(ev :: state.eventLog, 32),
+          rng: d.rng
+        };
+        { state: nextState, triggered: Some(ev) }
+      }
+    }
+  }
+}
+
+-- --------------------------------------------------------------------------- Choice Resolution
+
+pure func findChoice(choices: [EventChoice], cid: string) -> Option[EventChoice] =
+  match choices {
+    [] => None,
+    c :: rest => if c.id == cid then Some(c) else findChoice(rest, cid)
+  }
+
+pure func updateEventInLog(events: [VoyageEvent], updated: VoyageEvent) -> [VoyageEvent] =
+  map(\e. if e.id == updated.id then updated else e, events)
+
+export pure func resolveEventChoice(
+  choiceId: string,
+  ev: VoyageEvent,
+  state: VoyageEventState
+) -> ChoiceResolution {
+  match findChoice(ev.choices, choiceId) {
+    None => { state: state, resolvedEvent: ev, appliedChoice: None },
+    Some(ch) => {
+      let resolved: VoyageEvent = { ev | resolvedChoiceId: ch.id };
+      let nextModal = match state.activeModal {
+        Some(m) => if m.id == ev.id then None else Some(m),
+        None => None
+      };
+      let nextState: VoyageEventState = {
+        state |
+        activeModal: nextModal,
+        eventLog: updateEventInLog(state.eventLog, resolved),
+        moodAdjustTotal: state.moodAdjustTotal + ch.moodDelta,
+        trustAdjustTotal: state.trustAdjustTotal + ch.trustDelta
+      };
+      { state: nextState, resolvedEvent: resolved, appliedChoice: Some(ch) }
+    }
+  }
+}
+
+-- --------------------------------------------------------------------------- JSON Codecs
+
+pure func reactionToJson(r: CrewReaction) -> Json =
+  jo([
+    kv("voice_id", js(r.voiceId)),
+    kv("speaker_name", js(r.speakerName)),
+    kv("guild_label", js(r.guildLabel)),
+    kv("portrait_role", js(r.portraitRole)),
+    kv("emotion", js(r.emotion)),
+    kv("line", js(r.line))
+  ])
+
+pure func choiceToJson(c: EventChoice) -> Json =
+  jo([
+    kv("id", js(c.id)),
+    kv("label", js(c.label)),
+    kv("stakes_tag", js(c.stakesTag)),
+    kv("mood_delta", jint(c.moodDelta)),
+    kv("trust_delta", jint(c.trustDelta)),
+    kv("resource_note", js(c.resourceNote)),
+    kv("follow_up_action", js(c.followUpAction))
+  ])
+
+export pure func eventToJson(ev: VoyageEvent) -> Json =
+  jo([
+    kv("id", js(ev.id)),
+    kv("template_id", js(ev.templateId)),
+    kv("stream", js(streamId(ev.stream))),
+    kv("category", js(eventCategoryId(ev.category))),
+    kv("eyebrow", js(ev.eyebrow)),
+    kv("title", js(ev.title)),
+    kv("summary", js(ev.summary)),
+    kv("ticker_line", js(ev.tickerLine)),
+    kv("badge_kind", js(ev.badgeKind)),
+    kv("is_modal", jb(ev.isModal)),
+    kv("ship_year", jnum(ev.shipYear)),
+    kv("star_id", js(ev.starId)),
+    kv("resolved_choice_id", js(ev.resolvedChoiceId)),
+    kv("origin", js(ev.origin)),
+    kv("model", js(ev.model)),
+    kv("prompt_version", js(ev.promptVersion)),
+    kv("sha256", js(ev.contentSha256)),
+    kv("reactions", ja(map(reactionToJson, ev.reactions))),
+    kv("choices", ja(map(choiceToJson, ev.choices)))
+  ])
+
+export pure func encodeEventJson(ev: VoyageEvent) -> string =
+  encode(eventToJson(ev))
+
+export pure func encodeEventLogJson(events: [VoyageEvent]) -> string =
+  encode(jo([
+    kv("count", jint(listLen(events))),
+    kv("events", ja(map(eventToJson, events)))
+  ]))
+
+-- --------------------------------------------------------------------------- In-World Voice & Gate 7 Guardrails
+
+export pure func forbiddenEventWords() -> [string] = [
+  "gameplay", "player", "tutorial", "simulation", "placeholder",
+  "multiverse", "previous run", "anthropic", "selection", "selected",
+  "chosen", "luck", "loop", "reset", "new game", "start over",
+  "begin again", "re-run", "pocket universe", "deja vu"
+]
+
+pure func containsAny(hay: string, needles: [string]) -> bool =
+  match needles {
+    [] => false,
+    w :: rest => if contains(hay, w) then true else containsAny(hay, rest)
+  }
+
+pure func containsControlChar(s: string) -> bool =
+  contains(s, "\n") || contains(s, "\r") || contains(s, "\t")
+
+pure func hasAnyDigit(s: string) -> bool =
+  contains(s, "0") || contains(s, "1") || contains(s, "2") || contains(s, "3") || contains(s, "4") ||
+  contains(s, "5") || contains(s, "6") || contains(s, "7") || contains(s, "8") || contains(s, "9")
+
+pure func hasBareGameWord(s: string) -> bool =
+  let padded = concat([" ", toLower(s), " "]);
+  contains(padded, " game ") || contains(padded, " games ") ||
+  contains(padded, " game.") || contains(padded, " game,") ||
+  contains(padded, " game!") || contains(padded, " game?") ||
+  contains(padded, "\"game\"") || contains(padded, "'game'")
+
+export pure func inWorldCleanText(s: string) -> bool {
+  let low = toLower(s);
+  !containsAny(low, forbiddenEventWords()) && !hasBareGameWord(low)
+}
+
+export pure func inWorldCleanEvent(ev: VoyageEvent) -> bool {
+  let blob = encodeEventJson(ev);
+  inWorldCleanText(blob)
+}
+
+export pure func allChoicesHaveStakes(ev: VoyageEvent) -> bool =
+  listLen(ev.choices) >= 2 &&
+  foldl(\acc c. acc && c.id != "" && c.label != "" && c.stakesTag != "", true, ev.choices)
+
+-- --------------------------------------------------------------------------- AI-Growable Event Library Validator & Merger (W9-5 Addendum)
+
+export pure func isBuiltInDiscoveryId(id: string) -> bool =
+  startsWith(id, "disc_") ||
+  id == "disc_first_biosignature" ||
+  id == "disc_first_technosignature" ||
+  id == "disc_earth_beam_acquired" ||
+  id == "disc_earth_beam_lost" ||
+  id == "disc_blueprint_completed" ||
+  id == "disc_orbital_arrival"
+
+pure func parseCategory(s: string) -> Option[VoyageEventCategory] =
+  let low = toLower(trim(s));
+  if low == "commons_town" || low == "civic" then Some(EvCatCommonsTown)
+  else if low == "crew_factions" || low == "crew" then Some(EvCatCrewFactions)
+  else if low == "cosmic_transit" || low == "cosmic" then Some(EvCatCosmicTransit)
+  else if low == "spire_archive" || low == "spire" then Some(EvCatSpireArchive)
+  else None
+
+pure func defaultBadgeForCategory(c: VoyageEventCategory) -> string =
+  match c {
+    EvCatDiscovery => "milestone",
+    EvCatCommonsTown => "society",
+    EvCatCrewFactions => "society",
+    EvCatCosmicTransit => "cosmic",
+    EvCatSpireArchive => "spire"
+  }
+
+pure func defaultEyebrowForCategory(c: VoyageEventCategory) -> string =
+  match c {
+    EvCatDiscovery => "DISCOVERY · LOG",
+    EvCatCommonsTown => "COMMONS · DISPATCH",
+    EvCatCrewFactions => "CREW · DISPATCH",
+    EvCatCosmicTransit => "COSMIC · TRANSIT",
+    EvCatSpireArchive => "SPIRE · ARCHIVE"
+  }
+
+pure func parseReactionGuild(raw: string) -> Option[CivicGuild] =
+  let low = toLower(trim(raw));
+  if low == "ecology" || low == "civic" || low == "gardeners" then Some(GuildGardeners)
+  else if low == "engineering" || low == "engineers" then Some(GuildEngineers)
+  else if low == "science" || low == "archive" || low == "linguists" then Some(GuildLinguists)
+  else if low == "navigation" || low == "navigators" then Some(GuildNavigators)
+  else None
+
+pure func stanceToEmotion(stance: string) -> string =
+  let low = toLower(trim(stance));
+  if low == "eager" || low == "hopeful" || low == "celebratory" || low == "happy" then "happy"
+  else if low == "cautious" || low == "skeptical" || low == "wary" || low == "curious" then "curious"
+  else if low == "alarmed" || low == "urgent" || low == "fearful" then "fearful"
+  else if low == "angry" || low == "defiant" then "angry"
+  else if low == "somber" || low == "reflective" || low == "sad" then "sad"
+  else if low == "grieving" then "grieving"
+  else "neutral"
+
+pure func reactionTagCanonical(raw: string) -> string =
+  let low = toLower(trim(raw));
+  if low == "science" || low == "ecology" || low == "navigation" || low == "archive" || low == "civic" || low == "engineering" ||
+     low == "gardeners" || low == "engineers" || low == "linguists" || low == "navigators"
+  then low
+  else ""
+
+pure func decodeReaction(j: Json, voices: [FeaturedVoice], usedVoiceIds: [string]) -> Result[{ reaction: CrewReaction, tag: string }, string] {
+  let rawGuild = trim(getOrElse(getString(j, "guild"), ""));
+  let stance = trim(getOrElse(getString(j, "stance"), "neutral"));
+  let line = trim(getOrElse(getString(j, "line"), ""));
+  let tag = reactionTagCanonical(rawGuild);
+  if rawGuild == "" || tag == "" then Err("reaction has missing or invalid guild")
+  else if line == "" then Err("reaction has empty line")
+  else if containsControlChar(rawGuild) || containsControlChar(stance) || containsControlChar(line) then Err("reaction contains control characters")
+  else if !inWorldCleanText(line) || !inWorldCleanText(stance) then Err("reaction failed in-world voice check")
+  else match parseReactionGuild(rawGuild) {
+    None => Err("reaction guild unmapped"),
+    Some(g) => {
+      let alive = livingVoices(voices);
+      let takenObjs = filter(\v. memberStr(v.id, usedVoiceIds), alive);
+      let pickedOpt = match findLivingByGuild(alive, g, takenObjs) {
+        Some(v) => Some(v),
+        None => findLivingByGuild(alive, g, [])
+      };
+      let speaker = match pickedOpt {
+        Some(v) => v,
+        None => nthOr(alive, 0, {
+          id: "voice_marta_okonkwo", name: "Marta Okonkwo", guild: g, generation: GenFounders,
+          skillRating: 0.85, tone: "steward", status: VoiceAlive
+        })
+      };
+      let r: CrewReaction = {
+        voiceId: speaker.id,
+        speakerName: speaker.name,
+        guildLabel: guildDisplayName(speaker.guild),
+        portraitRole: portraitRoleForVoice(speaker),
+        emotion: stanceToEmotion(stance),
+        line: line
+      };
+      Ok({ reaction: r, tag: tag })
+    }
+  }
+}
+
+pure func decodeReactionsList(
+  xs: [Json],
+  voices: [FeaturedVoice],
+  usedVoiceIds: [string],
+  seenTags: [string],
+  acc: [CrewReaction]
+) -> Result[{ reactions: [CrewReaction], distinctCount: int }, string] =
+  match xs {
+    [] => Ok({ reactions: acc, distinctCount: listLen(seenTags) }),
+    j :: rest =>
+      match decodeReaction(j, voices, usedVoiceIds) {
+        Err(msg) => Err(msg),
+        Ok(item) => {
+          let nextTags = if memberStr(item.tag, seenTags) then seenTags else item.tag :: seenTags;
+          let nextUsed = item.reaction.voiceId :: usedVoiceIds;
+          decodeReactionsList(rest, voices, nextUsed, nextTags, acc ++ [item.reaction])
+        }
+      }
+  }
+
+pure func roundSignedPct(x: float) -> int =
+  if x >= 0.0 then floatToInt(x * 100.0 + 0.5)
+  else 0 - floatToInt((0.0 - x) * 100.0 + 0.5)
+
+pure func decodeChoice(j: Json) -> Result[EventChoice, string] {
+  let cid = trim(getOrElse(getString(j, "id"), ""));
+  let label = trim(getOrElse(getString(j, "label"), ""));
+  let stakes = trim(getOrElse(getString(j, "stakes_tag"), ""));
+  let followUp = trim(getOrElse(getString(j, "follow_up"), getOrElse(getString(j, "follow_up_action"), "")));
+  let resNote = trim(getOrElse(getString(j, "resource_note"), stakes));
+  if cid == "" || !validEntityId(cid) then Err("choice has missing or invalid id")
+  else if label == "" then Err("choice has empty label")
+  else if stakes == "" then Err("choice missing required D-21 stakes_tag")
+  else if containsControlChar(cid) || containsControlChar(label) || containsControlChar(stakes) || containsControlChar(followUp)
+  then Err("choice contains control characters")
+  else if !inWorldCleanText(label) || !inWorldCleanText(stakes) || !inWorldCleanText(resNote)
+  then Err("choice failed in-world voice check")
+  else match (getNumber(j, "mood_delta"), getNumber(j, "trust_delta")) {
+    (Some(md), Some(td)) =>
+      if md < (0.0 - 0.15) || md > 0.15 then Err("choice mood_delta out of bounds [-0.15, +0.15]")
+      else if td < (0.0 - 0.15) || td > 0.15 then Err("choice trust_delta out of bounds [-0.15, +0.15]")
+      else Ok({
+        id: cid,
+        label: label,
+        stakesTag: stakes,
+        moodDelta: roundSignedPct(md),
+        trustDelta: roundSignedPct(td),
+        resourceNote: resNote,
+        followUpAction: followUp
+      }),
+    _ => Err("choice missing numeric mood_delta or trust_delta")
+  }
+}
+
+pure func decodeChoicesList(xs: [Json], seenIds: [string], acc: [EventChoice]) -> Result[[EventChoice], string] =
+  match xs {
+    [] => Ok(acc),
+    j :: rest =>
+      match decodeChoice(j) {
+        Err(msg) => Err(msg),
+        Ok(ch) =>
+          if memberStr(ch.id, seenIds) then Err("duplicate choice id")
+          else decodeChoicesList(rest, ch.id :: seenIds, acc ++ [ch])
+      }
+  }
+
+-- Pure strict-VM validator for a single library event JSON object (voyage_event_library/1).
+export pure func decodeAndValidateLibraryEvent(rawJson: string) -> Result[VoyageEvent, string] {
+  match decode(rawJson) {
+    Err(msg) => Err(concat(["malformed JSON: ", msg])),
+    Ok(j) => {
+      let id = trim(getOrElse(getString(j, "id"), ""));
+      let catStr = trim(getOrElse(getString(j, "category"), ""));
+      let origin = trim(getOrElse(getString(j, "origin"), "ai"));
+      let model = trim(getOrElse(getString(j, "model"), ""));
+      let promptVer = trim(getOrElse(getString(j, "prompt_version"), "v1"));
+      let rawSha = trim(getOrElse(getString(j, "sha256"), ""));
+      let title = trim(getOrElse(getString(j, "title"), ""));
+      let summary = trim(getOrElse(getString(j, "summary"), ""));
+      let rawEyebrow = trim(getOrElse(getString(j, "eyebrow"), ""));
+      let rawTicker = trim(getOrElse(getString(j, "ticker_line"), ""));
+      let rawBadge = trim(getOrElse(getString(j, "badge_kind"), ""));
+      let isModal = getOrElse(getBool(j, "is_modal"), false);
+      if id == "" || !validEntityId(id) then Err("missing or invalid event id")
+      else if isBuiltInDiscoveryId(id) then Err("event id collides with canonical discovery id")
+      else if origin != "authored" && origin != "ai" then Err("origin must be authored or ai")
+      else if title == "" || summary == "" then Err("missing title or summary")
+      else if containsControlChar(id) || containsControlChar(title) || containsControlChar(summary) || containsControlChar(rawEyebrow) || containsControlChar(rawTicker)
+      then Err("event text contains control characters")
+      else if !inWorldCleanText(title) || !inWorldCleanText(summary) || !inWorldCleanText(rawEyebrow) || !inWorldCleanText(rawTicker)
+      then Err("event failed D-67/D-68 in-world voice check")
+      else match parseCategory(catStr) {
+        None => Err("invalid event category"),
+        Some(cat) =>
+          match (getArray(j, "reactions"), getArray(j, "choices")) {
+            (Some(rJsons), Some(cJsons)) =>
+              if listLen(rJsons) < 2 then Err("event requires at least 2 crew reactions")
+              else if listLen(cJsons) < 2 || listLen(cJsons) > 3 then Err("event requires 2..3 choices")
+              else match decodeReactionsList(rJsons, initialVoices(), [], [], []) {
+                Err(rErr) => Err(rErr),
+                Ok(rRes) =>
+                  if rRes.distinctCount < 2 then Err("event requires reactions from at least 2 distinct guilds")
+                  else match decodeChoicesList(cJsons, [], []) {
+                    Err(cErr) => Err(cErr),
+                    Ok(choices) => {
+                      let eyebrow = if rawEyebrow != "" then rawEyebrow else defaultEyebrowForCategory(cat);
+                      let ticker = if rawTicker != "" then rawTicker else concat(["❖ ", title]);
+                      let badge = if rawBadge != "" then rawBadge else defaultBadgeForCategory(cat);
+                      let sha = if rawSha != "" then rawSha else sha256Hex(concat([id, "|", title, "|", summary]));
+                      Ok({
+                        id: id,
+                        templateId: id,
+                        stream: StreamPacing,
+                        category: cat,
+                        eyebrow: eyebrow,
+                        title: title,
+                        summary: summary,
+                        tickerLine: ticker,
+                        badgeKind: badge,
+                        isModal: isModal,
+                        shipYear: 0.0,
+                        starId: "",
+                        reactions: rRes.reactions,
+                        choices: choices,
+                        resolvedChoiceId: "",
+                        origin: origin,
+                        model: model,
+                        promptVersion: promptVer,
+                        contentSha256: sha
+                      })
+                    }
+                  }
+              },
+            _ => Err("event requires reactions and choices arrays")
+          }
+      }
+    }
+  }
+}
+
+pure func mergeExtrasLoop(seenIds: [string], extras: [VoyageEvent], acc: [VoyageEvent]) -> [VoyageEvent] =
+  match extras {
+    [] => acc,
+    ev :: rest =>
+      if ev.id == "" || isBuiltInDiscoveryId(ev.id) || memberStr(ev.id, seenIds) || !inWorldCleanEvent(ev) || !allChoicesHaveStakes(ev)
+      then mergeExtrasLoop(seenIds, rest, acc)
+      else mergeExtrasLoop(ev.id :: seenIds, rest, acc ++ [ev])
+  }
+
+-- Dedupes by id, preserves base ordering, and rejects collisions with built-in canonical discovery IDs.
+export pure func mergeEventLibrary(base: [VoyageEvent], extras: [VoyageEvent]) -> [VoyageEvent] {
+  let baseIds = map(\e. e.id, base);
+  mergeExtrasLoop(baseIds, extras, base)
+}
+
+-- Materializes all 18 canonical paced templates as VoyageEvent records for a given context.
+export pure func canonicalPacedEvents(ctx: PacingContext) -> [VoyageEvent] =
+  map(\tpl. {
+    let ev = instantiatePacedEvent(tpl, 0, ctx);
+    { ev | id: tpl.id }
+  }, pacedEventLibrary())
+
+-- Pure authoring prompt builder for AI-assisted voyage_event_library/1 expansion.
+-- Strictly in-world, demands zero numerals in prose (D-21) and zero fourth-wall wording (D-67/D-68).
+export pure func buildEventAuthorPrompt(category: string, shipContext: string) -> string {
+  let cat = if trim(category) == "" then "commons_town" else trim(category);
+  let ctxNote = if trim(shipContext) == "" then "mid-crossing aboard the relativistic Commons vessel" else trim(shipContext);
+  concat([
+    "Author one shipboard dispatch JSON object matching schema voyage_event_library/1 for category '", cat, "'. ",
+    "Current vessel context: ", ctxNote, ". ",
+    "Return a single JSON object with keys: id (lowercase snake_case, never starting with disc_), category, origin ('ai'), ",
+    "model, prompt_version ('v1'), eyebrow, title, summary (two concise sentences), ticker_line, badge_kind, is_modal, ",
+    "reactions (two or three objects with distinct guild from science/ecology/navigation/archive/civic/engineering, stance, line), ",
+    "and choices (two or three objects with id, label, stakes_tag naming the concrete trade-off, mood_delta in -0.15..0.15, ",
+    "trust_delta in -0.15..0.15, follow_up). ",
+    "Rules: stay strictly in-world as an authentic interstellar ship chronicle; write numbers as words with zero digits in prose; ",
+    "never break the fourth wall, never mention software mechanics, and never speculate on alternate timelines."
+  ])
+}

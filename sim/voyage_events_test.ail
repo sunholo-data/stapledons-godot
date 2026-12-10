@@ -1,0 +1,290 @@
+module stapledons/sim/voyage_events_test
+
+-- Wave 9 Slice 5 (W9-5): Unit tests and strict-bytecode VM == interpreter parity probes
+-- for sim/voyage_events.ail (General Events, Discovery Announcements, Living Crew Reactions,
+-- Beat-Coupled Pacing, and Validated AI-Growable Event Library).
+
+import ./voyage_events (
+  EventStream, StreamDiscovery, StreamPacing,
+  VoyageEventCategory, EvCatDiscovery, EvCatCommonsTown, EvCatCrewFactions, EvCatCosmicTransit, EvCatSpireArchive,
+  DiscoveryKind, DiscFirstBiosignature, DiscFirstTechnosignature, DiscEarthBeamShift, DiscBlueprintCompleted, DiscOrbitalArrival,
+  CrewReaction, EventChoice, VoyageEvent, PacingContext, VoyageEventState, PacedTemplate, EventStepResult, ChoiceResolution,
+  initialEventState, calmPacingContext, pacedEventLibrary, livingVoices,
+  triggerDiscoveryEvent, stepPacedEvents, resolveEventChoice,
+  encodeEventJson, encodeEventLogJson, inWorldCleanEvent, inWorldCleanText, allChoicesHaveStakes,
+  minSpacingForBeat, decodeAndValidateLibraryEvent, mergeEventLibrary, canonicalPacedEvents,
+  buildEventAuthorPrompt, isBuiltInDiscoveryId
+)
+import ./orchestrator (Beat, Quiet, Rising, Crisis, Resolution)
+import ./town_governance (
+  FeaturedVoice, VoiceAlive, VoiceDeadNatural, VoiceMurdered,
+  initialVoices, CurrClosedLoopEcology, CurrEarthHeritage, CurrXenolinguisticsPhilosophy
+)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/list (map, filter, foldl, length as listLen, nthOr)
+import std/string (concat, join, intToStr, contains)
+
+-- --------------------------------------------------------------------------- Pure Helpers
+
+pure func allTrue(xs: [bool]) -> bool = foldl(\acc x. acc && x, true, xs)
+pure func anyTrue(xs: [bool]) -> bool = foldl(\acc x. acc || x, false, xs)
+
+pure func hasCategory(tpls: [PacedTemplate], cat: VoyageEventCategory) -> bool =
+  anyTrue(map(\t. t.category == cat, tpls))
+
+pure func voicesWithCasualties() -> [FeaturedVoice] =
+  map(\v.
+    if v.id == "voice_marta_okonkwo" then { v | status: VoiceMurdered(12, "political_escalation") }
+    else if v.id == "voice_tomas_lindholm" then { v | status: VoiceDeadNatural(14) }
+    else v,
+    initialVoices()
+  )
+
+-- --------------------------------------------------------------------------- Verification Checks
+
+pure func checkPacedLibraryCoverage() -> bool {
+  let lib = pacedEventLibrary();
+  let ctx = calmPacingContext(5.0);
+  let materialized = canonicalPacedEvents(ctx);
+  listLen(lib) >= 16 &&
+  hasCategory(lib, EvCatCommonsTown) &&
+  hasCategory(lib, EvCatCrewFactions) &&
+  hasCategory(lib, EvCatCosmicTransit) &&
+  hasCategory(lib, EvCatSpireArchive) &&
+  allTrue(map(\ev.
+    listLen(ev.reactions) >= 2 &&
+    listLen(ev.reactions) <= 3 &&
+    allChoicesHaveStakes(ev) &&
+    inWorldCleanEvent(ev)
+  , materialized))
+}
+
+pure func checkDiscoveryTriggersAndChoices() -> bool {
+  let s0 = initialEventState();
+  let ctx = { calmPacingContext(3.5) | primaryCurriculum: CurrClosedLoopEcology };
+
+  let rBio = triggerDiscoveryEvent(DiscFirstBiosignature("tau_ceti", 11.9, 9.4, false), ctx, s0);
+  -- Duplicate milestone for the same star must not re-fire
+  let rBioDup = triggerDiscoveryEvent(DiscFirstBiosignature("tau_ceti", 11.9, 9.4, false), ctx, rBio.state);
+  let rTech = triggerDiscoveryEvent(DiscFirstTechnosignature("epsilon_eridani", 10.5, "1420mhz_narrowband", 11.2), ctx, rBio.state);
+  let rBeamIn = triggerDiscoveryEvent(DiscEarthBeamShift(true, 2248), ctx, rTech.state);
+  let rBeamOut = triggerDiscoveryEvent(DiscEarthBeamShift(false, 2310), ctx, rBeamIn.state);
+  let rBp = triggerDiscoveryEvent(DiscBlueprintCompleted("bp_phased_array_1km2", "Virtual Phased-Array Feed"), ctx, rBeamOut.state);
+  let rArr = triggerDiscoveryEvent(DiscOrbitalArrival("tau_ceti", "biosphere orbital sweep"), ctx, rBp.state);
+
+  let bioOk = match rBio.triggered {
+    Some(ev) =>
+      ev.stream == StreamDiscovery &&
+      ev.badgeKind == "biosignature" &&
+      ev.isModal &&
+      contains(ev.title, "Potential Second Genesis") &&
+      listLen(ev.reactions) == 3 &&
+      allChoicesHaveStakes(ev) &&
+      inWorldCleanEvent(ev) &&
+      contains(encodeEventJson(ev), "\"badge_kind\":\"biosignature\""),
+    None => false
+  };
+  let dupOk = match rBioDup.triggered { None => true, Some(_) => false };
+  let techOk = match rTech.triggered {
+    Some(ev) =>
+      ev.badgeKind == "technosignature" &&
+      ev.isModal &&
+      contains(ev.title, "Artificial Carrier in the Dark") &&
+      listLen(ev.reactions) == 3 &&
+      allChoicesHaveStakes(ev) &&
+      inWorldCleanEvent(ev),
+    None => false
+  };
+  let beamOk = match (rBeamIn.triggered, rBeamOut.triggered) {
+    (Some(eIn), Some(eOut)) =>
+      contains(eIn.title, "Sol Beam Acquired") &&
+      contains(eOut.title, "Sol Optical Beam Lost") &&
+      allChoicesHaveStakes(eIn) && allChoicesHaveStakes(eOut) &&
+      inWorldCleanEvent(eIn) && inWorldCleanEvent(eOut),
+    _ => false
+  };
+  let bpOk = match rBp.triggered {
+    Some(ev) =>
+      !ev.isModal &&
+      contains(ev.title, "New Ship System Fabricated") &&
+      listLen(ev.reactions) == 2 &&
+      allChoicesHaveStakes(ev) &&
+      inWorldCleanEvent(ev),
+    None => false
+  };
+  let arrOk = match rArr.triggered {
+    Some(ev) =>
+      ev.isModal &&
+      contains(ev.title, "Braking Complete") &&
+      listLen(ev.reactions) == 3 &&
+      allChoicesHaveStakes(ev) &&
+      inWorldCleanEvent(ev),
+    None => false
+  };
+
+  -- Resolve the arrival modal choice and verify state delta + modal clearance
+  let resolveOk = match rArr.triggered {
+    Some(ev) => {
+      let res = resolveEventChoice("begin_orbital_survey", ev, rArr.state);
+      let cleared = match res.state.activeModal { None => true, Some(_) => false };
+      let chOk = match res.appliedChoice { Some(c) => c.id == "begin_orbital_survey" && c.followUpAction == "focus_star:tau_ceti", None => false };
+      cleared && chOk && res.resolvedEvent.resolvedChoiceId == "begin_orbital_survey" &&
+      res.state.moodAdjustTotal == 4 && res.state.trustAdjustTotal == 6
+    },
+    None => false
+  };
+  let logJson = encodeEventLogJson(rArr.state.eventLog);
+  bioOk && dupOk && techOk && beamOk && bpOk && arrOk && resolveOk && contains(logJson, "\"count\":6")
+}
+
+pure func checkLivingOnlyCrewReactions() -> bool {
+  let casualtyVoices = voicesWithCasualties();
+  let ctx = { calmPacingContext(6.0) | voices: casualtyVoices };
+  let s0 = initialEventState();
+  let rBio = triggerDiscoveryEvent(DiscFirstBiosignature("ross_128", 11.0, 8.8, false), ctx, s0);
+  let rPace = stepPacedEvents(2026, { ctx | beat: Crisis, spireResonance: 0.45 }, s0);
+  let bioClean = match rBio.triggered {
+    Some(ev) =>
+      listLen(ev.reactions) == 3 &&
+      allTrue(map(\r. r.voiceId != "voice_marta_okonkwo" && r.voiceId != "voice_tomas_lindholm", ev.reactions)),
+    None => false
+  };
+  let paceClean = match rPace.triggered {
+    Some(ev) =>
+      listLen(ev.reactions) >= 2 &&
+      allTrue(map(\r. r.voiceId != "voice_marta_okonkwo" && r.voiceId != "voice_tomas_lindholm", ev.reactions)),
+    None => false
+  };
+  listLen(livingVoices(casualtyVoices)) == 6 && bioClean && paceClean
+}
+
+pure func runPacingTicks(seed: int, step: int, limit: int, st: VoyageEventState, fired: [string]) -> { state: VoyageEventState, fired: [string] } =
+  if step >= limit then { state: st, fired: fired }
+  else {
+    let yr = 1.0 + intToFloat(step) * 1.2;
+    let beat = if step % 4 == 0 then Quiet else if step % 4 == 1 then Rising else if step % 4 == 2 then Crisis else Resolution;
+    let ctx = {
+      calmPacingContext(yr) |
+      beat: beat,
+      cruiseGamma: 3.5,
+      spireResonance: 0.35
+    };
+    let r = stepPacedEvents(seed, ctx, st);
+    match r.triggered {
+      None => runPacingTicks(seed, step + 1, limit, r.state, fired),
+      Some(ev) => {
+        -- Auto-resolve modals using the first choice so pacing continues cleanly
+        let nextSt = if ev.isModal then
+          let firstId = nthOr(ev.choices, 0, { id: "", label: "", stakesTag: "", moodDelta: 0, trustDelta: 0, resourceNote: "", followUpAction: "" }).id;
+          resolveEventChoice(firstId, ev, r.state).state
+        else r.state;
+        runPacingTicks(seed, step + 1, limit, nextSt, fired ++ [ev.templateId])
+      }
+    }
+  }
+
+pure func checkBeatCoupledPacing() -> bool {
+  let runA = runPacingTicks(777, 0, 12, initialEventState(), []);
+  let runB = runPacingTicks(777, 0, 12, initialEventState(), []);
+  -- Verify modal blocks subsequent paced events until resolved
+  let s0 = initialEventState();
+  let ctx = { calmPacingContext(4.0) | beat: Crisis, spireResonance: 0.4 };
+  let rBio = triggerDiscoveryEvent(DiscFirstBiosignature("wolf_1061", 14.0, 9.1, false), ctx, s0);
+  let rBlocked = stepPacedEvents(777, { ctx | shipYear: 12.0 }, rBio.state);
+  let blockedOk = match rBlocked.triggered { None => true, Some(_) => false };
+  minSpacingForBeat(Quiet) > minSpacingForBeat(Rising) &&
+  minSpacingForBeat(Rising) > minSpacingForBeat(Crisis) &&
+  listLen(runA.fired) >= 5 &&
+  runA.fired == runB.fired &&
+  blockedOk
+}
+
+pure func validAiEventJson() -> string =
+  "{\"id\":\"ai_water_organ_concert\",\"category\":\"commons_town\",\"origin\":\"ai\",\"model\":\"gemini-test\",\"prompt_version\":\"v1\",\"eyebrow\":\"COMMONS · MUSIC\",\"title\":\"Hydroponic Pipe Organ Recital\",\"summary\":\"Apprentice acousticians tuned spare condenser pipes into a resonant organ beside the central fountain. Citizens ask to reserve evening hall hours for a ship-wide concert.\",\"ticker_line\":\"❖ Hydroponic pipe recital proposed in Commons\",\"badge_kind\":\"society\",\"is_modal\":false,\"reactions\":[{\"guild\":\"ecology\",\"stance\":\"hopeful\",\"line\":\"Warm acoustic gatherings ease winter cabin fatigue across every terrace deck.\"},{\"guild\":\"engineering\",\"stance\":\"cautious\",\"line\":\"Verify pipe pressure seals before performance so condenser return flow stays steady.\"}],\"choices\":[{\"id\":\"approve_concert\",\"label\":\"Approve Evening Commons Recital\",\"stakes_tag\":\"+Morale · Lifts town spirits; pauses hall maintenance one watch\",\"mood_delta\":0.08,\"trust_delta\":0.05,\"follow_up\":\"open_town\"},{\"id\":\"require_seal_audit\",\"label\":\"Run Condenser Seal Audit First\",\"stakes_tag\":\"Safety Rigor · Guarantees zero pressure drift; modest delay\",\"mood_delta\":0.02,\"trust_delta\":0.07,\"follow_up\":\"\"}]}"
+
+pure func checkAiLibraryValidatorAndMerger() -> bool {
+  let okRes = decodeAndValidateLibraryEvent(validAiEventJson());
+  let validOk = match okRes {
+    Ok(ev) =>
+      ev.id == "ai_water_organ_concert" &&
+      ev.origin == "ai" &&
+      ev.model == "gemini-test" &&
+      ev.contentSha256 != "" &&
+      listLen(ev.reactions) == 2 &&
+      listLen(ev.choices) == 2 &&
+      allChoicesHaveStakes(ev) &&
+      inWorldCleanEvent(ev),
+    Err(_) => false
+  };
+
+  -- Negative controls: malformed JSON, spoiler/fourth-wall, missing stakes_tag, out-of-bounds delta, discovery ID collision, single guild
+  let badJson = decodeAndValidateLibraryEvent("{broken json");
+  let badSpoiler = decodeAndValidateLibraryEvent("{\"id\":\"ai_bad_spoiler\",\"category\":\"spire_archive\",\"origin\":\"ai\",\"title\":\"Multiverse Bridge Echo\",\"summary\":\"The player notices a previous run in the simulation.\",\"reactions\":[{\"guild\":\"science\",\"stance\":\"curious\",\"line\":\"Strange reading.\"},{\"guild\":\"engineering\",\"stance\":\"cautious\",\"line\":\"Check logs.\"}],\"choices\":[{\"id\":\"a\",\"label\":\"Check\",\"stakes_tag\":\"Low cost\",\"mood_delta\":0.02,\"trust_delta\":0.01},{\"id\":\"b\",\"label\":\"Wait\",\"stakes_tag\":\"No cost\",\"mood_delta\":0.0,\"trust_delta\":0.0}]}");
+  let badStakes = decodeAndValidateLibraryEvent("{\"id\":\"ai_no_stakes\",\"category\":\"commons_town\",\"origin\":\"ai\",\"title\":\"Quiet Tea Evening\",\"summary\":\"Citizens gather for herbal tea under the terrace lights.\",\"reactions\":[{\"guild\":\"ecology\",\"stance\":\"hopeful\",\"line\":\"Lovely evening.\"},{\"guild\":\"civic\",\"stance\":\"eager\",\"line\":\"Good for neighbors.\"}],\"choices\":[{\"id\":\"a\",\"label\":\"Join\",\"stakes_tag\":\"\",\"mood_delta\":0.03,\"trust_delta\":0.02},{\"id\":\"b\",\"label\":\"Skip\",\"stakes_tag\":\"Stay on bridge\",\"mood_delta\":0.0,\"trust_delta\":0.0}]}");
+  let badDelta = decodeAndValidateLibraryEvent("{\"id\":\"ai_huge_delta\",\"category\":\"commons_town\",\"origin\":\"ai\",\"title\":\"Overwhelming Festival\",\"summary\":\"Everyone drops watch duties at once.\",\"reactions\":[{\"guild\":\"ecology\",\"stance\":\"hopeful\",\"line\":\"Too sudden.\"},{\"guild\":\"engineering\",\"stance\":\"alarmed\",\"line\":\"Unsafe.\"}],\"choices\":[{\"id\":\"a\",\"label\":\"Allow\",\"stakes_tag\":\"Huge swing\",\"mood_delta\":0.55,\"trust_delta\":0.02},{\"id\":\"b\",\"label\":\"Decline\",\"stakes_tag\":\"Steady watch\",\"mood_delta\":0.0,\"trust_delta\":0.0}]}");
+  let badDiscId = decodeAndValidateLibraryEvent("{\"id\":\"disc_first_biosignature\",\"category\":\"commons_town\",\"origin\":\"ai\",\"title\":\"Spoofed Discovery\",\"summary\":\"Attempted override of built-in discovery key.\",\"reactions\":[{\"guild\":\"ecology\",\"stance\":\"hopeful\",\"line\":\"Line one.\"},{\"guild\":\"engineering\",\"stance\":\"cautious\",\"line\":\"Line two.\"}],\"choices\":[{\"id\":\"a\",\"label\":\"One\",\"stakes_tag\":\"Trade A\",\"mood_delta\":0.02,\"trust_delta\":0.01},{\"id\":\"b\",\"label\":\"Two\",\"stakes_tag\":\"Trade B\",\"mood_delta\":0.0,\"trust_delta\":0.0}]}");
+  let badSingleGuild = decodeAndValidateLibraryEvent("{\"id\":\"ai_one_guild\",\"category\":\"commons_town\",\"origin\":\"ai\",\"title\":\"Garden Debate\",\"summary\":\"Two gardeners debate soil pH together.\",\"reactions\":[{\"guild\":\"ecology\",\"stance\":\"hopeful\",\"line\":\"Raise lime.\"},{\"guild\":\"ecology\",\"stance\":\"cautious\",\"line\":\"Hold steady.\"}],\"choices\":[{\"id\":\"a\",\"label\":\"Raise\",\"stakes_tag\":\"Shift pH\",\"mood_delta\":0.01,\"trust_delta\":0.01},{\"id\":\"b\",\"label\":\"Hold\",\"stakes_tag\":\"Keep steady\",\"mood_delta\":0.0,\"trust_delta\":0.0}]}");
+
+  let isErr = \r. match r { Err(_) => true, Ok(_) => false };
+
+  -- Merge test: appends valid AI event once, dedupes duplicates, rejects discovery IDs
+  let ctx = calmPacingContext(4.0);
+  let base = canonicalPacedEvents(ctx);
+  let mergeOk = match okRes {
+    Ok(aiEv) => {
+      let merged = mergeEventLibrary(base, [aiEv, aiEv, { aiEv | id: "disc_fake" }]);
+      listLen(merged) == listLen(base) + 1 &&
+      isBuiltInDiscoveryId("disc_first_biosignature") &&
+      !isBuiltInDiscoveryId(aiEv.id)
+    },
+    Err(_) => false
+  };
+
+  let prompt = buildEventAuthorPrompt("cosmic_transit", "crossing dusty LISM filament at gamma four");
+  let promptOk = contains(prompt, "voyage_event_library/1") &&
+    contains(prompt, "stakes_tag") &&
+    inWorldCleanText(prompt);
+
+  validOk && isErr(badJson) && isErr(badSpoiler) && isErr(badStakes) && isErr(badDelta) && isErr(badDiscId) && isErr(badSingleGuild) && mergeOk && promptOk
+}
+
+-- --------------------------------------------------------------------------- Strict VM == Interpreter Parity Entrypoint
+
+export pure func voyageEventsVm(_u: int) -> string {
+  let ok =
+    checkPacedLibraryCoverage() &&
+    checkDiscoveryTriggersAndChoices() &&
+    checkLivingOnlyCrewReactions() &&
+    checkBeatCoupledPacing() &&
+    checkAiLibraryValidatorAndMerger();
+  let run = runPacingTicks(777, 0, 12, initialEventState(), []);
+  let digest = join(",", run.fired);
+  if ok then concat(["voyage-events-ok:", digest]) else "voyage-events-BAD"
+}
+
+-- --------------------------------------------------------------------------- Unit Tests
+
+test "W9-5 paced event library has >= 16 authored events across all 4 categories with stakes and clean in-world copy" {
+  checkPacedLibraryCoverage()
+}
+
+test "W9-5 discovery triggers cover biosignature, technosignature, Earth beam, blueprint, and arrival with deduplication" {
+  checkDiscoveryTriggersAndChoices()
+}
+
+test "W9-5 crew reactions draw strictly from living FeaturedVoice citizens and exclude murdered or deceased voices" {
+  checkLivingOnlyCrewReactions()
+}
+
+test "W9-5 beat-coupled pacing respects modal blocking, cadence spacing, and deterministic seeded order" {
+  checkBeatCoupledPacing()
+}
+
+test "W9-5 AI-growable library validator accepts clean schema JSON and rejects malformed/spoiler/missing-stakes/out-of-bounds entries" {
+  checkAiLibraryValidatorAndMerger()
+}
+
+test "W9-5 strict VM parity digest succeeds" {
+  contains(voyageEventsVm(0), "voyage-events-ok:")
+}
