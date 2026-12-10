@@ -486,6 +486,12 @@ func record_event(event_tag: String) -> String:
 			stage = STAGE_5
 
 	if stage != prev_stage:
+		if prev_stage == STAGE_1 and is_escape_flight_active():
+			var ctrl := escape_controller()
+			if ctrl != null and ctrl.has_method("skip_to_earth_orbit"):
+				ctrl.call("skip_to_earth_orbit")
+			_escape_was_active = false
+			_last_escape_sig = ""
 		card_minimized = (stage == STAGE_6)
 		_refresh_view()
 		_refresh_visibility()

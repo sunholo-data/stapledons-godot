@@ -262,6 +262,17 @@ func test_live_escape_flight_sync_and_skip() -> void:
 		and not ov.next_flyby_button.visible
 		and ov.directive_label.text.contains("Hail Earth on Comms [2]"))
 
+	# Leaving Stage 1 via Acknowledge while escape_controller is active lands the ship in Earth orbit cleanly.
+	var ack_ec := MockEscapeController.new()
+	mock_demo.escape_controller = ack_ec
+	ov.set_enabled(true, false)
+	ov.advance(0.016)
+	ov.ack_button.pressed.emit()
+	check("Stage 1 Acknowledge while escape_controller is active calls skip_to_earth_orbit() for Stage 2 Earth orbit",
+		ack_ec.skip_to_earth_calls == 1
+		and ack_ec.is_complete()
+		and ov.current_stage_id() == SpirePrologueOverlay.STAGE_2)
+
 	# Skip intro calls escape_controller.skip_to_earth_orbit() when escape_controller is active!
 	var skip_ec := MockEscapeController.new()
 	mock_demo.escape_controller = skip_ec
