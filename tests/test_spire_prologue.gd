@@ -52,12 +52,14 @@ func _collect_visible_copy(node: Node) -> String:
 class MockEscapeController extends RefCounted:
 	signal escape_completed
 	var active := true
+	var paused := false
 	var escape_phase := "kerr_orbit"
 	var current_leg := "saturn"
 	var hold_orbit := false
 	var orbit_num := 1
 	var orbit_total := 3
 	var toggle_hold_calls := 0
+	var toggle_pause_calls := 0
 	var trigger_slingshot_calls := 0
 	var skip_next_calls := 0
 	var skip_to_earth_calls := 0
@@ -65,6 +67,11 @@ class MockEscapeController extends RefCounted:
 
 	func is_complete() -> bool:
 		return not active or escape_phase in ["complete", "earth_arrival"]
+
+	func toggle_pause() -> bool:
+		toggle_pause_calls += 1
+		paused = not paused
+		return paused
 
 	func current_leg_id() -> String:
 		return current_leg
@@ -265,12 +272,23 @@ func test_overlay_standalone_and_voice_cleanliness() -> void:
 		and ov.directive_label.text.contains("Slingshot"))
 	check("Stage 1 copy is 100%% D-67/D-68 in-world clean",
 		SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
-	check("Top Directive Compass bar has exactly 1 minimize button, hides Briefing toggle while card is visible, and uses slim 368 px card",
+	check("Top Directive Compass bar has exactly 1 minimize button, hides Briefing toggle while card is visible, and uses slim 340 px card with hidden redundant quote",
 		_count_minimize_buttons(ov.compass_panel) == 1
 		and _count_minimize_buttons(ov.card_panel) == 1
 		and ov.compass_panel.find_child("CompassCollapseButton", true, false) == null
-		and SpirePrologueOverlay.CARD_WIDTH == 368.0
+		and SpirePrologueOverlay.CARD_WIDTH == 340.0
+		and not ov.quote_panel.visible
 		and not ov.briefing_toggle_button.visible)
+
+	# Live card_body character streaming via Label.visible_characters at 68 chars/sec.
+	check("Stage 1 card_body starts streaming from 0 visible_characters while preserving full .text",
+		ov.is_body_streaming() and ov.card_body.visible_characters == 0 and ov.card_body.text.length() > 60)
+	ov.advance(0.5)
+	check("Advancing 0.5 s streams ~34 characters onto card_body live",
+		ov.card_body.visible_characters >= 30 and ov.card_body.visible_characters <= 40 and ov.is_body_streaming())
+	ov.complete_body_stream()
+	check("complete_body_stream() immediately reveals full card_body",
+		not ov.is_body_streaming() and ov.card_body.visible_characters == -1)
 
 	# Minimizing card shows "Briefing" toggle button; restoring hides it again.
 	ov.card_minimized = true
@@ -360,40 +378,82 @@ func test_live_escape_flight_sync_and_skip() -> void:
 	ov.layout_for(Vector2(1280, 720), 56.0)
 	await process_frame
 
-	check("Live Kerr orbit phase shows status_line, Hold Kerr Orbit toggle, Fire Slingshot ->, Open Archive [Y], and clean copy",
-		ov.flight_status_label.visible
+	check("Live Kerr orbit phase tucks SpireEmergenceCard by default and exposes unified flight controls in DirectiveCompassPanel",
+		not ov.card_panel.visible
+		and ov.compass_panel.visible
 		and ov.flight_status_label.text.contains("Kerr Orbit 1/3")
 		and ov.directive_label.text == "Directive 1/5 · Kerr Orbit 1/3 → Slingshot"
-		and ov.hold_orbit_button.visible
-		and ov.hold_orbit_button.text == "Hold Kerr Orbit"
-		and ov.hold_orbit_button.theme_type_variation == "HUDButton"
-		and ov.next_flyby_button.visible
-		and ov.next_flyby_button.text == "Fire Slingshot →"
-		and ov.primary_action_button.visible
-		and ov.primary_action_button.text.contains("Open Archive [Y]")
+		and ov.compass_pause_button.visible
+		and ov.compass_pause_button.text == "Pause [P]"
+		and ov.compass_pause_button.theme_type_variation == "HUDButton"
+		and ov.compass_hold_button.visible
+		and ov.compass_hold_button.text == "Hold Orbit"
+		and ov.compass_hold_button.theme_type_variation == "HUDButton"
+		and ov.compass_next_button.visible
+		and ov.compass_next_button.text == "Slingshot →"
+		and ov.briefing_toggle_button.visible
+		and ov.briefing_toggle_button.text == "Briefing"
+		and ov.compass_skip_button.visible
+		and not ov.compass_action_button.visible
 		and SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
 
-	# Clicking Hold Kerr Orbit toggles hold_orbit, switches to HUDSelected "Resume Slingshot Count", and refreshes immediately.
-	ov.hold_orbit_button.pressed.emit()
+	# Unclipped Directive Pill width with all 5 unified flight buttons visible at 1280x720 and 1440x900!
+	for vp_k: Vector2 in [Vector2(1280, 720), Vector2(1440, 900)]:
+		ov.layout_for(vp_k, 56.0)
+		await process_frame
+		var kfnt: Font = ov.directive_label.get_theme_font("font")
+		var ktw: float = kfnt.get_string_size(ov.directive_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x if kfnt != null else 180.0
+		check("Unified Kerr orbit compass bar unclipped at %dx%d (w=%.0f >= tw=%.0f)" % [int(vp_k.x), int(vp_k.y), ov.directive_label.size.x, ktw],
+			ov.directive_label.custom_minimum_size.x >= 340.0 and ov.directive_label.size.x >= ktw)
+
+	# Clicking CompassPauseButton toggles escape_controller.toggle_pause() & highlights HUDSelected!
+	ov.compass_pause_button.pressed.emit()
 	await process_frame
-	check("Clicking Hold Kerr Orbit enables hold_orbit and updates button to HUDSelected Resume Slingshot Count",
+	check("Clicking CompassPauseButton pauses escape_controller and switches to HUDSelected Resume [P]",
+		mock_ec.toggle_pause_calls == 1
+		and mock_ec.paused
+		and ov.compass_pause_button.text == "Resume [P]"
+		and ov.compass_pause_button.theme_type_variation == "HUDSelected")
+	ov.compass_pause_button.pressed.emit()
+	await process_frame
+	check("Clicking Resume [P] unpauses escape_controller and restores HUDButton Pause [P]",
+		mock_ec.toggle_pause_calls == 2
+		and not mock_ec.paused
+		and ov.compass_pause_button.text == "Pause [P]"
+		and ov.compass_pause_button.theme_type_variation == "HUDButton")
+
+	# Clicking Briefing opens Stage 1 card on demand and clicking again tucks it back!
+	ov.briefing_toggle_button.pressed.emit()
+	await process_frame
+	check("Clicking Briefing opens SpireEmergenceCard on demand during Stage-1 flight",
+		ov.card_panel.visible and ov.briefing_toggle_button.theme_type_variation == "HUDSelected")
+	ov.briefing_toggle_button.pressed.emit()
+	await process_frame
+	check("Clicking Briefing again tucks SpireEmergenceCard cleanly back away",
+		not ov.card_panel.visible and ov.briefing_toggle_button.theme_type_variation == "HUDButton")
+
+	# Clicking Hold Orbit on DirectiveCompassPanel toggles hold_orbit, switches to HUDSelected "Resume Count", and refreshes immediately.
+	ov.compass_hold_button.pressed.emit()
+	await process_frame
+	check("Clicking CompassHoldButton enables hold_orbit and updates button to HUDSelected Resume Count",
 		mock_ec.toggle_hold_calls == 1
 		and mock_ec.hold_orbit
-		and ov.hold_orbit_button.visible
+		and ov.compass_hold_button.visible
+		and ov.compass_hold_button.text == "Resume Count"
+		and ov.compass_hold_button.theme_type_variation == "HUDSelected"
 		and ov.hold_orbit_button.text == "Resume Slingshot Count"
-		and ov.hold_orbit_button.theme_type_variation == "HUDSelected"
 		and ov.flight_status_label.text.contains("Holding Kerr Orbit")
 		and ov.directive_label.text.contains("Holding Kerr Orbit")
 		and SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
 
 	# Clicking again resumes slingshot countdown.
-	ov.hold_orbit_button.pressed.emit()
+	ov.compass_hold_button.pressed.emit()
 	await process_frame
-	check("Clicking Resume Slingshot Count clears hold_orbit and restores HUDButton Hold Kerr Orbit",
+	check("Clicking Resume Count clears hold_orbit and restores HUDButton Hold Orbit",
 		mock_ec.toggle_hold_calls == 2
 		and not mock_ec.hold_orbit
-		and ov.hold_orbit_button.text == "Hold Kerr Orbit"
-		and ov.hold_orbit_button.theme_type_variation == "HUDButton")
+		and ov.compass_hold_button.text == "Hold Orbit"
+		and ov.compass_hold_button.theme_type_variation == "HUDButton")
 
 	# Advancing orbit count updates directive live.
 	mock_ec.orbit_num = 2
@@ -402,48 +462,47 @@ func test_live_escape_flight_sync_and_skip() -> void:
 		ov.directive_label.text == "Directive 1/5 · Kerr Orbit 2/3 → Slingshot"
 		and ov.flight_status_label.text.contains("Kerr Orbit 2/3"))
 
-	# Clicking "Fire Slingshot ->" invokes trigger_slingshot(), hides hold_orbit_button, and transitions to kerr_slingshot.
-	ov.next_flyby_button.pressed.emit()
+	# Clicking "Slingshot ->" on DirectiveCompassPanel invokes trigger_slingshot(), hides Hold Orbit, and transitions to kerr_slingshot.
+	ov.compass_next_button.pressed.emit()
 	ov.advance(0.016)
-	check("Fire Slingshot -> invokes trigger_slingshot(), hides Hold Kerr Orbit, and shows Skip to Starbow ->",
+	check("Slingshot -> invokes trigger_slingshot(), hides Hold Orbit, and shows Next Flyby ->",
 		mock_ec.trigger_slingshot_calls == 1
 		and mock_ec.escape_phase == "kerr_slingshot"
+		and not ov.compass_hold_button.visible
 		and not ov.hold_orbit_button.visible
-		and ov.next_flyby_button.visible
-		and ov.next_flyby_button.text == "Skip to Starbow →"
+		and ov.compass_next_button.visible
+		and ov.compass_next_button.text == "Next Flyby →"
 		and ov.flight_status_label.text.contains("Periapsis Slingshot")
 		and ov.directive_label.text == "Directive 1/5 · Kerr Slingshot → Starbow Cruise"
 		and SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
 
-	# Clicking "Skip to Starbow ->" calls skip_next_leg() -> relativistic_return with "Skip to Saturn Flyby ->"
-	# and invites Crew [C], Town [G], or Archive [Y] during the quiet 4-light-year crossing.
-	ov.next_flyby_button.pressed.emit()
+	# Clicking "Next Flyby ->" calls skip_next_leg() -> relativistic_return (card stays tucked by default!).
+	ov.compass_next_button.pressed.emit()
 	ov.advance(0.016)
-	check("Skip to Starbow -> advances to relativistic_return with Skip to Saturn Flyby -> and quiet-stretch card invite",
+	check("Next Flyby -> advances to relativistic_return keeping left card tucked by default",
 		mock_ec.skip_next_calls == 1
 		and mock_ec.escape_phase == "relativistic_return"
-		and not ov.hold_orbit_button.visible
-		and ov.card_panel.visible
-		and ov.next_flyby_button.text == "Skip to Saturn Flyby →"
+		and not ov.compass_hold_button.visible
+		and not ov.card_panel.visible
+		and ov.compass_next_button.text == "Next Flyby →"
 		and ov.flight_status_label.text.contains("Relativistic Starbow Cruise")
-		and ov.card_body.text.contains("Town [G]")
-		and ov.card_body.text.contains("Crew [C]")
-		and ov.card_body.text.contains("Archive [Y]")
 		and ov.directive_label.text == "Directive 1/5 · Starbow Cruise → Saturn Flyby")
 
-	# Clicking "Skip to Saturn Flyby ->" calls skip_next_leg() -> non-stop solar_flyby (Saturn)
-	# and auto-tucks Emergence Card so nothing obscures the 3D Bridge bow window as ringed Saturn sweeps past!
-	ov.next_flyby_button.pressed.emit()
+	# Opening Briefing manually during Starbow, then advancing to Saturn still auto-tucks the card for close planet flyby!
+	ov.briefing_toggle_button.pressed.emit()
+	await process_frame
+	check("Manual Briefing opens card during Starbow cruise", ov.card_panel.visible)
+	ov.compass_next_button.pressed.emit()
 	ov.advance(0.016)
-	check("Skip to Saturn Flyby -> advances to non-stop Saturn ring flyby, auto-tucks left card, and keeps top directive",
+	check("Advancing to Saturn ring flyby auto-tucks even manually opened Briefing card and keeps top directive",
 		mock_ec.skip_next_calls == 2
 		and mock_ec.escape_phase == "solar_flyby"
-		and not ov.hold_orbit_button.visible
+		and not ov.compass_hold_button.visible
 		and not ov.card_panel.visible
 		and ov.compass_panel.visible
-		and ov.next_flyby_button.text == "Skip to Jupiter →"
+		and ov.compass_next_button.text == "Next Flyby →"
 		and ov.flight_status_label.text.contains("Saturn Ring Flyby")
-		and ov.directive_label.text == "Directive 1/5 · Saturn Ring Flyby · Non-Stop Pass Toward Inner Sol"
+		and ov.directive_label.text == "Directive 1/5 · Saturn Ring Flyby → Inner Sol"
 		and SpirePrologueOverlay.is_in_world_clean(_collect_visible_copy(ov)))
 
 	# Unclipped directive check during live solar_flyby at 1280x720 and 1440x900.
@@ -455,25 +514,27 @@ func test_live_escape_flight_sync_and_skip() -> void:
 		check("Live Saturn flyby directive unclipped at %dx%d (w=%.0f >= tw=%.0f)" % [int(vp.x), int(vp.y), ov.directive_label.size.x, tw],
 			ov.directive_label.custom_minimum_size.x >= 340.0 and ov.directive_label.size.x >= tw)
 
-	# Non-stop glide past Saturn toward Earth restores left card & updates status/directive dynamically.
+	# Non-stop glide past Saturn toward Earth updates status/directive dynamically and exposes Arrive Earth ->.
 	mock_ec.current_leg = "earth"
 	ov.advance(0.016)
-	check("Inner Solar System glide toward Earth restores briefing card and updates directive to Braking into Earth Orbit",
-		ov.card_panel.visible
-		and ov.flight_status_label.text.contains("Braking for Earth")
+	check("Inner Solar System glide toward Earth updates directive to Braking into Earth Orbit with Arrive Earth ->",
+		ov.flight_status_label.text.contains("Braking for Earth")
 		and ov.directive_label.text == "Directive 1/5 · Braking into Earth Orbit"
-		and ov.card_body.text.contains("Telescope [T]")
-		and ov.next_flyby_button.text == "Arrive at Earth →")
+		and ov.compass_next_button.text == "Arrive Earth →")
 
-	# Clicking "Arrive at Earth ->" completes escape flight and immediately advances Stage 1 -> Stage 2 Hail Earth [2]!
-	ov.next_flyby_button.pressed.emit()
+	# Clicking "Arrive Earth ->" completes escape flight, opens Stage 2 slim card (with streaming & Earth hail quote), and hides flight buttons!
+	ov.compass_next_button.pressed.emit()
 	ov.advance(0.016)
-	check("Arrive at Earth -> completes flight and auto-advances Stage 1 -> Stage 2 Hail Earth on Comms [2]",
+	check("Arrive Earth -> completes flight, opens Stage 2 card streaming cleanly, and hides flight buttons",
 		mock_ec.is_complete()
 		and ov.current_stage_id() == SpirePrologueOverlay.STAGE_2
+		and ov.card_panel.visible
+		and ov.quote_panel.visible
+		and ov.is_body_streaming()
 		and not ov.flight_status_label.visible
-		and not ov.hold_orbit_button.visible
-		and not ov.next_flyby_button.visible
+		and not ov.compass_pause_button.visible
+		and not ov.compass_hold_button.visible
+		and not ov.compass_next_button.visible
 		and ov.directive_label.text.contains("Hail Earth on Comms [2]"))
 
 	# Legacy controller fallback (no status_line / no toggle_hold_orbit / no trigger_slingshot).
@@ -542,6 +603,29 @@ func test_live_escape_flight_sync_and_skip() -> void:
 	await process_frame
 
 
+func _word_count(s: String) -> int:
+	var words := 0
+	for tok in s.strip_edges().split(" ", false):
+		if not tok.strip_edges().is_empty():
+			words += 1
+	return words
+
+
+func _open_quiet_event(deck: VoyageEventDeck, demo: Node) -> Dictionary:
+	if deck.has_method("is_alert_active") and bool(deck.call("is_alert_active")):
+		deck.call("open_pending_alert")
+		demo._process(0.05)
+	return deck.get_active_event()
+
+
+func _advance_demo(demo: Node, seconds: float, step_dt := 0.5) -> void:
+	var rem := seconds
+	while rem > 0.0:
+		var dt := minf(step_dt, rem)
+		demo._process(dt)
+		rem -= dt
+
+
 func test_quiet_stretch_backstory_and_auto_hold() -> void:
 	TitleScreen.chosen_opening_mode = "emergence"
 	var demo: Node = await new_demo({"from_menu": true, "opening_mode": "emergence"})
@@ -553,126 +637,180 @@ func test_quiet_stretch_backstory_and_auto_hold() -> void:
 	demo._process(0.05)
 	await process_frame
 
-	check("Kerr orbit spectacle keeps Emergence Card visible with 0 quiet-stretch dispatches and unpaused flight",
-		ov.card_panel.visible
+	check("Active Stage-1 escape flight hides ResourceTopBar, switches StrategyDock to 5-icon flight mode, tucks left card, and delays quiet alerts (< 14 s)",
+		not c.resource_top_bar.visible
+		and demo.ship_hud.inline_partner_width == 0.0
+		and c.strategy_dock.intro_flight_mode
+		and c.strategy_dock.visible_button_count() == 5
+		and not ov.card_panel.visible
 		and deck.get_event_log().is_empty()
 		and not ec.paused)
 
-	# (a) Quiet Stretch 1: entering "relativistic_return" fires Event #1 ("Four Missing Years...") & auto-pauses flight!
-	ec.escape_phase = "relativistic_return"
+	# (a) Quiet Stretch 0: dwelling >= 14.0 s in kerr_orbit dispatches concise alert_first "Ergosphere Horizon Lock".
+	_advance_demo(demo, 14.5)
+	await process_frame
+	var log0: Array = deck.get_event_log()
+	var ev0_raw: Dictionary = log0[0] if not log0.is_empty() else {}
+	var ev0_alert_ok := (not deck.has_method("is_alert_active")) or (bool(deck.call("is_alert_active")) and not deck.is_card_open() and not ec.paused)
+	var ev0: Dictionary = _open_quiet_event(deck, demo)
+	await process_frame
+	var ev0_text := str(ev0.get("title", "")) + "\n" + str(ev0.get("summary", ""))
+	for r_var in ev0.get("reactions", []):
+		if r_var is Dictionary:
+			ev0_text += "\n" + str((r_var as Dictionary).get("line", ""))
+	check("Kerr orbit dwell >= 14 s dispatches concise alert_first 'Ergosphere Horizon Lock' (D-67/D-68 clean) and pauses when opened",
+		ev0_alert_ok
+		and bool(ev0_raw.get("alert_first", false))
+		and str(ev0.get("title", "")) == "Ergosphere Horizon Lock"
+		and _word_count(str(ev0.get("summary", ""))) < 45
+		and (ev0.get("reactions", []) as Array).size() == 2
+		and (ev0.get("choices", []) as Array).size() == 2
+		and SpirePrologueOverlay.is_in_world_clean(ev0_text)
+		and deck.is_card_open()
+		and ec.paused)
+	deck.select_choice("hold_course_slingshot")
 	demo._process(0.05)
 	await process_frame
-	var ev1: Dictionary = deck.get_active_event()
-	var ev1_roles: Array[String] = []
-	for r_var in ev1.get("reactions", []):
-		if r_var is Dictionary:
-			ev1_roles.append(str((r_var as Dictionary).get("portrait_role", "")))
+	check("Choosing Hold Course for Slingshot closes card and resumes flight",
+		not deck.is_card_open() and not ec.paused)
+
+	# (b) Quiet Stretch 1: relativistic_return waits >= 14.0 s before dispatching "Four Years on the Sol Clock".
+	ec.escape_phase = "relativistic_return"
+	_advance_demo(demo, 4.0)
+	await process_frame
+	check("Starbow cruise stays quiet before 14 s dwell", deck.get_event_log().size() == 1 and not deck.is_card_open())
+	_advance_demo(demo, 11.0)
+	await process_frame
+	var ev1_raw: Dictionary = deck.get_event_log()[0] if not deck.get_event_log().is_empty() else {}
+	var ev1: Dictionary = _open_quiet_event(deck, demo)
+	await process_frame
 	var ev1_text := str(ev1.get("title", "")) + "\n" + str(ev1.get("summary", ""))
 	for r_var in ev1.get("reactions", []):
 		if r_var is Dictionary:
 			ev1_text += "\n" + str((r_var as Dictionary).get("line", ""))
-	check("Quiet Stretch 1 (relativistic_return) dispatches Four Missing Years event (D-67/D-68 clean, 3 guild reactions), hides left card (one-card-at-a-time), and pauses flight",
+	check("Quiet Stretch 1 (relativistic_return >= 14 s) dispatches concise alert_first 'Four Years on the Sol Clock' (D-67/D-68 clean)",
 		deck.visible and deck.is_card_open()
+		and bool(ev1_raw.get("alert_first", false))
 		and not ov.card_panel.visible
-		and str(ev1.get("title", "")) == "Four Missing Years & The Thousand Within"
-		and str(ev1.get("badge_kind", "")) == "commons"
-		and str(ev1.get("category", "")) == "civic"
-		and ev1_roles.size() == 3
-		and ev1_roles.has("medic") and ev1_roles.has("counselor") and ev1_roles.has("engineer")
+		and str(ev1.get("title", "")) == "Four Years on the Sol Clock"
+		and _word_count(str(ev1.get("summary", ""))) < 45
+		and (ev1.get("reactions", []) as Array).size() == 2
+		and (ev1.get("choices", []) as Array).size() == 2
 		and SpirePrologueOverlay.is_in_world_clean(ev1_text)
 		and ec.paused)
 
-	# Selecting "Inspect Commons Town [G] ->" closes card, opens Town, and keeps escape_controller paused!
-	deck.select_choice("inspect_commons_town")
+	# Selecting "Inspect Crew Watch [C] ->" opens Crew and keeps flight paused; leaving resumes!
+	deck.select_choice("inspect_crew_watch")
 	demo._process(0.05)
 	await process_frame
-	check("Choosing Inspect Commons Town [G] opens TownCouncilPanel and keeps escape_controller paused while reading",
+	check("Choosing Inspect Crew Watch [C] opens Crew and keeps escape_controller paused while reading",
 		not deck.is_card_open()
-		and c.focused == "town"
-		and c.town_council != null and c.town_council.visible
+		and c.focused == "crew"
 		and ec.paused
 		and ov.current_stage_id() == SpirePrologueOverlay.STAGE_1)
-
-	# Closing Town resumes flight automatically and restores Stage 1 briefing card cleanly!
 	c.leave()
 	demo._process(0.05)
 	await process_frame
-	check("Closing Commons Town unpauses escape_controller and restores Stage 1 briefing card",
-		c.focused == "" and not ec.paused and ov.card_panel.visible)
+	check("Closing Crew unpauses escape_controller cleanly",
+		c.focused == "" and not ec.paused and not ov.card_panel.visible)
 
-	# (b) Spectacle 2a: "solar_flyby" at "saturn" tucks card_panel so the 3D Bridge window is completely unobstructed!
+	# (c) Spectacle 2a: "solar_flyby" at "saturn" NEVER fires dispatches even after 20 s!
 	ec.escape_phase = "solar_flyby"
 	ec.mock_leg = "saturn"
-	demo._process(0.05)
+	var log_before_saturn := deck.get_event_log().size()
+	_advance_demo(demo, 20.0)
 	await process_frame
-	check("Saturn ring flyby auto-tucks Emergence Card while keeping slim top directive bar visible and flight unpaused",
-		not ov.card_panel.visible
+	check("Saturn close flyby dispatches 0 events, keeps card tucked, and keeps flight unpaused",
+		deck.get_event_log().size() == log_before_saturn
+		and not ov.card_panel.visible
 		and ov.compass_panel.visible
-		and ov.briefing_toggle_button.visible and ov.briefing_toggle_button.text == "Briefing"
-		and ov.directive_label.text == "Directive 1/5 · Saturn Ring Flyby · Non-Stop Pass Toward Inner Sol"
+		and ov.directive_label.text == "Directive 1/5 · Saturn Ring Flyby → Inner Sol"
 		and not deck.is_card_open()
 		and not ec.paused)
 
-	# Quiet outer-system stretch (Saturn -> Jupiter): fires Spire Biodome/Mass note (hiding left card under one-card-at-a-time)!
+	# (d) Quiet outer-system stretch (Saturn -> Jupiter): waits >= 10 s then dispatches "The Town Behind the Wall".
 	ec.mock_leg = "quiet_outer"
-	demo._process(0.05)
+	_advance_demo(demo, 3.0)
 	await process_frame
-	var ev_mid: Dictionary = deck.get_active_event()
-	check("Quiet stretch between Saturn & Jupiter fires Spire Biodome/Mass note (D-67/D-68 clean), keeps one-card-at-a-time, and pauses flight",
+	check("Outer Sol coast stays quiet before 10 s dwell", deck.get_event_log().size() == log_before_saturn)
+	_advance_demo(demo, 8.0)
+	await process_frame
+	var ev_mid_raw: Dictionary = deck.get_event_log()[0] if not deck.get_event_log().is_empty() else {}
+	var ev_mid: Dictionary = _open_quiet_event(deck, demo)
+	await process_frame
+	check("Quiet stretch between Saturn & Jupiter (>= 10 s) dispatches concise alert_first 'The Town Behind the Wall'",
 		not ov.card_panel.visible
 		and deck.is_card_open()
-		and str(ev_mid.get("title", "")) == "The Sealed Biodome · Mass & Time Margins"
-		and str(ev_mid.get("badge_kind", "")) == "spire"
+		and bool(ev_mid_raw.get("alert_first", false))
+		and str(ev_mid.get("title", "")) == "The Town Behind the Wall"
+		and _word_count(str(ev_mid.get("summary", ""))) < 45
+		and (ev_mid.get("reactions", []) as Array).size() == 2
 		and SpirePrologueOverlay.is_in_world_clean(str(ev_mid.get("title", "")) + "\n" + str(ev_mid.get("summary", "")))
 		and ec.paused)
-	deck.select_choice("continue_toward_jupiter")
+	deck.select_choice("inspect_commons_town")
 	demo._process(0.05)
 	await process_frame
-	check("Dismissing Spire Biodome/Mass note unpauses flight and restores briefing card during quiet outer stretch",
-		not deck.is_card_open() and not ec.paused and ov.card_panel.visible)
+	check("Choosing Inspect Commons Town [G] opens TownCouncilPanel and holds flight",
+		c.focused == "town" and c.town_council != null and c.town_council.visible and ec.paused)
+	c.leave()
+	demo._process(0.05)
+	await process_frame
+	check("Closing Commons Town unpauses flight cleanly", c.focused == "" and not ec.paused)
 
-	# Spectacle 2b & 2c: Jupiter and Mars passes also auto-tuck the left card cleanly!
+	# (e) Spectacles 2b & 2c: Jupiter and Mars close passes dispatch 0 events even after 15 s!
+	var log_before_jm := deck.get_event_log().size()
 	ec.mock_leg = "jupiter"
-	demo._process(0.05)
+	_advance_demo(demo, 15.0)
 	await process_frame
-	check("Jupiter flyby auto-tucks Emergence Card with Jupiter directive",
-		not ov.card_panel.visible and ov.directive_label.text.contains("Jupiter Flyby") and not ec.paused)
+	check("Jupiter close flyby dispatches 0 events and keeps Jupiter directive",
+		deck.get_event_log().size() == log_before_jm and not ov.card_panel.visible and ov.directive_label.text.contains("Jupiter Flyby") and not ec.paused)
 	ec.mock_leg = "mars"
-	demo._process(0.05)
+	_advance_demo(demo, 15.0)
 	await process_frame
-	check("Mars flyby auto-tucks Emergence Card with Mars directive",
-		not ov.card_panel.visible and ov.directive_label.text.contains("Mars Flyby") and not ec.paused)
+	check("Mars close flyby dispatches 0 events and keeps Mars directive",
+		deck.get_event_log().size() == log_before_jm and not ov.card_panel.visible and ov.directive_label.text.contains("Mars Flyby") and not ec.paused)
 
-	# (c) Quiet Stretch 2: clearing Mars into inner-system glide ("earth") fires Event #2 (hiding left card under one-card-at-a-time)!
+	# (f) Quiet Stretch 4: inner Sol ("earth") waits >= 8 s then dispatches "Sol Carrier Locked".
 	ec.mock_leg = "earth"
-	demo._process(0.05)
+	_advance_demo(demo, 2.0)
 	await process_frame
-	var ev2: Dictionary = deck.get_active_event()
-	var ev2_roles: Array[String] = []
-	for r_var in ev2.get("reactions", []):
-		if r_var is Dictionary:
-			ev2_roles.append(str((r_var as Dictionary).get("portrait_role", "")))
+	check("Inner Sol coast stays quiet before 8 s dwell", deck.get_event_log().size() == log_before_jm)
+	_advance_demo(demo, 7.0)
+	await process_frame
+	var ev2_raw: Dictionary = deck.get_event_log()[0] if not deck.get_event_log().is_empty() else {}
+	var ev2: Dictionary = _open_quiet_event(deck, demo)
+	await process_frame
 	var ev2_text := str(ev2.get("title", "")) + "\n" + str(ev2.get("summary", ""))
 	for r_var in ev2.get("reactions", []):
 		if r_var is Dictionary:
 			ev2_text += "\n" + str((r_var as Dictionary).get("line", ""))
-	check("Quiet Stretch 2 (inner Sol glide toward Earth) fires Sol Carrier Locked event (D-67/D-68 clean), keeps one-card-at-a-time, and pauses flight",
+	check("Quiet Stretch 4 (inner Sol >= 8 s) dispatches concise alert_first 'Sol Carrier Locked' (D-67/D-68 clean)",
 		not ov.card_panel.visible
 		and deck.visible and deck.is_card_open()
-		and str(ev2.get("title", "")) == "Sol Carrier Locked · The Dark Intruder Astern"
-		and str(ev2.get("badge_kind", "")) == "discovery"
-		and str(ev2.get("category", "")) == "discovery"
-		and ev2_roles.size() == 2
-		and ev2_roles.has("analyst") and ev2_roles.has("pilot")
+		and bool(ev2_raw.get("alert_first", false))
+		and str(ev2.get("title", "")) == "Sol Carrier Locked"
+		and _word_count(str(ev2.get("summary", ""))) < 45
+		and (ev2.get("reactions", []) as Array).size() == 2
 		and SpirePrologueOverlay.is_in_world_clean(ev2_text)
 		and ec.paused)
-
-	# Dismissing Event #2 resumes braking into Earth orbit and restores the briefing card cleanly.
-	deck.select_choice("continue_braking_earth")
+	deck.select_choice("brake_earth_orbit")
 	demo._process(0.05)
 	await process_frame
-	check("Dismissing Sol Carrier Locked unpauses escape_controller and restores briefing card for final braking",
-		not deck.is_card_open() and not ec.paused and ov.card_panel.visible)
+	check("Dismissing Sol Carrier Locked resumes braking into Earth orbit",
+		not deck.is_card_open() and not ec.paused)
+
+	# Completing escape unveils full 11-icon StrategyDock, ResourceTopBar, and Stage 2 card!
+	ec.active = false
+	ec.complete = true
+	ec.escape_phase = "complete"
+	demo._process(0.05)
+	await process_frame
+	check("Earth arrival unveils ResourceTopBar, full 11-icon StrategyDock, and Stage 2 card",
+		c.resource_top_bar.visible
+		and not c.strategy_dock.intro_flight_mode
+		and c.strategy_dock.visible_button_count() == 11
+		and ov.current_stage_id() == SpirePrologueOverlay.STAGE_2
+		and ov.card_panel.visible)
 
 	demo.queue_free()
 	await process_frame
@@ -753,16 +891,24 @@ func test_ship_consoles_six_stage_walkthrough() -> void:
 	var dock: StrategyDock = c.strategy_dock
 	var ov: SpirePrologueOverlay = c.spire_prologue
 
-	check("New game launches at Stage 1 Ergosphere Emergence with visible compass & card",
+	check("New game launches at Stage 1 Ergosphere Emergence with unified flight compass, tucked card, hidden ResourceTopBar, and 5-icon flight dock",
 		ov.enabled and ov.visible
 		and ov.current_stage_id() == SpirePrologueOverlay.STAGE_1
-		and ov.compass_panel.visible and ov.card_panel.visible
+		and ov.compass_panel.visible and not ov.card_panel.visible
+		and ov.compass_pause_button.visible and ov.briefing_toggle_button.visible
+		and not c.resource_top_bar.visible
+		and dock.intro_flight_mode and dock.visible_button_count() == 5
 		and ov.presence_view.presence_state == "the_spire")
-	# Non-blocking layout: Emergence Card stays clear of bottom StrategyDock.
+	# Opening Briefing on demand lays out the slim 340 px Emergence Card cleanly above bottom StrategyDock.
+	ov.briefing_toggle_button.pressed.emit()
+	demo._process(0.05)
+	await process_frame
+	ov._layout_current()
+	await process_frame
 	var card_bottom: float = ov.card_panel.position.y + ov.card_panel.size.y
 	var dock_top: float = dock.frame.position.y
-	check("Emergence Card stays clear of StrategyDock (card_bottom=%.0f <= dock_top=%.0f)" % [card_bottom, dock_top],
-		dock_top > 0.0 and card_bottom <= dock_top + 2.0)
+	check("On-demand Briefing card stays clear of StrategyDock (card_bottom=%.0f <= dock_top=%.0f)" % [card_bottom, dock_top],
+		ov.card_panel.visible and dock_top > 0.0 and card_bottom <= dock_top + 2.0)
 
 	# Bottom hint toast suppressed during opening AND never overlaps StrategyDock when shown!
 	check("Redundant ShipConsoles.HINT toast suppressed while SpirePrologueOverlay guides opening",

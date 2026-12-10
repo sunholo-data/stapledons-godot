@@ -38,6 +38,9 @@ var buttons := {} # id -> Button
 var glyphs := {} # id -> ConsoleIcons.Glyph
 var bays := {} # bay_id -> VBoxContainer
 var bay_headers := {} # bay_id -> Label
+var bay_seps: Array[VSeparator] = []
+var intro_flight_mode := false
+var _flight_mode_applied := false
 var _hover_titles := {} # id -> String
 var _hover_descs := {} # id -> String
 var _last_size := Vector2.ZERO
@@ -64,6 +67,7 @@ func _init(host: Node = null) -> void:
 			var sep := VSeparator.new()
 			sep.name = "BaySep_" + str(bay_idx)
 			row.add_child(sep)
+			bay_seps.append(sep)
 		var bay_spec: Dictionary = BAYS[bay_idx]
 		var bay_id: String = str(bay_spec.id)
 		var bay_box := VBoxContainer.new()
@@ -139,6 +143,43 @@ func button(id: String) -> Button:
 
 func glyph(id: String) -> ConsoleIcons.Glyph:
 	return glyphs.get(id) as ConsoleIcons.Glyph
+
+
+## Wave 13 Slice 4: During active intro escape flight, hide Town/Crew, Comms/Archive,
+## and Voyage icons so only 5 flight-relevant controls (T, M, L, P, 1x/4x) remain.
+func set_intro_flight_mode(on: bool) -> void:
+	if intro_flight_mode == on and _flight_mode_applied:
+		return
+	intro_flight_mode = on
+	_flight_mode_applied = true
+	if bays.has("town_crew"):
+		(bays["town_crew"] as Control).visible = not on
+	if bays.has("comms_archive"):
+		(bays["comms_archive"] as Control).visible = not on
+	if buttons.has("voyage"):
+		(buttons["voyage"] as Control).visible = not on
+	for i in bay_seps.size():
+		bay_seps[i].visible = true if i == bay_seps.size() - 1 else (not on)
+	var prev_view := _last_size
+	_last_size = Vector2.ZERO
+	if prev_view.x > 0.0:
+		layout_for(prev_view)
+
+
+func visible_button_count() -> int:
+	var n := 0
+	for id: String in buttons:
+		var b := buttons[id] as Control
+		var parent_bay_vis := true
+		var p := b.get_parent()
+		while p != null and p != row:
+			if p is Control and not (p as Control).visible:
+				parent_bay_vis = false
+				break
+			p = p.get_parent()
+		if b.visible and parent_bay_vis:
+			n += 1
+	return n
 
 
 func should_show() -> bool:
