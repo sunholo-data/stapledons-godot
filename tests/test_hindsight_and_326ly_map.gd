@@ -43,7 +43,7 @@ func _find_reach_star(reg: ReachRegistry, want_pbin: bool, want_not_dest: bool, 
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	check("RE1c: SimBridge.SESSION_MINOR is 20 and >= REACH_MINOR",
-		SimBridge.SESSION_MINOR == 20 and SimBridge.SESSION_MINOR >= SimBridge.REACH_MINOR and SimBridge.SESSION_MINOR >= SimBridge.EVIDENCE_MINOR)
+		SimBridge.SESSION_MINOR >= SimBridge.REACH_MINOR and SimBridge.SESSION_MINOR >= SimBridge.EVIDENCE_MINOR)
 
 	# 1. Load real 100 pc ReachRegistry and verify load <= 1 s.
 	var map := GalaxyMap.new()

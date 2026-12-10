@@ -1,0 +1,1026 @@
+module stapledons/sim/protocol_civic
+
+-- Wave-10 Slice 4 (W10-3, R3-INNER-OUTER-PLAY IO3):
+-- Pure, --strict-bytecode clean Protocol 2.21 Live Sidecar Unification.
+--
+-- Combines:
+--   - TownState & 4-tier Unauthorized Escalation Ladder (sim/town_governance.ail)
+--   - Strict D-11 Blueprint Fabrication & Screen Unlocks (sim/blueprints.ail)
+--   - Two-Way Earth R&D Beam & Galactic Contact Network (sim/contact_network.ail)
+--   - Beat-Coupled Voyage Events & Living Crew Reactions (sim/voyage_events.ail)
+--
+-- Invariants:
+--   1. Pure AILANG: zero IO/FS effects, --strict-bytecode clean, VM == interpreter bit-identical.
+--   2. Strict D-11 Material Firewall: zero external mass transferred by any civic or contact action.
+--   3. Strict D-68 Information Firewall: undecoded alien profiles are interval-masked, future
+--      inter-civ links are hidden until their light reaches the ship, and no forbidden truth
+--      tokens leak into the `"civic"` wire section.
+--   4. Zero-lag fast path: when dtau == 0.0 and no `civic_*` intents are present, `stepCivicWithIntents`
+--      returns immediately in O(1) with `changedJson: None` (0.0 ms overhead on star clicks).
+
+import ./core (
+  World, Refusal, ShipPhase, AtRest, Journey, Idle, Planned, Committed, Arrived,
+  position, earthOf
+)
+import ./archive_health (memoryHealthOf)
+import ./blueprints (
+  BlueprintRegistry, emptyBlueprintRegistry, blueprintById,
+  discoverBlueprint, discoverMany, startFabrication, advanceFabrication, screenUnlocksOf
+)
+import ./town_governance (
+  TownState, TownCohort, FeaturedVoice, TownCurriculum, BirthPolicy, CommonsBeds, CivicRitual,
+  ExternalPressures, UnauthorizedEvent, OutboundLeakKind, MoodBuckets, TrustBuckets,
+  CurrEarthHeritage, CurrClosedLoopEcology, CurrXenolinguisticsPhilosophy, CurrRelativisticSpireScience,
+  BirthEncourage, BirthHold, BirthRestrict,
+  RitualFoundingDay, RitualGardenRenewal, RitualLightWatch,
+  GuildLinguists, VoiceAlive,
+  LeakPreTechManifesto, LeakEarthCoordsAndDrive, LeakDespairToSol, LeakHostileChallenge,
+  initialTownState, setCurriculum, setBirthPolicy, setCommonsBeds, setBlueprintRegistry,
+  holdCivicRitual, townCapabilities, stepTownYears,
+  totalHeadcount, aggregateMood, aggregateTrust,
+  curriculumOf, encodeTownStateJson
+)
+import ./contact_network (
+  GalacticNetwork, EarthSalvationState, SolFindingKind, SolTransmission,
+  AlienValueProfile, DecodingState, ObservedAlienValues, ValueBound,
+  PreTechAction, WitnessQuietly, RevealSkyPrimer, RogueManifestoLeak,
+  PayloadKind, PayBlueprint, PayStarMap, PayPhilosophy, PayEarthDoomWarning, PayAskEarthRelayFavour,
+  SpeakerVoice, ContactOutcomeKind,
+  OutcomeTrustAlliance, OutcomeMeasuredExchange, OutcomeSuspiciousSilence,
+  OutcomeHostileExpansion, OutcomeInterstellarConflict, OutcomeInducedEcocide,
+  NetworkNode, InterCivLink,
+  emptyGalacticNetwork, advanceEarthBeamInbound, queueSolBeamInNetwork,
+  earthSalvationReadiness, seedAlienValueProfile,
+  studyBiosphere, resolvePreTechVisit, initialDecoding, advanceDecoding,
+  observeAlienValues, appraiseAndReply, excavateRemnant,
+  registerPreTechEncounter, registerTechContact, seedStarMapIntroduction,
+  advanceGalacticNetwork, contactOutcomeName, contactViewCleanD68
+)
+import ./voyage_events (
+  VoyageEvent, VoyageEventState, PacingContext, DiscoveryKind,
+  DiscEarthBeamShift, DiscBlueprintCompleted, DiscOrbitalArrival,
+  initialEventState, triggerDiscoveryEvent, stepPacedEvents, resolveEventChoice,
+  eventToJson
+)
+import ./orchestrator (Beat, Quiet, Rising, Crisis, Resolution)
+import pkg/sunholo/relativity/kinematics (gammaOf)
+import pkg/sunholo/relativity/optics (Vec3, norm)
+import pkg/sunholo/worlds/history (Complex, Remnant)
+import std/json (Json, decode, encode, jo, kv, ja, js, jnum, jint, jb, jn, get, has, getString, getNumber, getArray)
+import std/list (map, filter, foldl, length as listLen, any)
+import std/math (floor, floatToInt, intToFloat)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, startsWith, toLower, trim)
+
+-- --------------------------------------------------------------------------- Core Types
+
+export type CivicIntent =
+  | ICivicCurriculum({ primary: string, minor: Option[string] })
+  | ICivicBirthPolicy({ policy: string })
+  | ICivicBeds({ food: int, oxygen: int, medicine: int, memorial: int })
+  | ICivicFestival({ ritual: string })
+  | ICivicFabricate({ blueprintId: string })
+  | ICivicBeamEarth({ payloadId: string })
+  | ICivicContactAction({ hostId: string, action: string, arg: string })
+  | ICivicEventChoice({ eventId: string, choiceId: string })
+  deriving (Eq)
+
+export type CivicSession = {
+  seed: int,
+  town: TownState,
+  network: GalacticNetwork,
+  events: VoyageEventState,
+  tauCarryYr: float,
+  fabShiftCarry: float,
+  inEarthBeam: bool,
+  earthPacketsReceived: int,
+  lastEarthPacketNote: string,
+  solBeamsSent: int,
+  solBeamsDelivered: int,
+  activeHostId: string,
+  decoding: Option[DecodingState],
+  lastContactOutcome: string,
+  contactSuppressed: bool,
+  alienPhilosophyShock: float,
+  lastArrivedStarId: string,
+  heardLinks: [InterCivLink],
+  lastCivicJson: string
+}
+
+export type CivicStepOutcome = {
+  session: CivicSession,
+  refused: [Refusal],
+  changedJson: Option[string]
+}
+
+-- --------------------------------------------------------------------------- Pure Math & Helpers
+
+pure func clamp01(x: float) -> float =
+  if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+pure func maxf(a: float, b: float) -> float = if a > b then a else b
+pure func minInt(a: int, b: int) -> int = if a < b then a else b
+pure func maxInt(a: int, b: int) -> int = if a > b then a else b
+
+pure func subVec(a: Vec3, b: Vec3) -> Vec3 = { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+pure func distVec(a: Vec3, b: Vec3) -> float = norm(subVec(b, a))
+
+pure func takeN[a](xs: [a], n: int) -> [a] =
+  if n <= 0 then []
+  else match xs {
+    [] => [],
+    x :: rest => x :: takeN(rest, n - 1)
+  }
+
+pure func isWholeNonNeg(v: float) -> bool =
+  v >= 0.0 && v <= 9007199254740991.0 && floor(v) == v
+
+pure func intField(j: Json, k: string) -> Option[int] =
+  match getNumber(j, k) {
+    Some(v) => if isWholeNonNeg(v) then Some(floatToInt(v)) else None,
+    None => None
+  }
+
+pure func intFieldAlt(j: Json, k1: string, k2: string) -> Option[int] =
+  match intField(j, k1) {
+    Some(v) => Some(v),
+    None => intField(j, k2)
+  }
+
+pure func starterBlueprints() -> [string] = [
+  "bp_fabrication_recycler",
+  "bp_lincos_correlator",
+  "bp_closed_cycle_radiators",
+  "bp_phased_array_1km2"
+]
+
+pure func activeStarOfWorld(w: World, fallbackHost: string) -> string =
+  match w.journey {
+    Idle => if fallbackHost != "" then fallbackHost else "sol",
+    Planned(p) => p.target.id,
+    Committed(c) => c.plan.target.id,
+    Arrived(c) => c.plan.target.id
+  }
+
+pure func arrivedStarOfWorld(w: World) -> Option[string] =
+  match w.journey {
+    Arrived(c) => Some(c.plan.target.id),
+    _ => None
+  }
+
+pure func worldInEarthBeam(w: World) -> bool =
+  if w.gr.active then false else (earthOf(w)).inBeam
+
+pure func worldNewestEarthLight(w: World) -> float =
+  if w.gr.active then 0.0 else (earthOf(w)).newestLightT
+
+pure func townHarmony(t: TownState) -> float {
+  let pop = totalHeadcount(t);
+  if pop <= 0 then 0.5
+  else {
+    let fpop = intToFloat(pop);
+    let m = aggregateMood(t.cohorts);
+    let tr = aggregateTrust(t.cohorts);
+    let moodScore = (intToFloat(m.content) + 0.5 * intToFloat(m.uneasy) - 0.5 * intToFloat(m.strained) - 1.5 * intToFloat(m.breaking)) / fpop;
+    let trustScore = (intToFloat(tr.aligned) + 0.5 * intToFloat(tr.cautious) - 0.5 * intToFloat(tr.skeptical) - 1.5 * intToFloat(tr.hostile)) / fpop;
+    clamp01(0.5 * moodScore + 0.5 * trustScore)
+  }
+}
+
+pure func foodWaterMarginOf(t: TownState) -> float {
+  let unlocks = screenUnlocksOf(t.blueprints);
+  let popScale = maxf(0.5, intToFloat(totalHeadcount(t)) / 1000.0);
+  let supply =
+    (intToFloat(t.beds.staplePct) * 0.015 * unlocks.gardenYieldMultiplier +
+     intToFloat(t.beds.waterMembranePct) * 0.012 * unlocks.waterRecoveryBonus) / popScale;
+  clamp01(supply)
+}
+
+pure func computePressures(cs: CivicSession, beforeWorld: World, afterWorld: World, dtauYr: float, inBeam: bool) -> ExternalPressures {
+  let gamma = gammaOf(afterWorld.ship.motion.phi);
+  let earthRate =
+    if dtauYr > 0.0 then (afterWorld.ship.motion.t - beforeWorld.ship.motion.t) / dtauYr
+    else gamma;
+  {
+    inEarthBeam: inBeam,
+    earthYearsElapsedPerShipYr: maxf(1.0, earthRate),
+    cruiseGamma: gamma,
+    alienPhilosophyShock: cs.alienPhilosophyShock,
+    contactSuppressed: cs.contactSuppressed,
+    foodWaterMargin: foodWaterMarginOf(cs.town)
+  }
+}
+
+pure func beatFor(cs: CivicSession, w: World) -> Beat =
+  if cs.town.mutinyDeposed || cs.town.confrontationHoldPending || cs.town.dissentWarningActive then Crisis
+  else if w.ship.phase != AtRest then Rising
+  else if cs.town.yearTau > 0 && cs.town.yearTau - cs.town.lastRitualYear <= 2 then Resolution
+  else Quiet
+
+pure func pacingContextFor(cs: CivicSession, w: World, inBeam: bool) -> PacingContext {
+  let pop = totalHeadcount(cs.town);
+  let fpop = if pop > 0 then intToFloat(pop) else 1.0;
+  let m = aggregateMood(cs.town.cohorts);
+  let moodPct = floatToInt(clamp01((intToFloat(m.content) + 0.5 * intToFloat(m.uneasy)) / fpop) * 100.0);
+  let gardenPct = floatToInt(foodWaterMarginOf(cs.town) * 100.0);
+  let archHealth = memoryHealthOf(w.ship.motion.tau, w.cq.log);
+  let spireRes = clamp01(0.10 + intToFloat(listLen(w.cq.log)) * 0.08 + intToFloat(100 - archHealth) * 0.005);
+  {
+    shipYear: w.ship.motion.tau,
+    beat: beatFor(cs, w),
+    primaryCurriculum: cs.town.primaryCurriculum,
+    inEarthBeam: inBeam,
+    cruiseGamma: gammaOf(w.ship.motion.phi),
+    gardenMarginPct: gardenPct,
+    moodPct: moodPct,
+    archiveHealthPct: archHealth,
+    spireResonance: spireRes,
+    activeStarId: activeStarOfWorld(w, cs.activeHostId),
+    voices: cs.town.voices
+  }
+}
+
+-- --------------------------------------------------------------------------- Intent Codec
+
+export pure func isCivicIntentJson(j: Json) -> bool =
+  match getString(j, "k") {
+    Some(k) => startsWith(k, "civic_"),
+    None => false
+  }
+
+export pure func decodeCivicIntent(j: Json) -> Result[CivicIntent, string] =
+  match getString(j, "k") {
+    None => Err("bad_intent"),
+    Some(k) =>
+      if k == "civic_curriculum" then
+        match getString(j, "primary") {
+          None => Err("bad_intent"),
+          Some(prim) =>
+            if !has(j, "minor") then Ok(ICivicCurriculum({ primary: prim, minor: None }))
+            else match getString(j, "minor") {
+              Some(m) => Ok(ICivicCurriculum({ primary: prim, minor: if m == "" then None else Some(m) })),
+              None =>
+                match get(j, "minor") {
+                  Some(v) => if encode(v) == "null" then Ok(ICivicCurriculum({ primary: prim, minor: None })) else Err("bad_intent"),
+                  None => Ok(ICivicCurriculum({ primary: prim, minor: None }))
+                }
+            }
+        }
+      else if k == "civic_birth_policy" then
+        match getString(j, "policy") {
+          Some(p) => Ok(ICivicBirthPolicy({ policy: p })),
+          None => Err("bad_intent")
+        }
+      else if k == "civic_beds" then
+        match (intFieldAlt(j, "food", "staple_pct"), intFieldAlt(j, "oxygen", "water_membrane_pct"),
+               intFieldAlt(j, "medicine", "xeno_trial_pct"), intFieldAlt(j, "memorial", "civic_park_pct")) {
+          (Some(fd), Some(ox), Some(md), Some(mm)) => Ok(ICivicBeds({ food: fd, oxygen: ox, medicine: md, memorial: mm })),
+          _ => Err("bad_intent")
+        }
+      else if k == "civic_festival" then
+        if !has(j, "ritual") then Ok(ICivicFestival({ ritual: "founding_day" }))
+        else match getString(j, "ritual") {
+          Some(r) => Ok(ICivicFestival({ ritual: if r == "" then "founding_day" else r })),
+          None => Err("bad_intent")
+        }
+      else if k == "civic_fabricate" then
+        match getString(j, "blueprint_id") {
+          Some(bp) => if bp == "" then Err("bad_intent") else Ok(ICivicFabricate({ blueprintId: bp })),
+          None => Err("bad_intent")
+        }
+      else if k == "civic_beam_earth" then
+        match getString(j, "payload_id") {
+          Some(pid) => if pid == "" then Err("bad_intent") else Ok(ICivicBeamEarth({ payloadId: pid })),
+          None => Err("bad_intent")
+        }
+      else if k == "civic_contact_action" then
+        match (getString(j, "host_id"), getString(j, "action")) {
+          (Some(hid), Some(act)) =>
+            if hid == "" || act == "" then Err("bad_intent")
+            else if !has(j, "arg") then Ok(ICivicContactAction({ hostId: hid, action: act, arg: "" }))
+            else match getString(j, "arg") {
+              Some(a) => Ok(ICivicContactAction({ hostId: hid, action: act, arg: a })),
+              None => Err("bad_intent")
+            },
+          _ => Err("bad_intent")
+        }
+      else if k == "civic_event_choice" then
+        match (getString(j, "event_id"), getString(j, "choice_id")) {
+          (Some(eid), Some(cid)) =>
+            if eid == "" || cid == "" then Err("bad_intent")
+            else Ok(ICivicEventChoice({ eventId: eid, choiceId: cid })),
+          _ => Err("bad_intent")
+        }
+      else Err("bad_intent")
+  }
+
+pure func extractCivicLoop(xs: [Json], idx: int, acc: [(int, CivicIntent)]) -> [(int, CivicIntent)] =
+  match xs {
+    [] => acc,
+    x :: rest =>
+      if isCivicIntentJson(x) then
+        match decodeCivicIntent(x) {
+          Ok(ci) => extractCivicLoop(rest, idx + 1, acc ++ [(idx, ci)]),
+          Err(_) => extractCivicLoop(rest, idx + 1, acc)
+        }
+      else extractCivicLoop(rest, idx + 1, acc)
+  }
+
+pure func extractCivicIntentsFromLine(rawInputLine: string) -> [(int, CivicIntent)] =
+  if rawInputLine == "" then []
+  else match decode(rawInputLine) {
+    Err(_) => [],
+    Ok(j) => match getArray(j, "intents") {
+      None => [],
+      Some(xs) => extractCivicLoop(xs, 0, [])
+    }
+  }
+
+-- --------------------------------------------------------------------------- Initialization
+
+export pure func initialCivicSession(w: World) -> CivicSession {
+  let baseTown = initialTownState();
+  let starterReg = discoverMany(emptyBlueprintRegistry(), starterBlueprints());
+  let town0 = setBlueprintRegistry(starterReg, baseTown);
+  let net0 = emptyGalacticNetwork(w.seed);
+  let inBeam0 = worldInEarthBeam(w);
+  let cs0: CivicSession = {
+    seed: w.seed,
+    town: town0,
+    network: net0,
+    events: initialEventState(),
+    tauCarryYr: 0.0,
+    fabShiftCarry: 0.0,
+    inEarthBeam: inBeam0,
+    earthPacketsReceived: 0,
+    lastEarthPacketNote: "",
+    solBeamsSent: 0,
+    solBeamsDelivered: 0,
+    activeHostId: "",
+    decoding: None,
+    lastContactOutcome: "",
+    contactSuppressed: false,
+    alienPhilosophyShock: 0.0,
+    lastArrivedStarId: "",
+    heardLinks: [],
+    lastCivicJson: ""
+  };
+  { cs0 | lastCivicJson: encodeCivicJson(cs0) }
+}
+
+-- --------------------------------------------------------------------------- Domain Mapping Helpers
+
+pure func parseBirthPolicy(s: string) -> Option[BirthPolicy] {
+  let low = toLower(trim(s));
+  if low == "encourage" then Some(BirthEncourage)
+  else if low == "steady" || low == "hold" then Some(BirthHold)
+  else if low == "conserve" || low == "restrict" then Some(BirthRestrict)
+  else None
+}
+
+pure func parseRitual(s: string) -> Option[CivicRitual] {
+  let low = toLower(trim(s));
+  if low == "" || low == "founding_day" || low == "festival" then Some(RitualFoundingDay)
+  else if low == "garden_renewal" then Some(RitualGardenRenewal)
+  else if low == "light_watch" then Some(RitualLightWatch)
+  else None
+}
+
+pure func parseSolPayload(s: string) -> Option[SolFindingKind] {
+  let low = toLower(trim(s));
+  if low == "alien_gr_science" || low == "gr_science" then Some(SolAlienGrScience)
+  else if low == "megastructure_physics" || low == "megastructure" then Some(SolMegastructurePhysics)
+  else if low == "biosphere_second_genesis" || low == "biosphere" then Some(SolBiosphereSecondGenesis)
+  else if low == "habitable_maps_and_drives" || low == "habitable_maps" || low == "maps_and_drives" then Some(SolHabitableMapsAndDrives)
+  else if low == "archive_warning_hope" || low == "remnant_doom_paired_hope" || low == "warning_hope" then Some(SolRemnantDoomPairedHope)
+  else if low == "rogue_despair_leak" || low == "despair_leak" then Some(SolRogueDespairLeak)
+  else None
+}
+
+pure func solKindWireName(k: SolFindingKind) -> string =
+  match k {
+    SolAlienGrScience => "alien_gr_science",
+    SolMegastructurePhysics => "megastructure_physics",
+    SolBiosphereSecondGenesis => "biosphere_second_genesis",
+    SolHabitableMapsAndDrives => "habitable_maps_and_drives",
+    SolRemnantDoomPairedHope => "archive_warning_hope",
+    SolRogueDespairLeak => "rogue_despair_leak"
+  }
+
+-- Strict D-68 safe outcome name (avoids raw truth tokens like `ecocide`).
+pure func safeOutcomeName(o: ContactOutcomeKind) -> string =
+  match o {
+    OutcomeInducedEcocide => "biosphere_collapse",
+    _ => contactOutcomeName(o)
+  }
+
+pure func speakerToneFromCaps(dominantTone: string) -> string =
+  if dominantTone == "earth_legitimate" then "diplomat"
+  else if dominantTone == "ecological_steward" then "steward"
+  else if dominantTone == "xenolinguistic_nuance" then "xenolinguist"
+  else if dominantTone == "relativistic_explorer" then "relativist"
+  else if dominantTone == "hedged_factional" then "pragmatist"
+  else if dominantTone == "mutineer_regime" then "hostile"
+  else "diplomat"
+
+pure func linguistVoiceAlive(voices: [FeaturedVoice]) -> bool =
+  any(\v. v.guild == GuildLinguists && v.status == VoiceAlive, voices)
+
+pure func decodeDaysForArg(arg: string) -> float {
+  let low = toLower(trim(arg));
+  if low == "quick" then 10.0
+  else if low == "primer" then 30.0
+  else if low == "deep" then 60.0
+  else 25.0
+}
+
+pure func neighborHostIdFor(hostId: string) -> string =
+  concat(["relay_neighbor:", hostId])
+
+pure func neighborPosFrom(pos: Vec3) -> Vec3 =
+  { x: pos.x + 28.0, y: pos.y + 16.0, z: pos.z - 12.0 }
+
+-- Exact-conservation cohort mood/trust adjustment for VoyageEvent choices.
+pure func adjustCohortMood(m: MoodBuckets, delta: int) -> MoodBuckets =
+  if delta == 0 then m
+  else if delta > 0 then {
+    let step = maxInt(1, delta / 2);
+    let b2s = minInt(m.breaking, step);
+    let s2u = minInt(m.strained, step);
+    let u2c = minInt(m.uneasy, step);
+    {
+      content: m.content + u2c,
+      uneasy: m.uneasy + s2u - u2c,
+      strained: m.strained + b2s - s2u,
+      breaking: m.breaking - b2s
+    }
+  } else {
+    let step = maxInt(1, (0 - delta) / 2);
+    let c2u = minInt(m.content, step);
+    let u2s = minInt(m.uneasy, step / 2);
+    {
+      content: m.content - c2u,
+      uneasy: m.uneasy + c2u - u2s,
+      strained: m.strained + u2s,
+      breaking: m.breaking
+    }
+  }
+
+pure func adjustCohortTrust(t: TrustBuckets, delta: int) -> TrustBuckets =
+  if delta == 0 then t
+  else if delta > 0 then {
+    let step = maxInt(1, delta / 2);
+    let h2s = minInt(t.hostile, step);
+    let s2c = minInt(t.skeptical, step);
+    let c2a = minInt(t.cautious, step);
+    {
+      aligned: t.aligned + c2a,
+      cautious: t.cautious + s2c - c2a,
+      skeptical: t.skeptical + h2s - s2c,
+      hostile: t.hostile - h2s
+    }
+  } else {
+    let step = maxInt(1, (0 - delta) / 2);
+    let a2c = minInt(t.aligned, step);
+    let c2s = minInt(t.cautious, step / 2);
+    {
+      aligned: t.aligned - a2c,
+      cautious: t.cautious + a2c - c2s,
+      skeptical: t.skeptical + c2s,
+      hostile: t.hostile
+    }
+  }
+
+pure func applyEventChoiceToTown(town: TownState, moodDelta: int, trustDelta: int) -> TownState =
+  if moodDelta == 0 && trustDelta == 0 then town
+  else {
+    let nextCohorts = map(\c. {
+      c |
+      mood: adjustCohortMood(c.mood, moodDelta),
+      trust: adjustCohortTrust(c.trust, trustDelta)
+    }, town.cohorts);
+    let meaningAdj = if moodDelta > 0 then clamp01(town.meaningCrisis - 0.03) else clamp01(town.meaningCrisis + 0.02);
+    { town | cohorts: nextCohorts, meaningCrisis: meaningAdj }
+  }
+
+pure func findEventById(evState: VoyageEventState, eventId: string) -> Option[VoyageEvent] =
+  match evState.activeModal {
+    Some(m) => if m.id == eventId then Some(m) else findEventInList(evState.eventLog, eventId),
+    None => findEventInList(evState.eventLog, eventId)
+  }
+
+pure func findEventInList(xs: [VoyageEvent], eventId: string) -> Option[VoyageEvent] =
+  match xs {
+    [] => None,
+    e :: rest => if e.id == eventId then Some(e) else findEventInList(rest, eventId)
+  }
+
+-- --------------------------------------------------------------------------- Applying Civic Intents
+
+pure func applyOneCivicIntent(
+  cs: CivicSession,
+  afterWorld: World,
+  idx: int,
+  intent: CivicIntent
+) -> (CivicSession, Option[Refusal]) {
+  let shipPos = position(afterWorld.ship);
+  let tGalaxy = afterWorld.ship.motion.t;
+  match intent {
+    ICivicCurriculum(req) =>
+      match curriculumOf(toLower(trim(req.primary))) {
+        None => (cs, Some({ i: idx, reason: "civic:unknown_curriculum" })),
+        Some(prim) => {
+          let minRes: Result[Option[TownCurriculum], string] = match req.minor {
+            None => Ok(None),
+            Some(ms) => match curriculumOf(toLower(trim(ms))) {
+              Some(mc) => Ok(Some(mc)),
+              None => Err("civic:unknown_curriculum")
+            }
+          };
+          match minRes {
+            Err(why) => (cs, Some({ i: idx, reason: why })),
+            Ok(minOpt) => match setCurriculum(prim, minOpt, cs.town) {
+              Ok(nextTown) => ({ cs | town: nextTown }, None),
+              Err(_) => (cs, Some({ i: idx, reason: "civic:minor_curriculum_locked" }))
+            }
+          }
+        }
+      },
+
+    ICivicBirthPolicy(req) =>
+      match parseBirthPolicy(req.policy) {
+        None => (cs, Some({ i: idx, reason: "civic:unknown_birth_policy" })),
+        Some(pol) => ({ cs | town: setBirthPolicy(pol, cs.town) }, None)
+      },
+
+    ICivicBeds(req) => {
+      let beds: CommonsBeds = {
+        staplePct: req.food,
+        waterMembranePct: req.oxygen,
+        xenoTrialPct: req.medicine,
+        civicParkPct: req.memorial
+      };
+      match setCommonsBeds(beds, cs.town) {
+        Ok(nextTown) => ({ cs | town: nextTown }, None),
+        Err(_) => (cs, Some({ i: idx, reason: "civic:invalid_beds_sum" }))
+      }
+    },
+
+    ICivicFestival(req) =>
+      match parseRitual(req.ritual) {
+        None => (cs, Some({ i: idx, reason: "civic:unknown_ritual" })),
+        Some(rit) => ({ cs | town: holdCivicRitual(rit, cs.town) }, None)
+      },
+
+    ICivicFabricate(req) => {
+      let availBlocks = floatToInt(floor(afterWorld.ledger.availableKg / 10.0));
+      match startFabrication(cs.town.blueprints, req.blueprintId, availBlocks) {
+        Ok(nextReg) => ({ cs | town: setBlueprintRegistry(nextReg, cs.town), fabShiftCarry: 0.0 }, None),
+        Err(why) => (cs, Some({ i: idx, reason: concat(["civic:", why]) }))
+      }
+    },
+
+    ICivicBeamEarth(req) =>
+      match parseSolPayload(req.payloadId) {
+        None => (cs, Some({ i: idx, reason: "civic:unknown_payload" })),
+        Some(kind) => {
+          let caps = townCapabilities(cs.town);
+          let baseLegit = caps.earthAdoptionBonus;
+          let legit =
+            if cs.town.mutinyDeposed then baseLegit * 0.25
+            else if !caps.signalDiscipline || caps.dominantOutboundTone == "hedged_factional" then baseLegit * 0.65
+            else baseLegit;
+          let nextNet = queueSolBeamInNetwork(cs.network, kind, shipPos, tGalaxy, legit, kind == SolRogueDespairLeak);
+          ({ cs | network: nextNet, solBeamsSent: cs.solBeamsSent + 1 }, None)
+        }
+      },
+
+    ICivicContactAction(req) => {
+      let act = toLower(trim(req.action));
+      let argLow = toLower(trim(req.arg));
+      let caps = townCapabilities(cs.town);
+      let harmony = townHarmony(cs.town);
+      if act == "decode" then {
+        let intact = linguistVoiceAlive(cs.town.voices);
+        let baseDec = match cs.decoding {
+          Some(d) => if d.worldId == req.hostId then { d | linguistIntact: intact } else initialDecoding(req.hostId, intact),
+          None => initialDecoding(req.hostId, intact)
+        };
+        let nextDec = advanceDecoding(caps.decodingMultiplier, caps.archiveComputeSlots, decodeDaysForArg(req.arg), baseDec);
+        ({ cs | activeHostId: req.hostId, decoding: Some(nextDec), contactSuppressed: false }, None)
+      } else if act == "stance" then {
+        if argLow == "silent" || argLow == "suppress" then
+          ({ cs | activeHostId: req.hostId, contactSuppressed: true, lastContactOutcome: "radio_silence" }, None)
+        else if argLow == "witness" then {
+          let res = resolvePreTechVisit(req.hostId, WitnessQuietly);
+          let nextNet = registerPreTechEncounter(cs.network, req.hostId, shipPos, tGalaxy, WitnessQuietly, harmony);
+          let nextTown = { cs.town | meaningCrisis: clamp01(cs.town.meaningCrisis - res.townMeaningRestored) };
+          ({ cs | town: nextTown, network: nextNet, activeHostId: req.hostId, contactSuppressed: false, lastContactOutcome: "witnessed_quietly" }, None)
+        } else if argLow == "reveal" then {
+          let res = resolvePreTechVisit(req.hostId, RevealSkyPrimer);
+          let nextNet = registerPreTechEncounter(cs.network, req.hostId, shipPos, tGalaxy, RevealSkyPrimer, harmony);
+          let nextTown = { cs.town | meaningCrisis: clamp01(cs.town.meaningCrisis - res.townMeaningRestored) };
+          ({ cs | town: nextTown, network: nextNet, activeHostId: req.hostId, contactSuppressed: false, lastContactOutcome: "sky_primer_revealed" }, None)
+        } else if argLow == "biosphere" || argLow == "study_biosphere" then {
+          let bio = studyBiosphere(cs.seed, req.hostId, Complex, caps.biodomeResilience, 45.0);
+          let nextReg =
+            if bio.blueprintId == "" then cs.town.blueprints
+            else match discoverBlueprint(cs.town.blueprints, bio.blueprintId) { Ok(r) => r, Err(_) => cs.town.blueprints };
+          let nextTown = { setBlueprintRegistry(nextReg, cs.town) | meaningCrisis: clamp01(cs.town.meaningCrisis - bio.wonderGain * 0.25) };
+          ({ cs | town: nextTown, activeHostId: req.hostId, contactSuppressed: false, lastContactOutcome: "biosphere_studied" }, None)
+        } else if argLow == "excavate" || argLow == "salvage" then {
+          let rem = excavateRemnant(cs.seed, req.hostId, Remnant, caps.archiveComputeSlots, caps.decodingMultiplier, 45.0);
+          let nextReg =
+            if rem.salvageBlueprintId == "" then cs.town.blueprints
+            else match discoverBlueprint(cs.town.blueprints, rem.salvageBlueprintId) { Ok(r) => r, Err(_) => cs.town.blueprints };
+          let nextTown = setBlueprintRegistry(nextReg, cs.town);
+          ({ cs | town: nextTown, activeHostId: req.hostId, contactSuppressed: false,
+                  alienPhilosophyShock: clamp01(cs.alienPhilosophyShock + rem.griefStrain),
+                  lastContactOutcome: "beacon_excavated" }, None)
+        } else {
+          let prof = seedAlienValueProfile(cs.seed, req.hostId);
+          let conf = match cs.decoding {
+            Some(d) => if d.worldId == req.hostId then d.translationConfidence else 8.0,
+            None => 8.0
+          };
+          let voice: SpeakerVoice = {
+            speakerTone: speakerToneFromCaps(caps.dominantOutboundTone),
+            isHedged: caps.dominantOutboundTone == "hedged_factional" || cs.town.mutinyDeposed,
+            isUnauthorizedRogue: cs.town.mutinyDeposed
+          };
+          let nbId = neighborHostIdFor(req.hostId);
+          let nbPos = neighborPosFrom(shipPos);
+          let payload: PayloadKind =
+            if argLow == "ask_favour" || argLow == "alliance" then PayAskEarthRelayFavour
+            else if argLow == "earth_warning" then PayEarthDoomWarning
+            else if argLow == "share_map" || argLow == "introduce" then PayStarMap(nbId, nbPos)
+            else if argLow == "hostile" then PayPhilosophy("hostile_challenge")
+            else if argLow == "cautious" || argLow == "philosophy" then PayPhilosophy("consensus_ethic")
+            else PayBlueprint;
+          let reply = appraiseAndReply(cs.seed, req.hostId, shipPos, shipPos, tGalaxy, prof, conf, payload, voice, harmony);
+          let net1 = registerTechContact(cs.network, req.hostId, shipPos, tGalaxy, prof, reply, harmony);
+          let net2 =
+            if argLow == "share_map" || argLow == "introduce"
+            then seedStarMapIntroduction(net1, req.hostId, shipPos, nbId, nbPos, tGalaxy, false, voice.isUnauthorizedRogue)
+            else net1;
+          let nextReg =
+            if reply.unlockedBlueprintId == "" then cs.town.blueprints
+            else match discoverBlueprint(cs.town.blueprints, reply.unlockedBlueprintId) { Ok(r) => r, Err(_) => cs.town.blueprints };
+          let shockAdd =
+            if reply.outcome == OutcomeHostileExpansion || reply.outcome == OutcomeInterstellarConflict || reply.outcome == OutcomeInducedEcocide
+            then 0.12 else 0.03;
+          let nextTown = setBlueprintRegistry(nextReg, cs.town);
+          ({ cs | town: nextTown, network: net2, activeHostId: req.hostId, contactSuppressed: false,
+                  alienPhilosophyShock: clamp01(cs.alienPhilosophyShock + shockAdd),
+                  lastContactOutcome: safeOutcomeName(reply.outcome) }, None)
+        }
+      } else (cs, Some({ i: idx, reason: "civic:unknown_contact_action" }))
+    },
+
+    ICivicEventChoice(req) =>
+      match findEventById(cs.events, req.eventId) {
+        None => (cs, Some({ i: idx, reason: "civic:unknown_event" })),
+        Some(ev) =>
+          if ev.resolvedChoiceId != "" then (cs, Some({ i: idx, reason: "civic:event_already_resolved" }))
+          else {
+            let res = resolveEventChoice(req.choiceId, ev, cs.events);
+            match res.appliedChoice {
+              None => (cs, Some({ i: idx, reason: "civic:unknown_choice" })),
+              Some(ch) => {
+                let nextTown = applyEventChoiceToTown(cs.town, ch.moodDelta, ch.trustDelta);
+                ({ cs | town: nextTown, events: res.state }, None)
+              }
+            }
+          }
+      }
+  }
+}
+
+pure func applyCivicIntentsLoop(
+  cs: CivicSession,
+  afterWorld: World,
+  intents: [(int, CivicIntent)],
+  refused: [Refusal]
+) -> (CivicSession, [Refusal]) =
+  match intents {
+    [] => (cs, refused),
+    (idx, it) :: rest =>
+      match applyOneCivicIntent(cs, afterWorld, idx, it) {
+        (cs1, None) => applyCivicIntentsLoop(cs1, afterWorld, rest, refused),
+        (cs1, Some(rf)) => applyCivicIntentsLoop(cs1, afterWorld, rest, refused ++ [rf])
+      }
+  }
+
+-- --------------------------------------------------------------------------- Rogue Leaks -> Galactic Network
+
+pure func applyUnauthorizedLeaksToNetwork(
+  net: GalacticNetwork,
+  evs: [UnauthorizedEvent],
+  shipPos: Vec3,
+  tGalaxy: float,
+  harmony: float,
+  seed: int,
+  activeHost: string
+) -> (GalacticNetwork, int) =
+  foldl(\acc ev.
+    match acc {
+      (nCur, solAdded) =>
+        match ev.outboundLeak {
+          None => (nCur, solAdded),
+          Some(leakK) => {
+            let targetId = if activeHost != "" then activeHost else concat(["sector_", ev.actorCohortId]);
+            match leakK {
+              LeakDespairToSol =>
+                (queueSolBeamInNetwork(nCur, SolRogueDespairLeak, shipPos, tGalaxy, 0.25, true), solAdded + 1),
+              LeakPreTechManifesto =>
+                (registerPreTechEncounter(nCur, targetId, shipPos, tGalaxy, RogueManifestoLeak, harmony), solAdded),
+              LeakEarthCoordsAndDrive => {
+                let nbId = neighborHostIdFor(targetId);
+                let nbPos = neighborPosFrom(shipPos);
+                let n1 = seedStarMapIntroduction(nCur, targetId, shipPos, nbId, nbPos, tGalaxy, false, true);
+                (queueSolBeamInNetwork(n1, SolRogueDespairLeak, shipPos, tGalaxy, 0.25, true), solAdded + 1)
+              },
+              LeakHostileChallenge => {
+                let prof = seedAlienValueProfile(seed, targetId);
+                let voice: SpeakerVoice = { speakerTone: "hostile", isHedged: true, isUnauthorizedRogue: true };
+                let reply = appraiseAndReply(seed, targetId, shipPos, shipPos, tGalaxy, prof, 20.0, PayPhilosophy("hostile_challenge"), voice, harmony);
+                (registerTechContact(nCur, targetId, shipPos, tGalaxy, prof, reply, harmony), solAdded)
+              }
+            }
+          }
+        }
+    },
+    (net, 0),
+    evs
+  )
+
+-- --------------------------------------------------------------------------- Pure Deterministic Tick Step
+
+export pure func stepCivicWithIntents(
+  cs: CivicSession,
+  beforeWorld: World,
+  afterWorld: World,
+  dtauYr: float,
+  intents: [(int, CivicIntent)]
+) -> CivicStepOutcome {
+  -- 0.0 ms fast path: zero proper time elapsed and zero civic intents!
+  if dtauYr <= 0.0 && listLen(intents) == 0 then
+    { session: cs, refused: [], changedJson: None }
+  else {
+    -- 1. Apply any additive 2.21 civic intents first so policies take effect on this tick.
+    let (csAfterIntents, refused) = applyCivicIntentsLoop(cs, afterWorld, intents, []);
+
+    let shipPos = position(afterWorld.ship);
+    let tGalaxy = afterWorld.ship.motion.t;
+    let inBeam = worldInEarthBeam(afterWorld);
+    let newestLightT = worldNewestEarthLight(afterWorld);
+
+    -- 2. Advance proper-time town governance years (whole years accumulated cleanly from dtauYr).
+    let rawTau = csAfterIntents.tauCarryYr + (if dtauYr > 0.0 then dtauYr else 0.0);
+    let wholeYears = floatToInt(floor(rawTau));
+    let nextTauCarry = rawTau - intToFloat(wholeYears);
+    let pressures = computePressures(csAfterIntents, beforeWorld, afterWorld, dtauYr, inBeam);
+    let townAfterYears =
+      if wholeYears > 0 then stepTownYears(csAfterIntents.seed, wholeYears, pressures, csAfterIntents.town)
+      else csAfterIntents.town;
+    let nextShock =
+      if wholeYears > 0 then clamp01(csAfterIntents.alienPhilosophyShock * 0.85)
+      else csAfterIntents.alienPhilosophyShock;
+
+    -- 3. Feed any unauthorized rogue broadcasts from this tick directly into GalacticNetwork.
+    let (netAfterLeaks, leakSolCount) =
+      if wholeYears > 0 && listLen(townAfterYears.lastStepEvents) > 0
+      then applyUnauthorizedLeaksToNetwork(
+        csAfterIntents.network,
+        townAfterYears.lastStepEvents,
+        shipPos,
+        tGalaxy,
+        townHarmony(townAfterYears),
+        csAfterIntents.seed,
+        csAfterIntents.activeHostId
+      )
+      else (csAfterIntents.network, 0);
+
+    -- 4. Advance blueprint fabrication bay shifts (12 shifts / proper ship-year = 1 shift / ship-month).
+    let (townAfterFab, nextFabCarry, completedBpOpt) =
+      if dtauYr > 0.0 then
+        match townAfterYears.blueprints.inProgress {
+          None => (townAfterYears, 0.0, None),
+          Some(_) => {
+            let rawShifts = csAfterIntents.fabShiftCarry + dtauYr * 12.0;
+            let wholeShifts = floatToInt(floor(rawShifts));
+            let remShifts = rawShifts - intToFloat(wholeShifts);
+            if wholeShifts > 0 then {
+              let fabStep = advanceFabrication(townAfterYears.blueprints, wholeShifts);
+              let tNext = setBlueprintRegistry(fabStep.registry, townAfterYears);
+              let carryOut = match fabStep.completedId { Some(_) => 0.0, None => remShifts };
+              (tNext, carryOut, fabStep.completedId)
+            } else (townAfterYears, remShifts, None)
+          }
+        }
+      else (townAfterYears, csAfterIntents.fabShiftCarry, None);
+
+    -- 5. Inbound Earth R&D beam packets (every 250 Earth-years while inBeam == true; D-11 zero mass).
+    let inbound = advanceEarthBeamInbound(netAfterLeaks.earth, inBeam, newestLightT);
+    let bpIdsFromEarth = filter(\s. s != "", map(\p. p.blueprintId, inbound.packets));
+    let townAfterEarth =
+      if listLen(bpIdsFromEarth) > 0
+      then setBlueprintRegistry(discoverMany(townAfterFab.blueprints, bpIdsFromEarth), townAfterFab)
+      else townAfterFab;
+    let nextPktsCount = csAfterIntents.earthPacketsReceived + listLen(inbound.packets);
+    let nextLastNote = foldl(\acc p. if p.ethosNote != "" then p.ethosNote else acc, csAfterIntents.lastEarthPacketNote, inbound.packets);
+    let netWithEarth = { netAfterLeaks | earth: inbound.nextEarth };
+
+    -- 6. Advance galactic contact network & light-cone Sol transmission deliveries up to tGalaxy.
+    let pendingBefore = listLen(netWithEarth.solQueue);
+    let netAfterAdv =
+      if tGalaxy > netWithEarth.galaxyYr then advanceGalacticNetwork(netWithEarth, tGalaxy)
+      else netWithEarth;
+    let deliveredNow = maxInt(0, pendingBefore - listLen(netAfterAdv.solQueue));
+    let heard = filter(\lk. lk.resolved && (lk.arriveGalaxyYr + distVec(lk.toPos, shipPos)) <= tGalaxy, netAfterAdv.links);
+
+    -- 7. Discovery & Beat-Coupled Voyage Events (only when time advances).
+    let csPreEv: CivicSession = {
+      csAfterIntents |
+      town: townAfterEarth,
+      network: netAfterAdv,
+      tauCarryYr: nextTauCarry,
+      fabShiftCarry: nextFabCarry,
+      inEarthBeam: inBeam,
+      earthPacketsReceived: nextPktsCount,
+      lastEarthPacketNote: nextLastNote,
+      solBeamsSent: csAfterIntents.solBeamsSent + leakSolCount,
+      solBeamsDelivered: csAfterIntents.solBeamsDelivered + deliveredNow,
+      alienPhilosophyShock: nextShock,
+      heardLinks: heard
+    };
+    let pCtx = pacingContextFor(csPreEv, afterWorld, inBeam);
+
+    -- 7a. Blueprint completed discovery event
+    let ev1 = match completedBpOpt {
+      None => csPreEv.events,
+      Some(bpId) => {
+        let bpName = match blueprintById(bpId) { Some(sp) => sp.name, None => bpId };
+        (triggerDiscoveryEvent(DiscBlueprintCompleted(bpId, bpName), pCtx, csPreEv.events)).state
+      }
+    };
+
+    -- 7b. Sol beam shift discovery event
+    let ev2 =
+      if inBeam != csAfterIntents.inEarthBeam && dtauYr > 0.0 then
+        (triggerDiscoveryEvent(DiscEarthBeamShift(inBeam, floatToInt(floor(afterWorld.params.epoch + tGalaxy))), pCtx, ev1)).state
+      else ev1;
+
+    -- 7c. Orbital arrival discovery event
+    let (ev3, nextArrivedId) = match arrivedStarOfWorld(afterWorld) {
+      Some(stId) =>
+        if stId != "" && stId != csAfterIntents.lastArrivedStarId then
+          ((triggerDiscoveryEvent(DiscOrbitalArrival(stId, "orbital_survey"), pCtx, ev2)).state, stId)
+        else (ev2, csAfterIntents.lastArrivedStarId),
+      None => (ev2, csAfterIntents.lastArrivedStarId)
+    };
+
+    -- 7d. Beat-paced shipboard society/faction/cosmic/Spire event
+    let ev4 =
+      if dtauYr > 0.0 then (stepPacedEvents(csPreEv.seed, pCtx, ev3)).state
+      else ev3;
+
+    let csNext: CivicSession = { csPreEv | events: ev4, lastArrivedStarId: nextArrivedId };
+
+    -- 8. Delta memoization: emit `"civic"` ONLY when wire bytes changed.
+    let encoded = encodeCivicJson(csNext);
+    if encoded == cs.lastCivicJson then
+      { session: { csNext | lastCivicJson: cs.lastCivicJson }, refused: refused, changedJson: None }
+    else
+      { session: { csNext | lastCivicJson: encoded }, refused: refused, changedJson: Some(encoded) }
+  }
+}
+
+export pure func stepCivicSession(
+  cs: CivicSession,
+  beforeWorld: World,
+  afterWorld: World,
+  dtauYr: float,
+  rawInputLine: string
+) -> CivicStepOutcome {
+  let intents = extractCivicIntentsFromLine(rawInputLine);
+  stepCivicWithIntents(cs, beforeWorld, afterWorld, dtauYr, intents)
+}
+
+-- --------------------------------------------------------------------------- Compact D-68/D-11 JSON Encoding
+
+pure func boundJson(b: ValueBound) -> Json =
+  jo([kv("low", jnum(b.low)), kv("high", jnum(b.high))])
+
+pure func observedDecodingJson(prof: AlienValueProfile, dec: DecodingState) -> Json {
+  let obs = observeAlienValues(prof, dec.translationConfidence);
+  jo([
+    kv("species_id", js(obs.speciesId)),
+    kv("translation_confidence", jnum(obs.confidence)),
+    kv("clear_reading", jb(obs.clearReading)),
+    kv("days_spent", jnum(dec.daysSpent)),
+    kv("linguist_intact", jb(dec.linguistIntact)),
+    kv("consensus_tempo", boundJson(obs.consensusTempo)),
+    kv("silence_courtesy", boundJson(obs.silenceCourtesy)),
+    kv("entropy_dread", boundJson(obs.entropyDread)),
+    kv("expansion_drive", boundJson(obs.expansionDrive)),
+    kv("archival_reverence", boundJson(obs.archivalReverence))
+  ])
+}
+
+pure func pendingSolTxJson(tx: SolTransmission) -> Json =
+  jo([
+    kv("tx_id", jint(tx.txId)),
+    kv("kind", js(solKindWireName(tx.kind))),
+    kv("sent_galaxy_yr", jnum(tx.sentGalaxyYr)),
+    kv("arrive_sol_yr", jnum(tx.tArriveSol)),
+    kv("rogue", jb(tx.isUnauthorizedRogue))
+  ])
+
+pure func knownHostJson(n: NetworkNode) -> Json =
+  jo([
+    kv("host_id", js(n.worldId)),
+    kv("trust", jnum(n.trust)),
+    kv("relay_favour", jb(n.relayFavourActive)),
+    kv("perturbed_at_yr", jnum(n.perturbedAtYr))
+  ])
+
+pure func heardLinkJson(lk: InterCivLink) -> Json =
+  jo([
+    kv("link_id", jint(lk.linkId)),
+    kv("from_world", js(lk.fromWorldId)),
+    kv("to_world", js(lk.toWorldId)),
+    kv("sent_galaxy_yr", jnum(lk.sentGalaxyYr)),
+    kv("arrived_galaxy_yr", jnum(lk.arriveGalaxyYr)),
+    kv("mode", js(if lk.isSublightProbe then "sublight_probe" else "light_beam"))
+  ])
+
+export pure func encodeCivicContactJson(cs: CivicSession) -> Json {
+  let net = cs.network;
+  let e = net.earth;
+  let activeDecJ = match cs.decoding {
+    Some(dec) =>
+      if cs.activeHostId != "" then observedDecodingJson(seedAlienValueProfile(cs.seed, cs.activeHostId), dec)
+      else jo([kv("status", js("no_active_carrier"))]),
+    None => jo([kv("status", js("no_active_carrier"))])
+  };
+  jo([
+    kv("earth_in_beam", jb(cs.inEarthBeam)),
+    kv("earth_packets_received", jint(cs.earthPacketsReceived)),
+    kv("earth_last_packet_epoch_yr", jnum(e.lastPacketEpochYr)),
+    kv("earth_last_packet_note", js(cs.lastEarthPacketNote)),
+    kv("earth_salvation_readiness", jnum(earthSalvationReadiness(e))),
+    kv("earth_salvation", jo([
+      kv("stellar_engine", jnum(e.stellarEngine)),
+      kv("black_hole_counter", jnum(e.blackHoleCounter)),
+      kv("diaspora_arks", jnum(e.diasporaArks)),
+      kv("sargasso_shelter", jnum(e.sargassoShelter)),
+      kv("earth_cohesion", jnum(e.earthCohesion))
+    ])),
+    kv("sol_beams_sent", jint(cs.solBeamsSent)),
+    kv("sol_beams_delivered", jint(cs.solBeamsDelivered)),
+    kv("pending_sol_beams", ja(map(pendingSolTxJson, net.solQueue))),
+    kv("active_host_id", js(cs.activeHostId)),
+    kv("contact_suppressed", jb(cs.contactSuppressed)),
+    kv("active_target_decoding", activeDecJ),
+    kv("last_contact_outcome", js(cs.lastContactOutcome)),
+    kv("known_hosts", ja(map(knownHostJson, net.nodes))),
+    kv("network_summary", jo([
+      kv("league_count", jint(net.leagueCount)),
+      kv("relay_beams_to_sol", jint(net.relayBeamsSentToSol)),
+      kv("awakened_renaissances", jint(net.preTechRenaissances)),
+      kv("awakened_cults", jint(net.preTechWandererCults)),
+      kv("awakened_schisms", jint(net.preTechSchisms)),
+      kv("conflicts_triggered", jint(net.warsTriggered)),
+      kv("biosphere_collapses", jint(net.inducedEcocides)),
+      kv("hostile_expansions", jint(net.hostileExpansions))
+    ])),
+    kv("heard_inter_civ_links", ja(map(heardLinkJson, cs.heardLinks))),
+    kv("external_mass_transferred_kg", jnum(0.0))
+  ])
+}
+
+export pure func encodeCivicEventsJson(evState: VoyageEventState) -> Json {
+  let modalJ = match evState.activeModal {
+    None => jn(),
+    Some(ev) => eventToJson(ev)
+  };
+  jo([
+    kv("active_modal", modalJ),
+    kv("count", jint(listLen(evState.eventLog))),
+    kv("mood_adjust_total", jint(evState.moodAdjustTotal)),
+    kv("trust_adjust_total", jint(evState.trustAdjustTotal)),
+    kv("recent", ja(map(eventToJson, takeN(evState.eventLog, 8))))
+  ])
+}
+
+export pure func encodeCivicJson(cs: CivicSession) -> string =
+  encode(jo([
+    kv("town", encodeTownStateJson(cs.town)),
+    kv("contact", encodeCivicContactJson(cs)),
+    kv("events", encodeCivicEventsJson(cs.events))
+  ]))
+
+export pure func civicContactCleanD68(cs: CivicSession) -> bool =
+  contactViewCleanD68(encode(encodeCivicContactJson(cs)))
