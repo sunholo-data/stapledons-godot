@@ -38,6 +38,9 @@ func _initialize() -> void:
 	test_living_only_voices_and_deterministic_pacing()
 	test_sim_json_ingestion()
 	test_ai_library_ingestion_persistence_and_guardrails()
+	test_w13_alert_beacon_and_spectacle_suppression()
+	test_w13_live_typewriter_streaming()
+	test_w13_collapsible_dispatch_pill()
 	_cleanup_temp_dir()
 	print("voyage-events: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
@@ -388,3 +391,221 @@ func test_ai_library_ingestion_persistence_and_guardrails() -> void:
 
 	deck.queue_free()
 	deck_reloaded.queue_free()
+
+
+func test_w13_alert_beacon_and_spectacle_suppression() -> void:
+	var deck := VoyageEventDeck.new(_temp_user_dir)
+	root.add_child(deck)
+
+	var pause_events: Array[bool] = []
+	deck.pause_requested.connect(func(want: bool) -> void: pause_events.append(want))
+
+	var alert_panel := deck.find_child("IncomingEventAlert", true, false) as PanelContainer
+	var alert_headline := deck.find_child("AlertHeadlineLabel", true, false) as Label
+	var open_btn := deck.find_child("AlertOpenButton", true, false) as Button
+	var defer_btn := deck.find_child("AlertDeferButton", true, false) as Button
+	check("W13-3 IncomingEventAlert mounts hidden at top-center y=80 (~420px) with StapledonTheme variations",
+		alert_panel != null and alert_panel.theme_type_variation == "HUDCard" and not alert_panel.visible
+		and absf(alert_panel.custom_minimum_size.x - 420.0) < 1.0
+		and absf(alert_panel.position.y - 80.0) < 1.0
+		and alert_headline != null
+		and open_btn != null and open_btn.text == "Read Live" and open_btn.theme_type_variation == "HUDSelected"
+		and defer_btn != null and defer_btn.text == "Later" and defer_btn.theme_type_variation == "HUDButton")
+
+	var alert_ev := {
+		"id": "ev_w13_sol_clock",
+		"category": "cosmic_transit",
+		"eyebrow": "SOL CLOCK · RELATIVITY",
+		"title": "Four Years on the Sol Clock",
+		"summary": "Optical carrier timestamps show four full years elapsed on Earth while our shipboard watches logged only months of high-gamma transit.",
+		"ticker_line": "⚡ Four years elapsed on Sol clock",
+		"badge_kind": "cosmic",
+		"is_modal": true,
+		"reactions": [
+			{"voice_id": "voice_marta_okonkwo", "speaker_name": "Marta Okonkwo", "guild_label": "Gardeners", "portrait_role": "medic", "emotion": "curious", "line": "Our orchard logs match the ship chronometer, yet Sol broadcasts are already four harvests ahead."},
+			{"voice_id": "voice_kenji_takahashi", "speaker_name": "Kenji Takahashi", "guild_label": "Navigators", "portrait_role": "pilot", "emotion": "neutral", "line": "Proper time stays honest aboard while coordinate years sprint past outside the hull."},
+		],
+		"choices": [
+			{"id": "sync_archive", "label": "Archive Timestamp Delta", "stakes_tag": "+Trust · Records twin-clock proof", "mood_delta": 0.02, "trust_delta": 0.05, "follow_up_action": ""},
+			{"id": "hold_forum", "label": "Hold Commons Time Forum", "stakes_tag": "+Morale · Explains dilation openly", "mood_delta": 0.06, "trust_delta": 0.02, "follow_up_action": "open_town"},
+		],
+	}
+
+	var pushed := deck.push_alert_event(alert_ev)
+	check("W13-3 push_alert_event activates IncomingEventAlert without opening VoyageEventCard or pausing flight",
+		not pushed.is_empty() and deck.is_alert_active() and alert_panel.visible
+		and not deck.is_card_open() and pause_events.is_empty()
+		and deck.get_unread_count() == 1
+		and alert_headline.text.contains("⚡ INCOMING TRANSMISSION · Four Years on the Sol Clock"))
+
+	var alpha_0 := alert_panel.modulate.a
+	deck._process(0.185)
+	var alpha_1 := alert_panel.modulate.a
+	check("W13-3 IncomingEventAlert pulses modulate.a smoothly during _process",
+		alpha_1 >= 0.72 and alpha_1 <= 1.0 and absf(alpha_1 - alpha_0) > 0.05)
+
+	deck.set_spectacle_suppressed(true)
+	check("W13-3 set_spectacle_suppressed(true) hides IncomingEventAlert while keeping event queued",
+		not alert_panel.visible and not deck.is_alert_active() and deck.has_pending_alert())
+
+	deck.set_spectacle_suppressed(false)
+	check("W13-3 set_spectacle_suppressed(false) automatically re-shows queued IncomingEventAlert",
+		alert_panel.visible and deck.is_alert_active())
+
+	var opened := deck.open_pending_alert()
+	check("W13-3 open_pending_alert hides beacon, opens VoyageEventCard in streaming mode, and pauses modal flight",
+		opened and not alert_panel.visible and not deck.is_alert_active()
+		and deck.is_card_open() and deck.is_streaming()
+		and pause_events.size() == 1 and pause_events[0] == true)
+	deck.select_choice("sync_archive")
+
+	# Defer flow via alert_first dictionary flag + AlertDeferButton
+	var defer_ev := alert_ev.duplicate(true)
+	defer_ev["id"] = "ev_w13_deferred"
+	defer_ev["title"] = "Outer Belt Dust Echo"
+	defer_ev["alert_first"] = true
+	deck.push_event_dict(defer_ev)
+	check("W13-3 push_event_dict with alert_first=true activates beacon without pausing",
+		deck.is_alert_active() and not deck.is_card_open() and pause_events.size() == 2)
+	defer_btn.pressed.emit()
+	check("W13-3 AlertDeferButton hides beacon cleanly while keeping dispatch unread in ticker",
+		not alert_panel.visible and not deck.is_alert_active() and not deck.has_pending_alert()
+		and not deck.is_card_open() and deck.get_unread_count() == 1)
+
+	deck.queue_free()
+
+
+func test_w13_live_typewriter_streaming() -> void:
+	var deck := VoyageEventDeck.new(_temp_user_dir)
+	root.add_child(deck)
+
+	var ev := {
+		"id": "ev_w13_stream_demo",
+		"category": "commons_town",
+		"eyebrow": "COMMONS · LIVE LINK",
+		"title": "Mid-Crossing Relay Brief",
+		"summary": "Telemetry from the stern array confirms steady photon pressure along the outer solar arc while terrace humidity holds nominal.",
+		"ticker_line": "❖ Mid-crossing relay brief",
+		"badge_kind": "society",
+		"is_modal": true,
+		"reactions": [
+			{"voice_id": "voice_marta_okonkwo", "speaker_name": "Marta Okonkwo", "guild_label": "Gardeners", "portrait_role": "medic", "emotion": "happy", "line": "Terrace reservoirs held steady across every watch this quarter."},
+			{"voice_id": "voice_tomas_lindholm", "speaker_name": "Tomas Lindholm", "guild_label": "Engineers", "portrait_role": "engineer", "emotion": "neutral", "line": "Drive mirrors show clean thermal margins all along the spine."},
+		],
+		"choices": [
+			{"id": "log_nominal", "label": "Log Nominal Watch", "stakes_tag": "Steady Tempo · Records healthy margins", "mood_delta": 0.03, "trust_delta": 0.03, "follow_up_action": ""},
+			{"id": "trim_mirrors", "label": "Trim Optical Mirrors", "stakes_tag": "+Efficiency · Short engineering check", "mood_delta": 0.01, "trust_delta": 0.04, "follow_up_action": ""},
+		],
+	}
+	deck.push_event_dict(ev)
+
+	var summary_l := deck.find_child("EventSummary", true, false) as Label
+	var r0_l := deck.find_child("ReactionLine_0", true, false) as Label
+	var r1_l := deck.find_child("ReactionLine_1", true, false) as Label
+	var r0_row := deck.find_child("CrewReactionRow_0", true, false) as PanelContainer
+	var r1_row := deck.find_child("CrewReactionRow_1", true, false) as PanelContainer
+	var status_l := deck.find_child("StreamStatusLabel", true, false) as Label
+	var skip_btn := deck.find_child("StreamCompleteButton", true, false) as Button
+	var choice_btn := deck.find_child("ChoiceButton_log_nominal", true, false) as Button
+
+	check("W13-3 card opens streaming at char 0 with full frame-0 text, dimmed reaction rows, and active choices",
+		deck.is_streaming() and absf(deck.stream_progress()) < 0.001
+		and summary_l != null and not summary_l.text.is_empty() and summary_l.visible_characters == 0
+		and r0_l != null and r0_l.visible_characters == 0
+		and r1_l != null and r1_l.visible_characters == 0
+		and r0_row != null and absf(r0_row.modulate.a - 0.35) < 0.02
+		and r1_row != null and absf(r1_row.modulate.a - 0.35) < 0.02
+		and status_l != null and status_l.text == "● LIVE STREAMING…"
+		and skip_btn != null and skip_btn.visible and skip_btn.text == "Instant ▸▸"
+		and choice_btn != null and not choice_btn.disabled)
+
+	# Step 1: mid-summary (0.5s * 68 chars/s = 34 chars)
+	deck._process(0.5)
+	check("W13-3 _process advances EventSummary first while keeping ReactionLine_0/1 dimmed at 0",
+		deck.is_streaming() and summary_l.visible_characters == 34
+		and r0_l.visible_characters == 0 and absf(r0_row.modulate.a - 0.35) < 0.02
+		and r1_l.visible_characters == 0 and deck.stream_progress() > 0.0 and deck.stream_progress() < 1.0)
+
+	# Step 2: finish EventSummary and enter ReactionLine_0
+	var dt_to_r0 := (float(summary_l.text.length() - 34) + 20.0) / VoyageEventDeck.STREAM_CHARS_PER_SEC
+	deck._process(dt_to_r0)
+	check("W13-3 streaming transitions sequentially from EventSummary into ReactionLine_0 and brightens row 0",
+		deck.is_streaming()
+		and summary_l.visible_characters == summary_l.text.length()
+		and r0_l.visible_characters > 0 and r0_l.visible_characters < r0_l.text.length()
+		and absf(r0_row.modulate.a - 1.0) < 0.01
+		and r1_l.visible_characters == 0 and absf(r1_row.modulate.a - 0.35) < 0.02)
+
+	# Step 3: finish ReactionLine_0 and enter ReactionLine_1
+	var dt_to_r1 := (float(r0_l.text.length() - r0_l.visible_characters) + 18.0) / VoyageEventDeck.STREAM_CHARS_PER_SEC
+	deck._process(dt_to_r1)
+	check("W13-3 streaming transitions sequentially from ReactionLine_0 into ReactionLine_1 and brightens row 1",
+		deck.is_streaming()
+		and r0_l.visible_characters == r0_l.text.length()
+		and r1_l.visible_characters > 0 and r1_l.visible_characters < r1_l.text.length()
+		and absf(r1_row.modulate.a - 1.0) < 0.01)
+
+	# Step 4: complete_stream() finishes immediately and updates chrome to LOGGED
+	deck.complete_stream()
+	check("W13-3 complete_stream finishes immediately, reveals all labels, and switches chrome to LOGGED",
+		not deck.is_streaming() and absf(deck.stream_progress() - 1.0) < 0.001
+		and summary_l.visible_characters == summary_l.text.length()
+		and r0_l.visible_characters == r0_l.text.length()
+		and r1_l.visible_characters == r1_l.text.length()
+		and status_l.text == "● LOGGED" and not skip_btn.visible)
+
+	# Verify clicking EventSummary while streaming completes stream in 1 click
+	deck.select_choice("log_nominal")
+	var ev2 := ev.duplicate(true)
+	ev2["id"] = "ev_w13_stream_click"
+	deck.push_event_dict(ev2)
+	var summary_l2 := deck.find_child("EventSummary", true, false) as Label
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_LEFT
+	summary_l2.gui_input.emit(click)
+	check("W13-3 clicking EventSummary while streaming reveals full dispatch immediately",
+		not deck.is_streaming() and summary_l2.visible_characters == summary_l2.text.length())
+
+	deck.queue_free()
+
+
+func test_w13_collapsible_dispatch_pill() -> void:
+	var deck := VoyageEventDeck.new(_temp_user_dir)
+	root.add_child(deck)
+
+	var ticker := deck.find_child("ConsoleDispatchTicker", true, false) as PanelContainer
+	var rows_box := deck.find_child("TickerRows", true, false) as VBoxContainer
+	var title_l := deck.find_child("TickerTitle", true, false) as Label
+	var toggle_btn := deck.find_child("TickerExpandButton", true, false) as Button
+
+	check("W13-3 ConsoleDispatchTicker stays hidden when event log is empty",
+		ticker != null and not ticker.visible and not deck.is_ticker_expanded())
+
+	deck.announce_blueprint_completed("bp_w13_one", "Spectrometer Bus")
+	deck.announce_blueprint_completed("bp_w13_two", "Thermal Louver")
+
+	var row0 := deck.find_child("TickerRow_0", true, false) as Button
+	check("W13-3 ConsoleDispatchTicker defaults to collapsed 196px pill with count and populated hidden rows",
+		ticker.visible and not deck.is_ticker_expanded()
+		and absf(ticker.custom_minimum_size.x - 196.0) < 1.0
+		and absf(ticker.offset_right - 214.0) < 1.0
+		and absf(ticker.offset_bottom - (-54.0)) < 1.0
+		and title_l != null and title_l.text == "◈ Dispatches (2)"
+		and toggle_btn != null and toggle_btn.text == "▴"
+		and rows_box != null and not rows_box.visible
+		and row0 != null)
+
+	deck.set_ticker_expanded(true)
+	check("W13-3 set_ticker_expanded(true) expands ConsoleDispatchTicker to 296px and shows rows",
+		deck.is_ticker_expanded()
+		and absf(ticker.custom_minimum_size.x - 296.0) < 1.0
+		and rows_box.visible and toggle_btn.text == "▾")
+
+	toggle_btn.pressed.emit()
+	check("W13-3 clicking TickerExpandButton collapses pill cleanly back to 196px",
+		not deck.is_ticker_expanded()
+		and absf(ticker.custom_minimum_size.x - 196.0) < 1.0
+		and not rows_box.visible and toggle_btn.text == "▴")
+
+	deck.queue_free()
