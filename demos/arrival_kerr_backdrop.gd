@@ -1,25 +1,52 @@
 class_name ArrivalKerrBackdrop
 extends Node3D
-## Wave 10 (W10-2): Spinning Kerr Black Hole Emergence & Dormant-BH 3D Window Backdrop.
+## Wave 11 Slice 2 (W11-2): Real GPU `sky/kerr_sky.gdshader` Spinning Kerr Black-Hole Lensing.
 ##
-## Renders the physically accurate asymmetric D-shaped Kerr black-hole shadow
-## outside the 3D Bridge bow window using float64 Kerr physics from physics/kerr.gd
-## (mirror of sunholo/relativity@0.14.1/kerr*):
-##   - Exact equatorial observer shadow critical boundary psi_b(u, s, chi) via
-##     Kerr.boundary_angle(2.0 * r_rs, spin, chi) and Bardeen 1973 critical curve
-##     via Kerr.shadow_alpha_beta / Kerr.photon_orbit_pro / Kerr.photon_orbit_ret.
-##   - Prograde-pinched & retrograde-bulged D-asymmetry at spin s = 0.9, 10 M_sun
-##     (r_s = 29.54 km), relativistic Doppler-beamed photon-ring brightening, and
-##     subtle frame-dragging starlight lensing arc.
-##   - Self-contained inline spatial ShaderMaterial placed in InteriorSky's World3D
-##     (never modifies exposure metering, star_light, or SystemView).
+## Replaces the legacy billboard mesh with continuous full-sky GPU ray-tracing through
+## `res://sky/kerr_sky.gdshader` and `KerrTableLoader` over float64 physics (`physics/kerr.gd`,
+## mirror of sunholo/relativity@0.14.1):
+##   - Zero fake 3D meshes, zero billboards, zero quantized polar grid blocks.
+##   - Swaps `InteriorSky.background.material.shader` to `res://sky/kerr_sky.gdshader` while
+##     active, preserving calibrated Milky Way panorama & photometric uniforms so the real
+##     background sky is continuously lensed by the asymmetric D-shaped spinning Kerr metric.
+##   - Enforces R2-KERR K1.5 starfield guard (`starfield.visible = false` when spinning Kerr
+##     sky is active) and deep-space separation guard (`system_view.visible = false` when
+##     `r_rs < 500.0`) so Earth or Sol planets never appear beside a black hole.
+##   - Restores `SkyBackground.SHADER`, standard uniforms, `starfield`, and `system_view`
+##     cleanly on `deactivate()` / `clear()` or once `r_rs > 160.0` during escape handoff.
 
 const N_BOUNDARY_SAMPLES := 96
-const PLACE_DIST := 20.0
 const MAX_RENDER_SPIN := 0.998
+const KERR_SKY_SHADER_PATH := "res://sky/kerr_sky.gdshader"
+const KERR_TABLE_N_CHI := 24
+const KERR_TABLE_N_COLS := 48
+const KERR_TABLE_STEP := 0.02
+const MIN_TABLE_R_RS := 2.2
+const MAX_TABLE_R_RS := 120.0
+const HANDOFF_R_RS := 160.0
+const SYSTEM_HIDE_R_RS := 500.0
+## Compact 4-rung escape table ladder (5 -> 12 -> 40 -> 120 r_s) so smooth radial climbs
+## reuse cached GPU lens tables while ZAMO boost & direction update continuously every frame.
+const ESCAPE_TABLE_RUNGS := [5.0, 12.0, 40.0, 120.0]
 ## Default Bridge bow window anchor in glTF ship axes: ~14 deg starboard, +9 deg above
 ## deck horizon so the asymmetric Kerr shadow sits squarely above the bow rail.
 const DEFAULT_BOW_DIR := Vector3(0.240118, 0.160079, -0.957472)
+
+const _BG_UNIFORM_KEYS := [
+	"photo",
+	"model",
+	"bb_lut",
+	"t_lo",
+	"t_hi",
+	"lut_log_tmin",
+	"lut_log_tmax",
+	"pano_px_per_screen_px",
+	"y_dark",
+	"stretch",
+	"exposure",
+	"screen_px_rad",
+	"grid_on",
+]
 
 var active := false
 var receding := false
@@ -29,9 +56,11 @@ var r_rs := 18.0
 var label := "10 M_sun Kerr Ergosphere"
 var hole_dir_world := Vector3(0.0, 0.0, -1.0)
 var spin_axis_world := Vector3.UP
+var v_zamo := PackedFloat64Array([0.0, 0.0, 0.0])
 var opacity := 1.0
 var recede_progress := 0.0
 var recede_duration := 1.8
+var recede_start_r_rs := 18.0
 var elapsed_s := 0.0
 
 var prograde_psi_rad := 0.0
@@ -39,160 +68,60 @@ var retrograde_psi_rad := 0.0
 var boundary_angles := PackedFloat64Array()
 var critical_curve: Array[Vector2] = []
 
-var _mesh_node: MeshInstance3D
-var _material: ShaderMaterial
-var _boundary_image: Image
-var _boundary_tex: ImageTexture
+var table_r_rs := 0.0
+var current_table: Dictionary = {}
+var current_bundle: Dictionary = {}
+var current_uniforms: Dictionary = {}
 
-static var _cached_shader: Shader = null
+var _interior_sky: InteriorSky = null
+var _shader_swapped := false
+var _saved_bg_params: Dictionary = {}
+var _saved_starfield_visible := true
+var _saved_system_view_visible := true
+var _saved_resolved_bodies_supported := true
+var _last_bundle_key := ""
+
+static var _kerr_shader: Shader = null
+static var _bundle_cache := {}
 
 
 func _init() -> void:
 	name = "ArrivalKerrBackdrop"
 	visible = false
-	_build_visual()
 
 
-func _build_visual() -> void:
-	_mesh_node = MeshInstance3D.new()
-	_mesh_node.name = "KerrShadowQuad"
-	var quad := QuadMesh.new()
-	quad.size = Vector2(2.0, 2.0)
-	_mesh_node.mesh = quad
-	_mesh_node.extra_cull_margin = 16384.0
-	_mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_material = ShaderMaterial.new()
-	_material.shader = _get_shader()
-	_material.render_priority = 4
-	_mesh_node.material_override = _material
-	add_child(_mesh_node)
+static func _load_kerr_shader() -> Shader:
+	if _kerr_shader == null:
+		_kerr_shader = load(KERR_SKY_SHADER_PATH)
+	return _kerr_shader
 
 
-static func _get_shader() -> Shader:
-	if _cached_shader != null:
-		return _cached_shader
-	var sh := Shader.new()
-	sh.code = """
-shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, cull_disabled, fog_disabled, shadows_disabled;
+static func clear_bundle_cache() -> void:
+	_bundle_cache.clear()
 
-const float KERR_PI = 3.141592653589793;
-const float KERR_TAU = 6.283185307179586;
 
-uniform vec3 centre_w = vec3(0.0, 0.0, -20.0);
-uniform float quad_radius = 6.0;
-uniform vec3 basis_r = vec3(0.0, 0.0, 1.0);
-uniform vec3 basis_theta = vec3(0.0, -1.0, 0.0);
-uniform vec3 basis_phi = vec3(1.0, 0.0, 0.0);
-uniform sampler2D boundary_tex : filter_linear, repeat_enable;
-uniform float kerr_spin = 0.9;
-uniform float max_psi_b = 0.16;
-uniform float scale_factor = 1.0;
-uniform float opacity = 1.0;
-uniform float time_s = 0.0;
-uniform float drag_rate = 0.15;
+## Snap a continuous escape radius to the nearest cached preset rung in [2.2, 120.0] r_s.
+static func quantize_escape_radius(r_rs_val: float) -> float:
+	var clamped := clampf(r_rs_val, MIN_TABLE_R_RS, MAX_TABLE_R_RS)
+	var best: float = ESCAPE_TABLE_RUNGS[0]
+	var best_err := absf(log(clamped) - log(best))
+	for rung: float in ESCAPE_TABLE_RUNGS:
+		var err := absf(log(clamped) - log(rung))
+		if err < best_err:
+			best = rung
+			best_err = err
+	return best
 
-vec3 view_ray(vec2 frag, vec2 vp, mat4 inv_proj) {
-	vec2 ndc = frag / vp * 2.0 - 1.0;
-	vec4 v = inv_proj * vec4(ndc, 0.5, 1.0);
-	return normalize(v.xyz / v.w);
-}
 
-void vertex() {
-	vec3 c = (VIEW_MATRIX * vec4(centre_w, 1.0)).xyz;
-	float dist = max(length(c), 0.1);
-	vec3 ax = c / dist;
-	vec3 up = abs(ax.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-	vec3 e1 = normalize(cross(up, ax));
-	vec3 e2 = cross(ax, e1);
-	float s = clamp(quad_radius / dist, 0.01, 0.96);
-	float half_w = dist * (s / sqrt(max(1.0 - s * s, 0.01)));
-	vec3 p = c + (VERTEX.x * e1 + VERTEX.y * e2) * half_w;
-	POSITION = PROJECTION_MATRIX * vec4(p, 1.0);
-}
-
-float hash21(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
-}
-
-void fragment() {
-	if (opacity <= 0.001) {
-		discard;
-	}
-	vec3 ray_v = view_ray(FRAGCOORD.xy, VIEWPORT_SIZE, INV_PROJECTION_MATRIX);
-	vec3 ray_w = normalize(mat3(INV_VIEW_MATRIX) * ray_v);
-	// Local equatorial ZAMO direction n_z = (n.e_r, n.e_theta, n.e_phi), matching physics/kerr.gd.
-	vec3 n_z = normalize(vec3(
-		dot(ray_w, basis_r),
-		dot(ray_w, basis_theta),
-		dot(ray_w, basis_phi)
-	));
-	float psi = atan(length(vec2(n_z.y, n_z.z)), -n_z.x);
-	float chi = atan(n_z.y, n_z.z);
-	float chi_u = fract((chi + KERR_TAU) / KERR_TAU);
-	float psi_b = texture(boundary_tex, vec2(chi_u, 0.5)).r * scale_factor;
-	float outer_lim = max_psi_b * scale_factor * 2.85;
-	if (psi > outer_lim) {
-		discard;
-	}
-
-	float dpsi = psi - psi_b;
-	float edge_w = max(psi_b * 0.022, 0.0012);
-	float shadow_mask = 1.0 - smoothstep(-edge_w, edge_w, dpsi);
-
-	// Prograde approaching side is chi ~ PI (cos(chi) = -1, pinched flat D edge);
-	// retrograde receding side is chi ~ 0 (cos(chi) = +1, bulged side).
-	float prograde_side = clamp(0.5 - 0.5 * cos(chi), 0.0, 1.0);
-	float beam = mix(0.42, 1.55, pow(prograde_side, 1.35) * (0.35 + 0.65 * kerr_spin));
-
-	// Sharp photon-ring caustic right outside the critical boundary.
-	float ring_norm = max(dpsi, 0.0) / max(psi_b, 0.005);
-	float primary_ring = exp(-ring_norm / 0.055) * (1.0 - shadow_mask);
-	float secondary_glow = exp(-ring_norm / 0.24) * (1.0 - shadow_mask);
-
-	// Subtle frame-dragging starlight shear & lensed Einstein arc around the critical curve.
-	float swirl_phase = chi + kerr_spin * 1.45 * exp(-ring_norm * 1.8) - time_s * drag_rate;
-	float eq_focus = pow(abs(cos(chi)), 1.6);
-	float arc_wave = 0.5 + 0.5 * sin(swirl_phase * 2.0 + 0.7);
-	float micro_streaks = 0.5 + 0.5 * sin(swirl_phase * 9.0 + ring_norm * 14.0);
-	float einstein_ring = exp(-pow((ring_norm - 0.36) / 0.16, 2.0)) * (0.28 + 0.45 * arc_wave);
-	float drag_arc = exp(-ring_norm / 0.55) * (0.22 + 0.55 * eq_focus) * (0.65 + 0.35 * micro_streaks) * (1.0 - shadow_mask);
-
-	// Lensed sheared background star knots in the Einstein envelope.
-	vec2 star_cell = floor(vec2(fract(swirl_phase / KERR_TAU) * 42.0, clamp(ring_norm * 6.0, 0.0, 12.0)));
-	float star_h = hash21(star_cell);
-	float lensed_star = smoothstep(0.91, 0.99, star_h) * exp(-ring_norm * 1.45) * (1.0 - shadow_mask) * 0.85;
-
-	// Relativistic Doppler colour shift: hotter blue-white on approaching prograde side,
-	// warmer amber-ochre on receding retrograde side.
-	vec3 pro_col = vec3(0.86, 0.93, 1.18);
-	vec3 ret_col = vec3(1.06, 0.64, 0.34);
-	vec3 ring_col = mix(ret_col, pro_col, prograde_side * (0.3 + 0.7 * kerr_spin));
-	vec3 arc_col = mix(vec3(0.56, 0.42, 0.30), vec3(0.55, 0.72, 0.98), prograde_side);
-
-	vec3 glow_rgb = ring_col * primary_ring * (1.15 * beam)
-		+ ring_col * secondary_glow * (0.34 * beam)
-		+ arc_col * (drag_arc * 0.28 + einstein_ring * 0.36) * (0.6 + 0.55 * beam)
-		+ mix(vec3(0.95, 0.88, 0.75), vec3(0.82, 0.92, 1.15), prograde_side) * lensed_star;
-
-	float radial_fade = 1.0 - smoothstep(outer_lim * 0.58, outer_lim, psi);
-	glow_rgb *= radial_fade;
-
-	float glow_alpha = clamp((primary_ring * 0.92 + secondary_glow * 0.52 + drag_arc * 0.35 + einstein_ring * 0.42 + lensed_star * 0.65) * radial_fade, 0.0, 0.96);
-	float total_alpha = clamp(max(shadow_mask, glow_alpha), 0.0, 1.0) * opacity;
-	if (total_alpha <= 0.002) {
-		discard;
-	}
-	// Inside the event-horizon shadow: pitch black occluding background starfield.
-	vec3 final_col = mix(glow_rgb / max(glow_alpha, 0.05), vec3(0.0), shadow_mask);
-	ALBEDO = final_col * (1.0 - shadow_mask);
-	ALPHA = total_alpha;
-}
-"""
-	_cached_shader = sh
-	return _cached_shader
+## Attach to the Bridge's InteriorSky so activating Kerr mode swaps its sky shader directly.
+func attach_sky(interior_sky: InteriorSky) -> void:
+	if _interior_sky == interior_sky:
+		return
+	if _shader_swapped:
+		_restore_sky()
+	_interior_sky = interior_sky
+	if active:
+		_apply_kerr_to_sky()
 
 
 ## Compute Bardeen 1973 critical curve impact coordinates (alpha, beta) in units of M = GM/c^2
@@ -273,21 +202,22 @@ func configure(mass_val: float = 10.0, spin_val: float = 0.9, r_rs_val: float = 
 	else:
 		label = "%.0f M_sun Kerr Ergosphere" % mass_msun if is_equal_approx(mass_msun, round(mass_msun)) else "%.1f M_sun Kerr Black Hole" % mass_msun
 
+	_recompute_exact_profile()
+	if active or receding:
+		if r_rs > HANDOFF_R_RS:
+			deactivate()
+		else:
+			_ensure_table_and_uniforms(false)
+			_apply_kerr_to_sky()
+	return metrics()
+
+
+func _recompute_exact_profile() -> void:
 	var prof := compute_boundary_profile(r_rs, spin, N_BOUNDARY_SAMPLES)
 	boundary_angles = prof["angles"]
 	prograde_psi_rad = float(prof["prograde_psi_rad"])
 	retrograde_psi_rad = float(prof["retrograde_psi_rad"])
 	critical_curve = compute_critical_curve(spin, 0.0, 48)
-
-	var f32 := PackedFloat32Array()
-	f32.resize(boundary_angles.size())
-	for i in boundary_angles.size():
-		f32[i] = float(boundary_angles[i])
-	_boundary_image = Image.create_from_data(boundary_angles.size(), 1, false, Image.FORMAT_RF, f32.to_byte_array())
-	_boundary_tex = ImageTexture.create_from_image(_boundary_image)
-
-	_upload_uniforms()
-	return metrics()
 
 
 func set_sky_direction(dir_world: Vector3, spin_axis: Vector3 = Vector3.UP) -> void:
@@ -295,44 +225,93 @@ func set_sky_direction(dir_world: Vector3, spin_axis: Vector3 = Vector3.UP) -> v
 		hole_dir_world = dir_world.normalized()
 	if spin_axis.length_squared() > 1.0e-8:
 		spin_axis_world = spin_axis.normalized()
-	_upload_uniforms()
+	if active or receding:
+		_rebuild_uniforms_only()
+		_apply_kerr_to_sky()
+
+
+func set_v_zamo(v: PackedFloat64Array) -> void:
+	if v.size() == 3:
+		v_zamo = PackedFloat64Array([float(v[0]), float(v[1]), float(v[2])])
+	else:
+		v_zamo = PackedFloat64Array([0.0, 0.0, 0.0])
+	if active or receding:
+		_rebuild_uniforms_only()
+		_apply_kerr_to_sky()
+
+
+## Update radius & outward ZAMO escape velocity smoothly during Act I escape climb.
+## Automatically hands off to flat SR sky once r_rs exceeds HANDOFF_R_RS (160 r_s).
+func set_escape_state(r_rs_val: float, v_zamo_val: PackedFloat64Array = PackedFloat64Array([0.0, 0.0, 0.0]), quantize_table: bool = true) -> void:
+	r_rs = maxf(r_rs_val, 2.05)
+	if v_zamo_val.size() == 3:
+		v_zamo = PackedFloat64Array([float(v_zamo_val[0]), float(v_zamo_val[1]), float(v_zamo_val[2])])
+	if r_rs > HANDOFF_R_RS:
+		deactivate()
+		return
+	if active or receding:
+		_ensure_table_and_uniforms(quantize_table)
+		_apply_kerr_to_sky()
 
 
 func set_active(on: bool) -> void:
-	active = on
+	if not on:
+		deactivate()
+		return
+	if r_rs > HANDOFF_R_RS:
+		deactivate()
+		return
+	active = true
 	receding = false
-	recede_progress = 0.0 if on else 1.0
-	opacity = 1.0 if on else 0.0
-	visible = on
-	if on and boundary_angles.is_empty():
-		configure(mass_msun, spin, r_rs, label)
-	_upload_uniforms()
+	recede_progress = 0.0
+	opacity = 1.0
+	visible = true
+	if boundary_angles.is_empty():
+		_recompute_exact_profile()
+	_ensure_table_and_uniforms(false)
+	_apply_kerr_to_sky()
+
+
+func deactivate() -> void:
+	active = false
+	receding = false
+	recede_progress = 1.0
+	opacity = 0.0
+	visible = false
+	_restore_sky()
+
+
+func clear() -> void:
+	deactivate()
 
 
 func is_active() -> bool:
 	return active
 
 
-## Smoothly recede and dismiss the Kerr backdrop when the ship commits a course.
+func is_shader_swapped() -> bool:
+	return _shader_swapped
+
+
+## Smoothly recede the Kerr black hole outward past HANDOFF_R_RS (160 r_s) and restore flat SR sky.
 func dismiss_receding(duration_s: float = 1.8) -> void:
 	if not active and not visible:
 		return
 	active = false
 	if duration_s <= 0.0:
-		receding = false
-		recede_progress = 1.0
-		opacity = 0.0
-		visible = false
-		_upload_uniforms()
+		deactivate()
 		return
 	receding = true
 	recede_duration = duration_s
 	recede_progress = 0.0
-	_upload_uniforms()
+	recede_start_r_rs = clampf(r_rs, MIN_TABLE_R_RS, MAX_TABLE_R_RS)
+	visible = true
+	_ensure_table_and_uniforms(true)
+	_apply_kerr_to_sky()
 
 
 func advance(delta: float) -> void:
-	if not visible:
+	if not active and not receding:
 		return
 	var dt := maxf(delta, 0.0)
 	elapsed_s += dt
@@ -340,37 +319,136 @@ func advance(delta: float) -> void:
 		recede_progress = minf(1.0, recede_progress + dt / maxf(recede_duration, 0.05))
 		var smooth := recede_progress * recede_progress * (3.0 - 2.0 * recede_progress)
 		opacity = clampf(1.0 - smooth, 0.0, 1.0)
-		if recede_progress >= 1.0 or opacity <= 0.002:
-			receding = false
-			opacity = 0.0
-			visible = false
-	_upload_uniforms()
-
-
-func _upload_uniforms() -> void:
-	if _material == null:
+		var target_r := recede_start_r_rs * pow((HANDOFF_R_RS + 4.0) / maxf(recede_start_r_rs, 2.2), smooth)
+		if recede_progress >= 1.0 or opacity <= 0.002 or target_r > HANDOFF_R_RS:
+			deactivate()
+			return
+		r_rs = target_r
+		_ensure_table_and_uniforms(true)
+		_apply_kerr_to_sky()
 		return
-	var basis := KerrTableLoader.zamo_basis(hole_dir_world, spin_axis_world)
-	var max_psi := maxf(retrograde_psi_rad, prograde_psi_rad)
-	if max_psi <= 0.0:
-		max_psi = 0.16
-	var scale_f := 1.0 / (1.0 + recede_progress * 2.6) if receding else 1.0
-	var outer_ang := minf(max_psi * scale_f * 3.1, 1.25)
-	var quad_r := PLACE_DIST * sin(outer_ang)
-	_material.set_shader_parameter("centre_w", hole_dir_world * PLACE_DIST)
-	_material.set_shader_parameter("quad_radius", maxf(quad_r, 0.25))
-	_material.set_shader_parameter("basis_r", basis["e_r"])
-	_material.set_shader_parameter("basis_theta", basis["e_theta"])
-	_material.set_shader_parameter("basis_phi", basis["e_phi"])
-	if _boundary_tex != null:
-		_material.set_shader_parameter("boundary_tex", _boundary_tex)
-	_material.set_shader_parameter("kerr_spin", spin)
-	_material.set_shader_parameter("max_psi_b", max_psi)
-	_material.set_shader_parameter("scale_factor", scale_f)
-	_material.set_shader_parameter("opacity", opacity if visible else 0.0)
-	_material.set_shader_parameter("time_s", elapsed_s)
-	var omega_phys := Kerr.frame_drag_omega(2.0 * r_rs, 0.0, spin)
-	_material.set_shader_parameter("drag_rate", clampf(omega_phys * 65.0, 0.04, 0.65))
+	if r_rs > HANDOFF_R_RS:
+		deactivate()
+		return
+	apply_sky_guards()
+
+
+## Re-enforce R2-KERR K1.5 starfield & deep-space planet visibility guards after
+## InteriorSky.apply() / finish_exposure_frame() refreshes scene visibility.
+func apply_sky_guards() -> void:
+	if _interior_sky == null or not (active or receding):
+		return
+	if spin > 0.0 and _interior_sky.starfield != null:
+		_interior_sky.starfield.visible = false
+	if r_rs < SYSTEM_HIDE_R_RS:
+		_interior_sky.resolved_bodies_supported = false
+		if _interior_sky.system_view != null:
+			_interior_sky.system_view.visible = false
+
+
+func _ensure_table_and_uniforms(quantize_table: bool) -> void:
+	var target_r := quantize_escape_radius(r_rs) if quantize_table else clampf(r_rs, MIN_TABLE_R_RS, MAX_TABLE_R_RS)
+	var create_tex := _interior_sky != null and _interior_sky.has_background
+	var key := "%s|tex=%d" % [KerrTableLoader.preset_key(target_r, spin, KERR_TABLE_N_CHI, KERR_TABLE_N_COLS), 1 if create_tex else 0]
+	if key != _last_bundle_key or current_bundle.is_empty():
+		var tbl := KerrTableLoader.get_or_bake_preset(target_r, spin, KERR_TABLE_N_CHI, KERR_TABLE_N_COLS, KERR_TABLE_STEP)
+		if tbl.get("ok", false):
+			current_table = tbl
+			table_r_rs = float(tbl.get("r_rs", target_r))
+			if _bundle_cache.has(key):
+				current_bundle = _bundle_cache[key]
+			else:
+				var bnd := KerrTableLoader.build_gpu_bundle(tbl, create_tex)
+				if bnd.get("ok", false):
+					current_bundle = bnd
+					_bundle_cache[key] = bnd
+			_last_bundle_key = key
+	_rebuild_uniforms_only()
+
+
+func _rebuild_uniforms_only() -> void:
+	if current_bundle.is_empty():
+		return
+	var use_pano := false
+	var exp_val := 1.0
+	var px_rad := 0.0016
+	if _interior_sky != null and _interior_sky.has_background:
+		_capture_bg_params()
+		use_pano = _saved_bg_params.get("photo") != null and _saved_bg_params.get("model") != null
+		exp_val = _interior_sky.exposure.k() * _interior_sky.background.cdm2_per_unit
+		if exp_val <= 0.0 or not is_finite(exp_val):
+			var saved_exp: Variant = _saved_bg_params.get("exposure", 1.0)
+			exp_val = float(saved_exp) if saved_exp != null else 1.0
+		var saved_px: Variant = _saved_bg_params.get("screen_px_rad", _interior_sky.exposure.pixel_rad)
+		px_rad = float(saved_px) if saved_px != null and float(saved_px) > 0.0 else 0.0016
+	# Fade photon ring gain smoothly between 100 r_s and 160 r_s for a seamless SR handoff.
+	var handoff_fade := 1.0
+	if r_rs > 100.0:
+		handoff_fade = clampf((HANDOFF_R_RS - r_rs) / (HANDOFF_R_RS - 100.0), 0.0, 1.0)
+	var ring_gain := 0.35 * opacity * handoff_fade
+	var opts := {
+		"use_panorama": use_pano,
+		"starfield_on": true,
+		"grid_on": false,
+		"exposure": exp_val,
+		"screen_px_rad": px_rad,
+		"photon_ring_gain": ring_gain,
+	}
+	current_uniforms = KerrTableLoader.uniforms_for_state(current_bundle, hole_dir_world, spin_axis_world, v_zamo, opts)
+
+
+func _capture_bg_params() -> void:
+	if _interior_sky == null or not _interior_sky.has_background or _shader_swapped:
+		return
+	var mat: ShaderMaterial = _interior_sky.background.material
+	if mat == null:
+		return
+	_saved_bg_params.clear()
+	for k: String in _BG_UNIFORM_KEYS:
+		var v: Variant = mat.get_shader_parameter(k)
+		if v != null:
+			_saved_bg_params[k] = v
+
+
+func _apply_kerr_to_sky() -> void:
+	if _interior_sky == null:
+		return
+	if not _shader_swapped:
+		_saved_starfield_visible = _interior_sky.starfield.visible if _interior_sky.starfield != null else true
+		_saved_system_view_visible = _interior_sky.system_view.visible if _interior_sky.system_view != null else true
+		_saved_resolved_bodies_supported = _interior_sky.resolved_bodies_supported
+	if _interior_sky.has_background and _interior_sky.background != null and _interior_sky.background.material != null:
+		_capture_bg_params()
+		var mat: ShaderMaterial = _interior_sky.background.material
+		var sh := _load_kerr_shader()
+		if sh != null:
+			if mat.shader != sh:
+				mat.shader = sh
+			_shader_swapped = true
+			for k: String in _saved_bg_params:
+				mat.set_shader_parameter(k, _saved_bg_params[k])
+			if not current_uniforms.is_empty():
+				KerrTableLoader.apply_to_material(mat, current_uniforms)
+	apply_sky_guards()
+
+
+func _restore_sky() -> void:
+	if _interior_sky == null:
+		_shader_swapped = false
+		return
+	if _shader_swapped and _interior_sky.has_background and _interior_sky.background != null and _interior_sky.background.material != null:
+		var mat: ShaderMaterial = _interior_sky.background.material
+		mat.shader = SkyBackground.SHADER
+		for k: String in _saved_bg_params:
+			mat.set_shader_parameter(k, _saved_bg_params[k])
+		_interior_sky.background.set_velocity(_interior_sky.heading_world, _interior_sky.beta, _interior_sky.gamma)
+		_interior_sky.background.set_scene_exposure(_interior_sky.exposure.k())
+	_shader_swapped = false
+	if _interior_sky.starfield != null:
+		_interior_sky.starfield.visible = true
+	_interior_sky.resolved_bodies_supported = _interior_sky.beta == 0.0 or (_interior_sky.system_view != null and _interior_sky.system_view.relativistic_enabled)
+	if _interior_sky.system_view != null:
+		_interior_sky.system_view.visible = _interior_sky.resolved_bodies_supported
 
 
 func metrics() -> Dictionary:
@@ -384,6 +462,11 @@ func metrics() -> Dictionary:
 		"mass_msun": mass_msun,
 		"spin": spin,
 		"r_rs": r_rs,
+		"table_r_rs": table_r_rs,
+		"table_n_chi": KERR_TABLE_N_CHI,
+		"table_n_cols": KERR_TABLE_N_COLS,
+		"shader_active": _shader_swapped,
+		"shader_path": KERR_SKY_SHADER_PATH if _shader_swapped else "",
 		"rs_km": rs_km,
 		"horizon_r_rs": Kerr.horizon_r(spin),
 		"ergosphere_eq_r_rs": Kerr.static_limit_r(spin, 0.0),

@@ -74,6 +74,8 @@ var _last_pacing_tau := -1.0
 var _prologue_was_live_journey := false
 var _prologue_telescope_seen := false
 var _prologue_last_level := 0
+var _escape_controller_wired: Object = null
+var _escape_was_active := false
 var focus_mesh := ""
 var used_once := false
 var confirm_mode := "hold"
@@ -965,6 +967,7 @@ func advance(dt: float) -> void:
 		strategy_dock.advance()
 	if resource_top_bar != null:
 		resource_top_bar.advance()
+	_sync_bottom_hint_layout()
 	_sync_ai_indicator_spire_hook()
 	_advance_prologue_hooks(dt)
 	if demo != null and demo.journey_map != null and demo.journey_map.observation_panel != null:
@@ -1813,18 +1816,84 @@ func _on_strategy_dock_action(id: String) -> void:
 		notify_prologue("deck_commons")
 
 
+func _is_escape_flight_active() -> bool:
+	if demo == null:
+		return false
+	var ec_v: Variant = demo.get("escape_controller")
+	if not (ec_v is Object):
+		return false
+	var ec: Object = ec_v as Object
+	if _escape_controller_wired != ec:
+		_escape_controller_wired = ec
+		if ec.has_signal("escape_completed") and not ec.is_connected("escape_completed", _on_escape_controller_completed):
+			ec.connect("escape_completed", _on_escape_controller_completed)
+	if spire_prologue != null:
+		return spire_prologue.is_escape_flight_active(ec)
+	if ec.has_method("is_complete") and bool(ec.call("is_complete")):
+		return false
+	var ph := str(ec.get("escape_phase") if ec.get("escape_phase") != null else ec.get("phase")).strip_edges().to_lower()
+	if ph in ["complete", "earth_arrival", "done"]:
+		return false
+	var act: Variant = ec.get("active")
+	if act is bool:
+		return bool(act)
+	return ec.has_method("is_complete") or (not ph.is_empty() and ph != "idle")
+
+
+func _on_escape_controller_completed() -> void:
+	_escape_was_active = false
+	_prologue_was_live_journey = false
+	if spire_prologue != null and spire_prologue.enabled and spire_prologue.current_stage_id() == SpirePrologueOverlay.STAGE_1:
+		notify_prologue("earth_arrival")
+
+
+## Wave 11 Slice 3: Keep ShipHud's bottom hint banner & prompt cleanly above StrategyDock
+## (zero overlap), and suppress the redundant walk-to-console HINT while SpirePrologueOverlay guides the opening.
+func _sync_bottom_hint_layout() -> void:
+	if demo == null or demo.ship_hud == null:
+		return
+	var hud: ShipHud = demo.ship_hud
+	var dock_active: bool = strategy_mode and strategy_dock != null and strategy_dock.visible
+	if not dock_active:
+		return
+	if spire_prologue != null and spire_prologue.enabled and hud.hint.visible and hud.hint_label.text == HINT:
+		hud.hint.visible = false
+	var h: float = hud.size.y if hud.size.y > 0.0 else 720.0
+	var dock_h: float = maxf(88.0, strategy_dock.dock_height() + 12.0)
+	var dock_top: float = strategy_dock.frame.position.y if strategy_dock.frame.position.y > 0.0 else (h - dock_h)
+	var clearance_top: float = minf(dock_top, h - 88.0)
+	if hud.prompt.position.y + hud.prompt.size.y > clearance_top - 6.0:
+		hud.prompt.position.y = maxf(8.0, clearance_top - 6.0 - hud.prompt.size.y)
+	if hud.hint.visible:
+		hud.hint.reset_size()
+		var hint_h: float = maxf(hud.hint.size.y, hud.hint.get_combined_minimum_size().y)
+		var max_hint_bottom: float = minf(clearance_top - 10.0, hud.prompt.position.y - 8.0)
+		if hud.hint.position.y + hint_h > max_hint_bottom:
+			hud.hint.position.y = maxf(8.0, max_hint_bottom - hint_h)
+
+
 func _advance_prologue_hooks(dt: float) -> void:
 	if spire_prologue == null:
 		return
 	if demo != null:
-		var live_now := bool(demo.live_journey)
-		if live_now and not _prologue_was_live_journey:
-			_prologue_was_live_journey = true
-			notify_prologue("journey_committed")
-		elif not live_now and _prologue_was_live_journey:
+		var escape_active := _is_escape_flight_active()
+		if escape_active:
+			_escape_was_active = true
 			_prologue_was_live_journey = false
-			notify_prologue("journey_arrived")
-			_handle_non_sol_arrival()
+		else:
+			if _escape_was_active:
+				_escape_was_active = false
+				_prologue_was_live_journey = false
+				if spire_prologue.enabled and spire_prologue.current_stage_id() == SpirePrologueOverlay.STAGE_1:
+					notify_prologue("earth_arrival")
+			var live_now := bool(demo.live_journey)
+			if live_now and not _prologue_was_live_journey:
+				_prologue_was_live_journey = true
+				notify_prologue("journey_committed")
+			elif not live_now and _prologue_was_live_journey:
+				_prologue_was_live_journey = false
+				notify_prologue("journey_arrived")
+				_handle_non_sol_arrival()
 		var tele_now: bool = (demo.telescope != null and demo.telescope.visible) or (demo.journey_map != null and demo.journey_map.observation_panel != null and demo.journey_map.observation_panel.visible)
 		if tele_now and not _prologue_telescope_seen:
 			notify_prologue("open_telescope")
@@ -2099,6 +2168,7 @@ func _comms_panel() -> void:
 ## Every presented frame (the demo's _update_hud): the station from the frame's HUD view, the view
 ## the display audit replays.
 func refresh_view(view: Dictionary) -> void:
+	_sync_bottom_hint_layout()
 	if focused == "comms" and comms_station != null and comms_station.get_parent() == panel_body:
 		comms_station.refresh(view)
 

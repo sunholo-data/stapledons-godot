@@ -220,8 +220,37 @@ func test_movable_windows_and_spire_directive() -> void:
 
 	var comp_win: MovableHudWindow = ov.compass_window
 	var card_win: MovableHudWindow = ov.card_window
-	check("SpirePrologueOverlay attaches MovableHudWindow to both compass_panel and card_panel",
-		comp_win != null and card_win != null and comp_win.minimize_button != null and card_win.minimize_button != null)
+	var comp_min_btns := 0
+	for b in ov.compass_panel.find_children("*", "Button", true, false):
+		var bn := (b as Button).name.to_lower()
+		var bt := (b as Button).text.strip_edges()
+		if bn.contains("minimize") or bn.contains("collapse") or bt in ["-", "−", "–", "▬"]:
+			comp_min_btns += 1
+	var card_min_btns := 0
+	for b in ov.card_panel.find_children("*", "Button", true, false):
+		var bn := (b as Button).name.to_lower()
+		var bt := (b as Button).text.strip_edges()
+		if bn.contains("minimize") or bn.contains("collapse") or bt in ["-", "−", "–", "▬"]:
+			card_min_btns += 1
+	check("SpirePrologueOverlay attaches MovableHudWindow with exactly 1 minimize button on compass bar and 1 on emergence card",
+		comp_win != null and card_win != null and comp_win.minimize_button != null and card_win.minimize_button != null
+		and comp_min_btns == 1 and card_min_btns == 1)
+
+	# Directive pill is unclipped at 1280x720 and 1440x900, and bottom hint toast never overlaps StrategyDock.
+	ov.layout_for(Vector2(1280, 720), 56.0)
+	await process_frame
+	var d_font: Font = ov.directive_label.get_theme_font("font")
+	var d_text_w: float = d_font.get_string_size(ov.directive_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x if d_font != null else 180.0
+	check("Top Directive Compass bar renders Stage 1 directive unclipped (w=%.0f >= text_w=%.0f, min>=340)" % [ov.directive_label.size.x, d_text_w],
+		ov.directive_label.custom_minimum_size.x >= 340.0 and ov.directive_label.size.x >= d_text_w and not ov.directive_label.text.contains("Acknowl"))
+	demo.ship_hud.show_hint("Watch officer notice: verify optical corridor.")
+	demo._process(0.016)
+	await process_frame
+	var h_rect: Rect2 = demo.ship_hud.hint.get_global_rect()
+	var s_rect: Rect2 = c.strategy_dock.frame.get_global_rect()
+	check("ShipHud hint toast and bottom StrategyDock have zero bounding-box intersection",
+		demo.ship_hud.hint.visible and not h_rect.intersects(s_rect) and h_rect.end.y <= s_rect.position.y + 0.5)
+	demo.ship_hud.hint.visible = false
 
 	var moved_card := card_win.drag_to(Vector2(340.0, 150.0))
 	check("Dragging Spire Emergence Card moves it smoothly and marks custom position",
