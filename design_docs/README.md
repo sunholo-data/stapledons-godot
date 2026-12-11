@@ -42,6 +42,7 @@ design_docs/
 
 | Doc | Status |
 |---|---|
+| [r3/wave16-live-ai-contact-and-charter-policies.md](planned/r3/wave16-live-ai-contact-and-charter-policies.md) | **Approved for Mission-Loop Execution** 2026-12-11 (Mark, attended): `W16-1` in-game Gemini key override + `gemini-nano-banana-3` JPEG/`"feed"` pipeline fix, `W16-2` `F9` laptop → Studio playtest log/state exporter, `W16-3` unhidden phase-aware Deep-Space Contact & immediate orbital reply climax, `W16-4` Ship Policy Charters with entrenchment, reversal/breach Ship Trust costs & 16+ policy event dilemmas, `W16-5` Gate 7 policy audit & combined `make publish-dev`. |
 | [Playable game tracker](reports/playable-game-tracker.md) | Approved first implementation batch, 2026-11-17; tracks integration and remaining native acceptance across the three strands below. |
 | [r2/playable-ship-finish.md](planned/r2/playable-ship-finish.md) | Approved SF0–SF1b: installed-scene readiness and local-only profiling. Locally qualified; native laptop timing and SF2 acceptance remain open. [Sprint](planned/r2/playable-ship-finish-sprint.md). |
 | [r2/content-pipeline-consolidation.md](planned/r2/content-pipeline-consolidation.md) | Approved CP1–CP3: typed bundle contracts, budgets, staging and real-pack checks. Locally qualified; independent review accepted, remote landing pending. [Sprint](planned/r2/content-pipeline-consolidation-sprint.md). |
