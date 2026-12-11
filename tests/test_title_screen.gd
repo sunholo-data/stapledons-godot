@@ -42,6 +42,7 @@ func key(code: Key) -> InputEventKey:
 func _run() -> void:
 	test_launch_routes()
 	test_settings()
+	test_ui_scale_settings()
 	test_audio_settings()
 	test_credits()
 	await test_menu_alone()
@@ -101,6 +102,56 @@ func test_settings() -> void:
 	bad.dir = d.path_join("missing/dir")
 	bad.load_settings()
 	check(not bad.save_settings() and bad.auto_view == GameSettings.DEFAULT_AUTO_VIEW, "an unwritable settings dir reports failure, never throws")
+
+
+## Persisted laptop-friendly UI & text scale options (UiScale + GameSettings).
+func test_ui_scale_settings() -> void:
+	check(is_equal_approx(UiScale.MIN, 0.50) and is_equal_approx(UiScale.MAX, 3.0) and is_equal_approx(UiScale.STEP, 0.25), "UiScale bounds allow compact 50% laptop density while preserving STEP/MAX")
+	check(is_equal_approx(UiScale.step(1.0, KEY_MINUS), 0.75) and is_equal_approx(UiScale.step(0.75, KEY_MINUS), 0.50) and is_equal_approx(UiScale.step(0.50, KEY_MINUS), 0.50), "UiScale.step zooms down to 0.50 and clamps")
+	check(is_equal_approx(UiScale.default_factor_for_window(null), 1.0), "headless default_factor_for_window stays 1.0")
+	var d := fresh("ui_scale_settings")
+	var s := GameSettings.new()
+	s.dir = d
+	s.load_settings()
+	check(is_equal_approx(s.ui_scale, 0.0) and s.ui_scale_label().begins_with("Auto Laptop Fit"), "ui_scale defaults to 0.0 (Auto Laptop Fit)")
+	for target: float in [0.0, 0.60, 0.75]:
+		s.set_ui_scale(target)
+		check(s.save_settings(), "ui_scale %.2f saves cleanly" % target)
+		var r := GameSettings.new()
+		r.dir = d
+		r.load_settings()
+		check(is_equal_approx(r.ui_scale, target), "ui_scale %.2f round-trips through settings.cfg" % target)
+	# Out-of-range values clamp into [0.50, 3.0], while 0.0 stays Auto and mistyped reads default.
+	s.set_ui_scale(0.10)
+	check(is_equal_approx(s.ui_scale, 0.50), "low explicit ui_scale clamps to UiScale.MIN (0.50)")
+	s.set_ui_scale(8.5)
+	check(is_equal_approx(s.ui_scale, 3.0), "high explicit ui_scale clamps to UiScale.MAX (3.0)")
+	var cf := ConfigFile.new()
+	cf.load(d.path_join(GameSettings.FILE))
+	cf.set_value("display", "ui_scale", 0.20)
+	cf.save(d.path_join(GameSettings.FILE))
+	s.load_settings()
+	check(is_equal_approx(s.ui_scale, 0.50), "saved out-of-range low ui_scale clamps to 0.50 on load")
+	cf.set_value("display", "ui_scale", 9.0)
+	cf.save(d.path_join(GameSettings.FILE))
+	s.load_settings()
+	check(is_equal_approx(s.ui_scale, 3.0), "saved out-of-range high ui_scale clamps to 3.0 on load")
+	cf.set_value("display", "ui_scale", "tiny")
+	cf.save(d.path_join(GameSettings.FILE))
+	s.load_settings()
+	check(is_equal_approx(s.ui_scale, 0.0), "mistyped ui_scale falls back to Auto (0.0)")
+	# Keyboard zoom via UiScale.handle persists when UiScale.settings_dir is configured.
+	var prev_dir := UiScale.settings_dir
+	UiScale.settings_dir = d
+	var w := Window.new()
+	w.content_scale_factor = 1.0
+	var zoom_out := key(KEY_MINUS)
+	zoom_out.ctrl_pressed = true
+	check(UiScale.handle(w, zoom_out) and is_equal_approx(w.content_scale_factor, 0.75), "UiScale.handle zooms window to 0.75")
+	s.load_settings()
+	check(is_equal_approx(s.ui_scale, 0.75), "UiScale.handle persists new scale to settings.cfg")
+	w.free()
+	UiScale.settings_dir = prev_dir
 
 
 ## R2-SOUND AC9 (§D2): per-bus volumes persist and drive the buses; 0% mutes; Mute when unfocused;
@@ -196,15 +247,25 @@ func test_menu_alone() -> void:
 	t.buttons["settings"].pressed.emit()
 	await frames()
 	check(t.settings_panel.visible and t.view_option.has_focus(), "Settings opens with the view option focused")
+	check(t.ui_scale_option != null and t.ui_scale_option.item_count == UiScale.PRESETS.size(), "Settings builds ui_scale_option with all %d presets" % UiScale.PRESETS.size())
 	t.view_option.select(1)
 	t.view_option.item_selected.emit(1)
+	t.ui_scale_option.select(1) # Compact Laptop (60%)
+	t.ui_scale_option.item_selected.emit(1)
 	t.text_only_box.button_pressed = true
 	t.motion_option.select(1)
 	t.motion_option.item_selected.emit(1)
 	var s := GameSettings.new()
 	s.dir = d
 	s.load_settings()
-	check(s.auto_view and s.text_only and s.camera_motion == "reduced" and t.settings_status.text.begins_with("Saved"), "settings panel saves on change (camera motion included)")
+	check(s.auto_view and s.text_only and s.camera_motion == "reduced" and is_equal_approx(s.ui_scale, 0.60) and t.settings_status.text.begins_with("Saved"), "settings panel saves on change (camera motion and 60% UI scale included)")
+	check(t.ui_scale_readout != null and t.ui_scale_readout.text.contains("60%"), "UI scale readout reflects active 60% preset")
+	t.ui_scale_plus.pressed.emit()
+	s.load_settings()
+	check(is_equal_approx(s.ui_scale, 0.65), "UI scale [+] button steps up and persists to settings.cfg")
+	t.ui_scale_minus.pressed.emit()
+	s.load_settings()
+	check(is_equal_approx(s.ui_scale, 0.60), "UI scale [-] button steps down and persists 0.60 to settings.cfg")
 	# AI.9 from the title (Mark 2026-10-30: "can we get the ai keys being able to be set in the main menu settings?")
 	check(t.ai_button.is_visible_in_tree() and t.ai_button.text.begins_with("Live AI keys"), "Settings has a Live AI keys button")
 	t.ai_button.pressed.emit()
@@ -231,7 +292,7 @@ func test_menu_alone() -> void:
 	var t2 := TitleScreen.new({"sky": false, "settings_dir": d})
 	root.add_child(t2)
 	await frames()
-	check(t2.view_option.selected == 1 and t2.text_only_box.button_pressed and t2.motion_option.selected == 1, "a new title screen shows the saved settings")
+	check(t2.view_option.selected == 1 and t2.ui_scale_option.selected == 1 and t2.text_only_box.button_pressed and t2.motion_option.selected == 1, "a new title screen shows the saved settings")
 	t2.queue_free()
 	await frames()
 

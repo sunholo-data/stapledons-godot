@@ -161,14 +161,18 @@ var coronagraph_nuller_button := CheckButton.new()
 var fabry_perot_button := CheckButton.new()
 var observatory_bar := PanelContainer.new()
 var observatory_summary_label := Label.new()
+var observatory_info_chip := Button.new()
 var observatory_buttons := {}
 var instrument_euclid_button := Button.new()
 var instrument_roman_button := Button.new()
 var instrument_gaia_button := Button.new()
 var examine_chart_button := Button.new()
 var _survey_reach_label := Label.new()
+var _survey_reach_bar := ProgressBar.new()
 var _survey_detections_box := VBoxContainer.new()
 var _survey_detail_label := Label.new()
+var _survey_detail_snr_bar := ProgressBar.new()
+var _survey_notes_chip := Button.new()
 var dwell_mode := "sweep_1hr"
 var signal_view := "true"
 var observatory_instrument := "euclid_vis"
@@ -192,6 +196,7 @@ var roman_wfi_detections: Array = []
 var gaia_dr4_detections: Array = []
 var active_detection_index := 0
 var _detection_buttons: Array = []
+var _detection_cards: Array = []
 var _hits: Array = []
 var _drag := false
 var _dragged := false
@@ -436,10 +441,12 @@ func _refresh_live() -> void:
 	_update_live_buttons()
 	var target_entry := _current_live_target_entry()
 	var target_name := str(target_entry.get("name", "Local Star")) if not target_entry.is_empty() else "Local Star"
-	source_line.text = "Live optical telescope · target: %s · magnification %.1f× · pan (%d, %d) px" % [target_name, live_zoom, roundi(live_pan.x), roundi(live_pan.y)]
-	state_line.text = "Drag or ◀▲▼▶ to pan · wheel / + / − to zoom · Whole disc / Close limb / Reset view · or open Sky survey for exoplanet leads"
+	source_line.text = "Live optical · %s · %.1f× · pan (%d, %d) px" % [target_name, live_zoom, roundi(live_pan.x), roundi(live_pan.y)]
+	state_line.text = "Drag/arrows: pan · wheel/+/−: zoom · Whole/Limb/Reset"
+	state_line.tooltip_text = "Drag or ◀▲▼▶ to pan · wheel / + / − to zoom · Whole disc / Close limb / Reset view · switch to Sky survey for exoplanet and dark-mass leads"
 	if live_view.visible and live_view.field_cropped:
-		state_line.text = "Native field crop · star extends beyond the 14° telescope field · Drag/arrows pan · T: close / off"
+		state_line.text = "Native field crop (14° FOV) · Drag/arrows: pan · T: close"
+		state_line.tooltip_text = "Native field crop · star extends beyond the 14° telescope field · Drag or arrow keys pan · Press T to close"
 	image_area.queue_redraw()
 
 func select_plate(id: String) -> void:
@@ -725,29 +732,47 @@ func _build_sky_survey_ui(parent: VBoxContainer) -> void:
 	lscroll.add_child(lbox)
 
 	var dtitle := Label.new()
-	dtitle.text = "ACTIVE SKY DWELL (SI REACH)"
+	dtitle.text = "SKY DWELL & REACH"
 	dtitle.theme_type_variation = "HUDCardTitle"
-	dtitle.add_theme_font_size_override("font_size", 13)
+	dtitle.add_theme_font_size_override("font_size", 12)
 	lbox.add_child(dtitle)
 
+	var drow := HBoxContainer.new()
+	drow.add_theme_constant_override("separation", 6)
+	lbox.add_child(drow)
 	dwell_sweep_button.name = "DwellSweep1Hr"
-	dwell_sweep_button.text = "1-hr Sky Sweep (1,303 ly radar / 3,665 ly beacon)"
+	dwell_sweep_button.text = "1-hr Sweep"
+	dwell_sweep_button.tooltip_text = "1-hr Sky Sweep: 1,303 ly radar · 3,665 ly targeted beacon reach."
 	dwell_sweep_button.theme_type_variation = "HUDSelected"
 	dwell_sweep_button.focus_mode = Control.FOCUS_NONE
-	dwell_sweep_button.add_theme_font_size_override("font_size", 12)
+	dwell_sweep_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dwell_sweep_button.add_theme_font_size_override("font_size", 11)
 	dwell_sweep_button.pressed.connect(func() -> void: set_dwell_mode("sweep_1hr"))
-	lbox.add_child(dwell_sweep_button)
+	ConsoleIcons.bind_hover(dwell_sweep_button, "1-hr Sky Sweep", "", dwell_sweep_button.tooltip_text)
+	drow.add_child(dwell_sweep_button)
 
 	dwell_deep_button.name = "DwellDeep30d"
-	dwell_deep_button.text = "30-day Deep Array Listen (6,752 ly radar + 10 um mid-IR)"
+	dwell_deep_button.text = "30-day Deep"
+	dwell_deep_button.tooltip_text = "30-day Deep Array Listen: 6,752 ly radar + 10 um mid-IR thermal excess integration."
 	dwell_deep_button.theme_type_variation = "HUDButton"
 	dwell_deep_button.focus_mode = Control.FOCUS_NONE
-	dwell_deep_button.add_theme_font_size_override("font_size", 12)
+	dwell_deep_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dwell_deep_button.add_theme_font_size_override("font_size", 11)
 	dwell_deep_button.pressed.connect(func() -> void: set_dwell_mode("deep_30d"))
-	lbox.add_child(dwell_deep_button)
+	ConsoleIcons.bind_hover(dwell_deep_button, "30-day Deep Array", "", dwell_deep_button.tooltip_text)
+	drow.add_child(dwell_deep_button)
+
+	_survey_reach_bar.name = "SurveyReachBar"
+	_survey_reach_bar.theme_type_variation = "HUDProgress"
+	_survey_reach_bar.show_percentage = false
+	_survey_reach_bar.min_value = 0.0
+	_survey_reach_bar.max_value = 100.0
+	_survey_reach_bar.value = 30.0
+	_survey_reach_bar.custom_minimum_size = Vector2(0.0, 8.0)
+	lbox.add_child(_survey_reach_bar)
 
 	_survey_reach_label.theme_type_variation = "HUDHint"
-	_survey_reach_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_survey_reach_label.clip_text = true
 	_survey_reach_label.add_theme_font_size_override("font_size", 11)
 	lbox.add_child(_survey_reach_label)
 
@@ -755,7 +780,8 @@ func _build_sky_survey_ui(parent: VBoxContainer) -> void:
 	srow.add_theme_constant_override("separation", 6)
 	lbox.add_child(srow)
 	true_signal_button.name = "SignalViewTrue"
-	true_signal_button.text = "True (noisy counts)"
+	true_signal_button.text = "Raw Counts"
+	true_signal_button.tooltip_text = "True noisy photon/radiometer counts before model fitting"
 	true_signal_button.theme_type_variation = "HUDSelected"
 	true_signal_button.focus_mode = Control.FOCUS_NONE
 	true_signal_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -764,7 +790,8 @@ func _build_sky_survey_ui(parent: VBoxContainer) -> void:
 	srow.add_child(true_signal_button)
 
 	processed_signal_button.name = "SignalViewProcessed"
-	processed_signal_button.text = "Processed (fitted curve)"
+	processed_signal_button.text = "Fitted Curve"
+	processed_signal_button.tooltip_text = "Processed fitted spectral or astrometric reflex curve"
 	processed_signal_button.theme_type_variation = "HUDButton"
 	processed_signal_button.focus_mode = Control.FOCUS_NONE
 	processed_signal_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -846,10 +873,30 @@ func _build_sky_survey_ui(parent: VBoxContainer) -> void:
 	var tcol := VBoxContainer.new()
 	tcol.add_theme_constant_override("separation", 4)
 	_survey_trace_card.add_child(tcol)
+	var thdr := HBoxContainer.new()
+	thdr.name = "TraceHeaderRow"
+	thdr.add_theme_constant_override("separation", 8)
+	tcol.add_child(thdr)
 	_survey_detail_label.theme_type_variation = "HUDLabel"
-	_survey_detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_survey_detail_label.clip_text = true
+	_survey_detail_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_survey_detail_label.add_theme_font_size_override("font_size", 11)
-	tcol.add_child(_survey_detail_label)
+	thdr.add_child(_survey_detail_label)
+	_survey_detail_snr_bar.name = "TraceSnrMeter"
+	_survey_detail_snr_bar.theme_type_variation = "HUDProgress"
+	_survey_detail_snr_bar.show_percentage = false
+	_survey_detail_snr_bar.min_value = 0.0
+	_survey_detail_snr_bar.max_value = 25.0
+	_survey_detail_snr_bar.value = 0.0
+	_survey_detail_snr_bar.custom_minimum_size = Vector2(76.0, 9.0)
+	_survey_detail_snr_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	thdr.add_child(_survey_detail_snr_bar)
+	_survey_notes_chip.name = "SurveyNotesChip"
+	_survey_notes_chip.text = "Notes [i]"
+	_survey_notes_chip.theme_type_variation = "HUDFlat"
+	_survey_notes_chip.focus_mode = Control.FOCUS_NONE
+	_survey_notes_chip.add_theme_font_size_override("font_size", 11)
+	thdr.add_child(_survey_notes_chip)
 	_survey_trace_canvas.custom_minimum_size = Vector2(200, 72)
 	_survey_trace_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_survey_trace_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -863,7 +910,7 @@ func _build_observatory_bar(parent: VBoxContainer) -> void:
 	observatory_bar.visible = false
 	parent.add_child(observatory_bar)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 4)
+	col.add_theme_constant_override("separation", 2)
 	observatory_bar.add_child(col)
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 6)
@@ -894,13 +941,22 @@ func _build_observatory_bar(parent: VBoxContainer) -> void:
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.add_theme_font_size_override("font_size", 11)
 		btn.pressed.connect(func() -> void: set_observatory_instrument(inst_id))
+		ConsoleIcons.bind_hover(btn, str(spec.label), "", str(spec.summary))
 		row.add_child(btn)
 		observatory_buttons[inst_id] = btn
+	observatory_info_chip.name = "ObservatoryInfoChip"
+	observatory_info_chip.text = "Spec [i]"
+	observatory_info_chip.theme_type_variation = "HUDFlat"
+	observatory_info_chip.focus_mode = Control.FOCUS_NONE
+	observatory_info_chip.add_theme_font_size_override("font_size", 11)
+	ConsoleIcons.bind_hover(observatory_info_chip, str(OBSERVATORY_INSTRUMENTS[0].label), "", str(OBSERVATORY_INSTRUMENTS[0].summary))
+	row.add_child(observatory_info_chip)
 	observatory_summary_label.name = "ObservatorySummaryLabel"
 	observatory_summary_label.theme_type_variation = "HUDHint"
 	observatory_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	observatory_summary_label.add_theme_font_size_override("font_size", 11)
 	observatory_summary_label.text = str(OBSERVATORY_INSTRUMENTS[0].summary)
+	observatory_summary_label.visible = false
 	col.add_child(observatory_summary_label)
 
 
@@ -1303,7 +1359,48 @@ static func sky_detection_badge(det: Dictionary) -> String:
 		"dormant_bh": return "[◉ DARK MASS · GAIA DR4]"
 		"bio": return "[★ BIO · LIVING AIR]"
 		"techno": return "[◈ TECH · ARTIFICIAL]"
-		_: return "[◇ CENSUS]"
+		_: return "[◌ TRANSIT]"
+
+
+static func compact_signal_badge(det: Dictionary) -> String:
+	match classify_sky_detection(det):
+		"dormant_bh": return "◉ DARK MASS"
+		"bio": return "★ BIO"
+		"techno": return "◈ TECH"
+		_: return "◌ TRANSIT"
+
+
+static func snr_confidence_label(snr: float) -> String:
+	if snr >= 12.0:
+		return "Strong"
+	if snr >= 8.0:
+		return "Clear"
+	if snr >= 5.0:
+		return "Moderate"
+	return "Faint"
+
+
+static func _detection_tooltip_text(det: Dictionary, eff_snr: float) -> String:
+	var pos: Array = det.get("pos", [0.0, 0.0, 0.0])
+	var lines: Array[String] = [
+		"%s  (%s)" % [str(det.get("label", "")), str(det.get("star_id", ""))],
+		"Signal: %s · %s" % [compact_signal_badge(det), str(det.get("channel", ""))],
+		"Distance: %.1f ly · Light age: %.1f yr · SNR %.1f (%s)" % [
+			float(det.get("distance_ly", 0.0)),
+			float(det.get("light_age_yr", det.get("distance_ly", 0.0))),
+			eff_snr,
+			snr_confidence_label(eff_snr),
+		],
+		"Coordinates: [%.1f, %.1f, %.1f] ly" % [
+			float(pos[0]) if pos.size() > 0 else 0.0,
+			float(pos[1]) if pos.size() > 1 else 0.0,
+			float(pos[2]) if pos.size() > 2 else 0.0,
+		],
+	]
+	var amb := str(det.get("ambiguity", "")).strip_edges()
+	if not amb.is_empty():
+		lines.append("Spectroscopic / Observatory Notes:\n%s" % amb)
+	return "\n".join(lines)
 
 
 func _active_source_detections() -> Array:
@@ -1435,6 +1532,7 @@ func _refresh_sky_survey() -> void:
 			ob.theme_type_variation = "HUDSelected" if inst_id == observatory_instrument else "HUDButton"
 		if inst_id == observatory_instrument:
 			observatory_summary_label.text = str(spec.summary)
+			ConsoleIcons.bind_hover(observatory_info_chip, str(spec.label), "", str(spec.summary))
 
 	var arr_ok := is_blueprint_unlocked("bp_phased_array_1km2")
 	var mir_ok := is_blueprint_unlocked("bp_mir_nuller_10um")
@@ -1442,33 +1540,49 @@ func _refresh_sky_survey() -> void:
 	var fp_ok := is_blueprint_unlocked("bp_fabry_perot_etalon")
 	phased_array_button.disabled = not arr_ok
 	phased_array_button.set_pressed_no_signal(arr_ok and bool(active_instruments.get("bp_phased_array_1km2", false)))
-	phased_array_button.text = "1 km^2 Phased-Array Feed · Active" if (arr_ok and phased_array_button.button_pressed) else ("1 km^2 Phased-Array Feed · Ready" if arr_ok else "1 km^2 Phased-Array Feed · Awaiting fabricated blueprint")
+	phased_array_button.text = "● Phased Array" if (arr_ok and phased_array_button.button_pressed) else ("○ Phased Array" if arr_ok else "Phased Array · Awaiting fabricated blueprint")
+	phased_array_button.tooltip_text = "1 km^2 Phased-Array Feed · +85%% SNR & 1.5x radar reach (%s)" % ("Active" if (arr_ok and phased_array_button.button_pressed) else ("Ready" if arr_ok else "Fabricate blueprint in Town Council"))
 	mir_nuller_button.disabled = not mir_ok
 	mir_nuller_button.set_pressed_no_signal(mir_ok and bool(active_instruments.get("bp_mir_nuller_10um", false)))
-	mir_nuller_button.text = "10 um Mid-IR Nuller · 0.5% SED floor active" if (mir_ok and mir_nuller_button.button_pressed) else ("10 um Mid-IR Nuller · Ready (0.5% floor)" if mir_ok else "10 um Mid-IR Nuller · Awaiting fabricated blueprint")
+	mir_nuller_button.text = "● 10 um Nuller" if (mir_ok and mir_nuller_button.button_pressed) else ("○ 10 um Nuller" if mir_ok else "10 um Nuller · Awaiting fabricated blueprint")
+	mir_nuller_button.tooltip_text = "10 um Mid-IR Nuller · 0.5%% SED floor & 2.4x mid-IR SNR (%s)" % ("Active" if (mir_ok and mir_nuller_button.button_pressed) else ("Ready" if mir_ok else "Fabricate blueprint in Town Council"))
 	coronagraph_nuller_button.disabled = not cgi_ok
 	coronagraph_nuller_button.set_pressed_no_signal(cgi_ok and bool(active_instruments.get("bp_coronagraph_nuller", false)))
-	coronagraph_nuller_button.text = "Roman CGI Adaptive Nuller · 3.3x glare suppression active" if (cgi_ok and coronagraph_nuller_button.button_pressed) else ("Roman CGI Adaptive Nuller · Ready (2.25 lambda/D)" if cgi_ok else "Roman CGI Adaptive Nuller · Awaiting fabricated blueprint")
+	coronagraph_nuller_button.text = "● CGI Nuller" if (cgi_ok and coronagraph_nuller_button.button_pressed) else ("○ CGI Nuller" if cgi_ok else "CGI Nuller · Awaiting fabricated blueprint")
+	coronagraph_nuller_button.tooltip_text = "Roman CGI Adaptive Nuller · IWA 2.25 lambda/D, 3.3x glare suppression (%s)" % ("Active" if (cgi_ok and coronagraph_nuller_button.button_pressed) else ("Ready" if cgi_ok else "Fabricate blueprint in Town Council"))
 	fabry_perot_button.disabled = not fp_ok
 	fabry_perot_button.set_pressed_no_signal(fp_ok and bool(active_instruments.get("bp_fabry_perot_etalon", false)))
-	fabry_perot_button.text = "Fabry-Perot NIR Etalon · High-R spectroscopy active" if (fp_ok and fabry_perot_button.button_pressed) else ("Fabry-Perot NIR Etalon · Ready (1.45x NIR SNR)" if fp_ok else "Fabry-Perot NIR Etalon · Awaiting fabricated blueprint")
+	fabry_perot_button.text = "● NIR Etalon" if (fp_ok and fabry_perot_button.button_pressed) else ("○ NIR Etalon" if fp_ok else "NIR Etalon · Awaiting fabricated blueprint")
+	fabry_perot_button.tooltip_text = "Fabry-Perot NIR Etalon · High-R O2/CH4/H2O spectroscopy, 1.45x NIR SNR (%s)" % ("Active" if (fp_ok and fabry_perot_button.button_pressed) else ("Ready" if fp_ok else "Fabricate blueprint in Town Council"))
 
 	var radar_ly := SURVEY_DEEP_RADAR_LY if is_deep else SURVEY_SWEEP_RADAR_LY
 	if arr_ok and bool(active_instruments.get("bp_phased_array_1km2", false)):
 		radar_ly *= 1.5
+	var reach_full_tip := ""
 	if observatory_instrument == "roman_wfi_cgi":
-		_survey_reach_label.text = "Roman 2.4 m L2: WFI 0.8-2.0 um (A_H/A_V = 0.178) · CGI IWA %s · Contrast %s" % [
-			"2.25 lambda/D" if (cgi_ok and coronagraph_nuller_button.button_pressed) else "3.0 lambda/D",
-			"3e-10 (Nuller)" if (cgi_ok and coronagraph_nuller_button.button_pressed) else "1e-9 (baseline)",
+		var cgi_on := cgi_ok and coronagraph_nuller_button.button_pressed
+		_survey_reach_label.text = "WFI NIR · CGI %s" % ("3e-10" if cgi_on else "1e-9")
+		_survey_reach_bar.value = 92.0 if cgi_on else 65.0
+		reach_full_tip = "Roman 2.4 m L2: WFI 0.8-2.0 um (A_H/A_V = 0.178 dust piercing) · CGI IWA %s · Contrast %s" % [
+			"2.25 lambda/D" if cgi_on else "3.0 lambda/D",
+			"3e-10 (Nuller)" if cgi_on else "1e-9 (baseline)",
 		]
 	elif observatory_instrument == "gaia_dr4":
-		_survey_reach_label.text = "Gaia DR4 (66-mo baseline · 2.8B sources): 15 uas bright floor · %d local <3,000 ly dormant BH binaries" % roman_dr4_manifest.get("dormant_black_holes", []).size()
+		var bh_cnt: int = roman_dr4_manifest.get("dormant_black_holes", []).size()
+		_survey_reach_label.text = "DR4 66-mo · %d BHs" % bh_cnt
+		_survey_reach_bar.value = 88.0
+		reach_full_tip = "Gaia DR4 (66-mo baseline · 2.8B sources): 15 uas bright floor · %d local <3,000 ly dormant BH binaries" % bh_cnt
 	else:
-		_survey_reach_label.text = "SI Reach: %.0f ly radar · %.0f ly targeted beacon · Mid-IR floor %s" % [
+		var mir_on := mir_ok and bool(active_instruments.get("bp_mir_nuller_10um", false))
+		_survey_reach_label.text = "Radar %.0f ly · IR %s" % [radar_ly, "0.5%" if mir_on else "5.0%"]
+		_survey_reach_bar.value = clampf(radar_ly / (SURVEY_DEEP_RADAR_LY * 1.5) * 100.0, 14.0, 100.0)
+		reach_full_tip = "SI Reach: %.0f ly radar · %.0f ly targeted beacon · Mid-IR floor %s" % [
 			radar_ly,
 			SURVEY_SWEEP_BEACON_LY,
-			"0.5% (Nuller)" if (mir_ok and bool(active_instruments.get("bp_mir_nuller_10um", false))) else "5.0% (baseline)",
+			"0.5% (Nuller)" if mir_on else "5.0% (baseline)",
 		]
+	_survey_reach_label.tooltip_text = reach_full_tip
+	_survey_reach_bar.tooltip_text = reach_full_tip
 
 	var vis := visible_sky_detections()
 	if vis.is_empty():
@@ -1477,6 +1591,7 @@ func _refresh_sky_survey() -> void:
 		active_detection_index = clampi(active_detection_index, 0, vis.size() - 1)
 
 	_detection_buttons.clear()
+	_detection_cards.clear()
 	for c in _survey_detections_box.get_children():
 		_survey_detections_box.remove_child(c)
 		c.queue_free()
@@ -1493,7 +1608,7 @@ func _refresh_sky_survey() -> void:
 				_survey_detections_box.add_child(HSeparator.new())
 			var bhdr := Label.new()
 			bhdr.name = "SkyDormantBhHeader"
-			bhdr.text = "◉ DORMANT BLACK HOLES (GAIA DR4 ASTROMETRY)"
+			bhdr.text = "◉ DORMANT BLACK HOLES (GAIA DR4)"
 			bhdr.theme_type_variation = "HUDCardTitle"
 			bhdr.add_theme_font_size_override("font_size", 11)
 			_survey_detections_box.add_child(bhdr)
@@ -1513,46 +1628,94 @@ func _refresh_sky_survey() -> void:
 				_survey_detections_box.add_child(HSeparator.new())
 			var chdr := Label.new()
 			chdr.name = "SkyCensusHeader"
-			chdr.text = "HABITABLE-ZONE CENSUS" if observatory_instrument != "gaia_dr4" else "ASTROMETRIC EXOPLANET WOBBLE HOSTS"
+			chdr.text = "◌ TRANSIT & CENSUS" if observatory_instrument != "gaia_dr4" else "◌ ASTROMETRIC WOBBLE HOSTS"
 			chdr.theme_type_variation = "HUDCaption"
 			chdr.add_theme_font_size_override("font_size", 10)
 			_survey_detections_box.add_child(chdr)
+		var det_tip := _detection_tooltip_text(row, eff_snr)
+		var card := PanelContainer.new()
+		card.name = "SkyDetectionCard_" + str(i)
+		card.theme_type_variation = "HUDPanel"
+		card.tooltip_text = det_tip
+		var cbox := VBoxContainer.new()
+		cbox.add_theme_constant_override("separation", 3)
+		card.add_child(cbox)
 		var b := Button.new()
 		b.name = "SkyDetection_" + str(i)
-		b.text = "%s %s · %s · %.1f ly · SNR %.1f" % [
-			sky_detection_badge(row),
-			str(row.get("label", row.get("star_id", ""))),
-			str(row.get("channel", "")),
-			float(row.get("distance_ly", 0.0)),
-			eff_snr,
-		]
+		var badge_str := sky_detection_badge(row) if cls == "dormant_bh" else compact_signal_badge(row)
+		b.text = "%s · %s" % [badge_str, str(row.get("label", row.get("star_id", "")))]
+		b.tooltip_text = det_tip
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.theme_type_variation = "HUDSelected" if i == active_detection_index else "HUDButton"
 		b.add_theme_font_size_override("font_size", 11)
 		b.pressed.connect(func() -> void: select_sky_detection(i))
-		_survey_detections_box.add_child(b)
+		cbox.add_child(b)
+		var mrow := HBoxContainer.new()
+		mrow.name = "MetaRow"
+		mrow.add_theme_constant_override("separation", 6)
+		cbox.add_child(mrow)
+		var dist_ly := float(row.get("distance_ly", 0.0))
+		var light_age := float(row.get("light_age_yr", dist_ly))
+		var tag := Label.new()
+		tag.name = "DistanceAgeTag"
+		tag.text = ("%.0f ly · %.0f yr" if dist_ly >= 100.0 else "%.1f ly · %.1f yr") % [dist_ly, light_age]
+		tag.theme_type_variation = "HUDHint"
+		tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tag.clip_text = true
+		tag.add_theme_font_size_override("font_size", 10)
+		tag.tooltip_text = det_tip
+		mrow.add_child(tag)
+		var snr_bar := ProgressBar.new()
+		snr_bar.name = "SnrMeter"
+		if cls in ["bio", "techno", "dormant_bh"]:
+			snr_bar.theme_type_variation = "HUDProgress"
+		snr_bar.show_percentage = false
+		snr_bar.min_value = 0.0
+		snr_bar.max_value = 25.0
+		snr_bar.value = clampf(eff_snr, 0.0, 25.0)
+		snr_bar.custom_minimum_size = Vector2(54.0, 8.0)
+		snr_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		snr_bar.tooltip_text = "SNR %.1f (%s)" % [eff_snr, snr_confidence_label(eff_snr)]
+		mrow.add_child(snr_bar)
+		var snr_lbl := Label.new()
+		snr_lbl.name = "SnrValueLabel"
+		snr_lbl.text = "SNR %.1f" % eff_snr
+		snr_lbl.theme_type_variation = "HUDAccent" if eff_snr >= 8.0 else "HUDCaption"
+		snr_lbl.add_theme_font_size_override("font_size", 10)
+		snr_lbl.tooltip_text = det_tip
+		mrow.add_child(snr_lbl)
+		_survey_detections_box.add_child(card)
 		_detection_buttons.append(b)
+		_detection_cards.append(card)
 	_refresh_discovery_spotlight(vis)
 
 	var det := current_sky_detection()
 	examine_chart_button.disabled = det.is_empty()
 	if det.is_empty():
 		_survey_detail_label.text = "No sky detections in current dwell window."
+		_survey_detail_label.tooltip_text = ""
+		_survey_detail_snr_bar.value = 0.0
+		_survey_notes_chip.tooltip_text = "No active detection."
+		_survey_trace_card.tooltip_text = ""
 	else:
-		var pos: Array = det.get("pos", [0.0, 0.0, 0.0])
-		_survey_detail_label.text = "%s (%s) · %s · SNR %.1f · %.1f ly (light age %.1f yr) · [%.1f, %.1f, %.1f] ly · %s" % [
+		var det_snr := float(det.get("snr", 0.0))
+		var full_tip := _detection_tooltip_text(det, det_snr)
+		_survey_detail_label.text = "%s · %s · %.1f ly · age %.1f yr · SNR %.1f (%s)" % [
+			compact_signal_badge(det),
 			str(det.get("label", "")),
-			str(det.get("star_id", "")),
-			str(det.get("channel", "")),
-			float(det.get("snr", 0.0)),
 			float(det.get("distance_ly", 0.0)),
 			float(det.get("light_age_yr", 0.0)),
-			float(pos[0]) if pos.size() > 0 else 0.0,
-			float(pos[1]) if pos.size() > 1 else 0.0,
-			float(pos[2]) if pos.size() > 2 else 0.0,
-			str(det.get("ambiguity", "")),
+			det_snr,
+			snr_confidence_label(det_snr),
 		]
+		_survey_detail_label.tooltip_text = full_tip
+		_survey_detail_snr_bar.value = clampf(det_snr, 0.0, 25.0)
+		_survey_detail_snr_bar.tooltip_text = "SNR %.1f (%s)" % [det_snr, snr_confidence_label(det_snr)]
+		ConsoleIcons.bind_hover(_survey_notes_chip, str(det.get("label", "Spectroscopic Notes")), "", full_tip)
+		_survey_notes_chip.tooltip_text = full_tip
+		_survey_trace_card.tooltip_text = full_tip
 	if mode == "sky_survey":
 		var inst_name := "Euclid VIS Optical 0.1\"/px"
 		if observatory_instrument == "roman_wfi_cgi":
@@ -1561,10 +1724,11 @@ func _refresh_sky_survey() -> void:
 			inst_name = "Gaia DR4 66-mo Astrometry"
 		source_line.text = "Bow sky survey · %s · %s · %s" % [
 			inst_name,
-			"30-day Deep Array Listen" if is_deep else "1-hr Sky Sweep",
-			"Processed fitted curve" if signal_view == "processed" else "True noisy counts",
+			"30-day Deep" if is_deep else "1-hr Sweep",
+			"Fitted curve" if signal_view == "processed" else "Raw counts",
 		]
-		state_line.text = "Switch observatories (Euclid VIS / Roman WFI+CGI / Gaia DR4), then Examine on 3D Star Chart to focus or plot."
+		state_line.text = "Hover any lead or Notes [i] for spectroscopic ambiguity · Examine on 3D Star Chart to plot."
+		state_line.tooltip_text = "Switch observatories (Euclid VIS / Roman WFI+CGI / Gaia DR4), hover detection cards for full spectroscopic notes, then Examine on 3D Star Chart to focus or plot."
 	_survey_trace_canvas.queue_redraw()
 
 

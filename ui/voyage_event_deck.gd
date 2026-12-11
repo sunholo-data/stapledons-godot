@@ -27,8 +27,8 @@ const MAX_DELTA := 0.15
 const MAX_TICKER_ROWS := 2
 const MAX_EVENT_LOG := 32
 const CARD_WIDTH := 560.0
-const TICKER_WIDTH := 296.0
-const TICKER_COLLAPSED_WIDTH := 196.0
+const TICKER_WIDTH := 368.0
+const TICKER_COLLAPSED_WIDTH := 228.0
 const ALERT_WIDTH := 420.0
 const STREAM_CHARS_PER_SEC := 68.0
 const STREAM_ROW_DIM_ALPHA := 0.35
@@ -119,6 +119,37 @@ func _init(p_user_library_dir: String = DEFAULT_USER_LIBRARY_DIR, p_shipped_libr
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_shell()
 	reload_event_libraries()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or not is_card_open():
+		return
+	if not str(_active_event.get("resolved_choice_id", "")).is_empty():
+		return
+	if not (event is InputEventKey):
+		return
+	var ke := event as InputEventKey
+	if not ke.pressed or ke.echo or ke.ctrl_pressed or ke.alt_pressed or ke.meta_pressed:
+		return
+	var idx := -1
+	match ke.physical_keycode:
+		KEY_1:
+			idx = 0
+		KEY_2:
+			idx = 1
+		KEY_3:
+			idx = 2
+	if idx < 0:
+		return
+	var choices_v: Variant = _active_event.get("choices", [])
+	if choices_v is Array and idx < (choices_v as Array).size():
+		var ch_v: Variant = (choices_v as Array)[idx]
+		if ch_v is Dictionary:
+			var cid := str((ch_v as Dictionary).get("id", ""))
+			if not cid.is_empty():
+				select_choice(cid)
+				if get_viewport() != null:
+					get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -1199,6 +1230,19 @@ func get_event_log() -> Array[Dictionary]:
 	return _event_log.duplicate(true)
 
 
+static func event_needs_decision(ev: Dictionary) -> bool:
+	var choices_v: Variant = ev.get("choices", [])
+	return choices_v is Array and not (choices_v as Array).is_empty() and str(ev.get("resolved_choice_id", "")).is_empty()
+
+
+func get_pending_decision_count() -> int:
+	var n := 0
+	for ev in _event_log:
+		if event_needs_decision(ev):
+			n += 1
+	return n
+
+
 func get_unread_count() -> int:
 	var n := 0
 	for ev in _event_log:
@@ -1308,7 +1352,7 @@ func _build_shell() -> void:
 	_ticker_panel.anchor_bottom = 1.0
 	_ticker_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_ticker_panel.offset_left = 14.0
-	_ticker_panel.offset_right = 214.0
+	_ticker_panel.offset_right = 14.0 + TICKER_COLLAPSED_WIDTH
 	_ticker_panel.offset_top = -54.0
 	_ticker_panel.offset_bottom = -54.0
 	_ticker_panel.custom_minimum_size = Vector2(TICKER_COLLAPSED_WIDTH, 0.0)
@@ -1353,7 +1397,7 @@ func _build_shell() -> void:
 	_ticker_expand_button.pressed.connect(toggle_ticker_expanded)
 	t_head.add_child(_ticker_expand_button)
 
-	ticker_window = MovableHudWindow.attach(_ticker_panel, "Console Dispatches", t_head)
+	ticker_window = MovableHudWindow.attach(_ticker_panel, "Console Dispatches", t_head, {"add_minimize_button": false})
 
 	_ticker_rows_box = VBoxContainer.new()
 	_ticker_rows_box.name = "TickerRows"
@@ -1511,8 +1555,13 @@ func _apply_ticker_layout() -> void:
 		_ticker_expand_button.text = "▾" if _ticker_expanded else "▴"
 		_ticker_expand_button.tooltip_text = "Collapse dispatches" if _ticker_expanded else "Expand dispatches"
 	if _ticker_unread_label != null:
+		var pending := get_pending_decision_count()
 		var unread := get_unread_count()
-		if unread > 0:
+		if pending > 0:
+			_ticker_unread_label.text = ("⚡ %d decision%s pending" % [pending, "" if pending == 1 else "s"]) if _ticker_expanded else ("⚡ %d to decide" % pending)
+			_ticker_unread_label.theme_type_variation = "HUDWarn"
+			_ticker_unread_label.visible = true
+		elif unread > 0:
 			_ticker_unread_label.text = ("%d unread" % unread) if _ticker_expanded else ("%d new" % unread)
 			_ticker_unread_label.theme_type_variation = "HUDWarn"
 			_ticker_unread_label.visible = true
@@ -1531,9 +1580,11 @@ func _apply_ticker_layout() -> void:
 			var min_sz := _ticker_panel.get_combined_minimum_size()
 			var pill_h := maxf(32.0, min_sz.y)
 			_ticker_panel.offset_left = 14.0
-			_ticker_panel.offset_right = (14.0 + TICKER_WIDTH) if _ticker_expanded else 214.0
+			_ticker_panel.offset_right = 14.0 + target_w
 			_ticker_panel.offset_bottom = -54.0
 			_ticker_panel.offset_top = -54.0 - pill_h
+		else:
+			_ticker_panel.size.x = target_w
 
 
 func _refresh_ticker() -> void:
@@ -1574,13 +1625,24 @@ func _refresh_ticker() -> void:
 		var ev: Dictionary = _event_log[i]
 		var ev_id := str(ev.get("id", ""))
 		var resolved := not str(ev.get("resolved_choice_id", "")).is_empty()
-		var prefix := "✓ " if resolved else ""
+		var needs_decision := event_needs_decision(ev)
+		var is_unread := not _read_ids.has(ev_id)
+		var base_line := str(ev.get("ticker_line", ev.get("title", "Dispatch")))
 		var btn := Button.new()
 		btn.name = "TickerRow_%d" % i
-		btn.theme_type_variation = "HUDFlat" if resolved else "HUDButton"
+		if resolved:
+			btn.theme_type_variation = "HUDFlat"
+			btn.text = "✓ " + base_line
+		elif needs_decision:
+			btn.theme_type_variation = "HUDSelected"
+			btn.text = "⚡ [DECIDE] " + base_line
+		else:
+			btn.theme_type_variation = "HUDButton" if is_unread else "HUDFlat"
+			btn.text = ("● " if is_unread else "· ") + base_line
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.text = prefix + str(ev.get("ticker_line", ev.get("title", "Dispatch")))
+		btn.tooltip_text = btn.text
 		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.add_theme_font_size_override("font_size", 11)
 		btn.focus_mode = Control.FOCUS_NONE
@@ -1729,15 +1791,16 @@ func _rebuild_event_card() -> void:
 	prov_l.add_theme_font_size_override("font_size", 10)
 	top_row.add_child(prov_l)
 
-	if not is_modal or not resolved_id.is_empty():
-		var close_btn := Button.new()
-		close_btn.name = "DismissCardButton"
-		close_btn.text = "Close"
-		close_btn.theme_type_variation = "HUDFlat"
-		close_btn.focus_mode = Control.FOCUS_NONE
-		close_btn.add_theme_font_size_override("font_size", 11)
-		close_btn.pressed.connect(dismiss_card)
-		top_row.add_child(close_btn)
+	var close_btn := Button.new()
+	close_btn.name = "DismissCardButton"
+	var defer_modal := is_modal and resolved_id.is_empty()
+	close_btn.text = "Decide Later" if defer_modal else "Close"
+	close_btn.tooltip_text = "Return to bridge — this dispatch stays flagged in your inbox until you decide" if defer_modal else "Close dispatch card"
+	close_btn.theme_type_variation = "HUDFlat"
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.add_theme_font_size_override("font_size", 11)
+	close_btn.pressed.connect(dismiss_card)
+	top_row.add_child(close_btn)
 
 	# Dramatic title
 	var title_l := Label.new()
@@ -1788,20 +1851,35 @@ func _rebuild_event_card() -> void:
 			var r: Dictionary = r_var
 			r_box.add_child(_build_reaction_row(r, i))
 
-	# Action choices section (2..3 big choice buttons with plain-English title + stakesTag)
+	# Action choices section (2..3 unmistakable numbered choice buttons inside a distinct DecisionFooterPanel)
 	var choices: Array = _active_event.get("choices", [])
 	if not choices.is_empty():
+		var sep := HSeparator.new()
+		sep.name = "DecisionFooterSeparator"
+		_card_body.add_child(sep)
+
+		var footer_panel := PanelContainer.new()
+		footer_panel.name = "DecisionFooterPanel"
+		footer_panel.theme_type_variation = "HUDPanel"
+		footer_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_card_body.add_child(footer_panel)
+
+		var footer_box := VBoxContainer.new()
+		footer_box.name = "DecisionFooterVBox"
+		footer_box.add_theme_constant_override("separation", 6)
+		footer_panel.add_child(footer_box)
+
 		var c_head := Label.new()
 		c_head.name = "EventChoicesHeading"
-		c_head.text = "CAPTAIN'S DECISION" if resolved_id.is_empty() else "DECISION RECORDED"
-		c_head.theme_type_variation = "HUDCaption"
-		c_head.add_theme_font_size_override("font_size", 11)
-		_card_body.add_child(c_head)
+		c_head.text = ("⚡ DECISION REQUIRED · CHOOSE 1 OF %d OPTIONS" % choices.size()) if resolved_id.is_empty() else "✓ DECISION RECORDED"
+		c_head.theme_type_variation = "HUDWarn" if resolved_id.is_empty() else "HUDOk"
+		c_head.add_theme_font_size_override("font_size", 12)
+		footer_box.add_child(c_head)
 
 		var c_box := VBoxContainer.new()
 		c_box.name = "EventChoicesList"
 		c_box.add_theme_constant_override("separation", 6)
-		_card_body.add_child(c_box)
+		footer_box.add_child(c_box)
 
 		for i in choices.size():
 			var c_var: Variant = choices[i]
@@ -1918,10 +1996,13 @@ func _build_choice_button(ch: Dictionary, idx: int, resolved_id: String) -> Butt
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.custom_minimum_size = Vector2(0.0, 44.0)
+	btn.custom_minimum_size = Vector2(0.0, 46.0)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.disabled = not resolved_id.is_empty()
-	btn.text = "%s%s\n%s" % ["✓ " if is_picked else "", label, stakes]
+	if resolved_id.is_empty():
+		btn.text = "[%d] ▶  %s\n%s" % [idx + 1, label, stakes]
+	else:
+		btn.text = "%s%s\n%s" % ["✓ " if is_picked else "", label, stakes]
 	btn.add_theme_font_size_override("font_size", 12)
 	btn.set_meta("choice_id", cid)
 	btn.set_meta("stakes_tag", stakes)

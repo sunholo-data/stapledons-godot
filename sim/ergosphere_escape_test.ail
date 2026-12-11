@@ -28,7 +28,7 @@ import pkg/sunholo/celestial/kepler (Vec3, sub, scale, norm, absf, dot)
 import pkg/sunholo/celestial/ephemeris (auKm)
 import pkg/sunholo/relativity/kinematics (betaOf, gammaOf)
 import ./celestial (BodyView, solSystem, bodyAt, systemAt, jdAt, lyKm)
-import ./core (World, Intent, ICommit, Planned, Arrived, Plan, newWorld, defaultParams, position, tick, phaseName, cruisePhiMax)
+import ./core (World, Intent, ICommit, Planned, Arrived, Plan, newWorld, defaultParams, position, tick, phaseName, cruisePhiMax, cqView)
 import ./solar_departure (
   TourLeg, ergosphereEscapeDistanceLy, saturnFlybyBkm, jupiterFlybyBkm, marsFlybyBkm,
   ergosphereRogueMassMsun, ergosphereRogueSpin,
@@ -160,6 +160,10 @@ export pure func checkGrandTourSpline(ismModel: float) -> bool {
               let sunDist = bodyDistKm(wSun, "sun");
               let earthDist = earthDistKm(wArr);
               let earthPhase = bodyPhaseDeg(wArr, "earth");
+              let cqSat = cqView(wSat);
+              let cqJup = cqView(wJup);
+              let cqMar = cqView(wMar);
+              let cqArr = cqView(wArr);
               let arrivedOk = match wArr.journey { Arrived(_) => true, _ => false };
               p.target.id == "earth"
               && appTau > 0.0
@@ -173,16 +177,24 @@ export pure func checkGrandTourSpline(ismModel: float) -> bool {
               && phaseName(wSat.ship.phase) == "approaching"
               && betaOf(wSat.ship.motion.phi) > 0.0 && betaOf(wSat.ship.motion.phi) < 0.08
               && satDist < 300000.0 && absf(satDist - saturnFlybyBkm()) < 5000.0
+              && cqSat.distanceRemaining > 0.0 && cqSat.distanceRemaining < 0.001
+              && cqSat.progress > 0.999 && cqSat.progress < 1.0
               && phaseName(wJup.ship.phase) == "approaching"
               && betaOf(wJup.ship.motion.phi) > 0.0 && betaOf(wJup.ship.motion.phi) < 0.08
               && jupDist < 350000.0 && absf(jupDist - jupiterFlybyBkm()) < 5000.0
+              && cqJup.distanceRemaining > 0.0 && cqJup.distanceRemaining < cqSat.distanceRemaining
+              && cqJup.progress > cqSat.progress && cqJup.progress < 1.0
               && phaseName(wMar.ship.phase) == "approaching"
               && betaOf(wMar.ship.motion.phi) > 0.0 && betaOf(wMar.ship.motion.phi) < 0.08
               && marDist < 45000.0 && absf(marDist - marsFlybyBkm()) < 5000.0
+              && cqMar.distanceRemaining > 0.0 && cqMar.distanceRemaining < cqJup.distanceRemaining
+              && cqMar.progress > cqJup.progress && cqMar.progress < 1.0
               && sunDist > 0.40 * auKm()
               && arrivedOk
               && phaseName(wArr.ship.phase) == "at_rest"
               && wArr.ship.motion.phi == 0.0
+              && cqArr.distanceRemaining == 0.0
+              && cqArr.progress == 1.0
               && absf(earthDist - 50000.0) < 0.01
               && earthPhase > 8.0 && earthPhase < 38.0
               && absf(wArr.ship.motion.t - 4.00) < 0.02
@@ -341,6 +353,14 @@ export pure func checkWireFullPrologueAndHandoff() -> bool {
       let arrHeading = vecField(jsonAt(rArr.reply, "changes", "ship"), "heading");
       let arrPhaseDeg = replyBodyPhaseDeg(rArr.reply, "earth");
       let arrEarthT = numField(jsonAt(rArr.reply, "changes", "clock"), "t");
+      let satRem = numField(jsonAt(rSat.reply, "changes", "consequence"), "distance_remaining");
+      let jupRem = numField(jsonAt(rJup.reply, "changes", "consequence"), "distance_remaining");
+      let marRem = numField(jsonAt(rMar.reply, "changes", "consequence"), "distance_remaining");
+      let arrRem = numField(jsonAt(rArr.reply, "changes", "consequence"), "distance_remaining");
+      let satProg = numField(jsonAt(rSat.reply, "changes", "consequence"), "progress");
+      let jupProg = numField(jsonAt(rJup.reply, "changes", "consequence"), "progress");
+      let marProg = numField(jsonAt(rMar.reply, "changes", "consequence"), "progress");
+      let arrProg = numField(jsonAt(rArr.reply, "changes", "consequence"), "progress");
       let handoff = serve(rArr.session, tickLine(9, "0", "{\"k\":\"finish_escape_prologue\"}"));
       let hoPos = vecField(jsonAt(handoff.reply, "changes", "ship"), "pos");
       let hoHeading = vecField(jsonAt(handoff.reply, "changes", "ship"), "heading");
@@ -355,12 +375,20 @@ export pure func checkWireFullPrologueAndHandoff() -> bool {
       && strField(jsonAt(rSat.reply, "changes", "ship"), "phase") == "approaching"
       && numField(jsonAt(rSat.reply, "changes", "ship"), "beta") < 0.08
       && replyBodyDistKm(rSat.reply, "saturn") < 300000.0
+      && satRem > 0.0 && satRem < 0.001
+      && satProg > 0.999 && satProg < 1.0
       && strField(jsonAt(rJup.reply, "changes", "ship"), "phase") == "approaching"
       && replyBodyDistKm(rJup.reply, "jupiter") < 350000.0
+      && jupRem > 0.0 && jupRem < satRem
+      && jupProg > satProg && jupProg < 1.0
       && strField(jsonAt(rMar.reply, "changes", "ship"), "phase") == "approaching"
       && replyBodyDistKm(rMar.reply, "mars") < 45000.0
+      && marRem > 0.0 && marRem < jupRem
+      && marProg > jupProg && marProg < 1.0
       && replyBodyDistKm(rSun.reply, "sun") > 0.40 * auKm()
       && contains(rArr.reply, "\"state\":\"arrived\"")
+      && arrRem == 0.0
+      && arrProg == 1.0
       && absf(arrEarthT - 4.00) < 0.02
       && arrPhaseDeg > 8.0 && arrPhaseDeg < 38.0
       && norm(sub(hoPos, arrPos)) == 0.0

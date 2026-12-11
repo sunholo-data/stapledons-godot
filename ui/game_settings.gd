@@ -27,6 +27,10 @@ var confirm_mode := "hold"
 ## anything else reads "full". Presentation only: no sim input.
 const CAMERA_MOTIONS := ["full", "reduced"]
 var camera_motion := "full"
+## Laptop / HiDPI UI & text scale: 0.0 = Auto Laptop Fit (75% on HiDPI, 100% on 1x),
+## or explicit [UiScale.MIN, UiScale.MAX] (0.50 .. 3.0). [display] ui_scale in settings.cfg.
+const DEFAULT_UI_SCALE := 0.0
+var ui_scale: float = DEFAULT_UI_SCALE
 ## R2-SOUND §D2 (D-101): per-bus volumes 0..100 ([audio] volume_<bus>; SoundMix.SETTABLE), Mute when
 ## the window is unfocused (on) and Reduced audio (off). Anything out of range or mistyped reads the
 ## default. Presentation only: no sim input.
@@ -51,6 +55,7 @@ func load_settings() -> void:
 	auto_view = DEFAULT_AUTO_VIEW
 	confirm_mode = "hold"
 	camera_motion = "full"
+	ui_scale = DEFAULT_UI_SCALE
 	volumes = {}
 	mute_unfocused = true
 	reduced_audio = false
@@ -70,6 +75,9 @@ func load_settings() -> void:
 		confirm_mode = c if c is String and c in CONFIRM_MODES else "hold"
 		var m: Variant = cf.get_value("display", "camera_motion", "full")
 		camera_motion = m if m is String and m in CAMERA_MOTIONS else "full"
+		var us: Variant = cf.get_value("display", "ui_scale", DEFAULT_UI_SCALE)
+		if us is float or us is int:
+			set_ui_scale(float(us))
 	text_only = _ai().text_only
 
 
@@ -78,6 +86,8 @@ func save_settings() -> bool:
 	cf.load(cfg_path()) # keep any other section a later feature adds; a missing file is fine
 	cf.set_value("display", "auto_view", auto_view)
 	cf.set_value("display", "camera_motion", camera_motion if camera_motion in CAMERA_MOTIONS else "full")
+	var saved_ui_scale := DEFAULT_UI_SCALE if (is_nan(ui_scale) or is_inf(ui_scale) or ui_scale <= 0.0) else clampf(ui_scale, UiScale.MIN, UiScale.MAX)
+	cf.set_value("display", "ui_scale", saved_ui_scale)
 	cf.set_value("controls", "confirm_mode", confirm_mode if confirm_mode in CONFIRM_MODES else "hold")
 	for bus: String in SoundMix.SETTABLE:
 		cf.set_value("audio", "volume_" + bus.to_lower(), volume(bus))
@@ -110,3 +120,18 @@ func confirm_label() -> String:
 
 func motion_label() -> String:
 	return "Reduced (cuts, no camera travel)" if camera_motion == "reduced" else "Full (eased)"
+
+
+func set_ui_scale(v: float) -> void:
+	if is_nan(v) or is_inf(v) or v <= 0.0:
+		ui_scale = DEFAULT_UI_SCALE
+	else:
+		ui_scale = clampf(v, UiScale.MIN, UiScale.MAX)
+
+
+func ui_scale_label() -> String:
+	for preset: Dictionary in UiScale.PRESETS:
+		var f := float(preset["factor"])
+		if (f <= 0.0 and ui_scale <= 0.0) or (f > 0.0 and absf(ui_scale - f) < 0.005):
+			return str(preset["label"])
+	return "Custom (%d%%)" % roundi(ui_scale * 100.0)

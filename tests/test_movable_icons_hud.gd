@@ -51,6 +51,7 @@ func _run() -> void:
 	await test_movable_windows_and_spire_directive()
 	await test_galaxy_map_choice_first_and_movable_subpanels()
 	await test_wave10_cross_slice_integration()
+	await test_w14_top_bar_no_jam_and_key_metrics()
 	print("movable-icons-hud: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
 
@@ -161,26 +162,29 @@ func test_resource_top_bar_live_and_routing() -> void:
 		bar != null and bar.get_parent() == c.panel_layer and bar.visible and bar.pills.size() == 6)
 
 	# Non-overlapping with top-left corner buttons, top-center StatusStrip, and top-right AiIndicator.
-	check("W12-4/W13-4 ShipHud uses compact '?'/'≡'/'✦' top-left glyph chips (~96 px) and single-row slim StatusStrip",
+	check("W12-4/W14-3 ShipHud uses compact '?'/'≡'/'✦' top-left glyph chips (~96 px) and 2-deck instrument StatusStrip",
 		demo.ship_hud.help_button.text == "?"
 		and demo.menu_button.visible and demo.menu_button.text == "≡"
 		and demo.ai_keys_button.visible and demo.ai_keys_button.text == "✦"
 		and demo.ship_hud.corner.size.x <= 120.0
-		and demo.ship_hud.strip.size.y <= 46.0)
-	for vp_sz: Vector2 in [Vector2(1280.0, 720.0), Vector2(1600.0, 900.0)]:
+		and demo.ship_hud.strip.size.y <= 70.0)
+	for vp_sz: Vector2 in [Vector2(1280.0, 720.0), Vector2(1440.0, 900.0), Vector2(1600.0, 900.0)]:
 		demo.ship_hud.size = vp_sz
 		demo.ship_hud._layout()
 		bar.layout_for(demo.ship_hud)
 		var b_rect := Rect2(bar.position, bar.size)
 		var s_rect := Rect2(demo.ship_hud.strip.position, demo.ship_hud.strip.size)
 		var c_rect := Rect2(demo.ship_hud.corner.position, demo.ship_hud.corner.size)
-		check("W12-4 ResourceTopBar docks inline with StatusStrip on one top row at %s without overlap (bar=%s strip=%s)" % [vp_sz, b_rect, s_rect],
+		var ai_rect := Rect2(vp_sz.x - 188.0, 12.0, 176.0, 44.0)
+		var expected_y := s_rect.position.y + maxf(0.0, (s_rect.size.y - b_rect.size.y) * 0.5)
+		check("W14-3 ResourceTopBar docks inline with 2-deck StatusStrip and clears 204px AI badge gutter at %s (bar=%s strip=%s)" % [vp_sz, b_rect, s_rect],
 			bar.is_inline
-			and absf(b_rect.position.y - s_rect.position.y) <= 1.0
+			and absf(b_rect.position.y - expected_y) <= 1.0
 			and b_rect.position.x >= s_rect.end.x + 7.5
-			and b_rect.end.x <= vp_sz.x - 148.0 + 0.5
+			and b_rect.end.x <= vp_sz.x - ResourceTopBar.AI_BADGE_GUTTER + 0.5
 			and not b_rect.intersects(s_rect)
-			and not b_rect.intersects(c_rect))
+			and not b_rect.intersects(c_rect)
+			and not b_rect.intersects(ai_rect))
 	# Narrow viewport fallback: resets inline partner width and stacks cleanly below without overlap.
 	demo.ship_hud.size = Vector2(760.0, 540.0)
 	demo.ship_hud._layout()
@@ -587,6 +591,152 @@ func test_wave10_cross_slice_integration() -> void:
 		and c.spire_endgame_panel.tab_bar.visible)
 	c.spire_endgame_panel.continue_button.pressed.emit()
 	check("SpireEndgamePanel Continue Voyage button hides overlay cleanly", not c.spire_endgame_panel.visible)
+
+	demo.queue_free()
+	await process_frame
+
+
+func test_w14_top_bar_no_jam_and_key_metrics() -> void:
+	# 1. Standalone 2-Deck Key-Metrics Cockpit Top Bar + DisplayBinding audit + suppress_toast_cards.
+	var hud := ShipHud.new()
+	root.add_child(hud)
+	hud.setup(false)
+	hud.set_top_right_gutter(204.0)
+	hud.set_view_tag("AUTO · Whole level")
+	var sample_view := {
+		"tick": 10,
+		"clock": {"tau": 0.0012, "year": 3.99},
+		"ship": {
+			"phase": "approaching",
+			"beta": 0.25,
+			"ism": {"model": "lism-1", "medium": "LIC", "n_h_cm3": 0.2474, "n_eff_m3": 347000.0, "dust": {"visible_rate": 1.0, "bright_rate": 0.1, "leg_grains": 10.0, "leg_drawn": 0, "leg_expected": 0.0, "largest_um": 1.0, "largest_j": 1.0}},
+		},
+		"consequence": {"progress": 0.45},
+		"hud": {
+			"where": "Saturn Flyby",
+			"distance": "To Saturn 2.41M km · Earth 8.92 AU",
+			"speed": "0.2500c",
+			"eta": "Saturn in 42s",
+			"progress": 0.45,
+			"home_caption": "Earth",
+			"suppress_toast_cards": true,
+		},
+	}
+	hud.reset_medium(sample_view)
+	for vp: Vector2 in [Vector2(1280.0, 720.0), Vector2(1440.0, 900.0)]:
+		hud.size = vp
+		hud.update(sample_view)
+		await process_frame
+		var row_bottom := hud.strip.find_child("StatusRowBottom", true, false) as Control
+		var dist_font: Font = hud.distance.get_theme_font("font")
+		var dist_nat_w: float = dist_font.get_string_size(hud.distance.text, HORIZONTAL_ALIGNMENT_LEFT, -1, ShipHud.DISTANCE_SIZE).x if dist_font != null else 220.0
+		var s_rect := Rect2(hud.strip.position, hud.strip.size)
+		var ai_rect := Rect2(vp.x - 188.0, 12.0, 176.0, 44.0)
+		check("W14-3 2-Deck StatusStrip displays full un-truncated destination distance, live ETA & progress bar at %s" % vp,
+			row_bottom != null and row_bottom.is_ancestor_of(hud.distance)
+			and hud.distance.text == "To Saturn 2.41M km · Earth 8.92 AU"
+			and hud.distance.size.x >= dist_nat_w
+			and hud.distance.tooltip_text.is_empty()
+			and hud.eta.visible and hud.eta.text == "Saturn in 42s"
+			and hud.route_progress.visible and absf(hud.route_progress.value - 0.45) < 0.001
+			and hud.ship_clock.get_theme_font_size("font_size") == hud.home_clock.get_theme_font_size("font_size")
+			and DisplayBinding.audit(hud).is_empty()
+			and not s_rect.intersects(ai_rect))
+
+	# Verify suppress_toast_cards silences Medium boundary card during intro flight.
+	var crossed_view := sample_view.duplicate(true)
+	crossed_view["tick"] = 11
+	crossed_view["ship"]["ism"]["medium"] = "G"
+	hud.update(crossed_view)
+	check("W14-3 suppress_toast_cards silences Medium boundary toast card while updating seen medium",
+		not hud.has_card("medium_notice"))
+	hud.queue_free()
+	await process_frame
+
+	# 2. Full integrated top-right anti-jam geometry audit at 1280x720 and 1440x900
+	#    (both active intro escape flight and post-arrival with ResourceTopBar + active right cards).
+	var demo: Node = await _new_demo({"ai": true})
+	var c: ShipConsoles = demo.consoles
+	var ov: SpirePrologueOverlay = c.spire_prologue
+	var bar: ResourceTopBar = c.resource_top_bar
+	demo.ship_hud.show_card("notice", "Test Notice", 8.0)
+	demo.ship_hud.card_text("notice", "notice", "Optical alignment nominal.")
+
+	for phase_label: String in ["intro_flight", "earth_orbit"]:
+		if phase_label == "earth_orbit" and demo.escape_controller != null:
+			demo.escape_controller.skip_to_earth_orbit()
+			demo._process(0.016)
+			await process_frame
+		for vp: Vector2 in [Vector2(1280.0, 720.0), Vector2(1440.0, 900.0)]:
+			demo.ship_hud.size = vp
+			demo._process(0.016)
+			demo.ship_hud._layout()
+			if bar.visible:
+				bar.layout_for(demo.ship_hud)
+			if ov.visible:
+				ov.layout_for(vp, c.top_chrome_bottom())
+			c._sync_top_right_chrome_layout()
+			await process_frame
+
+			var ai_rect := Rect2(vp.x - 188.0, 12.0, 176.0, 44.0)
+			var strip_rect := Rect2(demo.ship_hud.strip.position, demo.ship_hud.strip.size)
+			var col_h := maxf(48.0, demo.ship_hud.column.get_combined_minimum_size().y)
+			var col_rect := Rect2(demo.ship_hud.column.position, Vector2(demo.ship_hud.card_width(), col_h))
+			var rects := {"AiIndicator": ai_rect, "StatusStrip": strip_rect, "CardsColumn": col_rect}
+			if bar.visible:
+				rects["ResourceTopBar"] = Rect2(bar.position, bar.size)
+			if ov.visible and ov.compass_panel.visible:
+				rects["DirectiveCompass"] = Rect2(ov.compass_panel.position, ov.compass_panel.size)
+
+			var overlaps := []
+			var names := rects.keys()
+			for i in names.size():
+				for j in range(i + 1, names.size()):
+					var ra: Rect2 = rects[names[i]]
+					var rb: Rect2 = rects[names[j]]
+					if ra.intersects(rb):
+						overlaps.append("%s(%s) vs %s(%s)" % [names[i], ra, names[j], rb])
+			check("W14-3 Zero top-right UI overlap (%s @ %s, overlaps=%s)" % [phase_label, vp, overlaps],
+				overlaps.is_empty() and DisplayBinding.audit(demo.ship_hud).is_empty())
+
+	# 3. ConsoleDispatchTicker expanded width (368 px), ellipsis overrun, and no duplicate minimize button.
+	var deck := VoyageEventDeck.new("user://test_movable_icons_hud/w14_ticker")
+	root.add_child(deck)
+	await process_frame
+	deck.announce_blueprint_completed("bp_w14_check", "Starbow Optical Correlator Long Dispatch Line")
+	deck.set_ticker_expanded(true)
+	await process_frame
+	var row0 := deck.find_child("TickerRow_0", true, false) as Button
+	check("W14-3 ConsoleDispatchTicker expands to 368px with ellipsis clipping and no duplicate minimize button",
+		deck.ticker_window != null and deck.ticker_window.minimize_button == null
+		and deck._ticker_panel.offset_right - deck._ticker_panel.offset_left >= 367.5
+		and row0 != null and row0.clip_text and row0.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS)
+	deck.queue_free()
+
+	# 4. W14-3 civic:unknown_event guard: picking a choice on a client-authored prologue/discovery event
+	#    never queues civic_event_choice into SimBridge (preventing civic:unknown_event refusal crashes!).
+	var sb_check: SimBridge = demo.journey_sim
+	if sb_check != null:
+		var queued_before := sb_check.queued.size()
+		c._on_event_deck_choice_selected("ev_prologue_kerr_horizon", "hold_course_slingshot", "")
+		check("W14-3 Client-authored prologue event choice does not queue civic_event_choice into SimBridge",
+			sb_check.queued.size() == queued_before)
+
+	# 5. W14-3 Laptop UI Size quick-stepper inside ShipHud.display_box ([?] drawer), DisplayBinding audit clean.
+	var win := demo.get_window()
+	var orig_scale: float = win.content_scale_factor if win != null else 1.0
+	demo.ship_hud.ui_scale_minus_btn.pressed.emit()
+	var after_minus: float = win.content_scale_factor if win != null else 0.875
+	demo.ship_hud.ui_scale_plus_btn.pressed.emit()
+	var after_plus: float = win.content_scale_factor if win != null else 1.0
+	check("W14-3 ShipHud.display_box UI Size stepper adjusts content_scale_factor in 0.125 steps and stays audit-clean",
+		demo.ship_hud.ui_scale_minus_btn != null and demo.ship_hud.ui_scale_plus_btn != null
+		and demo.ship_hud.ui_scale_label != null
+		and absf(after_minus - clampf(orig_scale - 0.125, 0.50, 2.0)) < 0.005
+		and absf(after_plus - orig_scale) < 0.005
+		and DisplayBinding.audit(demo.ship_hud).is_empty())
+	if win != null:
+		win.content_scale_factor = orig_scale
 
 	demo.queue_free()
 	await process_frame

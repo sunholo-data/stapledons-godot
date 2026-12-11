@@ -52,7 +52,7 @@ const ENTRIES := [
 	["ship", "New game", "A new voyage: the painted 3D ship at rest in the Solar System. Walk the decks, open navigation (M) and fly anywhere."], # D-68: starting over lives here, out of world, never at a ship console
 	["guided", "Guided voyage", "Board and start the guided tour: Earth, the outer planets, alpha Centauri, TRAPPIST-1, Aldebaran, in real time."],
 	["map", "Galaxy map", "The 3D map of the nearby catalogued stars; plan and commit a journey."],
-	["settings", "Settings", "Ship view (Realistic / Auto), how decisions confirm, camera motion, and live AI keys."],
+	["settings", "Settings", "Ship view (Realistic / Auto), UI & text scale, how decisions confirm, camera motion, and live AI keys."],
 	["credits", "Credits", "Data, imagery, papers and software behind the game."],
 	["quit", "Quit", "Close the game."],
 ]
@@ -85,6 +85,10 @@ var col := VBoxContainer.new() # title, tagline, menu, hint
 var settings_panel := PanelContainer.new()
 var credits_panel := PanelContainer.new()
 var view_option := OptionButton.new()
+var ui_scale_option: OptionButton = null
+var ui_scale_minus: Button = null
+var ui_scale_plus: Button = null
+var ui_scale_readout: Label = null
 var confirm_option := OptionButton.new() # R1-SHIP-UI §C4: hold or press twice
 var motion_option := OptionButton.new() # R2-CAMERA D6: full or reduced camera motion
 var text_only_box := CheckBox.new()
@@ -364,6 +368,9 @@ func selected_universe_mode() -> String:
 
 
 func open_panel(p: Control) -> void:
+	if p == settings_panel:
+		settings.load_settings()
+		_sync_settings_controls()
 	settings_panel.visible = p == settings_panel
 	credits_panel.visible = p == credits_panel
 	chronicles_panel.visible = p == chronicles_panel
@@ -452,12 +459,12 @@ func _back_button() -> Button:
 
 func _build_settings() -> void:
 	settings_panel.theme_type_variation = "HUDSheet"
-	settings_panel.position = Vector2(64, 138)
-	settings_panel.custom_minimum_size = Vector2(470, 0)
+	settings_panel.position = Vector2(64, 124)
+	settings_panel.custom_minimum_size = Vector2(520, 0)
 	settings_panel.visible = false
 	add_child(settings_panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 8)
 	settings_panel.add_child(box)
 	box.add_child(_label("Settings", 22, "HUDTitle"))
 	var row := HBoxContainer.new()
@@ -471,8 +478,40 @@ func _build_settings() -> void:
 	box.add_child(row)
 	var note := _label("Realistic: one physical exposure for sky and planets; sunlit planets clip so the stars show. Auto: the same sky, each planet faded on its own so planets and stars show together (V switches aboard).", 12, "HUDHint")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.custom_minimum_size = Vector2(430, 0)
+	note.custom_minimum_size = Vector2(460, 0)
 	box.add_child(note)
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 6)
+	srow.add_child(_label("UI & Text Scale", 15, "HUDLabel"))
+	ui_scale_option = OptionButton.new()
+	ui_scale_option.name = "UiScaleOption"
+	for i in UiScale.PRESETS.size():
+		ui_scale_option.add_item(str(UiScale.PRESETS[i]["label"]), i)
+	ui_scale_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ui_scale_option.item_selected.connect(_on_ui_scale_preset_selected)
+	srow.add_child(ui_scale_option)
+	ui_scale_minus = Button.new()
+	ui_scale_minus.name = "UiScaleMinus"
+	ui_scale_minus.text = "-"
+	ui_scale_minus.tooltip_text = "Smaller UI & text (Cmd/Ctrl -)"
+	ui_scale_minus.custom_minimum_size = Vector2(30, 0)
+	ui_scale_minus.add_theme_font_size_override("font_size", 15)
+	ui_scale_minus.pressed.connect(func() -> void: step_ui_scale(-0.05))
+	srow.add_child(ui_scale_minus)
+	ui_scale_plus = Button.new()
+	ui_scale_plus.name = "UiScalePlus"
+	ui_scale_plus.text = "+"
+	ui_scale_plus.tooltip_text = "Larger UI & text (Cmd/Ctrl +)"
+	ui_scale_plus.custom_minimum_size = Vector2(30, 0)
+	ui_scale_plus.add_theme_font_size_override("font_size", 15)
+	ui_scale_plus.pressed.connect(func() -> void: step_ui_scale(0.05))
+	srow.add_child(ui_scale_plus)
+	box.add_child(srow)
+	ui_scale_readout = _label("", 12, "HUDHint")
+	ui_scale_readout.name = "UiScaleReadout"
+	ui_scale_readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ui_scale_readout.custom_minimum_size = Vector2(460, 0)
+	box.add_child(ui_scale_readout)
 	var crow := HBoxContainer.new()
 	crow.add_child(_label("Confirm decisions", 15, "HUDLabel"))
 	confirm_option.add_item("Hold (1.5 s)", 0)
@@ -506,13 +545,61 @@ func _build_settings() -> void:
 	airow.add_child(ai_button)
 	var ai_note := _label("Live AI is off until you add your own key (here, or AI keys aboard).", 12, "HUDHint")
 	ai_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ai_note.custom_minimum_size = Vector2(430, 0)
+	ai_note.custom_minimum_size = Vector2(460, 0)
 	box.add_child(ai_note)
 	settings_status.add_theme_font_size_override("font_size", 12)
 	settings_status.visible = false # shown once there is something to say (keeps Back on a 720p screen)
 	settings_status.theme_type_variation = "HUDOk"
 	box.add_child(settings_status)
 	box.add_child(_back_button())
+	_sync_settings_controls()
+
+
+func _sync_settings_controls() -> void:
+	view_option.select(1 if settings.auto_view else 0)
+	confirm_option.select(1 if settings.confirm_mode == "twice" else 0)
+	motion_option.select(1 if settings.camera_motion == "reduced" else 0)
+	text_only_box.set_pressed_no_signal(settings.text_only)
+	if ui_scale_option != null:
+		var best_idx := 0
+		if settings.ui_scale > 0.0:
+			var best_diff := INF
+			for i in UiScale.PRESETS.size():
+				var f := float(UiScale.PRESETS[i]["factor"])
+				if f <= 0.0:
+					continue
+				var diff := absf(settings.ui_scale - f)
+				if diff < best_diff:
+					best_diff = diff
+					best_idx = i
+		ui_scale_option.select(best_idx)
+	var eff := UiScale.default_factor_for_window(get_window() if is_inside_tree() else null) if settings.ui_scale <= 0.0 else settings.ui_scale
+	if ui_scale_minus != null:
+		ui_scale_minus.disabled = eff <= UiScale.MIN + 0.001
+	if ui_scale_plus != null:
+		ui_scale_plus.disabled = eff >= UiScale.MAX - 0.001
+	if ui_scale_readout != null:
+		ui_scale_readout.text = "Active: %s (%d%%) · Cmd/Ctrl - / + / 0 adjusts anytime and saves." % [settings.ui_scale_label(), roundi(eff * 100.0)]
+
+
+func _on_ui_scale_preset_selected(index: int) -> void:
+	if index < 0 or index >= UiScale.PRESETS.size():
+		return
+	set_ui_scale(float(UiScale.PRESETS[index]["factor"]))
+
+
+func set_ui_scale(factor: float) -> void:
+	settings.set_ui_scale(factor)
+	if DisplayServer.get_name() != "headless" and is_inside_tree():
+		UiScale.apply_factor(get_window(), settings.ui_scale, false)
+	_sync_settings_controls()
+	_save()
+
+
+func step_ui_scale(delta: float) -> void:
+	var base := UiScale.default_factor_for_window(get_window() if is_inside_tree() else null) if settings.ui_scale <= 0.0 else settings.ui_scale
+	var next := clampf(snappedf(base + delta, 0.01), UiScale.MIN, UiScale.MAX)
+	set_ui_scale(next)
 
 
 func set_auto_view(on: bool) -> void:
@@ -539,7 +626,7 @@ func set_text_only(on: bool) -> void:
 func _save() -> void:
 	var ok := settings.save_settings()
 	settings_status.visible = true
-	settings_status.text = ("Saved: view %s, text-only %s" % [settings.view_label(), "on" if settings.text_only else "off"]) if ok else "Could not save settings"
+	settings_status.text = ("Saved: view %s, UI %s, text-only %s" % [settings.view_label(), settings.ui_scale_label(), "on" if settings.text_only else "off"]) if ok else "Could not save settings"
 	settings_status.theme_type_variation = "HUDOk" if ok else "HUDWarn"
 
 

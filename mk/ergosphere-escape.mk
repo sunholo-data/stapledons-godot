@@ -59,13 +59,22 @@ ergosphere-escape-parity: ## W13-1: ergosphere_escape strict-VM == interpreter p
 	  'sat_ch = lines[5]["changes"]' \
 	  'sat_d = norm3(body(sat_ch, "saturn")["rel_km"])' \
 	  'sat_beta = sat_ch["ship"]["beta"]' \
+	  'sat_rem = sat_ch["consequence"]["distance_remaining"]' \
+	  'sat_prog = sat_ch["consequence"]["progress"]' \
 	  'assert sat_ch["ship"]["phase"] == "approaching" and 0.0 < sat_beta < 0.08 and sat_d < 300000.0, (sat_ch["ship"], sat_d)' \
+	  'assert 0.0 < sat_rem < 0.001 and 0.999 < sat_prog < 1.0, (sat_rem, sat_prog)' \
 	  'jup_ch = lines[6]["changes"]' \
 	  'jup_d = norm3(body(jup_ch, "jupiter")["rel_km"])' \
+	  'jup_rem = jup_ch["consequence"]["distance_remaining"]' \
+	  'jup_prog = jup_ch["consequence"]["progress"]' \
 	  'assert jup_ch["ship"]["phase"] == "approaching" and jup_d < 350000.0, (jup_ch["ship"], jup_d)' \
+	  'assert 0.0 < jup_rem < sat_rem and sat_prog < jup_prog < 1.0, (jup_rem, sat_rem, jup_prog, sat_prog)' \
 	  'mar_ch = lines[7]["changes"]' \
 	  'mar_d = norm3(body(mar_ch, "mars")["rel_km"])' \
+	  'mar_rem = mar_ch["consequence"]["distance_remaining"]' \
+	  'mar_prog = mar_ch["consequence"]["progress"]' \
 	  'assert mar_ch["ship"]["phase"] == "approaching" and mar_d < 45000.0, (mar_ch["ship"], mar_d)' \
+	  'assert 0.0 < mar_rem < jup_rem and jup_prog < mar_prog < 1.0, (mar_rem, jup_rem, mar_prog, jup_prog)' \
 	  'sun_ch = lines[8]["changes"]' \
 	  'sun_au = norm3(body(sun_ch, "sun")["rel_km"]) / 149597870.7' \
 	  'assert sun_au > 0.40, sun_au' \
@@ -73,6 +82,7 @@ ergosphere-escape-parity: ## W13-1: ergosphere_escape strict-VM == interpreter p
 	  'arr_t = arr_ch["clock"]["t"]' \
 	  'assert abs(arr_t - 4.00) < 0.02, arr_t' \
 	  'assert arr_ch["journey"]["state"] == "arrived" and arr_ch["ship"]["phase"] == "at_rest"' \
+	  'assert arr_ch["consequence"]["distance_remaining"] == 0.0 and arr_ch["consequence"]["progress"] == 1.0, arr_ch["consequence"]' \
 	  'arr_e = body(arr_ch, "earth")' \
 	  'assert 8.0 < arr_e["phase_deg"] < 38.0, arr_e' \
 	  'ho = lines[10]["changes"]' \
@@ -87,7 +97,8 @@ ergosphere-escape-parity: ## W13-1: ergosphere_escape strict-VM == interpreter p
 	  '  assert sec in ho, f"missing {sec}"' \
 	  'assert lines[11]["refused"] == [] and lines[11]["changes"]["journey"]["state"] == "planned"' \
 	  'ep = ho_e["phase_deg"]' \
-	  'print(f"ergosphere-escape-parity: {len(lines)} NDJSON replies byte-identical (r0={r0:.3f} ly, t_arr={arr_t:.4f} yr, cruise_h={cruise_tau*8766:.2f}h, gamma_mid={gmid:.1f}, sat={sat_d:,.0f}km, jup={jup_d:,.0f}km, mar={mar_d:,.0f}km, sun={sun_au:.2f}AU, earth_phase={ep:.1f}deg, dpos=0.0)")' \
+	  'ly_to_au = 63241.077' \
+	  'print(f"ergosphere-escape-parity: {len(lines)} NDJSON replies byte-identical (r0={r0:.3f} ly, t_arr={arr_t:.4f} yr, cruise_h={cruise_tau*8766:.2f}h, gamma_mid={gmid:.1f}, sat={sat_d:,.0f}km rem={sat_rem*ly_to_au:.2f}AU, jup={jup_d:,.0f}km rem={jup_rem*ly_to_au:.2f}AU, mar={mar_d:,.0f}km rem={mar_rem*ly_to_au:.2f}AU, sun={sun_au:.2f}AU, earth_phase={ep:.1f}deg, dpos=0.0)")' \
 	  | python3 - $(SCRATCH)/ergosphere-escape/session-vm.ndjson
 
 ergosphere-escape-test: ergosphere-escape-parity ## W13-1 full gate: strict-bytecode unit tests + VM==interpreter parity
