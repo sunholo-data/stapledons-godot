@@ -65,6 +65,7 @@ var strategy_dock: StrategyDock
 var resource_top_bar: ResourceTopBar
 var spire_prologue: SpirePrologueOverlay
 var voyage_event_deck: VoyageEventDeck
+var mini_star_map: Control = null
 var panel_window: MovableHudWindow = null
 var _bound_ai_indicator: AiIndicator = null
 var _event_deck_enabled := false
@@ -116,6 +117,7 @@ var body_scroll := ScrollContainer.new()
 var crew_console: CrewConsole
 var comms_station: CommsStation ## R3-EARTH-LINK EL3b: kept across refreshes and visits, so the feed and the chosen pane survive
 var comms_panel: CommsPanel ## the station's words layer (EL3's Listen pane and Exchange log)
+var earth_uplink_bar: EarthUplinkBar ## Wave 15 Slice B: interactive Downlink controls + 0.0 kg optical Uplink cards above CommsStation
 var town_council: TownCouncilPanel ## Wave 8 IO4: Commons Town Governance & Biodome overlay
 var contact_console: ContactConsole ## Wave 8 IO4: Bridge 5-Pane Orbital Contact Console overlay
 var spire_endgame_panel: SpireEndgamePanel = null ## Wave 10 W10-4: Spire Convergence endgame overlay
@@ -173,6 +175,11 @@ func setup(owner_demo: Node) -> void:
 	panel_layer.add_child(voyage_event_deck)
 	voyage_event_deck.pause_requested.connect(_on_event_deck_pause_requested)
 	voyage_event_deck.choice_selected.connect(_on_event_deck_choice_selected)
+	if ResourceLoader.exists("res://ui/mini_star_map.gd"):
+		var MiniMapScript := load("res://ui/mini_star_map.gd") as GDScript
+		if MiniMapScript != null:
+			mini_star_map = MiniMapScript.new(self)
+			panel_layer.add_child(mini_star_map)
 	strategy_dock.move_to_front()
 	if not strategy_dock.action_triggered.is_connected(_on_strategy_dock_action):
 		strategy_dock.action_triggered.connect(_on_strategy_dock_action)
@@ -537,6 +544,8 @@ func leave() -> void:
 		crew_console.armed = ""
 		crew_console.call_id = ""
 	_close_panel(id)
+	if resource_top_bar != null:
+		resource_top_bar.advance()
 	if not was_strategy:
 		demo.director.restore()
 	if strategy_dock != null:
@@ -592,6 +601,8 @@ func open_strategy_station(id: String) -> bool:
 			demo.ship_hud.hint.visible = false
 	_cancel_confirm()
 	if is_overlay:
+		if resource_top_bar != null:
+			resource_top_bar.advance()
 		panel.visible = false
 		if id == "town":
 			var tc := _ensure_town_council()
@@ -604,8 +615,8 @@ func open_strategy_station(id: String) -> bool:
 		if id == "comms":
 			_comms().feed.begin_visit()
 		_open_panel(id)
+	_keep_chrome_z_order()
 	if strategy_dock != null:
-		strategy_dock.move_to_front()
 		strategy_dock.refresh()
 	notify_prologue("open_" + id)
 	used.emit(id, "open")
@@ -975,6 +986,14 @@ func advance(dt: float) -> void:
 		strategy_dock.advance()
 	if resource_top_bar != null:
 		resource_top_bar.advance()
+	if mini_star_map != null and mini_star_map.has_method("advance"):
+		mini_star_map.call("advance", dt)
+	if panel.visible and (command == null or not command.visible):
+		if panel_window == null or not panel_window.has_custom_position:
+			var want_top := top_chrome_bottom() + 8.0
+			if absf(panel.position.y - want_top) > 1.0:
+				_layout_panel()
+		_keep_chrome_z_order()
 	_sync_bottom_hint_layout()
 	_sync_ai_indicator_spire_hook()
 	_advance_prologue_hooks(dt)
@@ -1188,8 +1207,7 @@ func _build_panel() -> void:
 	panel_window = MovableHudWindow.attach(panel, "Console", head, {
 		"minimize_insert_index": 1,
 		"keep_on_top": func() -> void:
-			if strategy_dock != null and is_instance_valid(strategy_dock):
-				strategy_dock.move_to_front(),
+			_keep_chrome_z_order(),
 		"on_dragged": func() -> void:
 			if focused == "archive":
 				_fit_archive(),
@@ -1211,12 +1229,13 @@ func panel_rect() -> Rect2:
 		return command.content_rect()
 	var hud: ShipHud = demo.ship_hud
 	var bottom := 64.0
+	var top_chrome := top_chrome_bottom()
 	if focused == "crew":
 		if interaction_origin == "strategy" and strategy_dock != null and strategy_dock.visible:
-			var top_c := hud.strip_bottom() + 8.0
+			var top_c := top_chrome + 8.0
 			return Rect2(Vector2(ShipHud.MARGIN, top_c), Vector2(maxf(240.0, hud.size.x - 2.0 * ShipHud.MARGIN), maxf(160.0, hud.size.y - top_c - bottom)))
-		return crew_panel_rect(hud.size, hud.strip_bottom())
-	var top := hud.strip_bottom() + 8.0
+		return crew_panel_rect(hud.size, top_chrome)
+	var top := top_chrome + 8.0
 	var right := hud.size.x - ShipHud.MARGIN if focused == "navigation" else hud.column.position.x - ShipHud.MARGIN
 	return Rect2(Vector2(ShipHud.MARGIN, top), Vector2(maxf(240.0, right - ShipHud.MARGIN), maxf(160.0, hud.size.y - top - bottom)))
 
@@ -1372,14 +1391,30 @@ func _on_console_panel_minimized(minimized: bool) -> void:
 			_fit_archive()
 
 
+func _is_recording_display_audit() -> bool:
+	if demo != null and demo.get("setup_options") is Dictionary:
+		return not str((demo.setup_options as Dictionary).get("record", "")).is_empty()
+	return false
+
+
+func _keep_chrome_z_order() -> void:
+	if resource_top_bar != null and is_instance_valid(resource_top_bar):
+		resource_top_bar.move_to_front()
+	if strategy_dock != null and is_instance_valid(strategy_dock):
+		strategy_dock.move_to_front()
+
+
 func _open_panel(id: String) -> void:
 	if panel_window != null:
 		panel_window.sync_host_closed()
 		panel_window.set_title(stations[id].name)
+	if resource_top_bar != null:
+		resource_top_bar.advance()
 	panel_title.text = stations[id].name
 	panel.visible = true
 	_refresh_panel()
 	_layout_panel()
+	_keep_chrome_z_order()
 	_layout_panel.call_deferred() # wrapped labels know their height a frame later
 
 
@@ -1412,6 +1447,7 @@ func _layout_panel() -> void:
 		step_back.visible = true
 	if focused == "archive":
 		_fit_archive()
+	_keep_chrome_z_order()
 
 
 ## The codex and the reading panels fill the Archive terminal below its two rows, laid out with
@@ -1438,7 +1474,7 @@ func _close_panel(id: String) -> void:
 		contact_console.visible = false
 	for c in panel_body.get_children():
 		panel_body.remove_child(c)
-		if c != comms_station and c != crew_console: # persistent systems keep pending responses and selection
+		if c != comms_station and c != crew_console and c != earth_uplink_bar: # persistent systems keep pending responses and selection
 			c.queue_free()
 	if id == "navigation":
 		demo.close_navigation()
@@ -2377,7 +2413,7 @@ func _refresh_panel() -> void:
 		return
 	for c in panel_body.get_children():
 		panel_body.remove_child(c)
-		if c != crew_console and c != comms_station: # the Crew console persists, so a pending confirm and an open call survive a refresh
+		if c != crew_console and c != comms_station and c != earth_uplink_bar: # the Crew console persists, so a pending confirm and an open call survive a refresh
 			c.queue_free()
 	_cancel_confirm()
 	match focused:
@@ -2467,7 +2503,7 @@ func _crew_section() -> void:
 		return
 	if crew_console == null:
 		crew_console = CrewConsole.new()
-		if strategy_mode and crew_console.has_method("enable_decisions_default"):
+		if strategy_mode and not _is_recording_display_audit() and crew_console.has_method("enable_decisions_default"):
 			crew_console.enable_decisions_default()
 		crew_console.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		crew_console.title_changed.connect(func(t: String) -> void:
@@ -2481,8 +2517,21 @@ func _crew_section() -> void:
 		_crew_sim.stepped.connect(_on_crew_step)
 		crew_console.intents.connect(_crew_sim.queue)
 	crew_console.show_crew(_crew_sim.crew)
+	_sync_crew_decision_resource_hook()
 	panel_title.text = crew_console.title()
 	panel_body.add_child(crew_console)
+
+
+func _sync_crew_decision_resource_hook() -> void:
+	if crew_console == null or resource_top_bar == null:
+		return
+	if crew_console.has_signal("resource_impact_changed") and not crew_console.is_connected("resource_impact_changed", resource_top_bar.set_crew_assignment_deltas):
+		crew_console.connect("resource_impact_changed", resource_top_bar.set_crew_assignment_deltas)
+	var dc: Variant = crew_console.get("decision_cards")
+	if dc is Object:
+		var dc_obj := dc as Object
+		if dc_obj.has_signal("resource_impact_changed") and not dc_obj.is_connected("resource_impact_changed", resource_top_bar.set_crew_assignment_deltas):
+			dc_obj.connect("resource_impact_changed", resource_top_bar.set_crew_assignment_deltas)
 
 
 func _on_crew_step(events: Array) -> void:
@@ -2493,6 +2542,7 @@ func _on_crew_step(events: Array) -> void:
 		crew_console.on_refused(_crew_sim.queued_refused(), _crew_sim.last_queued)
 	if focused == "crew" and crew_console.get_parent() == panel_body:
 		crew_console.show_crew(_crew_sim.crew)
+		_sync_crew_decision_resource_hook()
 	if focused == "voyage" and is_instance_valid(crew_summary):
 		crew_summary.text = crew_summary_text(_crew_sim.crew)
 
@@ -2525,15 +2575,37 @@ func _exit_tree() -> void:
 		comms_station.free()
 		comms_station = null
 		comms_panel = null
+	if earth_uplink_bar != null and not earth_uplink_bar.is_inside_tree():
+		earth_uplink_bar.free()
+		earth_uplink_bar = null
+
+
+func _ensure_earth_uplink_bar() -> EarthUplinkBar:
+	if earth_uplink_bar == null:
+		earth_uplink_bar = EarthUplinkBar.new(_comms())
+		earth_uplink_bar.packet_beamed.connect(_on_earth_uplink_beamed)
+	else:
+		earth_uplink_bar.bind_station(_comms())
+	return earth_uplink_bar
+
+
+func _on_earth_uplink_beamed(_packet_id: String, deltas: Dictionary) -> void:
+	if resource_top_bar != null:
+		resource_top_bar.apply_action_deltas(deltas)
 
 
 func _comms_panel() -> void:
 	panel_title.text = CommsPanel.copy().title
-	panel_body.add_child(_comms())
-	# EL3b.6: painted-live weeks through the session's AI relay (none when AI is off: the library shows).
+	var st := _comms()
 	var sim = demo.get("journey_sim") if demo != null else null
-	comms_station.feed.relay = (sim as SimBridge).ai_relay if sim is SimBridge and (sim as SimBridge).ai_relay is AiRelay else null
-	comms_station.refresh(demo.hud_view())
+	st.feed.relay = (sim as SimBridge).ai_relay if sim is SimBridge and (sim as SimBridge).ai_relay is AiRelay else null
+	var view: Dictionary = demo.hud_view()
+	if strategy_mode and not _is_recording_display_audit():
+		var uplink := _ensure_earth_uplink_bar()
+		panel_body.add_child(uplink)
+		uplink.refresh(view, _active_world_dict())
+	panel_body.add_child(st)
+	st.refresh(view)
 
 
 ## Every presented frame (the demo's _update_hud): the station from the frame's HUD view, the view
@@ -2543,6 +2615,8 @@ func refresh_view(view: Dictionary) -> void:
 	_sync_bottom_hint_layout()
 	if focused == "comms" and comms_station != null and comms_station.get_parent() == panel_body:
 		comms_station.refresh(view)
+		if earth_uplink_bar != null and earth_uplink_bar.get_parent() == panel_body:
+			earth_uplink_bar.refresh(view, _active_world_dict())
 
 
 func _archive_panel() -> void:

@@ -37,6 +37,22 @@ var _last_strip_rect := Rect2()
 var _last_strip_visible := false
 var _last_corner_width := -1.0
 var _last_pill_sig := ""
+var session_deltas := {
+	"power_pct": 0.0,
+	"biodome_pct": 0.0,
+	"sol_rd_pct": 0.0,
+	"morale_pct": 0.0,
+	"compute_used": 0,
+}
+var crew_assignment_deltas := {
+	"power_pct": 0.0,
+	"biodome_pct": 0.0,
+	"sol_rd_pct": 0.0,
+	"morale_pct": 0.0,
+	"compute_used": 0,
+}
+var _last_world: Dictionary = {}
+var _last_town: TownCouncilPanel = null
 
 
 func _init(host: Node = null) -> void:
@@ -113,6 +129,8 @@ func should_show() -> bool:
 	var d: Node = consoles.demo
 	if d == null or not d.is_inside_tree():
 		return false
+	if d.get("setup_options") is Dictionary and not str((d.setup_options as Dictionary).get("record", "")).is_empty():
+		return false
 	if d.benchmark != null and d.benchmark.running:
 		return false
 	if d.sky_only:
@@ -122,8 +140,57 @@ func should_show() -> bool:
 	if d.crossing_review != null and d.crossing_review.visible:
 		return false
 	if consoles.has_method("_is_escape_flight_active") and bool(consoles.call("_is_escape_flight_active")):
-		return false
+		var focused_id := str(consoles.get("focused")) if consoles.get("focused") != null else ""
+		if focused_id.is_empty():
+			return false
 	return true
+
+
+func apply_action_deltas(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	session_deltas["power_pct"] = float(session_deltas.get("power_pct", 0.0)) + float(d.get("power_pct", d.get("power", 0.0)))
+	session_deltas["biodome_pct"] = float(session_deltas.get("biodome_pct", 0.0)) + float(d.get("biodome_pct", d.get("biodome", 0.0)))
+	session_deltas["sol_rd_pct"] = float(session_deltas.get("sol_rd_pct", 0.0)) + float(d.get("sol_rd_pct", d.get("sol_rd", 0.0)))
+	session_deltas["morale_pct"] = float(session_deltas.get("morale_pct", 0.0)) + float(d.get("morale_pct", d.get("morale", 0.0)))
+	session_deltas["compute_used"] = int(session_deltas.get("compute_used", 0)) + int(d.get("compute_used", d.get("compute", 0)))
+	_refresh_live_sources()
+
+
+func set_crew_assignment_deltas(d: Dictionary) -> void:
+	crew_assignment_deltas = {
+		"power_pct": float(d.get("power_pct", d.get("power", 0.0))),
+		"biodome_pct": float(d.get("biodome_pct", d.get("biodome", 0.0))),
+		"sol_rd_pct": float(d.get("sol_rd_pct", d.get("sol_rd", 0.0))),
+		"morale_pct": float(d.get("morale_pct", d.get("morale", 0.0))),
+		"compute_used": int(d.get("compute_used", d.get("compute", 0))),
+	}
+	_refresh_live_sources()
+
+
+func _total_delta_f(key: String) -> float:
+	return float(session_deltas.get(key, 0.0)) + float(crew_assignment_deltas.get(key, 0.0))
+
+
+func _total_delta_i(key: String) -> int:
+	return int(session_deltas.get(key, 0)) + int(crew_assignment_deltas.get(key, 0))
+
+
+func _refresh_live_sources() -> void:
+	var world: Dictionary = _last_world
+	var town: TownCouncilPanel = _last_town
+	if consoles != null:
+		var d: Node = consoles.demo
+		if d != null:
+			if d.journey_sim != null and d.journey_sim.world is Dictionary and not (d.journey_sim.world as Dictionary).is_empty():
+				world = d.journey_sim.world
+			elif d.sky_world is Dictionary:
+				world = d.sky_world
+		if consoles.town_council != null:
+			town = consoles.town_council
+	refresh_from_sources(world, town)
+	if visible and consoles != null and consoles.demo != null and consoles.demo.ship_hud != null:
+		layout_for(consoles.demo.ship_hud)
 
 
 func bar_bottom() -> float:
@@ -254,6 +321,8 @@ func advance() -> void:
 
 
 func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> void:
+	_last_world = world
+	_last_town = town
 	# 1. Reaction Mass (kg) from sim world.ledger.available_kg
 	var avail_kg := 20000.0
 	var radiated_j := 0.0
@@ -300,12 +369,21 @@ func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> v
 			mood_word = town.mood_badge.text.replace("Town Mood:", "").strip_edges()
 			mood_var = town.mood_badge.theme_type_variation
 	var pop_str := _format_int_commas(pop)
+	var morale_delta := _total_delta_f("morale_pct")
+	if absf(morale_delta) >= 0.5:
+		if morale_delta <= -5.0:
+			mood_word = "Strained"
+			mood_var = "HUDWarn"
+		elif morale_delta >= 5.0 and mood_var != "HUDWarn":
+			mood_word = "Uplifted"
+			mood_var = "HUDOk"
+	var morale_note := (" · Active morale %+d%%" % int(round(morale_delta))) if absf(morale_delta) >= 0.5 else ""
 	var cit_lbl := value_labels["citizens"] as Label
 	cit_lbl.text = pop_str
 	cit_lbl.theme_type_variation = mood_var if mood_var in ["HUDOk", "HUDWarn", "HUDAccent"] else "HUDValue"
 	(glyphs["citizens"] as ConsoleIcons.Glyph).set_colors(StapledonTheme.CREAM, StapledonTheme.CORAL if mood_var == "HUDWarn" else StapledonTheme.MINT)
-	_set_breakdown("citizens", "Citizens & Mood [G] — %s / %s sealed aboard · Mood: %s. Click to open Commons Town." % [
-		pop_str, _format_int_commas(pop_cap), mood_word,
+	_set_breakdown("citizens", "Citizens & Mood [G] — %s / %s sealed aboard · Mood: %s%s. Click to open Commons Town." % [
+		pop_str, _format_int_commas(pop_cap), mood_word, morale_note,
 	])
 	_fit_pill("citizens", pop_str)
 
@@ -316,19 +394,23 @@ func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> v
 	if civic_town.get("commons_beds") is Dictionary:
 		var cb: Dictionary = civic_town["commons_beds"]
 		beds_note = " · Beds %d%% staple / %d%% water" % [int(cb.get("staple_pct", 45)), int(cb.get("water_membrane_pct", 20))]
-	var bio_avg := int(round((garden_pct + water_pct) * 0.5))
+	var bio_delta := _total_delta_f("biodome_pct")
+	var bio_avg := clampi(int(round((garden_pct + water_pct) * 0.5 + bio_delta)), 0, 100)
+	var bio_note := (" · Active delta %+d%%" % int(round(bio_delta))) if absf(bio_delta) >= 0.5 else ""
 	var bio_str := "%d%%" % bio_avg
 	var bio_lbl := value_labels["biodome"] as Label
 	bio_lbl.text = bio_str
 	bio_lbl.theme_type_variation = "HUDWarn" if bio_avg < 45 else ("HUDOk" if bio_avg >= 75 else "HUDValue")
 	(glyphs["biodome"] as ConsoleIcons.Glyph).set_colors(StapledonTheme.CREAM, StapledonTheme.MINT if bio_avg >= 75 else StapledonTheme.CORAL)
-	_set_breakdown("biodome", "Biodome Reserves [G] — Food & Gardens %d%% · Water Loop %d%% · %d lit beds%s. Click to govern Commons." % [
-		garden_pct, water_pct, town.total_lit_beds if town != null else 20, beds_note,
+	_set_breakdown("biodome", "Biodome Reserves [G] — Food & Gardens %d%% · Water Loop %d%% · %d lit beds%s%s. Click to govern Commons." % [
+		garden_pct, water_pct, town.total_lit_beds if town != null else 20, beds_note, bio_note,
 	])
 	_fit_pill("biodome", bio_str)
 
 	# 4. Power / Drive Hold status
-	var power_pct := int(town.bubble_resources.get("power", 88)) if town != null else 88
+	var base_power_pct := int(town.bubble_resources.get("power", 88)) if town != null else 88
+	var pwr_delta := _total_delta_f("power_pct")
+	var power_pct := clampi(int(round(float(base_power_pct) + pwr_delta)), 0, 100)
 	var heat_pct := int(town.bubble_resources.get("heat", 74)) if town != null else 74
 	var hold_ok := true
 	var ship_d: Variant = world.get("ship", null)
@@ -336,12 +418,13 @@ func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> v
 		var ism: Dictionary = (ship_d as Dictionary).get("ism")
 		if float(ism.get("load_suns", 0.0)) > 8.0:
 			hold_ok = false
+	var pwr_note := (" · Active delta %+d%%" % int(round(pwr_delta))) if absf(pwr_delta) >= 0.5 else ""
 	var pwr_str := ("%d%%" % power_pct) if hold_ok else "Hold!"
 	var pwr_lbl := value_labels["power"] as Label
 	pwr_lbl.text = pwr_str
 	pwr_lbl.theme_type_variation = "HUDWarn" if (not hold_ok or power_pct < 45) else "HUDValue"
-	_set_breakdown("power", "Reactor & Drive Hold [U] — Power %d%% · Thermal headroom %d%% · Drive Hold %s. Click to open Voyage console." % [
-		power_pct, heat_pct, "OK" if hold_ok else "Strained",
+	_set_breakdown("power", "Reactor & Drive Hold [U] — Power %d%%%s · Thermal headroom %d%% · Drive Hold %s. Click to open Voyage console." % [
+		power_pct, pwr_note, heat_pct, "OK" if hold_ok else "Strained",
 	])
 	_fit_pill("power", pwr_str)
 
@@ -376,19 +459,29 @@ func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> v
 				slots = maxi(slots, 4)
 			elif bool(unl.get("compute_slot_3", false)):
 				slots = maxi(slots, 3)
-	var comp_str := "%d/%d" % [fab_count, total_bp]
+	var comp_used := _total_delta_i("compute_used")
+	var free_slots := clampi(slots - comp_used, 0, slots)
+	var comp_str := ("%d/%d" % [free_slots, slots]) if comp_used != 0 else ("%d/%d" % [fab_count, total_bp])
 	var comp_lbl := value_labels["compute"] as Label
 	comp_lbl.text = comp_str
-	comp_lbl.theme_type_variation = "HUDAccent" if ready_bp > 0 else "HUDValue"
-	_set_breakdown("compute", "Upgrades & Compute [G] — %d of %d upgrades built · %d ready schematics · %d Archive compute slots. Click to build." % [
-		fab_count, total_bp, ready_bp, slots,
+	if comp_used != 0:
+		comp_lbl.theme_type_variation = "HUDWarn" if free_slots == 0 else "HUDAccent"
+	else:
+		comp_lbl.theme_type_variation = "HUDAccent" if ready_bp > 0 else "HUDValue"
+	var comp_note := ("%d/%d free Archive compute slots (%d allocated)" % [free_slots, slots, comp_used]) if comp_used != 0 else ("%d Archive compute slots" % slots)
+	_set_breakdown("compute", "Upgrades & Compute [G] — %d of %d upgrades built · %d ready schematics · %s. Click to build." % [
+		fab_count, total_bp, ready_bp, comp_note,
 	])
 	_fit_pill("compute", comp_str)
 
 	# 6. Sol Optical Link / Earth Readiness (prefer Protocol 2.21 world["civic"].contact when live)
 	var earth_in_beam := bool(civic_contact.get("earth_in_beam", town.earth_in_beam if town != null else true))
 	var has_readiness := civic_contact.has("earth_salvation_readiness")
-	var readiness_pct := int(round(clampf(float(civic_contact.get("earth_salvation_readiness", 0.0)), 0.0, 1.0) * 100.0))
+	var sol_rd_delta := _total_delta_f("sol_rd_pct")
+	var raw_readiness := clampf(float(civic_contact.get("earth_salvation_readiness", 0.0)), 0.0, 1.0) * 100.0
+	var base_readiness := raw_readiness if (has_readiness and raw_readiness > 0.0) else (13.0 if absf(sol_rd_delta) >= 0.5 else raw_readiness)
+	var readiness_pct := clampi(int(round(base_readiness + sol_rd_delta)), 0, 100)
+	var rd_delta_note := (" (%+d%% active uplink)" % int(round(sol_rd_delta))) if absf(sol_rd_delta) >= 0.5 else ""
 	var earth_text := "Sol Live"
 	var earth_var := "HUDOk"
 	var earth_detail := "Receiving terrestrial optical R&D stream"
@@ -399,25 +492,25 @@ func refresh_from_sources(world: Dictionary, town: TownCouncilPanel = null) -> v
 		var in_beam := bool(ed.get("in_beam", earth_in_beam))
 		earth_in_beam = at_home or in_beam
 		if at_home:
-			earth_text = ("Sol %d%%" % readiness_pct) if has_readiness and readiness_pct > 0 else "Sol 1.00×"
+			earth_text = ("Sol %d%%" % readiness_pct) if ((has_readiness and readiness_pct > 0) or absf(sol_rd_delta) >= 0.5) else "Sol 1.00×"
 			earth_var = "HUDOk"
-			earth_detail = "In Earth orbit · real-time optical link" + (" · Earth readiness %d%%" % readiness_pct if has_readiness else "")
+			earth_detail = "In Earth orbit · real-time optical link" + (" · Earth readiness %d%%%s" % [readiness_pct, rd_delta_note] if (has_readiness or absf(sol_rd_delta) >= 0.5) else "")
 		elif in_beam:
 			var ny := float(ed.get("newest_light_year", 0.0))
-			earth_text = "Sol +%d y" % int(round(ny))
+			earth_text = ("Sol %d%%" % readiness_pct) if absf(sol_rd_delta) >= 0.5 else ("Sol +%d y" % int(round(ny)))
 			earth_var = "HUDAccent"
-			earth_detail = "Inside Earth's Beam · newest light Earth +%0.1f yr" % ny + (" · Readiness %d%%" % readiness_pct if has_readiness else "")
+			earth_detail = "Inside Earth's Beam · newest light Earth +%0.1f yr" % ny + (" · Readiness %d%%%s" % [readiness_pct, rd_delta_note] if (has_readiness or absf(sol_rd_delta) >= 0.5) else "")
 		else:
 			earth_text = "Off-Beam"
 			earth_var = "HUDWarn"
-			earth_detail = "Outside Earth's optical beam · workshops self-reliant"
+			earth_detail = "Outside Earth's optical beam · workshops self-reliant" + (" · Sol R&D %d%%%s" % [readiness_pct, rd_delta_note] if absf(sol_rd_delta) >= 0.5 else "")
 	elif not earth_in_beam:
 		earth_text = "Off-Beam"
 		earth_var = "HUDWarn"
 		earth_detail = "Outside Earth's optical beam"
-	elif has_readiness:
+	elif has_readiness or absf(sol_rd_delta) >= 0.5:
 		earth_text = "Sol %d%%" % readiness_pct
-		earth_detail = "Sol optical corridor active · Earth readiness %d%%" % readiness_pct
+		earth_detail = "Sol optical corridor active · Earth readiness %d%%%s" % [readiness_pct, rd_delta_note]
 	var e_lbl := value_labels["earth_link"] as Label
 	e_lbl.text = earth_text
 	e_lbl.theme_type_variation = earth_var

@@ -113,6 +113,7 @@ func _run() -> void:
 	await test_exoplanet_regimes_and_textures()
 	await test_non_sol_arrival_and_course_commit_lifecycle()
 	await test_telescope_resolves_sol_planets_and_exoplanets()
+	await test_w15_direct_body_click_and_closeup_inspector()
 	print("kerr-exoplanet-arrival: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
 
@@ -1119,4 +1120,184 @@ func test_telescope_resolves_sol_planets_and_exoplanets() -> void:
 	tv.queue_free()
 	exo.queue_free()
 	sv.queue_free()
+	await process_frame
+
+
+func test_w15_direct_body_click_and_closeup_inspector() -> void:
+	var demo: Node = await _new_demo({"from_menu": false, "live_start": false, "size": Vector2i(1280, 720)})
+	demo.sky_only = true
+	demo.look_direction("forward")
+	demo._sync_observer()
+
+	# Place Proxima Centauri host star directly ahead in SystemView + Proxima Centauri b in ExoplanetArrivalView.
+	var fwd_world: Vector3 = demo._sky_dir_from_gltf(ShipCamera.BOW)
+	var right_world: Vector3 = demo.sky.camera.screen_right()
+	var star_dir_world: Vector3 = (fwd_world + right_world * 0.22 + Vector3.UP * 0.08).normalized()
+	var star_gal: Vector3 = SkyFrame.to_galactic(star_dir_world * 4.5e6) # ~107,000 km radius -> ~10.6 px radius at 720p!
+	var prox_world := {
+		"ship": {"pos": {"x": 4.246, "y": 0.0, "z": 0.0}, "heading": {"x": demo.camera.heading[0], "y": demo.camera.heading[1], "z": demo.camera.heading[2]}},
+		"system": {
+			"bodies": [
+				{
+					"id": "proxima_centauri",
+					"name": "Proxima Centauri",
+					"kind": "star",
+					"radius_km": 107280.0,
+					"teff_k": 3042.0,
+					"e_v_lux": 1200.0,
+					"pole": {"x": 0.0, "y": 0.0, "z": 1.0},
+					"w_deg": 0.0,
+					"sun_dir": {"x": 1.0, "y": 0.0, "z": 0.0},
+					"rel_km": {"x": star_gal.x, "y": star_gal.y, "z": star_gal.z},
+				},
+			]
+		},
+		"worlds": {
+			"system": [
+				{"id": "proxima_b", "name": "Proxima Centauri b", "hab": "habitable", "radius_earth": 1.07}
+			]
+		},
+	}
+	demo.sky_world = prox_world
+	demo.sky.system_view.visible = true
+	demo.sky.system_view.set_velocity(Vector3.UP, 0.0, 1.0, 1.0)
+	demo.sky.system_view.update(prox_world["system"], demo.sky.exposure.k())
+	var exo_ok: bool = demo.show_arrival_exoplanet(prox_world, "proxima", "Proxima Centauri")
+	check("W15-F Proxima Centauri arrival exoplanet spawns cleanly",
+		exo_ok and demo.exoplanet_arrival_view != null and demo.exoplanet_arrival_view.is_active())
+
+	# 1. screen_pick_info & 512x256 hires procedural textures on ExoplanetArrivalView.
+	var vp_px := Vector2(demo.geometry_view.size)
+	var pick: Dictionary = demo.exoplanet_arrival_view.screen_pick_info(demo.sky.camera, vp_px)
+	check("W15-F ExoplanetArrivalView.screen_pick_info projects active exoplanet onto screen",
+		bool(pick.get("active", false))
+		and str(pick.get("name", "")) == "Proxima Centauri b"
+		and str(pick.get("regime", "")) == "eyeball_mdwarf"
+		and float(pick.get("radius_px", 0.0)) >= 6.0
+		and (pick.get("center_px", Vector2.ZERO) as Vector2).is_finite())
+	var hires: Dictionary = demo.exoplanet_arrival_view.generate_textures_hires(512, 256)
+	var hi_alb: Image = hires.get("albedo_image")
+	check("W15-F ExoplanetArrivalView.generate_textures_hires builds 512x256 equirectangular pack",
+		hi_alb != null and hi_alb.get_width() == 512 and hi_alb.get_height() == 256
+		and hires.get("albedo_tex") is ImageTexture and hires.get("cloud_tex") is ImageTexture and hires.get("night_tex") is ImageTexture)
+
+	# 2. ShipStarIdentification detects BOTH exoplanet globe AND nearby host star WITHOUT holding I!
+	var identify: Control = demo.star_identification
+	identify.set_held(false)
+	var direct: Array = identify.update_direct_candidates()
+	var exo_cand: Dictionary = {}
+	var star_cand: Dictionary = {}
+	for c: Dictionary in direct:
+		if str(c.get("source", "")) == "exoplanet_arrival":
+			exo_cand = c
+		elif str(c.get("source", "")) == "system_view" and str(c.get("kind", "")) == "star":
+			star_cand = c
+	check("W15-F ShipStarIdentification detects BOTH arrived exoplanet AND nearby host star without holding I (while legacy candidates stays empty)",
+		not identify.held
+		and identify.candidates.is_empty()
+		and not exo_cand.is_empty()
+		and not star_cand.is_empty()
+		and float(exo_cand.get("radius_px", 0.0)) >= 6.0
+		and float(star_cand.get("radius_px", 0.0)) >= 6.0)
+
+	# Direct left-click on exoplanet globe opens BodyCloseUpInspector!
+	var exo_pt: Vector2 = exo_cand.get("point", Vector2.ZERO)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = exo_pt
+	var click_handled: bool = identify.handle_input(click)
+	await process_frame
+	check("W15-F Left-clicking hovered 3D exoplanet opens BodyCloseUpInspector immediately",
+		click_handled and demo.body_closeup_open() and demo.body_closeup_inspector != null)
+
+	# Close via Esc key!
+	var esc_ev := InputEventKey.new()
+	esc_ev.physical_keycode = KEY_ESCAPE
+	esc_ev.pressed = true
+	demo._unhandled_input(esc_ev)
+	check("W15-F Pressing Esc closes BodyCloseUpInspector cleanly",
+		not demo.body_closeup_open() and not demo.body_closeup_inspector.visible)
+
+	# 3. demo.open_body_closeup() with {} opens active arrival exoplanet, renders SubViewport, orbits, zooms, switches 4 modes!
+	var opened_auto: bool = demo.open_body_closeup()
+	await process_frame
+	var insp: BodyCloseUpInspector = demo.body_closeup_inspector
+	var layer_parent := insp.get_parent() as CanvasLayer
+	check("W15-F demo.open_body_closeup() opens active arrival exoplanet on CanvasLayer 16 with MovableHudWindow & valid SubViewport",
+		opened_auto
+		and demo.body_closeup_open()
+		and layer_parent != null and layer_parent.layer == 16
+		and insp.window_ctrl != null
+		and insp.closeup_viewport != null
+		and insp.closeup_viewport.size.x >= 360 and insp.closeup_viewport.size.y >= 300
+		and insp.has_active_body_disc()
+		and insp.title_label.text == "Proxima Centauri b"
+		and insp.vista_texture_rect.texture != null)
+
+	# Drag-orbit rotation (yaw & pitch change via mouse drag events + reset_view).
+	var yaw0: float = insp.orbit_yaw
+	var pitch0: float = insp.orbit_pitch
+	var drag_down := InputEventMouseButton.new()
+	drag_down.button_index = MOUSE_BUTTON_LEFT
+	drag_down.pressed = true
+	drag_down.position = Vector2(200.0, 160.0)
+	insp._on_viewport_gui_input(drag_down)
+	var drag_move := InputEventMouseMotion.new()
+	drag_move.position = Vector2(280.0, 120.0)
+	drag_move.relative = Vector2(80.0, -40.0)
+	insp._on_viewport_gui_input(drag_move)
+	var drag_up := InputEventMouseButton.new()
+	drag_up.button_index = MOUSE_BUTTON_LEFT
+	drag_up.pressed = false
+	drag_up.position = Vector2(280.0, 120.0)
+	insp._on_viewport_gui_input(drag_up)
+	check("W15-F Mouse drag inside close-up viewport orbits camera yaw & pitch smoothly",
+		absf(insp.orbit_yaw - yaw0) > 0.3 and absf(insp.orbit_pitch - pitch0) > 0.1)
+
+	# Magnification zoom 1.0x -> 4.0x (and FOV shrinks accordingly).
+	var fov_1x: float = insp.closeup_camera.fov
+	var z4: float = insp.set_zoom(4.0)
+	var fov_4x: float = insp.closeup_camera.fov
+	check("W15-F Magnification zoom 1.0x -> 4.0x narrows camera FOV cleanly and updates zoom readout",
+		is_equal_approx(z4, 4.0) and fov_4x < fov_1x * 0.35 and insp.zoom_label.text == "4.0×")
+	insp.reset_view()
+	check("W15-F reset_view restores 1.0x zoom and default orbit angles",
+		is_equal_approx(insp.zoom, 1.0) and is_equal_approx(insp.orbit_yaw, yaw0) and is_equal_approx(insp.orbit_pitch, pitch0))
+
+	# Switch all 4 spectral examination modes (optical, thermal_ir, atmosphere, magnetosphere).
+	var modes_ok := true
+	var expected_modes := ["optical", "thermal_ir", "atmosphere", "magnetosphere"]
+	for idx in expected_modes.size():
+		var m_id: String = expected_modes[idx]
+		if not insp.set_inspect_mode(m_id):
+			modes_ok = false
+		if insp.inspect_mode != m_id or insp.current_mode_index() != idx:
+			modes_ok = false
+		if int(insp._exo_mat.get_shader_parameter("inspect_mode")) != idx:
+			modes_ok = false
+		var btn: Button = insp.mode_buttons.get(m_id)
+		if btn == null or btn.theme_type_variation != "HUDSelected":
+			modes_ok = false
+	check("W15-F All 4 spectral examination modes (optical, thermal_ir, atmosphere, magnetosphere) switch shader & active button state",
+		modes_ok and not insp.instrument_note_label.text.is_empty())
+
+	# Star & Black-Hole close-up rendering modes + close() cleanup.
+	var star_spec: Dictionary = identify.build_closeup_spec(star_cand)
+	check("W15-F BodyCloseUpInspector renders nearby Host Star photosphere & telemetry",
+		demo.open_body_closeup(star_spec) and insp._star_disc.visible and not insp._exo_disc.visible and insp.title_label.text == "Proxima Centauri")
+	check("W15-F BodyCloseUpInspector renders spinning Kerr Black Hole mode",
+		demo.open_body_closeup({"id": "kerr:gaia_bh1", "name": "Gaia BH1", "kind": "black_hole", "mass_msun": 9.62, "spin": 0.72, "r_rs": 16.0})
+		and insp._bh_disc.visible and not insp._exo_disc.visible and insp.title_label.text == "Gaia BH1")
+
+	insp.close()
+	check("W15-F close() hides BodyCloseUpInspector and disables SubViewport updates",
+		not demo.body_closeup_open() and insp.closeup_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED)
+
+	# Recording guard: disabled during display-audit recordings (`record != ""`).
+	demo.setup_options["record"] = "/tmp/fake_record.ndjson"
+	check("W15-F Direct body picking and open_body_closeup stay disabled during display-audit recordings",
+		identify.update_direct_candidates().is_empty() and not demo.open_body_closeup())
+
+	demo.queue_free()
 	await process_frame

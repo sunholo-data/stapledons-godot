@@ -78,6 +78,9 @@ var arrival_kerr_backdrop: ArrivalKerrBackdrop
 var escape_controller: ErgosphereEscapeController = null
 var _escape_startup_frames := 0
 var exoplanet_arrival_view: ExoplanetArrivalView
+## Wave 15 Slice F: Interactive fine-detail 3D close-up inspector for nearby planets, exoplanets, stars & Kerr black holes.
+var body_closeup_inspector: BodyCloseUpInspector = null
+var _body_closeup_layer: CanvasLayer = null
 var _telescope_layer: CanvasLayer
 var _telescope_opened_nav_window := false
 var _loading_banner: PanelContainer = null
@@ -672,6 +675,7 @@ func _process(delta: float) -> void:
 	_sync_observer()
 	if arrival_kerr_backdrop!=null:arrival_kerr_backdrop.advance(delta)
 	if exoplanet_arrival_view!=null:exoplanet_arrival_view.advance(delta)
+	if body_closeup_inspector!=null and body_closeup_inspector.visible:body_closeup_inspector.advance(delta)
 	sky.finish_exposure_frame(delta)
 	if arrival_kerr_backdrop!=null:arrival_kerr_backdrop.apply_sky_guards()
 	star_light.update(lighting,sky,delta)
@@ -685,6 +689,8 @@ func _process(delta: float) -> void:
 	_update_dwell(delta)
 func _unhandled_input(event: InputEvent) -> void:
 	if benchmark.running:return
+	if body_closeup_open() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+		close_body_closeup();get_viewport().set_input_as_handled();return
 	if consoles != null and consoles.command.visible and consoles.command.key(event):
 		get_viewport().set_input_as_handled();return
 	if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_T or event.keycode == KEY_T) and at_helm_closeup() and (consoles == null or not consoles.strategy_mode):
@@ -882,6 +888,7 @@ func escape() -> void:
 	_escape_top()
 	_sync_pointer()
 func _escape_top() -> void:
+	if body_closeup_open():close_body_closeup();return
 	if consoles.escape():return
 	if journey_map != null and journey_map.observation_panel != null and journey_map.observation_panel.visible:
 		journey_map.close_observation()
@@ -2221,10 +2228,10 @@ func toggle_codex() -> void:
 
 ## An open panel or card that owns the pointer (pointer_required() without console focus itself).
 func panel_open() -> bool:
-	return benchmark.running or (navigation_window!=null and navigation_window.visible) or (ship_hud!=null and ship_hud.tab_panel.visible) or (codex!=null and codex.panel.visible) or (crossing_review!=null and crossing_review.visible) or (star_identification!=null and (star_identification.held or star_identification.card.visible))
+	return benchmark.running or body_closeup_open() or (navigation_window!=null and navigation_window.visible) or (ship_hud!=null and ship_hud.tab_panel.visible) or (codex!=null and codex.panel.visible) or (crossing_review!=null and crossing_review.visible) or (star_identification!=null and (star_identification.held or star_identification.card.visible))
 ## Pointer belongs to an open interactive surface (clicks reach consoles and panels through it).
 func pointer_required() -> bool:
-	return ai_keys_open() or camera_mode=="console" or (consoles!=null and consoles.focused!="") or benchmark.running or (navigation_window!=null and navigation_window.visible) or (ship_hud!=null and ship_hud.tab_panel.visible) or (codex!=null and codex.panel.visible) or (crossing_review!=null and crossing_review.visible) or (star_identification!=null and (star_identification.held or star_identification.card.visible))
+	return ai_keys_open() or body_closeup_open() or camera_mode=="console" or (consoles!=null and consoles.focused!="") or benchmark.running or (navigation_window!=null and navigation_window.visible) or (ship_hud!=null and ship_hud.tab_panel.visible) or (codex!=null and codex.panel.visible) or (crossing_review!=null and crossing_review.visible) or (star_identification!=null and (star_identification.held or star_identification.card.visible))
 ## R2-CAMERA D7: only the developer free camera captures the mouse, and only when no panel needs
 ## it; a player's pointer is always visible.
 func wants_capture() -> bool:
@@ -2444,3 +2451,91 @@ func _on_non_sol_arrival_visuals(world: Dictionary) -> void:
 	var tid := str(plan.target.get("id", "")) if plan is Dictionary and plan.get("target") is Dictionary else ""
 	var tname := last_stop if not last_stop.is_empty() and last_stop != "last stop" else tid
 	show_arrival_exoplanet(world, tid, tname)
+
+# ------------------------------------------------------------ Wave 15 Slice F: Interactive Close-Up Body Inspector
+func body_closeup_open() -> bool:
+	return body_closeup_inspector != null and body_closeup_inspector.visible
+
+func close_body_closeup() -> bool:
+	if body_closeup_inspector == null or not body_closeup_inspector.visible:
+		return false
+	body_closeup_inspector.close()
+	_sync_pointer()
+	return true
+
+func open_body_closeup(spec: Dictionary = {}) -> bool:
+	if not str(setup_options.get("record", "")).is_empty():
+		return false
+	var target_spec := spec.duplicate(true)
+	if target_spec.is_empty():
+		if exoplanet_arrival_view != null and exoplanet_arrival_view.is_active():
+			target_spec = exoplanet_arrival_view.target_descriptor()
+		elif arrival_kerr_backdrop != null and arrival_kerr_backdrop.is_active():
+			var kslug := arrival_kerr_backdrop.label.to_lower().replace(" ", "_")
+			target_spec = {
+				"id": "kerr:" + kslug,
+				"name": arrival_kerr_backdrop.label,
+				"kind": "black_hole",
+				"mass_msun": arrival_kerr_backdrop.mass_msun,
+				"spin": arrival_kerr_backdrop.spin,
+				"r_rs": arrival_kerr_backdrop.r_rs,
+			}
+		elif sky != null and sky.system_view != null:
+			var best_body: Dictionary = {}
+			var best_ang := 0.0
+			var best_dist := 0.0
+			for b_row: Variant in sky.system_view.last_system.get("bodies", []):
+				if not (b_row is Dictionary) or not (b_row as Dictionary).has("rel_km"):
+					continue
+				var b: Dictionary = b_row as Dictionary
+				var d := Planets.length64(Planets.world_of(b["rel_km"]))
+				if not is_finite(d) or d <= 0.0:
+					continue
+				var ang := Planets.angular_radius(float(b.get("radius_km", 6371.0)), d)
+				if ang > best_ang:
+					best_ang = ang
+					best_body = b
+					best_dist = d
+			if not best_body.is_empty():
+				target_spec = {
+					"id": str(best_body.get("id", "body")),
+					"body_id": str(best_body.get("id", "body")),
+					"name": str(best_body.get("name", best_body.get("id", "Body"))),
+					"kind": str(best_body.get("kind", "planet")),
+					"radius_km": float(best_body.get("radius_km", 6371.0)),
+					"teff_k": float(best_body.get("teff_k", 5772.0)),
+					"distance_km": best_dist,
+					"catalogue_id": str(best_body.get("catalogue_id", "")),
+				}
+	if target_spec.is_empty():
+		return false
+	if body_closeup_inspector == null:
+		_body_closeup_layer = CanvasLayer.new()
+		_body_closeup_layer.name = "BodyCloseUpLayer"
+		_body_closeup_layer.layer = 16
+		add_child(_body_closeup_layer)
+		body_closeup_inspector = BodyCloseUpInspector.new()
+		body_closeup_inspector.closed.connect(_sync_pointer)
+		body_closeup_inspector.open_contact_requested.connect(_on_closeup_open_contact)
+		body_closeup_inspector.open_telescope_requested.connect(_on_closeup_open_telescope)
+		_body_closeup_layer.add_child(body_closeup_inspector)
+	var ok := body_closeup_inspector.open_body(target_spec, self)
+	if ok:
+		_sync_pointer()
+	return ok
+
+func _on_closeup_open_contact(_spec: Dictionary) -> void:
+	close_body_closeup()
+	if consoles != null:
+		if consoles.strategy_dock != null:
+			consoles.strategy_dock.trigger("contact")
+		else:
+			consoles.use("contact", "open")
+
+func _on_closeup_open_telescope(spec: Dictionary) -> void:
+	close_body_closeup()
+	var bid := str(spec.get("body_id", spec.get("id", ""))).trim_prefix("body:").trim_prefix("exoplanet:")
+	if not bid.is_empty():
+		open_telescope_reference({"kind": "body", "id": bid})
+	else:
+		toggle_sky_survey_telescope()
