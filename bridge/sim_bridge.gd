@@ -100,6 +100,7 @@ const CREW_INTENTS := ["crew_offer", "crew_ask", "crew_start", "crew_relief", "c
 var _pipe: FileAccess
 var _stderr: FileAccess
 var _record: FileAccess
+var _pending_record := ""
 var _pid := -1
 var _game := false
 ## Mirrored world: `tick`, `status` and every section the sim has sent
@@ -135,8 +136,8 @@ var last_error := ""
 var last_seed := -1
 var child_pid := -1
 var launch_override: Dictionary = {}
-## When set before start(), every line written to the sim's stdin is also
-## appended here byte for byte: an NDJSON input log that replays the session.
+## Set before start() to save a byte-for-byte NDJSON input log for replay.
+## For a correction_headroom retry, the log keeps only the effective zero-dtau input.
 var record_path := ""
 ## Optional AiRelay (AI.7): unset, nothing changes. Set, its queued intents
 ## (`take_intents()`) ride on every send after the caller's, and it is shown
@@ -311,6 +312,8 @@ func new_game(seed: int, scenario: String = "sol", diag: bool = false, params: D
 	if not archive_rows.is_empty():
 		msg["archive"] = archive_rows
 	drain() # a heartbeat still in flight answers first; then the new game replaces the world
+	if _pid < 0:
+		return false
 	_write(encode(msg))
 	var ng_timeout := 10000 if (want_minor >= REACH_MINOR and launch_override.is_empty()) else 2000
 	if not _read_state(Time.get_ticks_msec() + ng_timeout, "step_timeout"):
@@ -358,26 +361,26 @@ func send(intents: Array, dtau: float, pipelined_ok := false) -> bool:
 ## voyage's heartbeats), an intent-free tick is written and send() returns at once; the sim
 ## computes while the game renders, and the next drain() (the start of the next tick, or any
 ## send) takes the reply. A tick that carries intents is never pipelined: it drains first and
-## waits for its own reply, so refusals and order are exactly as before. Inputs and tick order are
-## unchanged, so the sim, the journal and replays are byte-identical. world lags by at most the
-## one tick in flight until drained.
+## waits for its own reply, preserving refusal and tick order. world lags by at most the one tick
+## in flight until drained.
 var pipelined := false
-var _inflight := -1
+var _inflight: Dictionary = {}
 
 
 func in_flight() -> bool:
-	return _inflight >= 0
+	return not _inflight.is_empty()
 
 
 ## Take the in-flight tick's reply, waiting for it if the sim has not finished. True when nothing
 ## is in flight or the reply was applied.
 func drain() -> bool:
-	if _inflight < 0:
+	if not in_flight():
 		return true
-	var tick := _inflight
-	_inflight = -1
+	var input := _inflight
+	_inflight = {}
 	var t0 := Time.get_ticks_usec()
-	var ok := _read_state(Time.get_ticks_msec() + 2000, "step_timeout") and _finish(tick)
+	# The reply window starts here, not at send(): a late drain still takes a reply that is waiting.
+	var ok := _take_input_reply(input, Time.get_ticks_msec() + 2000)
 	send_ms_total += (Time.get_ticks_usec() - t0) / 1000.0
 	return ok
 
@@ -389,27 +392,62 @@ func _send(intents: Array, dtau: float, pipelined_ok: bool) -> bool:
 		last_error = "no_game"
 		return false
 	var tick := int(world["tick"]) + 1
+	var assembled := intents.duplicate()
 	relay_intents = []
-	queued_from = intents.size()
+	queued_from = assembled.size()
 	last_queued = queued
 	if not queued.is_empty():
-		intents = intents + queued
+		assembled.append_array(queued)
 		queued = []
-	relay_from = intents.size()
+	relay_from = assembled.size()
 	if ai_relay != null:
 		relay_intents = ai_relay.take_intents()
-		intents = intents + relay_intents
-	var source := intent_source if not intent_source.is_empty() else ("tick" if intents.is_empty() else "player")
+		assembled.append_array(relay_intents)
+	var source := intent_source if not intent_source.is_empty() else ("tick" if assembled.is_empty() else "player")
 	intent_source = ""
 	if record_sent:
-		sent_log.append({"tick": tick, "source": source, "intents": intents.duplicate(true)})
-	_write(encode({"v": 2, "type": "input", "tick": tick, "dtau": dtau, "intents": intents}))
-	if pipelined and pipelined_ok and intents.is_empty():
-		_inflight = tick
+		sent_log.append({"tick": tick, "source": source, "intents": assembled.duplicate(true)})
+	var input := {"v": 2, "type": "input", "tick": tick, "dtau": dtau, "intents": assembled}
+	_pending_record = encode(input)
+	_write(_pending_record, true)
+	if pipelined and pipelined_ok and assembled.is_empty():
+		_inflight = input
 		return true
-	if not _read_state(Time.get_ticks_msec() + 2000, "step_timeout"):
+	return _take_input_reply(input, Time.get_ticks_msec() + 2000)
+
+
+func _take_input_reply(input: Dictionary, deadline: int) -> bool:
+	if not _read_state(deadline, "step_timeout"):
 		return false
-	return _finish(tick)
+	var initial_line := _pending_record
+	if state.get("status") == "retry":
+		if not _can_retry_correction(input):
+			return _fail("bad_response")
+		input["dtau"] = 0.0
+		var retry_line := encode(input)
+		_pending_record = retry_line
+		_write(retry_line, true)
+		_flush_pending_record()
+		if not _read_state(deadline, "step_timeout"):
+			return false
+		if state.get("status") == "retry":
+			return _fail("bad_response")
+	else:
+		_pending_record = ""
+		_record_line(initial_line)
+	return _finish(input["tick"])
+
+
+func _can_retry_correction(input: Dictionary) -> bool:
+	var reply_tick: Variant = state.get("tick")
+	var changes: Variant = state.get("changes")
+	var events: Variant = state.get("events")
+	var refused: Variant = state.get("refused")
+	return hello_reply["proto"]["minor"] >= WORK_MINOR and input["dtau"] != 0.0 \
+		and state.get("v") == PROTO_MAJOR and state.get("type") == "state" and state.get("code") == "correction_headroom" \
+		and _is_count(reply_tick) and reply_tick == input["tick"] - 1 \
+		and changes is Dictionary and changes.is_empty() and events is Array and events.is_empty() \
+		and refused is Array and refused.is_empty() and state.get("full") is bool and not state["full"]
 
 
 ## Apply a tick's reply (the state line already read into `state`).
@@ -483,9 +521,20 @@ static func _is_count(v: Variant) -> bool:
 	return (typeof(v) == TYPE_FLOAT and is_finite(v) and v == floorf(v) and v >= 0.0) or (typeof(v) == TYPE_INT and v >= 0)
 
 
-func _write(line: String) -> void:
+func _write(line: String, defer_record := false) -> void:
 	_pipe.store_line(line)
 	_pipe.flush()
+	if not defer_record:
+		_record_line(line)
+
+
+func _flush_pending_record() -> void:
+	if not _pending_record.is_empty():
+		_record_line(_pending_record)
+		_pending_record = ""
+
+
+func _record_line(line: String) -> void:
 	if _record != null:
 		_record.store_string(line + "\n")
 		_record.flush()
@@ -928,6 +977,8 @@ func _fail(code: String) -> bool:
 func _cleanup() -> void:
 	if _pid < 0:
 		return
+	_inflight = {}
+	_flush_pending_record()
 	if _pipe != null and _pipe.is_open():
 		_write(encode({"v": 2, "type": "quit"}))
 		_pipe.close()
