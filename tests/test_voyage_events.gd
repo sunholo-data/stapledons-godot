@@ -607,10 +607,10 @@ func test_w13_collapsible_dispatch_pill() -> void:
 	deck.announce_blueprint_completed("bp_w13_two", "Thermal Louver")
 
 	var row0 := deck.find_child("TickerRow_0", true, false) as Button
-	check("W13-3 ConsoleDispatchTicker defaults to collapsed 196px pill with count and populated hidden rows",
+	check("W13-3/W14-3 ConsoleDispatchTicker defaults to collapsed 228px pill with count and populated hidden rows",
 		ticker.visible and not deck.is_ticker_expanded()
-		and absf(ticker.custom_minimum_size.x - 196.0) < 1.0
-		and absf(ticker.offset_right - 214.0) < 1.0
+		and absf(ticker.custom_minimum_size.x - 228.0) < 1.0
+		and absf(ticker.offset_right - 242.0) < 1.0
 		and absf(ticker.offset_bottom - (-54.0)) < 1.0
 		and title_l != null and title_l.text == "◈ Dispatches (2)"
 		and toggle_btn != null and toggle_btn.text == "▴"
@@ -618,15 +618,61 @@ func test_w13_collapsible_dispatch_pill() -> void:
 		and row0 != null)
 
 	deck.set_ticker_expanded(true)
-	check("W13-3 set_ticker_expanded(true) expands ConsoleDispatchTicker to 296px and shows rows",
+	check("W13-3/W14-3 set_ticker_expanded(true) expands ConsoleDispatchTicker to 368px and shows rows",
 		deck.is_ticker_expanded()
-		and absf(ticker.custom_minimum_size.x - 296.0) < 1.0
+		and absf(ticker.custom_minimum_size.x - 368.0) < 1.0
 		and rows_box.visible and toggle_btn.text == "▾")
 
 	toggle_btn.pressed.emit()
-	check("W13-3 clicking TickerExpandButton collapses pill cleanly back to 196px",
+	check("W13-3/W14-3 clicking TickerExpandButton collapses pill cleanly back to 228px",
 		not deck.is_ticker_expanded()
-		and absf(ticker.custom_minimum_size.x - 196.0) < 1.0
+		and absf(ticker.custom_minimum_size.x - 228.0) < 1.0
 		and not rows_box.visible and toggle_btn.text == "▴")
+
+	# W14-3: Unmistakable multi-choice DecisionFooterPanel, numbered [1]/[2] buttons,
+	# "Decide Later" deferral, and pending-decision badge in inbox (never "All reviewed" while pending!).
+	var modal_ev := deck.announce_biosignature("wolf_1061", "Wolf 1061", 14.0, 9.2, false)
+	var footer_panel := deck.find_child("DecisionFooterPanel", true, false) as PanelContainer
+	var c_head := deck.find_child("EventChoicesHeading", true, false) as Label
+	var c_list := deck.find_child("EventChoicesList", true, false) as VBoxContainer
+	var dismiss_btn := deck.find_child("DismissCardButton", true, false) as Button
+	var unread_badge := deck.find_child("TickerUnreadBadge", true, false) as Label
+	check("W14-3 DecisionFooterPanel displays unmistakable choice heading, numbered [1]/[2] buttons & Decide Later",
+		not modal_ev.is_empty()
+		and footer_panel != null and footer_panel.theme_type_variation == "HUDPanel"
+		and c_head != null and c_head.text == "⚡ DECISION REQUIRED · CHOOSE 1 OF 3 OPTIONS"
+		and c_head.theme_type_variation == "HUDWarn"
+		and c_list != null and c_list.get_child_count() == 3
+		and (c_list.get_child(0) as Button).text.begins_with("[1] ▶  ")
+		and (c_list.get_child(1) as Button).text.begins_with("[2] ▶  ")
+		and dismiss_btn != null and dismiss_btn.text == "Decide Later")
+
+	dismiss_btn.pressed.emit()
+	var decide_row := deck.find_child("TickerRow_0", true, false) as Button
+	check("W14-3 Clicking Decide Later keeps pending decision flagged in collapsed inbox ('⚡ 1 to decide') and row ('⚡ [DECIDE] ')",
+		not deck.is_card_open()
+		and deck.get_pending_decision_count() >= 1
+		and unread_badge != null and unread_badge.visible
+		and unread_badge.text == "⚡ %d to decide" % deck.get_pending_decision_count()
+		and unread_badge.theme_type_variation == "HUDWarn"
+		and decide_row != null and decide_row.text.begins_with("⚡ [DECIDE] ")
+		and decide_row.theme_type_variation == "HUDSelected")
+
+	deck.set_ticker_expanded(true)
+	check("W14-3 Expanded inbox displays pending decision count instead of 'All reviewed'",
+		unread_badge.visible and unread_badge.text.contains("pending") and not unread_badge.text.contains("All reviewed"))
+
+	# Re-open from inbox and press KEY_2 hotkey to pick option [2].
+	decide_row.pressed.emit()
+	var picked_ids: Array[String] = []
+	deck.choice_selected.connect(func(_eid: String, cid: String, _act: String) -> void: picked_ids.append(cid))
+	var ke := InputEventKey.new()
+	ke.physical_keycode = KEY_2
+	ke.pressed = true
+	deck._unhandled_input(ke)
+	check("W14-3 Pressing KEY_2 resolves option [2] directly and marks inbox row resolved",
+		not deck.is_card_open()
+		and picked_ids.size() == 1 and picked_ids[0] == "verify_spectrum"
+		and (deck.find_child("TickerRow_0", true, false) as Button).text.begins_with("✓ "))
 
 	deck.queue_free()

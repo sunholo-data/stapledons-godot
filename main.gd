@@ -97,7 +97,7 @@ static func new_game_seed() -> int:
 	return s + 1 if s == 424242 else s
 ## guided: start the solar-departure tour as soon as the ship is ready (title screen).
 func _start_current_ship(live_start: bool, extra := {}, guided := false) -> void:
-	UiScale.configure(get_window(),not live_start and not guided)
+	UiScale.configure(get_window(), not live_start and not guided, float(extra.get("ui_scale", sound_settings.ui_scale)))
 	var demo: Node=load("res://demos/ship_geometry_demo.tscn").instantiate()
 	if live_start:demo.setup_options={"live_start":true,"sky_state":"rest"}
 	elif guided:demo.setup_options={"sky_state":"rest"}
@@ -127,7 +127,7 @@ func _start_current_ship(live_start: bool, extra := {}, guided := false) -> void
 
 
 func _show_title() -> void:
-	UiScale.configure(get_window(), false)
+	UiScale.configure(get_window(), false, sound_settings.ui_scale)
 	var opts := {"sky": DisplayServer.get_name() != "headless"}
 	opts.merge(title_overrides, true)
 	var layer := CanvasLayer.new()
@@ -165,7 +165,7 @@ func _on_title_route(route: String) -> void:
 ## The route itself. The ship's view setting goes to the ship; text-only
 ## is already in ai_settings.cfg, which the AI session reads.
 func _route_now(route: String) -> void:
-	var extra := {"from_menu": true, "auto_view": title.settings.auto_view, "confirm_mode": title.settings.confirm_mode, "camera_motion": title.settings.camera_motion, "settings_dir": title.settings.dir}
+	var extra := {"from_menu": true, "auto_view": title.settings.auto_view, "confirm_mode": title.settings.confirm_mode, "camera_motion": title.settings.camera_motion, "ui_scale": title.settings.ui_scale, "settings_dir": title.settings.dir}
 	extra.merge(demo_overrides, true)
 	match route:
 		"ship":
@@ -219,6 +219,7 @@ func _ready() -> void:
 		get_tree().quit(await probe.run(get_tree(), OS.get_cmdline_user_args()))
 		return
 	sound_settings.load_settings()
+	UiScale.settings_dir = sound_settings.dir
 	SoundMix.apply(sound_settings)
 	if args.has("sound-smoke"): # R2-SOUND AC13 (make sound-export-smoke): the export loads and plays its sounds
 		await _sound_smoke()
@@ -235,7 +236,7 @@ func _ready() -> void:
 	# Captures and goldens keep the 1:1 unstretched window (their PNGs and pixel
 	# maths are pinned); interactive runs scale the UI for HiDPI (UiScale).
 	_fixed_scale = args.has("capture") or args.has("map-capture") or args.has("golden") or args.has("bench") or args.has("movie") or args.has("interior-capture") or args.has("golden-m5") or args.has("golden-el") or args.has("capture-m5") or args.has("planet-smoke") or args.has("glow-eps-sheet") or args.has("ism-capture")
-	UiScale.configure(get_window(), _fixed_scale)
+	UiScale.configure(get_window(), _fixed_scale, sound_settings.ui_scale)
 	# Explicit --interior keeps the original painted reference/capture mode;
 	# --map and --voyage remain dedicated developer modes.
 	if args.is_empty() or (args.size() == 1 and args.has("record")):

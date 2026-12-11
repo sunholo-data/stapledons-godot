@@ -968,6 +968,8 @@ func advance(dt: float) -> void:
 	now_s += dt
 	command.advance()
 	var escape_active := _is_escape_flight_active()
+	if demo != null and demo.ship_hud != null and demo.ship_hud.has_method("set_top_right_gutter"):
+		demo.ship_hud.call("set_top_right_gutter", 204.0 if has_ai_badge() else 0.0)
 	if strategy_dock != null:
 		strategy_dock.set_intro_flight_mode(escape_active)
 		strategy_dock.advance()
@@ -976,6 +978,7 @@ func advance(dt: float) -> void:
 	_sync_bottom_hint_layout()
 	_sync_ai_indicator_spire_hook()
 	_advance_prologue_hooks(dt)
+	_sync_top_right_chrome_layout()
 	if demo != null and demo.journey_map != null and demo.journey_map.observation_panel != null:
 		connect_observation_panel(demo.journey_map.observation_panel)
 	if archive_ask.check_timeout():
@@ -1226,6 +1229,20 @@ static func crew_panel_rect(view: Vector2, strip_bottom: float) -> Rect2:
 	return Rect2(Vector2(ShipHud.MARGIN, top), Vector2(maxf(240.0, view.x - 2.0 * ShipHud.MARGIN), maxf(160.0, view.y - top - CREW_BOTTOM)))
 
 
+func has_ai_badge() -> bool:
+	if demo == null:
+		return false
+	var ind: Variant = demo.get("ai_indicator")
+	if ind == null:
+		var ai_sess: Variant = demo.get("ai_session")
+		if ai_sess != null:
+			ind = ai_sess.get("indicator")
+	if ind is AiIndicator:
+		var ai := ind as AiIndicator
+		return is_instance_valid(ai) and ai.visible and (ai.button == null or ai.button.visible)
+	return ind != null
+
+
 func top_chrome_bottom() -> float:
 	var b := 56.0
 	if demo != null and demo.ship_hud != null:
@@ -1233,6 +1250,34 @@ func top_chrome_bottom() -> float:
 	if resource_top_bar != null and resource_top_bar.visible:
 		b = maxf(b, resource_top_bar.bar_bottom())
 	return b
+
+
+func top_right_chrome_bottom() -> float:
+	var has_ai := has_ai_badge()
+	if demo == null or demo.ship_hud == null:
+		return 64.0 if has_ai else 56.0
+	var hud: ShipHud = demo.ship_hud
+	var y: float = maxf(hud.strip_bottom() + 8.0, 64.0 if has_ai else 0.0)
+	if resource_top_bar != null and resource_top_bar.visible:
+		y = maxf(y, resource_top_bar.bar_bottom() + 8.0)
+	if spire_prologue != null and spire_prologue.visible and spire_prologue.compass_panel != null and spire_prologue.compass_panel.visible:
+		var comp := spire_prologue.compass_panel
+		var hud_w: float = hud.size.x if hud.size.x > 0.0 else 1280.0
+		var comp_w := maxf(comp.size.x, comp.get_combined_minimum_size().x)
+		var comp_h := maxf(comp.size.y, comp.get_combined_minimum_size().y)
+		if comp.position.x + comp_w > hud_w - hud.card_width() - 24.0:
+			y = maxf(y, comp.position.y + comp_h + 8.0)
+	return y
+
+
+func _sync_top_right_chrome_layout() -> void:
+	if demo == null or demo.ship_hud == null:
+		return
+	var hud: ShipHud = demo.ship_hud
+	if hud.has_method("set_top_right_gutter"):
+		hud.call("set_top_right_gutter", 204.0 if has_ai_badge() else 0.0)
+	if hud.has_method("set_top_right_clearance"):
+		hud.call("set_top_right_clearance", top_right_chrome_bottom())
 
 
 ## Wave 10 Slice 6 (W10-UX): 0 ms direct entry to Speak to the Spire / Archive Ask terminal.
@@ -1746,7 +1791,12 @@ func _on_event_deck_pause_requested(want_pause: bool) -> void:
 func _on_event_deck_choice_selected(event_id: String, choice_id: String, follow_up_action: String) -> void:
 	var sb := _civic_sim()
 	if sb != null and not event_id.is_empty() and not choice_id.is_empty():
-		sb.civic_event_choice(event_id, choice_id)
+		var events_sec: Variant = sb.civic.get("events", null)
+		if not (events_sec is Dictionary) and sb.world is Dictionary:
+			events_sec = (sb.world as Dictionary).get("civic", {}).get("events", null)
+		var active_modal: Variant = (events_sec as Dictionary).get("active_modal", null) if events_sec is Dictionary else null
+		if active_modal is Dictionary and str((active_modal as Dictionary).get("id", "")) == event_id:
+			sb.civic_event_choice(event_id, choice_id)
 	_sync_event_deck_visibility()
 	var act := follow_up_action.strip_edges()
 	if not act.is_empty():
@@ -1946,7 +1996,7 @@ func _maybe_dispatch_prologue_quiet_event(ec: Object) -> void:
 		dwell_s = maxf(dwell_s, float(ec.call("phase_focus_elapsed_s")))
 	var ctx := _event_deck_context()
 	if ph in ["kerr_orbit", "kerr_escape", "orbit"]:
-		if _prologue_quiet_events_fired.has("kerr_orbit") or dwell_s < 14.0:
+		if _prologue_quiet_events_fired.has("kerr_orbit") or dwell_s < 8.0:
 			return
 		_prologue_quiet_events_fired["kerr_orbit"] = true
 		var ev_kerr := {
@@ -1989,7 +2039,7 @@ func _maybe_dispatch_prologue_quiet_event(ec: Object) -> void:
 		voyage_event_deck.push_event_dict(ev_kerr)
 		_sync_event_deck_visibility()
 	elif ph in ["relativistic_return", "starbow_cruise", "cruise"]:
-		if _prologue_quiet_events_fired.has("quiet_starbow") or dwell_s < 14.0:
+		if _prologue_quiet_events_fired.has("quiet_starbow") or dwell_s < 8.0:
 			return
 		_prologue_quiet_events_fired["quiet_starbow"] = true
 		var ev1 := {
@@ -2032,7 +2082,7 @@ func _maybe_dispatch_prologue_quiet_event(ec: Object) -> void:
 		voyage_event_deck.push_event_dict(ev1)
 		_sync_event_deck_visibility()
 	elif ph in ["solar_flyby", "flyby"] and leg.contains("quiet_outer"):
-		if _prologue_quiet_events_fired.has("quiet_outer") or dwell_s < 10.0:
+		if _prologue_quiet_events_fired.has("quiet_outer") or dwell_s < 5.0:
 			return
 		_prologue_quiet_events_fired["quiet_outer"] = true
 		var ev_mid := {
@@ -2075,7 +2125,7 @@ func _maybe_dispatch_prologue_quiet_event(ec: Object) -> void:
 		voyage_event_deck.push_event_dict(ev_mid)
 		_sync_event_deck_visibility()
 	elif ph in ["solar_flyby", "flyby"] and (leg.contains("quiet_inner") or leg.contains("earth")):
-		if _prologue_quiet_events_fired.has("quiet_inner_sol") or dwell_s < 8.0:
+		if _prologue_quiet_events_fired.has("quiet_inner_sol") or dwell_s < 5.0:
 			return
 		_prologue_quiet_events_fired["quiet_inner_sol"] = true
 		var ev2 := {
@@ -2489,6 +2539,7 @@ func _comms_panel() -> void:
 ## Every presented frame (the demo's _update_hud): the station from the frame's HUD view, the view
 ## the display audit replays.
 func refresh_view(view: Dictionary) -> void:
+	_sync_top_right_chrome_layout()
 	_sync_bottom_hint_layout()
 	if focused == "comms" and comms_station != null and comms_station.get_parent() == panel_body:
 		comms_station.refresh(view)

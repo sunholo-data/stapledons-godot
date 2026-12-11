@@ -278,13 +278,17 @@ var inspector_window: MovableHudWindow = null
 var finder_window: MovableHudWindow = null
 var reason_window: MovableHudWindow = null
 var hindsight_window: MovableHudWindow = null
-var hero_stats_row := HBoxContainer.new()
+var hero_stats_row := GridContainer.new()
+var hero_distance := DisplayBinding.new().bind("journey.plan.distance", "%.2f ly")
 var hero_ship_time := DisplayBinding.new().bind("journey.plan.ship_years", "%.2f yr")
 var hero_earth_time := DisplayBinding.new().bind("journey.plan.earth_years", "%.1f yr")
 var hero_mass := DisplayBinding.new().bind("journey.plan.energy.total_kg", "%.1f kg")
 var map_toolbar := HFlowContainer.new()
 var medium_info_button := Button.new()
 var controls_help_button := Button.new()
+var footer_chips_row := HBoxContainer.new()
+var chart_controls_chip := Button.new()
+var lism_gas_chip := Button.new()
 var engineering_toggle := Button.new()
 var engineering_drawer := VBoxContainer.new()
 var engineering_expanded := false
@@ -377,15 +381,15 @@ func _build() -> void:
 	chrome_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chrome_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chrome_row.add_child(chrome_title)
-	_configure_icon_button(medium_info_button, "info", "Medium Info", "D",
-		"Gas density instrument view (D) · false-colour density, approximate near/far cloud depths in light years (Redfield & Linsky; Local Bubble hot gas).",
-		Vector2(28.0, 26.0), 16.0)
+	var lism_tip := "Gas density instrument view (D) · false colour · approximate depths · light years\nLIC and warm clouds; Local Bubble hot gas elsewhere.\nSources: Redfield & Linsky 2008; Linsky et al. 2019; Slavin & Frisch 2008."
+	_configure_icon_button(medium_info_button, "info", "LISM Gas Map", "D", lism_tip, Vector2(28.0, 26.0), 16.0)
 	medium_info_button.name = "MediumInfoPill"
 	medium_info_button.pressed.connect(func() -> void:
 		if not survey_context: set_ism_visible(not ism_layer.visible))
 	chrome_row.add_child(medium_info_button)
-	var controls_desc := "Select a destination → Launch Journey → confirm. Drag chart: orbit · Shift-drag: pan · Pinch or scroll / +/−: zoom · %s+/− UI size." % ("⌘" if OS.get_name() == "macOS" else "Ctrl ")
-	_configure_icon_button(controls_help_button, "help", "Map Controls", "?", controls_desc, Vector2(28.0, 26.0), 16.0)
+	var mod_key := "⌘" if OS.get_name() == "macOS" else "Ctrl "
+	var controls_desc := "Select a destination → Launch Journey [Enter] → Hold Space to confirm.\nDrag chart: orbit · Shift-drag: pan · Pinch, scroll or +/−: zoom · D: LISM gas map · C: credits · %s+/−: UI size." % mod_key
+	_configure_icon_button(controls_help_button, "help", "Chart Controls", "?", controls_desc, Vector2(28.0, 26.0), 16.0)
 	controls_help_button.name = "MapControlsPill"
 	controls_help_button.pressed.connect(func() -> void: set_engineering_expanded(not engineering_expanded))
 	chrome_row.add_child(controls_help_button)
@@ -396,6 +400,8 @@ func _build() -> void:
 	_title.text = "Select a star"
 	_subtitle.theme_type_variation = "HUDHint"
 	_subtitle.add_theme_font_size_override("font_size", 12)
+	_status.theme_type_variation = "HUDHint"
+	_status.add_theme_font_size_override("font_size", 11)
 	chart_banner.text = "Star chart · read only. Plot and commit at the navigation station (Tab · Walk to)."
 	chart_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chart_banner.custom_minimum_size.x = PANEL_WIDTH - 40
@@ -416,21 +422,25 @@ func _build() -> void:
 		l.custom_minimum_size.x = PANEL_WIDTH - 40
 		box.add_child(l)
 
-	# 3 Bold Headline Stat Pills side-by-side (Ship Time / Earth Time / Reaction Mass — DisplayBindings!).
+	# Compact 4-Metric Visual Summary Grid (Distance / Ship Time / Earth Time / Mass Cost — DisplayBindings!).
 	hero_stats_row.name = "HeroStatsRow"
-	hero_stats_row.add_theme_constant_override("separation", 6)
+	hero_stats_row.columns = 2
+	hero_stats_row.add_theme_constant_override("h_separation", 6)
+	hero_stats_row.add_theme_constant_override("v_separation", 6)
 	box.add_child(hero_stats_row)
 	for spec: Array in [
-		["HeroShipTimePill", "Ship Time", hero_ship_time, "HUDAccent"],
-		["HeroEarthTimePill", "Earth Time", hero_earth_time, "HUDValue"],
-		["HeroMassPill", "Reaction Mass", hero_mass, "HUDCardTitle"],
+		["HeroDistancePill", "Distance", hero_distance, "HUDValue", "Straight-line distance to the plotted destination (light years)"],
+		["HeroShipTimePill", "Ship Time", hero_ship_time, "HUDAccent", "Proper time elapsed aboard ship across the plotted crossing"],
+		["HeroEarthTimePill", "Earth Time", hero_earth_time, "HUDValue", "Coordinate years elapsed back on Earth before arrival"],
+		["HeroMassPill", "Mass Cost", hero_mass, "HUDCardTitle", "Total reaction mass converted to radiation across boost, drag and braking"],
 	]:
 		var pill := PanelContainer.new()
 		pill.name = spec[0]
 		pill.theme_type_variation = "HUDPanel"
 		pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pill.tooltip_text = str(spec[4])
 		var pbox := VBoxContainer.new()
-		pbox.add_theme_constant_override("separation", 2)
+		pbox.add_theme_constant_override("separation", 1)
 		pill.add_child(pbox)
 		var pcap := Label.new()
 		pcap.text = spec[1]
@@ -439,7 +449,7 @@ func _build() -> void:
 		pbox.add_child(pcap)
 		var pval: DisplayBinding = spec[2]
 		pval.theme_type_variation = spec[3]
-		pval.add_theme_font_size_override("font_size", 15)
+		pval.add_theme_font_size_override("font_size", 14)
 		pval.record_context = true
 		pbox.add_child(pval)
 		hero_stats_row.add_child(pill)
@@ -542,10 +552,11 @@ func _build() -> void:
 	plot_inspection_button.hide()
 	box.add_child(plot_inspection_button)
 
-	# 4. COLLAPSED-BY-DEFAULT ENGINEERING & ISM TELEMETRY DRAWER.
+	# 4. COLLAPSED-BY-DEFAULT PHYSICS & ISM TELEMETRY DRAWER.
 	box.add_child(HSeparator.new())
 	engineering_toggle.name = "EngineeringTelemetryToggle"
-	engineering_toggle.text = "Engineering & ISM Telemetry ▾"
+	engineering_toggle.text = "Physics & ISM Telemetry ▸"
+	engineering_toggle.tooltip_text = "Expand full boost/brake/drag energy budget, ISM cloud media crossed, peak density, drive hold speed, forward CMB, and layer toggles."
 	engineering_toggle.theme_type_variation = "HUDFlat"
 	engineering_toggle.focus_mode = Control.FOCUS_NONE
 	engineering_toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -650,18 +661,35 @@ func _build() -> void:
 	_grid.add_theme_constant_override("h_separation", 14)
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	details.add_child(_grid)
-	var help := Label.new()
-	help.text = "Select a destination → Review journey → confirm\nDrag chart: orbit · Shift-drag: pan · wheel or +/−: zoom"
-	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	help.custom_minimum_size.x = PANEL_WIDTH - 40
-	help.theme_type_variation = "HUDHint"
-	help.add_theme_font_size_override("font_size", 12)
-	details.add_child(help)
-	hint.text = "Pinch or scroll to zoom · %s+/− UI size" % ("⌘" if OS.get_name() == "macOS" else "Ctrl ")
+	hint.text = "Pinch or scroll to zoom · %s+/− UI size" % mod_key
 	hint.theme_type_variation = "HUDHint"
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.visible = show_hint
 	details.add_child(hint)
+
+	# 5. COMPACT 1-LINE FOOTER VISUAL BADGE CHIPS (full controls & LISM citations in hover tooltips).
+	footer_chips_row.name = "ChartFooterChips"
+	footer_chips_row.add_theme_constant_override("separation", 6)
+	box.add_child(footer_chips_row)
+	chart_controls_chip.name = "ChartControlsChip"
+	chart_controls_chip.text = "Chart Controls [?]"
+	chart_controls_chip.theme_type_variation = "HUDFlat"
+	chart_controls_chip.focus_mode = Control.FOCUS_NONE
+	chart_controls_chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chart_controls_chip.add_theme_font_size_override("font_size", 11)
+	chart_controls_chip.pressed.connect(func() -> void: set_engineering_expanded(not engineering_expanded))
+	ConsoleIcons.bind_hover(chart_controls_chip, "Chart Controls", "?", controls_desc)
+	footer_chips_row.add_child(chart_controls_chip)
+	lism_gas_chip.name = "LismGasMapChip"
+	lism_gas_chip.text = "LISM Gas Map [D] [i]"
+	lism_gas_chip.theme_type_variation = "HUDSelected" if ism_layer.visible else "HUDFlat"
+	lism_gas_chip.focus_mode = Control.FOCUS_NONE
+	lism_gas_chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lism_gas_chip.add_theme_font_size_override("font_size", 11)
+	lism_gas_chip.pressed.connect(func() -> void:
+		if not survey_context: set_ism_visible(not ism_layer.visible))
+	ConsoleIcons.bind_hover(lism_gas_chip, "LISM Gas Map", "D", lism_tip)
+	footer_chips_row.add_child(lism_gas_chip)
 	_build_dialog(layer)
 	_build_finder_ui(layer)
 	var observer_layer := CanvasLayer.new()
@@ -784,7 +812,7 @@ func _configure_icon_button(btn: Button, icon_name: String, title: String, hotke
 func set_engineering_expanded(expanded: bool) -> void:
 	engineering_expanded = expanded
 	engineering_drawer.visible = expanded
-	engineering_toggle.text = "Engineering & ISM Telemetry ▴" if expanded else "Engineering & ISM Telemetry ▾"
+	engineering_toggle.text = "Physics & ISM Telemetry ▾" if expanded else "Physics & ISM Telemetry ▸"
 
 
 func launch_or_review_journey() -> bool:
@@ -2252,8 +2280,20 @@ func refresh() -> void:
 	_status.text = status_text()
 	commit_button.disabled = guided_read_only or survey_context or journey_state() != "planned"
 	commit_button.theme_type_variation = "HUDButton" if commit_button.disabled else "HUDSelected"
-	for hb: DisplayBinding in [hero_ship_time, hero_earth_time, hero_mass]:
+	for hb: DisplayBinding in [hero_distance, hero_ship_time, hero_earth_time, hero_mass]:
 		hb.update_from(_last_view)
+	var plan_tip_v: Variant = field_value(sim.world, "journey.plan")
+	if plan_tip_v is Dictionary:
+		var tot_j: Variant = field_value(sim.world, "journey.plan.energy.total_j")
+		var peak_n: Variant = field_value(sim.world, "journey.plan.peak_n_h_cm3")
+		var cmb_k: Variant = field_value(sim.world, "journey.plan.cmb_forward_k")
+		engineering_toggle.tooltip_text = "Physics & ISM Telemetry — Total radiated: %s · Peak ISM: %s · Forward CMB: %s · Click to expand full boost/brake/drag, drive hold & layer controls." % [
+			format_value("sci J", tot_j),
+			format_value("sci H/cm3", peak_n),
+			format_value("%.2f K", cmb_k),
+		]
+	else:
+		engineering_toggle.tooltip_text = "Expand full boost/brake/drag energy budget, ISM cloud media crossed, peak density, drive hold speed, forward CMB, and layer toggles."
 	for button:Node in special_destinations.get_children():
 		if button is Button:button.disabled=survey_context or journey_state()=="committed"
 	cancel_button.disabled = guided_read_only or survey_context
@@ -2416,6 +2456,7 @@ func set_ism_visible(on: bool) -> void:
 	ism_layer.visible = on
 	ism_toggle.set_pressed_no_signal(on)
 	ism_legend.visible = on
+	lism_gas_chip.theme_type_variation = "HUDSelected" if on else "HUDFlat"
 	ism_depth_guides.disabled=not on
 	ism_shading.disabled=not on
 	_overlay.queue_redraw()
