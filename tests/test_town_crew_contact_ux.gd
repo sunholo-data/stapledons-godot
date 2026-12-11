@@ -243,15 +243,121 @@ func test_crew_situation_assignment_cards() -> void:
 	# Clicking Assign emits legal crew_core intent and immediately marks officer as Assigned — In Progress.
 	var emitted_intents := []
 	cc.intents.connect(func(list: Array) -> void: emitted_intents.append(list))
+	var emitted_deltas := []
+	cc.resource_impact_changed.connect(func(d: Dictionary) -> void: emitted_deltas.append(d))
+
+	# Wave 15 Slice C: Live ShipResourceSummaryBar, UnresolvedRisk, Hold button, explicit Gain/Cost & personal scope.
+	var summary_bar := cc.decision_cards.find_child("ShipResourceSummaryBar", true, false) as PanelContainer
+	var summary_morale := cc.decision_cards.find_child("SummaryMoraleLabel", true, false) as Label
+	var summary_morale_bar := cc.decision_cards.find_child("ShipMoraleBar", true, false) as ProgressBar
+	var summary_biodome := cc.decision_cards.find_child("SummaryBiodomeLabel", true, false) as Label
+	var summary_power := cc.decision_cards.find_child("SummaryPowerLabel", true, false) as Label
+	var summary_trust := cc.decision_cards.find_child("SummaryTrustLabel", true, false) as Label
+	var summary_compute := cc.decision_cards.find_child("SummaryComputeLabel", true, false) as Label
+	var summary_officers := cc.decision_cards.find_child("SummaryOfficersLabel", true, false) as Label
+	check("ShipResourceSummaryBar renders live ship-wide Morale, Biodome, Power, Trust, Compute, and Assigned baselines",
+		summary_bar != null
+		and summary_morale != null and summary_morale.text.contains("Ship-Wide Crew Morale: 58%")
+		and summary_morale_bar != null and is_equal_approx(summary_morale_bar.value, 58.0)
+		and summary_biodome != null and summary_biodome.text.contains("Biodome: 81%")
+		and summary_power != null and summary_power.text.contains("Reactor Power: 88%")
+		and summary_trust != null and summary_trust.text.contains("Town Trust: 60%")
+		and summary_compute != null and summary_compute.text.contains("Free Compute: 2")
+		and summary_officers != null and summary_officers.text.contains("0 / 5"))
+
+	var all_cands_quantified := true
+	for sit_d: Dictionary in cc.decision_cards.get_situations():
+		var s_id := str(sit_d.get("id", ""))
+		var risk_l := cc.decision_cards.find_child("UnresolvedRisk_" + s_id, true, false) as Label
+		var hold_b := cc.decision_cards.find_child("Hold_" + s_id, true, false) as Button
+		if risk_l == null or not risk_l.text.contains("If unassigned:") or hold_b == null:
+			all_cands_quantified = false
+		for c_raw in sit_d.get("candidates", []):
+			var c_id := str((c_raw as Dictionary).get("id", ""))
+			var g_l := cc.decision_cards.find_child("Gain_%s_%s" % [s_id, c_id], true, false) as Label
+			var c_l := cc.decision_cards.find_child("Cost_%s_%s" % [s_id, c_id], true, false) as Label
+			var m_l := cc.decision_cards.find_child("MoraleLabel_%s_%s" % [s_id, c_id], true, false) as Label
+			var f_l := cc.decision_cards.find_child("FatigueLabel_%s_%s" % [s_id, c_id], true, false) as Label
+			if g_l == null or not g_l.text.begins_with("▲ ") or c_l == null or not c_l.text.begins_with("▼ ") or m_l == null or not m_l.text.contains("Personal Morale") or f_l == null or not f_l.text.contains("Personal Fatigue"):
+				all_cands_quantified = false
+	var has_abbreviated_mor_fat := _collect_visible_text(cc.decision_cards).any(func(t: String) -> bool:
+		return t == "Mor" or t == "Fat" or t.contains(" Mor ") or t.contains(" Fat ") or t.begins_with("Mor ") or t.begins_with("Fat "))
+	check("Every situation exposes UnresolvedRisk + Hold button and every candidate shows ▲ Gain, ▼ Cost, and full Personal Morale/Fatigue (zero Mor/Fat abbreviations)",
+		all_cands_quantified and not has_abbreviated_mor_fat)
+
 	assign_btn.pressed.emit()
 	await process_frame
 
 	var status_lbl := cc.decision_cards.status_labels.get(sid) as Label
+	var summary_morale_after := cc.decision_cards.find_child("SummaryMoraleLabel", true, false) as Label
+	var summary_biodome_after := cc.decision_cards.find_child("SummaryBiodomeLabel", true, false) as Label
+	var summary_officers_after := cc.decision_cards.find_child("SummaryOfficersLabel", true, false) as Label
+	var proj_fat_lbl := cc.decision_cards.find_child("FatigueLabel_%s_%s" % [sid, first_cand_id], true, false) as Label
 	check("Clicking Assign emits legal crew_core offer/ask intent and updates card to Assigned — In Progress",
 		emitted_intents.size() == 1
 		and (emitted_intents[0] as Array).size() >= 1
 		and status_lbl != null
 		and status_lbl.text.contains("Assigned — In Progress"))
+	check("Assigning an officer updates ShipResourceSummaryBar deltas, officer projected fatigue, and emits resource_impact_changed",
+		emitted_deltas.size() == 1
+		and is_equal_approx(float((emitted_deltas[0] as Dictionary).get("biodome_pct", 0.0)), 6.0)
+		and is_equal_approx(float((emitted_deltas[0] as Dictionary).get("ship_morale_pct", 0.0)), 4.0)
+		and summary_morale_after != null and summary_morale_after.text.contains("62% (+4%)")
+		and summary_biodome_after != null and summary_biodome_after.text.contains("87% (+6%)")
+		and summary_officers_after != null and summary_officers_after.text.contains("1 / 5")
+		and proj_fat_lbl != null and proj_fat_lbl.text.contains("→"))
+
+	# 1-situation-per-officer exclusivity: medic also appears on founder_homesickness (sit[2]); reassigning pulls her off hydroponic_drift!
+	var third_sit: Dictionary = cc.decision_cards.get_situations()[2]
+	var sid3 := str(third_sit.id)
+	var reassign_btn := cc.decision_cards.assign_buttons.get("%s:%s" % [sid3, first_cand_id]) as Button
+	var busy_notice := cc.decision_cards.find_child("BusyNotice_%s_%s" % [sid3, first_cand_id], true, false) as Label
+	check("Assigned officer shows Reassign warning notice and 'Reassign <First>' button on other situations",
+		reassign_btn != null and reassign_btn.text.begins_with("Reassign ")
+		and busy_notice != null and busy_notice.text.contains("reassigning pulls"))
+
+	reassign_btn.pressed.emit()
+	await process_frame
+	var old_status := cc.decision_cards.status_labels.get(sid) as Label
+	var new_status := cc.decision_cards.status_labels.get(sid3) as Label
+	var summary_biodome_reassigned := cc.decision_cards.find_child("SummaryBiodomeLabel", true, false) as Label
+	var summary_morale_reassigned := cc.decision_cards.find_child("SummaryMoraleLabel", true, false) as Label
+	var summary_officers_reassigned := cc.decision_cards.find_child("SummaryOfficersLabel", true, false) as Label
+	check("Reassigning the same officer to a second situation frees the previous situation and updates net resource deltas",
+		old_status != null and old_status.text == "Awaiting Assignment"
+		and new_status != null and new_status.text.contains("Assigned — In Progress")
+		and summary_biodome_reassigned != null and summary_biodome_reassigned.text.contains("84% (+3%)")
+		and summary_morale_reassigned != null and summary_morale_reassigned.text.contains("63% (+5%)")
+		and summary_officers_reassigned != null and summary_officers_reassigned.text.contains("1 / 5")
+		and cc.decision_cards.assignments.size() == 1
+		and not cc.decision_cards.assignments.has(sid))
+
+	# Clicking Hold (Save Power) on the active situation reclaims the officer and refunds deltas to baseline.
+	var hold_btn3 := cc.decision_cards.find_child("Hold_" + sid3, true, false) as Button
+	check("Hold (Save Power) button exists on active situation", hold_btn3 != null)
+	if hold_btn3 != null:
+		hold_btn3.pressed.emit()
+		await process_frame
+	var held_status3 := cc.decision_cards.status_labels.get(sid3) as Label
+	var summary_officers_held := cc.decision_cards.find_child("SummaryOfficersLabel", true, false) as Label
+	var summary_biodome_held := cc.decision_cards.find_child("SummaryBiodomeLabel", true, false) as Label
+	check("Clicking Hold (Save Power) reclaims officer, marks situation Held, and restores resource baselines",
+		held_status3 != null and held_status3.text.contains("Held")
+		and cc.decision_cards.assignments.is_empty()
+		and summary_officers_held != null and summary_officers_held.text.contains("0 / 5")
+		and summary_biodome_held != null and summary_biodome_held.text == "🌱 Biodome: 81%")
+
+	# Custom set_ship_baselines hydrates cleanly through CrewConsole.
+	cc.set_ship_baselines({"biodome": 72.0, "power": 64.0, "trust": 77.0, "free_compute": 4})
+	var custom_bio := cc.decision_cards.find_child("SummaryBiodomeLabel", true, false) as Label
+	var custom_pow := cc.decision_cards.find_child("SummaryPowerLabel", true, false) as Label
+	var custom_tr := cc.decision_cards.find_child("SummaryTrustLabel", true, false) as Label
+	var custom_comp := cc.decision_cards.find_child("SummaryComputeLabel", true, false) as Label
+	check("CrewConsole.set_ship_baselines updates ShipResourceSummaryBar live",
+		custom_bio != null and custom_bio.text.contains("72%")
+		and custom_pow != null and custom_pow.text.contains("64%")
+		and custom_tr != null and custom_tr.text.contains("77%")
+		and custom_comp != null and custom_comp.text.contains("4"))
 
 	# Mixed crew with active concerns surfaces urgent Crew Priority situation at the top.
 	cc.show_crew(mixed_crew)
