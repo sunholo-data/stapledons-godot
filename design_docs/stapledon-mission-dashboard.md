@@ -1,23 +1,22 @@
 # Mission dashboard — Stapledon
-Updated 2026-12-10, iteration 162. **PR #532 now carries main through Wave-13, and the crew's work section moved from protocol 2.21 to 2.22 (R2-2c C3-R, merge `1f05e5fe` + `4228fafa`, judge MiniMax M3 95 PASS).** Wave-10 took 2.21 for `civic`, so a 2.22 session now gets civic and the crew's work, and a 2.21 session behaves as it does on main. The fast tier is green on `4228fafa`.
+Updated 2026-12-11, iteration 163. **Main's nightly on `ea98e78c` went red on 16 targets, 6 of them new from attended Waves 10–13. The loop fixed `sim` (row 7bu, PR #540, merged `ef8be1b2`, judge Sonnet 96 PASS) and filed the other five as rows 7bv and 7bw (D-187).** Wave-13 had moved the escape start to 3.995 ly and left one test expecting 4.55; the full sim suite reads 921/921 with the fix.
 
 Your calls, first:
-- **PR #532**: one dev-build look covers Stay a while, the work readouts, GR heat and the port correction (merge rule 4). It now includes Wave-10 to Wave-13, so an earlier build of #532 is out of date.
-- **D-186**: Wave-9's crew decision cards act on one press of Assign; `no-twitch-test` (NT3, D-56) is red for it (row 7bt). A: the loop adds a confirm (recommended). B: the Wave-9 owner fixes it (default). C: relax NT3.
-- **D-185**: OQ1 decay from each system's last pass (A, recommended) or from the voyage's first day (B, default, built); OQ2 send the course penalty now (C, built) or hold it (D).
-- **D-183, D-184** (nightly reds in attended files), **D-181, D-182** (rows 7bn, 7bo) and **D-180** (a one-line confirm): unchanged.
+- **D-187 (new)**: (1) Wave-10 renamed the image model to `gemini-nano-banana-3` at the old price; four AI tests still expect `gemini-2.5-flash-image`, and nobody has checked the new id. A: confirm it, and the loop updates the tests. B: the loop reverts to the old id until it is checked (recommended). (2) New Game now opens the escape prologue, and `loading-jump-test` and the playthrough audits still expect the old start. C: the loop updates them (recommended). D: the Wave owners do both (default).
+- **PR #532**: one dev-build look covers Stay a while, the work readouts, GR heat and the port correction (merge rule 4); it includes Waves 10–13.
+- **D-186** (crew cards on one press), **D-185** (R2-2b OQ1/OQ2), **D-183, D-184**, **D-181, D-182** and **D-180**: unchanged.
 
-**What changed since iteration 161:**
-- PR #532: `1f05e5fe` merges main `3b6c5288` (Wave-10/11/12) and resolves 6 conflicted files. `workMinor() = civicMinor() + 1`, so hello caps at 22, and the bridge has `WORK_MINOR = SESSION_MINOR = 22` and `CIVIC_MINOR = 21`. `stay_at_stop` is re-recorded with 22 hellos, and no other golden moved. `4228fafa` merges Wave-13 (`ea98e78c`) with no conflicts.
-- The test `correctionHiddenBelow21` is now `correctionHiddenBelow22`. A no-crew 2.22 session's arrival reply now carries `civic`, so its byte pin was refreshed. The structured checks for no correction are unchanged.
+**What changed since iteration 162:**
+- PR #540 (`a325621e`, merge `ef8be1b2`): `sim/protocol_test.ail` expects `"emergence_ly":3.995` (2 lines). Gates: `protocol_test` 41/41, the full sim package 921/921, `check --package sim`, fast tier, and three mutations killed by the judge.
+- Rows 7bv (AI model rename, W10-1 `093a73a0`) and 7bw (New Game → escape prologue: `loading-jump` 83/1 on 2 of 2 runs, plus 8 new playthrough and display-audit findings inside already-red targets).
 
-R1: clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on your dev-build OK; #511 `4d87f9c5`, 0 comments); clause 5 ongoing.
-Next: C3b. The bridge resubmits a `correction_headroom` retry at `dtau = 0` and records it once (`make sim-bridge`), plus the `course_correction` replay at 2.22. The iteration-161 judge's survivors G, I, J and N become tests.
-Current: main `ea98e78c` (Wave-13 #539); PR #532 draft at `4228fafa` + record. #511 at `4d87f9c5`, unchanged.
-Nightly: #392 open; 10 red on `0de28f09`. `rig/full` on `ea98e78c` started 21:30Z this evening (the first run with Wave-10 to Wave-13).
+R1: clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on your dev-build OK); clause 5 ongoing.
+Next: C3b on #532 (merge main `ef8be1b2` into it first): the bridge resubmits a `correction_headroom` retry at `dtau = 0`, plus the `course_correction` replay at 2.22.
+Current: main `ef8be1b2` (#540 on Wave-13 #539); PR #532 draft at `4228fafa` + record. #511 at `4d87f9c5`, unchanged.
+Nightly: #392 open; 16 red on `ea98e78c`; tonight's run should drop `sim` (15 left, each with a row and an ask).
 Bookkeeping thread: **#523** (week of 2026-12-07).
 Latest release: none since `v0.3.2-m2-journey`; newest dev tag `v0.4.0-dev.37-living-bridge`. Pins: AILANG v1.0.0-rc.5, Godot 4.7.2, relativity 0.14.1, crew_core 0.6.1, social_dynamics 0.4.1, audio 0.6.0 (`tools/audio` only).
-Lanes this fire: codex is over its daily ration. Executor was Sonnet 5.5 (claude CLI recipe, 33.6k output tok); judge was MiniMax M3 (pi/OpenRouter, rerouted because generator ≠ judge, $0.57). Metered $0.57 of $5.
+Lanes this fire: as configured. Executor codex `gpt-6.2-sol` (62.9k tok); judge Sonnet (Agent tool, 40.9k tok). Metered $0 of $5.
 Cadence: armed six-hour driver. A ruling, a directive, a changed nightly result on #392 or an unread mission-inbox message wakes the next fire.
-Canonical checkout untouched by the loop (`main`, clean). Side clones: `../stapledons-godot-iter158` (build and record, at the pushed branch), `../stapledons-godot-iter160-c1`, `../stapledons-godot-iter160-judge` (judge, detached at `4228fafa`).
-Full history: stapledon-mission-log.md, entry 162.
+Canonical checkout untouched by the loop (`main`, clean). Side clones: `../stapledons-godot-iter158` (record, at the pushed branch), `../stapledons-godot-iter163` (fix, merged), `../stapledons-godot-iter163-judge`, `../stapledons-godot-iter160-c1`, `../stapledons-godot-iter160-judge`.
+Full history: stapledon-mission-log.md, entry 163.

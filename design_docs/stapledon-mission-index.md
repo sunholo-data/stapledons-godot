@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 163 | 2026-12-11 | Nightly red on `ea98e78c` (16 targets, 6 new from Waves 10–13): `sim` fixed forward (row 7bu, PR #540, merge `ef8be1b2`, judge Sonnet 96 PASS); the... |
 | 162 | 2026-12-10 | R2-2c C3-R BUILT (PR #532, merge `1f05e5fe` + `4228fafa`): main through Wave-13 merged into #532 and the crew's work section moved from protocol 2.... |
 | 161 | 2026-12-10 | R2-2c C3a BUILT (PR #532, `1ef2922d`): the iteration-160 judge's three surviving correction mutations now each fail a named test; C3b held because ... |
 | 160 | 2026-12-10 | R2-2c C1+C2 BUILT (PR #532): a badly plotted course costs correction days at the next port, quoted at commit and paid at rest in bounded hold-stopp... |

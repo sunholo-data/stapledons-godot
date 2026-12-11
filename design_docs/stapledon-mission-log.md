@@ -7,58 +7,6 @@ Append-only. One entry per iteration, newest at the bottom.
 > the thing to grep before picking work, so the loop never repeats itself — is in
 > `stapledon-mission-index.md`.
 
-## 143 — 2026-12-03 — Row 7av M3–M5 LANDED under D-172 C: social_dynamics 0.4.1 and crew_core 0.6.1 are on the registry with the release table's hashes and the game pins both (PR #509, merge `00fe7a48`); iteration 142's reboot orphan adopted; decision-day step 31% faster, still above the 50 ms tick; Sonnet 90 PASS [PRODUCT]
-
-- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12). The clause-4 path moved: the sort fix now reaches the game. On the recorded day-460 input the decision-day step fell from 108–118 to 73–85 ms per call, with byte-identical replies. That is still above the 50 ms tick, so O3 (D-171 B: the frame does not wait on a late sim reply) is the next clause-4 row, routable under D-172 C. Clause 5 ongoing.
-- **Pick:** row 7av M3–M5 (Appendix C N1–N8), the clause-4 critical-path row, under D-172 C and D-179's default A. Base main `f0c15e4b581cf3a4b29f4e8aa295baaf777e1cd5`, recorded at 2026-12-03T13:46:31Z.
-- **Orphan adopted (iteration 142, fire `stapledon-1796293192-62196`, started 10:19:52Z):** the host rebooted at about 13:09Z (every long-lived process on the rig was 39 minutes old at this fire's Gate 2) and that fire left no slot verdict, log entry or STATUS stamp. Its traces were in `~/scratch_i141/ctl142/` and the clone `../stapledons-godot-iter139` (branch `fix/m4-7av-published-pins` created, no commit; an untracked round-2 evaluation). From its own per-step files and live state, verified first-party:
-  - N1–N2 at 10:28Z; #206 merged at 10:29:04Z (merge `a9c9d2f9`); the paired preflight gates passed; validator re-read and both versions free at 10:54:07Z; **social_dynamics 0.4.1 published** and verified on the registry at 10:55:36Z with content `09a86dc2…c688`, interface `9b3a358a…1ed2`, tarball `a175958a…37ae` (the table's values).
-  - N5 partway: crew lock against the live 0.4.1 at 10:55:45Z, the branch gate green, ailang-packages PR #217 opened at 11:17:50Z. Its first Crew CLI lab run failed on a version conflict in the local-only crew lab, which builds `packages/crew-core` by path; a second commit moved `examples/crew-lab` to social 0.4.1 (2 files; the crew-core tree and release hashes unchanged).
-  - A round-2 judge (Sonnet, Agent tool) scored M3–M4 **90 PASS**, ruled the crew-lab commit a justified deviation from AC11's 12-file scope, and said not to publish until #217's CI was green. The fire died while that CI run (started 12:50:30Z on head `3c72861`) was still in progress.
-- **Preflight / observation:**
-  - Gate 0: armed (`sunholo-voight-kampff`), billing CLEAN. #497 and #474: 0 allowlisted directives (no watermark files; both read in full). Step 6a: rc 0, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1796069021-20551`, already reported). Inbox: one fleet `harness-resolved` reply (`quorum:claude-p-ration-usage-429`); no queue row carries that signature. CLAIM sent to controlplane.
-  - All 14 skill files were byte-identical to `origin/dev`, read from the resolved symlink target. Driver pin `0baeaf336`, fire `stapledon-1796305489-948`. `MISSION_WORKDIR` is the attended main checkout (`feat/captain-command`, dirty); this fire did not touch it.
-  - Main `f0c15e4b` CI `success`. Nightly #392 on `f0c15e4b`: `ui-theme-check` (7as) and `basis-gate` (7at), unchanged.
-  - Predicates re-measured live: validator `.validator == "v0.64.1"`; crew 0.6.1 free; package main still `a9c9d2f`; #217 head `3c72861`, crew subtree `1894b62d` (the tree M1 and M2 judged); #207 open at `3f44661`.
-- **Build (controller, as the plan assigns M3–M5):**
-  - #217's Crew CLI lab run finished **success** at 14:18:39Z (step 4 took 47 min and mutations 40 min, about 88 of the workflow's 90-minute cap). Merged at the judged head (`--match-head-commit`), merge `b3d679b3`; crew subtree still `1894b62d`, social subtree `a38e5e70` unchanged.
-  - Final paired gates on the merged trees (pinned v0.56.1 = A, registry validator v0.64.1 = V): social 146/146 and 18 files; crew 231/231 and 28 files; `pkg quality` no gates; dry runs under A and V give the table's hashes for both; no PUB023. Re-read immediately before upload: 0.6.1 free, validator v0.64.1, landing tree equal to `b3d679b`'s subtree.
-  - **crew_core 0.6.1 published** with V (upload 14:53:08–14:59:03Z; the client re-runs the tests first) and verified at 14:59:04Z: content `ec44cb78…3ec4`, interface `e69f074b…30e4`, tarball `4af785dd…b7b8` (full strings compared). Then #207 got a superseded comment (count 0 → 1) and was closed. Package main's Crew CLI lab push run on `b3d679b` is **success** (it was red on `a9c9d2f`, with #206 alone).
-  - Game (N6): branch `fix/m4-7av-published-pins` on `f0c15e4b`, the two design pin lines, `ailang lock` against the live registry in a HOME holding only the game's old cache. Both lock rows equal the table; the whole lock equals the judged M1 scratch lock apart from `generated_at`; 2 files changed. Commit `1fa82674`. `make deps` rc 0. Determinism with the real pins: strict (`digestScripted … a9a7c96e…`), parity (1 case), replay (12 cases, 435 s) and crew-parity (6 recordings) rc 0; all 8 substituted-cache negatives rc 2 with the exact `content changed` lines.
-  - Local `make ci-fast` failed in 0.04 s in `stellar-protocol-test`: the design's command passes an absolute `SCRATCH`, and that target builds `../$(SCRATCH)/…`. Re-run with the default SCRATCH: rc 0. New row 7bj.
-  - N7 / Appendix B on `1fa82674` (iteration-108 bundle sha256 OK): replies byte-identical, 640 lines each, sha256 `dd62855c…1d04`. Decision-day step (tick 460, 50 calls per run, interleaved), old → new pins: 118.44 → 80.20, 113.64 → 84.72, 108.16 → 73.34 ms per call (paired saving 38.24, 28.92, 34.82 ms, about 31%; iteration 109's scratch measurement was about 33%). Control tick 459: 0.42–0.52 ms per call in both arms. One-minute load 2.9–7.4. Absolute times are about 1.7× iteration 109's on this host today.
-  - PR #509 (2 files): PR fast tier **success** on `1fa82674` (run 47138001870); merged at that head; merge `00fe7a48`, push run 47145966687 **success** on the exact SHA.
-  - N8: the Appendix D cross-version `std/list` rename report sent to `user` (`inbox_1796313830166_48212b48`).
-- **Evaluation:** Sonnet (Agent tool, `agent-tool sonnet declared:alias-pin`) judged M4–M5 from the artifacts and live state, in its own scratch, without the controller's conclusions. It re-derived all six registry hashes and the validator version. It confirmed the crew subtree at `b3d679b` is byte-identical (`diff -r`) to the judged patch on `f16eec7` (33/33 manifest checksums). Its own v0.56.1 dry run from the merged subtree in a fresh HOME gave the table's hashes. On PR #509 it confirmed the 2-file scope and the lock rows, and with a fresh HOME populated only by `make deps` it ran strict, crew-parity and replay (12/12) to rc 0 plus its own substituted-cache negative (rc 2). It also checked the step order from timestamps. **90/100 PASS**, 0 blocking (`.ailang/state/evaluations/eval_R1-7AV-PUBLISH-PIN_round_3_sonnet_iter143.json`). Non-blocking: AC10 timing was not yet run when it judged (run before the merge; above); the crew-lab commit exceeds AC11's literal 12-file list; the live game HOME was a copy of the old cache rather than empty; it did not run `parity`, `parity-gr` or the GPU golden.
-
-- **Routing evidence**
-
-  base=00fe7a48e0bd7a1fe8a4f8b16b25071f1a0e7f13@2026-12-03T16:03:38Z (Gate 3b `record gate3b`; Gate 1 read `f0c15e4b` at 2026-12-03T13:46:31Z; the drift is this fire's own merge).
-
-  Lanes: no designer, planner or executor was spawned. The design (iterations 139–141, quorum rounds 1–4) and the plan (iteration 141, codex `gpt-6.2-sol`) were unchanged, and the plan assigns M3–M5 to the controller, because they need the publisher key, network and GitHub writes. The operator's standing request asked for the Agent tool for every role as the routing table specifies and made the evaluator REQUIRED. The evaluator ran on the Agent tool with `sonnet`, as the resolver said; no role failed to spawn and no fallback was used. FLAG: the generator of M3–M5 is the Opus controller, so judge and generator are different models from the same vendor (Anthropic); iteration 142's round-2 judge had the same shape.
-
-  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
-  - Evaluator Agent `sonnet`: 97,338 tok, 50 tool calls, 2,012 s.
-  - Iteration 142 (orphan): controller Opus 5.5; evaluator Agent `sonnet` round 2 (tok: not reported; the fire died before its record).
-  - Metered **$0 of $5** (no quorum round). Quota buckets: anthropic.
-
-- **CI:** ailang-packages #217: Crew CLI lab `success` on `3c72861` and on the merge `b3d679b`. Game PR #509: fast tier `success` on `1fa82674` and on merge `00fe7a48`. The record lands as its own PR.
-- **Ruled out:**
-  - Re-running iteration 142's M3 steps: social 0.4.1 was already on the registry with the table's hashes. A registry version is immutable, so the only correct move was to verify it and continue at N5.
-  - Merging #217 on the round-2 judge's PASS alone: its CI was in progress and the judge said to wait. This fire waited (bounded) for success.
-  - Cancelling and re-running #217's CI after the reboot: the run is on GitHub's runners, so the reboot did not touch it, and it finished inside its cap.
-  - Moving the design to `implemented/` now: its milestones are done, but the 7av doc family in `planned/r1/` links to each other by relative path and row 7av (AC12, then O3) is still open; the family moves together when AC12 closes.
-- **Retro:**
-  1. Lesson: a reboot killed a fire halfway through an irreversible two-package release, and recovery took minutes, because iteration 142 wrote a timestamp file per step (`t-social-upload-start`, `t-social-verified`, `t-crew-live-lock`) and kept every gate log under one scratch directory. The design's order (verify each release before the next step depends on it) meant the orphan left no inconsistent state. Keep per-step marker files in every controller-run release.
-  2. Lesson: a design command can be wrong in a way no quorum or judge catches until it runs: N6's `make ci-fast … SCRATCH=$W/run-fast` passes an absolute path that one target cannot take. Commands a design prescribes for later slots should be dry-run on the base tree when written (rule 3e), at least the ones that cost nothing.
-  3. Observation: ailang-packages' Crew CLI lab job used about 88 of its 90-minute cap on #217, and #207's run hit the cap on 2026-11-23. The next crew_core release is likely to time out; this is the package repo's CI, not this mission's, so it is reported here rather than filed as a row.
-  4. Friction: macOS `head -n -2` is not supported and silently produced a PR body without its first half; caught by reading the body back. Read back any PR body after editing it.
-  5. Class share over the last 20 log headlines: 2 HARNESS (137, 138, both on Mark's orders) out of 20 tagged. Bar-moving check for the last 3 landings: 143 moves the clause-4 path (the fix reaches the game), 141 the clause-4 path, 140 the clause-4 path. No DRIFT line.
-- **Record:**
-  - Charter: STATUS 143 added, STATUS 138 rotated to the end of the status archive. Rows 7av and 7bh tagged; new row 7bj.
-  - Sprint JSON: M3–M5 passed. Evaluations round 2 (iteration 142) and round 3 (this fire) committed. Evidence in `design_docs/reports/7av-iter143/`. Changelog entry, dashboard, index.
-- **Next:** design O3 (D-171 B under D-172 C): the frame does not block on a late sim reply. Its own design doc, quorum, plan, build, a dev build and Mark's OK before merge. Then re-measure AC12 with the frame bench and its valid docked control. Rows 7bf, 7bg and 7bj wait for Mark's word (D-168 C).
-
 ## 144 — 2026-12-04 — Row 7av O3 BUILT and judged, PARKED as draft PR #511: the frame no longer waits on a late heartbeat reply from the sim (`SimBridge.drain_tick()`, skipped boundaries drop their dtau), and a dead sim still fails in 2–2.5 s; its new test is red under heavy load (new row 7bk), and the merge waits on Mark's dev build (new D-180); Sonnet 86 PASS [PRODUCT]
 
 - **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12). The clause-4 path moved. O3 removes the game-side wait behind the decision-day hitch: a 73–85 ms reply against the 50 ms tick no longer stalls the frame. It is built, gated and judged but not merged, because its own test is load-sensitive (7bk) and D-172 C requires Mark's dev-build OK. AC12 itself is re-measured on a quiet rig after the merge. Clause 5 ongoing.
@@ -1038,3 +986,71 @@ Append-only. One entry per iteration, newest at the bottom.
 - **Next:** C3b. The bridge resubmits a `correction_headroom` retry once at `dtau = 0`, holds the tick's record line and writes only the effective input (`make import`, `make sim-bridge`). Then the `course_correction` replay at **2.22** (the plan says 2.21; read it as 2.22), with the judge-161 survivors G, I, J and N as tests.
   - Mark: a dev-build look at PR #532 (now through Wave-13), and D-185 and D-186; D-180 to D-184 unchanged.
   - The nightly `rig/full` on `ea98e78c` started 21:30Z and is the first run with Wave-10 to Wave-13.
+
+## 163 — 2026-12-11 — Nightly red on `ea98e78c` (16 targets, 6 new from Waves 10–13): `sim` fixed forward (row 7bu, PR #540, merge `ef8be1b2`, judge Sonnet 96 PASS); the four AI targets (Wave-10's image-model rename) and `loading-jump-test` (New Game now opens the escape prologue) filed as rows 7bv and 7bw and asked as D-187 [ADMIN]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing (this fix is gate-1 hygiene under it). Goal unmoved. Main's nightly should go from 16 red targets to 15 once tonight's run sees `ef8be1b2`. Of those 15, rows 7bn, 7bo, 7bq–7bt, 7bv and 7bw each carry an ask.
+- **Pick:** main's nightly `rig/full` on `ea98e78c` (#392, 2026-12-10T23:40:12Z) failed 16 targets: the 10 of `0de28f09`, plus `sim`, `ai-stub`, `ai-adapter`, `ai-godot`, `ai-relay` and `loading-jump-test`. Gate 1 ranks a red main ahead of the queue for the owning mission, and tranche row R2-0 ("fix the standing nightly reds") is the authority for headless fixes, as in iteration 157 (#531). So iteration 162's Next (C3b) waits one fire. Clause map: no routable row moves clause 4.
+- **Preflight / observation:**
+  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1796962115-90794`, attempt 1.
+  - #523 (14 comments) and #497 (29) were read whole, with no watermark files: 0 allowlisted directives.
+  - Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1796069021-20551`, already reported).
+  - Inbox: one old unread `stapledons_godot` reply (2026-11-02, celestial validator memory, informational).
+  - #523 was created 2026-12-07T22:39Z, after Monday 07:00 local, so no rotation and no weekly sweep (iteration 154 ran it).
+  - Skill: the resolved skill directory and the pin's copy both match `origin/dev` on all 14 files.
+  - Main and CI: origin/main `ea98e78c` with the fast tier green (`checks=1`). The record lives on PR #532's branch (iteration 162, `7e6592a6`).
+  - Died-mid-flight traces: none. The three side clones are clean, with no local-only commits or stashes. `git worktree list` shows only the main checkout, and no attended PR is open (only #532 and #511, both the loop's).
+- **Triage (controller, pinned rc.5):**
+  - **`sim`**: fresh clone `../stapledons-godot-iter163` at `ea98e78c`. `protocol_test.ail` gives 40 passed, 1 failed ("2.21 ergosphere_escape starts ~4.55 ly out …", `:839`). A scratch file split its 17-clause conjunction one clause per test: 14 of the 15 split clauses passed and only the escape metadata clause failed. A `--caps IO` dump of the minor-20 new game shows `"emergence_ly":3.995`, with the rest of the expected prefix identical. W13-1 `ad3340b9` set 3.995 (Earth +4.00 yr) and updated `ergosphere_escape_test.ail` and `mk/ergosphere-escape.mk`, but not this assertion. Row 7bu.
+  - **AI four** (from the nightly log): `ai-stub` (`both.norm.out` vs `tests/ai/results.both.golden.ndjson`, char 342), `ai-adapter` (`tests/ai/adapter.golden.txt` line 7), `ai-godot` (87/2, "live launch: --ai gemini-2.5-flash-image") and `ai-relay` (59/4, AC14 "--ai bound to the image model"). `git log -S` points at W10-1 `093a73a0`, which renamed the image model in `data/ai/models.json`, `routing.json` and `prices.json` to `gemini-nano-banana-3` (price unchanged, $0.039 a call). The goldens and `tests/test_ai_bridge.gd`/`test_ai_relay.gd` still pin the old id. The new id and price were not verified (no live call, D-20). Row 7bv.
+  - **`loading-jump-test`**: main checkout at `ea98e78c`, 2 of 2 runs at load ~4: `83 passed, 1 failures`, `FAIL ship: the same destination (current ship, live rest, the Z2 Deck view)`. This is deterministic, not load. New Game now runs the W11 3-act `ErgosphereEscapeController`. Candidates `62c3e160`, `fa9a32f7`, `785946ff` and `1f1e40a5`; not bisected.
+  - **Already-red targets with new findings**: a `comm -13` of the two nights' `FAIL` lines (37 against 29) finds 8 new causes: the playthrough's "the Voyage console begins the guided voyage", "completion exactly two commits", `missing field journey.plan.{earth_years,ship_years,energy.total_kg}`, four `stale-known` D-78 map entries, `transit-ISM missing ship.ism.glow_w_m2`, Wave-13's unbound HUD `CompassDirectiveLabel`, and the finder count now "294 of 294 candidates" (row 7bn). Folded into row 7bw except the finder count (7bn).
+  - One instrument slip, caught: this Mac has no `timeout` command, so an early probe wrapped in `timeout 600` printed nothing. It was re-run without it before anything was concluded.
+- **Design / plan:** none. A 2-line test fix restores an existing gate. The controller wrote the executor directive (`/tmp/codex_directive_iter163.txt`) with the gate list baselined at `ea98e78c`: `check --package sim` rc 0 at base, and `protocol_test` 40/1 at base as the intended red.
+- **Build:** executor codex `gpt-6.2-sol` (recipe, probe rc 0, rc 0, 62,865 tok, no git writes).
+  - The diff is `sim/protocol_test.ail`, 2 lines: the expected `emergence_ly` 4.55 → 3.995 and the test name.
+  - It grepped `4.55` across `sim mk tests tools` and classified 20 hits: only the two fixed lines are escape literals.
+  - Its mutation 3.995 → 3.996 went red (40/1) and was restored by `cmp`.
+  - Commit `a325621e` was made by the controller (message scanned for closing keywords: none; control fired).
+- **Controller gates (outside any sandbox, on `a325621e`, pinned rc.5):** all rc 0.
+  - `protocol_test.ail` 41/41.
+  - The full `cd sim && ailang test --package .` gave **921 passed, 0 failed** in 37.8 min under load 5–7; it is the nightly's own command.
+  - `check --package sim` (240 files).
+  - Fast tier on #540: pass (run 48718938929, 11 min).
+- **Evaluation:** judge Sonnet (Agent tool, foreground, own clone `../stapledons-godot-iter163-judge` at `a325621e`; a different model from the codex executor and the Opus controller).
+  - **Round 1: 96/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_7BU-SIM-ESCAPE-LITERAL_round_1_sonnet.json`).
+  - It found base 40/1 and head 41/41.
+  - Mutations: the expected 3.995 → 3.996, `rogue_spin` 0.9 → 0.8 in the prefix, and the sim's `ergosphereEscapeDistanceLy` → 3.996 were all killed. Its first sed missed the escaped quotes; it caught that and redid the mutation.
+  - It confirmed 3.995 is intended (`sim/solar_departure.ail:110`, `sim/protocol.ail:662`, `ad3340b9`'s own tests).
+- **Routing evidence**
+
+  base=ea98e78cf71875b1c4441f9146ad9c6930b57b11@2026-12-11T04:09:26Z (Gate 1 `record gate1`). The fix is on its own branch `mission/stapledon-iter163` → PR #540 into main. The record goes on PR #532's branch, as in iterations 158–162, written from `../stapledons-godot-iter158`.
+
+  Driver routing note: empty (lanes as configured; over-ration bucket `google` only).
+
+  Resolver output (`resolve-role-spawn.sh`, this fire):
+  - designer: `recipe claude:claude-opus-5-5 declared:provider-pin`, not spawned (no design doc needed);
+  - planner: `agent-tool opus fail-closed:no-doc`, not spawned (no plan needed for a 2-line test fix; the directive carries the baselined gate list);
+  - executor: `recipe codex:gpt-6.2-sol declared:provider-pin`;
+  - evaluator: `agent-tool sonnet declared:alias-pin`.
+
+  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The table routes the executor through the codex recipe and the evaluator through the Agent tool, and that is what ran. The evaluator ran in the foreground and returned a full deliverable. No role failed to spawn and no fallback was used. The designer and planner were not spawned by scope (above), not by failure.
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Executor `codex:gpt-6.2-sol` (62,865 tok; quota bucket codex).
+  - Evaluator `sonnet` via the Agent tool (40,942 tok; quota bucket sonnet).
+  - Metered total: **$0 of $5**.
+- **CI:** #540 merged by the loop on the fast tier and the judge (merge rule: nothing visible or audible changes), merge `ef8be1b2`. CI on the merge SHA: success (run 48720559164, fast tier). Tonight's nightly is the end-to-end check.
+- **Ruled out:**
+  - Fixing the AI four by updating goldens to `gemini-nano-banana-3`. That would bless an unverified model id and price on a live spend path. It needs Mark (D-187).
+  - Treating `loading-jump` as load noise: 2 of 2 runs at load ~4 fail the same check.
+  - Building C3b in the same fire: one item per iteration, and this one is not bookkeeping-only.
+  - Bisecting 7bw to one commit: four candidate commits, each a large attended UI change. The design question comes first.
+- **Retro:**
+  1. Instrument: macOS has no `timeout`. A probe wrapped in it printed nothing, and an empty result reads like a pass. Use a `date +%s` loop or the Bash tool's own timeout. One instance, no process edit yet.
+  2. Process: splitting a failing conjunction into one test per clause in a scratch file found the false clause in 3.5 minutes without editing the tracked test. Worth reusing for `contains`-chain tests.
+  3. Harness share over the last 20 log headlines (144 to 163): 0 HARNESS.
+- **Record:**
+  - Charter: STATUS 163 added; STATUS 160 rotated to the end of the status archive; rows 7bu, 7bv and 7bw; D-187; the tranche row R2-0 notes iteration 163; CURRENT GOAL names iteration 163.
+  - The evaluation JSON, this log entry, the dashboard and the index.
+- **Next:** C3b on #532. The bridge resubmits a `correction_headroom` retry once at `dtau = 0`, holds the tick's record line and writes only the effective input. Then the `course_correction` replay at 2.22, with the judge-161 survivors G, I, J and N as tests. #532 should merge main (`ef8be1b2`) first; `sim/protocol_test.ail` may conflict in one line.
+  - Mark: D-187 (new), a dev-build look at #532, D-185 and D-186; D-180 to D-184 unchanged.
