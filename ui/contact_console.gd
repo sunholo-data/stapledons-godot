@@ -97,10 +97,24 @@ var star_chart_button := Button.new()
 
 # Guided Single-Step Orbital Contact View (shown when has_active_alien_target == true).
 var guided_card := PanelContainer.new()
+var orbital_visual_plate: OrbitalVisualPlate = OrbitalVisualPlate.new()
+var situation_header_label := Label.new()
+var inspect_body_button := Button.new()
+var step_pill_1 := Label.new()
+var step_pill_2 := Label.new()
+var step_pill_3 := Label.new()
 var guided_step_banner := Label.new()
 var guided_summary_label := Label.new()
 var guided_body_box := VBoxContainer.new()
+var outcome_card := PanelContainer.new()
+var outcome_title_label := Label.new()
+var outcome_banner_label := Label.new()
 var guided_status_label := Label.new()
+var current_contact_stage := "arrival"
+var _has_performed_action := false
+var _last_outcome_summary := ""
+var _last_outcome_detail := ""
+var _last_outcome_variation := "HUDLabel"
 
 # Guided step controls (kept accessible for tests & clean wiring).
 var guided_decode_bar := ProgressBar.new()
@@ -469,9 +483,72 @@ func _build_guided_card(parent: Control) -> void:
 	guided_card.visible = false
 	parent.add_child(guided_card)
 
+	var split := HBoxContainer.new()
+	split.name = "OrbitalVisualAndDeckSplit"
+	split.add_theme_constant_override("separation", 12)
+	guided_card.add_child(split)
+
+	# Left: Illustrated & AI-cached 16:9 Orbital Visual Plate.
+	orbital_visual_plate.name = "OrbitalVisualPlate"
+	orbital_visual_plate.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	orbital_visual_plate.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	split.add_child(orbital_visual_plate)
+
+	# Right: Self-Explanatory 3-Stage Orbital Action Deck.
 	var box := VBoxContainer.new()
+	box.name = "OrbitalActionDeck"
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 5)
-	guided_card.add_child(box)
+	split.add_child(box)
+
+	# Situation Header + [Examine World Up Close] action.
+	var sit_row := HBoxContainer.new()
+	sit_row.name = "SituationHeaderRow"
+	sit_row.add_theme_constant_override("separation", 8)
+	box.add_child(sit_row)
+
+	situation_header_label = _make_label("", "HUDAccent", 12, false)
+	situation_header_label.name = "SituationHeaderLabel"
+	situation_header_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	situation_header_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	sit_row.add_child(situation_header_label)
+
+	inspect_body_button.name = "InspectBodyCloseUpButton"
+	inspect_body_button.text = "🔍 Examine World Up Close"
+	inspect_body_button.tooltip_text = "Open the close-up 3D world inspector to examine continents, clouds, and night-side signals in fine detail."
+	inspect_body_button.theme_type_variation = "HUDButton"
+	inspect_body_button.focus_mode = Control.FOCUS_NONE
+	inspect_body_button.add_theme_font_size_override("font_size", 11)
+	inspect_body_button.pressed.connect(open_body_closeup)
+	sit_row.add_child(inspect_body_button)
+
+	# Numbered 3-stage orbital contact flow ribbon.
+	var flow_row := HBoxContainer.new()
+	flow_row.name = "ThreeStageFlowRibbon"
+	flow_row.add_theme_constant_override("separation", 10)
+	box.add_child(flow_row)
+
+	step_pill_1 = _make_label("1. Scan & Decode", "HUDAccent", 11, false)
+	step_pill_1.name = "FlowStep1Pill"
+	step_pill_1.mouse_filter = Control.MOUSE_FILTER_STOP
+	step_pill_1.tooltip_text = "Stage 1: Survey the biosphere or decode the mathematical Lincos carrier."
+	flow_row.add_child(step_pill_1)
+
+	flow_row.add_child(_make_label("→", "HUDHint", 11, false))
+
+	step_pill_2 = _make_label("2. Protocol & Message", "HUDHint", 11, false)
+	step_pill_2.name = "FlowStep2Pill"
+	step_pill_2.mouse_filter = Control.MOUSE_FILTER_STOP
+	step_pill_2.tooltip_text = "Stage 2: Choose orbital posture (witness, sky primer, or 0.0 kg light-only exchange)."
+	flow_row.add_child(step_pill_2)
+
+	flow_row.add_child(_make_label("→", "HUDHint", 11, false))
+
+	step_pill_3 = _make_label("3. Illustrated Outcome", "HUDHint", 11, false)
+	step_pill_3.name = "FlowStep3Pill"
+	step_pill_3.mouse_filter = Control.MOUSE_FILTER_STOP
+	step_pill_3.tooltip_text = "Stage 3: See the illustrated orbital consequence cached into your Codex."
+	flow_row.add_child(step_pill_3)
 
 	var g_head := HBoxContainer.new()
 	g_head.add_theme_constant_override("separation", 8)
@@ -489,6 +566,24 @@ func _build_guided_card(parent: Control) -> void:
 	guided_body_box.add_theme_constant_override("separation", 5)
 	box.add_child(guided_body_box)
 
+	# Outcome Chronicle Card (Stage 3 visual summary).
+	outcome_card.name = "OutcomeChronicleCard"
+	outcome_card.theme_type_variation = "HUDPanel"
+	box.add_child(outcome_card)
+	var out_box := VBoxContainer.new()
+	out_box.add_theme_constant_override("separation", 2)
+	outcome_card.add_child(out_box)
+
+	outcome_title_label = _make_label("3. Illustrated Outcome · Arrival Orbit", "HUDCaption", 11, false)
+	outcome_title_label.name = "OutcomeChronicleTitle"
+	outcome_title_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	out_box.add_child(outcome_title_label)
+
+	outcome_banner_label = _make_label("Orbital sensors locked · Choose an action above to begin.", "HUDLabel", 11, false)
+	outcome_banner_label.name = "OutcomeBannerLabel"
+	outcome_banner_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	out_box.add_child(outcome_banner_label)
+
 	# Pre-build reusable guided controls parked in a hidden pool (zero orphan nodes on free).
 	_guided_pool.name = "GuidedControlPool"
 	_guided_pool.visible = false
@@ -497,62 +592,63 @@ func _build_guided_card(parent: Control) -> void:
 	guided_decode_bar.name = "GuidedDecodeBar"
 	guided_decode_bar.min_value = 0.0
 	guided_decode_bar.max_value = 100.0
-	guided_decode_bar.custom_minimum_size = Vector2(220, 16)
+	guided_decode_bar.custom_minimum_size = Vector2(180, 16)
 	guided_decode_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_guided_pool.add_child(guided_decode_bar)
 
 	guided_decode_button.name = "GuidedAssignLinguists"
-	guided_decode_button.text = "Assign Linguists to Decode Signal"
+	guided_decode_button.text = "Assign Linguist Decode (+12% Lincos · 0% Risk)"
 	guided_decode_button.theme_type_variation = "HUDSelected"
 	guided_decode_button.focus_mode = Control.FOCUS_NONE
-	guided_decode_button.add_theme_font_size_override("font_size", 13)
+	guided_decode_button.add_theme_font_size_override("font_size", 12)
 	guided_decode_button.pressed.connect(assign_linguist_decode)
 	_guided_pool.add_child(guided_decode_button)
 
 	guided_biosphere_button.name = "GuidedSequenceBiosphere"
-	guided_biosphere_button.text = "Sequence Biochemistry for Commons Gardens"
+	guided_biosphere_button.text = "Run 30-Day Biosphere Scan  [+Blueprint · 0% Risk · 0.0 kg]"
 	guided_biosphere_button.theme_type_variation = "HUDSelected"
 	guided_biosphere_button.focus_mode = Control.FOCUS_NONE
-	guided_biosphere_button.add_theme_font_size_override("font_size", 13)
+	guided_biosphere_button.add_theme_font_size_override("font_size", 12)
 	guided_biosphere_button.pressed.connect(run_biosphere_spectroscopy)
 	_guided_pool.add_child(guided_biosphere_button)
 
 	guided_witness_button.name = "GuidedObserveQuietly"
-	guided_witness_button.text = "Observe Quietly"
+	guided_witness_button.text = "Witness Silently  [0% Perturbation · +4% Archive Clarity]"
 	guided_witness_button.theme_type_variation = "HUDSelected"
 	guided_witness_button.focus_mode = Control.FOCUS_NONE
-	guided_witness_button.add_theme_font_size_override("font_size", 13)
+	guided_witness_button.add_theme_font_size_override("font_size", 12)
 	guided_witness_button.pressed.connect(func() -> void: execute_pretech_action("witness"))
 	_guided_pool.add_child(guided_witness_button)
 
 	guided_reveal_button.name = "GuidedIlluminatePrimer"
-	guided_reveal_button.text = "Illuminate Night Sky with Primer"
+	guided_reveal_button.text = "Illuminate Sky Primer  [High Perturbation · Shapes Civ]"
 	guided_reveal_button.theme_type_variation = "HUDButton"
 	guided_reveal_button.focus_mode = Control.FOCUS_NONE
-	guided_reveal_button.add_theme_font_size_override("font_size", 13)
+	guided_reveal_button.add_theme_font_size_override("font_size", 12)
 	guided_reveal_button.pressed.connect(func() -> void: execute_pretech_action("sky_reveal"))
 	_guided_pool.add_child(guided_reveal_button)
 
 	guided_transmit_button.name = "GuidedTransmitLightLag"
-	guided_transmit_button.text = "Transmit Across Light-Lag"
+	guided_transmit_button.text = "Transmit Lincos Exchange (0.0 kg)"
 	guided_transmit_button.theme_type_variation = "HUDSelected"
 	guided_transmit_button.focus_mode = Control.FOCUS_NONE
-	guided_transmit_button.add_theme_font_size_override("font_size", 13)
+	guided_transmit_button.add_theme_font_size_override("font_size", 12)
 	guided_transmit_button.pressed.connect(send_composed_transmission)
 	_guided_pool.add_child(guided_transmit_button)
 
 	guided_beam_sol_button.name = "GuidedBeamToEarth"
-	guided_beam_sol_button.text = "Beam Discovery Back to Earth"
+	guided_beam_sol_button.text = "Beam Discovery Back to Earth  [+6% Sol Science Link]"
 	guided_beam_sol_button.theme_type_variation = "HUDButton"
 	guided_beam_sol_button.focus_mode = Control.FOCUS_NONE
-	guided_beam_sol_button.add_theme_font_size_override("font_size", 13)
+	guided_beam_sol_button.add_theme_font_size_override("font_size", 12)
 	guided_beam_sol_button.pressed.connect(beam_findings_to_sol)
 	_guided_pool.add_child(guided_beam_sol_button)
 
 	_guided_pool.add_child(guided_payload_row)
 	_guided_pool.add_child(guided_speaker_row)
 
-	guided_status_label = _make_label("", "HUDHint", 11, true)
+	guided_status_label = _make_label("", "HUDHint", 11, false)
+	guided_status_label.visible = false
 	box.add_child(guided_status_label)
 
 
@@ -854,7 +950,85 @@ func set_details_expanded(expanded: bool) -> void:
 	details_toggle_button.text = "Detailed 5-Pane Signal Console ▴" if expanded else "Detailed 5-Pane Signal Console ▾"
 
 
+func set_ai_relay(relay: AiRelay) -> void:
+	if orbital_visual_plate != null:
+		orbital_visual_plate.set_ai_relay(relay)
+
+
+func _find_demo_with_closeup() -> Node:
+	if not is_inside_tree():
+		return null
+	var tree := get_tree()
+	if tree == null or tree.root == null:
+		return null
+	var queue: Array[Node] = [tree.root]
+	var visited := 0
+	while not queue.is_empty() and visited < 128:
+		var n: Node = queue.pop_front()
+		visited += 1
+		if n != self and n.has_method("open_body_closeup"):
+			return n
+		for ch in n.get_children():
+			queue.append(ch)
+	return null
+
+
+func open_body_closeup() -> bool:
+	var demo := _find_demo_with_closeup()
+	contact_action.emit({"kind": "inspect_body_closeup", "target": target_star_id, "name": target_name})
+	if demo != null and demo.has_method("open_body_closeup"):
+		demo.call("open_body_closeup")
+		return true
+	return false
+
+
+func _set_guided_status(msg: String, variation := "HUDOk") -> void:
+	var clean := msg.replace("\n", " ").strip_edges()
+	if clean.length() > 68:
+		clean = clean.substr(0, 65) + "..."
+	guided_status_label.text = clean
+	guided_status_label.tooltip_text = msg
+	guided_status_label.theme_type_variation = variation
+	guided_status_label.visible = not clean.is_empty()
+
+
+func _record_outcome(stage: String, short_summary: String, full_detail: String, variation := "HUDOk") -> void:
+	current_contact_stage = OrbitalVisualPlate.normalize_stage(stage)
+	_has_performed_action = true
+	var clean := short_summary.replace("\n", " ").strip_edges()
+	if clean.length() > 68:
+		clean = clean.substr(0, 65) + "..."
+	_last_outcome_summary = clean
+	_last_outcome_detail = full_detail
+	_last_outcome_variation = variation
+	if orbital_visual_plate != null:
+		orbital_visual_plate.set_scene(target_name, target_star_id, orbital_regime, current_contact_stage)
+	_refresh_outcome_card()
+
+
+func _refresh_outcome_card() -> void:
+	var stage_name := OrbitalVisualPlate._stage_label(current_contact_stage)
+	if not _has_performed_action:
+		outcome_title_label.text = "3. Illustrated Outcome · %s" % stage_name
+		outcome_title_label.theme_type_variation = "HUDCaption"
+		outcome_banner_label.text = "Sensors locked · Choose an orbital action above to begin."
+		outcome_banner_label.theme_type_variation = "HUDHint"
+		var init_tip := "Every orbital action updates the illustrated plate on the left and caches the scene permanently to your Orbital Codex."
+		outcome_banner_label.tooltip_text = init_tip
+		outcome_card.tooltip_text = init_tip
+	else:
+		outcome_title_label.text = "3. Illustrated Outcome · %s" % stage_name
+		outcome_title_label.theme_type_variation = _last_outcome_variation
+		outcome_banner_label.text = _last_outcome_summary
+		outcome_banner_label.theme_type_variation = _last_outcome_variation
+		outcome_banner_label.tooltip_text = _last_outcome_detail
+		outcome_card.tooltip_text = _last_outcome_detail
+
+
 func set_orbital_target(target: Dictionary) -> void:
+	var prev_id := target_star_id
+	var prev_name := target_name
+	var prev_regime := orbital_regime
 	has_active_alien_target = true
 	if target.has("star_id"):
 		target_star_id = str(target.star_id)
@@ -878,6 +1052,15 @@ func set_orbital_target(target: Dictionary) -> void:
 		hindsight = (target.hindsight as Dictionary).duplicate(true)
 	if target.get("carriers") is Array:
 		carriers = (target.carriers as Array).duplicate(true)
+	if target_star_id != prev_id or target_name != prev_name or orbital_regime != prev_regime:
+		current_contact_stage = "arrival"
+		_has_performed_action = false
+		_last_outcome_summary = ""
+		_last_outcome_detail = ""
+		guided_status_label.text = ""
+		guided_status_label.visible = false
+	if orbital_visual_plate != null:
+		orbital_visual_plate.set_scene(target_name, target_star_id, orbital_regime, current_contact_stage)
 	_refresh_all()
 
 
@@ -957,8 +1140,7 @@ func select_speaker(voice_id: String) -> bool:
 	if not _is_voice_alive(voice_id):
 		compose_status_label.text = "That featured voice is no longer living and cannot transmit."
 		compose_status_label.theme_type_variation = "HUDWarn"
-		guided_status_label.text = compose_status_label.text
-		guided_status_label.theme_type_variation = "HUDWarn"
+		_set_guided_status(compose_status_label.text, "HUDWarn")
 		return false
 	active_speaker_id = voice_id
 	_refresh_compose()
@@ -983,8 +1165,14 @@ func assign_linguist_decode() -> void:
 	translation_confidence = clampf(translation_confidence + step, 0.0, 100.0)
 	decode_status_label.text = "Linguist shift assigned (+%.1f%% Lincos confidence; now %.1f%%)." % [step, translation_confidence]
 	decode_status_label.theme_type_variation = "HUDOk"
-	guided_status_label.text = decode_status_label.text
-	guided_status_label.theme_type_variation = "HUDOk"
+	_set_guided_status("Linguists decoded +%.0f%% Lincos (now %.0f%%)." % [step, translation_confidence], "HUDOk")
+	var unlocked_note := "Channel unlocked — choose payload blocks and a living speaker." if translation_confidence >= 65.0 else "Harmonic prime-pulse lock strengthened (%.0f%% / 65%%)." % translation_confidence
+	_record_outcome(
+		"lincos_decoded",
+		"Lincos +%.0f%% → %.0f%% · %s" % [step, translation_confidence, "Channel open!" if translation_confidence >= 65.0 else "Lock building"],
+		"%s\n%s\n0.0 kg light-only protocol · Scene cached to Orbital Codex." % [decode_status_label.text, unlocked_note],
+		"HUDOk"
+	)
 	_refresh_meters()
 	_refresh_decode()
 	_refresh_guided()
@@ -1005,8 +1193,14 @@ func run_biosphere_spectroscopy() -> void:
 	}
 	decode_status_label.text = "Orbital spectroscopy complete: sequenced Extremophile Brine Membranes blueprint (0.0 kg physical mass)."
 	decode_status_label.theme_type_variation = "HUDOk"
-	guided_status_label.text = decode_status_label.text
-	guided_status_label.theme_type_variation = "HUDOk"
+	_set_guided_status("Sequenced Extremophile Membranes blueprint (0.0 kg).", "HUDOk")
+	_record_outcome(
+		"biosphere_scan",
+		"Biosphere mapped · Extremophile Membranes unlocked (0.0 kg)",
+		"30-day hyperspectral sweep over %s completed with zero physical sampling (0.0 kg).\nUnlocked Extremophile Brine Membranes blueprint for Commons water filtration (+25%% recovery)." % target_name,
+		"HUDOk"
+	)
+	_refresh_guided()
 	blueprint_discovered.emit(bp)
 	contact_action.emit({"kind": "biosphere_study", "target": target_star_id, "blueprint_id": bp.id})
 
@@ -1015,15 +1209,28 @@ func execute_pretech_action(mode: String) -> void:
 	if mode == "witness":
 		decode_status_label.text = "PreTech world witnessed silently: Commons purpose steadied with zero cultural disruption."
 		decode_status_label.theme_type_variation = "HUDOk"
+		_set_guided_status("Witnessed silently · 0% perturbation (+4% Archive clarity).", "HUDOk")
+		_record_outcome(
+			"silent_witness",
+			"Silent watch kept · 0% perturbation · +4% Archive clarity",
+			"Observed %s quietly from high orbit without touching their night sky.\nTheir civilizations remain undisturbed while ship cohorts steady their purpose (+4%% Archive clarity)." % target_name,
+			"HUDOk"
+		)
 	else:
 		decode_status_label.text = "Orbital sky primer illuminated: PreTech trajectory perturbed for future centuries."
 		decode_status_label.theme_type_variation = "HUDAccent"
 		for w: Dictionary in known_worlds:
 			if str(w.get("regime", "")) == "PreTech":
 				w["trajectory"] = "Sky-Primer Perturbed (Wanderer Mythology seeded)"
-	guided_status_label.text = decode_status_label.text
-	guided_status_label.theme_type_variation = decode_status_label.theme_type_variation
+		_set_guided_status("Sky primer lit · Civilization trajectory shaped for centuries.", "HUDAccent")
+		_record_outcome(
+			"sky_primer",
+			"Prime constellation lit · Wanderer Mythology seeded below",
+			"Projected a mathematical prime-number light arc across the night sky of %s.\nHigh perturbation: astronomers below will chronicle this sign for centuries (0.0 kg light-only)." % target_name,
+			"HUDAccent"
+		)
 	_refresh_worlds()
+	_refresh_guided()
 	contact_action.emit({"kind": "pretech_action", "mode": mode, "target": target_star_id})
 
 
@@ -1031,8 +1238,7 @@ func send_composed_transmission() -> bool:
 	if active_speaker_id.is_empty() or not _is_voice_alive(active_speaker_id):
 		compose_status_label.text = "No living featured speaker available to voice this transmission."
 		compose_status_label.theme_type_variation = "HUDWarn"
-		guided_status_label.text = compose_status_label.text
-		guided_status_label.theme_type_variation = "HUDWarn"
+		_set_guided_status(compose_status_label.text, "HUDWarn")
 		return false
 	var chosen_labels: Array[String] = []
 	var chosen_ids: Array[String] = []
@@ -1043,8 +1249,7 @@ func send_composed_transmission() -> bool:
 	if chosen_ids.is_empty():
 		compose_status_label.text = "Pick at least one light-only payload block before transmitting."
 		compose_status_label.theme_type_variation = "HUDWarn"
-		guided_status_label.text = compose_status_label.text
-		guided_status_label.theme_type_variation = "HUDWarn"
+		_set_guided_status(compose_status_label.text, "HUDWarn")
 		return false
 	var speaker_name := active_speaker_id
 	for v: Dictionary in voices:
@@ -1067,8 +1272,16 @@ func send_composed_transmission() -> bool:
 	add_exchange_entry(entry)
 	compose_status_label.text = "Light packet transmitted by %s (%s)." % [speaker_name, "hedged" if entry.hedged else "un-hedged"]
 	compose_status_label.theme_type_variation = "HUDOk"
-	guided_status_label.text = compose_status_label.text
-	guided_status_label.theme_type_variation = "HUDOk"
+	_set_guided_status("Light packet sent by %s (0.0 kg)." % speaker_name, "HUDOk")
+	_record_outcome(
+		"first_exchange",
+		"First exchange sent · %d blocks via %s" % [chosen_labels.size(), speaker_name.get_slice(" (", 0)],
+		"Modulated optical transmission sent to %s by %s (0.0 kg physical mass).\nPayloads: %s\nReply expected at galaxy year %.3f." % [
+			target_name, speaker_name, ", ".join(chosen_labels), float(entry.galaxy_year_reply)
+		],
+		"HUDOk"
+	)
+	_refresh_guided()
 	transmission_sent.emit(entry)
 	contact_action.emit({"kind": "compose_send", "entry": entry})
 	return true
@@ -1088,8 +1301,14 @@ func beam_findings_to_sol() -> Dictionary:
 	add_exchange_entry(entry)
 	compose_status_label.text = "Findings beamed toward Sol · arrival at Earth at galaxy year %.1f." % arrival_yr
 	compose_status_label.theme_type_variation = "HUDOk"
-	guided_status_label.text = compose_status_label.text
-	guided_status_label.theme_type_variation = "HUDOk"
+	_set_guided_status("Beamed to Sol (+6% Sol Science Link · yr %.1f)." % arrival_yr, "HUDOk")
+	_record_outcome(
+		"first_exchange",
+		"Beamed to Sol · +6% Sol Science Link · arrives yr %.1f" % arrival_yr,
+		"High-gain optical return beam fired from %s toward Sol (0.0 kg).\nAstrometric, biosphere, and contact dossier reaches Earth at galaxy year %.1f." % [target_name, arrival_yr],
+		"HUDOk"
+	)
+	_refresh_guided()
 	transmission_sent.emit(entry)
 	contact_action.emit({"kind": "beam_earth", "arrival_galaxy_year": arrival_yr})
 	return entry
@@ -1307,10 +1526,45 @@ func _move_from_pool(ctrl: Control, target: Node) -> void:
 	target.add_child(ctrl)
 
 
+func _refresh_situation_and_flow() -> void:
+	var short_name := target_name.substr(0, 20)
+	var sit_line := ""
+	var sit_tip := ""
+	match orbital_regime:
+		"biosphere":
+			sit_line = "%s Orbit · Living ocean & oxygen atmosphere below" % short_name
+			sit_tip = "%s Orbit (%.1f ly)\nOrbital sensors confirm a tidally or sunlit living biosphere with free oxygen and cloud-band water vapor below.\nChoose Step 1 to run a 30-day hyperspectral scan (0.0 kg light-only)." % [target_name, target_distance_ly]
+		"pretech":
+			sit_line = "%s Orbit · Pre-radio surface hearthfires detected" % short_name
+			sit_tip = "%s Orbit (%.1f ly)\nOptical night-side sweeps detect pre-industrial settlements and valley hearthfires with an unlit radio sky.\nChoose whether to watch silently or illuminate a mathematical sky primer." % [target_name, target_distance_ly]
+		"remnant":
+			sit_line = "%s Orbit · Fractured ring & silent surface ruins" % short_name
+			sit_tip = "%s Orbit (%.1f ly)\nHigh-orbit radar traces a broken ring and weathered megastructures along the terminator.\nDecode any lingering beacon telemetry or beam your survey back to Sol." % [target_name, target_distance_ly]
+		_:
+			sit_line = "%s Orbit · Active carrier & night-side lattice" % short_name
+			sit_tip = "%s Orbit (%.1f ly)\nOrbital sensors detect a structured narrowband carrier and glowing night-side lattices below.\nDecode the mathematical Lincos primer to 65%%, then compose a 0.0 kg light-only exchange." % [target_name, target_distance_ly]
+	situation_header_label.text = sit_line
+	situation_header_label.tooltip_text = sit_tip
+
+	var on_step2 := (orbital_regime == "pretech") or (orbital_regime != "biosphere" and translation_confidence >= 65.0)
+	step_pill_1.theme_type_variation = "HUDOk" if (on_step2 or current_contact_stage in ["biosphere_scan", "lincos_decoded"]) else "HUDAccent"
+	step_pill_2.theme_type_variation = "HUDOk" if current_contact_stage in ["silent_witness", "sky_primer", "first_exchange"] else ("HUDAccent" if on_step2 else "HUDHint")
+	step_pill_3.theme_type_variation = "HUDOk" if _has_performed_action else "HUDHint"
+
+	if orbital_visual_plate != null:
+		var want_key := OrbitalVisualPlate.cache_key(OrbitalVisualPlate.slugify(target_name), orbital_regime, current_contact_stage)
+		if orbital_visual_plate.current_key != want_key or orbital_visual_plate.get_current_texture() == null:
+			orbital_visual_plate.set_scene(target_name, target_star_id, orbital_regime, current_contact_stage)
+		else:
+			orbital_visual_plate.poll_ai_cache()
+	_refresh_outcome_card()
+
+
 func _refresh_guided() -> void:
 	if not has_active_alien_target:
 		return
 	_detach_reusable_guided_controls()
+	_refresh_situation_and_flow()
 
 	if orbital_regime == "biosphere":
 		var bio_tip := "Orbital spectroscopy confirms living atmospheric chemistry at %s. Only modulated light crosses the hull — zero physical samples (0.0 kg)." % target_name
@@ -1318,8 +1572,10 @@ func _refresh_guided() -> void:
 		guided_summary_label.text = "🌱 Living Atmosphere · 0.0 kg Light-Only  [?]"
 		guided_summary_label.tooltip_text = bio_tip
 		guided_card.tooltip_text = bio_tip
-		guided_biosphere_button.tooltip_text = "Run 30-day orbital spectroscopy to sequence bio-templated schematics for Commons gardens (0.0 kg)."
+		guided_biosphere_button.text = "Run 30-Day Biosphere Scan  [+Blueprint · 0% Risk · 0.0 kg]"
+		guided_biosphere_button.tooltip_text = "Run 30-day orbital spectroscopy to sequence Extremophile Brine Membranes for Commons gardens (+25% water recovery, 0% perturbation, 0.0 kg)."
 		_move_from_pool(guided_biosphere_button, guided_body_box)
+		guided_body_box.add_child(_make_label("Gain: +Extremophile Blueprint · Cost: 30 d · Risk: 0%", "HUDHint", 10, false))
 		return
 
 	if orbital_regime == "pretech":
@@ -1328,8 +1584,10 @@ func _refresh_guided() -> void:
 		guided_summary_label.text = "◉ Pre-Radio Settlements · Observe or Reveal  [?]"
 		guided_summary_label.tooltip_text = pre_tip
 		guided_card.tooltip_text = pre_tip
-		guided_witness_button.tooltip_text = "Watch quietly from orbit with zero sky interference; steadies Commons purpose."
-		guided_reveal_button.tooltip_text = "Project an orbital light primer onto their night sky; seeds long-term cultural perturbation."
+		guided_witness_button.text = "Witness Silently  [0% Risk · +4% Archive]"
+		guided_witness_button.tooltip_text = "Watch quietly from orbit with zero sky interference: 0% Perturbation · +4% Archive Clarity."
+		guided_reveal_button.text = "Illuminate Sky Primer  [High Risk · Shapes Civ]"
+		guided_reveal_button.tooltip_text = "Project a mathematical light primer onto their night sky: High Perturbation · Shapes civilization for centuries (0.0 kg)."
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		guided_witness_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1337,14 +1595,17 @@ func _refresh_guided() -> void:
 		_move_from_pool(guided_witness_button, row)
 		_move_from_pool(guided_reveal_button, row)
 		guided_body_box.add_child(row)
+		guided_body_box.add_child(_make_label("Silent: 0% Risk (+4% Clarity) · Primer: High Perturbation", "HUDHint", 10, false))
 		return
 
 	if translation_confidence < 65.0:
-		var dec_tip := "Assign ship linguists to lock onto %s's mathematical primer before opening a live reply channel (65%% confidence needed)." % target_name
-		guided_step_banner.text = "Step 1 of 2: Decode Alien Mathematical Primer (Confidence: %.0f%%)" % translation_confidence
+		var step_gain := 12.0 * (1.40 if correlator_unlocked else 1.0)
+		var dec_tip := "Assign ship linguists to lock onto %s's mathematical primer before opening a live reply channel (65%% confidence needed). Gain: +%.0f%% Lincos decode per shift, 0%% perturbation." % [target_name, step_gain]
+		guided_step_banner.text = "Step 1 of 2: Decode Alien Mathematical Primer (%.0f%%)" % translation_confidence
 		guided_summary_label.text = "🗣 %.0f%% / 65%% Primer Lock  [?]" % translation_confidence
 		guided_summary_label.tooltip_text = dec_tip
 		guided_card.tooltip_text = dec_tip
+		guided_decode_button.text = "Assign Linguist Decode (+%.0f%% Lincos)" % step_gain
 		guided_decode_button.tooltip_text = dec_tip
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
@@ -1353,6 +1614,7 @@ func _refresh_guided() -> void:
 		_move_from_pool(guided_decode_bar, row)
 		_move_from_pool(guided_decode_button, row)
 		guided_body_box.add_child(row)
+		guided_body_box.add_child(_make_label("Gain: +%.0f%% Decode · Risk: 0%% · Unlocks Dialogue at 65%%" % step_gain, "HUDHint", 10, false))
 		return
 
 	# Step 2 of 2: Channel Open — Choose Message & Speaker.
@@ -1412,8 +1674,10 @@ func _refresh_guided() -> void:
 	var send_row := HBoxContainer.new()
 	send_row.add_theme_constant_override("separation", 10)
 	guided_transmit_button.disabled = (living == 0 or active_speaker_id.is_empty())
-	guided_transmit_button.tooltip_text = "Transmit selected light-only blocks across orbital light-lag (0.0 kg)."
-	guided_beam_sol_button.tooltip_text = "Beam astrometric and biosphere findings toward Sol (arrives at galaxy year %.1f)." % (galaxy_year + target_distance_ly)
+	guided_transmit_button.text = "Transmit Lincos Exchange (0.0 kg)"
+	guided_transmit_button.tooltip_text = "Transmit selected light-only blocks across orbital light-lag (0.0 kg · Opens First Exchange)."
+	guided_beam_sol_button.text = "Beam Discovery to Earth (+6% Sol Link)"
+	guided_beam_sol_button.tooltip_text = "Beam astrometric and biosphere findings toward Sol (+6%% Sol Science Link · arrives at galaxy year %.1f)." % (galaxy_year + target_distance_ly)
 	guided_transmit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	guided_beam_sol_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_move_from_pool(guided_transmit_button, send_row)

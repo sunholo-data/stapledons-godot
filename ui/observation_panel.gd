@@ -107,6 +107,10 @@ var zoom := 1.0
 var pan := Vector2.ZERO
 var mode := "archive"
 var heading := Label.new()
+var voyage_breadcrumb_row := HBoxContainer.new()
+var breadcrumb_survey_button := Button.new()
+var breadcrumb_plot_button := Button.new()
+var breadcrumb_orbit_button := Button.new()
 var source_line := Label.new()
 var state_line := Label.new()
 var detail := RichTextLabel.new()
@@ -242,6 +246,7 @@ func _init() -> void:
 	close.text = "Back [Esc]"
 	close.pressed.connect(close_panel)
 	top.add_child(close)
+	_build_voyage_breadcrumb(column)
 	var controls := HFlowContainer.new()
 	column.add_child(controls)
 	live_button.text = "Live star"
@@ -904,6 +909,58 @@ func _build_sky_survey_ui(parent: VBoxContainer) -> void:
 	tcol.add_child(_survey_trace_canvas)
 
 
+func _build_voyage_breadcrumb(parent: VBoxContainer) -> void:
+	voyage_breadcrumb_row.name = "VoyageBreadcrumbRow"
+	voyage_breadcrumb_row.add_theme_constant_override("separation", 4)
+	parent.add_child(voyage_breadcrumb_row)
+
+	breadcrumb_survey_button.name = "BreadcrumbStepSurvey"
+	breadcrumb_survey_button.text = "1. Survey Sky [T]"
+	breadcrumb_survey_button.tooltip_text = "Step 1: Sweep the bow sky for biosignatures, artificial beacons, and Gaia DR4 dark-mass leads"
+	breadcrumb_survey_button.theme_type_variation = "HUDSelected"
+	breadcrumb_survey_button.focus_mode = Control.FOCUS_NONE
+	breadcrumb_survey_button.add_theme_font_size_override("font_size", 11)
+	breadcrumb_survey_button.pressed.connect(func() -> void: set_mode("sky_survey"))
+	voyage_breadcrumb_row.add_child(breadcrumb_survey_button)
+
+	var sep1 := Label.new()
+	sep1.text = "→"
+	sep1.theme_type_variation = "HUDHint"
+	sep1.add_theme_font_size_override("font_size", 11)
+	voyage_breadcrumb_row.add_child(sep1)
+
+	breadcrumb_plot_button.name = "BreadcrumbStepPlot"
+	breadcrumb_plot_button.text = "2. Plot & Launch [M]"
+	breadcrumb_plot_button.tooltip_text = "Step 2: Focus the selected sky lead on the 3D Star Chart, choose cruise speed, and launch"
+	breadcrumb_plot_button.theme_type_variation = "HUDFlat"
+	breadcrumb_plot_button.focus_mode = Control.FOCUS_NONE
+	breadcrumb_plot_button.add_theme_font_size_override("font_size", 11)
+	breadcrumb_plot_button.pressed.connect(func() -> void:
+		if mode == "sky_survey":
+			examine_selected_on_chart()
+		elif not reference.is_empty():
+			open_map.emit(reference.duplicate(true))
+		else:
+			set_mode("sky_survey")
+			examine_selected_on_chart())
+	voyage_breadcrumb_row.add_child(breadcrumb_plot_button)
+
+	var sep2 := Label.new()
+	sep2.text = "→"
+	sep2.theme_type_variation = "HUDHint"
+	sep2.add_theme_font_size_override("font_size", 11)
+	voyage_breadcrumb_row.add_child(sep2)
+
+	breadcrumb_orbit_button.name = "BreadcrumbStepOrbit"
+	breadcrumb_orbit_button.text = "3. Orbit & Contact [O]"
+	breadcrumb_orbit_button.tooltip_text = "Step 3: After arriving at your destination star, press [O] to open Orbital Contact"
+	breadcrumb_orbit_button.theme_type_variation = "HUDFlat"
+	breadcrumb_orbit_button.focus_mode = Control.FOCUS_NONE
+	breadcrumb_orbit_button.add_theme_font_size_override("font_size", 11)
+	ConsoleIcons.bind_hover(breadcrumb_orbit_button, "Orbit & Contact", "O", breadcrumb_orbit_button.tooltip_text)
+	voyage_breadcrumb_row.add_child(breadcrumb_orbit_button)
+
+
 func _build_observatory_bar(parent: VBoxContainer) -> void:
 	observatory_bar.name = "ObservatoryInstrumentBar"
 	observatory_bar.theme_type_variation = "HUDPanel"
@@ -1507,6 +1564,7 @@ func examine_selected_on_chart() -> Dictionary:
 		"dwell_mode": dwell_mode,
 		"observatory": observatory_instrument,
 		"signal_class": classify_sky_detection(det),
+		"plot_course": true,
 	}
 	if det.has("dark_mass_msun"):
 		ref["dark_mass_msun"] = float(det.get("dark_mass_msun", 0.0))

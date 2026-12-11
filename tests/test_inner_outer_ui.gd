@@ -50,6 +50,7 @@ func _has_full_opaque_rect(node: Node) -> bool:
 func _run() -> void:
 	await test_ac6_observation_sky_survey()
 	await test_ac7_town_and_contact_panels()
+	await test_orbital_visual_plate_and_ai_codex()
 	await test_canonical_sim_json_ingestion()
 	await test_strategy_dock_and_consoles_integration()
 	await test_title_screen_cosmos_selector()
@@ -233,6 +234,167 @@ func test_ac7_town_and_contact_panels() -> void:
 
 	town.queue_free()
 	contact.queue_free()
+	await process_frame
+
+
+class _MockCloseupDemo extends Node:
+	var closeup_calls := 0
+
+	func open_body_closeup() -> bool:
+		closeup_calls += 1
+		return true
+
+
+func _remove_dir_recursive(dir_path: String) -> void:
+	var d := DirAccess.open(dir_path)
+	if d == null:
+		return
+	for f in d.get_files():
+		d.remove(f)
+	for sub in d.get_directories():
+		_remove_dir_recursive(dir_path.path_join(sub))
+		d.remove(sub)
+
+
+func test_orbital_visual_plate_and_ai_codex() -> void:
+	var test_cache_dir := "user://test_orbital_illustrations"
+	_remove_dir_recursive(test_cache_dir)
+	DirAccess.make_dir_recursive_absolute(test_cache_dir)
+
+	var mock_demo := _MockCloseupDemo.new()
+	root.add_child(mock_demo)
+
+	var contact := ContactConsole.new()
+	contact.orbital_visual_plate.set_cache_dir(test_cache_dir)
+	root.add_child(contact)
+	await process_frame
+	contact.open_panel()
+
+	# 1. Arrival at Proxima Centauri mounts OrbitalVisualPlate with valid 320x180 Texture2D & disk cache.
+	contact.set_orbital_target({
+		"star_id": "hip:70890",
+		"name": "Proxima Centauri",
+		"distance_ly": 4.24,
+		"orbital_regime": "technological",
+		"translation_confidence": 48.0,
+	})
+	var plate := contact.orbital_visual_plate
+	var arrival_tex := plate.get_current_texture()
+	check("W15 ContactConsole mounts OrbitalVisualPlate with non-null 320x180 texture on Proxima arrival",
+		plate is OrbitalVisualPlate
+		and arrival_tex is Texture2D
+		and arrival_tex.get_width() == 320
+		and arrival_tex.get_height() == 180
+		and plate.get_current_stage() == "arrival"
+		and contact.situation_header_label.text.contains("Proxima Centauri"))
+
+	var arrival_key := OrbitalVisualPlate.cache_key("proxima_centauri", "technological", "arrival")
+	var arrival_proc_file := test_cache_dir.path_join("proc_" + arrival_key + ".png")
+	var manifest := plate.load_manifest()
+	check("W15 OrbitalVisualPlate writes procedural PNG and manifest.json metadata to test cache dir",
+		FileAccess.file_exists(arrival_proc_file)
+		and FileAccess.file_exists(plate.manifest_path())
+		and (manifest.get("entries", {}) as Dictionary).has(arrival_key))
+
+	# 2. Examine World Up Close button calls demo.open_body_closeup() dynamically.
+	contact.inspect_body_button.pressed.emit()
+	check("W15 Examine World Up Close button invokes demo.open_body_closeup() dynamically",
+		mock_demo.closeup_calls == 1)
+
+	# 3. Stage transitions visibly update OrbitalVisualPlate, cache each stage, and update Outcome Chronicle Card.
+	contact.assign_linguist_decode()
+	var decode_stage := plate.get_current_stage()
+	var decode_banner := contact.outcome_banner_label.text
+	check("W15 Lincos Decode transitions visual plate to lincos_decoded and updates Outcome Chronicle Card",
+		decode_stage == "lincos_decoded"
+		and plate.get_current_texture() != null
+		and decode_banner.contains("Lincos"))
+
+	contact.translation_confidence = 75.0
+	contact._refresh_guided()
+	check("W15 Transmit transitions visual plate to first_exchange and logs outcome",
+		contact.send_composed_transmission()
+		and plate.get_current_stage() == "first_exchange"
+		and contact.outcome_banner_label.text.contains("First exchange"))
+
+	contact.set_orbital_target({
+		"star_id": "syn1:4,2,-1:bio01",
+		"name": "Tau Ceti e",
+		"distance_ly": 11.9,
+		"orbital_regime": "biosphere",
+	})
+	contact.run_biosphere_spectroscopy()
+	check("W15 Biosphere Scan transitions visual plate to biosphere_scan and caches scene",
+		plate.get_current_stage() == "biosphere_scan"
+		and contact.outcome_banner_label.text.contains("Biosphere")
+		and FileAccess.file_exists(test_cache_dir.path_join("proc_" + OrbitalVisualPlate.cache_key("tau_ceti_e", "biosphere", "biosphere_scan") + ".png")))
+
+	contact.set_orbital_target({
+		"star_id": "syn1:9,12,-1:pre01",
+		"name": "Cygni-Ridge Basin",
+		"distance_ly": 84.2,
+		"orbital_regime": "pretech",
+	})
+	contact.execute_pretech_action("witness")
+	var witness_stage := plate.get_current_stage()
+	contact.execute_pretech_action("sky_reveal")
+	check("W15 PreTech Witness and Sky Primer transition visual plate through silent_witness -> sky_primer",
+		witness_stage == "silent_witness"
+		and plate.get_current_stage() == "sky_primer"
+		and contact.outcome_banner_label.text.contains("Prime constellation"))
+
+	# 4. Reloading from disk cache hits procedural_cached on a fresh OrbitalVisualPlate.
+	var plate2 := OrbitalVisualPlate.new()
+	plate2.set_cache_dir(test_cache_dir)
+	root.add_child(plate2)
+	plate2.set_scene("Proxima Centauri", "hip:70890", "technological", "arrival")
+	check("W15 Fresh OrbitalVisualPlate reloads cached illustration from persistent disk cache",
+		plate2.get_current_source() == "procedural_cached"
+		and plate2.get_current_texture() != null
+		and (plate2.load_manifest().get("entries", {}) as Dictionary).size() >= 5)
+
+	# 5. Live AiRelay hook: queues feed request when enabled and ingests cached AI blob as AI Codex.
+	var test_ai_lib := test_cache_dir.path_join("ai_lib")
+	DirAccess.make_dir_recursive_absolute(test_ai_lib.path_join("blobs/ab"))
+	var fake_img := Image.create(32, 18, false, Image.FORMAT_RGB8)
+	fake_img.fill(Color("#3F7F86"))
+	var sha := "ab0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd"
+	var blob_file := test_ai_lib.path_join("blobs/ab/" + sha + ".png")
+	fake_img.save_png(blob_file)
+	var ent_key := OrbitalVisualPlate.entity_key_for("proxima_centauri", "technological")
+	var idx_line := JSON.stringify({
+		"key": {"kind": "feed", "entity_id": ent_key, "emotion": "-", "variant": "lincos_decoded", "age_stage": 0},
+		"sha256": sha,
+		"ext": "png",
+		"mime": "image/png",
+		"bytes": 128,
+	})
+	var idxf := FileAccess.open(test_ai_lib.path_join("index.ndjson"), FileAccess.WRITE)
+	idxf.store_string(idx_line + "\n")
+	idxf.close()
+
+	var ai_cache := AiCache.new()
+	ai_cache.library_dir = test_ai_lib
+	ai_cache.load_layers()
+	var relay := AiRelay.new(null, ai_cache)
+	relay.enabled = true
+	relay.mode = "stub"
+	plate2.set_ai_relay(relay)
+	plate2.set_scene("Proxima Centauri", "hip:70890", "technological", "lincos_decoded")
+	var lincos_key := OrbitalVisualPlate.cache_key("proxima_centauri", "technological", "lincos_decoded")
+	check("W15 OrbitalVisualPlate ingests AiRelay cached painting into persistent AI Codex",
+		plate2.get_current_source() == "ai_codex"
+		and plate2.cache_badge.text.contains("AI Codex")
+		and FileAccess.file_exists(test_cache_dir.path_join(lincos_key + ".png")))
+
+	plate2.set_scene("Proxima Centauri", "hip:70890", "technological", "first_exchange")
+	var intents := relay.take_intents()
+	check("W15 OrbitalVisualPlate automatically queues AiRelay feed paint request for uncached stage",
+		intents.size() == 1 and str(intents[0].get("kind", "")) == "feed" and str(intents[0].get("entity_id", "")) == ent_key)
+
+	plate2.queue_free()
+	contact.queue_free()
+	mock_demo.queue_free()
 	await process_frame
 
 

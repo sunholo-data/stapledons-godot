@@ -52,6 +52,7 @@ func _run() -> void:
 	await test_galaxy_map_choice_first_and_movable_subpanels()
 	await test_wave10_cross_slice_integration()
 	await test_w14_top_bar_no_jam_and_key_metrics()
+	await test_w15_always_visible_resources_and_two_way_comms()
 	print("movable-icons-hud: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
 
@@ -739,4 +740,138 @@ func test_w14_top_bar_no_jam_and_key_metrics() -> void:
 		win.content_scale_factor = orig_scale
 
 	demo.queue_free()
+	await process_frame
+
+
+func test_w15_always_visible_resources_and_two_way_comms() -> void:
+	# 1. During active intro escape flight: bare bridge hides ResourceTopBar,
+	#    opening Crew or Comms shows ResourceTopBar with ConsolePanel strictly below bar_bottom() (0 px overlap).
+	var demo: Node = await _new_demo()
+	var c: ShipConsoles = demo.consoles
+	var bar: ResourceTopBar = c.resource_top_bar
+	check("W15-B Bare bridge during intro escape flight keeps ResourceTopBar hidden",
+		c._is_escape_flight_active() and c.focused.is_empty() and not bar.visible)
+
+	for st_id: String in ["crew", "comms"]:
+		c.open_strategy_station(st_id)
+		demo._process(0.016)
+		await process_frame
+		var bar_rect := Rect2(bar.position, bar.size)
+		var panel_rect_now := Rect2(c.panel.position, c.panel.size)
+		check("W15-B Opening %s during intro escape reveals ResourceTopBar above ConsolePanel with 0 overlap (panel_y=%.1f >= bar_bottom=%.1f)" % [st_id, c.panel.position.y, bar.bar_bottom()],
+			bar.visible and c.panel.visible
+			and c.panel.position.y >= bar.bar_bottom() - 0.5
+			and not panel_rect_now.intersects(bar_rect))
+		c.leave()
+		demo._process(0.016)
+		await process_frame
+		if c._is_escape_flight_active():
+			check("W15-B Leaving %s during intro escape re-hides ResourceTopBar on bare bridge" % st_id,
+				c.focused.is_empty() and not bar.visible)
+		else:
+			check("W15-B Leaving %s after Earth-orbit handoff keeps ResourceTopBar visible" % st_id,
+				c.focused.is_empty() and bar.visible)
+
+	# 2. At Earth orbit (and narrow stacked viewport): opening Crew or Comms never covers ResourceTopBar.
+	if demo.escape_controller != null:
+		demo.escape_controller.skip_to_earth_orbit()
+		demo._process(0.016)
+		await process_frame
+	for vp: Vector2 in [Vector2(1280.0, 720.0), Vector2(760.0, 540.0)]:
+		demo.ship_hud.size = vp
+		demo.ship_hud._layout()
+		bar.layout_for(demo.ship_hud)
+		for st_id: String in ["crew", "comms"]:
+			c.open_strategy_station(st_id)
+			demo._process(0.016)
+			await process_frame
+			var bar_rect := Rect2(bar.position, bar.size)
+			var panel_rect_now := Rect2(c.panel.position, c.panel.size)
+			check("W15-B At Earth (%s) opening %s keeps ConsolePanel strictly below ResourceTopBar (panel_y=%.1f >= bar_bottom=%.1f)" % [vp, st_id, c.panel.position.y, bar.bar_bottom()],
+				bar.visible and c.panel.visible
+				and c.panel.position.y >= bar.bar_bottom() - 0.5
+				and not panel_rect_now.intersects(bar_rect))
+			c.leave()
+			await process_frame
+	demo.ship_hud.size = Vector2(1280.0, 720.0)
+	demo.ship_hud._layout()
+
+	# 3. Comms Station in strategy mode mounts EarthUplinkBar above CommsStation with Receive + 3 Transmit cards.
+	c.open_strategy_station("comms")
+	demo._process(0.016)
+	await process_frame
+	var uplink: EarthUplinkBar = c.earth_uplink_bar
+	check("W15-B Comms strategy panel mounts EarthUplinkBar above CommsStation with 5 Receive controls & 3 Transmit cards",
+		uplink != null and uplink.get_parent() == c.panel_body
+		and c.comms_station != null and c.comms_station.get_parent() == c.panel_body
+		and uplink.get_index() < c.comms_station.get_index()
+		and uplink.find_child("DownlinkPrevButton", true, false) != null
+		and uplink.find_child("DownlinkLiveButton", true, false) != null
+		and uplink.find_child("DownlinkNextButton", true, false) != null
+		and uplink.find_child("DownlinkListenButton", true, false) != null
+		and uplink.find_child("DownlinkLogButton", true, false) != null
+		and uplink.find_child("UplinkCard_rd_telemetry", true, false) != null
+		and uplink.find_child("UplinkCard_sky_survey", true, false) != null
+		and uplink.find_child("UplinkCard_family_window", true, false) != null
+		and DisplayBinding.audit(c.comms_station).is_empty())
+
+	# Receive pane shortcuts wire directly to CommsStation.show_words().
+	uplink.listen_button.pressed.emit()
+	check("W15-B DownlinkListenButton opens CommsStation Signal Status pane",
+		c.comms_station.words_box.visible and c.comms_station.words.pane == "listen")
+	uplink.log_button.pressed.emit()
+	check("W15-B DownlinkLogButton opens CommsStation Plans & Exchange Log pane",
+		c.comms_station.words_box.visible and c.comms_station.words.pane == "log")
+
+	# Clicking Transmit_rd_telemetry updates Sol X%, Power %, Compute, SolDefenseRdBar, and button state immediately!
+	var power_before := int(bar.value_text("power").replace("%", ""))
+	var rd_bar_before := uplink.sol_rd_bar.value
+	var rd_btn := uplink.transmit_button("rd_telemetry")
+	rd_btn.pressed.emit()
+	var power_after := int(bar.value_text("power").replace("%", ""))
+	check("W15-B Clicking Transmit_rd_telemetry immediately updates Sol X%, Power (-6%), Compute (1/2), and Sol Defense R&D bar",
+		rd_btn.disabled
+		and rd_btn.text.contains("✓ Beamed")
+		and rd_btn.text.contains("Traveling at c")
+		and uplink.uplink_status_label.text.contains("Uplink in flight at c")
+		and uplink.sol_rd_bar.value >= rd_bar_before + 7.5
+		and bar.value_text("earth_link").begins_with("Sol ")
+		and bar.value_text("earth_link").ends_with("%")
+		and power_after == clampi(power_before - 6, 0, 100)
+		and bar.value_text("compute") == "1/2")
+
+	# Advancing earth.newest_light_year by >= 0.25 yr refreshes the uplink window cleanly.
+	var ny_now := float(demo.hud_view().get("earth", {}).get("newest_light_year", 0.0))
+	uplink.refresh({"earth": {"at_home": false, "in_beam": true, "newest_light_year": ny_now + 0.30, "light_age_years": 1.25, "rate": 0.85}})
+	check("W15-B Advancing earth.newest_light_year by >= 0.25 yr automatically refreshes uplink buttons",
+		not rd_btn.disabled and not uplink.is_packet_beamed("rd_telemetry"))
+
+	# Crew assignment live deltas adjust Biodome / Power / Morale hover breakdown immediately.
+	bar.set_crew_assignment_deltas({"biodome_pct": 5.0, "power_pct": -4.0, "morale_pct": 6.0, "compute_used": 0})
+	check("W15-B ResourceTopBar.set_crew_assignment_deltas updates Biodome %, Power %, and hover breakdown immediately",
+		bar.value_text("biodome") == "86%"
+		and bar.pill_button("biodome").tooltip_text.contains("+5%")
+		and bar.pill_button("citizens").tooltip_text.contains("+6%"))
+	c.leave()
+	demo.queue_free()
+	await process_frame
+
+	# 4. Display-audit record != "" guard keeps ResourceTopBar hidden, EarthUplinkBar unmounted, and Crew on roster.
+	var rec_demo: Node = await _new_demo({"record": "user://test_movable_icons_hud/audit_guard.ndjson"})
+	if rec_demo.escape_controller != null:
+		rec_demo.escape_controller.skip_to_earth_orbit()
+		rec_demo._process(0.016)
+		await process_frame
+	var rc: ShipConsoles = rec_demo.consoles
+	rc.open_strategy_station("comms")
+	await process_frame
+	var no_uplink := rc.earth_uplink_bar == null or rc.earth_uplink_bar.get_parent() != rc.panel_body
+	var no_bar := not rc.resource_top_bar.should_show() and not rc.resource_top_bar.visible
+	rc.open_strategy_station("crew")
+	await process_frame
+	var crew_is_roster := rc.crew_console == null or rc.crew_console.active_view == "roster"
+	check("W15-B Display-audit record != '' guard hides ResourceTopBar, skips EarthUplinkBar, and keeps Crew on roster",
+		no_bar and no_uplink and crew_is_roster)
+	rc.leave()
+	rec_demo.queue_free()
 	await process_frame

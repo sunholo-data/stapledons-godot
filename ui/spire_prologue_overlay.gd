@@ -1261,11 +1261,29 @@ func layout_for(view: Vector2, strip_bottom := 56.0) -> void:
 		compass_panel.size.x = cw
 		compass_panel.position = Vector2(maxf(12.0, (view.x - cw) * 0.5), top_y)
 
+	var card_w := minf(CARD_WIDTH, maxf(280.0, view.x * 0.44))
+	var head_text_w := maxf(140.0, card_w - 84.0)
+	var body_text_w := maxf(180.0, card_w - 28.0)
+	var quote_text_w := maxf(160.0, card_w - 44.0)
+	if card_title != null:
+		card_title.custom_minimum_size = Vector2(head_text_w, 0.0)
+	if card_speaker != null:
+		card_speaker.custom_minimum_size = Vector2(head_text_w, 0.0)
+	if flight_status_label != null:
+		flight_status_label.custom_minimum_size = Vector2(body_text_w, 0.0)
+	if quote_speaker != null:
+		quote_speaker.custom_minimum_size = Vector2(quote_text_w, 0.0)
+	if quote_body != null:
+		quote_body.custom_minimum_size = Vector2(quote_text_w, 0.0)
+	if card_body != null:
+		card_body.custom_minimum_size = Vector2(body_text_w, 0.0)
+	if card_situation != null:
+		card_situation.custom_minimum_size = Vector2(body_text_w, 0.0)
+	card_panel.custom_minimum_size = Vector2(card_w, 0.0)
+	card_panel.reset_size()
+	var card_min := card_panel.get_combined_minimum_size()
+	card_panel.size = Vector2(card_w, card_min.y)
 	if card_window == null or not card_window.has_custom_position:
-		var card_w := minf(CARD_WIDTH, maxf(280.0, view.x * 0.44))
-		card_panel.custom_minimum_size = Vector2(card_w, 0.0)
-		card_panel.reset_size()
-		card_panel.size.x = card_w
 		var card_top := top_y + maxf(34.0, compass_panel.size.y) + 8.0
 		var dock_h := 64.0
 		if consoles != null and consoles.strategy_dock != null and consoles.strategy_dock.visible:
@@ -1321,7 +1339,8 @@ func advance(dt: float) -> void:
 		if hud.size.x > 0.0:
 			view = hud.size
 		strip_bottom = consoles.top_chrome_bottom() if consoles.has_method("top_chrome_bottom") else hud.strip_bottom()
-	if _layout_dirty or view != _last_view_size or absf(strip_bottom - _last_strip_bottom) > 0.5 or compass_panel.size.x <= 0.0:
+	var card_height_stale := card_panel.visible and absf(card_panel.size.y - card_panel.get_combined_minimum_size().y) > 2.0
+	if _layout_dirty or card_height_stale or view != _last_view_size or absf(strip_bottom - _last_strip_bottom) > 0.5 or compass_panel.size.x <= 0.0:
 		layout_for(view, strip_bottom)
 
 
