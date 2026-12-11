@@ -334,7 +334,9 @@ export pure func applyEscapeGrandTourSpline(w: World) -> World =
           None => w,
           Some(pt) => {
             let posLy = scale(1.0 / lyKm(), pt.posKm);
-            { w | ship: { w.ship | origin: posLy, x0: w.ship.motion.x, heading: pt.heading } }
+            let dx = w.ship.motion.x - w.ship.x0;
+            let origLy = sub(posLy, scale(dx, pt.heading));
+            { w | ship: { w.ship | origin: origLy, heading: pt.heading } }
           }
         }
       },
@@ -344,7 +346,9 @@ export pure func applyEscapeGrandTourSpline(w: World) -> World =
         None => w,
         Some(pt) => {
           let posLy = scale(1.0 / lyKm(), pt.posKm);
-          { w | ship: { w.ship | origin: posLy, x0: w.ship.motion.x, heading: pt.heading } }
+          let dx = w.ship.motion.x - w.ship.x0;
+          let origLy = sub(posLy, scale(dx, pt.heading));
+          { w | ship: { w.ship | origin: origLy, heading: pt.heading } }
         }
       },
     _ => w
