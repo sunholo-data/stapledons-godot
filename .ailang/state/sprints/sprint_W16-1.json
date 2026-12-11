@@ -1,6 +1,6 @@
 {
   "sprint_id": "W16-1",
-  "status": "planned",
+  "status": "in_progress",
   "approved": true,
   "created": "2026-12-11",
   "design_doc": "design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md",
@@ -130,11 +130,15 @@
         "AC1: A new effective key clears the failure latch and backoff; idle child restarts while queued requests survive.",
         "AC1: The child env includes both exact Vertex/ADC fence values; the no-live guard holds."
       ],
-      "status": "pending",
+      "status": "done",
       "passes": null,
       "started": null,
       "completed": null,
-      "notes": null
+      "notes": "Iteration 165. Executor codex gpt-6.2-sol (158,827 tok). Controller gates outside the sandbox: test_ai_settings 121/0 (then 125/0 with the judge-survivor checks); ai-godot 91/2 and ai-relay 59/4 with failing names identical to base 87/2 and 59/4 (D-187 pins); ai-live-guard, uid-guard, script-gate-lint rc 0. Judge Sonnet 88 PASS, 0 blocking (eval_W16-1-M1_round_1_sonnet.json); survivors E3, E5b, E8 killed by added checks (124/1 each); E12 noted. Draft PR #543.",
+      "commits": [
+        "ea48f119",
+        "898931cf"
+      ]
     },
     {
       "id": "M2",
