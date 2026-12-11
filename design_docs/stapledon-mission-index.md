@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 165 | 2026-12-11 | W16-1 M1 BUILT (draft PR #543, `ea48f119` + `898931cf`): in the app a saved AI key beats an ambient env key, a new key clears the failure latch, th... |
 | 164 | 2026-12-11 | R2-2c C3b BUILT (PR #532, `4f7321a8` + `ed996a1b`, after merging main through Wave-14 as `9c703a2f`): the bridge resubmits a `correction_headroom` ... |
 | 163 | 2026-12-11 | Nightly red on `ea98e78c` (16 targets, 6 new from Waves 10–13): `sim` fixed forward (row 7bu, PR #540, merge `ef8be1b2`, judge Sonnet 96 PASS); the... |
 | 162 | 2026-12-10 | R2-2c C3-R BUILT (PR #532, merge `1f05e5fe` + `4228fafa`): main through Wave-13 merged into #532 and the crew's work section moved from protocol 2.... |

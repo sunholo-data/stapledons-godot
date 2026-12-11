@@ -7,64 +7,6 @@ Append-only. One entry per iteration, newest at the bottom.
 > the thing to grep before picking work, so the loop never repeats itself — is in
 > `stapledon-mission-index.md`.
 
-## 145 — 2026-12-04 — Row 7bk BUILT and judged on draft PR #511: `late-reply-test` derives its poll bounds from the run's own measured sleep lateness, and its stall arm is a valid control with a 300 ms elapsed check; green 7 of 8 under 16 busy workers against 0 of 4 for the O3 base; #511 now waits only on Mark's dev build (D-180); residuals in new row 7bl; Sonnet 76 PASS [PRODUCT]
-
-- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12). The clause-4 path moved. O3's own merge gate (row 7bk) is built and judged, so PR #511 waits only on Mark's dev-build OK under D-172 C. AC12 is re-measured on a quiet rig after the merge (O3 sprint M4). Clause 5 ongoing.
-- **Pick:** row 7bk under D-172 C (D-180 default A), named as next by iteration 144. Base main `f7f74b1bca16598f8e29992082d207fee81d5a61`, recorded at 2026-12-04T07:59:15Z. D-178 and D-180 OPEN with defaults; neither blocks this row.
-- **Preflight / observation:**
-  - Gate 0: armed, fire `stapledon-1796371069-83101` attempt 1, driver pin `b9f303103`. #497 (created 2026-11-30, no rotation due) and #474: 0 allowlisted directives. Inboxes `stapledon` and `mission-stapledon` empty. CLAIM sent to controlplane (`inbox_1796371283138_60ce2a18`). Iteration 144 reached gate-5 and posted its report; no orphan.
-  - The skill was read from the resolved symlink target. `MISSION_WORKDIR` is the attended main checkout (`feat/captain-command`, dirty); this fire did not touch it. The loop clone is `../stapledons-godot-iter144` (branch `mission/stapledon-iter144` = PR #511), reused because 7bk lands on O3's own branch.
-  - Main `f7f74b1b` CI success. Nightly #392 red on `ui-theme-check` (7as) and `basis-gate` (7at), both attended-owned and unchanged.
-  - Step 6a: 0 crash notices, 1 transcript-scan notice (fire `stapledon-1796069021-20551`, already reported).
-- **Design:** `design_docs/planned/r1/m4-7bk-late-reply-load-robust.md`, 469 lines.
-  - Designer rotation entry `pi:ollama/kimi-k3:cloud` was dead (Ollama weekly limit, HTTP 429; the probe's pi rc 0 carried `stopReason: error`), recorded with `mission-lane-dead.sh`. Fallback `claude:claude-opus-5-5` via claude-sub: round 0 about 22 min, revision 1 about 7 min, revision 2 about 5 min. Pointer written back.
-  - D1: each pre-expiry poll bound is `min(50 ms, max(10 ms, 2 × max(L_i, Q90)))` from the same run's sleep lateness, and the watchdog checks the bound's range itself. D3: a red run keeps its log under `.godot/tmp/late-reply-red`. D4: a behaviour-identical `_child_running()` seam so the round-1 survivors M3 and M6 get named arms.
-  - Quorum round 1 (Astra present, GLM and Kimi absent on the Ollama 429): **BLOCKED**. Astra: at the 50 ms ceiling the old timeout excuse spanned 52 ms, longer than the whole completion window, so every load-time `DRAIN_FAIL` was excused. The controller checked the arithmetic; revision 1 replaced the excuse with a valid control (tail confirmed readable, `MIN_BUDGET_US` 32,000 µs left) and drill DR18.
-  - Quorum round 2 (Sol and Astra present, GLM and Kimi absent): **BLOCKED**. Sol: the override called `super` even on an inconclusive attempt, so it could consume DR18's one-shot mutation. Astra: only `until − e` was checked, so a bridge that waited 2 s after completion still passed. The controller verified both premises; revision 2 applied both reviewers' own fixes under the narrow-refinement carve-out (no `super` on an inconclusive attempt, DR18b; elapsed ≤ 300 ms per attempt, DR19). There was no third round. The OpenRouter twins are not quorum providers. $0 metered.
-- **Plan / build:**
-  - Planner codex `gpt-6.2-sol` (rc 0): `-sprint.md` plus `sprint_R1-7BK-LATE-REPLY-LOAD.json` (`452ab5ce`), with 10 design corrections, a verified drill table and the AC2 load script.
-  - Executor codex `gpt-6.2-sol` (rc 0, about 25 min), no git writes; the controller rebuilt the commits from its `.snap/M<k>/` snapshots, byte-identical: M1 `a58f933e` (Makefile recipe, test, fixture), M2 `87d8a5e7` (stall arm), M3 `a1de1bb9` (seam, +6/−1 in `bridge/sim_bridge.gd`, the only production edit). Every drill red by its named FAIL line, controls green, sources restored.
-  - Controller gates outside the sandbox at `a1de1bb9`: `make ci-fast` rc 0 (940 s: strict, parity, replay 12/12, crew-parity), sim-bridge 110, sim-pipeline-test 8, script-gate-lint, uid-guard and python-guard ok. GitHub fast tier success on `a1de1bb9`.
-  - **AC2 under load** (16 busy `yes` workers, load 10.9–25.2): head 3 of 4 then 4 of 4 (7 of 8); the O3 base `eac6bf4b` with the same script 0 of 4. The one red was a 56.4 ms poll against the 50 ms ceiling, in a run whose own sleeps woke up to 143.8 ms late; its log was kept. Workers killed and counted 0.
-  - Evidence commit `22986075` adds `design_docs/reports/7bk-iter145/` (load runs, base runs, the kept red log, gate lines), the evaluation and the sprint JSON (M1–M3 passed, status `built-parked`). PR #511's body gained a 7bk section; it stays draft.
-- **Evaluation:** Sonnet (Agent tool, `agent-tool sonnet declared:alias-pin`, foreground, its own clone at `a1de1bb9`) **76/100 PASS**, 0 blocking (`eval_R1-7BK-LATE-REPLY-LOAD_round_1_sonnet.json`).
-  - It ran 20 mutations. Killed: the derived-bound formula (K3, Q90, CEILCLAMP), the live bound (WDLIVE), the valid-control rule with and without a rescue, the elapsed check, the seam three ways, M3 (NO_REREAD) and M6 (CURSOR). Survived: `CEIL60` and `FLOOR5` (the ceiling and floor constants), plus WDRANGE_ONLY and RESCUE_ONLY, which change nothing without a fault and whose faulted twins were killed.
-  - It saw `late_poll_stimulus`'s fixed 1,300 ms application bound miss by 2–5 ms in 3 of its 21 runs at ambient load 10–19. DR12 and DR18 are specified for load < 8 and stay unmeasured on a quiet host. All folded into new row 7bl.
-- **Routing evidence**
-
-  base=f7f74b1bca16598f8e29992082d207fee81d5a61@2026-12-04T09:56:05Z (Gate 4 `record gate4`; Gate 1 read the same SHA at 2026-12-04T07:59:15Z).
-
-  Resolver output:
-  - designer `recipe claude:claude-opus-5-5 declared:provider-pin`, with the rotation entry `pi:ollama/kimi-k3:cloud` dead (429) and `claude:claude-opus-5-5` used (pointer written back);
-  - planner `recipe codex:gpt-6.2-sol declared:planner-lane-default-pin` (first answer `agent-tool opus fail-closed:no-doc` before the doc existed);
-  - executor `recipe codex:gpt-6.2-sol declared:provider-pin`;
-  - evaluator `agent-tool sonnet declared:alias-pin`.
-
-  `MISSION_OVER_RATION`: google. The operator's standing request asked for each role as the routing table specifies, with the evaluator REQUIRED. Every role was spawned. The only failure was the designer rotation entry (`pi:ollama/kimi-k3:cloud`, Ollama 429), whose fallback was `claude:claude-opus-5-5`.
-
-  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
-  - Designer `claude:claude-opus-5-5` (claude-sub): round 0, revision 1, revision 2 (tok: not reported; subscription).
-  - Planner `codex:gpt-6.2-sol`: 135,365 tok.
-  - Executor `codex:gpt-6.2-sol`: 203,266 tok.
-  - Evaluator Agent `sonnet`: 99,489 tok, 23 tool calls, 691 s.
-  - Quorum: 2 rounds, $0 metered (codex seats; Ollama seats absent). Metered **$0 of $5**.
-
-- **CI:** main `f7f74b1b` success; PR #511 fast tier success on `a1de1bb9`. #511 is not merged this fire. The record lands as its own PR.
-- **Ruled out:**
-  - Merging #511 on the PASS: D-172 C and D-180 require Mark's dev-build OK, which goes through the next combined dev build.
-  - Widening the 50 ms ceiling inside this sprint to rescue the one red: OQ2's retune cannot reach a frozen ceiling, and doing it by hand after the judge would be an unjudged change. It goes to 7bl with a measurement-led acceptance.
-  - Running DR12 and DR18's quiet-host form now: ambient load was 10–19 all day.
-  - A third quorum round: both fixes were the reviewers' own and each premise was measured.
-- **Retro:**
-  1. Lesson: a single reviewer at a time still found real defects (the 52 ms excuse, the `super` on an inconclusive attempt, the unchecked elapsed time). With two of four seats absent on quota, the controller's job is to measure each premise before applying a fix, not to wait for a full panel.
-  2. Lesson: "no load lets a poll hold a whole slot" was a design premise, not a measurement. One run under 16 workers falsified it (a 143.8 ms sleep stall). A rule-3m ceiling needs its own in-run stimulus as much as its floor does.
-  3. Friction: the harness blocks a foreground `sleep`; bounded `until … sleep 10` loops inside `/bin/bash -c` worked. Two-argument `git rev-parse --short` failed again (the known trap).
-  4. Class share over the last 20 log headlines (124–145, with 139 and 142 unrecorded): 5 PRODUCT, 2 HARNESS (137, 138, both on Mark's orders), 13 ADMIN. Bar-moving check for the last 3: 145 moves the clause-4 path (O3's merge gate built), 144 the clause-4 path, 143 the clause-4 path. No DRIFT line.
-- **Record:**
-  - Charter: STATUS 145 added, STATUS 141 rotated to the end of the status archive. Row 7bk tagged BUILT; row 7av tagged; new row 7bl. CURRENT GOAL names iteration 145. D-180 stays OPEN.
-  - Log, index, dashboard. The design, plan, sprint JSON, evaluation and evidence travel on PR #511.
-- **Next:** row 7bl under D-172 C (it may land on #511 before Mark's OK and never delays it): make the ceiling and the 1,300 ms application bound follow measured stimuli, pin the floor and ceiling constants, and reach 8 of 8 under the 16-worker script. Then O3 joins the next combined dev build for Mark's OK (D-180), merges, and AC12 is re-measured on a quiet rig (O3 sprint M4). Rows 7bf, 7bg and 7bj wait for Mark's word (D-168 C).
-
 ## 146 — 2026-12-04 — Row 7bl BUILT and judged on draft PR #511: `late-reply-test` tolerates one recovered host stall per arm under an 80 ms cap, pins its floor, ceiling and cap against the watchdog, and applies the calibration tick from a witnessed readiness under a 1,450 ms fence; green 8 of 8 under 16 busy workers against 2 of 8 red for the 7bk base; #511 still waits only on Mark's dev build (D-180); survivors in new row 7bm; Sonnet 87 PASS [PRODUCT]
 
 - **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12). O3's test (row 7av's merge gate) lost its last two load-dependent reds. PR #511 waits only on Mark's dev-build OK under D-172 C. AC12 is re-measured on a quiet rig after the merge (O3 sprint M4). Clause 5 ongoing.
@@ -1041,3 +983,86 @@ Append-only. One entry per iteration, newest at the bottom.
 - **Next:** C3c on #532. Author the `course_correction` replay at **2.22** (plan steps 1–4: a seed-2 Sol crew session, a 31–45 day correction quote, arrival, planning during the drain, a refused commit while owed, then a commit at elapsed 0), record it on arm64 and seed x86_64, then add the judge-161 survivors G, I, J and N as `sim/stay_test.ail` cases.
   - Mark: a dev-build look at PR #532 (now through Wave-14); D-187, D-185 and D-186; D-180 to D-184 unchanged.
   - Tonight's nightly `rig/full` is the first on `67a47583` (with #540 and Wave-14).
+
+## 165 — 2026-12-11 — W16-1 M1 BUILT (draft PR #543, `ea48f119` + `898931cf`): in the app a saved AI key beats an ambient env key, a new key clears the failure latch, the live AI child is fenced from Vertex/ADC; Wave-16 doc through two pick-time quorum rounds (r3 under the carve-out); judge Sonnet 88 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK); clause 5 ongoing. Wave 16: W16-1 M1 of 4 built (W16-1 is 1 of 5 sub-milestones). Goal (R1 bar) unmoved.
+- **Pick:** Mark's attended Wave-16 tranche (`4a2a3afe`, 2026-12-11 19:03 local, "just write down all the pending stuff and put it in the mission loop") queues W16-1 → W16-5 ahead of the 2026-12-08 tranche, so W16-1 outranks iteration 164's Next (C3c). Clause map: no routable row moves clause 4.
+- **Preflight / observation:**
+  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1797016780-26882`, attempt 1.
+  - #523 (18 comments) and #497 (29) were read whole, with no watermark files: 0 allowlisted directives.
+  - Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1796069021-20551`, already reported).
+  - Inbox: a controlplane notice that the pinned source clone drifted 56 commits (the pin held, so this fire ran pinned), plus two triage-mission messages, both informational.
+  - Skill: the resolved skill directory and the pin's copy both match `origin/dev` on all 14 files.
+  - Main and CI: origin/main `4a2a3afe` with the fast tier green (`checks=1`). The record lives on PR #532's branch (iteration 164, `a8177916`).
+  - Died-mid-flight traces: none. Three side clones were clean apart from iteration 164's untracked judge evaluation JSON, with no local-only commits or stashes. `git worktree list` shows only the main checkout.
+- **Reality check (at `4a2a3afe`):** every W16-1 premise still held. `key_source` checks env first (`ui/settings/ai_settings.gd:81-86`), `LIVE_WRAP` has no Vertex fence, `PRIORITY`/`TIMEOUT_MS` and `purposes()` lack `feed`, and `ai/reply.ail` is PNG-only. No W16 PR or commit existed.
+- **Design (quorum-at-pick):** `mc_quorum_gate2` rc 1 (no artifact). `design-quorum --author gemini-4-carbon`; the doc came from an attended session that reads as Gemini, so Google was benched.
+  - **Round 1** (19:21:59Z): BLOCKED. Fable 5.2 rejected: no conflict surface, env-wins reversed without a reason, scene stages passed as fake `feed` weeks, a GDScript mirror of the sim reply, and unverified premises. Astra rejected: V10 stopped at the forwarder. Kimi and GLM were unreachable.
+  - **Revision 2** came from designer `claude:claude-opus-5-5` (rotation recipe, `claude-sub`, probe rc 0, run rc 0 in about 10 min). It added V13–V59, the measured history of env-first (AI.9 `9de15779` gave no reason; the real effect is the rig's exported key), a new kind `plate`, a sim-owned reply (`appraiseAndReply` already exists; the forwarder drops the message), protocol 2.23, and the F9 guard. The designer ran one read-only `gh pr view`, outside its brief; it said so and did not rely on it.
+  - **Round 2** (19:35:11Z): BLOCKED on completeness only, with concrete fixes and no dispute of direction:
+    - Fable: the base reds were UNMEASURED; re-recording the hello goldens would silently resolve D-187; `portrait`/`avatar` transport changed; the `feed` unblock was not asked for; the enqueue was unnamed; `tx_id` was optional.
+    - Astra: a missing `payload_ids` falls back to the star map.
+  - **Revision 3**, by the controller under the narrow-refinement carve-out, applied those fixes as written:
+    - V60: the four AI gates were run at `4a2a3afe` and their failing names recorded.
+    - V61: the pins are on hello line 1, so the hello goldens get a hand edit and AC2b.
+    - V62: `ai_key_check.gd` reads keys through `key_source`.
+    - V63: the dispatch is enqueued by `push_event_json`.
+    - `geminiImageNet` and JPEG are limited to `plate`.
+    - The `feed` unblock moved to row 7bx (attended).
+    - A 2.23 `compose_send` gets typed refusals for a missing `tx_id` or payload.
+  - No third round: the carve-out routes straight to the planner.
+- **Plan:** planner codex `gpt-6.2-sol` (recipe, probe rc 0, run rc 0 in about 12 min, 232,127 tok, own clone at `d8f2a538`, no git writes). Four milestones, about 630 LOC: M1 keys, latch and fence; M2 `plate` key, route, prompt and bridge; M3 plate JPEG/PNG and Net; M4 plate UI lifecycle. Gate table G1–G18, nine of them UNMEASURED IN SANDBOX. Committed `c0e2eb7b`.
+- **Build M1:** executor codex `gpt-6.2-sol` (recipe, run rc 0 in about 15 min, 158,827 tok, own clone, no git writes). It touched 8 files (+239/−14):
+  - precedence in `key_source`, plus `has_env_key`, `has_file_key` and the `_is_headless` seam;
+  - the panel's override line, and a Remove that re-checks the env key;
+  - `AiBridge.reset_failures()`, called by `AiSession.settings_changed()` when an effective-key fingerprint changes;
+  - the `LIVE_WRAP` fence variables and their allow-list test;
+  - two one-line supersession notes in the AI.9 docs.
+  Tests M1.1–M1.5 were written first, red before and green after, and each named mutation was killed with restores checked by sha. Committed by the controller as `ea48f119` (messages scanned: no closing keywords, control fired; secret scan clean, control ok).
+- **Controller gates (outside any sandbox, pinned rc.5 and Godot 4.7.2):**
+  - Base, at `4a2a3afe`/`c0e2eb7b`: `test_ai_settings` 105/0; `ai-live-guard` rc 0; `ai-stub` (both line 1 char 342), `ai-adapter` (line 7 char 817), `ai-godot` 87/2 and `ai-relay` 59/4, all red on the D-187 pins.
+  - Head, on `ea48f119`: `test_ai_settings` 121/0; `ai-godot` 91/2 and `ai-relay` 59/4, each with failing names identical to base (`comm` of the sorted FAIL lines: no new, none dropped); `ai-live-guard`, `uid-guard` and `script-gate-lint` rc 0.
+- **Evaluation:** judge Sonnet (Agent tool, foreground, own clone `../stapledons-godot-iter165-judge` at `ea48f119`; a different model from the codex executor and the Opus controller). The directive gave the plan, design, diff and gate commands, and no controller counts to confirm.
+  - **Round 1: 88/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_W16-1-M1_round_1_sonnet.json`). It measured the base and head failing names itself.
+  - All 5 planned mutations killed; 12 of 16 of its own killed.
+  - **Survivors:** E3 (Remove with an idle checker), E5b (Remove shown for an env-only key), E8 (fingerprints not updated after a reset, so every later settings change would clear the latch) and E12 (`_fallback_checks.erase` in `_save_key`, guarded by the fingerprint check).
+  - The controller added three assertions for E3, E5b and E8. Each mutant fails exactly its one check (124/1), and every restore was checked by sha; clean is 125/0. Committed `898931cf`. E12 is left as a note.
+- **Routing evidence**
+
+  base=4a2a3afedcde4c82fa54c89167e570903da66794@2026-12-11T20:26:38Z (Gate 4 `record gate4`; Gate 1's was the same SHA at 2026-12-11T19:20:28Z). The work is on its own branch `mission/stapledon-iter165` → draft PR #543. The record goes on PR #532's branch, as in iterations 158–164, written from `../stapledons-godot-iter158` after merging origin/main (`578a9c37`; only the charter overlapped).
+
+  Driver routing note: empty (lanes as configured; over-ration buckets `openrouter` and `google`).
+
+  Resolver output (`resolve-role-spawn.sh`, this fire):
+  - designer: `recipe claude:claude-opus-5-5 declared:provider-pin`;
+  - planner: `recipe codex:gpt-6.2-sol declared:planner-lane-default-pin` (`derive-planner-lane.sh` agrees);
+  - executor: `recipe codex:gpt-6.2-sol declared:provider-pin`;
+  - evaluator: `agent-tool sonnet declared:alias-pin`.
+
+  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The table routes the designer through the claude CLI recipe, the planner and executor through the codex recipe, and the evaluator through the Agent tool, and that is what ran. The evaluator ran in the foreground and returned a full deliverable. No role failed to spawn and no fallback was used. The designer's one revision is within the Fable/designer diet (one doc: one revision); revision 3 was the controller's carve-out edit, not a designer run.
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Designer `claude:claude-opus-5-5` (tok: not reported by `claude -p`; quota bucket claude).
+  - Planner `codex:gpt-6.2-sol` (232,127 tok; quota bucket codex).
+  - Executor `codex:gpt-6.2-sol` (158,827 tok; quota bucket codex).
+  - Evaluator `sonnet` via the Agent tool (63,987 tok; quota bucket sonnet).
+  - Quorum: 2 rounds × 2 present seats (`claude-fable-5-2@claude-p`, `codex:gpt-6.2-astra`), $0 reported.
+  - Metered total: **$0 of $5**.
+- **CI:** PR #543 stays a draft. It merges on the fast tier, the judge and Mark's dev-build OK (rule 4: the settings panel changes visibly), after W16-1 M2–M4 and with W16-5's combined `--dev` build. The fast tier on `898931cf` succeeded (run 48868794990).
+- **Ruled out:**
+  - Re-recording the AI hello goldens with `ai-stub-record`. Line 1 holds the D-187 model-id pins, so it would decide D-187 silently.
+  - Unblocking the Earth feed in W16-1. Nothing Mark asked for needs it; it would switch on live spend on a D-144 surface (row 7bx, attended).
+  - Building M2 in the same fire: one 30-minute milestone per executor run.
+  - Accepting AC2 by failure count. A new regression could hide behind a base failure that goes away, so failing names are compared as sets.
+- **Retro:**
+  1. Instrument, mine, caught before any reading counted: the survivor-mutation loop's first run passed `env -u …` through an unsplit zsh `$E`, so all four arms (clean and three mutants) returned rc 127. The clean arm's rc 127 was the control that exposed it, and the rerun without the variable gave 125/0 and 124/1 ×3. CLAUDE.md already warns (`${=flags}`); Gate 3b says to write loops for `/bin/bash`. One instance; no edit.
+  2. Process: a pick-time quorum on an attended doc marked "Approved" still caught two silent-decision hazards. Re-recording the goldens would have resolved D-187, and the `feed` unblock would have switched on live spend on a Do-not-touch file. Neither changes what Mark asked for. Worth keeping the quorum on attended docs.
+  3. Role discipline: the designer made one read-only `gh pr view` outside its brief and reported it itself. No harm; noted.
+  4. Harness share over the last 20 log headlines (146 to 165): 0/20 HARNESS.
+- **Record:**
+  - Charter: STATUS 165 added; STATUS 162 rotated to the end of the status archive; the W16-1 row tagged `[IN-SPRINT: M1 BUILT iteration 165 …; NEXT: M2]`; new row 7bx; CURRENT GOAL names iteration 165. #532 merged origin/main (`578a9c37`) so its charter carries the Wave-16 tranche.
+  - On #543: design doc r2 (`a1ea6806`) and r3 (`d8f2a538`), the sprint plan and JSON (`c0e2eb7b`), M1 (`ea48f119`, `898931cf`), and the sprint JSON M1 progress.
+  - On #532: the evaluation JSON, this log entry, the dashboard and the index.
+- **Next:** W16-1 M2 on #543: the `plate` key, route, prompt, bridge admission and drop cancellation (plan §M2; hand-edit the hello goldens, AC2b). Then M3 and M4.
+  - C3c on #532 waits behind Wave 16 per Mark's tranche order.
+  - Mark: a dev-build look at #532 (now through Wave-15) when convenient; D-187 (the Wave-16 doc's V6 recorded a live HTTP 200 for `gemini-nano-banana-3` on 2026-12-11, which bears on its option A); D-185, D-186; D-180 to D-184 unchanged.
