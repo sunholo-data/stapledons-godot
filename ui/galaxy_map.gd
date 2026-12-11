@@ -31,6 +31,7 @@ signal target_selected(star_id: String)
 signal telescope_requested(reference: Dictionary)
 signal inspect_requested(reference: Dictionary)
 signal observation_opened
+signal enable_course_plotting_requested
 
 const ObjectReference = preload("res://ui/object_reference.gd")
 const ObservationIndex = preload("res://ui/observation_index.gd")
@@ -272,12 +273,28 @@ var _probable_binary_badge := Label.new()
 var _unsurveyed_medium_notice := Label.new()
 
 var _points := MultiMeshInstance3D.new()
+var _thin_disc_points := MultiMeshInstance3D.new()
+var _thin_disc_material: ShaderMaterial = null
+var thin_disc_star_count := 0
+var _cat_base_custom := PackedColorArray()
+var _cat_atten_bucket := -1
+var selected_custom_target: Dictionary = {}
+var drawn_sky_beacons: Array = []
 var _overlay := Control.new()
 var inspector_panel: PanelContainer = null
 var inspector_window: MovableHudWindow = null
 var finder_window: MovableHudWindow = null
 var reason_window: MovableHudWindow = null
 var hindsight_window: MovableHudWindow = null
+var voyage_breadcrumb_row := HBoxContainer.new()
+var breadcrumb_survey_button := Button.new()
+var breadcrumb_plot_button := Button.new()
+var breadcrumb_orbit_button := Button.new()
+var scale_zoom_row := HBoxContainer.new()
+var zoom_local_50_button := Button.new()
+var zoom_gaia_326_button := Button.new()
+var zoom_disc_1500_button := Button.new()
+var scale_indicator_label := Label.new()
 var hero_stats_row := GridContainer.new()
 var hero_distance := DisplayBinding.new().bind("journey.plan.distance", "%.2f ly")
 var hero_ship_time := DisplayBinding.new().bind("journey.plan.ship_years", "%.2f yr")
@@ -335,6 +352,9 @@ func _build() -> void:
 	add_child(camera)
 	camera.current = true
 	add_child(_points)
+	_thin_disc_points.name = "ThinDiscPoints"
+	add_child(_thin_disc_points)
+	_build_thin_disc_starfield()
 	_reach_points_root.name = "ReachPointsRoot"
 	add_child(_reach_points_root)
 	var layer := CanvasLayer.new()
@@ -394,6 +414,7 @@ func _build() -> void:
 	controls_help_button.pressed.connect(func() -> void: set_engineering_expanded(not engineering_expanded))
 	chrome_row.add_child(controls_help_button)
 	inspector_window = MovableHudWindow.attach(panel, "Star Inspector", chrome_row)
+	_build_voyage_breadcrumb(box)
 
 	# 1. TOP HERO SUMMARY (Always visible, never scrolled; _title stays direct child of box for audit).
 	_title.add_theme_font_size_override("font_size", 20)
@@ -551,6 +572,7 @@ func _build() -> void:
 	plot_inspection_button.pressed.connect(plot_inspected_star)
 	plot_inspection_button.hide()
 	box.add_child(plot_inspection_button)
+	_build_scale_zoom_controls(box)
 
 	# 4. COLLAPSED-BY-DEFAULT PHYSICS & ISM TELEMETRY DRAWER.
 	box.add_child(HSeparator.new())
@@ -697,14 +719,17 @@ func _build() -> void:
 	add_child(observer_layer)
 	observation_panel = TelescopePanel.new()
 	observer_layer.add_child(observation_panel)
+	observation_panel.attach_finder_overlay(finder_overlay)
 	observation_panel.closed.connect(func(): _map_canvas.show())
-	observation_panel.open_map.connect(func(reference):
+	observation_panel.open_map.connect(func(reference: Dictionary):
 		_closing_for_map = true
-		if str(reference.get("kind", "")) == "syn1":
-			focus_sky_detection(reference)
+		var is_sky_lead: bool = str(reference.get("kind", "")) == "syn1" or bool(reference.get("plot_course", false)) or reference.has("dwell_mode")
+		if is_sky_lead:
+			observation_panel.close_panel()
+			focus_sky_detection(reference, true)
 		else:
 			focus_object(reference, true)
-		observation_panel.close_panel()
+			observation_panel.close_panel()
 		_closing_for_map = false)
 	observation_panel.open_field_map.connect(func(plate_id):
 		_closing_for_map = true
@@ -809,6 +834,172 @@ func _configure_icon_button(btn: Button, icon_name: String, title: String, hotke
 	ConsoleIcons.bind_hover(btn, title, hotkey, desc)
 
 
+func _build_voyage_breadcrumb(parent: VBoxContainer) -> void:
+	voyage_breadcrumb_row.name = "VoyageBreadcrumbRow"
+	voyage_breadcrumb_row.add_theme_constant_override("separation", 3)
+	parent.add_child(voyage_breadcrumb_row)
+
+	breadcrumb_survey_button.name = "BreadcrumbStepSurvey"
+	breadcrumb_survey_button.text = "1. Survey Sky [T]"
+	breadcrumb_survey_button.tooltip_text = "Step 1: Open the Bow Sky Survey to find biosignatures, beacons, and Gaia DR4 dark-mass leads"
+	breadcrumb_survey_button.theme_type_variation = "HUDFlat"
+	breadcrumb_survey_button.focus_mode = Control.FOCUS_NONE
+	breadcrumb_survey_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	breadcrumb_survey_button.add_theme_font_size_override("font_size", 10)
+	breadcrumb_survey_button.pressed.connect(func() -> void: open_observation({}, "sky_survey"))
+	voyage_breadcrumb_row.add_child(breadcrumb_survey_button)
+
+	var sep1 := Label.new()
+	sep1.text = "→"
+	sep1.theme_type_variation = "HUDHint"
+	sep1.add_theme_font_size_override("font_size", 10)
+	voyage_breadcrumb_row.add_child(sep1)
+
+	breadcrumb_plot_button.name = "BreadcrumbStepPlot"
+	breadcrumb_plot_button.text = "2. Plot & Launch [M]"
+	breadcrumb_plot_button.tooltip_text = "Step 2: Select a star or beacon on the 3D Star Chart, choose cruise speed, and launch"
+	breadcrumb_plot_button.theme_type_variation = "HUDSelected"
+	breadcrumb_plot_button.focus_mode = Control.FOCUS_NONE
+	breadcrumb_plot_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	breadcrumb_plot_button.add_theme_font_size_override("font_size", 10)
+	breadcrumb_plot_button.pressed.connect(func() -> void:
+		if mode != "helm" and not guided_read_only:
+			_on_enable_course_plotting())
+	voyage_breadcrumb_row.add_child(breadcrumb_plot_button)
+
+	var sep2 := Label.new()
+	sep2.text = "→"
+	sep2.theme_type_variation = "HUDHint"
+	sep2.add_theme_font_size_override("font_size", 10)
+	voyage_breadcrumb_row.add_child(sep2)
+
+	breadcrumb_orbit_button.name = "BreadcrumbStepOrbit"
+	breadcrumb_orbit_button.text = "3. Orbit & Contact [O]"
+	breadcrumb_orbit_button.tooltip_text = "Step 3: After arriving at your destination star, press [O] to open Orbital Contact"
+	breadcrumb_orbit_button.theme_type_variation = "HUDFlat"
+	breadcrumb_orbit_button.focus_mode = Control.FOCUS_NONE
+	breadcrumb_orbit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	breadcrumb_orbit_button.add_theme_font_size_override("font_size", 10)
+	ConsoleIcons.bind_hover(breadcrumb_orbit_button, "Orbit & Contact", "O", breadcrumb_orbit_button.tooltip_text)
+	voyage_breadcrumb_row.add_child(breadcrumb_orbit_button)
+
+
+func _build_scale_zoom_controls(parent: VBoxContainer) -> void:
+	scale_zoom_row.name = "ScaleZoomRow"
+	scale_zoom_row.add_theme_constant_override("separation", 4)
+	parent.add_child(scale_zoom_row)
+
+	var scale_tip := "Measured Gaia 3D stars inside 326 ly · Milky Way thin-disc field beyond 326 ly"
+	var specs := [
+		[zoom_local_50_button, "ZoomLocal50Button", "Local 50 ly", 50.0, "Frame nearby 50 ly solar neighbourhood (measured Gaia & CNS5 catalogue)"],
+		[zoom_gaia_326_button, "ZoomGaia326Button", "Gaia 326 ly", 380.0, "Frame full 100 pc (326 ly) measured Gaia 3D star sphere"],
+		[zoom_disc_1500_button, "ZoomDisc1500Button", "Galactic 1,500 ly", 1500.0, "Frame 1,500–3,000 ly Milky Way thin-disc field and deep-sky survey beacons"],
+	]
+	for spec: Array in specs:
+		var btn: Button = spec[0]
+		btn.name = str(spec[1])
+		btn.text = str(spec[2])
+		btn.tooltip_text = str(spec[4])
+		btn.theme_type_variation = "HUDButton"
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.add_theme_font_size_override("font_size", 11)
+		var target_d: float = float(spec[3])
+		btn.pressed.connect(func() -> void: zoom_to_scale(target_d))
+		ConsoleIcons.bind_hover(btn, str(spec[2]), "", str(spec[4]))
+		scale_zoom_row.add_child(btn)
+
+	scale_indicator_label.name = "ScaleIndicatorLabel"
+	# Zero digits in Label.text to preserve DisplayBinding.audit(inspector_panel); full scale detail in tooltip_text.
+	scale_indicator_label.text = "Measured Gaia core · Milky Way thin-disc field beyond"
+	scale_indicator_label.tooltip_text = scale_tip
+	scale_indicator_label.theme_type_variation = "HUDHint"
+	scale_indicator_label.clip_text = true
+	scale_indicator_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	scale_indicator_label.add_theme_font_size_override("font_size", 10)
+	ConsoleIcons.bind_hover(scale_indicator_label, "Star Chart Scale", "", scale_tip)
+	parent.add_child(scale_indicator_label)
+
+
+func zoom_to_scale(target_dist_ly: float) -> void:
+	if survey_context:
+		return
+	var ship: Variant = ship_world_pos()
+	pivot = Vector3.ZERO if target_dist_ly >= 300.0 else (ship as Vector3 if ship is Vector3 else Vector3.ZERO)
+	dist = clampf(target_dist_ly, DIST_MIN, DIST_MAX)
+	_update_camera()
+	_overlay.queue_redraw()
+
+
+func _update_scale_zoom_pills() -> void:
+	if not is_instance_valid(zoom_local_50_button):
+		return
+	var tier := "local" if dist <= 140.0 else ("gaia" if dist <= 700.0 else "disc")
+	zoom_local_50_button.theme_type_variation = "HUDSelected" if tier == "local" else "HUDButton"
+	zoom_gaia_326_button.theme_type_variation = "HUDSelected" if tier == "gaia" else "HUDButton"
+	zoom_disc_1500_button.theme_type_variation = "HUDSelected" if tier == "disc" else "HUDButton"
+
+
+func _build_thin_disc_starfield() -> void:
+	var sample := FarFieldMapLod.generate_thin_disc_sample(4800, 104729)
+	var n := sample.size() / FarFieldMapLod.THIN_DISC_STRIDE
+	thin_disc_star_count = n
+	if n <= 0:
+		return
+	if _thin_disc_material == null:
+		_thin_disc_material = ShaderMaterial.new()
+		_thin_disc_material.shader = STAR_SHADER
+	var quad := QuadMesh.new()
+	quad.material = _thin_disc_material
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = quad
+	mm.instance_count = n
+	for i in n:
+		var base := i * FarFieldMapLod.THIN_DISC_STRIDE
+		var x := sample[base]
+		var y := sample[base + 1]
+		var z := sample[base + 2]
+		var teff := sample[base + 3]
+		var px := sample[base + 4]
+		var alpha := sample[base + 5]
+		var wp := Starfield.galactic_to_world(Vector3(x, y, z))
+		var rgb := Blackbody.rgb_unit_luminance(teff)
+		rgb /= maxf(rgb.x, maxf(rgb.y, rgb.z))
+		var tinted := FarFieldMapLod.star_tint_for("syn1:0,0,0:0000000000", Color(rgb.x, rgb.y, rgb.z, alpha))
+		mm.set_instance_transform(i, Transform3D(Basis(), wp))
+		mm.set_instance_custom_data(i, Color(tinted.r * tinted.a, tinted.g * tinted.a, tinted.b * tinted.a, px))
+	_thin_disc_points.multimesh = mm
+	_thin_disc_points.extra_cull_margin = 16384.0
+
+
+func _update_gaia_core_attenuation() -> void:
+	if _points.multimesh == null or _cat_base_custom.is_empty():
+		return
+	var atten := FarFieldMapLod.gaia_core_attenuation(dist)
+	var size_scale := FarFieldMapLod.gaia_core_size_scale(dist)
+	var thin_stride := 1 if dist <= 550.0 else (4 if dist <= 950.0 else 10)
+	var bucket := 0 if dist <= 320.0 else (int(round(atten * 20.0)) + thin_stride * 100)
+	if bucket == _cat_atten_bucket:
+		return
+	_cat_atten_bucket = bucket
+	var mm := _points.multimesh
+	var n := mini(mm.instance_count, _cat_base_custom.size())
+	if bucket == 0:
+		for i in n:
+			mm.set_instance_custom_data(i, _cat_base_custom[i])
+		return
+	for i in n:
+		var c := _cat_base_custom[i]
+		if i == selected_index or names.has(i):
+			mm.set_instance_custom_data(i, Color(c.r * maxf(atten, 0.45), c.g * maxf(atten, 0.45), c.b * maxf(atten, 0.45), maxf(1.3, c.a * maxf(size_scale, 0.72))))
+		elif thin_stride > 1 and (i % thin_stride) != 0:
+			mm.set_instance_custom_data(i, Color(0.0, 0.0, 0.0, 0.0))
+		else:
+			mm.set_instance_custom_data(i, Color(c.r * atten, c.g * atten, c.b * atten, maxf(0.85, c.a * size_scale)))
+
+
 func set_engineering_expanded(expanded: bool) -> void:
 	engineering_expanded = expanded
 	engineering_drawer.visible = expanded
@@ -827,6 +1018,10 @@ func launch_or_review_journey() -> bool:
 		elif selected_reach_index >= 0 and reach_registry != null:
 			_pending = plan_by_id_intent(selected_star_id, selected_reach_index)
 			tick()
+		elif not selected_custom_target.is_empty():
+			_pending = _custom_target_plan_intent()
+			if not _pending.is_empty():
+				tick()
 	return open_commit_dialog()
 
 
@@ -1035,7 +1230,7 @@ func _active_candidate_index() -> int:
 
 
 func _candidate_world_pos(c: Dictionary) -> Variant:
-	var hid := str(c.get("host", ""))
+	var hid := str(c.get("host", c.get("star_id", c.get("id", ""))))
 	var idx := index_of(hid)
 	if idx >= 0:
 		return world_pos(idx)
@@ -1043,23 +1238,33 @@ func _candidate_world_pos(c: Dictionary) -> Variant:
 		var ridx := reach_registry.index_of_id(hid)
 		if ridx >= 0:
 			return reach_registry.world_position(ridx)
-	if c.has("pos") and c["pos"] is Dictionary:
-		return _map_position(c["pos"])
+	if c.has("pos"):
+		var pv: Variant = c["pos"]
+		if pv is Dictionary:
+			return _map_position(pv as Dictionary)
+		if pv is Array and (pv as Array).size() >= 3:
+			var pa: Array = pv
+			return Starfield.galactic_to_world(Vector3(float(pa[0]), float(pa[1]), float(pa[2])))
 	return null
 
 
 func _on_finder_candidate_picked(cand_idx: int, c: Dictionary) -> void:
 	_selected_candidate_index = cand_idx
-	var hid := str(c.get("host", ""))
+	var hid := str(c.get("host", c.get("star_id", c.get("id", ""))))
 	var star_idx := index_of(hid)
 	if star_idx >= 0:
 		select(star_idx)
 		frame_star(star_idx)
-	elif reach_registry != null:
+	elif reach_registry != null and reach_registry.index_of_id(hid) >= 0:
 		var ridx := reach_registry.index_of_id(hid)
-		if ridx >= 0:
-			select_reach_star(ridx)
-			frame_reach_star(ridx)
+		select_reach_star(ridx)
+		frame_reach_star(ridx)
+	elif c.has("pos"):
+		select_sky_lead(c, false)
+		var wp: Variant = _candidate_world_pos(c)
+		if wp is Vector3:
+			var ship: Variant = ship_world_pos()
+			_frame_points(PackedVector3Array([ship if ship != null else Vector3.ZERO, wp as Vector3]))
 	reason_card.refresh(_last_view, cand_idx)
 	reason_card_sheet.visible = true
 	_update_burn_profile_buttons()
@@ -1111,13 +1316,114 @@ func _update_burn_profile_buttons() -> void:
 	reason_plot_button.disabled = sim == null or guided_read_only or survey_context or journey_state() == "committed"
 
 
+func _on_enable_course_plotting() -> bool:
+	return enable_helm_plotting()
+
+
 func enable_helm_plotting() -> bool:
 	if guided_read_only:
 		return false
 	set_mode("helm", true)
+	if is_inside_tree():
+		var win := get_window()
+		if win != null and win != get_tree().root:
+			win.title = "Navigation · Course Plotting · M / Esc close"
+	enable_course_plotting_requested.emit()
 	if sim != null and not _pending.is_empty():
 		tick()
 	return mode == "helm"
+
+
+func _custom_target_plan_intent() -> Dictionary:
+	if selected_custom_target.is_empty():
+		return {}
+	var sid := str(selected_custom_target.get("star_id", selected_custom_target.get("id", "")))
+	if sid.is_empty():
+		return {}
+	var p: Variant = selected_custom_target.get("pos", [])
+	var px := 0.0
+	var py := 0.0
+	var pz := 0.0
+	if p is Array and (p as Array).size() >= 3:
+		px = float(p[0]); py = float(p[1]); pz = float(p[2])
+	elif p is Dictionary:
+		px = float((p as Dictionary).get("x", 0.0))
+		py = float((p as Dictionary).get("y", 0.0))
+		pz = float((p as Dictionary).get("z", 0.0))
+	else:
+		return {}
+	return {
+		"k": "plan",
+		"target": {"index": 0, "id": sid, "pos": {"x": px, "y": py, "z": pz}},
+		"cruise_phi": cruise_phi,
+	}
+
+
+func select_sky_lead(ref: Dictionary, auto_tick_now := false) -> bool:
+	if survey_context or (observation_panel != null and observation_panel.visible):
+		return false
+	var sid := str(ref.get("star_id", ref.get("id", ref.get("host", ""))))
+	if sid.is_empty():
+		return false
+	var lbl := str(ref.get("label", ref.get("name", "")))
+	if not lbl.is_empty():
+		_names_by_id[sid] = lbl
+	var idx := index_of(sid)
+	if idx >= 0:
+		if not select(idx):
+			return false
+		if auto_tick_now and sim != null and not _pending.is_empty():
+			tick()
+		return true
+	if reach_registry != null:
+		var ridx := reach_registry.index_of_id(sid)
+		if ridx >= 0:
+			if not select_reach_star(ridx):
+				return false
+			if auto_tick_now and sim != null and not _pending.is_empty():
+				tick()
+			return true
+	var p: Variant = ref.get("pos", [])
+	var px := 0.0
+	var py := 0.0
+	var pz := 0.0
+	var has_pos := false
+	if p is Array and (p as Array).size() >= 3:
+		px = float(p[0]); py = float(p[1]); pz = float(p[2])
+		has_pos = true
+	elif p is Dictionary and (p as Dictionary).has("x"):
+		px = float((p as Dictionary).get("x", 0.0))
+		py = float((p as Dictionary).get("y", 0.0))
+		pz = float((p as Dictionary).get("z", 0.0))
+		has_pos = true
+	if not has_pos:
+		return false
+	var dist_ly := float(ref.get("distance_ly", sqrt(px * px + py * py + pz * pz)))
+	selected_index = -1
+	selected_reach_index = -1
+	selected_star_id = sid
+	home_highlight = false
+	selected_body = ""
+	var norm := ref.duplicate(true)
+	norm["id"] = sid
+	norm["star_id"] = sid
+	if lbl.is_empty():
+		norm["label"] = sid
+	else:
+		norm["label"] = lbl
+	norm["pos"] = [px, py, pz]
+	norm["distance_ly"] = dist_ly
+	selected_custom_target = norm
+	observation_selection = norm.duplicate(true)
+	if planning():
+		_pending = _custom_target_plan_intent()
+	_sync_computing_indicator()
+	_refresh_observation_actions()
+	target_selected.emit(sid)
+	if auto_tick_now and sim != null and not _pending.is_empty():
+		tick()
+	_overlay.queue_redraw()
+	return true
 
 
 func plot_and_review_reason_candidate() -> bool:
@@ -1157,19 +1463,26 @@ func focus_spotlight_discovery() -> bool:
 	if not (c is Dictionary):
 		return false
 	if mode != "helm" and not guided_read_only:
-		set_mode("helm", false)
+		_on_enable_course_plotting()
 	_on_finder_candidate_picked(_spotlight_candidate_index, c as Dictionary)
 	if sim != null and not _pending.is_empty():
 		tick()
 	return true
 
 
-func focus_sky_detection(reference: Dictionary) -> bool:
-	var sid := str(reference.get("star_id", reference.get("id", "")))
+func focus_sky_detection(reference: Dictionary, auto_plot := true) -> bool:
+	var sid := str(reference.get("star_id", reference.get("id", reference.get("host", ""))))
 	if sid.is_empty():
 		return false
+	var lbl := str(reference.get("label", reference.get("name", "")))
+	if not lbl.is_empty():
+		_names_by_id[sid] = lbl
 	observation_selection = reference.duplicate(true)
 	set_survey_context(false)
+	if auto_plot and not guided_read_only and journey_state() != "committed":
+		if mode != "helm":
+			_on_enable_course_plotting()
+		select_sky_lead(reference, true)
 	var idx := index_of(sid)
 	if idx >= 0:
 		frame_star(idx)
@@ -1184,10 +1497,14 @@ func focus_sky_detection(reference: Dictionary) -> bool:
 			_overlay.queue_redraw()
 			return true
 	var p: Variant = reference.get("pos", [])
+	var target_w: Variant = null
 	if p is Array and (p as Array).size() >= 3:
-		var ship = ship_world_pos()
-		var target_w := Starfield.galactic_to_world(Vector3(float(p[0]), float(p[1]), float(p[2])))
-		_frame_points(PackedVector3Array([ship if ship != null else Vector3.ZERO, target_w]))
+		target_w = Starfield.galactic_to_world(Vector3(float(p[0]), float(p[1]), float(p[2])))
+	elif p is Dictionary and (p as Dictionary).has("x"):
+		target_w = _map_position(p as Dictionary)
+	if target_w is Vector3:
+		var ship: Variant = ship_world_pos()
+		_frame_points(PackedVector3Array([ship if ship != null else Vector3.ZERO, target_w as Vector3]))
 		_refresh_observation_actions()
 		_overlay.queue_redraw()
 		return true
@@ -1256,6 +1573,7 @@ func load_catalogue(path: String) -> void:
 	mm.mesh = quad
 	mm.instance_count = catalogue.size()
 	_cat_world_pos.resize(catalogue.size())
+	_cat_base_custom.resize(catalogue.size())
 	for i in catalogue.size():
 		var s: Dictionary = catalogue[i]
 		var wp := world_pos(i)
@@ -1264,10 +1582,14 @@ func load_catalogue(path: String) -> void:
 		rgb /= maxf(rgb.x, maxf(rgb.y, rgb.z))
 		var px := clampf(5.5 - 0.3 * float(s["vmag"]), 1.3, 6.0) # V 99 (no photometry): the smallest point
 		var glow := clampf(0.95 - 0.04 * float(s["vmag"]), 0.3, 0.95)
+		var cdata := Color(rgb.x * glow, rgb.y * glow, rgb.z * glow, px)
+		_cat_base_custom[i] = cdata
 		mm.set_instance_transform(i, Transform3D(Basis(), wp))
-		mm.set_instance_custom_data(i, Color(rgb.x * glow, rgb.y * glow, rgb.z * glow, px))
+		mm.set_instance_custom_data(i, cdata)
 	_points.multimesh = mm
 	_points.extra_cull_margin = 16384.0
+	_cat_atten_bucket = -1
+	_update_gaia_core_attenuation()
 
 
 ## R3-REACH RE1d4: load the 100 pc (326 ly) columnar binary star registry and build
@@ -1329,7 +1651,11 @@ func _rebuild_reach_lod(force := false) -> void:
 	var vbucket := snappedf(vcut, 0.5)
 	var pivot_gal := Starfield.world_to_galactic(pivot)
 	var pleaf := reach_registry.leaf_of_galactic(pivot_gal.x, pivot_gal.y, pivot_gal.z)
-	var key := "%s:%.1f:%d,%d,%d" % [band, vbucket, pleaf.x, pleaf.y, pleaf.z] if band == "local" else "%s:%.1f" % [band, vbucket]
+	var far_stride := FarFieldMapLod.gaia_far_stride(dist)
+	var core_atten := FarFieldMapLod.gaia_core_attenuation(dist)
+	var core_size := FarFieldMapLod.gaia_core_size_scale(dist)
+	var atten_bucket := 0 if dist <= 320.0 else int(round(core_atten * 10.0))
+	var key := ("%s:%.1f:%d,%d,%d" % [band, vbucket, pleaf.x, pleaf.y, pleaf.z] if band == "local" else "%s:%.1f" % [band, vbucket]) + ":%d:%d" % [far_stride, atten_bucket]
 	if not force and key == _reach_lod_key:
 		return
 	_reach_lod_key = key
@@ -1360,10 +1686,12 @@ func _rebuild_reach_lod(force := false) -> void:
 
 	reach_drawn_count = 0
 	reach_leaves_active = 0
-	var max_total := 45000 if not local_mode else 60000
+	var max_total := 60000 if local_mode else (2400 if dist > 1600.0 else (4500 if dist > 900.0 else (12000 if dist > 450.0 else 45000)))
 	var stride := 1
 	if not local_mode and vcut > 13.0:
 		stride = 2
+	if not local_mode and far_stride > stride:
+		stride = far_stride
 
 	for pi in p_lists.size():
 		if reach_drawn_count >= max_total:
@@ -1417,6 +1745,9 @@ func _rebuild_reach_lod(force := false) -> void:
 				rgb = rgb.lerp(Vector3(0.96, 0.72, 0.30), 0.45)
 			var px := clampf(4.8 - 0.24 * vm, 1.1, 4.6)
 			var glow := clampf(0.88 - 0.045 * vm, 0.22, 0.88)
+			if not marked_rows.has(idx) and dist > 320.0:
+				glow *= core_atten
+				px = maxf(0.85, px * core_size)
 			mm.set_instance_transform(k, Transform3D(Basis(), w_pos[idx]))
 			mm.set_instance_custom_data(k, Color(rgb.x * glow, rgb.y * glow, rgb.z * glow, px))
 		var mi := MultiMeshInstance3D.new()
@@ -1546,6 +1877,7 @@ func select_reach_star(row_idx: int) -> bool:
 	selected_index = -1
 	selected_reach_index = row_idx
 	selected_star_id = reach_registry.id_of(row_idx)
+	selected_custom_target = {}
 	home_highlight = false
 	selected_body = ""
 	if planning():
@@ -1596,6 +1928,7 @@ func preselect(i: int) -> bool:
 	selected_index = i
 	selected_reach_index = -1
 	selected_star_id = str(catalogue[i]["id"])
+	selected_custom_target = {}
 	home_highlight = false;selected_body = ""
 	if planning():_pending = plan_intent(i)
 	_sync_computing_indicator()
@@ -1698,9 +2031,10 @@ func set_survey_context(on: bool) -> void:
 	survey_layer.layout_for(get_viewport().get_visible_rect().size, PANEL_WIDTH)
 	survey_layer.activate(on)
 	_points.visible = not on
+	_thin_disc_points.visible = not on
 	_reach_points_root.visible = not on
 	earth_beams.visible = not on and earth_toggle.button_pressed
-	for control in [centre_button, fit_button, home_button, ism_toggle, local_ism_button, earth_toggle, commit_button, cancel_button]:
+	for control in [centre_button, fit_button, home_button, ism_toggle, local_ism_button, earth_toggle, commit_button, cancel_button, zoom_local_50_button, zoom_gaia_326_button, zoom_disc_1500_button]:
 		control.disabled = on
 	if sim == null:
 		for control in [home_button, commit_button, cancel_button]: control.disabled = true
@@ -1762,7 +2096,7 @@ func system_bodies() -> Array:
 func plan_body(id: String) -> void:
 	if not planning():return
 	observation_selection = {"kind": "body", "id": id}
-	selected_index = -1;home_highlight = false;selected_body = id
+	selected_index = -1;selected_reach_index = -1;selected_star_id = "";selected_custom_target = {};home_highlight = false;selected_body = id
 	_pending = SimBridge.body_plan(id, minf(cruise_phi, phi_default), {"mode": "stop"})
 	_overlay.queue_redraw()
 
@@ -1803,7 +2137,7 @@ var home_highlight := false
 
 func plan_home() -> void:
 	if not planning():return
-	selected_index = -1;selected_reach_index = -1;selected_star_id = "";selected_body = ""
+	selected_index = -1;selected_reach_index = -1;selected_star_id = "";selected_custom_target = {};selected_body = ""
 	home_highlight = true
 	plan_target(HOME)
 	_overlay.queue_redraw()
@@ -1817,6 +2151,8 @@ func set_cruise_phi(phi: float, clamp: bool = true) -> void:
 		_pending = plan_intent(selected_index)
 	elif selected_reach_index >= 0 and reach_registry != null and planning():
 		_pending = plan_by_id_intent(selected_star_id, selected_reach_index)
+	elif not selected_custom_target.is_empty() and planning():
+		_pending = _custom_target_plan_intent()
 	_update_burn_profile_buttons()
 	_sync_computing_indicator()
 
@@ -1922,6 +2258,8 @@ func set_mode(m: String, carry_selection := true) -> void:
 			_pending = plan_intent(selected_index) # the chart's selection carries over (unless already the plan)
 		elif selected_reach_index >= 0 and reach_registry != null and cur_tid != selected_star_id:
 			_pending = plan_by_id_intent(selected_star_id, selected_reach_index)
+		elif not selected_custom_target.is_empty() and cur_tid != selected_star_id:
+			_pending = _custom_target_plan_intent()
 	_sync_computing_indicator()
 	_refresh_observation_actions()
 	refresh()
@@ -2224,6 +2562,12 @@ func _refresh_view() -> void:
 			if ridx >= 0:
 				inputs["target_id"] = str(target.id)
 				inputs["distance_ly"] = reach_registry.distance_ly(ridx)
+		if not inputs.has("distance_ly"):
+			if not selected_custom_target.is_empty() and str(selected_custom_target.get("star_id", selected_custom_target.get("id", ""))) == str(target.id):
+				inputs["distance_ly"] = float(selected_custom_target.get("distance_ly", 0.0))
+			elif target is Dictionary and (target as Dictionary).has("pos") and (target as Dictionary)["pos"] is Dictionary and FarFieldMapLod.is_synthesised_star_id(str(target.id)):
+				var tp: Dictionary = (target as Dictionary)["pos"]
+				inputs["distance_ly"] = sqrt(float(tp.get("x", 0.0)) * float(tp.get("x", 0.0)) + float(tp.get("y", 0.0)) * float(tp.get("y", 0.0)) + float(tp.get("z", 0.0)) * float(tp.get("z", 0.0)))
 	if _catalogue_coverage.has("count") and _catalogue_coverage.has("radius_pc"):
 		inputs["count"] = int(_catalogue_coverage.count)
 		inputs["radius_pc"] = float(_catalogue_coverage.radius_pc)
@@ -2371,6 +2715,8 @@ func refresh() -> void:
 func _update_camera() -> void:
 	var off := Vector3(sin(yaw) * cos(pitch), -sin(pitch), cos(yaw) * cos(pitch)) * dist
 	camera.look_at_from_position(pivot + off, pivot, Vector3.UP)
+	_update_gaia_core_attenuation()
+	_update_scale_zoom_pills()
 	if reach_registry != null:
 		_rebuild_reach_lod(false)
 
@@ -2396,6 +2742,10 @@ func route_points() -> PackedVector3Array:
 	if target != null:return PackedVector3Array([ship,world_pos(selected_index)])
 	if selected_reach_index >= 0 and reach_registry != null and selected_reach_index < reach_registry.count:
 		return PackedVector3Array([ship, reach_registry.world_position(selected_reach_index)])
+	if not selected_custom_target.is_empty():
+		var cpos: Variant = _candidate_world_pos(selected_custom_target)
+		if cpos is Vector3:
+			return PackedVector3Array([ship, cpos as Vector3])
 	if plan != null:return PackedVector3Array([ship,_map_position(plan.target.pos)])
 	return PackedVector3Array()
 
@@ -2578,6 +2928,10 @@ func pick_reach(click: Vector2) -> Dictionary:
 	if cat_hit >= 0:
 		last_pick_ms = float(Time.get_ticks_usec() - t0) / 1000.0
 		return {"source": "catalogue", "index": cat_hit, "id": str(catalogue[cat_hit]["id"]), "probable_binary": false, "destination": true}
+	var lead_hit := _pick_sky_beacon(click)
+	if not lead_hit.is_empty():
+		last_pick_ms = float(Time.get_ticks_usec() - t0) / 1000.0
+		return lead_hit
 	if reach_registry != null and reach_registry.count > 0:
 		var vcut := float(lod_rules().get("vmag_limit", 99.0))
 		var ridx := MapLod.pick_star(reach_registry, camera.global_position, camera.global_basis, camera.fov, vp, click, PICK_RADIUS_PX, vcut, camera.near)
@@ -2680,6 +3034,12 @@ func _unhandled_input(event: InputEvent) -> void:
 					select(int(hit.index))
 				elif hit.source == "reach":
 					select_reach_star(int(hit.index))
+				elif hit.source == "sky_lead":
+					var lead_d: Dictionary = hit.get("lead", {})
+					if not lead_d.is_empty():
+						if mode != "helm" and not guided_read_only:
+							_on_enable_course_plotting()
+						select_sky_lead(lead_d, false)
 		_update_camera()
 	elif event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
 		var mm := event as InputEventMouseMotion
@@ -2860,11 +3220,13 @@ func _draw_overlay() -> void:
 	var plan_media: Variant = field_value(sim.world, "journey.plan.media") if sim != null else null
 	ism_layer.draw(_overlay, camera, func(v: Vector3) -> Vector3: return Starfield.galactic_to_world(v), IsmLayer.route_pieces(Starfield.world_to_galactic(route[0]), Starfield.world_to_galactic(route[1]), plan_media) if route.size() == 2 and plan_media is Array else [])
 	earth_beams.draw_on(_overlay, camera, func(v: Vector3) -> Vector3: return Starfield.galactic_to_world(v))
-	if not FinderOverlay.section_of(_last_view).is_empty() and finder_toggle.button_pressed:
+	var finder_has_rows := not FinderOverlay.section_of(_last_view).is_empty() or not finder_overlay.synced_survey_detections().is_empty()
+	if finder_has_rows and finder_toggle.button_pressed:
 		var sel_host := str(catalogue[selected_index].get("id", "")) if selected_index >= 0 and selected_index < catalogue.size() else selected_star_id
 		var swp: Variant = ship_world_pos()
 		var ring_span := 326.1564 if (reach_registry != null and view_width_ly() > 110.0) else 81.5
 		finder_overlay.draw_on(_overlay, camera, swp if swp != null else Vector3.ZERO, _candidate_world_pos, sel_host, ring_span)
+	_draw_deep_sky_beacons(font, view, taken, boxes)
 	if route.size()==2 and not camera.is_position_behind(route[0]) and not camera.is_position_behind(route[1]):
 		_overlay.draw_dashed_line(camera.unproject_position(route[0]),camera.unproject_position(route[1]),Color(0.5,0.85,1.,.7),1.5,6.)
 		_overlay.draw_string(font,camera.unproject_position(route[0])+Vector2(8,16),departure_label(),HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color(.65,.8,1.))
@@ -2878,3 +3240,126 @@ func _draw_overlay() -> void:
 		var diamond := PackedVector2Array([s + Vector2(0, -7), s + Vector2(6, 0), s + Vector2(0, 7), s + Vector2(-6, 0)])
 		_overlay.draw_colored_polygon(diamond, Color(1.0, 0.55, 0.3))
 		_overlay.draw_string(font, s + Vector2(8, -20), ship_location_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.6, 0.35))
+
+
+func _active_deep_sky_leads() -> Array:
+	var out: Array = []
+	var seen := {}
+	var sources: Array = []
+	if not selected_custom_target.is_empty():
+		sources.append(selected_custom_target)
+	if not observation_selection.is_empty() and observation_selection.has("pos"):
+		sources.append(observation_selection)
+	for sd: Variant in finder_overlay.synced_survey_detections():
+		if sd is Dictionary:
+			sources.append(sd)
+	if observation_panel != null and observation_panel.has_method("visible_sky_detections"):
+		for od: Variant in observation_panel.call("visible_sky_detections"):
+			if od is Dictionary:
+				sources.append(od)
+	for item_v: Variant in sources:
+		if not (item_v is Dictionary):
+			continue
+		var item: Dictionary = item_v
+		var sid := str(item.get("star_id", item.get("host", item.get("id", ""))))
+		if sid.is_empty() or seen.has(sid):
+			continue
+		var wp: Variant = _candidate_world_pos(item)
+		if wp == null or not (wp is Vector3):
+			continue
+		var dist_ly := float(item.get("distance_ly", (wp as Vector3).length()))
+		var is_deep := dist_ly > FarFieldMapLod.REACH_BOUNDARY_LY or sid.begins_with("syn1:") or sid.begins_with("GAIA-DR4:") or sid.begins_with("DR4-")
+		var is_selected := (not selected_custom_target.is_empty() and sid == str(selected_custom_target.get("star_id", selected_custom_target.get("id", ""))))
+		if not is_deep and not is_selected:
+			continue
+		seen[sid] = true
+		out.append(item)
+	return out
+
+
+func _pick_sky_beacon(click: Vector2) -> Dictionary:
+	var best_lead: Dictionary = {}
+	var best_d := PICK_RADIUS_PX * 1.45
+	for b: Dictionary in drawn_sky_beacons:
+		var sp: Vector2 = b.get("screen_pos", Vector2(INF, INF))
+		var d := sp.distance_to(click)
+		if d <= best_d:
+			best_d = d
+			best_lead = b.get("lead", {})
+	if best_lead.is_empty():
+		return {}
+	var sid := str(best_lead.get("star_id", best_lead.get("id", "")))
+	return {"source": "sky_lead", "index": -1, "id": sid, "lead": best_lead, "probable_binary": false, "destination": true}
+
+
+func _draw_deep_sky_beacons(font: Font, view: Rect2, taken: Array[Vector2], boxes: Array[Rect2]) -> void:
+	drawn_sky_beacons.clear()
+	var leads := _active_deep_sky_leads()
+	if leads.is_empty():
+		return
+	var finder_hosts := {}
+	for fm: Variant in finder_overlay.drawn_marks:
+		if fm is Dictionary:
+			var fh := str((fm as Dictionary).get("host", ""))
+			if not fh.is_empty():
+				finder_hosts[fh] = true
+	var sel_custom_id := str(selected_custom_target.get("star_id", selected_custom_target.get("id", "")))
+	var pulse := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.0045)
+	for lead: Dictionary in leads:
+		var sid := str(lead.get("star_id", lead.get("host", lead.get("id", ""))))
+		var is_sel := (not sel_custom_id.is_empty() and sid == sel_custom_id) or (selected_star_id != "" and sid == selected_star_id)
+		# Keep local 25 pc view clean unless this deep-sky lead is actively selected or zoomed past 140 ly.
+		if not is_sel and dist <= 140.0:
+			continue
+		if finder_hosts.has(sid) and not is_sel:
+			continue
+		var wp_v: Variant = _candidate_world_pos(lead)
+		if wp_v == null or not (wp_v is Vector3):
+			continue
+		var wp := wp_v as Vector3
+		if camera.is_position_behind(wp):
+			continue
+		var sp := camera.unproject_position(wp)
+		if not view.grow(24.0).has_point(sp):
+			continue
+		var cls := FinderOverlay.classify_signal(lead)
+		var col := StapledonTheme.MINT if cls == "bio" else (StapledonTheme.CORAL if cls == "dormant_bh" else StapledonTheme.OCHRE_LIGHT)
+		var glyph := "★ BIO" if cls == "bio" else ("◉ DARK MASS" if cls == "dormant_bh" else "◈ TECH")
+		# Vertical galactic-plane drop stem so 3D thin-disc height |z| reads clearly relative to z=0 rings.
+		var gal := Starfield.world_to_galactic(wp)
+		if absf(gal.z) > 12.0:
+			var foot_w := Starfield.galactic_to_world(Vector3(gal.x, gal.y, 0.0))
+			if not camera.is_position_behind(foot_w):
+				var fp := camera.unproject_position(foot_w)
+				_overlay.draw_line(sp, fp, Color(col, 0.36 if is_sel else 0.22), 1.2, true)
+				_overlay.draw_circle(fp, 2.2, Color(col, 0.50))
+		# Glowing beacon marker + pulsing ring + prominent target reticle when selected.
+		var outer_r := (12.0 + 3.5 * pulse) if is_sel else (8.5 + 2.5 * pulse)
+		_overlay.draw_arc(sp, outer_r, 0.0, TAU, 36, Color(col, 0.85 if is_sel else 0.58), 2.0 if is_sel else 1.4, true)
+		_overlay.draw_circle(sp, 4.2 if is_sel else 3.2, col)
+		if is_sel:
+			_overlay.draw_arc(sp, outer_r + 5.5, 0.0, TAU, 40, Color(StapledonTheme.TEAL_LIGHT, 0.78), 1.5, true)
+			_overlay.draw_line(sp + Vector2(-outer_r - 7.0, 0.0), sp + Vector2(-outer_r + 1.0, 0.0), Color(StapledonTheme.CREAM, 0.85), 1.4)
+			_overlay.draw_line(sp + Vector2(outer_r - 1.0, 0.0), sp + Vector2(outer_r + 7.0, 0.0), Color(StapledonTheme.CREAM, 0.85), 1.4)
+			_overlay.draw_line(sp + Vector2(0.0, -outer_r - 7.0), sp + Vector2(0.0, -outer_r + 1.0), Color(StapledonTheme.CREAM, 0.85), 1.4)
+			_overlay.draw_line(sp + Vector2(0.0, outer_r - 1.0), sp + Vector2(0.0, outer_r + 7.0), Color(StapledonTheme.CREAM, 0.85), 1.4)
+		var lbl_name := str(lead.get("label", lead.get("name", _names_by_id.get(sid, sid))))
+		var dist_ly := float(lead.get("distance_ly", gal.length()))
+		var callout := "%s · %s (%.0f ly)" % [glyph, lbl_name, dist_ly]
+		var txt_pos := sp + Vector2(14.0, -8.0 if is_sel else 16.0)
+		var txt_size := 13 if is_sel else 11
+		var lbox := label_box(font, txt_pos, callout, txt_size)
+		if is_sel or not boxes.any(func(b: Rect2) -> bool: return b.intersects(lbox)):
+			_overlay.draw_string(font, txt_pos, callout, HORIZONTAL_ALIGNMENT_LEFT, -1, txt_size, col if is_sel else Color(col, 0.90))
+			taken.append(sp)
+			boxes.append(lbox)
+		drawn_sky_beacons.append({
+			"star_id": sid,
+			"label": lbl_name,
+			"signal_class": cls,
+			"callout": callout,
+			"distance_ly": dist_ly,
+			"selected": is_sel,
+			"screen_pos": sp,
+			"lead": lead,
+		})
