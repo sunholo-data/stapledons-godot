@@ -18,5 +18,5 @@ Bookkeeping thread: **#523** (week of 2026-12-07).
 Latest release: none since `v0.3.2-m2-journey`; newest dev tag `v0.4.0-dev.37-living-bridge`. Pins: AILANG v1.0.0-rc.5, Godot 4.7.2, relativity 0.14.1, crew_core 0.6.1, social_dynamics 0.4.1, audio 0.6.0 (`tools/audio` only).
 Lanes this fire: as configured. Executor codex `gpt-6.2-sol` (62.9k tok); judge Sonnet (Agent tool, 40.9k tok). Metered $0 of $5.
 Cadence: armed six-hour driver. A ruling, a directive, a changed nightly result on #392 or an unread mission-inbox message wakes the next fire.
-Canonical checkout untouched by the loop (`main`, clean). Side clones: `../stapledons-godot-iter158` (record, at the pushed branch), `../stapledons-godot-iter163` (fix, merged), `../stapledons-godot-iter163-judge`, `../stapledons-godot-iter160-c1`, `../stapledons-godot-iter160-judge`.
+Canonical checkout untouched by the loop (`main`, clean). Side clones: `../stapledons-godot-iter158` (record, at the pushed branch; the iteration-163 fix and judge clones were deleted after #540 merged), `../stapledons-godot-iter160-c1`, `../stapledons-godot-iter160-judge`.
 Full history: stapledon-mission-log.md, entry 163.
