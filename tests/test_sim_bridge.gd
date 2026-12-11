@@ -389,6 +389,22 @@ func test_pipelined_late_drain() -> bool:
 	return true
 
 
+## An input the sim never answers is still in the record, before the quit line: the held tick
+## line is flushed on cleanup (timeout here; EOF and stop() take the same _cleanup path).
+func test_record_unanswered_input() -> bool:
+	var rec := scratch.path_join("bridge_unanswered.ndjson")
+	var dump := scratch.path_join("bridge_unanswered_child.ndjson")
+	var s := fake("silent_step", dump)
+	s.record_path = rec
+	var ok := s.start() and s.new_game(1) and not s.send([], 0.01) and s.last_error == "step_timeout"
+	var a := FileAccess.get_file_as_bytes(rec)
+	var b := FileAccess.get_file_as_bytes(dump)
+	var lines := a.get_string_from_utf8().split("\n", false)
+	assert_bool("unanswered input recorded before quit (%d lines)" % lines.size(), ok and a == b and lines.size() == 4
+		and lines[2].contains('"type":"input"') and lines[3] == '{"v":2,"type":"quit"}')
+	return true
+
+
 func test_correction_retry() -> bool:
 	check_correction_retry(false)
 	check_correction_retry(true)
@@ -736,6 +752,7 @@ func _init() -> void:
 		test_record_tee,
 		test_correction_retry,
 		test_pipelined_late_drain,
+		test_record_unanswered_input,
 		test_record_replays,
 		test_no_inherited_pipe,
 		test_startup_timeout,
