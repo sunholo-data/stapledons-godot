@@ -171,6 +171,17 @@ func test_interactive_override() -> bool:
 		not FileAccess.file_exists(saved) and s.key_source("gemini") == "env" and s.key_fingerprint("gemini") == KEY_ENV_G.sha256_text())
 	assert_bool("Remove: the key checker records the result for the env fingerprint",
 		wait_checks(checker, 5000) and checker.result("gemini", s) == "ok" and checker.result_keys.get("gemini") == KEY_ENV_G.sha256_text())
+	assert_bool("Remove: with only the env key left, Remove is hidden and the override line is gone",
+		not row.remove.visible and not row.masked.text.contains("saved key · overrides env"))
+	row.add.pressed.emit()
+	row.edit.text = KEY_G
+	row.save.pressed.emit()
+	assert_bool("Remove with an idle checker: precondition, saved key back and no check running",
+		s.key_source("gemini") == "file" and not checker.running.has("gemini"))
+	checker.plan_override = {"bin": "/bin/echo", "args": PackedStringArray(['{"check":"gemini","status":"rejected"}'])}
+	row.remove.pressed.emit()
+	assert_bool("Remove with an idle checker starts the env key check at once",
+		wait_checks(checker, 5000) and checker.result("gemini", s) == "rejected" and checker.result_keys.get("gemini") == KEY_ENV_G.sha256_text())
 	panel.free()
 	OS.unset_environment("GOOGLE_API_KEY")
 	if had_override:
@@ -284,6 +295,15 @@ func test_key_change_recovers() -> bool:
 	replies = b.take_outcomes()
 	assert_bool("the child restarts only after the queue is idle", restarted and b.launch_count == 3
 		and replies.size() == 1 and replies[0].get("req") == "restarted" and replies[0].get("status") == "ok")
+	b.service_down = true
+	var later_failure := b.now_msec()
+	b.failure_times = [later_failure]
+	b._next_launch_at = later_failure + 60000
+	b._consecutive = 2
+	a.settings.set_ceiling(2.0)
+	a.settings_changed()
+	assert_bool("a ceiling-only change after a key change keeps the latch (fingerprints were updated)",
+		b.service_down and b.failure_times == [later_failure] and b._next_launch_at == later_failure + 60000 and b._consecutive == 2)
 	return true
 
 
