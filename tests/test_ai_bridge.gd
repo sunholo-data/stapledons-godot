@@ -312,7 +312,10 @@ func test_live_env() -> bool:
 	FileAccess.open(files["openrouter"], FileAccess.WRITE).store_string("fake-openrouter-from-file")
 	OS.set_environment("FOO_API_KEY", "leak-foo")
 	OS.set_environment("GOOGLE_API_KEY", "leak-inherited")
-	var allowed := ["PATH", "HOME", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "AI_LIVE", "PWD", "OLDPWD", "SHLVL", "_"]
+	OS.set_environment("GOOGLE_GENAI_USE_VERTEXAI", "true")
+	OS.set_environment("CLOUDSDK_CONFIG", scratch.path_join("parent-gcloud"))
+	var allowed := ["PATH", "HOME", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "AI_LIVE", "PWD", "OLDPWD", "SHLVL", "_",
+		"GOOGLE_GENAI_USE_VERTEXAI", "CLOUDSDK_CONFIG"]
 	for c in [[files, "0"], [{"openrouter": files["openrouter"]}, "0"], [files, "1"]]:
 		var b := stub_bridge()
 		b.live = true
@@ -332,8 +335,14 @@ func test_live_env() -> bool:
 			and env.get("GOOGLE_APPLICATION_CREDENTIALS") == "/nonexistent" and env.get("HOME") == "/home/stand-in" and env.has("PATH"))
 		assert_bool("%s: AI_LIVE %s; ailang got its arguments" % [label, "=1" if c[1] == "1" else "absent"],
 			env.get("AI_LIVE") == ("1" if c[1] == "1" else null) and out.find("ARG<run>\nARG<--quiet>\n") >= 0)
+		assert_bool("M1.5 %s: child Vertex and ADC fence values" % label,
+			env.get("GOOGLE_GENAI_USE_VERTEXAI") == "false" and env.get("CLOUDSDK_CONFIG") == "/nonexistent" and out.contains("ARG<--ai-no-adc>\n"))
 		# One argv element per line: a path split at its space would show as two.
 		assert_bool("%s: --ai-key-file keeps the spaced path whole (one argument)" % label, not c[0].has("gemini") or out.find("ARG<--ai-key-file>\nARG<%s>\n" % files["gemini"]) >= 0)
+	assert_bool("M1.5 parent Vertex and gcloud settings survive the child launch",
+		OS.get_environment("GOOGLE_GENAI_USE_VERTEXAI") == "true" and OS.get_environment("CLOUDSDK_CONFIG") == scratch.path_join("parent-gcloud"))
+	OS.unset_environment("GOOGLE_GENAI_USE_VERTEXAI")
+	OS.unset_environment("CLOUDSDK_CONFIG")
 	OS.unset_environment("FOO_API_KEY")
 	OS.unset_environment("GOOGLE_API_KEY")
 	return true
