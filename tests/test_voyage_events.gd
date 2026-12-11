@@ -60,10 +60,10 @@ func test_shipped_library_and_layout() -> void:
 	var ticker := deck.find_child("ConsoleDispatchTicker", true, false) as PanelContainer
 	var card := deck.find_child("VoyageEventCard", true, false) as PanelContainer
 	var prov := deck.find_child("LibraryProvenanceBadge", true, false) as Label
-	check("W9-5 ConsoleDispatchTicker (HUDPanel) and hidden VoyageEventCard (HUDCard, ~560px) mount cleanly",
+	check("W9-5 ConsoleDispatchTicker (HUDPanel) and hidden VoyageEventCard (HUDCard, ~440px) mount cleanly",
 		ticker != null and ticker.theme_type_variation == "HUDPanel"
 		and card != null and card.theme_type_variation == "HUDCard" and not card.visible
-		and absf(card.custom_minimum_size.x - 560.0) < 1.0
+		and absf(card.custom_minimum_size.x - VoyageEventDeck.CARD_WIDTH) < 1.0
 		and prov != null and prov.text.contains("Ship Dispatch Library"))
 
 	deck.queue_free()
@@ -404,9 +404,9 @@ func test_w13_alert_beacon_and_spectacle_suppression() -> void:
 	var alert_headline := deck.find_child("AlertHeadlineLabel", true, false) as Label
 	var open_btn := deck.find_child("AlertOpenButton", true, false) as Button
 	var defer_btn := deck.find_child("AlertDeferButton", true, false) as Button
-	check("W13-3 IncomingEventAlert mounts hidden at top-center y=80 (~420px) with StapledonTheme variations",
+	check("W13-3 IncomingEventAlert mounts hidden at top-center y=80 (~360px) with StapledonTheme variations",
 		alert_panel != null and alert_panel.theme_type_variation == "HUDCard" and not alert_panel.visible
-		and absf(alert_panel.custom_minimum_size.x - 420.0) < 1.0
+		and absf(alert_panel.custom_minimum_size.x - VoyageEventDeck.ALERT_WIDTH) < 1.0
 		and absf(alert_panel.position.y - 80.0) < 1.0
 		and alert_headline != null
 		and open_btn != null and open_btn.text == "Read Live" and open_btn.theme_type_variation == "HUDSelected"
@@ -452,11 +452,20 @@ func test_w13_alert_beacon_and_spectacle_suppression() -> void:
 	check("W13-3 set_spectacle_suppressed(false) automatically re-shows queued IncomingEventAlert",
 		alert_panel.visible and deck.is_alert_active())
 
+	var alert_min_before_open := alert_panel.get_combined_minimum_size().y
+	var alert_h_before_open := maxf(alert_panel.size.y, alert_min_before_open)
 	var opened := deck.open_pending_alert()
+	var opened_card := deck.find_child("VoyageEventCard", true, false) as PanelContainer
 	check("W13-3 open_pending_alert hides beacon, opens VoyageEventCard in streaming mode, and pauses modal flight",
 		opened and not alert_panel.visible and not deck.is_alert_active()
 		and deck.is_card_open() and deck.is_streaming()
 		and pause_events.size() == 1 and pause_events[0] == true)
+	deck.complete_stream()
+	var card_min_after := opened_card.get_combined_minimum_size().y if opened_card != null else -1.0
+	check("W15 alert beacon and opened dispatch card shrink-wrap tightly without vertical height explosion",
+		alert_h_before_open <= 160.0
+		and opened_card != null and opened_card.size.y > 180.0 and opened_card.size.y <= 540.0
+		and absf(opened_card.size.y - card_min_after) <= 2.0)
 	deck.select_choice("sync_archive")
 
 	# Defer flow via alert_first dictionary flag + AlertDeferButton
