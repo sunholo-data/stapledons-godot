@@ -26,10 +26,10 @@ const LIBRARY_SCHEMA := "voyage_event_library/1"
 const MAX_DELTA := 0.15
 const MAX_TICKER_ROWS := 2
 const MAX_EVENT_LOG := 32
-const CARD_WIDTH := 560.0
+const CARD_WIDTH := 440.0
 const TICKER_WIDTH := 368.0
 const TICKER_COLLAPSED_WIDTH := 228.0
-const ALERT_WIDTH := 420.0
+const ALERT_WIDTH := 360.0
 const STREAM_CHARS_PER_SEC := 68.0
 const STREAM_ROW_DIM_ALPHA := 0.35
 
@@ -106,6 +106,7 @@ var _card_chrome_row: HBoxContainer = null
 var _card_body: VBoxContainer = null
 var _stream_status_label: Label = null
 var _stream_skip_button: Button = null
+var _card_full_height: float = 0.0
 var card_window: MovableHudWindow = null
 var ticker_window: MovableHudWindow = null
 
@@ -157,9 +158,19 @@ func _process(delta: float) -> void:
 	if _alert_panel != null and _alert_panel.visible:
 		_pulse_t += dt
 		_alert_panel.modulate.a = 0.86 + 0.14 * sin(_pulse_t * TAU * 1.35)
+		var alert_min_h := _alert_panel.get_combined_minimum_size().y
+		if alert_min_h > 1.0 and absf(_alert_panel.size.y - alert_min_h) > 2.0:
+			_shrink_wrap_panel(_alert_panel, ALERT_WIDTH)
 		var want_y := _compute_alert_y()
 		if absf(_alert_panel.position.y - want_y) > 0.5:
 			_alert_panel.position.y = want_y
+	if is_card_open() and _card_panel != null:
+		var want_h := _card_panel.get_combined_minimum_size().y
+		if _streaming_active and _card_full_height > 0.0:
+			want_h = maxf(want_h, _card_full_height)
+		if absf(_card_panel.size.y - want_h) > 2.0:
+			var want_w := maxf(CARD_WIDTH, _card_panel.get_combined_minimum_size().x)
+			_card_panel.size = Vector2(want_w, want_h)
 	if is_card_open() and _streaming_active:
 		_stream_chars_revealed += dt * STREAM_CHARS_PER_SEC
 		if _stream_chars_revealed >= float(_stream_total_chars):
@@ -1286,7 +1297,7 @@ func _build_shell() -> void:
 
 	var alert_col := VBoxContainer.new()
 	alert_col.name = "IncomingAlertVBox"
-	alert_col.add_theme_constant_override("separation", 6)
+	alert_col.add_theme_constant_override("separation", 4)
 	_alert_panel.add_child(alert_col)
 
 	var alert_top := HBoxContainer.new()
@@ -1306,6 +1317,7 @@ func _build_shell() -> void:
 	_alert_headline_label.text = "⚡ INCOMING TRANSMISSION"
 	_alert_headline_label.theme_type_variation = "HUDCardTitle"
 	_alert_headline_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_alert_headline_label.custom_minimum_size = Vector2(ALERT_WIDTH - 44.0, 0.0)
 	_alert_headline_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_alert_headline_label.add_theme_font_size_override("font_size", 12)
 	alert_top.add_child(_alert_headline_label)
@@ -1430,7 +1442,7 @@ func _build_shell() -> void:
 
 	var card_root := VBoxContainer.new()
 	card_root.name = "EventCardRoot"
-	card_root.add_theme_constant_override("separation", 6)
+	card_root.add_theme_constant_override("separation", 4)
 	_card_panel.add_child(card_root)
 
 	_card_chrome_row = HBoxContainer.new()
@@ -1474,7 +1486,7 @@ func _build_shell() -> void:
 	_card_body = VBoxContainer.new()
 	_card_body.name = "EventCardBody"
 	_card_body.mouse_filter = Control.MOUSE_FILTER_PASS
-	_card_body.add_theme_constant_override("separation", 8)
+	_card_body.add_theme_constant_override("separation", 5)
 	_card_body.gui_input.connect(_on_stream_click_input)
 	card_root.add_child(_card_body)
 
@@ -1504,10 +1516,19 @@ func _compute_alert_y() -> float:
 	return alert_y
 
 
+static func _shrink_wrap_panel(panel: PanelContainer, min_w: float) -> void:
+	if panel == null:
+		return
+	panel.reset_size()
+	var want := panel.get_combined_minimum_size()
+	if want.y > 1.0:
+		panel.size = Vector2(maxf(min_w, want.x), want.y)
+
+
 func _center_alert_beacon() -> void:
 	if _alert_panel == null:
 		return
-	_alert_panel.reset_size()
+	_shrink_wrap_panel(_alert_panel, ALERT_WIDTH)
 	var vp_size := Vector2(1280.0, 720.0)
 	if is_inside_tree() and get_viewport() != null:
 		var vr := get_viewport().get_visible_rect().size
@@ -1536,9 +1557,11 @@ func _refresh_alert_beacon() -> void:
 
 
 func _center_card_if_unmoved() -> void:
-	if _card_panel == null or (card_window != null and card_window.has_custom_position):
+	if _card_panel == null:
 		return
-	_card_panel.reset_size()
+	_shrink_wrap_panel(_card_panel, CARD_WIDTH)
+	if card_window != null and card_window.has_custom_position:
+		return
 	var vp_size := Vector2(1280.0, 720.0)
 	if is_inside_tree() and get_viewport() != null:
 		var vr := get_viewport().get_visible_rect().size
@@ -1662,6 +1685,7 @@ func _open_event_card(ev: Dictionary, want_pause: bool) -> void:
 	if _card_panel != null:
 		_card_panel.visible = true
 		_center_card_if_unmoved()
+		_card_full_height = _card_panel.size.y
 	_refresh_alert_beacon()
 	_refresh_ticker()
 	event_opened.emit(ev_id)
@@ -1808,7 +1832,8 @@ func _rebuild_event_card() -> void:
 	title_l.text = str(_active_event.get("title", ""))
 	title_l.theme_type_variation = "HUDTitle"
 	title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title_l.add_theme_font_size_override("font_size", 19)
+	title_l.custom_minimum_size = Vector2(CARD_WIDTH - 28.0, 0.0)
+	title_l.add_theme_font_size_override("font_size", 16)
 	_card_body.add_child(title_l)
 
 	# Concise 2-sentence situation narrative (streams live via visible_characters)
@@ -1817,8 +1842,9 @@ func _rebuild_event_card() -> void:
 	summary_l.text = str(_active_event.get("summary", ""))
 	summary_l.theme_type_variation = "HUDLabel"
 	summary_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary_l.custom_minimum_size = Vector2(CARD_WIDTH - 28.0, 0.0)
 	summary_l.mouse_filter = Control.MOUSE_FILTER_PASS
-	summary_l.add_theme_font_size_override("font_size", 13)
+	summary_l.add_theme_font_size_override("font_size", 12)
 	summary_l.gui_input.connect(_on_stream_click_input)
 	_card_body.add_child(summary_l)
 	if summary_l.text.length() > 0:
@@ -1841,7 +1867,7 @@ func _rebuild_event_card() -> void:
 
 		var r_box := VBoxContainer.new()
 		r_box.name = "CrewReactionsList"
-		r_box.add_theme_constant_override("separation", 5)
+		r_box.add_theme_constant_override("separation", 4)
 		_card_body.add_child(r_box)
 
 		for i in reactions.size():
@@ -1866,19 +1892,19 @@ func _rebuild_event_card() -> void:
 
 		var footer_box := VBoxContainer.new()
 		footer_box.name = "DecisionFooterVBox"
-		footer_box.add_theme_constant_override("separation", 6)
+		footer_box.add_theme_constant_override("separation", 4)
 		footer_panel.add_child(footer_box)
 
 		var c_head := Label.new()
 		c_head.name = "EventChoicesHeading"
 		c_head.text = ("⚡ DECISION REQUIRED · CHOOSE 1 OF %d OPTIONS" % choices.size()) if resolved_id.is_empty() else "✓ DECISION RECORDED"
 		c_head.theme_type_variation = "HUDWarn" if resolved_id.is_empty() else "HUDOk"
-		c_head.add_theme_font_size_override("font_size", 12)
+		c_head.add_theme_font_size_override("font_size", 11)
 		footer_box.add_child(c_head)
 
 		var c_box := VBoxContainer.new()
 		c_box.name = "EventChoicesList"
-		c_box.add_theme_constant_override("separation", 6)
+		c_box.add_theme_constant_override("separation", 4)
 		footer_box.add_child(c_box)
 
 		for i in choices.size():
@@ -1918,7 +1944,7 @@ func _build_reaction_row(r: Dictionary, idx: int) -> PanelContainer:
 
 	var portrait_rect := TextureRect.new()
 	portrait_rect.name = "Portrait_%d" % idx
-	portrait_rect.custom_minimum_size = Vector2(44.0, 44.0)
+	portrait_rect.custom_minimum_size = Vector2(36.0, 36.0)
 	portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait_rect.texture = tex
@@ -1930,7 +1956,7 @@ func _build_reaction_row(r: Dictionary, idx: int) -> PanelContainer:
 		var badge := PanelContainer.new()
 		badge.name = "PortraitFallback_%d" % idx
 		badge.theme_type_variation = "HUDCard"
-		badge.custom_minimum_size = Vector2(44.0, 44.0)
+		badge.custom_minimum_size = Vector2(36.0, 36.0)
 		var initials := Label.new()
 		initials.text = speaker.substr(0, 2).to_upper()
 		initials.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1968,8 +1994,9 @@ func _build_reaction_row(r: Dictionary, idx: int) -> PanelContainer:
 	quote_l.text = "\"%s\"" % str(r.get("line", ""))
 	quote_l.theme_type_variation = "HUDLabel"
 	quote_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	quote_l.custom_minimum_size = Vector2(CARD_WIDTH - 96.0, 0.0)
 	quote_l.mouse_filter = Control.MOUSE_FILTER_PASS
-	quote_l.add_theme_font_size_override("font_size", 12)
+	quote_l.add_theme_font_size_override("font_size", 11)
 	quote_l.gui_input.connect(_on_stream_click_input)
 	text_col.add_child(quote_l)
 
@@ -1996,14 +2023,14 @@ func _build_choice_button(ch: Dictionary, idx: int, resolved_id: String) -> Butt
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.custom_minimum_size = Vector2(0.0, 46.0)
+	btn.custom_minimum_size = Vector2(CARD_WIDTH - 48.0, 38.0)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.disabled = not resolved_id.is_empty()
 	if resolved_id.is_empty():
 		btn.text = "[%d] ▶  %s\n%s" % [idx + 1, label, stakes]
 	else:
 		btn.text = "%s%s\n%s" % ["✓ " if is_picked else "", label, stakes]
-	btn.add_theme_font_size_override("font_size", 12)
+	btn.add_theme_font_size_override("font_size", 11)
 	btn.set_meta("choice_id", cid)
 	btn.set_meta("stakes_tag", stakes)
 	btn.pressed.connect(func() -> void: select_choice(cid))

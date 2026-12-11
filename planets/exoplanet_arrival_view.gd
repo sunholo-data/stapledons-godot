@@ -133,6 +133,7 @@ uniform bool ring_metallic = false;
 uniform float ring_inner = 1.42;
 uniform float ring_outer = 2.15;
 uniform vec3 ring_color = vec3(0.78, 0.72, 0.62);
+uniform int inspect_mode = 0;
 
 vec3 view_ray(vec2 frag, vec2 vp, mat4 inv_proj) {
 	vec2 ndc = frag / vp * 2.0 - 1.0;
@@ -276,19 +277,57 @@ void fragment() {
 		// Subtle planetshine floor so the silhouette reads cleanly against deep space.
 		combined += atm_color * 0.008 * (1.0 - day_diffuse);
 
+		if (inspect_mode == 1) {
+			// Thermal / Night-Side IR false-colour instrument band.
+			float surf_lum = dot(alb.rgb, vec3(0.299, 0.587, 0.114));
+			float therm = clamp(0.18 + 0.62 * day_diffuse + 0.14 * twilight + (1.0 - alb.a) * 0.16 * surf_lum, 0.0, 1.0);
+			vec3 ir_cold = vec3(0.08, 0.04, 0.22);
+			vec3 ir_mid = vec3(0.68, 0.16, 0.28);
+			vec3 ir_hot = vec3(1.00, 0.74, 0.24);
+			vec3 ir_base = therm < 0.5 ? mix(ir_cold, ir_mid, therm * 2.0) : mix(ir_mid, ir_hot, (therm - 0.5) * 2.0);
+			float term_band = exp(-pow(cos_i / 0.16, 2.0));
+			vec3 ir_night = night_em * (2.6 + 1.8 * night_mask) + vec3(1.0, 0.65, 0.20) * dot(night_em, vec3(0.4, 0.4, 0.4)) * 1.4;
+			combined = ir_base * (0.85 - 0.25 * cld.a) + vec3(0.95, 0.45, 0.15) * term_band * 0.28 + ir_night;
+		} else if (inspect_mode == 2) {
+			// Atmosphere & Biosignatures spectral highlight (Rayleigh column + O2/H2O/vegetation bands).
+			float bio_idx = clamp((alb.g - alb.r) * 2.4 + alb.a * 0.55, 0.0, 1.0);
+			vec3 bio_glow = mix(vec3(0.10, 0.55, 0.72), vec3(0.24, 0.94, 0.56), bio_idx);
+			float limb_col = pow(clamp(1.0 - cos_e, 0.0, 1.0), 1.8);
+			combined = mix(combined * 0.65, bio_glow * (0.35 + 0.75 * day_diffuse), 0.52);
+			combined += mix(atm_color, vec3(0.32, 0.88, 0.96), 0.5) * limb_col * (0.45 + atm_strength * 1.35);
+			combined += vec3(0.75, 0.92, 1.0) * cld.a * 0.22;
+		} else if (inspect_mode == 3) {
+			// Rings & Magnetosphere overlay (auroral ovals + magnetic meridian grid + tidal axis).
+			float abs_lat_z = abs(n_body.z);
+			float aurora_ring = exp(-pow((abs_lat_z - 0.88) / 0.048, 2.0));
+			float aurora_wave = 0.65 + 0.35 * sin(atan(n_body.y, n_body.x) * 7.0 + rot_angle * 4.0);
+			vec3 aurora_col = mix(vec3(0.18, 0.92, 0.72), vec3(0.62, 0.36, 0.96), smoothstep(0.84, 0.93, abs_lat_z));
+			float lon_line = 1.0 - smoothstep(0.0, 0.04, abs(sin(atan(n_body.y, n_body.x) * 6.0)));
+			float eq_line = exp(-pow(abs_lat_z / 0.018, 2.0));
+			float tidal_spot = smoothstep(0.97, 0.996, abs(n_body.x));
+			combined = combined * 0.62 + vec3(0.10, 0.28, 0.38) * (lon_line * 0.22 + eq_line * 0.35);
+			combined += aurora_col * aurora_ring * aurora_wave * 1.35;
+			combined += vec3(0.95, 0.72, 0.34) * tidal_spot * 0.75;
+		}
+
 		globe_col = combined * exposure_gain;
 		// Crisp antialiased limb edge.
 		float edge_px = max(sqrt(max(h2, 0.0)) / max(radius * 0.018, 1.0e-4), 0.0);
 		globe_alpha = clamp(edge_px, 0.0, 1.0);
-	} else if (along > 0.0 && atm_strength > 0.05) {
+	} else if (along > 0.0 && (atm_strength > 0.05 || inspect_mode >= 2)) {
 		// Thin outer Rayleigh atmospheric halo extending ~6% past the solid limb.
 		float rr_limb = perp_len / max(radius, 1.0e-5);
-		if (rr_limb < 1.12) {
+		float halo_max = inspect_mode == 2 ? 1.24 : (inspect_mode == 3 ? 1.28 : 1.12);
+		if (rr_limb < halo_max) {
 			vec3 rim_w = normalize(inv_view * normalize(-perp));
 			float rim_sun = smoothstep(-0.25, 0.35, dot(rim_w, sun_w));
-			float halo = exp(-max(rr_limb - 1.0, 0.0) / 0.026) * atm_strength * 0.58 * (0.10 + 0.90 * rim_sun);
-			globe_col = atm_color * halo * exposure_gain;
-			globe_alpha = clamp(halo, 0.0, 0.85);
+			float decay = inspect_mode >= 2 ? 0.055 : 0.026;
+			float boost = inspect_mode == 2 ? 1.15 : (inspect_mode == 3 ? 0.85 : 0.58);
+			float halo_str = max(atm_strength, inspect_mode >= 2 ? 0.45 : 0.0);
+			float halo = exp(-max(rr_limb - 1.0, 0.0) / decay) * halo_str * boost * (0.18 + 0.82 * rim_sun);
+			vec3 halo_col = inspect_mode == 3 ? vec3(0.30, 0.84, 0.88) : (inspect_mode == 2 ? mix(atm_color, vec3(0.30, 0.90, 0.86), 0.45) : atm_color);
+			globe_col = halo_col * halo * exposure_gain;
+			globe_alpha = clamp(halo, 0.0, 0.88);
 		}
 	}
 
@@ -303,6 +342,10 @@ void fragment() {
 			if (ring_dist > 0.0) {
 				vec3 p_rel = ray_w * ring_dist - centre_w;
 				vec4 ring_rgba = shade_ring(p_rel, sun_w, ray_w, pole_w, radius);
+				if (inspect_mode == 3 && ring_rgba.a > 0.002) {
+					ring_rgba.rgb = mix(ring_rgba.rgb, vec3(0.45, 0.88, 0.95), 0.35) * 1.35;
+					ring_rgba.a = clamp(ring_rgba.a * 1.25, 0.0, 0.96);
+				}
 				if (ring_rgba.a > 0.002) {
 					if (ring_dist < globe_dist) {
 						// Ring passes IN FRONT of the globe.
@@ -1022,6 +1065,7 @@ func apply_to_material(mat: ShaderMaterial, centre_w: Vector3, drawn_radius: flo
 	mat.set_shader_parameter("ring_inner", ring_inner)
 	mat.set_shader_parameter("ring_outer", ring_outer)
 	mat.set_shader_parameter("ring_color", Vector3(ring_color.r, ring_color.g, ring_color.b))
+	mat.set_shader_parameter("inspect_mode", 0)
 
 
 ## Procedural Sol planet fallback for Live TelescopeView when assets/planets textures
@@ -1105,6 +1149,47 @@ static func apply_sol_planet_to_material(mat: ShaderMaterial, body: Dictionary, 
 	mat.set_shader_parameter("ring_inner", r_in)
 	mat.set_shader_parameter("ring_outer", r_out)
 	mat.set_shader_parameter("ring_color", Vector3(r_col.r, r_col.g, r_col.b))
+	mat.set_shader_parameter("inspect_mode", 0)
+
+
+## Generate higher-detail equirectangular procedural textures (default 512x256)
+## for interactive close-up surface & atmospheric examination.
+func generate_textures_hires(tex_w: int = 512, tex_h: int = 256) -> Dictionary:
+	return generate_regime_textures(regime, world_seed, maxi(tex_w, 64), maxi(tex_h, 32))
+
+
+## Project the active 3D arrival exoplanet globe into screen pixel coordinates for
+## direct hover targeting & 1-click close-up inspection through the Bridge window.
+func screen_pick_info(sky_cam: Camera3D, viewport_px: Vector2) -> Dictionary:
+	if not is_active() or sky_cam == null or viewport_px.x <= 0.0 or viewport_px.y <= 0.0:
+		return {"active": false}
+	var view := sky_cam.global_basis.transposed()
+	var local := view * direction_world.normalized()
+	if not local.is_finite() or local.z >= 0.0:
+		return {"active": false}
+	var focal := 0.5 * viewport_px.y / tan(deg_to_rad(sky_cam.fov) * 0.5)
+	if not is_finite(focal) or focal <= 0.0:
+		return {"active": false}
+	var center_px := Vector2(
+		viewport_px.x * 0.5 - focal * local.x / local.z,
+		viewport_px.y * 0.5 + focal * local.y / local.z
+	)
+	var radius_px := focal * tan(clampf(angular_radius_rad, 1.0e-5, 1.2))
+	if not center_px.is_finite() or not is_finite(radius_px) or radius_px <= 0.0:
+		return {"active": false}
+	var pad := radius_px * (ring_outer if has_ring else 1.15)
+	if not Rect2(-Vector2.ONE * pad, viewport_px + Vector2.ONE * 2.0 * pad).has_point(center_px):
+		return {"active": false}
+	return {
+		"active": true,
+		"id": planet_id,
+		"name": planet_name,
+		"regime": regime,
+		"regime_label": regime_label(),
+		"center_px": center_px,
+		"radius_px": radius_px,
+		"spec": target_descriptor(),
+	}
 
 
 func target_descriptor() -> Dictionary:

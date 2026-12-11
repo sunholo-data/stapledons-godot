@@ -50,6 +50,7 @@ func _run() -> void:
 	await test_galaxy_map_reason_card_burn_profiles_and_chart_promotion()
 	await test_biosignature_spotlight_priority_and_beacons()
 	await test_w14_visual_chart_and_survey_sweep()
+	await test_w15_thin_disc_and_survey_to_plot_handoff()
 	print("nav-telescope-ux: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
 
@@ -492,4 +493,138 @@ func test_w14_visual_chart_and_survey_sweep() -> void:
 		and dr4_card.find_child("SnrMeter", true, false) is ProgressBar)
 
 	obs.queue_free()
+	await process_frame
+
+
+func test_w15_thin_disc_and_survey_to_plot_handoff() -> void:
+	# 1. FarFieldMapLod.generate_thin_disc_sample(): deterministic, 330..3250 ly, thin-disc scale height, Gaia attenuation.
+	var sample_a := FarFieldMapLod.generate_thin_disc_sample(4800, 104729)
+	var sample_b := FarFieldMapLod.generate_thin_disc_sample(4800, 104729)
+	check("W15: FarFieldMapLod.generate_thin_disc_sample() is deterministic and populates 4,800 thin-disc stars",
+		sample_a.size() == 4800 * FarFieldMapLod.THIN_DISC_STRIDE and sample_a == sample_b)
+	var min_r := INF
+	var max_r := 0.0
+	var sum_abs_z := 0.0
+	for i in 4800:
+		var base := i * FarFieldMapLod.THIN_DISC_STRIDE
+		var x := sample_a[base]
+		var y := sample_a[base + 1]
+		var z := sample_a[base + 2]
+		var r := sqrt(x * x + y * y)
+		min_r = minf(min_r, r)
+		max_r = maxf(max_r, r)
+		sum_abs_z += absf(z)
+	var mean_abs_z := sum_abs_z / 4800.0
+	check("W15: Thin-disc stars span 326..3,250 ly with exponential scale height |z| ~ 180 ly (r=[%.1f..%.1f], mean|z|=%.1f)" % [min_r, max_r, mean_abs_z],
+		min_r >= 326.0 and max_r <= 3260.0 and max_r > 2900.0 and mean_abs_z > 90.0 and mean_abs_z < 260.0)
+	check("W15: Gaia core attenuation stays 1.0 locally (<=320 ly) and dims/thins smoothly at 1,500 ly",
+		is_equal_approx(FarFieldMapLod.gaia_core_attenuation(100.0), 1.0)
+		and FarFieldMapLod.gaia_core_attenuation(1500.0) < 0.35
+		and FarFieldMapLod.gaia_far_stride(1500.0) >= 6)
+
+	# 2. Live GalaxyMap: _thin_disc_points MultiMesh + Scale Zoom Pills + 3-Step Voyage Breadcrumb.
+	var sim := SimBridge.new()
+	sim.want_minor = SimBridge.SESSION_MINOR
+	check("W15: SimBridge starts for 3,000 ly thin-disc & 1-click Survey->Plot test",
+		sim.start() and sim.new_game(424242, "free_nav", false, {"standoff_au": 1000.0, "stop_rule": 54.0}))
+	var map := GalaxyMap.new()
+	map.auto_tick = false
+	map.show_hint = false
+	root.add_child(map)
+	map.load_catalogue("res://data/starmap/stars.json")
+	map.load_names("res://data/starmap/names.json")
+	map.attach(sim)
+	await process_frame
+
+	check("W15: GalaxyMap._thin_disc_points populates >= 2,000 thin-disc stars beyond 326 ly",
+		map._thin_disc_points != null
+		and map._thin_disc_points.multimesh != null
+		and map._thin_disc_points.multimesh.instance_count >= 2000
+		and map.thin_disc_star_count >= 2000)
+
+	# Verify Scale Zoom Pills & scale indicator tooltip.
+	check("W15: GalaxyMap exposes Local 50 ly, Gaia 326 ly, Galactic 1,500 ly zoom pills + honest scale tooltip",
+		map.zoom_local_50_button.name == "ZoomLocal50Button" and map.zoom_local_50_button.text == "Local 50 ly"
+		and map.zoom_gaia_326_button.name == "ZoomGaia326Button" and map.zoom_gaia_326_button.text == "Gaia 326 ly"
+		and map.zoom_disc_1500_button.name == "ZoomDisc1500Button" and map.zoom_disc_1500_button.text == "Galactic 1,500 ly"
+		and map.scale_indicator_label.tooltip_text.contains("Measured Gaia 3D stars inside 326 ly")
+		and map.scale_indicator_label.tooltip_text.contains("Milky Way thin-disc field beyond 326 ly"))
+
+	map.zoom_disc_1500_button.pressed.emit()
+	check("W15: Galactic 1,500 ly zoom pill moves camera to 1,500 ly and highlights HUDSelected",
+		is_equal_approx(map.dist, 1500.0) and map.zoom_disc_1500_button.theme_type_variation == "HUDSelected")
+	map.zoom_gaia_326_button.pressed.emit()
+	check("W15: Gaia 326 ly zoom pill frames the 100 pc Gaia sphere and highlights HUDSelected",
+		map.dist > 320.0 and map.dist < 500.0 and map.zoom_gaia_326_button.theme_type_variation == "HUDSelected")
+	map.zoom_local_50_button.pressed.emit()
+	check("W15: Local 50 ly zoom pill restores local view and highlights HUDSelected",
+		is_equal_approx(map.dist, 50.0) and map.zoom_local_50_button.theme_type_variation == "HUDSelected")
+
+	# Verify 3-Step Voyage Breadcrumb on both ObservationPanel and GalaxyMap inspector.
+	var obs: Control = map.observation_panel
+	check("W15: 3-Step Voyage Breadcrumb appears on both ObservationPanel and GalaxyMap inspector",
+		map.breadcrumb_survey_button.text == "1. Survey Sky [T]"
+		and map.breadcrumb_plot_button.text == "2. Plot & Launch [M]"
+		and map.breadcrumb_orbit_button.text == "3. Orbit & Contact [O]"
+		and obs.breadcrumb_survey_button.text == "1. Survey Sky [T]"
+		and obs.breadcrumb_plot_button.text == "2. Plot & Launch [M]"
+		and obs.breadcrumb_orbit_button.text == "3. Orbit & Contact [O]")
+
+	# 3. Seamless 1-Click Survey -> Course-Plotting Handoff for a 1,318 ly syn1:* beacon from read-only chart mode!
+	map.set_mode("chart")
+	var helm_promoted_count := [0]
+	map.enable_course_plotting_requested.connect(func() -> void: helm_promoted_count[0] += 1)
+	check("W15: Starting in read-only chart mode shows chart_banner and hides slider",
+		map.mode == "chart" and map.chart_banner.visible and not map.slider.visible)
+
+	# Open Sky Survey, select Vela-Rim Beacon 29 (1,318.3 ly, syn1:*), and click Focus & Plot Course / Examine on 3D Star Chart!
+	map.open_observation({}, "sky_survey")
+	obs.select_sky_detection("syn1:29,-14,6:9a31f0c412")
+	obs.examine_chart_button.pressed.emit()
+	await process_frame
+
+	check("W15: Clicking Examine / Focus & Plot Course on 1,318 ly syn1 beacon auto-unlocks Helm plotting, closes Sky Survey, and plans target",
+		not obs.visible
+		and map.mode == "helm"
+		and not map.chart_banner.visible
+		and helm_promoted_count[0] >= 1
+		and map.journey_state() == "planned"
+		and map.target_name() == "Vela-Rim Beacon 29"
+		and map.hero_distance.text.contains("1318")
+		and not map.commit_button.disabled)
+
+	# Verify glowing deep-sky beacon marker renders on _overlay for Vela-Rim Beacon 29!
+	map._overlay.size = Vector2(1280, 720)
+	map._overlay.queue_redraw()
+	await process_frame
+	await process_frame
+	var saw_vela_pin := false
+	for b: Dictionary in map.drawn_sky_beacons:
+		if str(b.get("star_id", "")) == "syn1:29,-14,6:9a31f0c412" and bool(b.get("selected", false)) and str(b.get("callout", "")).contains("Vela-Rim Beacon 29"):
+			saw_vela_pin = true
+	check("W15: 3D Star Chart draws prominent pulsing target reticle & label for Vela-Rim Beacon 29 (1,318 ly)",
+		saw_vela_pin)
+
+	# Verify Gaia DR4 dormant black hole lead (GAIA-DR4:BH21, ~650 ly) also hands off & plans cleanly from read-only chart mode!
+	map.set_mode("chart")
+	map.open_observation({}, "sky_survey")
+	obs.set_observatory_instrument("gaia_dr4")
+	obs.select_sky_detection("GAIA-DR4:BH21")
+	obs.examine_chart_button.pressed.emit()
+	await process_frame
+	check("W15: Gaia DR4 dormant BH lead (GAIA-DR4:BH21) auto-unlocks Helm and plans cleanly",
+		not obs.visible
+		and map.mode == "helm"
+		and map.journey_state() == "planned"
+		and map.target_name() == "Gaia BH21"
+		and not map.commit_button.disabled)
+
+	# Verify DisplayBinding.audit(map.inspector_panel) stays 100% spotless with breadcrumb, zoom pills, scale indicator, and planned syn1/dr4 target!
+	var allowed_captions := ["Cruise 1 - beta", "  its 1 - beta", "Grains swept (>= 1 um)", "1 - beta"]
+	var unexpected_audit := DisplayBinding.audit(map.inspector_panel).filter(func(l: Label) -> bool: return not (l.text in allowed_captions))
+	check("W15: DisplayBinding.audit(map.inspector_panel) remains 100% clean with breadcrumb, scale pills & far-field target",
+		unexpected_audit.is_empty())
+
+	sim.stop()
+	map.queue_free()
 	await process_frame

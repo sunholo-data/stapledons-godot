@@ -22,6 +22,7 @@ signal title_changed(text: String)
 signal stay_requested(mode: String, days: int)
 signal archive_terminal_requested()
 signal archive_dispute_resolved(choice: String, outcome: Dictionary)
+signal resource_impact_changed(net_deltas: Dictionary)
 
 const TITLE_BOARD := "Crew console · the crew and their work"
 const TITLE_CALL := "Crew console · on the internal videocom"
@@ -42,6 +43,8 @@ var population_override: Dictionary = {}
 var population_panel: CrewPopulationPanel = null
 var decision_cards: CrewDecisionCards = null
 var _decision_assignments: Dictionary = {}
+var ship_baselines: Dictionary = {}
+var last_decision_deltas: Dictionary = {}
 var at_stop := true          ## R2-CREW-WORK W2: "Stay a while" is available when parked at a stop
 var archive_state: Dictionary = {} ## R2-ARCHIVE-NPC A2: Archive integrity, confidence, trust & dispute state
 var archive_card: ArchiveCrewCard = null
@@ -199,6 +202,13 @@ func enable_decisions_default() -> void:
 	armed = ""
 	if not crew.is_empty():
 		_build()
+
+
+## Wave 15 Slice C: hydrate live ship-wide resource baselines into the Crew Situations deck.
+func set_ship_baselines(baselines: Dictionary) -> void:
+	ship_baselines = baselines.duplicate(true)
+	if decision_cards != null:
+		decision_cards.set_ship_baselines(ship_baselines)
 
 
 func set_archive_trusted(trusted: bool) -> void:
@@ -1150,11 +1160,27 @@ func _decisions_view() -> void:
 	add_child(bar)
 	decision_cards = CrewDecisionCards.new()
 	decision_cards.assign_requested.connect(_on_decision_assigned)
+	decision_cards.resource_impact_changed.connect(_on_decision_resource_impact_changed)
+	decision_cards.assignment_held.connect(_on_decision_held)
+	if not ship_baselines.is_empty():
+		decision_cards.set_ship_baselines(ship_baselines)
 	decision_cards.show_situations(crew, _decision_assignments)
 	add_child(decision_cards)
 
 
+func _on_decision_resource_impact_changed(net_deltas: Dictionary) -> void:
+	last_decision_deltas = net_deltas.duplicate(true)
+	resource_impact_changed.emit(last_decision_deltas)
+
+
+func _on_decision_held(situation_id: String, _prev_member_id: String) -> void:
+	_decision_assignments.erase(situation_id)
+
+
 func _on_decision_assigned(member_id: String, situation_id: String, approach_tag: String) -> void:
+	for prev_sid: String in _decision_assignments.keys():
+		if prev_sid != situation_id and str(_decision_assignments[prev_sid]) == member_id:
+			_decision_assignments.erase(prev_sid)
 	_decision_assignments[situation_id] = member_id
 	var m := CrewConsoleModel.member(crew, member_id)
 	if m.is_empty() or sending.has(member_id):
