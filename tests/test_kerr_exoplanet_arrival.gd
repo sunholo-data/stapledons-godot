@@ -109,6 +109,7 @@ func _run() -> void:
 	await test_kerr_backdrop_gpu_shader_and_zero_quads()
 	await test_ergosphere_escape_three_acts_and_skip()
 	await test_w13_pipelined_interpolation_close_pass_and_pause_skip()
+	await test_w14_waypoint_metrics_eta_and_refusal_guard()
 	await test_exoplanet_regimes_and_textures()
 	await test_non_sol_arrival_and_course_commit_lifecycle()
 	await test_telescope_resolves_sol_planets_and_exoplanets()
@@ -605,18 +606,18 @@ static func _body_rel_vec64(world: Dictionary, body_id: String) -> PackedFloat64
 
 
 func test_w13_pipelined_interpolation_close_pass_and_pause_skip() -> void:
-	# 1. Verify ~10-minute (600 s) epic intro pacing constants.
+	# 1. Verify ~5-minute (300 s) smooth intro pacing constants (W14 update).
 	var total_intro_s := ErgosphereEscapeController.ORBIT_DURATION_S \
 		+ ErgosphereEscapeController.SLINGSHOT_DURATION_S \
 		+ ErgosphereEscapeController.ACT2_SINGLE_LEG_DURATION_S \
 		+ ErgosphereEscapeController.FLYBY_GRAND_TOUR_DURATION_S
-	check("W13-2 epic intro durations total 600 s (90 + 30 + 120 + 360) with EARTH_BRAKE_MIN_TICKS=240",
-		is_equal_approx(ErgosphereEscapeController.ORBIT_DURATION_S, 90.0)
-		and is_equal_approx(ErgosphereEscapeController.SLINGSHOT_DURATION_S, 30.0)
-		and is_equal_approx(ErgosphereEscapeController.ACT2_SINGLE_LEG_DURATION_S, 120.0)
-		and is_equal_approx(ErgosphereEscapeController.FLYBY_GRAND_TOUR_DURATION_S, 360.0)
-		and is_equal_approx(total_intro_s, 600.0)
-		and ErgosphereEscapeController.EARTH_BRAKE_MIN_TICKS == 240)
+	check("W14 smooth intro durations total 300 s (45 + 15 + 60 + 180) with EARTH_BRAKE_MIN_TICKS=120",
+		is_equal_approx(ErgosphereEscapeController.ORBIT_DURATION_S, 45.0)
+		and is_equal_approx(ErgosphereEscapeController.SLINGSHOT_DURATION_S, 15.0)
+		and is_equal_approx(ErgosphereEscapeController.ACT2_SINGLE_LEG_DURATION_S, 60.0)
+		and is_equal_approx(ErgosphereEscapeController.FLYBY_GRAND_TOUR_DURATION_S, 180.0)
+		and is_equal_approx(total_intro_s, 300.0)
+		and ErgosphereEscapeController.EARTH_BRAKE_MIN_TICKS == 120)
 
 	# 2. Async pipelined 60/120-FPS interpolation in solar_flyby (Saturn).
 	var demo: Node = await _new_demo({"from_menu": true, "prologue": true})
@@ -641,7 +642,9 @@ func test_w13_pipelined_interpolation_close_pass_and_pause_skip() -> void:
 	var p_tau := float(esc._prev_interp_state["tau"])
 	var c_tau := float(esc._curr_interp_state["tau"])
 
+	var prep_before_substep: int = int(demo.sky.system_view.preparation_count)
 	esc.apply_visual_substep(0.025) # alpha = 0.5
+	var prep_after_substep: int = int(demo.sky.system_view.preparation_count)
 	var mid_sat := _body_rel_vec64(demo.sky_world, "saturn")
 	var sim_sat := _body_rel_vec64(demo.journey_sim.world, "saturn")
 	var expect_x := (p_sat[0] + c_sat[0]) * 0.5
@@ -651,11 +654,12 @@ func test_w13_pipelined_interpolation_close_pass_and_pause_skip() -> void:
 	var sim_err_km := sqrt(pow(sim_sat[0] - c_sat[0], 2.0) + pow(sim_sat[1] - c_sat[1], 2.0) + pow(sim_sat[2] - c_sat[2], 2.0))
 	var mid_tau := float(demo.sky_world.get("clock", {}).get("tau", 0.0))
 	var expect_tau := (p_tau + c_tau) * 0.5
-	check("apply_visual_substep(0.025) interpolates sky_world Saturn rel_km & clock.tau halfway (step=%.0f km, err=%.4f km) without mutating sim.world" % [step_dist_km, err_km],
+	check("apply_visual_substep(0.025) interpolates sky_world Saturn rel_km & clock.tau halfway (step=%.0f km, err=%.4f km) with ZERO sky.apply() / preparation_count churn" % [step_dist_km, err_km],
 		step_dist_km > 1.0
 		and mid_sat.size() == 3
 		and err_km < 1.0e-2
 		and sim_err_km < 1.0e-2
+		and prep_after_substep == prep_before_substep
 		and absf(mid_tau - expect_tau) <= maxf(absf(c_tau - p_tau) * 1.0e-6, 1.0e-15))
 
 	# 3. toggle_pause() holds flight, phase_focus_elapsed_s(), and visual substep cleanly.
@@ -674,36 +678,220 @@ func test_w13_pipelined_interpolation_close_pass_and_pause_skip() -> void:
 		and paused_move_km < 1.0e-6)
 	check("Second toggle_pause() resumes cleanly", not esc.toggle_pause() and not esc.paused)
 
-	# 4. Saturn close-pass apparent-angular-rate throttling (< 5,000 km per 1/20 s tick when dist < 500,000 km!).
+	# 4. Constant-flow smooth Saturn pass (no stall/brake-slam) + sunlit post-pass planet focus tracking!
 	demo.journey_sim.pipelined = false
 	demo.journey_sim.drain()
-	# Advance cleanly to just before Saturn closest approach (u_pass = 0.18, b = 240,000 km).
 	var rem_yr := float(demo.journey_sim.world.get("consequence", {}).get("phase_remaining_yr", 0.0))
 	if esc._flyby_approach_total_yr <= 0.0 and rem_yr > 0.0:
 		esc._flyby_approach_total_yr = rem_yr
 	var u_now := esc._grand_tour_u()
-	var jump_u := maxf(0.17994 - u_now, 0.0)
+	var jump_u := maxf(0.178 - u_now, 0.0)
 	if jump_u > 0.0 and esc._flyby_approach_total_yr > 0.0:
 		var total_jump_yr := jump_u * esc._flyby_approach_total_yr
 		for _j in 4:
 			esc._send([], total_jump_yr * 0.25, false)
 	esc._reset_interp_snapshots(true)
-	# Take 1 warm-up tick so _measured_flyby_km_per_yr locks onto the exact local spline velocity,
-	# then measure the next single 1/20 s tick at dist < 500,000 km!
+	var u_before_pass := esc._grand_tour_u()
 	esc.step(1.0 / 20.0)
-	var sat_before := _body_rel_vec64(demo.journey_sim.world, "saturn")
-	var dist_sat_km := sqrt(sat_before[0] * sat_before[0] + sat_before[1] * sat_before[1] + sat_before[2] * sat_before[2])
-	esc.step(1.0 / 20.0)
-	var sat_after := _body_rel_vec64(demo.journey_sim.world, "saturn")
-	var tick_move_km := sqrt(pow(sat_after[0] - sat_before[0], 2.0) + pow(sat_after[1] - sat_before[1], 2.0) + pow(sat_after[2] - sat_before[2], 2.0))
-	check("Saturn close-pass (dist=%.0f km < 500,000 km) throttles 1/20 s tick to %.0f km (< 5,000 km, never 200k+ km)" % [dist_sat_km, tick_move_km],
-		dist_sat_km < 500000.0 and tick_move_km > 50.0 and tick_move_km < 5000.0)
+	var u_after_pass := esc._grand_tour_u()
+	var du_pass := u_after_pass - u_before_pass
+	check("Saturn close-pass flows steadily without stalling (du=%.6f per 1/20 s tick near u=0.18)" % du_pass,
+		du_pass > 1.0 / (240.0 * 20.0) and du_pass < 0.01)
+
+	# Advance cleanly to just after Saturn pass (u ~ 0.23) and verify automatic target-tracking
+	# focus looks BACK at Saturn's sunlit hemisphere (dot > 0.96, sunlit dot > 0.3)!
+	var u_cur2 := esc._grand_tour_u()
+	var jump_post := maxf(0.23 - u_cur2, 0.0)
+	if jump_post > 0.0 and esc._flyby_approach_total_yr > 0.0:
+		var total_post_yr := jump_post * esc._flyby_approach_total_yr
+		for _j in 4:
+			esc._send([], total_post_yr * 0.25, false)
+	demo._apply_journey_world()
+	for _k in 25:
+		esc.step(0.05)
+		demo._apply_journey_world()
+	var basis_post := esc.current_attitude_basis()
+	var fwd_post := Vector3(basis_post[6], basis_post[7], basis_post[8]).normalized()
+	var sat_rel := _body_rel_vec64(demo.sky_world, "saturn")
+	var sat_dir := Vector3(sat_rel[0], sat_rel[1], sat_rel[2]).normalized()
+	var track_dot := fwd_post.dot(sat_dir)
+	var sat_sun_dot := -1.0
+	for row_v: Variant in demo.sky_world.get("system", {}).get("bodies", []):
+		if row_v is Dictionary and str((row_v as Dictionary).get("id", "")) == "saturn":
+			var sd_d: Dictionary = (row_v as Dictionary).get("sun_dir", {})
+			var sd_v := Vector3(float(sd_d.get("x", 0.0)), float(sd_d.get("y", 0.0)), float(sd_d.get("z", 0.0))).normalized()
+			sat_sun_dot = sd_v.dot(-sat_dir)
+			break
+	check("Post-Saturn focus view (u=%.3f) tracks Saturn within <15 deg (dot=%.4f > 0.96) showing sunlit dayside (sun_dot=%.3f > 0.3)" % [esc._grand_tour_u(), track_dot, sat_sun_dot],
+		esc.has_custom_attitude()
+		and basis_post.size() == 9
+		and track_dot > 0.96
+		and sat_sun_dot > 0.3)
 
 	# 5. phase_focus_elapsed_s() resets on skip_next_leg(), and skip_to_earth_orbit() completes cleanly.
 	check("skip_next_leg() resets phase_focus_elapsed_s() and advances Saturn -> Jupiter",
 		esc.skip_next_leg() and esc.current_leg_id() == "jupiter" and is_equal_approx(esc.phase_focus_elapsed_s(), 0.0))
 	check("skip_to_earth_orbit() completes cleanly from mid-Grand-Tour",
 		esc.skip_to_earth_orbit() and esc.is_complete() and esc.escape_phase == ErgosphereEscapeController.PHASE_COMPLETE)
+
+	demo.queue_free()
+	await process_frame
+
+
+func test_w14_waypoint_metrics_eta_and_refusal_guard() -> void:
+	# 1. Human-anticipation distance & wait formatters across every regime.
+	check("format_span_km formats <1M km, 1M..25M km, AU, and ly accurately",
+		ErgosphereEscapeController.format_span_km(50000.0) == "50,000 km"
+		and ErgosphereEscapeController.format_span_km(240000.0) == "240,000 km"
+		and ErgosphereEscapeController.format_span_km(2410000.0) == "2.41M km"
+		and ErgosphereEscapeController.format_span_km(14800000.0) == "14.80M km"
+		and ErgosphereEscapeController.format_span_km(3.42 * ErgosphereEscapeController.AU_KM) == "3.42 AU"
+		and ErgosphereEscapeController.format_span_km(12.4 * ErgosphereEscapeController.AU_KM) == "12.4 AU"
+		and ErgosphereEscapeController.format_span_km(2.84 * ErgosphereEscapeController.LY_KM) == "2.84 ly")
+	check("format_wait_s formats <2s -> now, <60s -> %ds, >=60s -> %dm %02ds",
+		ErgosphereEscapeController.format_wait_s(0.4) == "now"
+		and ErgosphereEscapeController.format_wait_s(1.9) == "now"
+		and ErgosphereEscapeController.format_wait_s(44.0) == "44s"
+		and ErgosphereEscapeController.format_wait_s(78.0) == "1m 18s")
+
+	# 2. Live prologue session: Kerr Orbit metrics, Hold/Pause/4x pace, and queued refusal guard.
+	var demo: Node = await _new_demo({"from_menu": true, "prologue": true})
+	var esc: ErgosphereEscapeController = demo.escape_controller
+	var v_orbit: Dictionary = demo.hud_view()
+	var h_orbit: Dictionary = v_orbit.get("hud", {})
+	check("W14-2 Kerr Orbit hud_view exposes concise short_where_text, r_s + To Sol ly, Slingshot ETA, and suppress_toast_cards",
+		esc.short_where_text() == "Kerr Orbit 1/3"
+		and str(h_orbit.get("where", "")) == "Kerr Orbit 1/3"
+		and str(h_orbit.get("distance", "")).begins_with("r = ")
+		and str(h_orbit.get("distance", "")).contains("To Sol ")
+		and str(h_orbit.get("distance", "")).ends_with(" ly")
+		and str(h_orbit.get("eta", "")) == "Slingshot in 45s"
+		and esc.eta_hud_text(4.0) == "Slingshot in 11s"
+		and bool(h_orbit.get("suppress_toast_cards", false)))
+
+	esc.set_hold_orbit(true)
+	check("W14-2 Hold Orbit updates short_where_text and eta_hud_text to HOLDING ORBIT",
+		esc.short_where_text() == "Kerr Orbit · Hold"
+		and esc.eta_hud_text(1.0) == "HOLDING ORBIT")
+	esc.set_hold_orbit(false)
+
+	esc.set_paused(true)
+	check("W14-2 Pause switches eta_hud_text to PAUSED",
+		esc.eta_hud_text(1.0) == "PAUSED" and esc.eta_hud_text(4.0) == "PAUSED")
+	esc.set_paused(false)
+
+	var prog0 := esc.progress_fraction()
+	esc.step(4.5)
+	var prog1 := esc.progress_fraction()
+	check("W14-2 progress_fraction advances monotonically during Kerr Orbit (%.3f -> %.3f)" % [prog0, prog1],
+		prog1 > prog0 and prog1 <= 1.0)
+
+	# 3. Queued & pipelined civic:unknown_event refusal on heartbeat tick NEVER fails escape_controller.step()!
+	demo.journey_sim.queue([SimBridge.civic_event_choice_intent("ev_prologue_unknown_w14", "opt_a")])
+	var step_queued_ok := esc.step(0.05)
+	var failed_after_queued := esc.failed
+	demo.journey_sim.pipelined = true
+	demo.journey_sim.civic_event_choice("ev_prologue_unknown_w14", "opt_a")
+	var step_pipe_ok1 := esc.step(0.05)
+	var step_pipe_ok2 := esc.step(0.05)
+	var failed_after_pipe := esc.failed
+	demo.journey_sim.pipelined = false
+	demo.journey_sim.drain()
+	check("W14-2 queued or pipelined civic:unknown_event refusal on heartbeat tick NEVER fails escape_controller.step()",
+		step_queued_ok and failed_after_queued.is_empty()
+		and step_pipe_ok1 and step_pipe_ok2 and failed_after_pipe.is_empty()
+		and esc.is_active())
+
+	# 4. Kerr Slingshot -> Starbow Cruise (monotonic decreasing To Saturn ... ly + rising progress).
+	esc.skip_next_leg() # -> kerr_slingshot
+	check("W14-2 Kerr Slingshot metrics show concise label and 1x/4x Starbow ETA",
+		esc.short_where_text() == "Kerr Slingshot"
+		and esc.eta_hud_text(1.0) == "Starbow in 15s"
+		and esc.eta_hud_text(4.0) == "Starbow in 4s")
+
+	esc.skip_next_leg() # -> relativistic_return (Starbow Cruise)
+	demo._apply_journey_world()
+	# Step a bit into Starbow and verify live Saturn distance decreases monotonically.
+	var sat_d_before := ErgosphereEscapeController._body_dist_km_in_world(demo.sky_world, "saturn")
+	var starbow_txt_0 := esc.distance_hud_text(demo.sky_world)
+	var starbow_prog_0 := esc.progress_fraction()
+	for _i in 20:
+		esc.step(0.5)
+		demo._apply_journey_world()
+	var sat_d_after := ErgosphereEscapeController._body_dist_km_in_world(demo.sky_world, "saturn")
+	var starbow_txt_1 := esc.distance_hud_text(demo.sky_world)
+	var starbow_prog_1 := esc.progress_fraction()
+	check("W14-2 Starbow Cruise tracks live decreasing Saturn distance (%s -> %s) and rising progress (%.3f -> %.3f)" % [starbow_txt_0, starbow_txt_1, starbow_prog_0, starbow_prog_1],
+		esc.short_where_text() == "Starbow Cruise"
+		and starbow_txt_0.begins_with("To Saturn ")
+		and starbow_txt_1.begins_with("To Saturn ")
+		and sat_d_after > 0.0 and sat_d_after < sat_d_before
+		and starbow_prog_1 > starbow_prog_0
+		and esc.eta_hud_text(1.0).begins_with("Saturn in ")
+		and esc.eta_hud_text(4.0).begins_with("Saturn in "))
+
+	# 5. Solar Flyby (Saturn -> Jupiter -> Mars -> Earth): live Saturn+Earth distances, ZERO 'To earth 4.00 ly',
+	#    ZERO Braking/Final approach toast spam, and consequence.progress interpolation!
+	esc.skip_next_leg() # -> solar_flyby (Saturn)
+	demo._apply_journey_world()
+	for _i in 4:
+		esc.step(0.05)
+		demo._apply_journey_world()
+	demo._process(0.016)
+	var v_sat: Dictionary = demo.hud_view()
+	var h_sat: Dictionary = v_sat.get("hud", {})
+	var sat_dist_text := str(h_sat.get("distance", ""))
+	var sat_eta_1x := esc.eta_hud_text(1.0)
+	var sat_eta_4x := esc.eta_hud_text(4.0)
+	check("W14-2 Saturn Flyby shows live 'To Saturn ... · Earth ...' (NEVER 'To earth 4.00 ly') with Saturn ETA & 4x pace scaling",
+		str(h_sat.get("where", "")) == "Saturn Flyby"
+		and sat_dist_text.begins_with("To Saturn ")
+		and sat_dist_text.contains(" · Earth ")
+		and not sat_dist_text.contains("To earth")
+		and not sat_dist_text.contains("4.00 ly")
+		and sat_eta_1x.begins_with("Saturn in ")
+		and sat_eta_4x.begins_with("Saturn in ")
+		and sat_eta_4x != sat_eta_1x
+		and float(h_sat.get("progress", -1.0)) >= 0.0 and float(h_sat.get("progress", 2.0)) <= 1.0)
+
+	# Verify consequence.progress is captured and interpolated at 60 FPS!
+	var has_prog_snap := bool(esc._prev_interp_state.get("has_progress", false)) and bool(esc._curr_interp_state.get("has_progress", false))
+	var p_prog := float(esc._prev_interp_state.get("progress", 0.0))
+	var c_prog := float(esc._curr_interp_state.get("progress", 0.0))
+	esc.apply_visual_substep(0.025) # alpha = 0.5
+	var mid_prog := float(demo.sky_world.get("consequence", {}).get("progress", -1.0))
+	var exp_prog := (p_prog + c_prog) * 0.5
+	check("W14-2 apply_visual_substep interpolates consequence.progress smoothly",
+		has_prog_snap and absf(mid_prog - exp_prog) <= maxf(absf(c_prog - p_prog) * 1.0e-5, 1.0e-12))
+
+	# Verify ZERO Braking / Final approach notice toast cards spawned during escape flight!
+	check("W14-2 zero Braking / Final approach notice toast cards during escape flight",
+		not demo.ship_hud.has_card("notice"))
+
+	# Step across Jupiter -> Mars -> Earth completion and check every stage label & distance readout.
+	esc.skip_next_leg() # -> Jupiter
+	demo._apply_journey_world()
+	var jup_dist := esc.distance_hud_text(demo.sky_world)
+	var jup_where := esc.short_where_text()
+	var jup_eta := esc.eta_hud_text(1.0)
+	esc.skip_next_leg() # -> Mars
+	demo._apply_journey_world()
+	var mars_dist := esc.distance_hud_text(demo.sky_world)
+	var mars_where := esc.short_where_text()
+	var mars_eta := esc.eta_hud_text(1.0)
+	esc.skip_next_leg() # -> Earth complete
+	check("W14-2 Grand Tour transitions cleanly through Jupiter, Mars, and Earth arrival readouts",
+		jup_where in ["To Jupiter", "Jupiter Flyby"]
+		and jup_dist.begins_with("To Jupiter ") and jup_dist.contains(" · Earth ")
+		and (jup_eta.begins_with("Jupiter in ") or jup_eta == "Closest pass")
+		and mars_where in ["To Mars", "Mars Flyby"]
+		and mars_dist.begins_with("To Mars ") and mars_dist.contains(" · Earth ")
+		and (mars_eta.begins_with("Mars in ") or mars_eta == "Closest pass")
+		and esc.is_complete()
+		and esc.short_where_text() == "Near Earth · at rest"
+		and esc.distance_hud_text(demo.sky_world) == "At Earth 50,000 km"
+		and esc.eta_hud_text(1.0) == ""
+		and is_equal_approx(esc.progress_fraction(), 1.0))
 
 	demo.queue_free()
 	await process_frame
@@ -808,6 +996,12 @@ func test_non_sol_arrival_and_course_commit_lifecycle() -> void:
 			committed and demo.live_journey
 			and not demo.arrival_kerr_backdrop.is_active()
 			and not demo.arrival_kerr_backdrop.visible)
+		var v_camp: Dictionary = demo.hud_view()
+		var h_camp: Dictionary = v_camp.get("hud", {})
+		check("W14-2 committed campaign leg exposes real-time ETA and progress in hud_view while keeping distances_text intact",
+			str(h_camp.get("eta", "")).begins_with("ETA ")
+			and float(h_camp.get("progress", -1.0)) >= 0.0 and float(h_camp.get("progress", 2.0)) <= 1.0
+			and str(h_camp.get("distance", "")).begins_with("To "))
 
 		for _i in 1250:
 			if not demo.live_journey:

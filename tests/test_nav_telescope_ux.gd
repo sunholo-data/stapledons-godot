@@ -49,6 +49,7 @@ func _run() -> void:
 	await test_live_telescope_target_pan_zoom()
 	await test_galaxy_map_reason_card_burn_profiles_and_chart_promotion()
 	await test_biosignature_spotlight_priority_and_beacons()
+	await test_w14_visual_chart_and_survey_sweep()
 	print("nav-telescope-ux: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures else 0)
 
@@ -368,4 +369,127 @@ func test_biosignature_spotlight_priority_and_beacons() -> void:
 		saw_bio_beacon and saw_tech_beacon)
 
 	map.queue_free()
+	await process_frame
+
+
+func test_w14_visual_chart_and_survey_sweep() -> void:
+	# 1. GalaxyMap: 4-Metric Visual Summary Grid + above-the-fold CTA + collapsed Physics & ISM Telemetry drawer + tooltip chips.
+	var sim := SimBridge.new()
+	sim.want_minor = SimBridge.SESSION_MINOR
+	check("W14: SimBridge starts for visual Star Chart sweep checks",
+		sim.start() and sim.new_game(424242, "free_nav", false, {"standoff_au": 1000.0, "stop_rule": 54.0}))
+	var map := GalaxyMap.new()
+	map.auto_tick = false
+	map.show_hint = false
+	root.add_child(map)
+	map.load_catalogue("res://data/starmap/stars.json")
+	map.load_names("res://data/starmap/names.json")
+	map.attach(sim)
+	await process_frame
+
+	var box: VBoxContainer = map.inspector_panel.get_child(0) as VBoxContainer
+	var hero_idx := map.hero_stats_row.get_index()
+	var cta_row: Control = map.commit_button.get_parent() as Control
+	var cta_idx := cta_row.get_index()
+	var enable_idx := map.enable_helm_button.get_index()
+	var toggle_idx := map.engineering_toggle.get_index()
+	var drawer_idx := map.engineering_drawer.get_index()
+	check("W14: Star Chart 4-metric visual grid, burn presets, and Launch/Enable CTA sit strictly ABOVE collapsible Physics & ISM Telemetry drawer",
+		map.hero_stats_row.get_child_count() == 4
+		and hero_idx < cta_idx
+		and enable_idx < toggle_idx
+		and cta_idx < toggle_idx
+		and toggle_idx < drawer_idx
+		and box.get_child(drawer_idx) == map.engineering_drawer)
+
+	check("W14: Physics & ISM Telemetry drawer defaults to collapsed (visible == false) with rich tooltip",
+		not map.engineering_drawer.visible
+		and map.engineering_toggle.text == "Physics & ISM Telemetry ▸"
+		and not map.engineering_toggle.tooltip_text.is_empty())
+
+	map.engineering_toggle.pressed.emit()
+	check("W14: Clicking Physics & ISM Telemetry toggle opens drawer and flips arrow",
+		map.engineering_drawer.visible and map.engineering_toggle.text == "Physics & ISM Telemetry ▾")
+	map.engineering_toggle.pressed.emit()
+	check("W14: Clicking Physics & ISM Telemetry toggle again collapses drawer cleanly",
+		not map.engineering_drawer.visible and map.engineering_toggle.text == "Physics & ISM Telemetry ▸")
+
+	# Select a star and verify all 4 hero metric DisplayBindings populate cleanly and audit stays spotless.
+	var acen_idx := map.index_of("CNS5:3627")
+	map.select(acen_idx)
+	map.tick()
+	check("W14: 4-Metric Visual Summary Grid populates Distance, Ship Time, Earth Time, and Mass Cost via DisplayBinding",
+		map.hero_distance.text.ends_with(" ly")
+		and map.hero_ship_time.text.ends_with(" yr")
+		and map.hero_earth_time.text.ends_with(" yr")
+		and map.hero_mass.text.ends_with(" kg")
+		and map.engineering_toggle.tooltip_text.contains("Total radiated"))
+	var allowed_captions := ["Cruise 1 - beta", "  its 1 - beta", "Grains swept (>= 1 um)", "1 - beta"]
+	var unexpected_audit := DisplayBinding.audit(map.inspector_panel).filter(func(l: Label) -> bool: return not (l.text in allowed_captions))
+	check("W14: Star Inspector panel keeps 100% clean DisplayBinding.audit with 4-metric grid and footer chips",
+		unexpected_audit.is_empty())
+
+	check("W14: Compact Chart Controls [?] and LISM Gas Map [D] [i] chips expose full controls & astrophysical citations in tooltip_text",
+		map.chart_controls_chip.visible
+		and map.chart_controls_chip.text == "Chart Controls [?]"
+		and map.chart_controls_chip.tooltip_text.contains("Drag chart")
+		and map.chart_controls_chip.tooltip_text.contains("Launch Journey")
+		and map.lism_gas_chip.visible
+		and map.lism_gas_chip.text == "LISM Gas Map [D] [i]"
+		and map.lism_gas_chip.tooltip_text.contains("Redfield & Linsky 2008")
+		and map.lism_gas_chip.tooltip_text.contains("Slavin & Frisch 2008"))
+
+	sim.stop()
+	map.queue_free()
+	await process_frame
+
+	# 2. ObservationPanel (Sky Survey): visual signal badges, SNR ProgressBar meters, 1-line distance/age tags, and rich tooltip_text without prose walls.
+	var obs := ObsPanel.new()
+	obs.size = Vector2(1024, 620)
+	root.add_child(obs)
+	obs.set_sky_detections([
+		{"star_id": "census-1", "label": "Gliese Census 1", "pos": [12.0, 2.0, -1.0], "distance_ly": 12.2, "channel": "Transit HZ", "kind": "hz", "snr": 4.2, "light_age_yr": 12.2, "min_dwell": "sweep_1hr", "ambiguity": "Temperate transit only; follow-up photometry needed."},
+		{"star_id": "tech-1", "label": "Vela Beacon", "pos": [40.0, -10.0, 5.0], "distance_ly": 41.5, "channel": "Targeted beacon", "kind": "technosignature", "snr": 11.4, "light_age_yr": 41.5, "min_dwell": "sweep_1hr", "ambiguity": "Repeating geometric pulse train across narrowband channels."},
+		{"star_id": "bio-1", "label": "Tau Ceti f", "pos": [-3.0, 10.0, 5.0], "distance_ly": 11.9, "channel": "O2 + CH4 disequilibrium", "kind": "biosignature", "snr": 9.8, "light_age_yr": 11.9, "min_dwell": "sweep_1hr", "sure": "hint", "ambiguity": "Abiotic O2 photochemical ambiguity on M-dwarf."},
+	])
+	obs.open_sky_survey()
+	await process_frame
+
+	check("W14: ObservationPanel hides verbose observatory prose wall behind Spec [i] tooltip chip",
+		not obs.observatory_summary_label.visible
+		and obs.observatory_info_chip.visible
+		and obs.observatory_info_chip.text == "Spec [i]"
+		and obs.observatory_info_chip.tooltip_text.contains("Euclid"))
+
+	check("W14: Sky Survey renders compact visual cards with ★ BIO / ◈ TECH / ◌ TRANSIT badges, SNR ProgressBar meters, 1-line distance/age tags, and full ambiguity in tooltip_text",
+		obs._detection_cards.size() == 3
+		and obs._detection_buttons.size() == 3
+		and (obs._detection_buttons[0] as Button).text.contains("★ BIO")
+		and (obs._detection_buttons[1] as Button).text.contains("◈ TECH")
+		and (obs._detection_buttons[2] as Button).text.contains("◌ TRANSIT")
+		and not (obs._detection_buttons[0] as Button).text.contains("photochemical ambiguity")
+		and (obs._detection_buttons[0] as Button).tooltip_text.contains("Abiotic O2 photochemical ambiguity")
+		and (obs._detection_cards[0] as Control).find_child("SnrMeter", true, false) is ProgressBar
+		and ((obs._detection_cards[0] as Control).find_child("SnrMeter", true, false) as ProgressBar).value > 9.0
+		and (obs._detection_cards[0] as Control).find_child("DistanceAgeTag", true, false) is Label
+		and ((obs._detection_cards[0] as Control).find_child("DistanceAgeTag", true, false) as Label).text.contains("11.9 ly"))
+
+	check("W14: Sky Survey trace header keeps 1-line compact telemetry + SNR bar + Notes [i] hover tooltip without multi-paragraph prose walls",
+		not obs._survey_detail_label.text.contains("photochemical ambiguity")
+		and not obs._survey_detail_label.text.contains("\n")
+		and obs._survey_detail_snr_bar.value > 9.0
+		and obs._survey_notes_chip.visible
+		and obs._survey_notes_chip.tooltip_text.contains("Abiotic O2 photochemical ambiguity"))
+
+	# Switch to Gaia DR4 and verify ◉ DARK MASS visual card + meter + rich tooltip.
+	obs.instrument_gaia_button.pressed.emit()
+	await process_frame
+	var dr4_btn: Button = obs._detection_buttons[0] as Button
+	var dr4_card: Control = obs._detection_cards[0] as Control
+	check("W14: Gaia DR4 cards expose ◉ DARK MASS badge, SNR ProgressBar meter, and full companion notes in tooltip_text",
+		dr4_btn.text.contains("◉ DARK MASS")
+		and dr4_btn.tooltip_text.contains("Zero optical or radio accretion excess")
+		and dr4_card.find_child("SnrMeter", true, false) is ProgressBar)
+
+	obs.queue_free()
 	await process_frame

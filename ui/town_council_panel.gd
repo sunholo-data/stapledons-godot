@@ -28,7 +28,9 @@ const CURRICULA := [
 	{
 		"id": "earth_heritage",
 		"label": "Earth Heritage",
-		"short": "Steadies Founder trust; boosts Earth R&D adoption.",
+		"short": "🤝 Trust +  ·  📡 Sol R&D +50%",
+		"chips": ["🤝 Trust +", "📡 Sol R&D +50%"],
+		"risk_chip": "⚠ Off-Beam Strain ×2",
 		"internal": "Stabilizes Founder-Ship-Native trust; +50% adoption of Earth-beam R&D packets.",
 		"external": "Outbound beams to Sol carry political legitimacy for coordinated Earth survival.",
 		"risk": "Long Earth-clock jumps or off-ray silence strike morale twice as hard.",
@@ -36,7 +38,9 @@ const CURRICULA := [
 	{
 		"id": "closed_loop_ecology",
 		"label": "Closed-Loop Gardens",
-		"short": "Hardens food and water loops; halves blight risk.",
+		"short": "🌱 Gardens +25%  ·  🛡 Blight −50%",
+		"chips": ["🌱 Gardens +25%", "🛡 Blight −50%"],
+		"risk_chip": "⚠ Preserver Caution",
 		"internal": "+25% Commons garden & water resilience; halves biodome blight loss.",
 		"external": "Signals stewardship that earns high trust with long-lived consensus worlds.",
 		"risk": "Grows cautious Preserver majorities opposing high-gamma sprints or sky-reveals.",
@@ -44,7 +48,9 @@ const CURRICULA := [
 	{
 		"id": "xenolinguistics_philosophy",
 		"label": "Alien Languages & Thought",
-		"short": "Doubles alien primer decoding speed in orbit.",
+		"short": "🗣 Decode 2.0×  ·  ◈ Multi-Axiom",
+		"chips": ["🗣 Decode 2.0×", "◈ Multi-Axiom"],
+		"risk_chip": "⚠ Youth Drift Risk",
 		"internal": "2.0x Lincos primer and remnant archive decoding speed; higher confidence cap.",
 		"external": "Unlocks multi-axiom Contact framing across unfamiliar alien value axes.",
 		"risk": "Youth cohorts grow porous to contagious alien fatalism or collectivism.",
@@ -52,7 +58,9 @@ const CURRICULA := [
 	{
 		"id": "relativistic_spire_science",
 		"label": "Spire & Relativistic Physics",
-		"short": "Boosts signal compute and high-speed crew poise.",
+		"short": "⚡ Compute +1  ·  ✦ High-γ Poise",
+		"chips": ["⚡ Compute +1", "✦ High-γ Poise"],
+		"risk_chip": "⚠ Wanderer Drift",
 		"internal": "+1 effective compute & signal throughput; steadier crew under high-gamma cruise.",
 		"external": "Unlocks precise astrometric and gravitational exchanges with advanced worlds.",
 		"risk": "Empowers Wanderer factions reluctant to return toward Sol.",
@@ -63,21 +71,24 @@ const BIRTH_POLICIES := [
 	{
 		"id": "encourage",
 		"label": "Grow Families",
-		"short": "Grows town toward 1,500 · higher food & water draw.",
+		"short": "👥 → 1,500  ·  💧 Food/Water −",
+		"chips": ["👥 → 1,500", "💧 Food/Water −"],
 		"note": "Grows the town toward 1,500 (more bay-shifts & linguists) while tightening water, garden, and drive mass margins.",
 		"beds": {"staple_pct": 50.0, "water_membrane_pct": 20.0, "xeno_trial_pct": 10.0, "civic_park_pct": 20.0},
 	},
 	{
 		"id": "hold",
 		"label": "Steady Balance",
-		"short": "Steady replacement · preserves balanced reserves.",
+		"short": "👥 Steady  ·  ⚖ Balanced Reserves",
+		"chips": ["👥 Steady", "⚖ Balanced Reserves"],
 		"note": "Steady replacement pace with modest growth; preserves balanced reserves across multi-decade crossings.",
 		"beds": {"staple_pct": 45.0, "water_membrane_pct": 20.0, "xeno_trial_pct": 10.0, "civic_park_pct": 25.0},
 	},
 	{
 		"id": "restrict",
 		"label": "Conserve Reserves",
-		"short": "Protects water & mass · strains younger families.",
+		"short": "🛡 Mass/Water +  ·  ⚠ Youth Strain",
+		"chips": ["🛡 Mass/Water +", "⚠ Youth Strain"],
 		"note": "Conserves water, garden, and mass headroom; accumulates grievance among younger cohorts if held too long.",
 		"beds": {"staple_pct": 40.0, "water_membrane_pct": 25.0, "xeno_trial_pct": 10.0, "civic_park_pct": 25.0},
 	},
@@ -136,6 +147,21 @@ const HEADER_METERS := [
 	{"key": "power", "label": "Power"},
 	{"key": "mass", "label": "Drive Mass"},
 ]
+
+const BLUEPRINT_TAGS := {
+	"bp_phased_array_1km2": "📡 Deep-Sky Radio",
+	"bp_mir_nuller_10um": "🔭 10 μm Nuller · 0.5%",
+	"bp_lincos_correlator": "🗣 Lincos Decode +40%",
+	"bp_red_edge_pigments": "🌱 Garden Yield +30%",
+	"bp_extremophile_membranes": "💧 Water Loop +25%",
+	"bp_mycelial_soil": "🛡 Blight Risk −50%",
+	"bp_magnetic_dust_deflector": "⚡ Dust Draw −35%",
+	"bp_closed_cycle_radiators": "♨ Thermal +25%",
+	"bp_fabrication_recycler": "⚙ Fab Waste −25%",
+	"bp_quantum_lattice_slot3": "◈ Slot 3 + Minor",
+	"bp_quantum_lattice_slot4": "◈ Compute Slot 4",
+	"bp_spire_harmonic_baffle": "✦ Spire Dampener",
+}
 
 ## All 12 canonical blueprints matching sim/blueprints.ail (strict 0.0 kg external mass).
 const DEFAULT_BLUEPRINTS := [
@@ -328,6 +354,7 @@ var birth_note := Label.new()
 var ritual_buttons := {} # id -> Button
 var ritual_status := Label.new()
 var escalation_banner := Label.new()
+var cohesion_bar := ProgressBar.new()
 var dissent_warning_label := Label.new()
 var advanced_beds_toggle := Button.new()
 var advanced_beds_box := VBoxContainer.new()
@@ -555,61 +582,105 @@ func _build_ui() -> void:
 	})
 
 
+func _make_tip_badge(tip: String, badge_name := "") -> Label:
+	var b := _make_label("[?]", "HUDCaption", 11, false)
+	if not badge_name.is_empty():
+		b.name = badge_name
+	b.tooltip_text = tip
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	return b
+
+
 func _build_school_step(parent: Control) -> void:
 	var step := VBoxContainer.new()
 	step.name = "Step_school"
-	step.add_theme_constant_override("separation", 8)
+	step.add_theme_constant_override("separation", 5)
 	parent.add_child(step)
 	mode_containers["school"] = step
 
-	step.add_child(_make_label("Choose What the Next Generation Learns", "HUDCardTitle", 14, true))
+	var head_row := HBoxContainer.new()
+	head_row.add_theme_constant_override("separation", 6)
+	step.add_child(head_row)
+	var step_title := _make_label("Next-Generation School Focus", "HUDCardTitle", 13, false)
+	step_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_row.add_child(step_title)
+	head_row.add_child(_make_tip_badge(
+		"Sets what the ship's youth cohorts master over multi-decade legs. Hover any focus card for internal, diplomatic, and cultural trade-offs.",
+		"SchoolStepTip"))
 
 	for c: Dictionary in CURRICULA:
 		var cid: String = c.id
+		var tip := "%s\n• Ship Interior: %s\n• Deep-Space Contact: %s\n• Trade-off: %s" % [
+			str(c.label), str(c.internal), str(c.external), str(c.risk)
+		]
 		var card := PanelContainer.new()
 		card.name = "CurriculumCard_" + cid
 		card.theme_type_variation = "HUDCard"
+		card.tooltip_text = tip
 		step.add_child(card)
 		curriculum_cards[cid] = card
 
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
+		row.add_theme_constant_override("separation", 6)
 		card.add_child(row)
 
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", 2)
 		row.add_child(info)
-		info.add_child(_make_label(c.label, "HUDLabel", 14, false))
-		info.add_child(_make_label(c.short, "HUDHint", 11, true))
+
+		var title_row := HBoxContainer.new()
+		title_row.add_theme_constant_override("separation", 5)
+		info.add_child(title_row)
+		var lbl := _make_label(c.label, "HUDLabel", 13, false)
+		lbl.tooltip_text = tip
+		title_row.add_child(lbl)
+		title_row.add_child(_make_tip_badge(tip, "CurriculumTip_" + cid))
+
+		var chip_row := HFlowContainer.new()
+		chip_row.name = "CurriculumChips_" + cid
+		chip_row.add_theme_constant_override("h_separation", 8)
+		chip_row.add_theme_constant_override("v_separation", 2)
+		info.add_child(chip_row)
+		var chips: Array = c.get("chips", [])
+		for idx in chips.size():
+			var pill := _make_label(str(chips[idx]), "HUDOk" if idx == 0 else "HUDAccent", 11, false)
+			pill.tooltip_text = tip
+			chip_row.add_child(pill)
+		var risk_pill := _make_label(str(c.get("risk_chip", "")), "HUDHint", 11, false)
+		risk_pill.tooltip_text = "Trade-off: " + str(c.risk)
+		chip_row.add_child(risk_pill)
 
 		var b := Button.new()
 		b.name = "Curriculum_" + cid
 		b.text = "Select Focus"
+		b.tooltip_text = tip
 		b.theme_type_variation = "HUDButton"
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_font_size_override("font_size", 11)
 		b.pressed.connect(func() -> void: set_curriculum(cid))
 		row.add_child(b)
 		curriculum_buttons[cid] = b
 
-	curriculum_note = _make_label("", "HUDHint", 11, true)
+	curriculum_note = _make_label("", "HUDHint", 11, false)
+	curriculum_note.mouse_filter = Control.MOUSE_FILTER_STOP
 	step.add_child(curriculum_note)
 
 	# Minor Focus slot (compact, unlocked via bp_quantum_lattice_slot3).
 	var minor_card := PanelContainer.new()
 	minor_card.name = "MinorFocusCard"
 	minor_card.theme_type_variation = "HUDCard"
+	minor_card.tooltip_text = "Secondary 30% youth track alongside the 70% primary focus. Unlocked by building Quantum-Lattice Compute Bank III in Step 3."
 	step.add_child(minor_card)
 	var mbox := VBoxContainer.new()
-	mbox.add_theme_constant_override("separation", 4)
+	mbox.add_theme_constant_override("separation", 3)
 	minor_card.add_child(mbox)
 
 	var minor_row := HBoxContainer.new()
 	minor_row.add_theme_constant_override("separation", 6)
 	mbox.add_child(minor_row)
-	minor_row.add_child(_make_label("Minor Focus (30%):", "HUDCaption", 12, false))
+	minor_row.add_child(_make_label("Minor (30%):", "HUDCaption", 11, false))
 	minor_curriculum_option.name = "MinorCurriculumOption"
 	minor_curriculum_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	minor_curriculum_option.add_item("None (Primary 100%)", 0)
@@ -621,61 +692,94 @@ func _build_school_step(parent: Control) -> void:
 		set_minor_curriculum(str(minor_curriculum_option.get_item_metadata(idx))))
 	minor_row.add_child(minor_curriculum_option)
 
-	minor_curriculum_status = _make_label("", "HUDDisabled", 11, true)
+	minor_curriculum_status = _make_label("", "HUDDisabled", 11, false)
+	minor_curriculum_status.mouse_filter = Control.MOUSE_FILTER_STOP
 	mbox.add_child(minor_curriculum_status)
 
 
 func _build_families_step(parent: Control) -> void:
 	var step := VBoxContainer.new()
 	step.name = "Step_families"
-	step.add_theme_constant_override("separation", 8)
+	step.add_theme_constant_override("separation", 6)
 	parent.add_child(step)
 	mode_containers["families"] = step
 
-	step.add_child(_make_label("Set Town Growth & Commons Balance", "HUDCardTitle", 14, true))
+	step.add_child(_make_label("Town Growth & Commons Balance", "HUDCardTitle", 13, false))
 
 	# 3 clear preset buttons.
 	var growth_card := PanelContainer.new()
+	growth_card.name = "GrowthPolicyCard"
 	growth_card.theme_type_variation = "HUDCard"
+	growth_card.tooltip_text = "Sets family growth cadence and Commons garden bed mix. Hover any preset for population and reserve trade-offs."
 	step.add_child(growth_card)
 	var gbox := VBoxContainer.new()
-	gbox.add_theme_constant_override("separation", 6)
+	gbox.add_theme_constant_override("separation", 5)
 	growth_card.add_child(gbox)
-	gbox.add_child(_make_label("GROWTH & RESERVES PRESET", "HUDCaption", 12, false))
+	var g_head := HBoxContainer.new()
+	g_head.add_theme_constant_override("separation", 6)
+	gbox.add_child(g_head)
+	var g_cap := _make_label("GROWTH & RESERVES", "HUDCaption", 11, false)
+	g_cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g_head.add_child(g_cap)
+	g_head.add_child(_make_tip_badge(growth_card.tooltip_text, "GrowthPolicyTip"))
 
 	var b_row := HBoxContainer.new()
-	b_row.add_theme_constant_override("separation", 6)
+	b_row.add_theme_constant_override("separation", 5)
 	gbox.add_child(b_row)
 	for bp: Dictionary in BIRTH_POLICIES:
 		var bid: String = bp.id
 		var b := Button.new()
 		b.name = "Birth_" + bid
 		b.text = bp.label
-		b.tooltip_text = bp.short
+		b.tooltip_text = "%s\n%s\n%s" % [str(bp.label), str(bp.short), str(bp.note)]
 		b.theme_type_variation = "HUDButton"
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_font_size_override("font_size", 11)
 		b.pressed.connect(func() -> void: _apply_family_preset(bid))
 		b_row.add_child(b)
 		birth_buttons[bid] = b
 
-	birth_note = _make_label("", "HUDHint", 11, true)
+	birth_note = _make_label("", "HUDAccent", 11, false)
+	birth_note.mouse_filter = Control.MOUSE_FILTER_STOP
 	gbox.add_child(birth_note)
 
-	# Morale & Security Alert + Commons Festival button.
+	# Morale & Security Alert + Cohesion Meter + Commons Festival button.
 	var morale_card := PanelContainer.new()
+	morale_card.name = "MoraleCivicCard"
 	morale_card.theme_type_variation = "HUDCard"
+	morale_card.tooltip_text = "Tracks interior cohort cohesion and unauthorized broadcast risk. Enact civic gatherings to steady morale during long crossings."
 	step.add_child(morale_card)
 	var mbox := VBoxContainer.new()
-	mbox.add_theme_constant_override("separation", 6)
+	mbox.add_theme_constant_override("separation", 5)
 	morale_card.add_child(mbox)
-	mbox.add_child(_make_label("COMMONS MORALE & CIVIC WATCH", "HUDCaption", 12, false))
 
-	escalation_banner = _make_label("", "HUDOk", 12, true)
-	mbox.add_child(escalation_banner)
+	var m_head := HBoxContainer.new()
+	m_head.add_theme_constant_override("separation", 6)
+	mbox.add_child(m_head)
+	var m_cap := _make_label("COMMONS COHESION & WATCH", "HUDCaption", 11, false)
+	m_cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m_head.add_child(m_cap)
+	m_head.add_child(_make_tip_badge(morale_card.tooltip_text, "MoraleWatchTip"))
 
-	dissent_warning_label = _make_label("", "HUDWarn", 11, true)
+	var coh_row := HBoxContainer.new()
+	coh_row.add_theme_constant_override("separation", 8)
+	mbox.add_child(coh_row)
+	escalation_banner = _make_label("", "HUDOk", 11, false)
+	escalation_banner.mouse_filter = Control.MOUSE_FILTER_STOP
+	coh_row.add_child(escalation_banner)
+
+	cohesion_bar.name = "TownCohesionBar"
+	cohesion_bar.min_value = 0.0
+	cohesion_bar.max_value = 100.0
+	cohesion_bar.show_percentage = false
+	cohesion_bar.custom_minimum_size = Vector2(72, 8)
+	cohesion_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cohesion_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	coh_row.add_child(cohesion_bar)
+
+	dissent_warning_label = _make_label("", "HUDWarn", 11, false)
+	dissent_warning_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	mbox.add_child(dissent_warning_label)
 
 	var r_row := HFlowContainer.new()
@@ -687,15 +791,17 @@ func _build_families_step(parent: Control) -> void:
 		var b := Button.new()
 		b.name = "Ritual_" + rid
 		b.text = r.label
-		b.tooltip_text = r.cost
+		b.tooltip_text = "%s\nCost: %s · Steadies town morale across cohorts." % [str(r.label), str(r.cost)]
 		b.theme_type_variation = "HUDButton"
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_font_size_override("font_size", 11)
 		b.pressed.connect(func() -> void: enact_ritual(rid))
 		r_row.add_child(b)
 		ritual_buttons[rid] = b
 
-	ritual_status = _make_label("Hold a gathering to steady morale during long crossings.", "HUDHint", 11, true)
+	ritual_status = _make_label("✦ Gatherings steady morale · 1 shift", "HUDHint", 11, false)
+	ritual_status.tooltip_text = "Hold a Commons gathering to steady morale during long relativistic crossings."
+	ritual_status.mouse_filter = Control.MOUSE_FILTER_STOP
 	mbox.add_child(ritual_status)
 
 	# Collapsed Advanced Bed Ratios disclosure (hidden by default).
@@ -787,17 +893,27 @@ func _build_families_step(parent: Control) -> void:
 func _build_upgrades_step(parent: Control) -> void:
 	var step := VBoxContainer.new()
 	step.name = "Step_upgrades"
-	step.add_theme_constant_override("separation", 8)
+	step.add_theme_constant_override("separation", 6)
 	parent.add_child(step)
 	mode_containers["upgrades"] = step
 
-	step.add_child(_make_label("Build Ship Upgrades from Internal Mass", "HUDCardTitle", 14, true))
+	var head_row := HBoxContainer.new()
+	head_row.add_theme_constant_override("separation", 6)
+	step.add_child(head_row)
+	var up_title := _make_label("Ship Upgrades · Internal Mass Only", "HUDCardTitle", 13, false)
+	up_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_row.add_child(up_title)
+	head_row.add_child(_make_tip_badge(
+		"All ship upgrades reallocate internal bay-shifts and internal mass blocks only (0.0 kg external mass).",
+		"UpgradesStepTip"))
 
 	ready_blueprints_box.name = "ReadyBlueprintsBox"
-	ready_blueprints_box.add_theme_constant_override("separation", 6)
+	ready_blueprints_box.add_theme_constant_override("separation", 5)
 	step.add_child(ready_blueprints_box)
 
-	fabrication_status = _make_label("Upgrades reallocate internal bay-shifts and internal mass blocks only.", "HUDHint", 11, true)
+	fabrication_status = _make_label("✦ 0.0 kg external · Internal shifts & mass only", "HUDHint", 11, false)
+	fabrication_status.tooltip_text = "Upgrades reallocate internal bay-shifts and internal mass blocks only (0.0 kg external mass)."
+	fabrication_status.mouse_filter = Control.MOUSE_FILTER_STOP
 	step.add_child(fabrication_status)
 
 	locked_blueprints_toggle.name = "LockedBlueprintsToggle"
@@ -1268,15 +1384,27 @@ func _mood_word() -> Array:
 
 func _refresh_header() -> void:
 	pop_label.text = "%s Citizens" % _format_thousands(population_total)
+	pop_label.tooltip_text = "Generations: Founders %d%% · Ship-Born %d%% · Ship-Native %d%% (Cap %s)" % [
+		int(generations.get("founders", 0)),
+		int(generations.get("ship_born", 0)),
+		int(generations.get("ship_native", 0)),
+		_format_thousands(population_cap),
+	]
+	pop_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	var mw := _mood_word()
 	mood_badge.text = "Town Mood: %s" % str(mw[0])
 	mood_badge.theme_type_variation = str(mw[1])
+	mood_badge.tooltip_text = "Interior civic cohesion across Gardeners, Engineers, Linguists, and Navigators."
+	mood_badge.mouse_filter = Control.MOUSE_FILTER_STOP
 	if earth_in_beam:
 		earth_link_label.text = "Earth Link: Receiving R&D"
 		earth_link_label.theme_type_variation = "HUDAccent"
+		earth_link_label.tooltip_text = "Inside Sol optical corridor · Earth R&D epoch yr %.0f (0.0 kg light-only transfer)." % earth_rd_epoch_yr
 	else:
 		earth_link_label.text = "Earth Link: Off Beam"
 		earth_link_label.theme_type_variation = "HUDWarn"
+		earth_link_label.tooltip_text = "Outside Sol optical beam · Re-enter corridor to resume Earth R&D packets."
+	earth_link_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	for m: Dictionary in HEADER_METERS:
 		var k: String = m.key
 		var v := clampi(int(bubble_resources.get(k, 0)), 0, 100)
@@ -1284,6 +1412,7 @@ func _refresh_header() -> void:
 		if bar != null:
 			bar.value = float(v)
 			bar.theme_type_variation = "HUDProgress" if v < 35 else ""
+			bar.tooltip_text = "%s: %d%% internal reserve" % [str(m.label), v]
 		var val_lbl := resource_bar_values.get(k) as Label
 		if val_lbl != null:
 			val_lbl.text = "%d%%" % v
@@ -1313,11 +1442,13 @@ func _refresh_curriculum() -> void:
 			b.theme_type_variation = "HUDSelected" if active else "HUDButton"
 			b.text = "✓ Active" if active else "Select Focus"
 		if active:
-			curriculum_note.text = "Trade-off: %s" % c.risk
+			curriculum_note.text = "Active Trade-off: %s  [?]" % str(c.get("risk_chip", c.risk))
+			curriculum_note.tooltip_text = "%s — Trade-off:\n%s" % [str(c.label), str(c.risk)]
 	var unlocked := is_minor_curriculum_unlocked()
 	minor_curriculum_option.disabled = not unlocked
 	if unlocked:
-		minor_curriculum_status.text = "Primary (70%) + Minor (30%) active via Compute Bank III."
+		minor_curriculum_status.text = "✓ 70% / 30% Split Active  [?]"
+		minor_curriculum_status.tooltip_text = "Primary (70%) + Minor (30%) youth focus unlocked via Quantum-Lattice Compute Bank III."
 		minor_curriculum_status.theme_type_variation = "HUDOk"
 		for i in minor_curriculum_option.item_count:
 			if str(minor_curriculum_option.get_item_metadata(i)) == minor_curriculum:
@@ -1325,7 +1456,8 @@ func _refresh_curriculum() -> void:
 				break
 	else:
 		minor_curriculum_option.select(0)
-		minor_curriculum_status.text = "Locked · Build Quantum-Lattice Compute Bank III in Step 3 to add a Minor."
+		minor_curriculum_status.text = "🔒 Needs Compute Bank III (Step 3)  [?]"
+		minor_curriculum_status.tooltip_text = "Build Quantum-Lattice Compute Bank III in Step 3 to unlock a 30% Minor school focus."
 		minor_curriculum_status.theme_type_variation = "HUDDisabled"
 
 
@@ -1335,7 +1467,8 @@ func _refresh_birth() -> void:
 		if b != null:
 			b.theme_type_variation = "HUDSelected" if bp.id == birth_policy else "HUDButton"
 		if bp.id == birth_policy:
-			birth_note.text = bp.short
+			birth_note.text = "%s  [?]" % str(bp.short)
+			birth_note.tooltip_text = "%s: %s" % [str(bp.label), str(bp.note)]
 
 
 func _refresh_beds() -> void:
@@ -1353,17 +1486,22 @@ func _refresh_beds() -> void:
 	var staple := float(bed_mix.get("staple_pct", 0.0))
 	var park := float(bed_mix.get("civic_park_pct", 0.0))
 	var xeno := float(bed_mix.get("xeno_trial_pct", 0.0))
+	bed_advisory.mouse_filter = Control.MOUSE_FILTER_STOP
 	if staple >= 80.0:
-		bed_advisory.text = "High staple intensity (%.0f%%): elevated nitrogen & blight risk; parklands pinched." % staple
+		bed_advisory.text = "⚠ High staple (%.0f%%) · blight risk  [?]" % staple
+		bed_advisory.tooltip_text = "High staple intensity (%.0f%%): elevated nitrogen & blight risk; civic parklands pinched." % staple
 		bed_advisory.theme_type_variation = "HUDWarn"
 	elif park < 10.0:
-		bed_advisory.text = "Civic Parklands below 10%%: Commons gathering spaces strained."
+		bed_advisory.text = "⚠ Parklands < 10%% · Morale Strain  [?]"
+		bed_advisory.tooltip_text = "Civic Parklands below 10%%: Commons gathering spaces strained."
 		bed_advisory.theme_type_variation = "HUDWarn"
 	elif xeno >= 20.0:
-		bed_advisory.text = "Active Xenobiology Trial Beds (%.0f%%): testing alien pigments with bounded shock risk." % xeno
+		bed_advisory.text = "◈ Xeno Trial Beds (%.0f%%) · Active  [?]" % xeno
+		bed_advisory.tooltip_text = "Active Xenobiology Trial Beds (%.0f%%): testing alien pigments with bounded shock risk." % xeno
 		bed_advisory.theme_type_variation = "HUDAccent"
 	else:
-		bed_advisory.text = "Balanced Commons biodome: steady water cycle and gathering parklands."
+		bed_advisory.text = "✓ Balanced Biodome · Steady Water  [?]"
+		bed_advisory.tooltip_text = "Balanced Commons biodome: steady water cycle and gathering parklands."
 		bed_advisory.theme_type_variation = "HUDOk"
 
 
@@ -1372,6 +1510,7 @@ func _refresh_cohorts() -> void:
 		guild_box.remove_child(c)
 		c.queue_free()
 	var total_all := 0
+	var total_content := 0
 	var total_strained := 0
 	var total_breaking := 0
 	for g: Dictionary in guilds:
@@ -1380,46 +1519,83 @@ func _refresh_cohorts() -> void:
 		var c1 := int(m[1]) if m.size() > 1 else 0
 		var c2 := int(m[2]) if m.size() > 2 else 0
 		var c3 := int(m[3]) if m.size() > 3 else 0
+		var g_sum := maxi(1, c0 + c1 + c2 + c3)
 		total_all += c0 + c1 + c2 + c3
+		total_content += c0
 		total_strained += c2
 		total_breaking += c3
 		var kind := "HUDWarn" if c3 >= 12 or c2 >= 45 else ("HUDCaption" if c1 >= 70 else "HUDLabel")
-		guild_box.add_child(_make_label(
-			"%s · Content %d | Uneasy %d | Strained %d | Breaking %d" % [g.label, c0, c1, c2, c3],
-			kind, 11))
+		var g_row := HBoxContainer.new()
+		g_row.add_theme_constant_override("separation", 6)
+		var g_tip := "%s · Content %d | Uneasy %d | Strained %d | Breaking %d" % [g.label, c0, c1, c2, c3]
+		var g_lbl := _make_label(str(g.label), kind, 11, false)
+		g_lbl.custom_minimum_size = Vector2(120, 0)
+		g_lbl.tooltip_text = g_tip
+		g_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
+		g_row.add_child(g_lbl)
+		var g_bar := ProgressBar.new()
+		g_bar.min_value = 0.0
+		g_bar.max_value = 100.0
+		g_bar.value = float(c0) * 100.0 / float(g_sum)
+		g_bar.show_percentage = false
+		g_bar.custom_minimum_size = Vector2(60, 7)
+		g_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		g_bar.theme_type_variation = "HUDProgress" if c3 >= 12 or c2 >= 45 else ""
+		g_bar.tooltip_text = g_tip
+		g_row.add_child(g_bar)
+		var g_pct := _make_label("%d%%" % int(round(g_bar.value)), kind, 10, false)
+		g_pct.tooltip_text = g_tip
+		g_row.add_child(g_pct)
+		guild_box.add_child(g_row)
+
 	var breaking_share := float(total_breaking) / maxf(1.0, float(total_all))
 	var strained_share := float(total_strained + total_breaking) / maxf(1.0, float(total_all))
+	var cohesion_pct := clampf((1.0 - strained_share * 2.5 - breaking_share * 4.0) * 100.0, 0.0, 100.0)
+	cohesion_bar.value = cohesion_pct
+	cohesion_bar.theme_type_variation = "HUDProgress" if cohesion_pct < 60.0 else ""
 	if breaking_share >= 0.12:
-		escalation_banner.text = "Security Alert: Acute factional fracture — hold a festival now."
+		escalation_banner.text = "⚠ Fracture Risk · %.0f%%  [?]" % cohesion_pct
+		escalation_banner.tooltip_text = "Security Alert: Acute factional fracture (%.0f%% breaking) — hold a Commons Festival now to prevent unauthorized acts." % (breaking_share * 100.0)
 		escalation_banner.theme_type_variation = "HUDWarn"
 	elif breaking_share >= 0.05 or strained_share >= 0.18:
-		escalation_banner.text = "Security Alert: Unauthorized broadcast risk rising."
+		escalation_banner.text = "⚠ Broadcast Risk · %.0f%%  [?]" % cohesion_pct
+		escalation_banner.tooltip_text = "Security Alert: Unauthorized broadcast risk rising (%.0f%% strained/breaking)." % (strained_share * 100.0)
 		escalation_banner.theme_type_variation = "HUDWarn"
 	elif strained_share >= 0.08:
-		escalation_banner.text = "Civic Watch: Early guild strain — festival recommended."
+		escalation_banner.text = "◈ Guild Strain · %.0f%%  [?]" % cohesion_pct
+		escalation_banner.tooltip_text = "Civic Watch: Early guild strain detected — a Commons gathering will restore cohesion."
 		escalation_banner.theme_type_variation = "HUDCaption"
 	else:
-		escalation_banner.text = "Town Calm: Cohesive interior speaks with clear consensus."
+		escalation_banner.text = "✓ Town Calm · %.0f%%  [?]" % cohesion_pct
+		escalation_banner.tooltip_text = "Cohesive interior (%d content / %d citizens) speaks with clear consensus." % [total_content, total_all]
 		escalation_banner.theme_type_variation = "HUDOk"
+	cohesion_bar.tooltip_text = escalation_banner.tooltip_text
 
 	if dissent_warnings.is_empty():
 		dissent_warning_label.visible = false
 		dissent_warning_label.text = ""
+		dissent_warning_label.tooltip_text = ""
 	else:
 		dissent_warning_label.visible = true
-		dissent_warning_label.text = "Alert: " + " | ".join(dissent_warnings)
+		dissent_warning_label.text = "⚠ Cohort Strain Active (%d)  [?]" % dissent_warnings.size()
+		dissent_warning_label.tooltip_text = " | ".join(dissent_warnings)
 		dissent_warning_label.theme_type_variation = "HUDWarn"
 
 	for c in unauthorized_log_box.get_children():
 		unauthorized_log_box.remove_child(c)
 		c.queue_free()
 	if unauthorized_events.is_empty():
-		unauthorized_log_box.add_child(_make_label("No unauthorized acts recorded on this leg.", "HUDHint", 11))
+		var empty_lbl := _make_label("✓ Zero unauthorized acts on this leg", "HUDHint", 11, false)
+		empty_lbl.tooltip_text = "No rogue broadcasts, sabotage, or factional acts recorded on this leg."
+		unauthorized_log_box.add_child(empty_lbl)
 	else:
 		for ev: Dictionary in unauthorized_events:
-			unauthorized_log_box.add_child(_make_label(
-				str(ev.get("summary", ev.get("kind", "Unauthorized act"))),
-				"HUDWarn", 11))
+			var full_sum := str(ev.get("summary", ev.get("kind", "Unauthorized act")))
+			var short_ev := _make_label("⚠ %s  [?]" % str(ev.get("kind", "Unauthorized act")).replace("_", " ").capitalize(), "HUDWarn", 11, false)
+			short_ev.tooltip_text = full_sum
+			short_ev.mouse_filter = Control.MOUSE_FILTER_STOP
+			unauthorized_log_box.add_child(short_ev)
 
 
 func _refresh_voices() -> void:
@@ -1495,28 +1671,71 @@ func _make_blueprint_card(bp: Dictionary, fab: bool, disc: bool) -> PanelContain
 	var shifts := int(bp.get("fabrication_shifts", bp.get("bay_shifts", 0)))
 	var mass_b := int(bp.get("internal_mass_blocks", bp.get("mass_blocks", 0)))
 	var summary_txt := str(bp.get("summary", bp.get("effect", "")))
+	var domain_label := str(DOMAIN_LABELS.get(str(bp.get("domain", "")), str(bp.get("domain", ""))))
 	var origin_label := str(ORIGIN_LABELS.get(str(bp.get("origin", "")), str(bp.get("source", ""))))
+	var short_tag := str(BLUEPRINT_TAGS.get(bid, domain_label if not domain_label.is_empty() else "Ship Upgrade"))
+	var tip := "%s (%s)\n• Effect: %s\n• Cost: %d bay-shifts · %d internal mass blocks (0.0 kg external)\n• Source: %s" % [
+		str(bp.name), domain_label, summary_txt, shifts, mass_b, origin_label
+	]
 
 	var card := PanelContainer.new()
 	card.name = "UpgradeCard_" + bid
 	card.theme_type_variation = "HUDCard"
+	card.tooltip_text = tip
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 6)
 	card.add_child(row)
 
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_theme_constant_override("separation", 2)
+	info.add_theme_constant_override("separation", 3)
 	row.add_child(info)
-	info.add_child(_make_label(str(bp.name), "HUDOk" if fab else ("HUDLabel" if disc else "HUDDisabled"), 13, true))
-	info.add_child(_make_label("%s · %d shifts · %d mass" % [summary_txt, shifts, mass_b], "HUDHint", 11, true))
+
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 5)
+	info.add_child(title_row)
+	var name_lbl := _make_label(str(bp.name), "HUDOk" if fab else ("HUDLabel" if disc else "HUDDisabled"), 12, false)
+	name_lbl.tooltip_text = tip
+	title_row.add_child(name_lbl)
+	title_row.add_child(_make_tip_badge(tip, "UpgradeTip_" + bid))
+
+	var meta_row := HFlowContainer.new()
+	meta_row.add_theme_constant_override("h_separation", 8)
+	meta_row.add_theme_constant_override("v_separation", 1)
+	info.add_child(meta_row)
+	var tag_lbl := _make_label(short_tag, "HUDOk" if fab else ("HUDAccent" if disc else "HUDDisabled"), 11, false)
+	tag_lbl.tooltip_text = tip
+	meta_row.add_child(tag_lbl)
+	var cost_lbl := _make_label("⚙ %d sh · ■ %d mass" % [shifts, mass_b], "HUDHint" if disc else "HUDDisabled", 11, false)
+	cost_lbl.tooltip_text = tip
+	meta_row.add_child(cost_lbl)
 	if not disc:
-		info.add_child(_make_label("Source: %s" % origin_label, "HUDDisabled", 10, false))
+		var src_lbl := _make_label("🔒 %s" % origin_label, "HUDDisabled", 10, false)
+		src_lbl.tooltip_text = tip
+		meta_row.add_child(src_lbl)
+
+	var avail_shifts := float(bubble_resources.get("fabrication", 0))
+	var avail_mass := float(bubble_resources.get("mass", 0))
+	var shift_ratio := 1.0 if shifts <= 0 else clampf(avail_shifts / float(shifts), 0.0, 1.0)
+	var mass_ratio := 1.0 if mass_b <= 0 else clampf(avail_mass / float(mass_b), 0.0, 1.0)
+	var ready_pct := 100.0 if fab else (minf(shift_ratio, mass_ratio) * 100.0 if disc else 0.0)
+	var rbar := ProgressBar.new()
+	rbar.name = "UpgradeBar_" + bid
+	rbar.min_value = 0.0
+	rbar.max_value = 100.0
+	rbar.value = ready_pct
+	rbar.show_percentage = false
+	rbar.custom_minimum_size = Vector2(0, 5)
+	rbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rbar.theme_type_variation = "HUDProgress" if (disc and not fab and ready_pct < 100.0) else ""
+	rbar.tooltip_text = tip
+	info.add_child(rbar)
 
 	var btn := Button.new()
 	btn.name = "Fabricate_" + bid
 	btn.text = "✓ Built" if fab else ("Build Upgrade" if disc else "Locked")
+	btn.tooltip_text = tip
 	btn.disabled = fab or not disc
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER

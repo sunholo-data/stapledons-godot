@@ -1240,21 +1240,33 @@ func layout_for(view: Vector2, strip_bottom := 56.0) -> void:
 	var want_dir_w := clampf(maxf(dir_min_floor, text_w), 160.0, avail_dir_w)
 	directive_label.custom_minimum_size = Vector2(want_dir_w, 0.0)
 
+	var has_ai_badge := false
+	if consoles != null:
+		if consoles.has_method("has_ai_badge"):
+			has_ai_badge = bool(consoles.call("has_ai_badge"))
+		elif consoles.demo != null:
+			var ind: Variant = consoles.demo.get("ai_indicator")
+			if ind == null:
+				var ai_sess: Variant = consoles.demo.get("ai_session")
+				if ai_sess != null:
+					ind = ai_sess.get("indicator")
+			has_ai_badge = ind != null
+	var top_y := maxf(strip_bottom + TOP_GAP, 60.0 if has_ai_badge else 0.0)
+
 	var min_w := minf(max_w, chrome_w + want_dir_w)
 	if compass_window == null or not compass_window.has_custom_position:
 		compass_panel.custom_minimum_size = Vector2(min_w, 0.0)
 		compass_panel.reset_size()
 		var cw := minf(maxf(compass_panel.size.x, min_w), max_w)
 		compass_panel.size.x = cw
-		var cy := strip_bottom + TOP_GAP
-		compass_panel.position = Vector2(maxf(12.0, (view.x - cw) * 0.5), cy)
+		compass_panel.position = Vector2(maxf(12.0, (view.x - cw) * 0.5), top_y)
 
 	if card_window == null or not card_window.has_custom_position:
 		var card_w := minf(CARD_WIDTH, maxf(280.0, view.x * 0.44))
 		card_panel.custom_minimum_size = Vector2(card_w, 0.0)
 		card_panel.reset_size()
 		card_panel.size.x = card_w
-		var card_top := strip_bottom + TOP_GAP + maxf(34.0, compass_panel.size.y) + 8.0
+		var card_top := top_y + maxf(34.0, compass_panel.size.y) + 8.0
 		var dock_h := 64.0
 		if consoles != null and consoles.strategy_dock != null and consoles.strategy_dock.visible:
 			dock_h = consoles.strategy_dock.dock_height() + 10.0

@@ -39,13 +39,13 @@ const C_KM_PER_S := 299792.458
 const AU_KM := 149597870.7
 const LY_KM := 9460730472580.8
 
-const ORBIT_DURATION_S := 90.0
-const SLINGSHOT_DURATION_S := 30.0
+const ORBIT_DURATION_S := 45.0
+const SLINGSHOT_DURATION_S := 15.0
 const ACT1_DURATION_S := ORBIT_DURATION_S + SLINGSHOT_DURATION_S
-const ACT2_DURATION_S := 120.0
-const ACT2_SINGLE_LEG_DURATION_S := 120.0
-const FLYBY_SINGLE_LEG_DURATION_S := 360.0
-const FLYBY_GRAND_TOUR_DURATION_S := 360.0
+const ACT2_DURATION_S := 60.0
+const ACT2_SINGLE_LEG_DURATION_S := 60.0
+const FLYBY_SINGLE_LEG_DURATION_S := 180.0
+const FLYBY_GRAND_TOUR_DURATION_S := 180.0
 const FLYBY_DWELL_S := 4.0
 const FALLBACK_FLYBY_TRANSIT_S := 2.5
 
@@ -53,9 +53,10 @@ const SOLAR_FLYBY_ENTER_AU := 15.5
 const SATURN_SLOW_RADIUS_KM := 8000000.0
 const SATURN_VISIT_RADIUS_KM := 5000000.0
 const SATURN_FOCUS_RADIUS_KM := 3500000.0
-const EARTH_BRAKE_MIN_TICKS := 240
+const EARTH_BRAKE_MIN_TICKS := 120
 const FLYBY_MAX_ANGULAR_RAD_TICK := 0.0018
 const FLYBY_MIN_DTAU_YR := 1.0e-11
+const FLYBY_GAZE_MAX_SLEW_RAD_S := 3.5
 const GRAND_TOUR_B_MIN_KM := {
 	"saturn": 240000.0,
 	"jupiter": 280000.0,
@@ -158,6 +159,8 @@ var _earth_brake_ticks_done := 0
 var _earth_brake_ticks_total := 0
 var _phase_focus_elapsed_s := 0.0
 var _measured_flyby_km_per_yr := 0.0
+var _ema_du_per_sec := 1.0 / FLYBY_GRAND_TOUR_DURATION_S
+var _flyby_gaze_gal := PackedFloat64Array()
 
 # Lightweight float64 1-tick interpolation buffer for smooth 60/120-FPS flight rendering.
 var _prev_interp_state: Dictionary = {}
@@ -410,7 +413,11 @@ func total_orbits() -> int:
 
 
 func has_custom_attitude() -> bool:
-	return is_active() and (escape_phase == PHASE_KERR_ORBIT or escape_phase == PHASE_KERR_SLINGSHOT)
+	if not is_active():
+		return false
+	if escape_phase == PHASE_KERR_ORBIT or escape_phase == PHASE_KERR_SLINGSHOT:
+		return true
+	return escape_phase == PHASE_SOLAR_FLYBY and is_single_leg_flyby()
 
 
 func attitude_basis_at(theta: float) -> PackedFloat64Array:
@@ -432,7 +439,165 @@ func attitude_basis_at(theta: float) -> PackedFloat64Array:
 
 
 func current_attitude_basis() -> PackedFloat64Array:
+	if escape_phase == PHASE_SOLAR_FLYBY and is_single_leg_flyby():
+		var g := _flyby_gaze_gal
+		if g.size() != 3:
+			g = _compute_flyby_target_gaze(_metrics_world({}), _grand_tour_u())
+			_flyby_gaze_gal = g
+		var b := ShipFrame.ship_basis(g)
+		if b.size() == 9:
+			return b
 	return attitude_basis_at(orbit_angle_rad)
+
+
+static func _smoothstep5(edge0: float, edge1: float, x: float) -> float:
+	var t := clampf((x - edge0) / maxf(edge1 - edge0, 1.0e-9), 0.0, 1.0)
+	return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+
+
+static func _vec64_norm(v: PackedFloat64Array) -> PackedFloat64Array:
+	if v.size() != 3:
+		return PackedFloat64Array()
+	var n := sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+	if not (n > 1.0e-12) or not is_finite(n):
+		return PackedFloat64Array()
+	return PackedFloat64Array([v[0] / n, v[1] / n, v[2] / n])
+
+
+func _vec64_slerp_dir(a: PackedFloat64Array, b: PackedFloat64Array, t: float) -> PackedFloat64Array:
+	var u := clampf(t, 0.0, 1.0)
+	if a.size() != 3:
+		return _vec64_norm(b)
+	if b.size() != 3:
+		return _vec64_norm(a)
+	var dot_v := clampf(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1.0, 1.0)
+	if dot_v > 0.999999:
+		return _vec64_norm(PackedFloat64Array([
+			a[0] + (b[0] - a[0]) * u,
+			a[1] + (b[1] - a[1]) * u,
+			a[2] + (b[2] - a[2]) * u,
+		]))
+	if dot_v < -0.999999:
+		# Rotate 180 deg smoothly around an orthogonal spin/up axis.
+		var ax := _j_spin if _j_spin.size() == 3 else PackedFloat64Array([0.0, 0.0, 1.0])
+		var px := ax[1] * a[2] - ax[2] * a[1]
+		var py := ax[2] * a[0] - ax[0] * a[2]
+		var pz := ax[0] * a[1] - ax[1] * a[0]
+		var pn := sqrt(px * px + py * py + pz * pz)
+		if pn < 1.0e-6:
+			px = -a[1]
+			py = a[0]
+			pz = 0.0
+			pn = maxf(sqrt(px * px + py * py + pz * pz), 1.0e-6)
+		px /= pn
+		py /= pn
+		pz /= pn
+		var ang := PI * u
+		var ca := cos(ang)
+		var sa := sin(ang)
+		return _vec64_norm(PackedFloat64Array([a[0] * ca + px * sa, a[1] * ca + py * sa, a[2] * ca + pz * sa]))
+	var theta := acos(dot_v)
+	var s := sin(theta)
+	var w0 := sin((1.0 - u) * theta) / s
+	var w1 := sin(u * theta) / s
+	return _vec64_norm(PackedFloat64Array([
+		w0 * a[0] + w1 * b[0],
+		w0 * a[1] + w1 * b[1],
+		w0 * a[2] + w1 * b[2],
+	]))
+
+
+func _vec64_slew_dir(curr: PackedFloat64Array, target: PackedFloat64Array, dt: float) -> PackedFloat64Array:
+	if curr.size() != 3:
+		return target
+	if target.size() != 3 or dt <= 0.0:
+		return curr
+	var dot_v := clampf(curr[0] * target[0] + curr[1] * target[1] + curr[2] * target[2], -1.0, 1.0)
+	var ang := acos(dot_v)
+	if ang <= 1.0e-6:
+		return target
+	var max_step := FLYBY_GAZE_MAX_SLEW_RAD_S * dt
+	var desired_step := minf(ang * (1.0 - exp(-5.5 * dt)), max_step)
+	return _vec64_slerp_dir(curr, target, clampf(desired_step / ang, 0.0, 1.0))
+
+
+static func _body_dir_gal_in_world(w: Dictionary, body_id: String) -> PackedFloat64Array:
+	if w.is_empty():
+		return PackedFloat64Array()
+	var sys_v: Variant = w.get("system")
+	if not (sys_v is Dictionary):
+		return PackedFloat64Array()
+	var bodies_v: Variant = (sys_v as Dictionary).get("bodies")
+	if not (bodies_v is Array):
+		return PackedFloat64Array()
+	for row_v: Variant in (bodies_v as Array):
+		if not (row_v is Dictionary):
+			continue
+		var row: Dictionary = row_v as Dictionary
+		if str(row.get("id", "")) != body_id:
+			continue
+		var rk_v: Variant = row.get("rel_km")
+		if rk_v is Dictionary:
+			var rk: Dictionary = rk_v as Dictionary
+			return _vec64_norm(PackedFloat64Array([float(rk.get("x", 0.0)), float(rk.get("y", 0.0)), float(rk.get("z", 0.0))]))
+	return PackedFloat64Array()
+
+
+func _ship_heading_gal_in_world(w: Dictionary) -> PackedFloat64Array:
+	if not w.is_empty():
+		var ship_v: Variant = w.get("ship")
+		if ship_v is Dictionary:
+			var hd_v: Variant = (ship_v as Dictionary).get("heading")
+			if hd_v is Dictionary:
+				var hd: Dictionary = hd_v as Dictionary
+				var u := _vec64_norm(PackedFloat64Array([float(hd.get("x", 0.0)), float(hd.get("y", 0.0)), float(hd.get("z", 0.0))]))
+				if u.size() == 3:
+					return u
+	return _e1.duplicate()
+
+
+## Automatic sunlit target-tracking gaze during the Grand Tour flyby:
+## tracks each planet from approach through closest pass and looks BACK astern
+## at its full-sunlit dayside before smoothly panning to the next world.
+func _compute_flyby_target_gaze(w: Dictionary, u: float) -> PackedFloat64Array:
+	var fwd := _ship_heading_gal_in_world(w)
+	var d_sat := _body_dir_gal_in_world(w, "saturn")
+	if d_sat.size() != 3:
+		d_sat = fwd
+	var d_jup := _body_dir_gal_in_world(w, "jupiter")
+	if d_jup.size() != 3:
+		d_jup = fwd
+	var d_mar := _body_dir_gal_in_world(w, "mars")
+	if d_mar.size() != 3:
+		d_mar = fwd
+	var d_ear := _body_dir_gal_in_world(w, "earth")
+	if d_ear.size() != 3:
+		d_ear = fwd
+	if u < 0.04:
+		return fwd
+	if u < 0.10:
+		return _vec64_slerp_dir(fwd, d_sat, _smoothstep5(0.04, 0.10, u))
+	if u < 0.28:
+		return d_sat
+	if u < 0.36:
+		return _vec64_slerp_dir(d_sat, d_jup, _smoothstep5(0.28, 0.36, u))
+	if u < 0.62:
+		return d_jup
+	if u < 0.69:
+		return _vec64_slerp_dir(d_jup, d_mar, _smoothstep5(0.62, 0.69, u))
+	if u < 0.86:
+		return d_mar
+	if u < 0.93:
+		return _vec64_slerp_dir(d_mar, d_ear, _smoothstep5(0.86, 0.93, u))
+	return d_ear
+
+
+func _update_flyby_gaze(dt: float, w: Dictionary) -> void:
+	var target := _compute_flyby_target_gaze(w, _grand_tour_u_in_world(w))
+	if _flyby_gaze_gal.size() != 3:
+		_flyby_gaze_gal = target
+	else:
+		_flyby_gaze_gal = _vec64_slew_dir(_flyby_gaze_gal, target, dt)
 
 
 func _world_dir_from_gltf_at(gltf_dir: Vector3, theta: float) -> Vector3:
@@ -541,6 +706,10 @@ static func _capture_interp_snapshot(world: Dictionary) -> Dictionary:
 		"ship_omb": float(ship_d.get("one_minus_beta", 1.0)),
 		"has_dist_rem": cons_d.has("distance_remaining"),
 		"dist_rem": float(cons_d.get("distance_remaining", 0.0)),
+		"has_progress": cons_d.has("progress"),
+		"progress": float(cons_d.get("progress", 0.0)),
+		"has_phase_rem": cons_d.has("phase_remaining_yr"),
+		"phase_rem": float(cons_d.get("phase_remaining_yr", 0.0)),
 		"bodies": bodies_map,
 	}
 
@@ -648,11 +817,18 @@ func _apply_interp_to_demo(alpha: float) -> void:
 			else:
 				demo.camera.heading = PackedFloat64Array([hx, hy, hz])
 
-	if bool(p["has_dist_rem"]) and bool(c["has_dist_rem"]):
-		var cons_v: Variant = demo.sky_world.get("consequence")
-		if cons_v is Dictionary:
+	var cons_v: Variant = demo.sky_world.get("consequence")
+	if cons_v is Dictionary:
+		var cons_d: Dictionary = cons_v as Dictionary
+		if bool(p.get("has_dist_rem", false)) and bool(c.get("has_dist_rem", false)):
 			var pd := float(p["dist_rem"])
-			(cons_v as Dictionary)["distance_remaining"] = pd + (float(c["dist_rem"]) - pd) * a
+			cons_d["distance_remaining"] = pd + (float(c["dist_rem"]) - pd) * a
+		if bool(p.get("has_progress", false)) and bool(c.get("has_progress", false)):
+			var pp := float(p["progress"])
+			cons_d["progress"] = pp + (float(c["progress"]) - pp) * a
+		if bool(p.get("has_phase_rem", false)) and bool(c.get("has_phase_rem", false)):
+			var pr := float(p["phase_rem"])
+			cons_d["phase_remaining_yr"] = pr + (float(c["phase_rem"]) - pr) * a
 
 	var sys_v: Variant = demo.sky_world.get("system")
 	if sys_v is Dictionary:
@@ -696,18 +872,113 @@ func _apply_interp_to_demo(alpha: float) -> void:
 				var p_ph := float(pb["phase_deg"])
 				row["phase_deg"] = p_ph + (float(cb["phase_deg"]) - p_ph) * a
 
-	if demo.get("sky") != null:
-		demo.sky.apply(demo.sky_world)
+	# Lightweight 60/120-FPS visual update: update smooth planet focus attitude and visible
+	# SystemView disc shader uniforms directly — NEVER call demo.sky.apply() on intermediate
+	# render frames (avoids 60-120 Hz system.duplicate(true) and star-catalogue exposure loops!).
+	if escape_phase == PHASE_SOLAR_FLYBY and is_single_leg_flyby() and demo.get("camera") != null:
+		var dt_vis := a / TICK_HZ
+		var vis_u := _grand_tour_u_in_world(demo.sky_world)
+		var target_gaze := _compute_flyby_target_gaze(demo.sky_world, vis_u)
+		var vis_gaze := _vec64_slew_dir(_flyby_gaze_gal, target_gaze, dt_vis) if _flyby_gaze_gal.size() == 3 else target_gaze
+		var vis_basis := ShipFrame.ship_basis(vis_gaze)
+		if vis_basis.size() == 9:
+			demo.camera.attitude_basis = vis_basis
+
+	_update_visible_discs_fast(demo.sky_world)
 	if demo.has_method("_sync_observer"):
 		demo._sync_observer()
 	_interp_showing_curr = a >= 1.0 - 1.0e-6
+
+
+## Zero-allocation per-frame shader uniform update for visible SystemView planet discs.
+func _update_visible_discs_fast(world: Dictionary) -> void:
+	if demo == null:
+		return
+	var sky_obj: Variant = demo.get("sky")
+	if sky_obj == null:
+		return
+	var sv_v: Variant = sky_obj.get("system_view")
+	if not (sv_v is SystemView):
+		return
+	var sv: SystemView = sv_v as SystemView
+	if not sv.visible or sv.discs.is_empty():
+		return
+	var sys_v: Variant = world.get("system")
+	if not (sys_v is Dictionary):
+		return
+	var bodies_v: Variant = (sys_v as Dictionary).get("bodies")
+	if not (bodies_v is Array):
+		return
+	var ship_v: Variant = world.get("ship")
+	var ship_d: Dictionary = ship_v as Dictionary if ship_v is Dictionary else {}
+	var beta_v := float(ship_d.get("beta", 0.0))
+	var gamma_v := float(ship_d.get("gamma", 1.0))
+	var omb_v := float(ship_d.get("one_minus_beta", 1.0))
+	var moving := sv.relativistic_enabled and beta_v > 0.0
+	var vel_hd := sv.velocity_heading
+	var hd_v: Variant = ship_d.get("heading")
+	if hd_v is Dictionary:
+		var hd_d: Dictionary = hd_v as Dictionary
+		var wh := SkyFrame.to_world(Vector3(float(hd_d.get("x", 0.0)), float(hd_d.get("y", 0.0)), float(hd_d.get("z", 0.0))))
+		if wh.length_squared() > 1.0e-6:
+			vel_hd = wh.normalized()
+	for row_v: Variant in (bodies_v as Array):
+		if not (row_v is Dictionary):
+			continue
+		var row: Dictionary = row_v as Dictionary
+		var bid := str(row.get("id", ""))
+		if not sv.discs.has(bid):
+			continue
+		var mi: MeshInstance3D = sv.discs[bid]
+		if mi == null or not mi.visible:
+			continue
+		var m: ShaderMaterial = mi.material_override as ShaderMaterial
+		if m == null:
+			continue
+		var rk_v: Variant = row.get("rel_km")
+		if not (rk_v is Dictionary):
+			continue
+		var rad_km := float(row.get("radius_km", 0.0))
+		if rad_km <= 0.0:
+			continue
+		var pl := Planets.place(rk_v as Dictionary, rad_km)
+		m.set_shader_parameter("centre_w", pl[1])
+		m.set_shader_parameter("radius", pl[2])
+		if str(row.get("kind", "")) != "star" and row.get("sun_dir") is Dictionary:
+			var sd := Planets.world_of(row["sun_dir"] as Dictionary)
+			m.set_shader_parameter("sun_dir_w", Vector3(sd[0], sd[1], sd[2]).normalized())
+		if moving:
+			var extent := rad_km
+			var ring_v: Variant = sv.ring_systems.get(str(row.get("ring_id", "")), {})
+			if ring_v is Dictionary:
+				for band_v: Variant in (ring_v as Dictionary).get("bands", []):
+					if band_v is Dictionary:
+						extent = maxf(extent, float((band_v as Dictionary).get("r_out_km", 0.0)))
+			var w_vec := Planets.world_of(rk_v as Dictionary)
+			var dist := float(pl[3])
+			if dist > 1.0e-6:
+				var c_dot := (w_vec[0] * vel_hd.x + w_vec[1] * vel_hd.y + w_vec[2] * vel_hd.z) / dist
+				var cap := Planets.apparent_disc64(c_dot, Planets.angular_radius(extent, dist), beta_v, gamma_v)
+				var transverse := Vector3(w_vec[0] / dist - c_dot * vel_hd.x, w_vec[1] / dist - c_dot * vel_hd.y, w_vec[2] / dist - c_dot * vel_hd.z)
+				if transverse.length_squared() > 1.0e-20:
+					transverse = transverse.normalized()
+				else:
+					transverse = Vector3.UP.cross(vel_hd).normalized() if absf(vel_hd.y) < 0.9 else Vector3.RIGHT.cross(vel_hd).normalized()
+				var direction := vel_hd * cos(cap[0]) + transverse * sin(cap[0])
+				m.set_shader_parameter("apparent_centre_w", direction * Planets.PLACE)
+				m.set_shader_parameter("apparent_radius_sin", sin(cap[1]))
+				m.set_shader_parameter("bounded_draw", cap[1] < deg_to_rad(60.0))
+			m.set_shader_parameter("beta_dir", vel_hd)
+			m.set_shader_parameter("beta_mag", beta_v)
+			m.set_shader_parameter("gamma_f", gamma_v)
+			m.set_shader_parameter("one_minus_beta", omb_v)
 
 
 ## Visual substep for butter-smooth 60/120-FPS Kerr sky rotation and inter-tick 3D planet/ship/clock interpolation.
 func apply_visual_substep(sub_dt: float) -> void:
 	if not is_active() or paused:
 		return
-	if has_custom_attitude():
+	if escape_phase == PHASE_KERR_ORBIT or escape_phase == PHASE_KERR_SLINGSHOT:
 		if backdrop == null or not backdrop.is_active():
 			return
 		var dt_vis := clampf(sub_dt, 0.0, 1.0 / TICK_HZ)
@@ -806,17 +1077,25 @@ func _reset_grand_tour_state() -> void:
 	_earth_brake_ticks_done = 0
 	_earth_brake_ticks_total = 0
 	_measured_flyby_km_per_yr = 0.0
+	_ema_du_per_sec = 1.0 / FLYBY_GRAND_TOUR_DURATION_S
+	_flyby_gaze_gal = PackedFloat64Array()
 
 
-func _grand_tour_u() -> float:
-	if using_sim_escape and sim != null and sim.world is Dictionary:
-		var ship_phase := str(sim.world.get("ship", {}).get("phase", ""))
+func _grand_tour_u_in_world(w: Dictionary) -> float:
+	if using_sim_escape and not w.is_empty():
+		var ship_phase := str(w.get("ship", {}).get("phase", ""))
 		if ship_phase == "approaching":
-			var rem_yr := float(sim.world.get("consequence", {}).get("phase_remaining_yr", 0.0))
+			var rem_yr := float(w.get("consequence", {}).get("phase_remaining_yr", 0.0))
 			if _flyby_approach_total_yr <= 0.0 and rem_yr > 0.0:
 				_flyby_approach_total_yr = rem_yr
 			if _flyby_approach_total_yr > 0.0:
 				return clampf(1.0 - rem_yr / _flyby_approach_total_yr, 0.0, 1.0)
+	return clampf(flyby_elapsed_s / FLYBY_GRAND_TOUR_DURATION_S, 0.0, 1.0)
+
+
+func _grand_tour_u() -> float:
+	if using_sim_escape and sim != null and sim.world is Dictionary:
+		return _grand_tour_u_in_world(sim.world)
 	return clampf(flyby_elapsed_s / FLYBY_GRAND_TOUR_DURATION_S, 0.0, 1.0)
 
 
@@ -980,6 +1259,286 @@ func where_text() -> String:
 	return "Approaching Sol"
 
 
+func short_where_text() -> String:
+	match escape_phase:
+		PHASE_KERR_ORBIT:
+			if hold_orbit:
+				return "Kerr Orbit · Hold"
+			return "Kerr Orbit %d/%d" % [current_orbit_number(), TARGET_ORBITS]
+		PHASE_KERR_SLINGSHOT:
+			return "Kerr Slingshot"
+		PHASE_RELATIVISTIC_RETURN:
+			return "Starbow Cruise"
+		PHASE_SOLAR_FLYBY:
+			if is_single_leg_flyby():
+				match _flyby_focus_id:
+					"saturn":
+						return "Saturn Flyby"
+					"quiet_outer":
+						return "To Jupiter"
+					"jupiter":
+						return "Jupiter Flyby"
+					"quiet_inner":
+						return "To Mars"
+					"mars":
+						return "Mars Flyby"
+					_:
+						return "Earth Approach"
+			if in_flight:
+				return "To %s" % current_leg_name()
+			return "%s Flyby" % current_leg_name()
+		PHASE_EARTH_ARRIVAL, PHASE_COMPLETE:
+			return "Near Earth · at rest"
+	return "Approaching Sol"
+
+
+static func _group_int(n: int) -> String:
+	var s := String.num_int64(maxi(n, 0))
+	var out := ""
+	for i in s.length():
+		if i > 0 and (s.length() - i) % 3 == 0:
+			out += ","
+		out += s[i]
+	return out
+
+
+## Human-anticipation distance formatter for live top-bar countdowns (float64 km).
+static func format_span_km(km: float) -> String:
+	var d_km := maxf(0.0, km) if is_finite(km) else 0.0
+	if d_km < 1.0e6:
+		var rounded := int(round(d_km))
+		if rounded < 1000000:
+			return "%s km" % _group_int(rounded)
+		return "1.00M km"
+	if d_km < 25.0e6:
+		return "%.2fM km" % (d_km / 1.0e6)
+	if d_km < 0.1 * LY_KM:
+		var au := d_km / AU_KM
+		return ("%.2f AU" if au < 10.0 else "%.1f AU") % au
+	var ly := d_km / LY_KM
+	return ("%.2f ly" if ly < 100.0 else "%.1f ly") % ly
+
+
+static func format_wait_s(sec: float) -> String:
+	if not is_finite(sec) or sec < 2.0:
+		return "now"
+	var s := int(round(sec))
+	if s < 2:
+		return "now"
+	if s < 60:
+		return "%ds" % s
+	return "%dm %02ds" % [s / 60, s % 60]
+
+
+func _metrics_world(world_override: Dictionary = {}) -> Dictionary:
+	if not world_override.is_empty():
+		return world_override
+	if demo != null:
+		var sw: Variant = demo.get("sky_world")
+		if sw is Dictionary and not (sw as Dictionary).is_empty():
+			return sw as Dictionary
+	if sim != null and sim.world is Dictionary:
+		return sim.world
+	return {}
+
+
+static func _body_dist_km_in_world(w: Dictionary, body_id: String) -> float:
+	if w.is_empty():
+		return -1.0
+	var sys_v: Variant = w.get("system")
+	if not (sys_v is Dictionary):
+		return -1.0
+	var bodies_v: Variant = (sys_v as Dictionary).get("bodies")
+	if not (bodies_v is Array):
+		return -1.0
+	for row_v: Variant in (bodies_v as Array):
+		if not (row_v is Dictionary):
+			continue
+		var row: Dictionary = row_v as Dictionary
+		if str(row.get("id", "")) != body_id:
+			continue
+		var rk_v: Variant = row.get("rel_km")
+		if rk_v is Dictionary:
+			var rk: Dictionary = rk_v as Dictionary
+			var rx := float(rk.get("x", 0.0))
+			var ry := float(rk.get("y", 0.0))
+			var rz := float(rk.get("z", 0.0))
+			var dist := sqrt(rx * rx + ry * ry + rz * rz)
+			if is_finite(dist):
+				return dist
+	return -1.0
+
+
+static func _ship_origin_dist_ly_in_world(w: Dictionary) -> float:
+	if w.is_empty():
+		return -1.0
+	var ship_v: Variant = w.get("ship")
+	if not (ship_v is Dictionary):
+		return -1.0
+	var pos_v: Variant = (ship_v as Dictionary).get("pos")
+	if not (pos_v is Dictionary):
+		return -1.0
+	var pos: Dictionary = pos_v as Dictionary
+	var px := float(pos.get("x", 0.0))
+	var py := float(pos.get("y", 0.0))
+	var pz := float(pos.get("z", 0.0))
+	var d_ly := sqrt(px * px + py * py + pz * pz)
+	return d_ly if is_finite(d_ly) else -1.0
+
+
+func distance_hud_text(world_override: Dictionary = {}) -> String:
+	var w := _metrics_world(world_override)
+	match escape_phase:
+		PHASE_KERR_ORBIT, PHASE_KERR_SLINGSHOT:
+			var dist_sol_ly := _ship_origin_dist_ly_in_world(w)
+			if dist_sol_ly <= 0.0:
+				var sun_km := _body_dist_km_in_world(w, "sun")
+				dist_sol_ly = (sun_km / LY_KM) if sun_km > 0.0 else emergence_ly
+			return "r = %.1f r_s · To Sol %.2f ly" % [current_r_rs, dist_sol_ly]
+		PHASE_RELATIVISTIC_RETURN:
+			var sat_km := _body_dist_km_in_world(w, "saturn")
+			if sat_km < 0.0:
+				sat_km = _body_dist_km_in_world(w, "earth")
+			if sat_km < 0.0:
+				sat_km = _body_dist_km_in_world(w, "sun")
+			if sat_km < 0.0:
+				var pos_ly := _ship_origin_dist_ly_in_world(w)
+				if pos_ly > 0.0:
+					sat_km = pos_ly * LY_KM
+				else:
+					var frac := clampf(act2_elapsed_s / ACT2_SINGLE_LEG_DURATION_S, 0.0, 1.0)
+					sat_km = maxf(13.0 * AU_KM, lerpf(emergence_ly * LY_KM, 13.0 * AU_KM, frac))
+			return "To Saturn %s" % format_span_km(sat_km)
+		PHASE_SOLAR_FLYBY:
+			var u := _grand_tour_u()
+			var earth_km := _body_dist_km_in_world(w, "earth")
+			if earth_km < 0.0:
+				var pos_ly := _ship_origin_dist_ly_in_world(w)
+				earth_km = (pos_ly * LY_KM) if pos_ly > 0.0 else maxf(50000.0, (1.0 - u) * 9.5 * AU_KM)
+			if is_single_leg_flyby():
+				match _flyby_focus_id:
+					"saturn":
+						var sat_km := _body_dist_km_in_world(w, "saturn")
+						if sat_km < 0.0:
+							sat_km = maxf(240000.0, absf(0.18 - u) * 8.0 * AU_KM)
+						return "To Saturn %s · Earth %s" % [format_span_km(sat_km), format_span_km(earth_km)]
+					"quiet_outer", "jupiter":
+						var jup_km := _body_dist_km_in_world(w, "jupiter")
+						if jup_km < 0.0:
+							jup_km = maxf(280000.0, absf(0.52 - u) * 8.0 * AU_KM)
+						return "To Jupiter %s · Earth %s" % [format_span_km(jup_km), format_span_km(earth_km)]
+					"quiet_inner", "mars":
+						var mars_km := _body_dist_km_in_world(w, "mars")
+						if mars_km < 0.0:
+							mars_km = maxf(28000.0, absf(0.78 - u) * 6.0 * AU_KM)
+						return "To Mars %s · Earth %s" % [format_span_km(mars_km), format_span_km(earth_km)]
+					_:
+						return "To Earth %s" % format_span_km(earth_km)
+			var tid := current_leg_id()
+			if tid == "earth":
+				return "To Earth %s" % format_span_km(earth_km)
+			var t_km := _body_dist_km_in_world(w, tid)
+			if t_km < 0.0:
+				t_km = earth_km
+			return "To %s %s · Earth %s" % [current_leg_name(), format_span_km(t_km), format_span_km(earth_km)]
+		PHASE_EARTH_ARRIVAL, PHASE_COMPLETE:
+			return "At Earth 50,000 km"
+	return "To Sol %.2f ly" % emergence_ly
+
+
+func eta_hud_text(pace_mult: float = 1.0) -> String:
+	if paused:
+		return "PAUSED"
+	var pace := maxf(1.0, pace_mult)
+	match escape_phase:
+		PHASE_KERR_ORBIT:
+			if hold_orbit:
+				return "HOLDING ORBIT"
+			return "Slingshot in %s" % format_wait_s(maxf(0.0, ORBIT_DURATION_S - orbit_elapsed_s) / pace)
+		PHASE_KERR_SLINGSHOT:
+			return "Starbow in %s" % format_wait_s(maxf(0.0, SLINGSHOT_DURATION_S - slingshot_elapsed_s) / pace)
+		PHASE_RELATIVISTIC_RETURN:
+			var dur := ACT2_SINGLE_LEG_DURATION_S if is_single_leg_flyby() else ACT2_DURATION_S
+			var label := "Saturn" if is_single_leg_flyby() else current_leg_name()
+			return "%s in %s" % [label, format_wait_s(maxf(0.0, dur - act2_elapsed_s) / pace)]
+		PHASE_SOLAR_FLYBY:
+			if is_single_leg_flyby():
+				var u := _grand_tour_u()
+				var rate := clampf(_ema_du_per_sec, 1.0 / 900.0, 1.0 / 40.0)
+				var target_id := "earth"
+				var target_name := "Earth"
+				var u_pass := 1.0
+				match _flyby_focus_id:
+					"saturn":
+						target_id = "saturn"
+						target_name = "Saturn"
+						u_pass = 0.18
+					"quiet_outer", "jupiter":
+						target_id = "jupiter"
+						target_name = "Jupiter"
+						u_pass = 0.52
+					"quiet_inner", "mars":
+						target_id = "mars"
+						target_name = "Mars"
+						u_pass = 0.78
+				if target_id != "earth":
+					var b_km := float(GRAND_TOUR_B_MIN_KM.get(target_id, 50000.0))
+					var dist_km := _body_dist_km_in_world(_metrics_world({}), target_id)
+					if absf(u - u_pass) < 0.012 or u > u_pass or (dist_km >= 0.0 and dist_km < b_km * 1.35):
+						return "Closest pass"
+				var eta_s := maxf(0.0, u_pass - u) / (rate * pace)
+				return "%s in %s" % [target_name, format_wait_s(eta_s)]
+			if in_flight:
+				return "%s in %s" % [current_leg_name(), format_wait_s(maxf(0.0, FALLBACK_FLYBY_TRANSIT_S - leg_elapsed_s) / pace)]
+			return "Next in %s" % format_wait_s(maxf(0.0, dwell_left) / pace)
+		PHASE_EARTH_ARRIVAL, PHASE_COMPLETE:
+			return ""
+	return ""
+
+
+func progress_fraction() -> float:
+	match escape_phase:
+		PHASE_KERR_ORBIT:
+			return clampf(orbit_elapsed_s / ORBIT_DURATION_S, 0.0, 1.0)
+		PHASE_KERR_SLINGSHOT:
+			return clampf(slingshot_elapsed_s / SLINGSHOT_DURATION_S, 0.0, 1.0)
+		PHASE_RELATIVISTIC_RETURN:
+			var w := _metrics_world({})
+			var dist_km := _body_dist_km_in_world(w, "saturn")
+			if dist_km < 0.0:
+				dist_km = _body_dist_km_in_world(w, "sun")
+			if dist_km < 0.0:
+				var pos_ly := _ship_origin_dist_ly_in_world(w)
+				if pos_ly > 0.0:
+					dist_km = pos_ly * LY_KM
+			if dist_km >= 0.0 and emergence_ly > 1.0e-6:
+				return clampf(1.0 - (dist_km / LY_KM) / emergence_ly, 0.0, 1.0)
+			return clampf(act2_elapsed_s / ACT2_SINGLE_LEG_DURATION_S, 0.0, 1.0)
+		PHASE_SOLAR_FLYBY:
+			if is_single_leg_flyby():
+				var u := _grand_tour_u()
+				var u_prev := 0.0
+				var u_target := 1.0
+				match _flyby_focus_id:
+					"saturn":
+						u_prev = 0.0
+						u_target = 0.18
+					"quiet_outer", "jupiter":
+						u_prev = 0.18
+						u_target = 0.52
+					"quiet_inner", "mars":
+						u_prev = 0.52
+						u_target = 0.78
+					_:
+						u_prev = 0.78
+						u_target = 1.00
+				return clampf((u - u_prev) / maxf(u_target - u_prev, 1.0e-6), 0.0, 1.0)
+			return clampf(float(leg_index + 1) / float(maxi(itinerary.size(), 1)), 0.0, 1.0)
+		PHASE_EARTH_ARRIVAL, PHASE_COMPLETE:
+			return 1.0
+	return 0.0
+
+
 ## Abort the prologue controller cleanly without sending finish_escape_prologue
 ## (used when switching directly into Guided Voyage or Sgr A*).
 func abort() -> void:
@@ -1111,6 +1670,7 @@ func _enter_single_leg_solar_flyby() -> void:
 	if backdrop != null and backdrop.is_active():
 		backdrop.deactivate()
 	_set_phase(PHASE_SOLAR_FLYBY)
+	_flyby_gaze_gal = _ship_heading_gal_in_world(_metrics_world({}))
 	_refresh_single_leg_flyby_focus()
 	_cue_bow_view()
 	leg_changed.emit(leg_index, current_leg_id(), current_leg_name())
@@ -1150,12 +1710,19 @@ func _step_act3_solar_flyby(dt: float) -> bool:
 		backdrop.deactivate()
 	if is_single_leg_flyby():
 		# Single continuous NON-STOP 3D glide: Saturn ring flyby -> inner Sol -> smooth Earth braking!
+		var u_before := _grand_tour_u()
 		flyby_elapsed_s += dt
 		_refresh_single_leg_flyby_focus()
 		if in_flight:
 			if not _step_flight_tick(dt):
 				return false
+			var u_after := _grand_tour_u()
+			if dt > 1.0e-6 and u_after > u_before:
+				var inst_rate := clampf((u_after - u_before) / dt, 1.0 / 900.0, 1.0 / 40.0)
+				var blend := clampf(dt * 0.6, 0.02, 0.25)
+				_ema_du_per_sec = clampf(lerpf(_ema_du_per_sec, inst_rate, blend), 1.0 / 900.0, 1.0 / 40.0)
 			_refresh_single_leg_flyby_focus()
+			_update_flyby_gaze(dt, _metrics_world({}))
 			if not using_sim_escape and flyby_elapsed_s >= FLYBY_SINGLE_LEG_DURATION_S:
 				in_flight = false
 				_on_leg_arrived()
@@ -1445,6 +2012,7 @@ func _skip_to_grand_tour_u(target_u: float, pass_ids: Array[String]) -> bool:
 	else:
 		flyby_elapsed_s = maxf(flyby_elapsed_s, target_u * FLYBY_GRAND_TOUR_DURATION_S)
 	_refresh_single_leg_flyby_focus()
+	_flyby_gaze_gal = _compute_flyby_target_gaze(_metrics_world({}), _grand_tour_u())
 	return true
 
 
@@ -1484,35 +2052,22 @@ func _compute_single_leg_flyby_dtau(base_dtau: float, ship_phase: String, ship_b
 	if _flyby_approach_total_yr <= 0.0:
 		_flyby_approach_total_yr = rem_yr
 
-	var ang_cap_yr := _angular_rate_cap_yr(ship_beta)
-
-	# Active unpassed Grand Tour planet (Saturn -> Jupiter -> Mars): smooth ~360 s epic pacing
-	# with continuous apparent-angular-rate close-pass throttling and zero discontinuous speed jumps.
-	var active_stop: Dictionary = {}
-	for stop: Dictionary in GRAND_TOUR_STOPS:
-		if not bool(_flyby_passed.get(str(stop["id"]), false)):
-			active_stop = stop
-			break
-
-	if not active_stop.is_empty():
-		var wall_left := maxf(FLYBY_GRAND_TOUR_DURATION_S - flyby_elapsed_s, 12.0)
-		var ticks_left := maxf(wall_left * TICK_HZ, 120.0)
+	var u_now := _grand_tour_u()
+	# Smooth constant-flow Grand Tour across Saturn -> Jupiter -> Mars with NO per-planet
+	# brake-slamming; ease smoothly only into the final Earth arrival brake (u > 0.90).
+	if u_now <= 0.90:
+		var wall_left := maxf(FLYBY_GRAND_TOUR_DURATION_S - flyby_elapsed_s, 6.0)
+		var ticks_left := maxf(wall_left * TICK_HZ, 60.0)
 		var step_yr := rem_yr / ticks_left
-		if ang_cap_yr < INF:
-			step_yr = minf(step_yr, ang_cap_yr)
-		step_yr = minf(step_yr, rem_yr * 0.02)
 		return clampf(step_yr, FLYBY_MIN_DTAU_YR, 0.95)
 
-	# Post-Mars inner Solar System glide & smooth continuous braking to beta = 0 at Earth 50,000 km:
-	# Guarantee >= EARTH_BRAKE_MIN_TICKS (>= 240 ticks) and smooth apparent-angular-rate approach.
+	# Final Earth arrival deceleration over u > 0.90 (>= EARTH_BRAKE_MIN_TICKS ticks).
 	if _earth_brake_ticks_total <= 0:
-		var brake_wall := maxf(FLYBY_GRAND_TOUR_DURATION_S - flyby_elapsed_s, 12.0)
+		var brake_wall := maxf(FLYBY_GRAND_TOUR_DURATION_S - flyby_elapsed_s, 6.0)
 		_earth_brake_ticks_total = maxi(int(round(brake_wall * TICK_HZ)), EARTH_BRAKE_MIN_TICKS)
 		_earth_brake_ticks_done = 0
 	var rem_ticks := maxi(_earth_brake_ticks_total - _earth_brake_ticks_done, 1)
 	var step_brake := rem_yr / float(rem_ticks)
-	if ang_cap_yr < INF:
-		step_brake = minf(step_brake, ang_cap_yr)
 	if step_brake >= rem_yr:
 		step_brake = rem_yr + maxf(rem_yr * 1.0e-9, 1.0e-18)
 	elif rem_ticks > 1:
@@ -1687,7 +2242,7 @@ func _send(intents: Array, dtau: float, allow_pipeline: bool = true) -> bool:
 	if not sim.send(intents, dtau, allow_pipeline and intents.is_empty()):
 		failed = sim.last_error
 		return false
-	if not sim.caller_refused().is_empty():
+	if not intents.is_empty() and not sim.caller_refused().is_empty():
 		failed = str(sim.caller_refused())
 		return false
 	_record_interp_snapshot(sim.world)

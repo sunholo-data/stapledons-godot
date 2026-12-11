@@ -1531,9 +1531,7 @@ func _apply_journey_world()->void:
 			camera.attitude_basis=tour_attitude.current.duplicate()
 		elif solar_tour==null and black_hole==null:
 			camera.attitude_basis=PackedFloat64Array()
-		var defer_sky:bool=_in_live_tick_loop and escape_active and escape_controller.can_interpolate_flight() and not escape_controller.paused
-		if not defer_sky:
-			sky.apply(sky_world);_sync_observer()
+		sky.apply(sky_world);_sync_observer()
 		if arrival_kerr_backdrop!=null:
 			if escape_active and escape_controller.has_custom_attitude() and arrival_kerr_backdrop.is_active():
 				arrival_kerr_backdrop.set_sky_direction(escape_controller.current_hole_dir_world(), escape_controller.current_spin_axis_world())
@@ -1592,11 +1590,18 @@ var _hud_phase := ""
 var _hud_state := ""
 var _hud_session: Object = null
 var _unlocked_seen: Array = []
+var _monitor_refresh_accum := 0.0
 func hud_view() -> Dictionary:
 	var world: Dictionary = sky_world if sky_world is Dictionary else {}
 	var view := world.duplicate(false)
 	var ship: Dictionary = world.get("ship", {})
-	var hud := {"where": where_text(), "speed": speed_text(ship) if float(ship.get("beta", 0.0)) > 0.0 else "", "home_caption": "home (far-away)" if black_hole != null else "Earth"}
+	var hud := {
+		"where": where_text(),
+		"speed": speed_text(ship) if float(ship.get("beta", 0.0)) > 0.0 else "",
+		"home_caption": "home (far-away)" if black_hole != null else "Earth",
+		"eta": "",
+		"progress": 0.0,
+	}
 	if black_hole != null:
 		var g: Dictionary = black_hole.gr()
 		hud["distance"] = "r = %s r_s" % BlackHoleVisit.r_text(float(g.get("r", 0.0)))
@@ -1604,11 +1609,31 @@ func hud_view() -> Dictionary:
 		var gravity := {}
 		for i in lines.size(): gravity[str(i)] = lines[i]
 		hud["gravity"] = gravity
+	elif escape_controller != null and escape_controller.is_active():
+		hud["where"] = escape_controller.short_where_text()
+		hud["distance"] = escape_controller.distance_hud_text(world)
+		hud["eta"] = escape_controller.eta_hud_text(strategy_pace_mult)
+		hud["progress"] = escape_controller.progress_fraction()
+		hud["suppress_toast_cards"] = true
 	else:
 		var dworld := world
 		if sky_state != "live": # a review snapshot: where the ship is, not its frozen plan
 			dworld = world.duplicate(false); dworld.erase("journey")
 		hud["distance"] = distances_text(dworld, solar_tour, star_identification.info.names if star_identification != null else {}, leg_from)
+		if live_journey:
+			if is_time_paused():
+				hud["eta"] = "PAUSED"
+			else:
+				var course_v: Variant = world.get("course")
+				var ship_left := float((course_v as Dictionary).get("ship_years_left", 0.0)) if course_v is Dictionary else 0.0
+				if ship_left <= 0.0:
+					var cons_v: Variant = world.get("consequence")
+					ship_left = float((cons_v as Dictionary).get("phase_remaining_yr", 0.0)) if cons_v is Dictionary else 0.0
+				var rate := (journey_map.pacing.rate if journey_map != null else 0.0) * maxf(1.0, strategy_pace_mult)
+				if ship_left > 0.0 and rate > 1.0e-12:
+					hud["eta"] = "ETA " + ErgosphereEscapeController.format_wait_s(clampf(ship_left / rate, 0.0, 35999.0))
+			var prog_cons_v: Variant = world.get("consequence")
+			hud["progress"] = clampf(float((prog_cons_v as Dictionary).get("progress", 0.0)) if prog_cons_v is Dictionary else 0.0, 0.0, 1.0)
 	view["hud"] = hud
 	view["client"] = {"warp": journey_map.pacing.rate if journey_map != null else 0.0}
 	# R2-INTERLUDE I3: the crossing review's leg (the itinerary's name for the plan's target).
@@ -1624,7 +1649,7 @@ func where_text() -> String:
 		var g: Dictionary = black_hole.gr()
 		return "Sgr A* · " + {"hover": "hovering", "orbit": "orbiting", "approach": "approaching"}.get(str(g.get("mode", "")), str(g.get("mode", "")))
 	if escape_controller != null and escape_controller.is_active():
-		return escape_controller.where_text()
+		return escape_controller.short_where_text()
 	if solar_tour != null:
 		if solar_tour.interlude != null: word = "CRUISE INTERLUDE"
 		if not live_journey and solar_tour.leg_index < 0: return "Earth standoff · guided voyage ready"
@@ -1655,6 +1680,9 @@ func level_context() -> Dictionary:
 		"route_hint":level_runtime.route_hint() if lower and level_runtime!=null else ""}
 
 func _update_hud(delta: float, details: String) -> void:
+	if ship_hud != null and ship_hud.has_method("set_top_right_gutter"):
+		var has_ai_badge := (ai_session != null and ai_session.indicator != null and ai_session.indicator.visible)
+		ship_hud.set_top_right_gutter(204.0 if has_ai_badge else 0.0)
 	var view := hud_view()
 	ship_hud.set_level_context(level_context())
 	ship_hud.details.text = details
@@ -1672,7 +1700,11 @@ func _update_hud(delta: float, details: String) -> void:
 	ship_hud.advance(delta)
 	ship_hud.update(view)
 	consoles.refresh_view(view) # R3-EARTH-LINK EL3: the comms panes from this frame's view
-	_refresh_monitors(view)
+	var esc_busy := escape_controller != null and escape_controller.is_active()
+	_monitor_refresh_accum += delta
+	if not esc_busy or _monitor_refresh_accum >= 0.10:
+		_monitor_refresh_accum = 0.0
+		_refresh_monitors(view)
 ## A new sim session (navigation, the guided voyage, Sgr A*): its cards start clean, and
 ## what it opens with (its own world's unlocks, phase, journey state) is not news.
 func _reset_hud_session() -> void:
@@ -1720,14 +1752,17 @@ func _update_cards(view: Dictionary) -> void:
 	# at the braking boundary (the sim's phase already reads braking) the player has not braked yet,
 	# so no notice: the phase is noted only once the interlude is over (the review's Brake).
 	var review_waits: bool = solar_tour != null and solar_tour.interlude != null
+	var escape_active: bool = escape_controller != null and escape_controller.is_active()
 	if phase != _hud_phase and not review_waits:
 		if phase == "braking":
 			if not (consoles!=null and consoles.command.visible):director.sky("sky_forward", true) # C2 cue
-			ship_hud.show_card("notice", "Braking", 8.0)
-			_notice_text(JourneyHud.BRAKE_NOTICE)
+			if not escape_active:
+				ship_hud.show_card("notice", "Braking", 8.0)
+				_notice_text(JourneyHud.BRAKE_NOTICE)
 		elif phase == "approaching":
-			ship_hud.show_card("notice", "Final approach", 8.0)
-			_notice_text("Final approach to %s" % (solar_tour.leg_name() if solar_tour != null else stop_name()))
+			if not escape_active:
+				ship_hud.show_card("notice", "Final approach", 8.0)
+				_notice_text("Final approach to %s" % (solar_tour.leg_name() if solar_tour != null else stop_name()))
 	# Arrival: the M4.3a arrival card; dismissed (Enter, Esc, click) or by the next commit.
 	if state == "arrived" and _hud_state == "committed":
 		ship_hud.hide_card("arrival")
