@@ -53,6 +53,29 @@ func _has_forbidden_words(texts: Array[String]) -> Array[String]:
 	return hits
 
 
+func _max_visible_label_len(node: Node) -> int:
+	var best := 0
+	if node is CanvasItem and not (node as CanvasItem).visible:
+		return 0
+	if node is Label:
+		var t := (node as Label).text
+		best = maxi(best, t.length())
+	for child in node.get_children():
+		best = maxi(best, _max_visible_label_len(child))
+	return best
+
+
+func _has_multiline_visible_label(node: Node) -> bool:
+	if node is CanvasItem and not (node as CanvasItem).visible:
+		return false
+	if node is Label and (node as Label).text.contains("\n"):
+		return true
+	for child in node.get_children():
+		if _has_multiline_visible_label(child):
+			return true
+	return false
+
+
 func _run() -> void:
 	await test_town_3_step_visual_cards()
 	await test_crew_situation_assignment_cards()
@@ -66,6 +89,7 @@ func test_town_3_step_visual_cards() -> void:
 	root.add_child(town)
 	await process_frame
 	town.open_panel()
+	await process_frame
 
 	check("Town opens cleanly on Step 1 (Town School) with >= 50%% 3D Commons viewport open (%.2f)" % town.viewport_open_fraction(),
 		town.active_mode == "school"
@@ -84,6 +108,23 @@ func test_town_3_step_visual_cards() -> void:
 		town.curriculum_cards.size() == 4
 		and (town.curriculum_buttons["earth_heritage"] as Button).text.contains("Active")
 		and (town.curriculum_buttons["closed_loop_ecology"] as Button).text == "Select Focus")
+
+	# W14 Slice E: Visuals-over-text tooltips, concise labels, and 720 px laptop height fit.
+	var all_school_tips_rich := true
+	var all_school_labels_concise := true
+	for cid: String in town.curriculum_cards:
+		var card := town.curriculum_cards[cid] as Control
+		var btn := town.curriculum_buttons[cid] as Button
+		if card.tooltip_text.length() < 60 or btn.tooltip_text.length() < 60:
+			all_school_tips_rich = false
+		if _has_multiline_visible_label(card) or _max_visible_label_len(card) > 64:
+			all_school_labels_concise = false
+	var school_step := town.mode_containers["school"] as Control
+	var school_fit_ok := (town.workspace_panel.anchor_bottom * 720.0) <= 720.0 and school_step.get_combined_minimum_size().y <= 540.0
+	check("School cards move detailed internal/external/risk prose into rich tooltips while visible labels stay concise",
+		all_school_tips_rich and all_school_labels_concise and town.curriculum_note.tooltip_text.length() >= 30)
+	check("TownCouncilPanel Step 1 fits cleanly within 720 px laptop viewport height (step min_y=%.0f)" % school_step.get_combined_minimum_size().y,
+		school_fit_ok)
 
 	# Sliders and locked blueprints are collapsed by default (zero text walls).
 	check("Town hides advanced bed sliders, civic voice tables, and locked schematics by default",
@@ -108,6 +149,13 @@ func test_town_3_step_visual_cards() -> void:
 		and (town.birth_buttons["restrict"] as Button).text == "Conserve Reserves"
 		and (town.ritual_buttons["founding_day"] as Button).text == "Hold Commons Festival"
 		and not town.advanced_beds_box.visible)
+	check("Step 2 growth buttons expose rich tooltips and visual town cohesion ProgressBar",
+		(town.birth_buttons["encourage"] as Button).tooltip_text.length() >= 50
+		and (town.birth_buttons["hold"] as Button).tooltip_text.length() >= 50
+		and (town.birth_buttons["restrict"] as Button).tooltip_text.length() >= 50
+		and town.cohesion_bar is ProgressBar
+		and town.cohesion_bar.value > 0.0
+		and town.escalation_banner.tooltip_text.length() >= 30)
 
 	town.advanced_beds_toggle.pressed.emit()
 	check("Expanding Advanced bed ratios reveals the 4 biodome sliders on demand",
@@ -122,6 +170,14 @@ func test_town_3_step_visual_cards() -> void:
 		and town.ready_blueprints_box.get_child_count() == town.ready_blueprint_count()
 		and not town.locked_blueprints_box.visible
 		and town.locked_blueprints_box.get_child_count() > 0)
+	var first_bp_card := town.ready_blueprints_box.get_child(0) as Control
+	var bp_bars := first_bp_card.find_children("*", "ProgressBar", true, false)
+	check("Upgrade blueprint cards use concise visual tags + readiness ProgressBar + rich 0.0 kg tooltips",
+		first_bp_card.tooltip_text.contains("0.0 kg")
+		and first_bp_card.tooltip_text.length() >= 60
+		and not _has_multiline_visible_label(first_bp_card)
+		and _max_visible_label_len(first_bp_card) <= 64
+		and bp_bars.size() >= 1)
 
 	var town_hits := _has_forbidden_words(_collect_visible_text(town))
 	check("TownCouncilPanel visible copy has zero forbidden D-67/D-68 words %s" % [town_hits], town_hits.is_empty())
@@ -162,11 +218,23 @@ func test_crew_situation_assignment_cards() -> void:
 	var first_cand_id: String = str(first_sit.candidates[0].id)
 	var assign_btn: Button = cc.decision_cards.assign_buttons.get("%s:%s" % [sid, first_cand_id]) as Button
 	var portrait := cc.decision_cards.find_child("Portrait_%s_%s" % [sid, first_cand_id], true, false) as TextureRect
+	var morale_bar := cc.decision_cards.find_child("MoraleBar_%s_%s" % [sid, first_cand_id], true, false) as ProgressBar
+	var fatigue_bar := cc.decision_cards.find_child("FatigueBar_%s_%s" % [sid, first_cand_id], true, false) as ProgressBar
+	var first_sit_card := cc.decision_cards.situation_cards[0] as Control
+	var first_cand_card := cc.decision_cards.find_child("Candidate_%s_%s" % [sid, first_cand_id], true, false) as Control
 	check("Situation Card shows real Crew Portrait texture and plain-English 'Assign <First Name>' button",
 		assign_btn != null
 		and assign_btn.text.begins_with("Assign ")
 		and portrait != null
 		and portrait.texture != null)
+	check("Crew Situation & Candidate cards show visual Morale/Fatigue meters, rich tooltips, and concise labels fitting 720 px",
+		morale_bar != null and fatigue_bar != null
+		and first_sit_card.tooltip_text.length() >= 40
+		and first_cand_card != null and first_cand_card.tooltip_text.length() >= 60
+		and assign_btn.tooltip_text.length() >= 60
+		and not _has_multiline_visible_label(cc.decision_cards)
+		and _max_visible_label_len(cc.decision_cards) <= 64
+		and cc.decision_cards.get_combined_minimum_size().y <= 700.0)
 
 	var all_texts := _collect_visible_text(cc.decision_cards)
 	var has_raw_protocol := all_texts.any(func(t: String) -> bool: return t.contains("work_state") or t.contains("work_medic") or t.contains("tc0-"))
@@ -204,6 +272,7 @@ func test_contact_context_aware_steps() -> void:
 	root.add_child(contact)
 	await process_frame
 	contact.open_panel()
+	await process_frame
 
 	# 1. Default in Earth Orbit (has_active_alien_target == false): Standby Guide, 5-pane console collapsed.
 	check("ContactConsole defaults to Earth-Orbit Standby (has_active_alien_target == false) with 5-pane console collapsed",
@@ -218,6 +287,17 @@ func test_contact_context_aware_steps() -> void:
 		and contact.standby_earth_pill.text.contains("Sol Laser Link")
 		and contact.sweep_sky_button.text.contains("Sweep Sky")
 		and contact.star_chart_button.text.contains("Star Chart"))
+	check("ContactConsole exposes visual Link/Lincos/Risk ProgressBars, 0.0 kg chip, rich standby tooltips, and concise labels",
+		contact.signal_link_bar is ProgressBar
+		and contact.lincos_meter_bar is ProgressBar
+		and contact.perturbation_risk_bar is ProgressBar
+		and contact.light_only_chip.text.contains("0.0 kg")
+		and contact.light_only_chip.tooltip_text.contains("0.0 kg")
+		and contact.standby_card.tooltip_text.length() >= 60
+		and contact.standby_summary_label.tooltip_text.length() >= 60
+		and not _has_multiline_visible_label(contact.standby_card)
+		and _max_visible_label_len(contact.standby_card) <= 64
+		and (contact.deck_panel.anchor_bottom * 720.0) <= 720.0)
 
 	var nav_signals := []
 	contact.sky_survey_requested.connect(func() -> void: nav_signals.append("sky"))
@@ -274,6 +354,19 @@ func test_contact_context_aware_steps() -> void:
 		and contact.guided_step_banner.text.contains("Step 2 of 2: Channel Open")
 		and contact.guided_transmit_button.get_parent() != contact._guided_pool
 		and contact.guided_beam_sol_button.get_parent() != contact._guided_pool)
+
+	# W14 Slice E: Guided & Compose payload cards use concise labels + rich tooltips.
+	var payload_tips_ok := contact.payload_buttons.size() == 5
+	for pid: String in contact.payload_buttons:
+		var cb := contact.payload_buttons[pid] as CheckButton
+		if cb.tooltip_text.length() < 40 or not cb.tooltip_text.contains("0.0 kg") or cb.text.length() > 48:
+			payload_tips_ok = false
+	check("Contact guided card & 5 light-only payload controls keep visible copy concise with rich 0.0 kg tooltips",
+		payload_tips_ok
+		and contact.guided_card.tooltip_text.length() >= 60
+		and contact.guided_summary_label.tooltip_text.length() >= 60
+		and not _has_multiline_visible_label(contact.guided_card)
+		and _max_visible_label_len(contact.guided_card) <= 72)
 
 	# Disclosure toggle expands/collapses Detailed 5-Pane Signal Console on demand.
 	contact.details_toggle_button.pressed.emit()
