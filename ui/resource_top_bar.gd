@@ -19,8 +19,9 @@ const PILLS := [
 
 const TOP_GAP := 4.0
 const INLINE_GAP := 8.0
-const CORNER_GAP := 10.0
-const RIGHT_GUTTER := 148.0
+const CORNER_GAP := 12.0
+const AI_BADGE_GUTTER := 204.0
+const RIGHT_GUTTER := AI_BADGE_GUTTER
 
 var consoles: Node = null
 var row := HBoxContainer.new()
@@ -131,6 +132,14 @@ func bar_bottom() -> float:
 	return position.y + maxf(size.y, get_combined_minimum_size().y)
 
 
+func _has_ai_badge(hud: Control) -> bool:
+	if consoles != null and consoles.has_method("has_ai_badge") and bool(consoles.call("has_ai_badge")):
+		return true
+	if hud != null and float(hud.get("top_right_gutter_x")) > 100.0:
+		return true
+	return false
+
+
 func layout_for(hud: Control) -> void:
 	if hud == null:
 		return
@@ -158,10 +167,12 @@ func layout_for(hud: Control) -> void:
 		strip_w = strip_ctrl.get_combined_minimum_size().x
 		strip_b = hud.strip_bottom() if hud.has_method("strip_bottom") else (strip_ctrl.position.y + maxf(strip_ctrl.size.y, strip_ctrl.get_combined_minimum_size().y))
 
+	var has_ai := _has_ai_badge(hud)
+	var gutter := maxf(AI_BADGE_GUTTER, float(hud.get("top_right_gutter_x")))
 	var can_inline := (
 		strip_ctrl != null and strip_ctrl.visible
 		and hud.has_method("set_inline_partner_width")
-		and (corner_end + CORNER_GAP + strip_w + INLINE_GAP + bar_w + RIGHT_GUTTER <= vp.x)
+		and (corner_end + CORNER_GAP + strip_w + INLINE_GAP + bar_w + gutter <= vp.x)
 	)
 	if can_inline:
 		is_inline = true
@@ -170,8 +181,15 @@ func layout_for(hud: Control) -> void:
 		if (view_changed or absf(strip_ctrl.size.x - strip_w) > 1.0) and absf(prev_partner - bar_w) <= 0.5 and hud.has_method("_layout"):
 			hud.call("_layout")
 		var strip_actual_w := maxf(strip_ctrl.size.x, strip_ctrl.get_combined_minimum_size().x)
+		var strip_actual_h := maxf(strip_ctrl.size.y, strip_ctrl.get_combined_minimum_size().y)
 		size = Vector2(bar_w, bar_h)
-		position = Vector2(strip_ctrl.position.x + strip_actual_w + INLINE_GAP, strip_ctrl.position.y)
+		var bar_x := strip_ctrl.position.x + strip_actual_w + INLINE_GAP
+		if bar_x + bar_w > vp.x - gutter:
+			# Guard against any caller invoking layout_for before top_right_gutter_x was pushed to ShipHud.
+			strip_ctrl.position.x = maxf(corner_end + CORNER_GAP, vp.x - gutter - bar_w - INLINE_GAP - strip_actual_w)
+			bar_x = strip_ctrl.position.x + strip_actual_w + INLINE_GAP
+		var bar_y := strip_ctrl.position.y + maxf(0.0, (strip_actual_h - bar_h) * 0.5)
+		position = Vector2(bar_x, bar_y)
 		_last_strip_bottom = hud.strip_bottom() if hud.has_method("strip_bottom") else strip_b
 	else:
 		is_inline = false
@@ -182,7 +200,8 @@ func layout_for(hud: Control) -> void:
 				hud.call("_layout")
 		var w := minf(bar_w, maxf(320.0, vp.x - 24.0))
 		size = Vector2(w, bar_h)
-		var y_below := maxf(hud.strip_bottom() if hud.has_method("strip_bottom") else strip_b, corner_bottom) + TOP_GAP
+		var sb_now: float = hud.strip_bottom() if hud.has_method("strip_bottom") else strip_b
+		var y_below := maxf(maxf(sb_now, corner_bottom) + TOP_GAP, 60.0 if has_ai else 0.0)
 		position = Vector2(maxf(12.0, (vp.x - w) * 0.5), y_below)
 		_last_strip_bottom = y_below - TOP_GAP
 
