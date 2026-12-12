@@ -75,13 +75,23 @@ pure func jpgZeroH() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAAAArwDASIAAh
 pure func jpgZeroW() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAEsAAADASIAAhEBAxEB/9k="
 pure func jpgBigApp() -> string = "/9j/4APnSkZJRv/gABBKRklGAAEBAAABAAEAAP/AABEIASwCvAMBIgACEQEDEQH/2Q=="
 pure func jpgLen1() -> string = "/9j/4AABSkZJRv/AABEIASwCvAMBIgACEQEDEQH/2Q=="
+-- The walk's guards (judge F1, iteration 167): a broken SOI, SOS or EOI before any SOF, a lossless SOF3, and a SOF
+-- shorter than its 8 header bytes are None (the EOI case is followed by a well-formed length, so only the EOI stop
+-- rejects it); one 0xFF fill byte before the SOF marker is skipped.
+pure func jpgNoSoi() -> string = "/9n/4AAQSkZJRgABAQAAAQABAAD/wAARCAEsArwDASIAAhEBAxEB/9k="
+pure func jpgSosFirst() -> string = "/9j/2gAEAAD/wAARCAEsArwDASIAAhEBAxEB/9k="
+pure func jpgEoiFirst() -> string = "/9j/2QAC/8AAEQgBLAK8AwEiAAIRAQMRAf/Z"
+pure func jpgSof3() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wwARCAEsArwDASIAAhEBAxEB/9k="
+pure func jpgSofLen7() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wAAHCAEsArwDASIAAhEBAxEB/9k="
+pure func jpgFill() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD//8AAEQgBLAK8AwEiAAIRAQMRAf/Z"
 pure func jsz(b64: string) -> Option[{w: int, h: int}] = match B.fromBase64(b64) { Some(d) => jpegSize(d), None => None }
 pure func jis(b64: string, w: int, h: int) -> bool = match jsz(b64) { Some(s) => s.w == w && s.h == h, None => false }
 pure func jnone(b64: string) -> bool = match jsz(b64) { Some(_) => false, None => true }
 pure func checkJpegSize() -> bool =
   jis(jpgC0(), 700, 300) && jis(jpgC1(), 1024, 513) && jis(jpgC2(), 1344, 768) &&
   jnone(jpgTrunc()) && jnone(jpgZeroH()) && jnone(jpgZeroW()) && jnone(jpgBigApp()) && jnone(jpgLen1()) &&
-  jnone("") && jnone(png64()) && jnone("/9j/")
+  jnone("") && jnone(png64()) && jnone("/9j/") &&
+  jnone(jpgNoSoi()) && jnone(jpgSosFirst()) && jnone(jpgEoiFirst()) && jnone(jpgSof3()) && jnone(jpgSofLen7()) && jis(jpgFill(), 700, 300)
 
 -- W16-1 M3.2: a plate reply is the first eligible inline image/jpeg or image/png part that does not carry
 -- a thoughtSignature; the format is the decoded magic and dimensions, not the declared MIME.

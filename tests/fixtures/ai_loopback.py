@@ -181,6 +181,11 @@ def check(d, kg, ko):
         if ic.get("aspectRatio") != "16:9" or ic.get("imageSize") != "2K" or ic.get("background") != "OPAQUE" \
                 or "Stage: lincos_decoded" not in r["body"]:
             fails.append("plate body wrong: %s" % r["body"][:300])
+    # The lane runs liveImageAt, so the service's own call to it is checked as text (judge F2, iteration 167):
+    # a liveRun that called std/ai directly for every image would pass every runtime check above.
+    svc = open(os.path.join(os.path.dirname(__file__), "..", "..", "ai", "service.ail")).read()
+    if "match liveImageAt(geminiBase(), k.gemini, j, geminiImage) {" not in svc:
+        fails.append("liveRun does not send images through liveImageAt (the dispatcher this lane runs)")
     lane = open(os.path.join(d, "lane.out")).read()
     if "plate: route gemini, %dx%d" % (PLATE_W, PLATE_H) not in lane.splitlines() or '"req":"30","status":"ok","kind":"plate"' not in lane:
         fails.append("plate not dispatched to Gemini and stored as the JPEG: %s" % lane[-300:])
