@@ -29,4 +29,22 @@ for action in 'Fly trial' 'Fly control' 'Show reports'; do
     fi
     diff -u "$dir/expected" "$dir/observed"
 done
-echo "voyage-launch: 3 passed, 0 failures"
+guide=design_docs/reports/voyage-r0-review.html
+recorder=design_docs/reports/voyage-r0-results.html
+grep -Fq 'href="voyage-r0-results.html"' "$guide"
+grep -Fq 'href="voyage-r0-review.html"' "$recorder"
+# Every trace shown in the recorder must have six complete seconds and
+# the slow-frame counts from the six native flights in the R0 report.
+sed -n '/^const flights=\[$/,/^\];$/ { s/^const flights=//; s/;$/ /; p; }' "$recorder" |
+    jq -e '
+        def intervals($mode; $pace): [.[][$mode][$pace][][0]];
+        def counts($mode; $pace):
+            intervals($mode; $pace) | [length, (map(select(. > 50000))|length)];
+        length == 3 and
+        all(.[] | (.trial, .control) | (.["1"], .["4"]);
+            all(.[]; length == 2 and .[0] > 0 and .[1] >= 0) and
+            (map(.[0])|add) >= 6000000) and
+        counts("control"; "1") == [1040,36] and counts("trial"; "1") == [1386,0] and
+        counts("control"; "4") == [78,75] and counts("trial"; "4") == [2462,1]
+    ' > /dev/null
+echo "voyage-launch: 3 launchers and 2 offline pages passed, 0 failures"

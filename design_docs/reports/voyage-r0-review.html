@@ -59,12 +59,14 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--sea);font-weight:600}
 @media (max-width:830px){.flight,.guide{grid-template-columns:auto;gap:24px}.guide{padding:27px 2%}.guide aside{padding:0;border:none}#clock p{max-width:60ch}.analysis{padding:23px}.instrument{gap:14px}.intro{gap:20px}.orbit{opacity:.52}header{padding:12px 0}.stops button{padding:7px 8px}#clock small{margin-top:10px}}
 @media (max-width:500px){.reading b{font-size:25px}.reading{font-size:16px}.logo{font-size:18px}header span{display:none}.stops{gap:2px}.stops button{font-size:13px}#clock{padding:22px}.analysis{padding:21px 16px}.guide p{font-size:15px}}
 @media print{body{background:white}#clock{print-color-adjust:exact;-webkit-print-color-adjust:exact}.actions,details{display:none}#reports table{font-size:10px}.analysis{padding:10px}.scroll{overflow:visible}}
+header a{color:var(--sea);font-size:14px;font-weight:600;text-underline-offset:3px}header a:focus-visible{outline:3px solid #de8430;outline-offset:4px}
 </style>
 </head>
 <body>
 <header>
  <div class="logo"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="#153e56"/><path d="M8 32 Q23 35 40 14 M13 16 Q28 13 36 32" stroke="#88d2cb" fill="none" stroke-width="1.3"/><path d="M24 7l2 12 9 5-9 1-2 14-2-14-9-1 9-5Z" fill="#f3f8f6"/><circle cx="36" cy="32" r="2.7" fill="#ffbe7b"/></svg>Stapledon’s Voyage</div>
- <span>Flight review &nbsp; / &nbsp; Godot 4.7.2 and AILANG 1.0.0</span>
+ <span>Godot 4.7.2 and AILANG 1.0.0</span>
+ <a href="voyage-r0-results.html">Compare recorded flights →</a>
 </header>
 <main>
 <section id="clock" aria-labelledby="headline">
@@ -112,6 +114,7 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--sea);font-weight:600}
   <h3>What to watch on the bridge</h3>
   <ul>
    <li><kbd>M</kbd><span>Open the star chart. Pan, select a star and notice when the plan appears.</span></li>
+   <li><kbd>D</kbd><span>On the chart, toggle the gas layer and pan again. The ship still encounters the same gas.</span></li>
    <li><kbd>P</kbd><span>Pause and resume. Does the control react as soon as you press it?</span></li>
    <li><kbd>1×</kbd><span>Use the speed button to switch to 4×. Compare the motion of the stars with how quickly the clocks advance.</span></li>
    <li><kbd>C</kbd><span>Check the crew from the bridge. Leave <strong>Assign</strong> untouched during the comparison. One click can send an order.</span></li>

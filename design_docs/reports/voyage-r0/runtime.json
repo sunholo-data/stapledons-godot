@@ -1,0 +1,52 @@
+{
+  "base": "3a4fbc06",
+  "release_repo": "sunholo-data/ailang",
+  "archive": "darwin.arm64.ailang.tar.gz",
+  "releases": {
+    "v1.0.0-rc.5": {
+      "git": "109f1198307f6e328395e6089e3b067b00537527",
+      "archive_sha256": "580ff069dcef4cab05d79b416bd91977e7bd50f4f42bcfd17c2ad00401c75e1a",
+      "binary_sha256": "7e01f825fbd2e1dc56b7e1b57cff20a1ec12f1be43d935adb5c7770012a1667b"
+    },
+    "v1.0.0": {
+      "git": "32083c851ac1938a6a23f580893b5ad7881d5f8a",
+      "archive_sha256": "c822ade7b0de436fdcfada56fd1fe71c452d11de5884a19809bf0f5d534c0fa1",
+      "binary_sha256": "9d9788f1b1f88be993ccac998fdc180f71268e340758cf56b42ea9a5d352ccba"
+    }
+  },
+  "packages": {
+    "sim/ailang.lock": {
+      "sunholo/celestial": "0.7.1",
+      "sunholo/content_library": "0.1.0",
+      "sunholo/crew_core": "0.6.1",
+      "sunholo/decisions": "0.4.0",
+      "sunholo/observe": "0.2.2",
+      "sunholo/relativity": "0.14.1",
+      "sunholo/social_dynamics": "0.4.1",
+      "sunholo/worlds": "0.3.1"
+    },
+    "tools/kerr_table/ailang.lock": {
+      "sunholo/relativity": "0.14.1"
+    }
+  },
+  "replay": {
+    "recording": "tests/replays/scene/m4_scene_session.ndjson",
+    "input_sha256": "ab44d47c89762366287beab590f2e2067cca67e2d021e5c084d0c04b6a471c24",
+    "replies": 2427,
+    "bytes": 83297783,
+    "expected_sha256": "77f7ec49d1589644dbee7cb6b0b50c908cbd298e0084fe7218aeda7db460fa79",
+    "elapsed_s": {
+      "v1.0.0-rc.5": 139.28,
+      "v1.0.0": 141.19
+    },
+    "notes": "Sequential local runs with cold private compile caches while other tests were active. The recorded protocol 2.15 main session used bytecode with no provider. Each release caught a one-bit difference in an isolated copy of the golden."
+  },
+  "app": {
+    "build": "dd22e650",
+    "label": "v0.4.0-dev.37-living-bridge-1144-gdd22e650",
+    "arch": "arm64",
+    "signature": "ad hoc, verified after extraction",
+    "zip_sha256": "a4daa4ce4db07e63aa6aae9434870eb72042f4dea0186332199032d38a0876a8",
+    "zip_bytes": 582992030
+  }
+}

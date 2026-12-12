@@ -35,7 +35,7 @@
       "dependencies": [],
       "passes": true,
       "status": "complete",
-      "notes": "44 trace checks plus 6 FrameCheck checks. Offline 100-frame live smoke received 17 replies across 99 intervals. Reports distinguish loaded catalogue from an empty registry section, name slow intervals and show sample age. Initial idle trace updates cost 9–15 microseconds before disk and drawing."
+      "notes": "48 trace checks plus 6 FrameCheck checks. Offline 100-frame live smoke received 17 replies across 99 intervals. Reports distinguish loaded catalogue from an empty registry section, name slow intervals and show sample age. Initial idle trace updates cost 9–15 microseconds before disk and drawing. Checked the window, ship and sky sizes in a native run. Frame submission is a timing proxy."
     },
     {
       "id": "M3",
@@ -47,7 +47,7 @@
       "dependencies": [],
       "passes": true,
       "status": "complete",
-      "notes": "Pre-change contract failed on missing ReplyPass. Integrated the scheduling and fixture parts of #511 at 4d87f9c5. Twelve late-reply cases passed. Both guided schedules finished in the same world with identical input logs. Delayed heartbeat and ordered receipt tests at 1x and 4x. Added 52 guard checks after review found pause, replot and guided finale races. Tested fresh and refused plan IDs, failed refreshes and exactly one deferred review."
+      "notes": "Pre-change contract failed on missing ReplyPass. Integrated the scheduling and fixture parts of #511 at 4d87f9c5. Twelve late-reply cases passed. Both guided schedules finished in the same world with identical input logs. Delayed heartbeat and ordered receipt tests at 1x and 4x. Added 67 guard checks after review found pause, replot and guided finale races. Tested fresh and refused plan IDs, failed refreshes and exactly one deferred review. Fixed an obscured confirmation on narrow screens and verified both clocks."
     },
     {
       "id": "M4",
@@ -62,7 +62,7 @@
       ],
       "passes": false,
       "status": "in_progress",
-      "notes": "Exact input preserved after a control that re-encoded JSON reached just one arrival. The corrected protocol 2.21 path reaches both. Paired host and matched-view comparisons in progress. Discarded the first presentation comparison because the sky-only condition used a different camera and meter. Both corrected views have 335,189 stars at 1080p. Added matched route switches in main and mainReach at rest and paused."
+      "notes": "Three native flights per schedule reached Alpha Centauri. Isolated plot, chart redraw and sidecar service costs alongside two release pairs. Discarded first comparison with mismatched views. All current matched runs use 335,189 stars at 1080p. Comparing the complete original reader, bounded reader and control, plus case-by-case native playback with matched sky, exposure and camera."
     },
     {
       "id": "M5",
@@ -77,9 +77,9 @@
         "M3",
         "M4"
       ],
-      "passes": false,
-      "status": "in_progress",
-      "notes": "The first cold profile timed out during VM startup. Limited the new budget to cold exported hello. App f2f82132 passed title, both modes, assets, audio and real arrival. Verified the launcher arguments and signed zip extraction. Rebuild and rerun after final guard and trace changes."
+      "passes": true,
+      "status": "complete",
+      "notes": "First candidate timed out at startup. Extended only the cold export hello budget. Private Mac build dd22e650 passed isolated launch in both modes, assets, audio, arrival at rest, signature and extraction. Tested both offline pages against real reports and six measured flights. Local only. No scored laptop or AC12 claim."
     }
   ],
   "registry_reuse": [
