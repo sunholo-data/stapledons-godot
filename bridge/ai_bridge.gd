@@ -40,8 +40,8 @@ const SERVICE_FILE := "ai/service.ail"
 const PROTO_MAJOR := 1
 const TOAST_TEXT := "Live voices unavailable: using the ship's archive"
 ## Lower runs first; avatar is an image like portrait.
-const PRIORITY := {"text": 0, "voice": 1, "portrait": 2, "avatar": 2}
-const TIMEOUT_MS := {"text": 30000, "voice": 60000, "portrait": 120000, "avatar": 120000}
+const PRIORITY := {"text": 0, "voice": 1, "portrait": 2, "avatar": 2, "plate": 2}
+const TIMEOUT_MS := {"text": 30000, "voice": 60000, "portrait": 120000, "avatar": 120000, "plate": 120000}
 const BACKOFF_MS := [1000, 4000, 16000]
 const HANDSHAKE_MS := 5000
 const FAIL_LIMIT := 3

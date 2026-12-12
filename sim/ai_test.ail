@@ -7,8 +7,8 @@ module stapledons/sim/ai_test
 -- `aiVm` runs them on the strict VM (`make strict-ai`, AC7 part).
 import ./core (World, Params, Intent, IPlan, ICommit, IThrust, IRecord, IAiOpen, IAiCancel, Event, Refusal, Ticked, Committed, Idle, Planned,
   defaultParams, newWorld, tick)
-import ./ai (AiOpen, AiEvent, ERequest, EFallback, EAcceptedText, EAcceptedMedia, AiRequest, OpenReq, CStr, CList, emotions8, validEntityId, maxCharsFor, effectiveMaxCharsFor)
-import ./rng (Rng, SAi, value, top53)
+import ./ai (AiOpen, AiEvent, AiStep, ERequest, EFallback, EAcceptedText, EAcceptedMedia, AiRequest, OpenReq, CStr, CList, emptyAi, openRequest, emotions8, validEntityId, maxCharsFor, effectiveMaxCharsFor)
+import ./rng (Rng, SAi, zeroRng, value, top53)
 import ./protocol (StateMsg, Session, newSession, serve, decodeState, encodeState)
 import std/option (Option, Some, None)
 import std/result (Ok, Err)
@@ -519,10 +519,67 @@ pure func checkAiEventAuthor() -> bool {
   ])
 }
 
+pure func plateOpen(id: string, stage: string, variant: string) -> AiOpen =
+  {open("plate", "plate", id) | context: [{ name: "stage", value: CStr(stage) }, { name: "variant", value: CStr(variant) }]}
+
+pure func tryPlateOpen(o: AiOpen) -> AiStep =
+  openRequest(false, { maxOpen: 4, ttlTicks: 8 }, 1, 7, zeroRng(), emptyAi(), o)
+
+pure func plateKeyIs(o: AiOpen, variant: string) -> bool {
+  let t = tryPlateOpen(o);
+  t.refusal == None && (match t.events {
+    [ERequest(r)] => r.key.kind == "plate" && r.key.entityId == o.entityId && r.key.emotion == "-" &&
+      r.key.ageStage == 0 && r.key.variant == variant,
+    _ => false
+  })
+}
+
+pure func checkPlateStageKeys() -> bool =
+  plateKeyIs(plateOpen("orb_proxima_0123abcd", "arrival", "0"), "0") &&
+  plateKeyIs(plateOpen("cls_proxima_0123abcd", "biosphere_scan", "1"), "1") &&
+  plateKeyIs(plateOpen("orb_proxima_0123abcd", "lincos_decoded", "2"), "2") &&
+  plateKeyIs(plateOpen("cls_a_0123abcd", "silent_witness", "3"), "3") &&
+  plateKeyIs(plateOpen("orb_proxima_0123abcd", "sky_primer", "4"), "4") &&
+  plateKeyIs(plateOpen("cls_abcdefghijklmnopqr_0123abcd", "first_exchange", "5"), "5")
+
+pure func refusedPlate(o: AiOpen, why: string) -> bool {
+  let t = tryPlateOpen(o);
+  t.refusal == Some(why) && t.ai.lastReq == 0 && t.rng.ai == 0 &&
+  (match t.ai.open { [] => true, _ => false }) && (match t.events { [] => true, _ => false })
+}
+
+pure func checkPlateBadKeys() -> bool {
+  let id = "orb_proxima_0123abcd";
+  let good = plateOpen(id, "lincos_decoded", "2");
+  let invalid = [
+    plateOpen(id, "unknown", "2"),
+    {good | context: [{ name: "stage", value: CStr("lincos_decoded") }]},
+    plateOpen(id, "lincos_decoded", "02"),
+    plateOpen(id, "lincos_decoded", "3"),
+    {good | entityId: "art_proxima_0123abcd"},
+    {good | entityId: "orb_proxima_0123abcD"},
+    {good | entityId: "orb_proxima_0123abc"},
+    {good | entityId: "orb_abcdefghijklmnopqrs_0123abcd"},
+    {good | emotion: Some("neutral")}
+  ];
+  allTrue(map(\o. refusedPlate(o, "ai_bad_key"), invalid))
+}
+
+pure func checkPlateKindPurpose() -> bool {
+  let plate = plateOpen("orb_proxima_0123abcd", "arrival", "0");
+  plateKeyIs(plate, "0") && refusedPlate({plate | purpose: "line"}, "ai_kind") &&
+  refusedPlate({textOpen() | purpose: "plate"}, "ai_kind")
+}
+
 export pure func aiVm(n: int) -> string =
   if checkAiOpenRefusals() && checkAiRequestFields() && checkAiIds() && checkAiSeeds() && checkAiExpiry() && checkAiCancel() && checkAiNeverTouchesJourney() &&
     checkAiRefusals() && checkAiOnce() && checkAiHash() && checkAiLines() && checkAiOpenPrecedence() && checkAiRecordWhileCommitted() && checkAiFeed() && checkAiDirector() && checkAiEventAuthor()
+    && checkPlateStageKeys() && checkPlateBadKeys() && checkPlateKindPurpose()
   then join("\n", replies(newSession(), script()) ++ ["ai-ok"]) else "ai-BAD"
+
+test "plate stage derives the validated key" { checkPlateStageKeys() }
+test "plate rejects stage, index and ID drift" { checkPlateBadKeys() }
+test "plate kind and purpose are paired" { checkPlateKindPurpose() }
 
 test "AC3 ai_open refusals: ai_kind, diag_only, ai_bad_key, ai_stale, ai_too_many open nothing" { checkAiOpenRefusals() }
 test "EL3b.6 feed: purpose feed only, no emotion, a week in context; the key is (event, era tier, week)" { checkAiFeed() }

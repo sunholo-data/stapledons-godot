@@ -335,14 +335,17 @@ func test_kinds() -> bool:
 	var g := s.kinds_for("gemini")
 	g.sort()
 	assert_bool("OpenRouter -> text", s.kinds_for("openrouter") == ["text"])
-	assert_bool("Gemini -> text, portraits (and avatar), voice, pictures from home: %s" % [g], g == ["avatar", "feed", "portrait", "text", "voice"])
+	assert_bool("Gemini -> text, portraits (and avatar), voice, pictures from home and plates: %s" % [g], g == ["avatar", "feed", "plate", "portrait", "text", "voice"])
 	s.save_key("openrouter", KEY_O)
 	assert_bool("only an OpenRouter key: live kinds [text] (%s)" % [s.live_kinds()], s.live_kinds() == ["text"])
 	s.save_key("gemini", KEY_G)
-	assert_bool("both keys: every kind live", s.live_kinds().size() == 5)
+	assert_bool("both keys: every kind live", s.live_kinds().size() == 6)
 	var e := s.estimates()
 	assert_bool("price estimates per kind from prices.json: text %.6f, voice %.6f, portrait %.3f" % [e["text"], e["voice"], e["portrait"]],
 		e["text"] > 0.0 and e["voice"] > 0.0 and is_equal_approx(e["portrait"], 0.039) and is_equal_approx(e["feed"], 0.039))
+	var plate_live: bool = "plate" in s.live_kinds() and s.routes().get("plate") == s.routes().get("feed")
+	s.text_only = true
+	assert_bool("plate route matrix", plate_live and s.live_kinds() == ["text"] and "plate" not in s.kinds_for("openrouter"))
 	return true
 
 

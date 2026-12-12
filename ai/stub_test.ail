@@ -18,10 +18,12 @@ import ./spend (Price, Ledger, ledgerOf, total, spentBy, cost, usdOf)
 import ./cache (Blob, Op, Mkdir, Write, WriteSide, Rename, Append, blobOps)
 import ./provider (Ctx, Case, Png, Step, Act, WriteBlob, AppendUsage, Say, Prep, Done, Run, prepare, failed, handle, reservation, textCallCap, ttsCallCap, stubText, spelled, textBody, parseStubText, providerOf, providerName, requestError, Stub, Live)
 import ./reply (pngSize)
+import ./prompt_test (plateRq, platePromptFacts)
 
 pure func routing() -> Routing = match parseRouting(join("", [
   "{\"v\":1,\"routes\":{\"text\":[{\"provider\":\"openrouter\",\"model\":\"openrouter:v/m\"},{\"provider\":\"gemini\",\"model\":\"gtext\"}],",
-  "\"portrait\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"avatar\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"feed\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"voice\":[{\"provider\":\"gemini\",\"model\":\"gtts\"}]}}"])) {
+  "\"portrait\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"avatar\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"feed\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"voice\":[{\"provider\":\"gemini\",\"model\":\"gtts\"}],",
+  "\"plate\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}]}}"])) {
   Ok(r) => r, Err(_) => { routes: [] } }
 -- n$ per token and per call: 0.02/0.04 $/Mtok, 0.3/2.5 $/Mtok, 0.039 $/image, 0.5/10 $/Mtok.
 pure func stubPrices() -> [Price] = [{ provider: "openrouter", model: "openrouter:v/m", inTok: 20, outTok: 40, perCall: 0 },
@@ -221,7 +223,21 @@ export pure func checkVoiceIndex() -> bool {
   (match blobOf(answer(bothCtx(), rq("9", "portrait", "line", ckey("portrait", "neutral", "0"))).acts) { Some(b) => !contains(b.index, "duration_ms") && noSide(b), None => false })
 }
 
-export pure func stubChecks() -> bool = checkStubText() && checkStubRoutes() && checkStubImage() && checkStubVoice() && checkStubBudget() && checkStubActs() && checkCacheOps() && checkStubRefusals() && checkFailedCharges() && checkInterruptedCharges() && checkVoiceIndex()
+pure func checkStubPlate() -> bool {
+  let r = plateRq();
+  let c = bothCtx();
+  let s = handle(c, half(), r);
+  (match prepare(c, half(), r, "stub") { Run(j) => platePromptFacts(j.prompt), Done(_) => false }) &&
+  (match okOf(s) { Some(o) => o.route == "gemini" && o.model == "gimage" && o.sha == pngSha() &&
+    contains(o.body, "\"kind\":\"plate\"") && contains(o.body, "\"mime\":\"image/png\""), None => false }) &&
+  (match blobOf(s.acts) { Some(b) => b.ext == "png" && b.mime == "image/png", None => false }) &&
+  errIs(handle(c, half(), {r | purpose: "line"}), "bad_request", "none") &&
+  errIs(handle(c, half(), {textRq("7") | purpose: "plate"}), "bad_request", "none")
+}
+
+export pure func stubChecks() -> bool = checkStubText() && checkStubRoutes() && checkStubImage() && checkStubVoice() && checkStubBudget() && checkStubActs() && checkCacheOps() && checkStubRefusals() && checkFailedCharges() && checkInterruptedCharges() && checkVoiceIndex() && checkStubPlate()
+
+test "plate job prompt is stage/regime/star bound" { checkStubPlate() }
 
 test "AI.4 stub text: words for numbers, first allowed emotion, trimmed, fixture cases" { checkStubText() }
 test "AI.4 stub answers every route and stamps meta.route" { checkStubRoutes() }

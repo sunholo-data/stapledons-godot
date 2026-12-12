@@ -401,6 +401,23 @@ func test_stub_session() -> bool:
 	return true
 
 
+func test_plate_queue() -> bool:
+	var b := fake("ok")
+	b.cache_dir = scratch.path_join("plate")
+	b.timeout_ms.merge(AiBridge.TIMEOUT_MS)
+	var accepted := b.request(req("1", "plate"))
+	accepted = b.request(req("2", "voice")) and accepted
+	accepted = b.request(req("3", "text")) and accepted
+	pump(b, 2500, func(): return b.outcomes.size() == 3)
+	var replies := b.outcomes.map(func(o): return [o["req"], o.get("status", "")])
+	assert_bool("plate queues at 2 with the image deadline",
+		accepted and replies == [["3", "ok"], ["2", "ok"], ["1", "ok"]]
+		and AiBridge.PRIORITY.get("plate") == 2 and AiBridge.TIMEOUT_MS.get("plate") == 120000
+		and not AiBridge.PRIORITY.has("feed") and not AiBridge.TIMEOUT_MS.has("feed"))
+	b.shutdown()
+	return true
+
+
 ## AI.9 hardening: the ceiling bounds the session, not one service process.
 ## Requests 1-12 of tests/ai/requests.ndjson through the stub at the 0.05
 ## ceiling, once in one process and once with the service shut down after every
@@ -674,7 +691,7 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.substr(7).split(",")
-	var tests := ["static", "live_plan", "live_env", "assemble", "stub_session", "session_ceiling", "absurd_spend"]
+	var tests := ["static", "live_plan", "live_env", "assemble", "stub_session", "plate_queue", "session_ceiling", "absurd_spend"]
 	if faults:
 		tests.append_array(["partial", "timeouts", "killed_charge", "crash_loop", "garbage", "handshake_faults", "shutdown_grace"])
 	for t in tests:
