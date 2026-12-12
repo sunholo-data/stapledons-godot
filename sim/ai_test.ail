@@ -560,6 +560,9 @@ pure func checkPlateBadKeys() -> bool {
     {good | entityId: "orb_proxima_0123abcD"},
     {good | entityId: "orb_proxima_0123abc"},
     {good | entityId: "orb_abcdefghijklmnopqrs_0123abcd"},
+    {good | entityId: "orb_proxima_0123abcg"},
+    {good | entityId: "orb__0123abcd"},
+    {good | entityId: "orb_proximax0123abcd"},
     {good | emotion: Some("neutral")}
   ];
   allTrue(map(\o. refusedPlate(o, "ai_bad_key"), invalid))

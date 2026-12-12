@@ -196,6 +196,11 @@ func test_plate_bridge_drop() -> bool:
 	assert_bool("bridge drop cancels plate exactly once",
 		b.requests == ["1", "2"] and plate_intents == [{"k": "ai_cancel", "req": "1", "reason": "provider_error"}]
 		and r.take_intents().is_empty())
+	r.on_events([{"k": "ai_request", "req": "3", "kind": "text", "purpose": "line",
+		"key": {"kind": "text", "entity_id": "medic", "emotion": "-", "age_stage": 0, "variant": "-"},
+		"context": {}}])
+	assert_bool("bridge drop cancels a text request exactly once",
+		b.requests == ["1", "2", "3"] and r.take_intents() == [{"k": "ai_cancel", "req": "3", "reason": "provider_error"}])
 	return true
 
 
