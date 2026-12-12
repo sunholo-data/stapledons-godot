@@ -284,11 +284,11 @@
         "AC2: plate priority is 2 and its deadline is 120000 ms; a rejected plate request produces one provider_error cancel.",
         "AC2b: Add only plate to the five hello records by hand; preserve existing model pins. data/ai/routing.json is outside the Wave-16 file grant."
       ],
-      "status": "pending",
-      "passes": null,
+      "status": "done",
+      "passes": true,
       "started": null,
       "completed": null,
-      "notes": null
+      "notes": "Iteration 166. Executor codex gpt-6.2-sol (215,996 tok, ~21 min, no git writes), commit 0e29c854; tests M2.1-M2.10 written first, each named mutation killed. Controller gates outside the sandbox on 0e29c854 (pinned rc.5, Godot 4.7.2): strict-ai rc 0 (aiWireVm 40 lines); ai-pkg-test 70/70; ai-settings 126/0; earth-feed-test 74/0; ai-bridge-mutants 64/0 not killed; ai-live-guard, ai-key-check, ai-loopback, replay-noai, uid-guard (566), script-gate-lint rc 0; ci-fast rc 0. D-187 reds: ai-stub and ai-adapter same check names as base; ai-godot 92/2 and ai-relay 61/4 with failing-name sets equal to base 91/2 and 59/4 (comm both ways empty). Judge Sonnet (Agent tool, own clone): 88 PASS, 0 blocking; survivors hex tail, n>=13, separator, relay guard narrowed to plate now each fail one named check (7f27cc08; ai-relay 62/4 same names, strict-ai rc 0). routing.json gains one plate entry (outside the Wave-16 file grant, for Mark)."
     },
     {
       "id": "M3",
