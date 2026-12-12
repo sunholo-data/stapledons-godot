@@ -1,0 +1,9 @@
+gate	sample	enabled	updates	observer_us	total_us	mean_observer_us
+trial	1	0	120	8	72530	0.067
+trial	2	1	120	816	56327	6.8
+trial	3	1	120	768	54897	6.4
+trial	4	0	120	4	54240	0.033
+control	1	0	120	9	74691	0.075
+control	2	1	120	844	57298	7.033
+control	3	1	120	879	57866	7.325
+control	4	0	120	7	60927	0.058

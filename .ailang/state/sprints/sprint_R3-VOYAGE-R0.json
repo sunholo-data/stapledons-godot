@@ -1,6 +1,6 @@
 {
   "sprint_id": "R3-VOYAGE-R0",
-  "status": "in_progress",
+  "status": "completed",
   "approved": true,
   "created": "2026-12-12",
   "branch": "backup/dispatch-review-20261212",
@@ -10,7 +10,13 @@
   "velocity": {
     "estimated_total_loc": 1260,
     "estimated_days": 1,
-    "estimated_executor_minutes": 330
+    "estimated_executor_minutes": 330,
+    "actual_total_loc": 3508,
+    "inherited_fixture_additions": 1140,
+    "additions_excluding_inherited_fixtures": 2368,
+    "loc_basis": "Additions from 3a4fbc06 through dcb4773d excluding documentation, changelog and sprint state. 698 in six runtime scripts, 1939 in tests, 871 in tools, pins and build support.",
+    "actual_elapsed_minutes": 267,
+    "elapsed_basis": "Approval to final local Finder gate. Includes concurrent work and measurement time. Excludes later independent review."
   },
   "features": [
     {
@@ -21,9 +27,9 @@
         "Run exact release and rc.5 on the same recorded inputs. Verify runtime pin, strict VM, parity, replay, crew and finder."
       ],
       "dependencies": [],
-      "passes": false,
-      "status": "in_progress",
-      "notes": "Exact runtime and package graph verified. Both VMs match 2,427 historic arm64 replies. Strict, parity, 12 replay and 6 crew cases passed. First Finder session missed 10 ms at 11.10 ms per click."
+      "passes": true,
+      "status": "complete",
+      "notes": "Exact runtime and package graph verified. Both VMs match 2,427 historic arm64 replies. Strict, parity, 12 replay and 6 crew cases passed. First Finder session missed 10 ms at 11.10 ms per click. Second timed session missed at 17.44 ms. With no other game tests running, the same full gate passed at 5.97 ms per click and 0.48 ms per encode. This fixed-time measurement does not cover live plotting."
     },
     {
       "id": "M2",
@@ -35,7 +41,7 @@
       "dependencies": [],
       "passes": true,
       "status": "complete",
-      "notes": "48 trace checks plus 6 FrameCheck checks. Offline 100-frame live smoke received 17 replies across 99 intervals. Reports distinguish loaded catalogue from an empty registry section, name slow intervals and show sample age. Initial idle trace updates cost 9–15 microseconds before disk and drawing. Checked the window, ship and sky sizes in a native run. Frame submission is a timing proxy."
+      "notes": "48 trace checks plus 6 FrameCheck checks. Offline 100-frame live smoke received 17 replies across 99 intervals. Reports distinguish loaded catalogue from an empty registry section, name slow intervals and show sample age. The paired idle samples cost 6.4–7.3 microseconds per enabled update before disk and drawing. Checked the window, ship and sky sizes in a native run. Frame submission is a timing proxy."
     },
     {
       "id": "M3",
@@ -60,9 +66,9 @@
         "M1",
         "M3"
       ],
-      "passes": false,
-      "status": "in_progress",
-      "notes": "Three native flights per schedule reached Alpha Centauri. Isolated plot, chart redraw and sidecar service costs alongside two release pairs. Discarded first comparison with mismatched views. All current matched runs use 335,189 stars at 1080p. Comparing the complete original reader, bounded reader and control, plus case-by-case native playback with matched sky, exposure and camera."
+      "passes": true,
+      "status": "complete",
+      "notes": "72 matched two-leg host replays, 24 matched native view runs, six traced flights and 12 round trips through the regular menu panels. All 360 transitions verified. The trial improves rendering and still misses real 4x. The temporary index control matched every reply. No laptop or AC12 score. All results, including warm-up and controls, are linked in the report."
     },
     {
       "id": "M5",
@@ -79,7 +85,7 @@
       ],
       "passes": true,
       "status": "complete",
-      "notes": "First candidate timed out at startup. Extended only the cold export hello budget. Private Mac build dd22e650 passed isolated launch in both modes, assets, audio, arrival at rest, signature and extraction. Tested both offline pages against real reports and six measured flights. Local only. No scored laptop or AC12 claim."
+      "notes": "First candidate timed out at startup. Extended only the cold export hello budget. Private Mac build dd22e650 passed isolated launch in both modes, assets, audio, arrival at rest, signature and extraction. Tested both offline pages against real reports and six measured flights. Local only. No scored laptop or AC12 claim. Four shortcuts, both clocks, broadcast delay, three burns and a day-by-day medic playback verified. The packaged app and existing build/macos are unchanged by staging cleanup. A fresh extraction of all three instruments reproduced five journeys."
     }
   ],
   "registry_reuse": [
@@ -113,5 +119,28 @@
       "action": "none",
       "reason": "Host-specific review artifact. No new simulation logic."
     }
-  ]
+  ],
+  "report": "design_docs/reports/voyage-rewrite-r0.md",
+  "retrospective": "docs/sprint-retros/R3-VOYAGE-R0-retro.md",
+  "completed_at": "2026-12-12T19:47:06Z",
+  "started_at": "2026-12-12T15:19:53Z",
+  "acceptance": {
+    "A0": "reproduced",
+    "A1": "parity and final isolated timing passed, two earlier misses",
+    "A2": "partial, orders and explicit drains still block",
+    "A3": "unmeasured on a laptop, Studio missed the target",
+    "A4": "unmeasured, no qualified AC12 run"
+  },
+  "verification": {
+    "local_ci_fast": "pass",
+    "build": "dd22e650",
+    "comparison_release": "v1.0.0-rc.5",
+    "runtime": "v1.0.0",
+    "known_red": [
+      "no-twitch-test on both builds",
+      "D-187 image model expectations on both builds"
+    ],
+    "merge": "hold",
+    "approval": "R0 comparison only"
+  }
 }

@@ -1,6 +1,6 @@
 # R3 · Voyage rewrite — What will still be there when we arrive?
 
-**Status** · Mark approved the local R0 comparison on 2026-12-12, with a six-hour review target. See the [sprint](voyage-rewrite-sprint.md). The following proposal describes the full design. R1–R4 await review.
+**Status** · Private R0 comparison ready for Mark's review on 2026-12-12. [Findings and recommendation](../../reports/voyage-rewrite-r0.md) · [Flight guide](../../reports/voyage-r0-review.html) · [Recorded crossings](../../reports/voyage-r0-results.html) · [Sprint](voyage-rewrite-sprint.md). The proposal below still describes the full design. R1–R4 await approval.
 
 **Release** · R3, new integration proposal with no separate roadmap row. First Contact slice of [Signals and Contact][r3], with [R1 M4][r1] and [Voyage Life][r2] gates.
 
@@ -29,7 +29,7 @@
 
 **Keep Godot 4 for now. Rewrite how the game runs a voyage and presents decisions.** Keep the sky, painted ship, cameras, audio, data, physics packages and proven replay cases. Give the new path one flight session, one rule set shared with playtests and a frame loop that can always respond.
 
-**Decision recorded** · Proceed with [R0 only](#sub-milestones-and-estimates), a local comparison using the existing game. Return with measurements before replacing code paths. The most important design change after that is to make today's flight alter tomorrow's choices. The [playable example](#5-what-the-captain-plays) shows how.
+**Decision recorded** · Mark approved [R0 only](#sub-milestones-and-estimates), a local comparison using the existing game. In the [twelve round trips](../../reports/voyage-rewrite-r0.md#the-ordinary-crew-screen-twelve-full-round-trips), the typical return cruise frame at 4× fell from 509 to 17 ms while the ship still moved at about 1×. Keep Godot and test a narrow AILANG performance change next, subject to approval. The [playable example](#5-what-the-captain-plays) is a later design for making today's flight alter tomorrow's choices.
 
 | Finding | Design consequence |
 |---|---|
