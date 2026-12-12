@@ -1,0 +1,116 @@
+{
+  "sprint_id": "R3-VOYAGE-R0",
+  "status": "in_progress",
+  "approved": true,
+  "created": "2026-12-12",
+  "branch": "backup/dispatch-review-20261212",
+  "base": "3a4fbc06",
+  "design_doc": "design_docs/planned/r3/voyage-rewrite.md",
+  "sprint_plan": "design_docs/planned/r3/voyage-rewrite-sprint.md",
+  "velocity": {
+    "estimated_total_loc": 1260,
+    "estimated_days": 1,
+    "estimated_executor_minutes": 330
+  },
+  "features": [
+    {
+      "id": "M1",
+      "description": "Release pairing",
+      "estimated_loc": 130,
+      "acceptance_criteria": [
+        "Run exact release and rc.5 on the same recorded inputs. Verify runtime pin, strict VM, parity, replay, crew and finder."
+      ],
+      "dependencies": [],
+      "passes": false,
+      "status": "in_progress",
+      "notes": "Exact runtime and package graph verified. Both VMs match 2,427 historic arm64 replies. Strict, parity, 12 replay and 6 crew cases passed. First Finder session missed 10 ms at 11.10 ms per click."
+    },
+    {
+      "id": "M2",
+      "description": "Live trace",
+      "estimated_loc": 350,
+      "acceptance_criteria": [
+        "Opt-in local frame and input trace with headless controls. No upload or provider dependency."
+      ],
+      "dependencies": [],
+      "passes": true,
+      "status": "complete",
+      "notes": "39 trace checks in each mode plus 6 FrameCheck checks. Offline 100-frame live smoke received 17 replies across 99 intervals. 9–15 microseconds per idle trace update before disk and drawing."
+    },
+    {
+      "id": "M3",
+      "description": "Late heartbeat trial",
+      "estimated_loc": 215,
+      "acceptance_criteria": [
+        "Preserve synchronous callers, record late opportunities and allow a local control. Exercise partial replies, timeouts and orders."
+      ],
+      "dependencies": [],
+      "passes": true,
+      "status": "complete",
+      "notes": "Pre-change contract failed on missing ReplyPass. Integrated the scheduling and fixture parts of #511 at 4d87f9c5. Twelve late-reply cases passed. Both guided schedules finished in the same world with identical input logs. Tested delayed heartbeats and ordered receipts at 1x and 4x."
+    },
+    {
+      "id": "M4",
+      "description": "Paired measurements",
+      "estimated_loc": 445,
+      "acceptance_criteria": [
+        "Replay identical gameplay requests and compare both runtimes and scheduling modes, decoded and raw controls. Record actual sample scope and limitations."
+      ],
+      "dependencies": [
+        "M1",
+        "M3"
+      ],
+      "passes": false,
+      "status": "in_progress",
+      "notes": "Exact input preserved after a control that re-encoded JSON reached just one arrival. The corrected protocol 2.21 path reaches both. Paired flight and view comparisons in progress."
+    },
+    {
+      "id": "M5",
+      "description": "Review artifact",
+      "estimated_loc": 120,
+      "acceptance_criteria": [
+        "Stage one offline-capable combined macOS application and verify launch, runtime and interaction paths. Report unmeasured native gates."
+      ],
+      "dependencies": [
+        "M1",
+        "M2",
+        "M3",
+        "M4"
+      ],
+      "passes": false,
+      "status": "in_progress"
+    }
+  ],
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": "sunholo/relativity",
+      "action": "depend",
+      "reason": "Preserve 0.14.1 and the full package graph."
+    },
+    {
+      "milestone": "M2",
+      "package": "none",
+      "action": "none",
+      "reason": "Host-specific live trace. No new simulation logic."
+    },
+    {
+      "milestone": "M3",
+      "package": "none",
+      "action": "none",
+      "reason": "Host-specific late heartbeat trial. No new simulation logic."
+    },
+    {
+      "milestone": "M4",
+      "package": "none",
+      "action": "none",
+      "reason": "Host-specific paired measurements. No new simulation logic."
+    },
+    {
+      "milestone": "M5",
+      "package": "none",
+      "action": "none",
+      "reason": "Host-specific review artifact. No new simulation logic."
+    }
+  ]
+}
