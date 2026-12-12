@@ -495,6 +495,7 @@ text, swaps portraits from core, and skips missing audio, flagging
   Godot has no keychain API; **open question 3** asks whether that is
   acceptable for R1. The key is never logged, never written to the session log
   and never put in argv (above). A test greps for it.
+  *Key precedence superseded for the interactive app by R3-WAVE16 W16-1.*
 - **Ceiling.** The service keeps a session spend ledger and refuses with
   `budget` once `--ceiling-usd` would be exceeded (default in **open question
   4**). The HUD's AI indicator shows the running cost from the `meta.usd`
@@ -728,6 +729,7 @@ AI.9 as built (2026-10-03, AILANG v0.52.0, stub only, no key):
   `AiBridge.live_allowed`, which lets `AI_LIVE=1` reach the service. The
   ceiling is clamped to 0.05–20 (Q2). `user://ai_settings.cfg` holds the
   tick, the ceiling and text-only, never a key.
+  *Key precedence superseded for the interactive app by R3-WAVE16 W16-1.*
 - **ADC (G4, resolved by v0.52.0).** Every live launch passes `--ai-no-adc`,
   and a Gemini route is bound with `--ai --ai-key-file <gemini key file>`, so
   gcloud ADC in HOME cannot win over the key. The *ADC hazard* above no longer

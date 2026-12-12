@@ -21,6 +21,14 @@ const Session := preload("res://tools/record_ai_session.gd")
 const LOG := "res://tests/replays/ai_stub_session.ndjson"
 const KEY_G := "kh-fixture-gemini-5d2c9e"
 const KEY_O := "kh-fixture-openrouter-a8f1b7"
+const KINDS := ["text", "voice", "portrait", "avatar", "feed", "plate"]
+
+class RejectingBridge extends AiBridge:
+	var requests: Array = []
+
+	func request(r: Dictionary) -> bool:
+		requests.append(r["req"])
+		return false
 
 var failures := 0
 var passes := 0
@@ -167,6 +175,32 @@ func test_cancels() -> bool:
 	assert_bool("no key for the route: ai_cancel no_key for text and portrait", fb.get("1", {}).get("reason") == "no_key" and fb.get("2", {}).get("reason") == "no_key")
 	n["sim"].stop()
 	assert_bool("no launch in any of the three", t["bridge"].launch_count + o["bridge"].launch_count + n["bridge"].launch_count == 0)
+	return true
+
+
+func test_plate_bridge_drop() -> bool:
+	var b := RejectingBridge.new()
+	bridges.append(b)
+	var cache := AiCache.new()
+	cache.library_dir = fresh("bridge_drop")
+	cache.core_dir = cache.library_dir.path_join("no_core")
+	var r := AiRelay.new(b, cache)
+	r.enabled = true
+	r.on_events([{"k": "ai_request", "req": "1", "kind": "plate", "purpose": "plate",
+		"key": {"kind": "plate", "entity_id": "orb_proxima_0123abcd", "emotion": "-", "age_stage": 0, "variant": "2"},
+		"context": {"stage": "lincos_decoded", "variant": "2"}}])
+	var plate_intents := r.take_intents()
+	r.on_events([{"k": "ai_request", "req": "2", "kind": "feed", "purpose": "feed",
+		"key": {"kind": "feed", "entity_id": "town_market", "emotion": "-", "age_stage": 0, "variant": "500"},
+		"context": {"week": "500"}}])
+	assert_bool("bridge drop cancels plate exactly once",
+		b.requests == ["1", "2"] and plate_intents == [{"k": "ai_cancel", "req": "1", "reason": "provider_error"}]
+		and r.take_intents().is_empty())
+	r.on_events([{"k": "ai_request", "req": "3", "kind": "text", "purpose": "line",
+		"key": {"kind": "text", "entity_id": "medic", "emotion": "-", "age_stage": 0, "variant": "-"},
+		"context": {}}])
+	assert_bool("bridge drop cancels a text request exactly once",
+		b.requests == ["1", "2", "3"] and r.take_intents() == [{"k": "ai_cancel", "req": "3", "reason": "provider_error"}])
 	return true
 
 
@@ -429,6 +463,40 @@ func files_under(dir: String) -> Array:
 
 # ---------------------------------------------------------------- --routes
 
+func plate_hello_matches(name: String, keys: Array, only_text: bool, reason: String) -> bool:
+	var b := AiBridge.new()
+	bridges.append(b)
+	b.cache_dir = fresh("plate_route_" + name)
+	b.stub_keys = keys
+	b.text_only = only_text
+	var cache := AiCache.new()
+	cache.library_dir = b.cache_dir
+	cache.core_dir = b.cache_dir.path_join("no_core")
+	var relay := AiRelay.new(b, cache)
+	relay.keys = keys
+	relay.text_only = only_text
+	# Any request starts the real stub and captures its hello.
+	var fixture := FileAccess.get_file_as_string("res://tests/ai/requests.ndjson").get_slice("\n", 1)
+	var request: Dictionary = JSON.parse_string(fixture)
+	b.request(request)
+	var complete := Session.idle(b, 10000)
+	var routes: Dictionary = b.hello_reply.get("routes", {})
+	b.shutdown()
+	var expected: Dictionary = routes.get("feed", {}) if reason == "" else {"route": "none", "reason": reason}
+	var route := "gemini" if reason == "" else "none"
+	var provider := "gemini" if reason == "" else ""
+	return complete and expected.get("route") == route and routes.get("plate") == expected and relay.route_for("plate") == provider
+
+
+func test_plate_route_matrix() -> bool:
+	var both := plate_hello_matches("both", ["gemini", "openrouter"], false, "")
+	var gemini := plate_hello_matches("gemini", ["gemini"], false, "")
+	var no_key := plate_hello_matches("none", [], false, "no_key")
+	var text_only := plate_hello_matches("text_only", ["gemini", "openrouter"], true, "text_only")
+	assert_bool("plate route matrix", both and gemini and no_key and text_only)
+	return true
+
+
 func test_routes() -> bool:
 	print("routes: the relay's route == the service's for the keys present; the log is route-blind")
 	if e2e.is_empty():
@@ -439,8 +507,8 @@ func test_routes() -> bool:
 	for run in [[e2e, "openrouter"], [g, "gemini"]]:
 		var r: Dictionary = run[0]
 		var routes: Dictionary = r["bridge"].hello_reply.get("routes", {})
-		var same := routes.size() == 5
-		for kind in ["text", "voice", "portrait", "avatar", "feed"]: # feed: R3-EARTH-LINK EL3b.6, the comms feed's live frames
+		var same := routes.size() == KINDS.size()
+		for kind in KINDS:
 			var want: String = routes.get(kind, {}).get("route", "?")
 			same = same and r["relay"].route_for(kind) == ("" if want == "none" else want)
 		var text_routes := []
@@ -451,7 +519,7 @@ func test_routes() -> bool:
 			same and not text_routes.is_empty() and text_routes.all(func(x): return x == run[1]))
 	assert_bool("the session log is byte-identical whichever route answered (%d bytes)" % g["log"].size(), g["log"] == e2e["log"])
 	var n := rig_without_service("routes_none", "stub", [])
-	assert_bool("no keys: no route for any kind", ["text", "voice", "portrait", "avatar"].all(func(k): return n["relay"].route_for(k) == ""))
+	assert_bool("no keys: no route for any kind", KINDS.all(func(k): return n["relay"].route_for(k) == ""))
 	n["sim"].stop()
 	return true
 
@@ -511,12 +579,18 @@ func _initialize() -> void:
 		quit(2)
 		return
 	var flags := OS.get_cmdline_user_args()
-	var tests := ["cache", "disabled_old_sim", "cancels", "e2e"]
+	var tests := ["cache", "disabled_old_sim", "cancels", "plate_bridge_drop", "e2e"]
 	for f in ["news", "key-hygiene", "routes", "replay-noai", "faults"]:
 		if "--" + f in flags:
 			tests.append(f.replace("-", "_"))
 	if "--replay-noai" in flags and flags.size() == 1:
 		tests = ["replay_noai"]
+	if "--routes" in flags:
+		tests.append("plate_route_matrix")
+	for flag in flags:
+		if flag.begins_with("--only="):
+			var only := flag.substr(7).split(",")
+			tests = tests.filter(func(t): return t in only)
 	for t in tests:
 		if call("test_" + t) != true: # a script error aborts a test silently
 			assert_bool("test_%s ran to its end" % t, false)

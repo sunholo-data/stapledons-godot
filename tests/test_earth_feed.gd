@@ -17,6 +17,16 @@ var failures := 0
 var passes := 0
 
 
+class LookupCache extends AiCache:
+	var key_seen: Dictionary
+	var age_seen := -1
+
+	func lookup(key: Dictionary, years: int) -> Dictionary:
+		key_seen = key.duplicate()
+		age_seen = years
+		return super.lookup(key, years)
+
+
 func check(label: String, ok: bool) -> void:
 	if ok:
 		passes += 1
@@ -45,6 +55,11 @@ func view(over: Dictionary) -> Dictionary:
 func _run() -> void:
 	# A fixture library, so the test does not depend on which pictures are shipped yet.
 	EarthFeed._library = {"town-market": ["res://data/feed/pictures/town-market_v0.webp", "res://data/feed/pictures/town-market_v1.webp"]}
+	test_fixture_week_cache_key()
+	if "--only=fixture_week_cache_key" in OS.get_cmdline_user_args():
+		print("earth-feed: %d passed, %d failures" % [passes, failures])
+		quit(1 if failures else 0)
+		return
 	check("a library week picks among the event's variants by the sim's pick", EarthFeed.source_of(feed(15, "library", "town-market", "market day", 3)) == "library:res://data/feed/pictures/town-market_v1.webp")
 	check("a painted-live week shows the library until it is painted (EL3b.6)", EarthFeed.source_of(feed(15, "live", "town-market", "market day", 4)) == "library:res://data/feed/pictures/town-market_v0.webp")
 	check("the sky kind is the sky over home, the same for a week", EarthFeed.source_of(feed(22, "sky", "town-market", "market day")) == "sky:22")
@@ -272,6 +287,37 @@ func test_strip(st: CommsStation) -> void:
 	check("only the newest %d plans" % EarthStrip.SHOWN, s.elements.filter(func(el: Dictionary) -> bool: return el.kind == "reply").size() == EarthStrip.SHOWN)
 	st.refresh(view({"messages": []}))
 	check("no plans sent yet: no strip", not s.visible)
+
+
+func test_fixture_week_cache_key() -> void:
+	const NAME := "fixture week cache key is byte-identical"
+	var dir := ProjectSettings.globalize_path("res://.godot/tmp/earth_feed_plate")
+	var png := "res://ai/fixtures/stub_portrait_neutral.png"
+	var sha := FileAccess.get_sha256(png)
+	var shard := dir.path_join("blobs/" + sha.substr(0, 2))
+	DirAccess.make_dir_recursive_absolute(shard)
+	var copied := DirAccess.copy_absolute(png, shard.path_join(sha + ".png"))
+	var idx := FileAccess.open(dir.path_join("index.ndjson"), FileAccess.WRITE)
+	if idx == null or copied != OK:
+		push_error("Cannot seed the fixture week cache")
+		check(NAME, false)
+		return
+	# Reuse the week's entity to exercise the kind boundary even when IDs overlap.
+	idx.store_line(JSON.stringify({"key": {"kind": "plate", "entity_id": "town_market", "emotion": "-", "age_stage": 0, "variant": "500"},
+		"sha256": sha, "ext": "png", "mime": "image/png"}))
+	idx.close()
+	var cache := LookupCache.new()
+	cache.core_dir = dir.path_join("no_core")
+	cache.library_dir = dir
+	var g := EarthFeed.new()
+	g.relay = AiRelay.new(null, cache)
+	var source := g.live_source(feed(500, "live", "town-market", "market day", 1))
+	var expected := {"kind": "feed", "entity_id": "town_market", "emotion": "-", "variant": "500"}
+	check(NAME, cache.key_seen == expected and cache.age_seen == 0
+		and AiCache.stem(cache.key_seen) == "feed/town_market/-/500" and source == ""
+		and cache.entries_for("plate", "town_market").size() == 1
+		and g.pictures_of("town-market") == EarthFeed._library["town-market"])
+	g.free()
 
 
 func test_live(root: Control) -> void:

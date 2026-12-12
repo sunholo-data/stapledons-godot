@@ -165,7 +165,9 @@ func _on_request(r: Dictionary) -> void:
 		_cancel(r["req"], "no_key")
 		return
 	forwarded += 1
-	bridge.request(req)
+	# Feed requests retain their existing drop behavior while feed admission is disabled.
+	if not bridge.request(req) and kind != "feed":
+		_cancel(r["req"], "provider_error")
 
 
 func _record_hit(r: Dictionary, e: Dictionary) -> void:
