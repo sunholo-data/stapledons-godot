@@ -57,9 +57,9 @@ dispatch-sweep-test:
 
 .PHONY: dispatch-review-data dispatch-review dispatch-review-test
 dispatch-review-data:
-	@mkdir -p $(SCRATCH)
-	@$(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry dispatchReview --args-json 0 sim/protocol_civic_test.ail > $(SCRATCH)/dispatch-review.json
-	@jq -e '(.branches | length == 2) and ([.branches[].next.branches[].receipt.events.last_order.choice_id] | length == 4)' $(SCRATCH)/dispatch-review.json > /dev/null
+	@mkdir -p $(RUNTIME)
+	@$(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry dispatchReview --args-json 0 sim/protocol_civic_test.ail > $(RUNTIME)/dispatch-review.json
+	@jq -e '(.branches | length == 2) and ([.branches[].next.branches[].receipt.events.last_order.choice_id] | length == 4)' $(RUNTIME)/dispatch-review.json > /dev/null
 
 dispatch-review: dispatch-review-data import ## Play the two-watch Spire incident locally without a save or API key
 	@$(SCRIPT_GATE) dispatch-preview $(SCRATCH)/dispatch-preview.log 3600 '^dispatch-preview: 2 orders ready$$' -- $(GODOT) $(AUDIO_OFF) --path . --resolution 1280x720 -- --dispatch-review
@@ -70,8 +70,7 @@ test: dispatch-review-test
 
 .PHONY: dispatch-review-bundle
 dispatch-review-bundle: runtime
-	@$(RUNTIME)/bin/ailang run --quiet --bytecode --strict-bytecode --package-dir sim --entry dispatchReview --args-json 0 sim/protocol_civic_test.ail > $(RUNTIME)/dispatch-review.json
-	@jq -e '.branches | length == 2' $(RUNTIME)/dispatch-review.json > /dev/null
+	@$(MAKE) --no-print-directory dispatch-review-data AILANG=$(RUNTIME)/bin/ailang
 export-macos: dispatch-review-bundle
 
 .PHONY: dispatch-export-smoke

@@ -31,7 +31,7 @@ func _ready() -> void:
 
 func run() -> void:
 	var root := get_tree().root
-	var path := "res://runtime/dispatch-review.json" if OS.has_feature("template") else "res://.godot/tmp/dispatch-review.json"
+	var path := "res://runtime/dispatch-review.json"
 	if not FileAccess.file_exists(path):
 		push_error("Missing dispatch fixture. Run make dispatch-review-data before launching from source.")
 		get_tree().quit(1)
