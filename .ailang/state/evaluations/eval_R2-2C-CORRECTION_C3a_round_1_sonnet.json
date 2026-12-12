@@ -1,0 +1,43 @@
+{
+ "sprint_id": "R2-2C-CORRECTION",
+ "scope": "C3a (1ef2922d, tests only; parent 2e8f914c)",
+ "round": 1,
+ "evaluator": "sonnet",
+ "score": 90,
+ "pass": true,
+ "categories": {"tests_pass": 20, "lint_clean": 10, "acceptance_criteria": 26, "code_quality": 12, "documentation": 11, "design_fidelity": 11},
+ "blocking_findings": [],
+ "non_blocking_findings": [
+  {"file": "sim/stay_test.ail (checkHiddenBelow21)", "issue": "The `contains(hidden.reply, \"correction_days\") == false` assertion is vacuous. The tick has no committed event, so correctionDays is already None. Mutation G (filter drops the correction event but the correctionDays=None map is removed) stays green.", "suggestion": "Tick a commit at minor 20 on a world with legCorrection > 0 and assert no correction_days on the committed event."},
+  {"file": "sim/stay_test.ail (checkRetryWorldCore)", "issue": "The control proves the intents change the crew (sameCrew false) but not the rng: start-work does not advance rng.crew (measured with a temporary test). Mutation I (retry leaks only rng) is equivalent for these intents and stays green. Likewise `length(rejected.events) == 0` cannot see an events leak (mutation N, events: cl.events, green) because cl.events is empty here.", "suggestion": "Use an intent that draws on the crew stream or opens an ask, so rng.crew and cl.events differ in the control."},
+  {"file": "sim/core.ail:806 (scheduledCorrection)", "issue": "The >= restTolerance boundary is unpinned (mutation J, `>=` to `>`, green). Only phi=0.25 vs 0 is tested. Effectively equivalent at 1e-9, so low value.", "suggestion": "Optional boundary case at exactly restTolerance."},
+  {"file": "design_docs/planned/r2/r2-2c-course-correction-sprint.md", "issue": "C3b (bridge resubmission at dtau=0, make sim-bridge, course_correction replay) remains outstanding. A live bridge that gets status=retry has no resubmit until it lands."}
+ ],
+ "mutations": [
+  {"id": "C", "change": "retry returns world: cl.world instead of w (sim/core.ail:836)", "red": ["correctionRetryWorldCore"], "killed": true, "restore_cmp": 0},
+  {"id": "E", "change": "rest-tolerance guard removed from scheduledCorrection", "red": ["correctionNotWhileMoving"], "killed": true, "restore_cmp": 0},
+  {"id": "F", "change": "protocol.ail:1384 sub-21 filter+map replaced by `events`", "red": ["correctionHiddenBelow21"], "killed": true, "restore_cmp": 0},
+  {"id": "H", "change": "own: filter dropped but correctionDays map kept (event leaks)", "red": ["correctionHiddenBelow21"], "killed": true, "restore_cmp": 0},
+  {"id": "K", "change": "own: retry leaks only crew ({w | crew: cl.world.crew})", "red": ["correctionRetryWorldCore"], "killed": true, "restore_cmp": 0},
+  {"id": "G", "change": "own: event filter kept, correctionDays=None map removed", "red": [], "survived": true, "restore_cmp": 0},
+  {"id": "I", "change": "own: retry leaks only rng ({w | rng: cl.world.rng})", "red": [], "survived": true, "restore_cmp": 0, "note": "equivalent for the chosen intents (rng.crew does not move)"},
+  {"id": "J", "change": "own: guard >= to > in scheduledCorrection", "red": [], "survived": true, "restore_cmp": 0},
+  {"id": "N", "change": "own: retry returns events: cl.events", "red": [], "survived": true, "restore_cmp": 0}
+ ],
+ "mutation_method": "Each mutation was applied with perl to sim/core.ail or sim/protocol.ail. Then `cd sim && ailang test --bytecode stay_test.ail` (29 tests, about 50 s). Then `git checkout --` and `git show HEAD:<file> | cmp - <file>`, rc 0 every time. Baseline: 29 passed. The mutations ran on the bytecode VM, not the interpreter.",
+ "controls": "checkRetryWorldCore: non-vacuous for crew (idle vs started sameCrew == false; mutation K red); vacuous for rng and events. checkNotWhileMoving: the at-rest arm asserts paid(owing, atRest, 1), i.e. correctionOwed falls by 1, the turn advances 1 and a correction event appears; mutation E turns the moving arm red, so both arms discriminate. checkHiddenBelow21: the minor-21 control asserts the paymentText and that the minor-20 session shows no correction event (mutations F and H red); its correction_days assertion is vacuous (G).",
+ "gates": [
+  {"cmd": "ailang check --package sim", "rc": 0, "summary": "234 files checked, all passed"},
+  {"cmd": "make stay-test", "rc": 0, "summary": "stay-test: stay-ok (strict VM = interpreter); 29 tests passed (3m14s under load)"},
+  {"cmd": "make uid-guard", "rc": 0, "summary": "uid-guard: ok (549 .uid files)"},
+  {"cmd": "git diff --exit-code 2e8f914c 1ef2922d -- sim/core.ail sim/protocol.ail", "rc": 0, "summary": "no diff"}
+ ],
+ "importers": "No *.ail file imports stay_test; it is referenced only by mk/ai.mk (stay-test and stayVm entry) and by docs and state files. The change adds tests and three stayVm tuple entries only.",
+ "review_notes": "The change touches only sim/stay_test.ail (+47/-1). It kills the three named mutations C, E and F. Timing is noisy (load 5-10).",
+ "c3b_disposition": {
+  "verdict": "Agree with holding C3b, but the stated reason has partly changed.",
+  "collision_real": true,
+  "evidence": "On 1ef2922d, protocol.ail defines workMinor() = reachMinor()+1 (=21) and bridge SESSION_MINOR := 21. On origin/feat/wave10-complete-pr (f8156363, PR #536, open, not in origin/main) protocol.ail defines civicMinor() = reachMinor()+1 and CIVIC_MINOR := 21, with `hello` negotiating civicMinor, and has 0 occurrences of workMinor. PR #532 and PR #536 both claim minor 21 with different meanings, and both edit sim/protocol.ail and bridge/sim_bridge.gd (#536: +151/-29 on those two files). Whichever merges second needs a renumber to 2.22 and a re-pin of hello-pin, replays and the bridge, so C3b, which edits the bridge and records a replay, would pile onto that conflict.",
+  "unverified_claim": "The six uncommitted worktrees under ~/.gemini/.../53db7295-... no longer exist: that directory is empty (mtime 15:15 today). The main checkout is now on feat/wave10-complete-pr with a clean status, and PR #536 is open. So I verified the collision from the committed branch, not from the worktree diff. I did not read the swarm-w10-proto-221-sidecar worktree diff."
+ }
+}

@@ -27,12 +27,13 @@ import ./destination_stars (destinationBodies, destinationCatalogueId, destinati
 import ./trappist1 (trappistBodies, hostE1Lux, hostId as trappistHostId)
 import ./core (Ship, AtRest, Idle, position, phaseName, World, newWorld, tick, withLog, shipYearsLeft, scenarioError, Ledger, isLism, mediumHere, currentMedium, Plan, PlanIsm, HoldInfo,
   Target, PlanReq, StarInfo, Intent, IPlan, IPlanBody, ICommit, ICancel, IThrust, IHeading, IRecord, IDraw, IEcho, IAiOpen, IAiCancel, IWarp, Refusal, Event, Crossing, Residuals, Params, defaultParams,
-  Drawn, PlanView, Drive, JourneyView, Energy, Ism, journeyView, cruisePhiMin, cruisePhiMax, cruisePhiDefault,
+  Drawn, PlanView, Drive, JourneyView, Planned, Committed, Arrived, Idle, courseCorrectionDays, Energy, Ism, journeyView, cruisePhiMin, cruisePhiMax, cruisePhiDefault,
   CqView, cqView, ismNow, dragEnergyJ, isWarpLevel, withArchive, navOf, departureOf, journeyHeadingOf,
-  IGrApproach, IGrHover, IGrOrbit, IGrRing, ICrew, IEarthWeeks, WeeksReq, withHole, archiveEvent, withCrewNamed, earthOf)
+  IGrApproach, IGrHover, IGrOrbit, IGrRing, ICrew, IStay, StayEvent, CorrectionEvent, IEarthWeeks, WeeksReq, withHole, archiveEvent, withCrewForGame, earthOf)
 import ./protocol_earth (encodeEarth, encodeEarthLog, encodeEarthLogTail, encodeEarthWeeks, openKey)
 import ./protocol_crew (decodeCrewEnvelope, hasEnvelope, crewIntentNames, crewViewAt, crewHoldJson, crewFacesOf)
 import ./protocol_interlude (cruiseStop, encodeCruiseSectionAt)
+import ./crew_work_effects (encodeWorkEffects, workEffectsFromCrew)
 import ./gr (GrView, grView, sgrAWith, sgrAMassMsun)
 import ./consequence (News, Entry, ArchiveRow, IsmNow, tierName, isHint)
 import ./rng (Rng, streamName, streamOf, rngId)
@@ -75,17 +76,18 @@ export type LedgerView = { mEffKg: float, availableKg: float, radiatedJ: float, 
 -- rng: the stream counters (design §M2.1 change-sets, M2.4).
 -- ai: open AI requests (2.1, AI.2); the last section, sent only when it
 -- changed, and always in full states (2.1, AI.3: the last section).
-export type StateMsg = { tick: int, status: string, clock: Option[Clock], ship: Option[ShipView], journey: Option[JourneyView], ledger: Option[LedgerView], rng: Option[Rng], params: Option[Params], ai: Option[AiView], events: [Event], refused: [Refusal], full: bool }
+export type StateMsg = { tick: int, status: string, code: Option[string], clock: Option[Clock], ship: Option[ShipView], journey: Option[JourneyView], ledger: Option[LedgerView], rng: Option[Rng], params: Option[Params], ai: Option[AiView], events: [Event], refused: [Refusal], full: bool }
 export type HelloMsg = { major: int, minor: int, sim: string, relativity: string, rng: string }
 
 -- relativity: below minor 4 the hello keeps the string every recorded stream and golden
 -- carries ("0.4.0", stale since the 0.5 pins); minors 4 and 5 keep "0.9.0", the release
 -- they shipped with (relativityPinNav, frozen like "0.4.0"); minor 6 (GR, M3.4b) keeps
 -- "0.10.0" (relativityPinGr); minor 7 keeps "0.11.0" (relativityPinStops); minors 8-19
--- keep "0.12.0" (relativityPinIsm). Minor 20 reports the current pin, which
--- `make hello-pin` checks against sim/ailang.toml.
+-- keep "0.12.0" (relativityPinIsm). Minor 20 keeps "0.14.1" (relativityPinReach).
+-- Minors 21 and 22 report the current pin, which `make hello-pin` checks against sim/ailang.toml.
 export pure func helloMsg() -> HelloMsg = { major: 2, minor: 1, sim: "stapledons/sim 0.1.0", relativity: "0.4.0", rng: rngId() }
 export pure func relativityPin() -> string = "0.14.1"
+pure func relativityPinReach() -> string = "0.14.1"
 pure func relativityPinIsm() -> string = "0.12.0"
 export pure func relativityPinStops() -> string = "0.11.0"
 export pure func relativityPinGr() -> string = "0.10.0"
@@ -93,8 +95,9 @@ export pure func relativityPinNav() -> string = "0.9.0"
 -- Protocol 2.2 (M4.1): a client that asks for minor >= 2 is answered minor 2 and gets the
 -- `consequence` section and `ship.ism`; every other client sees the 2.1 stream byte for byte.
 export pure func helloFor(want: int) -> HelloMsg =
-  if want >= civicMinor() then {helloMsg() | minor: civicMinor(), relativity: relativityPin()}
-  else if want >= reachMinor() then {helloMsg() | minor: reachMinor(), relativity: relativityPin()}
+  if want >= workMinor() then {helloMsg() | minor: workMinor(), relativity: relativityPin()}
+  else if want >= civicMinor() then {helloMsg() | minor: civicMinor(), relativity: relativityPin()}
+  else if want >= reachMinor() then {helloMsg() | minor: reachMinor(), relativity: relativityPinReach()}
   else if want >= evidenceMinor() then {helloMsg() | minor: evidenceMinor(), relativity: relativityPinIsm()}
   else if want >= earthLogMinor() then {helloMsg() | minor: earthLogMinor(), relativity: relativityPinIsm()}
   else if want >= worldsMinor() then {helloMsg() | minor: worldsMinor(), relativity: relativityPinIsm()}
@@ -234,6 +237,10 @@ export pure func reachMinor() -> int = evidenceMinor() + 1
 -- VoyageEventState), additive `civic_*` intents, delta-memoized via `lastCivicJson`.
 -- Sessions at <= 2.20 remain 100% byte-identical.
 export pure func civicMinor() -> int = reachMinor() + 1
+-- Protocol 2.22 (R2-2b, R2-2c): live crew work at rest (`stay_a_while`, the `work` readouts, GR crew
+-- heat) and the course correction (quote at commit, bounded drain, `correction_headroom` retry). It sat
+-- at 2.21 until attended Wave-10 took 2.21 for civic; a 2.22 session gets civic AND work.
+export pure func workMinor() -> int = civicMinor() + 1
 pure func reachMetaObj(s: Session) -> string {
   let loaded = match s.reachReg { Some(_) => true, None => false };
   let cnt = match s.reachReg { Some(r) => r.count, None => 0 };
@@ -324,7 +331,7 @@ pure func withEarthLog(s: Session, before: World, after: World, x: Extras) -> Ex
   if s.minor < earthLogMinor() || after.gr.active then x
   else if openKey(before.elog) == openKey(after.elog) then x
   else {x | tail: x.tail ++ [f("earth_log_tail", encodeEarthLogTail(after.elog, after.params.epoch, after.seed))]}
-pure func sessionMinor(want: int) -> int = if want >= civicMinor() then civicMinor() else if want >= reachMinor() then reachMinor() else if want >= evidenceMinor() then evidenceMinor() else if want >= earthLogMinor() then earthLogMinor() else if want >= worldsMinor() then worldsMinor() else if want >= earthMinor() then earthMinor() else if want >= archiveMinor() then archiveMinor() else if want >= similarMinor() then similarMinor() else if want >= surfaceMinor() then surfaceMinor() else if want >= homeTiersMinor() then homeTiersMinor() else if want >= consoleMinor() then consoleMinor() else if want >= interludeMinor() then interludeMinor() else if want >= crewMinor() then crewMinor() else if want >= ismMinor() then ismMinor() else if want >= stopsMinor() then stopsMinor() else if want >= grMinor() then grMinor() else if want >= departureMinor() then departureMinor() else if want >= navMinor() then navMinor() else if want >= systemMinor() then systemMinor() else if want >= 2 then 2 else want
+pure func sessionMinor(want: int) -> int = if want >= workMinor() then workMinor() else if want >= civicMinor() then civicMinor() else if want >= reachMinor() then reachMinor() else if want >= evidenceMinor() then evidenceMinor() else if want >= earthLogMinor() then earthLogMinor() else if want >= worldsMinor() then worldsMinor() else if want >= earthMinor() then earthMinor() else if want >= archiveMinor() then archiveMinor() else if want >= similarMinor() then similarMinor() else if want >= surfaceMinor() then surfaceMinor() else if want >= homeTiersMinor() then homeTiersMinor() else if want >= consoleMinor() then consoleMinor() else if want >= interludeMinor() then interludeMinor() else if want >= crewMinor() then crewMinor() else if want >= ismMinor() then ismMinor() else if want >= stopsMinor() then stopsMinor() else if want >= grMinor() then grMinor() else if want >= departureMinor() then departureMinor() else if want >= navMinor() then navMinor() else if want >= systemMinor() then systemMinor() else if want >= 2 then 2 else want
 
 -- ------------------------------------------------------------ writing
 pure func trimZeros(s: string) -> string = if endsWith(s, "0") then trimZeros(substring(s, 0, length(s) - 1)) else s
@@ -393,6 +400,7 @@ pure func encodeIntent(i: Intent) -> string =
     IGrOrbit => obj([f("k", q("gr_orbit"))]),
     IGrRing => obj([f("k", q("gr_ring"))]),
     ICrew(c) => obj([f("k", q(c.kind)), f("line", q(c.line))] ++ (if c.asMode == "" then [] else [f("as", q(c.asMode))]) ++ (if c.startMode == "" then [] else [f("start", q(c.startMode))])),
+    IStay(r) => obj([f("k", q("stay_a_while")), f("mode", q(r.mode))] ++ opt("days", intToStr, r.days)),
     IEarthWeeks(r) => obj([f("k", q("earth_weeks")), f("from", intToStr(r.from)), f("to", intToStr(r.to))])
   }
 -- 2.4 body plan: approach {mode: "stop", standoff_km?} or {mode: "flyby", b_km, clock_deg, run_out_km?}.
@@ -429,8 +437,8 @@ pure func encodeClock(c: Clock) -> string = obj([f("tau", num(c.tau)), f("t", nu
 pure func encodeShip(s: ShipView) -> string = obj(shipFields(s))
 pure func shipFields(s: ShipView) -> [string] =
   [f("phase", q(s.phase)), f("beta", num(s.beta)), f("one_minus_beta", num(s.oneMinusBeta)), f("gamma", num(s.gamma)), f("heading", vec(s.heading)), f("pos", vec(s.pos)), f("x", num(s.x)), f("flown", num(s.flown))]
-pure func encodePlanView(v: PlanView) -> string = obj(planViewFields(v))
-pure func planViewFields(v: PlanView) -> [string] =
+pure func encodePlanView(v: PlanView) -> string = obj(planViewFields(v, []))
+pure func planViewFields(v: PlanView, extra: [string]) -> [string] =
   [f("target", targetObj(v.target)), f("distance", num(v.distance)), f("profile", q(v.profile)), f("fell_back", bool(v.fellBack)),
     f("cruise_phi", num(v.cruisePhi)), f("cruise_beta", num(v.cruiseBeta)), f("cruise_one_minus_beta", num(v.cruiseOneMinusBeta)), f("cruise_gamma", num(v.cruiseGamma)),
     f("boost_minutes", num(v.boostMinutes)), f("ship_years", num(v.shipYears)), f("earth_years", num(v.earthYears)),
@@ -438,6 +446,7 @@ pure func planViewFields(v: PlanView) -> [string] =
     f("energy", obj([f("boost_j", num(v.energy.boostJ)), f("brake_j", num(v.energy.brakeJ)), f("drag_j", num(v.energy.dragJ)), f("total_j", num(v.energy.totalJ)), f("total_kg", num(v.energy.totalKg))])),
     f("ism", obj([f("drag_n", num(v.ism.dragN)), f("hold_w", num(v.ism.holdW)), f("load_w_m2", num(v.ism.loadWM2)), f("glow_w_m2", num(v.ism.glowWM2))])),
     f("cmb_forward_k", num(v.cmbForwardK))] ++ opt("drive", \d. obj([f("boost_g", num(d.boostG)), f("approach_minutes", num(d.approachMinutes)), f("approach_phi", num(d.approachPhi)), f("approach_one_minus_beta", num(d.approachOneMinusBeta))]), v.drive)
+    ++ extra ++ opt("correction_days", intToStr, v.correctionDays)
 -- 2.4: a body plan's panel is the M2 panel plus target_kind, intercept{t, pos} (when and
 -- where the body is at arrival or at the pass; galaxy years, ly), and pass{t, b_km, beta,
 -- d_at_pass} for a flyby or hold{body, offset_km} for a stop. A star plan's bytes are M2's.
@@ -446,20 +455,26 @@ pure func navFields(n: NavPlan) -> [string] =
   (match n.pass { Some(p) => [f("pass", obj([f("t", num(p.t)), f("b_km", num(p.bKm)), f("beta", num(p.beta)), f("d_at_pass", num(p.dAtPass))]))],
                   None => [f("hold", obj([f("body", q(n.bodyId)), f("offset_km", num(n.standoffKm))]))] })
 pure func encodeJourneyNav(j: JourneyView, nav: Option[NavPlan]) -> string =
-  match nav { None => encodeJourney(j), Some(n) => obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields(v) ++ navFields(n)), j.plan)) }
+  match nav { None => encodeJourney(j), Some(n) => obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields(v, navFields(n))), j.plan)) }
 pure func encodeJourneyDeparture(w: World) -> string = encodeJourneyDepartureM(departureMinor(), w)
 pure func encodeJourneyDepartureM(minor: int, w: World) -> string {
   let j = journeyView(w);
   let extra = (match navOf(w) { Some(n) => navFields(n), None => [] }) ++ opt("departure", vec, departureOf(w)) ++ opt("heading", vec, journeyHeadingOf(w))
     ++ (if minor >= ismMinor() then planIsmFields(w) else []);
-  obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields(v) ++ extra), j.plan))
+  obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields(v, extra)), j.plan))
 }
 pure func encodeJourneyDepartureS(s: Session, w: World) -> string {
   let j = journeyView(w);
   let extra = (match navOf(w) { Some(n) => navFields(n), None => [] }) ++ opt("departure", vec, departureOf(w)) ++ opt("heading", vec, journeyHeadingOf(w))
     ++ (if s.minor >= ismMinor() then planIsmFields(w) else [])
     ++ (if s.minor >= reachMinor() then planReachFields(s, w) else []);
-  obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields(v) ++ extra), j.plan))
+  let correction = if s.minor < workMinor() || !w.workFx then None else match w.journey {
+    Planned(p) => courseCorrectionDays(w.workFx, w.crew, p.trip.tauTotal),
+    Committed(c) => c.correctionDays,
+    Arrived(c) => c.correctionDays,
+    Idle => None
+  };
+  obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", \v. obj(planViewFields({v | correctionDays: correction}, extra)), j.plan))
 }
 pure func withDepartureCached(s: Session, before: World, after: World, x: Extras) -> (Session, Extras) =
   if s.minor < departureMinor() then (s, x)
@@ -475,13 +490,21 @@ pure func withDepartureCached(s: Session, before: World, after: World, x: Extras
 -- Events: {k} plus the echo's plan fields, a phase crossing {from, to, tau}
 -- the arrival residuals {residual_x, residual_t, residual_phi} or a draw
 -- {stream, n, value} (value: the top 53 bits, an exact JSON integer).
+pure func stayFields(s: StayEvent) -> [string] =
+  [f("mode", q(s.mode)), f("requested_days", intToStr(s.requestedDays)), f("days", intToStr(s.days)),
+   f("ship_days", intToStr(s.shipDays)), f("earth_days", intToStr(s.earthDays)),
+   f("halted_by_hold", bool(s.haltedByHold)), f("hold", q(s.hold)), f("completed", strArr(s.completed))]
+pure func correctionFields(c: CorrectionEvent) -> [string] =
+  [f("days", intToStr(c.days)), f("owed", intToStr(c.owed)), f("halted_by_hold", bool(c.haltedByHold))]
 pure func encodeEvent(e: Event) -> string =
   obj([f("k", q(e.kind))] ++ (match e.echo { Some(p) => planFields(p), None => [] }) ++
     opt("from", \c. q(c.from), e.phase) ++ opt("to", \c. q(c.to), e.phase) ++ opt("tau", \c. num(c.tau), e.phase) ++
     opt("residual_x", \r. num(r.x), e.arrived) ++ opt("residual_t", \r. num(r.t), e.arrived) ++ opt("residual_phi", \r. num(r.phi), e.arrived) ++
     opt("stream", \d. q(d.stream), e.drew) ++ opt("n", \d. intToStr(d.n), e.drew) ++ opt("value", \d. intToStr(d.value), e.drew) ++
     (match e.ai { Some(x) => aiFields(x), None => [] }) ++ opt("event", q, e.archive) ++ opt("hold", crewHoldJson, e.crewHold) ++
-    (match e.hold { Some(h) => [f("hold_max_phi", num(h.phi)), f("hold_beta", num(betaOf(h.phi))), f("hold_one_minus_beta", num(oneMinusBeta(h.phi))), f("medium", q(h.medium)), f("n_h_cm3", num(h.nH))], None => [] }))
+    (match e.hold { Some(h) => [f("hold_max_phi", num(h.phi)), f("hold_beta", num(betaOf(h.phi))), f("hold_one_minus_beta", num(oneMinusBeta(h.phi))), f("medium", q(h.medium)), f("n_h_cm3", num(h.nH))], None => [] }) ++
+    (match e.stay { Some(s) => stayFields(s), None => [] }) ++ opt("correction_days", intToStr, e.correctionDays)
+    ++ (match e.correction { Some(c) => correctionFields(c), None => [] }))
 pure func encodeJourney(j: JourneyView) -> string = obj([f("state", q(j.state)), f("plan_id", intToStr(j.planId))] ++ opt("plan", encodePlanView, j.plan))
 pure func encodeRng(r: Rng) -> string =
   obj([f("journey", intToStr(r.journey)), f("crew", intToStr(r.crew)), f("events", intToStr(r.events)), f("galaxy", intToStr(r.galaxy)), f("ai", intToStr(r.ai)), f("news", intToStr(r.news))])
@@ -493,7 +516,7 @@ export type Extras = { ship: Option[string], tail: [string], journey: Option[str
 pure func noExtras() -> Extras = { ship: None, tail: [], journey: None }
 export pure func encodeState(m: StateMsg) -> string = encodeStateX(m, noExtras())
 export pure func encodeStateX(m: StateMsg, x: Extras) -> string =
-  envelope("state", [f("tick", intToStr(m.tick)), f("status", q(m.status)),
+  envelope("state", [f("tick", intToStr(m.tick)), f("status", q(m.status))] ++ opt("code", q, m.code) ++ [
     f("changes", obj(opt("clock", encodeClock, m.clock) ++ (match x.ship { Some(sh) => [f("ship", sh)], None => opt("ship", encodeShip, m.ship) }) ++ (match x.journey { Some(js) => [f("journey", js)], None => opt("journey", encodeJourney, m.journey) }) ++ opt("ledger", encodeLedger, m.ledger) ++ opt("rng", encodeRng, m.rng) ++ opt("params", paramsEcho, m.params) ++ opt("ai", encodeAiView, m.ai) ++ x.tail)),
     f("events", arr(each(encodeEvent, m.events))),
     f("refused", arr(each(\r. obj([f("i", intToStr(r.i)), f("reason", q(r.reason))]), m.refused))),
@@ -772,6 +795,9 @@ pure func intentOf(k: string, j: Json) -> Result[Intent, string] =
     else if k == "gr_approach" then bind(req(numF(j, "to_r"), "bad_gr"), \r. bind(req(numF(j, "beta_local"), "bad_gr"), \b. Ok(IGrApproach({toR: r, betaLocal: b}))))
     else if member(k, crewIntentNames()) then bind(str(j, "line"), \l. bind(optStr(j, "as", "bad_intent"), \a. bind(optStr(j, "start", "bad_intent"), \st.
       bind(decodeCrewEnvelope(k, l, envField(a), envField(st)), \c. Ok(ICrew(c))))))
+    else if k == "stay_a_while" then bind(str(j, "mode"), \m.
+      if !member(m, ["one_day", "one_week", "until_done"]) then Err("bad_intent")
+      else bind(optIf(j, "days", \x. req(natF(x, "days"), "bad_intent")), \d. Ok(IStay({mode: m, days: d}))))
     else if k == "gr_hover" then Ok(IGrHover)
     else if k == "gr_orbit" then Ok(IGrOrbit)
     else if k == "gr_ring" then Ok(IGrRing)
@@ -887,8 +913,9 @@ pure func decodePlanView(j: Json) -> Result[PlanView, string] =
   bind(n(j, "boost_minutes"), \bm. bind(n(j, "ship_years"), \sy. bind(n(j, "earth_years"), \ey.
   bind(n(j, "arrive_year"), \ay. bind(n(j, "age_on_arrival"), \aa. bind(n(j, "years_left"), \yl.
   bind(sub(j, "energy", decodeEnergy), \en. bind(sub(j, "ism", decodeIsm), \ism. bind(n(j, "cmb_forward_k"), \tk. bind(optF(j, "drive", decodeDrive), \dv.
+  bind(optIf(j, "correction_days", \x. nat(x, "correction_days")), \cd.
   Ok({target: tg, distance: dist, profile: prof, fellBack: fb, cruisePhi: phi, cruiseBeta: cb, cruiseOneMinusBeta: comb, cruiseGamma: cg,
-      boostMinutes: bm, shipYears: sy, earthYears: ey, arriveYear: ay, ageOnArrival: aa, yearsLeft: yl, energy: en, ism: ism, cmbForwardK: tk, drive: dv})))))))))))))))))))
+      boostMinutes: bm, shipYears: sy, earthYears: ey, arriveYear: ay, ageOnArrival: aa, yearsLeft: yl, energy: en, ism: ism, cmbForwardK: tk, drive: dv, correctionDays: cd}))))))))))))))))))))
 pure func decodeDrive(j: Json) -> Result[Drive, string] =
   bind(n(j, "boost_g"), \g. bind(n(j, "approach_minutes"), \am. bind(n(j, "approach_phi"), \ap. bind(n(j, "approach_one_minus_beta"), \aomb.
   Ok({boostG: g, approachMinutes: am, approachPhi: ap, approachOneMinusBeta: aomb})))))
@@ -917,11 +944,24 @@ pure func decodeResiduals(e: Json) -> Result[Residuals, string] =
   bind(n(e, "residual_x"), \x. bind(n(e, "residual_t"), \t. bind(n(e, "residual_phi"), \ph. Ok({x: x, t: t, phi: ph}))))
 pure func optIf(e: Json, k: string, g: Json -> Result[a, string]) -> Result[Option[a], string] =
   if has(e, k) then bind(g(e), \x. Ok(Some(x))) else Ok(None)
+pure func decodeStayEvent(e: Json) -> Result[StayEvent, string] =
+  bind(sOf(e, "mode"), \mode. bind(nat(e, "requested_days"), \requested. bind(nat(e, "days"), \days.
+  bind(nat(e, "ship_days"), \ship. bind(nat(e, "earth_days"), \earth.
+  bind(req(getBool(e, "halted_by_hold"), bad()), \halted. bind(sOf(e, "hold"), \hold.
+  bind(strsAt(e, "completed", bad()), \done.
+    Ok({mode: mode, requestedDays: requested, days: days, shipDays: ship, earthDays: earth, haltedByHold: halted, hold: hold, completed: done})))))))))
+pure func decodeCorrection(e: Json) -> Result[CorrectionEvent, string] =
+  bind(nat(e, "days"), \days. bind(nat(e, "owed"), \owed. bind(req(getBool(e, "halted_by_hold"), bad()), \halted.
+    Ok({days: days, owed: owed, haltedByHold: halted}))))
 pure func decodeEvent(e: Json) -> Result[Event, string] =
   bind(req(getString(e, "k"), bad()), \k. bind(optIf(e, "target", \x. planOf(x, bad())), \echo.
   bind(optIf(e, "from", decodeCrossing), \ph. bind(optIf(e, "residual_x", decodeResiduals), \ar. bind(optIf(e, "stream", decodeDrawn), \dr.
   bind(aiEventOf(k, e), \ae. bind(optIf(e, "event", \x. sOf(x, "event")), \arc.
-  Ok({kind: k, echo: echo, phase: ph, arrived: ar, drew: dr, ai: ae, archive: arc, hold: None, crewHold: None}))))))))
+  bind(if k == "stay" then bind(decodeStayEvent(e), \st. Ok(Some(st))) else Ok(None), \st.
+  bind(optIf(e, "correction_days", \x. nat(x, "correction_days")), \cd.
+  bind(if k == "correction" then bind(decodeCorrection(e), \c. Ok(Some(c))) else Ok(None), \corr.
+  Ok({kind: k, echo: echo, phase: ph, arrived: ar, drew: dr, ai: ae, archive: arc, hold: None, crewHold: None,
+    stay: st, correctionDays: cd, correction: corr})))))))))))
 pure func sOf(j: Json, k: string) -> Result[string, string] = req(getString(j, k), bad())
 pure func nat(j: Json, k: string) -> Result[int, string] = req(natF(j, k), bad())
 pure func decodeKey(j: Json) -> Result[CacheKey, string] =
@@ -978,12 +1018,12 @@ export pure func decodeGr(text: string) -> Result[GrView, string] = match decode
 
 export pure func decodeState(line: string) -> Result[StateMsg, string] =
   bind(envelopeOf(line, "state"), \j. bind(check(getString(j, "type") == Some("state"), j, bad()), \_j.
-  bind(req(natF(j, "tick"), bad()), \tick. bind(req(getString(j, "status"), bad()), \st. bind(req(get(j, "changes"), bad()), \ch.
+  bind(req(natF(j, "tick"), bad()), \tick. bind(req(getString(j, "status"), bad()), \st. bind(optIf(j, "code", \x. sOf(x, "code")), \code. bind(req(get(j, "changes"), bad()), \ch.
   bind(optF(ch, "clock", decodeClock), \c. bind(optF(ch, "ship", decodeShip), \s. bind(optF(ch, "journey", decodeJourney), \jy. bind(optF(ch, "ledger", decodeLedger), \lg. bind(optF(ch, "rng", decodeRng), \rg. bind(optF(ch, "params", decodeFullParams), \p. bind(optF(ch, "ai", decodeAiView), \av.
   bind(bind(req(getArray(j, "events"), bad()), \es. all(decodeEvent, es)), \evs.
   bind(bind(req(getArray(j, "refused"), bad()), \rs. all(\r. bind(req(natF(r, "i"), bad()), \i. bind(req(getString(r, "reason"), bad()), \why. Ok({i: i, reason: why}))), rs)), \refs.
   bind(req(getBool(j, "full"), bad()), \full.
-  Ok({tick: tick, status: st, clock: c, ship: s, journey: jy, ledger: lg, rng: rg, params: p, ai: av, events: evs, refused: refs, full: full}))))))))))))))))
+  Ok({tick: tick, status: st, code: code, clock: c, ship: s, journey: jy, ledger: lg, rng: rg, params: p, ai: av, events: evs, refused: refs, full: full})))))))))))))))))
 export pure func decodeHello(line: string) -> Result[HelloMsg, string] =
   bind(envelopeOf(line, "hello"), \j. bind(check(getString(j, "type") == Some("hello"), j, bad()), \_j. bind(req(get(j, "proto"), bad()), \pr.
   bind(req(natF(pr, "major"), bad()), \ma. bind(req(natF(pr, "minor"), bad()), \mi.
@@ -1065,8 +1105,11 @@ pure func shipOf(s: Ship) -> ShipView {
 }
 pure func ledgerOf(l: Ledger) -> LedgerView = { mEffKg: l.mEffKg, availableKg: l.availableKg, radiatedJ: l.boostJ + l.dragJ, boostJ: l.boostJ, dragJ: l.dragJ }
 pure func tickOf(s: Session) -> int = match s.game { Some(w) => w.tick, None => 0 }
-pure func malformed(s: Session, c: string) -> Served =
-  { session: s, reply: encodeState({tick: tickOf(s), status: c, clock: None, ship: None, journey: None, ledger: None, rng: None, params: None, ai: None, events: [], refused: [], full: false}) }
+pure func emptyReply(s: Session, status: string, code: Option[string]) -> Served =
+  { session: s, reply: encodeState({tick: tickOf(s), status: status, code: code, clock: None, ship: None, journey: None, ledger: None, rng: None, params: None, ai: None, events: [], refused: [], full: false}) }
+pure func malformed(s: Session, c: string) -> Served = emptyReply(s, c, None)
+pure func retryTick(s: Session, code: string) -> Served =
+  if s.minor >= workMinor() then emptyReply(s, "retry", Some(code)) else malformed(s, "bad_step")
 pure func changed(enc: a -> string, before: a, after: a) -> Option[a] = if enc(before) == enc(after) then None else Some(after)
 
 pure func shipSection(w: World) -> string = shipWithIsm(shipOf(w.ship), ismNow(w), dragEnergyJ(w))
@@ -1117,6 +1160,8 @@ pure func hasWeeksIntent(xs: [Intent]) -> bool = match xs { [] => false, x :: r 
 pure func isGrIntent(x: Intent) -> bool = match x { IGrApproach(_) => true, IGrHover => true, IGrOrbit => true, IGrRing => true, _ => false }
 pure func hasGrIntent(xs: [Intent]) -> bool = match xs { [] => false, x :: r => isGrIntent(x) || hasGrIntent(r) }
 pure func hasCrewIntent(xs: [Intent]) -> bool = match xs { [] => false, x :: r => (match x { ICrew(_) => true, _ => false }) || hasCrewIntent(r) }
+pure func hasStayIntent(xs: [Json]) -> bool =
+  match xs { [] => false, x :: r => getString(x, "k") == Some("stay_a_while") || hasStayIntent(r) }
 pure func hasCrewEnvelope(xs: [Intent]) -> bool = match xs { [] => false, x :: r => (match x { ICrew(c) => hasEnvelope(c), _ => false }) || hasCrewEnvelope(r) }
 pure func member(x: string, xs: [string]) -> bool = match xs { [] => false, y :: r => x == y || member(x, r) }
 -- 2.9 crew section: in full states, and on a tick whenever it changed (crew aboard only).
@@ -1129,6 +1174,15 @@ pure func withCrewSection(s: Session, before: World, after: World, x: Extras) ->
     None => x,
     Some(c) => { let a = crewView(s, c); if (match before.crew { Some(b) => crewView(s, b) == a, None => false }) then x else {x | tail: x.tail ++ [f("crew", a)]} }
   }
+-- 2.21: the full work readout at new game, then only when it changes.
+pure func workSection(c: CrewState) -> string = f("work", encodeWorkEffects(workEffectsFromCrew(c)))
+pure func workFull(s: Session, w: World) -> [string] =
+  if s.minor < workMinor() || !w.workFx then []
+  else match w.crew { Some(c) => [workSection(c)], None => [] }
+pure func withWorkSection(s: Session, before: World, after: World, x: Extras) -> Extras {
+  let work = workFull(s, after);
+  if work == [] || work == workFull(s, before) then x else {x | tail: x.tail ++ work}
+}
 -- 2.10 cruise section: on every tick that ends on a committed journey (it moves with the clock),
 -- with the digest (I2); on the arrival tick the digest alone (frozen from then to the next commit).
 pure func withCruise(s: Session, before: World, after: World, x: Extras) -> Extras =
@@ -1270,7 +1324,7 @@ pure func tickExtrasCached(s:Session,w:World,next:World) -> (Session, Extras) {
    let xs=withSystem(s1,w,next,xd);
    let xg=withGr(s1,w,next,xs);
    let xc=withCrewSection(s1,w,next,xg);
-   let xr=withCruise(s1,w,next,xc);
+   let xr=withCruise(s1,w,next,withWorkSection(s1,w,next,xc));
    let xa=withArchiveHealth(s1,w,next,xr);
    match withEarthCached(s1,w,next,xa) {
     (s2, xe) => withWorldsCached(s2,w,next,xe)
@@ -1373,11 +1427,12 @@ pure func withCivicStep(s: Session, w: World, next: World, dtau: float, civicInt
       }
   }
 pure func finishTick(s: Session, w: World, next: World, dtau: float, intents: [Intent], civicIntents: [(int, CivicIntent)], events: [Event], refused: [Refusal]) -> Served {
-  let baseState = { tick: next.tick, status: "ok", clock: changed(encodeClock, clockOf(w.params, w.ship), clockOf(next.params, next.ship)),
+  let baseState = { tick: next.tick, status: "ok", code: None, clock: changed(encodeClock, clockOf(w.params, w.ship), clockOf(next.params, next.ship)),
     ship: if s.minor >= 2 then None else changed(encodeShip, shipOf(w.ship), shipOf(next.ship)),
     journey: if s.minor >= departureMinor() then None else changed(encodeJourney, journeyView(w), journeyView(next)),
     ledger: changed(encodeLedger, ledgerOf(w.ledger), ledgerOf(next.ledger)), rng: changed(encodeRng, w.rng, next.rng), params: None,
-    ai: changed(encodeAiView, aiView(w.ai), aiView(next.ai)), events: events, refused: refused, full: false };
+    ai: changed(encodeAiView, aiView(w.ai), aiView(next.ai)), events: if s.minor >= workMinor() then events else map(\e. {e | correctionDays: None}, filter(\e. e.kind != "correction", events)),
+    refused: refused, full: false };
   if s.minor >= 2 then {
     match tickExtrasCached(s, w, next) {
       (s1, xw) => {
@@ -1430,7 +1485,7 @@ pure func finishEscapeHandoffTick(s: Session, before: World, next: World, dtau: 
         (Some(out.session), out.refused, [f("civic", out.session.lastCivicJson)])
       }
     };
-  let state = { tick: next.tick, status: "ok", clock: Some(clockOf(next.params, next.ship)), ship: None, journey: None,
+  let state = { tick: next.tick, status: "ok", code: None, clock: Some(clockOf(next.params, next.ship)), ship: None, journey: None,
     ledger: Some(ledgerOf(next.ledger)), rng: changed(encodeRng, before.rng, next.rng), params: Some(next.params),
     ai: changed(encodeAiView, aiView(before.ai), aiView(next.ai)), events: events,
     refused: if countOf(civicRef) == 0 then refused else mergeRefusals(refused, civicRef), full: false };
@@ -1513,12 +1568,17 @@ pure func tryServeReachInput(s: Session, w: World, line: string) -> Option[Serve
                   if countOf(res.finishEscape) > 0 then Some(serveFinishEscape(s, w, dtau, res, intents))
                   else {
                     let t = tick(w, { dtau: dtau, intents: intents });
-                    let wNext = if s.isErgosphereEscape then applyEscapeGrandTourSpline(t.world) else t.world;
-                    let remapped = map(\rf. { i: origIndexAt(res.kept, rf.i), reason: rf.reason }, t.refused);
-                    Some(finishTick(s, w, wNext, dtau, intents, res.civicKept, t.events, mergeRefusals(res.refused, remapped)))
+                    Some(match t.retry {
+                      Some(code) => retryTick(s, code),
+                      None => {
+                        let wNext = if s.isErgosphereEscape then applyEscapeGrandTourSpline(t.world) else t.world;
+                        let remapped = map(\rf. { i: origIndexAt(res.kept, rf.i), reason: rf.reason }, t.refused);
+                        finishTick(s, w, wNext, dtau, intents, res.civicKept, t.events, mergeRefusals(res.refused, remapped))
+                      }
+                    })
                   }
                 }
-              }
+            }
           }
       }
   }
@@ -1566,10 +1626,10 @@ pure func serveNewGame(s: Session, line: string, g: {seed: int, scenario: string
           -- below minor 2 the consequence tracking is off: the stream is exactly M2's
           let wa = if s.minor >= 2 then withArchive(w1, rows) else {w1 | cq: {w1.cq | on: false}};
           -- 2.9: the synced crew aboard (the pack is proven valid by make crew-sync-check and the crew tests)
-          let wc = match g.crew { None => wa, Some(cap) => match withCrewNamed(wa, cap, s.minor >= consoleMinor()) { Ok(x) => x, Err(_) => wa } };
+          let wc = match g.crew { None => wa, Some(cap) => match withCrewForGame(wa, cap, s.minor >= consoleMinor(), s.minor >= workMinor()) { Ok(x) => x, Err(_) => wa } };
           -- 2.18: the light already aboard at the start is logged (week 0 at departure)
           let w = withLog(wc);
-          let st = {tick: 0, status: "ok", clock: Some(clockOf(w.params, w.ship)), ship: Some(shipOf(w.ship)),
+          let st = {tick: 0, status: "ok", code: None, clock: Some(clockOf(w.params, w.ship)), ship: Some(shipOf(w.ship)),
             journey: Some(journeyView(w)), ledger: Some(ledgerOf(w.ledger)), rng: Some(w.rng), params: Some(w.params), ai: Some(aiView(w.ai)),
             events: if w.gr.active then [archiveEvent("bh_enter")] else [], refused: [], full: true};
           if s.minor >= 2 then {
@@ -1597,7 +1657,7 @@ pure func serveNewGame(s: Session, line: string, g: {seed: int, scenario: string
               ((fcOpt, lastEv, evTail), (wLocOpt, lastWDelta)) => {
                 let sNext = { s | game: Some(w), finderCache: fcOpt, lastEvidenceJson: lastEv, lastWorldsDeltaJson: lastWDelta,
                   lastJourneyJson: lastJourney, lastEarthJson: lastEarth, worldsLocalCache: wLocOpt, civic: civicOpt, isErgosphereEscape: g.scenario == "ergosphere_escape" };
-                { session: sNext, reply: encodeStateX({st | ship: None}, { ship: Some(shipSectionM(s.minor, w)), tail: [f("consequence", encodeCq(cqView(w), 0))] ++ systemFull(s, w) ++ crewFull(s, w) ++ cruiseFull(s, w) ++ similarFull(s) ++ archiveFull(s, w) ++ earthTail ++ worldsFull(s, w) ++ earthLogFull(s, w) ++ courseFull(s, w) ++ evTail ++ reachFull(s, w) ++ scenarioTourTail(s.minor, g.scenario, w.params) ++ grFull(s, w) ++ civicTail, journey: None }) }
+                { session: sNext, reply: encodeStateX({st | ship: None}, { ship: Some(shipSectionM(s.minor, w)), tail: [f("consequence", encodeCq(cqView(w), 0))] ++ systemFull(s, w) ++ crewFull(s, w) ++ workFull(s, w) ++ cruiseFull(s, w) ++ similarFull(s) ++ archiveFull(s, w) ++ earthTail ++ worldsFull(s, w) ++ earthLogFull(s, w) ++ courseFull(s, w) ++ evTail ++ reachFull(s, w) ++ scenarioTourTail(s.minor, g.scenario, w.params) ++ grFull(s, w) ++ civicTail, journey: None }) }
               }
             }
           } else { session: {s | game: Some(w), finderCache: None, lastEvidenceJson: None, lastWorldsDeltaJson: None, lastJourneyJson: None, lastEarthJson: None, worldsLocalCache: None, civic: None, isErgosphereEscape: g.scenario == "ergosphere_escape"}, reply: encodeState(st) }
@@ -1608,11 +1668,8 @@ pure func serveNewGame(s: Session, line: string, g: {seed: int, scenario: string
     }
   }
 
-export pure func serve(s: Session, line: string) -> Served =
-  match (if s.hello then match s.game { Some(w) => tryServeReachInput(s, w, line), None => None } else None) {
-    Some(served) => served,
-    None =>
-  match decodeInput(line) {
+pure func serveMessage(s: Session, line: string, decoded: Result[Input, string]) -> Served =
+  match decoded {
     Err(c) => malformed(s, c),
     Ok(m) => match m {
       GHello(h) => serveHello(s, h.major, h.minor),
@@ -1626,10 +1683,35 @@ export pure func serve(s: Session, line: string) -> Served =
           else if s.minor < consoleMinor() && hasCrewEnvelope(i.intents) then malformed(s, "bad_intent")
           else if s.minor < earthLogMinor() && hasWeeksIntent(i.intents) then malformed(s, "bad_intent") else {
           let t = tick(w, {dtau: i.dtau, intents: i.intents});
-          let wNext = if s.isErgosphereEscape then applyEscapeGrandTourSpline(t.world) else t.world;
-          finishTick(s, w, wNext, i.dtau, i.intents, [], t.events, t.refused)
+          match t.retry {
+            Some(code) => retryTick(s, code),
+            None => {
+              let wNext = if s.isErgosphereEscape then applyEscapeGrandTourSpline(t.world) else t.world;
+              finishTick(s, w, wNext, i.dtau, i.intents, [], t.events, t.refused)
+            }
+          }
         }
       }
     }
   }
+
+-- Seal the whole old-minor line before either input path can validate its other intents.
+pure func serveEnvelope(s: Session, line: string, j: Json, kind: string) -> Served =
+  if kind != "input" || !s.hello then serveMessage(s, line, inputOf(kind, j))
+  else {
+    let stay = s.minor < workMinor() && (match getArray(j, "intents") { Some(xs) => hasStayIntent(xs), None => false });
+    if stay then malformed(s, "bad_intent")
+    else match (match s.game { Some(w) => tryServeReachInput(s, w, line), None => None }) {
+      Some(served) => served,
+      None => serveMessage(s, line, inputOf(kind, j))
+    }
+  }
+
+export pure func serve(s: Session, line: string) -> Served =
+  match envelopeOf(line, "") {
+    Err(c) => malformed(s, c),
+    Ok(j) => match getString(j, "type") {
+      Some(kind) => serveEnvelope(s, line, j, kind),
+      None => malformed(s, "bad_cmd")
+    }
   }

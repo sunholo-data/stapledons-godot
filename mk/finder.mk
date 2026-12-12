@@ -11,7 +11,7 @@ finder-ui-test: import ## R3-REASONS RT5b/RT5c (AC10, AC11): FinderOverlay pure 
 	@$(SCRIPT_GATE) finder-ui-test $(SCRATCH)/finder-ui-test.log 120 '^finder-ui: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT) --headless --path . --script tests/test_finder_ui.gd
 ui: finder-ui-test
 
-slice-a-test: import ## Slice A (RT6 + RE1c + RE1d4): live protocol 2.20 plan-by-id & 100 pc hosts, 326 ly 300k-star GalaxyMap LOD & <= 2 ms picking, HindsightCard AC12 byte-identity & D-21 bindings
+slice-a-test: import ## Slice A (RT6 + RE1c + RE1d4): live session plan-by-id & 100 pc hosts, 326 ly 300k-star GalaxyMap LOD & <= 2 ms picking, HindsightCard AC12 byte-identity & D-21 bindings
 	@mkdir -p $(SCRATCH)
 	@$(SCRIPT_GATE) slice-a-test $(SCRATCH)/slice-a-test.log 240 '^slice-a-test: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_hindsight_and_326ly_map.gd
 ui: slice-a-test

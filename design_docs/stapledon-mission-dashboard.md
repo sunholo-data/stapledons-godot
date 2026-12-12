@@ -1,23 +1,27 @@
 # Mission dashboard — Stapledon
-Updated 2026-12-09, iteration 157. **Main's nightly on `789603dd` went red on 11 targets, 5 of them new. The loop fixed the two that broke in the AILANG rc.5 migration (`hello-pin`, `ai-adapter`) in PR #531, judge Sonnet 88 PASS. It filed the other three new ones, which sit in your files or need a publish.** The fix also stops `make publish-dev`'s strict export check from failing on the old relativity 0.12.0 cache witness.
+Updated 2026-12-12, iteration 167. **Wave 16 continues on draft PR #543. W16-1 M3 is built: the AI service can now read a JPEG painting. A `plate` reply is decoded as JPEG or PNG from its own bytes (Gemini's "thought" previews skipped), stored as a matching `.jpg`/`.png` cache entry, and a live plate request goes over Gemini Net. Portraits and avatars are unchanged, byte for byte (`de4079e1` + `99492c31`, judge MiniMax M3 91 PASS).** Nothing visible changes yet: M4 wires the orbital and close-up panels to request, load and retry the paintings.
 
 Your calls, first:
-- **D-183**: sunholo/audio 0.6.0 no longer type-checks on rc.5, so `sound-synth-check` is red (row 7bq). The fix, audio 0.6.2, is already merged in ailang-packages but was never published. A: the loop publishes it and pins `tools/audio`. Default B: your R2-SOUND session does it.
-- **D-184**: two attended changes broke nightly tests. Since #528, M no longer opens the chart in `ship-console-test` (row 7br): was that intended? Since Wave-4, the commit dialog's reason card is used after it is freed (row 7bs). Recommendation C: the loop fixes 7bs only. Default B: your sessions fix both.
-- **D-180** (re-opened in iteration 156): confirm A in one line if it is your ruling. Nothing waits on it.
-- **D-181** (finder numerals, row 7bn) and **D-182** (helm commit with the 100 pc registry, row 7bo): unchanged. On 7bo, the nightly actually read `comms-station` 42/0, `slice-a` 17/0 and `ui` 205/0, so its predicted red did not show (one night's log).
+- **`data/ai/routing.json`** (from M2) has one `plate` entry, reusing the image model `gemini-nano-banana-3`. The file is outside the Wave-16 file grant, so it is flagged for your veto.
+- **PR #543** (draft): reviewed on the combined `--dev` build at W16-5; no separate install.
+- **PR #532**: one dev-build look covers Stay a while, the work readouts, GR heat and the port correction.
+- **D-187, D-186, D-185, D-183, D-184, D-181, D-182, D-180**: unchanged. M3 changed no model id.
+- **Row 7bx** (Earth-feed live painting): yours to schedule, unchanged.
 
-**What changed since iteration 156:**
-- #530 (R2-2 gate wiring) merged. The 2026-12-08 nightly ran on `789603dd`: 11 red. In brief: 2 fixed by #531, 3 new rows (7bq–7bs), 6 already row 7bn.
-- PR #531: protocol 2.20 now reports relativity 0.14.1 (2.8–2.19 keep 0.12.0, so no golden changes); the AI refusal test grants the caps the game's launch grants. `ci-fast`, `make sim` and 10k replays are green.
+**What changed since iteration 166:**
+- `ai/reply.ail`: `jpegSize` (SOF0–SOF2), `parsePlateImage` (skips thought parts, sniffs JPEG/PNG magic); `parseGeminiImage` stays PNG-only.
+- `ai/provider.ail` `okImage`: `.jpg`/`image/jpeg` or `.png`/`image/png` from the decoded bytes.
+- `ai/service.ail` `liveImageAt`: one live image dispatcher (plate → Gemini Net) shared by the service and `make ai-loopback`.
+- The loopback lane now runs a plate job end to end (16:9 2K OPAQUE, one charged usage line); `ai-loopback-mutants` 8 killed.
+- Gates: `ai-pkg-test` 73/73, `strict-ai` rc 0, `ci-fast` rc 0; `ai-adapter`/`ai-stub` keep only their base (D-187) failures, outputs byte-identical to base.
 
-R1: clauses 1–3 MET; clause 4 UNMET (AC12: O3 waits on your dev-build OK, then a quiet-rig re-measure); clause 5 ongoing.
-Next: R2-2b (W2/W4 into the live sim), design doc first, unless D-183 or D-184 gets an A or C.
-Current: main is `789603dd`, plus PR #531. #511 is at `4d87f9c5`, unchanged.
-Nightly: #392 open; last red on 11 targets on `789603dd`; after #531, expect 9.
+R1: clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on your dev-build OK); clause 5 ongoing.
+Next: W16-1 M4 on #543 (orbital and close-up paint lifecycle), then W16-2 to W16-5. C3c on #532 waits behind Wave 16.
+Current: main `4a2a3afe`; PR #543 draft at `39f921a6` (fast tier success on `de4079e1`); PR #532 draft + record; #511 at `4d87f9c5`, unchanged.
+Nightly: #392 open; 15 red on `4a2a3afe`, all filed; no newer night yet.
 Bookkeeping thread: **#523** (week of 2026-12-07).
-Latest release: none since `v0.3.2-m2-journey`; newest dev tag `v0.4.0-dev.37-living-bridge`. Pins: AILANG v1.0.0-rc.5, Godot 4.7.2, relativity 0.14.1, crew_core 0.6.1, social_dynamics 0.4.1, audio 0.6.0 (`tools/audio` only).
-Lanes this fire: planner and executor codex `gpt-6.2-sol`; judge Sonnet (Agent tool) 88 PASS; no designer (no design doc needed). Metered $0 of $5.
+Latest release: none since `v0.3.2-m2-journey`; newest dev tag `v0.4.0-dev.37-living-bridge`. Pins: AILANG v1.0.0-rc.5, Godot 4.7.2, relativity 0.14.1, crew_core 0.6.1, social_dynamics 0.4.1.
+Lanes this fire: codex over its daily ration, so executor Claude Sonnet 5.5 (claude CLI, 46k output tok) and judge MiniMax M3 (pi, re-routed off Sonnet for generator ≠ judge, $0.89). Metered $0.89 of $5.
 Cadence: armed six-hour driver. A ruling, a directive, a changed nightly result on #392 or an unread mission-inbox message wakes the next fire.
-Canonical checkout untouched (`main`, clean, 4 behind origin). Side clones `../stapledons-godot-iter157` (record and build) and `../stapledons-godot-iter157-judge` (judge).
-Full history: stapledon-mission-log.md, entry 157.
+Canonical checkout: clean, on the pushed `backup/dispatch-review-20261212` (`3a4fbc06`, attended R3-DISPATCH work plus a combined review build with W16-1 M1–M2); the loop did not touch it. Side clones: `../stapledons-godot-iter158` (record), `../stapledons-godot-iter165-exec` (#543 executor, branch `w16-1-m3` = #543 head), `../stapledons-godot-iter160-c1` (M3 judge, detached `de4079e1`), `../stapledons-godot-iter165-judge`, `../stapledons-godot-iter165`, `../stapledons-godot-iter160-judge`.
+Full history: stapledon-mission-log.md, entry 167.

@@ -1,0 +1,369 @@
+{
+  "id": "R2-2B-STAY-LIVE",
+  "status": "M1 done (iteration 158, PR #532); M2 next",
+  "notes": "Queue R2-2b iteration 158, approved M1 and M2. M1 is split into M1a and M1b for execution. Generated state replies are excluded from LOC. Controller runs workflow gates and owns git writes. Mark owns AC13.",
+  "design_doc": "design_docs/planned/r2/r2-2b-crew-work-live-sim.md",
+  "sprint_plan": "design_docs/planned/r2/r2-2b-crew-work-live-sim-sprint.md",
+  "iteration": 158,
+  "velocity": {
+    "estimated_total_loc": 595,
+    "estimated_minutes": 315,
+    "estimated_days": 1
+  },
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": "sunholo/crew_core@0.6.1",
+      "action": "depend",
+      "reason": "Reuse the locked crew runtime and stay day loop, with sunholo/relativity@0.14.1 supplying the existing rest integration."
+    },
+    {
+      "milestone": "M2",
+      "package": "sunholo/crew_core@0.6.1",
+      "action": "depend",
+      "reason": "Reuse locked crew journal, completion summaries and ship-event resource transfers; no package change."
+    }
+  ],
+  "baseline": {
+    "commit": "5b47a4b46ee5740fc0a580dd27499c956fb7d6ff",
+    "environment": "Sandboxed Darwin arm64. PATH /Users/voightkampff/go/bin/ailang reports AILANG v1.0.0-rc.5-31-g8d1b21319, commit 8d1b21319ca790591ecbef7f391c3ad6b35adf0c, and active prompt v0.16.21. Repository pin is v1.0.0-rc.5. PATH /opt/homebrew/bin/godot reports 4.7.2.stable.official.ed1daf0bf.",
+    "gates": [
+      {
+        "command": "make crew-work-effects-test",
+        "label": "PASS",
+        "rc": 0,
+        "output": "14 tests: 14 passed, 0 failed, 0 skipped. crew-work-effects-test: crew-work-effects-ok (strict VM = interpreter)"
+      },
+      {
+        "command": "make hello-pin",
+        "label": "PASS",
+        "rc": 0,
+        "output": "hello-pin: highest-minor hello reports relativity 0.14.1 = sim/ailang.toml pin; minors 4-5 keep 0.9.0"
+      },
+      {
+        "command": "(cd sim && ailang test protocol_test.ail protocol_crew_test.ail protocol_interlude_test.ail archive_health_test.ail earth_log_test.ail earth_link_test.ail)",
+        "label": "PASS",
+        "rc": 0,
+        "output": "101 tests: 101 passed, 0 failed, 0 skipped (7m29.557s).",
+        "note": "An additional named-test run with --bytecode also passed all 101 tests (1m5.639s)."
+      },
+      {
+        "command": "make strict",
+        "label": "PASS",
+        "rc": 0,
+        "output": "strict protocolVm: protocol-ok, 18 lines, digest f736163faa6de646 (strict VM = interpreter). Final crossing: 15 chunks, 1 hold, turn 391, digest a9a7c96e3b78a6c05cdfd7ef6e23c3d7b76fe9d664ef0a660b26911b6d766b03."
+      },
+      {
+        "command": "make strict-m5",
+        "label": "PASS",
+        "rc": 0,
+        "output": "strict-m5 navigationVm: navigation-ok, 8 lines, digest e5c9789f38a1252c (strict VM = interpreter). Data and system probes also passed."
+      },
+      {
+        "command": "make parity",
+        "label": "PASS",
+        "rc": 0,
+        "output": "diag_thrust600: 602 lines, sha256 1e9413ef538f0b0a. replay: 1 cases, all identical (14.2 s wall)."
+      },
+      {
+        "command": "make replay",
+        "label": "PASS",
+        "rc": 0,
+        "output": "replay: 12 cases, all identical (299.8 s wall)"
+      },
+      {
+        "command": "make replay TICKS=2000",
+        "label": "PASS",
+        "rc": 0,
+        "output": "replay: 12 cases, all identical (164.4 s wall)"
+      },
+      {
+        "command": "make replay-compat",
+        "label": "PASS",
+        "rc": 0,
+        "output": "replay-compat: 4 compared, 8 skipped, nothing else moved (272.2 s wall)"
+      },
+      {
+        "command": "make crew-parity",
+        "label": "PASS",
+        "rc": 0,
+        "output": "crew-parity: ok (6 recordings, VM == interpreter)"
+      },
+      {
+        "command": "git diff --exit-code 5b47a4b46ee5740fc0a580dd27499c956fb7d6ff -- tests/replays tests/fixtures tests/crew",
+        "label": "PASS",
+        "rc": 0,
+        "output": "Empty diff. The post-recording version differs only by its three explicit new-file exclusions."
+      },
+      {
+        "command": "make session-minor-guard session-minor-guard-controls similar-test",
+        "label": "PASS",
+        "rc": 0,
+        "output": "SESSION_MINOR (20) = REACH_MINOR, 4 comparisons. Session-minor controls: 29 rejected, 3 accepted. Similarity controls: 15 rejected, 3 accepted. Both frozen similarity oracle checks passed."
+      },
+      {
+        "command": "make replay-map-index",
+        "label": "PASS",
+        "rc": 0,
+        "output": "Ran 11 tests. OK."
+      },
+      {
+        "command": "make crew-events-check",
+        "label": "PASS",
+        "rc": 0,
+        "output": "crew-events-check: ok (loss templates 8,15)"
+      },
+      {
+        "command": "sh -c 'if rg -n \"topSpeedAllowed\" sim/core.ail; then exit 1; else test \"$?\" -eq 1 || exit 1; fi'",
+        "label": "PASS",
+        "rc": 0,
+        "output": "No topSpeedAllowed reference in core (rg rc 1, wrapper rc 0)."
+      },
+      {
+        "command": "make script-gate-lint",
+        "label": "PASS",
+        "rc": 0,
+        "output": "320 --script invocations, 202 through SCRIPT_GATE, 118 on baseline, all 49 includes scanned, 9 prerequisite pairs hold."
+      },
+      {
+        "command": "make uid-guard",
+        "label": "PASS",
+        "rc": 0,
+        "output": "uid-guard: ok (536 .uid files)"
+      },
+      {
+        "command": "make crew-perf",
+        "label": "FAIL",
+        "rc": 2,
+        "output": "crew-perf: FAIL (crewSkip: days 3652 holds 1, 6.85 s; budget 4.0 s). Later cases did not run.",
+        "note": "Other baselines were running concurrently."
+      },
+      {
+        "command": "make crew-perf (repeat)",
+        "label": "FAIL",
+        "rc": 2,
+        "output": "crew-perf: FAIL (crewSkip: days 3652 holds 1, 4.88 s; budget 4.0 s). Later cases did not run.",
+        "note": "Repeat after both replay suites finished. Use pinned rc.5 and diagnose the base timing in the controller run."
+      },
+      {
+        "command": "make slice-a-test",
+        "label": "FAIL",
+        "rc": 2,
+        "output": "7 passed, 3 failures in the clean temporary snapshot. The Reach Registry pair was absent and the registry load returned null.",
+        "note": "The generated 100 pc data pair is absent from the mission clone."
+      },
+      {
+        "command": "make slice-a-test (staged Reach Registry)",
+        "label": "UNINFORMATIVE UNDER SANDBOX",
+        "rc": 2,
+        "output": "8 passed, 2 failures. Registry loaded. A diagnostic bridge run reported startup_timeout at 31.0 s, with no hello or child stderr.",
+        "note": "The headless bridge polls the process table and the sandbox denied writes to Godot user logs. Retain the live test on the controller."
+      },
+      {
+        "command": "make lore-import CHECK=1 D=/tmp/stapledons-design AILANG=ailang",
+        "label": "PARTIAL",
+        "rc": 0,
+        "output": "21 files in data/lore hash-equal the manifest. Cross-repo check skipped because the design checkout at D is absent."
+      },
+      {
+        "command": "make stay-test",
+        "label": "ABSENT AT BASE",
+        "rc": 2,
+        "output": "No rule to make target stay-test."
+      },
+      {
+        "command": "make work-effects-mirror-test",
+        "label": "ABSENT AT BASE",
+        "rc": 2,
+        "output": "No rule to make target work-effects-mirror-test."
+      },
+      {
+        "command": "make replay SESSION=tests/replays/stay_at_stop.ndjson",
+        "label": "ABSENT AT BASE",
+        "rc": 2,
+        "output": "The replay target exists. Its new input is absent (FileNotFoundError)."
+      },
+      {
+        "command": "make deps",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "Recipe invokes git checkout to restore lockfile timestamps."
+      },
+      {
+        "command": "make ci-fast",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "User excluded planner run. Workflow base and implementation use the pinned runtime."
+      },
+      {
+        "command": "make test",
+        "label": "CONTROLLER",
+        "rc": null,
+        "output": "User excluded planner run. CI full headless path includes import."
+      },
+      {
+        "command": "make publish-dev",
+        "label": "ATTENDED",
+        "rc": null,
+        "output": "AC13 requires the combined dev build and Mark’s review."
+      }
+    ]
+  },
+  "features": [
+    {
+      "id": "M1",
+      "title": "Protocol 2.21 and live stays at rest",
+      "description": "M1a adds the wire contract and bridge minor in about 150 LOC. M1b executes stays, stops on holds and records the Sol session in about 240 LOC, excluding generated reply bytes.",
+      "owner": "executor",
+      "dependencies": [],
+      "files": [
+        "sim/core.ail",
+        "sim/protocol.ail",
+        "sim/crew_work_effects.ail",
+        "sim/crew_work_effects_test.ail",
+        "sim/stay_test.ail",
+        "mk/ai.mk",
+        "tests/replays/stay_at_stop.state.arm64.ndjson",
+        "tests/replays/stay_at_stop.state.x86_64.ndjson",
+        "CHANGELOG.md",
+        "design_docs/planned/r2/crew-work.md",
+        "bridge/sim_bridge.gd",
+        "mk/m5.mk",
+        "mk/finder.mk",
+        "sim/protocol_test.ail",
+        "sim/protocol_crew_test.ail",
+        "sim/protocol_interlude_test.ail",
+        "sim/archive_health_test.ail",
+        "sim/earth_log_test.ail",
+        "sim/earth_link_test.ail",
+        "tests/test_hindsight_and_326ly_map.gd",
+        "tests/replays/stay_at_stop.ndjson"
+      ],
+      "test_first": true,
+      "acceptance_criteria": [
+        "AC1",
+        "AC2",
+        "AC3",
+        "AC4",
+        "AC5",
+        "AC6",
+        "AC7",
+        "AC8",
+        "AC11",
+        "AC12",
+        "AC16"
+      ],
+      "commands": [
+        "git diff --exit-code 5b47a4b46ee5740fc0a580dd27499c956fb7d6ff -- tests/replays tests/fixtures tests/crew",
+        "make hello-pin",
+        "(cd sim && ailang test protocol_test.ail protocol_crew_test.ail protocol_interlude_test.ail archive_health_test.ail earth_log_test.ail earth_link_test.ail)",
+        "make session-minor-guard session-minor-guard-controls similar-test",
+        "make slice-a-test",
+        "make stay-test",
+        "make crew-work-effects-test",
+        "make strict",
+        "make parity",
+        "make replay SESSION=tests/replays/stay_at_stop.ndjson",
+        "git diff --exit-code 5b47a4b46ee5740fc0a580dd27499c956fb7d6ff -- tests/replays tests/fixtures tests/crew ':(exclude)tests/replays/stay_at_stop.ndjson' ':(exclude)tests/replays/stay_at_stop.state.arm64.ndjson' ':(exclude)tests/replays/stay_at_stop.state.x86_64.ndjson'",
+        "make replay",
+        "make replay-compat",
+        "make crew-parity",
+        "make ci-fast",
+        "make replay TICKS=2000",
+        "make replay-map-index",
+        "make crew-perf",
+        "sh -s M1 <<'SH'\nwork=$(mktemp -d) || exit 1\nfile=\ncleanup() {\n    if test -n \"$file\"; then\n        cp \"$work/original\" \"$file\" || exit 1\n        cmp \"$work/original\" \"$file\" || exit 1\n    fi\n    rm -f \"$work/original\" \"$work/log\" || exit 1\n    rmdir \"$work\" || exit 1\n}\ntrap cleanup 0 || exit 1\ntrap 'exit 1' HUP INT TERM || exit 1\n\nmutate() {\n    source=$1 old=$2 new=$3 target=$4 witness=$5\n    make \"$target\" || exit 1\n    cp \"$source\" \"$work/original\" || exit 1\n    file=$source\n    OLD=\"$old\" NEW=\"$new\" perl -pi -e '\n        s/^([ \\t]*)\\Q$ENV{OLD}\\E$/$1$ENV{NEW}/ and $n++;\n        END { die \"expected exactly one mutation anchor\\n\" unless $n == 1 }\n    ' \"$file\" || exit 1\n    if cmp -s \"$work/original\" \"$file\"; then\n        exit 1\n    else\n        test \"$?\" -eq 1 || exit 1\n    fi\n    if make \"$target\" >\"$work/log\" 2>&1; then\n        cat \"$work/log\" || exit 1\n        exit 1\n    else\n        test \"$?\" -eq 2 || exit 1\n    fi\n    cat \"$work/log\" || exit 1\n    grep -Ei 'FAIL|✗' \"$work/log\" | grep -F \"$witness\" || exit 1\n    cp \"$work/original\" \"$file\" || exit 1\n    cmp \"$work/original\" \"$file\" || exit 1\n    file=\n    make \"$target\" || exit 1\n}\n\ncase \"$1\" in\nM1)\n    # stayDtauPlusOne (AC11): overcharge one ship and Earth day.\n    mutate sim/core.ail \\\n      'let stayDtau = input.dtau + intToFloat(r.daysPassed) / daysPerYear();' \\\n      'let stayDtau = input.dtau + intToFloat(r.daysPassed + 1) / daysPerYear();' \\\n      stay-test stayWeekClocks || exit 1\n    # stayMixedOff: pass the actual mixed intent through the stay preflight.\n    mutate sim/core.ail \\\n      'else if mixed then refuse(\"stay:mixed\")' \\\n      'else if mixed && false then refuse(\"stay:mixed\")' \\\n      stay-test stayMixed || exit 1\n    # stayDtauHeadroomOff: allow the same requested span up to two years.\n    mutate sim/core.ail \\\n      'else if input.dtau + intToFloat(span) / daysPerYear() > 1.0 then refuse(\"stay:dtau\")' \\\n      'else if input.dtau + intToFloat(span) / daysPerYear() > 2.0 then refuse(\"stay:dtau\")' \\\n      stay-test stayDtauCap || exit 1\n    ;;\nM2)\n    # workHeatFixed: retain the old cost despite the derived fixture drive value.\n    mutate sim/crew_events.ail \\\n      'let gr = (if m.grStart then [ev(concat([\"gr-in-\", t]), \"The forward sky loads the radiators as the ship falls toward the hole.\", [{ resource: \"heat\", delta: 0 - m.grHeatCost }], \"\")] else [])' \\\n      'let gr = (if m.grStart then [ev(concat([\"gr-in-\", t]), \"The forward sky loads the radiators as the ship falls toward the hole.\", [{ resource: \"heat\", delta: 0 - 2 }], \"\")] else [])' \\\n      stay-test workHeatTransfers || exit 1\n    # workSectionRenamed: prove the live test checks the actual wire section.\n    mutate sim/protocol.ail \\\n      'pure func workSection(c: CrewState) -> string = f(\"work\", encodeWorkEffects(workEffectsFromCrew(c)))' \\\n      'pure func workSection(c: CrewState) -> string = f(\"work_mutant\", encodeWorkEffects(workEffectsFromCrew(c)))' \\\n      work-effects-mirror-test 'mirror full work section' || exit 1\n    ;;\n*) exit 1 ;;\nesac\nSH"
+      ],
+      "expected_reading": "2.20 keeps 0.14.1. Requests for 2.21 and 99 advertise the installed pin. The bridge asks 21. stay-ok is byte-identical across strict VM and interpreter. Seven equivalent crew days advance both clocks within 1e-9 years; an open hold, cap overflow and mixed input have the exact recorded refusals. Mid-stay hold passes three days. Protocol tests, strict checks and similarity fixtures pass. Native replay and compatibility comparisons are byte-identical and all six crew recordings match. The existing-byte diff is empty. Crew performance stays inside current ceilings on a qualified host. Each named mutant fails its intended test and cp/cmp and the restored gate succeed.",
+      "mutations": [
+        "stayDtauPlusOne → stayWeekClocks",
+        "stayMixedOff → stayMixed",
+        "stayDtauHeadroomOff → stayDtauCap"
+      ],
+      "estimate": {
+        "minutes": 205,
+        "loc": 390
+      },
+      "status": "planned",
+      "passes": true,
+      "started": null,
+      "completed": null,
+      "notes": "Test-first cases and mutations are specified in the plan. AC16 is the stay half only. Record new state bytes on native arm64 and x86_64 with make replay-record LOG=tests/replays/stay_at_stop.ndjson. The controller owns git writes and staging the Reach Registry for slice-a-test.",
+      "controller_evidence": null,
+      "evaluation": ".ailang/state/evaluations/eval_R2-2B-STAY-LIVE_M1_round_1_sonnet.json (Sonnet 91 PASS, 0 blocking)",
+      "commits": [
+        "d88638c6",
+        "a6462618",
+        "c3020afc"
+      ]
+    },
+    {
+      "id": "M2",
+      "title": "Canonical work readouts and GR heat",
+      "description": "Enable work effects for minor-21 crew worlds, publish derived work readouts on full and changed states, wire GR entry heat and test the live mirror headlessly.",
+      "owner": "executor",
+      "dependencies": [
+        "M1"
+      ],
+      "files": [
+        "sim/core.ail",
+        "sim/protocol.ail",
+        "sim/crew_work_effects.ail",
+        "sim/crew_work_effects_test.ail",
+        "sim/stay_test.ail",
+        "mk/ai.mk",
+        "tests/replays/stay_at_stop.state.arm64.ndjson",
+        "tests/replays/stay_at_stop.state.x86_64.ndjson",
+        "CHANGELOG.md",
+        "design_docs/planned/r2/crew-work.md",
+        "sim/crew_events.ail",
+        "tests/test_work_effects_mirror.gd",
+        "tests/test_work_effects_mirror.gd.uid"
+      ],
+      "test_first": true,
+      "acceptance_criteria": [
+        "AC3",
+        "AC4",
+        "AC5",
+        "AC6",
+        "AC9",
+        "AC10",
+        "AC12",
+        "AC13"
+      ],
+      "commands": [
+        "make stay-test",
+        "make crew-work-effects-test",
+        "make strict",
+        "make parity",
+        "make replay SESSION=tests/replays/stay_at_stop.ndjson",
+        "git diff --exit-code 5b47a4b46ee5740fc0a580dd27499c956fb7d6ff -- tests/replays tests/fixtures tests/crew ':(exclude)tests/replays/stay_at_stop.ndjson' ':(exclude)tests/replays/stay_at_stop.state.arm64.ndjson' ':(exclude)tests/replays/stay_at_stop.state.x86_64.ndjson'",
+        "make replay",
+        "make replay-compat",
+        "make crew-parity",
+        "make ci-fast",
+        "sh -c 'if rg -n \"topSpeedAllowed\" sim/core.ail; then exit 1; else test \"$?\" -eq 1 || exit 1; fi'",
+        "make crew-events-check",
+        "make work-effects-mirror-test",
+        "make script-gate-lint",
+        "make uid-guard",
+        "sh -s M2 <<'SH'\nwork=$(mktemp -d) || exit 1\nfile=\ncleanup() {\n    if test -n \"$file\"; then\n        cp \"$work/original\" \"$file\" || exit 1\n        cmp \"$work/original\" \"$file\" || exit 1\n    fi\n    rm -f \"$work/original\" \"$work/log\" || exit 1\n    rmdir \"$work\" || exit 1\n}\ntrap cleanup 0 || exit 1\ntrap 'exit 1' HUP INT TERM || exit 1\n\nmutate() {\n    source=$1 old=$2 new=$3 target=$4 witness=$5\n    make \"$target\" || exit 1\n    cp \"$source\" \"$work/original\" || exit 1\n    file=$source\n    OLD=\"$old\" NEW=\"$new\" perl -pi -e '\n        s/^([ \\t]*)\\Q$ENV{OLD}\\E$/$1$ENV{NEW}/ and $n++;\n        END { die \"expected exactly one mutation anchor\\n\" unless $n == 1 }\n    ' \"$file\" || exit 1\n    if cmp -s \"$work/original\" \"$file\"; then\n        exit 1\n    else\n        test \"$?\" -eq 1 || exit 1\n    fi\n    if make \"$target\" >\"$work/log\" 2>&1; then\n        cat \"$work/log\" || exit 1\n        exit 1\n    else\n        test \"$?\" -eq 2 || exit 1\n    fi\n    cat \"$work/log\" || exit 1\n    grep -Ei 'FAIL|✗' \"$work/log\" | grep -F \"$witness\" || exit 1\n    cp \"$work/original\" \"$file\" || exit 1\n    cmp \"$work/original\" \"$file\" || exit 1\n    file=\n    make \"$target\" || exit 1\n}\n\ncase \"$1\" in\nM1)\n    # stayDtauPlusOne (AC11): overcharge one ship and Earth day.\n    mutate sim/core.ail \\\n      'let stayDtau = input.dtau + intToFloat(r.daysPassed) / daysPerYear();' \\\n      'let stayDtau = input.dtau + intToFloat(r.daysPassed + 1) / daysPerYear();' \\\n      stay-test stayWeekClocks || exit 1\n    # stayMixedOff: pass the actual mixed intent through the stay preflight.\n    mutate sim/core.ail \\\n      'else if mixed then refuse(\"stay:mixed\")' \\\n      'else if mixed && false then refuse(\"stay:mixed\")' \\\n      stay-test stayMixed || exit 1\n    # stayDtauHeadroomOff: allow the same requested span up to two years.\n    mutate sim/core.ail \\\n      'else if input.dtau + intToFloat(span) / daysPerYear() > 1.0 then refuse(\"stay:dtau\")' \\\n      'else if input.dtau + intToFloat(span) / daysPerYear() > 2.0 then refuse(\"stay:dtau\")' \\\n      stay-test stayDtauCap || exit 1\n    ;;\nM2)\n    # workHeatFixed: retain the old cost despite the derived fixture drive value.\n    mutate sim/crew_events.ail \\\n      'let gr = (if m.grStart then [ev(concat([\"gr-in-\", t]), \"The forward sky loads the radiators as the ship falls toward the hole.\", [{ resource: \"heat\", delta: 0 - m.grHeatCost }], \"\")] else [])' \\\n      'let gr = (if m.grStart then [ev(concat([\"gr-in-\", t]), \"The forward sky loads the radiators as the ship falls toward the hole.\", [{ resource: \"heat\", delta: 0 - 2 }], \"\")] else [])' \\\n      stay-test workHeatTransfers || exit 1\n    # workSectionRenamed: prove the live test checks the actual wire section.\n    mutate sim/protocol.ail \\\n      'pure func workSection(c: CrewState) -> string = f(\"work\", encodeWorkEffects(workEffectsFromCrew(c)))' \\\n      'pure func workSection(c: CrewState) -> string = f(\"work_mutant\", encodeWorkEffects(workEffectsFromCrew(c)))' \\\n      work-effects-mirror-test 'mirror full work section' || exit 1\n    ;;\n*) exit 1 ;;\nesac\nSH"
+      ],
+      "expected_reading": "Full and changed work sections appear only for opted-in crew worlds. At the G4 floor the bounded heat multiplier is 1.50; drive 0/50/80 gives −3/−2/−2 at GR start, and GR-out is +2. Older GR and crew streams keep their bytes. The mirror script reports a positive pass count and zero failures, including the archive-window expectation. The two new replay state goldens match and existing files have no diff. Both single-line controls fail as intended, cp/cmp restores the sources and restored gates pass. Mark acknowledges the combined dev build on the PR.",
+      "mutations": [
+        "workHeatFixed → workHeatTransfers",
+        "workSectionRenamed → mirror full work section"
+      ],
+      "estimate": {
+        "minutes": 110,
+        "loc": 205
+      },
+      "status": "completed",
+      "passes": true,
+      "started": null,
+      "completed": "2026-12-09",
+      "notes": "AC9 covers the readouts and drive only. Record only the two new state goldens again after enabling work. AC13 is attended. The controller runs make publish-dev from the combined build and Mark runs tools/install_review_build.sh --dev. G5, the course half of AC9 and AC14–AC17 belong to R2-2c except for the M1 stay half of AC16.",
+      "controller_evidence": "Iteration 159, commit dfe162c7 (executor codex gpt-6.2-sol). Controller gates outside the sandbox on dfe162c7, rc 0 each: ci-fast (473 s), work-effects-mirror-test 113/0, crew-work-effects-test, crew-events-check, hello-pin, replay-compat 4/9, replay-map-index, uid-guard 542, script-gate-lint, slice-a-test 17/0, crew-perf. CI fast tier run 48388282472 success, x86_64 stay_at_stop sha f43d48c44b3adab6 identical. Judge Sonnet 88 PASS, 0 blocking, 7 own mutations killed (eval_R2-2B-STAY-LIVE_M2_round_1_sonnet.json). Executor deviation kept: GR-start 2.21 crews carry the radiator headroom as a crew heat resource (design doc M2, Built addition)."
+    }
+  ]
+}

@@ -657,6 +657,22 @@ society-ai-preview-capture: import ## R2-CREW-POP + AI.10b: 1280x720 preview sti
 	@$(SCRIPT_GATE) society-ai-preview-capture $(SCRATCH)/society-ai-preview-capture.log 600 '^society-ai-preview-capture: [1-9][0-9]* frames, 0 failures$$' -- $(GODOT_SIM) $(AUDIO_OFF) --path . --resolution 1280x720 --script tools/society_ai_preview_capture.gd
 
 # ---------------------------------------------------------------- R2-CREW-WORK W2/W4 + R2-ARCHIVE-NPC A2/A3
+.PHONY: stay-test work-effects-mirror-test
+
+stay-test: ## live stay, work effects and course correction: named tests, strict VM == interpreter
+	@mkdir -p $(SCRATCH)
+	cd sim && $(AILANG) test stay_test.ail
+	@$(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry stayVm --args-json 0 sim/stay_test.ail > $(SCRATCH)/stay-vm.txt
+	@$(AILANG) run --quiet --package-dir sim --entry stayVm --args-json 0 sim/stay_test.ail > $(SCRATCH)/stay-interp.txt
+	@cmp $(SCRATCH)/stay-vm.txt $(SCRATCH)/stay-interp.txt && test "$$(tail -1 $(SCRATCH)/stay-vm.txt)" = "stay-ok" && \
+	  echo "stay-test: $$(tail -1 $(SCRATCH)/stay-vm.txt) (strict VM = interpreter)"
+test: stay-test
+ci-fast: stay-test
+
+work-effects-mirror-test: import ## R2-2b canonical work readouts match the Crew console mirror
+	@$(SCRIPT_GATE) work-effects-mirror-test $(SCRATCH)/work-effects-mirror-test.log 300 '^work-effects-mirror: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_work_effects_mirror.gd
+test: work-effects-mirror-test
+
 .PHONY: crew-work-effects-test archive-npc-ui-test slice-c-preview-capture
 
 crew-work-effects-test: ## R2-CREW-WORK W2/W4 + R2-ARCHIVE-NPC A2/A3: AILANG unit tests + strict bytecode VM == interpreter parity

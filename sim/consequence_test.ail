@@ -213,7 +213,7 @@ pure func newsOpen() -> Intent = IAiOpen({kind: "text", purpose: "news", entityI
 pure func textRec(req: string, body: string) -> Intent = IRecord({source: "ai", req: req, kind: "text", sha256: sha256Hex(body), body: body})
 pure func arrivedWithRequest() -> World = (run(legTo(newWorld(5, false, withStandoff(1000.0)), acenAt(4.37), phi099()), 0.0, [newsOpen()])).world
 pure func fallbackReason(t: Ticked) -> string =
-  match t.events { [] => "", e :: r => match e.ai { Some(EFallback(x)) => x.reason, _ => fallbackReason({world: t.world, refused: t.refused, events: r}) } }
+  match t.events { [] => "", e :: r => match e.ai { Some(EFallback(x)) => x.reason, _ => fallbackReason({t | events: r}) } }
 pure func refusal(t: Ticked) -> string = match t.refused { [] => "", r :: _ => r.reason }
 pure func recordOutcome(body: string, reason: string) -> bool {
   let w = arrivedWithRequest();

@@ -7,13 +7,13 @@ import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import ./crew (CrewState, initCrew, crewIntents, CrewCmd, daysPerYear)
 import ./crew_auto (setPreset)
-import ./rng (zeroRng)
+import ./rng (Rng, zeroRng)
 import ./consequence (entry)
 import ./archive_health (memoryHealthOf, memoryHealthWithRepairs, integrityRepairPerPass)
 import ./protocol_crew (holdLine)
 import ./crew_work_effects (
   WorkEffects, StayResult, ArchiveNpcState, ArchiveTrustEntry, ArchiveDispute,
-  workSystemOf, workEffectsFromCompleted, workEffectsFromCrew,
+  workSystemOf, workEffectsFromCompleted, workEffectsFromCrew, completedRecipesOf,
   legCorrectionDays, grHeatMultiplier, driveThermalHeadroomPct, topSpeedAllowed,
   linkWindowMarginPct, applyArchiveIntegrityWork,
   courseWord, driveWord, commsWord, archiveWord, encodeWorkEffects,
@@ -108,6 +108,27 @@ test "W2 stayAWhile halts immediately on a crew hold without advancing past the 
   }
 }
 
+pure func idleWeeks(c: CrewState, rng: Rng, prior: WorkEffects, left: int) -> bool =
+  if left == 0 then true else {
+    let a = stayAWhile(c, 7, rng, "one_week", true);
+    let e = a.effects;
+    a.requestedDays == 7 && a.daysPassed == 7 && a.shipDays == 7 && a.earthDays == 7
+      && a.crew.turn == c.turn + 7 && a.crew.dayRem == c.dayRem
+      && !a.haltedByHold && a.refused == None && a.completedRecipes == []
+      && e.course >= 0 && e.course <= prior.course && prior.course <= 100
+      && e.drive >= 0 && e.drive <= prior.drive && prior.drive <= 100
+      && e.comms >= 0 && e.comms <= prior.comms && prior.comms <= 100
+      && e.archiveScore >= 0 && e.archiveScore <= prior.archiveScore && prior.archiveScore <= 100
+      && idleWeeks(a.crew, a.rng, e, left - 1)
+  }
+
+test "W2 200 idle weeks keep readouts bounded without increasing them or changing fractional crew time" {
+  match initCrew("orders") {
+    Ok(c) => idleWeeks(c, zeroRng(), workEffectsFromCrew(c), 200),
+    Err(_) => false
+  }
+}
+
 -- ------------------------------------------------------------------ W4 tests
 
 test "W4 all four ship systems produce deterministic, measurable consequences" {
@@ -144,6 +165,44 @@ test "W4 all four ship systems produce deterministic, measurable consequences" {
   && applyArchiveIntegrityWork(rawHealth, full) == repairedHealth
   && courseWord(full.course) == "plotted" && driveWord(full.drive) == "sealed"
   && commsWord(full.comms) == "calibrated" && archiveWord(repairedHealth) == "intact"
+}
+
+test "workDecayFloorG4" {
+  match initCrew("orders") {
+    Err(_) => false,
+    Ok(c) => {
+      let before = workEffectsFromCrew({c | turn: 749});
+      let floor = workEffectsFromCrew({c | turn: 750});
+      let wire = encodeWorkEffects(floor);
+      before.course == 1 && before.drive == 1 && before.comms == 1 && before.archiveScore == 50
+        && floor.course == 0 && floor.drive == 0 && floor.comms == 0 && floor.archiveScore == 50
+        && grHeatMultiplier(floor.drive) == 1.5 && legCorrectionDays(floor.course, 100.0) == 5.0
+        && contains(wire, "\"gr_heat_multiplier\":1.5") && contains(wire, "\"leg_correction_pct\":5")
+    }
+  }
+}
+
+test "workArchivedCompletions" {
+  match initCrew("orders") {
+    Err(_) => false,
+    Ok(c0) => match startWork(c0, "engineer", "t-live-seal", "r-live-seal") {
+      None => false,
+      Some(c1) => {
+        let c = (stayAWhile(c1, 7, zeroRng(), "until_done", true)).crew;
+        let s = c.session;
+        let a = s.archive;
+        let summarized = {c | session: {s | archive: {a | completed: [
+          {id: "drive_seal", count: 2}, {id: "work_pilot", count: 1}, {id: "work_medic", count: 2},
+          {id: "work_analyst", count: 2}, {id: "rest_engineer", count: 10}
+        ]}}};
+        let e = workEffectsFromCrew(summarized);
+        completedRecipesOf(summarized) == ["work_engineer"]
+          && e.navigationPasses == 1 && e.drivePasses == 3 && e.commsPasses == 2 && e.archivePasses == 2
+          && e.course == 80 && e.drive == 100 && e.comms == 100 && e.archiveScore == 100
+          && e.messagesQueued == 2 && e.archiveIntegrityGain == 2 * integrityRepairPerPass()
+      }
+    }
+  }
 }
 
 -- ------------------------------------------------------------------ A2 + A3 tests

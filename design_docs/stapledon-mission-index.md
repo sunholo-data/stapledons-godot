@@ -12,6 +12,16 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 167 | 2026-12-12 | W16-1 M3 BUILT (draft PR #543, `de4079e1` + `99492c31`): a `plate` reply is decoded as JPEG or PNG from its bytes (thought parts skipped), stored a... |
+| 166 | 2026-12-12 | W16-1 M2 BUILT (draft PR #543, `0e29c854` + `7f27cc08`): the `plate` image kind has a validated key (stage index as variant, `orb_`/`cls_` id), its... |
+| 165 | 2026-12-11 | W16-1 M1 BUILT (draft PR #543, `ea48f119` + `898931cf`): in the app a saved AI key beats an ambient env key, a new key clears the failure latch, th... |
+| 164 | 2026-12-11 | R2-2c C3b BUILT (PR #532, `4f7321a8` + `ed996a1b`, after merging main through Wave-14 as `9c703a2f`): the bridge resubmits a `correction_headroom` ... |
+| 163 | 2026-12-11 | Nightly red on `ea98e78c` (16 targets, 6 new from Waves 10–13): `sim` fixed forward (row 7bu, PR #540, merge `ef8be1b2`, judge Sonnet 96 PASS); the... |
+| 162 | 2026-12-10 | R2-2c C3-R BUILT (PR #532, merge `1f05e5fe` + `4228fafa`): main through Wave-13 merged into #532 and the crew's work section moved from protocol 2.... |
+| 161 | 2026-12-10 | R2-2c C3a BUILT (PR #532, `1ef2922d`): the iteration-160 judge's three surviving correction mutations now each fail a named test; C3b held because ... |
+| 160 | 2026-12-10 | R2-2c C1+C2 BUILT (PR #532): a badly plotted course costs correction days at the next port, quoted at commit and paid at rest in bounded hold-stopp... |
+| 159 | 2026-12-09 | R2-2b M2 BUILT (PR #532): the crew's work readouts come from the live sim at protocol 2.21 (a `work` section in full at new game and on change), an... |
+| 158 | 2026-12-09 | R2-2b M1 BUILT (PR #532): Stay a while runs in the live sim (protocol 2.21). The console's `stay_a_while` intent, previously a `bad_intent` for the... |
 | 157 | 2026-12-09 | Nightly red on `789603dd` (11 targets, 5 new): the two headless AILANG rc.5 migration breaks, `hello-pin` and `ai-adapter`, fixed forward (row 7bp,... |
 | 156 | 2026-12-08 | R2-2 M1 BUILT (PR #530): Mark's attended refill tranche re-armed product work; the gap audit found Wave-4's W2/W4 sim module is not live in the gam... |
 | 155 | 2026-12-08 | Triage of attended Wave-4 (#526) under D-168 C: no build. Wave-4 fixes the `ui` half of row 7bn (galaxy map 205/0); with the 100 pc registry presen... |

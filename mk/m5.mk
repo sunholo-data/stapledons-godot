@@ -28,15 +28,16 @@ strict-m5:         ## sim/data/{sol,acen}.ail checks (celestial_test dataVm): st
 	@cmp $(SCRATCH)/m5-nav-vm.txt $(SCRATCH)/m5-nav-interp.txt && test "$$(tail -1 $(SCRATCH)/m5-nav-vm.txt)" = "navigation-ok" && \
 	  echo "strict-m5 navigationVm: $$(tail -1 $(SCRATCH)/m5-nav-vm.txt), $$(wc -l < $(SCRATCH)/m5-nav-vm.txt | tr -d ' ') lines, digest $$(shasum -a 256 $(SCRATCH)/m5-nav-vm.txt | cut -c1-16) (strict VM = interpreter)"
 
-# Protocol 2.20 reports relativityPin(), which must match the pin in sim/ailang.toml.
-# The gate also checks relativityPinNav() (minors 4-5). The other frozen hello pins (minors 1-3, 6, 7,
-# 8-19) are guarded by the protocol tests (sim/protocol_test.ail checkHelloPins), not by this gate.
-hello-pin:         ## current 2.20 hello matches the sim/ailang.toml pin and minors 4-5 keep 0.9.0; protocol tests guard the other frozen pins
-	@pin=$$(sed -n 's/^"sunholo\/relativity" = "\(.*\)"/\1/p' sim/ailang.toml); \
-	said=$$(sed -n 's/^export pure func relativityPin() -> string = "\(.*\)"/\1/p' sim/protocol.ail); \
-	nav=$$(sed -n 's/^export pure func relativityPinNav() -> string = "\(.*\)"/\1/p' sim/protocol.ail); \
-	test -n "$$pin" && test "$$pin" = "$$said" && test "$$nav" = "0.9.0" && echo "hello-pin: highest-minor hello reports relativity $$said = sim/ailang.toml pin; minors 4-5 keep $$nav" || \
-	  { echo "hello-pin FAILED: sim/ailang.toml pins relativity '$$pin', protocol.ail relativityPin() says '$$said', relativityPinNav() '$$nav' (must stay 0.9.0)"; exit 1; }
+# Match the current hello to the manifest and verify the frozen wire pins.
+hello-pin:         ## protocol 2.22 hello matches sim/ailang.toml and earlier minors keep their frozen pins
+	@pin=$$(sed -n 's/^"sunholo\/relativity" = "\(.*\)"$$/\1/p' sim/ailang.toml); \
+	said=$$(sed -n 's/^export pure func relativityPin() -> string = "\(.*\)"$$/\1/p' sim/protocol.ail); \
+	nav=$$(sed -n 's/^export pure func relativityPinNav() -> string = "\(.*\)"$$/\1/p' sim/protocol.ail); \
+	test -n "$$pin" && test "$$pin" = "$$said" && test "$$nav" = "0.9.0" || \
+	  { echo "hello-pin FAILED: sim/ailang.toml pins relativity '$$pin', relativityPin() says '$$said', relativityPinNav() '$$nav' (must stay 0.9.0)"; exit 1; }; \
+	wire=$$($(AILANG) run --quiet --bytecode --strict-bytecode --package-dir sim --entry helloPinVm --args-json 0 sim/protocol_test.ail) && \
+	  test "$$wire" = "hello-pin-ok" && echo "hello-pin: minors 21, 22 and 99 negotiate (22 is the newest) the manifest pin $$said; minor 20 keeps 0.14.1 and minors 4-5 keep $$nav" || \
+	  { echo "hello-pin FAILED: wire probe returned '$$wire'"; exit 1; }
 
 # M5.1b (AC4 system half): the protocol 2.3 tail of tests/fixtures/v2_session.ndjson.
 # parity-v2 has already compared the whole session VM = interpreter byte for byte;

@@ -254,6 +254,173 @@ func test_record_tee() -> bool:
 	return true
 
 
+const PY_CORRECTION_RETRY := """
+import json, sys
+mode, path = sys.argv[1:]
+attempts = {}
+def out(msg): print(json.dumps(msg, separators=(",", ":")), flush=True)
+def state(tick, **fields):
+	msg = dict(v=2, type="state", tick=tick, status="ok", changes={}, events=[], refused=[], full=False)
+	msg.update(fields)
+	out(msg)
+with open(path, "wb") as dump:
+	for raw in sys.stdin.buffer:
+		dump.write(raw)
+		dump.flush()
+		msg = json.loads(raw)
+		if msg["type"] == "hello":
+			out(dict(v=2, type="hello", proto=dict(major=2, minor=21 if mode == "below_minor" else 22)))
+		elif msg["type"] == "new_game":
+			state(0, full=True)
+		elif msg["type"] == "input":
+			tick = msg["tick"]
+			attempts[tick] = attempts.get(tick, 0) + 1
+			if mode == "refused":
+				state(tick, refused=[dict(i=0, reason="moving")])
+			elif tick == 1 and (attempts[tick] == 1 or mode == "repeated"):
+				state(tick if mode == "wrong_tick" else tick - 1, status="retry", code="correction_headroom")
+			else:
+				refused = [dict(i=1, reason="queued"), dict(i=2, reason="relay")] if len(msg["intents"]) == 3 else []
+				state(tick, events=[dict(k="correction")], refused=refused)
+		elif msg["type"] == "quit":
+			break
+"""
+
+
+class CorrectionRelay extends RefCounted:
+	var intents: Array = []
+	var takes := 0
+	var deliveries: Array = []
+
+	func take_intents() -> Array:
+		takes += 1
+		var taken := intents
+		intents = []
+		return taken
+
+	func on_events(events: Array) -> void:
+		deliveries.append(events)
+
+
+func fake_correction_retry(mode: String, dump: String) -> SimBridge:
+	var s := SimBridge.new()
+	s.want_minor = SimBridge.WORK_MINOR
+	s.launch_override = {"bin": "python3", "args": PackedStringArray(["-c", PY_CORRECTION_RETRY, mode, dump])}
+	return s
+
+
+func correction_wire_inputs(dump: String, tick: int) -> Array:
+	var inputs: Array = []
+	for line in FileAccess.get_file_as_string(dump).split("\n", false):
+		var msg: Variant = JSON.parse_string(line)
+		if msg is Dictionary and msg.get("type") == "input" and msg.get("tick") == tick:
+			inputs.append(msg)
+	return inputs
+
+
+func check_correction_retry(pipeline: bool) -> void:
+	var label := "correction retry pipeline" if pipeline else "correction retry sync"
+	var dump := scratch.path_join("%s child.ndjson" % label)
+	var s := fake_correction_retry("ok", dump)
+	s.pipelined = pipeline
+	s.record_sent = true
+	s.record_path = scratch.path_join("%s record.ndjson" % label)
+	var relay := CorrectionRelay.new()
+	s.ai_relay = relay
+	var stepped_events: Array = []
+	s.stepped.connect(func(events: Array) -> void: stepped_events.append(events))
+	var ok := s.start() and s.new_game(7)
+	var caller := [] if pipeline else [{"k": "heading", "heading": vec(1.0, 0.0, 0.0)}]
+	var queued_intents := [] if pipeline else [{"k": "crew_resume"}]
+	var relay_intents := [] if pipeline else [{"k": "ai_open", "kind": "portrait", "purpose": "line", "entity_id": "medic"}]
+	relay.intents = relay_intents
+	var assembled := caller + queued_intents + relay.intents
+	s.queue(queued_intents)
+	s.intent_source = "correction-test"
+	ok = ok and s.send(caller, 0.99, pipeline)
+	if pipeline:
+		assert_bool("correction retry pipeline waits for drain", ok and s.in_flight() and s.world.get("tick") == 0
+			and stepped_events.is_empty() and relay.deliveries.is_empty())
+		ok = ok and s.drain()
+	var want_events := [[{"k": "correction"}]]
+	assert_bool(label + " delivers final reply once", ok and relay.takes == 1 and stepped_events == want_events
+		and relay.deliveries == want_events and not s.in_flight())
+	assert_bool(label + " logs one logical send", s.sent_log == [{"tick": 1, "source": "correction-test", "intents": assembled}]
+		and s.intent_source.is_empty() and s.queued.is_empty() and s.last_queued == queued_intents
+		and s.relay_intents == relay_intents and s.queued_from == caller.size() and s.relay_from == caller.size() + queued_intents.size())
+	if not pipeline:
+		assert_bool("correction retry sync preserves refusal offsets", s.queued_refused() == [{"i": 1.0, "reason": "queued", "intent": queued_intents[0]}]
+			and s.caller_refused() == [{"i": 2.0, "reason": "relay"}])
+	var next_ok: bool = ok and s.world.get("tick") == 1 and s.send([], 0.1) and s.world.get("tick") == 2
+	s.stop()
+	var attempts := correction_wire_inputs(dump, 1)
+	assert_bool(label + " resends same tick and intents at zero dtau", attempts.size() == 2
+		and attempts[0]["dtau"] == 0.99 and attempts[1]["dtau"] == 0.0
+		and attempts[0]["intents"] == assembled and attempts[1]["intents"] == assembled)
+	assert_bool(label + " advances exactly one tick", next_ok and correction_wire_inputs(dump, 2).size() == 1)
+	var wire := FileAccess.get_file_as_bytes(dump)
+	var initial_start := wire.find(10, wire.find(10) + 1) + 1
+	var retry_start := wire.find(10, initial_start) + 1
+	var recorded := FileAccess.get_file_as_bytes(s.record_path)
+	assert_bool("correction retry pipeline records normalized input" if pipeline else "correction retry records normalized input",
+		attempts.size() == 2 and recorded == wire.slice(0, initial_start) + wire.slice(retry_start)
+		and recorded.get_string_from_utf8().ends_with('{"v":2,"type":"quit"}\n'))
+
+
+func correction_retry_rejected(mode: String, dtau: float, attempts: int) -> bool:
+	var dump := scratch.path_join("correction_retry_%s.ndjson" % mode)
+	var s := fake_correction_retry(mode, dump)
+	var closed: bool = s.start() and s.new_game(7) and not s.send([], dtau) and s.last_error == "bad_response" \
+		and s.world.get("tick") == 0 and not OS.is_process_running(s.child_pid)
+	s.stop()
+	return closed and correction_wire_inputs(dump, 1).size() == attempts
+
+
+## A pipelined heartbeat may be drained long after it was sent (a slow frame, a scene load):
+## its 2 s reply window starts at drain(), not at send(), so a late drain still takes the reply.
+func test_pipelined_late_drain() -> bool:
+	var s := fake("ok")
+	s.pipelined = true
+	var ok := s.start() and s.new_game(7) and s.send([], 0.1, true) and s.in_flight()
+	OS.delay_msec(2100)
+	ok = ok and s.drain() and s.world.get("tick") == 1 and not s.in_flight()
+	assert_bool("pipelined tick drained 2.1 s after send still takes its reply (%s)" % s.last_error, ok)
+	s.stop()
+	return true
+
+
+## An input the sim never answers is still in the record, before the quit line: the held tick
+## line is flushed on cleanup (timeout here; EOF and stop() take the same _cleanup path).
+func test_record_unanswered_input() -> bool:
+	var rec := scratch.path_join("bridge_unanswered.ndjson")
+	var dump := scratch.path_join("bridge_unanswered_child.ndjson")
+	var s := fake("silent_step", dump)
+	s.record_path = rec
+	var ok := s.start() and s.new_game(1) and not s.send([], 0.01) and s.last_error == "step_timeout"
+	var a := FileAccess.get_file_as_bytes(rec)
+	var b := FileAccess.get_file_as_bytes(dump)
+	var lines := a.get_string_from_utf8().split("\n", false)
+	assert_bool("unanswered input recorded before quit (%d lines)" % lines.size(), ok and a == b and lines.size() == 4
+		and lines[2].contains('"type":"input"') and lines[3] == '{"v":2,"type":"quit"}')
+	return true
+
+
+func test_correction_retry() -> bool:
+	check_correction_retry(false)
+	check_correction_retry(true)
+	assert_bool("correction retry rejects a second retry", correction_retry_rejected("repeated", 1.0, 2))
+	assert_bool("correction retry rejects a wrong tick", correction_retry_rejected("wrong_tick", 1.0, 1))
+	assert_bool("correction retry rejects zero dtau", correction_retry_rejected("zero_dtau", 0.0, 1))
+	assert_bool("correction retry rejects negotiated minor 21", correction_retry_rejected("below_minor", 1.0, 1))
+	var dump := scratch.path_join("correction_retry_refused.ndjson")
+	var s := fake_correction_retry("refused", dump)
+	var ok := s.start() and s.new_game(7) and s.send([{"k": "heading"}], 1.0)
+	s.stop()
+	assert_bool("correction retry leaves an unrelated refusal alone", ok and correction_wire_inputs(dump, 1).size() == 1
+		and s.last_refused == [{"i": 0.0, "reason": "moving"}])
+	return true
+
+
 ## The recorded log replays the session headless: same reply lines, byte for byte.
 func test_record_replays() -> bool:
 	var rec := scratch.path_join("bridge_replay.ndjson")
@@ -583,6 +750,9 @@ func _init() -> void:
 		test_malformed_and_refused,
 		test_no_input_before_new_game,
 		test_record_tee,
+		test_correction_retry,
+		test_pipelined_late_drain,
+		test_record_unanswered_input,
 		test_record_replays,
 		test_no_inherited_pipe,
 		test_startup_timeout,
