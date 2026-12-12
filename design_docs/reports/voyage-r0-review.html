@@ -17,13 +17,15 @@ h3{font-size:17px;font-weight:630;letter-spacing:-.015em}button,label[for]{font:
 button:focus-visible,label[for]:focus-within,input:focus-visible+label{outline:3px solid #de8430;outline-offset:4px}
 #clock{background:radial-gradient(ellipse at 9% 92%,#215571 0,transparent 58%),linear-gradient(125deg,#12344b,#102740);color:white;position:relative;overflow:hidden;border-radius:20px;padding:clamp(24px,4vw,48px)}
 .flight{position:relative;display:grid;grid-template-columns:47% auto;align-items:center;gap:3%}
-.orbit{position:absolute;height:140%;top:-1%;left:-1%;opacity:.85;pointer-events:none}
+.orbit{position:absolute;height:140%;max-width:75%;top:-1%;left:-1%;opacity:.85;pointer-events:none}
 #clock p{color:#d8eaf2;font-size:16px;max-width:42ch;margin-top:16px;text-wrap:pretty}
 #clock small{font-size:13px;color:#c5dbe7;display:block;margin-top:18px}
 .instrument{display:grid;gap:18px;position:relative}
 .track{background:repeating-linear-gradient(90deg,transparent 0 calc(11.111% - 1px),#bdd7e62b calc(11.111% - 1px) 11.111%),#7b9baf27;height:15px;margin-top:7px;overflow:hidden;border-radius:2px}
 .bar{height:100%;background:var(--ice);width:13.68%}
 #homeBar{background:var(--gold);width:97%}
+#beamBar{background:#d6dcff;min-width:2px;width:97%}#beamTime{color:#d6dcff}
+#clock #signal{min-height:3.1em;margin:10px 0 0;font-size:14px;color:#d6dcff;max-width:60ch}
 .reading{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:17px}
 .reading b{font-size:29px;font-weight:550;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
 .reading b span{font-size:15px;font-weight:400;letter-spacing:0}
@@ -58,6 +60,11 @@ footer{color:var(--muted);font-size:14px;padding:0 1.8% 35px;display:flex;justif
 details{margin-top:14px}summary{cursor:pointer;color:var(--sea);font-weight:600}.path{overflow-wrap:anywhere}
 @media (max-width:830px){.flight,.guide{grid-template-columns:auto;gap:24px}.guide{padding:27px 2%}.guide aside{padding:0;border:none}#clock p{max-width:60ch}.analysis{padding:23px}.instrument{gap:14px}.intro{gap:20px}.orbit{opacity:.52}header{padding:12px 0}.stops button{padding:7px 8px}#clock small{margin-top:10px}}
 @media (max-width:500px){.reading b{font-size:25px}.reading{font-size:16px}.logo{font-size:18px}header span{display:none}.stops{gap:2px}.stops button{font-size:13px}#clock{padding:22px}.analysis{padding:21px 16px}.guide p{font-size:15px}}
+#burns{padding:14px 1.8%;margin:0;border-block:1px solid var(--edge)}
+#burns p{max-width:92ch;margin:12px 0}#burns .scroll{margin:8px 0}
+#burns summary{font-size:18px}#burns tbody tr:last-child th{border-bottom:0}
+#burns summary:focus-visible,#burns .scroll:focus-visible{outline:2px solid var(--sea);outline-offset:3px}
+@media (min-width:831px) and (max-width:965px),(max-width:495px){.stops{display:grid;grid-template-columns:1fr 1.4fr;margin-left:0}.stops button{padding-inline:3px}}
 @media print{body{background:white}#clock{print-color-adjust:exact;-webkit-print-color-adjust:exact}.actions,details{display:none}#reports table{font-size:10px}.analysis{padding:10px}.scroll{overflow:visible}}
 header a{color:var(--sea);font-size:14px;font-weight:600;text-underline-offset:3px}header a:focus-visible{outline:3px solid #de8430;outline-offset:4px}
 </style>
@@ -81,16 +88,21 @@ header a{color:var(--sea);font-size:14px;font-weight:600;text-underline-offset:3
   <div>
    <h1 id="headline">Two clocks to Alpha Centauri</h1>
    <p>At 99% of light speed, about seven years pass on Earth for each year aboard. How much time will you spend away from home?</p>
-   <small>Explore a recorded round trip at 0.99c. Your route and speed can change these times. News from Earth travels at light speed.</small>
+   <small>Choose a stop on a recorded round trip at 0.99c. Compare the time on Earth with the date of the last signal the ship received. All three bars start at launch.</small>
   </div>
-  <div class="instrument">
-   <div aria-live="polite">
+  <div class="instrument" aria-live="polite">
+   <div>
     <div class="reading">Aboard <b id="shipYears">1.23 <span>years</span></b></div>
     <div class="track" aria-hidden="true"><div class="bar" id="shipBar"></div></div>
    </div>
    <div>
     <div class="reading">Earth frame <b id="homeYears">8.73 <span>years</span></b></div>
     <div class="track" aria-hidden="true"><div class="bar" id="homeBar"></div></div>
+   </div>
+   <div>
+    <div class="reading">Last Earth signal <b id="beamTime">8.73 <span>years</span></b></div>
+    <div class="track" aria-hidden="true"><div class="bar" id="beamBar"></div></div>
+    <p id="signal">Back near Earth, the latest broadcast has almost caught up with Earth’s clock.</p>
    </div>
    <div class="stops" role="group" aria-label="Recorded checkpoints">
     <button type="button" aria-pressed="false">Outbound</button>
@@ -121,6 +133,22 @@ header a{color:var(--sea);font-size:14px;font-weight:600;text-underline-offset:3
   </ul>
  </aside>
 </section>
+<details id="burns">
+ <summary>What does a faster crossing buy?</summary>
+ <p>We flew all three burn profiles from Sol to Alpha Centauri A. The fastest saved <strong>214 days aboard</strong> compared with standard cruise. It arrived only <strong>16 days earlier</strong> by Earth’s clock. The newest broadcast to reach the fast ship had left home less than an hour after launch.</p>
+ <div class="scroll" tabindex="0" role="region" aria-label="Three recorded one-way flights. Scroll sideways on narrow screens.">
+  <table id="burnReadings" aria-label="Recorded arrivals at Alpha Centauri A">
+   <thead><tr><th scope="col">Burn profile</th><th scope="col">Cruise speed</th><th scope="col">Days aboard</th><th scope="col">Earth years</th><th scope="col">Last signal sent</th><th scope="col">Mass equivalent</th></tr></thead>
+   <tbody>
+    <tr><th scope="row">Conserve Mass</th><td>0.901865c</td><td>756.0</td><td>4.791</td><td>+171.7 days</td><td>3.93 kg</td></tr>
+    <tr><th scope="row">Standard Cruise</th><td>0.99c</td><td>224.9</td><td>4.365</td><td>+15.9 days</td><td>8.54 kg</td></tr>
+    <tr><th scope="row">Relativistic Push</th><td>0.999977c</td><td>10.7</td><td>4.321</td><td>+58 min</td><td>79.79 kg</td></tr>
+   </tbody>
+  </table>
+ </div>
+ <p class="sub">We measured both clocks and the signal’s departure date at arrival, counting from launch. The planner quotes the mass equivalent of energy for acceleration, drag and braking. The simulation recorded that energy on all three trips. In this build the available stock stayed at 20,000 kg.</p>
+ <p class="sub">Try another burn profile on a fresh flight. The 4× control changes how quickly the game runs. The burn profile changes the trip itself.</p>
+</details>
 <section class="guide">
  <div>
   <h2>Keep listening to the Spire?</h2>
@@ -163,15 +191,23 @@ header a{color:var(--sea);font-size:14px;font-weight:600;text-underline-offset:3
 const byId=id=>document.getElementById(id);
 // Protocol 2.21 replay of m4_scene_session, ticks 604, 1206, 1804 and 2425.
 // Use measured checkpoints. No interpolation or alternative physics model.
-const checkpoints=[[.30786068185682514,2.1823513236033687],[.61572136054484,4.364702644037912],[.9128068628240905,6.470670754457202],[1.2314423591208195,8.729402731793552]];
+// Ship time, Earth time, emission date of the last received broadcast, in beam.
+const checkpoints=[[0.30786068185682514,2.1823513236033687,0.021833275832214394,true],[0.61572136054484,4.364702644037912,0.043657898470579326,true],[0.9128068628240905,6.470670754457202,0.28253204908519614,false],[1.2314423591208195,8.729402731793552,8.729386870261232,true]];
 const stops=Array.from(document.querySelectorAll('.stops button'));
 function step(i){
  stops.forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
- checkpoints[i].forEach((value,j)=>{
+ checkpoints[i].slice(0,2).forEach((value,j)=>{
   const which=j?'home':'ship', reading=byId(which+'Years');
   reading.firstChild.nodeValue=value.toFixed(2)+' ';
   byId(which+'Bar').style.width=(value/9*100)+'%';
  });
+ const [,,sent,inBeam]=checkpoints[i],days=sent*365.25,display=byId('beamTime');
+ display.firstChild.nodeValue=(sent<1?days.toFixed(1):sent.toFixed(2))+' ';
+ display.querySelector('span').textContent=sent<1?'days':'years';
+ byId('beamBar').style.width=(sent/9*100)+'%';
+ byId('signal').textContent=!inBeam?'Outside the beam, the film stops. The last signal left Earth on day '+days.toFixed(1)+'.':
+  i===3?'Back near Earth, the latest broadcast has almost caught up with Earth’s clock.':
+  'The newest broadcast you can watch left Earth '+days.toFixed(1)+' days after launch. Later signals are still on their way.';
 }
 stops.forEach((b,i)=>b.onclick=()=>step(i));
 step(3);

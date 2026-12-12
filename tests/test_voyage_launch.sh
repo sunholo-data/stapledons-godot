@@ -36,6 +36,16 @@ recorder=design_docs/reports/voyage-r0-results.html
 grep -Fq 'Try the Spire.command' "$guide"
 grep -Fq 'href="voyage-r0-results.html"' "$guide"
 grep -Fq 'href="voyage-r0-review.html"' "$recorder"
+# Compare the last received beam, which freezes on the return, with the
+# separate clocks. All four samples come from protocol 2.21 on the same tape.
+sed -n 's/^const checkpoints=\(.*\);$/\1/p' "$guide" |
+    jq -es 'length==1 and .[0] == [
+        [0.30786068185682514,2.1823513236033687,0.021833275832214394,true],
+        [0.61572136054484,4.364702644037912,0.043657898470579326,true],
+        [0.9128068628240905,6.470670754457202,0.28253204908519614,false],
+        [1.2314423591208195,8.729402731793552,8.729386870261232,true]]' >/dev/null
+grep -Fq 'id="beamTime"' "$guide"
+grep -Fq 'id="burnReadings"' "$guide"
 # Every trace shown in the recorder must have six complete seconds and
 # the slow-frame counts from the six native flights in the R0 report.
 sed -n '/^const flights=\[$/,/^\];$/ { s/^const flights=//; s/;$/ /; p; }' "$recorder" |
