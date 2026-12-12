@@ -55,6 +55,7 @@ func _run() -> void:
 	await test_w16_both_formats()
 	await test_w16_terminal_reasons()
 	await test_w16_backstop_and_late_cache()
+	await test_w16_relay_refusal_scope()
 	await test_canonical_sim_json_ingestion()
 	await test_strategy_dock_and_consoles_integration()
 	await test_title_screen_cosmos_selector()
@@ -862,6 +863,31 @@ func test_w16_terminal_reasons() -> void:
 			and _opens(relay.take_intents()).is_empty())
 		_free_world(w)
 		await process_frame
+
+
+# ---------------------------------------------------------------- M4 relay refusal scope
+
+## A refused plate `ai_open` reaches AiRelay.plate_notes through SimBridge._finish (the production
+## wiring, not a direct call), and a refused `ai_open` of another kind for the same entity and
+## variant adds no plate note. Added for the round-1 judge's survivors (kind guard, _finish hook).
+func test_w16_relay_refusal_scope() -> void:
+	var id := _orb_id("proxima_centauri", "technological")
+	var relay := AiRelay.new(null, null)
+	var portrait := {"k": "ai_open", "kind": "portrait", "purpose": "portrait", "entity_id": id, "context": {"variant": "0"}}
+	relay.on_refused([{"i": 3, "reason": "ai_kind"}], [portrait], 3)
+	check("W16 relay: a refused non-plate ai_open for the same entity and variant adds no plate note", relay.plate_notes.is_empty())
+	var plate := {"k": "ai_open", "kind": "plate", "purpose": "plate", "entity_id": id, "context": {"stage": "first_exchange", "variant": "0"}}
+	var sim := SimBridge.new()
+	sim.ai_relay = relay
+	sim.relay_from = 2
+	sim.relay_intents = [portrait, plate]
+	sim.state = {"type": "state", "status": "ok", "tick": 1, "changes": {}, "refused": [{"i": 3, "reason": "ai_bad_key"}], "events": []}
+	var ok := sim._finish(1)
+	var note: Dictionary = relay.plate_notes[0] if relay.plate_notes.size() == 1 else {}
+	check("W16 relay: SimBridge._finish hands a refused plate ai_open to the relay, scoped to that intent",
+		ok and relay.plate_notes.size() == 1 and str(note.get("type", "")) == "refused" and str(note.get("entity_id", "")) == id
+		and str(note.get("variant", "")) == "0" and str(note.get("reason", "")) == "ai_bad_key")
+	await process_frame
 
 
 # ---------------------------------------------------------------- M4.6 and M4.7
