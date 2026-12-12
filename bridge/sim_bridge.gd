@@ -223,7 +223,8 @@ func start() -> bool:
 		_record = FileAccess.open(record_path, FileAccess.WRITE)
 		if _record == null:
 			push_error("cannot record to %s" % record_path)
-	return hello(started + bootstrap_budget_ms(OS.has_feature("template"), not launch_override.is_empty()))
+	var budget := bootstrap_budget_ms(OS.has_feature("template"), not launch_override.is_empty(), launch.get("cold", false))
+	return hello(started + budget)
 
 
 ## The loading jump (ui/loading_jump.gd) starts the sim a title route will ask for on a
@@ -284,11 +285,13 @@ func _adopt_warm() -> bool:
 	return true
 
 
-## Normal source has no compiled cache on first launch. A measured cold compile
-## exceeded 9 s; allow 30 s for normal source/exported bootstrap. Explicit fixture
-## launches retain 5 s; new_game/input deadlines and child cleanup are unchanged.
-static func bootstrap_budget_ms(exported: bool, overridden: bool) -> int:
-	return 5000 if overridden else 30000
+## An unpacked v1.0.0 runtime took 41.2 s to compile on a loaded Studio,
+## 8.8 s cached. Only an uncached export gets extra time for the first hello.
+## This does not extend new_game or input deadlines.
+static func bootstrap_budget_ms(exported: bool, overridden: bool, cold := false) -> int:
+	if overridden:
+		return 5000
+	return 75000 if exported and cold else 30000
 
 
 ## Send `hello` and accept only an integer protocol major of 2.
@@ -609,7 +612,7 @@ func _launch_plan() -> Dictionary:
 		return {}
 	var args := PackedStringArray(["HOME=" + root.path_join("home")])
 	args.append_array(_run_args(root.path_join("runtime/bin/ailang"), root.path_join("sim")))
-	return {"bin": "/usr/bin/env", "args": args}
+	return {"bin": "/usr/bin/env", "args": args, "cold": not DirAccess.dir_exists_absolute(root.path_join("sim/.ailang/cache"))}
 
 
 ## Runtime cache identity includes simulation source and dependency pins. A new

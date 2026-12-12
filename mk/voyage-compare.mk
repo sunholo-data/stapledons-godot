@@ -37,3 +37,8 @@ voyage-rewrite-playback: voyage-rewrite-playback-test
 	@$(SCRIPT_GATE) voyage-rewrite-playback "$(VOYAGE_VIEW_OUT).log" 600 '^voyage-playback: 2425 scheduled ticks, [1-9][0-9]* intervals, 0 failures$$' -- env -u AI_LIVE $(GODOT) $(AUDIO_OFF) $(VOYAGE_VIEW_ARGS) --path . --script tools/voyage_playback.gd -- "$(VOYAGE_SNAPSHOTS)" "$(VOYAGE_REFERENCE)" "$(VOYAGE_VIEW)" "$(VOYAGE_PACE)" "$(VOYAGE_VIEW_OUT).json"
 
 test: voyage-rewrite-playback-test
+
+VOYAGE_APP ?= build/voyage-r0/Stapledons Voyage.app
+.PHONY: voyage-rewrite-review
+voyage-rewrite-review: ## Test the staged R0 macOS app with a fresh profile and no external AILANG
+	@sh tools/voyage_review.sh "$(VOYAGE_APP)"
