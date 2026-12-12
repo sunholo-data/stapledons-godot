@@ -1301,10 +1301,10 @@ func beam_findings_to_sol() -> Dictionary:
 	add_exchange_entry(entry)
 	compose_status_label.text = "Findings beamed toward Sol · arrival at Earth at galaxy year %.1f." % arrival_yr
 	compose_status_label.theme_type_variation = "HUDOk"
-	_set_guided_status("Beamed to Sol (+6% Sol Science Link · yr %.1f)." % arrival_yr, "HUDOk")
+	_set_guided_status("Beamed to Sol (+6%% Sol Science Link · yr %.1f)." % arrival_yr, "HUDOk")
 	_record_outcome(
 		"first_exchange",
-		"Beamed to Sol · +6% Sol Science Link · arrives yr %.1f" % arrival_yr,
+		"Beamed to Sol · +6%% Sol Science Link · arrives yr %.1f" % arrival_yr,
 		"High-gain optical return beam fired from %s toward Sol (0.0 kg).\nAstrometric, biosphere, and contact dossier reaches Earth at galaxy year %.1f." % [target_name, arrival_yr],
 		"HUDOk"
 	)

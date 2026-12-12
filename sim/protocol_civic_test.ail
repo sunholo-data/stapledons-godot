@@ -10,7 +10,9 @@ import ./protocol_civic (
   isCivicIntentJson, decodeCivicIntent, initialCivicSession,
   stepCivicWithIntents, stepCivicSession, encodeCivicJson, civicContactCleanD68
 )
-import ./core (World, newWorld, defaultParams, tick)
+import ./core (World, newWorld, defaultParams, tick, IAiOpen, IRecord)
+import ./ai (CList)
+import std/crypto (sha256Hex)
 import ./blueprints (isFabricated, screenUnlocksOf)
 import ./town_governance (
   CurrEarthHeritage, CurrXenolinguisticsPhilosophy, CurrClosedLoopEcology,
@@ -18,12 +20,12 @@ import ./town_governance (
   totalHeadcount, cohortBucketsValid
 )
 import ./contact_network (earthSalvationReadiness)
-import ./voyage_events (VoyageEvent, inWorldCleanEvent)
+import ./voyage_events (VoyageEvent, inWorldCleanEvent, canonicalPacedEvents, calmPacingContext, echoKey)
 import std/json (decode)
-import std/list (all, length as listLen, nthOr)
+import std/list (all, filter, map, range, length as listLen, nthOr)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/string (concat, contains, intToStr)
+import std/string (concat, contains, intToStr, join)
 
 pure func testWorld(seed: int) -> World =
   newWorld(seed, false, defaultParams())
@@ -264,4 +266,83 @@ export pure func protocolCivicProbe(dummy: int) -> string {
   let w1 = stepWorldBy(w0, 1.0);
   let out2 = stepCivicWithIntents(out1.session, w0, w1, 1.0, []);
   encodeCivicJson(out2.session)
+}
+
+-- A forced encounter for the Godot input test. All forecasts, choices and
+-- receipts come from the same civic transition as an ordinary voyage.
+export pure func dispatchFixture(_dummy: int) -> string {
+  let world = stepWorldBy(testWorld(42), 4.0);
+  let cs = initialCivicSession(world);
+  match filter(\ev. ev.templateId == "spire_archive_crosstalk", canonicalPacedEvents(calmPacingContext(4.0))) {
+    [incident] => {
+      let ev = { incident | id: "ev_pace_1" };
+      let before = { cs | events: { cs.events | activeModal: Some(ev), eventLog: [ev], nextSeq: 2 } };
+      let order = ICivicEventChoice({ eventId: ev.id, choiceId: "leave_diagnostics_open" });
+      let confirmed = (stepCivicWithIntents(before, world, world, 0.0, [(0, order)])).session;
+      let next = stepWorldBy(world, 3.0);
+      let watch = (stepCivicWithIntents(confirmed, world, next, 3.0, [])).session;
+      let key = match confirmed.events.echo { Some(o) => echoKey(o), None => "" };
+      let request = IAiOpen({ kind: "text", purpose: "director", entityId: key, emotions: Some(["neutral"]),
+        emotion: None, lineReq: None, ageStage: None,
+        context: [{name: "candidates", value: CList(["read_trace", "watch_debrief"])}] });
+      let opened = (tick(world, {dtau: 0.0, intents: [request]})).world;
+      let body = "{neutral} watch_debrief";
+      let recorded = IRecord({source: "ai", req: "1", kind: "text", body: body, sha256: sha256Hex(body)});
+      let accepted = (tick(opened, {dtau: 0.0, intents: [recorded]})).world;
+      let guided = (stepCivicWithIntents(confirmed, accepted, stepWorldBy(accepted, 3.0), 3.0, [])).session;
+      concat(["[", encodeCivicJson(before), ",", encodeCivicJson(confirmed), ",", encodeCivicJson(watch),
+        ",", encodeCivicJson(guided), "]"])
+    },
+    _ => "[]"
+  }
+}
+
+-- Precompute the small decision tree for the standalone review. A Dictionary of
+-- successors is indexed only by legal choices, never by generated text.
+pure func reviewNode(cs: CivicSession, w: World, depth: int) -> string {
+  let branches = if depth == 0 then []
+    else match cs.events.activeModal {
+      None => [],
+      Some(ev) => map(\ch. {
+        let intent = ICivicEventChoice({ eventId: ev.id, choiceId: ch.id });
+        let receipt = (stepCivicWithIntents(cs, w, w, 0.0, [(0, intent)])).session;
+        let next = if depth == 2 then {
+          let later = stepWorldBy(w, 3.0);
+          let watch = (stepCivicWithIntents(receipt, w, later, 3.0, [])).session;
+          reviewNode(watch, later, depth - 1)
+        } else "null";
+        concat(["\"", ch.id, "\":{\"receipt\":", encodeCivicJson(receipt), ",\"next\":", next, "}"])
+      }, ev.choices)
+    };
+  concat(["{\"civic\":", encodeCivicJson(cs), ",\"branches\":{", join(",", branches), "}}"])
+}
+
+export pure func dispatchReview(_dummy: int) -> string {
+  let w = stepWorldBy(testWorld(42), 4.0);
+  let cs = initialCivicSession(w);
+  match filter(\ev. ev.templateId == "spire_archive_crosstalk", canonicalPacedEvents(calmPacingContext(4.0))) {
+    [incident] => {
+      let ev = { incident | id: "ev_pace_1" };
+      reviewNode({ cs | events: { cs.events | activeModal: Some(ev), eventLog: [ev], nextSeq: 2 } }, w, 2)
+    },
+    _ => "{}"
+  }
+}
+
+test "An older nonmodal order outside the recent eight still resolves once" {
+  let world = testWorld(42);
+  let cs = initialCivicSession(world);
+  match canonicalPacedEvents(calmPacingContext(2.0)) {
+    e :: _ => {
+      let deferred = { e | id: "ev_pace_1", isModal: false };
+      let reports = map(\i. { e | id: concat(["news_", intToStr(i)]), isModal: false, choices: [] }, range(0, 9));
+      let before = { cs | events: { cs.events | eventLog: reports ++ [deferred], activeModal: None } };
+      let order = ICivicEventChoice({ eventId: deferred.id, choiceId: firstChoiceIdOf(deferred) });
+      let out = stepCivicWithIntents(before, world, world, 0.0, [(0, order), (1, order)]);
+      contains(encodeCivicJson(before), "ev_pace_1") &&
+      (match out.refused { [r] => r.i == 1 && r.reason == "civic:event_already_resolved", _ => false }) &&
+      (match out.session.lastOrder { Some(r) => r.eventId == deferred.id && r.choiceId == firstChoiceIdOf(deferred), None => false })
+    },
+    _ => false
+  }
 }

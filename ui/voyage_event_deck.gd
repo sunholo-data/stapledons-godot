@@ -67,6 +67,11 @@ var rng_seed: int = 2026
 var _library_events: Array[Dictionary] = []
 var _library_by_id: Dictionary = {}
 var _event_log: Array[Dictionary] = []
+var _civic_bridge: SimBridge
+var _last_orders: Dictionary = {}
+var _page := 0
+var station_open := false
+var _page_button: Button
 var _read_ids: Dictionary = {}
 var _fired_milestones: Dictionary = {}
 var _cooldowns: Dictionary = {}
@@ -123,7 +128,17 @@ func _init(p_user_library_dir: String = DEFAULT_USER_LIBRARY_DIR, p_shipped_libr
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible or not is_card_open():
+	if station_open or not visible or (is_inside_tree() and not is_visible_in_tree()):
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F6 and not is_card_open():
+		if not _spectacle_suppressed and not _event_log.is_empty() and not event.is_command_or_control_pressed() and not event.alt_pressed:
+			if is_alert_active():
+				open_pending_alert()
+			else:
+				open_dispatch(str(_ordered_dispatches()[0].id))
+			get_viewport().set_input_as_handled()
+		return
+	if not is_card_open():
 		return
 	if not str(_active_event.get("resolved_choice_id", "")).is_empty():
 		return
@@ -930,6 +945,8 @@ func announce_earth_beam_shift(in_beam: bool, earth_year: int, context := {}) ->
 
 
 func announce_blueprint_completed(bp_id: String, bp_title: String, context := {}) -> Dictionary:
+	if _last_orders.has("pending"):
+		return {}
 	var mkey := "blueprint:" + bp_id
 	if _fired_milestones.has(mkey):
 		return {}
@@ -979,6 +996,8 @@ func announce_blueprint_completed(bp_id: String, bp_title: String, context := {}
 
 func announce_orbital_arrival(star_id: String, star_name: String, summary_kind := "", context := {}) -> Dictionary:
 	var label := star_name if not star_name.is_empty() else star_id
+	if _last_orders.has("pending"):
+		return {}
 	var kind_note := summary_kind if not summary_kind.is_empty() else "full-spectrum orbital survey"
 	var mkey := "arrival:%s:%s" % [star_id, kind_note]
 	if _fired_milestones.has(mkey):
@@ -1044,13 +1063,109 @@ func push_alert_event(ev: Dictionary) -> Dictionary:
 	return push_event_dict(copy)
 
 
+# Civic occurrence IDs and local library IDs can coincide. Only entries imported
+# here carry an authoritative key. Never send a local announcement to the sim.
+func sync_civic(sim: SimBridge) -> void:
+	if sim == null and _civic_bridge == null:
+		return
+	var events: Dictionary = sim.civic.get("events", {}) if sim != null else {}
+	if sim == _civic_bridge and (is_same(events, _last_orders) or (events.is_empty() and _last_orders.is_empty())):
+		return
+	if sim != _civic_bridge or events.is_empty() or int(events.get("count", 0)) == 0:
+		for item in _event_log.duplicate():
+			if item.has("order_id"):
+				_read_ids.erase(item.id)
+				_event_log.erase(item)
+		if _pending_alert_event.has("order_id"):
+			_pending_alert_event = {}
+			_refresh_alert_beacon()
+		if _active_event.has("order_id"):
+			_close_event_card()
+		_refresh_ticker()
+	_civic_bridge = sim
+	_last_orders = events
+	var pending := {}
+	for entry in events.get("pending", []):
+		var raw: Dictionary = entry.event
+		pending["civic/" + str(raw.id)] = entry
+	var changed := false
+	for item in _event_log:
+		if not item.has("order_id") or not event_needs_decision(item):
+			continue
+		if pending.has(item.id):
+			var effects: Array = pending[item.id].effects
+			pending.erase(item.id)
+			if effects == item.effects:
+				continue
+			item.effects = effects
+		else:
+			var receipt: Variant = events.get("last_order")
+			if receipt is Dictionary and receipt.event_id == item.order_id:
+				item.resolved_choice_id = receipt.choice_id
+				item.receipt = receipt
+				item.summary = events.get("order_summary", item.summary)
+			else:
+				item.choices = []
+				item.summary = "This order is no longer available. " + str(item.summary)
+				item.ticker_line = "Closed · " + str(item.title)
+		changed = true
+		if _pending_alert_event.get("id") == item.id and not event_needs_decision(item):
+			_pending_alert_event = {}
+		if _active_event.get("id") == item.id:
+			_active_event = item.duplicate(true)
+			_rebuild_event_card()
+			complete_stream()
+	var keys := pending.keys()
+	keys.reverse()
+	for key in keys:
+		var order := _normalize_event(pending[key].event)
+		order.order_id = order.id
+		order.id = key
+		order.effects = pending[key].effects
+		_event_log.push_front(order)
+		if order.get("is_modal", false) and _pending_alert_event.is_empty():
+			_pending_alert_event = order
+			_pulse_t = 0.0
+		changed = true
+	if changed:
+		_trim_dispatches()
+		_page = 0
+		_refresh_alert_beacon()
+		_refresh_ticker()
+
+
+func _trim_dispatches() -> void:
+	# Keep all open civic orders, plus a bounded history for local news.
+	var kept := 0
+	for item in _event_log.duplicate():
+		if item.has("order_id") and event_needs_decision(item):
+			continue
+		kept += 1
+		if kept > MAX_EVENT_LOG:
+			_read_ids.erase(item.id)
+			_event_log.erase(item)
+
+
+func _ordered_dispatches() -> Array[Dictionary]:
+	var decisions: Array[Dictionary] = []
+	var news: Array[Dictionary] = []
+	for item in _event_log:
+		if event_needs_decision(item):
+			decisions.append(item)
+		else:
+			news.append(item)
+	decisions.append_array(news)
+	return decisions
+
+
 func push_event_dict(ev: Dictionary) -> Dictionary:
 	if ev.is_empty():
 		return {}
 	var norm := _normalize_event(ev)
+	norm.erase("order_id")
 	_event_log.push_front(norm)
-	if _event_log.size() > MAX_EVENT_LOG:
-		_event_log.resize(MAX_EVENT_LOG)
+	_trim_dispatches()
+	_page = 0
 	if bool(norm.get("alert_first", false)):
 		_pending_alert_event = norm.duplicate(true)
 		_pulse_t = 0.0
@@ -1137,11 +1252,14 @@ func advance_pacing(ship_years_delta: float, context := {}) -> Dictionary:
 	var eligible: Array[Dictionary] = []
 	for tpl in _library_events:
 		var tid := str(tpl.get("id", ""))
+		# Only the simulation can create a persistent echo investigation.
+		if tid == "spire_archive_crosstalk":
+			continue
 		var ready_yr := float(_cooldowns.get(tid, -100.0))
 		if _pacing_ship_year >= ready_yr:
 			eligible.append(tpl)
 	if eligible.is_empty():
-		eligible = _library_events.duplicate()
+		return {}
 
 	# Deterministic seeded pick (D-7) using stable hash of seed + step + ship_year
 	_rng_step += 1
@@ -1168,7 +1286,7 @@ func advance_pacing(ship_years_delta: float, context := {}) -> Dictionary:
 
 ## Draws a specific template from the live library by ID (useful for directed testing or AI cues).
 func trigger_library_event_by_id(template_id: String, context := {}) -> Dictionary:
-	if not _library_by_id.has(template_id):
+	if template_id == "spire_archive_crosstalk" or not _library_by_id.has(template_id):
 		return {}
 	var tpl: Dictionary = _library_by_id[template_id]
 	var instance := tpl.duplicate(true)
@@ -1188,13 +1306,13 @@ func open_dispatch(event_id: String) -> bool:
 			if str(_pending_alert_event.get("id", "")) == event_id:
 				_pending_alert_event = {}
 				_refresh_alert_beacon()
-			_open_event_card(ev, bool(ev.get("is_modal", false)) and str(ev.get("resolved_choice_id", "")).is_empty())
+			_open_event_card(ev, (ev.has("order_id") or bool(ev.get("is_modal", false))) and event_needs_decision(ev))
 			return true
 	return false
 
 
 func select_choice(choice_id: String) -> Dictionary:
-	if _active_event.is_empty():
+	if not event_needs_decision(_active_event):
 		return {}
 	var ev_id := str(_active_event.get("id", ""))
 	var matched: Dictionary = {}
@@ -1204,6 +1322,49 @@ func select_choice(choice_id: String) -> Dictionary:
 			break
 	if matched.is_empty():
 		return {}
+	if _active_event.has("order_id"):
+		var order_id := str(_active_event.order_id)
+		var heading := _card_body.find_child("EventChoicesHeading", true, false) as Label
+		# A prior pipelined tick may still change the preview. Require a fresh
+		# confirmation if draining it changed the terms on the visible card.
+		if _civic_bridge == null or not _civic_bridge.drain():
+			heading.text = "Ship link unavailable · Order unconfirmed"
+			return {}
+		var forecast: Array = _active_event.effects
+		sync_civic(_civic_bridge)
+		if _active_event.get("id") != ev_id or not event_needs_decision(_active_event):
+			return {}
+		if _active_event.effects != forecast:
+			var updated := _card_body.find_child("EventChoicesHeading", true, false) as Label
+			updated.text = "Crew conditions changed · Review the new costs"
+			return {}
+		heading.text = "Sending order…"
+		# SimBridge.send drains any prior tick and waits for this intent's reply.
+		var sent := _civic_bridge.civic_event_choice(order_id, choice_id)
+		var receipt: Variant = _civic_bridge.civic.get("events", {}).get("last_order") if sent else null
+		if not sent:
+			heading.text = "Ship link unavailable · Order unconfirmed"
+			return {}
+		if not _civic_bridge.caller_refused().is_empty():
+			heading.text = "Order refused · Reopen Dispatches to check the latest report"
+			return {}
+		if not (receipt is Dictionary) or receipt.event_id != order_id or receipt.choice_id != choice_id:
+			heading.text = "Order unconfirmed · Check Dispatches before trying again"
+			return {}
+		sync_civic(_civic_bridge)
+		var candidates: Array = _last_orders.get("watch_candidates", [])
+		var relay := _civic_bridge.ai_relay as AiRelay
+		if candidates.size() > 1 and relay != null and relay.mode == "live":
+			relay.open("text", "director", str(_last_orders.watch_key), {
+				"emotions": ["neutral"],
+				"context": {"candidates": candidates, "recent": [choice_id],
+					"tradeoffs": ["A technical inquiry risks morale for evidence.", "A debrief trades calm for trust."]}
+			})
+		var action := str(matched.get("follow_up_action", ""))
+		if not action.is_empty():
+			_close_event_card()
+		choice_selected.emit(ev_id, choice_id, action)
+		return {"event_id": ev_id, "choice_id": choice_id, "follow_up_action": action, "choice": matched}
 	_active_event["resolved_choice_id"] = choice_id
 	_read_ids[ev_id] = true
 	for i in _event_log.size():
@@ -1235,6 +1396,10 @@ func is_card_open() -> bool:
 
 func get_active_event() -> Dictionary:
 	return _active_event.duplicate(true)
+
+
+func has_dispatches() -> bool:
+	return not _event_log.is_empty()
 
 
 func get_event_log() -> Array[Dictionary]:
@@ -1407,6 +1572,14 @@ func _build_shell() -> void:
 	_ticker_expand_button.focus_mode = Control.FOCUS_NONE
 	_ticker_expand_button.add_theme_font_size_override("font_size", 11)
 	_ticker_expand_button.pressed.connect(toggle_ticker_expanded)
+	_page_button = Button.new()
+	_page_button.name = "NextDispatchPage"
+	_page_button.theme_type_variation = "HUDFlat"
+	_page_button.add_theme_font_size_override("font_size", 11)
+	_page_button.pressed.connect(func() -> void:
+		_page += 1
+		_refresh_ticker())
+	t_head.add_child(_page_button)
 	t_head.add_child(_ticker_expand_button)
 
 	ticker_window = MovableHudWindow.attach(_ticker_panel, "Console Dispatches", t_head, {"add_minimize_button": false})
@@ -1548,7 +1721,9 @@ func _refresh_alert_beacon() -> void:
 	var title := str(_pending_alert_event.get("title", "Ship Dispatch"))
 	var eyebrow := str(_pending_alert_event.get("eyebrow", "SHIP DISPATCH"))
 	if _alert_headline_label != null:
-		_alert_headline_label.text = "⚡ INCOMING TRANSMISSION · %s" % title
+		var order := _pending_alert_event.has("order_id")
+		_alert_headline_label.text = ("DECISION NEEDED · " if order else "⚡ INCOMING TRANSMISSION · ") + title
+		_alert_open_button.text = "Review [F6]" if order else "Read Live"
 	if _alert_subtitle_label != null:
 		_alert_subtitle_label.text = eyebrow
 	_alert_panel.visible = true
@@ -1574,6 +1749,7 @@ func _center_card_if_unmoved() -> void:
 func _apply_ticker_layout() -> void:
 	if _ticker_rows_box != null:
 		_ticker_rows_box.visible = _ticker_expanded
+		_page_button.visible = _ticker_expanded and _event_log.size() > MAX_TICKER_ROWS
 	if _ticker_expand_button != null:
 		_ticker_expand_button.text = "▾" if _ticker_expanded else "▴"
 		_ticker_expand_button.tooltip_text = "Collapse dispatches" if _ticker_expanded else "Expand dispatches"
@@ -1618,7 +1794,8 @@ func _refresh_ticker() -> void:
 		c.queue_free()
 	var unread := get_unread_count()
 	if _ticker_title_label != null:
-		_ticker_title_label.text = "◈ Dispatches (%d)" % _event_log.size()
+		_ticker_title_label.text = "Dispatches [F6]" if get_pending_decision_count() > 0 else "◈ Dispatches (%d)" % _event_log.size()
+		_ticker_title_label.tooltip_text = "F6 opens the first outstanding order or the latest report"
 	if _ticker_unread_label != null:
 		if unread > 0:
 			_ticker_unread_label.text = "%d unread" % unread
@@ -1643,9 +1820,15 @@ func _refresh_ticker() -> void:
 	if _ticker_panel != null and (ticker_window == null or not ticker_window.is_minimized):
 		_ticker_panel.visible = true
 
-	var shown := mini(_event_log.size(), MAX_TICKER_ROWS)
+	var ordered := _ordered_dispatches()
+	var pages := ceili(float(ordered.size()) / MAX_TICKER_ROWS)
+	_page %= pages
+	_page_button.text = "%d/%d  ›" % [_page + 1, pages]
+	_page_button.tooltip_text = "Next dispatches"
+	var start := _page * MAX_TICKER_ROWS
+	var shown := mini(ordered.size() - start, MAX_TICKER_ROWS)
 	for i in shown:
-		var ev: Dictionary = _event_log[i]
+		var ev: Dictionary = ordered[start + i]
 		var ev_id := str(ev.get("id", ""))
 		var resolved := not str(ev.get("resolved_choice_id", "")).is_empty()
 		var needs_decision := event_needs_decision(ev)
@@ -1817,7 +2000,7 @@ func _rebuild_event_card() -> void:
 
 	var close_btn := Button.new()
 	close_btn.name = "DismissCardButton"
-	var defer_modal := is_modal and resolved_id.is_empty()
+	var defer_modal := (is_modal or event_needs_decision(_active_event)) and resolved_id.is_empty()
 	close_btn.text = "Decide Later" if defer_modal else "Close"
 	close_btn.tooltip_text = "Return to bridge — this dispatch stays flagged in your inbox until you decide" if defer_modal else "Close dispatch card"
 	close_btn.theme_type_variation = "HUDFlat"
@@ -1900,6 +2083,9 @@ func _rebuild_event_card() -> void:
 		c_head.text = ("⚡ DECISION REQUIRED · CHOOSE 1 OF %d OPTIONS" % choices.size()) if resolved_id.is_empty() else "✓ DECISION RECORDED"
 		c_head.theme_type_variation = "HUDWarn" if resolved_id.is_empty() else "HUDOk"
 		c_head.add_theme_font_size_override("font_size", 11)
+		if _active_event.has("receipt"):
+			var receipt: Dictionary = _active_event.receipt
+			c_head.text = "Order recorded · Ship year %.2f · %s" % [receipt.year, _effect_text(receipt)]
 		footer_box.add_child(c_head)
 
 		var c_box := VBoxContainer.new()
@@ -2011,10 +2197,18 @@ func _build_reaction_row(r: Dictionary, idx: int) -> PanelContainer:
 	return panel
 
 
+static func _effect_text(effect: Dictionary) -> String:
+	return "%+d content citizens · %+d aligned" % [int(effect.content), int(effect.aligned)]
+
+
 func _build_choice_button(ch: Dictionary, idx: int, resolved_id: String) -> Button:
 	var cid := str(ch.get("id", "choice_%d" % idx))
 	var label := str(ch.get("label", "Proceed"))
 	var stakes := str(ch.get("stakes_tag", ""))
+	if resolved_id.is_empty():
+		for effect in _active_event.get("effects", []):
+			if effect.choice_id == cid:
+				stakes += "\n" + _effect_text(effect)
 	var is_picked := (not resolved_id.is_empty() and resolved_id == cid)
 
 	var btn := Button.new()

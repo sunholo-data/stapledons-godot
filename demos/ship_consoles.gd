@@ -1612,6 +1612,7 @@ func _on_blueprint_fabricated(bp_id: String) -> void:
 				if str(bp.get("id", "")) == bp_id:
 					bp_title = str(bp.get("name", bp_id))
 					break
+		voyage_event_deck.sync_civic(sb)
 		voyage_event_deck.announce_blueprint_completed(bp_id, bp_title, _event_deck_context())
 		_sync_event_deck_visibility()
 	if contact_console != null:
@@ -1799,8 +1800,15 @@ func _sync_event_deck_visibility() -> void:
 	if demo.sky_only or (demo.benchmark != null and demo.benchmark.running) or (command != null and command.visible) or (demo.crossing_review != null and demo.crossing_review.visible) or demo.solar_tour != null or demo.black_hole != null:
 		voyage_event_deck.visible = false
 		return
+	voyage_event_deck.station_open = not focused.is_empty() or (demo.navigation_window != null and demo.navigation_window.visible)
+	voyage_event_deck.sync_civic(_civic_sim())
+	if voyage_event_deck.station_open and voyage_event_deck.is_card_open() and voyage_event_deck.get_active_event().has("order_id"):
+		voyage_event_deck.dismiss_card()
+	if voyage_event_deck.station_open and not voyage_event_deck.is_card_open():
+		voyage_event_deck.visible = false
+		return
 	var has_alert := voyage_event_deck.has_method("is_alert_active") and bool(voyage_event_deck.call("is_alert_active"))
-	var has_content := voyage_event_deck.is_card_open() or has_alert or not voyage_event_deck.get_event_log().is_empty()
+	var has_content := voyage_event_deck.is_card_open() or has_alert or voyage_event_deck.has_dispatches()
 	voyage_event_deck.visible = has_content
 
 
@@ -1824,15 +1832,7 @@ func _on_event_deck_pause_requested(want_pause: bool) -> void:
 			demo.toggle_tour_pause()
 
 
-func _on_event_deck_choice_selected(event_id: String, choice_id: String, follow_up_action: String) -> void:
-	var sb := _civic_sim()
-	if sb != null and not event_id.is_empty() and not choice_id.is_empty():
-		var events_sec: Variant = sb.civic.get("events", null)
-		if not (events_sec is Dictionary) and sb.world is Dictionary:
-			events_sec = (sb.world as Dictionary).get("civic", {}).get("events", null)
-		var active_modal: Variant = (events_sec as Dictionary).get("active_modal", null) if events_sec is Dictionary else null
-		if active_modal is Dictionary and str((active_modal as Dictionary).get("id", "")) == event_id:
-			sb.civic_event_choice(event_id, choice_id)
+func _on_event_deck_choice_selected(_event_id: String, _choice_id: String, follow_up_action: String) -> void:
 	_sync_event_deck_visibility()
 	var act := follow_up_action.strip_edges()
 	if not act.is_empty():
@@ -1922,6 +1922,7 @@ func _handle_non_sol_arrival() -> void:
 			"orbital_regime": orbital_regime,
 		})
 	if _event_deck_enabled and voyage_event_deck != null:
+		voyage_event_deck.sync_civic(_civic_sim())
 		voyage_event_deck.announce_orbital_arrival(star_id, star_name, orbital_regime, _event_deck_context())
 		_sync_event_deck_visibility()
 
@@ -2317,7 +2318,11 @@ func _advance_prologue_hooks(dt: float) -> void:
 				elif tau > _last_pacing_tau + 0.01:
 					var delta_tau := tau - _last_pacing_tau
 					_last_pacing_tau = tau
-					voyage_event_deck.advance_pacing(delta_tau, _event_deck_context())
+					# Keep library stories in quiet intervals between civic orders.
+					var civic_sim := _civic_sim()
+					var pending: Array = civic_sim.civic.get("events", {}).get("pending", []) if civic_sim != null else []
+					if pending.is_empty():
+						voyage_event_deck.advance_pacing(delta_tau, _event_deck_context())
 	spire_prologue.advance(dt)
 	_sync_event_deck_visibility()
 

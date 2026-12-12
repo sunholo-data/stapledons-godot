@@ -33,6 +33,7 @@ frozen golden, prints `skipped` with the reason; no case compared fails.
 import argparse
 import concurrent.futures
 import hashlib
+import json
 import os
 import platform
 import re
@@ -101,6 +102,7 @@ class Ctx:
         self.ailang = shlex.split(os.environ.get("AILANG", "ailang"))
         self.ticks = a.ticks
         self.sim_only = a.sim_only
+        self.with_reach = a.with_reach
         self.vm_only = a.vm_only
         os.makedirs(self.scratch, exist_ok=True)
 
@@ -153,14 +155,24 @@ def all_cases(ctx):
 
 
 def run(ctx, case, vm):
-    args = ctx.ailang + ["run", "--quiet"] + (["--bytecode"] if vm else []) + \
-        ["--package-dir", os.path.join(ctx.root, "sim"), "--caps", "IO", "--entry", "main", os.path.join(ctx.root, "sim", "ship.ail")]
+    args = ctx.ailang + ["run", "--quiet"] + (["--bytecode"] if vm else [])
+    args += ["--package-dir", os.path.join(ctx.root, "sim")]
+    if ctx.with_reach:
+        # Match SimBridge._launch_plan. No path or capability comes from the recording.
+        base = os.path.join(ctx.root, "data", "starmap")
+        paths = {k: os.path.join(base, name) for k, name in (
+            ("bin", "reach_100pc.bin"), ("sidecar", "reach_100pc.json"), ("starsJson", "stars.json"))}
+        args += ["--caps", "IO,FS", "--entry", "mainReach", "--args-json", json.dumps(paths)]
+    else:
+        args += ["--caps", "IO", "--entry", "main"]
+    args.append(os.path.join(ctx.root, "sim", "ship.ail"))
     if ctx.sim_only:
         # This is the sole service-launch site for sim-only replay. Recorded
         # ai_request/record exchanges are bytes, never dispatched to a provider.
         assert args[-1] == os.path.join(ctx.root, "sim", "ship.ail")
         assert "ai/service.ail" not in " ".join(args)
-        assert args.count("--caps") == 1 and args[args.index("--caps") + 1] == "IO"
+        assert args.count("--caps") == 1
+        assert args[args.index("--caps") + 1] == ("IO,FS" if ctx.with_reach else "IO")
     t = time.monotonic()
     with open(case.log, "rb") as f:
         r = subprocess.run(args, stdin=f, capture_output=True)
@@ -424,6 +436,7 @@ def main():
     p.add_argument("--record")
     p.add_argument("--compat", action="store_true")
     p.add_argument("--sim-only", action="store_true")
+    p.add_argument("--with-reach", action="store_true", help="replay a session using the installed 100 pc catalogue")
     p.add_argument("--vm-only", action="store_true")
     p.add_argument("--positive-control", action="store_true")
     p.add_argument("--ticks", type=int, default=int(os.environ.get("REPLAY_TICKS", "10000")))
@@ -432,6 +445,8 @@ def main():
     p.add_argument("--replays")
     p.add_argument("--scratch")
     a = p.parse_args()
+    if a.with_reach and (not a.session or a.record or a.compat):
+        p.error("--with-reach requires a standalone --session")
     if a.vm_only and (a.record or a.compat):
         p.error("--vm-only cannot be combined with --record or --compat")
     ctx = Ctx(a)

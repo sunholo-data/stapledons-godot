@@ -436,7 +436,8 @@ func test_movable_windows_and_spire_directive() -> void:
 
 
 func test_galaxy_map_choice_first_and_movable_subpanels() -> void:
-	var demo: Node = await _new_demo()
+	# A fresh plot requires the helm at rest. The intro commits its own escape.
+	var demo: Node = await _new_demo({"opening_mode": "direct"})
 	var c: ShipConsoles = demo.consoles
 	c.open_strategy_station("navigation")
 	await process_frame
@@ -519,7 +520,7 @@ func test_wave10_cross_slice_integration() -> void:
 	await process_frame
 
 	# 2. Live Protocol 2.21 sidecar forwarding via ShipConsoles + ResourceTopBar hydration.
-	var demo: Node = await _new_demo()
+	var demo: Node = await _new_demo({"opening_mode": "direct"})
 	var c: ShipConsoles = demo.consoles
 	c.open_strategy_station("navigation")
 	await process_frame
@@ -530,9 +531,14 @@ func test_wave10_cross_slice_integration() -> void:
 
 	c.open_strategy_station("town")
 	await process_frame
+	c._event_deck_enabled = true
+	c._sync_event_deck_visibility()
+	check("Town station takes input priority over dispatch numbers", c.voyage_event_deck.station_open)
 	c.town_council.set_curriculum("xenolinguistics_philosophy")
 	c.town_council.set_birth_policy("encourage")
 	c.town_council.fabricate_blueprint("bp_lincos_correlator")
+	check("Queuing a blueprint does not announce a local completion",
+		c.voyage_event_deck.get_event_log().all(func(e): return e.get("template_id", "") != "disc_blueprint_completed"))
 	var civic_town: Dictionary = sim.world.get("civic", {}).get("town", {})
 	check("TownCouncilPanel curriculum/birth/fabricate forward live to Protocol 2.21 SimBridge",
 		str(civic_town.get("primary_curriculum", "")) == "xenolinguistics_philosophy"
@@ -542,6 +548,9 @@ func test_wave10_cross_slice_integration() -> void:
 	c.open_strategy_station("contact")
 	await process_frame
 	c.contact_console.beam_findings_to_sol()
+	check("Sol transmission reports the link change and arrival year",
+		c.contact_console._last_outcome_summary.contains("+6% Sol Science Link") and
+		c.contact_console._last_outcome_summary.contains("arrives yr"))
 	var civic_contact: Dictionary = sim.world.get("civic", {}).get("contact", {})
 	check("ContactConsole beam_findings_to_sol forwards civic_beam_earth live to Protocol 2.21 SimBridge",
 		int(civic_contact.get("sol_beams_sent", 0)) >= 1)

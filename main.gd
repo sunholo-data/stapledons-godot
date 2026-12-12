@@ -203,6 +203,11 @@ func _run_ship_finish_review(output: String) -> void:
 
 func _ready() -> void:
 	var args := _user_args()
+	if args.has("dispatch-review"):
+		set_process(false)
+		set_process_unhandled_key_input(false)
+		add_child(preload("res://ui/dispatch_review.gd").new())
+		return
 	if args.has("ship-finish-review"):
 		_run_ship_finish_review.call_deferred(str(args["ship-finish-review"]))
 		return

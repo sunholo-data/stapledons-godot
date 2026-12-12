@@ -1,0 +1,33 @@
+{
+  "sprint": "R3-DISPATCH",
+  "round": 1,
+  "evaluator": "Codex independent reviewer, same family as executor. Preliminary review only.",
+  "scope": "Working tree during development on 4a2a3afe, 2026-12-11. Earlier local logs and read-only inspections. No full suite, merge, publication or cross-family approval.",
+  "score": 30,
+  "pass": false,
+  "breakdown": {
+    "tests": {"score": 0, "maximum": 20, "reason": "The strategy-game-run end-state comparison failed after all 26 Godot assertions passed."},
+    "lint": {"score": 10, "maximum": 10, "reason": "make lint-precision uid-guard audio-silent-guard and git diff --check passed."},
+    "acceptance_criteria": {"score": 0, "maximum": 30, "reason": "All three sprint features have passes null at review time. None of the six design criteria is fully attested. Partial evidence below."},
+    "code_quality": {"score": 8, "maximum": 15, "reason": "Good separation of order identity, clamped cohort preview and accepted effects. Missing completion notes and timestamps. Long sync and selection functions combine transport, ownership and UI mutation."},
+    "docs": {"score": 5, "maximum": 15, "reason": "Runnable dispatch fixture and input example present. Design still says proposed, and changelog awaits landing."},
+    "design_fidelity": {"score": 7, "maximum": 10, "reason": "The bounded two-step encounter and agency-preserving receipt are implemented. Human review, integrated station focus, in-flight freshness and broader persona coverage remain open."}
+  },
+  "evidence": {
+    "A1": ".godot/tmp/dpro4.log reports 19 passes including order, duplicate, receipt and refusal. dpar.log reports 18 byte-identical replies. The real transport test selects the first available event and does not separately prove a deferred ninth nonmodal civic order.",
+    "B1": ".godot/tmp/dispatch-flow.log reports 10 passes on the isolated subviewport. dsuite.log reports 51 voyage event assertions. No covered-control negative test or competing station in that fixture.",
+    "B2": "No human acceptance record or combined-build review available.",
+    "C1": "dguard.log reports 12 identical orchestrator beats. dsuite.log reports the seeded echo test passes. The later watch fixture uses a direct recorded-line input, without a complete provider request to accepted record replay.",
+    "C2": "dispatch-matrix.json has 56 runs with zero offers. dispatch-sweep.json has 448 schedules, 19 distinct seeds with an offer, 133 initial choices and 126 follow-ups. This samples annual watches with fixed resonance and synthetic mood. It does not establish natural voyage frequency, deferral behavior or strategic balance.",
+    "C3": "Tick 353 of the strategy bot live and standalone final states differs only in changes.evidence.candidates, 292 live versus 106 standalone. The civic objects compare equal. Test driver uses named controls and lacks a blind review."
+  },
+  "blocking": [
+    "Align the strategy bot replay entrypoint with SimBridge._launch_plan. With the Reach assets installed the bridge uses mainReach while mk/strategy-game-run.mk and tools/replay.py invoke main. Retain the exact comparison and rerun.",
+    "Test station overlays and occlusion. Guard numbered order input from an obscured card and prevent a pending pipelined sim tick from changing the preview underneath confirmation.",
+    "Close the missing acceptance evidence, update sprint progress honestly, then request cross-family review and Mark's combined-build acceptance."
+  ],
+  "non_blocking": [
+    "The executor began guarding duplicate local and civic arrivals and blueprints during review. Exercise them together in the installed scene and preserve a visible cue for the authoritative event.",
+    "Consider an explicit pending state that survives a frame, since setting a label immediately before a synchronous bridge call may never paint."
+  ]
+}

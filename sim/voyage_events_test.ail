@@ -10,7 +10,7 @@ import ./voyage_events (
   DiscoveryKind, DiscFirstBiosignature, DiscFirstTechnosignature, DiscEarthBeamShift, DiscBlueprintCompleted, DiscOrbitalArrival,
   CrewReaction, EventChoice, VoyageEvent, PacingContext, VoyageEventState, PacedTemplate, EventStepResult, ChoiceResolution,
   initialEventState, calmPacingContext, pacedEventLibrary, livingVoices,
-  triggerDiscoveryEvent, stepPacedEvents, resolveEventChoice,
+  triggerDiscoveryEvent, stepPacedEvents, stepPacedRecorded, resolveEventChoice, echoKey,
   encodeEventJson, encodeEventLogJson, inWorldCleanEvent, inWorldCleanText, allChoicesHaveStakes,
   minSpacingForBeat, decodeAndValidateLibraryEvent, mergeEventLibrary, canonicalPacedEvents,
   buildEventAuthorPrompt, isBuiltInDiscoveryId
@@ -287,4 +287,45 @@ test "W9-5 AI-growable library validator accepts clean schema JSON and rejects m
 
 test "W9-5 strict VM parity digest succeeds" {
   contains(voyageEventsVm(0), "voyage-events-ok:")
+}
+
+test "Basalt bus offers only orders with real consequences" {
+  let echoes = filter(\ev. ev.templateId == "spire_archive_crosstalk", canonicalPacedEvents(calmPacingContext(5.0)));
+  listLen(echoes) == 1 && allTrue(map(\ev. listLen(ev.choices) == 2, echoes))
+}
+
+test "A later watch remembers the order, validates a recorded pick and consumes it once" {
+  let ctx = calmPacingContext(7.0);
+  let incidents = filter(\ev. ev.templateId == "spire_archive_crosstalk", canonicalPacedEvents(ctx));
+  assert match incidents {
+    [ev] => {
+      let st = { initialEventState() | eventLog: [ev], activeModal: Some(ev) };
+      let damp = (resolveEventChoice("damp_basalt_conduit", ev, st)).state;
+      let watch = (resolveEventChoice("leave_diagnostics_open", ev, st)).state;
+      let later = calmPacingContext(10.0);
+      let a = stepPacedEvents(42, later, damp);
+      let b = stepPacedEvents(42, later, watch);
+      let cold = stepPacedEvents(42, { later | moodPct: 20, voices: [] }, watch);
+      let key = match watch.echo { Some(o) => echoKey(o), None => "" };
+      let reply = {req: 1, entityId: key, segments: [{emotion: "neutral", text: "watch_debrief"}]};
+      let picked = stepPacedRecorded(42, later, watch, [reply]);
+      let illegal = stepPacedRecorded(42, later, watch, [{reply | segments: [{emotion: "neutral", text: "reopen_bus"}]}]);
+      let stale = stepPacedRecorded(42, later, watch, [{reply | req: 0}]);
+      let malformed = stepPacedRecorded(42, later, watch, [{reply | segments: [{emotion: "neutral", text: "watch_debrief EXTRA"}]}]);
+      let duplicate = stepPacedRecorded(42, later, watch, [reply, reply]);
+      stale.triggered == b.triggered && malformed.triggered == b.triggered && duplicate.triggered == b.triggered &&
+      (stepPacedEvents(42, ctx, watch)).triggered == None &&
+      a.state.echo == None && b.state.echo == None &&
+      (match (a.triggered, b.triggered, cold.triggered, picked.triggered, illegal.triggered) {
+        (Some(x), Some(y), Some(z), Some(p), Some(q)) =>
+          x.templateId == "reopen_bus" && y.templateId == "read_trace" &&
+          z.templateId == "watch_debrief" && listLen(z.reactions) == 0 &&
+          p.templateId == "watch_debrief" && q.templateId == y.templateId &&
+          inWorldCleanEvent(x) && inWorldCleanEvent(y) &&
+          contains((resolveEventChoice("study_trace", y, b.state)).resolvedEvent.summary, "timestamp"),
+        _ => false
+      })
+    },
+    _ => false
+  }
 }

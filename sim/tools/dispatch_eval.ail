@@ -1,0 +1,69 @@
+module stapledons/sim/tools/dispatch_eval
+
+-- Sample the civic event scheduler at each ship anniversary of the existing
+-- campaign matrix. This is a timing probe, not a reconstruction of a live town.
+import stapledons/sim/strategy_runner (PersonaKind, BeaconSprinter, ArkShepherd, EarthTethered, ArchiveLoyalist, ArchiveSkeptic, AdaptiveOpportunist, UniformRandom, personaId, allPersonas, evalPresetIds, runCampaign)
+import stapledons/sim/tools/strategy_eval (defaultSeeds, defaultMaxLegs)
+import stapledons/sim/voyage_events (VoyageEventState, initialEventState, calmPacingContext, stepPacedEvents, resolveEventChoice)
+import std/list (map, flatMap, length, range)
+import std/option (Some, None)
+import std/math (intToFloat)
+import std/json (Json, encode, jo, kv, js, ja, jnum, jint)
+
+-- Only public choices and the watch's mood enter the order policy.
+pure func investigate(p: PersonaKind, mood: int, coin: int) -> bool =
+  match p {
+    BeaconSprinter => true,
+    ArchiveLoyalist => true,
+    ArkShepherd => false,
+    EarthTethered => false,
+    ArchiveSkeptic => mood >= 70,
+    AdaptiveOpportunist => mood >= 60,
+    UniformRandom => coin % 2 == 0
+  }
+
+pure func watches(seed: int, p: PersonaKind, end: float, year: int, state: VoyageEventState, log: [Json]) -> [Json] =
+  if intToFloat(year) > end then log
+  else {
+    let mood = 78 + state.moodAdjustTotal;
+    let ctx = { calmPacingContext(intToFloat(year)) | moodPct: mood, spireResonance: 0.35 };
+    let step = stepPacedEvents(seed, ctx, state);
+    match step.triggered {
+      None => watches(seed, p, end, year + 1, step.state, log),
+      Some(ev) => match ev.choices {
+        a :: b :: _ => {
+          let echo = ev.templateId == "spire_archive_crosstalk";
+          let follow = ev.templateId == "read_trace" || ev.templateId == "watch_debrief" || ev.templateId == "reopen_bus";
+          let seek = investigate(p, mood, seed + year);
+          let choice = if echo then (if seek then b else a) else if follow && !seek then b else a;
+          let next = (resolveEventChoice(choice.id, ev, step.state)).state;
+          let rows = if echo || follow then log ++ [jo([
+            kv("year", jint(year)), kv("offer", js(ev.templateId)), kv("pick", js(choice.id))
+          ])] else log;
+          watches(seed, p, end, year + 1, next, rows)
+        },
+        _ => watches(seed, p, end, year + 1, step.state, log)
+      }
+    }
+  }
+
+pure func sample(preset: string, p: PersonaKind, seed: int) -> Json {
+  let run = runCampaign(preset, p, seed, defaultMaxLegs());
+  let log = watches(seed, p, run.shipYears, 1, initialEventState(), []);
+  jo([kv("persona", js(personaId(p))), kv("preset", js(preset)), kv("seed", jint(seed)),
+      kv("ship_years", jnum(run.shipYears)), kv("orders", ja(log)),
+      kv("status", js(if length(log) == 0 then "no_offer" else if length(log) % 2 == 1 then "awaiting_watch" else "complete"))])
+}
+
+export pure func dispatchMatrix(_dummy: int) -> string =
+  encode(ja(flatMap(\id. flatMap(\p. map(\seed. sample(id, p, seed), defaultSeeds()), allPersonas()), evalPresetIds())))
+
+-- Independent sensitivity sweep. Match all personas on the same watch schedule,
+-- then compare the responses to the same opportunities. No forced encounter.
+pure func sweep(p: PersonaKind, seed: int) -> Json {
+  let log = watches(seed, p, 24.0, 1, initialEventState(), []);
+  jo([kv("persona", js(personaId(p))), kv("seed", jint(seed)), kv("orders", ja(log))])
+}
+
+export pure func dispatchSweep(_dummy: int) -> string =
+  encode(ja(flatMap(\p. map(\seed. sweep(p, seed), range(0, 64)), allPersonas())))

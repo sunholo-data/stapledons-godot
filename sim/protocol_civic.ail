@@ -59,7 +59,7 @@ import ./contact_network (
 import ./voyage_events (
   VoyageEvent, VoyageEventState, PacingContext, DiscoveryKind,
   DiscEarthBeamShift, DiscBlueprintCompleted, DiscOrbitalArrival,
-  initialEventState, triggerDiscoveryEvent, stepPacedEvents, resolveEventChoice,
+  initialEventState, triggerDiscoveryEvent, stepPacedRecorded, resolveEventChoice, echoCandidates, echoKey,
   eventToJson
 )
 import ./orchestrator (Beat, Quiet, Rising, Crisis, Resolution)
@@ -104,6 +104,7 @@ export type CivicSession = {
   contactSuppressed: bool,
   alienPhilosophyShock: float,
   lastArrivedStarId: string,
+  lastOrder: Option[OrderReceipt],
   heardLinks: [InterCivLink],
   lastCivicJson: string
 }
@@ -363,6 +364,7 @@ export pure func initialCivicSession(w: World) -> CivicSession {
     contactSuppressed: false,
     alienPhilosophyShock: 0.0,
     lastArrivedStarId: "",
+    lastOrder: None,
     heardLinks: [],
     lastCivicJson: ""
   };
@@ -689,7 +691,22 @@ pure func applyOneCivicIntent(
               None => (cs, Some({ i: idx, reason: "civic:unknown_choice" })),
               Some(ch) => {
                 let nextTown = applyEventChoiceToTown(cs.town, ch.moodDelta, ch.trustDelta);
-                ({ cs | town: nextTown, events: res.state }, None)
+                let receipt = orderReceipt(ev.id, ch.id, afterWorld.ship.motion.tau, cs.town, nextTown);
+                -- Deferral can span years. Start the next watch at commitment.
+                let nextEvents = match res.state.echo {
+                  Some(order) => if order.source == ev.id then
+                    { res.state | echo: Some({ order | year: receipt.year, afterReq: afterWorld.ai.lastReq }) }
+                    else res.state,
+                  None => res.state
+                };
+                let candidates = match nextEvents.echo {
+                  Some(order) => if order.source == ev.id then
+                    echoCandidates(order, pacingContextFor({ cs | town: nextTown }, afterWorld, cs.inEarthBeam))
+                    else [],
+                  None => []
+                };
+                let confirmed = { receipt | candidates: candidates, summary: res.resolvedEvent.summary };
+                ({ cs | town: nextTown, events: nextEvents, lastOrder: Some(confirmed) }, None)
               }
             }
           }
@@ -883,7 +900,7 @@ export pure func stepCivicWithIntents(
 
     -- 7d. Beat-paced shipboard society/faction/cosmic/Spire event
     let ev4 =
-      if dtauYr > 0.0 then (stepPacedEvents(csPreEv.seed, pCtx, ev3)).state
+      if dtauYr > 0.0 then (stepPacedRecorded(csPreEv.seed, pCtx, ev3, afterWorld.ai.lines)).state
       else ev3;
 
     let csNext: CivicSession = { csPreEv | events: ev4, lastArrivedStarId: nextArrivedId };
@@ -1001,7 +1018,25 @@ export pure func encodeCivicContactJson(cs: CivicSession) -> Json {
   ])
 }
 
-export pure func encodeCivicEventsJson(evState: VoyageEventState) -> Json {
+-- Counts of citizens crossing into/out of the top bucket, after cohort clamps.
+type OrderReceipt = { eventId: string, choiceId: string, year: float, content: int, aligned: int, candidates: [string], summary: string }
+
+pure func orderReceipt(eid: string, cid: string, year: float, before: TownState, after: TownState) -> OrderReceipt =
+  { eventId: eid, choiceId: cid, year: year, candidates: [], summary: "",
+    content: (aggregateMood(after.cohorts)).content - (aggregateMood(before.cohorts)).content,
+    aligned: (aggregateTrust(after.cohorts)).aligned - (aggregateTrust(before.cohorts)).aligned }
+
+pure func receiptJson(r: OrderReceipt) -> Json =
+  jo([kv("event_id", js(r.eventId)), kv("choice_id", js(r.choiceId)), kv("year", jnum(r.year)),
+      kv("content", jint(r.content)), kv("aligned", jint(r.aligned))])
+
+pure func orderPreviews(t: TownState, ev: VoyageEvent) -> [Json] =
+  if ev.resolvedChoiceId != "" then []
+  else map(\ch. receiptJson(orderReceipt(ev.id, ch.id, ev.shipYear, t,
+    applyEventChoiceToTown(t, ch.moodDelta, ch.trustDelta))), ev.choices)
+
+pure func encodeCivicEventsJson(cs: CivicSession) -> Json {
+  let evState = cs.events;
   let modalJ = match evState.activeModal {
     None => jn(),
     Some(ev) => eventToJson(ev)
@@ -1011,6 +1046,12 @@ export pure func encodeCivicEventsJson(evState: VoyageEventState) -> Json {
     kv("count", jint(listLen(evState.eventLog))),
     kv("mood_adjust_total", jint(evState.moodAdjustTotal)),
     kv("trust_adjust_total", jint(evState.trustAdjustTotal)),
+    kv("last_order", match cs.lastOrder { None => jn(), Some(r) => receiptJson(r) }),
+    kv("order_summary", match cs.lastOrder { None => js(""), Some(r) => js(r.summary) }),
+    kv("watch_candidates", match cs.lastOrder { None => ja([]), Some(r) => ja(map(js, r.candidates)) }),
+    kv("watch_key", match evState.echo { None => js(""), Some(order) => js(echoKey(order)) }),
+    kv("pending", ja(map(\ev. jo([kv("event", eventToJson(ev)), kv("effects", ja(orderPreviews(cs.town, ev)))]),
+      filter(\ev. ev.resolvedChoiceId == "" && listLen(ev.choices) > 0, evState.eventLog)))),
     kv("recent", ja(map(eventToJson, takeN(evState.eventLog, 8))))
   ])
 }
@@ -1019,7 +1060,7 @@ export pure func encodeCivicJson(cs: CivicSession) -> string =
   encode(jo([
     kv("town", encodeTownStateJson(cs.town)),
     kv("contact", encodeCivicContactJson(cs)),
-    kv("events", encodeCivicEventsJson(cs.events))
+    kv("events", encodeCivicEventsJson(cs))
   ]))
 
 export pure func civicContactCleanD68(cs: CivicSession) -> bool =
