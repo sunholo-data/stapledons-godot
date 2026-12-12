@@ -14,7 +14,7 @@ SCRATCH := .godot/tmp
 # sunholo/relativity 0.10.0 _smoke digests, strict VM = interpreter (pinned from the package; the oracle must agree to 1e-9)
 GEODESIC_LENS_DIGEST := 8.612720147193743
 GEODESIC_SCHW_DIGEST := 92833.6848137945
-AILANG_RELEASE ?= v1.0.0-rc.5
+AILANG_RELEASE ?= v1.0.0
 RUNTIME := runtime
 APP := build/macos/Stapledons Voyage.app
 
@@ -28,6 +28,7 @@ kerr-oracle:
 	sh tools/test_kerr_oracle.sh
 
 include mk/constellations.mk
+include mk/voyage-rewrite-runtime.mk
 include mk/home-tiers.mk
 include mk/deck-layout.mk
 include mk/sound.mk

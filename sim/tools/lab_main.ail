@@ -232,7 +232,7 @@ pure func buildResultJson(sc: Scenario, mode: string, prov: SourceProvenance, ra
       kv("departures", ja(depJson))
     ])),
     kv("inputs", jo([
-      kv("ailang_version", js("v1.0.0-rc.5")),
+      kv("ailang_version", js("v1.0.0")),
       kv("mode", js(mode)),
       kv("seeds", ja(map(\s. jint(s), seeds))),
       kv("seed_count", jint(length(seeds))),
