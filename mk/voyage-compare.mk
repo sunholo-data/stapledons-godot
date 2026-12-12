@@ -31,10 +31,14 @@ VOYAGE_VIEW ?= decoded
 VOYAGE_PACE ?= 1
 VOYAGE_VIEW_ARGS ?= --headless
 VOYAGE_VIEW_OUT ?= $(VOYAGE_RESULTS)/$(VOYAGE_VIEW)-$(VOYAGE_PACE)
-.PHONY: voyage-rewrite-playback-test voyage-rewrite-playback
+.PHONY: voyage-rewrite-playback-test voyage-rewrite-playback voyage-rewrite-views
 
 voyage-rewrite-playback-test: import
 	@$(SCRIPT_GATE) voyage-rewrite-playback-test $(SCRATCH)/voyage-playback-test.log 90 '^voyage-playback-test: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT) --headless --path . --script tests/test_voyage_playback.gd
+	@sh tests/test_voyage_views.sh "$(SCRATCH)/voyage-views-test"
+
+voyage-rewrite-views: voyage-rewrite-playback-test ## Compare matched views of the recorded voyage (headless by default)
+	@MAKE="$(MAKE)" sh tools/voyage_views.sh "$(VOYAGE_RESULTS)/views" "$(VOYAGE_REPEATS)" "$(VOYAGE_REFERENCE)"
 
 # VOYAGE_VIEW=empty|minimal|decoded|raw. Set VOYAGE_VIEW_ARGS= for a native run.
 voyage-rewrite-playback: voyage-rewrite-playback-test

@@ -22,6 +22,12 @@ func _initialize() -> void:
 	check(bridge.wire_line(2, bridge.requests[2]) == source[2], "replay exact tick from original tape")
 	check(bridge.wire_line(2, bridge.requests[3]) == "", "refuse reordered writes")
 	check(bridge.wire_line(4, "bad") == "", "refuse invented writes")
+	bridge.sent_at = 1000000
+	bridge.record_receipt(4, 1019000)
+	bridge.sent_at = 1020000
+	bridge.record_receipt(5, 1130000)
+	check(bridge.order_receipts == [19.] and bridge.beat_receipts == [110.], "write to confirmed tick classified by the input, without late polls")
+	check(bridge.is_order.size() == 2425 and bridge.is_order.count(true) == 9, "no startup or quit in receipt counts")
 	check(not Compare.valid_tape(tape.slice(1)), "reject missing first tick")
 	check(not Compare.valid_tape(tape.slice(0, 1206)), "reject silent truncation")
 	var stats := Compare.stats([0., 1., 20., 33.4, 50.1, 150.])

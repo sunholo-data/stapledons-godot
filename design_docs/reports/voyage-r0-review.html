@@ -79,7 +79,7 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--sea);font-weight:600}
   <div>
    <h1 id="headline">Two clocks to Alpha Centauri</h1>
    <p>At 99% of light speed, about seven years pass on Earth for each year aboard. How much time will you spend away from home?</p>
-   <small>Explore four moments from flight 424242. Earth’s clock is an estimate. News from home still travels at light speed.</small>
+   <small>Explore a recorded round trip at 0.99c. Your route and speed can change these times. News from Earth travels at light speed.</small>
   </div>
   <div class="instrument">
    <div aria-live="polite">
@@ -102,9 +102,9 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--sea);font-weight:600}
 <section class="guide">
  <div>
   <h2>Fly the same route twice</h2>
-  <p>Open <strong>Fly trial.command</strong> to start on the bridge. Choose Alpha Centauri A on the star chart, review the two clocks and hold to confirm departure. Leave the view in motion while you look around.</p>
+  <p>Open <strong>Fly trial.command</strong> to start on the bridge. Press <kbd>M</kbd> and choose Alpha Centauri A. Review the two clocks, then hold Space to confirm departure. Leave the view in motion while you look around.</p>
   <p>Quit the app, then repeat with <strong>Fly control.command</strong>. Both use one app. The trial lets frames continue while a routine update is late. The control waits for the update.</p>
-  <p><strong>Try pausing before plotting.</strong> While docked, switch between Alpha Centauri A and Barnard’s Star. Press <kbd>P</kbd> and repeat. A moving observer needs fresh survey calculations. Pausing keeps the observation time fixed.</p>
+  <p><strong>Before departure</strong>, switch between Alpha Centauri A and Barnard’s Star. Press <kbd>P</kbd> and repeat. Pausing keeps the observation time fixed so the chart can reuse a survey. Press <kbd>P</kbd> again to resume.</p>
   <p class="sub">Allow about a minute for the first launch. Both shortcuts use seed 424242 and work offline. For the full opening, a fresh universe or a guided voyage, open the app directly.</p>
  </div>
  <aside>
@@ -113,7 +113,7 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--sea);font-weight:600}
    <li><kbd>M</kbd><span>Open the star chart. Pan, select a star and notice when the plan appears.</span></li>
    <li><kbd>P</kbd><span>Pause and resume. Does the control react as soon as you press it?</span></li>
    <li><kbd>1×</kbd><span>Use the speed button to switch to 4×. Compare the motion of the stars with how quickly the clocks advance.</span></li>
-   <li><kbd>C</kbd><span>Check the crew. Look for an order that would change your next decision.</span></li>
+   <li><kbd>C</kbd><span>Check the crew from the bridge. Leave <strong>Assign</strong> untouched during the comparison. One click can send an order.</span></li>
   </ul>
  </aside>
 </section>
@@ -121,7 +121,7 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--sea);font-weight:600}
  <div class="intro">
   <div>
    <h2>Compare your flights</h2>
-   <p>Use <strong>Show reports.command</strong> after quitting. Select or drop the two <strong>.json</strong> summaries here. Everything stays on your Mac.</p>
+   <p>Use <strong>Show reports.command</strong> after quitting. Select or drop your <strong>.json</strong> summaries here. You can compare several flights. Everything stays on your Mac.</p>
   </div>
   <div class="actions">
    <input type="file" id="summaries" class="off" accept=".json,application/json" multiple>
@@ -134,7 +134,7 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--sea);font-weight:600}
  <details>
   <summary>Reading the measurements</summary>
   <p class="sub">For the proposed 1080p target at 60 Hz, look for 95% of frame intervals within 17 ms and 99% within 20 ms. Inspect every interval over 50 ms. The summary includes loading and first opens during play. A trace ends after 36,000 frames or when you leave the ship.</p>
-  <p class="sub">At steady cruise, the goal is at least 19 updates per second at 1× and 76 at 4×. Pauses, holds, short phases and deliberate decisions affect those averages. A fast frame can still show the same old world.</p>
+  <p class="sub">At steady cruise, the goal is at least 19 updates per second at 1× and 76 at 4×. Pauses, holds, short phases and deliberate decisions affect those averages. Repeated frames show the same confirmed state. Some are expected when a 60 Hz display shows 20 updates per second.</p>
   <p class="sub">A press is measured until the next frame is submitted. The display can take longer. A receipt covers the time from writing a request until its reply is applied. State age measures time since the last confirmed update. Missing measurements appear as a dash.</p>
   <p class="sub path">Reports are saved in ~/Library/Application Support/Godot/app_userdata/Stapledon's Voyage/voyage_traces/</p>
  </details>
@@ -162,7 +162,10 @@ const files=byId('summaries'), reports=byId('reports'), notice=byId('notice');
 const summaries=new Map();
 const fmt=(n,d=1)=>Number.isFinite(n)?Number(n.toFixed(d)).toString():'—';
 const ms=n=>Number.isFinite(n)?fmt(n)+' ms':'—';
-const tag=r=>r.blocking_control?'Blocking control':'Trial';
+const tag=r=>{
+ const group=Array.from(summaries.values()).map(s=>s.r).filter(item=>item.blocking_control===r.blocking_control);
+ return (r.blocking_control?'Blocking control':'Trial')+(group.length>1?' '+(group.indexOf(r)+1):'');
+};
 function add(to,kind,content,cls){
  const e=document.createElement(kind);
  if(content!==undefined)e.textContent=content;
@@ -192,7 +195,7 @@ function render(){
  table(['Flight','Press count','Press 95th','Order count','Receipt 95th','Queue 95th','First frame*'],all.map(({r})=>[tag(r),r.input_to_submit_ms.samples,ms(r.input_to_submit_ms.p95_ms),r.bridge.intent_receipt.samples,ms(r.bridge.intent_receipt.p95_ms),ms(r.bridge.oldest_queue.p95_ms),fmt(r.first_process_ms/1000)+' s']));
  add(reports,'p','* Time from process start to the first measured ship update includes any time in the menu. For a useful input comparison, make at least 30 presses per run.','sub');
  add(reports,'h3','Simulation by flight phase');
- table(['Flight','Phase','Seconds','Ticks/s','Late slots','State age 95th','Frame 99th'],all.flatMap(({r})=>Object.entries(r.phases).map(([k,p])=>[tag(r),k.replaceAll('_',' ').replace('@',' · ').replace(/x$/,'×'),fmt(p.wall_ms/1000),fmt(p.ticks_per_second),p.late_skips,ms(p.state_age?.p95_ms),ms(p.frame_times.p99_ms)])));
+ table(['Flight','Phase','Seconds','Ticks/s','Late slots','Repeated','State age 95th','Frame 99th'],all.flatMap(({r})=>Object.entries(r.phases).map(([k,p])=>[tag(r),k.replaceAll('_',' ').replace('@',' · ').replace(/x$/,'×'),fmt(p.wall_ms/1000),fmt(p.ticks_per_second),p.late_skips,fmt(100*p.repeated/p.frame_times.samples)+'%',ms(p.state_age?.p95_ms),ms(p.frame_times.p99_ms)])));
  const slow=all.flatMap(({r})=>(Array.isArray(r.slow_frames)?r.slow_frames:[]).slice(0,12).filter(f=>f&&Number.isFinite(f.frame_ms)).map(f=>[tag(r),fmt(f.at_ms/1000,2)+' s',String(f.station),String(f.phase).replaceAll('_',' '),ms(f.frame_ms),ms(f.bridge_ms),ms(f.sky_gpu_ms),ms(f.ship_gpu_ms)]));
  if(slow.length){
   add(reports,'h3','Where the longest stalls occurred');
@@ -217,7 +220,7 @@ async function loadFiles(items){
    const r=JSON.parse(await f.text());
    if(current!==generation)return;
    if(!valid(r))throw Error();
-   summaries.set(r.blocking_control,{file:f.name,r});
+   summaries.set(JSON.stringify([f.name,r.session_started_ms,r.blocking_control]),{file:f.name,r});
   }catch{errors.push(f.name+' could not be read. Choose a completed flight summary ending in .json.');}
  }
  if(current===generation){notice.textContent=errors.join('\n');render();}

@@ -16,6 +16,10 @@ class ReplayBridge extends SimBridge:
 	var arrival_count := 0
 	var last_tick_us := 0
 	var by_phase := {}
+	var is_order: Array[bool] = []
+	var sent_at := 0
+	var order_receipts := []
+	var beat_receipts := []
 
 	func prepare(source: PackedStringArray) -> void:
 		original = source
@@ -23,6 +27,7 @@ class ReplayBridge extends SimBridge:
 			var row: Dictionary = JSON.parse_string(original[i])
 			if row.has("tick"):
 				row.tick = int(row.tick)
+				is_order.append(not row.intents.is_empty())
 			if row.has("seed"):
 				row.seed = int(row.seed)
 			if row.has("want"):
@@ -48,15 +53,26 @@ class ReplayBridge extends SimBridge:
 				bad_write = writes.size()
 			wire = line
 		writes.append(wire)
+		sent_at = Time.get_ticks_usec()
 		super(wire)
+
+	# A heartbeat may span several polls. Record one full time until
+	# confirmed for each logical input, regardless of how often we looked.
+	func record_receipt(tick: int, now: int) -> void:
+		var elapsed := (now - sent_at) / 1000.
+		if is_order[tick - 1]:
+			order_receipts.append(elapsed)
+		else:
+			beat_receipts.append(elapsed)
 
 	func _finish(tick: int) -> bool:
 		var old := str(world.get("journey", {}).get("state", ""))
 		if not super(tick):
 			return false
+		var now := Time.get_ticks_usec()
+		record_receipt(tick, now)
 		lines.append(last_line)
 		decoded.append(state)
-		var now := Time.get_ticks_usec()
 		var phase := str(world.get("ship", {}).get("phase", "unknown"))
 		if not by_phase.has(phase):
 			by_phase[phase] = []
@@ -184,6 +200,9 @@ func run_pair(sim: ReplayBridge, pace: int) -> Dictionary:
 	if sim.bad_write >= 0 or sim.writes != sim.original:
 		printerr("voyage-compare: request mismatch at line ", sim.bad_write + 1)
 		return {}
+	if sim.order_receipts.size() != 9 or sim.beat_receipts.size() != N - 9:
+		printerr("voyage-compare: missing confirmed input")
+		return {}
 	var phases := {}
 	for phase in sim.by_phase:
 		var intervals: Array = sim.by_phase[phase]
@@ -195,6 +214,7 @@ func run_pair(sim: ReplayBridge, pace: int) -> Dictionary:
 		"seconds":elapsed, "ticks":turn, "arrivals":sim.arrival_count, "ticks_per_second":turn/elapsed,
 		"tick_intervals_ms":phases, "initial":digest(initial),
 		"late_slots":sim.late_skips, "boundary":stats(boundaries),
+		"receipt":{"heartbeat":stats(sim.beat_receipts), "orders":stats(sim.order_receipts)},
 		"heartbeat":stats(beats), "orders":stats(orders), "order_ms":orders,
 		"inputs":digest(sim.writes), "replies":digest(sim.lines), "world":world_digest(sim)}
 	if OS.get_environment("VOYAGE_SNAPSHOT") != "":
