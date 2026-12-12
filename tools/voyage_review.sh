@@ -36,6 +36,8 @@ run_app control 120 'current-ship-startup: OK' 300 --ship-demo --voyage-trace --
 jq -es --arg build "$expected" '
    (length == 2) and (map(.blocking_control) | sort == [false, true]) and
    all(.[]; .build == $build and .seed == 424242 and .native == false and .local_only and
+       .has_reach_section and .has_reach == false and .registry_count == 0 and
+       (.slow_frames | type == "array") and
        .frames >= 100 and .bridge.receipt.samples > 0 and (.phases | length) > 0)
 ' "$user"/voyage_traces/*.json > /dev/null
 run_app painted 1200 'painted-levels-export-smoke: OK' 180 --painted-levels-smoke

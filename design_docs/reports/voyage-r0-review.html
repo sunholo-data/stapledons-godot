@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Flight review · Stapledon's Voyage</title>
+<style>
+:root{--ink:#123143;--sea:#046b69;--sky:#e5f3f5;--paper:#f6fafb;--muted:#476478;--gold:#ffbe7b;--ice:#83e5da;--edge:#c9dce1}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.53 "Avenir Next","Trebuchet MS",system-ui,sans-serif}
+main,header{width:min(1120px,93%);margin:auto}header{display:flex;align-items:center;justify-content:space-between;padding:18px 0;gap:12px;flex-wrap:wrap}
+.logo{display:flex;gap:11px;align-items:center;font-size:19px;font-weight:650;letter-spacing:-.4px}
+.logo svg{width:37px;height:37px}header span{font-size:14px;color:var(--muted)}
+h1,h2,h3,p{margin:0}h1,h2{font-weight:620;letter-spacing:-.035em;line-height:1.07;text-wrap:balance}
+h1{font-size:clamp(34px,4.2vw,56px);max-width:12em}h2{font-size:clamp(26px,3vw,34px)}
+h3{font-size:17px;font-weight:630;letter-spacing:-.015em}button,label[for]{font:inherit;cursor:pointer;font-weight:600}
+button:focus-visible,label[for]:focus-within,input:focus-visible+label{outline:3px solid #de8430;outline-offset:4px}
+#clock{background:radial-gradient(ellipse at 9% 92%,#215571 0,transparent 58%),linear-gradient(125deg,#12344b,#102740);color:white;position:relative;overflow:hidden;border-radius:20px;padding:clamp(24px,4vw,48px)}
+.flight{position:relative;display:grid;grid-template-columns:47% auto;align-items:center;gap:3%}
+.orbit{position:absolute;height:140%;top:-1%;left:-1%;opacity:.85;pointer-events:none}
+#clock p{color:#d8eaf2;font-size:16px;max-width:42ch;margin-top:16px;text-wrap:pretty}
+#clock small{font-size:13px;color:#c5dbe7;display:block;margin-top:18px}
+.instrument{display:grid;gap:18px;position:relative}
+.track{background:repeating-linear-gradient(90deg,transparent 0 calc(11.111% - 1px),#bdd7e62b calc(11.111% - 1px) 11.111%),#7b9baf27;height:15px;margin-top:7px;overflow:hidden;border-radius:2px}
+.bar{height:100%;background:var(--ice);width:13.68%}
+#homeBar{background:var(--gold);width:97%}
+.reading{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:17px}
+.reading b{font-size:29px;font-weight:550;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.reading b span{font-size:15px;font-weight:400;letter-spacing:0}
+#shipYears{color:var(--ice)}#homeYears{color:var(--gold)}
+.stops{display:flex;flex-wrap:wrap;margin-left:-7px;gap:4px}
+.stops button{color:#d1e6f4;border:none;font-size:14px;border-radius:6px;padding:8px 10px;background:transparent}
+.stops button[aria-pressed=true]{color:white;background:#497189}.stops button:hover{background:#365b72;color:white}
+.stops button:focus-visible{outline-color:var(--gold)}
+.guide{display:grid;grid-template-columns:1fr .87fr;gap:6%;padding:38px 1.8% 30px}
+.guide h2,.analysis h2{margin-bottom:15px}
+.guide p{max-width:63ch;margin:0 0 14px}.sub{color:var(--muted);font-size:14px;line-height:1.55}
+.guide aside{border-left:2px solid var(--edge);padding:3px 0 0 29px}
+ul{list-style:none;padding:0;margin:13px 0 0;display:grid;gap:11px}
+li{display:flex;align-items:baseline;gap:14px}kbd{min-width:40px;text-align:center;flex-shrink:0;background:#e4eef1;border:1px solid #c1d5dd;border-bottom-width:2px;color:#123e53;font-family:inherit;font-weight:600;font-size:14px;line-height:1.7;padding:0 7px;border-radius:6px}
+.analysis{background:var(--sky);border-radius:16px;padding:28px 3%;margin:0 0 24px}
+.actions,.intro{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.actions{justify-content:start}.intro p{max-width:62ch}.analysis h2{margin-bottom:9px}
+label[for],#clear{display:inline-block;background:var(--sea);color:white;white-space:nowrap;border:none;border-radius:8px;padding:11px 20px}
+label[for]:hover{background:#194858}#clear{background:transparent;color:var(--sea);padding:9px 5px;text-decoration:underline}
+[hidden]{display:none!important}.off{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+#notice{color:#853715;font-weight:550;overflow-wrap:anywhere;white-space:pre-line}
+#notice:not(:empty){margin-top:14px}#reports:not(:empty){margin:22px 0 10px}
+#reports small,.scroll{display:block;max-width:100%;overflow-x:auto}#reports small{margin:6px 0 14px;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+th,td{text-align:right;font-weight:450;padding:11px 9px;border-bottom:1px solid #bbd5dc}
+th:first-child,td:first-child{text-align:left;padding-left:1px;font-weight:600}
+thead th{color:#396079;font-weight:600}tbody tr:last-child td{border-bottom:0}
+#reports h3{margin:15px 0 4px}#reports p{margin:14px 0;max-width:80ch}
+#reports button{background:transparent;border:none;text-decoration:underline;color:var(--sea);padding:0}
+#reports .note{color:#7a4224}
+footer{color:var(--muted);font-size:14px;padding:0 1.8% 35px;display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
+details{margin-top:14px}summary{cursor:pointer;color:var(--sea);font-weight:600}.path{overflow-wrap:anywhere}
+@media (max-width:830px){.flight,.guide{grid-template-columns:auto;gap:24px}.guide{padding:27px 2%}.guide aside{padding:0;border:none}#clock p{max-width:60ch}.analysis{padding:23px}.instrument{gap:14px}.intro{gap:20px}.orbit{opacity:.52}header{padding:12px 0}.stops button{padding:7px 8px}#clock small{margin-top:10px}}
+@media (max-width:500px){.reading b{font-size:25px}.reading{font-size:16px}.logo{font-size:18px}header span{display:none}.stops{gap:2px}.stops button{font-size:13px}#clock{padding:22px}.analysis{padding:21px 16px}.guide p{font-size:15px}}
+@media print{body{background:white}#clock{print-color-adjust:exact;-webkit-print-color-adjust:exact}.actions,details{display:none}#reports table{font-size:10px}.analysis{padding:10px}.scroll{overflow:visible}}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="#153e56"/><path d="M8 32 Q23 35 40 14 M13 16 Q28 13 36 32" stroke="#88d2cb" fill="none" stroke-width="1.3"/><path d="M24 7l2 12 9 5-9 1-2 14-2-14-9-1 9-5Z" fill="#f3f8f6"/><circle cx="36" cy="32" r="2.7" fill="#ffbe7b"/></svg>Stapledon’s Voyage</div>
+ <span>Flight review &nbsp; / &nbsp; Godot 4.7.2 and AILANG 1.0.0</span>
+</header>
+<main>
+<section id="clock" aria-labelledby="headline">
+ <svg class="orbit" viewBox="0 0 790 490" aria-hidden="true">
+  <defs><radialGradient id="limb" cx=".59" cy=".2" r=".66"><stop offset=".45" stop-color="#1b4563" stop-opacity=".04"/><stop offset="1" stop-color="#5a99af" stop-opacity=".3"/></radialGradient></defs>
+  <circle cx="54" cy="479" r="253" fill="url(#limb)" stroke="#80c2d5" stroke-opacity=".44"/>
+  <path d="M-49 377C270 296 422 114 453 -57M165 410C373 284 519 160 575 -43" fill="none" stroke="#d3eaf6" stroke-opacity=".16"/>
+  <circle cx="435" cy="64" r="3" fill="#b3d6e8"/><circle cx="411" cy="201" r="4" fill="#edc58e"/>
+  <path d="M418 199q15-9 30-22" stroke="#edc58e" stroke-width="1.1" fill="none"/>
+ </svg>
+ <div class="flight">
+  <div>
+   <h1 id="headline">Two clocks to Alpha Centauri</h1>
+   <p>At 99% of light speed, about seven years pass on Earth for each year aboard. How much time will you spend away from home?</p>
+   <small>Explore four moments from flight 424242. Earth’s clock is an estimate. News from home still travels at light speed.</small>
+  </div>
+  <div class="instrument">
+   <div aria-live="polite">
+    <div class="reading">Aboard <b id="shipYears">1.23 <span>years</span></b></div>
+    <div class="track" aria-hidden="true"><div class="bar" id="shipBar"></div></div>
+   </div>
+   <div>
+    <div class="reading">Earth frame <b id="homeYears">8.73 <span>years</span></b></div>
+    <div class="track" aria-hidden="true"><div class="bar" id="homeBar"></div></div>
+   </div>
+   <div class="stops" role="group" aria-label="Recorded checkpoints">
+    <button type="button" aria-pressed="false">Outbound</button>
+    <button type="button" aria-pressed="false">Alpha Centauri A</button>
+    <button type="button" aria-pressed="false">Returning</button>
+    <button type="button" aria-pressed="true">Home</button>
+   </div>
+  </div>
+ </div>
+</section>
+<section class="guide">
+ <div>
+  <h2>Fly the same route twice</h2>
+  <p>Open <strong>Fly trial.command</strong> to start on the bridge. Choose Alpha Centauri A on the star chart, review the two clocks and hold to confirm departure. Leave the view in motion while you look around.</p>
+  <p>Quit the app, then repeat with <strong>Fly control.command</strong>. Both use one app. The trial lets frames continue while a routine update is late. The control waits for the update.</p>
+  <p><strong>Try pausing before plotting.</strong> While docked, switch between Alpha Centauri A and Barnard’s Star. Press <kbd>P</kbd> and repeat. A moving observer needs fresh survey calculations. Pausing keeps the observation time fixed.</p>
+  <p class="sub">Allow about a minute for the first launch. Both shortcuts use seed 424242 and work offline. For the full opening, a fresh universe or a guided voyage, open the app directly.</p>
+ </div>
+ <aside>
+  <h3>What to watch on the bridge</h3>
+  <ul>
+   <li><kbd>M</kbd><span>Open the star chart. Pan, select a star and notice when the plan appears.</span></li>
+   <li><kbd>P</kbd><span>Pause and resume. Does the control react as soon as you press it?</span></li>
+   <li><kbd>1×</kbd><span>Use the speed button to switch to 4×. Compare the motion of the stars with how quickly the clocks advance.</span></li>
+   <li><kbd>C</kbd><span>Check the crew. Look for an order that would change your next decision.</span></li>
+  </ul>
+ </aside>
+</section>
+<section class="analysis" id="drop">
+ <div class="intro">
+  <div>
+   <h2>Compare your flights</h2>
+   <p>Use <strong>Show reports.command</strong> after quitting. Select or drop the two <strong>.json</strong> summaries here. Everything stays on your Mac.</p>
+  </div>
+  <div class="actions">
+   <input type="file" id="summaries" class="off" accept=".json,application/json" multiple>
+   <label for="summaries">Choose reports</label>
+   <button id="clear" type="button" hidden>Clear reports</button>
+  </div>
+ </div>
+ <p id="notice" role="status"></p>
+ <div id="reports" aria-live="polite"></div>
+ <details>
+  <summary>Reading the measurements</summary>
+  <p class="sub">For the proposed 1080p target at 60 Hz, look for 95% of frame intervals within 17 ms and 99% within 20 ms. Inspect every interval over 50 ms. The summary includes loading and first opens during play. A trace ends after 36,000 frames or when you leave the ship.</p>
+  <p class="sub">At steady cruise, the goal is at least 19 updates per second at 1× and 76 at 4×. Pauses, holds, short phases and deliberate decisions affect those averages. A fast frame can still show the same old world.</p>
+  <p class="sub">A press is measured until the next frame is submitted. The display can take longer. A receipt covers the time from writing a request until its reply is applied. State age measures time since the last confirmed update. Missing measurements appear as a dash.</p>
+  <p class="sub path">Reports are saved in ~/Library/Application Support/Godot/app_userdata/Stapledon's Voyage/voyage_traces/</p>
+ </details>
+</section>
+<footer><span>The fictional drive bubble is part of the scenario. The two clocks come from the simulated flight.</span><span>Local review R0</span></footer>
+</main>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+// Protocol 2.21 replay of m4_scene_session, ticks 604, 1206, 1804 and 2425.
+// Use measured checkpoints. No interpolation or alternative physics model.
+const checkpoints=[[.30786068185682514,2.1823513236033687],[.61572136054484,4.364702644037912],[.9128068628240905,6.470670754457202],[1.2314423591208195,8.729402731793552]];
+const stops=Array.from(document.querySelectorAll('.stops button'));
+function step(i){
+ stops.forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+ checkpoints[i].forEach((value,j)=>{
+  const which=j?'home':'ship', reading=byId(which+'Years');
+  reading.firstChild.nodeValue=value.toFixed(2)+' ';
+  byId(which+'Bar').style.width=(value/9*100)+'%';
+ });
+}
+stops.forEach((b,i)=>b.onclick=()=>step(i));
+step(3);
+const files=byId('summaries'), reports=byId('reports'), notice=byId('notice');
+const summaries=new Map();
+const fmt=(n,d=1)=>Number.isFinite(n)?Number(n.toFixed(d)).toString():'—';
+const ms=n=>Number.isFinite(n)?fmt(n)+' ms':'—';
+const tag=r=>r.blocking_control?'Blocking control':'Trial';
+function add(to,kind,content,cls){
+ const e=document.createElement(kind);
+ if(content!==undefined)e.textContent=content;
+ if(cls)e.className=cls;
+ to.append(e);return e;
+}
+function table(headers,rows){
+ const wrap=add(reports,'div',undefined,'scroll');
+ wrap.tabIndex=0;
+ const t=add(wrap,'table'), tr=add(add(t,'thead'),'tr');
+ headers.forEach(h=>add(tr,'th',h).scope='col');
+ const body=add(t,'tbody');
+ rows.forEach(row=>{const line=add(body,'tr');row.forEach((s,i)=>add(line,i?'td':'th',s));});
+}
+function render(){
+ reports.replaceChildren();
+ const all=Array.from(summaries.values());
+ byId('clear').hidden=!all.length;
+ if(!all.length)return;
+ const mix=new Set(all.map(({r})=>JSON.stringify([r.build,r.seed,r.native,r.presentation?.root_render_target_px,r.hardware?.model,r.hardware?.refresh_hz,r.has_reach,r.registry_sha256])));
+ if(mix.size>1)add(reports,'p','Build, seed, display settings or catalogue differ. Use matching conditions to compare performance.','note');
+ if(all.some(({r})=>!r.native))add(reports,'p','Headless runs measure host work. They cannot establish display smoothness.','note');
+ if(all.some(({r})=>r.capped))add(reports,'p','A report reached its 36,000-frame limit. Later play is outside the measurement.','note');
+ add(reports,'h3','Frame intervals');
+ table(['Flight','Samples','Median','95th','99th','Longest','Over 50 ms'],all.map(({r})=>[tag(r),r.frames,ms(r.frame_times.p50_ms),ms(r.frame_times.p95_ms),ms(r.frame_times.p99_ms),ms(r.frame_times.maximum_ms),fmt(r.hitches_over_ms['50'].count)]));
+ add(reports,'h3','Controls and orders');
+ table(['Flight','Press count','Press 95th','Order count','Receipt 95th','Queue 95th','First frame*'],all.map(({r})=>[tag(r),r.input_to_submit_ms.samples,ms(r.input_to_submit_ms.p95_ms),r.bridge.intent_receipt.samples,ms(r.bridge.intent_receipt.p95_ms),ms(r.bridge.oldest_queue.p95_ms),fmt(r.first_process_ms/1000)+' s']));
+ add(reports,'p','* Time from process start to the first measured ship update includes any time in the menu. For a useful input comparison, make at least 30 presses per run.','sub');
+ add(reports,'h3','Simulation by flight phase');
+ table(['Flight','Phase','Seconds','Ticks/s','Late slots','State age 95th','Frame 99th'],all.flatMap(({r})=>Object.entries(r.phases).map(([k,p])=>[tag(r),k.replaceAll('_',' ').replace('@',' · ').replace(/x$/,'×'),fmt(p.wall_ms/1000),fmt(p.ticks_per_second),p.late_skips,ms(p.state_age?.p95_ms),ms(p.frame_times.p99_ms)])));
+ const slow=all.flatMap(({r})=>(Array.isArray(r.slow_frames)?r.slow_frames:[]).slice(0,12).filter(f=>f&&Number.isFinite(f.frame_ms)).map(f=>[tag(r),fmt(f.at_ms/1000,2)+' s',String(f.station),String(f.phase).replaceAll('_',' '),ms(f.frame_ms),ms(f.bridge_ms),ms(f.sky_gpu_ms),ms(f.ship_gpu_ms)]));
+ if(slow.length){
+  add(reports,'h3','Where the longest stalls occurred');
+  table(['Flight','Elapsed','Station','Phase','Frame','Bridge','Sky GPU','Ship GPU'],slow);
+  add(reports,'p','Up to twelve intervals over 50 ms per flight. Bridge time includes waiting for the simulation. GPU samples can arrive later. The columns overlap and should be read separately.','sub');
+ }
+ for(const {r,file} of all){
+  const res=r.presentation?.root_render_target_px;
+  add(reports,'small',tag(r)+' · '+file+' · '+r.build+' · seed '+r.seed+' · '+(r.native?(Array.isArray(res)?res.join(' × '):'Native'):'Headless'));
+ }
+}
+function valid(r){
+ const ok=n=>Number.isFinite(n)&&n>=0;
+ return r?.schema==='stapledons.voyage-trace/1'&&r.local_only===true&&typeof r.native==='boolean'&&typeof r.blocking_control==='boolean'&&Number.isInteger(r.seed)&&typeof r.build==='string'&&r.frames>0&&r.frames<=36000&&r.frame_times?.samples===r.frames&&ok(r.frame_times.p99_ms)&&ok(r.hitches_over_ms?.['50']?.count)&&ok(r.first_process_ms)&&ok(r.input_to_submit_ms?.samples)&&ok(r.bridge?.intent_receipt?.samples)&&ok(r.bridge?.oldest_queue?.samples)&&r.phases&&typeof r.phases==='object'&&Object.values(r.phases).length>0&&Object.values(r.phases).every(p=>ok(p?.ticks_per_second)&&ok(p.wall_ms)&&ok(p.late_skips)&&ok(p.repeated)&&p.frame_times?.samples>0);
+}
+let generation=0;
+async function loadFiles(items){
+ const errors=[], current=++generation;
+ for(const f of Array.from(items)){
+  try{
+   if(f.size>2048000||!f.name.toLowerCase().endsWith('.json'))throw Error();
+   const r=JSON.parse(await f.text());
+   if(current!==generation)return;
+   if(!valid(r))throw Error();
+   summaries.set(r.blocking_control,{file:f.name,r});
+  }catch{errors.push(f.name+' could not be read. Choose a completed flight summary ending in .json.');}
+ }
+ if(current===generation){notice.textContent=errors.join('\n');render();}
+}
+files.onchange=()=>{loadFiles(files.files);files.value='';};
+byId('clear').onclick=()=>{generation++;summaries.clear();notice.textContent='';render();};
+for(const name of ['dragover','drop'])document.addEventListener(name,e=>{e.preventDefault();if(name==='drop')loadFiles(e.dataTransfer.files);});
+</script>
+</body>
+</html>

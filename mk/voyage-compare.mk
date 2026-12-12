@@ -19,7 +19,11 @@ voyage-rewrite-arm:
 	@test -x "$(ARM_BIN)" && test -n "$(ARM_BASE)" && test -n "$(ARM_CACHE)"
 	@$(SCRIPT_GATE) voyage-rewrite-arm "$(ARM_BASE).log" 1200 '^voyage-compare: 2425 ticks, 2 arrivals, 0 failures$$' -- env -u AI_LIVE AILANG_BIN="$(ARM_BIN)" AILANG_CACHE_DIR="$(ARM_CACHE)" VOYAGE_SNAPSHOT="$(ARM_SNAPSHOT)" $(GODOT) --headless --path . --script tools/voyage_compare.gd -- "$(ARM_MODE)" "$(ARM_PACE)" "$(ARM_BASE).json"
 
-test: late-reply-test voyage-rewrite-transport voyage-rewrite-compare-test
+.PHONY: voyage-rewrite-boundaries
+voyage-rewrite-boundaries: import
+	@$(SCRIPT_GATE) voyage-rewrite-boundaries $(SCRATCH)/voyage-boundaries.log 90 '^voyage-boundaries: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT) --headless --path . --script tests/test_voyage_boundaries.gd
+
+test: late-reply-test voyage-rewrite-transport voyage-rewrite-boundaries voyage-rewrite-compare-test
 
 VOYAGE_SNAPSHOTS ?= $(VOYAGE_RESULTS)/flight.ndjson
 VOYAGE_REFERENCE ?= $(VOYAGE_RESULTS)/1-1-A.json
@@ -42,3 +46,13 @@ VOYAGE_APP ?= build/voyage-r0/Stapledons Voyage.app
 .PHONY: voyage-rewrite-review
 voyage-rewrite-review: ## Test the staged R0 macOS app with a fresh profile and no external AILANG
 	@sh tools/voyage_review.sh "$(VOYAGE_APP)"
+
+.PHONY: voyage-rewrite-launch-test voyage-rewrite-pack
+voyage-rewrite-launch-test:
+	@mkdir -p "$(SCRATCH)"
+	@sh tests/test_voyage_launch.sh "$(abspath $(SCRATCH))"
+
+voyage-rewrite-pack: voyage-rewrite-launch-test ## Bundle the reviewed private build and local report viewer
+	@sh tools/voyage_pack.sh
+
+test: voyage-rewrite-launch-test

@@ -35,7 +35,7 @@
       "dependencies": [],
       "passes": true,
       "status": "complete",
-      "notes": "39 trace checks in each mode plus 6 FrameCheck checks. Offline 100-frame live smoke received 17 replies across 99 intervals. 9–15 microseconds per idle trace update before disk and drawing."
+      "notes": "44 trace checks plus 6 FrameCheck checks. Offline 100-frame live smoke received 17 replies across 99 intervals. Reports distinguish loaded catalogue from an empty registry section, name slow intervals and show sample age. Initial idle trace updates cost 9–15 microseconds before disk and drawing."
     },
     {
       "id": "M3",
@@ -47,7 +47,7 @@
       "dependencies": [],
       "passes": true,
       "status": "complete",
-      "notes": "Pre-change contract failed on missing ReplyPass. Integrated the scheduling and fixture parts of #511 at 4d87f9c5. Twelve late-reply cases passed. Both guided schedules finished in the same world with identical input logs. Tested delayed heartbeats and ordered receipts at 1x and 4x."
+      "notes": "Pre-change contract failed on missing ReplyPass. Integrated the scheduling and fixture parts of #511 at 4d87f9c5. Twelve late-reply cases passed. Both guided schedules finished in the same world with identical input logs. Delayed heartbeat and ordered receipt tests at 1x and 4x. Added 52 guard checks after review found pause, replot and guided finale races. Tested fresh and refused plan IDs, failed refreshes and exactly one deferred review."
     },
     {
       "id": "M4",
@@ -62,7 +62,7 @@
       ],
       "passes": false,
       "status": "in_progress",
-      "notes": "Exact input preserved after a control that re-encoded JSON reached just one arrival. The corrected protocol 2.21 path reaches both. Paired flight and view comparisons in progress."
+      "notes": "Exact input preserved after a control that re-encoded JSON reached just one arrival. The corrected protocol 2.21 path reaches both. Paired host and matched-view comparisons in progress. Discarded the first presentation comparison because the sky-only condition used a different camera and meter. Both corrected views have 335,189 stars at 1080p. Added matched route switches in main and mainReach at rest and paused."
     },
     {
       "id": "M5",
@@ -78,7 +78,8 @@
         "M4"
       ],
       "passes": false,
-      "status": "in_progress"
+      "status": "in_progress",
+      "notes": "The first cold profile timed out during VM startup. Limited the new budget to cold exported hello. App f2f82132 passed title, both modes, assets, audio and real arrival. Verified the launcher arguments and signed zip extraction. Rebuild and rerun after final guard and trace changes."
     }
   ],
   "registry_reuse": [
