@@ -46,4 +46,8 @@ run_app sound 1200 'sound-smoke: OK' 120 --sound-smoke
 run_app dispatch 600 'dispatch-review: 4 paths passed' 120 --dispatch-review --dispatch-check
 run_app voyage 100000 'ship-demo-export-smoke: OK' 1200 --ship-demo-smoke
 grep -F 'ship-demo-smoke-stage arrival: true' "$out/voyage.log"
+# Keep both traces and all logs. Release the private runtime and cache in
+# the freshly allocated test profile only after every gate has passed.
+mv "$user/voyage_traces" "$out/"
+rm -rf -- "${out:?}/home" "$out/scratch"
 echo "voyage-review: release startup, control, traces, assets, sound, Spire decisions and arrival verified for $expected"

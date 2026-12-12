@@ -45,4 +45,8 @@ for action in 'Fly trial' 'Fly control' 'Show reports' 'Try the Spire'; do
 done
 mv "$work/voyage-r0.zip" "$folder.zip"
 (cd build && shasum -a 256 voyage-r0.zip > voyage-r0.zip.sha256 && shasum -a 256 -c voyage-r0.zip.sha256)
+# The two temporary app bundles alone cost about 1.5 GiB per run.
+# Keep a failed staging area for diagnosis. On success only the ZIP and
+# installed review in build/ are needed.
+rm -rf -- "${work:?}"
 echo "voyage-pack: private app, guide, flight recorder, four launchers and signature verified"
