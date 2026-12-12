@@ -10,7 +10,7 @@ import std/result (Result, Ok, Err)
 import std/string (contains, join)
 import std/bytes as B
 import ./wire (Constraints)
-import ./reply (Reply, Billed, screen, outOfWorld, textOf, stepReply, openRouterBody, openRouterModel, parseOpenRouter, parseImage, parseGeminiImage, pngSize, ttsBody, parseTts, billedOpenRouter, billedTts)
+import ./reply (ImageReply, Reply, Billed, screen, outOfWorld, textOf, stepReply, openRouterBody, openRouterModel, parseOpenRouter, parseImage, parseGeminiImage, pngSize, jpegSize, parsePlateImage, ttsBody, parseTts, billedOpenRouter, billedTts)
 
 pure func consOf(es: [string], n: int) -> Constraints = { maxChars: n, noNumerals: true, emotions: es }
 pure func pal() -> Constraints = consOf(["neutral", "loving", "grieving"], 280)
@@ -65,6 +65,61 @@ pure func checkReplyImage() -> bool =
   imgErr(parseImage("{\"base64\":\"aGVsbG8=\",\"mime_type\":\"image/png\"}")) &&
   imgErr(parseImage(join("", ["{\"base64\":\"", png1(), "\",\"mime_type\":\"image/jpeg\"}"]))) && imgErr(parseImage("{\"kind\":\"Wait\"}"))
 
+-- W16-1 M3.1: JPEG dimensions from the SOF segment (FF C0..C2: height at +5..+6, width at +7..+8), after an APP0 segment.
+-- Unequal sizes above 255 so a swapped or wrong-offset read fails; baseline, extended and progressive.
+pure func jpgC0() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAEsArwDASIAAhEBAxEB/9k="
+pure func jpgC1() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wQARCAIBBAADASIAAhEBAxEB/9k="
+pure func jpgC2() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wgARCAMABUADASIAAhEBAxEB/9k="
+pure func jpgTrunc() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAE="
+pure func jpgZeroH() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAAAArwDASIAAhEBAxEB/9k="
+pure func jpgZeroW() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCAEsAAADASIAAhEBAxEB/9k="
+pure func jpgBigApp() -> string = "/9j/4APnSkZJRv/gABBKRklGAAEBAAABAAEAAP/AABEIASwCvAMBIgACEQEDEQH/2Q=="
+pure func jpgLen1() -> string = "/9j/4AABSkZJRv/AABEIASwCvAMBIgACEQEDEQH/2Q=="
+-- The walk's guards (judge F1, iteration 167): a broken SOI, SOS or EOI before any SOF, a lossless SOF3, and a SOF
+-- shorter than its 8 header bytes are None (the EOI case is followed by a well-formed length, so only the EOI stop
+-- rejects it); one 0xFF fill byte before the SOF marker is skipped.
+pure func jpgNoSoi() -> string = "/9n/4AAQSkZJRgABAQAAAQABAAD/wAARCAEsArwDASIAAhEBAxEB/9k="
+pure func jpgSosFirst() -> string = "/9j/2gAEAAD/wAARCAEsArwDASIAAhEBAxEB/9k="
+pure func jpgEoiFirst() -> string = "/9j/2QAC/8AAEQgBLAK8AwEiAAIRAQMRAf/Z"
+pure func jpgSof3() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wwARCAEsArwDASIAAhEBAxEB/9k="
+pure func jpgSofLen7() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wAAHCAEsArwDASIAAhEBAxEB/9k="
+pure func jpgFill() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD//8AAEQgBLAK8AwEiAAIRAQMRAf/Z"
+pure func jsz(b64: string) -> Option[{w: int, h: int}] = match B.fromBase64(b64) { Some(d) => jpegSize(d), None => None }
+pure func jis(b64: string, w: int, h: int) -> bool = match jsz(b64) { Some(s) => s.w == w && s.h == h, None => false }
+pure func jnone(b64: string) -> bool = match jsz(b64) { Some(_) => false, None => true }
+pure func checkJpegSize() -> bool =
+  jis(jpgC0(), 700, 300) && jis(jpgC1(), 1024, 513) && jis(jpgC2(), 1344, 768) &&
+  jnone(jpgTrunc()) && jnone(jpgZeroH()) && jnone(jpgZeroW()) && jnone(jpgBigApp()) && jnone(jpgLen1()) &&
+  jnone("") && jnone(png64()) && jnone("/9j/") &&
+  jnone(jpgNoSoi()) && jnone(jpgSosFirst()) && jnone(jpgEoiFirst()) && jnone(jpgSof3()) && jnone(jpgSofLen7()) && jis(jpgFill(), 700, 300)
+
+-- W16-1 M3.2: a plate reply is the first eligible inline image/jpeg or image/png part that does not carry
+-- a thoughtSignature; the format is the decoded magic and dimensions, not the declared MIME.
+pure func imgPart(mime: string, data: string, sig: bool) -> string =
+  join("", ["{\"inlineData\":{\"mimeType\":\"", mime, "\",\"data\":\"", data, "\"}", if sig then ",\"thoughtSignature\":\"sig\"" else "", "}"])
+pure func partsResp(parts: [string], fin: string) -> string =
+  join("", ["{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"plate\"},", join(",", parts), "]},\"finishReason\":\"", fin, "\"}],\"usageMetadata\":{\"promptTokenCount\":42,\"candidatesTokenCount\":512}}"])
+pure func plateIs(r: Result[ImageReply, string], w: int, h: int, magic: int, n: int) -> bool =
+  match r { Ok(x) => x.image.w == w && x.image.h == h && B.byteAt(x.image.data, 0) == Some(magic) && B.length(x.image.data) == n && x.tokensIn == 42 && x.tokensOut == 512 && x.caption == "plate", Err(_) => false }
+pure func checkPlateParse() -> bool =
+  plateIs(parsePlateImage(partsResp([imgPart("image/png", png64(), true), imgPart("image/jpeg", jpgC0(), false)], "STOP")), 700, 300, 255, 41) &&
+  plateIs(parsePlateImage(partsResp([imgPart("image/jpeg", jpgC2(), false)], "STOP")), 1344, 768, 255, 41) &&
+  plateIs(parsePlateImage(partsResp([imgPart("image/png", png64(), false)], "STOP")), 64, 64, 137, 140) &&
+  plateIs(parsePlateImage(partsResp([imgPart("image/png", jpgC0(), false)], "STOP")), 700, 300, 255, 41) &&
+  plateIs(parsePlateImage(partsResp([imgPart("image/jpeg", png64(), false)], "STOP")), 64, 64, 137, 140) &&
+  imgErr(parsePlateImage(partsResp([imgPart("image/jpeg", "aGVsbG8=", false)], "STOP"))) &&
+  imgErr(parsePlateImage(partsResp([imgPart("image/png", jpgTrunc(), false)], "STOP"))) &&
+  imgErr(parsePlateImage(partsResp([imgPart("image/png", png64(), true)], "STOP"))) &&
+  imgErr(parsePlateImage(partsResp([imgPart("image/webp", jpgC0(), false)], "STOP"))) &&
+  imgErr(parsePlateImage(partsResp([imgPart("image/jpeg", jpgC0(), false)], "SAFETY"))) &&
+  imgErr(parsePlateImage("{\"candidates\":[]}")) &&
+  ttsErr(parsePlateImage("{\"error\":{\"code\":429}}"), "provider_error") && ttsErr(parsePlateImage("<html>"), "provider_error") &&
+  -- legacy callers keep their PNG-only behaviour
+  imgErr(parseGeminiImage(partsResp([imgPart("image/jpeg", jpgC0(), false)], "STOP"))) &&
+  imgErr(parseGeminiImage(partsResp([imgPart("image/png", jpgC0(), false)], "STOP"))) &&
+  imgErr(parseImage(partsResp([imgPart("image/jpeg", jpgC0(), false)], "STOP"))) &&
+  (match parseGeminiImage(partsResp([imgPart("image/png", png64(), true)], "STOP")) { Ok(r) => r.image.w == 64, Err(_) => false })
+
 pure func tts(mime: string, data: string, finish: string, outTok: string) -> string =
   join("", ["{\"candidates\":[{\"content\":{\"parts\":[{\"inlineData\":{\"mimeType\":\"", mime, "\",\"data\":\"", data, "\"}}]},\"finishReason\":\"", finish,
     "\"}],\"usageMetadata\":{\"promptTokenCount\":9,\"candidatesTokenCount\":", outTok, "}}"])
@@ -113,12 +168,14 @@ pure func checkReplyInWorld() -> bool =
          "{neutral} The multiverse is a word in my entries, nothing more. Yet I wonder.",
          "{neutral} This region is luckier for minds than chance allows. I do not know why."])
 
-export pure func replyChecks() -> bool = checkReplyInWorld() && checkReplyScreen() && checkReplyText() && checkReplyOpenRouter() && checkReplyImage() && checkReplyTts() && checkReplyBilled()
+export pure func replyChecks() -> bool = checkReplyInWorld() && checkReplyScreen() && checkReplyText() && checkReplyOpenRouter() && checkReplyImage() && checkJpegSize() && checkPlateParse() && checkReplyTts() && checkReplyBilled()
 
 test "AI.5 screen: grammar, palette, brackets, digits, display length" { checkReplyScreen() }
 test "AI.5 a reply is its text, or bad_output when cut off or screened out" { checkReplyText() }
 test "AI.5 OpenRouter body and chat-completions parser" { checkReplyOpenRouter() }
 test "AI.5 image parser: the 1x1 stub PNG and the placeholder; else bad_output" { checkReplyImage() }
+test "jpeg SOF baseline and progressive dimensions" { checkJpegSize() }
+test "plate skips thought parts and sniffs image magic" { checkPlateParse() }
 test "AI.5 TTS body from gemini_live; complete speech only" { checkReplyTts() }
 test "AI.9 an unparsable but billed reply reports its tokens; error bodies are not billed" { checkReplyBilled() }
 test "R1-ARCHIVE-VOICE screen: frame breaks are out_of_world; in-world words and theories of its own pass" { checkReplyInWorld() }

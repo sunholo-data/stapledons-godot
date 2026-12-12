@@ -1,0 +1,533 @@
+{
+  "sprint_id": "W16-1",
+  "status": "in_progress",
+  "approved": true,
+  "created": "2026-12-11",
+  "design_doc": "design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md",
+  "sprint_plan": "design_docs/planned/r3/wave16-w16-1-sprint.md",
+  "branch": "Detached at d8f2a538; 4a2a3afe plus Wave-16 design revisions 2 and 3.",
+  "origin": "mission-stapledon iteration 165, attended December 11 Wave-16 tranche, W16-1 only.",
+  "github_issues": [],
+  "ailang": {
+    "pin": "v1.0.0-rc.5",
+    "binary": "runtime/bin/ailang",
+    "prompt_version_loaded": "v0.16.21"
+  },
+  "external_dependencies": [
+    "Controller clean-host headless reruns with Godot 4.7.2 and cached rc.5 dependencies.",
+    "Controller records the one-entry data/ai/routing.json change outside the Wave-16 file grant for Mark.",
+    "D-187 is Mark’s and supplies the baseline exceptions only."
+  ],
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": "none",
+      "action": "none",
+      "reason": "Project-local Godot settings and bridge supervision."
+    },
+    {
+      "milestone": "M2",
+      "package": "none",
+      "action": "none",
+      "reason": "Game-specific sim and service validation, routing and cache contract."
+    },
+    {
+      "milestone": "M3",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse the existing Gemini adapter, pinned sunholo/gemini_live 0.5.0 and std/bytes. No new package; local pins inspected under the network constraint."
+    },
+    {
+      "milestone": "M4",
+      "package": "none",
+      "action": "none",
+      "reason": "Godot Image loading, AiCache and existing per-view procedural textures."
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 630,
+    "estimated_total_loc": 630,
+    "estimated_days": 1,
+    "estimated_executor_minutes": 120,
+    "basis": "Four focused 30-minute runs on one attended day, using existing Wave-15 widgets and EL3b.6 validation and fixture patterns (6506e04b). Controller integration and evaluation are separate."
+  },
+  "critical_path": [
+    "M1",
+    "M2",
+    "M3",
+    "M4"
+  ],
+  "pause_points": [],
+  "questions_for_mark": [],
+  "features": [
+    {
+      "id": "M1",
+      "description": "Key precedence, key-change recovery and child Vertex fence",
+      "estimated_loc": 115,
+      "executor_minutes": 30,
+      "dependencies": [],
+      "files": [
+        "ui/settings/ai_settings.gd",
+        "ui/settings/ai_settings_panel.gd",
+        "bridge/ai_session.gd",
+        "bridge/ai_bridge.gd",
+        "tests/test_ai_settings.gd",
+        "tests/test_ai_bridge.gd",
+        "design_docs/planned/r1/ai-service-foundation.md",
+        "design_docs/planned/r1/ai-service-foundation-sprint.md"
+      ],
+      "tests": [
+        {
+          "id": "M1.1",
+          "test": "`test_ai_settings.gd` · `interactive saved override and Remove env check`",
+          "fixture_and_assertion": "With simulated interactive display, save a fixture key over a fixture env key. Assert file source, file path and fingerprint, override text, masked copy and visible Remove. Click Remove; assert the saved file is gone, env source and fingerprint are used, and `/bin/echo` key-check override records the result for that fingerprint.",
+          "kills_which_mutation": "In `key_source`, prefer env unconditionally."
+        },
+        {
+          "id": "M1.2",
+          "test": "`test_ai_settings.gd` · `headless and forced env ignore a stale saved key`",
+          "fixture_and_assertion": "Keep line 119; separately save `st-stale-0001` and export `GOOGLE_API_KEY=st-env-gemini-91`. Test natural headless with override unset, then simulated interactive with `STAPLE_AI_KEY_PRECEDENCE=env`. In each assert `key_source(\"gemini\") == \"env\"` and read the temp path in `key_files()[\"gemini\"]` to prove the bytes are the env value. Restore fixture env state.",
+          "kills_which_mutation": "Delete the `STAPLE_AI_KEY_PRECEDENCE=env` arm."
+        },
+        {
+          "id": "M1.3",
+          "test": "`test_ai_settings.gd` · `automation uses env and cannot go live`",
+          "fixture_and_assertion": "Simulated interactive display, override unset, both sources, opt-in and an automation flag. Assert env source, no live relay or bridge authorization.",
+          "kills_which_mutation": "Delete the `automation` arm of the precedence predicate."
+        },
+        {
+          "id": "M1.4",
+          "test": "`test_ai_settings.gd` · `changed effective key recovers the latched session`",
+          "fixture_and_assertion": "Use a fake/stub child. Seed `service_down`, timestamps and future backoff. A ceiling-only change leaves the latch. Change an effective key through `settings_changed()` and assert all counters/timer clear, idle child shuts down, next request launches once and completes. Queue work before a second change and assert it completes once and the child restarts only when idle.",
+          "kills_which_mutation": "Remove `bridge.reset_failures()` from the fingerprint-change branch."
+        },
+        {
+          "id": "M1.5",
+          "test": "`test_ai_bridge.gd:test_live_env` · `child Vertex and ADC fence values`",
+          "fixture_and_assertion": "Extend the existing env-dump allow-list with exactly the two names. Export conflicting parent fixture values; assert exact child values under the current no-call wrapper harness, plus existing isolation, `--ai-no-adc`, and parent values after launch.",
+          "kills_which_mutation": "Remove `GOOGLE_GENAI_USE_VERTEXAI=false` from `LIVE_WRAP`."
+        }
+      ],
+      "gates": [
+        {
+          "id": "G1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_ai_settings.gd",
+          "expected_base": "Measured exit 0, `105 passed, 0 failures`. macOS user-log/certificate diagnostics were emitted."
+        },
+        {
+          "id": "G7",
+          "command": "make ai-godot AILANG=runtime/bin/ailang",
+          "expected_base": "Measured rc 2, the two V60 named failures, 87/2. Full clean-host baseline UNMEASURED IN SANDBOX due to five extra `SCRIPT ERROR` diagnostics in `load_per_core` when `sysctl vm.loadavg` yielded no output."
+        },
+        {
+          "id": "G2",
+          "command": "make ai-live-guard AILANG=runtime/bin/ailang",
+          "expected_base": "UNMEASURED IN SANDBOX for full gate. Static phase measured green (130 make/shell/CI files and 646 test/tool scripts). Stopped the full run during its mutation phase before the rule-E `git init`/`git add` recipe. Controller expects green."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC1: Env wins on automation, headless and explicit override; interactive saved key wins and Remove reprobes the env key.",
+        "AC1: A new effective key clears the failure latch and backoff; idle child restarts while queued requests survive.",
+        "AC1: The child env includes both exact Vertex/ADC fence values; the no-live guard holds."
+      ],
+      "status": "done",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": "Iteration 165. Executor codex gpt-6.2-sol (158,827 tok). Controller gates outside the sandbox: test_ai_settings 121/0 (then 125/0 with the judge-survivor checks); ai-godot 91/2 and ai-relay 59/4 with failing names identical to base 87/2 and 59/4 (D-187 pins); ai-live-guard, uid-guard, script-gate-lint rc 0. Judge Sonnet 88 PASS, 0 blocking (eval_W16-1-M1_round_1_sonnet.json); survivors E3, E5b, E8 killed by added checks (124/1 each); E12 noted. Draft PR #543.",
+      "commits": [
+        "ea48f119",
+        "898931cf"
+      ]
+    },
+    {
+      "id": "M2",
+      "description": "Validated plate keys, route, prompt, bridge admission and drop cancellation",
+      "estimated_loc": 150,
+      "executor_minutes": 30,
+      "dependencies": [
+        "M1"
+      ],
+      "files": [
+        "ai/key.ail",
+        "sim/ai.ail",
+        "ai/provider.ail",
+        "ai/prompt.ail",
+        "ai/sprite_sheet.ail",
+        "data/ai/routing.json",
+        "bridge/ai_bridge.gd",
+        "bridge/ai_relay.gd",
+        "ai/key_test.ail",
+        "sim/ai_test.ail",
+        "ai/prompt_test.ail",
+        "ai/route_test.ail",
+        "ai/sprite_sheet_test.ail",
+        "ai/stub_test.ail",
+        "ai/vm_test.ail",
+        "tests/test_ai_bridge.gd",
+        "tests/test_ai_relay.gd",
+        "tests/test_ai_settings.gd",
+        "tests/test_earth_feed.gd",
+        "tests/ai/results.both.golden.ndjson",
+        "tests/ai/results.budget.golden.ndjson",
+        "tests/ai/results.gemini.golden.ndjson",
+        "tests/ai/results.none.golden.ndjson",
+        "tests/ai/results.textonly.golden.ndjson"
+      ],
+      "tests": [
+        {
+          "id": "M2.1",
+          "test": "`ai/key_test.ail` · `plate media key uses decimal variant`",
+          "fixture_and_assertion": "Accept `plate/orb_proxima_0123abcd/-/2`, reject `lincos_decoded`; call it from `keyChecks()` for strict parity.",
+          "kills_which_mutation": "Remove `plate` from the decimal clause of `variantOk`."
+        },
+        {
+          "id": "M2.2",
+          "test": "`sim/ai_test.ail` · `plate stage derives the validated key`",
+          "fixture_and_assertion": "Through `openRequest`, enumerate `arrival`, `biosphere_scan`, `lincos_decoded`, `silent_witness`, `sky_primer`, `first_exchange`; assert `ERequest.key` matches all six decimal strings, with both `orb_` and `cls_` IDs. Run in `aiVm`.",
+          "kills_which_mutation": "Return constant variant `\"0\"` in `keyOf`'s plate arm."
+        },
+        {
+          "id": "M2.3",
+          "test": "`sim/ai_test.ail` · `plate rejects stage, index and ID drift`",
+          "fixture_and_assertion": "Refuse unknown stage, absent variant, `\"02\"`, valid stage plus wrong valid index, wrong prefix, uppercase hex, short hash, 19-character stem and an explicit emotion with `ai_bad_key`. Assert no request or RNG draw.",
+          "kills_which_mutation": "Replace stage-to-index equality in `plateOk` with decimal-only validation."
+        },
+        {
+          "id": "M2.4",
+          "test": "`sim/ai_test.ail` · `plate kind and purpose are paired`",
+          "fixture_and_assertion": "Try `plate/line` and `text/plate`; expect `ai_kind` and no request.",
+          "kills_which_mutation": "Remove the `plate` kind/purpose XOR check."
+        },
+        {
+          "id": "M2.5",
+          "test": "`ai/prompt_test.ail` and `ai/stub_test.ail` · `plate job prompt is stage/regime/star bound`",
+          "fixture_and_assertion": "In `promptChecks`, assert the three context facts. Use the existing synthetic `bothCtx()` to drive `prepare`/`handle` with the same request and verify its prompt dispatch, positive neutral PNG result and mismatched-purpose refusal. Wire into `stubChecks()` for strict parity.",
+          "kills_which_mutation": "Dispatch a `plate` job to `feedPrompt`."
+        },
+        {
+          "id": "M2.6",
+          "test": "`ai/sprite_sheet_test.ail` · `plate config 16:9 2K opaque`",
+          "fixture_and_assertion": "Assert serialized plate `imageConfig` values and keep the existing `feed` config fixture at `3:2`. Include the plate check in `aiWireVm`.",
+          "kills_which_mutation": "Return `imageConfigForKind(\"feed\")` for `plate`."
+        },
+        {
+          "id": "M2.7",
+          "test": "`ai/route_test.ail`, `tests/test_ai_relay.gd` and `tests/test_ai_settings.gd` · `plate route matrix`",
+          "fixture_and_assertion": "In pure route checks and the service hello/Godot comparison, assert `plate` equals the existing image hop when Gemini is usable, `no_key` with no Gemini, `text_only` with text-only. Expand the relay's five-kind list and the settings `test_kinds` expectations to six. Use existing synthetic model labels and compare production routing dynamically.",
+          "kills_which_mutation": "Omit `plate` from the service's hello kind enumeration."
+        },
+        {
+          "id": "M2.8",
+          "test": "`tests/test_ai_bridge.gd` · `plate queues at 2 with the image deadline`",
+          "fixture_and_assertion": "Queue a plate request and text/voice to the fake child; assert plate is accepted after text/voice and check the production timeout value. Assert both tables still lack `feed`.",
+          "kills_which_mutation": "Change `PRIORITY[\"plate\"]` to `0`."
+        },
+        {
+          "id": "M2.9",
+          "test": "`tests/test_ai_relay.gd` · `bridge drop cancels plate exactly once`",
+          "fixture_and_assertion": "Pass a matching simulated `ai_request` through `on_events` into a rejecting bridge; assert `take_intents()` returns one `ai_cancel{req,reason:\"provider_error\"}`. Repeat with `feed` and assert the old drop behavior.",
+          "kills_which_mutation": "Remove `_cancel` from the false branch of `_on_request`."
+        },
+        {
+          "id": "M2.10",
+          "test": "`tests/test_earth_feed.gd` · `fixture week cache key is byte-identical`",
+          "fixture_and_assertion": "Observe the actual key used by `EarthFeed` lookup for fixture week 500 via an `AiCache` subclass that captures the arguments. Pin `kind=feed`, `entity_id=town_market`, `emotion=-`, `variant=500` and separate lookup age argument 0 using `SimBridge.encode` or exact dictionary equality, plus `AiCache.stem` `feed/town_market/-/500`. Seed an unrelated plate entry and verify it never appears among that week's pictures.",
+          "kills_which_mutation": "Change `AiCache.stem` to use variant `\"0\"` for `feed` keys in the scratch control."
+        }
+      ],
+      "gates": [
+        {
+          "id": "G3",
+          "command": "make strict-ai AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0, `markers-ok` / `ai-ok` / `ai-wire-ok`, strict VM and interpreter agree."
+        },
+        {
+          "id": "G4",
+          "command": "make ai-pkg-test AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0, package check and 65/65 tests."
+        },
+        {
+          "id": "G1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_ai_settings.gd",
+          "expected_base": "Measured exit 0, `105 passed, 0 failures`. macOS user-log/certificate diagnostics were emitted."
+        },
+        {
+          "id": "G5",
+          "command": "make ai-stub AILANG=runtime/bin/ailang",
+          "expected_base": "Measured red, `both.norm.out` differs at char 342, line 1. Same check name as V60."
+        },
+        {
+          "id": "G7",
+          "command": "make ai-godot AILANG=runtime/bin/ailang",
+          "expected_base": "Measured rc 2, the two V60 named failures, 87/2. Full clean-host baseline UNMEASURED IN SANDBOX due to five extra `SCRIPT ERROR` diagnostics in `load_per_core` when `sysctl vm.loadavg` yielded no output."
+        },
+        {
+          "id": "G8",
+          "command": "make ai-relay AILANG=runtime/bin/ailang",
+          "expected_base": "Measured rc 2, 49/14. All four V60 names were present, but denied process sampling introduced ten other failures. Clean-host result UNMEASURED IN SANDBOX. V60 expects 59/4."
+        },
+        {
+          "id": "G9",
+          "command": "make earth-feed-test AILANG=runtime/bin/ailang",
+          "expected_base": "Measured rc 2, `70 passed, 0 failures` plus a null file handle in the live-week cache fixture. Clean result UNMEASURED IN SANDBOX because Godot could not write `user://`. Controller expects green."
+        },
+        {
+          "id": "G15",
+          "command": "git diff 4a2a3afe -- tests/ai/ tests/test_ai_bridge.gd tests/test_ai_relay.gd tests/ai_bridge_mutants.sh | grep -E '^[+-][^+-].*(gemini-2\\.5-flash-image|gemini-nano-banana-3)'",
+          "expected_base": "Measured exact grep exit 1 with empty stdout at `d8f2a538`. In a scratch control using the measured stub output, the route-only proof accepted the five planned additions and rejected substitution of an existing portrait model ID.",
+          "procedure": "design_docs/planned/r3/wave16-w16-1-sprint.md#ac2b--prove-the-hello-only-edit-and-preserve-model-pins"
+        }
+      ],
+      "acceptance_criteria": [
+        "AC2: Validate six stages, exact decimal variants and bounded hashed IDs; route only the new kind and preserve Earth feed key and drop behavior.",
+        "AC2: plate priority is 2 and its deadline is 120000 ms; a rejected plate request produces one provider_error cancel.",
+        "AC2b: Add only plate to the five hello records by hand; preserve existing model pins. data/ai/routing.json is outside the Wave-16 file grant."
+      ],
+      "status": "done",
+      "passes": true,
+      "started": null,
+      "completed": null,
+      "notes": "Iteration 166. Executor codex gpt-6.2-sol (215,996 tok, ~21 min, no git writes), commit 0e29c854; tests M2.1-M2.10 written first, each named mutation killed. Controller gates outside the sandbox on 0e29c854 (pinned rc.5, Godot 4.7.2): strict-ai rc 0 (aiWireVm 40 lines); ai-pkg-test 70/70; ai-settings 126/0; earth-feed-test 74/0; ai-bridge-mutants 64/0 not killed; ai-live-guard, ai-key-check, ai-loopback, replay-noai, uid-guard (566), script-gate-lint rc 0; ci-fast rc 0. D-187 reds: ai-stub and ai-adapter same check names as base; ai-godot 92/2 and ai-relay 61/4 with failing-name sets equal to base 91/2 and 59/4 (comm both ways empty). Judge Sonnet (Agent tool, own clone): 88 PASS, 0 blocking; survivors hex tail, n>=13, separator, relay guard narrowed to plate now each fail one named check (7f27cc08; ai-relay 62/4 same names, strict-ai rc 0). routing.json gains one plate entry (outside the Wave-16 file grant, for Mark)."
+    },
+    {
+      "id": "M3",
+      "description": "Plate-only JPEG/PNG decoding and Gemini Net transport",
+      "estimated_loc": 155,
+      "executor_minutes": 30,
+      "dependencies": [
+        "M2"
+      ],
+      "files": [
+        "ai/reply.ail",
+        "ai/adapters.ail",
+        "ai/provider.ail",
+        "ai/service.ail",
+        "ai/reply_test.ail",
+        "ai/stub_test.ail",
+        "ai/live_test.ail",
+        "ai/loopback_lane.ail",
+        "tests/fixtures/ai_loopback.py"
+      ],
+      "tests": [
+        {
+          "id": "M3.1",
+          "test": "`ai/reply_test.ail` · `jpeg SOF baseline and progressive dimensions`",
+          "fixture_and_assertion": "Use unequal dimensions above 255 with an APP segment before SOF. Verify C0, C1 and C2 variants and reject truncated/zero-size markers and bad segment lengths. Execute via `replyChecks()` on both engines.",
+          "kills_which_mutation": "Read JPEG width from SOF +5 instead of +7."
+        },
+        {
+          "id": "M3.2",
+          "test": "`ai/reply_test.ail` · `plate skips thought parts and sniffs image magic`",
+          "fixture_and_assertion": "Place an eligible `thoughtSignature` image before the real unequal-size JPEG, then test PNG, bogus bytes with allowed MIME, and JPEG bytes under a declared PNG MIME. Assert the real parts and derived dimensions win. Preserve legacy JPEG rejection in `parseImage` and the old Gemini parser.",
+          "kills_which_mutation": "Accept the first image-bearing part without skipping `thoughtSignature`."
+        },
+        {
+          "id": "M3.3",
+          "test": "`ai/stub_test.ail` · `plate descriptor/blob/index agree on decoded format`",
+          "fixture_and_assertion": "Drive `okImage` with known JPEG and PNG bytes; assert sha of raw bytes, matching dimensions and byte length, result/asset/cache MIME and suffix. Use existing portrait/avatar stub output as byte pin. Hook into `stubChecks()` for strict parity.",
+          "kills_which_mutation": "Hard-code `png` in the plate `WriteBlob` extension."
+        },
+        {
+          "id": "M3.4",
+          "test": "`ai/live_test.ail` and loopback lane · `plate dispatches to Gemini Net only`",
+          "fixture_and_assertion": "Run admitted plate job through the production image dispatch seam using the loopback base and service acts. Harness asserts Gemini generateContent POST with fake header, `16:9`/`2K`/`OPAQUE`, positive JPEG cache/index and one usage line, no real provider or credential. The same dispatch seam uses `geminiImage` for `portrait` and `avatar`; exercise both via the stub AI lane and assert PNG.",
+          "kills_which_mutation": "Change `liveRun`'s plate arm back to `geminiImage`."
+        }
+      ],
+      "gates": [
+        {
+          "id": "G3",
+          "command": "make strict-ai AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0, `markers-ok` / `ai-ok` / `ai-wire-ok`, strict VM and interpreter agree."
+        },
+        {
+          "id": "G4",
+          "command": "make ai-pkg-test AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0, package check and 65/65 tests."
+        },
+        {
+          "id": "G10",
+          "command": "make ai-loopback AILANG=runtime/bin/ailang",
+          "expected_base": "UNMEASURED IN SANDBOX. Planner made no socket calls. Controller expects existing fixture lane green before adding the plate check."
+        },
+        {
+          "id": "G6",
+          "command": "make ai-adapter AILANG=runtime/bin/ailang",
+          "expected_base": "Measured red, `lane.out` differs at char 817, line 7. Same check name as V60."
+        },
+        {
+          "id": "G5",
+          "command": "make ai-stub AILANG=runtime/bin/ailang",
+          "expected_base": "Measured red, `both.norm.out` differs at char 342, line 1. Same check name as V60."
+        },
+        {
+          "id": "G15",
+          "command": "git diff 4a2a3afe -- tests/ai/ tests/test_ai_bridge.gd tests/test_ai_relay.gd tests/ai_bridge_mutants.sh | grep -E '^[+-][^+-].*(gemini-2\\.5-flash-image|gemini-nano-banana-3)'",
+          "expected_base": "Measured exact grep exit 1 with empty stdout at `d8f2a538`. In a scratch control using the measured stub output, the route-only proof accepted the five planned additions and rejected substitution of an existing portrait model ID.",
+          "procedure": "design_docs/planned/r3/wave16-w16-1-sprint.md#ac2b--prove-the-hello-only-edit-and-preserve-model-pins"
+        }
+      ],
+      "acceptance_criteria": [
+        "AC2: SOF0–SOF2 dimensions and magic-byte MIME agree with result, asset, blob and index with strict VM/interpreter parity.",
+        "AC2: Only plate uses geminiImageNet; synthetic loopback completes without external network. Portrait and avatar retain geminiImage, PNG-only behavior and byte-identical goldens."
+      ],
+      "status": "done",
+      "passes": true,
+      "started": null,
+      "completed": null,
+      "notes": "Iteration 167. Executor claude-sonnet-5-5 (claude CLI lane; codex over its daily ration), ~6.5 min, no git writes; commit de4079e1. Tests M3.1-M3.4 written first, each named mutation killed and restored with cmp. Controller gates outside any sandbox (pinned rc.5): strict-ai rc 0; ai-pkg-test 73/73; ai-loopback rc 0 (1 plate JPEG); ai-loopback-mutants; ai-live-guard, replay-noai, uid-guard, script-gate-lint, python-guard rc 0; ai-key-check rc 0 (one earlier red was a stray GET / on the fixture port, branch 3/3 and base 3/3 green after); ci-fast rc 0. D-187 reds ai-adapter and ai-stub: base check names only; lane.out, prompts and the five norm.out files byte-identical to base d1407d33. Deviations (judged acceptable): one liveImageAt dispatcher shared by liveRun and the loopback lane instead of a direct geminiImageNet call (the lane has no AI cap); mk/ai.mk mutant rows; ai/live_test.ail unchanged. Judge pi:openrouter/minimax/minimax-m3 (own clone at de4079e1): 91 PASS, 0 blocking. Survivors F1 (six jpegWalk guards), F2 (liveRun bypassing liveImageAt) and F3 (plate parser choice; sandbox-only survivor) now each fail a named check (99492c31; ai-loopback-mutants 8 killed, ci-fast rc 0).",
+      "optional_files": [
+        "ai/fixtures/gemini_plate_jpeg.json"
+      ]
+    },
+    {
+      "id": "M4",
+      "description": "Orbital and close-up paint lifecycle",
+      "estimated_loc": 210,
+      "executor_minutes": 30,
+      "dependencies": [
+        "M3"
+      ],
+      "files": [
+        "ui/orbital_visual_plate.gd",
+        "ui/body_closeup_inspector.gd",
+        "ui/plate_paint_request.gd",
+        "ui/plate_paint_request.gd.uid",
+        "bridge/ai_relay.gd",
+        "bridge/sim_bridge.gd",
+        "tests/test_inner_outer_ui.gd",
+        "tests/test_kerr_exoplanet_arrival.gd"
+      ],
+      "tests": [
+        {
+          "id": "M4.1",
+          "test": "`tests/test_inner_outer_ui.gd` · `orbital stage opens and reads the canonical plate key`",
+          "fixture_and_assertion": "Update the W15 fixture to check actual `relay.take_intents()` at `first_exchange` and cache hit at `lincos_decoded`. Independently calculate full-slug hash and expect `plate/plate`, context stage and variants `5`/`2`.",
+          "kills_which_mutation": "Send the stage name in `context.variant`."
+        },
+        {
+          "id": "M4.2",
+          "test": "`tests/test_kerr_exoplanet_arrival.gd` · `close-up emits the arrival plate key`",
+          "fixture_and_assertion": "Open an actual inspector with the existing demo/relay seam, fake the route without a provider process and capture the queued intent. Expect `cls_`, full-body-slug hash, `arrival`, `\"0\"`.",
+          "kills_which_mutation": "Use `orb_` for the close-up key prefix."
+        },
+        {
+          "id": "M4.3",
+          "test": "`tests/test_inner_outer_ui.gd` · `catalogue plate IDs are admissible and unique`",
+          "fixture_and_assertion": "Enumerate all 5,685 current `data/starmap/stars.json` rows with `names.json` lookup as in `GalaxyMap.display_name`. If the local `data/starmap/reach_100pc.{bin,json}` is loaded, enumerate its addressable IDs through `ReachRegistry.id_of` too. For far-field names use this suite's existing sky detections `syn1:-41,38,-5:7c18a5b640` and `syn1:54,-22,9:d4e219f803`; the 4,800 `FarFieldMapLod` decorative points have no IDs. Check both key prefixes and all orbital regimes against the anchored ID grammar, compare distinct source identities for collisions and use two long slugs with the same first 18 chars. `sim/ai_test.ail` exercises actual `validEntityId`/`openRequest`. Report counted rows per source and any unavailable generated registry.",
+          "kills_which_mutation": "Hash the truncated stem instead of the full slug."
+        },
+        {
+          "id": "M4.4",
+          "test": "`tests/test_inner_outer_ui.gd` and `tests/test_kerr_exoplanet_arrival.gd` · `both views load JPG and PNG cache blobs`",
+          "fixture_and_assertion": "In both views seed separate valid plate key/index tuples with generated JPEG and PNG bytes under the matching suffix. Assert texture sizes/content, terminal state and orbital Codex PNG.",
+          "kills_which_mutation": "Force the Godot cache blob path to `.png` regardless of entry ext."
+        },
+        {
+          "id": "M4.5",
+          "test": "same scripts · `plate terminal reasons clear waiting for the matching request`",
+          "fixture_and_assertion": "Table-drive `open == false`, indexed sim refusal, fallback/cancel with each required reason, and M2's bridge drop. Send an unrelated outcome just before the matching one and assert it leaves waiting active. Assert the matching reason in the retry tooltip, procedural texture still active and no extra opens.",
+          "kills_which_mutation": "Compare outcome kind only, dropping the `req` equality check."
+        },
+        {
+          "id": "M4.6",
+          "test": "same scripts · `shared backstop starts at open; late cache waits for Retry`",
+          "fixture_and_assertion": "Advance an injected clock to deadline−1 and then deadline, before a req ID is assigned. After terminal timeout insert a valid cache blob and notify the late outcome. Assert polling and same-key refresh/reopen retain the procedural texture. Press Retry, expect cached repaint and zero new opens. Separate cache miss expects one retry intent only.",
+          "kills_which_mutation": "Let the automatic lookup repaint a key already marked timed out."
+        },
+        {
+          "id": "M4.7",
+          "test": "same scripts · `plate uses bridge deadline for both views`",
+          "fixture_and_assertion": "Compare deadline delta at `relay.open` with `AiBridge.TIMEOUT_MS[\"plate\"]`, test the exact boundary using the helper or bridge clock offset.",
+          "kills_which_mutation": "Restore a separate 45,000 ms close-up deadline."
+        }
+      ],
+      "gates": [
+        {
+          "id": "import",
+          "command": "make import AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0 and populated class cache; sandbox denied external editor settings writes."
+        },
+        {
+          "id": "G12",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_inner_outer_ui.gd",
+          "expected_base": "Measured exit 1, 64/3 plus a null file handle in the orbital Codex fixture after `user://` write failures. Clean baseline UNMEASURED IN SANDBOX. Controller expects green."
+        },
+        {
+          "id": "G11",
+          "command": "make kerr-exoplanet-arrival-test AILANG=runtime/bin/ailang",
+          "expected_base": "UNMEASURED IN SANDBOX. The planner's 100 s outer bound expired with passing initial Kerr assertions and no suite summary. Controller expects green."
+        },
+        {
+          "id": "G8",
+          "command": "make ai-relay AILANG=runtime/bin/ailang",
+          "expected_base": "Measured rc 2, 49/14. All four V60 names were present, but denied process sampling introduced ten other failures. Clean-host result UNMEASURED IN SANDBOX. V60 expects 59/4."
+        },
+        {
+          "id": "G14",
+          "command": "make uid-guard AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0, 566 tracked `.uid` files. Run after the controller stages the M4 helper and its `.uid`."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC3: Both entry points emit valid collision-free plate keys and load JPEG and PNG blobs.",
+        "AC3: Matching sim and relay refusals, cancellation, drop and shared backstop end the wait and expose Retry AI paint.",
+        "AC3: Late results stay in cache until Retry, which uses a hit or opens one request on a miss."
+      ],
+      "status": "pending",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ],
+  "reviews": [
+    {
+      "kind": "attended_approval",
+      "date": "2026-12-11",
+      "note": "Approved by Mark's attended Wave-16 tranche 2026-12-11: no stop-for-approval pause"
+    }
+  ],
+  "pr_gate": "GitHub fast tier plus focused AC1/AC2/AC2b/AC3, V60 failure-name subset, uid-guard and independent cross-family evaluation. No publish or GPU gates in this sprint.",
+  "evaluation": {
+    "status": "pending",
+    "requirement": "Cross-family evaluator after the controller reruns targeted gates."
+  },
+  "validation": {
+    "base_commit": "d8f2a538",
+    "v60_commit": "4a2a3afe",
+    "runtime": "AILANG v1.0.0-rc.5 (109f119); Godot 4.7.2.stable.official.ed1daf0bf",
+    "approval_note": "Approved by Mark's attended Wave-16 tranche 2026-12-11: no stop-for-approval pause",
+    "integration_gates": [
+      {
+        "id": "G13",
+        "command": "make -k ai-test AILANG=runtime/bin/ailang AI_CORE_FETCH=0",
+        "expected_base": "UNMEASURED IN SANDBOX. The aggregate runs `deps-ai` (`ailang lock` and `git checkout`) and localhost fixtures, and includes G5–G8. Controller runs with the existing package cache and records those four targets against V60. Other independent prerequisites must pass. Replay/playback prerequisites skipped by make after a red dependency need separate evidence."
+      },
+      {
+        "id": "G15",
+        "command": "git diff 4a2a3afe -- tests/ai/ tests/test_ai_bridge.gd tests/test_ai_relay.gd tests/ai_bridge_mutants.sh | grep -E '^[+-][^+-].*(gemini-2\\.5-flash-image|gemini-nano-banana-3)'",
+        "expected_base": "Measured exact grep exit 1 with empty stdout at `d8f2a538`. In a scratch control using the measured stub output, the route-only proof accepted the five planned additions and rejected substitution of an existing portrait model ID.",
+        "procedure": "design_docs/planned/r3/wave16-w16-1-sprint.md#ac2b--prove-the-hello-only-edit-and-preserve-model-pins"
+      },
+      {
+        "id": "G16",
+        "command": "make ci-fast AILANG=runtime/bin/ailang",
+        "expected_base": "GitHub fast tier, UNMEASURED IN SANDBOX. Contains dependency lock and checkout recipes and is outside the focused executor budget. Controller expects green."
+      },
+      {
+        "id": "G17",
+        "command": "make replay-noai AILANG=runtime/bin/ailang",
+        "expected_base": "Measured exit 0, `3 passed, 0 failures; replay_noai`."
+      },
+      {
+        "id": "G18",
+        "command": "make -o ai-stub ai-playback-verify AILANG=runtime/bin/ailang SCRATCH=<phase-dir>",
+        "expected_base": "Measured exit 0 using the base stub's scratch outputs. Playback and both corruption controls passed."
+      }
+    ],
+    "ac2": "design_docs/planned/r3/wave16-w16-1-sprint.md#ac2--compare-failing-check-names",
+    "ac2b": "design_docs/planned/r3/wave16-w16-1-sprint.md#ac2b--prove-the-hello-only-edit-and-preserve-model-pins"
+  }
+}

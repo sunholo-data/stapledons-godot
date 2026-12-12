@@ -24,7 +24,7 @@ import std/net (httpRequest)
 import ./wire (Seg)
 import ./spend (Units)
 import ./provider (Job, Style, styleFor, textCap, ttsCap, textCallCap, ttsCallCap)
-import ./reply (Reply, Image, ImageReply, Billed, textOf, stepReply, openRouterBody, parseOpenRouter, parseImage, parseGeminiImage, ttsBody, parseTts, billedOpenRouter, billedTts)
+import ./reply (Reply, Image, ImageReply, Billed, textOf, stepReply, openRouterBody, parseOpenRouter, parseImage, parseGeminiImage, parsePlateImage, ttsBody, parseTts, billedOpenRouter, billedTts)
 import ./sprite_sheet (ImageConfig, RefImage, geminiImageEndpoint, imageConfigForKind, buildNanoBananaRequest)
 import ./voice (Clip, assemble)
 
@@ -85,21 +85,26 @@ export func geminiImage(j: Job) -> Result[Image, string] ! {AI @limit=1} = parse
 export pure func geminiImageBodyForJob(j: Job, refs: [RefImage]) -> Result[string, string] =
   buildNanoBananaRequest(j.prompt.user, imageConfigForKind(j.r.kind), refs)
 
-export func geminiImageNetAt(base: string, model: string, key: string, prompt: string, cfg: ImageConfig, refs: [RefImage]) -> Result[ImageReply, string] ! {Net} =
+func geminiImageNetParsed(parse: string -> Result[ImageReply, string], base: string, model: string, key: string, prompt: string, cfg: ImageConfig, refs: [RefImage]) -> Result[ImageReply, string] ! {Net} =
   match buildNanoBananaRequest(prompt, cfg, refs) {
     Err(_) => Err("bad_request"),
     Ok(body) => match httpRequest("POST", geminiImageEndpoint(base, model),
         [{ name: "x-goog-api-key", value: key }, { name: "Content-Type", value: "application/json" }], body) {
       Err(_) => Err("provider_error"),
-      Ok(resp) => parseGeminiImage(resp.body)
+      Ok(resp) => parse(resp.body)
     }
   }
+-- PNG only (the sprite-sheet CLI).
+export func geminiImageNetAt(base: string, model: string, key: string, prompt: string, cfg: ImageConfig, refs: [RefImage]) -> Result[ImageReply, string] ! {Net} =
+  geminiImageNetParsed(parseGeminiImage, base, model, key, prompt, cfg, refs)
 
-export func geminiImageNet(j: Job, key: string, refs: [RefImage]) -> Result[Image, string] ! {Net} =
-  match geminiImageNetAt(geminiBase(), j.hop.model, key, j.prompt.user, imageConfigForKind(j.r.kind), refs) {
+-- The job's image over Gemini Net at `base`: a plate's reply may be a JPEG or a PNG (W16-1), every other kind's a PNG.
+export func geminiImageNetVia(base: string, j: Job, key: string, refs: [RefImage]) -> Result[Image, string] ! {Net} =
+  match geminiImageNetParsed(if j.r.kind == "plate" then parsePlateImage else parseGeminiImage, base, j.hop.model, key, j.prompt.user, imageConfigForKind(j.r.kind), refs) {
     Ok(r) => Ok(r.image),
     Err(code) => Err(code)
   }
+export func geminiImageNet(j: Job, key: string, refs: [RefImage]) -> Result[Image, string] ! {Net} = geminiImageNetVia(geminiBase(), j, key, refs)
 
 -- TTS: one generateContent call per segment (D-20 OQ7), each with the
 -- emotion's style line and a token cap; complete speech only.
