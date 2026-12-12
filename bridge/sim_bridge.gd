@@ -415,7 +415,11 @@ func drain() -> bool:
 	if _inflight < 0:
 		return true
 	var now := Time.get_ticks_msec()
-	var deadline := mini(now + 2000, _inflight_at + STEP_LATE_AFTER_MS)
+	var deadline := _inflight_at + STEP_LATE_AFTER_MS
+	# A pause or a suspended window can outlast the deadline while a complete
+	# reply is waiting in the pipe. Use the same bounded final read as drain_tick.
+	if now >= deadline:
+		return _poll_inflight() == DRAIN_OK
 	var tick := _inflight
 	_inflight = -1
 	_inflight_progress_at = -1
@@ -430,6 +434,10 @@ func drain_tick() -> int:
 		return DRAIN_OK
 	if blocking_control:
 		return DRAIN_OK if drain() else DRAIN_FAIL
+	return _poll_inflight()
+
+
+func _poll_inflight() -> int:
 	var t0 := Time.get_ticks_usec()
 	var deadline_us := (_inflight_at + STEP_LATE_AFTER_MS) * 1000
 	var expired := t0 >= deadline_us

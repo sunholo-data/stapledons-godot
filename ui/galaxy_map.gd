@@ -320,6 +320,8 @@ var _catalogue_coverage: Dictionary = {}
 var _last_view: Dictionary = {} # sim world plus catalogue/pacing source data; never shown text
 var _pending: Dictionary = {}
 var _queue: Array = [] # commit / cancel intents for the next tick
+var _review_requested := {} # the exact plot requested from the open Reason Card
+var _plot_rejected := false
 var _refusal_note := "" # the sim's refusal of the last player intent (sticky)
 var _holding := false
 var _accum := 0.0
@@ -1427,32 +1429,37 @@ func select_sky_lead(ref: Dictionary, auto_tick_now := false) -> bool:
 
 
 func plot_and_review_reason_candidate() -> bool:
-	if sim == null or guided_read_only or journey_state() == "committed":
+	if sim == null or guided_read_only or journey_state() == "committed" or not _queue.is_empty():
 		return false
 	if mode != "helm":
 		set_mode("helm", true)
 	var cand_idx := _active_candidate_index()
 	var cands: Array = FinderOverlay.section_of(_last_view).get("candidates", [])
+	var hid := ""
 	if cand_idx >= 0 and cand_idx < cands.size() and cands[cand_idx] is Dictionary:
 		var c: Dictionary = cands[cand_idx]
-		var hid := str(c.get("host", ""))
+		hid = str(c.get("host", ""))
 		var current_tid := str(field_value(sim.world, "journey.plan.target.id") if field_value(sim.world, "journey.plan.target.id") != null else "")
 		if not hid.is_empty() and (current_tid != hid or journey_state() != "planned"):
 			if not select_by_id(hid):
 				if c.has("pos") and c["pos"] is Dictionary:
 					plan_target({"index": 0, "id": hid, "pos": c["pos"]})
-	if not _pending.is_empty():
-		tick()
-	elif journey_state() != "planned":
+	if _pending.is_empty() and journey_state() != "planned":
 		if selected_index >= 0:
 			_pending = plan_intent(selected_index)
-			tick()
 		elif selected_reach_index >= 0 and reach_registry != null:
 			_pending = plan_by_id_intent(selected_star_id, selected_reach_index)
-			tick()
+	if not _pending.is_empty():
+		if not hid.is_empty() and _pending.target.id != hid:return false
+		# A skipped boundary leaves the request attached to this plot. Changing
+		# the selection or closing the sheet cancels the automatic review.
+		_review_requested = _pending
+		return tick() and dialog.visible
+	if not hid.is_empty() and field_value(sim.world, "journey.plan.target.id") != hid:return false
+	if not open_commit_dialog():return false
 	reason_card_sheet.visible = false
 	_sync_computing_indicator()
-	return open_commit_dialog()
+	return true
 
 
 func focus_spotlight_discovery() -> bool:
@@ -1513,6 +1520,9 @@ func focus_sky_detection(reference: Dictionary, auto_plot := true) -> bool:
 
 func _sync_computing_indicator() -> void:
 	var busy := not _pending.is_empty() and planning()
+	commit_button.disabled = not _ready_to_commit()
+	if dialog.visible and (commit_button.disabled or dialog_plan_id != int(sim.world.journey.plan_id)):
+		close_commit_dialog()
 	computing_banner.visible = busy
 	reason_computing_label.visible = busy and reason_card_sheet.visible
 	if busy:
@@ -2098,6 +2108,7 @@ func plan_body(id: String) -> void:
 	observation_selection = {"kind": "body", "id": id}
 	selected_index = -1;selected_reach_index = -1;selected_star_id = "";selected_custom_target = {};home_highlight = false;selected_body = id
 	_pending = SimBridge.body_plan(id, minf(cruise_phi, phi_default), {"mode": "stop"})
+	_sync_computing_indicator()
 	_overlay.queue_redraw()
 
 func _refresh_system_list() -> void:
@@ -2166,19 +2177,31 @@ func in_transit() -> bool:
 	return journey_state() in ["committed", "arrived"]
 
 
+func _ready_to_commit() -> bool:
+	return planning() and _pending.is_empty() and not _plot_rejected \
+		and journey_state() == "planned" and field_value(sim.world, "journey.plan") != null
+
+
+func _review_still_current() -> bool:
+	if not dialog.visible:return false
+	if _ready_to_commit() and dialog_plan_id == int(sim.world.journey.plan_id):return true
+	close_commit_dialog()
+	return false
+
+
 ## Open the commit dialog on the sim's current plan. Nothing is sent.
 func open_commit_dialog() -> bool:
-	if not planning():return false
-	if journey_state() != "planned" or field_value(sim.world, "journey.plan") == null:
-		return false
+	if not _ready_to_commit():return false
 	dialog_plan_id = int(sim.world["journey"]["plan_id"])
 	release_commit()
+	disarm()
 	dialog.visible = true
 	refresh()
 	return true
 
 
 func close_commit_dialog() -> void:
+	_review_requested = {}
 	dialog.visible = false
 	release_commit()
 	disarm()
@@ -2187,9 +2210,7 @@ func close_commit_dialog() -> void:
 ## Accumulate hold time (real or fake clock). At HOLD_S the commit for the
 ## plan shown is queued for the next tick and the dialog closes; true then.
 func hold_commit(delta: float) -> bool:
-	if not planning():return false
-	if not dialog.visible:
-		return false
+	if not _review_still_current():return false
 	hold_s += delta
 	hold_bar.value = minf(hold_s, HOLD_S)
 	if hold_s < HOLD_S:
@@ -2209,13 +2230,13 @@ func _commit_now() -> void:
 		_committed_candidate_snapshot = {}
 	_queue.append({"k": "commit", "plan_id": dialog_plan_id})
 	close_commit_dialog()
+	_sync_computing_indicator()
 
 
 ## Press-twice confirm (§C4): the first press arms and relabels, the second commits. Any
 ## interval between them, no deadline; Back, Esc or closing the dialog disarms.
 func confirm_press() -> bool:
-	if not planning() or not dialog.visible:
-		return false
+	if not _review_still_current():return false
 	if not armed:
 		armed = true
 		hold_button.text = "Confirm: commit to %s" % target_name()
@@ -2237,7 +2258,7 @@ func set_confirm_twice(on: bool) -> void:
 
 ## True where planning is allowed: the helm, outside a guided voyage.
 func planning() -> bool:
-	return mode == "helm" and not guided_read_only and not survey_context and (observation_panel == null or not observation_panel.visible)
+	return mode == "helm" and not guided_read_only and not survey_context and (observation_panel == null or not observation_panel.visible) and _queue.is_empty()
 
 
 func set_mode(m: String, carry_selection := true) -> void:
@@ -2252,6 +2273,7 @@ func set_mode(m: String, carry_selection := true) -> void:
 	if not helm:
 		close_commit_dialog()
 		_pending = {}
+		_review_requested = {}
 	elif carry_selection and planning():
 		var cur_tid := str(field_value(sim.world, "journey.plan.target.id") if sim != null and field_value(sim.world, "journey.plan.target.id") != null else "")
 		if selected_index >= 0 and cur_tid != str(catalogue[selected_index]["id"]):
@@ -2278,6 +2300,7 @@ func press_cancel() -> void:
 	if not planning():return
 	close_commit_dialog()
 	_queue.append({"k": "cancel"})
+	_sync_computing_indicator()
 
 
 ## One sim tick carrying any pending plan, commit or cancel: at the fixed host
@@ -2292,12 +2315,18 @@ func tick() -> bool:
 		return false
 	# A commit confirmed at the helm goes out even if the helm closed before this tick.
 	# Observation disables new decisions, while already-authorised queued work still goes out.
-	var intents := ([] if guided_read_only else _queue.duplicate()) if mode != "helm" or guided_read_only else ([] if _pending.is_empty() else [_pending]) + _queue
+	var intents := [] if guided_read_only else _queue.duplicate()
+	var plotting := mode == "helm" and not guided_read_only and intents.is_empty() and not _pending.is_empty()
+	var previous_id := int(sim.world.get("journey", {}).get("plan_id", 0)) if plotting else 0
+	var review := plotting and is_same(_review_requested, _pending) and reason_card_sheet.visible
+	if plotting:intents.append(_pending)
+	_review_requested = {}
 	_pending = {}
 	_queue = []
-	for intent in intents:
-		if intent.get("k", "") == "plan": _last_plan = intent.duplicate(true)
-	_replan_body_commit(intents)
+	if _confirmed_plot(intents) and field_value(sim.world, "journey.plan.target_kind") == "body":
+		if not _refresh_confirmed_plot(intents):
+			refresh()
+			return false
 	var state := journey_state()
 	var dtau := TRANSIT_DTAU if state == "committed" else HOST_DTAU
 	if live_pacing:
@@ -2310,44 +2339,62 @@ func tick() -> bool:
 		dtau = 0.0
 		pacing.rate=0.0
 	var sent := sim.send(intents, dtau, true) # a heartbeat may be pipelined (the live game; nothing below reads it unless intents went out)
+	if plotting:
+		_plot_rejected = not sent or not _remember_plot(intents[0], previous_id)
 	if sent and _stale_commit(intents):
 		# R1-SHIP-UI: a hold takes 1.5 s of host ticks, and the sim refuses a commit whose plan
 		# was not made from the ship's present state (core.ail stale_plan). Recreate the same
 		# plan now and commit that, in the same frame, as the guided tour does.
-		var replanned := sim.send([_last_plan], 0.0) and sim.last_refused.is_empty()
-		if replanned:
-			sent = sim.send([{"k": "commit", "plan_id": int(sim.world["journey"]["plan_id"])}], pacing.step(sim.world, true, HOST_DTAU, TICK_HZ) if live_pacing else dtau)
+		sent = _refresh_confirmed_plot(intents)
+		if sent and not intents.is_empty():
+			sent = sim.send(intents, pacing.step(sim.world, true, HOST_DTAU, TICK_HZ) if live_pacing else dtau)
 	if sent and not intents.is_empty():
 		_refusal_note = "" if sim.last_refused.is_empty() else "refused: %s" % ", ".join(sim.last_refused.map(func(r): return refusal_text(str(r["reason"]))))
+		if plotting and _plot_rejected and _refusal_note.is_empty():_refusal_note = refusal_text("stale_plan")
 		_refusal_note += hold_note(sim.last_events)
 	elif sent and journey_state() != state:
 		_refusal_note = "" # a new journey state (arrival) supersedes the old refusal
 	if live_pacing and journey_state() != "committed":pacing.rate=0.0 if paused else 1.0/31557600.0
 	refresh()
+	if review and not _plot_rejected and open_commit_dialog():
+		reason_card_sheet.visible = false
 	return sent
 
 
-func _stale_commit(intents: Array) -> bool:
-	return not _last_plan.is_empty() and journey_state() == "planned" and intents.any(func(i): return i.get("k", "") == "commit") and sim.last_refused.any(func(r): return str(r.get("reason", "")) == "stale_plan")
-
-
-## A body plan (target_kind "body": an in-system body, or a D-54 free-navigation stop at
-## a finite star or at Earth for Sol) is epoch-sensitive: the sim refuses a commit once
-## galaxy time has moved on (stale_plan). Like the guided tour, recreate the plan from the
-## same position with zero elapsed time, then commit that plan's id in the same tick.
+## core.storePlanIsm allocates a fresh id. A refusal or an unchanged world
+## cannot become the plot used to refresh a later, unrelated commitment.
 var _last_plan := {}
-func _replan_body_commit(intents: Array) -> void:
-	if _last_plan.is_empty() or field_value(sim.world, "journey.plan.target_kind") != "body" or journey_state() != "planned":return
-	if intents.any(func(i): return i.get("k", "") == "plan"):return
-	for intent in intents.duplicate():
-		if intent.get("k", "") != "commit":continue
-		var ok := sim.send([_last_plan], 0.0)
-		if ok and sim.last_refused.is_empty():intent["plan_id"] = int(sim.world["journey"]["plan_id"])
-		else:
-			# The body moved on and the same plan is now refused (a leg that grazes a planet):
-			# say why, and do not send a commit the sim would refuse as stale.
-			intents.erase(intent)
-			_refusal_note = "refused: %s" % ", ".join(sim.last_refused.map(func(r): return refusal_text(str(r["reason"])))) if ok else "replan failed"
+var _last_plan_id := -1
+func _remember_plot(intent: Dictionary, previous_id: int) -> bool:
+	if journey_state() != "planned" or int(sim.world.journey.plan_id) <= previous_id:return false
+	if field_value(sim.world, "journey.plan.target.id") != intent.target.id:return false
+	if sim.last_refused.any(func(r): return int(r.get("i", 0)) == 0):return false
+	_last_plan = intent.duplicate(true)
+	_last_plan_id = int(sim.world.journey.plan_id)
+	return true
+
+
+func _confirmed_plot(intents: Array) -> bool:
+	return intents.size() == 1 and intents[0].get("k") == "commit" and not _last_plan.is_empty() \
+		and journey_state() == "planned" and int(intents[0].plan_id) == _last_plan_id and int(sim.world.journey.plan_id) == _last_plan_id
+
+
+func _stale_commit(intents: Array) -> bool:
+	return _confirmed_plot(intents) and sim.last_refused.any(func(r): return int(r.get("i", 0)) == 0 and r.get("reason") == "stale_plan")
+
+
+## Body intercepts and stale epochs need a fresh solution with zero elapsed
+## time. If the route is now unsafe, keep the reason and withhold the commit.
+## A failed exchange ends the tick without sending any further request.
+func _refresh_confirmed_plot(intents: Array) -> bool:
+	var sent := sim.send([_last_plan], 0.0)
+	_plot_rejected = not sent or not _remember_plot(_last_plan, _last_plan_id)
+	if _plot_rejected:
+		intents.clear()
+		_refusal_note = refusal_text("stale_plan") if sim.last_refused.is_empty() else "refused: %s" % ", ".join(sim.last_refused.map(func(r): return refusal_text(str(r["reason"]))))
+	else:
+		intents[0].plan_id = _last_plan_id
+	return sent
 
 static func refusal_text(reason: String) -> String:
 	match reason:
@@ -2625,7 +2672,7 @@ func refresh() -> void:
 	hindsight_button.visible = not _arrival_hindsight.is_empty() and not survey_context
 	home_button.disabled = guided_read_only or survey_context
 	_status.text = status_text()
-	commit_button.disabled = guided_read_only or survey_context or journey_state() != "planned"
+	commit_button.disabled = not _ready_to_commit()
 	commit_button.theme_type_variation = "HUDButton" if commit_button.disabled else "HUDSelected"
 	for hb: DisplayBinding in [hero_distance, hero_ship_time, hero_earth_time, hero_mass]:
 		hb.update_from(_last_view)

@@ -44,15 +44,18 @@ func _run() -> void:
 	quit(1 if failures else 0)
 
 
-func new_demo(opts := {}) -> Node:
+func new_demo(opts := {}, legacy_controls := false) -> Node:
 	var demo: Node = load("res://demos/ship_geometry_demo.tscn").instantiate()
 	var o := {"stars": false, "background": false, "live_start": true, "sky_state": "rest"}
 	o.merge(opts, true)
 	demo.setup_options = o
+	# This fixture owns the clock. A slow startup must not slip a live
+	# heartbeat in between scene creation and the first scripted command.
+	demo.journey_auto_tick = false
 	root.add_child(demo)
+	if legacy_controls: demo.consoles.strategy_mode = false
 	await process_frame
 	demo.auto = false
-	demo.journey_auto_tick = false
 	demo.escape_exits = false
 	return demo
 
@@ -220,8 +223,12 @@ func test_confirm_and_helm() -> void:
 	s.consoles.use("navigation", "select", "Gaia DR3 4472832130942575872")
 	s.journey_tick()
 	var plan_id: int = s.journey_sim.world.journey.plan_id
+	var tick_before_reading := int(s.journey_sim.world.tick)
 	s.journey_auto_tick = true
 	step(s, 2.0) # the host ticks on while the captain reads the plan and holds
+	# The fake clock advances much faster than the child. Require a real
+	# reply before checking that the stale epoch can still be committed.
+	check("the ship moved while the captain read the plot", s.journey_sim.drain() and int(s.journey_sim.world.tick) > tick_before_reading)
 	check("a commit after 2 s of host ticks is not refused stale_plan (%s)" % s.journey_map.status_text(), s.consoles.use("navigation", "commit") and s.journey_tick() and s.live_journey and not s.journey_map.status_text().contains("stale"))
 	check("the committed plan is the plotted star", str(GalaxyMap.field_value(s.journey_sim.world, "journey.plan.target.id")) == "Gaia DR3 4472832130942575872" and int(s.journey_sim.world.journey.plan_id) >= plan_id)
 	s.queue_free()
@@ -271,6 +278,13 @@ func test_chart() -> void:
 	e.pressed = true
 	demo._unhandled_input(e)
 	var map: GalaxyMap = demo.journey_map
+	check("strategy M opens the helm without confirming a course", demo.consoles.strategy_mode and map.mode == "helm" and demo.navigation_window.visible and player_intents(demo.journey_sim).is_empty())
+	demo.consoles.leave()
+	step(demo, 0.7)
+	# The read-only M shortcut remains available in walk mode. The normal
+	# strategy dock deliberately opens the actionable helm (Wave 5).
+	demo.consoles.strategy_mode = false
+	demo._unhandled_input(e)
 	check("AC10 M opens the chart", map != null and map.mode == "chart" and demo.navigation_window.visible)
 	check("AC10 chart: no slider, commit, cancel, Return to Sol, in-system list", not map.slider.visible and not map.commit_button.visible and not map.cancel_button.visible and not map.home_button.visible and not map.system_box.visible)
 	check("AC10 chart: no Sgr A* entry", not demo.navigation_window.find_child("SgrAEntry", true, false).visible)
@@ -288,6 +302,7 @@ func test_chart() -> void:
 	step(demo, 0.7)
 	check("stepping back closes the helm; the map rests in chart mode (plans nothing)", not demo.navigation_window.visible and map.mode == "chart")
 	# The guided voyage: M browses without pausing it.
+	demo.consoles.strategy_mode = true
 	demo.consoles.go_to("voyage")
 	demo.consoles.use("voyage", "open")
 	demo.consoles.use("voyage", "begin")
@@ -564,7 +579,12 @@ func test_walk_to() -> void:
 ## one hint shows, until the first console use (a display cue: no timer ends it).
 func test_onboarding() -> void:
 	DirAccess.make_dir_recursive_absolute("user://test_ship_consoles")
-	var demo: Node = await new_demo({"from_menu": true, "settings_dir": "user://test_ship_consoles"})
+	var menu := {"from_menu": true, "ai": false, "settings_dir": "user://test_ship_consoles"}
+	var strategy: Node = await new_demo(menu)
+	check("strategy onboarding suppresses the walk-to-chair hint", strategy.consoles.strategy_mode and not (strategy.ship_hud.hint.visible and strategy.ship_hud.hint_label.text == ShipConsoles.HINT))
+	strategy.queue_free()
+	await process_frame
+	var demo: Node = await new_demo(menu, true)
 	var c: ShipConsoles = demo.consoles
 	check("menu launch: the consoles glow and the hint names the command chair", c.glowing() and demo.ship_hud.hint.visible and demo.ship_hud.hint_label.text.contains("captain's chair"))
 	step(demo, 120.0, 1.0)

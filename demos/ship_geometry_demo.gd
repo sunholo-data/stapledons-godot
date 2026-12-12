@@ -1398,6 +1398,7 @@ func _open_observation_host() -> bool:
 	return journey_map != null
 func journey_tick() -> bool:
 	if journey_map==null:return false
+	var late_before := journey_sim.late_skips
 	if escape_controller!=null and escape_controller.is_active():
 		var player_committing:bool=journey_map._queue.any(func(q:Dictionary)->bool:return str(q.get("k",""))=="commit")
 		if player_committing:
@@ -1406,6 +1407,7 @@ func journey_tick() -> bool:
 			var map_ok:bool=journey_map.tick()
 			if not map_ok:
 				refuse("Navigation step failed: "+journey_sim.last_error);return false
+			if journey_sim.late_skips != late_before:return true
 			_apply_journey_world()
 			return true
 		else:
@@ -1419,6 +1421,9 @@ func journey_tick() -> bool:
 	var ok:bool=solar_tour.step() if solar_tour!=null else journey_map.tick()
 	if not ok:
 		refuse("Navigation step failed: "+journey_sim.last_error);return false
+	# No world or tour time advanced at a skipped boundary. In particular,
+	# counting it as a finale tick could leave the last stop early.
+	if journey_sim.late_skips != late_before:return true
 	if solar_tour!=null:journey_map.refresh()
 	_apply_journey_world()
 	_show_interlude()
