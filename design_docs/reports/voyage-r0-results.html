@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>The flight recorder · Stapledon's Voyage</title>
 <style>
 :root{--ink:#143449;--sea:#006c67;--night:#0d2b3f;--note:#456177;--edge:#cadadf;--gold:#ffbf78;--ice:#73efdc;--sky:#e5f2f3}
@@ -54,6 +54,21 @@ details{margin-top:14px}summary{font-size:15px;color:var(--sea);font-weight:600}
 .pointers h3{margin:0 0 11px}.pointers p+p{margin-top:10px}
 kbd{font:600 16px/1 ui-monospace,monospace;border:1px solid #aebfc6;border-bottom-width:2px;border-radius:5px;padding:3px 7px;background:#fff;margin-right:5px}
 footer{padding-top:2px}
+#watch{--paper:#fff8ee;display:grid;grid-template-columns:212px 1fr;gap:clamp(20px,4vw,48px);align-items:start;scroll-margin-top:12px;
+ padding:clamp(20px,3.8vw,42px);border:1px solid #e6d5bd;background:var(--paper);border-radius:15px;margin:17px 0}
+#watch figure{margin:0}#watch img{width:100%;height:auto;display:block;background:radial-gradient(circle at 54% 36%,#588693,#1e4053);border-radius:110px 110px 3px 3px}
+#watch figcaption{font-size:14px;text-align:center;margin-top:12px;color:#795331}#watch figcaption b{font-size:18px;display:block;color:var(--ink)}
+#watch .tag{color:#865327;margin:0 0 7px}#watch h2{margin-bottom:10px}#watch p{max-width:71ch}
+.dispatch{display:grid;margin:18px 0;padding:2px 0 2px 17px;border-left:3px solid #a5501a}
+.dispatch>div{grid-area:1/1}.dispatch [aria-hidden=true]{visibility:hidden}
+.dispatch strong{font-size:17px;display:block}.dispatch q{display:block;font:italic 20px/1.45 Georgia,serif;max-width:65ch;margin:5px 0 0}
+.watchControls{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.watchControls b{font-variant-numeric:tabular-nums}#watchPlay{min-width:112px}
+#watchClock{width:100%;margin:12px 0 0;accent-color:#954416;height:24px}
+#watch .axis{margin:0 0 12px;color:#7a5029}
+#watch :focus-visible{outline-color:#913b0a}
+@media(max-width:850px){#watch{grid-template-columns:1fr;gap:17px}#watch figure{display:flex;gap:16px;align-items:center}
+ #watch img{width:86px}#watch figcaption{margin:0;text-align:left}#watch q{font-size:18px}}
 @media(max-width:730px){.lead,.pointers{grid-template-columns:1fr;gap:16px}.line{gap:3px 12px}.lead p{font-size:16px}
  .tabs span{font-size:13px}.line b{font-size:16px}.line .count,#readout{font-size:13px}.legend{font-size:13px;gap:7px 14px}
  .title{gap:8px}.tag{letter-spacing:.07em;font-size:11px}.plot svg{height:46px}.pointers h3{font-size:18px}
@@ -99,6 +114,38 @@ footer{padding-top:2px}
   <p class="small">These were six scripted flights in a native Godot 4.7.2 window on an M4 Max Mac Studio. Both schedules used the same AILANG 1.0.0 bytecode, seed 424242, large star field, 1920 × 1080 ship and sky views, muted audio and a 60 fps cap. The screen ran at 100 Hz. The game used the source version of the review code with the packaged simulator entry point. The control waits when a routine update is late. The trial checks again on a later frame.</p>
   <p class="small">Each crossing began at 1× and switched to 4× after about 540 steps. These are game-loop intervals. The display and input hardware have their own delays. Time in the chart, order handling, acceleration and braking falls outside these cruise samples. The same number of simulated days can take different amounts of real time.</p>
  </details>
+</section>
+<section id="watch" aria-labelledby="watchTitle">
+ <figure>
+  <img src="../../data/crew/portraits/medic_sad.png" alt="" width="256" height="256">
+  <figcaption><b>Meera Desai</b>Medic · Return to Sol</figcaption>
+ </figure>
+ <div>
+  <div class="tag">Crew log &nbsp; / &nbsp; Seed 107 &nbsp; / &nbsp; 4×</div>
+  <h2 id="watchTitle">A question that lasted 1.82 seconds</h2>
+  <p>Meera’s watch went on hold on day 241. We opened Crew on day 257. While we read her question about rest, a different card took its place. Play those four seconds at the recorded pace.</p>
+  <div class="dispatch">
+   <div aria-live="polite" aria-atomic="true">
+    <strong id="watchCard">Meera Needs a Decision</strong>
+    <q id="watchWords">How does taking this rest fit with what you need from me?</q>
+   </div>
+   <div aria-hidden="true"><strong id="nextCard">Pause on Meera's Shift</strong>
+    <q id="nextWords">Meera Desai paused the watch and is waiting for your call on how to proceed.</q>
+   </div>
+  </div>
+  <div class="watchControls">
+   <button id="watchPlay" type="button" aria-controls="watchClock">Play log</button>
+   <b id="watchDay">Ship day 241</b><span id="watchReal">0.00 s</span>
+  </div>
+  <input id="watchClock" type="range" min="0" max="4050604" step="1" value="0" aria-label="Time in the recorded watch" aria-describedby="watchNote">
+  <div class="axis" aria-hidden="true"><span>Day 241</span><span>281</span></div>
+  <p class="small" id="watchNote">The question disappeared on day 260. Her shift stayed on hold all the way to Earth. During a live flight use <strong>P</strong> to pause while you read. Opening Crew alone leaves the clocks running.</p>
+  <details>
+   <summary>What changed when we flew more slowly?</summary>
+   <p class="small">On this 0.99c flight Meera reached day 241 on the way home. With the same seed and Conserve Mass, she reached that point on the way out. The crew had 756 days aboard before the first arrival. Standard Cruise took 225 days.</p>
+   <p class="small">This is an offline reconstruction from confirmed AILANG updates in one headless trial. We used the first update of each ship day and the actual Crew text. The timing varies by machine. The log sends no orders.</p>
+  </details>
+ </div>
 </section>
 <section id="helm">
  <h2>Try two things at the helm</h2>
@@ -204,6 +251,55 @@ document.querySelectorAll('.plot').forEach(el=>el.onclick=e=>{
  inspect();
 });
 render();
+// First confirmed tick of each ship day from 241 through 281, in microseconds.
+// Timings are relative to the critical hold, paired with the seed 107 tape.
+const watchTimes=[0,99840,199862,265077,366442,466721,583167,683152,733142,849995,949881,1049855,1099839,1200055,1299775,1414646,1527945,1584029,1700774,1817137,1933092,1998905,2117498,2233822,2350743,2466075,2533964,2650767,2767470,2884061,3017298,3083956,3200558,3333951,3449729,3517272,3634123,3750601,3867187,3982576,4050604];
+const slider=get('watchClock'), play=get('watchPlay'), title=get('watchCard'), words=get('watchWords');
+const opening=[title.textContent,words.textContent];
+const waiting=[get('nextCard').textContent,get('nextWords').textContent];
+let nextFrame=0, start=0, card=opening;
+function inspectWatch(){
+ const t=+slider.value;
+ const day=240+watchTimes.filter(us=>us<=t).length;
+ const current=day<260?opening:waiting;
+ if(card!==current){
+  card=current;
+  title.textContent=card[0];
+  words.textContent=card[1];
+ }
+ get('watchDay').textContent='Ship day '+day;
+ get('watchReal').textContent=(t/1e6).toFixed(2)+' s';
+ slider.setAttribute('aria-valuetext',get('watchReal').textContent+', ship day '+day);
+}
+function stopWatch(){
+ cancelAnimationFrame(nextFrame);
+ nextFrame=0;
+ play.textContent=+slider.value>=+slider.max?'Replay log':+slider.value?'Resume log':'Play log';
+}
+function advanceWatch(now){
+ slider.value=Math.max(+slider.value,Math.round((now-start)*1000));
+ inspectWatch();
+ if(+slider.value>=+slider.max) stopWatch();
+ else nextFrame=requestAnimationFrame(advanceWatch);
+}
+play.onclick=()=>{
+ if(nextFrame){stopWatch();return;}
+ if(+slider.value>=+slider.max) slider.value=0;
+ start=performance.now()-slider.value/1000;
+ play.textContent='Pause log';
+ nextFrame=requestAnimationFrame(advanceWatch);
+};
+slider.oninput=()=>{stopWatch();inspectWatch();};
+slider.onkeydown=e=>{
+ if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+ e.preventDefault();
+ const day=watchTimes.filter(t=>t<=slider.value).length-1;
+ const sign=['ArrowLeft','ArrowDown'].includes(e.key)?-1:1;
+ slider.value=watchTimes[Math.max(0,Math.min(watchTimes.length-1,day+sign))];
+ slider.oninput();
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWatch();});
+inspectWatch();
 </script>
 </body>
 </html>

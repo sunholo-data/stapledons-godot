@@ -46,6 +46,23 @@ sed -n 's/^const checkpoints=\(.*\);$/\1/p' "$guide" |
         [1.2314423591208195,8.729402731793552,8.729386870261232,true]]' >/dev/null
 grep -Fq 'id="beamTime"' "$guide"
 grep -Fq 'id="burnReadings"' "$guide"
+# Timings for an actual watch, measured from first receipt of the hold.
+# A different seed, role or playback speed changes what the captain sees.
+grep -Fq 'href="voyage-r0-results.html#watch"' "$guide"
+grep -Fq 'id="watch"' "$recorder"
+grep -Fq 'src="../../data/crew/portraits/medic_sad.png"' "$recorder"
+test -s data/crew/portraits/medic_sad.png
+sed -n 's/^const watchTimes=\(.*\);$/\1/p' "$recorder" |
+    jq -es --rawfile watch design_docs/reports/voyage-r0/watch-days.tsv '
+        ($watch | split("\n")[1:-1] | map(split("\t"))) as $rows |
+        length == 1 and (.[0] | length) == 41 and
+        .[0] == [$rows[][1] | tonumber] and
+        [$rows[][0] | tonumber] == [range(241;282)] and
+        .[0][0] == 0 and .[0][19] == 1817137 and .[0][-1] == 4050604 and
+        all(range(1;41) as $i | (.[0][$i] > .[0][$i-1]); .) and
+        all($rows[]; .[4] == "h241-breakdown-medic" and
+            .[5] == (if (.[0]|tonumber) < 260 then "issue-q-t241a8-medic" else "-" end))
+    ' > /dev/null
 # Every trace shown in the recorder must have six complete seconds and
 # the slow-frame counts from the six native flights in the R0 report.
 sed -n '/^const flights=\[$/,/^\];$/ { s/^const flights=//; s/;$/ /; p; }' "$recorder" |

@@ -14,8 +14,15 @@ echo "Checking private package in $work"
 for action in 'Fly trial' 'Fly control' 'Show reports' 'Try the Spire'; do
     install -m 755 tools/voyage_launch.command "$folder/$action.command"
 done
-sed 's/href="voyage-r0-results.html"/href="Flight%20results.html"/g' design_docs/reports/voyage-r0-review.html > "$folder/$page"
-sed 's/href="voyage-r0-review.html"/href="Flight%20review.html"/g' design_docs/reports/voyage-r0-results.html > "$folder/$recorder"
+sed 's/href="voyage-r0-results\.html/href="Flight%20results.html/g' design_docs/reports/voyage-r0-review.html > "$folder/$page"
+# Keep the offline recorder self-contained. Use the same medic portrait as Crew.
+base64 < data/crew/portraits/medic_sad.png > "$work/portrait"
+awk '
+  NR==FNR {portrait=portrait $0; next}
+  {sub(/href="voyage-r0-review\.html"/, "href=\"Flight%20review.html\"")}
+  {sub(/src="[^"]*medic_sad\.png"/, "src=\"data:image/png;base64," portrait "\"")}
+  {print}
+' "$work/portrait" design_docs/reports/voyage-r0-results.html > "$folder/$recorder"
 # Include only the reviewed files, even if Finder or a previous run left
 # extra files in the local staging directory.
 mkdir "$work/voyage-r0"
@@ -29,7 +36,9 @@ codesign --verify --deep --strict "$restored/$app"
 cmp "$restored/$page" "$folder/$page"
 cmp "$restored/$recorder" "$folder/$recorder"
 grep -Fq 'href="Flight%20results.html"' "$restored/$page"
+grep -Fq 'href="Flight%20results.html#watch"' "$restored/$page"
 grep -Fq 'href="Flight%20review.html"' "$restored/$recorder"
+grep -Fq 'src="data:image/png;base64,' "$restored/$recorder"
 for action in 'Fly trial' 'Fly control' 'Show reports' 'Try the Spire'; do
     test -x "$restored/$action.command"
     cmp "$restored/$action.command" tools/voyage_launch.command

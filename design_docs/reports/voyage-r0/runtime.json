@@ -46,8 +46,8 @@
     "label": "v0.4.0-dev.37-living-bridge-1144-gdd22e650",
     "arch": "arm64",
     "signature": "ad hoc, verified after extraction",
-    "zip_sha256": "050d27bbc253f08af2c1b476ab2c44a052f0cf608c5aa8b71f07fd614e237bed",
-    "zip_bytes": 582994355
+    "zip_sha256": "556aaff98e81c4ea349fbe6bfb2a002023562e392f7d0015d838c75ab50f4510",
+    "zip_bytes": 583105814
   },
   "package_hashes": {
     "sim/ailang.lock": {
