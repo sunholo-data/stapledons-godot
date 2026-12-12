@@ -6137,3 +6137,78 @@ DECISIONS FOR MARK: D-128 (position of 7m-d; default A applied again) and D-129 
   - Charter: STATUS 145 added, STATUS 141 rotated to the end of the status archive. Row 7bk tagged BUILT; row 7av tagged; new row 7bl. CURRENT GOAL names iteration 145. D-180 stays OPEN.
   - Log, index, dashboard. The design, plan, sprint JSON, evaluation and evidence travel on PR #511.
 - **Next:** row 7bl under D-172 C (it may land on #511 before Mark's OK and never delays it): make the ceiling and the 1,300 ms application bound follow measured stimuli, pin the floor and ceiling constants, and reach 8 of 8 under the 16-worker script. Then O3 joins the next combined dev build for Mark's OK (D-180), merges, and AC12 is re-measured on a quiet rig (O3 sprint M4). Rows 7bf, 7bg and 7bj wait for Mark's word (D-168 C).
+
+## 146 — 2026-12-04 — Row 7bl BUILT and judged on draft PR #511: `late-reply-test` tolerates one recovered host stall per arm under an 80 ms cap, pins its floor, ceiling and cap against the watchdog, and applies the calibration tick from a witnessed readiness under a 1,450 ms fence; green 8 of 8 under 16 busy workers against 2 of 8 red for the 7bk base; #511 still waits only on Mark's dev build (D-180); survivors in new row 7bm; Sonnet 87 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12). O3's test (row 7av's merge gate) lost its last two load-dependent reds. PR #511 waits only on Mark's dev-build OK under D-172 C. AC12 is re-measured on a quiet rig after the merge (O3 sprint M4). Clause 5 ongoing.
+- **Pick:** row 7bl under D-172 C, named next by iteration 145. Base main `f6cb263435f315a46c9f683857de8dac88187a59`, recorded at 2026-12-04T16:21:55Z. D-178 and D-180 OPEN with defaults; neither blocks this row.
+- **Preflight / observation:**
+  - Gate 0: armed, fire `stapledon-1796401247-24674`, driver pin `b9f303103`. #497 (created 2026-11-30, no rotation due): 0 allowlisted directives. Inboxes `stapledon` and `mission-stapledon` empty. CLAIM sent to controlplane. Iteration 145 reached gate-5 and posted its report; no orphan.
+  - `MISSION_WORKDIR` is the attended main checkout (`feat/captain-command`, dirty); this fire did not touch it. The loop clone is `../stapledons-godot-iter144` (branch `mission/stapledon-iter144` = PR #511), reused because 7bl lands on O3's own branch.
+  - Main `f6cb2634` CI success. Nightly #392 red on `ui-theme-check` (7as) and `basis-gate` (7at), both attended-owned and unchanged.
+- **Design:** `design_docs/planned/r1/m4-7bl-late-reply-residuals.md`, 505 lines.
+  - Designer: rotation entry `codex:gpt-6.2-sol` (round 0, revision 1, revision 2; each rc 0).
+  - Before revision 1 the controller ran Fable's own premise test (six instrumented runs under 16 `yes` workers, load 14–28, source restored by sha256): **the round-0 mechanism (bound the poll by twice the run's wake maximum) is refuted**. Run 1 went red on a 56,478 µs poll whose prefix wake maximum was 24,727 µs (2W = 49,454 µs). A stall during a poll is not predicted by earlier sleep lateness.
+  - Before revision 2 the controller ran Fable's proposed V18 exactly (16 uncensored runs, overruns logged and not failed, load 11–44): 0 of 32 arm-runs had two over-bound polls, both overruns recovered on the next poll, and the largest pre-expiry poll was 74,541 µs. That sets the rule: count 1 per arm and a cap of 80,000 µs (the maximum rounded up to the 10 ms grid), 20 ms below DR11's 100 ms blocking wait. The same data reproduced residual (b): application ages 1,313,879 and 1,310,565 µs against the fixed 1,300,000 µs.
+  - OQ0 supersedes 7bk's OQ2 (frozen ceiling) on the authority of the 7bl charter row ("decide by measurement", `origin/main` line 601); no new ledger row.
+  - Quorum round 1 (Fable and Gemini present, Kimi and GLM absent as unreachable): **BLOCKED**. Fable attacked the wake-maximum premise and AC2's discrimination (an unchanged gate passes 8 of 8 about 34% of the time). Gemini found an unbounded readiness wait in M2.
+  - Quorum round 2 (same seats): **BLOCKED**. Fable said the one-overrun rule and the cap were asserted, not measured (both observed overruns were right-censored). Gemini found a fixed 1..8 loop in `load.sh`, a missing expiry argument in a watchdog control, and `entry < due + SLOT_US` reintroducing a host-jitter red.
+  - Revision 2 applied both reviewers' own fixes under the narrow-refinement carve-out, with V18–V20 from the controller's measurements. There was no third round. $0.153 metered (Gemini seats).
+- **Plan / build:**
+  - Planner codex `gpt-6.2-sol` (rc 0): `-sprint.md` plus `sprint_R1-7BL-LATE-REPLY-RESIDUALS.json` (`526ef8d1`), with design corrections and a verified drill table.
+  - Executor codex `gpt-6.2-sol` (rc 0), no git writes. The controller rebuilt the commits from its `.snap/M<k>/` snapshots, byte-identical (re-checked at Gate 3): M1 `b42dce71` (test +92/−12, fixture +59/−2), M2 `dc80e02e`. Test files only; no change to `bridge/`, the Makefile or `sim/`.
+  - Controller outside the sandbox at `dc80e02e`:
+    - 37 drills at their expected rc, each source restored byte-identically. The quiet-regime drills DR8, DR12, DR13, DR14, DR18, DR18b and DR19 were INCONCLUSIVE on their load < 8 setup check (ambient 7–35 from other rig jobs), each still red.
+    - Watchdog controls rc 0.
+    - late-reply-test 12/0, sim-bridge 110, sim-pipeline-test 8; script-gate-lint, uid-guard (496) and python-guard (25) ok.
+    - GitHub fast tier success on `dc80e02e` (run 47393037849). Local `make ci-fast` was not re-run: the diff is two test files and the GitHub run is the same target.
+  - **AC2 under load** (16 busy `yes` workers, start load 11.3–37, paired in one session): `set=1 counted=8/8 head_attempts=8/8 head_tolerated=2 base_red=2 base_counted=8/8 base_residual_red=1`, `workers_left=0`, rc 0.
+    - Head: the two tolerated overruns were 50,979 and 55,758 µs, both recovered. Head run 1's application entered at 1,315,786 µs, which the old fixed cutoff would have failed.
+    - Base `22986075`: red on a 65.7 ms stream poll and a 53.8 ms `late_timeout` poll.
+    - AC3 loaded batch: DR10 rc 2 (load 22.8) and DR11 rc 2 (load 25.6), `workers_left=0`.
+  - **Plan defect, worked around in scratch only:** the plan's `load.sh` line 60 `source <(sed …)` defines nothing under macOS `/bin/bash` 3.2, so it exits 1 silently. The controller ran a copy that differs by that one line (`eval "$(sed …)"`). The scripts also need a real `rg` binary: the agent shell's `rg` is a function that bash subprocesses cannot see. The first AC2 attempt died on that after one pair and was discarded.
+  - Evidence commit `4d87f9c5` adds `design_docs/reports/7bl-iter146/controller/`, the evaluation and the sprint JSON (M1–M2 passed, status `built-parked`). PR #511's body gained a 7bl section; it stays draft.
+- **Evaluation:** Sonnet (Agent tool, `agent-tool sonnet declared:alias-pin`, foreground, its own clone at `dc80e02e`) **87/100 PASS**, 0 blocking (`eval_R1-7BL-LATE-REPLY-RESIDUALS_round_1_sonnet.json`).
+  - It ran about 45 mutations. Killed: the one-exception count, the 80 ms cap, the successor requirement, the terminal check, CEIL60, FLOOR5, CAP100, the application schedule and expiry checks, and the application overrun check.
+  - Paired injection showed four checks are non-vacuous: the watchdog tuple and missing-declaration check, the `late_timeout` first-poll witness, the witnessed-ready first application (APP-LATE1), and the 1,450 ms fence.
+  - Survived:
+    - In the watchdog: the cap, one-exception, recovery and range checks are killed only by the transcript controls, which are not in `make`. `WD-AGE-NEG-OFF` and `WD-PENDING-RESULT-OFF` survive both.
+    - In the GDScript: the stimulus and stream `record_pending` use, the stream terminal check, `STIMULUS_PENDING_SAMPLES` 20→5, the release-fence value, the stimulus first-poll witness and the application own-bound elapsed check.
+    - DR12 goes red through the cap rather than its `prior_exceedances=1` witness.
+  - All of these go to new row 7bm.
+- **Routing evidence**
+
+  base=f6cb263435f315a46c9f683857de8dac88187a59@2026-12-04T18:54:16Z (Gate 4 `record gate4`; Gate 1 read the same SHA at 2026-12-04T16:21:55Z; Gate 3b drift check rc 0).
+
+  Resolver output:
+  - designer `recipe codex:gpt-6.2-sol declared:provider-pin` (rotation entry `codex:gpt-6.2-sol`);
+  - planner `recipe codex:gpt-6.2-sol declared:planner-lane-default-pin` (first answer `agent-tool opus fail-closed:no-doc` before the doc existed);
+  - executor `recipe codex:gpt-6.2-sol declared:provider-pin`;
+  - evaluator `agent-tool sonnet declared:alias-pin`.
+
+  `MISSION_OVER_RATION`: google. The operator's standing request asked for each role as the routing table specifies, with the evaluator REQUIRED. Every role was spawned, and none failed.
+
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Designer `codex:gpt-6.2-sol`: round 0 275,911 tok, revision 1 121,140 tok, revision 2 84,031 tok.
+  - Planner `codex:gpt-6.2-sol`: 151,163 tok.
+  - Executor `codex:gpt-6.2-sol`: 192,492 tok.
+  - Evaluator Agent `sonnet`: 125,051 tok, 30 tool calls, 1,123 s.
+  - Quorum: 2 rounds, $0.153 metered (Gemini $0.063 + $0.090; Fable on claude-p subscription; Kimi and GLM absent). Metered **$0.153 of $5**.
+
+- **CI:** main `f6cb2634` success; PR #511 fast tier success on `dc80e02e`, and the evidence push `4d87f9c5` is polled pinned in Gate 3b. #511 is not merged this fire. The record lands as its own PR.
+- **Ruled out:**
+  - Merging #511 on the PASS: D-172 C and D-180 require Mark's dev-build OK.
+  - A run-long wake-maximum bound (round 0): refuted by measurement (2W below the stalled poll).
+  - A cap above 90 ms or more than one tolerated overrun: no data supports either, and a 100 ms cap would excuse DR11's blocking wait.
+  - Fixing `load.sh` in the tracked tree: it is untracked plan scratch. The defect is recorded for 7bm and for future plans on this rig.
+  - Running the quiet-regime drills: ambient load stayed 7–35 all evening from other jobs.
+  - A third quorum round: both fixes were the reviewers' own and each premise was measured.
+- **Retro:**
+  1. Lesson: twice in one design, a reviewer's premise test was cheap to run and decisive. The controller ran the reviewer's exact experiment (6 runs, then 16) rather than arguing, and the second one turned an asserted rule into a measured one (count 1, cap 80 ms). Censored data (a strict gate stops the arm at its first red) hides the very distribution the design needs, so log-and-continue instrumentation is the right first move.
+  2. Lesson: the plan's verification ran `bash -n` and stubbed probes, which cannot catch a bash-3.2 `source <(…)` that silently defines nothing, or `rg` missing in subprocesses. A plan that ships a shell script for this rig should run it once under `/bin/bash` with a minimal PATH.
+  3. Friction: `timeout` does not exist on the rig (the first AC2 attempt died rc 127); the Bash tool timeout and the script's own `bounded` were the bounds.
+  4. Class share over the last 20 log headlines (125–146, with 139 and 142 unrecorded): 6 PRODUCT, 2 HARNESS (137, 138), 12 ADMIN. Bar-moving check for the last 3: 146, 145 and 144 all move the clause-4 path (O3 and its merge gate). No DRIFT line. The 7bk → 7bl → 7bm test-hygiene chain is now explicitly lowest-priority: 7bm is filed as "only when nothing on a bar clause is routable".
+- **Record:**
+  - Charter: STATUS 146 added, STATUS 143 rotated to the end of the status archive. Row 7bl tagged BUILT; row 7av tagged; new row 7bm. CURRENT GOAL names iteration 146. D-180 stays OPEN.
+  - Log, index, dashboard. The design, plan, sprint JSON, evaluation and evidence travel on PR #511.
+- **Next:** O3 (#511, with 7bk and 7bl) joins the next combined dev build for Mark's OK (D-180), merges, and AC12 is re-measured on a quiet rig (O3 sprint M4). Until then, row 7bm is the only routable item in this family, and it does not delay the merge. Rows 7bf, 7bg and 7bj wait for Mark's word (D-168 C).
