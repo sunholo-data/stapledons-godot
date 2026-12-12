@@ -32,7 +32,7 @@ import ./wire (Request, In, WRequest, Out, OOk, OErr, CtxField, CStr, CList, Met
 import ./cache (Blob, Origin, Timing, indexLine, blobPath)
 import ./spend (Price, Units, Ledger, Usage, priceFor, cost, admit, charge, usageLine, usdOf)
 import ./prompt (Lore, Prompt, buildPrompt, imagePrompt, feedPrompt, platePrompt)
-import ./reply (Image, pngSize)
+import ./reply (Image, pngSize, jpegSize)
 import ./voice (Clip, stubPcm, assemble, voiceVariant, voiceDescriptor, markedLine)
 
 -- Live(required): the providers whose key must be present ([]: at least one).
@@ -212,13 +212,19 @@ export pure func okText(l: Ledger, j: Job, prov: string, u: Units, ms: int, body
   okStep(l, j, prov, u, ms, \m. OOk({ req: j.r.req, kind: j.r.kind, sha256: sha, body: body, asset: Some({ path: blobPath(sha, "txt"), mime: "text/plain", bytes: n }), meta: m }),
     { sha256: sha, ext: "txt", mime: "text/plain", data: data, index: indexLine(j.r.key, sha, "text/plain", n, "txt", originOf(j, prov, None, None)), side: None })
 }
-pure func descriptor(k: CacheKey, n: int, w: int, ht: int) -> string =
-  concat(["{\"key\":", keyObj(k), ",\"mime\":\"image/png\",\"bytes\":", intToStr(n), ",\"width\":", intToStr(w), ",\"height\":", intToStr(ht), "}"])
+pure func descriptor(k: CacheKey, mime: string, n: int, w: int, ht: int) -> string =
+  concat(["{\"key\":", keyObj(k), ",\"mime\":\"", mime, "\",\"bytes\":", intToStr(n), ",\"width\":", intToStr(w), ",\"height\":", intToStr(ht), "}"])
+-- The format is what the bytes decode as (W16-1: a plate may be a JPEG): jpg / image/jpeg when they are a JPEG with a
+-- readable SOF and not a PNG, else png / image/png, which every portrait, avatar and stub image is.
+pure func imageExt(img: Image) -> string = match pngSize(img.data) { Some(_) => "png", None => match jpegSize(img.data) { Some(_) => "jpg", None => "png" } }
+pure func imageMime(ext: string) -> string = if ext == "jpg" then "image/jpeg" else "image/png"
 export pure func okImage(l: Ledger, j: Job, prov: string, u: Units, ms: int, img: Image) -> Step {
   let sha = sha256Bytes(img.data);
   let n = B.length(img.data);
-  okStep(l, j, prov, u, ms, \m. OOk({ req: j.r.req, kind: j.r.kind, sha256: sha, body: descriptor(j.r.key, n, img.w, img.h), asset: Some({ path: blobPath(sha, "png"), mime: "image/png", bytes: n }), meta: m }),
-    { sha256: sha, ext: "png", mime: "image/png", data: img.data, index: indexLine(j.r.key, sha, "image/png", n, "png", originOf(j, prov, Some({ w: img.w, h: img.h }), None)), side: None })
+  let ext = imageExt(img);
+  let mime = imageMime(ext);
+  okStep(l, j, prov, u, ms, \m. OOk({ req: j.r.req, kind: j.r.kind, sha256: sha, body: descriptor(j.r.key, mime, n, img.w, img.h), asset: Some({ path: blobPath(sha, ext), mime: mime, bytes: n }), meta: m }),
+    { sha256: sha, ext: ext, mime: mime, data: img.data, index: indexLine(j.r.key, sha, mime, n, ext, originOf(j, prov, Some({ w: img.w, h: img.h }), None)), side: None })
 }
 -- The voice key's variant is what is said and by whom (design (a4)).
 export pure func castVoice(r: Request) -> string = match r.cast { Some(c) => (match getString(c, "voice") { Some(v) => v, None => "Aoede" }), None => "Aoede" }

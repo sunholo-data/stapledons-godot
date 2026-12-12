@@ -519,14 +519,16 @@ ai-settings: import   ## AI.9: settings (opt-in, keys 0600, kinds, ceiling, text
 # AI.9 must-fix 2: a billed but unparsable reply is charged. Each mutant of ai/adapters.ail drops
 # the charge on one parse failure, or (AI.9 hardening) on a call sent but never answered, and must
 # fail make ai-loopback's billed or dropped check; the service.ail mutant drops the reservation that
-# the live loop's admitLive writes before a call (the lane runs that same step).
+# the live loop's admitLive writes before a call (the lane runs that same step); the second service.ail
+# mutant (W16-1) sends a plate back to std/ai, which the lane (no AI capability) reports as a failed plate.
 ai-loopback-mutants:   ## AI.9: parse failures or dropped calls uncharged, no reservation before a live call; each fails ai-loopback
 	@set -e; cp ai/adapters.ail $(SCRATCH)/adapters.ail.orig; cp ai/service.ail $(SCRATCH)/service.ail.orig; \
 	trap 'cp $(SCRATCH)/adapters.ail.orig ai/adapters.ail; cp $(SCRATCH)/service.ail.orig ai/service.ail' EXIT; \
 	for m in 'adapters@units: billed(u, billedOpenRouter(resp.body))@units: u@billed openrouter failure not charged' \
 	  'adapters@units: billed(u, billedTts(resp.body))@units: u@billed tts failure not charged' \
 	  'adapters@units: sent(u, textCallCap(j))@units: u@dropped openrouter call not charged' 'adapters@units: sent(u, ttsCallCap(s))@units: u@dropped tts call not charged' \
-	  'service@Run(j) => { reserveUsage(dir, reservation(l, j, prov)); Run(j) }@Run(j) => Run(j)@reservation (inflight.json) is not the worst case'; do \
+	  'service@Run(j) => { reserveUsage(dir, reservation(l, j, prov)); Run(j) }@Run(j) => Run(j)@reservation (inflight.json) is not the worst case' \
+	  'service@if j.r.kind == "plate" then geminiImageNetVia(base, j, key, []) else legacy(j)@legacy(j)@plate: std_ai_not_allowed'; do \
 	  file=ai/$${m%%@*}.ail; rest=$${m#*@}; from=$${rest%%@*}; rest=$${rest#*@}; to=$${rest%%@*}; want=$${rest#*@}; \
 	  cp $(SCRATCH)/adapters.ail.orig ai/adapters.ail; cp $(SCRATCH)/service.ail.orig ai/service.ail; \
 	  FROM="$$from" TO="$$to" perl -0pi -e 's/\Q$$ENV{FROM}\E/$$ENV{TO}/ or die "anchor not found\n"' $$file; \

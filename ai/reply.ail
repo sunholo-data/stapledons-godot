@@ -142,6 +142,31 @@ pure func be32(b: bytes, i: int) -> int = ((at(b, i) * 256 + at(b, i + 1)) * 256
 export pure func pngSize(b: bytes) -> Option[{w: int, h: int}] =
   if B.length(b) >= 24 && at(b, 0) == 137 && at(b, 1) == 80 && at(b, 2) == 78 && at(b, 3) == 71 && at(b, 12) == 73 && at(b, 13) == 72 && at(b, 14) == 68 && at(b, 15) == 82
   then Some({ w: be32(b, 16), h: be32(b, 20) }) else None
+pure func be16(b: bytes, i: int) -> int = at(b, i) * 256 + at(b, i + 1)
+-- JPEG width and height from the first SOF0-SOF2 segment (FF C0..C2: after the marker and a 2-byte
+-- length, 1 precision byte, then height at marker+5..+6 and width at marker+7..+8), or None.
+-- Walks the segments after SOI with a step bound: a segment must fit in the data, SOS/EOI before a SOF
+-- is None, and the SOF segment must hold its 8 header bytes. Pure and total.
+pure func jpegWalk(b: bytes, i: int, fuel: int) -> Option[{w: int, h: int}] =
+  if fuel <= 0 || i + 3 >= B.length(b) || at(b, i) != 255 then None
+  else {
+    let m = at(b, i + 1);
+    if m == 255 then jpegWalk(b, i + 1, fuel - 1)
+    else if m >= 192 && m <= 194 then {
+      let len = be16(b, i + 2);
+      let h = be16(b, i + 5);
+      let w = be16(b, i + 7);
+      if len >= 8 && i + 2 + len <= B.length(b) && w > 0 && h > 0 then Some({ w: w, h: h }) else None
+    }
+    else if m == 1 || (m >= 208 && m <= 215) then jpegWalk(b, i + 2, fuel - 1)
+    else if m == 0 || m == 217 || m == 218 || m == 216 then None
+    else {
+      let len = be16(b, i + 2);
+      if len >= 2 && i + 2 + len <= B.length(b) then jpegWalk(b, i + 2 + len, fuel - 1) else None
+    }
+  }
+export pure func jpegSize(b: bytes) -> Option[{w: int, h: int}] =
+  if B.length(b) >= 4 && at(b, 0) == 255 && at(b, 1) == 216 && at(b, 2) == 255 then jpegWalk(b, 2, 64) else None
 export type Image = { data: bytes, w: int, h: int }
 export type ImageReply = { image: Image, caption: string, finish: string, tokensIn: int, tokensOut: int }
 
@@ -166,8 +191,9 @@ pure func findPartText(parts: [Json]) -> string =
     p :: rest => match getString(p, "text") { Some(t) => trim(t), None => findPartText(rest) }
   }
 
--- Gemini Nano Banana 3 generateContent response parser (candidates[0].content.parts[*].inlineData).
-export pure func parseGeminiImage(body: string) -> Result[ImageReply, string] =
+-- The shared generateContent envelope (error body, candidate, finish reason, parts, usage): `pick`
+-- chooses and decodes the image from the parts. Portraits and avatars pick a PNG, a plate a PNG or a JPEG.
+pure func geminiEnvelope(body: string, pick: [Json] -> Result[Image, string]) -> Result[ImageReply, string] =
   match decode(body) {
     Err(_) => Err("provider_error"),
     Ok(j) => match get(j, "error") {
@@ -183,14 +209,11 @@ export pure func parseGeminiImage(body: string) -> Result[ImageReply, string] =
               None => Err("bad_output"),
               Some(ct) => match getArray(ct, "parts") {
                 None => Err("bad_output"),
-                Some(ps) => match findInlinePng(ps) {
-                  None => Err("bad_output"),
-                  Some(b64) => match decodePngB64(b64) {
-                    Err(e) => Err(e),
-                    Ok(img) => {
-                      let u = match getObject(j, "usageMetadata") { Some(x) => x, None => jo([]) };
-                      Ok({ image: img, caption: findPartText(ps), finish: fin, tokensIn: natOr(u, "promptTokenCount"), tokensOut: natOr(u, "candidatesTokenCount") })
-                    }
+                Some(ps) => match pick(ps) {
+                  Err(e) => Err(e),
+                  Ok(img) => {
+                    let u = match getObject(j, "usageMetadata") { Some(x) => x, None => jo([]) };
+                    Ok({ image: img, caption: findPartText(ps), finish: fin, tokensIn: natOr(u, "promptTokenCount"), tokensOut: natOr(u, "candidatesTokenCount") })
                   }
                 }
               }
@@ -200,6 +223,33 @@ export pure func parseGeminiImage(body: string) -> Result[ImageReply, string] =
       }
     }
   }
+
+pure func pickPng(ps: [Json]) -> Result[Image, string] = match findInlinePng(ps) { None => Err("bad_output"), Some(b64) => decodePngB64(b64) }
+
+-- Gemini Nano Banana 3 generateContent response parser (candidates[0].content.parts[*].inlineData).
+export pure func parseGeminiImage(body: string) -> Result[ImageReply, string] = geminiEnvelope(body, pickPng)
+
+-- W16-1 plate: the first inline part whose declared MIME is image/jpeg or image/png and that carries no
+-- thoughtSignature. What it is comes from its decoded bytes (PNG IHDR or JPEG SOF), not from the MIME.
+pure func decodePlateB64(b64: string) -> Result[Image, string] =
+  match fromBase64(b64) {
+    None => Err("bad_output"),
+    Some(d) => match pngSize(d) {
+      Some(s) => if s.w > 0 && s.h > 0 then Ok({ data: d, w: s.w, h: s.h }) else Err("bad_output"),
+      None => match jpegSize(d) { Some(s) => Ok({ data: d, w: s.w, h: s.h }), None => Err("bad_output") }
+    }
+  }
+pure func plateEligible(p: Json) -> bool = match get(p, "thoughtSignature") { Some(_) => false, None => true }
+pure func findPlatePart(parts: [Json]) -> Option[string] =
+  match parts {
+    [] => None,
+    p :: rest => match getObject(p, "inlineData") {
+      Some(inl) => if plateEligible(p) && (getString(inl, "mimeType") == Some("image/jpeg") || getString(inl, "mimeType") == Some("image/png")) then getString(inl, "data") else findPlatePart(rest),
+      None => findPlatePart(rest)
+    }
+  }
+pure func pickPlate(ps: [Json]) -> Result[Image, string] = match findPlatePart(ps) { None => Err("bad_output"), Some(b64) => decodePlateB64(b64) }
+export pure func parsePlateImage(body: string) -> Result[ImageReply, string] = geminiEnvelope(body, pickPlate)
 
 -- Decodes either std/ai.callImageBase64's {"base64", "mime_type": "image/png"} OR
 -- Gemini Nano Banana 3 generateContent JSON (candidates[0].content.parts[*].inlineData).
