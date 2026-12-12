@@ -11,12 +11,12 @@
     "estimated_total_loc": 1260,
     "estimated_days": 1,
     "estimated_executor_minutes": 330,
-    "actual_total_loc": 3651,
+    "actual_total_loc": 3656,
     "inherited_fixture_additions": 1140,
-    "additions_excluding_inherited_fixtures": 2511,
-    "loc_basis": "Additions from 3a4fbc06 through 45e9c9a7 excluding documentation, changelog and sprint state. 710 in six runtime scripts, 2041 in tests, 900 in tools, pins and build support.",
-    "actual_elapsed_minutes": 297,
-    "elapsed_basis": "Approval to final acceptance recheck after the first evaluation. Includes concurrent work and measurement time."
+    "additions_excluding_inherited_fixtures": 2516,
+    "loc_basis": "Additions since 3a4fbc06 excluding documentation, changelog and sprint state. 710 in six runtime scripts, 2046 in tests, 900 in tools, pins and build support. Includes five new guide tests after the second review.",
+    "actual_elapsed_minutes": 304,
+    "elapsed_basis": "Whole minutes from approval to the final guide check after the second evaluation. Includes concurrent work and measurement time."
   },
   "features": [
     {
@@ -89,8 +89,8 @@
       ],
       "passes": true,
       "status": "complete",
-      "notes": "First candidate timed out at startup. Extended only the cold export hello budget. Private Mac build dd22e650 passed isolated launch in both modes, assets, audio, arrival at rest, signature and extraction. Tested both offline pages against real reports and six measured flights. Local only. No scored laptop or AC12 claim. Four shortcuts, both clocks, broadcast delay, three burns and a day-by-day medic playback verified. The packaged app and existing build/macos are unchanged by staging cleanup. A fresh extraction of all three instruments reproduced five journeys. The updated 45e9c9a7 ZIP passed a fresh isolated extraction and all seven launches. The guide accepted all 30 reports and rejected 14 malformed controls.",
-      "completed": "2026-12-12T20:17:16Z"
+      "notes": "First candidate timed out at startup. Extended only the cold export hello budget. Private Mac build dd22e650 passed isolated launch in both modes, assets, audio, arrival at rest, signature and extraction. Tested both offline pages against real reports and six measured flights. Local only. No scored laptop or AC12 claim. Four shortcuts, both clocks, broadcast delay, three burns and a day-by-day medic playback verified. The packaged app and existing build/macos are unchanged by staging cleanup. A fresh extraction of all three instruments reproduced five journeys. The updated 45e9c9a7 ZIP passed a fresh isolated extraction and all seven launches. The guide accepted all 30 reports and rejected 19 malformed controls after both reviews.",
+      "completed": "2026-12-12T20:24:35Z"
     }
   ],
   "registry_reuse": [
@@ -127,7 +127,7 @@
   ],
   "report": "design_docs/reports/voyage-rewrite-r0.md",
   "retrospective": "docs/sprint-retros/R3-VOYAGE-R0-retro.md",
-  "completed_at": "2026-12-12T20:17:16Z",
+  "completed_at": "2026-12-12T20:24:35Z",
   "started_at": "2026-12-12T15:19:53Z",
   "acceptance": {
     "A0": "reproduced",
@@ -149,7 +149,10 @@
     "approval": "R0 comparison only",
     "timing_build": "dd22e650",
     "first_review": "85/100 local, one model family",
-    "local_ci_fast_completed_at": "2026-12-12T20:16:18Z"
+    "local_ci_fast_completed_at": "2026-12-12T20:16:18Z",
+    "second_review": "89/100 local, one model family",
+    "guide_verified": "2026-12-12T20:24:35Z",
+    "guide_retest": "Corrected zero-sample report handling after round 2. Compared both extracted app bundles byte for byte. Browser, launch and guide checks passed."
   },
   "first_pass_at": "2026-12-12T19:47:06Z",
   "completion_basis": "The feature timestamps give the verified completion or recheck after review in UTC. The first-pass sprint timestamp was retained."

@@ -267,9 +267,13 @@ function render(){
 function valid(r){
  const ok=n=>Number.isFinite(n)&&n>=0;
  const count=n=>Number.isSafeInteger(n)&&n>=0;
- const times=t=>count(t?.samples)&&(t.samples===0||
-   ([t.mean_ms,t.p50_ms,t.p95_ms,t.p99_ms,t.maximum_ms].every(ok)&&
-    t.p50_ms<=t.p95_ms&&t.p95_ms<=t.p99_ms&&t.p99_ms<=t.maximum_ms));
+ const times=t=>{
+   if(!count(t?.samples))return false;
+   const values=[t.mean_ms,t.p50_ms,t.p95_ms,t.p99_ms,t.maximum_ms];
+   if(t.samples===0)return values.every(n=>n===undefined);
+   return values.every(ok)&&t.p50_ms<=t.p95_ms&&t.p95_ms<=t.p99_ms&&
+     t.p99_ms<=t.maximum_ms&&t.mean_ms<=t.maximum_ms+1e-8;
+ };
  const phase=p=>ok(p?.wall_ms)&&count(p.ticks)&&ok(p.ticks_per_second)&&
    Math.abs(p.ticks_per_second*Math.max(p.wall_ms,0.001)/1000-p.ticks)<0.00001&&
    count(p.late_skips)&&count(p.repeated)&&times(p.frame_times)&&p.frame_times.samples>0&&

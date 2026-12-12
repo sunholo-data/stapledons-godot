@@ -46,8 +46,14 @@
     "label": "v0.4.0-dev.37-living-bridge-1152-g45e9c9a7",
     "arch": "arm64",
     "signature": "ad hoc, verified after extraction",
-    "zip_sha256": "a6f49b2171e44d2e350c1261a13b71816ebb3753b48c99d4563315ce498cd433",
-    "zip_bytes": 583107166,
+    "zip_sha256": "572efcfbc933990e9c98716bf1d2c43071bcfccc7036048b595e3d351bb1e8c0",
+    "zip_bytes": 583107196,
+    "guide_sha256": "25e70e61620f8eb943467b365747a9bcb36a7c6d7c7bd0e4622f921cd7f59dcc",
+    "guide_checked_utc": "2026-12-12T20:24:35Z",
+    "before_guide_correction": {
+      "zip_sha256": "a6f49b2171e44d2e350c1261a13b71816ebb3753b48c99d4563315ce498cd433",
+      "zip_bytes": 583107166
+    },
     "executable_sha256": "e7cf580d2ca752c11adf339e935597f977c8c8a063aea27cf431e058badc3777",
     "pck_sha256": "8b24c1a29b7dfae8e7d30a4825c5cddaa7215b6e8ac18ab1527313d12bb62da4",
     "chart_input_before_shortcuts": true,

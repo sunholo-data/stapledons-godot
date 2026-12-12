@@ -23,6 +23,8 @@ The [first evaluation](../../.ailang/state/evaluations/eval_R3-VOYAGE-R0_round_1
 
 After these fixes the total through `45e9c9a7` is 3,651 additions and 140 deletions on the same basis. There are 710 additions to six runtime scripts, 2,041 to tests and 900 to tools and build support. Excluding inherited fixtures leaves 2,511, about twice the original estimate. The local fast tier passed again at 20:16 UTC.
 
+The [second evaluation](../../.ailang/state/evaluations/eval_R3-VOYAGE-R0_round_2.json) scored 89/100. It identified a guide validation gap for a percentile with no samples. Five additional negative cases bring the test additions to 2,046. The final guide rejects all 19 damaged records, including the zero-count case. Both copies of the extracted app matched byte for byte before and after the guide correction.
+
 ## What remains
 
 Keep this build available to Mark alongside the earlier app. The comparison missed performance goals and found pre-existing test failures. Laptop presentation, the AC12 rig score, an independent cross-family assessment and human play review remain open. R1 and any change to strategy, crew orders, physical law or campaign economics remain separate decisions.
