@@ -47,6 +47,7 @@ func _run() -> void:
 	var chart := Window.new()
 	chart.hide()
 	demo.navigation_window = chart
+	chart.window_input.connect(demo._navigation_input)
 	demo.add_child(chart)
 	sim.reach = {"meta":{"registry_loaded":false, "registry_sha256":"", "registry_count":0}}
 	demo.journey_sim = sim
@@ -84,6 +85,7 @@ func _run() -> void:
 	for i in 3: await process_frame
 	var summary: Dictionary = trace.report()
 	check("headless explicitly marked", summary.local_only and not summary.native)
+	check("chart timing starts before shortcuts", summary.get("chart_input_before_shortcuts", false) == true)
 	check("no fabricated display dimensions", summary.get("display_changes", -1) == 0 and summary.presentation == null)
 	# A native viewport can still have boot dimensions at _ready. The first
 	# actual submission establishes the baseline and only resizes count.
@@ -150,6 +152,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	check("in-memory use needs no file", dry.base_path.is_empty() and dry.report().frames > 0)
+	_check_chart_dispatch(demo, dry)
 	sim.crew["holds"] = [{}]
 	check("crew hold has separate phase", dry._phase() == "crew_hold")
 	sim.crew.erase("holds")
@@ -167,11 +170,41 @@ func _run() -> void:
 	dry.frames.resize(Trace.FRAME_CAP - 1)
 	dry._process(0.0)
 	check("frame limit unsubscribes", not dry.is_processing() and not sim.trace_reply.is_valid())
+	check("frame limit stops chart input capture", not demo.navigation_input_started.is_connected(dry._press))
 	_measure_overhead(demo)
 	demo.queue_free()
 	await process_frame
 	print("voyage-trace: %d passed, %d failures" % [passed, failures])
 	quit(0 if failures == 0 else 1)
+
+func _check_chart_dispatch(demo: Node, observer: Node) -> void:
+	var chart: Window = demo.navigation_window
+	var atlas: GalaxyMap = load("res://ui/galaxy_map.tscn").instantiate()
+	atlas.auto_tick = false
+	chart.add_child(atlas)
+	atlas.set_mode("chart")
+	demo.journey_map = atlas
+	chart.show()
+	# Include work done within the close handler. A separate observer attached
+	# to window_input after the handler would miss this delay and all three changes.
+	chart.visibility_changed.connect(func(): OS.delay_msec(30), CONNECT_ONE_SHOT)
+	var first: int = observer._submit.size()
+	for code in [KEY_P, KEY_P, KEY_ESCAPE]:
+		var key := InputEventKey.new()
+		key.physical_keycode = code
+		key.keycode = code
+		key.pressed = true
+		chart.window_input.emit(key)
+		observer._submitted()
+		if code == KEY_P and observer._submit.size() == first + 1:
+			check("real chart key paused the ship", demo.is_time_paused())
+	check("resumed and left the chart", not demo.is_time_paused() and not chart.visible)
+	var samples: Array = observer._submit.slice(first)
+	check("one submission per chart key", samples.size() == 3)
+	check("pause, resume and close each change the view", samples.size() == 3 and samples.all(func(s): return s[2]))
+	check("close includes work inside the handler", samples.size() == 3 and samples[2][1] >= 29.0)
+	demo.journey_map = null
+	atlas.free()
 
 ## Alternate identical idle ship updates with/without this observer. Measure its
 ## callback separately, as host load can outweigh it. No render, I/O or live ticks.
@@ -191,4 +224,5 @@ func _measure_overhead(demo: Node) -> void:
 		samples.append({"enabled":enabled, "updates":COUNT, "total_us":Time.get_ticks_usec() - start, "observer_us":observer_us})
 		if observer: observer.free()
 	check("overhead control leaves listener off", not demo.journey_sim.trace_reply.is_valid())
+	check("no chart observer remains after teardown", demo.navigation_input_started.get_connections().is_empty())
 	print("voyage-trace-overhead: headless idle update, no rendering or disk ", JSON.stringify(samples))

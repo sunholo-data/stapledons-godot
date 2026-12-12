@@ -16,7 +16,6 @@ var base_path := ""
 var _meta := {}
 var _ship: Node
 var _sim: SimBridge
-var _chart: Window
 var _tick := -1
 var _age_from := 0
 var _previous_us := 0
@@ -41,6 +40,7 @@ func _init(save_local := true) -> void:
 
 func _ready() -> void:
 	_ship = get_parent()
+	_ship.navigation_input_started.connect(_press)
 	var native := DisplayServer.get_name() != "headless"
 	var hardware := Benchmark.hardware() if native else {"os":OS.get_name(), "renderer":"headless"}
 	if native:
@@ -55,7 +55,9 @@ func _ready() -> void:
 		"presentation":null, "display_changes":0, "session_started_ms":Time.get_ticks_msec(),
 		"frame_columns":FRAME_COLUMNS, "reply_columns":REPLY_COLUMNS,
 		"input_columns":["at_ms", "submit_ms", "view_changed"],
-		"input_metric":"Press to next frame_post_draw, a submission proxy. View change means station, pause, pace or camera changed during a single-press frame. No physical input or display timestamps.",
+		"chart_input_before_shortcuts":true,
+		"input_metric":"Press to next frame_post_draw, a submission proxy. Chart presses start before shortcut handling. View change means station, pause, pace or camera changed during a single-press frame. No physical input or display timestamps.",
+		"late_metric":"Missed poll opportunities. Use frame and receipt timestamps for elapsed time.",
 		"receipt_metric":"Write to application of a valid reply, including time between polls. Queue wait covers SimBridge.queue only."}
 	_bind(_ship.journey_sim)
 	if _disk:
@@ -82,11 +84,6 @@ func _open() -> void:
 func _bind(sim: SimBridge) -> void:
 	if _sim != null and _sim.trace_reply == _receipt:
 		_sim.trace_reply = Callable()
-	if is_instance_valid(_chart):
-		_chart.window_input.disconnect(_chart_input)
-	_chart = _ship.navigation_window if sim != null else null
-	if _chart != null:
-		_chart.window_input.connect(_chart_input)
 	_sim = sim
 	_tick = -1
 	_last_busy = 0.0
@@ -114,9 +111,6 @@ func _receipt(tick: int, count: int, sent: int, applied: int, bytes: int, parse_
 
 func _input(event: InputEvent) -> void:
 	_press(event, get_viewport())
-
-func _chart_input(event: InputEvent) -> void:
-	_press(event, _chart)
 
 func _press(event: InputEvent, viewport: Viewport) -> void:
 	if not event.is_pressed() or event.is_echo(): return
@@ -298,6 +292,8 @@ func _close() -> void:
 	set_process_input(false)
 	if RenderingServer.frame_post_draw.is_connected(_submitted):
 		RenderingServer.frame_post_draw.disconnect(_submitted)
+	if is_instance_valid(_ship) and _ship.navigation_input_started.is_connected(_press):
+		_ship.navigation_input_started.disconnect(_press)
 	_bind(null)
 	if _journal:
 		_flush()

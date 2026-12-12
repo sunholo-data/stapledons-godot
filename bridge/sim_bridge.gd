@@ -399,6 +399,8 @@ const POLL_RETRY_US := 2000
 const REPLY_COMPLETION_US := 50000
 const TICK_BOUNDARY_MS := 50
 var late_skips := 0
+## Nominal 1× tick duration summed across misses. This counts 50 ms slots
+## even at 4×. Measure wall delay using receipt timestamps instead.
 var late_ms_total := 0
 ## Local R0 comparison only. Keep the pre-O3 blocking heartbeat policy
 ## selectable without changing protocol, session content or installed app.

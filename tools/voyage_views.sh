@@ -24,5 +24,5 @@ while test "$i" -le "$repeats"; do
     done
     i=$((i + 1))
 done
-jq -es --argjson repeats "$repeats" --arg world "$world" -f tools/voyage_views.jq "$@" > "$out/results.json"
+jq -L tools -es --argjson repeats "$repeats" --arg world "$world" -f tools/voyage_views.jq "$@" > "$out/results.json"
 echo "voyage-views: all $((8 * repeats)) playback runs verified in $out/results.json"

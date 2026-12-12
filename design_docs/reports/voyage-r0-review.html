@@ -244,6 +244,8 @@ function render(){
  if(all.some(({r})=>r.display_changes>0))add(reports,'p','Display settings changed during a flight. The last window size is shown. Repeat at a fixed size for comparison.','note');
  if(all.some(({r})=>!r.native))add(reports,'p','Headless runs measure host work. They cannot establish display smoothness.','note');
  if(all.some(({r})=>r.capped))add(reports,'p','A report reached its 36,000-frame limit. Later play is outside the measurement.','note');
+ const earlier=all.filter(({r})=>r.chart_input_before_shortcuts!==true&&r.input_to_submit_ms.samples>0);
+ if(earlier.length)add(reports,'p','Earlier recorder in '+earlier.map(({r})=>tag(r)).join(', ')+'. Chart presses could omit time spent handling shortcuts. Frame intervals and simulation receipts are unaffected.','note');
  add(reports,'h3','Frame intervals');
  table(['Flight','Samples','Median','95th','99th','Longest','Over 50 ms'],all.map(({r})=>[tag(r),r.frames,ms(r.frame_times.p50_ms),ms(r.frame_times.p95_ms),ms(r.frame_times.p99_ms),ms(r.frame_times.maximum_ms),fmt(r.hitches_over_ms['50'].count)]));
  add(reports,'h3','Controls and orders');
@@ -264,7 +266,28 @@ function render(){
 }
 function valid(r){
  const ok=n=>Number.isFinite(n)&&n>=0;
- return r?.schema==='stapledons.voyage-trace/1'&&r.local_only===true&&typeof r.native==='boolean'&&typeof r.blocking_control==='boolean'&&Number.isInteger(r.seed)&&typeof r.build==='string'&&r.frames>0&&r.frames<=36000&&r.frame_times?.samples===r.frames&&ok(r.frame_times.p99_ms)&&ok(r.hitches_over_ms?.['50']?.count)&&ok(r.first_process_ms)&&ok(r.input_to_submit_ms?.samples)&&ok(r.bridge?.intent_receipt?.samples)&&ok(r.bridge?.oldest_queue?.samples)&&r.phases&&typeof r.phases==='object'&&Object.values(r.phases).length>0&&Object.values(r.phases).every(p=>ok(p?.ticks_per_second)&&ok(p.wall_ms)&&ok(p.late_skips)&&ok(p.repeated)&&p.frame_times?.samples>0);
+ const count=n=>Number.isSafeInteger(n)&&n>=0;
+ const times=t=>count(t?.samples)&&(t.samples===0||
+   ([t.mean_ms,t.p50_ms,t.p95_ms,t.p99_ms,t.maximum_ms].every(ok)&&
+    t.p50_ms<=t.p95_ms&&t.p95_ms<=t.p99_ms&&t.p99_ms<=t.maximum_ms));
+ const phase=p=>ok(p?.wall_ms)&&count(p.ticks)&&ok(p.ticks_per_second)&&
+   Math.abs(p.ticks_per_second*Math.max(p.wall_ms,0.001)/1000-p.ticks)<0.00001&&
+   count(p.late_skips)&&count(p.repeated)&&times(p.frame_times)&&p.frame_times.samples>0&&
+   p.repeated<=p.frame_times.samples&&(p.state_age===undefined||times(p.state_age));
+ const slow=f=>ok(f?.at_ms)&&ok(f.frame_ms)&&f.frame_ms>50&&ok(f.bridge_ms)&&
+   typeof f.station==='string'&&typeof f.phase==='string'&&
+   [f.sky_gpu_ms,f.ship_gpu_ms].every(n=>n==null||ok(n));
+ return r?.schema==='stapledons.voyage-trace/1'&&r.local_only===true&&
+   typeof r.native==='boolean'&&typeof r.blocking_control==='boolean'&&
+   Number.isInteger(r.seed)&&typeof r.build==='string'&&ok(r.first_process_ms)&&
+   count(r.frames)&&r.frames>0&&r.frames<=36000&&times(r.frame_times)&&
+   r.frame_times.samples===r.frames&&count(r.hitches_over_ms?.['50']?.count)&&
+   r.hitches_over_ms['50'].count<=r.frames&&times(r.input_to_submit_ms)&&
+   times(r.bridge?.intent_receipt)&&times(r.bridge?.oldest_queue)&&
+   r.phases&&typeof r.phases==='object'&&!Array.isArray(r.phases)&&
+   Object.values(r.phases).every(phase)&&
+   Object.values(r.phases).reduce((n,p)=>n+p.frame_times.samples,0)===r.frames&&
+   (r.slow_frames===undefined||(Array.isArray(r.slow_frames)&&r.slow_frames.every(slow)));
 }
 let generation=0;
 async function loadFiles(items){

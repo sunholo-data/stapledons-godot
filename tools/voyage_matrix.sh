@@ -53,5 +53,5 @@ while test "$i" -le "$repeats"; do
     done
     i=$((i + 1))
 done
-jq -es --argjson repeats "$repeats" -f tools/voyage_matrix.jq "$@" > "$out/results.json"
+jq -L tools -es --argjson repeats "$repeats" -f tools/voyage_matrix.jq "$@" > "$out/results.json"
 echo "voyage-compare: all $((8 * repeats)) hosts agree. Results in $out/results.json"

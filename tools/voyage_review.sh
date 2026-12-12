@@ -36,7 +36,7 @@ run_app control 120 'current-ship-startup: OK' 300 --ship-demo --voyage-trace --
 jq -es --arg build "$expected" '
    (length == 2) and (map(.blocking_control) | sort == [false, true]) and
    all(.[]; .build == $build and .seed == 424242 and .native == false and .local_only and
-       .display_changes == 0 and .presentation == null and
+       .chart_input_before_shortcuts == true and .display_changes == 0 and .presentation == null and
        .has_reach_section and .has_reach == false and .registry_count == 0 and
        (.slow_frames | type == "array") and
        .frames >= 100 and .bridge.receipt.samples > 0 and (.phases | length) > 0)

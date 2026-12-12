@@ -33,6 +33,9 @@ for action in 'Fly trial' 'Fly control' 'Show reports' 'Try the Spire'; do
 done
 guide=design_docs/reports/voyage-r0-review.html
 recorder=design_docs/reports/voyage-r0-results.html
+if command -v node > /dev/null; then
+    node tests/test_voyage_summary.mjs "$guide"
+fi
 grep -Fq 'Try the Spire.command' "$guide"
 grep -Fq 'href="voyage-r0-results.html"' "$guide"
 grep -Fq 'href="voyage-r0-review.html"' "$recorder"

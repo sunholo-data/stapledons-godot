@@ -162,6 +162,7 @@ var menu_button := Button.new()
 var ai_keys_button := Button.new() ## AI.9: the live AI keys panel, beside Main menu (Mark 2026-10-30: "in game I can't find it")
 var ai_keys_panel: PanelContainer = null ## the panel when no AiSession runs yet (the voyage's session has its own)
 var _local_trace := OS.get_cmdline_user_args().has("--voyage-trace")
+signal navigation_input_started(event: InputEvent, window: Window)
 func _ready() -> void:
 	if _local_trace: frame_check.upload_enabled = false # B also stays local during private reviews.
 	add_child(frame_check)
@@ -1252,12 +1253,7 @@ func _create_navigation(scenario:String, initialise_plan := true, playback:SimBr
 		# over the navigation station's panel at the helm.
 		navigation_window.force_native=false;navigation_window.own_world_3d=true;navigation_window.transient=true
 		navigation_window.close_requested.connect(_navigation_key.bind(KEY_ESCAPE))
-		navigation_window.window_input.connect(func(event:InputEvent)->void:
-			if consoles != null and consoles.command.visible and consoles.command.key(event):
-				navigation_window.set_input_as_handled();return
-			if consoles != null and consoles.strategy_dock != null and consoles.strategy_dock.key(event, true):
-				navigation_window.set_input_as_handled();return
-			if event is InputEventKey and event.pressed and not event.echo:_navigation_key(event.physical_keycode))
+		navigation_window.window_input.connect(_navigation_input)
 		add_child(navigation_window)
 		journey_map=load("res://ui/galaxy_map.tscn").instantiate()
 		journey_map.observation_opened.connect(func():
@@ -1364,6 +1360,18 @@ func close_navigation() -> void:
 	# A chair tab change is display-only: a deliberate selection already waiting for the
 	# next tick remains pending. The hidden window cannot receive player input.
 	if journey_map.mode=="helm" and not (consoles != null and consoles.command.visible):journey_map.set_mode("chart")
+func _navigation_input(event: InputEvent) -> void:
+	# Record the prior view before a shortcut can handle the press or hide the chart.
+	navigation_input_started.emit(event, navigation_window)
+	if consoles != null and consoles.command.visible and consoles.command.key(event):
+		navigation_window.set_input_as_handled()
+		return
+	if consoles != null and consoles.strategy_dock != null and consoles.strategy_dock.key(event, true):
+		navigation_window.set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		_navigation_key(event.physical_keycode)
+
 ## Keys inside the map window: M / Esc close the chart; at the helm E / Esc step back (an
 ## armed press-twice confirm backs out first). V, J, H stay instant.
 func _navigation_key(key: int) -> void:
