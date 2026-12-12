@@ -7,3 +7,11 @@ control	1	0	120	9	74691	0.075
 control	2	1	120	844	57298	7.033
 control	3	1	120	879	57866	7.325
 control	4	0	120	7	60927	0.058
+trial_retest	1	0	120	7	48535	0.058
+trial_retest	2	1	120	679	48231	5.658
+trial_retest	3	1	120	681	48527	5.675
+trial_retest	4	0	120	5	47401	0.042
+control_retest	1	0	120	5	67296	0.042
+control_retest	2	1	120	665	47836	5.542
+control_retest	3	1	120	661	47635	5.508
+control_retest	4	0	120	8	47116	0.067

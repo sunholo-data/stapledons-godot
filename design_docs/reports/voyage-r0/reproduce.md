@@ -2,7 +2,7 @@
 
 [Decision and results](../voyage-rewrite-r0.md) · [Flight recorder](../voyage-r0-results.html) · [Flight guide](../voyage-r0-review.html) · [Build and digests](runtime.json)
 
-This is the evidence for the 12 December 2026 private R0 experiment. The game code is frozen at `dd22e650`. Later review changes added evidence, a shortcut into the existing Spire scenario, offline pages and packaging checks. The player app contains the same executable throughout the final comparisons.
+The main comparisons on 12 December used game code at `dd22e650`. See `timing_app` in the [build record](runtime.json) for the corresponding export. The current review copy uses `45e9c9a7`. It starts the chart recorder before shortcut handling. The offline guide distinguishes those recordings from earlier ones. Game timing policy, orders, simulation and data are unchanged. Compare the three affected game scripts with `git diff dd22e650 45e9c9a7 -- bridge demos`.
 
 ## Play or validate the Mac package
 
@@ -19,6 +19,8 @@ codesign --verify --deep --strict "build/voyage-r0/Stapledons Voyage.app"
 make voyage-rewrite-launch-test
 make voyage-rewrite-review
 ```
+
+The Mac check expects the exported label in `runtime/build_version.txt`. On this machine the latest verification unpacked the archive, verified its signature and started all seven checks against that extracted app. To verify the guide's import filter against a set of recorded JSON summaries run `node tests/test_voyage_summary.mjs "build/voyage-r0/Flight review.html" "build/voyage-r0/Recorded flights/"*.json` in the review workspace. Those six examples are local extras. The ZIP contains the interactive playback itself. With no additional files the Node test uses a valid control and fourteen damaged records.
 
 `voyage-rewrite-review` starts processes from a new home with a minimal environment. It checks the build label, extracted binary and full AILANG commit, title, first run, both schedules, launch profiles, local trace shape, large painted ship, 44 sounds through the dummy audio driver, four Spire paths and a real simulated arrival. To check a different extraction set `VOYAGE_APP` to the path of its app bundle. `make voyage-rewrite-pack` stages the companion files, copies only the reviewed files into a clean folder and checks the signature, links and contents again after extraction. Running it rewrites the local ZIP. Its archive digest can change with timestamps. The successful packaging check discards its temporary duplicate app bundles. The release check keeps the seven logs and both local trace pairs in the displayed scratch folder, then drops its temporary profile and extracted runtime. A failed check keeps its scratch directory for inspection.
 
@@ -64,6 +66,14 @@ make -o import voyage-rewrite-views VOYAGE_RESULTS="$out" VOYAGE_REPEATS=3
 ```
 
 The comparison writes `flight.ndjson` and the reference `1-1-A.json` alongside the individual timings. The view tests use these same files. Set `VOYAGE_VIEW_ARGS=` on the second command for **native** display timing when the GPU is free. Save one session’s results before running another in the same folder. The headless tests do not measure display latency.
+
+The validators share [numeric checks](../../../tools/voyage_metrics.jq). Invoke them from the repository root with `jq -L tools`. For an already collected default three-pair matrix, use these commands on the arrays. The extended six-arm historical study needs two four-arm projections as described below.
+
+```sh
+jq -L tools -e --argjson repeats 3 -f tools/voyage_matrix.jq "$out/results.json" >/dev/null
+world=$(jq -r '.current_protocol.world' design_docs/reports/voyage-r0/runtime.json)
+jq -L tools -e --argjson repeats 3 --arg world "$world" -f tools/voyage_views.jq "$out/views/results.json" >/dev/null
+```
 
 The [host](../../../tools/voyage_compare.gd) reconstructs each expected request, compares the generated line and sends the exact recorded bytes. This is important for real-valued time steps, negative zero and integer plan IDs. An early re-encoding control changed 813 lines and reached only one arrival. The corrected tape contains 2,425 updates, nine inputs with intents, two arrivals, one recorded news request and its recorded answer. There is no live provider. The [matrix guard](../../../tools/voyage_matrix.jq) requires matching input, initial state, all reply and final-world digests. The final state is also checked after replaying both parsed states and raw lines. The terminal drain has no subsequent input.
 
@@ -306,5 +316,7 @@ Flight profiles group intervals at the observed end of the frame. The trace coun
 For the direct runs the test sends 30 press/release pairs through the viewport, checking transitions into and out of Crew, Voyage, Contact, Archive and pause. It opens the chart, pans, switches to Barnard’s Star and back live and paused, briefly taps and releases Space, then completes the real hold. Selected targets are injected through the chart’s selection method. The chart receives its keyboard events through its window. The reported input metric is event to `frame_post_draw`, a submission proxy. It cannot measure physical input, scanout or when a human perceives an answer. The game loop and Godot display monitors can also refer to adjacent frames.
 
 The extended test visits the same stations, commits Alpha Centauri A, waits for arrival, reads the offered survey order through F6, defers without sending a choice, plays the two recorded news intents from lines 1209–1210, plots Sol and switches to 4× for the return. The world must reach both stops at rest, all receipt ticks must be consecutive, and the final two clock readings must match the reference within 0.00001 yr, allowing for time spent at the helm. Sampled real-time logs differ in idle tick count. The byte-comparison harness is the deterministic control.
+
+The [chart recheck](chart-check.md) repeats the actual chart flow at `45e9c9a7` with a separate timer and validates the timing of all 48 shortcut presses against the local journal. The 30 scripted bridge presses in each earlier flight remain valid. Chart shortcuts in the six original trace files could exclude work done by the handler. Use the recheck for those timings. Rows marked `_retest` in the observer table used the same updated code. A late slot is a count of missed poll opportunities. The bridge's nominal `late_ms_total` uses an unscaled 50 ms tick even at 4×. The tables measure wall time from timestamps.
 
 The additional one-off host, chart, event and timing probes used disposable copies. Their observations are recorded here. The permanent make targets reproduce the core controlled comparison, launch and playback checks. This study did not record power mode or an independent display-present trace. Background CPU work was active. Native tests checked GPU use, local input idleness and established remote-display connections before starting. The separate AC12 quiet-host rule is stricter.

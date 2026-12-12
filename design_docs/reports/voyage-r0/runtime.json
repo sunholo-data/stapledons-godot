@@ -42,6 +42,18 @@
     "notes": "Sequential local runs with cold private compile caches while other tests were active. The recorded protocol 2.15 main session used bytecode with no provider. Each release caught a one-bit difference in an isolated copy of the golden."
   },
   "app": {
+    "build": "45e9c9a7",
+    "label": "v0.4.0-dev.37-living-bridge-1152-g45e9c9a7",
+    "arch": "arm64",
+    "signature": "ad hoc, verified after extraction",
+    "zip_sha256": "a6f49b2171e44d2e350c1261a13b71816ebb3753b48c99d4563315ce498cd433",
+    "zip_bytes": 583107166,
+    "executable_sha256": "e7cf580d2ca752c11adf339e935597f977c8c8a063aea27cf431e058badc3777",
+    "pck_sha256": "8b24c1a29b7dfae8e7d30a4825c5cddaa7215b6e8ac18ab1527313d12bb62da4",
+    "chart_input_before_shortcuts": true,
+    "offline_checks_utc": "2026-12-12T20:10:11Z"
+  },
+  "timing_app": {
     "build": "dd22e650",
     "label": "v0.4.0-dev.37-living-bridge-1144-gdd22e650",
     "arch": "arm64",

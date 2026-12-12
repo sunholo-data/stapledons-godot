@@ -11,12 +11,12 @@
     "estimated_total_loc": 1260,
     "estimated_days": 1,
     "estimated_executor_minutes": 330,
-    "actual_total_loc": 3508,
+    "actual_total_loc": 3651,
     "inherited_fixture_additions": 1140,
-    "additions_excluding_inherited_fixtures": 2368,
-    "loc_basis": "Additions from 3a4fbc06 through dcb4773d excluding documentation, changelog and sprint state. 698 in six runtime scripts, 1939 in tests, 871 in tools, pins and build support.",
-    "actual_elapsed_minutes": 267,
-    "elapsed_basis": "Approval to final local Finder gate. Includes concurrent work and measurement time. Excludes later independent review."
+    "additions_excluding_inherited_fixtures": 2511,
+    "loc_basis": "Additions from 3a4fbc06 through 45e9c9a7 excluding documentation, changelog and sprint state. 710 in six runtime scripts, 2041 in tests, 900 in tools, pins and build support.",
+    "actual_elapsed_minutes": 297,
+    "elapsed_basis": "Approval to final acceptance recheck after the first evaluation. Includes concurrent work and measurement time."
   },
   "features": [
     {
@@ -29,7 +29,8 @@
       "dependencies": [],
       "passes": true,
       "status": "complete",
-      "notes": "Exact runtime and package graph verified. Both VMs match 2,427 historic arm64 replies. Strict, parity, 12 replay and 6 crew cases passed. First Finder session missed 10 ms at 11.10 ms per click. Second timed session missed at 17.44 ms. With no other game tests running, the same full gate passed at 5.97 ms per click and 0.48 ms per encode. This fixed-time measurement does not cover live plotting."
+      "notes": "Exact runtime and package graph verified. Both VMs match 2,427 historic arm64 replies. Strict, parity, 12 replay and 6 crew cases passed. First Finder session missed 10 ms at 11.10 ms per click. Second timed session missed at 17.44 ms. With no other game tests running, the same full gate passed at 5.97 ms per click and 0.48 ms per encode. This fixed-time measurement does not cover live plotting. The final fast tier passed again after review.",
+      "completed": "2026-12-12T19:47:06Z"
     },
     {
       "id": "M2",
@@ -41,7 +42,8 @@
       "dependencies": [],
       "passes": true,
       "status": "complete",
-      "notes": "48 trace checks plus 6 FrameCheck checks. Offline 100-frame live smoke received 17 replies across 99 intervals. Reports distinguish loaded catalogue from an empty registry section, name slow intervals and show sample age. The paired idle samples cost 6.4–7.3 microseconds per enabled update before disk and drawing. Checked the window, ship and sky sizes in a native run. Frame submission is a timing proxy."
+      "notes": "48 initial trace checks plus 6 FrameCheck checks. Offline 100-frame live smoke received 17 replies across 99 intervals. Reports distinguish loaded catalogue from an empty registry section, name slow intervals and show sample age. The paired idle samples cost 6.4–7.3 microseconds per enabled update before disk and drawing. Checked the window, ship and sky sizes in a native run. Frame submission is a timing proxy. The chart records presses before shortcut handling. Both timing modes passed 56 checks, including an injected 30 ms close handler. Idle rechecks measured 5.5–5.7 microseconds per enabled update.",
+      "completed": "2026-12-12T20:08:32Z"
     },
     {
       "id": "M3",
@@ -53,7 +55,8 @@
       "dependencies": [],
       "passes": true,
       "status": "complete",
-      "notes": "Pre-change contract failed on missing ReplyPass. Integrated the scheduling and fixture parts of #511 at 4d87f9c5. Twelve late-reply cases passed. Both guided schedules finished in the same world with identical input logs. Delayed heartbeat and ordered receipt tests at 1x and 4x. Added 67 guard checks after review found pause, replot and guided finale races. Tested fresh and refused plan IDs, failed refreshes and exactly one deferred review. Fixed an obscured confirmation on narrow screens and verified both clocks."
+      "notes": "Pre-change contract failed on missing ReplyPass. Integrated the scheduling and fixture parts of #511 at 4d87f9c5. Twelve late-reply cases passed. Both guided schedules finished in the same world with identical input logs. Delayed heartbeat and ordered receipt tests at 1x and 4x. Added 67 guard checks after review found pause, replot and guided finale races. Tested fresh and refused plan IDs, failed refreshes and exactly one deferred review. Fixed an obscured confirmation on narrow screens and verified both clocks. Rechecked 8 pipeline, 12 late-reply, 52 transport, 67 boundary and 139 console cases.",
+      "completed": "2026-12-12T20:08:27Z"
     },
     {
       "id": "M4",
@@ -68,7 +71,8 @@
       ],
       "passes": true,
       "status": "complete",
-      "notes": "72 matched two-leg host replays, 24 matched native view runs, six traced flights and 12 round trips through the regular menu panels. All 360 transitions verified. The trial improves rendering and still misses real 4x. The temporary index control matched every reply. No laptop or AC12 score. All results, including warm-up and controls, are linked in the report."
+      "notes": "72 matched two-leg host replays, 24 matched native view runs, six traced flights and 12 round trips through the regular menu panels. All 360 transitions verified. The trial improves rendering and still misses real 4x. The temporary index control matched every reply. No laptop or AC12 score. All results, including warm-up and controls, are linked in the report. The stricter validators accepted the original rows and rejected 62 mutations. Eight new native sessions matched all 64 plans and all 48 chart shortcuts to the local recorder. A headless two-leg recheck matched all 2,743 sends to their receipts.",
+      "completed": "2026-12-12T20:17:16Z"
     },
     {
       "id": "M5",
@@ -85,7 +89,8 @@
       ],
       "passes": true,
       "status": "complete",
-      "notes": "First candidate timed out at startup. Extended only the cold export hello budget. Private Mac build dd22e650 passed isolated launch in both modes, assets, audio, arrival at rest, signature and extraction. Tested both offline pages against real reports and six measured flights. Local only. No scored laptop or AC12 claim. Four shortcuts, both clocks, broadcast delay, three burns and a day-by-day medic playback verified. The packaged app and existing build/macos are unchanged by staging cleanup. A fresh extraction of all three instruments reproduced five journeys."
+      "notes": "First candidate timed out at startup. Extended only the cold export hello budget. Private Mac build dd22e650 passed isolated launch in both modes, assets, audio, arrival at rest, signature and extraction. Tested both offline pages against real reports and six measured flights. Local only. No scored laptop or AC12 claim. Four shortcuts, both clocks, broadcast delay, three burns and a day-by-day medic playback verified. The packaged app and existing build/macos are unchanged by staging cleanup. A fresh extraction of all three instruments reproduced five journeys. The updated 45e9c9a7 ZIP passed a fresh isolated extraction and all seven launches. The guide accepted all 30 reports and rejected 14 malformed controls.",
+      "completed": "2026-12-12T20:17:16Z"
     }
   ],
   "registry_reuse": [
@@ -122,7 +127,7 @@
   ],
   "report": "design_docs/reports/voyage-rewrite-r0.md",
   "retrospective": "docs/sprint-retros/R3-VOYAGE-R0-retro.md",
-  "completed_at": "2026-12-12T19:47:06Z",
+  "completed_at": "2026-12-12T20:17:16Z",
   "started_at": "2026-12-12T15:19:53Z",
   "acceptance": {
     "A0": "reproduced",
@@ -133,7 +138,7 @@
   },
   "verification": {
     "local_ci_fast": "pass",
-    "build": "dd22e650",
+    "build": "45e9c9a7",
     "comparison_release": "v1.0.0-rc.5",
     "runtime": "v1.0.0",
     "known_red": [
@@ -141,6 +146,11 @@
       "D-187 image model expectations on both builds"
     ],
     "merge": "hold",
-    "approval": "R0 comparison only"
-  }
+    "approval": "R0 comparison only",
+    "timing_build": "dd22e650",
+    "first_review": "85/100 local, one model family",
+    "local_ci_fast_completed_at": "2026-12-12T20:16:18Z"
+  },
+  "first_pass_at": "2026-12-12T19:47:06Z",
+  "completion_basis": "The feature timestamps give the verified completion or recheck after review in UTC. The first-pass sprint timestamp was retained."
 }
