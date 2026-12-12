@@ -34,5 +34,13 @@ func _initialize() -> void:
 	tape[2] = body[0]
 	tape[1] = tape[1].replace("true", "false")
 	check(not trial.read_snapshots(tape, ref, false), "reject altered initial")
+	var sky := InteriorSky.new()
+	sky.setup({"position_m":[8,4.8,83.7],"forward":[1,0,0],"up":[0,0,1]}, 78., Playback.SIZE,
+			{"stars":false,"background":false,"planet_textures":false,"planet_preload":false})
+	Playback.prepare_minimal(sky)
+	check(sky.exposure.fixed and is_equal_approx(sky.exposure.fixed_ev, sky.exposure.ev_dark() - 2.) and sky.exposure.bias == -2., "same fixed ship exposure")
+	check(not sky.temporal_exposure and not sky.system_view.body_fader, "no adaptive meter or body fading in sky control")
+	check(is_equal_approx(float(sky.cam.forward[2]), 1.) and is_equal_approx(float(sky.cam.up[1]), 1.) and sky.camera.fov == 78., "D-92 bow direction and projection")
+	sky.free()
 	print("voyage-playback-test: %d passed, %d failures" % [passed, failures])
 	quit(1 if failures else 0)

@@ -4,6 +4,10 @@ extends SceneTree
 const Compare := preload("res://tools/voyage_compare.gd")
 const Summary := preload("res://demos/ship_demo_benchmark.gd")
 const SIZE := Vector2i(1920, 1080)
+const BRIDGE_SPAWN := Vector3(0., 82., -13.)
+
+class Launcher extends "res://main.gd":
+	func _ready() -> void: pass
 
 class SnapshotBridge extends SimBridge:
 	var source := PackedStringArray()
@@ -55,6 +59,7 @@ var sim := SnapshotBridge.new()
 var demo: Node
 var sky: InteriorSky
 var mode: String
+var painted := {}
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -83,11 +88,14 @@ func run() -> void:
 	root.size = SIZE
 	Engine.max_fps = 60
 	await process_frame
-	if not setup():
+	if not await setup():
 		fail("scene setup failed")
 		return
+	if demo != null:demo.set_strategy_pace(pace)
 	for i in 60:
 		await process_frame
+		if mode == "minimal":sky.finish_exposure_frame(1. / 60.)
+	var initial_view := view_identity()
 	var frame_times := []
 	var step_cost := []
 	var timings := {}
@@ -116,17 +124,22 @@ func run() -> void:
 			step_cost.append((Time.get_ticks_usec() - start) / 1000.)
 			tick += 1
 			due += 50000 / pace
+		if mode == "minimal":sky.finish_exposure_frame(delta / 1000.)
 	await process_frame
 	var end := Time.get_ticks_usec()
 	frame_times.append((end - last) / 1000.)
 	if mode != "empty" and (sim._pid != -1 or Compare.world_digest(sim) != ref.world):
 		fail("live child or final state divergence")
 		return
+	if not initial_view.recursive_equal(view_identity(), 4):
+		fail("presentation settings changed during playback")
+		return
 	var phases := {}
 	for phase in timings:
 		phases[phase] = Compare.stats(timings[phase])
 	var report := {"mode":mode, "pace":pace, "headless":DisplayServer.get_name() == "headless",
 		"size":[root.size.x,root.size.y], "renderer":RenderingServer.get_current_rendering_method(),
+		"view":initial_view, "painted":painted, "ticks_per_second":tick * 1e6 / (end - begin),
 		"seed":ref.seed, "world":null if mode == "empty" else ref.world, "ticks":tick,
 		"setup_and_warm_ms":(begin-started)/1000., "wall_s":(end-begin)/1e6,
 		"phases":phases, "step":Compare.stats(step_cost), "frames":Compare.stats(frame_times)}
@@ -141,17 +154,29 @@ func run() -> void:
 	print("voyage-playback: %d scheduled ticks, %d intervals, 0 failures" % [tick, frame_times.size()])
 	quit(0)
 
+func view_identity() -> Dictionary:
+	if mode == "empty":return {}
+	return {"tiers":sky.starfield.tiers, "stars":sky.starfield.count, "size":[sky.size.x,sky.size.y],
+		"fixed":sky.exposure.fixed, "bias":sky.exposure.bias, "fixed_ev":sky.exposure.fixed_ev,
+		"body_fader":sky.system_view.body_fader, "fov":sky.camera.fov, "camera":sky.cam.duplicate(true)}
+
 func setup() -> bool:
-	var opts := {"size":SIZE, "sky_state":"rest", "seed":424242, "ai":false, "tier":"medium"}
+	var opts := {"size":SIZE, "sky_state":"rest", "seed":424242, "ai":false, "tier":Starfield.default_tier()}
 	sim.want_minor = SimBridge.SESSION_MINOR
 	match mode:
 		"decoded", "raw":
-			demo = load("res://demos/ship_geometry_demo.tscn").instantiate()
-			demo.setup_options = opts
+			# The app's own startup coroutine installs the civic and painted
+			# levels. Only the simulation is replaced by the recorded stream.
+			var launcher := Launcher.new()
+			launcher.set_process(false)
+			root.add_child(launcher)
+			launcher._start_current_ship(false, opts)
+			demo = current_scene
 			demo.journey_auto_tick = false
-			root.add_child(demo)
-			if not demo.ready_ok:
+			var result: Dictionary = await ShipReviewReadiness.wait(demo)
+			if not result.ok or not demo.ready_ok or demo.bridge_spawn() != BRIDGE_SPAWN:
 				return false
+			painted = result.identity.counts
 			demo.auto = false
 			demo._create_navigation("free_nav", false, sim)
 			if demo.journey_map == null or demo.journey_sim != sim:
@@ -166,19 +191,31 @@ func setup() -> bool:
 			sky = InteriorSky.new()
 			sky.setup({"position_m":[8,4.8,83.7], "forward":[1,0,0], "up":[0,0,1]}, 78., SIZE, opts)
 			root.add_child(sky)
+			prepare_minimal(sky)
 			var panel := TextureRect.new()
 			panel.texture = sky.get_texture()
 			panel.size = SIZE
 			root.add_child(panel)
-			apply_sky()
+			sky.apply(sim.world)
 		"empty":
 			return true
-	return sky.has_background and sky.starfield.count >= 60000
+	return sky.has_background and sky.starfield.count >= 60000 and sky.size == SIZE \
+		and sky.exposure.fixed and is_equal_approx(sky.exposure.fixed_ev, sky.exposure.ev_dark() - 2.) \
+		and not sky.system_view.body_fader and is_equal_approx(float(sky.cam.forward[2]), 1.)
 
-func apply_sky() -> void:
-	var h: Dictionary = sim.world.ship.heading
-	sky.orient(PackedFloat64Array([h.x, h.y, h.z]))
-	sky.apply(sim.world)
+static func prepare_minimal(view: InteriorSky) -> void:
+	# Match ShipGeometryDemo's fixed realistic view, two-stop display aid
+	# and look_direction("forward"). InteriorSky.apply orients each tick.
+	var camera := ShipCamera.new()
+	camera.follow(BRIDGE_SPAWN, 0., deg_to_rad(270.), 0.)
+	camera.sync_sky(view, SIZE)
+	camera.free()
+	view.exposure.bias = -2.
+	view.set_temporal_exposure(false)
+	view.exposure.fixed = true
+	view.exposure.fixed_ev = view.exposure.ev_dark() - 2.
+	view.system_view.body_fader = false
+	view.update_exposure()
 
 func display_tick(tick: int) -> bool:
 	if mode == "empty":
@@ -186,7 +223,7 @@ func display_tick(tick: int) -> bool:
 	if mode == "minimal":
 		if not sim.send([], 0.):
 			return false
-		apply_sky()
+		sky.apply(sim.world)
 	elif not demo.journey_tick():
 		return false
 	return sim.world.tick == tick

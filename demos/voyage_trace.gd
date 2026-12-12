@@ -98,7 +98,11 @@ func _bind(sim: SimBridge) -> void:
 	_last_skips = sim.late_skips
 	_meta["blocking_control"] = sim.blocking_control
 	_meta["seed"] = sim.last_seed
-	_meta["has_reach"] = not sim.reach.is_empty()
+	var registry: Dictionary = sim.reach.get("meta", {})
+	_meta["has_reach_section"] = not sim.reach.is_empty()
+	_meta["has_reach"] = registry.get("registry_loaded", false) == true
+	_meta["registry_count"] = int(registry.get("registry_count", 0))
+	_meta["registry_sha256"] = str(registry.get("registry_sha256", ""))
 
 func _receipt(tick: int, count: int, sent: int, applied: int, bytes: int, parse_us: int, apply_us: int, queue_us: int) -> void:
 	replies.append([(applied - _start_us) / 1000.0, tick, count, (applied - sent) / 1000.0,
@@ -216,7 +220,8 @@ func _groups(column: int) -> Dictionary:
 	for frame: Array in frames:
 		var key := "%s@%dx" % [frame[column], frame[3]]
 		if not groups.has(key):
-			groups[key] = {"samples":[], "breaks":{}, "wall_ms":0.0, "ticks":0, "repeated":0, "sim_ms":0.0, "late_skips":0}
+			groups[key] = {"samples":[], "breaks":{}, "wall_ms":0.0, "ticks":0, "repeated":0, "sim_ms":0.0, "late_skips":0,
+				"state_age":[], "bridge_busy":[], "sky_gpu":[], "ship_gpu":[]}
 		var p: Dictionary = groups[key]
 		if key != previous: p.breaks[p.samples.size()] = true
 		previous = key
@@ -226,10 +231,16 @@ func _groups(column: int) -> Dictionary:
 		p.repeated += int(frame[5] >= 0 and frame[6] == 0)
 		p.sim_ms += frame[7]
 		p.late_skips += frame[9]
+		if frame[11] != null:p.state_age.append(frame[11])
+		p.bridge_busy.append(frame[7])
+		if frame[13] != null:p.sky_gpu.append(frame[13])
+		if frame[14] != null:p.ship_gpu.append(frame[14])
 	for p: Dictionary in groups.values():
 		p["ticks_per_second"] = p.ticks * 1000.0 / maxf(p.wall_ms, 0.001)
 		p["frame_times"] = Benchmark.summarize(p.samples)
 		p["hitches_over_ms"] = hitches(p.samples, p.breaks)
+		for metric in ["state_age", "bridge_busy", "sky_gpu", "ship_gpu"]:
+			p[metric] = Benchmark.summarize(p[metric])
 		p.erase("samples")
 		p.erase("breaks")
 	return groups
@@ -238,9 +249,17 @@ func report() -> Dictionary:
 	var out := _meta.duplicate(true)
 	var times := []
 	var sim_ms := 0.0
+	var slow := []
 	for frame: Array in frames:
 		times.append(frame[1])
 		sim_ms += frame[7]
+		if frame[1] > 50.0:slow.append(frame)
+	slow.sort_custom(func(a, b):return a[1] > b[1])
+	# All intervals stay in the local journal. Keep the summary small even
+	# if the window was suspended or the entire session ran below 20 fps.
+	out["slow_frames"] = slow.slice(0, 12).map(func(f):
+		return {"at_ms":f[0], "frame_ms":f[1], "phase":f[2], "pace":f[3], "station":f[4],
+			"tick":f[5], "bridge_ms":f[7], "state_age_ms":f[11], "sky_gpu_ms":f[13], "ship_gpu_ms":f[14], "write_ms":f[15]})
 	var queued := replies.filter(func(x): return x[7] != null)
 	out.merge({"frames":frames.size(), "capped":frames.size() >= FRAME_CAP, "phases":_groups(2), "stations":_groups(4), "sim_ms_total":sim_ms,
 		"frame_times":Benchmark.summarize(times), "hitches_over_ms":hitches(times),

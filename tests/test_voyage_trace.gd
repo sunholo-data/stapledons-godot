@@ -48,6 +48,7 @@ func _run() -> void:
 	chart.hide()
 	demo.navigation_window = chart
 	demo.add_child(chart)
+	sim.reach = {"meta":{"registry_loaded":false, "registry_sha256":"", "registry_count":0}}
 	demo.journey_sim = sim
 	for i in 3: await process_frame
 	check("tracks new bridge", sim.trace_reply.is_valid())
@@ -83,6 +84,10 @@ func _run() -> void:
 	for i in 3: await process_frame
 	var summary: Dictionary = trace.report()
 	check("headless explicitly marked", summary.local_only and not summary.native)
+	check("reach metadata without a registry", summary.get("has_reach_section", false) and not summary.get("has_reach", true))
+	check("observed state age and per-phase host cost", summary.phases["rest@1x"].get("state_age", {}).get("samples", 0) > 0 and summary.phases["rest@1x"].get("bridge_busy", {}).get("maximum_ms", 0) >= 80)
+	check("headless GPU data is absent", summary.phases["rest@1x"].get("sky_gpu", {}).get("samples", -1) == 0)
+	check("hitch context identifies the 85 ms delay", summary.get("slow_frames", []).any(func(f):return f.bridge_ms >= 80.0 and f.phase == "rest"))
 	check("startup separate", summary.has("first_process_ms"))
 	check("one and four pace", summary.phases.has("rest@1x") and summary.phases.has("cruising@4x"))
 	check("per-phase hitches", summary.phases["rest@1x"].get("hitches_over_ms", {}).get("50", {}).get("count", 0) >= 1)
@@ -118,8 +123,10 @@ func _run() -> void:
 			r += block.replies.size()
 			submissions += block.press_and_submit_ms.size()
 	check("checkpoint + exit journals all rows once", report.frames == n and r == 2 and submissions == 2)
+	sim.reach = {"meta":{"registry_loaded":true, "registry_sha256":"abc", "registry_count":5}}
 	var dry := Trace.new(false)
 	demo.add_child(dry)
+	check("registry hash and count recorded", dry.report().get("has_reach", false) and dry.report().get("registry_sha256") == "abc" and dry.report().get("registry_count") == 5)
 	check("queue heartbeat before command", sim.send([], 0.0, true))
 	var before := sim.send_ms_total
 	var t0 := Time.get_ticks_usec()
