@@ -84,6 +84,18 @@ func _run() -> void:
 	for i in 3: await process_frame
 	var summary: Dictionary = trace.report()
 	check("headless explicitly marked", summary.local_only and not summary.native)
+	check("no fabricated display dimensions", summary.get("display_changes", -1) == 0 and summary.presentation == null)
+	# A native viewport can still have boot dimensions at _ready. The first
+	# actual submission establishes the baseline and only resizes count.
+	for i in 2:
+		trace._presented({"window_size_api_px":[1920,1080], "root_render_target_px":[3840,2160]})
+	var display: Dictionary = trace.report().presentation
+	check("window separate from stretched texture size", display.get("root_texture_size_api_px", []) == [3840,2160] and not display.has("root_render_target_px"))
+	check("first presented size", trace.report().display_changes == 0 and display.window_size_api_px == [1920,1080])
+	trace._presented({"window_size_api_px":[1280,720], "root_render_target_px":[1707,960]})
+	check("resolution changes are flagged", trace.report().display_changes == 1 and trace.report().presentation.window_size_api_px == [1280,720])
+	trace._meta.presentation = null
+	trace._meta.display_changes = 0
 	check("reach metadata without a registry", summary.get("has_reach_section", false) and not summary.get("has_reach", true))
 	check("observed state age and per-phase host cost", summary.phases["rest@1x"].get("state_age", {}).get("samples", 0) > 0 and summary.phases["rest@1x"].get("bridge_busy", {}).get("maximum_ms", 0) >= 80)
 	check("headless GPU data is absent", summary.phases["rest@1x"].get("sky_gpu", {}).get("samples", -1) == 0)
@@ -95,7 +107,9 @@ func _run() -> void:
 	var wait_ms: float = summary.bridge.get("oldest_queue", {}).get("p50_ms", -1)
 	check("oldest queued intent through application", wait_ms > 0.0 and is_equal_approx(summary.bridge.queued_receipt.p50_ms, wait_ms + summary.bridge.intent_receipt.p50_ms))
 	check("85 ms appears on both receipts", summary.bridge.receipt.p50_ms >= 84.0)
-	check("frame hitch and bridge time", summary.frame_times.maximum_ms >= 84.0 and summary.sim_ms_total >= 165.0)
+	# Two frames elapsed while the second reply was in flight. They count
+	# towards receipt time above, but only the actual drain blocks the host.
+	check("frame hitch and exact bridge time", summary.frame_times.maximum_ms >= 84.0 and summary.sim_ms_total >= 84.0 and is_equal_approx(summary.sim_ms_total, sim.send_ms_total))
 	check("100% of rows described", trace.frames[0].size() == Trace.FRAME_COLUMNS.size() and trace.replies[0].size() == Trace.REPLY_COLUMNS.size())
 	check("presses include chart, exclude text fields", summary.input_to_submit_ms.samples == 2)
 	check("observed visual change submission", summary.get("changed_submit_ms", {}).get("samples", 0) == 1)

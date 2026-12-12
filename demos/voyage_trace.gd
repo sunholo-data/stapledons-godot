@@ -33,6 +33,7 @@ var _last_flush := 0
 var _written := [0, 0, 0]
 var _write_ms := 0.0
 var _closed := false
+var _measure_display := false
 
 func _init(save_local := true) -> void:
 	name = "VoyageTrace"
@@ -46,10 +47,12 @@ func _ready() -> void:
 		hardware["refresh_hz"] = DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen())
 		for vp: Viewport in [_ship.sky, _ship.geometry_view]:
 			RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+		_measure_display = true
+		get_viewport().size_changed.connect(func(): _measure_display = true)
 		RenderingServer.frame_post_draw.connect(_submitted)
 	_meta = {"schema":"stapledons.voyage-trace/1", "local_only":true, "native":native,
 		"build":Benchmark.build_label(), "hardware":hardware, "frames_limit":FRAME_CAP,
-		"presentation":ShipReview.presentation(_ship) if native else null, "session_started_ms":Time.get_ticks_msec(),
+		"presentation":null, "display_changes":0, "session_started_ms":Time.get_ticks_msec(),
 		"frame_columns":FRAME_COLUMNS, "reply_columns":REPLY_COLUMNS,
 		"input_columns":["at_ms", "submit_ms", "view_changed"],
 		"input_metric":"Press to next frame_post_draw, a submission proxy. View change means station, pause, pace or camera changed during a single-press frame. No physical input or display timestamps.",
@@ -127,7 +130,20 @@ func _press(event: InputEvent, viewport: Viewport) -> void:
 func _view() -> Array:
 	return [_station(), _ship.is_time_paused(), _ship.strategy_pace_mult, _ship.director.view_id]
 
+func _presented(info: Dictionary) -> void:
+	# Measure after a draw. With canvas_items stretch the root texture API
+	# can report 3840x2160 for a 1920x1080 window and 1920x1080 readback.
+	# Keep both API readings. A trace must never force an image readback.
+	info["root_texture_size_api_px"] = info["root_render_target_px"]
+	info.erase("root_render_target_px")
+	if _meta.presentation != null and _meta.presentation != info:
+		_meta.display_changes += 1
+	_meta.presentation = info
+
 func _submitted() -> void:
+	if _measure_display:
+		_presented(ShipReview.presentation(_ship))
+		_measure_display = false
 	if _presses.is_empty(): return
 	var now := Time.get_ticks_usec()
 	var changed := _presses.size() == 1 and _before_press != _view()
@@ -191,7 +207,8 @@ func _flush() -> void:
 	var t0 := Time.get_ticks_usec()
 	_journal.store_line(JSON.stringify({"frames":frames.slice(_written[0]), "replies":replies.slice(_written[1]),
 		"press_and_submit_ms":_submit.slice(_written[2]), "static_bytes":Performance.get_monitor(Performance.MEMORY_STATIC),
-		"video_bytes":Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED), "window":[get_window().size.x, get_window().size.y]}))
+		"video_bytes":Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED), "window":[get_window().size.x, get_window().size.y],
+		"presentation":_meta.presentation, "display_changes":_meta.display_changes}))
 	_journal.flush()
 	_written = [frames.size(), replies.size(), _submit.size()]
 	_write_ms = (Time.get_ticks_usec() - t0) / 1000.0

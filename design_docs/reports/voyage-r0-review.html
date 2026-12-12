@@ -102,9 +102,10 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--sea);font-weight:600}
 <section class="guide">
  <div>
   <h2>Fly the same route twice</h2>
-  <p>Open <strong>Fly trial.command</strong> to start on the bridge. Press <kbd>M</kbd> and choose Alpha Centauri A. Review the two clocks, then hold Space to confirm departure. Leave the view in motion while you look around.</p>
+  <p>Open <strong>Fly trial.command</strong> to start on the bridge. Press <kbd>M</kbd> to open the helm. Alpha Centauri A starts selected. Keep the 0.99c cruise setting.</p>
+  <p><strong>Before departure</strong>, switch to Barnard’s Star and back. Press <kbd>P</kbd> and repeat. Pausing keeps the observation time fixed so the chart can reuse a survey. Press <kbd>P</kbd> again to resume.</p>
+  <p>With Alpha Centauri A selected, press <kbd>Enter</kbd> to review the two clocks. Hold <kbd>Space</kbd> to depart. During cruise try 4× with the speed button at the bottom right.</p>
   <p>Quit the app, then repeat with <strong>Fly control.command</strong>. Both use one app. The trial lets frames continue while a routine update is late. The control waits for the update.</p>
-  <p><strong>Before departure</strong>, switch between Alpha Centauri A and Barnard’s Star. Press <kbd>P</kbd> and repeat. Pausing keeps the observation time fixed so the chart can reuse a survey. Press <kbd>P</kbd> again to resume.</p>
   <p class="sub">Allow about a minute for the first launch. Both shortcuts use seed 424242 and work offline. For the full opening, a fresh universe or a guided voyage, open the app directly.</p>
  </div>
  <aside>
@@ -185,8 +186,9 @@ function render(){
  const all=Array.from(summaries.values());
  byId('clear').hidden=!all.length;
  if(!all.length)return;
- const mix=new Set(all.map(({r})=>JSON.stringify([r.build,r.seed,r.native,r.presentation?.root_render_target_px,r.hardware?.model,r.hardware?.refresh_hz,r.has_reach,r.registry_sha256])));
+ const mix=new Set(all.map(({r})=>JSON.stringify([r.build,r.seed,r.native,r.presentation?.window_size_api_px,r.presentation?.ship_render_target_px,r.presentation?.sky_render_target_px,r.hardware?.model,r.hardware?.refresh_hz,r.has_reach,r.registry_sha256])));
  if(mix.size>1)add(reports,'p','Build, seed, display settings or catalogue differ. Use matching conditions to compare performance.','note');
+ if(all.some(({r})=>r.display_changes>0))add(reports,'p','Display settings changed during a flight. The last window size is shown. Repeat at a fixed size for comparison.','note');
  if(all.some(({r})=>!r.native))add(reports,'p','Headless runs measure host work. They cannot establish display smoothness.','note');
  if(all.some(({r})=>r.capped))add(reports,'p','A report reached its 36,000-frame limit. Later play is outside the measurement.','note');
  add(reports,'h3','Frame intervals');
@@ -203,8 +205,8 @@ function render(){
   add(reports,'p','Up to twelve intervals over 50 ms per flight. Bridge time includes waiting for the simulation. GPU samples can arrive later. The columns overlap and should be read separately.','sub');
  }
  for(const {r,file} of all){
-  const res=r.presentation?.root_render_target_px;
-  add(reports,'small',tag(r)+' · '+file+' · '+r.build+' · seed '+r.seed+' · '+(r.native?(Array.isArray(res)?res.join(' × '):'Native'):'Headless'));
+  const res=r.presentation?.window_size_api_px;
+  add(reports,'small',tag(r)+' · '+file+' · '+r.build+' · seed '+r.seed+' · '+(r.native?(Array.isArray(res)?'Window '+res.join(' × '):'Native'):'Headless'));
  }
 }
 function valid(r){
