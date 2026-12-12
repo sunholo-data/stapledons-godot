@@ -475,11 +475,11 @@
         "AC3: Matching sim and relay refusals, cancellation, drop and shared backstop end the wait and expose Retry AI paint.",
         "AC3: Late results stay in cache until Retry, which uses a hit or opens one request on a miss."
       ],
-      "status": "pending",
-      "passes": null,
+      "status": "done",
+      "passes": true,
       "started": null,
       "completed": null,
-      "notes": null
+      "notes": "Iteration 168. Executor claude-sonnet-5-5 (claude CLI lane; codex over its daily ration), 34 min, 49 turns, no git writes; commit 3d6d34cc. New ui/plate_paint_request.gd (+ .uid) shared by OrbitalVisualPlate and BodyCloseUpInspector (feed -> plate); AiRelay.plate_notes for plate-only refusals and cancels; 2-line SimBridge._finish hook. Tests M4.1-M4.7 written first, each named mutation red, restores cmp-verified. Controller gates outside any sandbox (base 39f921a6 first): test_inner_outer_ui 128/0 (base 69/0), kerr-exoplanet-arrival 163/0 (base 113/0) on v1.0.0 and on the CI pin rc.5; ai-relay 62/4 and ai-godot 92/2 with failing-name sets equal to base (D-187); earth-feed-test 74/0; strict-ai, replay-noai, uid-guard (567), script-gate-lint rc 0; ci-fast rc 0; G13 make -k ai-test (rc.5): only ai-stub, ai-adapter, ai-godot, ai-relay red, with the V60 names. Deviations (judged acceptable): on_refused hook in SimBridge._finish; helper-local reasons not_sent/bad_image; only timeout blocks late promotion; close-up keeps mode == live eligibility; sim/ai_test.ail not extended (Godot-side grammar regex plus M2's .ail tests); no 45 s close-up deadline existed at base. Judge pi:openrouter/minimax/minimax-m3 (own clone at 3d6d34cc): 81 PASS, 0 blocking. Its sandbox denied user:// writes, so M4.1/M4.4/M4.6 read as survivors there; the controller ran them and M4.7 outside the sandbox: all killed. Real survivors A1 (on_refused plate-kind guard) and A2 (_finish wiring) now fail test_w16_relay_refusal_scope (461bad54; inner-outer-ui 130/0)."
     }
   ],
   "reviews": [
