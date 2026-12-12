@@ -9,9 +9,12 @@ for action in 'Fly trial' 'Fly control' 'Show reports'; do
     launcher="$dir/$action.command"
     install -m 755 tools/voyage_launch.command "$launcher"
     sh -n "$launcher"
-    AI_LIVE=1 sh -eu -c '
+    # Keep every test offline, including this stub. Require the explicit
+    # cleanup even when the parent environment is already clean.
+    grep -Fxq 'unset AI_LIVE' "$launcher"
+    sh -eu -c '
         open() {
-            test -z "${AI_LIVE:-}"
+            if printenv AI_LIVE >/dev/null; then exit 1; fi
             printf "<%s>\n" "$@"
         }
         . "$0"
