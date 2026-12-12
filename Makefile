@@ -30,6 +30,7 @@ kerr-oracle:
 include mk/constellations.mk
 include mk/voyage-rewrite-runtime.mk
 include mk/voyage-trace.mk
+include mk/voyage-compare.mk
 include mk/home-tiers.mk
 include mk/deck-layout.mk
 include mk/sound.mk
