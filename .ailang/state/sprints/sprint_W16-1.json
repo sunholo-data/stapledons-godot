@@ -372,11 +372,11 @@
         "AC2: SOF0–SOF2 dimensions and magic-byte MIME agree with result, asset, blob and index with strict VM/interpreter parity.",
         "AC2: Only plate uses geminiImageNet; synthetic loopback completes without external network. Portrait and avatar retain geminiImage, PNG-only behavior and byte-identical goldens."
       ],
-      "status": "pending",
-      "passes": null,
+      "status": "done",
+      "passes": true,
       "started": null,
       "completed": null,
-      "notes": null,
+      "notes": "Iteration 167. Executor claude-sonnet-5-5 (claude CLI lane; codex over its daily ration), ~6.5 min, no git writes; commit de4079e1. Tests M3.1-M3.4 written first, each named mutation killed and restored with cmp. Controller gates outside any sandbox (pinned rc.5): strict-ai rc 0; ai-pkg-test 73/73; ai-loopback rc 0 (1 plate JPEG); ai-loopback-mutants; ai-live-guard, replay-noai, uid-guard, script-gate-lint, python-guard rc 0; ai-key-check rc 0 (one earlier red was a stray GET / on the fixture port, branch 3/3 and base 3/3 green after); ci-fast rc 0. D-187 reds ai-adapter and ai-stub: base check names only; lane.out, prompts and the five norm.out files byte-identical to base d1407d33. Deviations (judged acceptable): one liveImageAt dispatcher shared by liveRun and the loopback lane instead of a direct geminiImageNet call (the lane has no AI cap); mk/ai.mk mutant rows; ai/live_test.ail unchanged. Judge pi:openrouter/minimax/minimax-m3 (own clone at de4079e1): 91 PASS, 0 blocking. Survivors F1 (six jpegWalk guards), F2 (liveRun bypassing liveImageAt) and F3 (plate parser choice; sandbox-only survivor) now each fail a named check (99492c31; ai-loopback-mutants 8 killed, ci-fast rc 0).",
       "optional_files": [
         "ai/fixtures/gemini_plate_jpeg.json"
       ]
