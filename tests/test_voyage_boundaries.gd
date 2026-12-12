@@ -68,6 +68,7 @@ func _run() -> void:
 	check_late_plot()
 	check_deferred_review()
 	check_dialog()
+	await check_review_layout()
 	check_refused_plot()
 	check_failed_replan()
 	check_guided()
@@ -133,6 +134,54 @@ func choose_b(map: GalaxyMap) -> void:
 	map.select(0)
 	map.refresh()
 	map.reason_card_sheet.visible = true
+
+func canvas_layer(item: Node) -> int:
+	while item != null and not item is CanvasLayer:
+		item = item.get_parent()
+	return item.layer if item is CanvasLayer else 0
+
+func check_review_layout() -> void:
+	# An intermediate screen capture showed the Finder above both clocks.
+	# Check the actual bounds after layout, including a Finder raised by drag.
+	var old_mode := root.content_scale_mode
+	var old_size := root.size
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	var sim := Orders.new()
+	var map := helm(sim)
+	choose_b(map)
+	sim.world.journey.plan.merge({"ship_years":0.6157, "earth_years":4.365, "arrive_year":4.365, "years_left":99.38})
+	map.set_finder_visible(true)
+	check(map.plot_and_review_reason_candidate(), "review opens directly from a candidate")
+	map.finder_window.raise_window()
+	check(map.finder_overlay.visible and canvas_layer(map.dialog) > canvas_layer(map.finder_overlay), "Finder cannot cover confirmation")
+	var warning: Label = map._dialog_box.get_child(2)
+	check(warning.text.contains("Hold Space") and not warning.text.contains("twice"), "show only the active confirmation method")
+	map.set_confirm_twice(true)
+	check(warning.text.contains("twice") and not warning.text.contains("Hold"), "accessible instructions follow the option")
+	map.set_confirm_twice(false)
+	for size in [Vector2i(1580,600), Vector2i(960,540)]:
+		root.size = size
+		for i in 5: await process_frame
+		var bounds := root.get_visible_rect()
+		check(bounds.encloses(map.dialog.get_global_rect()), "review fits %s" % size)
+		check(bounds.encloses(map.dialog_grid.get_global_rect()) and bounds.encloses(warning.get_global_rect()), "clock values and warning fit %s" % size)
+		check(bounds.encloses(map.hold_button.get_global_rect()) and bounds.encloses(map.back_button.get_global_rect()), "confirmation and Back fit %s" % size)
+		if size.x >= 1500:
+			check(map.commit_reason_card.visible and bounds.encloses(map.commit_reason_card.get_global_rect()) and map.commit_reason_card.size.x >= ReasonCard.MIN_SIZE.x, "full evidence fits beside the decision")
+		else:
+			map._review_scroll.scroll_horizontal = 10000
+			map._review_scroll.scroll_vertical = 10000
+			await process_frame
+			check(bounds.has_point(map.commit_reason_card.get_global_rect().end - Vector2.ONE), "narrow review can reach the end of the evidence")
+			map.close_commit_dialog()
+			check(map.open_commit_dialog(), "reopen scrolled review")
+			for i in 3: await process_frame
+			check(map._review_scroll.scroll_vertical == 0 and map._review_scroll.scroll_horizontal == 0 and bounds.encloses(map.dialog_grid.get_global_rect()), "reopened decision starts with both clocks")
+	map.close_commit_dialog()
+	check(map.finder_overlay.visible and map._queue.is_empty() and not map.armed, "Back preserves Finder with no order")
+	map.free()
+	root.content_scale_mode = old_mode
+	root.size = old_size
 
 func check_deferred_review() -> void:
 	for change in ["none", "close", "replace"]:

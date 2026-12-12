@@ -209,7 +209,10 @@ var selected_body := ""
 var paused := false
 var progress_bar := ProgressBar.new()
 var dialog := PanelContainer.new()
+var _review_scroll := ScrollContainer.new()
+var _review_parts := BoxContainer.new()
 var _dialog_box := VBoxContainer.new()
+var _commit_hint := ComposedBinding.new()
 var dialog_title := ComposedBinding.new()
 var dialog_grid := GridContainer.new()
 var hold_button := Button.new()
@@ -755,16 +758,44 @@ func _build() -> void:
 ## The commit dialog (D-12), centred over the map: both clocks and the years
 ## left, a hold-to-commit button with its progress, and Back.
 func _build_dialog(layer: CanvasLayer) -> void:
+	# The Finder and Reason Card can raise themselves above siblings. Give the
+	# decision its own layer below the telescope, including a pointer shield.
+	var review := CanvasLayer.new()
+	review.layer = 30
+	add_child(review)
+	layer.visibility_changed.connect(func() -> void: review.visible = layer.visible)
+	var shade := ColorRect.new()
+	shade.color = Color(StapledonTheme.NIGHT, 0.72)
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	shade.mouse_force_pass_scroll_events = false
+	shade.visible = false
+	review.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var centre := CenterContainer.new()
+	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	review.add_child(centre)
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dialog.visible = false
-	dialog.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	dialog.offset_left = 60.0
-	dialog.offset_top = -170.0
-	dialog.custom_minimum_size = Vector2(460, 0)
 	dialog.theme = StapledonTheme.theme()
 	dialog.theme_type_variation = "HUDDialog"
-	layer.add_child(dialog)
+	centre.add_child(dialog)
+	dialog.visibility_changed.connect(func() -> void:
+		shade.visible = dialog.visible
+		if dialog.visible:
+			_review_scroll.scroll_horizontal = 0
+			_review_scroll.scroll_vertical = 0
+			_fit_review())
+	dialog.add_child(_review_scroll)
+	_review_scroll.follow_focus = true
+	_review_scroll.add_child(_review_parts)
+	_review_parts.add_theme_constant_override("separation", 20)
+	_review_parts.minimum_size_changed.connect(_fit_review)
+	centre.resized.connect(_fit_review)
+	_dialog_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_dialog_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_dialog_box.add_theme_constant_override("separation", 10)
-	dialog.add_child(_dialog_box)
+	_review_parts.add_child(_dialog_box)
+	dialog_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog_title.add_theme_font_size_override("font_size", 21)
 	_dialog_box.add_child(dialog_title)
 	dialog_grid.columns = 2
@@ -776,12 +807,11 @@ func _build_dialog(layer: CanvasLayer) -> void:
 			l.theme_type_variation = "HUDCaption"
 		dialog_grid.add_child(l)
 	_dialog_box.add_child(dialog_grid)
-	var warn := ComposedBinding.new()
-	warn.record_context = true
-	warn.compose(["A commitment cannot be undone. Hold Space or the button for ", ["client.map.hold_s", "%.1f"], " s.\nPress-twice mode: Space twice. Esc backs out."])
-	warn.update_from({"client": {"map": {"hold_s": HOLD_S}}})
-	warn.theme_type_variation = "HUDWarn"
-	_dialog_box.add_child(warn)
+	_commit_hint.record_context = true
+	_commit_hint.theme_type_variation = "HUDWarn"
+	_commit_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dialog_box.add_child(_commit_hint)
+	_update_commit_hint()
 	hold_bar.show_percentage = false
 	hold_bar.step = 0.0
 
@@ -806,7 +836,16 @@ func _build_dialog(layer: CanvasLayer) -> void:
 	row.add_child(back_button)
 	_dialog_box.add_child(row)
 	commit_reason_card.visible = false
-	commit_reason_card.custom_minimum_size = Vector2(720, 420)
+
+
+func _fit_review() -> void:
+	if not dialog.visible or not dialog.is_inside_tree():return
+	# Keep the clocks and actions first on a narrow chart. The evidence card
+	# draws at a minimum of 1000 by 520, so scroll excess at its real size.
+	var room := (dialog.get_viewport_rect().size - Vector2(56, 44)).max(Vector2.ZERO)
+	_review_parts.vertical = room.x < 440 + 20 + ReasonCard.MIN_SIZE.x
+	_dialog_box.custom_minimum_size.x = minf(440., maxf(0., room.x - 20.))
+	_review_scroll.custom_minimum_size = room.min(_review_parts.get_combined_minimum_size())
 
 
 func _configure_icon_button(btn: Button, icon_name: String, title: String, hotkey: String, desc: String, min_sz := Vector2(36.0, 34.0), glyph_px := 20.0, disable_focus := true, keep_text := "") -> void:
@@ -2254,6 +2293,13 @@ func set_confirm_twice(on: bool) -> void:
 	confirm_twice = on
 	release_commit()
 	disarm()
+	_update_commit_hint()
+
+
+func _update_commit_hint() -> void:
+	var instruction := ["Press Space or the button twice."] if confirm_twice else ["Hold Space or the button for ", ["client.map.hold_s", "%.1f"], " s."]
+	_commit_hint.compose(["You cannot undo departure. Esc takes you back.\n"] + instruction)
+	_commit_hint.update_from({"client": {"map": {"hold_s": HOLD_S}}})
 
 
 ## True where planning is allowed: the helm, outside a guided voyage.
@@ -2735,11 +2781,11 @@ func refresh() -> void:
 		var commit_cand := _active_candidate_index()
 		commit_reason_card.visible = commit_cand >= 0
 		if commit_cand >= 0:
-			if commit_reason_card.get_parent() != _dialog_box:
-				_dialog_box.add_child(commit_reason_card)
+			if commit_reason_card.get_parent() != _review_parts:
+				_review_parts.add_child(commit_reason_card)
 			commit_reason_card.refresh(_last_view, commit_cand)
-		elif commit_reason_card.get_parent() == _dialog_box:
-			_dialog_box.remove_child(commit_reason_card)
+		elif commit_reason_card.get_parent() == _review_parts:
+			_review_parts.remove_child(commit_reason_card)
 	var has_finder := not FinderOverlay.section_of(_last_view).is_empty()
 	finder_overlay.refresh(_last_view)
 	var show_finder := has_finder and finder_toggle.button_pressed and not survey_context
@@ -3047,6 +3093,7 @@ static func hold_note(events: Array) -> String:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if dialog.visible: return
 	if observation_panel != null and observation_panel.visible: return
 	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_D \
 			and not (event as InputEventKey).is_command_or_control_pressed():
