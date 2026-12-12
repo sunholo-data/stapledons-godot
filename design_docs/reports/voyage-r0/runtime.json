@@ -46,7 +46,48 @@
     "label": "v0.4.0-dev.37-living-bridge-1144-gdd22e650",
     "arch": "arm64",
     "signature": "ad hoc, verified after extraction",
-    "zip_sha256": "a4daa4ce4db07e63aa6aae9434870eb72042f4dea0186332199032d38a0876a8",
-    "zip_bytes": 582992030
+    "zip_sha256": "c0eabc901e652c745aeaefe7ab626d27156453484e5c156c0f3c70b28885bf2a",
+    "zip_bytes": 582993159
+  },
+  "package_hashes": {
+    "sim/ailang.lock": {
+      "sunholo/celestial": "sha256:61c95e17616498200871d3f61242f06ae3e7f7548b385e183be739df1fa17251",
+      "sunholo/content_library": "sha256:4a70f8952db0ef931bfd7b4d976d89758bb10512aca321992b2317a35a466f06",
+      "sunholo/crew_core": "sha256:ec44cb78c046306f0bb044d73912d3a32b070aae947733e6fe1ab654aebb3ec4",
+      "sunholo/decisions": "sha256:44ebfcac3317360bb5dba1198bff4891060049011aacbd9b1f67fd71f65fb6eb",
+      "sunholo/observe": "sha256:5b9533b729a594674f5c19f9e99ce84a72ce57280875d645881583494b2c4c30",
+      "sunholo/relativity": "sha256:5a712bcf58663932225ffa4031154cbb011c19d1e393b01cff25f81192e45ed8",
+      "sunholo/social_dynamics": "sha256:09a86dc22fcb3f9317884a1333854770d4cc9786e3353e490fb0674aecb3c688",
+      "sunholo/worlds": "sha256:5cb5f55c277662194ef6e793b6d31b3e4a0af0c909de99dc2fc7368b87ce9fbf"
+    },
+    "tools/kerr_table/ailang.lock": {
+      "sunholo/relativity": "sha256:5a712bcf58663932225ffa4031154cbb011c19d1e393b01cff25f81192e45ed8"
+    }
+  },
+  "host": {
+    "cpu": "Apple M4 Max",
+    "driver": "metal",
+    "gpu": "Apple M4 Max (Apple9)",
+    "model": "Mac16,9",
+    "os": "macOS",
+    "refresh_hz": 100.0,
+    "renderer": "forward_plus",
+    "vendor": "Apple",
+    "vsync": 1,
+    "ram_gib": 128,
+    "os_version": "26.6.2",
+    "godot": "4.7.2.stable.official.ed1daf0bf"
+  },
+  "current_protocol": {
+    "seed": 424242.0,
+    "minor": 21,
+    "initial": "e8742f9a176320d670d5ec69fffd579b990d7a7023df97258f2566a50bc38de2",
+    "inputs": "c169113acf68959e41a83a42a0a85c0367b8ce71243e243b1b509f619eaf71f4",
+    "replies": "972eb53e01358c2e029730e6e9e3ae936734b848be7b53fd242d93a81aea2613",
+    "world": "1662efef81f53efa54fafab00d7c509cbdfe3cfa961f68a20103839d7c6f222f",
+    "ticks": 2425,
+    "arrivals": 2,
+    "all_replies_sha256": "ce3d139c8ed38ca1cf79de89c09d98ac5f443ee434c0e6bb6543376a9b76cfa7",
+    "all_replies_bytes": 93637185
   }
 }

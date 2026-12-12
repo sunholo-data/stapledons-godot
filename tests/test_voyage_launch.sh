@@ -1,11 +1,11 @@
 #!/bin/sh
-# Source the same three .command files with a fake open. Never open a UI in CI.
+# Source the same four .command files with a fake open. Never open a UI in CI.
 set -eu
 destination=$(mktemp -d "$1/launch.XXXXXX")
 dir="$destination/A captain's review"
 mkdir -p "$dir/Stapledons Voyage.app"
 export HOME="$dir/Offline profile"
-for action in 'Fly trial' 'Fly control' 'Show reports'; do
+for action in 'Fly trial' 'Fly control' 'Show reports' 'Try the Spire'; do
     launcher="$dir/$action.command"
     install -m 755 tools/voyage_launch.command "$launcher"
     sh -n "$launcher"
@@ -23,6 +23,8 @@ for action in 'Fly trial' 'Fly control' 'Show reports'; do
         reports="$HOME/Library/Application Support/Godot/app_userdata/Stapledon's Voyage/voyage_traces"
         test -d "$reports"
         printf '<%s>\n' "$reports" > "$dir/expected"
+    elif test "$action" = 'Try the Spire'; then
+        printf '<%s>\n' -n "$dir/Stapledons Voyage.app" --args --resolution 1280x720 -- --dispatch-review > "$dir/expected"
     else
         printf '<%s>\n' -n "$dir/Stapledons Voyage.app" --args -- --ship-demo --voyage-trace > "$dir/expected"
         if test "$action" = 'Fly control'; then printf '<--voyage-control>\n' >> "$dir/expected"; fi
@@ -31,6 +33,7 @@ for action in 'Fly trial' 'Fly control' 'Show reports'; do
 done
 guide=design_docs/reports/voyage-r0-review.html
 recorder=design_docs/reports/voyage-r0-results.html
+grep -Fq 'Try the Spire.command' "$guide"
 grep -Fq 'href="voyage-r0-results.html"' "$guide"
 grep -Fq 'href="voyage-r0-review.html"' "$recorder"
 # Every trace shown in the recorder must have six complete seconds and
@@ -47,4 +50,4 @@ sed -n '/^const flights=\[$/,/^\];$/ { s/^const flights=//; s/;$/ /; p; }' "$rec
         counts("control"; "1") == [1040,36] and counts("trial"; "1") == [1386,0] and
         counts("control"; "4") == [78,75] and counts("trial"; "4") == [2462,1]
     ' > /dev/null
-echo "voyage-launch: 3 launchers and 2 offline pages passed, 0 failures"
+echo "voyage-launch: 4 launchers and 2 offline pages passed, 0 failures"

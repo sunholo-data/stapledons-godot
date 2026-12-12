@@ -11,7 +11,7 @@ codesign --verify --deep --strict "$folder/$app"
 mkdir -p .godot/tmp
 work=$(mktemp -d "$PWD/.godot/tmp/voyage-pack.XXXXXX")
 echo "Checking private package in $work"
-for action in 'Fly trial' 'Fly control' 'Show reports'; do
+for action in 'Fly trial' 'Fly control' 'Show reports' 'Try the Spire'; do
     install -m 755 tools/voyage_launch.command "$folder/$action.command"
 done
 sed 's/href="voyage-r0-results.html"/href="Flight%20results.html"/g' design_docs/reports/voyage-r0-review.html > "$folder/$page"
@@ -19,7 +19,7 @@ sed 's/href="voyage-r0-review.html"/href="Flight%20review.html"/g' design_docs/r
 # Include only the reviewed files, even if Finder or a previous run left
 # extra files in the local staging directory.
 mkdir "$work/voyage-r0"
-for f in "$app" "$page" "$recorder" 'Fly trial.command' 'Fly control.command' 'Show reports.command'; do
+for f in "$app" "$page" "$recorder" 'Fly trial.command' 'Fly control.command' 'Show reports.command' 'Try the Spire.command'; do
     ditto --norsrc "$folder/$f" "$work/voyage-r0/$f"
 done
 ditto -c -k --norsrc --keepParent "$work/voyage-r0" "$work/voyage-r0.zip"
@@ -30,10 +30,10 @@ cmp "$restored/$page" "$folder/$page"
 cmp "$restored/$recorder" "$folder/$recorder"
 grep -Fq 'href="Flight%20results.html"' "$restored/$page"
 grep -Fq 'href="Flight%20review.html"' "$restored/$recorder"
-for action in 'Fly trial' 'Fly control' 'Show reports'; do
+for action in 'Fly trial' 'Fly control' 'Show reports' 'Try the Spire'; do
     test -x "$restored/$action.command"
     cmp "$restored/$action.command" tools/voyage_launch.command
 done
 mv "$work/voyage-r0.zip" "$folder.zip"
 (cd build && shasum -a 256 voyage-r0.zip > voyage-r0.zip.sha256 && shasum -a 256 -c voyage-r0.zip.sha256)
-echo "voyage-pack: private app, guide, flight recorder, three launchers and signature verified"
+echo "voyage-pack: private app, guide, flight recorder, four launchers and signature verified"

@@ -43,6 +43,7 @@ jq -es --arg build "$expected" '
 ' "$user"/voyage_traces/*.json > /dev/null
 run_app painted 1200 'painted-levels-export-smoke: OK' 180 --painted-levels-smoke
 run_app sound 1200 'sound-smoke: OK' 120 --sound-smoke
+run_app dispatch 600 'dispatch-review: 4 paths passed' 120 --dispatch-review --dispatch-check
 run_app voyage 100000 'ship-demo-export-smoke: OK' 1200 --ship-demo-smoke
 grep -F 'ship-demo-smoke-stage arrival: true' "$out/voyage.log"
-echo "voyage-review: release startup, control, traces, assets, sound and arrival verified for $expected"
+echo "voyage-review: release startup, control, traces, assets, sound, Spire decisions and arrival verified for $expected"

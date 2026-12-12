@@ -1,5 +1,5 @@
 #!/bin/sh
-# The three local review shortcuts share a signed app and ordinary user data.
+# The local review shortcuts share a signed app and ordinary user data.
 set -eu
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 unset AI_LIVE
@@ -9,10 +9,11 @@ test -d "$app" || { echo "Keep the review shortcuts beside Stapledons Voyage.app
 case ${0##*/} in
     'Fly trial.command')   open -n "$app" --args -- --ship-demo --voyage-trace ;;
     'Fly control.command') open -n "$app" --args -- --ship-demo --voyage-trace --voyage-control ;;
+    'Try the Spire.command') open -n "$app" --args --resolution 1280x720 -- --dispatch-review ;;
     'Show reports.command')
         reports="$HOME/Library/Application Support/Godot/app_userdata/Stapledon's Voyage/voyage_traces"
         mkdir -p "$reports"
         open "$reports"
         ;;
-    *) echo "Use Fly trial, Fly control or Show reports in the review folder."; exit 2 ;;
+    *) echo "Use Fly trial, Fly control, Try the Spire or Show reports in the review folder."; exit 2 ;;
 esac
