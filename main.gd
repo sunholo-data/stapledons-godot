@@ -557,9 +557,11 @@ func _out_dir(dir: String) -> String:
 	return out
 
 
-func _user_args() -> Dictionary:
+static func _user_args() -> Dictionary:
 	var out := {}
 	for a in OS.get_cmdline_user_args():
+		if a == "--voyage-trace" or a == "--voyage-control":
+			continue
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		out[kv[0]] = kv[1] if kv.size() > 1 else ""
 	return out

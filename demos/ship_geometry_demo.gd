@@ -161,10 +161,14 @@ var settings_dir := "user://" # where the title screen keeps settings.cfg (tests
 var menu_button := Button.new()
 var ai_keys_button := Button.new() ## AI.9: the live AI keys panel, beside Main menu (Mark 2026-10-30: "in game I can't find it")
 var ai_keys_panel: PanelContainer = null ## the panel when no AiSession runs yet (the voyage's session has its own)
+var _local_trace := OS.get_cmdline_user_args().has("--voyage-trace")
 func _ready() -> void:
+	if _local_trace: frame_check.upload_enabled = false # B also stays local during private reviews.
 	add_child(frame_check)
 	frame_check.status_changed.connect(note)
 	setup(setup_options)
+	if ready_ok and _local_trace:
+		add_child(preload("res://demos/voyage_trace.gd").new())
 	if OS.get_cmdline_user_args().has("--ship-demo-smoke"):_export_smoke.call_deferred()
 	if OS.get_cmdline_user_args().has("--civic-playtest-smoke"):_civic_playtest_smoke.call_deferred()
 	if OS.get_cmdline_user_args().has("--ship-identification-smoke"):_identification_smoke.call_deferred()
@@ -348,7 +352,8 @@ func _hud() -> void:
 	var row:=HBoxContainer.new();dev.add_child(row) # the developer presets Z1-Z3 (D-93)
 	for pair in [["Close [1]",1],["Deck [2]",2],["Whole level [3]",3]]:
 		var button:=Button.new();button.text=pair[0];button.pressed.connect(func()->void:director.set_level(pair[1]));row.add_child(button)
-	var benchmark_button:=Button.new();benchmark_button.text="Scripted benchmark at 1920×1080 (uploads public summary)";benchmark_button.pressed.connect(func() -> void: await benchmark.run(self));dev.add_child(benchmark_button)
+	if not _local_trace:
+		var benchmark_button:=Button.new();benchmark_button.text="Scripted benchmark at 1920×1080 (uploads public summary)";benchmark_button.pressed.connect(func() -> void: await benchmark.run(self));dev.add_child(benchmark_button)
 	audit_local.text="Show local audit in Finder"
 	audit_local.pressed.connect(func()->void:OS.shell_show_in_file_manager(ProjectSettings.globalize_path(Benchmark.OUTPUT)))
 	dev.add_child(audit_local)
@@ -1200,11 +1205,11 @@ func _place_navigation(rect: Rect2) -> void:
 	# The map's own panel needs about 700 units of height: scale its content to the host.
 	navigation_window.content_scale_factor=clampf(rect.size.y/600.,.56,1.)
 	navigation_window.show();navigation_window.grab_focus()
-func _create_navigation(scenario:String, initialise_plan := true) -> void:
+func _create_navigation(scenario:String, initialise_plan := true, playback:SimBridge=null) -> void:
 	if benchmark.running:return
 	if journey_map==null:
 		show_loading_banner("Initialising star chart & 100 pc Gaia ephemeris…")
-		journey_sim=SimBridge.new();journey_sim.want_minor=SimBridge.SESSION_MINOR # R3-COMMS-V2: 2.18 (the received-frame log, the history wall); R3-EARTH-LINK: 2.16 (Earth's link, the comms station); D-113: 2.15 (the Archive's Memory Health for the spire's sound); R2-STAR-SURFACES: 2.13; R2-HOME-TIERS: 2.12; R2-CREW C4: the crew aboard (2.9); R2-INTERLUDE: the chunked crossing (2.10); R2-CREW-CONSOLE-V2: the console (2.11)
+		journey_sim=playback if playback!=null else SimBridge.new();journey_sim.want_minor=SimBridge.SESSION_MINOR # R3-COMMS-V2: 2.18 (the received-frame log, the history wall); R3-EARTH-LINK: 2.16 (Earth's link, the comms station); D-113: 2.15 (the Archive's Memory Health for the spire's sound); R2-STAR-SURFACES: 2.13; R2-HOME-TIERS: 2.12; R2-CREW C4: the crew aboard (2.9); R2-INTERLUDE: the chunked crossing (2.10); R2-CREW-CONSOLE-V2: the console (2.11)
 		# D-66 H1: setup_options["record"] tees this session's NDJSON (M4.5's playthrough audit
 		# replays it). A recording session never adopts the loading jump's prefetched sim
 		# (SimBridge._adopt_warm), so the tee opens with the real start().
