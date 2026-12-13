@@ -278,10 +278,10 @@
         "loop-test stepEqualsInteractive",
         "round-trip time recorded"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-14",
+      "notes": "loop_play --entry step (sim/tools/loop_play.ail): stateless; replays <run>.keys through the same pure session as line mode, applies one typed line, writes the run files as play does (so make play-replay checks an agent run too) and prints one JSON line {screen, keys:[{key,kind,label}], ended, refused}. Offered keys = the eight screen keys + View.actions; an unoffered line is refused and nothing is written unless any:true (scripts). stepEqualsInteractive lives in make loop-step-test (mk/loop-agent.mk; loop-test is the kernel agent's mk/loop.mk): the golden key script through step call by call = tui_golden.md and tui_golden.ndjson. Round trip about 2.2-2.4 s per step on the Studio (mean 2283 ms, min 2177, max 2789 over 24 calls), almost all compiling the sim package; replay length hardly matters. Bare-digit star looks are not offered to agents: in line mode a lone digit leaves the digit buffer set, so 1 then 1c plans 11c (tui.ail, reported)."
     },
     {
       "id": "A1b",
@@ -297,10 +297,10 @@
         "make loop-firewall",
         "ailang check --package ai"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-14",
+      "notes": "ai/tools/loop_agent.ail (ai package; IO, FS, Process, Clock; the package effect ceiling gained Process and Clock) + loop_agent_test.ail (21 pure checks). Prompt = brief + screen text + keys with labels, as ai/prompt's Prompt {system,user} (a captain purpose inside ai/prompt.ail is for A3 when live models go through the service). Validation: off-list or non-JSON reply refused, asked again once with the refusal shown, then fallback to the first key offered (a look) and logged. Briefs: data/loop/briefs/*.json (six personas + first-timer with no brief). Stub: tests/fixtures/loop/agent_stub.json, seeded by sha256(brief id + prompt), shaped by the brief (look screen, burn order, reach, survey depth, legs before home, cared-for fields, wishes, voice templates); the first-timer fumbles about one first attempt in five to exercise retry. Decision log per run: screen_sha, prompt_sha, keys, on_screen (tests/fixtures/loop/agent_fields.json), every attempt, choice, label, fallback, think, used, wish, plus an end line. Provider replay answers from a recorded log (no fixture read) and refuses an unrecorded screen; any other provider is refused before the first step (A3 seam: PROVIDER, MODEL). make loop-agent-test (AC12) green: archive-loyalist seed 7 to an ending in 20 decisions, offline replay byte-identical (run file, transcript, keys, decision log), play-replay agrees. make loop-firewall extended: the harness must be a checked client, imports nothing from sim/, control 4 caught. Batch: make loop-agents SEEDS=7 BRIEFS=all -> design_docs/playtests/loop-lab/playtest-e2f3a781.md, 7 runs all ended in about 60 s with JOBS=7."
     },
     {
       "id": "A1c",
