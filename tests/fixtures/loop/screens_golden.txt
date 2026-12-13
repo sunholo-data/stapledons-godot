@@ -43,9 +43,9 @@ chance of life now                      destinations                           l
 reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 y old                     
    the light says now: life 82%  minds 0%  · seen: o2_ch4                                           
                    ship years    Earth years    mass spent      light age at arrival                
-   [2c]  conserve ▰▰▰▰▱   13.1  ▰▰▰▰▱   19.0  ▰▱▱▱▱  2,990 kg    30.9 y                             
-   [2s]  cruise   ▰▰▱▱▱   5.95  ▰▰▰▱▱   14.3  ▰▰▱▱▱  7,770 kg    26.2 y                             
-   [2p]  push     ▰▱▱▱▱   1.78  ▰▰▰▱▱   12.1  ▰▰▰▰▰    19.7 t    24.0 y  can't afford               
+   [2c]  conserve ▰▰▰▰▱   13.1  ▰▰▱▱▱   19.0  ▰▰▰▰▰  2,990 kg    30.9 y                             
+   [2s]  cruise   ▰▰▰▰▱   5.95  ▰▰▱▱▱   14.3  ▰▰▰▰▰  7,770 kg    26.2 y                             
+   [2p]  push     ▰▰▰▱▱   1.78  ▰▰▱▱▱   12.1  ▰▰▰▰▰    19.7 t    24.0 y  can't afford               
    at arrival (cruise): alive 55%  tech 10%                                                         
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
 ▣ picture: the sky as the ship sees it                                                              
@@ -58,19 +58,19 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
 reason card [12] ○ Wolf 1061 c · habitable zone · none · 14.0 ly · light 14.0 y old                 
    the light says now: life 34%  minds 0%                                                           
                    ship years    Earth years    mass spent      light age at arrival                
-   [12c] conserve ▰▰▰▰▰   15.4  ▰▰▰▰▰   22.4  ▰▱▱▱▱  3,200 kg    36.4 y                             
-   [12s] cruise   ▰▰▱▱▱   7.00  ▰▰▰▰▱   16.8  ▰▰▱▱▱  8,400 kg    30.8 y                             
-   [12p] push     ▰▱▱▱▱   2.10  ▰▰▰▱▱   14.3  ▰▰▰▰▰    21.6 t    28.3 y  can't afford               
+   [12c] conserve ▰▰▰▰▱   15.4  ▰▰▰▱▱   22.4  ▰▰▰▰▰  3,200 kg    36.4 y                             
+   [12s] cruise   ▰▰▰▰▱   7.00  ▰▰▱▱▱   16.8  ▰▰▰▰▰  8,400 kg    30.8 y                             
+   [12p] push     ▰▰▰▱▱   2.10  ▰▰▱▱▱   14.3  ▰▰▰▰▰    21.6 t    28.3 y  can't afford               
    at arrival (cruise): alive 55%  tech 10%                                                         
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                ship years    Earth years    mass spent      light on arrival           
- [1]  ○ Alpha Centauri      ▰▱▱▱▱   2.19  ▰▱▱▱▱   5.24  ▰▱▱▱▱  5,511 kg    9.61 y                   
- [2]  ● Tau Ceti e          ▰▰▱▱▱   5.95  ▰▰▰▱▱   14.3  ▰▰▱▱▱  7,770 kg    26.2 y                   
- [3]  ◆ Gliese 1061         ▰▰▱▱▱   6.00  ▰▰▰▱▱   14.4  ▰▰▱▱▱  7,800 kg    26.4 y                   
- [10] ○ Ross 128 b          ▰▰▱▱▱   5.50  ▰▰▰▱▱   13.2  ▰▰▱▱▱  7,500 kg    24.2 y                   
- [11] ● Teegarden b         ▰▰▱▱▱   6.25  ▰▰▰▱▱   15.0  ▰▰▱▱▱  7,950 kg    27.5 y                   
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [1]  ○ Alpha Centauri              ▰▰▰▱▱   2.19  ▰▰▱▱▱   5.24  ▰▰▰▰▰  5,511 kg    9.61 y           
+ [2]  ● Tau Ceti e                  ▰▰▰▰▱   5.95  ▰▰▱▱▱   14.3  ▰▰▰▰▰  7,770 kg    26.2 y           
+ [3]  ◆ Gliese 1061                 ▰▰▰▰▱   6.00  ▰▰▱▱▱   14.4  ▰▰▰▰▰  7,800 kg    26.4 y           
+ [10] ○ Ross 128 b                  ▰▰▰▰▱   5.50  ▰▰▱▱▱   13.2  ▰▰▰▰▰  7,500 kg    24.2 y           
+ [11] ● Teegarden b                 ▰▰▰▰▱   6.25  ▰▰▱▱▱   15.0  ▰▰▰▰▰  7,950 kg    27.5 y           
                                                                                                     
    [w] wait a year              1.00 ship y  1.00 Earth y  0 kg  new light arrives                  
    [e] end the voyage                                                                               
@@ -216,6 +216,7 @@ colours
    █ ship time: the crew's years   █ Earth time: home's years   █ light: how old what you see is    
    █ mass: the drive spends it   ┃ need met   ┃ need unmet   ◆ technosignature  ● biosignature      
    ○ HZ world: a world in its star's habitable zone, nothing seen yet   world 2: the star's second …
+   ▰ cost pips, one per band: ship y ¼ 1 4 16  Earth y 5 20 80 320  mass 5 25 125 625 kg            
                                                                                                     
    Every number is the simulation's (D-21); you see only what the ship can know (D-68).             
 ▣ picture: the ship's manual                                                                        

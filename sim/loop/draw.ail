@@ -196,6 +196,14 @@ export pure func pips(tone: Tone, f: float, n: int) -> [Span] = {
   [sp(tone, repeat("▰", k)), sp(Dim, repeat("▱", n - k))]
 }
 
+-- A cost meter on fixed bands: one pip per band the value reaches (`bands` ascending, e.g. a
+-- quadrupling scale), so small costs still differ and a pip means the same on every card.
+export pure func bandPips(tone: Tone, x: float, bands: [float]) -> [Span] = {
+  let n = listLength(bands)
+  let k = listLength(filter(\b. x >= b, bands))
+  [sp(tone, repeat("▰", k)), sp(Dim, repeat("▱", n - k))]
+}
+
 -- ------------------------------------------------------------------ keys, boxes, columns
 
 export pure func keycap(k: string) -> Span = sp(Key, "[${k}]")

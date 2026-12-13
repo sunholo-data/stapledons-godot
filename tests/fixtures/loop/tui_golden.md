@@ -107,9 +107,9 @@ chance of life now                      destinations                           l
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg    8.64 y                             
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -128,25 +128,25 @@ chosen Alpha Centauri A · world 2 by conserve  2.07 ship y  4.79 Earth y  3 kg
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg    8.64 y                             
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                ship years    Earth years    mass spent      light on arrival           
- [2]  ● Lalande 21185 · HZ  ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
- [3]  ● 61 Cygni A · HZ wor ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
- [4]  ● Delta Pavonis · HZ  ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
- [5]  ● Zeta Tucanae · HZ w ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
- [6]  ● Gl581 Outer · HZ wo ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
- [7]  ○ Proxima Centauri ·  ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
- [8]  ○ Alpha Centauri A ·  ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
- [9]  ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [10] ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [11] ○ Epsilon Eridani · H ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
- [12] ○ Epsilon Eridani · w ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y           
+ [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+ [9]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [10] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [11] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [12] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
                                                                                                     
    [y] Commit: Conserve Mass to 2.07 ship y  4.79 Earth y  3 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -168,25 +168,25 @@ chosen Alpha Centauri A · world 2 by push  0.03 ship y  4.32 Earth y  43 kg
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg    8.64 y                             
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                ship years    Earth years    mass spent      light on arrival           
- [2]  ● Lalande 21185 · HZ  ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
- [3]  ● 61 Cygni A · HZ wor ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
- [4]  ● Delta Pavonis · HZ  ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
- [5]  ● Zeta Tucanae · HZ w ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
- [6]  ● Gl581 Outer · HZ wo ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
- [7]  ○ Proxima Centauri ·  ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
- [8]  ○ Alpha Centauri A ·  ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
- [9]  ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [10] ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [11] ○ Epsilon Eridani · H ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
- [12] ○ Epsilon Eridani · w ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y           
+ [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+ [9]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [10] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [11] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [12] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
                                                                                                     
    [y] Commit: Relativistic Pus 0.03 ship y  4.32 Earth y  43 kg  final: nothing undoes a commit    
    [x] Cancel the plan                                                                              
@@ -208,25 +208,25 @@ chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg    8.64 y                             
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                ship years    Earth years    mass spent      light on arrival           
- [2]  ● Lalande 21185 · HZ  ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
- [3]  ● 61 Cygni A · HZ wor ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
- [4]  ● Delta Pavonis · HZ  ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
- [5]  ● Zeta Tucanae · HZ w ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
- [6]  ● Gl581 Outer · HZ wo ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
- [7]  ○ Proxima Centauri ·  ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
- [8]  ○ Alpha Centauri A ·  ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
- [9]  ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [10] ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [11] ○ Epsilon Eridani · H ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
- [12] ○ Epsilon Eridani · w ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y           
+ [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+ [9]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [10] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [11] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [12] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -248,25 +248,25 @@ chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg    8.64 y                             
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                ship years    Earth years    mass spent      light on arrival           
- [2]  ● Lalande 21185 · HZ  ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
- [3]  ● 61 Cygni A · HZ wor ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
- [4]  ● Delta Pavonis · HZ  ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
- [5]  ● Zeta Tucanae · HZ w ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
- [6]  ● Gl581 Outer · HZ wo ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
- [7]  ○ Proxima Centauri ·  ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
- [8]  ○ Alpha Centauri A ·  ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
- [9]  ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [10] ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [11] ○ Epsilon Eridani · H ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
- [12] ○ Epsilon Eridani · w ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y           
+ [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+ [9]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [10] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [11] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [12] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -425,9 +425,9 @@ chance of life now                      destinations                           l
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 ly · light 10.4 y old     
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▱▱▱▱   4.97  ▰▱▱▱▱   11.5  ▱▱▱▱▱      4 kg    21.9 y                             
-   [1s]  cruise   ▱▱▱▱▱   1.48  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    20.9 y                             
-   [1p]  push     ▱▱▱▱▱   0.07  ▰▱▱▱▱   10.4  ▱▱▱▱▱     88 kg    20.8 y                             
+   [1c]  conserve ▰▰▰▰▱   4.97  ▰▰▱▱▱   11.5  ▰▱▱▱▱      4 kg    21.9 y                             
+   [1s]  cruise   ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y                             
+   [1p]  push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.4  ▰▰▰▱▱     88 kg    20.8 y                             
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -461,9 +461,9 @@ chance of life now                      destinations                           l
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 ly · light 10.4 y old     
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▱▱▱▱   4.97  ▰▱▱▱▱   11.5  ▱▱▱▱▱      4 kg    21.9 y                             
-   [1s]  cruise   ▱▱▱▱▱   1.48  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    20.9 y                             
-   [1p]  push     ▱▱▱▱▱   0.07  ▰▱▱▱▱   10.4  ▱▱▱▱▱     88 kg    20.8 y                             
+   [1c]  conserve ▰▰▰▰▱   4.97  ▰▰▱▱▱   11.5  ▰▱▱▱▱      4 kg    21.9 y                             
+   [1s]  cruise   ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y                             
+   [1p]  push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.4  ▰▰▰▱▱     88 kg    20.8 y                             
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -496,9 +496,9 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old                                   
                    ship years    Earth years    mass spent      light age at arrival                
-   [hc]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg       —                               
-   [hs]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg       —                               
-   [hp]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg       —                               
+   [hc]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg       —                               
+   [hs]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg       —                               
+   [hp]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg       —                               
    offer at arrival: no prediction (home)                                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -515,25 +515,25 @@ chosen Sol by cruise  0.62 ship y  4.36 Earth y  7 kg
                                                                                                     
 reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old                                   
                    ship years    Earth years    mass spent      light age at arrival                
-   [hc]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg       —                               
-   [hs]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg       —                               
-   [hp]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg       —                               
+   [hc]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg       —                               
+   [hs]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg       —                               
+   [hp]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg       —                               
    offer at arrival: no prediction (home)                                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                ship years    Earth years    mass spent      light on arrival           
- [1]  ● Lalande 21185 · HZ  ▱▱▱▱▱   1.48  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    20.9 y                   
- [2]  ● 61 Cygni A · HZ wor ▱▱▱▱▱   2.05  ▰▱▱▱▱   14.5  ▱▱▱▱▱     10 kg    28.9 y                   
- [3]  ● Delta Pavonis · HZ  ▱▱▱▱▱   2.35  ▰▱▱▱▱   16.7  ▱▱▱▱▱     11 kg    33.2 y                   
- [4]  ● Delta Pavonis · wor ▱▱▱▱▱   2.35  ▰▱▱▱▱   16.7  ▱▱▱▱▱     11 kg    33.2 y                   
- [5]  ● Zeta Tucanae · HZ w ▰▱▱▱▱   3.70  ▰▰▱▱▱   26.3  ▱▱▱▱▱     14 kg    52.2 y                   
- [6]  ● Gl581 Outer · HZ wo ▰▱▱▱▱   7.70  ▰▰▰▰▰   54.6  ▱▱▱▱▱     24 kg   108.6 y                   
- [7]  ○ Barnard's Star · wo ▱▱▱▱▱   0.92  ▰▱▱▱▱   6.52  ▱▱▱▱▱      8 kg    13.0 y                   
- [8]  ○ Barnard's Star · wo ▱▱▱▱▱   0.92  ▰▱▱▱▱   6.52  ▱▱▱▱▱      8 kg    13.0 y                   
- [9]  ○ Epsilon Indi · worl ▱▱▱▱▱   1.38  ▰▱▱▱▱   9.81  ▱▱▱▱▱      9 kg    19.5 y                   
- [10] ○ Ross 128 · world 1  ▱▱▱▱▱   1.47  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    25.9 y                   
- [11] ○ Ross 128 · world 2  ▱▱▱▱▱   1.47  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    25.9 y                   
- [12] ○ Lacaille 9352 · wor ▱▱▱▱▱   1.48  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    20.9 y                   
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [1]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y           
+ [2]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   2.05  ▰▰▱▱▱   14.5  ▰▰▱▱▱     10 kg    28.9 y           
+ [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.35  ▰▰▱▱▱   16.7  ▰▰▱▱▱     11 kg    33.2 y           
+ [4]  ● Delta Pavonis · world 2     ▰▰▰▱▱   2.35  ▰▰▱▱▱   16.7  ▰▰▱▱▱     11 kg    33.2 y           
+ [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.70  ▰▰▰▱▱   26.3  ▰▰▱▱▱     14 kg    52.2 y           
+ [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.70  ▰▰▰▱▱   54.6  ▰▰▱▱▱     24 kg   108.6 y           
+ [7]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.92  ▰▰▱▱▱   6.52  ▰▰▱▱▱      8 kg    13.0 y           
+ [8]  ○ Barnard's Star · world 2    ▰▰▱▱▱   0.92  ▰▰▱▱▱   6.52  ▰▰▱▱▱      8 kg    13.0 y           
+ [9]  ○ Epsilon Indi · world 1      ▰▰▰▱▱   1.38  ▰▰▱▱▱   9.81  ▰▰▱▱▱      9 kg    19.5 y           
+ [10] ○ Ross 128 · world 1          ▰▰▰▱▱   1.47  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    25.9 y           
+ [11] ○ Ross 128 · world 2          ▰▰▰▱▱   1.47  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    25.9 y           
+ [12] ○ Lacaille 9352 · world 1     ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y           
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -627,6 +627,7 @@ colours
    █ ship time: the crew's years   █ Earth time: home's years   █ light: how old what you see is    
    █ mass: the drive spends it   ┃ need met   ┃ need unmet   ◆ technosignature  ● biosignature      
    ○ HZ world: a world in its star's habitable zone, nothing seen yet   world 2: the star's second …
+   ▰ cost pips, one per band: ship y ¼ 1 4 16  Earth y 5 20 80 320  mass 5 25 125 625 kg            
                                                                                                     
    Every number is the simulation's (D-21); you see only what the ship can know (D-68).             
 ▣ picture: the ship's manual                                                                        
@@ -717,9 +718,9 @@ chance of life now                      destinations                           l
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▱▱▱▱   3.98  ▰▱▱▱▱   9.21  ▱▱▱▱▱      4 kg    17.5 y                             
-   [1s]  cruise   ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                             
-   [1p]  push     ▱▱▱▱▱   0.06  ▰▱▱▱▱   8.30  ▱▱▱▱▱     72 kg    16.6 y                             
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -753,9 +754,9 @@ chance of life now                      destinations                           l
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▱▱▱▱   3.98  ▰▱▱▱▱   9.21  ▱▱▱▱▱      4 kg    17.5 y                             
-   [1s]  cruise   ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                             
-   [1p]  push     ▱▱▱▱▱   0.06  ▰▱▱▱▱   8.30  ▱▱▱▱▱     72 kg    16.6 y                             
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -790,9 +791,9 @@ chance of life now                      destinations                           l
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▱▱▱▱   3.98  ▰▱▱▱▱   9.21  ▱▱▱▱▱      4 kg    17.5 y                             
-   [1s]  cruise   ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                             
-   [1p]  push     ▱▱▱▱▱   0.06  ▰▱▱▱▱   8.30  ▱▱▱▱▱     72 kg    16.6 y                             
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -890,9 +891,9 @@ chance of life now                      destinations                           l
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▱▱▱▱   3.98  ▰▱▱▱▱   9.21  ▱▱▱▱▱      4 kg    17.5 y                             
-   [1s]  cruise   ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                             
-   [1p]  push     ▱▱▱▱▱   0.06  ▰▱▱▱▱   8.30  ▱▱▱▱▱     72 kg    16.6 y                             
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              

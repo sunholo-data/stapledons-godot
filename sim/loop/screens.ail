@@ -13,7 +13,7 @@ module stapledons/sim/loop/screens
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, Event, Action, Cost)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
-  lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, roundInt, frac, bar, clockBar, gauge, pips, keycap,
+  lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonHeader, mergeSpans)
 import std/list (map, filter, foldl, flatMap, range, length, take, drop, reverse, zipWith, find, any, enumerate)
 import std/string (join, startsWith, contains, repeat, toUpper, split, words)
@@ -280,22 +280,24 @@ pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]
   beside(plotLines, cw + 8, 2, list) ++ [[]] ++ card
 }
 
--- Gauges first, then numbers. Each pip row compares the options on this chart in one currency:
--- ship years against the longest crossing shown, Earth years likewise, mass against the free
--- mass. Scaling only; the numbers are the View's.
+-- Gauges first, then numbers. Each cost has its own fixed bands, one pip per band reached, so a
+-- pip means the same on every card and short hops still differ (0.03, 0.62 and 2.07 ship years
+-- show 1, 2 and 3 pips): ship years ¼ 1 4 16, Earth years 5 20 80 320, mass 5 25 125 625 kg
+-- (each pip about four or five times the one before). Scaling only; the numbers are the View's.
+pure func shipBands() -> [float] = [0.000001, 0.25, 1.0, 4.0, 16.0]
+pure func earthBands() -> [float] = [0.000001, 5.0, 20.0, 80.0, 320.0]
+pure func massBands() -> [float] = [0.000001, 5.0, 25.0, 125.0, 625.0]
 pure func allProfiles(v: View) -> [ProfileView] = flatMap(\c. c.profiles, allCandidates(v))
 
 pure func keyCell(k: Span, width: int) -> [Span] = [k, tx(repeat(" ", maxInt(0, width - cells(k.text))))]
 
 pure func profileRow(p: Profile, v: View, pr: ProfileView) -> [Span] = {
-  let maxShip = maxOf(map(\q. q.cost.shipYears, allProfiles(v)), 0.001)
-  let maxEarth = maxOf(map(\q. q.cost.earthYears, allProfiles(v)), 0.001)
   let dim = not pr.affordable
   let t = \tone. if dim then Dim else tone
   [tx("   ")] ++ keyCell(if pr.affordable then keycap(pr.key) else sp(Dim, "[${pr.key}]"), 6) ++ [sp(t(Strong), padText(profileShort(pr.kind), 9))] ++
-  pips(t(Ship), frac(pr.cost.shipYears, maxShip), 5) ++ [sp(t(Ship), padTextLeft(years(pr.cost.shipYears), 7)), tx("  ")] ++
-  pips(t(Earth), frac(pr.cost.earthYears, maxEarth), 5) ++ [sp(t(Earth), padTextLeft(years(pr.cost.earthYears), 7)), tx("  ")] ++
-  pips(t(Mass), frac(pr.cost.massKg, v.ship.freeMassKg), 5) ++ [sp(t(Mass), padTextLeft(kilograms(pr.cost.massKg), 10))] ++
+  bandPips(t(Ship), pr.cost.shipYears, shipBands()) ++ [sp(t(Ship), padTextLeft(years(pr.cost.shipYears), 7)), tx("  ")] ++
+  bandPips(t(Earth), pr.cost.earthYears, earthBands()) ++ [sp(t(Earth), padTextLeft(years(pr.cost.earthYears), 7)), tx("  ")] ++
+  bandPips(t(Mass), pr.cost.massKg, massBands()) ++ [sp(t(Mass), padTextLeft(kilograms(pr.cost.massKg), 10))] ++
   (if p.lightAge then match pr.cost.lightAgeOnArrivalYears { Some(a) => [sp(t(Light), padTextLeft(years(a), 8)), sp(Dim, " y")], None => [sp(Dim, "       —  ")] } else []) ++
   (if dim then [sp(Bad, "  can't afford")] else [])
 }
@@ -524,6 +526,7 @@ pure func helpScreen(w: int) -> [[Span]] =
    [tx("   "), sp(Ship, "█ ship time"), tx(": the crew's years   "), sp(Earth, "█ Earth time"), tx(": home's years   "), sp(Light, "█ light"), tx(": how old what you see is")],
    [tx("   "), sp(Mass, "█ mass"), tx(": the drive spends it   "), sp(Good, "┃ need met   "), sp(Bad, "┃ need unmet   "), sp(Warn, "◆ technosignature  "), sp(Good, "● biosignature")],
    [tx("   ○ HZ world: a world in its star's habitable zone, nothing seen yet   world 2: the star's second world drawn")],
+   [tx("   "), sp(Ship, "▰"), tx(" cost pips, one per band: "), sp(Ship, "ship y ¼ 1 4 16  "), sp(Earth, "Earth y 5 20 80 320  "), sp(Mass, "mass 5 25 125 625 kg")],
    [],
    [sp(Dim, "   Every number is the simulation's (D-21); you see only what the ship can know (D-68).")]]
 
@@ -565,15 +568,13 @@ export pure func frameAnsi(lines: [[Span]]) -> string = renderLines(true, lines)
 
 -- One destination on the Plans list with the standard cruise's costs (the card shows all three).
 pure func plansRow(p: Profile, v: View, c: CandidateView) -> [Span] = {
-  let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(padText(c.name, 19))]
+  let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(padText(c.name, 27))]
   match find(\pr. pr.kind == "standard_cruise", c.profiles) {
     None => head,
     Some(pr) => {
-      let maxShip = maxOf(map(\q. q.cost.shipYears, allProfiles(v)), 0.001)
-      let maxEarth = maxOf(map(\q. q.cost.earthYears, allProfiles(v)), 0.001)
-      head ++ [tx(" ")] ++ pips(Ship, frac(pr.cost.shipYears, maxShip), 5) ++ [sp(Ship, padTextLeft(years(pr.cost.shipYears), 7)), tx("  ")] ++
-        pips(Earth, frac(pr.cost.earthYears, maxEarth), 5) ++ [sp(Earth, padTextLeft(years(pr.cost.earthYears), 7)), tx("  ")] ++
-        pips(Mass, frac(pr.cost.massKg, v.ship.freeMassKg), 5) ++ [sp(Mass, padTextLeft(kilograms(pr.cost.massKg), 10))] ++
+      head ++ [tx(" ")] ++ bandPips(Ship, pr.cost.shipYears, shipBands()) ++ [sp(Ship, padTextLeft(years(pr.cost.shipYears), 7)), tx("  ")] ++
+        bandPips(Earth, pr.cost.earthYears, earthBands()) ++ [sp(Earth, padTextLeft(years(pr.cost.earthYears), 7)), tx("  ")] ++
+        bandPips(Mass, pr.cost.massKg, massBands()) ++ [sp(Mass, padTextLeft(kilograms(pr.cost.massKg), 10))] ++
         (if p.lightAge then match pr.cost.lightAgeOnArrivalYears { Some(a) => [sp(Light, padTextLeft(years(a), 8)), sp(Dim, " y")], None => [] } else []) ++
         (if pr.affordable then [] else [sp(Bad, "  can't afford")])
     }
@@ -581,4 +582,4 @@ pure func plansRow(p: Profile, v: View, c: CandidateView) -> [Span] = {
 }
 
 pure func plansHeader(p: Profile) -> [Span] =
-  [sp(Dim, padText("  by cruise:", 28)), sp(Ship, "ship years    "), sp(Earth, "Earth years    "), sp(Mass, "mass spent      ")] ++ (if p.lightAge then [sp(Light, "light on arrival")] else [])
+  [sp(Dim, padText("  by cruise:", 36)), sp(Ship, "ship years    "), sp(Earth, "Earth years    "), sp(Mass, "mass spent      ")] ++ (if p.lightAge then [sp(Light, "light on arrival")] else [])
