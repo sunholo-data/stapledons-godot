@@ -247,15 +247,18 @@ pure func dotOf(x: float, y: float, xmax: float, ymax: float, w: int, h: int) ->
 
 pure func cellIndex(d: (int, int), w: int) -> int = { let (px, py) = d; (py / 4) * w + px / 2 }
 
--- Place each key at its cell, or the nearest free cell on that row (right, then left), so two
--- stars at the same spot both keep a visible key.
-pure func placeKeys(points: [Point], xmax: float, ymax: float, w: int, h: int) -> M.Map[int, Point] =
+-- Place each key at its cell, or the nearest free run of cells on that row (right, then left),
+-- so two stars at the same spot both keep a visible key. A key may be several characters
+-- ("12"): each takes a cell.
+pure func placeKeys(points: [Point], xmax: float, ymax: float, w: int, h: int) -> M.Map[int, (Tone, string)] =
   foldl(\m p. {
     let idx = cellIndex(dotOf(p.x, p.y, xmax, ymax, w, h), w)
     let row = idx / w
-    let free = \i. i >= row * w && i < row * w + w && not M.member(m, i)
-    let at = if free(idx) then idx else if free(idx + 1) then idx + 1 else if free(idx - 1) then idx - 1 else if free(idx + 2) then idx + 2 else idx
-    M.insert(m, at, p)
+    let cs = chars(p.key)
+    let n = maxInt(1, listLength(cs))
+    let freeRun = \s. s >= row * w && s + n <= row * w + w && foldl(\ok k. ok && not M.member(m, s + k), true, range(0 - 1, n + 1))
+    let at = match filter(\o. freeRun(idx + o), [0, 1, 0 - 1, 2, 0 - 2, 3, 0 - 3, 4]) { o :: _ => idx + o, [] => minInt(idx, row * w + w - n) }
+    foldl(\mm kc. { let (k, c) = kc; M.insert(mm, at + k, (p.tone, c)) }, m, zipWith(\k c. (k, c), range(0, n), cs))
   }, M.empty(), points)
 
 -- A w x h braille scatter: `background` as dim dots, keyed points as their key glyph in their
@@ -265,7 +268,7 @@ export pure func plot(points: [Point], background: [(float, float)], xmax: float
   let grid = A.accumulate(A.make(w * h, 0), writes, \a b. bitwiseOr(a, b))
   let keys = placeKeys(points, xmax, ymax, w, h)
   let cellAt = \i. match M.lookup(keys, i) {
-    Some(p) => (p.tone, clip(p.key, 1)),
+    Some(tc) => tc,
     None => { let b = A.get(grid, i); if b == 0 then (Plain, " ") else (Dim, brailleChar(b)) }
   }
   map(\r. mergeSpans(map(\c. cellAt(r * w + c), range(0, w))), range(0, h))
@@ -297,8 +300,8 @@ export pure func ribbonHeader() -> [Span] =
   [sp(Ship, " ship y "), sp(Dim, "│"), sp(Earth, "  Earth y "), sp(Dim, "│"), sp(Ship, "  age "), sp(Dim, "│"), sp(Light, " light "), sp(Dim, "│ "), sp(Dim, "what happened")]
 
 export pure func ribbonLine(r: RibbonRow, width: int) -> [Span] = {
-  let head = [sp(Ship, padTextLeft(years(r.ship), 7)), tx(" "), sp(Dim, "│"), sp(Earth, padTextLeft(thousands(roundInt(r.earth)), 9)), tx(" "), sp(Dim, "│"),
-              sp(Ship, padTextLeft(fixed(r.captainAge, 1), 5)), tx(" "), sp(Dim, "│"), sp(Light, padTextLeft(thousands(roundInt(r.light)), 6)), tx(" "), sp(Dim, "│ ")]
+  let head = [sp(Ship, padTextLeft(years(r.ship), 7)), tx(" "), sp(Dim, "│"), sp(Earth, padTextLeft(years(r.earth), 9)), tx(" "), sp(Dim, "│"),
+              sp(Ship, padTextLeft(fixed(r.captainAge, 1), 5)), tx(" "), sp(Dim, "│"), sp(Light, padTextLeft(years(r.light), 6)), tx(" "), sp(Dim, "│ ")]
   let tail = if r.quiet then [sp(Dim, "· · · quiet")] else r.marks
   fit(head ++ tail, width)
 }

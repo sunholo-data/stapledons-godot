@@ -1,0 +1,203 @@
+module stapledons/sim/loop/tui
+
+-- R3-LOOP-LAB L0e: the TUI's pure state machine. A key (a terminal_ui normalized event) and the
+-- current View give the next UI state and, at most, one kernel action key to step. The shell
+-- (sim/tools/loop_play.ail) only reads keys, calls step and draws, so everything here is
+-- replayable and testable headless on the strict VM.
+--
+-- It sees View only (no truth, no state, no step): an action key is offered to the shell only
+-- when it is in View.actions, i.e. legal(s). Notes are UI data; they go into the run record
+-- beside the next input and never reach step.
+import ./types (View, Event, Action, CandidateView, ProfileView)
+import ./screens (ScreenId, Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
+  screenName, allScreens, candidateBy, isSel, ribbonRowCount, frameText)
+import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
+  MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
+import pkg/sunholo/terminal_ui/text_field (Field, create, update)
+import std/list (map, filter, find, any, length, foldl, drop, take, range)
+import std/string (chars, join, stringToInt, trim, startsWith, length as strLength)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+
+export type Ui = {
+  screen: ScreenId,
+  selected: int,
+  digits: string,
+  ribbon: [Event],
+  shown: int,
+  notes: [NoteRec],
+  message: string,
+  field: Option[Field],
+  quit: bool,
+  inputs: int
+}
+
+-- One key's result: the next UI, the kernel key to step (legal now), and a note just kept.
+export type Outcome = { ui: Ui, act: Option[string], note: Option[string] }
+
+export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0 }
+
+export pure func uiView(u: Ui) -> UiView = {
+  screen: u.screen, selected: u.selected, ribbon: u.ribbon, shown: u.shown, notes: u.notes, message: u.message,
+  writing: match u.field { Some(f) => Some(f.text), None => None }
+}
+
+export pure func frame(p: Profile, u: Ui, v: View, width: int, height: int) -> string = frameText(render(p, uiView(u), v, width, height))
+
+pure func stay(u: Ui) -> Outcome = { ui: u, act: None, note: None }
+pure func say(u: Ui, m: string) -> Outcome = { ui: { u | message: m }, act: None, note: None }
+
+pure func legalKey(v: View, k: string) -> bool = any(\a. a.key == k, v.actions)
+
+pure func actionOf(v: View, k: string) -> Option[Action] = find(\a. a.key == k, v.actions)
+
+pure func screenFor(k: string) -> Option[ScreenId] = match k {
+  "b" => Some(Bridge), "m" => Some(Chart), "o" => Some(Plans), "r" => Some(Ribbon), "i" => Some(Hindsight), "l" => Some(Log), "j" => Some(Notes), "?" => Some(Help),
+  _ => None
+}
+
+pure func nextScreen(s: ScreenId) -> ScreenId = match s {
+  Bridge => Chart, Chart => Plans, Plans => Ribbon, Ribbon => Hindsight, Hindsight => Log, Log => Notes, Notes => Help, Help => Bridge, Chronicle => Chart
+}
+
+pure func profileKindOf(k: string) -> string = match k { "c" => "conserve_mass", "s" => "standard_cruise", "p" => "relativistic_push", _ => "" }
+
+pure func isDigit(k: string) -> bool = k == "0" || k == "1" || k == "2" || k == "3" || k == "4" || k == "5" || k == "6" || k == "7" || k == "8" || k == "9"
+
+pure func indices(v: View) -> [int] = map(\c. c.index, v.candidates)
+
+-- Digits pick a star: "1" then "2" means 12 when the chart has a 12th, otherwise 2.
+pure func pickDigit(u: Ui, v: View, k: string) -> Outcome = {
+  let longer = "${u.digits}${k}"
+  let has = \n. any(\i. i == n, indices(v))
+  let toChart = if u.screen == Chart || u.screen == Plans then u.screen else Plans
+  match stringToInt(longer) {
+    Some(n) => if u.digits != "" && has(n) then stay({ u | selected: n, digits: longer, screen: toChart, message: "" })
+      else match stringToInt(k) {
+        Some(m) => if has(m) then stay({ u | selected: m, digits: k, screen: toChart, message: "" }) else say({ u | digits: "" }, "no star ${k} on the chart"),
+        None => stay(u)
+      },
+    None => stay(u)
+  }
+}
+
+-- c / s / p after a star is picked: that star's burn profile, if it is legal now.
+pure func pickProfile(u: Ui, v: View, k: string) -> Outcome = match candidateBy(v, u.selected) {
+  None => say(u, "pick a star first: its number, or h for home"),
+  Some(c) => match find(\pr. pr.kind == profileKindOf(k), c.profiles) {
+    None => say(u, "${c.name} has no such burn"),
+    Some(pr) => if legalKey(v, pr.key) then { ui: { u | digits: "", message: "", screen: Plans }, act: Some(pr.key), note: None }
+      else if not pr.affordable then say(u, "can't afford that burn: it spends more mass than is free")
+      else say(u, "that plan isn't open now")
+  }
+}
+
+pure func moveSelection(u: Ui, v: View, step: int) -> Outcome = {
+  let ids = indices(v) ++ (match v.home { Some(_) => [0 - 1], None => [] })
+  let n = length(ids)
+  if n == 0 then stay(u) else {
+    let at = foldl(\acc ix. { let (i, id) = ix; if id == u.selected then i else acc }, 0 - 1, zipIdx(ids))
+    let next = if at < 0 then 0 else (at + step + n) % n
+    let sel = match drop(next, ids) { x :: _ => x, [] => 0 }
+    stay({ u | selected: sel, digits: "", message: "", screen: if u.screen == Chart || u.screen == Plans then u.screen else Chart })
+  }
+}
+
+pure func zipIdx(xs: [int]) -> [(int, int)] = map(\i. (i, match drop(i, xs) { x :: _ => x, [] => 0 }), range(0, length(xs)))
+
+pure func onChar(u: Ui, v: View, k: string) -> Outcome =
+  if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "e" || v.phase == "decision" || v.phase == "survey")
+  then { ui: { u | digits: "", message: "" }, act: Some(k), note: None }
+  else match screenFor(k) {
+    Some(s) => stay({ u | screen: s, digits: "", message: "" }),
+    None => match k {
+      "q" => stay({ u | quit: true }),
+      "n" => match create("", 400) { Ok(f) => stay({ u | field: Some(f), message: "" }), Err(_) => stay(u) },
+      "h" => match v.home { Some(_) => stay({ u | selected: 0 - 1, digits: "", screen: if u.screen == Chart then Chart else Plans, message: "" }), None => say(u, "the ship is at Sol: there is no way home to plan") },
+      "c" => pickProfile(u, v, k),
+      "s" => pickProfile(u, v, k),
+      "p" => pickProfile(u, v, k),
+      "y" => say(u, "nothing to commit: choose a plan first"),
+      "x" => say(u, "no plan to cancel"),
+      "w" => say(u, "you can't wait now"),
+      "e" => say(u, "the voyage can only end at Sol"),
+      _ => if isDigit(k) then (if v.phase == "decision" || v.phase == "survey" then say(u, "choose one of the options shown") else pickDigit(u, v, k))
+           else say(u, "'${k}' does nothing here (? for help)")
+    }
+  }
+
+-- A note being typed takes every key until Enter keeps it or Esc drops it.
+pure func onWriting(u: Ui, v: View, f: Field, ev: KeyEvent) -> Outcome = {
+  let g = update(f, ev)
+  match g.submitted {
+    Some(text) => {
+      let n = { at: u.inputs, shipYears: v.clocks.shipYears, earthYears: v.clocks.earthYears, screen: screenName(u.screen), text: text }
+      { ui: { u | field: None, notes: u.notes ++ [n], message: "note kept (it goes into the run file, not the game)" }, act: None, note: Some(text) }
+    },
+    None => if g.cancelled then say({ u | field: None }, "note dropped") else stay({ u | field: Some(g) })
+  }
+}
+
+export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field {
+  Some(f) => onWriting(u, v, f, ev),
+  None => match ev {
+    Finished => stay({ u | quit: true }),
+    Cancelled => stay({ u | quit: true }),
+    NoInput => stay(u),
+    Sized(_, _) => stay(u),
+    Input(Character(k)) => onChar(u, v, k),
+    Input(Next) => moveSelection(u, v, 1),
+    Input(Previous) => moveSelection(u, v, 0 - 1),
+    Input(FocusNext) => stay({ u | screen: nextScreen(u.screen), digits: "", message: "" }),
+    Input(Cancel) => stay({ u | digits: "", selected: 0, message: "" }),
+    Input(Accept) => if u.selected != 0 && u.screen != Plans then stay({ u | screen: Plans, message: "" }) else stay(u),
+    _ => stay(u)
+  }
+}
+
+-- After step accepted a key: the events become the ribbon. A step that moves time shows the
+-- Ribbon screen (the shell plays it out); a plan or a cancel stays where the player is.
+export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui = {
+  let timeMoves = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "end"
+  let base = { u | inputs: u.inputs + 1, digits: "", message: "" }
+  if timeMoves then { base | ribbon: events, shown: 0, screen: Ribbon } else { base | screen: if v.phase == "planned" then Plans else u.screen }
+}
+
+-- The kind of a legal key (for afterStep), from View.actions.
+export pure func actionKind(v: View, key: string) -> string = match actionOf(v, key) { Some(a) => a.kind, None => "" }
+
+export pure func onRefused(u: Ui, reason: string) -> Ui = { u | message: "refused: ${reason}" }
+
+-- The ribbon has finished playing (or was skipped): where the player goes next.
+export pure func ribbonDone(u: Ui, v: View) -> Ui = {
+  let rows = ribbonRowCount(u.ribbon)
+  let next = match v.phase {
+    "decision" => Plans, "survey" => Hindsight, "ended" => Bridge, "planned" => Plans, "docked" => Chart, _ => Bridge
+  }
+  { u | shown: rows, screen: next }
+}
+
+export pure func ribbonRows(u: Ui) -> int = ribbonRowCount(u.ribbon)
+
+-- ------------------------------------------------------------------ line mode
+
+-- A typed line as keys. While a note is being written the whole line is the note (blank drops
+-- it). Otherwise each character is a key, except the words below; a blank line is Enter. An
+-- `n` in the middle of a line starts a note made of the rest of the line.
+export pure func lineEvents(line: string, writing: bool) -> [KeyEvent] =
+  if writing then (if trim(line) == "" then [Input(Cancel)] else [Input(Character(line)), Input(Accept)])
+  else match trim(line) {
+    "" => [Input(Accept)],
+    "up" => [Input(Previous)],
+    "down" => [Input(Next)],
+    "tab" => [Input(FocusNext)],
+    "esc" => [Input(Cancel)],
+    "enter" => [Input(Accept)],
+    t => charEvents(chars(t))
+  }
+
+pure func charEvents(cs: [string]) -> [KeyEvent] = match cs {
+  [] => [],
+  "n" :: rest => if length(rest) == 0 then [Input(Character("n"))] else [Input(Character("n")), Input(Character(join("", rest))), Input(Accept)],
+  c :: rest => Input(Character(c)) :: charEvents(rest)
+}

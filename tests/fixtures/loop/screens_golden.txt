@@ -1,0 +1,234 @@
+=== bridge docked
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+clocks                                                                                              
+SHIP   █████████████▋░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 34.2 of 100 · 4.20 y aboard                 
+EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
+LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent in 4,198      
+                                                                                                    
+at Sol · 0.00 ly from Sol · 0 legs flown                                                            
+next choose a destination: [m] chart  [o] plans                                                     
+                                                                                                    
+mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
+water    ████████████▊░░░ 80%                               water       ████████░░ consumable       
+garden   █████████▋░░░░░░ 60%                               garden      █████░░░░░ life             
+crew     ███████████▎░░░░ cohesion 70%                      power       ██░░░░░░░░ energy           
+archive  ████████░░░░░░░░ trust 50%                         crew: the crew wants a planet under them
+sensors  ██████▍░░░░░░░░░ calibrated 40%                                                            
+▣ picture: the bridge, Sol outside                                                                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-9 pick a star, then c/s/p burn [w] wait a year  [e] end the voyage                          
+=== chart, star 2 picked
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+light age now (y)                             destinations  (the light from each, as old as it is)  
+    20┤                                        [1]  ○ Alpha Centauri     4.4 ly   4.37 y old none   
+      ┤                                       ▶[2]  ● Tau Ceti e        11.9 ly   11.9 y old hint   
+      ┤                                        [3]  ◆ Gliese 1061       12.0 ly   12.0 y old strong 
+      ┤                         12             [10] ○ Ross 128 b        11.0 ly   11.0 y old none   
+      ┤                  10 2 3 11             [11] ● Teegarden b       12.5 ly   12.5 y old hint   
+    10┤                                        [12] ○ Wolf 1061 c       14.0 ly   14.0 y old none   
+      ┤                                                                                             
+      ┤                                                                                             
+      ┤        1                                                                                    
+      ┤                                                                                             
+     0┤                                                                                             
+      └────────────────────────────────────                                                         
+       0                10               20                                                         
+                              distance (ly)                                                         
+                                                                                                    
+reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 y old                     
+   seen: o2_ch4                                                                                     
+                   ship years    Earth years    mass spent      light age at arrival                
+   [2c]  conserve ▰▰▰▰▱   13.1  ▰▰▰▰▱   19.0  ▰▱▱▱▱  2,990 kg    30.9 y                             
+   [2s]  cruise   ▰▰▱▱▱   5.95  ▰▰▰▱▱   14.3  ▰▰▱▱▱  7,770 kg    26.2 y                             
+   [2p]  push     ▰▱▱▱▱   1.78  ▰▰▰▱▱   12.1  ▰▰▰▰▰    19.7 t    24.0 y  can't afford               
+   at arrival (cruise): alive 55%  tech 10%                                                         
+   offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-9 pick a star, then c/s/p burn [w] wait a year  [e] end the voyage                          
+=== plans, star 12 picked
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+reason card [12] ○ Wolf 1061 c · habitable zone · none · 14.0 ly · light 14.0 y old                 
+                   ship years    Earth years    mass spent      light age at arrival                
+   [12c] conserve ▰▰▰▰▰   15.4  ▰▰▰▰▰   22.4  ▰▱▱▱▱  3,200 kg    36.4 y                             
+   [12s] cruise   ▰▰▱▱▱   7.00  ▰▰▰▰▱   16.8  ▰▰▱▱▱  8,400 kg    30.8 y                             
+   [12p] push     ▰▱▱▱▱   2.10  ▰▰▰▱▱   14.3  ▰▰▰▰▰    21.6 t    28.3 y  can't afford               
+   at arrival (cruise): alive 55%  tech 10%                                                         
+   offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
+                                                                                                    
+destinations  (a number shows its card; then c conserve · s cruise · p push)                        
+ [1]  ○ Alpha Centauri     4.4 ly   4.37 y old none                                                 
+ [2]  ● Tau Ceti e        11.9 ly   11.9 y old hint                                                 
+ [3]  ◆ Gliese 1061       12.0 ly   12.0 y old strong                                               
+ [10] ○ Ross 128 b        11.0 ly   11.0 y old none                                                 
+ [11] ● Teegarden b       12.5 ly   12.5 y old hint                                                 
+                                                                                                    
+   [w] wait a year              1.00 ship y  1.00 Earth y  0 kg  new light arrives                  
+   [e] end the voyage                                                                               
+▣ portrait: the navigator, waiting                                                                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-9 pick a star, then c/s/p burn [w] wait a year  [e] end the voyage                          
+=== bridge planned
+ STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+clocks                                                                                              
+SHIP   █████████████▋░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 34.2 of 100 · 4.20 y aboard                 
+EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
+LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent in 4,198      
+                                                                                                    
+at Sol · 0.00 ly from Sol · 0 legs flown                                                            
+plan Tau Ceti e by cruise: 5.95 ship y  14.3 Earth y  7,770 kg                                      
+     [y] commit (final)  [x] cancel                                                                 
+                                                                                                    
+mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
+water    ████████████▊░░░ 80%                               water       ████████░░ consumable       
+garden   █████████▋░░░░░░ 60%                               garden      █████░░░░░ life             
+crew     ███████████▎░░░░ cohesion 70%                      power       ██░░░░░░░░ energy           
+archive  ████████░░░░░░░░ trust 50%                         crew: the crew wants a planet under them
+sensors  ██████▍░░░░░░░░░ calibrated 40%                                                            
+▣ picture: the bridge, Sol outside                                                                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now [y] commit  [x] cancel the plan                                                                
+=== ribbon
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+the last stretch of time  (7 rows: one per ship month on short legs, per year on long ones)         
+                                                                                                    
+ ship y │  Earth y │  age │ light │ what happened                                                   
+   0.00 │     0.00 │ 30.0 │  0.00 │ ▶ committed to Tau Ceti by cruise                               
+   0.50 │     1.20 │ 30.5 │  0.00 │ · · · quiet                                                     
+   1.00 │     2.40 │ 31.0 │  0.00 │ · · · quiet                                                     
+   1.50 │     3.60 │ 31.5 │  0.00 │ ✉ Earth: the first Mars city votes (sent 1)                     
+   2.00 │     4.80 │ 32.0 │  0.80 │ · · · quiet                                                     
+   2.50 │     6.00 │ 32.5 │  2.00 │ · · · quiet                                                     
+   5.95 │     14.3 │ 36.0 │  10.3 │ ◎ arrived at Tau Ceti  ·  ◐ the light was right                 
+▣ sound: hull hum, the beacon tone when news arrives                                                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-9 pick a star, then c/s/p burn [w] wait a year  [e] end the voyage                          
+=== hindsight + survey
+ STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+hindsight Tau Ceti e · light left in -11.9 · committed 0.00 · arrived 14.3 (Earth years)            
+the light was 11.9 y old at commit, 26.2 y old by arrival · hint · seen: o2_ch4                     
+   ⚠ abiotic oxygen can mimic life                                                                  
+                                                                                                    
+              light said     predicted      there                                                   
+sterile       ██▍░░░░░  30%  ██▎░░░░░  28%  ·                                                       
+microbial     ██▊░░░░░  35%  ██▉░░░░░  36%  ◉ microbial mats                                        
+complex       █▎░░░░░░  15%  █▎░░░░░░  16%  ·                                                       
+pretech       ▍░░░░░░░   5%  ▍░░░░░░░   5%  ·                                                       
+technological ▊░░░░░░░  10%  ▊░░░░░░░  10%  ·                                                       
+remnant       ▎░░░░░░░   3%  ▎░░░░░░░   3%  ·                                                       
+transcended   ▏░░░░░░░   1%  ▏░░░░░░░   1%  ·                                                       
+ecocide       ▏░░░░░░░   1%  ▏░░░░░░░   1%  ·                                                       
+                                                                                                    
+the light was right                                                                                 
+What the light showed was still there.                                                              
+                                                                                                    
+decision Tau Ceti e: how long to stay                                                               
+   A longer survey learns more and costs ship time.                                                 
+                                                                                                    
+   [1] flyby                                                                                        
+       keep going; learn little                                                                     
+   [2] 30-day survey [evidence]                                                                     
+       a month aboard; the picture firms up                                                         
+   [3] 90-day harvest [water] [garden]                                                              
+       a season; water and garden                                                                   
+▣ picture: Tau Ceti e at arrival                                                                    
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now [1] flyby  [2] 30-day survey  [3] 90-day harvest                                               
+=== plans + survey
+ STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+decision Tau Ceti e: how long to stay                                                               
+   A longer survey learns more and costs ship time.                                                 
+                                                                                                    
+   [1] flyby                                                                                        
+       keep going; learn little                                                                     
+   [2] 30-day survey [evidence]                                                                     
+       a month aboard; the picture firms up                                                         
+   [3] 90-day harvest [water] [garden]                                                              
+       a season; water and garden                                                                   
+                                                                                                    
+▣ portrait: the navigator, waiting                                                                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now [1] flyby  [2] 30-day survey  [3] 90-day harvest                                               
+=== log
+ STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+legs flown                                                                                          
+  1 Tau Ceti e        cruise      5.95 ship y    14.3 Earth y  7,770 kg  arrived                    
+                                                                                                    
+recent   ship y │ Earth y │ what                                                                    
+   0.00 │       0 │ ▶ committed to Tau Ceti by cruise                                               
+   0.50 │       1 │ year 1                                                                          
+   1.00 │       2 │ year 2                                                                          
+   1.50 │       4 │ year 3                                                                          
+   1.50 │       4 │ ✉ Earth: the first Mars city votes (sent 1)                                     
+   2.00 │       5 │ year 4                                                                          
+   2.50 │       6 │ year 5                                                                          
+   5.95 │      14 │ ◎ arrived at Tau Ceti                                                           
+   5.95 │      14 │ ◐ the light was right                                                           
+▣ picture: the logbook                                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now [1] flyby  [2] 30-day survey  [3] 90-day harvest                                               
+=== notes
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+your notes  (n writes one; they go into the run file beside your next move, never into the game)    
+   none yet                                                                                         
+▣ portrait: the captain writing                                                                     
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-9 pick a star, then c/s/p burn [w] wait a year  [e] end the voyage                          
+=== help
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+keys                                                                                                
+   [b] bridge  [m] star chart  [o] plans  [r] ribbon  [i] hindsight  [l] log  [j] notes             
+   [1]-[9] a star (10+: two digits; ↑↓ steps), then [c] conserve  [s] cruise  [p] push   [h] the wa…
+   [y] commit: final, nothing undoes it  [x] cancel a plan  [w] wait a year  [e] end at Sol         
+   [n] write a note (it never changes the game)  [q] quit (the run is saved)  [Tab] next screen     
+   while time plays out, any key skips to the end of the ribbon                                     
+                                                                                                    
+colours                                                                                             
+   █ ship time: the crew's years   █ Earth time: home's years   █ light: how old what you see is    
+   █ mass: the drive spends it   ┃ need met   ┃ need unmet   ◆ technosignature  ● biosignature      
+                                                                                                    
+   Every number is the simulation's (D-21); you see only what the ship can know (D-68).             
+▣ picture: the ship's manual                                                                        
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-9 pick a star, then c/s/p burn [w] wait a year  [e] end the voyage                          
+=== chronicle
+ STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
+ b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit      
+────────────────────────────────────────────────────────────────────────────────────────────────────
+chronicle  the voyage ended at Sol                                                                  
+The ship came home to Sol.                                                                          
+                                                                                                    
+SHIP   ████████████████████▊░░░░░░░░░░░░░░░░░░░ captain 52.0 · 22.0 y aboard                        
+EARTH  █▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,240 Earth y passed                                
+MASS   ██████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 3,000 kg left                                       
+                                                                                                    
+legs                                                                                                
+  1 Tau Ceti e        cruise      5.95 ship y    14.3 Earth y  7,770 kg  arrived                    
+                                                                                                    
+stars visited Tau Ceti e                                                                            
+                                                                                                    
+what the light said, and what was there                                                             
+   Tau Ceti e        light 26.2 y stale    the light was right                                      
+▣ picture: Earth, as the last light showed it                                                       
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now                                                                                                
