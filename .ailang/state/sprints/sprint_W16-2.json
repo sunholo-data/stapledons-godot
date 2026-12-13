@@ -254,12 +254,15 @@
         "AC4: Off-thread two-copy upload targets only the dev playtest-logs prefix/latest, has no CLOUDSDK_CONFIG, and exact honest toasts never show a success tick on nonzero rc or timeout.",
         "AC4: Existing no-twitch F9 press writes no bundle in every state and introduces no failing check name."
       ],
-      "status": "pending",
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": "Production uses /usr/bin/perl alarm 60 plus /usr/bin/env -u CLOUDSDK_CONFIG and benchmark PATH/CLI discovery. Tests inject alarm 1 and poll with a 5 s deadline. Main thread owns toasts and joins the alarm-bounded worker at teardown. No real CLI discovery is used by success-path tests.",
-      "commits": []
+      "status": "done",
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-13",
+      "notes": "Iteration 170. Controller ruling overrides the plan: no -u CLOUDSDK_CONFIG; the exporter inherits Godot's environment and never names it (design W16-2 §4); M2.6 asserts two arms (unset, inherited sentinel unchanged). Executor Claude Sonnet 5.5 (claude CLI lane; 1,383 s, 46 turns, 65,783 output tok; fix run 343 s, 9 turns, 9,487 output tok). Controller gates outside any sandbox: playtest-exporter 177/0 at 04114e95, 190/0 at eec370cc; no-twitch 30/10 with failing names identical to base 4d5dbf55 (26/10) and four NT6 passes; test_ai_settings 126/0; uid-guard 569, script-gate-lint, python-guard rc 0. Controller mutations killed: F9 key-handler call site, guard bypass, auth classification, B1 contact source, B2 teardown join. Judge Opus (Agent tool; resolver reroute from Sonnet, generator-equals-judge; MiniMax's OpenRouter bucket over ration): round 1 84 PASS with B1 (contact read from world.contact, always empty) and B2 (teardown join unproven), both fixed in eec370cc; round 2 91 PASS. Open follow-ups: N5 the Perl alarm does not bound descendants holding the pipe (also demos/benchmark_upload.gd); the 'local error' toast reason is outside the design's reason list; PATH prefix and toast lifetime unasserted; real screenshot/frame_post_draw path needs the W16-5 dev build.",
+      "commits": [
+        "04114e95",
+        "eec370cc"
+      ]
     },
     {
       "id": "M3",
