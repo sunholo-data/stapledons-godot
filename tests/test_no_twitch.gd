@@ -10,6 +10,9 @@ extends SceneTree
 ##       acts on one press, and an offer is the crew's to accept or decline.
 ##   NT4 (R2-INTERLUDE AC7) the crossing review: every page, the Hold page included, stays shown
 ##       through 600 s of fake time with the sim ticking; nothing turns or dismisses it but input.
+##   NT6 (W16-2 AC4) a headless run is inert to F9 and the export button in each of those four states:
+##       no export directory, no screenshot capture, no upload worker and no CLI receipt, even with a valid
+##       capture seam and a fake CLI armed solely to make a regression observable.
 ##   NT2 (AC5) an open commit dialog, an open console panel and an unanswered confirm survive
 ##       600 s of fake time unchanged (the sim keeps its host tick).
 ## Deterministic (AC13): fixed seed, fake clock, no wall-clock reads; the log has no timings,
@@ -139,8 +142,42 @@ func events() -> Array:
 	return out
 
 
+var nt6_captures := 0
+
+
+## NT6: arm the demo's exporter with a scratch export directory, a valid capture seam and the fake CLI. The
+## production headless/automation predicates stay in place: they are what must keep all of it unused.
+func nt6_arm(demo: Node, state: String) -> Dictionary:
+	var ex: Variant = demo.consoles.exporter
+	var base := ProjectSettings.globalize_path("user://test_no_twitch/playtest_" + state.replace(" ", "_").replace("*", "star"))
+	OS.execute("/bin/rm", PackedStringArray(["-rf", base]))
+	DirAccess.make_dir_recursive_absolute(base)
+	var log := base.path_join("fake.log")
+	nt6_captures = 0
+	if ex != null:
+		ex.export_root = base.path_join("exports")
+		ex.capture_fn = func() -> PackedByteArray:
+			nt6_captures += 1
+			return Image.create(2, 2, false, Image.FORMAT_RGBA8).save_png_to_buffer()
+		ex.cli_path_override = ProjectSettings.globalize_path("res://tests/fixtures/playtest_gcloud.sh")
+	OS.set_environment("PLAYTEST_FAKE_GCLOUD_LOG", log)
+	return {"ex": ex, "log": log}
+
+
+func nt6_check(state: String, arm: Dictionary) -> void:
+	var ex: Variant = arm["ex"]
+	var quiet: bool = ex != null
+	if ex != null:
+		ex.button.pressed.emit()
+		quiet = not DirAccess.dir_exists_absolute(ex.export_root) and nt6_captures == 0 and ex.threads_started == 0 and ex.toast_log.is_empty()
+	check("NT6 %s: headless F9 and the export button write no playtest bundle, capture nothing, start no worker or CLI" % state,
+		quiet and not FileAccess.file_exists(arm["log"]))
+	OS.unset_environment("PLAYTEST_FAKE_GCLOUD_LOG")
+
+
 func sweep_state(state: String) -> void:
 	var demo: Node = await new_demo()
+	var nt6: Dictionary = nt6_arm(demo, state)
 	await enter(demo, state)
 	var sim := session(demo)
 	sim.record_sent = true
@@ -205,6 +242,7 @@ func sweep_state(state: String) -> void:
 	check("NT1 %s: no player decision intent from any key, click, gesture or HUD button %s" % [state, bad.slice(0, 3)], bad.is_empty())
 	check("NT1 %s: every tour intent is the itinerary's own next leg" % state, tour_bad.is_empty())
 	check("NT1 %s: no session started or dropped" % state, demo.solar_tour == tour and demo.black_hole == bh and session(demo) == sim)
+	nt6_check(state, nt6)
 	if tour == null and bh == null:
 		var now := [GalaxyMap.field_value(sim.world, "journey.plan_id"), GalaxyMap.field_value(sim.world, "journey.plan.target.id")]
 		check("NT1 %s: journey state and plan unchanged (%s)" % [state, journey_state], str(GalaxyMap.field_value(sim.world, "journey.state")) in [journey_state, "arrived"] and (journey_state != "planned" or now == plan_before))

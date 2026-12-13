@@ -3,9 +3,12 @@ extends SceneTree
 ## (design wave16-live-ai-contact-and-charter-policies, W16-2; sprint wave16-w16-2-sprint.md M1).
 ## Fixtures live under .godot/tmp/playtest-exporter; no real user key is read: the guard's settings
 ## directory is a fixture directory and every candidate value is a fixture. Values are never printed.
-##   (default)       M1.1 .. M1.6
+##   (default)       M1.1 .. M1.6, then M2.1 .. M2.7 and the hook checks
 ##   --only=a,b      just those tests (the named-mutation runs use it): logging, rings, scrub,
-##                   candidates, parity, positive
+##                   candidates, parity, positive, survivors, bundle, entry, inert, refuse, pngguard,
+##                   success, failures, teardown
+## M2 fixtures: tests/fixtures/playtest_gcloud.sh is the fake gcloud (never a real upload); the seams on
+## PlaytestExporter replace only display/automation predicates, capture, scratch paths, clock/id and the CLI.
 ## Run:  godot --headless --path . --script tests/test_playtest_exporter.gd
 
 const Exporter := preload("res://ui/playtest_exporter.gd")
@@ -63,15 +66,17 @@ func _process(_delta: float) -> bool:
 
 
 func run_all() -> void:
+	clear_fake()
 	DirAccess.make_dir_recursive_absolute(scratch)
 	for v in ["GOOGLE_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "AI_LIVE"]:
 		OS.unset_environment(v)
-	var tests := ["logging", "rings", "scrub", "candidates", "parity", "positive", "survivors"]
+	var tests := ["logging", "rings", "scrub", "candidates", "parity", "positive", "survivors",
+		"bundle", "entry", "inert", "refuse", "pngguard", "success", "failures", "teardown"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			tests = Array(a.substr(7).split(","))
 	for t in tests:
-		if call("test_" + t) != true:
+		if await call("test_" + t) != true:
 			check("test_%s ran to its end" % t, false)
 	print("playtest-exporter: %d passed, %d failures" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -473,4 +478,410 @@ func test_survivors() -> bool:
 	var ib := SimBridge.new()
 	ib.trace_out(1, [{"k": "ai_open", "entity_id": "orb_sol-a:1", "req": "r-1:2"}])
 	check("a row keeps - and : in ids", ib.trace_rows()[0].get("entity_id") == "orb_sol-a:1" and ib.trace_rows()[0].get("req") == "r-1:2")
+	return true
+
+
+# M2 ----------------------------------------------------------------------------------------------
+
+const FAKE_CLI := "res://tests/fixtures/playtest_gcloud.sh"
+const MISSING_CLI := "res://tests/fixtures/playtest_gcloud_missing"
+const DEV := "gs://stapledons-voyage-dev-builds/playtest-logs/"
+const REFUSE := "Close AI settings to export a playtest log"
+const SECTIONS := ["build", "os", "station", "clock", "journey", "orbit", "contact", "charter", "event_deck", "ai"]
+
+var captures := 0
+var id_seq := 0
+
+
+func g(p: String) -> String:
+	return ProjectSettings.globalize_path(p)
+
+
+func set_fake(log: String, mode := "ok", fail_cp := 0) -> void:
+	OS.set_environment("PLAYTEST_FAKE_GCLOUD_LOG", log)
+	OS.set_environment("PLAYTEST_FAKE_GCLOUD_MODE", mode)
+	OS.set_environment("PLAYTEST_FAKE_GCLOUD_FAIL_CP", str(fail_cp))
+
+
+func clear_fake() -> void:
+	for v in ["PLAYTEST_FAKE_GCLOUD_LOG", "PLAYTEST_FAKE_GCLOUD_MODE", "PLAYTEST_FAKE_GCLOUD_FAIL_CP"]:
+		OS.unset_environment(v)
+
+
+func receipts(log: String) -> Array:
+	return Array(FileAccess.get_file_as_string(log).split("\n")).filter(func(l): return l.begins_with("ARGV "))
+
+
+## The seams of a windowed-behaviour exporter: only display/automation predicates, capture, scratch paths,
+## clock/id and the CLI are replaced; everything else is the production code.
+func seams(ex, base: String) -> void:
+	DirAccess.make_dir_recursive_absolute(base.path_join("keys"))
+	ex.export_root = base.path_join("exports")
+	ex.log_path = base.path_join("godot.log")
+	ex.settings_dir = base.path_join("keys")
+	ex.headless_fn = func() -> bool: return false
+	ex.args = {}
+	ex.panel_visible_fn = func() -> bool: return false
+	ex.capture_fn = func() -> PackedByteArray:
+		captures += 1
+		return png_bytes()
+	ex.id_fn = func() -> String:
+		id_seq += 1
+		return "20261213T1015%02d-ab12cd" % id_seq
+	ex.env = {}
+	ex.alarm_seconds = 1
+	ex.cli_path_override = "/nonexistent/playtest/gcloud"
+	ex.trace_fn = func() -> Array: return []
+
+
+func make_ex(name: String, in_tree := true) -> Node:
+	captures = 0
+	id_seq = 0
+	var host := Node.new()
+	root.add_child(host)
+	var ex = Exporter.new()
+	seams(ex, fresh(name))
+	if in_tree:
+		root.add_child(ex)
+	ex.setup(host)
+	return ex
+
+
+## Wait (bounded) until the exporter has no export in flight.
+func settle(ex, ms := 5000) -> bool:
+	var deadline := Time.get_ticks_msec() + ms
+	while ex.busy() and Time.get_ticks_msec() < deadline:
+		await create_timer(0.02).timeout
+	return not ex.busy()
+
+
+func export_dirs(ex) -> Array:
+	var da := DirAccess.open(ex.export_root)
+	return Array(da.get_directories()) if da != null else []
+
+
+func f9() -> InputEventKey:
+	var e := InputEventKey.new()
+	e.keycode = KEY_F9
+	e.physical_keycode = KEY_F9
+	e.pressed = true
+	return e
+
+
+func local_toast(id: String, reason: String) -> String:
+	return "\u26a0 Upload failed (%s), saved locally: user://playtest_exports/%s" % [reason, id]
+
+
+func blocked_toast(id: String) -> String:
+	return "\u26a0 Upload blocked (secret value found), saved locally: user://playtest_exports/%s" % id
+
+
+func new_demo() -> Node:
+	var demo: Node = load("res://demos/ship_geometry_demo.tscn").instantiate()
+	demo.setup_options = {"stars": false, "background": false, "live_start": true, "sky_state": "rest", "from_menu": true, "settings_dir": "user://test_playtest_exporter"}
+	DirAccess.make_dir_recursive_absolute("user://test_playtest_exporter")
+	root.add_child(demo)
+	await process_frame
+	demo.auto = false
+	demo.journey_auto_tick = false
+	demo.escape_exits = false
+	return demo
+
+
+# M2.1 -------------------------------------------------------------------------------------------
+
+func test_bundle() -> bool:
+	var ex = make_ex("bundle")
+	var text := ""
+	var i := 0
+	while text.length() < 70000:
+		text += "line %06d ok\n" % i
+		i += 1
+	put(ex.log_path, text)
+	var src := text.to_utf8_buffer()
+	ex.trace_fn = func() -> Array:
+		var rows := []
+		for k in 105:
+			rows.append({"d": "out", "tick": k, "k": "plan", "req": "r%d" % k})
+		return rows
+	ex.state_fn = func() -> Dictionary:
+		var s: Dictionary = ex.build_state()
+		s["prompt"] = "say AIzaSyCANARY_w16_2 and sk-canary123 then Bearer tok123canary ok"
+		s["nested"] = {"k": ["AQ.Ab8canary", "x-goog-api-key: zzz"]}
+		return s
+	var st = await ex.request_export()
+	check("M2.1 the export reaches the upload step (%s)" % st, st == "failed" and await settle(ex))
+	var id := "20261213T101501-ab12cd"
+	var dir: String = ex.export_root.path_join(id)
+	check("M2.1 the bundle lives at export_root/<UTC-stamp>-<shortid>", export_dirs(ex) == [id])
+	var da := DirAccess.open(dir)
+	var files: Array = Array(da.get_files()) if da != null else []
+	files.sort()
+	var want := FILES.duplicate()
+	want.sort()
+	check("M2.1 exactly four files %s" % [files], files == want and da.get_directories().is_empty())
+	var img := Image.new()
+	check("M2.1 screenshot.png is a valid 2x2 PNG", img.load_png_from_buffer(FileAccess.get_file_as_bytes(dir.path_join("screenshot.png"))) == OK and img.get_size() == Vector2i(2, 2))
+	var state = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("state.json")))
+	check("M2.1 state.json has every required section", state is Dictionary and SECTIONS.all(func(k): return state.has(k)))
+	var trace := Array(FileAccess.get_file_as_string(dir.path_join("sim_trace.ndjson")).strip_edges().split("\n"))
+	var first = JSON.parse_string(trace[0]) if trace.size() > 0 else null
+	var last = JSON.parse_string(trace[-1]) if trace.size() > 0 else null
+	check("M2.1 sim_trace.ndjson has 100 rows, the newest (%d)" % trace.size(), trace.size() == 100 and first is Dictionary and int(first["tick"]) == 5 and int(last["tick"]) == 104)
+	var tail := FileAccess.get_file_as_bytes(dir.path_join("godot_tail.log"))
+	check("M2.1 godot_tail.log is exactly the last 65536 bytes of the log", tail.size() == 65536 and tail == src.slice(src.size() - 65536))
+	var shapes := false
+	for f in ["state.json", "sim_trace.ndjson", "godot_tail.log"]:
+		shapes = shapes or has_shape(FileAccess.get_file_as_string(dir.path_join(f)))
+	check("M2.1 no unredacted credential shape in any text artifact", not shapes)
+	check("M2.1 a missing CLI is 'no gcloud' and the bundle is kept", ex.toast_log == [local_toast(id, "no gcloud")])
+	var re := RegEx.new()
+	re.compile("^[0-9]{8}T[0-9]{6}-[0-9a-f]{6,}$")
+	check("M2.1 the default id is <UTC-stamp>-<shortid>", re.search(Exporter.new().new_id()) != null)
+	ex.queue_free()
+	return true
+
+
+# M2.2 + hooks (the production entry points, through the demo) ---------------------------------------
+
+func test_entry() -> bool:
+	var demo = await new_demo()
+	var cons = demo.consoles
+	var ex = cons.exporter
+	check("hook: ShipConsoles.setup owns one exporter in the tree (it polls the worker) with a tree-attached button", ex != null and ex.is_inside_tree() and ex.button != null and ex.button.is_inside_tree() and ex.button.text.contains("F9"))
+	if ex == null:
+		demo.queue_free()
+		return true
+	captures = 0
+	id_seq = 0
+	seams(ex, fresh("entry"))
+	ex.button.pressed.emit()
+	await settle(ex)
+	check("M2.2 the button exports once (capture %d)" % captures, captures == 1 and export_dirs(ex) == ["20261213T101501-ab12cd"])
+	root.push_input(f9(), false)
+	await process_frame
+	await settle(ex)
+	check("hook: F9 through ShipConsoles' key handler exports once (capture %d)" % captures, captures == 2 and export_dirs(ex).size() == 2 and ex.guard_scans == 2)
+	var spare := f9()
+	spare.pressed = false
+	root.push_input(spare, false)
+	await process_frame
+	check("M2.2 a key release does not export", captures == 2)
+	demo.setup_options["record"] = "audit"
+	cons._layout_panel()
+	check("hook: the audit refresh hides the button in the chrome layout (_keep_chrome_z_order)", not ex.button.visible)
+	cons._keep_chrome_z_order()
+	check("M2.2 the button stays hidden at every audit layout update", not ex.button.visible)
+	demo.setup_options.erase("record")
+	cons._layout_panel()
+	check("M2.2 the button returns when the audit ends", ex.button.visible)
+	ex.button.position = Vector2.ZERO
+	cons._keep_chrome_z_order()
+	check("hook: the chrome layout places the button top-right", ex.button.position.x > 100.0)
+	# M2.4 production predicate: the AI settings panel read through demo.ai_session.indicator.panel.
+	var ind = demo.ai_session.indicator if demo.ai_session != null else null
+	check("M2.4 the demo has an AI indicator to read", ind != null)
+	if ind != null:
+		ex.panel_visible_fn = Callable()
+		ind.toggle_panel()
+		var toasts: int = ex.toast_log.size()
+		var dirs := export_dirs(ex).size()
+		ex.button.pressed.emit()
+		check("M2.4 the default predicate sees the open AI panel and refuses before capture", ind.panel.visible and captures == 2 and export_dirs(ex).size() == dirs and ex.toast_log.size() == toasts + 1 and ex.toast_log[-1] == REFUSE)
+	demo.queue_free()
+	await process_frame
+	return true
+
+
+# M2.3 -------------------------------------------------------------------------------------------
+
+func test_inert() -> bool:
+	var ex = make_ex("inert")
+	ex.cli_path_override = g(FAKE_CLI)
+	var log: String = ex.export_root.get_base_dir().path_join("fake.log")
+	set_fake(log)
+	check("M2.3 the test host is headless", DisplayServer.get_name() == "headless")
+	ex.headless_fn = Callable()
+	var st = await ex.request_export()
+	var quiet := func(label: String, st2) -> void:
+		check("M2.3 %s: inert, no directory, capture, worker, receipt or toast" % label, st2 == "inert" and not DirAccess.dir_exists_absolute(ex.export_root)
+			and captures == 0 and ex.threads_started == 0 and not FileAccess.file_exists(log) and ex.toast_log.is_empty())
+	quiet.call("natural headless", st)
+	check("M2.3 headless F9 is not consumed", not ex.handle_key(f9()))
+	for flag in AiSettings.AUTOMATION_FLAGS:
+		ex.headless_fn = func() -> bool: return false
+		ex.args = {flag: "x"}
+		quiet.call("--" + flag, await ex.request_export())
+	ex.args = {}
+	var ok = await ex.request_export()
+	await settle(ex)
+	check("M2.3 control: no flag and not headless exports", ok != "inert" and captures == 1 and DirAccess.dir_exists_absolute(ex.export_root))
+	clear_fake()
+	ex.queue_free()
+	return true
+
+
+# M2.4 -------------------------------------------------------------------------------------------
+
+func test_refuse() -> bool:
+	var ex = make_ex("refuse")
+	ex.cli_path_override = g(FAKE_CLI)
+	var log: String = ex.export_root.get_base_dir().path_join("fake.log")
+	set_fake(log)
+	ex.panel_visible_fn = func() -> bool: return true
+	var a = await ex.request_export()
+	var b = ex.handle_key(f9())
+	ex.button.pressed.emit()
+	check("M2.4 refused through request, F9 and the button", a == "panel" and b)
+	check("M2.4 exact refusal toast each time", ex.toast_log == [REFUSE, REFUSE, REFUSE])
+	check("M2.4 nothing is captured, written or sent", captures == 0 and not DirAccess.dir_exists_absolute(ex.export_root) and not FileAccess.file_exists(log) and ex.threads_started == 0)
+	clear_fake()
+	ex.queue_free()
+	return true
+
+
+# M2.5 -------------------------------------------------------------------------------------------
+
+func test_pngguard() -> bool:
+	var ex = make_ex("pngguard")
+	ex.cli_path_override = g(FAKE_CLI)
+	var log: String = ex.export_root.get_base_dir().path_join("fake.log")
+	set_fake(log)
+	put(ex.settings_dir.path_join("ai_key_gemini"), FAKE_PLAIN + "\n")
+	var dirty := png_bytes()
+	dirty.append_array(FAKE_PLAIN.to_utf8_buffer())
+	ex.capture_fn = func() -> PackedByteArray: return dirty
+	var st = await ex.request_export()
+	var id := "20261213T101501-ab12cd"
+	var dir: String = ex.export_root.path_join(id)
+	var files: Array = Array(DirAccess.open(dir).get_files())
+	files.sort()
+	var want := FILES.duplicate()
+	want.sort()
+	check("M2.5 a value only in the PNG blocks the upload with the exact toast", st == "blocked" and ex.toast_log == [blocked_toast(id)])
+	check("M2.5 zero CLI calls (no receipt, no worker)", not FileAccess.file_exists(log) and ex.threads_started == 0)
+	check("M2.5 all four local files remain", files == want)
+	var gd = Guard.new()
+	gd.settings_dir = ex.settings_dir
+	gd.env = {}
+	check("M2.5 the guard hit is the PNG alone", gd.scan_bundle(dir) == ["ai_key_gemini@screenshot.png"])
+	ex.capture_fn = func() -> PackedByteArray: return png_bytes()
+	var st2 = await ex.request_export()
+	await settle(ex)
+	check("M2.5 control: the same keys with a clean PNG reach the CLI", st2 == "uploading" and receipts(log).size() == 2 and ex.toast_log[-1].begins_with("\u2713 Playtest log uploaded"))
+	clear_fake()
+	ex.queue_free()
+	return true
+
+
+# M2.6 -------------------------------------------------------------------------------------------
+
+func test_success() -> bool:
+	var had := OS.has_environment("CLOUDSDK_CONFIG")
+	var orig := OS.get_environment("CLOUDSDK_CONFIG")
+	var sentinel := "/sentinel/cloudsdk-playtest-fixture"
+	check("M2.6 the default alarm is 60 s", Exporter.new().alarm_seconds == 60)
+	for arm in ["unset", "sentinel"]:
+		if arm == "unset":
+			OS.unset_environment("CLOUDSDK_CONFIG")
+		else:
+			OS.set_environment("CLOUDSDK_CONFIG", sentinel)
+		var ex = make_ex("success_" + arm)
+		ex.alarm_seconds = 60
+		ex.cli_path_override = g(FAKE_CLI)
+		var log: String = ex.export_root.get_base_dir().path_join("fake.log")
+		set_fake(log)
+		var st = await ex.request_export()
+		var done: bool = await settle(ex)
+		var id := "20261213T101501-ab12cd"
+		check("M2.6 [%s] uploading, then both copies done" % arm, st == "uploading" and done)
+		check("M2.6 [%s] exactly the success toast" % arm, ex.toast_log == ["\u2713 Playtest log uploaded: " + id])
+		var rc := receipts(log)
+		check("M2.6 [%s] two copies, the directory then latest.json, dev bucket only" % arm, rc.size() == 2
+			and rc[0].ends_with(" " + DEV + id + "/") and rc[1].ends_with(" " + DEV + "latest.json")
+			and Array(FileAccess.get_file_as_string(log).split(" ")).filter(func(t): return t.begins_with("gs://") and not t.begins_with(DEV)).is_empty())
+		var toks: PackedStringArray = rc[1].split(" ")
+		var ptr = JSON.parse_string(FileAccess.get_file_as_string(toks[toks.size() - 2]))
+		var re := RegEx.new()
+		re.compile("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
+		check("M2.6 [%s] latest.json is {id, prefix, created_utc}" % arm, ptr is Dictionary and ptr.size() == 3 and ptr.get("id") == id
+			and ptr.get("prefix") == "playtest-logs/%s/" % id and re.search(str(ptr.get("created_utc", ""))) != null)
+		check("M2.6 [%s] the argv is perl alarm 60 then /usr/bin/env PATH=..." % arm, ex.argv_log.size() == 2 and ex.argv_log[0][1] == "alarm 60; exec @ARGV; exit 127;"
+			and ex.argv_log[0][2] == "/usr/bin/env" and str(ex.argv_log[0][3]).begins_with("PATH=") and ex.argv_log[0][4] == g(FAKE_CLI))
+		var argv_named = ex.argv_log.any(func(a): return Array(a).any(func(t): return str(t).contains("CLOUDSDK_CONFIG")))
+		var want_env := "ENV CLOUDSDK_CONFIG=" + ("<unset>" if arm == "unset" else sentinel)
+		var env_lines := Array(FileAccess.get_file_as_string(log).split("\n")).filter(func(l): return l.begins_with("ENV "))
+		if arm == "unset":
+			check("M2.6 [unset] the fake gcloud saw no CLOUDSDK_CONFIG and argv never names it", env_lines == [want_env, want_env] and not argv_named and not FileAccess.get_file_as_string(log).contains("CLOUDSDK_CONFIG ") )
+		else:
+			check("M2.6 [sentinel] the inherited value arrives unchanged (never /nonexistent) and argv never names it", env_lines == [want_env, want_env] and not argv_named)
+		clear_fake()
+		ex.queue_free()
+		if had:
+			OS.set_environment("CLOUDSDK_CONFIG", orig)
+		else:
+			OS.unset_environment("CLOUDSDK_CONFIG")
+	return true
+
+
+# M2.7 -------------------------------------------------------------------------------------------
+
+func test_failures() -> bool:
+	# [label, cli, mode, fail_cp, reason, receipts]
+	var rows := [
+		["nonexistent CLI", "/nonexistent/playtest/gcloud", "ok", 0, "no gcloud", 0],
+		["non-executable placeholder CLI", g(MISSING_CLI), "ok", 0, "no gcloud", 0],
+		["auth stderr", g(FAKE_CLI), "auth", 0, "not signed in", 1],
+		["permission stderr", g(FAKE_CLI), "permission", 0, "permission denied", 1],
+		["rc 42 on the directory copy", g(FAKE_CLI), "exit42", 1, "exit 42", 1],
+		["rc 42 on the latest.json copy", g(FAKE_CLI), "exit42", 2, "exit 42", 2],
+		["sleeping CLI, 1 s alarm", g(FAKE_CLI), "sleep", 0, "timeout", 1],
+	]
+	for r in rows:
+		var ex = make_ex("fail_" + str(rows.find(r)))
+		ex.cli_path_override = r[1]
+		var log: String = ex.export_root.get_base_dir().path_join("fake.log")
+		set_fake(log, r[2], r[3])
+		var t0 := Time.get_ticks_msec()
+		await ex.request_export()
+		var done: bool = await settle(ex)
+		var elapsed := Time.get_ticks_msec() - t0
+		if not done:
+			ex.shutdown()
+		var id := "20261213T101501-ab12cd"
+		check("M2.7 %s: exact reason and local path" % r[0], ex.toast_log == [local_toast(id, r[4])])
+		check("M2.7 %s: no success string, worker gone, under 5 s (%d ms)" % [r[0], elapsed], done and not ex.has_thread() and not ex.toast_log.any(func(t): return t.contains("\u2713")) and elapsed < 5000)
+		check("M2.7 %s: %d CLI call(s) and the bundle kept" % [r[0], r[5]], (receipts(log).size() if FileAccess.file_exists(log) else 0) == r[5]
+			and FileAccess.file_exists(ex.export_root.path_join(id).path_join("screenshot.png")))
+		clear_fake()
+		ex.queue_free()
+	return true
+
+
+# Teardown and single-flight hooks ----------------------------------------------------------------------
+
+func test_teardown() -> bool:
+	var ex = make_ex("teardown_tree")
+	ex.cli_path_override = g(FAKE_CLI)
+	ex.alarm_seconds = 2
+	var log: String = ex.export_root.get_base_dir().path_join("fake.log")
+	set_fake(log, "sleep", 0)
+	var st = await ex.request_export()
+	check("hook: a sleeping upload is in flight", st == "uploading" and ex.has_thread() and ex.busy())
+	var again = await ex.request_export()
+	check("hook: a second request while the worker is alive is refused without another thread", again == "busy" and ex.threads_started == 1 and captures == 1)
+	var before: int = Exporter.teardown_joins
+	root.remove_child(ex)
+	check("hook: leaving the tree (_exit_tree) joins the worker", Exporter.teardown_joins == before + 1 and not ex.has_thread())
+	check("hook: no toast after teardown", ex.toast_log.is_empty())
+	ex.free()
+	var ex2 = make_ex("teardown_free", false)
+	ex2.cli_path_override = g(FAKE_CLI)
+	ex2.alarm_seconds = 2
+	var st2 = await ex2.request_export()
+	check("hook: an exporter outside the tree also starts a worker", st2 == "uploading" and ex2.has_thread())
+	var b2: int = Exporter.teardown_joins
+	ex2.free()
+	check("hook: freeing (predelete) joins the worker", Exporter.teardown_joins == b2 + 1)
+	clear_fake()
 	return true
