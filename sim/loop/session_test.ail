@@ -14,7 +14,7 @@ import stapledons/sim/loop/session (Session, start, feedAll, transcript, runText
 
 -- tests/fixtures/loop/tui_script.txt
 export pure func script() -> [string] =
-  ["b", "m", "1", "c", "p", "s", "nshort hop, the light is fresh", "y", "i", "2", "m", "h", "s", "r", "l", "j", "?", "y", "1", "e", "b", "l", "q"]
+  ["b", "m", "1", "c", "p", "s", "nshort hop, the light is fresh", "y", "i", "2", "m", "h", "s", "r", "l", "j", "?", "y", "1", "t", "t", "W", "", "", "esc", "b", "t", "e", "b", "l", "q"]
 
 pure func feedLine(s: Session, line: string) -> Session = {
   let writing = match s.ui.field { Some(_) => true, None => false }
@@ -26,8 +26,8 @@ export pure func played() -> Session = foldl(feedLine, start(7, defaultSetup(), 
 pure func checkEnds() -> bool = ended(played())
 test "the two-leg script reaches an ending" { checkEnds() }
 
-pure func checkInputs() -> bool = length(played().inputs) == 8
-test "eight inputs reach the kernel; the note rides on one of them and is not an input" { checkInputs() }
+pure func checkInputs() -> bool = length(played().inputs) == 9
+test "nine inputs reach the kernel (the watch tick and its pauses are not inputs); the note rides on one of them and is not an input" { checkInputs() }
 
 pure func checkNoteInRun() -> bool =
   length(filter(\l. startsWith(l, "{\"kind\":\"input\",\"key\":\"y\",\"note\":"), lines(runText(played())))) == 1

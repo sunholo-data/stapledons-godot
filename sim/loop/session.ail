@@ -110,14 +110,16 @@ export pure func feed(s: Session, ev: KeyEvent) -> Session = {
         let v2 = observe(st2)
         let ui2 = afterStep(s1.ui, v2, kind, evs)
         let s2 = { s1 | st: st2, v: v2, ui: ui2, inputs: s1.inputs ++ [{ key: k, note: joinNotes(s1.pending) }], pending: [] }
-        if ui2.screen == Ribbon then { s2 | md: s2.md ++ [section("${show(n)} · key ${keyLabel(ev)} · step `${k}` · time passes", frame(s2.profile, { ui2 | shown: ribbonRows(ui2) }, v2, transcriptWidth(), 0))] }
+        if ui2.screen == Ribbon then { s2 | md: s2.md ++ [section("${show(n)} · key ${keyLabel(ev)} · step `${k}` · time passes", frame(s2.profile, { ui2 | shown: if ui2.watching then ui2.shown else ribbonRows(ui2) }, v2, transcriptWidth(), 0))] }
         else withFrame(s2, "${show(n)} · key ${keyLabel(ev)} · step `${k}`")
       }
     }
   }
 }
 
-export pure func needsRibbon(s: Session) -> bool = s.ui.screen == Ribbon && s.ui.shown < ribbonRows(s.ui)
+-- The shell plays the ribbon only with the watch tick off; with a tick the session waits for a
+-- key at each tick row (tui.onWatching), so the shell just draws and reads a key.
+export pure func needsRibbon(s: Session) -> bool = s.ui.screen == Ribbon && s.ui.shown < ribbonRows(s.ui) && not s.ui.watching
 
 -- The ribbon has played out (or was skipped): go to the screen the phase needs.
 export pure func settle(s: Session) -> Session =

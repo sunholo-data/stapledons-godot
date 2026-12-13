@@ -14,10 +14,10 @@ module stapledons/sim/loop/step
 -- arrival). step is total: an action that is not legal is refused with a reason and the state
 -- is unchanged.
 
-import stapledons/sim/loop/types (Setup, Action, Event, Refusal, LegView, HindsightView)
+import stapledons/sim/loop/types (Setup, Action, Event, Refusal, LegView, HindsightView, StretchView)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, Ending, Phase, Docked, Planned, InFlight, Survey, Over,
   loopParams, startMassKg, origin, phaseName, isOver, endTau, eventAt, eventNow, logEvents)
-import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions, waitYears)
+import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions)
 import stapledons/sim/loop/actions (legal as legalActions)
 import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scan, stopLookS, cruiseLookS, arrivalReport, presetOfTruth)
 import stapledons/sim/evidence (WorldBelief, detections, quantityName)
@@ -67,6 +67,7 @@ pure func baseState(seed: int, setup: Setup) -> GameState = {
   testDone: false,
   logRev: [],
   steps: 0,
+  stretch: None,
   truth: newTruth(seed, setup)
 }
 
@@ -306,7 +307,23 @@ pure func arrive(s: GameState, leg: Leg) -> (GameState, [Event]) {
 -- ------------------------------------------------------------------ rest (survey, wait)
 
 -- Time at rest at the ship's star: both clocks advance together. Stops early at the captain's
--- end or at Earth's clock; Earth's answer and the newest week of news are noted.
+-- end or at Earth's clock. Over a long rest (a wait of years) the ship notes each whole year
+-- with a mark, and the newest week of Earth's news at that mark when a new one has arrived;
+-- the news at the end of the rest and Earth's answer to the course are noted too. Nothing
+-- else happens at rest: no event is invented.
+pure func restMarkTimes(span: float) -> [float] =
+  filter(\d. d < span, map(\k. intToFloat(k), range(1, floatToInt(floor(span)) + 1)))
+
+type RestAcc = { timed: [Timed], frame: int, seq: int }
+
+pure func restStep(s: GameState, acc: RestAcc, d: float, withMark: bool) -> RestAcc {
+  let c = { tau: s.tau + d, t: s.t + d, pos: s.pos };
+  let mark = if withMark then [{ dtau: d, seq: acc.seq, ev: evAtClock(s, c, "mark", "At rest", "The ship waits at ${s.atName}.", None, false) }] else [];
+  let fr = frameOf(lightAt(c));
+  let news = if fr > acc.frame then [{ dtau: d, seq: acc.seq + 1, ev: newsEvent(s, c) }] else [];
+  { timed: acc.timed ++ mark ++ news, frame: if fr > acc.frame then fr else acc.frame, seq: acc.seq + 2 }
+}
+
 pure func advanceRest(s: GameState, years: float) -> (GameState, [Event], bool) {
   let toDeath = endTau(s) - s.tau;
   let toClock = s.setup.earthClockYears - s.t;
@@ -319,16 +336,17 @@ pure func advanceRest(s: GameState, years: float) -> (GameState, [Event], bool) 
       let at = heard + norm(s.pos) - s.t;
       if at <= span then {
         let a2 = if at > 0.0 then at else 0.0;
-        [evAtClock(s, { tau: s.tau + a2, t: s.t + a2, pos: s.pos }, "reply", "Earth answers", "Earth heard the course; its answer reaches the ship.", Some(heard), false)]
+        [{ dtau: a2, seq: 0 - 1, ev: evAtClock(s, { tau: s.tau + a2, t: s.t + a2, pos: s.pos }, "reply", "Earth answers", "Earth heard the course; its answer reaches the ship.", Some(heard), false) }]
       } else []
     }
   };
-  let fr = frameOf(lightAt(c1));
-  let news = if fr > s.lastNewsFrame then [newsEvent(s, c1)] else [];
-  let s1 = { s | tau: c1.tau, t: c1.t, lastNewsFrame: if fr > s.lastNewsFrame then fr else s.lastNewsFrame, pendingReply: if length(reply) > 0 then None else s.pendingReply };
-  if span < years && toDeath <= toClock then { let (s2, e2) = endWith(s1, "captain_died"); (s2, reply ++ news ++ e2, true) }
-  else if span < years then { let (s2, e2) = endWith(s1, "earth_clock"); (s2, reply ++ news ++ e2, true) }
-  else (s1, reply ++ news, false)
+  let marked = foldl(\a d. restStep(s, a, d, true), { timed: [], frame: s.lastNewsFrame, seq: 0 }, restMarkTimes(span));
+  let acc = restStep(s, marked, span, false);
+  let evs = map(\x. x.ev, sortBy(byTime, acc.timed ++ reply));
+  let s1 = { s | tau: c1.tau, t: c1.t, lastNewsFrame: acc.frame, pendingReply: if length(reply) > 0 then None else s.pendingReply };
+  if span < years && toDeath <= toClock then { let (s2, e2) = endWith(s1, "captain_died"); (s2, evs ++ e2, true) }
+  else if span < years then { let (s2, e2) = endWith(s1, "earth_clock"); (s2, evs ++ e2, true) }
+  else (s1, evs, false)
 }
 
 -- ------------------------------------------------------------------ applying actions
@@ -404,9 +422,9 @@ pure func survey(s: GameState, d: Dilemma, a: Action) -> Result[(GameState, [Eve
     }
   }
 
-pure func waitHere(s: GameState) -> (GameState, [Event]) {
-  let we = eventNow(s, "wait", "The ship waits", "A year passes at rest.");
-  let (s1, revs, over) = advanceRest(s, waitYears());
+pure func waitHere(s: GameState, years: float) -> (GameState, [Event]) {
+  let we = eventNow(s, "wait", "The ship waits", if years == 1.0 then "A year passes at rest." else "${show(floatToInt(years))} years pass at rest.");
+  let (s1, revs, over) = advanceRest(s, years);
   if over then (s1, [we] ++ revs)
   else {
     let (s2, oevs) = lookAround({ s1 | phase: Docked }, stopLookS());
@@ -435,7 +453,7 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
     Survey(d) => survey(s, d, a),
     _ => Err({ key: a.key, reason: "not at a new arrival" })
   }
-  else if a.kind == "wait" then Ok(waitHere(s))
+  else if a.kind == "wait" then Ok(waitHere(s, a.cost.shipYears))
   else if a.kind == "end" then Ok(endWith(s, "ended_at_sol"))
   else Err({ key: a.key, reason: "unknown action kind ${a.kind}" })
 
@@ -455,12 +473,39 @@ pure func refusalFor(s: GameState, key: string) -> Refusal =
     _ => { key: key, reason: "no action with key \"${key}\" while ${phaseName(s.phase)}" }
   }
 
+-- The stretch of time a step moved, for the Bridge's "while you were away" line: the clocks
+-- before and after (their difference is the time passed) and the news and answers received.
+pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait"
+
+pure func stretchOf(before: GameState, after: GameState, kind: string, evs: [Event]) -> StretchView {
+  let news = filter(\e. e.kind == "news", evs);
+  {
+    kind: kind,
+    fromShipYears: before.tau,
+    fromEarthYears: before.t,
+    toShipYears: after.tau,
+    toEarthYears: after.t,
+    shipYears: after.tau - before.tau,
+    earthYears: after.t - before.t,
+    newsReceived: length(news),
+    repliesReceived: length(filter(\e. e.kind == "reply", evs)),
+    newestSentYears: foldl(\acc e. match (acc, e.sentYears) {
+      (None, y) => y,
+      (Some(a), Some(y)) => if y > a then Some(y) else Some(a),
+      (Some(a), None) => Some(a)
+    }, None, news)
+  }
+}
+
 export pure func stepKey(s: GameState, key: string) -> Result[(GameState, [Event]), Refusal] =
   match find(\a. a.key == key, legalActions(s)) {
     None => Err(refusalFor(s, key)),
     Some(a) => match apply(s, a) {
       Err(r) => Err(r),
-      Ok((s2, evs)) => Ok((logEvents({ s2 | steps: s.steps + 1 }, evs), evs))
+      Ok((s2, evs)) => {
+        let st = if movesTime(a.kind) then Some(stretchOf(s, s2, a.kind, evs)) else s2.stretch;
+        Ok((logEvents({ s2 | steps: s.steps + 1, stretch: st }, evs), evs))
+      }
     }
   }
 

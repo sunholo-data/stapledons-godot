@@ -46,8 +46,8 @@ key script reproduces a run.
 
 | Phase | Meaning | Keys |
 |---|---|---|
-| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here (new light arrives; the chart is redrawn); `e` end the voyage (at Sol only) |
-| `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` |
+| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `e` end the voyage (at Sol only) |
+| `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` |
 | `decision` | A jump stopped at an event that needs the captain (a crisis, or the test dilemma) | `1` `2` `3` (the options of `View.decision`) |
 | `survey` | Just arrived at a star: choose survey depth (strategy_decisions.stopoverDilemma) | `1` flyby, `2` 30-day survey, `3` 90-day harvest |
 | `ended` | The run is over; `View.ending` holds the chronicle | none |
@@ -59,7 +59,16 @@ After `y` the cruise is **one closed-form jump** (no ticks): `step` returns ever
 order up to arrival, or up to the first event that needs the captain (then the phase is
 `decision`). Answering continues the same jump.
 
-## Action
+## Waiting (a span of time at rest)
+
+`w` waits one year and `W` ten (`actions.waitSpans()`; one key each, so the TUI and agents send a
+single character). At rest both clocks run together, so a wait's `cost` is the span on each and no
+mass. The wait gathers events over the span: a `mark` ("At rest") at each whole year inside it, the
+newest week of Earth's news (`news`, dated by `sentYears`) at each mark and at the end when a new
+week has arrived, Earth's answer to the course (`reply`) when its light arrives, then one look at
+the sky at the end (`observe`): the chart is redrawn from fresher light. Nothing else happens at
+rest. A wait stops early, and ends the run, at the captain's end age or at Earth's clock.
+
 
 | Field | Meaning |
 |---|---|
@@ -91,7 +100,7 @@ from events alone.
 | `needsDecision` | True on the event a jump stopped at |
 
 Marks are monthly on legs up to two ship years, yearly on longer legs, and every leg has at
-least one. `news` is the newest light from Earth at a mark (Earth's feed for that week, dated
+least one; a wait marks each whole year (see "Waiting"). `news` is the newest light from Earth at a mark (Earth's feed for that week, dated
 by `sentYears`); it is absent when no new week of light arrived. `reply` is Earth's answer to
 the course the ship sent home at commit, received when its light reaches the ship.
 
@@ -114,6 +123,7 @@ the course the ship sent home at commit, received when its light reaches the shi
 | `recent` | [`Event`] | The last 60 events |
 | `actions` | [`Action`] | Same as `legal(s)` |
 | `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`), legs, stars visited, totals, every hindsight. Facts only, no score |
+| `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
 
 `ProfileView`: `key`, `kind`, `label`, `cost`, `cruiseOneMinusBeta`, `cruiseGamma`,
 `affordable`, `massReserveFraction`, `predicted` (`exact` or `none`), `noPredictionReason`,
@@ -146,6 +156,16 @@ Also: `record.input(key)` and `record.noted(key, note)` build inputs; `record.re
 replays a decoded file (an unknown setup id is an error); `record.replayDigest(r) -> string` is the byte witness
 the replay check compares (whole final state, final View, every event and refusal). `view.encodeView(v) -> string`
 is `encode(viewJson(v))`. Lines of any other `kind` are skipped by `decodeRun`, so later slices can add lines.
+
+## The time ribbon (L0c, presentation only)
+
+The TUI draws the events of a step as the time ribbon (`screens.ribbonRows`): one row per ship
+moment, the clocks of that moment, what happened, `· · · quiet` when only a mark is there, news
+with the Earth year it was sent, and a note when the captain's age passes a whole year (every one
+on monthly rows, each tenth on yearly rows). The watch tick (TUI key `t`: off, month, year) stops
+the ribbon at each row that starts a new ship month or a new year of the captain's age
+(`screens.ribbonStops`) until a key. Neither changes an input, an event or the state: `loop-test
+ribbonStable` plays the same keys with the tick off, by month and by year to the same run file.
 
 ## Display names and simplifications (L0b/L1b, as built)
 

@@ -11,13 +11,13 @@ module stapledons/sim/loop/screens
 -- Each screen carries one named enhancement slot ("picture: …", "portrait: …", "sound: …")
 -- shown as a one-line caption until E1 brings pictures and sound.
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
-  CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost)
+  CruiseView, HindsightView, LegView, ChronicleView, StretchView, Event, Action, Cost)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, roundInt, frac, bar, clockBar, gauge, pips, keycap,
   rule, box, beside, Point, chart, RibbonRow, ribbonLine, ribbonHeader, mergeSpans)
 import std/list (map, filter, foldl, flatMap, range, length, take, drop, reverse, zipWith, find, any, enumerate)
 import std/string (join, startsWith, contains, repeat, toUpper, split, words)
-import std/math (maxInt, minInt, absFloat, sqrt)
+import std/math (maxInt, minInt, absFloat, sqrt, floor, floatToInt)
 import std/option (Option, Some, None)
 
 -- ------------------------------------------------------------------ UI-side types
@@ -32,7 +32,9 @@ export type NoteRec = { at: int, shipYears: float, earthYears: float, screen: st
 --   selected  the candidate index the player is looking at (0: none)
 --   ribbon    the events of the last step, in time order; shown: how many rows are drawn so far
 --   writing   Some(text) while a note is being typed
-export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string] }
+--   watch     the watch tick: "off" | "month" | "year" (key t); watching: the ribbon is
+--             paused at a tick row and waits for a key
+export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string], watch: string, watching: bool }
 
 -- A screen profile: which fields are on screen (design §6.2). `default` shows everything;
 -- A1c adds `lean` for the screen experiments.
@@ -158,7 +160,7 @@ export pure func render(p: Profile, u: UiView, v: View, width: int, height: int)
 }
 
 pure func bodyOf(p: Profile, u: UiView, v: View, s: ScreenId, w: int, h: int) -> [[Span]] = match s {
-  Bridge => bridge(p, v, w),
+  Bridge => bridge(p, u, v, w),
   Chart => chartScreen(p, u, v, w, h),
   Plans => plansScreen(p, u, v, w),
   Ribbon => ribbonScreen(u, v, w),
@@ -175,7 +177,7 @@ pure func clockLines(c: Clocks, w: int) -> [[Span]] = {
   let bw = maxInt(10, minInt(40, w - 52))
   [clockBar("SHIP", Ship, c.captainAge, c.endAge, bw, "captain ${fixed(c.captainAge, 1)} of ${fixed(c.endAge, 0)} · ${years(c.shipYears)} y aboard"),
    clockBar("EARTH", Earth, c.earthYears, c.earthClockYears, bw, "${thousands(roundInt(c.earthYears))} of ${thousands(roundInt(c.earthClockYears))} y · ${thousands(roundInt(c.earthYearsLeft))} left"),
-   clockBar("LIGHT", Light, c.newestLightAgeYears, maxOf([c.newestLightAgeYears], 100.0), bw, "newest from home is ${years(c.newestLightAgeYears)} y old · sent in ${thousands(roundInt(c.newestLightYears))}")]
+   clockBar("LIGHT", Light, c.newestLightAgeYears, maxOf([c.newestLightAgeYears], 100.0), bw, "newest from home is ${years(c.newestLightAgeYears)} y old · sent ${years(c.newestLightYears)}")]
 }
 
 pure func shipLines(s: ShipView, w: int) -> [[Span]] = {
@@ -210,12 +212,23 @@ pure func pendingLines(v: View) -> [[Span]] = match v.phase {
   _ => []
 }
 
-pure func bridge(p: Profile, v: View, w: int) -> [[Span]] = {
+pure func bridge(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
   let left = shipLines(v.ship, w)
   let right = needLines(v.needs)
-  [[sp(Title, "clocks")]] ++ clockLines(v.clocks, w) ++ [[]] ++
+  [[sp(Title, "clocks"), sp(Dim, "    watch tick "), sp(Strong, u.watch), sp(Dim, "  (t: off · month · year; the ribbon stops at each tick)")]] ++ clockLines(v.clocks, w) ++ awayLine(v) ++ [[]] ++
   [whereLine(v)] ++ pendingLines(v) ++ [[]] ++
   beside(left, 58, 2, right) ++ hindsightTeaser(v)
+}
+
+-- "While you were away": the last stretch of time a step moved, as the kernel measured it, and
+-- how old the newest light from home is now.
+pure func awayLine(v: View) -> [[Span]] = match v.stretch {
+  None => [],
+  Some(st) => [[sp(Strong, "while away  "), sp(Earth, "Earth +${years(st.earthYears)} y"), tx("  "), sp(Ship, "ship +${years(st.shipYears)} y"), tx("  "),
+    sp(Light, "✉ ${show(st.newsReceived)} news")] ++
+    (if st.repliesReceived > 0 then [sp(Earth, " + Earth's answer")] else []) ++
+    (match st.newestSentYears { Some(y) => [sp(Light, ", newest sent ${years(y)}")], None => [] }) ++
+    [sp(Dim, ", home's light now "), sp(Light, "${years(v.clocks.newestLightAgeYears)} y old")]]
 }
 
 pure func hindsightTeaser(v: View) -> [[Span]] = match v.hindsight {
@@ -324,8 +337,8 @@ pure func plansScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = matc
 -- ------------------------------------------------------------------ the time ribbon
 
 pure func eventMark(e: Event) -> [Span] = match e.kind {
-  "news" => [sp(Light, "✉ "), tx(e.title)] ++ (match e.sentYears { Some(y) => [sp(Light, " (sent ${thousands(roundInt(y))})")], None => [] }),
-  "reply" => [sp(Earth, "✉ reply "), tx(e.title)] ++ (match e.sentYears { Some(y) => [sp(Earth, " (sent ${thousands(roundInt(y))})")], None => [] }),
+  "news" => [sp(Light, "✉ sent ${match e.sentYears { Some(y) => years(y), None => "?" }}: "), tx(if e.text == "" then e.title else e.text)],
+  "reply" => [sp(Earth, "✉ ${e.title}"), sp(Earth, match e.sentYears { Some(y) => " (sent ${years(y)})", None => "" })],
   "decision" => [sp(Bad, "! "), sp(Strong, e.title)],
   "answer" => [sp(Warn, "↳ "), tx(e.title)],
   "arrival" => [sp(Good, "◎ "), sp(Strong, e.title)],
@@ -341,8 +354,28 @@ pure func eventMark(e: Event) -> [Span] = match e.kind {
 
 pure func sameMoment(a: Event, b: Event) -> bool = absFloat(a.shipYears - b.shipYears) < 0.000000001
 
--- Events at the same ship moment share one row; a row of marks alone is a quiet stretch.
-export pure func ribbonRows(events: [Event]) -> [RibbonRow] = reverse(foldl(\acc e. match acc {
+-- Events at the same ship moment share one row; a row of marks alone is a quiet stretch. A row
+-- where the captain's age passes a whole year notes the birthday (the age is the event's own
+-- field), so the ribbon shows who aged.
+export pure func ribbonRows(events: [Event]) -> [RibbonRow] = withBirthdays(rawRibbonRows(events))
+
+pure func wholeAge(a: float) -> int = floatToInt(floor(a + 0.000000001))
+
+pure func sndOf(p: (a, b)) -> b = { let (_, y) = p; y }
+
+-- On rows a month apart every birthday is noted; on rows a year apart (long legs, waits) the
+-- age column already counts the years, so only each tenth birthday is.
+pure func withBirthdays(rows: [RibbonRow]) -> [RibbonRow] = reverse(sndOf(foldl(\acc r. {
+  let (prev, out) = acc
+  let born = match prev {
+    Some(p) => wholeAge(r.captainAge) > wholeAge(p.captainAge) && (r.ship - p.ship < 0.5 || wholeAge(r.captainAge) % 10 == 0),
+    None => false
+  }
+  let note = if r.quiet then [sp(Ship, "  ★ the captain turns ${show(wholeAge(r.captainAge))}")] else [sp(Dim, "  ·  "), sp(Ship, "★ the captain turns ${show(wholeAge(r.captainAge))}")]
+  (Some(r), (if born then { r | marks: r.marks ++ note } else r) :: out)
+}, (None, []), rows)))
+
+pure func rawRibbonRows(events: [Event]) -> [RibbonRow] = reverse(foldl(\acc e. match acc {
   [] => [rowOf([e])],
   r :: rest => match r {
     (first, evs) => if sameMoment(first, e) then (first, evs ++ [e]) :: rest else rowOf([e]) :: acc
@@ -366,18 +399,51 @@ pure func join2(xs: [[Span]]) -> [Span] = match xs {
 
 export pure func ribbonRowCount(events: [Event]) -> int = length(ribbonRows(events))
 
+-- The watch tick (design §2): the rows the ribbon stops at, as counts of rows shown. A row is a
+-- tick row when it starts a new ship month ("month") or a new year of the captain's age
+-- ("year") after the row before it; the first row and the last are always stops. Presentation
+-- only: the events, the run and its replay are the same whatever the tick.
+export pure func ribbonStops(events: [Event], watch: string) -> [int] = {
+  let rows = ribbonRows(events)
+  let n = length(rows)
+  let bucket = \r. if watch == "year" then wholeAge(r.captainAge) else floatToInt(floor(r.ship * 12.0 + 0.000001))
+  let ticks = sndOf(foldl(\acc ir. {
+    let (i, r) = ir
+    let (prev, out) = acc
+    let b = bucket(r)
+    (Some(b), if prev == Some(b) then out else out ++ [i + 1])
+  }, (None, []), enumerate(rows)))
+  if n == 0 then [] else if any(\k. k == n, ticks) then ticks else ticks ++ [n]
+}
+
+-- The next stop after `shown` rows (the end when there is none).
+export pure func nextStop(events: [Event], watch: string, shown: int) -> int =
+  match filter(\k. k > shown, ribbonStops(events, watch)) { k :: _ => k, [] => ribbonRowCount(events) }
+
 pure func ribbonScreen(u: UiView, v: View, w: int) -> [[Span]] = {
   let rows = ribbonRows(u.ribbon)
   let n = length(rows)
   let shown = minInt(n, maxInt(0, u.shown))
+  let span = match (take(1, rows), drop(maxInt(0, n - 1), rows)) {
+    ([a], [b]) => [sp(Dim, "  ship "), sp(Ship, "${years(a.ship)} → ${years(b.ship)} y"), sp(Dim, " · Earth "), sp(Earth, "${years(a.earth)} → ${years(b.earth)} y"), sp(Dim, " · age "), sp(Ship, "${fixed(a.captainAge, 1)} → ${fixed(b.captainAge, 1)}")],
+    _ => []
+  }
   let title = match v.cruise {
     Some(c) => [sp(Title, "crossing "), tx("to ${c.toName} · ${profileShort(c.profile)} · ")] ++ bar(Ship, frac(c.doneShipYears, c.legShipYears), 16) ++ [sp(Ship, " ${years(c.doneShipYears)} of ${years(c.legShipYears)} ship y")],
-    None => [sp(Title, "the last stretch of time"), sp(Dim, "  (${show(n)} rows: one per ship month on short legs, per year on long ones)")]
+    None => [sp(Title, "the last stretch of time")] ++ span
+  }
+  let how = [sp(Dim, "${show(n)} ${if n == 1 then "row" else "rows"}: a row a ship month, a year on long legs and waits · watch tick "), sp(Strong, u.watch), sp(Dim, " (t)")]
+  let now = match drop(maxInt(0, shown - 1), take(shown, rows)) {
+    [r] => [clockBar("SHIP", Ship, r.captainAge, v.clocks.endAge, 30, "captain ${fixed(r.captainAge, 1)} of ${fixed(v.clocks.endAge, 0)}"),
+            clockBar("EARTH", Earth, r.earth, v.clocks.earthClockYears, 30, "Earth year ${years(r.earth)} · newest news from home sent ${years(r.light)}"), []],
+    _ => []
   }
   let maxRows = 18
   let visible = drop(maxInt(0, shown - maxRows), take(shown, rows))
-  let more = if shown < n then [[sp(Dim, "   ▼ playing… any key skips to the end")]] else if n == 0 then [[sp(Dim, "   nothing has happened yet: commit a plan, or wait")]] else []
-  [title, [], ribbonHeader()] ++ map(\r. ribbonLine(r, w - 2), visible) ++ more
+  let more = if u.watching then (if shown < n then [[sp(Warn, "   ⏸ watching by ${u.watch}: "), tx("any key for the next tick · Esc runs to the end · t changes the tick")]]
+                                  else [[sp(Warn, "   ⏸ the stretch is over: "), tx("any key goes on")]])
+    else if shown < n then [[sp(Dim, "   ▼ playing… any key skips to the end")]] else if n == 0 then [[sp(Dim, "   nothing has happened yet: commit a plan, or wait")]] else []
+  [title, how, []] ++ now ++ [ribbonHeader()] ++ map(\r. ribbonLine(r, w - 2), visible) ++ more
 }
 
 -- ------------------------------------------------------------------ Hindsight
@@ -416,8 +482,8 @@ pure func legRow(l: LegView) -> [Span] =
    sp(Mass, padTextLeft(kilograms(l.massKg), 9)), if l.arrived then sp(Good, "  arrived") else sp(Warn, "  under way")]
 
 pure func eventLine(e: Event, w: int) -> [Span] =
-  [sp(Ship, padTextLeft(years(e.shipYears), 7)), sp(Dim, " │ "), sp(Earth, padTextLeft(thousands(roundInt(e.earthYears)), 7)), sp(Dim, " │ ")] ++ eventMark(e) ++
-  (if e.text == "" || e.text == e.title then [] else [sp(Dim, "  ${e.text}")])
+  [sp(Ship, padTextLeft(years(e.shipYears), 7)), sp(Dim, " │ "), sp(Earth, padTextLeft(years(e.earthYears), 7)), sp(Dim, " │ ")] ++ eventMark(e) ++
+  (if e.text == "" || e.text == e.title || e.kind == "news" then [] else [sp(Dim, "  ${e.text}")])
 
 pure func logScreen(v: View, w: int) -> [[Span]] =
   [[sp(Title, "legs flown")]] ++ (if length(v.legs) == 0 then [[sp(Dim, "   none yet")]] else map(\l. legRow(l), v.legs)) ++
@@ -431,9 +497,11 @@ pure func helpScreen(w: int) -> [[Span]] =
   [[sp(Title, "keys")],
    [tx("   "), keycap("b"), tx(" bridge  "), keycap("m"), tx(" star chart  "), keycap("o"), tx(" plans  "), keycap("r"), tx(" ribbon  "), keycap("i"), tx(" hindsight  "), keycap("l"), tx(" log  "), keycap("j"), tx(" notes")],
    [tx("   "), keycap("1"), tx("-"), keycap("9"), tx(" a star (10+: two digits; ↑↓ steps), then "), keycap("c"), tx(" conserve  "), keycap("s"), tx(" cruise  "), keycap("p"), tx(" push   "), keycap("h"), tx(" the way home")],
-   [tx("   "), keycap("y"), sp(Bad, " commit: final, nothing undoes it  "), keycap("x"), tx(" cancel a plan  "), keycap("w"), tx(" wait a year  "), keycap("e"), tx(" end at Sol")],
+   [tx("   "), keycap("y"), sp(Bad, " commit: final, nothing undoes it  "), keycap("x"), tx(" cancel a plan  "), keycap("e"), tx(" end the voyage (at Sol only)")],
+   [tx("   "), keycap("w"), tx(" wait here a year  "), keycap("W"), tx(" wait here ten years (news from home keeps arriving; the chart is redrawn)")],
    [tx("   "), keycap("n"), tx(" write a note (it never changes the game)  "), keycap("q"), tx(" quit (the run is saved)  "), keycap("Tab"), tx(" next screen")],
-   [tx("   while time plays out, any key skips to the end of the ribbon")],
+   [tx("   "), keycap("t"), tx(" watch tick: off · month · year; with a tick the ribbon stops at each tick row until a key")],
+   [tx("   while time plays out, any key skips to the end of the ribbon (Esc, when watching)")],
    [],
    [sp(Title, "colours")],
    [tx("   "), sp(Ship, "█ ship time"), tx(": the crew's years   "), sp(Earth, "█ Earth time"), tx(": home's years   "), sp(Light, "█ light"), tx(": how old what you see is")],
@@ -451,7 +519,7 @@ pure func endingTitle(kind: string) -> string = match kind {
 }
 
 pure func chronicleScreen(v: View, w: int) -> [[Span]] = match v.ending {
-  None => bridge(defaultProfile(), v, w),
+  None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false }, v, w),
   Some(c) => {
     let bw = maxInt(10, minInt(40, w - 52))
     [[sp(Title, "chronicle  "), sp(Strong, endingTitle(c.kind))], [sp(Dim, c.text)], []] ++

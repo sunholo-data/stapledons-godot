@@ -16,6 +16,7 @@ import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/list (map, filter, flatMap, foldl, any, take, sortBy, length, enumerate)
 import std/option (Option, Some, None)
 import std/string (compare, join, split)
+import std/math (floatToInt)
 
 -- ------------------------------------------------------------------ the chart
 
@@ -170,8 +171,17 @@ pure func decisionActions(kind: string, d: Dilemma) -> [Action] =
 
 export pure func waitYears() -> float = 1.0
 
-pure func waitAction() -> Action =
-  { key: "w", kind: "wait", label: "Wait here a year", target: "", choice: "", cost: { shipYears: waitYears(), earthYears: waitYears(), massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: ["new light arrives", "the chart is redrawn"] }
+-- The spans a captain may wait at rest: w one year, W ten. At rest both clocks run together,
+-- so the cost is the span on each; news from home keeps arriving on the light cone, and the
+-- chart is redrawn from a fresh look when the wait ends.
+export pure func waitSpans() -> [(string, float)] = [("w", 1.0), ("W", 10.0)]
+
+pure func waitLabel(years: float) -> string = if years == 1.0 then "Wait here a year" else "Wait here ${show(floatToInt(years))} years"
+
+pure func waitAction(key: string, years: float) -> Action =
+  { key: key, kind: "wait", label: waitLabel(years), target: "", choice: "", cost: { shipYears: years, earthYears: years, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: ["news from home keeps arriving", "the chart is redrawn"] }
+
+pure func waitActions() -> [Action] = map(\ky. match ky { (k, y) => waitAction(k, y) }, waitSpans())
 
 pure func endAction() -> Action =
   { key: "e", kind: "end", label: "End the voyage at Sol", target: "Sol", choice: "", cost: noCost(), reasons: ["final"] }
@@ -186,8 +196,8 @@ pure func atSol(s: GameState) -> bool = s.at == "Sol"
 
 export pure func legal(s: GameState) -> [Action] =
   match s.phase {
-    Docked => planActions(s) ++ [waitAction()] ++ (if atSol(s) then [endAction()] else []),
-    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ [waitAction()],
+    Docked => planActions(s) ++ waitActions() ++ (if atSol(s) then [endAction()] else []),
+    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(),
     InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d), None => [] },
     Survey(d) => decisionActions("survey", d),
     Over(_) => []

@@ -163,10 +163,10 @@
         "make loop-replay-test (AC2, notes do not change replay)",
         "loop-test ribbonStable"
       ],
-      "passes": null,
+      "passes": true,
       "started": "2026-12-13",
-      "completed": null,
-      "notes": "Replay part done: sim/loop/record.ail (NDJSON header+inputs, notes never reach step, encodeRun/decodeRun/replay/replayRun/replayDigest); make loop-replay-test passes (two-leg runs, seeds 7 and 11, notes change nothing, file round-trip). NOT done here: the time ribbon (wait <span>, watch tick, ribbonStable) - left for the TUI slice; the kernel offers w (wait 1 year) only."
+      "completed": "2026-12-14",
+      "notes": "Replay part done: sim/loop/record.ail (NDJSON header+inputs, notes never reach step, encodeRun/decodeRun/replay/replayRun/replayDigest); make loop-replay-test passes (two-leg runs, seeds 7 and 11, notes change nothing, file round-trip). Time ribbon done on loop/polish (2026-12-14): the kernel waits a span (w 1 year, W 10 years; a mark and the newest week of news from home each whole year, Earth's answer, a fresh look at the end) and View.stretch measures the last stretch for the Bridge's 'while away' line; the TUI ribbon dates every news row by the Earth year it was SENT, marks quiet rows, notes birthdays, shows the ship and Earth clocks advancing, and the watch tick (t: off/month/year) stops it at each tick row until a key. loop-test ribbonStable passes (long leg one row per ship year, ten-year wait, stops, same run file with the tick off/month/year), so passes=true."
     },
     {
       "id": "L0d",

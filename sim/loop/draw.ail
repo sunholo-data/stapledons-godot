@@ -293,7 +293,8 @@ export pure func chart(points: [Point], background: [(float, float)], xmax: floa
 -- ------------------------------------------------------------------ the time ribbon
 
 -- One ribbon row: the three clocks and the newest light from home at that moment, then what
--- happened. All numbers are View/event fields; `quiet` marks a stretch with nothing in it.
+-- happened. All numbers are View/event fields; `quiet` marks a stretch with nothing in it (its
+-- marks, if any, are notes of time such as a birthday, drawn after the quiet word).
 export type RibbonRow = { ship: float, earth: float, captainAge: float, light: float, marks: [Span], quiet: bool } deriving (Eq)
 
 export pure func ribbonHeader() -> [Span] =
@@ -302,6 +303,6 @@ export pure func ribbonHeader() -> [Span] =
 export pure func ribbonLine(r: RibbonRow, width: int) -> [Span] = {
   let head = [sp(Ship, padTextLeft(years(r.ship), 7)), tx(" "), sp(Dim, "│"), sp(Earth, padTextLeft(years(r.earth), 9)), tx(" "), sp(Dim, "│"),
               sp(Ship, padTextLeft(fixed(r.captainAge, 1), 5)), tx(" "), sp(Dim, "│"), sp(Light, padTextLeft(years(r.light), 6)), tx(" "), sp(Dim, "│ ")]
-  let tail = if r.quiet then [sp(Dim, "· · · quiet")] else r.marks
+  let tail = if r.quiet then [sp(Dim, "· · · quiet")] ++ r.marks else r.marks
   fit(head ++ tail, width)
 }

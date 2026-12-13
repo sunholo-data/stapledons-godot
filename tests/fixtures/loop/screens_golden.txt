@@ -2,10 +2,10 @@
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-clocks                                                                                              
+clocks    watch tick off  (t: off · month · year; the ribbon stops at each tick)                    
 SHIP   █████████████▋░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 34.2 of 100 · 4.20 y aboard                 
 EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
-LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent in 4,198      
+LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
 at Sol · 0.00 ly from Sol · 0 legs flown                                                            
 next choose a destination: [m] chart  [o] plans                                                     
@@ -79,10 +79,10 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-clocks                                                                                              
+clocks    watch tick off  (t: off · month · year; the ribbon stops at each tick)                    
 SHIP   █████████████▋░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 34.2 of 100 · 4.20 y aboard                 
 EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
-LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent in 4,198      
+LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
 at Sol · 0.00 ly from Sol · 0 legs flown                                                            
 plan Tau Ceti e by cruise: 5.95 ship y  14.3 Earth y  7,770 kg                                      
@@ -101,13 +101,17 @@ sensors  ██████▍░░░░░░░░░ calibrated 40%
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-the last stretch of time  (7 rows: one per ship month on short legs, per year on long ones)         
+the last stretch of time  ship 0.00 → 5.95 y · Earth 0.00 → 14.3 y · age 30.0 → 36.0                
+7 rows: a row a ship month, a year on long legs and waits · watch tick off (t)                      
+                                                                                                    
+SHIP   ██████████▊░░░░░░░░░░░░░░░░░░░ captain 36.0 of 100                                           
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 14.3 · newest news from home sent 10.3             
                                                                                                     
  ship y │  Earth y │  age │ light │ what happened                                                   
    0.00 │     0.00 │ 30.0 │  0.00 │ ▶ committed to Tau Ceti by cruise                               
    0.50 │     1.20 │ 30.5 │  0.00 │ · · · quiet                                                     
    1.00 │     2.40 │ 31.0 │  0.00 │ · · · quiet                                                     
-   1.50 │     3.60 │ 31.5 │  0.00 │ ✉ Earth: the first Mars city votes (sent 1)                     
+   1.50 │     3.60 │ 31.5 │  0.00 │ ✉ sent 1.10: Earth: the first Mars city votes                   
    2.00 │     4.80 │ 32.0 │  0.80 │ · · · quiet                                                     
    2.50 │     6.00 │ 32.5 │  2.00 │ · · · quiet                                                     
    5.95 │     14.3 │ 36.0 │  10.3 │ ◎ arrived at Tau Ceti  ·  ◐ the light was right                 
@@ -172,15 +176,15 @@ legs flown
   1 Tau Ceti e        cruise      5.95 ship y    14.3 Earth y  7,770 kg  arrived                    
                                                                                                     
 recent   ship y │ Earth y │ what                                                                    
-   0.00 │       0 │ ▶ committed to Tau Ceti by cruise                                               
-   0.50 │       1 │ year 1                                                                          
-   1.00 │       2 │ year 2                                                                          
-   1.50 │       4 │ year 3                                                                          
-   1.50 │       4 │ ✉ Earth: the first Mars city votes (sent 1)                                     
-   2.00 │       5 │ year 4                                                                          
-   2.50 │       6 │ year 5                                                                          
-   5.95 │      14 │ ◎ arrived at Tau Ceti                                                           
-   5.95 │      14 │ ◐ the light was right                                                           
+   0.00 │    0.00 │ ▶ committed to Tau Ceti by cruise                                               
+   0.50 │    1.20 │ year 1                                                                          
+   1.00 │    2.40 │ year 2                                                                          
+   1.50 │    3.60 │ year 3                                                                          
+   1.50 │    3.60 │ ✉ sent 1.10: Earth: the first Mars city votes                                   
+   2.00 │    4.80 │ year 4                                                                          
+   2.50 │    6.00 │ year 5                                                                          
+   5.95 │    14.3 │ ◎ arrived at Tau Ceti                                                           
+   5.95 │    14.3 │ ◐ the light was right                                                           
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now [1] flyby  [2] 30-day survey  [3] 90-day harvest                                               
@@ -200,9 +204,11 @@ your notes  (n writes one; they go into the run file beside your next move, neve
 keys                                                                                                
    [b] bridge  [m] star chart  [o] plans  [r] ribbon  [i] hindsight  [l] log  [j] notes             
    [1]-[9] a star (10+: two digits; ↑↓ steps), then [c] conserve  [s] cruise  [p] push   [h] the wa…
-   [y] commit: final, nothing undoes it  [x] cancel a plan  [w] wait a year  [e] end at Sol         
+   [y] commit: final, nothing undoes it  [x] cancel a plan  [e] end the voyage (at Sol only)        
+   [w] wait here a year  [W] wait here ten years (news from home keeps arriving; the chart is redra…
    [n] write a note (it never changes the game)  [q] quit (the run is saved)  [Tab] next screen     
-   while time plays out, any key skips to the end of the ribbon                                     
+   [t] watch tick: off · month · year; with a tick the ribbon stops at each tick row until a key    
+   while time plays out, any key skips to the end of the ribbon (Esc, when watching)                
                                                                                                     
 colours                                                                                             
    █ ship time: the crew's years   █ Earth time: home's years   █ light: how old what you see is    

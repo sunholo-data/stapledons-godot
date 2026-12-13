@@ -5,7 +5,7 @@ module stapledons/sim/loop/state
 -- play, the run log and the hidden truth (sim/loop/truth.ail). A client reads it only through
 -- view.observe. Pure; strict-bytecode clean.
 
-import stapledons/sim/loop/types (Setup, Event, LegView, HindsightView)
+import stapledons/sim/loop/types (Setup, Event, LegView, HindsightView, StretchView)
 import stapledons/sim/loop/truth (Truth, WorldPos)
 import stapledons/sim/core (Params as ShipParams, defaultParams, availableKgStart)
 import stapledons/sim/evidence (WorldBelief)
@@ -97,6 +97,7 @@ export type GameState = {
   testDone: bool,
   logRev: [Event],
   steps: int,
+  stretch: Option[StretchView],
   truth: Truth
 }
 

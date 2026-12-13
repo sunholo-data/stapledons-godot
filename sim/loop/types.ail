@@ -204,6 +204,26 @@ export type DecisionView = { id: string, title: string, brief: string, options: 
 -- In flight (a jump stopped mid-leg): where to, and how far along in proper time.
 export type CruiseView = { to: string, toName: string, profile: string, legShipYears: float, legEarthYears: float, doneShipYears: float }
 
+-- The last stretch of time a step moved (a commit, an answer, a survey or a wait): the clocks
+-- at its start and end, the time passed on each (the kernel's own clock readings, subtracted
+-- here so no screen derives them) and what reached the ship from home on the way.
+--   kind             the action kind that moved time ("commit" | "choose" | "survey" | "wait")
+--   newsReceived     how many weeks of Earth's news arrived (Event kind "news")
+--   repliesReceived  Earth's answers to the course received (Event kind "reply")
+--   newestSentYears  the Earth year the newest news received was sent; None when none came
+export type StretchView = {
+  kind: string,
+  fromShipYears: float,
+  fromEarthYears: float,
+  toShipYears: float,
+  toEarthYears: float,
+  shipYears: float,
+  earthYears: float,
+  newsReceived: int,
+  repliesReceived: int,
+  newestSentYears: Option[float]
+}
+
 -- What the light said at commit, what was predicted for arrival, and what was there.
 -- Read after arrival only (the ship is there; D-68 allows it).
 export type HindsightView = {
@@ -274,5 +294,6 @@ export type View = {
   legs: [LegView],
   recent: [Event],
   actions: [Action],
-  ending: Option[ChronicleView]
+  ending: Option[ChronicleView],
+  stretch: Option[StretchView]
 }

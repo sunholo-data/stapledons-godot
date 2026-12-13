@@ -17,6 +17,14 @@ j
 ?
 y
 1
+t
+t
+W
+
+
+esc
+b
+t
 e
 b
 l
