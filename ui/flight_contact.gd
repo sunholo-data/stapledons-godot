@@ -28,6 +28,7 @@ var selected_voice := "voice_nadia_voronova"
 var selected_payload := "efficiency_blueprint"
 var _last_tx := ""
 var _reply: Dictionary = {}
+var _review_event: Dictionary = {}
 var _carrier := false
 var _signable := false
 var hold_reason := ""
@@ -209,6 +210,7 @@ func present(orb: Dictionary, contact: Dictionary, people: Array, options: Array
 		selected_voice = "voice_nadia_voronova"
 		writing = false
 		viewing_log = false
+		_review_event = {}
 		feedback.text = ""
 	_last_tx = id
 	submitted = false
@@ -279,6 +281,26 @@ func arrival_summary() -> String:
 	return "%s · %s. %s" % [label,model_name(place),quiet_summary(place)]
 
 
+## The ship can move between sending a message and hearing the answer.
+## A historical receipt can support a report to Sol but cannot open a channel.
+func review_exchange(event: Dictionary) -> void:
+	writing = false
+	feedback.text = ""
+	viewing_log = not (_carrier and event.get("id") == "contact_"+_last_tx and event.get("star_id") == place.get("star_id"))
+	_review_event = event.duplicate(true) if viewing_log else {}
+	_render()
+
+
+func _selected_receipt() -> Dictionary:
+	if not viewing_log:
+		return _reply
+	if not _review_event.is_empty():
+		for r: Dictionary in state.get("exchanges",[]):
+			if _review_event.get("id") == "contact_"+str(r.tx_id) and _review_event.get("star_id") == r.host_id:
+				return r
+	return {}
+
+
 func _render() -> void:
 	var anchored := not str(place.get("star_id","")).is_empty()
 	var planet := str(place.get("planet_name", place.get("name","")))
@@ -314,7 +336,7 @@ func _render() -> void:
 		var qualifier := "The source is %s. " % source if body != place.get("planet_id") else ""
 		if signed:
 			headline.text = "Message sent   ·   Awaiting reply" if pending else ("First contact   ·   " + source if _reply.first_contact else ("Reply received" if received else "No reply received"))
-			detail.text = _receipt_text(_reply)
+			detail.text = qualifier + _receipt_text(_reply)
 		elif confidence < 65.0:
 			headline.text = "Radio carrier detected   ·   %s decoded" % lock
 			detail.text = qualifier + "The crew picked up structured radio emissions. Decode the mathematical primer to 65% before deciding whether to reply."
@@ -324,18 +346,29 @@ func _render() -> void:
 		else:
 			headline.text = "Choose what to disclose   ·   %s decoded" % lock
 			detail.text = qualifier + "We can send a message. Only an answer will establish contact."
+			for known: Dictionary in state.get("known_hosts",[]):
+				if known.get("host_id") == place.get("star_id"):
+					detail.text = qualifier + "Existing channel   ·   Trust %.0f%%. Choose what else to share." % (100.0*float(known.trust))
+					break
 	if held:
 		detail.text += "\n" + hold_reason + " Answer the crew before advancing time, then return with X."
-	if viewing_log:
+	var receipt := _selected_receipt()
+	var reviewing := viewing_log and not _review_event.is_empty()
+	if reviewing:
+		kicker.text = "EXCHANGE LOG   /   " + str(_review_event.get("eyebrow",""))
+		kicker.tooltip_text = kicker.text
+		headline.text = str(_review_event.get("title","Received message"))
+		detail.text = _receipt_text(receipt) if not receipt.is_empty() else str(_review_event.get("summary",""))
+	elif viewing_log:
 		headline.text = "Exchange log"
 		log_text.text = ""
 		for r: Dictionary in state.get("exchanges",[]):
 			log_text.add_text("%s   ·   %s   ·   %s\n%s\n\n" % [r.body_name, r.speaker_name, _block_label(r.payload_ids[0]), _receipt_text(r)])
-	detail.visible = not viewing_log
-	log_text.visible = viewing_log
-	history_button.visible = not state.get("exchanges",[]).is_empty()
-	history_button.text = "Back to survey" if viewing_log else "Exchange log"
-	inspect_button.visible = anchored and not place.get("unresolved",false)
+	detail.visible = not viewing_log or reviewing
+	log_text.visible = viewing_log and not reviewing
+	history_button.visible = reviewing or not state.get("exchanges",[]).is_empty()
+	history_button.text = ("Back to survey" if anchored else "Back to receiver") if viewing_log else "Exchange log"
+	inspect_button.visible = anchored and not reviewing and not place.get("unresolved",false)
 	chart_button.theme_type_variation = "HUDSelected" if not _carrier else "HUDButton"
 	composer.visible = _signable
 	order_summary.visible = _signable
@@ -347,8 +380,8 @@ func _render() -> void:
 	decode_button.text = "Decode primer · %d ship days" % int(state.get("decode_days",0))
 	wait_button.visible = pending and _carrier and not viewing_log and not held
 	write_button.visible = signed and not pending and _carrier and not viewing_log
-	var research := str(_reply.get("blueprint_id",""))
-	beam_button.visible = received and not viewing_log and not writing and not research.is_empty() and not state.get("research_reports",[]).any(func(r):return r.blueprint_id == research)
+	var research := str(receipt.get("blueprint_id",""))
+	beam_button.visible = receipt.get("status") == "received" and not writing and not research.is_empty() and not state.get("research_reports",[]).any(func(r):return r.blueprint_id == research)
 	feedback.visible = not feedback.text.is_empty()
 	for button: Button in [decode_button,wait_button,write_button,beam_button,payload,speaker]:
 		button.disabled = submitted
@@ -356,6 +389,7 @@ func _render() -> void:
 
 
 func _toggle_log() -> void:
+	_review_event = {}
 	viewing_log = not viewing_log
 	_render()
 
@@ -368,11 +402,12 @@ func _write() -> void:
 
 
 func _submit(action: Dictionary) -> void:
-	if submitted or not is_visible_in_tree() or viewing_log:
+	var report_order: bool = action.kind == "beam_earth"
+	if submitted or not is_visible_in_tree() or (viewing_log and not report_order):
 		return
 	submitted = true
-	action["target"] = place.get("star_id","")
-	action["body_id"] = state.get("carrier_body_id","")
+	action["target"] = _selected_receipt().get("host_id","") if report_order else place.get("star_id","")
+	action["body_id"] = _selected_receipt().get("body_id","") if report_order else state.get("carrier_body_id","")
 	feedback.text = {
 		"decode_assign":"Linguists are working through the primer…",
 		"compose_send":"Transmitting the signed message…",
@@ -400,8 +435,9 @@ func _wait() -> void:
 
 
 func _beam() -> void:
-	if beam_button.visible and _carrier and _reply.get("status") == "received":
-		_submit({"kind":"beam_earth","tx_id":_last_tx})
+	var receipt := _selected_receipt()
+	if beam_button.visible and receipt.get("status") == "received":
+		_submit({"kind":"beam_earth","tx_id":receipt.tx_id})
 
 
 func report(message: String, refused := false) -> void:

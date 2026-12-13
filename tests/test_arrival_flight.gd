@@ -158,6 +158,7 @@ func run() -> void:
 	demo.set_strategy_pace(4.0)
 	print("Depart ",sim.world.journey.plan.target.id)
 	var quick := OS.get_cmdline_user_args().has("--short-crossing")
+	var approach: String = {"quiet":"crew","bio":"contact","radio":"navigation"}[flight]
 	var station_checked := false
 	deadline = Time.get_ticks_msec()+320000
 	while demo.live_journey and sim.last_error.is_empty() and Time.get_ticks_msec() < deadline:
@@ -166,16 +167,16 @@ func run() -> void:
 		if demo.is_time_paused():
 			printerr("Unexpected stop ",deck.get_active_event().get("template_id","")," crew holds ",sim.crew.get("holds",[]))
 			break
-		if flight == "bio" and not station_checked and float(sim.world.clock.tau) > 0.53:
-			await tap(KEY_X)
-			station_checked = check(demo.consoles.focused == "contact","station open on approach")
+		if not station_checked and float(sim.world.clock.tau) > 0.53:
+			await tap({"contact":KEY_X,"crew":KEY_C,"navigation":KEY_M}[approach])
+			station_checked = check(demo.consoles.focused == approach,"station open on approach " + approach)
 			if not station_checked: finish(); return
 		# Fast diagnostic only. Acceptance still flies every paced heartbeat.
 		if quick and helm.journey_state() == "committed" and sim.drain():
 			if not check(sim.send([],0.035),"advance part of this crossing"): finish(); return
 			demo.journey_tick()
 		await process_frame
-	if flight == "bio" and not check(station_checked,"arrived with the receiver open"): finish(); return
+	if not check(station_checked,"approached with " + approach + " open"): finish(); return
 	await at_orbit(destination)
 
 func at_orbit(destination: String) -> void:
@@ -185,7 +186,8 @@ func at_orbit(destination: String) -> void:
 	print("Orbit ",helm.journey_state()," / ",arrival.get("title","")," / ",arrival.get("summary","")," / ",sim.civic.get("contact",{}).get("orbital_survey",[]))
 	if not check(helm.journey_state() == "arrived" and not demo.live_journey and sim.last_error.is_empty(),"arrive at rest"): finish(); return
 	if not check(deck.is_card_open() and demo.is_time_paused() and arrival.get("template_id") == "disc_orbital_arrival" and arrival.get("star_id") == destination,"arrival decision pauses once"): finish(); return
-	if not check(brief_accessible(),"both arrival orders unobstructed"): finish(); return
+	if not check(brief_accessible() and demo.consoles.focused.is_empty() and not demo.navigation_window.visible,"both arrival orders unobstructed"): finish(); return
+	if flight == "quiet" and not await station_inboxes(destination): finish(); return
 	if flight == "bio":
 		if not await click(deck.find_child("ChoiceButton_rest_and_harvest_first",true,false)): finish(); return
 		if not check(demo.consoles.focused == "town" and not demo.is_time_paused(),"rest opens the Commons"): finish(); return
@@ -222,9 +224,21 @@ func at_orbit(destination: String) -> void:
 		await capture("day")
 		await tap(KEY_ESCAPE)
 		check(not demo.body_closeup_open() and cc.visible,"return to survey")
-	if failures == 0:
+	if failures == 0 and not OS.get_cmdline_user_args().has("--leave-before-reply"):
 		await next_course(panel,destination)
 	finish()
+
+func station_inboxes(destination: String) -> bool:
+	for station in ["crew","navigation","comms","town","archive","contact"]:
+		await tap(KEY_ESCAPE)
+		if not check(not deck.is_card_open(),"defer before " + station): return false
+		if not check(demo.consoles.open_strategy_station(station),"open " + station): return false
+		await settle()
+		await tap(KEY_F6)
+		await settle()
+		if not check(demo.consoles.focused.is_empty() and not demo.navigation_window.visible and brief_accessible() and demo.is_time_paused()
+				and deck.get_active_event().get("star_id") == destination,"F6 reopens the deferred order from " + station): return false
+	return check(deck.get_event_log().filter(func(ev):return ev.get("template_id")=="disc_orbital_arrival").size()==1,"reopening cannot duplicate the arrival")
 
 func brief_accessible() -> bool:
 	var c: ShipConsoles = demo.consoles
@@ -268,6 +282,26 @@ func answer_crew(hold: Dictionary) -> bool:
 		if not check(stations.focused == "contact","return to Contact via X"):return false
 	return check(not sim.crew.get("holds",[]).any(func(h):return h.id == hold.id),"resolve "+str(hold.id))
 
+func leave_before_reply(panel: Control) -> bool:
+	if not await click(panel.chart_button):return false
+	if not check(helm.select_by_id(ALPHA),"plot Alpha before receiving the reply"):return false
+	var deadline := Time.get_ticks_msec()+12000
+	while helm.field_value(sim.world,"journey.plan.target.id") != ALPHA and Time.get_ticks_msec() < deadline:
+		await process_frame
+	await settle(20)
+	await tap(KEY_ENTER)
+	if not check(helm.dialog.visible and helm.field_value(sim.world,"journey.plan.target.id") == ALPHA,"right onward route"):return false
+	key(KEY_SPACE,true)
+	deadline = Time.get_ticks_msec()+12000
+	while not demo.live_journey and Time.get_ticks_msec()<deadline:await process_frame
+	key(KEY_SPACE,false)
+	if demo.navigation_window.visible: demo.consoles.leave()
+	deadline = Time.get_ticks_msec()+90000
+	while demo.live_journey and not demo.is_time_paused() and Time.get_ticks_msec()<deadline:
+		await process_frame
+	await settle(20)
+	return check(demo.live_journey and demo.is_time_paused() and sim.civic.contact.exchanges[0].status=="received","reply catches the ship before Alpha")
+
 func contact(panel: Control) -> void:
 	while panel.hold_button.visible and not sim.crew.get("holds",[]).is_empty():
 		if not await answer_crew(sim.crew.holds[0]): return
@@ -291,8 +325,14 @@ func contact(panel: Control) -> void:
 	check(sent == 1 and not panel.send_button.visible,"no extra wire send")
 	while panel.hold_button.visible and not sim.crew.get("holds",[]).is_empty():
 		if not await answer_crew(sim.crew.holds[0]): return
-	if not await click(panel.wait_button):return
-	if not await acknowledgement(): return
+	var moving := OS.get_cmdline_user_args().has("--leave-before-reply")
+	if moving:
+		if not await leave_before_reply(panel): return
+	else:
+		# Visit Crew while the previous station is still waiting for its order.
+		panel.wait_button.pressed.connect(func():demo.consoles.open_strategy_station("crew"),CONNECT_ONE_SHOT)
+		if not await click(panel.wait_button):return
+		if not await acknowledgement(): return
 	await capture("reply")
 	var reaction := deck.get_active_event()
 	print("First response ",reaction.get("title","")," / ",reaction.get("summary",""))
@@ -300,7 +340,9 @@ func contact(panel: Control) -> void:
 	if not check(brief_accessible(),"reply actions unobstructed"): return
 	if not await click(deck.find_child("ChoiceButton_read_exchange",true,false)):return
 	await capture("review")
-	check(panel.is_visible_in_tree() and not demo.is_time_paused() and panel.headline.text.contains("First contact"),"reopen receipt")
+	if not check(panel.is_visible_in_tree() and not demo.is_time_paused() and panel.headline.text.contains("First contact") and panel.detail.text.contains("Deflector"),"reopen the actual receipt"):return
+	if moving:
+		check(panel.headline.text.contains("Proxima Centauri b") and not panel.send_button.visible and not panel.write_button.visible,"the reply is from Proxima with no new local channel")
 	check(demo.consoles.spire_prologue.has_unfabricated_blueprint and demo.consoles.town_council.blueprints.any(func(bp): return bp.id == "bp_magnetic_dust_deflector" and bp.discovered),"reply in Town fabrication bay")
 	var count := int(sim.civic.contact.sol_beams_sent)
 	if not await click(panel.beam_button):return

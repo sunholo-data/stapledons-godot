@@ -1,5 +1,5 @@
 # R3. Live survey, acknowledgement and one light-lagged reply.
-.PHONY: arrival-survey-test contact-reply-fixture contact-reply-test arrival-contact-test arrival-flight-test arrival-rehearsal-test
+.PHONY: arrival-survey-test contact-reply-fixture contact-reply-test arrival-contact-test arrival-flight-test arrival-rehearsal-test arrival-moving-reply-test
 
 arrival-survey-test: import
 	@mkdir -p $(SCRATCH)
@@ -32,5 +32,9 @@ arrival-rehearsal-test: import ## Repeat the same decisions from each seeded orb
 	@set -e; for flight in radio quiet bio; do \
 	  $(SCRIPT_GATE) $@-$$flight $(SCRATCH)/$@-$$flight.log 300 '^arrival-flight: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_arrival_flight.gd -- --arrival-case=$$flight --from-orbit; \
 	done
+
+arrival-moving-reply-test: import ## Outrun the original listening window and review the eventual answer while flying to Alpha
+	@mkdir -p $(SCRATCH)
+	@$(SCRIPT_GATE) $@ $(SCRATCH)/$@.log 300 '^arrival-flight: [1-9][0-9]* passed, 0 failures$$' -- $(GODOT_SIM) --headless --path . --script tests/test_arrival_flight.gd -- --arrival-case=radio --from-orbit --leave-before-reply
 
 test: arrival-survey-test contact-reply-test arrival-contact-test

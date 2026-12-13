@@ -697,8 +697,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if benchmark.running:return
 	if body_closeup_open() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
 		close_body_closeup();get_viewport().set_input_as_handled();return
-	if consoles != null and consoles.focused == "contact" and event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_F6 or event.physical_keycode == KEY_F6):
-		consoles._open_contact_inbox()
+	if consoles != null and consoles.dispatch_shortcut(event):
 		get_viewport().set_input_as_handled()
 		return
 	if consoles != null and consoles.command.visible and consoles.command.key(event):
@@ -1367,6 +1366,9 @@ func close_navigation() -> void:
 func _navigation_input(event: InputEvent) -> void:
 	# Record the prior view before a shortcut can handle the press or hide the chart.
 	navigation_input_started.emit(event, navigation_window)
+	if consoles != null and consoles.dispatch_shortcut(event):
+		navigation_window.set_input_as_handled()
+		return
 	if consoles != null and consoles.command.visible and consoles.command.key(event):
 		navigation_window.set_input_as_handled()
 		return

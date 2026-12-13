@@ -82,6 +82,9 @@ func run() -> void:
 	cc.flight_failed("civic:transmission_invalid_speaker")
 	check(not panel.speaker.disabled and not panel.payload.disabled,"release the composition after refusal")
 	check(visible_text(cc).contains("speaker") and not panel.send_button.disabled,"typed refusal remains actionable")
+	var sibling := active.merged({"planet_id":"proxima-d","planet_name":"Proxima Centauri d"},true)
+	cc.present_flight(sibling,views.sent.contact,views.arrival.voices)
+	check(panel.kicker.text.contains("Proxima Centauri d") and panel.detail.text.contains("Proxima Centauri b"),"keep the actual receiving body beside the pending message")
 	cc.present_flight(active,views.sent.contact,views.arrival.voices)
 	cc.close_panel()
 	cc.open_panel()
@@ -93,6 +96,8 @@ func run() -> void:
 	cc.present_flight(active,views.reply.contact,views.arrival.voices)
 	await process_frame
 	check(visible_text(cc).contains("First contact") and visible_text(cc).contains("Deflector") and not panel.send_button.is_visible_in_tree(), "returned discovery and no surprise second transfer")
+	await click(panel.write_button)
+	check(panel.detail.text.contains("82%") and not panel.detail.text.contains("establish contact"),"follow-up refers to the established relationship")
 	root.size = Vector2i(1401,757)
 	await process_frame
 	check(root.get_visible_rect().encloses(panel.get_global_rect()),"laptop layout fits")
@@ -101,8 +106,22 @@ func run() -> void:
 	var reply: Dictionary = views.reply.contact.exchanges[0]
 	check(deck.accept_contact_reply(reply) and not deck.accept_contact_reply(reply),"one dispatch per receipt")
 	check(deck.get_event_log().size() == 1 and deck.is_card_open() and deck._pause_claimed and deck.get_active_event().template_id == "first_contact_reply","first answer pauses and opens once")
+	var event := deck.get_active_event()
 	deck.dismiss_card()
 	check(not deck._pause_claimed and deck.get_event_log().size()==1,"archived reply, pause released")
+	var en_route: Dictionary = views.reply.contact.merged({"carrier_host_id":"","carrier_body_id":"","survey_host_id":""},true)
+	cc.present_flight({},en_route,views.arrival.voices)
+	check(panel.has_method("review_exchange"),"dispatch can reopen its own receipt")
+	if panel.has_method("review_exchange"):
+		panel.review_exchange(event)
+		check(panel.headline.text.contains("Proxima") and panel.detail.text.contains("Deflector") and panel.beam_button.visible and not panel.send_button.visible,"receipt stays visible between stars")
+		await process_frame
+		await process_frame
+		await click(panel.beam_button)
+		check(orders.size()==4 and orders.back().get("kind")=="beam_earth" and orders.back().get("target")==host and orders.back().get("tx_id")=="tx1","a report in transit uses the receipt origin")
+		cc.present_flight(quiet,en_route.merged({"exchanges":[]},true),views.arrival.voices)
+		panel.review_exchange(event)
+		check(panel.headline.text.contains("Proxima") and panel.detail.text.contains("Deflector") and not panel.beam_button.visible,"a dispatch outliving the eight receipts is readable only")
 	cc.queue_free()
 	deck.queue_free()
 	await process_frame

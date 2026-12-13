@@ -22,6 +22,10 @@ No walk gate. Show knowns and risks before a one-way disclosure or journey. Cont
 
 A repeatable review starts the same ship offline via `--review-orbit=quiet`, `bio` or `radio`. It submits a real course and advances the crossing in one simulation input. No finding or contact order is injected. The regular flight test also flies each route at normal 4× pace with crew interventions. The two runs may have different histories.
 
+## Findings from review
+
+The first evaluation of `ce222ca3` found two missing transitions. The Crew station could consume the arrival, and a reply that reached a moving ship could reopen a blank receiver. Both have live regression cases. `make arrival-flight-test` now arrives with Crew, Contact and Navigation open, then tests F6 in six stations. `make arrival-moving-reply-test` leaves Proxima before the return window, reads the matching receipt en route and forwards its plans once. A fresh request to a familiar host shows its existing trust. Optional illustration tests have their own `make arrival-illustration-test` gate.
+
 ## Release gate
 
 Require a separate evaluator and a staged archive check before changing the private pointer. Keep the prior archive available. Leave unrelated work, public releases, mission control and the design ledger unchanged.

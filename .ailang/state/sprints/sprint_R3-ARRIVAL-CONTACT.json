@@ -57,7 +57,7 @@
       ],
       "passes": true,
       "status": "complete",
-      "notes": "69 real hit and state checks plus 67 boundary checks. Finder duration formats retain fractional ship years. Nav and telescope 64, reason card 109.",
+      "notes": "69 real hit and state checks plus 67 boundary checks. Finder duration formats retain fractional ship years. Nav and telescope 64, reason card 109. F6 also transfers focus from the navigation window.",
       "completed": "2026-12-13T18:57:30Z"
     },
     {
@@ -83,7 +83,7 @@
       ],
       "passes": true,
       "status": "complete",
-      "notes": "2.23 live contact and report, distinct from legacy replay contracts. Interpreter and strict VM agreed. Bridge 60 checks. CI strict, parity and replay gates passed for AILANG 1.0.0 on arm64.",
+      "notes": "2.23 live contact and report, distinct from legacy replay contracts. Interpreter and strict VM agreed. Bridge 62 checks. Forwarding a received plan now verifies the signed message and uses the moving ship’s current location. CI strict, parity and replay gates passed for AILANG 1.0.0 on arm64.",
       "completed": "2026-12-13T18:57:30Z"
     },
     {
@@ -100,7 +100,7 @@
       ],
       "passes": true,
       "status": "complete",
-      "notes": "23 interaction checks. Three regular full flights at 4x without the reach pack passed 28, 32 and 51 checks including the arrival and the first reply. Crew consent, dispatch history and a delayed report to Earth verified.",
+      "notes": "31 interaction checks. Both catalogue variants flew at 4x. Added station interrupts and a second case for moving before the first answer. A real Proxima → Alpha crossing passed 44 checks including receipt review and the report to Earth.",
       "completed": "2026-12-13T18:57:30Z"
     },
     {
@@ -115,7 +115,7 @@
       ],
       "passes": false,
       "status": "in_progress",
-      "notes": "CI fast passed. At both catalogue sizes, full flights passed 28, 32, 51 checks. Rehearsals passed 27, 28, 47. Native Mac carrier flight passed 62. Pending archive, evaluation and distribution.",
+      "notes": "First staged signed Mac app passed cold start and return to orbit. Round 1 withheld approval after two new live cases. Repeating the checks against the fixes before the second independent review.",
       "completed": null
     }
   ]

@@ -532,7 +532,7 @@ func focus(id: String, mesh_name := "") -> void:
 
 
 ## Step back: the camera eases back to the remembered level and sector view; the panel closes.
-func leave() -> void:
+func leave(keep_call := false) -> void:
 	if command.visible:
 		command.close()
 		return
@@ -543,9 +543,10 @@ func leave() -> void:
 	focused = ""
 	interaction_origin = "station"
 	_cancel_confirm()
-	if id == "crew" and crew_console != null: # stepping back ends a call and disarms (V3)
+	if id == "crew" and crew_console != null:
 		crew_console.armed = ""
-		crew_console.call_id = ""
+		if not keep_call: # an arriving dispatch should not end a conversation
+			crew_console.call_id = ""
 	_close_panel(id)
 	if resource_top_bar != null:
 		resource_top_bar.advance()
@@ -1622,16 +1623,45 @@ func _forward_contact_action_to_sim(act: Dictionary) -> void:
 		_sync_event_deck_visibility()
 
 
+## Give a dispatch the keyboard as well as a visible card. A chart has its
+## own child window, so rendering a card above the station alone is insufficient.
+func _focus_dispatch() -> void:
+	if demo.sky_only:
+		demo.toggle_sky_only()
+	if demo.body_closeup_open():
+		demo.close_body_closeup()
+	if command != null and command.visible:
+		command.close()
+	if not focused.is_empty():
+		leave(true)
+	if demo.navigation_window != null and demo.navigation_window.visible:
+		demo.close_navigation()
+	voyage_event_deck.station_open = false
+
+
+func dispatch_shortcut(event: InputEvent) -> bool:
+	if not event is InputEventKey or not event.pressed or event.echo or event.alt_pressed or event.is_command_or_control_pressed():
+		return false
+	if event.keycode != KEY_F6 and event.physical_keycode != KEY_F6:
+		return false
+	if not strategy_mode or not _event_deck_enabled or voyage_event_deck == null or not voyage_event_deck.has_dispatches():
+		return false
+	if demo.crossing_review != null and demo.crossing_review.visible:
+		return false
+	_open_contact_inbox()
+	return true
+
+
 func _open_contact_inbox() -> void:
 	if voyage_event_deck == null or not voyage_event_deck.has_dispatches():
 		return
-	if focused == "contact":
-		leave()
+	_focus_dispatch()
 	_sync_event_deck_visibility()
-	if not voyage_event_deck.open_pending_alert():
+	if not voyage_event_deck.is_card_open() and not voyage_event_deck.open_pending_alert():
 		voyage_event_deck.open_dispatch(str(voyage_event_deck._ordered_dispatches()[0].id))
+	if voyage_event_deck._orbital_brief():
+		voyage_event_deck.complete_stream()
 	_sync_event_deck_visibility()
-
 
 func _show_contact_receipts(sb: SimBridge) -> void:
 	if sb == null or voyage_event_deck == null:
@@ -1645,12 +1675,10 @@ func _show_contact_receipts(sb: SimBridge) -> void:
 		if str(packet.get("event_json","")).is_empty() or voyage_event_deck.has_contact_reply(packet):
 			continue
 		if packet.get("first_contact",false):
-			if voyage_event_deck.is_card_open() or demo.body_closeup_open() or focused not in ["","contact"] or (demo.navigation_window != null and demo.navigation_window.visible):
+			if voyage_event_deck.is_card_open():
 				pending = true
 				continue
-			if focused == "contact":
-				leave()
-			voyage_event_deck.station_open = false
+			_focus_dispatch()
 		if voyage_event_deck.accept_contact_reply(packet):
 			var bp := str(packet.get("blueprint_id",""))
 			var reg: Dictionary = sb.civic.get("town",{}).get("blueprints",{})
@@ -1912,22 +1940,23 @@ func _sync_event_deck_visibility() -> void:
 	if not _event_deck_enabled or not strategy_mode or demo == null or not demo.is_inside_tree():
 		voyage_event_deck.visible = false
 		return
-	if demo.sky_only or (demo.benchmark != null and demo.benchmark.running) or (command != null and command.visible) or (demo.crossing_review != null and demo.crossing_review.visible) or demo.solar_tour != null or demo.black_hole != null:
+	if (demo.benchmark != null and demo.benchmark.running) or (demo.crossing_review != null and demo.crossing_review.visible) or demo.solar_tour != null or demo.black_hole != null:
 		voyage_event_deck.visible = false
 		return
 	voyage_event_deck.station_open = not focused.is_empty() or (demo.navigation_window != null and demo.navigation_window.visible)
 	var session := _civic_sim()
 	voyage_event_deck.sync_civic(session)
-	if not _pending_arrival_id.is_empty() and focused == "contact" and not demo.body_closeup_open():
-		leave()
-		voyage_event_deck.station_open = false
-	if not _pending_arrival_id.is_empty() and not voyage_event_deck.is_card_open() and not voyage_event_deck.station_open and not demo.body_closeup_open():
+	if not _pending_arrival_id.is_empty() and not voyage_event_deck.is_card_open():
 		var id := _pending_arrival_id
 		_pending_arrival_id = ""
+		_focus_dispatch()
 		if voyage_event_deck.open_dispatch(id):
 			voyage_event_deck.complete_stream()
 			demo.dismiss_arrival()
 	_show_contact_receipts(session)
+	if demo.sky_only or (command != null and command.visible):
+		voyage_event_deck.visible = false
+		return
 	if voyage_event_deck.station_open and voyage_event_deck.is_card_open() and voyage_event_deck.get_active_event().has("order_id"):
 		voyage_event_deck.dismiss_card()
 	if voyage_event_deck.station_open and not voyage_event_deck.is_card_open():
@@ -1988,7 +2017,11 @@ func _on_event_deck_choice_selected(_event_id: String, _choice_id: String, follo
 				"open_town":
 					open_strategy_station("town")
 				"open_contact":
-					open_strategy_station("contact")
+					if open_strategy_station("contact") and _choice_id == "read_exchange" and contact_console.flight != null:
+						for entry in voyage_event_deck.get_event_log():
+							if entry.id == _event_id and entry.get("template_id") in ["first_contact_reply","contact_follow_up"]:
+								contact_console.flight.review_exchange(entry)
+								break
 				"beam_earth", "open_comms":
 					open_strategy_station("comms")
 				"open_crew":

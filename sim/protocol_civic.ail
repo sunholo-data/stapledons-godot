@@ -594,9 +594,11 @@ pure func sendToEarth(cs:CivicSession,kind:SolFindingKind,pos:Vec3,now:float) ->
 
 -- A report can only forward research the crew actually received. A repeat
 -- visit or a second message can return the same plans, so key by blueprint.
-pure func sendResearch(cs:CivicSession,id:string,pos:Vec3,now:float,idx:int) -> (CivicSession,Option[Refusal]) {
-  let matches = filter(\r. r.txId==id && r.hostId==cs.survey.carrier.hostId &&
-    r.bodyId==cs.survey.carrier.bodyId && r.eventJson!="" && answered(r.reply) &&
+-- The origin is the host on the signed receipt. A reply may catch the ship
+-- in flight, in which case the current position sets the time to Earth.
+pure func sendResearch(cs:CivicSession,host:string,id:string,pos:Vec3,now:float,idx:int) -> (CivicSession,Option[Refusal]) {
+  let matches = filter(\r. r.txId==id && r.hostId==host &&
+    r.eventJson!="" && answered(r.reply) &&
     r.reply.unlockedBlueprintId!="",cs.exchanges);
   match matches {
     [] => (cs,Some({i:idx,reason:"civic:research_unavailable"})),
@@ -702,8 +704,8 @@ pure func applyOneCivicIntent(
       let caps = townCapabilities(cs.town);
       let harmony = townHarmony(cs.town);
       let refusal = if cs.transmissionSeq == 0 then "" else channelRefusal(req.hostId, cs.survey.carrier);
-      if refusal != "" then (cs, Some({ i: idx, reason: refusal }))
-      else if act == "beam_exchange" && cs.transmissionSeq > 0 then sendResearch(cs,req.arg,shipPos,tGalaxy,idx)
+      if act == "beam_exchange" && cs.transmissionSeq > 0 then sendResearch(cs,req.hostId,req.arg,shipPos,tGalaxy,idx)
+      else if refusal != "" then (cs, Some({ i: idx, reason: refusal }))
       else if act == "decode" then {
         let intact = linguistVoiceAlive(cs.town.voices);
         let baseDec = match cs.decoding {

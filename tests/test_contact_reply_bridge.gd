@@ -46,6 +46,7 @@ func run() -> void:
 		var before := int(contact().sol_beams_sent)
 		var readiness := float(contact().earth_salvation_readiness)
 		refuse(beam.merged({"arg":"tx9"},true),"research_unavailable")
+		refuse(SimBridge.civic_contact_action_intent("CNS5:3627","beam_exchange","tx1"),"research_unavailable")
 		check(not sim.begin_contact_order(LEG,0.0) and sim.poll_contact_order()==SimBridge.DRAIN_FAIL,"only a contact order can start the poll")
 		sim.queue([beam])
 		if await poll_order(beam):
