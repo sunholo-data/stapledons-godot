@@ -1,7 +1,7 @@
 # Sprint R3-LOOP-LAB: plan (L0, L1 and A1)
 
 **Design:** [loop-lab.md](loop-lab.md), direction approved by Mark 2026-12-13 (ledger D-185; OQ1–OQ5 answered).
-**Status:** Awaiting Mark's approval. Nothing is built before he approves.
+**Status:** Approved by Mark, attended 2026-12-13 ("good sprint plan then execute - you can use sub agents as needed"; he wants to iterate through an entire game; herdr is enough). Executing.
 **Scope:** L0 (the kernel, one leg, the TUI), L1 (destinations from evidence, hindsight, survey depth, a second leg) and A1 (machine step mode, agent captains on the stub provider, screen experiments). L2 onwards, A2–A3 and E1 get their own plans after Mark has played this one.
 **Progress file:** `.ailang/state/sprints/sprint_R3-LOOP-LAB.json`
 **Branches:** the design and this plan on `design/loop-lab`. Execution in the full clone `../stapledons-godot-loop-lab` (never the main checkout), one PR per group: G1 (L0), G2 (L1), G3 (A1).

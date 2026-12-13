@@ -1,7 +1,7 @@
 {
   "sprint_id": "R3-LOOP-LAB",
-  "status": "awaiting_approval",
-  "approved": false,
+  "status": "in_progress",
+  "approved": true,
   "created": "2026-12-13",
   "design_doc": "design_docs/planned/r3/loop-lab.md",
   "sprint_plan": "design_docs/planned/r3/loop-lab-sprint.md",
@@ -327,5 +327,6 @@
     "Kernel modules stay pure and strict; I/O only in sim/tools/loop_play.ail and ai/tools/loop_agent.ail.",
     "Every cost shown comes from burnProfilesForTarget / finder.candidate / hindsight; never compute physics in the kernel.",
     "playtests/runs/ is gitignored; kept runs with notes go to design_docs/playtests/loop-lab/."
-  ]
+  ],
+  "approval": "Mark, attended 2026-12-13: \"good sprint plan then execute - you can use sub agents as needed\"; wants to iterate through an entire game by morning; herdr is enough"
 }
