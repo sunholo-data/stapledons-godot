@@ -1,0 +1,145 @@
+module stapledons/sim/loop/state
+
+-- R3-LOOP-LAB L0a (design loop-lab.md §1): GameState, opaque to clients. It holds the ship's
+-- clocks, its ledger (free mass and the strategy stocks), what the ship has seen, the phase of
+-- play, the run log and the hidden truth (sim/loop/truth.ail). A client reads it only through
+-- view.observe. Pure; strict-bytecode clean.
+
+import stapledons/sim/loop/types (Setup, Event, LegView, HindsightView)
+import stapledons/sim/loop/truth (Truth, WorldPos)
+import stapledons/sim/core (Params as ShipParams, defaultParams, availableKgStart)
+import stapledons/sim/evidence (WorldBelief)
+import stapledons/sim/hindsight (CommitSnapshot)
+import stapledons/sim/earth_link (Link)
+import stapledons/sim/strategy_decisions (BurnProfile, StrategyLedger, Dilemma)
+import pkg/sunholo/relativity/journey (TripPlan)
+import pkg/sunholo/celestial/kepler (Vec3, norm)
+import pkg/sunholo/observe/lightcone (seenAt)
+import std/option (Option, Some, None)
+import std/list (take, reverse)
+
+-- One destination on the chart, with its three burn profiles (strategy_decisions order:
+-- ConserveMass, StandardCruise, RelativisticPush).
+export type DestOption = {
+  index: int,
+  world: string,
+  host: string,
+  name: string,
+  pos: Vec3,
+  isHome: bool,
+  belief: Option[WorldBelief],
+  kind: string,
+  sure: string,
+  snr: float,
+  signals: [string],
+  distanceLy: float,
+  lightAgeYears: float,
+  profiles: [BurnProfile]
+}
+
+-- A chosen, uncommitted plan: the option and which of its profiles (0, 1, 2).
+export type PlanSel = { option: DestOption, profileIdx: int, profile: BurnProfile }
+
+-- A committed leg. tau0, t0: the ship and Earth clocks at departure (shifted by any hold
+-- answered in flight, as strategy_decisions counts a hold on both clocks). heardT: when Earth
+-- hears the course (earth_link.sendPlan); its answer is GameState.pendingReply until received.
+export type Leg = {
+  index: int,
+  fromId: string,
+  fromName: string,
+  from: Vec3,
+  option: DestOption,
+  profile: BurnProfile,
+  heading: Vec3,
+  trip: TripPlan,
+  tau0: float,
+  t0: float,
+  snapshot: Option[CommitSnapshot],
+  heardT: float
+}
+
+-- A jump in progress, stopped at a decision. done: proper time flown on this leg.
+export type Flight = { leg: Leg, done: float, pending: Option[Dilemma], crisisRaised: bool, testDone: bool }
+
+export type Ending = { kind: string, text: string }
+
+export type Phase =
+    Docked
+  | Planned(PlanSel)
+  | InFlight(Flight)
+  | Survey(Dilemma)
+  | Over(Ending)
+
+export type GameState = {
+  seed: int,
+  setup: Setup,
+  params: ShipParams,
+  tau: float,
+  t: float,
+  pos: Vec3,
+  at: string,
+  atName: string,
+  ledger: StrategyLedger,
+  phase: Phase,
+  beliefs: [WorldBelief],
+  positions: [WorldPos],
+  options: [DestOption],
+  home: Option[DestOption],
+  visited: [string],
+  legs: [LegView],
+  legCount: int,
+  hindsights: [HindsightView],
+  lastHindsight: Option[HindsightView],
+  link: Link,
+  pendingReply: Option[float],
+  lastNewsFrame: int,
+  lastCrisisT: float,
+  testDone: bool,
+  logRev: [Event],
+  steps: int,
+  truth: Truth
+}
+
+export pure func loopParams() -> ShipParams = defaultParams()
+export pure func startMassKg() -> float = availableKgStart()
+export pure func origin() -> Vec3 = { x: 0.0, y: 0.0, z: 0.0 }
+
+export pure func phaseName(p: Phase) -> string =
+  match p {
+    Docked => "docked",
+    Planned(_) => "planned",
+    InFlight(_) => "decision",
+    Survey(_) => "survey",
+    Over(_) => "ended"
+  }
+
+export pure func isOver(s: GameState) -> bool = match s.phase { Over(_) => true, _ => false }
+
+-- The ship's proper time at which the captain reaches the end age.
+export pure func endTau(s: GameState) -> float = s.setup.endAge - s.params.startAge
+
+-- An event stamped with clocks (tau, t) at position p. The newest light from home is the
+-- light-cone time seenAt(t, p, Sol).
+export pure func eventAt(s: GameState, tau: float, t: float, p: Vec3, kind: string, title: string, text: string, sent: Option[float], needs: bool) -> Event = {
+  shipYears: tau,
+  earthYears: t,
+  captainAge: s.params.startAge + tau,
+  newestLightYears: seenAt(t, p, origin()),
+  sentYears: sent,
+  kind: kind,
+  title: title,
+  text: text,
+  needsDecision: needs
+}
+
+export pure func eventNow(s: GameState, kind: string, title: string, text: string) -> Event =
+  eventAt(s, s.tau, s.t, s.pos, kind, title, text, None, false)
+
+pure func pushAll(acc: [Event], es: [Event]) -> [Event] =
+  match es { [] => acc, e :: rest => pushAll(e :: acc, rest) }
+
+-- The recent log keeps the newest 60 events (newest first internally).
+export pure func logEvents(s: GameState, es: [Event]) -> GameState =
+  { s | logRev: take(60, pushAll(s.logRev, es)) }
+
+export pure func recentEvents(s: GameState) -> [Event] = reverse(s.logRev)

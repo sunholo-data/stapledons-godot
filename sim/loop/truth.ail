@@ -1,0 +1,120 @@
+module stapledons/sim/loop/truth
+
+-- R3-LOOP-LAB L1a/L1b (design loop-lab.md §1): the hidden truth of the kernel's universe.
+-- The ONLY loop module that holds Targets (each carries its History) and reads the world
+-- histories (hindsight.resolveArrival calls stateAt). step.ail calls it; view.ail, screens,
+-- bots, the TUI and agents never import it (`make loop-firewall`).
+--
+-- The universe is the strategy runner's world source (lab_source.makeCoreSource over the 32
+-- embedded stars, with the far field out to the Gaia sphere), observed through the game's own
+-- detector (evidence.observeAtStop with data/detect.shipSuite). What leaves this module is
+-- only what the ship can know: the observation records, the beliefs built from them
+-- (evidence.worldCandidates), where it looked, and, after arrival, the hindsight report.
+
+import stapledons/sim/loop/types (Setup, BeliefView, HindsightView)
+import stapledons/sim/loop/stars (loopStarRows)
+import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
+import stapledons/sim/data/detect (Suite, shipSuite)
+import stapledons/sim/data/presets (Preset, presetOf)
+import stapledons/sim/evidence (Target, Observation, WorldBelief, observeAtStop, priorOf, toWorldsBelief, worldCandidates, targetHostClasses)
+import stapledons/sim/finder (universeOf)
+import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeCoreSource, farFieldTechPool, queryStopTargets)
+import stapledons/sim/lab_strategy (gaiaReachLy)
+import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
+import stapledons/sim/hindsight (CommitSnapshot, resolveArrival, stateKey, stateLabel, outcomeKey)
+import pkg/sunholo/worlds/dial (Params as WorldParams)
+import pkg/sunholo/worlds/propagate (Belief)
+import pkg/sunholo/celestial/kepler (Vec3)
+import std/list (map, filter, foldl, any)
+import std/option (Option, Some, None)
+
+export type Truth = {
+  src: WorldSource,
+  preset: Preset,
+  wParams: WorldParams,
+  priorVec: [float],
+  priorBelief: Belief,
+  farPool: [Target],
+  known: [Target]
+}
+
+-- Where the ship saw a detected world (the ship knows where it pointed).
+export type WorldPos = { world: string, host: string, pos: Vec3 }
+
+export type Scan = { truth: Truth, beliefs: [WorldBelief], positions: [WorldPos], records: int }
+
+export pure func newTruth(seed: int, setup: Setup) -> Truth {
+  let preset = presetOf(setup.presetId);
+  let wParams = universeOf(preset);
+  let priorV = priorOf(wParams);
+  let src = makeCoreSource(loopStarRows(), [], Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: gaiaReachLy(), earthClockYr: setup.earthClockYears }));
+  {
+    src: src,
+    preset: preset,
+    wParams: wParams,
+    priorVec: priorV,
+    priorBelief: toWorldsBelief(priorV),
+    farPool: farFieldTechPool(src, seed, wParams, gaiaReachLy()),
+    known: []
+  }
+}
+
+-- The hidden preset and prior, for the rules modules that take them (finder, hindsight,
+-- strategy_decisions). Never copied into a View.
+export pure func presetOfTruth(tr: Truth) -> Preset = tr.preset
+export pure func priorBeliefOf(tr: Truth) -> Belief = tr.priorBelief
+
+pure func knownWith(known: [Target], ts: [Target]) -> [Target] =
+  foldl(\acc t. if any(\k. k.world == t.world, acc) then acc else acc ++ [t], known, ts)
+
+-- One look from `pos` at galaxy time `t`, integrating `lookS` seconds per world.
+export pure func scan(tr: Truth, seed: int, pos: Vec3, t: float, lookS: float) -> Scan {
+  let suite = shipSuite();
+  let ts = queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), pos, imagingRadiusLy(), radioRadiusLy(), radioRadiusLy(), tr.farPool);
+  let rs = observeAtStop(suite, lookS, ts, pos, t);
+  let wbs = worldCandidates(tr.priorVec, targetHostClasses(ts), rs);
+  let seen = map(\wb. wb.world, wbs);
+  let detected = filter(\tg. any(\w. w == tg.world, seen), ts);
+  {
+    truth: { tr | known: knownWith(tr.known, detected) },
+    beliefs: wbs,
+    positions: map(\tg. { world: tg.world, host: tg.host, pos: tg.pos }, detected),
+    records: foldl(\n _r. n + 1, 0, rs)
+  }
+}
+
+export pure func stopLookS() -> float = (shipSuite()).stopLookS
+export pure func cruiseLookS() -> float = (shipSuite()).cruiseLookS
+
+pure func findKnown(world: string, ts: [Target]) -> Option[Target] =
+  match ts { [] => None, t :: rest => if t.world == world then Some(t) else findKnown(world, rest) }
+
+-- Arrival at galaxy time tArrive: hindsight.resolveArrival reads the world's history here and
+-- nowhere else. The prediction column is the snapshot's, copied verbatim (AC12).
+export pure func arrivalReport(tr: Truth, snap: CommitSnapshot, tArrive: float) -> Option[HindsightView] =
+  match findKnown(snap.worldId, tr.known) {
+    None => None,
+    Some(tg) => {
+      let r = resolveArrival(snap, tg.history, tArrive);
+      Some({
+        world: r.worldId,
+        name: r.name,
+        tEmit: r.tEmit,
+        tCommit: r.tCommit,
+        tArrive: r.tArrive,
+        lightAgeAtCommit: r.lightAgeAtCommit,
+        totalStalenessYears: r.totalStalenessYears,
+        sure: r.sure,
+        observedSignals: r.observedSignals,
+        falsePositiveNotes: r.falsePositiveNotes,
+        beliefAtCommit: beliefView(r.beliefAtCommit),
+        predicted: predictionLaw(r.predictedAtArrival),
+        predictedAtArrival: predictionBelief(r.predictedAtArrival),
+        actualState: stateKey(r.actualState),
+        actualLabel: stateLabel(r.actualState),
+        outcome: outcomeKey(r.outcome),
+        outcomeTitle: r.outcomeTitle,
+        outcomeSummary: r.outcomeSummary
+      })
+    }
+  }

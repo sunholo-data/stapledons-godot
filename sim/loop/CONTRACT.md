@@ -142,3 +142,17 @@ Notes are never passed to `step`; a run replays identically with or without them
 
 `Input = { key: string, note: Option[string] }`; `Run = { seed: int, kernel: string, setupId: string, inputs: [Input] }`.
 `record.setupFor(id)` maps a header's setup id back to a `Setup` (`standard`, `test-dilemma`).
+Also: `record.input(key)` and `record.noted(key, note)` build inputs; `record.replayRun(r: Run) -> Result[Replayed, string]`
+replays a decoded file (an unknown setup id is an error); `record.replayDigest(r) -> string` is the byte witness
+the replay check compares (whole final state, final View, every event and refusal). `view.encodeView(v) -> string`
+is `encode(viewJson(v))`. Lines of any other `kind` are skipped by `decodeRun`, so later slices can add lines.
+
+## Display names and simplifications (L0b/L1b, as built)
+
+- `CandidateView.name` is readable (`AlphaCenA sag13-1`); `CandidateView.world` keeps the id (`synth:AlphaCenA:sag13-1`).
+- An in-flight dilemma's hold (a positive `shipYearsDelta`) is added to both clocks and delays arrival by
+  the same amount, as `strategy_decisions.applyDilemmaChoice` books it on the ledger (an inherited
+  simplification: a hold at cruise is counted as coasting time on both clocks).
+- A survey adds its stay to both clocks (the ship is at rest at the star) and then looks again with
+  the instruments' look time set to the stay (the 30- and 90-day looks see more than a flyby).
+- The leg home is offered from any star (`hc`, `hs`, `hp`), priced with the prior belief, light age = distance.
