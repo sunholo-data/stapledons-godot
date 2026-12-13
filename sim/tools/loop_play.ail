@@ -1,0 +1,185 @@
+module stapledons/sim/tools/loop_play
+
+-- R3-LOOP-LAB L0e (design_docs/planned/r3/loop-lab.md §4, §7): the loop lab's terminal shell.
+-- `make play SEED=7` runs `play` on the bytecode VM. Everything that decides anything is pure
+-- (sim/loop/session.ail, tui.ail, screens.ail); this file only reads keys, paces the time
+-- ribbon, draws and writes the run files:
+--   playtests/runs/<date>-<seed>.ndjson  the kernel's run record (header, inputs, notes)
+--   playtests/runs/<date>-<seed>.md      the transcript: every screen as drawn, 100 columns
+--   playtests/runs/<date>-<seed>.keys    every key, for `make play-replay` to re-feed
+-- Modes (sunholo/terminal_ui adapter): native (raw keys, alternate screen, colour) when both
+-- ends are a TTY, line (a typed line per move, colour) on a TTY without raw mode, plain (no
+-- escapes; what tests and logs use) when redirected.
+--
+-- Arguments come as JSON (--args-json), so the tool needs no Env: the date for the file name
+-- is passed in by make.
+import std/io (print, println, eprintln, flush, readLineOpt, exit)
+import std/fs (writeFile, readFile, mkdirAll, fileExists)
+import std/terminal (TerminalSession, readEvent)
+import std/list (map, filter, filterMap, foldl, length, drop, take)
+import std/string (join, lines, stripSuffix, endsWith, length as strLength)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
+import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished, Cancelled, NoInput, Character)
+import stapledons/sim/loop/types (Setup, defaultSetup)
+import stapledons/sim/loop/screens (render, frameAnsi, frameText)
+import stapledons/sim/loop/tui (uiView, lineEvents, ribbonRows)
+import stapledons/sim/loop/session (Session, start, feed, feedNow, feedAll, settle, needsRibbon, frameNow, transcript, runText, keysText, view,
+  keyFromLine, runInputKeys, runSeed, ended)
+
+export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string }
+
+type Ctx = { args: Args, base: string, resolved: Resolved }
+
+pure func setupOf(id: string) -> Setup = { defaultSetup() | setupId: if id == "" then "standard" else id }
+
+pure func modeOf(m: string) -> Mode = match m { "native" => Native, "line" => Line, "plain" => Plain, _ => Auto }
+
+-- ------------------------------------------------------------------ files
+
+func save(ctx: Ctx, s: Session) -> () ! {FS} =
+  if ctx.args.out == "" then () else {
+    writeFile("${ctx.base}.ndjson", runText(s))
+    writeFile("${ctx.base}.md", transcript(s))
+    writeFile("${ctx.base}.keys", keysText(s))
+  }
+
+-- Write when something worth keeping changed: an input or a note.
+func saveIfChanged(ctx: Ctx, before: Session, after: Session) -> () ! {FS} =
+  if length(after.inputs) != length(before.inputs) || length(after.pending) != length(before.pending) || after.ui.quit then save(ctx, after) else ()
+
+-- ------------------------------------------------------------------ native: raw keys, paced ribbon
+
+func draw(ctx: Ctx, s: Session, cols: int, rows: int) -> () ! {IO} {
+  let lines = render(s.profile, uiView(s.ui), view(s), cols, rows)
+  print(hostText(Native, "\u{1B}[H${frameAnsi(lines)}\u{1B}[J"))
+  flush()
+}
+
+-- Play the ribbon one row at a time; any key skips to the end. A resize keeps playing. The
+-- session itself is not changed here: settle() moves on once the ribbon is over.
+func playRibbon(ctx: Ctx, session: TerminalSession, s: Session, i: int, cols: int, rows: int) -> (int, int) ! {IO} =
+  if i > ribbonRows(s.ui) then (cols, rows) else {
+    draw(ctx, { s | ui: { s.ui | shown: i } }, cols, rows)
+    match readEvent(session, ctx.args.pace) {
+      Ok(e) => match normalize(e) {
+        NoInput => playRibbon(ctx, session, s, i + 1, cols, rows),
+        Sized(c, r) => playRibbon(ctx, session, s, i + 1, c, r),
+        _ => (cols, rows)
+      },
+      Err(_) => (cols, rows)
+    }
+  }
+
+func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS} =
+  if s.ui.quit then s else if needsRibbon(s) then {
+    let (c2, r2) = playRibbon(ctx, session, s, 1, cols, rows)
+    let settled = settle(s)
+    save(ctx, settled)
+    nativeLoop(ctx, session, settled, c2, r2)
+  } else {
+    draw(ctx, s, cols, rows)
+    match readEvent(session, 0 - 1) {
+      Err(_) => { s | ui: { s.ui | quit: true } },
+      Ok(e) => match normalize(e) {
+        Sized(c, r) => nativeLoop(ctx, session, s, c, r),
+        NoInput => nativeLoop(ctx, session, s, cols, rows),
+        ev => {
+          let next = feed(s, ev)
+          saveIfChanged(ctx, s, next)
+          nativeLoop(ctx, session, next, cols, rows)
+        }
+      }
+    }
+  }
+
+-- ------------------------------------------------------------------ line and plain
+
+func printNew(ctx: Ctx, s: Session, printed: int) -> int ! {IO} {
+  if ctx.resolved.ansi then {
+    println(frameAnsi(render(s.profile, uiView(s.ui), view(s), ctx.resolved.dimensions.columns, 0)))
+  } else {
+    println(join("\n", drop(printed, s.md)))
+  }
+  length(s.md)
+}
+
+func lineLoop(ctx: Ctx, s: Session, printed: int) -> Session ! {IO, FS} =
+  if s.ui.quit then s else {
+    let shown = printNew(ctx, s, printed)
+    print(if ended(s) then "(the voyage is over: q to leave) » " else "» ")
+    flush()
+    match readLineOpt() {
+      None => { s | ui: { s.ui | quit: true } },
+      Some(line) => {
+        let writingNow = match s.ui.field { Some(_) => true, None => false }
+        let next = feedAll(s, lineEvents(line, writingNow))
+        saveIfChanged(ctx, s, next)
+        lineLoop(ctx, next, shown)
+      }
+    }
+  }
+
+-- ------------------------------------------------------------------ entries
+
+export func play(args: Args) -> () ! {IO, FS} {
+  let base = "${args.out}/${args.date}-${show(args.seed)}"
+  if args.out == "" then () else mkdirAll(args.out)
+  match choose(modeOf(args.mode), Some({ columns: args.cols, rows: args.rows })) {
+    Err(e) => {
+      eprintln("loop_play: no terminal mode: ${show(e)}")
+      exit(1)
+    },
+    Ok(resolved) => {
+      let ctx = { args: args, base: base, resolved: resolved }
+      let s0 = start(args.seed, setupOf(args.setup), args.profile)
+      save(ctx, s0)
+      let result = run(resolved, func(session: Option[TerminalSession]) -> Session ! {IO, FS} {
+        match session {
+          Some(handle) => nativeLoop(ctx, handle, s0, resolved.dimensions.columns, resolved.dimensions.rows),
+          None => lineLoop(ctx, s0, 0)
+        }
+      })
+      match result {
+        Err(e) => {
+          eprintln("loop_play: terminal error: ${show(e)}")
+          exit(1)
+        },
+        Ok(s) => {
+          save(ctx, s)
+          eprintln("loop_play: ${modeName(resolved.mode)} mode; ${show(length(s.inputs))} moves; run saved to ${base}.ndjson (+ .md transcript, .keys)")
+        }
+      }
+    }
+  }
+}
+
+-- make play-replay RUN=<file>.ndjson: re-feed the run's key log through the same pure session
+-- and check that every screen of the transcript and every input of the run file come out the
+-- same, byte for byte.
+export func replay(a: { run: string, profile: string, setup: string }) -> () ! {IO, FS} {
+  let base = stripSuffix(a.run, ".ndjson")
+  let runFile = readFile(a.run)
+  let keyEvents = filterMap(\l. keyFromLine(l), lines(readFile("${base}.keys")))
+  match runSeed(runFile) {
+    None => {
+      eprintln("play-replay: ${a.run} has no header with a seed")
+      exit(1)
+    },
+    Some(seed) => {
+      let s = feedAll(start(seed, setupOf(a.setup), a.profile), keyEvents)
+      let wantMd = readFile("${base}.md")
+      let mdSame = transcript(s) == wantMd
+      let inputsSame = map(\i. i.key, s.inputs) == runInputKeys(runFile)
+      let runSame = runText(s) == runFile
+      if mdSame && inputsSame && runSame then println("play-replay: ${a.run}: ${show(length(keyEvents))} keys, ${show(length(s.md) - 1)} screens and ${show(length(s.inputs))} inputs identical")
+      else {
+        eprintln("play-replay: ${a.run}: MISMATCH (screens ${if mdSame then "same" else "differ"}, inputs ${if inputsSame then "same" else "differ"}, run file ${if runSame then "same" else "differs"})")
+        writeFile("${base}.replayed.md", transcript(s))
+        eprintln("play-replay: the replayed transcript is in ${base}.replayed.md")
+        exit(1)
+      }
+    }
+  }
+}

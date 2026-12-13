@@ -44,7 +44,7 @@ pure func ev(s: float, e: float, kind: string, title: string, sent: Option[float
   shipYears: s, earthYears: e, captainAge: 30.0 + s, newestLightYears: if e > 4.0 then e - 4.0 else 0.0, sentYears: sent, kind: kind, title: title, text: "", needsDecision: false
 }
 
-pure func crossing() -> [Event] =
+export pure func crossing() -> [Event] =
   [ev(0.0, 0.0, "commit", "committed to Tau Ceti by cruise", None)] ++
   map(\m. ev(0.5 * (1.0 + intF(m)), 1.2 * (1.0 + intF(m)), "mark", "year ${show(m + 1)}", None), range(0, 3)) ++ [ev(1.5, 3.6, "news", "Earth: the first Mars city votes", Some(1.1))] ++
   map(\m. ev(0.5 * (1.0 + intF(m)), 1.2 * (1.0 + intF(m)), "mark", "year ${show(m + 1)}", None), range(3, 5)) ++
@@ -60,7 +60,7 @@ pure func hs() -> HindsightView = {
   actualState: "microbial", actualLabel: "microbial mats", outcome: "as_seen", outcomeTitle: "the light was right", outcomeSummary: "What the light showed was still there."
 }
 
-pure func baseView() -> View = {
+export pure func baseView() -> View = {
   kernel: "loop-kernel-0.1.0", setupId: "standard", seed: 7, phase: "docked",
   clocks: { shipYears: 4.2, earthYears: 4210.0, captainAge: 34.2, endAge: 100.0, earthClockYears: 100000.0, earthYearsLeft: 95790.0, newestLightYears: 4198.0, newestLightAgeYears: 12.0 },
   ship: { at: "sol", atName: "Sol", x: 0.0, y: 0.0, z: 0.0, distanceFromSolLy: 0.0, freeMassKg: 20000.0, startMassKg: 20000.0, water: 0.8, garden: 0.6, cohesion: 0.7,
@@ -79,14 +79,14 @@ pure func baseView() -> View = {
 }
 
 pure func plannedView() -> View = plannedOf(baseView())
-pure func plannedOf(b: View) -> View = {
+export pure func plannedOf(b: View) -> View = {
   b | phase: "planned", plan: Some({ world: "w2", name: "Tau Ceti e", profile: "standard_cruise", cost: cost(5.95, 14.3, 7770.0, 26.2) }),
   actions: [{ key: "y", kind: "commit", label: "commit", target: "w2", choice: "standard_cruise", cost: cost(5.95, 14.3, 7770.0, 26.2), reasons: ["final"] },
             { key: "x", kind: "cancel", label: "cancel the plan", target: "", choice: "", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] }]
 }
 
 pure func surveyView() -> View = surveyOf(baseView())
-pure func surveyOf(b: View) -> View = {
+export pure func surveyOf(b: View) -> View = {
   b | phase: "survey", hindsight: Some(hs()),
   ship: { b.ship | at: "w2", atName: "Tau Ceti e", distanceFromSolLy: 11.9, freeMassKg: 12230.0, legsFlown: 1 },
   clocks: { b.clocks | shipYears: 10.15, captainAge: 40.15, earthYears: 4224.3, earthYearsLeft: 95775.7 },
@@ -101,7 +101,7 @@ pure func surveyOf(b: View) -> View = {
 }
 
 pure func endedView() -> View = endedOf(surveyView())
-pure func endedOf(b: View) -> View = {
+export pure func endedOf(b: View) -> View = {
   b | phase: "ended", decision: None, actions: [],
   ending: Some({ kind: "ended_at_sol", text: "The ship came home to Sol.", legs: b.legs, starsVisited: ["Tau Ceti e"], shipYears: 22.0, earthYears: 4240.0,
                  captainAge: 52.0, freeMassKg: 3000.0, hindsights: [hs()] })
