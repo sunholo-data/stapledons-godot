@@ -14,7 +14,10 @@
 # --strict-bytecode; the pure modules it drives (draw, screens, tui, session) are, and agree
 # with the interpreter (loop-tui-parity).
 
-LOOP_TUI_RUN = $(AILANG) run --quiet --bytecode --max-recursion-depth 1000000 --package-dir sim --caps IO,FS
+# The pinned runtime (runtime/bin/ailang, v1.0.0) unless AILANG is given on the command line or
+# in the environment: a newer ailang on PATH is not what the goldens were made with.
+LOOP_TUI_AILANG := $(if $(filter command line environment,$(origin AILANG)),$(AILANG),$(or $(wildcard runtime/bin/ailang),$(AILANG)))
+LOOP_TUI_RUN = $(LOOP_TUI_AILANG) run --quiet --bytecode --max-recursion-depth 1000000 --package-dir sim --caps IO,FS
 SEED ?= 7
 PACE ?= 90
 MODE ?= auto
