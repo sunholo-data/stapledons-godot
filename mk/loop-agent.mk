@@ -35,7 +35,7 @@ LOOP_AGENT_COMMIT = $(shell git rev-parse --short HEAD)
 LOOP_AGENT_STDERR = grep -v -e VER001 -e 'stdlib version skew' -e 'regenerate the lock'
 
 # SEEDS is a list ("1 2 7") or a range ("1..16"); BRIEFS is a list or "all".
-loop_seeds = $(shell s='$(SEEDS)'; case "$$s" in *..*) seq $${s%%..*} $${s##*..};; *) echo $$s;; esac)
+loop_seeds = $(if $(findstring ..,$(SEEDS)),$(shell seq $(word 1,$(subst .., ,$(SEEDS))) $(word 2,$(subst .., ,$(SEEDS)))),$(SEEDS))
 loop_briefs = $(if $(filter all,$(BRIEFS)),$(LOOP_BRIEFS_ALL),$(BRIEFS))
 comma := ,
 empty :=
@@ -90,6 +90,7 @@ loop-agents: ## R3-LOOP-LAB A1b: a batch of agent captains (SEEDS=7 or 1..16, BR
 	@mkdir -p $(LOOP_AGENT_DIR)/runs
 	@for s in $(loop_seeds); do for b in $(loop_briefs); do echo "$$b $$s"; done; done | \
 	  xargs -P $(JOBS) -n 2 sh -c '$(MAKE) --no-print-directory loop-agent-one BRIEF=$$0 SEED=$$1 PROFILE=default OUTDIR=$(LOOP_AGENT_DIR)/runs LOG=$(LOOP_AGENT_DIR)/decisions-$(DATE)-$$0-$$1.ndjson PROVIDER=$(PROVIDER) REPLAY=' || exit 1
+	@cd $(LOOP_AGENT_DIR)/runs && for f in *.stderr; do test -f "$$f" && rm "$$f"; done; true
 	@logs="$$(for s in $(loop_seeds); do for b in $(loop_briefs); do printf '"%s",' "$(LOOP_AGENT_DIR)/decisions-$(DATE)-$$b-$$s.ndjson"; done; done)"; \
 	$(LOOP_AGENT_RUN) --entry playtest --args-json "{\"logs\":[$${logs%,}],\"out\":\"$(LOOP_AGENT_DIR)/playtest-$(LOOP_AGENT_COMMIT).md\",\"commit\":\"$(LOOP_AGENT_COMMIT)\",\"date\":\"$(DATE)\"}" $(LOOP_AGENT_TOOL) 2>&1 | $(LOOP_AGENT_STDERR)
 
@@ -111,3 +112,15 @@ loop-screens: ## R3-LOOP-LAB A1c (AC13): screen experiment A=default B=lean SEED
 	for p in $(A) $(B); do for s in $(loop_seeds); do for b in $(loop_briefs); do echo "$$b $$s $$p"; done; done; done | \
 	  xargs -P $(JOBS) -n 3 sh -c '$(MAKE) --no-print-directory loop-agent-one BRIEF=$$0 SEED=$$1 PROFILE=$$2 OUTDIR='$$d' LOG='$$d'/decisions-$$0-$$1-$$2.ndjson PROVIDER=$(PROVIDER) REPLAY= > /dev/null' || exit 1; \
 	$(LOOP_AGENT_RUN) --entry screens --args-json '{"a":"$(A)","b":"$(B)","seeds":$(call loop_json_ints,$(loop_seeds)),"briefs":$(call loop_json_strs,$(loop_briefs)),"dir":"'$$d'","fields":"$(LOOP_AGENT_FIX)/agent_fields.json","out":"$(LOOP_SCREENS_OUT)","commit":"$(LOOP_AGENT_COMMIT)"}' $(LOOP_AGENT_TOOL) 2>&1 | $(LOOP_AGENT_STDERR)
+
+# AC13's stability half: the stub's screen report is byte-stable. Two full experiments on the same
+# seeds (SEEDS=1..2 unless given) must write byte-identical reports carrying every section.
+LOOP_SCREENS_CHECK_SEEDS = $(if $(filter command line,$(origin SEEDS)),$(SEEDS),1..2)
+.PHONY: loop-screens-check
+loop-screens-check: ## R3-LOOP-LAB A1c (AC13): loop-screens twice (SEEDS=1..2 unless given); the two reports must be byte-identical and carry every section
+	@$(MAKE) --no-print-directory loop-screens SEEDS=$(LOOP_SCREENS_CHECK_SEEDS) LOOP_SCREENS_OUT=$(LOOP_AGENT_TMP)/screens-run1.md || exit 1
+	@$(MAKE) --no-print-directory loop-screens SEEDS=$(LOOP_SCREENS_CHECK_SEEDS) LOOP_SCREENS_OUT=$(LOOP_AGENT_TMP)/screens-run2.md || exit 1
+	@cmp $(LOOP_AGENT_TMP)/screens-run1.md $(LOOP_AGENT_TMP)/screens-run2.md || { echo "loop-screens-check: FAIL the report differs between two runs"; exit 1; }
+	@for s in '## Where decisions differ' '## Fields used and never used' '## Wishes' '## Explanation check (stub judge: machinery only)' 'Provider: **stub**' 'never used'; do \
+	  grep -qF "$$s" $(LOOP_AGENT_TMP)/screens-run1.md || { echo "loop-screens-check: FAIL the report has no '$$s'"; exit 1; }; done
+	@echo "loop-screens-check: PASS two screen experiments wrote byte-identical reports with every section ($$(wc -c < $(LOOP_AGENT_TMP)/screens-run1.md | tr -d ' ') bytes)"

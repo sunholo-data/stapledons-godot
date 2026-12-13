@@ -573,13 +573,16 @@ pure func stubBanner(provider: string) -> [string] =
 
 export func playtest(a: PlaytestArgs) -> () ! {IO, FS} {
   let texts = mapE(\p. (p, if fileExists(p) then readFile(p) else ""), a.logs)
-  let provider = match flatMap(\pt. { let (_, t) = pt; filter(\j. isKind(j, "decision"), logJsons(t)) }, texts) { j :: _ => strField(j, "provider"), [] => "" }
-  let body = flatMap(\pt. { let (p, t) = pt; runSection(t, p, a.date) }, texts)
-  let doc = ["# Loop lab agent playtest · ${a.commit}", "",
-    "R3-LOOP-LAB A1b (design_docs/planned/r3/loop-lab.md §6.1, §6.5). Agent captains play the screens a person sees, through `loop_play --entry step`, and think aloud. No score: the decisions, the explanations, the wishes and the ending, with the seed to replay each run.", ""] ++
-    stubBanner(provider) ++ body
-  writeFile(a.out, "${join("\n", doc)}")
-  println("loop-agents: wrote ${a.out} (${show(length(a.logs))} runs)")
+  let unfinished = map(\pt. { let (p, _) = pt; p }, filter(\pt. { let (_, t) = pt; not any(\j. isKind(j, "end"), logJsons(t)) }, texts))
+  if length(unfinished) > 0 then fail("playtest: no finished run in ${join(", ", unfinished)}") else {
+    let provider = match flatMap(\pt. { let (_, t) = pt; filter(\j. isKind(j, "decision"), logJsons(t)) }, texts) { j :: _ => strField(j, "provider"), [] => "" }
+    let body = flatMap(\pt. { let (p, t) = pt; runSection(t, p, a.date) }, texts)
+    let doc = ["# Loop lab agent playtest · ${a.commit}", "",
+      "R3-LOOP-LAB A1b (design_docs/planned/r3/loop-lab.md §6.1, §6.5). Agent captains play the screens a person sees, through `loop_play --entry step`, and think aloud. No score: the decisions, the explanations, the wishes and the ending, with the seed to replay each run.", ""] ++
+      stubBanner(provider) ++ body
+    writeFile(a.out, "${join("\n", doc)}")
+    println("loop-agents: wrote ${a.out} (${show(length(a.logs))} runs)")
+  }
 }
 
 -- The screen experiment (A1c): the same seeds and briefs under two screen profiles.
@@ -638,30 +641,33 @@ export func screens(a: ScreensArgs) -> () ! {IO, FS} {
   let ras = mapE(\sb. { let (seed, brief) = sb; load(brief, seed, a.a) }, pairs)
   let rbs = mapE(\sb. { let (seed, brief) = sb; load(brief, seed, a.b) }, pairs)
   let both = L.zip(ras, rbs)
-  let provider = match flatMap(\r. r.ds, ras) { j :: _ => strField(j, "provider"), [] => "none" }
-  let decisionRows = map(\p. { let (ra, rb) = p; "| ${show(ra.seed)} | ${briefName(ra.brief)} | ${keysOf(acts(ra))} | ${keysOf(acts(rb))} | ${firstDiff(acts(ra), acts(rb), 1)} | ${cell(ra.ending)} | ${cell(rb.ending)} |" }, both)
-  let fieldRows = map(\f. "| ${f.field} | ${yesNo(shown(ras, f.field))} | ${briefList(usedBy(ras, f.field))} | ${yesNo(shown(rbs, f.field))} | ${briefList(usedBy(rbs, f.field))} |", fields)
-  let neverA = map(\f. f.field, filter(\f. shown(ras, f.field) && length(usedBy(ras, f.field)) == 0, fields))
-  let neverB = map(\f. f.field, filter(\f. shown(rbs, f.field) && length(usedBy(rbs, f.field)) == 0, fields))
-  let wa = wishes(ras)
-  let wb = wishes(rbs)
-  let allW = sortBy(cmpStr, dedup(wa ++ wb))
-  let wishRows = map(\w. "| ${cell(w)} | ${show(countOf(wa, w))} | ${show(countOf(wb, w))} |", allW)
-  let judgeRows = map(\p. { let (ra, rb) = p; "| ${show(ra.seed)} | ${briefName(ra.brief)} | ${explained(ra)} | ${explained(rb)} |" }, both)
-  let seedText = join(", ", map(\s. show(s), a.seeds))
-  let doc = ["# Screen experiment · ${a.a} (A) vs ${a.b} (B) · ${a.commit}", "",
-    "R3-LOOP-LAB A1c (design_docs/planned/r3/loop-lab.md §6.2). The same captains play the same seeds (${seedText}) under two screen profiles of sim/loop/screens.ail. Provider: **${provider}**; explanation judge: **stub judge: machinery only**. No totals, no scores: where decisions changed, which fields were used and never used, and what the captains wished they had.", ""] ++
-    stubBanner(provider) ++
-    ["## Where decisions differ", "", "Moves that change the game (looks left out), in order. A run that differs only after an earlier difference is still listed by its first.", "",
-     "| seed | captain | A moves | B moves | first difference | A ending | B ending |", "|---:|---|---|---|---|---|---|"] ++ decisionRows ++
-    ["", "## Fields used and never used", "", "From each reply's `used`, against the field catalogue (tests/fixtures/loop/agent_fields.json). \"On screen\" means the field was on at least one screen a captain was shown.", "",
-     "| field | on screen A | used in A by | on screen B | used in B by |", "|---|---|---|---|---|"] ++ fieldRows ++
-    ["", "On screen in A but never used: ${if length(neverA) == 0 then "none" else join(", ", neverA)}.", "",
-     "On screen in B but never used: ${if length(neverB) == 0 then "none" else join(", ", neverB)}.", "",
-     "## Wishes", "", "What the captains said they wished the screen had told them, with how many decisions said it under each profile.", "",
-     "| wish | A | B |", "|---|---:|---:|"] ++ wishRows ++
-    ["", "## Explanation check (stub judge: machinery only)", "", "Can the captain explain each move from what was on its screen? This sprint's judge is the stub: it checks that every field a move cites was on that screen. A second model judges in A3 (generator ≠ judge).", "",
-     "| seed | captain | A | B |", "|---:|---|---|---|"] ++ judgeRows ++ [""]
-  writeFile(a.out, join("\n", doc))
-  println("loop-screens: wrote ${a.out} (${show(length(pairs))} seed × captain pairs under ${a.a} and ${a.b})")
+  let unfinished = map(\r. logName(a.dir, r.brief, r.seed, r.profile), filter(\r. r.ending == "no end line", ras ++ rbs))
+  if length(unfinished) > 0 then fail("screens: no finished run in ${join(", ", take(3, unfinished))} (${show(length(unfinished))} missing)") else {
+    let provider = match flatMap(\r. r.ds, ras) { j :: _ => strField(j, "provider"), [] => "none" }
+    let decisionRows = map(\p. { let (ra, rb) = p; "| ${show(ra.seed)} | ${briefName(ra.brief)} | ${keysOf(acts(ra))} | ${keysOf(acts(rb))} | ${firstDiff(acts(ra), acts(rb), 1)} | ${cell(ra.ending)} | ${cell(rb.ending)} |" }, both)
+    let fieldRows = map(\f. "| ${f.field} | ${yesNo(shown(ras, f.field))} | ${briefList(usedBy(ras, f.field))} | ${yesNo(shown(rbs, f.field))} | ${briefList(usedBy(rbs, f.field))} |", fields)
+    let neverA = map(\f. f.field, filter(\f. shown(ras, f.field) && length(usedBy(ras, f.field)) == 0, fields))
+    let neverB = map(\f. f.field, filter(\f. shown(rbs, f.field) && length(usedBy(rbs, f.field)) == 0, fields))
+    let wa = wishes(ras)
+    let wb = wishes(rbs)
+    let allW = sortBy(cmpStr, dedup(wa ++ wb))
+    let wishRows = map(\w. "| ${cell(w)} | ${show(countOf(wa, w))} | ${show(countOf(wb, w))} |", allW)
+    let judgeRows = map(\p. { let (ra, rb) = p; "| ${show(ra.seed)} | ${briefName(ra.brief)} | ${explained(ra)} | ${explained(rb)} |" }, both)
+    let seedText = join(", ", map(\s. show(s), a.seeds))
+    let doc = ["# Screen experiment · ${a.a} (A) vs ${a.b} (B) · ${a.commit}", "",
+      "R3-LOOP-LAB A1c (design_docs/planned/r3/loop-lab.md §6.2). The same captains play the same seeds (${seedText}) under two screen profiles of sim/loop/screens.ail. Provider: **${provider}**; explanation judge: **stub judge: machinery only**. No totals, no scores: where decisions changed, which fields were used and never used, and what the captains wished they had.", ""] ++
+      stubBanner(provider) ++
+      ["## Where decisions differ", "", "Moves that change the game (looks left out), in order. A run that differs only after an earlier difference is still listed by its first.", "",
+       "| seed | captain | A moves | B moves | first difference | A ending | B ending |", "|---:|---|---|---|---|---|---|"] ++ decisionRows ++
+      ["", "## Fields used and never used", "", "From each reply's `used`, against the field catalogue (tests/fixtures/loop/agent_fields.json). \"On screen\" means the field was on at least one screen a captain was shown.", "",
+       "| field | on screen A | used in A by | on screen B | used in B by |", "|---|---|---|---|---|"] ++ fieldRows ++
+      ["", "On screen in A but never used: ${if length(neverA) == 0 then "none" else join(", ", neverA)}.", "",
+       "On screen in B but never used: ${if length(neverB) == 0 then "none" else join(", ", neverB)}.", "",
+       "## Wishes", "", "What the captains said they wished the screen had told them, with how many decisions said it under each profile.", "",
+       "| wish | A | B |", "|---|---:|---:|"] ++ wishRows ++
+      ["", "## Explanation check (stub judge: machinery only)", "", "Can the captain explain each move from what was on its screen? This sprint's judge is the stub: it checks that every field a move cites was on that screen. A second model judges in A3 (generator ≠ judge).", "",
+       "| seed | captain | A | B |", "|---:|---|---|---|"] ++ judgeRows ++ [""]
+    writeFile(a.out, join("\n", doc))
+    println("loop-screens: wrote ${a.out} (${show(length(pairs))} seed × captain pairs under ${a.a} and ${a.b})")
+  }
 }
