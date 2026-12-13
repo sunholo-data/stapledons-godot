@@ -59,5 +59,12 @@ loop-firewall: ## R3-LOOP-LAB L0a/L1a (AC3): no client imports truth, View types
 	@awk '!/^[[:space:]]*--/' $(SCRATCH)/loop/firewall-control3.ail | grep -Eq '$(LOOP_HISTORY_PAT)' || { echo "loop-firewall: FAIL control 3 (stateAt) not caught"; exit 1; }
 	@echo "loop-firewall: PASS (clients clean: $(LOOP_CLIENTS); types.ail imports only std; only truth.ail reads histories; 3 controls caught)"
 
+# Gate 7 finding, not a gate: over seeds 1..16 and every destination offered from Sol, each burn
+# profile's ship years, Earth years and mass as a fraction of free mass (median and range), and how
+# often the push is the crew's fastest and costs under 1% of the free mass. Nothing is retuned.
+.PHONY: loop-dominance
+loop-dominance: ## R3-LOOP-LAB gate 7: the burn profiles measured over 16 seeds (a finding for Mark, not a gate)
+	@$(LOOP_RUN) --entry dominanceProbe --args-json 0 sim/loop/loop_test.ail
+
 ci-fast: loop-test loop-parity loop-firewall loop-replay-test
 test: loop-test loop-parity loop-firewall loop-replay-test
