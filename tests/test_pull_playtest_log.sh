@@ -14,10 +14,10 @@ check() { # check "name" cmd...   (cmd run with eval)
 }
 
 SECRET='zq9-NotARegexShape-7731-fixture'
-JQBIN=/usr/bin/jq
+JQBIN=$(command -v jq) || { echo "pull-playtest-log: jq not found on PATH; the suite needs it (refusing to run)"; exit 2; }
 
 # The pointer tools/../ui/playtest_exporter.gd really wrote (M2.6 success_unset scratch,
-# .godot/tmp/playtest-exporter/success_unset/exports/latest.json, 165 bytes, no trailing newline; keys sorted).
+# .godot/tmp/playtest-exporter/success_unset/exports/latest.json, 117 bytes, no trailing newline; keys sorted).
 printf '%s' '{"created_utc":"2026-12-13T17:09:25Z","id":"20261213T101501-ab12cd","prefix":"playtest-logs/20261213T101501-ab12cd/"}' > "$T/pointer.compact"
 cat > "$T/pointer.pretty" <<'EOF'
 {
@@ -50,7 +50,8 @@ case "$src" in
   */latest.json)
     [ "$FAKE_MODE" != fail_pointer ] || { echo "ERROR: pointer" >&2; exit 1; }
     [ "$FAKE_MODE" != sleep ] || exec sleep 30
-    cp "$FAKE_POINTER" "$dst" ;;
+    cp "$FAKE_POINTER" "$dst"
+    [ "$FAKE_MODE" != fail_after_pointer ] || { echo "ERROR: late" >&2; exit 1; } ;;
   */\*)
     [ "$FAKE_MODE" != fail_bundle ] || { echo "ERROR: bundle" >&2; exit 1; }
     cp "$FAKE_BUNDLE"/* "$dst" ;;
@@ -58,6 +59,20 @@ case "$src" in
 esac
 EOF
 chmod +x "$T/gcloud"
+mkdir "$T/fakebin"
+cat > "$T/fakebin/mv" <<'EOF'
+#!/bin/sh
+# Fails chosen renames, otherwise the real mv. FAKE_MV: publish | publish_restore | prior | term.
+for a in "$@"; do src=${src:-$a}; dst=$a; done
+case "$FAKE_MV" in
+  publish) [ "$dst" != "$PLAYTEST_PULL_DEST" ] || case "$src" in */bundle) exit 1 ;; esac ;;
+  publish_restore) [ "$dst" != "$PLAYTEST_PULL_DEST" ] || exit 1 ;;
+  prior) [ "$src" != "$PLAYTEST_PULL_DEST" ] || exit 1 ;;
+  term) if [ "$src" = "$PLAYTEST_PULL_DEST" ]; then /bin/mv "$@"; kill -TERM $PPID; exit 0; fi ;;
+esac
+exec /bin/mv "$@"
+EOF
+chmod +x "$T/fakebin/mv"
 cat > "$T/consumer" <<'EOF'
 #!/bin/sh
 # Records what the destination looked like at the moment the consumer ran.
@@ -177,6 +192,26 @@ run_case hung "$T/pointer.compact" "$T/clean" sleep PLAYTEST_PULL_ALARM=1
 elapsed=$(( $(date +%s) - start ))
 refused "M3.9 hung CLI" "download failed"
 check "M3.9 the hung CLI is bounded by the injected 1 s alarm (took ${elapsed}s)" '[ "$elapsed" -lt 15 ]'
+
+# ---- M3.10 a pointer download that writes the file and still exits nonzero is refused
+run_case lateptr "$T/pointer.compact" "$T/clean" fail_after_pointer
+refused "M3.10 pointer written but CLI rc nonzero" "pointer download failed"
+check "M3.10 no bundle fetch" '[ "$(calls)" = 1 ]'
+
+# ---- M3.11 the prior destination survives every failed publish step (fake mv first on PATH)
+MVPATH="$T/fakebin:/usr/bin:/bin"
+run_case mv_publish "$T/pointer.compact" "$T/clean" ok PATH="$MVPATH" FAKE_MV=publish
+refused "M3.11a publish fails, restore succeeds" "cannot publish the destination"
+run_case mv_both "$T/pointer.compact" "$T/clean" ok PATH="$MVPATH" FAKE_MV=publish_restore
+kept=$(sed -n 's/.*prior copy was left at //p' "$W/output")
+check "M3.11b publish and restore fail: nonzero, no marker, the message names where the prior copy was left" '[ "$rc" != 0 ] && [ ! -e "$W/marker" ] && [ -n "$kept" ]'
+check "M3.11b the prior copy still exists at that path, byte-identical" '[ -d "$kept" ] && [ "$(tree_sum "$kept")" = "$before" ]'
+check "M3.11b staging was removed but the prior copy was not" '[ "$(ls -A "$W/out")" = "$(basename "$kept")" ]'
+check "M3.11b no candidate value in the output" '! grep -qF -- "$SECRET" "$W/output"'
+run_case mv_prior "$T/pointer.compact" "$T/clean" ok PATH="$MVPATH" FAKE_MV=prior
+refused "M3.11c moving the prior copy aside fails" "cannot move the prior destination aside"
+run_case mv_term "$T/pointer.compact" "$T/clean" ok PATH="$MVPATH" FAKE_MV=term
+check "M3.11d TERM right after the prior copy is parked: exit 143, prior destination restored by cleanup, staging removed, no marker" '[ "$rc" = 143 ] && [ "$(tree_sum "$W/out/latest")" = "$before" ] && [ "$(ls -A "$W/out")" = latest ] && [ ! -e "$W/marker" ]'
 
 printf 'pull-playtest-log: %d passed, %d failures\n' "$pass" "$fail"
 [ "$fail" = 0 ]

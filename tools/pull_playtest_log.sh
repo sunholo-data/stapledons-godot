@@ -16,7 +16,15 @@ ALARM=${PLAYTEST_PULL_ALARM:-120}
 FILES='godot_tail.log screenshot.png sim_trace.ndjson state.json'
 SELF=$(cd "$(dirname "$0")" && pwd -P)
 stage=
-cleanup() { [ -z "$stage" ] || rm -rf "$stage"; }
+prior=
+# The prior destination is parked beside DEST, never inside staging, so no exit path (refusal, set -e, INT, TERM)
+# can delete it: cleanup puts it back, and if that fails it says where the copy is.
+cleanup() {
+  if [ -n "$prior" ] && [ -d "$prior" ] && [ ! -e "$DEST" ]; then
+    mv "$prior" "$DEST" 2>/dev/null || printf 'pull-playtest-log: FAILED to restore the prior destination; the prior copy was left at %s\n' "$prior" >&2
+  fi
+  [ -z "$stage" ] || rm -rf "$stage"
+}
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
@@ -44,7 +52,7 @@ fetch "$BUCKET/playtest-logs/latest.json" "$stage/latest.json"
 id=$("$JQ" -er 'if (.id|type)=="string" then .id else error("id") end' "$stage/latest.json" 2>/dev/null) || refuse 'pointer has no string id'
 prefix=$("$JQ" -er 'if (.prefix|type)=="string" then .prefix else error("prefix") end' "$stage/latest.json" 2>/dev/null) || refuse 'pointer has no string prefix'
 case "$id" in
-  ''|.*|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*) refuse 'pointer id is not a plain bundle id' ;;
+  ''|*[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-]*) refuse 'pointer id is not a plain bundle id' ;;
 esac
 [ "$prefix" = "playtest-logs/$id/" ] || refuse 'pointer prefix is not exactly playtest-logs/<id>/'
 
@@ -61,10 +69,22 @@ if [ "$grc" != 0 ]; then
   refuse "secret guard rc $grc" "$grc"
 fi
 
-if [ -e "$DEST" ]; then mv "$DEST" "$stage/old" || refuse 'cannot move the prior destination'; fi
+if [ -e "$DEST" ]; then
+  parked="$parent/.playtest-prior.$$"
+  prior=$parked # tracked before the move so a signal in between cannot lose it
+  mv "$DEST" "$parked" || { prior=; refuse 'cannot move the prior destination aside'; }
+fi
 if ! mv "$stage/bundle" "$DEST"; then
-  [ ! -e "$stage/old" ] || mv "$stage/old" "$DEST"
+  if [ -n "$prior" ]; then
+    if mv "$prior" "$DEST"; then prior=
+    else
+      kept=$prior; prior= # cleanup must not retry or mention it again
+      printf 'pull-playtest-log: FAILED: cannot publish and cannot restore the prior destination; the prior copy was left at %s\n' "$kept" >&2
+      exit 2
+    fi
+  fi
   refuse 'cannot publish the destination'
 fi
+[ -z "$prior" ] || { rm -rf "$prior"; prior=; }
 printf 'pull-playtest-log: guard clean; %s published to %s (%s)\n' "$id" "$DEST" "$(printf '%s' "$FILES")"
 if [ -n "${PLAYTEST_PULL_CONSUMER:-}" ]; then "$PLAYTEST_PULL_CONSUMER" "$DEST"; fi
