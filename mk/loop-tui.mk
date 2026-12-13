@@ -84,7 +84,8 @@ loop-tui-test: loop-tui-firewall loop-tui-golden ## R3-LOOP-LAB AC6: named check
 	cmp $$out/golden-7.ndjson $(LOOP_TUI_FIX)/tui_golden.ndjson || { echo "loop-tui-test: run file differs from $(LOOP_TUI_FIX)/tui_golden.ndjson"; exit 1; }; \
 	grep -q '"note":' $$out/golden-7.ndjson || { echo "loop-tui-test: the note is missing from the run file"; exit 1; }; \
 	grep -q '· note: ' $$out/golden-7.md || { echo "loop-tui-test: the note is missing from the transcript"; exit 1; }; \
+	grep -q "the voyage is over" $$out/golden-7.md || { echo "loop-tui-test: the scripted game did not reach an ending"; exit 1; }; \
 	$(MAKE) --no-print-directory play-replay RUN=$$out/golden-7.ndjson || exit 1; \
-	echo "loop-tui-test: scripted game = golden transcript ($$(grep -c '^## ' $$out/golden-7.md) screens), run file = golden, replay identical"
+	echo "loop-tui-test: two-leg scripted game to an ending = golden transcript ($$(grep -c "^## " $$out/golden-7.md) screens, a note), run file = golden, replay identical"
 test: loop-tui-test
 ci-fast: loop-tui-test

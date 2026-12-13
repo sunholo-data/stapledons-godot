@@ -23,16 +23,17 @@ import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished, Cancelled, NoInput, Character)
 import stapledons/sim/loop/types (Setup, defaultSetup)
+import stapledons/sim/loop/record (setupFor)
 import stapledons/sim/loop/screens (render, frameAnsi, frameText)
 import stapledons/sim/loop/tui (uiView, lineEvents, ribbonRows)
 import stapledons/sim/loop/session (Session, start, feed, feedNow, feedAll, settle, needsRibbon, frameNow, transcript, runText, keysText, view,
-  keyFromLine, runInputKeys, runSeed, ended)
+  keyFromLine, runInputKeys, runSeed, ended, kernelAgrees)
 
 export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string }
 
 type Ctx = { args: Args, base: string, resolved: Resolved }
 
-pure func setupOf(id: string) -> Setup = { defaultSetup() | setupId: if id == "" then "standard" else id }
+pure func setupOf(id: string) -> Setup = match setupFor(if id == "" then "standard" else id) { Some(s) => s, None => defaultSetup() }
 
 pure func modeOf(m: string) -> Mode = match m { "native" => Native, "line" => Line, "plain" => Plain, _ => Auto }
 
@@ -173,9 +174,10 @@ export func replay(a: { run: string, profile: string, setup: string }) -> () ! {
       let mdSame = transcript(s) == wantMd
       let inputsSame = map(\i. i.key, s.inputs) == runInputKeys(runFile)
       let runSame = runText(s) == runFile
-      if mdSame && inputsSame && runSame then println("play-replay: ${a.run}: ${show(length(keyEvents))} keys, ${show(length(s.md) - 1)} screens and ${show(length(s.inputs))} inputs identical")
+      let kernelSame = kernelAgrees(s, runFile)
+      if mdSame && inputsSame && runSame && kernelSame then println("play-replay: ${a.run}: ${show(length(keyEvents))} keys, ${show(length(s.md) - 1)} screens and ${show(length(s.inputs))} inputs identical; the kernel's replay of the run file ends at the same View")
       else {
-        eprintln("play-replay: ${a.run}: MISMATCH (screens ${if mdSame then "same" else "differ"}, inputs ${if inputsSame then "same" else "differ"}, run file ${if runSame then "same" else "differs"})")
+        eprintln("play-replay: ${a.run}: MISMATCH (screens ${if mdSame then "same" else "differ"}, inputs ${if inputsSame then "same" else "differ"}, run file ${if runSame then "same" else "differs"}, kernel replay ${if kernelSame then "agrees" else "disagrees"})")
         writeFile("${base}.replayed.md", transcript(s))
         eprintln("play-replay: the replayed transcript is in ${base}.replayed.md")
         exit(1)

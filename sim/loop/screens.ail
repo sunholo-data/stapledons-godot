@@ -17,7 +17,7 @@ import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, 
   rule, box, beside, Point, chart, RibbonRow, ribbonLine, ribbonHeader, mergeSpans)
 import std/list (map, filter, foldl, flatMap, range, length, take, drop, reverse, zipWith, find, any, enumerate)
 import std/string (join, startsWith, contains, repeat, toUpper, split, words)
-import std/math (maxInt, minInt, absFloat)
+import std/math (maxInt, minInt, absFloat, sqrt)
 import std/option (Option, Some, None)
 
 -- ------------------------------------------------------------------ UI-side types
@@ -226,7 +226,7 @@ pure func hindsightTeaser(v: View) -> [[Span]] = match v.hindsight {
 -- ------------------------------------------------------------------ Chart and reason cards
 
 pure func chartPoints(v: View, selected: int) -> [Point] =
-  map(\c. { x: c.distanceLy, y: c.lightAgeYears, key: candKeyLabel(c), tone: if isSel(c, selected) then Key else match c.kind { "techno" => Warn, "bio" => Good, "home" => Earth, _ => Plain } }, allCandidates(v))
+  map(\c. { x: sqrt(c.distanceLy), y: sqrt(c.lightAgeYears), key: candKeyLabel(c), tone: if isSel(c, selected) then Key else match c.kind { "techno" => Warn, "bio" => Good, "home" => Earth, _ => Plain } }, allCandidates(v))
 
 pure func maxOf(xs: [float], floorV: float) -> float = foldl(\m x. if x > m then x else m, floorV, xs)
 
@@ -234,9 +234,9 @@ pure func niceMax(x: float) -> float = if x <= 5.0 then 5.0 else if x <= 10.0 th
 
 pure func candidateRow(p: Profile, c: CandidateView, selected: int) -> [Span] = {
   let mark = if isSel(c, selected) then sp(Key, "▶") else tx(" ")
-  [mark] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), sp(if isSel(c, selected) then Strong else Plain, padText(c.name, 16)),
-   sp(Dim, padTextLeft(fixed(c.distanceLy, 1), 6)), sp(Dim, " ly")] ++
-  (if p.lightAge then [sp(Light, padTextLeft(years(c.lightAgeYears), 7)), sp(Dim, " y old")] else []) ++
+  [mark] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), sp(if isSel(c, selected) then Strong else Plain, padText(c.name, 19)),
+   sp(Dim, padTextLeft(fixed(c.distanceLy, 1), 5)), sp(Dim, " ly")] ++
+  (if p.lightAge then [sp(Light, padTextLeft(years(c.lightAgeYears), 6)), sp(Dim, " y")] else []) ++
   [tx(" "), sp(sureTone(c.sure), c.sure)]
 }
 
@@ -245,8 +245,8 @@ pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]
   let xmax = niceMax(maxOf(map(\c. c.distanceLy, cs), 1.0))
   let ymax = niceMax(maxOf(map(\c. c.lightAgeYears, cs), 1.0))
   let cw = if w >= 120 then 44 else 36
-  let plotLines = chart(chartPoints(v, u.selected), [], xmax, ymax, cw, if h > 0 && h < 36 then 7 else 11, "distance (ly)", if p.lightAge then "light age now (y)" else "", \x. fixed(x, 0))
-  let list = [[sp(Title, "destinations"), sp(Dim, "  (the light from each, as old as it is)")]] ++ map(\c. candidateRow(p, c, u.selected), take(13, cs))
+  let plotLines = chart(chartPoints(v, u.selected), [], sqrt(xmax), sqrt(ymax), cw, if h > 0 && h < 36 then 7 else 11, "distance (ly, √ scale)", if p.lightAge then "light age now (y, √)" else "", \x. fixed(x * x, 0))
+  let list = [[sp(Title, "destinations"), sp(Dim, "   distance · light age now · signal")]] ++ map(\c. candidateRow(p, c, u.selected), take(13, cs))
   let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w), None => [[sp(Dim, "press a star's number for its reason card: ship years, Earth years, mass, light on arrival")]] }
   beside(plotLines, cw + 8, 2, list) ++ [[]] ++ card
 }
@@ -388,7 +388,7 @@ pure func hindsightScreen(v: View, w: int) -> [[Span]] = match v.hindsight {
   None => [[sp(Dim, "no arrival yet: hindsight compares what the light said with what was there")]] ++ surveyOptions(v),
   Some(h) => {
     let pred = match h.predictedAtArrival { Some(b) => b, None => { p: [] } }
-    let head = [[sp(Title, "hindsight "), sp(Strong, h.name), sp(Dim, " · light left in ${years(h.tEmit)} · committed ${years(h.tCommit)} · arrived ${years(h.tArrive)} (Earth years)")],
+    let head = [[sp(Title, "hindsight "), sp(Strong, h.name), sp(Dim, " · light left at ${years(h.tEmit)} · committed ${years(h.tCommit)} · arrived ${years(h.tArrive)} (Earth years)")],
                 [sp(Light, "the light was ${years(h.lightAgeAtCommit)} y old at commit, ${years(h.totalStalenessYears)} y old by arrival"), sp(Dim, " · ${h.sure} · seen: ${join(", ", h.observedSignals)}")]] ++
                map(\n. [sp(Warn, "   ⚠ ${n}")], h.falsePositiveNotes)
     let cols = [[sp(Dim, padText("", 14)), sp(Light, padText("light said", 15)), sp(Spire, padText(if h.predicted == "exact" then "predicted" else "no prediction", 15)), sp(Good, "there")]]
@@ -476,7 +476,7 @@ export pure func frameAnsi(lines: [[Span]]) -> string = renderLines(true, lines)
 
 -- One destination on the Plans list with the standard cruise's costs (the card shows all three).
 pure func plansRow(p: Profile, v: View, c: CandidateView) -> [Span] = {
-  let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(padText(c.name, 16))]
+  let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(padText(c.name, 19))]
   match find(\pr. pr.kind == "standard_cruise", c.profiles) {
     None => head,
     Some(pr) => {
@@ -492,4 +492,4 @@ pure func plansRow(p: Profile, v: View, c: CandidateView) -> [Span] = {
 }
 
 pure func plansHeader(p: Profile) -> [Span] =
-  [sp(Dim, padText("  by cruise:", 25)), sp(Ship, "ship years    "), sp(Earth, "Earth years    "), sp(Mass, "mass spent      ")] ++ (if p.lightAge then [sp(Light, "light on arrival")] else [])
+  [sp(Dim, padText("  by cruise:", 28)), sp(Ship, "ship years    "), sp(Earth, "Earth years    "), sp(Mass, "mass spent      ")] ++ (if p.lightAge then [sp(Light, "light on arrival")] else [])

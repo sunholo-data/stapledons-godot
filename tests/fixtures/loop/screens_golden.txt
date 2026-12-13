@@ -23,21 +23,21 @@ sensors  ██████▍░░░░░░░░░ calibrated 40%
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-light age now (y)                             destinations  (the light from each, as old as it is)  
-    20┤                                        [1]  ○ Alpha Centauri     4.4 ly   4.37 y old none   
-      ┤                                       ▶[2]  ● Tau Ceti e        11.9 ly   11.9 y old hint   
-      ┤                                        [3]  ◆ Gliese 1061       12.0 ly   12.0 y old strong 
-      ┤                         12             [10] ○ Ross 128 b        11.0 ly   11.0 y old none   
-      ┤                  10 2 3 11             [11] ● Teegarden b       12.5 ly   12.5 y old hint   
-    10┤                                        [12] ○ Wolf 1061 c       14.0 ly   14.0 y old none   
+light age now (y, √)                          destinations   distance · light age now · signal      
+    20┤                                        [1]  ○ Alpha Centauri       4.4 ly  4.37 y none      
+      ┤                             12        ▶[2]  ● Tau Ceti e          11.9 ly  11.9 y hint      
+      ┤                        10 2 3 11       [3]  ◆ Gliese 1061         12.0 ly  12.0 y strong    
+      ┤                                        [10] ○ Ross 128 b          11.0 ly  11.0 y none      
+      ┤                                        [11] ● Teegarden b         12.5 ly  12.5 y hint      
+     5┤                1                       [12] ○ Wolf 1061 c         14.0 ly  14.0 y none      
       ┤                                                                                             
       ┤                                                                                             
-      ┤        1                                                                                    
+      ┤                                                                                             
       ┤                                                                                             
      0┤                                                                                             
       └────────────────────────────────────                                                         
-       0                10               20                                                         
-                              distance (ly)                                                         
+       0                 5               20                                                         
+                     distance (ly, √ scale)                                                         
                                                                                                     
 reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 y old                     
    seen: o2_ch4                                                                                     
@@ -63,12 +63,12 @@ reason card [12] ○ Wolf 1061 c · habitable zone · none · 14.0 ly · light 1
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:             ship years    Earth years    mass spent      light on arrival              
- [1]  ○ Alpha Centauri   ▰▱▱▱▱   2.19  ▰▱▱▱▱   5.24  ▰▱▱▱▱  5,511 kg    9.61 y                      
- [2]  ● Tau Ceti e       ▰▰▱▱▱   5.95  ▰▰▰▱▱   14.3  ▰▰▱▱▱  7,770 kg    26.2 y                      
- [3]  ◆ Gliese 1061      ▰▰▱▱▱   6.00  ▰▰▰▱▱   14.4  ▰▰▱▱▱  7,800 kg    26.4 y                      
- [10] ○ Ross 128 b       ▰▰▱▱▱   5.50  ▰▰▰▱▱   13.2  ▰▰▱▱▱  7,500 kg    24.2 y                      
- [11] ● Teegarden b      ▰▰▱▱▱   6.25  ▰▰▰▱▱   15.0  ▰▰▱▱▱  7,950 kg    27.5 y                      
+  by cruise:                ship years    Earth years    mass spent      light on arrival           
+ [1]  ○ Alpha Centauri      ▰▱▱▱▱   2.19  ▰▱▱▱▱   5.24  ▰▱▱▱▱  5,511 kg    9.61 y                   
+ [2]  ● Tau Ceti e          ▰▰▱▱▱   5.95  ▰▰▰▱▱   14.3  ▰▰▱▱▱  7,770 kg    26.2 y                   
+ [3]  ◆ Gliese 1061         ▰▰▱▱▱   6.00  ▰▰▰▱▱   14.4  ▰▰▱▱▱  7,800 kg    26.4 y                   
+ [10] ○ Ross 128 b          ▰▰▱▱▱   5.50  ▰▰▰▱▱   13.2  ▰▰▱▱▱  7,500 kg    24.2 y                   
+ [11] ● Teegarden b         ▰▰▱▱▱   6.25  ▰▰▰▱▱   15.0  ▰▰▱▱▱  7,950 kg    27.5 y                   
                                                                                                     
    [w] wait a year              1.00 ship y  1.00 Earth y  0 kg  new light arrives                  
    [e] end the voyage                                                                               
@@ -118,7 +118,7 @@ the last stretch of time  (7 rows: one per ship month on short legs, per year on
  STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-hindsight Tau Ceti e · light left in -11.9 · committed 0.00 · arrived 14.3 (Earth years)            
+hindsight Tau Ceti e · light left at -11.9 · committed 0.00 · arrived 14.3 (Earth years)            
 the light was 11.9 y old at commit, 26.2 y old by arrival · hint · seen: o2_ch4                     
    ⚠ abiotic oxygen can mimic life                                                                  
                                                                                                     
