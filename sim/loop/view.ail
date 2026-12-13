@@ -7,14 +7,14 @@ module stapledons/sim/loop/view
 -- loop-test viewHasNoTruth checks that scrambling the truth leaves the View byte-identical.
 
 import stapledons/sim/loop/types (View, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView,
-  PlanView, OptionView, DecisionView, CruiseView, HindsightView, LegView, ChronicleView, Action, Cost, Event, kernelVersion)
+  PlanView, OptionView, DecisionView, CruiseView, HindsightView, LegView, ChronicleView, StretchView, Action, Cost, Event, kernelVersion)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Over,
   startMassKg, origin, phaseName, recentEvents)
 import stapledons/sim/loop/actions (legal, planKey, profileCost)
 import stapledons/sim/loop/convert (beliefView, offerView, predictionLaw, predictionReason, predictionBelief)
 import stapledons/sim/evidence (toWorldsBelief)
 import stapledons/sim/finder (shipNeeds, offerAtArrival)
-import stapledons/sim/strategy_decisions (BurnProfile, Dilemma, burnProfileKindId)
+import stapledons/sim/strategy_decisions (BurnProfile, Dilemma, burnProfileKindId, livingProbOf, techProbOf)
 import pkg/sunholo/celestial/kepler (Vec3, norm)
 import pkg/sunholo/observe/lightcone (seenAt)
 import std/list (map, enumerate)
@@ -96,6 +96,8 @@ pure func candidateOf(o: DestOption) -> CandidateView = {
   lightAgeYears: o.lightAgeYears,
   signals: o.signals,
   beliefNow: match o.belief { Some(wb) => beliefView(toWorldsBelief(wb.p)), None => { p: [] } },
+  livingNow: match o.belief { Some(wb) => livingProbOf(toWorldsBelief(wb.p)), None => 0.0 },
+  techNow: match o.belief { Some(wb) => techProbOf(toWorldsBelief(wb.p)), None => 0.0 },
   profiles: map(\ib. match ib { (i, bp) => profileOf(o, i, bp) }, enumerate(o.profiles))
 }
 
@@ -155,7 +157,8 @@ export pure func observe(s: GameState) -> View = {
   legs: s.legs,
   recent: recentEvents(s),
   actions: legal(s),
-  ending: match s.phase { Over(e) => Some(chronicleOf(s, e.kind, e.text)), _ => None }
+  ending: match s.phase { Over(e) => Some(chronicleOf(s, e.kind, e.text)), _ => None },
+  stretch: s.stretch
 }
 
 -- ------------------------------------------------------------------ JSON (snake_case)
@@ -192,7 +195,7 @@ pure func profileJ(p: ProfileView) -> Json =
 pure func candidateJ(c: CandidateView) -> Json =
   jo([kv("index", jint(c.index)), kv("world", js(c.world)), kv("host", js(c.host)), kv("name", js(c.name)), kv("kind", js(c.kind)),
     kv("sure", js(c.sure)), kv("snr", jnum(c.snr)), kv("distance_ly", jnum(c.distanceLy)), kv("light_age_years", jnum(c.lightAgeYears)),
-    kv("signals", strs(c.signals)), kv("belief_now", beliefJ(c.beliefNow)), kv("profiles", ja(map(profileJ, c.profiles)))])
+    kv("signals", strs(c.signals)), kv("belief_now", beliefJ(c.beliefNow)), kv("living_now", jnum(c.livingNow)), kv("tech_now", jnum(c.techNow)), kv("profiles", ja(map(profileJ, c.profiles)))])
 
 pure func hindsightJ(h: HindsightView) -> Json =
   jo([kv("world", js(h.world)), kv("name", js(h.name)), kv("t_emit", jnum(h.tEmit)), kv("t_commit", jnum(h.tCommit)), kv("t_arrive", jnum(h.tArrive)),
@@ -214,6 +217,12 @@ pure func chronicleJ(c: ChronicleView) -> Json =
   jo([kv("kind", js(c.kind)), kv("text", js(c.text)), kv("legs", ja(map(legJ, c.legs))), kv("stars_visited", strs(c.starsVisited)),
     kv("ship_years", jnum(c.shipYears)), kv("earth_years", jnum(c.earthYears)), kv("captain_age", jnum(c.captainAge)),
     kv("free_mass_kg", jnum(c.freeMassKg)), kv("hindsights", ja(map(hindsightJ, c.hindsights)))])
+
+pure func stretchJ(st: StretchView) -> Json =
+  jo([kv("kind", js(st.kind)), kv("from_ship_years", jnum(st.fromShipYears)), kv("from_earth_years", jnum(st.fromEarthYears)),
+    kv("to_ship_years", jnum(st.toShipYears)), kv("to_earth_years", jnum(st.toEarthYears)), kv("ship_years", jnum(st.shipYears)),
+    kv("earth_years", jnum(st.earthYears)), kv("news_received", jint(st.newsReceived)), kv("replies_received", jint(st.repliesReceived)),
+    kv("newest_sent_years", optF(st.newestSentYears))])
 
 pure func clocksJ(c: Clocks) -> Json =
   jo([kv("ship_years", jnum(c.shipYears)), kv("earth_years", jnum(c.earthYears)), kv("captain_age", jnum(c.captainAge)), kv("end_age", jnum(c.endAge)),
@@ -241,6 +250,7 @@ export pure func viewJson(v: View) -> Json =
       kv("leg_ship_years", jnum(c.legShipYears)), kv("leg_earth_years", jnum(c.legEarthYears)), kv("done_ship_years", jnum(c.doneShipYears))]), None => jn() }),
     kv("hindsight", match v.hindsight { Some(h) => hindsightJ(h), None => jn() }),
     kv("legs", ja(map(legJ, v.legs))), kv("recent", ja(map(eventJson, v.recent))), kv("actions", ja(map(actionJson, v.actions))),
-    kv("ending", match v.ending { Some(c) => chronicleJ(c), None => jn() })])
+    kv("ending", match v.ending { Some(c) => chronicleJ(c), None => jn() }),
+    kv("stretch", match v.stretch { Some(st) => stretchJ(st), None => jn() })])
 
 export pure func encodeView(v: View) -> string = encode(viewJson(v))

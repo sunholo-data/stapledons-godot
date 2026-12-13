@@ -14,16 +14,20 @@ import stapledons/sim/loop/truth (newTruth, presetOfTruth, priorBeliefOf)
 import stapledons/sim/loop/convert (predictionLaw, predictionBelief)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun)
+import stapledons/sim/loop/screens (ribbonRows, ribbonStops)
+import stapledons/sim/loop/draw (ribbonLine, lineText)
+import stapledons/sim/loop/tui (lineEvents)
+import stapledons/sim/loop/session (Session, start, feedAll, runText, transcript)
 import stapledons/sim/evidence (toWorldsBelief)
 import stapledons/sim/finder (candidate, staleYearsAtArrival)
 import stapledons/sim/strategy_decisions (burnProfilesForTarget, stopoverDilemma)
 import pkg/sunholo/relativity/optics (normalize)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
-import std/list (map, filter, foldl, length, any, all, nth, last, take, range)
+import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, range)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/string (join, startsWith)
-import std/math (absFloat)
+import std/string (join, startsWith, split, contains, formatFixed)
+import std/math (absFloat, ceil, floatToInt)
 
 -- ------------------------------------------------------------------ helpers
 
@@ -344,6 +348,106 @@ pure func checkReplayIdentical(seed: int) -> bool {
 
 test "replayIdentical: a two-leg run replays byte for byte from seed and inputs, and notes change nothing" { checkReplayIdentical(7) }
 
+-- ------------------------------------------------------------------ L0c: ribbonStable
+
+-- The time ribbon (design §2) is presentation over the kernel's events, and it stays readable
+-- on long legs and long waits:
+--   * the farthest destination on seed 7's chart, by Conserve Mass, gives one row per ship year
+--     (at most the leg's whole ship years + 3 rows), clocks that never go back, and every news
+--     row and Earth's answer printed with the Earth year it was SENT;
+--   * a ten-year wait at Sol (key W) moves both clocks by ten years, with a row and a week of
+--     news from home for each year, and the View's stretch counts them;
+--   * the rows are a function of the events alone, the watch tick's stops end at the last row,
+--     and the watch tick changes nothing in the game: the same keys played by the TUI session
+--     with the tick off, by month and by year give the same run file, inputs and View.
+pure func occurrences(text: string, pat: string) -> int = length(split(text, pat)) - 1
+
+pure func rowsMonotone(evs: [Event]) -> bool =
+  match foldl(\acc r. match acc { (ok, prev) => match prev {
+    None => (ok, Some(r)),
+    Some(p) => (ok && r.ship >= p.ship && r.earth >= p.earth && r.captainAge >= p.captainAge && r.light >= p.light, Some(r))
+  } }, (true, None), ribbonRows(evs)) { (ok, _) => ok }
+
+-- Every ribbon row as the screen draws it, wide enough that nothing is clipped.
+pure func ribbonText(evs: [Event]) -> string = join("\n", map(\r. lineText(ribbonLine(r, 400)), ribbonRows(evs)))
+
+pure func newsDated(evs: [Event]) -> bool {
+  let f = ribbonText(evs);
+  let news = length(filter(\e. e.kind == "news", evs));
+  let replies = length(filter(\e. e.kind == "reply", evs));
+  occurrences(f, "✉ sent ") == news && occurrences(f, "Earth answers (sent ") == replies
+}
+
+pure func farthestKey(v: View) -> string =
+  match foldl(\acc c. match acc { None => Some(c), Some(b) => if c.distanceLy > b.distanceLy then Some(c) else Some(b) }, None, v.candidates) {
+    Some(c) => "${show(c.index)}c",
+    None => ""
+  }
+
+pure func checkLongLeg(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  match stepKey(press(s0, farthestKey(observe(s0))), "y") {
+    Err(_) => false,
+    Ok((s1, evs)) => {
+      let rows = ribbonRows(evs);
+      let shipSpan = s1.tau - s0.tau;
+      length(rows) >= 3 && length(rows) <= floatToInt(ceil(shipSpan)) + 3 && shipSpan > 2.0 && rowsMonotone(evs) && newsDated(evs)
+    }
+  }
+}
+
+pure func checkLongWait(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  match stepKey(s0, "W") {
+    Err(_) => false,
+    Ok((s1, evs)) => {
+      let news = filter(\e. e.kind == "news", evs);
+      let stretchOk = match (observe(s1)).stretch {
+        Some(st) => st.kind == "wait" && st.newsReceived == 10 && near(st.earthYears, 10.0, 1.0e-9) && near(st.shipYears, 10.0, 1.0e-9),
+        None => false
+      };
+      near(s1.t, s0.t + 10.0, 1.0e-9) && near(s1.tau, s0.tau + 10.0, 1.0e-9) && length(news) == 10 && length(ribbonRows(evs)) == 11
+        && rowsMonotone(evs) && newsDated(evs) && stretchOk && phaseOf(s1) == "docked"
+    }
+  }
+}
+
+-- Keys for the TUI session: out to the first star, a flyby, ten years' wait there, home, end.
+-- Each time-moving key is followed by Enter, Enter, Esc: with a watch tick they step and leave
+-- the pauses; with none they do nothing.
+pure func watchScript() -> [string] = ["1", "s", "y", "", "", "esc", "1", "esc", "W", "", "", "esc", "h", "s", "y", "", "esc", "e"]
+
+pure func playLines(lines: [string]) -> Session =
+  foldl(\s line. if s.ui.quit then s else feedAll(s, lineEvents(line, match s.ui.field { Some(_) => true, None => false })), start(7, defaultSetup(), "default"), lines)
+
+pure func checkWatchChangesNothing() -> bool {
+  let off = playLines(watchScript());
+  let month = playLines(["t"] ++ watchScript());
+  let year = playLines(["t", "t"] ++ watchScript());
+  let sameRun = runText(off) == runText(month) && runText(off) == runText(year);
+  let sameView = encodeView(off.v) == encodeView(month.v) && encodeView(off.v) == encodeView(year.v);
+  sameRun && sameView && length(off.inputs) == 7 && (observe(off.st)).phase == "ended"
+    && contains(transcript(month), "⏸ watching by month") && contains(transcript(year), "⏸ watching by year") && not contains(transcript(off), "⏸ watching")
+}
+
+pure func checkStops(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  match stepKey(press(s0, "1s"), "y") {
+    Err(_) => false,
+    Ok((_, evs)) => {
+      let n = length(ribbonRows(evs));
+      let ok = \ks. length(ks) > 0 && (match last(ks) { Some(k) => k == n, None => false })
+        && (match foldl(\acc k. match acc { (good, prev) => (good && k > prev, k) }, (true, 0), ks) { (good, _) => good });
+      ribbonRows(evs) == ribbonRows(evs) && ok(ribbonStops(evs, "month")) && ok(ribbonStops(evs, "year"))
+        && length(ribbonStops(evs, "year")) <= length(ribbonStops(evs, "month"))
+    }
+  }
+}
+
+pure func checkRibbonStable() -> bool = checkLongLeg(7) && checkLongWait(7) && checkStops(7) && checkWatchChangesNothing()
+
+test "ribbonStable: long legs and long waits read one row per year with news dated as sent, and the watch tick changes nothing in the game" { checkRibbonStable() }
+
 -- ------------------------------------------------------------------ entries for make
 
 pure func line(name: string, ok: bool) -> string = "${name} ${if ok then "ok" else "BAD"}"
@@ -363,7 +467,8 @@ export pure func loopVm(_u: int) -> string {
     ("hindsightFrozenAtCommit", checkHindsightFrozen(7) && checkHindsightFrozen(11)),
     ("surveyCostsShipTime", checkSurveyCostsShipTime(7)),
     ("secondLegFromArrival", checkSecondLeg(7)),
-    ("endingsReachable", checkEndingsReachable(7))
+    ("endingsReachable", checkEndingsReachable(7)),
+    ("ribbonStable", checkRibbonStable())
   ], "loop-ok", "loop-BAD")
 }
 
@@ -389,4 +494,65 @@ export pure func longRun(n: int) -> string {
   let (s, keys) = driveSettled(newGame(7, defaultSetup()), intents);
   let v = observe(s);
   "legs=${show(length(v.legs))} phase=${v.phase} at=${v.ship.atName} tau=${show(v.clocks.shipYears)} t=${show(v.clocks.earthYears)} mass=${show(v.ship.freeMassKg)} cands=${show(length(v.candidates))} keys=${show(length(keys))}"
+}
+
+
+-- ------------------------------------------------------------------ dominanceProbe (a finding, not a gate)
+
+-- Gate 7: a dominant option is a design finding for Mark, never tuned away silently. Over seeds
+-- 1..16 and every destination offered from Sol, each burn profile's ship years, Earth years and
+-- mass as a fraction of the free mass: median and range, how many are affordable, and how often
+-- the push is both the fastest crew-time option and spends under 1% of the free mass. No number
+-- here is retuned; `make loop-dominance` prints it.
+type Sample = { kind: string, ship: float, earth: float, massFrac: float, affordable: bool }
+
+pure func samplesAt(seed: int) -> [Sample] {
+  let v = observe(newGame(seed, defaultSetup()));
+  flatMap(\c. map(\p. { kind: p.kind, ship: p.cost.shipYears, earth: p.cost.earthYears, massFrac: p.cost.massKg / v.ship.freeMassKg, affordable: p.affordable }, c.profiles), v.candidates)
+}
+
+pure func median(xs: [float]) -> float {
+  let ys = sortBy(\a b. if a < b then 0 - 1 else if a > b then 1 else 0, xs);
+  let n = length(ys);
+  if n == 0 then 0.0
+  else if n % 2 == 1 then (match nth(ys, n / 2) { Some(x) => x, None => 0.0 })
+  else (match (nth(ys, n / 2 - 1), nth(ys, n / 2)) { (Some(a), Some(b)) => (a + b) / 2.0, _ => 0.0 })
+}
+
+pure func lo(xs: [float]) -> float = foldl(\m x. if x < m then x else m, 1.0e300, xs)
+pure func hi(xs: [float]) -> float = foldl(\m x. if x > m then x else m, 0.0 - 1.0e300, xs)
+
+pure func f3(x: float) -> string = formatFixed(x, 3)
+pure func pc(x: float) -> string = "${formatFixed(x * 100.0, 3)}%"
+
+pure func stat(name: string, xs: [float], fmt: float -> string) -> string = "${name} median ${fmt(median(xs))} [${fmt(lo(xs))} .. ${fmt(hi(xs))}]"
+
+pure func profileLine(all: [Sample], kind: string) -> string {
+  let xs = filter(\x. x.kind == kind, all);
+  "${kind}: n=${show(length(xs))} affordable=${show(length(filter(\x. x.affordable, xs)))} | ${stat("ship y", map(\x. x.ship, xs), f3)} | ${stat("Earth y", map(\x. x.earth, xs), f3)} | ${stat("mass/free", map(\x. x.massFrac, xs), pc)}"
+}
+
+-- Per destination (the three profiles in strategy_decisions order): the push is the fastest
+-- for the crew and costs under 1% of the free mass.
+pure func triples(xs: [Sample]) -> [[Sample]] = match xs { a :: b :: c :: rest => [a, b, c] :: triples(rest), _ => [] }
+
+pure func pushCheap(t: [Sample]) -> bool = match t {
+  [c, s, p] => p.affordable && p.ship < s.ship && p.ship < c.ship && p.massFrac < 0.01,
+  _ => false
+}
+
+export pure func dominanceProbe(_u: int) -> string {
+  let per = map(\seed. samplesAt(seed), range(1, 17));
+  let all = flatMap(\x. x, per);
+  let ts = flatMap(triples, per);
+  let ratio = \t. match t { [c, s, p] => if p.ship > 0.0 then s.ship / p.ship else 0.0, _ => 0.0 };
+  let massRatio = \t. match t { [c, s, p] => if s.massFrac > 0.0 then p.massFrac / s.massFrac else 0.0, _ => 0.0 };
+  join("\n", [
+    "dominanceProbe: seeds 1..16, every destination offered from Sol (${show(length(ts))} destinations)",
+    profileLine(all, "conserve_mass"),
+    profileLine(all, "standard_cruise"),
+    profileLine(all, "relativistic_push"),
+    "push fastest for the crew and under 1% of free mass: ${show(length(filter(pushCheap, ts)))} of ${show(length(ts))} destinations",
+    "per destination: ${stat("cruise ship y / push ship y", map(ratio, ts), f3)} | ${stat("push mass / cruise mass", map(massRatio, ts), f3)}"
+  ])
 }

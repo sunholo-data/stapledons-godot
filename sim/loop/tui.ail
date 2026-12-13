@@ -10,7 +10,7 @@ module stapledons/sim/loop/tui
 -- beside the next input and never reach step.
 import ./types (View, Event, Action, CandidateView, ProfileView)
 import ./screens (ScreenId, Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
-  screenName, allScreens, candidateBy, isSel, ribbonRowCount, frameText)
+  screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import pkg/sunholo/terminal_ui/text_field (Field, create, update)
@@ -29,17 +29,22 @@ export type Ui = {
   message: string,
   field: Option[Field],
   quit: bool,
-  inputs: int
+  inputs: int,
+  watch: int,
+  watching: bool
 }
 
 -- One key's result: the next UI, the kernel key to step (legal now), and a note just kept.
 export type Outcome = { ui: Ui, act: Option[string], note: Option[string] }
 
-export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0 }
+export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false }
+
+-- The watch tick (key t cycles it): 0 off, 1 month, 2 year. UI only: never an input to step.
+export pure func watchName(w: int) -> string = if w == 1 then "month" else if w == 2 then "year" else "off"
 
 export pure func uiView(u: Ui) -> UiView = {
   screen: u.screen, selected: u.selected, ribbon: u.ribbon, shown: u.shown, notes: u.notes, message: u.message,
-  writing: match u.field { Some(f) => Some(f.text), None => None }
+  writing: match u.field { Some(f) => Some(f.text), None => None }, watch: watchName(u.watch), watching: u.watching
 }
 
 export pure func frame(p: Profile, u: Ui, v: View, width: int, height: int) -> string = frameText(render(p, uiView(u), v, width, height))
@@ -105,8 +110,11 @@ pure func moveSelection(u: Ui, v: View, step: int) -> Outcome = {
 
 pure func zipIdx(xs: [int]) -> [(int, int)] = map(\i. (i, match drop(i, xs) { x :: _ => x, [] => 0 }), range(0, length(xs)))
 
+pure func cycleWatch(u: Ui) -> Ui = { let w = (u.watch + 1) % 3; { u | watch: w, message: "watch tick: ${watchName(w)}" } }
+
 pure func onChar(u: Ui, v: View, k: string) -> Outcome =
-  if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "e" || v.phase == "decision" || v.phase == "survey")
+  if k == "t" then stay(cycleWatch(u))
+  else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "e" || v.phase == "decision" || v.phase == "survey")
   then { ui: { u | digits: "", message: "" }, act: Some(k), note: None }
   else match screenFor(k) {
     Some(s) => stay({ u | screen: s, digits: "", message: "" }),
@@ -120,6 +128,7 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
       "y" => say(u, "nothing to commit: choose a plan first"),
       "x" => say(u, "no plan to cancel"),
       "w" => say(u, "you can't wait now"),
+      "W" => say(u, "you can't wait now"),
       "e" => say(u, "the voyage can only end at Sol"),
       _ => if isDigit(k) then (if v.phase == "decision" || v.phase == "survey" then say(u, "choose one of the options shown") else pickDigit(u, v, k))
            else say(u, "'${k}' does nothing here (? for help)")
@@ -138,9 +147,34 @@ pure func onWriting(u: Ui, v: View, f: Field, ev: KeyEvent) -> Outcome = {
   }
 }
 
+-- While the ribbon is paused at a watch tick: any key shows the rows up to the next tick; past the
+-- last row it goes on to the screen the phase needs. Esc runs to the end, t changes the tick (off
+-- runs to the end), n writes a note, q quits. Nothing here steps the game.
+pure func finishWatch(u: Ui, v: View) -> Ui = ribbonDone({ u | watching: false, message: "" }, v)
+
+pure func onWatching(u: Ui, v: View, ev: KeyEvent) -> Outcome = {
+  let n = ribbonRowCount(u.ribbon)
+  let advance = if u.shown >= n then stay(finishWatch(u, v)) else stay({ u | shown: nextStop(u.ribbon, watchName(u.watch), u.shown), message: "" })
+  match ev {
+    Finished => stay({ u | quit: true }),
+    Cancelled => stay({ u | quit: true }),
+    NoInput => stay(u),
+    Sized(_, _) => stay(u),
+    Input(Cancel) => stay(finishWatch(u, v)),
+    Input(Character("q")) => stay({ u | quit: true }),
+    Input(Character("n")) => match create("", 400) { Ok(f) => stay({ u | field: Some(f), message: "" }), Err(_) => stay(u) },
+    Input(Character("t")) => {
+      let u2 = cycleWatch(u)
+      let done = finishWatch(u2, v)
+      if u2.watch == 0 then stay({ done | message: u2.message }) else stay(u2)
+    },
+    _ => advance
+  }
+}
+
 export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field {
   Some(f) => onWriting(u, v, f, ev),
-  None => match ev {
+  None => if u.watching then onWatching(u, v, ev) else match ev {
     Finished => stay({ u | quit: true }),
     Cancelled => stay({ u | quit: true }),
     NoInput => stay(u),
@@ -156,11 +190,16 @@ export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field 
 }
 
 -- After step accepted a key: the events become the ribbon. A step that moves time shows the
--- Ribbon screen (the shell plays it out); a plan or a cancel stays where the player is.
+-- Ribbon screen: with the watch tick off the shell plays it out; with a tick it stops at the
+-- first tick row and each key shows the next (onWatching). A plan or a cancel stays where the
+-- player is.
 export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui = {
   let timeMoves = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "end"
   let base = { u | inputs: u.inputs + 1, digits: "", message: "" }
-  if timeMoves then { base | ribbon: events, shown: 0, screen: Ribbon } else { base | screen: if v.phase == "planned" then Plans else u.screen }
+  if timeMoves then (if u.watch > 0 && ribbonRowCount(events) > 0
+    then { base | ribbon: events, shown: nextStop(events, watchName(u.watch), 0), screen: Ribbon, watching: true }
+    else { base | ribbon: events, shown: 0, screen: Ribbon, watching: false })
+  else { base | screen: if v.phase == "planned" then Plans else u.screen }
 }
 
 -- The kind of a legal key (for afterStep), from View.actions.

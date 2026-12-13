@@ -163,10 +163,10 @@
         "make loop-replay-test (AC2, notes do not change replay)",
         "loop-test ribbonStable"
       ],
-      "passes": null,
+      "passes": true,
       "started": "2026-12-13",
-      "completed": null,
-      "notes": "Replay part done: sim/loop/record.ail (NDJSON header+inputs, notes never reach step, encodeRun/decodeRun/replay/replayRun/replayDigest); make loop-replay-test passes (two-leg runs, seeds 7 and 11, notes change nothing, file round-trip). NOT done here: the time ribbon (wait <span>, watch tick, ribbonStable) - left for the TUI slice; the kernel offers w (wait 1 year) only."
+      "completed": "2026-12-14",
+      "notes": "Replay part done: sim/loop/record.ail (NDJSON header+inputs, notes never reach step, encodeRun/decodeRun/replay/replayRun/replayDigest); make loop-replay-test passes (two-leg runs, seeds 7 and 11, notes change nothing, file round-trip). Time ribbon done on loop/polish (2026-12-14): the kernel waits a span (w 1 year, W 10 years; a mark and the newest week of news from home each whole year, Earth's answer, a fresh look at the end) and View.stretch measures the last stretch for the Bridge's 'while away' line; the TUI ribbon dates every news row by the Earth year it was SENT, marks quiet rows, notes birthdays, shows the ship and Earth clocks advancing, and the watch tick (t: off/month/year) stops it at each tick row until a key. loop-test ribbonStable passes (long leg one row per ship year, ten-year wait, stops, same run file with the tick off/month/year), so passes=true."
     },
     {
       "id": "L0d",
@@ -263,7 +263,7 @@
       "passes": null,
       "started": "2026-12-13",
       "completed": null,
-      "notes": "Built against loop/kernel 5bd34373: Chart (braille scatter, square-root axes on distance and light age so near stars separate, star keys on the plot, list beside), reason cards (three burn rows with ship/Earth/mass pips and light age at arrival, offer-vs-need gauges first, can't-afford marks), Plans list with each star's cruise costs, Hindsight (light said / predicted / there per class, frozen at commit, survey options), mid-flight decision cards, end-of-run Chronicle. make loop-tui-test now plays a two-leg key script on seed 7 (Sol -> AlphaCenA sag13-1, flyby, home, end) with a note and every screen, against its golden. passes left null: the sprint makes L1c depend on PAUSE_A (Mark's stop-A notes from a real herdr session)."
+      "notes": "Built against loop/kernel 5bd34373: Chart (braille scatter, square-root axes on distance and light age so near stars separate, star keys on the plot, list beside), reason cards (three burn rows with ship/Earth/mass pips and light age at arrival, offer-vs-need gauges first, can't-afford marks), Plans list with each star's cruise costs, Hindsight (light said / predicted / there per class, frozen at commit, survey options), mid-flight decision cards, end-of-run Chronicle. make loop-tui-test now plays a two-leg key script on seed 7 (Sol -> AlphaCenA sag13-1, flyby, home, end) with a note and every screen, against its golden. passes left null: the sprint makes L1c depend on PAUSE_A (Mark's stop-A notes from a real herdr session). Polish on loop/polish (2026-12-14), ahead of Mark's session: the Chart's y axis is now the chance of life in the ship's belief (CandidateView.livingNow; minds by colour, techNow), since from Sol light age equals distance and the old scatter was a diagonal; stars and worlds have readable names (names.json, exoplanet host names, Bayer designations; ids kept in CandidateView.world) and the Chronicle names the stars visited; cost pips use fixed bands per currency so short hops differ; make loop-dominance measures the burn profiles over 16 seeds (a gate-7 finding, nothing retuned: the push is the crew's fastest and under 1% of free mass on 175 of 192 destinations). passes still null: waits for PAUSE_A (Mark's notes)."
     },
     {
       "id": "A1a",

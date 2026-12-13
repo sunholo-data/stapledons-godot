@@ -8,7 +8,7 @@ module stapledons/sim/loop/screens_test
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost)
 import ./screens (ScreenId, Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
-  screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows)
+  screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop)
 import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView)
 import ./draw (lineCells, cells)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext)
@@ -35,6 +35,7 @@ pure func cand(i: int, name: string, kind: string, sure: string, d: float, age: 
   index: i, world: "w${show(i)}", host: "h${show(i)}", name: name, kind: kind, sure: sure, snr: 7.5, distanceLy: d, lightAgeYears: age,
   signals: if kind == "techno" then ["leakage"] else if kind == "bio" then ["o2_ch4"] else [],
   beliefNow: belief([0.4, 0.3, 0.1, 0.05, 0.1, 0.03, 0.01, 0.01]),
+  livingNow: if kind == "bio" then 0.82 else if kind == "techno" then 0.6 else 0.2 + d * 0.01, techNow: if kind == "techno" then 0.4 else 0.0,
   profiles: [prof("${show(i)}c", "conserve_mass", "Conserve Mass", cost(d * 1.1, d * 1.6, 1800.0 + d * 100.0, age + d * 1.6), true),
              prof("${show(i)}s", "standard_cruise", "Standard Cruise", cost(d * 0.5, d * 1.2, 4200.0 + d * 300.0, age + d * 1.2), true),
              prof("${show(i)}p", "relativistic_push", "Relativistic Push", cost(d * 0.15, d * 1.02, 9000.0 + d * 900.0, age + d * 1.02), d < 10.0)]
@@ -69,7 +70,7 @@ export pure func baseView() -> View = {
            tightest: ["water"], basis: "ship", crewNeedKind: "rest", crewNeedLabel: "the crew wants a planet under them", crewNeedTightness: 0.4 },
   candidates: [cand(1, "Alpha Centauri", "hz", "none", 4.37, 4.37), cand(2, "Tau Ceti e", "bio", "hint", 11.9, 11.9), cand(3, "Gliese 1061", "techno", "strong", 12.0, 12.0),
                cand(10, "Ross 128 b", "hz", "none", 11.0, 11.0), cand(11, "Teegarden b", "bio", "hint", 12.5, 12.5), cand(12, "Wolf 1061 c", "hz", "none", 14.0, 14.0)],
-  home: None, plan: None, decision: None, cruise: None, hindsight: None, legs: [], recent: crossing(),
+  home: None, plan: None, decision: None, cruise: None, hindsight: None, legs: [], recent: crossing(), stretch: None,
   actions: flatMap(\c. map(\p. { key: p.key, kind: "plan", label: "plan ${p.label}", target: c.world, choice: p.kind, cost: p.cost, reasons: [] }, filter(\p. p.affordable, c.profiles)),
              [cand(1, "Alpha Centauri", "hz", "none", 4.37, 4.37), cand(2, "Tau Ceti e", "bio", "hint", 11.9, 11.9), cand(3, "Gliese 1061", "techno", "strong", 12.0, 12.0),
               cand(10, "Ross 128 b", "hz", "none", 11.0, 11.0), cand(11, "Teegarden b", "bio", "hint", 12.5, 12.5), cand(12, "Wolf 1061 c", "hz", "none", 14.0, 14.0)]) ++
@@ -88,6 +89,8 @@ export pure func plannedOf(b: View) -> View = {
 pure func surveyView() -> View = surveyOf(baseView())
 export pure func surveyOf(b: View) -> View = {
   b | phase: "survey", hindsight: Some(hs()),
+  stretch: Some({ kind: "commit", fromShipYears: 4.2, fromEarthYears: 4210.0, toShipYears: 10.15, toEarthYears: 4224.3, shipYears: 5.95, earthYears: 14.3,
+                  newsReceived: 1, repliesReceived: 0, newestSentYears: Some(1.1) }),
   ship: { b.ship | at: "w2", atName: "Tau Ceti e", distanceFromSolLy: 11.9, freeMassKg: 12230.0, legsFlown: 1 },
   clocks: { b.clocks | shipYears: 10.15, captainAge: 40.15, earthYears: 4224.3, earthYearsLeft: 95775.7 },
   decision: Some({ id: "stopover", title: "Tau Ceti e: how long to stay", brief: "A longer survey learns more and costs ship time.",
@@ -194,10 +197,34 @@ pure func checkRibbon() -> bool = {
     (ribbonDone(u, baseView())).screen == Chart,
     (afterStep(initialUi(), plannedView(), "plan", [])).screen == Plans,
     contains(frameOf(defaultProfile(), Ribbon, baseView(), 0, 100, 0), "quiet"),
-    contains(frameOf(defaultProfile(), Ribbon, baseView(), 0, 100, 0), "(sent 1)")
+    contains(frameOf(defaultProfile(), Ribbon, baseView(), 0, 100, 0), "✉ sent 1.10: Earth: the first Mars city votes")
   ])
 }
 test "ribbon: one row per ship moment, marks alone are quiet, news carries its sent date; then the screen the phase needs" { checkRibbon() }
+
+-- The watch tick: t cycles off, month, year; with a tick a time step stops the ribbon at the first
+-- tick row, each key shows the next, past the last row a key goes on; Esc runs to the end; a tick
+-- never becomes an action.
+pure func checkWatch() -> bool = {
+  let t1 = onKey(initialUi(), baseView(), Input(Character("t")))
+  let t2 = onKey(t1.ui, baseView(), Input(Character("t")))
+  let t3 = onKey(t2.ui, baseView(), Input(Character("t")))
+  let watched = afterStep(t1.ui, plannedView(), "commit", crossing())
+  let stops = ribbonStops(crossing(), "month")
+  let walk = foldl(\u _k. (onKey(u, surveyView(), Input(Accept))).ui, watched, range(0, length(stops)))
+  let skipped = (onKey(watched, surveyView(), Input(Cancel))).ui
+  allOf([
+    t1.act == None, t1.ui.watch == 1, t2.ui.watch == 2, t3.ui.watch == 0,
+    watched.watching, watched.screen == Ribbon, watched.shown == 1,
+    (onKey(watched, surveyView(), Input(Character("2")))).act == None,
+    (onKey(watched, surveyView(), Input(Character("2")))).ui.shown == nextStop(crossing(), "month", 1),
+    not walk.watching, walk.screen == Hindsight,
+    not skipped.watching, skipped.screen == Hindsight,
+    not (afterStep(initialUi(), plannedView(), "commit", crossing())).watching,
+    contains(frame(defaultProfile(), watched, baseView(), 100, 0), "⏸ watching by month")
+  ])
+}
+test "watch tick: t cycles off/month/year; the ribbon stops at each tick until a key, Esc runs to the end, and no tick key steps the game" { checkWatch() }
 
 pure func checkEnhancements() -> bool =
   allOf(map(\s. contains(frameOf(defaultProfile(), s, baseView(), 0, 100, 0), "▣ ${(enhancementFor(s, baseView())).slot}: "), allScreens()))
@@ -225,5 +252,5 @@ export pure func screensDemo(n: int) -> string = {
 test "screensDemo is deterministic" { screensDemo(0) == screensDemo(1) }
 
 export pure func screensVm(n: int) -> string =
-  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkEnhancements() && checkProfiles()
+  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles()
   then "screens-ok" else "screens-BAD"

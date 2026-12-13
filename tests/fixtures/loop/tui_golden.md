@@ -8,10 +8,10 @@ loop-kernel-0.1.0 · setup standard · screen profile default · 100 columns
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-clocks                                                                                              
+clocks    watch tick off  (t: off · month · year; the ribbon stops at each tick)                    
 SHIP   ████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.0 of 100 · 0.00 y aboard                 
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 0 of 100,000 y · 100,000 left                       
-LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent in 0          
+LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 0.00          
                                                                                                     
 at Sol · 0.00 ly from Sol · 0 legs flown                                                            
 next choose a destination: [m] chart  [o] plans                                                     
@@ -24,7 +24,7 @@ archive  ████████████░░░░ trust 75%             
 sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                    crew: No crew host active.              
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
 ## 1 · key `b`
@@ -33,10 +33,10 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%        
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-clocks                                                                                              
+clocks    watch tick off  (t: off · month · year; the ribbon stops at each tick)                    
 SHIP   ████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.0 of 100 · 0.00 y aboard                 
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 0 of 100,000 y · 100,000 left                       
-LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent in 0          
+LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 0.00          
                                                                                                     
 at Sol · 0.00 ly from Sol · 0 legs flown                                                            
 next choose a destination: [m] chart  [o] plans                                                     
@@ -49,7 +49,7 @@ archive  ████████████░░░░ trust 75%             
 sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                    crew: No crew host active.              
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
 ## 2 · key `m`
@@ -58,26 +58,27 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%        
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-light age now (y, √)                          destinations   distance · light age now · signal      
-   100┤                                        [1]  ● AlphaCenA sag13-1    4.3 ly  4.32 y strong    
-      ┤                                        [2]  ● Lalande21185 hz      8.3 ly  8.30 y strong    
-      ┤                          6             [3]  ● 61Cygni hz          11.4 ly  11.4 y strong    
-      ┤                                        [4]  ● DeltaPav hz         19.9 ly  19.9 y strong    
-      ┤                                        [5]  ● ZetaTuc hz          28.0 ly  28.0 y strong    
-    25┤                   5                    [6]  ● Gl581_Outer hz      55.8 ly  55.8 y hint      
-      ┤                4                       [7]  ○ Proxima sag13-2      4.2 ly  4.25 y none      
-      ┤          212 11                        [8]  ○ AlphaCenA sag13-0    4.3 ly  4.32 y none      
-      ┤     8 110 9                            [9]  ○ Barnards sag13-0     6.0 ly  5.96 y none      
-      ┤                                        [10] ○ Barnards sag13-1     6.0 ly  5.96 y none      
-     0┤                                        [11] ○ EpsEri hz           10.5 ly  10.5 y none      
-      └────────────────────────────────────    [12] ○ EpsEri sag13-0      10.5 ly  10.5 y none      
-       0                25              100                                                         
-                     distance (ly, √ scale)                                                         
+chance of life now                      destinations                           ly  light  life minds
+  100%┤      1 2 3  4 5                  [1]  ● Alpha Centauri A · world 2   4.3   4.32   96%    0% 
+      ┤                                  [2]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [3]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤                                  [8]  ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+      ┤                                  [9]  ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      ┤      7 9 10                      [10] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+    0%┤      8  11 12                    [11] ○ Epsilon Eridani · HZ world  10.5   10.5    7%    0% 
+      └──────────────────────────────    [12] ○ Epsilon Eridani · world 1   10.5   10.5    7%    0% 
+       0             25           100                                                               
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
 ## 3 · key `1`
@@ -86,33 +87,34 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-light age now (y, √)                          destinations   distance · light age now · signal      
-   100┤                                       ▶[1]  ● AlphaCenA sag13-1    4.3 ly  4.32 y strong    
-      ┤                                        [2]  ● Lalande21185 hz      8.3 ly  8.30 y strong    
-      ┤                          6             [3]  ● 61Cygni hz          11.4 ly  11.4 y strong    
-      ┤                                        [4]  ● DeltaPav hz         19.9 ly  19.9 y strong    
-      ┤                                        [5]  ● ZetaTuc hz          28.0 ly  28.0 y strong    
-    25┤                   5                    [6]  ● Gl581_Outer hz      55.8 ly  55.8 y hint      
-      ┤                4                       [7]  ○ Proxima sag13-2      4.2 ly  4.25 y none      
-      ┤          212 11                        [8]  ○ AlphaCenA sag13-0    4.3 ly  4.32 y none      
-      ┤     8 110 9                            [9]  ○ Barnards sag13-0     6.0 ly  5.96 y none      
-      ┤                                        [10] ○ Barnards sag13-1     6.0 ly  5.96 y none      
-     0┤                                        [11] ○ EpsEri hz           10.5 ly  10.5 y none      
-      └────────────────────────────────────    [12] ○ EpsEri sag13-0      10.5 ly  10.5 y none      
-       0                25              100                                                         
-                     distance (ly, √ scale)                                                         
+chance of life now                      destinations                           ly  light  life minds
+  100%┤      1 2 3  4 5                 ▶[1]  ● Alpha Centauri A · world 2   4.3   4.32   96%    0% 
+      ┤                                  [2]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [3]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤                                  [8]  ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+      ┤                                  [9]  ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      ┤      7 9 10                      [10] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+    0%┤      8  11 12                    [11] ○ Epsilon Eridani · HZ world  10.5   10.5    7%    0% 
+      └──────────────────────────────    [12] ○ Epsilon Eridani · world 1   10.5   10.5    7%    0% 
+       0             25           100                                                               
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · light 4.32 y old             
-   seen: planet, o2                                                                                 
+reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+   the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg    8.64 y                             
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
 ## 4 · key `c` · step `1c`
@@ -121,37 +123,38 @@ reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · lig
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen AlphaCenA sag13-1 by conserve  2.07 ship y  4.79 Earth y  3 kg                               
+chosen Alpha Centauri A · world 2 by conserve  2.07 ship y  4.79 Earth y  3 kg                      
                                                                                                     
-reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · light 4.32 y old             
-   seen: planet, o2                                                                                 
+reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+   the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg    8.64 y                             
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                ship years    Earth years    mass spent      light on arrival           
- [2]  ● Lalande21185 hz     ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
- [3]  ● 61Cygni hz          ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
- [4]  ● DeltaPav hz         ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
- [5]  ● ZetaTuc hz          ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
- [6]  ● Gl581_Outer hz      ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
- [7]  ○ Proxima sag13-2     ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
- [8]  ○ AlphaCenA sag13-0   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
- [9]  ○ Barnards sag13-0    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [10] ○ Barnards sag13-1    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [11] ○ EpsEri hz           ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
- [12] ○ EpsEri sag13-0      ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y           
+ [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+ [9]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [10] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [11] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [12] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
                                                                                                     
    [y] Commit: Conserve Mass to 2.07 ship y  4.79 Earth y  3 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  new light arrives; the chart is re…
+   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
+   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [y] Commit: Conserve Mass to AlphaCenA sag13-1  [x] Cancel the plan  […
+ now  1-12 star · then c s p [y] Commit: Conserve Mass to Alpha Centauri A · world 2  [x] Cancel th…
 ```
 
 ## 5 · key `p` · step `1p`
@@ -160,37 +163,38 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen AlphaCenA sag13-1 by push  0.03 ship y  4.32 Earth y  43 kg                                  
+chosen Alpha Centauri A · world 2 by push  0.03 ship y  4.32 Earth y  43 kg                         
                                                                                                     
-reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · light 4.32 y old             
-   seen: planet, o2                                                                                 
+reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+   the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg    8.64 y                             
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                ship years    Earth years    mass spent      light on arrival           
- [2]  ● Lalande21185 hz     ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
- [3]  ● 61Cygni hz          ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
- [4]  ● DeltaPav hz         ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
- [5]  ● ZetaTuc hz          ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
- [6]  ● Gl581_Outer hz      ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
- [7]  ○ Proxima sag13-2     ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
- [8]  ○ AlphaCenA sag13-0   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
- [9]  ○ Barnards sag13-0    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [10] ○ Barnards sag13-1    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [11] ○ EpsEri hz           ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
- [12] ○ EpsEri sag13-0      ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y           
+ [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+ [9]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [10] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [11] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [12] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
                                                                                                     
    [y] Commit: Relativistic Pus 0.03 ship y  4.32 Earth y  43 kg  final: nothing undoes a commit    
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  new light arrives; the chart is re…
+   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
+   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [y] Commit: Relativistic Push to AlphaCenA sag13-1  [x] Cancel the pla…
+ now  1-12 star · then c s p [y] Commit: Relativistic Push to Alpha Centauri A · world 2  [x] Cance…
 ```
 
 ## 6 · key `s` · step `1s`
@@ -199,37 +203,38 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen AlphaCenA sag13-1 by cruise  0.62 ship y  4.36 Earth y  7 kg                                 
+chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
                                                                                                     
-reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · light 4.32 y old             
-   seen: planet, o2                                                                                 
+reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+   the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg    8.64 y                             
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                ship years    Earth years    mass spent      light on arrival           
- [2]  ● Lalande21185 hz     ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
- [3]  ● 61Cygni hz          ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
- [4]  ● DeltaPav hz         ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
- [5]  ● ZetaTuc hz          ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
- [6]  ● Gl581_Outer hz      ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
- [7]  ○ Proxima sag13-2     ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
- [8]  ○ AlphaCenA sag13-0   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
- [9]  ○ Barnards sag13-0    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [10] ○ Barnards sag13-1    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [11] ○ EpsEri hz           ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
- [12] ○ EpsEri sag13-0      ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y           
+ [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+ [9]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [10] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [11] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [12] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  new light arrives; the chart is re…
+   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
+   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [y] Commit: Standard Cruise to AlphaCenA sag13-1  [x] Cancel the plan …
+ now  1-12 star · then c s p [y] Commit: Standard Cruise to Alpha Centauri A · world 2  [x] Cancel …
 ```
 
 ## 9 · note: short hop, the light is fresh
@@ -238,38 +243,39 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen AlphaCenA sag13-1 by cruise  0.62 ship y  4.36 Earth y  7 kg                                 
+chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
                                                                                                     
-reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · light 4.32 y old             
-   seen: planet, o2                                                                                 
+reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+   the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg    8.64 y                             
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                ship years    Earth years    mass spent      light on arrival           
- [2]  ● Lalande21185 hz     ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
- [3]  ● 61Cygni hz          ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
- [4]  ● DeltaPav hz         ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
- [5]  ● ZetaTuc hz          ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
- [6]  ● Gl581_Outer hz      ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
- [7]  ○ Proxima sag13-2     ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
- [8]  ○ AlphaCenA sag13-0   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
- [9]  ○ Barnards sag13-0    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [10] ○ Barnards sag13-1    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [11] ○ EpsEri hz           ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
- [12] ○ EpsEri sag13-0      ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y           
+ [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+ [9]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [10] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [11] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [12] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  new light arrives; the chart is re…
+   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
+   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  note kept (it goes into the run file, not the game)                                                
- now  1-12 star · then c s p [y] Commit: Standard Cruise to AlphaCenA sag13-1  [x] Cancel the plan …
+ now  1-12 star · then c s p [y] Commit: Standard Cruise to Alpha Centauri A · world 2  [x] Cancel …
 ```
 
 ## 10 · key `y` · step `y` · time passes
@@ -278,18 +284,22 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-the last stretch of time  (9 rows: one per ship month on short legs, per year on long ones)         
+the last stretch of time  ship 0.00 → 0.62 y · Earth 0.00 → 4.36 y · age 30.0 → 30.6                
+9 rows: a row a ship month, a year on long legs and waits · watch tick off (t)                      
+                                                                                                    
+SHIP   █████████▏░░░░░░░░░░░░░░░░░░░░ captain 30.6 of 100                                           
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 4.36 · newest news from home sent 0.04             
                                                                                                     
  ship y │  Earth y │  age │ light │ what happened                                                   
-   0.00 │     0.00 │ 30.0 │  0.00 │ ▶ Committed: Standard Cruise to AlphaCenA sag13-1  ·  ✉ reply…  
+   0.00 │     0.00 │ 30.0 │  0.00 │ ▶ Committed: Standard Cruise to Alpha Centauri A · world 2  ·…  
    0.08 │     0.59 │ 30.1 │  0.01 │ · · · quiet                                                     
    0.17 │     1.18 │ 30.2 │  0.01 │ · · · quiet                                                     
    0.25 │     1.77 │ 30.2 │  0.02 │ · · · quiet                                                     
-   0.33 │     2.36 │ 30.3 │  0.02 │ ✉ News from home (sent 0)                                       
+   0.33 │     2.36 │ 30.3 │  0.02 │ ✉ sent 0.02: the town lights at night (launch)                  
    0.42 │     2.95 │ 30.4 │  0.03 │ · · · quiet                                                     
    0.50 │     3.54 │ 30.5 │  0.04 │ · · · quiet                                                     
-   0.58 │     4.14 │ 30.6 │  0.04 │ ✉ News from home (sent 0)                                       
-   0.62 │     4.36 │ 30.6 │  0.04 │ ◎ Arrival at AlphaCenA sag13-1  ·  ◐ Sterile world, as the no…  
+   0.58 │     4.14 │ 30.6 │  0.04 │ ✉ sent 0.04: a total eclipse (launch)                           
+   0.62 │     4.36 │ 30.6 │  0.04 │ ◎ Arrival at Alpha Centauri A · world 2  ·  ◐ Sterile world, …  
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now [1] Flyby Scan  [2] Orbital Survey (30d)  [3] Deep Harvest (90d)                               
@@ -301,7 +311,7 @@ the last stretch of time  (9 rows: one per ship month on short legs, per year on
  STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-hindsight AlphaCenA sag13-1 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth years)     
+hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth y…
 the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2               
    ⚠ abiotic O2: CO2 photolysis                                                                     
                                                                                                     
@@ -319,7 +329,7 @@ Sterile world, as the noise allowed
 A barren world, consistent with the unresolved remote readings. No biological or engineering effici…
                                                                                                     
 decision Stopover Triage                                                                            
-   The drive cools in orbit near AlphaCenA sag13-1. Commit proper time to harvest mass and calibrat…
+   The drive cools in orbit near Alpha Centauri A · world 2. Commit proper time to harvest mass and…
                                                                                                     
    [1] Flyby Scan [+0 d Ship] [+8% Intel] [0 kg Mass]                                               
        Sweep wide-band telemetry on the approach arc and keep the departure window immediate.       
@@ -327,7 +337,7 @@ decision Stopover Triage
        Hold station for thirty ship-days to refine spectrometer baselines and cross-check Archive m…
    [3] Deep Harvest (90d) [+90 d Ship] [+1,200 kg Mass] [+18% Water] [+6% Cohesion]                 
        Spend a quarter ship-year skimming icy bodies for reaction mass, water reserves, and crew sh…
-▣ picture: AlphaCenA sag13-1 at arrival                                                             
+▣ picture: Alpha Centauri A · world 2 at arrival                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now [1] Flyby Scan  [2] Orbital Survey (30d)  [3] Deep Harvest (90d)                               
 ```
@@ -338,7 +348,7 @@ decision Stopover Triage
  STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-hindsight AlphaCenA sag13-1 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth years)     
+hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth y…
 the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2               
    ⚠ abiotic O2: CO2 photolysis                                                                     
                                                                                                     
@@ -356,7 +366,7 @@ Sterile world, as the noise allowed
 A barren world, consistent with the unresolved remote readings. No biological or engineering effici…
                                                                                                     
 decision Stopover Triage                                                                            
-   The drive cools in orbit near AlphaCenA sag13-1. Commit proper time to harvest mass and calibrat…
+   The drive cools in orbit near Alpha Centauri A · world 2. Commit proper time to harvest mass and…
                                                                                                     
    [1] Flyby Scan [+0 d Ship] [+8% Intel] [0 kg Mass]                                               
        Sweep wide-band telemetry on the approach arc and keep the departure window immediate.       
@@ -364,7 +374,7 @@ decision Stopover Triage
        Hold station for thirty ship-days to refine spectrometer baselines and cross-check Archive m…
    [3] Deep Harvest (90d) [+90 d Ship] [+1,200 kg Mass] [+18% Water] [+6% Cohesion]                 
        Spend a quarter ship-year skimming icy bodies for reaction mass, water reserves, and crew sh…
-▣ picture: AlphaCenA sag13-1 at arrival                                                             
+▣ picture: Alpha Centauri A · world 2 at arrival                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now [1] Flyby Scan  [2] Orbital Survey (30d)  [3] Deep Harvest (90d)                               
 ```
@@ -372,120 +382,127 @@ decision Stopover Triage
 ## 12 · key `2` · step `2` · time passes
 
 ```text
- STAPLEDON'S VOYAGE │ docked at AlphaCenA sag13-1 │ seed 7 │ loop-kernel-0.1.0                      
+ STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-the last stretch of time  (2 rows: one per ship month on short legs, per year on long ones)         
+the last stretch of time  ship 0.62 → 0.70 y · Earth 4.36 → 4.45 y · age 30.6 → 30.7                
+2 rows: a row a ship month, a year on long legs and waits · watch tick off (t)                      
+                                                                                                    
+SHIP   █████████▎░░░░░░░░░░░░░░░░░░░░ captain 30.7 of 100                                           
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 4.45 · newest news from home sent 0.13             
                                                                                                     
  ship y │  Earth y │  age │ light │ what happened                                                   
    0.62 │     4.36 │ 30.6 │  0.04 │ ⌕ Orbital Survey (30d)                                          
-   0.70 │     4.45 │ 30.7 │  0.13 │ ✉ News from home (sent 0)  ·  ◌ The instruments finish their …  
+   0.70 │     4.45 │ 30.7 │  0.13 │ ✉ sent 0.13: the hottest summer yet (launch)  ·  ◌ The instru…  
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · h home · then c s p [w] Wait here a year                                          
+ now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years                  
 ```
 
 ## 12 · after the crossing
 
 ```text
- STAPLEDON'S VOYAGE │ docked at AlphaCenA sag13-1 │ seed 7 │ loop-kernel-0.1.0                      
+ STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-light age now (y, √)                          destinations   distance · light age now · signal      
-   100┤                                       ▶[1]  ● Lalande21185 hz     10.4 ly  10.4 y strong    
-      ┤                                        [2]  ● 61Cygni hz          14.4 ly  14.4 y strong    
-      ┤                          6             [3]  ● DeltaPav hz         16.5 ly  16.5 y strong    
-      ┤                                        [4]  ● DeltaPav sag13-1    16.5 ly  16.5 y strong    
-      ┤                                        [5]  ● ZetaTuc hz          26.0 ly  26.0 y strong    
-    25┤                  5                     [6]  ● Gl581_Outer hz      54.0 ly  54.0 y hint      
-      ┤          1112 3 4                      [7]  ○ Barnards sag13-0     6.5 ly  6.46 y none      
-      ┤        12 1 9                          [8]  ○ Barnards sag13-1     6.5 ly  6.46 y none      
-      ┤       h 7 8                            [9]  ○ EpsIndi sag13-0      9.7 ly  9.71 y none      
-      ┤                                        [10] ○ Ross128 sag13-0     10.3 ly  15.5 y none      
-     0┤                                        [11] ○ Ross128 sag13-1     10.3 ly  15.5 y none      
-      └────────────────────────────────────    [12] ○ Lacaille9352 sag13- 10.4 ly  10.4 y none      
-       0                25              100    [h]  ⌂ Sol                  4.3 ly  4.32 y strong    
-                     distance (ly, √ scale)                                                         
+chance of life now                      destinations                           ly  light  life minds
+  100%┤         1 2 3 4 5               ▶[1]  ● Lalande 21185 · HZ world    10.4   10.4   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       14.4   14.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    16.5   16.5   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     16.5   16.5  100%    0% 
+      ┤         10 11       6            [5]  ● Zeta Tucanae · HZ world     26.0   26.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      54.0   54.0   61%    0% 
+      ┤                                  [7]  ○ Barnard's Star · world 1     6.5   6.46   15%    0% 
+      ┤                                  [8]  ○ Barnard's Star · world 2     6.5   6.46   14%    0% 
+      ┤                                  [9]  ○ Epsilon Indi · world 1       9.7   9.71    7%    0% 
+      ┤       7 8 12                     [10] ○ Ross 128 · world 1          10.3   15.5   61%    0% 
+    0%┤         9                        [11] ○ Ross 128 · world 2          10.3   15.5   61%    0% 
+      └──────────────────────────────    [12] ○ Lacaille 9352 · world 1     10.4   10.4   14%    0% 
+       0             25           100    [h]  ⌂ Sol                          4.3   4.32     —     — 
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● Lalande21185 hz · biosignature · strong · 10.4 ly · light 10.4 y old              
-   seen: planet, o2_ch4                                                                             
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 ly · light 10.4 y old     
+   the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▱▱▱▱   4.97  ▰▱▱▱▱   11.5  ▱▱▱▱▱      4 kg    21.9 y                             
-   [1s]  cruise   ▱▱▱▱▱   1.48  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    20.9 y                             
-   [1p]  push     ▱▱▱▱▱   0.07  ▰▱▱▱▱   10.4  ▱▱▱▱▱     88 kg    20.8 y                             
+   [1c]  conserve ▰▰▰▰▱   4.97  ▰▰▱▱▱   11.5  ▰▱▱▱▱      4 kg    21.9 y                             
+   [1s]  cruise   ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y                             
+   [1p]  push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.4  ▰▰▰▱▱     88 kg    20.8 y                             
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · h home · then c s p [w] Wait here a year                                          
+ now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years                  
 ```
 
 ## 13 · key `m`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at AlphaCenA sag13-1 │ seed 7 │ loop-kernel-0.1.0                      
+ STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-light age now (y, √)                          destinations   distance · light age now · signal      
-   100┤                                       ▶[1]  ● Lalande21185 hz     10.4 ly  10.4 y strong    
-      ┤                                        [2]  ● 61Cygni hz          14.4 ly  14.4 y strong    
-      ┤                          6             [3]  ● DeltaPav hz         16.5 ly  16.5 y strong    
-      ┤                                        [4]  ● DeltaPav sag13-1    16.5 ly  16.5 y strong    
-      ┤                                        [5]  ● ZetaTuc hz          26.0 ly  26.0 y strong    
-    25┤                  5                     [6]  ● Gl581_Outer hz      54.0 ly  54.0 y hint      
-      ┤          1112 3 4                      [7]  ○ Barnards sag13-0     6.5 ly  6.46 y none      
-      ┤        12 1 9                          [8]  ○ Barnards sag13-1     6.5 ly  6.46 y none      
-      ┤       h 7 8                            [9]  ○ EpsIndi sag13-0      9.7 ly  9.71 y none      
-      ┤                                        [10] ○ Ross128 sag13-0     10.3 ly  15.5 y none      
-     0┤                                        [11] ○ Ross128 sag13-1     10.3 ly  15.5 y none      
-      └────────────────────────────────────    [12] ○ Lacaille9352 sag13- 10.4 ly  10.4 y none      
-       0                25              100    [h]  ⌂ Sol                  4.3 ly  4.32 y strong    
-                     distance (ly, √ scale)                                                         
+chance of life now                      destinations                           ly  light  life minds
+  100%┤         1 2 3 4 5               ▶[1]  ● Lalande 21185 · HZ world    10.4   10.4   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       14.4   14.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    16.5   16.5   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     16.5   16.5  100%    0% 
+      ┤         10 11       6            [5]  ● Zeta Tucanae · HZ world     26.0   26.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      54.0   54.0   61%    0% 
+      ┤                                  [7]  ○ Barnard's Star · world 1     6.5   6.46   15%    0% 
+      ┤                                  [8]  ○ Barnard's Star · world 2     6.5   6.46   14%    0% 
+      ┤                                  [9]  ○ Epsilon Indi · world 1       9.7   9.71    7%    0% 
+      ┤       7 8 12                     [10] ○ Ross 128 · world 1          10.3   15.5   61%    0% 
+    0%┤         9                        [11] ○ Ross 128 · world 2          10.3   15.5   61%    0% 
+      └──────────────────────────────    [12] ○ Lacaille 9352 · world 1     10.4   10.4   14%    0% 
+       0             25           100    [h]  ⌂ Sol                          4.3   4.32     —     — 
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● Lalande21185 hz · biosignature · strong · 10.4 ly · light 10.4 y old              
-   seen: planet, o2_ch4                                                                             
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 ly · light 10.4 y old     
+   the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▱▱▱▱   4.97  ▰▱▱▱▱   11.5  ▱▱▱▱▱      4 kg    21.9 y                             
-   [1s]  cruise   ▱▱▱▱▱   1.48  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    20.9 y                             
-   [1p]  push     ▱▱▱▱▱   0.07  ▰▱▱▱▱   10.4  ▱▱▱▱▱     88 kg    20.8 y                             
+   [1c]  conserve ▰▰▰▰▱   4.97  ▰▰▱▱▱   11.5  ▰▱▱▱▱      4 kg    21.9 y                             
+   [1s]  cruise   ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y                             
+   [1p]  push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.4  ▰▰▰▱▱     88 kg    20.8 y                             
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · h home · then c s p [w] Wait here a year                                          
+ now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years                  
 ```
 
 ## 14 · key `h`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at AlphaCenA sag13-1 │ seed 7 │ loop-kernel-0.1.0                      
+ STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-light age now (y, √)                          destinations   distance · light age now · signal      
-   100┤                                        [1]  ● Lalande21185 hz     10.4 ly  10.4 y strong    
-      ┤                                        [2]  ● 61Cygni hz          14.4 ly  14.4 y strong    
-      ┤                          6             [3]  ● DeltaPav hz         16.5 ly  16.5 y strong    
-      ┤                                        [4]  ● DeltaPav sag13-1    16.5 ly  16.5 y strong    
-      ┤                                        [5]  ● ZetaTuc hz          26.0 ly  26.0 y strong    
-    25┤                  5                     [6]  ● Gl581_Outer hz      54.0 ly  54.0 y hint      
-      ┤          1112 3 4                      [7]  ○ Barnards sag13-0     6.5 ly  6.46 y none      
-      ┤        12 1 9                          [8]  ○ Barnards sag13-1     6.5 ly  6.46 y none      
-      ┤       h 7 8                            [9]  ○ EpsIndi sag13-0      9.7 ly  9.71 y none      
-      ┤                                        [10] ○ Ross128 sag13-0     10.3 ly  15.5 y none      
-     0┤                                        [11] ○ Ross128 sag13-1     10.3 ly  15.5 y none      
-      └────────────────────────────────────    [12] ○ Lacaille9352 sag13- 10.4 ly  10.4 y none      
-       0                25              100   ▶[h]  ⌂ Sol                  4.3 ly  4.32 y strong    
-                     distance (ly, √ scale)                                                         
+chance of life now                      destinations                           ly  light  life minds
+  100%┤         1 2 3 4 5                [1]  ● Lalande 21185 · HZ world    10.4   10.4   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       14.4   14.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    16.5   16.5   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     16.5   16.5  100%    0% 
+      ┤         10 11       6            [5]  ● Zeta Tucanae · HZ world     26.0   26.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      54.0   54.0   61%    0% 
+      ┤                                  [7]  ○ Barnard's Star · world 1     6.5   6.46   15%    0% 
+      ┤                                  [8]  ○ Barnard's Star · world 2     6.5   6.46   14%    0% 
+      ┤                                  [9]  ○ Epsilon Indi · world 1       9.7   9.71    7%    0% 
+      ┤       7 8 12                     [10] ○ Ross 128 · world 1          10.3   15.5   61%    0% 
+    0%┤         9                        [11] ○ Ross 128 · world 2          10.3   15.5   61%    0% 
+      └──────────────────────────────    [12] ○ Lacaille 9352 · world 1     10.4   10.4   14%    0% 
+       0             25           100   ▶[h]  ⌂ Sol                          4.3   4.32     —     — 
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old                                   
                    ship years    Earth years    mass spent      light age at arrival                
-   [hc]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg       —                               
-   [hs]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg       —                               
-   [hp]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg       —                               
+   [hc]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg       —                               
+   [hs]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg       —                               
+   [hp]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg       —                               
    offer at arrival: no prediction (home)                                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · h home · then c s p [w] Wait here a year                                          
+ now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years                  
 ```
 
 ## 15 · key `s` · step `hs`
@@ -498,29 +515,30 @@ chosen Sol by cruise  0.62 ship y  4.36 Earth y  7 kg
                                                                                                     
 reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old                                   
                    ship years    Earth years    mass spent      light age at arrival                
-   [hc]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg       —                               
-   [hs]  cruise   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg       —                               
-   [hp]  push     ▱▱▱▱▱   0.03  ▱▱▱▱▱   4.32  ▱▱▱▱▱     43 kg       —                               
+   [hc]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg       —                               
+   [hs]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg       —                               
+   [hp]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg       —                               
    offer at arrival: no prediction (home)                                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
-  by cruise:                ship years    Earth years    mass spent      light on arrival           
- [1]  ● Lalande21185 hz     ▱▱▱▱▱   1.48  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    20.9 y                   
- [2]  ● 61Cygni hz          ▱▱▱▱▱   2.05  ▰▱▱▱▱   14.5  ▱▱▱▱▱     10 kg    28.9 y                   
- [3]  ● DeltaPav hz         ▱▱▱▱▱   2.35  ▰▱▱▱▱   16.7  ▱▱▱▱▱     11 kg    33.2 y                   
- [4]  ● DeltaPav sag13-1    ▱▱▱▱▱   2.35  ▰▱▱▱▱   16.7  ▱▱▱▱▱     11 kg    33.2 y                   
- [5]  ● ZetaTuc hz          ▰▱▱▱▱   3.70  ▰▰▱▱▱   26.3  ▱▱▱▱▱     14 kg    52.2 y                   
- [6]  ● Gl581_Outer hz      ▰▱▱▱▱   7.70  ▰▰▰▰▰   54.6  ▱▱▱▱▱     24 kg   108.6 y                   
- [7]  ○ Barnards sag13-0    ▱▱▱▱▱   0.92  ▰▱▱▱▱   6.52  ▱▱▱▱▱      8 kg    13.0 y                   
- [8]  ○ Barnards sag13-1    ▱▱▱▱▱   0.92  ▰▱▱▱▱   6.52  ▱▱▱▱▱      8 kg    13.0 y                   
- [9]  ○ EpsIndi sag13-0     ▱▱▱▱▱   1.38  ▰▱▱▱▱   9.81  ▱▱▱▱▱      9 kg    19.5 y                   
- [10] ○ Ross128 sag13-0     ▱▱▱▱▱   1.47  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    25.9 y                   
- [11] ○ Ross128 sag13-1     ▱▱▱▱▱   1.47  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    25.9 y                   
- [12] ○ Lacaille9352 sag13- ▱▱▱▱▱   1.48  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    20.9 y                   
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [1]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y           
+ [2]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   2.05  ▰▰▱▱▱   14.5  ▰▰▱▱▱     10 kg    28.9 y           
+ [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.35  ▰▰▱▱▱   16.7  ▰▰▱▱▱     11 kg    33.2 y           
+ [4]  ● Delta Pavonis · world 2     ▰▰▰▱▱   2.35  ▰▰▱▱▱   16.7  ▰▰▱▱▱     11 kg    33.2 y           
+ [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.70  ▰▰▰▱▱   26.3  ▰▰▱▱▱     14 kg    52.2 y           
+ [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.70  ▰▰▰▱▱   54.6  ▰▰▱▱▱     24 kg   108.6 y           
+ [7]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.92  ▰▰▱▱▱   6.52  ▰▰▱▱▱      8 kg    13.0 y           
+ [8]  ○ Barnard's Star · world 2    ▰▰▱▱▱   0.92  ▰▰▱▱▱   6.52  ▰▰▱▱▱      8 kg    13.0 y           
+ [9]  ○ Epsilon Indi · world 1      ▰▰▰▱▱   1.38  ▰▰▱▱▱   9.81  ▰▰▱▱▱      9 kg    19.5 y           
+ [10] ○ Ross 128 · world 1          ▰▰▰▱▱   1.47  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    25.9 y           
+ [11] ○ Ross 128 · world 2          ▰▰▰▱▱   1.47  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    25.9 y           
+ [12] ○ Lacaille 9352 · world 1     ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y           
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  new light arrives; the chart is re…
+   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
+   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
@@ -532,11 +550,15 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-the last stretch of time  (2 rows: one per ship month on short legs, per year on long ones)         
+the last stretch of time  ship 0.62 → 0.70 y · Earth 4.36 → 4.45 y · age 30.6 → 30.7                
+2 rows: a row a ship month, a year on long legs and waits · watch tick off (t)                      
+                                                                                                    
+SHIP   █████████▎░░░░░░░░░░░░░░░░░░░░ captain 30.7 of 100                                           
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 4.45 · newest news from home sent 0.13             
                                                                                                     
  ship y │  Earth y │  age │ light │ what happened                                                   
    0.62 │     4.36 │ 30.6 │  0.04 │ ⌕ Orbital Survey (30d)                                          
-   0.70 │     4.45 │ 30.7 │  0.13 │ ✉ News from home (sent 0)  ·  ◌ The instruments finish their …  
+   0.70 │     4.45 │ 30.7 │  0.13 │ ✉ sent 0.13: the hottest summer yet (launch)  ·  ◌ The instru…  
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
@@ -549,25 +571,25 @@ the last stretch of time  (2 rows: one per ship month on short legs, per year on
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
-  1 AlphaCenA sag13-1 Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
+  1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
 recent   ship y │ Earth y │ what                                                                    
-   0.08 │       1 │ Under way  The ship keeps its course.                                           
-   0.17 │       1 │ Under way  The ship keeps its course.                                           
-   0.25 │       2 │ Under way  The ship keeps its course.                                           
-   0.33 │       2 │ Under way  The ship keeps its course.                                           
-   0.33 │       2 │ ✉ News from home (sent 0)  the town lights at night (launch)                    
-   0.42 │       3 │ Under way  The ship keeps its course.                                           
-   0.50 │       4 │ Under way  The ship keeps its course.                                           
-   0.58 │       4 │ Under way  The ship keeps its course.                                           
-   0.58 │       4 │ ✉ News from home (sent 0)  a total eclipse (launch)                             
-   0.62 │       4 │ ◎ Arrival at AlphaCenA sag13-1  The drive cools. The ship is there.             
-   0.62 │       4 │ ◐ Sterile world, as the noise allowed  A barren world, consistent with the unre…
-   0.62 │       4 │ ! Stopover Triage  The drive cools in orbit near AlphaCenA sag13-1. Commit prop…
-   0.62 │       4 │ ⌕ Orbital Survey (30d)  Hold station for thirty ship-days to refine spectromete…
-   0.70 │       4 │ ✉ News from home (sent 0)  the hottest summer yet (launch)                      
-   0.70 │       4 │ ◌ The instruments finish their look  What the light shows is on the chart.      
-   0.70 │       4 │ Plan: Standard Cruise to Sol  Not yet committed.                                
+   0.08 │    0.59 │ Under way  The ship keeps its course.                                           
+   0.17 │    1.18 │ Under way  The ship keeps its course.                                           
+   0.25 │    1.77 │ Under way  The ship keeps its course.                                           
+   0.33 │    2.36 │ Under way  The ship keeps its course.                                           
+   0.33 │    2.36 │ ✉ sent 0.02: the town lights at night (launch)                                  
+   0.42 │    2.95 │ Under way  The ship keeps its course.                                           
+   0.50 │    3.54 │ Under way  The ship keeps its course.                                           
+   0.58 │    4.14 │ Under way  The ship keeps its course.                                           
+   0.58 │    4.14 │ ✉ sent 0.04: a total eclipse (launch)                                           
+   0.62 │    4.36 │ ◎ Arrival at Alpha Centauri A · world 2  The drive cools. The ship is there.    
+   0.62 │    4.36 │ ◐ Sterile world, as the noise allowed  A barren world, consistent with the unre…
+   0.62 │    4.36 │ ! Stopover Triage  The drive cools in orbit near Alpha Centauri A · world 2. Co…
+   0.62 │    4.36 │ ⌕ Orbital Survey (30d)  Hold station for thirty ship-days to refine spectromete…
+   0.70 │    4.45 │ ✉ sent 0.13: the hottest summer yet (launch)                                    
+   0.70 │    4.45 │ ◌ The instruments finish their look  What the light shows is on the chart.      
+   0.70 │    4.45 │ Plan: Standard Cruise to Sol  Not yet committed.                                
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
@@ -595,13 +617,17 @@ your notes  (n writes one; they go into the run file beside your next move, neve
 keys                                                                                                
    [b] bridge  [m] star chart  [o] plans  [r] ribbon  [i] hindsight  [l] log  [j] notes             
    [1]-[9] a star (10+: two digits; ↑↓ steps), then [c] conserve  [s] cruise  [p] push   [h] the wa…
-   [y] commit: final, nothing undoes it  [x] cancel a plan  [w] wait a year  [e] end at Sol         
+   [y] commit: final, nothing undoes it  [x] cancel a plan  [e] end the voyage (at Sol only)        
+   [w] wait here a year  [W] wait here ten years (news from home keeps arriving; the chart is redra…
    [n] write a note (it never changes the game)  [q] quit (the run is saved)  [Tab] next screen     
-   while time plays out, any key skips to the end of the ribbon                                     
+   [t] watch tick: off · month · year; with a tick the ribbon stops at each tick row until a key    
+   while time plays out, any key skips to the end of the ribbon (Esc, when watching)                
                                                                                                     
 colours                                                                                             
    █ ship time: the crew's years   █ Earth time: home's years   █ light: how old what you see is    
    █ mass: the drive spends it   ┃ need met   ┃ need unmet   ◆ technosignature  ● biosignature      
+   ○ HZ world: a world in its star's habitable zone, nothing seen yet   world 2: the star's second …
+   ▰ cost pips, one per band: ship y ¼ 1 4 16  Earth y 5 20 80 320  mass 5 25 125 625 kg            
                                                                                                     
    Every number is the simulation's (D-21); you see only what the ship can know (D-68).             
 ▣ picture: the ship's manual                                                                        
@@ -615,22 +641,26 @@ colours
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-the last stretch of time  (10 rows: one per ship month on short legs, per year on long ones)        
+the last stretch of time  ship 0.70 → 1.31 y · Earth 4.45 → 8.81 y · age 30.7 → 31.3                
+10 rows: a row a ship month, a year on long legs and waits · watch tick off (t)                     
+                                                                                                    
+SHIP   █████████▍░░░░░░░░░░░░░░░░░░░░ captain 31.3 of 100                                           
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 8.81 · newest news from home sent 8.81             
                                                                                                     
  ship y │  Earth y │  age │ light │ what happened                                                   
    0.70 │     4.45 │ 30.7 │  0.13 │ ▶ Committed: Standard Cruise to Sol                             
-   0.78 │     5.04 │ 30.8 │  1.30 │ ✉ News from home (sent 1)                                       
-   0.86 │     5.63 │ 30.9 │  2.48 │ ✉ News from home (sent 2)                                       
-   0.95 │     6.22 │ 30.9 │  3.65 │ ✉ News from home (sent 4)                                       
-   1.03 │     6.81 │ 31.0 │  4.83 │ ✉ News from home (sent 5)                                       
-   1.11 │     7.40 │ 31.1 │  6.00 │ ✉ News from home (sent 6)                                       
-   1.20 │     7.99 │ 31.2 │  7.18 │ ✉ News from home (sent 7)                                       
-   1.28 │     8.58 │ 31.3 │  8.35 │ ✉ News from home (sent 8)                                       
-   1.31 │     8.79 │ 31.3 │  8.77 │ ✉ reply Earth answers (sent 9)                                  
+   0.78 │     5.04 │ 30.8 │  1.30 │ ✉ sent 1.30: market day (seasons)                               
+   0.86 │     5.63 │ 30.9 │  2.48 │ ✉ sent 2.48: the aurora (seasons)                               
+   0.95 │     6.22 │ 30.9 │  3.65 │ ✉ sent 3.65: a telescope's first light (years)                  
+   1.03 │     6.81 │ 31.0 │  4.83 │ ✉ sent 4.83: a march in the capital (years)  ·  ★ the captain…  
+   1.11 │     7.40 │ 31.1 │  6.00 │ ✉ sent 6.00: a new medicine (years)                             
+   1.20 │     7.99 │ 31.2 │  7.18 │ ✉ sent 7.18: a family reunion (years)                           
+   1.28 │     8.58 │ 31.3 │  8.35 │ ✉ sent 8.35: a telescope's first light (years)                  
+   1.31 │     8.79 │ 31.3 │  8.77 │ ✉ Earth answers (sent 8.77)                                     
    1.31 │     8.81 │ 31.3 │  8.81 │ ◎ Arrival at Sol  ·  ◌ The instruments finish their look        
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
 ## 20 · after the crossing
@@ -639,26 +669,27 @@ the last stretch of time  (10 rows: one per ship month on short legs, per year o
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-light age now (y, √)                          destinations   distance · light age now · signal      
-   100┤                                        [1]  ● Lalande21185 hz      8.3 ly  8.30 y strong    
-      ┤                                        [2]  ● 61Cygni hz          11.4 ly  11.4 y strong    
-      ┤                          6             [3]  ● DeltaPav hz         19.9 ly  19.9 y strong    
-      ┤                                        [4]  ● DeltaPav sag13-1    19.9 ly  20.9 y strong    
-      ┤                                        [5]  ● ZetaTuc hz          28.0 ly  28.0 y strong    
-    25┤                4  5                    [6]  ● Gl581_Outer hz      55.8 ly  55.8 y hint      
-      ┤                3                       [7]  ○ Proxima sag13-0      4.2 ly  4.54 y none      
-      ┤          1 2                           [8]  ○ Proxima sag13-1      4.2 ly  4.54 y none      
-      ┤     9 712 10                           [9]  ○ Proxima sag13-2      4.2 ly  4.25 y none      
-      ┤                                        [10] ○ AlphaCenA sag13-0    4.3 ly  4.32 y none      
-     0┤                                        [11] ○ Barnards sag13-0     6.0 ly  5.96 y none      
-      └────────────────────────────────────    [12] ○ Barnards sag13-1     6.0 ly  5.96 y none      
-       0                25              100                                                         
-                     distance (ly, √ scale)                                                         
+chance of life now                      destinations                           ly  light  life minds
+  100%┤        1 2  3 4 5                [1]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     19.9   20.9  100%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 1   4.2   4.54   14%    0% 
+      ┤                                  [8]  ○ Proxima Centauri · world 2   4.2   4.54   14%    0% 
+      ┤                                  [9]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤    9 712 11                      [10] ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+    0%┤      10                          [11] ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      └──────────────────────────────    [12] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+       0             25           100                                                               
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
 ## 21 · key `1`
@@ -667,51 +698,286 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-light age now (y, √)                          destinations   distance · light age now · signal      
-   100┤                                       ▶[1]  ● Lalande21185 hz      8.3 ly  8.30 y strong    
-      ┤                                        [2]  ● 61Cygni hz          11.4 ly  11.4 y strong    
-      ┤                          6             [3]  ● DeltaPav hz         19.9 ly  19.9 y strong    
-      ┤                                        [4]  ● DeltaPav sag13-1    19.9 ly  20.9 y strong    
-      ┤                                        [5]  ● ZetaTuc hz          28.0 ly  28.0 y strong    
-    25┤                4  5                    [6]  ● Gl581_Outer hz      55.8 ly  55.8 y hint      
-      ┤                3                       [7]  ○ Proxima sag13-0      4.2 ly  4.54 y none      
-      ┤          1 2                           [8]  ○ Proxima sag13-1      4.2 ly  4.54 y none      
-      ┤     9 712 10                           [9]  ○ Proxima sag13-2      4.2 ly  4.25 y none      
-      ┤                                        [10] ○ AlphaCenA sag13-0    4.3 ly  4.32 y none      
-     0┤                                        [11] ○ Barnards sag13-0     6.0 ly  5.96 y none      
-      └────────────────────────────────────    [12] ○ Barnards sag13-1     6.0 ly  5.96 y none      
-       0                25              100                                                         
-                     distance (ly, √ scale)                                                         
+chance of life now                      destinations                           ly  light  life minds
+  100%┤        1 2  3 4 5               ▶[1]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     19.9   20.9  100%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 1   4.2   4.54   14%    0% 
+      ┤                                  [8]  ○ Proxima Centauri · world 2   4.2   4.54   14%    0% 
+      ┤                                  [9]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤    9 712 11                      [10] ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+    0%┤      10                          [11] ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      └──────────────────────────────    [12] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+       0             25           100                                                               
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● Lalande21185 hz · biosignature · strong · 8.3 ly · light 8.30 y old               
-   seen: planet, o2_ch4                                                                             
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
+   the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▱▱▱▱   3.98  ▰▱▱▱▱   9.21  ▱▱▱▱▱      4 kg    17.5 y                             
-   [1s]  cruise   ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                             
-   [1p]  push     ▱▱▱▱▱   0.06  ▰▱▱▱▱   8.30  ▱▱▱▱▱     72 kg    16.6 y                             
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
-## 22 · key `e` · step `e` · time passes
+## 22 · key `t`
+
+```text
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+chance of life now                      destinations                           ly  light  life minds
+  100%┤        1 2  3 4 5               ▶[1]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     19.9   20.9  100%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 1   4.2   4.54   14%    0% 
+      ┤                                  [8]  ○ Proxima Centauri · world 2   4.2   4.54   14%    0% 
+      ┤                                  [9]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤    9 712 11                      [10] ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+    0%┤      10                          [11] ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      └──────────────────────────────    [12] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+       0             25           100                                                               
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
+                                                                                                    
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
+   the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
+                   ship years    Earth years    mass spent      light age at arrival                
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
+   at arrival (cruise): alive 99%  tech 0%                                                          
+   offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ watch tick: month                                                                                  
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+```
+
+## 23 · key `t`
+
+```text
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+chance of life now                      destinations                           ly  light  life minds
+  100%┤        1 2  3 4 5               ▶[1]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     19.9   20.9  100%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 1   4.2   4.54   14%    0% 
+      ┤                                  [8]  ○ Proxima Centauri · world 2   4.2   4.54   14%    0% 
+      ┤                                  [9]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤    9 712 11                      [10] ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+    0%┤      10                          [11] ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      └──────────────────────────────    [12] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+       0             25           100                                                               
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
+                                                                                                    
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
+   the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
+                   ship years    Earth years    mass spent      light age at arrival                
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
+   at arrival (cruise): alive 99%  tech 0%                                                          
+   offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ watch tick: year                                                                                   
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+```
+
+## 24 · key `W` · step `W` · time passes
+
+```text
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+the last stretch of time  ship 1.31 → 11.3 y · Earth 8.81 → 18.8 y · age 31.3 → 41.3                
+11 rows: a row a ship month, a year on long legs and waits · watch tick year (t)                    
+                                                                                                    
+SHIP   █████████▍░░░░░░░░░░░░░░░░░░░░ captain 31.3 of 100                                           
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 8.81 · newest news from home sent 8.81             
+                                                                                                    
+ ship y │  Earth y │  age │ light │ what happened                                                   
+   1.31 │     8.81 │ 31.3 │  8.81 │ … The ship waits                                                
+   ⏸ watching by year: any key for the next tick · Esc runs to the end · t changes the tick         
+▣ sound: hull hum, the beacon tone when news arrives                                                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+```
+
+## 25 · key <enter>
+
+```text
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+the last stretch of time  ship 1.31 → 11.3 y · Earth 8.81 → 18.8 y · age 31.3 → 41.3                
+11 rows: a row a ship month, a year on long legs and waits · watch tick year (t)                    
+                                                                                                    
+SHIP   █████████▊░░░░░░░░░░░░░░░░░░░░ captain 32.3 of 100                                           
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 9.81 · newest news from home sent 9.81             
+                                                                                                    
+ ship y │  Earth y │  age │ light │ what happened                                                   
+   1.31 │     8.81 │ 31.3 │  8.81 │ … The ship waits                                                
+   2.31 │     9.81 │ 32.3 │  9.81 │ ✉ sent 9.81: first snow on the roofs (years)                    
+   ⏸ watching by year: any key for the next tick · Esc runs to the end · t changes the tick         
+▣ sound: hull hum, the beacon tone when news arrives                                                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+```
+
+## 26 · key <enter>
+
+```text
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+the last stretch of time  ship 1.31 → 11.3 y · Earth 8.81 → 18.8 y · age 31.3 → 41.3                
+11 rows: a row a ship month, a year on long legs and waits · watch tick year (t)                    
+                                                                                                    
+SHIP   ██████████░░░░░░░░░░░░░░░░░░░░ captain 33.3 of 100                                           
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 10.8 · newest news from home sent 10.8             
+                                                                                                    
+ ship y │  Earth y │  age │ light │ what happened                                                   
+   1.31 │     8.81 │ 31.3 │  8.81 │ … The ship waits                                                
+   2.31 │     9.81 │ 32.3 │  9.81 │ ✉ sent 9.81: first snow on the roofs (years)                    
+   3.31 │     10.8 │ 33.3 │  10.8 │ ✉ sent 10.8: the old house repainted (decade)                   
+   ⏸ watching by year: any key for the next tick · Esc runs to the end · t changes the tick         
+▣ sound: hull hum, the beacon tone when news arrives                                                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+```
+
+## 27 · key <esc>
+
+```text
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+chance of life now                      destinations                           ly  light  life minds
+  100%┤        1 2  3 4 5               ▶[1]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     19.9   30.9  100%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 1   4.2   14.5   14%    0% 
+      ┤                                  [8]  ○ Proxima Centauri · world 2   4.2   14.5   14%    0% 
+      ┤                                  [9]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤    9 712 11                      [10] ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+    0%┤      10                          [11] ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      └──────────────────────────────    [12] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+       0             25           100                                                               
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
+                                                                                                    
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
+   the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
+                   ship years    Earth years    mass spent      light age at arrival                
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
+   at arrival (cruise): alive 99%  tech 0%                                                          
+   offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+```
+
+## 28 · key `b`
+
+```text
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+clocks    watch tick year  (t: off · month · year; the ribbon stops at each tick)                   
+SHIP   ████████████████▌░░░░░░░░░░░░░░░░░░░░░░░ captain 41.3 of 100 · 11.3 y aboard                 
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 19 of 100,000 y · 99,981 left                       
+LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 18.8          
+while away  Earth +10.0 y  ship +10.0 y  ✉ 10 news, newest sent 18.8, home's light now 0.00 y old   
+                                                                                                    
+at Sol · 0.00 ly from Sol · 2 legs flown                                                            
+next choose a destination: [m] chart  [o] plans                                                     
+                                                                                                    
+mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
+water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
+garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
+crew     ████████████▌░░░ cohesion 78%                      power       ░░░░░░░░░░ capacity         
+archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
+sensors  ████▊░░░░░░░░░░░ calibrated 30%                    crew: No crew host active.              
+                                                                                                    
+last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole repo…
+▣ picture: the bridge, Sol outside                                                                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+```
+
+## 29 · key `t`
+
+```text
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+clocks    watch tick off  (t: off · month · year; the ribbon stops at each tick)                    
+SHIP   ████████████████▌░░░░░░░░░░░░░░░░░░░░░░░ captain 41.3 of 100 · 11.3 y aboard                 
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 19 of 100,000 y · 99,981 left                       
+LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 18.8          
+while away  Earth +10.0 y  ship +10.0 y  ✉ 10 news, newest sent 18.8, home's light now 0.00 y old   
+                                                                                                    
+at Sol · 0.00 ly from Sol · 2 legs flown                                                            
+next choose a destination: [m] chart  [o] plans                                                     
+                                                                                                    
+mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
+water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
+garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
+crew     ████████████▌░░░ cohesion 78%                      power       ░░░░░░░░░░ capacity         
+archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
+sensors  ████▊░░░░░░░░░░░ calibrated 30%                    crew: No crew host active.              
+                                                                                                    
+last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole repo…
+▣ picture: the bridge, Sol outside                                                                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ watch tick: off                                                                                    
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+```
+
+## 30 · key `e` · step `e` · time passes
 
 ```text
  STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
  b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-the last stretch of time  (1 rows: one per ship month on short legs, per year on long ones)         
+the last stretch of time  ship 11.3 → 11.3 y · Earth 18.8 → 18.8 y · age 41.3 → 41.3                
+1 row: a row a ship month, a year on long legs and waits · watch tick off (t)                       
+                                                                                                    
+SHIP   ████████████▍░░░░░░░░░░░░░░░░░ captain 41.3 of 100                                           
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 18.8 · newest news from home sent 18.8             
                                                                                                     
  ship y │  Earth y │  age │ light │ what happened                                                   
-   1.31 │     8.81 │ 31.3 │  8.81 │ ■ The voyage ends at Sol                                        
+   11.3 │     18.8 │ 41.3 │  18.8 │ ■ The voyage ends at Sol                                        
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now                                                                                                
 ```
 
-## 22 · after the crossing
+## 30 · after the crossing
 
 ```text
  STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
@@ -720,24 +986,24 @@ the last stretch of time  (1 rows: one per ship month on short legs, per year on
 chronicle  the voyage ended at Sol                                                                  
 The captain brings the ship home to Sol and ends the voyage.                                        
                                                                                                     
-SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.3 · 1.31 y aboard                        
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 Earth y passed                                    
+SHIP   ████████████████▌░░░░░░░░░░░░░░░░░░░░░░░ captain 41.3 · 11.3 y aboard                        
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 19 Earth y passed                                   
 MASS   ████████████████████████████████████████ 20.0 t left                                         
                                                                                                     
 legs                                                                                                
-  1 AlphaCenA sag13-1 Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
-  2 Sol               Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
+  1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
+  2 Sol                         cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
-stars visited synth:AlphaCenA:sag13-1 → Sol                                                         
+stars visited Alpha Centauri A · world 2 → Sol                                                      
                                                                                                     
 what the light said, and what was there                                                             
-   AlphaCenA sag13-1 light 8.69 y stale    Sterile world, as the noise allowed                      
+   Alpha Centauri A · world 2  light 8.69 y stale    Sterile world, as the noise allowed            
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now                                                                                                
 ```
 
-## 23 · key `b`
+## 31 · key `b`
 
 ```text
  STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
@@ -746,82 +1012,82 @@ what the light said, and what was there
 chronicle  the voyage ended at Sol                                                                  
 The captain brings the ship home to Sol and ends the voyage.                                        
                                                                                                     
-SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.3 · 1.31 y aboard                        
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 Earth y passed                                    
+SHIP   ████████████████▌░░░░░░░░░░░░░░░░░░░░░░░ captain 41.3 · 11.3 y aboard                        
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 19 Earth y passed                                   
 MASS   ████████████████████████████████████████ 20.0 t left                                         
                                                                                                     
 legs                                                                                                
-  1 AlphaCenA sag13-1 Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
-  2 Sol               Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
+  1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
+  2 Sol                         cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
-stars visited synth:AlphaCenA:sag13-1 → Sol                                                         
+stars visited Alpha Centauri A · world 2 → Sol                                                      
                                                                                                     
 what the light said, and what was there                                                             
-   AlphaCenA sag13-1 light 8.69 y stale    Sterile world, as the noise allowed                      
+   Alpha Centauri A · world 2  light 8.69 y stale    Sterile world, as the noise allowed            
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now                                                                                                
 ```
 
-## 24 · key `l`
+## 32 · key `l`
 
 ```text
  STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
  b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
-  1 AlphaCenA sag13-1 Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
-  2 Sol               Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
+  1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
+  2 Sol                         cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
 recent   ship y │ Earth y │ what                                                                    
-   0.86 │       6 │ Under way  The ship keeps its course.                                           
-   0.86 │       6 │ ✉ News from home (sent 2)  the aurora (seasons)                                 
-   0.95 │       6 │ Under way  The ship keeps its course.                                           
-   0.95 │       6 │ ✉ News from home (sent 4)  a telescope's first light (years)                    
-   1.03 │       7 │ Under way  The ship keeps its course.                                           
-   1.03 │       7 │ ✉ News from home (sent 5)  a march in the capital (years)                       
-   1.11 │       7 │ Under way  The ship keeps its course.                                           
-   1.11 │       7 │ ✉ News from home (sent 6)  a new medicine (years)                               
-   1.20 │       8 │ Under way  The ship keeps its course.                                           
-   1.20 │       8 │ ✉ News from home (sent 7)  a family reunion (years)                             
-   1.28 │       9 │ Under way  The ship keeps its course.                                           
-   1.28 │       9 │ ✉ News from home (sent 8)  a telescope's first light (years)                    
-   1.31 │       9 │ ✉ reply Earth answers (sent 9)  Earth heard the course; its answer reaches the …
-   1.31 │       9 │ ◎ Arrival at Sol  The ship is home at Sol.                                      
-   1.31 │       9 │ ◌ The instruments finish their look  What the light shows is on the chart.      
-   1.31 │       9 │ ■ The voyage ends at Sol  The captain brings the ship home to Sol and ends the …
+   4.31 │    11.8 │ ✉ sent 11.8: the town lights at night (decade)                                  
+   5.31 │    12.8 │ At rest  The ship waits at Sol.                                                 
+   5.31 │    12.8 │ ✉ sent 12.8: the deep sea mapped (decade)                                       
+   6.31 │    13.8 │ At rest  The ship waits at Sol.                                                 
+   6.31 │    13.8 │ ✉ sent 13.8: spring blossom (decade)                                            
+   7.31 │    14.8 │ At rest  The ship waits at Sol.                                                 
+   7.31 │    14.8 │ ✉ sent 14.8: the old house repainted (decade)                                   
+   8.31 │    15.8 │ At rest  The ship waits at Sol.                                                 
+   8.31 │    15.8 │ ✉ sent 15.8: a telescope's first light (decade)                                 
+   9.31 │    16.8 │ At rest  The ship waits at Sol.                                                 
+   9.31 │    16.8 │ ✉ sent 16.8: a city rebuilt after the quake (decade)                            
+   10.3 │    17.8 │ At rest  The ship waits at Sol.                                                 
+   10.3 │    17.8 │ ✉ sent 17.8: first snow on the roofs (decade)                                   
+   11.3 │    18.8 │ ✉ sent 18.8: the Milky Way from the hills (decade)                              
+   11.3 │    18.8 │ ◌ The instruments finish their look  What the light shows is on the chart.      
+   11.3 │    18.8 │ ■ The voyage ends at Sol  The captain brings the ship home to Sol and ends the …
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now                                                                                                
 ```
 
-## 25 · key `q`
+## 33 · key `q`
 
 ```text
  STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
  b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
-  1 AlphaCenA sag13-1 Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
-  2 Sol               Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
+  1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
+  2 Sol                         cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
 recent   ship y │ Earth y │ what                                                                    
-   0.86 │       6 │ Under way  The ship keeps its course.                                           
-   0.86 │       6 │ ✉ News from home (sent 2)  the aurora (seasons)                                 
-   0.95 │       6 │ Under way  The ship keeps its course.                                           
-   0.95 │       6 │ ✉ News from home (sent 4)  a telescope's first light (years)                    
-   1.03 │       7 │ Under way  The ship keeps its course.                                           
-   1.03 │       7 │ ✉ News from home (sent 5)  a march in the capital (years)                       
-   1.11 │       7 │ Under way  The ship keeps its course.                                           
-   1.11 │       7 │ ✉ News from home (sent 6)  a new medicine (years)                               
-   1.20 │       8 │ Under way  The ship keeps its course.                                           
-   1.20 │       8 │ ✉ News from home (sent 7)  a family reunion (years)                             
-   1.28 │       9 │ Under way  The ship keeps its course.                                           
-   1.28 │       9 │ ✉ News from home (sent 8)  a telescope's first light (years)                    
-   1.31 │       9 │ ✉ reply Earth answers (sent 9)  Earth heard the course; its answer reaches the …
-   1.31 │       9 │ ◎ Arrival at Sol  The ship is home at Sol.                                      
-   1.31 │       9 │ ◌ The instruments finish their look  What the light shows is on the chart.      
-   1.31 │       9 │ ■ The voyage ends at Sol  The captain brings the ship home to Sol and ends the …
+   4.31 │    11.8 │ ✉ sent 11.8: the town lights at night (decade)                                  
+   5.31 │    12.8 │ At rest  The ship waits at Sol.                                                 
+   5.31 │    12.8 │ ✉ sent 12.8: the deep sea mapped (decade)                                       
+   6.31 │    13.8 │ At rest  The ship waits at Sol.                                                 
+   6.31 │    13.8 │ ✉ sent 13.8: spring blossom (decade)                                            
+   7.31 │    14.8 │ At rest  The ship waits at Sol.                                                 
+   7.31 │    14.8 │ ✉ sent 14.8: the old house repainted (decade)                                   
+   8.31 │    15.8 │ At rest  The ship waits at Sol.                                                 
+   8.31 │    15.8 │ ✉ sent 15.8: a telescope's first light (decade)                                 
+   9.31 │    16.8 │ At rest  The ship waits at Sol.                                                 
+   9.31 │    16.8 │ ✉ sent 16.8: a city rebuilt after the quake (decade)                            
+   10.3 │    17.8 │ At rest  The ship waits at Sol.                                                 
+   10.3 │    17.8 │ ✉ sent 17.8: first snow on the roofs (decade)                                   
+   11.3 │    18.8 │ ✉ sent 18.8: the Milky Way from the hills (decade)                              
+   11.3 │    18.8 │ ◌ The instruments finish their look  What the light shows is on the chart.      
+   11.3 │    18.8 │ ■ The voyage ends at Sol  The captain brings the ship home to Sol and ends the …
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now                                                                                                
