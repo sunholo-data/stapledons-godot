@@ -124,10 +124,10 @@
         "make strict",
         "ailang check --package sim"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-13",
+      "notes": "sim/loop/types.ail (std-only contract types) + CONTRACT.md published first (1d07ec3d); state/truth/actions/step/view split as planned; step total with Refusal (refusedUnchanged). Gates: make loop-test (11/11 + ailang check --package sim clean), make loop-parity (loopVm, replayVm strict VM = interpreter), make loop-firewall (3 controls caught); loop-parity added to strict/parity."
     },
     {
       "id": "L0b",
@@ -145,10 +145,10 @@
         "loop-test refusedUnchanged",
         "make loop-parity"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-13",
+      "notes": "One leg from Sol (standard: Earth clock 100000 yr, captain 30->100, 20000 kg). Plans <n>c/s/p from burnProfilesForTarget; y commits (final); one closed-form jump with monthly/yearly marks, Earth news (earth_feed), Earth reply (earth_link), crisis check (checkMidVoyageCrisis), seeded test dilemma (setup test-dilemma) stopping at its ship date. Checks costsBound, skipStops, commitFinal, refusedUnchanged pass on strict VM = interpreter. Simplification: an in-flight hold counts on both clocks (inherited from applyDilemmaChoice)."
     },
     {
       "id": "L0c",
@@ -164,9 +164,9 @@
         "loop-test ribbonStable"
       ],
       "passes": null,
-      "started": null,
+      "started": "2026-12-13",
       "completed": null,
-      "notes": null
+      "notes": "Replay part done: sim/loop/record.ail (NDJSON header+inputs, notes never reach step, encodeRun/decodeRun/replay/replayRun/replayDigest); make loop-replay-test passes (two-leg runs, seeds 7 and 11, notes change nothing, file round-trip). NOT done here: the time ribbon (wait <span>, watch tick, ribbonStable) - left for the TUI slice; the kernel offers w (wait 1 year) only."
     },
     {
       "id": "L0d",
@@ -220,10 +220,10 @@
         "loop-test candidatesMatchFinder (3 seeds)",
         "make loop-firewall (only truth.ail imports stateAt)"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-13",
+      "notes": "truth.scan: lab_source.queryStopTargets + evidence.observeAtStop with shipSuite look times; candidates priced through burnProfilesForTarget, View carries finder.shipNeeds and per-profile prediction/offer. Checks viewHasNoTruth (View identical under a different hidden truth) and candidatesMatchFinder (seeds 7, 11, 42) pass."
     },
     {
       "id": "L1b",
@@ -240,10 +240,10 @@
         "loop-test secondLegFromArrival",
         "make loop-replay-test over a two-leg run"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-13",
+      "notes": "hindsight.captureAtCommit at y, resolveArrival on arrival (hindsight event + View.hindsight); survey via stopoverDilemma (flyby / 30d / 90d add stay to clocks and a longer look); next leg from the star, leg home hc/hs/hp, e ends at Sol; endings ended_at_sol, captain_died, earth_clock with factual chronicle (legs + hindsights). Checks hindsightFrozenAtCommit, surveyCostsShipTime, secondLegFromArrival, endingsReachable, two-leg replayIdentical pass. 13-leg scripted voyage runs in ~4.5 s on the strict VM."
     },
     {
       "id": "L1c",
