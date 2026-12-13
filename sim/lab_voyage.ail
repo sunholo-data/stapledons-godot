@@ -1,5 +1,10 @@
 module stapledons/sim/lab_voyage
 
+-- FROZEN (R3-LOOP-LAB, 2026-12-13): fixes only, no new features. This campaign driver is
+-- replaced by the sim/loop/ rules kernel in slice L4 and removed one slice later at the latest.
+-- It is the universe lab's calibration voyage; removal waits on loop-lab OQ5.
+-- Add new mechanics to the kernel instead: design_docs/planned/r3/loop-lab.md section 8.
+
 -- R3-UNIVERSE-LAB UL4b + UL4c (design r3/universe-lab.md, "One model, two uses"; OQ5):
 -- multi-stop relativistic voyages driven exclusively by the game's own detector
 -- (sim/evidence.observeAtStop with sim/data/detect.shipSuite) over the unified world-source

@@ -1,5 +1,9 @@
 module stapledons/sim/inner_outer_runner
 
+-- FROZEN (R3-LOOP-LAB, 2026-12-13): fixes only, no new features. This campaign driver is
+-- replaced by the sim/loop/ rules kernel in slice L3 and removed one slice later at the latest.
+-- Add new mechanics to the kernel instead: design_docs/planned/r3/loop-lab.md section 8.
+
 -- Wave 8 Slice 2 (R3-INNER-OUTER-PLAY IO5 / Gate 7 AC5):
 -- Self-contained 3,000 ly / 100,000 Earth-yr Inner-Shapes-Outer Campaign Runner.
 --

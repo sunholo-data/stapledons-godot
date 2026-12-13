@@ -1,5 +1,10 @@
 module stapledons/sim/strategy_runner
 
+-- FROZEN (R3-LOOP-LAB, 2026-12-13): fixes only, no new features. This campaign driver is
+-- replaced by the sim/loop/ rules kernel in slice L2 and removed one slice later at the latest.
+-- Its personas and evaluators move to sim/loop_bots.ail.
+-- Add new mechanics to the kernel instead: design_docs/planned/r3/loop-lab.md section 8.
+
 -- Wave 6 SD1 (design_docs/planned/r3/strategy-playtest-and-spire-director.md §D1, §D2, AC1-AC4):
 -- Pure AILANG Multi-Leg Closed-Loop Self-Play Campaign Runner.
 --
