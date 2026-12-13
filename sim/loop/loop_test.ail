@@ -19,7 +19,7 @@ import stapledons/sim/finder (candidate, staleYearsAtArrival)
 import stapledons/sim/strategy_decisions (burnProfilesForTarget, stopoverDilemma)
 import pkg/sunholo/relativity/optics (normalize)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
-import std/list (map, filter, foldl, length, any, all, nth, last, take)
+import std/list (map, filter, foldl, length, any, all, nth, last, take, range)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (join, startsWith)
@@ -381,4 +381,12 @@ export pure func traceRun(seed: int) -> string {
 export pure func endedView(seed: int) -> string {
   let (home, _) = driveSettled(newGame(seed, defaultSetup()), ["1s", "y", "1", "hs", "y", "e"]);
   encodeView(observe(home))
+}
+
+-- A long scripted voyage (not a gate): n legs of "first destination, standard, flyby", then home.
+export pure func longRun(n: int) -> string {
+  let intents = foldl(\acc _i. acc ++ ["1s", "y", "1"], [], range(0, n)) ++ ["hs", "y"];
+  let (s, keys) = driveSettled(newGame(7, defaultSetup()), intents);
+  let v = observe(s);
+  "legs=${show(length(v.legs))} phase=${v.phase} at=${v.ship.atName} tau=${show(v.clocks.shipYears)} t=${show(v.clocks.earthYears)} mass=${show(v.ship.freeMassKg)} cands=${show(length(v.candidates))} keys=${show(length(keys))}"
 }
