@@ -1,6 +1,6 @@
 {
   "sprint_id": "W16-2",
-  "status": "planned",
+  "status": "in_progress",
   "approved": true,
   "created": "2026-12-13",
   "design_doc": "design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md",
@@ -140,12 +140,15 @@
         "AC4: Sim and AI traces hold only the last 100 allow-listed code/id summaries and no prompts, environment values, keys or bodies.",
         "AC4: Regex scrub plus value guard covers all four files including PNG bytes; planted and clean bundles have shell/GDScript verdict parity."
       ],
-      "status": "pending",
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": "PlaytestSecretGuard is a pure inner class of ui/playtest_exporter.gd to remain inside the explicit Wave-16 file grant. tools/evidence_secret_guard.sh and export_presets.cfg are read-only. New exporter and test .uid files land with M1.",
-      "commits": []
+      "status": "done",
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-13",
+      "notes": "Iteration 169. Executor Claude Sonnet 5.5 (claude CLI lane; 462 s, 31 turns, 39,178 output tok; survivor run 292 s, 11 turns). Controller gates outside any sandbox on 34cec17a: playtest-exporter 89/0 (99/0 after the survivor tests), test_ai_settings 126/0, sim-bridge 110/0, ai-relay 62/4 and ai-godot 92/2 and no-twitch 26/10 with failing-name sets equal to base f01efb26, uid-guard 569, script-gate-lint, python-guard rc 0, ci-fast rc 0 (1,415 s under load); GitHub fast tier success (run 49054667844). Judge MiniMax M3 93 PASS, 0 blocking (eval_W16-2-M1_round_1_minimax.json); all six planned mutations killed; its eight survivors (production _send/_finish wiring, four relay note sites, the outcome allow-list field, - and : in ids) closed in the survivor commit, three re-killed by the controller. AC4b checked read-only by the controller: dev bucket public access prevention enforced, no allUsers binding.",
+      "commits": [
+        "34cec17a",
+        "5d167bca"
+      ]
     },
     {
       "id": "M2",
