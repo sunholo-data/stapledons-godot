@@ -65,6 +65,8 @@ var _rings_toggle: CheckButton
 var _summary_label: Label
 var _list_scroll: ScrollContainer
 var _list_box: VBoxContainer
+var _row_layout: Array = []
+var _row_buttons: Array[Button] = []
 
 ## Recorded marks and rings from the last draw_on() call, for headless verification.
 var drawn_marks: Array = []
@@ -309,9 +311,6 @@ func sync_survey_detections(detections: Array) -> void:
 			d["host"] = sid
 		if not d.has("name"):
 			d["name"] = str(d.get("label", sid))
-		if not d.has("cost") or not (d.get("cost") is Dictionary):
-			var dist := float(d.get("distance_ly", 0.0))
-			d["cost"] = {"earth_years": dist / 0.99, "ship_years": dist / 7.09}
 		if not d.has("belief") or not (d.get("belief") is Dictionary):
 			d["belief"] = {
 				"light_age_years": float(d.get("light_age_yr", d.get("distance_ly", 0.0))),
@@ -370,15 +369,28 @@ func _rebuild_list() -> void:
 	var total_cands := indexed.size()
 	var major_count := major_entries.size()
 	_summary_label.text = "%d of %d targets (%d major signal%s)" % [_filtered.size(), total_cands, major_count, "" if major_count == 1 else "s"] if major_count > 0 else "%d of %d candidates" % [_filtered.size(), total_cands]
+	# Pointer down and up can straddle a simulation tick. Keep live buttons
+	# for the same targets, and update the underlying readings in place.
+	var max_rows := 14
+	var rows: Array = (major_entries + census_entries).slice(0, max_rows)
+	var layout := []
+	for i in rows.size():
+		var c: Dictionary = rows[i].candidate
+		layout.append([i < major_count, rows[i].index, c.get("host"), c.get("id")])
+	if _row_layout == layout:
+		for i in rows.size():
+			_bind_candidate(_row_buttons[i], rows[i], i < major_count)
+		return
+	_row_layout = layout
+	_row_buttons.clear()
 	for child in _list_box.get_children():
 		_list_box.remove_child(child)
 		child.queue_free()
 	var added := 0
-	var max_rows := 14
 	if not major_entries.is_empty():
 		var m_hdr := Label.new()
 		m_hdr.name = "MajorDiscoveriesHeader"
-		m_hdr.text = "★ LIFE & SIGNAL DISCOVERIES"
+		m_hdr.text = "★ LIFE & SIGNAL LEADS"
 		m_hdr.theme_type_variation = "HUDCardTitle"
 		m_hdr.add_theme_font_size_override("font_size", 11)
 		_list_box.add_child(m_hdr)
@@ -392,7 +404,7 @@ func _rebuild_list() -> void:
 			_list_box.add_child(HSeparator.new())
 		var c_hdr := Label.new()
 		c_hdr.name = "CensusCandidatesHeader"
-		c_hdr.text = "HABITABLE-ZONE CENSUS"
+		c_hdr.text = "PLANET CANDIDATES"
 		c_hdr.theme_type_variation = "HUDCaption"
 		c_hdr.add_theme_font_size_override("font_size", 10)
 		_list_box.add_child(c_hdr)
@@ -404,23 +416,30 @@ func _rebuild_list() -> void:
 
 
 func _make_candidate_button(entry: Dictionary, is_major: bool) -> Button:
-	var c: Dictionary = entry.candidate
 	var btn := Button.new()
 	btn.name = "CandidateRow_" + str(entry.index)
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.theme_type_variation = "HUDButton" if is_major else "HUDFlat"
 	btn.add_theme_font_size_override("font_size", 11)
+	btn.pressed.connect(func() -> void: candidate_picked.emit(int(entry.index), btn.get_meta("candidate")))
+	_row_buttons.append(btn)
+	_bind_candidate(btn, entry, is_major)
+	return btn
+
+
+func _bind_candidate(btn: Button, entry: Dictionary, is_major: bool) -> void:
+	var c: Dictionary = entry.candidate
+	btn.set_meta("candidate", c)
 	var badge := signal_badge(c)
-	var earth_yr := float(c.get("cost", {}).get("earth_years", 0.0))
-	var ship_yr := float(c.get("cost", {}).get("ship_years", 0.0))
+	var times := "Review course for travel times"
+	if c.get("cost") is Dictionary and c.cost.has_all(["earth_years", "ship_years"]):
+		times = "E %s yr / S %s yr" % [ReasonCard.short_years(c.cost.earth_years), ReasonCard.short_years(c.cost.ship_years)]
 	var snr := candidate_snr(c)
 	if is_major:
-		btn.text = "%s %s · E %.1f yr / S %.1f yr%s" % [badge, str(c.get("name", c.get("id", "?"))), earth_yr, ship_yr, (" · SNR %.1f" % snr) if snr > 0.0 else ""]
+		btn.text = "%s %s · %s%s" % [badge, str(c.get("name", c.get("id", "?"))), times, (" · SNR %.1f" % snr) if snr > 0.0 else ""]
 	else:
 		var kind_tag := _kind_glyph(str(c.get("kind", "hz")))
-		btn.text = "%s %s  ·  E %.1f yr / S %.1f yr" % [kind_tag, str(c.get("name", c.get("id", "?"))), earth_yr, ship_yr]
-	btn.pressed.connect(func() -> void: candidate_picked.emit(int(entry.index), c))
-	return btn
+		btn.text = "%s %s  ·  %s" % [kind_tag, str(c.get("name", c.get("id", "?"))), times]
 
 
 static func classify_signal(c: Dictionary) -> String:
@@ -430,9 +449,10 @@ static func classify_signal(c: Dictionary) -> String:
 	var channel := str(c.get("channel", "")).to_lower()
 	if kind in ["dormant_bh", "black_hole", "bh"] or signals.has("dormant_bh") or signals.has("dark_mass") or methods.has("astrometry_bh") or channel.contains("dark mass") or channel.contains("dormant bh") or float(c.get("dark_mass_msun", 0.0)) >= 3.0:
 		return "dormant_bh"
-	if kind in ["tech", "techno", "technosignature"] or signals.has("leakage") or signals.has("beacon") or methods.has("radio") or channel.contains("beacon") or channel.contains("carrier") or channel.contains("10 um") or channel.contains("mid-ir"):
+	# A radio observation may be silent. Only a detection establishes a signal.
+	if kind in ["tech", "techno", "technosignature"] or signals.has("leakage") or signals.has("beacon") or channel.contains("beacon") or channel.contains("carrier") or channel.contains("10 um") or channel.contains("mid-ir"):
 		return "techno"
-	if kind in ["bio", "biosignature"] or signals.has("o2") or signals.has("o2_ch4") or signals.has("red_edge") or channel.contains("o2") or channel.contains("ch4") or channel.contains("red edge"):
+	if kind in ["bio", "biosignature"] or signals.has("o2") or signals.has("ch4") or signals.has("o2_ch4") or signals.has("edge") or signals.has("red_edge") or channel.contains("o2") or channel.contains("ch4") or channel.contains("red edge"):
 		return "bio"
 	var spec_lines: Array = c.get("spectrum", {}).get("lines", []) if c.get("spectrum") is Dictionary else []
 	for ln: Variant in spec_lines:
@@ -458,8 +478,8 @@ static func candidate_snr(c: Dictionary) -> float:
 
 static func signal_badge(c: Dictionary) -> String:
 	match classify_signal(c):
-		"bio": return "[★ BIO · LIVING AIR]"
-		"techno": return "[◈ TECH · ARTIFICIAL]"
+		"bio": return "[★ BIO · POSSIBLE]"
+		"techno": return "[◈ TECH · POSSIBLE]"
 		"dormant_bh": return "[◉ DARK MASS · GAIA DR4]"
 		_: return "[◇ CENSUS]"
 
@@ -564,16 +584,16 @@ static func _matches_signal(c: Dictionary, sig_filter: String) -> bool:
 		"bio":
 			return classify_signal(c) == "bio"
 		"o2_edge":
-			if signals.has("o2") or signals.has("o2_ch4") or signals.has("red_edge"):
+			if signals.has("o2") or signals.has("ch4") or signals.has("o2_ch4") or signals.has("edge") or signals.has("red_edge"):
 				return true
 			for ln: Variant in spec_lines:
 				if ln is Dictionary and bool(ln.get("fired", false)) and str(ln.get("id", "")) in ["o2", "ch4", "edge"]:
 					return true
 			return false
 		"leakage":
-			return kind == "tech" or kind == "techno" or signals.has("leakage") or methods.has("radio")
+			return signals.has("leakage") or (kind in ["tech", "techno"] and not c.has("signals"))
 		"transit":
-			return methods.has("transit") or kind == "hz"
+			return signals.has("transit") or methods.has("transit") or (kind == "hz" and not c.has("methods") and not c.has("signals"))
 		"dormant_bh":
 			return classify_signal(c) == "dormant_bh"
 	return true

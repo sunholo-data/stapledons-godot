@@ -377,19 +377,19 @@ func test_movable_windows_and_spire_directive() -> void:
 		and tc.header_panel.position.distance_to(tc_dragged) < 1.0)
 	c.leave()
 
-	# 3. ContactConsole movable & minimizable (hindsight_panel + deck_panel together).
+	# 3. The live survey replaces both legacy strips. Drag the actual visible panel.
 	c.open_strategy_station("contact")
 	await process_frame
 	var cc: ContactConsole = c.contact_console
 	var cc_win: MovableHudWindow = cc.window_ctrl
-	var ch0 := cc.hindsight_panel.position
+	var ch0 := cc.flight.position
 	cc_win.drag_by(Vector2(90.0, 50.0))
-	check("ContactConsole dragging moves panel cleanly", cc.hindsight_panel.position.y > ch0.y + 20.0)
+	check("ContactConsole dragging moves panel cleanly", cc.flight.position.y > ch0.y + 20.0 and cc.flight.visible)
 	cc_win.minimize()
 	check("ContactConsole [–] minimizes both strips into compact pill",
-		cc_win.is_minimized and not cc.hindsight_panel.visible and not cc.deck_panel.visible and cc_win.minimized_pill.visible)
+		cc_win.is_minimized and not cc.flight.visible and not cc.hindsight_panel.visible and not cc.deck_panel.visible and cc_win.minimized_pill.visible)
 	cc_win.restore()
-	check("ContactConsole [□] restores cleanly", not cc_win.is_minimized and cc.hindsight_panel.visible and cc.deck_panel.visible)
+	check("ContactConsole [□] restores the same survey", not cc_win.is_minimized and cc.flight.visible and cc.flight.position.y > ch0.y + 20.0)
 	c.leave()
 
 	# 4. VoyageEventDeck event card movable & minimizable + auto-hiding empty ConsoleDispatchTicker.
@@ -547,13 +547,13 @@ func test_wave10_cross_slice_integration() -> void:
 
 	c.open_strategy_station("contact")
 	await process_frame
+	var beams_before := int(sim.civic.contact.sol_beams_sent)
 	c.contact_console.beam_findings_to_sol()
-	check("Sol transmission reports the link change and arrival year",
-		c.contact_console._last_outcome_summary.contains("+6% Sol Science Link") and
-		c.contact_console._last_outcome_summary.contains("arrives yr"))
+	check("No unearned Sol report from the standby screen",
+		not c.contact_console.flight.beam_button.visible and c.contact_console._last_outcome_summary.is_empty())
 	var civic_contact: Dictionary = sim.world.get("civic", {}).get("contact", {})
-	check("ContactConsole beam_findings_to_sol forwards civic_beam_earth live to Protocol 2.21 SimBridge",
-		int(civic_contact.get("sol_beams_sent", 0)) >= 1)
+	check("The hidden shortcut cannot forward a made-up discovery to Earth",
+		int(civic_contact.get("sol_beams_sent", -1)) == beams_before)
 	c.leave()
 
 	# ResourceTopBar hydrates from live world["civic"] preferentially.

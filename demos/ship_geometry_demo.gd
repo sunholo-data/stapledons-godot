@@ -697,6 +697,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if benchmark.running:return
 	if body_closeup_open() and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
 		close_body_closeup();get_viewport().set_input_as_handled();return
+	if consoles != null and consoles.focused == "contact" and event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_F6 or event.physical_keycode == KEY_F6):
+		consoles._open_contact_inbox()
+		get_viewport().set_input_as_handled()
+		return
 	if consoles != null and consoles.command.visible and consoles.command.key(event):
 		get_viewport().set_input_as_handled();return
 	if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_T or event.keycode == KEY_T) and at_helm_closeup() and (consoles == null or not consoles.strategy_mode):
@@ -1379,6 +1383,7 @@ func _navigation_key(key: int) -> void:
 	if key==KEY_ESCAPE and journey_map.close_observation():return
 	if key==KEY_ESCAPE and journey_map.armed:journey_map.disarm();return
 	if key==KEY_ESCAPE and journey_map.dialog.visible:journey_map.close_commit_dialog();return
+	if key==KEY_ESCAPE and journey_map.reason_card_sheet.visible:journey_map.reason_card_sheet.hide();return
 	if journey_map.mode=="chart":
 		if key in [KEY_M,KEY_ESCAPE]:close_navigation()
 	elif key in [KEY_E,KEY_ESCAPE]:
@@ -1406,6 +1411,7 @@ func _open_observation_host() -> bool:
 	return journey_map != null
 func journey_tick() -> bool:
 	if journey_map==null:return false
+	if journey_sim.contact_order_pending:return true
 	var late_before := journey_sim.late_skips
 	if escape_controller!=null and escape_controller.is_active():
 		var player_committing:bool=journey_map._queue.any(func(q:Dictionary)->bool:return str(q.get("k",""))=="commit")
@@ -1724,6 +1730,10 @@ func _update_hud(delta: float, details: String) -> void:
 	ship_hud.set_prompt(prompt)
 	ship_hud.advance(delta)
 	ship_hud.update(view)
+	var reading_survey := consoles.reading_survey()
+	ship_hud.column.visible = not (reading_survey or body_closeup_open())
+	if reading_survey or body_closeup_open():
+		ship_hud.set_prompt("")
 	consoles.refresh_view(view) # R3-EARTH-LINK EL3: the comms panes from this frame's view
 	var esc_busy := escape_controller != null and escape_controller.is_active()
 	_monitor_refresh_accum += delta
@@ -1789,7 +1799,7 @@ func _update_cards(view: Dictionary) -> void:
 				ship_hud.show_card("notice", "Final approach", 8.0)
 				_notice_text("Final approach to %s" % (solar_tour.leg_name() if solar_tour != null else stop_name()))
 	# Arrival: the M4.3a arrival card; dismissed (Enter, Esc, click) or by the next commit.
-	if state == "arrived" and _hud_state == "committed":
+	if state == "arrived" and _hud_state == "committed" and not consoles.orbital_brief_open():
 		ship_hud.hide_card("arrival")
 		ship_hud.show_card("arrival", "Arrived")
 		var body := ship_hud.card_body("arrival")
@@ -1921,7 +1931,8 @@ func toggle_tour_pause() -> void:
 		escape_controller.toggle_pause()
 	elif journey_map!=null:
 		journey_map.paused=not journey_map.paused
-		note("Time paused [P]. The ship keeps its course; resume to reach the stop before changing destination." if journey_map.paused else "Time resumed [P].")
+		if not consoles.reading_survey():
+			note("Time paused [P]. The ship keeps its course; resume to reach the stop before changing destination." if journey_map.paused else "Time resumed [P].")
 	else:
 		_strategy_paused = not _strategy_paused
 	if consoles != null and consoles.strategy_dock != null: consoles.strategy_dock.refresh()
@@ -2009,7 +2020,7 @@ func _consoles_setup() -> void:
 ## centre (the I card's own pick, read only) with its distance and "I · details".
 func _update_dwell(delta: float) -> void:
 	# Not at Sgr A*: its stars are the Sol sky lensed (design OQ5), so a name and distance mislead.
-	if not dwell_on or black_hole!=null or camera_mode!="player" or star_identification==null or star_identification.held or star_identification.suppressed or sky_only or star_identification.card.visible or (crossing_review!=null and crossing_review.visible):
+	if not dwell_on or black_hole!=null or camera_mode!="player" or star_identification==null or star_identification.held or star_identification.suppressed or sky_only or star_identification.card.visible or (crossing_review!=null and crossing_review.visible) or body_closeup_open() or (consoles!=null and consoles.reading_survey()):
 		_dwell_done=false;ship_hud.set_dwell("",Vector2.ZERO);return
 	var pose:Transform3D=camera.global_transform
 	if not pose.is_equal_approx(_dwell_pose):
@@ -2440,8 +2451,9 @@ func show_arrival_exoplanet(world: Dictionary, target_id := "", target_name := "
 		exoplanet_arrival_view = ExoplanetArrivalView.new()
 		sky.add_child(exoplanet_arrival_view)
 		sky.system_view.set_meta("exoplanet_arrival_view", exoplanet_arrival_view)
-	var spec := ExoplanetArrivalView.derive_arrival_spec(world, target_id, target_name, int(setup_options.get("seed", 424242)))
-	if spec.is_empty() or bool(spec.get("is_sol", false)):
+	var body_id := journey_map.committed_world_id(target_id) if journey_map != null else ""
+	var spec := ExoplanetArrivalView.derive_arrival_spec(world, target_id, target_name, int(setup_options.get("seed", 424242)), body_id)
+	if spec.is_empty() or bool(spec.get("is_sol", false)) or bool(spec.get("unresolved", false)):
 		exoplanet_arrival_view.clear()
 		return false
 	if bool(spec.get("is_black_hole", false)):
@@ -2534,6 +2546,7 @@ func open_body_closeup(spec: Dictionary = {}) -> bool:
 		add_child(_body_closeup_layer)
 		body_closeup_inspector = BodyCloseUpInspector.new()
 		body_closeup_inspector.closed.connect(_sync_pointer)
+		body_closeup_inspector.visibility_changed.connect(_sync_survey_under_inspector)
 		body_closeup_inspector.open_contact_requested.connect(_on_closeup_open_contact)
 		body_closeup_inspector.open_telescope_requested.connect(_on_closeup_open_telescope)
 		_body_closeup_layer.add_child(body_closeup_inspector)
@@ -2542,9 +2555,13 @@ func open_body_closeup(spec: Dictionary = {}) -> bool:
 		_sync_pointer()
 	return ok
 
+func _sync_survey_under_inspector() -> void:
+	if consoles != null and consoles.focused == "contact" and consoles.contact_console != null:
+		consoles.contact_console.visible = not body_closeup_open()
+
 func _on_closeup_open_contact(_spec: Dictionary) -> void:
 	close_body_closeup()
-	if consoles != null:
+	if consoles != null and consoles.focused != "contact":
 		if consoles.strategy_dock != null:
 			consoles.strategy_dock.trigger("contact")
 		else:

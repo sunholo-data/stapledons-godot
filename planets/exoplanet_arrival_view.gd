@@ -9,6 +9,8 @@ extends Node3D
 ## optional orbital rings (intact collector arc, broken remnant ring, or icy giant ring).
 ## All equirectangular textures are generated deterministically in memory (0 external binaries).
 
+const Survey := preload("res://planets/arrival_survey.gd")
+
 const REGIMES := [
 	"biosphere",
 	"eyeball_mdwarf",
@@ -40,6 +42,7 @@ const DEFAULT_TEX_W := 256
 const DEFAULT_TEX_H := 128
 
 var active := false
+var survey: Dictionary = {}
 var planet_id := ""
 var planet_name := ""
 var target_id := ""
@@ -335,12 +338,15 @@ void fragment() {
 	vec3 out_col = globe_col;
 	float out_alpha = globe_alpha;
 	if (has_ring) {
+		// The sky camera is at the origin. The inspector camera orbits
+		// the origin. Use the same camera-relative vector as the globe.
+		vec3 to_planet = inv_view * c_v;
 		vec3 pole_w = normalize(body_basis[2]);
 		float dn = dot(ray_w, pole_w);
 		if (abs(dn) > 1.0e-5) {
-			float ring_dist = dot(centre_w, pole_w) / dn;
+			float ring_dist = dot(to_planet, pole_w) / dn;
 			if (ring_dist > 0.0) {
-				vec3 p_rel = ray_w * ring_dist - centre_w;
+				vec3 p_rel = ray_w * ring_dist - to_planet;
 				vec4 ring_rgba = shade_ring(p_rel, sun_w, ray_w, pole_w, radius);
 				if (inspect_mode == 3 && ring_rgba.a > 0.002) {
 					ring_rgba.rgb = mix(ring_rgba.rgb, vec3(0.45, 0.88, 0.95), 0.35) * 1.35;
@@ -720,7 +726,7 @@ static func bow_offset_sky_direction(heading_gal: PackedFloat64Array, attitude_b
 
 
 ## Derive deterministic arrival visual spec from sim world (`evidence`, `worlds`, `system`, `journey`).
-static func derive_arrival_spec(world: Dictionary, target_id_hint: String = "", target_name_hint: String = "", seed_hint: int = 424242) -> Dictionary:
+static func derive_arrival_spec(world: Dictionary, target_id_hint: String = "", target_name_hint: String = "", seed_hint: int = 424242, body_id: String = "") -> Dictionary:
 	var journey: Dictionary = world.get("journey", {}) if world.get("journey") is Dictionary else {}
 	var plan: Dictionary = journey.get("plan", {}) if journey.get("plan") is Dictionary else {}
 	var target: Dictionary = plan.get("target", {}) if plan.get("target") is Dictionary else {}
@@ -769,97 +775,32 @@ static func derive_arrival_spec(world: Dictionary, target_id_hint: String = "", 
 	var key_id := tid if not tid.is_empty() else ("system_%d" % roundi(dist_from_sol * 100.0))
 	var world_s := stable_seed(key_id, seed_hint)
 
-	# 1. Inspect world.evidence candidates for matching host/star/target biosignature or technosignature.
-	var matched_cand: Dictionary = {}
-	var ev_dict: Variant = world.get("evidence", {})
-	if ev_dict is Dictionary:
-		var cands: Variant = ev_dict.get("candidates", [])
-		if cands is Array:
-			for c: Variant in cands:
-				if not (c is Dictionary):
-					continue
-				var chost := str(c.get("host", c.get("star_id", "")))
-				var cid := str(c.get("id", ""))
-				if (not tid.is_empty() and (chost == tid or cid == tid)) or (not tname.is_empty() and str(c.get("name", "")).to_lower().contains(tname_lower)):
-					matched_cand = c
-					break
-
-	# 2. Inspect protocol 2.17 world.worlds (system / target) for physical planet rows.
-	var matched_planet: Dictionary = {}
-	var worlds_dict: Variant = world.get("worlds", {})
-	if worlds_dict is Dictionary:
-		var p_list: Array = []
-		var sys_list: Variant = worlds_dict.get("system", [])
-		if sys_list is Array and not sys_list.is_empty():
-			p_list = sys_list
-		else:
-			var tgt_list: Variant = worlds_dict.get("target", [])
-			if tgt_list is Array:
-				p_list = tgt_list
-		var best_rank := -1
-		for p_row: Variant in p_list:
-			if not (p_row is Dictionary):
-				continue
-			var hab := str(p_row.get("hab", "not_habitable"))
-			var rank := 3 if hab == "habitable" else (2 if hab == "habitability_debated" else 1)
-			if rank > best_rank:
-				best_rank = rank
-				matched_planet = p_row
-
-	# Determine regime deterministically.
-	var chosen_regime := ""
-	var is_mdwarf := host_teff < 3900.0 or tid_lower.contains("trappist") or tname_lower.contains("trappist") or tid_lower.contains("proxima") or tname_lower.contains("proxima") or str(matched_cand.get("host_class", "")).to_lower().contains("m-dwarf")
-
-	if not matched_cand.is_empty():
-		var ckind := str(matched_cand.get("kind", "")).to_lower()
-		var cchan := str(matched_cand.get("channel", "")).to_lower()
-		var cstate := str(matched_cand.get("state", matched_cand.get("regime", ""))).to_lower()
-		var ctags := str(matched_cand.get("tags", "")).to_lower()
-		var blob := "%s %s %s %s" % [ckind, cchan, cstate, ctags]
-		if blob.contains("techno") or blob.contains("narrowband") or blob.contains("beacon") or blob.contains("mir_excess") or blob.contains("10 um") or blob.contains("collector"):
-			chosen_regime = "technosignature"
-		elif blob.contains("remnant") or blob.contains("ruin") or blob.contains("ecocide"):
-			chosen_regime = "remnant"
-		elif blob.contains("bio") or blob.contains("o2") or blob.contains("ch4") or blob.contains("red_edge") or blob.contains("living"):
-			chosen_regime = "eyeball_mdwarf" if is_mdwarf else "biosphere"
-
-	var rad_earth := float(matched_planet.get("radius_earth", 1.15)) if not matched_planet.is_empty() and matched_planet.get("radius_earth") != null else 1.15
-	if chosen_regime.is_empty() and not matched_planet.is_empty():
-		var hab := str(matched_planet.get("hab", "not_habitable"))
-		if rad_earth >= 3.5:
-			chosen_regime = "gas_giant"
-		elif hab == "habitable" or hab == "habitability_debated":
-			chosen_regime = "eyeball_mdwarf" if is_mdwarf else "biosphere"
-		else:
-			chosen_regime = "rocky_barren" if (world_s % 3) != 0 else "remnant"
-
-	if chosen_regime.is_empty():
-		if is_mdwarf:
-			chosen_regime = "eyeball_mdwarf"
-		else:
-			var fallback_pool := ["biosphere", "gas_giant", "rocky_barren", "remnant", "technosignature"]
-			chosen_regime = fallback_pool[world_s % fallback_pool.size()]
-
-	var p_id := str(matched_planet.get("id", "")) if not matched_planet.is_empty() else ""
-	if p_id.is_empty():
-		p_id = str(matched_cand.get("id", "")) if not matched_cand.is_empty() else ("exo:" + key_id)
-	var p_name := str(matched_planet.get("name", "")) if not matched_planet.is_empty() else ""
-	if p_name.is_empty():
-		p_name = str(matched_cand.get("name", "")) if not matched_cand.is_empty() else ((tname if not tname.is_empty() else key_id) + " b")
-
-	return {
-		"is_sol": false,
-		"is_black_hole": false,
-		"target_id": key_id,
+	var summary := Survey.describe(world, key_id, body_id)
+	var planet: Dictionary = summary.planet
+	var radius := float(planet.radius_earth) if planet.get("radius_earth") != null else 0.0
+	# Physical appearance and observations have separate meanings. A favourable
+	# orbit says nothing about life, and a radio signal cannot create city lights.
+	var model := "rocky_barren"
+	if radius >= 3.5:
+		model = "gas_giant"
+	elif host_teff < 3900.0 and str(planet.get("hab", "")) in ["habitable", "habitability_debated"]:
+		model = "eyeball_mdwarf"
+	elif summary.has("preview"):
+		model = summary.preview
+	var p_id := str(summary.planet_id)
+	var label := str(summary.planet_name)
+	if not tname.is_empty() and label.to_lower().begins_with(tname.to_lower()+" "):
+		label = tname + label.substr(tname.length())
+	if label.is_empty():
+		label = tname if not tname.is_empty() else key_id
+	summary.merge({
+		"is_sol": false, "is_black_hole": false, "target_id": key_id,
 		"target_name": tname if not tname.is_empty() else key_id,
-		"planet_id": p_id,
-		"planet_name": p_name,
-		"regime": chosen_regime,
-		"seed": world_s,
-		"host_teff_k": host_teff,
-		"radius_earth": rad_earth,
-	}
-
+		"planet_id": p_id if not p_id.is_empty() else "exo:" + key_id,
+		"planet_name": label, "regime": model, "seed": world_s,
+		"host_teff_k": host_teff, "radius_earth": radius,
+	}, true)
+	return summary
 
 func configure_regime(regime_name: String, seed_val: int, p_name: String = "", p_id: String = "",
 		dir_world: Vector3 = Vector3(-0.5, 0.11, -0.858).normalized(),
@@ -867,6 +808,8 @@ func configure_regime(regime_name: String, seed_val: int, p_name: String = "", p
 		up_world: Vector3 = Vector3.UP,
 		teff_k: float = 5772.0,
 		t_id: String = "") -> Dictionary:
+	survey = {}
+	rotation_angle = 0.0
 	regime = regime_name if regime_name in REGIMES else "rocky_barren"
 	world_seed = maxi(absi(seed_val), 1)
 	planet_name = p_name if not p_name.is_empty() else String(REGIME_LABELS.get(regime, "Exoplanet"))
@@ -907,8 +850,8 @@ func configure_regime(regime_name: String, seed_val: int, p_name: String = "", p
 
 func configure_from_spec(spec: Dictionary, dir_world: Vector3, star_dir_world: Vector3, up_world: Vector3 = Vector3.UP) -> Dictionary:
 	radius_earth = float(spec.get("radius_earth", 1.15))
-	return configure_regime(
-		str(spec.get("regime", "biosphere")),
+	configure_regime(
+		str(spec.get("regime", "rocky_barren")),
 		int(spec.get("seed", 424242)),
 		str(spec.get("planet_name", "Exoplanet")),
 		str(spec.get("planet_id", "")),
@@ -918,6 +861,8 @@ func configure_from_spec(spec: Dictionary, dir_world: Vector3, star_dir_world: V
 		float(spec.get("host_teff_k", 5772.0)),
 		str(spec.get("target_id", ""))
 	)
+	survey = spec.duplicate(true)
+	return target_descriptor()
 
 
 func _configure_regime_optics() -> void:
@@ -1209,4 +1154,5 @@ func target_descriptor() -> Dictionary:
 		"ring_metallic": ring_metallic,
 		"direction_world": direction_world,
 		"sun_dir_world": sun_dir_world,
+		"survey": survey,
 	}

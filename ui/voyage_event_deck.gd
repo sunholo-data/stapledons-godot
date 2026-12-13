@@ -84,6 +84,7 @@ var _rng_step: int = 0
 var _pause_claimed: bool = false
 var _portrait_cache: Dictionary = {}
 var _pending_alert_event: Dictionary = {}
+var _contact_receipts := {}
 var _spectacle_suppressed: bool = false
 var _pulse_t: float = 0.0
 var _stream_segments: Array[Dictionary] = []
@@ -139,6 +140,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if not is_card_open():
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		dismiss_card()
+		get_viewport().set_input_as_handled()
 		return
 	if not str(_active_event.get("resolved_choice_id", "")).is_empty():
 		return
@@ -1048,6 +1053,56 @@ func announce_orbital_arrival(star_id: String, star_name: String, summary_kind :
 
 
 ## Accepts either sim/voyage_events.ail JSON or GDScript event dictionaries and logs/opens them.
+func reset_contact_log() -> void:
+	_contact_receipts.clear()
+	for item in _event_log.duplicate():
+		if item.get("template_id") in ["first_contact_reply","contact_follow_up"]:
+			_event_log.erase(item)
+			_read_ids.erase(item.id)
+
+
+func has_contact_reply(receipt: Dictionary) -> bool:
+	return _contact_receipts.has(str(receipt.get("tx_id","")))
+
+
+## Enrich the matching order with the star name, clocks and local receiver report.
+func describe_orbital_arrival(place: Dictionary, finding: String) -> String:
+	for item in _event_log:
+		if item.get("template_id") != "disc_orbital_arrival" or item.get("star_id") != place.star_id or not item.has("order_id") or not event_needs_decision(item):
+			continue
+		item.title = "Arrived at %s" % place.name
+		item.orbital_brief = true
+		item.eyebrow = "BRAKING COMPLETE"
+		item.summary = "%.3f years aboard  ·  %.3f years on Earth\n%s" % [place.ship_years, place.earth_years, finding]
+		item.ticker_line = item.title
+		for reaction in item.get("reactions",[]):
+			reaction.line = str(reaction.line).replace(str(place.star_id),str(place.name))
+		for action in item.get("choices",[]):
+			if action.get("id") == "begin_orbital_survey":
+				action.label = "Open orbital survey"
+				action.stakes_tag = "Put the science teams on watch."
+			elif action.get("id") == "rest_and_harvest_first":
+				action.label = "Let the crew rest"
+				action.stakes_tag = "Visit the Commons. Survey later with X."
+		_refresh_ticker()
+		return str(item.id)
+	return ""
+
+
+func accept_contact_reply(receipt: Dictionary) -> bool:
+	var tx := str(receipt.get("tx_id",""))
+	var event := str(receipt.get("event_json",""))
+	if tx.is_empty() or _contact_receipts.has(tx) or event.is_empty() or receipt.get("status") not in ["received","silence"]:
+		return false
+	_contact_receipts[tx] = true
+	if push_event_json(event).is_empty():
+		_contact_receipts.erase(tx)
+		return false
+	if receipt.get("first_contact",false):
+		complete_stream()
+	return true
+
+
 func push_event_json(raw_json: String) -> Dictionary:
 	var parsed: Variant = JSON.parse_string(raw_json)
 	if not (parsed is Dictionary):
@@ -1743,6 +1798,10 @@ func _center_card_if_unmoved() -> void:
 		if vr.x > 0.0 and vr.y > 0.0:
 			vp_size = vr
 	var w := maxf(CARD_WIDTH, _card_panel.size.x)
+	if _orbital_brief():
+		var spare := vp_size.y-_card_panel.size.y
+		_card_panel.position = Vector2(maxf(8, vp_size.x-w-24),maxf(8,minf(spare - 8,maxf(74,spare*0.5))))
+		return
 	_card_panel.position = Vector2(maxf(12.0, (vp_size.x - w) * 0.5), 76.0)
 
 
@@ -1818,7 +1877,7 @@ func _refresh_ticker() -> void:
 		return
 
 	if _ticker_panel != null and (ticker_window == null or not ticker_window.is_minimized):
-		_ticker_panel.visible = true
+		_ticker_panel.visible = not (is_card_open() and _orbital_brief())
 
 	var ordered := _ordered_dispatches()
 	var pages := ceili(float(ordered.size()) / MAX_TICKER_ROWS)
@@ -1944,6 +2003,10 @@ func _eyebrow_variation_for(badge_kind: String) -> String:
 			return "HUDCaption"
 
 
+func _orbital_brief() -> bool:
+	return _active_event.get("orbital_brief",false) or _active_event.get("template_id") in ["first_contact_reply","contact_follow_up"]
+
+
 func _rebuild_event_card() -> void:
 	if _card_body == null:
 		return
@@ -1961,6 +2024,7 @@ func _rebuild_event_card() -> void:
 	var badge_kind := str(_active_event.get("badge_kind", "society"))
 	var resolved_id := str(_active_event.get("resolved_choice_id", ""))
 	var is_modal := bool(_active_event.get("is_modal", false))
+	var brief := _orbital_brief()
 
 	# Top eyebrow + prominence badge + provenance + optional close button
 	var top_row := HBoxContainer.new()
@@ -2016,7 +2080,7 @@ func _rebuild_event_card() -> void:
 	title_l.theme_type_variation = "HUDTitle"
 	title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_l.custom_minimum_size = Vector2(CARD_WIDTH - 28.0, 0.0)
-	title_l.add_theme_font_size_override("font_size", 16)
+	title_l.add_theme_font_size_override("font_size", 21 if brief else 16)
 	_card_body.add_child(title_l)
 
 	# Concise 2-sentence situation narrative (streams live via visible_characters)
@@ -2027,7 +2091,7 @@ func _rebuild_event_card() -> void:
 	summary_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	summary_l.custom_minimum_size = Vector2(CARD_WIDTH - 28.0, 0.0)
 	summary_l.mouse_filter = Control.MOUSE_FILTER_PASS
-	summary_l.add_theme_font_size_override("font_size", 12)
+	summary_l.add_theme_font_size_override("font_size", 15 if brief else 12)
 	summary_l.gui_input.connect(_on_stream_click_input)
 	_card_body.add_child(summary_l)
 	if summary_l.text.length() > 0:
@@ -2047,11 +2111,23 @@ func _rebuild_event_card() -> void:
 		r_head.theme_type_variation = "HUDCaption"
 		r_head.add_theme_font_size_override("font_size", 11)
 		_card_body.add_child(r_head)
+		r_head.visible = not brief
 
 		var r_box := VBoxContainer.new()
 		r_box.name = "CrewReactionsList"
 		r_box.add_theme_constant_override("separation", 4)
-		_card_body.add_child(r_box)
+		if brief:
+			# Only the crew quotes scroll. The report, both orders and their
+			# forecast stay on-screen together in a 960 × 540 game viewport.
+			var scroll := ScrollContainer.new()
+			scroll.name = "CrewQuotes"
+			scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			scroll.custom_minimum_size.y = 90
+			_card_body.add_child(scroll)
+			r_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			scroll.add_child(r_box)
+		else:
+			_card_body.add_child(r_box)
 
 		for i in reactions.size():
 			var r_var: Variant = reactions[i]
@@ -2088,7 +2164,9 @@ func _rebuild_event_card() -> void:
 			c_head.text = "Order recorded · Ship year %.2f · %s" % [receipt.year, _effect_text(receipt)]
 		footer_box.add_child(c_head)
 
-		var c_box := VBoxContainer.new()
+		if brief and resolved_id.is_empty():
+			c_head.text = "Your orders"
+		var c_box: BoxContainer = HBoxContainer.new() if brief else VBoxContainer.new()
 		c_box.name = "EventChoicesList"
 		c_box.add_theme_constant_override("separation", 4)
 		footer_box.add_child(c_box)
@@ -2101,7 +2179,7 @@ func _rebuild_event_card() -> void:
 			c_box.add_child(_build_choice_button(ch, i, resolved_id))
 
 	# Start live typewriter streaming from character 0 on fresh dispatches; resolved logs appear instantly
-	if resolved_id.is_empty() and _stream_total_chars > 0:
+	if not brief and resolved_id.is_empty() and _stream_total_chars > 0:
 		_streaming_active = true
 		_stream_chars_revealed = 0.0
 	else:
@@ -2225,6 +2303,11 @@ func _build_choice_button(ch: Dictionary, idx: int, resolved_id: String) -> Butt
 	else:
 		btn.text = "%s%s\n%s" % ["✓ " if is_picked else "", label, stakes]
 	btn.add_theme_font_size_override("font_size", 11)
+	if _orbital_brief():
+		btn.custom_minimum_size = Vector2(188,58)
+		btn.add_theme_font_size_override("font_size", 13)
+		if resolved_id.is_empty() and idx == 0:
+			btn.theme_type_variation = "HUDSelected"
 	btn.set_meta("choice_id", cid)
 	btn.set_meta("stakes_tag", stakes)
 	btn.pressed.connect(func() -> void: select_choice(cid))

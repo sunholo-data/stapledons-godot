@@ -69,6 +69,8 @@ include mk/reach.mk
 include mk/reach-cells.mk
 include mk/ship-finish.mk
 include mk/kerr-exoplanet-arrival.mk
+include mk/arrival-course.mk
+include mk/arrival-contact.mk
 include mk/playable-voyage.mk
 include mk/inner-outer-ui.mk
 include mk/content.mk

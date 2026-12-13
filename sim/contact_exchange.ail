@@ -1,0 +1,232 @@
+module stapledons/sim/contact_exchange
+
+-- 2.23. Only a local instrument record opens the contact channel. Keep the
+-- immutable send receipt separate from what the receiver has heard.
+import ./data/detect (shipSuite)
+import ./data/presets (presetOf)
+import ./worlds_catalogue (rowOf)
+import ./worlds_model (systemFrom)
+import ./worlds_registry (CatalogueRow)
+import ./tools/exoplanets (Planet as ObservedPlanet)
+import ./evidence (targetOf, observeInOrbit, quantityName, QLeakage)
+import ./town_governance (TownState, FeaturedVoice, VoiceAlive, townCapabilities)
+import ./blueprints (blueprintById)
+import ./contact_network (
+ GalacticNetwork, PayloadKind, PayBlueprint, PayStarMap, PayPhilosophy, PayEarthDoomWarning, PayAskEarthRelayFavour,
+ ContactReply, OutcomeTrustAlliance, OutcomeMeasuredExchange, OutcomeSuspiciousSilence, OutcomeInducedEcocide,
+ seedAlienValueProfile, appraiseAndReply, contactOutcomeName, registerTechContact, seedStarMapIntroduction)
+import ./voyage_events (VoyageEvent, CrewReaction, StreamDiscovery, EvCatDiscovery, encodeEventJson, guildDisplayName, portraitRoleForVoice)
+import pkg/sunholo/celestial/kepler (Vec3)
+import pkg/sunholo/observe/lightcone (seenAt)
+import pkg/sunholo/relativity/medium (julianYearS)
+import std/json (Json, getArray, asString, getString, getBool, has, jo, kv, js, jb, jnum, ja)
+import std/list (map, filter, any, flatMap, foldl)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (concat, trim)
+
+export type Reading = {
+ hostId:string, hostPos:Vec3, bodyId:string, bodyName:string, signals:[string], lastLightYear:float, radioSnr:float
+}
+export type Survey = {hostId:string, readings:[Reading], carrier:Reading}
+
+export pure func quietSurvey(hostId:string) -> Survey = {
+ hostId:hostId, readings:[], carrier:{hostId:"",hostPos:{x:0.0,y:0.0,z:0.0},bodyId:"",bodyName:"",signals:[],lastLightYear:0.0,radioSnr:0.0}
+}
+
+-- Only the observation subsystem accesses the model. The session keeps
+-- successful measurements, never a planet's state or a preset.
+export pure func surveyAt(seed:int,preset:string,row:CatalogueRow,ps:[ObservedPlanet],obs:Vec3,t:float) -> Survey {
+ let host=rowOf(row.id,row.pos,row.v,row.teff,row.flags,ps);
+ let system=systemFrom(seed,(presetOf(preset)).dial,host,ps);
+ let suite=shipSuite();
+ let readings=flatMap(\p. {
+  let records=observeInOrbit(suite,targetOf(seed,host,p),obs,t);
+  match records {
+   [] => [],
+   first::_ => [{
+    hostId:row.id, hostPos:row.pos, bodyId:p.id, bodyName:p.name, signals:map(\o. quantityName(o.quantity),records),
+    lastLightYear:first.lastLightYear,
+    radioSnr:foldl(\snr o. if o.quantity==QLeakage then o.snr else snr,0.0,records)
+   }]
+  }
+ },system.planets);
+ let carrier=foldl(\best r. if r.radioSnr>best.radioSnr then r else best,(quietSurvey(row.id)).carrier,readings);
+ {hostId:row.id, readings:readings, carrier:carrier}
+}
+
+export pure func readingJson(r:Reading) -> Json = jo([
+ kv("host_id",js(r.hostId)), kv("body_id",js(r.bodyId)), kv("body_name",js(r.bodyName)),
+ kv("signals",ja(map(js,r.signals))), kv("last_light_year",jnum(r.lastLightYear)), kv("carrier_snr",jnum(r.radioSnr))
+])
+
+export type Composition = {
+ hostId:string, bodyId:Option[string], txId:string, payloadId:string, speakerId:Option[string], hedged:Option[bool]
+} deriving (Eq)
+
+pure func text(j:Json,name:string) -> string =
+ match getString(j,name) {Some(s)=>s,None=>""}
+
+-- One appraisal takes one payload. Refuse an unsupported combination intact,
+-- without silently discarding part of the order or substituting a map.
+export pure func composition(j:Json,hostId:string) -> Composition = {
+ hostId:hostId, bodyId:if has(j,"body_id") then Some(text(j,"body_id")) else None, txId:text(j,"tx_id"),
+ payloadId:match getArray(j,"payload_ids") {
+   Some([only])=>match asString(only) {Some(id)=>id,None=>""},
+   _=>""
+ },
+ speakerId:if has(j,"speaker_id") then Some(text(j,"speaker_id")) else None,
+ hedged:if has(j,"hedged") then getBool(j,"hedged") else Some(false)
+}
+
+export type ExchangeRecord = {
+ txId:string, hostId:string, hostPos:Vec3, bodyId:string, bodyName:string, sentGalaxyYr:float, sentFrom:Vec3,
+ payloadId:string, payload:PayloadKind, speaker:FeaturedVoice, hedged:bool, harmony:float,
+ reply:ContactReply, trustDelta:float, firstContact:bool, eventJson:string
+}
+
+-- A map can introduce previously contacted systems. An unvisited star does not
+-- acquire a listening civilisation just because its coordinates were sent.
+pure func payloadFor(id:string,net:GalacticNetwork,host:string,pos:Vec3) -> Option[PayloadKind] =
+ if id=="efficiency_blueprint" then Some(PayBlueprint)
+ else if id=="star_map" then match filter(\n. n.worldId!=host && n.preTechAction==None,net.nodes) {
+  n::_=>Some(PayStarMap(n.worldId,n.pos)), []=>Some(PayStarMap("",pos))
+ }
+ else if id=="town_philosophy" then Some(PayPhilosophy("consensus_ethic"))
+ else if id=="earth_threat_warning" then Some(PayEarthDoomWarning)
+ else if id=="relay_sol_aid" then Some(PayAskEarthRelayFavour)
+ else None
+
+export pure func pending(xs:[ExchangeRecord]) -> bool =
+ match xs {r::_=>r.eventJson=="",[]=>false}
+
+export pure func channelRefusal(host:string,carrier:Reading) -> string =
+ if carrier.hostId=="" then "civic:no_active_carrier"
+ else if carrier.hostId!=host then "civic:wrong_contact_host"
+ else ""
+
+-- The monotonic sequence closes the replay window even after an old receipt
+-- ages out of the eight shown. One pending request at a time means an
+-- unreceived reply cannot be evicted by button repeats.
+export pure func compose(
+ req:Composition,seq:int,history:[ExchangeRecord],carrier:Reading,
+ town:TownState,net:GalacticNetwork,confidence:float,harmony:float,pos:Vec3,now:float
+) -> Result[ExchangeRecord,string] {
+ let payload=payloadFor(req.payloadId,net,req.hostId,pos);
+ let reason=channelRefusal(req.hostId,carrier);
+ if trim(req.txId)=="" then Err("civic:transmission_missing_tx_id")
+ else if any(\x. x.txId==req.txId,history) then Err("civic:transmission_already_resolved")
+ else if req.txId!=concat(["tx",show(seq)]) then Err("civic:transmission_stale_tx_id")
+ else if payload==None then Err("civic:transmission_missing_payload")
+ else if pending(history) then Err("civic:transmission_pending")
+ else if reason!="" then Err(reason)
+ else if req.bodyId!=None && req.bodyId!=Some(carrier.bodyId) then Err("civic:wrong_contact_body")
+ else if confidence<65.0 then Err("civic:transmission_primer_required")
+ else {
+  let voices=filter(\v. v.status==VoiceAlive && (req.speakerId==None || req.speakerId==Some(v.id)),town.voices);
+  match (voices,req.hedged,payload) {
+   (speaker::_,Some(requested),Some(block))=>{
+    let hedged=requested || town.mutinyDeposed || (townCapabilities(town)).dominantOutboundTone=="hedged_factional";
+    let voice={speakerTone:speaker.tone,isHedged:hedged,isUnauthorizedRogue:town.mutinyDeposed};
+    let profile=seedAlienValueProfile(net.seed,req.hostId);
+    let response=appraiseAndReply(net.seed,req.hostId,carrier.hostPos,pos,now,profile,confidence,block,voice,harmony);
+    Ok({
+     txId:req.txId,hostId:carrier.hostId,hostPos:carrier.hostPos,bodyId:carrier.bodyId,bodyName:carrier.bodyName,sentGalaxyYr:now,sentFrom:pos,
+     payloadId:req.payloadId,payload:block,speaker:speaker,hedged:hedged,harmony:harmony,reply:response,
+     trustDelta:0.0,firstContact:false,eventJson:""
+    })
+   },
+   ([],_,_)=>Err("civic:transmission_invalid_speaker"),
+   _=>Err("civic:transmission_invalid_hedge")
+  }
+ }
+}
+
+-- At anchor the arrival year is the one from appraiseAndReply. If the
+-- captain departs immediately, the reply must also catch the moving ship.
+export pure func canReceive(r:ExchangeRecord,pos:Vec3,now:float) -> bool =
+ r.eventJson=="" && seenAt(now,pos,r.hostPos)>=seenAt(r.reply.replyArriveGalaxyYr,r.sentFrom,r.hostPos)
+
+export pure func publicOutcome(reply:ContactReply) -> string =
+ if reply.outcome==OutcomeInducedEcocide then "biosphere_collapse" else contactOutcomeName(reply.outcome)
+
+export pure func answered(reply:ContactReply) -> bool =
+ reply.outcome==OutcomeTrustAlliance || reply.outcome==OutcomeMeasuredExchange
+
+pure func trustAt(net:GalacticNetwork,host:string) -> float =
+ match filter(\n. n.worldId==host,net.nodes) {n::_=>n.trust,[]=>0.5}
+
+pure func subject(block:PayloadKind) -> string =
+ match block {
+  PayStarMap(_,_)=>"a star map", PayBlueprint=>"an efficiency blueprint",
+  PayPhilosophy(_)=>"a statement from the Commons", PayEarthDoomWarning=>"a warning about Earth",
+  PayAskEarthRelayFavour=>"a request for help relaying word to Earth"
+ }
+
+pure func responseLine(r:ExchangeRecord) -> string {
+ let reward=match blueprintById(r.reply.unlockedBlueprintId) {
+  Some(bp)=>concat([" The packet contains plans for ",bp.name,"."]), None=>""
+ };
+ if r.reply.outcome==OutcomeSuspiciousSilence then "The expected return window has closed. No answer has reached us."
+ else if not answered(r.reply) then "Our watch reports a disturbance. No intelligible answer has reached us."
+ else concat([if r.reply.outcome==OutcomeTrustAlliance then "They answered and offered to work with us." else "A reply came back through the same channel.",reward])
+}
+
+pure func crewLine(r:ExchangeRecord,v:FeaturedVoice) -> CrewReaction = {
+ voiceId:v.id,speakerName:v.name,guildLabel:guildDisplayName(v.guild),portraitRole:portraitRoleForVoice(v),
+ emotion:if answered(r.reply) then "happy" else "cautious",
+ line:if r.firstContact then "For the first time since we left Earth, someone out there has answered us."
+ else if answered(r.reply) then "I have put their answer beside our original message in the Archive."
+ else "We should leave the receiver open. Silence tells us very little."
+}
+
+pure func dispatch(r:ExchangeRecord,voices:[FeaturedVoice],shipYear:float) -> string {
+ let alive=filter(\v. v.status==VoiceAlive,voices);
+ let reactions=match filter(\v. v.id==r.speaker.id,alive) {
+  v::_=>[crewLine(r,v)], []=>match alive {v::_=>[crewLine(r,v)],[]=>[]}
+ };
+ let title=concat([if r.firstContact then "First contact at " else if answered(r.reply) then "Reply from " else "Listening at ",r.bodyName]);
+ let ev:VoyageEvent={
+  id:concat(["contact_",r.txId]),templateId:if r.firstContact then "first_contact_reply" else "contact_follow_up",
+  stream:StreamDiscovery,category:EvCatDiscovery,eyebrow:if r.firstContact then "FIRST CONTACT" else "SIGNAL LOG",
+  title:title,summary:concat([r.speaker.name," sent ",subject(r.payload),". ",responseLine(r)]),
+  tickerLine:title,badgeKind:"milestone",isModal:r.firstContact,shipYear:shipYear,starId:r.hostId,reactions:reactions,
+  choices:[
+   {id:"read_exchange",label:"Review exchange",stakesTag:"Inspect the sent packet and the listening log",moodDelta:0,trustDelta:0,resourceNote:"",followUpAction:"open_contact"},
+   {id:"archive_exchange",label:"Return to the bridge",stakesTag:"Keep this entry in the Archive",moodDelta:0,trustDelta:0,resourceNote:"",followUpAction:""}
+  ],
+  resolvedChoiceId:"",origin:"authored",model:"authored-canon",promptVersion:"",contentSha256:""
+ };
+ encodeEventJson(ev)
+}
+
+export pure func deliver(r:ExchangeRecord,net:GalacticNetwork,town:TownState,shipYear:float,first:bool) -> (ExchangeRecord,GalacticNetwork) {
+ -- A timeout can be logged. It cannot identify a listening civilisation,
+ -- disclose its opinion of us or introduce it to a third party.
+ if r.reply.outcome==OutcomeSuspiciousSilence then ({r | eventJson:dispatch(r,town.voices,shipYear)},net)
+ else {
+  let profile=seedAlienValueProfile(net.seed,r.hostId);
+  let recorded=registerTechContact(net,r.hostId,r.hostPos,r.reply.replyArriveGalaxyYr,profile,r.reply,r.harmony);
+  let updated=match r.payload {
+   PayStarMap(other,pos)=>if other!="" then seedStarMapIntroduction(recorded,r.hostId,r.hostPos,other,pos,r.sentGalaxyYr,false,false) else recorded,
+   _=>recorded
+  };
+  let result={r | firstContact:first && answered(r.reply),trustDelta:trustAt(updated,r.hostId)-trustAt(net,r.hostId)};
+  ({result | eventJson:dispatch(result,town.voices,shipYear)},updated)
+ }
+}
+
+export pure func exchangeJson(r:ExchangeRecord) -> Json {
+ let due=r.reply.replyArriveGalaxyYr;
+ let waiting=r.eventJson=="";
+ jo([
+  kv("tx_id",js(r.txId)),kv("host_id",js(r.hostId)),kv("body_id",js(r.bodyId)),kv("body_name",js(r.bodyName)),
+  kv("speaker_id",js(r.speaker.id)),kv("speaker_name",js(r.speaker.name)),kv("payload_ids",ja([js(r.payloadId)])),
+  kv("hedged",jb(r.hedged)),kv("sent_galaxy_yr",jnum(r.sentGalaxyYr)),kv("reply_arrive_galaxy_yr",jnum(due)),
+  kv("reply_delay_seconds",jnum((due-r.sentGalaxyYr)*julianYearS())),
+  kv("status",js(if waiting then "pending" else if answered(r.reply) then "received" else "silence")),
+  kv("outcome",js(if waiting then "" else publicOutcome(r.reply))),
+  kv("blueprint_id",js(if waiting then "" else r.reply.unlockedBlueprintId)),
+  kv("trust_delta",jnum(r.trustDelta)),kv("first_contact",jb(r.firstContact)),kv("event_json",js(r.eventJson))
+ ])
+}

@@ -85,11 +85,14 @@ const REACH_MINOR := 20
 ## town governance, blueprint fabrication, two-way Earth R&D beam, galactic contact network, and
 ## beat-coupled voyage events) plus additive `civic_*` intents, delta-memoized.
 const CIVIC_MINOR := 21
+## 2.22 is reserved. The 2.23 live receiver and transmission receipts use
+## the Wave 16 civic protocol. Older replays keep their negotiated behaviour.
+const CHARTER_MINOR := 23
 ## 7al: the protocol minor the game's three sessions ask: the map (main.gd _run_map), the ship
 ## (demos/ship_geometry_demo.gd _create_navigation) and the loading jump's prefetch (ui/loading_jump.gd _work_sim).
 ## A bump the game adopts moves this line; the session-minor guard and the four test comparisons follow it.
 ## Keep it equal to a protocol minor above (the guard checks this).
-const SESSION_MINOR := 21
+const SESSION_MINOR := 23
 const WORK_STATES := ["held", "stand_down_asked", "relief_asked", "concern", "declined", "deferred", "asked", "agreed", "offered", "resting", "working", "done", "stopped", "free"]
 const STOP_KINDS := ["braking", "check_in", "chunk"]
 const CREW_INTENTS := ["crew_offer", "crew_ask", "crew_start", "crew_relief", "crew_cancel", "crew_reply", "crew_policy", "crew_orders", "crew_resume", "crew_stand_down"]
@@ -388,6 +391,11 @@ var pipelined := false
 var _inflight := -1
 var _inflight_at := 0
 var _inflight_progress_at := -1
+## A full linguist shift advances sixty days of crew activity. Keep its one
+## transaction on the wire and poll while rendering. Ordinary ticks and
+## timeouts keep their existing budgets. Queued work belongs to the next tick.
+const CONTACT_ORDER_TIMEOUT_MS := 30000
+var contact_order_pending := false
 
 ## O3 (row 7av, D-172 C): bounded reply work at the existing tick boundaries.
 const DRAIN_OK := 1
@@ -414,6 +422,8 @@ func in_flight() -> bool:
 ## Take the in-flight tick's reply, waiting for it if the sim has not finished. True when nothing
 ## is in flight or the reply was applied.
 func drain() -> bool:
+	if contact_order_pending:
+		return false
 	if _inflight < 0:
 		return true
 	var now := Time.get_ticks_msec()
@@ -432,6 +442,8 @@ func drain() -> bool:
 
 
 func drain_tick() -> int:
+	if contact_order_pending:
+		return DRAIN_LATE
 	if _inflight < 0:
 		return DRAIN_OK
 	if blocking_control:
@@ -439,9 +451,29 @@ func drain_tick() -> int:
 	return _poll_inflight()
 
 
-func _poll_inflight() -> int:
+func begin_contact_order(order: Dictionary, dtau: float) -> bool:
+	if order.get("k") != "civic_contact_action" or contact_order_pending or not drain():
+		return false
+	contact_order_pending = true
+	if not _send([order],dtau,true):
+		contact_order_pending = false
+		return false
+	send_count += 1
+	return true
+
+
+func poll_contact_order() -> int:
+	if not contact_order_pending or _inflight < 0:
+		return DRAIN_FAIL
+	var result := _poll_inflight(CONTACT_ORDER_TIMEOUT_MS)
+	if result != DRAIN_LATE:
+		contact_order_pending = false
+	return result
+
+
+func _poll_inflight(budget_ms := STEP_LATE_AFTER_MS) -> int:
 	var t0 := Time.get_ticks_usec()
-	var deadline_us := (_inflight_at + STEP_LATE_AFTER_MS) * 1000
+	var deadline_us := (_inflight_at + budget_ms) * 1000
 	var expired := t0 >= deadline_us
 	var poll_until := t0 + POLL_RETRY_US
 	if not expired:
@@ -451,8 +483,9 @@ func _poll_inflight() -> int:
 		var can_skip := not expired
 		if can_skip:
 			send_ms_total += (Time.get_ticks_usec() - t0) / 1000.0
-			late_skips += 1
-			late_ms_total += TICK_BOUNDARY_MS
+			if not contact_order_pending:
+				late_skips += 1
+				late_ms_total += TICK_BOUNDARY_MS
 			return DRAIN_LATE
 		if r.new_bytes > 0:
 			r = complete_reply(POLL_PASS_BYTES, t0 + REPLY_COMPLETION_US)
@@ -473,12 +506,12 @@ func _send(intents: Array, dtau: float, pipelined_ok: bool) -> bool:
 	var tick := int(world["tick"]) + 1
 	relay_intents = []
 	queued_from = intents.size()
-	last_queued = queued
-	if not queued.is_empty():
+	last_queued = [] if contact_order_pending else queued
+	if not contact_order_pending and not queued.is_empty():
 		intents = intents + queued
 		queued = []
 	relay_from = intents.size()
-	if ai_relay != null:
+	if ai_relay != null and not contact_order_pending:
 		relay_intents = ai_relay.take_intents()
 		intents = intents + relay_intents
 	var source := intent_source if not intent_source.is_empty() else ("tick" if intents.is_empty() else "player")
@@ -491,7 +524,7 @@ func _send(intents: Array, dtau: float, pipelined_ok: bool) -> bool:
 		_trace_sent = Time.get_ticks_usec()
 		_trace_queue_us = _trace_sent - _trace_queued_at if _trace_queued_at >= 0 and not last_queued.is_empty() else -1
 		_trace_queued_at = -1
-	if pipelined and pipelined_ok and intents.is_empty():
+	if contact_order_pending or (pipelined and pipelined_ok and intents.is_empty()):
 		_inflight = tick
 		_inflight_progress_at = -1
 		_inflight_at = Time.get_ticks_msec()
@@ -533,6 +566,8 @@ func _finish(tick: int) -> bool:
 		_trace_sent = -1
 	if ai_relay != null:
 		ai_relay.on_events(last_events)
+		if ai_relay.has_method("on_refused") and not last_refused.is_empty():
+			ai_relay.call("on_refused", last_refused, relay_intents, relay_from)
 	stepped.emit(last_events)
 	return true
 
@@ -985,6 +1020,13 @@ static func civic_fabricate_intent(blueprint_id: String) -> Dictionary:
 static func civic_beam_earth_intent(payload_id: String) -> Dictionary:
 	return {"k": "civic_beam_earth", "payload_id": payload_id}
 
+static func compose_contact_intent(host_id: String, body_id: String, tx_id: String, payload_id: String, speaker_id: String, hedged: bool) -> Dictionary:
+	return {
+		"k":"civic_contact_action", "action":"compose_send", "host_id":host_id, "body_id":body_id,
+		"tx_id":tx_id, "payload_ids":[payload_id], "speaker_id":speaker_id, "hedged":hedged,
+	}
+
+
 static func civic_contact_action_intent(host_id: String, action: String, arg: String = "") -> Dictionary:
 	return {"k": "civic_contact_action", "host_id": host_id, "action": action, "arg": arg}
 
@@ -1113,6 +1155,7 @@ func _cleanup() -> void:
 		OS.kill(_pid)
 	_pid = -1
 	_game = false
+	contact_order_pending = false
 	_inflight = -1
 	_inflight_progress_at = -1
 	_line_bytes.clear()

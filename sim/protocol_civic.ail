@@ -23,6 +23,11 @@ import ./core (
   position, earthOf
 )
 import ./archive_health (memoryHealthOf)
+import ./crew (daysPerYear)
+import ./contact_exchange (
+  Composition, ExchangeRecord, Survey, quietSurvey, readingJson, composition,
+  channelRefusal, compose, canReceive, deliver, pending, answered, publicOutcome, exchangeJson
+)
 import ./blueprints (
   BlueprintRegistry, emptyBlueprintRegistry, blueprintById,
   discoverBlueprint, discoverMany, startFabrication, advanceFabrication, screenUnlocksOf
@@ -45,7 +50,7 @@ import ./contact_network (
   AlienValueProfile, DecodingState, ObservedAlienValues, ValueBound,
   PreTechAction, WitnessQuietly, RevealSkyPrimer, RogueManifestoLeak,
   PayloadKind, PayBlueprint, PayStarMap, PayPhilosophy, PayEarthDoomWarning, PayAskEarthRelayFavour,
-  SpeakerVoice, ContactOutcomeKind,
+  SpeakerVoice,
   OutcomeTrustAlliance, OutcomeMeasuredExchange, OutcomeSuspiciousSilence,
   OutcomeHostileExpansion, OutcomeInterstellarConflict, OutcomeInducedEcocide,
   NetworkNode, InterCivLink,
@@ -54,7 +59,7 @@ import ./contact_network (
   studyBiosphere, resolvePreTechVisit, initialDecoding, advanceDecoding,
   observeAlienValues, appraiseAndReply, excavateRemnant,
   registerPreTechEncounter, registerTechContact, seedStarMapIntroduction,
-  advanceGalacticNetwork, contactOutcomeName, contactViewCleanD68
+  advanceGalacticNetwork, contactViewCleanD68
 )
 import ./voyage_events (
   VoyageEvent, VoyageEventState, PacingContext, DiscoveryKind,
@@ -83,6 +88,7 @@ export type CivicIntent =
   | ICivicFabricate({ blueprintId: string })
   | ICivicBeamEarth({ payloadId: string })
   | ICivicContactAction({ hostId: string, action: string, arg: string })
+  | ICivicCompose(Composition)
   | ICivicEventChoice({ eventId: string, choiceId: string })
   deriving (Eq)
 
@@ -104,6 +110,12 @@ export type CivicSession = {
   contactSuppressed: bool,
   alienPhilosophyShock: float,
   lastArrivedStarId: string,
+  -- 2.23. A zero sequence keeps the older wire and intent semantics intact.
+  survey: Survey,
+  transmissionSeq: int,
+  exchanges: [ExchangeRecord],
+  reports: [{blueprint:string, arrives:float}],
+  heardFirstReply: bool,
   lastOrder: Option[OrderReceipt],
   heardLinks: [InterCivLink],
   lastCivicJson: string
@@ -251,6 +263,9 @@ export pure func isCivicIntentJson(j: Json) -> bool =
   }
 
 export pure func decodeCivicIntent(j: Json) -> Result[CivicIntent, string] =
+  decodeCivicIntentFor(j, false)
+
+export pure func decodeCivicIntentFor(j: Json, exchangeEnabled: bool) -> Result[CivicIntent, string] =
   match getString(j, "k") {
     None => Err("bad_intent"),
     Some(k) =>
@@ -298,7 +313,8 @@ export pure func decodeCivicIntent(j: Json) -> Result[CivicIntent, string] =
       else if k == "civic_contact_action" then
         match (getString(j, "host_id"), getString(j, "action")) {
           (Some(hid), Some(act)) =>
-            if hid == "" || act == "" then Err("bad_intent")
+            if exchangeEnabled && act == "compose_send" then Ok(ICivicCompose(composition(j, hid)))
+            else if hid == "" || act == "" then Err("bad_intent")
             else if !has(j, "arg") then Ok(ICivicContactAction({ hostId: hid, action: act, arg: "" }))
             else match getString(j, "arg") {
               Some(a) => Ok(ICivicContactAction({ hostId: hid, action: act, arg: a })),
@@ -316,31 +332,33 @@ export pure func decodeCivicIntent(j: Json) -> Result[CivicIntent, string] =
       else Err("bad_intent")
   }
 
-pure func extractCivicLoop(xs: [Json], idx: int, acc: [(int, CivicIntent)]) -> [(int, CivicIntent)] =
+pure func extractCivicLoop(xs: [Json], idx: int, acc: [(int, CivicIntent)], current: bool) -> [(int, CivicIntent)] =
   match xs {
     [] => acc,
     x :: rest =>
       if isCivicIntentJson(x) then
-        match decodeCivicIntent(x) {
-          Ok(ci) => extractCivicLoop(rest, idx + 1, acc ++ [(idx, ci)]),
-          Err(_) => extractCivicLoop(rest, idx + 1, acc)
+        match decodeCivicIntentFor(x, current) {
+          Ok(ci) => extractCivicLoop(rest, idx + 1, acc ++ [(idx, ci)], current),
+          Err(_) => extractCivicLoop(rest, idx + 1, acc, current)
         }
-      else extractCivicLoop(rest, idx + 1, acc)
+      else extractCivicLoop(rest, idx + 1, acc, current)
   }
 
-pure func extractCivicIntentsFromLine(rawInputLine: string) -> [(int, CivicIntent)] =
+pure func extractCivicIntentsFromLine(rawInputLine: string, current: bool) -> [(int, CivicIntent)] =
   if rawInputLine == "" then []
   else match decode(rawInputLine) {
     Err(_) => [],
     Ok(j) => match getArray(j, "intents") {
       None => [],
-      Some(xs) => extractCivicLoop(xs, 0, [])
+      Some(xs) => extractCivicLoop(xs, 0, [], current)
     }
   }
 
 -- --------------------------------------------------------------------------- Initialization
 
-export pure func initialCivicSession(w: World) -> CivicSession {
+export pure func initialCivicSession(w: World) -> CivicSession = initialCivicSessionFor(w, false)
+
+export pure func initialCivicSessionFor(w: World, exchangeEnabled: bool) -> CivicSession {
   let baseTown = initialTownState();
   let starterReg = discoverMany(emptyBlueprintRegistry(), starterBlueprints());
   let town0 = setBlueprintRegistry(starterReg, baseTown);
@@ -364,6 +382,11 @@ export pure func initialCivicSession(w: World) -> CivicSession {
     contactSuppressed: false,
     alienPhilosophyShock: 0.0,
     lastArrivedStarId: "",
+    survey: quietSurvey(""),
+    transmissionSeq: if exchangeEnabled then 1 else 0,
+    exchanges: [],
+    reports: [],
+    heardFirstReply: false,
     lastOrder: None,
     heardLinks: [],
     lastCivicJson: ""
@@ -410,13 +433,6 @@ pure func solKindWireName(k: SolFindingKind) -> string =
     SolRogueDespairLeak => "rogue_despair_leak"
   }
 
--- Strict D-68 safe outcome name (avoids raw truth tokens like `ecocide`).
-pure func safeOutcomeName(o: ContactOutcomeKind) -> string =
-  match o {
-    OutcomeInducedEcocide => "biosphere_collapse",
-    _ => contactOutcomeName(o)
-  }
-
 pure func speakerToneFromCaps(dominantTone: string) -> string =
   if dominantTone == "earth_legitimate" then "diplomat"
   else if dominantTone == "ecological_steward" then "steward"
@@ -436,6 +452,52 @@ pure func decodeDaysForArg(arg: string) -> float {
   else if low == "deep" then 60.0
   else 25.0
 }
+
+-- A signed decoding shift and a wait advance the same clock as the rest of
+-- the ship. Validate first, so an unavailable order cannot spend crew days.
+-- Recheck the wait at input time rather than resending the full civic state
+-- whenever a fraction of a second passes on the bridge.
+export type CivicClock = {elapsed:float,intents:[(int,CivicIntent)],refused:[Refusal]}
+
+pure func rejectClock(xs:[(int,CivicIntent)],why:string) -> CivicClock = {
+  elapsed:0.0, intents:[], refused:map(\p. match p {(i,_)=>{i:i,reason:why}},xs)
+}
+
+pure func timedOrder(it:CivicIntent) -> bool =
+  match it {
+    ICivicContactAction(a)=>toLower(trim(a.action))=="decode" || a.action=="wait_for_reply",
+    _=>false
+  }
+
+export pure func civicClock(cs:CivicSession,w:World,dtau:float,xs:[(int,CivicIntent)],stationary:bool) -> CivicClock =
+  if cs.transmissionSeq==0 || not any(\p. match p {(_,it)=>timedOrder(it)},xs)
+  then {elapsed:dtau,intents:xs,refused:[]}
+  else match xs {
+    [(_,ICivicContactAction(a))]=>{
+      let veto=channelRefusal(a.hostId,cs.survey.carrier);
+      let held=cs.town.confrontationHoldPending || match w.crew {Some(c)=>listLen(c.holds)>0, None=>false};
+      if veto!="" then rejectClock(xs,veto)
+      else if not stationary || w.ship.phase!=AtRest then rejectClock(xs,"civic:contact_requires_orbit")
+      else if held then rejectClock(xs,"civic:contact_crew_hold")
+      else if a.action=="wait_for_reply" then match cs.exchanges {
+        r::_=>if r.hostId!=a.hostId || r.txId!=a.arg || r.eventJson!="" || dtau!=0.0
+          then rejectClock(xs,"civic:transmission_not_pending")
+          else {
+            let remaining=r.reply.replyArriveGalaxyYr-w.ship.motion.t;
+            if remaining<=0.0 || remaining>1.0 then rejectClock(xs,"civic:transmission_not_pending")
+            else {elapsed:remaining,intents:[],refused:[]}
+          },
+        []=>rejectClock(xs,"civic:transmission_not_pending")
+      }
+      else {
+        let duration=decodeDaysForArg(a.arg)/daysPerYear();
+        if pending(cs.exchanges) then rejectClock(xs,"civic:transmission_pending")
+        else if dtau<duration-1.0e-12 || dtau>duration+1.0e-12 then rejectClock(xs,"civic:decode_time_required")
+        else {elapsed:duration,intents:xs,refused:[]}
+      }
+    },
+    _=>rejectClock(xs,"civic:contact_requires_separate_turn")
+  }
 
 pure func neighborHostIdFor(hostId: string) -> string =
   concat(["relay_neighbor:", hostId])
@@ -520,6 +582,38 @@ pure func findEventInList(xs: [VoyageEvent], eventId: string) -> Option[VoyageEv
 
 -- --------------------------------------------------------------------------- Applying Civic Intents
 
+pure func sendToEarth(cs:CivicSession,kind:SolFindingKind,pos:Vec3,now:float) -> CivicSession {
+  let caps = townCapabilities(cs.town);
+  let legit =
+    if cs.town.mutinyDeposed then caps.earthAdoptionBonus * 0.25
+    else if !caps.signalDiscipline || caps.dominantOutboundTone == "hedged_factional" then caps.earthAdoptionBonus * 0.65
+    else caps.earthAdoptionBonus;
+  let net = queueSolBeamInNetwork(cs.network, kind, pos, now, legit, kind == SolRogueDespairLeak);
+  { cs | network:net, solBeamsSent:cs.solBeamsSent + 1 }
+}
+
+-- A report can only forward research the crew actually received. A repeat
+-- visit or a second message can return the same plans, so key by blueprint.
+pure func sendResearch(cs:CivicSession,id:string,pos:Vec3,now:float,idx:int) -> (CivicSession,Option[Refusal]) {
+  let matches = filter(\r. r.txId==id && r.hostId==cs.survey.carrier.hostId &&
+    r.bodyId==cs.survey.carrier.bodyId && r.eventJson!="" && answered(r.reply) &&
+    r.reply.unlockedBlueprintId!="",cs.exchanges);
+  match matches {
+    [] => (cs,Some({i:idx,reason:"civic:research_unavailable"})),
+    r::_ => {
+      let bp = r.reply.unlockedBlueprintId;
+      if any(\report. report.blueprint==bp,cs.reports) then (cs,Some({i:idx,reason:"civic:research_already_sent"}))
+      else {
+        let next = sendToEarth(cs,SolAlienGrScience,pos,now);
+        match filter(\t. t.txId==cs.network.nextTxId,next.network.solQueue) {
+          [t] => ({next | reports:{blueprint:bp, arrives:t.tArriveSol}::cs.reports},None),
+          _ => (cs,Some({i:idx,reason:"civic:research_unavailable"}))
+        }
+      }
+    }
+  }
+}
+
 pure func applyOneCivicIntent(
   cs: CivicSession,
   afterWorld: World,
@@ -586,24 +680,31 @@ pure func applyOneCivicIntent(
     ICivicBeamEarth(req) =>
       match parseSolPayload(req.payloadId) {
         None => (cs, Some({ i: idx, reason: "civic:unknown_payload" })),
-        Some(kind) => {
-          let caps = townCapabilities(cs.town);
-          let baseLegit = caps.earthAdoptionBonus;
-          let legit =
-            if cs.town.mutinyDeposed then baseLegit * 0.25
-            else if !caps.signalDiscipline || caps.dominantOutboundTone == "hedged_factional" then baseLegit * 0.65
-            else baseLegit;
-          let nextNet = queueSolBeamInNetwork(cs.network, kind, shipPos, tGalaxy, legit, kind == SolRogueDespairLeak);
-          ({ cs | network: nextNet, solBeamsSent: cs.solBeamsSent + 1 }, None)
-        }
+        Some(kind) => (sendToEarth(cs,kind,shipPos,tGalaxy),None)
       },
 
+    ICivicCompose(req) => {
+      let confidence = match cs.decoding {
+        Some(d) => if d.worldId == req.hostId then d.translationConfidence else 0.0,
+        None => 0.0
+      };
+      if cs.transmissionSeq == 0 then (cs, Some({ i: idx, reason: "civic:unknown_contact_action" }))
+      else match compose(req, cs.transmissionSeq, cs.exchanges, cs.survey.carrier,
+                         cs.town, cs.network, confidence, townHarmony(cs.town), shipPos, tGalaxy) {
+        Err(why) => (cs, Some({i:idx, reason:why})),
+        Ok(record) => ({ cs | exchanges: record :: takeN(cs.exchanges,7),
+                              transmissionSeq: cs.transmissionSeq+1, contactSuppressed:false }, None)
+      }
+    },
     ICivicContactAction(req) => {
       let act = toLower(trim(req.action));
       let argLow = toLower(trim(req.arg));
       let caps = townCapabilities(cs.town);
       let harmony = townHarmony(cs.town);
-      if act == "decode" then {
+      let refusal = if cs.transmissionSeq == 0 then "" else channelRefusal(req.hostId, cs.survey.carrier);
+      if refusal != "" then (cs, Some({ i: idx, reason: refusal }))
+      else if act == "beam_exchange" && cs.transmissionSeq > 0 then sendResearch(cs,req.arg,shipPos,tGalaxy,idx)
+      else if act == "decode" then {
         let intact = linguistVoiceAlive(cs.town.voices);
         let baseDec = match cs.decoding {
           Some(d) => if d.worldId == req.hostId then { d | linguistIntact: intact } else initialDecoding(req.hostId, intact),
@@ -614,6 +715,9 @@ pure func applyOneCivicIntent(
       } else if act == "stance" then {
         if argLow == "silent" || argLow == "suppress" then
           ({ cs | activeHostId: req.hostId, contactSuppressed: true, lastContactOutcome: "radio_silence" }, None)
+        -- Historical stances inferred a population from the order itself.
+        -- At 2.23 sending requires a receipt and a real carrier.
+        else if cs.transmissionSeq > 0 then (cs, Some({i:idx, reason:"civic:transmission_missing_tx_id"}))
         else if argLow == "witness" then {
           let res = resolvePreTechVisit(req.hostId, WitnessQuietly);
           let nextNet = registerPreTechEncounter(cs.network, req.hostId, shipPos, tGalaxy, WitnessQuietly, harmony);
@@ -675,7 +779,7 @@ pure func applyOneCivicIntent(
           let nextTown = setBlueprintRegistry(nextReg, cs.town);
           ({ cs | town: nextTown, network: net2, activeHostId: req.hostId, contactSuppressed: false,
                   alienPhilosophyShock: clamp01(cs.alienPhilosophyShock + shockAdd),
-                  lastContactOutcome: safeOutcomeName(reply.outcome) }, None)
+                  lastContactOutcome: publicOutcome(reply) }, None)
         }
       } else (cs, Some({ i: idx, reason: "civic:unknown_contact_action" }))
     },
@@ -774,19 +878,59 @@ pure func applyUnauthorizedLeaksToNetwork(
 
 -- --------------------------------------------------------------------------- Pure Deterministic Tick Step
 
+pure func useSurvey(cs:CivicSession,change:Option[Survey]) -> CivicSession =
+  match change {
+    None=>cs,
+    Some(survey)=>{
+      let host=survey.carrier.hostId;
+      let state=if host=="" then None else Some(initialDecoding(host,linguistVoiceAlive(cs.town.voices)));
+      {cs | survey:survey, activeHostId:host, decoding:state, contactSuppressed:false, lastContactOutcome:""}
+    }
+  }
+
+-- Only the newest exchange may be outstanding. All effects of the
+-- response enter the public state together, on the receiver's clock.
+pure func receiveReply(cs:CivicSession,w:World) -> CivicSession =
+  match cs.exchanges {
+    []=>cs,
+    r::rest=>if not canReceive(r,position(w.ship),w.ship.motion.t) then cs else {
+      let (record,network)=deliver(r,cs.network,cs.town,w.ship.motion.tau,not cs.heardFirstReply);
+      let bp=r.reply.unlockedBlueprintId;
+      let town=if bp=="" then cs.town else match discoverBlueprint(cs.town.blueprints,bp) {
+        Ok(reg)=>setBlueprintRegistry(reg,cs.town), Err(_)=>cs.town
+      };
+      let kind=r.reply.outcome;
+      let shock=if kind==OutcomeSuspiciousSilence then 0.0
+        else if kind==OutcomeHostileExpansion || kind==OutcomeInterstellarConflict || kind==OutcomeInducedEcocide then 0.12 else 0.03;
+      {cs | town:town, network:network, exchanges:record::rest,
+            heardFirstReply:cs.heardFirstReply || record.firstContact,
+            alienPhilosophyShock:clamp01(cs.alienPhilosophyShock+shock),
+            lastContactOutcome:if cs.activeHostId==r.hostId then publicOutcome(r.reply) else cs.lastContactOutcome}
+    }
+  }
+
 export pure func stepCivicWithIntents(
   cs: CivicSession,
   beforeWorld: World,
   afterWorld: World,
   dtauYr: float,
   intents: [(int, CivicIntent)]
+) -> CivicStepOutcome = stepCivicWithSurvey(cs,beforeWorld,afterWorld,dtauYr,intents,None)
+
+export pure func stepCivicWithSurvey(
+  cs: CivicSession,
+  beforeWorld: World,
+  afterWorld: World,
+  dtauYr: float,
+  intents: [(int, CivicIntent)],
+  surveyChange: Option[Survey]
 ) -> CivicStepOutcome {
   -- 0.0 ms fast path: zero proper time elapsed and zero civic intents!
-  if dtauYr <= 0.0 && listLen(intents) == 0 then
+  if dtauYr <= 0.0 && listLen(intents) == 0 && (match surveyChange {None=>true,Some(_)=>false}) then
     { session: cs, refused: [], changedJson: None }
   else {
     -- 1. Apply any additive 2.21 civic intents first so policies take effect on this tick.
-    let (csAfterIntents, refused) = applyCivicIntentsLoop(cs, afterWorld, intents, []);
+    let (csAfterIntents, refused) = applyCivicIntentsLoop(useSurvey(cs,surveyChange), afterWorld, intents, []);
 
     let shipPos = position(afterWorld.ship);
     let tGalaxy = afterWorld.ship.motion.t;
@@ -858,7 +1002,7 @@ export pure func stepCivicWithIntents(
     let heard = filter(\lk. lk.resolved && (lk.arriveGalaxyYr + distVec(lk.toPos, shipPos)) <= tGalaxy, netAfterAdv.links);
 
     -- 7. Discovery & Beat-Coupled Voyage Events (only when time advances).
-    let csPreEv: CivicSession = {
+    let csBeforeReply: CivicSession = {
       csAfterIntents |
       town: townAfterEarth,
       network: netAfterAdv,
@@ -872,6 +1016,7 @@ export pure func stepCivicWithIntents(
       alienPhilosophyShock: nextShock,
       heardLinks: heard
     };
+    let csPreEv = receiveReply(csBeforeReply,afterWorld);
     let pCtx = pacingContextFor(csPreEv, afterWorld, inBeam);
 
     -- 7a. Blueprint completed discovery event
@@ -921,7 +1066,7 @@ export pure func stepCivicSession(
   dtauYr: float,
   rawInputLine: string
 ) -> CivicStepOutcome {
-  let intents = extractCivicIntentsFromLine(rawInputLine);
+  let intents = extractCivicIntentsFromLine(rawInputLine,cs.transmissionSeq > 0);
   stepCivicWithIntents(cs, beforeWorld, afterWorld, dtauYr, intents)
 }
 
@@ -982,6 +1127,20 @@ export pure func encodeCivicContactJson(cs: CivicSession) -> Json {
       else jo([kv("status", js("no_active_carrier"))]),
     None => jo([kv("status", js("no_active_carrier"))])
   };
+  let survey = cs.survey;
+  let extra = if cs.transmissionSeq == 0 then [] else [
+    kv("survey_host_id", js(survey.hostId)),
+    kv("orbital_survey", ja(map(readingJson,survey.readings))),
+    kv("carrier_host_id", js(survey.carrier.hostId)),
+    kv("carrier_body_id", js(survey.carrier.bodyId)),
+    kv("carrier_snr", jnum(survey.carrier.radioSnr)),
+    kv("decode_days", jnum(decodeDaysForArg("deep"))),
+    kv("decode_dtau", jnum(decodeDaysForArg("deep")/daysPerYear())),
+    kv("transmission_seq", jint(cs.transmissionSeq)),
+    kv("exchanges", ja(map(exchangeJson,cs.exchanges)))
+  ] ++ (if listLen(cs.reports)==0 then [] else [
+    kv("research_reports",ja(map(\r. jo([kv("blueprint_id",js(r.blueprint)),kv("arrive_sol_yr",jnum(r.arrives))]),cs.reports)))
+  ]);
   jo([
     kv("earth_in_beam", jb(cs.inEarthBeam)),
     kv("earth_packets_received", jint(cs.earthPacketsReceived)),
@@ -1015,7 +1174,7 @@ export pure func encodeCivicContactJson(cs: CivicSession) -> Json {
     ])),
     kv("heard_inter_civ_links", ja(map(heardLinkJson, cs.heardLinks))),
     kv("external_mass_transferred_kg", jnum(0.0))
-  ])
+  ] ++ extra)
 }
 
 -- Counts of citizens crossing into/out of the top bucket, after cohort clamps.

@@ -35,7 +35,11 @@ class SnapshotBridge extends SimBridge:
 		if states.size() < 2:
 			return false
 		hello_reply = states[0]
-		return hello_reply.get("type") == "hello" and hello_reply.proto.major == 2 and hello_reply.proto.minor == SimBridge.SESSION_MINOR
+		var proto: Dictionary = hello_reply.get("proto",{})
+		if hello_reply.get("type") != "hello" or proto.get("major") != 2 or (proto.get("minor") != SimBridge.CIVIC_MINOR and proto.get("minor") != SimBridge.SESSION_MINOR):
+			return false
+		want_minor = int(proto.minor)
+		return true
 
 	func new_game(seed: int, scenario: String = "sol", _diag: bool = false, _params: Dictionary = {}, _ai_core: String = "", _crew_captaincy: String = "") -> bool:
 		if seed != expected_seed or scenario != "free_nav" or hello_reply.is_empty():

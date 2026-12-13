@@ -19,6 +19,10 @@ signal transmission_sent(entry: Dictionary)
 signal blueprint_discovered(bp: Dictionary)
 signal sky_survey_requested
 signal star_chart_requested
+signal inbox_requested
+
+const FlightContact := preload("res://ui/flight_contact.gd")
+var flight: FlightContact
 
 const PANES := [
 	{"id": "listen", "label": "Listen"},
@@ -925,7 +929,52 @@ func _build_worlds_pane(parent: Control) -> void:
 	e_box.add_child(earth_salvation_label)
 
 
+## Keep standalone demonstration panels out of the game. A live console is
+## always rebuilt from the simulation, including when there is no carrier.
+func present_flight(orb: Dictionary, state: Dictionary, people: Array) -> void:
+	if flight == null:
+		flight = FlightContact.new()
+		add_child(flight)
+		flight.request.connect(func(act: Dictionary): contact_action.emit(act))
+		flight.inspect.connect(open_body_closeup)
+		flight.closed.connect(close_panel)
+		flight.chart.connect(func(): star_chart_requested.emit())
+		flight.telescope.connect(func(): sky_survey_requested.emit())
+		flight.inbox.connect(func(): inbox_requested.emit())
+		if window_ctrl != null:
+			window_ctrl.sync_host_closed()
+		window_ctrl = flight.window_ctrl
+		hindsight_panel.hide()
+		deck_panel.hide()
+		alien_axes.clear()
+		cohort_consent.clear()
+		hindsight.clear()
+		carriers.clear()
+		picked_payloads.clear()
+	target_star_id = str(orb.get("star_id",""))
+	target_name = str(orb.get("name",""))
+	target_distance_ly = float(orb.get("distance_ly",0.0))
+	has_active_alien_target = not target_star_id.is_empty() and state.get("carrier_host_id") == target_star_id and state.get("survey_host_id") == target_star_id
+	translation_confidence = float(state.get("active_target_decoding",{}).get("translation_confidence",0)) if has_active_alien_target else 0.0
+	orbital_regime = "radio" if has_active_alien_target else str(orb.get("evidence_kind","none"))
+	known_worlds = state.get("known_hosts",[])
+	exchange_log = state.get("exchanges",[])
+	voices = people
+	flight.present(orb,state,people,PAYLOAD_BLOCKS)
+
+
+func flight_failed(reason: String) -> void:
+	if flight != null:
+		flight.refusal(reason)
+
+
 func open_panel(pane := "") -> void:
+	if flight != null:
+		window_ctrl.sync_host_closed()
+		visible = true
+		flight.show()
+		flight._layout()
+		return
 	if window_ctrl != null:
 		window_ctrl.sync_host_closed()
 	hindsight_panel.visible = true
@@ -1026,6 +1075,8 @@ func _refresh_outcome_card() -> void:
 
 
 func set_orbital_target(target: Dictionary) -> void:
+	if flight != null:
+		return
 	var prev_id := target_star_id
 	var prev_name := target_name
 	var prev_regime := orbital_regime
@@ -1092,6 +1143,8 @@ func select_pane(pane_id: String) -> bool:
 func unlock_blueprint(bp_id: String) -> void:
 	if bp_id == "bp_lincos_correlator":
 		correlator_unlocked = true
+		if flight != null:
+			return # only the crew simulation can apply the change in decode speed
 		_refresh_decode()
 		_refresh_guided()
 
@@ -1109,6 +1162,18 @@ func apply_town_state_json(payload: Variant) -> void:
 
 
 func sync_voices(new_voices: Array) -> void:
+	if flight != null:
+		# A town roster can withdraw a voice immediately. It cannot grant an
+		# extra speaker that isn't in the last acknowledged crew frame.
+		var unavailable := {}
+		for person: Dictionary in new_voices:
+			if person.get("status","alive") != "alive" or not person.get("alive",true):
+				unavailable[person.id] = true
+		if not unavailable.is_empty():
+			voices = voices.filter(func(v):return not unavailable.has(v.id))
+			flight._update_options(voices)
+			flight._render()
+		return
 	voices = []
 	for raw_v in new_voices:
 		if raw_v is Dictionary:
@@ -1160,6 +1225,8 @@ func set_payload_enabled(payload_id: String, on: bool) -> void:
 
 
 func assign_linguist_decode() -> void:
+	if flight != null:
+		return
 	linguist_shifts_assigned += 1
 	var step := 12.0 * (1.40 if correlator_unlocked else 1.0)
 	translation_confidence = clampf(translation_confidence + step, 0.0, 100.0)
@@ -1180,6 +1247,8 @@ func assign_linguist_decode() -> void:
 
 
 func run_biosphere_spectroscopy() -> void:
+	if flight != null:
+		return
 	var bp := {
 		"id": "bp_extremophile_membranes",
 		"name": "Extremophile Brine Membranes",
@@ -1206,6 +1275,8 @@ func run_biosphere_spectroscopy() -> void:
 
 
 func execute_pretech_action(mode: String) -> void:
+	if flight != null:
+		return
 	if mode == "witness":
 		decode_status_label.text = "PreTech world witnessed silently: Commons purpose steadied with zero cultural disruption."
 		decode_status_label.theme_type_variation = "HUDOk"
@@ -1235,6 +1306,8 @@ func execute_pretech_action(mode: String) -> void:
 
 
 func send_composed_transmission() -> bool:
+	if flight != null:
+		return false
 	if active_speaker_id.is_empty() or not _is_voice_alive(active_speaker_id):
 		compose_status_label.text = "No living featured speaker available to voice this transmission."
 		compose_status_label.theme_type_variation = "HUDWarn"
@@ -1288,6 +1361,10 @@ func send_composed_transmission() -> bool:
 
 
 func beam_findings_to_sol() -> Dictionary:
+	if flight != null:
+		if flight.beam_button.is_visible_in_tree() and not flight.beam_button.disabled:
+			flight.beam_button.pressed.emit()
+		return {}
 	var arrival_yr := galaxy_year + target_distance_ly
 	var entry := {
 		"kind": "sent",
@@ -1450,6 +1527,8 @@ func _refresh_meters() -> void:
 
 
 func _refresh_all() -> void:
+	if flight != null:
+		return
 	var in_beam := bool(earth_beam_status.get("in_beam", true))
 	var earth_full := str(earth_beam_status.get("rd_packet_note", "Sol Laser Link: Active (real-time at 1 AU) · Receiving human R&D"))
 	if not in_beam:

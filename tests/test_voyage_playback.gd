@@ -27,6 +27,12 @@ func _initialize() -> void:
 		worlds.append(Compare.world_digest(sim))
 		check(not sim.send([], 0.) and sim.world.tick == 1, "no synthetic tick after end")
 	check(worlds[0] == worlds[1], "raw and decoded applications agree")
+	for minor in [22,23]:
+		var revised := tape.duplicate()
+		revised[0] = revised[0].replace('"minor":21','"minor":%d' % minor)
+		var stamp := ref.merged({"initial":Compare.digest(revised.slice(0,2))},true)
+		var player := Playback.SnapshotBridge.new()
+		check(player.read_snapshots(revised,stamp,false) and player.start() == (minor == 23),"accept 2.23 and keep 2.22 reserved")
 	var trial := Playback.SnapshotBridge.new()
 	check(not trial.read_snapshots(prefix, ref, true), "reject truncated source")
 	tape[2] = tape[2].replace("25", "26")

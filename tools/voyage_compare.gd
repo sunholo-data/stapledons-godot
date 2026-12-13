@@ -82,10 +82,10 @@ class ReplayBridge extends SimBridge:
 			arrival_count += 1
 		return true
 
-static func original_lines() -> PackedStringArray:
+static func original_lines(minor := SimBridge.SESSION_MINOR) -> PackedStringArray:
 	var lines := FileAccess.get_file_as_string(TAPE).split("\n", false)
 	if lines.size() == N + 3:
-		lines[0] = lines[0].replace('"minor":15', '"minor":%d' % SimBridge.SESSION_MINOR)
+		lines[0] = lines[0].replace('"minor":15', '"minor":%d' % minor)
 	return lines
 
 static func read_tape() -> Array[Dictionary]:
