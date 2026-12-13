@@ -1,23 +1,26 @@
 # Mission dashboard — Stapledon
-Updated 2026-12-09, iteration 157. **Main's nightly on `789603dd` went red on 11 targets, 5 of them new. The loop fixed the two that broke in the AILANG rc.5 migration (`hello-pin`, `ai-adapter`) in PR #531, judge Sonnet 88 PASS. It filed the other three new ones, which sit in your files or need a publish.** The fix also stops `make publish-dev`'s strict export check from failing on the old relativity 0.12.0 cache witness.
+Updated 2026-12-13, iteration 171. **W16-2 is built end to end on draft PR #544. Its last piece is M3: on the Studio, `make pull-playtest-log` fetches the newest F9 snapshot from the private dev bucket into `.godot/tmp/playtest-latest`, but only after the repo's secret guard has checked every byte, the screenshot included.** A bundle with a key value in it, a bad pointer, a missing tool, a host with no key values to check against, or a hung gcloud is refused, and the previous copy stays exactly as it was. Both playtest suites now run in `make test`, not in `ci-fast`.
 
 Your calls, first:
-- **D-183**: sunholo/audio 0.6.0 no longer type-checks on rc.5, so `sound-synth-check` is red (row 7bq). The fix, audio 0.6.2, is already merged in ailang-packages but was never published. A: the loop publishes it and pins `tools/audio`. Default B: your R2-SOUND session does it.
-- **D-184**: two attended changes broke nightly tests. Since #528, M no longer opens the chart in `ship-console-test` (row 7br): was that intended? Since Wave-4, the commit dialog's reason card is used after it is freed (row 7bs). Recommendation C: the loop fixes 7bs only. Default B: your sessions fix both.
-- **D-180** (re-opened in iteration 156): confirm A in one line if it is your ruling. Nothing waits on it.
-- **D-181** (finder numerals, row 7bn) and **D-182** (helm commit with the 100 pc registry, row 7bo): unchanged. On 7bo, the nightly actually read `comms-station` 42/0, `slice-a` 17/0 and `ui` 205/0, so its predicted red did not show (one night's log).
+- **Nothing new.** Whether your gcloud login can write `playtest-logs/` shows up on your first F9 in the W16-5 build; the toast will say. Nobody has run a real pull yet; the first one is yours or the W16-5 controller's.
+- **`data/ai/routing.json`** (from W16-1 M2) has one `plate` entry outside the Wave-16 file grant, still flagged for your veto.
+- **PRs #543 and #544** (drafts): reviewed together on the combined `--dev` build at W16-5; no separate install.
+- **PR #532**: one dev-build look covers Stay a while, the work readouts, GR heat and the port correction.
+- **D-187, D-186, D-185, D-183, D-184, D-181, D-182, D-180**: unchanged.
+- **Host:** the controlplane says this mission's Go cache (`~/.cache/ailang-mission-go`) is 40 GB and is never cleaned automatically.
 
-**What changed since iteration 156:**
-- #530 (R2-2 gate wiring) merged. The 2026-12-08 nightly ran on `789603dd`: 11 red. In brief: 2 fixed by #531, 3 new rows (7bq–7bs), 6 already row 7bn.
-- PR #531: protocol 2.20 now reports relativity 0.14.1 (2.8–2.19 keep 0.12.0, so no golden changes); the AI refusal test grants the caps the game's launch grants. `ci-fast`, `make sim` and 10k replays are green.
+**What changed since iteration 170:**
+- `tools/pull_playtest_log.sh` (jq, no Python; unchanged evidence guard with `--require-candidates`; 120 s alarm per gcloud call), `tests/test_pull_playtest_log.sh` (190 checks, fake gcloud and fake `mv`), `mk/playtest.mk`.
+- Judge Claude Opus 5.5 (Agent tool): 84 PASS, then 92 PASS after one fix (the previous copy could be deleted if the publish and the restore both failed).
+- Row 7bz: the parking folder name can clash with a stale one; an interrupted cleanup can leave a `.playtest-prior.*` folder; the 120 s default has no test.
 
-R1: clauses 1–3 MET; clause 4 UNMET (AC12: O3 waits on your dev-build OK, then a quiet-rig re-measure); clause 5 ongoing.
-Next: R2-2b (W2/W4 into the live sim), design doc first, unless D-183 or D-184 gets an A or C.
-Current: main is `789603dd`, plus PR #531. #511 is at `4d87f9c5`, unchanged.
-Nightly: #392 open; last red on 11 targets on `789603dd`; after #531, expect 9.
+R1: clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on your dev-build OK); clause 5 ongoing.
+Next: W16-3 (the phase-aware Contact workspace and the orbital first-contact reply): planner first, then M1. W16-4 and W16-5 follow. C3c on #532 waits behind Wave 16.
+Current: main `4a2a3afe`; PR #544 draft at `a64105cf`; PR #543 draft at `ef7746f3`; PR #532 draft + record; #511 at `4d87f9c5`, unchanged.
+Nightly: #392 open; 15 red on `4a2a3afe`, all filed; no newer night.
 Bookkeeping thread: **#523** (week of 2026-12-07).
-Latest release: none since `v0.3.2-m2-journey`; newest dev tag `v0.4.0-dev.37-living-bridge`. Pins: AILANG v1.0.0-rc.5, Godot 4.7.2, relativity 0.14.1, crew_core 0.6.1, social_dynamics 0.4.1, audio 0.6.0 (`tools/audio` only).
-Lanes this fire: planner and executor codex `gpt-6.2-sol`; judge Sonnet (Agent tool) 88 PASS; no designer (no design doc needed). Metered $0 of $5.
+Latest release: none since `v0.3.2-m2-journey`; newest dev tag `v0.4.0-dev.37-living-bridge`. Pins: AILANG v1.0.0-rc.5 (CI and Makefile), Godot 4.7.2, relativity 0.14.1, crew_core 0.6.1, social_dynamics 0.4.1.
+Lanes this fire: codex over its daily ration; OpenRouter over ration, so the judge re-routed to Opus. Executor Claude Sonnet 5.5 (claude CLI), judge Claude Opus 5.5 (Agent tool). Metered $0 of $5.
 Cadence: armed six-hour driver. A ruling, a directive, a changed nightly result on #392 or an unread mission-inbox message wakes the next fire.
-Canonical checkout untouched (`main`, clean, 4 behind origin). Side clones `../stapledons-godot-iter157` (record and build) and `../stapledons-godot-iter157-judge` (judge).
-Full history: stapledon-mission-log.md, entry 157.
+Canonical checkout: attended `backup/dispatch-review-20261212` at `10596284`, clean; the loop did not touch it. Side clones: `../stapledons-godot-iter158` (record), `../stapledons-godot-iter165-exec` (executor, branch `mission/stapledon-iter169` = #544 head), `../stapledons-godot-iter165-judge` (judge, detached `a64105cf`), `../stapledons-godot-iter160-c1`, `../stapledons-godot-iter165`, `../stapledons-godot-iter160-judge`.
+Full history: stapledon-mission-log.md, entry 171.

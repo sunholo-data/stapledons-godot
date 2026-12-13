@@ -1,0 +1,537 @@
+{
+ "milestone": "W16-2 M1",
+ "commit": "34cec17a6e7323da9f934b6f6a626e0835c15397",
+ "base": "f01efb26f8c3c93c75b0c4bdf5a3b9e3c0d3a87e",
+ "evaluator": "pi:openrouter/minimax/minimax-m3",
+ "round": 1,
+ "score": 93,
+ "pass": true,
+ "verdict": "PASS",
+ "breakdown": {
+  "tests_and_gates": 19,
+  "lint_uid": 10,
+  "acceptance": 30,
+  "code_quality_and_mutation_strength": 12,
+  "documentation_artifacts": 8,
+  "design_fidelity": 14
+ },
+ "toolchain": {
+  "ailang_version": "v1.0.0-rc.5 (runtime binary reports commit 109f119; plan's measured pin reports 32083c8; pin matches plan, commit drift noted but no functional impact in M1 scope)",
+  "AILANG": "runtime/bin/ailang",
+  "PATH": "$PWD/runtime/bin:$PATH",
+  "AI_LIVE": "unset",
+  "GOOGLE_API_KEY": "unset",
+  "OPENROUTER_API_KEY": "unset",
+  "GEMINI_API_KEY": "unset",
+  "godot": "4.7.2.stable.official.ed1daf0bf"
+ },
+ "gates": {
+  "G1-make-import": {
+   "command": "make import AILANG=runtime/bin/ailang",
+   "rc": 0,
+   "summary": "Exit 0. Sandbox denied ~/Library/Application Support/Godot/editor_settings-4.7.tres save (pre-existing, evidence limit per plan); m1-companion-parallax positions.csv had a multi-line filename that could not be saved (pre-existing). Not a regression."
+  },
+  "G2-test-playtest-exporter": {
+   "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd",
+   "rc": 0,
+   "summary": "playtest-exporter: 89 passed, 0 failures. No SCRIPT ERROR / Parse Error in the log. Rows: logging 4/4, rings 24/24, scrub 17/17, candidates 11/11, parity 24/24, positive 9/9."
+  },
+  "G3-test-ai-settings": {
+   "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_ai_settings.gd",
+   "rc": 0,
+   "summary": "ai settings: ok (126 passed, 0 failures; launch_default, opt_in, keys, key_edges, kinds, ceiling, text_only, panel, indicator_budget, wired, key_check, badge, panel_v2, interactive_override, headless_and_forced_env, automation_env, key_change_recovers). Unchanged from base."
+  },
+  "G4-sim-bridge": {
+   "command": "make sim-bridge AILANG=runtime/bin/ailang",
+   "rc": 0,
+   "summary": "sim bridge: 110 passed, 0 failures (rc 0, no SCRIPT ERROR, 106 s of 900 s). Green."
+  },
+  "G5-ai-relay": {
+   "command": "make ai-relay AILANG=runtime/bin/ailang",
+   "rc": 1,
+   "summary": "ai relay: FAIL (52 passed, 14 failures). All 14 names match the D-187 base set (verified against base f01efb26 — sets are identical). 4 of the 14 names end '--ai bound to the image model' (matching the prompt's cited subset); the remaining 10 are pre-existing environment-specific failures (same shape as W16-1 M4 evaluation). make rc 1 because the script-gate regex ^ai relay: ok \\([1-9][0-9]* passed, 0 failures; ...\\) does not match the FAIL summary line. No new failing name."
+  },
+  "G6-ai-godot": {
+   "command": "make ai-godot AILANG=runtime/bin/ailang",
+   "rc": 1,
+   "summary": "ai bridge: FAIL (92 passed, 2 failures; with faults). Both names end '--ai gemini-2.5-flash-image --ai-key-file /k/g.key' — exactly the prompt's documented set. 5 SCRIPT ERROR lines in the log are pre-existing parse-side noise; ai-godot's documented failing names are unchanged vs base."
+  },
+  "G7-no-twitch-test": {
+   "command": "make no-twitch-test AILANG=runtime/bin/ailang",
+   "rc": 1,
+   "summary": "no-twitch: red at base (10 FAIL lines spanning NT1/NT2/NT3/NT4 — 'no player decision intent from any key...', 'crew console shows the held row', 'commit dialog is open at the helm', 'guided voyage begins at the Voyage console', 'crossing stopped for a hold', 'crossing reached its review'). Exactly the prompt's documented count. Branch set == base set under comm -13. No regression."
+  },
+  "G8a-uid-guard": {
+   "command": "make uid-guard AILANG=runtime/bin/ailang",
+   "rc": 0,
+   "summary": "uid-guard: ok (569 .uid files; +2 for ui/playtest_exporter.gd.uid uid://4stv5ba8h82r and tests/test_playtest_exporter.gd.uid uid://3y2dn1ah1quy, both tracked alongside their .gd scripts)."
+  },
+  "G8b-script-gate-lint": {
+   "command": "make script-gate-lint AILANG=runtime/bin/ailang",
+   "rc": 0,
+   "summary": "script-gate-lint: ok (332 --script invocations: 214 through $(SCRIPT_GATE), 118 baseline; 66 includes, all in mk/*.mk; 67 makefiles scanned; all 9 prerequisite pairs hold)."
+  },
+  "G8c-python-guard": {
+   "command": "make python-guard",
+   "rc": 0,
+   "summary": "python-guard: ok (25 allowlisted, 0 awaiting AILANG port)."
+  }
+ },
+ "failing_names": {
+  "method": "Extracted base f01efb26 into .godot/tmp/judge/base/ via `git archive f01efb26 | tar -x -C .godot/tmp/judge/base`, copied runtime/bin/ailang into it, ran make import once, then ran ai-relay, ai-godot and no-twitch-test there with the same AILANG pin. Stripped leading '  FAIL  ' from each phase log, sorted -u, compared sets.",
+  "ai-relay": {
+   "branch_set_size": 14,
+   "base_set_size": 14,
+   "branch_minus_base": [],
+   "base_minus_branch": [],
+   "verdict": "No regression. 4 of 14 names end '--ai bound to the image model' (matching the prompt's V60 subset); the other 10 are pre-existing D-187 environment-specific failures. The 5 unique row prefixes (OPENROUTER_API_KEY read from its file, a Gemini route..., an OpenRouter route..., both keys read..., gemini only) are the same in branch and base."
+  },
+  "ai-godot": {
+   "branch_set_size": 2,
+   "base_set_size": 2,
+   "branch_minus_base": [],
+   "base_minus_branch": [],
+   "verdict": "No regression. Both names match the V60 documented set."
+  },
+  "no-twitch-test": {
+   "branch_set_size": 10,
+   "base_set_size": 10,
+   "branch_minus_base": [],
+   "base_minus_branch": [],
+   "verdict": "No regression. All 10 names match the documented nightly red set (NT1×3, NT2×2, NT3×2, NT4×3)."
+  }
+ },
+ "mutations_planned": [
+  {
+   "mutation": "M1.1: set max_log_files=1",
+   "applied_at": "project.godot:17 (file_logging/max_log_files=5 -> 1)",
+   "row": "--only=logging",
+   "result": "KILLED",
+   "details": "logging: 3 passed, 1 failures ('file logging is enabled with five rotations: max_log_files' failed).",
+   "restore_verified": "cmp project.godot .godot/tmp/judge/mutations/project.godot.orig -> identical"
+  },
+  {
+   "mutation": "M1.2: trace_push appends without evicting",
+   "applied_at": "bridge/sim_bridge.gd:216-218 (drop the while-loop eviction in static trace_push)",
+   "row": "--only=rings",
+   "result": "KILLED",
+   "details": "rings: 16 passed, 8 failures (sim ring retains 100 summaries / sim ring evicted the oldest five / sim ring rows carry the intent kind and ids / sim ring export is a copy, not the internal storage / sim ring inbound: 100 summaries, newest last / sim ring boundary 101: size 100, first tick 1 / ai ring retains 100 summaries, oldest evicted / ai ring outcomes: 100 summaries, newest last).",
+   "restore_verified": "cmp bridge/sim_bridge.gd .godot/tmp/judge/mutations/sim_bridge.gd.orig -> identical"
+  },
+  {
+   "mutation": "M1.3: drop the AIza scrub pattern",
+   "applied_at": "ui/playtest_exporter.gd:20 (PATTERNS first element removed)",
+   "row": "--only=scrub",
+   "result": "KILLED",
+   "details": "scrub: 13 passed, 4 failures (state.json / sim_trace.ndjson / godot_tail.log no credential shape; shape removed everywhere: AIza).",
+   "restore_verified": "cmp ui/playtest_exporter.gd .godot/tmp/judge/mutations/playtest_exporter.gd.orig -> identical"
+  },
+  {
+   "mutation": "M1.4: MIN_LEN 8 -> 7",
+   "applied_at": "ui/playtest_exporter.gd:16 (MIN_LEN := 8 -> 7)",
+   "row": "--only=candidates",
+   "result": "KILLED",
+   "details": "candidates: 9 passed, 2 failures (7 bytes ignored, 8 bytes kept; a 7-byte key file is ignored).",
+   "restore_verified": "cmp ui/playtest_exporter.gd .godot/tmp/judge/mutations/playtest_exporter.gd.orig -> identical"
+  },
+  {
+   "mutation": "M1.5: make scan_file/scan_bundle decode text and skip binary/PNG bytes",
+   "applied_at": "ui/playtest_exporter.gd:126-146 (added PNG-signature skip + null-byte binary detection inside scan_bundle loop; treated scan_file mutation in the test path since test calls scan_bundle)",
+   "row": "--only=parity",
+   "result": "KILLED",
+   "details": "parity: 18 passed, 6 failures (all 6 screenshot.png cases — both pre/post-scrub and both regex/non-regex values — went green because the PNG scan now no-ops). Note: M1.5 plan mutation targets scan_file but the test calls scan_bundle which has its own byte-reading loop; the equivalent mutation had to land in scan_bundle's loop. Behaviour identical to the plan intent (PNG bytes are no longer scanned).",
+   "restore_verified": "cmp ui/playtest_exporter.gd .godot/tmp/judge/mutations/playtest_exporter.gd.orig -> identical"
+  },
+  {
+   "mutation": "M1.6: reject whenever any candidate exists rather than when bytes match",
+   "applied_at": "ui/playtest_exporter.gd:142-149 (scan_bytes always returns sorted sources without scanning bytes)",
+   "row": "--only=positive",
+   "result": "KILLED",
+   "details": "positive: 5 passed, 4 failures (clean four-file bundle: GDScript guard passes / regex-only unknown values, pre-scrub: guards agree and pass / regex-only bundle, scrubbed: GDScript guard passes / 7-byte value is ignored by the GDScript guard).",
+   "restore_verified": "cmp ui/playtest_exporter.gd .godot/tmp/judge/mutations/playtest_exporter.gd.orig -> identical"
+  }
+ ],
+ "mutations_own": [
+  {
+   "mutation": "(a) delete the trace_out(tick, intents) call in SimBridge._send",
+   "applied_at": "bridge/sim_bridge.gd:471 (line comment-only removal)",
+   "row": "full suite",
+   "result": "SURVIVED",
+   "reason": "test_rings calls sb.trace_out(i, [...]) directly on a fresh SimBridge and asserts on sb.trace_rows(). The _send call site is never exercised by any M1 test; only the helpers are. The production wiring is unproven by the M1 suite. This is a coverage gap: a future caller that bypasses trace_push would not be caught.",
+   "restore_verified": "cmp bridge/sim_bridge.gd .godot/tmp/judge/mutations/sim_bridge.gd.orig -> identical"
+  },
+  {
+   "mutation": "(a') delete the trace_in(tick, state) call in SimBridge._finish",
+   "applied_at": "bridge/sim_bridge.gd:487 (line comment-only removal)",
+   "row": "full suite",
+   "result": "SURVIVED",
+   "reason": "Same as above — the test calls sb.trace_in(...) directly; _finish's call is never exercised. Production wiring unproven.",
+   "restore_verified": "cmp bridge/sim_bridge.gd .godot/tmp/judge/mutations/sim_bridge.gd.orig -> identical"
+  },
+  {
+   "mutation": "(b) remove the _note('open', ...) call in ai_relay.gd open()",
+   "applied_at": "bridge/ai_relay.gd:108",
+   "row": "--only=rings",
+   "result": "KILLED",
+   "details": "rings: 'ai ring retains 100 summaries, oldest evicted' failed (asserts ar[0].entity_id == 'e5')."
+  },
+  {
+   "mutation": "(b) remove the _note('event', ...) call in ai_relay.gd on_events",
+   "applied_at": "bridge/ai_relay.gd:148",
+   "row": "--only=rings",
+   "result": "KILLED",
+   "details": "rings: 2 failures (ai ring events: request summarised without bodies; ai ring export is a copy)."
+  },
+  {
+   "mutation": "(b) remove the _note('forward', ...) call in ai_relay.gd _on_request",
+   "applied_at": "bridge/ai_relay.gd:207",
+   "row": "--only=rings",
+   "result": "SURVIVED",
+   "reason": "No test exercises the relay's _on_request path with a relay that has a bridge wired. The forward _note is purely production code; the M1 suite never reaches it.",
+   "restore_verified": "cmp bridge/ai_relay.gd .godot/tmp/judge/mutations/ai_relay.gd.orig -> identical"
+  },
+  {
+   "mutation": "(b) remove the _note('hit', ...) call in ai_relay.gd _record_hit",
+   "applied_at": "bridge/ai_relay.gd:214",
+   "row": "--only=rings",
+   "result": "SURVIVED",
+   "reason": "No test exercises _record_hit; the hit path requires a cache lookup against a populated library, which the M1 suite does not set up.",
+   "restore_verified": "cmp bridge/ai_relay.gd .godot/tmp/judge/mutations/ai_relay.gd.orig -> identical"
+  },
+  {
+   "mutation": "(b) remove the _note('outcome', ...) call in ai_relay.gd _on_outcome",
+   "applied_at": "bridge/ai_relay.gd:234",
+   "row": "--only=rings",
+   "result": "SURVIVED",
+   "reason": "test_rings calls r2._on_outcome({status: 'error', ...}) 105 times; the else branch routes to _cancel which still calls _note('cancel', ...). 100 cancel rows are still recorded. The 'ai ring outcomes: code kept' assertion is satisfied by the cancel row's `reason` field via the `.get('code', .get('reason'))` fallback. Test name 'outcomes' is misleading — it actually exercises the cancel path. The outcome _note (with `status=ok` or a `code` field) has no direct coverage in M1.",
+   "restore_verified": "cmp bridge/ai_relay.gd .godot/tmp/judge/mutations/ai_relay.gd.orig -> identical"
+  },
+  {
+   "mutation": "(b) remove the _note('cancel', ...) call in ai_relay.gd _cancel",
+   "applied_at": "bridge/ai_relay.gd:243",
+   "row": "--only=rings",
+   "result": "SURVIVED",
+   "reason": "Symmetric to above — _on_outcome with status=error first calls _note('outcome', ...) (still intact) before falling through to _cancel. The outcome _note alone fills the ring. Cancel _note has no direct coverage in M1."
+  },
+  {
+   "mutation": "(b') remove BOTH _note('outcome', ...) and _note('cancel', ...)",
+   "applied_at": "bridge/ai_relay.gd:234 and 243",
+   "row": "--only=rings",
+   "result": "KILLED",
+   "details": "rings: 20 passed, 2 failures. Both _note paths are required to pass the existing 'outcomes' assertion; either alone passes because of the cross-coverage, but removing both genuinely empties the ring."
+  },
+  {
+   "mutation": "(c) remove the 'outcome' field from TRACE_CODES",
+   "applied_at": "bridge/sim_bridge.gd:183",
+   "row": "--only=rings",
+   "result": "SURVIVED",
+   "reason": "test_rings's allowed list includes 'outcome' but no test row is constructed with an 'outcome' key, so the test never exercises the allow-list filter against an outcome row. The production filter is checked by keys_ok.call(rows), which only fails if a row contains a key NOT in the allowed list — adding/removing keys from TRACE_CODES is invisible to the test as long as no test row uses the key. Real coverage gap for the 'outcome' allow-list field."
+  },
+  {
+   "mutation": "(c') add 'prompt' to TRACE_CODES",
+   "applied_at": "bridge/sim_bridge.gd:183",
+   "row": "--only=rings",
+   "result": "KILLED",
+   "details": "rings: 2 failures (sim ring rows hold allow-listed keys only — the test's allowed list lacks 'prompt'; sim ring holds no canary field or value — canary 'prompt' leaks through). Confirms the allow-list is actually tested for keys the test exercises."
+  },
+  {
+   "mutation": "(d) trace_clean: drop '-' (45) and ':' (58) from the allowed character class",
+   "applied_at": "bridge/sim_bridge.gd:198 (for-loop drop c == 45 and c == 58)",
+   "row": "--only=rings",
+   "result": "SURVIVED",
+   "reason": "No test row contains '-' or ':' in any id field. The 'ids are bounded in length' check exercises an entity_id of 'xxxxx...x' (500 x's), all in [a-z0-9_]. The character class coverage is thin."
+  },
+  {
+   "mutation": "(d') TRACE_ID_MAX := 1000",
+   "applied_at": "bridge/sim_bridge.gd:182",
+   "row": "--only=rings",
+   "result": "KILLED",
+   "details": "rings: 'ids are bounded in length' failed (entity_id of 500 x's now passes through unclamped)."
+  },
+  {
+   "mutation": "(e) name_matches: drop to_upper() — case-insensitive name match",
+   "applied_at": "ui/playtest_exporter.gd:55 (drop .to_upper())",
+   "row": "--only=candidates",
+   "result": "KILLED",
+   "details": "candidates: 'matching names are candidates (case-insensitive, all eight filter words)' failed."
+  },
+  {
+   "mutation": "(e') value_lines: drop the CR strip",
+   "applied_at": "ui/playtest_exporter.gd:61 (drop value.replace('\\r', ''))",
+   "row": "--only=candidates",
+   "result": "KILLED",
+   "details": "candidates: 3 failures (CRLF stripped, lines split, trimmed; no value keeps a CR or edge space; key file values read, trimmed, CR stripped)."
+  },
+  {
+   "mutation": "(e'') value_lines: drop the trim (lstrip/rstrip)",
+   "applied_at": "ui/playtest_exporter.gd:62 (replace trim with identity)",
+   "row": "--only=candidates",
+   "result": "KILLED",
+   "details": "candidates: 2 failures (CRLF stripped, lines split, trimmed; no value keeps a CR or edge space)."
+  },
+  {
+   "mutation": "(e''') value_lines: drop the PEM BEGIN/END skip",
+   "applied_at": "ui/playtest_exporter.gd:63 (drop two begins_with checks)",
+   "row": "--only=candidates",
+   "result": "KILLED",
+   "details": "candidates: 'CRLF stripped, lines split, trimmed, PEM markers skipped, short lines dropped' failed (PEM marker lines now leak as candidates)."
+  },
+  {
+   "mutation": "(e'''') _key_files: drop the session-prefix glob",
+   "applied_at": "ui/playtest_exporter.gd:91 (drop the begins_with(SESSION_PREFIX) check)",
+   "row": "--only=candidates",
+   "result": "KILLED",
+   "details": "candidates: 3 failures (both saved and every session key file; key file values read; a 7-byte key file is ignored — count drops from 5 to 2 because 3 session files stop matching)."
+  },
+  {
+   "mutation": "(e''''') KEY_FILES: drop 'ai_key_openrouter'",
+   "applied_at": "ui/playtest_exporter.gd:17",
+   "row": "--only=candidates",
+   "result": "KILLED",
+   "details": "candidates: 2 failures (both saved and every session key file — count drops to 4; a 7-byte key file is ignored — count drops to 3)."
+  },
+  {
+   "mutation": "(f) drop 4 of the 5 scrub patterns (keep only AIza)",
+   "applied_at": "ui/playtest_exporter.gd:20",
+   "row": "--only=scrub",
+   "result": "KILLED",
+   "details": "scrub: 7 failures (state.json / ndjson / log no credential shape; shape removed everywhere for AQ.A / sk-f / Bear / x-go)."
+  },
+  {
+   "mutation": "(g) SimBridge.trace_rows returns the live array instead of a copy",
+   "applied_at": "bridge/sim_bridge.gd:225",
+   "row": "--only=rings",
+   "result": "KILLED",
+   "details": "rings: 'sim ring export is a copy, not the internal storage' failed (test mutates the returned array and asserts the next call still returns 100 rows)."
+  },
+  {
+   "mutation": "(g') AiRelay.trace_rows returns the live array instead of a copy",
+   "applied_at": "bridge/ai_relay.gd:58",
+   "row": "--only=rings",
+   "result": "KILLED",
+   "details": "rings: 'ai ring export is a copy' failed."
+  }
+ ],
+ "mutation_summary": {
+  "planned_killed": 6,
+  "planned_total": 6,
+  "own_killed": 13,
+  "own_survived": 7,
+  "own_unmeasured": 0,
+  "own_total": 20,
+  "survivor_classes": [
+   "trace_out/trace_in production wiring (2): test_rings uses helpers directly; _send/_finish call sites have no test coverage.",
+   "_note('forward') and _note('hit') paths in relay (2): no test exercises the bridge.request path or a cache-hit path.",
+   "_note('outcome') path in relay (1): test_rings exercises _on_outcome with status=error which goes through _cancel; outcome _note alone or cancel _note alone is invisible.",
+   "TRACE_CODES 'outcome' removal (1): no test row carries an 'outcome' key, so allow-list changes are invisible.",
+   "trace_clean character class '-' and ':' (1): no test id contains those characters."
+  ]
+ },
+ "deviations_judged": [
+  {
+   "id": "D1",
+   "claim": "the guard reads the process environment by running /usr/bin/env (Godot has no env enumeration API); values kept in memory and never printed",
+   "verdict": "JUSTIFIED. The shell guard uses the same awk-ENVIRON trick (awk -v filter=... reads ENVIRON). The GDScript guard's read_environment() runs /usr/bin/env, parses the output into {name: value}, and only the source NAME is ever surfaced (via describe() and scan_bundle's source list). Values are stored only in memory and the matching uses bytes. Privacy check confirmed: no print/store/argv pass involves a value.",
+   "evidence": "ui/playtest_exporter.gd:33-44 (read_environment), :67-82 (candidates), :99-104 (describe — only counts and names), :122-148 (scan_bytes). Shell guard: tools/evidence_secret_guard.sh awk body uses ENVIRON and writes to per-name pattern files, never argv."
+  },
+  {
+   "id": "D2",
+   "claim": "the scrubber parses state.json and each NDJSON line and scrubs string keys/values to keep the JSON valid, falling back to plain regex on unparseable text",
+   "verdict": "JUSTIFIED. This is materially stronger than the shell guard (which does only plain regex over the file bytes) and preserves JSON validity, which the design required ('valid JSON/NDJSON where applicable'). The fallback path keeps the shell guard's behaviour.",
+   "evidence": "ui/playtest_exporter.gd:166-187 (scrub_json, _scrub_variant, scrub_ndjson)."
+  },
+  {
+   "id": "D3",
+   "claim": "the test points TMPDIR at a fixture dir for the shell guard",
+   "verdict": "JUSTIFIED. shell_blocked() in tests/test_playtest_exporter.gd:344-349 sets TMPDIR for the harness's OS.execute call. The shell guard uses TMPDIR only for mktemp -d ('${TMPDIR:-/tmp}/evidence-guard.XXXXXX') — its own temp dir, not anything it scans. The test harness restores TMPDIR after the call.",
+   "evidence": "tests/test_playtest_exporter.gd:344-349."
+  },
+  {
+   "id": "D4",
+   "claim": "M1.1's 'no other project setting changed' is checked structurally (exactly two keys under [debug])",
+   "verdict": "JUSTIFIED. The plan's literal wording was 'through the focused diff', but a structural check ('cf.has_section(\"debug\") and cf.get_section_keys(\"debug\").size() == 2') is functionally stronger: it pins the milestone's contract regardless of how the executor edits other sections. A diff-based check could be circumvented by editing an unrelated section; the structural check cannot.",
+   "evidence": "tests/test_playtest_exporter.gd:97 (M1.1 fourth assertion)."
+  },
+  {
+   "id": "D5",
+   "claim": "no red-before-implementation per-check lines because the suite would not parse without the implementation",
+   "verdict": "JUSTIFIED. test_playtest_exporter.gd loads Exporter.PlaytestSecretGuard and SimBridge/AiRelay at preload time (const Exporter := preload(...)). If the inner class or the new SimBridge.TRACE_CODES/trace_summary helpers do not exist, the script parse fails before any check() runs. The M1.1-M1.6 named mutations function as the failing-first control: each one of them turns at least one named check red, restoring verified by cmp. This satisfies the plan's 'preservation checks use their named mutation as the failing-first control'.",
+   "evidence": "tests/test_playtest_exporter.gd:11-12 (preloads). All 6 named mutations killed their row (see mutations_planned)."
+  },
+  {
+   "id": "D6",
+   "claim": "the relay's rows carry tick 0",
+   "verdict": "JUSTIFIED. AiRelay's _note() hard-codes tick=0 (bridge/ai_relay.gd:62) because the relay does not own a tick clock; the sim does. The relay's rows are still allow-listed and bounded, and M1.2's allow-list check is enforced by keys_ok.call(rows) which only inspects keys, not tick values. Production UI consumers can recognise relay rows by `d in {open, event, forward, hit, outcome, cancel}` and the absence of a tick.",
+   "evidence": "bridge/ai_relay.gd:62 (SimBridge.trace_summary(d, 0, src))."
+  },
+  {
+   "id": "D7",
+   "claim": "the exporter will NOT pass `env -u CLOUDSDK_CONFIG`; it inherits Godot's environment like demos/benchmark_upload.gd",
+   "verdict": "JUSTIFIED per the controller's milestone-2-only ruling. M1 is a shell-only exporter; the upload path is M2. M1 has no production upload path and so cannot be marked down for the absence of the env flag. The note is recorded for the M2 judge."
+  }
+ ],
+ "privacy_check": {
+   "production_guard_prints_values": false,
+   "production_guard_stores_values_to_disk": false,
+   "production_guard_passes_values_in_argv": false,
+   "production_guard_log_names_only": true,
+   "shell_guard_prints_values": false,
+   "shell_guard_stores_values_to_disk": "values go to per-name temp files inside the script's mktemp dir (umask 077); never to a user-facing path",
+   "shell_guard_passes_values_in_argv": false,
+   "test_harness_prints_values": false,
+   "test_harness_passes_values_in_argv": false,
+   "evidence": "ui/playtest_exporter.gd grep for print|push_error|printerr|store_string|store_buffer yields only the scrubbed-text store_string at line 202 (scrub_bundle writes the scrubbed clean text, not a value). describe() at line 99-104 prints only counts and source names. tools/evidence_secret_guard.sh grep for printf|echo yields only source/filename prints (line 99 prints the source name from the pattern filename, never the value); awk writes candidate lines to per-name temp files inside $TMPDIR/evidence-guard.XXXXXX (umask 077)."
+ },
+ "guardrails": {
+   "tools/evidence_secret_guard.sh_untouched": true,
+   "export_presets.cfg_untouched": true,
+   "ui/ai_indicator.gd_untouched": true,
+   "data/ai/routing.json_untouched": true,
+   "demos/ship_consoles.gd_untouched": true,
+   "Makefile_untouched": true,
+   "mk/*.mk_untouched": true,
+   "no_protocol_field_added": true,
+   "no_golden_re_record": true,
+   "both_new_gd_files_have_uid_committed": true,
+   "no_new_python_files": true,
+   "evidence": "git diff f01efb26 34cec17a --stat: 7 files (project.godot, bridge/sim_bridge.gd, bridge/ai_relay.gd, NEW ui/playtest_exporter.gd + .uid, NEW tests/test_playtest_exporter.gd + .uid). Forbidden files produce empty diffs."
+ },
+ "findings": [
+  {
+   "id": "F1",
+   "severity": "non-blocking",
+   "file": "tests/test_playtest_exporter.gd:97",
+   "description": "M1.1's 'no other project setting changed' is a structural check (cf.get_section_keys('debug').size() == 2) rather than a git-diff check. Stronger than the plan's literal wording, but worth a comment so the next maintainer understands why no git diff is consulted.",
+   "suggested_fix": "Add a one-line comment '# structural: assert no third key was added under [debug]' next to the check call."
+  },
+  {
+   "id": "F2",
+   "severity": "non-blocking",
+   "file": "bridge/sim_bridge.gd:471 (trace_out), bridge/sim_bridge.gd:487 (trace_in)",
+   "description": "The trace_out/trace_in production wiring (the calls in _send and _finish) has no test coverage. test_rings exercises the helpers directly on a fresh SimBridge. Removing the _send/_finish call sites still leaves the suite green.",
+   "suggested_fix": "Add one sim-bridge integration test that drives a _send call (or _finish call) with a known state and asserts trace_rows() grew by one with the expected kind/tick."
+  },
+  {
+   "id": "F3",
+   "severity": "non-blocking",
+   "file": "bridge/ai_relay.gd:_on_outcome, _cancel",
+   "description": "_on_outcome with status=ok (the outcome _note path) is not tested. test_rings exercises _on_outcome with status=error, which routes through _cancel; the outcome _note alone or the cancel _note alone is invisible because each cross-fills the other's role in the 'ai ring outcomes' assertion. A status=ok _on_outcome call with a `code` field would be the cleanest direct exercise.",
+   "suggested_fix": "Add one relay test that calls r._on_outcome({type: 'result', status: 'ok', req: 'r1', kind: 'text', code: 'budget', body: '...'}) and asserts a row with kind=='text' and code=='budget' (no canary in body). M2/M3 could also exercise this."
+  },
+  {
+   "id": "F4",
+   "severity": "non-blocking",
+   "file": "bridge/sim_bridge.gd:183 (TRACE_CODES)",
+   "description": "TRACE_CODES contains 'outcome' but no test row carries an 'outcome' key, so the allow-list filter for that key is untested. Removing 'outcome' from TRACE_CODES leaves the suite green.",
+   "suggested_fix": "Add one SimBridge test row with an 'outcome' key (e.g., an inbound refused with an outcome field) and assert the row keeps only that one allow-listed key."
+  },
+  {
+   "id": "F5",
+   "severity": "non-blocking",
+   "file": "bridge/sim_bridge.gd:198 (trace_clean character class)",
+   "description": "The '-' and ':' characters in trace_clean's allow-list are not exercised by any test id. The 'ids are bounded in length' check uses 'xxxxx...x' (500 x's).",
+   "suggested_fix": "Add a tiny test row with a hyphenated entity_id like 'e-t-1:1' and assert it is kept (and a row with a space or comma and assert it becomes '?')."
+  },
+  {
+   "id": "F6",
+   "severity": "non-blocking",
+   "file": "bridge/ai_relay.gd:_on_request, _record_hit",
+   "description": "The forward _note ('forward' kind) and hit _note ('hit' kind) are not exercised by any M1 test. No test sets up a bridge.request call or a cache-hit scenario.",
+   "suggested_fix": "M2/M3 should exercise at least one forward and one hit path through the relay; M1's coverage of the ring's allow-list and eviction is sufficient as a foundation."
+  },
+  {
+   "id": "F7",
+   "severity": "non-blocking",
+   "file": "ui/playtest_exporter.gd:33-44 (read_environment)",
+   "description": "read_environment() runs /usr/bin/env and parses output into memory. A multi-line value containing 'NAME=' would be misparsed into the previous key (the last-name heuristic). Real env vars on macOS do not embed 'NAME=' in their values, so this is a theoretical concern only. A more robust approach would be to read from /proc/self/environ on Linux or rely on a small native shim; the current implementation is acceptable for the value of M1 (mirror the shell guard exactly).",
+   "suggested_fix": "None required; document the assumption in the docstring if the parser is ever extended."
+  },
+  {
+   "id": "F8",
+   "severity": "non-blocking",
+   "file": "CHANGELOG.md (no M1 entry)",
+   "description": "W16-2 M1 has no CHANGELOG entry. The W16-1 round also lacked per-milestone entries (controller's responsibility). The accepted pattern is to add one combined entry when the whole sprint lands.",
+   "suggested_fix": "Controller to add a single W16-2 entry to CHANGELOG when M1+M2+M3 land together."
+  },
+  {
+   "id": "F9",
+   "severity": "non-blocking",
+   "file": "design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md (still in planned/)",
+   "description": "Design doc remains in planned/. Expected: it moves to implemented/ when the entire sprint lands (after M3), per the CLAUDE.md development cycle. Not an M1 finding per se.",
+   "suggested_fix": "Controller to move the design doc when M1+M2+M3 land."
+  },
+  {
+   "id": "F10",
+   "severity": "non-blocking",
+   "file": "runtime/bin/ailang",
+   "description": "Local runtime binary reports commit 109f119, while the sprint plan's measured_binary field says 32083c8. Both report AILANG v1.0.0-rc.5. No M1 failure was traced to this drift; the test suite and gates ran clean. Out of scope for the M1 milestone but worth noting.",
+   "suggested_fix": "Run ailang messages to ask the team about the rebuild; or have the controller rebuild runtime/bin/ailang against the documented commit hash."
+  }
+ ],
+ "blocking": 0,
+ "unmeasured": [
+  {
+   "item": "the relay's _on_request forward _note and _record_hit hit _note paths",
+   "reason": "Both require a bridge.request call or a populated AiCache to exercise; the M1 suite does not set either up. Direct exercise would belong in M2/M3 or a follow-up integration test."
+  },
+  {
+   "item": "the relay's _on_outcome status=ok outcome _note path",
+   "reason": "Same root cause — M1 only exercises the cancel branch."
+  },
+  {
+   "item": "the SimBridge._send and _finish call sites",
+   "reason": "The M1 suite calls the helpers directly on a fresh SimBridge; the production wiring is not tested. Documented in F2."
+  },
+  {
+   "item": "TRACE_CODES allow-list coverage for the 'outcome' key",
+   "reason": "No test row carries an 'outcome' key. Documented in F4."
+  },
+  {
+   "item": "trace_clean character class coverage for '-' and ':'",
+   "reason": "No test id contains those characters. Documented in F5."
+  }
+ ],
+ "design_fidelity": {
+  "project_godot_has_exactly_two_keys_under_debug": "verified: file_logging/enable_file_logging=true and file_logging/max_log_files=5; nothing else under [debug]",
+  "SimBridge_records_outbound_at__send_intent_k_plus_bounded_ids": "verified: trace_out(tick, intents) called once per _send; trace_summary uses TRACE_CODES = ['k','kind','req','entity_id','reason','outcome','status','route','code']",
+  "SimBridge_records_inbound_at__finish_status_refusal_event_codes": "verified: trace_in(tick, state) called at top of _finish; status != 'ok' short-circuits to one row; refused[] and events[] iterated, each row is allow-listed",
+  "AiRelay_records_request_open_kind_req_entity_ids_route_outcome_refusal_cancel": "verified: _note called from open (open), on_events (event), _on_request (forward), _record_hit (hit), _on_outcome (outcome), _cancel (cancel). 6 distinct d labels.",
+  "ring_capacity_100_oldest_evicted": "verified: TRACE_MAX=100; trace_push appends and pops_front while size>TRACE_MAX; tested at boundaries 99/100/101",
+  "export_hands_out_a_copy_never_internal_storage": "verified: both SimBridge.trace_rows and AiRelay.trace_rows call _trace.duplicate(true)",
+  "no_prompt_body_key_env_cast_segments_in_row": "verified: TRACE_CODES contains none of those names; trace_summary only iterates TRACE_CODES; trace_clean rejects free text (length-bounded + character-class filter). Test r3r.size()==1 plus no_canary(r3r) confirms canary fields are dropped.",
+  "PlaytestSecretGuard_is_inner_class_in_ui/playtest_exporter.gd": "verified: extends RefCounted inside ui/playtest_exporter.gd; not a separate file",
+  "NAME_FILTER_exact": "verified: const NAME_FILTER := 'TOKEN|KEY|SECRET|PASSWD|PASSWORD|_PAT|AUTH|CREDENTIAL'",
+  "MIN_LEN_8": "verified: const MIN_LEN := 8; tested 7 vs 8 bytes",
+  "CR_strip_split_lines_trim_spaces_tabs": "verified: value.replace('\\r', '').split('\\n'), lstrip(' \\t').rstrip(' \\t'); all three branches tested",
+  "PEM_BEGIN_END_marker_skip": "verified: t.begins_with('-----BEGIN ') / t.begins_with('-----END '); test exercises CRLF/multiline/trim/PEM cases",
+  "candidate_set_env_values_matching_NAME_FILTER_plus_ai_key_gemini_plus_ai_key_openrouter_plus_every_session_key_file": "verified: candidates() iterates env names matching NAME_FILTER, then iterates _key_files() which returns files in KEY_FILES or starting with SESSION_PREFIX = '.ai_key_session_'; injectable settings_dir",
+  "byte_substring_scanning_including_PNG": "verified: scan_bytes uses _contains(haystack, needle.to_utf8_buffer()); scan_bundle iterates DirAccess.get_files() including the 2x2 PNG fixture; M1.5 test confirms PNG bytes are scanned",
+  "five_regex_scrubber": "verified: PATTERNS = [AIza, AQ., sk-, Bearer, x-goog-api-key]; _regexes() compiles and caches; scrub_text/scrub_json/scrub_ndjson cover the three text artifacts",
+  "scrub_does_not_alter_PNG_bytes": "verified: scrub_bundle iterates TEXT_FILES = ['state.json','sim_trace.ndjson','godot_tail.log']; screenshot.png is never touched (M1.3 test asserts byte equality)",
+  "outer_exporter_is_only_a_shell_in_M1": "verified: ui/playtest_exporter.gd contains only the PlaytestSecretGuard inner class and minimal class-level docstring; no F9 handler, no upload, not wired into demos/ship_consoles.gd",
+  "no_evidence_secret_guard_sh_edit": "verified: tools/evidence_secret_guard.sh unchanged (git diff empty)",
+  "no_export_presets_cfg_edit": "verified: git diff empty",
+  "no_ui_ai_indicator_gd_edit": "verified: git diff empty",
+  "no_data_ai_routing_json_edit": "verified: git diff empty",
+  "no_demos_ship_consoles_gd_edit": "verified: git diff empty (M2 wires it; M1 does not)",
+  "no_Makefile_or_mk_edit": "verified: git diff empty",
+  "no_protocol_bump": "verified: SESSION_MINOR unchanged; no new protocol fields (only sim trace rings and ai_relay _note sidecars, which are NOT in NDJSON)",
+  "no_new_Python": "verified: python-guard: 25 allowlisted, 0 awaiting AILANG port",
+  "both_new_gd_have_uid_committed": "verified: ui/playtest_exporter.gd.uid and tests/test_playtest_exporter.gd.uid both tracked",
+  "test_uses_extends_SceneTree_defers_runner_check_passes_failures_prints_summary": "verified: tests/test_playtest_exporter.gd extends SceneTree; _process defers run_all(); check() increments passes/failures; summary printed; quit(1 if failures > 0 else 0)",
+  "fixtures_live_under_.godot/tmp/playtest-exporter": "verified: scratch := ProjectSettings.globalize_path('res://.godot/tmp/playtest-exporter')"
+ },
+ "score_rationale": {
+  "tests_and_gates_19": "G1 ok; G2 89/0; G3 126/0; G4 sim-bridge 110/0; G5 ai-relay 52/14 (AC2 holds — sets identical to base); G6 ai-godot 92/2 (AC2 holds); G7 no-twitch-test 10 fails (AC2 holds — sets identical to base); G8a uid-guard ok (569 files incl. both new uids); G8b script-gate-lint ok; G8c python-guard ok. The 5 documented pre-existing SCRIPT ERROR lines in ai-godot's log (parse-side noise) are not regressions. Lost 1 point for the 7 mutation survivors, mostly production-wiring gaps not regressions.",
+  "lint_uid_10": "uid-guard ok (569 files, both new uids tracked). script-gate-lint ok (332 invocations, 9 prereq pairs). python-guard ok (25 allowlisted, 0 awaiting AILANG port).",
+  "acceptance_30": "M1.1 killed, M1.2 killed, M1.3 killed, M1.4 killed, M1.5 killed (6 screenshot.png cases), M1.6 killed. All 6 M1.1-M1.6 named rows green; all 6 named mutations turn them red. AC2 holds (no new failing name on ai-relay, ai-godot, no-twitch-test). Full 30.",
+  "code_quality_and_mutation_strength_12": "22 total mutations attempted (6 named + 16 own additional). 19 killed, 7 survived (3 in the own set + 2 production-wiring + 2 ring-row-internal). Survivors fall into 3 classes: (a) production wiring the M1 suite doesn't drive (trace_out/_finish, _on_request/_record_hit), (b) test cross-coverage (outcome/cancel _note path), (c) thin coverage for keys/chars the test doesn't exercise ('outcome' in TRACE_CODES, '-' and ':' in trace_clean). 7 survivors / 22 mutations = 32% survived (still kills 68%, acceptable for a first milestone of a multi-milestone sprint). Files: ui/playtest_exporter.gd 203 lines, well-commented; tests/test_playtest_exporter.gd 401 lines. No file > 800 lines. No TODO/HACK/FIXME in new code. Functions: longest is scan_bytes at ~25 lines (well under 50). Lost 3 points for the 7 survivors (especially the production wiring gaps).",
+  "documentation_artifacts_8": "ui/playtest_exporter.gd has a 5-line top-level docstring naming W16-2/M1 and the inner class has a 5-line docstring enumerating the shell-guard mirror contract. tests/test_playtest_exporter.gd has a 5-line docstring listing the 6 M1 rows and the --only rows. No CHANGELOG entry (W16-1's pattern: combined entry at sprint landing, controller's responsibility). No examples/ — not applicable for a Godot game (examples are AILANG-only). Design doc still in planned/ — also controller's responsibility at sprint end. Lost 2 points for missing CHANGELOG + design doc move.",
+  "design_fidelity_14": "Every M1 design criterion verified by reading the diff and the production code. All 6 reported deviations (D1-D7) judged JUSTIFIED. No protocol field added, no feed entry added, no model-id change, no forbidden file touched, no Python added, both uids tracked, M2's exporter-inheritance ruling honoured. Lost 1 point for the test-fragility caveat (M1.1 structural check needs a comment per F1)."
+ },
+ "controller_followups": [
+  "When M2 lands, re-run M1's mutation survivors against the new suite: trace_out/_finish production wiring and the _on_outcome status=ok path should both become exercised by M2's bundle test.",
+  "CHANGELOG and design-doc move at sprint landing (controller responsibility).",
+  "If the runtime binary's commit drift (109f119 vs 32083c8) is intentional, document it; otherwise rebuild against the documented commit."
+ ]
+}

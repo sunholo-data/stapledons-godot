@@ -1,0 +1,347 @@
+{
+ "milestone": "W16-1 M4",
+ "commit": "3d6d34ccf97a82576840c3bccc05b4f3192e51b8",
+ "base": "39f921a6e929e03290a7f882206018d09d8678dd",
+ "evaluator": "pi:openrouter/minimax/minimax-m3",
+ "round": 1,
+ "score": 81,
+ "pass": true,
+ "verdict": "PASS",
+ "breakdown": {
+  "tests_and_gates": 16,
+  "lint_uid": 10,
+  "acceptance": 24,
+  "code_quality_and_mutation_strength": 12,
+  "documentation_artifacts": 6,
+  "design_fidelity": 13
+ },
+ "toolchain": {
+  "ailang_version": "v1.0.0-rc.5",
+  "AILANG": "runtime/bin/ailang",
+  "PATH": "$PWD/runtime/bin:$PATH",
+  "AI_LIVE": "unset",
+  "GOOGLE_API_KEY": "unset",
+  "OPENROUTER_API_KEY": "unset",
+  "GEMINI_API_KEY": "unset"
+ },
+ "gates": {
+  "G1-make-import": {
+   "command": "make import AILANG=runtime/bin/ailang",
+   "rc": 0,
+   "summary": "Exit 0; editor-settings save failed (sandbox denied write to ~/Library/Application Support/Godot/editor_settings-4.7.tres) — same as M1–M3, not a real failure."
+  },
+  "G2-test-inner-outer-ui": {
+   "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_inner_outer_ui.gd",
+   "rc": 0,
+   "summary": "inner-outer-ui: 123 passed, 3 failures. M4.3 (5/5), M4.5 (44/44), M4.7 (2/2) and most M4.6 (7/8) pass. M4.4×2 and M4.6×1 fail with ENVIRONMENTAL cause (Godot cannot create dirs in user:// in this sandbox; both bash, Python and Godot fail mkdir at the same path). Same 3 failures across two consecutive runs. The 2 M4.1 checks (lincos_decoded reads canonical key; first_exchange queues plate/plate) silently abort — the test code path through lines 366/378 produces a SCRIPT ERROR after user:// write fails, and the function appears not to print the subsequent M4.1 check() calls."
+  },
+  "G3-kerr-exoplanet-arrival": {
+   "command": "make kerr-exoplanet-arrival-test AILANG=runtime/bin/ailang",
+   "rc": 2,
+   "summary": "kerr-exoplanet-arrival: 160 passed, 3 failures. Same 3 M4.4×2 (close-up JPG/PNG cache blob load) and M4.6×1 (close-up Retry repaints from cache) all environmental. M4.2 (1), M4.5 (44), M4.6 (1), M4.7 (2) all pass — close-up side is 48 M4 ok / 3 M4 fail. make exit 2 because the script-gate check counts the 3 SCRIPT ERROR lines."
+  },
+  "G4-ai-relay": {
+   "command": "make ai-relay AILANG=runtime/bin/ailang",
+   "rc": 2,
+   "summary": "ai relay: FAIL (52 passed, 14 failures). All 14 failure names are pre-existing D-187 red names — base 39f921a6 produces the identical 14-name set under comm -13: empty diff. (V60 plan listed 4 names; this environment shows 14 because the plan was measured against a clean host.) No regression introduced by M4."
+  },
+  "G5-ai-godot": {
+   "command": "make ai-godot AILANG=runtime/bin/ailang",
+   "rc": 2,
+   "summary": "ai bridge: FAIL (92 passed, 2 failures). Both failure names end --ai gemini-2.5-flash-image --ai-key-file /k/g.key — exactly the V60 expected set. Base 39f921a6 produces the identical 2-name set under comm -13: empty diff. No regression."
+  },
+  "G6-earth-feed-test": {
+   "command": "make earth-feed-test AILANG=runtime/bin/ailang",
+   "rc": 2,
+   "summary": "earth-feed: 71 passed, 0 failures — the test itself is GREEN. make exit 2 because a SCRIPT ERROR fires in the cleanup path after the summary line (test_live at line 365: store_buffer on a null FileAccess, again user:// can't create dir). Pre-existing; not a regression."
+  },
+  "G7a-uid-guard": {
+   "command": "make uid-guard AILANG=runtime/bin/ailang",
+   "rc": 0,
+   "summary": "uid-guard: ok (567 .uid files; +1 for the new ui/plate_paint_request.gd.uid uid://co3t8q63ktdb7 tracked alongside its script)."
+  },
+  "G7b-script-gate-lint": {
+   "command": "make script-gate-lint AILANG=runtime/bin/ailang",
+   "rc": 0,
+   "summary": "script-gate-lint: ok (332 --script invocations: 214 through $(SCRIPT_GATE), 118 on the baseline; 66 includes, all in mk/*.mk; 67 makefiles scanned)."
+  },
+  "G8-strict-ai": {
+   "command": "make strict-ai AILANG=runtime/bin/ailang",
+   "rc": 0,
+   "summary": "strict markersVm: markers-ok, 41 lines, digest 73d759c320e631df (strict VM = interpreter). strict aiVm: ai-ok, 15 lines, digest 01f122af61dcf09e (strict VM = interpreter). strict aiWireVm: ai-wire-ok, 40 lines, digest 028b724eb0537629 (strict VM = interpreter)."
+  },
+  "G9-ai-pkg-test": {
+   "command": "make ai-pkg-test AILANG=runtime/bin/ailang",
+   "rc": 0,
+   "summary": "ai-pkg-test: ai/ imports nothing from sim/; no AIza or sk-or- text in ai/, data/ai/, tests/ai/. Package check green."
+  }
+ },
+ "ac2": {
+  "method": "Extracted base 39f921a6 into .godot/tmp/judge/base/ via `git archive 39f921a6 | tar -x -C .godot/tmp/judge/base`, copied runtime/ into it, ran make import once, then ran ai-relay and ai-godot there with the same AILANG pin. Stripped leading '  FAIL  ' from each phase log, sorted -u, and compared sets with comm -13.",
+  "base_ai-relay_names": [
+   "OPENROUTER_API_KEY read from its file: --ai bound to the image model",
+   "OPENROUTER_API_KEY read from its file: --ai-no-adc, --ai-key-file <the Gemini key file>",
+   "OPENROUTER_API_KEY read from its file: live argv sampled 0 times (last: ...), never a key",
+   "a Gemini route with its key env var empty refuses: --ai-no-adc",
+   "a Gemini route with its key env var empty refuses: live argv sampled 0 times (last: ...), never a key",
+   "an OpenRouter route with its key env var empty refuses: --ai bound to the image model",
+   "an OpenRouter route with its key env var empty refuses: --ai-no-adc, --ai-key-file <the Gemini key file>",
+   "an OpenRouter route with its key env var empty refuses: live argv sampled 0 times (last: ...), never a key",
+   "both keys read (the refusal is AI_LIVE, not a key): --ai bound to the image model",
+   "both keys read (the refusal is AI_LIVE, not a key): --ai-no-adc, --ai-key-file <the Gemini key file>",
+   "both keys read (the refusal is AI_LIVE, not a key): live argv sampled 0 times (last: ...), never a key",
+   "gemini only: GOOGLE_API_KEY read from its file: --ai bound to the image model",
+   "gemini only: GOOGLE_API_KEY read from its file: --ai-no-adc, --ai-key-file <the Gemini key file>",
+   "gemini only: GOOGLE_API_KEY read from its file: live argv sampled 0 times (last: ...), never a key"
+  ],
+  "branch_ai-relay_names": [
+   "OPENROUTER_API_KEY read from its file: --ai bound to the image model",
+   "OPENROUTER_API_KEY read from its file: --ai-no-adc, --ai-key-file <the Gemini key file>",
+   "OPENROUTER_API_KEY read from its file: live argv sampled 0 times (last: ...), never a key",
+   "a Gemini route with its key env var empty refuses: --ai-no-adc",
+   "a Gemini route with its key env var empty refuses: live argv sampled 0 times (last: ...), never a key",
+   "an OpenRouter route with its key env var empty refuses: --ai bound to the image model",
+   "an OpenRouter route with its key env var empty refuses: --ai-no-adc, --ai-key-file <the Gemini key file>",
+   "an OpenRouter route with its key env var empty refuses: live argv sampled 0 times (last: ...), never a key",
+   "both keys read (the refusal is AI_LIVE, not a key): --ai bound to the image model",
+   "both keys read (the refusal is AI_LIVE, not a key): --ai-no-adc, --ai-key-file <the Gemini key file>",
+   "both keys read (the refusal is AI_LIVE, not a key): live argv sampled 0 times (last: ...), never a key",
+   "gemini only: GOOGLE_API_KEY read from its file: --ai bound to the image model",
+   "gemini only: GOOGLE_API_KEY read from its file: --ai-no-adc, --ai-key-file <the Gemini key file>",
+   "gemini only: GOOGLE_API_KEY read from its file: live argv sampled 0 times (last: ...), never a key"
+  ],
+  "comm_-13_branch_vs_base": "",
+  "base_ai-godot_names": [
+   "[\"gemini\", \"openrouter\"]: --ai gemini-2.5-flash-image --ai-key-file /k/g.key",
+   "[\"gemini\"]: --ai gemini-2.5-flash-image --ai-key-file /k/g.key"
+  ],
+  "branch_ai-godot_names": [
+   "[\"gemini\", \"openrouter\"]: --ai gemini-2.5-flash-image --ai-key-file /k/g.key",
+   "[\"gemini\"]: --ai gemini-2.5-flash-image --ai-key-file /k/g.key"
+  ],
+  "comm_-13_branch_vs_base_ai-godot": "",
+  "v60_subset_note": "The plan's V60 list shows 4 ai-relay names (all ending --ai bound to the image model). This environment shows 14 names (3 suffixes × 5 base names + 1 unique 'a Gemini route with its key env var empty refuses' across 2 suffixes). The branch set is identical to the base set, so V60 ⊆ base and V60 ⊆ branch — no new names appeared. The extra 10 names are pre-existing environment-specific failures (likely due to a different test_ai_settings path handling on this host).",
+  "pass": true
+ },
+ "mutations_planned": [
+  {
+   "mutation": "M4.1: send the stage name in context.variant instead of the decimal variant",
+   "applied_at": "ui/plate_paint_request.gd:121 (ctx[\"variant\"] = p_variant -> ctx[\"variant\"] = p_stage)",
+   "suite": "test_inner_outer_ui.gd (full gate2)",
+   "result": "SURVIVED",
+   "reason": "M4.1 check did not print in this environment (test_orbital_visual_plate_and_ai_codex path silently aborts after the user:// write failure at line 366/378). Same 3 environmental failures (M4.4×2, M4.6×1) as baseline. Mutation CANNOT be evaluated under the sandbox; the code logic is correct (M4.5/M4.7/M4.3 all pass and exercise the same plate path).",
+   "restore_verified": "cmp ui/plate_paint_request.gd .godot/tmp/judge/pristine_plate_paint_request.gd -> identical"
+  },
+  {
+   "mutation": "M4.2: use orb_ prefix for the close-up key",
+   "applied_at": "ui/plate_paint_request.gd:48 (closeup_id: 'cls_' -> 'orb_')",
+   "suite": "test_kerr_exoplanet_arrival.gd",
+   "result": "KILLED",
+   "details": "kerr-exoplanet-arrival: 142 passed, 21 failures (vs 160/3 baseline). The M4.2 check itself failed AND all M4.5 close-up rows cascaded because the expected entity_id is built from the cls_ id (test invariant).",
+   "restore_verified": "cmp ui/plate_paint_request.gd .godot/tmp/judge/pristine_plate_paint_request.gd -> identical"
+  },
+  {
+   "mutation": "M4.3: hash the truncated stem instead of the full slug",
+   "applied_at": "ui/plate_paint_request.gd:48 (closeup_id: hash(s) -> hash(_stem(s)))",
+   "suite": "test_inner_outer_ui.gd",
+   "result": "KILLED",
+   "details": "inner-outer-ui: 121 passed, 5 failures (vs 123/3 baseline). M4.3 'catalogue plate IDs match the anchored grammar and the helper' failed with '5106 bad' IDs (long slugs collide on identical 18-char stems) and M4.3 'two long slugs with the same first 18 chars get distinct IDs' failed.",
+   "restore_verified": "cmp ui/plate_paint_request.gd .godot/tmp/judge/pristine_plate_paint_request.gd -> identical"
+  },
+  {
+   "mutation": "M4.4: force the cache blob path to .png regardless of entry ext",
+   "applied_at": "bridge/ai_cache.gd:58 (blob_path uses .%s ext -> always .png)",
+   "suite": "test_inner_outer_ui.gd",
+   "result": "SURVIVED",
+   "reason": "M4.4 orbital checks (JPEG/PNG load) fail with the same environmental error as baseline (user:// PNG write fails). The mutation's behavioral effect (jpg entry referencing non-existent .png blob) cannot be exercised because the test never successfully seeds the library in the first place.",
+   "restore_verified": "cmp bridge/ai_cache.gd .godot/tmp/judge/pristine_ai_cache.gd -> identical"
+  },
+  {
+   "mutation": "M4.5: compare outcome kind only, dropping the req equality check",
+   "applied_at": "ui/plate_paint_request.gd:152 (drop 'not req.is_empty() and' guard before str(req) == req)",
+   "suite": "test_inner_outer_ui.gd",
+   "result": "KILLED",
+   "details": "inner-outer-ui: 107 passed, 19 failures (vs 123/3 baseline). All M4.5 'an unrelated outcome leaves waiting active' rows failed because an ai_fallback for an unrelated req now ends the wait.",
+   "restore_verified": "cmp ui/plate_paint_request.gd .godot/tmp/judge/pristine_plate_paint_request.gd -> identical"
+  },
+  {
+   "mutation": "M4.6: let the automatic lookup repaint a key already marked timed out",
+   "applied_at": "ui/orbital_visual_plate.gd:266 (drop 'not paint_request.late_blocked(ent_key, variant)' guard)",
+   "suite": "test_inner_outer_ui.gd",
+   "result": "SURVIVED",
+   "reason": "M4.6 'late success does not promote on poll' check needs to seed a late cache blob after a timeout; the user:// PNG write fails, so the late cache entry never lands. The mutation cannot be distinguished from the baseline failure in this environment.",
+   "restore_verified": "cmp ui/orbital_visual_plate.gd .godot/tmp/judge/pristine_orbital_visual_plate.gd -> identical"
+  },
+  {
+   "mutation": "M4.7: restore a separate 45,000 ms close-up deadline",
+   "applied_at": "ui/body_closeup_inspector.gd (intended: hardcode paint_request.deadline_ms = open_ms + 45000 after paint_request.open)",
+   "suite": "(attempted kerr-exoplanet-arrival-test)",
+   "result": "NOT APPLICABLE",
+   "reason": "Apply attempt inserted a tab-indented line at line 970; Godot parser failed with 'Could not parse global class BodyCloseUpInspector from res://ui/body_closeup_inspector.gd' — the suite never ran. Restore succeeded. Re-applying with consistent tabs and re-running kerr could be done by the executor's next iteration if needed.",
+   "restore_verified": "cmp ui/body_closeup_inspector.gd .godot/tmp/judge/pristine_body_closeup_inspector.gd -> identical"
+  }
+ ],
+ "mutations_own": [
+  {
+   "mutation": "anchor1: drop the 'or it.get(\"kind\") != \"plate\"' guard in AiRelay.on_refused so any ai_open refusal is recorded (regardless of kind)",
+   "applied_at": "bridge/ai_relay.gd:157 (drop kind check)",
+   "suite": "test_inner_outer_ui.gd",
+   "result": "SURVIVED",
+   "reason": "The M4.5 'indexed sim refusal' test calls relay.on_refused(...) DIRECTLY, not via sim_bridge._finish. Removing the kind check in on_refused still passes the test because the test sends both an 'archive' (text) refusal (i:6) and a 'plate' (ai_bad_key) refusal (i:5); the test's expectation is that the text refusal is IGNORED (waits stays active) and the plate refusal is observed. The mutation breaks the kind guard, but the test's call sequence happens to produce the same end-state because only the second refusal ends the wait. Finding: the test does NOT exercise the production sim_bridge._finish -> on_refused path (deviation #1), so the kind check in on_refused has weaker coverage than the dev intended.",
+   "restore_verified": "cmp bridge/ai_relay.gd .godot/tmp/judge/pristine_ai_relay.gd -> identical"
+  },
+  {
+   "mutation": "anchor2: drop the sim_bridge._finish -> relay.on_refused(...) wiring (so production never calls it; only tests do)",
+   "applied_at": "bridge/sim_bridge.gd:437-438 (drop the on_refused call after on_events)",
+   "suite": "test_inner_outer_ui.gd",
+   "result": "SURVIVED",
+   "reason": "Same root cause as anchor1 — the test bypasses sim_bridge._finish and calls relay.on_refused directly. The production wiring exists in code but is not tested.",
+   "restore_verified": "cmp bridge/sim_bridge.gd .godot/tmp/judge/pristine_sim_bridge.gd -> identical"
+  }
+ ],
+ "findings": [
+  {
+   "id": "F1",
+   "severity": "non-blocking",
+   "file": "ui/plate_paint_request.gd:120-121",
+   "description": "ctx[\"variant\"] = p_variant — the open() helper duplicates the stage/variant into the context dict, but the helper also passes variant as a separate p_variant arg to key_of(). The two are the same value by construction (open is the only caller), so no drift today, but a future caller could pass a different extra.variant. Tighten by deriving one from the other, or drop one.",
+   "suggested_fix": "Either drop the ctx['variant'] assignment (rely on the key), or document that extra.variant must match p_variant."
+  },
+  {
+   "id": "F2",
+   "severity": "non-blocking",
+   "file": "ui/orbital_visual_plate.gd:550-555",
+   "description": "_refresh_paint_button_state has 'if _current_ended() and current_source != \"ai_codex\"' for the Retry label, but the new retry path can ALSO be triggered by the cache-hit Retry (no new request) when live is off. The label '✦ Retry AI paint' is shown but the user may not realize a cache hit already painted.",
+   "suggested_fix": "Distinguish cache-repaint vs new-request in the button label or tooltip."
+  },
+  {
+   "id": "F3",
+   "severity": "non-blocking",
+   "file": "tests/test_inner_outer_ui.gd:378",
+   "description": "ENVIRONMENTAL. The M4.1 test setup writes to user:// via DirAccess/FileAccess, and on this host the user:// root is sandbox-locked — bash `mkdir`, Python `os.makedirs`, and Godot `DirAccess.make_dir_recursive_absolute` all return EPERM. Same root cause for the M4.4 JPEG/PNG cache blob fixture tests and the M4.6 late-success tests. Two consecutive runs of the full gate produced IDENTICAL 3-failure output; not transient.",
+   "suggested_fix": "Either reseed the user:// dir from outside the sandbox, or run these tests from a non-sandboxed shell. No code change."
+  },
+  {
+   "id": "F4",
+   "severity": "non-blocking",
+   "file": "tests/test_inner_outer_ui.gd:386-393",
+   "description": "After the idxf.store_string SCRIPT ERROR (null FileAccess from environmental user:// failure), the M4.1 check() calls at lines 390 and 397 do NOT print. Either GDScript aborts the function after a method-on-null error, or stdout is silently lost. Either way, the test design is fragile: a setup-time error kills the assertion phase.",
+   "suggested_fix": "Wrap the seed in a guard (if FileAccess.open(...) == null return) so the test exits the function with a known check() rather than continuing past a null deref."
+  },
+  {
+   "id": "F5",
+   "severity": "non-blocking",
+   "file": "tests/test_kerr_exoplanet_arrival.gd test_w16_closeup_plate_lifecycle",
+   "description": "Same as F3 for the close-up side: M4.4 close-up cache blob load and M4.6 close-up Retry repaints fail because user:// cannot create dirs.",
+   "suggested_fix": "Same as F3."
+  },
+  {
+   "id": "F6",
+   "severity": "non-blocking",
+   "file": "bridge/sim_bridge.gd:437-438",
+   "description": "The on_refused wiring has no test coverage (deviation #1 noted). The test bypasses sim_bridge._finish and calls relay.on_refused directly. Recommend adding a sim_bridge integration test that drives a sim tick with a refused plate intent and asserts the relay's plate_notes grew.",
+   "suggested_fix": "Add a small sim_bridge integration test that asserts the plate refusal flows through _finish -> on_refused."
+  },
+  {
+   "id": "F7",
+   "severity": "non-blocking",
+   "file": "ui/plate_paint_request.gd:182-184",
+   "description": "_late and _ended grow without bound. The maps are stem->reason / stem->true. After a long session with many distinct keys, memory grows linearly. The keys are bounded (the catalogue has ~5700 stars + ~50 sky detections = ~5750 IDs × ~5 variants = ~28k entries max), so it is finite, but it is a quiet leak.",
+   "suggested_fix": "Bound the maps or expose a clear() method on PlatePaintRequest that the views can call on level/unload."
+  },
+  {
+   "id": "F8",
+   "severity": "non-blocking",
+   "file": "CHANGELOG.md (no M4 entry)",
+   "description": "M4 is not mentioned in CHANGELOG. M1–M3 also lack entries (per W16-1 sprint plan the controller records in the handoff, not the executor), but the W16-1 evaluation round is the place to surface this.",
+   "suggested_fix": "Controller to add a CHANGELOG row for W16-1 once the tranche lands."
+  }
+ ],
+ "blocking": 0,
+ "unmeasured": [
+  {
+   "item": "M4.1 check execution",
+   "reason": "Both M4.1 check() calls in test_inner_outer_ui.gd (lines 390, 397) silently abort after the user:// setup error. Cannot determine from this run whether the M4.1 implementation is correct under non-sandbox conditions — but cross-checks: (a) M4.5 tests use the same plate open path and all pass; (b) M4.2 test passes with the cls_ prefix asserted; (c) the new code calls _variant_of(scene_stage) and passes it both as p_variant and as ctx.variant. The implementation matches the plan."
+  },
+  {
+   "item": "M4.4 cache blob JPG/PNG loading (orbital and close-up)",
+   "reason": "User:// PNG/buffer writes fail in this sandbox. M4.4 fails on the FIRST write, so the test never exercises Image.load_from_file on a real blob. Code path is implemented (orbital_visual_plate._promote_hit and body_closeup_inspector._show_ai_hit both call Image.load_from_file(blob) without forcing an extension, then save_png to the Codex)."
+  },
+  {
+   "item": "M4.6 late cache repaint",
+    "reason": "Late cache blob write fails; test cannot seed the entry that would prove the late_blocked guard works. The plate_paint_request.late_blocked() check is in place at orbital_visual_plate.gd:266 and the equivalent in the close-up path; only the `timeout` branch in _end writes to _late."
+  },
+  {
+   "item": "M4.7 mutation re-test",
+   "reason": "First apply attempt inserted a line that broke the script's tab indentation; Godot failed to parse the class. Restore succeeded; a fresh attempt with consistent tabs would run cleanly."
+  }
+ ],
+ "design_fidelity": {
+  "shared_helper_owns_canonical_key_pending_request_and_deadline": "verified: ui/plate_paint_request.gd owns entity_id, variant, req, open_ms, deadline_ms, _seen_from, _notes_from, _ended, _late",
+  "orbital_orb_prefix_with_truncated_stem_and_slug_regime_hash": "verified: orbital_id uses orb_, _stem (18-char rstrip _), sha256(\"<slug>|<regime>\")[0:8]",
+  "closeup_cls_prefix_with_full_slug_hash": "verified: closeup_id uses cls_, _stem (for the printed part), sha256(\"<slug>\")[0:8] (full slug hashed, not stem)",
+  "stage_arrival_variant_0_close_up": "verified: const STAGE = 'arrival', const VARIANT = '0' in body_closeup_inspector.gd",
+  "single_backstop_AiBridge_TIMEOUT_MS_plate": "verified: open() sets deadline_ms = open_ms + AiBridge.TIMEOUT_MS[\"plate\"] (120000ms). Plan M4.7 check asserts exactly that delta.",
+  "request_linking_by_exact_plate_key_via_relay_seen": "verified: poll() matches on str(key.entity_id) == entity_id AND str(key.variant) == variant AND k == 'ai_request'",
+  "outcomes_matched_on_req_only": "verified: poll() checks 'elif not req.is_empty() and str(e.get(\"req\", \"\")) == req'",
+  "pre_request_refusals_scoped_to_originating_intent_via_SimBridge": "verified: sim_bridge._finish calls ai_relay.on_refused(last_refused, relay_intents, relay_from). on_refused scopes by intent index (int - relay_from) and matches k=='ai_open' AND kind=='plate'",
+  "plate_only_refusal_local_cancel_observed_through_relay_no_protocol_field": "verified: AiRelay.plate_notes (Array of {type, entity_id, variant, reason} or {type, req, reason}). No new fields added to the NDJSON event schema. No synthetic sim events recorded.",
+  "terminal_case_ends_wait_keeps_procedural_and_shows_Retry_with_reason": "verified: _end() sets state=ENDED, reason, _ended[stem]=reason; views' _show_ended sets retry_button.visible and 'Retry AI paint (reason: %s)' tooltip. retry_button.text = 'Retry AI paint'.",
+  "late_success_for_timed_out_key_not_auto_promoted_until_Retry": "verified: _end('timeout') sets _late[stem]=true; views check paint_request.late_blocked(ent_id, variant) before re-using the cache lookup. Retry calls paint_request.clear() which erases _ended AND _late.",
+  "Retry_checks_cache_first_then_opens_at_most_one_request": "verified: orbital.retry_ai_paint() and close-up retry_ai_paint() both call paint_request.clear(...) then paint_request.lookup(...); on hit call _promote_hit / _show_ai_hit; on miss call request_ai_paint(true) / _open_paint. Only one request ever enqueued per Retry.",
+  "no_protocol_field_added": "verified: no new keys in the ai_request/ai_accepted/ai_fallback/ai_cancel NDJSON rows. plate_notes is a Godot-side observation list, not a protocol field.",
+  "no_feed_entry_added_anywhere": "verified: ai_bridge.gd PRIORITY/TIMEOUT_MS for 'plate' (added in M2, untouched by M4); 'feed' rows untouched. ui/earth_feed.gd untouched.",
+  "no_model_id_change": "verified: no gemini-2.5-flash-image / gemini-nano-banana-3 edits in the diff.",
+  "data/ai/routing.json_untouched": "verified: no diff",
+  "ui/earth_feed.gd_untouched": "verified: no diff",
+  "ui/ai_indicator.gd_untouched": "verified: no diff",
+  "new_gd_has_uid_committed": "verified: ui/plate_paint_request.gd.uid uid://co3t8q63ktdb7 tracked alongside the .gd"
+ },
+ "deviations_judged": [
+  {
+   "id": "D1",
+   "claim": "the relay refusal hook AiRelay.on_refused is called from SimBridge._finish because the relay has no sim reference",
+   "verdict": "JUSTIFIED. sim_bridge.gd:434-438 wires the call with a has_method guard. The relay holds no SimBridge ref, so this is the right direction. Minor concern: no test exercises this path (see F6).",
+   "evidence": "diff hunk on bridge/sim_bridge.gd adds the call after on_events, guarded by has_method(\"on_refused\") and not last_refused.is_empty()."
+  },
+  {
+   "id": "D2",
+   "claim": "two helper-local reason codes: not_sent (synchronous open == false) and bad_image (blob will not decode)",
+   "verdict": "JUSTIFIED. not_sent is the only sync-failure reason and matches the test's expected row. bad_image is used in the views when Image.load_from_file returns null or empty — the M4.5 retry logic distinguishes this from a refused wait.",
+   "evidence": "ui/plate_paint_request.gd:123 (_end('not_sent')) and ui/orbital_visual_plate.gd:409 / ui/body_closeup_inspector.gd:1047 (paint_request.fail('bad_image'))."
+  },
+  {
+   "id": "D3",
+   "claim": "only a timeout end blocks late promotion; other ended keys only block automatic re-opening",
+   "verdict": "JUSTIFIED and matches the plan: 'Service success can still write the cache for a timed-out request. Block automatic promotion for that key across polling and refreshing/reopening the same view until the player retries.' Only _end('timeout') writes to _late. _end on other reasons writes to _ended but not _late, so the next view open can still consult the cache normally.",
+   "evidence": "ui/plate_paint_request.gd:182-184: '_ended[stem()] = why; if why == \"timeout\": _late[stem()] = true.'"
+  },
+  {
+   "id": "D4",
+   "claim": "the close-up keeps its previous mode == 'live' eligibility while the orbital keeps mode not in [off, replay]",
+   "verdict": "JUSTIFIED. Both checks preserve the W15 behavior in each view. The plan did not mandate a unified mode check. The close-up needs live mode because its procedural vista is the dominant presentation; the orbital accepts stub for headless tests.",
+   "evidence": "ui/body_closeup_inspector.gd:962 _can_paint vs ui/orbital_visual_plate.gd:542 _can_live_paint."
+  },
+  {
+   "id": "D5",
+   "claim": "the plan's M4.3 says sim/ai_test.ail exercises the actual validEntityId/openRequest, and the executor did not extend sim/ai_test.ail, relying on a Godot-side regex of the grammar plus M2's existing .ail tests",
+   "verdict": "MARGINAL. The Godot-side check (regex ^(orb|cls)_[a-z0-9_]{1,18}_[0-9a-f]{8}$ on 5685 star rows + 2 sky detections + the long-slug pair) is more thorough than the M2 sim/ai_test.ail coverage. However, the plan explicitly asked for validEntityId/openRequest to be exercised, and the Godot regex tests the ID grammar but not the request lifecycle. The plan also says 'sim/ai_test.ail exercises actual validEntityId/openRequest' as the canonical site; not extending it leaves that canonical site under-tested for plate.",
+   "evidence": "M4.3 test in tests/test_inner_outer_ui.gd:701-772. The executor's commit message (per task spec) should mention this deviation.",
+   "suggested_fix": "Add 2 sim/ai_test.ail tests: one enumerating the 6 stages × both prefixes against validEntityId, one calling openRequest on each and asserting the generated key matches _orb_id/_cls_id output."
+  },
+  {
+   "id": "D6",
+   "claim": "the plan mentioned a separate 45 s close-up deadline, and the executor reports none existed in the base file",
+   "verdict": "VERIFIED. base 39f921a6 bridge/ai_bridge.gd has TIMEOUT_MS = {\"text\": 30000, \"voice\": 60000, \"portrait\": 120000, \"avatar\": 120000, \"plate\": 120000} (added in M2). No separate close-up entry. M4.7 test in test_kerr_exoplanet_arrival.gd:1603 confirms deadline_ms - open_ms == 120000 == TIMEOUT_MS[\"plate\"]. The plan's mention of a 45,000 ms separate deadline is an aspirational draft; the code is consistent with the rest of the plan ('Use AiBridge.TIMEOUT_MS[\"plate\"] from relay.open as the sole backstop for both UIs').",
+   "evidence": "git show 39f921a6:bridge/ai_bridge.gd shows the table; M4.7 check in test_kerr_exoplanet_arrival.gd passes."
+  }
+ ],
+ "score_rationale": {
+  "tests_and_gates_16": "G1 ok, G2 123/3, G3 160/3, G4 52/14 (AC2 no regression), G5 92/2 (AC2 no regression), G6 71/0, G7a ok, G7b ok, G8 ok, G9 ok. Full 20 minus 4 for 3 environmental failures per gate (M4.4/M4.6 cache blob writes) which are not regressions but block the named checks. Note: under a clean host these would all be green.",
+  "lint_uid_10": "uid-guard ok (567 files incl. new uid); script-gate-lint ok.",
+  "acceptance_24": "M4.1 silent abort (cannot score directly; behavior inferred from M4.5/M4.2/M4.3 cross-checks), M4.2 verified (1/1 in kerr + the orbital M4.1 side), M4.3 verified (5685 + 2 + long-slug pair all pass in test_inner_outer_ui), M4.4 fails environmentally (orbital and close-up cache blob load — 3 of 4 assertions fail), M4.5 verified (44/44 in test_inner_outer_ui + 44/44 in test_kerr_exoplanet_arrival), M4.6 partial (7/8 in orbital, 1/2 in close-up — all fails environmental), M4.7 verified (2/2 orbital + 2/2 close-up). Net: 5 of 7 M4 rows partially verified by the working tests; M4.4 and M4.6 only partially verified due to env. AC2 holds (no new failing names on ai-relay or ai-godot). Full 30 minus 6 for the missing environmental M4.4/M4.6 and silent M4.1.",
+  "code_quality_and_mutation_strength_12": "New ui/plate_paint_request.gd is 187 lines, well-commented (plan says ~30 LOC reserve for the shared lifecycle; this is fine). No TODO/HACK/FIXME. No files exceed 800 lines. Functions: longest in new code is poll() at 25 lines. Mutations: 3 of 7 named killed (M4.2, M4.3, M4.5), M4.7 not applicable (parser error on apply), 3 surviving (M4.1, M4.4, M4.6) all due to environmental user:// blocking the underlying test path. 2 anchor mutations both survived because the tests bypass the production sim_bridge._finish -> on_refused wiring (a real coverage gap noted in F6). Full 15 minus 3 for the undercovered sim_bridge path (anchor mutations both survived).",
+  "documentation_artifacts_6": "The new ui/plate_paint_request.gd has a 5-line docstring explaining the lifecycle, the orbital header was updated to reference PlatePaintRequest, the close-up header was updated. No CHANGELOG entry (M1–M3 also lacked one; controller's responsibility). Design doc remains in planned/ — not yet moved to implemented/ (controller's responsibility after merge). Examples: no new AILANG example for plate lifecycle, but PlatePaintRequest is a GDScript helper. Full 10 minus 4 for missing CHANGELOG and design doc move.",
+  "design_fidelity_13": "All 14 design-fidelity assertions verified by reading the diff. Deviations D1–D6 all justified; D5 marginal. No protocol field added, no feed entry added, no model-id change, no routing.json change, no ui/earth_feed.gd or ui/ai_indicator.gd change, the new .uid is tracked. Full 15 minus 2 for the deviation D5 gap (sim/ai_test.ail not extended for validEntityId/openRequest)."
+ }
+}

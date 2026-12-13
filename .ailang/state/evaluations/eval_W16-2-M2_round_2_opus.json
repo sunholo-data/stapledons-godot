@@ -1,0 +1,48 @@
+{
+  "sprint_id": "W16-2",
+  "milestone": "M2",
+  "round": 2,
+  "evaluator": "claude-opus-5-5 (independent; generator was Claude Sonnet)",
+  "subject": {"head": "eec370cc", "previous": "04114e95", "base": "4d5dbf55", "pr": 544},
+  "date": "2026-12-13",
+  "gate_source": "local",
+  "score": {
+    "tests_pass": {"points": 20, "max": 20},
+    "lint_clean": {"points": 10, "max": 10},
+    "acceptance_criteria": {"points": 29, "max": 30, "note": "B1/B2 closed; real-screenshot path still headless-untestable (dev-build check)"},
+    "code_quality": {"points": 13, "max": 15, "note": "N1-N4 fixed with killing checks; N5 (alarm does not bound descendants) open as controller follow-up; new 'local error' reason is outside the design's reason set"},
+    "documentation": {"points": 10, "max": 15, "note": "Sprint JSON M2 notes still mention -u CLOUDSDK_CONFIG; passes/completed unset (controller-owned)"},
+    "design_fidelity": {"points": 9, "max": 10, "note": "Contact now from civic.contact (verified live); charter {} documented until W16-4"},
+    "total": 91,
+    "max": 100
+  },
+  "result": "PASS",
+  "round_1_findings": {
+    "B1": {"status": "closed", "evidence": "ui/playtest_exporter.gd:301,323 reads world.civic.contact; live demo probe at eec370cc: civic.contact has 17 keys (under the 24-key _brief cap) and state.contact is populated (active_host_id, active_target_decoding, known_hosts, ...); reverting the source to world.contact fails 'B1 the bundle's contact comes from world.civic.contact, non-empty'. The stub world (tests/test_playtest_exporter.gd test_review) uses the real key known_hosts but also an invented 'state' key; the shape check is faithful enough to kill the revert, not a full replica of sim/protocol_civic.ail:965-1000."},
+    "B2": {"status": "closed", "evidence": "Deleting _thread.wait_to_finish() in shutdown() turns both 'leaving the tree (_exit_tree) joins the worker' and 'freeing (predelete) joins the worker' red (188/2)."},
+    "N1": {"status": "fixed", "evidence": "'httperror 401'/'httperror 403' (ui/playtest_exporter.gd:363,366); reverting to '401' fails N1 check"},
+    "N2": {"status": "fixed", "evidence": "RC_ALARM := [142] (:22); reverting to [14,142] fails N2 check"},
+    "N3": {"status": "fixed (partly)", "evidence": "content-type now asserted (D9 killed: M2.6 x2 + N3); rc 127 asserted via classify; PATH prefix and toast lifetime still unasserted"},
+    "N4": {"status": "fixed", "evidence": "'(cannot write)' no longer claims 'saved locally' (:170); _put returns bool and every artifact is checked (:231-235); reverting the tail-log check fails 3 N4 rows; pointer failure is 'local error'"},
+    "N5": {"status": "open", "note": "controller follow-up"},
+    "N6": {"status": "open", "note": "controller-owned sprint JSON"}
+  },
+  "new_findings": [
+    {"severity": "non-blocking", "file": "ui/playtest_exporter.gd", "line": 191, "issue": "New failure reason 'local error' (also :202) is not in the design's enumerated set (no gcloud, not signed in, permission denied, timeout, exit <rc>). It is honest and needs the design/plan reason list amended (or Mark's nod) rather than a code change."},
+    {"severity": "non-blocking", "file": "tests/test_playtest_exporter.gd", "line": 904, "issue": "B1 stub world invents contact key 'state'; prefer real keys from sim/protocol_civic.ail (e.g. active_host_id, active_target_decoding) so the fixture tracks the encoder."}
+  ],
+  "gates": [
+    {"cmd": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd", "rc": 0, "result": "190 passed, 0 failures"},
+    {"cmd": "make no-twitch-test AILANG=runtime/bin/ailang", "rc": 2, "result": "30 passed, 10 failures; failing names identical to base 4d5dbf55; 4 NT6 ok"},
+    {"cmd": "make uid-guard", "rc": 0, "result": "ok (569)"},
+    {"cmd": "make python-guard", "rc": 0, "result": "ok (25)"}
+  ],
+  "mutations": [
+    {"id": "R2-B1", "mutation": "contact source back to world.contact", "result": "killed (B1 check)"},
+    {"id": "R2-B2", "mutation": "shutdown() without wait_to_finish", "result": "killed (both teardown checks)"},
+    {"id": "R2-N1", "mutation": "'httperror 401' back to '401'", "result": "killed"},
+    {"id": "R2-N2", "mutation": "RC_ALARM back to [14, 142]", "result": "killed"},
+    {"id": "R2-N4", "mutation": "ignore godot_tail.log write result", "result": "killed (3 N4 rows)"},
+    {"id": "R2-D9", "mutation": "drop --content-type=application/json", "result": "killed (M2.6 x2, N3)"}
+  ]
+}

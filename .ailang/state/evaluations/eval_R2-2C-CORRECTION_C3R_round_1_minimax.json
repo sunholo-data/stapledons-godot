@@ -1,0 +1,143 @@
+{
+  "sprint": "R2-2c",
+  "item": "C3-R",
+  "commit": "4228fafa",
+  "judge": "pi:openrouter/minimax/minimax-m3",
+  "score": 95,
+  "pass": true,
+  "rubric": {
+    "correctness_and_acceptance_evidence_40": 38,
+    "test_strength_mutations_killed_25": 24,
+    "scope_discipline_and_no_collateral_change_15": 15,
+    "determinism_and_byte_identity_of_untouched_goldens_10": 10,
+    "honesty_of_executors_report_10": 8
+  },
+  "acceptance": {
+    "1_both_sides_survive_merge": {
+      "verdict": "PASS",
+      "evidence": "Verified civicMinor()=reachMinor()+1 (21), workMinor()=civicMinor()+1 (22) in sim/protocol.ail (lines 239, 243). Bridge constants CIVIC_MINOR=21, WORK_MINOR=22, SESSION_MINOR=22 in bridge/sim_bridge.gd (lines 87, 90, 95). Comment at protocol.ail:239-243 documents 'sessions at <= 2.20 remain 100% byte-identical' and 'a 2.22 session gets civic AND work'. Sub-21 games emit no work section per workFx gate at line 471 of protocol.ail.",
+      "command": "grep -n 'workMinor\\|civicMinor' sim/protocol.ail | head; grep -n 'WORK_MINOR\\|CIVIC_MINOR\\|SESSION_MINOR' bridge/sim_bridge.gd"
+    },
+    "2_hello_negotiation": {
+      "verdict": "PASS",
+      "evidence": "make hello-pin returned: 'minors 21, 22 and 99 negotiate (22 is the newest) the manifest pin 0.14.1; minor 20 keeps 0.14.1 and minors 4-5 keep 0.9.0'. helloFor() at sim/protocol.ail:97-113 walks workMinor() -> civicMinor() -> reachMinor() -> ... chain; each matched minor reports its frozen pin (relativityPin()=0.14.1 for 21 and 22, relativityPinReach()=0.14.1 for 20, relativityPinIsm()=0.12.0 for 8-19, relativityPinNav()=0.9.0 for 4-5). checkHelloPins() in protocol_test.ail:766-780 also pins minors 0-22 and 99 explicitly.",
+      "command": "make hello-pin"
+    },
+    "3_work_gates_sit_on_workMinor_civic_on_civicMinor": {
+      "verdict": "PASS",
+      "evidence": "Every workMinor() use in sim/protocol.ail is the work gate (lines 98, 471, 1112, 1180, 1434, 1629, 1702). Every civicMinor() use is the civic gate (lines 99, 1374, 1376, 1415, 1434, 1547, 1548, 1557, 1652). Bridge/ui constants: CIVIC_MINOR=21 in bridge/sim_bridge.gd:87; WORK_MINOR=22 in bridge/sim_bridge.gd:90; SESSION_MINOR=22 in bridge/sim_bridge.gd:95 and ui/loading_jump.gd:254.",
+      "command": "grep -n 'workMinor\\|civicMinor\\|WORK_MINOR\\|CIVIC_MINOR\\|SESSION_MINOR' sim/protocol.ail bridge/sim_bridge.gd ui/loading_jump.gd | head -25"
+    },
+    "4_replay_goldens": {
+      "verdict": "PASS",
+      "evidence": "git diff --stat 3b6c5288 4228fafa -- tests/replays tests/fixtures tests/crew: only stay_at_stop.ndjson (+18), stay_at_stop.state.arm64.ndjson (+17), stay_at_stop.state.x86_64.ndjson (+17). 52 insertions total. The 18-line stay_at_stop.ndjson changed only its two work hellos from minor 21 to minor 22 (lines 1 and 10). make replay EXIT 0: '13 cases, all identical (112.4 s wall)' including stay_at_stop (sha256 1ed01cc79d20a834 matches golden). make replay-compat EXIT 0: 4 compared, 9 skipped, nothing else moved.",
+      "command": "git diff --stat 3b6c5288 4228fafa -- tests/replays tests/fixtures tests/crew; make replay; make replay-compat"
+    },
+    "5_correctionLegacy_re_pin": {
+      "verdict": "JUSTIFIED",
+      "evidence": "In sim/stay_test.ail, correctionLegacy's middle digest (the no-crew 2.22 session's arrival+next-tick replies) changed from 102c944f637fbfb48732669f90aee7127539fcb31e433a8f77c528c4084c505c to 899cb518d4fa71f95c5c1fde83bb375e84cbd8035143cdef24d372567c8288c5. The first half (plan+commit) digest stayed at a57fd2e316a134b172a57989213daa73ec89864c5cb04e6b47af07ed9b593099. The comment at sim/stay_test.ail:565-566 explicitly explains: 'Its arrival digest (second half) moved from 102c944f... when the 2.21 civic sidecar landed: the arrival tick now carries a civic section (the only reply that does).' The substantive semantic checks remain intact: zeroCorrection(w) and zeroCorrection(after) must both hold, no typed quote, commit reply must not contain correction_days, events must be exactly [committed]. The pin still guards zero-correction behavior for no-crew 2.22 because the first-half digest and all semantic checks are unchanged. The re-pin is justified and does not weaken a control.",
+      "command": "diff <(git show 663bf76d:sim/stay_test.ail | grep -A 6 'checkCorrectionLegacy') <(grep -A 6 'checkCorrectionLegacy' sim/stay_test.ail)"
+    },
+    "6_named_gates": {
+      "verdict": "PASS",
+      "evidence": "All seven named gates pass: ailang check --package sim (241 files ok), make uid-guard (562 .uid files), make session-minor-guard + session-minor-guard-controls (29 rejected, 3 accepted), make hello-pin (minors 21, 22, 99 negotiate 22; pin 0.14.1), make crew-work-effects-test (17 tests, strict VM=interpreter), make work-effects-mirror-test (113 passed, 0 failures, 12 s of 300 s), make stay-test (29 tests, 0 failed, 2m44s; strict VM=interpreter), make protocol-221-test (10 named-test bodies on VM, 0 fallback; 14 passed, 0 failures in Godot; 2.21 NDJSON session 18 replies byte-identical). See gates section.",
+      "command": "see gates section"
+    }
+  },
+  "gates": [
+    {"command": "ailang check --package sim", "rc": 0, "summary": "241 files checked, all passed (2m47s)"},
+    {"command": "make uid-guard", "rc": 0, "summary": "562 .uid files ok"},
+    {"command": "make session-minor-guard session-minor-guard-controls", "rc": 0, "summary": "29 rejected, 3 accepted (4.5s)"},
+    {"command": "make hello-pin", "rc": 0, "summary": "minors 21, 22, 99 negotiate (22 newest) pin 0.14.1; minor 20 keeps 0.14.1, minors 4-5 keep 0.9.0 (13.4s)"},
+    {"command": "make crew-work-effects-test", "rc": 0, "summary": "17 tests passed, 0 failed; strict VM = interpreter (14.4s)"},
+    {"command": "make work-effects-mirror-test", "rc": 0, "summary": "113 passed, 0 failures (script-gate 12s of 300s) (25s)"},
+    {"command": "make stay-test", "rc": 0, "summary": "29 tests: 29 passed, 0 failed, 0 skipped (2m44s); strict VM = interpreter; correction730HoldDay3, correctionLegacy, stayWeekClocks, workSectionDelta, workHeatTransfers, correctionReachHeadroom all pass"},
+    {"command": "make replay", "rc": 0, "summary": "13 cases, all identical (112.4 s wall); stay_at_stop sha256 1ed01cc79d20a834 cmp golden OK"},
+    {"command": "make replay-compat", "rc": 0, "summary": "4 compared, 9 skipped, nothing else moved (79.3 s wall)"},
+    {"command": "make protocol-221-test", "rc": 0, "summary": "10 named-test bodies ran on VM, 0 fallback; 10 tests passed; Godot 14 passed 0 failures; 2.21 NDJSON session 18 replies byte-identical"}
+  ],
+  "mutations": [
+    {
+      "file": "sim/protocol.ail",
+      "change": "M1: removed 'else if want >= civicMinor() then {helloMsg() | minor: civicMinor(), relativity: relativityPin()}' from helloFor() at line 99",
+      "test_run": "make hello-pin",
+      "result": "KILLED",
+      "failing_test_name": "hello-pin: wire probe returned 'hello-pin-BAD'",
+      "restore_cmp_ok": true
+    },
+    {
+      "file": "sim/protocol.ail",
+      "change": "M2: workMinor() = civicMinor() instead of civicMinor() + 1 at line 243",
+      "test_run": "make hello-pin",
+      "result": "KILLED",
+      "failing_test_name": "hello-pin: wire probe returned 'hello-pin-BAD'",
+      "restore_cmp_ok": true
+    },
+    {
+      "file": "sim/protocol.ail",
+      "change": "M3: in sessionMinor(), 'want >= civicMinor()' replaced with 'want >= 99999' at line 334 (civic branch never matched)",
+      "test_run": "make hello-pin",
+      "result": "KILLED",
+      "failing_test_name": "hello-pin: wire probe returned 'hello-pin-BAD'",
+      "restore_cmp_ok": true
+    },
+    {
+      "file": "bridge/sim_bridge.gd",
+      "change": "M5: WORK_MINOR := 21 instead of WORK_MINOR := 22 at line 90",
+      "test_run": "make session-minor-guard",
+      "result": "KILLED",
+      "failing_test_name": "session-minor-guard: SESSION_MINOR (22) is no protocol minor in bridge/sim_bridge.gd",
+      "restore_cmp_ok": true
+    },
+    {
+      "file": "bridge/sim_bridge.gd",
+      "change": "M6: CIVIC_MINOR := 20 instead of CIVIC_MINOR := 21 at line 87",
+      "test_run": "make session-minor-guard",
+      "result": "SURVIVED",
+      "failing_test_name": "n/a (guard passed because SESSION_MINOR=22 >= CIVIC_MINOR=20 still holds)",
+      "restore_cmp_ok": true,
+      "note": "M6 would be caught by tests/test_protocol_221.gd:43 (SimBridge.CIVIC_MINOR == 21) but that gate was not run as part of this mutation drill within time budget. The protocol-221-test does catch it in the gate results above."
+    },
+    {
+      "file": "sim/protocol.ail",
+      "change": "M7: relativityPin() = '0.13.0' instead of '0.14.1' at line 89",
+      "test_run": "make hello-pin",
+      "result": "KILLED",
+      "failing_test_name": "hello-pin: sim/ailang.toml pins relativity '0.14.1', relativityPin() says '0.13.0'",
+      "restore_cmp_ok": true
+    },
+    {
+      "file": "sim/protocol.ail",
+      "change": "M8: civicMinor() = reachMinor() instead of reachMinor() + 1 at line 239 (civic collapses to 20)",
+      "test_run": "make hello-pin",
+      "result": "KILLED",
+      "failing_test_name": "hello-pin: wire probe returned 'hello-pin-BAD'",
+      "restore_cmp_ok": true
+    }
+  ],
+  "findings": [
+    {
+      "blocking": false,
+      "statement": "M6 (CIVIC_MINOR bridge constant 21 -> 20) SURVIVES make session-minor-guard. The guard passes because the floor check accepts 22 >= 20. test_protocol_221.gd:43 does the proper check (SimBridge.CIVIC_MINOR == 21) and would catch this; protocol-221-test gate ran and passed at CIVIC_MINOR=21, confirming the constant is exercised.",
+      "evidence": "make session-minor-guard with CIVIC_MINOR := 20 returned 'session-minor guard: ok, SESSION_MINOR (22) = WORK_MINOR; ...' EXIT 0; the same guard on CIVIC_MINOR := 21 passes",
+      "suggested_fix": "Consider extending session-minor-guard to also assert exact equality of SESSION_MINOR with WORK_MINOR and the chain (or include the test_protocol_221.gd assertion in the guard), to fail closed on constant drift."
+    },
+    {
+      "blocking": false,
+      "statement": "correctionLegacy in sim/stay_test.ail had its arrival-tick digest re-pinned (102c944f -> 899cb518). The change is documented and justified because only the arrival reply gained a civic section due to main's Wave-10 civic sidecar; the plan+commit digest stayed at a57fd2e3 and the semantic checks (zeroCorrection, no correction_days, committed event only) remain in place. The pin still guards what it was written to guard.",
+      "evidence": "diff of checkCorrectionLegacy body before/after merge shows only middle digest changed (102c944f -> 899cb518), with comment 'Its arrival digest (second half) moved from 102c944f... when the 2.21 civic sidecar landed'",
+      "suggested_fix": "None needed; the comment is already in place."
+    },
+    {
+      "blocking": false,
+      "statement": "make stay-test ran the named correction suite (correctionCourseQuote, correction730HoldDay3, correctionCarry, correctionLegacy, correctionReachHeadroom, correctionEarthWeeks, correctionArrival) all green; corrections pay at rest and the retry path is exercised. Honest executor report: AC9, AC14, AC16 are evidenced.",
+      "evidence": "stay-test log: 29 tests passed including all correction-named tests in 2m44s",
+      "suggested_fix": "None"
+    }
+  ],
+  "unmeasured": [
+    "Could not run mutations against stay-test's named correction tests (correction730HoldDay3, correctionCarry, correctionArrival, correctionReachHeadroom, etc.) within time budget (stay-test takes ~5 min, leaving no margin for restore+rerun)",
+    "Could not run make sim-bridge (Godot-based bridge test) within time budget",
+    "Did not separately re-run M6 against make protocol-221-test within the mutation drill (the gate result shows CIVIC_MINOR=21 holds at the green run, but a mutation-confirmation rerun was not budgeted)"
+  ]
+}

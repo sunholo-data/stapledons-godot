@@ -6,7 +6,7 @@ module stapledons/sim/crew_events
 -- and after a tick; this module only turns it into events, so it imports nothing of core.
 --
 --   moment                         event id         transfers (crew units)         major
---   GR approach begins             gr-in-<tick>     heat -2                        -
+--   GR approach begins             gr-in-<tick>     heat -2 (or -3 with strain)    -
 --   GR approach ends (hover)       gr-out-<tick>    heat +2                        -
 --   news burst arrives             news-<tick>      signal +1                      deep_time, or loss
 --                                                                                 for a death template
@@ -25,12 +25,13 @@ export type Moments = {
   tick: int,
   grStart: bool,
   grEnd: bool,
+  grHeatCost: int,
   newsTemplate: Option[int],
   arrivedPlan: Option[int],
   committed: Option[{plan: int, massKg: float}]
 }
 export pure func noMoments(tick: int) -> Moments =
-  { tick: tick, grStart: false, grEnd: false, newsTemplate: None, arrivedPlan: None, committed: None }
+  { tick: tick, grStart: false, grEnd: false, grHeatCost: 2, newsTemplate: None, arrivedPlan: None, committed: None }
 
 -- News templates whose words carry a death (data/news/templates.json: tier 2 #0 "An older relative
 -- has died", tier 3 #3 "...or have died"); templateId = tier * 4 + index. make crew-events-check
@@ -46,7 +47,7 @@ export pure func massBlocks(massKg: float) -> int = if massKg <= 0.0 then 0 else
 
 export pure func shipEvents(m: Moments) -> [ShipEvent] = {
   let t = intToStr(m.tick);
-  let gr = (if m.grStart then [ev(concat(["gr-in-", t]), "The forward sky loads the radiators as the ship falls toward the hole.", [{ resource: "heat", delta: 0 - 2 }], "")] else [])
+  let gr = (if m.grStart then [ev(concat(["gr-in-", t]), "The forward sky loads the radiators as the ship falls toward the hole.", [{ resource: "heat", delta: 0 - m.grHeatCost }], "")] else [])
     ++ (if m.grEnd then [ev(concat(["gr-out-", t]), "The ship holds its station; the forward glare eases and the radiators recover.", [{ resource: "heat", delta: 2 }], "")] else []);
   let news = match m.newsTemplate {
     None => [],

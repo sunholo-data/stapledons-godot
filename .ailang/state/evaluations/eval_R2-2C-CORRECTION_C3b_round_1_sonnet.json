@@ -1,0 +1,37 @@
+{
+ "sprint_id":"R2-2C-CORRECTION","milestone":"C3b","commit":"4f7321a8","evaluator":"sonnet","round":1,"score":86,"pass":true,
+ "criteria":[
+  {"name":"Retry correctness (predicate, one resend, dtau 0, same tick/intents, single relay take, one sent_log entry, one _finish)","points":28,"max":30,"evidence":"Code read plus 7 mutations; every predicate clause mutated was killed by a named assertion. Sync and pipelined paths share _take_input_reply."},
+  {"name":"Record normalization and ordering (defer, replace, flush, quit last)","points":17,"max":20,"evidence":"Drill mutation and m7 killed; recorded == wire minus superseded line asserted and ends with quit. Gap: the _cleanup flush (timeout/EOF with pending line) survived mutation m4."},
+  {"name":"Ordinary-tick behaviour unchanged","points":13,"max":15,"evidence":"Wire bytes and key order same; sent_log same. Ordinary lines are now recorded after the reply is read rather than before the write (and in pipelined mode at drain), flushed on failure by _cleanup. Added new_game early return when drain() killed the child. Existing test_record_tee/test_record_replays pass (128/0)."},
+  {"name":"Error and deadline handling (timeout/EOF with retry pending, fail closed)","points":13,"max":15,"evidence":"Single absolute deadline shared by both reads; bad-retry paths go through _fail -> _cleanup. Controls for repeated, wrong tick, zero dtau, minor 21, unrelated refusal all pass. EOF/timeout during retry pending is not directly tested."},
+  {"name":"Tests and gates","points":15,"max":20,"evidence":"All gates rc 0; C3 drill rc 0; 6 of 7 mutations killed. Survivor and missing timeout/EOF test cost points."}
+ ],
+ "findings":[
+  {"severity":"non-blocking","file":"bridge/sim_bridge.gd","line":980,"summary":"_cleanup's _flush_pending_record() is untested","evidence":"Mutation m4 (delete the flush) left make sim-bridge at 128 passed, 0 failures. No test drives a timeout/EOF with a pending ordinary line and checks record_path afterwards."},
+  {"severity":"non-blocking","file":"bridge/sim_bridge.gd","line":411,"summary":"Ordinary input recording moved from write time to after the reply","evidence":"If Godot is killed (not _fail/stop) between write and reply, the last line is missing from the record; pipelined lines wait until drain. Acceptable but a behaviour change for every live tick; the CHANGELOG does not mention it."},
+  {"severity":"non-blocking","file":"bridge/sim_bridge.gd","line":425,"summary":"A rejected retry records the oversized initial line","evidence":"When _can_retry_correction fails, _fail->_cleanup flushes the initial (nonzero dtau) line to the record. Defensible (it was the only attempt the sim saw as ordinary) but undocumented."},
+  {"severity":"non-blocking","file":"bridge/sim_bridge.gd","line":315,"summary":"new_game now returns false when the pre-drain killed the child","evidence":"Small fix for ordinary path; not covered by a test."}
+ ],
+ "gates":[
+  {"command":"make import","rc":0,"summary":"DONE"},
+  {"command":"make sim-bridge","rc":0,"summary":"sim bridge: 128 passed, 0 failures"},
+  {"command":"make script-gate-lint","rc":0,"summary":"ok (333 --script invocations)"},
+  {"command":"make uid-guard","rc":0,"summary":"ok (562 .uid files)"},
+  {"command":"make crew-bridge-test","rc":0,"summary":"crew-bridge: 0 failures"},
+  {"command":"make comms-log-bridge-test","rc":0,"summary":"9 passed, 0 failures"},
+  {"command":"make protocol-221-test","rc":0,"summary":"14 passed, 0 failures; PASS"},
+  {"command":"/bin/sh /tmp/eval164_drill.sh C3","rc":0,"summary":"mutant failed 'correction retry records normalized input' (+pipeline), restored, green rerun 128/0"}
+ ],
+ "mutations":[
+  {"description":"drop 'dtau != 0.0' clause of valid-retry predicate","killed":true,"killed_by":"correction retry rejects zero dtau"},
+  {"description":"reply_tick == tick instead of tick-1","killed":true,"killed_by":"correction retry sync/pipeline delivers final reply once, resends..., records normalized input (6+ assertions)"},
+  {"description":"retry does not set dtau to 0","killed":true,"killed_by":"correction retry sync/pipeline resends same tick and intents at zero dtau"},
+  {"description":"remove _flush_pending_record() from _cleanup","killed":false,"killed_by":""},
+  {"description":"remove second-retry rejection","killed":true,"killed_by":"correction retry rejects a second retry"},
+  {"description":"drop minor >= WORK_MINOR clause","killed":true,"killed_by":"correction retry rejects negotiated minor 21"},
+  {"description":"remove flush after retry write","killed":true,"killed_by":"correction retry (pipeline) records normalized input"},
+  {"description":"plan drill C3: _pending_record = initial_line","killed":true,"killed_by":"correction retry records normalized input (+pipeline)"}
+ ],
+ "unmeasured":["Live-game feel/latency of deferred recording and retry (needs Mark's dev build)","Timeout/EOF while a retry is pending (no test; read only)","Single-relay-take mutation not run (asserted by relay.takes == 1)","replay/sim-side tests deliberately out of scope"]
+}

@@ -1,0 +1,312 @@
+{
+ "milestone": "W16-1 M2",
+ "commit": "0e29c8544a9c80b8fa1f895faedc1094f99e8d08",
+ "base": "29f04520",
+ "evaluator": "claude-sonnet-5-5",
+ "round": 1,
+ "score": 88,
+ "pass": true,
+ "breakdown": {
+  "tests_and_gates": 18,
+  "lint_uid": 10,
+  "acceptance_ac2_ac2b": 27,
+  "code_quality_and_mutation_strength": 11,
+  "documentation_artifacts": 10,
+  "design_fidelity": 12
+ },
+ "scope": {
+  "only_M2": true,
+  "feed_added_to_PRIORITY_TIMEOUT_or_purposes": false,
+  "ui_earth_feed_edited": false,
+  "ui_diff_lines": 0,
+  "portrait_avatar_unchanged": true,
+  "existing_model_id_changed": false,
+  "note": "plate added to AiBridge PRIORITY/TIMEOUT_MS and provider purposes as planned; relay drop guard now cancels provider_error for ANY non-feed rejected request, not only plate (as the plan states)."
+ },
+ "gates": {
+  "strict-ai": {
+   "rc": 0,
+   "summary": "aiVm ai-ok 15 lines; aiWireVm ai-wire-ok 40 lines; strict VM = interpreter"
+  },
+  "ai-pkg-test": {
+   "rc": 0,
+   "summary": "package tests pass, no failures"
+  },
+  "ai-settings": {
+   "rc": 0,
+   "summary": "126 passed, 0 failures (base 125)"
+  },
+  "ai-stub": {
+   "rc": 2,
+   "summary": "known red: both.norm.out differs at char 342 line 1 (identical to base)"
+  },
+  "ai-adapter": {
+   "rc": 2,
+   "summary": "known red: lane.out differs at char 817 line 7; lane.out byte-identical base vs head"
+  },
+  "ai-godot": {
+   "rc": 2,
+   "summary": "92 passed, 2 failures (base 91/2)"
+  },
+  "ai-relay": {
+   "rc": 2,
+   "summary": "61 passed, 4 failures (base 59/4); plate_bridge_drop and plate_route_matrix ok"
+  },
+  "earth-feed-test": {
+   "rc": 0,
+   "summary": "74 passed, 0 failures (base 73)"
+  },
+  "ai-bridge-mutants": {
+   "rc": 0,
+   "summary": "64 mutants, 0 not killed"
+  },
+  "replay-noai": {
+   "rc": 0,
+   "summary": "3 passed, 0 failures"
+  },
+  "parity": {
+   "rc": 0,
+   "summary": "diag_thrust600 VM == interpreter == golden"
+  },
+  "uid-guard": {
+   "rc": 0,
+   "summary": "566 .uid files"
+  }
+ },
+ "red_sets": {
+  "ai-stub": {
+   "base": [
+    "ai-stub both: stdout differs from tests/ai/results.both.golden.ndjson"
+   ],
+   "head": [
+    "ai-stub both: stdout differs from tests/ai/results.both.golden.ndjson"
+   ],
+   "head_minus_base": []
+  },
+  "ai-adapter": {
+   "base": [
+    "ai-adapter: lane output differs from tests/ai/adapter.golden.txt"
+   ],
+   "head": [
+    "ai-adapter: lane output differs from tests/ai/adapter.golden.txt"
+   ],
+   "head_minus_base": []
+  },
+  "ai-godot": {
+   "base": [
+    "[\"gemini\", \"openrouter\"]: --ai gemini-2.5-flash-image --ai-key-file /k/g.key",
+    "[\"gemini\"]: --ai gemini-2.5-flash-image --ai-key-file /k/g.key"
+   ],
+   "head": "same as base",
+   "head_minus_base": []
+  },
+  "ai-relay": {
+   "base": [
+    "an OpenRouter route with its key env var empty refuses: --ai bound to the image model",
+    "both keys read (the refusal is AI_LIVE, not a key): --ai bound to the image model",
+    "gemini only: GOOGLE_API_KEY read from its file: --ai bound to the image model",
+    "OPENROUTER_API_KEY read from its file: --ai bound to the image model"
+   ],
+   "head": "same as base",
+   "head_minus_base": []
+  }
+ },
+ "ac2b": {
+  "grep_output_lines": 6,
+  "all_hello_lines_in_five_goldens": true,
+  "matches_outside_hello": 0,
+  "strip_plate_hello_golden_vs_base_golden_cmp": "identical for all 5",
+  "strip_plate_hello_runtime_norm_vs_base_norm_cmp": "identical for all 5",
+  "jq_plate_golden_eq_runtime": "true for all 5",
+  "none_and_textonly_head_norm_equals_golden": true,
+  "both_budget_gemini_remain_red_only_at_pre-existing_char_pos": true,
+  "d187": "Not decided. Existing portrait/avatar/feed/voice pins in the goldens are untouched and still stale (gemini-2.5-flash-image vs runtime nano-banana-3). The new plate hop carries the production id because it must equal runtime; it is correct under either D-187 outcome only if production routing stays nano-banana-3 (if Mark rolls routing back to 2.5-flash-image the plate golden must follow, a one-line edit). The hello line now mixes two ids, which is visible evidence of the staleness but not a ruling."
+ },
+ "mutations_planned": [
+  {
+   "id": "M2.1",
+   "test": "plate media key uses decimal variant",
+   "result": "killed"
+  },
+  {
+   "id": "M2.2",
+   "test": "plate stage derives the validated key",
+   "result": "killed"
+  },
+  {
+   "id": "M2.3",
+   "test": "plate rejects stage, index and ID drift",
+   "result": "killed (mutant: equality replaced by variant != \"\")"
+  },
+  {
+   "id": "M2.4",
+   "test": "plate kind and purpose are paired",
+   "result": "killed"
+  },
+  {
+   "id": "M2.5",
+   "test": "plate job prompt is stage/regime/star bound (prompt_test and stub_test share this name)",
+   "result": "killed"
+  },
+  {
+   "id": "M2.6",
+   "test": "plate config 16:9 2K opaque",
+   "result": "killed"
+  },
+  {
+   "id": "M2.7",
+   "test": "plate route matrix (test_ai_relay --routes)",
+   "result": "killed"
+  },
+  {
+   "id": "M2.8",
+   "test": "plate queues at 2 with the image deadline",
+   "result": "killed"
+  },
+  {
+   "id": "M2.9",
+   "test": "bridge drop cancels plate exactly once",
+   "result": "killed"
+  },
+  {
+   "id": "M2.10",
+   "test": "fixture week cache key is byte-identical",
+   "result": "killed (FAIL printed)"
+  }
+ ],
+ "mutations_own": [
+  {
+   "id": "A2 max 31->32",
+   "result": "killed",
+   "by": "plate rejects stage, index and ID drift"
+  },
+  {
+   "id": "A3 min 14->15",
+   "result": "killed",
+   "by": "plate stage derives the validated key"
+  },
+  {
+   "id": "A4 max 31->30",
+   "result": "killed",
+   "by": "plate stage derives the validated key"
+  },
+  {
+   "id": "D sky_primer index 4->5",
+   "result": "killed"
+  },
+  {
+   "id": "E drop cls_ prefix",
+   "result": "killed"
+  },
+  {
+   "id": "S arrival index \"\"",
+   "result": "killed"
+  },
+  {
+   "id": "J emotion allowed for plate",
+   "result": "killed"
+  },
+  {
+   "id": "G1 remove feed guard",
+   "result": "killed"
+  },
+  {
+   "id": "G3 guard kind != plate",
+   "result": "killed"
+  },
+  {
+   "id": "H drop requestError pairing",
+   "result": "killed (only via the stub-plate check)"
+  },
+  {
+   "id": "I1/I2/I3 imageSize, background, task",
+   "result": "killed"
+  },
+  {
+   "id": "P1/P2/P3 prompt star, regime, stage",
+   "result": "killed"
+  },
+  {
+   "id": "N stub image neutral for plate",
+   "result": "killed"
+  },
+  {
+   "id": "O TIMEOUT plate 30000",
+   "result": "killed"
+  },
+  {
+   "id": "Q purposes lacks plate",
+   "result": "killed"
+  },
+  {
+   "id": "R isMedia lacks plate",
+   "result": "killed"
+  },
+  {
+   "id": "A1 min 14->13 (empty stem accepted: orb__0123abcd)",
+   "result": "SURVIVED"
+  },
+  {
+   "id": "B remove separator == \"_\" check",
+   "result": "SURVIVED"
+  },
+  {
+   "id": "C hexTail start sep+1 -> sep+2",
+   "result": "SURVIVED"
+  },
+  {
+   "id": "C2 hexTail replaced by true",
+   "result": "SURVIVED (uppercase is already refused by the generic entity-id validator; no test uses a lowercase non-hex hash like 0123abcg)"
+  },
+  {
+   "id": "F idTail start 4->5",
+   "result": "SURVIVED, equivalent in practice: the generic validEntityId already enforces [a-z0-9_]"
+  },
+  {
+   "id": "G2 relay guard kind == plate only",
+   "result": "SURVIVED (no test drops a text/voice/portrait/avatar request)"
+  },
+  {
+   "id": "K isSha256Hex hexTail 64->63 (refactored helper)",
+   "result": "SURVIVED (last hash char unchecked; pre-existing weakness, not introduced but touched)"
+  }
+ ],
+ "findings": [
+  {
+   "severity": "non-blocking",
+   "id": "F1",
+   "file": "sim/ai.ail",
+   "text": "plateEntityOk hex tail, separator and minimum length are not pinned by tests. M2.3's list claims uppercase hex and short hash but uppercase is refused earlier by validEntityId, so hexTail is never exercised. Add refusals: orb_proxima_0123abcg, orb_proximaz0123abcd, orb__0123abcd."
+  },
+  {
+   "severity": "non-blocking",
+   "id": "F2",
+   "file": "tests/test_ai_relay.gd",
+   "text": "The drop-cancel guard is exercised for plate and feed only. The code cancels provider_error for every non-feed rejected request (text, voice, portrait, avatar), a behaviour change beyond plate; no test pins it."
+  },
+  {
+   "severity": "non-blocking",
+   "id": "F3",
+   "file": "sim/ai.ail",
+   "text": "hexTail was re-parameterised for isSha256Hex; the 64 bound is only weakly covered (a 63 mutant survives). Pre-existing coverage gap."
+  },
+  {
+   "severity": "nit",
+   "id": "F4",
+   "file": "ai/prompt_test.ail, ai/stub_test.ail",
+   "text": "Two tests share the name 'plate job prompt is stage/regime/star bound', which makes the M2.5 kill column ambiguous and the requestError pairing is only killed through that second test."
+  },
+  {
+   "severity": "nit",
+   "id": "F5",
+   "file": "data/ai/routing.json",
+   "text": "Minimum needed: parseRouting requires a route per aiKinds(), so omitting the plate entry makes the shipped table refuse at start. One added entry, existing entries byte-identical. Outside the Wave-16 grant; must be called out for Mark."
+  }
+ ],
+ "blocking": [],
+ "unmeasured": [
+  "Full G13 ai-test aggregate, G10 ai-loopback, G11, G12, G16 ci-fast and G2 ai-live-guard were not run.",
+  "The plan literal grep was run against 4a2a3afe..0e29c854 (6 hello lines); I did not rerun it against the plan's d8f2a538 base."
+ ],
+ "verdict": "PASS"
+}

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Wave-10 Slice 4 (W10-3) Live Sidecar Integration Test:
-## Drives a real SimBridge (SESSION_MINOR == 21, CIVIC_MINOR == 21) through:
+## Drives a real SimBridge (SESSION_MINOR == 22 work, which includes CIVIC_MINOR == 21) through:
 ##   - hello(2.21) + new_game emitting full `world["civic"]`
 ##   - zero-dtau non-civic tick omitting `"civic"` (delta memoization fast path)
 ##   - civic_curriculum, civic_birth_policy, civic_beds, civic_festival
@@ -40,13 +40,13 @@ func _find_first_event(events_sec: Dictionary) -> Dictionary:
 
 func _run() -> void:
 	check("W10-3: SimBridge.CIVIC_MINOR == 21 and SESSION_MINOR >= CIVIC_MINOR",
-		SimBridge.CIVIC_MINOR == 21 and SimBridge.SESSION_MINOR == 21 and SimBridge.SESSION_MINOR >= SimBridge.CIVIC_MINOR)
+		SimBridge.CIVIC_MINOR == 21 and SimBridge.SESSION_MINOR == SimBridge.WORK_MINOR and SimBridge.SESSION_MINOR >= SimBridge.CIVIC_MINOR)
 
 	var sim := SimBridge.new()
 	sim.want_minor = SimBridge.SESSION_MINOR
 	var started := sim.start()
-	check("W10-3: SimBridge starts and negotiates protocol 2.21",
-		started and int(sim.hello_reply.get("proto", {}).get("minor", 0)) == SimBridge.CIVIC_MINOR)
+	check("W10-3: SimBridge starts and negotiates the session minor (2.22 = civic 2.21 + work)",
+		started and int(sim.hello_reply.get("proto", {}).get("minor", 0)) == SimBridge.SESSION_MINOR)
 	if not started:
 		print("protocol-221: %d passed, %d failures" % [passes, failures])
 		quit(1)

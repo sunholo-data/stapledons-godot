@@ -1,0 +1,37 @@
+{
+  "sprint_id": "R2-2C-CORRECTION", "scope": "C1+C2 (b975ad48..454a6894)", "round": 1, "evaluator": "sonnet", "score": 91, "pass": true,
+  "categories": {"tests_pass": 20, "lint_clean": 10, "acceptance_criteria": 28, "code_quality": 13, "documentation": 11, "design_fidelity": 9},
+  "blocking_findings": [],
+  "non_blocking_findings": [
+    {"file": "sim/core.ail:836", "issue": "The retry branch returns {world: w}; no test pins this at core level. Mutation C (world: cl.world, which leaks the crew-intent changes) stays green because protocol.retryTick discards Ticked.world and returns the session unchanged. Atomicity holds at the session level, but a direct core caller sees no check.", "suggestion": "Add a core-level assertion that tick(...).world equals w when retry is Some."},
+    {"file": "sim/core.ail:806", "issue": "The `absf(phi) >= restTolerance()` guard in scheduledCorrection is unreached by any test. Mutation E (removed) is green. It is defensive, because owed > 0 implies Arrived at rest.", "suggestion": "Test it with a hand-built moving world, or drop the guard."},
+    {"file": "sim/protocol.ail:1384", "issue": "The sub-21 filter that drops `correction` events is untested. Mutation F is green. It is probably unreachable, since only workFx worlds create correction events.", "suggestion": "Cover it or remove it."},
+    {"file": "sim/core.ail:493", "issue": "IThrust is refused `correcting` ahead of the diag_only check, even IThrust(0.0). A non-diag workFx session that sends thrust while owed now gets `correcting` instead of `diag_only`. This is a reason-string change only, and no world change.", "suggestion": "Optional: refuse only a nonzero thrust."},
+    {"file": "sim/core.ail:811-818", "issue": "payCorrection ignores RestDays.refused. If stayLoop errs, 0 days pass and the tick still advances, so the debt does not fall. It cannot loop forever, because the next tick retries.", "suggestion": "Document or assert it."},
+    {"file": "design_docs/planned/r2/r2-2c-course-correction-sprint.md", "issue": "C3 (bridge resubmission and replay golden) is outstanding. Until it lands, a live bridge that gets status=retry has no resubmit. The sim half is correct."}
+  ],
+  "review_notes": "Checked and found sound. Debt: legCorrection is a derived quote and is zeroed on the arrival tick. correctionOwed is set once, only on arrival, and falls only by daysPassed. Drain: it is gated on owed>0, not committed, GR off, at rest, and no hold. Drain days only reach `step` with zero thrust, because ICommit, IThrust and IGrApproach are refused `correcting` using the debt at tick entry. A stay is refused `stay:correcting`. Retry: Session is returned unchanged, so the six caches, world, tick and consumed intents are untouched, and retry is only possible at minor >= 21. Byte changes: new fields are optional (`code`, `correction_days`, `correction` event) and appear only at minor >= 21 with workFx. Merge resolution in tickExtrasCached and the new-game reply looks correct, and replay, replay-compat and crew-parity are byte-identical.",
+  "gates": [
+    {"cmd": "ailang check --package sim", "rc": 0, "summary": "234 files checked, all passed"},
+    {"cmd": "make stay-test", "rc": 0, "summary": "stay-ok (strict VM = interpreter)"},
+    {"cmd": "ailang test --bytecode core_test protocol_test consequence_test", "rc": 0, "summary": "113 passed, 0 failed"},
+    {"cmd": "make crew-work-effects-test", "rc": 0, "summary": "crew-work-effects-ok (strict VM = interpreter)"},
+    {"cmd": "make strict", "rc": 0, "summary": "digestScripted ... digest a9a7c96e..."},
+    {"cmd": "make parity", "rc": 0, "summary": "1 cases, all identical"},
+    {"cmd": "make replay", "rc": 0, "summary": "13 cases, all identical"},
+    {"cmd": "make replay-compat", "rc": 0, "summary": "4 compared, 9 skipped, nothing else moved"},
+    {"cmd": "make crew-parity", "rc": 0, "summary": "ok (6 recordings, VM == interpreter)"},
+    {"cmd": "make hello-pin", "rc": 0, "summary": "minors 21 and 99 negotiate 0.14.1"},
+    {"cmd": "git diff --exit-code b975ad48 -- tests/replays tests/fixtures tests/crew", "rc": 0, "summary": "no diff"}
+  ],
+  "mutations": [
+    {"id": "A", "change": "scheduledCorrection hold check `> 0` -> `> 99` (drain through a hold)", "red": ["correction730HoldDay3", "correctionHeadroom"], "restore_cmp": 0},
+    {"id": "B", "change": "payCorrection drops the days from the tick dtau (clocks do not advance)", "red": ["correction730HoldDay3", "correctionCarry", "noRestDaysFlown", "correctionEarthWeeks"], "restore_cmp": 0},
+    {"id": "C", "change": "retry returns cl.world instead of w", "red": [], "survived": true, "restore_cmp": 0},
+    {"id": "D", "change": "legCorrection not zeroed on arrival", "red": ["correctionArrival"], "restore_cmp": 0},
+    {"id": "E", "change": "rest-tolerance guard removed", "red": [], "survived": true, "restore_cmp": 0},
+    {"id": "F", "change": "sub-21 correction-event filter removed", "red": [], "survived": true, "restore_cmp": 0},
+    {"id": "G", "change": "30-day cap removed (pay all owed in one chunk)", "red": ["correction730HoldDay3", "correctionHeadroom", "correctionReachHeadroom"], "restore_cmp": 0}
+  ],
+  "timing_gates": "crew-perf and finder-perf-test not run (host load)."
+}

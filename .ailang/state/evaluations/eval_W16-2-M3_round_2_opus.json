@@ -1,0 +1,79 @@
+{
+  "sprint_id": "W16-2",
+  "milestone": "M3",
+  "round": 2,
+  "date": "2026-12-13",
+  "evaluator": "claude-opus-5-5 (independent judge; executor was Claude Sonnet 5.5)",
+  "subject": "a64105cf (fb2d3ceb helper+test fixes, a64105cf sprint JSON only), mission/stapledon-iter169, draft PR #544",
+  "gate_source": "local (own runs, pinned runtime/bin/ailang)",
+  "prior_round": {"score": 84, "result": "PASS", "must_fix": ["B1: prior destination parked inside staging; lost when publish and restore both fail or on a signal"]},
+  "score": {
+    "total": 92,
+    "tests": {"score": 20, "max": 20, "why": "190/190 and 190/190 on my own runs. The new M3.10 and M3.11a-d rows kill the publish/restore/park/signal mutations. The remaining survivors are equivalent or sit on narrow two-fault paths."},
+    "lint": {"score": 10, "max": 10, "why": "uid-guard, script-gate-lint, python-guard all rc 0."},
+    "acceptance": {"score": 28, "max": 30, "why": "B1 is fixed: the prior destination survives a publish failure, a publish+restore failure (the copy is kept and named), a park failure, and TERM after parking. -2: the park name .playtest-prior.$$ is not checked for existence. On a pid collision with a stale directory, the helper silently deletes that directory (P1a) or restores a corrupted destination while printing 'destination untouched' (P1b)."},
+    "code_quality": {"score": 12, "max": 15, "why": "Clear and commented, and the restore logic is tight. -3: the pid-named park can collide; a signal or rm failure after publish leaves .playtest-prior.<pid> debris with no message (rc 143/1); the cleanup failure message is unexercised."},
+    "documentation": {"score": 13, "max": 15, "why": "The sprint JSON M3 entry is complete and records the round-1 finding and fix accurately. The fixture comment is corrected. -2: the extra knobs and the four-file rule are still not in the sprint plan; the changelog is a landing step."},
+    "design_fidelity": {"score": 9, "max": 10, "why": "Matches design §W16-2 Studio side. The replacement is still two renames rather than one atomic swap, but it is now safe on every single-fault path."}
+  },
+  "result": "PASS",
+  "must_fix": [],
+  "round_1_must_fix_status": {
+    "B1": "FIXED. Verified by reading tools/pull_playtest_log.sh:19-30,72-88, by the new rows M3.11a-d, and by mutations below. Reproduced with my own fake mv: a publish failure restores the old copy (rc 2, refusal line); publish+restore failure exits 2 and names the kept path, which still exists byte-identical."
+  },
+  "executor_claims": {
+    "B1 park outside staging, prior set before move, cleanup restore, restore-failure names path exit 2, park failure refuses": "CONFIRMED (code, rows, mutations prior_set_after_park, cleanup_no_restore, parked_inside_stage, restorefail_* all killed)",
+    "rows M3.11a-d and M3.10": "CONFIRMED present and discriminating",
+    "dead .* arm dropped, comment 117 bytes, suite exits 2 when jq missing": "CONFIRMED (JQBIN=$(command -v jq) || exit 2 with one line)",
+    "190 checks": "CONFIRMED: 166 + M3.10 7 + M3.11a 6 + M3.11b 4 + M3.11c 6 + M3.11d 1 = 190",
+    "default 120 s alarm: no honest route without adding a flag": "REFUTED, but non-blocking. The helper calls perl by PATH name (line 44), so a fake perl first on PATH can record the alarm argument and exec /usr/bin/perl. That is the same technique the suite already uses for mv. No new flag is needed."
+  },
+  "non_blocking": [
+    {"file": "tools/pull_playtest_log.sh", "line": 73, "issue": "parked=$parent/.playtest-prior.$$ is used without checking that it is free. If a directory of that name exists (a copy deliberately kept by an earlier double failure, or debris from P2/P3, plus pid reuse), 'mv DEST parked' moves DEST INTO it and succeeds.", "failing_scenario": "Reproduced by pre-creating .playtest-prior.<pid>/kept.txt via sh -c 'mkdir ...$$; exec sh helper'. P1a (clean pull): rc 0, and the stale directory including kept.txt is silently rm -rf'd. P1b (publish fails): rc 2 'destination untouched', but out/latest now holds kept.txt and latest/old.txt (nested). Fix: park in mktemp -d \"$parent/.playtest-prior.XXXXXX\" (move DEST to $tmp/d), or refuse if $parked exists."},
+    {"file": "tools/pull_playtest_log.sh", "line": 88, "issue": "If a signal arrives, or rm fails, after the publish succeeded and before or while the parked copy is removed, cleanup sees DEST present and does nothing. The parked copy stays as .playtest-prior.<pid> debris and no message mentions it. Nothing is lost.", "failing_scenario": "Fake rm on PATH. TERM to the helper on 'rm -rf .playtest-prior.*': rc 143, DEST published, .playtest-prior.36873/old.txt left, no output. rm failing: rc 1 under set -e, same debris, no success line, consumer not run."},
+    {"file": "tools/pull_playtest_log.sh", "line": 24, "issue": "The cleanup's own failure message (signal after parking AND restore mv fails) is not exercised; mutating it survives. Narrow two-fault path."},
+    {"file": "tools/pull_playtest_log.sh", "line": 30, "issue": "Removing trap 'exit 143' TERM HUP survives on this host: /bin/sh is bash 3.2, which runs the EXIT trap on a fatal signal anyway. The trap matters on dash and similar shells, which the suite does not exercise. Keep it."},
+    {"file": "tools/pull_playtest_log.sh", "line": 14, "issue": "The default 120 s alarm is still not asserted (default to 0 survives). A fake perl first on PATH recording argv[2] would assert it honestly."},
+    {"file": "tests/test_pull_playtest_log.sh", "line": 1, "issue": "As in round 1, the shared refusal-contract checks are individually vacuous (a helper that only refuses still passes most of them). Every row carries a discriminating reason or count check, so this is acceptable."}
+  ],
+  "gates": [
+    {"gate": "make pull-playtest-log-test AILANG=runtime/bin/ailang", "rc": 0, "result": "pull-playtest-log: 190 passed, 0 failures (4 s); hand count 190"},
+    {"gate": "make playtest-exporter-test AILANG=runtime/bin/ailang", "rc": 0, "result": "playtest-exporter: 190 passed, 0 failures (rc 0, no SCRIPT ERROR, 15 s of 180 s)"},
+    {"gate": "make uid-guard", "rc": 0, "result": "ok (569 .uid files)"},
+    {"gate": "make script-gate-lint", "rc": 0, "result": "333 --script invocations (215 through $(SCRIPT_GATE), 118 baseline), 67 includes, 68 makefiles; 9 prerequisite pairs hold"},
+    {"gate": "make python-guard", "rc": 0, "result": "25 allowlisted, 0 awaiting AILANG port"},
+    {"gate": "Make wiring", "rc": 0, "result": "Makefile/mk unchanged since round 1; test: still lists playtest-exporter-test and pull-playtest-log-test; make -n ci-fast mentions neither (0)"},
+    {"gate": "repo left clean", "rc": 0, "result": "HEAD a64105cf detached; git diff --quiet; only untracked evaluation files"}
+  ],
+  "mutations": [
+    {"id": "r1_no_restore", "change": "drop the in-line restore on publish failure (round-1 survivor)", "result": "SURVIVED", "detail": "equivalent now: refuse -> EXIT cleanup restores the parked copy; M3.11a still sees the prior destination byte-identical"},
+    {"id": "no_restore_anywhere", "change": "drop both the in-line restore and the cleanup restore", "result": "KILLED", "detail": "184/6; M3.11a"},
+    {"id": "r1_publish_fail_not_refused", "change": "publish failure does not refuse (round-1 survivor)", "result": "KILLED", "detail": "187/3; M3.11a"},
+    {"id": "r1_prior_move_fail_ignored", "change": "park failure ignored (round-1 survivor)", "result": "KILLED", "detail": "189/1; M3.11c"},
+    {"id": "cleanup_no_restore", "change": "cleanup never restores", "result": "KILLED", "detail": "189/1; M3.11d"},
+    {"id": "cleanup_restore_rm_prior", "change": "cleanup deletes the parked copy instead of restoring", "result": "KILLED", "detail": "189/1; M3.11d"},
+    {"id": "prior_set_after_park", "change": "set prior= only after the park mv (signal window)", "result": "KILLED", "detail": "189/1; M3.11d"},
+    {"id": "parked_inside_stage", "change": "park at $stage/old again (round-1 shape)", "result": "KILLED", "detail": "188/2; M3.11b"},
+    {"id": "no_rm_prior_after_success", "change": "do not remove the parked copy after a clean publish", "result": "KILLED", "detail": "188/2; M3.1 'staging removed' (ls -A shows only latest) catches .playtest-prior debris"},
+    {"id": "rm_prior_before_publish", "change": "remove the parked copy before publishing", "result": "KILLED", "detail": "185/5; M3.11a"},
+    {"id": "restorefail_no_clear", "change": "restore-failure path leaves prior set (cleanup retries)", "result": "KILLED", "detail": "189/1; M3.11b"},
+    {"id": "restorefail_no_path_main", "change": "restore-failure message no longer names the kept path", "result": "KILLED", "detail": "187/3; M3.11b"},
+    {"id": "restorefail_rm_kept", "change": "delete the kept copy on restore failure", "result": "KILLED", "detail": "188/2; M3.11b"},
+    {"id": "restorefail_no_exit2", "change": "drop exit 2 (falls through to refuse, also rc 2)", "result": "SURVIVED", "detail": "equivalent"},
+    {"id": "restore_ok_no_clear", "change": "keep prior set after a successful in-line restore", "result": "SURVIVED", "detail": "equivalent: cleanup no-ops because DEST exists"},
+    {"id": "cleanup_restore_ignores_dest", "change": "drop the [ ! -e DEST ] condition in cleanup", "result": "SURVIVED", "detail": "unreachable in tests: prior is cleared on every non-signal path; only matters for a signal after publish (see P2)"},
+    {"id": "cleanup_dir_test_dropped", "change": "drop [ -d \"$prior\" ] in cleanup", "result": "SURVIVED", "detail": "near-equivalent: mv of a missing path fails, and it only prints on a signal before park"},
+    {"id": "cleanup_msg_mutated", "change": "cleanup failure message no longer names the path", "result": "SURVIVED", "detail": "untested two-fault path (signal after park + restore mv fails); non-blocking"},
+    {"id": "no_term_trap", "change": "remove trap 'exit 143' TERM HUP", "result": "SURVIVED", "detail": "bash 3.2 (/bin/sh here) runs the EXIT trap on a fatal signal; shell-dependent, non-blocking"},
+    {"id": "no_cleanup_trap", "change": "remove trap cleanup EXIT", "result": "KILLED", "detail": "164/26"},
+    {"id": "control", "change": "comment-only edit", "result": "SURVIVED", "detail": "control, 190/0 as expected"}
+  ],
+  "mutation_summary": "20 mutations of the new and round-1-survivor code plus 1 control. 13 killed, 7 survived. Of the survivors, 3 are equivalent (r1_no_restore is now covered by cleanup, restorefail_no_exit2, restore_ok_no_clear), 2 are unreachable or near-equivalent (cleanup_restore_ignores_dest, cleanup_dir_test_dropped), 1 is shell-dependent (no_term_trap), and 1 is a narrow untested message (cleanup_msg_mutated). All three round-1 B1 survivors are now either killed or behaviourally covered.",
+  "probes": [
+    {"id": "P1a", "scenario": "stale .playtest-prior.<pid> exists (pid reuse), clean pull", "result": "rc 0; stale directory and its kept.txt silently deleted"},
+    {"id": "P1b", "scenario": "stale .playtest-prior.<pid> exists, publish mv fails", "result": "rc 2 'destination untouched', but DEST = kept.txt + latest/old.txt (corrupted)"},
+    {"id": "P2", "scenario": "TERM while removing the parked copy after publish", "result": "rc 143, DEST published, .playtest-prior.<pid> debris left, no message"},
+    {"id": "P3", "scenario": "rm of the parked copy fails", "result": "rc 1 (set -e), DEST published, debris left, no message, consumer not run"},
+    {"id": "P4", "scenario": "normal clean pull", "result": "rc 0, only latest/ remains, no .playtest-prior debris"}
+  ]
+}
