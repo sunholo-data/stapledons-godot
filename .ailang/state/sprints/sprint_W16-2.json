@@ -335,12 +335,14 @@
         "AC4: playtest-exporter-test is a SCRIPT_GATE target and both headless playtest suites join make test, not the no-Godot ci-fast tier.",
         "AC4b remains a controller-only read-only bucket description and is never implemented as an executor upload/pull step."
       ],
-      "status": "pending",
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": "Production pull-playtest-log exists for later controller/user use but is never invoked in this sprint. Tests use a local fake gcloud. Guard failure leaves the prior destination untouched and removes staging.",
-      "commits": []
+      "status": "done",
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-13",
+      "notes": "Iteration 171. Production pull-playtest-log exists for later controller/user use but is never invoked in this sprint. Tests use a local fake gcloud (and a fake mv for the publish branches). Guard failure leaves the prior destination untouched and removes staging. Round-1 judge (Claude Opus 5.5): 84 PASS, one must-fix B1: the prior destination was parked inside staging and could be deleted by cleanup when publish and restore both failed. Fix: the prior copy is parked beside the destination (.playtest-prior.<pid>), cleanup restores it, a failed restore names the path, and rows M3.11a-d (publish fails, restore fails, prior move fails, TERM after parking) plus M3.10 (pointer written but CLI rc nonzero) cover it. Default 120 s alarm is not asserted: no honest route without adding a flag.",
+      "commits": [
+        "0a5c7c7c"
+      ]
     }
   ],
   "reviews": [
