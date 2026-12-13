@@ -937,15 +937,15 @@ function recorded(){
 function crewInfo(){
  return group('pills',[pill('Proxima','record',1,selected===1),pill('Alpha Cen A','record',2,selected===2)])+
  recorded()+
- note('The crew clock advanced by this many days in three recorded departures from Earth. More days aboard mean more life together. This study has no model for how they felt.')+
+ note('Crew days count whole days aboard. A slower voyage leaves time for work, rest and trouble on the way.')+
  phrase('Game 1158 · Separate recordings from Sol, with the original speed presets. Your current route does not change those records.');
 }
 function town(){
- return heading('Aboard · Recorded game','How long together?','A close star can be two years of ship life away, or days. The people you travel with live the difference.')+
- crewInfo()+row(primary('Survey the sky','scan'),legacy);
+ return heading('Aboard · Recorded game','How long together?','See how much life the crew shared on three flights to the same star.')+
+ crewInfo()+actions(primary('Meera’s watch','meera'),second('Survey the sky','scan'));
 }
 function crew(){
- modal('Life on the way','<p>Proposed leg to '+short[S.goal]+' · <strong>'+span(leg().tau)+'</strong> of shared time aboard.</p>'+crewInfo()+second('Back to course','close'),'Commons · Recorded game');
+ modal('Life on the way','<p>Proposed leg to '+short[S.goal]+' · <strong>'+span(leg().tau)+'</strong> of shared time aboard.</p>'+crewInfo()+actions(primary('Meera’s watch','meera'),second('Back to course','close')),'Commons · Recorded game');
 }
 function logBook(){
  const e=S.entries.map(h=>`<section class="${h.kind}"><time>Earth ${signed(h.t)} · Ship ${signed(h.tau)}</time><b>${h.title}</b><p>${h.text}</p></section>`).join('');
@@ -997,6 +997,33 @@ function end(){
  note('The notebook ends here. It cannot say what your society or Earth became.')+
  actions(primary('Start another voyage','restart'),second('Export record','export'));
 }
+// Separate historical R0 recordings. No simulated reaction or future event
+// is attached to the notebook's currently selected route or calendar.
+const watchData={"burns":[[756,"241"],[224,"-"],[10,"-"]],"request":[[241,0,true,true],[242,99840,true,true],[243,199862,true,true],[244,265077,true,true],[245,366442,true,true],[246,466721,true,true],[247,583167,true,true],[248,683152,true,true],[249,733142,true,true],[250,849995,true,true],[251,949881,true,true],[252,1049855,true,true],[253,1099839,true,true],[254,1200055,true,true],[255,1299775,true,true],[256,1414646,true,true],[257,1527945,true,true],[258,1584029,true,true],[259,1700774,true,true],[260,1817137,false,true],[261,1933092,false,true],[262,1998905,false,true],[263,2117498,false,true],[264,2233822,false,true],[265,2350743,false,true],[266,2466075,false,true],[267,2533964,false,true],[268,2650767,false,true],[269,2767470,false,true],[270,2884061,false,true],[271,3017298,false,true],[272,3083956,false,true],[273,3200558,false,true],[274,3333951,false,true],[275,3449729,false,true],[276,3517272,false,true],[277,3634123,false,true],[278,3750601,false,true],[279,3867187,false,true],[280,3982576,false,true],[281,4050604,false,true]],"orders":[["medic","crew_resume","done",71],["counselor","-","held",86],["analyst","-","held",86]]};
+function meera(){
+ const [slow,normal,fast]=watchData.burns;
+ const d=watchData.request[0][0],end=watchData.request.find(r=>!r[2]);
+ modal('Meera’s watch','<p>Meera Desai, the ship’s medic, wanted to know whether taking a rest fitted the captain’s priorities. Her request came on ship day <strong>'+d+'</strong>.</p>'+
+ table(['To Alpha Cen A','Arrival day','Day '+d],[
+ ['Slower',slow[0],'Still outbound'],
+ ['Standard',normal[0],'On the return'],
+ ['Faster',fast[0],'Beyond this recording']])+
+ note('The slower trip recorded a hold on day '+slow[1]+'. The standard round trip saw it '+(d-normal[0])+' days after Alpha. The fast outbound recording ends on day '+fast[0]+'.')+
+ msg('Standard return · Ship day '+d,'The request left the screen on day '+end[0]+'. At the pace of the recording you had '+num(end[1]/1e6)+' real seconds to read it. The hold was still there.')+
+ actions(primary('Compare three responses','responses'),second('Close','close'))+
+ phrase('R0 recordings · Seed 107 · This is an earlier flight, separate from your current course.'),'Commons · Recorded crew decision');
+}
+let response=0;
+function responses(){
+ const labels=['Clarify scope','Second voice','Staged plan'];
+ const [who,cmd,state,stress]=watchData.orders[response];
+ modal('What reached the crew?','<p>In three runs the same day was paused for the captain. Each button showed an assignment in progress. Here is what the simulation actually recorded.</p>'+
+ group('pills',labels.map((v,j)=>pill(v,'response',j,response===j)))+
+ facts(['Assigned',who],['Command sent',cmd==='crew_resume'?'Resume watch':'None'],['At Earth · Day 449',state==='done'?'Work complete':'Still on hold'],['Recorded stress',stress])+
+ note(cmd==='crew_resume'?'Only this choice sent an order. Resuming the watch by itself does not establish that the crew received the explanation promised.':'This button changed the local card. It sent no order and Meera was still waiting at Earth.')+
+ actions(second('Compare the flights','meera'),second('Close','close'))+
+ phrase('This record shows a mismatch between the old buttons and the simulation.'),'Earlier R0 trial · Three recorded runs');
+}
 let toastId,activeRevision=0;
 function dismiss(){if(get('#dialog').open)get('#dialog').close()}
 function toast(s){
@@ -1030,7 +1057,9 @@ function act(k,v){
  if(k==='ports')return download('hosts.json',JSON.stringify(catalogue,null,2),'application/json');
  if(k==='licenses')return download('font-licences.txt',get('#license').textContent);
  if(k==='export')return download('flight-log.json',JSON.stringify(publicLog(),null,2),'application/json');
- const openers={guide,physics,method,gravity,trajectory,rates:rateTable,round,crew,runs:recordings};
+ if(k==='response'){response=+v;return responses()}
+ if(k==='meera')response=0;
+ const openers={guide,meera,responses,physics,method,gravity,trajectory,rates:rateTable,round,crew,runs:recordings};
  if(Object.hasOwn(openers,k))return openers[k]();
  if(k==='orbit'){blackHole=Number(v);return gravity()}
  if(k==='catalogue')return catalogueSheet(+v);
