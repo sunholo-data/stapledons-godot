@@ -66,7 +66,7 @@ func run_all() -> void:
 	DirAccess.make_dir_recursive_absolute(scratch)
 	for v in ["GOOGLE_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "AI_LIVE"]:
 		OS.unset_environment(v)
-	var tests := ["logging", "rings", "scrub", "candidates", "parity", "positive"]
+	var tests := ["logging", "rings", "scrub", "candidates", "parity", "positive", "survivors"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			tests = Array(a.substr(7).split(","))
@@ -398,4 +398,79 @@ func test_positive() -> bool:
 	check("7-byte value is ignored by the shell guard (rc 0)", shell_blocked(short, tmp) == 0)
 	OS.unset_environment("PLAYTEST_FAKE_SHORT_KEY")
 	set_shell_env(false)
+	return true
+
+
+# M1 judge survivors: the production call sites, not the helpers ---------------------------------
+
+class AcceptBridge extends AiBridge:
+	func request(_r: Dictionary) -> bool:
+		return true
+
+
+func rows_with(rows: Array, d: String) -> Array:
+	return rows.filter(func(r): return r.get("d") == d)
+
+
+func relay_in(name: String) -> AiRelay:
+	var cache := AiCache.new()
+	cache.library_dir = fresh(name)
+	cache.core_dir = cache.library_dir.path_join("no_core")
+	var r := AiRelay.new(AcceptBridge.new(), cache)
+	r.enabled = true
+	return r
+
+
+func test_survivors() -> bool:
+	# 1 and 2: SimBridge._send and ._finish on a fake sim process (tests/fixtures/fake_sim.py, mode ok).
+	var b := SimBridge.new()
+	b.launch_override = {"bin": "python3", "args": PackedStringArray([ProjectSettings.globalize_path("res://tests/fixtures/fake_sim.py"), "ok"])}
+	var up: bool = b.start() and b.new_game(1)
+	check("survivors: fake sim starts", up)
+	if up:
+		var sent: bool = b.send([{"k": "ai_open", "kind": "text", "entity_id": "orb_sol-a:1", "prompt": CANARY + "p"}], 0.0)
+		var out_rows := rows_with(b.trace_rows(), "out")
+		check("_send records the outbound intent (production path)", sent and out_rows.size() == 1 and out_rows[0].get("k") == "ai_open" and out_rows[0].get("tick") == int(b.world["tick"]))
+		b.state = {"type": "state", "status": "ok", "tick": 99, "changes": {}, "refused": [{"i": 0, "reason": "bad_intent"}],
+			"events": [{"k": "ai_request", "kind": "text", "req": "r7", "entity_id": "e7", "body": CANARY}]}
+		var before := b.trace_rows().size()
+		var fin: bool = b._finish(99)
+		var rows: Array = b.trace_rows()
+		check("_finish records the inbound refusal and event (production path)", fin and rows.size() == before + 2
+			and rows_with(rows, "refused").size() == 1 and rows_with(rows, "event").size() == 1 and rows_with(rows, "event")[0].get("req") == "r7" and no_canary(rows))
+		b.stop()
+	# 3: AiRelay forward (a cache miss, a route, the bridge accepts).
+	var r := relay_in("surv_forward")
+	r.on_events([{"k": "ai_request", "req": "f1", "kind": "text", "purpose": "line", "entity_id": "medic",
+		"key": {"kind": "text", "entity_id": "medic", "emotion": "-", "age_stage": 0, "variant": "-"}}])
+	var fw := rows_with(r.trace_rows(), "forward")
+	check("AiRelay records a forwarded request with its route", fw.size() == 1 and fw[0].get("req") == "f1" and fw[0].get("kind") == "text" and fw[0].get("route", "") != "")
+	# 4: AiRelay hit (a library portrait).
+	var hr := relay_in("surv_hit")
+	var entry := {"key": {"kind": "portrait", "entity_id": "medic", "emotion": "sad", "age_stage": 0, "variant": "0"}, "sha256": "h1", "mime": "image/png", "bytes": 3, "ext": "png", "width": 2, "height": 2}
+	FileAccess.open(hr.cache.library_dir.path_join("index.ndjson"), FileAccess.WRITE).store_string(JSON.stringify(entry) + "\n")
+	hr.cache.load_layers()
+	hr.on_events([{"k": "ai_request", "req": "h9", "kind": "portrait", "purpose": "line", "entity_id": "medic", "key": entry["key"]}])
+	var hits := rows_with(hr.trace_rows(), "hit")
+	check("AiRelay records a cache hit", hr.hits == 1 and hits.size() == 1 and hits[0].get("req") == "h9" and hits[0].get("kind") == "portrait")
+	# 5: outcome, the ok path.
+	var orr := relay_in("surv_outcome")
+	orr._on_outcome({"type": "result", "status": "ok", "req": "o1", "kind": "text", "sha256": "abc", "body": CANARY + "body"})
+	var oc := rows_with(orr.trace_rows(), "outcome")
+	check("AiRelay records an ok outcome", oc.size() == 1 and oc[0].get("status") == "ok" and oc[0].get("req") == "o1" and oc[0].get("kind") == "text" and no_canary(orr.trace_rows()))
+	# 6: cancel.
+	var cr := relay_in("surv_cancel")
+	cr._on_outcome({"type": "result", "status": "error", "req": "c1", "kind": "text", "code": "timeout"})
+	var cc := rows_with(cr.trace_rows(), "cancel")
+	check("AiRelay records a cancel with its reason", cc.size() == 1 and cc[0].get("req") == "c1" and cc[0].get("reason") == "timeout")
+	# 7: the outcome code survives the allow-list.
+	var ob := SimBridge.new()
+	ob.trace_in(3, {"status": "ok", "events": [{"k": "ai_accepted", "req": "a1", "outcome": "accepted", "body": CANARY}]})
+	var orows := ob.trace_rows()
+	check("the outcome field survives the allow-list", orows.size() == 1 and orows[0].get("outcome") == "accepted" and no_canary(orows))
+	# 8: ids with - and : are kept verbatim.
+	check("trace_clean keeps an id like orb_sol-a:1 verbatim", SimBridge.trace_clean("orb_sol-a:1") == "orb_sol-a:1" and SimBridge.trace_clean("a b") == "?")
+	var ib := SimBridge.new()
+	ib.trace_out(1, [{"k": "ai_open", "entity_id": "orb_sol-a:1", "req": "r-1:2"}])
+	check("a row keeps - and : in ids", ib.trace_rows()[0].get("entity_id") == "orb_sol-a:1" and ib.trace_rows()[0].get("req") == "r-1:2")
 	return true
