@@ -1,0 +1,149 @@
+# W16-2 sprint plan · F9 playtest snapshot, sidecar trace and log exporter
+
+**Approved by Mark's attended Wave-16 tranche 2026-12-11: no stop-for-approval pause.** Implementation starts from `ef7746f3` on `mission/stapledon-iter169` (draft PR #543, with all of W16-1). The sprint implements only W16-2, its conflict-surface rows, AC4 and the controller-only AC4b dependency. [Wave-16 design](wave16-live-ai-contact-and-charter-policies.md#sub-milestone-w16-2-f9-laptop--studio-playtest-snapshot--log-exporter)
+
+| Executor run | Outcome | Min · work + reserve | Estimated LOC · code + tests |
+|---|---|---:|---:|
+| M1 | File logging, bounded redacted rings, pure secret guard and shell parity | 28 + 7 | 240 |
+| M2 | F9/button exporter, local bundle, guarded off-thread upload and honest toasts | 29 + 6 | 250 |
+| M3 | Studio pull helper, negative-control pull test and Make gate wiring | 24 + 6 | 135 |
+| Total | Three 35-minute executor runs | 105 | **625** |
+
+The design estimates ~460 LOC. The 165-line reserve is for the table-driven upload failure matrix, binary/value-guard parity fixtures and the pull-before-publish negative controls. Three runs keep each change and its tests at or below 250 LOC. The implementation reuses `demos/benchmark_upload.gd`'s CLI discovery, `Thread` and Perl alarm pattern, `AiSettings.session_key_path`, the existing `SceneTree` pass/fail harness and `tools/evidence_secret_guard.sh`. The controller runs integration gates and cross-family evaluation after M3; no executor performs a real upload or pull.
+
+Run M1 → M2 → M3. Start each run with its named red tests, implement against fixture-only paths, run its gates in order and record every named mutation going red in an ignored scratch copy. There are no human-decision gates and no open questions.
+
+## Scope and guardrails
+
+- Only W16-2 files in the charter's Wave-16 grant are touched. `tools/evidence_secret_guard.sh` and `export_presets.cfg` are read-only; `ui/ai_indicator.gd` stays untouched. To keep the guard itself inside that explicit grant, `PlaytestSecretGuard` is a pure `RefCounted` **inner class in `ui/playtest_exporter.gd`**, not an additional ungranted `ui/playtest_secret_guard.gd`.
+- Every new `.gd` is committed with its `.uid`: `ui/playtest_exporter.gd(.uid)` in M1 and `tests/test_playtest_exporter.gd(.uid)` in M1. Shell fixtures need no UID. Controller owns all commits; executors do no git writes.
+- No network, live AI, real `gcloud`, real upload/pull, GPU gate or publish. All cloud tests inject a fixture executable or an explicitly nonexistent fixture path. AC4b is a controller read-only dependency, not an executor step.
+- The exporter is inert when Godot is headless or any `AiSettings.AUTOMATION_FLAGS` entry is present. Tests exercise windowed behavior with a subclass/seam that overrides only display/automation predicates, capture image, scratch paths, clock/id and CLI; production defaults remain unchanged.
+- Never put key text, environment values, prompt bodies, AI result bodies, cast or segments into a trace or diagnostic. Guard failures report only a candidate name/file and never print a candidate value. Restore all fixture environment variables after each test.
+- `make test` gains the Godot playtest target; `ci-fast` does not, because its documented clean-Linux tier has no Godot. Keep all existing targets and failure-name baselines intact.
+
+**AILANG prompt version loaded:** `v0.16.21` via `runtime/bin/ailang prompt --version-active`. The project declaration remains `v1.0.0-rc.5`; the measured bundled binary reports `AILANG v1.0.0`, commit `32083c8`. Godot is `4.7.2.stable.official.ed1daf0bf`. No AILANG source or package change is planned.
+
+| Registry reuse | Decision |
+|---|---|
+| M1 | `none`. Project-local Godot logging, protocol summaries and a GDScript mirror of the tracked shell guard. |
+| M2 | `none`. Reuse Godot `Image`, `FileAccess`, `Thread`, `OS.execute`, existing AI settings and the benchmark uploader pattern. |
+| M3 | `none`. Shell glue and the existing read-only evidence guard; no package or online registry query. |
+
+## Gate baselines at `ef7746f3`
+
+The planner ran these from the clone root. A positive Godot result requires exit 0, nonzero passes, zero failures and the suite summary. Existing sandbox write/certificate diagnostics are evidence limitations, not passes. New tests must first fail for the named behavior; preservation checks use their named mutation as the failing-first control.
+
+| Gate | Command | Measured base result |
+|---|---|---|
+| G0 | `make import AILANG=runtime/bin/ailang` | Exit 0; class cache populated. Emitted macOS CA-certificate, `positions.csv` translation and sandbox-denied external editor-settings write errors. |
+| G1 | `AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_ai_settings.gd` | Exit 0, **`126 passed, 0 failures`**. Sandbox could not write `user://logs/godot.log`; image-load and CA diagnostics remained nonfatal. |
+| G2 | `make no-twitch-test AILANG=runtime/bin/ailang` | **Measured red, make rc 2; `26 passed, 10 failures`.** Existing failures include NT3 crew decisions, NT2 commit-dialog setup and NT4 guided-voyage/review setup. Clean-host green baseline is controller evidence; W16-2 must pass every new F9 assertion and add no failing check name. |
+| G3 | `make uid-guard` | Exit 0, `uid-guard: ok (567 .uid files)`. |
+| G4 | `make script-gate-lint` | Exit 0, 332 `--script` invocations (214 through `$(SCRIPT_GATE)`, 118 baseline), 66 includes, 67 makefiles; all 9 prerequisite pairs hold. |
+| G5 | `make python-guard` | Exit 0, 25 allowlisted, 0 awaiting AILANG port. |
+| G6 | `make ci-fast AILANG=runtime/bin/ailang` | **UNMEASURED IN SANDBOX**; controller integration gate. It has dependency-lock/checkout recipes and is outside the focused runs. |
+| G7 | AC4b read-only bucket check below | **UNMEASURED / CONTROLLER ONLY**. No planner or executor gcloud call is permitted. |
+
+## M1 · Logging, bounded redacted traces and secret-guard parity
+
+**Files.** `project.godot`, `bridge/sim_bridge.gd`, `bridge/ai_relay.gd`, `ui/playtest_exporter.gd`, `ui/playtest_exporter.gd.uid`, `tests/test_playtest_exporter.gd`, `tests/test_playtest_exporter.gd.uid`.
+
+Add `[debug] file_logging/enable_file_logging=true` and `file_logging/max_log_files=5`. Add one bounded helper per bridge retaining exactly the last 100 chronologically ordered summaries. `SimBridge` records outbound intent `k` plus bounded request/entity IDs at `_send`, and inbound status/refusal/event codes plus IDs at `_finish`; `AiRelay` records request/open kind, req/entity IDs, route/outcome/refusal/cancel codes. Expose a duplicate for export, never mutable internal storage. Use explicit allow-listed fields: do not duplicate incoming event/request dictionaries.
+
+In the exporter's pure inner `PlaytestSecretGuard`, mirror the shell guard exactly: `NAME_FILTER='TOKEN|KEY|SECRET|PASSWD|PASSWORD|_PAT|AUTH|CREDENTIAL'`, case-insensitive over valid environment names; `MIN_LEN=8`; strip CR, split lines, trim spaces/tabs and skip PEM BEGIN/END marker lines. Candidates comprise matching environment values, `ai_key_gemini`, `ai_key_openrouter` and every `.ai_key_session_*` file in the injectable settings directory (production `user://`). Provide byte substring scanning over all four bundle files and text scrubbing with the five design regexes: `AIza[0-9A-Za-z_-]+`, `AQ\.[0-9A-Za-z._-]+`, `sk-[0-9A-Za-z_-]+`, `Bearer\s+\S+`, `x-goog-api-key\S*`.
+
+`tests/test_playtest_exporter.gd` extends `SceneTree`, defers its runner, uses `check(label, ok)`, `passes`/`failures`, prints `playtest-exporter: %d passed, %d failures`, and exits nonzero on any failure or harness error. Fixtures live only under `.godot/tmp/playtest-exporter`; no real user key is read.
+
+| Test to write first | Fixture and assertion | One mutation that must turn it red |
+|---|---|---|
+| M1.1 `file logging is enabled with five rotations` | Load project settings and assert the two exact values; assert no other project setting changed through the focused diff. | Set `max_log_files=1`. |
+| M1.2 `sim and AI rings retain 100 code/id summaries only` | Feed 105 synthetic sends/events/outcomes containing canary `prompt`, `body`, `env`, `cast`, `segments` and key fields. Assert size 100, first five evicted, order/allowed keys and bounded IDs; recursively assert no canary field or value occurs. Repeat boundary 99/100/101. | Append without evicting the oldest row. |
+| M1.3 `regex scrub removes all five credential shapes` | Plant each shape and multiline Bearer text into `state.json`, `sim_trace.ndjson` and `godot_tail.log`; assert valid JSON/NDJSON where applicable, no regex match and unrelated prose retained. Scrub is deterministic and does not alter PNG bytes. | Remove the `AIza` scrub pattern. |
+| M1.4 `guard candidates mirror names, length, lines and key files` | Table-drive matching/nonmatching names, 7/8-byte values, CRLF/multiline/trim/PEM cases, both saved keys and both session keys. Assert candidate identity/count and never log values. | Change `MIN_LEN` from 8 to 7. |
+| M1.5 `planted bundles have GDScript/shell verdict parity, including PNG and non-regex values` | For each of the four files, plant `AIzaFAKE_playtest_9f27` supplied by test-only `PLAYTEST_FAKE_KEY` and `ai_key_gemini`; run pre/post-scrub cases. Also plant non-regex `plain-playtest-canary-9f27` in each file, including raw `screenshot.png` bytes. Harness exports identical candidates to `OS.execute("sh", ["tools/evidence_secret_guard.sh", bundle])`; assert both return block on every planted bundle and text scrub alone cannot clear the PNG/value hit. | Make `scan_file` decode text and skip binary/PNG bytes. |
+| M1.6 `clean and regex-only scrubbed bundles are positive controls` | With the same candidates present, a clean four-file bundle and a bundle containing only regex-shaped unknown values after scrubbing both pass GDScript and shell guards; assert shell rc 0 and guard true. Also assert a 7-byte value is ignored by both. | Make the GDScript guard reject whenever any candidate exists rather than when bytes match. |
+
+For M1.5/M1.6, the harness may copy fixture candidate values into matching test-only environment names solely so the shell sees the same candidate set. It must restore the parent environment and must never pass values in argv or output.
+
+**Gate order.** G0 → red M1 tests → implement M1 → G1-style direct run of `tests/test_playtest_exporter.gd` → M1.1–M1.6 named mutations → G3 → G4 → G5. M2 remains red/absent until its own run; use `--only` filtering if needed so unfinished M2 cases are not reported as M1 regressions.
+
+## M2 · F9 exporter, local bundle and fixture-tested off-thread upload
+
+**Files.** `ui/playtest_exporter.gd`, `demos/ship_consoles.gd`, `tests/test_playtest_exporter.gd`, `tests/test_no_twitch.gd`, `tests/fixtures/playtest_gcloud.sh`, `tests/fixtures/playtest_gcloud_missing` (a non-executable placeholder documenting the no-CLI case).
+
+Wire one exporter owner into `ShipConsoles.setup`. F9 and a compact top-chrome `📤 F9` button call the same request method. The button participates in `_keep_chrome_z_order`/top-right layout and is hidden whenever `_is_recording_display_audit()` is true, including visibility refreshes. Read AI-panel visibility through the existing `demo.ai_session.indicator.panel` without editing `AiIndicator`; inject that predicate in tests.
+
+Before capture, reject headless/automation without creating a directory or starting a CLI. If the AI settings panel is visible, show exactly `Close AI settings to export a playtest log` and write nothing. Otherwise await `RenderingServer.frame_post_draw`, capture the viewport, and create `user://playtest_exports/<UTC-stamp>-<shortid>/` containing exactly:
+
+- `screenshot.png` (production viewport; a valid 2×2 PNG injection in headless behavioral tests);
+- `state.json` with build version, OS summary, active station, clock, journey/orbit, Contact state, charter state, event deck, and key-free `AiSession` status/recent outcome codes;
+- `sim_trace.ndjson`, one summary per line from the M1 rings;
+- `godot_tail.log`, at most the last 65,536 bytes of `user://logs/godot.log`.
+
+Scrub the three text artifacts, then scan **all four** with `PlaytestSecretGuard`. A hit performs zero CLI calls and shows exactly `⚠ Upload blocked (secret value found), saved locally: user://playtest_exports/<id>`. Keep the local bundle after every outcome.
+
+For an allowed clean bundle, discover gcloud as the benchmark does, with an explicit test override. Upload on one worker `Thread`; poll/join it on the main thread and emit toasts there. Production argv follows `demos/benchmark_upload.gd:47-56`: `/usr/bin/perl -e 'alarm 60; exec @ARGV; exit 127;' /usr/bin/env ... <cli> storage cp ...`; add `-u CLOUDSDK_CONFIG` to the `/usr/bin/env` arguments so neither inherited environment nor argv carries that name. PATH is the benchmark's Homebrew/local prefix plus inherited PATH. First copy the directory to `gs://stapledons-voyage-dev-builds/playtest-logs/<id>/`, then copy a small pointer to `gs://stapledons-voyage-dev-builds/playtest-logs/latest.json`; pointer fields are `id`, `prefix=playtest-logs/<id>/` and `created_utc`. Both rc 0 are required for success. Tests inject `alarm_seconds=1`; production remains 60.
+
+Toasts last 3 seconds, do not block play, and are exactly:
+
+- both rc 0: `✓ Playtest log uploaded: <id>`;
+- failure: `⚠ Upload failed (<reason>), saved locally: user://playtest_exports/<id>`, reason `no gcloud`, `not signed in`, `permission denied`, `timeout`, or `exit <rc>`;
+- guard: the exact blocked string above.
+
+Map fixture stderr for authentication/permission before generic `exit <rc>`; map the Perl alarm to `timeout`. Never show ✓ for a missing CLI, either copy failing, a timeout or a guard hit. A second request while the worker is alive is refused without another thread. `_exit_tree`/pre-delete stops polling and joins the alarm-bounded worker; no toast targets a freed node.
+
+`tests/fixtures/playtest_gcloud.sh` records argv and a nonsecret environment receipt in a harness-selected scratch log and uses `PLAYTEST_FAKE_GCLOUD_MODE`: `ok`, `auth`, `permission`, `exit42`, or `sleep`. It can fail the first or second `cp`; it never contacts a cloud service. The missing path never falls back to discovery.
+
+| Test to write first | Fixture and assertion | One mutation that must turn it red |
+|---|---|---|
+| M2.1 `bundle has four bounded key-free artifacts` | Simulate interactive export with 70 KB log, 105 trace rows and state containing prompt/key canaries. Assert UTC-shortid path, exactly four files, valid 2×2 PNG, required state sections, 100 NDJSON rows and 65,536-byte tail; no unredacted regex shapes. | Read the whole Godot log instead of seeking to the final 65,536 bytes. |
+| M2.2 `F9 and 📤 F9 share the path and audit hides the button` | Press the button and F9 with distinct injected IDs; assert one export per trigger and identical guards. Toggle `_is_recording_display_audit()` through demo setup and refresh; assert button hidden in every audit layout update. | Hide the button only during initial setup, not subsequent audit refresh. |
+| M2.3 `headless and every automation flag are inert` | Table-drive natural headless and each `AUTOMATION_FLAGS` entry. Assert no directory, capture call, worker, CLI receipt or toast. | Remove the automation arm from the inert predicate. |
+| M2.4 `visible AI settings refuses before capture` | Make the panel predicate true and use capture/CLI canaries. Assert exact refusal, no directory and no capture; repeat through F9 and button. | Move the panel check after screenshot capture. |
+| M2.5 `PNG-only value hit blocks upload and keeps the local bundle` | Plant the non-regex saved-key value only in PNG bytes after text scrub. Assert both guards block, zero fake-gcloud receipts, all four local files remain and exact `Upload blocked` toast. | Run the value guard only over the three text artifacts. |
+| M2.6 `success uploads the dev prefix then latest with no Cloud SDK override` | Fixture rc 0 for both copies; export parent `CLOUDSDK_CONFIG` as a sentinel. Assert exact success toast/ID, ordered argv destinations, pointer JSON, Perl alarm 60 default, no `CLOUDSDK_CONFIG` in fake environment or argv, and no bucket other than the dev destination. | Show success after the directory copy without waiting for `latest.json`. |
+| M2.7 `every failure toast is honest and the worker has a bounded wait` | Table-drive nonexistent CLI, auth stderr, permission stderr, rc 42 on each copy, and sleeping fixture with 1 s alarm. Poll `poll()` via `await process_frame`/short timer until `thread == null` or `Time.get_ticks_msec() > start + 5000`; on deadline fail and join the already alarm-bounded worker. Assert exact reason/local toast, thread cleanup, no success string in current or prior toast, and elapsed <5 s. | Convert every nonzero rc to `exit <rc>` before classifying `timeout`. |
+| M2.8 `tests/test_no_twitch.gd` · `NT6 headless F9 writes no playtest bundle` | Use a per-demo scratch `playtest_export_dir`, valid capture seam and fake CLI solely to make the mutation observable. After the existing F9-containing sweep in each of four states, assert the export directory is absent and CLI receipt/worker count is zero; retain every old assertion. | Make the exporter's headless predicate return false. |
+
+**Gate order.** Red M2.1–M2.8 → implement M2 → `AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd` → all M2 mutations, including each failure-matrix row → G2 → G1 → G3 → G4 → G5. G2 acceptance is four new NT6 passes and no new failing name against the measured 26/10 sandbox baseline; the controller also runs its clean-host baseline/green comparison. No success-path test uses the production CLI discovery.
+
+## M3 · Studio pull helper and Make integration
+
+**Files.** `tools/pull_playtest_log.sh`, `tests/test_pull_playtest_log.sh`, `mk/playtest.mk`, `Makefile`.
+
+`tools/pull_playtest_log.sh` is `set -eu` shell with `umask 077`, an injectable `GCLOUD` and destination default `.godot/tmp/playtest-latest`. It downloads `playtest-logs/latest.json` into a private staging directory, parses only the pointer with the platform's existing JSON tool, validates `id` and exact `prefix=playtest-logs/<id>/` (reject empty, `..`, absolute paths and other prefixes), then downloads that bundle into staging. Before publishing the destination, printing bundle contents or invoking any consumer, run the unchanged `tools/evidence_secret_guard.sh` over the staged bundle. Only a clean guard may atomically replace the destination. A download/parse/guard failure leaves the prior destination untouched and removes staging. Never print candidate values.
+
+`mk/playtest.mk` defines:
+
+- `playtest-exporter-test: import`, using `$(SCRIPT_GATE)` with a 180 s outer bound and summary regex `^playtest-exporter: [1-9][0-9]* passed, 0 failures$$` around `$(GODOT_SIM) --headless --path . --script tests/test_playtest_exporter.gd`;
+- `pull-playtest-log-test`, running the shell fixture suite with no real CLI;
+- `pull-playtest-log`, invoking the production helper for the controller/user, never as a test dependency;
+- `test: playtest-exporter-test pull-playtest-log-test`, following `mk/inner-outer-ui.mk`'s headless `make test` pattern. Do not add these to no-Godot `ci-fast`.
+
+`Makefile` only includes `mk/playtest.mk`. `tests/test_pull_playtest_log.sh` uses a local fake `gcloud` that copies fixture pointers/bundles and records call order. Its own counter/summary is `pull-playtest-log: %d passed, %d failures`.
+
+| Test to write first | Fixture and assertion | One mutation that must turn it red |
+|---|---|---|
+| M3.1 `clean pull guards then publishes the exact latest bundle` | Fake latest and clean four-file bundle with a matching candidate environment. Assert two downloads, guard clean, final path has exactly the staged four files and a consumer marker is created only after guard success. | Publish/move the bundle before invoking the guard. |
+| M3.2 `dirty PNG pull is refused before any consumer` | Preseed an old destination; fake a new bundle whose PNG contains the non-regex candidate. Assert guard rc 1, nonzero helper, no new destination/consumer marker, old destination unchanged and no candidate in output. | Run the guard only on `*.json`, `*.ndjson` and `*.log`. |
+| M3.3 `bad pointer or missing CLI cannot select another path` | Table-drive `../escape`, absolute/wrong prefix, malformed JSON, missing ID and nonexistent injected CLI. Assert no bundle fetch/publish and a bounded nonzero result. | Accept any pointer prefix beneath the bucket instead of exact `playtest-logs/<id>/`. |
+
+**Gate order.** Red M3.1–M3.3 → implement M3 → `make pull-playtest-log-test AILANG=runtime/bin/ailang` → `make playtest-exporter-test AILANG=runtime/bin/ailang` → M3 mutations → G2 → G3 → G4 → G5. Controller then runs G6 and the relevant `make test` selection on a clean host. Never invoke the real `pull-playtest-log` target in this sprint.
+
+## AC4/AC4b coverage and integration handoff
+
+- **AC4:** M1.1–M1.6 prove logging, bounded redaction, regex scrub, binary/value guard and shell parity; M2.1–M2.8 prove bundle contents, F9/button, automation/headless inertness, settings refusal, exact failure/success toasts, dev destination and no `CLOUDSDK_CONFIG`; M3 proves Studio-side guard-before-read. Final commands are `make playtest-exporter-test no-twitch-test AILANG=runtime/bin/ailang`.
+- **AC4b, controller only, before any future real upload:** run `gcloud storage buckets describe gs://stapledons-voyage-dev-builds --format='value(iamConfiguration.publicAccessPrevention)'` and require `enforced`; inspect the described bucket IAM and require no `allUsers` binding. Record the output as external evidence. This is read-only and is not an executor milestone or a license to upload.
+- **No real upload happens in W16-2.** Mark's laptop write permission remains intentionally observable only on a later attended export; failure is honest and local. Mark's visual acceptance of the button/toasts remains part of the W16-5 combined dev-build review.
+- **Integration:** controller reruns G1–G6 with the pinned runtime and compares G2 failing names to base, verifies both new UIDs, reviews only granted files, then obtains independent cross-family evaluation. No GPU gates or publish are part of this sprint.
+
+## Risks and mitigations
+
+1. **Worker lifetime at quit.** One live worker only; main-thread polling/toasts, 60 s Perl alarm (1 s fixture), bounded 5 s test deadline and explicit join during teardown prevent orphan threads and late UI access.
+2. **Headless screenshot.** Production returns before directory/capture when headless; windowed capture waits for `frame_post_draw`; behavioral tests inject a known PNG rather than asking a dummy renderer for pixels.
+3. **False success toast.** Both directory and `latest.json` copies must return 0; every nonzero/missing/timeout/guard branch is table-tested and checked for absence of ✓.
+4. **Unbounded or sensitive rings.** Fixed capacity 100, oldest eviction, allow-listed codes/IDs and recursive canary tests prevent growth and accidental prompt/key/body capture.
+5. **Secret leaks after text scrub.** Value scanning includes raw PNG bytes and non-regex values; shell/GDScript positive and negative controls use identical candidates, and no guard output contains a value.
+6. **Cloud configuration accidentally crosses the W16-1 fence.** `/usr/bin/env -u CLOUDSDK_CONFIG` plus fake-environment/argv assertions prove the exporter does not carry it; the AI child's `LIVE_WRAP` remains untouched.
+7. **Baseline contamination.** The measured no-twitch sandbox result is already 26/10. Do not claim it green: require all new NT6 checks green and the old failing-name set unchanged, with controller clean-host evidence.

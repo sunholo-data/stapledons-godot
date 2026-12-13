@@ -1,0 +1,399 @@
+{
+  "sprint_id": "W16-2",
+  "status": "planned",
+  "approved": true,
+  "created": "2026-12-13",
+  "design_doc": "design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md",
+  "sprint_plan": "design_docs/planned/r3/wave16-w16-2-sprint.md",
+  "branch": "mission/stapledon-iter169 at ef7746f3 (draft PR #543, includes all of W16-1).",
+  "origin": "mission-stapledon iteration 169, attended December 11 Wave-16 tranche, W16-2 only.",
+  "github_issues": [],
+  "ailang": {
+    "pin": "v1.0.0-rc.5",
+    "binary": "runtime/bin/ailang",
+    "measured_binary": "AILANG v1.0.0 (32083c8)",
+    "prompt_version_loaded": "v0.16.21"
+  },
+  "external_dependencies": [
+    "Controller clean-host rerun of no-twitch-test and comparison with the planner's sandbox-red 26 passed/10 failures baseline; all new NT6 checks must pass and no old failing name may change.",
+    "Controller-only AC4b before any future real upload: gcloud storage buckets describe gs://stapledons-voyage-dev-builds --format='value(iamConfiguration.publicAccessPrevention)' must read enforced and the described IAM must have no allUsers binding. No executor runs gcloud.",
+    "Controller runs ci-fast and the relevant make test selection after M3, then obtains independent cross-family evaluation.",
+    "Mark's visual acceptance of the F9 button and toasts remains part of the W16-5 combined dev-build review; no real upload or publish occurs in W16-2."
+  ],
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": "none",
+      "action": "none",
+      "reason": "Project-local Godot file logging, bounded trace summaries and a pure GDScript mirror of the tracked shell guard."
+    },
+    {
+      "milestone": "M2",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse Godot Image, FileAccess, Thread and OS.execute, existing AI settings and demos/benchmark_upload.gd's CLI/Perl-alarm pattern."
+    },
+    {
+      "milestone": "M3",
+      "package": "none",
+      "action": "none",
+      "reason": "Shell glue and the existing read-only evidence guard; no new dependency or online registry query."
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 625,
+    "estimated_total_loc": 625,
+    "estimated_days": 1,
+    "estimated_executor_minutes": 105,
+    "basis": "Three focused 35-minute runs, each at most 250 LOC, reusing the existing Godot test, benchmark upload, AI key-path and evidence-guard patterns. The 165 LOC above the design estimate covers upload failure matrices, binary/value parity fixtures and pull-before-publish controls."
+  },
+  "critical_path": [
+    "M1",
+    "M2",
+    "M3"
+  ],
+  "pause_points": [],
+  "questions_for_mark": [],
+  "features": [
+    {
+      "id": "M1",
+      "description": "File logging, bounded redacted rings, pure secret guard and shell parity",
+      "estimated_loc": 240,
+      "executor_minutes": 35,
+      "dependencies": [],
+      "files": [
+        "project.godot",
+        "bridge/sim_bridge.gd",
+        "bridge/ai_relay.gd",
+        "ui/playtest_exporter.gd",
+        "ui/playtest_exporter.gd.uid",
+        "tests/test_playtest_exporter.gd",
+        "tests/test_playtest_exporter.gd.uid"
+      ],
+      "tests": [
+        {
+          "id": "M1.1",
+          "test": "tests/test_playtest_exporter.gd · file logging is enabled with five rotations",
+          "fixture_and_assertion": "Load project settings and assert enable_file_logging=true and max_log_files=5, with no unrelated project setting changed.",
+          "kills_which_mutation": "Set max_log_files=1."
+        },
+        {
+          "id": "M1.2",
+          "test": "tests/test_playtest_exporter.gd · sim and AI rings retain 100 code/id summaries only",
+          "fixture_and_assertion": "Feed 105 synthetic sends/events/outcomes containing prompt, body, env, cast, segments and key canaries. Assert capacity 100, oldest eviction, order, bounded IDs and allow-listed fields at 99/100/101 and 105 rows; recursively reject canaries.",
+          "kills_which_mutation": "Append without evicting the oldest row."
+        },
+        {
+          "id": "M1.3",
+          "test": "tests/test_playtest_exporter.gd · regex scrub removes all five credential shapes",
+          "fixture_and_assertion": "Plant AIza, AQ., sk-, Bearer and x-goog-api-key shapes in state.json, sim_trace.ndjson and godot_tail.log. Assert no regex match, valid text formats and retained prose; PNG bytes are unchanged.",
+          "kills_which_mutation": "Remove the AIza scrub pattern."
+        },
+        {
+          "id": "M1.4",
+          "test": "tests/test_playtest_exporter.gd · guard candidates mirror names, length, lines and key files",
+          "fixture_and_assertion": "Table-drive NAME_FILTER matches/nonmatches, 7/8-byte values, CRLF/multiline/trim/PEM cases, both saved keys and .ai_key_session_* files. Assert candidate identity/count without logging values.",
+          "kills_which_mutation": "Change MIN_LEN from 8 to 7."
+        },
+        {
+          "id": "M1.5",
+          "test": "tests/test_playtest_exporter.gd · planted bundles have GDScript/shell verdict parity, including PNG and non-regex values",
+          "fixture_and_assertion": "Plant AIzaFAKE_playtest_9f27 via PLAYTEST_FAKE_KEY and ai_key_gemini into each of four bundle files, pre/post scrub. Plant plain-playtest-canary-9f27 into each, including raw PNG. Export identical candidates to tools/evidence_secret_guard.sh via OS.execute and assert both block every planted bundle.",
+          "kills_which_mutation": "Make scan_file decode text and skip binary/PNG bytes."
+        },
+        {
+          "id": "M1.6",
+          "test": "tests/test_playtest_exporter.gd · clean and regex-only scrubbed bundles are positive controls",
+          "fixture_and_assertion": "With candidates present, clean four-file and unknown-regex-only scrubbed bundles pass both guards; a 7-byte candidate is ignored by both. Shell returns rc 0 and GDScript returns true.",
+          "kills_which_mutation": "Reject whenever any candidate exists instead of only when bytes match."
+        }
+      ],
+      "gates": [
+        {
+          "id": "G0",
+          "command": "make import AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0 with populated class cache; macOS CA, positions.csv translation and sandbox-denied external editor-settings write diagnostics."
+        },
+        {
+          "id": "P1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd",
+          "expected_base": "New SceneTree suite; M1 cases written red first. Final summary must be playtest-exporter: nonzero passed, 0 failures with no unfinished M2 cases counted as M1 failures."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Measured exit 0, 567 tracked .uid files."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Measured exit 0, 332 script invocations, 66 includes and 67 makefiles."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Measured exit 0, 25 allowlisted and 0 awaiting AILANG port."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC4: Persistent file logging retains five rotations.",
+        "AC4: Sim and AI traces hold only the last 100 allow-listed code/id summaries and no prompts, environment values, keys or bodies.",
+        "AC4: Regex scrub plus value guard covers all four files including PNG bytes; planted and clean bundles have shell/GDScript verdict parity."
+      ],
+      "status": "pending",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": "PlaytestSecretGuard is a pure inner class of ui/playtest_exporter.gd to remain inside the explicit Wave-16 file grant. tools/evidence_secret_guard.sh and export_presets.cfg are read-only. New exporter and test .uid files land with M1.",
+      "commits": []
+    },
+    {
+      "id": "M2",
+      "description": "F9/button exporter, local bundle, guarded off-thread upload and honest toasts",
+      "estimated_loc": 250,
+      "executor_minutes": 35,
+      "dependencies": [
+        "M1"
+      ],
+      "files": [
+        "ui/playtest_exporter.gd",
+        "demos/ship_consoles.gd",
+        "tests/test_playtest_exporter.gd",
+        "tests/test_no_twitch.gd",
+        "tests/fixtures/playtest_gcloud.sh",
+        "tests/fixtures/playtest_gcloud_missing"
+      ],
+      "tests": [
+        {
+          "id": "M2.1",
+          "test": "tests/test_playtest_exporter.gd · bundle has four bounded key-free artifacts",
+          "fixture_and_assertion": "Simulate interactive export with 70 KB log, 105 trace rows and prompt/key canaries. Assert UTC-shortid path, exactly screenshot.png/state.json/sim_trace.ndjson/godot_tail.log, valid PNG, required state, 100 NDJSON rows, 65536-byte tail and no unredacted regex shapes.",
+          "kills_which_mutation": "Read the whole Godot log instead of seeking to the final 65536 bytes."
+        },
+        {
+          "id": "M2.2",
+          "test": "tests/test_playtest_exporter.gd · F9 and 📤 F9 share the path and audit hides the button",
+          "fixture_and_assertion": "Trigger button and F9 with distinct IDs; assert one export each and identical guards. Toggle display-audit setup and refresh layouts; button is hidden every time.",
+          "kills_which_mutation": "Hide the button only during initial setup, not subsequent audit refresh."
+        },
+        {
+          "id": "M2.3",
+          "test": "tests/test_playtest_exporter.gd · headless and every automation flag are inert",
+          "fixture_and_assertion": "Table-drive natural headless and every AiSettings.AUTOMATION_FLAGS value; assert no directory, capture, worker, CLI receipt or toast.",
+          "kills_which_mutation": "Remove the automation arm from the inert predicate."
+        },
+        {
+          "id": "M2.4",
+          "test": "tests/test_playtest_exporter.gd · visible AI settings refuses before capture",
+          "fixture_and_assertion": "Set the panel predicate true with capture/CLI canaries. F9 and button show exactly Close AI settings to export a playtest log and create/capture/upload nothing.",
+          "kills_which_mutation": "Move the panel check after screenshot capture."
+        },
+        {
+          "id": "M2.5",
+          "test": "tests/test_playtest_exporter.gd · PNG-only value hit blocks upload and keeps the local bundle",
+          "fixture_and_assertion": "Plant a non-regex saved-key value only in PNG bytes after text scrub. Both guards block; fake gcloud has zero receipts, four local files remain and exact Upload blocked toast appears.",
+          "kills_which_mutation": "Run the value guard only over the three text artifacts."
+        },
+        {
+          "id": "M2.6",
+          "test": "tests/test_playtest_exporter.gd · success uploads the dev prefix then latest with no Cloud SDK override",
+          "fixture_and_assertion": "Fixture returns 0 for both copies with parent CLOUDSDK_CONFIG sentinel. Assert exact success toast, ordered dev-bucket argv, latest pointer JSON, production alarm 60 and no CLOUDSDK_CONFIG in fake environment or argv.",
+          "kills_which_mutation": "Show success after directory copy without waiting for latest.json."
+        },
+        {
+          "id": "M2.7",
+          "test": "tests/test_playtest_exporter.gd · every failure toast is honest and the worker has a bounded wait",
+          "fixture_and_assertion": "Table-drive no CLI, auth, permission, rc42 on either copy and sleep with 1 s alarm. Poll each frame/short timer until thread null or a 5000 ms monotonic deadline; fail and join on deadline. Assert exact reason/local toast, cleanup, elapsed under 5 s and never a success tick.",
+          "kills_which_mutation": "Convert every nonzero rc to exit <rc> before classifying timeout."
+        },
+        {
+          "id": "M2.8",
+          "test": "tests/test_no_twitch.gd · NT6 headless F9 writes no playtest bundle",
+          "fixture_and_assertion": "Use per-demo scratch export path, valid capture seam and fake CLI only to expose the mutation. After the existing F9-containing sweep in all four states, assert no export directory, worker or CLI receipt while preserving every old assertion.",
+          "kills_which_mutation": "Make the exporter's headless predicate return false."
+        }
+      ],
+      "gates": [
+        {
+          "id": "P1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd",
+          "expected_base": "M2.1-M2.7 written red first; final nonzero passed, 0 failures. All upload branches use fixture CLI or explicit nonexistent fixture path."
+        },
+        {
+          "id": "G2",
+          "command": "make no-twitch-test AILANG=runtime/bin/ailang",
+          "expected_base": "Measured make rc 2, 26 passed/10 failures with pre-existing NT3, NT2 and NT4 failures. Acceptance: all four new NT6 assertions pass and no new failing check name; controller also supplies clean-host green comparison."
+        },
+        {
+          "id": "G1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_ai_settings.gd",
+          "expected_base": "Measured exit 0, 126 passed/0 failures with nonfatal sandbox user-log write diagnostics."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Measured exit 0, 567 tracked .uid files."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Measured exit 0, 332 script invocations, 66 includes and 67 makefiles."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Measured exit 0, 25 allowlisted and 0 awaiting AILANG port."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC4: F9 and 📤 F9 produce the four-file local bundle, are inert in headless/automation, hide during display audits and refuse before capture over AI settings.",
+        "AC4: Scrub then guard precedes upload; PNG/value hits block all CLI calls and preserve the local bundle with exact blocked toast.",
+        "AC4: Off-thread two-copy upload targets only the dev playtest-logs prefix/latest, has no CLOUDSDK_CONFIG, and exact honest toasts never show a success tick on nonzero rc or timeout.",
+        "AC4: Existing no-twitch F9 press writes no bundle in every state and introduces no failing check name."
+      ],
+      "status": "pending",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": "Production uses /usr/bin/perl alarm 60 plus /usr/bin/env -u CLOUDSDK_CONFIG and benchmark PATH/CLI discovery. Tests inject alarm 1 and poll with a 5 s deadline. Main thread owns toasts and joins the alarm-bounded worker at teardown. No real CLI discovery is used by success-path tests.",
+      "commits": []
+    },
+    {
+      "id": "M3",
+      "description": "Studio pull helper, negative-control pull test and Make gate wiring",
+      "estimated_loc": 135,
+      "executor_minutes": 35,
+      "dependencies": [
+        "M2"
+      ],
+      "files": [
+        "tools/pull_playtest_log.sh",
+        "tests/test_pull_playtest_log.sh",
+        "mk/playtest.mk",
+        "Makefile"
+      ],
+      "tests": [
+        {
+          "id": "M3.1",
+          "test": "tests/test_pull_playtest_log.sh · clean pull guards then publishes the exact latest bundle",
+          "fixture_and_assertion": "Fake latest and clean four-file bundle with matching candidates. Assert two downloads, clean guard, exact final four files and consumer marker only after guard success.",
+          "kills_which_mutation": "Publish/move the bundle before invoking the guard."
+        },
+        {
+          "id": "M3.2",
+          "test": "tests/test_pull_playtest_log.sh · dirty PNG pull is refused before any consumer",
+          "fixture_and_assertion": "Preseed old destination and plant a non-regex candidate in new PNG. Assert guard rc1, nonzero helper, no new destination/consumer marker, old destination unchanged and no candidate output.",
+          "kills_which_mutation": "Run the guard only on JSON, NDJSON and log files."
+        },
+        {
+          "id": "M3.3",
+          "test": "tests/test_pull_playtest_log.sh · bad pointer or missing CLI cannot select another path",
+          "fixture_and_assertion": "Table-drive ../escape, absolute/wrong prefix, malformed JSON, missing ID and nonexistent injected CLI. Assert bounded nonzero result with no bundle fetch or publish.",
+          "kills_which_mutation": "Accept any pointer prefix beneath the bucket instead of exact playtest-logs/<id>/."
+        }
+      ],
+      "gates": [
+        {
+          "id": "P2",
+          "command": "make pull-playtest-log-test AILANG=runtime/bin/ailang",
+          "expected_base": "New fixture-only shell suite, red first; final pull-playtest-log nonzero passed, 0 failures and no real gcloud."
+        },
+        {
+          "id": "P3",
+          "command": "make playtest-exporter-test AILANG=runtime/bin/ailang",
+          "expected_base": "New import-dependent SCRIPT_GATE target with 180 s outer bound and exact playtest-exporter nonzero-pass/0-failure summary regex."
+        },
+        {
+          "id": "G2",
+          "command": "make no-twitch-test AILANG=runtime/bin/ailang",
+          "expected_base": "Measured sandbox base 26 passed/10 failures; all new NT6 checks must pass and failing names must not grow. Controller clean-host comparison required."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Measured exit 0, 567 tracked .uid files."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Measured exit 0, 332 script invocations, 66 includes and 67 makefiles; new target must use SCRIPT_GATE."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Measured exit 0, 25 allowlisted and 0 awaiting AILANG port; no Python is added."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC4: Studio pull validates latest.json, downloads only playtest-logs/<id>/ into staging and runs the unchanged shell guard before publication or any consumer read.",
+        "AC4: playtest-exporter-test is a SCRIPT_GATE target and both headless playtest suites join make test, not the no-Godot ci-fast tier.",
+        "AC4b remains a controller-only read-only bucket description and is never implemented as an executor upload/pull step."
+      ],
+      "status": "pending",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": "Production pull-playtest-log exists for later controller/user use but is never invoked in this sprint. Tests use a local fake gcloud. Guard failure leaves the prior destination untouched and removes staging.",
+      "commits": []
+    }
+  ],
+  "reviews": [
+    {
+      "kind": "attended_approval",
+      "date": "2026-12-11",
+      "note": "Approved by Mark's attended Wave-16 tranche 2026-12-11: no stop-for-approval pause; no open questions."
+    }
+  ],
+  "pr_gate": "GitHub fast tier plus AC4 targeted headless gates, NT6/no-new-no-twitch-failure check, uid-guard, script-gate-lint, python-guard and independent cross-family evaluation. No real upload/pull, GPU gate or publish.",
+  "evaluation": {
+    "status": "pending",
+    "requirement": "Cross-family evaluator after the controller reruns targeted gates and integration checks."
+  },
+  "validation": {
+    "base_commit": "ef7746f3",
+    "runtime": "Project pin AILANG v1.0.0-rc.5; measured runtime v1.0.0 (32083c8); prompt v0.16.21; Godot 4.7.2.stable.official.ed1daf0bf",
+    "approval_note": "Approved by Mark's attended Wave-16 tranche 2026-12-11: no stop-for-approval pause",
+    "integration_gates": [
+      {
+        "id": "G1",
+        "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_ai_settings.gd",
+        "expected_base": "Measured exit 0, 126 passed/0 failures."
+      },
+      {
+        "id": "G2",
+        "command": "make no-twitch-test AILANG=runtime/bin/ailang",
+        "expected_base": "Measured red in planner sandbox: make rc2, 26 passed/10 failures, with old NT3/NT2/NT4 failures. New NT6 assertions must all pass and failing-name set must not grow; controller clean-host baseline is external evidence."
+      },
+      {
+        "id": "G3",
+        "command": "make uid-guard",
+        "expected_base": "Measured exit 0, 567 .uid files."
+      },
+      {
+        "id": "G4",
+        "command": "make script-gate-lint",
+        "expected_base": "Measured exit 0, 332 script invocations, 66 includes, 67 makefiles and 9 prerequisite pairs."
+      },
+      {
+        "id": "G5",
+        "command": "make python-guard",
+        "expected_base": "Measured exit 0, 25 allowlisted and 0 awaiting AILANG port."
+      },
+      {
+        "id": "G6",
+        "command": "make ci-fast AILANG=runtime/bin/ailang",
+        "expected_base": "UNMEASURED IN SANDBOX; controller integration gate with dependency lock/checkout recipes."
+      },
+      {
+        "id": "AC4",
+        "command": "make playtest-exporter-test no-twitch-test AILANG=runtime/bin/ailang",
+        "expected_base": "New exporter gate plus measured no-twitch baseline; exporter must be green and NT6/no-new-failure rule applies to no-twitch."
+      },
+      {
+        "id": "AC4b",
+        "command": "gcloud storage buckets describe gs://stapledons-voyage-dev-builds --format='value(iamConfiguration.publicAccessPrevention)'",
+        "expected_base": "UNMEASURED / CONTROLLER ONLY before any future real upload: require enforced and no allUsers binding in described IAM. No executor gcloud call or real upload."
+      }
+    ]
+  }
+}
