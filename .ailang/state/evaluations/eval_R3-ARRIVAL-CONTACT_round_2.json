@@ -1,0 +1,197 @@
+{
+  "sprint_id": "R3-ARRIVAL-CONTACT",
+  "evaluation_round": 2,
+  "timestamp": "2026-12-13T19:36:56Z",
+  "design_doc": "design_docs/planned/r3/arrival-and-contact.md",
+  "sprint_plan": "design_docs/planned/r3/arrival-and-contact-sprint.md",
+  "branch": "backup/dispatch-review-20261212",
+  "base_commit": "10596284b005c2b446c79b26140d7adb5a21f977",
+  "head_commit": "c9383ad0acc4c810f4c607832682445180c989f8",
+  "commit_count": 3,
+  "app_commit": "c9383ad0",
+  "scope": "An independent local reviewer in the same model family evaluated pre-publication eligibility of the private --dev build. The candidate is pinned to c9383ad0. The sprint checklist and retrospective include the accompanying working-tree updates. This does not certify cross-family review, merge, actual publication or live installation.",
+  "gate_source": "local",
+  "cross_family": false,
+  "merge_ready": false,
+  "release_ready": false,
+  "total_score": 94,
+  "score": 94,
+  "pass_threshold": 70,
+  "result": "pass",
+  "pass": true,
+  "score_breakdown": {
+    "tests_pass": 20,
+    "lint_clean": 10,
+    "acceptance_criteria": 30,
+    "code_quality": 10,
+    "documentation": 15,
+    "design_fidelity": 9
+  },
+  "scoring_basis": "Apply the local game gates specified in CLAUDE.md and the project’s R0 evaluation precedent. Verify the five prose criteria against source, independent Godot controls, targeted tests, native captures and staged deliverables. The release criterion concerns the staged app and installer before activation. It cannot certify the eventual private pointer. No compiler, example manifest or performance milestone is in scope. The code quality reduction covers long methods. The design fidelity reduction reflects the limited map-disclosure explanation in the first encounter.",
+  "hard_fails": [],
+  "automated_checks": {
+    "tests_pass": true,
+    "tests_output": "The evaluator independently reran the old Crew and moving-receiver probes on 589813d8 and c9383ad0. Both revisions passed 49 and 38 checks respectively. On the final candidate the evaluator reran 71 course, 54 captain-command, 31 contact, 17 survey, 61 illustration, 62 live bridge and 19 historical 2.21 checks. The strict bytecode VM and interpreter returned contact-exchange-ok. Both M4 bundles finished without the earlier script and formatting errors. Further isolated runs passed 109 reason-card, 51 voyage-event, 14 chair viewport, 67 voyage boundary and 64 navigation/telescope checks. I also ran the locally installed release with --headless --m4-smoke and no developer runtime or package registry. It reached Alpha with the expected 12 minimum-path unlocks and no script or formatting diagnostic. The first ci-fast3 attempt stopped at registry resolution for the audio package. The ci-fast3b run passed the historical 18-line civic comparison, 23-line v2 parity and 12 replay cases. The generic prose classifier could not evaluate any of the five criteria, so the recorded verdict uses direct execution and reviewed artifacts.",
+    "lint_clean": true,
+    "lint_output": "git diff --check passed for both the committed range and the accompanying checklist changes. uid-guard checked 588 files, and lint-precision matched all six controls. No TODO, FIXME or HACK was introduced in code.",
+    "file_sizes_ok": true,
+    "quality_basis": "No new source file exceeds 800 lines and no existing source newly crossed that threshold. Splitting the illustration cases keeps test_inner_outer_ui.gd below the threshold. Existing large modules remain. FlightContact._init, FlightContact._render and the flight harness run method each exceed 50 lines.",
+    "coverage_pct": null,
+    "todo_hack_count": 0,
+    "full_make_test": null,
+    "github_ci": null,
+    "gpu_golden": null,
+    "local_evidence_root": "/private/tmp/voyage-contact.0rDxxg",
+    "independent_probes": "/private/tmp/arrival-review.HJVjVuCX",
+    "staged_mac_build": "v0.4.0-dev.37-living-bridge-1158-gc9383ad0",
+    "codesign_deep_strict": true,
+    "archive_sha256": "548a39cfb1e8db55f447c75e51dd21e314c4570e3edfebf014550eadbe8a44d1",
+    "archive_bytes": 583014358,
+    "archive_name": "StapledonsVoyage-v0.4.0-dev.37-living-bridge-1158-gc9383ad0-macos.zip",
+    "manifest_verified": true,
+    "extracted_tree_matches": true,
+    "staged_installer_tree_matches": true,
+    "live_private_installer_verified": false,
+    "private_pointer_verified": false,
+    "local_main_included": "git merge-base confirms that c9383ad0 includes local main and origin/main at 4a2a3afe and previous private app 45e9c9a7. No remote refresh was performed by this evaluator.",
+    "staged_smokes": "mac3-prov.log and mac3-smokes.log record the correct title build, cold and control launch, painted levels, all 44 sounds, four dispatch paths, solar departure, textured bodies, 335189 displayed stars, 56 captures, the staged interior and voyage arrival. mac3-pack.log records 3128 checked, 0 skips and 0 failures. mac3-review.log verifies quiet, bio and radio using the extracted app.",
+    "staged_installer": "mac3-archive.log and mac3-local-install.log document the archive round trip and installer rehearsal. Independently verified SHA-256 against the sidecar and manifest, commit, version, deep strict signatures plus identical expanded, installed and build trees.",
+    "revisions_checked": [
+      "ce222ca3",
+      "589813d8",
+      "c9383ad0"
+    ],
+    "local_gate_inputs": [
+      "ci-fast3b.log",
+      "int3-nr.log",
+      "int3-reach.log",
+      "reopen-red.log",
+      "reopen-green.log",
+      "reopen-related.log",
+      "illustration2.log",
+      "gates4.log",
+      "contact3-radio.log",
+      "contact3-shots",
+      "alpha2-shots",
+      "mac3-prov.log",
+      "mac3-smokes.log",
+      "mac3-pack.log",
+      "mac3-archive.log",
+      "mac3-review.log",
+      "mac3-local-install.log"
+    ],
+    "conditional_gates": {
+      "compiler": false,
+      "performance_sprint": false
+    },
+    "integration_gate": "The complete retry in ci-fast3b.log ends with 21 script-gate controls passed. mac3-smokes.log ends with a successful exported interior, with no script or formatting error."
+  },
+  "acceptance_criteria": [
+    {
+      "feature_id": "M1",
+      "design_id": "A1",
+      "criterion": "Reach a review of the selected host and planet at laptop size. Keep separate confirmation and refuse stale or unavailable plans.",
+      "met": true,
+      "evidence": "I reproduced a previously freed course card on 589813d8 despite an OK summary. c9383ad0 retains it as a hidden child and the M4 gate now rejects the script and formatting diagnostics. I verified the blockout and staged bridge with both diagnostics absent. The expanded 71 course checks include reattachment, clicks at two laptop sizes, deferred and denied routes, withdrawn observations and a separate hold. reopen-green.log adds 67 boundary checks. The final radio-course capture shows Proxima to Alpha with the intended planet, 0.02570 ship years, 0.182 Earth years and 5.3 kg."
+    },
+    {
+      "feature_id": "M2",
+      "design_id": "A2",
+      "criterion": "Present observed survey facts, one coherent physical world and bounded optional art.",
+      "met": true,
+      "evidence": "The same 17 survey and the split 61 illustration checks passed independently. The 130 earlier inner/outer checks split into 69 plus 61. The retained physical model, earlier light, explicit local evidence, host and sibling identities, refusals, timeouts and late cache events are covered. I reviewed the quiet bridge, rings, inspector and day-side captures and the new radio captures. The 1158 extracted app reproduced the quiet candidate, biological clue and radio carrier. Earlier stub and loopback checks remain applicable because the adapter was unchanged."
+    },
+    {
+      "feature_id": "M3",
+      "design_id": "A3",
+      "criterion": "Enforce authoritative single transmissions, delayed observable consequences and historical protocol support.",
+      "met": true,
+      "evidence": "The 62 live 2.23 checks include malformed and repeated transmissions, stale or incorrect hosts, eligibility of the actual receipt and one-time research forwarding. The ship now forwards from its current position after matching the signed host and tx. It cannot infer a new local channel from a stored answer. AILANG interpreter and strict bytecode matched. I reran 19 protocol 2.21 checks and verified the historical negotiation guard. The independent revisit probe kept trust at 0.82 through a return crossing and reacquired the primer at 8%. The next answer raised trust by 0.18 to 1.0 and set first_contact=false."
+    },
+    {
+      "feature_id": "M4",
+      "design_id": "A4",
+      "criterion": "Make arrival and the first answer visible during play. Preserve the signed state and open the correct receipt from the dispatch.",
+      "met": true,
+      "evidence": "The original Crew approach now logs paused=true, deck open=true, deck visible=true with the station released. The original departure-before-reply case stayed committed en route to Alpha at Earth year 4.474132 and paused on first_contact_reply. Review exchange showed the historical Proxima b answer, Magnetic Dust Deflector and an eligible forwarding action. Tests exercise F6 from six stations, a reply while Crew is open, a receipt older than the eight stored messages and wrong-origin refusal. My sibling and repeat probes confirmed that the receiver remains named in the pending view and that the follow-up composer shows Trust 82%. The native c9383ad0 radio flight passed 64 checks."
+    },
+    {
+      "feature_id": "M5",
+      "design_id": "A5",
+      "criterion": "Repeat the flight, assess decisions and verify build metadata, the staged archive and installer before activating private --dev.",
+      "met": true,
+      "evidence": "The final paired flights passed 49 quiet, 32 biological and 53 radio checks with each catalogue size. No-Reach Alpha measures 0.616 years on board versus 4.365 on Earth. The underway reply passed 44 checks and the three rehearsals passed 47, 46 and 28. Existing strategy gates cover 56 voyages and 272 legs, 3/4 agency checks, 6/16 persona cells and a three-leg, 26-check visible bot run with zero hidden reads and matching VM replay. The final strict package inventory, standalone native and headless checks and local staged installer passed. The archive identity and hashes are recorded above. The live installer must be checked after activation."
+    }
+  ],
+  "documentation_check": {
+    "changelog_updated": true,
+    "examples_created": true,
+    "design_doc_status": "Approved. The sprint notes and retrospective explain the first round, chart regression, remaining strategy questions and separate release gate. The unreleased changelog and demos/orbit_review.gd give three runnable offline rehearsal options."
+  },
+  "design_fidelity": {
+    "score": 9,
+    "notes": "The authority for detections, the signed payload, speaker, message identity, delay, response and reward remains in the simulation. The game now presents the relevant decision over open stations and distinguishes a historic receipt from a local transmitter. The physical planet remains usable without optional art. The map warning still describes a possible connection without telling the captain whether any other known correspondent is currently eligible."
+  },
+  "decision_quality": {
+    "access": "The revised actual input tests reach the survey, chart, review and inbox without requiring a walking route. F6 restores a deferred decision from Crew, Navigation, Comms, Town, Archive and Contact.",
+    "visible_decisions": "Alpha’s quiet arrival names a candidate planet and offers survey or rest. Proxima’s measured biology supplies no send action. A real carrier allows decoding, silence or departure. A named sender and disclosure warning precede a signed packet. The captain can wait for an answer or have it catch the departing ship. The repeat composer now shows public trust. The next-course review exposes mass and both clocks. I read the 1401×757 captures. The pending header shortens its provenance to fit the row, while source, wait, crew interruption and actions remain legible.",
+    "independent_comparison": "payoff.gd ran five fresh live 2.23 games at seed 1170324. With Nadia, each of the five different payloads returned a trust alliance, Magnetic Dust Deflector, +0.32 trust and identical elapsed times, with no public inter-civilisation link or Sol relay. This is one controlled scenario under the existing appraisal. A map can connect another known host only when one exists. It does not show that outcomes are identical in all situations. Silence avoids a disclosure and spending time on the primer.",
+    "pacing": "The local response depends on a recorded simulation packet. Optional illustration does not authorize actions or choose a route. Existing strategy coverage tests a broader voyage, not message balance. No single score is used for play quality."
+  },
+  "feedback": [
+    {
+      "severity": "low",
+      "file": "ui/flight_contact.gd",
+      "issue": "On the first radio seed the map warning is generic. All five messages have the same immediate offer for Nadia in that controlled example.",
+      "suggestion": "For the planned strategy comparison, replay the same starting state and change one decision. Include another already-contacted host so the map can form a link. Show the prior relationship and what the simulated option would disclose."
+    },
+    {
+      "severity": "low",
+      "file": "export_presets.cfg:22",
+      "issue": "macOS Finder still shows the existing 0.1.0 bundle field. The title screen and staged manifest agree on the real git build.",
+      "suggestion": "Use the title-screen build and ZIP digest for private verification. Consider deriving the Finder version from release metadata in a future packaging change."
+    },
+    {
+      "severity": "low",
+      "file": "sim/contact_network.ail:454-455 and ui/flight_contact.gd:342",
+      "issue": "The long-voyage simulation can cap translation below 65% after loss of the linguists. The current short rehearsals do not reach this condition. The UI still offers another 60-day shift toward that threshold.",
+      "suggestion": "For the broader strategy review, explain a blocked primer from the public capabilities or a simulation-provided limit before spending additional crew time."
+    }
+  ],
+  "limitations": [
+    "No paid provider, full nightly, remote CI, GPU golden or laptop acceptance is certified. I inspected the supplied native captures and ran headless inputs in an isolated profile.",
+    "A fresh development HOME without the local AILANG package registry failed the initial live startup. The existing isolated profile with cached dependencies completed the probes. The packaged app also ran using its bundled runtime.",
+    "The export still prints catalogue CSV translation import diagnostics. Godot reports resources at exit. Neither is attributed to the contact fix.",
+    "Final timing data is observational. The no-Reach native decode acknowledged in 290 ms over 11 frames. The headless Reach rehearsal took 4347 ms over 141 frames under concurrent test load. Neither measures a controlled performance change.",
+    "No code, packaging, pointer, shared installation or external message was changed by the evaluator. The local private installer test used staged objects with process termination and auto-launch disabled.",
+    "Close-up illustration requests are manual for a live world. A successful result can persist under user://orbital_illustrations and in the relay cache. Reopening shows the physical model first. This review does not certify a browsable contact gallery or automatic illustration of every event.",
+    "The offline headless sandbox also printed a system certificate lookup warning. No live provider or network operation was needed to complete the application tests.",
+    "The fast tier reports existing lab checks outside strict mode and evaluator filesystem hooks for crew tooling. The dedicated contact exchange test passed both the strict VM and the interpreter."
+  ],
+  "notes": "Both round 1 regressions and the new map lifecycle issue have direct passing evidence. Build 1158 is eligible for the private dev update. After activation verify the installer against the actual private channel. Visual acceptance, merge and any public release remain separate.",
+  "previous_report": ".ailang/state/evaluations/eval_R3-ARRIVAL-CONTACT_round_1.json",
+  "previous_score": 49,
+  "retrospective": "docs/sprint-retros/R3-ARRIVAL-CONTACT-retro.md",
+  "private_dev_prepublication_eligible": true,
+  "regression_resolution": [
+    {
+      "initial": "Crew could hide the orbital dispatch.",
+      "observed": "The same Crew approach now gives a visible, paused card. F6 reopens it without duplication from six stations."
+    },
+    {
+      "initial": "The reply in flight opened an empty local receiver.",
+      "observed": "The original moving test now opens the matching Proxima b answer and Deflector with a report action while still en route."
+    },
+    {
+      "initial": "The pending sibling receipt hid its source and a follow-up ignored prior trust.",
+      "observed": "The same input shows Proxima b next to the Proxima d model. The known-channel composer states Trust 82%."
+    },
+    {
+      "initial": "The interim mac2 source returned zero after a previously freed card and invalid refusal formatting.",
+      "observed": "The hidden card now has a permanent parent, both debug fixtures are clean and the installed build finishes the interior route. The gate explicitly rejects both false-success patterns."
+    }
+  ],
+  "release_scope": "Only the private pre-publication decision was assessed. The release_ready field concerns an unrestricted release.",
+  "public_release_ready": false,
+  "activation_completed": false
+}
