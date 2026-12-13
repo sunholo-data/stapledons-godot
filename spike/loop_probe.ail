@@ -1,0 +1,74 @@
+module spike/loop_probe
+
+-- R3-LOOP-LAB M0: throwaway probe of sunholo/terminal_ui 0.3.0 and std/terminal on the
+-- v1.0.0 bytecode VM. Not shipped, not in any gate. Run under a pseudo-terminal:
+--   printf 'ab\033[Aq' | script -q /dev/null runtime/bin/ailang run --bytecode --package-dir sim \
+--     --caps IO,Env --entry main spike/loop_probe.ail -- native
+-- and without one (line/plain): ... --entry main spike/loop_probe.ail -- plain < /dev/null
+import std/io (println, print, flush, eprintln)
+
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/terminal (TerminalSession, info, readEvent, Key, Resize, EndOfInput, Interrupted, Idle, Text, Up, Down, Enter, Escape)
+import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, readInput, writeFrame, frameText)
+import pkg/sunholo/terminal_ui/events (Event, Input, Sized, Finished, Cancelled, NoInput, Character)
+
+pure func swatch() -> string {
+  let e = "\u{1B}"
+  let c256 = "${e}[38;5;196m█${e}[38;5;208m█${e}[38;5;226m█${e}[38;5;46m█${e}[38;5;51m█${e}[38;5;21m█${e}[38;5;201m█${e}[0m"
+  let tc = "${e}[38;2;255;80;0m▀${e}[38;2;0;200;255m▄${e}[48;2;20;20;80m${e}[38;2;250;250;120m▀▄${e}[0m"
+  let blocks = "▁▂▃▄▅▆▇█ ▏▎▍▌▋▊▉ ░▒▓"
+  let braille = "⠁⠃⠇⡇⣇⣧⣷⣿ ⢀⣀⣠⣤⣴⣶⣾⣿"
+  "256: ${c256}\ntrue: ${tc}\nblocks: ${blocks}\nbraille: ${braille}\nbox: ┌─┬─┐ │ ├─┼─┤ └─┴─┘"
+}
+
+pure func describe(ev: Event) -> string = match ev {
+  Input(Character(t)) => "key text '${t}'",
+  Input(k) => "key ${show(k)}",
+  Sized(c, r) => "resize ${show(c)}x${show(r)}",
+  Finished => "eof",
+  Cancelled => "interrupted",
+  NoInput => "idle"
+}
+
+func loop(resolved: Resolved, session: Option[TerminalSession], n: int, log: [string]) -> [string] ! {IO} {
+  if n <= 0 then log else match readInput(session) {
+    Err(e) => log ++ ["error ${show(e)}"],
+    Ok(ev) => {
+      let line = describe(ev)
+      print(frameText(resolved.mode, "${line}\n"))
+      flush()
+      match ev {
+        Finished => log ++ [line],
+        Cancelled => log ++ [line],
+        Input(Character("q")) => log ++ [line],
+        _ => loop(resolved, session, n - 1, log ++ [line])
+      }
+    }
+  }
+}
+
+export func main(modeArg: string) -> () ! {IO} {
+
+  let mode = match modeArg { "native" => Native, "line" => Line, "plain" => Plain, _ => Auto }
+  match info() {
+    Ok(f) => eprintln("probe info: input_tty=${show(f.input_tty)} output_tty=${show(f.output_tty)} raw=${show(f.raw_supported)} size=${show(f.size)}"),
+    Err(e) => eprintln("probe info error: ${show(e)}")
+  }
+  match choose(mode, if mode == Native || mode == Auto then None else Some({ columns: 80, rows: 24 })) {
+    Err(e) => eprintln("probe choose error: ${show(e)}"),
+    Ok(resolved) => {
+      eprintln("probe mode: ${modeName(resolved.mode)} ${show(resolved.dimensions.columns)}x${show(resolved.dimensions.rows)} ansi=${show(resolved.ansi)}")
+      let out = run(resolved, func(session: Option[TerminalSession]) -> [string] ! {IO} {
+        let text = if resolved.ansi then "\u{1B}[2J\u{1B}[H${swatch()}\n" else "plain swatch skipped\n"
+        print(frameText(resolved.mode, text))
+        flush()
+        loop(resolved, session, 12, [])
+      })
+      match out {
+        Err(e) => eprintln("probe run error: ${show(e)}"),
+        Ok(log) => eprintln("probe events after restore: ${show(log)}")
+      }
+    }
+  }
+}

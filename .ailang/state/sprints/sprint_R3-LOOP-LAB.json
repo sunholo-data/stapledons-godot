@@ -103,10 +103,10 @@
         "probe results recorded in this file's notes",
         "any AILANG/package defect reported via ailang messages with a repro"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-13",
+      "notes": "Probe spike/loop_probe.ail (throwaway), AILANG v1.0.0 (32083c8), terminal_ui 0.3.0 pinned in sim/ailang.toml + ailang lock. Under a macOS pseudo-terminal (script -q, stty cols 100 rows 30), --bytecode: info() reports input/output TTY, raw supported, measured size; adapter Auto/Native resolve to native; withTerminal enters the alternate screen (CSI ?1049h) and hides the cursor, and restores both on exit (CSI ?25h ?1049l), also on Ctrl-C (exit 130). Raw keys arrive one at a time: text 'a', UTF-8 'é', Up, Enter, a lone Escape. Resize: stty cols 120 rows 40 inside the pty delivers Resize(120x40). 256-colour (38;5;n), 24-bit (38;2;r;g;b / 48;2) escapes, half-blocks ▀▄█▁..█, shades ░▒▓ and braille ⠁..⣿ pass through byte-exact (rendering itself can't be seen headless). No TTY: Plain and Line with supplied dimensions work (Auto without a TTY returns MissingSize unless dimensions are supplied). Ctrl-C closes the session from the host: the body's next readEvent gets InvalidSession(\"session is closed\"), not an Interrupted event; the shell treats any host error as quit-and-save. Findings for the package (reported in the TUI report, not worked around): (1) adapter.choose/readInput/writeFrame carry IO @limit budgets, so on --bytecode they run on the evaluator through the bridge (BC001 under --strict-bytecode), as the package's AGENT.md says; the shell therefore runs on --bytecode (not strict) and the pure screens are strict-clean. (2) transcript.ail:98 matches Json with a JNumber arm and no JInt arm (TC_MATCH_005 on v1.0.0): integer sizes in a decoded transcript fall to the catch-all; the TUI doesn't use terminal_ui transcripts, it records its own run. (3) events.lineEvent hard-maps n/v/q/0 to Next/Previous/Cancelled, which collides with app hotkeys (n = note); the TUI reads its own lines in line mode. (4) ui.cells counts braille (U+2800..) as 2 cells and ui.safeText strips ESC, so coloured spans and braille charts can't go through ui.screen; the TUI composes its own styled lines (sim/loop/draw.ail) and these are package contribution candidates (styled spans, braille width, unicode bars). std/process.exec of a trivial AILANG program: 16-20 ms round trip (interpreter or --bytecode), stdout returned as bytes. Image passthrough in herdr (kitty/iTerm2/sixel, OQ8) can't be checked headless: it needs Mark's herdr session on the Studio; block-art (tier 2) works in any 256/true-colour terminal."
     },
     {
       "id": "L0a",
