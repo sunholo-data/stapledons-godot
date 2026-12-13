@@ -30,6 +30,7 @@ export type Session = {
   setupId: string,
   profile: Profile,
   st: GameState,
+  v: View,
   ui: Ui,
   inputs: [InputRec],
   pending: [string],
@@ -40,12 +41,12 @@ export type Session = {
 
 pure func section(title: string, body: string) -> string = "## ${title}\n\n```text\n${body}\n```\n"
 
-export pure func frameNow(s: Session) -> string = frame(s.profile, s.ui, observe(s.st), transcriptWidth(), 0)
+export pure func frameNow(s: Session) -> string = frame(s.profile, s.ui, s.v, transcriptWidth(), 0)
 
 export pure func start(seed: int, setup: Setup, profileName: string) -> Session = {
   let st = newGame(seed, setup)
   let p = profileNamed(profileName)
-  let s0 = { seed: seed, setupId: setup.setupId, profile: p, st: st, ui: initialUi(), inputs: [], pending: [], md: [], keys: [], steps: 0 }
+  let s0 = { seed: seed, setupId: setup.setupId, profile: p, st: st, v: observe(st), ui: initialUi(), inputs: [], pending: [], md: [], keys: [], steps: 0 }
   { s0 | md: ["# Stapledon's Voyage, loop lab: seed ${show(seed)}\n\n${kernelVersion()} · setup ${setup.setupId} · screen profile ${p.name} · ${show(transcriptWidth())} columns\n", section("start", frameNow(s0))] }
 }
 
@@ -88,7 +89,7 @@ pure func withFrame(s: Session, title: string) -> Session = { s | md: s.md ++ [s
 -- One key. A key that steps the game and moves time leaves the UI on the Ribbon with nothing
 -- shown yet (the shell plays it out, then calls settle); the transcript gets the whole ribbon.
 export pure func feed(s: Session, ev: KeyEvent) -> Session = {
-  let v = observe(s.st)
+  let v = s.v
   let wasWriting = writing(s)
   let o = onKey(s.ui, v, ev)
   let n = s.steps + 1
@@ -105,7 +106,7 @@ export pure func feed(s: Session, ev: KeyEvent) -> Session = {
         let kind = actionKind(v, k)
         let v2 = observe(st2)
         let ui2 = afterStep(s1.ui, v2, kind, evs)
-        let s2 = { s1 | st: st2, ui: ui2, inputs: s1.inputs ++ [{ key: k, note: joinNotes(s1.pending) }], pending: [] }
+        let s2 = { s1 | st: st2, v: v2, ui: ui2, inputs: s1.inputs ++ [{ key: k, note: joinNotes(s1.pending) }], pending: [] }
         if ui2.screen == Ribbon then { s2 | md: s2.md ++ [section("${show(n)} · key ${keyLabel(ev)} · step `${k}` · time passes", frame(s2.profile, { ui2 | shown: ribbonRows(ui2) }, v2, transcriptWidth(), 0))] }
         else withFrame(s2, "${show(n)} · key ${keyLabel(ev)} · step `${k}`")
       }
@@ -117,7 +118,7 @@ export pure func needsRibbon(s: Session) -> bool = s.ui.screen == Ribbon && s.ui
 
 -- The ribbon has played out (or was skipped): go to the screen the phase needs.
 export pure func settle(s: Session) -> Session =
-  if needsRibbon(s) then withFrame({ s | ui: ribbonDone(s.ui, observe(s.st)) }, "${show(s.steps)} · after the crossing") else s
+  if needsRibbon(s) then withFrame({ s | ui: ribbonDone(s.ui, s.v) }, "${show(s.steps)} · after the crossing") else s
 
 export pure func feedNow(s: Session, ev: KeyEvent) -> Session = settle(feed(s, ev))
 
@@ -125,7 +126,7 @@ export pure func feedAll(s: Session, evs: [KeyEvent]) -> Session = foldl(\acc e.
 
 export pure func ended(s: Session) -> bool = isEnded(s.st)
 
-export pure func view(s: Session) -> View = observe(s.st)
+export pure func view(s: Session) -> View = s.v
 
 -- ------------------------------------------------------------------ the files
 
