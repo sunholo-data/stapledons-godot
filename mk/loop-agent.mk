@@ -11,6 +11,7 @@
 #   make loop-agent-replay LOG=<decisions>     replay one recorded run with no provider
 #   make loop-screens A=default B=lean SEEDS=1..16 PROVIDER=stub
 #                                              A1c (AC13): the screen experiment, screens-<commit>.md
+#   make loop-screens-check                    A1c: two experiments write byte-identical reports
 #
 # Every target is headless and CPU only. A step call replays the run file from the start, about 2 s
 # on the Studio (mostly compiling the sim package), so batches run JOBS captains at once.

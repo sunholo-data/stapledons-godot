@@ -271,7 +271,9 @@ export pure func stubAnswer(s: Stub, screen: string, keys: [Offer], h: int) -> s
   Some(pair) => {
     let (o, slot) = pair
     let present = fieldsOn(s.fields, screen)
-    let used = filter(\c. L.contains(present, c), s.beh.cares)
+    -- A turn home or an end is decided from the legs flown on the Bridge: say so.
+    let read = if (slot == "home" || slot == "end") && L.contains(present, "legs flown") then ["legs flown"] else []
+    let used = filter(\c. L.contains(present, c), s.beh.cares) ++ read
     encode(jo([kv("action", js(o.key)), kv("think", js(voiceLine(s.beh, slot, o))), kv("used", ja(map(js, used))), kv("wish", js(wishFor(s.beh, slot, present)))]))
   }
 }
