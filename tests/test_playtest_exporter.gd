@@ -71,7 +71,7 @@ func run_all() -> void:
 	for v in ["GOOGLE_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "AI_LIVE"]:
 		OS.unset_environment(v)
 	var tests := ["logging", "rings", "scrub", "candidates", "parity", "positive", "survivors",
-		"bundle", "entry", "inert", "refuse", "pngguard", "success", "failures", "teardown"]
+		"bundle", "entry", "inert", "refuse", "pngguard", "success", "failures", "teardown", "review"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			tests = Array(a.substr(7).split(","))
@@ -806,7 +806,7 @@ func test_success() -> bool:
 		re.compile("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 		check("M2.6 [%s] latest.json is {id, prefix, created_utc}" % arm, ptr is Dictionary and ptr.size() == 3 and ptr.get("id") == id
 			and ptr.get("prefix") == "playtest-logs/%s/" % id and re.search(str(ptr.get("created_utc", ""))) != null)
-		check("M2.6 [%s] the argv is perl alarm 60 then /usr/bin/env PATH=..." % arm, ex.argv_log.size() == 2 and ex.argv_log[0][1] == "alarm 60; exec @ARGV; exit 127;"
+		check("M2.6 [%s] the argv is perl alarm 60 then /usr/bin/env PATH=..." % arm, ex.argv_log.size() == 2 and not Array(ex.argv_log[0]).has("--content-type=application/json") and Array(ex.argv_log[1]).has("--content-type=application/json") and ex.argv_log[0][1] == "alarm 60; exec @ARGV; exit 127;"
 			and ex.argv_log[0][2] == "/usr/bin/env" and str(ex.argv_log[0][3]).begins_with("PATH=") and ex.argv_log[0][4] == g(FAKE_CLI))
 		var argv_named = ex.argv_log.any(func(a): return Array(a).any(func(t): return str(t).contains("CLOUDSDK_CONFIG")))
 		var want_env := "ENV CLOUDSDK_CONFIG=" + ("<unset>" if arm == "unset" else sentinel)
@@ -871,8 +871,10 @@ func test_teardown() -> bool:
 	var again = await ex.request_export()
 	check("hook: a second request while the worker is alive is refused without another thread", again == "busy" and ex.threads_started == 1 and captures == 1)
 	var before: int = Exporter.teardown_joins
+	var t1: Thread = ex._thread
+	check("hook: the worker thread is started before teardown", t1 != null and t1.is_started())
 	root.remove_child(ex)
-	check("hook: leaving the tree (_exit_tree) joins the worker", Exporter.teardown_joins == before + 1 and not ex.has_thread())
+	check("hook: leaving the tree (_exit_tree) joins the worker (the Thread itself is finished)", Exporter.teardown_joins == before + 1 and not ex.has_thread() and not t1.is_started())
 	check("hook: no toast after teardown", ex.toast_log.is_empty())
 	ex.free()
 	var ex2 = make_ex("teardown_free", false)
@@ -881,7 +883,59 @@ func test_teardown() -> bool:
 	var st2 = await ex2.request_export()
 	check("hook: an exporter outside the tree also starts a worker", st2 == "uploading" and ex2.has_thread())
 	var b2: int = Exporter.teardown_joins
+	var t2: Thread = ex2._thread
 	ex2.free()
-	check("hook: freeing (predelete) joins the worker", Exporter.teardown_joins == b2 + 1)
+	check("hook: freeing (predelete) joins the worker (the Thread itself is finished)", Exporter.teardown_joins == b2 + 1 and t2 != null and not t2.is_started())
 	clear_fake()
+	return true
+
+
+# Round-1 review fixes -----------------------------------------------------------------------------------
+
+class StubDemo extends Node:
+	var journey_sim: SimBridge
+	var ai_session = null
+
+
+func test_review() -> bool:
+	# B1: the contact state lives at world.civic.contact; the charter policy state does not exist until W16-4.
+	var sd := StubDemo.new()
+	sd.journey_sim = SimBridge.new()
+	sd.journey_sim.world = {"clock": {"tau": 1.5}, "civic": {"contact": {"known_hosts": ["orb_sol-a:1", "orb_sol-b:2"], "state": "listening"}}}
+	var ex = Exporter.new()
+	ex.demo = sd
+	var st: Dictionary = ex.build_state()
+	check("B1 the bundle's contact comes from world.civic.contact, non-empty", st.get("contact") is Dictionary and not st["contact"].is_empty() and st["contact"].get("known_hosts") is Array and st["contact"]["known_hosts"].size() == 2)
+	check("B1 charter stays empty until W16-4", st.get("charter") == {})
+	ex.free()
+	sd.free()
+	# N1: URLs in stderr carry the timestamp id; only an HTTP status phrase classifies.
+	check("N1 an id containing 401/403 digits and a 404 is exit 1", Exporter.classify(1, "gs://x/playtest-logs/20261213T140130-ab12cd/: HTTPError 404 not found") == "exit 1"
+		and Exporter.classify(1, "gs://x/20261203T140130-4010cd/screenshot.png failed") == "exit 1" and Exporter.classify(1, "gs://x/20261203T140130-4030cd/screenshot.png failed") == "exit 1")
+	check("N1 HTTPError 401 / 403 still classify", Exporter.classify(1, "HTTPError 401: x") == "not signed in" and Exporter.classify(1, "HTTPError 403: x") == "permission denied")
+	# N2: 142 is the alarm; rc 14 is just an exit code.
+	check("N2 rc 142 is timeout and rc 14 is exit 14", Exporter.classify(142, "") == "timeout" and Exporter.classify(14, "") == "exit 14")
+	# N3: a missing-file CLI is rc 127; the content type is for latest.json alone.
+	check("N3 rc 127 and 126 are no gcloud", Exporter.classify(127, "") == "no gcloud" and Exporter.classify(126, "") == "no gcloud")
+	check("N3 --content-type only on the latest.json argv", Exporter.build_argv("c", ["a"], "d", 60, "p", true).has("--content-type=application/json") and not Exporter.build_argv("c", ["a"], "d", 60, "p", false).has("--content-type=application/json"))
+	# N4: a failed write is not "saved locally"; a failed pointer write is a local error, not exit 1.
+	for victim in ["screenshot.png", "state.json", "sim_trace.ndjson", "godot_tail.log"]:
+		var wx = make_ex("nowrite_" + victim)
+		wx.cli_path_override = g(FAKE_CLI)
+		var log: String = wx.export_root.get_base_dir().path_join("fake.log")
+		set_fake(log)
+		DirAccess.make_dir_recursive_absolute(wx.export_root.path_join("20261213T101501-ab12cd").path_join(victim))
+		var r = await wx.request_export()
+		check("N4 an unwritable %s: exact failure toast without 'saved locally', no CLI" % victim, r == "failed" and wx.toast_log == ["\u26a0 Playtest export failed (cannot write)"] and not FileAccess.file_exists(log) and wx.threads_started == 0 and not wx.busy())
+		clear_fake()
+		wx.queue_free()
+	var px = make_ex("nopointer")
+	px.cli_path_override = g(FAKE_CLI)
+	var plog: String = px.export_root.get_base_dir().path_join("fake.log")
+	set_fake(plog)
+	DirAccess.make_dir_recursive_absolute(px.export_root.path_join("latest.json"))
+	var pr = await px.request_export()
+	check("N4 an unwritable latest.json is 'local error', not a made-up exit code", pr == "failed" and px.toast_log == [local_toast("20261213T101501-ab12cd", "local error")] and not FileAccess.file_exists(plog) and not px.busy())
+	clear_fake()
+	px.queue_free()
 	return true

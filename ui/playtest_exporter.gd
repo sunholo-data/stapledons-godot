@@ -19,7 +19,7 @@ const TRACE_ROWS := 100
 const TOAST_S := 3.0
 const ALARM_DEFAULT := 60
 const REFUSE_PANEL := "Close AI settings to export a playtest log"
-const RC_ALARM := [14, 142] ## SIGALRM as Godot reports a signalled child, or as a shell reports it
+const RC_ALARM := [142] ## Godot reports a signal-killed child as 128 + signal; SIGALRM is 14. rc 14 itself is only an exit code
 const RC_NO_CLI := [126, 127] ## env could not run / find the CLI
 
 ## Joins of a still-running worker by _exit_tree or predelete (tests read it).
@@ -167,7 +167,7 @@ func request_export() -> String:
 	var dir := _abs(export_root).path_join(id)
 	if DirAccess.make_dir_recursive_absolute(dir) != OK or not _write_bundle(dir, png):
 		_busy = false
-		toast("\u26a0 Playtest export failed (cannot write), saved locally: %s/%s" % [DISPLAY_ROOT, id])
+		toast("\u26a0 Playtest export failed (cannot write)")
 		return "failed"
 	_result_dir = dir
 	Guard.scrub_bundle(dir)
@@ -188,7 +188,7 @@ func request_export() -> String:
 	var pf := FileAccess.open(pointer, FileAccess.WRITE)
 	if pf == null:
 		_busy = false
-		_fail(id, "exit 1")
+		_fail(id, "local error")
 		return "failed"
 	pf.store_string(JSON.stringify({"id": id, "prefix": "playtest-logs/%s/" % id, "created_utc": Time.get_datetime_string_from_system(true) + "Z"}))
 	pf.close()
@@ -199,7 +199,7 @@ func request_export() -> String:
 	if _thread.start(_upload.bind(cli, srcs, "%s/%s/" % [BUCKET_URL, id], pointer, BUCKET_URL + "/latest.json", alarm_seconds, path)) != OK:
 		_thread = null
 		_busy = false
-		_fail(id, "exit 1")
+		_fail(id, "local error")
 		return "failed"
 	return "uploading"
 
@@ -228,20 +228,21 @@ func _write_bundle(dir: String, png: PackedByteArray) -> bool:
 	f.store_buffer(png)
 	f.close()
 	var state: Dictionary = state_fn.call() if state_fn.is_valid() else build_state()
-	_put(dir.path_join("state.json"), JSON.stringify(state, "  "))
 	var rows: Array = trace_fn.call() if trace_fn.is_valid() else _trace_rows()
 	if rows.size() > TRACE_ROWS:
 		rows = rows.slice(rows.size() - TRACE_ROWS)
-	_put(dir.path_join("sim_trace.ndjson"), "\n".join(rows.map(func(r): return JSON.stringify(r))) + ("\n" if not rows.is_empty() else ""))
-	_put(dir.path_join("godot_tail.log"), _log_tail())
-	return true
+	var ok := _put(dir.path_join("state.json"), JSON.stringify(state, "  "))
+	ok = _put(dir.path_join("sim_trace.ndjson"), "\n".join(rows.map(func(r): return JSON.stringify(r))) + ("\n" if not rows.is_empty() else "")) and ok
+	return _put(dir.path_join("godot_tail.log"), _log_tail()) and ok
 
 
-static func _put(path: String, text: String) -> void:
+static func _put(path: String, text: String) -> bool:
 	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f != null:
-		f.store_string(text)
-		f.close()
+	if f == null:
+		return false
+	f.store_string(text)
+	f.close()
+	return true
 
 
 ## At most the last LOG_TAIL_BYTES of the Godot log (seeks; never reads the whole file).
@@ -297,6 +298,7 @@ func build_state() -> Dictionary:
 	var sim: Variant = demo.get("journey_sim") if demo != null else null
 	if sim != null and sim.get("world") is Dictionary:
 		world = sim.world
+	var _civic: Dictionary = world.get("civic", {}) if world.get("civic") is Dictionary else {}
 	var build := ""
 	if FileAccess.file_exists("res://runtime/build_version.txt"):
 		build = FileAccess.get_file_as_string("res://runtime/build_version.txt").strip_edges()
@@ -318,8 +320,9 @@ func build_state() -> Dictionary:
 		"clock": _brief(world.get("clock", {})),
 		"journey": _brief(world.get("journey", {})),
 		"orbit": _brief(world.get("ship", {})),
-		"contact": _brief(world.get("contact", {})),
-		"charter": _brief(world.get("charter", {})),
+		"contact": _brief(_civic.get("contact", {})),
+		# The charter policy state does not exist until W16-4 builds it; the section stays empty until then.
+		"charter": {},
 		"event_deck": {"visible": deck != null and deck.visible, "enabled": consoles != null and bool(consoles.get("_event_deck_enabled"))},
 		"ai": _brief(ai),
 	}
@@ -357,10 +360,10 @@ static func classify(rc: int, out: String) -> String:
 	if rc in RC_ALARM:
 		return "timeout"
 	var t := out.to_lower()
-	for m in ["gcloud auth login", "active account", "reauthentication", "unauthenticated", "not logged in", "401"]:
+	for m in ["gcloud auth login", "active account", "reauthentication", "unauthenticated", "not logged in", "httperror 401"]:
 		if t.contains(m):
 			return "not signed in"
-	for m in ["403", "permission", "access denied", "accessdenied", "does not have"]:
+	for m in ["httperror 403", "permission", "access denied", "accessdenied", "does not have"]:
 		if t.contains(m):
 			return "permission denied"
 	return "exit %d" % rc
