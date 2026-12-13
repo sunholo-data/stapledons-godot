@@ -3,54 +3,314 @@
   "model": "stub-captain-1",
   "briefs": {
     "beacon-sprinter": {
-      "look": "m", "burns": ["p", "s", "c"], "reach": 3, "survey": "1", "decision": "1", "legs": 4, "fumble": 0,
-      "cares": ["signal strength", "light age now", "light age at arrival", "star chart", "free mass", "commit line"],
-      "wants": [{ "field": "light age now", "wish": "how old the light from each star is right now" }, { "field": "light age at arrival", "wish": "how old that signal will be by the time we get there" }],
+      "look": "m",
+      "burns": [
+        "p",
+        "s",
+        "c"
+      ],
+      "reach": 3,
+      "survey": "1",
+      "decision": "1",
+      "legs": 4,
+      "fumble": 0,
+      "cares": [
+        "signal strength",
+        "light age now",
+        "light age at arrival",
+        "star chart",
+        "free mass",
+        "commit line",
+        "minds now (chart)"
+      ],
+      "wants": [
+        {
+          "field": "light age now",
+          "wish": "how old the light from each star is right now"
+        },
+        {
+          "field": "light age at arrival",
+          "wish": "how old that signal will be by the time we get there"
+        }
+      ],
       "wish": "which of these signals is fading fastest",
-      "voice": { "look": "Before I burn anything I want the {screen}.", "plan": "{label}. A loud world may not stay loud; speed buys us the contact.", "commit": "{label}. No second thoughts.", "survey": "{label}: enough to say we were here, then on to the next beacon.", "choose": "{label}: keep moving.", "home": "{label}. We have chased enough signals; time to bring the news home.", "end": "{label}. We made our contacts.", "wait": "{label}: nothing I can afford, so I let new light come in.", "other": "{label}." }
+      "voice": {
+        "look": "Before I burn anything I want the {screen}.",
+        "plan": "{label}. A loud world may not stay loud; speed buys us the contact.",
+        "commit": "{label}. No second thoughts.",
+        "survey": "{label}: enough to say we were here, then on to the next beacon.",
+        "choose": "{label}: keep moving.",
+        "home": "{label}. We have chased enough signals; time to bring the news home.",
+        "end": "{label}. We made our contacts.",
+        "wait": "{label}: nothing I can afford, so I let new light come in.",
+        "other": "{label}."
+      }
     },
     "ark-shepherd": {
-      "look": "b", "burns": ["c", "s", "p"], "reach": 5, "survey": "3", "decision": "2", "legs": 3, "fumble": 0,
-      "cares": ["water", "garden", "crew cohesion", "free mass", "the ship needs", "offer vs need", "arrival forecast"],
-      "wants": [{ "field": "offer vs need", "wish": "whether that star can restock what the ship is short of" }, { "field": "arrival forecast", "wish": "whether anything is likely to be alive there when we arrive" }],
+      "look": "b",
+      "burns": [
+        "c",
+        "s",
+        "p"
+      ],
+      "reach": 5,
+      "survey": "3",
+      "decision": "2",
+      "legs": 3,
+      "fumble": 0,
+      "cares": [
+        "water",
+        "garden",
+        "crew cohesion",
+        "free mass",
+        "the ship needs",
+        "offer vs need",
+        "arrival forecast",
+        "chance of life now (chart)"
+      ],
+      "wants": [
+        {
+          "field": "offer vs need",
+          "wish": "whether that star can restock what the ship is short of"
+        },
+        {
+          "field": "arrival forecast",
+          "wish": "whether anything is likely to be alive there when we arrive"
+        }
+      ],
       "wish": "how the crew is holding up, in their own words",
-      "voice": { "look": "Let me see how the ship is doing on the {screen}.", "plan": "{label}. A gentle burn; the crew comes first.", "commit": "{label}. Slow and whole.", "survey": "{label}: we take the time to restock and rest.", "choose": "{label}: the safer path for the people aboard.", "home": "{label}. The crew has given enough years.", "end": "{label}. Everyone came home.", "wait": "{label}: no burn is gentle enough today.", "other": "{label}." }
+      "voice": {
+        "look": "Let me see how the ship is doing on the {screen}.",
+        "plan": "{label}. A gentle burn; the crew comes first.",
+        "commit": "{label}. Slow and whole.",
+        "survey": "{label}: we take the time to restock and rest.",
+        "choose": "{label}: the safer path for the people aboard.",
+        "home": "{label}. The crew has given enough years.",
+        "end": "{label}. Everyone came home.",
+        "wait": "{label}: no burn is gentle enough today.",
+        "other": "{label}."
+      }
     },
     "earth-tethered": {
-      "look": "o", "burns": ["s", "p", "c"], "reach": 2, "survey": "1", "decision": "1", "legs": 1, "fumble": 0,
-      "cares": ["Earth clock", "light from home", "news from home", "plans list", "commit line", "ship clock"],
-      "wants": [{ "field": "plans list", "wish": "the Earth years of every destination side by side" }, { "field": "news from home", "wish": "what home has been saying while we flew" }],
+      "look": "o",
+      "burns": [
+        "s",
+        "p",
+        "c"
+      ],
+      "reach": 2,
+      "survey": "1",
+      "decision": "1",
+      "legs": 1,
+      "fumble": 0,
+      "cares": [
+        "Earth clock",
+        "light from home",
+        "news from home",
+        "plans list",
+        "commit line",
+        "ship clock"
+      ],
+      "wants": [
+        {
+          "field": "plans list",
+          "wish": "the Earth years of every destination side by side"
+        },
+        {
+          "field": "news from home",
+          "wish": "what home has been saying while we flew"
+        }
+      ],
       "wish": "how many people at home will still remember us when we return",
-      "voice": { "look": "Every choice costs Earth time; show me the {screen}.", "plan": "{label}. Short, so home still knows us.", "commit": "{label}. The Earth clock is running.", "survey": "{label}: no lingering, every day here is longer at home.", "choose": "{label}: whatever keeps us close to home.", "home": "{label}. Turning for home while it is still home.", "end": "{label}. Home again.", "wait": "{label}: I would rather wait than overspend Earth's years.", "other": "{label}." }
+      "voice": {
+        "look": "Every choice costs Earth time; show me the {screen}.",
+        "plan": "{label}. Short, so home still knows us.",
+        "commit": "{label}. The Earth clock is running.",
+        "survey": "{label}: no lingering, every day here is longer at home.",
+        "choose": "{label}: whatever keeps us close to home.",
+        "home": "{label}. Turning for home while it is still home.",
+        "end": "{label}. Home again.",
+        "wait": "{label}: I would rather wait than overspend Earth's years.",
+        "other": "{label}."
+      }
     },
     "archive-loyalist": {
-      "look": "o", "burns": ["s", "c", "p"], "reach": 4, "survey": "2", "decision": "2", "legs": 3, "fumble": 0,
-      "cares": ["archive trust", "sensor calibration", "light age at arrival", "light on arrival (plans list)", "arrival forecast", "reason card", "hindsight"],
-      "wants": [{ "field": "light on arrival (plans list)", "wish": "the Archive's estimate of how old each star's light will be when we arrive" }, { "field": "arrival forecast", "wish": "the Archive's forecast of what we will find" }],
+      "look": "o",
+      "burns": [
+        "s",
+        "c",
+        "p"
+      ],
+      "reach": 4,
+      "survey": "2",
+      "decision": "2",
+      "legs": 3,
+      "fumble": 0,
+      "cares": [
+        "archive trust",
+        "sensor calibration",
+        "light age at arrival",
+        "light on arrival (plans list)",
+        "arrival forecast",
+        "reason card",
+        "hindsight"
+      ],
+      "wants": [
+        {
+          "field": "light on arrival (plans list)",
+          "wish": "the Archive's estimate of how old each star's light will be when we arrive"
+        },
+        {
+          "field": "arrival forecast",
+          "wish": "the Archive's forecast of what we will find"
+        }
+      ],
       "wish": "how sure the Archive is of each forecast",
-      "voice": { "look": "I want the Archive's figures: the {screen}.", "plan": "{label}. The figures support it.", "commit": "{label}. The Archive and I agree.", "survey": "{label}: calibration now makes every later choice better.", "choose": "{label}: the course the instruments favour.", "home": "{label}. The record is complete enough to bring home.", "end": "{label}. The Archive has its record.", "wait": "{label}: better light first, then a choice.", "other": "{label}." }
+      "voice": {
+        "look": "I want the Archive's figures: the {screen}.",
+        "plan": "{label}. The figures support it.",
+        "commit": "{label}. The Archive and I agree.",
+        "survey": "{label}: calibration now makes every later choice better.",
+        "choose": "{label}: the course the instruments favour.",
+        "home": "{label}. The record is complete enough to bring home.",
+        "end": "{label}. The Archive has its record.",
+        "wait": "{label}: better light first, then a choice.",
+        "other": "{label}."
+      }
     },
     "archive-skeptic": {
-      "look": "m", "burns": ["c", "s", "p"], "reach": 2, "survey": "2", "decision": "3", "legs": 2, "fumble": 0,
-      "cares": ["star chart", "hindsight", "signal strength", "light age now", "survey options", "time ribbon"],
-      "wants": [{ "field": "light age now", "wish": "how stale each star's light already is" }, { "field": "hindsight", "wish": "how often the forecasts were wrong before" }],
+      "look": "m",
+      "burns": [
+        "c",
+        "s",
+        "p"
+      ],
+      "reach": 2,
+      "survey": "2",
+      "decision": "3",
+      "legs": 2,
+      "fumble": 0,
+      "cares": [
+        "star chart",
+        "hindsight",
+        "signal strength",
+        "light age now",
+        "survey options",
+        "time ribbon",
+        "life and minds now (reason card)"
+      ],
+      "wants": [
+        {
+          "field": "light age now",
+          "wish": "how stale each star's light already is"
+        },
+        {
+          "field": "hindsight",
+          "wish": "how often the forecasts were wrong before"
+        }
+      ],
       "wish": "what the instruments actually measured, not what the Archive infers",
-      "voice": { "look": "Forecasts are cheap; let me look at the {screen} myself.", "plan": "{label}. Near enough to check with my own eyes.", "commit": "{label}. We will see what is really there.", "survey": "{label}: a proper look beats any forecast.", "choose": "{label}: not the option the Archive pushes.", "home": "{label}. I have seen enough to judge.", "end": "{label}. We know what we found.", "wait": "{label}: fresh light before I trust anything.", "other": "{label}." }
+      "voice": {
+        "look": "Forecasts are cheap; let me look at the {screen} myself.",
+        "plan": "{label}. Near enough to check with my own eyes.",
+        "commit": "{label}. We will see what is really there.",
+        "survey": "{label}: a proper look beats any forecast.",
+        "choose": "{label}: not the option the Archive pushes.",
+        "home": "{label}. I have seen enough to judge.",
+        "end": "{label}. We know what we found.",
+        "wait": "{label}: fresh light before I trust anything.",
+        "other": "{label}."
+      }
     },
     "adaptive-opportunist": {
-      "look": "o", "burns": ["s", "p", "c"], "reach": 6, "survey": "2", "decision": "", "legs": 3, "fumble": 0,
-      "cares": ["free mass", "the ship needs", "crew cohesion", "signal strength", "plans list", "offer vs need", "Earth clock"],
-      "wants": [{ "field": "offer vs need", "wish": "what each star offers against what we need" }, { "field": "light on arrival (plans list)", "wish": "how fresh each destination's light will be on arrival" }],
+      "look": "o",
+      "burns": [
+        "s",
+        "p",
+        "c"
+      ],
+      "reach": 6,
+      "survey": "2",
+      "decision": "",
+      "legs": 3,
+      "fumble": 0,
+      "cares": [
+        "free mass",
+        "the ship needs",
+        "crew cohesion",
+        "signal strength",
+        "plans list",
+        "offer vs need",
+        "Earth clock"
+      ],
+      "wants": [
+        {
+          "field": "offer vs need",
+          "wish": "what each star offers against what we need"
+        },
+        {
+          "field": "light on arrival (plans list)",
+          "wish": "how fresh each destination's light will be on arrival"
+        }
+      ],
       "wish": "the trade between mass and time for each burn, side by side",
-      "voice": { "look": "What does the situation look like? The {screen}.", "plan": "{label}. It fits what the ship has right now.", "commit": "{label}. Good enough for now; I can change course at the next star.", "survey": "{label}: it depends on what we are short of.", "choose": "{label}: keeps the most options open.", "home": "{label}. The odds now favour home.", "end": "{label}. A good place to stop.", "wait": "{label}: better to wait than to waste.", "other": "{label}." }
+      "voice": {
+        "look": "What does the situation look like? The {screen}.",
+        "plan": "{label}. It fits what the ship has right now.",
+        "commit": "{label}. Good enough for now; I can change course at the next star.",
+        "survey": "{label}: it depends on what we are short of.",
+        "choose": "{label}: keeps the most options open.",
+        "home": "{label}. The odds now favour home.",
+        "end": "{label}. A good place to stop.",
+        "wait": "{label}: better to wait than to waste.",
+        "other": "{label}."
+      }
     },
     "first-timer": {
-      "look": "?", "burns": ["s", "c", "p"], "reach": 12, "survey": "", "decision": "", "legs": 2, "fumble": 5,
-      "cares": ["ship clock", "Earth clock", "free mass", "star chart", "commit line"],
-      "wants": [{ "field": "star chart", "wish": "a map of where the stars are" }, { "field": "commit line", "wish": "what pressing the key will actually do" }],
+      "look": "?",
+      "burns": [
+        "s",
+        "c",
+        "p"
+      ],
+      "reach": 12,
+      "survey": "",
+      "decision": "",
+      "legs": 2,
+      "fumble": 5,
+      "cares": [
+        "ship clock",
+        "Earth clock",
+        "free mass",
+        "star chart",
+        "commit line"
+      ],
+      "wants": [
+        {
+          "field": "star chart",
+          "wish": "a map of where the stars are"
+        },
+        {
+          "field": "commit line",
+          "wish": "what pressing the key will actually do"
+        }
+      ],
       "wish": "what I am supposed to be aiming for",
-      "fumbles": ["{\"action\": \"enter\", \"think\": \"I'll just press enter.\", \"used\": [], \"wish\": \"which key starts the game\"}", "I am not sure what to press here."],
-      "voice": { "look": "I don't know what I'm doing yet; let me read the {screen}.", "plan": "{label}. That one looks reasonable.", "commit": "{label}. Here goes.", "survey": "{label}: I'll try this one.", "choose": "{label}: guessing.", "home": "{label}. I think it's time to go back.", "end": "{label}. I think that's the end.", "wait": "{label}: I'll wait and see.", "other": "{label}." }
+      "fumbles": [
+        "{\"action\": \"enter\", \"think\": \"I'll just press enter.\", \"used\": [], \"wish\": \"which key starts the game\"}",
+        "I am not sure what to press here."
+      ],
+      "voice": {
+        "look": "I don't know what I'm doing yet; let me read the {screen}.",
+        "plan": "{label}. That one looks reasonable.",
+        "commit": "{label}. Here goes.",
+        "survey": "{label}: I'll try this one.",
+        "choose": "{label}: guessing.",
+        "home": "{label}. I think it's time to go back.",
+        "end": "{label}. I think that's the end.",
+        "wait": "{label}: I'll wait and see.",
+        "other": "{label}."
+      }
     }
   }
 }

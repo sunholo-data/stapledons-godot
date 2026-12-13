@@ -510,7 +510,9 @@ export func stepCheck(a: CheckArgs) -> () ! {IO, FS, Process, Clock} {
   mkdirAll(a.out)
   let run = "${a.out}/golden-7.ndjson"
   if fileExists(run) then fail("${run} exists: make removes it first") else {
-    let script = filter(\l. l != "", lines(readFile(a.script)))
+    -- A blank line is Enter in line mode; step reads "" as "no line", so it is sent as the word
+    -- "enter", which line mode turns into the same key (and the same transcript heading).
+    let script = map(\l. if trim(l) == "" then "enter" else l, lines(readFile(a.script)))
     let r = { ailang: a.ailang, setup: "standard", profile: "default", seed: 7, run: run }
     match checkLoop(r, "" :: script, [], []) {
       Err(e) => fail(e),
