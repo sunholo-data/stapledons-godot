@@ -53,6 +53,19 @@ loop-tui-parity: ## R3-LOOP-LAB: the TUI's pure modules (draw, screens, tui) run
 	done
 strict parity: loop-tui-parity
 
+# The D-68 firewall for the TUI's own modules (the kernel's loop-firewall covers its list):
+# none of them may import truth.ail, stateAt or pkg/sunholo/worlds/history. A control file
+# that does import truth must be caught, so a grep that matches nothing cannot pass.
+LOOP_TUI_CLIENTS := sim/loop/draw.ail sim/loop/screens.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail
+LOOP_TRUTH_RE := ^import[[:space:]].*(loop/truth|\./truth|stateAt|worlds/history)
+.PHONY: loop-tui-firewall
+loop-tui-firewall: ## R3-LOOP-LAB AC3: no TUI module imports truth, stateAt or worlds/history (with a failing control)
+	@mkdir -p $(SCRATCH); printf 'module stapledons/sim/loop/control\nimport ./truth (hidden)\n' > $(SCRATCH)/loop-tui-control.ail; \
+	grep -Eq '$(LOOP_TRUTH_RE)' $(SCRATCH)/loop-tui-control.ail || { echo "loop-tui-firewall: FAIL the control was not caught"; exit 1; }; \
+	hits=$$(grep -En '$(LOOP_TRUTH_RE)' $(LOOP_TUI_CLIENTS)); \
+	if [ -n "$$hits" ]; then echo "$$hits"; echo "loop-tui-firewall: FAIL a TUI module imports truth (D-68)"; exit 1; fi; \
+	echo "loop-tui-firewall: $(words $(LOOP_TUI_CLIENTS)) TUI modules import no truth; the control was caught"
+
 # Line-mode goldens: every drawing helper and every screen over the fixture View.
 loop-tui-golden: loop-tui-parity ## R3-LOOP-LAB: drawDemo and screensDemo equal their committed goldens (tests/fixtures/loop/*_golden.txt)
 	@cmp $(SCRATCH)/loop-tui-drawDemo-vm.txt $(LOOP_TUI_FIX)/draw_golden.txt || { echo "loop-tui-golden: drawDemo differs from $(LOOP_TUI_FIX)/draw_golden.txt"; exit 1; }
@@ -62,7 +75,7 @@ loop-tui-golden: loop-tui-parity ## R3-LOOP-LAB: drawDemo and screensDemo equal 
 # AC6: a whole game from a key script through the real shell in plain mode (no TTY), with a
 # note, against the golden transcript and run file; then the run replays to the same screens;
 # the note is in the run file and the transcript but not among the inputs given to step.
-loop-tui-test: loop-tui-golden ## R3-LOOP-LAB AC6: named checks, goldens, a scripted game in line mode against its golden transcript (with a note), and its replay
+loop-tui-test: loop-tui-firewall loop-tui-golden ## R3-LOOP-LAB AC6: named checks, goldens, a scripted game in line mode against its golden transcript (with a note), and its replay
 	@mkdir -p $(SCRATCH)
 	@cd sim && $(AILANG) test loop/draw_test.ail loop/screens_test.ail > ../$(SCRATCH)/loop-tui-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:' $(SCRATCH)/loop-tui-test.log; test $$rc = 0 || { grep -B1 -A3 'expected\|✗' $(SCRATCH)/loop-tui-test.log | head -40; exit 1; }
 	@out=$(SCRATCH)/loop-tui-runs; mkdir -p $$out; \

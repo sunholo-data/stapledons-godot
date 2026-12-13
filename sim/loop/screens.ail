@@ -145,7 +145,7 @@ export pure func render(p: Profile, u: UiView, v: View, width: int, height: int)
   let w = maxInt(60, minInt(160, width))
   let ended = v.phase == "ended"
   let screen = if u.screen == Bridge && ended then Chronicle else u.screen
-  let body = bodyOf(p, u, v, screen, w) ++ [slotLine(enhancementFor(screen, v))]
+  let body = bodyOf(p, u, v, screen, w, height) ++ [slotLine(enhancementFor(screen, v))]
   let msg = match u.writing {
     Some(t) => [[sp(Note, " note ▸ ${t}▏"), sp(Dim, "  (Enter keeps it, Esc drops it)")]],
     None => if u.message == "" then [] else [[sp(Warn, " ${u.message}")]]
@@ -157,9 +157,9 @@ export pure func render(p: Profile, u: UiView, v: View, width: int, height: int)
   map(\l. fit(l, w), top ++ shown ++ bottom)
 }
 
-pure func bodyOf(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> [[Span]] = match s {
+pure func bodyOf(p: Profile, u: UiView, v: View, s: ScreenId, w: int, h: int) -> [[Span]] = match s {
   Bridge => bridge(p, v, w),
-  Chart => chartScreen(p, u, v, w),
+  Chart => chartScreen(p, u, v, w, h),
   Plans => plansScreen(p, u, v, w),
   Ribbon => ribbonScreen(u, v, w),
   Hindsight => hindsightScreen(v, w),
@@ -240,12 +240,12 @@ pure func candidateRow(p: Profile, c: CandidateView, selected: int) -> [Span] = 
   [tx(" "), sp(sureTone(c.sure), c.sure)]
 }
 
-pure func chartScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
+pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]] = {
   let cs = allCandidates(v)
   let xmax = niceMax(maxOf(map(\c. c.distanceLy, cs), 1.0))
   let ymax = niceMax(maxOf(map(\c. c.lightAgeYears, cs), 1.0))
   let cw = if w >= 120 then 44 else 36
-  let plotLines = chart(chartPoints(v, u.selected), [], xmax, ymax, cw, 11, "distance (ly)", if p.lightAge then "light age now (y)" else "", \x. fixed(x, 0))
+  let plotLines = chart(chartPoints(v, u.selected), [], xmax, ymax, cw, if h > 0 && h < 36 then 7 else 11, "distance (ly)", if p.lightAge then "light age now (y)" else "", \x. fixed(x, 0))
   let list = [[sp(Title, "destinations"), sp(Dim, "  (the light from each, as old as it is)")]] ++ map(\c. candidateRow(p, c, u.selected), take(13, cs))
   let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w), None => [[sp(Dim, "press a star's number for its reason card: ship years, Earth years, mass, light on arrival")]] }
   beside(plotLines, cw + 8, 2, list) ++ [[]] ++ card
