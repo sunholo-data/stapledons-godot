@@ -12,7 +12,7 @@
 - Ledger: D-7 (AI output enters only as a recorded input, with an offline fallback), D-11 (only light crosses the wall), D-21 (numbers only from sim fields, bound before confirming), D-67 and D-68 (in-world voice; never show what the ship cannot know), D-69 (the drive spends mass), D-153 and D-156 (honest draws; one model, two uses), D-185 (this design's rulings).
 - Standing orders: visual UI before text (2026-10-28), now applied to the TUI; True and Processed (2026-10-30); real physics in the Archive (2026-10-28); physics departures documented with a pure option (2026-11-12).
 
-**Depends on:** AILANG v1.0.0 (pinned), including `std/terminal` (raw keys, alternate screen, resize events) and `std/process`. Packages at today's pins: relativity 0.14.1, observe 0.2.2, celestial 0.7.1, worlds 0.3.1, crew_core 0.6.1, social_dynamics 0.4.1, decisions 0.4.0. The `ai/` service for model calls. No package bump and no protocol change.
+**Depends on:** AILANG v1.0.0 (pinned), including `std/terminal` and `std/process.exec`. New dependency: `sunholo/terminal_ui` 0.3.0. Packages at today's pins: relativity 0.14.1, observe 0.2.2, celestial 0.7.1, worlds 0.3.1, crew_core 0.6.1, social_dynamics 0.4.1, decisions 0.4.0. The `ai/` service for model calls. No package bump and no protocol change.
 
 **Estimated LOC:** 6,600–9,400 across L0–L5, the agent track (A1–A3) and enhancements (E1), including tests. That's a gross figure: retiring the runners removes about 4,400. Planning ranges only.
 
@@ -79,14 +79,15 @@ sim/loop/            pure; --strict-bytecode; VM = interpreter
   view.ail           observe(state) -> View; the D-68 firewall: every player sees only View
   truth.ail          hidden truth; read only by step, hindsight and the offline evaluator
   screens.ail        View -> Screen (pure): named screen profiles, cells, colour, charts, faces
-sim/loop_tui.ail     the terminal shell (std/terminal; IO, FS): draw Screen, read keys, record inputs
+sim/tools/loop_play.ail  the shell (sunholo/terminal_ui on std/terminal; IO, FS, Env): draw, keys, record;
+                         a machine step mode for agents
 sim/loop_bots.ail    personas as View -> Action policies, the sweep, its report
-ai/loop_agent.ail    LLM agent captains (separate process; Net, AI): read the Screen, answer with an action
+ai/tools/loop_agent.ail  LLM agent captains (ai package; Process, Net, AI): read the Screen, answer with an action
 ```
 
 - `step` is total. An action that isn't legal is refused with a reason, and the state is unchanged.
 - **Determinism:** seed plus input log gives a byte-identical run (gate 6). An AI reply (an agent's choice, an Archive line) is an input like any other: recorded, replayable offline, with a deterministic fallback when no model is present (D-7).
-- **The firewall is checked twice.** `View` has no truth fields, so no policy or screen can ask for them. A grep guard, like `lab-one-model`, also fails if `view.ail`, `screens.ail`, `loop_bots.ail`, `loop_tui.ail` or `ai/loop_agent.ail` import `truth.ail`, `stateAt` or `pkg/sunholo/worlds/history`. An agent's prompt is built only from a rendered Screen (AC12).
+- **The firewall is checked twice.** `View` has no truth fields, so no policy or screen can ask for them. A grep guard, like `lab-one-model`, also fails if `view.ail`, `screens.ail`, `loop_bots.ail`, `tools/loop_play.ail` or `ai/tools/loop_agent.ail` import `truth.ail`, `stateAt` or `pkg/sunholo/worlds/history`. An agent's prompt is built only from a rendered Screen (AC12).
 
 ### 2. Time: decision to decision, with a sense of time
 
@@ -117,7 +118,8 @@ Mark's ruling (D-185): decision to decision for now, *"but we will see how that 
 
 Mark: *"if the CLI with TUI graphics is good enough maybe this is the preferred way to play the game"*. So the TUI is built to the standard of a game interface from L0, and whether it becomes the main way to play is decided after Mark has played L3.
 
-- **Built on `std/terminal`** (V7): alternate screen, raw keys, resize events, and host-owned cleanup on exit or panic. Rendering is pure (`screens.ail`: View → cells), so it's testable headless and reusable. If it grows general, it becomes a `sunholo/tui` package.
+- **Built on `sunholo/terminal_ui` 0.3.0** (V11: pure rendering, selection and confirmation, paging, versioned event transcripts, deterministic replay, native, line and plain adapters) over `std/terminal` (V7: alternate screen, raw keys, resize, host-owned cleanup). The game's own drawing (`screens.ail`: View → cells) is pure and testable headless. What the game needs that the package lacks goes back into the package (contribute), not into a private copy.
+- **I/O stays at the edge** (gate 4): the kernel and screens are pure in `sim/loop/`; the shell is a tool, `sim/tools/loop_play.ail`, like the other FS tools.
 - **Visual first** (standing order 2026-10-28): colour, Unicode block and braille charts, a star chart of candidates by distance and light age, the three clocks as bars, resources against needs as gauges, crew as small faces with an emotion colour. Words come last and are short.
 - **0 ms, one key per screen** (gate 7): Bridge, Chart, Crew, Archive, Log, Notes. Every decision card lists its actions with their costs, each on a key. There's no modal you can't leave.
 - **Plays in herdr on the Studio over Tailscale** (D-185). It needs a 256-colour, UTF-8 terminal and degrades to plain line mode when there's no TTY, which is also what logs and tests use.
@@ -149,7 +151,7 @@ There's no total, no ranking and no target percentage (gate 7).
 
 The same kernel and the same screens, played and voiced by models, so we can test effects, AI interaction, corpus, decisions and information design without Mark having to play every variant.
 
-**6.1 Agent captains.** `ai/loop_agent.ail` runs as a separate process and drives `loop_tui` in its machine mode over pipes (`std/process`). Each turn it receives the **rendered Screen as text, exactly what Mark would see**, plus the list of legal action keys. It answers with:
+**6.1 Agent captains.** `ai/tools/loop_agent.ail` runs in the `ai` package and drives the game through `loop_play`'s machine step mode with `std/process.exec`: the run file is the whole state, so each step replays it (a run takes seconds) and prints the next Screen. No pipes are held open and no kernel code is imported across packages. Each turn it receives the **rendered Screen as text, exactly what Mark would see**, plus the list of legal action keys. It answers with:
 
 ```json
 {"action": "c2", "think": "…in-character reasoning…", "used": ["clock bar", "reason card 2"], "wish": "how much mass is left after braking at the second star"}
@@ -186,8 +188,8 @@ The kernel is the game engine. A client is anything that shows `View`, offers th
 
 | Client | What it is for | In this design |
 |---|---|---|
-| TUI (`loop_tui`) | Mark's playtests; possibly a released text game with pictures and sound | built from L0 |
-| Agent captains (`ai/loop_agent`) | think-aloud playtests, screen experiments, voice tests | built from A1 |
+| TUI (`loop_play`) | Mark's playtests; possibly a released text game with pictures and sound | built from L0 |
+| Agent captains (`ai/tools/loop_agent`) | think-aloud playtests, screen experiments, voice tests | built from A1 |
 | Bots (`loop_bots`) | sweeps, pathology guardrails, calibration | built from L2 |
 | Godot 3D | the high-impact views: the relativistic sky, arrival at a world, the Spire, the bridge as home | later, own design |
 
@@ -239,7 +241,7 @@ The rules modules (`strategy_decisions`, `voyage_events`, `orchestrator`, `bluep
 |---|---|---:|---|
 | L0 | Kernel skeleton, one leg (Sol → a star → arrival; clocks, mass reserve, 2–3 burn profiles); TUI on `std/terminal` with the clock bars and the time ribbon; line mode; replay, firewall, `make play` | 1,300–1,800 | — |
 | L1 | Destination choice from evidence and the finder (star chart, reason cards); hindsight; survey depth | 700–1,000 | L0 |
-| A1 | Machine mode; `ai/loop_agent.ail` with the stub provider and briefs; decision log; screen profiles and `loop-screens` | 700–1,000 | L1 |
+| A1 | Machine mode; `ai/tools/loop_agent.ail` with the stub provider and briefs; decision log; screen profiles and `loop-screens` | 700–1,000 | L1 |
 | L2 | Ship life: crew faces, cohorts, dilemmas, holds, captain ageing, mutiny; personas move to `loop_bots`; **retire `strategy_runner`** | 1,000–1,400 | L1 |
 | A2 | Archive and crew voices in the run (recorded, offline fallback); `a` key; leak check; corpus coverage | 500–700 | A1, L2 |
 | L3 | Contact payoffs, **the salvation paths** (canon sketch first), Earth's fate sealed, the chronicle; **retire `inner_outer_runner` and the chronicle driver** | 1,000–1,400 | L2 |
@@ -287,7 +289,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 
 ## Deliverables
 
-- `sim/loop/` (state, actions, step, view, truth, screens), `sim/loop_tui.ail`, `sim/loop_bots.ail`, `ai/loop_agent.ail` and their tests.
+- `sim/loop/` (state, actions, step, view, truth, screens), `sim/tools/loop_play.ail`, `sim/loop_bots.ail`, `ai/tools/loop_agent.ail` and their tests.
 - `mk/loop.mk`: `play`, `play-replay`, `loop-test`, `loop-parity`, `loop-replay-test`, `loop-firewall`, `loop-tui-test`, `loop-cellart-check`, `loop-sweep`, `loop-sweep-check`, `loop-screens`, `loop-agent-test`, `loop-archive-leak`, `loop-playtest`, `loop-retire-check`.
 - `design_docs/playtests/loop-lab/`: kept runs with notes, sweep reports, screen experiments and playtest reports.
 - A salvation-paths sketch in the design repo (`endgame-legacy.md`), ruled by Mark before L3 code.
@@ -318,3 +320,5 @@ At game `4a2a3afe` (`origin/main`), canon `37f233d`, AILANG v1.0.0.
 | V8 | The six personas plus `UniformRandom` exist | `sim/strategy_runner.ail` lines 160–167 `PersonaKind` |
 | V9 | The `ai/` service has stub, Gemini and OpenRouter providers, a spend ledger and a cache | `ai/provider.ail` `providerOf` (lines 41–45); `ai/spend.ail`; `ai/cache.ail` |
 | V10 | A local-model client package exists | `sunholo/ollama_stream` 0.1.0 (`ailang-packages/packages/ollama-stream`) |
+| V11 | A terminal UI package exists | `ailang pkg info sunholo/terminal_ui`: 0.3.0 (2026-10-11), modules `ui`, `events`, `widgets`, `transcript`, `adapter`, `text_field`; effects IO, Env |
+| V12 | `std/process` reads output only from a finished command | `exec` returns `ProcessOutput`; `spawnProcess` offers `writeProcessStdin` and `closeProcessStdin`, no read (ailang `std/process.ail`) |

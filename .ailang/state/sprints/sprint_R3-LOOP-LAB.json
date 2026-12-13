@@ -1,0 +1,331 @@
+{
+  "sprint_id": "R3-LOOP-LAB",
+  "status": "awaiting_approval",
+  "approved": false,
+  "created": "2026-12-13",
+  "design_doc": "design_docs/planned/r3/loop-lab.md",
+  "sprint_plan": "design_docs/planned/r3/loop-lab-sprint.md",
+  "scope": "L0, L1, A1 (stub provider only)",
+  "branch": "design/loop-lab",
+  "origin": "Mark, attended 2026-12-13; ledger D-185",
+  "github_issues": [],
+  "ailang": {
+    "pin": "v1.0.0",
+    "prompt_version_active": "v0.16.21",
+    "binary": "runtime/bin/ailang"
+  },
+  "registry_reuse": [
+    {
+      "milestone": "L0d,L0e,L1c,A1a",
+      "package": "sunholo/terminal_ui@0.3.0",
+      "action": "depend",
+      "reason": "pure rendering, selection, paging, transcripts, replay, adapters; gaps contributed upstream"
+    },
+    {
+      "milestone": "L0b,L1a,L1b",
+      "package": "sunholo/relativity@0.14.1, sunholo/worlds@0.3.1, sunholo/observe@0.2.2",
+      "action": "depend",
+      "reason": "through core, strategy_decisions, finder, evidence, hindsight; no new formula"
+    },
+    {
+      "milestone": "A1b",
+      "package": "none (in-repo ai/)",
+      "action": "none",
+      "reason": "the game's AI service is not a package"
+    },
+    {
+      "milestone": "M0,L0a,L0c,A1c",
+      "package": "none",
+      "action": "none",
+      "reason": "game kernel, run format and reports"
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 400,
+    "estimated_total_loc": 3160,
+    "estimated_days": 8
+  },
+  "critical_path": [
+    "M0",
+    "L0a",
+    "L0b",
+    "L0c",
+    "L0d",
+    "L0e",
+    "L1a",
+    "L1b",
+    "L1c",
+    "A1a",
+    "A1b",
+    "A1c"
+  ],
+  "can_start_today": [
+    "M0"
+  ],
+  "pause_points": [
+    {
+      "id": "PAUSE_A",
+      "after": "L0e",
+      "what": "Mark plays L0 in herdr and leaves notes; G1 PR may merge on gates + cross-family eval; L1c waits for the notes"
+    },
+    {
+      "id": "PAUSE_B",
+      "after": "A1c",
+      "what": "Mark plays L1, reads the stub screen report; sprint-evaluator on a different model family; L2+A2 plan drafted"
+    }
+  ],
+  "rulings": [
+    "D-185 OQ1 new kernel",
+    "D-185 OQ2 decision to decision with time ribbon, wait, watch tick",
+    "D-185 OQ3 herdr",
+    "D-185 OQ4 salvation paths in L3",
+    "D-185 OQ5 calibration on kernel bots in L4",
+    "TUI built to the standard of a shippable client; enhancements are E1"
+  ],
+  "gates_policy": "Targeted headless gates only; no make test, make golden, rig or GPU run as a merge gate. ailang check --package beside tests. No .gd and no Python added. Stub provider only, no spend.",
+  "external_dependencies": [
+    {
+      "what": "sunholo/terminal_ui on v1.0.0 VM in herdr",
+      "state": "unproven",
+      "handled_by": "M0; upstream report if broken; line mode meanwhile"
+    }
+  ],
+  "features": [
+    {
+      "id": "M0",
+      "group": "G1",
+      "description": "Probe terminal_ui native adapter on the v1.0.0 bytecode VM in herdr and plain SSH (raw keys, alt screen, colour, half-blocks, braille, resize, Ctrl-C), image passthrough in herdr (OQ8), std/process.exec round trip; pin terminal_ui 0.3.0",
+      "estimated_loc": 60,
+      "dependencies": [],
+      "routing": "attended",
+      "acceptance_criteria": [
+        "ailang install + ailang lock leave make deps clean",
+        "probe results recorded in this file's notes",
+        "any AILANG/package defect reported via ailang messages with a repro"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "L0a",
+      "group": "G1",
+      "description": "Kernel types: sim/loop/{state,view,truth,actions,step}.ail with a total step and Refusal; loop_test.ail; mk/loop.mk loop-test, loop-parity, loop-firewall (with failing control); strict covers sim/loop/",
+      "estimated_loc": 300,
+      "dependencies": [
+        "M0"
+      ],
+      "routing": "attended",
+      "acceptance_criteria": [
+        "make loop-test",
+        "make loop-parity (strict VM = interpreter)",
+        "make loop-firewall catches its control",
+        "make strict",
+        "ailang check --package sim"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "L0b",
+      "group": "G1",
+      "description": "One leg: Sol opening state (Standard 100,000 Earth yr, captain 30/100), plans to nearby stars from sim/data/stars.ail via burnProfilesForTarget with bound costs, final commit, closed-form cruise gathering monthly marks, Earth signals and a seeded test dilemma, arrival",
+      "estimated_loc": 350,
+      "dependencies": [
+        "L0a"
+      ],
+      "routing": "attended",
+      "acceptance_criteria": [
+        "loop-test costsBound (AC4)",
+        "loop-test skipStops (AC5)",
+        "loop-test commitFinal",
+        "loop-test refusedUnchanged",
+        "make loop-parity"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "L0c",
+      "group": "G1",
+      "description": "Run record ndjson and decoder; byte-identical replay; time ribbon as a pure function with wait <span> and watch tick; make loop-replay-test",
+      "estimated_loc": 200,
+      "dependencies": [
+        "L0b"
+      ],
+      "routing": "attended",
+      "acceptance_criteria": [
+        "make loop-replay-test (AC2, notes do not change replay)",
+        "loop-test ribbonStable"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "L0d",
+      "group": "G1",
+      "description": "sim/loop/screens.ail via terminal_ui: Bridge, plans card, ribbon, Log, Notes; empty enhancement slots; default profile; line-mode rendering; visual first",
+      "estimated_loc": 300,
+      "dependencies": [
+        "L0c"
+      ],
+      "routing": "attended",
+      "acceptance_criteria": [
+        "loop-test screensFromViewOnly",
+        "loop-test oneKeyEach",
+        "line-mode goldens"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "L0e",
+      "group": "G1",
+      "description": "sim/tools/loop_play.ail shell: native adapter with line-mode fallback, keys, n notes, transcripts to gitignored playtests/runs/; make play, play-replay, loop-tui-test; add loop-test, loop-firewall, loop-parity, loop-tui-test to ci-fast and make test",
+      "estimated_loc": 250,
+      "dependencies": [
+        "L0d"
+      ],
+      "routing": "attended",
+      "acceptance_criteria": [
+        "make loop-tui-test (AC6)",
+        "make ci-fast includes the loop targets (AC11)",
+        "manual make play in herdr recorded in notes"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "L1a",
+      "group": "G2",
+      "description": "Evidence at each stop via evidence.observeAtStop + shipSuite over lab_source; ship-knowable beliefs; finder candidates with light age, belief, offer and three costs; shipNeeds; all in View, no truth",
+      "estimated_loc": 350,
+      "dependencies": [
+        "L0e"
+      ],
+      "routing": "attended",
+      "acceptance_criteria": [
+        "loop-test viewHasNoTruth",
+        "loop-test candidatesMatchFinder (3 seeds)",
+        "make loop-firewall (only truth.ail imports stateAt)"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "L1b",
+      "group": "G2",
+      "description": "hindsight.captureAtCommit at commit and resolveArrival inside step; report in View; survey depth from stopoverDilemma costing ship time; second leg or home; run ends at captain 100 yr or Earth clock",
+      "estimated_loc": 300,
+      "dependencies": [
+        "L1a"
+      ],
+      "routing": "attended",
+      "acceptance_criteria": [
+        "loop-test hindsightFrozenAtCommit",
+        "loop-test surveyCostsShipTime",
+        "loop-test secondLegFromArrival",
+        "make loop-replay-test over a two-leg run"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "L1c",
+      "group": "G2",
+      "description": "Chart (distance vs light age scatter), reason cards (gauges first), Hindsight screen; revised by Mark's stop-A notes",
+      "estimated_loc": 300,
+      "dependencies": [
+        "L1b",
+        "PAUSE_A"
+      ],
+      "routing": "attended",
+      "acceptance_criteria": [
+        "goldens",
+        "loop-test oneKeyEach",
+        "make loop-tui-test with a two-leg key script"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "A1a",
+      "group": "G3",
+      "description": "Machine step mode: loop_play --entry step replays a run file plus one input and prints Screen text, legal keys, ended flag as JSON; stateless",
+      "estimated_loc": 150,
+      "dependencies": [
+        "L1c"
+      ],
+      "routing": "attended",
+      "acceptance_criteria": [
+        "loop-test stepEqualsInteractive",
+        "round-trip time recorded"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "A1b",
+      "group": "G3",
+      "description": "ai/tools/loop_agent.ail: exec(step) -> prompt from Screen text + keys only -> stub reply {action,think,used,wish} -> validated, recorded input; briefs in data/loop/briefs/*.json (6 personas + first-timer); decision log; make loop-agent-test (stub then offline replay); firewall covers the agent",
+      "estimated_loc": 350,
+      "dependencies": [
+        "A1a"
+      ],
+      "routing": "attended",
+      "acceptance_criteria": [
+        "make loop-agent-test (AC12)",
+        "make loop-firewall",
+        "ailang check --package ai"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "A1c",
+      "group": "G3",
+      "description": "Second screen profile lean; make loop-screens A=default B=lean SEEDS=1..16 PROVIDER=stub writes screens-<commit>.md: decision changes, used/never-used fields, wish tally, explanation-check field (stub judge, labelled); no totals",
+      "estimated_loc": 250,
+      "dependencies": [
+        "A1b"
+      ],
+      "routing": "attended",
+      "acceptance_criteria": [
+        "make loop-screens ... PROVIDER=stub report fields present (AC13)",
+        "report byte-stable across two runs"
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ],
+  "notes_for_executors": [
+    "Work in ../stapledons-godot-loop-lab, never the main checkout.",
+    "Load ailang prompt before the first .ail edit each session.",
+    "Kernel modules stay pure and strict; I/O only in sim/tools/loop_play.ail and ai/tools/loop_agent.ail.",
+    "Every cost shown comes from burnProfilesForTarget / finder.candidate / hindsight; never compute physics in the kernel.",
+    "playtests/runs/ is gitignored; kept runs with notes go to design_docs/playtests/loop-lab/."
+  ]
+}
