@@ -16,8 +16,9 @@ module stapledons/sim/tools/loop_play
 import std/io (print, println, eprintln, flush, readLineOpt, exit)
 import std/fs (writeFile, readFile, mkdirAll, fileExists)
 import std/terminal (TerminalSession, readEvent)
-import std/list (map, filter, filterMap, foldl, length, drop, take)
-import std/string (join, lines, stripSuffix, endsWith, length as strLength)
+import std/list (map, filter, filterMap, foldl, length, drop, take, any)
+import std/json (Json, encode, jo, kv, js, ja, jb)
+import std/string (join, lines, stripSuffix, endsWith, startsWith, length as strLength)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
@@ -182,6 +183,96 @@ export func replay(a: { run: string, profile: string, setup: string }) -> () ! {
         eprintln("play-replay: the replayed transcript is in ${base}.replayed.md")
         exit(1)
       }
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ machine step mode (A1a)
+
+-- R3-LOOP-LAB A1a (design §6.1): `--entry step` for agent captains and scripts. Stateless per
+-- call: it replays the run's key log (<run>.keys, the same file play writes) through the same
+-- pure session as line mode, applies one typed line if given, writes the three run files as play
+-- does (so `make play-replay RUN=<run>` checks an agent's run too) and prints ONE JSON line:
+--   {"screen": <what line mode prints for that line>, "keys": [{key, kind, label}], "ended": bool,
+--    "refused": <reason, only when the line was refused>}
+-- `screen` is the transcript sections the line produced, joined as line mode prints them, so the
+-- screens of a key script joined with "\n" are its interactive transcript (stepEqualsInteractive).
+-- With no line it is the opening (title and start screen) on a new run, else the newest screen.
+-- `keys` are what an agent may type: the screen keys and the kernel's legal actions (View.actions:
+-- key, kind, label; no costs beyond what the screen shows). A line that is not offered is refused
+-- and nothing is written, unless `any` (scripts: any line a person could type, notes included).
+export type StepArgs = { run: string, key: string, seed: int, setup: string, profile: string, any: bool }
+
+type Offer = { key: string, kind: string, label: string }
+
+pure func lookOffers() -> [Offer] = [
+  { key: "b", kind: "look", label: "Bridge" }, { key: "m", kind: "look", label: "Chart" }, { key: "o", kind: "look", label: "Plans" },
+  { key: "r", kind: "look", label: "Ribbon" }, { key: "i", kind: "look", label: "Hindsight" }, { key: "l", kind: "look", label: "Log" },
+  { key: "j", kind: "look", label: "Notes" }, { key: "?", kind: "look", label: "Help" }]
+
+pure func offers(s: Session) -> [Offer] = lookOffers() ++ map(\a. { key: a.key, kind: a.kind, label: a.label }, view(s).actions)
+
+pure func offerJson(o: Offer) -> Json = jo([kv("key", js(o.key)), kv("kind", js(o.kind)), kv("label", js(o.label))])
+
+pure func stepLine(screen: string, s: Session, refused: Option[string]) -> string =
+  encode(jo([kv("screen", js(screen)), kv("keys", ja(map(offerJson, offers(s)))), kv("ended", jb(ended(s)))] ++
+    (match refused { Some(r) => [kv("refused", js(r))], None => [] })))
+
+pure func isWriting(s: Session) -> bool = match s.ui.field { Some(_) => true, None => false }
+
+-- One typed line, exactly as lineLoop feeds it.
+export pure func feedLine(s: Session, line: string) -> Session = if s.ui.quit then s else feedAll(s, lineEvents(line, isWriting(s)))
+
+-- The newest screen: the opening on a run with no keys, else the last transcript section.
+pure func newest(s: Session) -> string = if length(s.keys) == 0 then join("\n", s.md) else match drop(length(s.md) - 1, s.md) { x :: _ => x, [] => "" }
+
+pure func offered(s: Session, line: string) -> bool = any(\o. o.key == line, offers(s))
+
+-- The session a run's key log replays to (play-replay's replay, without the checks).
+export pure func replayKeys(seed: int, setup: Setup, profile: string, keysText: string) -> Session =
+  feedAll(start(seed, setup, profile), filterMap(\l. keyFromLine(l), lines(keysText)))
+
+-- The pure core of one step: (output line, the session to save, or None when nothing changes).
+export pure func stepPure(s: Session, line: string, anyLine: bool) -> (string, Option[Session]) =
+  if line == "" then (stepLine(newest(s), s, None), None)
+  else if ended(s) && not anyLine then (stepLine(newest(s), s, Some("the voyage is over")), None)
+  else if not anyLine && not offered(s, line) then (stepLine(newest(s), s, Some("'${line}' is not one of the keys offered")), None)
+  else {
+    let next = feedLine(s, line)
+    let shown = join("\n", drop(length(s.md), next.md))
+    let refusedNow = if startsWith(next.ui.message, "refused:") then Some(next.ui.message) else None
+    match refusedNow {
+      Some(r) => if anyLine then (stepLine(shown, next, Some(r)), Some(next)) else (stepLine(newest(s), s, Some(r)), None),
+      None => (stepLine(shown, next, None), Some(next))
+    }
+  }
+
+export func step(a: StepArgs) -> () ! {IO, FS} {
+  let base = stripSuffix(a.run, ".ndjson")
+  let keysPath = "${base}.keys"
+  let known = fileExists(a.run)
+  let runSeedOk = if known then runSeed(readFile(a.run)) else Some(a.seed)
+  match runSeedOk {
+    None => {
+      println(encode(jo([kv("error", js("${a.run} has no header with a seed"))])))
+      exit(1)
+    },
+    Some(seed) => if seed != a.seed then {
+      println(encode(jo([kv("error", js("${a.run} is seed ${show(seed)}, not ${show(a.seed)}"))])))
+      exit(1)
+    } else {
+      let s = replayKeys(seed, setupOf(a.setup), a.profile, if known && fileExists(keysPath) then readFile(keysPath) else "")
+      let (out, save) = stepPure(s, a.key, a.any)
+      let toSave = match save { Some(n) => Some(n), None => if known then None else Some(s) }
+      match toSave {
+        Some(n) => {
+          writeFile(a.run, runText(n))
+          writeFile("${base}.md", transcript(n))
+          writeFile(keysPath, keysText(n))
+        },
+        None => ()
+      }
+      println(out)
     }
   }
 }
