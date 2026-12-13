@@ -1,0 +1,96 @@
+module stapledons/sim/loop/record
+
+-- R3-LOOP-LAB L0c (design loop-lab.md §1, §4; AC2): the run record and replay.
+-- A run file is NDJSON: a header line {kind:"header", seed, kernel, setup}, then one line per
+-- input {kind:"input", key, note?}. Notes are the player's comments: they are recorded and
+-- never passed to step, so a run replays byte for byte with or without them (D-7: every
+-- input the sim sees is a recorded key). Lines of any other kind are skipped, so later slices
+-- can add recorded AI replies without breaking old readers.
+
+import stapledons/sim/loop/types (Setup, Event, Refusal, defaultSetup, kernelVersion)
+import stapledons/sim/loop/state (GameState)
+import stapledons/sim/loop/step (newGame, stepKey)
+import stapledons/sim/loop/view (observe, encodeView, eventJson)
+import std/json (Json, jo, kv, js, jint, encode, decode, getString, getInt)
+import std/list (map, filter, foldl, length)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (join, lines, trim)
+
+export type Input = { key: string, note: Option[string] }
+export type Run = { seed: int, kernel: string, setupId: string, inputs: [Input] }
+export type Replayed = { state: GameState, events: [Event], refusals: [Refusal] }
+
+export pure func input(key: string) -> Input = { key: key, note: None }
+export pure func noted(key: string, note: string) -> Input = { key: key, note: Some(note) }
+
+-- The setups a run header can name.
+export pure func setupFor(id: string) -> Option[Setup] =
+  if id == "standard" then Some(defaultSetup())
+  else if id == "test-dilemma" then Some({ defaultSetup() | setupId: "test-dilemma", testDilemmaAt: Some(0.5) })
+  else None
+
+export pure func headerLine(seed: int, setup: Setup) -> string =
+  encode(jo([kv("kind", js("header")), kv("seed", jint(seed)), kv("kernel", js(kernelVersion())), kv("setup", js(setup.setupId))]))
+
+export pure func inputLine(i: Input) -> string =
+  encode(jo([kv("kind", js("input")), kv("key", js(i.key))] ++ (match i.note { Some(n) => [kv("note", js(n))], None => [] })))
+
+export pure func encodeRun(r: Run) -> string {
+  let header = encode(jo([kv("kind", js("header")), kv("seed", jint(r.seed)), kv("kernel", js(r.kernel)), kv("setup", js(r.setupId))]));
+  "${join("\n", header :: map(inputLine, r.inputs))}\n"
+}
+
+pure func inputOf(j: Json) -> Option[Input] =
+  match getString(j, "kind") {
+    Some(k) => if k != "input" then None else match getString(j, "key") {
+      Some(key) => Some({ key: key, note: getString(j, "note") }),
+      None => None
+    },
+    None => None
+  }
+
+pure func decodeLines(ls: [string], acc: [Input]) -> Result[[Input], string] =
+  match ls {
+    [] => Ok(acc),
+    l :: rest => match decode(l) {
+      Err(e) => Err("bad line: ${e}"),
+      Ok(j) => match inputOf(j) { Some(i) => decodeLines(rest, acc ++ [i]), None => decodeLines(rest, acc) }
+    }
+  }
+
+export pure func decodeRun(text: string) -> Result[Run, string] {
+  let ls = filter(\l. trim(l) != "", lines(text));
+  match ls {
+    [] => Err("empty run file"),
+    h :: rest => match decode(h) {
+      Err(e) => Err("bad header: ${e}"),
+      Ok(hj) =>
+        if getString(hj, "kind") != Some("header") then Err("the first line is not a header")
+        else match (getInt(hj, "seed"), getString(hj, "kernel"), getString(hj, "setup")) {
+          (Some(seed), Some(kernel), Some(setup)) => match decodeLines(rest, []) {
+            Ok(ins) => Ok({ seed: seed, kernel: kernel, setupId: setup, inputs: ins }),
+            Err(e) => Err(e)
+          },
+          _ => Err("the header needs seed, kernel and setup")
+        }
+    }
+  }
+}
+
+-- Every input stepped in order; a refused input leaves the state unchanged and is listed.
+export pure func replay(seed: int, setup: Setup, inputs: [Input]) -> Replayed =
+  foldl(\acc i. match stepKey(acc.state, i.key) {
+    Ok((s2, evs)) => { state: s2, events: acc.events ++ evs, refusals: acc.refusals },
+    Err(r) => { acc | refusals: acc.refusals ++ [r] }
+  }, { state: newGame(seed, setup), events: [], refusals: [] }, inputs)
+
+export pure func replayRun(r: Run) -> Result[Replayed, string] =
+  match setupFor(r.setupId) {
+    Some(setup) => Ok(replay(r.seed, setup, r.inputs)),
+    None => Err("unknown setup ${r.setupId}")
+  }
+
+-- A byte-level witness of a replay: the whole final state, every event and every refusal.
+export pure func replayDigest(r: Replayed) -> string =
+  join("\n", [show(r.state), encodeView(observe(r.state))] ++ map(\e. encode(eventJson(e)), r.events) ++ map(\x. "refused ${x.key}: ${x.reason}", r.refusals))
