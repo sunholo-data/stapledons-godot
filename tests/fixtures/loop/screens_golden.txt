@@ -23,24 +23,25 @@ sensors  ██████▍░░░░░░░░░ calibrated 40%
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-light age now (y, √)                          destinations   distance · light age now · signal      
-    20┤                                        [1]  ○ Alpha Centauri       4.4 ly  4.37 y none      
-      ┤                             12        ▶[2]  ● Tau Ceti e          11.9 ly  11.9 y hint      
-      ┤                        10 2 3 11       [3]  ◆ Gliese 1061         12.0 ly  12.0 y strong    
-      ┤                                        [10] ○ Ross 128 b          11.0 ly  11.0 y none      
-      ┤                                        [11] ● Teegarden b         12.5 ly  12.5 y hint      
-     5┤                1                       [12] ○ Wolf 1061 c         14.0 ly  14.0 y none      
+chance of life now                      destinations                           ly  light  life minds
+  100%┤                                  [1]  ○ Alpha Centauri               4.4   4.37   24%    0% 
+      ┤                                 ▶[2]  ● Tau Ceti e                  11.9   11.9   82%    0% 
+      ┤                       2 11       [3]  ◆ Gliese 1061                 12.0   12.0   60%   40% 
+      ┤                                  [10] ○ Ross 128 b                  11.0   11.0   31%    0% 
+      ┤                       3          [11] ● Teegarden b                 12.5   12.5   82%    0% 
+   50%┤                                  [12] ○ Wolf 1061 c                 14.0   14.0   34%    0% 
       ┤                                                                                             
+      ┤                      10 12                                                                  
+      ┤              1                                                                              
       ┤                                                                                             
-      ┤                                                                                             
-      ┤                                                                                             
-     0┤                                                                                             
-      └────────────────────────────────────                                                         
-       0                 5               20                                                         
-                     distance (ly, √ scale)                                                         
+    0%┤                                                                                             
+      └──────────────────────────────                                                               
+       0              5            20                                                               
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 y old                     
-   seen: o2_ch4                                                                                     
+   the light says now: life 82%  minds 0%  · seen: o2_ch4                                           
                    ship years    Earth years    mass spent      light age at arrival                
    [2c]  conserve ▰▰▰▰▱   13.1  ▰▰▰▰▱   19.0  ▰▱▱▱▱  2,990 kg    30.9 y                             
    [2s]  cruise   ▰▰▱▱▱   5.95  ▰▰▰▱▱   14.3  ▰▰▱▱▱  7,770 kg    26.2 y                             
@@ -55,6 +56,7 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 reason card [12] ○ Wolf 1061 c · habitable zone · none · 14.0 ly · light 14.0 y old                 
+   the light says now: life 34%  minds 0%                                                           
                    ship years    Earth years    mass spent      light age at arrival                
    [12c] conserve ▰▰▰▰▰   15.4  ▰▰▰▰▰   22.4  ▰▱▱▱▱  3,200 kg    36.4 y                             
    [12s] cruise   ▰▰▱▱▱   7.00  ▰▰▰▰▱   16.8  ▰▰▱▱▱  8,400 kg    30.8 y                             

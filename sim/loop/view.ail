@@ -14,7 +14,7 @@ import stapledons/sim/loop/actions (legal, planKey, profileCost)
 import stapledons/sim/loop/convert (beliefView, offerView, predictionLaw, predictionReason, predictionBelief)
 import stapledons/sim/evidence (toWorldsBelief)
 import stapledons/sim/finder (shipNeeds, offerAtArrival)
-import stapledons/sim/strategy_decisions (BurnProfile, Dilemma, burnProfileKindId)
+import stapledons/sim/strategy_decisions (BurnProfile, Dilemma, burnProfileKindId, livingProbOf, techProbOf)
 import pkg/sunholo/celestial/kepler (Vec3, norm)
 import pkg/sunholo/observe/lightcone (seenAt)
 import std/list (map, enumerate)
@@ -96,6 +96,8 @@ pure func candidateOf(o: DestOption) -> CandidateView = {
   lightAgeYears: o.lightAgeYears,
   signals: o.signals,
   beliefNow: match o.belief { Some(wb) => beliefView(toWorldsBelief(wb.p)), None => { p: [] } },
+  livingNow: match o.belief { Some(wb) => livingProbOf(toWorldsBelief(wb.p)), None => 0.0 },
+  techNow: match o.belief { Some(wb) => techProbOf(toWorldsBelief(wb.p)), None => 0.0 },
   profiles: map(\ib. match ib { (i, bp) => profileOf(o, i, bp) }, enumerate(o.profiles))
 }
 
@@ -193,7 +195,7 @@ pure func profileJ(p: ProfileView) -> Json =
 pure func candidateJ(c: CandidateView) -> Json =
   jo([kv("index", jint(c.index)), kv("world", js(c.world)), kv("host", js(c.host)), kv("name", js(c.name)), kv("kind", js(c.kind)),
     kv("sure", js(c.sure)), kv("snr", jnum(c.snr)), kv("distance_ly", jnum(c.distanceLy)), kv("light_age_years", jnum(c.lightAgeYears)),
-    kv("signals", strs(c.signals)), kv("belief_now", beliefJ(c.beliefNow)), kv("profiles", ja(map(profileJ, c.profiles)))])
+    kv("signals", strs(c.signals)), kv("belief_now", beliefJ(c.beliefNow)), kv("living_now", jnum(c.livingNow)), kv("tech_now", jnum(c.techNow)), kv("profiles", ja(map(profileJ, c.profiles)))])
 
 pure func hindsightJ(h: HindsightView) -> Json =
   jo([kv("world", js(h.world)), kv("name", js(h.name)), kv("t_emit", jnum(h.tEmit)), kv("t_commit", jnum(h.tCommit)), kv("t_arrive", jnum(h.tArrive)),

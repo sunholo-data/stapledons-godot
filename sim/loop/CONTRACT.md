@@ -113,7 +113,7 @@ the course the ship sent home at commit, received when its light reaches the shi
 | `clocks` | `Clocks` | `shipYears`, `earthYears`, `captainAge`, `endAge`, `earthClockYears`, `earthYearsLeft`, `newestLightYears`, `newestLightAgeYears` |
 | `ship` | `ShipView` | `at`/`atName` (empty in flight), position `x y z` (ly), `distanceFromSolLy`, `freeMassKg`, `startMassKg`, `water`, `garden`, `cohesion`, `archiveTrust`, `signalIntel`, `calibration` (0..1), `legsFlown` |
 | `needs` | `NeedsView` | finder.shipNeeds: ranked resource tightness, the tightest, the crew's need |
-| `candidates` | [`CandidateView`] | The chart: world, host, name, kind (`techno` `bio` `hz`), sure, snr, distance, light age now, signals, belief now, and three `ProfileView`s |
+| `candidates` | [`CandidateView`] | The chart: world, host, name, kind (`techno` `bio` `hz`), sure, snr, distance, light age now, signals, belief now, `livingNow` (chance of any living state in the ship's belief now, `strategy_decisions.livingProbOf`), `techNow` (chance of minds, `techProbOf`), and three `ProfileView`s |
 | `home` | Option[`CandidateView`] | The leg home (kind `home`, keys `hc hs hp`), when away from Sol |
 | `plan` | Option[`PlanView`] | The chosen, uncommitted plan |
 | `decision` | Option[`DecisionView`] | The decision the captain must answer (phase `decision` or `survey`) |

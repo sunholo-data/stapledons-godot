@@ -14,7 +14,7 @@ import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, Prof
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, Event, Action, Cost)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, roundInt, frac, bar, clockBar, gauge, pips, keycap,
-  rule, box, beside, Point, chart, RibbonRow, ribbonLine, ribbonHeader, mergeSpans)
+  rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonHeader, mergeSpans)
 import std/list (map, filter, foldl, flatMap, range, length, take, drop, reverse, zipWith, find, any, enumerate)
 import std/string (join, startsWith, contains, repeat, toUpper, split, words)
 import std/math (maxInt, minInt, absFloat, sqrt, floor, floatToInt)
@@ -238,28 +238,43 @@ pure func hindsightTeaser(v: View) -> [[Span]] = match v.hindsight {
 
 -- ------------------------------------------------------------------ Chart and reason cards
 
+-- The chart: distance across (square root, so near stars separate) against what the light tells a
+-- captain, the chance of life in the ship's belief now (CandidateView.livingNow). From Sol light
+-- age equals distance, so plotting it would only draw a diagonal. Colour tells minds from life:
+-- yellow where the light shows minds (a technosignature, or a chance of minds), green where it
+-- shows life, plain where it shows only a world in the habitable zone. Home is in the list only.
+pure func pointTone(c: CandidateView) -> Tone =
+  if c.kind == "techno" || c.techNow >= 0.05 then Warn else if c.kind == "bio" then Good else Plain
+
 pure func chartPoints(v: View, selected: int) -> [Point] =
-  map(\c. { x: sqrt(c.distanceLy), y: sqrt(c.lightAgeYears), key: candKeyLabel(c), tone: if isSel(c, selected) then Key else match c.kind { "techno" => Warn, "bio" => Good, "home" => Earth, _ => Plain } }, allCandidates(v))
+  map(\c. { x: sqrt(c.distanceLy), y: c.livingNow, key: candKeyLabel(c), tone: if isSel(c, selected) then Key else pointTone(c) }, v.candidates)
 
 pure func maxOf(xs: [float], floorV: float) -> float = foldl(\m x. if x > m then x else m, floorV, xs)
 
 pure func niceMax(x: float) -> float = if x <= 5.0 then 5.0 else if x <= 10.0 then 10.0 else if x <= 20.0 then 20.0 else if x <= 25.0 then 25.0 else if x <= 50.0 then 50.0 else if x <= 100.0 then 100.0 else if x <= 200.0 then 200.0 else if x <= 500.0 then 500.0 else 1000.0 * (1.0 + absFloat(x / 1000.0))
 
+pure func lifeCell(c: CandidateView) -> [Span] =
+  if c.kind == "home" then [sp(Dim, padTextLeft("—", 6)), sp(Dim, padTextLeft("—", 6))]
+  else [sp(Good, padTextLeft(pct(c.livingNow), 6)), sp(Warn, padTextLeft(pct(c.techNow), 6))]
+
 pure func candidateRow(p: Profile, c: CandidateView, selected: int) -> [Span] = {
   let mark = if isSel(c, selected) then sp(Key, "▶") else tx(" ")
-  [mark] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), sp(if isSel(c, selected) then Strong else Plain, padText(c.name, 19)),
-   sp(Dim, padTextLeft(fixed(c.distanceLy, 1), 5)), sp(Dim, " ly")] ++
-  (if p.lightAge then [sp(Light, padTextLeft(years(c.lightAgeYears), 6)), sp(Dim, " y")] else []) ++
-  [tx(" "), sp(sureTone(c.sure), c.sure)]
+  [mark] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), sp(if isSel(c, selected) then Strong else Plain, padText(c.name, 27)),
+   sp(Dim, padTextLeft(fixed(c.distanceLy, 1), 5))] ++
+  (if p.lightAge then [sp(Light, padTextLeft(years(c.lightAgeYears), 7))] else []) ++ lifeCell(c)
 }
+
+pure func listHeader(p: Profile) -> [Span] =
+  [sp(Title, padText("destinations", 36)), sp(Dim, padTextLeft("ly", 5))] ++ (if p.lightAge then [sp(Light, padTextLeft("light", 7))] else []) ++
+  [sp(Good, padTextLeft("life", 6)), sp(Warn, padTextLeft("minds", 6))]
 
 pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]] = {
   let cs = allCandidates(v)
-  let xmax = niceMax(maxOf(map(\c. c.distanceLy, cs), 1.0))
-  let ymax = niceMax(maxOf(map(\c. c.lightAgeYears, cs), 1.0))
-  let cw = if w >= 120 then 44 else 36
-  let plotLines = chart(chartPoints(v, u.selected), [], sqrt(xmax), sqrt(ymax), cw, if h > 0 && h < 36 then 7 else 11, "distance (ly, √ scale)", if p.lightAge then "light age now (y, √)" else "", \x. fixed(x * x, 0))
-  let list = [[sp(Title, "destinations"), sp(Dim, "   distance · light age now · signal")]] ++ map(\c. candidateRow(p, c, u.selected), take(13, cs))
+  let xmax = niceMax(maxOf(map(\c. c.distanceLy, v.candidates), 1.0))
+  let cw = if w >= 120 then 44 else if w >= 100 then 30 else 22
+  let plotLines = chartXY(chartPoints(v, u.selected), [], sqrt(xmax), 1.0, cw, if h > 0 && h < 36 then 7 else 11, "distance (ly, √ scale)", "chance of life now", \x. fixed(x * x, 0), \y. pct(y)) ++
+    [[sp(Warn, "  ◆ minds"), sp(Good, "  ● life"), sp(Plain, "  ○ HZ only")]]
+  let list = [listHeader(p)] ++ map(\c. candidateRow(p, c, u.selected), take(13, cs))
   let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w), None => [[sp(Dim, "press a star's number for its reason card: ship years, Earth years, mass, light on arrival")]] }
   beside(plotLines, cw + 8, 2, list) ++ [[]] ++ card
 }
@@ -303,7 +318,8 @@ pure func offerLines(p: Profile, v: View, c: CandidateView) -> [[Span]] =
 pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = {
   let head = [sp(Title, "reason card "), keycap(candKeyLabel(c)), tx(" "), kindGlyph(c.kind), tx(" "), sp(Strong, c.name), sp(Dim, " · ${kindWord(c.kind)} · ${c.sure} · ${fixed(c.distanceLy, 1)} ly")] ++
     (if p.lightAge then [sp(Light, " · light ${years(c.lightAgeYears)} y old")] else [])
-  let sig = if c.signals == [] then [] else [[sp(Dim, "   seen: ${join(", ", c.signals)}")]]
+  let now = if c.kind == "home" then [] else [sp(Dim, "   the light says now: "), sp(Good, "life "), tx(pct(c.livingNow)), sp(Warn, "  minds "), tx(pct(c.techNow))]
+  let sig = if now == [] && c.signals == [] then [] else [now ++ (if c.signals == [] then [] else [sp(Dim, "  · seen: ${join(", ", c.signals)}")])]
   [head] ++ sig ++ [profileHeader(p)] ++ map(\pr. profileRow(p, v, pr), c.profiles) ++ offerLines(p, v, c)
 }
 

@@ -275,9 +275,13 @@ export pure func plot(points: [Point], background: [(float, float)], xmax: float
 }
 
 -- The plot with a y axis on the left (label width 6) and an x axis below with three ticks.
-export pure func chart(points: [Point], background: [(float, float)], xmax: float, ymax: float, w: int, h: int, xLabel: string, yLabel: string, fmt: float -> string) -> [[Span]] = {
+export pure func chart(points: [Point], background: [(float, float)], xmax: float, ymax: float, w: int, h: int, xLabel: string, yLabel: string, fmt: float -> string) -> [[Span]] =
+  chartXY(points, background, xmax, ymax, w, h, xLabel, yLabel, fmt, fmt)
+
+-- The same with its own tick format per axis (a square-root distance against a percentage).
+export pure func chartXY(points: [Point], background: [(float, float)], xmax: float, ymax: float, w: int, h: int, xLabel: string, yLabel: string, fmt: float -> string, fmtY: float -> string) -> [[Span]] = {
   let rows = plot(points, background, xmax, ymax, w, h)
-  let yTick = \r. if r == 0 then padTextLeft(fmt(ymax), 6) else if r == h - 1 then padTextLeft(fmt(0.0), 6) else if r == h / 2 then padTextLeft(fmt(ymax / 2.0), 6) else "      "
+  let yTick = \r. if r == 0 then padTextLeft(fmtY(ymax), 6) else if r == h - 1 then padTextLeft(fmtY(0.0), 6) else if r == h / 2 then padTextLeft(fmtY(ymax / 2.0), 6) else "      "
   let body = zipWith(\r line. [sp(Dim, yTick(r)), sp(Dim, "┤")] ++ line, range(0, h), rows)
   let mid = fmt(xmax / 2.0)
   let right = fmt(xmax)
