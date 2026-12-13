@@ -1,64 +1,69 @@
-# R3-LOOP-LAB: one rules kernel, played in text, by Mark and by bots
+# R3-LOOP-LAB: one rules kernel, played in a terminal by Mark and by AI agents
 
-**Status:** Proposed 2026-12-13. Mark, attended, asked for the direction: *"we need to get a quick iteration of game mechanics going, to verify the game loops. no UI or 3D or godot getting in the way, so we can work on an interesting game loop that keeps in place all our vision and decisions"*. He then accepted the plan and the runner-retirement approach (*"ok yes proceed"*). OQ1–OQ5 below are still open. The sprint plan for L0–L1 comes after his answers.
-**Release:** R3, cross-cutting. It serves G3 of R2 Voyage Life and the gameplay-evaluation discipline of [strategy and Spire](strategy-playtest-and-spire-director.md). No new roadmap row.
-**Priority:** P0 for game design. Every mechanic after this one is tried here first, then given UI and graphics.
+**Status:** Direction approved 2026-12-13 (Mark, attended). OQ1–OQ5 answered (see [Open questions](#open-questions)), recorded as ledger **D-185**. Origin: *"we need to get a quick iteration of game mechanics going, to verify the game loops. no UI or 3D or godot getting in the way, so we can work on an interesting game loop that keeps in place all our vision and decisions"*. Scope widened the same day: *"we want to make this an agent AI sim that can be used to test game effects, the AI interaction, corpus, decisions the player makes, what info a player should have on screen and how they decide"* , *"honestly if the CLI with TUI graphics is good enough maybe this is the preferred way to play the game, and we bolt on 3D graphics for impact later"*, and *"a text based game with some occasional enhancements such as images, pictures, sound etc. could actually be releasable, or at least another way to run a client using same underlying game engine"*. OQ6–OQ8 are open. Sprint plan for L0–L1 to follow.
+**Release:** R3, cross-cutting. It serves G3 of R2 Voyage Life and the gameplay-evaluation discipline of [strategy and Spire](strategy-playtest-and-spire-director.md) (layers 1–3). No new roadmap row.
+**Priority:** P0 for game design. Every mechanic after this one is tried here first, then given TUI or 3D presentation.
 
 **Implements** (`sunholo-data/stapledons-design` at `37f233d`):
-- [vision/premise-and-loop.md](https://github.com/sunholo-data/stapledons-design/blob/main/vision/premise-and-loop.md) §§1–7: the three clocks, the goal, the run's end, the Spire reset, selection and carry-over.
+- [vision/premise-and-loop.md](https://github.com/sunholo-data/stapledons-design/blob/main/vision/premise-and-loop.md) §§1–7: the three clocks, the goal and the salvation paths (§3), the run's end, the Spire reset, selection and carry-over.
 - [vision/core-pillars.md](https://github.com/sunholo-data/stapledons-design/blob/main/vision/core-pillars.md) §§1–6.
-- [features/next/destination-finder.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/next/destination-finder.md), [signals-and-instruments.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/next/signals-and-instruments.md) §7, [bubble-resources.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/next/bubble-resources.md) §§2, 5, [voyage-life-loop.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/next/voyage-life-loop.md) §§1–4, [inner-shapes-outer.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/next/inner-shapes-outer.md) §§1–5, [narrative-orchestrator.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/future/narrative-orchestrator.md), [spire-mystery.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/future/spire-mystery.md), [endgame-legacy.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/future/endgame-legacy.md).
+- [features/next/destination-finder.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/next/destination-finder.md), [signals-and-instruments.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/next/signals-and-instruments.md) §7, [bubble-resources.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/next/bubble-resources.md) §§2, 5, [voyage-life-loop.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/next/voyage-life-loop.md) §§1–4, [crew-scenario-library.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/next/crew-scenario-library.md) §§1–4, [inner-shapes-outer.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/next/inner-shapes-outer.md) §§1–5, [archive-voice.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/next/archive-voice.md), [narrative-orchestrator.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/future/narrative-orchestrator.md), [spire-mystery.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/future/spire-mystery.md), [endgame-legacy.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/future/endgame-legacy.md).
 - Physics: [relativity-spec.md](https://github.com/sunholo-data/stapledons-design/blob/main/physics/relativity-spec.md) §§2–7 (proper time, Earth time and the light cone, unchanged). This design adds no formula.
-- Ledger: D-7 (AI output enters only as a recorded input, with an offline fallback), D-11 (only light crosses the wall), D-21 (numbers only from sim fields, bound before confirming), D-68 (never show what the ship cannot know), D-69 (the drive spends mass), D-153 and D-156 (honest draws; one model, two uses).
+- Ledger: D-7 (AI output enters only as a recorded input, with an offline fallback), D-11 (only light crosses the wall), D-21 (numbers only from sim fields, bound before confirming), D-67 and D-68 (in-world voice; never show what the ship cannot know), D-69 (the drive spends mass), D-153 and D-156 (honest draws; one model, two uses), D-185 (this design's rulings).
+- Standing orders: visual UI before text (2026-10-28), now applied to the TUI; True and Processed (2026-10-30); real physics in the Archive (2026-10-28); physics departures documented with a pure option (2026-11-12).
 
-**Depends on:** AILANG v1.0.0 (pinned). Packages at today's pins: relativity 0.14.1, observe 0.2.2, celestial 0.7.1, worlds 0.3.1, crew_core 0.6.1, social_dynamics 0.4.1, decisions 0.4.0. No package bump and no protocol change.
+**Depends on:** AILANG v1.0.0 (pinned), including `std/terminal` (raw keys, alternate screen, resize events) and `std/process`. Packages at today's pins: relativity 0.14.1, observe 0.2.2, celestial 0.7.1, worlds 0.3.1, crew_core 0.6.1, social_dynamics 0.4.1, decisions 0.4.0. The `ai/` service for model calls. No package bump and no protocol change.
 
-**Estimated LOC:** 4,300–6,200 across L0–L5, including tests. That's a gross figure: retiring the runners removes about 4,400. Planning ranges only.
+**Estimated LOC:** 6,600–9,400 across L0–L5, the agent track (A1–A3) and enhancements (E1), including tests. That's a gross figure: retiring the runners removes about 4,400. Planning ranges only.
 
 ## Game vision alignment
 
 Scored with the `game-vision-designer` skill (feature-validation mode, against `vision/core-pillars.md`), 2026-12-13. **ALIGNED.**
 
-| Pillar | Relevance | Score | What the captain experiences in the lab |
+| Pillar | Relevance | Score | What the captain experiences |
 |---|---|---:|---|
-| Choices Are Final | ++ | +2 | `commit` is final. There's no undo command and no save. Replay exists only for designers, and it re-feeds the same inputs. Bots see no outcome previews. Regret is computed offline from `truth.ail`, never shown in play. |
-| The Game Doesn't Judge | ++ | +2 | The run ends with a chronicle of facts: who aged, what Earth became, what the ship carried home. There's no score and no best route, and the sweep report deliberately has no fun number (gate 7). |
-| Time Has Emotional Weight | ++ | +2 | All three clocks are on every screen. So is the date of the last news received from home, which differs from Earth's date. A skip shows what was missed on the way. |
-| The Ship Is Home | + | +1 | Named crew members bring dilemmas and holds, and a decision resurfaces after a skip (L2). Text carries less of this than the bridge will, which is why this scores +1 and not +2. |
-| Grounded Strangeness | ++ | +2 | Detections come from the existing photon budgets. A world can turn out to be silent, dead or late. Universes are honest draws (D-153). |
-| We Are Not Built For This | + | +1 | Crew holds can stop a skip, and mutiny ends the run (L2). The deeper generational arc arrives with the chronicle (L3). |
+| Choices Are Final | ++ | +2 | `commit` is final: no undo key and no save. Replay exists only for designers and re-feeds the same inputs. Agents see no outcome previews. Regret is computed offline from `truth.ail` and never shown in play. |
+| The Game Doesn't Judge | ++ | +2 | The run ends with a chronicle of facts: who aged, what Earth became, which salvation path (if any) the ship completed. There's no score and no best route. The sweep and playtest reports deliberately have no fun number (gate 7). |
+| Time Has Emotional Weight | ++ | +2 | All three clocks and the date of the newest light from home are always on screen. A skip plays out as a time ribbon, year by year, showing who aged, what news arrived and what was missed (§2). |
+| The Ship Is Home | + | +1 | Named crew members with faces in the TUI bring dilemmas and holds, and a decision comes back after a skip (L2). +1 until Mark has played it, because a terminal must earn this pillar. |
+| Grounded Strangeness | ++ | +2 | Detections come from the existing photon budgets. A world can turn out to be silent, dead or late. Universes are honest draws (D-153). The Archive can be wrong. |
+| We Are Not Built For This | + | +1 | Crew holds can stop a skip, and mutiny ends the run (L2). The deeper generational arc comes with the chronicle (L3). |
 | Hard sci-fi authenticity (spec) | ++ | +2 | Every cost comes from `sunholo/relativity` and `sunholo/observe` through existing pure modules. The kernel orchestrates them and never derives a formula. |
-| **Net** | | **+12** | **Go.** No pillar is negative. The text shell is a development tool, not the player's UI, so the visual-UI standing order (2026-10-28) applies to what is later built on the kernel, not to the shell. |
+| **Net** | | **+12** | **Go.** No pillar is negative. Because the TUI may become the main way to play, the visual-UI standing order applies to it: pictures, colour and faces first, words last. |
 
 **Decision-quality check (gate 7).** These are what the lab exists to test, not things it assumes:
-- **Informed:** every legal action carries its costs, bound from sim fields, before `commit` (D-21). This is checked by AC4.
-- **Incommensurable:** costs are kept apart, never summed into one currency. They are crew proper years, free mass, Earth years, the age of the newest light, and crew mood and trust.
-- **Situational:** the sweep has to show that the option chosen flips with the ship's state and the star's state (AC9). A dominant option is a design finding, not something to tune away silently.
-- **Persona diversity:** the six existing personas plus `UniformRandom` play the same kernel as Mark. MAP-Elites style illumination reports how far apart their voyages end up.
+- **Informed:** every legal action carries its costs, bound from sim fields, before `commit` (D-21; AC4). Whether a player *uses* that information is what the screen experiments measure (§6).
+- **Incommensurable:** costs are kept apart, never summed into one currency. They are crew proper years, free mass, Earth years, the age of the newest light, crew mood and trust, and progress on a salvation path.
+- **Situational:** the sweep must show whether the option chosen flips with ship and star state (AC9). A dominant option is a design finding, never tuned away silently.
+- **Persona diversity:** the six personas, `UniformRandom` and the LLM agent captains play the same kernel and the same screens as Mark. MAP-Elites style illumination reports how far apart their voyages end up.
+- **0 ms access:** every screen is one key away (gate 7 strategy-first UX). Nothing animates in the way of a decision.
 - **AI pacing:** L5 only, choosing among sim-legal, pre-written candidates. Each choice is recorded (D-7) and its tells are diegetic Spire and Archive signs.
 
 ## Problem
 
 1. **There's no fast way to play the game's decisions.** A design question ("does a harder burn ever pay?") has to go through Godot, a dev build and Mark's laptop. The live session steps at 20 Hz (V2), and a full replay takes 50–100 s (V3). That cycle is too slow for game design.
-2. **Self-play and live play disagree.** Five campaign drivers each run their own copy of the economy (V1). The R0 review found self-play skimming ice for 1,200 kg 44 times while live flight offers no such action (V4). The Spire turned up in 0 of 56 campaign schedules (V4). Changing the seed changed the crew but left all five civic cards the same (V4). A green self-play gate doesn't show that the player's game works.
+2. **Self-play and live play disagree.** Five campaign drivers each run their own copy of the economy (V1). The R0 review found self-play skimming ice for 1,200 kg 44 times while live flight offers no such action. The Spire turned up in 0 of 56 campaign schedules. Changing the seed changed the crew but left all five civic cards the same (V4). A green self-play gate doesn't show that the player's game works.
 3. **The pieces exist but aren't joined into one run.** Evidence and the finder, hindsight, burn profiles, stopovers, crises, blueprints, contact, universe selection and the chronicle all exist as pure modules (V5). Nothing plays them in order, as one captain, with each decision feeding the next.
-4. **The goal isn't modelled.** "What you build changes the odds" (premise §3) has no state. Blueprints are recorded (V5), but no path towards saving Earth draws on them, so a run has no direction beyond its next leg.
+4. **The goal isn't modelled.** "What you build changes the odds" (premise §3) has no state. Blueprints are recorded (V5), but no salvation path draws on them, so a run has no direction beyond its next leg.
+5. **Nobody has tested how a player decides.** The bots read structured state. Nothing tests what a player sees on a screen, what they look at, what they wish they knew, how the Archive's voice sways them, or which written content a run actually reaches. Layer 3 of the strategy discipline (think-aloud runs) only exists for Godot, where each run is expensive.
 
 ## Goals and non-goals
 
 **Goals:**
-1. **One pure, turn-based rules kernel** (`sim/loop/`). Players, bots and, later, the live session all use the same `legal`, `step` and `observe`.
-2. **A text shell Mark can play over Tailscale**, with a `note` command that ties his feedback to the exact game state.
-3. **Bots on the same kernel**, with a sweep report agents can compare between changes.
-4. **One complete run** (L0–L3): Sol, several legs, contact, then an ending (death, mutiny or Earth's fate sealed) and a chronicle. **Then the loop** (L4): the Spire reset into a new universe.
-5. **Retire the five campaign drivers** onto the kernel, one per slice (§8).
+1. **One pure, turn-based rules kernel** (`sim/loop/`). Mark, bots, LLM agent captains and, later, the live session all use the same `legal`, `step` and `observe`.
+2. **A full-screen TUI client that could ship.** Mark plays it in a herdr session on the Studio, with hotkeys, colour, charts and crew faces, plus a `note` key for feedback tied to the exact game state. Occasional pictures and sound from the game's existing assets are added where the terminal allows, with text always as the fallback (§4.1). Whether it is released, or stays a second client beside the 3D game, is decided after L3.
+3. **One engine, several clients.** The kernel plus a small client contract (§8) is the game engine. The TUI, the Godot 3D game and the agent captains are clients of it, and none of them holds a rule.
+4. **An agent AI sim:** LLM captains play the same screens with think-aloud. Screen variants can be compared on the same seed. The in-world Archive and crew voices take part through recorded inputs (D-7). Corpus coverage is reported. Every decision is logged with what was shown, what was chosen, why, and what the player wished they knew.
+5. **Bots on the same kernel**, with a sweep report agents can compare between changes.
+6. **One complete run** (L0–L3), with a few salvation paths worked out here, then **the loop** (L4): the Spire reset into a new universe.
+7. **Retire the five campaign drivers** onto the kernel, one per slice (§9).
 
 **Non-goals:**
-- No graphics, Godot scenes, sound or protocol change. Godot adopts the kernel later, under its own design (§7).
+- No Godot scenes and no protocol change in this design. 3D comes later "for impact" (§8). No new art or sound either: the TUI's enhancements reuse existing assets (§4.1).
 - No new physics. A gap goes into the package first (gate 3) under its own change.
-- No live AI. The lab runs the offline deterministic fallbacks. Live prose comes later as a recorded input (D-7).
 - No player-facing save or undo, and no hidden difficulty adjustment.
-- No single fun KPI and no automatic tuning towards one.
+- No single fun KPI and no automatic tuning towards one, including from agent playtests: an agent's opinion is evidence, not a target.
+- The kernel never gets network or AI effects. Model calls live in a separate agent process (gate 4).
 
 ## Design
 
@@ -68,22 +73,28 @@ Scored with the `game-vision-designer` skill (feature-validation mode, against `
 sim/loop/            pure; --strict-bytecode; VM = interpreter
   state.ail          GameState: the clocks (ship, Earth, captain's age, newest light from home),
                      the 8 bubble resources and free mass, crew and cohorts, the evidence ledger,
-                     contacts and blueprints, the universe, the run log, the RNG key
+                     contacts, blueprints and salvation progress, the universe, the run log, the RNG key
   actions.ail        legal(state) -> [Action]; each Action carries its bound costs and reasons
   step.ail           step(state, action) -> Result[(GameState, [Event]), Refusal]
-  view.ail           observe(state) -> View; the D-68 firewall: players and bots see only View
+  view.ail           observe(state) -> View; the D-68 firewall: every player sees only View
   truth.ail          hidden truth; read only by step, hindsight and the offline evaluator
-sim/loop_cli.ail     text shell (IO, FS): print View, read a command, record the input
+  screens.ail        View -> Screen (pure): named screen profiles, cells, colour, charts, faces
+sim/loop_tui.ail     the terminal shell (std/terminal; IO, FS): draw Screen, read keys, record inputs
 sim/loop_bots.ail    personas as View -> Action policies, the sweep, its report
+ai/loop_agent.ail    LLM agent captains (separate process; Net, AI): read the Screen, answer with an action
 ```
 
 - `step` is total. An action that isn't legal is refused with a reason, and the state is unchanged.
-- **Determinism:** seed plus input log gives a byte-identical run (gate 6). A note goes into the transcript, never into `step`.
-- **The firewall is checked twice.** `View` has no truth fields, so a policy cannot ask for them. A grep guard, like `lab-one-model`, also fails if `view.ail`, `loop_bots.ail` or `loop_cli.ail` import `truth.ail`, `stateAt` or `pkg/sunholo/worlds/history`.
+- **Determinism:** seed plus input log gives a byte-identical run (gate 6). An AI reply (an agent's choice, an Archive line) is an input like any other: recorded, replayable offline, with a deterministic fallback when no model is present (D-7).
+- **The firewall is checked twice.** `View` has no truth fields, so no policy or screen can ask for them. A grep guard, like `lab-one-model`, also fails if `view.ail`, `screens.ail`, `loop_bots.ail`, `loop_tui.ail` or `ai/loop_agent.ail` import `truth.ail`, `stateAt` or `pkg/sunholo/worlds/history`. An agent's prompt is built only from a rendered Screen (AC12).
 
-### 2. Time moves decision to decision
+### 2. Time: decision to decision, with a sense of time
 
-There are no ticks. A cruise is one closed-form jump using the existing burn–coast–burn planner. During the jump the kernel gathers what happens on the way in time order: crew monthly checks (summarised), Earth signals arriving on the light cone, and dilemmas or holds. It **stops early at the first event that needs the captain**, so skipping can never pass a decision (the 1.82 s question in R0 can't happen here). One full run should take seconds on the strict VM, which is what makes the sweep cheap.
+Mark's ruling (D-185): decision to decision for now, *"but we will see how that goes and what tick of time we may need, i do want to get a sense of time"*. So:
+
+- **No ticks in the rules.** A cruise is one closed-form jump using the existing burn–coast–burn planner. During it the kernel gathers events in time order: crew monthly checks (summarised), Earth signals arriving on the light cone, and dilemmas and holds. It **stops early at the first event that needs the captain**, so a skip can never pass a decision (the 1.82 s question in R0 can't happen here).
+- **The skip is felt, not just jumped.** The TUI plays it as a **time ribbon**: one line per ship month or year, depending on the leg's length, scrolling at a pace Mark can set or interrupt. Each line shows the three clocks advancing, who aged or died, news that arrived (dated when it was sent), and quiet stretches marked as quiet. The ribbon is presentation over the same events. It doesn't change the rules or the replay.
+- **A tick is an experiment, not a commitment.** `wait <span>` advances by a chosen span. A `watch tick` setting (week, month or year) makes the ribbon stop at each tick to let the player look around. The sweep reports pacing facts per run: decisions per ship year, the longest stretch without a decision, and how many ribbon lines carried news. Mark's notes then decide whether the game needs a real tick.
 
 ### 3. The loop it plays
 
@@ -92,54 +103,103 @@ There are no ticks. A cruise is one closed-form jump using the existing burn–c
 | Look | reads the sky (evidence, its age) and the ship (its needs) | `evidence`, `finder`, `crew_resources` |
 | Choose a destination | picks from reason cards: Earth years, ship years, mass, light age on arrival | `finder`, core plan view |
 | Choose a burn | trades life aboard against mass against Earth's clock | `strategy_decisions` burn profiles |
-| Cruise | skips; answers dilemmas, holds, news from home | `voyage_events`, crew_core, `earth_link` |
+| Cruise | watches the ribbon; answers dilemmas, holds, news from home; may ask the Archive | `voyage_events`, crew_core, `earth_link`, Archive voice |
 | Arrive | reads hindsight; picks survey depth (flyby / 30 d / 90 d) | `hindsight`, stopover triage |
-| Contact | receives efficiencies, minds, blueprint pieces (never atoms, D-11) | `contact_exchange`, `blueprints` |
+| Contact | receives efficiencies, minds and blueprint pieces (never atoms, D-11) | `contact_exchange`, `blueprints` |
+| Build | puts pieces towards a salvation path; sees what each path still lacks | salvation paths (L3, new) |
 | Next | another leg, or home | |
-| End | the captain dies at 100 ship years, a mutiny, or Earth's fate is sealed (100,000 Earth years at Standard) | `endgame_chronicle` output functions |
+| End | the captain dies at 100 ship years, a mutiny, or Earth's fate is sealed (100,000 Earth years at Standard; saved, lost or settled) | `endgame_chronicle` output functions |
 | Reset (L4) | the Spire takes the ship to a new universe; selection weights and content carry over, memories don't | `universe` |
 
-### 4. The text shell
+**Salvation paths (L3).** Mark (D-185): *"yes we can have a few salvation paths, that is one of the outcomes and needs for this to flesh out how this actually works"*. Working out how saving Earth works is one of this lab's outputs, not an input to it. L3 opens with a canon sketch in the design repo (`endgame-legacy.md`, ruled by Mark before code) of three paths from premise §3, for example moving Earth, evacuation, and countering the hole. Each needs blueprint pieces from more than one contact plus Earth time to build, so a path is a voyage-long plan the player can see filling in. It can still fail if Earth's clock runs out first. The lab then tests whether the paths are reachable, distinct and not dominated, and whether players understand what each still lacks.
 
-`make play SEED=n` runs `sim/loop_cli.ail` on the bytecode VM. A screen is the `View` printed with simple ASCII pictures: bars for the three clocks, a small chart of candidate stars by distance and light age, and the resources against their needs. Commands for L0:
+### 4. The TUI
 
-```
-look            show the View again
-plans           list legal actions, each with its costs
-show <n>        one option in full: costs, reserve after braking, what it leaves reachable
-commit <n>      sign it (final)
-skip            run to the next decision
-log             the voyage log so far
-note <text>     a comment for the designers; recorded, never seen by the sim
-quit
-```
+Mark: *"if the CLI with TUI graphics is good enough maybe this is the preferred way to play the game"*. So the TUI is built to the standard of a game interface from L0, and whether it becomes the main way to play is decided after Mark has played L3.
 
-Each session writes `playtests/runs/<date>-<seed>.ndjson` (seed, kernel commit, inputs, notes) and a readable `.md` transcript. `playtests/runs/` is gitignored. `make play-replay RUN=<file>` re-feeds a run and checks that every View is byte-identical.
+- **Built on `std/terminal`** (V7): alternate screen, raw keys, resize events, and host-owned cleanup on exit or panic. Rendering is pure (`screens.ail`: View → cells), so it's testable headless and reusable. If it grows general, it becomes a `sunholo/tui` package.
+- **Visual first** (standing order 2026-10-28): colour, Unicode block and braille charts, a star chart of candidates by distance and light age, the three clocks as bars, resources against needs as gauges, crew as small faces with an emotion colour. Words come last and are short.
+- **0 ms, one key per screen** (gate 7): Bridge, Chart, Crew, Archive, Log, Notes. Every decision card lists its actions with their costs, each on a key. There's no modal you can't leave.
+- **Plays in herdr on the Studio over Tailscale** (D-185). It needs a 256-colour, UTF-8 terminal and degrades to plain line mode when there's no TTY, which is also what logs and tests use.
+- **`note` (key `n`)** records a comment into the run, tied to the game state and the screen shown. The sim never sees it.
+
+Each session writes `playtests/runs/<date>-<seed>.ndjson` (seed, kernel commit, inputs, AI replies, notes) and a readable `.md` transcript of the screens. `playtests/runs/` is gitignored. `make play-replay RUN=<file>` re-feeds a run and checks that every Screen is byte-identical.
+
+#### 4.1 Pictures and sound, where the terminal allows
+
+Mark: *"a text based game with some occasional enhancements such as images, pictures, sound etc. could actually be releasable"*. Enhancements are occasional and placed where they matter: a crew face when someone speaks, a world's picture at arrival, the home tier picture when news from Earth arrives, the Spire, the home beacon's tone. The game already has these assets (crew portraits, home tiers, planet and feed pictures, the `sunholo/audio` sounds).
+
+- **The Screen names an enhancement, and the client decides how to show it.** `screens.ail` emits a reference ("portrait: crew 4, worried"; "sound: beacon, True"), never pixels. So replays and agent prompts stay text, and a client without the capability loses nothing the rules need.
+- **Pictures, three tiers:** (1) inline images on terminals with a graphics protocol (kitty, iTerm2, sixel), probed at start; (2) otherwise, block-character art of the same picture (24-bit colour half-blocks); (3) otherwise, a one-line caption. The cell art is baked offline from the existing images by a Godot headless script (image I/O is Godot's job here), and stored with its source hash so it rebuilds when the picture changes.
+- **Sound:** short cues and the beacon tone, played by the client through the host's player via `std/process` (`afplay` on macOS), off by default in herdr and over SSH, and always paired with an on-screen line. True and Processed stay labelled (standing order 2026-10-30).
+- **Which tier herdr passes through** is the first thing L0 probes (OQ8). Tier 2 works in any 256- or true-colour terminal.
 
 ### 5. Bots and the sweep
 
-The six personas and `UniformRandom` move from `strategy_runner` into `loop_bots.ail` as `View -> Action` policies. `make loop-sweep` plays 7 policies × 64 seeds and writes `design_docs/playtests/loop-lab/sweep-<commit>.{md,json}`. The report contains:
+The six personas and `UniformRandom` move from `strategy_runner` into `loop_bots.ail` as `View -> Action` policies. `make loop-sweep` plays 7 policies × 64 seeds and writes `design_docs/playtests/loop-lab/sweep-<commit>.{md,json}` containing:
 - **pathology flags:** options never chosen, options always chosen, early soft-locks, firewall or physics violations;
 - **choice tables:** what each persona chose at each kind of decision, split by ship and star state;
 - **illumination:** a MAP-Elites style grid over two descriptors (for example ship years used against Earth years used), showing which cells each persona reaches;
-- **a diff** against the previous sweep, so a change shows what it did to the decisions.
+- **pacing facts** (§2) and **corpus coverage** (§6.4);
+- **a diff** against the previous sweep, so a change shows what it did to decisions.
 
 There's no total, no ranking and no target percentage (gate 7).
 
-### 6. How Mark plays and gives feedback
+### 6. The agent AI sim
 
-1. **Where:** a herdr session on the Studio, reached over Tailscale (`make play`). For the phone, a `ttyd` web terminal running the same command, registered on the Studio start page with a fixed tailnet port (OQ3; `ttyd` isn't installed today, V7).
-2. **Feedback:** `note` lines in the run.
-3. **The cycle:** an agent reads the notes and copies the run (with notes) to `design_docs/playtests/loop-lab/`. It records the proposed rule change in this doc's change log, makes the change test-first, runs `make loop-test` and `make loop-sweep`, and replies with the sweep diff and a seed to replay. Every check is headless and fast. Nothing waits on the GPU or a dev build.
-4. **Rulings** go into the decision ledger as usual. A mechanic that settles here becomes the spec for its UI.
+The same kernel and the same screens, played and voiced by models, so we can test effects, AI interaction, corpus, decisions and information design without Mark having to play every variant.
 
-### 7. Later: Godot hangs on the kernel
+**6.1 Agent captains.** `ai/loop_agent.ail` runs as a separate process and drives `loop_tui` in its machine mode over pipes (`std/process`). Each turn it receives the **rendered Screen as text, exactly what Mark would see**, plus the list of legal action keys. It answers with:
 
-Not in this design. When the loop settles, `protocol.ail` hands its decisions (commit, dilemma, survey, contact) to the same `step` and exposes `View`. Godot's screens map onto `View` and actions, and the 20 Hz motion stays for presentation. That needs its own design doc, a protocol minor and a replay re-record.
+```json
+{"action": "c2", "think": "…in-character reasoning…", "used": ["clock bar", "reason card 2"], "wish": "how much mass is left after braking at the second star"}
+```
 
-### 8. Retiring the campaign drivers
+A captain is given a brief in plain words (values, temperament, what they care about), never formulas and never truth. The briefs start from the six personas, plus a "first-time player" with no brief. The choice is recorded as an input. `think`, `used` and `wish` go to the decision log, not to the sim.
 
-A driver goes in the slice that reproduces it. Its eval's checks either pass against the kernel or get a written reason they no longer apply. The driver, its test and its make target are removed in the same PR. **A driver doesn't outlive its replacing slice by more than one slice.** Until then it is frozen: a header comment says so, and it gets fixes only, no features. The headers land with this doc.
+**6.2 Screen experiments: what a player should see.** Screens come from named profiles in `screens.ail` (which fields, in what order, as which picture). `make loop-screens A=<profile> B=<profile> SEEDS=…` plays the same seeds and briefs under two profiles and reports:
+- how the decisions changed;
+- whether the captain can explain its choice from what was on screen, the Dispatch test ("explain the sacrifice"), checked by a second model (generator ≠ judge);
+- what was used and never used;
+- a tally of wishes: information players asked for that wasn't there.
+
+A field that's never used is a candidate to cut, and a frequent wish is a candidate to add. Mark rules on either. This is how we decide what goes on screen before any 3D is built.
+
+**6.3 AI interaction in the world.** The Archive and crew speak through the existing `ai/` voice and prompt modules, in-world only (D-67), never revealing what the ship can't know (D-68), and unreliable on purpose where the Archive design says so. In the TUI the player can ask the Archive (`a`). An agent captain can too. The lab measures, from the decision log, how often the Archive's words changed a decision, whether it ever leaked truth (a check against `truth.ail`, offline), and whether players trusted it more or less over a run. Every reply is a recorded input with a deterministic offline line as the fallback.
+
+**6.4 Corpus.** By "corpus" this design means the written content a run can draw on: event and dilemma templates, crew scenarios, Archive entries, blueprint descriptions and Earth news. If Mark meant something else, this section changes. Each sweep and agent run reports coverage: what was reached, what repeated, and what is never reached (the Spire's 0 in 56 is exactly this kind of finding). Coverage is evidence for writing or cutting content, never a target.
+
+**6.5 The decision log and the playtest report.** Every decision by anyone (Mark, a bot, an agent) is logged with the screen shown, the legal options and their costs, the choice, and, where present, `think`, `used`, `wish` and any Archive exchange. `make loop-playtest` turns a batch of agent runs into `design_docs/playtests/loop-lab/playtest-<commit>.md`. It holds no score: just the decisions, the explanations, the wishes, the surprises and the moments a captain said it was torn, with seeds to replay each one.
+
+**6.6 Cost and models.** Agent runs go through the `ai/` service's routing, spend ledger and reply cache, so a re-run of the same prompts costs nothing and replays offline. OQ6 sets which models play.
+
+### 7. How Mark plays and gives feedback
+
+1. `make play` in a herdr session on the Studio, over Tailscale (D-185).
+2. Notes with `n`, as many as he likes.
+3. An agent reads the notes and copies the run (with notes) to `design_docs/playtests/loop-lab/`. It records the proposed rule or screen change in this doc's change log, makes it test-first, runs `make loop-test`, `make loop-sweep` and, if the change is about information or voice, an agent batch. It replies with the diffs and a seed to replay. Every check is headless and fast. Nothing waits on the GPU or a dev build.
+4. Rulings go into the decision ledger as usual. A mechanic or screen that settles here becomes the spec for its presentation.
+
+### 8. One engine, several clients
+
+The kernel is the game engine. A client is anything that shows `View`, offers the legal actions and sends back a choice:
+
+| Client | What it is for | In this design |
+|---|---|---|
+| TUI (`loop_tui`) | Mark's playtests; possibly a released text game with pictures and sound | built from L0 |
+| Agent captains (`ai/loop_agent`) | think-aloud playtests, screen experiments, voice tests | built from A1 |
+| Bots (`loop_bots`) | sweeps, pathology guardrails, calibration | built from L2 |
+| Godot 3D | the high-impact views: the relativistic sky, arrival at a world, the Spire, the bridge as home | later, own design |
+
+**The client contract** is the only thing a client may depend on: `View`, `Screen` (with enhancement references), the legal actions with their costs, events in time order, and the input record format. It is versioned like the protocol. No client holds a rule, so a released TUI and the 3D game can't disagree about the game.
+
+**3D for impact** is not in this design. When it comes, `protocol.ail` hands its decisions to `step` and serves the contract, and Godot's 20 Hz motion stays for presentation only. That needs its own design doc, a protocol minor, a replay re-record, and an amendment to ADR 0001, which today says Godot renders the game. Nothing is removed from Godot until Mark rules on it.
+
+**A released text client** would need its own design for packaging (a single binary with the bundled AILANG runtime, as the macOS app already does), the enhancement assets, settings and accessibility. That's after the L3 decision.
+
+### 9. Retiring the campaign drivers
+
+A driver goes in the slice that reproduces it. Its eval's checks either pass against the kernel or get a written reason they no longer apply. The driver, its test and its make target are removed in the same PR. **A driver doesn't outlive its replacing slice by more than one slice.** Until then it is frozen: a header comment says so (landed with this doc), and it gets fixes only.
 
 | Driver | Lines | Make targets | In `make test` | Replaced in | Keeps |
 |---|---:|---|---|---|---|
@@ -149,7 +209,7 @@ A driver goes in the slice that reproduces it. Its eval's checks either pass aga
 | `sim/epic_campaign.ail` | 893 | `epic-voyage-*` | no | L4 | |
 | `sim/lab_voyage.ail` + `sim/lab_strategy.ail` | 923 | `lab-test`, `lab-agree`, `lab-determinism`, … (`mk/lab.mk`) | **yes** | L4 | see below |
 
-`lab_voyage` and `lab_strategy` are not just a playtest runner. They are the voyage the universe lab's calibration flies (V6). Moving them onto kernel bots is the direct form of D-156's "one model, two uses". It will change calibration results, though, so it waits for L4 and for OQ5. The rest of the universe lab (`lab_scenario`, `lab_source`, `lab_stats`) is calibration, not a campaign driver, and stays.
+`lab_voyage` and `lab_strategy` are also the voyage the universe lab's calibration flies (V6). Mark approved moving the calibration onto kernel bots in L4 (D-185, OQ5). That is D-156's "one model, two uses" done directly. The old and new calibration results are compared in that PR. The rest of the universe lab (`lab_scenario`, `lab_source`, `lab_stats`) is calibration, not a campaign driver, and stays.
 
 The rules modules (`strategy_decisions`, `voyage_events`, `orchestrator`, `blueprints`, `universe`, `evidence`, `finder`, `hindsight`, `contact_exchange`) are live in the session and the UI (V5). The kernel imports them; nothing here retires them.
 
@@ -157,71 +217,104 @@ The rules modules (`strategy_decisions`, `voyage_events`, `orchestrator`, `bluep
 
 | # | Criterion | Command |
 |---|---|---|
-| AC1 | The kernel passes the strict VM, and VM equals interpreter on the loop tests | `make strict` · `make loop-parity` |
-| AC2 | A run replays byte-identically from seed and inputs, and notes don't change it | `make loop-replay-test` |
-| AC3 | Firewall: no player, bot or shell module imports truth, and the failing control is caught | `make loop-firewall` |
-| AC4 | Every legal action carries bound costs: ship years, Earth years, mass, light age; the shell prints only sim fields | `make loop-test` (named check `costsBound`) |
+| AC1 | The kernel and `screens.ail` pass the strict VM, and VM equals interpreter on the loop tests | `make strict` · `make loop-parity` |
+| AC2 | A run replays byte-identically from seed and inputs (including recorded AI replies), and notes don't change it | `make loop-replay-test` |
+| AC3 | Firewall: no player, screen, bot, TUI or agent module imports truth, and the failing control is caught | `make loop-firewall` |
+| AC4 | Every legal action carries bound costs: ship years, Earth years, mass, light age; screens print only sim fields | `make loop-test` (named check `costsBound`) |
 | AC5 | A skip never passes a decision: a seeded dilemma halfway through a cruise stops the jump at its ship date | `make loop-test` (`skipStops`) |
-| AC6 | Mark can play a full L0 leg in text, and `note` appears in the transcript | `make play SEED=1 < tests/fixtures/loop/l0-leg.txt` then diff against `l0-leg.golden.md` |
-| AC7 | A full run reaches one of the three endings for every persona on 64 seeds, with no soft-lock (L3) | `make loop-sweep-check` |
+| AC6 | A full L0 leg plays in the TUI's line mode from a key script, `note` appears in the transcript, and every screen is reachable in one key | `make loop-tui-test` (golden transcript) |
+| AC7 | A full run reaches one of the endings for every persona on 64 seeds, with no soft-lock (L3) | `make loop-sweep-check` |
 | AC8 | The sweep runs 7 × 64 runs in under 60 s on the Studio, CPU only | `make loop-sweep` (timed in the report) |
-| AC9 | Each slice's sweep report lists dead and dominant options and whether choices flip with state; the slice is reviewed with those findings, not tuned to hide them | `make loop-sweep-check` (report fields present) |
-| AC10 | Each retired driver's eval checks pass on the kernel or have a written reason; the driver, test and target are gone in the same PR | `make loop-retire-check` (no frozen driver past its slice + 1) |
-| AC11 | `make loop-test`, `loop-firewall` and `loop-parity` are in `ci-fast` and `make test` | `make ci-fast` |
+| AC9 | Each slice's sweep report lists dead and dominant options, whether choices flip with state, pacing facts and corpus coverage; the slice is reviewed with those findings, not tuned to hide them | `make loop-sweep-check` (report fields present) |
+| AC10 | Each retired driver's eval checks pass on the kernel or have a written reason; the driver, test and target are gone in the same PR | `make loop-retire-check` |
+| AC11 | `make loop-test`, `loop-firewall`, `loop-parity` and `loop-tui-test` are in `ci-fast` and `make test` | `make ci-fast` |
+| AC12 | An agent captain's prompt is built only from a rendered Screen and the legal keys; its reply is recorded, and a cached run replays with no network | `make loop-agent-test` (stub provider, then offline replay) |
+| AC13 | A screen experiment on fixed seeds reports decision changes, explanation checks (second model), used fields and wishes per profile | `make loop-screens A=… B=… SEEDS=… PROVIDER=stub` (report fields present) |
+| AC14 | The Archive's in-run replies never contain truth the ship can't know, checked offline against `truth.ail` over an agent batch | `make loop-archive-leak` |
+| AC15 | An enhancement is a reference in the Screen: a run plays identically with pictures and sound on or off, and every picture has its block-art and caption fallbacks | `make loop-tui-test` (`enhancementsOff` = `enhancementsOn` inputs and events) · `make loop-cellart-check` |
 
 ## Sub-milestones and estimates
 
 | # | Slice | LOC (incl. tests) | Depends on |
 |---|---|---:|---|
-| L0 | Kernel skeleton, text shell, one leg: Sol → a star → arrival; clocks, mass reserve, 2–3 burn profiles; replay, firewall, `make play` | 900–1,300 | — |
-| L1 | Destination choice from evidence and the finder; hindsight; survey depth | 600–900 | L0 |
-| L2 | Ship life: crew and cohorts, dilemmas, holds, captain ageing, mutiny; personas move to `loop_bots`; **retire `strategy_runner`** | 900–1,300 | L1 |
-| L3 | Contact payoffs, the salvation paths (OQ4), Earth's fate sealed, the chronicle; **retire `inner_outer_runner` and the chronicle driver** | 900–1,300 | L2, OQ4 |
-| L4 | Spire reset, the next universe, carry-over, the luck reveal; **retire `epic_campaign`, `lab_voyage`, `lab_strategy`** | 600–900 | L3, OQ5 |
-| L5 | Spire-led pacing among pre-written candidates, recorded (D-7); checks Spire coverage per campaign | 400–500 | L4 |
+| L0 | Kernel skeleton, one leg (Sol → a star → arrival; clocks, mass reserve, 2–3 burn profiles); TUI on `std/terminal` with the clock bars and the time ribbon; line mode; replay, firewall, `make play` | 1,300–1,800 | — |
+| L1 | Destination choice from evidence and the finder (star chart, reason cards); hindsight; survey depth | 700–1,000 | L0 |
+| A1 | Machine mode; `ai/loop_agent.ail` with the stub provider and briefs; decision log; screen profiles and `loop-screens` | 700–1,000 | L1 |
+| L2 | Ship life: crew faces, cohorts, dilemmas, holds, captain ageing, mutiny; personas move to `loop_bots`; **retire `strategy_runner`** | 1,000–1,400 | L1 |
+| A2 | Archive and crew voices in the run (recorded, offline fallback); `a` key; leak check; corpus coverage | 500–700 | A1, L2 |
+| L3 | Contact payoffs, **the salvation paths** (canon sketch first), Earth's fate sealed, the chronicle; **retire `inner_outer_runner` and the chronicle driver** | 1,000–1,400 | L2 |
+| A3 | `loop-playtest` reports from live model batches (OQ6); generator ≠ judge on explanations | 300–500 | A2, OQ6 |
+| E1 | Enhancements (§4.1): picture tiers with baked cell art, sound cues, the client contract written down and versioned | 600–900 | L2, OQ8 |
+| L4 | Spire reset, the next universe, carry-over, the luck reveal; calibration on kernel bots; **retire `epic_campaign`, `lab_voyage`, `lab_strategy`** | 700–1,000 | L3 |
+| L5 | Spire-led pacing among pre-written candidates, recorded (D-7); Spire coverage per campaign | 400–500 | L4 |
 
-L0 and L1 form the first sprint. Every slice ends with Mark playing a few runs and leaving notes before the next slice is planned.
+The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every slice ends with Mark playing a few runs and leaving notes before the next slice is planned. **The TUI decision** (release it, keep it as a second client beside 3D, or keep it as a lab) is taken with Mark after L3 and E1.
 
 ## Risks and mitigations
 
 | Risk | Mitigation |
 |---|---|
-| The lab drifts from live play, as the runners did | Godot adopting the kernel (§7) is the stated end state. Until then the lab is the source of truth for rules, and live-only mechanics are listed as gaps in each sweep report. |
-| A text shell undersells the Ship Is Home and Time pillars | Judge those pillars on the dev build, not here. Use the lab for decision structure, pacing and consequence. |
-| Tuning towards the sweep (Goodhart) | No total score. Pathology flags are findings for a design discussion, and a sweep diff is evidence, never a target (gate 7). |
-| Retiring `lab_voyage` changes calibration results | Held to L4 and OQ5; the old and new results are compared before removal. |
+| The lab drifts from live play, as the runners did | The kernel is the one place the rules live. The 3D build hangs on it (§8), and live-only mechanics are listed as gaps in each sweep report. |
+| A terminal can't carry the Ship Is Home or Time pillars | Judged by Mark from L2 (faces, the ribbon), not assumed. If it fails, the TUI stays a lab and 3D carries those pillars. |
+| Agents' taste replaces Mark's | Agent reports are evidence with seeds to replay. They never tune anything by themselves, and rulings are Mark's. |
+| Tuning towards the sweep (Goodhart) | No total score. Pathology flags are findings for a design discussion, never targets (gate 7). |
+| Model spend runs away | Stub provider by default; live batches only with OQ6's models, under the `ai/` spend ceiling; the reply cache makes re-runs free. |
+| Recalibration changes the universe lab's results | Old and new results compared in the L4 PR before `lab_voyage` goes. |
 | Kernel orchestration hides a physics shortcut | Gate 3: the kernel calls packages and existing modules only. A new formula is refused in review. |
-| Running performance on the strict VM | AC8 measures it each slice. A VM slowdown is reported upstream, not worked around (standing rule). |
+| `std/terminal` gaps or bugs on the bytecode VM | Probed first in L0. A gap is reported upstream with a repro (standing rule), never worked around in Python. |
+| Running performance on the strict VM | AC8 measures it each slice. A VM slowdown is reported upstream, not worked around. |
 
-## Open questions for Mark
+## Open questions
+
+**Answered** (Mark, attended 2026-12-13; ledger D-185):
+
+| # | Question | Ruling |
+|---|---|---|
+| OQ1 | New kernel, or a text client on today's 20 Hz session? | **New kernel.** |
+| OQ2 | Time decision to decision? | **Yes, for now**: *"we will see how that goes and what tick of time we may need, i do want to get a sense of time"* (§2: the time ribbon, `wait`, `watch tick`, pacing facts). |
+| OQ3 | Where does Mark play? | **A herdr session** on the Studio. No web terminal. |
+| OQ4 | Salvation paths in L3? | **Yes, a few**: *"that is one of the outcomes and needs for this to flesh out how this actually works"*. |
+| OQ5 | Calibration on kernel bots in L4? | **Yes.** |
+| — | Scope | **An agent AI sim** for game effects, AI interaction, corpus, player decisions and on-screen information (§6). **The TUI may become the main way to play**, with 3D added for impact later (§4, §8); to be decided after L3. |
+
+**Open:**
 
 | # | Question | Recommendation |
 |---|---|---|
-| OQ1 | Build a new kernel, or a text client on today's 20 Hz session? | **New kernel.** The session is tick- and render-shaped, and a replay takes 50–100 s. The session adopts the kernel later (§7). |
-| OQ2 | Should time move decision to decision, with the crew's monthly checks summarised during a skip? | **Yes.** Skips stop at the first event that needs the captain (AC5). |
-| OQ3 | Where do you play: herdr over SSH only, or also a `ttyd` web terminal on the Studio start page for the phone? | **Both.** herdr from L0; `ttyd` (a Homebrew install) in L0 if you want phone play. |
-| OQ4 | The salvation paths are new design: "what you build changes the odds" has no model yet. May L3 sketch two or three paths (for example move Earth, evacuate, counter the hole) as combinations of blueprint pieces from different contacts, for you to rule on? The canon goes into `endgame-legacy.md` first. | **Yes**, sketched in the design repo before code. |
-| OQ5 | In L4, may the universe lab's calibration fly kernel bots instead of `lab_voyage`, accepting re-recorded calibration results (D-156's "one model, two uses")? | **Yes**, with the old and new results compared in the PR. |
+| OQ6 | Which models play the agent captains and judge their explanations in live batches (A3)? | A cheap model through OpenRouter for volume under a per-batch ceiling (US$2 default). A different family from the judge (generator ≠ judge). A local model through `sunholo/ollama_stream` when one is good enough. Stub until then. |
+| OQ7 | Is "corpus" the written content a run draws on (§6.4), or something else (for example the semantic-memory library, or a set of recorded playthroughs)? | The written content, as §6.4 says. |
+| OQ8 | Pictures in herdr: does it pass a terminal graphics protocol through to your laptop's terminal, and which terminal do you run herdr in? | Probe in L0. Block-character art works everywhere, so nothing waits on the answer. |
 
 ## Deliverables
 
-- `sim/loop/` (state, actions, step, view, truth), `sim/loop_cli.ail`, `sim/loop_bots.ail` and their tests.
-- `mk/loop.mk`: `play`, `play-replay`, `loop-test`, `loop-parity`, `loop-replay-test`, `loop-firewall`, `loop-sweep`, `loop-sweep-check`, `loop-retire-check`.
-- `design_docs/playtests/loop-lab/`: kept runs with notes, and sweep reports.
-- Frozen headers on the five drivers (with this doc), then their removal per §8.
-- A Studio start-page entry for the web terminal, if OQ3 says so.
+- `sim/loop/` (state, actions, step, view, truth, screens), `sim/loop_tui.ail`, `sim/loop_bots.ail`, `ai/loop_agent.ail` and their tests.
+- `mk/loop.mk`: `play`, `play-replay`, `loop-test`, `loop-parity`, `loop-replay-test`, `loop-firewall`, `loop-tui-test`, `loop-cellart-check`, `loop-sweep`, `loop-sweep-check`, `loop-screens`, `loop-agent-test`, `loop-archive-leak`, `loop-playtest`, `loop-retire-check`.
+- `design_docs/playtests/loop-lab/`: kept runs with notes, sweep reports, screen experiments and playtest reports.
+- A salvation-paths sketch in the design repo (`endgame-legacy.md`), ruled by Mark before L3 code.
+- Frozen headers on the five drivers (landed with this doc), then their removal per §9.
+- The client contract (§8), versioned, and baked cell art for the enhancement pictures (E1).
+
+## Change log
+
+| Date | Change | Why |
+|---|---|---|
+| 2026-12-13 | Proposed | Mark's request for a fast mechanics loop without Godot |
+| 2026-12-13 | OQ1–OQ5 answered (D-185); the agent AI sim (§6) and the TUI as a candidate main interface (§4, §8) added; time ribbon (§2) | Mark, attended |
+| 2026-12-13 | One engine, several clients (§8); pictures and sound in the TUI (§4.1, E1, AC15) | Mark, attended: a text game with occasional enhancements could be releasable, or another client on the same engine |
 
 ## Verification log
 
-At game `4a2a3afe` (`origin/main`), canon `37f233d`.
+At game `4a2a3afe` (`origin/main`), canon `37f233d`, AILANG v1.0.0.
 
 | # | Claim | Evidence |
 |---|---|---|
-| V1 | Five campaign drivers, line counts and targets as in §8; only the lab's are in `make test` | `wc -l sim/{strategy_runner,inner_outer_runner,endgame_chronicle,epic_campaign,lab_voyage,lab_strategy}.ail`; `grep -n '^test:' mk/lab.mk` (lines 20, 50, 149); no `test:` line in `mk/strategy-eval.mk`, `mk/epic-voyage.mk`, `mk/contact-network.mk`, `mk/endgame-generations.mk` |
-| V2 | The live session is a line-by-line NDJSON server; Godot drives it at 20 Hz | `sim/ship.ail` `loop` → `protocol.serve`; R0 report §"Keep the 20 Hz physical steps" |
+| V1 | Five campaign drivers, line counts and targets as in §9; only the lab's are in `make test` | `wc -l sim/{strategy_runner,inner_outer_runner,endgame_chronicle,epic_campaign,lab_voyage,lab_strategy}.ail`; `grep -n '^test:' mk/lab.mk` (lines 20, 50, 149); no `test:` line in `mk/strategy-eval.mk`, `mk/epic-voyage.mk`, `mk/contact-network.mk`, `mk/endgame-generations.mk` |
+| V2 | The live session is a line-by-line NDJSON server; Godot drives it at 20 Hz | `sim/ship.ail` `loop` → `protocol.serve`; R0 report, second paragraph ("Keep the 20 Hz physical steps") |
 | V3 | A full session replay takes 103.3 s, or 50.8 s with the planet index reused | `design_docs/reports/voyage-rewrite-r0.md`, second paragraph (local branch `backup/dispatch-review-20261212` @ `0c790290`; not yet on `origin`) |
-| V4 | Ice skimming in self-play only (44 times); the Spire in 0 of 56 schedules; seed changes left five civic cards unchanged | `design_docs/planned/r3/voyage-rewrite.md` Problem table rows V6–V8; R0 report "The strongest strategy moment" (same branch as V3) |
-| V5 | The rules modules feed the live session and the UI | `git grep -l` hits: `orchestrator` and `voyage_events` in `sim/protocol_civic.ail` and `ui/voyage_event_deck.gd`; `blueprints` in `ui/town_council_panel.gd`, `ui/resource_top_bar.gd`; `universe` in `ui/title_screen.gd`, `ui/spire_endgame_panel.gd` |
+| V4 | Ice skimming in self-play only (44 times); the Spire in 0 of 56 schedules; seed changes left five civic cards unchanged | `design_docs/planned/r3/voyage-rewrite.md` Problem table (V6–V8 rows); R0 report "The strongest strategy moment" (same branch as V3) |
+| V5 | The rules modules feed the live session and the UI | `git grep -l`: `orchestrator` and `voyage_events` in `sim/protocol_civic.ail` and `ui/voyage_event_deck.gd`; `blueprints` in `ui/town_council_panel.gd`, `ui/resource_top_bar.gd`; `universe` in `ui/title_screen.gd`, `ui/spire_endgame_panel.gd` |
 | V6 | `lab_voyage` and `lab_strategy` are the universe lab's calibration voyage | `sim/tools/lab_main.ail` lines 14, 19 import them; `mk/lab.mk` `lab-determinism` runs `lab_main.ail --entry shard` |
-| V7 | `ttyd` isn't installed on the Studio | `which ttyd` → not found |
+| V7 | AILANG has a native terminal module: raw keys, alternate screen, resize, host-owned cleanup | `std/terminal.ail` (`withTerminal`, `readEvent`, `TerminalKey`, `TerminalEvent`), ailang `2f807c563` |
 | V8 | The six personas plus `UniformRandom` exist | `sim/strategy_runner.ail` lines 160–167 `PersonaKind` |
+| V9 | The `ai/` service has stub, Gemini and OpenRouter providers, a spend ledger and a cache | `ai/provider.ail` `providerOf` (lines 41–45); `ai/spend.ail`; `ai/cache.ail` |
+| V10 | A local-model client package exists | `sunholo/ollama_stream` 0.1.0 (`ailang-packages/packages/ollama-stream`) |
