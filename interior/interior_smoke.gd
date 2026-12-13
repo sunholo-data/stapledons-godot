@@ -64,7 +64,7 @@ func run(main: Node, it: Interior, map: GalaxyMap, sim: SimBridge) -> int:
 	need(it.interact() == "map" and it.map_open and map.is_inside_tree(), "the navigation console opens the galaxy map")
 	map.select(map.index_of(ALPHA_CEN_A))
 	it.tick()
-	need(map.open_commit_dialog(), "a plan to commit (%s)" % sim.last_refused)
+	need(map.open_commit_dialog(), "a plan to commit (%s)" % [sim.last_refused])
 	map.hold_commit(GalaxyMap.HOLD_S + 0.05)
 	it.tick()
 	need(map.journey_state() == "committed", "commit accepted (%s)" % map.journey_state())

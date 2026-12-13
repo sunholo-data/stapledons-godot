@@ -130,7 +130,17 @@ func embedded_helm() -> void:
 	root.add_child(window)
 	var sim := Orders.new()
 	var map := helm(sim, window)
+	# The interior parks the chart outside the tree until the captain reopens it.
+	# In particular the evidence control may never have been shown before parking.
+	window.remove_child(map)
+	window.add_child(map)
 	window.show()
+	if not is_instance_valid(map.commit_reason_card):
+		check(false, "the review panel survives a trip away from the helm")
+		window.free()
+		return
+	check(map.commit_reason_card.is_inside_tree() and not map.commit_reason_card.visible,
+		"the map still owns its unused evidence panel after reattachment")
 	await settle()
 	check(window.is_embedded() and is_equal_approx(window.get_visible_rect().size.y, 537.5), "same logical height as the post-arrival helm")
 	await screen_click(window, map.discovery_spotlight_button)
@@ -138,6 +148,8 @@ func embedded_helm() -> void:
 	check(map.reason_card_sheet.get_viewport_rect().encloses(map.reason_plot_button.get_global_rect()), "review fits within the embedded helm")
 	await screen_click(window, map.reason_plot_button)
 	check(map.dialog.visible and map._queue.is_empty() and sim.world.journey.plan.target.id == B.id, "embedded mouse reaches review with no automatic departure")
+	check(map.commit_reason_card.is_visible_in_tree() and map.commit_reason_card.candidate().get("id") == "proxima-b",
+		"the first review after reattachment shows the selected planet")
 	window.free()
 
 func run() -> void:

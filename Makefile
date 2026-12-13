@@ -422,6 +422,7 @@ m4-smoke:          ## M4.2 AC14 smoke half (headless, real sim): on each BUNDLE 
 	@for b in $(BUNDLE); do n=$$(echo $$b | tr '/' '_'); \
 	  $(GODOT_SIM) --headless --path . -- --m4-smoke --bundle=$$b --record=$(CURDIR)/$(SCRATCH)/m4-smoke-$$n.ndjson > $(SCRATCH)/m4-smoke-$$n.log 2>&1; rc=$$?; \
 	  grep -E '^(m4-smoke|interior):' $(SCRATCH)/m4-smoke-$$n.log; \
+	  if grep -E '^(SCRIPT ERROR|ERROR: String formatting error)' $(SCRATCH)/m4-smoke-$$n.log; then rc=1; fi; \
 	  test $$rc = 0 && grep -q '^m4-smoke: OK$$' $(SCRATCH)/m4-smoke-$$n.log || { echo "m4-smoke: FAILED on $$b (exit $$rc; log $(SCRATCH)/m4-smoke-$$n.log)"; exit 1; }; done
 
 interior-test:     ## M4.2 composite order and pan factors, one tonemap, glow CPU mirror vs the package probe, WALK_, the captain, bundle fields, parallax clamp, export staging
@@ -854,7 +855,9 @@ export-smoke:      ## run the exported .app's capture with NO ailang on PATH; mu
 	@# M4.2: the interior slice from inside the .app (the bridge bundle staged as areas_bundle/*.bin in the .pck)
 	exe=$$(defaults read "$(CURDIR)/$(APP)/Contents/Info.plist" CFBundleExecutable); \
 	env -i PATH=/usr/bin:/bin HOME="$(CURDIR)/$(SCRATCH)/export-smoke-home" "$(APP)/Contents/MacOS/$$exe" --headless -- --m4-smoke > $(SCRATCH)/export-smoke/m4-smoke.log 2>&1; \
-	grep -E '^(m4-smoke|interior):' $(SCRATCH)/export-smoke/m4-smoke.log; grep -q 'interior: bundle res://areas_bundle/bridge' $(SCRATCH)/export-smoke/m4-smoke.log && grep -q '^m4-smoke: OK$$' $(SCRATCH)/export-smoke/m4-smoke.log && echo "export-smoke: interior OK from the staged bundle"
+	rc=$$?; grep -E '^(m4-smoke|interior):' $(SCRATCH)/export-smoke/m4-smoke.log; \
+	if grep -E '^(SCRIPT ERROR|ERROR: String formatting error)' $(SCRATCH)/export-smoke/m4-smoke.log; then exit 1; fi; \
+	test $$rc = 0 && grep -q 'interior: bundle res://areas_bundle/bridge' $(SCRATCH)/export-smoke/m4-smoke.log && grep -q '^m4-smoke: OK$$' $(SCRATCH)/export-smoke/m4-smoke.log && echo "export-smoke: interior OK from the staged bundle"
 
 DEV_BUCKET ?= stapledons-voyage-dev-builds
 

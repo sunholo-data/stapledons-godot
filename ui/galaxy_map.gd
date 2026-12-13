@@ -837,7 +837,10 @@ func _build_dialog(layer: CanvasLayer) -> void:
 	row.add_child(hold_button)
 	row.add_child(back_button)
 	_dialog_box.add_child(row)
+	# The interior removes and reattaches this map between visits. Let the
+	# container own the card throughout, including when there is no evidence.
 	commit_reason_card.visible = false
+	_review_parts.add_child(commit_reason_card)
 
 
 func _fit_review() -> void:
@@ -2576,11 +2579,6 @@ func _process(delta: float) -> void:
 	_overlay.queue_redraw()
 
 
-func _exit_tree() -> void:
-	if is_instance_valid(commit_reason_card) and commit_reason_card.get_parent() == null:
-		commit_reason_card.free()
-
-
 ## Losing window focus releases the hold (the button-up may never arrive).
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
@@ -2881,11 +2879,7 @@ func refresh() -> void:
 				binding.update_from(_last_view)
 		commit_reason_card.visible = commit_cand >= 0
 		if commit_cand >= 0:
-			if commit_reason_card.get_parent() != _review_parts:
-				_review_parts.add_child(commit_reason_card)
 			commit_reason_card.refresh(_last_view, commit_cand)
-		elif commit_reason_card.get_parent() == _review_parts:
-			_review_parts.remove_child(commit_reason_card)
 	var has_finder := not FinderOverlay.section_of(_last_view).is_empty()
 	finder_overlay.refresh(_last_view)
 	var show_finder := has_finder and finder_toggle.button_pressed and not survey_context
