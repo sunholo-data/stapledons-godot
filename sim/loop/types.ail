@@ -1,0 +1,278 @@
+module stapledons/sim/loop/types
+
+-- R3-LOOP-LAB L0a (design_docs/planned/r3/loop-lab.md §1, §8): the client contract's types.
+-- Everything a client (TUI, bot, agent captain) may hold: the View, the legal Actions with
+-- their bound costs, the Events of a step, a Refusal and the Setup. Documented for clients in
+-- sim/loop/CONTRACT.md.
+--
+-- THE FIREWALL (D-68). This module imports nothing but std: every View field is a primitive,
+-- a list or an Option of one, or a record declared here. No truth type (History, PlanetState,
+-- Target, the universe's parameters) can appear in a View, so no screen, bot or agent can ask
+-- for one. `make loop-firewall` checks this file's imports structurally.
+--
+-- Numbers come only from sim fields (D-21): every cost is the value strategy_decisions,
+-- finder and core returned, copied, never recomputed or summed.
+
+import std/option (Option, Some, None)
+
+export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
+
+-- ------------------------------------------------------------------ setup
+
+-- What newGame needs besides the seed. Pure data: the kernel reads no file. The shell
+-- (sim/tools/loop_play.ail) builds one with defaultSetup() and overrides fields from flags.
+--   setupId        recorded in the run header; names this setup ("standard", "test-dilemma")
+--   presetId       the universe preset (sim/data/presets). HIDDEN: never put in a View
+--   earthClockYears  Earth's clock at Standard difficulty: the run ends when it runs out
+--   endAge         the captain's age (ship years) at which the run ends
+--   maxCandidates  how many destinations the chart offers (keys 1..n)
+--   testDilemmaAt  for tests: a seeded test dilemma at this fraction of the first leg's
+--                  proper time (None in play)
+export type Setup = {
+  setupId: string,
+  presetId: string,
+  earthClockYears: float,
+  endAge: float,
+  maxCandidates: int,
+  testDilemmaAt: Option[float]
+}
+
+export pure func defaultSetup() -> Setup = {
+  setupId: "standard",
+  presetId: "stapledon",
+  earthClockYears: 100000.0,
+  endAge: 100.0,
+  maxCandidates: 12,
+  testDilemmaAt: None
+}
+
+-- ------------------------------------------------------------------ actions
+
+-- The bound costs of an action, each straight from a sim field (D-21). Never summed into one
+-- currency (gate 7: incommensurable). lightAgeOnArrivalYears: how old the light the choice
+-- was made on will be when the ship gets there (finder.staleYearsAtArrival); None when the
+-- action goes nowhere.
+export type Cost = {
+  shipYears: float,
+  earthYears: float,
+  massKg: float,
+  lightAgeOnArrivalYears: Option[float]
+}
+
+export pure func noCost() -> Cost = { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }
+
+-- One legal action. key: what the player types (stable across a run's replays).
+--   kind     "plan" | "commit" | "cancel" | "choose" | "survey" | "wait" | "end"
+--   label    short words for the action, no numbers
+--   target   the world id a plan or commit goes to, or the decision id for choose/survey
+--   choice   the burn profile id (conserve_mass | standard_cruise | relativistic_push) for a
+--            plan or commit, or the option id for choose/survey; "" otherwise
+--   reasons  facts the card should show beside the costs (sim fields as text)
+export type Action = {
+  key: string,
+  kind: string,
+  label: string,
+  target: string,
+  choice: string,
+  cost: Cost,
+  reasons: [string]
+}
+
+-- Why step refused a key. The state is unchanged.
+export type Refusal = { key: string, reason: string }
+
+-- ------------------------------------------------------------------ events
+
+-- Something that happened during a step, in time order. Every event carries the three clocks
+-- at the moment it happened, so the time ribbon can be drawn from events alone.
+--   shipYears     ship (proper) years since departure from Sol
+--   earthYears    Earth (galaxy) years since departure
+--   captainAge    the captain's age (startAge + shipYears)
+--   newestLightYears  the Earth year whose light is the newest reaching the ship now
+--   sentYears     for light-cone news: the Earth year the news was sent; None otherwise
+--   kind          "start" | "plan" | "commit" | "mark" | "news" | "reply" | "decision" |
+--                 "answer" | "arrival" | "hindsight" | "survey" | "observe" | "wait" |
+--                 "ending"
+--   title, text   short words (no derived numbers; numbers are the fields above)
+--   needsDecision true on the event a jump stopped at (the View's decision holds it)
+export type Event = {
+  shipYears: float,
+  earthYears: float,
+  captainAge: float,
+  newestLightYears: float,
+  sentYears: Option[float],
+  kind: string,
+  title: string,
+  text: string,
+  needsDecision: bool
+}
+
+-- ------------------------------------------------------------------ the view
+
+export type Clocks = {
+  shipYears: float,
+  earthYears: float,
+  captainAge: float,
+  endAge: float,
+  earthClockYears: float,
+  earthYearsLeft: float,
+  newestLightYears: float,
+  newestLightAgeYears: float
+}
+
+-- The ship. at: the star the ship rests at ("" in flight); atName its name.
+export type ShipView = {
+  at: string,
+  atName: string,
+  x: float,
+  y: float,
+  z: float,
+  distanceFromSolLy: float,
+  freeMassKg: float,
+  startMassKg: float,
+  water: float,
+  garden: float,
+  cohesion: float,
+  archiveTrust: float,
+  signalIntel: float,
+  calibration: float,
+  legsFlown: int
+}
+
+-- finder.shipNeeds, flattened: ranked resource tightness and the crew's need.
+export type NeedView = { id: string, tightness: float, kind: string }
+export type NeedsView = { ranked: [NeedView], tightest: [string], basis: string, crewNeedKind: string, crewNeedLabel: string, crewNeedTightness: float }
+
+-- A belief over the eight planet states, as the ship holds it (probabilities, in this order:
+-- sterile, microbial, complex, pretech, technological, remnant, transcended, ecocide).
+export type BeliefView = { p: [float] }
+
+-- What a world could offer the ship at arrival (finder.offerAtArrival), per resource.
+export type OfferView = { mass: float, water: float, power: float, heat: float, garden: float, fabrication: float, compute: float, signal: float, mind: float }
+
+-- One burn profile to one destination (strategy_decisions.burnProfilesForTarget).
+--   key           the plan action's key ("3s")
+--   kind          conserve_mass | standard_cruise | relativistic_push
+--   cost          ship years, Earth years, mass, light age on arrival
+--   cruiseOneMinusBeta, cruiseGamma  from core.planView (never 1 - beta)
+--   affordable    the free mass covers it and the drive holds
+--   massReserveFraction  free mass left after the leg, as a fraction
+--   predicted     "exact" with arrivalBelief, or "none" with noPredictionReason
+--   livingAtArrival, techAtArrival  probabilities from the arrival prediction
+--   offer         at arrival, None when there is no prediction
+export type ProfileView = {
+  key: string,
+  kind: string,
+  label: string,
+  cost: Cost,
+  cruiseOneMinusBeta: float,
+  cruiseGamma: float,
+  affordable: bool,
+  massReserveFraction: float,
+  predicted: string,
+  noPredictionReason: string,
+  arrivalBelief: Option[BeliefView],
+  livingAtArrival: float,
+  techAtArrival: float,
+  offer: Option[OfferView]
+}
+
+-- One destination on the chart. kind: "techno" | "bio" | "hz" | "home" (what the light
+-- showed); sure: "strong" | "hint" | "none"; lightAgeYears: how old the newest light from it
+-- is now; signals: the quantities detected (o2, o2_ch4, red_edge, leakage, planet).
+export type CandidateView = {
+  index: int,
+  world: string,
+  host: string,
+  name: string,
+  kind: string,
+  sure: string,
+  snr: float,
+  distanceLy: float,
+  lightAgeYears: float,
+  signals: [string],
+  beliefNow: BeliefView,
+  profiles: [ProfileView]
+}
+
+export type PlanView = { world: string, name: string, profile: string, cost: Cost }
+
+export type OptionView = { key: string, id: string, label: string, summary: string, badges: [string] }
+-- A decision the captain must answer before anything else (a jump stopped here).
+export type DecisionView = { id: string, title: string, brief: string, options: [OptionView] }
+
+-- In flight (a jump stopped mid-leg): where to, and how far along in proper time.
+export type CruiseView = { to: string, toName: string, profile: string, legShipYears: float, legEarthYears: float, doneShipYears: float }
+
+-- What the light said at commit, what was predicted for arrival, and what was there.
+-- Read after arrival only (the ship is there; D-68 allows it).
+export type HindsightView = {
+  world: string,
+  name: string,
+  tEmit: float,
+  tCommit: float,
+  tArrive: float,
+  lightAgeAtCommit: float,
+  totalStalenessYears: float,
+  sure: string,
+  observedSignals: [string],
+  falsePositiveNotes: [string],
+  beliefAtCommit: BeliefView,
+  predicted: string,
+  predictedAtArrival: Option[BeliefView],
+  actualState: string,
+  actualLabel: string,
+  outcome: string,
+  outcomeTitle: string,
+  outcomeSummary: string
+}
+
+-- One leg flown, for the log and the chronicle.
+export type LegView = {
+  index: int,
+  from: string,
+  to: string,
+  toName: string,
+  profile: string,
+  shipYears: float,
+  earthYears: float,
+  massKg: float,
+  departShipYears: float,
+  departEarthYears: float,
+  arrived: bool
+}
+
+-- The run's end, as facts: no score and no good or bad label (Pillar 2).
+--   kind  "captain_died" | "earth_clock" | "ended_at_sol"
+export type ChronicleView = {
+  kind: string,
+  text: string,
+  legs: [LegView],
+  starsVisited: [string],
+  shipYears: float,
+  earthYears: float,
+  captainAge: float,
+  freeMassKg: float,
+  hindsights: [HindsightView]
+}
+
+-- Everything a player may see. phase: "docked" | "planned" | "decision" | "survey" | "ended".
+export type View = {
+  kernel: string,
+  setupId: string,
+  seed: int,
+  phase: string,
+  clocks: Clocks,
+  ship: ShipView,
+  needs: NeedsView,
+  candidates: [CandidateView],
+  home: Option[CandidateView],
+  plan: Option[PlanView],
+  decision: Option[DecisionView],
+  cruise: Option[CruiseView],
+  hindsight: Option[HindsightView],
+  legs: [LegView],
+  recent: [Event],
+  actions: [Action],
+  ending: Option[ChronicleView]
+}
