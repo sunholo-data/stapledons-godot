@@ -1,0 +1,304 @@
+module stapledons/sim/loop/draw
+
+-- R3-LOOP-LAB (design_docs/planned/r3/loop-lab.md §4): the TUI's pure drawing kit. Styled
+-- spans, colour by meaning, bars, gauges, a braille star chart, boxes and the time-ribbon
+-- line. Pure, strict-VM clean, no game types: screens.ail maps View fields onto these.
+--
+-- Two rules every helper keeps:
+--   * colour never changes the text: the plain rendering is the coloured one minus the SGR
+--     escapes, so line mode, transcripts, goldens and agent prompts see the same cells;
+--   * nothing here computes physics. Every number arrives already bound from a View field
+--     (D-21); draw only scales it into cells.
+--
+-- Candidates for sunholo/terminal_ui (noted, not contributed tonight): styled spans that
+-- survive layout (ui.safeText strips ESC), a cell width that counts braille and block
+-- elements as one cell (ui.cells counts braille as two), eighth-block bars and gauges, and
+-- the braille scatter.
+import std/string (chars, charCode, charAt, repeat, join, length, formatFixed, padLeft, padRight)
+import std/list (map, foldl, filter, flatMap, range, length as listLength, take, drop, reverse, zipWith, concat as listConcat)
+import std/math (floor, round, floatToInt, intToFloat, bitwiseOr, minInt, maxInt, absFloat)
+import std/array as A
+import std/map as M
+import std/option (Option, Some, None)
+
+-- ------------------------------------------------------------------ spans and colour
+
+-- Colour by meaning. Each clock and currency keeps one tone on every screen.
+export type Tone = Plain | Dim | Strong | Title | Ship | Earth | Light | Mass | Good | Warn | Bad | Key | Note | Spire deriving (Eq)
+
+export type Span = { tone: Tone, text: string } deriving (Eq)
+
+export pure func sp(tone: Tone, text: string) -> Span = { tone: tone, text: text }
+
+export pure func tx(text: string) -> Span = { tone: Plain, text: text }
+
+-- 256-colour SGR parameters: readable on dark terminals, still distinct in 16-colour fallbacks.
+export pure func toneCode(t: Tone) -> string = match t {
+  Plain => "",
+  Dim => "38;5;244",
+  Strong => "1",
+  Title => "1;38;5;153",
+  Ship => "38;5;81",
+  Earth => "38;5;215",
+  Light => "38;5;183",
+  Mass => "38;5;114",
+  Good => "38;5;78",
+  Warn => "38;5;221",
+  Bad => "1;38;5;203",
+  Key => "1;38;5;231;48;5;24",
+  Note => "3;38;5;180",
+  Spire => "38;5;147"
+}
+
+export pure func toneName(t: Tone) -> string = match t {
+  Plain => "plain", Dim => "dim", Strong => "strong", Title => "title", Ship => "ship", Earth => "earth", Light => "light",
+  Mass => "mass", Good => "good", Warn => "warn", Bad => "bad", Key => "key", Note => "note", Spire => "spire"
+}
+
+export pure func renderSpan(colour: bool, s: Span) -> string =
+  if not colour || toneCode(s.tone) == "" || s.text == "" then s.text else "\u{1B}[${toneCode(s.tone)}m${s.text}\u{1B}[0m"
+
+export pure func renderLine(colour: bool, line: [Span]) -> string = join("", map(\s. renderSpan(colour, s), line))
+
+export pure func renderLines(colour: bool, lines: [[Span]]) -> string = join("\n", map(\l. renderLine(colour, l), lines))
+
+export pure func lineText(line: [Span]) -> string = renderLine(false, line)
+
+-- ------------------------------------------------------------------ cells
+
+-- Terminal cells per codepoint: wide East Asian and emoji ranges take two, controls none,
+-- everything else (Latin, box drawing, blocks, braille, arrows) one. Content here is ours,
+-- so the wide branch is a guard, not a promise of grapheme precision.
+export pure func cellOf(n: int) -> int =
+  if n < 32 || n == 127 || n >= 128 && n < 160 then 0
+  else if n >= 4352 && n <= 4447 || n >= 11904 && n <= 42191 || n >= 44032 && n <= 55203 || n >= 63744 && n <= 64255 ||
+          n >= 65040 && n <= 65049 || n >= 65072 && n <= 65135 || n >= 65280 && n <= 65376 || n >= 65504 && n <= 65510 ||
+          n >= 127744 && n <= 129791 then 2
+  else 1
+
+export pure func cells(s: string) -> int = foldl(\acc c. acc + cellOf(charCode(c)), 0, chars(s))
+
+export pure func lineCells(line: [Span]) -> int = foldl(\acc s. acc + cells(s.text), 0, line)
+
+-- Take whole codepoints up to `width` cells.
+pure func takeCells(cs: [string], width: int, acc: [string]) -> [string] = match cs {
+  [] => reverse(acc),
+  c :: rest => {
+    let w = cellOf(charCode(c))
+    if w > width then reverse(acc) else takeCells(rest, width - w, c :: acc)
+  }
+}
+
+export pure func clip(s: string, width: int) -> string = if width <= 0 then "" else join("", takeCells(chars(s), width, []))
+
+pure func clipSpans(line: [Span], width: int) -> [Span] = match line {
+  [] => [],
+  s :: rest => {
+    let w = cells(s.text)
+    if width <= 0 then [] else if w <= width then s :: clipSpans(rest, width - w) else [{ s | text: clip(s.text, width) }]
+  }
+}
+
+-- Exactly `width` cells: clipped with an ellipsis when too long, padded with spaces when short.
+export pure func fit(line: [Span], width: int) -> [Span] = {
+  let w = lineCells(line)
+  if w == width then line
+  else if w < width then line ++ [tx(repeat(" ", width - w))]
+  else if width <= 1 then clipSpans(line, width)
+  else {
+    let cut = clipSpans(line, width - 1)
+    cut ++ [sp(Dim, "…")] ++ (if lineCells(cut) + 1 < width then [tx(repeat(" ", width - 1 - lineCells(cut)))] else [])
+  }
+}
+
+export pure func padText(s: string, width: int) -> string = {
+  let w = cells(s)
+  if w >= width then clip(s, width) else "${s}${repeat(" ", width - w)}"
+}
+
+export pure func padTextLeft(s: string, width: int) -> string = {
+  let w = cells(s)
+  if w >= width then clip(s, width) else "${repeat(" ", width - w)}${s}"
+}
+
+-- ------------------------------------------------------------------ numbers (formatting only)
+
+pure func groupDigits(ds: string) -> string = {
+  let n = length(ds)
+  if n <= 3 then ds else "${groupDigits(charsTake(ds, n - 3))},${charsDrop(ds, n - 3)}"
+}
+
+pure func charsTake(s: string, n: int) -> string = join("", take(n, chars(s)))
+pure func charsDrop(s: string, n: int) -> string = join("", drop(n, chars(s)))
+
+-- 100000 -> "100,000"; negative numbers keep their sign.
+export pure func thousands(n: int) -> string = if n < 0 then "-${groupDigits(show(0 - n))}" else groupDigits(show(n))
+
+export pure func roundInt(x: float) -> int = floatToInt(round(x))
+
+export pure func fixed(x: float, d: int) -> string = formatFixed(x, d)
+
+-- Years to a width-stable reading: 2 decimals under 10, 1 under 1,000, then whole years grouped.
+export pure func years(x: float) -> string =
+  if absFloat(x) < 10.0 then formatFixed(x, 2) else if absFloat(x) < 1000.0 then formatFixed(x, 1) else thousands(roundInt(x))
+
+-- Kilograms: whole kg grouped, tonnes past 10 t.
+export pure func kilograms(x: float) -> string =
+  if absFloat(x) >= 10000.0 then "${formatFixed(x / 1000.0, 1)} t" else "${thousands(roundInt(x))} kg"
+
+-- ------------------------------------------------------------------ bars and gauges
+
+pure func clampFrac(f: float) -> float = if f < 0.0 then 0.0 else if f > 1.0 then 1.0 else f
+
+export pure func frac(value: float, max: float) -> float = if max <= 0.0 then 0.0 else clampFrac(value / max)
+
+pure func eighth(i: int) -> string = charAt(" ▏▎▍▌▋▊▉", i)
+
+-- Eighth-block fill to `width` cells: [fill, track]. The track is a light shade, so a plain
+-- (uncoloured) rendering still reads as a bar.
+export pure func bar(tone: Tone, f: float, width: int) -> [Span] = {
+  let w = maxInt(width, 1)
+  let n8 = minInt(w * 8, maxInt(0, roundInt(clampFrac(f) * intToFloat(w * 8))))
+  let full = n8 / 8
+  let part = n8 % 8
+  let fill = "${repeat("█", full)}${if part > 0 then eighth(part) else ""}"
+  let used = full + (if part > 0 then 1 else 0)
+  [sp(tone, fill), sp(Dim, repeat("░", w - used))]
+}
+
+-- A labelled clock: LABEL ███████▌░░░░ readout. Label and readout come from the screen.
+export pure func clockBar(label: string, tone: Tone, value: float, max: float, width: int, readout: string) -> [Span] =
+  [sp(tone, padText(label, 7))] ++ bar(tone, frac(value, max), width) ++ [tx(" "), sp(tone, readout)]
+
+-- Have against need: the fill is what the ship has, the ┃ marks what it needs. The marker is
+-- good when the need is met and bad when it is not.
+export pure func gauge(tone: Tone, have: float, need: float, max: float, width: int) -> [Span] = {
+  let w = maxInt(width, 2)
+  let filled = minInt(w, roundInt(frac(have, max) * intToFloat(w)))
+  let mark = minInt(w - 1, maxInt(0, roundInt(frac(need, max) * intToFloat(w)) - 1))
+  let markTone = if have >= need then Good else Bad
+  let cellAt = \i. if i == mark && need > 0.0 then (markTone, "┃") else if i < filled then (tone, "█") else (Dim, "░")
+  mergeSpans(map(\i. cellAt(i), range(0, w)))
+}
+
+-- Adjacent cells of one tone become one span.
+export pure func mergeSpans(cs: [(Tone, string)]) -> [Span] = reverse(foldl(\acc tc. {
+  let (t, c) = tc
+  match acc {
+    [] => [sp(t, c)],
+    s :: rest => if s.tone == t then { s | text: "${s.text}${c}" } :: rest else sp(t, c) :: acc
+  }
+}, [], cs))
+
+-- A small cost meter for action cards: ▰▰▰▱▱ in the cost's tone.
+export pure func pips(tone: Tone, f: float, n: int) -> [Span] = {
+  let k = minInt(n, maxInt(0, roundInt(clampFrac(f) * intToFloat(n))))
+  [sp(tone, repeat("▰", k)), sp(Dim, repeat("▱", n - k))]
+}
+
+-- ------------------------------------------------------------------ keys, boxes, columns
+
+export pure func keycap(k: string) -> Span = sp(Key, "[${k}]")
+
+export pure func rule(width: int) -> [Span] = [sp(Dim, repeat("─", maxInt(0, width)))]
+
+-- A titled box `width` cells wide around the given lines (each fitted inside).
+export pure func box(title: string, tone: Tone, lines: [[Span]], width: int) -> [[Span]] = {
+  let inner = maxInt(1, width - 4)
+  let head = if title == "" then repeat("─", width - 2) else {
+    let t = clip(" ${title} ", maxInt(0, width - 4))
+    "─${t}${repeat("─", maxInt(0, width - 3 - cells(t)))}"
+  }
+  [[sp(Dim, "┌"), sp(tone, head), sp(Dim, "┐")]] ++
+  map(\l. [sp(Dim, "│ ")] ++ fit(l, inner) ++ [sp(Dim, " │")], lines) ++
+  [[sp(Dim, "└${repeat("─", maxInt(0, width - 2))}┘")]]
+}
+
+-- Two blocks side by side: the left one fitted to `leftWidth`, `gap` spaces, then the right.
+export pure func beside(left: [[Span]], leftWidth: int, gap: int, right: [[Span]]) -> [[Span]] = {
+  let n = maxInt(listLength(left), listLength(right))
+  let row = \i. fit(nthOr(left, i), leftWidth) ++ [tx(repeat(" ", gap))] ++ nthOr(right, i)
+  map(\i. row(i), range(0, n))
+}
+
+pure func nthOr(xs: [[Span]], i: int) -> [Span] = match drop(i, xs) { [] => [], x :: _ => x }
+
+-- ------------------------------------------------------------------ the braille star chart
+
+export type Point = { x: float, y: float, key: string, tone: Tone } deriving (Eq)
+
+pure func braille() -> string = "⠀⠁⠂⠃⠄⠅⠆⠇⠈⠉⠊⠋⠌⠍⠎⠏⠐⠑⠒⠓⠔⠕⠖⠗⠘⠙⠚⠛⠜⠝⠞⠟⠠⠡⠢⠣⠤⠥⠦⠧⠨⠩⠪⠫⠬⠭⠮⠯⠰⠱⠲⠳⠴⠵⠶⠷⠸⠹⠺⠻⠼⠽⠾⠿⡀⡁⡂⡃⡄⡅⡆⡇⡈⡉⡊⡋⡌⡍⡎⡏⡐⡑⡒⡓⡔⡕⡖⡗⡘⡙⡚⡛⡜⡝⡞⡟⡠⡡⡢⡣⡤⡥⡦⡧⡨⡩⡪⡫⡬⡭⡮⡯⡰⡱⡲⡳⡴⡵⡶⡷⡸⡹⡺⡻⡼⡽⡾⡿⢀⢁⢂⢃⢄⢅⢆⢇⢈⢉⢊⢋⢌⢍⢎⢏⢐⢑⢒⢓⢔⢕⢖⢗⢘⢙⢚⢛⢜⢝⢞⢟⢠⢡⢢⢣⢤⢥⢦⢧⢨⢩⢪⢫⢬⢭⢮⢯⢰⢱⢲⢳⢴⢵⢶⢷⢸⢹⢺⢻⢼⢽⢾⢿⣀⣁⣂⣃⣄⣅⣆⣇⣈⣉⣊⣋⣌⣍⣎⣏⣐⣑⣒⣓⣔⣕⣖⣗⣘⣙⣚⣛⣜⣝⣞⣟⣠⣡⣢⣣⣤⣥⣦⣧⣨⣩⣪⣫⣬⣭⣮⣯⣰⣱⣲⣳⣴⣵⣶⣷⣸⣹⣺⣻⣼⣽⣾⣿"
+
+export pure func brailleChar(bits: int) -> string = charAt(braille(), if bits < 0 then 0 else if bits > 255 then 255 else bits)
+
+-- Dot (dx 0..1, dy 0..3 from the top) to its braille bit.
+pure func dotBit(dx: int, dy: int) -> int =
+  if dx == 0 then (if dy == 0 then 1 else if dy == 1 then 2 else if dy == 2 then 4 else 64)
+  else (if dy == 0 then 8 else if dy == 1 then 16 else if dy == 2 then 32 else 128)
+
+-- Data coordinates to a dot on a w x h cell plot (2 x 4 dots per cell), y up.
+pure func dotOf(x: float, y: float, xmax: float, ymax: float, w: int, h: int) -> (int, int) = {
+  let dw = w * 2
+  let dh = h * 4
+  let px = minInt(dw - 1, maxInt(0, floatToInt(floor(frac(x, xmax) * intToFloat(dw - 1) + 0.5))))
+  let py = minInt(dh - 1, maxInt(0, floatToInt(floor(frac(y, ymax) * intToFloat(dh - 1) + 0.5))))
+  (px, dh - 1 - py)
+}
+
+pure func cellIndex(d: (int, int), w: int) -> int = { let (px, py) = d; (py / 4) * w + px / 2 }
+
+-- Place each key at its cell, or the nearest free cell on that row (right, then left), so two
+-- stars at the same spot both keep a visible key.
+pure func placeKeys(points: [Point], xmax: float, ymax: float, w: int, h: int) -> M.Map[int, Point] =
+  foldl(\m p. {
+    let idx = cellIndex(dotOf(p.x, p.y, xmax, ymax, w, h), w)
+    let row = idx / w
+    let free = \i. i >= row * w && i < row * w + w && not M.member(m, i)
+    let at = if free(idx) then idx else if free(idx + 1) then idx + 1 else if free(idx - 1) then idx - 1 else if free(idx + 2) then idx + 2 else idx
+    M.insert(m, at, p)
+  }, M.empty(), points)
+
+-- A w x h braille scatter: `background` as dim dots, keyed points as their key glyph in their
+-- tone. Returns h rows of exactly w cells; axes are added by `chart`.
+export pure func plot(points: [Point], background: [(float, float)], xmax: float, ymax: float, w: int, h: int) -> [[Span]] = {
+  let writes = map(\xy. { let (x, y) = xy; let d = dotOf(x, y, xmax, ymax, w, h); let (px, py) = d; (cellIndex(d, w), dotBit(px % 2, py % 4)) }, background)
+  let grid = A.accumulate(A.make(w * h, 0), writes, \a b. bitwiseOr(a, b))
+  let keys = placeKeys(points, xmax, ymax, w, h)
+  let cellAt = \i. match M.lookup(keys, i) {
+    Some(p) => (p.tone, clip(p.key, 1)),
+    None => { let b = A.get(grid, i); if b == 0 then (Plain, " ") else (Dim, brailleChar(b)) }
+  }
+  map(\r. mergeSpans(map(\c. cellAt(r * w + c), range(0, w))), range(0, h))
+}
+
+-- The plot with a y axis on the left (label width 6) and an x axis below with three ticks.
+export pure func chart(points: [Point], background: [(float, float)], xmax: float, ymax: float, w: int, h: int, xLabel: string, yLabel: string, fmt: float -> string) -> [[Span]] = {
+  let rows = plot(points, background, xmax, ymax, w, h)
+  let yTick = \r. if r == 0 then padTextLeft(fmt(ymax), 6) else if r == h - 1 then padTextLeft(fmt(0.0), 6) else if r == h / 2 then padTextLeft(fmt(ymax / 2.0), 6) else "      "
+  let body = zipWith(\r line. [sp(Dim, yTick(r)), sp(Dim, "┤")] ++ line, range(0, h), rows)
+  let mid = fmt(xmax / 2.0)
+  let right = fmt(xmax)
+  let left = fmt(0.0)
+  let gapA = maxInt(1, w / 2 - cells(left) - cells(mid) / 2)
+  let gapB = maxInt(1, w - cells(left) - gapA - cells(mid) - cells(right))
+  [[sp(Dim, padText(yLabel, 7 + w))]] ++ body ++
+  [[sp(Dim, "      └${repeat("─", w)}")],
+   [sp(Dim, "       ${left}${repeat(" ", gapA)}${mid}${repeat(" ", gapB)}${right}")],
+   [sp(Dim, padTextLeft(xLabel, 7 + w))]]
+}
+
+-- ------------------------------------------------------------------ the time ribbon
+
+-- One ribbon row: the three clocks and the newest light from home at that moment, then what
+-- happened. All numbers are View/event fields; `quiet` marks a stretch with nothing in it.
+export type RibbonRow = { ship: float, earth: float, captainAge: float, light: float, marks: [Span], quiet: bool } deriving (Eq)
+
+export pure func ribbonHeader() -> [Span] =
+  [sp(Ship, " ship y "), sp(Dim, "│"), sp(Earth, "  Earth y "), sp(Dim, "│"), sp(Ship, "  age "), sp(Dim, "│"), sp(Light, " light "), sp(Dim, "│ "), sp(Dim, "what happened")]
+
+export pure func ribbonLine(r: RibbonRow, width: int) -> [Span] = {
+  let head = [sp(Ship, padTextLeft(years(r.ship), 7)), tx(" "), sp(Dim, "│"), sp(Earth, padTextLeft(thousands(roundInt(r.earth)), 9)), tx(" "), sp(Dim, "│"),
+              sp(Ship, padTextLeft(fixed(r.captainAge, 1), 5)), tx(" "), sp(Dim, "│"), sp(Light, padTextLeft(thousands(roundInt(r.light)), 6)), tx(" "), sp(Dim, "│ ")]
+  let tail = if r.quiet then [sp(Dim, "· · · quiet")] else r.marks
+  fit(head ++ tail, width)
+}

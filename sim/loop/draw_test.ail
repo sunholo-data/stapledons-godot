@@ -1,0 +1,133 @@
+module stapledons/sim/loop/draw_test
+
+-- R3-LOOP-LAB: named checks for the TUI drawing kit (sim/loop/draw.ail). `drawVm` runs every
+-- check on the strict VM and the interpreter (make loop-tui-parity); `drawDemo` prints the
+-- plain rendering of each helper, compared byte for byte with
+-- tests/fixtures/loop/draw_golden.txt (make loop-draw-golden).
+import ./draw (Tone, Plain, Dim, Ship, Earth, Light, Mass, Good, Bad, Warn, Key, Title, Span, sp, tx, renderLine, renderLines, lineText, lineCells, cells,
+  fit, clip, thousands, years, kilograms, fixed, bar, clockBar, gauge, pips, keycap, box, beside, Point, plot, chart, brailleChar, RibbonRow, ribbonLine, ribbonHeader, frac)
+import std/list (foldl, map, all, range, length as listLength)
+import std/string (replace, contains, join)
+
+pure func allOf(xs: [bool]) -> bool = foldl(\acc x. acc && x, true, xs)
+
+-- Remove the SGR escapes this kit emits, to compare a coloured line with its plain twin.
+pure func stripSgr(s: string) -> string = {
+  let codes = ["38;5;244", "1", "1;38;5;153", "38;5;81", "38;5;215", "38;5;183", "38;5;114", "38;5;78", "38;5;221", "1;38;5;203", "1;38;5;231;48;5;24", "3;38;5;180", "38;5;147", "0"]
+  foldl(\acc c. replace(acc, "\u{1B}[${c}m", ""), s, codes)
+}
+
+pure func sampleLines() -> [[Span]] = [
+  clockBar("SHIP", Ship, 34.25, 100.0, 24, "34.25 / 100 y"),
+  gauge(Mass, 620.0, 800.0, 1000.0, 20),
+  ribbonLine({ ship: 2.5, earth: 4210.0, captainAge: 32.5, light: 2031.0, marks: [sp(Light, "news sent 2031")], quiet: false }, 70)
+]
+
+pure func checkCells() -> bool = allOf([
+  cells("abc") == 3, cells("█▌░") == 3, cells("⣿⠁") == 2, cells("┌─┐") == 3, cells("中") == 2, cells("") == 0,
+  clip("abcdef", 3) == "abc", clip("中文", 3) == "中",
+  lineCells(fit([tx("abcdefghij")], 6)) == 6, lineText(fit([tx("abcdefghij")], 6)) == "abcde…",
+  lineText(fit([tx("ab")], 5)) == "ab   ", lineCells(fit([sp(Ship, "█▌"), tx("xyz")], 4)) == 4
+])
+test "cells count blocks, braille and box drawing as one, wide glyphs as two; fit gives exact widths" { checkCells() }
+
+pure func checkColourKeepsText() -> bool =
+  allOf(map(\l. stripSgr(renderLine(true, l)) == renderLine(false, l) && not contains(renderLine(false, l), "\u{1B}"), sampleLines()))
+    && contains(renderLine(true, [sp(Ship, "x")]), "\u{1B}[38;5;81mx\u{1B}[0m")
+test "colour never changes the text: plain = coloured minus escapes, and plain has no escapes" { checkColourKeepsText() }
+
+pure func checkNumbers() -> bool = allOf([
+  thousands(100000) == "100,000", thousands(999) == "999", thousands(1000) == "1,000", thousands(0 - 4210) == "-4,210", thousands(0) == "0",
+  years(4.236) == "4.24", years(34.25) == "34.2", years(4210.4) == "4,210", years(99999.6) == "100,000",
+  kilograms(620.4) == "620 kg", kilograms(12500.0) == "12.5 t", fixed(1.0, 1) == "1.0"
+])
+test "number formatting: thousands, years by magnitude, kilograms" { checkNumbers() }
+
+pure func checkBars() -> bool = allOf([
+  lineText(bar(Ship, 0.0, 8)) == "░░░░░░░░", lineText(bar(Ship, 1.0, 8)) == "████████",
+  lineText(bar(Ship, 0.5, 8)) == "████░░░░", lineText(bar(Ship, 0.0625, 8)) == "▌░░░░░░░",
+  lineCells(bar(Ship, 0.37, 13)) == 13, lineText(bar(Ship, 2.0, 4)) == "████", lineText(bar(Ship, 0.0 - 1.0, 4)) == "░░░░",
+  frac(5.0, 0.0) == 0.0,
+  lineText(pips(Earth, 0.6, 5)) == "▰▰▰▱▱",
+  lineCells(clockBar("SHIP", Ship, 34.25, 100.0, 24, "34 y")) == 7 + 24 + 1 + 4
+])
+test "bars fill in eighths, clamp at both ends and keep their width" { checkBars() }
+
+pure func checkGauge() -> bool = {
+  let short = gauge(Mass, 620.0, 800.0, 1000.0, 10)
+  let met = gauge(Mass, 900.0, 800.0, 1000.0, 10)
+  allOf([
+    lineText(short) == "██████░┃░░", lineCells(short) == 10,
+    lineText(met) == "███████┃█░",
+    -- the need marker is bad when unmet, good when met
+    listLength(map(\s. s, short)) >= 3,
+    foldl(\acc s. acc || (s.text == "┃" && s.tone == Bad), false, short),
+    foldl(\acc s. acc || (s.text == "┃" && s.tone == Good), false, met)
+  ])
+}
+test "gauge: fill is what the ship has, the marker is the need, coloured by whether it is met" { checkGauge() }
+
+
+pure func lineTextRows(rows: [[Span]]) -> [string] = map(\r. lineText(r), rows)
+
+pure func checkPlotKeys() -> bool = {
+  let pts = [{ x: 0.0, y: 0.0, key: "1", tone: Ship }, { x: 10.0, y: 10.0, key: "2", tone: Earth }, { x: 10.0, y: 10.0, key: "3", tone: Light }]
+  let rows = lineTextRows(plot(pts, [(5.0, 5.0)], 10.0, 10.0, 10, 4))
+  allOf([
+    listLength(rows) == 4, allOf(map(\r. cells(r) == 10, rows)),
+    rows == ["        32", "     ⡀    ", "          ", "1         "],
+    brailleChar(0) == "⠀", brailleChar(255) == "⣿", brailleChar(1) == "⠁"
+  ])
+}
+test "plot: keys at their cells (y up), a shared cell moves the second key aside, background as braille dots" { checkPlotKeys() }
+
+
+pure func checkBoxes() -> bool = {
+  let b = map(\l. lineText(l), box("Bridge", Title, [[tx("hello")], [tx("a much longer line than fits")]], 16))
+  allOf([
+    b == ["┌─ Bridge ────┐", "│ hello        │", "│ a much long… │", "└──────────────┘"] || b == ["┌─ Bridge ─────┐", "│ hello        │", "│ a much long… │", "└──────────────┘"],
+    allOf(map(\s. cells(s) == 16, b)),
+    allOf(map(\l. lineCells(l) == 10 + 2 + 3, beside([[tx("left")]], 10, 2, [[tx("abc")], [tx("def")]])))
+  ])
+}
+test "box: titled, every row exactly the width, long lines clipped with an ellipsis; beside pads the left block" { checkBoxes() }
+
+pure func checkRibbon() -> bool = {
+  let busy = ribbonLine({ ship: 2.5, earth: 4210.0, captainAge: 32.5, light: 2031.0, marks: [sp(Light, "news sent 2031")], quiet: false }, 70)
+  let quiet = ribbonLine({ ship: 3.0, earth: 5000.0, captainAge: 33.0, light: 2031.0, marks: [], quiet: true }, 70)
+  allOf([
+    lineCells(busy) == 70, lineCells(quiet) == 70,
+    contains(lineText(busy), "news sent 2031"), contains(lineText(quiet), "quiet"),
+    contains(lineText(busy), "4,210"), contains(lineText(busy), " 2.50 ")
+  ])
+}
+test "ribbon line: clocks in fixed columns, marks or quiet, exact width" { checkRibbon() }
+
+-- The plain rendering of each helper, one block per helper: the golden.
+export pure func drawDemo(n: int) -> string = {
+  let pts = [{ x: 4.37, y: 4.4, key: "1", tone: Ship }, { x: 11.9, y: 11.9, key: "2", tone: Earth }, { x: 39.0, y: 22.0, key: "3", tone: Light }, { x: 16.1, y: 30.0, key: "4", tone: Warn }]
+  let bg = map(\i. { let f = intToF(i); (f * 1.7 - floorDiv(f * 1.7, 40.0) * 40.0, f * 2.3 - floorDiv(f * 2.3, 40.0) * 40.0) }, range(0, 40))
+  let lines = [[sp(Title, "clocks")],
+    clockBar("SHIP", Ship, 34.25, 100.0, 30, "34.2 / 100 y"),
+    clockBar("EARTH", Earth, 4210.0, 100000.0, 30, "4,210 / 100,000 y"),
+    clockBar("LIGHT", Light, 2031.0, 4210.0, 30, "sent 2,031"),
+    [sp(Title, "gauges")],
+    [tx("mass  ")] ++ gauge(Mass, 620.0, 800.0, 1000.0, 24) ++ [tx(" 620 / need 800 kg")],
+    [tx("water ")] ++ gauge(Good, 900.0, 800.0, 1000.0, 24) ++ [tx(" 900 / need 800")],
+    [tx("cost  "), keycap("1"), tx(" ")] ++ pips(Ship, 0.4, 5) ++ [tx(" ")] ++ pips(Earth, 0.8, 5) ++ [tx(" ")] ++ pips(Mass, 0.2, 5),
+    [sp(Title, "chart")]] ++
+    chart(pts, bg, 40.0, 40.0, 40, 10, "distance (ly)", "light age (y)", \v. fixed(v, 0)) ++
+    [[sp(Title, "box")]] ++ box("Bridge", Title, [[tx("hello")], [tx("a much longer line than fits")]], 24) ++
+    [[sp(Title, "ribbon")], ribbonHeader(),
+     ribbonLine({ ship: 2.5, earth: 4210.0, captainAge: 32.5, light: 2031.0, marks: [sp(Light, "news: sent 2031")], quiet: false }, 72),
+     ribbonLine({ ship: 3.0, earth: 5000.0, captainAge: 33.0, light: 2031.0, marks: [], quiet: true }, 72)]
+  renderLines(false, lines)
+}
+
+pure func intToF(i: int) -> float = if i <= 0 then 0.0 else 1.0 + intToF(i - 1)
+pure func floorDiv(a: float, b: float) -> float = if a < b then 0.0 else 1.0 + floorDiv(a - b, b)
+
+test "drawDemo is deterministic" { drawDemo(0) == drawDemo(1) }
+
+export pure func drawVm(n: int) -> string =
+  if checkCells() && checkColourKeepsText() && checkNumbers() && checkBars() && checkGauge() && checkPlotKeys() && checkBoxes() && checkRibbon() then "draw-ok" else "draw-BAD"

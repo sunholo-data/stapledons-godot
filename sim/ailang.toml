@@ -6,6 +6,7 @@ description = "Stapledon's Voyage simulation (runs as a Godot sidecar over NDJSO
 
 [exports]
 modules = [
+  "stapledons/sim/loop/draw", "stapledons/sim/loop/draw_test",
   "stapledons/sim/worlds", "stapledons/sim/worlds_model", "stapledons/sim/worlds_catalogue", "stapledons/sim/worlds_test",
   "stapledons/sim/census", "stapledons/sim/census_test", "stapledons/sim/tools/census_main",
   "stapledons/sim/protocol_worlds", "stapledons/sim/protocol_worlds_test",
