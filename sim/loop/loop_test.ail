@@ -1,0 +1,384 @@
+module stapledons/sim/loop/loop_test
+
+-- R3-LOOP-LAB L0–L1 named checks (design loop-lab.md acceptance criteria; sprint
+-- loop-lab-sprint.md runs L0a, L0b, L0c, L1a, L1b). `ailang test` runs the test blocks; the
+-- entries loopVm and replayVm print one line per check and a final verdict, and
+-- `make loop-parity` runs them on the strict VM and the interpreter and compares the bytes.
+-- A test module, not a client: it may read GameState internals and the truth to check them.
+
+import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileView, BeliefView, defaultSetup)
+import stapledons/sim/loop/state (GameState, loopParams)
+import stapledons/sim/loop/step (newGame, legal, step, stepKey, isEnded, tripFor)
+import stapledons/sim/loop/actions (findPlan, refreshOptions)
+import stapledons/sim/loop/truth (newTruth, presetOfTruth, priorBeliefOf)
+import stapledons/sim/loop/convert (predictionLaw, predictionBelief)
+import stapledons/sim/loop/view (observe, encodeView)
+import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun)
+import stapledons/sim/evidence (toWorldsBelief)
+import stapledons/sim/finder (candidate, staleYearsAtArrival)
+import stapledons/sim/strategy_decisions (burnProfilesForTarget, stopoverDilemma)
+import pkg/sunholo/relativity/optics (normalize)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import std/list (map, filter, foldl, length, any, all, nth, last, take)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (join, startsWith)
+import std/math (absFloat)
+
+-- ------------------------------------------------------------------ helpers
+
+pure func testSetup() -> Setup = { defaultSetup() | setupId: "test-dilemma", testDilemmaAt: Some(0.5) }
+
+pure func phaseOf(s: GameState) -> string = (observe(s)).phase
+
+-- Step a key that must be legal; on a refusal the state is returned as it was.
+pure func press(s: GameState, k: string) -> GameState =
+  match stepKey(s, k) { Ok((s2, _)) => s2, Err(_) => s }
+
+-- Answer any decision a jump stopped at with its first option, recording the keys.
+pure func settle(s: GameState, keys: [string], n: int) -> (GameState, [string]) =
+  if n <= 0 || phaseOf(s) != "decision" then (s, keys)
+  else settle(press(s, "1"), keys ++ ["1"], n - 1)
+
+-- Play intended keys, answering decisions in between; returns the state and every key sent.
+pure func drive(s: GameState, intents: [string]) -> (GameState, [string]) =
+  foldl(\acc k. match acc { (st, ks) => {
+    let (st2, ks2) = settle(st, ks, 20);
+    (press(st2, k), ks2 ++ [k])
+  } }, (s, []), intents)
+
+pure func driveSettled(s: GameState, intents: [string]) -> (GameState, [string]) {
+  let (s1, ks) = drive(s, intents);
+  settle(s1, ks, 20)
+}
+
+pure func near(a: float, b: float, tol: float) -> bool = absFloat(a - b) <= tol
+
+pure func optP(o: Option[BeliefView]) -> Option[[float]] = match o { Some(b) => Some(b.p), None => None }
+
+pure func findProfile(v: View, key: string) -> Option[ProfileView] =
+  foldl(\acc c. match acc { Some(x) => Some(x), None => foldl(\a2 p. match a2 { Some(y) => Some(y), None => if p.key == key then Some(p) else None }, None, c.profiles) }, None, v.candidates)
+
+-- ------------------------------------------------------------------ L0b: costsBound (AC4)
+
+-- Every legal plan's costs are exactly what strategy_decisions.burnProfilesForTarget returns for
+-- the same inputs, the light age on arrival is finder.staleYearsAtArrival, the trip the kernel
+-- flies has those ship and Earth years, and a leg flown without a stop moves the clocks by
+-- exactly the costs shown.
+pure func planCostBound(s: GameState, a: Action) -> bool =
+  match findPlan(s, a.key) {
+    None => false,
+    Some(sel) => {
+      let o = sel.option;
+      let b = match o.belief { Some(wb) => toWorldsBelief(wb.p), None => priorBeliefOf(s.truth) };
+      let direct = burnProfilesForTarget(loopParams(), s.pos, o.world, o.pos, b, o.lightAgeYears, presetOfTruth(s.truth), s.ledger.freeMassKg);
+      match nth(direct, sel.profileIdx) {
+        None => false,
+        Some(bp) => {
+          let tp = tripFor(s.pos, o.pos, bp);
+          let ageOk = match o.belief {
+            Some(wb) => o.lightAgeYears == (if s.t - wb.lastLightYear > 0.0 then s.t - wb.lastLightYear else 0.0)
+              && a.cost.lightAgeOnArrivalYears == staleYearsAtArrival(o.lightAgeYears, bp.cost.earthYears),
+            None => a.cost.lightAgeOnArrivalYears == None
+          };
+          a.cost.shipYears == bp.cost.shipYears && a.cost.earthYears == bp.cost.earthYears && a.cost.massKg == bp.cost.massKg
+            && ageOk && tp.trip.shipTime == bp.cost.shipYears && tp.trip.galaxyTime == bp.cost.earthYears && bp.affordable
+        }
+      }
+    }
+  }
+
+pure func checkCostsBoundAt(s: GameState) -> bool {
+  let plans = filter(\a. a.kind == "plan", legal(s));
+  length(plans) > 0 && all(\a. planCostBound(s, a), plans)
+}
+
+pure func checkCostsBound(s0: GameState) -> bool {
+  let s1 = press(s0, "1s");
+  let commitOk = match (findPlan(s0, "1s"), filter(\a. a.key == "y", legal(s1))) {
+    (Some(sel), [c]) => c.cost.shipYears == sel.profile.cost.shipYears && c.cost.earthYears == sel.profile.cost.earthYears && c.cost.massKg == sel.profile.cost.massKg,
+    _ => false
+  };
+  let flown = match findPlan(s0, "1s") {
+    None => false,
+    Some(sel) => {
+      let s2 = press(s1, "y");
+      -- seed 7's first leg has no stop in flight: it ends at the survey decision
+      phaseOf(s2) == "survey" && near(s2.tau, sel.profile.cost.shipYears, 1.0e-12) && near(s2.t, sel.profile.cost.earthYears, 1.0e-9)
+        && near(s2.ledger.freeMassKg, s0.ledger.freeMassKg - sel.profile.cost.massKg, 1.0e-9)
+    }
+  };
+  checkCostsBoundAt(s0) && commitOk && flown
+}
+
+test "costsBound: every legal plan carries the burn profile's own costs, and flying it moves the clocks by them" { checkCostsBound(newGame(7, defaultSetup())) }
+
+-- ------------------------------------------------------------------ L0b: skipStops (AC5)
+
+pure func eventsInOrder(evs: [Event]) -> bool =
+  match foldl(\acc e. match acc { (ok, prev) => (ok && e.shipYears >= prev, e.shipYears) }, (true, 0.0), evs) { (ok, _) => ok }
+
+pure func checkSkipStops(seed: int) -> bool {
+  let s0 = newGame(seed, testSetup());
+  match findPlan(s0, "1s") {
+    None => false,
+    Some(sel) => {
+      let half = 0.5 * (tripFor(s0.pos, sel.option.pos, sel.profile)).tauTotal;
+      match stepKey(press(s0, "1s"), "y") {
+        Err(_) => false,
+        Ok((s2, evs)) => {
+          let stopped = match last(evs) { Some(e) => e.kind == "decision" && e.needsDecision && e.shipYears == half, None => false };
+          let v = observe(s2);
+          let isTest = match v.decision { Some(d) => d.id == "test_signal", None => false };
+          let noArrival = not any(\e. e.kind == "arrival", evs);
+          -- answering continues the same jump to arrival
+          let after = match stepKey(s2, "1") { Ok((s3, evs3)) => any(\e. e.kind == "arrival", evs3) && phaseOf(s3) == "survey", Err(_) => false };
+          v.phase == "decision" && isTest && stopped && noArrival && eventsInOrder(evs) && s2.tau == half && after
+        }
+      }
+    }
+  }
+}
+
+test "skipStops: a seeded dilemma halfway through a cruise stops the jump at its ship date" { checkSkipStops(7) }
+
+-- ------------------------------------------------------------------ L0b: commitFinal
+
+pure func keepsLeg(before: GameState, after: GameState) -> bool =
+  after.legCount >= before.legCount && match (nth(before.legs, 0), nth(after.legs, 0)) {
+    (Some(a), Some(b)) => a.to == b.to && a.profile == b.profile && a.departEarthYears == b.departEarthYears,
+    _ => false
+  }
+
+pure func noUndo(s: GameState) -> bool {
+  let acts = legal(s);
+  not any(\a. a.kind == "plan" || a.kind == "cancel" || a.kind == "commit", acts)
+    && (match stepKey(s, "x") { Err(_) => true, Ok(_) => false })
+    && all(\a. match stepKey(s, a.key) { Ok((s2, _)) => keepsLeg(s, s2), Err(_) => false }, acts)
+}
+
+pure func checkCommitFinal(seed: int) -> bool {
+  let s0 = newGame(seed, testSetup());
+  let mid = press(press(s0, "1s"), "y");
+  let arrived = press(mid, "1");
+  phaseOf(mid) == "decision" && phaseOf(arrived) == "survey" && noUndo(mid) && noUndo(arrived)
+}
+
+test "commitFinal: once committed, no legal action plans, cancels or undoes the leg" { checkCommitFinal(7) }
+
+-- ------------------------------------------------------------------ L0b: refusedUnchanged
+
+pure func refused(s: GameState, k: string) -> Option[Refusal] = match stepKey(s, k) { Err(r) => Some(r), Ok(_) => None }
+
+pure func checkRefusedUnchanged(s0: GameState) -> bool {
+  let before = encodeView(observe(s0));
+  let junk = match refused(s0, "zz") { Some(r) => r.key == "zz" && r.reason != "", None => false };
+  let early = match refused(s0, "y") { Some(_) => true, None => false };
+  let poor = refreshOptions({ s0 | ledger: { s0.ledger | freeMassKg: 0.5 } });
+  let poorPlans = filter(\a. a.kind == "plan", legal(poor));
+  let unaffordable = match refused(poor, "1s") { Some(r) => startsWith(r.reason, "unaffordable"), None => false };
+  let ended = press(s0, "e");
+  let afterEnd = match refused(ended, "1s") { Some(r) => r.reason == "the run has ended", None => false };
+  junk && early && length(poorPlans) == 0 && unaffordable && afterEnd && length(legal(ended)) == 0
+    && encodeView(observe(s0)) == before
+}
+
+test "refusedUnchanged: an illegal key is refused with a reason and the state is unchanged" { checkRefusedUnchanged(newGame(7, defaultSetup())) }
+
+-- ------------------------------------------------------------------ L1a: viewHasNoTruth
+
+-- observe never reads the truth: replacing the hidden universe (a different seed and preset)
+-- leaves the View byte for byte the same, before and after an arrival. The structural half
+-- (types.ail imports only std) is `make loop-firewall`.
+pure func sameViewWithoutTruth(s: GameState) -> bool {
+  let other = newTruth(s.seed + 1000, { s.setup | presetId: "teeming" });
+  encodeView(observe(s)) == encodeView(observe({ s | truth: other }))
+}
+
+pure func checkViewHasNoTruth(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let (s1, _) = driveSettled(s0, ["1s", "y"]);
+  sameViewWithoutTruth(s0) && sameViewWithoutTruth(s1) && phaseOf(s1) == "survey"
+}
+
+test "viewHasNoTruth: the View is the same whatever the hidden truth" { checkViewHasNoTruth(7) }
+
+-- ------------------------------------------------------------------ L1a: candidatesMatchFinder
+
+pure func profileMatchesFinder(s: GameState, p: ProfileView) -> bool =
+  match findPlan(s, p.key) {
+    None => false,
+    Some(sel) => match sel.option.belief {
+      None => false,
+      Some(wb) => {
+        let o = sel.option;
+        let pl = { id: 0, target: { index: 0, id: o.world, pos: o.pos }, from: s.pos, heading: normalize(sub(o.pos, s.pos)), flip: false,
+          trip: tripFor(s.pos, o.pos, sel.profile), nav: None, ism: None };
+        let c = candidate(toWorldsBelief(wb.p), presetOfTruth(s.truth), o.lightAgeYears, loopParams(), pl);
+        p.cost.shipYears == c.cost.shipYears && p.cost.earthYears == c.cost.earthYears && p.cost.massKg == c.cost.massKg
+          && p.cost.lightAgeOnArrivalYears == c.staleYearsAtArrival && o.lightAgeYears == c.lightAgeYears
+          && p.predicted == predictionLaw(c.atArrival) && optP(p.arrivalBelief) == optP(predictionBelief(c.atArrival))
+      }
+    }
+  }
+
+pure func checkCandidatesMatchFinder(seed: int) -> bool {
+  let s = newGame(seed, defaultSetup());
+  let v = observe(s);
+  length(v.candidates) > 0 && all(\c. length(c.profiles) == 3 && all(\p. profileMatchesFinder(s, p), c.profiles), v.candidates)
+}
+
+test "candidatesMatchFinder: every destination's costs, light age and prediction are finder.candidate's (3 seeds)" {
+  checkCandidatesMatchFinder(7) && checkCandidatesMatchFinder(11) && checkCandidatesMatchFinder(42)
+}
+
+-- ------------------------------------------------------------------ L1b: hindsightFrozenAtCommit
+
+pure func checkHindsightFrozen(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let v0 = observe(s0);
+  match findProfile(v0, "1s") {
+    None => false,
+    Some(p) => {
+      let shownNow = match nth(v0.candidates, 0) { Some(c) => c.beliefNow.p, None => [] };
+      let (s1, _) = driveSettled(s0, ["1s", "y"]);
+      match (observe(s1)).hindsight {
+        None => false,
+        Some(h) => h.predicted == p.predicted && optP(h.predictedAtArrival) == optP(p.arrivalBelief) && h.beliefAtCommit.p == shownNow
+          && h.tCommit == 0.0 && h.tArrive == s1.t
+      }
+    }
+  }
+}
+
+test "hindsightFrozenAtCommit: the prediction shown at arrival is the one captured at commit" { checkHindsightFrozen(7) && checkHindsightFrozen(11) }
+
+-- ------------------------------------------------------------------ L1b: surveyCostsShipTime
+
+pure func surveyStays() -> [float] = map(\o. o.effect.shipYearsDelta, (stopoverDilemma("x")).options)
+
+pure func surveyOk(ss: GameState, k: string, stay: float) -> bool =
+  match stepKey(ss, k) {
+    Ok((s2, evs)) => s2.tau == ss.tau + stay && s2.t == ss.t + stay && any(\e. e.kind == "observe", evs) && phaseOf(s2) == "docked",
+    Err(_) => false
+  }
+
+pure func checkSurveyCostsShipTime(seed: int) -> bool {
+  let (ss, _) = driveSettled(newGame(seed, defaultSetup()), ["1s", "y"]);
+  match surveyStays() {
+    [a, b, c] => phaseOf(ss) == "survey" && a == 0.0 && b > 0.0 && c > b && surveyOk(ss, "1", a) && surveyOk(ss, "2", b) && surveyOk(ss, "3", c),
+    _ => false
+  }
+}
+
+test "surveyCostsShipTime: a 30- or 90-day survey costs its ship time, a flyby none, and each adds a look" { checkSurveyCostsShipTime(7) }
+
+-- ------------------------------------------------------------------ L1b: secondLegFromArrival
+
+pure func checkSecondLeg(seed: int) -> bool {
+  let (s1, _) = driveSettled(newGame(seed, defaultSetup()), ["1s", "y", "2"]);
+  let at = s1.at;
+  let homeKey = any(\a. a.key == "hs", legal(s1));
+  let departTau = s1.tau;
+  let (s2, _) = driveSettled(s1, ["1s", "y"]);
+  match (nth(s2.legs, 0), nth(s2.legs, 1)) {
+    (Some(l1), Some(l2)) => phaseOf(s1) == "docked" && at == l1.to && homeKey && l2.from == l1.toName
+      && l2.departShipYears == departTau && l2.arrived && length(s2.legs) == 2,
+    _ => false
+  }
+}
+
+test "secondLegFromArrival: after the survey the ship plans and flies a second leg from the new star, with the leg home on offer" { checkSecondLeg(7) }
+
+-- ------------------------------------------------------------------ L1b: endingsReachable
+
+pure func endedAs(s: GameState, kind: string) -> bool =
+  match (observe(s)).ending {
+    Some(c) => c.kind == kind && isEnded(s) && length(legal(s)) == 0 && phaseOf(s) == "ended"
+      && (match stepKey(s, "w") { Err(r) => r.reason == "the run has ended", Ok(_) => false }),
+    None => false
+  }
+
+pure func checkEndingsReachable(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  -- the captain ends the voyage at Sol, at once and after a round trip
+  let atOnce = endedAs(press(s0, "e"), "ended_at_sol");
+  let (home, _) = driveSettled(s0, ["1s", "y", "1", "hs", "y"]);
+  let ended = press(home, "e");
+  let roundTrip = home.at == "Sol" && endedAs(ended, "ended_at_sol")
+    && (match (observe(ended)).ending { Some(c) => length(c.legs) == 2 && length(c.hindsights) == 1, None => false });
+  -- the captain dies in flight (end age 30.5: half a ship year into a two-year leg)
+  let (dead, _) = drive(newGame(seed, { defaultSetup() | endAge: 30.5 }), ["1c", "y"]);
+  let died = endedAs(dead, "captain_died") && dead.tau == 0.5;
+  -- Earth's clock runs out in flight (three Earth years into a four-year leg)
+  let (late, _) = drive(newGame(seed, { defaultSetup() | earthClockYears: 3.0 }), ["1s", "y"]);
+  let clock = endedAs(late, "earth_clock") && near(late.t, 3.0, 1.0e-9);
+  atOnce && roundTrip && died && clock
+}
+
+test "endingsReachable: a scripted run reaches each ending (at Sol, the captain's death, Earth's clock)" { checkEndingsReachable(7) }
+
+-- ------------------------------------------------------------------ L0c: replayIdentical (AC2)
+
+pure func twoLegIntents() -> [string] = ["1s", "y", "2", "1p", "y", "1", "hs", "y"]
+
+pure func withNotes(ks: [string]) -> [Input] =
+  map(\k. if k == "y" then noted(k, "committing; how old is that light?") else input(k), ks)
+
+pure func checkReplayIdentical(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let (live, keys) = driveSettled(s0, twoLegIntents());
+  let plain = replay(seed, defaultSetup(), map(input, keys));
+  let notedRun = replay(seed, defaultSetup(), withNotes(keys));
+  let again = replay(seed, defaultSetup(), map(input, keys));
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", inputs: withNotes(keys) };
+  let fromFile = match decodeRun(encodeRun(run)) {
+    Ok(r2) => length(r2.inputs) == length(keys) && encodeRun(r2) == encodeRun(run)
+      && (match replayRun(r2) { Ok(rp) => replayDigest(rp) == replayDigest(plain), Err(_) => false }),
+    Err(_) => false
+  };
+  let d = replayDigest(plain);
+  length(plain.refusals) == 0 && d == replayDigest(notedRun) && d == replayDigest(again) && fromFile
+    && show(plain.state) == show(live) && length(plain.state.legs) >= 2
+}
+
+test "replayIdentical: a two-leg run replays byte for byte from seed and inputs, and notes change nothing" { checkReplayIdentical(7) }
+
+-- ------------------------------------------------------------------ entries for make
+
+pure func line(name: string, ok: bool) -> string = "${name} ${if ok then "ok" else "BAD"}"
+
+pure func verdict(rs: [(string, bool)], good: string, bad: string) -> string =
+  join("\n", map(\r. match r { (n, ok) => line(n, ok) }, rs) ++ [if all(\r. match r { (_, ok) => ok }, rs) then good else bad])
+
+export pure func loopVm(_u: int) -> string {
+  let s7 = newGame(7, defaultSetup());
+  verdict([
+    ("costsBound", checkCostsBound(s7)),
+    ("skipStops", checkSkipStops(7)),
+    ("commitFinal", checkCommitFinal(7)),
+    ("refusedUnchanged", checkRefusedUnchanged(s7)),
+    ("viewHasNoTruth", checkViewHasNoTruth(7)),
+    ("candidatesMatchFinder", checkCandidatesMatchFinder(7) && checkCandidatesMatchFinder(11) && checkCandidatesMatchFinder(42)),
+    ("hindsightFrozenAtCommit", checkHindsightFrozen(7) && checkHindsightFrozen(11)),
+    ("surveyCostsShipTime", checkSurveyCostsShipTime(7)),
+    ("secondLegFromArrival", checkSecondLeg(7)),
+    ("endingsReachable", checkEndingsReachable(7))
+  ], "loop-ok", "loop-BAD")
+}
+
+export pure func replayVm(_u: int) -> string =
+  verdict([("replayIdentical", checkReplayIdentical(7) && checkReplayIdentical(11))], "replay-ok", "replay-BAD")
+
+-- A readable trace of one scripted run (not a gate): the events of a two-leg voyage.
+export pure func traceRun(seed: int) -> string {
+  let (s, keys) = driveSettled(newGame(seed, defaultSetup()), twoLegIntents());
+  let r = replay(seed, defaultSetup(), map(input, keys));
+  join("\n", ["keys: ${join(" ", keys)}"] ++ map(\e. "${show(e.shipYears)} | ${show(e.earthYears)} | ${e.kind} | ${e.title} | ${e.text}", r.events))
+}
+
+-- The View JSON after a round trip and the captain's choice to end at Sol (not a gate).
+export pure func endedView(seed: int) -> string {
+  let (home, _) = driveSettled(newGame(seed, defaultSetup()), ["1s", "y", "1", "hs", "y", "e"]);
+  encodeView(observe(home))
+}

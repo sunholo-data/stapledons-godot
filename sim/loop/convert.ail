@@ -1,0 +1,28 @@
+module stapledons/sim/loop/convert
+
+-- R3-LOOP-LAB: copies of sim records into the contract's primitive View records
+-- (sim/loop/types.ail). Copies only: every number is the sim field itself (D-21).
+-- Imports no truth: beliefs, predictions and offers are what the ship holds.
+
+import stapledons/sim/loop/types (BeliefView, OfferView)
+import stapledons/sim/finder (Prediction, ExactLaw, NoPrediction, NoReason, BadLightAge, BadTravelTime, Refused, Offer)
+import pkg/sunholo/worlds/propagate (Belief)
+import std/option (Option, Some, None)
+
+export pure func beliefView(b: Belief) -> BeliefView =
+  { p: [b.sterile, b.microbial, b.complex, b.preTech, b.technological, b.remnant, b.transcended, b.ecocide] }
+
+export pure func offerView(o: Offer) -> OfferView =
+  { mass: o.mass, water: o.water, power: o.power, heat: o.heat, garden: o.garden, fabrication: o.fabrication, compute: o.compute, signal: o.signal, mind: o.mind }
+
+export pure func predictionLaw(p: Prediction) -> string =
+  match p { ExactLaw(_) => "exact", NoPrediction(_) => "none" }
+
+export pure func noReasonName(r: NoReason) -> string =
+  match r { BadLightAge => "bad_light_age", BadTravelTime => "bad_travel_time", Refused(_) => "refused" }
+
+export pure func predictionReason(p: Prediction) -> string =
+  match p { ExactLaw(_) => "", NoPrediction(r) => noReasonName(r) }
+
+export pure func predictionBelief(p: Prediction) -> Option[BeliefView] =
+  match p { ExactLaw(b) => Some(beliefView(b)), NoPrediction(_) => None }

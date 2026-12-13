@@ -1,0 +1,206 @@
+module stapledons/sim/loop/actions
+
+-- R3-LOOP-LAB L0b/L1a (design loop-lab.md §1, §3): the chart and the legal actions.
+-- refreshOptions turns what the ship has seen into destinations, each with the three burn
+-- profiles of strategy_decisions.burnProfilesForTarget (which prices them through core.planView
+-- and finder.candidate). legal(s) lists the actions legal now; every cost is copied from those
+-- profiles or from the decision's own effect record (D-21). No formula here.
+
+import stapledons/sim/loop/types (Action, Cost, noCost)
+import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Over, loopParams, origin)
+import stapledons/sim/loop/truth (WorldPos, presetOfTruth, priorBeliefOf)
+import stapledons/sim/evidence (WorldBelief, detections, quantityName, toWorldsBelief)
+import stapledons/sim/finder (staleYearsAtArrival)
+import stapledons/sim/strategy_decisions (BurnProfile, BurnProfileKind, ConserveMass, StandardCruise, RelativisticPush, burnProfilesForTarget, burnProfileKindId, Dilemma, DilemmaOption)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import std/list (map, filter, flatMap, foldl, any, take, sortBy, length, enumerate)
+import std/option (Option, Some, None)
+import std/string (compare, join, split)
+
+-- ------------------------------------------------------------------ the chart
+
+pure func kindRank(k: string) -> int = if k == "techno" then 0 else if k == "bio" then 1 else 2
+
+pure func findPos(world: string, ps: [WorldPos]) -> Option[WorldPos] =
+  match ps { [] => None, p :: rest => if p.world == world then Some(p) else findPos(world, rest) }
+
+pure func uniqueStrings(xs: [string]) -> [string] =
+  foldl(\acc x. if any(\y. y == x, acc) then acc else acc ++ [x], [], xs)
+
+export pure func signalsOf(wb: WorldBelief) -> [string] =
+  uniqueStrings(map(\o. quantityName(o.quantity), detections(wb.records)))
+
+pure func maxf(a: float, b: float) -> float = if a > b then a else b
+
+-- A readable name from a world id ("synth:AlphaCenA:sag13-1" -> "AlphaCenA sag13-1").
+export pure func worldName(world: string) -> string {
+  let parts = split(world, ":");
+  match parts {
+    first :: rest => if first == "synth" then join(" ", rest) else join(" ", parts),
+    [] => world
+  }
+}
+
+-- A world at the ship's own star (closer than half a light-year) or already visited is not
+-- offered as a destination.
+pure func eligible(s: GameState, wb: WorldBelief, wp: WorldPos) -> bool =
+  norm(sub(wp.pos, s.pos)) >= 0.5 && not any(\v. v == wb.world, s.visited)
+
+type Seen = { wb: WorldBelief, wp: WorldPos, dist: float }
+
+pure func seenBefore(a: Seen, b: Seen) -> int {
+  let ka = kindRank(a.wb.kind);
+  let kb = kindRank(b.wb.kind);
+  if ka != kb then ka - kb
+  else if a.dist < b.dist then 0 - 1
+  else if a.dist > b.dist then 1
+  else compare(a.wb.world, b.wb.world)
+}
+
+pure func optionOf(s: GameState, i: int, x: Seen) -> DestOption {
+  let lightAge = maxf(0.0, s.t - x.wb.lastLightYear);
+  let profiles = burnProfilesForTarget(loopParams(), s.pos, x.wb.world, x.wp.pos, toWorldsBelief(x.wb.p), lightAge, presetOfTruth(s.truth), s.ledger.freeMassKg);
+  {
+    index: i,
+    world: x.wb.world,
+    host: x.wb.host,
+    name: worldName(x.wb.world),
+    pos: x.wp.pos,
+    isHome: false,
+    belief: Some(x.wb),
+    kind: x.wb.kind,
+    sure: x.wb.sure,
+    snr: x.wb.snr,
+    signals: signalsOf(x.wb),
+    distanceLy: x.dist,
+    lightAgeYears: lightAge,
+    profiles: profiles
+  }
+}
+
+-- The leg home: Sol has no belief to carry (the prior stands in, as the strategy runner does),
+-- and the light age passed is the distance.
+pure func homeOf(s: GameState) -> Option[DestOption] =
+  if s.at == "Sol" || norm(s.pos) < 0.01 then None
+  else {
+    let d = norm(s.pos);
+    Some({
+      index: 0,
+      world: "Sol",
+      host: "Sol",
+      name: "Sol",
+      pos: origin(),
+      isHome: true,
+      belief: None,
+      kind: "home",
+      sure: "strong",
+      snr: 0.0,
+      signals: [],
+      distanceLy: d,
+      lightAgeYears: d,
+      profiles: burnProfilesForTarget(loopParams(), s.pos, "Sol", origin(), priorBeliefOf(s.truth), d, presetOfTruth(s.truth), s.ledger.freeMassKg)
+    })
+  }
+
+export pure func refreshOptions(s: GameState) -> GameState {
+  let seen = flatMap(\wb. match findPos(wb.world, s.positions) {
+    Some(wp) => if eligible(s, wb, wp) then [{ wb: wb, wp: wp, dist: norm(sub(wp.pos, s.pos)) }] else [],
+    None => []
+  }, s.beliefs);
+  let chosen = take(s.setup.maxCandidates, sortBy(seenBefore, seen));
+  let opts = map(\ix. match ix { (i, x) => optionOf(s, i + 1, x) }, enumerate(chosen));
+  { s | options: opts, home: homeOf(s) }
+}
+
+-- ------------------------------------------------------------------ actions
+
+export pure func profileLetter(i: int) -> string = if i == 0 then "c" else if i == 1 then "s" else "p"
+
+export pure func optionKeyBase(o: DestOption) -> string = if o.isHome then "h" else show(o.index)
+
+export pure func planKey(o: DestOption, i: int) -> string = "${optionKeyBase(o)}${profileLetter(i)}"
+
+-- The plan's costs, copied from the profile; the light age on arrival is finder's.
+export pure func profileCost(o: DestOption, bp: BurnProfile) -> Cost = {
+  shipYears: bp.cost.shipYears,
+  earthYears: bp.cost.earthYears,
+  massKg: bp.cost.massKg,
+  lightAgeOnArrivalYears: if o.isHome then None else staleYearsAtArrival(o.lightAgeYears, bp.cost.earthYears)
+}
+
+pure func planReasons(o: DestOption, bp: BurnProfile) -> [string] =
+  (if o.isHome then ["home to Sol"] else ["seen: ${o.kind}", "sure: ${o.sure}"] ++ (if length(o.signals) > 0 then ["signals: ${join(", ", o.signals)}"] else []))
+  ++ [if bp.affordable then "affordable" else "unaffordable"]
+
+export pure func planAction(o: DestOption, i: int, bp: BurnProfile) -> Action = {
+  key: planKey(o, i),
+  kind: "plan",
+  label: "${bp.label} to ${o.name}",
+  target: o.world,
+  choice: burnProfileKindId(bp.kind),
+  cost: profileCost(o, bp),
+  reasons: planReasons(o, bp)
+}
+
+-- Every plan action, affordable or not (legal() keeps the affordable ones; the refusal of an
+-- unaffordable key quotes its mass).
+export pure func allPlanActions(s: GameState) -> [(Action, bool)] {
+  let dests = s.options ++ (match s.home { Some(h) => [h], None => [] });
+  flatMap(\o. map(\ib. match ib { (i, bp) => (planAction(o, i, bp), bp.affordable) }, enumerate(o.profiles)), dests)
+}
+
+pure func planActions(s: GameState) -> [Action] =
+  flatMap(\ab. match ab { (a, ok) => if ok then [a] else [] }, allPlanActions(s))
+
+-- A decision option's cost, from its effect: the hold on the clocks (strategy_decisions counts
+-- shipYearsDelta on both the ship and Earth clocks) and the mass (negative: mass gained).
+pure func optionCost(o: DilemmaOption) -> Cost =
+  { shipYears: o.effect.shipYearsDelta, earthYears: o.effect.shipYearsDelta, massKg: 0.0 - o.effect.massKgDelta, lightAgeOnArrivalYears: None }
+
+pure func decisionActions(kind: string, d: Dilemma) -> [Action] =
+  map(\io. match io { (i, o) => {
+    key: show(i + 1),
+    kind: kind,
+    label: o.label,
+    target: d.id,
+    choice: o.id,
+    cost: optionCost(o),
+    reasons: o.badges
+  } }, enumerate(d.options))
+
+export pure func waitYears() -> float = 1.0
+
+pure func waitAction() -> Action =
+  { key: "w", kind: "wait", label: "Wait here a year", target: "", choice: "", cost: { shipYears: waitYears(), earthYears: waitYears(), massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: ["new light arrives", "the chart is redrawn"] }
+
+pure func endAction() -> Action =
+  { key: "e", kind: "end", label: "End the voyage at Sol", target: "Sol", choice: "", cost: noCost(), reasons: ["final"] }
+
+pure func commitAction(sel: PlanSel) -> Action =
+  { key: "y", kind: "commit", label: "Commit: ${sel.profile.label} to ${sel.option.name}", target: sel.option.world, choice: burnProfileKindId(sel.profile.kind), cost: profileCost(sel.option, sel.profile), reasons: ["final: nothing undoes a commit"] }
+
+pure func cancelAction() -> Action =
+  { key: "x", kind: "cancel", label: "Cancel the plan", target: "", choice: "", cost: noCost(), reasons: [] }
+
+pure func atSol(s: GameState) -> bool = s.at == "Sol"
+
+export pure func legal(s: GameState) -> [Action] =
+  match s.phase {
+    Docked => planActions(s) ++ [waitAction()] ++ (if atSol(s) then [endAction()] else []),
+    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ [waitAction()],
+    InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d), None => [] },
+    Survey(d) => decisionActions("survey", d),
+    Over(_) => []
+  }
+
+-- The option and profile index a plan key names.
+export pure func findPlan(s: GameState, key: string) -> Option[PlanSel] {
+  let dests = s.options ++ (match s.home { Some(h) => [h], None => [] });
+  foldl(\acc o. match acc {
+    Some(x) => Some(x),
+    None => foldl(\a2 ib. match a2 {
+      Some(y) => Some(y),
+      None => match ib { (i, bp) => if planKey(o, i) == key then Some({ option: o, profileIdx: i, profile: bp }) else None }
+    }, None, enumerate(o.profiles))
+  }, None, dests)
+}

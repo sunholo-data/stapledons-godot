@@ -1635,3 +1635,4 @@ include mk/contact-network.mk
 include mk/spire-prologue.mk
 include mk/endgame-generations.mk
 include mk/loop-tui.mk
+include mk/loop.mk
