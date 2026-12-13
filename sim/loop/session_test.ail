@@ -1,0 +1,41 @@
+module stapledons/sim/loop/session_test
+
+-- R3-LOOP-LAB L0e/L1c: the pure session (sim/loop/session.ail) over the real kernel, with no
+-- terminal. The script is tests/fixtures/loop/tui_script.txt, line for line, so sessionVm prints
+-- the transcript make loop-tui-test gets from the shell in plain mode: loop-tui-parity runs it on
+-- the strict VM and the interpreter, and checks it against tests/fixtures/loop/tui_golden.md.
+
+import std/list (foldl, length, filter)
+import std/string (join, startsWith, lines)
+import std/option (Option, Some, None)
+import stapledons/sim/loop/types (defaultSetup)
+import stapledons/sim/loop/tui (lineEvents)
+import stapledons/sim/loop/session (Session, start, feedAll, transcript, runText, ended)
+
+-- tests/fixtures/loop/tui_script.txt
+export pure func script() -> [string] =
+  ["b", "m", "1", "c", "p", "s", "nshort hop, the light is fresh", "y", "i", "2", "m", "h", "s", "r", "l", "j", "?", "y", "1", "e", "b", "l", "q"]
+
+pure func feedLine(s: Session, line: string) -> Session = {
+  let writing = match s.ui.field { Some(_) => true, None => false }
+  if s.ui.quit then s else feedAll(s, lineEvents(line, writing))
+}
+
+export pure func played() -> Session = foldl(feedLine, start(7, defaultSetup(), "default"), script())
+
+pure func checkEnds() -> bool = ended(played())
+test "the two-leg script reaches an ending" { checkEnds() }
+
+pure func checkInputs() -> bool = length(played().inputs) == 8
+test "eight inputs reach the kernel; the note rides on one of them and is not an input" { checkInputs() }
+
+pure func checkNoteInRun() -> bool =
+  length(filter(\l. startsWith(l, "{\"kind\":\"input\",\"key\":\"y\",\"note\":"), lines(runText(played())))) == 1
+test "the note is in the run file, on the commit it was written before" { checkNoteInRun() }
+
+
+-- The plain-mode transcript, the same bytes as tests/fixtures/loop/tui_golden.md.
+export pure func sessionDemo(n: int) -> string = transcript(played())
+
+export pure func sessionVm(n: int) -> string =
+  if checkEnds() && checkInputs() && checkNoteInRun() then "session-ok" else "session-FAIL"

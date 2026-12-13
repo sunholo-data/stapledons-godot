@@ -43,7 +43,7 @@ play-replay: ## R3-LOOP-LAB: re-feed RUN=<run>.ndjson's keys through the same se
 
 # The pure TUI modules on the strict VM and on the interpreter, byte for byte; each named-check
 # entry must print its ok word. In make strict and make parity (so ci-fast).
-LOOP_TUI_PARITY := loop/draw_test:drawVm:draw-ok loop/screens_test:screensVm:screens-ok loop/draw_test:drawDemo: loop/screens_test:screensDemo:
+LOOP_TUI_PARITY := loop/draw_test:drawVm:draw-ok loop/screens_test:screensVm:screens-ok loop/session_test:sessionVm:session-ok loop/draw_test:drawDemo: loop/screens_test:screensDemo: loop/session_test:sessionDemo:
 loop-tui-parity: ## R3-LOOP-LAB: the TUI's pure modules (draw, screens, tui) run wholly on the strict VM and agree with the interpreter
 	@mkdir -p $(SCRATCH)
 	@for spec in $(LOOP_TUI_PARITY); do \
@@ -73,14 +73,15 @@ loop-tui-firewall: ## R3-LOOP-LAB AC3: no TUI module imports truth, stateAt or w
 loop-tui-golden: loop-tui-parity ## R3-LOOP-LAB: drawDemo and screensDemo equal their committed goldens (tests/fixtures/loop/*_golden.txt)
 	@cmp $(SCRATCH)/loop-tui-drawDemo-vm.txt $(LOOP_TUI_FIX)/draw_golden.txt || { echo "loop-tui-golden: drawDemo differs from $(LOOP_TUI_FIX)/draw_golden.txt"; exit 1; }
 	@cmp $(SCRATCH)/loop-tui-screensDemo-vm.txt $(LOOP_TUI_FIX)/screens_golden.txt || { echo "loop-tui-golden: screensDemo differs from $(LOOP_TUI_FIX)/screens_golden.txt"; exit 1; }
-	@echo "loop-tui-golden: draw and screens goldens identical"
+	@{ cat $(LOOP_TUI_FIX)/tui_golden.md; echo; } | cmp - $(SCRATCH)/loop-tui-sessionDemo-vm.txt || { echo "loop-tui-golden: the pure session on the strict VM differs from the shell's transcript $(LOOP_TUI_FIX)/tui_golden.md"; exit 1; }
+	@echo "loop-tui-golden: draw and screens goldens identical; the pure session (strict VM) plays the key script to the shell's golden transcript"
 
 # AC6: a whole game from a key script through the real shell in plain mode (no TTY), with a
 # note, against the golden transcript and run file; then the run replays to the same screens;
 # the note is in the run file and the transcript but not among the inputs given to step.
 loop-tui-test: loop-tui-firewall loop-tui-golden ## R3-LOOP-LAB AC6: named checks, goldens, a scripted game in line mode against its golden transcript (with a note), and its replay
 	@mkdir -p $(SCRATCH)
-	@cd sim && $(AILANG) test loop/draw_test.ail loop/screens_test.ail > ../$(SCRATCH)/loop-tui-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:' $(SCRATCH)/loop-tui-test.log; test $$rc = 0 || { grep -B1 -A3 'expected\|✗' $(SCRATCH)/loop-tui-test.log | head -40; exit 1; }
+	@cd sim && $(AILANG) test loop/draw_test.ail loop/screens_test.ail loop/session_test.ail > ../$(SCRATCH)/loop-tui-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:' $(SCRATCH)/loop-tui-test.log; test $$rc = 0 || { grep -B1 -A3 'expected\|✗' $(SCRATCH)/loop-tui-test.log | head -40; exit 1; }
 	@out=$(SCRATCH)/loop-tui-runs; mkdir -p $$out; \
 	$(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":7,\"mode\":\"plain\",\"date\":\"golden\",\"pace\":0,\"cols\":100,\"rows\":30,\"out\":\"$$out\",\"profile\":\"default\",\"setup\":\"standard\"}" sim/tools/loop_play.ail < $(LOOP_TUI_FIX)/tui_script.txt > $$out/stdout.txt 2> $$out/stderr.txt || { tail -5 $$out/stderr.txt; echo "loop-tui-test: the scripted game failed"; exit 1; }; \
 	cmp $$out/golden-7.md $(LOOP_TUI_FIX)/tui_golden.md || { diff $$out/golden-7.md $(LOOP_TUI_FIX)/tui_golden.md | head -20; echo "loop-tui-test: transcript differs from $(LOOP_TUI_FIX)/tui_golden.md"; exit 1; }; \
