@@ -175,7 +175,7 @@ decision Tau Ceti e: how long to stay
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
-  1 Tau Ceti e        cruise      5.95 ship y    14.3 Earth y  7,770 kg  arrived                    
+  1 Tau Ceti e                  cruise      5.95 ship y    14.3 Earth y  7,770 kg  arrived          
                                                                                                     
 recent   ship y │ Earth y │ what                                                                    
    0.00 │    0.00 │ ▶ committed to Tau Ceti by cruise                                               
@@ -215,6 +215,7 @@ keys
 colours                                                                                             
    █ ship time: the crew's years   █ Earth time: home's years   █ light: how old what you see is    
    █ mass: the drive spends it   ┃ need met   ┃ need unmet   ◆ technosignature  ● biosignature      
+   ○ HZ world: a world in its star's habitable zone, nothing seen yet   world 2: the star's second …
                                                                                                     
    Every number is the simulation's (D-21); you see only what the ship can know (D-68).             
 ▣ picture: the ship's manual                                                                        
@@ -232,12 +233,12 @@ EARTH  █▊░░░░░░░░░░░░░░░░░░░░░░�
 MASS   ██████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 3,000 kg left                                       
                                                                                                     
 legs                                                                                                
-  1 Tau Ceti e        cruise      5.95 ship y    14.3 Earth y  7,770 kg  arrived                    
+  1 Tau Ceti e                  cruise      5.95 ship y    14.3 Earth y  7,770 kg  arrived          
                                                                                                     
 stars visited Tau Ceti e                                                                            
                                                                                                     
 what the light said, and what was there                                                             
-   Tau Ceti e        light 26.2 y stale    the light was right                                      
+   Tau Ceti e                  light 26.2 y stale    the light was right                            
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now                                                                                                

@@ -59,18 +59,18 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%        
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                      destinations                           ly  light  life minds
-  100%┤      1 2 3  4 5                  [1]  ● AlphaCenA sag13-1            4.3   4.32   96%    0% 
-      ┤                                  [2]  ● Lalande21185 hz              8.3   8.30   99%    0% 
-      ┤                                  [3]  ● 61Cygni hz                  11.4   11.4   99%    0% 
-      ┤                                  [4]  ● DeltaPav hz                 19.9   19.9   99%    0% 
-      ┤                      6           [5]  ● ZetaTuc hz                  28.0   28.0  100%    0% 
-   50%┤                                  [6]  ● Gl581_Outer hz              55.8   55.8   60%    0% 
-      ┤                                  [7]  ○ Proxima sag13-2              4.2   4.25   14%    0% 
-      ┤                                  [8]  ○ AlphaCenA sag13-0            4.3   4.32    7%    0% 
-      ┤                                  [9]  ○ Barnards sag13-0             6.0   5.96   14%    0% 
-      ┤      7 9 10                      [10] ○ Barnards sag13-1             6.0   5.96   14%    0% 
-    0%┤      8  11 12                    [11] ○ EpsEri hz                   10.5   10.5    7%    0% 
-      └──────────────────────────────    [12] ○ EpsEri sag13-0              10.5   10.5    7%    0% 
+  100%┤      1 2 3  4 5                  [1]  ● Alpha Centauri A · world 2   4.3   4.32   96%    0% 
+      ┤                                  [2]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [3]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤                                  [8]  ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+      ┤                                  [9]  ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      ┤      7 9 10                      [10] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+    0%┤      8  11 12                    [11] ○ Epsilon Eridani · HZ world  10.5   10.5    7%    0% 
+      └──────────────────────────────    [12] ○ Epsilon Eridani · world 1   10.5   10.5    7%    0% 
        0             25           100                                                               
                distance (ly, √ scale)                                                               
   ◆ minds  ● life  ○ HZ only                                                                        
@@ -88,23 +88,23 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                      destinations                           ly  light  life minds
-  100%┤      1 2 3  4 5                 ▶[1]  ● AlphaCenA sag13-1            4.3   4.32   96%    0% 
-      ┤                                  [2]  ● Lalande21185 hz              8.3   8.30   99%    0% 
-      ┤                                  [3]  ● 61Cygni hz                  11.4   11.4   99%    0% 
-      ┤                                  [4]  ● DeltaPav hz                 19.9   19.9   99%    0% 
-      ┤                      6           [5]  ● ZetaTuc hz                  28.0   28.0  100%    0% 
-   50%┤                                  [6]  ● Gl581_Outer hz              55.8   55.8   60%    0% 
-      ┤                                  [7]  ○ Proxima sag13-2              4.2   4.25   14%    0% 
-      ┤                                  [8]  ○ AlphaCenA sag13-0            4.3   4.32    7%    0% 
-      ┤                                  [9]  ○ Barnards sag13-0             6.0   5.96   14%    0% 
-      ┤      7 9 10                      [10] ○ Barnards sag13-1             6.0   5.96   14%    0% 
-    0%┤      8  11 12                    [11] ○ EpsEri hz                   10.5   10.5    7%    0% 
-      └──────────────────────────────    [12] ○ EpsEri sag13-0              10.5   10.5    7%    0% 
+  100%┤      1 2 3  4 5                 ▶[1]  ● Alpha Centauri A · world 2   4.3   4.32   96%    0% 
+      ┤                                  [2]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [3]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤                                  [8]  ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+      ┤                                  [9]  ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      ┤      7 9 10                      [10] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+    0%┤      8  11 12                    [11] ○ Epsilon Eridani · HZ world  10.5   10.5    7%    0% 
+      └──────────────────────────────    [12] ○ Epsilon Eridani · world 1   10.5   10.5    7%    0% 
        0             25           100                                                               
                distance (ly, √ scale)                                                               
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · light 4.32 y old             
+reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
    [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
@@ -123,9 +123,9 @@ reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · lig
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen AlphaCenA sag13-1 by conserve  2.07 ship y  4.79 Earth y  3 kg                               
+chosen Alpha Centauri A · world 2 by conserve  2.07 ship y  4.79 Earth y  3 kg                      
                                                                                                     
-reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · light 4.32 y old             
+reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
    [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
@@ -136,17 +136,17 @@ reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · lig
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                ship years    Earth years    mass spent      light on arrival           
- [2]  ● Lalande21185 hz     ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
- [3]  ● 61Cygni hz          ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
- [4]  ● DeltaPav hz         ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
- [5]  ● ZetaTuc hz          ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
- [6]  ● Gl581_Outer hz      ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
- [7]  ○ Proxima sag13-2     ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
- [8]  ○ AlphaCenA sag13-0   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
- [9]  ○ Barnards sag13-0    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [10] ○ Barnards sag13-1    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [11] ○ EpsEri hz           ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
- [12] ○ EpsEri sag13-0      ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+ [2]  ● Lalande 21185 · HZ  ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
+ [3]  ● 61 Cygni A · HZ wor ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
+ [4]  ● Delta Pavonis · HZ  ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
+ [5]  ● Zeta Tucanae · HZ w ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
+ [6]  ● Gl581 Outer · HZ wo ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
+ [7]  ○ Proxima Centauri ·  ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
+ [8]  ○ Alpha Centauri A ·  ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
+ [9]  ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
+ [10] ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
+ [11] ○ Epsilon Eridani · H ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+ [12] ○ Epsilon Eridani · w ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
                                                                                                     
    [y] Commit: Conserve Mass to 2.07 ship y  4.79 Earth y  3 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -154,7 +154,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [y] Commit: Conserve Mass to AlphaCenA sag13-1  [x] Cancel the plan  […
+ now  1-12 star · then c s p [y] Commit: Conserve Mass to Alpha Centauri A · world 2  [x] Cancel th…
 ```
 
 ## 5 · key `p` · step `1p`
@@ -163,9 +163,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen AlphaCenA sag13-1 by push  0.03 ship y  4.32 Earth y  43 kg                                  
+chosen Alpha Centauri A · world 2 by push  0.03 ship y  4.32 Earth y  43 kg                         
                                                                                                     
-reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · light 4.32 y old             
+reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
    [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
@@ -176,17 +176,17 @@ reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · lig
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                ship years    Earth years    mass spent      light on arrival           
- [2]  ● Lalande21185 hz     ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
- [3]  ● 61Cygni hz          ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
- [4]  ● DeltaPav hz         ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
- [5]  ● ZetaTuc hz          ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
- [6]  ● Gl581_Outer hz      ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
- [7]  ○ Proxima sag13-2     ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
- [8]  ○ AlphaCenA sag13-0   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
- [9]  ○ Barnards sag13-0    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [10] ○ Barnards sag13-1    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [11] ○ EpsEri hz           ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
- [12] ○ EpsEri sag13-0      ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+ [2]  ● Lalande 21185 · HZ  ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
+ [3]  ● 61 Cygni A · HZ wor ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
+ [4]  ● Delta Pavonis · HZ  ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
+ [5]  ● Zeta Tucanae · HZ w ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
+ [6]  ● Gl581 Outer · HZ wo ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
+ [7]  ○ Proxima Centauri ·  ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
+ [8]  ○ Alpha Centauri A ·  ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
+ [9]  ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
+ [10] ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
+ [11] ○ Epsilon Eridani · H ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+ [12] ○ Epsilon Eridani · w ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
                                                                                                     
    [y] Commit: Relativistic Pus 0.03 ship y  4.32 Earth y  43 kg  final: nothing undoes a commit    
    [x] Cancel the plan                                                                              
@@ -194,7 +194,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [y] Commit: Relativistic Push to AlphaCenA sag13-1  [x] Cancel the pla…
+ now  1-12 star · then c s p [y] Commit: Relativistic Push to Alpha Centauri A · world 2  [x] Cance…
 ```
 
 ## 6 · key `s` · step `1s`
@@ -203,9 +203,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen AlphaCenA sag13-1 by cruise  0.62 ship y  4.36 Earth y  7 kg                                 
+chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
                                                                                                     
-reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · light 4.32 y old             
+reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
    [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
@@ -216,17 +216,17 @@ reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · lig
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                ship years    Earth years    mass spent      light on arrival           
- [2]  ● Lalande21185 hz     ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
- [3]  ● 61Cygni hz          ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
- [4]  ● DeltaPav hz         ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
- [5]  ● ZetaTuc hz          ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
- [6]  ● Gl581_Outer hz      ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
- [7]  ○ Proxima sag13-2     ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
- [8]  ○ AlphaCenA sag13-0   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
- [9]  ○ Barnards sag13-0    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [10] ○ Barnards sag13-1    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [11] ○ EpsEri hz           ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
- [12] ○ EpsEri sag13-0      ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+ [2]  ● Lalande 21185 · HZ  ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
+ [3]  ● 61 Cygni A · HZ wor ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
+ [4]  ● Delta Pavonis · HZ  ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
+ [5]  ● Zeta Tucanae · HZ w ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
+ [6]  ● Gl581 Outer · HZ wo ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
+ [7]  ○ Proxima Centauri ·  ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
+ [8]  ○ Alpha Centauri A ·  ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
+ [9]  ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
+ [10] ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
+ [11] ○ Epsilon Eridani · H ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+ [12] ○ Epsilon Eridani · w ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -234,7 +234,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [y] Commit: Standard Cruise to AlphaCenA sag13-1  [x] Cancel the plan …
+ now  1-12 star · then c s p [y] Commit: Standard Cruise to Alpha Centauri A · world 2  [x] Cancel …
 ```
 
 ## 9 · note: short hop, the light is fresh
@@ -243,9 +243,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chosen AlphaCenA sag13-1 by cruise  0.62 ship y  4.36 Earth y  7 kg                                 
+chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
                                                                                                     
-reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · light 4.32 y old             
+reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
                    ship years    Earth years    mass spent      light age at arrival                
    [1c]  conserve ▱▱▱▱▱   2.07  ▱▱▱▱▱   4.79  ▱▱▱▱▱      3 kg    9.11 y                             
@@ -256,17 +256,17 @@ reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · lig
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                ship years    Earth years    mass spent      light on arrival           
- [2]  ● Lalande21185 hz     ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
- [3]  ● 61Cygni hz          ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
- [4]  ● DeltaPav hz         ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
- [5]  ● ZetaTuc hz          ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
- [6]  ● Gl581_Outer hz      ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
- [7]  ○ Proxima sag13-2     ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
- [8]  ○ AlphaCenA sag13-0   ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
- [9]  ○ Barnards sag13-0    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [10] ○ Barnards sag13-1    ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
- [11] ○ EpsEri hz           ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
- [12] ○ EpsEri sag13-0      ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+ [2]  ● Lalande 21185 · HZ  ▱▱▱▱▱   1.18  ▰▱▱▱▱   8.39  ▱▱▱▱▱      8 kg    16.7 y                   
+ [3]  ● 61 Cygni A · HZ wor ▱▱▱▱▱   1.62  ▰▱▱▱▱   11.5  ▱▱▱▱▱      9 kg    22.9 y                   
+ [4]  ● Delta Pavonis · HZ  ▰▱▱▱▱   2.83  ▰▰▱▱▱   20.1  ▱▱▱▱▱     12 kg    40.0 y                   
+ [5]  ● Zeta Tucanae · HZ w ▰▱▱▱▱   3.99  ▰▰▱▱▱   28.3  ▱▱▱▱▱     15 kg    56.3 y                   
+ [6]  ● Gl581 Outer · HZ wo ▰▱▱▱▱   7.95  ▰▰▰▰▰   56.3  ▱▱▱▱▱     25 kg   112.1 y                   
+ [7]  ○ Proxima Centauri ·  ▱▱▱▱▱   0.61  ▱▱▱▱▱   4.29  ▱▱▱▱▱      7 kg    8.54 y                   
+ [8]  ○ Alpha Centauri A ·  ▱▱▱▱▱   0.62  ▱▱▱▱▱   4.36  ▱▱▱▱▱      7 kg    8.69 y                   
+ [9]  ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
+ [10] ○ Barnard's Star · wo ▱▱▱▱▱   0.85  ▱▱▱▱▱   6.02  ▱▱▱▱▱      7 kg    12.0 y                   
+ [11] ○ Epsilon Eridani · H ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
+ [12] ○ Epsilon Eridani · w ▱▱▱▱▱   1.50  ▰▱▱▱▱   10.6  ▱▱▱▱▱      9 kg    21.1 y                   
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -275,7 +275,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  note kept (it goes into the run file, not the game)                                                
- now  1-12 star · then c s p [y] Commit: Standard Cruise to AlphaCenA sag13-1  [x] Cancel the plan …
+ now  1-12 star · then c s p [y] Commit: Standard Cruise to Alpha Centauri A · world 2  [x] Cancel …
 ```
 
 ## 10 · key `y` · step `y` · time passes
@@ -291,7 +291,7 @@ SHIP   █████████▏░░░░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 4.36 · newest news from home sent 0.04             
                                                                                                     
  ship y │  Earth y │  age │ light │ what happened                                                   
-   0.00 │     0.00 │ 30.0 │  0.00 │ ▶ Committed: Standard Cruise to AlphaCenA sag13-1  ·  ✉ Earth…  
+   0.00 │     0.00 │ 30.0 │  0.00 │ ▶ Committed: Standard Cruise to Alpha Centauri A · world 2  ·…  
    0.08 │     0.59 │ 30.1 │  0.01 │ · · · quiet                                                     
    0.17 │     1.18 │ 30.2 │  0.01 │ · · · quiet                                                     
    0.25 │     1.77 │ 30.2 │  0.02 │ · · · quiet                                                     
@@ -299,7 +299,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    0.42 │     2.95 │ 30.4 │  0.03 │ · · · quiet                                                     
    0.50 │     3.54 │ 30.5 │  0.04 │ · · · quiet                                                     
    0.58 │     4.14 │ 30.6 │  0.04 │ ✉ sent 0.04: a total eclipse (launch)                           
-   0.62 │     4.36 │ 30.6 │  0.04 │ ◎ Arrival at AlphaCenA sag13-1  ·  ◐ Sterile world, as the no…  
+   0.62 │     4.36 │ 30.6 │  0.04 │ ◎ Arrival at Alpha Centauri A · world 2  ·  ◐ Sterile world, …  
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now [1] Flyby Scan  [2] Orbital Survey (30d)  [3] Deep Harvest (90d)                               
@@ -311,7 +311,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-hindsight AlphaCenA sag13-1 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth years)     
+hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth y…
 the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2               
    ⚠ abiotic O2: CO2 photolysis                                                                     
                                                                                                     
@@ -329,7 +329,7 @@ Sterile world, as the noise allowed
 A barren world, consistent with the unresolved remote readings. No biological or engineering effici…
                                                                                                     
 decision Stopover Triage                                                                            
-   The drive cools in orbit near AlphaCenA sag13-1. Commit proper time to harvest mass and calibrat…
+   The drive cools in orbit near Alpha Centauri A · world 2. Commit proper time to harvest mass and…
                                                                                                     
    [1] Flyby Scan [+0 d Ship] [+8% Intel] [0 kg Mass]                                               
        Sweep wide-band telemetry on the approach arc and keep the departure window immediate.       
@@ -337,7 +337,7 @@ decision Stopover Triage
        Hold station for thirty ship-days to refine spectrometer baselines and cross-check Archive m…
    [3] Deep Harvest (90d) [+90 d Ship] [+1,200 kg Mass] [+18% Water] [+6% Cohesion]                 
        Spend a quarter ship-year skimming icy bodies for reaction mass, water reserves, and crew sh…
-▣ picture: AlphaCenA sag13-1 at arrival                                                             
+▣ picture: Alpha Centauri A · world 2 at arrival                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now [1] Flyby Scan  [2] Orbital Survey (30d)  [3] Deep Harvest (90d)                               
 ```
@@ -348,7 +348,7 @@ decision Stopover Triage
  STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-hindsight AlphaCenA sag13-1 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth years)     
+hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth y…
 the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2               
    ⚠ abiotic O2: CO2 photolysis                                                                     
                                                                                                     
@@ -366,7 +366,7 @@ Sterile world, as the noise allowed
 A barren world, consistent with the unresolved remote readings. No biological or engineering effici…
                                                                                                     
 decision Stopover Triage                                                                            
-   The drive cools in orbit near AlphaCenA sag13-1. Commit proper time to harvest mass and calibrat…
+   The drive cools in orbit near Alpha Centauri A · world 2. Commit proper time to harvest mass and…
                                                                                                     
    [1] Flyby Scan [+0 d Ship] [+8% Intel] [0 kg Mass]                                               
        Sweep wide-band telemetry on the approach arc and keep the departure window immediate.       
@@ -374,7 +374,7 @@ decision Stopover Triage
        Hold station for thirty ship-days to refine spectrometer baselines and cross-check Archive m…
    [3] Deep Harvest (90d) [+90 d Ship] [+1,200 kg Mass] [+18% Water] [+6% Cohesion]                 
        Spend a quarter ship-year skimming icy bodies for reaction mass, water reserves, and crew sh…
-▣ picture: AlphaCenA sag13-1 at arrival                                                             
+▣ picture: Alpha Centauri A · world 2 at arrival                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now [1] Flyby Scan  [2] Orbital Survey (30d)  [3] Deep Harvest (90d)                               
 ```
@@ -382,7 +382,7 @@ decision Stopover Triage
 ## 12 · key `2` · step `2` · time passes
 
 ```text
- STAPLEDON'S VOYAGE │ docked at AlphaCenA sag13-1 │ seed 7 │ loop-kernel-0.1.0                      
+ STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 0.62 → 0.70 y · Earth 4.36 → 4.45 y · age 30.6 → 30.7                
@@ -402,27 +402,27 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ## 12 · after the crossing
 
 ```text
- STAPLEDON'S VOYAGE │ docked at AlphaCenA sag13-1 │ seed 7 │ loop-kernel-0.1.0                      
+ STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                      destinations                           ly  light  life minds
-  100%┤         1 2 3 4 5               ▶[1]  ● Lalande21185 hz             10.4   10.4   99%    0% 
-      ┤                                  [2]  ● 61Cygni hz                  14.4   14.4   99%    0% 
-      ┤                                  [3]  ● DeltaPav hz                 16.5   16.5   99%    0% 
-      ┤                                  [4]  ● DeltaPav sag13-1            16.5   16.5  100%    0% 
-      ┤         10 11       6            [5]  ● ZetaTuc hz                  26.0   26.0  100%    0% 
-   50%┤                                  [6]  ● Gl581_Outer hz              54.0   54.0   61%    0% 
-      ┤                                  [7]  ○ Barnards sag13-0             6.5   6.46   15%    0% 
-      ┤                                  [8]  ○ Barnards sag13-1             6.5   6.46   14%    0% 
-      ┤                                  [9]  ○ EpsIndi sag13-0              9.7   9.71    7%    0% 
-      ┤       7 8 12                     [10] ○ Ross128 sag13-0             10.3   15.5   61%    0% 
-    0%┤         9                        [11] ○ Ross128 sag13-1             10.3   15.5   61%    0% 
-      └──────────────────────────────    [12] ○ Lacaille9352 sag13-0        10.4   10.4   14%    0% 
+  100%┤         1 2 3 4 5               ▶[1]  ● Lalande 21185 · HZ world    10.4   10.4   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       14.4   14.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    16.5   16.5   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     16.5   16.5  100%    0% 
+      ┤         10 11       6            [5]  ● Zeta Tucanae · HZ world     26.0   26.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      54.0   54.0   61%    0% 
+      ┤                                  [7]  ○ Barnard's Star · world 1     6.5   6.46   15%    0% 
+      ┤                                  [8]  ○ Barnard's Star · world 2     6.5   6.46   14%    0% 
+      ┤                                  [9]  ○ Epsilon Indi · world 1       9.7   9.71    7%    0% 
+      ┤       7 8 12                     [10] ○ Ross 128 · world 1          10.3   15.5   61%    0% 
+    0%┤         9                        [11] ○ Ross 128 · world 2          10.3   15.5   61%    0% 
+      └──────────────────────────────    [12] ○ Lacaille 9352 · world 1     10.4   10.4   14%    0% 
        0             25           100    [h]  ⌂ Sol                          4.3   4.32     —     — 
                distance (ly, √ scale)                                                               
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● Lalande21185 hz · biosignature · strong · 10.4 ly · light 10.4 y old              
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 ly · light 10.4 y old     
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
    [1c]  conserve ▰▱▱▱▱   4.97  ▰▱▱▱▱   11.5  ▱▱▱▱▱      4 kg    21.9 y                             
@@ -438,27 +438,27 @@ reason card [1] ● Lalande21185 hz · biosignature · strong · 10.4 ly · ligh
 ## 13 · key `m`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at AlphaCenA sag13-1 │ seed 7 │ loop-kernel-0.1.0                      
+ STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                      destinations                           ly  light  life minds
-  100%┤         1 2 3 4 5               ▶[1]  ● Lalande21185 hz             10.4   10.4   99%    0% 
-      ┤                                  [2]  ● 61Cygni hz                  14.4   14.4   99%    0% 
-      ┤                                  [3]  ● DeltaPav hz                 16.5   16.5   99%    0% 
-      ┤                                  [4]  ● DeltaPav sag13-1            16.5   16.5  100%    0% 
-      ┤         10 11       6            [5]  ● ZetaTuc hz                  26.0   26.0  100%    0% 
-   50%┤                                  [6]  ● Gl581_Outer hz              54.0   54.0   61%    0% 
-      ┤                                  [7]  ○ Barnards sag13-0             6.5   6.46   15%    0% 
-      ┤                                  [8]  ○ Barnards sag13-1             6.5   6.46   14%    0% 
-      ┤                                  [9]  ○ EpsIndi sag13-0              9.7   9.71    7%    0% 
-      ┤       7 8 12                     [10] ○ Ross128 sag13-0             10.3   15.5   61%    0% 
-    0%┤         9                        [11] ○ Ross128 sag13-1             10.3   15.5   61%    0% 
-      └──────────────────────────────    [12] ○ Lacaille9352 sag13-0        10.4   10.4   14%    0% 
+  100%┤         1 2 3 4 5               ▶[1]  ● Lalande 21185 · HZ world    10.4   10.4   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       14.4   14.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    16.5   16.5   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     16.5   16.5  100%    0% 
+      ┤         10 11       6            [5]  ● Zeta Tucanae · HZ world     26.0   26.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      54.0   54.0   61%    0% 
+      ┤                                  [7]  ○ Barnard's Star · world 1     6.5   6.46   15%    0% 
+      ┤                                  [8]  ○ Barnard's Star · world 2     6.5   6.46   14%    0% 
+      ┤                                  [9]  ○ Epsilon Indi · world 1       9.7   9.71    7%    0% 
+      ┤       7 8 12                     [10] ○ Ross 128 · world 1          10.3   15.5   61%    0% 
+    0%┤         9                        [11] ○ Ross 128 · world 2          10.3   15.5   61%    0% 
+      └──────────────────────────────    [12] ○ Lacaille 9352 · world 1     10.4   10.4   14%    0% 
        0             25           100    [h]  ⌂ Sol                          4.3   4.32     —     — 
                distance (ly, √ scale)                                                               
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● Lalande21185 hz · biosignature · strong · 10.4 ly · light 10.4 y old              
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 ly · light 10.4 y old     
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
    [1c]  conserve ▰▱▱▱▱   4.97  ▰▱▱▱▱   11.5  ▱▱▱▱▱      4 kg    21.9 y                             
@@ -474,22 +474,22 @@ reason card [1] ● Lalande21185 hz · biosignature · strong · 10.4 ly · ligh
 ## 14 · key `h`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at AlphaCenA sag13-1 │ seed 7 │ loop-kernel-0.1.0                      
+ STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                      destinations                           ly  light  life minds
-  100%┤         1 2 3 4 5                [1]  ● Lalande21185 hz             10.4   10.4   99%    0% 
-      ┤                                  [2]  ● 61Cygni hz                  14.4   14.4   99%    0% 
-      ┤                                  [3]  ● DeltaPav hz                 16.5   16.5   99%    0% 
-      ┤                                  [4]  ● DeltaPav sag13-1            16.5   16.5  100%    0% 
-      ┤         10 11       6            [5]  ● ZetaTuc hz                  26.0   26.0  100%    0% 
-   50%┤                                  [6]  ● Gl581_Outer hz              54.0   54.0   61%    0% 
-      ┤                                  [7]  ○ Barnards sag13-0             6.5   6.46   15%    0% 
-      ┤                                  [8]  ○ Barnards sag13-1             6.5   6.46   14%    0% 
-      ┤                                  [9]  ○ EpsIndi sag13-0              9.7   9.71    7%    0% 
-      ┤       7 8 12                     [10] ○ Ross128 sag13-0             10.3   15.5   61%    0% 
-    0%┤         9                        [11] ○ Ross128 sag13-1             10.3   15.5   61%    0% 
-      └──────────────────────────────    [12] ○ Lacaille9352 sag13-0        10.4   10.4   14%    0% 
+  100%┤         1 2 3 4 5                [1]  ● Lalande 21185 · HZ world    10.4   10.4   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       14.4   14.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    16.5   16.5   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     16.5   16.5  100%    0% 
+      ┤         10 11       6            [5]  ● Zeta Tucanae · HZ world     26.0   26.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      54.0   54.0   61%    0% 
+      ┤                                  [7]  ○ Barnard's Star · world 1     6.5   6.46   15%    0% 
+      ┤                                  [8]  ○ Barnard's Star · world 2     6.5   6.46   14%    0% 
+      ┤                                  [9]  ○ Epsilon Indi · world 1       9.7   9.71    7%    0% 
+      ┤       7 8 12                     [10] ○ Ross 128 · world 1          10.3   15.5   61%    0% 
+    0%┤         9                        [11] ○ Ross 128 · world 2          10.3   15.5   61%    0% 
+      └──────────────────────────────    [12] ○ Lacaille 9352 · world 1     10.4   10.4   14%    0% 
        0             25           100   ▶[h]  ⌂ Sol                          4.3   4.32     —     — 
                distance (ly, √ scale)                                                               
   ◆ minds  ● life  ○ HZ only                                                                        
@@ -522,18 +522,18 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                ship years    Earth years    mass spent      light on arrival           
- [1]  ● Lalande21185 hz     ▱▱▱▱▱   1.48  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    20.9 y                   
- [2]  ● 61Cygni hz          ▱▱▱▱▱   2.05  ▰▱▱▱▱   14.5  ▱▱▱▱▱     10 kg    28.9 y                   
- [3]  ● DeltaPav hz         ▱▱▱▱▱   2.35  ▰▱▱▱▱   16.7  ▱▱▱▱▱     11 kg    33.2 y                   
- [4]  ● DeltaPav sag13-1    ▱▱▱▱▱   2.35  ▰▱▱▱▱   16.7  ▱▱▱▱▱     11 kg    33.2 y                   
- [5]  ● ZetaTuc hz          ▰▱▱▱▱   3.70  ▰▰▱▱▱   26.3  ▱▱▱▱▱     14 kg    52.2 y                   
- [6]  ● Gl581_Outer hz      ▰▱▱▱▱   7.70  ▰▰▰▰▰   54.6  ▱▱▱▱▱     24 kg   108.6 y                   
- [7]  ○ Barnards sag13-0    ▱▱▱▱▱   0.92  ▰▱▱▱▱   6.52  ▱▱▱▱▱      8 kg    13.0 y                   
- [8]  ○ Barnards sag13-1    ▱▱▱▱▱   0.92  ▰▱▱▱▱   6.52  ▱▱▱▱▱      8 kg    13.0 y                   
- [9]  ○ EpsIndi sag13-0     ▱▱▱▱▱   1.38  ▰▱▱▱▱   9.81  ▱▱▱▱▱      9 kg    19.5 y                   
- [10] ○ Ross128 sag13-0     ▱▱▱▱▱   1.47  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    25.9 y                   
- [11] ○ Ross128 sag13-1     ▱▱▱▱▱   1.47  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    25.9 y                   
- [12] ○ Lacaille9352 sag13- ▱▱▱▱▱   1.48  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    20.9 y                   
+ [1]  ● Lalande 21185 · HZ  ▱▱▱▱▱   1.48  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    20.9 y                   
+ [2]  ● 61 Cygni A · HZ wor ▱▱▱▱▱   2.05  ▰▱▱▱▱   14.5  ▱▱▱▱▱     10 kg    28.9 y                   
+ [3]  ● Delta Pavonis · HZ  ▱▱▱▱▱   2.35  ▰▱▱▱▱   16.7  ▱▱▱▱▱     11 kg    33.2 y                   
+ [4]  ● Delta Pavonis · wor ▱▱▱▱▱   2.35  ▰▱▱▱▱   16.7  ▱▱▱▱▱     11 kg    33.2 y                   
+ [5]  ● Zeta Tucanae · HZ w ▰▱▱▱▱   3.70  ▰▰▱▱▱   26.3  ▱▱▱▱▱     14 kg    52.2 y                   
+ [6]  ● Gl581 Outer · HZ wo ▰▱▱▱▱   7.70  ▰▰▰▰▰   54.6  ▱▱▱▱▱     24 kg   108.6 y                   
+ [7]  ○ Barnard's Star · wo ▱▱▱▱▱   0.92  ▰▱▱▱▱   6.52  ▱▱▱▱▱      8 kg    13.0 y                   
+ [8]  ○ Barnard's Star · wo ▱▱▱▱▱   0.92  ▰▱▱▱▱   6.52  ▱▱▱▱▱      8 kg    13.0 y                   
+ [9]  ○ Epsilon Indi · worl ▱▱▱▱▱   1.38  ▰▱▱▱▱   9.81  ▱▱▱▱▱      9 kg    19.5 y                   
+ [10] ○ Ross 128 · world 1  ▱▱▱▱▱   1.47  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    25.9 y                   
+ [11] ○ Ross 128 · world 2  ▱▱▱▱▱   1.47  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    25.9 y                   
+ [12] ○ Lacaille 9352 · wor ▱▱▱▱▱   1.48  ▰▱▱▱▱   10.5  ▱▱▱▱▱      9 kg    20.9 y                   
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -571,7 +571,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
-  1 AlphaCenA sag13-1 Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
+  1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
 recent   ship y │ Earth y │ what                                                                    
    0.08 │    0.59 │ Under way  The ship keeps its course.                                           
@@ -583,9 +583,9 @@ recent   ship y │ Earth y │ what
    0.50 │    3.54 │ Under way  The ship keeps its course.                                           
    0.58 │    4.14 │ Under way  The ship keeps its course.                                           
    0.58 │    4.14 │ ✉ sent 0.04: a total eclipse (launch)                                           
-   0.62 │    4.36 │ ◎ Arrival at AlphaCenA sag13-1  The drive cools. The ship is there.             
+   0.62 │    4.36 │ ◎ Arrival at Alpha Centauri A · world 2  The drive cools. The ship is there.    
    0.62 │    4.36 │ ◐ Sterile world, as the noise allowed  A barren world, consistent with the unre…
-   0.62 │    4.36 │ ! Stopover Triage  The drive cools in orbit near AlphaCenA sag13-1. Commit prop…
+   0.62 │    4.36 │ ! Stopover Triage  The drive cools in orbit near Alpha Centauri A · world 2. Co…
    0.62 │    4.36 │ ⌕ Orbital Survey (30d)  Hold station for thirty ship-days to refine spectromete…
    0.70 │    4.45 │ ✉ sent 0.13: the hottest summer yet (launch)                                    
    0.70 │    4.45 │ ◌ The instruments finish their look  What the light shows is on the chart.      
@@ -626,6 +626,7 @@ keys
 colours                                                                                             
    █ ship time: the crew's years   █ Earth time: home's years   █ light: how old what you see is    
    █ mass: the drive spends it   ┃ need met   ┃ need unmet   ◆ technosignature  ● biosignature      
+   ○ HZ world: a world in its star's habitable zone, nothing seen yet   world 2: the star's second …
                                                                                                     
    Every number is the simulation's (D-21); you see only what the ship can know (D-68).             
 ▣ picture: the ship's manual                                                                        
@@ -668,18 +669,18 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                      destinations                           ly  light  life minds
-  100%┤        1 2  3 4 5                [1]  ● Lalande21185 hz              8.3   8.30   99%    0% 
-      ┤                                  [2]  ● 61Cygni hz                  11.4   11.4   99%    0% 
-      ┤                                  [3]  ● DeltaPav hz                 19.9   19.9   99%    0% 
-      ┤                                  [4]  ● DeltaPav sag13-1            19.9   20.9  100%    0% 
-      ┤                      6           [5]  ● ZetaTuc hz                  28.0   28.0  100%    0% 
-   50%┤                                  [6]  ● Gl581_Outer hz              55.8   55.8   60%    0% 
-      ┤                                  [7]  ○ Proxima sag13-0              4.2   4.54   14%    0% 
-      ┤                                  [8]  ○ Proxima sag13-1              4.2   4.54   14%    0% 
-      ┤                                  [9]  ○ Proxima sag13-2              4.2   4.25   14%    0% 
-      ┤    9 712 11                      [10] ○ AlphaCenA sag13-0            4.3   4.32    7%    0% 
-    0%┤      10                          [11] ○ Barnards sag13-0             6.0   5.96   14%    0% 
-      └──────────────────────────────    [12] ○ Barnards sag13-1             6.0   5.96   14%    0% 
+  100%┤        1 2  3 4 5                [1]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     19.9   20.9  100%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 1   4.2   4.54   14%    0% 
+      ┤                                  [8]  ○ Proxima Centauri · world 2   4.2   4.54   14%    0% 
+      ┤                                  [9]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤    9 712 11                      [10] ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+    0%┤      10                          [11] ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      └──────────────────────────────    [12] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
        0             25           100                                                               
                distance (ly, √ scale)                                                               
   ◆ minds  ● life  ○ HZ only                                                                        
@@ -697,23 +698,23 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                      destinations                           ly  light  life minds
-  100%┤        1 2  3 4 5               ▶[1]  ● Lalande21185 hz              8.3   8.30   99%    0% 
-      ┤                                  [2]  ● 61Cygni hz                  11.4   11.4   99%    0% 
-      ┤                                  [3]  ● DeltaPav hz                 19.9   19.9   99%    0% 
-      ┤                                  [4]  ● DeltaPav sag13-1            19.9   20.9  100%    0% 
-      ┤                      6           [5]  ● ZetaTuc hz                  28.0   28.0  100%    0% 
-   50%┤                                  [6]  ● Gl581_Outer hz              55.8   55.8   60%    0% 
-      ┤                                  [7]  ○ Proxima sag13-0              4.2   4.54   14%    0% 
-      ┤                                  [8]  ○ Proxima sag13-1              4.2   4.54   14%    0% 
-      ┤                                  [9]  ○ Proxima sag13-2              4.2   4.25   14%    0% 
-      ┤    9 712 11                      [10] ○ AlphaCenA sag13-0            4.3   4.32    7%    0% 
-    0%┤      10                          [11] ○ Barnards sag13-0             6.0   5.96   14%    0% 
-      └──────────────────────────────    [12] ○ Barnards sag13-1             6.0   5.96   14%    0% 
+  100%┤        1 2  3 4 5               ▶[1]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     19.9   20.9  100%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 1   4.2   4.54   14%    0% 
+      ┤                                  [8]  ○ Proxima Centauri · world 2   4.2   4.54   14%    0% 
+      ┤                                  [9]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤    9 712 11                      [10] ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+    0%┤      10                          [11] ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      └──────────────────────────────    [12] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
        0             25           100                                                               
                distance (ly, √ scale)                                                               
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● Lalande21185 hz · biosignature · strong · 8.3 ly · light 8.30 y old               
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
    [1c]  conserve ▰▱▱▱▱   3.98  ▰▱▱▱▱   9.21  ▱▱▱▱▱      4 kg    17.5 y                             
@@ -733,23 +734,23 @@ reason card [1] ● Lalande21185 hz · biosignature · strong · 8.3 ly · light
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                      destinations                           ly  light  life minds
-  100%┤        1 2  3 4 5               ▶[1]  ● Lalande21185 hz              8.3   8.30   99%    0% 
-      ┤                                  [2]  ● 61Cygni hz                  11.4   11.4   99%    0% 
-      ┤                                  [3]  ● DeltaPav hz                 19.9   19.9   99%    0% 
-      ┤                                  [4]  ● DeltaPav sag13-1            19.9   20.9  100%    0% 
-      ┤                      6           [5]  ● ZetaTuc hz                  28.0   28.0  100%    0% 
-   50%┤                                  [6]  ● Gl581_Outer hz              55.8   55.8   60%    0% 
-      ┤                                  [7]  ○ Proxima sag13-0              4.2   4.54   14%    0% 
-      ┤                                  [8]  ○ Proxima sag13-1              4.2   4.54   14%    0% 
-      ┤                                  [9]  ○ Proxima sag13-2              4.2   4.25   14%    0% 
-      ┤    9 712 11                      [10] ○ AlphaCenA sag13-0            4.3   4.32    7%    0% 
-    0%┤      10                          [11] ○ Barnards sag13-0             6.0   5.96   14%    0% 
-      └──────────────────────────────    [12] ○ Barnards sag13-1             6.0   5.96   14%    0% 
+  100%┤        1 2  3 4 5               ▶[1]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     19.9   20.9  100%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 1   4.2   4.54   14%    0% 
+      ┤                                  [8]  ○ Proxima Centauri · world 2   4.2   4.54   14%    0% 
+      ┤                                  [9]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤    9 712 11                      [10] ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+    0%┤      10                          [11] ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      └──────────────────────────────    [12] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
        0             25           100                                                               
                distance (ly, √ scale)                                                               
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● Lalande21185 hz · biosignature · strong · 8.3 ly · light 8.30 y old               
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
    [1c]  conserve ▰▱▱▱▱   3.98  ▰▱▱▱▱   9.21  ▱▱▱▱▱      4 kg    17.5 y                             
@@ -770,23 +771,23 @@ reason card [1] ● Lalande21185 hz · biosignature · strong · 8.3 ly · light
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                      destinations                           ly  light  life minds
-  100%┤        1 2  3 4 5               ▶[1]  ● Lalande21185 hz              8.3   8.30   99%    0% 
-      ┤                                  [2]  ● 61Cygni hz                  11.4   11.4   99%    0% 
-      ┤                                  [3]  ● DeltaPav hz                 19.9   19.9   99%    0% 
-      ┤                                  [4]  ● DeltaPav sag13-1            19.9   20.9  100%    0% 
-      ┤                      6           [5]  ● ZetaTuc hz                  28.0   28.0  100%    0% 
-   50%┤                                  [6]  ● Gl581_Outer hz              55.8   55.8   60%    0% 
-      ┤                                  [7]  ○ Proxima sag13-0              4.2   4.54   14%    0% 
-      ┤                                  [8]  ○ Proxima sag13-1              4.2   4.54   14%    0% 
-      ┤                                  [9]  ○ Proxima sag13-2              4.2   4.25   14%    0% 
-      ┤    9 712 11                      [10] ○ AlphaCenA sag13-0            4.3   4.32    7%    0% 
-    0%┤      10                          [11] ○ Barnards sag13-0             6.0   5.96   14%    0% 
-      └──────────────────────────────    [12] ○ Barnards sag13-1             6.0   5.96   14%    0% 
+  100%┤        1 2  3 4 5               ▶[1]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     19.9   20.9  100%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 1   4.2   4.54   14%    0% 
+      ┤                                  [8]  ○ Proxima Centauri · world 2   4.2   4.54   14%    0% 
+      ┤                                  [9]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤    9 712 11                      [10] ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+    0%┤      10                          [11] ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      └──────────────────────────────    [12] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
        0             25           100                                                               
                distance (ly, √ scale)                                                               
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● Lalande21185 hz · biosignature · strong · 8.3 ly · light 8.30 y old               
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
    [1c]  conserve ▰▱▱▱▱   3.98  ▰▱▱▱▱   9.21  ▱▱▱▱▱      4 kg    17.5 y                             
@@ -870,23 +871,23 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                      destinations                           ly  light  life minds
-  100%┤        1 2  3 4 5               ▶[1]  ● Lalande21185 hz              8.3   8.30   99%    0% 
-      ┤                                  [2]  ● 61Cygni hz                  11.4   11.4   99%    0% 
-      ┤                                  [3]  ● DeltaPav hz                 19.9   19.9   99%    0% 
-      ┤                                  [4]  ● DeltaPav sag13-1            19.9   30.9  100%    0% 
-      ┤                      6           [5]  ● ZetaTuc hz                  28.0   28.0  100%    0% 
-   50%┤                                  [6]  ● Gl581_Outer hz              55.8   55.8   60%    0% 
-      ┤                                  [7]  ○ Proxima sag13-0              4.2   14.5   14%    0% 
-      ┤                                  [8]  ○ Proxima sag13-1              4.2   14.5   14%    0% 
-      ┤                                  [9]  ○ Proxima sag13-2              4.2   4.25   14%    0% 
-      ┤    9 712 11                      [10] ○ AlphaCenA sag13-0            4.3   4.32    7%    0% 
-    0%┤      10                          [11] ○ Barnards sag13-0             6.0   5.96   14%    0% 
-      └──────────────────────────────    [12] ○ Barnards sag13-1             6.0   5.96   14%    0% 
+  100%┤        1 2  3 4 5               ▶[1]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [2]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [3]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · world 2     19.9   30.9  100%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 1   4.2   14.5   14%    0% 
+      ┤                                  [8]  ○ Proxima Centauri · world 2   4.2   14.5   14%    0% 
+      ┤                                  [9]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤    9 712 11                      [10] ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+    0%┤      10                          [11] ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      └──────────────────────────────    [12] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
        0             25           100                                                               
                distance (ly, √ scale)                                                               
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [1] ● Lalande21185 hz · biosignature · strong · 8.3 ly · light 8.30 y old               
+reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
                    ship years    Earth years    mass spent      light age at arrival                
    [1c]  conserve ▰▱▱▱▱   3.98  ▰▱▱▱▱   9.21  ▱▱▱▱▱      4 kg    17.5 y                             
@@ -921,7 +922,7 @@ crew     ████████████▌░░░ cohesion 78%          
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                    crew: No crew host active.              
                                                                                                     
-last arrival AlphaCenA sag13-1: Sterile world, as the noise allowed  (i for the whole report)       
+last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole repo…
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
@@ -949,7 +950,7 @@ crew     ████████████▌░░░ cohesion 78%          
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                    crew: No crew host active.              
                                                                                                     
-last arrival AlphaCenA sag13-1: Sterile world, as the noise allowed  (i for the whole report)       
+last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole repo…
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: off                                                                                    
@@ -989,13 +990,13 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 MASS   ████████████████████████████████████████ 20.0 t left                                         
                                                                                                     
 legs                                                                                                
-  1 AlphaCenA sag13-1 Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
-  2 Sol               Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
+  1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
+  2 Sol                         cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
-stars visited synth:AlphaCenA:sag13-1 → Sol                                                         
+stars visited Alpha Centauri A · world 2 → Sol                                                      
                                                                                                     
 what the light said, and what was there                                                             
-   AlphaCenA sag13-1 light 8.69 y stale    Sterile world, as the noise allowed                      
+   Alpha Centauri A · world 2  light 8.69 y stale    Sterile world, as the noise allowed            
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now                                                                                                
@@ -1015,13 +1016,13 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 MASS   ████████████████████████████████████████ 20.0 t left                                         
                                                                                                     
 legs                                                                                                
-  1 AlphaCenA sag13-1 Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
-  2 Sol               Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
+  1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
+  2 Sol                         cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
-stars visited synth:AlphaCenA:sag13-1 → Sol                                                         
+stars visited Alpha Centauri A · world 2 → Sol                                                      
                                                                                                     
 what the light said, and what was there                                                             
-   AlphaCenA sag13-1 light 8.69 y stale    Sterile world, as the noise allowed                      
+   Alpha Centauri A · world 2  light 8.69 y stale    Sterile world, as the noise allowed            
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now                                                                                                
@@ -1034,8 +1035,8 @@ what the light said, and what was there
  b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
-  1 AlphaCenA sag13-1 Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
-  2 Sol               Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
+  1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
+  2 Sol                         cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
 recent   ship y │ Earth y │ what                                                                    
    4.31 │    11.8 │ ✉ sent 11.8: the town lights at night (decade)                                  
@@ -1066,8 +1067,8 @@ recent   ship y │ Earth y │ what
  b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
-  1 AlphaCenA sag13-1 Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
-  2 Sol               Standard    0.62 ship y    4.36 Earth y      7 kg  arrived                    
+  1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
+  2 Sol                         cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
 recent   ship y │ Earth y │ what                                                                    
    4.31 │    11.8 │ ✉ sent 11.8: the town lights at night (decade)                                  

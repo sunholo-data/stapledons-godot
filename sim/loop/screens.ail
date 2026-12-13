@@ -78,7 +78,8 @@ pure func slotLine(e: Enhancement) -> [Span] = [sp(Dim, "▣ ${e.slot}: ${e.ref}
 -- ------------------------------------------------------------------ small formatting helpers
 
 pure func profileShort(kind: string) -> string = match kind {
-  "conserve_mass" => "conserve", "standard_cruise" => "cruise", "relativistic_push" => "push", _ => kind
+  "conserve_mass" => "conserve", "standard_cruise" => "cruise", "relativistic_push" => "push",
+  "Conserve Mass" => "conserve", "Standard Cruise" => "cruise", "Relativistic Push" => "push", _ => kind
 }
 
 pure func kindGlyph(kind: string) -> Span = match kind {
@@ -493,7 +494,7 @@ pure func surveyOptions(v: View) -> [[Span]] = if v.phase != "survey" then [] el
 -- ------------------------------------------------------------------ Log, Notes, Help
 
 pure func legRow(l: LegView) -> [Span] =
-  [sp(Dim, padTextLeft(show(l.index), 3)), tx(" ${padText(l.toName, 18)}"), sp(Dim, padText(profileShort(l.profile), 9)),
+  [sp(Dim, padTextLeft(show(l.index), 3)), tx(" ${padText(l.toName, 28)}"), sp(Dim, padText(profileShort(l.profile), 9)),
    sp(Ship, padTextLeft(years(l.shipYears), 7)), sp(Dim, " ship y "), sp(Earth, padTextLeft(years(l.earthYears), 7)), sp(Dim, " Earth y "),
    sp(Mass, padTextLeft(kilograms(l.massKg), 9)), if l.arrived then sp(Good, "  arrived") else sp(Warn, "  under way")]
 
@@ -522,6 +523,7 @@ pure func helpScreen(w: int) -> [[Span]] =
    [sp(Title, "colours")],
    [tx("   "), sp(Ship, "█ ship time"), tx(": the crew's years   "), sp(Earth, "█ Earth time"), tx(": home's years   "), sp(Light, "█ light"), tx(": how old what you see is")],
    [tx("   "), sp(Mass, "█ mass"), tx(": the drive spends it   "), sp(Good, "┃ need met   "), sp(Bad, "┃ need unmet   "), sp(Warn, "◆ technosignature  "), sp(Good, "● biosignature")],
+   [tx("   ○ HZ world: a world in its star's habitable zone, nothing seen yet   world 2: the star's second world drawn")],
    [],
    [sp(Dim, "   Every number is the simulation's (D-21); you see only what the ship can know (D-68).")]]
 
@@ -534,6 +536,9 @@ pure func endingTitle(kind: string) -> string = match kind {
   _ => kind
 }
 
+-- A visited world's readable name: the leg that flew there names it (the chronicle keeps ids).
+pure func visitedName(legs: [LegView], id: string) -> string = match find(\l. l.to == id, legs) { Some(l) => l.toName, None => id }
+
 pure func chronicleScreen(v: View, w: int) -> [[Span]] = match v.ending {
   None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false }, v, w),
   Some(c) => {
@@ -543,9 +548,9 @@ pure func chronicleScreen(v: View, w: int) -> [[Span]] = match v.ending {
      clockBar("EARTH", Earth, c.earthYears, v.clocks.earthClockYears, bw, "${thousands(roundInt(c.earthYears))} Earth y passed"),
      [sp(Mass, padText("MASS", 7))] ++ gauge(Mass, c.freeMassKg, 0.0, v.ship.startMassKg, bw) ++ [sp(Mass, " ${kilograms(c.freeMassKg)} left")], []] ++
     [[sp(Title, "legs")]] ++ map(\l. legRow(l), c.legs) ++
-    [[], [sp(Title, "stars visited "), tx(if c.starsVisited == [] then "none" else join(" → ", c.starsVisited))]] ++
+    [[], [sp(Title, "stars visited "), tx(if c.starsVisited == [] then "none" else join(" → ", map(\id. visitedName(c.legs, id), c.starsVisited)))]] ++
     (if length(c.hindsights) == 0 then [] else [[], [sp(Title, "what the light said, and what was there")]] ++
-      map(\h. [tx("   "), sp(Strong, padText(h.name, 18)), sp(Light, padText("light ${years(h.totalStalenessYears)} y stale", 22)), tx(h.outcomeTitle)], c.hindsights))
+      map(\h. [tx("   "), sp(Strong, padText(h.name, 28)), sp(Light, padText("light ${years(h.totalStalenessYears)} y stale", 22)), tx(h.outcomeTitle)], c.hindsights))
   }
 }
 

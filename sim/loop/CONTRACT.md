@@ -169,7 +169,12 @@ ribbonStable` plays the same keys with the tick off, by month and by year to the
 
 ## Display names and simplifications (L0b/L1b, as built)
 
-- `CandidateView.name` is readable (`AlphaCenA sag13-1`); `CandidateView.world` keeps the id (`synth:AlphaCenA:sag13-1`).
+- `CandidateView.name` is readable: the star's name and which world (`Alpha Centauri A · world 2`,
+  `Lalande 21185 · HZ world` for the world in the habitable zone, `far star 3-12 · HZ world` in the
+  uncatalogued far field); `CandidateView.world` keeps the id (`synth:AlphaCenA:sag13-1`). Star names
+  come from `stars.starNames()` (names.json, the exoplanet archive's host names, Bayer designations;
+  none invented). `ShipView.atName`, `LegView.toName`, `PlanView.name` and `HindsightView.name` carry
+  the same readable name; `ChronicleView.starsVisited` keeps ids (a screen names them from `legs`).
 - An in-flight dilemma's hold (a positive `shipYearsDelta`) is added to both clocks and delays arrival by
   the same amount, as `strategy_decisions.applyDilemmaChoice` books it on the ledger (an inherited
   simplification: a hold at cruise is counted as coasting time on both clocks).

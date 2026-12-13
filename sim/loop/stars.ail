@@ -9,6 +9,8 @@ module stapledons/sim/loop/stars
 
 import stapledons/sim/worlds_catalogue (rowOf)
 import stapledons/sim/worlds_model (StarRow)
+import std/list (find)
+import std/option (Option, Some, None)
 
 pure func loopStarRowsA() -> [StarRow] = [
   rowOf("Proxima", { x: 2.944214, y: 0.0 - 3.056768, z: 0.0 - 0.142107 }, 11.1, 2905.0, 0, []),
@@ -56,3 +58,26 @@ pure func loopStarRowsD() -> [StarRow] = [
 
 export pure func loopStarRows() -> [StarRow] =
   loopStarRowsA() ++ loopStarRowsB() ++ loopStarRowsC() ++ loopStarRowsD()
+
+-- Readable names for the embedded stars, by row id (shown to the player; the ids stay in the
+-- View). Nothing is invented:
+--   * the named nearby stars are data/starmap/names.json (D-17; make star-names checks each one
+--     against the catalogue);
+--   * the planet hosts are the NASA Exoplanet Archive host names in data/planets/exoplanets.json
+--     (Teegarden's Star, TRAPPIST-1, LHS 1140, HD 40307, 55 Cnc spelled 55 Cancri, HD 69830, GJ 667 C);
+--   * Beta Hydri, Zeta Tucanae and Mu Cassiopeiae are the Bayer designations the row ids abbreviate;
+--   * Gl581_Outer, HD192310_Far and GaiaRim78 are synthetic stand-ins (their positions are not the
+--     real stars'), so they keep their ids, spaced.
+export pure func starNames() -> [(string, string)] = [
+  ("Proxima", "Proxima Centauri"), ("AlphaCenA", "Alpha Centauri A"), ("Barnards", "Barnard's Star"), ("Wolf359", "Wolf 359"),
+  ("Lalande21185", "Lalande 21185"), ("Sirius", "Sirius A"), ("Ross154", "Ross 154"), ("EpsEri", "Epsilon Eridani"),
+  ("Lacaille9352", "Lacaille 9352"), ("Ross128", "Ross 128"), ("61Cygni", "61 Cygni A"), ("EpsIndi", "Epsilon Indi"),
+  ("TauCeti", "Tau Ceti"), ("Teegarden", "Teegarden's Star"), ("Kapteyn", "Kapteyn's Star"), ("Wolf1061", "Wolf 1061"),
+  ("40Eridani", "40 Eridani A (Keid)"), ("EtaCas", "Eta Cassiopeiae A"), ("82Eridani", "82 Eridani"), ("DeltaPav", "Delta Pavonis"),
+  ("Gl667C", "GJ 667 C"), ("BetaHyi", "Beta Hydri"), ("ZetaTuc", "Zeta Tucanae"), ("MuCas", "Mu Cassiopeiae"),
+  ("TRAPPIST1", "TRAPPIST-1"), ("LHS1140", "LHS 1140"), ("HD40307", "HD 40307"), ("55Cancri", "55 Cancri"),
+  ("HD69830", "HD 69830"), ("Gl581_Outer", "Gl581 Outer"), ("HD192310_Far", "HD192310 Far"), ("GaiaRim78", "GaiaRim78")
+]
+
+export pure func starName(id: string) -> string =
+  match find(\p. match p { (k, _) => k == id }, starNames()) { Some((_, n)) => n, None => id }

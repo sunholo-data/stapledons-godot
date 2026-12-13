@@ -13,9 +13,10 @@ import stapledons/sim/evidence (WorldBelief, detections, quantityName, toWorldsB
 import stapledons/sim/finder (staleYearsAtArrival)
 import stapledons/sim/strategy_decisions (BurnProfile, BurnProfileKind, ConserveMass, StandardCruise, RelativisticPush, burnProfilesForTarget, burnProfileKindId, Dilemma, DilemmaOption)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
-import std/list (map, filter, flatMap, foldl, any, take, sortBy, length, enumerate)
+import std/list (map, filter, flatMap, foldl, any, take, drop, sortBy, length, enumerate)
 import std/option (Option, Some, None)
-import std/string (compare, join, split)
+import std/string (compare, join, split, startsWith, stripPrefix, stringToInt)
+import stapledons/sim/loop/stars (starName)
 import std/math (floatToInt)
 
 -- ------------------------------------------------------------------ the chart
@@ -33,12 +34,30 @@ export pure func signalsOf(wb: WorldBelief) -> [string] =
 
 pure func maxf(a: float, b: float) -> float = if a > b then a else b
 
--- A readable name from a world id ("synth:AlphaCenA:sag13-1" -> "AlphaCenA sag13-1").
+-- A readable name from a world id: the star's name (stars.starName) and which world it is.
+--   "synth:AlphaCenA:sag13-1" -> "Alpha Centauri A · world 2"   (SAG13-drawn worlds, numbered from 1)
+--   "synth:Lalande21185:hz"   -> "Lalande 21185 · HZ world"     (the world in the habitable zone)
+--   "far:far:3:12:hz"         -> "far star 3-12 · HZ world"     (the uncatalogued far field)
+-- The id itself stays in CandidateView.world for tests and records.
+pure func slotName(slot: string) -> string =
+  if slot == "hz" then "HZ world"
+  else if startsWith(slot, "sag13-") then match stringToInt(stripPrefix(slot, "sag13-")) { Some(n) => "world ${show(n + 1)}", None => slot }
+  else slot
+
+pure func dropLast(xs: [string]) -> [string] = take(length(xs) - 1, xs)
+
 export pure func worldName(world: string) -> string {
   let parts = split(world, ":");
   match parts {
-    first :: rest => if first == "synth" then join(" ", rest) else join(" ", parts),
-    [] => world
+    ["synth", star, slot] => "${starName(star)} · ${slotName(slot)}",
+    "far" :: rest => match rest {
+      [] => world,
+      _ => {
+        let host = filter(\x. x != "far" && x != "farbio", dropLast(rest));
+        "far star ${join("-", host)} · ${slotName(match drop(length(rest) - 1, rest) { [x] => x, _ => "" })}"
+      }
+    },
+    _ => world
   }
 }
 
