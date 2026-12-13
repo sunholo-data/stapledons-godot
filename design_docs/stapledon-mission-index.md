@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 171 | 2026-12-13 | W16-2 M3 BUILT, W16-2 complete (draft PR #544, `0a5c7c7c` + `fb2d3ceb`): `make pull-playtest-log` fetches the newest F9 bundle into private staging... |
 | 170 | 2026-12-13 | W16-2 M2 BUILT (draft PR #544, `04114e95` + `eec370cc`): F9 and the `📤 F9` button write a four-file playtest bundle, scan every byte with `Playtest... |
 | 169 | 2026-12-13 | W16-2 plan + M1 BUILT (draft PR #544, stacked on #543; `34cec17a` + `5d167bca`): the W16-2 sprint plan (three milestones), then file logging, a 100... |
 | 168 | 2026-12-12 | W16-1 M4 BUILT (draft PR #543, `3d6d34cc` + `461bad54`): the orbital and close-up views ask for the `plate` kind through one shared request helper ... |
