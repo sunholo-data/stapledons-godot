@@ -136,7 +136,7 @@ pure func headerLine(v: View, width: int) -> [Span] = fit([sp(Title, " STAPLEDON
 pure func actionsLine(v: View, width: int) -> [Span] = {
   let acts = filter(\a. a.kind != "plan", v.actions)
   let plans = length(filter(\a. a.kind == "plan", v.actions))
-  let planHint = if plans > 0 then [sp(Dim, " 1-9 pick a star, then c/s/p burn ")] else []
+  let planHint = if plans > 0 then [sp(Dim, " 1-${show(length(v.candidates))} star"), sp(Dim, if any(\a. a.key == "hs", v.actions) then " · h home" else ""), sp(Dim, " · then c s p ")] else []
   fit([sp(Strong, " now ")] ++ planHint ++ flatMap(\a. [keycap(a.key), tx(" ${a.label}  ")], acts), width)
 }
 

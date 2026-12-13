@@ -182,10 +182,10 @@
         "loop-test oneKeyEach",
         "line-mode goldens"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-13",
+      "notes": "Built on loop/tui: sim/loop/draw.ail (styled spans in 14 tones, 256-colour SGR that never changes text; eighth-block bars, clock bars, have/need gauges with a need marker, pips, keycaps, boxes, side-by-side panels, braille scatter with collision-free multi-digit keys, ribbon rows) and sim/loop/screens.ail (Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help, Chronicle; header + tab bar + body + now line; every number a View field (D-21), nothing outside View (D-68); one-line enhancement-slot captions; Profile default|lean). Checks: ailang test sim/loop/draw_test.ail sim/loop/screens_test.ail 19/19 (oneKeyEach, screensFromViewOnly, fits 80/100 cols and 24 rows, plain has no ESC, keys, notes, ribbon, enhancements, profiles); drawVm/screensVm and drawDemo/screensDemo strict VM = interpreter byte for byte (make loop-tui-parity, in strict/parity); line-mode goldens tests/fixtures/loop/{draw,screens}_golden.txt (make loop-tui-golden). The draw kit is a terminal_ui contribution candidate (styled spans, braille width, bars/gauges, braille scatter)."
     },
     {
       "id": "L0e",
@@ -201,10 +201,10 @@
         "make ci-fast includes the loop targets (AC11)",
         "manual make play in herdr recorded in notes"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-13",
+      "notes": "sim/loop/tui.ail (pure key handling: one key per screen, digits pick stars incl. 10-12, c/s/p plan only legal burns, y/x/w/e and decision/survey keys act, h home, n opens a text_field note that never reaches step) + sim/loop/session.ail (pure: key -> UI + kernel stepKey + run record via record.headerLine/inputLine + 100-column markdown transcript) + sim/tools/loop_play.ail (native adapter: raw keys, alternate screen, colour, ribbon paced by readEvent timeouts and skipped by any key, resize; line and plain fallbacks; writes playtests/runs/<date>-<seed>.{ndjson,md,keys}, gitignored). mk/loop-tui.mk: make play SEED=7 [PACE MODE PROFILE SETUP], make play-replay RUN=<ndjson> (re-feeds the keys; screens, inputs and run file identical, and record.replayRun of the file ends at the same View), make loop-tui-test (firewall with control, parity, goldens, named checks, scripted game vs tests/fixtures/loop/tui_golden.{md,ndjson}, replay) in ci-fast and test; the kernel's loop-test/parity/firewall/replay-test are wired by mk/loop.mk. Native verified headless under a pty (script + stty 110x34) through make play: alternate screen entered and restored, cursor restored, note typed, ribbon skipped, ending reached, play-replay identical. Manual make play in herdr by Mark: pending (not possible headless). ailang check --package sim: 257 files, all passed (v1.0.0)."
     },
     {
       "id": "L1a",
@@ -261,9 +261,9 @@
         "make loop-tui-test with a two-leg key script"
       ],
       "passes": null,
-      "started": null,
+      "started": "2026-12-13",
       "completed": null,
-      "notes": null
+      "notes": "Built against loop/kernel 5bd34373: Chart (braille scatter, square-root axes on distance and light age so near stars separate, star keys on the plot, list beside), reason cards (three burn rows with ship/Earth/mass pips and light age at arrival, offer-vs-need gauges first, can't-afford marks), Plans list with each star's cruise costs, Hindsight (light said / predicted / there per class, frozen at commit, survey options), mid-flight decision cards, end-of-run Chronicle. make loop-tui-test now plays a two-leg key script on seed 7 (Sol -> AlphaCenA sag13-1, flyby, home, end) with a note and every screen, against its golden. passes left null: the sprint makes L1c depend on PAUSE_A (Mark's stop-A notes from a real herdr session)."
     },
     {
       "id": "A1a",

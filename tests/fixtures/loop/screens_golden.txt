@@ -18,7 +18,7 @@ archive  ████████░░░░░░░░ trust 50%             
 sensors  ██████▍░░░░░░░░░ calibrated 40%                                                            
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] wait a year  [e] end the voyage                          
+ now  1-6 star · then c s p [w] wait a year  [e] end the voyage                                     
 === chart, star 2 picked
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
@@ -49,7 +49,7 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] wait a year  [e] end the voyage                          
+ now  1-6 star · then c s p [w] wait a year  [e] end the voyage                                     
 === plans, star 12 picked
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
@@ -74,7 +74,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [e] end the voyage                                                                               
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] wait a year  [e] end the voyage                          
+ now  1-6 star · then c s p [w] wait a year  [e] end the voyage                                     
 === bridge planned
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
@@ -113,7 +113,7 @@ the last stretch of time  (7 rows: one per ship month on short legs, per year on
    5.95 │     14.3 │ 36.0 │  10.3 │ ◎ arrived at Tau Ceti  ·  ◐ the light was right                 
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] wait a year  [e] end the voyage                          
+ now  1-6 star · then c s p [w] wait a year  [e] end the voyage                                     
 === hindsight + survey
  STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
@@ -192,7 +192,7 @@ your notes  (n writes one; they go into the run file beside your next move, neve
    none yet                                                                                         
 ▣ portrait: the captain writing                                                                     
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] wait a year  [e] end the voyage                          
+ now  1-6 star · then c s p [w] wait a year  [e] end the voyage                                     
 === help
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
@@ -211,7 +211,7 @@ colours
    Every number is the simulation's (D-21); you see only what the ship can know (D-68).             
 ▣ picture: the ship's manual                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] wait a year  [e] end the voyage                          
+ now  1-6 star · then c s p [w] wait a year  [e] end the voyage                                     
 === chronicle
  STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
  b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit      

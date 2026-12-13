@@ -24,7 +24,7 @@ archive  ████████████░░░░ trust 75%             
 sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                    crew: No crew host active.              
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] Wait here a year  [e] End the voyage at Sol              
+ now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
 ```
 
 ## 1 · key `b`
@@ -49,7 +49,7 @@ archive  ████████████░░░░ trust 75%             
 sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                    crew: No crew host active.              
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] Wait here a year  [e] End the voyage at Sol              
+ now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
 ```
 
 ## 2 · key `m`
@@ -77,7 +77,7 @@ light age now (y, √)                          destinations   distance · light
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] Wait here a year  [e] End the voyage at Sol              
+ now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
 ```
 
 ## 3 · key `1`
@@ -112,7 +112,7 @@ reason card [1] ● AlphaCenA sag13-1 · biosignature · strong · 4.3 ly · lig
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] Wait here a year  [e] End the voyage at Sol              
+ now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
 ```
 
 ## 4 · key `c` · step `1c`
@@ -151,7 +151,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  new light arrives; the chart is re…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [y] Commit: Conserve Mass to AlphaCenA sag13-1  [x] Cancel t…
+ now  1-12 star · then c s p [y] Commit: Conserve Mass to AlphaCenA sag13-1  [x] Cancel the plan  […
 ```
 
 ## 5 · key `p` · step `1p`
@@ -190,7 +190,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  new light arrives; the chart is re…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [y] Commit: Relativistic Push to AlphaCenA sag13-1  [x] Canc…
+ now  1-12 star · then c s p [y] Commit: Relativistic Push to AlphaCenA sag13-1  [x] Cancel the pla…
 ```
 
 ## 6 · key `s` · step `1s`
@@ -229,7 +229,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  new light arrives; the chart is re…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [y] Commit: Standard Cruise to AlphaCenA sag13-1  [x] Cancel…
+ now  1-12 star · then c s p [y] Commit: Standard Cruise to AlphaCenA sag13-1  [x] Cancel the plan …
 ```
 
 ## 9 · note: short hop, the light is fresh
@@ -269,7 +269,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  note kept (it goes into the run file, not the game)                                                
- now  1-9 pick a star, then c/s/p burn [y] Commit: Standard Cruise to AlphaCenA sag13-1  [x] Cancel…
+ now  1-12 star · then c s p [y] Commit: Standard Cruise to AlphaCenA sag13-1  [x] Cancel the plan …
 ```
 
 ## 10 · key `y` · step `y` · time passes
@@ -382,7 +382,7 @@ the last stretch of time  (2 rows: one per ship month on short legs, per year on
    0.70 │     4.45 │ 30.7 │  0.13 │ ✉ News from home (sent 0)  ·  ◌ The instruments finish their …  
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] Wait here a year                                         
+ now  1-12 star · h home · then c s p [w] Wait here a year                                          
 ```
 
 ## 12 · after the crossing
@@ -417,7 +417,7 @@ reason card [1] ● Lalande21185 hz · biosignature · strong · 10.4 ly · ligh
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] Wait here a year                                         
+ now  1-12 star · h home · then c s p [w] Wait here a year                                          
 ```
 
 ## 13 · key `m`
@@ -452,7 +452,7 @@ reason card [1] ● Lalande21185 hz · biosignature · strong · 10.4 ly · ligh
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] Wait here a year                                         
+ now  1-12 star · h home · then c s p [w] Wait here a year                                          
 ```
 
 ## 14 · key `h`
@@ -485,7 +485,7 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
    offer at arrival: no prediction (home)                                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] Wait here a year                                         
+ now  1-12 star · h home · then c s p [w] Wait here a year                                          
 ```
 
 ## 15 · key `s` · step `hs`
@@ -523,7 +523,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  new light arrives; the chart is re…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w]…
+ now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
 ```
 
 ## 16 · key `r`
@@ -539,7 +539,7 @@ the last stretch of time  (2 rows: one per ship month on short legs, per year on
    0.70 │     4.45 │ 30.7 │  0.13 │ ✉ News from home (sent 0)  ·  ◌ The instruments finish their …  
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w]…
+ now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
 ```
 
 ## 17 · key `l`
@@ -570,7 +570,7 @@ recent   ship y │ Earth y │ what
    0.70 │       4 │ Plan: Standard Cruise to Sol  Not yet committed.                                
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w]…
+ now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
 ```
 
 ## 18 · key `j`
@@ -583,7 +583,7 @@ your notes  (n writes one; they go into the run file beside your next move, neve
    0.00 │       0 │ Plans     short hop, the light is fresh                                         
 ▣ portrait: the captain writing                                                                     
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w]…
+ now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
 ```
 
 ## 19 · key `?`
@@ -606,7 +606,7 @@ colours
    Every number is the simulation's (D-21); you see only what the ship can know (D-68).             
 ▣ picture: the ship's manual                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w]…
+ now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
 ```
 
 ## 20 · key `y` · step `y` · time passes
@@ -630,7 +630,7 @@ the last stretch of time  (10 rows: one per ship month on short legs, per year o
    1.31 │     8.81 │ 31.3 │  8.81 │ ◎ Arrival at Sol  ·  ◌ The instruments finish their look        
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] Wait here a year  [e] End the voyage at Sol              
+ now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
 ```
 
 ## 20 · after the crossing
@@ -658,7 +658,7 @@ light age now (y, √)                          destinations   distance · light
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] Wait here a year  [e] End the voyage at Sol              
+ now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
 ```
 
 ## 21 · key `1`
@@ -693,7 +693,7 @@ reason card [1] ● Lalande21185 hz · biosignature · strong · 8.3 ly · light
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-9 pick a star, then c/s/p burn [w] Wait here a year  [e] End the voyage at Sol              
+ now  1-12 star · then c s p [w] Wait here a year  [e] End the voyage at Sol                        
 ```
 
 ## 22 · key `e` · step `e` · time passes
