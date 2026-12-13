@@ -316,7 +316,7 @@ pure func plansScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = matc
       None => []
     }
     let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w) ++ [[]], None => [] }
-    let others = if length(cs) == 0 then [] else [[sp(Title, "destinations"), sp(Dim, "  (a number shows its card; then c conserve · s cruise · p push)")]] ++ map(\c. candidateRow(p, c, u.selected), filter(\c. not isSel(c, u.selected), cs))
+    let others = if length(cs) == 0 then [] else [[sp(Title, "destinations"), sp(Dim, "  (a number opens its card; then c conserve · s cruise · p push)")], plansHeader(p)] ++ map(\c. plansRow(p, v, c), filter(\c. not isSel(c, u.selected), cs))
     plan ++ card ++ others ++ [[]] ++ otherActions(v)
   }
 }
@@ -471,3 +471,25 @@ pure func chronicleScreen(v: View, w: int) -> [[Span]] = match v.ending {
 export pure func frameText(lines: [[Span]]) -> string = renderLines(false, lines)
 
 export pure func frameAnsi(lines: [[Span]]) -> string = renderLines(true, lines)
+
+-- ------------------------------------------------------------------ Plans rows
+
+-- One destination on the Plans list with the standard cruise's costs (the card shows all three).
+pure func plansRow(p: Profile, v: View, c: CandidateView) -> [Span] = {
+  let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(padText(c.name, 16))]
+  match find(\pr. pr.kind == "standard_cruise", c.profiles) {
+    None => head,
+    Some(pr) => {
+      let maxShip = maxOf(map(\q. q.cost.shipYears, allProfiles(v)), 0.001)
+      let maxEarth = maxOf(map(\q. q.cost.earthYears, allProfiles(v)), 0.001)
+      head ++ [tx(" ")] ++ pips(Ship, frac(pr.cost.shipYears, maxShip), 5) ++ [sp(Ship, padTextLeft(years(pr.cost.shipYears), 7)), tx("  ")] ++
+        pips(Earth, frac(pr.cost.earthYears, maxEarth), 5) ++ [sp(Earth, padTextLeft(years(pr.cost.earthYears), 7)), tx("  ")] ++
+        pips(Mass, frac(pr.cost.massKg, v.ship.freeMassKg), 5) ++ [sp(Mass, padTextLeft(kilograms(pr.cost.massKg), 10))] ++
+        (if p.lightAge then match pr.cost.lightAgeOnArrivalYears { Some(a) => [sp(Light, padTextLeft(years(a), 8)), sp(Dim, " y")], None => [] } else []) ++
+        (if pr.affordable then [] else [sp(Bad, "  can't afford")])
+    }
+  }
+}
+
+pure func plansHeader(p: Profile) -> [Span] =
+  [sp(Dim, padText("  by cruise:", 25)), sp(Ship, "ship years    "), sp(Earth, "Earth years    "), sp(Mass, "mass spent      ")] ++ (if p.lightAge then [sp(Light, "light on arrival")] else [])

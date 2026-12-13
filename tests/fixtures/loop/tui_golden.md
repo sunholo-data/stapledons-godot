@@ -107,12 +107,13 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
    at arrival (cruise): alive 55%  tech 10%                                                         
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
                                                                                                     
-destinations  (a number shows its card; then c conserve · s cruise · p push)                        
- [1]  ○ Alpha Centauri     4.4 ly   4.37 y old none                                                 
- [3]  ◆ Gliese 1061       12.0 ly   12.0 y old strong                                               
- [10] ○ Ross 128 b        11.0 ly   11.0 y old none                                                 
- [11] ● Teegarden b       12.5 ly   12.5 y old hint                                                 
- [12] ○ Wolf 1061 c       14.0 ly   14.0 y old none                                                 
+destinations  (a number opens its card; then c conserve · s cruise · p push)                        
+  by cruise:             ship years    Earth years    mass spent      light on arrival              
+ [1]  ○ Alpha Centauri   ▰▱▱▱▱   2.19  ▰▱▱▱▱   5.24  ▰▱▱▱▱  5,511 kg    9.61 y                      
+ [3]  ◆ Gliese 1061      ▰▰▱▱▱   6.00  ▰▰▰▱▱   14.4  ▰▰▱▱▱  7,800 kg    26.4 y                      
+ [10] ○ Ross 128 b       ▰▰▱▱▱   5.50  ▰▰▰▱▱   13.2  ▰▰▱▱▱  7,500 kg    24.2 y                      
+ [11] ● Teegarden b      ▰▰▱▱▱   6.25  ▰▰▰▱▱   15.0  ▰▰▱▱▱  7,950 kg    27.5 y                      
+ [12] ○ Wolf 1061 c      ▰▰▱▱▱   7.00  ▰▰▰▰▱   16.8  ▰▰▱▱▱  8,400 kg    30.8 y                      
                                                                                                     
    [y] commit                   5.95 ship y  14.3 Earth y  7,770 kg  final                          
    [x] cancel the plan                                                                              
@@ -138,12 +139,13 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
    at arrival (cruise): alive 55%  tech 10%                                                         
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
                                                                                                     
-destinations  (a number shows its card; then c conserve · s cruise · p push)                        
- [1]  ○ Alpha Centauri     4.4 ly   4.37 y old none                                                 
- [3]  ◆ Gliese 1061       12.0 ly   12.0 y old strong                                               
- [10] ○ Ross 128 b        11.0 ly   11.0 y old none                                                 
- [11] ● Teegarden b       12.5 ly   12.5 y old hint                                                 
- [12] ○ Wolf 1061 c       14.0 ly   14.0 y old none                                                 
+destinations  (a number opens its card; then c conserve · s cruise · p push)                        
+  by cruise:             ship years    Earth years    mass spent      light on arrival              
+ [1]  ○ Alpha Centauri   ▰▱▱▱▱   2.19  ▰▱▱▱▱   5.24  ▰▱▱▱▱  5,511 kg    9.61 y                      
+ [3]  ◆ Gliese 1061      ▰▰▱▱▱   6.00  ▰▰▰▱▱   14.4  ▰▰▱▱▱  7,800 kg    26.4 y                      
+ [10] ○ Ross 128 b       ▰▰▱▱▱   5.50  ▰▰▰▱▱   13.2  ▰▰▱▱▱  7,500 kg    24.2 y                      
+ [11] ● Teegarden b      ▰▰▱▱▱   6.25  ▰▰▰▱▱   15.0  ▰▰▱▱▱  7,950 kg    27.5 y                      
+ [12] ○ Wolf 1061 c      ▰▰▱▱▱   7.00  ▰▰▰▰▱   16.8  ▰▰▱▱▱  8,400 kg    30.8 y                      
                                                                                                     
    [y] commit                   5.95 ship y  14.3 Earth y  7,770 kg  final                          
    [x] cancel the plan                                                                              
@@ -169,12 +171,13 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
    at arrival (cruise): alive 55%  tech 10%                                                         
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
                                                                                                     
-destinations  (a number shows its card; then c conserve · s cruise · p push)                        
- [1]  ○ Alpha Centauri     4.4 ly   4.37 y old none                                                 
- [3]  ◆ Gliese 1061       12.0 ly   12.0 y old strong                                               
- [10] ○ Ross 128 b        11.0 ly   11.0 y old none                                                 
- [11] ● Teegarden b       12.5 ly   12.5 y old hint                                                 
- [12] ○ Wolf 1061 c       14.0 ly   14.0 y old none                                                 
+destinations  (a number opens its card; then c conserve · s cruise · p push)                        
+  by cruise:             ship years    Earth years    mass spent      light on arrival              
+ [1]  ○ Alpha Centauri   ▰▱▱▱▱   2.19  ▰▱▱▱▱   5.24  ▰▱▱▱▱  5,511 kg    9.61 y                      
+ [3]  ◆ Gliese 1061      ▰▰▱▱▱   6.00  ▰▰▰▱▱   14.4  ▰▰▱▱▱  7,800 kg    26.4 y                      
+ [10] ○ Ross 128 b       ▰▰▱▱▱   5.50  ▰▰▰▱▱   13.2  ▰▰▱▱▱  7,500 kg    24.2 y                      
+ [11] ● Teegarden b      ▰▰▱▱▱   6.25  ▰▰▰▱▱   15.0  ▰▰▱▱▱  7,950 kg    27.5 y                      
+ [12] ○ Wolf 1061 c      ▰▰▱▱▱   7.00  ▰▰▰▰▱   16.8  ▰▰▱▱▱  8,400 kg    30.8 y                      
                                                                                                     
    [y] commit                   5.95 ship y  14.3 Earth y  7,770 kg  final                          
    [x] cancel the plan                                                                              
@@ -358,12 +361,13 @@ reason card [3] ◆ Gliese 1061 · technosignature · strong · 12.0 ly · light
    at arrival (cruise): alive 55%  tech 10%                                                         
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
                                                                                                     
-destinations  (a number shows its card; then c conserve · s cruise · p push)                        
- [1]  ○ Alpha Centauri     4.4 ly   4.37 y old none                                                 
- [2]  ● Tau Ceti e        11.9 ly   11.9 y old hint                                                 
- [10] ○ Ross 128 b        11.0 ly   11.0 y old none                                                 
- [11] ● Teegarden b       12.5 ly   12.5 y old hint                                                 
- [12] ○ Wolf 1061 c       14.0 ly   14.0 y old none                                                 
+destinations  (a number opens its card; then c conserve · s cruise · p push)                        
+  by cruise:             ship years    Earth years    mass spent      light on arrival              
+ [1]  ○ Alpha Centauri   ▰▱▱▱▱   2.19  ▰▱▱▱▱   5.24  ▰▰▱▱▱  5,511 kg    9.61 y                      
+ [2]  ● Tau Ceti e       ▰▰▱▱▱   5.95  ▰▰▰▱▱   14.3  ▰▰▰▱▱  7,770 kg    26.2 y                      
+ [10] ○ Ross 128 b       ▰▰▱▱▱   5.50  ▰▰▰▱▱   13.2  ▰▰▰▱▱  7,500 kg    24.2 y                      
+ [11] ● Teegarden b      ▰▰▱▱▱   6.25  ▰▰▰▱▱   15.0  ▰▰▰▱▱  7,950 kg    27.5 y                      
+ [12] ○ Wolf 1061 c      ▰▰▱▱▱   7.00  ▰▰▰▰▱   16.8  ▰▰▰▱▱  8,400 kg    30.8 y                      
                                                                                                     
    [w] wait a year              1.00 ship y  1.00 Earth y  0 kg  new light arrives                  
    [e] end the voyage                                                                               
@@ -389,12 +393,13 @@ reason card [3] ◆ Gliese 1061 · technosignature · strong · 12.0 ly · light
    at arrival (cruise): alive 55%  tech 10%                                                         
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
                                                                                                     
-destinations  (a number shows its card; then c conserve · s cruise · p push)                        
- [1]  ○ Alpha Centauri     4.4 ly   4.37 y old none                                                 
- [2]  ● Tau Ceti e        11.9 ly   11.9 y old hint                                                 
- [10] ○ Ross 128 b        11.0 ly   11.0 y old none                                                 
- [11] ● Teegarden b       12.5 ly   12.5 y old hint                                                 
- [12] ○ Wolf 1061 c       14.0 ly   14.0 y old none                                                 
+destinations  (a number opens its card; then c conserve · s cruise · p push)                        
+  by cruise:             ship years    Earth years    mass spent      light on arrival              
+ [1]  ○ Alpha Centauri   ▰▱▱▱▱   2.19  ▰▱▱▱▱   5.24  ▰▱▱▱▱  5,511 kg    9.61 y                      
+ [2]  ● Tau Ceti e       ▰▰▱▱▱   5.95  ▰▰▰▱▱   14.3  ▰▰▱▱▱  7,770 kg    26.2 y                      
+ [10] ○ Ross 128 b       ▰▰▱▱▱   5.50  ▰▰▰▱▱   13.2  ▰▰▱▱▱  7,500 kg    24.2 y                      
+ [11] ● Teegarden b      ▰▰▱▱▱   6.25  ▰▰▰▱▱   15.0  ▰▰▱▱▱  7,950 kg    27.5 y                      
+ [12] ○ Wolf 1061 c      ▰▰▱▱▱   7.00  ▰▰▰▰▱   16.8  ▰▰▱▱▱  8,400 kg    30.8 y                      
                                                                                                     
    [y] commit                   5.95 ship y  14.3 Earth y  7,770 kg  final                          
    [x] cancel the plan                                                                              
