@@ -344,7 +344,7 @@ arrival (never before one; canon living-worlds.md §1): `world`, `name`, `host`,
 `pictureOf(h: HindsightView) -> Option[PictureRef]` for a world with life (any state but sterile):
 `{key, conds, prompt, caption, world, name, tArrive}`. `conditions(l)` are the buckets (star, age,
 light, size, spin, life, air, cover, traits), `canonical(cs)` their text
-(`world-picture/1|star=…|…|traits=none`), `keyOf(cs)` its sha256: the same conditions give the same
+(`world-picture/2|star=…|…|traits=none`), `keyOf(cs)` its sha256: the same conditions give the same
 key and the same prompt in every game. `pictureWith(h, Some(bio))` fills the trait slot from a
 `BioKey {schema, buckets}` (D-194's BiosphereView buckets): `traits=<schema>/energy:…,colour:…,realm:…,biome:…`. `nearestOf(cs, entries)` picks the corpus picture that may
 stand in (the same life and star class, the fewest weighted differences, then the smaller key).

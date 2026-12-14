@@ -44,7 +44,7 @@ import stapledons/sim/loop/tui (uiView, ribbonRows)
 import stapledons/sim/loop/session (Session, start, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
   keysText, view, keyFromLine, runInputKeys, runSeed, ended, kernelAgrees, digitsPending, feedLog, withLive, waitingVoice, answerVoice,
   voiceRequest, voiceReq, voiceAnswer, Heard, isVoiceLine, voiceLine, voiceOfLine, isWaiting,
-  PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, pictureRequest, pictureReq, pictureAnswer, paintedCount, isPictureLine, pictureOfLine, pictureLine)
+  PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, pictureRequest, pictureReq, pictureAnswer, paintedCount, isPictureLine, pictureOfLine, pictureLine, paintRefusal)
 import stapledons/sim/loop/picture (PictureRef, CorpusEntry, exactOf, nearestOf, pictureOf, canonical as canonicalText)
 import stapledons/sim/loop/screens (ScreenId, Hindsight)
 
@@ -154,28 +154,28 @@ func corpusHere(dir: string) -> [CorpusEntry] ! {FS} = filterE(\e. fileExists(bl
 -- At most this many pictures painted live in one game (US$0.039 each at the image model's price,
 -- inside the game's spend ceiling); then the corpus and its nearest picture only.
 pure func paintCap() -> int = 8
--- How long to wait for a painting (the image model takes 5 to 30 s), in polls of voicePollMs.
-pure func paintPolls() -> int = 400
+-- How long to wait for a painting (the image model takes 20 to 60 s; the service allows 120 s), in polls of voicePollMs.
+pure func paintPolls() -> int = 900
 
 -- The picture of an arrival: the corpus's own; else, live (an attended native game with the ai
 -- service running), painted now and added to the player's corpus; else the nearest that may stand
 -- in; else none (the caption). Recorded either way.
-func resolvePicture(ctx: Ctx, session: Option[TerminalSession], s: Session, p: PictureRef) -> PictureRec ! {IO, FS} = {
+func resolvePicture(ctx: Ctx, session: Option[TerminalSession], s: Session, p: PictureRef) -> {rec: PictureRec, note: string} ! {IO, FS} = {
   let dir = ctx.args.pictures
   let here = corpusHere(dir)
   match exactOf(p.key, here) {
-    Some(e) => { at: 0, key: p.key, sha256: e.sha256, via: "corpus", shownKey: e.key, world: p.world },
+    Some(e) => { rec: { at: 0, key: p.key, sha256: e.sha256, via: "corpus", shownKey: e.key, world: p.world, note: "" }, note: "" },
     None => {
       let painted = match session {
-        Some(h) => if ctx.args.voices != "" && paintedCount(s) < paintCap() then paint(ctx, h, s, p) else None,
-        None => None
+        Some(h) => if ctx.args.voices != "" && paintedCount(s) < paintCap() then paint(ctx, h, s, p) else Err(""),
+        None => Err("")
       }
       match painted {
-        Some(sha) => { at: 0, key: p.key, sha256: sha, via: "live", shownKey: p.key, world: p.world },
-        None => match nearestOf(p.conds, here) {
-          Some(e) => { at: 0, key: p.key, sha256: e.sha256, via: "nearest", shownKey: e.key, world: p.world },
-          None => { at: 0, key: p.key, sha256: "", via: "none", shownKey: "", world: p.world }
-        }
+        Ok(sha) => { rec: { at: 0, key: p.key, sha256: sha, via: "live", shownKey: p.key, world: p.world, note: "" }, note: "" },
+        Err(why) => { rec: match nearestOf(p.conds, here) {
+          Some(e) => { at: 0, key: p.key, sha256: e.sha256, via: "nearest", shownKey: e.key, world: p.world, note: paintRefusal(why) },
+          None => { at: 0, key: p.key, sha256: "", via: "none", shownKey: "", world: p.world, note: paintRefusal(why) }
+        }, note: paintRefusal(why) }
       }
     }
   }
@@ -184,16 +184,16 @@ func resolvePicture(ctx: Ctx, session: Option[TerminalSession], s: Session, p: P
 -- Ask the ai service (tools/loop_voices.sh runs it) to paint p; on an answer, copy the PNG into the
 -- corpus and append its index line (key, conditions, sha256, model, seed, prompt sha256, labelled
 -- generated: canon living-worlds.md acceptance 5). Any key, a refusal or the wait running out: None.
-func paint(ctx: Ctx, handle: TerminalSession, s: Session, p: PictureRef) -> Option[string] ! {IO, FS} = {
+func paint(ctx: Ctx, handle: TerminalSession, s: Session, p: PictureRef) -> Result[string, string] ! {IO, FS} = {
   let req = pictureReq(s)
   draw(ctx, { s | ui: { s.ui | message: "◌ painting ${p.name} from orbit… (any key: don't wait)" } }, ctx.resolved.dimensions.columns, ctx.resolved.dimensions.rows)
   appendFile("${ctx.args.voices}/requests.ndjson", "${pictureRequest(p, req, s.seed)}\n")
   match pollPicture(ctx, handle, req, paintPolls()) {
-    None => None,
-    Some(pt) => match readFileBase64("${ctx.args.voices}/cache/${pt.path}") {
-      Err(_) => None,
+    Err(why) => Err(why),
+    Ok(pt) => match readFileBase64("${ctx.args.voices}/cache/${pt.path}") {
+      Err(_) => Err("bad_output"),
       Ok(b64) => match fromBase64(b64) {
-        None => None,
+        None => Err("bad_output"),
         Some(data) => {
           let dir = ctx.args.pictures
           mkdirAll("${dir}/blobs")
@@ -201,26 +201,37 @@ func paint(ctx: Ctx, handle: TerminalSession, s: Session, p: PictureRef) -> Opti
           appendFile("${dir}/local.ndjson", "${encode(jo([kv("key", js(p.key)), kv("canonical", js(canonicalText(p.conds))), kv("sha256", js(pt.sha256)),
             kv("model", js(pt.model)), kv("seed", jint(if s.seed < 0 then 0 - s.seed else s.seed)), kv("prompt_sha256", js(sha256Hex(p.prompt))), kv("usd", jnum(pt.usd)),
             kv("generated", jb(true)), kv("source", js("live"))]))}\n")
-          Some(pt.sha256)
+          waitBaked(handle, "${dir}/baked/${pt.sha256}.cells", 50)
+          Ok(pt.sha256)
         }
       }
     }
   }
 }
 
-func pollPicture(ctx: Ctx, handle: TerminalSession, req: int, left: int) -> Option[{sha256: string, path: string, model: string, usd: float}] ! {IO, FS} = {
+-- The voices script's baker turns a new picture into terminal art within a few seconds; wait for
+-- it (at most 50 polls, any key stops waiting) so the arrival shows the art, not just the caption.
+func waitBaked(handle: TerminalSession, path: string, left: int) -> () ! {IO, FS} =
+  if fileExists(path) || left <= 0 then () else match readEvent(handle, voicePollMs()) {
+    Ok(e) => match normalize(e) { NoInput => waitBaked(handle, path, left - 1), Sized(_, _) => waitBaked(handle, path, left - 1), _ => () },
+    Err(_) => ()
+  }
+
+-- Err(code): the service refused (key_rejected:<provider> at once), "timeout", or "" for a key
+-- pressed (the player chose not to wait: nothing to say).
+func pollPicture(ctx: Ctx, handle: TerminalSession, req: int, left: int) -> Result[{sha256: string, path: string, model: string, usd: float}, string] ! {IO, FS} = {
   let path = "${ctx.args.voices}/out.ndjson"
   let got = if fileExists(path) then pictureAnswer(readFile(path), req) else None
   match got {
-    Some(Ok(pt)) => Some(pt),
-    Some(Err(_)) => None,
-    None => if left <= 0 then None else match readEvent(handle, voicePollMs()) {
+    Some(Ok(pt)) => Ok(pt),
+    Some(Err(code)) => Err(code),
+    None => if left <= 0 then Err("timeout") else match readEvent(handle, voicePollMs()) {
       Ok(e) => match normalize(e) {
         NoInput => pollPicture(ctx, handle, req, left - 1),
         Sized(_, _) => pollPicture(ctx, handle, req, left - 1),
-        _ => None
+        _ => Err("")
       },
-      Err(_) => None
+      Err(_) => Err("")
     }
   }
 }
@@ -230,7 +241,8 @@ func pictureNowResolved(ctx: Ctx, session: Option[TerminalSession], s: Session) 
   match wantedPicture(s) {
     None => s,
     Some(p) => {
-      let next = answerPicture(s, resolvePicture(ctx, session, s, p))
+      let got = resolvePicture(ctx, session, s, p)
+      let next = answerPicture(s, got.rec)
       save(ctx, next)
       next
     }
@@ -565,7 +577,7 @@ export pure func rebuildWith(r: Run, trailing: [string], pics: [PictureRec]) -> 
 pure func runPictures(text: string) -> [PictureRec] =
   filterMap(\l. match decode(l) {
     Ok(j) => match getString(j, "kind") {
-      Some("picture") => Some({ at: match getNumber(j, "after") { Some(x) => floatToInt(x), None => 0 }, key: strOr(j, "key"), sha256: strOr(j, "sha256"), via: strOr(j, "via"), shownKey: strOr(j, "shown"), world: strOr(j, "world") }),
+      Some("picture") => Some({ at: match getNumber(j, "after") { Some(x) => floatToInt(x), None => 0 }, key: strOr(j, "key"), sha256: strOr(j, "sha256"), via: strOr(j, "via"), shownKey: strOr(j, "shown"), world: strOr(j, "world"), note: strOr(j, "note") }),
       _ => None
     },
     Err(_) => None

@@ -31,7 +31,9 @@ import std/list (map, filter, foldl, length, any)
 import std/string (join, substring, length as strLength, split, startsWith)
 import std/option (Option, Some, None)
 
-export pure func schemaVersion() -> string = "world-picture/1"
+-- /2 (2026-12-14): the first live picture drew Earth itself (Africa, Europe, city lights on a world
+-- without minds), so the prompt now says the world is not Earth and which night sides are dark.
+export pure func schemaVersion() -> string = "world-picture/2"
 export pure func traitSchema() -> string = "none"
 
 -- A world's biosphere as the key needs it: its schema id and its buckets (BiosphereView.buckets).
@@ -211,9 +213,9 @@ pure func lifeWords(life: string, cover: string, star: string, traits: [(string,
   let plants = if traits != [] then biosphereWords(traits)
     else if cover == "vegetation" then "Land is covered with ${plantColour(star)}." else "No vegetation shows on the land, which is bare rock and soil; any larger life lives in the seas."
   match life {
-    "microbial" => "Life is microbial only: coloured microbial mats along coasts and in shallow seas, no land plants. ${if cover == "vegetation" then "Microbial films tint the land, ${plantColour(star)}." else "Bare land."}",
-    "complex" => "Complex life. ${plants} No artificial structures.",
-    "pretech" => "Complex life, and minds without industry. ${plants} Nothing artificial is visible from orbit.",
+    "microbial" => "Life is microbial only: coloured microbial mats along coasts and in shallow seas, no land plants. ${if cover == "vegetation" then "Microbial films tint the land, ${plantColour(star)}." else "Bare land."} The night side is completely dark.",
+    "complex" => "Complex life. ${plants} No artificial structures; the night side is completely dark, with no lights.",
+    "pretech" => "Complex life, and minds without industry. ${plants} Nothing artificial is visible from orbit; the night side is dark except perhaps a few faint fires.",
     "technological" => "A technological civilisation. ${plants} On the night side only, city lights in clusters and lines along coasts and rivers; on the day side a faint brownish industrial haze over some regions; a few tiny glints of satellites.",
     "remnant" => "The ruins of a civilisation that ended. ${plants} Dark, unlit grey scars where cities were, overgrown at the edges; no lights anywhere on the night side.",
     "transcended" => "A world whose civilisation has gone beyond the visible. ${plants} Faint regular geometric traces on the land; no lights, no haze.",
@@ -232,6 +234,7 @@ export pure func promptOf(cs: [Cond]) -> string = {
   join(" ", [
     "A true-colour photograph of a whole planet seen from orbit by a spacecraft camera, the full disc against black space.",
     "Photometric and physically plausible, like a NASA or ESA image: natural colours, no added saturation, no painted glow, no lens flare, no text, no labels, no frame, no spacecraft in view.",
+    "This is an alien world, not Earth: invent unfamiliar continents, coastlines and seas; no recognisable Earth geography.",
     "The planet is ${sizeWords(condOf(cs, "size"))}, lit from one side by ${starColour(star)}; the camera is balanced for sunlight on Earth, so the star's colour tints the whole lit side.",
     phaseWords(condOf(cs, "life")),
     climate(condOf(cs, "light"), condOf(cs, "spin")),

@@ -21,7 +21,7 @@ import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import std/json (Json, encode, decode, jo, ja, kv, js, jint, jb, get, getString, getInt, getNumber)
 import std/list (map, filter, foldl, length, drop, take, reverse, any)
-import std/string (join, startsWith, stripPrefix, stripSuffix, lines, length as strLength)
+import std/string (join, startsWith, stripPrefix, stripSuffix, lines, substring, length as strLength)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 
@@ -58,7 +58,9 @@ export type Session = {
 -- for a missing one; none: no picture, the caption only). `at` is the number of inputs played when
 -- it was shown. It goes into the run file and the key log, so a replay shows the same picture
 -- offline; it never reaches step (pictures change nothing in the game, AC15).
-export type PictureRec = { at: int, key: string, sha256: string, via: string, shownKey: string, world: string } deriving (Eq)
+-- note: what the screen said when a picture could not be painted (paintRefusal), recorded so a
+-- replay shows the same screen; "" when there was nothing to say.
+export type PictureRec = { at: int, key: string, sha256: string, via: string, shownKey: string, world: string, note: string } deriving (Eq)
 
 pure func section(title: string, body: string) -> string = "## ${title}\n\n```text\n${body}\n```\n"
 
@@ -192,13 +194,13 @@ export pure func answerPicture(s: Session, r: PictureRec) -> Session = match s.w
   None => s,
   Some(p) => {
     let rec = { r | at: length(s.inputs), key: p.key, world: p.world }
-    { s | wantPicture: None, shown: s.shown ++ [rec], keys: s.keys ++ [pictureLine(rec)],
+    { s | wantPicture: None, shown: s.shown ++ [rec], keys: s.keys ++ [pictureLine(rec)], ui: if rec.note == "" then s.ui else { s.ui | message: rec.note },
       md: s.md ++ ["▣ picture of ${p.name} from orbit: ${p.caption} · ${viaWords(rec.via)} · key ${shortKey(p.key)}${if rec.sha256 == "" then "" else " · png ${shortKey(rec.sha256)} · a generated image"}\n"] }
   }
 }
 
 pure func picJson(r: PictureRec) -> Json =
-  jo([kv("key", js(r.key)), kv("sha256", js(r.sha256)), kv("via", js(r.via)), kv("shown", js(r.shownKey)), kv("world", js(r.world))])
+  jo([kv("key", js(r.key)), kv("sha256", js(r.sha256)), kv("via", js(r.via)), kv("shown", js(r.shownKey)), kv("world", js(r.world))] ++ (if r.note == "" then [] else [kv("note", js(r.note))]))
 
 -- The key log's picture line: <picture {"key":…,"sha256":…,"via":…,"shown":…,"world":…}>.
 export pure func pictureLine(r: PictureRec) -> string = "<picture ${encode(picJson(r))}>"
@@ -206,13 +208,13 @@ export pure func isPictureLine(line: string) -> bool = startsWith(line, "<pictur
 pure func strOf(j: Json, k: string) -> string = match getString(j, k) { Some(x) => x, None => "" }
 export pure func pictureOfLine(line: string) -> Option[PictureRec] =
   match decode(stripSuffix(stripPrefix(line, "<picture "), ">")) {
-    Ok(j) => Some({ at: 0, key: strOf(j, "key"), sha256: strOf(j, "sha256"), via: strOf(j, "via"), shownKey: strOf(j, "shown"), world: strOf(j, "world") }),
+    Ok(j) => Some({ at: 0, key: strOf(j, "key"), sha256: strOf(j, "sha256"), via: strOf(j, "via"), shownKey: strOf(j, "shown"), world: strOf(j, "world"), note: strOf(j, "note") }),
     Err(_) => None
   }
 
 -- The run file's picture lines (after the inputs; decodeRun skips them, so they never reach step).
 pure func pictureRunLine(r: PictureRec) -> string =
-  encode(jo([kv("kind", js("picture")), kv("after", jint(r.at)), kv("key", js(r.key)), kv("sha256", js(r.sha256)), kv("via", js(r.via)), kv("shown", js(r.shownKey)), kv("world", js(r.world))]))
+  encode(jo([kv("kind", js("picture")), kv("after", jint(r.at)), kv("key", js(r.key)), kv("sha256", js(r.sha256)), kv("via", js(r.via)), kv("shown", js(r.shownKey)), kv("world", js(r.world))] ++ (if r.note == "" then [] else [kv("note", js(r.note))])))
 
 -- The ai service's request for a picture (kind world, D-193): the key's variant is 16 hex of the
 -- content key, the prompt goes as the context's `scene` (the service adds nothing), the seed is
@@ -225,6 +227,20 @@ export pure func pictureRequest(p: PictureRef, req: int, seed: int) -> string =
     kv("constraints", jo([kv("max_chars", jint(4000)), kv("no_numerals", jb(false)), kv("emotions", ja([]))])),
     kv("context", jo([kv("scene", js(p.prompt)), kv("conditions", js(p.key))])),
     kv("expires_tick", jint(0))]))
+
+-- A refusal's code; a rejected key names the provider that refused it ("key_rejected:gemini"), so the
+-- client can say which key at once (D-193).
+pure func errorOf(j: Json) -> string = match getString(j, "code") {
+  Some("key_rejected") => "key_rejected:${match get(j, "meta") { Some(m) => (match getString(m, "route") { Some(r) => r, None => "?" }), None => "?" }}",
+  Some(c) => c,
+  None => "error"
+}
+-- What the screen says when a picture could not be painted, or "" for nothing to say.
+export pure func paintRefusal(code: string) -> string =
+  if startsWith(code, "key_rejected:") then "picture: key rejected (${substring(code, 13, strLength(code))}), using block art"
+  else if code == "budget" then "picture: over the game's AI ceiling, using block art"
+  else if code == "no_key" then "picture: no image key, using block art"
+  else if code == "" then "" else "picture: not painted (${code}), using block art"
 
 -- The service's answer to a picture request: the PNG's sha256, its path in the service's cache
 -- directory, the model and what it cost; Err(code) when it refused; None while nothing has come.
@@ -246,7 +262,7 @@ pure func paintedOf(l: string, req: string) -> Option[Result[Painted, string]] =
         }),
         _ => Some(Err("bad_output"))
       })
-      else Some(Err(match getString(j, "code") { Some(c) => c, None => "error" })),
+      else Some(Err(errorOf(j))),
     _ => None
   }
 }
@@ -331,7 +347,7 @@ pure func answerOf(l: string, req: string) -> Option[Result[Heard, string]] = ma
         Some(b) => Some(Ok({ reply: { text: b, via: "live" }, usd: match get(j, "meta") { Some(m) => (match getNumber(m, "usd") { Some(u) => u, None => 0.0 }), None => 0.0 } })),
         None => Some(Err("bad_output"))
       })
-      else Some(Err(match getString(j, "code") { Some(c) => c, None => "error" })),
+      else Some(Err(errorOf(j))),
     _ => None
   }
 }
