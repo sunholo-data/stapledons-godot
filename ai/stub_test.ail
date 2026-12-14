@@ -16,8 +16,8 @@ import ./route (Routing, parseRouting)
 import ./wire (Request, Out, OOk, OErr, CtxField, CStr, encodeOut, usdStr)
 import ./spend (Price, Ledger, ledgerOf, total, spentBy, cost, usdOf)
 import ./cache (Blob, Op, Mkdir, Write, WriteSide, Rename, Append, blobOps)
-import ./provider (Ctx, Case, Png, Step, Act, WriteBlob, AppendUsage, Say, Prep, Done, Run, prepare, failed, handle, rejectedStatus, withoutKey, afterRejected, reservation, textCallCap, ttsCallCap, stubText, spelled, textBody, parseStubText, providerOf, providerName, requestError, Stub, Live)
-import ./reply (Image, pngSize, parseOpenRouterImage, openRouterImageBody, keyRefused)
+import ./provider (Ctx, Case, Png, Step, Act, WriteBlob, AppendUsage, Say, Prep, Done, Run, prepare, failed, handle, okImage, rejectedStatus, withoutKey, afterRejected, reservation, textCallCap, ttsCallCap, stubText, spelled, textBody, parseStubText, providerOf, providerName, requestError, Stub, Live)
+import ./reply (Image, pngSize, jpegSize, parseOpenRouterImage, openRouterImageBody, keyRefused, parseGeminiPicture, parseGeminiImage)
 
 pure func routing() -> Routing = match parseRouting(join("", [
   "{\"v\":1,\"routes\":{\"text\":[{\"provider\":\"openrouter\",\"model\":\"openrouter:v/m\"},{\"provider\":\"gemini\",\"model\":\"gtext\"}],",
@@ -143,6 +143,30 @@ export pure func checkStubKeyRejected() -> bool {
   keyRefused("openrouter", 401, "") && !keyRefused("openrouter", 400, "") && !keyRefused("gemini", 500, "")
 }
 
+-- A JPEG-shaped reply (D-193): Gemini answers a world picture as image/jpeg. Its size comes from
+-- the start-of-frame segment (here 128 x 64); the world parser takes it, the PNG-only parser (for
+-- portraits and sprite sheets) still refuses it; OpenRouter's JPEG data URL parses too; the
+-- answer's blob, path and descriptor say jpg and image/jpeg.
+pure func tinyJpeg() -> string = "/9j/4AAQSkZJRgABAQAAAQABAAD/wAARCABAAIADASIAAhEBAxEB/9k="
+pure func geminiJpegReply() -> string =
+  concat(["{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"a world\"},{\"inlineData\":{\"mimeType\":\"image/jpeg\",\"data\":\"", tinyJpeg(), "\"}}]},\"finishReason\":\"STOP\"}]}"])
+export pure func checkStubJpeg() -> bool {
+  let r = worldRq("18", "A true-colour photograph of a whole planet.");
+  let jpegStep = match (prepare(bothCtx(), half(), r, "live"), parseGeminiPicture(geminiJpegReply())) {
+    (Run(j), Ok(img)) => Some(okImage(half(), j, "live", { tokensIn: 0, tokensOut: 0, calls: 1 }, 0, img)),
+    _ => None
+  };
+  (match fromBase64(tinyJpeg()) { Some(b) => (match jpegSize(b) { Some(z) => z.w == 128 && z.h == 64, None => false }) && (match pngSize(b) { None => true, Some(_) => false }), None => false }) &&
+  (match parseGeminiPicture(geminiJpegReply()) { Ok(img) => img.w == 128 && img.h == 64, Err(_) => false }) &&
+  (match parseGeminiImage(geminiJpegReply()) { Ok(_) => false, Err(e) => e == "bad_output" }) &&
+  (match parseOpenRouterImage(concat(["{\"choices\":[{\"message\":{\"images\":[{\"image_url\":{\"url\":\"data:image/jpeg;base64,", tinyJpeg(), "\"}}]}}]}"])) { Ok(img) => img.w == 128, Err(_) => false }) &&
+  (match jpegStep {
+    Some(st) => (match okOf(st) { Some(o) => contains(o.body, "\"mime\":\"image/jpeg\"") && contains(o.body, "\"width\":128"), None => false }) &&
+      (match blobOf(st.acts) { Some(b) => b.ext == "jpg" && b.mime == "image/jpeg", None => false }),
+    None => false
+  })
+}
+
 -- Stub voice (AI.5): one Ogg Opus clip, the descriptor with the derived key variant.
 export pure func checkStubVoice() -> bool {
   let v = answer(bothCtx(), voiceRq("12"));
@@ -266,7 +290,7 @@ export pure func checkVoiceIndex() -> bool {
   (match blobOf(answer(bothCtx(), rq("9", "portrait", "line", ckey("portrait", "neutral", "0"))).acts) { Some(b) => !contains(b.index, "duration_ms") && noSide(b), None => false })
 }
 
-export pure func stubChecks() -> bool = checkStubText() && checkStubRoutes() && checkStubImage() && checkStubVoice() && checkStubWorld() && checkStubKeyRejected() && checkStubBudget() && checkStubActs() && checkCacheOps() && checkStubRefusals() && checkFailedCharges() && checkInterruptedCharges() && checkVoiceIndex()
+export pure func stubChecks() -> bool = checkStubText() && checkStubRoutes() && checkStubImage() && checkStubVoice() && checkStubWorld() && checkStubKeyRejected() && checkStubJpeg() && checkStubBudget() && checkStubActs() && checkCacheOps() && checkStubRefusals() && checkFailedCharges() && checkInterruptedCharges() && checkVoiceIndex()
 
 test "AI.4 stub text: words for numbers, first allowed emotion, trimmed, fixture cases" { checkStubText() }
 test "AI.4 stub answers every route and stamps meta.route" { checkStubRoutes() }
@@ -274,6 +298,7 @@ test "AI.4 stub portrait and avatar: committed PNG and descriptor" { checkStubIm
 test "AI.5 stub voice: one Ogg Opus clip and its descriptor" { checkStubVoice() }
 test "D-193 stub world picture: the scene is the whole prompt; a PNG on the image route; no scene is refused" { checkStubWorld() }
 test "D-193 a rejected key: not billed, the next hop or key_rejected at once; OpenRouter's image reply parses" { checkStubKeyRejected() }
+test "D-193 a JPEG world picture: sized from its frame header, stored as jpg; portraits stay PNG-only" { checkStubJpeg() }
 test "AI.5 budget refused once the total would pass the ceiling" { checkStubBudget() }
 test "AI.5 acts: blob and usage before the result" { checkStubActs() }
 test "AI.5 blob writes: temp file, rename, then the index line" { checkCacheOps() }

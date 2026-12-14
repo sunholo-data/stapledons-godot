@@ -24,7 +24,7 @@ import std/net (httpRequest)
 import ./wire (Seg)
 import ./spend (Units)
 import ./provider (Job, Style, styleFor, textCap, ttsCap, textCallCap, ttsCallCap)
-import ./reply (keyRefused, Reply, Image, ImageReply, Billed, textOf, stepReply, openRouterBody, parseOpenRouter, parseImage, parseGeminiImage, ttsBody, parseTts, billedOpenRouter, billedTts, openRouterImageBody, parseOpenRouterImage)
+import ./reply (keyRefused, parseGeminiPicture, Reply, Image, ImageReply, Billed, textOf, stepReply, openRouterBody, parseOpenRouter, parseImage, parseGeminiImage, ttsBody, parseTts, billedOpenRouter, billedTts, openRouterImageBody, parseOpenRouterImage)
 import ./check (statusOf)
 import ./sprite_sheet (ImageConfig, RefImage, geminiImageEndpoint, imageConfigForKind, buildNanoBananaRequest)
 import ./voice (Clip, assemble)
@@ -110,6 +110,17 @@ export func openRouterImageAt(base: string, j: Job, key: string) -> Result[Image
     Ok(resp) => if callRejected("openrouter", resp.status, resp.body) then Err(rejectedCode(resp.status)) else parseOpenRouterImage(resp.body)
   }
 export func openRouterImage(j: Job, key: string) -> Result[Image, string] ! {Net} = openRouterImageAt(openRouterBase(), j, key)
+
+-- A world picture from Gemini (D-193): the same call, PNG or JPEG accepted.
+export func geminiPictureNet(j: Job, key: string) -> Result[Image, string] ! {Net} =
+  match buildNanoBananaRequest(j.prompt.user, imageConfigForKind(j.r.kind), []) {
+    Err(_) => Err("bad_request"),
+    Ok(body) => match httpRequest("POST", geminiImageEndpoint(geminiBase(), j.hop.model),
+        [{ name: "x-goog-api-key", value: key }, { name: "Content-Type", value: "application/json" }], body) {
+      Err(_) => Err("provider_error"),
+      Ok(resp) => if callRejected("gemini", resp.status, resp.body) then Err(rejectedCode(resp.status)) else parseGeminiPicture(resp.body)
+    }
+  }
 
 export func geminiImageNet(j: Job, key: string, refs: [RefImage]) -> Result[Image, string] ! {Net} =
   match geminiImageNetAt(geminiBase(), j.hop.model, key, j.prompt.user, imageConfigForKind(j.r.kind), refs) {

@@ -147,9 +147,11 @@ pure func entryOf(l: string) -> Option[CorpusEntry] = match decode(l) {
   Err(_) => None
 }
 func entriesIn(path: string) -> [CorpusEntry] ! {FS} = if fileExists(path) then filterMap(entryOf, lines(readFile(path))) else []
-pure func blobPath(dir: string, sha: string) -> string = "${dir}/blobs/${sha}.png"
+-- A picture's blob is named by its own sha256 and its format: PNG, or JPEG (Gemini's world pictures).
+pure func blobPath(dir: string, sha: string, ext: string) -> string = "${dir}/blobs/${sha}.${ext}"
+func blobHere(dir: string, sha: string) -> bool ! {FS} = fileExists(blobPath(dir, sha, "png")) || fileExists(blobPath(dir, sha, "jpg"))
 -- The corpus pictures this machine holds (the blob is here).
-func corpusHere(dir: string) -> [CorpusEntry] ! {FS} = filterE(\e. fileExists(blobPath(dir, e.sha256)), entriesIn(sharedIndex()) ++ entriesIn("${dir}/local.ndjson"))
+func corpusHere(dir: string) -> [CorpusEntry] ! {FS} = filterE(\e. blobHere(dir, e.sha256), entriesIn(sharedIndex()) ++ entriesIn("${dir}/local.ndjson"))
 
 -- At most this many pictures painted live in one game (US$0.039 each at the image model's price,
 -- inside the game's spend ceiling); then the corpus and its nearest picture only.
@@ -197,8 +199,9 @@ func paint(ctx: Ctx, handle: TerminalSession, s: Session, p: PictureRef) -> Resu
         Some(data) => {
           let dir = ctx.args.pictures
           mkdirAll("${dir}/blobs")
-          writeFileBytes(blobPath(dir, pt.sha256), data)
-          appendFile("${dir}/local.ndjson", "${encode(jo([kv("key", js(p.key)), kv("canonical", js(canonicalText(p.conds))), kv("sha256", js(pt.sha256)),
+          let ext = if endsWith(pt.path, ".jpg") then "jpg" else "png"
+          writeFileBytes(blobPath(dir, pt.sha256, ext), data)
+          appendFile("${dir}/local.ndjson", "${encode(jo([kv("key", js(p.key)), kv("canonical", js(canonicalText(p.conds))), kv("sha256", js(pt.sha256)), kv("ext", js(ext)),
             kv("model", js(pt.model)), kv("seed", jint(if s.seed < 0 then 0 - s.seed else s.seed)), kv("prompt_sha256", js(sha256Hex(p.prompt))), kv("usd", jnum(pt.usd)),
             kv("generated", jb(true)), kv("source", js("live"))]))}\n")
           waitBaked(handle, "${dir}/baked/${pt.sha256}.cells", 50)

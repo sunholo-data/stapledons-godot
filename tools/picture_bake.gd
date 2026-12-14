@@ -4,7 +4,8 @@ extends SceneTree
 ##
 ##   godot --headless --path . --script tools/picture_bake.gd -- <dir> [<sha256> ...]
 ##
-## For each <dir>/blobs/<sha256>.png (every one lacking a bake when no sha is named) it writes
+## For each <dir>/blobs/<sha256>.png or .jpg (every one lacking a bake when no sha is named; Gemini
+## answers world pictures as JPEG) it writes
 ##   <dir>/baked/<sha256>.cells  tier 2: 12 rows of 24 half-block cells (U+2580, 24-bit colour), the
 ##                               top pixel as the foreground and the bottom as the background, so a
 ##                               cell carries two pixels; works in any true-colour terminal (xterm.js,
@@ -31,7 +32,7 @@ func _init() -> void:
 	var shas: Array = args.slice(1)
 	if shas.is_empty():
 		for f in DirAccess.get_files_at(dir.path_join("blobs")):
-			if f.ends_with(".png") and not FileAccess.file_exists(dir.path_join("baked").path_join(f.get_basename() + ".cells")):
+			if (f.ends_with(".png") or f.ends_with(".jpg")) and not FileAccess.file_exists(dir.path_join("baked").path_join(f.get_basename() + ".cells")):
 				shas.append(f.get_basename())
 	DirAccess.make_dir_recursive_absolute(dir.path_join("baked"))
 	var baked := 0
@@ -47,6 +48,8 @@ func _init() -> void:
 
 func bake(dir: String, sha: String) -> bool:
 	var src := dir.path_join("blobs").path_join(sha + ".png")
+	if not FileAccess.file_exists(src):
+		src = dir.path_join("blobs").path_join(sha + ".jpg")
 	var img := Image.load_from_file(src)
 	if img == null or img.is_empty():
 		print("  FAILED %s: cannot read" % src)

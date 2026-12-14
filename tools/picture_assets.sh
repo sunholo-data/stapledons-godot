@@ -14,7 +14,8 @@
 #
 # Layout. Tracked: data/pictures/index.ndjson (one line per picture: key, the conditions' canonical
 # text, sha256, model, seed, prompt sha256, "generated": true) and data/pictures/SHA256SUMS
-# ("<sha256>  pictures/<sha256>.png"). Untracked (<dir>, default data/raw/pictures): blobs/<sha256>.png,
+# ("<sha256>  pictures/<sha256>.png" or ".jpg": Gemini answers world pictures as JPEG). Untracked
+# (<dir>, default data/raw/pictures): blobs/<sha256>.png|.jpg,
 # baked/<sha256>.cells|.six, local.ndjson (pictures painted on this machine, not yet published).
 # A picture's key is the sha256 of its conditions (sim/loop/picture.ail); its blob is named by the
 # PNG's own sha256, so a blob can never be swapped under a key.
@@ -27,26 +28,28 @@ BUCKET="${PICTURES_BUCKET:-stapledons-voyage-assets}"
 BASE="${PICTURES_BASE_URL:-https://storage.googleapis.com/$BUCKET}"
 GODOT="${GODOT:-godot}"
 
-pins() { [ -f "$SUMS" ] && grep -E '^[0-9a-f]{64}  pictures/[0-9a-f]{64}\.png$' "$SUMS" | cut -c1-64 || true; }
+# One pinned picture per line: "<sha256> <png|jpg>".
+pins() { [ -f "$SUMS" ] && grep -E '^[0-9a-f]{64}  pictures/[0-9a-f]{64}\.(png|jpg)$' "$SUMS" | sed 's/^\([0-9a-f]*\)  pictures\/[0-9a-f]*\.\(png\|jpg\)$/\1 \2/' || true; }
 digest() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
 verify() {
-    bad=0; n=0
-    for sum in $(pins); do
-        f="$DIR/blobs/$sum.png"; [ -f "$f" ] || continue
+    tally=$(mktemp); trap 'rm -f "$tally"' EXIT; n=0
+    pins | while read -r sum ext; do
+        f="$DIR/blobs/$sum.$ext"; [ -f "$f" ] || continue
         n=$((n + 1))
-        [ "$(digest "$f")" = "$sum" ] || { echo "  MISMATCH $f"; bad=$((bad + 1)); }
+        [ "$(digest "$f")" = "$sum" ] || { echo "  MISMATCH $f"; echo x >> "$tally"; }
     done
-    [ "$bad" -eq 0 ] || { echo "pictures-verify: $bad of $n pictures differ from their pins"; return 1; }
-    echo "pictures-verify: $n pinned pictures here match $SUMS ($(pins | wc -l | tr -d ' ') pinned)"
+    bad=$(wc -l < "$tally" | tr -d ' ')
+    [ "$bad" -eq 0 ] || { echo "pictures-verify: $bad pictures differ from their pins"; return 1; }
+    echo "pictures-verify: the pinned pictures here match $SUMS ($(pins | wc -l | tr -d ' ') pinned)"
 }
 
 bake_missing() {
     [ -d "$DIR/blobs" ] || return 0
     need=0
-    for f in "$DIR"/blobs/*.png; do
+    for f in "$DIR"/blobs/*.png "$DIR"/blobs/*.jpg; do
         [ -f "$f" ] || continue
-        b=$(basename "$f" .png)
+        b=$(basename "$f"); b=${b%.*}
         [ -f "$DIR/baked/$b.cells" ] || need=1
     done
     [ "$need" = 1 ] || return 0
@@ -56,18 +59,19 @@ bake_missing() {
 
 fetch() {
     mkdir -p "$DIR/blobs" && { [ -f data/raw/.gdignore ] || { mkdir -p data/raw; : > data/raw/.gdignore; }; }
-    missing=0
-    for sum in $(pins); do
-        f="$DIR/blobs/$sum.png"
+    tally=$(mktemp); trap 'rm -f "$tally"' EXIT
+    pins | while read -r sum ext; do
+        f="$DIR/blobs/$sum.$ext"
         if [ -f "$f" ] && [ "$(digest "$f")" = "$sum" ]; then continue; fi
-        url="$BASE/pictures/$sum.png"
+        url="$BASE/pictures/$sum.$ext"
         if ! curl -fsSL --max-time "${CURL_MAX_TIME:-120}" -o "$f.part" "$url"; then
-            rm -f "$f.part"; echo "  absent   $url"; missing=$((missing + 1)); continue
+            rm -f "$f.part"; echo "  absent   $url"; echo x >> "$tally"; continue
         fi
-        if [ "$(digest "$f.part")" != "$sum" ]; then rm -f "$f.part"; echo "  CORRUPT  $url"; missing=$((missing + 1)); continue; fi
+        if [ "$(digest "$f.part")" != "$sum" ]; then rm -f "$f.part"; echo "  CORRUPT  $url"; echo x >> "$tally"; continue; fi
         mv "$f.part" "$f"; echo "  fetched  $f"
     done
     bake_missing
+    missing=$(wc -l < "$tally" | tr -d ' ')
     [ "$missing" -eq 0 ] || { echo "pictures-assets: $missing pinned picture(s) not fetched"; return 1; }
     echo "pictures-assets: $(pins | wc -l | tr -d ' ') pinned pictures in $DIR/blobs"
 }
@@ -83,11 +87,12 @@ publish() {
         sha=$(printf '%s' "$line" | sed -n 's/.*"sha256":"\([0-9a-f]\{64\}\)".*/\1/p')
         key=$(printf '%s' "$line" | sed -n 's/.*"key":"\([0-9a-f]\{64\}\)".*/\1/p')
         [ -n "$sha" ] && [ -n "$key" ] || { echo "pictures-publish: a local line without key or sha256" >&2; exit 1; }
-        [ -f "$DIR/blobs/$sha.png" ] && [ "$(digest "$DIR/blobs/$sha.png")" = "$sha" ] || { echo "pictures-publish: $sha.png missing or not matching" >&2; exit 1; }
+        ext=png; [ -f "$DIR/blobs/$sha.jpg" ] && ext=jpg
+        [ -f "$DIR/blobs/$sha.$ext" ] && [ "$(digest "$DIR/blobs/$sha.$ext")" = "$sha" ] || { echo "pictures-publish: $sha missing or not matching" >&2; exit 1; }
         if [ -f "$INDEX" ] && grep -q "\"key\":\"$key\"" "$INDEX"; then continue; fi
         grep -q "\"key\":\"$key\"" "$stage/new.ndjson" && continue
         printf '%s\n' "$line" >> "$stage/new.ndjson"
-        cp "$DIR/blobs/$sha.png" "$stage/$sha.png"
+        cp "$DIR/blobs/$sha.$ext" "$stage/$sha.$ext"
     done < "$local_idx"
     [ -s "$stage/new.ndjson" ] || { echo "pictures-publish: every local picture is already shared"; return 0; }
     # Secret values (memory: evidence publish secret guard): the environment's key-like variables and
@@ -97,15 +102,16 @@ publish() {
     if [ -s "$appdir/ai_key_openrouter" ]; then PICTURES_GUARD_OPENROUTER_KEY=$(cat "$appdir/ai_key_openrouter"); export PICTURES_GUARD_OPENROUTER_KEY; fi
     sh tools/evidence_secret_guard.sh --require-candidates -- "$stage" || { echo "pictures-publish: refused by the secret guard; nothing uploaded" >&2; exit 1; }
     unset PICTURES_GUARD_GEMINI_KEY PICTURES_GUARD_OPENROUTER_KEY
-    for f in "$stage"/*.png; do
-        sha=$(basename "$f" .png); obj="gs://$BUCKET/pictures/$sha.png"
+    for f in "$stage"/*.png "$stage"/*.jpg; do
+        [ -f "$f" ] || continue
+        name=$(basename "$f"); obj="gs://$BUCKET/pictures/$name"
         if gcloud storage objects describe "$obj" >/dev/null 2>&1; then echo "  exists   $obj"; continue; fi
         gcloud storage cp --no-clobber --cache-control="public, max-age=31536000, immutable" "$f" "$obj"
         echo "  uploaded $obj"
     done
     mkdir -p "$(dirname "$INDEX")"
     cat "$stage/new.ndjson" >> "$INDEX"
-    sed -n 's/.*"sha256":"\([0-9a-f]\{64\}\)".*/\1  pictures\/\1.png/p' "$stage/new.ndjson" >> "$SUMS"
+    for f in "$stage"/*.png "$stage"/*.jpg; do [ -f "$f" ] || continue; name=$(basename "$f"); echo "${name%.*}  pictures/$name"; done >> "$SUMS"
     sort -u -o "$SUMS" "$SUMS"
     echo "pictures-publish: $(wc -l < "$stage/new.ndjson" | tr -d ' ') picture(s) shared; commit $INDEX and $SUMS"
 }

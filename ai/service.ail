@@ -36,7 +36,7 @@ import ./provider (Provider, Stub, Live, Ctx, Png, Act, WriteBlob, AppendUsage, 
 import ./spend (Ledger, ledgerFrom, spentError, parsePrices, ceilingError)
 import ./prompt (parseLore)
 import ./cache (writeBlob, appendUsage, reserveUsage)
-import ./adapters (geminiText, openRouterText, geminiImage, geminiVoice, geminiImageNet, openRouterImage)
+import ./adapters (geminiText, openRouterText, geminiImage, geminiVoice, geminiPictureNet, openRouterImage)
 
 export type Config = { provider: string, keys_present: [string], text_only: bool, cache_dir: string, routing: string, fixtures: string }
 -- `spent` is spelled out, not [Spent]: an imported record alias inside a list
@@ -160,7 +160,7 @@ func liveRun(c: Ctx, k: Keys, l: Ledger, j: Job) -> Step ! {Net, AI} {
   } else if j.r.kind == "world" then {
     -- D-193: world pictures over std/net, so a refused key is an answer (key_rejected), not a
     -- stopped process; OpenRouter is the second hop. A rejected call was not billed.
-    let got = if prov == "openrouter" then openRouterImage(j, k.openrouter) else geminiImageNet(j, k.gemini, []);
+    let got = if prov == "openrouter" then openRouterImage(j, k.openrouter) else geminiPictureNet(j, k.gemini);
     match got {
       Ok(img) => okImage(l, j, prov, { tokensIn: 0, tokensOut: 0, calls: 1 }, 0, img),
       Err(code) => failed(l, j, prov, { tokensIn: 0, tokensOut: 0, calls: if startsWith(code, "key_rejected") then 0 else 1 }, code)
