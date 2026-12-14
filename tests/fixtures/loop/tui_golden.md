@@ -106,10 +106,10 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -142,10 +142,10 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
-                   ship years    Earth years    mass spent      light age at arrival                
-   [2c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
-   [2s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
-   [2p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [2c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
+   [2s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
+   [2p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -178,10 +178,10 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -214,10 +214,10 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [12] ○ Epsilon Eridani · world 1 · habitable zone · none · 10.5 ly · light 10.5 y old   
    the light says now: life 7%  minds 0%  · seen: planet                                            
-                   ship years    Earth years    mass spent      light age at arrival                
-   [12c] conserve ▰▰▰▰▱   5.03  ▰▰▱▱▱   11.6  ▰▱▱▱▱      4 kg    22.1 y                             
-   [12s] cruise   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y                             
-   [12p] push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.5  ▰▰▰▱▱     89 kg    21.0 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [12c] conserve ▰▰▰▰▱   5.03  ▰▰▱▱▱   11.6  ×2.3       ▰▱▱▱▱      4 kg    22.1 y                  
+   [12s] cruise   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ×7.1       ▰▰▱▱▱      9 kg    21.1 y                  
+   [12p] push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.5  ×148       ▰▰▰▱▱     89 kg    21.0 y                  
    at arrival (cruise): alive 7%  tech 0%                                                           
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -250,10 +250,10 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -286,10 +286,10 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -307,10 +307,10 @@ chosen Alpha Centauri A · world 2 by conserve  2.07 ship y  4.79 Earth y  3 kg
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
@@ -347,10 +347,10 @@ chosen Alpha Centauri A · world 2 by push  0.03 ship y  4.32 Earth y  43 kg
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
@@ -387,10 +387,10 @@ chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
@@ -427,10 +427,10 @@ chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
    the light says now: life 96%  minds 0%  · seen: planet, o2                                       
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
-   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
-   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 96%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
@@ -604,10 +604,10 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 ly · light 10.4 y old     
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▰▱   4.97  ▰▰▱▱▱   11.5  ▰▱▱▱▱      4 kg    21.9 y                             
-   [1s]  cruise   ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y                             
-   [1p]  push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.4  ▰▰▰▱▱     88 kg    20.8 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▰▱   4.97  ▰▰▱▱▱   11.5  ×2.3       ▰▱▱▱▱      4 kg    21.9 y                  
+   [1s]  cruise   ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ×7.1       ▰▰▱▱▱      9 kg    20.9 y                  
+   [1p]  push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.4  ×148       ▰▰▰▱▱     88 kg    20.8 y                  
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -640,10 +640,10 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 ly · light 10.4 y old     
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▰▱   4.97  ▰▰▱▱▱   11.5  ▰▱▱▱▱      4 kg    21.9 y                             
-   [1s]  cruise   ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y                             
-   [1p]  push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.4  ▰▰▰▱▱     88 kg    20.8 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▰▱   4.97  ▰▰▱▱▱   11.5  ×2.3       ▰▱▱▱▱      4 kg    21.9 y                  
+   [1s]  cruise   ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ×7.1       ▰▰▱▱▱      9 kg    20.9 y                  
+   [1p]  push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.4  ×148       ▰▰▰▱▱     88 kg    20.8 y                  
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -675,10 +675,10 @@ chance of life now                      destinations                           l
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old                                   
-                   ship years    Earth years    mass spent      light age at arrival                
-   [hc]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg       —                               
-   [hs]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg       —                               
-   [hp]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg       —                               
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [hc]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg       —                    
+   [hs]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg       —                    
+   [hp]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg       —                    
    offer at arrival: no prediction (home)                                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -694,10 +694,10 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
 chosen Sol by cruise  0.62 ship y  4.36 Earth y  7 kg                                               
                                                                                                     
 reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old                                   
-                   ship years    Earth years    mass spent      light age at arrival                
-   [hc]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg       —                               
-   [hs]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg       —                               
-   [hp]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg       —                               
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [hc]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg       —                    
+   [hs]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg       —                    
+   [hp]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg       —                    
    offer at arrival: no prediction (home)                                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
@@ -898,10 +898,10 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
-   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
-   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -934,10 +934,10 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
-   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
-   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -971,10 +971,10 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
-   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
-   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
@@ -1071,10 +1071,10 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
-                   ship years    Earth years    mass spent      light age at arrival                
-   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
-   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
-   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
+   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
+   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
    at arrival (cruise): alive 99%  tech 0%                                                          
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              

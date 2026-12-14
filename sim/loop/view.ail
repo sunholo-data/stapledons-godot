@@ -67,6 +67,10 @@ pure func needsOf(s: GameState) -> NeedsView {
   }
 }
 
+-- Earth years per ship year over the whole leg: the card's two costs divided, nothing new (0 when
+-- the leg takes no ship time). It shows the dilation a burn buys: about 2 conserving, 150 pushing.
+pure func earthPerShip(c: Cost) -> float = if c.shipYears > 0.0 then c.earthYears / c.shipYears else 0.0
+
 pure func profileOf(o: DestOption, i: int, bp: BurnProfile) -> ProfileView = {
   key: planKey(o, i),
   kind: burnProfileKindId(bp.kind),
@@ -74,6 +78,7 @@ pure func profileOf(o: DestOption, i: int, bp: BurnProfile) -> ProfileView = {
   cost: profileCost(o, bp),
   cruiseOneMinusBeta: bp.cruiseOneMinusBeta,
   cruiseGamma: bp.cruiseGamma,
+  earthPerShipYear: earthPerShip(profileCost(o, bp)),
   affordable: bp.affordable,
   massReserveFraction: bp.massReserveFraction,
   predicted: if o.isHome then "none" else predictionLaw(bp.arrivalPrediction),
@@ -187,7 +192,7 @@ pure func offerJ(o: OfferView) -> Json =
 
 pure func profileJ(p: ProfileView) -> Json =
   jo([kv("key", js(p.key)), kv("kind", js(p.kind)), kv("label", js(p.label)), kv("cost", costJson(p.cost)),
-    kv("cruise_one_minus_beta", jnum(p.cruiseOneMinusBeta)), kv("cruise_gamma", jnum(p.cruiseGamma)), kv("affordable", jb(p.affordable)),
+    kv("cruise_one_minus_beta", jnum(p.cruiseOneMinusBeta)), kv("cruise_gamma", jnum(p.cruiseGamma)), kv("earth_per_ship_year", jnum(p.earthPerShipYear)), kv("affordable", jb(p.affordable)),
     kv("mass_reserve_fraction", jnum(p.massReserveFraction)), kv("predicted", js(p.predicted)), kv("no_prediction_reason", js(p.noPredictionReason)),
     kv("arrival_belief", optBeliefJ(p.arrivalBelief)), kv("living_at_arrival", jnum(p.livingAtArrival)), kv("tech_at_arrival", jnum(p.techAtArrival)),
     kv("offer", match p.offer { Some(o) => offerJ(o), None => jn() })])

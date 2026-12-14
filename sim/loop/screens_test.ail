@@ -27,7 +27,7 @@ pure func belief(ps: [float]) -> BeliefView = { p: ps }
 pure func offer(w: float) -> OfferView = { mass: 0.2, water: w, power: 0.3, heat: 0.1, garden: 0.4, fabrication: 0.1, compute: 0.0, signal: 0.2, mind: 0.0 }
 
 pure func prof(key: string, kind: string, label: string, c: Cost, ok: bool) -> ProfileView = {
-  key: key, kind: kind, label: label, cost: c, cruiseOneMinusBeta: 0.01, cruiseGamma: 7.0, affordable: ok, massReserveFraction: 0.4,
+  key: key, kind: kind, label: label, cost: c, cruiseOneMinusBeta: 0.01, cruiseGamma: 7.0, earthPerShipYear: if c.shipYears > 0.0 then c.earthYears / c.shipYears else 0.0, affordable: ok, massReserveFraction: 0.4,
   predicted: "exact", noPredictionReason: "", arrivalBelief: Some(belief([0.3, 0.3, 0.2, 0.05, 0.1, 0.03, 0.01, 0.01])), livingAtArrival: 0.55, techAtArrival: 0.1, offer: Some(offer(0.6))
 }
 
