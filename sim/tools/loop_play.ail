@@ -14,29 +14,120 @@ module stapledons/sim/tools/loop_play
 --
 -- Arguments come as JSON (--args-json), so the tool needs no Env: the date for the file name
 -- is passed in by make.
+--
+-- Voices (A2, design §6.3). With `voices` naming a directory (make play VOICES=live, through
+-- tools/loop_voices.sh), the Archive and the crew answer through the ai service that script runs
+-- beside this one: a request line is appended to <voices>/requests.ndjson, and the answer is read
+-- from <voices>/out.ndjson, the service's stdout. This tool never holds a key, never reaches the
+-- network and never sees AI_LIVE: it only reads and writes those two files (FS); the wait is the
+-- terminal's own key timeout (readEvent), so the sim package keeps its IO, FS ceiling. The screen
+-- shows a waiting cue; any key, or 12 s, gives up and the offline line is heard. Live voices need
+-- the native terminal (raw keys); in line and plain mode, and with no `voices`, every voice is the
+-- offline line, at once.
 import std/io (print, println, eprintln, flush, readLineOpt, exit)
-import std/fs (writeFile, readFile, mkdirAll, fileExists)
+import std/fs (writeFile, readFile, mkdirAll, fileExists, appendFile)
 import std/terminal (TerminalSession, readEvent)
 import std/list (map, filter, filterMap, flatMap, foldl, length, drop, take, any)
-import std/json (Json, encode, decode, getString, jo, kv, js, ja, jb)
+import std/json (Json, encode, decode, getString, getNumber, jo, kv, js, ja, jb)
+import std/math (floor, floatToInt)
 import std/string (join, lines, stripSuffix, endsWith, startsWith, length as strLength)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished, Cancelled, NoInput, Character)
-import stapledons/sim/loop/types (Setup, defaultSetup)
+import stapledons/sim/loop/types (Setup, VoiceAsk, VoiceReply, defaultSetup)
 import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown, legacyUniverse)
 import stapledons/sim/loop/screens (render, frameAnsi, frameText)
 import stapledons/sim/loop/tui (uiView, ribbonRows)
 import stapledons/sim/loop/session (Session, start, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
-  keysText, view, keyFromLine, runInputKeys, runSeed, ended, kernelAgrees, digitsPending)
+  keysText, view, keyFromLine, runInputKeys, runSeed, ended, kernelAgrees, digitsPending, feedLog, withLive, waitingVoice, answerVoice,
+  voiceRequest, voiceReq, voiceAnswer, Heard, isVoiceLine, voiceLine, voiceOfLine, isWaiting)
 
 -- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
 -- build: the play clone's short commit (make play passes it), shown in the title bar so Mark knows
 -- what he is playing; never in the transcript (replays stay byte for byte).
-export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string, universe: string, build: string }
+-- voices: the live voices' directory (tools/loop_voices.sh), or "" for offline lines only.
+-- ceiling: the per-game spend ceiling in US$ the service was started with (display only; the
+-- service enforces it).
+export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string, universe: string, build: string, voices: string, ceiling: float }
 
 type Ctx = { args: Args, base: string, resolved: Resolved }
+
+-- ------------------------------------------------------------------ voices (A2)
+
+-- The speaker's cast file (data/ai/cast/<role>.json), as the Godot UI sends it.
+func castOf(speaker: string) -> Option[Json] ! {FS} = {
+  let path = "data/ai/cast/${speaker}.json"
+  if fileExists(path) then (match decode(readFile(path)) { Ok(j) => Some(j), Err(_) => None }) else None
+}
+
+-- What this game's voices have cost so far (the service's usage.ndjson in the voices directory).
+func spentUsd(dir: string) -> float ! {FS} = {
+  let path = "${dir}/cache/usage.ndjson"
+  if fileExists(path) then foldl(\acc l. acc + usdOf(l), 0.0, lines(readFile(path))) else 0.0
+}
+pure func usdOf(l: string) -> float = match decode(l) {
+  Ok(j) => match getNumber(j, "usd") { Some(u) => u, None => 0.0 },
+  Err(_) => 0.0
+}
+
+-- The title bar's build, with the voices and their spend: "abc1234 · voices live US$0.004 of 2.00".
+func buildLine(ctx: Ctx) -> string ! {FS} =
+  if ctx.args.voices == "" then ctx.args.build
+  else "${if ctx.args.build == "" then "" else "${ctx.args.build} · "}voices live US$${money(spentUsd(ctx.args.voices))} of ${money(ctx.args.ceiling)}"
+pure func money(x: float) -> string = {
+  let c = floatToInt(floor(x * 1000.0 + 0.5))
+  "${show(c / 1000)}.${pad3(c % 1000)}"
+}
+pure func pad3(n: int) -> string = if n < 10 then "00${show(n)}" else if n < 100 then "0${show(n)}" else show(n)
+
+-- How often the answer file is read (ms), and how many reads before giving up (12 s).
+pure func voicePollMs() -> int = 150
+pure func voicePolls() -> int = 80
+
+-- Ask the service and wait for its answer: Some(reply) with words, None when it refused, timed
+-- out, or a key was pressed. readEvent's own timeout is the poll.
+func fetchVoice(ctx: Ctx, handle: TerminalSession, s: Session, va: VoiceAsk) -> Option[VoiceReply] ! {IO, FS} = {
+  let req = voiceReq(s)
+  appendFile("${ctx.args.voices}/requests.ndjson", "${voiceRequest(va, req, s.seed, castOf(va.speaker))}\n")
+  pollVoice(ctx, handle, req, voicePolls())
+}
+
+func pollVoice(ctx: Ctx, handle: TerminalSession, req: int, left: int) -> Option[VoiceReply] ! {IO, FS} = {
+  let path = "${ctx.args.voices}/out.ndjson"
+  let got = if fileExists(path) then voiceAnswer(readFile(path), req) else None
+  match got {
+    Some(Ok(h)) => Some(h.reply),
+    Some(Err(_)) => None,
+    None => if left <= 0 then None else match readEvent(handle, voicePollMs()) {
+      Ok(e) => match normalize(e) {
+        NoInput => pollVoice(ctx, handle, req, left - 1),
+        Sized(_, _) => pollVoice(ctx, handle, req, left - 1),
+        _ => None
+      },
+      Err(_) => None
+    }
+  }
+}
+
+-- A voice waiting in the session is fetched (native mode) and answered; the run files are written
+-- when it answers. Without a terminal (line and plain mode) the offline line is heard at once.
+func voiceNow(ctx: Ctx, session: Option[TerminalSession], s: Session, cols: int, rows: int) -> Session ! {IO, FS} =
+  match waitingVoice(s) {
+    None => s,
+    Some(va) => {
+      let reply = match session {
+        Some(h) => {
+          draw(ctx, s, cols, rows)
+          fetchVoice(ctx, h, s, va)
+        },
+        None => None
+      }
+      let next = answerVoice(s, reply)
+      save(ctx, next)
+      next
+    }
+  }
 
 pure func setupOf(id: string) -> Setup = match setupFor(if id == "" then "standard" else id) { Some(s) => s, None => defaultSetup() }
 
@@ -73,15 +164,15 @@ func saveIfChanged(ctx: Ctx, before: Session, after: Session) -> () ! {FS} =
 
 -- ------------------------------------------------------------------ native: raw keys, paced ribbon
 
-func draw(ctx: Ctx, s: Session, cols: int, rows: int) -> () ! {IO} {
-  let lines = render(s.profile, { uiView(s.ui) | build: ctx.args.build }, view(s), cols, rows)
+func draw(ctx: Ctx, s: Session, cols: int, rows: int) -> () ! {IO, FS} {
+  let lines = render(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cols, rows)
   print(hostText(Native, "\u{1B}[H${frameAnsi(lines)}\u{1B}[J"))
   flush()
 }
 
 -- Play the ribbon one row at a time; any key skips to the end. A resize keeps playing. The
 -- session itself is not changed here: settle() moves on once the ribbon is over.
-func playRibbon(ctx: Ctx, session: TerminalSession, s: Session, i: int, cols: int, rows: int) -> (int, int) ! {IO} =
+func playRibbon(ctx: Ctx, session: TerminalSession, s: Session, i: int, cols: int, rows: int) -> (int, int) ! {IO, FS} =
   if i > ribbonRows(s.ui) then (cols, rows) else {
     draw(ctx, { s | ui: { s.ui | shown: i } }, cols, rows)
     match readEvent(session, ctx.args.pace) {
@@ -100,7 +191,8 @@ func playRibbon(ctx: Ctx, session: TerminalSession, s: Session, i: int, cols: in
 pure func digitWindowMs() -> int = 600
 
 func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS} =
-  if s.ui.quit then s else if needsRibbon(s) then {
+  if s.ui.quit then s else if isWaiting(s) then nativeLoop(ctx, session, voiceNow(ctx, Some(session), s, cols, rows), cols, rows)
+  else if needsRibbon(s) then {
     let (c2, r2) = playRibbon(ctx, session, s, 1, cols, rows)
     let settled = settle(s)
     save(ctx, settled)
@@ -123,9 +215,9 @@ func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows:
 
 -- ------------------------------------------------------------------ line and plain
 
-func printNew(ctx: Ctx, s: Session, printed: int) -> int ! {IO} {
+func printNew(ctx: Ctx, s: Session, printed: int) -> int ! {IO, FS} {
   if ctx.resolved.ansi then {
-    println(frameAnsi(render(s.profile, { uiView(s.ui) | build: ctx.args.build }, view(s), ctx.resolved.dimensions.columns, 0)))
+    println(frameAnsi(render(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), ctx.resolved.dimensions.columns, 0)))
   } else {
     println(join("\n", drop(printed, s.md)))
   }
@@ -140,7 +232,11 @@ func lineLoop(ctx: Ctx, s: Session, printed: int) -> Session ! {IO, FS} =
     match readLineOpt() {
       None => { s | ui: { s.ui | quit: true } },
       Some(line) => {
-        let next = feedTyped(s, line)
+        let typed = feedTyped(s, line)
+        let next = if isWaiting(typed) then {
+          printNew(ctx, typed, shown)
+          voiceNow(ctx, None, typed, 0, 0)
+        } else typed
         saveIfChanged(ctx, s, next)
         lineLoop(ctx, next, shown)
       }
@@ -163,7 +259,7 @@ export func play(args: Args) -> () ! {IO, FS} {
     },
     Ok(resolved) => {
       let ctx = { args: args, base: base, resolved: resolved }
-      let s0 = start(args.seed, withUniverse(setupOf(args.setup), args.universe), args.profile)
+      let s0 = withLive(start(args.seed, withUniverse(setupOf(args.setup), args.universe), args.profile), args.voices != "" && resolved.mode == Native)
       save(ctx, s0)
       let result = run(resolved, func(session: Option[TerminalSession]) -> Session ! {IO, FS} {
         match session {
@@ -191,20 +287,20 @@ export func play(args: Args) -> () ! {IO, FS} {
 export func replay(a: { run: string, profile: string, setup: string }) -> () ! {IO, FS} {
   let base = stripSuffix(a.run, ".ndjson")
   let runFile = readFile(a.run)
-  let keyEvents = filterMap(\l. keyFromLine(l), lines(readFile("${base}.keys")))
+  let keyLines = lines(readFile("${base}.keys"))
   match runSeed(runFile) {
     None => {
       eprintln("play-replay: ${a.run} has no header with a seed")
       exit(1)
     },
     Some(seed) => {
-      let s = feedAll(start(seed, withRecord(setupOf(a.setup), Some(runFile)), a.profile), keyEvents)
+      let s = feedLog(start(seed, withRecord(setupOf(a.setup), Some(runFile)), a.profile), keyLines)
       let wantMd = readFile("${base}.md")
       let mdSame = transcript(s) == wantMd
       let inputsSame = map(\i. i.key, s.inputs) == runInputKeys(runFile)
       let runSame = runText(s) == runFile
       let kernelSame = kernelAgrees(s, runFile)
-      if mdSame && inputsSame && runSame && kernelSame then println("play-replay: ${a.run}: ${show(length(keyEvents))} keys, ${show(length(s.md) - 1)} screens and ${show(length(s.inputs))} inputs identical; the kernel's replay of the run file ends at the same View")
+      if mdSame && inputsSame && runSame && kernelSame then println("play-replay: ${a.run}: ${show(length(filter(\l. l != "" && not isVoiceLine(l), keyLines)))} keys, ${show(length(filter(isVoiceLine, keyLines)))} voices, ${show(length(s.md) - 1)} screens and ${show(length(s.inputs))} inputs identical; the kernel's replay of the run file ends at the same View")
       else {
         eprintln("play-replay: ${a.run}: MISMATCH (screens ${if mdSame then "same" else "differ"}, inputs ${if inputsSame then "same" else "differ"}, run file ${if runSame then "same" else "differs"}, kernel replay ${if kernelSame then "agrees" else "disagrees"})")
         writeFile("${base}.replayed.md", transcript(s))
@@ -267,7 +363,7 @@ pure func offered(s: Session, line: string) -> bool = any(\o. o.key == line, off
 
 -- The session a run's key log replays to (play-replay's replay, without the checks).
 export pure func replayKeys(seed: int, setup: Setup, profile: string, keysText: string) -> Session =
-  feedAll(start(seed, setup, profile), filterMap(\l. keyFromLine(l), lines(keysText)))
+  feedLog(start(seed, setup, profile), lines(keysText))
 
 -- The pure core of one step: (output line, the session to save, or None when nothing changes).
 export pure func stepPure(s: Session, line: string, anyLine: bool) -> (string, Option[Session]) =
@@ -297,13 +393,15 @@ pure func trailingNotes(text: string) -> [string] =
   filterMap(\l. match decode(l) { Ok(j) => match getString(j, "kind") { Some("note") => getString(j, "note"), _ => None }, Err(_) => None }, lines(text))
 
 export pure func rebuildLines(r: Run, trailing: [string]) -> [string] =
-  flatMap(\i. (match i.note { Some(t) => ["n${t}"], None => [] }) ++ [i.key], r.inputs) ++ map(\t. "n${t}", trailing)
+  flatMap(\i. (match i.note { Some(t) => ["n${t}"], None => [] }) ++ (match i.ask { Some(q) => [i.key, q], None => [i.key] }) ++
+    (match (i.reply, i.via) { (Some(t), Some(v)) => [voiceLine(Some({ text: t, via: v }))], _ => [] }), r.inputs) ++ map(\t. "n${t}", trailing)
 
 export pure func rebuildFromRecord(setup: Setup, profile: string, runFile: string) -> Result[Session, string] =
   match decodeRun(runFile) {
     Err(e) => Err("the run record cannot be read (${e})"),
     Ok(r) => {
-      let s = foldl(\acc l. feedTyped(acc, l), start(r.seed, setup, profile), rebuildLines(r, trailingNotes(runFile)))
+      let ls = rebuildLines(r, trailingNotes(runFile))
+      let s = foldl(\acc l. if isVoiceLine(l) then answerVoice(acc, voiceOfLine(l)) else feedTyped(acc, l), withLive(start(r.seed, setup, profile), any(isVoiceLine, ls)), ls)
       if runText(s) == runFile then Ok(s)
       else Err("its key log is missing and the record's inputs do not rebuild it (another setup or profile?)")
     }

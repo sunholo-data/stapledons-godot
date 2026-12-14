@@ -1,0 +1,181 @@
+module stapledons/sim/tools/loop_voices_check
+
+-- R3-LOOP-LAB A2 (design loop-lab.md §6.3, §6.4; AC14): offline checks of the loop's voices.
+-- Not a client of the game: it may read the hidden truth, which is what the leak check is for.
+--
+--   request  the service request line for seed n's first question to the Archive (make
+--            loop-voices-test feeds it to the ai service's stub, ai/service.ail --entry session)
+--   hear     reads the service's answer, steps the kernel with it, and checks the reply is heard,
+--            recorded in the run file, and replayed from the key log and by the kernel, offline
+--   leak     every recorded reply of the given runs against the run's own truth (D-68): a reply
+--            naming one of truth.secretPhrases, a figure or out-of-world wording may be recorded
+--            (that is what the model said) but must never have been heard; plus a planted control
+--   corpus   which crew cards and Archive lines a batch of seeded voyages reaches (design §6.4):
+--            reached, repeated, never reached. Evidence for writing or cutting, never a target
+import std/io (println, eprintln, exit)
+import std/fs (readFile, fileExists)
+import std/json (Json, decode)
+import std/list (map, mapE, filter, flatMap, foldl, length, any, all, range, take, drop)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (join, lines, contains)
+import stapledons/sim/loop/types (Setup, Event, defaultSetup)
+import stapledons/sim/loop/state (GameState)
+import stapledons/sim/loop/step (newGame, stepKey, stepVoice, isEnded)
+import stapledons/sim/loop/view (observe)
+import stapledons/sim/loop/record (Input, Run, decodeRun, replayRun, setupFor)
+import stapledons/sim/loop/truth (secretPhrases)
+import stapledons/sim/loop/voice (leakOf, hasDigit, archiveOffline, crewOffline)
+import stapledons/sim/loop/life (cardCatalogue)
+import stapledons/sim/loop/session (Session, start, feedLine, runText, transcript, keysText, kernelAgrees, withLive, waitingVoice, answerVoice,
+  feedLog, voiceRequest, voiceReq, voiceAnswer)
+import stapledons/sim/markers (parseLine, displayText)
+
+pure func question() -> string = "What do you see?"
+
+pure func asked(seed: int) -> Session = feedLine(withLive(start(seed, defaultSetup(), "default"), true), "v${question()}")
+
+func castOf(speaker: string) -> Option[Json] ! {FS} = {
+  let path = "data/ai/cast/${speaker}.json"
+  if fileExists(path) then (match decode(readFile(path)) { Ok(j) => Some(j), Err(_) => None }) else None
+}
+
+export func request(seed: int) -> () ! {IO, FS} = {
+  let w = asked(seed)
+  match waitingVoice(w) {
+    Some(va) => println(voiceRequest(va, voiceReq(w), seed, castOf(va.speaker))),
+    None => {
+      eprintln("loop-voices-test: asking the Archive did not wait for a voice")
+      exit(1)
+    }
+  }
+}
+
+pure func shown(line: string) -> string = match parseLine(line) { Ok(segs) => displayText(segs), Err(_) => line }
+
+export func hear(a: { seed: int, out: string }) -> () ! {IO, FS} = {
+  let w = asked(a.seed)
+  match voiceAnswer(readFile(a.out), voiceReq(w)) {
+    Some(Ok(h)) => {
+      let s1 = answerVoice(w, Some(h.reply))
+      let replayed = feedLog(start(a.seed, defaultSetup(), "default"), lines(keysText(s1)))
+      let heardIt = contains(transcript(s1), shown(h.reply.text)) && contains(runText(s1), "\"via\":\"live\"")
+      let same = runText(replayed) == runText(s1) && transcript(replayed) == transcript(s1)
+      let kernel = kernelAgrees(s1, runText(s1))
+      if heardIt && same && kernel then println("loop-voices-test: the service answered \"${shown(h.reply.text)}\"; heard, recorded in the run file, replayed from the key log and by the kernel, offline")
+      else {
+        eprintln("loop-voices-test: FAIL (heard ${show(heardIt)}, key-log replay ${show(same)}, kernel replay ${show(kernel)})")
+        exit(1)
+      }
+    },
+    Some(Err(code)) => {
+      eprintln("loop-voices-test: FAIL the service refused: ${code}")
+      exit(1)
+    },
+    None => {
+      eprintln("loop-voices-test: FAIL no answer for request ${show(voiceReq(w))} in ${a.out}")
+      exit(1)
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ leak (AC14)
+
+type Tally = { replies: int, refused: int, heardLeaks: [string] }
+
+pure func replyText(i: Input) -> Option[string] = match (i.reply, i.via) { (Some(t), Some(_)) => Some(t), _ => None }
+
+pure func leaks(text: string, secrets: [string]) -> bool = hasDigit(text) || (match leakOf(shown(text), secrets) { Some(_) => true, None => false })
+
+pure func tallyRun(path: string, text: string) -> Result[Tally, string] = match decodeRun(text) {
+  Err(e) => Err("${path}: ${e}"),
+  Ok(r) => match replayRun(r) {
+    Err(e) => Err("${path}: ${e}"),
+    Ok(rp) => {
+      let secrets = secretPhrases(rp.state.truth);
+      let rs = flatMap(\i. match replyText(i) { Some(t) => [t], None => [] }, r.inputs);
+      let bad = filter(\t. leaks(t, secrets), rs);
+      let heardBad = filter(\t. any(\e. e.kind == "voice" && e.text == shown(t), rp.events), bad);
+      Ok({ replies: length(rs), refused: length(bad), heardLeaks: map(\t. "${path}: ${t}", heardBad) })
+    }
+  }
+}
+
+-- The control: a reply in the truth's own words is refused by the kernel and caught here.
+pure func controlCaught(seed: int) -> bool = {
+  let s0 = newGame(seed, defaultSetup());
+  let planted = "{curious} I wonder whether this universe was ${match secretPhrases(s0.truth) { p :: _ => p, [] => "drawn from the priors" }}.";
+  leaks(planted, secretPhrases(s0.truth)) && (match stepVoice(s0, "v", None, Some({ text: planted, via: "live" })) {
+    Ok((s1, evs)) => not any(\e. e.kind == "voice" && e.text == shown(planted), evs) && (match (observe(s1)).spoken { Some(sp) => sp.damaged, None => false }),
+    Err(_) => false
+  })
+}
+
+export func leak(a: { runs: [string] }) -> () ! {IO, FS} = {
+  let results = mapE(\p. if fileExists(p) then tallyRun(p, readFile(p)) else Err("${p}: no such file"), a.runs)
+  let errs = flatMap(\r. match r { Err(e) => [e], Ok(_) => [] }, results)
+  let ts = flatMap(\r. match r { Ok(t) => [t], Err(_) => [] }, results)
+  let replies = foldl(\n t. n + t.replies, 0, ts)
+  let refused = foldl(\n t. n + t.refused, 0, ts)
+  let heardLeaks = flatMap(\t. t.heardLeaks, ts)
+  let control = controlCaught(7)
+  if length(errs) > 0 || length(heardLeaks) > 0 || not control then {
+    eprintln(join("\n", map(\e. "loop-archive-leak: ${e}", errs ++ heardLeaks)))
+    eprintln("loop-archive-leak: FAIL (${show(length(heardLeaks))} leaking replies heard; control caught: ${show(control)})")
+    exit(1)
+  } else println("loop-archive-leak: ${show(replies)} recorded replies in ${show(length(ts))} runs checked against each run's truth: none heard leaks it (${show(refused)} refused at play, not heard); the planted control is caught")
+}
+
+-- ------------------------------------------------------------------ corpus (design §6.4)
+
+-- A seeded voyage under a plain policy, so cards raised in flight and at rest both come: in turn,
+-- fly to the first star on the chart at standard cruise, rest ten years, ask the Archive; answer
+-- every card and survey with its options in turn; 60 ship years or the end.
+pure func voyage(seed: int, s: GameState, n: int, acc: [Event]) -> [Event] =
+  if n <= 0 || isEnded(s) || s.tau >= 60.0 then acc else {
+    let v = observe(s);
+    let key = if v.phase == "decision" || v.phase == "survey" then (match v.decision {
+        Some(d) => show(((seed + n) % maxOne(length(d.options))) + 1),
+        None => "1"
+      }) else if v.phase == "planned" then "y"
+      else if n % 3 == 0 then "v" else if n % 3 == 1 && any(\x. x.key == "1s", v.actions) then "1s" else "W";
+    match stepKey(s, key) {
+      Ok((s2, evs)) => voyage(seed, s2, n - 1, acc ++ evs),
+      Err(_) => acc
+    }
+  }
+pure func maxOne(n: int) -> int = if n < 1 then 1 else n
+
+pure func countOf(x: string, xs: [string]) -> int = length(filter(\y. y == x, xs))
+
+pure func coverLines(label: string, names: [string], seen: [string]) -> [string] = {
+  let reached = filter(\n. countOf(n, seen) > 0, names);
+  let never = filter(\n. countOf(n, seen) == 0, names);
+  ["${label}: ${show(length(reached))} of ${show(length(names))} reached"] ++
+    map(\n. "  ${show(countOf(n, seen))}× ${n}", reached) ++
+    (if length(never) == 0 then [] else ["  never reached: ${join("; ", never)}"])
+}
+
+export func corpus(a: { seeds: int, runs: [string] }) -> () ! {IO, FS} = {
+  let played = flatMap(\sd. voyage(sd, newGame(sd, defaultSetup()), 400, []), range(1, a.seeds + 1))
+  let recorded = flatMapRuns(a.runs)
+  let evs = played ++ recorded
+  let cards = map(\e. e.title, filter(\e. e.kind == "decision", evs))
+  let voices = map(\e. e.text, filter(\e. e.kind == "voice", evs))
+  let report = ["loop-corpus: ${show(a.seeds)} seeded voyages (60 ship years: fly, rest, ask, answer in turn) and ${show(length(a.runs))} recorded runs; coverage is evidence for writing or cutting, never a target"] ++
+    coverLines("crew cards", cardCatalogue(), cards) ++
+    coverLines("Archive offline lines", map(shown, archiveOffline()), voices) ++
+    coverLines("crew offline replies", map(shown, crewOffline("pleased") ++ crewOffline("displeased") ++ crewOffline("accepting")), voices) ++
+    ["voices heard: ${show(length(voices))}; other decisions: ${join("; ", dedupe(filter(\c. not any(\k. k == c, cardCatalogue()), cards)))}"]
+  println(join("\n", report))
+}
+
+func flatMapRuns(ps: [string]) -> [Event] ! {FS} = match ps {
+  [] => [],
+  p :: rest => (if fileExists(p) then (match decodeRun(readFile(p)) {
+      Ok(r) => (match replayRun(r) { Ok(rp) => rp.events, Err(_) => [] }),
+      Err(_) => []
+    }) else []) ++ flatMapRuns(rest)
+}
+
+pure func dedupe(xs: [string]) -> [string] = foldl(\acc x. if any(\y. y == x, acc) then acc else acc ++ [x], [], xs)

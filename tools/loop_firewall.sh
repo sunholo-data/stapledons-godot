@@ -14,7 +14,8 @@
 #      update ({ truth: t, ... }), and no Truth type;
 #   R3 no client reads a world history (stateAt, pkg/sunholo/worlds/history);
 #   R4 a rendering client holds a GameState only to hand it back to the kernel: a Session's `st` is
-#      read only as the argument of stepKey, observe or isEnded (so `show(s.st)`, `let g = s.st` or
+#      read only as the argument of stepKey, stepVoice, voiceFor (A2: the kernel's own ship-side
+#      projection of a question), observe or isEnded (so `show(s.st)`, `let g = s.st` or
 #      an encoder over it fail);
 #   R5 a rendering client imports, from the game, only the client contract and the TUI's own
 #      modules (types, record, draw, screens, tui, session); session.ail alone may also import
@@ -42,7 +43,7 @@ re_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?truth[[:space:](]'
 re_name='(^|[^[:alnum:]_])[Tt]ruth[^[:alnum:]_]'
 re_history='stateAt|worlds/history'
 re_st='\.st[^[:alnum:]_]'
-re_st_ok='(stepKey|observe|isEnded)\(([[:alnum:]_]+)\.st([,)])'
+re_st_ok='(stepKey|stepVoice|voiceFor|observe|isEnded)\(([[:alnum:]_]+)\.st([,)])'
 
 # The code lines of a file: full-line comments dropped, a space appended so a word at the end of a
 # line still has a boundary after it.

@@ -16,6 +16,7 @@ EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
 crew 1,032 aboard · calm 84% · trust 71% · unrest 22% · births: hold                                
+ where the mass went: 2,940 kg of free mass  became 42 more people, 70 kg each                      
  (°_°) Niamh  (^_^) Lakshmi  (>_<) Isha  (-_-) Yusuf  (;_;) Selam                                   
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -116,6 +117,7 @@ EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
 crew 1,032 aboard · calm 84% · trust 71% · unrest 22% · births: hold                                
+ where the mass went: 2,940 kg of free mass  became 42 more people, 70 kg each                      
  (°_°) Niamh  (^_^) Lakshmi  (>_<) Isha  (-_-) Yusuf  (;_;) Selam                                   
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -260,6 +262,8 @@ keys   the action bar at the bottom always lists what you can do now, and every 
      redrawn)                                                                                       
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
    every rest keeps starlight as drive energy (☀ +kg)   [u] hot radiators, so rests keep more       
+   [v] ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you
+     answer a crew card, its speaker answers you                                                    
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
    [←][→] or [Tab] the panels  [Esc] or [b] home (the Bridge)  on the Bridge [↑][↓] choose, [Enter] 
      does it                                                                                        
@@ -329,6 +333,7 @@ EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
 crew 1,032 aboard · calm 84% · trust 71% · unrest 22% · births: hold                                
+ where the mass went: 2,940 kg of free mass  became 42 more people, 70 kg each                      
  (°_°) Niamh  (^_^) Lakshmi  (>_<) Isha  (-_-) Yusuf  (;_;) Selam                                   
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      

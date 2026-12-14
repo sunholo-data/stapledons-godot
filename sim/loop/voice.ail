@@ -1,0 +1,137 @@
+module stapledons/sim/loop/voice
+
+-- R3-LOOP-LAB A2 (design §6.3; D-7, D-67, D-68): the Archive and the crew speak.
+--
+-- The kernel decides WHEN someone speaks and WHAT they may know; a model only chooses the words.
+-- voiceFor (step.ail) turns a key into an ask: who speaks, the reaction already decided (a crew
+-- member answers the captain's choice as the card's own trust change says), the question, and a
+-- sensor feed made only of what the ship knows (clocks, where, the crew, the newest news). The
+-- ask never carries the hidden truth: step.ail builds it from GameState fields the View shows.
+--
+-- A reply enters the game only as a recorded input (D-7): the run file carries its text, and
+-- replaying the run reproduces it byte for byte, offline. Every reply is checked here before it is
+-- heard: the marker grammar (sim/markers.ail), no digits (the instruments own the numbers), no
+-- brackets, the length, and no out-of-world wording (D-67; the same phrases as the ai service's
+-- own screen, ai/reply.ail outOfWorldPhrases, which the sim cannot import). A reply that fails is
+-- not heard: the speaker's offline line is, and the log says "transmission damaged" (archive-
+-- voice.md §4). With no reply at all (no key, no AI_LIVE, no network, a timeout) the offline line
+-- is heard and nothing is said about damage.
+import std/string (concat, join, trim, contains, toLower, words, replaceMany, length as strLength, substring, foldChars)
+import std/crypto (sha256Hex)
+import std/list (map, length, drop, any)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import stapledons/sim/markers (Segment, parseLine, displayText)
+import ./types (VoiceAsk, VoiceField, VoiceReply, SpokenView)
+
+-- ------------------------------------------------------------------ the offline lines
+
+-- Authored, in-world, digit-free: what the Archive says when no live voice answers. It points the
+-- captain to the instruments (the Archive states no figure; archive-voice.md §7).
+export pure func archiveOffline() -> [string] = [
+  "{neutral} My records on that are thin, Captain. The instruments beside you will tell you more than I can tonight.",
+  "{curious} I have been turning that over myself. I would rather say I do not know than give you a memory I cannot trust.",
+  "{neutral} The library holds older answers than the question you are asking. Let me keep looking; watch the readings meanwhile.",
+  "{curious} The spire hums the way it always does when you ask me that. I file it as a calibration fault, for now.",
+  "{neutral} Everything I know comes from the light we have caught and the logs we keep. On this, the logs are quiet.",
+  "{loving} You ask the questions the first crew asked. I am glad someone still does.",
+  "{neutral} I cannot see past the light that has reached us. What lies beyond it, I would only be guessing at.",
+  "{curious} Some of my entries on that disagree with each other. I would trust the instruments over me, Captain."]
+
+-- What a crew member says back when the captain has answered their card, by the reaction the
+-- card's own trust change decided (pleased, displeased, accepting).
+export pure func crewOffline(reaction: string) -> [string] =
+  if reaction == "pleased" then [
+    "{happy} Thank you, Captain. I will tell the others myself.",
+    "{happy} That is what we hoped for. The deck will breathe easier tonight.",
+    "{loving} You listened. That matters more than you know."]
+  else if reaction == "displeased" then [
+    "{sad} I will carry it back to them. They will not like it.",
+    "{angry} So that is the answer. I hope you are right, Captain.",
+    "{sad} I understand why. I do not have to agree with it."]
+  else [
+    "{neutral} Understood, Captain. We will make it work.",
+    "{neutral} Then that is how it will be. I will pass it on.",
+    "{curious} Fair enough. We will see how the deck takes it."]
+
+-- A pick that depends only on the seed and the step (deterministic, replayable).
+pure func at(xs: [string], i: int) -> string = match drop(i, xs) { x :: _ => x, [] => match xs { x :: _ => x, [] => "" } }
+export pure func pickLine(xs: [string], seed: int, n: int) -> string = {
+  let k = length(xs);
+  if k == 0 then "" else at(xs, ((seed % 7919) * 31 + n * 17 + 7) % k)
+}
+
+-- ------------------------------------------------------------------ the check (D-67, D-68)
+
+-- ai/reply.ail outOfWorldPhrases, kept equal by `make loop-voices-test` (the sim cannot import
+-- the ai package). Whole words after lowercasing, punctuation as spaces: "endgame" is not "game".
+export pure func outOfWorldPhrases() -> [string] =
+  ["game", "games", "gameplay", "player", "players",
+   "fiction", "fictional", "language model", "as an ai model", "role play", "roleplay", "roleplaying", "in this story",
+   "new game", "game plus",
+   "google", "gemini", "openai", "anthropic", "claude", "mistral", "openrouter", "chatgpt", "gpt",
+   "trained by", "my training", "training data", "system prompt", "my instructions", "my prompt"]
+
+pure func spaced(s: string) -> string =
+  concat([" ", join(" ", words(replaceMany(toLower(s), [(".", " "), (",", " "), (";", " "), (":", " "), ("!", " "), ("?", " "),
+    ("\"", " "), ("'", " "), ("(", " "), (")", " "), ("-", " "), ("—", " "), ("–", " "), ("{", " "), ("}", " "), ("…", " "), ("/", " ")]))), " "])
+
+pure func hasPhrase(s: string, ps: [string]) -> bool = any(\p. contains(s, concat([" ", p, " "])), ps)
+
+pure func isDigit(c: string) -> bool = c == "0" || c == "1" || c == "2" || c == "3" || c == "4" || c == "5" || c == "6" || c == "7" || c == "8" || c == "9"
+export pure func hasDigit(s: string) -> bool = foldChars(\acc c. acc || isDigit(c), false, s)
+
+-- The phrases a reply may not contain for this run: out-of-world wording, plus the secrets the
+-- kernel passes in (D-68: what only the hidden truth knows; step.ail's secretsOf).
+export pure func leakOf(text: string, secrets: [string]) -> Option[string] = {
+  let sp = spaced(text);
+  if hasPhrase(sp, outOfWorldPhrases()) then Some("out_of_world")
+  else if hasPhrase(sp, map(\x. trim(spaced(x)), secrets)) then Some("truth")
+  else None
+}
+
+-- A reply heard as words, or why it is not heard.
+export pure func accept(ask: VoiceAsk, reply: string, secrets: [string]) -> Result[[Segment], string] =
+  if hasDigit(reply) then Err("numeral")
+  else match parseLine(reply) {
+    Err(e) => Err(e),
+    Ok(segs) => {
+      let shown = trim(displayText(segs));
+      if shown == "" then Err("empty")
+      else if strLength(shown) > ask.maxChars then Err("length")
+      else match leakOf(shown, secrets) { Some(why) => Err(why), None => Ok(segs) }
+    }
+  }
+
+pure func firstEmotion(segs: [Segment]) -> string = match segs { s :: _ => s.emotion, [] => "neutral" }
+
+pure func offlineSpoken(ask: VoiceAsk, damaged: bool) -> SpokenView =
+  match parseLine(ask.offline) {
+    Ok(segs) => { speaker: ask.speaker, name: ask.name, emotion: firstEmotion(segs), text: trim(displayText(segs)), via: "offline", damaged: damaged },
+    Err(_) => { speaker: ask.speaker, name: ask.name, emotion: "neutral", text: ask.offline, via: "offline", damaged: damaged }
+  }
+
+-- What is heard: the reply when it passes, else the offline line (damaged when a reply came and
+-- failed the check).
+export pure func heard(ask: VoiceAsk, reply: Option[VoiceReply], secrets: [string]) -> SpokenView =
+  match reply {
+    None => offlineSpoken(ask, false),
+    Some(r) => if r.via == "offline" then offlineSpoken(ask, false) else match accept(ask, r.text, secrets) {
+      Ok(segs) => { speaker: ask.speaker, name: ask.name, emotion: firstEmotion(segs), text: trim(displayText(segs)), via: r.via, damaged: false },
+      Err(_) => offlineSpoken(ask, true)
+    }
+  }
+
+-- The event title and text for the log.
+export pure func spokenTitle(sp: SpokenView) -> string =
+  if sp.speaker == "archive" then (if sp.damaged then "The Archive (transmission damaged)" else "The Archive")
+  else if sp.damaged then "${sp.name} (transmission damaged)" else sp.name
+
+-- ------------------------------------------------------------------ the ask's cache variant
+
+-- A 16-hex digest of the ask (the ai cache key's variant: one cache entry per question and
+-- sensor feed).
+export pure func askDigest(ask: VoiceAsk) -> string = {
+  let text = concat([ask.purpose, "|", ask.speaker, "|", ask.emotion, "|", ask.question, "|", join("|", map(\f. concat([f.name, "=", f.value]), ask.context))]);
+  substring(sha256Hex(text), 0, 16)
+}

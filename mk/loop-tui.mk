@@ -8,6 +8,9 @@
 #                                    dial:<preset>: a preset dial, e.g. dial:stapledon) (native: raw keys, colour; line mode
 #                                    without raw keys; plain when redirected). n leaves a note,
 #                                    q quits; the run goes to playtests/runs/<date>-<seed>.*
+#   make play VOICES=live            the same, with live voices (the Archive: v; the crew answer
+#                                    their cards) through the ai service and your keys, under a
+#                                    CEILING=2.00 US$ a game; replays stay offline
 #   make play-replay RUN=<file>      re-feed a run's keys and check every screen and input match
 #   make loop-tui-test               the TUI's named checks, goldens and a scripted game
 #
@@ -26,6 +29,11 @@ MODE ?= auto
 PROFILE ?= default
 SETUP ?= standard
 UNIVERSE ?= select
+# A2 (design §6.3): VOICES=live lets the Archive and the crew answer through the ai service with
+# your keys (tools/loop_voices.sh; attended, native terminal only); CEILING is the game's spend
+# ceiling in US$ (OQ6). Anything else: every voice is its offline line, and nothing is sent.
+VOICES ?= off
+CEILING ?= 2.00
 LOOP_RUNS ?= playtests/runs
 LOOP_TUI_FIX := tests/fixtures/loop
 # The build shown in the title bar: this clone's short commit (the play clone only moves by fast-forward).
@@ -37,8 +45,9 @@ LOOP_TUI_QUIET = grep -v -e 'TC_MATCH_005' -e 'JNumber arm' -e 'Fix: add a .JInt
 
 .PHONY: play play-replay loop-tui-test loop-tui-parity loop-tui-golden
 play: ## R3-LOOP-LAB: play the loop lab in this terminal (SEED=7 UNIVERSE=select|pure|dial:stapledon PACE=90 MODE=auto|native|line|plain PROFILE=default|lean); runs saved to playtests/runs/
-	@mkdir -p $(SCRATCH); cols=$$(tput cols 2>/dev/null || echo 100); rows=$$(tput lines 2>/dev/null || echo 30); \
-	$(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":$(SEED),\"mode\":\"$(MODE)\",\"date\":\"$$(date +%Y%m%d-%H%M%S)\",\"pace\":$(PACE),\"cols\":$$cols,\"rows\":$$rows,\"out\":\"$(LOOP_RUNS)\",\"profile\":\"$(PROFILE)\",\"setup\":\"$(SETUP)\",\"universe\":\"$(UNIVERSE)\",\"build\":\"$(LOOP_BUILD)\"}" sim/tools/loop_play.ail 2> $(SCRATCH)/play-stderr.log; rc=$$?; \
+	@mkdir -p $(SCRATCH); cols=$$(tput cols 2>/dev/null || echo 100); rows=$$(tput lines 2>/dev/null || echo 30); d=$$(date +%Y%m%d-%H%M%S); \
+	vdir=; wrap=; if [ "$(VOICES)" = live ]; then vdir=$(LOOP_RUNS)/$$d-$(SEED).voices; wrap="sh tools/loop_voices.sh $$vdir $(LOOP_TUI_AILANG) $(CEILING) --"; fi; \
+	$$wrap env -u AI_LIVE $(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":$(SEED),\"mode\":\"$(MODE)\",\"date\":\"$$d\",\"pace\":$(PACE),\"cols\":$$cols,\"rows\":$$rows,\"out\":\"$(LOOP_RUNS)\",\"profile\":\"$(PROFILE)\",\"setup\":\"$(SETUP)\",\"universe\":\"$(UNIVERSE)\",\"build\":\"$(LOOP_BUILD)\",\"voices\":\"$$vdir\",\"ceiling\":$(CEILING)}" sim/tools/loop_play.ail 2> $(SCRATCH)/play-stderr.log; rc=$$?; \
 	$(LOOP_TUI_QUIET) $(SCRATCH)/play-stderr.log; exit $$rc
 
 play-replay: ## R3-LOOP-LAB: re-feed RUN=<run>.ndjson's keys through the same session; every screen (.md) and input (.ndjson) must come out identical
@@ -80,7 +89,7 @@ loop-tui-test: loop-tui-firewall loop-tui-golden ## R3-LOOP-LAB AC6: named check
 	@mkdir -p $(SCRATCH)
 	@cd sim && $(AILANG) test loop/draw_test.ail loop/screens_test.ail loop/session_test.ail > ../$(SCRATCH)/loop-tui-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:' $(SCRATCH)/loop-tui-test.log; test $$rc = 0 || { grep -B1 -A3 'expected\|✗' $(SCRATCH)/loop-tui-test.log | head -40; exit 1; }
 	@out=$(SCRATCH)/loop-tui-runs; mkdir -p $$out; \
-	$(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":7,\"mode\":\"plain\",\"date\":\"golden\",\"pace\":0,\"cols\":100,\"rows\":30,\"out\":\"$$out\",\"profile\":\"default\",\"setup\":\"standard\",\"universe\":\"select\",\"build\":\"golden\"}" sim/tools/loop_play.ail < $(LOOP_TUI_FIX)/tui_script.txt > $$out/stdout.txt 2> $$out/stderr.txt || { tail -5 $$out/stderr.txt; echo "loop-tui-test: the scripted game failed"; exit 1; }; \
+	$(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":7,\"mode\":\"plain\",\"date\":\"golden\",\"pace\":0,\"cols\":100,\"rows\":30,\"out\":\"$$out\",\"profile\":\"default\",\"setup\":\"standard\",\"universe\":\"select\",\"build\":\"golden\",\"voices\":\"\",\"ceiling\":2.0}" sim/tools/loop_play.ail < $(LOOP_TUI_FIX)/tui_script.txt > $$out/stdout.txt 2> $$out/stderr.txt || { tail -5 $$out/stderr.txt; echo "loop-tui-test: the scripted game failed"; exit 1; }; \
 	cmp $$out/golden-7.md $(LOOP_TUI_FIX)/tui_golden.md || { diff $$out/golden-7.md $(LOOP_TUI_FIX)/tui_golden.md | head -20; echo "loop-tui-test: transcript differs from $(LOOP_TUI_FIX)/tui_golden.md"; exit 1; }; \
 	cmp $$out/golden-7.ndjson $(LOOP_TUI_FIX)/tui_golden.ndjson || { echo "loop-tui-test: run file differs from $(LOOP_TUI_FIX)/tui_golden.ndjson"; exit 1; }; \
 	grep -q '"note":' $$out/golden-7.ndjson || { echo "loop-tui-test: the note is missing from the run file"; exit 1; }; \

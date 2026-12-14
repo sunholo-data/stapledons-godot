@@ -32,13 +32,15 @@ export type Ui = {
   inputs: int,
   watch: int,
   watching: bool,
-  cursor: int
+  cursor: int,
+  asking: bool
 }
 
--- One key's result: the next UI, the kernel key to step (legal now), and a note just kept.
-export type Outcome = { ui: Ui, act: Option[string], note: Option[string] }
+-- One key's result: the next UI, the kernel key to step (legal now), a note just kept, and the
+-- question asked of the Archive with it (act v; A2).
+export type Outcome = { ui: Ui, act: Option[string], note: Option[string], ask: Option[string] }
 
-export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, cursor: 0 - 1 }
+export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, cursor: 0 - 1, asking: false }
 
 -- The watch tick (key t cycles it): 0 off, 1 month, 2 year. UI only: never an input to step.
 export pure func watchName(w: int) -> string = if w == 1 then "month" else if w == 2 then "year" else "off"
@@ -50,8 +52,9 @@ export pure func uiView(u: Ui) -> UiView = {
 
 export pure func frame(p: Profile, u: Ui, v: View, width: int, height: int) -> string = frameText(render(p, uiView(u), v, width, height))
 
-pure func stay(u: Ui) -> Outcome = { ui: u, act: None, note: None }
-pure func say(u: Ui, m: string) -> Outcome = { ui: { u | message: m }, act: None, note: None }
+pure func stay(u: Ui) -> Outcome = { ui: u, act: None, note: None, ask: None }
+pure func say(u: Ui, m: string) -> Outcome = { ui: { u | message: m }, act: None, note: None, ask: None }
+pure func act(u: Ui, k: string) -> Outcome = { ui: u, act: Some(k), note: None, ask: None }
 
 pure func legalKey(v: View, k: string) -> bool = any(\a. a.key == k, v.actions)
 
@@ -120,7 +123,7 @@ pure func pickProfile(u: Ui, v: View, k: string) -> Outcome = match candidateBy(
   None => say(u, "pick a star first: its number, or h for home"),
   Some(c) => match find(\pr. pr.kind == profileKindOf(k), c.profiles) {
     None => say(u, "${c.name} has no such burn"),
-    Some(pr) => if legalKey(v, pr.key) then { ui: { u | digits: "", message: "", screen: Plans }, act: Some(pr.key), note: None }
+    Some(pr) => if legalKey(v, pr.key) then act({ u | digits: "", message: "", screen: Plans }, pr.key)
       else if not pr.affordable then say(u, "can't afford that burn: it spends more mass than is free")
       else say(u, "that plan isn't open now")
   }
@@ -146,10 +149,17 @@ pure func answerFirst(v: View) -> string =
   if v.phase == "survey" then "choose the survey first (the action bar); the burns open after it, costs recalculated"
   else "answer the decision first (the action bar)"
 
+-- v: a question for the Archive, typed like a note; Enter sends it (A2).
+pure func startAsk(u: Ui) -> Outcome = match create("", 200) {
+  Ok(f) => stay({ u | field: Some(f), asking: true, digits: "", message: "ask the Archive: type a question, Enter sends it (Enter alone: what do you see?), Esc drops it" }),
+  Err(_) => stay(u)
+}
+
 pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "t" then stay(cycleWatch(u))
+  else if k == "v" && legalKey(v, k) then startAsk(u)
   else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "u" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
-  then { ui: { u | digits: "", message: "" }, act: Some(k), note: None }
+  then act({ u | digits: "", message: "" }, k)
   else if (v.phase == "survey" || v.phase == "decision") && (k == "c" || k == "s" || k == "p" || k == "h") then say(u, answerFirst(v))
   else match screenFor(k) {
     Some(s) => stay({ u | screen: s, digits: "", message: "" }),
@@ -179,9 +189,10 @@ pure func onWriting(u: Ui, v: View, f: Field, ev: KeyEvent) -> Outcome = {
   match g.submitted {
     Some(text) => {
       let n = { at: u.inputs, shipYears: v.clocks.shipYears, earthYears: v.clocks.earthYears, screen: screenName(u.screen), text: text }
-      { ui: { u | field: None, notes: u.notes ++ [n], message: "note kept (it goes into the run file, not the game)" }, act: None, note: Some(text) }
+      if u.asking then { ui: { u | field: None, asking: false, message: "" }, act: Some("v"), note: None, ask: Some(if trim(text) == "" then "What do you see?" else trim(text)) }
+      else { ui: { u | field: None, notes: u.notes ++ [n], message: "note kept (it goes into the run file, not the game)" }, act: None, note: Some(text), ask: None }
     },
-    None => if g.cancelled then say({ u | field: None }, "note dropped") else stay({ u | field: Some(g) })
+    None => if g.cancelled then say({ u | field: None, asking: false }, if u.asking then "question dropped" else "note dropped") else stay({ u | field: Some(g) })
   }
 }
 
@@ -244,7 +255,7 @@ export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui 
   if timeMoves then (if u.watch > 0 && ribbonRowCount(events) > 0
     then { moved | ribbon: events, shown: nextStop(events, watchName(u.watch), 0), screen: Timeline, watching: true }
     else { moved | ribbon: events, shown: 0, screen: Timeline, watching: false })
-  else { base | screen: if v.phase == "planned" then Plans else u.screen }
+  else { base | screen: if kind == "ask" then Bridge else if v.phase == "planned" then Plans else u.screen }
 }
 
 -- The kind of a legal key (for afterStep), from View.actions.
@@ -280,5 +291,6 @@ export pure func lineEvents(line: string, writing: bool) -> [KeyEvent] =
 pure func charEvents(cs: [string]) -> [KeyEvent] = match cs {
   [] => [],
   "n" :: rest => if length(rest) == 0 then [Input(Character("n"))] else [Input(Character("n")), Input(Character(join("", rest))), Input(Accept)],
+  "v" :: rest => if length(rest) == 0 then [Input(Character("v"))] else [Input(Character("v")), Input(Character(trim(join("", rest)))), Input(Accept)],
   c :: rest => Input(Character(c)) :: charEvents(rest)
 }

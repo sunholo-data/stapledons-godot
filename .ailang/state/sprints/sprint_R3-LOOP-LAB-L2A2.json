@@ -1,6 +1,6 @@
 {
   "sprint_id": "R3-LOOP-LAB-L2A2",
-  "status": "in_progress",
+  "status": "done",
   "approved": true,
   "created": "2026-12-14",
   "design_doc": "design_docs/planned/r3/loop-lab.md",
@@ -92,8 +92,10 @@
       ],
       "passes": false,
       "started": null,
-      "completed": null,
-      "notes": ""
+      "completed": "2026-12-14",
+      "notes": "",
+      "status": "done",
+      "progress": "2026-12-14: built (sim/loop/voice.ail; step.voiceFor/stepVoice; Input ask/reply/via). Named checks as built: archiveOffline (= voiceOfflineDeterministic), voiceRecorded, voiceRefused, voiceFeedKnown, crewReplies; askNeedsNoTime is covered by lifeStopsWait/askAction (noCost, 'moves no clock'). Memory Health tier not built (departure). loop-test 42/42"
     },
     {
       "id": "A2b",
@@ -112,8 +114,10 @@
       ],
       "passes": false,
       "started": null,
-      "completed": null,
-      "notes": ""
+      "completed": "2026-12-14",
+      "notes": "",
+      "status": "done",
+      "progress": "2026-12-14: built: tools/loop_voices.sh around the unchanged ai/service.ail --entry live; make play VOICES=live CEILING=2.00; ai-live-guard rule F with mutants; waiting cue, 12 s timeout, any key gives up; native terminal only. make loop-voices-test runs the real service on its stub provider. Live smoke left to Mark"
     },
     {
       "id": "A2c",
@@ -131,8 +135,10 @@
       ],
       "passes": false,
       "started": null,
-      "completed": null,
-      "notes": ""
+      "completed": "2026-12-14",
+      "notes": "",
+      "status": "done",
+      "progress": "2026-12-14: built: make loop-archive-leak (recorded replies vs each run's truth.secretPhrases, planted control) and make loop-corpus (8 seeds: crew cards 8 of 12, Archive offline 8 of 8, crew replies 9 of 9)"
     },
     {
       "id": "L2d",
@@ -154,8 +160,10 @@
       ],
       "passes": false,
       "started": null,
-      "completed": null,
-      "notes": ""
+      "completed": "2026-12-14",
+      "notes": "",
+      "status": "done",
+      "progress": "2026-12-14: strategy_runner NOT retired: strategy_eval (the MAP-Elites persona illumination of CLAUDE.md gate 7, mk/strategy-eval.mk) and data/lab/strategy_illumination_report.md still run on it; it retires when illumination runs on the kernel's agent captains. CONTRACT.md, loop-lab.md, changelog updated; loop-firewall R4 admits stepVoice/voiceFor"
     }
   ],
   "critical_path": [

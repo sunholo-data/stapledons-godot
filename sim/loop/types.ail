@@ -106,7 +106,9 @@ export type Refusal = { key: string, reason: string }
 --   sentYears     for light-cone news: the Earth year the news was sent; None otherwise
 --   kind          "start" | "plan" | "commit" | "mark" | "news" | "reply" | "decision" |
 --                 "answer" | "arrival" | "hindsight" | "survey" | "observe" | "wait" |
---                 "stare" | "signal" | "ending"
+--                 "stare" | "signal" | "ending" | "crew" (ship life: births, deaths, a
+--                 successor) | "ask" (the captain's question) | "voice" (the Archive or a
+--                 crew member speaking)
 --   title, text   short words (no derived numbers; numbers are the fields above)
 --   needsDecision true on the event a jump stopped at (the View's decision holds it)
 export type Event = {
@@ -395,6 +397,29 @@ export type ChronicleView = {
 }
 
 -- Everything a player may see. phase: "docked" | "planned" | "decision" | "survey" | "ended".
+-- ------------------------------------------------------------------ voices (A2, design §6.3)
+
+-- Who speaks for a key, and what they may know (sim/loop/voice.ail; step.voiceFor). Every field is
+-- something the ship knows: the clocks, where it is, the crew, the newest news (D-68).
+--   purpose   "archive" (the captain asked) | "crew_reply" (a crew member answers a card)
+--   speaker   "archive" or the crew role (engineer, medic, analyst, pilot, counselor)
+--   name      who speaks ("The Archive", or the officer's name, D-74)
+--   emotion   the reaction already decided (crew: pleased | displeased | accepting; Archive: "")
+--   question  what was asked (the captain's question, or the choice made)
+--   context   the sensor feed, name/value pairs, in a fixed order
+--   offline   the line heard when no live voice answers (authored, in-world, digit-free)
+--   maxChars  the longest reply heard
+export type VoiceField = { name: string, value: string }
+export type VoiceAsk = { purpose: string, speaker: string, name: string, emotion: string, question: string, context: [VoiceField], offline: string, maxChars: int }
+
+-- A reply as recorded in the run file (D-7): its text with emotion markers, and how it came
+-- ("live"; "offline" is never recorded, since the kernel rebuilds the offline line itself).
+export type VoiceReply = { text: string, via: string }
+
+-- What was heard on the last step: the words without markers, the first marker's emotion, how
+-- they came (live or offline) and whether a reply was refused (transmission damaged).
+export type SpokenView = { speaker: string, name: string, emotion: string, text: string, via: string, damaged: bool }
+
 export type View = {
   kernel: string,
   setupId: string,
@@ -415,5 +440,6 @@ export type View = {
   ending: Option[ChronicleView],
   stretch: Option[StretchView],
   galaxy: GalaxyView,
-  crew: CrewView
+  crew: CrewView,
+  spoken: Option[SpokenView]
 }

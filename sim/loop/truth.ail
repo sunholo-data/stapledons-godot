@@ -207,6 +207,16 @@ export pure func revealAtEnd(tr: Truth) -> UniverseView {
   }
 }
 
+-- A2 (D-68): phrases only the hidden truth could put in a voice's mouth, for this run. A reply
+-- that contains one is not heard (voice.heard), and make loop-archive-leak checks every recorded
+-- reply against them offline. They are the reveal's own words (how this universe was made: drawn,
+-- selected, dialled) and the dial's name as a kind of universe. The voices are never told any of
+-- it (their feed is the View's), so a hit is a model guessing aloud in the truth's own terms.
+export pure func secretPhrases(tr: Truth) -> [string] =
+  ["drawn from the priors", "draws from the priors", "drawn from the literature", "ordinary draw", "set by a dial",
+   "this universe was draw", "one draw in", "the selection kept", "selected universe", "universe was selected",
+   "${tr.preset.name} universe", "${tr.preset.name} dial"]
+
 -- The hidden preset and the universe's own prior: for the offline tools and tests that measure
 -- the universe (loop_minds, loop_test). Since D-187 the kernel's chances never use them
 -- (knowledge.ail); never copied into a View.

@@ -487,7 +487,11 @@ ai-live-guard: import ai-live-guard-static   ## AC15: no target, test, CI job or
 	  'ui/ui_scale.gd@\z@\nfunc _rogue() -> void:\n\tOS.set_environment("AI_LIVE", "1")\n@B ui/ui_scale.gd' \
 	  'ui/ui_scale.gd@\z@\nfunc _rogue2() -> void:\n\tOS.execute("ailang", ["run", "--entry", "live", "ai/service.ail"])\n@A ui/ui_scale.gd' \
 	  'mk/lab.mk@\z@\nlab-mutant:\n\tfor e in x; do $$(LAB_RUN) --entry $$$$e --args-json 0 sim/$$$$e.ail; done\n@A mk/lab.mk' \
-	  'Makefile@\z@\ninclude infra/live.mk\n@A Makefile: include outside mk/'; do \
+	  'Makefile@\z@\ninclude infra/live.mk\n@A Makefile: include outside mk/' \
+	  'tools/loop_voices.sh@/usr/bin/env -i PATH@/usr/bin/env PATH@F tools/loop_voices.sh: exactly one launch line' \
+	  'tools/loop_voices.sh@ --ai-no-adc @ @F tools/loop_voices.sh: the launch line must carry --ai-no-adc' \
+	  'tools/loop_voices.sh@then allowed=1; fi@then allowed=1; fi\nallowed=1@F tools/loop_voices.sh: allowed=1 only once' \
+	  'mk/loop.mk@\z@\nvoices-mutant:\n\tsh tools/loop_voices.sh x y 2 -- true\n@F mk/loop.mk'; do \
 	  file=$${m%%@*}; rest=$${m#*@}; from=$${rest%%@*}; rest=$${rest#*@}; to=$${rest%%@*}; want=$${rest#*@}; \
 	  rm -rf $(AI_G) && mkdir -p $(AI_G) && git ls-files $(ai_guard_scan) | grep -v '^tests/replays/\|^tests/ai/\|^tests/fixtures/\|\.uid$$' | tar -cf - -T - | tar -xf - -C $(AI_G); \
 	  FROM="$$from" TO="$$to" perl -0pi -e '$$t = $$ENV{TO}; $$t =~ s/\\n/\n/g; $$t =~ s/\\t/\t/g; $$t =~ s/\\x40/chr(64)/ge; s/$$ENV{FROM}/$$t/m or die "anchor not found: $$ENV{FROM}\n"' $(AI_G)/$$file; \

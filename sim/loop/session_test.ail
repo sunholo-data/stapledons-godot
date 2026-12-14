@@ -6,10 +6,13 @@ module stapledons/sim/loop/session_test
 -- the strict VM and the interpreter, and checks it against tests/fixtures/loop/tui_golden.md.
 
 import std/list (foldl, length, filter, filterMap, drop)
-import std/string (join, startsWith, lines, contains)
+import std/string (join, startsWith, lines, contains, length as strLen)
 import std/option (Option, Some, None)
 import stapledons/sim/loop/types (defaultSetup)
-import stapledons/sim/loop/session (Session, start, feedAll, feedLine as feedTyped, transcript, runText, keysText, keyFromLine, ended, digitsPending)
+import stapledons/sim/loop/session (Session, start, feedAll, feedLine as feedTyped, transcript, runText, keysText, keyFromLine, ended, digitsPending,
+  withLive, isWaiting, answerVoice, feedLog, waitingVoice, voiceRequest, voiceAnswer)
+import std/json (decode, getString, get)
+import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, NoInput)
 
 -- tests/fixtures/loop/tui_script.txt
@@ -63,6 +66,59 @@ test "the script's key log carries its digit boundaries and replays to the same 
 -- The plain-mode transcript, the same bytes as tests/fixtures/loop/tui_golden.md.
 export pure func sessionDemo(n: int) -> string = transcript(played())
 
+-- ------------------------------------------------------------------ A2: voices
+
+-- v and a question on one line: the Archive answers at once (no live voices), the question rides
+-- on the input and the words are in the transcript; nothing waits.
+pure func checkAskLine() -> bool = {
+  let s = feedTyped(start(7, defaultSetup(), "default"), "vWhat star is that?");
+  let last = match drop(length(s.inputs) - 1, s.inputs) { i :: _ => Some(i), [] => None };
+  not isWaiting(s) && (match last { Some(i) => i.key == "v" && i.ask == Some("What star is that?") && i.reply == None, None => false })
+    && contains(runText(s), "\"ask\":\"What star is that?\"") && contains(transcript(s), "The Archive")
+}
+
+-- With live voices the session waits for the words; the reply is recorded with the input, the key
+-- log carries it, and replaying the key log (no network) gives the same run file and transcript.
+-- A run played without live voices replays the same way too.
+pure func checkLiveVoice() -> bool = {
+  let s0 = withLive(start(7, defaultSetup(), "default"), true);
+  let w = feedTyped(s0, "vWhat do you see?");
+  let said = "{curious} A pale star ahead, Captain, and the hum of the spire behind me.";
+  let s1 = answerVoice(w, Some({ text: said, via: "live" }));
+  let s2 = feedTyped(feedTyped(s1, "W"), "vAnd now?");
+  let s3 = answerVoice(s2, None);
+  let replayed = feedLog(start(7, defaultSetup(), "default"), lines(keysText(s3)));
+  let plain = feedTyped(start(7, defaultSetup(), "default"), "vWhat do you see?");
+  let plainReplay = feedLog(start(7, defaultSetup(), "default"), lines(keysText(plain)));
+  isWaiting(w) && not isWaiting(s1) && contains(runText(s1), "\"reply\":") && contains(transcript(s1), "A pale star ahead")
+    && runText(replayed) == runText(s3) && transcript(replayed) == transcript(s3)
+    && runText(plainReplay) == runText(plain) && transcript(plainReplay) == transcript(plain)
+}
+
+-- The ai service's request line decodes as its wire wants (ai/wire.ail): a text request with the
+-- speaker as the entity, a 16-hex variant and the question in the context; and its answer lines
+-- are read back by request number.
+pure func checkVoiceWire() -> bool = {
+  let w = feedTyped(withLive(start(7, defaultSetup(), "default"), true), "vWhat do you see?");
+  match waitingVoice(w) {
+    None => false,
+    Some(va) => match decode(voiceRequest(va, 3, 7, None)) {
+      Err(_) => false,
+      Ok(j) => getString(j, "type") == Some("request") && getString(j, "req") == Some("3") && getString(j, "purpose") == Some("archive")
+        && (match get(j, "key") { Some(k) => getString(k, "entity_id") == Some("archive") && (match getString(k, "variant") { Some(v) => strLen(v) == 16, None => false }), None => false })
+        && (match get(j, "context") { Some(c) => getString(c, "question") == Some("What do you see?"), None => false })
+        && (match voiceAnswer("{\"v\":1,\"type\":\"hello\"}\n{\"v\":1,\"type\":\"result\",\"req\":\"3\",\"status\":\"ok\",\"body\":\"{neutral} Quiet.\",\"meta\":{\"usd\":0.0001}}", 3) {
+          Some(Ok(h)) => h.reply.text == "{neutral} Quiet." && h.reply.via == "live", _ => false })
+        && (match voiceAnswer("{\"v\":1,\"type\":\"result\",\"req\":\"3\",\"status\":\"error\",\"code\":\"budget\",\"meta\":{}}", 3) { Some(Err(c)) => c == "budget", _ => false })
+        && (match voiceAnswer("", 3) { None => true, _ => false })
+    }
+  }
+}
+test "v and a question: the Archive answers offline at once; the question rides on the input (A2)" { checkAskLine() }
+test "live voices: the session waits, records the reply, and the key log replays it offline (D-7)" { checkLiveVoice() }
+test "the service request and its answer lines, as ai/wire.ail has them" { checkVoiceWire() }
+
 export pure func sessionVm(n: int) -> string =
-  if checkEnds() && checkInputs() && checkNoteInRun() && checkLineDigits() && checkNativeDigits() && checkScriptBoundaries() then "session-ok" else "session-FAIL"
+  if checkEnds() && checkInputs() && checkNoteInRun() && checkLineDigits() && checkNativeDigits() && checkScriptBoundaries()
+    && checkAskLine() && checkLiveVoice() && checkVoiceWire() then "session-ok" else "session-FAIL"
 

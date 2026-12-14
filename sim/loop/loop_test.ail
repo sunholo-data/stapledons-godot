@@ -6,16 +6,18 @@ module stapledons/sim/loop/loop_test
 -- `make loop-parity` runs them on the strict VM and the interpreter and compares the bytes.
 -- A test module, not a client: it may read GameState internals and the truth to check them.
 
-import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, defaultSetup)
+import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup)
 import stapledons/sim/loop/life (impacts, dilemmaOf, birthCouncil)
 import stapledons/sim/loop/state (GameState, loopParams)
-import stapledons/sim/loop/step (newGame, legal, step, stepKey, isEnded, tripFor, relearn, surveyDilemma)
+import stapledons/sim/loop/step (newGame, legal, step, stepKey, stepVoice, voiceFor, isEnded, tripFor, relearn, surveyDilemma)
+import stapledons/sim/loop/voice (archiveOffline, crewOffline, accept, outOfWorldPhrases)
+import stapledons/sim/markers (parseLine, displayText)
 import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu, restGainKg, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears)
 import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName)
 import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith)
 import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
 import stapledons/sim/loop/actions (findPlan, refreshOptions)
-import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS)
+import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases)
 import stapledons/sim/evidence (Target)
 import stapledons/sim/data/detect (radarShare)
 import stapledons/sim/universe (stapledon3000LySetting, stapledon3000LyProbability, drawUniforms, canonBaseline)
@@ -523,7 +525,7 @@ pure func costNeedles(shipY: float, earthY: float, kg: float) -> [string] = [yea
 pure func optionsShown(ls: [string], v: View) -> bool = match v.decision {
   None => false,
   Some(d) => all(\o. onOneLine(ls, ["[${o.key}]", o.label]) && all(\b. any(\l. contains(l, "[${b}]"), ls), o.badges), d.options)
-    && all(\a. any(\o. o.key == a.key, d.options), v.actions)
+    && all(\a. a.kind == "ask" || any(\o. o.key == a.key, d.options), v.actions)
 }
 
 pure func profileShown(ls: [string], pr: ProfileView) -> bool = onOneLine(ls, ["[${pr.key}]"] ++ costNeedles(pr.cost.shipYears, pr.cost.earthYears, pr.cost.massKg))
@@ -541,7 +543,7 @@ pure func cruiseShown(ls: [string], c: CandidateView) -> bool =
 -- terminal's size; a wait's and a listen's span is in its label ("Wait here 10 years", "Listen a
 -- day"), and the Plans list adds the costs when there is room.
 pure func otherShown(ls: [string], v: View) -> bool =
-  all(\a. if a.kind == "plan" then true else onOneLine(ls, ["[${a.key}]", a.label]), v.actions)
+  all(\a. if a.kind == "plan" then true else if a.kind == "ask" then onOneLine(ls, ["[v]", "Archive"]) else onOneLine(ls, ["[${a.key}]", a.label]), v.actions)
 
 pure func allCands(v: View) -> [CandidateView] = v.candidates ++ (match v.home { Some(h) => [h], None => [] })
 
@@ -1223,7 +1225,7 @@ pure func checkLifeStopsWait(seed: int) -> bool = match stepKey(newGame(seed, de
       && (match v.decision { Some(d) => (match d.speaker { Some(sp) => sp.name != "" && sp.words != "", None => false }) && length(d.options) >= 2, None => false })
       && (match v.stretch { Some(st) => near(st.shipYears, s1.tau, 1.0e-9), None => false })
       && any(\e. e.kind == "decision" && e.needsDecision, evs) && (match v.cruise { Some(_) => false, None => true })
-      && all(\a. a.kind == "choose", v.actions)
+      && all(\a. a.kind == "choose" || a.kind == "ask", v.actions)
   }
 }
 
@@ -1373,12 +1375,109 @@ export pure func loopVm(_u: int) -> string {
     ("lifeCostsBound", checkLifeCostsBound(7)),
     ("lifeFlips", checkLifeFlips(7)),
     ("mutinyEnds", checkMutinyEnds(7)),
-    ("lifeOffReplays", checkLifeOffReplays())
+    ("lifeOffReplays", checkLifeOffReplays()),
+    ("archiveOffline", checkArchiveOffline(7)),
+    ("voiceRecorded", checkVoiceRecorded(7)),
+    ("voiceRefused", checkVoiceRefused(7)),
+    ("voiceFeedKnown", checkVoiceFeedKnown(7) && checkVoiceFeedKnown(11)),
+    ("crewReplies", checkCrewReplies(7))
   ], "loop-ok", "loop-BAD")
+}
+
+-- ------------------------------------------------------------------ A2: voices (design §6.3)
+
+pure func shown(line: string) -> string = match parseLine(line) { Ok(segs) => displayText(segs), Err(_) => line }
+pure func kindsOf(evs: [Event]) -> [string] = map(\e. e.kind, evs)
+
+-- v asks the Archive: no clock moves, nothing is spent; with no reply its offline line is heard,
+-- the question and the words go into the log, and the View shows what was said.
+pure func checkArchiveOffline(seed: int) -> bool = {
+  let s0 = newGame(seed, defaultSetup());
+  any(\a. a.key == "v" && a.kind == "ask", legal(s0)) &&
+  (match stepVoice(s0, "v", Some("What is the nearest star?"), None) {
+    Err(_) => false,
+    Ok((s1, evs)) => kindsOf(evs) == ["ask", "voice"] && s1.tau == s0.tau && s1.t == s0.t && s1.ledger.freeMassKg == s0.ledger.freeMassKg
+      && (match (observe(s1)).spoken { Some(sp) => sp.via == "offline" && not sp.damaged && any(\l. shown(l) == sp.text, archiveOffline()) && sp.name == "The Archive", None => false })
+      && (match evs { q :: _ => q.text == "What is the nearest star?", [] => false })
+      && (match stepKey(s1, "W") { Ok((s2, _)) => (match (observe(s2)).spoken { None => true, Some(_) => false }), Err(_) => false })
+  })
+}
+
+-- A live reply is a recorded input (D-7): the run file carries the question and the words, and a
+-- replay of the file hears them again, byte for byte, with no network.
+pure func checkVoiceRecorded(seed: int) -> bool = {
+  let said = "{curious} The light from that star left it before your grandmother was born, Captain.";
+  let ins = [{ key: "v", note: None, ask: Some("What do you see?"), reply: Some(said), via: Some("live") }, input("W")];
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, inputs: ins };
+  let text = encodeRun(run);
+  match decodeRun(text) {
+    Err(_) => false,
+    Ok(r) => encodeRun(r) == text && contains(text, "\"reply\":") && contains(text, "\"via\":\"live\"") && (match (replayRun(r), replayRun(r)) {
+      (Ok(a), Ok(b)) => replayDigest(a) == replayDigest(b) && length(a.refusals) == 0
+        && any(\e. e.kind == "voice" && e.text == shown(said), a.events),
+      _ => false
+    })
+  }
+}
+
+-- A reply that fails the check is not heard: a figure (the instruments own the numbers), an
+-- out-of-world word (D-67), or the truth's own words (D-68) give the offline line, damaged.
+pure func heardOf(s: GameState, reply: string) -> Option[(string, bool)] = match stepVoice(s, "v", None, Some({ text: reply, via: "live" })) {
+  Ok((s1, _)) => (match (observe(s1)).spoken { Some(sp) => Some((sp.text, sp.damaged)), None => None }),
+  Err(_) => None
+}
+pure func checkVoiceRefused(seed: int) -> bool = {
+  let s0 = newGame(seed, defaultSetup());
+  let secret = match secretPhrases(s0.truth) { p :: _ => p, [] => "drawn from the priors" };
+  let refused = ["{neutral} The star is 4 light years away.", "{neutral} This is only a game, Captain.", "{neutral} I suspect this universe was ${secret}.",
+    "no markers [sigh] at all", "{neutral} ${join(" ", map(\_i. "words", range(0, 120)))}"];
+  all(\r. match heardOf(s0, r) { Some((t, dmg)) => dmg && any(\l. shown(l) == t, archiveOffline()), None => false }, refused)
+    && (match heardOf(s0, "{neutral} The hull is quiet tonight.") { Some((t, dmg)) => not dmg && t == "The hull is quiet tonight.", None => false })
+}
+
+-- The voices' feed is what the ship knows (D-68): none of the truth's secret phrases, only the
+-- named sensor fields, and the same feed for the same state.
+pure func feedText(a: VoiceAsk) -> string = join("\n", map(\f. "${f.name}=${f.value}", a.context))
+pure func checkVoiceFeedKnown(seed: int) -> bool = {
+  let s0 = newGame(seed, defaultSetup());
+  let s1 = press(s0, "W");
+  all(\s. match voiceFor(s, "v", None) {
+    Some(a) => not any(\p. contains(feedText(a), p), secretPhrases(s.truth))
+      && all(\f. any(\n. n == f.name, ["ship_years_aboard", "earth_years_since_departure", "where", "legs_flown", "newest_news_from_home", "crew"]), a.context)
+      && a.question == "What do you see?" && a.purpose == "archive",
+    None => false
+  }, [s0, s1])
+}
+
+-- A crew member answers the captain's choice on their card: the reaction is the card's own (the
+-- speaker's trust change), the words follow the answer in the log, and they cost nothing.
+pure func checkCrewReplies(seed: int) -> bool = {
+  let s1 = press(newGame(seed, defaultSetup()), "W");
+  match (observe(s1)).decision {
+    None => false,
+    Some(d) => match d.speaker {
+      None => false,
+      Some(sp) => all(\o. match voiceFor(s1, o.key, None) {
+        None => false,
+        Some(a) => a.purpose == "crew_reply" && a.name == sp.name && any(\l. l == a.offline, crewOffline(a.emotion)) &&
+          (match stepKey(s1, o.key) {
+            Ok((s2, evs)) => (match evs { e :: v :: _ => e.kind == "answer" && v.kind == "voice" && v.title == sp.name, _ => false })
+              && (match (observe(s2)).spoken { Some(h) => h.text == shown(a.offline), None => false }),
+            Err(_) => false
+          })
+      }, d.options)
+    }
+  }
 }
 
 export pure func replayVm(_u: int) -> string =
   verdict([("replayIdentical", checkReplayIdentical(7) && checkReplayIdentical(11))], "replay-ok", "replay-BAD")
+
+test "v asks the Archive: no clock moves; offline its archived line is heard (A2)" { checkArchiveOffline(7) }
+test "a live reply is a recorded input: the run file replays it offline, byte for byte (D-7)" { checkVoiceRecorded(7) }
+test "a reply with a figure, an out-of-world word or the truth's words is not heard (D-67, D-68)" { checkVoiceRefused(7) }
+test "the voices' feed is what the ship knows: no secret phrase, only sensor fields (D-68)" { checkVoiceFeedKnown(7) }
+test "a crew member answers the captain's choice on their card, in their own reaction" { checkCrewReplies(7) }
 
 -- A readable trace of one scripted run (not a gate): the events of a two-leg voyage.
 export pure func traceRun(seed: int) -> string {
@@ -1477,3 +1576,4 @@ export pure func baskTable(_u: int) -> string = {
   join("\n", ["star | L (suns) | AU at 300 K | kg/yr at 300 K | AU at 1,000 K | kg/yr at 1,000 K | kg/10 yr at 1,000 K"]
     ++ map(\r. row(starName(r.id), starLuminositySun(r.id, true)), loopStarRows()) ++ [row("the Sun", 1.0)])
 }
+
