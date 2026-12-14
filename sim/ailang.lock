@@ -1,6 +1,6 @@
 {
   "ailang_version": "v1.0.0",
-  "generated_at": "2026-12-14T22:15:40.56594Z",
+  "generated_at": "2026-12-14T23:23:03.334112Z",
   "generator": "ailang lock v1.0.0",
   "packages": [
     {
@@ -202,11 +202,12 @@
     },
     {
       "ailang": ">=0.64.0",
-      "content_hash": "sha256:3c2b722e16237479c407475bc9d8f84fa90bdcc3a6c53a040cb2b9e505ca4637",
+      "content_hash": "sha256:8b65efbd46fe03172439fd59bdbcfedb2bafd2986836bdde06a522aa28998771",
       "effects": [
         "IO"
       ],
       "exports": [
+        "sunholo/worlds/age",
         "sunholo/worlds/baseline",
         "sunholo/worlds/dial",
         "sunholo/worlds/disc",
@@ -218,10 +219,10 @@
         "sunholo/worlds/propagate",
         "sunholo/worlds/selection"
       ],
-      "interface_hash": "sha256:82442750d5bdf2b7a34d465c94f0eb2018e98570a02783abffe996004fc89584",
+      "interface_hash": "sha256:3adf6ae5c456e41e1646ea02b0250c9af4a4df03db9e5ab9eae92fa0d226f234",
       "name": "sunholo/worlds",
       "source": "registry",
-      "version": "0.5.0"
+      "version": "0.6.0"
     }
   ],
   "schema": "ailang.lock/v1",

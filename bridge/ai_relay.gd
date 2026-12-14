@@ -113,7 +113,7 @@ static func route_in(routes: Dictionary, kind: String, have: Array, only_text: b
 		return ""
 	for hop in routes.get(kind, []):
 		var p: String = hop.get("provider", "")
-		if p in have and (p == "gemini" or (p == "openrouter" and kind == "text")):
+		if p in have and (p == "gemini" or (p == "openrouter" and (kind == "text" or kind == "world"))):
 			return p
 	return ""
 

@@ -6,11 +6,11 @@ module stapledons/sim/loop/view
 -- not import sim/loop/truth.ail, stateAt or worlds/history (`make loop-firewall`), and
 -- loop-test viewHasNoTruth checks that scrambling the truth leaves the View byte-identical.
 
-import stapledons/sim/loop/types (View, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
+import stapledons/sim/loop/types (View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, BiosphereView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
   CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView)
 import stapledons/sim/loop/hole (holeName, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
-import stapledons/sim/loop/knowledge (galaxyOf)
+import stapledons/sim/loop/knowledge (galaxyOf, starAgeNote)
 import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare, trustingShare, shipbornCount, oldestAboard, speakerName, speakerEmotion, moodRate)
 import pkg/sunholo/crew_core/cohorts (Cohort, headcount, total, pressure)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
@@ -109,6 +109,7 @@ pure func candidateOf(o: DestOption) -> CandidateView = {
   beliefNow: match o.belief { Some(wb) => beliefView(toWorldsBelief(wb.p)), None => { p: [] } },
   livingNow: match o.belief { Some(wb) => livingProbOf(toWorldsBelief(wb.p)), None => 0.0 },
   techNow: match o.belief { Some(wb) => techProbOf(toWorldsBelief(wb.p)), None => 0.0 },
+  ageNote: if o.isHome || noWorld(o) then "" else starAgeNote(o.host),
   profiles: map(\ib. match ib { (i, bp) => profileOf(o, i, bp) }, enumerate(o.profiles))
 }
 
@@ -273,7 +274,7 @@ pure func profileJ(p: ProfileView) -> Json =
 pure func candidateJ(c: CandidateView) -> Json =
   jo([kv("index", jint(c.index)), kv("world", js(c.world)), kv("host", js(c.host)), kv("name", js(c.name)), kv("kind", js(c.kind)),
     kv("sure", js(c.sure)), kv("snr", jnum(c.snr)), kv("distance_ly", jnum(c.distanceLy)), kv("light_age_years", jnum(c.lightAgeYears)),
-    kv("signals", strs(c.signals)), kv("belief_now", beliefJ(c.beliefNow)), kv("living_now", jnum(c.livingNow)), kv("tech_now", jnum(c.techNow)), kv("profiles", ja(map(profileJ, c.profiles)))])
+    kv("signals", strs(c.signals)), kv("belief_now", beliefJ(c.beliefNow)), kv("living_now", jnum(c.livingNow)), kv("tech_now", jnum(c.techNow)), kv("age_note", js(c.ageNote)), kv("profiles", ja(map(profileJ, c.profiles)))])
 
 pure func hindsightJ(h: HindsightView) -> Json =
   jo([kv("world", js(h.world)), kv("name", js(h.name)), kv("t_emit", jnum(h.tEmit)), kv("t_commit", jnum(h.tCommit)), kv("t_arrive", jnum(h.tArrive)),
@@ -281,11 +282,20 @@ pure func hindsightJ(h: HindsightView) -> Json =
     kv("observed_signals", strs(h.observedSignals)), kv("false_positive_notes", strs(h.falsePositiveNotes)), kv("belief_at_commit", beliefJ(h.beliefAtCommit)),
     kv("predicted", js(h.predicted)), kv("predicted_at_arrival", optBeliefJ(h.predictedAtArrival)), kv("actual_state", js(h.actualState)),
     kv("actual_label", js(h.actualLabel)), kv("outcome", js(h.outcome)), kv("outcome_title", js(h.outcomeTitle)), kv("outcome_summary", js(h.outcomeSummary)),
+    kv("look", match h.look { Some(l) => lookJ(l), None => jn() }),
     kv("biosphere", match h.biosphere { Some(b) => biosphereJ(b), None => jn() })])
+
+-- D-193: what the ship recorded of the world in orbit (the picture's conditions come from it).
+pure func lookJ(l: WorldLookView) -> Json =
+  jo([kv("world", js(l.world)), kv("name", js(l.name)), kv("host", js(l.host)), kv("star_teff_k", jnum(l.starTeffK)), kv("star_radius_sun", jnum(l.starRadiusSun)),
+    kv("star_mass_sun", jnum(l.starMassSun)), kv("star_luminosity_sun", jnum(l.starLuminositySun)), kv("star_age_gyr", optF(l.starAgeGyr)),
+    kv("orbit_au", optF(l.orbitAu)), kv("radius_earth", optF(l.radiusEarth)), kv("period_days", optF(l.periodDays)), kv("rocky", jb(l.rocky)),
+    kv("insolation_earth", optF(l.insolationEarth)), kv("teq_k", optF(l.teqK)), kv("tidal_lock_gyr", optF(l.tidalLockGyr)), kv("state", js(l.state)),
+    kv("oxygen", jb(l.oxygen)), kv("methane", jb(l.methane)), kv("red_edge", jb(l.redEdge)), kv("source", js(l.source))])
 
 -- D-194: the biosphere found at arrival.
 pure func biosphereJ(b: BiosphereView) -> Json =
-  jo([kv("key", js(b.key)), kv("buckets", jo(map(\kvp. match kvp { (k, v) => kv(k, js(v)) }, b.buckets))), kv("lines", strs(b.lines)),
+  jo([kv("schema", js(b.schema)), kv("key", js(b.key)), kv("buckets", jo(map(\kvp. match kvp { (k, v) => kv(k, js(v)) }, b.buckets))), kv("lines", strs(b.lines)),
     kv("traits", ja(map(\t. jo([kv("key", js(t.key)), kv("value", js(t.value)), kv("label", js(t.label)), kv("source", js(t.source))]), b.traits)))])
 
 pure func legJ(l: LegView) -> Json =

@@ -82,8 +82,10 @@ export type CellFineTuneSpec = {
 -- Default imageConfig per ai/1 request kind:
 --   portrait / avatar -> native 4-channel RGBA TRANSPARENT cutout
 --   feed              -> OPAQUE 3:2 Earth news frame
+--   world             -> OPAQUE 1:1 a world from orbit (D-193)
 export pure func imageConfigForKind(kind: string) -> ImageConfig =
   if kind == "feed" then { background: "OPAQUE", imageSize: "2K", aspectRatio: Some("3:2"), task: "DEFAULT" }
+  else if kind == "world" then { background: "OPAQUE", imageSize: "1K", aspectRatio: Some("1:1"), task: "DEFAULT" }
   else if kind == "avatar" then { background: "TRANSPARENT", imageSize: "1K", aspectRatio: Some("1:1"), task: "DEFAULT" }
   else if kind == "portrait" then { background: "TRANSPARENT", imageSize: "1K", aspectRatio: Some("2:3"), task: "DEFAULT" }
   else { background: "AUTO", imageSize: "1K", aspectRatio: Some("1:1"), task: "DEFAULT" }
@@ -141,7 +143,9 @@ pure func imageConfigJson(cfg: ImageConfig) -> Json {
     Some(ar) => baseKvs ++ [kv("aspectRatio", js(ar))],
     None => baseKvs
   };
-  jo(withAr ++ [kv("task", js(cfg.task))])
+  -- The live API refuses task "DEFAULT" (400 INVALID_ARGUMENT on generation_config.image_config.task,
+  -- measured 2026-12-14 with gemini-nano-banana-3), so the default task is left out.
+  jo(withAr ++ (if cfg.task == "DEFAULT" then [] else [kv("task", js(cfg.task))]))
 }
 
 -- Pure generateContent JSON request builder for Gemini Nano Banana 3.

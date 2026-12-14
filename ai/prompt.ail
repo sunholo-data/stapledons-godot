@@ -197,6 +197,12 @@ export pure func feedPrompt(r: Request) -> string =
   join("\n\n", [feedStyle(), ctxOf(r.context, "scene"),
     concat(["Home time: ", ctxOf(r.context, "era"), " after the departure (about ", ctxOf(r.context, "years"), " Earth years). Let clothes, technology, the town and the people's ages fit that time, changing gently with it."])])
 
+-- D-193 (the loop lab's pictures of worlds): the picture's prompt is built by the game from the
+-- world's arrival record alone (sim/loop/picture.ail promptOf, versioned with the content key, so a
+-- key always means one prompt) and arrives as the context field `scene`; the service adds nothing,
+-- so the prompt that made a picture is exactly the one its key names.
+export pure func worldPrompt(r: Request) -> string = ctxOf(r.context, "scene")
+
 -- Portraits and avatars: one image prompt (no golden; the image model is
 -- bound to the handler, gap G2).
 export pure func imagePrompt(r: Request) -> string =

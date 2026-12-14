@@ -6,7 +6,7 @@ module stapledons/ai/key
 -- service imports nothing from sim/ (gap G5, ailang#1498).
 --
 -- Canonical form: kind/entity_id/emotion/age_stage/variant.
---   kind       text | voice | portrait | avatar
+--   kind       text | voice | portrait | avatar | feed | world
 --   entity_id  ^[a-z][a-z0-9_]{0,31}$
 --   emotion    one of the 8; "-" for voice and avatar; text may use either
 --   age_stage  whole years in [0, 1000]
@@ -21,8 +21,11 @@ export type CacheKey = { kind: string, entityId: string, emotion: string, ageSta
 
 export pure func emotions8() -> [string] = ["neutral", "happy", "sad", "angry", "fearful", "curious", "loving", "grieving"]
 -- feed (R3-EARTH-LINK EL3b.6): a live frame of Earth's feed; its variant is the Earth week.
-export pure func aiKinds() -> [string] = ["text", "voice", "portrait", "avatar", "feed"]
-export pure func isMedia(kind: string) -> bool = kind == "voice" || kind == "portrait" || kind == "avatar" || kind == "feed"
+-- world (D-193, loop lab): a picture of a world the ship arrives at, from orbit; its entity is
+-- "world", its variant the first 16 hex of the picture's content key (sim/loop/picture.ail), so
+-- the same conditions are the same cache key.
+export pure func aiKinds() -> [string] = ["text", "voice", "portrait", "avatar", "feed", "world"]
+export pure func isMedia(kind: string) -> bool = kind == "voice" || kind == "portrait" || kind == "avatar" || kind == "feed" || kind == "world"
 
 export pure func member(x: string, xs: [string]) -> bool = match xs { [] => false, y :: r => x == y || member(x, r) }
 export pure func allIn(xs: [string], set: [string]) -> bool = match xs { [] => true, x :: r => member(x, set) && allIn(r, set) }
@@ -49,6 +52,7 @@ pure func emotionOk(k: CacheKey) -> bool =
   else k.emotion == "-"
 pure func variantOk(k: CacheKey) -> bool =
   if k.kind == "portrait" || k.kind == "avatar" || k.kind == "feed" then isDecimal(k.variant)
+  else if k.kind == "world" then isLowerHex(k.variant, 16)
   else k.variant == "-" || isLowerHex(k.variant, 16)
 
 -- The first failing field, as "bad_key:<field>", or None.

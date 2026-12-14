@@ -21,7 +21,8 @@ import std/math (sqrt)
 import std/option (Option, Some, None)
 import std/string (formatFixed, split, join, length as strLength, toUpper, substring)
 
--- The host's age until star ages land (loop/star-age, sunholo/worlds): design, the Sun's.
+-- The host's age where the source has no ages (the frozen runners' sources): the Sun's. The
+-- loop's source has them (D-193), and truth.ail passes the star's hidden true age.
 export pure func assumedAgeGyr() -> float = 4.5
 
 -- The widest line the report draws: a phone (48 columns) shows it whole.
@@ -35,7 +36,7 @@ export pure func bioUniforms(seed: int, world: string) -> [float] =
 
 pure func range0(n: int) -> [int] = if n <= 0 then [] else range0(n - 1) ++ [n - 1]
 
-pure func starMassSun(tg: Target) -> float = if dwarfInTable(tg.teffK) then dwarfMassSun(tg.teffK) else 1.0
+export pure func starMassSun(tg: Target) -> float = if dwarfInTable(tg.teffK) then dwarfMassSun(tg.teffK) else 1.0
 
 -- The orbit: the target's semi-major axis, else Kepler's from its period, else where the
 -- star's light equals the Earth's.
@@ -44,17 +45,17 @@ pure func orbitAu(tg: Target, mStar: float) -> float = match tg.aAu {
   None => match tg.periodD { Some(p) => if p > 0.0 then semiMajorAu(p, mStar) else sqrt(luminositySun(tg.teffK, tg.rSun)), None => sqrt(luminositySun(tg.teffK, tg.rSun)) }
 }
 
-export pure func inputOf(seed: int, tg: Target, stage: string) -> WorldInput {
+export pure func inputOf(seed: int, tg: Target, stage: string, ageGyr: float) -> WorldInput {
   let m = starMassSun(tg)
   let r = clampF(match tg.radiusEarth { Some(x) => x, None => 1.0 }, 0.5, 16.0)
   let um = unit53(keyed(seed, 0x62696f, idHash(tg.world), 99))
   {
-    teffK: tg.teffK, rStarSun: tg.rSun, mStarSun: m, ageGyr: assumedAgeGyr(), aAu: orbitAu(tg, m),
+    teffK: tg.teffK, rStarSun: tg.rSun, mStarSun: m, ageGyr: ageGyr, aAu: orbitAu(tg, m),
     radiusEarth: r, massEarth: massForRadius(r, clampF(um, 0.0, 0.999999)), stage: stage
   }
 }
 
-export pure func biosphereOf(seed: int, tg: Target, stage: string) -> Biosphere = drawBiosphere(inputOf(seed, tg, stage), bioUniforms(seed, tg.world))
+export pure func biosphereOf(seed: int, tg: Target, stage: string, ageGyr: float) -> Biosphere = drawBiosphere(inputOf(seed, tg, stage, ageGyr), bioUniforms(seed, tg.world))
 
 -- ------------------------------------------------------------------ the arrival report's words
 
@@ -168,6 +169,7 @@ export pure func wrap(text: string, width: int) -> [string] {
 export pure func describe(b: Biosphere) -> [string] = foldl(\acc s. acc ++ wrap(s, lineWidth()), [], sentences(b))
 
 export pure func viewOf(b: Biosphere) -> BiosphereView = {
+  schema: b.schema,
   key: contentKey(b),
   buckets: buckets(b),
   lines: describe(b),

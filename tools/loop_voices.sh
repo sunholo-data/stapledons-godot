@@ -41,25 +41,36 @@ keyfile() {
 	v=
 }
 g=$(keyfile gemini GOOGLE_API_KEY); o=$(keyfile openrouter OPENROUTER_API_KEY)
-cleanup() { rm -f "$dir/.key_gemini" "$dir/.key_openrouter" "$dir/in.fifo"; [ -n "${feed:-}" ] && kill "$feed" 2>/dev/null; [ -n "${svc:-}" ] && kill "$svc" 2>/dev/null; return 0; }
-trap cleanup EXIT INT TERM
+cleanup() { rm -f "$dir/.key_gemini" "$dir/.key_openrouter" "$dir/in.fifo"; [ -n "${feed:-}" ] && kill "$feed" 2>/dev/null; [ -n "${svc:-}" ] && kill "$svc" 2>/dev/null; [ -n "${baker:-}" ] && kill "$baker" 2>/dev/null; return 0; }
+trap cleanup EXIT INT TERM HUP
 
 allowed=0
 if [ -t 0 ] && [ -t 1 ] && [ -n "$g$o" ]; then allowed=1; fi
 if [ $allowed = 1 ]; then
-	cfg="{\"provider\":\"live\",\"keys_present\":[],\"text_only\":true,\"cache_dir\":\"$dir/cache\",\"routing\":\"$root/data/ai/routing.json\",\"fixtures\":\"$root/ai/fixtures\",\"ceiling_usd\":$ceiling,\"spent\":[]}"
+	# Text only (voices are words), unless pictures are on (D-193): then the image route serves world
+	# pictures too; the TUI asks for no other media kind.
+	textonly=true; [ -n "${LOOP_PICTURES_DIR:-}" ] && textonly=false
+	cfg="{\"provider\":\"live\",\"keys_present\":[],\"text_only\":$textonly,\"cache_dir\":\"$dir/cache\",\"routing\":\"$root/data/ai/routing.json\",\"fixtures\":\"$root/ai/fixtures\",\"ceiling_usd\":$ceiling,\"spent\":[]}"
 	image=$(sed -n 's/.*"image": *"\([^"]*\)".*/\1/p' data/ai/models.json | head -1)
 	# The service reads requests from a FIFO that tail -f feeds, and answers into out.ndjson.
 	rm -f "$dir/in.fifo"; mkfifo "$dir/in.fifo" || exit 2
 	tail -n +1 -f "$dir/requests.ndjson" > "$dir/in.fifo" &
 	feed=$!
-	# LIVE_WRAP's shape (bridge/ai_bridge.gd; tools/ai_live_guard.sh rule F).
-	l=; [ $allowed = 1 ] && l=AI_LIVE=1; /usr/bin/env -i PATH="$PATH" HOME="$HOME" GOOGLE_APPLICATION_CREDENTIALS=/nonexistent GOOGLE_GENAI_USE_VERTEXAI=false CLOUDSDK_CONFIG=/nonexistent $l /bin/sh -c 'if [ -n "$1" ]; then GOOGLE_API_KEY=$(cat "$1"); export GOOGLE_API_KEY; fi; if [ -n "$2" ]; then OPENROUTER_API_KEY=$(cat "$2"); export OPENROUTER_API_KEY; fi; shift 2; exec "$@"' sh "$g" "$o" "$ailang" run --quiet --bytecode --package-dir ai --caps IO,FS,Env,Net,AI --ai-no-adc ${g:+--ai "$image" --ai-key-file "$g"} --net-allow-domains generativelanguage.googleapis.com,openrouter.ai --entry live --args-json "$cfg" ai/service.ail < "$dir/in.fifo" > "$dir/out.ndjson" 2> "$dir/service.log" &
+	# LIVE_WRAP's shape (bridge/ai_bridge.gd; tools/ai_live_guard.sh rule F). An image takes 20 to 60 s and a
+	# 1K PNG answer is about 2 MB, past std/net's 30 s and 5 MB defaults (D-193).
+	l=; [ $allowed = 1 ] && l=AI_LIVE=1; /usr/bin/env -i PATH="$PATH" HOME="$HOME" GOOGLE_APPLICATION_CREDENTIALS=/nonexistent GOOGLE_GENAI_USE_VERTEXAI=false CLOUDSDK_CONFIG=/nonexistent $l /bin/sh -c 'if [ -n "$1" ]; then GOOGLE_API_KEY=$(cat "$1"); export GOOGLE_API_KEY; fi; if [ -n "$2" ]; then OPENROUTER_API_KEY=$(cat "$2"); export OPENROUTER_API_KEY; fi; shift 2; exec "$@"' sh "$g" "$o" "$ailang" run --quiet --bytecode --package-dir ai --caps IO,FS,Env,Net,AI --ai-no-adc ${g:+--ai "$image" --ai-key-file "$g"} --net-allow-domains generativelanguage.googleapis.com,openrouter.ai --net-timeout 120s --net-max-bytes 24MB --entry live --args-json "$cfg" ai/service.ail < "$dir/in.fifo" > "$dir/out.ndjson" 2> "$dir/service.log" &
 	svc=$!
 	echo "loop_voices: live voices on (keys: ${g:+gemini }${o:+openrouter}; ceiling US\$$ceiling a game)" >&2
 else
 	if [ -z "$g$o" ]; then why="no key (save one in the app's Live AI panel, or set GOOGLE_API_KEY / OPENROUTER_API_KEY)"; else why="not a terminal"; fi
 	echo "loop_voices: live voices off: $why; every voice is its offline line" >&2
 	printf '%s\n' '{"v":1,"type":"fatal","code":"config","detail":"live voices off"}' > "$dir/out.ndjson"
+fi
+# D-193: pictures of worlds. The same service paints a missing world picture (kind world, the
+# image route, the same ledger and ceiling); the TUI copies it into the corpus (LOOP_PICTURES_DIR)
+# and this loop bakes it for the terminal (Godot headless, tools/picture_bake.gd) within seconds.
+if [ $allowed = 1 ] && [ -n "${LOOP_PICTURES_DIR:-}" ]; then
+	( while kill -0 $$ 2>/dev/null; do sh tools/picture_assets.sh bake-missing "$LOOP_PICTURES_DIR" > "$dir/bake.log" 2>&1; sleep 2; done ) &
+	baker=$!
 fi
 "$@"

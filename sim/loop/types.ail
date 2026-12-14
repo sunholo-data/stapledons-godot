@@ -243,6 +243,9 @@ export type ProfileView = {
 -- livingNow: the chance of any living state in the ship's belief now (strategy_decisions
 -- livingProbOf: microbial, complex, pretech, technological or transcended); techNow: the chance
 -- of minds (technological; techProbOf). Both from the belief, never the truth; 0 for home.
+-- ageNote (D-193): what the star's age, as the literature knows it, does to the chances, where it
+-- matters ("young star, 1.1 Gyr: too young for complex life"; at most 52 columns), else "".
+-- From the published estimate (knowledge.starAgeNote), never the hidden true age.
 export type CandidateView = {
   index: int,
   world: string,
@@ -257,6 +260,7 @@ export type CandidateView = {
   beliefNow: BeliefView,
   livingNow: float,
   techNow: float,
+  ageNote: string,
   profiles: [ProfileView]
 }
 
@@ -359,10 +363,11 @@ export type StretchView = {
 -- whether it is Known (physics, Earth's record) or Speculation (a design value), with its source.
 export type TraitView = { key: string, value: string, label: string, source: string }
 
--- D-194: the biosphere found at arrival (sunholo/biosphere, seeded from the world). key: the
+-- D-194: the biosphere found at arrival (sunholo/biosphere, seeded from the world). schema: the
+-- trait schema id ("biosphere-0.1.1"; a picture key prefixes it, picture.BioKey). key: the
 -- content key of its picture buckets (star|stage|energy|colour|realm|biome|body|flight|mode|script);
 -- lines: the arrival report's description, each at most 48 columns; traits: every trait, labelled.
-export type BiosphereView = { key: string, buckets: [(string, string)], lines: [string], traits: [TraitView] }
+export type BiosphereView = { schema: string, key: string, buckets: [(string, string)], lines: [string], traits: [TraitView] }
 
 -- What the light said at commit, what was predicted for arrival, and what was there.
 -- Read after arrival only (the ship is there; D-68 allows it).
@@ -385,7 +390,46 @@ export type HindsightView = {
   outcome: string,
   outcomeTitle: string,
   outcomeSummary: string,
+  look: Option[WorldLookView],
   biosphere: Option[BiosphereView]
+}
+
+-- What the ship sees of a world when it arrives in orbit (D-193; canon living-worlds.md §1: no
+-- picture from light-years away, the full picture only at the world). Read at arrival only, like
+-- the rest of the hindsight (D-68): it is what close-range imaging and spectra record there, and
+-- the picture a client shows is built from these fields alone (sim/loop/picture.ail).
+--   host, starTeffK, starRadiusSun, starMassSun, starLuminositySun  the host star the ship rests at
+--   starAgeGyr     the star's age when the star-age work lands (None until then)
+--   orbitAu, radiusEarth, periodDays  the planet's orbit and size (None where the world has none)
+--   rocky          a rocky surface (0.5 to 1.5 Earth radii, or in the habitable zone)
+--   insolationEarth, teqK  the starlight it gets (Earth = 1) and its equilibrium temperature at
+--                  the game's Bond albedo (celestial.habitability)
+--   tidalLockGyr   the tidal-locking time (Gladman et al. 1996 with Earth-like rigidity and Q);
+--                  None without an orbit
+--   state          the planet state found at arrival (the eight state keys)
+--   oxygen, methane, redEdge  what its air and surface show at arrival (evidence.emissionAt)
+--   source         "catalogued" | "synthesised" | "template" (the far field's host template)
+export type WorldLookView = {
+  world: string,
+  name: string,
+  host: string,
+  starTeffK: float,
+  starRadiusSun: float,
+  starMassSun: float,
+  starLuminositySun: float,
+  starAgeGyr: Option[float],
+  orbitAu: Option[float],
+  radiusEarth: Option[float],
+  periodDays: Option[float],
+  rocky: bool,
+  insolationEarth: Option[float],
+  teqK: Option[float],
+  tidalLockGyr: Option[float],
+  state: string,
+  oxygen: bool,
+  methane: bool,
+  redEdge: bool,
+  source: string
 }
 
 -- One leg flown, for the log and the chronicle.

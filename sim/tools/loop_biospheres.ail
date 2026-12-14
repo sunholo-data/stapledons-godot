@@ -30,7 +30,7 @@ pure func censusOf(tr: Truth, seed: int) -> [Target] =
 
 pure func livingOf(seed: int) -> [Found] {
   let s = newGame(seed, defaultSetup())
-  flatMap(\tg. match biosphereAt(seed, tg, 0.0) { None => [], Some(b) => [{ seed: seed, world: tg.world, bio: b }] }, censusOf(s.truth, seed))
+  flatMap(\tg. match biosphereAt(s.truth, seed, tg, 0.0) { None => [], Some(b) => [{ seed: seed, world: tg.world, bio: b }] }, censusOf(s.truth, seed))
 }
 
 pure func uniq(xs: [string]) -> [string] = foldl(\acc x. if any(\y. y == x, acc) then acc else acc ++ [x], [], xs)
