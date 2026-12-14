@@ -997,6 +997,8 @@ export pure func loopVm(_u: int) -> string {
     ("refusedUnchanged", checkRefusedUnchanged(s7)),
     ("viewHasNoTruth", checkViewHasNoTruth(7)),
     ("candidatesMatchFinder", checkCandidatesMatchFinder(7) && checkCandidatesMatchFinder(11) && checkCandidatesMatchFinder(42)),
+    ("shipsOwnChances", checkShipsOwnChances(7, "select") && checkShipsOwnChances(126, "pure")),
+    ("literaturePrior", checkLiteraturePrior() && checkLearnsFromLook(7) && checkLearnsFromLook(126) && checkGroupsMatchPackage()),
     ("hindsightFrozenAtCommit", checkHindsightFrozen(7) && checkHindsightFrozen(11)),
     ("surveyCostsShipTime", checkSurveyCostsShipTime(7)),
     ("secondLegFromArrival", checkSecondLeg(7)),
