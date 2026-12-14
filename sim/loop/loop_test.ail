@@ -23,7 +23,7 @@ import pkg/sunholo/worlds/dial (Params as WorldParams)
 import stapledons/sim/loop/convert (predictionLaw, predictionBelief)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun, headerLine, universeKnown)
-import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops)
+import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops)
 import stapledons/sim/loop/draw (ribbonLine, lineText, years, kilograms, chance, chanceShort, fixed, thousands, roundInt)
 import stapledons/sim/loop/tui (lineEvents)
 import stapledons/sim/loop/session (Session, start, feedAll, runText, transcript, frameNow)
@@ -502,9 +502,12 @@ pure func cruiseShown(ls: [string], c: CandidateView) -> bool =
     None => false
   }
 
+-- The other actions (waits, listening, the end): each key with the kernel's label on one line.
+-- Since the action bar (Mark, 2026-12-14) that line is always on screen at the bottom, whatever the
+-- terminal's size; a wait's and a listen's span is in its label ("Wait here 10 years", "Listen a
+-- day"), and the Plans list adds the costs when there is room.
 pure func otherShown(ls: [string], v: View) -> bool =
-  all(\a. if a.kind == "plan" then true else onOneLine(ls, ["[${a.key}]"] ++ (if a.kind == "stare" then [" +${show(roundInt(a.cost.shipYears * 365.25))} day"]
-    else if a.cost.shipYears > 0.0 then [years(a.cost.shipYears)] else [])), v.actions)
+  all(\a. if a.kind == "plan" then true else onOneLine(ls, ["[${a.key}]", a.label]), v.actions)
 
 pure func allCands(v: View) -> [CandidateView] = v.candidates ++ (match v.home { Some(h) => [h], None => [] })
 
@@ -733,7 +736,8 @@ pure func checkArrivalChart(seed: int) -> bool {
   let noStarKeys = not any(\c. lineHas(chart, "[${show(c.index)}]", namePrefix(c.name)), v.candidates);
   let says = any(\l. contains(l, "recalculated after the survey"), chart) && not any(\l. contains(l, "press a star's number"), chart);
   let looked = playLines(["1sy", "m", "down", "c"]);
-  let lookOnly = length(looked.inputs) == length(s1.inputs) && looked.ui.selected == 2 && contains(looked.ui.message, "survey")
+  -- (nothing stays picked after a crossing, so ↓ looks at the first onward star)
+  let lookOnly = length(looked.inputs) == length(s1.inputs) && looked.ui.selected == 1 && contains(looked.ui.message, "survey")
     && contains(frameNow(looked), "recalculated after the survey");
   let chose = playLines(["1sy", "m", "down", "c", "1"]);
   let surveyed = length(chose.inputs) == length(s1.inputs) + 1 && (match last(chose.inputs) { Some(i) => i.key == "1", None => false })
@@ -792,7 +796,7 @@ pure func stripShown(st: GameState, w: int, h: int) -> bool {
         && contains(second, "Earth ${years(c.earthYears)} of") && contains(second, "${kilograms(v.ship.freeMassKg)} free"),
       _ => false
     }
-  }, [Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help])
+  }, [Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help])
 }
 
 pure func stripEverywhere(st: GameState) -> bool = stripShown(st, 100, 30) && stripShown(st, 80, 24)
@@ -811,7 +815,7 @@ pure func checkStatusStrip(seed: int) -> bool {
     Err(_) => false,
     Ok((after, evs)) => {
       let n = length(ribbonRows(evs));
-      let at = \k. frameText(render(defaultProfile(), { uiOn(Ribbon, 0) | ribbon: evs, shown: k }, observe(after), 100, 30));
+      let at = \k. frameText(render(defaultProfile(), { uiOn(Timeline, 0) | ribbon: evs, shown: k }, observe(after), 100, 30));
       n > 1 && contains(at(1), "▶ UNDER WAY to") && contains(at(1), "ship ${years(0.0)} y") && contains(at(n), "◆ ARRIVED at")
     }
   };
@@ -960,14 +964,14 @@ pure func checkHomeScreen() -> bool {
     && screenAfter(["tab"]) == Chart && screenAfter(["right", "esc"]) == Bridge && screenAfter(["m", "b"]) == Bridge
     && screenAfter(["m"]) == Chart && screenAfter(["l", "esc"]) == Bridge;
   let lists = s0.ui.screen == Bridge && any(\l. contains(l, "what you can do now"), home)
-    && lineHas(home, "[m]", "chart") && lineHas(home, "[w]", "Wait here a year") && lineHas(home, "[e]", "End the voyage");
-  -- Enter with nothing chosen only says how to choose; ↓ Enter opens the chart (a look)
+    && lineHas(home, "[1-12]", "pick a star") && lineHas(home, "[w]", "Wait here a year") && lineHas(home, "[e]", "End the voyage");
+  -- Enter with nothing chosen only says how to choose; ↓ Enter on "pick a star" opens the chart (a look)
   let stray = playLines(["", "", ""]);
   let strayOk = length(stray.inputs) == 0 && stray.ui.screen == Bridge && contains(stray.ui.message, "↑↓");
   let opened = playLines(["down", ""]);
   let openOk = opened.ui.screen == Chart && length(opened.inputs) == 0;
-  -- ↓↓↓ Enter: the third item, a year's wait (the game steps)
-  let waited = playLines(["down", "down", "down", ""]);
+  -- ↓↓ Enter: the second item, a year's wait (the game steps)
+  let waited = playLines(["down", "down", ""]);
   let waitOk = lastKey(waited) == "w";
   -- after a crossing the player is home: the survey's options are the list; a stray Enter does nothing
   let arrived = playLines(["1sy"]);
