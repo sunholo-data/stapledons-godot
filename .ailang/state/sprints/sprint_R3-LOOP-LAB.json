@@ -281,7 +281,7 @@
       "passes": true,
       "started": "2026-12-13",
       "completed": "2026-12-14",
-      "notes": "loop_play --entry step (sim/tools/loop_play.ail): stateless; replays <run>.keys through the same pure session as line mode, applies one typed line, writes the run files as play does (so make play-replay checks an agent run too) and prints one JSON line {screen, keys:[{key,kind,label}], ended, refused}. Offered keys = the eight screen keys + View.actions; an unoffered line is refused and nothing is written unless any:true (scripts). stepEqualsInteractive lives in make loop-step-test (mk/loop-agent.mk; loop-test is the kernel agent's mk/loop.mk): the golden key script through step call by call = tui_golden.md and tui_golden.ndjson. Round trip about 2.2-2.4 s per step on the Studio (mean 2283 ms, min 2177, max 2789 over 24 calls), almost all compiling the sim package; replay length hardly matters. Bare-digit star looks are not offered to agents: in line mode a lone digit leaves the digit buffer set, so 1 then 1c plans 11c (tui.ail, reported)."
+      "notes": "loop_play --entry step (sim/tools/loop_play.ail): stateless; replays <run>.keys through the same pure session as line mode, applies one typed line, writes the run files as play does (so make play-replay checks an agent run too) and prints one JSON line {screen, keys:[{key,kind,label}], ended, refused}. Offered keys = the eight screen keys + View.actions; an unoffered line is refused and nothing is written unless any:true (scripts). stepEqualsInteractive lives in make loop-step-test (mk/loop-agent.mk; loop-test is the kernel agent's mk/loop.mk): the golden key script through step call by call = tui_golden.md and tui_golden.ndjson. Round trip about 2.2-2.4 s per step on the Studio (mean 2283 ms, min 2177, max 2789 over 24 calls), almost all compiling the sim package; replay length hardly matters. Bare-digit star looks are not offered to agents: in line mode a lone digit leaves the digit buffer set, so 1 then 1c plans 11c (tui.ail, reported). After the polish merge (e1bcc19e) the golden script has blank lines (Enter): stepCheck sends them as the word enter, the same key and heading in line mode; 31 lines, mean 2188 ms per step. The watch tick t is not offered to agents (UI pacing; agents see the whole ribbon)."
     },
     {
       "id": "A1b",
@@ -315,10 +315,10 @@
         "make loop-screens ... PROVIDER=stub report fields present (AC13)",
         "report byte-stable across two runs"
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-14",
+      "completed": "2026-12-14",
+      "notes": "make loop-screens A=default B=lean SEEDS=1..16 PROVIDER=stub (mk/loop-agent.mk; ai/tools/loop_agent.ail --entry screens): 7 captains x 16 seeds x 2 profiles = 224 stub runs, about 15.5 min with JOBS=12 on the Studio. design_docs/playtests/loop-lab/screens-66aef014.md: per seed and captain the moves under A and B and the first difference (43 of 112 pairs choose the same), fields on screen and used per profile against tests/fixtures/loop/agent_fields.json (never used though shown: option effects), a wish tally per profile, and a per-run explanation check labelled stub judge: machinery only. No totals, no scores; provider and judge named on the page. Byte-stable: two full 16-seed runs at the same commit gave identical reports (cmp); make loop-screens-check repeats that on SEEDS=1..2. The lean profile already existed in screens.ail (the polish round). A second-model judge is A3."
     }
   ],
   "notes_for_executors": [
