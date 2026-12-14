@@ -21,12 +21,13 @@ import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, E
 import stapledons/sim/loop/life (Life, Card, CardOpt, Ctx, newLife, yearTick, yearCrossings, dilemmaOf, isCard, answerCard, speakerName, calmShare, unrestMilli)
 import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions)
 import stapledons/sim/loop/actions (legal as legalActions)
-import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scan, scanAtRest, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases)
+import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scan, scanAtRest, lensScan, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases)
 import stapledons/sim/loop/knowledge (literature, believe, learn, learnArrival, predictAt)
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
-import stapledons/sim/loop/actions (worldName, baskHere, kgText)
+import stapledons/sim/loop/actions (worldName, baskHere, kgText, LensPlan, lensPlanOf)
+import stapledons/sim/loop/lens (lensIntegrationYears)
 import stapledons/sim/loop/bask (massEnergyKg)
 import stapledons/sim/hindsight (CommitSnapshot, captureAtCommit)
 import stapledons/sim/earth_link (emptyLink, sendPlan, Message)
@@ -654,6 +655,42 @@ pure func stareHere(s: GameState, a: Action) -> (GameState, [Event]) {
   }
 }
 
+-- A lens look (loop-lab §1.6; actions.lensPlanOf): the ship flies to the focal point opposite the
+-- world and integrates there, then flies back. Both clocks run as a rest over the trip's ship
+-- time and the integration (the crew's years, Earth's news and answer, the limits); Earth's clock
+-- then takes the trip's extra coordinate time, and the free mass pays the trip both ways. On the
+-- line the dish listens the whole integration (a beacon aimed at this star is on the same axis)
+-- and the telescope records the lensed world (truth.lensScan). The ship ends where it began. A
+-- crew card that stops the rest early cuts the integration to the time held on the line.
+pure func lensStep(s: GameState, a: Action) -> (GameState, [Event]) =
+  match find(\o. "${show(o.index)}g" == a.key, s.options) {
+    None => (s, []),
+    Some(o) => match lensPlanOf(s, o) {
+      None => (s, []),
+      Some(p) => {
+        let integ = lensIntegrationYears();
+        let le = eventNow(s, "lens", a.label, "Out ${formatFixed(p.geom.focalAu, 0)} AU behind ${p.here.name}, opposite the world, to hold on the focal line.");
+        let out = { s | pos: p.geom.focalPos, ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - 2.0 * p.trip.cost.massKg } };
+        let (s1, revs, over) = advanceRest(out, 2.0 * p.trip.cost.shipYears + integ);
+        if over then ({ s1 | pos: s.pos }, [le] ++ revs)
+        else {
+          let extra = 2.0 * (p.trip.cost.earthYears - p.trip.cost.shipYears);
+          let s1t = { s1 | t: s1.t + (if extra > 0.0 then extra else 0.0) };
+          if s1t.t >= s.setup.earthClockYears then { let (s2, e2) = endWith({ s1t | pos: s.pos }, "earth_clock"); (s2, [le] ++ revs ++ e2) }
+          else {
+            let held = s1.tau - s.tau - 2.0 * p.trip.cost.shipYears;
+            let heldS = (if held > 0.0 then held else 0.0) * julianYearS();
+            let (s2, oevs) = lookAround(settled(s1t), 0.0, heldS, false);
+            let ls = lensScan(s2.truth, p.geom.focalPos, s2.t, o.world, p.geom.gainRelSun, heldS, s2.beliefs, s2.radioLedger, s2.knowledge.predictive);
+            let s3 = refreshOptions(relearn({ s2 | pos: s.pos, beliefs: mergeBeliefs(s2.beliefs, ls.beliefs) }));
+            let what = if ls.records == 0 then "The lensed light is too faint to read." else "A whole-planet spectrum, the planet resolved from its star.";
+            (s3, [le] ++ revs ++ oevs ++ [eventNow(s3, "lens", "The lens look at ${o.name} is done", what)])
+          }
+        }
+      }
+    }
+  }
+
 pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal] =
   if a.kind == "plan" then match findPlan(s, a.key) {
     None => Err({ key: a.key, reason: "no plan with key ${a.key}" }),
@@ -679,6 +716,7 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
   else if a.kind == "wait" then Ok(waitHere(s, a.cost.shipYears))
   else if a.kind == "stare" then Ok(stareHere(s, a))
   else if a.kind == "bask" then Ok(baskStep(s, a))
+  else if a.kind == "lens" then Ok(lensStep(s, a))
   else if a.kind == "end" then Ok(endWith(s, "ended_at_sol"))
   else if a.kind == "ask" then Ok((s, []))
   else Err({ key: a.key, reason: "unknown action kind ${a.kind}" })
@@ -701,7 +739,7 @@ pure func refusalFor(s: GameState, key: string) -> Refusal =
 
 -- The stretch of time a step moved, for the Bridge's "while you were away" line: the clocks
 -- before and after (their difference is the time passed) and the news and answers received.
-pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "bask"
+pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "bask" || kind == "lens"
 
 pure func stretchOf(before: GameState, after: GameState, kind: string, evs: [Event]) -> StretchView {
   let news = filter(\e. e.kind == "news", evs);

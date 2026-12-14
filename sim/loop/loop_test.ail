@@ -545,9 +545,10 @@ pure func cruiseShown(ls: [string], c: CandidateView) -> bool =
 -- The other actions (waits, listening, the end): each key with the kernel's label on one line.
 -- Since the action bar (Mark, 2026-12-14) that line is always on screen at the bottom, whatever the
 -- terminal's size; a wait's and a listen's span is in its label ("Wait here 10 years", "Listen a
--- day"), and the Plans list adds the costs when there is room.
+-- day"), and the Plans list adds the costs when there is room. A lens look is on its star's card
+-- and in the action bar once the star is picked (loop-lab §1.6), as a burn is.
 pure func otherShown(ls: [string], v: View) -> bool =
-  all(\a. if a.kind == "plan" then true else if a.kind == "ask" then onOneLine(ls, ["[v]", "Archive"]) else onOneLine(ls, ["[${a.key}]", a.label]), v.actions)
+  all(\a. if a.kind == "plan" || a.kind == "lens" then true else if a.kind == "ask" then onOneLine(ls, ["[v]", "Archive"]) else onOneLine(ls, ["[${a.key}]", a.label]), v.actions)
 
 pure func allCands(v: View) -> [CandidateView] = v.candidates ++ (match v.home { Some(h) => [h], None => [] })
 
@@ -564,7 +565,8 @@ pure func checkChoicesFit(seed: int, w: int, h: int) -> bool {
   -- a reason card open on the Chart and on Plans: each of its three burns with its costs
   let n = lastIndex(v0);
   let cardOk = \st. \sel. match find(\c. c.index == sel, (observe(st)).candidates) {
-    Some(c) => cardShown(small(st)(Chart)(sel), c) && cardShown(small(st)(Plans)(sel), c),
+    Some(c) => cardShown(small(st)(Chart)(sel), c) && cardShown(small(st)(Plans)(sel), c)
+      && (not any(\a. a.key == "${show(sel)}g", (observe(st)).actions) || onOneLine(small(st)(Plans)(sel), ["[g]", "lens look at star ${show(sel)}"])),
     None => false
   };
   let cards = cardOk(s0)(1) && cardOk(s0)(n);
@@ -1308,6 +1310,35 @@ pure func checkBeaconAimedAtSol(seed: int) -> bool {
 
 test "beaconAimedAtSol: a beacon aimed at Sol is heard there and confirmed; not with beacons off, nor away from a living star, nor off its beam; on the focal line behind the Sun it is" { checkBeaconAimedAtSol(7) }
 
+-- The lens look (loop-lab §1.6): at rest at Sol every world on the chart offers one, its card
+-- shows the trip to 604 AU behind the Sun (rays at 1.05 solar radii) and back, 90 days on the
+-- line, the mass both ways, and that radio gains nothing (the hydrogen line focuses 0.60 ly out).
+-- Taken, both clocks and the free mass move by exactly the card's costs, the ship is back where
+-- it began, and the world's belief now rests on the lensed spectrum (a strong S/N).
+pure func checkLensLook(seed: int) -> bool {
+  let s0 = newGame(seed, quietSetup());
+  let ls = filter(\a. a.kind == "lens", legal(s0));
+  match ls {
+    [] => false,
+    a :: _ => match stepKey(s0, a.key) {
+      Err(_) => false,
+      Ok((s1, evs)) => {
+        let lensed = filter(\b. b.world == a.target && any(\o. startsWith(o.instrument, "lens:") && o.snr > 1000000.0, b.records), s1.beliefs);
+        length(ls) == length(s0.options) && all(\x. endsWithG(x.key), ls)
+          && any(\r. contains(r, "604 AU behind the Sun"), a.reasons) && any(\r. contains(r, "0.60 ly"), a.reasons)
+          && a.cost.shipYears > 90.0 / 365.25 && a.cost.earthYears > a.cost.shipYears && a.cost.massKg > 0.0
+          && absFloat(s1.tau - s0.tau - a.cost.shipYears) < 0.000000001 && absFloat(s1.t - s0.t - a.cost.earthYears) < 0.000000001
+          && absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - a.cost.massKg) < 0.000001
+          && norm(sub(s1.pos, s0.pos)) == 0.0 && length(filter(\e. e.kind == "lens", evs)) == 2 && length(lensed) == 1
+      }
+    }
+  }
+}
+
+pure func endsWithG(k: string) -> bool = match last(chars(k)) { Some(c) => c == "g", None => false }
+
+test "lensLook: a lens look's card shows the trip, the months and the mass; taken, the clocks and the mass move by them and the world is seen through the lens" { checkLensLook(7) }
+
 pure func checkBeaconsOffReplays() -> bool {
   let off = { defaultSetup() | beacons: false };
   let h = headerLine(7, off);
@@ -1383,7 +1414,8 @@ export pure func loopVm(_u: int) -> string {
     ("voiceFeedKnown", checkVoiceFeedKnown(7) && checkVoiceFeedKnown(11)),
     ("crewReplies", checkCrewReplies(7)),
     ("beaconAimedAtSol", checkBeaconAimedAtSol(7)),
-    ("beaconsOffReplays", checkBeaconsOffReplays())
+    ("beaconsOffReplays", checkBeaconsOffReplays()),
+    ("lensLook", checkLensLook(7))
   ], "loop-ok", "loop-BAD")
 }
 

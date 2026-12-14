@@ -96,6 +96,16 @@ export pure func starLuminositySun(host: string, isFgk: bool) -> float =
     None => (templateHostRow(host, { x: 0.0, y: 0.0, z: 0.0 }, isFgk)).lSun
   }
 
+-- The radius and mass (solar units) of the star the ship rests at, for its gravitational lens
+-- (loop-lab §1.6): the same rows as starLuminositySun (an embedded star's row, otherwise the far
+-- field's template host). What the ship measures of a star it rests at; never hidden truth.
+export pure func starRadiusMassSun(host: string, isFgk: bool) -> (float, float) =
+  if host == "Sol" then (1.0, 1.0)
+  else match find(\r. r.id == host, loopStarRows()) {
+    Some(r) => (r.rSun, r.mSun),
+    None => { let t = templateHostRow(host, { x: 0.0, y: 0.0, z: 0.0 }, isFgk); (t.rSun, t.mSun) }
+  }
+
 -- A star's readable name: the embedded stars by starName; the far field's like worldName's
 -- ("far star 3-12").
 export pure func hostName(host: string) -> string =

@@ -20,7 +20,7 @@ import stapledons/sim/data/detect (Suite, shipSuite)
 import stapledons/sim/data/presets (Preset, presetOf)
 import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LySetting, selectUniverseWithProb, selectUniverseWithCap,
   defaultSelectionCap, canonBaseline, epicSectorRadiusLy, epicEarthBudgetYr)
-import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, BeaconSite, observeAtStop, observeAtRest, beaconsAtRest, radioRestReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
+import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, BeaconSite, observeAtStop, observeAtRest, beaconsAtRest, lensLook, radioRestReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
   inSystemLy)
 import pkg/sunholo/observe/belief (HostClass)
 
@@ -343,6 +343,23 @@ export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLo
     newCands: r.newCands
   }
 }
+
+-- A lens look (loop-lab §1.6; step.lensStep): the ship on the lens star's focal line opposite the
+-- world it chose, after seconds of integration with a lens gainRelSun times the Sun's. The world
+-- is weighed again on the lens's records (they replace its telescope records, as a fresh look's
+-- do) with its radio ledger. Only a world the ship has seen (its truth is in known).
+export type LensScan = { beliefs: [WorldBelief], records: int }
+
+export pure func lensScan(tr: Truth, focal: Vec3, t: float, world: string, gainRelSun: float, seconds: float,
+  old: [WorldBelief], ledger: [Observation], prior: [float]) -> LensScan =
+  match findKnown(world, tr.known) {
+    None => { beliefs: [], records: 0 },
+    Some(tg) => {
+      let rs = lensLook(shipSuite(), tg, focal, t, gainRelSun, seconds);
+      let hosts = targetHostClasses([tg]) ++ map(\b. (b.world, b.hostClass), old);
+      { beliefs: if length(rs) == 0 then [] else worldCandidates(prior, hosts, weighedRecords(world, rs, old, ledger)), records: length(rs) }
+    }
+  }
 
 export pure func stopLookS() -> float = (shipSuite()).stopLookS
 export pure func cruiseLookS() -> float = (shipSuite()).cruiseLookS

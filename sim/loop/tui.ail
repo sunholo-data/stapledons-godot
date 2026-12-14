@@ -129,6 +129,14 @@ pure func pickProfile(u: Ui, v: View, k: string) -> Outcome = match candidateBy(
   }
 }
 
+-- g: the lens look at the picked star (loop-lab §1.6), its card on the Plans screen first.
+pure func pickLens(u: Ui, v: View) -> Outcome = match candidateBy(v, u.selected) {
+  None => say(u, "pick a star first: its number, then g for a lens look"),
+  Some(c) => if c.kind == "home" then say(u, "Sol is not behind a lens from here")
+    else if legalKey(v, "${show(c.index)}g") then act({ u | digits: "", message: "" }, "${show(c.index)}g")
+    else say(u, "no lens look at ${c.name} now: only at rest at a star, with the mass for the trip")
+}
+
 pure func moveSelection(u: Ui, v: View, step: int) -> Outcome = {
   let ids = indices(v) ++ (match v.home { Some(_) => [0 - 1], None => [] })
   let n = length(ids)
@@ -170,6 +178,7 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
       "c" => pickProfile(u, v, k),
       "s" => pickProfile(u, v, k),
       "p" => pickProfile(u, v, k),
+      "g" => pickLens(u, v),
       "y" => say(u, "nothing to commit: choose a plan first"),
       "x" => say(u, "no plan to cancel"),
       "w" => say(u, "you can't wait now"),
@@ -247,7 +256,7 @@ export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field 
 -- first tick row and each key shows the next (onWatching). A plan or a cancel stays where the
 -- player is.
 export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui = {
-  let timeMoves = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "end"
+  let timeMoves = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "lens" || kind == "end"
   let base = { u | inputs: u.inputs + 1, digits: "", message: "", cursor: 0 - 1 }
   -- time moved: the chart is redrawn from fresher light (or from a new star), so a star number
   -- picked before may name another star now; nothing stays picked (the action bar then offers no

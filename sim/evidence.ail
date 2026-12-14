@@ -66,6 +66,7 @@ import pkg/sunholo/observe/photon (Blackbody, planetContrast, photonRate, snr as
 import pkg/sunholo/observe/link (fluxWm2, sefdWm2Hz)
 import pkg/sunholo/observe/ladder (typicalRadarOnS, areciboRandomLitShare)
 import pkg/sunholo/observe/seti (soiRatePerLook, referenceWindowFraction, searchThresholdSnr, detectionProb)
+import pkg/sunholo/observe/lens (lensedLookSnr)
 import pkg/sunholo/observe/beacon (insideBeam, hearChance, designBeaconEirpW, designBeaconBandwidthHz, designBeaconDwellS, designBeaconBeamRad, designBeaconRevisitS)
 import pkg/sunholo/relativity/optics (gammaOnePlusBetaCos)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
@@ -278,6 +279,30 @@ export pure func observeTarget(s:Suite,lookS:float,t:Target,obs:Vec3,time:float)
     spectral(imaged,t.hostClass,QRedEdge,e.redEdge)] else [])
   ++ (if tr.seen then [{base | method:Transit,value:tr.value,snr:tr.snr,level:levelOf(tr.snr)}] else [])
   ++ radioRecords(s,t,e,dist,base,t.catalogued || di.seen || tr.seen)
+ }
+}
+-- A look along a star's focal line (loop-lab §1.6): the lens resolves the planet from its star
+-- (Turyshev et al. 2018: the parent star lies ~10^4 km away in the image plane), so no
+-- coronagraph gate; the whole-planet spectrum reaches observe lens.lensedLookSnr, scaled by the
+-- planet's reflected flux against an Earth twin's (its area, its star's luminosity over its
+-- orbit squared; the same albedo) and the lens's gain against the Sun's. What it shows is the
+-- emission when the light left, as any look. No size or orbit known, no look.
+export pure func lensLook(s:Suite,t:Target,obs:Vec3,time:float,gainRelSun:float,seconds:float) -> [Observation] {
+ let dist=norm(sub(t.pos,obs));
+ let tEm=seenAt(time,obs,t.pos);
+ let e=emissionAt(t,tEm);
+ match (starOf(t),t.aAu,t.radiusEarth) {
+  (Some(star),Some(a),Some(r))=>if a<=0.0 || r<=0.0 || dist<inSystemLy() then [] else {
+   let rs=star.radiusM/solarRadiusM();
+   let tt=star.tempK/5772.0;
+   let flux=r*r*rs*rs*tt*tt*tt*tt/(a*a);
+   let x=lensedLookSnr(dist*lightYearM(),s.telescope.optics.apertureM,seconds,flux,gainRelSun);
+   let base={world:t.world,host:t.host,instrument:"lens:${s.telescope.id}",method:DirectImaging,quantity:QPlanet,detected:true,
+    value:flux,snr:x,level:levelOf(x),lastLightYear:tEm,falsePositiveNotes:[]};
+   if x<snrHint() then [] else
+    [base,spectral(base,t.hostClass,if e.oxygen && e.methane then QOxygenMethane else QOxygen,e.oxygen),spectral(base,t.hostClass,QRedEdge,e.redEdge)]
+  },
+  _=>[]
  }
 }
 -- At a stop the full passive suite runs on every world given.

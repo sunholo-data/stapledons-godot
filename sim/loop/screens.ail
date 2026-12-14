@@ -193,6 +193,7 @@ pure func signFull(u: UiView, v: View) -> [Span] = {
       if hasKind(u.ribbon, "wait") then [sp(Strong, "… WAITING at "), tx(here)]
       else if hasKind(u.ribbon, "bask") then [sp(Mass, "☀ BASKING at "), tx(here)]
       else if hasKind(u.ribbon, "stare") then [sp(Strong, "… LISTENING at "), tx(here)]
+      else if hasKind(u.ribbon, "lens") then [sp(Light, "◉ ON THE LENS LINE of "), tx(here)]
       else if hasKind(u.ribbon, "survey") then [sp(Good, "⌕ SURVEYING "), tx(here)]
       else if any(\e. e.kind == "arrival" && e.shipYears <= r.ship + 0.000000001, u.ribbon) then [sp(Good, "◎ ARRIVING at "), tx(bound(v))]
       else [sp(Ship, "▶ UNDER WAY to "), tx(bound(v))])
@@ -252,7 +253,7 @@ pure func stripRows(u: UiView, v: View, w: int) -> [[Span]] = {
     Some(r) => (r.ship, r.earth, r.captainAge),
     None => (c.shipYears, c.earthYears, c.captainAge)
   }
-  let underWay = (v.phase == "decision" && (match v.cruise { Some(_) => true, None => false })) || (playing(u) && not hasKind(u.ribbon, "wait") && not hasKind(u.ribbon, "bask") && not hasKind(u.ribbon, "stare") && not hasKind(u.ribbon, "survey"))
+  let underWay = (v.phase == "decision" && (match v.cruise { Some(_) => true, None => false })) || (playing(u) && not hasKind(u.ribbon, "wait") && not hasKind(u.ribbon, "bask") && not hasKind(u.ribbon, "stare") && not hasKind(u.ribbon, "lens") && not hasKind(u.ribbon, "survey"))
   let facts = [[sp(Ship, "ship ${years(ship)} y"), sp(Dim, " · "), sp(Ship, "captain ${fixed(age, 1)} of ${fixed(c.endAge, 0)}")],
    [sp(Earth, "Earth ${years(earth)} of ${thousands(roundInt(c.earthClockYears))} y")],
    [sp(Mass, "${kilograms(v.ship.freeMassKg)} free")],
@@ -601,7 +602,11 @@ pure func starItems(v: View, sel: int) -> [HomeItem] =
         filter(\pr. legalHere(v, pr.key) && burnLetter(pr.kind) != "", c.profiles)),
       None => []
     }
-    pick ++ home ++ burns
+    let lens = match candidateBy(v, sel) {
+      Some(c) => if c.kind != "home" && legalHere(v, "${show(c.index)}g") then [{ key: "g", label: "lens look at star ${show(c.index)}", press: "g", action: "${show(c.index)}g" }] else [],
+      None => []
+    }
+    pick ++ home ++ burns ++ lens
   }
 
 -- Every action open now, as the player keys it: the commit and the cancel, the star keys, then
@@ -609,7 +614,7 @@ pure func starItems(v: View, sel: int) -> [HomeItem] =
 -- the kernel's own label, in the kernel's order.
 export pure func nowItems(v: View, sel: int) -> [HomeItem] = {
   let plan = filter(\it. legalHere(v, it.key), [{ key: "y", label: "commit: final, nothing undoes it", press: "y", action: "y" }, { key: "x", label: "cancel the plan", press: "x", action: "x" }])
-  let rest = map(\a. { key: a.key, label: a.label, press: a.key, action: a.key }, filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel", v.actions))
+  let rest = map(\a. { key: a.key, label: a.label, press: a.key, action: a.key }, filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens", v.actions))
   plan ++ starItems(v, sel) ++ rest
 }
 
@@ -629,6 +634,7 @@ pure func itemRows(v: View, it: HomeItem, on: bool, w: int) -> [[Span]] = {
       Some(a) => if a.kind == "wait" then [sp(Ship, "  +${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y")]
         else if a.kind == "bask" then [sp(Ship, "  +${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y"), sp(Mass, "  +${baskKg(a)} kg drive")]
         else if a.kind == "stare" then [sp(Ship, "  +${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth")]
+        else if a.kind == "lens" then [sp(Ship, "  +${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth"), sp(Mass, "  ${kilograms(a.cost.massKg)}")]
         else if a.kind == "plan" || a.kind == "commit" then [sp(Ship, "  ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)}")] else [],
       None => if it.press == "m" then [sp(Dim, "  (Enter opens the chart)")] else []
     }
@@ -837,8 +843,16 @@ pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] 
 pure func otherActions(v: View, w: int) -> [[Span]] = actionRows(v, w, true)
 
 pure func actionRows(v: View, w: int, withReasons: bool) -> [[Span]] =
+  actionRowsOf(filter(\a. a.kind != "plan" && a.kind != "choose" && a.kind != "survey" && a.kind != "ask" && a.kind != "lens", v.actions), w, withReasons)
+
+-- The lens look at the selected star (loop-lab §1.6), on its card: the costs and the reasons.
+pure func lensRows(v: View, c: CandidateView, w: int) -> [[Span]] =
+  actionRowsOf(filter(\a. a.kind == "lens" && a.key == "${show(c.index)}g", v.actions), w, true)
+
+pure func actionRowsOf(acts: [Action], w: int, withReasons: bool) -> [[Span]] =
   flatMap(\a. {
     let costs = if a.kind == "stare" then [sp(Ship, " +${dayCount(a.cost.shipYears)}"), sp(Earth, " ship & Earth")]
+      else if a.kind == "lens" then [sp(Ship, " +${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth"), sp(Mass, "  ${kilograms(a.cost.massKg)}")]
       else if a.kind == "bask" then [sp(Ship, " ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  +${baskKg(a)} kg drive")]
       else if a.cost.shipYears > 0.0 || a.cost.earthYears > 0.0 || a.cost.massKg > 0.0
       then [sp(Ship, " ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)}")] else []
@@ -846,7 +860,7 @@ pure func actionRows(v: View, w: int, withReasons: bool) -> [[Span]] =
     let tone = if a.kind == "commit" then Bad else Strong
     if narrow(w) then [[tx("   "), keycap(a.key), tx(" "), sp(tone, a.label)] ++ costs] ++ (if why == [] then [] else [[tx("     ")] ++ why])
     else [[tx("   "), keycap(a.key), tx(" "), sp(tone, padText(a.label, 24))] ++ costs ++ why]
-  }, filter(\a. a.kind != "plan" && a.kind != "choose" && a.kind != "survey" && a.kind != "ask", v.actions))
+  }, acts)
 
 -- Who raises a crew card, and their words: the face first, then the name, then what they say.
 export pure func speakerLines(d: DecisionView) -> [[Span]] = match d.speaker {
@@ -866,7 +880,7 @@ pure func plansScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = matc
       Some(pl) => [[sp(Strong, "chosen "), tx("${pl.name} by ${profileShort(pl.profile)} "), sp(Ship, " ${years(pl.cost.shipYears)} ship y"), sp(Earth, "  ${years(pl.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(pl.cost.massKg)}")], []]
       None => []
     }
-    let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w) ++ [[]], None => [] }
+    let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w) ++ lensRows(v, c, w) ++ [[]], None => [] }
     let others = if length(cs) == 0 then [] else [[sp(Title, "destinations"), sp(Dim, "  (a number opens its card; then c conserve · s cruise · p push)")], plansHeader(p, w)] ++ flatMap(\c. plansRows(p, v, c, w), filter(\c. not isSel(c, u.selected), cs))
     plan ++ card ++ others ++ [[]] ++ otherActions(v, w)
   }
@@ -890,6 +904,7 @@ pure func eventMark(e: Event) -> [Span] = match e.kind {
   "wait" => [sp(Dim, "… "), tx(e.title)],
   "bask" => [sp(Mass, "☀ "), tx(e.title)],
   "stare" => [sp(Dim, "… "), tx(e.title)],
+  "lens" => [sp(Light, "◉ "), tx(e.title)],
   "signal" => [sp(Warn, "◆ "), sp(Strong, e.title)],
   "ending" => [sp(Bad, "■ "), sp(Strong, e.title)],
   "mark" => [sp(Dim, e.title)],
@@ -1061,6 +1076,7 @@ pure func helpScreen(w: int) -> [[Span]] =
    [tx("   "), keycap("w"), tx(" wait here a year  "), keycap("W"), tx(" wait here ten years (news from home keeps arriving; the chart is redrawn)")],
    [tx("   "), keycap("k"), tx(" bask a year  "), keycap("K"), tx(" bask ten years near the star: a wait that stores its light as drive energy")],
    [tx("   "), keycap("d"), tx(" listen a day  "), keycap("a"), tx(" listen 30 days with the dish (both clocks run; candidates looked at again)")],
+   [tx("   "), keycap("g"), tx(" lens look at the picked star: fly out on this star's focal line opposite it, 90 days, and back")],
    [tx("   "), keycap("v"), tx(" ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you answer a crew card, its speaker answers you")],
    [tx("   "), keycap("n"), tx(" write a note (it never changes the game)  "), keycap("q"), tx(" quit (the run is saved)")],
    [tx("   "), keycap("←"), keycap("→"), tx(" or "), keycap("Tab"), tx(" the panels  "), keycap("Esc"), tx(" or "), keycap("b"), tx(" home (the Bridge)  on the Bridge "), keycap("↑"), keycap("↓"), tx(" choose, "), keycap("Enter"), tx(" does it")],
