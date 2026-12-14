@@ -1,0 +1,104 @@
+module stapledons/sim/loop/study
+
+-- R3-LOOP-LAB (D-190, Mark 2026-12-14: "yes study the biosphere"). At a world whose arrival
+-- confirmed life, the captain may keep the ship in orbit to study it. Only light crosses the wall
+-- (D-11, physics/higgs-bubble.md §2 property 1): the ship images the world and reads its spectra,
+-- its seasons and its gases, and never takes a sample. What it learns is information, and canon's
+-- rule for information is bubble-resources.md "Proto-Tech via Information: blueprints cross the
+-- wall; building them costs mass": a blueprint raises an efficiency of the household (§4b, the
+-- Household rows: brine membranes, electro-food) and is built from the ship's own free mass.
+--
+-- What it teaches, by the kind of life the arrival found (the hindsight's actual state, which the
+-- View already shows: D-68, no truth beyond what the arrival revealed):
+--   microbial  mats and films whose pigments and gas fluxes the light shows: microbial metabolism,
+--              so water recovery (canon "brine membranes": biofilm membranes give back water from
+--              the brine pool) and a little food (canon "electro-food": microbes fed by electrolysis)
+--   complex    a whole ecology through its seasons, photosynthesis above all: the gardens' light to
+--              food (RES-8, the bubble's most important efficiency), some water cycling. Worlds with
+--              minds (pre-technological, technological, transcended) have complex biospheres, and
+--              their biology is studied the same way; contact is L3, not biology
+--   remnant    a biosphere a civilisation shaped and left (sunholo/worlds: Remnant fades back to
+--              Complex): feral crops and water works visible from orbit, so both, quickly
+--   none       sterile, and ecocide (the biosphere collapsed): nothing living to learn from
+--
+-- Shape (diminishing returns): learning from orbit is a discovery process over a finite set of
+-- things light can show, each found at a steady rate, so the share learned after Y years of study
+-- of a kind is 1 - exp(-Y / tau). Years pool by kind across worlds: a second microbial world teaches
+-- what the first left untaught, not the same lessons again. Fully learned, a kind closes a share of
+-- the gap between the household's stock and full (the water still in the brine pool, the garden
+-- short of its design yield); the gain is built as it is learned, and the whole lesson of a kind
+-- takes buildKg of free mass. Water is never made: it comes back from the pool (D-11, D-188).
+--
+-- DESIGN VALUES (no measurement exists; loop-lab §1.6, for Mark): every tau, share and kilogram
+-- below. None is tuned to a target. Pure; strict-bytecode clean; imports std only.
+
+import std/math (exp)
+
+-- Study years so far, per kind of life (pooled across worlds).
+export type Lessons = { microbial: float, complex: float, remnant: float } deriving (Eq)
+
+export pure func noLessons() -> Lessons = { microbial: 0.0, complex: 0.0, remnant: 0.0 }
+
+-- What a kind teaches. tauYears: the e-folding time of learning; waterShare, gardenShare: the share
+-- of each gap the whole lesson closes; buildKg: the free mass the whole lesson takes to build;
+-- waterWhat, gardenWhat: the canon item each gain is (bubble-resources §4b).
+export type Teach = { tauYears: float, waterShare: float, gardenShare: float, buildKg: float, waterWhat: string, gardenWhat: string }
+
+-- The kind of life a world's state teaches ("" for none). States are hindsight.stateKey's.
+export pure func kindOfState(state: string) -> string =
+  if state == "microbial" then "microbial"
+  else if state == "complex" || state == "pretech" || state == "technological" || state == "transcended" then "complex"
+  else if state == "remnant" then "remnant"
+  else ""
+
+-- DESIGN. Microbial: a narrow subject that a few seasons of spectra exhaust (tau 2 y). Complex: an
+-- ecology needs several of the world's own years (tau 6 y). Remnant: what was tended shows plainly
+-- (tau 4 y).
+export pure func teachOf(kind: string) -> Teach =
+  if kind == "microbial" then { tauYears: 2.0, waterShare: 0.5, gardenShare: 0.15, buildKg: 400.0, waterWhat: "brine membranes", gardenWhat: "electro-food" }
+  else if kind == "complex" then { tauYears: 6.0, waterShare: 0.2, gardenShare: 0.5, buildKg: 600.0, waterWhat: "water cycling", gardenWhat: "light to food" }
+  else if kind == "remnant" then { tauYears: 4.0, waterShare: 0.35, gardenShare: 0.4, buildKg: 500.0, waterWhat: "their water works", gardenWhat: "their crops" }
+  else { tauYears: 1.0, waterShare: 0.0, gardenShare: 0.0, buildKg: 0.0, waterWhat: "", gardenWhat: "" }
+
+export pure func yearsOf(l: Lessons, kind: string) -> float =
+  if kind == "microbial" then l.microbial else if kind == "complex" then l.complex else if kind == "remnant" then l.remnant else 0.0
+
+export pure func addYears(l: Lessons, kind: string, years: float) -> Lessons =
+  if kind == "microbial" then { l | microbial: l.microbial + years }
+  else if kind == "complex" then { l | complex: l.complex + years }
+  else if kind == "remnant" then { l | remnant: l.remnant + years }
+  else l
+
+-- The share of what orbit can teach of a kind, learned after `years` of study.
+export pure func learnedAfter(kind: string, years: float) -> float =
+  if kindOfState(kind) == "" || years <= 0.0 then 0.0 else 1.0 - exp(0.0 - years / (teachOf(kind)).tauYears)
+
+export pure func learnedOf(l: Lessons, kind: string) -> float = learnedAfter(kind, yearsOf(l, kind))
+
+-- A study of `years` from the lessons so far, at the household's stocks now (fractions 0..1):
+-- the share learned before and after, the stocks before and after, and the mass it builds.
+export type Gain = { kind: string, years: float, learned0: float, learned1: float, water0: float, water1: float, garden0: float, garden1: float, buildKg: float }
+
+pure func gap(x: float) -> float = if x >= 1.0 then 0.0 else if x <= 0.0 then 1.0 else 1.0 - x
+
+export pure func gainOf(l: Lessons, kind: string, years: float, water: float, garden: float) -> Gain {
+  let t = teachOf(kind);
+  let k0 = learnedOf(l, kind);
+  let k1 = learnedAfter(kind, yearsOf(l, kind) + years);
+  let dk = k1 - k0;
+  {
+    kind: kind, years: years, learned0: k0, learned1: k1,
+    water0: water, water1: water + gap(water) * t.waterShare * dk,
+    garden0: garden, garden1: garden + gap(garden) * t.gardenShare * dk,
+    buildKg: t.buildKg * dk
+  }
+}
+
+-- The same gain built only in part (a share 0..1 of its mass): what is learned stays learned; the
+-- stocks rise by the share built. Used when the free mass falls short during the study.
+export pure func builtShare(g: Gain, share: float) -> Gain =
+  { g | water1: g.water0 + (g.water1 - g.water0) * share, garden1: g.garden0 + (g.garden1 - g.garden0) * share, buildKg: g.buildKg * share }
+
+-- In words, for the arrival report and the card.
+export pure func kindWords(kind: string) -> string =
+  if kind == "microbial" then "microbial life" else if kind == "complex" then "complex life" else if kind == "remnant" then "life among a civilisation's remains" else "no life"

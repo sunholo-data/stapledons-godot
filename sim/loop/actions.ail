@@ -22,6 +22,7 @@ import std/option (Option, Some, None)
 import std/string (compare, join, split, startsWith, stripPrefix, stringToInt)
 import stapledons/sim/loop/stars (starName, starLuminositySun, hostName)
 import stapledons/sim/loop/bask (Bask, baskAt, massEnergyKg)
+import stapledons/sim/loop/study (Gain, kindOfState, teachOf, gainOf, kindWords)
 import pkg/sunholo/observe/belief (HostFGK)
 import std/math (floatToInt, intToFloat, round)
 import std/string (formatFixed)
@@ -318,6 +319,63 @@ pure func baskActions(s: GameState) -> [Action] =
     Some((h, b)) => map(\ky. match ky { (k, y) => baskAction(s, h, b, k, y) }, baskSpans())
   }
 
+-- ------------------------------------------------------------------ studying a living world (D-190)
+
+-- Where the ship rests at a world whose arrival confirmed life, the kind of life it found there
+-- (study.kindOfState of the hindsight's actual state: what the arrival revealed and the View shows,
+-- D-68). None at Sol, in flight, or where the arrival found nothing living (sterile, ecocide).
+export type StudyHere = { world: string, name: string, kind: string, label: string }
+
+export pure func studyHere(s: GameState) -> Option[StudyHere] =
+  if s.at == "" || s.at == "Sol" then None
+  else match find(\h. h.world == s.at, s.hindsights) {
+    None => None,
+    Some(h) => {
+      let k = kindOfState(h.actualState);
+      if k == "" then None else Some({ world: h.world, name: h.name, kind: k, label: h.actualLabel })
+    }
+  }
+
+-- The spans a captain may study: g a year, G ten (the waits' spans, on their own keys).
+export pure func studySpans() -> [(string, float)] = [("g", 1.0), ("G", 10.0)]
+
+pure func pct0(x: float) -> string = "${formatFixed(x * 100.0, 0)}%"
+pure func pct1(x: float) -> string = "${formatFixed(x * 100.0, 1)}%"
+
+-- The study's gain from the ship as it is now (study.gainOf), and its card (D-21): the span on
+-- both clocks, the free mass the gain takes to build (the cost's mass), and before the key what
+-- is learned and what it does to the household, then what a rest brings (news, the chart, the
+-- dish). Short lines for a phone.
+export pure func studyGain(s: GameState, h: StudyHere, years: float) -> Gain =
+  gainOf(s.lessons, h.kind, years, s.ledger.waterReserve, s.ledger.gardenYield)
+
+pure func studyAction(s: GameState, h: StudyHere, key: string, years: float) -> Action {
+  let g = studyGain(s, h, years);
+  let t = teachOf(h.kind);
+  {
+    key: key, kind: "study",
+    label: if years == 1.0 then "Study its life a year" else "Study its life ten years",
+    target: h.world, choice: h.kind,
+    cost: { shipYears: years, earthYears: years, massKg: g.buildKg, lightAgeOnArrivalYears: None },
+    reasons: ["${kindWords(h.kind)}: seen by its light, never sampled",
+      "learned of it: ${pct0(g.learned0)} → ${pct0(g.learned1)}",
+      "water ${pct1(g.water0)} → ${pct1(g.water1)}: ${t.waterWhat}",
+      "garden ${pct1(g.garden0)} → ${pct1(g.garden1)}: ${t.gardenWhat}",
+      "built from ${formatFixed(g.buildKg, 0)} kg of free mass",
+      "news from home keeps arriving", "the chart is redrawn"] ++ listenReasons(s, years)
+  }
+}
+
+-- Offered where life was confirmed, and only when the free mass covers the build.
+export pure func studyActions(s: GameState) -> [Action] =
+  match studyHere(s) {
+    None => [],
+    Some(h) => flatMap(\ky. match ky { (k, y) => {
+      let a = studyAction(s, h, k, y);
+      if a.cost.massKg <= s.ledger.freeMassKg then [a] else []
+    } }, studySpans())
+  }
+
 pure func endAction() -> Action =
   { key: "e", kind: "end", label: "End the voyage at Sol", target: "Sol", choice: "", cost: noCost(), reasons: ["final"] }
 
@@ -336,8 +394,8 @@ pure func askAction() -> Action =
 
 export pure func legal(s: GameState) -> [Action] =
   match s.phase {
-    Docked => planActions(s) ++ waitActions(s) ++ baskActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ [askAction()],
-    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ baskActions(s) ++ stareActions(s) ++ [askAction()],
+    Docked => planActions(s) ++ waitActions(s) ++ studyActions(s) ++ baskActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ [askAction()],
+    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ studyActions(s) ++ baskActions(s) ++ stareActions(s) ++ [askAction()],
     InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d) ++ [askAction()], None => [] },
     Survey(d) => decisionActions("survey", d) ++ [askAction()],
     Council(d) => decisionActions("choose", d) ++ [askAction()],

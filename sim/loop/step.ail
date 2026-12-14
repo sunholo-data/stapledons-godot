@@ -26,7 +26,8 @@ import stapledons/sim/loop/knowledge (literature, believe, learn, learnArrival, 
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
-import stapledons/sim/loop/actions (worldName, baskHere, kgText)
+import stapledons/sim/loop/actions (worldName, baskHere, kgText, studyHere, studyGain, studySpans)
+import stapledons/sim/loop/study (noLessons, addYears, builtShare, kindWords)
 import stapledons/sim/loop/bask (massEnergyKg)
 import stapledons/sim/hindsight (CommitSnapshot, captureAtCommit)
 import stapledons/sim/earth_link (emptyLink, sendPlan, Message)
@@ -81,6 +82,7 @@ pure func baseState(seed: int, setup: Setup) -> GameState = {
   knowledge: literature(),
   life: newLife(seed, setup.life),
   spoken: None,
+  lessons: noLessons(),
   truth: newTruth(seed, setup)
 }
 
@@ -639,6 +641,41 @@ pure func baskStep(s: GameState, a: Action) -> (GameState, [Event]) =
     }
   }
 
+-- A study of a living world from orbit (D-190; study.ail, loop-lab §1.6). The same rest as a wait
+-- (both clocks, the crew's year steps and cards, news on the light cone, Earth's answer, the dish
+-- and the telescope over the span, the limits; whatever else a wait keeps, it keeps): only light
+-- crosses the wall, never a sample. What is learned over the time actually studied (a rest cut
+-- short by a card or a limit keeps what it learned) is built into the household from the free
+-- mass, as the card said: water back from the brine pool, the gardens' yield. If births took the
+-- free mass below the build meanwhile, only the share the free mass covers is built.
+pure func beforeFirst(evs: [Event], kinds: [string], x: Event) -> [Event] =
+  match evs {
+    [] => [x],
+    e :: rest => if any(\k. k == e.kind, kinds) then x :: evs else e :: beforeFirst(rest, kinds, x)
+  }
+
+pure func pctText(x: float) -> string = "${formatFixed(x * 100.0, 1)}%"
+
+pure func studyStep(s: GameState, a: Action) -> (GameState, [Event]) =
+  match studyHere(s) {
+    None => (s, []),
+    Some(h) => {
+      let years = a.cost.shipYears;
+      let se = eventNow(s, "study", "The ship studies ${h.name}", "From orbit, by its light alone: ${kindWords(h.kind)}. Nothing crosses the wall but light.");
+      let (s1, evs) = waitHere(s, years);
+      let rested = s1.tau - s.tau;
+      let g0 = studyGain(s, h, rested);
+      let free = s1.ledger.freeMassKg;
+      let g = if g0.buildKg <= free || g0.buildKg <= 0.0 then g0 else builtShare(g0, free / g0.buildKg);
+      let s2 = refreshOptions({ s1 | lessons: addYears(s.lessons, h.kind, rested),
+        ledger: { s1.ledger | freeMassKg: free - g.buildKg, waterReserve: g.water1, gardenYield: g.garden1 } });
+      let ge = eventNow(s2, "study", "What was learned is built",
+        "Water ${pctText(g.water0)} to ${pctText(g.water1)}, garden ${pctText(g.garden0)} to ${pctText(g.garden1)}, from ${formatFixed(g.buildKg, 0)} kg of free mass.");
+      let rest = match evs { e :: more => if e.kind == "wait" then more else evs, [] => [] };
+      (s2, [se] ++ beforeFirst(rest, ["observe", "ending"], ge))
+    }
+  }
+
 -- A radio stare (loop-lab §1.3): the dish listens for the span, the telescope's records stand.
 pure func stareHere(s: GameState, a: Action) -> (GameState, [Event]) {
   let years = a.cost.shipYears;
@@ -676,6 +713,7 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
   else if a.kind == "wait" then Ok(waitHere(s, a.cost.shipYears))
   else if a.kind == "stare" then Ok(stareHere(s, a))
   else if a.kind == "bask" then Ok(baskStep(s, a))
+  else if a.kind == "study" then Ok(studyStep(s, a))
   else if a.kind == "end" then Ok(endWith(s, "ended_at_sol"))
   else if a.kind == "ask" then Ok((s, []))
   else Err({ key: a.key, reason: "unknown action kind ${a.kind}" })
@@ -686,8 +724,27 @@ export pure func legal(s: GameState) -> [Action] = legalActions(s)
 
 export pure func isEnded(s: GameState) -> bool = isOver(s)
 
+-- Why a study key is refused (D-190): honest about what there is to learn here.
+pure func studyRefusal(s: GameState) -> string =
+  match s.phase {
+    Docked => studyRefusalHere(s),
+    Planned(_) => studyRefusalHere(s),
+    _ => "a study is chosen only at rest in orbit of a world"
+  }
+
+pure func studyRefusalHere(s: GameState) -> string =
+  match studyHere(s) {
+    Some(_) => "unaffordable: building what the study teaches needs more free mass than is left",
+    None => if s.at == "Sol" then "the ship studies the life of the worlds it reaches; Sol's is the ship's own"
+      else match find(\h. h.world == s.at, s.hindsights) {
+        Some(h) => "nothing living to study here: the arrival found ${h.actualLabel}",
+        None => "nothing living to study here"
+      }
+  }
+
 pure func refusalFor(s: GameState, key: string) -> Refusal =
   if isOver(s) then { key: key, reason: "the run has ended" }
+  else if any(\ky. match ky { (k, _) => k == key }, studySpans()) then { key: key, reason: studyRefusal(s) }
   else match find(\ab. match ab { (a, _) => a.key == key }, allPlanActions(s)) {
     Some((a, false)) =>
       if a.cost.massKg > s.ledger.freeMassKg
@@ -698,7 +755,7 @@ pure func refusalFor(s: GameState, key: string) -> Refusal =
 
 -- The stretch of time a step moved, for the Bridge's "while you were away" line: the clocks
 -- before and after (their difference is the time passed) and the news and answers received.
-pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "bask"
+pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "bask" || kind == "study"
 
 pure func stretchOf(before: GameState, after: GameState, kind: string, evs: [Event]) -> StretchView {
   let news = filter(\e. e.kind == "news", evs);

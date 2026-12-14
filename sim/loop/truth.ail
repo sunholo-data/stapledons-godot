@@ -16,6 +16,7 @@ module stapledons/sim/loop/truth
 import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView)
 import stapledons/sim/loop/stars (loopStarRows)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
+import stapledons/sim/loop/study (kindOfState)
 import stapledons/sim/data/detect (Suite, shipSuite)
 import stapledons/sim/data/presets (Preset, presetOf)
 import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LySetting, selectUniverseWithProb, selectUniverseWithCap,
@@ -300,6 +301,16 @@ pure func findKnown(world: string, ts: [Target]) -> Option[Target] =
 
 -- Arrival at galaxy time tArrive: hindsight.resolveArrival reads the world's history here and
 -- nowhere else. The prediction column is the snapshot's, copied verbatim (AC12).
+-- The arrival's words in the loop (D-190): what a living world offers is something the captain can
+-- do, studying it from orbit (study.ail). hindsight.ail's sentence, shared with the frozen campaign
+-- drivers, promised that study with nothing acting on it; here it says what the study is. Other
+-- outcomes whose world has life to study say so.
+pure func loopSummary(outcome: string, state: string, summary: string) -> string =
+  if outcome == "living_confirmed" then "The remote biosignature held up on arrival. A living biosphere is present. Only its light crosses the wall, never a sample: the ship can stay in orbit to study it, and what it learns, built from the ship's own mass, improves water recovery and the gardens aboard."
+  else if state == "remnant" then "${summary} Life persists among the remains, and can be studied from orbit by its light alone."
+  else if kindOfState(state) != "" then "${summary} Its life can be studied from orbit, by its light alone."
+  else summary
+
 export pure func arrivalReport(tr: Truth, snap: CommitSnapshot, tArrive: float) -> Option[HindsightView] =
   match findKnown(snap.worldId, tr.known) {
     None => None,
@@ -323,7 +334,7 @@ export pure func arrivalReport(tr: Truth, snap: CommitSnapshot, tArrive: float) 
         actualLabel: stateLabel(r.actualState),
         outcome: outcomeKey(r.outcome),
         outcomeTitle: r.outcomeTitle,
-        outcomeSummary: r.outcomeSummary
+        outcomeSummary: loopSummary(outcomeKey(r.outcome), stateKey(r.actualState), r.outcomeSummary)
       })
     }
   }
