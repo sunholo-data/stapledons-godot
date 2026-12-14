@@ -1,0 +1,236 @@
+{
+  "sprint": "W16-3",
+  "milestone": "M2",
+  "round": 1,
+  "reviewed_commit": "7828cf19d38c571517aced0462c7dbb8c95791f1",
+  "judge_model": "openrouter/minimax/minimax-m3",
+  "score": 100,
+  "verdict": "PASS",
+  "breakdown": {
+    "tests_and_gates": 20,
+    "lint_and_hygiene": 10,
+    "acceptance": 30,
+    "code_quality_and_mutation": 15,
+    "documentation": 10,
+    "design_fidelity": 15
+  },
+  "gates": {
+    "contact-reply-bridge-test": {
+      "command": "make contact-reply-bridge-test AILANG=runtime/bin/ailang",
+      "rc": 0,
+      "summary": "script-gate: contact-reply-bridge-test ok: contact-reply-bridge: 32 passed, 0 failures (rc 0, no SCRIPT ERROR, 96 s of 180 s)"
+    },
+    "contact-reply-fixture": {
+      "command": "make contact-reply-fixture AILANG=runtime/bin/ailang",
+      "rc": 0,
+      "summary": "script-gate: contact-reply-fixture ok: contact-reply-fixture: 3 files, 0 failures (rc 0, no SCRIPT ERROR, 6 s of 300 s); git diff --exit-code -- tests/fixtures/ rc=0 (zero diff against checked-in fixtures; producer is deterministic)"
+    },
+    "session-minor-guard": {
+      "command": "make session-minor-guard AILANG=runtime/bin/ailang",
+      "rc": 0,
+      "summary": "session-minor guard: ok, SESSION_MINOR (23) = CHARTER_MINOR; main.gd _run_map, demos/ship_geometry_demo.gd _create_navigation and ui/loading_jump.gd _work_sim ask it; 4 test comparisons name it"
+    },
+    "protocol-221-test": {
+      "command": "make protocol-221-test AILANG=runtime/bin/ailang",
+      "rc": 0,
+      "summary": "protocol-221: 14 passed, 0 failures (rc 0, no SCRIPT ERROR, 4 s of 600 s); 24 AILANG tests passed"
+    },
+    "protocol-221-parity": {
+      "command": "make protocol-221-parity AILANG=runtime/bin/ailang",
+      "rc": 0,
+      "summary": "protocol-221-parity: 2.21 NDJSON session 18 replies byte-identical (defiance=1, rogue=4)"
+    },
+    "uid-guard": {
+      "command": "make uid-guard",
+      "rc": 0,
+      "summary": "uid-guard: ok (571 .uid files; +2 over base 569 from the two new .gd/.uid pairs)"
+    },
+    "script-gate-lint": {
+      "command": "make script-gate-lint",
+      "rc": 0,
+      "summary": "script-gate-lint: ok (335 --script invocations: 217 through $(SCRIPT_GATE), 118 on the baseline; 68 includes, all in mk/*.mk; 69 makefiles scanned); 9 prerequisite pairs hold"
+    },
+    "python-guard": {
+      "command": "make python-guard",
+      "rc": 0,
+      "summary": "python-guard: ok (25 allowlisted, 0 awaiting AILANG port)"
+    },
+    "strict": {
+      "command": "make strict AILANG=runtime/bin/ailang",
+      "rc": 0,
+      "summary": "strict: ok (all named VM witnesses match interpreter; protocol-ok digest f736163faa6de646 unchanged; rngVm/crew/consoles/namesVm/digestScripted byte-identical)"
+    },
+    "parity": {
+      "command": "make parity AILANG=runtime/bin/ailang",
+      "rc": 0,
+      "summary": "parity: ok (worlds/evidence/signatureLadder/ladderProbe/calibVm/rng-keyed all VM=interpreter; replay diag_thrust600 byte-identical)"
+    },
+    "sim-scope-check": {
+      "command": "git diff --stat 0320782b..7828cf19 -- sim/",
+      "rc": 0,
+      "summary": "(empty) — no changes under sim/.ail in the M2 delta, as required by the scope guardrail (M2 is bridge/UI/fixture only; sim-only work belongs to M1)"
+    },
+    "reachability-test": {
+      "command": "make -np test | grep -c contact-reply-bridge",
+      "rc": 0,
+      "summary": "test target depends on contact-reply-bridge-test (verified via grep on the dry-run database: 'test: kerr-oracle ... contact-reply-bridge-test')"
+    },
+    "reachability-ci-fast": {
+      "command": "grep -E 'ci-fast:.*contact-reply' Makefile mk/*.mk",
+      "rc": 1,
+      "summary": "(empty) — ci-fast does NOT depend on contact-reply-bridge-test (matches the plan's guardrail that the bridge test is in `make test` but not in the no-Godot ci-fast tier)"
+    }
+  },
+  "mutations": [
+    {
+      "id": "7ca(a)-discoverBlueprint",
+      "file": "sim/protocol_civic.ail",
+      "change": "Removed the discoverBlueprint call in applyTechSend (replaced the match with `cs.town.blueprints`); the carry-over requirement from the M1 judge (queue row 7ca(a)) was that no M1 test reached a blueprint unlock, so removing it had to survive M1; M2 must prove the bridge send actually unlocks a blueprint and a test must assert it.",
+      "gate": "make contact-reply-bridge-test AILANG=runtime/bin/ailang --only=m22_m24",
+      "result": "killed",
+      "evidence": "FAIL M2.2 the payload's existing effect lands: reply, reward blueprint and host trust come from the sim; FAIL M2.4 one exchange, one new blueprint (the record's own), seq advanced once; result: 3 passed, 2 failures — the bridge test's M2.2/M2.4 blueprint-set assertions both turn red, proving AC6b's bridge send actually unlocks a blueprint (bp_mir_nuller_10um) and the test asserts it via the registered-blueprint set."
+    },
+    {
+      "id": "M2.2-restore-stance-share-map",
+      "file": "demos/ship_consoles.gd",
+      "change": "Replaced the new compose_send branch in _forward_contact_action_to_sim with the pre-M2 line `sb.civic_contact_action(host, \"stance\", \"share_map\")`.",
+      "gate": "make contact-reply-bridge-test AILANG=runtime/bin/ailang --only=m22_m24",
+      "result": "killed",
+      "evidence": "All 5 M2.2 + M2.4 checks FAIL; result: 0 passed, 5 failures — the production forwarder no longer sends compose_send intents, so no exchanges, no blueprints, no trust, no reply events."
+    },
+    {
+      "id": "M2.3-use-Time-for-tx",
+      "file": "demos/ship_consoles.gd",
+      "change": "When entry.tx_id is null, replaced the sim-seq fallback with `tx = \"tx%d\" % Time.get_ticks_msec()` (wall-clock-derived ID, not the sim's own next transmission_seq).",
+      "gate": "make contact-reply-bridge-test AILANG=runtime/bin/ailang --only=m23",
+      "result": "killed",
+      "evidence": "FAIL M2.3 forwarder tx comes only from the sim sequence: two entries record tx1 then tx2, next seq 3; FAIL M2.3 negative control: without the sim's transmission_seq nothing is sent (no tick, no refusal, civic unchanged); FAIL M2.3 the forwarded id follows the sim sequence, not a GDScript count (raw tx1 first, then the forwarded entry is tx2, seq 3); result: 2 passed, 3 failures — Time-based IDs are not deterministic across the two forwarder calls (tx1, tx2 came from sim seq; the mutation breaks that and the 2.21 negative control)."
+    },
+    {
+      "id": "M2.4-bypass-dedupe",
+      "file": "sim/protocol_civic.ail",
+      "change": "Neutralized the `hasExchange(cs.exchanges, txId)` dedupe check by changing the condition to `if false then refuse(...)`, so the same intent arriving twice is no longer refused with `civic:transmission_already_resolved`.",
+      "gate": "make contact-reply-bridge-test AILANG=runtime/bin/ailang --only=m22_m24",
+      "result": "killed",
+      "evidence": "All 3 M2.4 checks FAIL; M2.2 checks still pass (composed entry forwarded, exchange recorded); result: 2 passed, 3 failures — duplicate sends record twice and the seq counter advances to 3."
+    },
+    {
+      "id": "M2.5-default-missing-payload-in-sim",
+      "file": "sim/protocol_civic.ail",
+      "change": "Replaced `None => refuse(\"civic:transmission_missing_payload\")` with a defaulting branch that constructs an ExchangeRecord and returns `(cs, None)` (so missing payload silently succeeds, not refuses).",
+      "gate": "make contact-reply-bridge-test AILANG=runtime/bin/ailang --only=m25",
+      "result": "killed",
+      "evidence": "FAIL M2.5 missing payload refuses as civic:transmission_missing_payload with zero effects; FAIL M2.5 empty payload refuses as civic:transmission_missing_payload with zero effects; FAIL M2.5 unknown payload refuses as civic:transmission_unknown_payload with zero effects; FAIL M2.5 ambiguous multi refuses as civic:transmission_ambiguous_payload with zero effects; FAIL M2.5 after the whole matrix the sim state is pristine: tx1 records once and seq becomes 2; result: 2 passed, 5 failures — the missing-payload refusal is no longer raised and the state is no longer pristine after each row."
+    },
+    {
+      "id": "M2.6-ignore-hedged",
+      "file": "sim/protocol_civic.ail",
+      "change": "Replaced `isHedged: match hedgedOpt { Some(h) => h || derivedHedged, None => derivedHedged }` with `isHedged: derivedHedged`, so the explicit hedged field is decoded but ignored.",
+      "gate": "make contact-reply-bridge-test AILANG=runtime/bin/ailang --only=m26",
+      "result": "killed",
+      "evidence": "FAIL M2.6 oracle sanity: the hedge changes the resolver's outcome (so ignoring it is detectable); result: 3 passed, 1 failures — the oracle's two raw sends (hedged=true vs hedged=false) now produce identical outcomes, exposing that the explicit hedged flag is dropped."
+    },
+    {
+      "id": "M2.7-negotiate-SESSION_MINOR",
+      "file": "tests/test_protocol_221.gd",
+      "change": "Reverted the M2 minor-setup change so the legacy test negotiates `SESSION_MINOR` (now 23) instead of `CIVIC_MINOR` (21).",
+      "gate": "make contact-reply-bridge-test AILANG=runtime/bin/ailang --only=m27",
+      "result": "killed",
+      "evidence": "FAIL M2.7 the 2.21 test names CIVIC_MINOR for its session and never SESSION_MINOR as the ask; result: 2 passed, 1 failures — the static source-code check catches the regression."
+    },
+    {
+      "id": "M2.8-wrong-summary-regex",
+      "file": "mk/contact-reply.mk",
+      "change": "Replaced the bridge summary regex `^contact-reply-bridge: [1-9][0-9]* passed, 0 failures$$` with `^contact-reply-bridge: 999 passed, 0 failures$$` (an impossible count), so a clean 32-pass run no longer satisfies the script_gate.",
+      "gate": "make contact-reply-bridge-test AILANG=runtime/bin/ailang",
+      "result": "killed",
+      "evidence": "make rc 2: 'script-gate: contact-reply-bridge-test FAIL; rc 1, want 0; no summary line matching ^contact-reply-bridge: 999 passed, 0 failures$ (rc 1 with no summary is a load failure, not a result)' — SCRIPT_GATE catches the incomplete/wrong summary regex."
+    },
+    {
+      "id": "M2.1-change-trustDelta-in-fixture",
+      "file": "tests/fixtures/contact_reply/orbital_reply.ndjson",
+      "change": "Changed the first occurrence of `\"trust_delta\":0.32` (arrived_reply frame) to `\"trust_delta\":99.99` — the plan's named M2.1 mutation (hand-authored response / changed trustDelta).",
+      "gate": "make contact-reply-bridge-test AILANG=runtime/bin/ailang --only=m21",
+      "result": "killed",
+      "evidence": "FAIL M2.1 duplicate frame: already_resolved and the exchange list unchanged; FAIL M2.1 fixture exchange/reply fields equal an independent live bridge send (outcome, blueprint, trustDelta, clocks, event JSON); FAIL M2.1 fixture producer is deterministic: two runs byte-identical and equal to the checked-in fixture; result: 2 passed, 3 failures — the changed trustDelta breaks the duplicate-frame equality, the live-oracle equality, and the producer-determinism check (re-running the producer overwrites the change)."
+    },
+    {
+      "id": "derived-always-include-tx_id",
+      "file": "bridge/sim_bridge.gd",
+      "change": "In civic_contact_compose_intent, replaced the `if tx_id != null: it[\"tx_id\"] = tx_id` null-guard with `it[\"tx_id\"] = tx_id if tx_id != null else \"tx_auto\"` (always include tx_id, defaulting to \"tx_auto\").",
+      "gate": "make contact-reply-bridge-test AILANG=runtime/bin/ailang --only=m23",
+      "result": "killed",
+      "evidence": "FAIL M2.3 the intent builder puts only the given fields on the wire (no null tx_id, payload_ids, speaker_id or hedged); result: 4 passed, 1 failures — the static dict-equality assertion (`bare == {\"k\": ..., \"host_id\": ..., \"action\": ...}`) catches the unwanted `tx_id:\"tx_auto\"` key."
+    },
+    {
+      "id": "derived-delete-contact_action-connect",
+      "file": "demos/ship_consoles.gd",
+      "change": "Deleted the line `contact_console.contact_action.connect(_forward_contact_action_to_sim)` in _ensure_contact_console, so the production console's contact_action signal no longer reaches the forwarder.",
+      "gate": "make contact-reply-bridge-test AILANG=runtime/bin/ailang --only=m22_m24",
+      "result": "killed",
+      "evidence": "All 5 M2.2 + M2.4 checks FAIL; result: 0 passed, 5 failures — production composed entries emitted from _rig(...) never reach the sim, so no exchange record, no blueprint, no trust, no reply event."
+    },
+    {
+      "id": "derived-CHARTER_MINOR-to-24",
+      "file": "bridge/sim_bridge.gd",
+      "change": "Changed `const CHARTER_MINOR := 23` to `const CHARTER_MINOR := 24`, so SESSION_MINOR (=CHARTER_MINOR) becomes 24 and `want_minor = 23` no longer negotiates to 23.",
+      "gate": "make contact-reply-bridge-test AILANG=runtime/bin/ailang --only=m27",
+      "result": "killed",
+      "evidence": "FAIL M2.7 a 2.21 session stays 2.21, 22 negotiates 21 (reserved) and 23 is the latest; SESSION_MINOR is the latest; result: 2 passed, 1 failures — the negotiation table (`{21: 21, 22: 21, 23: 23}`) no longer holds when CHARTER_MINOR is 24."
+    },
+    {
+      "id": "derived-silent-fallback-unknown-speaker",
+      "file": "sim/protocol_civic.ail",
+      "change": "In applyComposeSend's speakerTone computation, changed the unknown-speaker arm `Some(sid) => match livingSpeakerTone(...) { Some(t) => Some(Some(t)), None => None }` to `..., None => Some(None)`, so an unknown/dead speaker silently falls back to the caps-derived tone instead of refusing.",
+      "gate": "make contact-reply-bridge-test AILANG=runtime/bin/ailang --only=m26",
+      "result": "killed",
+      "evidence": "FAIL M2.6 an unknown speaker is refused by the sim and leaves the civic bytes unchanged; result: 3 passed, 1 failures — an unknown speaker no longer raises `civic:transmission_unknown_speaker` and the civic bytes change (the send proceeds with the caps-derived tone)."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "non-blocking",
+      "file": "mk/contact-reply.mk:14",
+      "line": 14,
+      "summary": "`test: contact-reply-bridge-test` is declared as a sibling prereq rather than appended to the multi-line `test:` recipe in the root Makefile, matching the existing pattern for crew-bridge-test, replay-noai, transit-test, etc. — confirmed by `make -np test` showing `contact-reply-bridge-test` at the end of the `test:` prereq list and absent from `ci-fast:`.",
+      "evidence": "make -np test | grep -A1 'test:' shows the dry-run database for `test:` includes `contact-reply-bridge-test` as the final prereq; grep on `ci-fast:.*contact-reply` returns empty.",
+      "suggested_fix": "none — intentional and consistent with the project's existing mk-include convention"
+    },
+    {
+      "id": "F2",
+      "severity": "non-blocking",
+      "file": "tests/test_contact_reply_bridge.gd:148",
+      "line": 148,
+      "summary": "The M2.3 oracle sanity check depends on a tie-break difference between `hedged:true` and `hedged:false` raw sends. If a future sim revision collapses the tie (e.g., by rebalancing appraiseAndReply), the oracle becomes flaky rather than vacuously green.",
+      "evidence": "M2.6's mutation killed exactly the 'oracle sanity' check, leaving the other three M2.6 checks still passing because they don't depend on the hedged tie-break.",
+      "suggested_fix": "Add a second oracle tie-break (e.g., a separate raw send asserting the trust_delta differs) so M2.6's robustness doesn't rest on a single field"
+    },
+    {
+      "id": "F3",
+      "severity": "non-blocking",
+      "file": "tests/test_contact_reply_bridge.gd:223",
+      "line": 223,
+      "summary": "The M2.5 row 'empty payload' relies on `base` being captured before the `for row` loop, so a mutation that succeeds the missing-payload row (without refusing) silently breaks the empty-payload check via base pollution rather than via the empty-payload refusal itself. The test still detects the bug, but the failing label names 'empty payload' while the root cause is in the missing-payload row.",
+      "evidence": "M2.5 mutation killed 5 of 7 M2.5 checks, but the empty-payload row's FAIL is downstream of the missing-payload row's silent success.",
+      "suggested_fix": "Re-capture `base` after each row (or assert each row independently with a fresh sim) so the failing label names the actual mutated row"
+    },
+    {
+      "id": "F4",
+      "severity": "non-blocking",
+      "file": "tests/test_contact_reply_bridge.gd:222",
+      "line": 222,
+      "summary": "M2.5 'empty payload' was asserted with tx_id='tx1' and payload_ids=[]; the sim's `listLen(ids) == 0` arm is the only thing that distinguishes this from the missing-payload row (which is caught earlier). A mutation that collapses `None => []` (or vice versa) would pass both rows silently.",
+      "evidence": "Both rows produce the same refusal `civic:transmission_missing_payload`; the rows are differentiated only by the sim's separate `None` vs `Some([])` checks.",
+      "suggested_fix": "Make the two rows mutually independent assertions (or add a sentinel field like a wire-side timestamp that distinguishes the rows) so collapsing the cases is detectable"
+    }
+  ],
+  "answers": {
+    "Q1": "Same star. The plan's colloquial 'Sol -> Alpha Cen' corresponds to the canonical catalog id 'CNS5:3627' (Alpha Centauri A) used in tools/contact_reply_fixture.gd:9 (TARGET) and tests/test_contact_reply_bridge.gd:7 (TARGET). data/lab/think_aloud_runs.json:69-101 confirms CNS5:3627 == 'Alpha Centauri A' (4.321 ly / 14.614 ly at the player's vantage). The executor chose the canonical catalog id; the planner chose the colloquial name. Same star, no deviation, harmless.",
+    "Q2": "Yes. The three fixtures (sol_standby.ndjson, en_route.ndjson, orbital_reply.ndjson) are real 2.23 producer output: re-running `make contact-reply-fixture` with `git diff --exit-code -- tests/fixtures/` returns rc 0 (zero diff), and the bridge test's M2.1 determinism check reruns the producer twice into scratch dirs and asserts both runs are byte-identical AND equal to the checked-in fixtures. The fixture frames contain the full 2.23 sim world (clock, journey_state, ship_phase, contact{transmission_seq, exchanges, reply_events, network_summary, known_hosts}, blueprints, refused). No hand-authored reply/trust/reward values: every trust_delta, blueprint_id, outcome and reply_event_json comes from the real sim at protocol 2.23, and the bridge test asserts equality against an independent live bridge send.",
+    "Q3": "Yes. demos/ship_consoles.gd:1572-1585 (_forward_contact_action_to_sim compose_send branch) copies tx from `entry.tx_id` if present, else derives it from `sb.civic.contact.transmission_seq` (sim-owned) only when that key exists, and returns early (sends nothing) when neither is present — there is no Time.get_ticks_msec() call, no GDScript counter, no wall-clock fallback. The diff for demos/ship_consoles.gd is a single hunk at @@ -1569,7 +1569,19 @@ inside _forward_contact_action_to_sim; `advance()` and `_on_sim_stepped()` are untouched (git diff | grep '^@@' returns the one hunk; no other function names appear in the diff).",
+    "Q4": "Yes. tests/test_protocol_221.gd:14 behaviorally unchanged (only the minor setup/assertion was relaxed per the plan): line 42's check is relaxed from `== 21` to `>=` (still gates that CIVIC_MINOR is 21 and SESSION_MINOR is at least 21), and line 46's `sim.want_minor = SimBridge.CIVIC_MINOR` (instead of SESSION_MINOR=23) requests 21 explicitly. The 14 behavioral checks at lines 50, 63, 73, 78, 83, 92, 99, 106, 117, 131, 140, 155, 164 are unchanged in the diff. make protocol-221-test reports 14 passed, 0 failures; make protocol-221-parity reports the 2.21 NDJSON session still 18 replies byte-identical.",
+    "Q5": "Yes. mk/contact-reply.mk:8 runs `contact-reply-fixture` through `$(SCRIPT_GATE)` with the nonzero-count regex `^contact-reply-fixture: [1-9][0-9]* files, 0 failures$$`; mk/contact-reply.mk:12 runs `contact-reply-bridge-test` through `$(SCRIPT_GATE)` with `^contact-reply-bridge: [1-9][0-9]* passed, 0 failures$$`. Both fail on missing summaries (the M2.8 mutation replaced the bridge regex with `^999 passed, 0 failures$$` and got `script-gate: ... no summary line matching ...`). Reachability: `make -np test` shows the `test:` target's prereq list ends with `contact-reply-bridge-test`; `grep -E 'ci-fast:.*contact-reply' Makefile mk/*.mk` returns empty.",
+    "Q6": "No new game rule, no GDScript reimplementation of reply/trust/reward maths, no scope outside the grant. The only sim/*.ail change in the entire M2 delta is empty (git diff --stat 0320782b..7828cf19 -- sim/ is empty). bridge/sim_bridge.gd adds CHARTER_MINOR=23 and the civic_contact_compose_intent/civic_contact_compose thin wrappers (no reply/trust/reward logic). demos/ship_consoles.gd edits only the compose_send branch of _forward_contact_action_to_sim, never calls appraiseAndReply or recomputes reward/trust. tests/fixture/contact_reply/*.ndjson is real sim output (verified via re-run with zero diff). The frozen campaign drivers (sim/strategy_runner.ail, sim/inner_outer_runner.ail, sim/endgame_chronicle.ail, sim/epic_campaign.ail, sim/lab_voyage.ail, sim/lab_strategy.ail) are untouched."
+  }
+}

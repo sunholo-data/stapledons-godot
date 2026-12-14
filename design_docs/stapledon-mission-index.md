@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 174 | 2026-12-14 | W16-3 M2 VERIFIED AND RECORDED (draft PR #545, `7828cf19` + sprint JSON `0c506996`): iteration 173 built it and died with the host reboot before it... |
 | 172 | 2026-12-14 | W16-3 PLANNED and M1 BUILT (draft PR #545, plan `f3be488e`, M1 `0320782b`): protocol 2.23 `compose_send` carries the composed transmission into the... |
 | 171 | 2026-12-13 | W16-2 M3 BUILT, W16-2 complete (draft PR #544, `0a5c7c7c` + `fb2d3ceb`): `make pull-playtest-log` fetches the newest F9 bundle into private staging... |
 | 170 | 2026-12-13 | W16-2 M2 BUILT (draft PR #544, `04114e95` + `eec370cc`): F9 and the `📤 F9` button write a four-file playtest bundle, scan every byte with `Playtest... |
