@@ -286,8 +286,10 @@ export pure func actionKind(v: View, key: string) -> string = match actionOf(v, 
 export pure func onRefused(u: Ui, reason: string) -> Ui = { u | message: "refused: ${reason}" }
 
 -- The ribbon has finished playing (or was skipped): the player comes home to the Bridge, which
--- shows what happened and lists what can be done now.
-export pure func ribbonDone(u: Ui, v: View) -> Ui = { u | shown: ribbonRowCount(u.ribbon), screen: Bridge }
+-- shows what happened and lists what can be done now. An arrival opens on its report instead
+-- (Mark, 2026-12-14: "when we fly to a world I guess it should open on the report"): the
+-- Hindsight panel, what was there, with the survey's options on it and in the action bar.
+export pure func ribbonDone(u: Ui, v: View) -> Ui = { u | shown: ribbonRowCount(u.ribbon), screen: if v.phase == "survey" then Hindsight else Bridge }
 
 export pure func ribbonRows(u: Ui) -> int = ribbonRowCount(u.ribbon)
 

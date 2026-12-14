@@ -407,7 +407,7 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
     None => None
   },
   Hindsight => if v.phase != "survey" then None else match v.decision {
-    Some(d) => Some(choiceRows(d, w) ++ [[]] ++ (match v.hindsight { Some(h) => hindsightHead(h) ++ [[sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]], None => [] })),
+    Some(d) => Some(choiceRows(d, w) ++ [[]] ++ (match v.hindsight { Some(h) => [[sp(Good, "◉ ${h.actualLabel}"), sp(Dim, " · "), sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ hindsightHead(h), None => [] })),
     None => None
   },
   _ => None
@@ -1026,22 +1026,34 @@ pure func ribbonScreen(u: UiView, v: View, w: int) -> [[Span]] = {
 
 -- ------------------------------------------------------------------ Hindsight
 
-pure func beliefCol(b: BeliefView, i: int, tone: Tone) -> [Span] = bar(tone, nthF(b.p, i), 8) ++ [sp(tone, padText(" ${chanceShort(nthF(b.p, i))}", 9))]
+-- One column of a kinds table: a bar and its chance. The chance column is 10 cells, the widest
+-- chanceShort can be (" 1 in 1.3k"), so a figure is never cut (Mark, seed 126: "1 in 1.3k" was
+-- clipped to "1 in 1.3", which read as 77 % beside an empty bar). Narrow screens drop the bar.
+pure func beliefCol(b: BeliefView, i: int, tone: Tone, bars: bool) -> [Span] =
+  (if bars then bar(tone, nthF(b.p, i), 8) else []) ++ [sp(tone, padText(" ${chanceShort(nthF(b.p, i))}", 10))]
 
+-- The arrival report (Mark, 2026-12-14: "when we fly to a world it should open on the report"):
+-- what was there first, then what the light said and what was predicted, kind by kind, then how
+-- old the light was, then the survey's options. Each column is one belief over the eight kinds
+-- (it sums to one); 70 columns and up draw a bar beside each chance.
 pure func hindsightScreen(v: View, w: int) -> [[Span]] = match v.hindsight {
   None => [[sp(Dim, "no arrival yet: hindsight compares what the light said with what was there")]] ++ surveyOptions(v, w),
   Some(h) => {
+    let bars = not narrow(w)
+    let colW = if bars then 19 else 11
     let pred = match h.predictedAtArrival { Some(b) => b, None => { p: [] } }
-    let head = hindsightHead(h)
-    let cols = [[sp(Dim, padText("", 14)), sp(Light, padText("light said", 19)), sp(Spire, padText(if h.predicted == "exact" then "predicted" else "no prediction", 19)), sp(Good, "there")]]
+    let found = [[sp(Title, if v.phase == "survey" then "arrived " else "last arrival "), sp(Strong, h.name)],
+      [sp(Good, "◉ ${h.actualLabel}"), sp(Dim, " · "), sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]]
+    let lead = if bars then "" else " "
+    let cols = [[sp(Dim, padText("", 14)), sp(Light, padText("${lead}light said", colW)), sp(Spire, padText(if h.predicted == "exact" then "${lead}predicted" else "${lead}no prediction", colW)), sp(Good, "there")]]
     let rows = map(\ix. {
       let (i, name) = ix
       let here = name == h.actualState
-      [sp(if here then Strong else Plain, padText(name, 14))] ++ beliefCol(h.beliefAtCommit, i, Light) ++ [tx("  ")] ++
-        (if h.predicted == "exact" then beliefCol(pred, i, Spire) else [sp(Dim, padText("     —", 17))]) ++ [tx("  ")] ++
-        (if here then [sp(Good, "◉ ${h.actualLabel}")] else [sp(Dim, "·")])
+      [sp(if here then Strong else Plain, padText(name, 14))] ++ beliefCol(h.beliefAtCommit, i, Light, bars) ++ [tx(" ")] ++
+        (if h.predicted == "exact" then beliefCol(pred, i, Spire, bars) else [sp(Dim, padText("     —", colW - 1))]) ++ [tx(" ")] ++
+        (if here then [sp(Good, "◉")] else [sp(Dim, "·")])
     }, enumerate(stateNames()))
-    head ++ [[]] ++ cols ++ rows ++ [[], [sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ surveyOptions(v, w)
+    found ++ [[]] ++ cols ++ rows ++ [[]] ++ hindsightHead(h) ++ surveyOptions(v, w)
   }
 }
 
