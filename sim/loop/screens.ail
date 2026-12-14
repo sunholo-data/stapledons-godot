@@ -841,7 +841,8 @@ pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] 
   let head = reasonHead(p, v, c)
   let now = if c.kind == "home" then [] else [sp(Dim, "   the light says now: "), sp(Good, "life "), tx(chance(c.livingNow)), sp(Warn, "  minds "), tx(chance(c.techNow))]
   let sig = if now == [] && c.signals == [] then [] else [now ++ (if c.signals == [] then [] else [sp(Dim, "  · seen: ${join(", ", c.signals)}")])]
-  [head] ++ sig ++ asOfNow(v) ++ profileHeaderRows(p, w) ++ flatMap(\pr. profileRows(p, v, pr, w), c.profiles) ++ offerLines(p, v, c)
+  let age = if c.ageNote == "" then [] else [[sp(Dim, "   "), sp(Warn, c.ageNote)]]
+  [head] ++ sig ++ age ++ asOfNow(v) ++ profileHeaderRows(p, w) ++ flatMap(\pr. profileRows(p, v, pr, w), c.profiles) ++ offerLines(p, v, c)
 }
 
 -- The rogue black hole's card (§1.7): what the ship knows of it, then the burns there (priced to

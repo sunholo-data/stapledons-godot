@@ -243,6 +243,9 @@ export type ProfileView = {
 -- livingNow: the chance of any living state in the ship's belief now (strategy_decisions
 -- livingProbOf: microbial, complex, pretech, technological or transcended); techNow: the chance
 -- of minds (technological; techProbOf). Both from the belief, never the truth; 0 for home.
+-- ageNote (D-193): what the star's age, as the literature knows it, does to the chances, where it
+-- matters ("young star, 1.1 Gyr: too young for complex life"; at most 52 columns), else "".
+-- From the published estimate (knowledge.starAgeNote), never the hidden true age.
 export type CandidateView = {
   index: int,
   world: string,
@@ -257,6 +260,7 @@ export type CandidateView = {
   beliefNow: BeliefView,
   livingNow: float,
   techNow: float,
+  ageNote: string,
   profiles: [ProfileView]
 }
 
