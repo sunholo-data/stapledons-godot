@@ -11,7 +11,8 @@ loop-test: ## R3-LOOP-LAB L0-L1: ailang check --package sim, then the kernel's n
 	@mkdir -p $(SCRATCH)
 	@$(AILANG) check --package sim > $(SCRATCH)/loop-check.log 2>&1 || { tail -20 $(SCRATCH)/loop-check.log; echo "loop-test: FAIL ailang check --package sim"; exit 1; }
 	@cd sim && env -u AI_LIVE $(abspath $(AILANG)) test loop/loop_test.ail > $(abspath $(SCRATCH))/loop-test.log 2>&1 || { tail -40 $(abspath $(SCRATCH))/loop-test.log; echo "loop-test: FAIL"; exit 1; }
-	@echo "loop-test: $$(grep -E 'tests:' $(SCRATCH)/loop-test.log) (ailang check --package sim clean)"
+	@pin=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry selectionPinVm --args-json 0 sim/loop/loop_test.ail); test "$$pin" = "selection-pin-ok" || { echo "$$pin"; echo "loop-test: FAIL the pinned selection probability"; exit 1; }
+	@echo "loop-test: $$(grep -E 'tests:' $(SCRATCH)/loop-test.log) (ailang check --package sim clean; the pinned 1-in-N is the package's)"
 
 # Each entry on the strict VM and on the interpreter, byte for byte; its last line must be the
 # verdict. In make strict and make parity (so ci-fast).
@@ -33,6 +34,10 @@ loop-replay-test: ## R3-LOOP-LAB L0c (AC2): two-leg runs replay byte-identically
 	@out=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry replayVm --args-json 0 sim/loop/loop_test.ail); \
 	  test "$$(echo "$$out" | tail -1)" = "replay-ok" || { echo "$$out"; echo "loop-replay-test: FAIL"; exit 1; }; \
 	  echo "loop-replay-test: $$(echo "$$out" | paste -sd' ' -) (two-leg runs, seeds 7 and 11, strict VM)"
+	@mkdir -p $(SCRATCH); legacy=tests/fixtures/loop/legacy_dial_stapledon; \
+	  $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry main --args-json "\"$$legacy.ndjson\"" sim/tools/loop_run_events.ail > $(SCRATCH)/loop-legacy-events.txt 2> $(SCRATCH)/loop-legacy-events.err || { tail -3 $(SCRATCH)/loop-legacy-events.err; echo "loop-replay-test: FAIL the legacy run did not replay"; exit 1; }; \
+	  cmp -s $(SCRATCH)/loop-legacy-events.txt $${legacy}_events.txt || { diff $(SCRATCH)/loop-legacy-events.txt $${legacy}_events.txt | head -5; echo "loop-replay-test: FAIL a run recorded before the universe modes no longer replays as played"; exit 1; }; \
+	  echo "loop-replay-test: a run recorded before the universe modes (no universe in its header) replays as dial:stapledon to its original $$(wc -l < $${legacy}_events.txt | tr -d ' ') events"
 
 # AC3: the D-68 firewall (eval F2: one guard over every client). tools/loop_firewall.sh checks the
 # projection (view.ail) and every rendering client (screens, draw, tui, session, loop_play, the agent
@@ -51,6 +56,18 @@ loop-firewall: ## R3-LOOP-LAB AC3 (eval F2): one D-68 guard over every client (i
 .PHONY: loop-dominance
 loop-dominance: ## R3-LOOP-LAB gate 7: the burn profiles measured over 16 seeds (a finding for Mark, not a gate)
 	@$(LOOP_RUN) --entry dominanceProbe --args-json 0 sim/loop/loop_test.ail
+
+# Universe finding, not a gate (design loop-lab.md §1 "Universe modes"; Mark's Playtest 1, "minds 0%"):
+# per seed, the candidates offered from Sol with minds in their light or now (truth), the largest
+# chance of minds the View shows, the universe's prior share of minds among living worlds, the
+# minds worlds the truth holds within Earth's clock, how many the captain could reach alive, and
+# how many are in radio reach of Sol. Reads the hidden truth, so it is an offline evaluator
+# (sim/tools/loop_minds.ail), never a client. MINDS_SEEDS=16; MINDS_UNIVERSES is a JSON list.
+MINDS_SEEDS ?= 16
+MINDS_UNIVERSES ?= "select","pure","dial:stapledon"
+.PHONY: loop-minds
+loop-minds: ## R3-LOOP-LAB: minds in reach per seed and universe mode (a finding for Mark, not a gate)
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(MINDS_UNIVERSES)]}' sim/tools/loop_minds.ail
 
 ci-fast: loop-test loop-parity loop-firewall loop-replay-test
 test: loop-test loop-parity loop-firewall loop-replay-test

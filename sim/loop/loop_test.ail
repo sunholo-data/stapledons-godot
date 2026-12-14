@@ -10,10 +10,15 @@ import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileVi
 import stapledons/sim/loop/state (GameState, loopParams)
 import stapledons/sim/loop/step (newGame, legal, step, stepKey, isEnded, tripFor)
 import stapledons/sim/loop/actions (findPlan, refreshOptions)
-import stapledons/sim/loop/truth (newTruth, presetOfTruth, priorBeliefOf)
+import stapledons/sim/loop/truth (newTruth, presetOfTruth, priorBeliefOf, selectAcceptance)
+import stapledons/sim/universe (stapledon3000LySetting, stapledon3000LyProbability, drawUniforms, canonBaseline)
+import stapledons/sim/data/presets (presetOf)
+import stapledons/sim/finder (universeOf)
+import pkg/sunholo/worlds/selection (accepts, drawParams)
+import pkg/sunholo/worlds/dial (Params as WorldParams)
 import stapledons/sim/loop/convert (predictionLaw, predictionBelief)
 import stapledons/sim/loop/view (observe, encodeView)
-import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun)
+import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun, headerLine, universeKnown)
 import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Hindsight, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops)
 import stapledons/sim/loop/draw (ribbonLine, lineText, years, kilograms, chance, chanceShort)
 import stapledons/sim/loop/tui (lineEvents)
@@ -195,7 +200,7 @@ test "refusedUnchanged: an illegal key is refused with a reason and the state is
 -- leaves the View byte for byte the same, before and after an arrival. The structural half
 -- (types.ail imports only std) is `make loop-firewall`.
 pure func sameViewWithoutTruth(s: GameState) -> bool {
-  let other = newTruth(s.seed + 1000, { s.setup | presetId: "teeming" });
+  let other = newTruth(s.seed + 1000, { s.setup | universe: "dial:teeming" });
   encodeView(observe(s)) == encodeView(observe({ s | truth: other }))
 }
 
@@ -489,7 +494,7 @@ pure func checkReplayIdentical(seed: int) -> bool {
   let plain = replay(seed, defaultSetup(), map(input, keys));
   let notedRun = replay(seed, defaultSetup(), withNotes(keys));
   let again = replay(seed, defaultSetup(), map(input, keys));
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", inputs: withNotes(keys) };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", inputs: withNotes(keys) };
   let fromFile = match decodeRun(encodeRun(run)) {
     Ok(r2) => length(r2.inputs) == length(keys) && encodeRun(r2) == encodeRun(run)
       && (match replayRun(r2) { Ok(rp) => replayDigest(rp) == replayDigest(plain), Err(_) => false }),
@@ -662,6 +667,62 @@ pure func checkSmallChances(seed: int) -> bool {
 
 test "smallChances: a chance under 1% reads 1 in N on the Chart and its cards, never 0%" { checkSmallChances(7) }
 
+-- ------------------------------------------------------------------ universe modes (design §1)
+
+-- Setup.universe: "select" (the default: honest 1-in-N selection with the design's
+-- stapledon3000LySetting), "pure" (the first unselected draw from the priors) or "dial:<preset>"
+-- (the old preset dial, kept so runs recorded before the modes replay unchanged).
+--   * select's universe is the FIRST draw the setting accepts: every earlier draw from the same
+--     keyed uniforms is rejected (never tilted, never relaxed);
+--   * pure's universe is draw #1, whatever it holds;
+--   * dial:stapledon's universe is the preset's own (finder.universeOf), as before;
+--   * the same seed draws the same universe.
+pure func rejectedBefore(seed: int, n: int) -> bool =
+  all(\i. match drawParams(canonBaseline(), drawUniforms(seed, i)) {
+    Ok(p) => accepts(stapledon3000LySetting(), p) == Ok(false),
+    Err(_) => false
+  }, range(1, n))
+
+pure func sameDraw(seed: int, n: int, p: WorldParams) -> bool =
+  match drawParams(canonBaseline(), drawUniforms(seed, n)) { Ok(q) => show(q) == show(p), Err(_) => false }
+
+pure func checkUniverseModes(seed: int) -> bool {
+  let sel = newTruth(seed, { defaultSetup() | universe: "select" });
+  let again = newTruth(seed, defaultSetup());
+  let plain = newTruth(seed, { defaultSetup() | universe: "pure" });
+  let dial = newTruth(seed, { defaultSetup() | universe: "dial:stapledon" });
+  let n = sel.universe.drawIndexN;
+  defaultSetup().universe == "select"
+    && sel.universe.modeTag == "select" && n >= 1 && accepts(stapledon3000LySetting(), sel.wParams) == Ok(true) && rejectedBefore(seed, n)
+    && sameDraw(seed, n, sel.wParams)
+    && sel.universe.expectedOneInN == 1.0 / selectAcceptance().p
+    && show(again.universe) == show(sel.universe)
+    && plain.universe.modeTag == "pure" && plain.universe.drawIndexN == 1 && sameDraw(seed, 1, plain.wParams)
+    && dial.universe.modeTag == "dial" && show(dial.wParams) == show(universeOf(presetOf("stapledon"))) && (presetOfTruth(dial)).id == "stapledon"
+    && (presetOfTruth(sel)).id == "select" && (presetOfTruth(plain)).id == "pure"
+}
+
+test "universeModes: select is the first draw the setting accepts, pure is draw #1, dial is the preset (seeds 7, 11)" { checkUniverseModes(7) && checkUniverseModes(11) }
+
+-- The run header names the universe; a header without one (recorded before the modes) is the
+-- old dial, so those runs replay as they were played.
+pure func checkHeaderUniverse() -> bool {
+  let old = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"loop-kernel-0.1.0\",\"setup\":\"standard\"}\n{\"kind\":\"input\",\"key\":\"1c\"}\n";
+  let fresh = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"loop-kernel-0.1.0\",\"setup\":\"standard\",\"universe\":\"pure\"}\n{\"kind\":\"input\",\"key\":\"1c\"}\n";
+  (match decodeRun(old) { Ok(r) => r.universe == "dial:stapledon", Err(_) => false })
+    && (match decodeRun(fresh) { Ok(r) => r.universe == "pure" && encodeRun(r) == fresh, Err(_) => false })
+    && contains(headerLine(7, { defaultSetup() | universe: "pure" }), "\"universe\":\"pure\"")
+    && universeKnown("select") && universeKnown("pure") && universeKnown("dial:teeming") && not universeKnown("dial:nowhere") && not universeKnown("lucky")
+}
+
+test "headerUniverse: the run header records the universe; an old header replays as the old dial" { checkHeaderUniverse() }
+
+-- The pinned acceptance probability is the package's own (strict VM only: the quadrature takes
+-- about 3 s there and 40 s on the interpreter). `make loop-test` runs it.
+export pure func selectionPinVm(_u: int) -> string =
+  if stapledon3000LyProbability() == Ok(selectAcceptance()) then "selection-pin-ok"
+  else "selection-pin-BAD: the package gives ${show(stapledon3000LyProbability())}, the kernel pins ${show(selectAcceptance())}"
+
 -- ------------------------------------------------------------------ entries for make
 
 pure func line(name: string, ok: bool) -> string = "${name} ${if ok then "ok" else "BAD"}"
@@ -686,7 +747,9 @@ export pure func loopVm(_u: int) -> string {
     ("choicesFitSmallTerminal", checkChoicesFit(7, 80, 24) && checkChoicesFit(7, 100, 30)),
     ("ribbonStable", checkRibbonStable()),
     ("arrivalChart", checkArrivalChart(7)),
-    ("smallChances", checkSmallChances(7))
+    ("smallChances", checkSmallChances(7)),
+    ("universeModes", checkUniverseModes(7) && checkUniverseModes(11)),
+    ("headerUniverse", checkHeaderUniverse())
   ], "loop-ok", "loop-BAD")
 }
 
