@@ -5,7 +5,7 @@ module stapledons/sim/loop/draw_test
 -- plain rendering of each helper, compared byte for byte with
 -- tests/fixtures/loop/draw_golden.txt (make loop-draw-golden).
 import ./draw (Tone, Plain, Dim, Ship, Earth, Light, Mass, Good, Bad, Warn, Key, Title, Span, sp, tx, renderLine, renderLines, lineText, lineCells, cells,
-  fit, clip, thousands, years, kilograms, fixed, bar, clockBar, gauge, pips, bandPips, keycap, box, beside, Point, plot, chart, brailleChar, RibbonRow, ribbonLine, ribbonHeader, frac)
+  fit, clip, thousands, years, kilograms, fixed, chance, chanceShort, bar, clockBar, gauge, pips, bandPips, keycap, box, beside, Point, plot, chart, brailleChar, RibbonRow, ribbonLine, ribbonHeader, frac)
 import std/list (foldl, map, all, range, length as listLength)
 import std/string (replace, contains, join)
 
@@ -42,6 +42,22 @@ pure func checkNumbers() -> bool = allOf([
   kilograms(620.4) == "620 kg", kilograms(12500.0) == "12.5 t", fixed(1.0, 1) == "1.0"
 ])
 test "number formatting: thousands, years by magnitude, kilograms" { checkNumbers() }
+
+-- Playtest 1: "minds 0%" almost everywhere for a true chance near 1 in 30,000. A chance under 1% reads
+-- "1 in N" (N to two significant figures), under one in a million "<1 in a million"; only an exact
+-- zero is 0%. The short form is for table columns.
+pure func tenPow(k: int) -> float = if k <= 0 then 1.0 else 10.0 * tenPow(k - 1)
+
+pure func checkChances() -> bool = allOf([
+  chance(0.5) == "50%", chance(0.01) == "1%", chance(1.0) == "100%", chance(0.0) == "0%",
+  chance(0.004) == "1 in 250", chance(1.0 / 30030.0) == "1 in 30,000", chance(1.0 / 149.3) == "1 in 150",
+  chance(0.000000001) == "<1 in a million", chance(0.000001) == "1 in 1,000,000",
+  chanceShort(0.5) == "50%", chanceShort(1.0 / 30030.0) == "1 in 30k", chanceShort(1.0 / 1500.0) == "1 in 1.5k",
+  chanceShort(0.004) == "1 in 250", chanceShort(0.000000001) == "<1 in 1M", chanceShort(1.0 / 314159.0) == "1 in 310k",
+  allOf(map(\k. chance(1.0 / tenPow(k)) != "0%" && chanceShort(1.0 / tenPow(k)) != "0%" && cells(chanceShort(1.0 / tenPow(k))) <= 9, range(0, 13))),
+  allOf(map(\k. cells(chanceShort(3.3 / tenPow(k))) <= 9 && cells(chanceShort(7.7 / tenPow(k))) <= 9, range(2, 13)))
+])
+test "chances: 1% and above as a percentage, below as 1 in N, never 0% for a nonzero chance" { checkChances() }
 
 pure func checkBars() -> bool = allOf([
   lineText(bar(Ship, 0.0, 8)) == "░░░░░░░░", lineText(bar(Ship, 1.0, 8)) == "████████",
@@ -141,4 +157,4 @@ pure func floorDiv(a: float, b: float) -> float = if a < b then 0.0 else 1.0 + f
 test "drawDemo is deterministic" { drawDemo(0) == drawDemo(1) }
 
 export pure func drawVm(n: int) -> string =
-  if checkCells() && checkColourKeepsText() && checkNumbers() && checkBars() && checkBandPips() && checkGauge() && checkPlotKeys() && checkBoxes() && checkRibbon() then "draw-ok" else "draw-BAD"
+  if checkCells() && checkColourKeepsText() && checkNumbers() && checkChances() && checkBars() && checkBandPips() && checkGauge() && checkPlotKeys() && checkBoxes() && checkRibbon() then "draw-ok" else "draw-BAD"

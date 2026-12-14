@@ -312,7 +312,10 @@ pure func arrive(s: GameState, leg: Leg) -> (GameState, [Event]) {
     let hs = match leg.snapshot { Some(snap) => arrivalReport(s1.truth, snap, s1.t), None => None };
     let hevs = match hs { Some(h) => [eventNow(s1, "hindsight", h.outcomeTitle, h.outcomeSummary)], None => [] };
     let d = stopoverDilemma(o.name);
-    let s2 = { s1 | phase: Survey(d), lastHindsight: hs, hindsights: s1.hindsights ++ (match hs { Some(h) => [h], None => [] }) };
+    -- The chart is redrawn from the new star at once (the light as of arrival), so the captain
+    -- sees where the ship could go next while choosing the survey; the survey's look redraws it
+    -- again. Its plan keys stay closed until the survey is chosen (actions.legal).
+    let s2 = refreshOptions({ s1 | phase: Survey(d), lastHindsight: hs, hindsights: s1.hindsights ++ (match hs { Some(h) => [h], None => [] }) });
     (s2, [arrived] ++ hevs ++ [eventAt(s2, s2.tau, s2.t, s2.pos, "decision", d.title, d.brief, None, true)])
   }
 }

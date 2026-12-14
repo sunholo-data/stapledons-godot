@@ -13,7 +13,7 @@ module stapledons/sim/loop/screens
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, Event, Action, Cost)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
-  lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
+  lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonHeader, mergeSpans)
 import std/list (map, filter, foldl, flatMap, range, length, take, drop, reverse, zipWith, find, any, enumerate)
 import std/string (join, startsWith, contains, repeat, toUpper, split, words)
@@ -122,6 +122,13 @@ pure func allCandidates(v: View) -> [CandidateView] = v.candidates ++ (match v.h
 
 pure func candKeyLabel(c: CandidateView) -> string = if c.kind == "home" then "h" else show(c.index)
 
+-- A star's number (and its burns' keys) open a plan only while docked or planned. During a survey
+-- the chart shows where the ship could go next, keyless: the digits choose the survey then
+-- (playtest 1, screen 105), so the screen never offers a key that would do something else.
+pure func starKeysLive(v: View) -> bool = v.phase == "docked" || v.phase == "planned"
+
+pure func starKey(live: bool, label: string) -> Span = if live then keycap(label) else sp(Dim, " ${label} ")
+
 -- ------------------------------------------------------------------ frame
 
 pure func tabBar(current: ScreenId, ended: bool) -> [Span] = {
@@ -180,7 +187,7 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
     }
   }),
   Chart => match candidateBy(v, u.selected) {
-    Some(c) => Some(cardRows(p, v, c) ++ [[]] ++ [listHeader(p)] ++ map(\c2. candidateRow(p, c2, u.selected), take(13, allCandidates(v)))),
+    Some(c) => Some(cardRows(p, v, c) ++ [[]] ++ [listHeader(p, starKeysLive(v))] ++ map(\c2. candidateRow(p, starKeysLive(v), c2, u.selected), take(13, allCandidates(v)))),
     None => None
   },
   Hindsight => if v.phase != "survey" then None else match v.decision {
@@ -208,7 +215,10 @@ pure func choiceRows(d: DecisionView, w: int) -> [[Span]] =
   [[sp(Warn, "decision "), sp(Strong, d.title)]] ++ flatMap(\o. optionRows(o, w), d.options)
 
 -- A reason card's head and its three burns with their costs (no sightings, no offers).
-pure func cardRows(p: Profile, v: View, c: CandidateView) -> [[Span]] = [reasonHead(p, c), profileHeader(p)] ++ map(\pr. profileRow(p, v, pr), c.profiles)
+pure func cardRows(p: Profile, v: View, c: CandidateView) -> [[Span]] = [reasonHead(p, v, c)] ++ asOfNow(v) ++ [profileHeader(p)] ++ map(\pr. profileRow(p, v, pr), c.profiles)
+
+-- During the survey the card's costs are the light and the free mass as of arrival.
+pure func asOfNow(v: View) -> [[Span]] = if starKeysLive(v) then [] else [[sp(Warn, "   costs as of now, recalculated after the survey: "), tx("choose the survey first (bottom line)")]]
 
 -- The chosen plan with its costs (the costs move to the next line when the name is long).
 pure func chosenRows(v: View, w: int) -> [[Span]] = match v.plan {
@@ -266,7 +276,7 @@ pure func pendingLines(v: View, w: int) -> [[Span]] = match v.phase {
     None => []
   },
   "decision" => match v.decision { Some(d) => [[sp(Warn, "decision "), sp(Strong, d.title), tx("  "), keycap("o"), tx(" to answer")]], None => [] },
-  "survey" => [[sp(Good, "arrived "), tx("choose the survey: "), keycap("i"), tx(" hindsight  "), keycap("o"), tx(" options")]],
+  "survey" => [[sp(Good, "arrived "), tx("choose the survey: "), keycap("i"), tx(" hindsight  "), keycap("o"), tx(" options  "), keycap("m"), tx(" where next")]],
   _ => []
 }
 
@@ -312,28 +322,31 @@ pure func maxOf(xs: [float], floorV: float) -> float = foldl(\m x. if x > m then
 pure func niceMax(x: float) -> float = if x <= 5.0 then 5.0 else if x <= 10.0 then 10.0 else if x <= 20.0 then 20.0 else if x <= 25.0 then 25.0 else if x <= 50.0 then 50.0 else if x <= 100.0 then 100.0 else if x <= 200.0 then 200.0 else if x <= 500.0 then 500.0 else 1000.0 * (1.0 + absFloat(x / 1000.0))
 
 pure func lifeCell(c: CandidateView) -> [Span] =
-  if c.kind == "home" then [sp(Dim, padTextLeft("—", 6)), sp(Dim, padTextLeft("—", 6))]
-  else [sp(Good, padTextLeft(pct(c.livingNow), 6)), sp(Warn, padTextLeft(pct(c.techNow), 6))]
+  if c.kind == "home" then [sp(Dim, padTextLeft("—", 10)), sp(Dim, padTextLeft("—", 10))]
+  else [sp(Good, padTextLeft(chanceShort(c.livingNow), 10)), sp(Warn, padTextLeft(chanceShort(c.techNow), 10))]
 
-pure func candidateRow(p: Profile, c: CandidateView, selected: int) -> [Span] = {
+pure func candidateRow(p: Profile, live: bool, c: CandidateView, selected: int) -> [Span] = {
   let mark = if isSel(c, selected) then sp(Key, "▶") else tx(" ")
-  [mark] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), sp(if isSel(c, selected) then Strong else Plain, padText(c.name, 27)),
+  [mark] ++ keyCell(starKey(live, candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), sp(if isSel(c, selected) then Strong else Plain, padText(c.name, 24)),
    sp(Dim, padTextLeft(fixed(c.distanceLy, 1), 5))] ++
   (if p.lightAge then [sp(Light, padTextLeft(years(c.lightAgeYears), 7))] else []) ++ lifeCell(c)
 }
 
-pure func listHeader(p: Profile) -> [Span] =
-  [sp(Title, padText("destinations", 36)), sp(Dim, padTextLeft("ly", 5))] ++ (if p.lightAge then [sp(Light, padTextLeft("light", 7))] else []) ++
-  [sp(Good, padTextLeft("life", 6)), sp(Warn, padTextLeft("minds", 6))]
+pure func listHeader(p: Profile, live: bool) -> [Span] =
+  [sp(Title, padText(if live then "destinations" else "where next, after the survey", 33)), sp(Dim, padTextLeft("ly", 5))] ++ (if p.lightAge then [sp(Light, padTextLeft("light", 7))] else []) ++
+  [sp(Good, padTextLeft("life", 10)), sp(Warn, padTextLeft("minds", 10))]
 
 pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]] = {
   let cs = allCandidates(v)
   let xmax = niceMax(maxOf(map(\c. c.distanceLy, v.candidates), 1.0))
-  let cw = if w >= 120 then 44 else if w >= 100 then 30 else 22
+  let cw = if w >= 120 then 44 else if w >= 100 then 26 else 22
   let plotLines = chartXY(chartPoints(v, u.selected), [], sqrt(xmax), 1.0, cw, if h > 0 && h < 36 then 7 else 11, "distance (ly, √ scale)", "chance of life now", \x. fixed(x * x, 0), \y. pct(y)) ++
     [[sp(Warn, "  ◆ minds"), sp(Good, "  ● life"), sp(Plain, "  ○ HZ only")]]
-  let list = [listHeader(p)] ++ map(\c. candidateRow(p, c, u.selected), take(13, cs))
-  let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w), None => [[sp(Dim, "press a star's number for its reason card: ship years, Earth years, mass, light on arrival")]] }
+  let live = starKeysLive(v)
+  let list = [listHeader(p, live)] ++ map(\c. candidateRow(p, live, c, u.selected), take(13, cs))
+  let hint = if live then "press a star's number for its reason card: ship years, Earth years, mass, light on arrival"
+    else if length(cs) == 0 then "no destinations while a decision waits" else "↑↓ look at a star: costs as of now, recalculated after the survey · choose the survey first (bottom line)"
+  let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w), None => [[sp(Dim, hint)]] }
   beside(plotLines, cw + 8, 2, list) ++ [[]] ++ card
 }
 
@@ -351,7 +364,7 @@ pure func keyCell(k: Span, width: int) -> [Span] = [k, tx(repeat(" ", maxInt(0, 
 pure func profileRow(p: Profile, v: View, pr: ProfileView) -> [Span] = {
   let dim = not pr.affordable
   let t = \tone. if dim then Dim else tone
-  [tx("   ")] ++ keyCell(if pr.affordable then keycap(pr.key) else sp(Dim, "[${pr.key}]"), 6) ++ [sp(t(Strong), padText(profileShort(pr.kind), 9))] ++
+  [tx("   ")] ++ keyCell(if not starKeysLive(v) then sp(Dim, " ${pr.key} ") else if pr.affordable then keycap(pr.key) else sp(Dim, "[${pr.key}]"), 6) ++ [sp(t(Strong), padText(profileShort(pr.kind), 9))] ++
   bandPips(t(Ship), pr.cost.shipYears, shipBands()) ++ [sp(t(Ship), padTextLeft(years(pr.cost.shipYears), 7)), tx("  ")] ++
   bandPips(t(Earth), pr.cost.earthYears, earthBands()) ++ [sp(t(Earth), padTextLeft(years(pr.cost.earthYears), 7)), tx("  ")] ++
   [sp(t(Strong), padText(perShip(pr.earthPerShipYear), 11))] ++
@@ -373,21 +386,21 @@ pure func offerLines(p: Profile, v: View, c: CandidateView) -> [[Span]] =
       None => [],
       Some(pr) => match pr.offer {
         None => [[sp(Dim, "   offer at arrival: no prediction (${pr.noPredictionReason})")]],
-        Some(o) => [[sp(Dim, "   at arrival (cruise): "), sp(Good, "alive "), tx(pct(pr.livingAtArrival)), sp(Warn, "  tech "), tx(pct(pr.techAtArrival))]] ++
+        Some(o) => [[sp(Dim, "   at arrival (cruise): "), sp(Good, "alive "), tx(chance(pr.livingAtArrival)), sp(Warn, "  minds "), tx(chance(pr.techAtArrival))]] ++
           [[sp(Dim, "   offer vs need  ")] ++ flatMap(\nd. [tx("${nd.id} ")] ++ gauge(Good, offerFor(o, nd.id), nd.tightness, 1.0, 6) ++ [tx("  ")], take(3, v.needs.ranked))]
       }
     }
   }
 
-pure func reasonHead(p: Profile, c: CandidateView) -> [Span] =
-  [sp(Title, "reason card "), keycap(candKeyLabel(c)), tx(" "), kindGlyph(c.kind), tx(" "), sp(Strong, c.name), sp(Dim, " · ${kindWord(c.kind)} · ${c.sure} · ${fixed(c.distanceLy, 1)} ly")] ++
+pure func reasonHead(p: Profile, v: View, c: CandidateView) -> [Span] =
+  [sp(Title, "reason card "), starKey(starKeysLive(v), candKeyLabel(c)), tx(" "), kindGlyph(c.kind), tx(" "), sp(Strong, c.name), sp(Dim, " · ${kindWord(c.kind)} · ${c.sure} · ${fixed(c.distanceLy, 1)} ly")] ++
     (if p.lightAge then [sp(Light, " · light ${years(c.lightAgeYears)} y old")] else [])
 
 pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = {
-  let head = reasonHead(p, c)
-  let now = if c.kind == "home" then [] else [sp(Dim, "   the light says now: "), sp(Good, "life "), tx(pct(c.livingNow)), sp(Warn, "  minds "), tx(pct(c.techNow))]
+  let head = reasonHead(p, v, c)
+  let now = if c.kind == "home" then [] else [sp(Dim, "   the light says now: "), sp(Good, "life "), tx(chance(c.livingNow)), sp(Warn, "  minds "), tx(chance(c.techNow))]
   let sig = if now == [] && c.signals == [] then [] else [now ++ (if c.signals == [] then [] else [sp(Dim, "  · seen: ${join(", ", c.signals)}")])]
-  [head] ++ sig ++ [profileHeader(p)] ++ map(\pr. profileRow(p, v, pr), c.profiles) ++ offerLines(p, v, c)
+  [head] ++ sig ++ asOfNow(v) ++ [profileHeader(p)] ++ map(\pr. profileRow(p, v, pr), c.profiles) ++ offerLines(p, v, c)
 }
 
 -- ------------------------------------------------------------------ Plans
@@ -531,19 +544,19 @@ pure func ribbonScreen(u: UiView, v: View, w: int) -> [[Span]] = {
 
 -- ------------------------------------------------------------------ Hindsight
 
-pure func beliefCol(b: BeliefView, i: int, tone: Tone) -> [Span] = bar(tone, nthF(b.p, i), 8) ++ [sp(tone, padTextLeft(pct(nthF(b.p, i)), 5))]
+pure func beliefCol(b: BeliefView, i: int, tone: Tone) -> [Span] = bar(tone, nthF(b.p, i), 8) ++ [sp(tone, padText(" ${chanceShort(nthF(b.p, i))}", 9))]
 
 pure func hindsightScreen(v: View, w: int) -> [[Span]] = match v.hindsight {
   None => [[sp(Dim, "no arrival yet: hindsight compares what the light said with what was there")]] ++ surveyOptions(v, w),
   Some(h) => {
     let pred = match h.predictedAtArrival { Some(b) => b, None => { p: [] } }
     let head = hindsightHead(h)
-    let cols = [[sp(Dim, padText("", 14)), sp(Light, padText("light said", 15)), sp(Spire, padText(if h.predicted == "exact" then "predicted" else "no prediction", 15)), sp(Good, "there")]]
+    let cols = [[sp(Dim, padText("", 14)), sp(Light, padText("light said", 19)), sp(Spire, padText(if h.predicted == "exact" then "predicted" else "no prediction", 19)), sp(Good, "there")]]
     let rows = map(\ix. {
       let (i, name) = ix
       let here = name == h.actualState
       [sp(if here then Strong else Plain, padText(name, 14))] ++ beliefCol(h.beliefAtCommit, i, Light) ++ [tx("  ")] ++
-        (if h.predicted == "exact" then beliefCol(pred, i, Spire) else [sp(Dim, padText("     —", 13))]) ++ [tx("  ")] ++
+        (if h.predicted == "exact" then beliefCol(pred, i, Spire) else [sp(Dim, padText("     —", 17))]) ++ [tx("  ")] ++
         (if here then [sp(Good, "◉ ${h.actualLabel}")] else [sp(Dim, "·")])
     }, enumerate(stateNames()))
     head ++ [[]] ++ cols ++ rows ++ [[], [sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ surveyOptions(v, w)
@@ -583,6 +596,7 @@ pure func helpScreen(w: int) -> [[Span]] =
   [[sp(Title, "keys")],
    [tx("   "), keycap("b"), tx(" bridge  "), keycap("m"), tx(" star chart  "), keycap("o"), tx(" plans  "), keycap("r"), tx(" ribbon  "), keycap("i"), tx(" hindsight  "), keycap("l"), tx(" log  "), keycap("j"), tx(" notes")],
    [tx("   "), keycap("1"), tx("-"), keycap("9"), tx(" a star; 10+: both digits together (on one line, or quickly)   "), keycap("↑"), keycap("↓"), tx(" step through")],
+   [tx("   during a decision or a survey the digits answer it (the bottom line); the chart then has no keys")],
    [tx("   then "), keycap("c"), tx(" conserve  "), keycap("s"), tx(" cruise  "), keycap("p"), tx(" push   "), keycap("h"), tx(" the way home")],
    [tx("   "), keycap("y"), sp(Bad, " commit: final, nothing undoes it  "), keycap("x"), tx(" cancel a plan  "), keycap("e"), tx(" end the voyage (at Sol only)")],
    [tx("   "), keycap("w"), tx(" wait here a year  "), keycap("W"), tx(" wait here ten years (news from home keeps arriving; the chart is redrawn)")],

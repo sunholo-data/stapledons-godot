@@ -53,7 +53,7 @@ key script reproduces a run.
 | `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `e` end the voyage (at Sol only) |
 | `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` |
 | `decision` | A jump stopped at an event that needs the captain (a crisis, or the test dilemma) | `1` `2` `3` (the options of `View.decision`) |
-| `survey` | Just arrived at a star: choose survey depth (strategy_decisions.stopoverDilemma) | `1` flyby, `2` 30-day survey, `3` 90-day harvest |
+| `survey` | Just arrived at a star: choose survey depth (strategy_decisions.stopoverDilemma). The chart (`candidates`, `home`) already lists where the ship could go next, redrawn from the arrival star with the light and free mass as of arrival; no plan key is legal until the survey is chosen, and the survey's look redraws the chart (costs recalculated) | `1` flyby, `2` 30-day survey, `3` 90-day harvest |
 | `ended` | The run is over; `View.ending` holds the chronicle | none |
 
 Only affordable plans are legal. An unaffordable plan key is refused with the mass it needs;
@@ -128,8 +128,8 @@ the course the ship sent home at commit, received when its light reaches the shi
 | `clocks` | `Clocks` | `shipYears`, `earthYears`, `captainAge`, `endAge`, `earthClockYears`, `earthYearsLeft`, `newestLightYears`, `newestLightAgeYears` |
 | `ship` | `ShipView` | `at`/`atName` (empty in flight), position `x y z` (ly), `distanceFromSolLy`, `freeMassKg`, `startMassKg`, `water`, `garden`, `cohesion`, `archiveTrust`, `signalIntel`, `calibration` (0..1), `legsFlown` |
 | `needs` | `NeedsView` | finder.shipNeeds: ranked resource tightness, the tightest, the crew's need |
-| `candidates` | [`CandidateView`] | The chart: world, host, name, kind (`techno` `bio` `hz`), sure, snr, distance, light age now, signals, belief now, `livingNow` (chance of any living state in the ship's belief now, `strategy_decisions.livingProbOf`), `techNow` (chance of minds, `techProbOf`), and three `ProfileView`s |
-| `home` | Option[`CandidateView`] | The leg home (kind `home`, keys `hc hs hp`), when away from Sol |
+| `candidates` | [`CandidateView`] | Listed while `docked`, `planned` or `survey` (empty in a `decision` and once `ended`). The chart: world, host, name, kind (`techno` `bio` `hz`), sure, snr, distance, light age now, signals, belief now, `livingNow` (chance of any living state in the ship's belief now, `strategy_decisions.livingProbOf`), `techNow` (chance of minds, `techProbOf`), and three `ProfileView`s |
+| `home` | Option[`CandidateView`] | The leg home (kind `home`, keys `hc hs hp`), when away from Sol (also listed, keyless, during `survey`) |
 | `plan` | Option[`PlanView`] | The chosen, uncommitted plan |
 | `decision` | Option[`DecisionView`] | The decision the captain must answer (phase `decision` or `survey`) |
 | `cruise` | Option[`CruiseView`] | In flight (stopped mid-leg) |

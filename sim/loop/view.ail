@@ -145,10 +145,11 @@ export pure func observe(s: GameState) -> View = {
   clocks: clocksOf(s),
   ship: shipOf(s),
   needs: needsOf(s),
-  candidates: match s.phase { Docked => map(candidateOf, s.options), Planned(_) => map(candidateOf, s.options), _ => [] },
+  candidates: match s.phase { Docked => map(candidateOf, s.options), Planned(_) => map(candidateOf, s.options), Survey(_) => map(candidateOf, s.options), _ => [] },
   home: match s.phase {
     Docked => match s.home { Some(h) => Some(candidateOf(h)), None => None },
     Planned(_) => match s.home { Some(h) => Some(candidateOf(h)), None => None },
+    Survey(_) => match s.home { Some(h) => Some(candidateOf(h)), None => None },
     _ => None
   },
   plan: match s.phase { Planned(sel) => Some(planOf(sel)), _ => None },
