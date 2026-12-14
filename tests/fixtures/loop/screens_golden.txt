@@ -42,10 +42,10 @@ chance of life now                      destinations                           l
                                                                                                     
 reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 y old                     
    the light says now: life 82%  minds 0%  · seen: o2_ch4                                           
-                   ship years    Earth years    mass spent      light age at arrival                
-   [2c]  conserve ▰▰▰▰▱   13.1  ▰▰▱▱▱   19.0  ▰▰▰▰▰  2,990 kg    30.9 y                             
-   [2s]  cruise   ▰▰▰▰▱   5.95  ▰▰▱▱▱   14.3  ▰▰▰▰▰  7,770 kg    26.2 y                             
-   [2p]  push     ▰▰▰▱▱   1.78  ▰▰▱▱▱   12.1  ▰▰▰▰▰    19.7 t    24.0 y  can't afford               
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [2c]  conserve ▰▰▰▰▱   13.1  ▰▰▱▱▱   19.0  ×1.5       ▰▰▰▰▰  2,990 kg    30.9 y                  
+   [2s]  cruise   ▰▰▰▰▱   5.95  ▰▰▱▱▱   14.3  ×2.4       ▰▰▰▰▰  7,770 kg    26.2 y                  
+   [2p]  push     ▰▰▰▱▱   1.78  ▰▰▱▱▱   12.1  ×6.8       ▰▰▰▰▰    19.7 t    24.0 y  can't afford    
    at arrival (cruise): alive 55%  tech 10%                                                         
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
 ▣ picture: the sky as the ship sees it                                                              
@@ -57,10 +57,10 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 reason card [12] ○ Wolf 1061 c · habitable zone · none · 14.0 ly · light 14.0 y old                 
    the light says now: life 34%  minds 0%                                                           
-                   ship years    Earth years    mass spent      light age at arrival                
-   [12c] conserve ▰▰▰▰▱   15.4  ▰▰▰▱▱   22.4  ▰▰▰▰▰  3,200 kg    36.4 y                             
-   [12s] cruise   ▰▰▰▰▱   7.00  ▰▰▱▱▱   16.8  ▰▰▰▰▰  8,400 kg    30.8 y                             
-   [12p] push     ▰▰▰▱▱   2.10  ▰▰▱▱▱   14.3  ▰▰▰▰▰    21.6 t    28.3 y  can't afford               
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [12c] conserve ▰▰▰▰▱   15.4  ▰▰▰▱▱   22.4  ×1.5       ▰▰▰▰▰  3,200 kg    36.4 y                  
+   [12s] cruise   ▰▰▰▰▱   7.00  ▰▰▱▱▱   16.8  ×2.4       ▰▰▰▰▰  8,400 kg    30.8 y                  
+   [12p] push     ▰▰▰▱▱   2.10  ▰▰▱▱▱   14.3  ×6.8       ▰▰▰▰▰    21.6 t    28.3 y  can't afford    
    at arrival (cruise): alive 55%  tech 10%                                                         
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
                                                                                                     

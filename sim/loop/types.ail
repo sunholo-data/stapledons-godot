@@ -167,6 +167,7 @@ export type ProfileView = {
   cost: Cost,
   cruiseOneMinusBeta: float,
   cruiseGamma: float,
+  earthPerShipYear: float,
   affordable: bool,
   massReserveFraction: float,
   predicted: string,

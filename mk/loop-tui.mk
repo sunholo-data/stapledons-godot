@@ -48,8 +48,8 @@ loop-tui-parity: ## R3-LOOP-LAB: the TUI's pure modules (draw, screens, tui) run
 	@mkdir -p $(SCRATCH)
 	@for spec in $(LOOP_TUI_PARITY); do \
 	  f=$${spec%%:*}; rest=$${spec#*:}; e=$${rest%%:*}; want=$${rest#*:}; \
-	  $(AILANG) run --quiet --strict-bytecode --package-dir sim --entry $$e --args-json 0 sim/$$f.ail > $(SCRATCH)/loop-tui-$$e-vm.txt || { echo "loop-tui-parity: FAIL $$e (strict VM)"; exit 1; }; \
-	  $(AILANG) run --quiet --package-dir sim --entry $$e --args-json 0 sim/$$f.ail > $(SCRATCH)/loop-tui-$$e-interp.txt || { echo "loop-tui-parity: FAIL $$e (interpreter)"; exit 1; }; \
+	  env -u AI_LIVE $(AILANG) run --quiet --strict-bytecode --package-dir sim --entry $$e --args-json 0 sim/$$f.ail > $(SCRATCH)/loop-tui-$$e-vm.txt || { echo "loop-tui-parity: FAIL $$e (strict VM)"; exit 1; }; \
+	  env -u AI_LIVE $(AILANG) run --quiet --package-dir sim --entry $$e --args-json 0 sim/$$f.ail > $(SCRATCH)/loop-tui-$$e-interp.txt || { echo "loop-tui-parity: FAIL $$e (interpreter)"; exit 1; }; \
 	  cmp -s $(SCRATCH)/loop-tui-$$e-vm.txt $(SCRATCH)/loop-tui-$$e-interp.txt || { echo "loop-tui-parity: FAIL $$e: strict VM != interpreter"; exit 1; }; \
 	  if [ -n "$$want" ]; then test "$$(cat $(SCRATCH)/loop-tui-$$e-vm.txt)" = "$$want" || { echo "loop-tui-parity: FAIL $$e: $$(cat $(SCRATCH)/loop-tui-$$e-vm.txt)"; exit 1; }; fi; \
 	  echo "loop-tui-parity: $$e $${want:-$$(wc -c < $(SCRATCH)/loop-tui-$$e-vm.txt | tr -d ' ') bytes} (strict VM = interpreter)"; \

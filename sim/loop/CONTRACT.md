@@ -141,6 +141,8 @@ the course the ship sent home at commit, received when its light reaches the shi
 | `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
 
 `ProfileView`: `key`, `kind`, `label`, `cost`, `cruiseOneMinusBeta`, `cruiseGamma`,
+`earthPerShipYear` (the leg's Earth years over its ship years, the two `cost` fields divided; 0 when
+the leg takes no ship time),
 `affordable`, `massReserveFraction`, `predicted` (`exact` or `none`), `noPredictionReason`,
 `arrivalBelief`, `livingAtArrival`, `techAtArrival`, `offer`.
 

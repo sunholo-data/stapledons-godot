@@ -19,8 +19,8 @@ loop-parity: ## R3-LOOP-LAB L0a (AC1): the loop checks run wholly on the strict 
 	@mkdir -p $(SCRATCH)
 	@for spec in $(LOOP_PARITY); do \
 	  f=$${spec%%:*}; rest=$${spec#*:}; e=$${rest%%:*}; want=$${rest#*:}; \
-	  $(LOOP_RUN) --bytecode --strict-bytecode --entry $$e --args-json 0 sim/$$f.ail > $(SCRATCH)/loop-$$e-vm.txt || { echo "loop-parity: FAIL $$e (strict VM)"; exit 1; }; \
-	  $(LOOP_RUN) --entry $$e --args-json 0 sim/$$f.ail > $(SCRATCH)/loop-$$e-interp.txt || { echo "loop-parity: FAIL $$e (interpreter)"; exit 1; }; \
+	  env -u AI_LIVE $(LOOP_RUN) --bytecode --strict-bytecode --entry $$e --args-json 0 sim/$$f.ail > $(SCRATCH)/loop-$$e-vm.txt || { echo "loop-parity: FAIL $$e (strict VM)"; exit 1; }; \
+	  env -u AI_LIVE $(LOOP_RUN) --entry $$e --args-json 0 sim/$$f.ail > $(SCRATCH)/loop-$$e-interp.txt || { echo "loop-parity: FAIL $$e (interpreter)"; exit 1; }; \
 	  cmp $(SCRATCH)/loop-$$e-vm.txt $(SCRATCH)/loop-$$e-interp.txt || { echo "loop-parity: FAIL $$e: strict VM != interpreter"; exit 1; }; \
 	  test "$$(tail -1 $(SCRATCH)/loop-$$e-vm.txt)" = "$$want" || { cat $(SCRATCH)/loop-$$e-vm.txt; echo "loop-parity: FAIL $$e"; exit 1; }; \
 	  echo "loop-parity: $$e: $$(paste -sd' ' $(SCRATCH)/loop-$$e-vm.txt) (strict VM = interpreter)"; \

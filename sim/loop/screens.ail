@@ -354,13 +354,17 @@ pure func profileRow(p: Profile, v: View, pr: ProfileView) -> [Span] = {
   [tx("   ")] ++ keyCell(if pr.affordable then keycap(pr.key) else sp(Dim, "[${pr.key}]"), 6) ++ [sp(t(Strong), padText(profileShort(pr.kind), 9))] ++
   bandPips(t(Ship), pr.cost.shipYears, shipBands()) ++ [sp(t(Ship), padTextLeft(years(pr.cost.shipYears), 7)), tx("  ")] ++
   bandPips(t(Earth), pr.cost.earthYears, earthBands()) ++ [sp(t(Earth), padTextLeft(years(pr.cost.earthYears), 7)), tx("  ")] ++
+  [sp(t(Strong), padText(perShip(pr.earthPerShipYear), 11))] ++
   bandPips(t(Mass), pr.cost.massKg, massBands()) ++ [sp(t(Mass), padTextLeft(kilograms(pr.cost.massKg), 10))] ++
   (if p.lightAge then match pr.cost.lightAgeOnArrivalYears { Some(a) => [sp(t(Light), padTextLeft(years(a), 8)), sp(Dim, " y")], None => [sp(Dim, "       —  ")] } else []) ++
   (if dim then [sp(Bad, "  can't afford")] else [])
 }
 
+-- Earth years per ship year for the leg, from the View: "×2.3", "×7.1", "×150".
+pure func perShip(r: float) -> string = if r <= 0.0 then "—" else if r < 10.0 then "×${fixed(r, 1)}" else "×${fixed(r, 0)}"
+
 pure func profileHeader(p: Profile) -> [Span] =
-  [sp(Dim, "                   "), sp(Ship, "ship years    "), sp(Earth, "Earth years    "), sp(Mass, "mass spent      ")] ++ (if p.lightAge then [sp(Light, "light age at arrival")] else [])
+  [sp(Dim, "                   "), sp(Ship, "ship years    "), sp(Earth, "Earth years    "), sp(Strong, "Earth/ship"), tx(" "), sp(Mass, "mass spent      ")] ++ (if p.lightAge then [sp(Light, "light age at arrival")] else [])
 
 pure func offerLines(p: Profile, v: View, c: CandidateView) -> [[Span]] =
   if not p.offers then [] else {
