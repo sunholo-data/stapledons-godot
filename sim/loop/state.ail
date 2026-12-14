@@ -119,12 +119,18 @@ export pure func isOver(s: GameState) -> bool = match s.phase { Over(_) => true,
 -- The ship's proper time at which the captain reaches the end age.
 export pure func endTau(s: GameState) -> float = s.setup.endAge - s.params.startAge
 
+-- The captain's age at ship time tau (as every Event shows it), and whether it has reached the end
+-- age, equality included. Compared as ages, so an end age reached exactly is reached exactly.
+export pure func captainAgeAt(s: GameState, tau: float) -> float = s.params.startAge + tau
+
+export pure func ageReached(s: GameState, tau: float) -> bool = captainAgeAt(s, tau) >= s.setup.endAge
+
 -- An event stamped with clocks (tau, t) at position p. The newest light from home is the
 -- light-cone time seenAt(t, p, Sol).
 export pure func eventAt(s: GameState, tau: float, t: float, p: Vec3, kind: string, title: string, text: string, sent: Option[float], needs: bool) -> Event = {
   shipYears: tau,
   earthYears: t,
-  captainAge: s.params.startAge + tau,
+  captainAge: captainAgeAt(s, tau),
   newestLightYears: seenAt(t, p, origin()),
   sentYears: sent,
   kind: kind,

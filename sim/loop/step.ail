@@ -16,7 +16,7 @@ module stapledons/sim/loop/step
 
 import stapledons/sim/loop/types (Setup, Action, Event, Refusal, LegView, HindsightView, StretchView)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, Ending, Phase, Docked, Planned, InFlight, Survey, Over,
-  loopParams, startMassKg, origin, phaseName, isOver, endTau, eventAt, eventNow, logEvents)
+  loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents)
 import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions)
 import stapledons/sim/loop/actions (legal as legalActions)
 import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scan, stopLookS, cruiseLookS, arrivalReport, presetOfTruth)
@@ -167,7 +167,13 @@ type Stop = { dtau: float, kind: StopKind }
 
 type Timed = { dtau: float, seq: int, ev: Event }
 
-pure func earlier(a: Stop, b: Stop) -> Stop = if b.dtau < a.dtau then b else a
+-- When two hard stops fall at the same moment the run's ends come first, the captain's death
+-- before Earth's clock (CONTRACT.md "Endings"), then the test dilemma, then arrival: a leg whose
+-- arrival reaches a limit exactly ends at that limit.
+pure func stopRank(k: StopKind) -> int = match k { SDeath => 0, SEarth => 1, STest => 2, SCrisis(_) => 3, SArrive => 4 }
+
+pure func earlier(a: Stop, b: Stop) -> Stop =
+  if b.dtau < a.dtau || (b.dtau == a.dtau && stopRank(b.kind) < stopRank(a.kind)) then b else a
 
 pure func markStep(total: float) -> float = if total <= 2.0 then 1.0 / 12.0 else 1.0
 
@@ -206,17 +212,24 @@ pure func markStepAcc(s: GameState, f: Flight, acc: MarkAcc, d: float) -> MarkAc
 pure func byTime(a: Timed, b: Timed) -> int =
   if a.dtau < b.dtau then 0 - 1 else if a.dtau > b.dtau then 1 else a.seq - b.seq
 
+-- Earth's clock is reached on the leg when its reading reaches the end, equality included; a leg
+-- whose arrival reads the end exactly stops at arrival (not a rounding step before it), so the
+-- tie rule with the captain's age applies.
 pure func earthClockStop(s: GameState, leg: Leg, done: float, total: float) -> Option[Stop] {
   let clock = s.setup.earthClockYears;
+  let atEnd = (clockAt(leg, total)).t;
   if (clockAt(leg, done)).t >= clock then Some({ dtau: done, kind: SEarth })
-  else if (clockAt(leg, total)).t >= clock then Some({ dtau: bisect(\d. (clockAt(leg, d)).t, done, total, clock, 60), kind: SEarth })
+  else if atEnd == clock then Some({ dtau: total, kind: SEarth })
+  else if atEnd > clock then Some({ dtau: bisect(\d. (clockAt(leg, d)).t, done, total, clock, 60), kind: SEarth })
   else None
 }
 
+-- The captain's end age is reached on the leg when the age at a moment of it reaches the end age
+-- (equality included): an arrival at exactly the end age is a death, not an arrival.
 pure func deathStop(s: GameState, leg: Leg, done: float, total: float) -> Option[Stop] {
   let dd = endTau(s) - leg.tau0;
-  if dd <= done then Some({ dtau: done, kind: SDeath })
-  else if dd <= total then Some({ dtau: dd, kind: SDeath })
+  if ageReached(s, (clockAt(leg, done)).tau) then Some({ dtau: done, kind: SDeath })
+  else if ageReached(s, (clockAt(leg, total)).tau) then Some({ dtau: if dd < total && dd > done then dd else total, kind: SDeath })
   else None
 }
 
@@ -324,11 +337,35 @@ pure func restStep(s: GameState, acc: RestAcc, d: float, withMark: bool) -> Rest
   { timed: acc.timed ++ mark ++ news, frame: if fr > acc.frame then fr else acc.frame, seq: acc.seq + 2 }
 }
 
+-- A limit is reached when the clock it reads would reach it by the end of the rest, equality
+-- included (eval F4: a wait to exactly 100 ends the run). If both are reached, the one reached
+-- first ends it; at the same moment the captain's death comes first (CONTRACT.md "Endings").
+type RestEnd = RestGoesOn | RestDeath | RestClock
+
+pure func restEnd(s: GameState, years: float) -> RestEnd {
+  let deathHit = ageReached(s, s.tau + years);
+  let clockHit = s.t + years >= s.setup.earthClockYears;
+  if deathHit && (not clockHit || endTau(s) - s.tau <= s.setup.earthClockYears - s.t) then RestDeath
+  else if clockHit then RestClock
+  else RestGoesOn
+}
+
+pure func nonNeg(x: float) -> float = if x > 0.0 then x else 0.0
+
+-- The span of a rest that ends at a limit: the time left to it, never beyond the rest, and the
+-- whole rest when the subtraction rounds just short of a limit the rest reaches exactly.
+pure func spanTo(left: float, years: float, reached: float -> bool) -> float {
+  let d = if nonNeg(left) < years then nonNeg(left) else years;
+  if reached(d) then d else years
+}
+
 pure func advanceRest(s: GameState, years: float) -> (GameState, [Event], bool) {
-  let toDeath = endTau(s) - s.tau;
-  let toClock = s.setup.earthClockYears - s.t;
-  let span = if toDeath < years && toDeath <= toClock then (if toDeath > 0.0 then toDeath else 0.0)
-    else if toClock < years then (if toClock > 0.0 then toClock else 0.0) else years;
+  let ends = restEnd(s, years);
+  let span = match ends {
+    RestDeath => spanTo(endTau(s) - s.tau, years, \d. ageReached(s, s.tau + d)),
+    RestClock => spanTo(s.setup.earthClockYears - s.t, years, \d. s.t + d >= s.setup.earthClockYears),
+    RestGoesOn => years
+  };
   let c1 = { tau: s.tau + span, t: s.t + span, pos: s.pos };
   let reply = match s.pendingReply {
     None => [],
@@ -344,9 +381,11 @@ pure func advanceRest(s: GameState, years: float) -> (GameState, [Event], bool) 
   let acc = restStep(s, marked, span, false);
   let evs = map(\x. x.ev, sortBy(byTime, acc.timed ++ reply));
   let s1 = { s | tau: c1.tau, t: c1.t, lastNewsFrame: acc.frame, pendingReply: if length(reply) > 0 then None else s.pendingReply };
-  if span < years && toDeath <= toClock then { let (s2, e2) = endWith(s1, "captain_died"); (s2, evs ++ e2, true) }
-  else if span < years then { let (s2, e2) = endWith(s1, "earth_clock"); (s2, evs ++ e2, true) }
-  else (s1, evs, false)
+  match ends {
+    RestDeath => { let (s2, e2) = endWith(s1, "captain_died"); (s2, evs ++ e2, true) },
+    RestClock => { let (s2, e2) = endWith(s1, "earth_clock"); (s2, evs ++ e2, true) },
+    RestGoesOn => (s1, evs, false)
+  }
 }
 
 -- ------------------------------------------------------------------ applying actions

@@ -22,8 +22,12 @@ Kernel version: `loop-kernel-0.1.0` (`types.kernelVersion()`). The types live in
 | `stapledons/sim/loop/record` | see "Run record" | NDJSON run files, decode and replay |
 
 `GameState` is opaque: it holds the hidden truth of the universe. A client must never read its
-fields; use `observe`. (AILANG has no opaque types; `make loop-firewall` fails if a client
-module imports `truth.ail`, `stateAt` or `pkg/sunholo/worlds/history`.)
+fields; use `observe`. AILANG has no opaque types, so this is a rule, checked by `make
+loop-firewall` (`tools/loop_firewall.sh`) over every client (the projection `view.ail`; screens,
+draw, tui, session, `loop_play`, the agent harness): no import of a truth module by any path, the
+truth never named (no `.truth` field, record pattern or `Truth` type), no world history, a
+GameState held by a rendering client only handed back to `stepKey`, `observe` or `isEnded`, and
+game imports allow-listed; each rule has a control that must trip it.
 
 ## Setup
 
@@ -68,6 +72,17 @@ newest week of Earth's news (`news`, dated by `sentYears`) at each mark and at t
 week has arrived, Earth's answer to the course (`reply`) when its light arrives, then one look at
 the sky at the end (`observe`): the chart is redrawn from fresher light. Nothing else happens at
 rest. A wait stops early, and ends the run, at the captain's end age or at Earth's clock.
+
+## Endings (limits)
+
+The run ends when the captain's age **reaches** `Setup.endAge` or Earth's clock **reaches**
+`Setup.earthClockYears`, equality included, whatever moves the time: a wait, a survey's stay, a
+hold or a jump. A wait or survey that would pass a limit stops at it; one that lands on it exactly
+ends the run there (seven ten-year waits from 30 end at exactly 100: `captain_died`). A jump whose
+arrival reaches a limit exactly ends at that limit, with no arrival. Tie rule: when both limits are
+reached at the same moment, the captain's death comes first (`captain_died`). The age compared is
+the captain's age as every Event shows it (`30 + shipYears`). Checked by `loop-test
+limitsEndExactly` (exact, just short and just past, for waits, a survey and a jump, both clocks).
 
 
 | Field | Meaning |
@@ -143,6 +158,12 @@ NDJSON. Line 1 is the header, then one line per input:
 ```
 
 Notes are never passed to `step`; a run replays identically with or without them.
+
+The run record is authoritative for the simulation. The TUI's key log (`<run>.keys`) only replays
+what the person saw, and `loop_play --entry step` resumes from it only when it reproduces the
+record byte for byte: a missing key log is rebuilt from the record's inputs (each note, then its
+key), a key log that disagrees is refused, a transcript (`<run>.md`) the resumed run does not
+reproduce is never written over, and a refusal writes nothing (eval F1; `make loop-step-recovery`).
 
 | Function | |
 |---|---|
