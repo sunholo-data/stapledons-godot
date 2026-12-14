@@ -1,0 +1,126 @@
+#!/bin/sh
+# R3-LOOP-LAB AC3 / D-68 (eval F2): the loop lab's truth firewall, one guard over every client.
+#
+# A client is any module that draws, plays or drives the game: the projection (sim/loop/view.ail,
+# which copies GameState fields into the View) and the rendering clients (screens, draw, tui,
+# session, the shell sim/tools/loop_play.ail and the agent harness ai/tools/loop_agent.ail).
+# AILANG has no opaque types: a module holding a GameState can read every field of it, including
+# GameState.truth, and `show` serialises all of it. So the boundary is held here, by rule, with a
+# control for every rule (a control is a known leak the same check must catch):
+#
+#   R1 no client imports a module named truth, by any path (stapledons/sim/loop/truth, ./truth,
+#      ../loop/truth, truth);
+#   R2 no client names the truth at all: no field read (s.truth, s.st.truth), record pattern or
+#      update ({ truth: t, ... }), and no Truth type;
+#   R3 no client reads a world history (stateAt, pkg/sunholo/worlds/history);
+#   R4 a rendering client holds a GameState only to hand it back to the kernel: a Session's `st` is
+#      read only as the argument of stepKey, observe or isEnded (so `show(s.st)`, `let g = s.st` or
+#      an encoder over it fail);
+#   R5 a rendering client imports, from the game, only the client contract and the TUI's own
+#      modules (types, record, draw, screens, tui, session); session.ail alone may also import
+#      state (GameState and nothing else), step and view, to step the kernel and observe it;
+#   R6 the agent harness imports nothing from sim/ (it reaches the game only through loop_play's
+#      step mode).
+# Plus the kernel-side rules that keep the projection honest: the contract's types
+# (sim/loop/types.ail) import only std, and inside the kernel only truth.ail reads histories.
+#
+# Full-line comments (--) are skipped; anything else is checked, trailing comments and string
+# literals included (a false alarm there fails safe). Usage: sh tools/loop_firewall.sh <scratch dir>
+set -u
+scratch=${1:-.godot/tmp/loop}
+mkdir -p "$scratch"
+
+projection="sim/loop/view.ail"
+render="sim/loop/screens.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
+agent="ai/tools/loop_agent.ail"
+
+re_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?truth[[:space:](]'
+re_name='(^|[^[:alnum:]_])[Tt]ruth[^[:alnum:]_]'
+re_history='stateAt|worlds/history'
+re_st='\.st[^[:alnum:]_]'
+re_st_ok='(stepKey|observe|isEnded)\(([[:alnum:]_]+)\.st([,)])'
+
+# The code lines of a file: full-line comments dropped, a space appended so a word at the end of a
+# line still has a boundary after it.
+code() { awk '!/^[[:space:]]*--/ { print $0 " " }' "$1"; }
+
+# The game modules a file imports: the last path component of every import of stapledons/sim/...,
+# a relative path or a bare name (std/, pkg/ and the AI side's stapledons/ai/ are not the game).
+game_imports() {
+  code "$1" | sed -nE 's/^[[:space:]]*import[[:space:]]+([^[:space:](]+).*/\1/p' | grep -E '^(stapledons/sim/|\.\.?/|[^/]+$)' | sed -E 's#.*/##'
+}
+
+# Each rule on one file; prints the offending lines and returns 1 on a violation.
+r1() { hits=$(code "$1" | grep -E "$re_import") && { echo "$1: imports a truth module (R1): $hits"; return 1; }; return 0; }
+r2() { hits=$(code "$1" | grep -E "$re_name") && { echo "$1: names the truth (R2): $hits"; return 1; }; return 0; }
+r3() { hits=$(code "$1" | grep -E "$re_history") && { echo "$1: reads a world history (R3): $hits"; return 1; }; return 0; }
+r4() { hits=$(code "$1" | sed -E "s/$re_st_ok/\\1(\\2_ok\\3/g" | grep -E "$re_st") && { echo "$1: reads a GameState other than to hand it to the kernel (R4): $hits"; return 1; }; return 0; }
+r5() {
+  allowed="types record draw screens tui session"
+  case "$1" in *session*.ail) allowed="$allowed state step view" ;; esac
+  bad=""
+  for m in $(game_imports "$1"); do
+    case " $allowed " in *" $m "*) ;; *) bad="$bad $m" ;; esac
+  done
+  [ -z "$bad" ] || { echo "$1: imports game modules a rendering client may not (R5):$bad"; return 1; }
+  st=$(code "$1" | grep -E '^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?state[[:space:](]' | grep -vE '\(GameState\)[[:space:]]*$')
+  [ -z "$st" ] || { echo "$1: imports more than GameState from state (R5): $st"; return 1; }
+  return 0
+}
+r6() { hits=$(code "$1" | grep -E '^[[:space:]]*import[[:space:]]+stapledons/sim/') && { echo "$1: the agent harness imports sim/ (R6): $hits"; return 1; }; return 0; }
+
+client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; return $rc; }
+renderer() { rc=0; client "$1" || rc=1; r4 "$1" || rc=1; r5 "$1" || rc=1; return $rc; }
+
+fail=0
+for f in $projection $render; do
+  [ -f "$f" ] || { echo "loop-firewall: FAIL client $f is missing (the list must not shrink silently)"; fail=1; }
+done
+[ $fail = 0 ] || exit 1
+
+client "$projection" || fail=1
+for f in $render; do renderer "$f" || fail=1; done
+r6 "$agent" || fail=1
+if grep -E '^import ' sim/loop/types.ail | grep -vE '^import std/'; then echo "sim/loop/types.ail imports beyond std"; fail=1; fi
+for f in sim/loop/*.ail; do
+  [ "$f" = sim/loop/truth.ail ] && continue
+  hits=$(code "$f" | grep -E "$re_history") && { echo "$f: reads world histories outside truth.ail: $hits"; fail=1; }
+done
+[ $fail = 0 ] || { echo "loop-firewall: FAIL (D-68: a client can reach the truth)"; exit 1; }
+
+# Controls: each is a known leak; the same rule must catch it, or the guard proves nothing.
+n=0
+control() {
+  name=$1; rule=$2; file=$3
+  n=$((n + 1))
+  if $rule "$file" > /dev/null; then echo "loop-firewall: FAIL control $n ($name) was not caught by $rule"; exit 1; fi
+}
+c() { printf '%s\n' "$2" > "$scratch/firewall-$1.ail"; echo "$scratch/firewall-$1.ail"; }
+control "absolute truth import" r1 "$(c abs 'import stapledons/sim/loop/truth (Truth)')"
+control "relative ./truth import" r1 "$(c rel 'import ./truth (scan)')"
+control "bare truth import" r1 "$(c bare 'import truth (scan)')"
+control "parent-relative truth import" r1 "$(c parent 'import ../loop/truth as T')"
+control "session.st.truth read" r2 "$(c field '  let t = s.st.truth')"
+control "truth field read, trailing comment" r2 "$(c trailing '  let t = st.truth -- just looking')"
+control "truth record pattern" r2 "$(c pattern '  match g { { truth: t, ... } => t }')"
+control "Truth type" r2 "$(c type 'pure func peek(t: Truth) -> int = 0')"
+control "stateAt" r3 "$(c stateat 'let x = stateAt(h, t)')"
+control "worlds/history import" r3 "$(c history 'import pkg/sunholo/worlds/history (History)')"
+{ cat sim/loop/session.ail; printf '%s\n' 'pure func leak(s: Session) -> string = show(s.st)'; } > "$scratch/firewall-session-show.ail"
+control "session.ail serialising its GameState" r4 "$scratch/firewall-session-show.ail"
+{ cat sim/loop/session.ail; printf '%s\n' 'pure func peek(s: Session) -> GameState = s.st'; } > "$scratch/firewall-session-bind.ail"
+control "session.ail binding its GameState" r4 "$scratch/firewall-session-bind.ail"
+{ cat sim/loop/screens.ail; printf '%s\n' 'import ./state (GameState)'; } > "$scratch/firewall-screens-state.ail"
+control "screens.ail importing state" r5 "$scratch/firewall-screens-state.ail"
+{ cat sim/tools/loop_play.ail; printf '%s\n' 'import stapledons/sim/loop/actions (refreshOptions)'; } > "$scratch/firewall-play-actions.ail"
+control "loop_play importing the kernel's actions" r5 "$scratch/firewall-play-actions.ail"
+sed 's/^import \.\/state (GameState)$/import .\/state (GameState, DestOption)/' sim/loop/session.ail > "$scratch/firewall-session-state.ail"
+control "session.ail importing more than GameState from state" r5 "$scratch/firewall-session-state.ail"
+{ cat "$agent"; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-agent.ail"
+control "the agent harness importing the truth" r1 "$scratch/firewall-agent.ail"
+control "the agent harness importing sim/" r6 "$scratch/firewall-agent.ail"
+printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
+grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
+n=$((n + 1))
+
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; $n controls caught)"

@@ -3,8 +3,8 @@ module stapledons/sim/loop/screens
 -- R3-LOOP-LAB L0d/L1c (design_docs/planned/r3/loop-lab.md §2, §4, §4.1): View -> Screen.
 -- Pure. Every number printed comes from a View or Event field (D-21); this module scales
 -- numbers into bars and formats them, it never derives one. It sees only the client contract
--- (types.ail) and the drawing kit (draw.ail): no truth, no state, no step (D-68; the
--- firewall in mk/loop.mk greps this file's imports).
+-- (types.ail) and the drawing kit (draw.ail): no truth, no state, no step (D-68; make
+-- loop-firewall, tools/loop_firewall.sh, checks this file's imports and names).
 --
 -- Screens, each one key away (gate 7): b Bridge, m Chart, o Plans, r Ribbon, i Hindsight,
 -- l Log, j Notes, ? Help; the Chronicle replaces the Bridge once the run has ended.

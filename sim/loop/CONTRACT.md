@@ -22,8 +22,12 @@ Kernel version: `loop-kernel-0.1.0` (`types.kernelVersion()`). The types live in
 | `stapledons/sim/loop/record` | see "Run record" | NDJSON run files, decode and replay |
 
 `GameState` is opaque: it holds the hidden truth of the universe. A client must never read its
-fields; use `observe`. (AILANG has no opaque types; `make loop-firewall` fails if a client
-module imports `truth.ail`, `stateAt` or `pkg/sunholo/worlds/history`.)
+fields; use `observe`. AILANG has no opaque types, so this is a rule, checked by `make
+loop-firewall` (`tools/loop_firewall.sh`) over every client (the projection `view.ail`; screens,
+draw, tui, session, `loop_play`, the agent harness): no import of a truth module by any path, the
+truth never named (no `.truth` field, record pattern or `Truth` type), no world history, a
+GameState held by a rendering client only handed back to `stepKey`, `observe` or `isEnded`, and
+game imports allow-listed; each rule has a control that must trip it.
 
 ## Setup
 

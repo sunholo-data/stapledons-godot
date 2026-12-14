@@ -4,10 +4,6 @@
 
 LOOP_RUN = env -u AI_LIVE $(AILANG) run --quiet --package-dir sim
 LOOP_PARITY := loop/loop_test:loopVm:loop-ok loop/loop_test:replayVm:replay-ok
-# Client modules: they may only see the View (D-68). Later slices add theirs here.
-LOOP_CLIENTS = $(wildcard sim/loop/view.ail sim/loop/screens*.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail)
-LOOP_TRUTH_PAT := import[^(]*loop/truth|stateAt|pkg/sunholo/worlds/history
-LOOP_HISTORY_PAT := stateAt|pkg/sunholo/worlds/history
 
 .PHONY: loop-test loop-parity loop-replay-test loop-firewall
 
@@ -38,34 +34,16 @@ loop-replay-test: ## R3-LOOP-LAB L0c (AC2): two-leg runs replay byte-identically
 	  test "$$(echo "$$out" | tail -1)" = "replay-ok" || { echo "$$out"; echo "loop-replay-test: FAIL"; exit 1; }; \
 	  echo "loop-replay-test: $$(echo "$$out" | paste -sd' ' -) (two-leg runs, seeds 7 and 11, strict VM)"
 
-# AC3: the D-68 firewall, structurally. (1) No client module imports the truth, stateAt or
-# worlds/history. (2) The contract's types (sim/loop/types.ail) import only std, so no View field
-# can hold a truth type. (3) Inside the kernel only truth.ail names stateAt or worlds/history.
-# Each rule has a control that must trip it. The behavioural half is viewHasNoTruth in loop-test.
-loop-firewall: ## R3-LOOP-LAB L0a/L1a (AC3): no client imports truth, View types import only std, only truth.ail reads histories (with failing controls)
-	@mkdir -p $(SCRATCH)/loop
-	@for f in $(LOOP_CLIENTS); do \
-	  if awk '!/^[[:space:]]*--/' $$f | grep -En '$(LOOP_TRUTH_PAT)'; then echo "loop-firewall: FAIL $$f reaches the truth"; exit 1; fi; \
-	done
-	@if grep -E '^import ' sim/loop/types.ail | grep -vE '^import std/'; then echo "loop-firewall: FAIL sim/loop/types.ail imports beyond std"; exit 1; fi
-	@for f in $(filter-out sim/loop/truth.ail,$(wildcard sim/loop/*.ail)); do \
-	  if awk '!/^[[:space:]]*--/' $$f | grep -En '$(LOOP_HISTORY_PAT)'; then echo "loop-firewall: FAIL $$f reads world histories outside truth.ail"; exit 1; fi; \
-	done
-	@printf 'import stapledons/sim/loop/truth (Truth)\n' > $(SCRATCH)/loop/firewall-control1.ail
-	@awk '!/^[[:space:]]*--/' $(SCRATCH)/loop/firewall-control1.ail | grep -Eq '$(LOOP_TRUTH_PAT)' || { echo "loop-firewall: FAIL control 1 (truth import) not caught"; exit 1; }
-	@printf 'import pkg/sunholo/worlds/history (History)\n' > $(SCRATCH)/loop/firewall-control2.ail
-	@grep -E '^import ' $(SCRATCH)/loop/firewall-control2.ail | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control 2 (non-std type import) not caught"; exit 1; }
-	@printf 'let x = stateAt(h, t)\n' > $(SCRATCH)/loop/firewall-control3.ail
-	@awk '!/^[[:space:]]*--/' $(SCRATCH)/loop/firewall-control3.ail | grep -Eq '$(LOOP_HISTORY_PAT)' || { echo "loop-firewall: FAIL control 3 (stateAt) not caught"; exit 1; }
-	@# A1b: the agent harness is a client (it must be in LOOP_CLIENTS, not dropped by the wildcard),
-	@# imports nothing from sim/ at all (it reaches the game only through loop_play's step mode), and a
-	@# copy of it with a truth import added is caught.
-	@test -f ai/tools/loop_agent.ail && echo ' $(LOOP_CLIENTS) ' | grep -q ' ai/tools/loop_agent.ail ' || { echo "loop-firewall: FAIL ai/tools/loop_agent.ail is not checked as a client"; exit 1; }
-	@if awk '!/^[[:space:]]*--/' ai/tools/loop_agent.ail | grep -En '^import[[:space:]]+stapledons/sim/'; then echo "loop-firewall: FAIL the agent harness imports sim/ (it may only exec loop_play's step mode)"; exit 1; fi
-	@{ cat ai/tools/loop_agent.ail; printf 'import stapledons/sim/loop/truth (Truth)\n'; } > $(SCRATCH)/loop/firewall-control4.ail
-	@awk '!/^[[:space:]]*--/' $(SCRATCH)/loop/firewall-control4.ail | grep -Eq '$(LOOP_TRUTH_PAT)' || { echo "loop-firewall: FAIL control 4 (the agent harness with a truth import) not caught"; exit 1; }
-	@awk '!/^[[:space:]]*--/' $(SCRATCH)/loop/firewall-control4.ail | grep -Eq '^import[[:space:]]+stapledons/sim/' || { echo "loop-firewall: FAIL control 4 (the agent harness importing sim/) not caught"; exit 1; }
-	@echo "loop-firewall: PASS (clients clean: $(LOOP_CLIENTS); types.ail imports only std; only truth.ail reads histories; the agent harness imports nothing from sim/; 4 controls caught)"
+# AC3: the D-68 firewall (eval F2: one guard over every client). tools/loop_firewall.sh checks the
+# projection (view.ail) and every rendering client (screens, draw, tui, session, loop_play, the agent
+# harness): no truth import by any path (loop/truth, ./truth, truth), the truth never named (no
+# s.truth, s.st.truth, record pattern or Truth type), no world history, a GameState only handed back
+# to the kernel (stepKey, observe, isEnded), game imports allow-listed, the agent harness importing
+# nothing from sim/; plus types.ail importing only std and only truth.ail reading histories. Every
+# rule has a control (a known leak) that the same check must catch. AILANG has no opaque types, so
+# this is a rule, not a type. The behavioural half is viewHasNoTruth in loop-test.
+loop-firewall: ## R3-LOOP-LAB AC3 (eval F2): one D-68 guard over every client (imports by any path, truth fields, GameState use, import allow-list), 18 failing controls
+	@sh tools/loop_firewall.sh $(SCRATCH)/loop
 
 # Gate 7 finding, not a gate: over seeds 1..16 and every destination offered from Sol, each burn
 # profile's ship years, Earth years and mass as a fraction of free mass (median and range), and how
