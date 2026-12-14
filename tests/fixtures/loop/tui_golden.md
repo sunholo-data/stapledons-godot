@@ -633,42 +633,39 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-at Alpha Centauri A · world 2 · 4.32 ly from Sol · 1 legs flown                                     
-last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole      
-  report)                                                                                           
-arrived: Stopover Triage  The drive cools in orbit near Alpha Centauri A · world 2. Hold station to 
-  survey it with every instrument, or keep the departure window open.                               
-while away  Earth +4.36 y  ship +0.62 y  ✉ 2 news + Earth's answer, newest sent 0.04, home's light  
-  now 4.32 y old                                                                                    
+arrived Alpha Centauri A · world 2                                                                  
+◉ Sterile · Sterile world, as the noise allowed                                                     
+A barren world, consistent with the unresolved remote readings. No biological or engineering        
+  efficiencies can be drawn from it.                                                                
                                                                                                     
-what you can do now   ↑↓ and Enter, or press the key                                                
+              light said         predicted          there                                           
+sterile       ████████ 100%      ████████ 100%      ◉                                               
+microbial     ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+complex       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+pretech       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+technological ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+remnant       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+transcended   ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+ecocide       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+                                                                                                    
+hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth   
+  years)                                                                                            
+the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2               
+   ⚠ abiotic O2: CO2 photolysis                                                                     
+                                                                                                    
+decision Stopover Triage                                                                            
+   The drive cools in orbit near Alpha Centauri A · world 2. Hold station to survey it with every   
+     instrument, or keep the departure window open.                                                 
+                                                                                                    
    [1] Flyby Scan [+0 d Ship] [+8% Intel] [0 kg Mass]                                               
+       Sweep wide-band telemetry on the approach arc and keep the departure window immediate.       
    [2] Orbital Survey (30d) [+30 d Ship] [+20% Calib] [+20% Intel] [+4% Trust]                      
-   [v] Ask the Archive                                                                              
-                                                                                                    
-clocks    watch tick off  (t: off · month · year)                                                   
-SHIP   ████████████▎░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.6 of 100 · 0.62 y aboard                 
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4 of 100,000 y · 99,996 left                        
-LIGHT  █▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 4.32 y old · sent 0.04          
-                                                                                                    
-crew 990 aboard · calm 95% · trust 93% · unrest 8% · births: hold                                   
- (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
-                                                                                                    
-the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~2,129 worlds on average · 29% chance there are none                                   
-   life now  ~20.7 million worlds · 99% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
-                                                                                                    
-mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
-water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
-garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
-crew     ███████████████▎ calm 95%                          power       ░░░░░░░░░░ capacity         
-archive  ████████████░░░░ trust 75%                         heat        ░░░░░░░░░░ capacity         
-sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                                                            
-▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
+       Hold station for thirty ship-days to refine spectrometer baselines and cross-check Archive   
+         models.                                                                                    
+▣ picture: Alpha Centauri A · world 2 at arrival                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1] Flyby Scan  [2] Orbital Survey (30d)                                                           
- [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
+ [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
 ## 16 · key `i`
@@ -678,13 +675,13 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%
  ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth   
-  years)                                                                                            
-the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2               
-   ⚠ abiotic O2: CO2 photolysis                                                                     
+arrived Alpha Centauri A · world 2                                                                  
+◉ Sterile · Sterile world, as the noise allowed                                                     
+A barren world, consistent with the unresolved remote readings. No biological or engineering        
+  efficiencies can be drawn from it.                                                                
                                                                                                     
               light said         predicted          there                                           
-sterile       ████████ 100%      ████████ 100%      ◉ Sterile                                       
+sterile       ████████ 100%      ████████ 100%      ◉                                               
 microbial     ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
 complex       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
 pretech       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
@@ -693,9 +690,10 @@ remnant       ░░░░░░░░ 0%        ░░░░░░░░ 0%    
 transcended   ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
 ecocide       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
                                                                                                     
-Sterile world, as the noise allowed                                                                 
-A barren world, consistent with the unresolved remote readings. No biological or engineering        
-  efficiencies can be drawn from it.                                                                
+hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth   
+  years)                                                                                            
+the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2               
+   ⚠ abiotic O2: CO2 photolysis                                                                     
                                                                                                     
 decision Stopover Triage                                                                            
    The drive cools in orbit near Alpha Centauri A · world 2. Hold station to survey it with every   

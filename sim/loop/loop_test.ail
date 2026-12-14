@@ -34,7 +34,7 @@ import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun, headerLine, universeKnown)
 import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops)
 import stapledons/sim/loop/draw (ribbonLine, lineText, years, kilograms, chance, chanceShort, fixed, thousands, roundInt)
-import stapledons/sim/loop/tui (lineEvents)
+import stapledons/sim/loop/tui (lineEvents, frame)
 import stapledons/sim/loop/session (Session, start, feedAll, runText, transcript, frameNow)
 import stapledons/sim/evidence (toWorldsBelief)
 import stapledons/sim/finder (candidate, staleYearsAtArrival)
@@ -877,6 +877,46 @@ pure func checkArrivalChart(seed: int) -> bool {
 
 test "arrivalChart: at arrival the chart lists the onward stars from the new star, plans stay closed until the survey, and every key does what the screen says" { checkArrivalChart(7) }
 
+-- ------------------------------------------------------------------ Mark 2026-12-14: arrival opens on its report
+
+-- A flight's arrival opens on the Hindsight panel (what was there), with the survey's options on it
+-- and in the action bar. Each column of its kinds table is one belief over the eight kinds (sums to
+-- one), and every chance is shown whole at 48 to 160 columns (seed 126, Sirius A: "1 in 1.3k" was
+-- clipped to "1 in 1.3", read as 77 % beside an empty bar; "1 in 120k" to "1 in 120").
+pure func sumP(b: BeliefView) -> float = foldl(\a x. a + x, 0.0, b.p)
+
+pure func checkArrivalReport(seed: int) -> bool {
+  let s1 = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), ["1py"]);
+  let v = observe(s1.st);
+  match v.hindsight {
+    None => false,
+    Some(h) => {
+      let pred = match h.predictedAtArrival { Some(b) => b, None => h.beliefAtCommit };
+      let sums = near(sumP(h.beliefAtCommit), 1.0, 0.000001) && near(sumP(pred), 1.0, 0.000001);
+      let widths = all(\w. {
+        let ls = split(frame(defaultProfile(), s1.ui, v, w, 0), "\n");
+        let whole = all(\ix. match ix { (i, name) => lineHas(ls, "${name} ", chanceShort(nthOr(h.beliefAtCommit.p, i, 0.0))) && lineHas(ls, "${name} ", chanceShort(nthOr(pred.p, i, 0.0))) },
+          zipWith(\i n. (i, n), range(0, 8), ["sterile", "microbial", "complex", "pretech", "technological", "remnant", "transcended", "ecocide"]));
+        whole && any(\l. contains(l, h.outcomeTitle), ls) && any(\l. contains(l, "[1] Flyby Scan"), ls) && any(\l. contains(l, "[2] Orbital Survey"), ls)
+      }, [48, 56, 60, 100, 160]);
+      v.phase == "survey" && s1.ui.screen == Hindsight && sums && widths
+    }
+  }
+}
+
+test "arrivalReport: an arrival opens on the Hindsight report with the survey's options; each kinds column sums to one and every chance shows whole from 48 to 160 columns" { checkArrivalReport(126) }
+
+-- Sirius A is an A1V star (V -1.46, Teff 9,940 K, about 25 suns, about 0.24 Gyr old; Liebert et al.
+-- 2005): outside the dwarf table, so no world is synthesised around it (Mark, seed 126 found
+-- "complex life" on a synthetic HZ world of an F-type Sirius the old row made, 1.57 suns).
+pure func checkSiriusAStar() -> bool {
+  let l = starLuminositySun("Sirius", true);
+  let v = observe(newGame(126, defaultSetup()));
+  l > 20.0 && l < 30.0 && not any(\c. c.host == "Sirius", v.candidates)
+}
+
+test "siriusAStar: the embedded Sirius A is an A star of about 25 suns with no synthetic world" { checkSiriusAStar() }
+
 -- ------------------------------------------------------------------ Playtest 1: smallChances
 
 -- "Minds 0%" almost everywhere: the true chance was about 1 in 30,000. On the Chart (seed 7, at Sol
@@ -1103,17 +1143,20 @@ pure func checkHomeScreen() -> bool {
   -- ↓↓ Enter: the second item, a year's wait (the game steps)
   let waited = playLines(["down", "down", ""]);
   let waitOk = lastKey(waited) == "w";
-  -- after a crossing the player is home: the survey's options are the list; a stray Enter does nothing
+  -- after a crossing that arrives, the arrival's report is open (Mark, 2026-12-14); its survey
+  -- options are keys there and the Bridge's list (Esc); a stray Enter does nothing
   let arrived = playLines(["1sy"]);
-  let arrivedOk = arrived.ui.screen == Bridge && (observe(arrived.st)).phase == "survey";
+  let arrivedOk = arrived.ui.screen == Hindsight && (observe(arrived.st)).phase == "survey";
   let still = playLines(["1sy", ""]);
   let stillOk = length(still.inputs) == length(arrived.inputs);
-  let chose = playLines(["1sy", "down", "down", ""]);
+  let chose = playLines(["1sy", "esc", "down", "down", ""]);
   let choseOk = lastKey(chose) == "2" && (observe(chose.st)).phase == "docked" && chose.ui.screen == Bridge && chose.ui.cursor == 0 - 1;
-  menu && lists && strayOk && openOk && waitOk && arrivedOk && stillOk && choseOk
+  let keyed = playLines(["1sy", "2"]);
+  let keyedOk = lastKey(keyed) == "2" && (observe(keyed.st)).phase == "docked";
+  menu && lists && strayOk && openOk && waitOk && arrivedOk && stillOk && choseOk && keyedOk
 }
 
-test "homeScreen: the Bridge lists what can be done now; arrows, Tab, Enter and Esc move through the panels; a stray Enter never steps the game" { checkHomeScreen() }
+test "homeScreen: the Bridge lists what can be done now; arrows, Tab, Enter and Esc move through the panels; an arrival opens on its report; a stray Enter never steps the game" { checkHomeScreen() }
 
 -- ------------------------------------------------------------------ entries for make
 
@@ -1388,6 +1431,8 @@ export pure func loopVm(_u: int) -> string {
     ("choicesFitSmallTerminal", checkChoicesFit(7, 80, 24) && checkChoicesFit(7, 100, 30)),
     ("ribbonStable", checkRibbonStable()),
     ("arrivalChart", checkArrivalChart(7)),
+    ("arrivalReport", checkArrivalReport(126) && checkArrivalReport(7)),
+    ("siriusAStar", checkSiriusAStar()),
     ("smallChances", checkSmallChances(7)),
     ("statusStrip", checkStatusStrip(7)),
     ("homeScreen", checkHomeScreen()),
