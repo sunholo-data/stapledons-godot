@@ -175,12 +175,41 @@ A field that's never used is a candidate to cut, and a frequent wish is a candid
 
 **6.6 Cost and models.** Agent runs go through the `ai/` service's routing, spend ledger and reply cache, so a re-run of the same prompts costs nothing and replays offline. OQ6 sets which models play.
 
-### 7. How Mark plays and gives feedback
+### 7. How we develop: the play loop (D-186)
 
-1. `make play` in a herdr session on the Studio, over Tailscale (D-185).
-2. Notes with `n`, as many as he likes.
-3. An agent reads the notes and copies the run (with notes) to `design_docs/playtests/loop-lab/`. It records the proposed rule or screen change in this doc's change log, makes it test-first, runs `make loop-test`, `make loop-sweep` and, if the change is about information or voice, an agent batch. It replies with the diffs and a seed to replay. Every check is headless and fast. Nothing waits on the GPU or a dev build.
-4. Rulings go into the decision ledger as usual. A mechanic or screen that settles here becomes the spec for its presentation.
+Mark, 2026-12-14, after his first full game: "very easy to iterate and change this game without needing to worry too much about VFX. I like this strategy - get a great game loop with text based, then we add the beauty." Then: "write this all down as the way we will develop. Then as we lock down features and game loop we can have parallel agents work on the UIs."
+
+**The order.** The game loop is made good first, in the kernel and played in the terminal. Beauty comes after: pictures and sound in the TUI (§4.1), then Godot 3D (§8). A mechanic does not get a VFX, a Godot screen or a dev build while it is still changing.
+
+**Mark plays from source.** `make play` in a herdr session on the Studio compiles the play clone `../stapledons-godot-loop-lab` at launch. Nothing is downloaded and CI isn't involved, so a change is in his next game as soon as it is in that folder. A game already running isn't affected.
+
+**The cycle**, every step headless and quick:
+
+1. Mark plays. Every game writes `playtests/runs/<date>-<seed>.{keys,md,ndjson}` in the play clone: every key he pressed, every screen he saw and every move. Notes (`n`) go into the same files. Agents read these directly; what he reached for (arrows, Tab, a key that did the wrong thing) is evidence, not just what he wrote.
+2. Agents change rules or screens in their own side clones (`../stapledons-godot-loop-<topic>`), test-first, on a branch off the play branch.
+3. **The play gates:** `make loop-test loop-parity loop-firewall loop-replay-test loop-tui-test loop-step-test loop-agent-test ai-live-guard-static` with the pinned runtime, about 3 to 5 minutes, all headless. A change that fails them never reaches Mark.
+4. **Fast-forward the play clone** to the change and tell Mark in a line or two what is new and which seed shows it. The title bar shows the build, so he knows what he is playing.
+5. **Afterwards, in the background:** push, the GitHub fast tier, the cross-family evaluation, and merging to `main`. These keep `main` healthy and feed the Godot dev build; they never hold up the next game.
+6. Rulings he states go into the decision ledger as usual, and into this doc's change log.
+
+The play clone never holds uncommitted work and only ever moves by fast-forward. A bad change is undone by moving it back one commit.
+
+**Locking, then parallel UIs.** When Mark says a mechanic or screen is right, it is **locked**: it goes into the table below with the `View` fields and actions it uses, and that part of the client contract (§8) is frozen. A locked part is the spec for its presentations. Agents can then build the Godot views, the TUI's pictures and sound, and any other client for it in parallel, against the contract and the recorded games, while the loop keeps changing everything that is not locked. Changing a locked part needs Mark's ruling and a contract version bump.
+
+| Locked part | View fields and actions | Locked on | Ruling |
+|---|---|---|---|
+| (none yet) | | | |
+
+#### Playtest 1 (Mark, 2026-12-14, seed 7, run `20261214-115841-7`)
+
+- Pushed on every leg: the dominance finding (`make loop-dominance`) seen in real play.
+- He reached for arrows, Tab and Enter before any letter key. Wants one main screen with the key data, with side panels to go into; the Bridge's facts should always be on screen.
+- No clear sign of being underway or docked.
+- Legs are instant, so there is no time aboard between stars for ship politics (the crew slice, L3).
+- After arrival the chart was empty, and a star's number was taken as a survey choice (screen 105).
+- "Minds 0%" almost everywhere: the loop uses the uncalibrated `stapledon` dial preset over a small core of stars, not honest 1-in-N selection over 3,000 ly (`sim/universe.ail` `stapledon3000LySetting`). He wants to see that minds are possible at the selected setting, and very unlikely at plain settings.
+- Good: the event about 100 years after passing Earth.
+- He asked why both clocks fall with faster burns: answered with the reason card's new Earth-per-ship-year column (×2.3, ×7, ×150).
 
 ### 8. One engine, several clients
 
@@ -303,6 +332,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-13 | Proposed | Mark's request for a fast mechanics loop without Godot |
 | 2026-12-13 | OQ1–OQ5 answered (D-185); the agent AI sim (§6) and the TUI as a candidate main interface (§4, §8) added; time ribbon (§2) | Mark, attended |
 | 2026-12-13 | One engine, several clients (§8); pictures and sound in the TUI (§4.1, E1, AC15) | Mark, attended: a text game with occasional enhancements could be releasable, or another client on the same engine |
+| 2026-12-14 | §7 rewritten as the development process (D-186): text first, play from source, play gates, fast-forward the play clone, CI in the background, lock then parallel UIs; Playtest 1 findings | Mark, attended, after his first full game |
 
 ## Verification log
 

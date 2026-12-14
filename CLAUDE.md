@@ -58,6 +58,25 @@ first. Release tags run the full CI suite. main is not branch-protected.
 
 **GitHub access (Mark, 2026-10-30).** Use the `gh` CLI, not the GitHub app connector.
 
+## Game loop first: the play loop (Mark, 2026-12-14, D-185/D-186)
+
+**Text first, beauty after.** Gameplay is made good in the `sim/loop/` kernel and played in the
+terminal (`make play`) before any mechanic gets VFX, a Godot screen or a dev build. Process in full:
+`design_docs/planned/r3/loop-lab.md` §7.
+
+- Mark plays from source in the play clone `../stapledons-godot-loop-lab` (herdr on the Studio);
+  `make play` compiles at launch, so no CI stands between a change and his next game.
+- Agents change rules or screens in their own side clones, test-first, then run **the play gates**
+  (`AILANG=runtime/bin/ailang make loop-test loop-parity loop-firewall loop-replay-test loop-tui-test
+  loop-step-test loop-agent-test ai-live-guard-static`, a few minutes, headless).
+- Green: **fast-forward the play clone** and tell Mark what is new and which seed shows it. Push,
+  the GitHub fast tier, the cross-family evaluation and the merge to `main` follow in the background.
+- His games (`playtests/runs/*.{keys,md,ndjson}` in the play clone) are the feedback: read what he
+  pressed and saw as well as his notes.
+- New mechanics go into the kernel, never into the frozen campaign drivers (design §9).
+- A part Mark calls right is **locked** (the table in §7). Its slice of the client contract freezes,
+  and parallel agents may then build its UIs (Godot, the TUI's pictures and sound) against it.
+
 ## Development cycle: design doc → sprint plan → execute → evaluate
 
 1. **Design doc.** Write it in `design_docs/planned/<release>/<id>.md`, using the
