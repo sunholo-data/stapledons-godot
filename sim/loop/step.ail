@@ -19,9 +19,12 @@ import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, E
   loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents)
 import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions)
 import stapledons/sim/loop/actions (legal as legalActions)
-import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scan, stopLookS, cruiseLookS, arrivalReport, presetOfTruth, revealAtEnd)
+import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scan, stopLookS, cruiseLookS, arrivalReport, revealAtEnd)
+import stapledons/sim/loop/knowledge (literature, believe, learn, learnArrival, predictAt)
+import stapledons/sim/data/presets (presetOf)
+import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, detections, quantityName)
-import stapledons/sim/hindsight (captureAtCommit)
+import stapledons/sim/hindsight (CommitSnapshot, captureAtCommit)
 import stapledons/sim/earth_link (emptyLink, sendPlan, Message)
 import stapledons/sim/earth_feed (feedAt, frameOf)
 import stapledons/sim/strategy_decisions (BurnProfile, StrategyLedger, Dilemma, DilemmaOption, DilemmaEffect, GenerationalCrisis,
@@ -68,6 +71,7 @@ pure func baseState(seed: int, setup: Setup) -> GameState = {
   logRev: [],
   steps: 0,
   stretch: None,
+  knowledge: literature(),
   truth: newTruth(seed, setup)
 }
 
@@ -90,9 +94,18 @@ pure func mergePositions(old: [WorldPos], fresh: [WorldPos]) -> [WorldPos] =
 
 -- One look at the sky from where the ship rests, integrating lookS seconds per world; what it
 -- shows replaces the older light of the same worlds, and the chart is redrawn.
+-- D-187: what the ship has seen teaches it about the galaxy. The weights over the literature's
+-- universes learn from every fair census world on the chart and every arrival (knowledge.learn),
+-- and every belief is then rebuilt from its records under them (a world's own records left out
+-- of the prior they update).
+export pure func relearn(s: GameState) -> GameState {
+  let k = learn(s.knowledge, s.beliefs);
+  { s | knowledge: k, beliefs: map(\wb. believe(k, wb), s.beliefs) }
+}
+
 pure func lookAround(s: GameState, lookS: float) -> (GameState, [Event]) {
-  let sc = scan(s.truth, s.seed, s.pos, s.t, lookS);
-  let s1 = refreshOptions({ s | truth: sc.truth, beliefs: mergeBeliefs(s.beliefs, sc.beliefs), positions: mergePositions(s.positions, sc.positions) });
+  let sc = scan(s.truth, s.seed, s.pos, s.t, lookS, s.knowledge.predictive);
+  let s1 = refreshOptions(relearn({ s | truth: sc.truth, beliefs: mergeBeliefs(s.beliefs, sc.beliefs), positions: mergePositions(s.positions, sc.positions) }));
   (s1, [eventNow(s1, "observe", "The instruments finish their look", "What the light shows is on the chart.")])
 }
 
@@ -315,7 +328,9 @@ pure func arrive(s: GameState, leg: Leg) -> (GameState, [Event]) {
     -- The chart is redrawn from the new star at once (the light as of arrival), so the captain
     -- sees where the ship could go next while choosing the survey; the survey's look redraws it
     -- again. Its plan keys stay closed until the survey is chosen (actions.legal).
-    let s2 = refreshOptions({ s1 | phase: Survey(d), lastHindsight: hs, hindsights: s1.hindsights ++ (match hs { Some(h) => [h], None => [] }) });
+    -- What was there is an observation too: the arrival teaches the weights (knowledge.learnArrival).
+    let k = match (hs, o.belief) { (Some(h), Some(wb)) => learnArrival(s1.knowledge, wb, h.actualState, h.tArrive - h.tEmit), _ => s1.knowledge };
+    let s2 = refreshOptions(relearn({ s1 | knowledge: k, phase: Survey(d), lastHindsight: hs, hindsights: s1.hindsights ++ (match hs { Some(h) => [h], None => [] }) }));
     (s2, [arrived] ++ hevs ++ [eventAt(s2, s2.tau, s2.t, s2.pos, "decision", d.title, d.brief, None, true)])
   }
 }
@@ -396,6 +411,15 @@ pure func advanceRest(s: GameState, years: float) -> (GameState, [Event], bool) 
 pure func caption(o: DestOption) -> string =
   if length(o.signals) == 0 then "nothing above the noise" else join(", ", o.signals)
 
+-- The commit snapshot (hindsight.captureAtCommit) with the ship's own prediction at arrival:
+-- knowledge.predictAt over the literature's universes (D-187). captureAtCommit's own prediction
+-- comes from the preset it is given, a fixed one here, and is replaced (with its expected offer).
+pure func snapshotAt(s: GameState, o: DestOption, wb: WorldBelief, bp: BurnProfile) -> CommitSnapshot {
+  let snap = captureAtCommit(o.name, caption(o), wb, presetOf("stapledon"), s.t, bp.cost.earthYears);
+  let pred = predictAt(s.knowledge, Some(wb), snap.lightAgeAtCommit, bp.cost.earthYears);
+  { snap | predictedAtArrival: pred, expectedOffer: match offerAtArrival(pred) { Some(x) => x, None => snap.expectedOffer } }
+}
+
 pure func commitPlan(s: GameState, sel: PlanSel) -> Result[(GameState, [Event]), Refusal] =
   match commitBurnProfile(s.ledger, sel.profile) {
     Err(e) => Err({ key: "y", reason: e }),
@@ -405,7 +429,7 @@ pure func commitPlan(s: GameState, sel: PlanSel) -> Result[(GameState, [Event]),
       let idx = s.legCount + 1;
       let link2 = sendPlan(s.link, idx, o.world, s.pos, o.pos, s.t, s.tau, bp.cost.earthYears);
       let heard = match last(link2.messages) { Some(m) => m.heardT, None => s.t };
-      let snap = match o.belief { Some(wb) => Some(captureAtCommit(o.name, caption(o), wb, presetOfTruth(s.truth), s.t, bp.cost.earthYears)), None => None };
+      let snap = match o.belief { Some(wb) => Some(snapshotAt(s, o, wb, bp)), None => None };
       let leg = {
         index: idx, fromId: s.at, fromName: s.atName, from: s.pos, option: o, profile: bp,
         heading: headingOf(s.pos, o.pos), trip: tripFor(s.pos, o.pos, bp), tau0: s.tau, t0: s.t,

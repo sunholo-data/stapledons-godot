@@ -14,8 +14,11 @@ module stapledons/sim/tools/loop_minds
 --   minds light candidates whose light (emitted d years ago) shows a technological world
 --   minds now   candidates that are technological at Earth year 0 in the truth
 --   max techNow the largest chance of minds the View gives any candidate
---   P(m|life)   the universe's prior: technological share of living worlds (what one candidate
---               is worth before any evidence)
+--   P(m|life)   the universe's prior: technological share of living worlds (hidden; since D-187
+--               the ship's beliefs never use it)
+--   ship m|life the ship's own: technological share of living worlds in its predictive law after
+--               the opening look (the literature's prior, learned from the census, D-187)
+--   no minds    the ship's chance that no world within 3,000 ly has minds now (View.galaxy)
 --   in truth    worlds the source holds (core, far field) that are technological at some time
 --               within Earth's clock
 --   nearest     the nearest of those, light years from Sol
@@ -28,7 +31,8 @@ module stapledons/sim/tools/loop_minds
 --   near loud   the nearest radar-loud one, light years from Sol
 --   pool        the far field's technological lineages (lab_source.farFieldTechPool)
 --   first stop  fly the push to each destination offered from Sol and look for the stop's 30 days
---               (truth.scan): the largest chance of minds any belief then gives, and the plan key
+--               (truth.scan, then the ship relearns and rebelieves as the kernel does): the
+--               largest chance of minds any belief then gives, and the plan key
 --               (star number, p for push) that shows it
 --   heard       over those first stops, how many worlds the ship hears leaking radio (kind techno)
 
@@ -37,6 +41,7 @@ import stapledons/sim/loop/state (GameState, DestOption, loopParams, startMassKg
 import stapledons/sim/loop/step (newGame)
 import stapledons/sim/loop/view (observe)
 import stapledons/sim/loop/truth (Truth, scan, stopLookS)
+import stapledons/sim/loop/knowledge (learn, believe)
 import stapledons/sim/evidence (Target, toWorldsBelief, priorOf)
 import stapledons/sim/lab_source (queryStopTargets, findTargetByWorld)
 import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
@@ -60,6 +65,8 @@ type Row = {
   mindsNow: int,
   maxTechNow: float,
   priorMinds: float,
+  shipMinds: float,
+  noMinds: float,
   inTruth: int,
   nearestLy: float,
   reach: int,
@@ -99,8 +106,10 @@ pure func firstStopTech(s: GameState, o: DestOption) -> Stop =
   match nth(o.profiles, 2) {
     None => { tech: 0.0, key: "-", heard: 0 },
     Some(bp) => {
-      let sc = scan(s.truth, s.seed, o.pos, bp.cost.earthYears, stopLookS());
-      { tech: foldl(\m wb. if nthOr(wb.p, 4, 0.0) > m then nthOr(wb.p, 4, 0.0) else m, 0.0, sc.beliefs), key: "${show(o.index)}p",
+      let sc = scan(s.truth, s.seed, o.pos, bp.cost.earthYears, stopLookS(), s.knowledge.predictive);
+      let k = learn(s.knowledge, s.beliefs ++ sc.beliefs);
+      let bs = map(\wb. believe(k, wb), sc.beliefs);
+      { tech: foldl(\m wb. if nthOr(wb.p, 4, 0.0) > m then nthOr(wb.p, 4, 0.0) else m, 0.0, bs), key: "${show(o.index)}p",
         heard: length(filter(\wb. wb.kind == "techno", sc.beliefs)) }
     }
   }
@@ -127,6 +136,8 @@ pure func rowOf(setup: Setup, seed: int) -> Row {
     mindsNow: length(filter(\t. isTechAt(t.history, 0.0), candTargets)),
     maxTechNow: foldl(\m c. if c.techNow > m then c.techNow else m, 0.0, v.candidates),
     priorMinds: if living > 0.0 then nthOr(tr.priorVec, 4, 0.0) / living else 0.0,
+    shipMinds: if livingShare(s.knowledge.predictive) > 0.0 then nthOr(s.knowledge.predictive, 4, 0.0) / livingShare(s.knowledge.predictive) else 0.0,
+    noMinds: v.galaxy.noMindsChance,
     inTruth: length(minds),
     nearestLy: foldl(\m t. if norm(t.pos) < m then norm(t.pos) else m, 1.0e300, minds),
     reach: length(filter(\t. reachable(s, tr, t), minds)),
@@ -153,14 +164,14 @@ pure func cell(w: int, s: string) -> string = padLeft(s, w, " ")
 
 pure func rowLine(r: Row) -> string =
   join(" ", [cell(4, show(r.seed)), cell(4, show(r.draw)), cell(8, sci(r.found)), cell(5, show(r.cands)), cell(11, show(r.mindsLight)), cell(9, show(r.mindsNow)),
-    cell(11, "${formatFixed(r.maxTechNow * 100.0, 4)}%"), cell(10, sci(r.priorMinds)), cell(8, show(r.inTruth)),
+    cell(11, "${formatFixed(r.maxTechNow * 100.0, 4)}%"), cell(10, sci(r.priorMinds)), cell(11, sci(r.shipMinds)), cell(8, "${formatFixed(r.noMinds * 100.0, 1)}%"), cell(8, show(r.inTruth)),
     cell(8, if r.inTruth == 0 then "-" else formatFixed(r.nearestLy, 0)), cell(5, show(r.reach)), cell(5, show(r.radio)), cell(4, show(r.loud)),
     cell(10, if r.loud == 0 then "-" else formatFixed(r.nearestLoudLy, 0)), cell(5, show(r.pool)),
     cell(11, "${formatFixed(r.firstStop * 100.0, 4)}%"), cell(5, r.firstStopKey), cell(5, show(r.heard))])
 
 pure func header() -> string =
   join(" ", [cell(4, "seed"), cell(4, "draw"), cell(8, "found3k"), cell(5, "cands"), cell(11, "minds light"), cell(9, "minds now"), cell(11, "max techNow"),
-    cell(10, "P(m|life)"), cell(8, "in truth"), cell(8, "nearest"), cell(5, "reach"), cell(5, "radio"), cell(4, "loud"), cell(10, "near loud"), cell(5, "pool"), cell(11, "first stop"), cell(5, "key"), cell(5, "heard")])
+    cell(10, "P(m|life)"), cell(11, "ship m|life"), cell(8, "no minds"), cell(8, "in truth"), cell(8, "nearest"), cell(5, "reach"), cell(5, "radio"), cell(4, "loud"), cell(10, "near loud"), cell(5, "pool"), cell(11, "first stop"), cell(5, "key"), cell(5, "heard")])
 
 pure func sumOf(f: Row -> int, rs: [Row]) -> int = foldl(\a r. a + f(r), 0, rs)
 

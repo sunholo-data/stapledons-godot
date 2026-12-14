@@ -11,7 +11,7 @@ module stapledons/sim/loop/screens
 -- Each screen carries one named enhancement slot ("picture: …", "portrait: …", "sound: …")
 -- shown as a one-line caption until E1 brings pictures and sound.
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
-  CruiseView, HindsightView, LegView, ChronicleView, StretchView, Event, Action, Cost)
+  CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonHeader, mergeSpans)
@@ -390,11 +390,25 @@ pure func homeList(u: UiView, v: View, w: int) -> [[Span]] = {
 pure func nowLines(v: View, w: int) -> [[Span]] =
   [whereLine(v)] ++ pendingLines(v, w) ++ awayLine(v)
 
+-- A count for a person: whole numbers grouped below a million, then millions; under ten with one
+-- decimal (a mean can be 0.3 of a world).
+pure func howMany(x: float) -> string =
+  if x < 10.0 then fixed(x, 1) else if x < 1000000.0 then thousands(roundInt(x)) else "${fixed(x / 1000000.0, 1)} million"
+
+-- The ship's estimate of how crowded the galaxy is (View.galaxy, D-187): minds first, as the
+-- question the voyage asks; then life; then what the estimate rests on.
+pure func galaxyLines(g: GalaxyView) -> [[Span]] =
+  [[sp(Title, "the galaxy"), sp(Dim, "  the ship's estimate within ${thousands(roundInt(g.radiusLy))} ly, ${howMany(g.habitableWorlds)} habitable worlds")],
+   [tx("   minds now "), sp(Strong, "~${howMany(g.mindsExpected)} worlds"), sp(Dim, " on average · "), sp(Strong, chance(g.noMindsChance)), tx(" chance there are none")],
+   [tx("   life now  "), sp(Good, "~${howMany(g.livingExpected)} worlds"), sp(Dim, " · ${chance(g.livingShare)} of an unseen habitable world")],
+   [sp(Dim, "   from the published prior (Sandberg, Drexler & Ord 2018) and ${show(g.worldsLearned)} worlds seen, ${show(g.arrivalsLearned)} arrivals")]]
+
 pure func bridge(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
   let left = shipLines(v.ship, w)
   let right = needLines(v.needs)
   nowLines(v, w) ++ [[]] ++ homeList(u, v, w) ++ [[]] ++
   [[sp(Title, "clocks"), sp(Dim, "    watch tick "), sp(Strong, u.watch), sp(Dim, "  (t: off · month · year; the ribbon stops at each tick)")]] ++ clockLines(v.clocks, w) ++ [[]] ++
+  galaxyLines(v.galaxy) ++ [[]] ++
   beside(left, 58, 2, right) ++ (if v.phase == "survey" || length(hindsightTeaser(v)) == 0 then [] else [[]] ++ hindsightTeaser(v))
 }
 

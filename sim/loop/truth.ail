@@ -206,20 +206,23 @@ export pure func revealAtEnd(tr: Truth) -> UniverseView {
   }
 }
 
--- The hidden preset and prior, for the rules modules that take them (finder, hindsight,
--- strategy_decisions). Never copied into a View.
+-- The hidden preset and the universe's own prior: for the offline tools and tests that measure
+-- the universe (loop_minds, loop_test). Since D-187 the kernel's chances never use them
+-- (knowledge.ail); never copied into a View.
 export pure func presetOfTruth(tr: Truth) -> Preset = tr.preset
 export pure func priorBeliefOf(tr: Truth) -> Belief = tr.priorBelief
 
 pure func knownWith(known: [Target], ts: [Target]) -> [Target] =
   foldl(\acc t. if any(\k. k.world == t.world, acc) then acc else acc ++ [t], known, ts)
 
--- One look from `pos` at galaxy time `t`, integrating `lookS` seconds per world.
-export pure func scan(tr: Truth, seed: int, pos: Vec3, t: float, lookS: float) -> Scan {
+-- One look from `pos` at galaxy time `t`, integrating `lookS` seconds per world. `prior` is the
+-- prior the records update: the ship's (knowledge.ail, the literature's, D-187), never the
+-- universe's own (tr.priorVec is for the offline tools and tests that measure the universe).
+export pure func scan(tr: Truth, seed: int, pos: Vec3, t: float, lookS: float, prior: [float]) -> Scan {
   let suite = shipSuite();
   let ts = queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), pos, imagingRadiusLy(), radioRadiusLy(), radioRadiusLy(), tr.farPool);
   let rs = observeAtStop(suite, lookS, ts, pos, t);
-  let wbs = worldCandidates(tr.priorVec, targetHostClasses(ts), rs);
+  let wbs = worldCandidates(prior, targetHostClasses(ts), rs);
   let seen = map(\wb. wb.world, wbs);
   let detected = filter(\tg. any(\w. w == tg.world, seen), ts);
   {
