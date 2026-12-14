@@ -8,7 +8,9 @@ module stapledons/sim/loop/loop_test
 
 import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, defaultSetup)
 import stapledons/sim/loop/state (GameState, loopParams)
-import stapledons/sim/loop/step (newGame, legal, step, stepKey, isEnded, tripFor)
+import stapledons/sim/loop/step (newGame, legal, step, stepKey, isEnded, tripFor, relearn)
+import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith)
+import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
 import stapledons/sim/loop/actions (findPlan, refreshOptions)
 import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS)
 import stapledons/sim/evidence (Target)
@@ -30,7 +32,7 @@ import stapledons/sim/finder (candidate, staleYearsAtArrival)
 import stapledons/sim/strategy_decisions (burnProfilesForTarget, stopoverDilemma)
 import pkg/sunholo/relativity/optics (normalize)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
-import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, range, find, nthOr)
+import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, range, find, nthOr, zipWith)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (join, startsWith, split, contains, formatFixed, chars)
@@ -225,10 +227,13 @@ pure func profileMatchesFinder(s: GameState, p: ProfileView) -> bool =
         let o = sel.option;
         let pl = { id: 0, target: { index: 0, id: o.world, pos: o.pos }, from: s.pos, heading: normalize(sub(o.pos, s.pos)), flip: false,
           trip: tripFor(s.pos, o.pos, sel.profile), nav: None, ism: None };
-        let c = candidate(toWorldsBelief(wb.p), presetOfTruth(s.truth), o.lightAgeYears, loopParams(), pl);
+        -- Costs are finder.candidate's; the prediction is the ship's (D-187: knowledge.predictAt
+        -- over the literature's universes), never the universe preset's.
+        let c = candidate(toWorldsBelief(wb.p), presetOf("stapledon"), o.lightAgeYears, loopParams(), pl);
+        let ship = predictAt(s.knowledge, Some(wb), o.lightAgeYears, c.cost.earthYears);
         p.cost.shipYears == c.cost.shipYears && p.cost.earthYears == c.cost.earthYears && p.cost.massKg == c.cost.massKg
           && p.cost.lightAgeOnArrivalYears == c.staleYearsAtArrival && o.lightAgeYears == c.lightAgeYears
-          && p.predicted == predictionLaw(c.atArrival) && optP(p.arrivalBelief) == optP(predictionBelief(c.atArrival))
+          && p.predicted == predictionLaw(ship) && optP(p.arrivalBelief) == optP(predictionBelief(ship))
       }
     }
   }
@@ -239,8 +244,73 @@ pure func checkCandidatesMatchFinder(seed: int) -> bool {
   length(v.candidates) > 0 && all(\c. length(c.profiles) == 3 && all(\p. profileMatchesFinder(s, p), c.profiles), v.candidates)
 }
 
-test "candidatesMatchFinder: every destination's costs, light age and prediction are finder.candidate's (3 seeds)" {
+test "candidatesMatchFinder: every destination's costs and light age are finder.candidate's, its prediction the ship's (3 seeds)" {
   checkCandidatesMatchFinder(7) && checkCandidatesMatchFinder(11) && checkCandidatesMatchFinder(42)
+}
+
+-- ------------------------------------------------------------------ D-187: shipsOwnChances
+
+-- The chances on screen are the ship's, from what it has seen, never the hidden universe's: with
+-- the same observations, any universe mode (select, pure, dial) gives the same View once the
+-- chart is redrawn and the weights relearned from those observations.
+pure func sameChancesUnder(s: GameState, universe: string) -> bool {
+  let other = newTruth(s.seed + 77, { s.setup | universe: universe });
+  encodeView(observe(s)) == encodeView(observe(refreshOptions(relearn({ s | truth: other }))))
+}
+
+pure func checkShipsOwnChances(seed: int, universe: string) -> bool {
+  let s0 = newGame(seed, { defaultSetup() | universe: universe });
+  let (s1, _) = driveSettled(s0, ["1s", "y"]);
+  phaseOf(s1) == "survey" && all(\u. sameChancesUnder(s0, u) && sameChancesUnder(s1, u), ["select", "pure", "dial:stapledon", "dial:teeming", "dial:lonely"])
+}
+
+test "shipsOwnChances: for the same observations the View's chances are identical in every universe mode (select, pure, dial)" {
+  checkShipsOwnChances(7, "select") && checkShipsOwnChances(126, "pure")
+}
+
+-- The literature's prior as the ship starts with it: worlds 0.4.0's measured predictive law and
+-- galaxy (CHANGELOG), the same for every seed and mode before anything is seen.
+pure func checkLiteraturePrior() -> bool {
+  let k = literature();
+  let g = galaxyOf(k);
+  let p = k.predictive;
+  length(k.nodes) == 1080 && near(nthOr(p, 0, 0.0), 0.49790, 5e-5) && near(nthOr(p, 4, 0.0), 2.2526e-5, 2e-9)
+    && near(g.noMindsChance, 0.7115, 2e-3) && g.worldsLearned == 0 && g.arrivalsLearned == 0
+    && near(g.mindsExpected, g.habitableWorlds * nthOr(p, 4, 0.0), 1e-9 * g.mindsExpected)
+}
+
+-- After the opening look the ship has learned from the census worlds it saw, and its estimate moved.
+pure func checkLearnsFromLook(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let g = (observe(s0)).galaxy;
+  g.worldsLearned > 0 && g.noMindsChance != (galaxyOf(literature())).noMindsChance
+}
+
+-- The ship's groups (knowledge.groupsWith, built from runs) predict as the package's own
+-- (propagate.mixtureGroups) to 1e-12 per state, for the prior weights and for a census world's
+-- evidence, at four intervals.
+pure func closeLaws(a: [float], b: [float]) -> bool = all(\ab. match ab { (x, y) => absFloat(x - y) <= 1e-12 * y + 1e-18 }, zipWith(\x y. (x, y), a, b))
+pure func lawOf(r: Result[WBelief, PredictionError]) -> [float] = match r {
+  Ok(b) => [b.sterile, b.microbial, b.complex, b.preTech, b.technological, b.remnant, b.transcended, b.ecocide], Err(_) => []
+}
+pure func toWB(v: [float]) -> WBelief = {
+  sterile: nthOr(v, 0, 0.0), microbial: nthOr(v, 1, 0.0), complex: nthOr(v, 2, 0.0), preTech: nthOr(v, 3, 0.0),
+  technological: nthOr(v, 4, 0.0), remnant: nthOr(v, 5, 0.0), transcended: nthOr(v, 6, 0.0), ecocide: nthOr(v, 7, 0.0)
+}
+pure func checkGroupsMatchPackage() -> bool {
+  let k = literature();
+  match mixtureGroups(zipWith(\nw sv. match nw { (n, w) => (w, toWB(sv), n.params) }, zipWith(\n w. (n, w), k.nodes, k.weights), k.shares)) {
+    Err(_) => false,
+    Ok(pkg) => all(\e. all(\y. {
+      let a = lawOf(propagateGroups(groupsWith(k, k.weights), e, y));
+      let b = lawOf(propagateGroups(pkg, e, y));
+      length(a) == 8 && closeLaws(a, b)
+    }, [0.0, 37.0, 512.5, 2.0e5]), [[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [0.05, 0.6, 0.7, 0.7, 0.8, 0.4, 0.5, 0.1]])
+  }
+}
+
+test "literaturePrior: the ship starts from the published prior and learns from its first look; its groups predict as the package's" {
+  checkLiteraturePrior() && checkLearnsFromLook(7) && checkLearnsFromLook(126) && checkGroupsMatchPackage()
 }
 
 -- ------------------------------------------------------------------ L1b: hindsightFrozenAtCommit
@@ -818,8 +888,8 @@ pure func heardNear(tr: Truth, seed: int, t: Target) -> bool =
     Some(m) => {
       let pos = { x: t.pos.x + 1.0, y: t.pos.y, z: t.pos.z };
       let when = (m.techT + m.endT) / 2.0 + 1.0;
-      let a = scanAtRest(tr, seed, pos, when, stopLookS(), stopLookS(), true, 1, [], [], [], []);
-      let b = scanAtRest(a.scan.truth, seed, pos, when + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, [], a.scan.beliefs, a.radio);
+      let a = scanAtRest(tr, seed, pos, when, stopLookS(), stopLookS(), true, 1, [], [], [], [], tr.priorVec);
+      let b = scanAtRest(a.scan.truth, seed, pos, when + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, [], a.scan.beliefs, a.radio, tr.priorVec);
       let mine = \wbs. filter(\wb. wb.world == t.world, wbs);
       any(\wb. wb.kind == "techno" && nthOr(wb.p, 4, 0.0) > 100.0 * nthOr(tr.priorVec, 4, 0.0) && nthOr(wb.p, 4, 0.0) < 0.5, mine(a.scan.beliefs))
         && any(\wb. nthOr(wb.p, 4, 0.0) > 0.999, mine(b.scan.beliefs))

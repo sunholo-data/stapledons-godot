@@ -54,8 +54,8 @@ import ./data/detect (Suite, Telescope, Leak, assumedGeomAlbedo, radarShare, rad
 import ./worlds_model (StarRow, Planet, PSynthesised, NotHabitable)
 import ./rng (idHash, keyed, unit53)
 import pkg/sunholo/worlds/dial (Params as WorldParams)
-import pkg/sunholo/worlds/history (History, PlanetState, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide, stateAt, preTechLeadLoYr, preTechLeadHiYr, ecocideShare, transcendenceShare)
-import pkg/sunholo/worlds/epoch_statistics (historyProbabilities, traceCappedMean)
+import pkg/sunholo/worlds/history (History, PlanetState, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide, stateAt)
+import pkg/sunholo/worlds/epoch_statistics (stateShares)
 import pkg/sunholo/worlds/propagate (Belief as WorldsBelief)
 import pkg/sunholo/worlds/occurrence (MDwarf)
 import pkg/sunholo/worlds/planet_model (centralRadiusEarth)
@@ -513,27 +513,12 @@ export pure func observationJson(o:Observation) -> Json = jo([kv("world",js(o.wo
 export pure func ledgerText(rs:[Observation]) -> string = encode(ja(map(observationJson,rs)))
 
 -- ---------- RT2b: priors, posterior beliefs, candidates, and wire encoding ----------
--- Analytic epoch-0 prior over the eight planet states from the session's dialled
--- WorldParams (sunholo/worlds history + epoch_statistics). Never exposed on the wire
--- (premise §5 / D-68: the luck number stays hidden).
-pure func posF(x:float) -> float = if x>0.0 then x else 0.0
-export pure func priorOf(p:WorldParams) -> [float] =
- if p.windowYr<=0.0 then [1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0] else {
-  let hp=historyProbabilities(p,0.0);
-  let lineage=p.fLife*p.fMinds*p.fTech;
-  let sterile=posF(1.0-p.fLife);
-  let microbial=posF(p.fLife*(1.0-p.fComplex));
-  let preTech=lineage*traceCappedMean(preTechLeadLoYr(),preTechLeadHiYr(),p.windowYr/2.0)/p.windowYr;
-  let tech=hp.tech;
-  let rem=hp.remnant;
-  let ended=lineage*posF(p.windowYr/2.0-p.lifetimeYr)/p.windowYr;
-  let trans=ended*transcendenceShare();
-  let eco=ended*ecocideShare();
-  let comp=posF(p.fLife*p.fComplex-preTech-tech-rem-trans-eco);
-  let raw=[sterile,microbial,comp,preTech,tech,rem,trans,eco];
-  let tot=foldl(\a x. a+x,0.0,raw);
-  if tot>0.0 then map(\x. x/tot,raw) else [1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]
- }
+-- Analytic epoch-0 prior over the eight planet states for one universe's WorldParams:
+-- sunholo/worlds epoch_statistics.stateShares (0.4.0; the formula that lived here, moved to the
+-- package bit for bit). Never exposed on the wire (premise §5 / D-68: the luck number stays
+-- hidden). A ship that does not know its universe holds the mixture of this over the
+-- literature's universes instead (sim/loop/knowledge.ail, D-187).
+export pure func priorOf(p:WorldParams) -> [float] = stateShares(p)
 
 export pure func toWorldsBelief(p:[float]) -> WorldsBelief =
  {sterile:nthOr(p,0,0.0),microbial:nthOr(p,1,0.0),complex:nthOr(p,2,0.0),preTech:nthOr(p,3,0.0),
@@ -567,6 +552,16 @@ export pure func beliefOf(prior:[float],world:string,host:string,hostClass:HostC
   else "hz";
  let lastLight=match rs {o::_=>o.lastLightYear,[]=>0.0};
  {world:world,host:host,hostClass:hostClass,lastLightYear:lastLight,snr:snr,sure:sure,kind:kind,p:post.p,movedMost:moved,records:rs}
+}
+
+-- The evidence of a world's records, P(records | state) for the eight states up to one factor
+-- common to all of them: the belief model's posterior from a uniform prior (observe belief:
+-- plain Bayes, prior x evidence normalised). Multiply by any prior and normalise to get that
+-- prior's posterior; its dot with a prior is that prior's marginal likelihood up to the same
+-- factor (sim/loop/knowledge.ail learns the universe from it).
+export pure func evidenceOf(hostClass:HostClass,rs:[Observation]) -> [float] {
+ let bObs=map(\x. match x {(_,b)=>b},toBeliefPairs(rs));
+ (posterior([0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125],hostClass,bObs)).p
 }
 
 pure func uniqueWorlds(rs:[Observation]) -> [(string,string)] =

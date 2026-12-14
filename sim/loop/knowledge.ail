@@ -1,0 +1,288 @@
+module stapledons/sim/loop/knowledge
+
+-- R3-LOOP-LAB, D-187 ("the choices should always be pure physics based as much as possible"):
+-- what the ship believes about life and minds. It starts from the scientific literature's
+-- uncertainty, never from the hidden universe: sunholo/worlds ensemble.priorNodes holds the
+-- baseline priors (Sandberg, Drexler & Ord 2018, arXiv:1806.02404: the abiogenesis rate model for
+-- life, log-uniform minds, technology and lifetime) as 1,080 weighted universes, fixed and the
+-- same for every seed and every universe mode. The hidden universe (truth.ail) decides only what
+-- is there; this module never sees it, and imports nothing that holds it.
+--
+-- A world's chances are the predictive (weighted) probabilities over those universes. What the
+-- ship sees changes the weights, so a finding at one world moves the chances at every other
+-- (the parameters are shared): Bayes over the universes, exact for the fixed set of universes,
+-- with worlds independent given the universe.
+--
+-- What the ship learns from (`fair`): a world in the habitable-zone slot of one of the 32
+-- catalogued stars whose planet the census has seen (a direct image or a transit, which do not
+-- depend on what lives there), with every record of it; and every arrival at such a world (its
+-- records at commit, the state found and the years between, through the exact propagation of
+-- each universe). Left out, and why:
+--   - a world known only by its signal (a radio leak with no census image): chosen by its state,
+--     so it would count the minds the ship happened to hear and none of the silent worlds;
+--   - the far field (ids far:...): the simulation instantiates only living and technological
+--     worlds beyond the catalogued stars, so a sample of it is chosen by its state too;
+--   - a world outside the habitable-zone slot: the model's habitability veto makes it sterile in
+--     every universe, so it says nothing about any of them (its own chances are sterile).
+-- Habitability is read from the catalogue slot (worlds_model: the hz slot is the rocky planet in
+-- the conservative habitable zone; the sag13 slots are not habitable), which the ship knows from
+-- the star and the orbit; nothing here reads a history.
+
+import stapledons/sim/evidence (WorldBelief, Observation, QPlanet, beliefOf, evidenceOf)
+import stapledons/sim/finder (Prediction, ExactLaw, NoPrediction, BadLightAge, BadTravelTime, Refused)
+import stapledons/sim/loop/types (GalaxyView)
+import stapledons/sim/universe (hzWorldsWithin, epicSectorRadiusLy)
+import pkg/sunholo/worlds/ensemble (Node, defaultGrid, priorNodes, mixVectors, reweigh)
+import pkg/sunholo/worlds/baseline (baseline)
+import pkg/sunholo/worlds/epoch_statistics (stateShares)
+import pkg/sunholo/worlds/propagate (Belief, PredictionError, MixtureGroup, mixtureGroups, propagateGroups, propagateEach)
+import pkg/sunholo/worlds/dial (Params as WorldParams)
+import std/list (map, filter, flatMap, foldl, any, all, zipWith, nthOr, length, take, drop, reverse)
+import std/math (log, exp)
+import std/string (split, startsWith)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+
+-- What one world or one arrival taught, per universe: the log probability of what was seen.
+-- `groups`: the ship's universes without this world's own evidence, prepared for its
+-- predictions (propagate.mixtureGroups); empty for an arrival.
+export type Learned = { world: string, logLik: [float], groups: [MixtureGroup] }
+
+-- nodes: the literature's universes and their prior weights (fixed); shares: each one's prior
+-- over the eight states (stateShares); weights: the weights now, after everything learned;
+-- predictive: the chance of each state at a habitable world the ship knows nothing about (the
+-- weights' mixture of the shares); groups: the weighted universes prepared for prediction;
+-- learned: the census worlds the weights include; arrivals: the arrivals (an arrival is in the
+-- weights once `fresh` is true again, after the next learn).
+-- runs: the universes are kept in runs that share their times (lifetime, window, trace
+-- persistence; propagate.mixtureGroups' groups), each run's params and length; rates: each
+-- universe's complex-life emergence rate (the package's, read once).
+export type Knowledge = {
+  nodes: [Node],
+  shares: [[float]],
+  runs: [(WorldParams, int)],
+  rates: [float],
+  weights: [float],
+  predictive: [float],
+  groups: [MixtureGroup],
+  learned: [Learned],
+  arrivals: [Learned],
+  fresh: bool
+}
+
+pure func sumF(xs: [float]) -> float = foldl(\a x. a + x, 0.0, xs)
+pure func dot(a: [float], b: [float]) -> float = sumF(zipWith(\x y. x * y, a, b))
+pure func sterile() -> [float] = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+pure func flat() -> [float] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+
+pure func toBelief(v: [float]) -> Belief = {
+  sterile: nthOr(v, 0, 0.0), microbial: nthOr(v, 1, 0.0), complex: nthOr(v, 2, 0.0), preTech: nthOr(v, 3, 0.0),
+  technological: nthOr(v, 4, 0.0), remnant: nthOr(v, 5, 0.0), transcended: nthOr(v, 6, 0.0), ecocide: nthOr(v, 7, 0.0)
+}
+pure func listOf(b: Belief) -> [float] = [b.sterile, b.microbial, b.complex, b.preTech, b.technological, b.remnant, b.transcended, b.ecocide]
+
+pure func mixWith(nodes: [Node], ws: [float], shares: [[float]]) -> [float] =
+  mixVectors(zipWith(\n w. { n | weight: w }, nodes, ws), shares)
+
+-- The universes, weighted, prepared for prediction (propagate.mixtureGroups' groups, built here
+-- from the runs: a run's mass is the sum of weight x shares, its rate the complex-mass-weighted
+-- mean of its universes' rates, the package's own arithmetic; loop-test checks the two agree).
+-- Linear in the universes, so it is cheap enough to build once per census world for its
+-- leave-one-out prior.
+type Acc = { mass: [float], cnum: float, cden: float }
+
+pure func runGroup(p: WorldParams, part: [(float, ([float], float))], r0: float) -> MixtureGroup {
+  let a = foldl(\acc x. match x { (w, (sv, r)) => {
+    let c = w * nthOr(sv, 2, 0.0);
+    { mass: zipWith(\m y. m + w * y, acc.mass, sv), cnum: acc.cnum + c * r, cden: acc.cden + c }
+  } }, { mass: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], cnum: 0.0, cden: 0.0 }, part);
+  { params: p, mass: a.mass, complexRate: if a.cden > 0.0 then a.cnum / a.cden else r0 }
+}
+
+pure func groupsOfRuns(runs: [(WorldParams, int)], parts: [(float, ([float], float))], acc: [MixtureGroup]) -> [MixtureGroup] = match runs {
+  [] => reverse(acc),
+  run :: rest => match run { (p, n) => {
+    let part = take(n, parts);
+    let r0 = match part { [] => 0.0, x :: _ => match x { (w, (sv, r)) => r } };
+    groupsOfRuns(rest, drop(n, parts), runGroup(p, part, r0) :: acc)
+  } }
+}
+
+export pure func groupsWith(k: Knowledge, ws: [float]) -> [MixtureGroup] =
+  groupsOfRuns(k.runs, zipWith(\w x. (w, x), ws, zipWith(\sv r. (sv, r), k.shares, k.rates)), [])
+
+-- The predictive law of a set of groups: their summed mass, normalised.
+pure func massOf(gs: [MixtureGroup]) -> [float] {
+  let m = foldl(\acc g. zipWith(\a x. a + x, acc, g.mass), [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], gs);
+  let t = sumF(m);
+  if t > 0.0 then map(\x. x / t, m) else sterile()
+}
+
+pure func withWeights(k: Knowledge, ws: [float]) -> Knowledge =
+  { k | weights: ws, predictive: mixWith(k.nodes, ws, k.shares), groups: groupsWith(k, ws) }
+
+pure func sameTimes(p: WorldParams, q: WorldParams) -> bool =
+  p.lifetimeYr == q.lifetimeYr && p.windowYr == q.windowYr && p.remnantLoYr == q.remnantLoYr && p.remnantHiYr == q.remnantHiYr
+
+pure func timesOf(ns: [Node], acc: [WorldParams]) -> [WorldParams] = match ns {
+  [] => reverse(acc),
+  n :: rest => if any(\p. sameTimes(p, n.params), acc) then timesOf(rest, acc) else timesOf(rest, n.params :: acc)
+}
+
+pure func rateOf(n: Node) -> float =
+  match mixtureGroups([(1.0, toBelief(stateShares(n.params)), n.params)]) { Ok(g :: _) => g.complexRate, _ => 0.0 }
+
+-- The literature's prior, before anything is seen. The same for every seed and universe mode.
+-- The universes are ordered by their times (stable), so each group is one run.
+export pure func literature() -> Knowledge {
+  let ns0 = match priorNodes(baseline(), defaultGrid()) { Ok(xs) => xs, Err(_) => [] };
+  let times = timesOf(ns0, []);
+  let byRun = map(\t. filter(\n. sameTimes(t, n.params), ns0), times);
+  let ns = flatMap(\xs. xs, byRun);
+  let shares = map(\n. stateShares(n.params), ns);
+  withWeights({ nodes: ns, shares: shares, runs: zipWith(\t xs. (t, length(xs)), times, byRun), rates: map(rateOf, ns),
+    weights: [], predictive: [], groups: [], learned: [], arrivals: [], fresh: true }, map(\n. n.weight, ns))
+}
+
+-- ------------------------------------------------------------------ which worlds
+
+pure func lastSegment(world: string) -> string =
+  foldl(\acc x. x, "", split(world, ":"))
+
+-- The catalogue slot says whether the world can be inhabited at all: the hz slot is the rocky
+-- planet in the conservative habitable zone; a sag13 slot is outside it or not rocky
+-- (worlds_model.extras builds every one NotHabitable). Any other id (a measured planet) is taken
+-- as possibly habitable.
+export pure func habitableWorld(world: string) -> bool = not startsWith(lastSegment(world), "sag13-")
+
+pure func censusSeen(wb: WorldBelief) -> bool = any(\o. o.quantity == QPlanet && o.detected, wb.records)
+
+-- A world the ship may learn the universe from (header).
+export pure func fairWorld(wb: WorldBelief) -> bool =
+  startsWith(wb.world, "synth:") && habitableWorld(wb.world) && censusSeen(wb)
+
+-- ------------------------------------------------------------------ learning
+
+pure func logOf(x: float) -> float = if x > 0.0 then log(x) else 0.0 - 1.0 / 0.0
+
+pure func logMarginals(k: Knowledge, e: [float]) -> [float] = map(\s. logOf(dot(s, e)), k.shares)
+
+pure func addAll(acc: [float], xs: [float]) -> [float] = zipWith(\a x. a + x, acc, xs)
+
+pure func priorWeights(k: Knowledge) -> [float] = map(\n. n.weight, k.nodes)
+
+-- Bayes over the universes from the prior weights; if nothing were left (never: every universe
+-- allows every record) the prior weights stand.
+export pure func posteriorWeights(k: Knowledge, ls: [Learned]) -> [float] =
+  if length(ls) == 0 then priorWeights(k)
+  else match reweigh(k.nodes, foldl(\acc a. addAll(acc, a.logLik), map(\n. 0.0, k.nodes), ls)) {
+    Ok(ns) => map(\n. n.weight, ns),
+    Err(_) => priorWeights(k)
+  }
+
+pure func arrivedWorld(k: Knowledge, w: string) -> bool = any(\a. a.world == w, k.arrivals)
+
+-- The weights after the census worlds in `beliefs` (every fair one not yet arrived at) and the
+-- arrivals already learned. Each census world keeps the groups without its own evidence. When
+-- nothing new was seen (the same worlds with the same records, no new arrival) the knowledge is
+-- returned as it is: the same numbers, without recomputing them.
+pure func sameLearned(a: [Learned], b: [Learned]) -> bool =
+  length(a) == length(b) && all(\ab. match ab { (x, y) => x.world == y.world && x.logLik == y.logLik }, zipWith(\x y. (x, y), a, b))
+
+export pure func learn(k: Knowledge, beliefs: [WorldBelief]) -> Knowledge {
+  let fair = filter(\wb. fairWorld(wb) && not arrivedWorld(k, wb.world), beliefs);
+  let bare = map(\wb. { world: wb.world, logLik: logMarginals(k, evidenceOf(wb.hostClass, wb.records)), groups: [] }, fair);
+  if k.fresh && sameLearned(bare, k.learned) then k
+  else {
+    let everything = bare ++ k.arrivals;
+    let learned = map(\a. { a | groups: groupsWith(k, posteriorWeights(k, filter(\b. b.world != a.world, everything))) }, bare);
+    { withWeights(k, posteriorWeights(k, everything)) | learned: learned, fresh: true }
+  }
+}
+
+-- ------------------------------------------------------------------ one world's chances
+
+pure func groupsFor(k: Knowledge, world: string) -> [MixtureGroup] =
+  match filter(\a. a.world == world, k.learned) { [] => k.groups, a :: _ => a.groups }
+
+-- The prior a world's records update: sterile outside the habitable zone, else the predictive law
+-- of everything else the ship has seen.
+export pure func priorFor(k: Knowledge, world: string) -> [float] =
+  if not habitableWorld(world) then sterile()
+  else if any(\a. a.world == world, k.learned) then massOf(groupsFor(k, world))
+  else k.predictive
+
+-- A world's belief from its records under the ship's knowledge (evidence.beliefOf, the same Bayes
+-- the scan used, with the prior priorFor gives).
+export pure func believe(k: Knowledge, wb: WorldBelief) -> WorldBelief =
+  beliefOf(priorFor(k, wb.world), wb.world, wb.host, wb.hostClass, wb.records)
+
+-- ------------------------------------------------------------------ prediction at arrival
+
+pure func isYears(x: float) -> bool = x >= 0.0 && x - x == 0.0
+
+pure func predicted(r: Result[Belief, PredictionError]) -> Prediction = match r { Ok(b) => ExactLaw(b), Err(e) => NoPrediction(Refused(e)) }
+
+-- The belief at arrival, `lightAgeYears + legEarthYears` after the light left: the mixture over
+-- universes of each one's exact propagation from its own posterior of the world's records,
+-- weighted by everything else the ship knows (propagate.propagateGroups on the prepared groups,
+-- with the world's evidence). A world outside the habitable zone stays sterile. `wb` None is a
+-- world the ship has no records of (Sol, for the leg home): the predictive law, propagated.
+export pure func predictAt(k: Knowledge, wb: Option[WorldBelief], lightAgeYears: float, legEarthYears: float) -> Prediction =
+  if not isYears(lightAgeYears) then NoPrediction(BadLightAge)
+  else if not isYears(legEarthYears) then NoPrediction(BadTravelTime)
+  else match wb {
+    Some(b) =>
+      if not habitableWorld(b.world) then ExactLaw(toBelief(sterile()))
+      else predicted(propagateGroups(groupsFor(k, b.world), evidenceOf(b.hostClass, b.records), lightAgeYears + legEarthYears)),
+    None => predicted(propagateGroups(k.groups, flat(), lightAgeYears + legEarthYears))
+  }
+
+-- ------------------------------------------------------------------ arrivals
+
+pure func stateIndexOf(key: string) -> int =
+  foldl(\acc ik. match ik { (i, k2) => if k2 == key then i else acc }, 0 - 1,
+    zipWith(\i k2. (i, k2), [0, 1, 2, 3, 4, 5, 6, 7], ["sterile", "microbial", "complex", "pretech", "technological", "remnant", "transcended", "ecocide"]))
+
+-- What arriving taught: per universe, log P(the records at commit, then `stateKey` found `years`
+-- after their light left) = log sum over states s of shares[s] x evidence[s] x P(found | s,
+-- years): each universe's posterior from the records, its exact propagation (propagateEach), the
+-- state found. Learned only at a fair world (header); anywhere else the knowledge is unchanged.
+-- The caller relearns (learn) to fold it into the weights.
+export pure func learnArrival(k: Knowledge, wb: WorldBelief, stateKey: string, years: float) -> Knowledge {
+  let idx = stateIndexOf(stateKey);
+  if not fairWorld(wb) || arrivedWorld(k, wb.world) || idx < 0 || not isYears(years) then k
+  else {
+    let e = evidenceOf(wb.hostClass, wb.records);
+    let posts = map(\s. { let m = dot(s, e); if m > 0.0 then map(\x. x / m, zipWith(\a b. a * b, s, e)) else s }, k.shares);
+    match propagateEach(zipWith(\p n. (toBelief(p), n.params), posts, k.nodes), years) {
+      Err(_) => k,
+      Ok(bs) => {
+        let ll = zipWith(\s b. logOf(dot(s, e)) + logOf(nthOr(listOf(b), idx, 0.0)), k.shares, bs);
+        { k | arrivals: k.arrivals ++ [{ world: wb.world, logLik: ll, groups: [] }], fresh: false }
+      }
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ the galaxy
+
+pure func living(v: [float]) -> float =
+  nthOr(v, 1, 0.0) + nthOr(v, 2, 0.0) + nthOr(v, 3, 0.0) + nthOr(v, 4, 0.0) + nthOr(v, 6, 0.0)
+
+-- How crowded the ship believes the galaxy is (types.GalaxyView): from its weights alone.
+export pure func galaxyOf(k: Knowledge) -> GalaxyView {
+  let r = epicSectorRadiusLy();
+  let n = hzWorldsWithin(r);
+  let live = living(k.predictive);
+  {
+    radiusLy: r,
+    habitableWorlds: n,
+    livingShare: live,
+    livingExpected: n * live,
+    mindsExpected: n * nthOr(k.predictive, 4, 0.0),
+    noMindsChance: sumF(zipWith(\w s. w * exp(0.0 - n * nthOr(s, 4, 0.0)), k.weights, k.shares)),
+    worldsLearned: length(k.learned),
+    arrivalsLearned: length(k.arrivals)
+  }
+}

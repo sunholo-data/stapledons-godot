@@ -16,6 +16,11 @@ SHIP   █████████████▋░░░░░░░░░░�
 EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
 LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
+the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
+   minds now ~470 worlds on average · 71% chance there are none                                     
+   life now  ~10.4 million worlds · 50% of an unseen habitable world                                
+   from the published prior (Sandberg, Drexler & Ord 2018) and 0 worlds seen, 0 arrivals            
+                                                                                                    
 mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
 water    ████████████▊░░░ 80%                               water       ████████░░ consumable       
 garden   █████████▋░░░░░░ 60%                               garden      █████░░░░░ life             
@@ -102,6 +107,11 @@ clocks    watch tick off  (t: off · month · year; the ribbon stops at each tic
 SHIP   █████████████▋░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 34.2 of 100 · 4.20 y aboard                 
 EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
 LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
+                                                                                                    
+the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
+   minds now ~470 worlds on average · 71% chance there are none                                     
+   life now  ~10.4 million worlds · 50% of an unseen habitable world                                
+   from the published prior (Sandberg, Drexler & Ord 2018) and 0 worlds seen, 0 arrivals            
                                                                                                     
 mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
 water    ████████████▊░░░ 80%                               water       ████████░░ consumable       

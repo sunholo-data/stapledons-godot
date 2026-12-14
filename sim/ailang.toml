@@ -33,7 +33,7 @@ modules = [
   "stapledons/sim/strategy_runner", "stapledons/sim/strategy_runner_test",
   "stapledons/sim/tools/strategy_eval", "stapledons/sim/tools/strategy_eval_test",
   "stapledons/sim/orchestrator", "stapledons/sim/orchestrator_test", "stapledons/sim/prologue_tutorial", "stapledons/sim/prologue_tutorial_test", "stapledons/sim/endgame_chronicle", "stapledons/sim/endgame_chronicle_test",
-  "stapledons/sim/loop/types", "stapledons/sim/loop/stars", "stapledons/sim/loop/convert", "stapledons/sim/loop/truth", "stapledons/sim/loop/state", "stapledons/sim/loop/actions", "stapledons/sim/loop/step", "stapledons/sim/loop/view", "stapledons/sim/loop/record", "stapledons/sim/loop/loop_test"]
+  "stapledons/sim/loop/types", "stapledons/sim/loop/stars", "stapledons/sim/loop/convert", "stapledons/sim/loop/truth", "stapledons/sim/loop/knowledge", "stapledons/sim/loop/state", "stapledons/sim/loop/actions", "stapledons/sim/loop/step", "stapledons/sim/loop/view", "stapledons/sim/loop/record", "stapledons/sim/loop/loop_test"]
 
 [effects]
 max = ["IO", "FS"]
@@ -42,7 +42,7 @@ max = ["IO", "FS"]
 level = "experimental"
 
 [dependencies]
-"sunholo/worlds" = "0.3.1" # AILANG 1.0 ready (celestial 0.7.1, relativity 0.14.1)
+"sunholo/worlds" = "0.5.0" # ensemble and prepared mixtures: the ship's literature prior (D-187); AILANG 1.0 ready (celestial 0.7.1, relativity 0.14.1)
 "sunholo/celestial" = "0.7.1" # AILANG 1.0 ready (TAN projection + prior celestial/stellar APIs)
 "sunholo/relativity" = "0.14.1"
 "sunholo/observe" = "0.3.2" # ladder (OB-119..150) and seti (OB-151..167): narrowband beliefs from measured false-alarm rates, misses against S/N 10 (loop-lab §1.3, D-187); relativity 0.14.1

@@ -7,6 +7,7 @@ module stapledons/sim/loop/state
 
 import stapledons/sim/loop/types (Setup, Event, LegView, HindsightView, StretchView, UniverseView)
 import stapledons/sim/loop/truth (Truth, WorldPos)
+import stapledons/sim/loop/knowledge (Knowledge)
 import stapledons/sim/core (Params as ShipParams, defaultParams, availableKgStart)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand)
 import stapledons/sim/hindsight (CommitSnapshot)
@@ -102,6 +103,7 @@ export type GameState = {
   radioLedger: [Observation],
   radioCands: [RadioCand],
   looks: int,
+  knowledge: Knowledge,
   truth: Truth
 }
 

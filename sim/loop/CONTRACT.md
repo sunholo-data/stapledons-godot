@@ -178,6 +178,7 @@ the course the ship sent home at commit, received when its light reaches the shi
 | `actions` | [`Action`] | Same as `legal(s)` |
 | `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`), legs, stars visited, totals, every hindsight, and `universe` (`UniverseView`, below). Facts only, no score |
 | `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `stare`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
+| `galaxy` | `GalaxyView` | The ship's estimate of how crowded the galaxy is (D-187): `radiusLy` (3,000), `habitableWorlds` within it, `livingShare` (an unseen habitable world's chance of life now), `livingExpected`, `mindsExpected` (means), `noMindsChance` (none with minds now), `worldsLearned`, `arrivalsLearned`. From the ship's knowledge alone: the literature's prior (Sandberg, Drexler & Ord 2018, via `sunholo/worlds` `ensemble`) weighted by the fair census worlds and arrivals it has seen; the Bridge's "the galaxy" lines |
 
 `ProfileView`: `key`, `kind`, `label`, `cost`, `cruiseOneMinusBeta`, `cruiseGamma`,
 `earthPerShipYear` (the leg's Earth years over its ship years, the two `cost` fields divided; 0 when
@@ -254,4 +255,9 @@ ribbonStable` plays the same keys with the tick off, by month and by year to the
   simplification: a hold at cruise is counted as coasting time on both clocks).
 - A survey adds its stay to both clocks (the ship is at rest at the star) and then looks again with
   the instruments' look time set to the stay (the 30- and 90-day looks see more than a flyby).
-- The leg home is offered from any star (`hc`, `hs`, `hp`), priced with the prior belief, light age = distance.
+- The leg home is offered from any star (`hc`, `hs`, `hp`), priced with the ship's predictive prior, light age = distance.
+- Every chance is the ship's (D-187, `knowledge.ail`): a belief is its records' Bayes update of the
+  literature's prior as the ship has learned it (fair census worlds and arrivals, a world's own records left
+  out), and a chance at arrival is that mixture of universes propagated exactly to arrival. The hidden
+  universe decides only what is recorded and what is found. A non-HZ SAG13 slot is sterile. Burn costs
+  are `strategy_decisions`'; its prediction is replaced by the ship's.

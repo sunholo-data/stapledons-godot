@@ -7,7 +7,8 @@ module stapledons/sim/loop/view
 -- loop-test viewHasNoTruth checks that scrambling the truth leaves the View byte-identical.
 
 import stapledons/sim/loop/types (View, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
-  PlanView, OptionView, DecisionView, CruiseView, HindsightView, LegView, ChronicleView, StretchView, Action, Cost, Event, kernelVersion)
+  PlanView, OptionView, DecisionView, CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion)
+import stapledons/sim/loop/knowledge (galaxyOf)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Over,
   startMassKg, origin, phaseName, recentEvents)
 import stapledons/sim/loop/actions (legal, planKey, profileCost)
@@ -165,7 +166,8 @@ export pure func observe(s: GameState) -> View = {
   recent: recentEvents(s),
   actions: legal(s),
   ending: match s.phase { Over(e) => Some(chronicleOf(s, e.kind, e.text, e.universe)), _ => None },
-  stretch: s.stretch
+  stretch: s.stretch,
+  galaxy: galaxyOf(s.knowledge)
 }
 
 -- ------------------------------------------------------------------ JSON (snake_case)
@@ -237,6 +239,11 @@ pure func stretchJ(st: StretchView) -> Json =
     kv("earth_years", jnum(st.earthYears)), kv("news_received", jint(st.newsReceived)), kv("replies_received", jint(st.repliesReceived)),
     kv("newest_sent_years", optF(st.newestSentYears))])
 
+pure func galaxyJ(g: GalaxyView) -> Json =
+  jo([kv("radius_ly", jnum(g.radiusLy)), kv("habitable_worlds", jnum(g.habitableWorlds)), kv("living_share", jnum(g.livingShare)),
+    kv("living_expected", jnum(g.livingExpected)), kv("minds_expected", jnum(g.mindsExpected)), kv("no_minds_chance", jnum(g.noMindsChance)),
+    kv("worlds_learned", jint(g.worldsLearned)), kv("arrivals_learned", jint(g.arrivalsLearned))])
+
 pure func clocksJ(c: Clocks) -> Json =
   jo([kv("ship_years", jnum(c.shipYears)), kv("earth_years", jnum(c.earthYears)), kv("captain_age", jnum(c.captainAge)), kv("end_age", jnum(c.endAge)),
     kv("earth_clock_years", jnum(c.earthClockYears)), kv("earth_years_left", jnum(c.earthYearsLeft)), kv("newest_light_years", jnum(c.newestLightYears)),
@@ -264,6 +271,7 @@ export pure func viewJson(v: View) -> Json =
     kv("hindsight", match v.hindsight { Some(h) => hindsightJ(h), None => jn() }),
     kv("legs", ja(map(legJ, v.legs))), kv("recent", ja(map(eventJson, v.recent))), kv("actions", ja(map(actionJson, v.actions))),
     kv("ending", match v.ending { Some(c) => chronicleJ(c), None => jn() }),
-    kv("stretch", match v.stretch { Some(st) => stretchJ(st), None => jn() })])
+    kv("stretch", match v.stretch { Some(st) => stretchJ(st), None => jn() }),
+    kv("galaxy", galaxyJ(v.galaxy))])
 
 export pure func encodeView(v: View) -> string = encode(viewJson(v))
