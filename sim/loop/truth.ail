@@ -17,6 +17,7 @@ import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView
 import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS)
 import stapledons/sim/loop/stars (loopStarRows)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
+import stapledons/sim/loop/look (lookAt)
 import stapledons/sim/data/detect (Suite, shipSuite)
 import stapledons/sim/data/presets (Preset, presetOf)
 import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LySetting, selectUniverseWithProb, selectUniverseWithCap,
@@ -452,7 +453,8 @@ export pure func arrivalReport(tr: Truth, snap: CommitSnapshot, tArrive: float) 
         actualLabel: stateLabel(r.actualState),
         outcome: outcomeKey(r.outcome),
         outcomeTitle: r.outcomeTitle,
-        outcomeSummary: r.outcomeSummary
+        outcomeSummary: r.outcomeSummary,
+        look: Some(lookAt(tg, r.name, tArrive))
       })
     }
   }

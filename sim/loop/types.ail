@@ -375,7 +375,46 @@ export type HindsightView = {
   actualLabel: string,
   outcome: string,
   outcomeTitle: string,
-  outcomeSummary: string
+  outcomeSummary: string,
+  look: Option[WorldLookView]
+}
+
+-- What the ship sees of a world when it arrives in orbit (D-193; canon living-worlds.md §1: no
+-- picture from light-years away, the full picture only at the world). Read at arrival only, like
+-- the rest of the hindsight (D-68): it is what close-range imaging and spectra record there, and
+-- the picture a client shows is built from these fields alone (sim/loop/picture.ail).
+--   host, starTeffK, starRadiusSun, starMassSun, starLuminositySun  the host star the ship rests at
+--   starAgeGyr     the star's age when the star-age work lands (None until then)
+--   orbitAu, radiusEarth, periodDays  the planet's orbit and size (None where the world has none)
+--   rocky          a rocky surface (0.5 to 1.5 Earth radii, or in the habitable zone)
+--   insolationEarth, teqK  the starlight it gets (Earth = 1) and its equilibrium temperature at
+--                  the game's Bond albedo (celestial.habitability)
+--   tidalLockGyr   the tidal-locking time (Gladman et al. 1996 with Earth-like rigidity and Q);
+--                  None without an orbit
+--   state          the planet state found at arrival (the eight state keys)
+--   oxygen, methane, redEdge  what its air and surface show at arrival (evidence.emissionAt)
+--   source         "catalogued" | "synthesised" | "template" (the far field's host template)
+export type WorldLookView = {
+  world: string,
+  name: string,
+  host: string,
+  starTeffK: float,
+  starRadiusSun: float,
+  starMassSun: float,
+  starLuminositySun: float,
+  starAgeGyr: Option[float],
+  orbitAu: Option[float],
+  radiusEarth: Option[float],
+  periodDays: Option[float],
+  rocky: bool,
+  insolationEarth: Option[float],
+  teqK: Option[float],
+  tidalLockGyr: Option[float],
+  state: string,
+  oxygen: bool,
+  methane: bool,
+  redEdge: bool,
+  source: string
 }
 
 -- One leg flown, for the log and the chronicle.

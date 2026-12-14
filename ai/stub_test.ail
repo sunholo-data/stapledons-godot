@@ -21,7 +21,7 @@ import ./reply (pngSize)
 
 pure func routing() -> Routing = match parseRouting(join("", [
   "{\"v\":1,\"routes\":{\"text\":[{\"provider\":\"openrouter\",\"model\":\"openrouter:v/m\"},{\"provider\":\"gemini\",\"model\":\"gtext\"}],",
-  "\"portrait\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"avatar\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"feed\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"voice\":[{\"provider\":\"gemini\",\"model\":\"gtts\"}]}}"])) {
+  "\"portrait\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"avatar\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"feed\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"world\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"voice\":[{\"provider\":\"gemini\",\"model\":\"gtts\"}]}}"])) {
   Ok(r) => r, Err(_) => { routes: [] } }
 -- n$ per token and per call: 0.02/0.04 $/Mtok, 0.3/2.5 $/Mtok, 0.039 $/image, 0.5/10 $/Mtok.
 pure func stubPrices() -> [Price] = [{ provider: "openrouter", model: "openrouter:v/m", inTok: 20, outTok: 40, perCall: 0 },
@@ -96,6 +96,18 @@ export pure func checkStubImage() -> bool {
   (match blobOf(p.acts) { Some(b) => b.ext == "png" && contains(b.index, "\"width\":64,\"height\":64"), None => false }) &&
   (match okOf(av) { Some(o) => o.sha == pngSha(), None => false }) &&
   errIs(answer(bothCtx(), rq("11", "portrait", "line", ckey("portrait", "happy", "0"))), "provider_error", "gemini")
+}
+
+-- D-193: a world picture (the loop lab's arrival in orbit) routes to the image model; its key's
+-- variant is 16 hex of the content key; the stub paints the neutral PNG; a request with no scene
+-- (the game's prompt) is refused before any call.
+pure func worldRq(req: string, scene: string) -> Request =
+  {rq(req, "world", "line", { kind: "world", entityId: "world", emotion: "-", ageStage: 0, variant: "0123456789abcdef" }) | context: if scene == "" then [] else [{ name: "scene", value: CStr(scene) }]}
+export pure func checkStubWorld() -> bool {
+  let w = answer(bothCtx(), worldRq("13", "A true-colour photograph of a whole planet."));
+  (match okOf(w) { Some(o) => o.route == "gemini" && o.model == "gimage" && o.sha == pngSha() && o.usd == 0.039 && contains(o.body, "\"kind\":\"world\""), None => false }) &&
+  errIs(answer(bothCtx(), worldRq("14", "")), "bad_request", "gemini") &&
+  errIs(answer(bothCtx(), {worldRq("15", "x") | key: { kind: "world", entityId: "world", emotion: "-", ageStage: 0, variant: "0" }}), "bad_request", "none")
 }
 
 -- Stub voice (AI.5): one Ogg Opus clip, the descriptor with the derived key variant.
@@ -221,12 +233,13 @@ export pure func checkVoiceIndex() -> bool {
   (match blobOf(answer(bothCtx(), rq("9", "portrait", "line", ckey("portrait", "neutral", "0"))).acts) { Some(b) => !contains(b.index, "duration_ms") && noSide(b), None => false })
 }
 
-export pure func stubChecks() -> bool = checkStubText() && checkStubRoutes() && checkStubImage() && checkStubVoice() && checkStubBudget() && checkStubActs() && checkCacheOps() && checkStubRefusals() && checkFailedCharges() && checkInterruptedCharges() && checkVoiceIndex()
+export pure func stubChecks() -> bool = checkStubText() && checkStubRoutes() && checkStubImage() && checkStubVoice() && checkStubWorld() && checkStubBudget() && checkStubActs() && checkCacheOps() && checkStubRefusals() && checkFailedCharges() && checkInterruptedCharges() && checkVoiceIndex()
 
 test "AI.4 stub text: words for numbers, first allowed emotion, trimmed, fixture cases" { checkStubText() }
 test "AI.4 stub answers every route and stamps meta.route" { checkStubRoutes() }
 test "AI.4 stub portrait and avatar: committed PNG and descriptor" { checkStubImage() }
 test "AI.5 stub voice: one Ogg Opus clip and its descriptor" { checkStubVoice() }
+test "D-193 stub world picture: the scene is the whole prompt; a PNG on the image route; no scene is refused" { checkStubWorld() }
 test "AI.5 budget refused once the total would pass the ceiling" { checkStubBudget() }
 test "AI.5 acts: blob and usage before the result" { checkStubActs() }
 test "AI.5 blob writes: temp file, rename, then the index line" { checkCacheOps() }

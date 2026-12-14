@@ -25,12 +25,14 @@ module stapledons/sim/tools/loop_play
 -- the native terminal (raw keys); in line and plain mode, and with no `voices`, every voice is the
 -- offline line, at once.
 import std/io (print, println, eprintln, flush, readLineOpt, exit)
-import std/fs (writeFile, readFile, mkdirAll, fileExists, appendFile)
+import std/fs (writeFile, readFile, mkdirAll, fileExists, appendFile, readFileBase64, writeFileBytes)
+import std/bytes (fromBase64)
+import std/crypto (sha256Hex)
 import std/terminal (TerminalSession, readEvent)
-import std/list (map, filter, filterMap, flatMap, foldl, length, drop, take, any)
-import std/json (Json, encode, decode, getString, getNumber, jo, kv, js, ja, jb)
+import std/list (map, filter, filterE, filterMap, flatMap, foldl, length, drop, take, any, enumerate)
+import std/json (Json, encode, decode, getString, getNumber, jo, kv, js, ja, jb, jint, jnum)
 import std/math (floor, floatToInt)
-import std/string (join, lines, stripSuffix, endsWith, startsWith, length as strLength)
+import std/string (join, lines, stripSuffix, endsWith, startsWith, split, substring, length as strLength)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
@@ -41,7 +43,10 @@ import stapledons/sim/loop/screens (render, frameAnsi, frameText)
 import stapledons/sim/loop/tui (uiView, ribbonRows)
 import stapledons/sim/loop/session (Session, start, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
   keysText, view, keyFromLine, runInputKeys, runSeed, ended, kernelAgrees, digitsPending, feedLog, withLive, waitingVoice, answerVoice,
-  voiceRequest, voiceReq, voiceAnswer, Heard, isVoiceLine, voiceLine, voiceOfLine, isWaiting)
+  voiceRequest, voiceReq, voiceAnswer, Heard, isVoiceLine, voiceLine, voiceOfLine, isWaiting,
+  PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, pictureRequest, pictureReq, pictureAnswer, paintedCount, isPictureLine, pictureOfLine, pictureLine)
+import stapledons/sim/loop/picture (PictureRef, CorpusEntry, exactOf, nearestOf, pictureOf, canonical as canonicalText)
+import stapledons/sim/loop/screens (ScreenId, Hindsight)
 
 -- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
 -- build: the play clone's short commit (make play passes it), shown in the title bar so Mark knows
@@ -49,7 +54,10 @@ import stapledons/sim/loop/session (Session, start, feed, feedNow, feedAll, feed
 -- voices: the live voices' directory (tools/loop_voices.sh), or "" for offline lines only.
 -- ceiling: the per-game spend ceiling in US$ the service was started with (display only; the
 -- service enforces it).
-export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string, universe: string, build: string, voices: string, ceiling: float }
+-- pictures: the local picture corpus directory (D-193; make play PICTURES_DIR=data/raw/pictures), or ""
+-- for no pictures (none asked, none recorded; the caption still shows). graphics: how the terminal
+-- shows one: "cells" (24-bit half-block art, any true-colour terminal), "sixel", or "off" (caption).
+export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string, universe: string, build: string, voices: string, ceiling: float, pictures: string, graphics: string }
 
 type Ctx = { args: Args, base: string, resolved: Resolved }
 
@@ -129,6 +137,131 @@ func voiceNow(ctx: Ctx, session: Option[TerminalSession], s: Session, cols: int,
     }
   }
 
+-- ------------------------------------------------------------------ pictures (D-193)
+
+-- The shared corpus index (tracked, sha256-pinned blobs in the public bucket; make pictures-assets)
+-- and the player's own additions (untracked, in the corpus directory; make pictures-publish).
+pure func sharedIndex() -> string = "data/pictures/index.ndjson"
+pure func entryOf(l: string) -> Option[CorpusEntry] = match decode(l) {
+  Ok(j) => match (getString(j, "key"), getString(j, "canonical"), getString(j, "sha256")) { (Some(k), Some(c), Some(h)) => Some({ key: k, canonical: c, sha256: h }), _ => None },
+  Err(_) => None
+}
+func entriesIn(path: string) -> [CorpusEntry] ! {FS} = if fileExists(path) then filterMap(entryOf, lines(readFile(path))) else []
+pure func blobPath(dir: string, sha: string) -> string = "${dir}/blobs/${sha}.png"
+-- The corpus pictures this machine holds (the blob is here).
+func corpusHere(dir: string) -> [CorpusEntry] ! {FS} = filterE(\e. fileExists(blobPath(dir, e.sha256)), entriesIn(sharedIndex()) ++ entriesIn("${dir}/local.ndjson"))
+
+-- At most this many pictures painted live in one game (US$0.039 each at the image model's price,
+-- inside the game's spend ceiling); then the corpus and its nearest picture only.
+pure func paintCap() -> int = 8
+-- How long to wait for a painting (the image model takes 5 to 30 s), in polls of voicePollMs.
+pure func paintPolls() -> int = 400
+
+-- The picture of an arrival: the corpus's own; else, live (an attended native game with the ai
+-- service running), painted now and added to the player's corpus; else the nearest that may stand
+-- in; else none (the caption). Recorded either way.
+func resolvePicture(ctx: Ctx, session: Option[TerminalSession], s: Session, p: PictureRef) -> PictureRec ! {IO, FS} = {
+  let dir = ctx.args.pictures
+  let here = corpusHere(dir)
+  match exactOf(p.key, here) {
+    Some(e) => { at: 0, key: p.key, sha256: e.sha256, via: "corpus", shownKey: e.key, world: p.world },
+    None => {
+      let painted = match session {
+        Some(h) => if ctx.args.voices != "" && paintedCount(s) < paintCap() then paint(ctx, h, s, p) else None,
+        None => None
+      }
+      match painted {
+        Some(sha) => { at: 0, key: p.key, sha256: sha, via: "live", shownKey: p.key, world: p.world },
+        None => match nearestOf(p.conds, here) {
+          Some(e) => { at: 0, key: p.key, sha256: e.sha256, via: "nearest", shownKey: e.key, world: p.world },
+          None => { at: 0, key: p.key, sha256: "", via: "none", shownKey: "", world: p.world }
+        }
+      }
+    }
+  }
+}
+
+-- Ask the ai service (tools/loop_voices.sh runs it) to paint p; on an answer, copy the PNG into the
+-- corpus and append its index line (key, conditions, sha256, model, seed, prompt sha256, labelled
+-- generated: canon living-worlds.md acceptance 5). Any key, a refusal or the wait running out: None.
+func paint(ctx: Ctx, handle: TerminalSession, s: Session, p: PictureRef) -> Option[string] ! {IO, FS} = {
+  let req = pictureReq(s)
+  draw(ctx, { s | ui: { s.ui | message: "◌ painting ${p.name} from orbit… (any key: don't wait)" } }, ctx.resolved.dimensions.columns, ctx.resolved.dimensions.rows)
+  appendFile("${ctx.args.voices}/requests.ndjson", "${pictureRequest(p, req, s.seed)}\n")
+  match pollPicture(ctx, handle, req, paintPolls()) {
+    None => None,
+    Some(pt) => match readFileBase64("${ctx.args.voices}/cache/${pt.path}") {
+      Err(_) => None,
+      Ok(b64) => match fromBase64(b64) {
+        None => None,
+        Some(data) => {
+          let dir = ctx.args.pictures
+          mkdirAll("${dir}/blobs")
+          writeFileBytes(blobPath(dir, pt.sha256), data)
+          appendFile("${dir}/local.ndjson", "${encode(jo([kv("key", js(p.key)), kv("canonical", js(canonicalText(p.conds))), kv("sha256", js(pt.sha256)),
+            kv("model", js(pt.model)), kv("seed", jint(if s.seed < 0 then 0 - s.seed else s.seed)), kv("prompt_sha256", js(sha256Hex(p.prompt))), kv("usd", jnum(pt.usd)),
+            kv("generated", jb(true)), kv("source", js("live"))]))}\n")
+          Some(pt.sha256)
+        }
+      }
+    }
+  }
+}
+
+func pollPicture(ctx: Ctx, handle: TerminalSession, req: int, left: int) -> Option[{sha256: string, path: string, model: string, usd: float}] ! {IO, FS} = {
+  let path = "${ctx.args.voices}/out.ndjson"
+  let got = if fileExists(path) then pictureAnswer(readFile(path), req) else None
+  match got {
+    Some(Ok(pt)) => Some(pt),
+    Some(Err(_)) => None,
+    None => if left <= 0 then None else match readEvent(handle, voicePollMs()) {
+      Ok(e) => match normalize(e) {
+        NoInput => pollPicture(ctx, handle, req, left - 1),
+        Sized(_, _) => pollPicture(ctx, handle, req, left - 1),
+        _ => None
+      },
+      Err(_) => None
+    }
+  }
+}
+
+-- A picture the session wants is resolved and recorded (and the run files written).
+func pictureNowResolved(ctx: Ctx, session: Option[TerminalSession], s: Session) -> Session ! {IO, FS} =
+  match wantedPicture(s) {
+    None => s,
+    Some(p) => {
+      let next = answerPicture(s, resolvePicture(ctx, session, s, p))
+      save(ctx, next)
+      next
+    }
+  }
+
+-- The baked art for the picture shown now, if the terminal can take it and it is baked
+-- (tools/picture_bake.gd: <dir>/baked/<sha256>.cells | .six), on the Hindsight panel only.
+pure func artRows() -> int = 13
+
+-- The words beside the half-block art: where, what, how it came (labelled generated, canon
+-- living-worlds.md acceptance 5).
+pure func artLabels(s: Session) -> [string] = match (view(s).hindsight, pictureNow(s)) {
+  (Some(h), Some(r)) => {
+    let cap = match pictureOf(h) { Some(p) => split(p.caption, " · "), None => [] }
+    ["", "  ${h.name}", "  from orbit, at arrival", ""] ++ map(\c. "  ${c}", cap) ++
+      ["", if r.via == "nearest" then "  a similar world's picture," else "  a generated picture", if r.via == "nearest" then "  not this world (generated)" else "  key ${substring(r.key, 0, 8)}"]
+  },
+  _ => []
+}
+pure func besideArt(art: [string], labels: [string]) -> [string] =
+  map(\ix. { let (i, a) = ix; match drop(i, labels) { l :: _ => "${a}\u{1B}[2m${l}\u{1B}[0m", [] => a } }, enumerate(art))
+func artNow(ctx: Ctx, s: Session, rows: int) -> Option[string] ! {FS} =
+  if ctx.args.pictures == "" || ctx.args.graphics == "off" || rows < 30 || s.ui.screen != Hindsight then None
+  else match pictureNow(s) {
+    None => None,
+    Some(r) => if r.sha256 == "" then None else {
+      let path = "${ctx.args.pictures}/baked/${r.sha256}.${if ctx.args.graphics == "sixel" then "six" else "cells"}"
+      if fileExists(path) then Some(readFile(path)) else None
+    }
+  }
+
 pure func setupOf(id: string) -> Setup = match setupFor(if id == "" then "standard" else id) { Some(s) => s, None => defaultSetup() }
 
 -- The setup with the universe a run was played in: the one its record's header names (a header
@@ -173,8 +306,19 @@ func saveIfChanged(ctx: Ctx, before: Session, after: Session) -> () ! {FS} =
 -- ------------------------------------------------------------------ native: raw keys, paced ribbon
 
 func draw(ctx: Ctx, s: Session, cols: int, rows: int) -> () ! {IO, FS} {
-  let lines = render(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cols, rows)
-  print(hostText(Native, "\u{1B}[H${frameAnsi(lines)}\u{1B}[J"))
+  match artNow(ctx, s, rows) {
+    None => {
+      let lines = render(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cols, rows)
+      print(hostText(Native, "\u{1B}[H${frameAnsi(lines)}\u{1B}[J"))
+    },
+    Some(art) => {
+      -- D-193: the panel gives up its last rows to the picture, drawn below it (the transcript
+      -- keeps the caption line; nothing here reaches the run).
+      let lines = render(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cols, rows - artRows())
+      print(hostText(Native, "\u{1B}[H${frameAnsi(lines)}\u{1B}[J\n"))
+      print(if ctx.args.graphics == "sixel" then art else hostText(Native, join("\n", besideArt(split(stripSuffix(art, "\n"), "\n"), artLabels(s)))))
+    }
+  }
   flush()
 }
 
@@ -200,6 +344,7 @@ pure func digitWindowMs() -> int = 600
 
 func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS} =
   if s.ui.quit then s else if isWaiting(s) then nativeLoop(ctx, session, voiceNow(ctx, Some(session), s, cols, rows), cols, rows)
+  else if wantedPicture(s) != None && not needsRibbon(s) then nativeLoop(ctx, session, pictureNowResolved(ctx, Some(session), s), cols, rows)
   else if needsRibbon(s) then {
     let (c2, r2) = playRibbon(ctx, session, s, 1, cols, rows)
     let settled = settle(s)
@@ -241,10 +386,11 @@ func lineLoop(ctx: Ctx, s: Session, printed: int) -> Session ! {IO, FS} =
       None => { s | ui: { s.ui | quit: true } },
       Some(line) => {
         let typed = feedTyped(s, line)
-        let next = if isWaiting(typed) then {
+        let heard = if isWaiting(typed) then {
           printNew(ctx, typed, shown)
           voiceNow(ctx, None, typed, 0, 0)
         } else typed
+        let next = pictureNowResolved(ctx, None, heard)
         saveIfChanged(ctx, s, next)
         lineLoop(ctx, next, shown)
       }
@@ -274,7 +420,7 @@ export func play(args: Args) -> () ! {IO, FS} {
     },
     Ok(resolved) => {
       let ctx = { args: args, base: base, resolved: resolved }
-      let s0 = withLive(start(args.seed, withUniverse(setupOf(args.setup), args.universe), args.profile), args.voices != "" && resolved.mode == Native)
+      let s0 = withPictures(withLive(start(args.seed, withUniverse(setupOf(args.setup), args.universe), args.profile), args.voices != "" && resolved.mode == Native), args.pictures != "")
       save(ctx, s0)
       let result = run(resolved, func(session: Option[TerminalSession]) -> Session ! {IO, FS} {
         match session {
@@ -315,7 +461,7 @@ export func replay(a: { run: string, profile: string, setup: string }) -> () ! {
       let inputsSame = map(\i. i.key, s.inputs) == runInputKeys(runFile)
       let runSame = runText(s) == runFile
       let kernelSame = kernelAgrees(s, runFile)
-      if mdSame && inputsSame && runSame && kernelSame then println("play-replay: ${a.run}: ${show(length(filter(\l. l != "" && not isVoiceLine(l), keyLines)))} keys, ${show(length(filter(isVoiceLine, keyLines)))} voices, ${show(length(s.md) - 1)} screens and ${show(length(s.inputs))} inputs identical; the kernel's replay of the run file ends at the same View")
+      if mdSame && inputsSame && runSame && kernelSame then println("play-replay: ${a.run}: ${show(length(filter(\l. l != "" && not isVoiceLine(l) && not isPictureLine(l), keyLines)))} keys, ${show(length(filter(isVoiceLine, keyLines)))} voices, ${show(length(filter(isPictureLine, keyLines)))} pictures, ${show(length(s.md) - 1)} screens and ${show(length(s.inputs))} inputs identical; the kernel's replay of the run file ends at the same View")
       else {
         eprintln("play-replay: ${a.run}: MISMATCH (screens ${if mdSame then "same" else "differ"}, inputs ${if inputsSame then "same" else "differ"}, run file ${if runSame then "same" else "differs"}, kernel replay ${if kernelSame then "agrees" else "disagrees"})")
         writeFile("${base}.replayed.md", transcript(s))
@@ -407,16 +553,33 @@ export pure func stepPure(s: Session, line: string, anyLine: bool) -> (string, O
 pure func trailingNotes(text: string) -> [string] =
   filterMap(\l. match decode(l) { Ok(j) => match getString(j, "kind") { Some("note") => getString(j, "note"), _ => None }, Err(_) => None }, lines(text))
 
-export pure func rebuildLines(r: Run, trailing: [string]) -> [string] =
-  flatMap(\i. (match i.note { Some(t) => ["n${t}"], None => [] }) ++ (match i.ask { Some(q) => [i.key, q], None => [i.key] }) ++
-    (match (i.reply, i.via) { (Some(t), Some(v)) => [voiceLine(Some({ text: t, via: v }))], _ => [] }), r.inputs) ++ map(\t. "n${t}", trailing)
+export pure func rebuildLines(r: Run, trailing: [string]) -> [string] = rebuildWith(r, trailing, [])
+
+-- D-193: the run's picture lines go back into the key log after the input they followed.
+pure func picturesAfter(pics: [PictureRec], n: int) -> [string] = map(pictureLine, filter(\p. p.at == n, pics))
+export pure func rebuildWith(r: Run, trailing: [string], pics: [PictureRec]) -> [string] =
+  picturesAfter(pics, 0) ++
+  flatMap(\ix. { let (n, i) = ix; (match i.note { Some(t) => ["n${t}"], None => [] }) ++ (match i.ask { Some(q) => [i.key, q], None => [i.key] }) ++
+    (match (i.reply, i.via) { (Some(t), Some(v)) => [voiceLine(Some({ text: t, via: v }))], _ => [] }) ++ picturesAfter(pics, n + 1) }, enumerate(r.inputs)) ++ map(\t. "n${t}", trailing)
+
+pure func runPictures(text: string) -> [PictureRec] =
+  filterMap(\l. match decode(l) {
+    Ok(j) => match getString(j, "kind") {
+      Some("picture") => Some({ at: match getNumber(j, "after") { Some(x) => floatToInt(x), None => 0 }, key: strOr(j, "key"), sha256: strOr(j, "sha256"), via: strOr(j, "via"), shownKey: strOr(j, "shown"), world: strOr(j, "world") }),
+      _ => None
+    },
+    Err(_) => None
+  }, lines(text))
+pure func strOr(j: Json, k: string) -> string = match getString(j, k) { Some(x) => x, None => "" }
 
 export pure func rebuildFromRecord(setup: Setup, profile: string, runFile: string) -> Result[Session, string] =
   match decodeRun(runFile) {
     Err(e) => Err("the run record cannot be read (${e})"),
     Ok(r) => {
-      let ls = rebuildLines(r, trailingNotes(runFile))
-      let s = foldl(\acc l. if isVoiceLine(l) then answerVoice(acc, voiceOfLine(l)) else feedTyped(acc, l), withLive(start(r.seed, setup, profile), any(isVoiceLine, ls)), ls)
+      let ls = rebuildWith(r, trailingNotes(runFile), runPictures(runFile))
+      let s = foldl(\acc l. if isVoiceLine(l) then answerVoice(acc, voiceOfLine(l))
+        else if isPictureLine(l) then (match pictureOfLine(l) { Some(pr) => answerPicture(acc, pr), None => acc })
+        else feedTyped(acc, l), withPictures(withLive(start(r.seed, setup, profile), any(isVoiceLine, ls)), any(isPictureLine, ls)), ls)
       if runText(s) == runFile then Ok(s)
       else Err("its key log is missing and the record's inputs do not rebuild it (another setup or profile?)")
     }

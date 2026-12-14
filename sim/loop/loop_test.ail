@@ -6,7 +6,9 @@ module stapledons/sim/loop/loop_test
 -- `make loop-parity` runs them on the strict VM and the interpreter and compares the bytes.
 -- A test module, not a client: it may read GameState internals and the truth to check them.
 
-import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears)
+import stapledons/sim/loop/types (WorldLookView, Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears)
+import stapledons/sim/loop/look (tidalLockGyr)
+import stapledons/sim/loop/picture (Cond, PictureRef, BioKey, conditions, conditionsWith, keyOf, canonical, promptOf, pictureOf, distance, condsOfCanonical, starBucket)
 import stapledons/sim/loop/hole (holeAt, holeStartLy, holeId, holeBeta)
 import stapledons/sim/loop/life (Bind, Life, Ctx, impacts, dilemmaOf, birthCouncil, newLife, applyBind, birthsPreview, moodRate, yearTick, starbowGamma)
 import stapledons/sim/loop/state (GameState, loopParams)
@@ -45,7 +47,7 @@ import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, range, find, nthOr, zipWith, reverse)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/string (join, startsWith, split, contains, formatFixed, chars)
+import std/string (join, startsWith, endsWith, split, contains, formatFixed, chars)
 import std/math (absFloat, ceil, floatToInt, floor, intToFloat)
 
 -- ------------------------------------------------------------------ helpers
@@ -1600,6 +1602,93 @@ export pure func lifeTrace(seed: int) -> string {
     map(\k. "${k.id} ${show(k.headcount)} mood ${show(k.mood)} trust ${show(k.trust)}", c.cohorts))
 }
 
+
+-- ------------------------------------------------------------------ pictures of worlds (D-193)
+
+-- An arrival records what the ship sees in orbit (HindsightView.look), and only an arrival: the
+-- opening has no hindsight, so no look; the look's state is the state found; a world with life
+-- has a picture whose key is the sha256 of its canonical conditions (64 hex) and whose prompt
+-- names neither the world nor its star (the key is shared by every world in those conditions).
+pure func isHex64(k: string) -> bool = length(chars(k)) == 64 && all(\c. contains("0123456789abcdef", c), chars(k))
+pure func checkPictureAtArrival(seed: int) -> bool {
+  let s0 = start(seed, defaultSetup(), "default");
+  let s1 = foldl(\s line. feedAll(s, lineEvents(line, false)), s0, ["1py"]);
+  let v = observe(s1.st);
+  let before = match (observe(s0.st)).hindsight { None => true, Some(_) => false };
+  before && match v.hindsight {
+    None => false,
+    Some(h) => match h.look {
+      None => false,
+      Some(l) => l.state == h.actualState && l.world == h.world && match pictureOf(h) {
+        None => l.state == "sterile",
+        Some(p) => l.state != "sterile" && isHex64(p.key) && p.key == keyOf(conditions(l)) && not contains(p.prompt, l.host) && not contains(p.prompt, h.name)
+      }
+    }
+  }
+}
+
+test "pictureAtArrival: an arrival carries the look in orbit; a living world's picture key is its conditions' sha256 and its prompt names no world" { checkPictureAtArrival(7) && checkPictureAtArrival(126) }
+
+pure func lookFixture(teff: float, ins: float, r: float, lock: float, state: string) -> WorldLookView =
+  { world: "w", name: "Somewhere · world 2", host: "Somewhere", starTeffK: teff, starRadiusSun: 0.4, starMassSun: 0.4, starLuminositySun: 0.03, starAgeGyr: None,
+    orbitAu: Some(0.15), radiusEarth: Some(r), periodDays: Some(20.0), rocky: true, insolationEarth: Some(ins), teqK: Some(250.0), tidalLockGyr: Some(lock),
+    state: state, oxygen: true, methane: false, redEdge: true, source: "synthesised" }
+
+-- Same conditions, same picture: two worlds whose numbers differ inside the same buckets share the
+-- key and the prompt; a bucket that differs (the state, the star class, the light) changes the key;
+-- the canonical text round-trips; a corpus picture of other life or another star class never stands
+-- in for a world (distance None), one that differs in a bucket is further than an exact match.
+pure func checkPictureSameConditions() -> bool {
+  let a = lookFixture(3300.0, 0.9, 1.05, 0.0001, "complex");
+  let b = { lookFixture(3420.0, 1.02, 1.2, 0.3, "complex") | world: "x", name: "Elsewhere · HZ world", host: "Elsewhere" };
+  let c = lookFixture(3300.0, 0.9, 1.05, 0.0001, "microbial");
+  let d = lookFixture(5700.0, 0.9, 1.05, 0.0001, "complex");
+  let e = lookFixture(3300.0, 0.5, 1.05, 0.0001, "complex");
+  let ka = keyOf(conditions(a));
+  ka == keyOf(conditions(b)) && promptOf(conditions(a)) == promptOf(conditions(b)) &&
+  ka != keyOf(conditions(c)) && ka != keyOf(conditions(d)) && ka != keyOf(conditions(e)) &&
+  condsOfCanonical(canonical(conditions(a))) == Some(conditions(a)) &&
+  distance(conditions(a), conditions(b)) == Some(0) && distance(conditions(a), conditions(c)) == None && distance(conditions(a), conditions(d)) == None &&
+  (match distance(conditions(a), conditions(e)) { Some(n) => n > 0, None => false }) &&
+  starBucket(2700.0) == "M-late" && starBucket(5772.0) == "G" && starBucket(6500.0) == "F"
+}
+
+test "pictureSameConditions: the same buckets give the same key and prompt; any bucket that differs changes the key; the nearest corpus picture keeps the life and star class" { checkPictureSameConditions() }
+
+-- The tidal-locking time (Gladman et al. 1996): Earth at 1 AU is not locked in a billion years (about
+-- 5 Gyr), an Earth at 0.122 AU from a 0.35-sun M dwarf locks in well under a million years.
+pure func checkPictureLockPhysics() -> bool =
+  (match tidalLockGyr(1.0, 1.0, 1.0) { Some(t) => t > 3.0 && t < 8.0, None => false }) &&
+  (match tidalLockGyr(0.122, 1.0, 0.35) { Some(t) => t < 0.001, None => false }) &&
+  tidalLockGyr(0.0, 1.0, 1.0) == None && tidalLockGyr(1.0, 0.3, 1.0) == None
+
+-- The trait slot (D-194): without a biosphere the slot reads "none", so keys made before traits
+-- stay valid; with one, the schema id and the orbit-visible buckets join (energy, colour, realm,
+-- biome) and the prompt draws the biosphere's pigment and spread; buckets invisible from orbit
+-- (body, flight, mode, script) change nothing; another colour or another schema changes the key.
+pure func bioFixture(schema: string, colour: string, body: string) -> BioKey =
+  { schema: schema, buckets: [("star", "M"), ("stage", "complex"), ("energy", "oxygenic"), ("colour", colour), ("realm", "land"), ("biome", "terminator"),
+    ("body", body), ("flight", "giants"), ("mode", "-"), ("script", "-")] }
+pure func checkPictureTraitSlot() -> bool {
+  let a = lookFixture(3300.0, 0.9, 1.05, 0.0001, "complex");
+  let none = conditionsWith(a, None);
+  let t1 = conditionsWith(a, Some(bioFixture("biosphere-0.1.1", "near-black", "bilateral")));
+  let t2 = conditionsWith(a, Some(bioFixture("biosphere-0.1.1", "near-black", "radial")));
+  let t3 = conditionsWith(a, Some(bioFixture("biosphere-0.1.1", "dark-red", "bilateral")));
+  let t4 = conditionsWith(a, Some(bioFixture("biosphere-0.2.0", "near-black", "bilateral")));
+  let p1 = promptOf(t1);
+  none == conditions(a) && endsWith(canonical(none), "|traits=none") &&
+  endsWith(canonical(t1), "|traits=biosphere-0.1.1/energy:oxygenic,colour:near-black,realm:land,biome:terminator") &&
+  keyOf(t1) == keyOf(t2) && keyOf(t1) != keyOf(t3) && keyOf(t1) != keyOf(t4) && keyOf(t1) != keyOf(none) &&
+  contains(p1, "near-black") && contains(p1, "terminator") && not contains(p1, "bilateral") &&
+  condsOfCanonical(canonical(t1)) == Some(t1) &&
+  (match distance(t1, t3) { Some(n) => n >= 3, None => false })
+}
+
+test "pictureTraitSlot: the biosphere's orbit-visible buckets join the key under its schema id; none keeps the old keys; body plans share a picture" { checkPictureTraitSlot() }
+
+test "pictureLockPhysics: Earth at 1 AU spins (about 5 Gyr to lock); an M-dwarf habitable-zone Earth locks fast" { checkPictureLockPhysics() }
+
 export pure func loopVm(_u: int) -> string {
   let s7 = newGame(7, defaultSetup());
   verdict([
@@ -1658,6 +1747,10 @@ export pure func loopVm(_u: int) -> string {
     ("holeOnChart", checkHoleOnChart(7)),
     ("holeHidesPass", checkHoleHidesPass(7)),
     ("holeScreens", checkHoleScreens(7)),
+    ("pictureAtArrival", checkPictureAtArrival(7) && checkPictureAtArrival(126)),
+    ("pictureSameConditions", checkPictureSameConditions()),
+    ("pictureLockPhysics", checkPictureLockPhysics()),
+    ("pictureTraitSlot", checkPictureTraitSlot()),
     ("fateRules", checkFateRules()),
     ("fateAtN", checkFateAtN(7) && checkFateAtN(11))
   ], "loop-ok", "loop-BAD")

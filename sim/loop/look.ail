@@ -1,0 +1,86 @@
+module stapledons/sim/loop/look
+
+-- D-193 (loop-lab §4.1, "Pictures of worlds"): what the ship sees of a world when it arrives in
+-- orbit, the WorldLookView the arrival's hindsight carries. Canon (living-worlds.md §1): from
+-- light-years away a world is a point and its spectrum, no picture; the full picture only at the
+-- world. So this is read at arrival only, from the world's truth at the arrival time, exactly as
+-- the rest of the hindsight is (truth.arrivalReport is its one caller; D-68).
+--
+-- Every number is a sim or package field: the star's row (stars.ail, or the far field's host
+-- template), the planet's orbit and size (evidence.Target), the starlight and equilibrium
+-- temperature from sunholo/celestial habitability, what the air and surface show from
+-- evidence.emissionAt (the truth the instruments would record at close range). One formula is
+-- this module's own, the tidal-locking time, an interim until the seeded biosphere traits (D-194)
+-- carry rotation in sunholo/worlds:
+--   T_lock = 6 a^6 R mu / (m_planet m_star^2) x 1e10 years   (SI; mu = 3e10 N/m^2)
+-- (Gladman et al. 1996, Icarus 122, 166, in the form Wikipedia's "Tidal locking" quotes, with
+-- Q = 100 and an initial spin of about 12 hours). Earth at 1 AU: 5.3 Gyr, not locked; an Earth
+-- at 0.12 AU from a 0.35-sun M dwarf: about 10^5 years, locked. The planet's mass is the central
+-- mass for its radius (worlds planet_model.massForRadius at its median); a world outside that
+-- model's 0.5 to 16 Earth radii has no locking time.
+-- Pure; strict-bytecode clean.
+
+import stapledons/sim/loop/types (WorldLookView)
+import stapledons/sim/loop/stars (starLuminositySun, starRadiusMassSun)
+import stapledons/sim/evidence (Target, emissionAt)
+import stapledons/sim/hindsight (stateKey)
+import stapledons/sim/data/worlds_rules (assumedBondAlbedo)
+import pkg/sunholo/observe/belief (HostM)
+import pkg/sunholo/observe/constants (auM, earthRadiusM)
+import pkg/sunholo/celestial/habitability (insolationEarth, equilibriumK)
+import pkg/sunholo/worlds/planet_model (massForRadius)
+import std/math (pow)
+import std/string (startsWith)
+import std/option (Option, Some, None)
+
+pure func earthMassKg() -> float = 5.9722e24
+pure func sunMassKg() -> float = 1.98892e30
+pure func rigidityNm2() -> float = 3.0e10
+
+-- The tidal-locking time (Gyr) of a planet of radiusEarth at aAu from a star of mSun (see above).
+export pure func tidalLockGyr(aAu: float, radiusEarth: float, mSun: float) -> Option[float] =
+  if aAu <= 0.0 || mSun <= 0.0 || radiusEarth < 0.5 || radiusEarth > 16.0 then None else {
+    let a = aAu * auM();
+    let r = radiusEarth * earthRadiusM();
+    let mp = massForRadius(radiusEarth, 0.5) * earthMassKg();
+    let ms = mSun * sunMassKg();
+    Some(6.0 * pow(a, 6.0) * r * rigidityNm2() / (mp * ms * ms) * 10.0)
+  }
+
+-- Where the world's data came from: a catalogued planet, one synthesised around a real star, or
+-- a far-field world around the host template (lab_source.templatePlanet, ids "far:...").
+pure func sourceOf(t: Target) -> string =
+  if t.catalogued then "catalogued" else if startsWith(t.world, "far:") then "template" else "synthesised"
+
+-- What the ship records of the world t, named name, on arriving at galaxy time tArrive.
+export pure func lookAt(t: Target, name: string, tArrive: float) -> WorldLookView {
+  let isFgk = t.hostClass != HostM;
+  let (rStar, mStar) = starRadiusMassSun(t.host, isFgk);
+  let lum = starLuminositySun(t.host, isFgk);
+  let em = emissionAt(t, tArrive);
+  let ins = match t.aAu { Some(a) => if a > 0.0 && lum > 0.0 then Some(insolationEarth(lum, a)) else None, None => None };
+  let teq = match t.aAu { Some(a) => if a > 0.0 && t.teffK > 0.0 && t.rSun > 0.0 then Some(equilibriumK(t.teffK, t.rSun, a, assumedBondAlbedo())) else None, None => None };
+  let lock = match (t.aAu, t.radiusEarth) { (Some(a), Some(r)) => tidalLockGyr(a, r, mStar), _ => None };
+  {
+    world: t.world,
+    name: name,
+    host: t.host,
+    starTeffK: t.teffK,
+    starRadiusSun: if t.rSun > 0.0 then t.rSun else rStar,
+    starMassSun: mStar,
+    starLuminositySun: lum,
+    starAgeGyr: None,
+    orbitAu: t.aAu,
+    radiusEarth: t.radiusEarth,
+    periodDays: t.periodD,
+    rocky: t.rocky,
+    insolationEarth: ins,
+    teqK: teq,
+    tidalLockGyr: lock,
+    state: stateKey(em.state),
+    oxygen: em.oxygen,
+    methane: em.methane,
+    redEdge: em.redEdge,
+    source: sourceOf(t)
+  }
+}

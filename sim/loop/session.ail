@@ -15,6 +15,7 @@ import ./view (observe, encodeView)
 import ./record (Input, headerLine, inputLine, setupFor, decodeRun, replayRun)
 import ./types (View, Event, Setup, VoiceAsk, VoiceReply, defaultSetup, kernelVersion)
 import ./tui (Ui, Outcome, initialUi, uiView, onKey, afterStep, actionKind, onRefused, ribbonDone, ribbonRows, frame, endDigits, lineEvents)
+import ./picture (PictureRef, pictureOf, shortKey)
 import ./screens (ScreenId, Timeline, Profile, profileNamed, render, frameText, frameAnsi, screenName)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
@@ -45,8 +46,19 @@ export type Session = {
   keys: [string],
   steps: int,
   live: bool,
-  waiting: Option[Waiting]
+  waiting: Option[Waiting],
+  pictures: bool,
+  wantPicture: Option[PictureRef],
+  shown: [PictureRec]
 }
+
+-- D-193: a picture the game showed (or could not), recorded like a voice: the arrival's content
+-- key, the PNG's sha256 and how it came (corpus: the picture of this key from the corpus; live:
+-- painted now through the ai service; nearest: the corpus's nearest picture, `shownKey`, standing in
+-- for a missing one; none: no picture, the caption only). `at` is the number of inputs played when
+-- it was shown. It goes into the run file and the key log, so a replay shows the same picture
+-- offline; it never reaches step (pictures change nothing in the game, AC15).
+export type PictureRec = { at: int, key: string, sha256: string, via: string, shownKey: string, world: string } deriving (Eq)
 
 pure func section(title: string, body: string) -> string = "## ${title}\n\n```text\n${body}\n```\n"
 
@@ -55,7 +67,7 @@ export pure func frameNow(s: Session) -> string = frame(s.profile, s.ui, s.v, tr
 export pure func start(seed: int, setup: Setup, profileName: string) -> Session = {
   let st = newGame(seed, setup)
   let p = profileNamed(profileName)
-  let s0 = { seed: seed, setup: setup, profile: p, st: st, v: observe(st), ui: initialUi(), inputs: [], pending: [], md: [], keys: [], steps: 0, live: false, waiting: None }
+  let s0 = { seed: seed, setup: setup, profile: p, st: st, v: observe(st), ui: initialUi(), inputs: [], pending: [], md: [], keys: [], steps: 0, live: false, waiting: None, pictures: false, wantPicture: None, shown: [] }
   { s0 | md: ["# Stapledon's Voyage, loop lab: seed ${show(seed)}\n\n${kernelVersion()} · setup ${setup.setupId} · screen profile ${p.name} · ${show(transcriptWidth())} columns\n", section("start", frameNow(s0))] }
 }
 
@@ -144,12 +156,103 @@ pure func stepWith(s1: Session, n: int, label: string, k: string, ask: Option[st
       let kind = actionKind(v, k)
       let v2 = observe(st2)
       let ui2 = afterStep(s1.ui, v2, kind, evs)
-      let s2 = { s1 | st: st2, v: v2, ui: ui2, inputs: s1.inputs ++ [recOf(k, joinNotes(s1.pending), ask, reply)], pending: [] }
+      let s2 = { s1 | st: st2, v: v2, ui: ui2, inputs: s1.inputs ++ [recOf(k, joinNotes(s1.pending), ask, reply)], pending: [], wantPicture: if s1.pictures then newPicture(v, v2) else None }
       if ui2.screen == Timeline then { s2 | md: s2.md ++ [section("${show(n)} · key ${label} · step `${k}` · time passes", frame(s2.profile, { ui2 | shown: if ui2.watching then ui2.shown else ribbonRows(ui2) }, v2, transcriptWidth(), 0))] }
       else withFrame(s2, "${show(n)} · key ${label} · step `${k}`")
     }
   }
 }
+
+-- ------------------------------------------------------------------ pictures (D-193)
+
+-- A new arrival at a world with life wants its picture (the hindsight changed to another arrival).
+pure func newPicture(before: View, after: View) -> Option[PictureRef] = match after.hindsight {
+  None => None,
+  Some(h) => {
+    let fresh = match before.hindsight { Some(b) => b.world != h.world || b.tArrive != h.tArrive, None => true }
+    if fresh then pictureOf(h) else None
+  }
+}
+
+export pure func withPictures(s: Session, on: bool) -> Session = { s | pictures: on }
+export pure func wantedPicture(s: Session) -> Option[PictureRef] = s.wantPicture
+
+-- The picture shown now for the newest arrival, if one was recorded for it.
+export pure func pictureNow(s: Session) -> Option[PictureRec] = match s.v.hindsight {
+  None => None,
+  Some(h) => match reverse(filter(\x. x.world == h.world, s.shown)) { r :: _ => Some(r), [] => None }
+}
+
+pure func viaWords(via: string) -> string = match via {
+  "corpus" => "from the corpus", "live" => "generated now", "nearest" => "a similar world's picture (generated), not this one", _ => "no picture yet: caption only"
+}
+
+-- The picture the shell resolved (or None found): recorded in the run, the key log and the transcript.
+export pure func answerPicture(s: Session, r: PictureRec) -> Session = match s.wantPicture {
+  None => s,
+  Some(p) => {
+    let rec = { r | at: length(s.inputs), key: p.key, world: p.world }
+    { s | wantPicture: None, shown: s.shown ++ [rec], keys: s.keys ++ [pictureLine(rec)],
+      md: s.md ++ ["▣ picture of ${p.name} from orbit: ${p.caption} · ${viaWords(rec.via)} · key ${shortKey(p.key)}${if rec.sha256 == "" then "" else " · png ${shortKey(rec.sha256)} · a generated image"}\n"] }
+  }
+}
+
+pure func picJson(r: PictureRec) -> Json =
+  jo([kv("key", js(r.key)), kv("sha256", js(r.sha256)), kv("via", js(r.via)), kv("shown", js(r.shownKey)), kv("world", js(r.world))])
+
+-- The key log's picture line: <picture {"key":…,"sha256":…,"via":…,"shown":…,"world":…}>.
+export pure func pictureLine(r: PictureRec) -> string = "<picture ${encode(picJson(r))}>"
+export pure func isPictureLine(line: string) -> bool = startsWith(line, "<picture ")
+pure func strOf(j: Json, k: string) -> string = match getString(j, k) { Some(x) => x, None => "" }
+export pure func pictureOfLine(line: string) -> Option[PictureRec] =
+  match decode(stripSuffix(stripPrefix(line, "<picture "), ">")) {
+    Ok(j) => Some({ at: 0, key: strOf(j, "key"), sha256: strOf(j, "sha256"), via: strOf(j, "via"), shownKey: strOf(j, "shown"), world: strOf(j, "world") }),
+    Err(_) => None
+  }
+
+-- The run file's picture lines (after the inputs; decodeRun skips them, so they never reach step).
+pure func pictureRunLine(r: PictureRec) -> string =
+  encode(jo([kv("kind", js("picture")), kv("after", jint(r.at)), kv("key", js(r.key)), kv("sha256", js(r.sha256)), kv("via", js(r.via)), kv("shown", js(r.shownKey)), kv("world", js(r.world))]))
+
+-- The ai service's request for a picture (kind world, D-193): the key's variant is 16 hex of the
+-- content key, the prompt goes as the context's `scene` (the service adds nothing), the seed is
+-- the run's. Its request number is apart from the voices' (1,000,000 + the inputs so far).
+export pure func pictureReq(s: Session) -> int = 1000000 + length(s.inputs)
+export pure func pictureRequest(p: PictureRef, req: int, seed: int) -> string =
+  encode(jo([kv("v", jint(1)), kv("type", js("request")), kv("req", js(show(req))), kv("kind", js("world")), kv("purpose", js("line")),
+    kv("key", jo([kv("kind", js("world")), kv("entity_id", js("world")), kv("emotion", js("-")), kv("age_stage", jint(0)), kv("variant", js(shortKey(p.key)))])),
+    kv("seed", jint(if seed < 0 then 0 - seed else seed)),
+    kv("constraints", jo([kv("max_chars", jint(4000)), kv("no_numerals", jb(false)), kv("emotions", ja([]))])),
+    kv("context", jo([kv("scene", js(p.prompt)), kv("conditions", js(p.key))])),
+    kv("expires_tick", jint(0))]))
+
+-- The service's answer to a picture request: the PNG's sha256, its path in the service's cache
+-- directory, the model and what it cost; Err(code) when it refused; None while nothing has come.
+export type Painted = { sha256: string, path: string, model: string, usd: float }
+export pure func pictureAnswer(outText: string, req: int) -> Option[Result[Painted, string]] =
+  foldl(\acc l. match acc { Some(_) => acc, None => paintedOf(l, show(req)) }, None, lines(outText))
+
+pure func paintedOf(l: string, req: string) -> Option[Result[Painted, string]] = match decode(l) {
+  Err(_) => None,
+  Ok(j) => match getString(j, "type") {
+    Some("fatal") => Some(Err(match getString(j, "code") { Some(c) => c, None => "fatal" })),
+    Some("result") => if getString(j, "req") != Some(req) then None
+      else if getString(j, "status") == Some("ok") then (match (getString(j, "sha256"), get(j, "asset")) {
+        (Some(sha), Some(a)) => (match getString(a, "path") {
+          Some(path) => Some(Ok({ sha256: sha, path: path,
+            model: match get(j, "meta") { Some(m) => (match getString(m, "model") { Some(x) => x, None => "" }), None => "" },
+            usd: match get(j, "meta") { Some(m) => (match getNumber(m, "usd") { Some(u) => u, None => 0.0 }), None => 0.0 } })),
+          None => Some(Err("bad_output"))
+        }),
+        _ => Some(Err("bad_output"))
+      })
+      else Some(Err(match getString(j, "code") { Some(c) => c, None => "error" })),
+    _ => None
+  }
+}
+
+-- How many pictures this game has painted live (the shell stops asking at its cap).
+export pure func paintedCount(s: Session) -> int = length(filter(\r. r.via == "live", s.shown))
 
 -- ------------------------------------------------------------------ voices (A2)
 
@@ -183,10 +286,11 @@ export pure func isVoiceLine(line: string) -> bool = startsWith(line, "<voice ")
 -- (every voice asked then logged a line, offline ones too), so it is replayed live: each voice
 -- line answers the key waiting for it. A log without them was played without, and is replayed so.
 export pure func feedLog(s: Session, ls: [string]) -> Session = {
-  let s0 = { s | live: any(isVoiceLine, ls) }
+  let s0 = { s | live: any(isVoiceLine, ls), pictures: any(isPictureLine, ls) }
   let done = foldl(\acc l. if acc.ui.quit then acc else if isVoiceLine(l) then answerVoice(acc, voiceOfLine(l))
+    else if isPictureLine(l) then (match pictureOfLine(l) { Some(r) => answerPicture(acc, r), None => acc })
     else match keyFromLine(l) { Some(ev) => feedNow(offlineIfWaiting(acc), ev), None => acc }, s0, ls)
-  { offlineIfWaiting(done) | live: s.live }
+  { offlineIfWaiting(done) | live: s.live, pictures: s.pictures }
 }
 
 -- Nothing came: the offline line, logged as such.
@@ -268,6 +372,7 @@ export pure func view(s: Session) -> View = s.v
 -- last input go on `note` lines, which decodeRun skips (so they never reach step).
 export pure func runLines(s: Session) -> [string] =
   headerLine(s.seed, s.setup) :: map(\i. inputLine({ key: i.key, note: i.note, ask: i.ask, reply: i.reply, via: i.via }), s.inputs) ++
+    map(pictureRunLine, s.shown) ++
     map(\t. encode(jo([kv("kind", js("note")), kv("after", jint(length(s.inputs))), kv("note", js(t))])), s.pending)
 
 -- The kernel's replay of a run file (record.decodeRun, replayRun) ends at the same View as the

@@ -41,13 +41,16 @@ keyfile() {
 	v=
 }
 g=$(keyfile gemini GOOGLE_API_KEY); o=$(keyfile openrouter OPENROUTER_API_KEY)
-cleanup() { rm -f "$dir/.key_gemini" "$dir/.key_openrouter" "$dir/in.fifo"; [ -n "${feed:-}" ] && kill "$feed" 2>/dev/null; [ -n "${svc:-}" ] && kill "$svc" 2>/dev/null; return 0; }
-trap cleanup EXIT INT TERM
+cleanup() { rm -f "$dir/.key_gemini" "$dir/.key_openrouter" "$dir/in.fifo"; [ -n "${feed:-}" ] && kill "$feed" 2>/dev/null; [ -n "${svc:-}" ] && kill "$svc" 2>/dev/null; [ -n "${baker:-}" ] && kill "$baker" 2>/dev/null; return 0; }
+trap cleanup EXIT INT TERM HUP
 
 allowed=0
 if [ -t 0 ] && [ -t 1 ] && [ -n "$g$o" ]; then allowed=1; fi
 if [ $allowed = 1 ]; then
-	cfg="{\"provider\":\"live\",\"keys_present\":[],\"text_only\":true,\"cache_dir\":\"$dir/cache\",\"routing\":\"$root/data/ai/routing.json\",\"fixtures\":\"$root/ai/fixtures\",\"ceiling_usd\":$ceiling,\"spent\":[]}"
+	# Text only (voices are words), unless pictures are on (D-193): then the image route serves world
+	# pictures too; the TUI asks for no other media kind.
+	textonly=true; [ -n "${LOOP_PICTURES_DIR:-}" ] && textonly=false
+	cfg="{\"provider\":\"live\",\"keys_present\":[],\"text_only\":$textonly,\"cache_dir\":\"$dir/cache\",\"routing\":\"$root/data/ai/routing.json\",\"fixtures\":\"$root/ai/fixtures\",\"ceiling_usd\":$ceiling,\"spent\":[]}"
 	image=$(sed -n 's/.*"image": *"\([^"]*\)".*/\1/p' data/ai/models.json | head -1)
 	# The service reads requests from a FIFO that tail -f feeds, and answers into out.ndjson.
 	rm -f "$dir/in.fifo"; mkfifo "$dir/in.fifo" || exit 2
@@ -61,5 +64,12 @@ else
 	if [ -z "$g$o" ]; then why="no key (save one in the app's Live AI panel, or set GOOGLE_API_KEY / OPENROUTER_API_KEY)"; else why="not a terminal"; fi
 	echo "loop_voices: live voices off: $why; every voice is its offline line" >&2
 	printf '%s\n' '{"v":1,"type":"fatal","code":"config","detail":"live voices off"}' > "$dir/out.ndjson"
+fi
+# D-193: pictures of worlds. The same service paints a missing world picture (kind world, the
+# image route, the same ledger and ceiling); the TUI copies it into the corpus (LOOP_PICTURES_DIR)
+# and this loop bakes it for the terminal (Godot headless, tools/picture_bake.gd) within seconds.
+if [ $allowed = 1 ] && [ -n "${LOOP_PICTURES_DIR:-}" ]; then
+	( while kill -0 $$ 2>/dev/null; do sh tools/picture_assets.sh bake-missing "$LOOP_PICTURES_DIR" > "$dir/bake.log" 2>&1; sleep 2; done ) &
+	baker=$!
 fi
 "$@"
