@@ -38,19 +38,26 @@
       "package": "none",
       "action": "none",
       "reason": "Shell glue and the existing read-only evidence guard; no new dependency or online registry query."
+    },
+    {
+      "milestone": "M4",
+      "package": "none",
+      "action": "none",
+      "reason": "Judge follow-ups reuse Godot OS.execute/Thread, system Perl process groups, existing shell fixture patterns and the unchanged evidence guard."
     }
   ],
   "velocity": {
-    "target_loc_per_day": 625,
-    "estimated_total_loc": 625,
+    "target_loc_per_day": 795,
+    "estimated_total_loc": 795,
     "estimated_days": 1,
-    "estimated_executor_minutes": 105,
-    "basis": "Three focused 35-minute runs, each at most 250 LOC, reusing the existing Godot test, benchmark upload, AI key-path and evidence-guard patterns. The 165 LOC above the design estimate covers upload failure matrices, binary/value parity fixtures and pull-before-publish controls."
+    "estimated_executor_minutes": 140,
+    "basis": "Four focused 35-minute runs, each at most 250 LOC. M1-M3 total 625 LOC; M4 adds an estimated 170 LOC for the judge-named process-group and pull-parking fixes, their red-first fixtures, and the missing preservation checks."
   },
   "critical_path": [
     "M1",
     "M2",
-    "M3"
+    "M3",
+    "M4"
   ],
   "pause_points": [],
   "questions_for_mark": [],
@@ -343,6 +350,117 @@
       "commits": [
         "0a5c7c7c"
       ]
+    },
+    {
+      "id": "M4",
+      "description": "Judge follow-ups (rows 7by and 7bz): process-group-bounded uploads, collision-refusing pull parking, missing killing checks, toast-reason documentation and a real civic.contact fixture",
+      "estimated_loc": 170,
+      "executor_minutes": 35,
+      "dependencies": [
+        "M2",
+        "M3"
+      ],
+      "files": [
+        "ui/playtest_exporter.gd",
+        "tests/test_playtest_exporter.gd",
+        "tools/pull_playtest_log.sh",
+        "tests/test_pull_playtest_log.sh",
+        "design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md"
+      ],
+      "tests": [
+        {
+          "id": "M4.1",
+          "test": "tests/test_playtest_exporter.gd · test_pipe: process-group alarm closes a descendant-held pipe",
+          "fixture_and_assertion": "Generate a test-local executable that records one fake receipt, starts /bin/sleep 30 in the background and waits with stdout/stderr inherited. With a 1 s alarm, assert completion in under 5000 ms (1 s alarm plus 4 s margin), exact timeout/local toast, no success tick, one receipt, worker cleanup and all four local files. Red on the old exec-only alarm, which waits about 30 s for the child-held pipe.",
+          "kills_which_mutation": "Restore the old exec-only program: alarm %d; exec @ARGV; exit 127;"
+        },
+        {
+          "id": "M4.2",
+          "test": "tests/test_playtest_exporter.gd · existing test_success and test_failures preserve child rc and every toast through the new Perl parent",
+          "fixture_and_assertion": "The existing fast fixture still performs both copies with rc 0 and exact success; all M2.7 no-CLI, auth, permission, exit42 and sleeping rows retain exact failure/timeout toasts and no success tick.",
+          "kills_which_mutation": "Make the Perl parent exit 1 after waitpid instead of propagating the child's wait status."
+        },
+        {
+          "id": "M4.3",
+          "test": "tests/test_playtest_exporter.gd · strengthened M2.6 asserts the full Homebrew/local PATH prefix and new wrapper argv",
+          "fixture_and_assertion": "For both copies and Cloud SDK arms, require argv[3] to equal PATH=/opt/homebrew/bin:/usr/local/bin: plus the inherited PATH. Replace the obsolete exact old-Perl-source assertion with checks for -e, embedded alarm 60, /usr/bin/env and the CLI position.",
+          "kills_which_mutation": "Delete /opt/homebrew/bin:/usr/local/bin: from the constructed PATH."
+        },
+        {
+          "id": "M4.4",
+          "test": "tests/test_playtest_exporter.gd · test_toast: the toast expires at three seconds",
+          "fixture_and_assertion": "Disable automatic processing on a tree-attached exporter, toast a fixture string, then manually process 2.9 s and 0.2 s. Assert the correct text is visible initially and at 2.9 s, and hidden at 3.1 s; no real 3 s wait.",
+          "kills_which_mutation": "Set TOAST_S=30; removing only the expiry hide must also fail the 3.1 s assertion."
+        },
+        {
+          "id": "M4.5",
+          "test": "design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md · W16-2 reason list names local error",
+          "fixture_and_assertion": "A red-first grep requires the exact phrase `local error` (failed pointer write or thread start) in the W16-2 failure-reason list; it is absent at base. Existing N4 checks already pin the honest runtime toast.",
+          "kills_which_mutation": "Remove the whole local error (failed pointer write or thread start) phrase from the amended design line."
+        },
+        {
+          "id": "M4.6",
+          "test": "tests/test_playtest_exporter.gd · strengthened test_review uses real civic.contact keys",
+          "fixture_and_assertion": "Replace invented state=listening with active_host_id=orb_sol-a:1, active_target_decoding={status:no_active_carrier} and last_contact_outcome=radio_silence beside known_hosts, all from encodeCivicContactJson in sim/protocol_civic.ail. Assert those values and that no state key exists; retain the production world.civic.contact source check.",
+          "kills_which_mutation": "Restore the invented state fixture key in place of the three named real keys."
+        },
+        {
+          "id": "M4.7",
+          "test": "tests/test_pull_playtest_log.sh · stale pid parking refuses without nesting or deletion",
+          "fixture_and_assertion": "In a same-pid sh -c wrapper, pre-create .playtest-prior.$$/kept.txt beside the destination and exec the helper. Assert nonzero rc and prior parking path already exists, byte-identical old destination and stale tree, no nested destination, no consumer, staging removed and no candidate output. Red at base on a guard-capable host because the clean pull nests and deletes the stale tree.",
+          "kills_which_mutation": "Delete the -e/-L parking-path existence refusal before prior is assigned or any move occurs."
+        },
+        {
+          "id": "M4.8",
+          "test": "tests/test_pull_playtest_log.sh · fake Perl proves the default alarm is 120 for both fetches",
+          "fixture_and_assertion": "Put fake perl first on PATH; append shell positional $3 (after -e and the program) to PERL_ALARM_LOG, then exec /usr/bin/perl with all arguments. A clean pull returns 0 and the log is exactly 120 on two lines, using the existing fake-on-PATH pattern and no new production flag.",
+          "kills_which_mutation": "Change the helper's default alarm from 120 to 0."
+        }
+      ],
+      "gates": [
+        {
+          "id": "M4-G0",
+          "command": "make import AILANG=runtime/bin/ailang",
+          "expected_base": "Planner measured exit 0 in 3 s at a64105cf, with nonfatal positions.csv translation and sandbox-denied editor-settings diagnostics."
+        },
+        {
+          "id": "M4-G1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd",
+          "expected_base": "Planner measured exit 0, playtest-exporter: 190 passed, 0 failures in 19 s. Final acceptance is exit 0, nonzero passes and 0 failures including pipe/toast/success/every M2.7 row."
+        },
+        {
+          "id": "M4-G2",
+          "command": "sh tests/test_pull_playtest_log.sh",
+          "expected_base": "Planner measured exit 1, pull-playtest-log: 167 passed, 23 failures in 3 s because this sandbox denies the unchanged evidence guard's /tmp mktemp; this is not a clean product baseline. Final acceptance is exit 0, nonzero passes and 0 failures on a guard-capable Studio host, with no new failing name."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Exit 0. M4 adds no .gd and therefore no .uid; existing exporter/test UIDs stay tracked with their scripts."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Exit 0; mk/playtest.mk and Makefile need no M4 edit, and ci-fast remains free of both Godot/fixture suites."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Exit 0; no Python is added."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC4 robustness: a 1 s alarm bounds an upload whose CLI child holds the output pipe for 30 s to under 5000 ms, while fast rc 0 and every existing failure/timeout toast remain honest through the fork/setpgrp/negative-pgid wrapper.",
+        "AC4 robustness: killing checks pin the Homebrew/local PATH prefix, three-second toast expiry and default 120 s pull alarm; the design reason list includes local error for failed pointer write or thread start, and the B1 fixture uses active_host_id, active_target_decoding, last_contact_outcome and known_hosts rather than invented state.",
+        "AC4 robustness: a pre-existing .playtest-prior.<pid> entry is refused before parking, with the old destination and stale tree byte-identical, nothing nested, no consumer and staging removed; fake Perl records exactly 120 for both fetches.",
+        "Scope: no real gcloud/network/upload, Python, new GDScript file or edit to tools/evidence_secret_guard.sh, ui/ai_indicator.gd or demos/benchmark_upload.gd. The benchmark retains the same N5 pattern for a later row; optional 7bz(b) post-publish debris messaging and 7bz(c) cleanup-restore-message coverage remain open."
+      ],
+      "status": "planned",
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": "One 29+6 minute run, estimated 170 changed LOC with a hard 250 cap. All four judge reports were readable. Final executor gate order is exporter suite, pull suite, uid-guard, script-gate-lint, python-guard; controller runs make ci-fast and supplies a clean Studio pull result if the executor shares the planner's sandbox-red 167/23 baseline. The plan explicitly cuts 7bz(b)/(c) and leaves demos/benchmark_upload.gd's shared N5 pattern to a later row.",
+      "commits": []
     }
   ],
   "reviews": [

@@ -7,7 +7,8 @@
 | M1 | File logging, bounded redacted rings, pure secret guard and shell parity | 28 + 7 | 240 |
 | M2 | F9/button exporter, local bundle, guarded off-thread upload and honest toasts | 29 + 6 | 250 |
 | M3 | Studio pull helper, negative-control pull test and Make gate wiring | 24 + 6 | 135 |
-| Total | Three 35-minute executor runs | 105 | **625** |
+| M4 | Judge follow-ups: process-group-bounded uploads, collision-refusing pull and missing killing checks | 29 + 6 | 170 |
+| Total | Four 35-minute executor runs | 140 | **795** |
 
 The design estimates ~460 LOC. The 165-line reserve is for the table-driven upload failure matrix, binary/value-guard parity fixtures and the pull-before-publish negative controls. Three runs keep each change and its tests at or below 250 LOC. The implementation reuses `demos/benchmark_upload.gd`'s CLI discovery, `Thread` and Perl alarm pattern, `AiSettings.session_key_path`, the existing `SceneTree` pass/fail harness and `tools/evidence_secret_guard.sh`. The controller runs integration gates and cross-family evaluation after M3; no executor performs a real upload or pull.
 
@@ -147,3 +148,101 @@ Map fixture stderr for authentication/permission before generic `exit <rc>`; map
 5. **Secret leaks after text scrub.** Value scanning includes raw PNG bytes and non-regex values; shell/GDScript positive and negative controls use identical candidates, and no guard output contains a value.
 6. **Cloud configuration accidentally crosses the W16-1 fence.** `/usr/bin/env -u CLOUDSDK_CONFIG` plus fake-environment/argv assertions prove the exporter does not carry it; the AI child's `LIVE_WRAP` remains untouched.
 7. **Baseline contamination.** The measured no-twitch sandbox result is already 26/10. Do not claim it green: require all new NT6 checks green and the old failing-name set unchanged, with controller clean-host evidence.
+
+## M4 · Judge follow-ups (rows 7by, 7bz): process-group-bounded uploads and a collision-free pull
+
+**One run, 29 minutes work + 6 reserve, estimated 170 changed LOC.** This is a follow-up to shipped M2/M3, not a new feature surface. All four judge reports named in the charter were readable. Registry reuse is `none`: use Godot's existing `OS.execute`/`Thread`, macOS system `/usr/bin/perl`, shell fixtures and the unchanged evidence guard; there is no package or online lookup.
+
+### Measured M4 baseline at `a64105cf`
+
+The planner ran these from the clone root on `mission/stapledon-iter169`, in this order. These are this planner's measurements, not counts copied from the judges.
+
+| Gate | Command | Exact measured result |
+|---|---|---|
+| M4-G0 | `make import AILANG=runtime/bin/ailang` | Exit **0**, 3 s. Nonfatal `positions.csv` translation errors and sandbox-denied Godot editor-settings writes remained. |
+| M4-G1 | `AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd` | Exit **0**, 19 s; **`playtest-exporter: 190 passed, 0 failures`**. |
+| M4-G2 | `sh tests/test_pull_playtest_log.sh` | Exit **1**, 3 s; **`pull-playtest-log: 167 passed, 23 failures`**. A manual clean-pull probe showed `evidence-guard: mktemp failed`: this sandbox denies the guard's `/tmp` scratch creation, so every case requiring a clean guard is red here. The judge's clean-host 190/0 is external evidence, **not** this planner's result. Setting `TMPDIR=/tmp` does not fix it (`mktemp ... Operation not permitted`). |
+
+M4 completion requires both suites at exit 0/nonzero passes/**0 failures**. An executor in this same sandbox can use 167/23 to separate pre-existing environmental failures from new ones, but cannot declare M4-G2 green; the controller must supply a clean Studio run. Never relabel the measured 23 failures as a product regression or silently bless a changed failing-name set.
+
+### Binding scope and cuts
+
+- Change only `ui/playtest_exporter.gd`, `tests/test_playtest_exporter.gd`, `tools/pull_playtest_log.sh`, `tests/test_pull_playtest_log.sh`, and the one W16-2 toast-reason line in `design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md`. `mk/playtest.mk` needs no edit. No new `.gd`, hence no new `.uid`; the existing two UIDs stay with their scripts.
+- `tools/evidence_secret_guard.sh`, `ui/ai_indicator.gd`, `tests/fixtures/playtest_gcloud.sh`, `sim/protocol_civic.ail` and every other existing fixture/source file are read-only. The child-pipe fixture is generated as an executable shell file under `.godot/tmp/playtest-exporter` by the GDScript test. No Python, real `gcloud`, network, upload or pull.
+- **7by (a) outside grant:** `demos/benchmark_upload.gd` carries the same N5 alarm/descendant pattern. Do not edit it in M4; leave an explicit note for a later row.
+- **Cut to protect the 35-minute/250-LOC budget:** 7bz **(b)** (post-publish TERM/failed-`rm` parking debris has no message) and 7bz **(c)** (the cleanup restore-failure message is unexercised) stay open on row 7bz. Nothing is lost in (b), and (c) is a narrow two-fault diagnostic. Do not partially implement either in this run.
+
+### 7by (a): process-group wrapper contract
+
+Keep `OS.execute("/usr/bin/perl", argv, out, true)` and the two-copy worker unchanged. Replace only the Perl program made by `build_argv`; leave `/usr/bin/env`, `PATH=...`, CLI and storage arguments in their current positions. The program embeds the selected alarm (`%d`, 60 production/1 test) and implements exactly this behaviour (formatting may differ, semantics may not):
+
+```perl
+my $p = fork();
+exit 125 if !defined $p;
+if ($p == 0) {
+  setpgrp(0, 0) or exit 125;
+  exec @ARGV;
+  exit 127;
+}
+setpgrp($p, $p); # close the pre-exec race; the child also sets its own group
+local $SIG{ALRM} = sub {
+  kill 15, -$p;
+  kill 9, -$p;  # a TERM-ignoring worker cannot keep the pipe open
+  exit 142;
+};
+alarm %d;
+waitpid($p, 0);
+alarm 0;
+my $s = $?;
+exit($s & 127 ? 128 + ($s & 127) : $s >> 8);
+```
+
+The parent never joins the child's process group. Both parent and child call `setpgrp` so an alarm cannot win the fork/exec race before a private group exists. A negative pid signals the CLI and every ordinary descendant that inherited that group. `142` remains the distinct timeout result, so `RC_ALARM` and the existing timeout toast remain valid. Normal exit status, 126/127 CLI discovery failures and signal status are propagated as before; fork/group setup failure is honest nonzero 125. A fast child must still produce rc 0. Killing the direct child alone is explicitly not an acceptable equivalent because `OS.execute(..., true)` waits for pipe EOF held by descendants.
+
+For the red-first fixture, write and `chmod +x` a test-local script that records one fake receipt, runs `/bin/sleep 30 &`, then `wait`s. Neither shell redirects stdout/stderr, so the sleep holds the inherited `OS.execute` pipe. Add `pipe` and `toast` to the suite's `--only` documentation/dispatch. With `alarm_seconds=1`, the bound is **1 s alarm + 4 s scheduling/process-reap margin = elapsed < 5,000 ms**, well under 30 s. On the old code the new test reaches its 5 s polling deadline; call `shutdown()` to join the doomed old worker and let the 30 s fixture finish, so even the red/mutation run is bounded and leaves no child behind. Use `--only=pipe` for this red/mutation run so the 30 s old behaviour is paid once per mutation, inside the existing 180 s outer gate.
+
+### Red-first tests and mutation contract
+
+Preservation rows are honestly labelled: their behaviour is already correct at the base, so the new check is green on the unmodified base and must first go red under the named mutation. Bug/document/fixture rows are red on the unmodified base for the stated reason. Apply each mutation only to an ignored scratch copy and record the named red check, then revert it.
+
+| Row / test to write first | Assertion and base failure | Code/document change | Named mutation the named test must kill |
+|---|---|---|---|
+| **M4.1 · 7by(a) `test_pipe`: process-group alarm closes a descendant-held pipe** | Run the 30 s background-child fixture with 1 s alarm. Assert completion and elapsed **<5,000 ms**, exact `timeout` local toast, no success tick, one fixture receipt, worker gone and four local files kept. Red today: the alarm kills only the CLI shell and the sleep holds the pipe for about 30 s (judge measured 30,158 ms). | Install the fork/`setpgrp`/negative-pgid Perl wrapper above. No change to the out-of-grant benchmark. | Replace the new Perl program with `alarm %d; exec @ARGV; exit 127;`: `test_pipe` goes red on its 5 s bound. |
+| **M4.2 · 7by(a) existing `test_success` + `test_failures`: wrapper preserves rc and toasts** | Preservation: the existing fast fixture still performs two copies and returns rc 0/exact success; all M2.7 rows still produce exact `no gcloud`, auth, permission, `exit 42` and `timeout` toasts with no ✓. These exercise the new parent, not a mocked status. | Propagate `$?` exactly as above; keep `RC_ALARM=[142]` and classification unchanged. | Make the parent `exit 1` after `waitpid` instead of propagating status: M2.6 fast success and M2.7 sleep/`exit 42` checks go red. |
+| **M4.3 · 7by(c) strengthened M2.6: Homebrew/local PATH prefix** | Preservation: for both copies and both Cloud SDK arms, require argv[3] to equal `"PATH=/opt/homebrew/bin:/usr/local/bin:" + OS.get_environment("PATH")`, not merely begin with `PATH=`. Also replace the obsolete exact old-Perl-source assertion with checks for `-e`, embedded `alarm 60`, `/usr/bin/env`, and CLI position. Current D24 survives because only the prefix's absence is untested. | Test-only; production PATH construction is already correct. | Delete `/opt/homebrew/bin:/usr/local/bin:` from the constructed path: strengthened M2.6 goes red. |
+| **M4.4 · 7by(c) `test_toast`: three-second expiry** | Preservation, without a real 3 s wait: disable automatic processing on a tree-attached exporter, call `toast("fixture")`, then manually `_process(2.9)` and `_process(0.2)`. Assert visible with the right text initially, still visible at 2.9 s, hidden at 3.1 s. Current D32/D35 survive. | Test-only; `TOAST_S=3.0` and countdown behaviour are already correct. | Set `TOAST_S=30`: the 3.1 s visibility assertion goes red. (Removing only the expiry hide must also be caught by that assertion.) |
+| **M4.5 · 7by(b) `design toast reason list includes local error`** | Red-first documentation check: ``grep -F '`local error` (failed pointer write or thread start)' design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md`` must succeed. It fails today because the enumerated list stops at `exit <rc>`. Existing N4 tests already pin the honest runtime toast. | In the W16-2 §3 failure bullet only, append **`local error` (failed pointer write or thread start)** to the reason list. Do not rewrite W16-2 §4 or any other design section in this milestone. | Remove the whole `local error` (failed pointer write or thread start) phrase from that line: the named grep goes red. |
+| **M4.6 · 7by(d) strengthened `test_review`: B1 stub uses the real civic.contact schema** | Replace invented `state: "listening"` with real keys from `encodeCivicContactJson` (`sim/protocol_civic.ail:965-1000`): **`active_host_id`**, **`active_target_decoding`**, **`last_contact_outcome`**, alongside existing **`known_hosts`**. Use `active_host_id="orb_sol-a:1"`, `active_target_decoding={"status":"no_active_carrier"}`, `last_contact_outcome="radio_silence"`; assert those values and `not contact.has("state")`. Red today before the fixture edit; production B1 source check stays unchanged. | Test fixture/assertion only. Do not edit the AILANG encoder. | Restore the invented `state` key in place of the three named real keys: `test_review` goes red. |
+| **M4.7 · 7bz(a) `stale pid parking refuses without nesting or deletion`** | In a same-pid `sh -c` wrapper, pre-create `$(dirname "$PLAYTEST_PULL_DEST")/.playtest-prior.$$/kept.txt`, then `exec sh "$HELPER"` so the helper reuses that pid. Assert nonzero rc and reason `prior parking path already exists`, old destination byte-identical, stale tree byte-identical with no nested destination, no consumer, staging removed and no candidate output. Red today: a clean pull nests then deletes the stale tree; a failed publish can print `destination untouched` over the nested tree. This red run requires a host where the evidence guard can create scratch. | Keep the existing `.playtest-prior.$$` restore machinery, but **before assigning `prior` or moving anything**, refuse if `parked` exists (`-e` or `-L`): `[ ! -e "$parked" ] && [ ! -L "$parked" ] || refuse 'prior parking path already exists'`. The refuse-when-exists option is chosen over `mktemp -d` to avoid changing the proven double-rename/restore lifecycle. | Delete that existence/refusal guard: the stale-pid test goes red and demonstrates the old nesting/deletion. |
+| **M4.8 · 7bz(d) `default alarm is 120 for both fetches`** | Preservation: add `$T/fakebin/perl`, which appends shell positional **$3** (after `$1=-e`, `$2=program`) to `PERL_ALARM_LOG` and then `exec /usr/bin/perl "$@"`. Run a clean pull with that fakebin first on PATH; assert rc 0 and a log containing exactly `120\n120\n`. This needs no production flag and follows the existing fake-`mv` pattern. | Test-only; production default remains 120 and production still invokes `perl` by PATH. | Change the helper's default alarm from 120 to 0: the fake-Perl assertion goes red. |
+
+### Per-file budget and execution order
+
+| File | Estimated changed LOC | Work |
+|---|---:|---|
+| `ui/playtest_exporter.gd` | 18 | Perl wrapper constant/program, `build_argv`, comments; no UI layout change. |
+| `tests/test_playtest_exporter.gd` | 85 | Generated pipe fixture and bounded test, toast test, success/PATH/argv updates, real civic keys, runner documentation. |
+| `tools/pull_playtest_log.sh` | 4 | Collision refusal and comment only. |
+| `tests/test_pull_playtest_log.sh` | 62 | Same-pid stale fixture, fake Perl and default-alarm checks. |
+| `design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md` | 1 | One toast-reason list amendment. |
+| **Total** | **170** | Hard stop at 250; 7bz(b)/(c) are already cut, so do not expand scope. |
+
+1. Run M4-G0 once. Add M4.1, M4.5, M4.6 and M4.7 and show their base-red evidence; add preservation checks M4.2–M4.4/M4.8 and show each named mutation red before reverting. Use focused `--only` runs where available.
+2. Implement the wrapper, one-line design amendment, civic fixture and parking refusal. Do not touch deferred/open files.
+3. Run the final gates **in this order**:
+   - `AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd` — exit 0, nonzero passes, 0 failures, including `pipe`, `toast`, success and every M2.7 failure row.
+   - `sh tests/test_pull_playtest_log.sh` — exit 0, nonzero passes, 0 failures on a guard-capable host, including stale-parking and both default-120 assertions.
+   - `make uid-guard`
+   - `make script-gate-lint`
+   - `make python-guard`
+4. Record every named mutation and its red check in the run notes. Keep fixture output secret-free and restore all environment variables. Executor does no git write.
+5. **Controller gate:** `make ci-fast AILANG=runtime/bin/ailang`. The controller also supplies the clean Studio `make test` selection/pull-suite result if the executor saw the measured sandbox `/tmp` failure, then obtains independent evaluation. CI fast is Linux/no-Godot and is not evidence for either fixture suite.
+
+### M4 risks
+
+1. **Perl portability.** `fork`, two-argument `setpgrp` and negative-pgid `kill` are POSIX Perl behaviour used by macOS `/usr/bin/perl`; the planner's local probe confirmed the system Perl accepts the wrapper and returns 142 on alarm, but did not claim Linux Godot coverage. GitHub's fast tier is Linux and runs no Godot suites; the Godot pipe test must stay in the Studio `make test` path. If a Linux Godot host is used later, run `test_pipe` there rather than assuming signal/pipe equivalence. The pull suite itself runs in `make test` on the Studio, not in `ci-fast`.
+2. **Godot blocking semantics.** With `read_stderr=true`, `OS.execute` returns only after process exit **and pipe EOF**. A worker can therefore outlive the exec'd CLI and stall `_upload`, `poll()` and `_exit_tree`'s join. Both parent and child `setpgrp` calls plus TERM/KILL of the negative pgid are required; moving the alarm or changing the toast does not fix it. A descendant that deliberately calls `setsid`/creates its own group is outside this fixture and this row.
+3. **Status/race regressions.** The parent must disarm a normal alarm and propagate Perl `$?`; otherwise fast success, rc 42, missing CLI or signal classification changes. M2.6/M2.7 are mandatory regression gates, not optional smoke tests.
+4. **Red-test runtime.** The unpatched descendant test intentionally takes about 30 s after the 5 s polling failure because teardown joins the worker. Keep the 30 s fixture and 180 s outer bound; do not shorten the child so far that scheduling can false-pass, and do not launch an unbounded wait.
+5. **Parking lifecycle.** Refuse before `prior=` ensures EXIT cleanup cannot restore, rename or delete a stale folder it does not own. The existing M3.11 publish/restore/TERM rows must remain green. Deferred 7bz(b)/(c) still leave harmless debris/an unexercised diagnostic and must remain named on the row rather than being claimed fixed.
+6. **Baseline honesty and secrets.** This planner measured pull 167/23 because the sandbox blocks the guard's scratch, not 190/0. No new failure name is acceptable on a clean host. All CLI commands remain fixture executables; no candidate values, real credentials, cloud output or network access enter logs.
