@@ -861,7 +861,7 @@ pure func holeFacts(v: View) -> [[Span]] = match v.hole {
 -- The Bridge's doom lines (§1.7): canon's title card, then the hole as the ship knows it.
 pure func holeLines(v: View) -> [[Span]] = match v.hole {
   None => [],
-  Some(h) => [[sp(Title, "the rogue black hole"), sp(Dim, "  "), tx("${fixed(h.distanceLy, 1)} ly from the ship"), sp(Dim, " · ${fixed(h.distanceFromSolLy, 1)} ly from the Sun")],
+  Some(h) => [[sp(Title, "the rogue black hole"), sp(Dim, "  "), tx("${fixed(h.distanceLy, 1)} ly away"), sp(Dim, " · Sun ${fixed(h.distanceFromSolLy, 1)} ly")],
     [sp(Dim, "   passes the Sun in "), sp(Earth, "${thousands(roundInt(h.yearsToPass))} Earth y"), sp(Dim, " · "), tx("${fixed(h.massSun, 0)} suns at ${fixed(h.speedKmS, 0)} km/s")],
     [sp(Dim, "   ${h.difficulty}: Earth had ${thousands(roundInt(h.passEarthYears))} years from the emergence")]] ++
     (if h.earthConfirmed then [[sp(Dim, "   Earth's astrometry confirms it")]] else [[sp(Dim, "   Earth has not yet confirmed it")]])

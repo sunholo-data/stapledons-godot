@@ -8,6 +8,7 @@ module stapledons/sim/loop/loop_test
 
 import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears)
 import stapledons/sim/loop/hole (holeAt, holeStartLy, holeId, holeBeta)
+import stapledons/sim/loop/lens (darkLens)
 import stapledons/sim/loop/life (Bind, Life, Ctx, impacts, dilemmaOf, birthCouncil, newLife, applyBind, birthsPreview, moodRate, yearTick, starbowGamma)
 import stapledons/sim/loop/state (GameState, loopParams)
 import stapledons/sim/loop/step (newGame, legal, step, stepKey, stepVoice, voiceFor, isEnded, tripFor, relearn, surveyDilemma)
@@ -1578,6 +1579,45 @@ pure func checkFateAtN(seed: int) -> bool {
   })
 }
 
+-- The dark lens's numbers against observe 0.4.1's check values (lens_test): the tide limit for
+-- 100 m at 0.1 g, the top of a 90-day fall, the speed at the bottom, the gains.
+pure func checkHoleLensPhysics() -> bool {
+  let dl = darkLens(10.0);
+  near(dl.safeRs, 2190.3, 0.1) && near(dl.safeKm, 64685.5, 1.0) && near(dl.startRs, 13617733.16, 1.0) && near(dl.catchBeta, 0.0213654, 0.0000005)
+    && near(dl.flipPhi, 0.0427374, 0.000001) && near(dl.gain / 1166000000000.0, 1.0, 0.001) && near(dl.strongGain / 1178900000000.0, 1.0, 0.001)
+    && near(dl.gainRelSun, 10.0, 0.01) && near(dl.radioGain / 5524000.0, 1.0, 0.001)
+}
+
+test "holeLensPhysics: tides stop the fall at 2,190 r_s; a 90-day fall starts 1.36e7 r_s out at 0.0214 c; gain 1.17e12 at 1 um, 5.5e6 at 21 cm" { checkHoleLensPhysics() }
+
+-- At the hole a lens look is offered for each world; its card names the tides, the radio and the
+-- flip; taken, the clocks and the free mass move by exactly the card's costs, the ship is back
+-- with the hole, and the world is seen through the lens.
+pure func checkHoleLens(seed: int) -> bool {
+  let s0 = newGame(seed, holeSetup("standard"));
+  let (s1, _) = driveSettled(s0, ["1s", "y"]);
+  let ls = filter(\a. a.kind == "lens", legal(s1));
+  match ls {
+    [] => false,
+    a :: _ => match stepKey(s1, a.key) {
+      Err(_) => false,
+      Ok((s2, evs)) => {
+        let lensed = filter(\b. b.world == a.target && any(\o. startsWith(o.instrument, "lens:") && o.snr > 1000000.0, b.records), s2.beliefs);
+        s1.at == holeId() && all(\x. endsWithG(x.key), ls)
+          && any(\r. contains(r, "tides stop the fall at 64.7 thousand km (2190 r_s)"), a.reasons) && any(\r. contains(r, "hydrogen line"), a.reasons)
+          && any(\r. contains(r, "180 days on the line"), a.reasons) && any(\r. contains(r, "0.0214 c"), a.reasons)
+          && a.cost.shipYears > 180.0 / 365.25 && a.cost.massKg > 0.042
+          && absFloat(s2.tau - s1.tau - a.cost.shipYears) < 0.000000001 && absFloat(s2.t - s1.t - a.cost.earthYears) < 0.000000001
+          && absFloat(s1.ledger.freeMassKg - s2.ledger.freeMassKg - a.cost.massKg) < 0.000001
+          && s2.at == holeId() && norm(sub(s2.pos, holeAt(16000.0, s2.t))) < 0.000000001
+          && length(filter(\e. e.kind == "lens", evs)) == 2 && length(lensed) == 1 && length(s2.radioLedger) >= length(s1.radioLedger)
+      }
+    }
+  }
+}
+
+test "holeLens: at the hole a lens look's card shows the fall, the gains, the tides and the flip; taken, the costs bind and the world is seen through the lens" { checkHoleLens(7) && checkHoleLens(11) }
+
 test "fateAtN: at N the voyage ends and the chronicle says what became of Earth" { checkFateAtN(7) && checkFateAtN(11) }
 
 -- A readable life (not a gate): sixty years at Sol answering every card with option k.
@@ -1659,7 +1699,9 @@ export pure func loopVm(_u: int) -> string {
     ("holeHidesPass", checkHoleHidesPass(7)),
     ("holeScreens", checkHoleScreens(7)),
     ("fateRules", checkFateRules()),
-    ("fateAtN", checkFateAtN(7) && checkFateAtN(11))
+    ("fateAtN", checkFateAtN(7) && checkFateAtN(11)),
+    ("holeLensPhysics", checkHoleLensPhysics()),
+    ("holeLens", checkHoleLens(7) && checkHoleLens(11))
   ], "loop-ok", "loop-BAD")
 }
 
@@ -1853,6 +1895,7 @@ export pure func baskTable(_u: int) -> string =
     let b = baskAt(1.0, 100.0);
     "the Sun | 1.00000 | ${formatFixed(b.distanceAu, 3)} | no | ${formatFixed(b.kgPerYear, 4)} | ${formatFixed(10.0 * b.kgPerYear, 3)}"
   }])
+
 
 
 

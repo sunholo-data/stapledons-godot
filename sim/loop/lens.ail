@@ -17,8 +17,24 @@ module stapledons/sim/loop/lens
 --                 an Earth twin at 30 pc)
 --   radio         nothing here: at the hydrogen line the Sun's corona moves the focus out to
 --                 0.60 ly (observe lens.solarPlasmaNearestFocusM); no other star's corona is known
+--
+-- The rogue black hole (§1.7, D-192) is the strongest lens in reach and a dark one: no surface to
+-- clear, no corona, so the hydrogen line focuses like light (signals-and-instruments §4.4). The
+-- focal line runs right down to the hole, where only the tides stop the ship:
+--   tides         0.1 g across the ship's 100 m (higgs-bubble §9, HB-75): relativity
+--                 schwarzschild.tidalSafeRadius, 2,190 r_s = 64,700 km for 10 suns
+--   how           the ship falls freely down the focal line from rest at the radius whose fall
+--                 to the tide limit lasts the 90 days (observe lens.freeFallStartRs: 1.36e7 r_s,
+--                 2.69 AU), flips its 0.0214 c there (observe lens.freeFallBetaAt; the photon
+--                 drive's m_eff x 2 atanh(beta)) and coasts back up for another 90 days, on the
+--                 line the whole time: 180 days of light. Hovering instead would cost tonnes.
+--   gain          exact on-axis gain (observe lens.darkLensGainAt) at the top of the fall, the
+--                 weak-field end: 1.17e12 at 1 um (10 x the Sun's), rising 1.1 % to the tide
+--                 limit; at the hydrogen line 5.5e6
 
-import pkg/sunholo/observe/lens (solarGmM3S2, focusAtImpactM, onAxisGain, solarPlasmaNearestFocusM, lensedLookSnr)
+import pkg/sunholo/observe/lens (solarGmM3S2, focusAtImpactM, onAxisGain, solarPlasmaNearestFocusM, lensedLookSnr, darkLensGainAt, freeFallStartRs, freeFallBetaAt)
+import pkg/sunholo/relativity/schwarzschild (tidalSafeRadius, rsPerSolarMassMetres)
+import pkg/sunholo/relativity/kinematics (rapidityOfBeta)
 import pkg/sunholo/observe/constants (auM, lightYearM, solarRadiusM)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 
@@ -50,5 +66,46 @@ export pure func lensGeometry(star: Vec3, rSun: float, mSun: float, target: Vec3
     gainRelSun: rel,
     distanceLy: d,
     twinSnr: lensedLookSnr(d * lightYearM(), lensApertureM(), lensIntegrationYears() * 365.25 * 86400.0, 1.0, rel)
+  }
+}
+
+-- ------------------------------------------------------------------ the dark lens (§1.7)
+
+export type DarkLens = { massSun: float, safeRs: float, safeKm: float, startRs: float, catchBeta: float, flipPhi: float,
+  gain: float, strongGain: float, gainRelSun: float, radioGain: float }
+
+export pure func shipSpanM() -> float = 100.0
+export pure func tideLimitG() -> float = 0.1
+export pure func hydrogenLineM() -> float = 299792458.0 / hydrogenLineHz()
+
+-- The dark lens of a hole of mSun: where the tides stop the fall, where the fall starts, the speed
+-- flipped at the bottom (rapidity 2 atanh beta) and the gains (light at the top and the bottom
+-- of the line, the hydrogen line at the top).
+export pure func darkLens(mSun: float) -> DarkLens {
+  let safe = tidalSafeRadius(mSun, shipSpanM(), tideLimitG() * 9.80665);
+  let start = freeFallStartRs(mSun, lensIntegrationYears() * 365.25 * 86400.0, safe);
+  let beta = freeFallBetaAt(start, safe);
+  let g = darkLensGainAt(mSun, start, lensWavelengthM());
+  {
+    massSun: mSun, safeRs: safe, safeKm: safe * mSun * rsPerSolarMassMetres() / 1000.0, startRs: start, catchBeta: beta,
+    flipPhi: 2.0 * rapidityOfBeta(beta),
+    gain: g, strongGain: darkLensGainAt(mSun, safe, lensWavelengthM()), gainRelSun: g / onAxisGain(solarGmM3S2(), lensWavelengthM()),
+    radioGain: darkLensGainAt(mSun, start, hydrogenLineM())
+  }
+}
+
+-- Its geometry opposite a target: the top of the fall on the far side, and an Earth twin's S/N over
+-- both halves of the line (the fall and the climb).
+export pure func darkLensGeometry(dl: DarkLens, hole: Vec3, target: Vec3) -> LensGeom {
+  let topM = dl.startRs * dl.massSun * rsPerSolarMassMetres();
+  let d = norm(sub(target, hole));
+  let w = if d > 0.0 then scaleV(sub(target, hole), 1.0 / d) else { x: 0.0, y: 0.0, z: 1.0 };
+  {
+    focalAu: topM / auM(),
+    focalPos: sub(hole, scaleV(w, topM / lightYearM())),
+    gain: dl.gain,
+    gainRelSun: dl.gainRelSun,
+    distanceLy: d,
+    twinSnr: lensedLookSnr(d * lightYearM(), lensApertureM(), 2.0 * lensIntegrationYears() * 365.25 * 86400.0, 1.0, dl.gainRelSun)
   }
 }
