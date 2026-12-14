@@ -347,6 +347,20 @@ The card shows all of it before the key (D-21). A look from the hole costs about
 - Otherwise the kick decides. Earth's velocity change over its orbital speed is `encounter.earthKickFraction` (impulse approximation, 2GM/(qV)). At 10 % or more Earth is ejected (no longer habitable, premise §1); below it the orbit turns eccentric and Earth is scorched, still bound.
 - q is log-uniform from 1 to 30 AU. At 45 km/s the 10 % kick falls at 11.5 AU, so about 32 % of seeds are chaotic, 40 % ejected outright and 28 % scorched (`loop-test fateRules`).
 
+**Measured: how far each N stretches the luck (D-195; `make loop-minds MINDS_SEEDS=16 MINDS_UNIVERSES='"select"' MINDS_SETUPS='"sol","hole-gentle","hole-standard","hole-hard"'`, about 2 minutes each).** Mark (2026-12-15): "it depends on how much we need to stretch the anthropic luck constant. I favour epicness if it makes sense but 24k years is still epic."
+
+| Earth's clock | Acceptance (1 in N universes) | Draw per seed 1..16 | Ship's prior: minds per living world; no minds within 3,000 ly | Minds worlds within the clock (16 seeds) | Reachable alive | Run (16 seeds) |
+|---|---|---|---|---|---|---|
+| 100,000 (Sol start) | 0.0276: 1 in 36.2 | 1, 15, 96, 17, 37, 6, 4, 23, 8, 2, 50, 125, 2, 128, 8, 6 | 1.6e-5 to 6.6e-5; 32 to 55 % | 4,622 | 4,090 | 111 s |
+| 24,000 (gentle) | the same | the same | the same | 4,235 | 4,110 | 118 s |
+| 16,000 (standard) | the same | the same | the same | 4,190 | 4,103 | 122 s |
+| 10,000 (hard) | the same | the same | the same | 4,152 | 4,095 | 125 s |
+
+- **No N stretches the luck.** The selection setting (`universe.stapledon3000LyAgedSetting`: 3 to 800 living detectable civilisations within 3,000 ly, at least 10 remnants, at least 0.25 late arrivals over a 3,000-year gap) has no Earth-clock term, so the acceptance (pinned 0.0276 since star ages, D-193; 0.0374 before) and every seed's universe are the same at every N. So are the ship's prior and its chances.
+- **The far field changes little.** It is drawn with `earthClockYr` = N (`lab_source.farOnsetHi`): fewer lineages arise during a shorter clock, so minds worlds technological at some time within the clock fall 8 % from 100,000 to 24,000 and 2 % more to 10,000. Those the captain can reach alive barely move (4,090 to 4,110): the captain's 70 years bind, not the clock, since every world in the 3,000-ly sector is there and back within 6,000 Earth years.
+- **Why the premise wanted 100,000.** A clock buys range, and range lowers the luck (`seti-factors.md` §5.8: at the median values 3 living contacts need a tilt of 10^0.56 at 3,000 ly and about none at 5,000 ly). The loop's sector stops at 3,000 ly, and its honest selection already costs only 1 in 36 there, so N between 10,000 and 24,000 costs no extra luck. A wider sector is what a 100,000-year clock would buy; the loop does not model it.
+- **Default kept at Standard (16,000).** It is canon's default (`earth-fate-home.md` R1), and the numbers give 24,000 no edge in luck. Gentle (24,000) is the epic choice at the same luck, and its 3.6-ly hole fits canon's "we lost contact four years ago". Mark may make it the default with one line (`DIFFICULTY ?= gentle`); old runs replay either way.
+
 **Departures from canon, each with its pure option:**
 
 1. *N.* Premise §2 (2026-11-12) sets Standard at 100,000 years with a slow hole (12 km/s, 4 ly); D-192 and earth-fate-home R1 set 10,000 to 24,000. The loop follows D-192, the later ruling. Pure option: N = 100,000 at 12 km/s.
@@ -625,6 +639,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §4 an arrival opens on its report (Hindsight), what was there first; the kinds table's chances shown whole (seed 126's "1 in 1.3k" was cut to "1 in 1.3"); the loop's Sirius A row corrected (V −1.46, 9,940 K: an A star, no synthetic HZ world) | Mark, attended, after playing seed 126 |
 | 2026-12-14 | §1.5 births follow the people's mood (crew_core 0.7.0 trust-weighted births, demography cited); the loop starts with canon's 50 t (D-75, RES-38; the L2/A2 departure note dropped); four crew cards (starbow, Earth-link grief, founders' vigil, permit registry) raised by the ship's state; corpus 8 to 11 of 12 | Mark, attended (2026-12-14) |
 | 2026-12-14 | §1.7 the rogue black hole and the canon opening: emergence and the throw, N by difficulty (24,000, 16,000, 10,000), the hole on the chart, the dark lens (fall down the focal line to the tide limit, light and radio gain), Earth's fate at N from the hidden pass; `sunholo/observe` 0.4.1 | D-192, Mark, attended |
+| 2026-12-15 | §1.7 measured how far each Earth clock N stretches the 1-in-N luck: no N does (the selection has no clock term; acceptance 1 in 36.2 and every seed's universe identical at 10,000, 16,000, 24,000 and 100,000); minds within the clock −8 to −10 %, reachable alive unchanged; default kept at Standard 16,000; `make loop-minds MINDS_SETUPS=` | D-195, Mark, attended |
 
 ## Verification log
 
