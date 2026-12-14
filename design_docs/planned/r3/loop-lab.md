@@ -198,7 +198,17 @@ Mark (ledger D-187): "the choices should always be pure physics based as much as
 
 **Finding for Mark (gate 7; nothing tuned).** Under the registry's physics the loop almost never hears real minds: TV reaches less than the nearest star in anything under six years, and radars cross the ship about once per 10⁵ stares. What the captain will mostly hear are false candidates at the measured rate (about one per 2,769 known-world looks), which a deeper re-look rules out. Hearing real minds needs a Design lever, each a ruling: more radar programmes per world (registry range 1 to 1,000), or beacons (prevalence 0 in the literature scenario; the selection counts the design's 5 × 10¹³ W beacons to 3,665 ly, which the ship suite lacks). The universe selection (`universe.stapledon3000LyReachKnots`) still counts DESIGN duty shares (`radarStopover30dLeak`), so "detectable civilisations within 3,000 ly" overstates what this ship can hear.
 
-<!-- MINDS-AFTER -->
+**Measured** (`make loop-minds`, seeds 1..16, after this section; the §1.1 table was before it):
+
+| | select | pure | dial:stapledon |
+|---|---|---|---|
+| narrowband candidates at the first stops (every push from Sol; the stop's look and a 30-day stare) | 0 | 0 | 0 (was 11 "radio heard", 1-second radar looks) |
+| of them confirmed / real minds | 0 / 0 | 0 / 0 | 0 / 0 |
+| from Sol, the opening look and a ten-year wait (`W`): candidates / confirmed | 0 / 0 | 0 / 0 | 0 / 0 |
+| candidates from Sol whose light shows minds | 0 of 192 | 0 | 0 (was 1: the 168 ly radar leaker, no longer heard) |
+| largest chance of minds on the chart, after a push, a look and a stare | under 1 % on every seed | under 1 % | under 1 % |
+
+So no voyage in 48 hears real minds, which is what the registry's physics says (finding above). What a captain does meet is the false candidate: over select seeds 1..60 one opening look raises one (seed 39, Kapteyn's Star world 3, at the measured 1 in 2,769 per known world), and the chart puts it first: `[1]` Kapteyn's Star world 3, techno, minds 11 %. A 30-day stare (`a`) does not see it again: 6.0 %; another: 3.1 %; a ten-year wait (`W`) instead, a re-look 120 times as deep: about 1e-310. Each re-look as deep as the first halves it, as OB-165 says; only a deeper one rules it out.
 
 ### 2. Time: decision to decision, with a sense of time
 
