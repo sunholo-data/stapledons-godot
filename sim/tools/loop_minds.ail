@@ -7,6 +7,9 @@ module stapledons/sim/tools/loop_minds
 -- which no client may do; it is not a client and lives outside sim/loop/ for that reason.
 --
 -- Per seed, from the opening at Sol (Earth year 0):
+--   draw        the universe's draw number (select: the first accepted; pure: 1; dial: 0)
+--   found3k     the selection setting's expected living, detectable civilisations within
+--               3,000 ly for this universe (selection.statisticsOf; accepted: 3 to 800)
 --   cands       destinations on the chart
 --   minds light candidates whose light (emitted d years ago) shows a technological world
 --   minds now   candidates that are technological at Earth year 0 in the truth
@@ -41,6 +44,8 @@ export type Args = { seeds: int, universes: [string] }
 
 type Row = {
   seed: int,
+  draw: int,
+  found: float,
   cands: int,
   mindsLight: int,
   mindsNow: int,
@@ -82,6 +87,8 @@ pure func rowOf(setup: Setup, seed: int) -> Row {
   let living = livingShare(tr.priorVec);
   {
     seed: seed,
+    draw: tr.universe.drawIndexN,
+    found: tr.universe.stats.found,
     cands: length(v.candidates),
     mindsLight: length(filter(\t. isTechAt(t.history, 0.0 - norm(t.pos)), candTargets)),
     mindsNow: length(filter(\t. isTechAt(t.history, 0.0), candTargets)),
@@ -106,20 +113,20 @@ pure func pow10(n: int) -> float = if n <= 0 then 1.0 else 10.0 * pow10(n - 1)
 pure func cell(w: int, s: string) -> string = padLeft(s, w, " ")
 
 pure func rowLine(r: Row) -> string =
-  join(" ", [cell(4, show(r.seed)), cell(5, show(r.cands)), cell(11, show(r.mindsLight)), cell(9, show(r.mindsNow)),
+  join(" ", [cell(4, show(r.seed)), cell(4, show(r.draw)), cell(8, sci(r.found)), cell(5, show(r.cands)), cell(11, show(r.mindsLight)), cell(9, show(r.mindsNow)),
     cell(11, "${formatFixed(r.maxTechNow * 100.0, 4)}%"), cell(10, sci(r.priorMinds)), cell(8, show(r.inTruth)),
     cell(8, if r.inTruth == 0 then "-" else formatFixed(r.nearestLy, 0)), cell(5, show(r.reach)), cell(5, show(r.radio))])
 
 pure func header() -> string =
-  join(" ", [cell(4, "seed"), cell(5, "cands"), cell(11, "minds light"), cell(9, "minds now"), cell(11, "max techNow"),
+  join(" ", [cell(4, "seed"), cell(4, "draw"), cell(8, "found3k"), cell(5, "cands"), cell(11, "minds light"), cell(9, "minds now"), cell(11, "max techNow"),
     cell(10, "P(m|life)"), cell(8, "in truth"), cell(8, "nearest"), cell(5, "reach"), cell(5, "radio")])
 
 pure func sumOf(f: Row -> int, rs: [Row]) -> int = foldl(\a r. a + f(r), 0, rs)
 
-pure func table(setup: Setup, label: string, seeds: int) -> string {
+pure func table(setup: Setup, seeds: int) -> string {
   let rs = map(\seed. rowOf(setup, seed), range(1, seeds + 1));
   join("\n", [
-    "universe ${label}: seeds 1..${show(seeds)}, the opening at Sol (Earth year 0)",
+    "universe ${setup.universe}: seeds 1..${show(seeds)}, the opening at Sol (Earth year 0)",
     header()
   ] ++ map(rowLine, rs) ++ [
     "totals: ${show(sumOf(\r. r.cands, rs))} candidates, ${show(sumOf(\r. r.mindsLight, rs))} with minds in their light, ${show(sumOf(\r. r.mindsNow, rs))} with minds now",
@@ -130,6 +137,6 @@ pure func table(setup: Setup, label: string, seeds: int) -> string {
 }
 
 export pure func probe(a: Args) -> string =
-  join("\n\n", map(\u. table(defaultSetup(), u, a.seeds), a.universes))
+  join("\n\n", map(\u. table({ defaultSetup() | universe: u }, a.seeds), a.universes))
 
 export func main(a: Args) -> () ! {IO} = println(probe(a))

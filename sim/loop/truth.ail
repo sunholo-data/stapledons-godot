@@ -16,17 +16,24 @@ import stapledons/sim/loop/stars (loopStarRows)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
 import stapledons/sim/data/detect (Suite, shipSuite)
 import stapledons/sim/data/presets (Preset, presetOf)
+import stapledons/sim/universe (SelectedUniverse, UniverseError, ModePure, ModeDial, stapledon3000LySetting, selectUniverseWithProb, selectUniverseWithCap,
+  defaultSelectionCap, canonBaseline, epicSectorRadiusLy, epicEarthBudgetYr)
 import stapledons/sim/evidence (Target, Observation, WorldBelief, observeAtStop, priorOf, toWorldsBelief, worldCandidates, targetHostClasses)
-import stapledons/sim/finder (universeOf)
+
 import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeCoreSource, farFieldTechPool, queryStopTargets)
 import stapledons/sim/lab_strategy (gaiaReachLy)
 import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
 import stapledons/sim/hindsight (CommitSnapshot, resolveArrival, stateKey, stateLabel, outcomeKey)
-import pkg/sunholo/worlds/dial (Params as WorldParams)
+import pkg/sunholo/worlds/dial (Dial, Params as WorldParams, applyDial, zeroDial)
+import pkg/sunholo/worlds/baseline (Factor, medianOf)
+import pkg/sunholo/worlds/selection (Probability)
+import std/string (startsWith, substring, length as strLength)
+import std/math (log10)
 import pkg/sunholo/worlds/propagate (Belief)
 import pkg/sunholo/celestial/kepler (Vec3)
 import std/list (map, filter, foldl, any)
 import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
 
 export type Truth = {
   src: WorldSource,
@@ -35,8 +42,77 @@ export type Truth = {
   priorVec: [float],
   priorBelief: Belief,
   farPool: [Target],
-  known: [Target]
+  known: [Target],
+  universe: SelectedUniverse
 }
+
+-- ------------------------------------------------------------------ the universe (design §1)
+
+-- The prior probability that a draw from the baseline priors meets stapledon3000LySetting:
+-- sunholo/worlds 0.3.1 selection.acceptanceProbability (grid 4), pinned because the quadrature
+-- takes ~3 s on the VM and ~40 s on the interpreter, and it depends on the setting alone, not on
+-- the seed. `make loop-test` checks the pin against the package (loop_test.selectionPinVm).
+-- 1 / p = 26.7: on average one universe in 27 drawn from the priors is accepted.
+export pure func selectAcceptance() -> Probability = { p: 0.03741346856606758, error: 0.00000000000000023592239273284576 }
+
+pure func dialId(u: string) -> string = substring(u, 5, strLength(u))
+
+pure func factorMedian(b: [Factor], key: string) -> float =
+  match b { [] => 1.0, f :: rest => if f.key == key then medianOf(f.prior) else factorMedian(rest, key) }
+
+pure func offsetDex(x: float, median: float) -> float = if x > 0.0 && median > 0.0 then log10(x) - log10(median) else 0.0
+
+-- The offsets (orders of magnitude over the prior medians) of drawn parameters, for the rules
+-- modules that take a Preset (finder, hindsight, strategy_decisions predict with
+-- universeOf(preset)). selection.dialOf gives the exact dial when applyDial reproduces the draw;
+-- otherwise these log offsets are its nearest dial (the draw's fComplex is not a dial of its own).
+pure func offsetsOf(p: WorldParams) -> Dial {
+  let b = canonBaseline();
+  {
+    life: offsetDex(p.fLife, factorMedian(b, "life")),
+    minds: offsetDex(p.fMinds, factorMedian(b, "minds")),
+    tech: offsetDex(p.fTech, factorMedian(b, "tech")),
+    lifetime: offsetDex(p.lifetimeYr, factorMedian(b, "lifetime"))
+  }
+}
+
+-- If the package refuses a draw (it never has for the canon baseline), the universe is the zero
+-- dial, tagged so the chronicle says so rather than claim a selection that did not happen.
+pure func fallbackUniverse(seed: int, tag: string) -> SelectedUniverse = {
+  seed: seed,
+  modeTag: "${tag}-fallback",
+  earthBudgetYr: epicEarthBudgetYr(),
+  sectorRadiusLy: epicSectorRadiusLy(),
+  params: applyDial(canonBaseline(), zeroDial()),
+  drawIndexN: 0,
+  expectedOneInN: 0.0,
+  acceptanceProb: 0.0,
+  acceptanceProbError: 0.0,
+  luckOverMedianDex: 0.0,
+  luckOverMeanDex: 0.0,
+  luckTailP: 0.0,
+  stats: { found: 0.0, ended: 0.0, late: 0.0 },
+  equivalentDial: Some(zeroDial())
+}
+
+pure func orFallback(r: Result[SelectedUniverse, UniverseError], seed: int, tag: string) -> SelectedUniverse =
+  match r { Ok(u) => u, Err(_) => fallbackUniverse(seed, tag) }
+
+-- The universe a setup draws for a seed (sim/universe.ail, keyed by the seed): select (the
+-- default and any unknown mode), pure, or dial:<preset>.
+export pure func universeFor(seed: int, mode: string) -> SelectedUniverse =
+  if mode == "pure" then orFallback(selectUniverseWithCap(seed, ModePure, defaultSelectionCap()), seed, "pure")
+  else if startsWith(mode, "dial:") then orFallback(selectUniverseWithCap(seed, ModeDial((presetOf(dialId(mode))).dial), defaultSelectionCap()), seed, "dial")
+  else orFallback(selectUniverseWithProb(seed, stapledon3000LySetting(), selectAcceptance(), defaultSelectionCap()), seed, "select")
+
+pure func presetFor(mode: string, u: SelectedUniverse) -> Preset =
+  if startsWith(mode, "dial:") then presetOf(dialId(mode))
+  else {
+    id: if mode == "pure" then "pure" else "select",
+    name: if mode == "pure" then "Pure draw" else "Selected universe",
+    dial: match u.equivalentDial { Some(d) => d, None => offsetsOf(u.params) },
+    calibrated: false
+  }
 
 -- Where the ship saw a detected world (the ship knows where it pointed).
 export type WorldPos = { world: string, host: string, pos: Vec3 }
@@ -44,8 +120,9 @@ export type WorldPos = { world: string, host: string, pos: Vec3 }
 export type Scan = { truth: Truth, beliefs: [WorldBelief], positions: [WorldPos], records: int }
 
 export pure func newTruth(seed: int, setup: Setup) -> Truth {
-  let preset = presetOf(setup.presetId);
-  let wParams = universeOf(preset);
+  let u = universeFor(seed, setup.universe);
+  let preset = presetFor(setup.universe, u);
+  let wParams = u.params;
   let priorV = priorOf(wParams);
   let src = makeCoreSource(loopStarRows(), [], Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: gaiaReachLy(), earthClockYr: setup.earthClockYears }));
   {
@@ -55,7 +132,8 @@ export pure func newTruth(seed: int, setup: Setup) -> Truth {
     priorVec: priorV,
     priorBelief: toWorldsBelief(priorV),
     farPool: farFieldTechPool(src, seed, wParams, gaiaReachLy()),
-    known: []
+    known: [],
+    universe: u
   }
 }
 

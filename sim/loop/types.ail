@@ -22,7 +22,17 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 -- What newGame needs besides the seed. Pure data: the kernel reads no file. The shell
 -- (sim/tools/loop_play.ail) builds one with defaultSetup() and overrides fields from flags.
 --   setupId        recorded in the run header; names this setup ("standard", "test-dilemma")
---   presetId       the universe preset (sim/data/presets). HIDDEN: never put in a View
+--   universe       how the universe is drawn (design loop-lab.md §1 "Universe modes"):
+--                  "select"  (default) honest 1-in-N anthropic selection: draws from the
+--                            literature's priors until one meets the design's setting
+--                            (sim/universe.ail stapledon3000LySetting);
+--                  "pure"    the first draw from the priors, unselected (hardcore);
+--                  "dial:<preset>"  a preset dial (sim/data/presets), the kernel's universe
+--                            before the modes; runs recorded without a universe replay as
+--                            "dial:stapledon".
+--                  The mode is the player's choice. The universe it draws (its parameters,
+--                  its draw number and its 1-in-N luck) is HIDDEN truth: never in a View
+--                  before the run's end, where the chronicle reveals it.
 --   earthClockYears  Earth's clock at Standard difficulty: the run ends when it runs out
 --   endAge         the captain's age (ship years) at which the run ends
 --   maxCandidates  how many destinations the chart offers (keys 1..n)
@@ -30,7 +40,7 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --                  proper time (None in play)
 export type Setup = {
   setupId: string,
-  presetId: string,
+  universe: string,
   earthClockYears: float,
   endAge: float,
   maxCandidates: int,
@@ -39,7 +49,7 @@ export type Setup = {
 
 export pure func defaultSetup() -> Setup = {
   setupId: "standard",
-  presetId: "stapledon",
+  universe: "select",
   earthClockYears: 100000.0,
   endAge: 100.0,
   maxCandidates: 12,
