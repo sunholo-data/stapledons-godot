@@ -10,3 +10,7 @@
 
 - Gemini image requests no longer send `imageConfig.task: "DEFAULT"`, which the API refuses with 400 INVALID_ARGUMENT. Live image calls through std/net get 120 s and 24 MB, since one picture takes 20 to 60 s and about 2 MB.
 - World pictures from Gemini, which answers image/jpeg, are no longer refused: they are stored as JPEG with their own sha256, and the corpus tools and the terminal bake take PNG or JPEG. Portraits stay PNG-only.
+
+### Changed
+
+- World pictures are lit in their star's own colour (prompt `world-picture/3`): the daylight's blackbody colour under a Sun-balanced camera (Charity's table via Helland's fit) is in the picture key and the prompt, from deep orange-red under M dwarfs to blue-white under F stars. Named check `pictureDaylight`.

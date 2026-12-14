@@ -1875,6 +1875,25 @@ pure func checkPictureTraitSlot() -> bool {
 
 test "pictureTraitSlot: the biosphere's orbit-visible buckets join the key under its schema id; none keeps the old keys; body plans share a picture" { checkPictureTraitSlot() }
 
+-- The daylight's colour (world-picture/3): the star's blackbody colour as a Sun-balanced camera
+-- records it is a condition of the key and a sentence of the prompt; a K-early star's daylight is
+-- faintly orange (#ffefe2), an M dwarf's deep orange (#ffc188 at 3,200 K), an F star's blue-white,
+-- the Sun's white; temperatures inside one bucket share the tint and the key.
+pure func checkPictureDaylight() -> bool {
+  let k = conditions(lookFixture(4950.0, 0.9, 1.05, 0.3, "complex"));
+  let k2 = conditions(lookFixture(5200.0, 0.9, 1.05, 0.3, "complex"));
+  let m = promptOf(conditions(lookFixture(3300.0, 0.9, 1.05, 0.0001, "complex")));
+  let f = promptOf(conditions(lookFixture(6500.0, 0.9, 1.05, 0.3, "complex")));
+  let g = promptOf(conditions(lookFixture(5772.0, 0.9, 1.05, 0.3, "complex")));
+  contains(canonical(k), "|star=K-early|tint=#ffefe2|") && keyOf(k) == keyOf(k2) &&
+  contains(promptOf(k), "faintly orange cast") && contains(promptOf(k), "#ffefe2") && contains(promptOf(k), "never pure white") &&
+  contains(m, "#ffc188") && contains(m, "strong orange cast") &&
+  contains(f, "#e6f2ff") && contains(f, "blue-white") &&
+  contains(g, "Its daylight is white, like sunlight on Earth.") && not contains(g, "#ffffff")
+}
+
+test "pictureDaylight: the starlight's blackbody colour is in the key and the prompt (K faintly orange, M orange-red, F blue-white, G white)" { checkPictureDaylight() }
+
 test "pictureLockPhysics: Earth at 1 AU spins (about 5 Gyr to lock); an M-dwarf habitable-zone Earth locks fast" { checkPictureLockPhysics() }
 
 export pure func loopVm(_u: int) -> string {
@@ -1945,6 +1964,7 @@ export pure func loopVm(_u: int) -> string {
     ("pictureSameConditions", checkPictureSameConditions()),
     ("pictureLockPhysics", checkPictureLockPhysics()),
     ("pictureTraitSlot", checkPictureTraitSlot()),
+    ("pictureDaylight", checkPictureDaylight()),
     ("fateRules", checkFateRules()),
     ("fateAtN", checkFateAtN(7) && checkFateAtN(11)),
     ("holeLensPhysics", checkHoleLensPhysics()),
