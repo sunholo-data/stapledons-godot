@@ -34,7 +34,8 @@ module stapledons/sim/loop/knowledge
 -- gyrochronology, with their errors; the Sun's exactly; nothing for a far star, so the thin disc's
 -- ages), never the hidden true age the truth drew from it. Every universe's parameters at a star
 -- are age.paramsWith(its params, age.ageFactors(its fLife, the estimate's nodes)): the exact
--- mixture over the estimate. Stars that know their ages the same way share one class (`classes`);
+-- mixture over the estimate. Stars whose ages are known the same way share one class (`classes`,
+-- built when a star's worlds are first believed: classesFor);
 -- the base fields (`shares`, `rates`, `predictive`, `groups`, and `nodes`' params) are the class of
 -- a star of unknown age, the galaxy's average world. The weights are the same in every class:
 -- they are the universes', not the stars'.
@@ -86,7 +87,11 @@ export type Knowledge = {
   learned: [Learned],
   arrivals: [Learned],
   fresh: bool,
-  classes: [AgeClass]
+  raw: [Node],
+  parts: [[(float, (float, float))]],
+  lives: [float],
+  classes: [AgeClass],
+  placed: [string]
 }
 
 pure func sumF(xs: [float]) -> float = foldl(\a x. a + x, 0.0, xs)
@@ -156,23 +161,57 @@ pure func timesOf(ns: [Node], acc: [WorldParams]) -> [WorldParams] = match ns {
 
 -- ------------------------------------------------------------------ star ages (D-193)
 
--- The distinct fLife values of the universes (the life nodes; ensemble's product puts life
--- outermost), so the age factors are computed once per life node, not per universe.
+-- The distinct fLife values of the universes (the life nodes), so the age factors are computed
+-- once per life node, not per universe.
 pure func lifeValues(ns: [Node]) -> [float] =
   reverse(foldl(\acc n. if any(\x. x == n.params.fLife, acc) then acc else n.params.fLife :: acc, [], ns))
 
 pure func factorsFor(table: [(float, AgeFactors)], fLife: float, nodes: [(float, float)]) -> AgeFactors =
   match filter(\e. match e { (l, f) => l == fLife }, table) { (l, f) :: _ => f, [] => ageFactors(fLife, nodes) }
 
--- Every universe's parameters at a star known by these habitable-year nodes.
-pure func agedParams(raw: [Node], nodes: [(float, float)]) -> [WorldParams] {
-  let table = map(\l. (l, ageFactors(l, nodes)), lifeValues(raw));
-  map(\n. paramsWith(n.params, factorsFor(table, n.params.fLife, nodes)), raw)
+-- A universe's epoch-0 shares in three linear parts. worlds' stateShares is linear in fLife,
+-- fLife fComplex and fLife fMinds (age.paramsOver relies on the same), so with a, b, c its shares
+-- with no complex life, with no minds and at its own parameters, and s0 all sterile, the shares at
+-- aged parameters q are s0 + rl (a - s0) + rc (b - a) + rm (c - b), each r the ratio of q's to
+-- p's fLife, fLife fComplex and fLife fMinds. Per state: (a - s0, b - a, c - b). Computed once per
+-- universe; every class's shares are then sums, with no stateShares call (classShares; loop-test
+-- ageClassesExact checks them against stateShares).
+pure func partsOf(p: WorldParams) -> [(float, (float, float))] {
+  let a = stateShares({ p | fComplex: 0.0, fMinds: 0.0 });
+  let b = stateShares({ p | fMinds: 0.0 });
+  let c = stateShares(p);
+  zipWith(\s0 abc. match abc { (x, yz) => match yz { (y, z) => (x - s0, (y - x, z - y)) } },
+    sterile(), zipWith(\x yz. (x, yz), a, zipWith(\y z. (y, z), b, c)))
 }
 
-pure func classOf(raw: [Node], hosts: [string], nodes: [(float, float)]) -> AgeClass {
-  let ps = agedParams(raw, nodes);
-  { hosts: hosts, ageNodes: nodes, params: ps, shares: map(stateShares, ps), rates: map(complexEmergenceRate, ps), predictive: [], groups: [] }
+pure func classShares(pt: [(float, (float, float))], p: WorldParams, q: WorldParams) -> [float] =
+  if p.fLife <= 0.0 || p.fComplex <= 0.0 || p.fMinds <= 0.0 then stateShares(q) else {
+    let rl = q.fLife / p.fLife;
+    let rc = (q.fLife * q.fComplex) / (p.fLife * p.fComplex);
+    let rm = (q.fLife * q.fMinds) / (p.fLife * p.fMinds);
+    zipWith(\s0 d. match d { (da, bc) => match bc { (db, dc) => s0 + rl * da + rc * db + rm * dc } }, sterile(), pt)
+  }
+
+-- One class: every universe's parameters, shares and rate at a star known by these habitable-year
+-- nodes. The universes come in runs of equal fLife, so the walk keeps the last factors.
+pure func classWalk(raw: [Node], parts: [[(float, (float, float))]], table: [(float, AgeFactors)], nodes: [(float, float)],
+  lastL: float, lastF: AgeFactors, acc: [(WorldParams, [float], float)]) -> [(WorldParams, [float], float)] = match raw {
+  [] => reverse(acc),
+  n :: rest => match parts {
+    [] => reverse(acc),
+    pt :: prest => {
+      let f = if n.params.fLife == lastL then lastF else factorsFor(table, n.params.fLife, nodes);
+      let q = paramsWith(n.params, f);
+      classWalk(rest, prest, table, nodes, n.params.fLife, f, (q, classShares(pt, n.params, q), complexEmergenceRate(q)) :: acc)
+    }
+  }
+}
+
+pure func classOf(raw: [Node], parts: [[(float, (float, float))]], lives: [float], hosts: [string], nodes: [(float, float)]) -> AgeClass {
+  let table = map(\l. (l, ageFactors(l, nodes)), lives);
+  let rows = classWalk(raw, parts, table, nodes, -1.0, { life: 0.0, complex: 0.0, minds: 0.0 }, []);
+  { hosts: hosts, ageNodes: nodes, params: map(\r. match r { (q, sv, rt) => q }, rows), shares: map(\r. match r { (q, sv, rt) => sv }, rows),
+    rates: map(\r. match r { (q, sv, rt) => rt }, rows), predictive: [], groups: [] }
 }
 
 -- What the ship knows of a host star's age, as habitable-year nodes (stars.starAgeEstimate; the
@@ -183,24 +222,45 @@ pure func hostMassSun(host: string) -> float =
 pure func discNodes() -> [(float, float)] = habitableNodes(AgeUnknown, 1.0)
 export pure func hostAgeNodes(host: string) -> [(float, float)] = habitableNodes(starAgeEstimate(host), hostMassSun(host))
 
--- Sol and every catalogue star (a row without a mass is taken as a Sun's, as the truth takes it), grouped by their nodes (stars known the
--- same way share a class); the stars whose nodes are the unknown age's stay in the base class.
-pure func groupHosts(hs: [(string, [(float, float)])], acc: [([string], [(float, float)])]) -> [([string], [(float, float)])] = match hs {
-  [] => reverse(acc),
-  h :: rest => match h { (id, nodes) =>
-    if nodes == discNodes() then groupHosts(rest, acc)
-    else if any(\a. match a { (ids, ns) => ns == nodes }, acc)
-    then groupHosts(rest, map(\a. match a { (ids, ns) => if ns == nodes then (ids ++ [id], ns) else a }, acc))
-    else groupHosts(rest, (([id], nodes)) :: acc) }
-}
-pure func ageClasses(raw: [Node]) -> [AgeClass] {
-  let hosts = ["Sol"] ++ map(\r. r.id, loopStarRows());
-  map(\g. match g { (ids, nodes) => classOf(raw, ids, nodes) }, groupHosts(map(\h. (h, hostAgeNodes(h)), hosts), []))
-}
+-- The classes are built when a star's worlds are first believed (learn: classesFor), not all
+-- at once: a class costs about 0.1 s on the interpreter. `placed`: the hosts already sorted into
+-- a class or the base. A host not yet placed is classed on the spot (the same class, built from
+-- the same estimate, so the answer never depends on what was cached).
+pure func isCatalogueHost(host: string) -> bool = host == "Sol" || any(\r. r.id == host, loopStarRows())
+
+pure func buildClass(k: Knowledge, host: string, nodes: [(float, float)]) -> AgeClass =
+  classAt(k, classOf(k.raw, k.parts, k.lives, [host], nodes), k.weights)
+
+pure func placeHost(k: Knowledge, host: string) -> Knowledge =
+  if any(\h. h == host, k.placed) then k
+  else if not isCatalogueHost(host) then { k | placed: host :: k.placed }
+  else {
+    let nodes = hostAgeNodes(host);
+    if nodes == discNodes() then { k | placed: host :: k.placed }
+    else if any(\c. c.ageNodes == nodes, k.classes)
+    then { k | placed: host :: k.placed, classes: map(\c. if c.ageNodes == nodes then { c | hosts: c.hosts ++ [host] } else c, k.classes) }
+    else { k | placed: host :: k.placed, classes: k.classes ++ [buildClass(k, host, nodes)] }
+  }
+
+-- Place every host of these beliefs (learn calls it first).
+export pure func classesFor(k: Knowledge, hosts: [string]) -> Knowledge = foldl(\acc h. placeHost(acc, h), k, hosts)
 
 -- The class a host's worlds are seen in: its own, or None for the base (unknown age).
 pure func classFor(k: Knowledge, host: string) -> Option[AgeClass] =
-  match filter(\c. any(\h. h == host, c.hosts), k.classes) { c :: _ => Some(c), [] => None }
+  match filter(\c. any(\h. h == host, c.hosts), k.classes) {
+    c :: _ => Some(c),
+    [] => if any(\h. h == host, k.placed) || not isCatalogueHost(host) then None else {
+      let nodes = hostAgeNodes(host);
+      if nodes == discNodes() then None else Some(buildClass(k, host, nodes))
+    }
+  }
+-- The largest difference, over every universe and state, between a host's class shares (the
+-- linear sum) and stateShares at the class's parameters: loop-test ageClassesExact.
+export pure func ageClassError(k: Knowledge, host: string) -> float = match classFor(k, host) {
+  None => 0.0,
+  Some(c) => foldl(\m d. if d > m then d else m, 0.0,
+    flatMap(\sq. match sq { (sv, q) => zipWith(\a b. if a > b then a - b else b - a, sv, stateShares(q)) }, zipWith(\sv q. (sv, q), c.shares, c.params)))
+}
 pure func sharesFor(k: Knowledge, host: string) -> [[float]] = match classFor(k, host) { Some(c) => c.shares, None => k.shares }
 pure func paramsFor(k: Knowledge, host: string) -> [WorldParams] = match classFor(k, host) { Some(c) => c.params, None => map(\n. n.params, k.nodes) }
 pure func predictiveFor(k: Knowledge, host: string) -> [float] = match classFor(k, host) { Some(c) => c.predictive, None => k.predictive }
@@ -239,10 +299,12 @@ export pure func literature() -> Knowledge {
   let times = timesOf(ns0, []);
   let byRun = map(\t. filter(\n. sameTimes(t, n.params), ns0), times);
   let raw = flatMap(\xs. xs, byRun);
-  let disc = classOf(raw, [], discNodes());
+  let parts = map(\n. partsOf(n.params), raw);
+  let lives = lifeValues(raw);
+  let disc = classOf(raw, parts, lives, [], discNodes());
   let ns = zipWith(\n p. { n | params: p }, raw, disc.params);
   withWeights({ nodes: ns, shares: disc.shares, runs: zipWith(\t xs. (t, length(xs)), times, byRun), rates: disc.rates,
-    weights: [], predictive: [], groups: [], learned: [], arrivals: [], fresh: true, classes: ageClasses(raw) }, map(\n. n.weight, ns))
+    weights: [], predictive: [], groups: [], learned: [], arrivals: [], fresh: true, raw: raw, parts: parts, lives: lives, classes: [], placed: [] }, map(\n. n.weight, ns))
 }
 
 -- ------------------------------------------------------------------ which worlds
@@ -290,7 +352,8 @@ pure func arrivedWorld(k: Knowledge, w: string) -> bool = any(\a. a.world == w, 
 pure func sameLearned(a: [Learned], b: [Learned]) -> bool =
   length(a) == length(b) && all(\ab. match ab { (x, y) => x.world == y.world && x.logLik == y.logLik }, zipWith(\x y. (x, y), a, b))
 
-export pure func learn(k: Knowledge, beliefs: [WorldBelief]) -> Knowledge {
+export pure func learn(k0: Knowledge, beliefs: [WorldBelief]) -> Knowledge {
+  let k = classesFor(k0, map(\wb. wb.host, beliefs));
   let fair = filter(\wb. fairWorld(wb) && not arrivedWorld(k, wb.world), beliefs);
   let bare = map(\wb. { world: wb.world, logLik: logMarginals(k, wb.host, evidenceOf(wb.hostClass, wb.records)), groups: [] }, fair);
   if k.fresh && sameLearned(bare, k.learned) then k

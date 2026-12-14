@@ -16,7 +16,7 @@ import stapledons/sim/loop/voice (archiveOffline, crewOffline, accept, outOfWorl
 import stapledons/sim/markers (parseLine, displayText)
 import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu)
 import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName, loopStarAges, starAgeEstimate)
-import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote)
+import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote, ageClassError, classesFor)
 import stapledons/sim/lab_source (trueAgeYr, agedParamsFor, sourceAges)
 import stapledons/sim/data/star_ages (ageEstimateOf)
 import pkg/sunholo/worlds/age (AgeNormal, AgeUnknown, discLineageShare)
@@ -363,7 +363,8 @@ pure func checkStarAgeTruth() -> bool {
 }
 
 -- The ship (D-68, D-187): its chances at a star use the star's published age, never the hidden
--- one. Epsilon Eridani's habitable world starts with no chance of complex life or minds; a world at
+-- one. The classes' linear shares are stateShares' to 1e-12, and a class cached or built on the
+-- spot gives the same prior. Epsilon Eridani's habitable world starts with no chance of complex life or minds; a world at
 -- the Sun's age has more complex life than a star of unknown age; the reason card says why; the
 -- View's note is the same in every seed (it reads the estimate alone) and is on Epsilon Eridani's card.
 pure func checkShipKnowsStarAge() -> bool {
@@ -373,7 +374,10 @@ pure func checkShipKnowsStarAge() -> bool {
   let sol = priorFor(k, "synth:Sol:hz", "Sol");
   let complexOn = \v. nthOr(v, 2, 0.0) + nthOr(v, 3, 0.0) + nthOr(v, 4, 0.0) + nthOr(v, 5, 0.0) + nthOr(v, 6, 0.0) + nthOr(v, 7, 0.0);
   let noteIn = \seed. map(\c. c.ageNote, filter(\c. c.host == "EpsEri", (observe(newGame(seed, defaultSetup()))).candidates));
-  complexOn(eps) == 0.0 && nthOr(eps, 1, 0.0) > 0.0 && complexOn(far) > 0.0 && complexOn(sol) > complexOn(far)
+  ageClassError(k, "EpsEri") < 1e-12 && ageClassError(k, "61Cygni") < 1e-12 && ageClassError(k, "EpsIndi") < 1e-12
+    && show(priorFor(classesFor(k, ["TauCeti", "far:2:2", "EpsEri"]), "w", "EpsIndi")) == show(priorFor(k, "w", "EpsIndi"))
+    && show(priorFor(classesFor(k, ["EpsEri"]), "w", "EpsEri")) == show(eps)
+    && complexOn(eps) == 0.0 && nthOr(eps, 1, 0.0) > 0.0 && complexOn(far) > 0.0 && complexOn(sol) > complexOn(far)
     && show(far) == show(k.predictive)
     && starAgeNote("EpsEri") == "young star, 1.1 Gyr: too young for complex life"
     && starAgeNote("Sol") == "" && starAgeNote("AlphaCenA") == "" && starAgeNote("far:1:1") == ""
