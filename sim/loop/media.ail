@@ -28,8 +28,9 @@ module stapledons/sim/loop/media
 --   lens     the lens look (lens_ring: a tone rising a fifth as the ring comes into focus)
 --   world    an arrival at a world with minds: its signal sonified (living-worlds.md §4): the
 --            carrier's pulses, in the world's own pitch, timbre, rhythm and motif, drawn from the
---            sha256 of its id and its biosphere traits (the slot reads `none` until D-194's traits
---            reach the View), as counting or the prime ladder; the same world always sounds the same
+--            sha256 of its id and its biosphere (D-194: the biosphere's schema and content key; `none`
+--            when the world has none), as counting or the prime ladder; the same world always sounds
+--            the same
 import ./types (View, Event, HindsightView, CandidateView, ProfileView, PlanView)
 import std/crypto (sha256Hex)
 import std/json (Json, encode, jo, ja, kv, js, jint, jb)
@@ -132,14 +133,18 @@ export pure func cuesOf(before: View, after: View, kind: string, evs: [Event]) -
   let lens = if kind == "lens" then opt(cueOf("cue/1|lens")) else [];
   let arrived = any(\e. e.kind == "arrival", evs);
   let arrival = if arrived then opt(cueOf("cue/1|arrival")) else [];
-  let world = if arrived then (match freshMinds(before, after) { Some(h) => map(\c. { c | label: "a signal from ${h.name}" }, opt(cueOf("cue/1|world|world=${h.world}|traits=${traitSlot()}"))), None => [] }) else [];
+  let world = if arrived then (match freshMinds(before, after) { Some(h) => map(\c. { c | label: "a signal from ${h.name}" }, opt(cueOf("cue/1|world|world=${h.world}|traits=${traitSlot(h)}"))), None => [] }) else [];
   drive ++ lens ++ arrival ++ world
 }
 pure func opt(c: Option[CueRef]) -> [CueRef] = match c { Some(x) => [x], None => [] }
 
--- The trait slot of a world's signal: D-194's biosphere traits when they reach the View; `none`
--- until then (a later schema gives new keys, never a collision).
-export pure func traitSlot() -> string = "none"
+-- The trait slot of a world's signal: the biosphere found at arrival (D-194), as 16 hex digits of
+-- the sha256 of its schema and content key (so the canonical string stays one `|` field); `none`
+-- for a world with none. A new biosphere schema gives new keys, never a collision.
+export pure func traitSlot(h: HindsightView) -> string = match h.biosphere {
+  Some(b) => substring(sha256Hex("${b.schema}|${b.key}"), 0, 16),
+  None => "none"
+}
 
 -- The cruise gamma of the plan being committed (the sim's own field).
 pure func planGamma(v: View, p: PlanView) -> float = {

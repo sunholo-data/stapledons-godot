@@ -16,7 +16,7 @@ pictures-assets: ## D-193: fetch the shared world pictures (data/pictures/SHA256
 pictures-verify: ## D-193: the world pictures here match their pins
 	@sh tools/picture_assets.sh verify $(PICTURES_DIR)
 
-pictures-bake: ## D-193: bake every world picture in PICTURES_DIR without a bake (Godot headless: .cells and .six)
+pictures-bake: ## D-193: bake every world picture in PICTURES_DIR without a bake (Godot headless: .cells, .six and the page's .web.jpg)
 	@GODOT=$(GODOT) sh tools/picture_assets.sh bake-missing $(PICTURES_DIR)
 
 pictures-publish: ## D-193 maintainers (gcloud): share the pictures painted here: secret scan, upload to the public bucket, add to the index and pins

@@ -46,7 +46,7 @@ import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Timeline, Hi
 import stapledons/sim/loop/draw (ribbonLine, lineText, cells, years, kilograms, chance, chanceShort, fixed, thousands, roundInt)
 import stapledons/sim/loop/tui (lineEvents, frame)
 import stapledons/sim/loop/session (Session, start, feedAll, runText, transcript, frameNow, withMedia, cuesToSend, markCuesSent, feedLog, keysText)
-import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, spireCue, signalSamples)
+import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, spireCue, signalSamples, traitSlot)
 import stapledons/sim/evidence (toWorldsBelief)
 import stapledons/sim/finder (candidate, staleYearsAtArrival)
 import stapledons/sim/strategy_decisions (burnProfilesForTarget, stopoverDilemma)
@@ -2232,10 +2232,14 @@ pure func checkMediaCuesOfSteps(seed: int) -> bool = {
           let kinds = map(\c. c.cue, cs);
           let minds = match vy.hindsight { Some(h) => { vy | hindsight: Some({ h | look: match h.look { Some(l) => Some({ l | state: "technological" }), None => None } }) }, None => vy };
           let withSignal = map(\c. c.cue, cuesOf(vp, minds, "commit", evs));
+          let signalCanon = map(\c. c.canonical, filter(\c. c.cue == "world", cuesOf(vp, minds, "commit", evs)));
+          let bioTraits = match minds.hindsight { Some(h) => (match h.biosphere { Some(_) => [traitSlot(h)], None => [] }), None => [] };
+          let wantCanon = match minds.hindsight { Some(h) => ["cue/1|world|world=${h.world}|traits=${traitSlot(h)}"], None => [] };
           let lensCues = match stepKey(s0, "1g") { Ok(pl) => { let (sl, le) = pl; map(\c. c.cue, cuesOf(observe(s0), observe(sl), "lens", le)) }, Err(_) => ["refused"] };
           gamma > 1.0 && kinds == ["drive", "arrival"] &&
           (match cs { d :: _ => d.canonical == "cue/1|drive|cents=${show(driveCents(gamma))}|profile=relativistic_push", [] => false }) &&
           withSignal == ["drive", "arrival", "world"] && lensCues == ["lens"] &&
+          signalCanon == wantCanon && length(bioTraits) == 1 && all(\t. t != "none" && strLen(t) == 16, bioTraits) &&
           cuesOf(vy, vy, "survey", []) == []
         }
       }
