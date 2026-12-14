@@ -273,6 +273,9 @@ Mark: *"if the CLI with TUI graphics is good enough maybe this is the preferred 
 - **0 ms, one key per screen** (gate 7): Bridge, Chart, Crew, Archive, Log, Notes. Every decision card lists its actions with their costs, each on a key. There's no modal you can't leave.
 - **Plays in herdr on the Studio over Tailscale** (D-185). It needs a 256-colour, UTF-8 terminal and degrades to plain line mode when there's no TTY, which is also what logs and tests use.
 - **`note` (key `n`)** records a comment into the run, tied to the game state and the screen shown. The sim never sees it.
+- **One action bar** (Mark, 2026-12-14: *"can we have a more consistent place where we see what we can do next?"*). The bottom rows of every panel, in every phase, list exactly the actions open now, each as its key and what it does (`[1-12] pick a star`, `[c] conserve to star 3`, `[y] commit: final, nothing undoes it`, an arrival's `[1] Flyby Scan [2] Orbital Survey (30d) [3] Deep Harvest (90d)`, a dilemma's options), then how to move about (`[↑↓ Enter] choose`, `[←→] panels`, `[Esc] Bridge`, `[n] note`, `[q] quit`). Every key in it works from whichever panel is open. The Bridge's "what you can do now" list is the same items with their costs (`screens.nowItems`; `screens_test actionBar`).
+- **Phone width** (Blink over Tailscale: about 60 columns portrait, 100 landscape). From 48 columns up nothing is clipped: a line that does not fit wraps between words, the bar and the status strip wrap by item, the tabs take short names (`r Time`, `i Hind`), the chart's plot stacks over its list, and burns and destinations take two rows. At 100 to 160 columns the layout is as before, except the bar and the few lines that used to be cut off, which now wrap.
+- The time ribbon's panel is called **Timeline** (key `r`); "ribbon" stays the code's name for it.
 
 Each session writes `playtests/runs/<date>-<seed>.ndjson` (seed, kernel commit, inputs, AI replies, notes) and a readable `.md` transcript of the screens. `playtests/runs/` is gitignored. `make play-replay RUN=<file>` re-feeds a run and checks that every Screen is byte-identical.
 
@@ -487,6 +490,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §1.2 interstellar medium costs: Semyonov 2009, Hoang et al. 2017, Yurtsever & Wilkinson 2018 and the local ISM densities read and recorded. Under canon (the wall mirrors all matter) there is no dose and no wear, so the rules are unchanged; options A/B/C go to Mark as OQ9 | D-187 item 1, "pure physics based as much as possible" |
 | 2026-12-14 | §1.1 the ship's prior: the literature's uncertainty (Sandberg, Drexler & Ord 2018, verified), learned from census worlds and arrivals; `View.galaxy`; firewall R7 and `shipsOwnChances` | D-187 (4), Mark, attended |
 | 2026-12-14 | §1.3 hearing and believing: radio by the registry's ladder (TV over the look, a radar per crossing), the search threshold S/N 10, false candidates at the measured 1/2,769, confirmation looks; stares `d` `a`; `sunholo/observe` 0.3.2 | Mark, D-187: pure physics first |
+| 2026-12-14 | §4 one action bar on every panel and phase, the Bridge's list the same items with costs; phone widths (48 to 70 columns) wrap instead of clipping; the Ribbon panel renamed Timeline | Mark, attended: "a more consistent place where we see what we can do next", play on the phone, "what is ribbon?" |
 
 ## Verification log
 
