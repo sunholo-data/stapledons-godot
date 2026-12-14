@@ -17,8 +17,12 @@ import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName)
 import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith)
 import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
 import stapledons/sim/loop/actions (findPlan, refreshOptions)
-import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases)
+import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy)
 import stapledons/sim/evidence (Target)
+import stapledons/sim/evidence (hasBeacon as evHasBeacon, beaconPrevalence as evBeaconPrevalence, beaconHearChance as evBeaconHearChance, narrowbandStatus as evNarrowbandStatus)
+import pkg/sunholo/observe/belief (HostFGK as bHostFGK)
+import pkg/sunholo/worlds/history (Complex as hComplex, Remnant as hRemnant)
+import stapledons/sim/data/detect (shipSuite as dShipSuite)
 import stapledons/sim/data/detect (radarShare)
 import stapledons/sim/universe (stapledon3000LySetting, stapledon3000LyProbability, drawUniforms, canonBaseline)
 import stapledons/sim/data/presets (presetOf)
@@ -607,7 +611,7 @@ pure func checkReplayIdentical(seed: int) -> bool {
   let plain = replay(seed, defaultSetup(), map(input, keys));
   let notedRun = replay(seed, defaultSetup(), withNotes(keys));
   let again = replay(seed, defaultSetup(), map(input, keys));
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, inputs: withNotes(keys) };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, inputs: withNotes(keys) };
   let fromFile = match decodeRun(encodeRun(run)) {
     Ok(r2) => length(r2.inputs) == length(keys) && encodeRun(r2) == encodeRun(run)
       && (match replayRun(r2) { Ok(rp) => replayDigest(rp) == replayDigest(plain), Err(_) => false }),
@@ -1016,8 +1020,8 @@ pure func heardNear(tr: Truth, seed: int, t: Target) -> bool =
     Some(m) => {
       let pos = { x: t.pos.x + 1.0, y: t.pos.y, z: t.pos.z };
       let when = (m.techT + m.endT) / 2.0 + 1.0;
-      let a = scanAtRest(tr, seed, pos, when, stopLookS(), stopLookS(), true, 1, [], [], [], [], tr.priorVec);
-      let b = scanAtRest(a.scan.truth, seed, pos, when + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, [], a.scan.beliefs, a.radio, tr.priorVec);
+      let a = scanAtRest(tr, seed, pos, when, stopLookS(), stopLookS(), true, 1, [], [], [], [], tr.priorVec, false);
+      let b = scanAtRest(a.scan.truth, seed, pos, when + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, [], a.scan.beliefs, a.radio, tr.priorVec, false);
       let mine = \wbs. filter(\wb. wb.world == t.world, wbs);
       any(\wb. wb.kind == "techno" && nthOr(wb.p, 4, 0.0) > 100.0 * nthOr(tr.priorVec, 4, 0.0) && nthOr(wb.p, 4, 0.0) < 0.5, mine(a.scan.beliefs))
         && any(\wb. nthOr(wb.p, 4, 0.0) > 0.999, mine(b.scan.beliefs))
@@ -1258,6 +1262,62 @@ pure func checkLifeOffReplays() -> bool {
     && not (observe(newGame(7, off))).crew.on
 }
 
+-- Beacons (loop-lab §1.6; Benford et al. 2010 §3.3): a beacon lists the living-world stars
+-- nearest its builder and is heard only where its beam points. A builder 100 ly from Sol whose
+-- beacon is on in the light now reaching Sol: a 30-day look at Sol hears it (each visit S/N
+-- 4,500 here, 16 visits a month) as a candidate, the next look confirms it, and the ship then
+-- holds it near certain that minds made it (technological or after: observe's beacon row lets a
+-- beacon outlive its builders, so with the prior's many transcended worlds the ship mostly reads
+-- it as theirs). The same builder is not heard with beacons off, nor from a
+-- point 2 ly from Sol (no living star there to aim at), nor 550 AU abeam of the Sun (a 1e-4 rad
+-- beam is 316 AU in radius at 100 ly). On Sol's focal line opposite the builder, 550 AU behind
+-- the Sun, the ship is on the beam's axis and hears it: the lens look's line is the beam's.
+-- About one technological world in ten builds one (Design, the registry's 0.1), and the list
+-- radius is finite in a universe with life.
+pure func beaconBuilder(u2: float) -> Target = {
+  world: "beacon-test", host: "host-beacon-test", catalogued: false, pos: { x: 100.0, y: 0.0, z: 0.0 }, hostClass: bHostFGK, teffK: 5772.0, rSun: 1.0,
+  aAu: Some(1.0), radiusEarth: Some(1.0), periodD: Some(365.25), rocky: true, normal: { x: 1.0, y: 0.0, z: 0.0 },
+  history: { biosphere: hComplex, mind: Some({ preTechT: 0.0 - 2000000.0, techT: 0.0 - 1000000.0, endT: 1000000.0, ending: hRemnant, tracesUntilT: 2000000.0 }) },
+  u: [0.5, 0.5, u2]
+}
+
+pure func beaconU(k: int) -> float = if k > 5000 || evHasBeacon(beaconBuilder(intToFloat(k) / 5001.0)) then intToFloat(k) / 5001.0 else beaconU(k + 1)
+
+pure func heardBeacons(tr: Truth, seed: int, pos: Vec3, beacons: bool) -> (int, string, float) {
+  let a = scanAtRest(tr, seed, pos, 0.0, stopLookS(), stopLookS(), true, 1, [], [], [], [], tr.priorVec, beacons);
+  let b = scanAtRest(a.scan.truth, seed, pos, 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, map(\p. p.world, a.scan.positions), a.scan.beliefs, a.radio, tr.priorVec, beacons);
+  let mine = filter(\o. o.world == "beacon-test", a.radio ++ b.radio);
+  let p = foldl(\m wb. if wb.world == "beacon-test" then nthOr(wb.p, 4, 0.0) + nthOr(wb.p, 5, 0.0) + nthOr(wb.p, 6, 0.0) + nthOr(wb.p, 7, 0.0) else m, 0.0, b.scan.beliefs);
+  (length(filter(\c. c.world == "beacon-test" && c.beacon, a.newCands)), evNarrowbandStatus(mine), p)
+}
+
+pure func checkBeaconAimedAtSol(seed: int) -> bool {
+  let tr0 = newTruth(seed, defaultSetup());
+  let tr = { tr0 | farPool: [beaconBuilder(beaconU(0))] };
+  let shares = length(filter(\k. evHasBeacon(beaconBuilder(intToFloat(k) / 2000.0)), range(0, 2000)));
+  let (n, st, p) = heardBeacons(tr, seed, { x: 0.0, y: 0.0, z: 0.0 }, true);
+  let (nOff, stOff, _) = heardBeacons(tr, seed, { x: 0.0, y: 0.0, z: 0.0 }, false);
+  let (nAway, _, _) = heardBeacons(tr, seed, { x: 0.0, y: 2.0, z: 0.0 }, true);
+  let (nLens, _, _) = heardBeacons(tr, seed, { x: 0.0 - 550.0 * 0.0000158125074, y: 0.0, z: 0.0 }, true);
+  let (nAbeam, _, _) = heardBeacons(tr, seed, { x: 0.0, y: 550.0 * 0.0000158125074, z: 0.0 }, true);
+  let l = beaconListRadiusLy(tr.priorVec);
+  n == 1 && st == "confirmed" && p > 0.99 && nOff == 0 && stOff == "" && nAway == 0 && nLens == 1 && nAbeam == 0
+    && shares >= 160 && shares <= 240 && evBeaconPrevalence() == 0.1
+    && l > 100.0 && l < 1000000.0 && evBeaconHearChance((dShipSuite()).receiver, 100.0, stopLookS()) > 0.9999999
+}
+
+test "beaconAimedAtSol: a beacon aimed at Sol is heard there and confirmed; not with beacons off, nor away from a living star, nor off its beam; on the focal line behind the Sun it is" { checkBeaconAimedAtSol(7) }
+
+pure func checkBeaconsOffReplays() -> bool {
+  let off = { defaultSetup() | beacons: false };
+  let h = headerLine(7, off);
+  not contains(h, "beacons") && contains(headerLine(7, defaultSetup()), "\"beacons\":true")
+    && (match decodeRun(h) { Ok(r) => not r.beacons, Err(_) => false })
+    && (match decodeRun(headerLine(7, defaultSetup())) { Ok(r) => r.beacons, Err(_) => false })
+}
+
+test "beaconsOffReplays: the header records beacons; a run recorded before them replays without" { checkBeaconsOffReplays() }
+
 -- A readable life (not a gate): sixty years at Sol answering every card with option k.
 test "lifeYearly: thirty years at Sol step the people every ship year; births, deaths, the View's counts are the cohorts', the featured crew age with the ship" { checkLifeYearly(7) }
 test "birthsCostMass: the free mass falls by exactly 70 kg for every person above the most the ship has carried (RES-43)" { checkBirthsCostMass(7) }
@@ -1321,7 +1381,9 @@ export pure func loopVm(_u: int) -> string {
     ("voiceRecorded", checkVoiceRecorded(7)),
     ("voiceRefused", checkVoiceRefused(7)),
     ("voiceFeedKnown", checkVoiceFeedKnown(7) && checkVoiceFeedKnown(11)),
-    ("crewReplies", checkCrewReplies(7))
+    ("crewReplies", checkCrewReplies(7)),
+    ("beaconAimedAtSol", checkBeaconAimedAtSol(7)),
+    ("beaconsOffReplays", checkBeaconsOffReplays())
   ], "loop-ok", "loop-BAD")
 }
 
@@ -1349,7 +1411,7 @@ pure func checkArchiveOffline(seed: int) -> bool = {
 pure func checkVoiceRecorded(seed: int) -> bool = {
   let said = "{curious} The light from that star left it before your grandmother was born, Captain.";
   let ins = [{ key: "v", note: None, ask: Some("What do you see?"), reply: Some(said), via: Some("live") }, input("W")];
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, inputs: ins };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, inputs: ins };
   let text = encodeRun(run);
   match decodeRun(text) {
     Err(_) => false,

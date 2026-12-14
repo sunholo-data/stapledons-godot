@@ -50,7 +50,7 @@ module stapledons/sim/evidence
 --                    registry budget or no instrument ruling yet. Receiver
 --                    false alarms. Worlds in the ship's own system (closer
 --                    than inSystemLy): arrival is a different observation.
-import ./data/detect (Suite, Telescope, Leak, assumedGeomAlbedo, radarShare, radarProgrammesPerWorld, imagingSnr, clearsIwa, aboveFloor, leakSnr, leakReachLy)
+import ./data/detect (Suite, Telescope, Receiver, Leak, assumedGeomAlbedo, radarShare, radarProgrammesPerWorld, imagingSnr, clearsIwa, aboveFloor, leakSnr, leakReachLy)
 import ./worlds_model (StarRow, Planet, PSynthesised, NotHabitable)
 import ./rng (idHash, keyed, unit53)
 import pkg/sunholo/worlds/dial (Params as WorldParams)
@@ -60,12 +60,13 @@ import pkg/sunholo/worlds/propagate (Belief as WorldsBelief)
 import pkg/sunholo/worlds/occurrence (MDwarf)
 import pkg/sunholo/worlds/planet_model (centralRadiusEarth)
 import pkg/sunholo/observe/lightcone (seenAt)
-import pkg/sunholo/observe/belief (Signal, O2, O2CH4, RedEdge, Leakage, HostClass, HostFGK, HostM, Observation as BeliefObs, Posterior, likelihood, stateOfIndex, posterior, pLife, pMind, pLifeCeiling)
+import pkg/sunholo/observe/belief (Signal, O2, O2CH4, RedEdge, Leakage, Beacon, HostClass, HostFGK, HostM, Observation as BeliefObs, Posterior, likelihood, stateOfIndex, posterior, pLife, pMind, pLifeCeiling)
 import pkg/sunholo/observe/constants (pi, lightYearM, auM, earthRadiusM, solarRadiusM, snrHint, snrStrong)
 import pkg/sunholo/observe/photon (Blackbody, planetContrast, photonRate, snr as photonSnr, darkRate)
 import pkg/sunholo/observe/link (fluxWm2, sefdWm2Hz)
 import pkg/sunholo/observe/ladder (typicalRadarOnS, areciboRandomLitShare)
 import pkg/sunholo/observe/seti (soiRatePerLook, referenceWindowFraction, searchThresholdSnr, detectionProb)
+import pkg/sunholo/observe/beacon (insideBeam, hearChance, designBeaconEirpW, designBeaconBandwidthHz, designBeaconDwellS, designBeaconBeamRad, designBeaconRevisitS)
 import pkg/sunholo/relativity/optics (gammaOnePlusBetaCos)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/option (Option, Some, None)
@@ -77,7 +78,8 @@ import std/json (Json, jo, kv, ja, js, jnum, jb, jn, encode)
 export type Method = DirectImaging | Transit | Radio deriving (Eq)
 -- QPlanet is the census: a planet is there. QOxygen is O2 or O3 without CH4;
 -- QOxygenMethane is the pair. One spectrum gives one oxygen record, never both.
-export type Quantity = QPlanet | QOxygen | QOxygenMethane | QRedEdge | QLeakage deriving (Eq)
+-- QBeacon is a beacon's narrowband transmission (loop-lab §1.6), heard only where its beam points.
+export type Quantity = QPlanet | QOxygen | QOxygenMethane | QRedEdge | QLeakage | QBeacon deriving (Eq)
 export type Level = Hint | Strong deriving (Eq)
 -- The feature document's record (signals-and-instruments §7), with the method,
 -- the host, whether the signal was seen and the threshold it cleared.
@@ -235,7 +237,8 @@ export pure func falsePositives(q:Quantity,h:HostClass) -> [string] = match q {
  QOxygen=>if h==HostM then ["abiotic O2: water photolysis on a desiccated world around an active M dwarf","abiotic O2: CO2 photolysis"] else ["abiotic O2: CO2 photolysis"],
  QOxygenMethane=>[],
  QRedEdge=>if h==HostM then ["minerals with reflectance edges","around an M dwarf the edge may sit in the near-infrared"] else ["minerals with reflectance edges"],
- QLeakage=>["interference and unexplained narrowband events"]
+ QLeakage=>["interference and unexplained narrowband events"],
+ QBeacon=>["interference and unexplained narrowband events"]
 }
 pure func spectral(base:Observation,h:HostClass,q:Quantity,seen:bool) -> Observation =
  {base | quantity:q,detected:seen,value:if seen then 1.0 else 0.0,falsePositiveNotes:if seen then falsePositives(q,h) else []}
@@ -320,7 +323,9 @@ export pure func observeAtStop(s:Suite,lookS:float,ts:[Target],obs:Vec3,time:flo
 
 -- A candidate the ship carries from look to look: the world, the SNR of its
 -- first detection and the integration that SNR came from.
-export type RadioCand = {world:string,snr:float,seconds:float}
+-- beacon: the candidate is a beacon's (heard only where its beam points, so it is looked for
+-- again only by the beacon pass, never as leakage).
+export type RadioCand = {world:string,snr:float,seconds:float,beacon:bool}
 -- What a look at rest gives: the records and the candidates new in this look.
 export type RestLook = {records:[Observation],newCands:[RadioCand]}
 
@@ -375,7 +380,7 @@ export pure func radioAtRest(s:Suite,lookS:float,look:int,cands:[RadioCand],t:Ta
  let row={base | instrument:s.receiver.id,method:Radio,quantity:QLeakage};
  let seen=\h. {row | value:h.flux,snr:h.snr,level:levelOf(h.snr),falsePositiveNotes:falsePositives(QLeakage,t.hostClass)};
  let miss=\y. {row | detected:false,value:0.0,snr:y,level:levelOf(y)};
- match findCand(t.world,cands) {
+ match findCand(t.world,filter(\c. not c.beacon,cands)) {
   Some(c)=>
    if heardReal then {records:[seen(real)],newCands:[]}
    else if lookDraw(t,look,1)<soiRatePerLook()*referenceWindowFraction() then {records:[seen(falseSoi)],newCands:[]}
@@ -384,8 +389,8 @@ export pure func radioAtRest(s:Suite,lookS:float,look:int,cands:[RadioCand],t:Ta
     {records:if y>0.0 then [miss(y)] else [],newCands:[]}
    },
   None=>
-   if heardReal then {records:[seen(real)],newCands:[{world:t.world,snr:real.snr,seconds:real.seconds}]}
-   else if known && lookDraw(t,look,1)<soiRatePerLook() then {records:[seen(falseSoi)],newCands:[{world:t.world,snr:falseSoi.snr,seconds:falseSoi.seconds}]}
+   if heardReal then {records:[seen(real)],newCands:[{world:t.world,snr:real.snr,seconds:real.seconds,beacon:false}]}
+   else if known && lookDraw(t,look,1)<soiRatePerLook() then {records:[seen(falseSoi)],newCands:[{world:t.world,snr:falseSoi.snr,seconds:falseSoi.seconds,beacon:false}]}
    else if known && tvX>=thr then {records:[miss(tvX)],newCands:[]}
    else {records:[],newCands:[]}
  }
@@ -421,12 +426,88 @@ export pure func observeAtRest(s:Suite,imagingLookS:float,radioLookS:float,withI
   {records:acc.records++r.records,newCands:acc.newCands++r.newCands}
  },{records:[],newCands:[]},ts)
 
+-- ---------- beacons aimed at the ship's star (loop-lab §1.6) ----------
+-- Who aims at whom (Benford, Benford & Benford 2010, Astrobiology 10, 491, §3.2-§3.3, read
+-- 2026-12-14): a cost-optimised beacon dwells briefly on each star of a target list and comes
+-- back to it; its targets are "preselected based on existing observational information", and
+-- the paper's example is a star whose light shows "signs of life ... such as out-of-equilibrium
+-- chemistry (oxygen, ozone)". Nobody aims at the ship. So a beacon is heard only at a star on its
+-- list: a star with a living world, within the list's radius of the builder (the radius that holds
+-- as many living-world stars as the beacon has targets; the caller computes it from the
+-- universe's density of living worlds). Sol is such a star: Earth's oxygen has been in its light
+-- for about two billion years, far longer than any light-travel time here.
+--
+-- The beacon is the registry's (physics/observation.md §7.3, all Design): EIRP 1e17 W, a 1 s
+-- visit in a 1 Hz channel, a 1e-4 rad beam over 1e-4 of its sky, so 160,000 targets each revisited
+-- every 1.852 days (sunholo/observe beacon, OB-188, OB-146). It is on while its builders are
+-- technological when the light left (ages on: the whole life; persists: no). Which worlds build
+-- one is a keyed uniform under beaconPrevalence (Design; the registry's range 0 to 0.1, 0 in its
+-- literature scenario; only Mark sets it).
+--
+-- Hearing it: a receiver inside the beam (a ship at the star is; one on the star's focal line,
+-- hundreds of AU behind it, is only if the beam is that wide there, observe beacon.insideBeam)
+-- expects lookS / 1.852 d visits, each detected with chance Q(10 - y) for the visit's SNR y; the
+-- look hears it with chance 1 - exp(-visits x that) (observe beacon.hearChance), keyed per world
+-- and look. A beacon candidate is looked for again only by this pass: heard again it is
+-- confirmed; not heard, nothing is recorded (its beam may simply not have come round, and it is
+-- not aimed anywhere else the ship may look from). Only real beacons are recorded here; the
+-- belief still weighs a detection by the measured false-alarm rate (observe seti).
+
+-- The share of technological worlds that build a beacon (Design, observation.md §7.3).
+export pure func beaconPrevalence() -> float = 0.1
+-- One visit of the registry's beacon, as a narrowband link.
+export pure func beaconLeak() -> Leak = {eirpW:designBeaconEirpW(),bandwidthHz:designBeaconBandwidthHz(),seconds:designBeaconDwellS()}
+-- Whether a world builds a beacon: a keyed uniform of its own, in its own domain.
+export pure func beaconUniform(t:Target) -> float = unit53(keyed(floatToInt(nthOr(t.u,2,0.5)*9007199254740992.0),0x6265636e,0,0))
+export pure func hasBeacon(t:Target) -> bool = beaconUniform(t)<beaconPrevalence()
+-- Where the ship listens for beacons: the star whose lists matter, whether it shows life, and the
+-- list radius (ly).
+export type BeaconSite = {star:Vec3,living:bool,listRadiusLy:float}
+-- How far the ship is from the axis of a beam the builder at b aims at the star: |offset x w|,
+-- offset = ship - star and w the beam's unit direction (ly).
+export pure func beaconOffAxisLy(ship:Vec3,b:Vec3,star:Vec3) -> float {
+ let w=sub(star,b);
+ let n=norm(w);
+ if n<=0.0 then 0.0 else norm(cross(sub(ship,star),scale(w,1.0/n)))
+}
+-- The SNR of one visit at the ship, and the chance a look of lookS seconds hears it.
+export pure func beaconVisitSnr(r:Receiver,distLy:float) -> float = leakSnr(r,beaconLeak(),distLy)
+export pure func beaconHearChance(r:Receiver,distLy:float,lookS:float) -> float =
+ hearChance(lookS,designBeaconRevisitS(),detectionProb(beaconVisitSnr(r,distLy),narrowbandThreshold()))
+-- Is the builder's beacon aimed at the site's star and on in the light reaching the ship now?
+export pure func beaconAimed(site:BeaconSite,ship:Vec3,t:Target,time:float) -> bool {
+ let dStar=norm(sub(site.star,t.pos));
+ let dShip=norm(sub(ship,t.pos));
+ site.living && dStar>=inSystemLy() && dStar<=site.listRadiusLy && hasBeacon(t)
+ && stateAt(t.history,seenAt(time,ship,t.pos))==Technological
+ && insideBeam(beaconOffAxisLy(ship,t.pos,site.star)*lightYearM(),designBeaconBeamRad(),dShip*lightYearM())
+}
+pure func beaconTarget(s:Suite,lookS:float,look:int,cands:[RadioCand],site:BeaconSite,ship:Vec3,t:Target,time:float) -> RestLook =
+ if not beaconAimed(site,ship,t,time) then {records:[],newCands:[]} else {
+  let dShip=norm(sub(ship,t.pos));
+  let y=beaconVisitSnr(s.receiver,dShip);
+  if lookDraw(t,look,3)>=beaconHearChance(s.receiver,dShip,lookS) then {records:[],newCands:[]} else {
+   let rec={world:t.world,host:t.host,instrument:s.receiver.id,method:Radio,quantity:QBeacon,detected:true,
+    value:fluxWm2(designBeaconEirpW(),dShip*lightYearM()),snr:y,level:levelOf(y),lastLightYear:seenAt(time,ship,t.pos),
+    falsePositiveNotes:falsePositives(QBeacon,t.hostClass)};
+   {records:[rec],
+    newCands:match findCand(t.world,filter(\c. c.beacon,cands)) {Some(_)=>[],None=>[{world:t.world,snr:y,seconds:designBeaconDwellS(),beacon:true}]}}
+  }
+ }
+-- Every builder's beacon the ship hears in a look of lookS seconds at the site, from ship.
+export pure func beaconsAtRest(s:Suite,lookS:float,look:int,cands:[RadioCand],site:BeaconSite,ship:Vec3,builders:[Target],time:float) -> RestLook =
+ if not site.living || lookS<=0.0 then {records:[],newCands:[]}
+ else foldl(\acc t. {
+  let r=beaconTarget(s,lookS,look,cands,site,ship,t,time);
+  {records:acc.records++r.records,newCands:acc.newCands++r.newCands}
+ },{records:[],newCands:[]},builders)
+
 -- What the ship's radio records of one world say: no narrowband record
 -- (""), one detection not yet looked for again ("candidate"), seen again
 -- ("confirmed"), or looked for again and not seen ("not seen again").
 -- Records in the order they were made.
 export pure func narrowbandStatus(rs:[Observation]) -> string {
- let radio=filter(\o. o.quantity==QLeakage,rs);
+ let radio=filter(\o. o.quantity==QLeakage || o.quantity==QBeacon,rs);
  let firstSeen=dropUntilSeen(radio);
  match firstSeen {
   []=>"",
@@ -498,11 +579,11 @@ export pure func observeAtCruise(s:Suite,ts:[Target],obs:Vec3,time:float,heading
 -- ---------- for RT2b and for byte comparisons ----------
 -- The belief model's signal for a quantity; the census has none.
 export pure func signalOf(q:Quantity) -> Option[Signal] = match q {
- QPlanet=>None,QOxygen=>Some(O2),QOxygenMethane=>Some(O2CH4),QRedEdge=>Some(RedEdge),QLeakage=>Some(Leakage)
+ QPlanet=>None,QOxygen=>Some(O2),QOxygenMethane=>Some(O2CH4),QRedEdge=>Some(RedEdge),QLeakage=>Some(Leakage),QBeacon=>Some(Beacon)
 }
 export pure func detections(rs:[Observation]) -> [Observation] = filter(\o. o.detected,rs)
 export pure func quantityName(q:Quantity) -> string = match q {
- QPlanet=>"planet",QOxygen=>"o2",QOxygenMethane=>"o2_ch4",QRedEdge=>"red_edge",QLeakage=>"leakage"
+ QPlanet=>"planet",QOxygen=>"o2",QOxygenMethane=>"o2_ch4",QRedEdge=>"red_edge",QLeakage=>"leakage",QBeacon=>"beacon"
 }
 export pure func methodName(m:Method) -> string = match m {DirectImaging=>"direct_imaging",Transit=>"transit",Radio=>"radio"}
 -- A complete machine encoding: show(record) truncates, so it is never an equality witness.
@@ -547,7 +628,7 @@ export pure func beliefOf(prior:[float],world:string,host:string,hostClass:HostC
  let sigSnr=maxObsSnr(sigDets);
  let snr=if sigSnr>0.0 then sigSnr else maxObsSnr(dets);
  let sure=if sigSnr>=snrStrong() then "strong" else if sigSnr>=snrHint() then "hint" else "none";
- let kind=if any(\o. o.quantity==QLeakage,dets) then "techno"
+ let kind=if any(\o. o.quantity==QLeakage || o.quantity==QBeacon,dets) then "techno"
   else if any(\o. o.quantity==QOxygen || o.quantity==QOxygenMethane || o.quantity==QRedEdge,dets) then "bio"
   else "hz";
  let lastLight=match rs {o::_=>o.lastLightYear,[]=>0.0};

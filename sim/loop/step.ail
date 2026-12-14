@@ -125,7 +125,10 @@ pure func signalEvents(s1: GameState, before: [Observation], fresh: [Observation
     let was = statusOf(w, before);
     let now = statusOf(w, s1.radioLedger);
     let name = worldName(w);
+    let beacon = any(\o. o.world == w && quantityName(o.quantity) == "beacon", fresh);
     if now == was then []
+    else if beacon && now == "candidate" then [eventNow(s1, "signal", "A beacon pulse from ${name}", "One second of narrowband, aimed at this star: someone there lists stars whose light shows life. Listen again to hear it come round.")]
+    else if beacon && now == "confirmed" then [eventNow(s1, "signal", "The beacon at ${name} comes round again", "Back on its schedule, aimed here: confirmed.")]
     else if now == "candidate" then [eventNow(s1, "signal", "A narrowband signal at ${name}", "A candidate: nothing natural is that narrow, but interference can be. Look again to confirm it.")]
     else if now == "confirmed" then [eventNow(s1, "signal", "The signal at ${name} is there again", "Seen again where its drift said it would be: confirmed.")]
     else if now == "not seen again" then [eventNow(s1, "signal", "The signal at ${name} is not there", "Looked for again where it would have shown, and not seen.")]
@@ -136,7 +139,7 @@ pure func uniqWorlds(xs: [string]) -> [string] = foldl(\acc x. if any(\y. y == x
 
 pure func lookAround(s: GameState, imagingLookS: float, radioLookS: float, withImaging: bool) -> (GameState, [Event]) {
   let look = s.looks + 1;
-  let rs = scanAtRest(s.truth, s.seed, s.pos, s.t, imagingLookS, radioLookS, withImaging, look, s.radioCands, map(\p. p.world, s.positions), s.beliefs, s.radioLedger, s.knowledge.predictive);
+  let rs = scanAtRest(s.truth, s.seed, s.pos, s.t, imagingLookS, radioLookS, withImaging, look, s.radioCands, map(\p. p.world, s.positions), s.beliefs, s.radioLedger, s.knowledge.predictive, s.setup.beacons);
   let sc = rs.scan;
   let s1 = refreshOptions(relearn({ s | truth: sc.truth, beliefs: mergeBeliefs(s.beliefs, sc.beliefs), positions: mergePositions(s.positions, sc.positions),
     radioLedger: s.radioLedger ++ rs.radio, radioCands: s.radioCands ++ rs.newCands, looks: look }));
