@@ -120,7 +120,7 @@ Over 200 select seeds: one (seed **126**) shows a minds candidate from Sol, a ra
 **Findings for Mark (gate 7; nothing tuned):**
 
 1. *Reach.* The selection counts civilisations a ship could detect by the design's beacons (5e13 W, about 3,665 ly) and 30-day radar stares (about 6,750 ly) (`detect.targetedBeaconLeak`, `radarStopover30dLeak`, DESIGN rows). The loop's ship suite has neither: it hears only a planetary radar's 1-second sweep, to 168 ly (OB-51), and TV much closer. So the selected universe's civilisations are in the truth, at its density, out to 3,000 ly, but a ship hears one only by stopping within 168 ly of a radar-loud one (one in ten) while its light shows it. In practice that is almost never by chance. Bringing the setting's beacon channel into the kernel's evidence would let the loop meet the setting; that is a mechanic and a ruling.
-2. *Belief.* Even a world heard loud and clear does not read as minds. `sunholo/observe`'s leakage row (0.10 for a technological world, 1e-4 for interference) with the 0.999 confidence cap gives a likelihood ratio of about 170 for the strongest leak, and almost 1 for a faint one (SNR 8). Against a prior of 1 in 24,000 to 1 in 3 million, a strong leak reads about 1 in 300 at best (measured: SNR 354, O2+CH4 and red edge, 0.3 %). The ship's belief uses the universe's own prior (the "hidden session prior"), so this number also leaks a little of the universe's luck; an ignorant prior would read lower still.
+2. *Belief.* Even a world heard loud and clear does not read as minds. `sunholo/observe`'s leakage row (0.10 for a technological world, 1e-4 for interference) with the 0.999 confidence cap gives a likelihood ratio of about 170 for the strongest leak, and almost 1 for a faint one (SNR 8). Against a prior of 1 in 24,000 to 1 in 3 million, a strong leak reads about 1 in 300 at best (measured: SNR 354, O2+CH4 and red edge, 0.3 %). The ship's belief used the universe's own prior (the "hidden session prior"), so this number also leaked a little of the universe's luck; since D-187 it starts from the literature's prior instead (below).
 3. *Pure* universes are mostly empty: 11 of 16 expect less than one detectable civilisation in 3,000 ly, as the standing rule expected (the selection keeps one draw in 27).
 
 #### 1.2 Interstellar medium costs (D-187 item 1): what the literature says, and what the bubble leaves of it
@@ -161,6 +161,32 @@ D-187 asked for fast burns to be priced by what the literature says limits relat
 | C. Price push by m_eff instead | Revisit D-69's m_eff = 1 kg, the documented departure that makes the drive cheap | The drive's mass cost, 2 φ m_eff c² plus the drag, grows with m_eff. That lever is the drive, not the ISM. |
 
 `make loop-dominance` is unchanged by this section: push is fastest and under 1 % of free mass on 165 of 192 destinations (seeds 1–16, from Sol).
+
+##### The ship's prior (D-187)
+
+**Source, verified 2026-12-14** against the preprint: Anders Sandberg, Eric Drexler and Toby Ord, "Dissolving the Fermi Paradox", Future of Humanity Institute, University of Oxford, arXiv:1806.02404 (v1, 6 June 2018; submitted to Proc. R. Soc. A). Table 1, "a simple sketch of current knowledge", puts a distribution on each Drake factor instead of a point:
+
+| Factor | Paper (Table 1) | `sunholo/worlds` baseline |
+|---|---|---|
+| R* (star formation, per year) | log-uniform 1 to 100 | fixed astrophysics (the disc model) |
+| fp (stars with planets) | log-uniform 0.1 to 1 | fixed (SAG13 occurrence) |
+| ne (habitable planets per system) | log-uniform 0.1 to 1 | fixed (conservative HZ occurrence) |
+| fl (life) | log-normal abiogenesis rate per habitable planet, sd 50 orders of magnitude (§3.1.1): fl = 1 − exp(−λVt), median 0.63, mean 0.5 | the same: x = log10(λVt) ~ N(0, 50²) |
+| fi (intelligence) | log-uniform 0.001 to 1 | the same (`minds`) |
+| fc (communication) | log-uniform 0.01 to 1 | the same (`tech`) |
+| L (years) | log-uniform 100 to 10,000,000,000 | log-uniform 100 to 100,000,000 (canon D-144 caps it) |
+
+Headline result (§3.2): with this uncertainty the expected number of civilisations in the galaxy is large (mean N about 27 million) but the median is 0.32, and P(N < 1), alone in the galaxy, is 52 %; P(N < 1e-10), alone in the observable universe, about 38 %. Updating on the Fermi observation (§4, Table 2) raises the 52 % to between 53 % (random sampling) and 99.6 % (settlement), depending on the model of how we would have noticed others.
+
+**In the kernel.** The ship's prior is that uncertainty, never the hidden universe's parameters. `sunholo/worlds` 0.4.0 `ensemble` turns the baseline's four dialled factors into a fixed, seed-independent set of 1,080 weighted universes (Gauss-Legendre in each factor's quantile, the life factor in nine panels of log10 rate so its 50-dex spread and its saturation are both resolved, minds split at the complex-life kink). Every universe's eight-state shares are `epoch_statistics.stateShares`. Measured (CHANGELOG 0.4.0): the predictive law gives a habitable world the ship knows nothing about a 50.1 % chance of life and a 1 in 44,000 chance of a technological civilisation now; P(no technological world among the galaxy's 4e10 habitable worlds) = 49 % (the paper's 52 % counts civilisations, not worlds, with free astrophysics and L to 1e10); within 3,000 ly (2.1e7 habitable worlds) it is 71 %, and the mean is 470 worlds with minds.
+
+`sim/loop/knowledge.ail` holds the weights (`GameState.knowledge`):
+
+- *Every chance on screen is predictive.* A world's belief is its records' Bayes update of the mixture's law; its chance at arrival is the mixture over universes of each one's exact propagation from its own posterior (`propagate.propagateGroups`, worlds 0.5.0: the universes collapse to one group per lifetime, so a prediction costs six row sets, not 1,080 propagations). The hidden universe enters only the truth (what the ship's instruments record and what it finds on arrival). `strategy_decisions` still prices each burn (costs, affordability); the kernel hands it a fixed preset and replaces its prediction with the ship's.
+- *Learning.* After each look the weights are multiplied by each fair census world's marginal likelihood under each universe (its records' evidence summed over that universe's shares); after each arrival, by the probability of the records and the state found, propagated over the years since the light left. Exact and deterministic: a sum of logs per universe, then normalised. A world's own records are left out of the prior they update (leave-one-out), so nothing is counted twice. Fair means a sample the universe did not select by state: catalogued core habitable-zone worlds (`synth:` ids, the hz slot) with a planet census detection. Radio-only worlds (found because they are technological), the far field (instantiated only when living or technological) and non-HZ SAG13 slots are not learned from.
+- *Outside the habitable zone* a SAG13 slot is sterile in every universe (the habitability veto is observable from the catalogue), so the chart now shows it as sterile instead of the universe's prior.
+- *Show it.* `View.galaxy` (Bridge, "the galaxy"): habitable worlds within 3,000 ly, the expected living and technological worlds now, the chance there are none with minds, and how many worlds and arrivals the estimate rests on.
+- *Firewall.* `loop-test` `shipsOwnChances`: with the same observations, the View is byte for byte the same under select, pure and every dial. `loop-firewall` R7: the knowledge, the chart's chances and the View name no hidden prior or preset (three controls).
 
 ### 2. Time: decision to decision, with a sense of time
 
@@ -409,6 +435,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §7 rewritten as the development process (D-186): text first, play from source, play gates, fast-forward the play clone, CI in the background, lock then parallel UIs; Playtest 1 findings | Mark, attended, after his first full game |
 | 2026-12-14 | §1.1 universe modes: `select` (honest 1-in-N, default), `pure`, `dial:<preset>`; far field to 3,000 ly; the chronicle reveals the universe; `make loop-minds` and its findings (reach, belief) | Mark's Playtest 1, "minds 0%" |
 | 2026-12-14 | §1.2 interstellar medium costs: Semyonov 2009, Hoang et al. 2017, Yurtsever & Wilkinson 2018 and the local ISM densities read and recorded. Under canon (the wall mirrors all matter) there is no dose and no wear, so the rules are unchanged; options A/B/C go to Mark as OQ9 | D-187 item 1, "pure physics based as much as possible" |
+| 2026-12-14 | §1.1 the ship's prior: the literature's uncertainty (Sandberg, Drexler & Ord 2018, verified), learned from census worlds and arrivals; `View.galaxy`; firewall R7 and `shipsOwnChances` | D-187 (4), Mark, attended |
 
 ## Verification log
 

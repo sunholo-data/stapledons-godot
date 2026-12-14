@@ -20,7 +20,11 @@
 #      modules (types, record, draw, screens, tui, session); session.ail alone may also import
 #      state (GameState and nothing else), step and view, to step the kernel and observe it;
 #   R6 the agent harness imports nothing from sim/ (it reaches the game only through loop_play's
-#      step mode).
+#      step mode);
+#   R7 (D-187) the ship's chances come from the literature, never from the hidden universe: the
+#      ship's knowledge (sim/loop/knowledge.ail) is held to R1-R3, and neither it nor the modules
+#      that put chances on the chart (actions.ail) or into the View (view.ail) name the universe's
+#      own prior or preset (presetOfTruth, priorBeliefOf, priorVec, universeOf, wParams).
 # Plus the kernel-side rules that keep the projection honest: the contract's types
 # (sim/loop/types.ail) import only std, and inside the kernel only truth.ail reads histories.
 #
@@ -67,6 +71,8 @@ r5() {
   [ -z "$st" ] || { echo "$1: imports more than GameState from state (R5): $st"; return 1; }
   return 0
 }
+re_universe='presetOfTruth|priorBeliefOf|priorVec|universeOf|wParams'
+r7() { hits=$(code "$1" | grep -E "$re_universe") && { echo "$1: takes chances from the hidden universe (R7): $hits"; return 1; }; return 0; }
 r6() { hits=$(code "$1" | grep -E '^[[:space:]]*import[[:space:]]+stapledons/sim/') && { echo "$1: the agent harness imports sim/ (R6): $hits"; return 1; }; return 0; }
 
 client() { rc=0; r1 "$1" || rc=1; r2 "$1" || rc=1; r3 "$1" || rc=1; return $rc; }
@@ -81,6 +87,10 @@ done
 client "$projection" || fail=1
 for f in $render; do renderer "$f" || fail=1; done
 r6 "$agent" || fail=1
+knowledge="sim/loop/knowledge.ail"
+[ -f "$knowledge" ] || { echo "loop-firewall: FAIL $knowledge is missing"; fail=1; }
+client "$knowledge" || fail=1
+for f in $knowledge sim/loop/actions.ail $projection; do r7 "$f" || fail=1; done
 if grep -E '^import ' sim/loop/types.ail | grep -vE '^import std/'; then echo "sim/loop/types.ail imports beyond std"; fail=1; fi
 for f in sim/loop/*.ail; do
   [ "$f" = sim/loop/truth.ail ] && continue
@@ -119,8 +129,14 @@ control "session.ail importing more than GameState from state" r5 "$scratch/fire
 { cat "$agent"; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-agent.ail"
 control "the agent harness importing the truth" r1 "$scratch/firewall-agent.ail"
 control "the agent harness importing sim/" r6 "$scratch/firewall-agent.ail"
+{ cat sim/loop/actions.ail; printf '%s\n' '  let p = presetOfTruth(s.truth)'; } > "$scratch/firewall-actions-preset.ail"
+control "actions.ail pricing chances with the universe's preset" r7 "$scratch/firewall-actions-preset.ail"
+{ cat "$knowledge"; printf '%s\n' 'pure func cheat(t: T) -> [float] = t.priorVec'; } > "$scratch/firewall-knowledge-prior.ail"
+control "knowledge.ail reading the universe's prior" r7 "$scratch/firewall-knowledge-prior.ail"
+{ cat "$knowledge"; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-knowledge-truth.ail"
+control "knowledge.ail importing the truth" r1 "$scratch/firewall-knowledge-truth.ail"
 printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
 
-echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; $n controls caught)"
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; the ship's chances name no hidden prior or preset (R7, D-187); $n controls caught)"

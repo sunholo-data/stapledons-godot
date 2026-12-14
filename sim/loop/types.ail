@@ -227,6 +227,29 @@ export type CruiseView = { to: string, toName: string, profile: string, legShipY
 --   newsReceived     how many weeks of Earth's news arrived (Event kind "news")
 --   repliesReceived  Earth's answers to the course received (Event kind "reply")
 --   newestSentYears  the Earth year the newest news received was sent; None when none came
+-- The ship's estimate of how crowded the galaxy is (D-187): the literature's prior (Sandberg,
+-- Drexler & Ord 2018, through sunholo/worlds) weighted by every census world and arrival the ship
+-- has learned from. Means over its universes, so a few crowded universes carry them; noMindsChance
+-- is the weight of the universes in which no world in reach has minds now.
+--   radiusLy         the reach counted (the epic sector)
+--   habitableWorlds  rocky habitable-zone worlds within it (disc stars x HZ occurrence)
+--   livingShare      the chance a habitable world the ship knows nothing about is living now
+--   livingExpected   expected living worlds in reach now (habitableWorlds x livingShare)
+--   mindsExpected    expected worlds with a technological civilisation in reach now
+--   noMindsChance    the chance that none in reach has one now (sum over universes of weight x
+--                    exp(-habitableWorlds x that universe's technological share))
+--   worldsLearned    census worlds the weights have learned from; arrivalsLearned: arrivals
+export type GalaxyView = {
+  radiusLy: float,
+  habitableWorlds: float,
+  livingShare: float,
+  livingExpected: float,
+  mindsExpected: float,
+  noMindsChance: float,
+  worldsLearned: int,
+  arrivalsLearned: int
+}
+
 export type StretchView = {
   kind: string,
   fromShipYears: float,
@@ -341,5 +364,6 @@ export type View = {
   recent: [Event],
   actions: [Action],
   ending: Option[ChronicleView],
-  stretch: Option[StretchView]
+  stretch: Option[StretchView],
+  galaxy: GalaxyView
 }

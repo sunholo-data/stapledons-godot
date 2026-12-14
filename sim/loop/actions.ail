@@ -8,10 +8,12 @@ module stapledons/sim/loop/actions
 
 import stapledons/sim/loop/types (Action, Cost, noCost)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Over, loopParams, origin)
-import stapledons/sim/loop/truth (WorldPos, presetOfTruth, priorBeliefOf)
+import stapledons/sim/loop/truth (WorldPos)
+import stapledons/sim/loop/knowledge (Knowledge, predictAt)
+import stapledons/sim/data/presets (Preset, presetOf)
 import stapledons/sim/evidence (WorldBelief, detections, quantityName, toWorldsBelief)
-import stapledons/sim/finder (staleYearsAtArrival)
-import stapledons/sim/strategy_decisions (BurnProfile, BurnProfileKind, ConserveMass, StandardCruise, RelativisticPush, burnProfilesForTarget, burnProfileKindId, Dilemma, DilemmaOption)
+import stapledons/sim/finder (staleYearsAtArrival, Prediction, ExactLaw, NoPrediction)
+import stapledons/sim/strategy_decisions (BurnProfile, BurnProfileKind, ConserveMass, StandardCruise, RelativisticPush, burnProfilesForTarget, burnProfileKindId, Dilemma, DilemmaOption, livingProbOf, techProbOf)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/list (map, filter, flatMap, foldl, any, take, drop, sortBy, length, enumerate)
 import std/option (Option, Some, None)
@@ -77,9 +79,27 @@ pure func seenBefore(a: Seen, b: Seen) -> int {
   else compare(a.wb.world, b.wb.world)
 }
 
+-- D-187: the chances at arrival are the ship's, never the hidden universe's. strategy_decisions
+-- prices a profile (its costs, affordability, cruise) and predicts with the preset it is given;
+-- the kernel gives it a fixed preset that no prediction shown comes from, and replaces the
+-- prediction with knowledge.predictAt (the literature's universes, weighted by what the ship has
+-- seen), over the same interval: the light's age now plus the leg's Earth years.
+pure func pricingPreset() -> Preset = presetOf("stapledon")
+
+pure func withPrediction(k: Knowledge, wb: Option[WorldBelief], lightAge: float, bp: BurnProfile) -> BurnProfile {
+  let pred = predictAt(k, wb, lightAge, bp.cost.earthYears);
+  {
+    bp |
+    arrivalPrediction: pred,
+    livingProbAtArrival: match pred { ExactLaw(b) => livingProbOf(b), NoPrediction(_) => 0.0 },
+    techProbAtArrival: match pred { ExactLaw(b) => techProbOf(b), NoPrediction(_) => 0.0 }
+  }
+}
+
 pure func optionOf(s: GameState, i: int, x: Seen) -> DestOption {
   let lightAge = maxf(0.0, s.t - x.wb.lastLightYear);
-  let profiles = burnProfilesForTarget(loopParams(), s.pos, x.wb.world, x.wp.pos, toWorldsBelief(x.wb.p), lightAge, presetOfTruth(s.truth), s.ledger.freeMassKg);
+  let priced = burnProfilesForTarget(loopParams(), s.pos, x.wb.world, x.wp.pos, toWorldsBelief(x.wb.p), lightAge, pricingPreset(), s.ledger.freeMassKg);
+  let profiles = map(\bp. withPrediction(s.knowledge, Some(x.wb), lightAge, bp), priced);
   {
     index: i,
     world: x.wb.world,
@@ -98,8 +118,8 @@ pure func optionOf(s: GameState, i: int, x: Seen) -> DestOption {
   }
 }
 
--- The leg home: Sol has no belief to carry (the prior stands in, as the strategy runner does),
--- and the light age passed is the distance.
+-- The leg home: Sol has no belief to carry (the ship's predictive prior stands in, as the
+-- strategy runner's prior does), and the light age passed is the distance.
 pure func homeOf(s: GameState) -> Option[DestOption] =
   if s.at == "Sol" || norm(s.pos) < 0.01 then None
   else {
@@ -118,7 +138,8 @@ pure func homeOf(s: GameState) -> Option[DestOption] =
       signals: [],
       distanceLy: d,
       lightAgeYears: d,
-      profiles: burnProfilesForTarget(loopParams(), s.pos, "Sol", origin(), priorBeliefOf(s.truth), d, presetOfTruth(s.truth), s.ledger.freeMassKg)
+      profiles: map(\bp. withPrediction(s.knowledge, None, d, bp),
+        burnProfilesForTarget(loopParams(), s.pos, "Sol", origin(), toWorldsBelief(s.knowledge.predictive), d, pricingPreset(), s.ledger.freeMassKg))
     })
   }
 
