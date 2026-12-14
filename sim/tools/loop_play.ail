@@ -6,7 +6,8 @@ module stapledons/sim/tools/loop_play
 -- ribbon, draws and writes the run files:
 --   playtests/runs/<date>-<seed>.ndjson  the kernel's run record (header, inputs, notes)
 --   playtests/runs/<date>-<seed>.md      the transcript: every screen as drawn, 100 columns
---   playtests/runs/<date>-<seed>.keys    every key, for `make play-replay` to re-feed
+--   playtests/runs/<date>-<seed>.keys    every key, for `make play-replay` to re-feed, with each digit
+--                                        boundary (<boundary>: the end of a star's number) where it fell
 -- Modes (sunholo/terminal_ui adapter): native (raw keys, alternate screen, colour) when both
 -- ends are a TTY, line (a typed line per move, colour) on a TTY without raw mode, plain (no
 -- escapes; what tests and logs use) when redirected.
@@ -26,9 +27,9 @@ import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished
 import stapledons/sim/loop/types (Setup, defaultSetup)
 import stapledons/sim/loop/record (setupFor)
 import stapledons/sim/loop/screens (render, frameAnsi, frameText)
-import stapledons/sim/loop/tui (uiView, lineEvents, ribbonRows)
-import stapledons/sim/loop/session (Session, start, feed, feedNow, feedAll, settle, needsRibbon, frameNow, transcript, runText, keysText, view,
-  keyFromLine, runInputKeys, runSeed, ended, kernelAgrees)
+import stapledons/sim/loop/tui (uiView, ribbonRows)
+import stapledons/sim/loop/session (Session, start, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
+  keysText, view, keyFromLine, runInputKeys, runSeed, ended, kernelAgrees, digitsPending)
 
 export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string }
 
@@ -74,6 +75,11 @@ func playRibbon(ctx: Ctx, session: TerminalSession, s: Session, i: int, cols: in
     }
   }
 
+-- After a digit the next key is awaited only this long (ms). A digit typed within it joins the
+-- star number ("1" "2" is star 12); if the wait ends idle, the session gets the digit boundary
+-- (NoInput, logged as <boundary> in the .keys file), so a later digit starts a new number.
+pure func digitWindowMs() -> int = 600
+
 func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS} =
   if s.ui.quit then s else if needsRibbon(s) then {
     let (c2, r2) = playRibbon(ctx, session, s, 1, cols, rows)
@@ -82,11 +88,11 @@ func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows:
     nativeLoop(ctx, session, settled, c2, r2)
   } else {
     draw(ctx, s, cols, rows)
-    match readEvent(session, 0 - 1) {
+    match readEvent(session, if digitsPending(s) then digitWindowMs() else 0 - 1) {
       Err(_) => { s | ui: { s.ui | quit: true } },
       Ok(e) => match normalize(e) {
         Sized(c, r) => nativeLoop(ctx, session, s, c, r),
-        NoInput => nativeLoop(ctx, session, s, cols, rows),
+        NoInput => if digitsPending(s) then nativeLoop(ctx, session, feed(s, NoInput), cols, rows) else nativeLoop(ctx, session, s, cols, rows),
         ev => {
           let next = feed(s, ev)
           saveIfChanged(ctx, s, next)
@@ -115,8 +121,7 @@ func lineLoop(ctx: Ctx, s: Session, printed: int) -> Session ! {IO, FS} =
     match readLineOpt() {
       None => { s | ui: { s.ui | quit: true } },
       Some(line) => {
-        let writingNow = match s.ui.field { Some(_) => true, None => false }
-        let next = feedAll(s, lineEvents(line, writingNow))
+        let next = feedTyped(s, line)
         saveIfChanged(ctx, s, next)
         lineLoop(ctx, next, shown)
       }
@@ -198,8 +203,9 @@ export func replay(a: { run: string, profile: string, setup: string }) -> () ! {
 -- `screen` is the transcript sections the line produced, joined as line mode prints them, so the
 -- screens of a key script joined with "\n" are its interactive transcript (stepEqualsInteractive).
 -- With no line it is the opening (title and start screen) on a new run, else the newest screen.
--- `keys` are what an agent may type: the screen keys and the kernel's legal actions (View.actions:
--- key, kind, label; no costs beyond what the screen shows). A line that is not offered is refused
+-- `keys` are what an agent may type: the screen keys, the star numbers (reason cards, while docked
+-- or planned) and the kernel's legal actions (View.actions: key, kind, label; no costs beyond what
+-- the screen shows). A line that is not offered is refused
 -- and nothing is written, unless `any` (scripts: any line a person could type, notes included).
 export type StepArgs = { run: string, key: string, seed: int, setup: string, profile: string, any: bool }
 
@@ -210,7 +216,15 @@ pure func lookOffers() -> [Offer] = [
   { key: "r", kind: "look", label: "Ribbon" }, { key: "i", kind: "look", label: "Hindsight" }, { key: "l", kind: "look", label: "Log" },
   { key: "j", kind: "look", label: "Notes" }, { key: "?", kind: "look", label: "Help" }]
 
-pure func offers(s: Session) -> [Offer] = lookOffers() ++ map(\a. { key: a.key, kind: a.kind, label: a.label }, view(s).actions)
+-- A star's number opens its reason card (a look; it changes nothing). Offered while docked or
+-- planned: in a decision or a survey the digits are the options, already among the actions. Safe
+-- as a bare line since the end of each line ends the number (session.feedLine).
+pure func starOffers(s: Session) -> [Offer] = {
+  let v = view(s)
+  if v.phase == "docked" || v.phase == "planned" then map(\c. { key: show(c.index), kind: "look", label: "reason card: ${c.name}" }, v.candidates) else []
+}
+
+pure func offers(s: Session) -> [Offer] = lookOffers() ++ starOffers(s) ++ map(\a. { key: a.key, kind: a.kind, label: a.label }, view(s).actions)
 
 pure func offerJson(o: Offer) -> Json = jo([kv("key", js(o.key)), kv("kind", js(o.kind)), kv("label", js(o.label))])
 
@@ -218,10 +232,8 @@ pure func stepLine(screen: string, s: Session, refused: Option[string]) -> strin
   encode(jo([kv("screen", js(screen)), kv("keys", ja(map(offerJson, offers(s)))), kv("ended", jb(ended(s)))] ++
     (match refused { Some(r) => [kv("refused", js(r))], None => [] })))
 
-pure func isWriting(s: Session) -> bool = match s.ui.field { Some(_) => true, None => false }
-
--- One typed line, exactly as lineLoop feeds it.
-export pure func feedLine(s: Session, line: string) -> Session = if s.ui.quit then s else feedAll(s, lineEvents(line, isWriting(s)))
+-- One typed line, exactly as lineLoop feeds it (its keys, then the digit boundary).
+export pure func feedLine(s: Session, line: string) -> Session = feedTyped(s, line)
 
 -- The newest screen: the opening on a run with no keys, else the last transcript section.
 pure func newest(s: Session) -> string = if length(s.keys) == 0 then join("\n", s.md) else match drop(length(s.md) - 1, s.md) { x :: _ => x, [] => "" }

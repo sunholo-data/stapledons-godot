@@ -71,7 +71,9 @@ pure func isDigit(k: string) -> bool = k == "0" || k == "1" || k == "2" || k == 
 
 pure func indices(v: View) -> [int] = map(\c. c.index, v.candidates)
 
--- Digits pick a star: "1" then "2" means 12 when the chart has a 12th, otherwise 2.
+-- Digits pick a star: "1" then "2" typed together means 12 when the chart has a 12th, otherwise 2.
+-- "Together" ends at a digit boundary (endDigits): the end of a typed line, or in native mode a
+-- pause after a digit. The shell feeds the boundary and the key log records it (session.feed).
 pure func pickDigit(u: Ui, v: View, k: string) -> Outcome = {
   let longer = "${u.digits}${k}"
   let has = \n. any(\i. i == n, indices(v))
@@ -85,6 +87,9 @@ pure func pickDigit(u: Ui, v: View, k: string) -> Outcome = {
     None => stay(u)
   }
 }
+
+-- The digit boundary: the star number being typed is finished; the next digit starts a new one.
+export pure func endDigits(u: Ui) -> Ui = { u | digits: "" }
 
 -- c / s / p after a star is picked: that star's burn profile, if it is legal now.
 pure func pickProfile(u: Ui, v: View, k: string) -> Outcome = match candidateBy(v, u.selected) {

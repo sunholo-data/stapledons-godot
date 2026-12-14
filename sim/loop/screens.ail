@@ -515,7 +515,8 @@ pure func notesScreen(u: UiView, w: int) -> [[Span]] =
 pure func helpScreen(w: int) -> [[Span]] =
   [[sp(Title, "keys")],
    [tx("   "), keycap("b"), tx(" bridge  "), keycap("m"), tx(" star chart  "), keycap("o"), tx(" plans  "), keycap("r"), tx(" ribbon  "), keycap("i"), tx(" hindsight  "), keycap("l"), tx(" log  "), keycap("j"), tx(" notes")],
-   [tx("   "), keycap("1"), tx("-"), keycap("9"), tx(" a star (10+: two digits; ↑↓ steps), then "), keycap("c"), tx(" conserve  "), keycap("s"), tx(" cruise  "), keycap("p"), tx(" push   "), keycap("h"), tx(" the way home")],
+   [tx("   "), keycap("1"), tx("-"), keycap("9"), tx(" a star; 10+: both digits together (on one line, or quickly)   "), keycap("↑"), keycap("↓"), tx(" step through")],
+   [tx("   then "), keycap("c"), tx(" conserve  "), keycap("s"), tx(" cruise  "), keycap("p"), tx(" push   "), keycap("h"), tx(" the way home")],
    [tx("   "), keycap("y"), sp(Bad, " commit: final, nothing undoes it  "), keycap("x"), tx(" cancel a plan  "), keycap("e"), tx(" end the voyage (at Sol only)")],
    [tx("   "), keycap("w"), tx(" wait here a year  "), keycap("W"), tx(" wait here ten years (news from home keeps arriving; the chart is redrawn)")],
    [tx("   "), keycap("n"), tx(" write a note (it never changes the game)  "), keycap("q"), tx(" quit (the run is saved)  "), keycap("Tab"), tx(" next screen")],

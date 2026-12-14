@@ -117,7 +117,187 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
-## 4 · key `c` · step `1c`
+## 4 · key `2`
+
+```text
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+chance of life now                      destinations                           ly  light  life minds
+  100%┤      1 2 3  4 5                  [1]  ● Alpha Centauri A · world 2   4.3   4.32   96%    0% 
+      ┤                                 ▶[2]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [3]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤                                  [8]  ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+      ┤                                  [9]  ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      ┤      7 9 10                      [10] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+    0%┤      8  11 12                    [11] ○ Epsilon Eridani · HZ world  10.5   10.5    7%    0% 
+      └──────────────────────────────    [12] ○ Epsilon Eridani · world 1   10.5   10.5    7%    0% 
+       0             25           100                                                               
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
+                                                                                                    
+reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
+   the light says now: life 99%  minds 0%  · seen: planet, o2_ch4                                   
+                   ship years    Earth years    mass spent      light age at arrival                
+   [2c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ▰▱▱▱▱      4 kg    17.5 y                             
+   [2s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y                             
+   [2p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ▰▰▰▱▱     72 kg    16.6 y                             
+   at arrival (cruise): alive 99%  tech 0%                                                          
+   offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+```
+
+## 5 · key `1`
+
+```text
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+chance of life now                      destinations                           ly  light  life minds
+  100%┤      1 2 3  4 5                 ▶[1]  ● Alpha Centauri A · world 2   4.3   4.32   96%    0% 
+      ┤                                  [2]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [3]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤                                  [8]  ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+      ┤                                  [9]  ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      ┤      7 9 10                      [10] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+    0%┤      8  11 12                    [11] ○ Epsilon Eridani · HZ world  10.5   10.5    7%    0% 
+      └──────────────────────────────    [12] ○ Epsilon Eridani · world 1   10.5   10.5    7%    0% 
+       0             25           100                                                               
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
+                                                                                                    
+reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+   the light says now: life 96%  minds 0%  · seen: planet, o2                                       
+                   ship years    Earth years    mass spent      light age at arrival                
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
+   at arrival (cruise): alive 96%  tech 0%                                                          
+   offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+```
+
+## 6 · key `2`
+
+```text
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+chance of life now                      destinations                           ly  light  life minds
+  100%┤      1 2 3  4 5                  [1]  ● Alpha Centauri A · world 2   4.3   4.32   96%    0% 
+      ┤                                  [2]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [3]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤                                  [8]  ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+      ┤                                  [9]  ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      ┤      7 9 10                      [10] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+    0%┤      8  11 12                    [11] ○ Epsilon Eridani · HZ world  10.5   10.5    7%    0% 
+      └──────────────────────────────   ▶[12] ○ Epsilon Eridani · world 1   10.5   10.5    7%    0% 
+       0             25           100                                                               
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
+                                                                                                    
+reason card [12] ○ Epsilon Eridani · world 1 · habitable zone · none · 10.5 ly · light 10.5 y old   
+   the light says now: life 7%  minds 0%  · seen: planet                                            
+                   ship years    Earth years    mass spent      light age at arrival                
+   [12c] conserve ▰▰▰▰▱   5.03  ▰▰▱▱▱   11.6  ▰▱▱▱▱      4 kg    22.1 y                             
+   [12s] cruise   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y                             
+   [12p] push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.5  ▰▰▰▱▱     89 kg    21.0 y                             
+   at arrival (cruise): alive 7%  tech 0%                                                           
+   offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+```
+
+## 7 · key `1`
+
+```text
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+chance of life now                      destinations                           ly  light  life minds
+  100%┤      1 2 3  4 5                 ▶[1]  ● Alpha Centauri A · world 2   4.3   4.32   96%    0% 
+      ┤                                  [2]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [3]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤                                  [8]  ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+      ┤                                  [9]  ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      ┤      7 9 10                      [10] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+    0%┤      8  11 12                    [11] ○ Epsilon Eridani · HZ world  10.5   10.5    7%    0% 
+      └──────────────────────────────    [12] ○ Epsilon Eridani · world 1   10.5   10.5    7%    0% 
+       0             25           100                                                               
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
+                                                                                                    
+reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+   the light says now: life 96%  minds 0%  · seen: planet, o2                                       
+                   ship years    Earth years    mass spent      light age at arrival                
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
+   at arrival (cruise): alive 96%  tech 0%                                                          
+   offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+```
+
+## 8 · key `1`
+
+```text
+ STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+────────────────────────────────────────────────────────────────────────────────────────────────────
+chance of life now                      destinations                           ly  light  life minds
+  100%┤      1 2 3  4 5                 ▶[1]  ● Alpha Centauri A · world 2   4.3   4.32   96%    0% 
+      ┤                                  [2]  ● Lalande 21185 · HZ world     8.3   8.30   99%    0% 
+      ┤                                  [3]  ● 61 Cygni A · HZ world       11.4   11.4   99%    0% 
+      ┤                                  [4]  ● Delta Pavonis · HZ world    19.9   19.9   99%    0% 
+      ┤                      6           [5]  ● Zeta Tucanae · HZ world     28.0   28.0  100%    0% 
+   50%┤                                  [6]  ● Gl581 Outer · HZ world      55.8   55.8   60%    0% 
+      ┤                                  [7]  ○ Proxima Centauri · world 3   4.2   4.25   14%    0% 
+      ┤                                  [8]  ○ Alpha Centauri A · world 1   4.3   4.32    7%    0% 
+      ┤                                  [9]  ○ Barnard's Star · world 1     6.0   5.96   14%    0% 
+      ┤      7 9 10                      [10] ○ Barnard's Star · world 2     6.0   5.96   14%    0% 
+    0%┤      8  11 12                    [11] ○ Epsilon Eridani · HZ world  10.5   10.5    7%    0% 
+      └──────────────────────────────    [12] ○ Epsilon Eridani · world 1   10.5   10.5    7%    0% 
+       0             25           100                                                               
+               distance (ly, √ scale)                                                               
+  ◆ minds  ● life  ○ HZ only                                                                        
+                                                                                                    
+reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
+   the light says now: life 96%  minds 0%  · seen: planet, o2                                       
+                   ship years    Earth years    mass spent      light age at arrival                
+   [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ▰▱▱▱▱      3 kg    9.11 y                             
+   [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y                             
+   [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ▰▰▰▱▱     43 kg    8.64 y                             
+   at arrival (cruise): alive 96%  tech 0%                                                          
+   offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
+▣ picture: the sky as the ship sees it                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+```
+
+## 9 · key `c` · step `1c`
 
 ```text
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
@@ -157,7 +337,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  now  1-12 star · then c s p [y] Commit: Conserve Mass to Alpha Centauri A · world 2  [x] Cancel th…
 ```
 
-## 5 · key `p` · step `1p`
+## 10 · key `p` · step `1p`
 
 ```text
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
@@ -197,7 +377,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  now  1-12 star · then c s p [y] Commit: Relativistic Push to Alpha Centauri A · world 2  [x] Cance…
 ```
 
-## 6 · key `s` · step `1s`
+## 11 · key `s` · step `1s`
 
 ```text
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
@@ -237,7 +417,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  now  1-12 star · then c s p [y] Commit: Standard Cruise to Alpha Centauri A · world 2  [x] Cancel …
 ```
 
-## 9 · note: short hop, the light is fresh
+## 14 · note: short hop, the light is fresh
 
 ```text
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
@@ -278,7 +458,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  now  1-12 star · then c s p [y] Commit: Standard Cruise to Alpha Centauri A · world 2  [x] Cancel …
 ```
 
-## 10 · key `y` · step `y` · time passes
+## 15 · key `y` · step `y` · time passes
 
 ```text
  STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
@@ -305,7 +485,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  now [1] Flyby Scan  [2] Orbital Survey (30d)  [3] Deep Harvest (90d)                               
 ```
 
-## 10 · after the crossing
+## 15 · after the crossing
 
 ```text
  STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
@@ -342,7 +522,7 @@ decision Stopover Triage
  now [1] Flyby Scan  [2] Orbital Survey (30d)  [3] Deep Harvest (90d)                               
 ```
 
-## 11 · key `i`
+## 16 · key `i`
 
 ```text
  STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
@@ -379,7 +559,7 @@ decision Stopover Triage
  now [1] Flyby Scan  [2] Orbital Survey (30d)  [3] Deep Harvest (90d)                               
 ```
 
-## 12 · key `2` · step `2` · time passes
+## 17 · key `2` · step `2` · time passes
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
@@ -399,7 +579,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years                  
 ```
 
-## 12 · after the crossing
+## 17 · after the crossing
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
@@ -435,7 +615,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 
  now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years                  
 ```
 
-## 13 · key `m`
+## 18 · key `m`
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
@@ -471,7 +651,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 
  now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years                  
 ```
 
-## 14 · key `h`
+## 19 · key `h`
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
@@ -505,7 +685,7 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
  now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years                  
 ```
 
-## 15 · key `s` · step `hs`
+## 20 · key `s` · step `hs`
 
 ```text
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
@@ -544,7 +724,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
 ```
 
-## 16 · key `r`
+## 21 · key `r`
 
 ```text
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
@@ -564,7 +744,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
 ```
 
-## 17 · key `l`
+## 22 · key `l`
 
 ```text
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
@@ -595,7 +775,7 @@ recent   ship y │ Earth y │ what
  now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
 ```
 
-## 18 · key `j`
+## 23 · key `j`
 
 ```text
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
@@ -608,7 +788,7 @@ your notes  (n writes one; they go into the run file beside your next move, neve
  now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
 ```
 
-## 19 · key `?`
+## 24 · key `?`
 
 ```text
  STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
@@ -616,7 +796,8 @@ your notes  (n writes one; they go into the run file beside your next move, neve
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 keys                                                                                                
    [b] bridge  [m] star chart  [o] plans  [r] ribbon  [i] hindsight  [l] log  [j] notes             
-   [1]-[9] a star (10+: two digits; ↑↓ steps), then [c] conserve  [s] cruise  [p] push   [h] the wa…
+   [1]-[9] a star; 10+: both digits together (on one line, or quickly)   [↑][↓] step through        
+   then [c] conserve  [s] cruise  [p] push   [h] the way home                                       
    [y] commit: final, nothing undoes it  [x] cancel a plan  [e] end the voyage (at Sol only)        
    [w] wait here a year  [W] wait here ten years (news from home keeps arriving; the chart is redra…
    [n] write a note (it never changes the game)  [q] quit (the run is saved)  [Tab] next screen     
@@ -635,7 +816,7 @@ colours
  now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
 ```
 
-## 20 · key `y` · step `y` · time passes
+## 25 · key `y` · step `y` · time passes
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
@@ -663,7 +844,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
-## 20 · after the crossing
+## 25 · after the crossing
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
@@ -692,7 +873,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
-## 21 · key `1`
+## 26 · key `1`
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
@@ -728,7 +909,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
-## 22 · key `t`
+## 27 · key `t`
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
@@ -765,7 +946,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
-## 23 · key `t`
+## 28 · key `t`
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
@@ -802,7 +983,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
-## 24 · key `W` · step `W` · time passes
+## 29 · key `W` · step `W` · time passes
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
@@ -822,7 +1003,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
-## 25 · key <enter>
+## 30 · key <enter>
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
@@ -843,7 +1024,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
-## 26 · key <enter>
+## 31 · key <enter>
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
@@ -865,7 +1046,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
-## 27 · key <esc>
+## 32 · key <esc>
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
@@ -901,7 +1082,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
-## 28 · key `b`
+## 33 · key `b`
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
@@ -929,7 +1110,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
-## 29 · key `t`
+## 34 · key `t`
 
 ```text
  STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
@@ -958,7 +1139,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
 
-## 30 · key `e` · step `e` · time passes
+## 35 · key `e` · step `e` · time passes
 
 ```text
  STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
@@ -977,7 +1158,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  now                                                                                                
 ```
 
-## 30 · after the crossing
+## 35 · after the crossing
 
 ```text
  STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
@@ -1003,7 +1184,7 @@ what the light said, and what was there
  now                                                                                                
 ```
 
-## 31 · key `b`
+## 36 · key `b`
 
 ```text
  STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
@@ -1029,7 +1210,7 @@ what the light said, and what was there
  now                                                                                                
 ```
 
-## 32 · key `l`
+## 37 · key `l`
 
 ```text
  STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
@@ -1061,7 +1242,7 @@ recent   ship y │ Earth y │ what
  now                                                                                                
 ```
 
-## 33 · key `q`
+## 38 · key `q`
 
 ```text
  STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               

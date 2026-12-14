@@ -9,7 +9,7 @@ import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, Prof
   CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost)
 import ./screens (ScreenId, Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
   screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop)
-import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView)
+import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits)
 import ./draw (lineCells, cells)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext)
 import std/list (map, filter, foldl, all, any, length, flatMap, range, take, drop)
@@ -155,6 +155,9 @@ pure func checkKeys() -> bool = {
     (keys(initialUi(), v, ["1", "2"])).ui.selected == 12,
     (keys(initialUi(), v, ["1", "1"])).ui.selected == 11,
     (keys(initialUi(), v, ["3", "1"])).ui.selected == 1,
+    -- a digit boundary (end of a typed line, or a pause in native mode) ends the number
+    (keys(endDigits((keys(initialUi(), v, ["1"])).ui), v, ["2"])).ui.selected == 2,
+    (keys(endDigits((keys(initialUi(), v, ["1"])).ui), v, ["1", "c"])).act == Some("1c"),
     (keys(initialUi(), v, ["2", "s"])).act == Some("2s"),
     (keys(initialUi(), v, ["1", "2", "p"])).act == None,
     contains((keys(initialUi(), v, ["1", "2", "p"])).ui.message, "can't afford"),
@@ -165,7 +168,7 @@ pure func checkKeys() -> bool = {
     (keys(initialUi(), v, ["q"])).ui.quit
   ])
 }
-test "keys: digits pick a star (12 is two digits), c/s/p plan a legal burn only, y commits only when a plan exists" { checkKeys() }
+test "keys: digits pick a star (12 is two digits typed together; a boundary ends the number), c/s/p plan a legal burn only, y commits only when a plan exists" { checkKeys() }
 
 pure func checkNotes() -> bool = {
   let v = baseView()

@@ -14,7 +14,7 @@ import ./step (newGame, stepKey, isEnded)
 import ./view (observe, encodeView)
 import ./record (Input, headerLine, inputLine, setupFor, decodeRun, replayRun)
 import ./types (View, Event, Setup, defaultSetup, kernelVersion)
-import ./tui (Ui, Outcome, initialUi, uiView, onKey, afterStep, actionKind, onRefused, ribbonDone, ribbonRows, frame)
+import ./tui (Ui, Outcome, initialUi, uiView, onKey, afterStep, actionKind, onRefused, ribbonDone, ribbonRows, frame, endDigits, lineEvents)
 import ./screens (ScreenId, Ribbon, Profile, profileNamed, render, frameText, frameAnsi, screenName)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
@@ -60,14 +60,14 @@ export pure func keyLine(ev: KeyEvent) -> string = match ev {
   Input(Previous) => "<up>", Input(Next) => "<down>", Input(MoveLeft) => "<left>", Input(MoveRight) => "<right>",
   Input(Accept) => "<enter>", Input(Cancel) => "<esc>", Input(Erase) => "<backspace>", Input(FocusNext) => "<tab>",
   Input(First) => "<home>", Input(Last) => "<end>", Input(PriorPage) => "<pgup>", Input(FollowingPage) => "<pgdn>", Input(Remove) => "<delete>",
-  Sized(c, r) => "<resize ${show(c)} ${show(r)}>", Finished => "<eof>", Cancelled => "<interrupt>", NoInput => "<idle>"
+  Sized(c, r) => "<resize ${show(c)} ${show(r)}>", Finished => "<eof>", Cancelled => "<interrupt>", NoInput => "<boundary>"
 }
 
 export pure func keyFromLine(line: string) -> Option[KeyEvent] = match line {
   "<up>" => Some(Input(Previous)), "<down>" => Some(Input(Next)), "<left>" => Some(Input(MoveLeft)), "<right>" => Some(Input(MoveRight)),
   "<enter>" => Some(Input(Accept)), "<esc>" => Some(Input(Cancel)), "<backspace>" => Some(Input(Erase)), "<tab>" => Some(Input(FocusNext)),
   "<home>" => Some(Input(First)), "<end>" => Some(Input(Last)), "<pgup>" => Some(Input(PriorPage)), "<pgdn>" => Some(Input(FollowingPage)),
-  "<delete>" => Some(Input(Remove)), "<eof>" => Some(Finished), "<interrupt>" => Some(Cancelled), "<idle>" => None,
+  "<delete>" => Some(Input(Remove)), "<eof>" => Some(Finished), "<interrupt>" => Some(Cancelled), "<boundary>" => Some(NoInput), "<idle>" => None,
   _ => if startsWith(line, "<resize") then None else match decodeText(line) { Some(t) => Some(Input(Character(t))), None => None }
 }
 
@@ -91,7 +91,19 @@ pure func withFrame(s: Session, title: string) -> Session = { s | md: s.md ++ [s
 
 -- One key. A key that steps the game and moves time leaves the UI on the Ribbon with nothing
 -- shown yet (the shell plays it out, then calls settle); the transcript gets the whole ribbon.
-export pure func feed(s: Session, ev: KeyEvent) -> Session = {
+--
+-- NoInput is the digit boundary: the end of a typed line, or (native mode) a pause after a digit
+-- (loop_play's digit window). It ends the star number being typed, so "1" then "2" across a
+-- boundary is star 2, not 12. It is logged as `<boundary>` in the key log (so play-replay and
+-- step replay it exactly) only when a number was being typed; otherwise nothing happens and
+-- nothing is logged. It draws no screen (nothing visible changes), takes no step number and
+-- never reaches the kernel.
+export pure func feed(s: Session, ev: KeyEvent) -> Session = match ev {
+  NoInput => if s.ui.digits == "" then s else { s | ui: endDigits(s.ui), keys: s.keys ++ [keyLine(ev)] },
+  _ => feedKey(s, ev)
+}
+
+pure func feedKey(s: Session, ev: KeyEvent) -> Session = {
   let v = s.v
   let wasWriting = writing(s)
   let o = onKey(s.ui, v, ev)
@@ -128,6 +140,19 @@ export pure func settle(s: Session) -> Session =
 export pure func feedNow(s: Session, ev: KeyEvent) -> Session = settle(feed(s, ev))
 
 export pure func feedAll(s: Session, evs: [KeyEvent]) -> Session = foldl(\acc e. if acc.ui.quit then acc else feedNow(acc, e), s, evs)
+
+-- A number is being typed (the shell's native mode then waits for the next key only a short while).
+export pure func digitsPending(s: Session) -> bool = s.ui.digits != ""
+
+-- One typed line (line mode, plain mode and the machine step mode): its keys, then the digit
+-- boundary, so `12` on one line is star 12 and `1` alone on a line is star 1 whatever the next
+-- line starts with.
+export pure func feedLine(s: Session, line: string) -> Session =
+  if s.ui.quit then s else {
+    let writingNow = match s.ui.field { Some(_) => true, None => false }
+    let typed = feedAll(s, lineEvents(line, writingNow))
+    if typed.ui.quit then typed else feedNow(typed, NoInput)
+  }
 
 export pure func ended(s: Session) -> bool = isEnded(s.st)
 
