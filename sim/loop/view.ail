@@ -6,7 +6,7 @@ module stapledons/sim/loop/view
 -- not import sim/loop/truth.ail, stateAt or worlds/history (`make loop-firewall`), and
 -- loop-test viewHasNoTruth checks that scrambling the truth leaves the View byte-identical.
 
-import stapledons/sim/loop/types (View, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
+import stapledons/sim/loop/types (View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
   CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView)
 import stapledons/sim/loop/hole (holeName, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
@@ -281,7 +281,16 @@ pure func hindsightJ(h: HindsightView) -> Json =
     kv("light_age_at_commit", jnum(h.lightAgeAtCommit)), kv("total_staleness_years", jnum(h.totalStalenessYears)), kv("sure", js(h.sure)),
     kv("observed_signals", strs(h.observedSignals)), kv("false_positive_notes", strs(h.falsePositiveNotes)), kv("belief_at_commit", beliefJ(h.beliefAtCommit)),
     kv("predicted", js(h.predicted)), kv("predicted_at_arrival", optBeliefJ(h.predictedAtArrival)), kv("actual_state", js(h.actualState)),
-    kv("actual_label", js(h.actualLabel)), kv("outcome", js(h.outcome)), kv("outcome_title", js(h.outcomeTitle)), kv("outcome_summary", js(h.outcomeSummary))])
+    kv("actual_label", js(h.actualLabel)), kv("outcome", js(h.outcome)), kv("outcome_title", js(h.outcomeTitle)), kv("outcome_summary", js(h.outcomeSummary)),
+    kv("look", match h.look { Some(l) => lookJ(l), None => jn() })])
+
+-- D-193: what the ship recorded of the world in orbit (the picture's conditions come from it).
+pure func lookJ(l: WorldLookView) -> Json =
+  jo([kv("world", js(l.world)), kv("name", js(l.name)), kv("host", js(l.host)), kv("star_teff_k", jnum(l.starTeffK)), kv("star_radius_sun", jnum(l.starRadiusSun)),
+    kv("star_mass_sun", jnum(l.starMassSun)), kv("star_luminosity_sun", jnum(l.starLuminositySun)), kv("star_age_gyr", optF(l.starAgeGyr)),
+    kv("orbit_au", optF(l.orbitAu)), kv("radius_earth", optF(l.radiusEarth)), kv("period_days", optF(l.periodDays)), kv("rocky", jb(l.rocky)),
+    kv("insolation_earth", optF(l.insolationEarth)), kv("teq_k", optF(l.teqK)), kv("tidal_lock_gyr", optF(l.tidalLockGyr)), kv("state", js(l.state)),
+    kv("oxygen", jb(l.oxygen)), kv("methane", jb(l.methane)), kv("red_edge", jb(l.redEdge)), kv("source", js(l.source))])
 
 pure func legJ(l: LegView) -> Json =
   jo([kv("index", jint(l.index)), kv("from", js(l.from)), kv("to", js(l.to)), kv("to_name", js(l.toName)), kv("profile", js(l.profile)),

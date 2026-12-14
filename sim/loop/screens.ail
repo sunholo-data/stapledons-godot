@@ -12,6 +12,7 @@ module stapledons/sim/loop/screens
 -- shown as a one-line caption until E1 brings pictures and sound.
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView)
+import ./picture (pictureOf)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonSpans, ribbonHeader, mergeSpans)
@@ -70,7 +71,7 @@ export pure func enhancementFor(s: ScreenId, v: View) -> Enhancement = match s {
   Plans => { slot: "portrait", ref: "the navigator, waiting" },
   Crew => { slot: "portrait", ref: "the five faces of the crew, as they feel now" },
   Timeline => { slot: "sound", ref: "hull hum, the beacon tone when news arrives" },
-  Hindsight => { slot: "picture", ref: match v.hindsight { Some(h) => "${h.name} at arrival", None => "no world yet" } },
+  Hindsight => { slot: "picture", ref: match v.hindsight { Some(h) => (match pictureOf(h) { Some(p) => "${h.name} from orbit · ${p.caption}", None => "${h.name} at arrival" }), None => "no world yet" } },
   Log => { slot: "picture", ref: "the logbook" },
   Notes => { slot: "portrait", ref: "the captain writing" },
   Help => { slot: "picture", ref: "the ship's manual" },

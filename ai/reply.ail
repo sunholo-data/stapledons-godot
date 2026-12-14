@@ -143,6 +143,63 @@ export pure func pngSize(b: bytes) -> Option[{w: int, h: int}] =
   if B.length(b) >= 24 && at(b, 0) == 137 && at(b, 1) == 80 && at(b, 2) == 78 && at(b, 3) == 71 && at(b, 12) == 73 && at(b, 13) == 72 && at(b, 14) == 68 && at(b, 15) == 82
   then Some({ w: be32(b, 16), h: be32(b, 20) }) else None
 export type Image = { data: bytes, w: int, h: int }
+
+-- JPEG (D-193): Gemini's image models answer a world picture as image/jpeg (measured 2026-12-14,
+-- gemini-nano-banana-3: a 3 MB JPEG). Its size is in the first start-of-frame segment (SOF0 to
+-- SOF15, not DHT C4, JPG C8 or DAC CC): height then width, big-endian, after the precision byte.
+pure func be16(b: bytes, i: int) -> int = at(b, i) * 256 + at(b, i + 1)
+export pure func isJpeg(b: bytes) -> bool = B.length(b) >= 4 && at(b, 0) == 255 && at(b, 1) == 216 && at(b, 2) == 255
+pure func sofAt(b: bytes, i: int, left: int) -> Option[{w: int, h: int}] =
+  if left <= 0 || i + 9 > B.length(b) || at(b, i) != 255 then None
+  else {
+    let m = at(b, i + 1);
+    if m == 255 then sofAt(b, i + 1, left - 1)
+    else if m >= 192 && m <= 207 && m != 196 && m != 200 && m != 204 then Some({ w: be16(b, i + 7), h: be16(b, i + 5) })
+    else if m == 216 || (m >= 208 && m <= 215) || m == 1 then sofAt(b, i + 2, left - 1)
+    else sofAt(b, i + 2 + be16(b, i + 2), left - 1)
+  }
+export pure func jpegSize(b: bytes) -> Option[{w: int, h: int}] = if isJpeg(b) then sofAt(b, 2, 4096) else None
+-- A picture's bytes and size: PNG or JPEG.
+export pure func pictureSize(b: bytes) -> Option[{w: int, h: int}] = match pngSize(b) { Some(s) => Some(s), None => jpegSize(b) }
+pure func decodePictureB64(b64: string) -> Result[Image, string] =
+  match fromBase64(b64) {
+    None => Err("bad_output"),
+    Some(d) => match pictureSize(d) { Some(s) => if s.w > 0 && s.h > 0 then Ok({ data: d, w: s.w, h: s.h }) else Err("bad_output"), None => Err("bad_output") }
+  }
+pure func findInlinePicture(parts: [Json]) -> Option[string] =
+  match parts {
+    [] => None,
+    p :: rest => match getObject(p, "inlineData") {
+      Some(inl) => if getString(inl, "mimeType") == Some("image/png") || getString(inl, "mimeType") == Some("image/jpeg") then getString(inl, "data") else findInlinePicture(rest),
+      None => findInlinePicture(rest)
+    }
+  }
+-- A world picture from Gemini's generateContent: the first PNG or JPEG part (the PNG-only parser
+-- below stays for portraits and sprite sheets, which need PNG's alpha).
+export pure func parseGeminiPicture(body: string) -> Result[Image, string] =
+  match decode(body) {
+    Err(_) => Err("provider_error"),
+    Ok(j) => match get(j, "error") {
+      Some(_) => Err("provider_error"),
+      None => match getArray(j, "candidates") {
+        None => Err("bad_output"),
+        Some(cs) => match firstOf(cs) {
+          None => Err("bad_output"),
+          Some(c) => {
+            let fin = match getString(c, "finishReason") { Some(f) => f, None => "" };
+            if fin == "SAFETY" || fin == "RECITATION" || fin == "MAX_TOKENS" then Err("bad_output")
+            else match getObject(c, "content") {
+              None => Err("bad_output"),
+              Some(ct) => match getArray(ct, "parts") {
+                None => Err("bad_output"),
+                Some(ps) => match findInlinePicture(ps) { None => Err("bad_output"), Some(b64) => decodePictureB64(b64) }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 export type ImageReply = { image: Image, caption: string, finish: string, tokensIn: int, tokensOut: int }
 
 pure func decodePngB64(b64: string) -> Result[Image, string] =
@@ -191,6 +248,57 @@ export pure func parseGeminiImage(body: string) -> Result[ImageReply, string] =
                       let u = match getObject(j, "usageMetadata") { Some(x) => x, None => jo([]) };
                       Ok({ image: img, caption: findPartText(ps), finish: fin, tokensIn: natOr(u, "promptTokenCount"), tokensOut: natOr(u, "candidatesTokenCount") })
                     }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+-- The provider refused the key itself (D-193): 401 or 403 from either; from Gemini a 400 only when
+-- its body says the key is invalid (a generation call's 400 is usually a bad request, measured
+-- 2026-12-14: an image_config field the API refused). Nothing was generated or billed.
+export pure func keyRefused(provider: string, status: int, body: string) -> bool =
+  if status == 401 || status == 403 then provider == "gemini" || provider == "openrouter"
+  else provider == "gemini" && status == 400 && (contains(body, "API_KEY_INVALID") || contains(body, "API key not valid"))
+
+-- OpenRouter image generation (D-193: the world picture's fallback route when the Gemini key is
+-- missing or rejected): chat completions with modalities image+text and a square aspect; the
+-- picture comes back as a data URL in choices[0].message.images[0].image_url.url.
+export pure func openRouterImageBody(model: string, prompt: string) -> string =
+  encode(jo([kv("model", js(openRouterModel(model))),
+    kv("messages", ja([jo([kv("role", js("user")), kv("content", js(prompt))])])),
+    kv("modalities", ja([js("image"), js("text")])), kv("image_config", jo([kv("aspect_ratio", js("1:1"))])),
+    kv("usage", jo([kv("include", JBool(true))]))]))
+pure func pngDataUrl(u: string) -> Option[string] = {
+  let png = "data:image/png;base64,";
+  let jpg = "data:image/jpeg;base64,";
+  if startsWith(u, png) then Some(substring(u, length(png), length(u)))
+  else if startsWith(u, jpg) then Some(substring(u, length(jpg), length(u))) else None
+}
+export pure func parseOpenRouterImage(body: string) -> Result[Image, string] =
+  match decode(body) {
+    Err(_) => Err("provider_error"),
+    Ok(j) => match get(j, "error") {
+      Some(_) => Err("provider_error"),
+      None => match getArray(j, "choices") {
+        None => Err("bad_output"),
+        Some(cs) => match firstOf(cs) {
+          None => Err("bad_output"),
+          Some(c) => match getObject(c, "message") {
+            None => Err("bad_output"),
+            Some(m) => match getArray(m, "images") {
+              None => Err("bad_output"),
+              Some(is) => match firstOf(is) {
+                None => Err("bad_output"),
+                Some(i) => match getObject(i, "image_url") {
+                  None => Err("bad_output"),
+                  Some(iu) => match getString(iu, "url") {
+                    None => Err("bad_output"),
+                    Some(u) => match pngDataUrl(u) { Some(b64) => decodePictureB64(b64), None => Err("bad_output") }
                   }
                 }
               }
