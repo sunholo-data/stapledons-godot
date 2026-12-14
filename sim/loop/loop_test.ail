@@ -18,8 +18,12 @@ import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWit
 import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
 import stapledons/sim/loop/actions (findPlan, refreshOptions, studyHere, studyGain)
 import stapledons/sim/loop/study (noLessons, addYears, gainOf, learnedAfter, learnedOf, kindOfState)
-import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases)
+import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy)
 import stapledons/sim/evidence (Target)
+import stapledons/sim/evidence (hasBeacon as evHasBeacon, beaconPrevalence as evBeaconPrevalence, beaconHearChance as evBeaconHearChance, narrowbandStatus as evNarrowbandStatus)
+import pkg/sunholo/observe/belief (HostFGK as bHostFGK)
+import pkg/sunholo/worlds/history (Complex as hComplex, Remnant as hRemnant)
+import stapledons/sim/data/detect (shipSuite as dShipSuite)
 import stapledons/sim/data/detect (radarShare)
 import stapledons/sim/universe (stapledon3000LySetting, stapledon3000LyProbability, drawUniforms, canonBaseline)
 import stapledons/sim/data/presets (presetOf)
@@ -542,9 +546,10 @@ pure func cruiseShown(ls: [string], c: CandidateView) -> bool =
 -- The other actions (waits, listening, the end): each key with the kernel's label on one line.
 -- Since the action bar (Mark, 2026-12-14) that line is always on screen at the bottom, whatever the
 -- terminal's size; a wait's and a listen's span is in its label ("Wait here 10 years", "Listen a
--- day"), and the Plans list adds the costs when there is room.
+-- day"), and the Plans list adds the costs when there is room. A lens look is on its star's card
+-- and in the action bar once the star is picked (loop-lab §1.6), as a burn is.
 pure func otherShown(ls: [string], v: View) -> bool =
-  all(\a. if a.kind == "plan" then true else if a.kind == "ask" then onOneLine(ls, ["[v]", "Archive"]) else onOneLine(ls, ["[${a.key}]", a.label]), v.actions)
+  all(\a. if a.kind == "plan" || a.kind == "lens" then true else if a.kind == "ask" then onOneLine(ls, ["[v]", "Archive"]) else onOneLine(ls, ["[${a.key}]", a.label]), v.actions)
 
 pure func allCands(v: View) -> [CandidateView] = v.candidates ++ (match v.home { Some(h) => [h], None => [] })
 
@@ -561,7 +566,8 @@ pure func checkChoicesFit(seed: int, w: int, h: int) -> bool {
   -- a reason card open on the Chart and on Plans: each of its three burns with its costs
   let n = lastIndex(v0);
   let cardOk = \st. \sel. match find(\c. c.index == sel, (observe(st)).candidates) {
-    Some(c) => cardShown(small(st)(Chart)(sel), c) && cardShown(small(st)(Plans)(sel), c),
+    Some(c) => cardShown(small(st)(Chart)(sel), c) && cardShown(small(st)(Plans)(sel), c)
+      && (not any(\a. a.key == "${show(sel)}g", (observe(st)).actions) || onOneLine(small(st)(Plans)(sel), ["[g]", "lens look at star ${show(sel)}"])),
     None => false
   };
   let cards = cardOk(s0)(1) && cardOk(s0)(n);
@@ -608,7 +614,7 @@ pure func checkReplayIdentical(seed: int) -> bool {
   let plain = replay(seed, defaultSetup(), map(input, keys));
   let notedRun = replay(seed, defaultSetup(), withNotes(keys));
   let again = replay(seed, defaultSetup(), map(input, keys));
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, inputs: withNotes(keys) };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, inputs: withNotes(keys) };
   let fromFile = match decodeRun(encodeRun(run)) {
     Ok(r2) => length(r2.inputs) == length(keys) && encodeRun(r2) == encodeRun(run)
       && (match replayRun(r2) { Ok(rp) => replayDigest(rp) == replayDigest(plain), Err(_) => false }),
@@ -1017,8 +1023,8 @@ pure func heardNear(tr: Truth, seed: int, t: Target) -> bool =
     Some(m) => {
       let pos = { x: t.pos.x + 1.0, y: t.pos.y, z: t.pos.z };
       let when = (m.techT + m.endT) / 2.0 + 1.0;
-      let a = scanAtRest(tr, seed, pos, when, stopLookS(), stopLookS(), true, 1, [], [], [], [], tr.priorVec);
-      let b = scanAtRest(a.scan.truth, seed, pos, when + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, [], a.scan.beliefs, a.radio, tr.priorVec);
+      let a = scanAtRest(tr, seed, pos, when, stopLookS(), stopLookS(), true, 1, [], [], [], [], tr.priorVec, false);
+      let b = scanAtRest(a.scan.truth, seed, pos, when + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, [], a.scan.beliefs, a.radio, tr.priorVec, false);
       let mine = \wbs. filter(\wb. wb.world == t.world, wbs);
       any(\wb. wb.kind == "techno" && nthOr(wb.p, 4, 0.0) > 100.0 * nthOr(tr.priorVec, 4, 0.0) && nthOr(wb.p, 4, 0.0) < 0.5, mine(a.scan.beliefs))
         && any(\wb. nthOr(wb.p, 4, 0.0) > 0.999, mine(b.scan.beliefs))
@@ -1259,6 +1265,91 @@ pure func checkLifeOffReplays() -> bool {
     && not (observe(newGame(7, off))).crew.on
 }
 
+-- Beacons (loop-lab §1.6; Benford et al. 2010 §3.3): a beacon lists the living-world stars
+-- nearest its builder and is heard only where its beam points. A builder 100 ly from Sol whose
+-- beacon is on in the light now reaching Sol: a 30-day look at Sol hears it (each visit S/N
+-- 4,500 here, 16 visits a month) as a candidate, the next look confirms it, and the ship then
+-- holds it near certain that minds made it (technological or after: observe's beacon row lets a
+-- beacon outlive its builders, so with the prior's many transcended worlds the ship mostly reads
+-- it as theirs). The same builder is not heard with beacons off, nor from a
+-- point 2 ly from Sol (no living star there to aim at), nor 550 AU abeam of the Sun (a 1e-4 rad
+-- beam is 316 AU in radius at 100 ly). On Sol's focal line opposite the builder, 550 AU behind
+-- the Sun, the ship is on the beam's axis and hears it: the lens look's line is the beam's.
+-- About one technological world in ten builds one (Design, the registry's 0.1), and the list
+-- radius is finite in a universe with life.
+pure func beaconBuilder(u2: float) -> Target = {
+  world: "beacon-test", host: "host-beacon-test", catalogued: false, pos: { x: 100.0, y: 0.0, z: 0.0 }, hostClass: bHostFGK, teffK: 5772.0, rSun: 1.0,
+  aAu: Some(1.0), radiusEarth: Some(1.0), periodD: Some(365.25), rocky: true, normal: { x: 1.0, y: 0.0, z: 0.0 },
+  history: { biosphere: hComplex, mind: Some({ preTechT: 0.0 - 2000000.0, techT: 0.0 - 1000000.0, endT: 1000000.0, ending: hRemnant, tracesUntilT: 2000000.0 }) },
+  u: [0.5, 0.5, u2]
+}
+
+pure func beaconU(k: int) -> float = if k > 5000 || evHasBeacon(beaconBuilder(intToFloat(k) / 5001.0)) then intToFloat(k) / 5001.0 else beaconU(k + 1)
+
+pure func heardBeacons(tr: Truth, seed: int, pos: Vec3, beacons: bool) -> (int, string, float) {
+  let a = scanAtRest(tr, seed, pos, 0.0, stopLookS(), stopLookS(), true, 1, [], [], [], [], tr.priorVec, beacons);
+  let b = scanAtRest(a.scan.truth, seed, pos, 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, map(\p. p.world, a.scan.positions), a.scan.beliefs, a.radio, tr.priorVec, beacons);
+  let mine = filter(\o. o.world == "beacon-test", a.radio ++ b.radio);
+  let p = foldl(\m wb. if wb.world == "beacon-test" then nthOr(wb.p, 4, 0.0) + nthOr(wb.p, 5, 0.0) + nthOr(wb.p, 6, 0.0) + nthOr(wb.p, 7, 0.0) else m, 0.0, b.scan.beliefs);
+  (length(filter(\c. c.world == "beacon-test" && c.beacon, a.newCands)), evNarrowbandStatus(mine), p)
+}
+
+pure func checkBeaconAimedAtSol(seed: int) -> bool {
+  let tr0 = newTruth(seed, defaultSetup());
+  let tr = { tr0 | farPool: [beaconBuilder(beaconU(0))] };
+  let shares = length(filter(\k. evHasBeacon(beaconBuilder(intToFloat(k) / 2000.0)), range(0, 2000)));
+  let (n, st, p) = heardBeacons(tr, seed, { x: 0.0, y: 0.0, z: 0.0 }, true);
+  let (nOff, stOff, _) = heardBeacons(tr, seed, { x: 0.0, y: 0.0, z: 0.0 }, false);
+  let (nAway, _, _) = heardBeacons(tr, seed, { x: 0.0, y: 2.0, z: 0.0 }, true);
+  let (nLens, _, _) = heardBeacons(tr, seed, { x: 0.0 - 550.0 * 0.0000158125074, y: 0.0, z: 0.0 }, true);
+  let (nAbeam, _, _) = heardBeacons(tr, seed, { x: 0.0, y: 550.0 * 0.0000158125074, z: 0.0 }, true);
+  let l = beaconListRadiusLy(tr.priorVec);
+  n == 1 && st == "confirmed" && p > 0.99 && nOff == 0 && stOff == "" && nAway == 0 && nLens == 1 && nAbeam == 0
+    && shares >= 160 && shares <= 240 && evBeaconPrevalence() == 0.1
+    && l > 100.0 && l < 1000000.0 && evBeaconHearChance((dShipSuite()).receiver, 100.0, stopLookS()) > 0.9999999
+}
+
+test "beaconAimedAtSol: a beacon aimed at Sol is heard there and confirmed; not with beacons off, nor away from a living star, nor off its beam; on the focal line behind the Sun it is" { checkBeaconAimedAtSol(7) }
+
+-- The lens look (loop-lab §1.6): at rest at Sol every world on the chart offers one, its card
+-- shows the trip to 604 AU behind the Sun (rays at 1.05 solar radii) and back, 90 days on the
+-- line, the mass both ways, and that radio gains nothing (the hydrogen line focuses 0.60 ly out).
+-- Taken, both clocks and the free mass move by exactly the card's costs, the ship is back where
+-- it began, and the world's belief now rests on the lensed spectrum (a strong S/N).
+pure func checkLensLook(seed: int) -> bool {
+  let s0 = newGame(seed, quietSetup());
+  let ls = filter(\a. a.kind == "lens", legal(s0));
+  match ls {
+    [] => false,
+    a :: _ => match stepKey(s0, a.key) {
+      Err(_) => false,
+      Ok((s1, evs)) => {
+        let lensed = filter(\b. b.world == a.target && any(\o. startsWith(o.instrument, "lens:") && o.snr > 1000000.0, b.records), s1.beliefs);
+        length(ls) == length(s0.options) && all(\x. endsWithG(x.key), ls)
+          && any(\r. contains(r, "604 AU behind the Sun"), a.reasons) && any(\r. contains(r, "0.60 ly"), a.reasons)
+          && a.cost.shipYears > 90.0 / 365.25 && a.cost.earthYears > a.cost.shipYears && a.cost.massKg > 0.0
+          && absFloat(s1.tau - s0.tau - a.cost.shipYears) < 0.000000001 && absFloat(s1.t - s0.t - a.cost.earthYears) < 0.000000001
+          && absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - a.cost.massKg) < 0.000001
+          && norm(sub(s1.pos, s0.pos)) == 0.0 && length(filter(\e. e.kind == "lens", evs)) == 2 && length(lensed) == 1
+      }
+    }
+  }
+}
+
+pure func endsWithG(k: string) -> bool = match last(chars(k)) { Some(c) => c == "g", None => false }
+
+test "lensLook: a lens look's card shows the trip, the months and the mass; taken, the clocks and the mass move by them and the world is seen through the lens" { checkLensLook(7) }
+
+pure func checkBeaconsOffReplays() -> bool {
+  let off = { defaultSetup() | beacons: false };
+  let h = headerLine(7, off);
+  not contains(h, "beacons") && contains(headerLine(7, defaultSetup()), "\"beacons\":true")
+    && (match decodeRun(h) { Ok(r) => not r.beacons, Err(_) => false })
+    && (match decodeRun(headerLine(7, defaultSetup())) { Ok(r) => r.beacons, Err(_) => false })
+}
+
+test "beaconsOffReplays: the header records beacons; a run recorded before them replays without" { checkBeaconsOffReplays() }
+
 -- A readable life (not a gate): sixty years at Sol answering every card with option k.
 test "lifeYearly: thirty years at Sol step the people every ship year; births, deaths, the View's counts are the cohorts', the featured crew age with the ship" { checkLifeYearly(7) }
 test "birthsCostMass: the free mass falls by exactly 70 kg for every person above the most the ship has carried (RES-43)" { checkBirthsCostMass(7) }
@@ -1326,7 +1417,10 @@ export pure func loopVm(_u: int) -> string {
     ("studyOnlyWhereLife", checkStudyOnlyWhereLife(7)),
     ("studyCostsBound", checkStudyCostsBound(7)),
     ("studyDiminishes", checkStudyDiminishes(7)),
-    ("studyIsARest", checkStudyIsARest(7))
+    ("studyIsARest", checkStudyIsARest(7)),
+    ("beaconAimedAtSol", checkBeaconAimedAtSol(7)),
+    ("beaconsOffReplays", checkBeaconsOffReplays()),
+    ("lensLook", checkLensLook(7))
   ], "loop-ok", "loop-BAD")
 }
 
@@ -1354,7 +1448,7 @@ pure func checkArchiveOffline(seed: int) -> bool = {
 pure func checkVoiceRecorded(seed: int) -> bool = {
   let said = "{curious} The light from that star left it before your grandmother was born, Captain.";
   let ins = [{ key: "v", note: None, ask: Some("What do you see?"), reply: Some(said), via: Some("live") }, input("W")];
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, inputs: ins };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, inputs: ins };
   let text = encodeRun(run);
   match decodeRun(text) {
     Err(_) => false,
@@ -1543,10 +1637,10 @@ pure func checkStudyOnlyWhereLife(seed: int) -> bool = {
   let (inSurvey, _) = drive(newGame(seed, quietSetup()), ["2s", "y"]);
   let living = arrivedAt(seed, quietSetup(), "2s");
   let vl = observe(living);
-  studyKeys(sol) == [] && refusedWith(sol, "g", "Sol") && (observe(sol)).biology.here == ""
-    && studyKeys(sterile) == [] && refusedWith(sterile, "G", "nothing living to study here: the arrival found Sterile") && (observe(sterile)).biology.here == ""
+  studyKeys(sol) == [] && refusedWith(sol, "z", "Sol") && (observe(sol)).biology.here == ""
+    && studyKeys(sterile) == [] && refusedWith(sterile, "Z", "nothing living to study here: the arrival found Sterile") && (observe(sterile)).biology.here == ""
     && phaseOf(inSurvey) == "survey" && studyKeys(inSurvey) == [] && (observe(inSurvey)).biology.here == ""
-    && studyKeys(living) == ["g", "G"] && vl.biology.here == "complex"
+    && studyKeys(living) == ["z", "Z"] && vl.biology.here == "complex"
     && (match vl.hindsight { Some(h) => h.actualState == "complex" && (h.outcome != "living_confirmed" || contains(h.outcomeSummary, "study it")), None => false })
     && all(\a. a.target == living.at && a.choice == "complex", filter(\a. a.kind == "study", vl.actions))
 }
@@ -1556,10 +1650,10 @@ pure func checkStudyOnlyWhereLife(seed: int) -> bool = {
 -- study, the marks, what was built, then the look).
 pure func checkStudyCostsBound(seed: int) -> bool = {
   let s1 = arrivedAt(seed, quietSetup(), "2s");
-  match (find(\a. a.key == "G", legal(s1)), studyHere(s1)) {
+  match (find(\a. a.key == "Z", legal(s1)), studyHere(s1)) {
     (Some(a), Some(h)) => {
       let g = studyGain(s1, h, 10.0);
-      match stepKey(s1, "G") {
+      match stepKey(s1, "Z") {
         Err(_) => false,
         Ok((s2, evs)) => {
           let v2 = observe(s2);
@@ -1594,14 +1688,14 @@ pure func checkStudyDiminishes(seed: int) -> bool = {
   let first = gainOf(l0, "complex", 1.0, 0.85, 0.77);
   let second = gainOf(addYears(l0, "complex", 1.0), "complex", 1.0, 0.85, 0.77);
   let s1 = arrivedAt(seed, quietSetup(), "2s");
-  let s2 = press(s1, "g");
+  let s2 = press(s1, "z");
   near(learnedAfter("complex", 1.0), 0.15351827510938587, 0.000000000001) && near(learnedAfter("microbial", 2.0), 0.6321205588285577, 0.000000000001)
     && near(learnedAfter("remnant", 4.0), 0.6321205588285577, 0.000000000001)
     && kindOfState("sterile") == "" && kindOfState("ecocide") == "" && kindOfState("technological") == "complex" && kindOfState("remnant") == "remnant"
     && second.water1 - second.water0 < first.water1 - first.water0 && second.garden1 - second.garden0 < first.garden1 - first.garden0 && second.buildKg < first.buildKg
     && learnedOf(addYears(l0, "complex", 5.0), "microbial") == 0.0
     && (gainOf(l0, "microbial", 1000.0, 0.999, 0.999)).water1 <= 1.0
-    && (match (find(\a. a.key == "g", legal(s1)), find(\a. a.key == "g", legal(s2))) {
+    && (match (find(\a. a.key == "z", legal(s1)), find(\a. a.key == "z", legal(s2))) {
       (Some(a1), Some(a2)) => a2.cost.massKg < a1.cost.massKg && near(s2.lessons.complex, 1.0, 0.000000001),
       _ => false
     })
@@ -1611,7 +1705,7 @@ pure func checkStudyDiminishes(seed: int) -> bool = {
 -- learned in the time actually studied, and replays byte for byte.
 pure func checkStudyIsARest(seed: int) -> bool = {
   let (s1, keys) = driveSettled(newGame(seed, defaultSetup()), ["2s", "y", "1"]);
-  match stepKey(s1, "G") {
+  match stepKey(s1, "Z") {
     Err(_) => false,
     Ok((s2, evs)) => {
       let rested = s2.tau - s1.tau;
@@ -1621,7 +1715,7 @@ pure func checkStudyIsARest(seed: int) -> bool = {
             let g0 = studyGain(s1, h, rested);
             s2.ledger.waterReserve == g0.water1 && s2.ledger.gardenYield == g0.garden1
           }, None => false })
-        && (match (replay(seed, defaultSetup(), map(input, keys ++ ["G"])), replay(seed, defaultSetup(), map(input, keys ++ ["G"]))) {
+        && (match (replay(seed, defaultSetup(), map(input, keys ++ ["Z"])), replay(seed, defaultSetup(), map(input, keys ++ ["Z"]))) {
           (r1, r2) => length(r1.refusals) == 0 && r1.state.lessons == s2.lessons && r1.state.ledger.freeMassKg == s2.ledger.freeMassKg
             && encodeView(observe(r1.state)) == encodeView(observe(r2.state)) && encodeView(observe(r1.state)) == encodeView(observe(s2))
         })
@@ -1629,7 +1723,7 @@ pure func checkStudyIsARest(seed: int) -> bool = {
   }
 }
 
-test "studyOnlyWhereLife: g and G only where the arrival confirmed life; refused with the reason elsewhere (D-190)" { checkStudyOnlyWhereLife(7) }
+test "studyOnlyWhereLife: z and Z only where the arrival confirmed life; refused with the reason elsewhere (D-190)" { checkStudyOnlyWhereLife(7) }
 test "studyCostsBound: a study's card is what the step does: clocks, the build's mass, water and garden (D-21)" { checkStudyCostsBound(7) }
 test "studyDiminishes: 1 - exp(-Y/tau) by kind, pooled by kind, less each year (D-190)" { checkStudyDiminishes(7) }
 test "studyIsARest: a study stops at a crew card and keeps what it learned in the time studied" { checkStudyIsARest(7) }

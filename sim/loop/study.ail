@@ -29,7 +29,7 @@ module stapledons/sim/loop/study
 -- short of its design yield); the gain is built as it is learned, and the whole lesson of a kind
 -- takes buildKg of free mass. Water is never made: it comes back from the pool (D-11, D-188).
 --
--- DESIGN VALUES (no measurement exists; loop-lab §1.6, for Mark): every tau, share and kilogram
+-- DESIGN VALUES (no measurement exists; loop-lab §1.7, for Mark): every tau, share and kilogram
 -- below. None is tuned to a target. Pure; strict-bytecode clean; imports std only.
 
 import std/math (exp)
