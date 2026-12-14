@@ -146,6 +146,32 @@ export pure func years(x: float) -> string =
 export pure func kilograms(x: float) -> string =
   if absFloat(x) >= 10000.0 then "${formatFixed(x / 1000.0, 1)} t" else "${thousands(roundInt(x))} kg"
 
+-- A chance for a person to read (formatting only: the number is the View's). 1% and above as a
+-- whole percentage; under 1% as "1 in N", N to two significant figures ("1 in 30,000"); under one
+-- in a million "<1 in a million". Only an exact zero reads 0% (playtest 1: "minds 0%" stood for
+-- about 1 in 30,000).
+pure func sig2(n: float) -> int = if n < 100.0 then roundInt(n) else 10 * sig2(n / 10.0)
+
+pure func oneIn(f: float) -> int = sig2(1.0 / f)
+
+export pure func chance(f: float) -> string =
+  if f <= 0.0 then "0%"
+  else if f >= 0.01 then "${show(roundInt(f * 100.0))}%"
+  else if f < 0.000001 then "<1 in a million"
+  else "1 in ${thousands(oneIn(f))}"
+
+-- The same for a table column, at most 9 cells: "1 in 250", "1 in 1.5k", "1 in 30k", "<1 in 1M".
+export pure func chanceShort(f: float) -> string =
+  if f <= 0.0 || f >= 0.01 then chance(f)
+  else if f < 0.000001 then "<1 in 1M"
+  else {
+    let n = oneIn(f)
+    if n < 1000 then "1 in ${show(n)}"
+    else if n >= 1000000 then "1 in 1M"
+    else if n % 1000 == 0 then "1 in ${show(n / 1000)}k"
+    else "1 in ${formatFixed(intToFloat(n) / 1000.0, 1)}k"
+  }
+
 -- ------------------------------------------------------------------ bars and gauges
 
 pure func clampFrac(f: float) -> float = if f < 0.0 then 0.0 else if f > 1.0 then 1.0 else f

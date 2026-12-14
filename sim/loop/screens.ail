@@ -13,7 +13,7 @@ module stapledons/sim/loop/screens
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, Event, Action, Cost)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
-  lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
+  lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonHeader, mergeSpans)
 import std/list (map, filter, foldl, flatMap, range, length, take, drop, reverse, zipWith, find, any, enumerate)
 import std/string (join, startsWith, contains, repeat, toUpper, split, words)
@@ -322,24 +322,24 @@ pure func maxOf(xs: [float], floorV: float) -> float = foldl(\m x. if x > m then
 pure func niceMax(x: float) -> float = if x <= 5.0 then 5.0 else if x <= 10.0 then 10.0 else if x <= 20.0 then 20.0 else if x <= 25.0 then 25.0 else if x <= 50.0 then 50.0 else if x <= 100.0 then 100.0 else if x <= 200.0 then 200.0 else if x <= 500.0 then 500.0 else 1000.0 * (1.0 + absFloat(x / 1000.0))
 
 pure func lifeCell(c: CandidateView) -> [Span] =
-  if c.kind == "home" then [sp(Dim, padTextLeft("—", 6)), sp(Dim, padTextLeft("—", 6))]
-  else [sp(Good, padTextLeft(pct(c.livingNow), 6)), sp(Warn, padTextLeft(pct(c.techNow), 6))]
+  if c.kind == "home" then [sp(Dim, padTextLeft("—", 10)), sp(Dim, padTextLeft("—", 10))]
+  else [sp(Good, padTextLeft(chanceShort(c.livingNow), 10)), sp(Warn, padTextLeft(chanceShort(c.techNow), 10))]
 
 pure func candidateRow(p: Profile, live: bool, c: CandidateView, selected: int) -> [Span] = {
   let mark = if isSel(c, selected) then sp(Key, "▶") else tx(" ")
-  [mark] ++ keyCell(starKey(live, candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), sp(if isSel(c, selected) then Strong else Plain, padText(c.name, 27)),
+  [mark] ++ keyCell(starKey(live, candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), sp(if isSel(c, selected) then Strong else Plain, padText(c.name, 24)),
    sp(Dim, padTextLeft(fixed(c.distanceLy, 1), 5))] ++
   (if p.lightAge then [sp(Light, padTextLeft(years(c.lightAgeYears), 7))] else []) ++ lifeCell(c)
 }
 
 pure func listHeader(p: Profile, live: bool) -> [Span] =
-  [sp(Title, padText(if live then "destinations" else "where next, after the survey", 36)), sp(Dim, padTextLeft("ly", 5))] ++ (if p.lightAge then [sp(Light, padTextLeft("light", 7))] else []) ++
-  [sp(Good, padTextLeft("life", 6)), sp(Warn, padTextLeft("minds", 6))]
+  [sp(Title, padText(if live then "destinations" else "where next, after the survey", 33)), sp(Dim, padTextLeft("ly", 5))] ++ (if p.lightAge then [sp(Light, padTextLeft("light", 7))] else []) ++
+  [sp(Good, padTextLeft("life", 10)), sp(Warn, padTextLeft("minds", 10))]
 
 pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]] = {
   let cs = allCandidates(v)
   let xmax = niceMax(maxOf(map(\c. c.distanceLy, v.candidates), 1.0))
-  let cw = if w >= 120 then 44 else if w >= 100 then 30 else 22
+  let cw = if w >= 120 then 44 else if w >= 100 then 26 else 22
   let plotLines = chartXY(chartPoints(v, u.selected), [], sqrt(xmax), 1.0, cw, if h > 0 && h < 36 then 7 else 11, "distance (ly, √ scale)", "chance of life now", \x. fixed(x * x, 0), \y. pct(y)) ++
     [[sp(Warn, "  ◆ minds"), sp(Good, "  ● life"), sp(Plain, "  ○ HZ only")]]
   let live = starKeysLive(v)
@@ -386,7 +386,7 @@ pure func offerLines(p: Profile, v: View, c: CandidateView) -> [[Span]] =
       None => [],
       Some(pr) => match pr.offer {
         None => [[sp(Dim, "   offer at arrival: no prediction (${pr.noPredictionReason})")]],
-        Some(o) => [[sp(Dim, "   at arrival (cruise): "), sp(Good, "alive "), tx(pct(pr.livingAtArrival)), sp(Warn, "  tech "), tx(pct(pr.techAtArrival))]] ++
+        Some(o) => [[sp(Dim, "   at arrival (cruise): "), sp(Good, "alive "), tx(chance(pr.livingAtArrival)), sp(Warn, "  minds "), tx(chance(pr.techAtArrival))]] ++
           [[sp(Dim, "   offer vs need  ")] ++ flatMap(\nd. [tx("${nd.id} ")] ++ gauge(Good, offerFor(o, nd.id), nd.tightness, 1.0, 6) ++ [tx("  ")], take(3, v.needs.ranked))]
       }
     }
@@ -398,7 +398,7 @@ pure func reasonHead(p: Profile, v: View, c: CandidateView) -> [Span] =
 
 pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = {
   let head = reasonHead(p, v, c)
-  let now = if c.kind == "home" then [] else [sp(Dim, "   the light says now: "), sp(Good, "life "), tx(pct(c.livingNow)), sp(Warn, "  minds "), tx(pct(c.techNow))]
+  let now = if c.kind == "home" then [] else [sp(Dim, "   the light says now: "), sp(Good, "life "), tx(chance(c.livingNow)), sp(Warn, "  minds "), tx(chance(c.techNow))]
   let sig = if now == [] && c.signals == [] then [] else [now ++ (if c.signals == [] then [] else [sp(Dim, "  · seen: ${join(", ", c.signals)}")])]
   [head] ++ sig ++ asOfNow(v) ++ [profileHeader(p)] ++ map(\pr. profileRow(p, v, pr), c.profiles) ++ offerLines(p, v, c)
 }
@@ -544,19 +544,19 @@ pure func ribbonScreen(u: UiView, v: View, w: int) -> [[Span]] = {
 
 -- ------------------------------------------------------------------ Hindsight
 
-pure func beliefCol(b: BeliefView, i: int, tone: Tone) -> [Span] = bar(tone, nthF(b.p, i), 8) ++ [sp(tone, padTextLeft(pct(nthF(b.p, i)), 5))]
+pure func beliefCol(b: BeliefView, i: int, tone: Tone) -> [Span] = bar(tone, nthF(b.p, i), 8) ++ [sp(tone, padText(" ${chanceShort(nthF(b.p, i))}", 9))]
 
 pure func hindsightScreen(v: View, w: int) -> [[Span]] = match v.hindsight {
   None => [[sp(Dim, "no arrival yet: hindsight compares what the light said with what was there")]] ++ surveyOptions(v, w),
   Some(h) => {
     let pred = match h.predictedAtArrival { Some(b) => b, None => { p: [] } }
     let head = hindsightHead(h)
-    let cols = [[sp(Dim, padText("", 14)), sp(Light, padText("light said", 15)), sp(Spire, padText(if h.predicted == "exact" then "predicted" else "no prediction", 15)), sp(Good, "there")]]
+    let cols = [[sp(Dim, padText("", 14)), sp(Light, padText("light said", 19)), sp(Spire, padText(if h.predicted == "exact" then "predicted" else "no prediction", 19)), sp(Good, "there")]]
     let rows = map(\ix. {
       let (i, name) = ix
       let here = name == h.actualState
       [sp(if here then Strong else Plain, padText(name, 14))] ++ beliefCol(h.beliefAtCommit, i, Light) ++ [tx("  ")] ++
-        (if h.predicted == "exact" then beliefCol(pred, i, Spire) else [sp(Dim, padText("     —", 13))]) ++ [tx("  ")] ++
+        (if h.predicted == "exact" then beliefCol(pred, i, Spire) else [sp(Dim, padText("     —", 17))]) ++ [tx("  ")] ++
         (if here then [sp(Good, "◉ ${h.actualLabel}")] else [sp(Dim, "·")])
     }, enumerate(stateNames()))
     head ++ [[]] ++ cols ++ rows ++ [[], [sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ surveyOptions(v, w)
