@@ -1,0 +1,109 @@
+module stapledons/ai/tools/loop_agent_test
+
+-- R3-LOOP-LAB A1b: the agent harness's pure parts (make loop-agent-test runs these first). The
+-- prompt holds only the screen, the keys and the brief; a reply is validated; an off-list key is
+-- asked again once and then falls back to the first key offered; the stub is deterministic and
+-- reads the screen; a recorded log replays, and refuses a screen it did not record.
+import std/crypto (sha256Hex)
+import std/list (length, map)
+import std/string (contains, startsWith)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import stapledons/ai/prompt (Prompt, promptText)
+import stapledons/ai/tools/loop_agent (Offer, Brief, Reply, Stub, Behaviour, Field, Provider, StubP, ReplayP, Decision, parseReply, checkReply,
+  captainPrompt, captainUser, decide, stubReply, stubChoice, lookedAt, lastHeading, legsFlown, parseStep, hashInt, fieldsOn, endingOf)
+import std/json (jo)
+
+pure func keys() -> [Offer] = [
+  { key: "b", kind: "look", label: "Bridge" }, { key: "m", kind: "look", label: "Chart" },
+  { key: "1c", kind: "plan", label: "Conserve Mass to Near" }, { key: "1s", kind: "plan", label: "Standard Cruise to Near" },
+  { key: "2s", kind: "plan", label: "Standard Cruise to Far" }, { key: "w", kind: "wait", label: "Wait here a year" }]
+
+pure func brief() -> Brief = { id: "tester", name: "Tester", text: "You like short hops." }
+
+pure func screenAfterChart() -> string = "## 1 · key `b`\n\nat Sol · 0.00 ly from Sol · 0 legs flown\n\n## 2 · key `m`\n\nreason card [1] light age at arrival"
+
+pure func beh() -> Behaviour = {
+  look: "m", burns: ["s", "c"], reach: 1, survey: "1", decision: "1", legs: 1, fumble: 0, cares: ["reason card", "water"],
+  wants: [{ field: "water", wish: "the water left" }], wish: "more", fumbles: [], voice: jo([])
+}
+
+pure func stub() -> Stub = { model: "t", beh: beh(), fields: [{ field: "reason card", marker: "reason card [" }, { field: "water", marker: "water    " }] }
+
+test "a reply parses, and its action is trimmed" {
+  parseReply("{\"action\": \" 1s \", \"think\": \"go\", \"used\": [\"card\"], \"wish\": \"\"}") == Ok({ action: "1s", think: "go", used: ["card"], wish: "" })
+}
+test "a reply that is not JSON is refused" { match parseReply("press 1s") { Err(_) => true, Ok(_) => false } }
+test "an off-list key is refused with the key named" { checkReply("{\"action\": \"9p\"}", keys()) == Err("'9p' is not one of the keys offered") }
+
+pure func promptOnly() -> bool = {
+  let p = captainPrompt(brief(), "SCREEN TEXT", keys(), None)
+  p.user == captainUser("SCREEN TEXT", keys(), None) && contains(p.user, "SCREEN TEXT") && contains(p.user, "1s  Standard Cruise to Near") && contains(p.system, "You like short hops.")
+}
+test "the prompt is the screen, the keys with labels and the brief" { promptOnly() }
+
+pure func firstTimerPrompt() -> bool = contains(captainPrompt({ id: "first-timer", name: "First", text: "" }, "S", keys(), None).system, "nobody has briefed you")
+test "a first-time player gets no brief" { firstTimerPrompt() }
+
+pure func refusalShown() -> bool = contains(captainPrompt(brief(), "S", keys(), Some("'zz' is not one of the keys offered")).user, "Your last reply was refused: 'zz'")
+test "the retry prompt shows the refusal" { refusalShown() }
+
+-- A recorded log whose two replies are both off the list: refused, asked again, then the
+-- first key offered, logged as a fallback.
+pure func fallbackDecision() -> Result[Decision, string] =
+  decide(ReplayP([{ turn: 1, screenSha: sha256Hex("S"), replies: ["not json", "{\"action\": \"zz\"}"] }]), brief(), "S", keys(), 1)
+pure func checkFallback() -> bool = match fallbackDecision() {
+  Ok(d) => d.fallback && d.choice.key == "b" && length(d.attempts) == 2,
+  Err(_) => false
+}
+test "two refusals fall back to the first key offered" { checkFallback() }
+
+pure func checkRetry() -> bool = match decide(ReplayP([{ turn: 1, screenSha: sha256Hex("S"), replies: ["{\"action\": \"zz\"}", "{\"action\": \"1s\"}"] }]), brief(), "S", keys(), 1) {
+  Ok(d) => not d.fallback && d.choice.key == "1s" && length(d.attempts) == 2,
+  Err(_) => false
+}
+test "a refusal then a legal key takes the legal key" { checkRetry() }
+
+pure func checkDrift() -> bool = match decide(ReplayP([{ turn: 1, screenSha: sha256Hex("other"), replies: ["{\"action\": \"1s\"}"] }]), brief(), "S", keys(), 1) {
+  Err(e) => startsWith(e, "replay drift"),
+  Ok(_) => false
+}
+test "a replay refuses a screen it did not record" { checkDrift() }
+
+pure func stubTwice() -> bool = {
+  let p = captainPrompt(brief(), screenAfterChart(), keys(), None)
+  stubReply(stub(), "tester", p, screenAfterChart(), keys(), 0) == stubReply(stub(), "tester", p, screenAfterChart(), keys(), 0)
+}
+test "the stub is deterministic" { stubTwice() }
+
+pure func stubPlans() -> bool = match stubChoice(beh(), screenAfterChart(), keys(), 7) {
+  Some(pair) => { let (o, slot) = pair; o.key == "1s" && slot == "plan" },
+  None => false
+}
+test "after looking at its chart the stub plans with its first burn" { stubPlans() }
+
+pure func stubLooksFirst() -> bool = match stubChoice(beh(), "## start\n\nanything", keys(), 7) {
+  Some(pair) => { let (o, _) = pair; o.key == "b" },
+  None => false
+}
+test "on a fresh screen the stub looks at the bridge" { stubLooksFirst() }
+
+pure func stubWish() -> bool = {
+  let p = captainPrompt(brief(), screenAfterChart(), keys(), None)
+  contains(stubReply(stub(), "tester", p, screenAfterChart(), keys(), 0), "the water left")
+}
+test "a field the stub cares about that is not on screen becomes its wish" { stubWish() }
+
+test "a look heading names its key; a step heading does not" { lookedAt("## 3 · key `m`") == Some("m") && lookedAt("## 4 · key `c` · step `1c`") == None }
+test "the newest heading is the last one" { lastHeading(screenAfterChart()) == "## 2 · key `m`" }
+test "legs flown are read from the bridge line" { legsFlown("at Sol · 0.00 ly from Sol · 3 legs flown") == Some(3) && legsFlown("no bridge") == None }
+test "fields on screen are found by marker" { fieldsOn(stub().fields, screenAfterChart()) == ["reason card"] }
+test "hashInt reads hex" { hashInt("00000ff") == 255 }
+test "the ending is the chronicle line" { endingOf("x\nchronicle  the voyage ended at Sol\ny", true) == "the voyage ended at Sol" && endingOf("x", false) == "stopped at the step cap, no ending" }
+
+pure func stepParses() -> bool = match parseStep("{\"screen\":\"S\",\"keys\":[{\"key\":\"b\",\"kind\":\"look\",\"label\":\"Bridge\"}],\"ended\":false}") {
+  Ok(s) => s.screen == "S" && length(s.keys) == 1 && not s.ended && s.refused == None,
+  Err(_) => false
+}
+test "a step line parses" { stepParses() }
+test "a step error is an error" { match parseStep("{\"error\":\"no header\"}") { Err(_) => true, Ok(_) => false } }

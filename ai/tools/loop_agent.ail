@@ -1,0 +1,677 @@
+module stapledons/ai/tools/loop_agent
+
+-- R3-LOOP-LAB A1b/A1c (design_docs/planned/r3/loop-lab.md §6): agent captains for the loop lab.
+-- A captain plays exactly the screens a person sees. Each turn this harness runs the TUI's
+-- machine step mode (`loop_play --entry step`, stateless: the run file is the whole state) with
+-- std/process.exec, builds a prompt from ONLY the rendered screen text, the keys offered and the
+-- captain's brief (data/loop/briefs/*.json: plain words, no formulas, no truth), asks the
+-- provider, validates the reply {action, think, used, wish}, and sends the key back through step.
+-- It imports nothing from sim/ (the ai package never does, ailang#1498) and never sees View JSON
+-- beyond the screen text and the keys with their labels, so it cannot reach the truth (D-68;
+-- make loop-firewall).
+--
+-- D-7: a reply enters the game only as a validated, recorded input. An off-list key is refused
+-- and asked again once with the refusal shown; a second refusal falls back to the first key
+-- offered (a look, which changes nothing) and the log says so. The key goes into the run file
+-- (step appends it); the whole reply goes to the decision log. A recorded log replays with no
+-- provider at all (provider "replay"), and the run file replays with no AI (make play-replay).
+--
+-- Providers: "stub" (deterministic, fixture-backed: tests/fixtures/loop/agent_stub.json; every
+-- log line says provider stub) and "replay" (a recorded decision log). Live models are A3 (OQ6):
+-- `provider` and `model` are the seam; anything else is refused before the first step.
+--
+-- Entries (configuration is the entry argument):
+--   play       one captain, one seed, one screen profile, to an ending or the step cap
+--   stepCheck  A1a stepEqualsInteractive: a key script through step equals the line-mode transcript
+--   playtest   the batch report (design_docs/playtests/loop-lab/playtest-<commit>.md)
+--   screens    the A/B screen-experiment report (design_docs/playtests/loop-lab/screens-<commit>.md)
+import std/io (println, eprintln, exit)
+import std/fs (readFile, writeFile, appendFile, fileExists, mkdirAll)
+import std/process (exec)
+import std/clock (now)
+import std/bytes (toString)
+import std/crypto (sha256Hex)
+import std/json (Json, JString, JInt, JNumber, decode, encode, jo, kv, js, ja, jb, jint, get, getString, getInt, getBool, getArray, asString, asObject)
+import std/list (map, mapE, filter, filterMap, foldl, length, drop, take, any, find, reverse, sortBy, nth, enumerate, flatMap, dedup)
+import std/list as L
+import std/string (join, lines, split, startsWith, endsWith, stripPrefix, trim, chars, replace, indexOf, substring, stringToInt, intToStr, padLeft, length as strLength)
+import std/string as S
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import stapledons/ai/prompt (Prompt, promptText)
+
+-- ------------------------------------------------------------------ what step says
+
+export type Offer = { key: string, kind: string, label: string } deriving (Eq)
+export type StepOut = { screen: string, keys: [Offer], ended: bool, refused: Option[string] }
+
+pure func strField(j: Json, k: string) -> string = match getString(j, k) { Some(v) => v, None => "" }
+
+pure func strList(j: Json, k: string) -> [string] = match getArray(j, k) {
+  Some(xs) => filterMap(\x. asString(x), xs),
+  None => []
+}
+
+pure func intField(j: Json, k: string, d: int) -> int = match getInt(j, k) { Some(v) => v, None => d }
+
+pure func offerOf(j: Json) -> Offer = { key: strField(j, "key"), kind: strField(j, "kind"), label: strField(j, "label") }
+
+export pure func parseStep(text: string) -> Result[StepOut, string] = match decode(trim(text)) {
+  Err(_) => Err("step did not print one JSON line"),
+  Ok(j) => match getString(j, "error") {
+    Some(e) => Err("step: ${e}"),
+    None => match getString(j, "screen") {
+      None => Err("step printed no screen"),
+      Some(sc) => Ok({
+        screen: sc,
+        keys: match getArray(j, "keys") { Some(xs) => map(offerOf, xs), None => [] },
+        ended: match getBool(j, "ended") { Some(b) => b, None => false },
+        refused: getString(j, "refused")
+      })
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ the brief and the prompt
+
+export type Brief = { id: string, name: string, text: string }
+
+export pure func parseBrief(text: string) -> Result[Brief, string] = match decode(text) {
+  Err(_) => Err("brief is not JSON"),
+  Ok(j) => if strField(j, "id") == "" then Err("brief has no id") else Ok({ id: strField(j, "id"), name: strField(j, "name"), text: strField(j, "brief") })
+}
+
+-- The captain's standing instructions: who they are (the brief, in plain words) and the reply
+-- format. No rule of the game, no formula, nothing the screen does not show.
+export pure func captainSystem(b: Brief) -> string = join("\n", [
+  "You are playing Stapledon's Voyage, a game about a starship travelling close to the speed of light. You are its captain.",
+  "Each turn you see exactly the screen a person playing sees, as text, and the keys you may press. Nothing else about the game is known to you.",
+  if b.text == "" then "You have never played before and nobody has briefed you. Decide from what the screen shows." else "Your captain, ${b.name}: ${b.text}",
+  "Think aloud in character, briefly. Name the things on the screen you used to decide, and say what you wished the screen had told you.",
+  "Reply with one JSON object and nothing else: {\"action\": \"<one key from the list>\", \"think\": \"<your reasoning>\", \"used\": [\"<things on the screen you used>\"], \"wish\": \"<what you wished you knew, or empty>\"}"])
+
+pure func keyLine(o: Offer) -> string = "${o.key}  ${o.label}"
+
+export pure func captainUser(screen: string, keys: [Offer], refusal: Option[string]) -> string =
+  join("\n", ["The screen:", screen, "", "Keys you may press:"] ++ map(keyLine, keys) ++
+    (match refusal { Some(r) => ["", "Your last reply was refused: ${r}. Reply again with one of the keys listed."], None => [] }))
+
+export pure func captainPrompt(b: Brief, screen: string, keys: [Offer], refusal: Option[string]) -> Prompt =
+  { system: captainSystem(b), user: captainUser(screen, keys, refusal) }
+
+-- ------------------------------------------------------------------ the reply
+
+export type Reply = { action: string, think: string, used: [string], wish: string } deriving (Eq)
+
+export pure func parseReply(text: string) -> Result[Reply, string] = match decode(trim(text)) {
+  Err(_) => Err("the reply is not one JSON object"),
+  Ok(j) => match getString(j, "action") {
+    None => Err("the reply has no action"),
+    Some(a) => Ok({ action: trim(a), think: strField(j, "think"), used: strList(j, "used"), wish: strField(j, "wish") })
+  }
+}
+
+export pure func offered(keys: [Offer], k: string) -> Option[Offer] = find(\o. o.key == k, keys)
+
+export pure func checkReply(text: string, keys: [Offer]) -> Result[Reply, string] = match parseReply(text) {
+  Err(e) => Err(e),
+  Ok(r) => match offered(keys, r.action) {
+    Some(_) => Ok(r),
+    None => Err("'${r.action}' is not one of the keys offered")
+  }
+}
+
+-- ------------------------------------------------------------------ the stub captain
+
+export type Field = { field: string, marker: string }
+export type Want = { field: string, wish: string }
+export type Behaviour = {
+  look: string, burns: [string], reach: int, survey: string, decision: string, legs: int, fumble: int,
+  cares: [string], wants: [Want], wish: string, fumbles: [string], voice: Json
+}
+export type Stub = { model: string, beh: Behaviour, fields: [Field] }
+
+export pure func parseFields(text: string) -> Result[[Field], string] = match decode(text) {
+  Err(_) => Err("fields catalogue is not JSON"),
+  Ok(j) => match getArray(j, "fields") {
+    None => Err("fields catalogue has no fields"),
+    Some(xs) => Ok(map(\x. { field: strField(x, "field"), marker: strField(x, "marker") }, xs))
+  }
+}
+
+pure func behaviourOf(j: Json) -> Behaviour = {
+  look: strField(j, "look"), burns: strList(j, "burns"), reach: intField(j, "reach", 3), survey: strField(j, "survey"),
+  decision: strField(j, "decision"), legs: intField(j, "legs", 2), fumble: intField(j, "fumble", 0), cares: strList(j, "cares"),
+  wants: match getArray(j, "wants") { Some(xs) => map(\x. { field: strField(x, "field"), wish: strField(x, "wish") }, xs), None => [] },
+  wish: strField(j, "wish"), fumbles: strList(j, "fumbles"),
+  voice: match get(j, "voice") { Some(v) => v, None => jo([]) }
+}
+
+export pure func parseStub(text: string, briefId: string, fields: [Field]) -> Result[Stub, string] = match decode(text) {
+  Err(_) => Err("stub fixture is not JSON"),
+  Ok(j) => match get(j, "briefs") {
+    None => Err("stub fixture has no briefs"),
+    Some(bs) => match get(bs, briefId) {
+      None => Err("stub fixture has no brief ${briefId}"),
+      Some(b) => Ok({ model: strField(j, "model"), beh: behaviourOf(b), fields: fields })
+    }
+  }
+}
+
+-- A number from a hex digest (its first seven digits), for seeded picks.
+pure func hexVal(c: string) -> int = match c {
+  "0" => 0, "1" => 1, "2" => 2, "3" => 3, "4" => 4, "5" => 5, "6" => 6, "7" => 7, "8" => 8, "9" => 9,
+  "a" => 10, "b" => 11, "c" => 12, "d" => 13, "e" => 14, _ => 15
+}
+export pure func hashInt(hex: string) -> int = foldl(\acc c. acc * 16 + hexVal(c), 0, take(7, chars(hex)))
+
+pure func has(text: string, needle: string) -> bool = S.contains(text, needle)
+
+export pure func fieldsOn(fields: [Field], screen: string) -> [string] = map(\f. f.field, filter(\f. f.marker != "" && has(screen, f.marker), fields))
+
+pure func lastOf(xs: [string]) -> string = match L.last(xs) { Some(x) => x, None => "" }
+
+-- The heading of the newest transcript section on the screen ("## 3 · key `m`").
+export pure func lastHeading(screen: string) -> string = lastOf(filter(\l. startsWith(l, "## "), lines(screen)))
+
+-- The look key a heading names, if the section is a look (a key that did not step the game).
+export pure func lookedAt(heading: string) -> Option[string] =
+  if has(heading, "· step `") then None
+  else match indexOf(heading, "key `") {
+    None => None,
+    Some(i) => {
+      let rest = substring(heading, i + 5, strLength(heading))
+      match indexOf(rest, "`") { Some(j) => Some(substring(rest, 0, j)), None => None }
+    }
+  }
+
+-- "at Sol · 0.00 ly from Sol · 2 legs flown" on the Bridge.
+export pure func legsFlown(screen: string) -> Option[int] = {
+  let parts = flatMap(\l. split(l, "· "), lines(screen))
+  match find(\p. endsWith(trim(p), " legs flown"), parts) {
+    Some(p) => match S.words(trim(p)) { w :: _ => stringToInt(w), [] => None },
+    None => None
+  }
+}
+
+pure func kinds(keys: [Offer], k: string) -> [Offer] = filter(\o. o.kind == k, keys)
+
+pure func isDigitStart(k: string) -> bool = match chars(k) { c :: _ => c >= "0" && c <= "9", [] => false }
+
+pure func burnOf(k: string) -> string = lastOf(chars(k))
+
+-- Plan keys for stars (not home), with the first burn in the brief's order that has any.
+pure func starPlans(keys: [Offer], burns: [string]) -> [Offer] = {
+  let plans = filter(\o. o.kind == "plan" && isDigitStart(o.key), keys)
+  match filter(\b. any(\o. burnOf(o.key) == b, plans), burns) {
+    b :: _ => filter(\o. burnOf(o.key) == b, plans),
+    [] => plans
+  }
+}
+
+pure func homePlan(keys: [Offer], burns: [string]) -> Option[Offer] = {
+  let homes = filter(\o. o.kind == "plan" && startsWith(o.key, "h"), keys)
+  match filter(\b. any(\o. burnOf(o.key) == b, homes), burns) {
+    b :: _ => find(\o. burnOf(o.key) == b, homes),
+    [] => match homes { o :: _ => Some(o), [] => None }
+  }
+}
+
+pure func pickSeeded(xs: [Offer], h: int, reach: int) -> Option[Offer] = {
+  let n = if reach > 0 && reach < length(xs) then reach else length(xs)
+  if n == 0 then None else nth(xs, h % n)
+}
+
+pure func preferred(keys: [Offer], k: string, kind: string, h: int) -> Option[Offer] = match offered(keys, k) {
+  Some(o) => if o.kind == kind then Some(o) else pickSeeded(kinds(keys, kind), h, 0),
+  None => pickSeeded(kinds(keys, kind), h, 0)
+}
+
+pure func firstSome(xs: [Option[(Offer, string)]]) -> Option[(Offer, string)] = match xs {
+  [] => None,
+  Some(x) :: _ => Some(x),
+  None :: rest => firstSome(rest)
+}
+
+pure func tagged(o: Option[Offer], why: string) -> Option[(Offer, string)] = match o { Some(x) => Some((x, why)), None => None }
+
+-- The stub's choice and the voice it speaks in: (offer, voice slot).
+export pure func stubChoice(b: Behaviour, screen: string, keys: [Offer], h: int) -> Option[(Offer, string)] =
+  if length(kinds(keys, "choose")) > 0 then tagged(preferred(keys, b.decision, "choose", h), "choose")
+  else if length(kinds(keys, "survey")) > 0 then tagged(preferred(keys, b.survey, "survey", h), "survey")
+  else if length(kinds(keys, "commit")) > 0 then tagged(offered(keys, "y"), "commit")
+  else {
+    let looked = lookedAt(lastHeading(screen))
+    let planStar = firstSome([tagged(pickSeeded(starPlans(keys, b.burns), h, b.reach), "plan"), tagged(offered(keys, "w"), "wait")])
+    let lookAt = \k. tagged(offered(keys, k), "look")
+    match looked {
+      Some("b") => match legsFlown(screen) {
+        Some(n) => if n >= b.legs then firstSome([tagged(offered(keys, "e"), "end"), tagged(homePlan(keys, b.burns), "home"), if b.look == "b" then planStar else lookAt(b.look)])
+          else if b.look == "b" then planStar else lookAt(b.look),
+        None => if b.look == "b" then planStar else lookAt(b.look)
+      },
+      Some(k) => if k == b.look then planStar else firstSome([lookAt("b"), planStar]),
+      None => firstSome([lookAt("b"), planStar])
+    }
+  }
+
+pure func voiceLine(b: Behaviour, slot: string, o: Offer) -> string = {
+  let tpl = match getString(b.voice, slot) { Some(t) => t, None => match getString(b.voice, "other") { Some(t) => t, None => "{label}." } }
+  replace(replace(replace(tpl, "{label}", o.label), "{key}", o.key), "{screen}", o.label)
+}
+
+pure func wishFor(b: Behaviour, slot: string, present: [string]) -> string =
+  if slot == "plan" || slot == "home" || slot == "commit" then match find(\w. not L.contains(present, w.field), b.wants) {
+    Some(w) => w.wish,
+    None => if slot == "plan" then b.wish else ""
+  } else ""
+
+export pure func stubAnswer(s: Stub, screen: string, keys: [Offer], h: int) -> string = match stubChoice(s.beh, screen, keys, h) {
+  None => encode(jo([kv("action", js("")), kv("think", js("Nothing to press.")), kv("used", ja([])), kv("wish", js(""))])),
+  Some(pair) => {
+    let (o, slot) = pair
+    let present = fieldsOn(s.fields, screen)
+    -- A turn home or an end is decided from the legs flown on the Bridge: say so.
+    let read = if (slot == "home" || slot == "end") && L.contains(present, "legs flown") then ["legs flown"] else []
+    let used = filter(\c. L.contains(present, c), s.beh.cares) ++ read
+    encode(jo([kv("action", js(o.key)), kv("think", js(voiceLine(s.beh, slot, o))), kv("used", ja(map(js, used))), kv("wish", js(wishFor(s.beh, slot, present)))]))
+  }
+}
+
+-- The stub provider: a reply from the brief and the prompt alone (the screen and keys it is
+-- given are the ones in the prompt). Seeded by the prompt's sha256, so a different screen (another
+-- profile, another seed) gives another pick. A captain with `fumble` n answers off the list on
+-- about one first attempt in n, to exercise the refusal and the retry.
+export pure func stubReply(s: Stub, briefId: string, pr: Prompt, screen: string, keys: [Offer], attempt: int) -> string = {
+  let h = hashInt(sha256Hex("${briefId}\n${promptText(pr)}"))
+  let nf = length(s.beh.fumbles)
+  if s.beh.fumble > 0 && attempt == 0 && nf > 0 && h % s.beh.fumble == 0 then match nth(s.beh.fumbles, (h / s.beh.fumble) % nf) { Some(f) => f, None => "" }
+  else stubAnswer(s, screen, keys, h)
+}
+
+-- ------------------------------------------------------------------ providers
+
+export type Logged = { turn: int, screenSha: string, replies: [string] }
+export type Provider = StubP(Stub) | ReplayP([Logged])
+
+pure func loggedOf(j: Json) -> Logged = {
+  turn: intField(j, "turn", 0), screenSha: strField(j, "screen_sha"),
+  replies: match getArray(j, "attempts") { Some(xs) => map(\a. strField(a, "reply"), xs), None => [] }
+}
+
+pure func isKind(j: Json, k: string) -> bool = strField(j, "kind") == k
+
+export pure func logJsons(text: string) -> [Json] = filterMap(\l. match decode(l) { Ok(j) => Some(j), Err(_) => None }, filter(\l. trim(l) != "", lines(text)))
+
+export pure func parseLogged(text: string) -> [Logged] = map(loggedOf, filter(\j. isKind(j, "decision"), logJsons(text)))
+
+export pure func askProvider(p: Provider, briefId: string, pr: Prompt, screen: string, keys: [Offer], turn: int, attempt: int) -> Result[string, string] = match p {
+  StubP(s) => Ok(stubReply(s, briefId, pr, screen, keys, attempt)),
+  ReplayP(ts) => match find(\t. t.turn == turn, ts) {
+    None => Err("the recorded log has no turn ${show(turn)}"),
+    Some(t) => if t.screenSha != sha256Hex(screen) then Err("replay drift: turn ${show(turn)} shows a different screen than was recorded")
+      else match nth(t.replies, attempt) { Some(r) => Ok(r), None => Err("the recorded log has no attempt ${show(attempt + 1)} at turn ${show(turn)}") }
+  }
+}
+
+export type Attempt = { reply: string, refused: Option[string] }
+export type Decision = { choice: Offer, reply: Reply, attempts: [Attempt], fallback: bool, promptSha: string }
+
+-- Ask, validate, ask again once with the refusal shown, then fall back to the first key offered.
+export pure func decide(p: Provider, b: Brief, screen: string, keys: [Offer], turn: int) -> Result[Decision, string] = {
+  let pr1 = captainPrompt(b, screen, keys, None)
+  let sha = sha256Hex(promptText(pr1))
+  match askProvider(p, b.id, pr1, screen, keys, turn, 0) {
+    Err(e) => Err(e),
+    Ok(t1) => match checkReply(t1, keys) {
+      Ok(r) => Ok({ choice: offerFor(keys, r.action), reply: r, attempts: [{ reply: t1, refused: None }], fallback: false, promptSha: sha }),
+      Err(why1) => match askProvider(p, b.id, captainPrompt(b, screen, keys, Some(why1)), screen, keys, turn, 1) {
+        Err(e) => Err(e),
+        Ok(t2) => match checkReply(t2, keys) {
+          Ok(r) => Ok({ choice: offerFor(keys, r.action), reply: r, attempts: [{ reply: t1, refused: Some(why1) }, { reply: t2, refused: None }], fallback: false, promptSha: sha }),
+          Err(why2) => match keys {
+            [] => Err("no key is offered at turn ${show(turn)}"),
+            first :: _ => Ok({ choice: first, reply: { action: first.key, think: "", used: [], wish: "" }, attempts: [{ reply: t1, refused: Some(why1) }, { reply: t2, refused: Some(why2) }], fallback: true, promptSha: sha })
+          }
+        }
+      }
+    }
+  }
+}
+
+pure func offerFor(keys: [Offer], k: string) -> Offer = match offered(keys, k) { Some(o) => o, None => { key: k, kind: "", label: "" } }
+
+-- ------------------------------------------------------------------ the decision log
+
+export type RunId = { provider: string, model: string, brief: string, seed: int, profile: string }
+
+pure func idFields(r: RunId) -> [{key: string, value: Json}] =
+  [kv("provider", js(r.provider)), kv("model", js(r.model)), kv("brief", js(r.brief)), kv("seed", jint(r.seed)), kv("profile", js(r.profile))]
+
+pure func attemptJson(a: Attempt) -> Json = jo([kv("reply", js(a.reply))] ++ (match a.refused { Some(w) => [kv("refused", js(w))], None => [] }))
+
+export pure func decisionLine(r: RunId, turn: int, screen: string, keys: [Offer], onScreen: [string], d: Decision) -> string =
+  encode(jo([kv("kind", js("decision"))] ++ idFields(r) ++ [
+    kv("turn", jint(turn)), kv("screen_sha", js(sha256Hex(screen))), kv("prompt_sha", js(d.promptSha)),
+    kv("keys", ja(map(\o. js(o.key), keys))), kv("on_screen", ja(map(js, onScreen))),
+    kv("attempts", ja(map(attemptJson, d.attempts))),
+    kv("choice", js(d.choice.key)), kv("choice_kind", js(d.choice.kind)), kv("label", js(d.choice.label)), kv("fallback", jb(d.fallback)),
+    kv("think", js(d.reply.think)), kv("used", ja(map(js, d.reply.used))), kv("wish", js(d.reply.wish))]))
+
+-- The ending as the final screen states it (its chronicle line), or why the run stopped.
+export pure func endingOf(screen: string, ended: bool) -> string =
+  if not ended then "stopped at the step cap, no ending"
+  else match find(\l. startsWith(l, "chronicle  "), lines(screen)) {
+    Some(l) => trim(stripPrefix(l, "chronicle  ")),
+    None => "the voyage is over"
+  }
+
+export pure func endLine(r: RunId, turns: int, ended: bool, ending: string, run: string) -> string =
+  encode(jo([kv("kind", js("end"))] ++ idFields(r) ++ [kv("turns", jint(turns)), kv("ended", jb(ended)), kv("ending", js(ending)), kv("run", js(run))]))
+
+-- ------------------------------------------------------------------ step, through std/process
+
+export type StepRunner = { ailang: string, setup: string, profile: string, seed: int, run: string }
+
+pure func stepArgs(r: StepRunner, key: string, anyLine: bool) -> [string] =
+  ["run", "--quiet", "--bytecode", "--max-recursion-depth", "1000000", "--package-dir", "sim", "--caps", "IO,FS", "--entry", "step", "--args-json",
+   encode(jo([kv("run", js(r.run)), kv("key", js(key)), kv("seed", jint(r.seed)), kv("setup", js(r.setup)), kv("profile", js(r.profile)), kv("any", jb(anyLine))])),
+   "sim/tools/loop_play.ail"]
+
+-- One step call and its round-trip time in milliseconds.
+export func callStep(r: StepRunner, key: string, anyLine: bool) -> Result[(StepOut, int), string] ! {Process, Clock} {
+  let t0 = now()
+  let res = exec(r.ailang, stepArgs(r, key, anyLine))
+  let ms = now() - t0
+  match res {
+    Err(e) => Err("step could not run: ${show(e)}"),
+    Ok(out) => if out.exitCode != 0 then Err("step exited ${show(out.exitCode)}: ${toString(out.stdout)} ${lastOf(lines(toString(out.stderr)))}")
+      else match parseStep(toString(out.stdout)) { Ok(s) => Ok((s, ms)), Err(e) => Err(e) }
+  }
+}
+
+-- ------------------------------------------------------------------ play
+
+export type PlayArgs = {
+  ailang: string, seed: int, setup: string, profile: string, brief: string, briefs: string, provider: string, model: string,
+  stub: string, fields: string, replay: string, out: string, log: string, timings: string, max_steps: int
+}
+
+type Ctx = { a: PlayArgs, id: RunId, brief: Brief, p: Provider, fields: [Field], runner: StepRunner }
+
+func fail(msg: string) -> () ! {IO} {
+  eprintln("loop_agent: ${msg}")
+  exit(1)
+}
+
+pure func stats(ms: [int]) -> string = match ms {
+  [] => "no steps",
+  _ => {
+    let n = length(ms)
+    let total = foldl(\acc x. acc + x, 0, ms)
+    let lo = foldl(\acc x. if x < acc then x else acc, total, ms)
+    let hi = foldl(\acc x. if x > acc then x else acc, 0, ms)
+    "${show(n)} step calls, round trip mean ${show(total / n)} ms (min ${show(lo)}, max ${show(hi)})"
+  }
+}
+
+func finish(c: Ctx, turns: int, last: StepOut, msRev: [int]) -> () ! {IO, FS} {
+  let ending = endingOf(last.screen, last.ended)
+  appendFile(c.a.log, "${endLine(c.id, turns, last.ended, ending, c.runner.run)}\n")
+  let ms = reverse(msRev)
+  if c.a.timings == "" then () else writeFile(c.a.timings, join("", map(\p. { let (i, m) = p; "${show(i)}\t${show(m)}\n" }, enumerate(ms))))
+  eprintln("loop_agent: ${c.id.brief} seed ${show(c.id.seed)} ${c.id.profile} (${c.id.provider}): ${show(turns)} decisions, ${ending}; ${stats(ms)}")
+}
+
+func playLoop(c: Ctx, turn: int, cur: StepOut, msRev: [int]) -> () ! {IO, FS, Process, Clock} =
+  if cur.ended || turn > c.a.max_steps then finish(c, turn - 1, cur, msRev)
+  else match decide(c.p, c.brief, cur.screen, cur.keys, turn) {
+    Err(e) => fail("${c.id.brief} seed ${show(c.id.seed)} turn ${show(turn)}: ${e}"),
+    Ok(d) => {
+      appendFile(c.a.log, "${decisionLine(c.id, turn, cur.screen, cur.keys, fieldsOn(c.fields, cur.screen), d)}\n")
+      match callStep(c.runner, d.choice.key, false) {
+        Err(e) => fail("turn ${show(turn)}: ${e}"),
+        Ok(pair) => {
+          let (next, ms) = pair
+          match next.refused {
+            Some(r) => fail("turn ${show(turn)}: step refused the offered key '${d.choice.key}': ${r}"),
+            None => playLoop(c, turn + 1, next, ms :: msRev)
+          }
+        }
+      }
+    }
+  }
+
+pure func providerFor(a: PlayArgs, stubText: string, fields: [Field], logText: string) -> Result[(Provider, string, string), string] =
+  if a.provider == "stub" then match parseStub(stubText, a.brief, fields) {
+    Ok(s) => Ok((StubP(s), "stub", if a.model == "" then s.model else a.model)),
+    Err(e) => Err(e)
+  } else if a.provider == "replay" then {
+    let js0 = filter(\j. isKind(j, "decision"), logJsons(logText))
+    match js0 {
+      [] => Err("the recorded log ${a.replay} has no decisions"),
+      j :: _ => Ok((ReplayP(parseLogged(logText)), strField(j, "provider"), strField(j, "model")))
+    }
+  } else Err("provider ${a.provider} refused: live captains are A3 (OQ6); this build runs only the stub or a recorded log (provider replay)")
+
+export func play(a: PlayArgs) -> () ! {IO, FS, Process, Clock} {
+  mkdirAll(a.out)
+  let run = "${a.out}/${a.brief}-${show(a.seed)}-${a.profile}.ndjson"
+  let fieldsText = if fileExists(a.fields) then readFile(a.fields) else ""
+  let briefPath = "${a.briefs}/${a.brief}.json"
+  match (parseFields(fieldsText), if fileExists(briefPath) then parseBrief(readFile(briefPath)) else Err("no brief ${briefPath}")) {
+    (Err(e), _) => fail(e),
+    (_, Err(e)) => fail(e),
+    (Ok(fields), Ok(brief)) => {
+      let stubText = if a.provider == "stub" && fileExists(a.stub) then readFile(a.stub) else ""
+      let logText = if a.provider == "replay" && fileExists(a.replay) then readFile(a.replay) else ""
+      match providerFor(a, stubText, fields, logText) {
+        Err(e) => fail(e),
+        Ok(t) => {
+          let (p, pname, model) = t
+          if fileExists(run) then fail("${run} exists: a run starts from an empty run file (make removes it first)") else {
+            writeFile(a.log, "")
+            let runner = { ailang: a.ailang, setup: a.setup, profile: a.profile, seed: a.seed, run: run }
+            let c = { a: a, id: { provider: pname, model: model, brief: brief.id, seed: a.seed, profile: a.profile }, brief: brief, p: p, fields: fields, runner: runner }
+            match callStep(runner, "", false) {
+              Err(e) => fail(e),
+              Ok(pair) => {
+                let (s0, ms) = pair
+                playLoop(c, 1, s0, [ms])
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ A1a: stepEqualsInteractive
+
+export type CheckArgs = { ailang: string, script: string, golden: string, golden_run: string, out: string, timings: string }
+
+func checkLoop(r: StepRunner, ls: [string], acc: [string], msRev: [int]) -> Result[([string], [int]), string] ! {Process, Clock} = match ls {
+  [] => Ok((reverse(acc), reverse(msRev))),
+  l :: rest => match callStep(r, l, true) {
+    Err(e) => Err(e),
+    Ok(pair) => {
+      let (s, ms) = pair
+      checkLoop(r, rest, s.screen :: acc, ms :: msRev)
+    }
+  }
+}
+
+-- The golden key script (tests/fixtures/loop/tui_script.txt) through step, one call per typed
+-- line (the first call with no line): the screens joined as line mode prints them must be the
+-- interactive line-mode transcript (tests/fixtures/loop/tui_golden.md), and the run file step
+-- wrote must be the golden run file.
+export func stepCheck(a: CheckArgs) -> () ! {IO, FS, Process, Clock} {
+  mkdirAll(a.out)
+  let run = "${a.out}/golden-7.ndjson"
+  if fileExists(run) then fail("${run} exists: make removes it first") else {
+    -- A blank line is Enter in line mode; step reads "" as "no line", so it is sent as the word
+    -- "enter", which line mode turns into the same key (and the same transcript heading).
+    let script = map(\l. if trim(l) == "" then "enter" else l, lines(readFile(a.script)))
+    let r = { ailang: a.ailang, setup: "standard", profile: "default", seed: 7, run: run }
+    match checkLoop(r, "" :: script, [], []) {
+      Err(e) => fail(e),
+      Ok(res) => {
+        let (screens, ms) = res
+        let joined = join("\n", screens)
+        writeFile("${a.out}/step-transcript.md", joined)
+        if a.timings == "" then () else writeFile(a.timings, join("", map(\p. { let (i, m) = p; "${show(i)}\t${show(m)}\n" }, enumerate(ms))))
+        let mdSame = joined == readFile(a.golden)
+        let runSame = readFile(run) == readFile(a.golden_run)
+        if mdSame && runSame then println("stepEqualsInteractive: ok (${show(length(script))} typed lines through step = the line-mode transcript and run file; ${stats(ms)})")
+        else fail("stepEqualsInteractive: FAIL (screens ${if mdSame then "same" else "differ"}, run file ${if runSame then "same" else "differs"}; see ${a.out}/step-transcript.md)")
+      }
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ reports
+
+pure func cell(t: string) -> string = replace(replace(t, "|", "\\|"), "\n", " ")
+
+pure func briefName(id: string) -> string = match id {
+  "beacon-sprinter" => "Beacon-Sprinter", "ark-shepherd" => "Ark-Shepherd", "earth-tethered" => "Earth-Tethered",
+  "archive-loyalist" => "Archive-Loyalist", "archive-skeptic" => "Archive-Skeptic", "adaptive-opportunist" => "Adaptive Opportunist",
+  "first-timer" => "First-time player", _ => id
+}
+
+pure func refusalNotes(j: Json) -> [string] = match getArray(j, "attempts") {
+  Some(xs) => filterMap(\x. getString(x, "refused"), xs),
+  None => []
+}
+
+pure func decisionRow(j: Json) -> string = {
+  let notes = refusalNotes(j)
+  let extra = if getBool(j, "fallback") == Some(true) then " (fallback after two refusals: ${join("; ", notes)})" else if length(notes) > 0 then " (asked again: ${join("; ", notes)})" else ""
+  "| ${show(intField(j, "turn", 0))} | `${strField(j, "choice")}` | ${cell(strField(j, "label"))}${cell(extra)} | ${cell(strField(j, "think"))} | ${cell(strField(j, "wish"))} |"
+}
+
+export type PlaytestArgs = { logs: [string], out: string, commit: string, date: string }
+
+pure func runSection(text: string, logPath: string, date: string) -> [string] = {
+  let js0 = logJsons(text)
+  let ds = filter(\j. isKind(j, "decision"), js0)
+  match (find(\j. isKind(j, "end"), js0), ds) {
+    (_, []) => ["## ${logPath}", "", "No decisions recorded.", ""],
+    (endJ, d0 :: _) => {
+      let brief = strField(d0, "brief")
+      let seed = intField(d0, "seed", 0)
+      let profile = strField(d0, "profile")
+      let ending = match endJ { Some(e) => strField(e, "ending"), None => "no end line: the run did not finish" }
+      let run = match endJ { Some(e) => strField(e, "run"), None => "" }
+      ["## ${briefName(brief)} · seed ${show(seed)} · screen profile ${profile}", "",
+       "Ending: ${ending} (${show(length(ds))} decisions). Provider ${strField(d0, "provider")} (${strField(d0, "model")}).", "",
+       "Replay: `make loop-agents SEEDS=${show(seed)} BRIEFS=${brief} PROVIDER=stub DATE=${date}` plays it again; `make loop-agent-replay LOG=${logPath}` replays it from this log with no provider; `make play-replay RUN=${run}` replays the run file with no AI at all.", "",
+       "| turn | key | what it does | think | wish |", "|---:|---|---|---|---|"] ++ map(decisionRow, ds) ++ [""]
+    }
+  }
+}
+
+pure func stubBanner(provider: string) -> [string] =
+  if provider == "stub" then ["**Provider: stub.** The stub captain proves the machinery, not opinions: its choices are seeded picks shaped by each brief, its words are templates and its wishes come from the brief's list of fields it cares about. Read nothing into what it prefers. Real opinions come with live captains (A3).", ""] else []
+
+export func playtest(a: PlaytestArgs) -> () ! {IO, FS} {
+  let texts = mapE(\p. (p, if fileExists(p) then readFile(p) else ""), a.logs)
+  let unfinished = map(\pt. { let (p, _) = pt; p }, filter(\pt. { let (_, t) = pt; not any(\j. isKind(j, "end"), logJsons(t)) }, texts))
+  if length(unfinished) > 0 then fail("playtest: no finished run in ${join(", ", unfinished)}") else {
+    let provider = match flatMap(\pt. { let (_, t) = pt; filter(\j. isKind(j, "decision"), logJsons(t)) }, texts) { j :: _ => strField(j, "provider"), [] => "" }
+    let body = flatMap(\pt. { let (p, t) = pt; runSection(t, p, a.date) }, texts)
+    let doc = ["# Loop lab agent playtest · ${a.commit}", "",
+      "R3-LOOP-LAB A1b (design_docs/planned/r3/loop-lab.md §6.1, §6.5). Agent captains play the screens a person sees, through `loop_play --entry step`, and think aloud. No score: the decisions, the explanations, the wishes and the ending, with the seed to replay each run.", ""] ++
+      stubBanner(provider) ++ body
+    writeFile(a.out, "${join("\n", doc)}")
+    println("loop-agents: wrote ${a.out} (${show(length(a.logs))} runs)")
+  }
+}
+
+-- The screen experiment (A1c): the same seeds and briefs under two screen profiles.
+export type ScreensArgs = { a: string, b: string, seeds: [int], briefs: [string], dir: string, fields: string, out: string, commit: string }
+
+pure func logName(dir: string, brief: string, seed: int, profile: string) -> string = "${dir}/decisions-${brief}-${show(seed)}-${profile}.ndjson"
+
+type RunLog = { brief: string, seed: int, profile: string, ds: [Json], ending: string }
+
+pure func runLogOf(brief: string, seed: int, profile: string, text: string) -> RunLog = {
+  let js0 = logJsons(text)
+  { brief: brief, seed: seed, profile: profile, ds: filter(\j. isKind(j, "decision"), js0),
+    ending: match find(\j. isKind(j, "end"), js0) { Some(e) => strField(e, "ending"), None => "no end line" } }
+}
+
+pure func acts(r: RunLog) -> [(int, string)] = map(\j. (intField(j, "turn", 0), strField(j, "choice")), filter(\j. strField(j, "choice_kind") != "look", r.ds))
+
+pure func firstDiff(xs: [(int, string)], ys: [(int, string)], i: int) -> string = match (xs, ys) {
+  ([], []) => "same choices",
+  ((_, x) :: xr, (_, y) :: yr) => if x == y then firstDiff(xr, yr, i + 1) else "choice ${show(i)}: `${x}` vs `${y}`",
+  ([], (_, y) :: _) => "choice ${show(i)}: B goes on with `${y}`",
+  ((_, x) :: _, []) => "choice ${show(i)}: A goes on with `${x}`"
+}
+
+pure func keysOf(xs: [(int, string)]) -> string = join(" ", map(\p. { let (_, k) = p; k }, xs))
+
+pure func usedBy(rs: [RunLog], field: string) -> [string] = dedup(map(\r. r.brief, filter(\r. any(\j. L.contains(strList(j, "used"), field), r.ds), rs)))
+
+pure func shown(rs: [RunLog], field: string) -> bool = any(\r. any(\j. L.contains(strList(j, "on_screen"), field), r.ds), rs)
+
+pure func yesNo(b: bool) -> string = if b then "yes" else "no"
+
+pure func briefList(xs: [string]) -> string = if length(xs) == 0 then "—" else join(", ", map(briefName, xs))
+
+pure func wishes(rs: [RunLog]) -> [string] = filter(\w. w != "", flatMap(\r. map(\j. strField(j, "wish"), r.ds), rs))
+
+pure func countOf(xs: [string], x: string) -> int = length(filter(\y. y == x, xs))
+
+-- The stub judge (machinery only): does each move that changes the game cite only fields that
+-- were on its screen?
+pure func explained(r: RunLog) -> string = {
+  let moves = filter(\j. strField(j, "choice_kind") != "look", r.ds)
+  let bad = filter(\j. any(\u. not L.contains(strList(j, "on_screen"), u), strList(j, "used")), moves)
+  match bad {
+    [] => "yes: every move cites only what was on its screen",
+    j :: _ => "no: turn ${show(intField(j, "turn", 0))} cites what was not on screen"
+  }
+}
+
+pure func cmpStr(x: string, y: string) -> int = S.compare(x, y)
+
+export func screens(a: ScreensArgs) -> () ! {IO, FS} {
+  let fields = match parseFields(if fileExists(a.fields) then readFile(a.fields) else "") { Ok(fs) => fs, Err(_) => [] }
+  let load = \brief seed profile. { let p = logName(a.dir, brief, seed, profile); runLogOf(brief, seed, profile, if fileExists(p) then readFile(p) else "") }
+  let pairs = flatMap(\seed. map(\brief. (seed, brief), a.briefs), a.seeds)
+  let ras = mapE(\sb. { let (seed, brief) = sb; load(brief, seed, a.a) }, pairs)
+  let rbs = mapE(\sb. { let (seed, brief) = sb; load(brief, seed, a.b) }, pairs)
+  let both = L.zip(ras, rbs)
+  let unfinished = map(\r. logName(a.dir, r.brief, r.seed, r.profile), filter(\r. r.ending == "no end line", ras ++ rbs))
+  if length(unfinished) > 0 then fail("screens: no finished run in ${join(", ", take(3, unfinished))} (${show(length(unfinished))} missing)") else {
+    let provider = match flatMap(\r. r.ds, ras) { j :: _ => strField(j, "provider"), [] => "none" }
+    let decisionRows = map(\p. { let (ra, rb) = p; "| ${show(ra.seed)} | ${briefName(ra.brief)} | ${keysOf(acts(ra))} | ${keysOf(acts(rb))} | ${firstDiff(acts(ra), acts(rb), 1)} | ${cell(ra.ending)} | ${cell(rb.ending)} |" }, both)
+    let fieldRows = map(\f. "| ${f.field} | ${yesNo(shown(ras, f.field))} | ${briefList(usedBy(ras, f.field))} | ${yesNo(shown(rbs, f.field))} | ${briefList(usedBy(rbs, f.field))} |", fields)
+    let neverA = map(\f. f.field, filter(\f. shown(ras, f.field) && length(usedBy(ras, f.field)) == 0, fields))
+    let neverB = map(\f. f.field, filter(\f. shown(rbs, f.field) && length(usedBy(rbs, f.field)) == 0, fields))
+    let wa = wishes(ras)
+    let wb = wishes(rbs)
+    let allW = sortBy(cmpStr, dedup(wa ++ wb))
+    let wishRows = map(\w. "| ${cell(w)} | ${show(countOf(wa, w))} | ${show(countOf(wb, w))} |", allW)
+    let judgeRows = map(\p. { let (ra, rb) = p; "| ${show(ra.seed)} | ${briefName(ra.brief)} | ${explained(ra)} | ${explained(rb)} |" }, both)
+    let seedText = join(", ", map(\s. show(s), a.seeds))
+    let doc = ["# Screen experiment · ${a.a} (A) vs ${a.b} (B) · ${a.commit}", "",
+      "R3-LOOP-LAB A1c (design_docs/planned/r3/loop-lab.md §6.2). The same captains play the same seeds (${seedText}) under two screen profiles of sim/loop/screens.ail. Provider: **${provider}**; explanation judge: **stub judge: machinery only**. No totals, no scores: where decisions changed, which fields were used and never used, and what the captains wished they had.", ""] ++
+      stubBanner(provider) ++
+      ["## Where decisions differ", "", "Moves that change the game (looks left out), in order. A run that differs only after an earlier difference is still listed by its first.", "",
+       "| seed | captain | A moves | B moves | first difference | A ending | B ending |", "|---:|---|---|---|---|---|---|"] ++ decisionRows ++
+      ["", "## Fields used and never used", "", "From each reply's `used`, against the field catalogue (tests/fixtures/loop/agent_fields.json). \"On screen\" means the field was on at least one screen a captain was shown.", "",
+       "| field | on screen A | used in A by | on screen B | used in B by |", "|---|---|---|---|---|"] ++ fieldRows ++
+      ["", "On screen in A but never used: ${if length(neverA) == 0 then "none" else join(", ", neverA)}.", "",
+       "On screen in B but never used: ${if length(neverB) == 0 then "none" else join(", ", neverB)}.", "",
+       "## Wishes", "", "What the captains said they wished the screen had told them, with how many decisions said it under each profile.", "",
+       "| wish | A | B |", "|---|---:|---:|"] ++ wishRows ++
+      ["", "## Explanation check (stub judge: machinery only)", "", "Can the captain explain each move from what was on its screen? This sprint's judge is the stub: it checks that every field a move cites was on that screen. A second model judges in A3 (generator ≠ judge).", "",
+       "| seed | captain | A | B |", "|---:|---|---|---|"] ++ judgeRows ++ [""]
+    writeFile(a.out, join("\n", doc))
+    println("loop-screens: wrote ${a.out} (${show(length(pairs))} seed × captain pairs under ${a.a} and ${a.b})")
+  }
+}

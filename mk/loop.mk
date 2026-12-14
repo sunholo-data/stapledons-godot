@@ -57,7 +57,15 @@ loop-firewall: ## R3-LOOP-LAB L0a/L1a (AC3): no client imports truth, View types
 	@grep -E '^import ' $(SCRATCH)/loop/firewall-control2.ail | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control 2 (non-std type import) not caught"; exit 1; }
 	@printf 'let x = stateAt(h, t)\n' > $(SCRATCH)/loop/firewall-control3.ail
 	@awk '!/^[[:space:]]*--/' $(SCRATCH)/loop/firewall-control3.ail | grep -Eq '$(LOOP_HISTORY_PAT)' || { echo "loop-firewall: FAIL control 3 (stateAt) not caught"; exit 1; }
-	@echo "loop-firewall: PASS (clients clean: $(LOOP_CLIENTS); types.ail imports only std; only truth.ail reads histories; 3 controls caught)"
+	@# A1b: the agent harness is a client (it must be in LOOP_CLIENTS, not dropped by the wildcard),
+	@# imports nothing from sim/ at all (it reaches the game only through loop_play's step mode), and a
+	@# copy of it with a truth import added is caught.
+	@test -f ai/tools/loop_agent.ail && echo ' $(LOOP_CLIENTS) ' | grep -q ' ai/tools/loop_agent.ail ' || { echo "loop-firewall: FAIL ai/tools/loop_agent.ail is not checked as a client"; exit 1; }
+	@if awk '!/^[[:space:]]*--/' ai/tools/loop_agent.ail | grep -En '^import[[:space:]]+stapledons/sim/'; then echo "loop-firewall: FAIL the agent harness imports sim/ (it may only exec loop_play's step mode)"; exit 1; fi
+	@{ cat ai/tools/loop_agent.ail; printf 'import stapledons/sim/loop/truth (Truth)\n'; } > $(SCRATCH)/loop/firewall-control4.ail
+	@awk '!/^[[:space:]]*--/' $(SCRATCH)/loop/firewall-control4.ail | grep -Eq '$(LOOP_TRUTH_PAT)' || { echo "loop-firewall: FAIL control 4 (the agent harness with a truth import) not caught"; exit 1; }
+	@awk '!/^[[:space:]]*--/' $(SCRATCH)/loop/firewall-control4.ail | grep -Eq '^import[[:space:]]+stapledons/sim/' || { echo "loop-firewall: FAIL control 4 (the agent harness importing sim/) not caught"; exit 1; }
+	@echo "loop-firewall: PASS (clients clean: $(LOOP_CLIENTS); types.ail imports only std; only truth.ail reads histories; the agent harness imports nothing from sim/; 4 controls caught)"
 
 # Gate 7 finding, not a gate: over seeds 1..16 and every destination offered from Sol, each burn
 # profile's ship years, Earth years and mass as a fraction of free mass (median and range), and how
