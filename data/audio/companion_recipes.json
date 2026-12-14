@@ -1,0 +1,113 @@
+{
+  "schema": "stapledons.audio.recipes/1",
+  "about": "D-195 (loop-lab §4.3): the terminal game's companion sounds that the Godot game does not already have, rendered by the sunholo/audio package through the same shell (tools/audio/synth_main.ail) into assets/audio/companion/, manifest data/audio/assets_companion.json. 48 kHz mono 16-bit. The page plays them at a recorded playback rate, so one rendered sound gives the pitch a cue needs (sim/loop/media.ail). The cues that the Godot game already has (arrived, drive_boost, spire_hum) are its own WAVs, unchanged.",
+  "recipes": [
+    {
+      "id": "lens_ring",
+      "about": "D-195: the lens look. The telescope on the focal line: a soft tone that rises a fifth as the ring of the lensed world comes into focus, then a small glassy catch when it locks. An instrument aboard, never the outside (sound.md canon 1, 5): no whoosh, no fanfare.",
+      "seconds": 4.0,
+      "loop": false,
+      "peak_db": -3.0,
+      "fade_ms": 600.0,
+      "layers": [
+        {
+          "kind": "events",
+          "amp": 0.9,
+          "seed": 701,
+          "times": [0.0],
+          "space": {"t60": 1.6, "damp_hz": 3500, "predelay_ms": 20, "wet": 0.35},
+          "voices": [
+            {
+              "seconds": 4.0,
+              "fade_ms": 600,
+              "layers": [
+                {"kind": "sine", "freq": 330.0, "glide_to": 495.0, "glide_until_s": 2.0, "amp": 0.28, "vib_hz": 0.4, "vib_cents": 3.0, "env": {"attack": 1.0, "tau": 1.6}},
+                {"kind": "sine", "freq": 495.0, "glide_to": 742.5, "glide_until_s": 2.0, "amp": 0.1, "env": {"attack": 1.3, "tau": 1.2}},
+                {"kind": "fm", "freq": 990.0, "ratio": 1.4, "index": 3, "index_to": 0, "index_tau": 0.6, "amp": 0.06, "env": {"delay": 1.9, "attack": 0.01, "tau": 0.7}}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "signal_sine",
+      "about": "D-195: one pulse of a received carrier, at 440 Hz (the page sets its pitch): a pure tone keyed on and off, a little room. A world with minds is heard as a train of these, in its own pitches and rhythm (living-worlds.md §4: the carrier's pulses rendered audible by the receiver aboard).",
+      "seconds": 0.9,
+      "loop": false,
+      "peak_db": -3.0,
+      "fade_ms": 80.0,
+      "layers": [
+        {
+          "kind": "events",
+          "amp": 0.9,
+          "seed": 711,
+          "times": [0.0],
+          "space": {"t60": 0.9, "damp_hz": 4000, "wet": 0.3},
+          "voices": [
+            {
+              "seconds": 0.9,
+              "fade_ms": 80,
+              "layers": [
+                {"kind": "sine", "freq": 440.0, "amp": 0.5, "env": {"attack": 0.008, "tau": 0.16}},
+                {"kind": "sine", "freq": 880.0, "amp": 0.05, "env": {"attack": 0.004, "tau": 0.08}}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "signal_bell",
+      "about": "D-195: one pulse of a received carrier with a struck, bell-like body (Chowning FM, ratio 1.4, index 6 to 0), at 440 Hz; the page sets its pitch.",
+      "seconds": 1.2,
+      "loop": false,
+      "peak_db": -3.0,
+      "fade_ms": 120.0,
+      "layers": [
+        {
+          "kind": "events",
+          "amp": 0.9,
+          "seed": 721,
+          "times": [0.0],
+          "space": {"t60": 1.0, "damp_hz": 3500, "wet": 0.3},
+          "voices": [
+            {
+              "seconds": 1.2,
+              "fade_ms": 120,
+              "layers": [
+                {"kind": "fm", "freq": 440.0, "ratio": 1.4, "index": 6, "index_to": 0, "index_tau": 0.25, "amp": 0.45, "env": {"attack": 0.003, "tau": 0.35}}
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "signal_pluck",
+      "about": "D-195: one pulse of a received carrier with a plucked body (Karplus-Strong), at 440 Hz; the page sets its pitch.",
+      "seconds": 1.2,
+      "loop": false,
+      "peak_db": -3.0,
+      "fade_ms": 120.0,
+      "layers": [
+        {
+          "kind": "events",
+          "amp": 0.9,
+          "seed": 731,
+          "times": [0.0],
+          "space": {"t60": 0.8, "damp_hz": 3500, "wet": 0.25},
+          "voices": [
+            {
+              "seconds": 1.2,
+              "fade_ms": 120,
+              "layers": [
+                {"kind": "pluck", "freq": 440.0, "t60": 0.9, "bright": 0.4, "seed": 732, "amp": 0.5}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

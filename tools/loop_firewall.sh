@@ -36,7 +36,7 @@ scratch=${1:-.godot/tmp/loop}
 mkdir -p "$scratch"
 
 projection="sim/loop/view.ail"
-render="sim/loop/screens.ail sim/loop/picture.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
+render="sim/loop/screens.ail sim/loop/picture.ail sim/loop/media.ail sim/loop/draw.ail sim/loop/tui.ail sim/loop/session.ail sim/tools/loop_play.ail ai/tools/loop_agent.ail"
 agent="ai/tools/loop_agent.ail"
 
 re_import='^[[:space:]]*import[[:space:]]+([^[:space:](]*/)?truth[[:space:](]'
@@ -61,7 +61,7 @@ r2() { hits=$(code "$1" | grep -E "$re_name") && { echo "$1: names the truth (R2
 r3() { hits=$(code "$1" | grep -E "$re_history") && { echo "$1: reads a world history (R3): $hits"; return 1; }; return 0; }
 r4() { hits=$(code "$1" | sed -E "s/$re_st_ok/\\1(\\2_ok\\3/g" | grep -E "$re_st") && { echo "$1: reads a GameState other than to hand it to the kernel (R4): $hits"; return 1; }; return 0; }
 r5() {
-  allowed="types record draw screens tui session picture"
+  allowed="types record draw screens tui session picture media"
   case "$1" in *session*.ail) allowed="$allowed state step view" ;; esac
   bad=""
   for m in $(game_imports "$1"); do

@@ -16,11 +16,12 @@ import ./record (Input, headerLine, inputLine, setupFor, decodeRun, replayRun)
 import ./types (View, Event, Setup, VoiceAsk, VoiceReply, defaultSetup, kernelVersion)
 import ./tui (Ui, Outcome, initialUi, uiView, onKey, afterStep, actionKind, onRefused, ribbonDone, ribbonRows, frame, endDigits, lineEvents)
 import ./picture (PictureRef, pictureOf, shortKey)
+import ./media (CueRef, CueRec, cuesOf, cueOf, spireCue, cueRunLine, isCueRunLine, cueRecOf)
 import ./screens (ScreenId, Timeline, Profile, profileNamed, render, frameText, frameAnsi, screenName)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import std/json (Json, encode, decode, jo, ja, kv, js, jint, jb, get, getString, getInt, getNumber)
-import std/list (map, filter, foldl, length, drop, take, reverse, any)
+import std/list (map, filter, filterMap, foldl, length, drop, take, reverse, any)
 import std/string (join, startsWith, stripPrefix, stripSuffix, lines, substring, length as strLength)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -49,7 +50,10 @@ export type Session = {
   waiting: Option[Waiting],
   pictures: bool,
   wantPicture: Option[PictureRef],
-  shown: [PictureRec]
+  shown: [PictureRec],
+  media: bool,
+  cues: [CueRec],
+  cuesSent: int
 }
 
 -- D-193: a picture the game showed (or could not), recorded like a voice: the arrival's content
@@ -69,7 +73,7 @@ export pure func frameNow(s: Session) -> string = frame(s.profile, s.ui, s.v, tr
 export pure func start(seed: int, setup: Setup, profileName: string) -> Session = {
   let st = newGame(seed, setup)
   let p = profileNamed(profileName)
-  let s0 = { seed: seed, setup: setup, profile: p, st: st, v: observe(st), ui: initialUi(), inputs: [], pending: [], md: [], keys: [], steps: 0, live: false, waiting: None, pictures: false, wantPicture: None, shown: [] }
+  let s0 = { seed: seed, setup: setup, profile: p, st: st, v: observe(st), ui: initialUi(), inputs: [], pending: [], md: [], keys: [], steps: 0, live: false, waiting: None, pictures: false, wantPicture: None, shown: [], media: false, cues: [], cuesSent: 0 }
   { s0 | md: ["# Stapledon's Voyage, loop lab: seed ${show(seed)}\n\n${kernelVersion()} · setup ${setup.setupId} · screen profile ${p.name} · ${show(transcriptWidth())} columns\n", section("start", frameNow(s0))] }
 }
 
@@ -158,7 +162,8 @@ pure func stepWith(s1: Session, n: int, label: string, k: string, ask: Option[st
       let kind = actionKind(v, k)
       let v2 = observe(st2)
       let ui2 = afterStep(s1.ui, v2, kind, evs)
-      let s2 = { s1 | st: st2, v: v2, ui: ui2, inputs: s1.inputs ++ [recOf(k, joinNotes(s1.pending), ask, reply)], pending: [], wantPicture: if s1.pictures then newPicture(v, v2) else None }
+      let s2 = { s1 | st: st2, v: v2, ui: ui2, inputs: s1.inputs ++ [recOf(k, joinNotes(s1.pending), ask, reply)], pending: [], wantPicture: if s1.pictures then newPicture(v, v2) else None,
+        cues: if s1.media then s1.cues ++ map(\c. cueRecOf(length(s1.inputs) + 1, c), cuesOf(v, v2, kind, evs)) else s1.cues }
       if ui2.screen == Timeline then { s2 | md: s2.md ++ [section("${show(n)} · key ${label} · step `${k}` · time passes", frame(s2.profile, { ui2 | shown: if ui2.watching then ui2.shown else ribbonRows(ui2) }, v2, transcriptWidth(), 0))] }
       else withFrame(s2, "${show(n)} · key ${label} · step `${k}`")
     }
@@ -269,6 +274,25 @@ pure func paintedOf(l: string, req: string) -> Option[Result[Painted, string]] =
 
 -- How many pictures this game has painted live (the shell stops asking at its cap).
 export pure func paintedCount(s: Session) -> int = length(filter(\r. r.via == "live", s.shown))
+
+-- ------------------------------------------------------------------ sounds (D-195)
+
+-- MEDIA=osc: every step's cues (media.cuesOf) are recorded in the run file (D-7) and the shell
+-- sends them to the companion page. Off: nothing is recorded, and the screens, the transcript and
+-- the key log are the same either way (a cue never reaches step or a frame). On, the spire's hum
+-- is the first cue, before any input.
+export pure func withMedia(s: Session, on: bool) -> Session =
+  if not on then { s | media: false }
+  else if s.media then s
+  else { s | media: true, cues: if length(s.cues) == 0 then [cueRecOf(0, spireCue())] else s.cues }
+
+-- The cues recorded but not yet sent, in order (the shell sends them and marks them sent).
+export pure func cuesToSend(s: Session) -> [CueRef] = filterMap(\r. cueOf(r.canonical), drop(s.cuesSent, s.cues))
+export pure func markCuesSent(s: Session, n: int) -> Session = { s | cuesSent: s.cuesSent + n }
+-- The spire's hum, if this game plays it (for a page that joins late).
+export pure func ambientCues(s: Session) -> [CueRef] = filterMap(\r. if r.cue == "spire" then cueOf(r.canonical) else None, s.cues)
+-- A run file recorded with media on (it has cue lines).
+export pure func runHasCues(text: string) -> bool = any(isCueRunLine, lines(text))
 
 -- ------------------------------------------------------------------ voices (A2)
 
@@ -389,6 +413,7 @@ export pure func view(s: Session) -> View = s.v
 export pure func runLines(s: Session) -> [string] =
   headerLine(s.seed, s.setup) :: map(\i. inputLine({ key: i.key, note: i.note, ask: i.ask, reply: i.reply, via: i.via }), s.inputs) ++
     map(pictureRunLine, s.shown) ++
+    map(cueRunLine, s.cues) ++
     map(\t. encode(jo([kv("kind", js("note")), kv("after", jint(length(s.inputs))), kv("note", js(t))])), s.pending)
 
 -- The kernel's replay of a run file (record.decodeRun, replayRun) ends at the same View as the

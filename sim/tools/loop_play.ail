@@ -25,12 +25,12 @@ module stapledons/sim/tools/loop_play
 -- the native terminal (raw keys); in line and plain mode, and with no `voices`, every voice is the
 -- offline line, at once.
 import std/io (print, println, eprintln, flush, readLineOpt, exit)
-import std/fs (writeFile, readFile, mkdirAll, fileExists, appendFile, readFileBase64, writeFileBytes)
+import std/fs (writeFile, readFile, mkdirAll, fileExists, appendFile, readFileBase64, writeFileBytes, renameFile)
 import std/bytes (fromBase64)
 import std/crypto (sha256Hex)
 import std/terminal (TerminalSession, readEvent)
 import std/list (map, filter, filterE, filterMap, flatMap, foldl, length, drop, take, any, enumerate)
-import std/json (Json, encode, decode, getString, getNumber, jo, kv, js, ja, jb, jint, jnum)
+import std/json (Json, encode, decode, getString, getNumber, getArray, jo, kv, js, ja, jb, jint, jnum)
 import std/math (floor, floatToInt)
 import std/string (join, lines, stripSuffix, endsWith, startsWith, split, substring, length as strLength)
 import std/option (Option, Some, None)
@@ -44,8 +44,10 @@ import stapledons/sim/loop/tui (uiView, ribbonRows)
 import stapledons/sim/loop/session (Session, start, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
   keysText, view, keyFromLine, runInputKeys, runSeed, ended, kernelAgrees, digitsPending, feedLog, withLive, waitingVoice, answerVoice,
   voiceRequest, voiceReq, voiceAnswer, Heard, isVoiceLine, voiceLine, voiceOfLine, isWaiting,
-  PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, pictureRequest, pictureReq, pictureAnswer, paintedCount, isPictureLine, pictureOfLine, pictureLine, paintRefusal)
+  PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, pictureRequest, pictureReq, pictureAnswer, paintedCount, isPictureLine, pictureOfLine, pictureLine, paintRefusal,
+  withMedia, cuesToSend, markCuesSent, ambientCues, runHasCues)
 import stapledons/sim/loop/picture (PictureRef, CorpusEntry, exactOf, nearestOf, pictureOf, canonical as canonicalText)
+import stapledons/sim/loop/media (CueRef, oscText, cueJson, pictureJson)
 import stapledons/sim/loop/screens (ScreenId, Hindsight)
 
 -- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
@@ -57,7 +59,12 @@ import stapledons/sim/loop/screens (ScreenId, Hindsight)
 -- pictures: the local picture corpus directory (D-193; make play PICTURES_DIR=data/raw/pictures), or ""
 -- for no pictures (none asked, none recorded; the caption still shows). graphics: how the terminal
 -- shows one: "cells" (24-bit half-block art, any true-colour terminal), "sixel", or "off" (caption).
-export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string, universe: string, build: string, voices: string, ceiling: float, pictures: string, graphics: string }
+-- media (D-195, make play MEDIA=osc): "osc" sends each picture and sound cue to the companion page
+-- as a private OSC sequence (sim/loop/media.ail), "osc-tmux" the same in tmux's passthrough
+-- wrapper (make picks it when $TMUX is set), "" for none. With media on the cues are recorded in
+-- the run file in every mode; they are sent only in native mode. mediaDir: where the files the
+-- page fetches are copied, named by their sha256 (the media route serves it read-only).
+export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string, universe: string, build: string, voices: string, ceiling: float, pictures: string, graphics: string, media: string, mediaDir: string }
 
 type Ctx = { args: Args, base: string, resolved: Resolved }
 
@@ -277,6 +284,93 @@ func artNow(ctx: Ctx, s: Session, rows: int) -> Option[string] ! {FS} =
     }
   }
 
+-- ------------------------------------------------------------------ media (D-195)
+
+-- Media on: cues are recorded (any mode). Sent: native mode only, so tests, logs and line mode
+-- never see an escape they did not ask for.
+pure func mediaOn(a: Args) -> bool = a.media == "osc" || a.media == "osc-tmux"
+pure func mediaSends(ctx: Ctx) -> bool = mediaOn(ctx.args) && ctx.resolved.mode == Native && ctx.args.mediaDir != ""
+
+-- The rendered sounds (the Godot game's and the companion's manifests): id, sha256, path.
+type Sample = { id: string, sha256: string, path: string }
+pure func manifests() -> [string] = ["data/audio/assets_synth.json", "data/audio/assets_companion.json"]
+func samples() -> [Sample] ! {FS} = flatMap(\m. if fileExists(m) then samplesIn(readFile(m)) else [], manifests())
+pure func samplesIn(text: string) -> [Sample] = match decode(text) {
+  Ok(j) => match getArray(j, "assets") {
+    Some(xs) => filterMap(\a. match (getString(a, "id"), getString(a, "sha256"), getString(a, "path")) { (Some(i), Some(h), Some(p)) => Some({ id: i, sha256: h, path: p }), _ => None }, xs),
+    None => []
+  },
+  Err(_) => []
+}
+
+-- Copy a file into the media directory under its content name, once.
+func publish(dir: string, from: string, name: string) -> bool ! {FS} =
+  if fileExists("${dir}/${name}") then true
+  else if not fileExists(from) then false
+  else match readFileBase64(from) {
+    Err(_) => false,
+    Ok(b64) => match fromBase64(b64) {
+      None => false,
+      Some(data) => {
+        mkdirAll(dir)
+        writeFileBytes("${dir}/${name}.tmp", data)
+        renameFile("${dir}/${name}.tmp", "${dir}/${name}")
+        true
+      }
+    }
+  }
+
+func emitOsc(ctx: Ctx, payload: string) -> () ! {IO} {
+  print(oscText(payload, ctx.args.media == "osc-tmux"))
+  flush()
+}
+
+func sendCue(ctx: Ctx, ss: [Sample], c: CueRef) -> () ! {IO, FS} {
+  let fileOf = \id. match filter(\x. x.id == id, ss) { x :: _ => if publish(ctx.args.mediaDir, x.path, "${x.sha256}.wav") then "${x.sha256}.wav" else "", [] => "" }
+  emitOsc(ctx, cueJson(c, fileOf))
+}
+
+-- Send the recorded cues not sent yet: all of them, or (before a leg's time ribbon plays) only the
+-- drive's, so the drive rises as the ribbon starts and the arrival sounds when it ends.
+func sendCues(ctx: Ctx, s: Session, driveOnly: bool) -> Session ! {IO, FS} =
+  if not mediaSends(ctx) then s else {
+    let all = cuesToSend(s)
+    let now = if driveOnly then takeWhile(\c. c.cue == "drive", all) else all
+    if length(now) == 0 then s else {
+      sendAll(ctx, samples(), now)
+      markCuesSent(s, length(now))
+    }
+  }
+func sendAll(ctx: Ctx, ss: [Sample], cs: [CueRef]) -> () ! {IO, FS} = match cs {
+  c :: rest => {
+    sendCue(ctx, ss, c)
+    sendAll(ctx, ss, rest)
+  },
+  [] => ()
+}
+pure func takeWhile(p: (CueRef) -> bool, xs: [CueRef]) -> [CueRef] = match xs { x :: rest => if p(x) then x :: takeWhile(p, rest) else [], [] => [] }
+
+-- The picture shown now, sent to the page (Godot's 512-pixel bake, <sha256>.web.jpg).
+func sendPicture(ctx: Ctx, s: Session) -> () ! {IO, FS} =
+  if not mediaSends(ctx) || ctx.args.pictures == "" then () else match (view(s).hindsight, pictureNow(s)) {
+    (Some(h), Some(r)) => if r.sha256 == "" then () else {
+      let name = "${r.sha256}.web.jpg"
+      if publish(ctx.args.mediaDir, "${ctx.args.pictures}/baked/${name}", name) then {
+        let cap = match pictureOf(h) { Some(p) => p.caption, None => "" }
+        emitOsc(ctx, pictureJson(h.name, cap, if r.via == "nearest" then "a similar world's picture, not this world (generated)" else "a generated picture, from orbit at arrival", r.key, name))
+      } else ()
+    },
+    _ => ()
+  }
+
+-- A page that joins late (a new tab, a resize after attaching): the spire's hum and the picture
+-- shown now again; one-shot cues are never repeated.
+func resend(ctx: Ctx, s: Session) -> () ! {IO, FS} =
+  if not mediaSends(ctx) then () else {
+    sendAll(ctx, samples(), ambientCues(s))
+    sendPicture(ctx, s)
+  }
+
 pure func setupOf(id: string) -> Setup = match setupFor(if id == "" then "standard" else id) { Some(s) => s, None => defaultSetup() }
 
 -- The setup with the universe a run was played in: the one its record's header names (a header
@@ -359,22 +453,31 @@ pure func digitWindowMs() -> int = 600
 
 func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS} =
   if s.ui.quit then s else if isWaiting(s) then nativeLoop(ctx, session, voiceNow(ctx, Some(session), s, cols, rows), cols, rows)
-  else if wantedPicture(s) != None && not needsRibbon(s) then nativeLoop(ctx, session, pictureNowResolved(ctx, Some(session), s), cols, rows)
+  else if wantedPicture(s) != None && not needsRibbon(s) then {
+    let pictured = pictureNowResolved(ctx, Some(session), sendCues(ctx, s, false))
+    sendPicture(ctx, pictured)
+    nativeLoop(ctx, session, pictured, cols, rows)
+  }
   else if needsRibbon(s) then {
-    let (c2, r2) = playRibbon(ctx, session, s, 1, cols, rows)
-    let settled = settle(s)
+    let driven = sendCues(ctx, s, true)
+    let (c2, r2) = playRibbon(ctx, session, driven, 1, cols, rows)
+    let settled = settle(driven)
     save(ctx, settled)
     nativeLoop(ctx, session, settled, c2, r2)
   } else {
-    draw(ctx, s, cols, rows)
-    match readEvent(session, if digitsPending(s) then digitWindowMs() else 0 - 1) {
-      Err(_) => { s | ui: { s.ui | quit: true } },
+    let sent = sendCues(ctx, s, false)
+    draw(ctx, sent, cols, rows)
+    match readEvent(session, if digitsPending(sent) then digitWindowMs() else 0 - 1) {
+      Err(_) => { sent | ui: { sent.ui | quit: true } },
       Ok(e) => match normalize(e) {
-        Sized(c, r) => nativeLoop(ctx, session, s, c, r),
-        NoInput => if digitsPending(s) then nativeLoop(ctx, session, feed(s, NoInput), cols, rows) else nativeLoop(ctx, session, s, cols, rows),
+        Sized(c, r) => {
+          resend(ctx, sent)
+          nativeLoop(ctx, session, sent, c, r)
+        },
+        NoInput => if digitsPending(sent) then nativeLoop(ctx, session, feed(sent, NoInput), cols, rows) else nativeLoop(ctx, session, sent, cols, rows),
         ev => {
-          let next = feed(s, ev)
-          saveIfChanged(ctx, s, next)
+          let next = feed(sent, ev)
+          saveIfChanged(ctx, sent, next)
           nativeLoop(ctx, session, next, cols, rows)
         }
       }
@@ -435,7 +538,7 @@ export func play(args: Args) -> () ! {IO, FS} {
     },
     Ok(resolved) => {
       let ctx = { args: args, base: base, resolved: resolved }
-      let s0 = withPictures(withLive(start(args.seed, withUniverse(setupOf(args.setup), args.universe), args.profile), args.voices != "" && resolved.mode == Native), args.pictures != "")
+      let s0 = withMedia(withPictures(withLive(start(args.seed, withUniverse(setupOf(args.setup), args.universe), args.profile), args.voices != "" && resolved.mode == Native), args.pictures != ""), mediaOn(args))
       save(ctx, s0)
       let result = run(resolved, func(session: Option[TerminalSession]) -> Session ! {IO, FS} {
         match session {
@@ -470,7 +573,7 @@ export func replay(a: { run: string, profile: string, setup: string }) -> () ! {
       exit(1)
     },
     Some(seed) => {
-      let s = feedLog(start(seed, withRecord(setupOf(a.setup), Some(runFile)), a.profile), keyLines)
+      let s = feedLog(withMedia(start(seed, withRecord(setupOf(a.setup), Some(runFile)), a.profile), runHasCues(runFile)), keyLines)
       let wantMd = readFile("${base}.md")
       let mdSame = transcript(s) == wantMd
       let inputsSame = map(\i. i.key, s.inputs) == runInputKeys(runFile)
@@ -540,6 +643,9 @@ pure func offered(s: Session, line: string) -> bool = any(\o. o.key == line, off
 -- The session a run's key log replays to (play-replay's replay, without the checks).
 export pure func replayKeys(seed: int, setup: Setup, profile: string, keysText: string) -> Session =
   feedLog(start(seed, setup, profile), lines(keysText))
+-- A run recorded with media on (D-195) replays with it, so its cue lines come back the same.
+pure func replayKeysMedia(seed: int, setup: Setup, profile: string, keysText: string, media: bool) -> Session =
+  feedLog(withMedia(start(seed, setup, profile), media), lines(keysText))
 
 -- The pure core of one step: (output line, the session to save, or None when nothing changes).
 export pure func stepPure(s: Session, line: string, anyLine: bool) -> (string, Option[Session]) =
@@ -594,7 +700,7 @@ export pure func rebuildFromRecord(setup: Setup, profile: string, runFile: strin
       let ls = rebuildWith(r, trailingNotes(runFile), runPictures(runFile))
       let s = foldl(\acc l. if isVoiceLine(l) then answerVoice(acc, voiceOfLine(l))
         else if isPictureLine(l) then (match pictureOfLine(l) { Some(pr) => answerPicture(acc, pr), None => acc })
-        else feedTyped(acc, l), withPictures(withLive(start(r.seed, setup, profile), any(isVoiceLine, ls)), any(isPictureLine, ls)), ls)
+        else feedTyped(acc, l), withMedia(withPictures(withLive(start(r.seed, setup, profile), any(isVoiceLine, ls)), any(isPictureLine, ls)), runHasCues(runFile)), ls)
       if runText(s) == runFile then Ok(s)
       else Err("its key log is missing and the record's inputs do not rebuild it (another setup or profile?)")
     }
@@ -612,7 +718,7 @@ export pure func resumeSession(run: string, seed: int, setup: Setup, profile: st
       None => Err("${run} has no header with a seed"),
       Some(sd) => if sd != seed then Err("${run} is seed ${show(sd)}, not ${show(seed)}") else match keysFile {
         Some(k) => {
-          let s = replayKeys(seed, setup, profile, k)
+          let s = replayKeysMedia(seed, setup, profile, k, runHasCues(text))
           if runText(s) == text then Ok(s)
           else Err("${run}: its key log does not replay to the run record (the record is authoritative; another setup or profile, or a stale .keys?): refusing, nothing written")
         },

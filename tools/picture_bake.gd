@@ -13,12 +13,17 @@ extends SceneTree
 ##   <dir>/baked/<sha256>.six    tier 1: a 192x192 sixel image (the 6x6x6 colour cube, 4x4 Bayer
 ##                               dither), for terminals with sixel (xterm.js with ttyd's enableSixel;
 ##                               tmux 3.4+ passes sixel on when the outer terminal has it)
+##   <dir>/baked/<sha256>.web.jpg the companion page's picture (D-195, loop-lab §4.3): at most 512
+##                               pixels a side, JPEG quality 85, for the phone; the TUI copies it
+##                               into the media directory the page fetches from
 ## Deterministic: the same PNG gives the same bytes (no clock, no random). Prints one line per bake
 ## and "picture-bake: <n> baked, <m> failed" last.
 
 const CELL_COLS := 24
 const CELL_ROWS := 12
 const SIXEL_SIZE := 192
+const WEB_SIZE := 512
+const WEB_QUALITY := 0.85
 const BAYER := [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 
 
@@ -32,7 +37,8 @@ func _init() -> void:
 	var shas: Array = args.slice(1)
 	if shas.is_empty():
 		for f in DirAccess.get_files_at(dir.path_join("blobs")):
-			if (f.ends_with(".png") or f.ends_with(".jpg")) and not FileAccess.file_exists(dir.path_join("baked").path_join(f.get_basename() + ".cells")):
+			var baked_dir := dir.path_join("baked")
+			if (f.ends_with(".png") or f.ends_with(".jpg")) and not (FileAccess.file_exists(baked_dir.path_join(f.get_basename() + ".cells")) and FileAccess.file_exists(baked_dir.path_join(f.get_basename() + ".web.jpg"))):
 				shas.append(f.get_basename())
 	DirAccess.make_dir_recursive_absolute(dir.path_join("baked"))
 	var baked := 0
@@ -64,8 +70,27 @@ func bake(dir: String, sha: String) -> bool:
 	six.resize(SIXEL_SIZE, SIXEL_SIZE, Image.INTERPOLATE_CUBIC)
 	if not write_text(out + ".six", sixel_text(six)):
 		return false
-	print("  baked  %s -> baked/%s.cells, .six" % [src.get_file(), sha])
+	var web := img.duplicate() as Image
+	var side: int = max(web.get_width(), web.get_height())
+	if side > WEB_SIZE:
+		web.resize(maxi(1, web.get_width() * WEB_SIZE / side), maxi(1, web.get_height() * WEB_SIZE / side), Image.INTERPOLATE_CUBIC)
+	if not write_bytes(out + ".web.jpg", web.save_jpg_to_buffer(WEB_QUALITY)):
+		return false
+	print("  baked  %s -> baked/%s.cells, .six, .web.jpg" % [src.get_file(), sha])
 	return true
+
+
+func write_bytes(path: String, data: PackedByteArray) -> bool:
+	if data.is_empty():
+		print("  FAILED %s: nothing to write" % path)
+		return false
+	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	if f == null:
+		print("  FAILED %s: cannot write" % path)
+		return false
+	f.store_buffer(data)
+	f.close()
+	return DirAccess.rename_absolute(path + ".tmp", path) == OK
 
 
 func write_text(path: String, text: String) -> bool:

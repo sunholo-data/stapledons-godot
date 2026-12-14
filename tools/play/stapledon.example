@@ -1,0 +1,17 @@
+#!/bin/zsh
+# Play Stapledon's Voyage (the loop lab) from any ssh or mosh client, e.g. Blink Shell on the phone
+# over Tailscale:  stapledon            (seed 7, or resume the game already running)
+#                  stapledon SEED=39    (any make play options; only used when starting a new game)
+# The game runs inside tmux session "stapledon", so a dropped connection (a train tunnel) leaves it
+# running; run `stapledon` again to pick it up where you were. Runs are logged in the play clone's
+# playtests/runs/ as always. The pinned runtime is used, not the dev ailang on PATH.
+# Installed copy: ~/.local/bin/stapledon. Source: tools/play/stapledon.example.
+cd ~/dev/sunholo-data/stapledons-godot-loop-lab || exit 1
+export TERM=${TERM:-xterm-256color}
+# Live crew and Archive voices are on by default (cloud keys from the environment, a US$2 ceiling a
+# game); `stapledon VOICES=off` or ...?arg=VOICES=off plays offline. Later make arguments win.
+# D-195: MEDIA=osc sends pictures and sound cues to the companion page (stapledon-web) as private
+# OSC 7690 messages; any other terminal ignores them, and `stapledon MEDIA=off` stops them. tmux
+# passes them through only with allow-passthrough on, set on this game's window below.
+game="make play AILANG=runtime/bin/ailang VOICES=live MEDIA=osc $*; echo; echo 'Game over. Press Enter to close.'; read"
+exec /opt/homebrew/bin/tmux new-session -A -s stapledon "$game" \; set-option status off \; set-option -w allow-passthrough on
