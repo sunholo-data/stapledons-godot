@@ -1809,13 +1809,13 @@ pure func checkPictureAtArrival(seed: int) -> bool {
       None => false,
       Some(l) => l.state == h.actualState && l.world == h.world && match pictureOf(h) {
         None => l.state == "sterile",
-        Some(p) => l.state != "sterile" && isHex64(p.key) && p.key == keyOf(conditions(l)) && not contains(p.prompt, l.host) && not contains(p.prompt, h.name)
+        Some(p) => l.state != "sterile" && isHex64(p.key) && p.key == keyOf(conditionsWith(l, match h.biosphere { Some(b) => Some({ schema: b.schema, buckets: b.buckets }), None => None })) && (match h.biosphere { None => true, Some(_) => p.key != keyOf(conditions(l)) }) && not contains(p.prompt, l.host) && not contains(p.prompt, h.name)
       }
     }
   }
 }
 
-test "pictureAtArrival: an arrival carries the look in orbit; a living world's picture key is its conditions' sha256 and its prompt names no world" { checkPictureAtArrival(7) && checkPictureAtArrival(126) }
+test "pictureAtArrival: an arrival carries the look in orbit; a living world's picture key is its conditions' sha256 with its biosphere's trait slot (D-194), and its prompt names no world" { checkPictureAtArrival(7) && checkPictureAtArrival(126) }
 
 pure func lookFixture(teff: float, ins: float, r: float, lock: float, state: string) -> WorldLookView =
   { world: "w", name: "Somewhere · world 2", host: "Somewhere", starTeffK: teff, starRadiusSun: 0.4, starMassSun: 0.4, starLuminositySun: 0.03, starAgeGyr: None,

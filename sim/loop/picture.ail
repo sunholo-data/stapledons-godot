@@ -255,9 +255,11 @@ pure func refOf(h: HindsightView, l: WorldLookView, bio: Option[BioKey]) -> Pict
 
 -- The picture of an arrival: only a world with life found at arrival (Mark's scope, D-193), only
 -- from the look the arrival recorded.
-export pure func pictureOf(h: HindsightView) -> Option[PictureRef] = pictureWith(h, None)
--- With the arrival's biosphere (HindsightView.biosphere once loop/biospheres lands: its key's
--- buckets under "biosphere-0.1.1"), known only at arrival like the look (D-68).
+-- The arrival's biosphere joins the key (D-194: HindsightView.biosphere, its schema id and
+-- buckets), known only at arrival like the look (D-68); a world without one keeps "traits=none".
+export pure func pictureOf(h: HindsightView) -> Option[PictureRef] =
+  pictureWith(h, match h.biosphere { Some(b) => Some({ schema: b.schema, buckets: b.buckets }), None => None })
+-- With an explicit biosphere key (the tests' fixtures; None: "traits=none").
 export pure func pictureWith(h: HindsightView, bio: Option[BioKey]) -> Option[PictureRef] = match h.look {
   Some(l) => if livingState(l.state) then Some(refOf(h, l, bio)) else None,
   None => None
