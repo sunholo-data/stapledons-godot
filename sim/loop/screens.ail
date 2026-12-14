@@ -12,6 +12,7 @@ module stapledons/sim/loop/screens
 -- shown as a one-line caption until E1 brings pictures and sound.
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView)
+import ./picture (pictureOf)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonSpans, ribbonHeader, mergeSpans)
@@ -70,7 +71,7 @@ export pure func enhancementFor(s: ScreenId, v: View) -> Enhancement = match s {
   Plans => { slot: "portrait", ref: "the navigator, waiting" },
   Crew => { slot: "portrait", ref: "the five faces of the crew, as they feel now" },
   Timeline => { slot: "sound", ref: "hull hum, the beacon tone when news arrives" },
-  Hindsight => { slot: "picture", ref: match v.hindsight { Some(h) => "${h.name} at arrival", None => "no world yet" } },
+  Hindsight => { slot: "picture", ref: match v.hindsight { Some(h) => (match pictureOf(h) { Some(p) => "${h.name} from orbit · ${p.caption}", None => "${h.name} at arrival" }), None => "no world yet" } },
   Log => { slot: "picture", ref: "the logbook" },
   Notes => { slot: "portrait", ref: "the captain writing" },
   Help => { slot: "picture", ref: "the ship's manual" },
@@ -852,7 +853,8 @@ pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] 
   let head = reasonHead(p, v, c)
   let now = if c.kind == "home" then [] else [sp(Dim, "   the light says now: "), sp(Good, "life "), tx(chance(c.livingNow)), sp(Warn, "  minds "), tx(chance(c.techNow))]
   let sig = if now == [] && c.signals == [] then [] else [now ++ (if c.signals == [] then [] else [sp(Dim, "  · seen: ${join(", ", c.signals)}")])]
-  [head] ++ sig ++ asOfNow(v) ++ profileHeaderRows(p, w) ++ flatMap(\pr. profileRows(p, v, pr, w), c.profiles) ++ offerLines(p, v, c)
+  let age = if c.ageNote == "" then [] else [[sp(Dim, "   "), sp(Warn, c.ageNote)]]
+  [head] ++ sig ++ age ++ asOfNow(v) ++ profileHeaderRows(p, w) ++ flatMap(\pr. profileRows(p, v, pr, w), c.profiles) ++ offerLines(p, v, c)
 }
 
 -- The rogue black hole's card (§1.7): what the ship knows of it, then the burns there (priced to

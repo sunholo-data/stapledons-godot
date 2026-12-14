@@ -10,7 +10,7 @@ import std/string (join, startsWith, lines, contains, length as strLen)
 import std/option (Option, Some, None)
 import stapledons/sim/loop/types (defaultSetup)
 import stapledons/sim/loop/session (Session, start, feedAll, feedLine as feedTyped, transcript, runText, keysText, keyFromLine, ended, digitsPending,
-  withLive, isWaiting, answerVoice, feedLog, waitingVoice, voiceRequest, voiceAnswer)
+  withLive, isWaiting, answerVoice, feedLog, waitingVoice, voiceRequest, voiceAnswer, pictureAnswer, paintRefusal)
 import std/json (decode, getString, get)
 import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, NoInput)
@@ -118,7 +118,20 @@ test "v and a question: the Archive answers offline at once; the question rides 
 test "live voices: the session waits, records the reply, and the key log replays it offline (D-7)" { checkLiveVoice() }
 test "the service request and its answer lines, as ai/wire.ail has them" { checkVoiceWire() }
 
+-- D-193: a rejected key comes back at once naming the provider (the service's meta.route), and the
+-- screen says so; a voice gets the same code; a painted picture's answer carries its path.
+pure func rejectedLine(req: string) -> string = "{\"v\":1,\"type\":\"result\",\"req\":\"${req}\",\"status\":\"error\",\"code\":\"key_rejected\",\"meta\":{\"provider\":\"live\",\"route\":\"gemini\"}}"
+export pure func checkPictureRefusal() -> bool =
+  (match pictureAnswer(rejectedLine("1000002"), 1000002) { Some(Err(c)) => c == "key_rejected:gemini", _ => false })
+  && (match voiceAnswer(rejectedLine("3"), 3) { Some(Err(c)) => c == "key_rejected:gemini", _ => false })
+  && paintRefusal("key_rejected:gemini") == "picture: key rejected (gemini), using block art"
+  && paintRefusal("") == ""
+  && (match pictureAnswer("{\"v\":1,\"type\":\"result\",\"req\":\"1000002\",\"status\":\"ok\",\"kind\":\"world\",\"sha256\":\"ab\",\"body\":\"{}\",\"asset\":{\"path\":\"blobs/ab.png\"},\"meta\":{\"model\":\"m\",\"usd\":0.039}}", 1000002) {
+      Some(Ok(p)) => p.sha256 == "ab" && p.path == "blobs/ab.png" && p.usd == 0.039, _ => false })
+
+test "D-193 a rejected key is answered at once, naming the provider" { checkPictureRefusal() }
+
 export pure func sessionVm(n: int) -> string =
   if checkEnds() && checkInputs() && checkNoteInRun() && checkLineDigits() && checkNativeDigits() && checkScriptBoundaries()
-    && checkAskLine() && checkLiveVoice() && checkVoiceWire() then "session-ok" else "session-FAIL"
+    && checkAskLine() && checkLiveVoice() && checkVoiceWire() && checkPictureRefusal() then "session-ok" else "session-FAIL"
 

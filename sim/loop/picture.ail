@@ -1,0 +1,336 @@
+module stapledons/sim/loop/picture
+
+-- D-193 (Mark, 2026-12-14; loop-lab §4.1 "Pictures of worlds"): the picture of a world the ship
+-- arrives at, as a content key, a prompt and a caption, from the ship's arrival record alone
+-- (View.hindsight.look, a WorldLookView). Canon (living-worlds.md §1): no picture from
+-- light-years away; the full picture only at the world, in orbit, photometric ("true sky").
+--
+-- Same conditions, same picture. The conditions are the look's fields put into buckets
+-- (conditions below); the key is the sha256 of their canonical text, never of the seed or the
+-- world's name, so two worlds in two games that meet the same conditions share one picture, and
+-- the corpus grows by one picture per new combination. The prompt is built from the buckets only
+-- (never the exact numbers), so a key always means one prompt. A change to a bucket edge or to
+-- the prompt's words bumps schemaVersion(), which changes every key (old pictures stay in the
+-- corpus under their old keys).
+--
+-- The trait slot (D-194). A world's seeded biosphere (sunholo/biosphere, schema "biosphere-0.1.1":
+-- ten closed buckets, star|stage|energy|colour|realm|biome|body|flight|mode|script) joins the key
+-- as one condition, prefixed by its schema id so a later schema can never collide with cached
+-- pictures: "traits=biosphere-0.1.1/energy:oxygenic,colour:near-black,realm:land,biome:terminator".
+-- Only the buckets a camera in orbit can see join (orbitTraits): the energy (whether the air holds
+-- oxygen and the land is coloured), the pigment colour, where life is (realm) and how it is spread
+-- (biome). Body plan, flight, mode and script are invisible from orbit, so worlds differing only
+-- there share one picture (they belong to a landing or a portrait's key, not this one). Without a
+-- biosphere the slot reads "traits=none", so every key made before traits stays valid.
+--
+-- A client module: it imports only the contract's types and std (make loop-firewall), and it is
+-- pure and strict-bytecode clean.
+import ./types (HindsightView, WorldLookView)
+import std/crypto (sha256Hex)
+import std/list (map, filter, foldl, length, any)
+import std/string (join, substring, length as strLength, split, startsWith)
+import std/option (Option, Some, None)
+
+-- /2 (2026-12-14): the first live picture drew Earth itself (Africa, Europe, city lights on a world
+-- without minds), so the prompt now says the world is not Earth and which night sides are dark.
+-- /3 (2026-12-15): the K star's picture was lit Sun-white; the prompt now gives the daylight's
+-- colour from the star's blackbody (daylightTint), and the tint is a condition of the key.
+export pure func schemaVersion() -> string = "world-picture/3"
+export pure func traitSchema() -> string = "none"
+
+-- A world's biosphere as the key needs it: its schema id and its buckets (BiosphereView.buckets).
+export type BioKey = { schema: string, buckets: [(string, string)] } deriving (Eq)
+export pure func orbitTraits() -> [string] = ["energy", "colour", "realm", "biome"]
+pure func bucketOf(bs: [(string, string)], name: string) -> string = match filter(\b. { let (n, _) = b; n == name }, bs) { (_, v) :: _ => v, [] => "-" }
+-- The trait slot's value: the schema id, then the orbit-visible buckets in a fixed order.
+export pure func traitValue(bio: Option[BioKey]) -> string = match bio {
+  None => traitSchema(),
+  Some(b) => "${b.schema}/${join(",", map(\n. "${n}:${bucketOf(b.buckets, n)}", orbitTraits()))}"
+}
+-- The trait slot read back (for the prompt, which is built from the conditions alone): its buckets.
+export pure func traitsOf(v: string) -> [(string, string)] = match split(v, "/") {
+  [_, rest] => map(\p. match split(p, ":") { [n, x] => (n, x), _ => (p, "") }, split(rest, ",")),
+  _ => []
+}
+
+-- A condition: its name and its bucket.
+export type Cond = { name: string, value: string } deriving (Eq)
+
+-- The picture of one arrival: the key (64 hex), the conditions, the prompt, a caption for the
+-- one-line fallback, and the world it was drawn for (the caption names it; the key does not).
+export type PictureRef = { key: string, conds: [Cond], prompt: string, caption: string, world: string, name: string, tArrive: float } deriving (Eq)
+
+-- The states with life to picture (Mark: "each unique planet with life"): every state but sterile.
+export pure func livingState(s: string) -> bool = s != "sterile" && s != ""
+
+-- ------------------------------------------------------------------ buckets
+
+-- The host star by effective temperature: its spectral type, split where its light's colour and
+-- the vegetation it would drive change (M dwarfs late, mid, early; K late, early; G; F; hotter).
+export pure func starBucket(teff: float) -> string =
+  if teff < 3000.0 then "M-late" else if teff < 3500.0 then "M-mid" else if teff < 3900.0 then "M-early"
+  else if teff < 4600.0 then "K-late" else if teff < 5300.0 then "K-early" else if teff < 6000.0 then "G"
+  else if teff < 7300.0 then "F" else "A"
+
+-- Starlight at the world (Earth = 1), in the steps its climate changes: the outer edge of the
+-- habitable zone is near 0.35, the moist-greenhouse inner edge near 1.1 for a Sun-like star
+-- (Kopparapu et al. 2013); "scorched" above twice Earth's.
+export pure func lightBucket(s: Option[float]) -> string = match s {
+  None => "unknown",
+  Some(x) => if x < 0.35 then "frozen-edge" else if x < 0.8 then "cool" else if x < 1.1 then "temperate" else if x < 2.0 then "warm" else "scorched"
+}
+
+-- Size (Earth radii): the radius gap near 1.75 separates rocky super-Earths from sub-Neptunes
+-- (Fulton et al. 2017).
+export pure func sizeBucket(r: Option[float]) -> string = match r {
+  None => "unknown",
+  Some(x) => if x < 0.8 then "small" else if x < 1.25 then "earth" else if x < 1.75 then "super-earth" else if x < 3.5 then "sub-neptune" else "giant"
+}
+
+-- Rotation: locked when the tidal-locking time is shorter than the star's age (or, before the
+-- star's age is known, a billion years); unknown without an orbit.
+export pure func spinBucket(lockGyr: Option[float], ageGyr: Option[float]) -> string = match lockGyr {
+  None => "unknown",
+  Some(t) => if t < (match ageGyr { Some(a) => a, None => 1.0 }) then "locked" else "spinning"
+}
+
+-- The star's age when it is known (the star-age work); "unknown" until then.
+export pure func ageBucket(a: Option[float]) -> string = match a {
+  None => "unknown",
+  Some(x) => if x < 1.0 then "young" else if x < 5.0 then "middle" else "old"
+}
+
+pure func airBucket(oxygen: bool, methane: bool) -> string = if oxygen && methane then "o2-ch4" else if oxygen then "o2" else "anoxic"
+
+-- The conditions of a look, in their canonical order.
+export pure func conditions(l: WorldLookView) -> [Cond] = conditionsWith(l, None)
+export pure func conditionsWith(l: WorldLookView, bio: Option[BioKey]) -> [Cond] = [
+  { name: "star", value: starBucket(l.starTeffK) },
+  { name: "tint", value: daylightTint(starBucket(l.starTeffK)) },
+  { name: "age", value: ageBucket(l.starAgeGyr) },
+  { name: "light", value: lightBucket(l.insolationEarth) },
+  { name: "size", value: sizeBucket(l.radiusEarth) },
+  { name: "spin", value: spinBucket(l.tidalLockGyr, l.starAgeGyr) },
+  { name: "life", value: l.state },
+  { name: "air", value: airBucket(l.oxygen, l.methane) },
+  { name: "cover", value: if l.redEdge then "vegetation" else "no-vegetation" },
+  { name: "traits", value: traitValue(bio) }
+]
+
+export pure func canonical(cs: [Cond]) -> string = join("|", schemaVersion() :: map(\c. "${c.name}=${c.value}", cs))
+
+export pure func keyOf(cs: [Cond]) -> string = sha256Hex(canonical(cs))
+
+-- The first 16 hex of a key: the ai service's cache-key variant for a world picture.
+export pure func shortKey(k: string) -> string = substring(k, 0, 16)
+
+pure func condOf(cs: [Cond], name: string) -> string = match filter(\c. c.name == name, cs) { c :: _ => c.value, [] => "unknown" }
+
+-- ------------------------------------------------------------------ the prompt (from buckets only)
+
+-- The star's true colour, as a camera balanced for sunlight on Earth records it (a blackbody's
+-- sRGB colour: the Sun is white, not yellow; M dwarfs orange). Mitchell Charity's blackbody table.
+-- The daylight's colour under each star class: the blackbody colour at the bucket's typical
+-- temperature, as a camera white-balanced for the Sun (5,772 K) records it. Source: Mitchell
+-- Charity, "What color is a blackbody?" (vendian.org, 2001; CIE 1964 10-degree observer, sRGB),
+-- through Tanner Helland's 2012 fit to that table; each channel divided by the Sun's and scaled so
+-- the brightest is 255 (a von Kries balance in sRGB, an approximation). Computed once offline:
+--   2,700 K #ffaf61   3,200 K #ffc188   3,700 K #ffd0a8   4,300 K #ffe0c6
+--   4,950 K #ffefe2   5,772 K #ffffff   6,600 K #e6f2ff   8,500 K #c2d7ff
+export pure func daylightTint(b: string) -> string = match b {
+  "M-late" => "#ffaf61", "M-mid" => "#ffc188", "M-early" => "#ffd0a8", "K-late" => "#ffe0c6",
+  "K-early" => "#ffefe2", "G" => "#ffffff", "F" => "#e6f2ff", _ => "#c2d7ff"
+}
+pure func daylightWords(b: string) -> string = match b {
+  "M-late" => "a deep orange-red cast, like a late sunset on Earth",
+  "M-mid" => "a strong orange cast",
+  "M-early" => "an orange cast",
+  "K-late" => "a warm peach cast",
+  "K-early" => "a slightly warm, faintly orange cast",
+  "G" => "white, like sunlight on Earth",
+  "F" => "a slightly blue-white cast",
+  _ => "a cool blue-white cast"
+}
+pure func daylightSentence(star: string, tint: string) -> string =
+  if star == "G" then "Its daylight is white, like sunlight on Earth."
+  else "Its daylight has ${daylightWords(star)}: a white surface under this star photographs as ${tint}, so clouds, ice and snow carry that tint on the lit side and are never pure white."
+
+pure func starColour(b: string) -> string = match b {
+  "M-late" => "a deep orange-red star (about 2,700 K)",
+  "M-mid" => "an orange star (about 3,200 K)",
+  "M-early" => "a pale orange star (about 3,700 K)",
+  "K-late" => "a peach-coloured star (about 4,300 K)",
+  "K-early" => "a warm white, faintly peach star (about 5,000 K)",
+  "G" => "a white star like the Sun (about 5,700 K)",
+  "F" => "a white star with a faint blue tint (about 6,500 K)",
+  _ => "a blue-white star (about 8,000 K)"
+}
+
+-- Vegetation under the star (Kiang et al. 2007, Astrobiology 7, 222 and 252: photosynthetic
+-- pigments tuned to the light that reaches the surface; Known on Earth, Speculation elsewhere).
+pure func plantColour(b: string) -> string =
+  if startsWith(b, "M-") then "dark vegetation, near black with a deep red-brown sheen, absorbing across the visible and near-infrared to catch the dim red light (predicted for M-dwarf light)"
+  else if b == "K-late" then "dark olive to red-brown vegetation, absorbing more of the abundant red light (predicted for K-dwarf light)"
+  else if b == "K-early" then "olive-green to yellow-green vegetation"
+  else if b == "G" then "green vegetation, as on Earth"
+  else "vegetation in blue-green to yellow tones, reflecting part of the strong blue light (predicted for F-star light)"
+
+pure func climate(light: string, spin: string) -> string =
+  if spin == "locked" then (match light {
+    "frozen-edge" => "Tidally locked and cold: an 'eye' of open water at the point facing the star, ringed by ice that covers the rest of the day side and all of the night side (Pierrehumbert 2011).",
+    "scorched" => "Tidally locked and hot: a thick bright cloud deck over the hemisphere facing the star, a dark dry night side.",
+    _ => "Tidally locked: one hemisphere in permanent day under a bright cloud bank at the point facing the star (Yang et al. 2013), the far hemisphere in permanent night with ice; the mildest land lies near the day-night line."
+  })
+  else match light {
+    "frozen-edge" => "Cold: ice sheets reach far from the poles; open water only in a band near the equator.",
+    "cool" => "Cool: broad polar ice caps and snow on high ground.",
+    "temperate" => "Temperate: small polar ice caps, scattered clouds, liquid-water seas and land.",
+    "warm" => "Warm: no polar ice, much cloud, humid seas and land.",
+    "scorched" => "Hot: thick cloud cover, little open sea, no ice.",
+    _ => "Climate unmeasured: liquid-water seas and land, some cloud."
+  }
+
+pure func sizeWords(s: string) -> string = match s {
+  "small" => "a small rocky world, smaller than Earth",
+  "earth" => "a rocky world about Earth's size",
+  "super-earth" => "a rocky super-Earth, larger than Earth, with a slightly thicker-looking atmosphere at the limb",
+  "sub-neptune" => "a large world with a deep atmosphere (between Earth and Neptune in size); any surface lies under thick haze",
+  "giant" => "a giant planet; its life lives in the cloud decks, not on a surface",
+  _ => "a rocky world of unmeasured size"
+}
+
+pure func airWords(a: string) -> string = match a {
+  "o2-ch4" => "Oxygen-rich air with methane too (a living atmosphere out of chemical balance); a thin blue limb.",
+  "o2" => "Oxygen-rich air; a thin blue limb.",
+  _ => "No free oxygen in the air; a thin pale limb, perhaps a faint orange tinge of organic haze (Arney et al. 2016)."
+}
+
+-- The biosphere's own words (the trait slot), in place of the star-class guess at the colour.
+pure func pigmentWords(c: string) -> string = match c {
+  "amber" => "amber", "blue-tinted" => "blue-tinted green", "green" => "green", "olive" => "dark olive",
+  "red-purple" => "red-purple", "dark-red" => "dark red", "near-black" => "near-black", "dark-purple" => "dark purple",
+  "pale" => "pale, washed-out", _ => c
+}
+pure func spreadWords(b: string) -> string = match b {
+  "terminator" => "concentrated in a band along the terminator, the twilight ring between the day and night sides",
+  "substellar-sea" => "gathered around the open sea under the star",
+  "dayside" => "across the day side",
+  "oases" => "in scattered oases",
+  "poles" => "toward the poles",
+  "global" => "across the whole world",
+  _ => "in patches"
+}
+pure func biosphereWords(ts: [(string, string)]) -> string = {
+  let colour = "${pigmentWords(bucketOf(ts, "colour"))} (a prediction: pigments tuned to the star's light, Kiang et al. 2007)"
+  let spread = spreadWords(bucketOf(ts, "biome"))
+  let feeding = match bucketOf(ts, "energy") {
+    "chemosynthetic" => " It lives on chemical energy, not light, so it adds little colour.",
+    "anoxygenic-nir" => " Its photosynthesis makes no oxygen and uses near-infrared light.",
+    "oxygenic-nir" => " Its photosynthesis reaches into the near infrared.",
+    _ => ""
+  }
+  match bucketOf(ts, "realm") {
+    "ocean" => "Life is in the seas: ${colour} blooms in the surface waters, ${spread}; the land is bare rock.${feeding}",
+    "under-ice" => "Life lives under the ice; from orbit only faint ${colour} tints along cracks and leads in the ice.${feeding}",
+    "land-and-sea" => "Life on land and in the seas, ${colour}, ${spread}.${feeding}",
+    _ => "Life covers the land, ${colour}, ${spread}; the seas are clear.${feeding}"
+  }
+}
+
+pure func lifeWords(life: string, cover: string, star: string, traits: [(string, string)]) -> string = {
+  let plants = if traits != [] then biosphereWords(traits)
+    else if cover == "vegetation" then "Land is covered with ${plantColour(star)}." else "No vegetation shows on the land, which is bare rock and soil; any larger life lives in the seas."
+  match life {
+    "microbial" => "Life is microbial only: coloured microbial mats along coasts and in shallow seas, no land plants. ${if cover == "vegetation" then "Microbial films tint the land, ${plantColour(star)}." else "Bare land."} The night side is completely dark.",
+    "complex" => "Complex life. ${plants} No artificial structures; the night side is completely dark, with no lights.",
+    "pretech" => "Complex life, and minds without industry. ${plants} Nothing artificial is visible from orbit; the night side is dark except perhaps a few faint fires.",
+    "technological" => "A technological civilisation. ${plants} On the night side only, city lights in clusters and lines along coasts and rivers; on the day side a faint brownish industrial haze over some regions; a few tiny glints of satellites.",
+    "remnant" => "The ruins of a civilisation that ended. ${plants} Dark, unlit grey scars where cities were, overgrown at the edges; no lights anywhere on the night side.",
+    "transcended" => "A world whose civilisation has gone beyond the visible. ${plants} Faint regular geometric traces on the land; no lights, no haze.",
+    "ecocide" => "A biosphere wrecked by its own civilisation: large burned and grey dead regions, a dirty brown haze, sparse remnants of ${plantColour(star)}; no lights.",
+    _ => "No life is visible."
+  }
+}
+
+pure func phaseWords(life: string) -> string =
+  if life == "technological" || life == "remnant" then "Seen at half phase, so both the lit day side and the dark night side show."
+  else "Seen at a gibbous phase, mostly lit, with the terminator to one side."
+
+-- The prompt: a photometric orbital picture (canon: planets are drawn true sky, not comic).
+export pure func promptOf(cs: [Cond]) -> string = {
+  let star = condOf(cs, "star")
+  join(" ", [
+    "A true-colour photograph of a whole planet seen from orbit by a spacecraft camera, the full disc against black space.",
+    "Photometric and physically plausible, like a NASA or ESA image: natural colours, no added saturation, no painted glow, no lens flare, no text, no labels, no frame, no spacecraft in view.",
+    "This is an alien world, not Earth: invent unfamiliar continents, coastlines and seas; no recognisable Earth geography.",
+    "The planet is ${sizeWords(condOf(cs, "size"))}, lit from one side by ${starColour(star)}; the camera is balanced for sunlight on Earth, so the star's colour tints the whole lit side.",
+    daylightSentence(star, condOf(cs, "tint")),
+    phaseWords(condOf(cs, "life")),
+    climate(condOf(cs, "light"), condOf(cs, "spin")),
+    airWords(condOf(cs, "air")),
+    lifeWords(condOf(cs, "life"), condOf(cs, "cover"), star, traitsOf(condOf(cs, "traits"))),
+    "Square image."
+  ])
+}
+
+-- A one-line caption: what the picture shows, in words a screen can carry at 48 columns.
+export pure func captionOf(cs: [Cond]) -> string =
+  "${condOf(cs, "life")} world · ${condOf(cs, "star")} star · ${condOf(cs, "light")} · ${condOf(cs, "spin")}"
+
+pure func refOf(h: HindsightView, l: WorldLookView, bio: Option[BioKey]) -> PictureRef = {
+  let cs = conditionsWith(l, bio)
+  { key: keyOf(cs), conds: cs, prompt: promptOf(cs), caption: captionOf(cs), world: h.world, name: h.name, tArrive: h.tArrive }
+}
+
+-- The picture of an arrival: only a world with life found at arrival (Mark's scope, D-193), only
+-- from the look the arrival recorded.
+export pure func pictureOf(h: HindsightView) -> Option[PictureRef] = pictureWith(h, None)
+-- With the arrival's biosphere (HindsightView.biosphere once loop/biospheres lands: its key's
+-- buckets under "biosphere-0.1.1"), known only at arrival like the look (D-68).
+export pure func pictureWith(h: HindsightView, bio: Option[BioKey]) -> Option[PictureRef] = match h.look {
+  Some(l) => if livingState(l.state) then Some(refOf(h, l, bio)) else None,
+  None => None
+}
+
+-- ------------------------------------------------------------------ the corpus's nearest picture
+
+-- How far a corpus picture's conditions are from wanted ones: None when it may not stand in at
+-- all (another kind of life, or a star of another class: the picture would say something false),
+-- else the weighted count of buckets that differ.
+pure func classOf(star: string) -> string = substring(star, 0, 1)
+pure func weightOf(name: string) -> int = match name { "light" => 3, "spin" => 3, "traits" => 3, "size" => 2, "air" => 2, "cover" => 2, "star" => 1, _ => 1 }
+export pure func distance(want: [Cond], have: [Cond]) -> Option[int] =
+  if condOf(want, "life") != condOf(have, "life") || classOf(condOf(want, "star")) != classOf(condOf(have, "star")) then None
+  else Some(foldl(\acc c. if condOf(have, c.name) == c.value then acc else acc + weightOf(c.name), 0, want))
+
+-- Conditions from their canonical text (the corpus index stores it); None if it is not this schema.
+export pure func condsOfCanonical(text: string) -> Option[[Cond]] = match split(text, "|") {
+  v :: rest => if v != schemaVersion() then None else Some(map(\p. match split(p, "=") { [n, x] => { name: n, value: x }, _ => { name: p, value: "" } }, rest)),
+  [] => None
+}
+
+-- ------------------------------------------------------------------ the corpus index
+
+-- One picture in the corpus (data/pictures/index.ndjson, shared and sha256-pinned; and the player's
+-- own data/raw/pictures/local.ndjson): its key, its conditions' canonical text, the PNG's sha256.
+export type CorpusEntry = { key: string, canonical: string, sha256: string } deriving (Eq)
+
+-- The corpus's picture for exactly this key, if any (the first listed).
+export pure func exactOf(key: string, es: [CorpusEntry]) -> Option[CorpusEntry] = match filter(\e. e.key == key, es) { e :: _ => Some(e), [] => None }
+
+-- The nearest picture that may stand in (the same life and star class, distance), the smallest
+-- distance first and the smaller key on a tie, so every machine with the same corpus picks the same.
+export pure func nearestOf(want: [Cond], es: [CorpusEntry]) -> Option[CorpusEntry] =
+  foldl(\best e. match condsOfCanonical(e.canonical) {
+    None => best,
+    Some(cs) => match distance(want, cs) {
+      None => best,
+      Some(d) => match best {
+        None => Some(e),
+        Some(b) => match condsOfCanonical(b.canonical) {
+          Some(bc) => (match distance(want, bc) { Some(bd) => if d < bd || (d == bd && e.key < b.key) then Some(e) else best, None => Some(e) }),
+          None => Some(e)
+        }
+      }
+    }
+  }, None, es)

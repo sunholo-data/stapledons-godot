@@ -18,13 +18,14 @@ module stapledons/ai/adapters
 -- generativelanguage.googleapis.com and openrouter.ai.
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/string (concat)
+import std/string (concat, intToStr, contains)
 import std/ai (step, callImageBase64, Message)
 import std/net (httpRequest)
 import ./wire (Seg)
 import ./spend (Units)
 import ./provider (Job, Style, styleFor, textCap, ttsCap, textCallCap, ttsCallCap)
-import ./reply (Reply, Image, ImageReply, Billed, textOf, stepReply, openRouterBody, parseOpenRouter, parseImage, parseGeminiImage, ttsBody, parseTts, billedOpenRouter, billedTts)
+import ./reply (keyRefused, parseGeminiPicture, Reply, Image, ImageReply, Billed, textOf, stepReply, openRouterBody, parseOpenRouter, parseImage, parseGeminiImage, ttsBody, parseTts, billedOpenRouter, billedTts, openRouterImageBody, parseOpenRouterImage)
+import ./check (statusOf)
 import ./sprite_sheet (ImageConfig, RefImage, geminiImageEndpoint, imageConfigForKind, buildNanoBananaRequest)
 import ./voice (Clip, assemble)
 
@@ -39,6 +40,12 @@ pure func plus(u: Units, i: int, o: int) -> Units = { tokensIn: u.tokensIn + i, 
 -- timeout) may still have been billed: it is charged at its cap (AI.9 hardening).
 pure func sent(u: Units, c: Units) -> Units = { tokensIn: u.tokensIn + c.tokensIn, tokensOut: u.tokensOut + c.tokensOut, calls: u.calls + c.calls }
 pure func lost(j: Job, u: Units, n: int) -> Attempt = { outcome: Err("provider_error"), units: sent(u, textCallCap(j)), tries: n }
+-- The provider refused the key itself (D-193): Gemini answers 400, 401 or 403, OpenRouter 401 or
+-- 403 (ai/check.ail's statusOf, the panel's key check). Nothing was generated or billed; the
+-- service drops that provider for the session and says so (key_rejected), never the key.
+export pure func keyRejected(provider: string, status: int) -> bool = statusOf(provider, status) == "rejected"
+export pure func callRejected(provider: string, status: int, body: string) -> bool = keyRefused(provider, status, body)
+export pure func rejectedCode(status: int) -> string = concat(["key_rejected:", intToStr(status)])
 pure func billed(u: Units, b: Option[Billed]) -> Units = match b { Some(t) => plus(u, t.tokensIn, t.tokensOut), None => u }
 -- Up to three attempts: a reply that fails the screen is retried (bad_output).
 pure func next(j: Job, rp: Reply, u: Units, n: int) -> Result[Attempt, Units] {
@@ -66,7 +73,7 @@ func orTry(base: string, j: Job, key: string, n: int, u: Units) -> Attempt ! {Ne
   match httpRequest("POST", orUrl(base), [{ name: "Authorization", value: concat(["Bearer ", key]) }, { name: "Content-Type", value: "application/json" }],
       openRouterBody(j.hop.model, j.prompt, textCap(j.r))) {
     Err(_) => lost(j, u, n),
-    Ok(resp) => match parseOpenRouter(resp.body) {
+    Ok(resp) => if callRejected("openrouter", resp.status, resp.body) then { outcome: Err(rejectedCode(resp.status)), units: u, tries: n } else match parseOpenRouter(resp.body) {
       Err(code) => { outcome: Err(code), units: billed(u, billedOpenRouter(resp.body)), tries: n },
       Ok(rp) => match next(j, rp, u, n) { Ok(a) => a, Err(u2) => orTry(base, j, key, n + 1, u2) }
     }
@@ -91,7 +98,27 @@ export func geminiImageNetAt(base: string, model: string, key: string, prompt: s
     Ok(body) => match httpRequest("POST", geminiImageEndpoint(base, model),
         [{ name: "x-goog-api-key", value: key }, { name: "Content-Type", value: "application/json" }], body) {
       Err(_) => Err("provider_error"),
-      Ok(resp) => parseGeminiImage(resp.body)
+      Ok(resp) => if callRejected("gemini", resp.status, resp.body) then Err(rejectedCode(resp.status)) else parseGeminiImage(resp.body)
+    }
+  }
+
+-- OpenRouter image (D-193, the world picture's second hop): one chat completion with image output.
+export func openRouterImageAt(base: string, j: Job, key: string) -> Result[Image, string] ! {Net} =
+  match httpRequest("POST", orUrl(base), [{ name: "Authorization", value: concat(["Bearer ", key]) }, { name: "Content-Type", value: "application/json" }],
+      openRouterImageBody(j.hop.model, j.prompt.user)) {
+    Err(_) => Err("provider_error"),
+    Ok(resp) => if callRejected("openrouter", resp.status, resp.body) then Err(rejectedCode(resp.status)) else parseOpenRouterImage(resp.body)
+  }
+export func openRouterImage(j: Job, key: string) -> Result[Image, string] ! {Net} = openRouterImageAt(openRouterBase(), j, key)
+
+-- A world picture from Gemini (D-193): the same call, PNG or JPEG accepted.
+export func geminiPictureNet(j: Job, key: string) -> Result[Image, string] ! {Net} =
+  match buildNanoBananaRequest(j.prompt.user, imageConfigForKind(j.r.kind), []) {
+    Err(_) => Err("bad_request"),
+    Ok(body) => match httpRequest("POST", geminiImageEndpoint(geminiBase(), j.hop.model),
+        [{ name: "x-goog-api-key", value: key }, { name: "Content-Type", value: "application/json" }], body) {
+      Err(_) => Err("provider_error"),
+      Ok(resp) => if callRejected("gemini", resp.status, resp.body) then Err(rejectedCode(resp.status)) else parseGeminiPicture(resp.body)
     }
   }
 
@@ -111,7 +138,7 @@ func speak(base: string, j: Job, key: string, voice: string, styles: [Style], ss
     s :: rest => match httpRequest("POST", ttsUrl(base, j.hop.model), [{ name: "x-goog-api-key", value: key }, { name: "Content-Type", value: "application/json" }],
         ttsBody(s.text, voice, styleFor(styles, s.emotion), ttsCap(s))) {
       Err(_) => { outcome: Err("provider_error"), units: sent(u, ttsCallCap(s)) },
-      Ok(resp) => match parseTts(resp.body, ttsCap(s)) {
+      Ok(resp) => if callRejected("gemini", resp.status, resp.body) then { outcome: Err(rejectedCode(resp.status)), units: u } else match parseTts(resp.body, ttsCap(s)) {
         Err(code) => { outcome: Err(code), units: billed(u, billedTts(resp.body)) },
         Ok(sp) => speak(base, j, key, voice, styles, rest, acc ++ [sp.pcm], plus(u, sp.tokensIn, sp.tokensOut))
       }

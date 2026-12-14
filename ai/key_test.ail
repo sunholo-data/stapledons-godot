@@ -13,7 +13,7 @@ pure func k(kind: string, eid: string, em: string, age: int, va: string) -> Cach
 pure func validKeys() -> [CacheKey] = [
   k("text", "medic", "-", 0, "-"), k("text", "archive", "grieving", 0, "0123456789abcdef"),
   k("portrait", "medic", "grieving", 50, "0"), k("portrait", "a", "happy", 1000, "12"),
-  k("avatar", "medic", "-", 0, "0"), k("voice", "medic", "-", 0, "fedcba9876543210"),
+  k("avatar", "medic", "-", 0, "0"), k("voice", "medic", "-", 0, "fedcba9876543210"), k("world", "world", "-", 0, "0123456789abcdef"),
   k("text", concat(["a", repeat("b_9", 10), "z"]), "neutral", 7, "-")]
 
 pure func roundTrips(x: CacheKey) -> bool =
@@ -41,6 +41,7 @@ pure func checkKeyValidation() -> bool =
   refusedAs(k("portrait", "medic", "sad", 0, "01"), "bad_key:variant") &&
   refusedAs(k("text", "medic", "-", 0, "0123456789ABCDEF"), "bad_key:variant") &&
   refusedAs(k("voice", "medic", "-", 0, "0123"), "bad_key:variant") &&
+  refusedAs(k("world", "world", "-", 0, "0"), "bad_key:variant") && refusedAs(k("world", "world", "happy", 0, "0123456789abcdef"), "bad_key:emotion") &&
   validEntityId(concat(["a", repeat("b", 31)])) && isLowerHex("00ff", 4) && !isLowerHex("00f", 4) && isDecimal("0") && !isDecimal("007") &&
   parseRefused("text/medic/-/0", "bad_key:shape") && parseRefused("text/medic/-/0/-/x", "bad_key:shape") &&
   parseRefused("text/medic/-/x/-", "bad_key:age_stage") && parseRefused("text/medic/-/-1/-", "bad_key:age_stage") &&

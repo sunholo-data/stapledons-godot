@@ -36,6 +36,7 @@ pure func cand(i: int, name: string, kind: string, sure: string, d: float, age: 
   signals: if kind == "techno" then ["leakage"] else if kind == "bio" then ["o2_ch4"] else [],
   beliefNow: belief([0.4, 0.3, 0.1, 0.05, 0.1, 0.03, 0.01, 0.01]),
   livingNow: if kind == "bio" then 0.82 else if kind == "techno" then 0.6 else 0.2 + d * 0.01, techNow: if kind == "techno" then 0.4 else 0.0,
+  ageNote: if name == "Tau Ceti e" then "star 4.0-10 Gyr: complex life 87 % of Sol's chance" else "",
   profiles: [prof("${show(i)}c", "conserve_mass", "Conserve Mass", cost(d * 1.1, d * 1.6, 1800.0 + d * 100.0, age + d * 1.6), true),
              prof("${show(i)}s", "standard_cruise", "Standard Cruise", cost(d * 0.5, d * 1.2, 4200.0 + d * 300.0, age + d * 1.2), true),
              prof("${show(i)}p", "relativistic_push", "Relativistic Push", cost(d * 0.15, d * 1.02, 9000.0 + d * 900.0, age + d * 1.02), d < 10.0)]
@@ -58,7 +59,7 @@ pure func hs() -> HindsightView = {
   observedSignals: ["o2_ch4"], falsePositiveNotes: ["abiotic oxygen can mimic life"],
   beliefAtCommit: belief([0.3, 0.35, 0.15, 0.05, 0.1, 0.03, 0.01, 0.01]), predicted: "exact",
   predictedAtArrival: Some(belief([0.28, 0.36, 0.16, 0.05, 0.1, 0.03, 0.01, 0.01])),
-  actualState: "microbial", actualLabel: "microbial mats", outcome: "as_seen", outcomeTitle: "the light was right", outcomeSummary: "What the light showed was still there."
+  actualState: "microbial", actualLabel: "microbial mats", outcome: "as_seen", outcomeTitle: "the light was right", outcomeSummary: "What the light showed was still there.", look: None
 }
 
 export pure func baseView() -> View = {

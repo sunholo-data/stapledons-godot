@@ -1,0 +1,48 @@
+# D-193 (loop-lab §4.1 "Pictures of worlds"; Mark, 2026-12-14): generated pictures of the worlds the
+# ship arrives at, from a shared, content-addressed corpus. The key is the sha256 of the world's
+# picture conditions (sim/loop/picture.ail), so the same conditions show the same picture in every
+# game; the corpus's blobs live in the public bucket, sha256-pinned (tools/picture_assets.sh).
+
+PICTURES_SEEDS ?= 16
+PICTURES_UNIVERSE ?= select
+.PHONY: loop-pictures pictures-assets pictures-verify pictures-bake pictures-publish loop-pictures-test
+
+loop-pictures: ## D-193 step 0: the living worlds over PICTURES_SEEDS seeds, their picture buckets and distinct keys (a finding, not a gate)
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(PICTURES_SEEDS),"universe":"$(PICTURES_UNIVERSE)","near":100.0}' sim/tools/loop_pictures.ail
+
+pictures-assets: ## D-193: fetch the shared world pictures (data/pictures/SHA256SUMS) into PICTURES_DIR and bake them for the terminal
+	@GODOT=$(GODOT) sh tools/picture_assets.sh fetch $(PICTURES_DIR)
+
+pictures-verify: ## D-193: the world pictures here match their pins
+	@sh tools/picture_assets.sh verify $(PICTURES_DIR)
+
+pictures-bake: ## D-193: bake every world picture in PICTURES_DIR without a bake (Godot headless: .cells and .six)
+	@GODOT=$(GODOT) sh tools/picture_assets.sh bake-missing $(PICTURES_DIR)
+
+pictures-publish: ## D-193 maintainers (gcloud): share the pictures painted here: secret scan, upload to the public bucket, add to the index and pins
+	@sh tools/picture_assets.sh publish $(PICTURES_DIR)
+
+# AC15 for pictures: a scripted game (seed 126, the Sol start: one push to Tau Ceti's HZ world, which
+# has complex life) in plain mode with a fixture corpus: the arrival's picture is the corpus's (exact
+# key), recorded in the run file by key and sha256; its replay reproduces every screen and input
+# offline; with the exact picture missing, the nearest that may stand in (the same life and star
+# class) is shown and labelled; with pictures off nothing is asked or recorded and the inputs are
+# the same. Never live: AI_LIVE is dropped and no voices directory is given. Each run gets a fresh
+# directory under SCRATCH.
+LOOP_PIC_FIX := tests/fixtures/loop/pictures
+LOOP_PIC_KEY := 7a92b7caa4a177ef5878006a19bfad8d435d59b3ebcc72ca27fd7ae093f52dd4
+loop-pictures-test: ## D-193: a scripted arrival shows the corpus's picture (exact, then nearest), recorded by key and sha256; replays offline; pictures off changes no input
+	@mkdir -p $(SCRATCH); d=$$(mktemp -d $(abspath $(SCRATCH))/loop-pictures.XXXXXX); printf '1p\ny\n1\nq\n' > $$d/script.txt; \
+	for case in exact near off; do \
+	  mkdir -p $$d/$$case/pics; cp -R $(LOOP_PIC_FIX)/blobs $$d/$$case/pics/; \
+	  if [ $$case != off ]; then cp $(LOOP_PIC_FIX)/$$case.ndjson $$d/$$case/pics/local.ndjson; pics=$$d/$$case/pics; else pics=; fi; \
+	  env -u AI_LIVE $(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":126,\"mode\":\"plain\",\"date\":\"pic\",\"pace\":0,\"cols\":100,\"rows\":30,\"out\":\"$$d/$$case\",\"profile\":\"default\",\"setup\":\"standard\",\"universe\":\"select\",\"build\":\"golden\",\"voices\":\"\",\"ceiling\":2.0,\"pictures\":\"$$pics\",\"graphics\":\"cells\"}" sim/tools/loop_play.ail < $$d/script.txt > $$d/$$case/stdout.txt 2> $$d/$$case/stderr.txt || { tail -3 $$d/$$case/stderr.txt; echo "loop-pictures-test: FAIL the $$case game"; exit 1; }; \
+	done; \
+	sha=$$(ls $(LOOP_PIC_FIX)/blobs | head -1 | cut -c1-64); \
+	grep -q "\"kind\":\"picture\",\"after\":2,\"key\":\"$(LOOP_PIC_KEY)\",\"sha256\":\"$$sha\",\"via\":\"corpus\"" $$d/exact/pic-126.ndjson || { cat $$d/exact/pic-126.ndjson; echo "loop-pictures-test: FAIL the exact picture is not recorded by key and sha256"; exit 1; }; \
+	grep -q '"via":"nearest","shown":"0000000000000000000000000000000000000000000000000000000000000001"' $$d/near/pic-126.ndjson || { cat $$d/near/pic-126.ndjson; echo "loop-pictures-test: FAIL the nearest picture (same life, a K star) did not stand in"; exit 1; }; \
+	grep -q 'a similar world' $$d/near/pic-126.md || { echo "loop-pictures-test: FAIL the stand-in is not labelled"; exit 1; }; \
+	! grep -q '"kind":"picture"' $$d/off/pic-126.ndjson || { echo "loop-pictures-test: FAIL pictures off recorded a picture"; exit 1; }; \
+	test "$$(grep '"kind":"input"' $$d/exact/pic-126.ndjson)" = "$$(grep '"kind":"input"' $$d/off/pic-126.ndjson)" || { echo "loop-pictures-test: FAIL pictures changed the inputs (AC15)"; exit 1; }; \
+	for case in exact near; do $(MAKE) --no-print-directory play-replay RUN=$$d/$$case/pic-126.ndjson || { echo "loop-pictures-test: FAIL the $$case run does not replay offline"; exit 1; }; done; \
+	echo "loop-pictures-test: the arrival at a living world shows the corpus's picture (key $$(echo $(LOOP_PIC_KEY) | cut -c1-8)…, png $$(echo $$sha | cut -c1-8)…); the nearest stands in, labelled, when it is missing; pictures off records nothing and changes no input; both runs replay offline"
