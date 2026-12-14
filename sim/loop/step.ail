@@ -26,9 +26,8 @@ import stapledons/sim/loop/knowledge (literature, believe, learn, learnArrival, 
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
-import stapledons/sim/loop/actions (worldName, baskHere, kgText, LensPlan, lensPlanOf)
-import stapledons/sim/loop/lens (lensIntegrationYears)
-import stapledons/sim/loop/hole (holeId, holeName, holeAt, holeStartLy, holeMassSun, holeSpeedKmS, throwPlan)
+import stapledons/sim/loop/actions (worldName, baskHere, kgText, LensPlan, lensPlanOf, lensOnLineYears, lensFlipKg, lensRadioGain)
+import stapledons/sim/loop/hole (holeId, holeName, holeAt, holeStartLy, holeMassSun, holeSpeedKmS, throwPlan, groupedYears)
 import stapledons/sim/loop/bask (massEnergyKg)
 import stapledons/sim/hindsight (CommitSnapshot, captureAtCommit)
 import stapledons/sim/earth_link (emptyLink, sendPlan, Message)
@@ -112,11 +111,11 @@ pure func holeOpening(seed: int, setup: Setup) -> GameState {
   let d = holeStartLy(n);
   let trip = throwPlan(n);
   let emerge = eventNow(s0, "start", "Emergence", "The ship tumbles out of the ergosphere of a spinning black hole, ${lyWords(d)} from the Sun. Nobody aboard remembers how it got there; the Archive is confused.");
-  let records = eventNow(s0, "hole", "The ship's records", "A dark mass of ${formatFixed(holeMassSun(), 0)} suns closing on the Sun at ${formatFixed(holeSpeedKmS(), 0)} km/s: it passes the Sun when Earth's clock reads ${formatFixed(n, 0)}. Astern the sky is lensed, a dark disc inside a ring of bent starlight.");
+  let records = eventNow(s0, "hole", "The ship's records", "A dark mass of ${formatFixed(holeMassSun(), 0)} suns closing on the Sun at ${formatFixed(holeSpeedKmS(), 0)} km/s: it passes the Sun when Earth's clock reads ${groupedYears(n)}. Astern the sky is lensed, a dark disc inside a ring of bent starlight.");
   let thrown = eventNow(s0, "hole", "Thrown clear", "The ergosphere flings the ship out, towards Earth. The drive spends nothing: the hole's own spin pays.");
   let s1 = { s0 | tau: trip.tauTotal, t: trip.trip.galaxyTime, pos: origin(), at: "Sol", atName: "Sol", lastNewsFrame: frameOf(trip.trip.galaxyTime) };
   let home = eventNow(s1, "arrival", "Arrival at Sol", "Earth: \"Welcome back. We lost contact years ago. Did the Alpha Centauri mission succeed?\" Nobody aboard remembers.");
-  let news = eventNow(s1, "hole", "The ship brings the news", "Earth did not know: the hole is dark and hangs almost still on the sky. Told where to look, its astrometry can confirm it within a year. Earth has ${formatFixed(n - s1.t, 0)} years.");
+  let news = eventNow(s1, "hole", "The ship brings the news", "Earth did not know: the hole is dark and hangs almost still on the sky. Told where to look, its astrometry can confirm it within a year. Earth has ${groupedYears(n - s1.t)} years.");
   let (s2, evs) = lookAround(s1, stopLookS(), stopLookS(), true);
   logEvents(s2, [emerge, records, thrown, home, news] ++ evs)
 }
@@ -719,22 +718,30 @@ pure func lensStep(s: GameState, a: Action) -> (GameState, [Event]) =
     Some(o) => match lensPlanOf(s, o) {
       None => (s, []),
       Some(p) => {
-        let integ = lensIntegrationYears();
-        let le = eventNow(s, "lens", a.label, "Out ${formatFixed(p.geom.focalAu, 0)} AU behind ${p.here.name}, opposite the world, to hold on the focal line.");
-        let out = { s | pos: p.geom.focalPos, ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - 2.0 * p.trip.cost.massKg } };
+        let integ = lensOnLineYears(p);
+        let dark = lensRadioGain(p) > 0.0;
+        let le = eventNow(s, "lens", a.label, if dark then "Out ${formatFixed(p.geom.focalAu, 1)} AU from the hole, opposite the world, to fall down the focal line and climb back."
+          else "Out ${formatFixed(p.geom.focalAu, 0)} AU behind ${p.here.name}, opposite the world, to hold on the focal line.");
+        let out = { s | pos: p.geom.focalPos, ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - 2.0 * p.trip.cost.massKg - lensFlipKg(p) } };
         let (s1, revs, over) = advanceRest(out, 2.0 * p.trip.cost.shipYears + integ);
-        if over then ({ s1 | pos: s.pos }, [le] ++ revs)
+        -- back where it began: at a star its place, at the hole where the hole now is (restPos)
+        let home = \st. if s.at == holeId() then restPos(s, st.t) else s.pos;
+        if over then ({ s1 | pos: home(s1) }, [le] ++ revs)
         else {
           let extra = 2.0 * (p.trip.cost.earthYears - p.trip.cost.shipYears);
           let s1t = { s1 | t: s1.t + (if extra > 0.0 then extra else 0.0) };
-          if s1t.t >= s.setup.earthClockYears then { let (s2, e2) = endWith({ s1t | pos: s.pos }, "earth_clock"); (s2, [le] ++ revs ++ e2) }
+          if s1t.t >= s.setup.earthClockYears then { let (s2, e2) = endWith({ s1t | pos: home(s1t) }, "earth_clock"); (s2, [le] ++ revs ++ e2) }
           else {
             let held = s1.tau - s.tau - 2.0 * p.trip.cost.shipYears;
             let heldS = (if held > 0.0 then held else 0.0) * julianYearS();
             let (s2, oevs) = lookAround(settled(s1t), 0.0, heldS, false);
-            let ls = lensScan(s2.truth, p.geom.focalPos, s2.t, o.world, p.geom.gainRelSun, heldS, s2.beliefs, s2.radioLedger, s2.knowledge.predictive);
-            let s3 = refreshOptions(relearn({ s2 | pos: s.pos, beliefs: mergeBeliefs(s2.beliefs, ls.beliefs) }));
-            let what = if ls.records == 0 then "The lensed light is too faint to read." else "A whole-planet spectrum, the planet resolved from its star.";
+            let ls = lensScan(s2.truth, p.geom.focalPos, s2.t, o.world, p.geom.gainRelSun, heldS, s2.beliefs, s2.radioLedger, s2.knowledge.predictive,
+              lensRadioGain(p), s2.looks + 1, s2.radioCands);
+            let s3 = refreshOptions(relearn({ s2 | pos: home(s2), beliefs: mergeBeliefs(s2.beliefs, ls.beliefs),
+              radioLedger: s2.radioLedger ++ ls.radio, radioCands: s2.radioCands ++ ls.newCands, looks: if dark then s2.looks + 1 else s2.looks }));
+            let heard = if dark then (if any(\r. r.detected, ls.radio) then " The dish, focused too, heard the world." else " The dish, focused too, heard nothing from the world.") else "";
+            let seen = if ls.records - length(ls.radio) == 0 then "The lensed light is too faint to read." else "A whole-planet spectrum, the planet resolved from its star.";
+            let what = "${seen}${heard}";
             (s3, [le] ++ revs ++ oevs ++ [eventNow(s3, "lens", "The lens look at ${o.name} is done", what)])
           }
         }

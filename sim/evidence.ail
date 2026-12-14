@@ -305,6 +305,13 @@ export pure func lensLook(s:Suite,t:Target,obs:Vec3,time:float,gainRelSun:float,
   _=>[]
  }
 }
+-- A radio look along a dark lens's focal line (loop-lab §1.7): a black hole has no corona, so the
+-- hydrogen line focuses like light, and on the axis the dish collects `gain` times its own area
+-- from the one world behind the lens (signals-and-instruments §4.4: G ~ 4 pi^2 r_s / lambda;
+-- observe lens.darkLensGainAt). Otherwise a radio look at rest, the world known to be there.
+export pure func lensRadio(s:Suite,gain:float,lookS:float,look:int,cands:[RadioCand],t:Target,obs:Vec3,time:float) -> RestLook =
+ observeTargetAtRest({s | receiver:{s.receiver | areaM2:s.receiver.areaM2*gain}},0.0,lookS,false,look,cands,[t.world],t,obs,time)
+
 -- At a stop the full passive suite runs on every world given.
 export pure func observeAtStop(s:Suite,lookS:float,ts:[Target],obs:Vec3,time:float) -> [Observation] =
  flatMap(\t. observeTarget(s,lookS,t,obs,time),ts)
