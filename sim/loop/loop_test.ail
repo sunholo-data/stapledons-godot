@@ -1904,7 +1904,7 @@ export pure func baskTable(_u: int) -> string =
 -- ------------------------------------------------------------------ D-190: studying a living world
 
 -- Seed 7: the first chart's star 1 (Alpha Centauri A, world 2) is sterile on arrival, star 2
--- (Lalande 21185, the HZ world) has complex life. Seed 126: star 1 is Sirius A's HZ world, complex.
+-- (Lalande 21185, the HZ world) has complex life. Seed 126: star 1 is Tau Ceti's HZ world, complex.
 pure func arrivedAt(seed: int, setup: Setup, k: string) -> GameState = {
   let (s1, _) = driveSettled(newGame(seed, setup), [k, "y", "1"]);
   s1
