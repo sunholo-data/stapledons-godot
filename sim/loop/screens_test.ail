@@ -80,7 +80,8 @@ export pure func baseView() -> View = {
   galaxy: { radiusLy: 3000.0, habitableWorlds: 20852139.56, livingShare: 0.5009, livingExpected: 10445522.57, mindsExpected: 469.72,
             noMindsChance: 0.7115, worldsLearned: 0, arrivalsLearned: 0 },
   crew: crewFixture(),
-  spoken: None
+  spoken: None,
+  hole: None
 }
 
 -- The people aboard, made up for layout (L2): two departments, one split into its ship-born, and
@@ -160,7 +161,7 @@ export pure func endedOf(b: View) -> View = {
                    luckOverMedianDex: 1.5, expectedFound: 15.2, expectedEnded: 4139.0, expectedLate: 0.74, sectorLy: 3000.0,
                    lines: ["This universe was draw 4. Universes were drawn from the literature's",
                      "priors until one held 3 to 800 living civilisations a ship could",
-                     "detect within 3000 ly: on average one draw in 27 does."] } })
+                     "detect within 3000 ly: on average one draw in 27 does."] }, fate: None })
 }
 
 -- ------------------------------------------------------------------ checks

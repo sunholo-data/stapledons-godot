@@ -23,6 +23,7 @@ import std/string (compare, join, split, startsWith, stripPrefix, stringToInt)
 import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, hostName)
 import stapledons/sim/loop/lens (LensGeom, lensGeometry, lensIntegrationYears, sunRadioFocusAu)
 import stapledons/sim/loop/bask (Bask, baskAt, massEnergyKg)
+import stapledons/sim/loop/hole (holeId, holeAt, holeDistanceLy, holeMassSun, holeSpeedKmS)
 import pkg/sunholo/observe/belief (HostFGK)
 import std/math (floatToInt, intToFloat, round)
 import std/string (formatFixed)
@@ -155,9 +156,54 @@ export pure func refreshOptions(s: GameState) -> GameState {
     None => []
   }, s.beliefs);
   let chosen = take(s.setup.maxCandidates, sortBy(seenBefore, seen));
-  let opts = map(\ix. match ix { (i, x) => optionOf(s, i + 1, x) }, enumerate(chosen));
-  { s | options: opts, home: homeOf(s) }
+  let hole = holeOption(s);
+  let first = match hole { Some(_) => 2, None => 1 };
+  let opts = map(\ix. match ix { (i, x) => optionOf(s, i + first, x) }, enumerate(chosen));
+  { s | options: (match hole { Some(h) => [h], None => [] }) ++ opts, home: homeOf(s) }
 }
+
+-- ------------------------------------------------------------------ the rogue hole (§1.7, D-192)
+
+-- The hole is a destination, first on the chart (key 1) whenever the ship is not at it and it has
+-- not passed: canon's best lens in reach, dark, no corona. Its costs are a leg's
+-- (burnProfilesForTarget), priced to where the hole will be when the ship gets there: it closes on
+-- the Sun at 45 km/s, so the target is the hole's place one standard-cruise leg ahead (priced once
+-- to where it is now, then again to there; the three profiles' arrivals differ by a few years, a
+-- few tens of AU of the hole's motion, and the ship meets it wherever it is). No belief: there is
+-- no world there, so no chance of life is shown (the view's noWorld).
+export pure func isHole(o: DestOption) -> bool = o.kind == "hole"
+
+export pure func noWorld(o: DestOption) -> bool = o.isHome || isHole(o)
+
+pure func holeTarget(s: GameState, n: float) -> Vec3 {
+  let now = holeAt(n, s.t);
+  let first = burnProfilesForTarget(loopParams(), s.pos, holeId(), now, toWorldsBelief(s.knowledge.predictive), 0.0, pricingPreset(), s.ledger.freeMassKg);
+  let ahead = match drop(1, first) { bp :: _ => bp.cost.earthYears, [] => 0.0 };
+  holeAt(n, s.t + ahead)
+}
+
+pure func holeOption(s: GameState) -> Option[DestOption] =
+  if s.setup.opening != "hole" || s.at == holeId() || s.t >= s.setup.earthClockYears then None
+  else {
+    let n = s.setup.earthClockYears;
+    let target = holeTarget(s, n);
+    Some({
+      index: 1,
+      world: holeId(),
+      host: holeId(),
+      name: "Rogue black hole",
+      pos: target,
+      isHome: false,
+      belief: None,
+      kind: "hole",
+      sure: "strong",
+      snr: 0.0,
+      signals: ["records", "lensed sky"],
+      distanceLy: holeDistanceLy(n, s.t, s.pos),
+      lightAgeYears: 0.0,
+      profiles: burnProfilesForTarget(loopParams(), s.pos, holeId(), target, toWorldsBelief(s.knowledge.predictive), 0.0, pricingPreset(), s.ledger.freeMassKg)
+    })
+  }
 
 -- ------------------------------------------------------------------ actions
 
@@ -172,11 +218,14 @@ export pure func profileCost(o: DestOption, bp: BurnProfile) -> Cost = {
   shipYears: bp.cost.shipYears,
   earthYears: bp.cost.earthYears,
   massKg: bp.cost.massKg,
-  lightAgeOnArrivalYears: if o.isHome then None else staleYearsAtArrival(o.lightAgeYears, bp.cost.earthYears)
+  lightAgeOnArrivalYears: if noWorld(o) then None else staleYearsAtArrival(o.lightAgeYears, bp.cost.earthYears)
 }
 
 pure func planReasons(o: DestOption, bp: BurnProfile) -> [string] =
-  (if o.isHome then ["home to Sol"] else ["seen: ${o.kind}", "sure: ${o.sure}"] ++ (if length(o.signals) > 0 then ["signals: ${join(", ", o.signals)}"] else []))
+  (if o.isHome then ["home to Sol"]
+   else if isHole(o) then ["dark: ${formatFixed(holeMassSun(), 0)} suns, no light, no corona: the strongest lens in reach",
+     "it closes on the Sun at ${formatFixed(holeSpeedKmS(), 0)} km/s: priced to where it will be"]
+   else ["seen: ${o.kind}", "sure: ${o.sure}"] ++ (if length(o.signals) > 0 then ["signals: ${join(", ", o.signals)}"] else []))
   ++ [if bp.affordable then "affordable" else "unaffordable"]
 
 export pure func planAction(o: DestOption, i: int, bp: BurnProfile) -> Action = {
@@ -375,7 +424,7 @@ pure func lensActions(s: GameState) -> [Action] =
     None => [],
     Some(h) => {
       let radioAu = if h.host == "Sol" then sunRadioFocusAu() else 0.0;
-      flatMap(\o. match lensPlanOf(s, o) {
+      flatMap(\o. if isHole(o) then [] else match lensPlanOf(s, o) {
         Some(p) => if p.trip.affordable && 2.0 * p.trip.cost.massKg <= s.ledger.freeMassKg then [lensAction(s, p, radioAu)] else [],
         None => []
       }, s.options)

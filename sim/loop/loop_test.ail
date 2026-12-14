@@ -6,7 +6,8 @@ module stapledons/sim/loop/loop_test
 -- `make loop-parity` runs them on the strict VM and the interpreter and compares the bytes.
 -- A test module, not a client: it may read GameState internals and the truth to check them.
 
-import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup)
+import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears)
+import stapledons/sim/loop/hole (holeAt, holeStartLy, holeId, holeBeta)
 import stapledons/sim/loop/life (impacts, dilemmaOf, birthCouncil)
 import stapledons/sim/loop/state (GameState, loopParams)
 import stapledons/sim/loop/step (newGame, legal, step, stepKey, stepVoice, voiceFor, isEnded, tripFor, relearn, surveyDilemma)
@@ -17,7 +18,7 @@ import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName)
 import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith)
 import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
 import stapledons/sim/loop/actions (findPlan, refreshOptions)
-import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy)
+import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy, revealFate, passDistanceAu)
 import stapledons/sim/evidence (Target)
 import stapledons/sim/evidence (hasBeacon as evHasBeacon, beaconPrevalence as evBeaconPrevalence, beaconHearChance as evBeaconHearChance, narrowbandStatus as evNarrowbandStatus)
 import pkg/sunholo/observe/belief (HostFGK as bHostFGK)
@@ -31,9 +32,9 @@ import pkg/sunholo/worlds/selection (accepts, drawParams)
 import pkg/sunholo/worlds/dial (Params as WorldParams)
 import stapledons/sim/loop/convert (predictionLaw, predictionBelief)
 import stapledons/sim/loop/view (observe, encodeView)
-import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun, headerLine, universeKnown)
+import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun, headerLine, universeKnown, setupFor)
 import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops)
-import stapledons/sim/loop/draw (ribbonLine, lineText, years, kilograms, chance, chanceShort, fixed, thousands, roundInt)
+import stapledons/sim/loop/draw (ribbonLine, lineText, cells, years, kilograms, chance, chanceShort, fixed, thousands, roundInt)
 import stapledons/sim/loop/tui (lineEvents, frame)
 import stapledons/sim/loop/session (Session, start, feedAll, runText, transcript, frameNow)
 import stapledons/sim/evidence (toWorldsBelief)
@@ -41,7 +42,7 @@ import stapledons/sim/finder (candidate, staleYearsAtArrival)
 import stapledons/sim/strategy_decisions (burnProfilesForTarget, stopoverDilemma)
 import pkg/sunholo/relativity/optics (normalize)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
-import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, range, find, nthOr, zipWith)
+import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, range, find, nthOr, zipWith, reverse)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (join, startsWith, split, contains, formatFixed, chars)
@@ -1392,6 +1393,132 @@ pure func checkBeaconsOffReplays() -> bool {
 
 test "beaconsOffReplays: the header records beacons; a run recorded before them replays without" { checkBeaconsOffReplays() }
 
+-- ------------------------------------------------------------------ §1.7: the rogue black hole
+
+pure func holeSetup(d: string) -> Setup = { canonSetup(d) | life: false }
+
+-- The difficulty levels (earth-fate-home R1) and the hole's distance at each: speed × N.
+pure func checkHoleSetups() -> bool =
+  difficultyYears("gentle") == 24000.0 && difficultyYears("standard") == 16000.0 && difficultyYears("hard") == 10000.0
+    && all(\d. match setupFor("hole-${d}") { Some(st) => st.opening == "hole" && st.earthClockYears == difficultyYears(d) && st.setupId == "hole-${d}", None => false }, difficulties())
+    && (match setupFor("hole-easy") { None => true, Some(_) => false })
+    && (match setupFor("sol") { Some(st) => st.opening == "sol" && st.earthClockYears == 100000.0, None => false })
+    && (match setupFor("standard") { Some(st) => st.opening == "sol" && st.earthClockYears == 100000.0 && st.setupId == "standard", None => false })
+    && near(holeStartLy(24000.0), 3.6025, 0.001) && near(holeStartLy(16000.0), 2.4017, 0.001) && near(holeStartLy(10000.0), 1.5011, 0.001)
+    && near(holeBeta() * 299792.458, 45.0, 0.000001)
+
+test "holeSetups: three difficulties set Earth's clock to 24,000, 16,000 and 10,000 years and the hole 3.6, 2.4 and 1.5 ly out; the Sol start keeps 100,000" { checkHoleSetups() }
+
+-- Canon's opening: the ship starts at the hole, is thrown to Sol (Earth's clock moves by the
+-- light-speed-ish throw, the ship's barely), and Earth's clock is N. The Sol start has no hole.
+pure func checkHoleOpening(seed: int) -> bool {
+  let s0 = newGame(seed, holeSetup("standard"));
+  let v = observe(s0);
+  let d = holeStartLy(16000.0);
+  let titles = map(\e. e.title, reverse(s0.logRev));
+  s0.at == "Sol" && norm(s0.pos) == 0.0 && s0.t > d && s0.t < d + 0.01 && s0.tau > 0.0 && s0.tau < 0.01
+    && v.clocks.earthClockYears == 16000.0 && phaseOf(s0) == "docked"
+    && take(5, titles) == ["Emergence", "The ship's records", "Thrown clear", "Arrival at Sol", "The ship brings the news"]
+    && (match v.hole { Some(h) => near(h.distanceFromSolLy, d, 0.001) && h.passEarthYears == 16000.0 && near(h.yearsToPass, 16000.0 - s0.t, 0.000001) && not h.earthConfirmed, None => false })
+    && (match (observe(newGame(seed, defaultSetup()))).hole { None => true, Some(_) => false })
+}
+
+test "holeOpening: the run starts at the hole, the throw lands the ship at Sol after about the hole's distance in Earth years, Earth's clock is N" { checkHoleOpening(7) && checkHoleOpening(11) }
+
+-- The header names the setup; a recorded hole run replays to the same state from its header alone.
+pure func checkHoleReplays(seed: int) -> bool {
+  let h = headerLine(seed, holeSetup("hard"));
+  let text = "${h}\n{\"kind\":\"input\",\"key\":\"W\"}\n";
+  contains(h, "\"setup\":\"hole-hard\"") && (match decodeRun(text) {
+    Err(_) => false,
+    Ok(r) => r.setupId == "hole-hard" && (match replayRun(r) {
+      Ok(a) => a.state.setup.earthClockYears == 10000.0 && a.state.setup.opening == "hole" && near(a.state.t, press(newGame(seed, holeSetup("hard")), "W").t, 0.0),
+      Err(_) => false
+    })
+  })
+}
+
+test "holeReplays: a hole run's header names its difficulty and the run replays from it" { checkHoleReplays(7) }
+
+-- The hole is on the chart as key 1 with honest costs: flown, the clocks and the mass move by the
+-- card's costs (plus the instruments' arrival look), and the ship is where the hole then is.
+pure func checkHoleOnChart(seed: int) -> bool {
+  let s0 = newGame(seed, holeSetup("standard"));
+  let v0 = observe(s0);
+  match find(\c. c.kind == "hole", v0.candidates) {
+    None => false,
+    Some(c) => match find(\p. p.kind == "standard_cruise", c.profiles) {
+      None => false,
+      Some(pr) => {
+        let (s1, _) = driveSettled(s0, [pr.key, "y"]);
+        let look = s1.t - s0.t - pr.cost.earthYears;
+        c.index == 1 && length(c.profiles) == 3 && pr.predicted == "none" && all(\p. p.cost.massKg > 0.0 && p.cost.earthYears > 0.0, c.profiles)
+          && s1.at == holeId() && norm(sub(s1.pos, holeAt(16000.0, s1.t))) < 0.000000001
+          && look >= 0.0 && look < 0.05 && absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - pr.cost.massKg) < 0.000001
+          && phaseOf(s1) == "docked" && (match (observe(s1)).hole { Some(h) => h.distanceLy < 0.000001, None => false })
+      }
+    }
+  }
+}
+
+test "holeOnChart: the hole is destination 1, priced to where it will be; flown, the costs bind and the ship is at the hole" { checkHoleOnChart(7) }
+
+-- D-68: the pass distance and the fate draw are hidden; Views differing only in them are the same.
+pure func checkHoleHidesPass(seed: int) -> bool {
+  let s0 = newGame(seed, holeSetup("standard"));
+  let other = { s0 | truth: { s0.truth | passAu: 1.5, fateDraw: 0.99 } };
+  let other2 = { s0 | truth: { s0.truth | passAu: 29.0, fateDraw: 0.01 } };
+  encodeView(observe(s0)) == encodeView(observe(other)) && encodeView(observe(s0)) == encodeView(observe(other2)) && sameViewWithoutTruth(s0)
+}
+
+test "holeHidesPass: the View is the same whatever the hidden pass distance and fate draw" { checkHoleHidesPass(7) }
+
+-- A phone's width: the Bridge, the Chart with the hole's card and the Log fit 48 to 60 columns
+-- and show the hole.
+pure func checkHoleScreens(seed: int) -> bool {
+  let s0 = newGame(seed, holeSetup("standard"));
+  all(\w. {
+    let b = framed(s0, Bridge, 0, w, 0);
+    let m = framed(s0, Chart, 1, w, 0);
+    let l = framed(s0, Log, 0, w, 0);
+    all(\ls. all(\x. cells(x) <= w, ls), [b, m, l])
+      && any(\x. contains(x, "rogue black hole"), b) && any(\x. contains(x, "Rogue black hole"), m)
+      && any(\x. contains(x, "Emergence"), l) && any(\x. contains(x, "[1s]") || contains(x, "1s"), m)
+  }, [48, 56, 60])
+}
+
+test "holeScreens: the Bridge, the hole's chart card and the Log fit 48 to 60 columns" { checkHoleScreens(7) }
+
+-- Canon's outcome rules over many seeds: never saved (no salvation path exists), captured only in
+-- a chaotic pass, ejected or scorched otherwise by the kick; the Sol start reveals no fate.
+pure func checkFateRules() -> bool {
+  let st = holeSetup("standard");
+  let fs = map(\sd. { let tr = newTruth(sd, st); (tr.passAu, revealFate(tr, st, 16000.0)) }, range(1, 200));
+  let ok = all(\qf. match qf { (q, Some(f)) => q >= 1.0 && q <= 30.0 && f.fate != "saved" && (f.fate != "captured" || f.chaotic) && f.passAu == q
+      && (f.chaotic || (if f.kick >= 0.1 then f.fate == "ejected" else f.fate == "scorched")) && length(f.lines) > 0, (_, None) => false }, fs);
+  let has = \k. any(\qf. match qf { (_, Some(f)) => f.fate == k, _ => false }, fs);
+  ok && has("scorched") && has("ejected") && has("captured")
+    && (match revealFate(newTruth(7, defaultSetup()), defaultSetup(), 100000.0) { None => true, Some(_) => false })
+    && passDistanceAu(7) == (newTruth(7, st)).passAu
+}
+
+test "fateRules: never saved, captured only when chaotic, ejected or scorched by the kick; every fate occurs; the Sol start has none" { checkFateRules() }
+
+-- At N the run ends with Earth's fate, the hidden one, in the chronicle (a short clock to reach it).
+pure func checkFateAtN(seed: int) -> bool {
+  let short = { holeSetup("standard") | earthClockYears: 30.0 };
+  let s0 = newGame(seed, short);
+  let (s1, _) = drive(s0, ["W", "W", "W", "W"]);
+  let v = observe(s1);
+  isEnded(s1) && (match v.ending {
+    Some(c) => c.kind == "earth_clock" && (match (c.fate, revealFate(s1.truth, short, s1.t)) { (Some(f), Some(g)) => f.fate == g.fate && f.lines == g.lines && f.passAu == s1.truth.passAu && f.atN, _ => false })
+      && all(\w. { let ls = framed(s1, Bridge, 0, w, 0); all(\x. cells(x) <= w, ls) && any(\x. contains(x, "Earth's fate"), ls) }, [48, 60, 100]),
+    None => false
+  })
+}
+
+test "fateAtN: at N the voyage ends and the chronicle says what became of Earth" { checkFateAtN(7) && checkFateAtN(11) }
+
 -- A readable life (not a gate): sixty years at Sol answering every card with option k.
 test "lifeYearly: thirty years at Sol step the people every ship year; births, deaths, the View's counts are the cohorts', the featured crew age with the ship" { checkLifeYearly(7) }
 test "birthsCostMass: the free mass falls by exactly 70 kg for every person above the most the ship has carried (RES-43)" { checkBirthsCostMass(7) }
@@ -1460,7 +1587,15 @@ export pure func loopVm(_u: int) -> string {
     ("crewReplies", checkCrewReplies(7)),
     ("beaconAimedAtSol", checkBeaconAimedAtSol(7)),
     ("beaconsOffReplays", checkBeaconsOffReplays()),
-    ("lensLook", checkLensLook(7))
+    ("lensLook", checkLensLook(7)),
+    ("holeSetups", checkHoleSetups()),
+    ("holeOpening", checkHoleOpening(7) && checkHoleOpening(11)),
+    ("holeReplays", checkHoleReplays(7)),
+    ("holeOnChart", checkHoleOnChart(7)),
+    ("holeHidesPass", checkHoleHidesPass(7)),
+    ("holeScreens", checkHoleScreens(7)),
+    ("fateRules", checkFateRules()),
+    ("fateAtN", checkFateAtN(7) && checkFateAtN(11))
   ], "loop-ok", "loop-BAD")
 }
 
@@ -1654,5 +1789,6 @@ export pure func baskTable(_u: int) -> string =
     let b = baskAt(1.0, 100.0);
     "the Sun | 1.00000 | ${formatFixed(b.distanceAu, 3)} | no | ${formatFixed(b.kgPerYear, 4)} | ${formatFixed(10.0 * b.kgPerYear, 3)}"
   }])
+
 
 

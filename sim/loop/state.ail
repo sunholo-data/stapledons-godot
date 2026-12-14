@@ -5,7 +5,7 @@ module stapledons/sim/loop/state
 -- play, the run log and the hidden truth (sim/loop/truth.ail). A client reads it only through
 -- view.observe. Pure; strict-bytecode clean.
 
-import stapledons/sim/loop/types (Setup, Event, LegView, HindsightView, StretchView, UniverseView, SpokenView)
+import stapledons/sim/loop/types (Setup, Event, LegView, HindsightView, StretchView, UniverseView, SpokenView, FateView)
 import stapledons/sim/loop/truth (Truth, WorldPos)
 import stapledons/sim/loop/knowledge (Knowledge)
 import stapledons/sim/loop/life (Life)
@@ -63,8 +63,9 @@ export type Leg = {
 -- A jump in progress, stopped at a decision. done: proper time flown on this leg.
 export type Flight = { leg: Leg, done: float, pending: Option[Dilemma], crisisRaised: bool, testDone: bool }
 
--- universe: which universe this was, revealed at the end (truth.revealAtEnd).
-export type Ending = { kind: string, text: string, universe: UniverseView }
+-- universe: which universe this was, revealed at the end (truth.revealAtEnd); fate: Earth's, with
+-- canon's opening (truth.revealFate, §1.7).
+export type Ending = { kind: string, text: string, universe: UniverseView, fate: Option[FateView] }
 
 export type Phase =
     Docked

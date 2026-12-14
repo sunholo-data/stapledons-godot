@@ -1,0 +1,61 @@
+module stapledons/sim/loop/hole
+
+-- R3-LOOP-LAB §1.7 (design loop-lab.md "The rogue black hole and the canon opening"; ledger D-192):
+-- canon's rogue black hole as an object of the loop's universe. Pure; what every player may know
+-- of it (the ship's records of the emergence). How close it will pass the Sun is NOT here: that is
+-- hidden truth (sim/loop/truth.ail, passAu), read only by the end of the run.
+--
+--   mass      10 solar masses: the hole of the premise's tidal-kick table and earth-fate-home §4b,
+--             the main game's ergosphere_escape hole (solar_departure.ergosphereRogueMassMsun)
+--   spin      0.9 (solar_departure.ergosphereRogueSpin): the main game's value; canon says only
+--             that it spins (a bubble forms only in an ergosphere, design-decisions 2026-10-27)
+--   speed     45 km/s, closing on the Sun: OGLE-2011-BLG-0462, the one isolated stellar-mass hole
+--             measured (premise §1), the first column of earth-fate-home §1's levels table
+--   distance  speed x N (earth-fate-home §1: "the distances are speed x N"): Gentle 3.6 ly,
+--             Standard 2.4 ly, Hard 1.5 ly. The pass distance (AU) is negligible against it, so
+--             the hole is placed on the line through the Sun and reaches the Sun's place at N
+--   direction the main game's emergence: solar_departure.ergosphereEscapeInitialize places the hole
+--             3.995 ly out on the chord past Saturn to Earth; its unit vector from the Sun in the
+--             game's galactic frame (computed at the J2000 epoch, 2026-12-14) is pinned here, so
+--             the kernel need not solve the chord. Every run is a variation of the same doom
+--             (premise §4), so the direction does not vary by seed
+--   the throw the hole throws the ship towards Earth (premise §1: a Penrose slingshot out of the
+--             ergosphere). It costs the ship no mass. Its timing is the main game's
+--             (solar_departure.escapeReturnTiming: a 12 s boost, a 4-hour cruise), through
+--             relativity's journey.rapidityForTimedLeg and planBurnCoastBurn over the distance
+
+import stapledons/sim/solar_departure (ergosphereRogueMassMsun, ergosphereRogueSpin, escapeReturnTiming)
+import pkg/sunholo/relativity/journey (TripPlan, planBurnCoastBurn, rapidityForTimedLeg)
+import pkg/sunholo/relativity/medium (cSI, julianYearS)
+import pkg/sunholo/celestial/kepler (Vec3, scale, norm, sub)
+
+export pure func holeName() -> string = "the rogue black hole"
+export pure func holeId() -> string = "hole"
+export pure func holeMassSun() -> float = ergosphereRogueMassMsun()
+export pure func holeSpin() -> float = ergosphereRogueSpin()
+export pure func holeSpeedKmS() -> float = 45.0
+export pure func holeBeta() -> float = holeSpeedKmS() * 1000.0 / cSI()
+
+-- From the Sun towards the hole at the emergence (the main game's chord, reversed).
+export pure func holeDir() -> Vec3 = { x: 0.0 - 0.9702732932387648, y: 0.0 - 0.2003913026631127, z: 0.13569473919272979 }
+
+-- How far out it emerges (ly) for a clock of n Earth years: speed x N.
+export pure func holeStartLy(n: float) -> float = holeBeta() * n
+
+-- Where it is at Earth's clock t (ly from the Sun): on the line to the Sun, at the Sun's place at N.
+export pure func holeAt(n: float, t: float) -> Vec3 {
+  let left = n - t;
+  scale(holeBeta() * (if left > 0.0 then left else 0.0), holeDir())
+}
+
+-- How far the ship at p is from the hole at Earth's clock t.
+export pure func holeDistanceLy(n: float, t: float, p: Vec3) -> float = norm(sub(holeAt(n, t), p))
+
+-- The throw home: from the emergence to the Sun, over the hole's distance at N's start.
+export pure func throwPlan(n: float) -> TripPlan {
+  let tm = escapeReturnTiming();
+  let tB = tm.boostS / julianYearS();
+  let d = holeStartLy(n);
+  let phi = rapidityForTimedLeg(d, tB, tm.cruiseS / julianYearS());
+  planBurnCoastBurn(d, phi / tB, phi)
+}
