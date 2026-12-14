@@ -48,6 +48,13 @@ export pure func assumedGeomAlbedo() -> float = 0.2
 -- Technological): the chance a technological world's radar beam crosses the
 -- ship during a look. A world's fixed keyed rank below this is radar-loud.
 export pure func radarShare() -> float = 0.10
+-- The loop kernel's radio (evidence.observeAtRest, loop-lab §1.3) does not use
+-- radarShare: it follows the registry's ladder (observation.md §7.1). A radar
+-- beam is on the ship for one crossing (observe ladder.typicalRadarOnS, 217.6 s),
+-- and crossings come at the registry's rate for a receiver in a random
+-- direction (ladder.areciboRandomLitShare). DESIGN, registry §7.1 "Transmitters
+-- like this per world": 1 (sweep 1 to 1000; only the owner sets it).
+export pure func radarProgrammesPerWorld() -> float = 1.0
 
 pure func tenPcFlux(t:Telescope,star:Blackbody) -> float = photonFlux(star,10.0*parsecM(),t.censusBand)
 -- The host's absolute V magnitude under the registry's own star model (a

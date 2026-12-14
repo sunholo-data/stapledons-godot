@@ -161,6 +161,44 @@ D-187 asked for fast burns to be priced by what the literature says limits relat
 | C. Price push by m_eff instead | Revisit D-69's m_eff = 1 kg, the documented departure that makes the drive cheap | The drive's mass cost, 2 φ m_eff c² plus the drag, grows with m_eff. That lever is the drive, not the ISM. |
 
 `make loop-dominance` is unchanged by this section: push is fastest and under 1 % of free mass on 165 of 192 destinations (seeds 1–16, from Sol).
+#### 1.3 Hearing and believing (D-187: pure physics first)
+
+Mark (ledger D-187): "the choices should always be pure physics based as much as possible". The loop's radio follows the registry (`stapledons-design/physics/observation.md` §2.12, §2.13, §7) and SETI practice, with every number from a source and the formulas in `sunholo/observe` 0.3.2 (`ladder`, `seti`, `belief`; tests and check values OB-119..OB-167; packages PR #230, design PR #66).
+
+**Sources (each opened for this section; DOIs checked).**
+
+| What | Number | Source |
+|---|---|---|
+| Narrowband radiometer | SNR = F/(SEFD·B)·√(n_pol·B·t) | Enriquez et al. 2017, ApJ 849, 104, [doi:10.3847/1538-4357/aa8d1b](https://doi.org/10.3847/1538-4357/aa8d1b), §6 |
+| Nothing natural is that narrow | natural Δν/ν 1e-3–1e-4, masers 1e-6, technology 1e-12 | Tarter 2001, ARA&A 39, 511, [doi:10.1146/annurev.astro.39.1.511](https://doi.org/10.1146/annurev.astro.39.1.511) |
+| Reference search | 1.1–1.9 GHz, 2.79 Hz channels, ±4 Hz/s, 300 s, **S/N ≥ 10**; 1,327 stars, zero candidates | Price et al. 2020, AJ 159, 86, [doi:10.3847/1538-3881/ab65f1](https://doi.org/10.3847/1538-3881/ab65f1) |
+| The one false signal of interest | blc1, 1 of 4,172,702 hits in 26 h of Proxima; the only event to pass every filter | Smith et al. 2021, Nat Astron 5, 1148, [doi:10.1038/s41550-021-01479-w](https://doi.org/10.1038/s41550-021-01479-w) |
+| It was interference; not there again ±2 kHz | intermodulation of local transmitters; re-observations empty | Sheikh et al. 2021, Nat Astron 5, 1153, [doi:10.1038/s41550-021-01508-8](https://doi.org/10.1038/s41550-021-01508-8) |
+| Target observations in those searches | 692 + 2,076 + 1 = 2,769 → false SOI rate 1/2,769 per look (an upper bound for a ship: it includes Earth's interference) | Enriquez 2017; Price 2020; Smith 2021 (OB-156) |
+| Leakage is weak | Earth's broadband ~4 GW leakage undetectable beyond ~10 ly by a GBT-class dish | Saide et al. 2023, MNRAS 522, 2393, [doi:10.1093/mnras/stad378](https://doi.org/10.1093/mnras/stad378) |
+| Drift | up to ~200 nHz (Hz/s per Hz) for planets in our catalogues | Sheikh et al. 2019, ApJ 884, 14, [doi:10.3847/1538-4357/ab3fa8](https://doi.org/10.3847/1538-4357/ab3fa8) |
+| How long a radar is on the ship | 217.6 s per crossing (Arecibo tracking an asteroid), at most 4,968 s; crossings for a random direction 6.795e-6 per 30 days per transmitter | registry §2.12, §7.1, OB-127, OB-150 (Arecibo 1997–2020 programme) |
+
+**What the dish hears at rest** (`evidence.observeAtRest`; every look at rest: the opening at Sol, an arrival, a survey, a wait, a stare):
+
+- *TV-class carriers* are always on (§7.2) and integrate the whole look: reach ∝ t^¼. At the search threshold, S/N 10: 0.30 ly in an hour, 0.66 ly in a day, **1.54 ly in 30 days, 2.87 ly in a year, 5.11 ly in ten** (Alpha Centauri's 4.37 ly needs about six years of listening).
+- *Radars* are on the ship only while a beam crosses it: one crossing integrates 217.6 s whatever the look, so a long stare buys crossings, not reach: **457 ly** at S/N 10 (646 ly at a hint), with a chance of 1 in 147,170 per 30 days per radar programme (1 in 12,088 per year). The old kernel's 1-second look with a flat 10 % "radar-loud" share is retired. "Programmes per world" is Design (`detect.radarProgrammesPerWorld`, 1; registry range 1 to 1,000; only Mark sets it).
+- *Threshold.* A hit is S/N 10 or more (Price 2020). The search has 2.5 × 10¹¹ trials, so it crosses SNR 5 by chance almost surely (OB-152): the hint is no threshold for a narrowband search. A transmitter expected at SNR y is a hit with chance Q(10 − y), keyed per world and look.
+- *False candidates.* A known world (catalogued or seen) gives a false signal of interest at 1/2,769 per look, recorded at S/N 10. A world nobody knows gets none, and no silence either (D-68).
+
+**What a hit is worth** (`sunholo/observe` `belief` through `seti`; no 0.999 cap for narrowband):
+
+- First hit: likelihood ratio 2,769 (the measured false-SOI rate; OB-159). Against 1 in 24,000 minds that is a one-in-ten **candidate** (OB-162); against 1 in 3 million, one in a thousand (OB-164).
+- Seen again in its window (4 kHz of 800 MHz, the blc1 re-observation): ratio 1.5 × 10¹² (OB-161): **confirmed**, minds certain to eight figures (OB-163).
+- Not seen again: the re-look is a miss at the S/N a steady transmitter at the first hit's flux would give over the new look. As deep as the first, it only halves the candidate (OB-165: at the threshold a real signal is missed half the time); twice as deep (SNR 14) cuts it by 6 × 10⁴; four times (SNR 20) by 10²³ (OB-167). A day's re-look of a 30-day candidate says almost nothing.
+- Leakage is technology in use: only a Technological world has it (presence 1), every other state 0 (observe 0.3.2; 0.3.1 gave Transcended worlds 0.005 and read a confirmation, under the stapledon prior, as 77 % Transcended).
+- A radar candidate almost never repeats (another crossing is 1 in 147,170 per 30 days), so it falls back, like the Wow! signal. That is SETI practice, not a tuning.
+
+**The choice** (D-21: cost and reach on the card before the key): at rest, `d` listens a day and `a` 30 days; `w` and `W` now listen their whole year or ten. Each costs its span on both clocks; the card lists the TV reach, the radar reach and its crossing chance for that span, and how many candidates it looks at again. Events: `stare`, `observe`, and `signal` when a world's status changes (candidate, confirmed, not seen again). The ship keeps every narrowband record (`GameState.radioLedger`, kernel-only); the View carries beliefs only.
+
+**Finding for Mark (gate 7; nothing tuned).** Under the registry's physics the loop almost never hears real minds: TV reaches less than the nearest star in anything under six years, and radars cross the ship about once per 10⁵ stares. What the captain will mostly hear are false candidates at the measured rate (about one per 2,769 known-world looks), which a deeper re-look rules out. Hearing real minds needs a Design lever, each a ruling: more radar programmes per world (registry range 1 to 1,000), or beacons (prevalence 0 in the literature scenario; the selection counts the design's 5 × 10¹³ W beacons to 3,665 ly, which the ship suite lacks). The universe selection (`universe.stapledon3000LyReachKnots`) still counts DESIGN duty shares (`radarStopover30dLeak`), so "detectable civilisations within 3,000 ly" overstates what this ship can hear.
+
+<!-- MINDS-AFTER -->
 
 ### 2. Time: decision to decision, with a sense of time
 
@@ -409,6 +447,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §7 rewritten as the development process (D-186): text first, play from source, play gates, fast-forward the play clone, CI in the background, lock then parallel UIs; Playtest 1 findings | Mark, attended, after his first full game |
 | 2026-12-14 | §1.1 universe modes: `select` (honest 1-in-N, default), `pure`, `dial:<preset>`; far field to 3,000 ly; the chronicle reveals the universe; `make loop-minds` and its findings (reach, belief) | Mark's Playtest 1, "minds 0%" |
 | 2026-12-14 | §1.2 interstellar medium costs: Semyonov 2009, Hoang et al. 2017, Yurtsever & Wilkinson 2018 and the local ISM densities read and recorded. Under canon (the wall mirrors all matter) there is no dose and no wear, so the rules are unchanged; options A/B/C go to Mark as OQ9 | D-187 item 1, "pure physics based as much as possible" |
+| 2026-12-14 | §1.3 hearing and believing: radio by the registry's ladder (TV over the look, a radar per crossing), the search threshold S/N 10, false candidates at the measured 1/2,769, confirmation looks; stares `d` `a`; `sunholo/observe` 0.3.2 | Mark, D-187: pure physics first |
 
 ## Verification log
 

@@ -9,7 +9,9 @@ module stapledons/sim/loop/actions
 import stapledons/sim/loop/types (Action, Cost, noCost)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Over, loopParams, origin)
 import stapledons/sim/loop/truth (WorldPos, presetOfTruth, priorBeliefOf)
-import stapledons/sim/evidence (WorldBelief, detections, quantityName, toWorldsBelief)
+import stapledons/sim/evidence (WorldBelief, detections, quantityName, toWorldsBelief, narrowbandStatus, tvReachLy, radarReachLy, radarCrossingChance)
+import stapledons/sim/data/detect (shipSuite)
+import pkg/sunholo/relativity/medium (julianYearS)
 import stapledons/sim/finder (staleYearsAtArrival)
 import stapledons/sim/strategy_decisions (BurnProfile, BurnProfileKind, ConserveMass, StandardCruise, RelativisticPush, burnProfilesForTarget, burnProfileKindId, Dilemma, DilemmaOption)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
@@ -17,7 +19,8 @@ import std/list (map, filter, flatMap, foldl, any, take, drop, sortBy, length, e
 import std/option (Option, Some, None)
 import std/string (compare, join, split, startsWith, stripPrefix, stringToInt)
 import stapledons/sim/loop/stars (starName)
-import std/math (floatToInt)
+import std/math (floatToInt, intToFloat, round)
+import std/string (formatFixed)
 
 -- ------------------------------------------------------------------ the chart
 
@@ -197,10 +200,49 @@ export pure func waitSpans() -> [(string, float)] = [("w", 1.0), ("W", 10.0)]
 
 pure func waitLabel(years: float) -> string = if years == 1.0 then "Wait here a year" else "Wait here ${show(floatToInt(years))} years"
 
-pure func waitAction(key: string, years: float) -> Action =
-  { key: key, kind: "wait", label: waitLabel(years), target: "", choice: "", cost: { shipYears: years, earthYears: years, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: ["news from home keeps arriving", "the chart is redrawn"] }
+-- What the dish can hear in a look of `years` at rest (loop-lab §1.3), as card reasons: the TV
+-- carrier's reach over the whole look, the radar's reach for one crossing and the chance one
+-- comes (per radar world), and how many candidates it looks for again, all at the search's
+-- threshold, S/N 10. Numbers from evidence (sunholo/observe).
+pure func lyText(x: float) -> string = if x >= 10.0 then formatFixed(x, 0) else formatFixed(x, 1)
 
-pure func waitActions() -> [Action] = map(\ky. match ky { (k, y) => waitAction(k, y) }, waitSpans())
+pure func oneIn(p: float) -> string =
+  if p <= 0.0 then "none" else if p >= 0.5 then "likely" else "1 in ${roughCount(floatToInt(round(1.0 / p)))}"
+
+-- 4,400,000 -> "4.4M", 147,170 -> "147k", 1,209 -> "1,209".
+pure func roughCount(n: int) -> string =
+  if n >= 1000000 then "${formatFixed(intToFloat(n) / 1000000.0, 1)}M"
+  else if n >= 10000 then "${show(floatToInt(round(intToFloat(n) / 1000.0)))}k"
+  else if n >= 1000 then "${show(n / 1000)},${pad3(n % 1000)}" else show(n)
+pure func pad3(n: int) -> string = if n < 10 then "00${show(n)}" else if n < 100 then "0${show(n)}" else show(n)
+
+export pure func pendingCandidates(s: GameState) -> int =
+  length(filter(\c. narrowbandStatus(filter(\o. o.world == c.world, s.radioLedger)) == "candidate", s.radioCands))
+
+export pure func listenReasons(s: GameState, years: float) -> [string] {
+  let lookS = years * julianYearS();
+  let suite = shipSuite();
+  let n = pendingCandidates(s);
+  ["TV to ${lyText(tvReachLy(suite, lookS))} ly",
+   "radar to ${lyText(radarReachLy(suite))} ly if one crosses, ${oneIn(radarCrossingChance(lookS))}"]
+  ++ (if n > 0 then ["looks again at ${show(n)} ${if n == 1 then "candidate" else "candidates"}"] else [])
+}
+
+pure func waitAction(s: GameState, key: string, years: float) -> Action =
+  { key: key, kind: "wait", label: waitLabel(years), target: "", choice: "", cost: { shipYears: years, earthYears: years, massKg: 0.0, lightAgeOnArrivalYears: None },
+    reasons: ["news from home keeps arriving", "the chart is redrawn"] ++ listenReasons(s, years) }
+
+pure func waitActions(s: GameState) -> [Action] = map(\ky. match ky { (k, y) => waitAction(s, k, y) }, waitSpans())
+
+-- The radio stares a captain may choose at rest (loop-lab §1.3): d one day, a thirty days. Both
+-- clocks run for the span, as in a wait; the dish listens and the telescope's records stand.
+export pure func stareSpans() -> [(string, float, string)] = [("d", 1.0 / 365.25, "a day"), ("a", 30.0 / 365.25, "30 days")]
+
+pure func stareAction(s: GameState, key: string, years: float, words: string) -> Action =
+  { key: key, kind: "stare", label: "Listen ${words}", target: "", choice: "", cost: { shipYears: years, earthYears: years, massKg: 0.0, lightAgeOnArrivalYears: None },
+    reasons: listenReasons(s, years) }
+
+pure func stareActions(s: GameState) -> [Action] = map(\kyw. match kyw { (k, y, w) => stareAction(s, k, y, w) }, stareSpans())
 
 pure func endAction() -> Action =
   { key: "e", kind: "end", label: "End the voyage at Sol", target: "Sol", choice: "", cost: noCost(), reasons: ["final"] }
@@ -215,8 +257,8 @@ pure func atSol(s: GameState) -> bool = s.at == "Sol"
 
 export pure func legal(s: GameState) -> [Action] =
   match s.phase {
-    Docked => planActions(s) ++ waitActions() ++ (if atSol(s) then [endAction()] else []),
-    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(),
+    Docked => planActions(s) ++ waitActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s),
+    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ stareActions(s),
     InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d), None => [] },
     Survey(d) => decisionActions("survey", d),
     Over(_) => []

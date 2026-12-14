@@ -19,8 +19,9 @@ import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, E
   loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents)
 import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions)
 import stapledons/sim/loop/actions (legal as legalActions)
-import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scan, stopLookS, cruiseLookS, arrivalReport, presetOfTruth, revealAtEnd)
-import stapledons/sim/evidence (WorldBelief, detections, quantityName)
+import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scanAtRest, stopLookS, cruiseLookS, arrivalReport, presetOfTruth, revealAtEnd)
+import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
+import stapledons/sim/loop/actions (worldName)
 import stapledons/sim/hindsight (captureAtCommit)
 import stapledons/sim/earth_link (emptyLink, sendPlan, Message)
 import stapledons/sim/earth_feed (feedAt, frameOf)
@@ -32,7 +33,7 @@ import pkg/sunholo/relativity/optics (normalize)
 import pkg/sunholo/relativity/medium (julianYearS)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub, add, scale)
 import pkg/sunholo/observe/lightcone (seenAt)
-import std/list (map, filter, foldl, find, any, sortBy, length, range, last)
+import std/list (map, filter, flatMap, foldl, find, any, sortBy, length, range, last)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/math (floor, floatToInt, intToFloat)
@@ -68,6 +69,9 @@ pure func baseState(seed: int, setup: Setup) -> GameState = {
   logRev: [],
   steps: 0,
   stretch: None,
+  radioLedger: [],
+  radioCands: [],
+  looks: 0,
   truth: newTruth(seed, setup)
 }
 
@@ -76,7 +80,7 @@ pure func baseState(seed: int, setup: Setup) -> GameState = {
 export pure func newGame(seed: int, setup: Setup) -> GameState {
   let s0 = baseState(seed, setup);
   let start = eventNow(s0, "start", "The ship waits at Sol", "Earth's clock is running. The captain chooses where to go.");
-  let (s1, evs) = lookAround(s0, stopLookS());
+  let (s1, evs) = lookAround(s0, stopLookS(), stopLookS(), true);
   logEvents(s1, start :: evs)
 }
 
@@ -88,12 +92,35 @@ pure func mergeBeliefs(old: [WorldBelief], fresh: [WorldBelief]) -> [WorldBelief
 pure func mergePositions(old: [WorldPos], fresh: [WorldPos]) -> [WorldPos] =
   filter(\o. not any(\n. n.world == o.world, fresh), old) ++ fresh
 
--- One look at the sky from where the ship rests, integrating lookS seconds per world; what it
--- shows replaces the older light of the same worlds, and the chart is redrawn.
-pure func lookAround(s: GameState, lookS: float) -> (GameState, [Event]) {
-  let sc = scan(s.truth, s.seed, s.pos, s.t, lookS);
-  let s1 = refreshOptions({ s | truth: sc.truth, beliefs: mergeBeliefs(s.beliefs, sc.beliefs), positions: mergePositions(s.positions, sc.positions) });
-  (s1, [eventNow(s1, "observe", "The instruments finish their look", "What the light shows is on the chart.")])
+-- One look at the sky from where the ship rests (truth.scanAtRest): the telescope integrates
+-- imagingLookS per world when withImaging (a radio stare leaves it out), the dish radioLookS.
+-- What it shows replaces the older light of the same worlds, the narrowband looks join the ship's
+-- radio ledger, new candidates are carried to the next look, and the chart is redrawn. A
+-- narrowband candidate heard, seen again or not seen again is an event (kind "signal").
+pure func statusOf(world: string, ledger: [Observation]) -> string = narrowbandStatus(filter(\o. o.world == world, ledger))
+
+pure func signalEvents(s1: GameState, before: [Observation], fresh: [Observation]) -> [Event] =
+  flatMap(\w. {
+    let was = statusOf(w, before);
+    let now = statusOf(w, s1.radioLedger);
+    let name = worldName(w);
+    if now == was then []
+    else if now == "candidate" then [eventNow(s1, "signal", "A narrowband signal at ${name}", "A candidate: nothing natural is that narrow, but interference can be. Look again to confirm it.")]
+    else if now == "confirmed" then [eventNow(s1, "signal", "The signal at ${name} is there again", "Seen again where its drift said it would be: confirmed.")]
+    else if now == "not seen again" then [eventNow(s1, "signal", "The signal at ${name} is not there", "Looked for again where it would have shown, and not seen.")]
+    else []
+  }, uniqWorlds(map(\o. o.world, fresh)))
+
+pure func uniqWorlds(xs: [string]) -> [string] = foldl(\acc x. if any(\y. y == x, acc) then acc else acc ++ [x], [], xs)
+
+pure func lookAround(s: GameState, imagingLookS: float, radioLookS: float, withImaging: bool) -> (GameState, [Event]) {
+  let look = s.looks + 1;
+  let rs = scanAtRest(s.truth, s.seed, s.pos, s.t, imagingLookS, radioLookS, withImaging, look, s.radioCands, map(\p. p.world, s.positions), s.beliefs, s.radioLedger);
+  let sc = rs.scan;
+  let s1 = refreshOptions({ s | truth: sc.truth, beliefs: mergeBeliefs(s.beliefs, sc.beliefs), positions: mergePositions(s.positions, sc.positions),
+    radioLedger: s.radioLedger ++ rs.radio, radioCands: s.radioCands ++ rs.newCands, looks: look });
+  let what = if withImaging then "The instruments finish their look" else "The dish finishes its stare";
+  (s1, [eventNow(s1, "observe", what, "What the light shows is on the chart.")] ++ signalEvents(s1, s.radioLedger, rs.radio))
 }
 
 -- ------------------------------------------------------------------ legs
@@ -306,7 +333,7 @@ pure func arrive(s: GameState, leg: Leg) -> (GameState, [Event]) {
   let s1 = { s | pos: o.pos, at: o.world, atName: o.name, visited: s.visited ++ [o.world], legs: markArrived(s.legs) };
   let arrived = eventNow(s1, "arrival", "Arrival at ${o.name}", if o.isHome then "The ship is home at Sol." else "The drive cools. The ship is there.");
   if o.isHome then {
-    let (s2, evs) = lookAround({ s1 | phase: Docked }, stopLookS());
+    let (s2, evs) = lookAround({ s1 | phase: Docked }, stopLookS(), stopLookS(), true);
     (s2, [arrived] ++ evs)
   } else {
     let hs = match leg.snapshot { Some(snap) => arrivalReport(s1.truth, snap, s1.t), None => None };
@@ -458,19 +485,33 @@ pure func survey(s: GameState, d: Dilemma, a: Action) -> Result[(GameState, [Eve
       if over then Ok((s1, [se] ++ revs))
       else {
         let lookS = if stay * julianYearS() > cruiseLookS() then stay * julianYearS() else cruiseLookS();
-        let (s2, oevs) = lookAround({ s1 | phase: Docked }, lookS);
+        let (s2, oevs) = lookAround({ s1 | phase: Docked }, lookS, lookS, true);
         Ok((s2, [se] ++ revs ++ oevs))
       }
     }
   }
 
+-- A wait: the telescope's routine look at the end (stopLookS per world), and the dish listening
+-- the whole span (loop-lab §1.3).
 pure func waitHere(s: GameState, years: float) -> (GameState, [Event]) {
   let we = eventNow(s, "wait", "The ship waits", if years == 1.0 then "A year passes at rest." else "${show(floatToInt(years))} years pass at rest.");
   let (s1, revs, over) = advanceRest(s, years);
   if over then (s1, [we] ++ revs)
   else {
-    let (s2, oevs) = lookAround({ s1 | phase: Docked }, stopLookS());
+    let (s2, oevs) = lookAround({ s1 | phase: Docked }, stopLookS(), years * julianYearS(), true);
     (s2, [we] ++ revs ++ oevs)
+  }
+}
+
+-- A radio stare (loop-lab §1.3): the dish listens for the span, the telescope's records stand.
+pure func stareHere(s: GameState, a: Action) -> (GameState, [Event]) {
+  let years = a.cost.shipYears;
+  let se = eventNow(s, "stare", a.label, "The dish listens; every candidate is looked for again.");
+  let (s1, revs, over) = advanceRest(s, years);
+  if over then (s1, [se] ++ revs)
+  else {
+    let (s2, oevs) = lookAround({ s1 | phase: Docked }, 0.0, years * julianYearS(), false);
+    (s2, [se] ++ revs ++ oevs)
   }
 }
 
@@ -496,6 +537,7 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
     _ => Err({ key: a.key, reason: "not at a new arrival" })
   }
   else if a.kind == "wait" then Ok(waitHere(s, a.cost.shipYears))
+  else if a.kind == "stare" then Ok(stareHere(s, a))
   else if a.kind == "end" then Ok(endWith(s, "ended_at_sol"))
   else Err({ key: a.key, reason: "unknown action kind ${a.kind}" })
 
@@ -517,7 +559,7 @@ pure func refusalFor(s: GameState, key: string) -> Refusal =
 
 -- The stretch of time a step moved, for the Bridge's "while you were away" line: the clocks
 -- before and after (their difference is the time passed) and the news and answers received.
-pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait"
+pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare"
 
 pure func stretchOf(before: GameState, after: GameState, kind: string, evs: [Event]) -> StretchView {
   let news = filter(\e. e.kind == "news", evs);

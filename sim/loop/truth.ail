@@ -20,7 +20,8 @@ import stapledons/sim/data/detect (Suite, shipSuite)
 import stapledons/sim/data/presets (Preset, presetOf)
 import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LySetting, selectUniverseWithProb, selectUniverseWithCap,
   defaultSelectionCap, canonBaseline, epicSectorRadiusLy, epicEarthBudgetYr)
-import stapledons/sim/evidence (Target, Observation, WorldBelief, observeAtStop, priorOf, toWorldsBelief, worldCandidates, targetHostClasses)
+import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, observeAtStop, observeAtRest, radioRestReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses)
+import pkg/sunholo/observe/belief (HostClass)
 
 import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeCoreSource, farFieldTechPool, queryStopTargets)
 import stapledons/sim/lab_strategy (gaiaReachLy)
@@ -33,7 +34,7 @@ import std/string (startsWith, substring, formatFixed, length as strLength)
 import std/math (log10)
 import pkg/sunholo/worlds/propagate (Belief)
 import pkg/sunholo/celestial/kepler (Vec3)
-import std/list (map, filter, foldl, any)
+import std/list (map, filter, flatMap, foldl, any, length)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 
@@ -227,6 +228,53 @@ export pure func scan(tr: Truth, seed: int, pos: Vec3, t: float, lookS: float) -
     beliefs: wbs,
     positions: map(\tg. { world: tg.world, host: tg.host, pos: tg.pos }, detected),
     records: foldl(\n _r. n + 1, 0, rs)
+  }
+}
+
+-- A look at rest (loop-lab §1.3): the telescope integrates imagingLookS per world when withImaging
+-- (a radio stare leaves it out), the dish radioLookS (evidence.observeAtRest: TV over the whole
+-- look, a radar for one crossing, false candidates at the measured rate, candidates looked for
+-- again). look numbers the look (keyed draws); cands are the ship's narrowband candidates;
+-- knownWorlds the worlds it has seen. The dish listens as far as its records could reach
+-- (evidence.radioRestReachLy). A world with records in this look is weighed again on all the ship
+-- holds of it: its radio ledger (every narrowband look so far) and this look's radio, with this
+-- look's telescope records if it has any, else the telescope records of its last belief.
+export type RestScan = { scan: Scan, radio: [Observation], newCands: [RadioCand] }
+
+pure func isRadio(o: Observation) -> bool = o.instrument == (shipSuite()).receiver.id
+
+pure func uniq(xs: [string]) -> [string] = foldl(\acc x. if any(\y. y == x, acc) then acc else acc ++ [x], [], xs)
+
+pure func oldOptical(world: string, old: [WorldBelief]) -> [Observation] =
+  match old { [] => [], b :: rest => if b.world == world then filter(\o. not isRadio(o), b.records) else oldOptical(world, rest) }
+
+pure func weighedRecords(world: string, fresh: [Observation], old: [WorldBelief], ledger: [Observation]) -> [Observation] {
+  let mine = filter(\o. o.world == world, fresh);
+  let optical = filter(\o. not isRadio(o), mine);
+  (if length(optical) > 0 then optical else oldOptical(world, old)) ++ filter(\o. o.world == world, ledger) ++ filter(isRadio, mine)
+}
+
+export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLookS: float, radioLookS: float, withImaging: bool, look: int,
+  cands: [RadioCand], knownWorlds: [string], old: [WorldBelief], ledger: [Observation]) -> RestScan {
+  let suite = shipSuite();
+  let radioR = radioRestReachLy(suite, radioLookS);
+  let ts = queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), pos, imagingRadiusLy(), radioR, radioR, tr.farPool);
+  let r = observeAtRest(suite, imagingLookS, radioLookS, withImaging, look, cands, knownWorlds, ts, pos, t);
+  let worlds = uniq(map(\o. o.world, r.records));
+  let all = flatMap(\w. weighedRecords(w, r.records, old, ledger), worlds);
+  let hosts = targetHostClasses(ts) ++ map(\b. (b.world, b.hostClass), old);
+  let wbs = worldCandidates(tr.priorVec, hosts, all);
+  let seen = map(\wb. wb.world, wbs);
+  let detected = filter(\tg. any(\w. w == tg.world, seen), ts);
+  {
+    scan: {
+      truth: { tr | known: knownWith(tr.known, detected) },
+      beliefs: wbs,
+      positions: map(\tg. { world: tg.world, host: tg.host, pos: tg.pos }, detected),
+      records: length(r.records)
+    },
+    radio: filter(isRadio, r.records),
+    newCands: r.newCands
   }
 }
 

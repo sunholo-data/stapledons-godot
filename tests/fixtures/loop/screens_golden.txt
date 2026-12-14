@@ -229,6 +229,7 @@ keys
    then [c] conserve  [s] cruise  [p] push   [h] the way home                                       
    [y] commit: final, nothing undoes it  [x] cancel a plan  [e] end the voyage (at Sol only)        
    [w] wait here a year  [W] wait here ten years (news from home keeps arriving; the chart is redra…
+   [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
    [←][→] or [Tab] the panels  [Esc] or [b] home (the Bridge)  on the Bridge [↑][↓] choose, [Enter]…
    [t] watch tick: off · month · year; with a tick the ribbon stops at each tick row until a key    

@@ -10,7 +10,7 @@ import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileVi
 import stapledons/sim/loop/state (GameState, loopParams)
 import stapledons/sim/loop/step (newGame, legal, step, stepKey, isEnded, tripFor)
 import stapledons/sim/loop/actions (findPlan, refreshOptions)
-import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, stopLookS)
+import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS)
 import stapledons/sim/evidence (Target)
 import stapledons/sim/data/detect (radarShare)
 import stapledons/sim/universe (stapledon3000LySetting, stapledon3000LyProbability, drawUniforms, canonBaseline)
@@ -433,7 +433,8 @@ pure func cruiseShown(ls: [string], c: CandidateView) -> bool =
   }
 
 pure func otherShown(ls: [string], v: View) -> bool =
-  all(\a. if a.kind == "plan" then true else onOneLine(ls, ["[${a.key}]"] ++ (if a.cost.shipYears > 0.0 then [years(a.cost.shipYears)] else [])), v.actions)
+  all(\a. if a.kind == "plan" then true else onOneLine(ls, ["[${a.key}]"] ++ (if a.kind == "stare" then [" +${show(roundInt(a.cost.shipYears * 365.25))} day"]
+    else if a.cost.shipYears > 0.0 then [years(a.cost.shipYears)] else [])), v.actions)
 
 pure func allCands(v: View) -> [CandidateView] = v.candidates ++ (match v.home { Some(h) => [h], None => [] })
 
@@ -606,6 +607,34 @@ pure func checkStops(seed: int) -> bool {
   }
 }
 
+-- Long stares (loop-lab §1.3): at rest the dish can listen a day (d) or 30 days (a). Each costs
+-- its span on both clocks like a wait; its card shows the cost and what the dish reaches before
+-- the key is pressed (D-21); the telescope's records stand; the ribbon shows the stare.
+pure func stareCard(v: View, key: string, days: float) -> bool =
+  match find(\a. a.key == key, v.actions) {
+    None => false,
+    Some(a) => a.kind == "stare" && near(a.cost.shipYears, days / 365.25, 1.0e-12) && near(a.cost.earthYears, days / 365.25, 1.0e-12)
+      && a.cost.massKg == 0.0 && any(\r. startsWith(r, "TV to "), a.reasons) && any(\r. startsWith(r, "radar to 457 ly if one crosses, 1 in "), a.reasons)
+  }
+
+pure func opticalCount(s: GameState) -> int =
+  foldl(\n b. n + length(filter(\o. o.instrument != "dish-100m", b.records)), 0, s.beliefs)
+
+pure func checkStare(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let v0 = observe(s0);
+  stareCard(v0, "d", 1.0) && stareCard(v0, "a", 30.0)
+    && (match stepKey(s0, "a") {
+      Err(_) => false,
+      Ok((s1, evs)) => near(s1.t, s0.t + 30.0 / 365.25, 1.0e-12) && near(s1.tau, s0.tau + 30.0 / 365.25, 1.0e-12)
+        && phaseOf(s1) == "docked" && any(\e. e.kind == "stare", evs) && any(\e. e.kind == "observe", evs)
+        && opticalCount(s1) == opticalCount(s0) && s1.looks == s0.looks + 1
+        && (match (observe(s1)).stretch { Some(st) => st.kind == "stare", None => false })
+    })
+}
+
+test "stare: at rest the dish listens a day or 30 days, both clocks run, the card shows the cost and the reach first, the telescope's records stand" { checkStare(7) }
+
 pure func checkRibbonStable() -> bool = checkLongLeg(7) && checkLongWait(7) && checkStops(7) && checkWatchChangesNothing()
 
 test "ribbonStable: long legs and long waits read one row per year with news dated as sent, and the watch tick changes nothing in the game" { checkRibbonStable() }
@@ -775,23 +804,26 @@ test "headerUniverse: the run header records the universe; an old header replays
 
 -- The selected universe reaches the voyage (design §1): its far field fills the selection's
 -- 3,000 ly sector at the universe's own density (the dial keeps the Gaia sphere), and where the
--- physics allows a minds world to be heard, it is: a ship that stops 20 ly from a radar-loud
--- technological lineage, when the light reaching it left during the lineage's technological
--- years, hears it (kind techno) and its chance of minds there rises over a hundredfold above the
--- universe's prior. (Not to certainty: sunholo/observe's leakage row with the 0.999 confidence
--- cap gives a likelihood ratio of about 170, so a prior of 1 in 40,000 becomes about 1 in 300.
--- A finding for Mark, not tuned here.)
-pure func loudTech(t: Target) -> bool =
-  nthOr(t.u, 2, 1.0) < radarShare() && (match t.history.mind { Some(_) => true, None => false })
+-- physics allows a minds world to be heard, it is (loop-lab §1.3): a ship resting 1 ly from a
+-- technological lineage, while the light reaching it left during the lineage's technological
+-- years, hears its TV carrier in a 30-day look (SNR 23.6, over the search's S/N 10) as a
+-- candidate, and the next 30-day look confirms it: minds near certain there. (From 20 ly, as
+-- before D-187, nothing is heard: the carrier reaches 1.54 ly in 30 days, and a radar is on the
+-- ship only for a crossing, 1 in 147,170 per 30 days.)
+pure func techLineage(t: Target) -> bool = match t.history.mind { Some(_) => true, None => false }
 
 pure func heardNear(tr: Truth, seed: int, t: Target) -> bool =
   match t.history.mind {
     None => false,
     Some(m) => {
-      let pos = { x: t.pos.x + 20.0, y: t.pos.y, z: t.pos.z };
-      let when = (m.techT + m.endT) / 2.0 + 20.0;
-      let sc = scan(tr, seed, pos, when, stopLookS());
-      any(\wb. wb.world == t.world && wb.kind == "techno" && nthOr(wb.p, 4, 0.0) > 100.0 * nthOr(tr.priorVec, 4, 0.0), sc.beliefs)
+      let pos = { x: t.pos.x + 1.0, y: t.pos.y, z: t.pos.z };
+      let when = (m.techT + m.endT) / 2.0 + 1.0;
+      let a = scanAtRest(tr, seed, pos, when, stopLookS(), stopLookS(), true, 1, [], [], [], []);
+      let b = scanAtRest(a.scan.truth, seed, pos, when + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, [], a.scan.beliefs, a.radio);
+      let mine = \wbs. filter(\wb. wb.world == t.world, wbs);
+      any(\wb. wb.kind == "techno" && nthOr(wb.p, 4, 0.0) > 100.0 * nthOr(tr.priorVec, 4, 0.0) && nthOr(wb.p, 4, 0.0) < 0.5, mine(a.scan.beliefs))
+        && any(\wb. nthOr(wb.p, 4, 0.0) > 0.999, mine(b.scan.beliefs))
+        && length(filter(\c. c.world == t.world, a.newCands)) == 1
     }
   }
 
@@ -801,10 +833,10 @@ pure func checkSelectedReach(seed: int) -> bool {
   let far = foldl(\m t. if norm(t.pos) > m then norm(t.pos) else m, 0.0, tr.farPool);
   let farDial = foldl(\m t. if norm(t.pos) > m then norm(t.pos) else m, 0.0, dial.farPool);
   far > 326.1563777 && far <= 3000.0 && farDial <= 326.1563777
-    && (match find(loudTech, tr.farPool) { Some(t) => heardNear(tr, seed, t), None => false })
+    && (match find(techLineage, tr.farPool) { Some(t) => heardNear(tr, seed, t), None => false })
 }
 
-test "selectedReach: the selected universe fills the 3,000 ly sector, and a minds world is heard from 20 ly (seed 3)" { checkSelectedReach(3) }
+test "selectedReach: the selected universe fills the 3,000 ly sector, and a minds world 1 ly away is a candidate after one 30-day look and confirmed by the next (seed 3)" { checkSelectedReach(3) }
 
 -- The reveal (design §1, D-68; universe.revealUniverseAtArchive): the run's end, and only the
 -- end, says which universe this was. Before the end no View carries the draw, its 1-in-N or the

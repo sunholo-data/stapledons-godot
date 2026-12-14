@@ -65,8 +65,8 @@ key script reproduces a run.
 
 | Phase | Meaning | Keys |
 |---|---|---|
-| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `e` end the voyage (at Sol only) |
-| `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` |
+| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); `e` end the voyage (at Sol only) |
+| `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` `d` `a` (each drops the plan, as a wait always has) |
 | `decision` | A jump stopped at an event that needs the captain (a crisis, or the test dilemma) | `1` `2` `3` (the options of `View.decision`) |
 | `survey` | Just arrived at a star: choose survey depth (strategy_decisions.stopoverDilemma). The chart (`candidates`, `home`) already lists where the ship could go next, redrawn from the arrival star with the light and free mass as of arrival; no plan key is legal until the survey is chosen, and the survey's look redraws the chart (costs recalculated) | `1` flyby, `2` 30-day survey, `3` 90-day harvest |
 | `ended` | The run is over; `View.ending` holds the chronicle | none |
@@ -88,6 +88,30 @@ week has arrived, Earth's answer to the course (`reply`) when its light arrives,
 the sky at the end (`observe`): the chart is redrawn from fresher light. Nothing else happens at
 rest. A wait stops early, and ends the run, at the captain's end age or at Earth's clock.
 
+The dish listens the whole span of a wait (see "Listening"): the look at the end integrates the
+radio over the wait, and the telescope integrates its usual 30 days.
+
+## Listening (a radio stare at rest; loop-lab §1.3)
+
+`d` listens one day and `a` thirty (`actions.stareSpans()`, kind `stare`). Both clocks run for the
+span, as in a wait, and it stops at the limits the same way. The dish integrates the span; the
+telescope does not look, and the telescope's records of each world stand. The card (`reasons`)
+says, before the key, how far the dish reaches in that span: the TV carrier over the whole span,
+a radar for one crossing and the chance one crosses (evidence.tvReachLy, radarReachLy,
+radarCrossingChance), and how many candidates it looks at again. Events: `stare`, then `observe`,
+then one `signal` per world whose narrowband status changed.
+
+Narrowband radio (evidence.observeAtRest, at every look at rest: the opening, an arrival, a survey,
+a wait, a stare): a hit is S/N 10 or more (the search's threshold, Price et al. 2020); a known
+world (catalogued, or seen before) can give a false signal of interest at the rate Breakthrough
+Listen measured, 1 in 2,769 looks. The first hit at a world is a **candidate** (`signal`: "A
+narrowband signal at …"); every later look at rest looks for it again, at the S/N a steady
+transmitter at the first hit's flux would give over the new look. Seen again it is **confirmed**;
+not seen, the record is a miss at that S/N, and the belief falls back by how deep the re-look was
+(a re-look as deep as the first halves the odds; twice as deep and more puts it below the prior).
+The ship keeps every narrowband record it made (`GameState.radioLedger`, kernel-only), so a
+world's belief weighs all its looks. The View carries only beliefs, as before.
+
 ## Endings (limits)
 
 The run ends when the captain's age **reaches** `Setup.endAge` or Earth's clock **reaches**
@@ -103,7 +127,7 @@ limitsEndExactly` (exact, just short and just past, for waits, a survey and a ju
 | Field | Meaning |
 |---|---|
 | `key` | What the player types |
-| `kind` | `plan` `commit` `cancel` `choose` `survey` `wait` `end` |
+| `kind` | `plan` `commit` `cancel` `choose` `survey` `wait` `stare` `end` |
 | `label` | Short words, no numbers |
 | `target` | World id for plan/commit (`Sol` for home); decision id for choose/survey |
 | `choice` | Burn profile id (`conserve_mass`, `standard_cruise`, `relativistic_push`) for plan/commit; option id for choose/survey |
@@ -125,7 +149,7 @@ from events alone.
 | `captainAge` | Captain's age (30 + shipYears) |
 | `newestLightYears` | The Earth year whose light is the newest reaching the ship |
 | `sentYears` | For light-cone news: the Earth year it was sent; `None` otherwise |
-| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `ending` |
+| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `stare` `signal` `ending` |
 | `title`, `text` | Short words |
 | `needsDecision` | True on the event a jump stopped at |
 
@@ -153,7 +177,7 @@ the course the ship sent home at commit, received when its light reaches the shi
 | `recent` | [`Event`] | The last 60 events |
 | `actions` | [`Action`] | Same as `legal(s)` |
 | `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`), legs, stars visited, totals, every hindsight, and `universe` (`UniverseView`, below). Facts only, no score |
-| `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
+| `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `stare`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
 
 `ProfileView`: `key`, `kind`, `label`, `cost`, `cruiseOneMinusBeta`, `cruiseGamma`,
 `earthPerShipYear` (the leg's Earth years over its ship years, the two `cost` fields divided; 0 when

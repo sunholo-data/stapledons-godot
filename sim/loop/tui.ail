@@ -148,7 +148,7 @@ pure func answerFirst(v: View) -> string =
 
 pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "t" then stay(cycleWatch(u))
-  else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "e" || v.phase == "decision" || v.phase == "survey")
+  else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
   then { ui: { u | digits: "", message: "" }, act: Some(k), note: None }
   else if (v.phase == "survey" || v.phase == "decision") && (k == "c" || k == "s" || k == "p" || k == "h") then say(u, answerFirst(v))
   else match screenFor(k) {
@@ -164,6 +164,8 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
       "x" => say(u, "no plan to cancel"),
       "w" => say(u, "you can't wait now"),
       "W" => say(u, "you can't wait now"),
+      "d" => say(u, "you can't listen now: only at rest"),
+      "a" => say(u, "you can't listen now: only at rest"),
       "e" => say(u, "the voyage can only end at Sol"),
       _ => if isDigit(k) then (if v.phase == "decision" || v.phase == "survey" then say(u, "choose one of the options shown") else pickDigit(u, v, k))
            else say(u, "'${k}' does nothing here (? for help)")
@@ -232,7 +234,7 @@ export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field 
 -- first tick row and each key shows the next (onWatching). A plan or a cancel stays where the
 -- player is.
 export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui = {
-  let timeMoves = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "end"
+  let timeMoves = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "end"
   let base = { u | inputs: u.inputs + 1, digits: "", message: "", cursor: 0 - 1 }
   if timeMoves then (if u.watch > 0 && ribbonRowCount(events) > 0
     then { base | ribbon: events, shown: nextStop(events, watchName(u.watch), 0), screen: Ribbon, watching: true }

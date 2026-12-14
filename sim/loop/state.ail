@@ -8,7 +8,7 @@ module stapledons/sim/loop/state
 import stapledons/sim/loop/types (Setup, Event, LegView, HindsightView, StretchView, UniverseView)
 import stapledons/sim/loop/truth (Truth, WorldPos)
 import stapledons/sim/core (Params as ShipParams, defaultParams, availableKgStart)
-import stapledons/sim/evidence (WorldBelief)
+import stapledons/sim/evidence (WorldBelief, Observation, RadioCand)
 import stapledons/sim/hindsight (CommitSnapshot)
 import stapledons/sim/earth_link (Link)
 import stapledons/sim/strategy_decisions (BurnProfile, StrategyLedger, Dilemma)
@@ -99,6 +99,9 @@ export type GameState = {
   logRev: [Event],
   steps: int,
   stretch: Option[StretchView],
+  radioLedger: [Observation],
+  radioCands: [RadioCand],
+  looks: int,
   truth: Truth
 }
 

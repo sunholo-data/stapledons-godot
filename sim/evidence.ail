@@ -50,7 +50,7 @@ module stapledons/sim/evidence
 --                    registry budget or no instrument ruling yet. Receiver
 --                    false alarms. Worlds in the ship's own system (closer
 --                    than inSystemLy): arrival is a different observation.
-import ./data/detect (Suite, Telescope, assumedGeomAlbedo, radarShare, imagingSnr, clearsIwa, aboveFloor, leakSnr)
+import ./data/detect (Suite, Telescope, Leak, assumedGeomAlbedo, radarShare, radarProgrammesPerWorld, imagingSnr, clearsIwa, aboveFloor, leakSnr, leakReachLy)
 import ./worlds_model (StarRow, Planet, PSynthesised, NotHabitable)
 import ./rng (idHash, keyed, unit53)
 import pkg/sunholo/worlds/dial (Params as WorldParams)
@@ -63,12 +63,14 @@ import pkg/sunholo/observe/lightcone (seenAt)
 import pkg/sunholo/observe/belief (Signal, O2, O2CH4, RedEdge, Leakage, HostClass, HostFGK, HostM, Observation as BeliefObs, Posterior, likelihood, stateOfIndex, posterior, pLife, pMind, pLifeCeiling)
 import pkg/sunholo/observe/constants (pi, lightYearM, auM, earthRadiusM, solarRadiusM, snrHint, snrStrong)
 import pkg/sunholo/observe/photon (Blackbody, planetContrast, photonRate, snr as photonSnr, darkRate)
-import pkg/sunholo/observe/link (fluxWm2)
+import pkg/sunholo/observe/link (fluxWm2, sefdWm2Hz)
+import pkg/sunholo/observe/ladder (typicalRadarOnS, areciboRandomLitShare)
+import pkg/sunholo/observe/seti (soiRatePerLook, referenceWindowFraction, searchThresholdSnr, detectionProb)
 import pkg/sunholo/relativity/optics (gammaOnePlusBetaCos)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/option (Option, Some, None)
 import std/list (map, filter, flatMap, nthOr, length, foldl, any)
-import std/math (sqrt, sin, cos, floor, absFloat)
+import std/math (sqrt, sin, cos, floor, absFloat, exp, floatToInt)
 import std/json (Json, jo, kv, ja, js, jnum, jb, jn, encode)
 
 -- ---------- the records ----------
@@ -240,6 +242,12 @@ pure func spectral(base:Observation,h:HostClass,q:Quantity,seen:bool) -> Observa
 -- known: the ship knows the world is there (catalogued, or seen in this
 -- survey). A silence is recorded only for a known world: a non-detection
 -- naming a planet nobody has seen would itself reveal it (D-68).
+--
+-- The legacy radio of the campaign drivers (the loop kernel uses radioAtRest
+-- below). Since sunholo/observe 0.3.0 a narrowband silence is weighed by the
+-- SNR it could have reached with a transmitter there; a radar's beam is on
+-- the ship only for a crossing, so the silence a look can vouch for is the
+-- always-on class's (TV), not the radar's.
 pure func radioRecords(s:Suite,t:Target,e:Emission,dist:float,base:Observation,known:bool) -> [Observation] {
  let radar=leakSnr(s.receiver,s.radar,dist);
  let tv=leakSnr(s.receiver,s.tv,dist);
@@ -247,7 +255,7 @@ pure func radioRecords(s:Suite,t:Target,e:Emission,dist:float,base:Observation,k
  let heard=\x eirp. [{row | value:fluxWm2(eirp,dist*lightYearM()),snr:x,level:levelOf(x),falsePositiveNotes:falsePositives(QLeakage,t.hostClass)}];
  if e.radar && radar>=snrHint() then heard(radar,s.radar.eirpW)
  else if e.tv && tv>=snrHint() then heard(tv,s.tv.eirpW)
- else if known && radar>=snrHint() then [{row | detected:false,value:0.0,snr:radar,level:levelOf(radar)}]
+ else if known && tv>=snrHint() then [{row | detected:false,value:0.0,snr:tv,level:levelOf(tv)}]
  else []
 }
 -- Everything the full passive suite records of one world from obs at galaxy
@@ -272,6 +280,163 @@ export pure func observeTarget(s:Suite,lookS:float,t:Target,obs:Vec3,time:float)
 -- At a stop the full passive suite runs on every world given.
 export pure func observeAtStop(s:Suite,lookS:float,ts:[Target],obs:Vec3,time:float) -> [Observation] =
  flatMap(\t. observeTarget(s,lookS,t,obs,time),ts)
+
+-- ---------- at rest, for the loop kernel: radio by the ladder and SETI practice ----------
+-- loop-lab.md §1.3 "Hearing and believing" (ledger D-187: pure physics first).
+--
+-- What the dish hears in a look of radioLookS seconds at rest:
+--   TV-class leakage  always on (observation.md §7.2: a broadcast beam is wide
+--                     and the planet turns): integrated over the whole look, so
+--                     its reach grows as the look's fourth root (§2.6).
+--   radar leakage     on the ship only while a radar's beam crosses it: one
+--                     crossing integrates the registry's on-signal time,
+--                     217.6 s, whatever the look's length (observe
+--                     ladder.typicalRadarOnS, OB-127), and crossings come at the
+--                     registry's rate for a receiver in a random direction, so
+--                     a longer look gains crossings, not reach (§7.1, OB-150).
+--                     Whether one comes in this look is keyed per world and look.
+--   the threshold    a narrowband hit is S/N 10 or more (seti.searchThresholdSnr,
+--                     Price et al. 2020): with 2.5e11 trials a search crosses
+--                     the hint by chance (OB-152). A transmitter expected at
+--                     SNR y is a hit with chance Q(10 - y) (seti.detectionProb,
+--                     keyed per world and look); the record carries y.
+--   false candidates  a known world gives a false signal of interest at the
+--                     rate Breakthrough Listen measured (observe
+--                     seti.soiRatePerLook, 1 in 2,769 target observations; it
+--                     includes Earth's interference, so for the ship it is an
+--                     upper bound), recorded at the threshold, SNR 10.
+--   re-observation    a world the ship already holds a candidate for (a
+--                     RadioCand) is looked for again at the candidate's
+--                     frequency. A real transmitter still on is detected; a
+--                     false one returns only by a second false alarm inside the
+--                     window (seti.referenceWindowFraction). Otherwise the look
+--                     is a miss at the SNR a steady transmitter at the
+--                     candidate's flux would have reached: SNR x sqrt(look /
+--                     the candidate's integration).
+--   silence           a known world with no candidate gets a miss where the
+--                     always-on class would have reached the threshold.
+-- The record says nothing about which of these made it: the belief weighs a
+-- detection by the false-alarm chance (observe belief, seti).
+
+-- A candidate the ship carries from look to look: the world, the SNR of its
+-- first detection and the integration that SNR came from.
+export type RadioCand = {world:string,snr:float,seconds:float}
+-- What a look at rest gives: the records and the candidates new in this look.
+export type RestLook = {records:[Observation],newCands:[RadioCand]}
+
+export pure func radarOnS() -> float = typicalRadarOnS()
+-- The chance that at least one radar crossing comes in a look of lookS seconds:
+-- 1 - exp(-programmes x the lit share x lookS / the on-signal time).
+export pure func radarCrossingChance(lookS:float) -> float =
+ 1.0-exp(0.0-radarProgrammesPerWorld()*areciboRandomLitShare()*lookS/radarOnS())
+pure func radarCrossing(s:Suite) -> Leak = {s.radar | seconds:radarOnS()}
+pure func tvOver(s:Suite,lookS:float) -> Leak = {s.tv | seconds:if lookS*s.tv.bandwidthHz>=1.0 then lookS else 1.0/s.tv.bandwidthHz}
+export pure func radarCrossingSnr(s:Suite,dist:float) -> float = leakSnr(s.receiver,radarCrossing(s),dist)
+export pure func tvLookSnr(s:Suite,dist:float,lookS:float) -> float = leakSnr(s.receiver,tvOver(s,lookS),dist)
+-- The narrowband search's threshold, S/N 10 (seti.searchThresholdSnr).
+export pure func narrowbandThreshold() -> float = searchThresholdSnr()
+-- How far each class reaches the threshold: a radar crossing (whatever the look) and the TV
+-- carrier over the look; and how far a hint would reach (§7's rows), for comparison.
+export pure func radarReachLy(s:Suite) -> float = leakReachLy(s.receiver,radarCrossing(s),narrowbandThreshold())
+export pure func tvReachLy(s:Suite,lookS:float) -> float = leakReachLy(s.receiver,tvOver(s,lookS),narrowbandThreshold())
+export pure func radarHintReachLy(s:Suite) -> float = leakReachLy(s.receiver,radarCrossing(s),snrHint())
+export pure func tvHintReachLy(s:Suite,lookS:float) -> float = leakReachLy(s.receiver,tvOver(s,lookS),snrHint())
+-- How far the dish need look for any narrowband hit in a look: where a transmitter expected at
+-- the hint still has a chance Q(5) of a hit, about 3e-7, inside every keyed draw's resolution.
+export pure func radioRestReachLy(s:Suite,lookS:float) -> float {
+ let a=radarHintReachLy(s);
+ let b=tvHintReachLy(s,lookS);
+ if a>b then a else b
+}
+-- The flux that gives SNR x in channel B after t seconds: x SEFD B / sqrt(B t).
+pure func fluxForSnr(s:Suite,x:float,bw:float,seconds:float) -> float =
+ x*sefdWm2Hz(s.receiver.areaM2,s.receiver.tSysK)*bw/sqrt(bw*seconds)
+-- Uniforms per world and look, keyed on the world's own radar uniform.
+pure func lookDraw(t:Target,look:int,slot:int) -> float =
+ unit53(keyed(floatToInt(nthOr(t.u,2,0.5)*9007199254740992.0),0x72616469,slot,look))
+pure func findCand(world:string,cs:[RadioCand]) -> Option[RadioCand] = match cs {
+ []=>None,
+ c::rest=>if c.world==world then Some(c) else findCand(world,rest)
+}
+type Heard = {snr:float,flux:float,seconds:float}
+pure func louder(a:Heard,b:Heard) -> Heard = if b.snr>a.snr then b else a
+export pure func radioAtRest(s:Suite,lookS:float,look:int,cands:[RadioCand],t:Target,e:Emission,dist:float,base:Observation,known:bool) -> RestLook {
+ let none={snr:0.0,flux:0.0,seconds:0.0};
+ let radarX=radarCrossingSnr(s,dist);
+ let tvX=tvLookSnr(s,dist,lookS);
+ let thr=narrowbandThreshold();
+ let crossed=e.tv && lookDraw(t,look,0)<radarCrossingChance(lookS);
+ let hit=\y. y>=snrHint() && lookDraw(t,look,2)<detectionProb(y,thr);
+ let viaRadar=if crossed && hit(radarX) then {snr:radarX,flux:fluxWm2(s.radar.eirpW,dist*lightYearM()),seconds:radarOnS()} else none;
+ let viaTv=if e.tv && hit(tvX) then {snr:tvX,flux:fluxWm2(s.tv.eirpW,dist*lightYearM()),seconds:lookS} else none;
+ let real=louder(viaRadar,viaTv);
+ let heardReal=real.snr>0.0;
+ let falseSoi={snr:thr,flux:fluxForSnr(s,thr,s.radar.bandwidthHz,lookS),seconds:lookS};
+ let row={base | instrument:s.receiver.id,method:Radio,quantity:QLeakage};
+ let seen=\h. {row | value:h.flux,snr:h.snr,level:levelOf(h.snr),falsePositiveNotes:falsePositives(QLeakage,t.hostClass)};
+ let miss=\y. {row | detected:false,value:0.0,snr:y,level:levelOf(y)};
+ match findCand(t.world,cands) {
+  Some(c)=>
+   if heardReal then {records:[seen(real)],newCands:[]}
+   else if lookDraw(t,look,1)<soiRatePerLook()*referenceWindowFraction() then {records:[seen(falseSoi)],newCands:[]}
+   else {
+    let y=if c.seconds>0.0 then c.snr*sqrt(lookS/c.seconds) else 0.0;
+    {records:if y>0.0 then [miss(y)] else [],newCands:[]}
+   },
+  None=>
+   if heardReal then {records:[seen(real)],newCands:[{world:t.world,snr:real.snr,seconds:real.seconds}]}
+   else if known && lookDraw(t,look,1)<soiRatePerLook() then {records:[seen(falseSoi)],newCands:[{world:t.world,snr:falseSoi.snr,seconds:falseSoi.seconds}]}
+   else if known && tvX>=thr then {records:[miss(tvX)],newCands:[]}
+   else {records:[],newCands:[]}
+ }
+}
+
+-- Everything the suite records of one world in a look at rest. withImaging:
+-- the telescope's look (imagingLookS) runs too; a radio stare leaves it out.
+-- knownWorlds: worlds the ship has seen before (it knows they are there).
+export pure func observeTargetAtRest(s:Suite,imagingLookS:float,radioLookS:float,withImaging:bool,look:int,cands:[RadioCand],knownWorlds:[string],
+ t:Target,obs:Vec3,time:float) -> RestLook {
+ let dist=norm(sub(t.pos,obs));
+ if dist<inSystemLy() then {records:[],newCands:[]} else {
+  let tEm=seenAt(time,obs,t.pos);
+  let e=emissionAt(t,tEm);
+  let di=if withImaging then directLook(s,t,dist,1.0,1.0,imagingLookS) else noLook();
+  let tr=if withImaging then transitLook(s,t,obs,dist,imagingLookS) else noLook();
+  let base={world:t.world,host:t.host,instrument:s.telescope.id,method:DirectImaging,quantity:QPlanet,detected:true,
+   value:0.0,snr:0.0,level:Hint,lastLightYear:tEm,falsePositiveNotes:[]};
+  let imaged={base | snr:di.snr,level:levelOf(di.snr)};
+  let optical=(if di.seen then [{imaged | value:di.value},
+    spectral(imaged,t.hostClass,if e.oxygen && e.methane then QOxygenMethane else QOxygen,e.oxygen),
+    spectral(imaged,t.hostClass,QRedEdge,e.redEdge)] else [])
+   ++ (if tr.seen then [{base | method:Transit,value:tr.value,snr:tr.snr,level:levelOf(tr.snr)}] else []);
+  let known=t.catalogued || di.seen || tr.seen || any(\w. w==t.world,knownWorlds);
+  let r=radioAtRest(s,radioLookS,look,cands,t,e,dist,base,known);
+  {records:optical++r.records,newCands:r.newCands}
+ }
+}
+export pure func observeAtRest(s:Suite,imagingLookS:float,radioLookS:float,withImaging:bool,look:int,cands:[RadioCand],knownWorlds:[string],
+ ts:[Target],obs:Vec3,time:float) -> RestLook =
+ foldl(\acc t. {
+  let r=observeTargetAtRest(s,imagingLookS,radioLookS,withImaging,look,cands,knownWorlds,t,obs,time);
+  {records:acc.records++r.records,newCands:acc.newCands++r.newCands}
+ },{records:[],newCands:[]},ts)
+
+-- What the ship's radio records of one world say: no narrowband record
+-- (""), one detection not yet looked for again ("candidate"), seen again
+-- ("confirmed"), or looked for again and not seen ("not seen again").
+-- Records in the order they were made.
+export pure func narrowbandStatus(rs:[Observation]) -> string {
+ let radio=filter(\o. o.quantity==QLeakage,rs);
+ let firstSeen=dropUntilSeen(radio);
+ match firstSeen {
+  []=>"",
+  _::later=>if any(\o. o.detected,later) then "confirmed" else if length(later)>0 then "not seen again" else "candidate"
+ }
+}
+pure func dropUntilSeen(rs:[Observation]) -> [Observation] = match rs {
+ []=>[],
+ o::rest=>if o.detected then rs else dropUntilSeen(rest)
+}
 
 -- Diagnostics (sim/tools/evidence_probe.ail): every gate of the stop look on
 -- one world, through the same functions the records use, so a loss between

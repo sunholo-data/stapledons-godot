@@ -7,7 +7,8 @@ module stapledons/sim/evidence_test
 import ./evidence (Target, Observation, Emission, Method, DirectImaging, Transit, Radio, Quantity, QPlanet, QOxygen, QOxygenMethane, QRedEdge, QLeakage,
  Level, Hint, Strong, WorldBelief, observeTarget, observeAtStop, observeAtCruise, emissionAt, targetOf, targetsOf, signalUniforms, cosInclination,
  cruiseDoppler, cruiseReadable, falsePositives, signalOf, detections, ledgerText, inSystemLy, stagesOf,
- priorOf, toWorldsBelief, beliefOf, worldCandidates, targetHostClasses, evidenceWireText)
+ priorOf, toWorldsBelief, beliefOf, worldCandidates, targetHostClasses, evidenceWireText,
+ RadioCand, RestLook, observeTargetAtRest, radarCrossingChance, radarHintReachLy, tvHintReachLy, radarReachLy, tvReachLy, radioRestReachLy, narrowbandStatus)
 import ./data/detect (Suite, Detect, shipSuite, largeArray, radarShare, imagingBudget, absMagV, referenceTelescope, configuredDetector, noDetector, idealDetector, leakReachLy)
 import ./data/presets (presetOf)
 import ./worlds_model (StarRow, Planet, systemFrom)
@@ -92,15 +93,19 @@ pure func notesBlind() -> bool {
 }
 test "AC3 a living and a dead M-dwarf world with O2 alone give the same O2 record, notes included" {notesBlind()}
 pure func quietMinds() -> bool {
- -- 100 ly: inside the radar's reach, beyond the inner working angle and the TV carrier's reach.
+ -- 100 ly: inside the radar's reach, beyond the inner working angle and the TV carrier's reach. A
+ -- radar is on the ship only for a crossing (observation.md §7.1), so its silence vouches for
+ -- nothing: a known or imaged world there gets no radio record. Silence is recorded only where
+ -- the always-on class (TV) would have been heard: a known sterile world at 0.3 ly.
  let hidden=see(twin("quiet",100.0,always(),quiet()),look());
  let known=see({twin("quiet",100.0,always(),quiet()) | catalogued:true},look());
  let imaged=see(twin("quiet",50.0,always(),quiet()),look());
+ let near=see({twin("near-sterile",0.3,sterile(),quiet()) | catalogued:true},look());
  (emissionAt(twin("quiet",100.0,always(),quiet()),0.0)).tv && length(hidden)==0
- && length(known)==1 && has(known,QLeakage,Radio,false) && not mentions(detections(known),QLeakage)
- && has(imaged,QPlanet,DirectImaging,true) && has(imaged,QLeakage,Radio,false) && not mentions(detections(imaged),QLeakage)
+ && length(known)==0 && not mentions(imaged,QLeakage) && has(imaged,QPlanet,DirectImaging,true)
+ && has(near,QLeakage,Radio,false) && not mentions(detections(near),QLeakage)
 }
-test "AC3 a quiet technological world at distance gives no technosignature detection; a known or imaged one records the silence" {quietMinds()}
+test "AC3 a quiet technological world at distance gives no technosignature record; silence is recorded only where the always-on carrier would be heard" {quietMinds()}
 
 -- ---------- D-68 groundwork ----------
 pure func skyWith(far:History,farU:[float],inside:History) -> string = ledgerText(observeAtStop(suite(),look(),
@@ -179,7 +184,7 @@ pure func transit() -> bool {
  let depth=pow(0.92*earthRadiusM()/(0.1192*695700000.0),2.0);
  -- from 2 ly off the axis the line of sight tilts 2.9 degrees: outside the 1.1 degrees that R_star / a allows
  let tilted=observeTarget(suite(),look(),edgeOn,{x:0.0,y:0.0,z:2.0},0.0);
- length(rs)==2 && has(rs,QLeakage,Radio,false) && any(\o. o.quantity==QPlanet && o.method==Transit && absFloat(o.value-depth)<0.000000000001 && o.instrument==(suite()).telescope.id,rs)
+ length(rs)==1 && not mentions(rs,QLeakage) && any(\o. o.quantity==QPlanet && o.method==Transit && absFloat(o.value-depth)<0.000000000001 && o.instrument==(suite()).telescope.id,rs)
  && not mentions(rs,QOxygen) && not mentions(rs,QOxygenMethane) && not mentions(rs,QRedEdge)
  && length(tilted)==0 && length(see(compact("face-on",40.0,{x:1.0,y:0.0,z:0.0}),look()))==0
  && length(see(edgeOn,hours(100.0)))==0
@@ -276,13 +281,79 @@ pure func d68WireClean() -> bool {
 }
 test "RT2b AC4 (D-68): flipping unreachable world truth leaves the evidence wire byte-identical and leaks no hidden fields" {d68WireClean()}
 
-export pure func evidenceD68() -> string = if d68WireClean() && unreachableFlipClean() && noSilentLeak() then "evidence-d68-ok" else "EVIDENCE-D68-FAIL"
+-- ---------- at rest: radio by the ladder and SETI practice (loop-lab §1.3, D-187) ----------
+pure func days(d:float) -> float = d*86400.0
+pure func yearS() -> float = 31557600.0
+-- OB-150, OB-129, OB-35 and §7.2: a radar crossing is 1 in 147,170 per 30-day look per radar world and
+-- reaches 646.4 ly at a hint whatever the look; a TV carrier a hint at 0.42 ly in an hour, 2.17 in 30 days,
+-- 4.06 in a year. The search's threshold, S/N 10, is sqrt 2 nearer: radar 457.0 ly, TV 1.54 ly in 30 days,
+-- 2.87 in a year, 5.11 in ten (Alpha Centauri's 4.37 ly needs about six years).
+pure func restReach() -> bool =
+ absFloat(radarCrossingChance(days(30.0))/6.795e-6-1.0)<0.001 && absFloat(radarHintReachLy(suite())-646.36)<0.01
+ && absFloat(tvHintReachLy(suite(),3600.0)-0.4198)<0.0001 && absFloat(tvHintReachLy(suite(),days(30.0))-2.1748)<0.0001
+ && absFloat(tvHintReachLy(suite(),yearS())-4.0624)<0.0001 && radioRestReachLy(suite(),days(30.0))==radarHintReachLy(suite())
+ && absFloat(radarReachLy(suite())-457.04)<0.01 && absFloat(tvReachLy(suite(),days(30.0))-1.5378)<0.0001
+ && absFloat(tvReachLy(suite(),yearS())-2.8725)<0.0001 && absFloat(tvReachLy(suite(),10.0*yearS())-5.1082)<0.0001
+ && radarCrossingChance(yearS())>radarCrossingChance(days(30.0)) && radarCrossingChance(yearS())<0.0001
+test "OB-150, OB-129, OB-35: at rest a radar crossing is rare; at S/N 10 it reaches 457 ly, the TV carrier 1.54 ly in 30 days and 2.87 ly in a year" {restReach()}
+
+pure func rest(t:Target,lookS:float,n:int,cs:[RadioCand],known:[string]) -> RestLook =
+ observeTargetAtRest(suite(),look(),lookS,false,n,cs,known,t,origin(),0.0)
+pure func radioOf(r:RestLook) -> [Observation] = filter(\o. o.quantity==QLeakage,r.records)
+-- A technological world at 1 ly leaks TV into a 30-day stare (SNR 23.6): a candidate, then seen again:
+-- confirmed, and the belief over both looks puts minds near certainty; the first alone is modest.
+pure func tvConfirms() -> bool {
+ let t=twin("tv",1.0,always(),quiet());
+ let a=rest(t,days(30.0),1,[],[]);
+ let b=rest(t,days(30.0),2,a.newCands,[]);
+ let both=radioOf(a)++radioOf(b);
+ let one=worldCandidates(stapledonPrior(),targetHostClasses([t]),radioOf(a));
+ let two=worldCandidates(stapledonPrior(),targetHostClasses([t]),both);
+ length(a.newCands)==1 && length(b.newCands)==0 && narrowbandStatus(radioOf(a))=="candidate" && narrowbandStatus(both)=="confirmed"
+ && all(\c. pMind(c.p)<0.9,one) && all(\c. pMind(c.p)>0.999,two) && length(two)==1
+}
+test "SETI: a TV leaker at 1 ly is a candidate after a 30-day stare and confirmed by a second; one look is modest evidence, two near certainty" {tvConfirms()}
+-- A sterile catalogued world gives a false candidate at the measured rate (keyed: look 7776 for these
+-- uniforms). Looked for again it is a miss at SNR 10 x sqrt(look ratio): a day's re-look (SNR 1.8) says
+-- almost nothing, 30 days (SNR 10) halves it, 120 days (SNR 20) puts it far below the prior (OB-165, OB-167).
+pure func falseFallsBack() -> bool {
+ let t={twin("ghost",20.0,sterile(),quiet()) | catalogued:true};
+ let a=rest(t,days(30.0),7776,[],[]);
+ let after=\lookS. {
+  let b=rest(t,lookS,7777,a.newCands,[]);
+  { status:narrowbandStatus(radioOf(a)++radioOf(b)), snr:nthSnr(radioOf(b)),
+    mind:foldlMind(worldCandidates(stapledonPrior(),targetHostClasses([t]),radioOf(a)++radioOf(b))) }
+ };
+ let one=foldlMind(worldCandidates(stapledonPrior(),targetHostClasses([t]),radioOf(a)));
+ let pr=pMind(stapledonPrior());
+ let day=after(days(1.0));
+ let month=after(days(30.0));
+ let deep=after(days(120.0));
+ length(a.newCands)==1 && narrowbandStatus(radioOf(a))=="candidate" && one>100.0*pr
+ && day.status=="not seen again" && absFloat(day.snr-10.0*0.18257418583505536)<0.000001 && day.mind>0.99*one
+ && absFloat(month.snr-10.0)<0.000001 && month.mind<0.6*one && month.mind>0.4*one
+ && absFloat(deep.snr-20.0)<0.000001 && deep.mind<pr
+ && length(radioOf(rest(t,days(30.0),7775,[],[])))==0
+}
+pure func nthSnr(rs:[Observation]) -> float = match rs { []=>0.0-1.0, o::_=>o.snr }
+pure func foldlMind(cs:[WorldBelief]) -> float = match cs { []=>0.0-1.0, c::_=>pMind(c.p) }
+test "SETI: a false candidate (the measured 1 in 2,769) not seen again: a day's re-look says little, 30 days halves it, 120 days drops it below the prior" {falseFallsBack()}
+-- D-68: a world nobody catalogued or saw draws no false candidate and no silence; a known one does.
+pure func restSilentLeak() -> bool {
+ let hidden=twin("ghost",20.0,sterile(),quiet());
+ length((rest(hidden,days(30.0),7776,[],[])).records)==0 && length((rest(hidden,days(30.0),7776,[],["ghost"])).newCands)==1
+ && length((rest(twin("quiet-tech",100.0,always(),quiet()),days(30.0),1,[],[])).records)==0
+}
+test "D-68 at rest: no false candidate or silence for a world the ship has never seen" {restSilentLeak()}
+
+export pure func evidenceD68() -> string = if d68WireClean() && unreachableFlipClean() && noSilentLeak() && restSilentLeak() then "evidence-d68-ok" else "EVIDENCE-D68-FAIL"
 
 pure func checks() -> [(string,bool)] = [("traces",traces()),("belowNoise",belowNoise()),
  ("abioticOxygen",abioticOxygen(0.011) && abioticOxygen(0.1) && abioticOxygen(0.199)),("notesBlind",notesBlind()),("quietMinds",quietMinds()),
  ("unreachable",unreachableFlipClean()),("noSilentLeak",noSilentLeak()),("lightCone",lightCone()),("ob10",ob10()),("ob15",ob15()),("twinInTheLook",twinInTheLook()),("ob24",ob24()),
  ("ob51",ob51()),("ob52",ob52()),("transit",transit()),("measuredInclination",measuredInclination()),("cruise",cruise()),
- ("deterministic",deterministic()),("seam",seam()),("beliefPosteriors",beliefPosteriors()),("d68WireClean",d68WireClean())]
+ ("deterministic",deterministic()),("seam",seam()),("beliefPosteriors",beliefPosteriors()),("d68WireClean",d68WireClean()),
+ ("restReach",restReach()),("tvConfirms",tvConfirms()),("falseFallsBack",falseFallsBack()),("restSilentLeak",restSilentLeak())]
 export pure func evidenceVm() -> string = match filter(\c. match c {(_,ok)=>not ok},checks()) {
  []=>"evidence-ok",
  bad=>"EVIDENCE-FAIL: ${join(",",map(\c. match c {(name,_)=>name},bad))}"
