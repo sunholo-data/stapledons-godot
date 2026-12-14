@@ -28,6 +28,8 @@ import stapledons/sim/solar_departure (ergosphereRogueMassMsun, ergosphereRogueS
 import pkg/sunholo/relativity/journey (TripPlan, planBurnCoastBurn, rapidityForTimedLeg)
 import pkg/sunholo/relativity/medium (cSI, julianYearS)
 import pkg/sunholo/celestial/kepler (Vec3, scale, norm, sub)
+import std/string (formatFixed, chars, join)
+import std/list (length, take, drop)
 
 export pure func holeName() -> string = "the rogue black hole"
 export pure func holeId() -> string = "hole"
@@ -58,4 +60,12 @@ export pure func throwPlan(n: float) -> TripPlan {
   let d = holeStartLy(n);
   let phi = rapidityForTimedLeg(d, tB, tm.cruiseS / julianYearS());
   planBurnCoastBurn(d, phi / tB, phi)
+}
+
+-- Whole years with thousands grouped ("15,998"), for the kernel's event and fate words.
+export pure func groupedYears(x: float) -> string = groupDigits(formatFixed(x, 0))
+
+pure func groupDigits(ds: string) -> string = {
+  let n = length(chars(ds));
+  if n <= 3 then ds else "${groupDigits(join("", take(n - 3, chars(ds))))},${join("", drop(n - 3, chars(ds)))}"
 }

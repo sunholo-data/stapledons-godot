@@ -308,6 +308,56 @@ Mark: *"the trips seem to be instantaneous, so we don't get to work on the inter
 
 **Replay.** The run header carries `"life":true`; a header without it replays with no ship life, so every run recorded before L2 replays unchanged (`loop-test lifeOffReplays`).
 
+#### 1.7 The rogue black hole and the canon opening (D-192; Mark, 2026-12-14: "lets add the black hole")
+
+Canon read at `stapledons-design` `37f233d`: `vision/premise-and-loop.md` §1 (the rogue hole, 10 M☉, the tidal kick table, OGLE-2011-BLG-0462 at 45 km/s, distance = speed × N, the Penrose throw, "Welcome back. We lost contact four years ago…") and §2 (difficulty); `features/future/earth-fate-home.md` R1 (N per difficulty) and §2 (the outcome rules); `physics/higgs-bubble.md` §9 (tides, HB-75); `features/next/signals-and-instruments.md` §4.4 (gain ≈ 4π² r_s/λ, a dark lens has no corona). The physics is in `sunholo/observe` 0.4.1 (`lens.darkLensFocusImpactRs`, `darkLensGainAt`, `freeFallProperTimeS`, `freeFallStartRs`, `freeFallBetaAt`; the new `encounter.earthKickFraction`) and `sunholo/relativity` 0.14.1 (`schwarzschild.tidalSafeRadius`), with check values in their tests; the loop only places it (`sim/loop/hole.ail`, `lens.darkLens`).
+
+**The opening.** `make play` now starts as canon does. The ship tumbles out of the ergosphere of a spinning 10 M☉ black hole (spin 0.9, the main game's `solar_departure.ergosphereRogueMassMsun`/`ergosphereRogueSpin`), is thrown towards Earth by the hole's own spin (the main game's `escapeReturnTiming` and direction), arrives at Sol to canon's greeting, and tells Earth. Earth's clock is N, the Earth year the hole passes the Sun, chosen at setup:
+
+| `DIFFICULTY` | N (Earth years) | The hole at emergence | Throw: Earth years / ship time |
+|---|---|---|---|
+| `gentle` | 24,000 | 3.60 ly | 3.6 y / 4 hours |
+| `standard` (default) | 16,000 | 2.40 ly | 2.4 y / 4 hours |
+| `hard` | 10,000 | 1.50 ly | 1.5 y / 4 hours |
+
+The distance is 45 km/s × N (premise §1). `SETUP=sol` plays the start before §1.7 (Sol, 100,000 years). Every run recorded before it names setup `standard`, which is still the Sol start, so old runs replay unchanged; a replay takes its setup from the run header (`loop_play` no longer applies the command line's). Universe selection, the ship's prior and the chart's worlds are as from Sol: the throw lands the ship at Sol before its first look. The far field is drawn with Earth's clock N (`makeCoreSource` reads `earthClockYears`), so a canon run's hidden universe differs from the Sol start's at the same seed.
+
+**What the ship knows (D-68).** The hole's mass, spin, speed and track from the ship's records of the emergence and the lensed sky astern; Earth's astrometric confirmation once the news has reached Earth and a year of astrometry has had time to come back (`View.hole.seenBy`). The pass distance q and the fate draw are hidden in the truth (`loop-test holeHidesPass`); the Archive's replies may not name them (`truth.secretPhrases`).
+
+**The hole as a destination.** Destination 1 on the chart (◉), priced by `burnProfilesForTarget` to where the hole will be after a standard-cruise leg; no world, so no prediction or offer. The ship rests with the hole as it moves.
+
+**The hole as a lens.** The strongest lens in reach and a dark one: no surface to clear, no corona. The ship falls freely down the focal line opposite the target, which keeps it on the axis at no cost, and is stopped only by the tides:
+
+| | Value | Source |
+|---|---|---|
+| Tide limit (0.1 g across the ship's 100 m) | 2,190 r_s = 64,700 km | `tidalSafeRadius(10, 100 m, 0.1 g)`; HB-75 (Gaia BH1: 2,248 r_s) |
+| Top of a 90-day (proper time) fall to it | 1.36 × 10⁷ r_s = 2.69 AU | `freeFallStartRs` (exact radial geodesic, cycloid) |
+| Speed at the bottom; the flip there | 0.0214 c; m_eff × 2 atanh β = 0.043 kg | `freeFallBetaAt`; `medium.photonDriveEnergy` (m_eff 1 kg) |
+| Gain at 1 µm, top of the fall | 1.17 × 10¹² (10 × the Sun's), 1.1 % more at the bottom | `darkLensGainAt` (exact deflection, stationary phase); weak field 4π² r_s/λ |
+| Radio gain at 21 cm | 5.5 × 10⁶ | the same; no plasma to defocus it |
+| Time on the line | 90 days down, 90 days back up: 180 days | |
+
+The card shows all of it before the key (D-21). A look from the hole costs about 180 days and 6 kg (the trip to the top of the fall both ways, priced as a leg, is most of the mass). An Earth twin at 6 ly reads S/N 3.3 × 10¹¹; the dish on the line hears the world 5.5 million times louder (`evidence.lensRadio`: the receiver's area times the gain; its records join the radio ledger). The Sun's lens look is unchanged (about 97 days and 6 kg, priced honestly).
+
+**At N.** Earth's fate follows canon's rules (earth-fate-home §2) from the hidden q, revealed in the chronicle of any canon run (the run ends at N; a run that ends earlier says how long after it the pass came):
+
+- *Saved* needs a salvation path. The loop has none, so it never occurs.
+- *Captured* via the Sargasso path is not modelled; capture happens only in a chaotic pass (below).
+- q ≤ 3 AU: chaotic. Earth is ejected or captured into orbit around the hole, from a hidden even draw.
+- Otherwise the kick decides. Earth's velocity change over its orbital speed is `encounter.earthKickFraction` (impulse approximation, 2GM/(qV)). At 10 % or more Earth is ejected (no longer habitable, premise §1); below it the orbit turns eccentric and Earth is scorched, still bound.
+- q is log-uniform from 1 to 30 AU. At 45 km/s the 10 % kick falls at 11.5 AU, so about 32 % of seeds are chaotic, 40 % ejected outright and 28 % scorched (`loop-test fateRules`).
+
+**Departures from canon, each with its pure option:**
+
+1. *N.* Premise §2 (2026-11-12) sets Standard at 100,000 years with a slow hole (12 km/s, 4 ly); D-192 and earth-fate-home R1 set 10,000 to 24,000. The loop follows D-192, the later ruling. Pure option: N = 100,000 at 12 km/s.
+2. *The hole's speed.* The measured 45 km/s (OGLE-2011-BLG-0462), so the distance follows from N. Pure option: fix the distance (canon's "a few ly", e.g. 4 ly) and derive the speed.
+3. *The pass distance law.* Log-uniform 1 to 30 AU (Design). Canon gives the kick table, not a distribution.
+4. *Capture only when chaotic, and ejection for a large non-chaotic kick.* Canon says "ejected or captured" above 10 %. Pure option: a three-body integration per seed.
+5. *The impulse approximation* fails when the pass lasts as long as Earth's year (10 AU at 45 km/s already takes about a year). The table's values are estimates. Pure option: integrate the encounter.
+6. *The throw.* The main game's timing and direction. Canon says only that the ship is flung towards Earth.
+7. *The dark lens.* The ship's 100 m span and the 0.1 g tide limit (HB-75) set the bottom of the fall. Coordinate time on the line is taken equal to proper time. The difference is about a second each way (π √R r_s/c for a fall from R, R in r_s), so it is left out. Pure option: add it.
+8. *Fate at N.* D-192 drafts Earth's fate and salvation paths "in the L3 sketch for approval". This section builds only canon's physical outcomes, with no salvation path, until Mark rules.
+
 ### 2. Time: decision to decision, with a sense of time
 
 Mark's ruling (D-185): decision to decision for now, *"but we will see how that goes and what tick of time we may need, i do want to get a sense of time"*. So:
@@ -608,6 +658,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §4 one action bar on every panel and phase, the Bridge's list the same items with costs; phone widths (48 to 70 columns) wrap instead of clipping; the Ribbon panel renamed Timeline | Mark, attended: "a more consistent place where we see what we can do next", play on the phone, "what is ribbon?" |
 | 2026-12-14 | §4 an arrival opens on its report (Hindsight), what was there first; the kinds table's chances shown whole (seed 126's "1 in 1.3k" was cut to "1 in 1.3"); the loop's Sirius A row corrected (V −1.46, 9,940 K: an A star, no synthetic HZ world) | Mark, attended, after playing seed 126 |
 | 2026-12-14 | §1.5 births follow the people's mood (crew_core 0.7.0 trust-weighted births, demography cited); the loop starts with canon's 50 t (D-75, RES-38; the L2/A2 departure note dropped); four crew cards (starbow, Earth-link grief, founders' vigil, permit registry) raised by the ship's state; corpus 8 to 11 of 12 | Mark, attended (2026-12-14) |
+| 2026-12-14 | §1.7 the rogue black hole and the canon opening: emergence and the throw, N by difficulty (24,000, 16,000, 10,000), the hole on the chart, the dark lens (fall down the focal line to the tide limit, light and radio gain), Earth's fate at N from the hidden pass; `sunholo/observe` 0.4.1 | D-192, Mark, attended |
 | 2026-12-14 | §4.2 pictures of worlds (D-193): the look in orbit, content keys from bucketed conditions, the prompt from the buckets, the shared corpus in the public bucket, live painting through the `ai/` service's new `world` kind, recorded and replayed offline, half-block and sixel tiers; step 0 measured (`make loop-pictures`) | Mark, attended (D-193); canon living-worlds.md §1 |
 
 ## Verification log

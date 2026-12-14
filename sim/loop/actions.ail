@@ -21,7 +21,7 @@ import std/list (map, filter, flatMap, foldl, any, take, drop, sortBy, length, e
 import std/option (Option, Some, None)
 import std/string (compare, join, split, startsWith, stripPrefix, stringToInt)
 import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, hostName)
-import stapledons/sim/loop/lens (LensGeom, lensGeometry, lensIntegrationYears, sunRadioFocusAu)
+import stapledons/sim/loop/lens (LensGeom, DarkLens, lensGeometry, lensIntegrationYears, sunRadioFocusAu, darkLens, darkLensGeometry, shipSpanM, tideLimitG)
 import stapledons/sim/loop/bask (Bask, baskAt, massEnergyKg)
 import stapledons/sim/loop/hole (holeId, holeAt, holeDistanceLy, holeMassSun, holeSpeedKmS)
 import pkg/sunholo/observe/belief (HostFGK)
@@ -374,9 +374,24 @@ pure func baskActions(s: GameState) -> [Action] =
 -- trip out and back is priced as a leg (the conserve-mass profile of burnProfilesForTarget to
 -- the focal point), the integration is lens.lensIntegrationYears. The card (D-21) shows where,
 -- the gain, the S/N an Earth twin there would reach, and what the radio does not gain.
-export type LensPlan = { option: DestOption, here: Here, geom: LensGeom, trip: BurnProfile }
+-- At the rogue black hole (§1.7) the lens is dark (lens.darkLens): the trip goes to the top of
+-- the fall, the ship spends 90 days falling down the line and 90 climbing back (both on the
+-- line), and the flip at the tide limit costs the photon drive m_eff x 2 atanh(beta).
+export type LensPlan = { option: DestOption, here: Here, geom: LensGeom, trip: BurnProfile, dark: Option[DarkLens] }
+
+pure func atHole(s: GameState) -> bool = s.at == holeId()
+
+pure func holeHere() -> Here = { host: holeId(), name: "the rogue black hole", lSun: 0.0 }
 
 export pure func lensPlanOf(s: GameState, o: DestOption) -> Option[LensPlan] =
+  if atHole(s) then {
+    let dl = darkLens(holeMassSun());
+    let g = darkLensGeometry(dl, s.pos, o.pos);
+    match burnProfilesForTarget(loopParams(), s.pos, "lens:${o.world}", g.focalPos, toWorldsBelief(s.knowledge.predictive), 0.0, pricingPreset(), s.ledger.freeMassKg) {
+      bp :: _ => Some({ option: o, here: holeHere(), geom: g, trip: bp, dark: Some(dl) }),
+      [] => None
+    }
+  } else
   match hereStar(s) {
     None => None,
     Some(h) => {
@@ -384,18 +399,27 @@ export pure func lensPlanOf(s: GameState, o: DestOption) -> Option[LensPlan] =
       let (r, m) = starRadiusMassSun(h.host, fgk);
       let g = lensGeometry(s.pos, r, m, o.pos);
       match burnProfilesForTarget(loopParams(), s.pos, "lens:${o.world}", g.focalPos, toWorldsBelief(s.knowledge.predictive), 0.0, pricingPreset(), s.ledger.freeMassKg) {
-        bp :: _ => Some({ option: o, here: h, geom: g, trip: bp }),
+        bp :: _ => Some({ option: o, here: h, geom: g, trip: bp, dark: None }),
         [] => None
       }
     }
   }
 
 export pure func lensCost(p: LensPlan) -> Cost = {
-  shipYears: 2.0 * p.trip.cost.shipYears + lensIntegrationYears(),
-  earthYears: 2.0 * p.trip.cost.earthYears + lensIntegrationYears(),
-  massKg: 2.0 * p.trip.cost.massKg,
+  shipYears: 2.0 * p.trip.cost.shipYears + lensOnLineYears(p),
+  earthYears: 2.0 * p.trip.cost.earthYears + lensOnLineYears(p),
+  massKg: 2.0 * p.trip.cost.massKg + lensFlipKg(p),
   lightAgeOnArrivalYears: None
 }
+
+-- Time on the focal line: the integration at a star; the fall and the climb at the hole.
+export pure func lensOnLineYears(p: LensPlan) -> float = match p.dark { Some(_) => 2.0 * lensIntegrationYears(), None => lensIntegrationYears() }
+
+-- The photon drive's flip at the bottom of the fall (none at a star).
+export pure func lensFlipKg(p: LensPlan) -> float = match p.dark { Some(dl) => (loopParams()).mEffKg * dl.flipPhi, None => 0.0 }
+
+-- The radio gain on the line: a dark lens focuses the hydrogen line (no corona); a star's does not.
+export pure func lensRadioGain(p: LensPlan) -> float = match p.dark { Some(dl) => dl.radioGain, None => 0.0 }
 
 pure func sciText(x: float) -> string =
   if x < 1000.0 then formatFixed(x, 0) else {
@@ -412,14 +436,28 @@ pure func lensAction(s: GameState, p: LensPlan, radioAu: float) -> Action = {
   target: p.option.world,
   choice: "",
   cost: lensCost(p),
-  reasons: ["fly ${formatFixed(p.geom.focalAu, 0)} AU behind ${p.here.name}, opposite the world, and back",
+  reasons: match p.dark { Some(dl) => darkLensReasons(p, dl), None => ["fly ${formatFixed(p.geom.focalAu, 0)} AU behind ${p.here.name}, opposite the world, and back",
     "${p.here.name}'s gravity focuses its light ${sciText(p.geom.gain)} times at 1 micron",
     "90 days on the line: S/N ${sciText(p.geom.twinSnr)} for an Earth twin ${lyText(p.geom.distanceLy)} ly away",
     if p.here.host == "Sol" then "radio gains nothing here: the corona moves the hydrogen line's focus out to ${formatFixed(radioAu / 63241.077, 2)} ly"
-    else "radio gains nothing here: no lens assumed for this star's corona"]
+    else "radio gains nothing here: no lens assumed for this star's corona"] }
 }
 
+-- The dark lens's card (D-21): where, the gain, the S/N, the radio, the tides, the flip.
+pure func darkLensReasons(p: LensPlan, dl: DarkLens) -> [string] =
+  ["fall ${formatFixed(p.geom.focalAu, 1)} AU down the hole's focal line, opposite the world, and climb back",
+   "the hole focuses its light ${sciText(dl.gain)} times at 1 micron (${formatFixed(dl.gainRelSun, 0)} x the Sun), ${formatFixed(100.0 * (dl.strongGain / dl.gain - 1.0), 1)} % more at the bottom",
+   "180 days on the line: S/N ${sciText(p.geom.twinSnr)} for an Earth twin ${lyText(p.geom.distanceLy)} ly away",
+   "no corona: radio is focused too, ${sciText(dl.radioGain)} times at the hydrogen line",
+   "tides stop the fall at ${formatFixed(dl.safeKm / 1000.0, 1)} thousand km (${formatFixed(dl.safeRs, 0)} r_s): ${formatFixed(tideLimitG(), 1)} g across the ship's ${formatFixed(shipSpanM(), 0)} m",
+   "the flip there: ${formatFixed(dl.catchBeta, 4)} c each way, ${kgText(lensFlipKg(p))} kg"]
+
 pure func lensActions(s: GameState) -> [Action] =
+  if atHole(s) then flatMap(\o. if noWorld(o) then [] else match lensPlanOf(s, o) {
+      Some(p) => if p.trip.affordable && lensCost(p).massKg <= s.ledger.freeMassKg then [lensAction(s, p, 0.0)] else [],
+      None => []
+    }, s.options)
+  else
   match hereStar(s) {
     None => [],
     Some(h) => {

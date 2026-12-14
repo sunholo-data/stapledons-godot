@@ -12,7 +12,7 @@ modules = [
   "stapledons/sim/protocol_worlds", "stapledons/sim/protocol_worlds_test",
   "stapledons/sim/evidence", "stapledons/sim/evidence_test", "stapledons/sim/hindsight", "stapledons/sim/hindsight_test", "stapledons/sim/tools/evidence_probe", "stapledons/sim/tools/calibrate_budget",
   "stapledons/sim/calibrate", "stapledons/sim/calibrate_test", "stapledons/sim/calibrate_search", "stapledons/sim/calibrate_search_test",
-  "stapledons/sim/data/presets", "stapledons/sim/data/detect", "stapledons/sim/data/worlds_rules", "stapledons/sim/tools/calibrate_main", "stapledons/sim/tools/worlds_mock_data", "stapledons/sim/signature_ladder", "stapledons/sim/signature_ladder_test",
+  "stapledons/sim/data/presets", "stapledons/sim/data/star_ages", "stapledons/sim/data/detect", "stapledons/sim/data/worlds_rules", "stapledons/sim/tools/calibrate_main", "stapledons/sim/tools/worlds_mock_data", "stapledons/sim/signature_ladder", "stapledons/sim/signature_ladder_test",
   "stapledons/sim/exoplanets_snapshot",
   "stapledons/sim/worlds_registry", "stapledons/sim/data/world_hosts", "stapledons/sim/tools/world_hosts_main", "stapledons/sim/tools/reach_registry", "stapledons/sim/tools/reach_registry_test", "stapledons/sim/reach", "stapledons/sim/reach_test", "stapledons/sim/cells", "stapledons/sim/cells_test",
   "stapledons/sim/tools/exoplanets",
@@ -42,7 +42,7 @@ max = ["IO", "FS"]
 level = "experimental"
 
 [dependencies]
-"sunholo/worlds" = "0.5.0" # ensemble and prepared mixtures: the ship's literature prior (D-187); AILANG 1.0 ready (celestial 0.7.1, relativity 0.14.1)
+"sunholo/worlds" = "0.6.0" # star age gates life (D-193); ensemble and prepared mixtures: the ship's literature prior (D-187); AILANG 1.0 ready (celestial 0.7.1, relativity 0.14.1)
 "sunholo/celestial" = "0.7.1" # AILANG 1.0 ready (TAN projection + prior celestial/stellar APIs)
 "sunholo/relativity" = "0.14.1"
 "sunholo/observe" = "0.4.1" # ladder (OB-119..150), seti (OB-151..167), beacon (OB-188..196), lens (OB-168..187) and the dark lens + encounter: narrowband beliefs; beacon target lists, the lens look and the rogue hole (loop-lab §1.3, §1.6, §1.7, D-187, D-192); relativity 0.14.1

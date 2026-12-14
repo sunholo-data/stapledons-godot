@@ -28,6 +28,7 @@ import pkg/sunholo/worlds/dial (Dial, Params, applyDial, zeroDial, luckDex)
 import pkg/sunholo/worlds/disc (Disc, starsWithin, aliveWithin)
 import pkg/sunholo/worlds/history (History, historyOf)
 import pkg/sunholo/worlds/occurrence (StarClass, FGK, MDwarf)
+import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown, ageQuantileYr, habitableYr, paramsAt)
 import pkg/sunholo/worlds/epoch_statistics (traceCappedMean)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import pkg/sunholo/celestial/ism (poissonDraw)
@@ -169,10 +170,15 @@ export pure func resolveUniverse(sc: Scenario, seed: int) -> ResolvedUniverse {
 }
 
 -- ------------------------------------------------------------ unified world-source types
+-- ages: None draws every world ageless (the frozen runners); Some(estimates) gives each star a
+-- hidden true age (D-193): a catalogue star's from its estimate (sim/data/star_ages), any other
+-- (the far field's) from the thin disc's ages, keyed by the seed and the star (trueAgeYr), and
+-- draws its worlds with sunholo/worlds age.paramsAt.
 export type CoreData = {
   rows: [StarRow],
   obsIdx: Map[string, [ObservedPlanet]],
-  radiusLy: float
+  radiusLy: float,
+  ages: Option[[(string, AgeEstimate)]]
 }
 
 export type Reach326Data = {
@@ -197,7 +203,32 @@ export type WorldSource =
   | SourceReach3000Cells(Reach326Data, float)
 
 export pure func makeCoreSource(rows: [StarRow], known: [ObservedPlanet], farField: Option[FarFieldSpec]) -> WorldSource =
-  SourceCore({ rows: sortBy(\a b. compare(a.id, b.id), rows), obsIdx: observedIndex(known), radiusLy: coreRadiusLy() }, farField)
+  SourceCore({ rows: sortBy(\a b. compare(a.id, b.id), rows), obsIdx: observedIndex(known), radiusLy: coreRadiusLy(), ages: None }, farField)
+
+-- The same source with star ages (D-193): `ages` is what is known of each catalogue star's age;
+-- a star not listed, and every far-field star, is AgeUnknown.
+export pure func makeAgedCoreSource(rows: [StarRow], known: [ObservedPlanet], farField: Option[FarFieldSpec], ages: [(string, AgeEstimate)]) -> WorldSource =
+  SourceCore({ rows: sortBy(\a b. compare(a.id, b.id), rows), obsIdx: observedIndex(known), radiusLy: coreRadiusLy(), ages: Some(ages) }, farField)
+
+-- ------------------------------------------------------------ star ages (D-193)
+-- The ages a source's truth is drawn from (None: no ages, the frozen runners' sources).
+export pure func sourceAges(src: WorldSource) -> Option[[(string, AgeEstimate)]] =
+  match src { SourceCore(c, _) => c.ages, _ => None }
+export pure func ageDomain() -> int = 0x73746172616765 -- "starage"
+pure func estimateIn(ages: [(string, AgeEstimate)], host: string) -> AgeEstimate = match ages {
+  [] => AgeUnknown,
+  a :: rest => match a { (id, e) => if id == host then e else estimateIn(rest, host) }
+}
+-- A star's hidden true age in years: one keyed uniform per seed and star through the estimate
+-- (age.ageQuantileYr: a published value's error, a bracket, or the disc's ages), cut at its main
+-- sequence. The same seed gives the same age in every universe mode.
+export pure func trueAgeYr(seed: int, host: string, e: AgeEstimate, mSun: float) -> float =
+  ageQuantileYr(e, mSun, unit53(keyed(seed, ageDomain(), idHash(host), 0)))
+-- The truth's parameters for a world at this star: the universe's, gated by its true age.
+export pure func agedParamsFor(seed: int, p: Params, ages: [(string, AgeEstimate)], host: string, mSun: float) -> Params =
+  paramsAt(p, habitableYr(trueAgeYr(seed, host, estimateIn(ages, host), mSun), mSun))
+pure func paramsForRow(c: CoreData, seed: int, p: Params, row: StarRow) -> Params =
+  match c.ages { None => p, Some(ages) => agedParamsFor(seed, p, ages, row.id, if row.mSun > 0.0 then row.mSun else 1.0) }
 
 export pure func makeReach326Source(
   reg: ReachRegistry,
@@ -303,7 +334,7 @@ pure func populateRowWithParams(seed: int, p: Params, obsIdx: Map[string, [Obser
 
 pure func coreTargetsInBall(c: CoreData, seed: int, p: Params, obs: Vec3, radiusLy: float) -> [Target] {
   let inBall = filter(\r. norm(sub(r.pos, obs)) <= radiusLy, c.rows);
-  flatMap(\r. populateRowWithParams(seed, p, c.obsIdx, r), inBall)
+  flatMap(\r. populateRowWithParams(seed, paramsForRow(c, seed, p, r), c.obsIdx, r), inBall)
 }
 
 -- ------------------------------------------------------------ Tier 1: 326 ly sim/reach.ail adapter
@@ -459,11 +490,26 @@ export pure func farShellExpectedTech(p: Params, rLo: float, rHi: float, maxRang
   dStars * etaPerStar() * p.fLife * p.fMinds * p.fTech * span / p.windowYr
 }
 
-pure func farTechTarget(seed: int, shellIdx: int, n: int, rLo: float, rHi: float, p: Params, maxRangeLy: float, earthClockYr: float) -> Target {
+-- The far field's host template's mass (templateHostRow), for its main sequence.
+pure func templateMassSun(isFgk: bool) -> float = if isFgk then 1.0 else 0.35
+
+-- D-193, an aged far field: the shell's count is the ageless one, and each lineage is kept with
+-- the share of its chance its star's hidden age leaves (fLife fMinds at the age over the ageless;
+-- age.paramsAt never raises a fraction, so this thins exactly), its thresholds the aged ones.
+pure func agedKeep(seed: int, key: int, hostId: string, isFgk: bool, p: Params, life: bool) -> (bool, Params) {
+  let q = paramsAt(p, habitableYr(trueAgeYr(seed, hostId, AgeUnknown, templateMassSun(isFgk)), templateMassSun(isFgk)));
+  let num = if life then q.fLife else q.fLife * q.fMinds;
+  let den = if life then p.fLife else p.fLife * p.fMinds;
+  (den > 0.0 && farRnd(seed, key, 11) * den < num, q)
+}
+
+pure func farTechTarget(seed: int, shellIdx: int, n: int, rLo: float, rHi: float, p0: Params, maxRangeLy: float, earthClockYr: float, aged: bool) -> Option[Target] {
   let hostId = "far:${show(shellIdx)}:${show(n)}";
   let key = idHash(hostId);
   let pos = sampleShellPos(seed, key, rLo, rHi, 100);
   let isFgk = farRnd(seed, key, 10) < fgkShareOfHab();
+  let kept = if aged then agedKeep(seed, key, hostId, isFgk, p0, false) else (true, p0);
+  match kept { (keep, p) => if not keep then None else {
   let lo = farOnsetLo(p, maxRangeLy);
   let hi = farOnsetHi(p, earthClockYr);
   let onset = lo + (hi - lo) * farRnd(seed, key, 4);
@@ -479,16 +525,17 @@ pure func farTechTarget(seed: int, shellIdx: int, n: int, rLo: float, rHi: float
   ];
   let h = historyOf(p, true, us);
   let row = templateHostRow(hostId, pos, isFgk);
-  targetOf(seed, row, templatePlanet(hostId, isFgk, h))
+  Some(targetOf(seed, row, templatePlanet(hostId, isFgk, h)))
+  } }
 }
 
 pure func buildShellTargets(
   seed: int, shellIdx: int, n: int, count: int, rLo: float, rHi: float,
-  p: Params, maxRangeLy: float, earthClockYr: float, acc: [Target]
+  p: Params, maxRangeLy: float, earthClockYr: float, aged: bool, acc: [Target]
 ) -> [Target] =
   if n >= count then acc
-  else buildShellTargets(seed, shellIdx, n + 1, count, rLo, rHi, p, maxRangeLy, earthClockYr,
-    farTechTarget(seed, shellIdx, n, rLo, rHi, p, maxRangeLy, earthClockYr) :: acc)
+  else buildShellTargets(seed, shellIdx, n + 1, count, rLo, rHi, p, maxRangeLy, earthClockYr, aged,
+    match farTechTarget(seed, shellIdx, n, rLo, rHi, p, maxRangeLy, earthClockYr, aged) { Some(t) => t :: acc, None => acc })
 
 -- Sample provisional far-field technological worlds across fixed 250 ly shells from
 -- rMin (innerMeasuredLy) up to rMax (maxRangeLy). Fixed shell keys keep interior shells
@@ -502,12 +549,16 @@ export pure func farFieldShellTargets(
 ) -> [Target]
   requires { rMin >= 0.0 && rMax >= rMin }
 {
-  farShellLoop(seed, 0, rMin, rMax, p, earthClockYr, [])
+  farShellLoop(seed, 0, rMin, rMax, p, earthClockYr, false, [])
 }
+
+-- The same with star ages (D-193; agedKeep).
+export pure func farFieldShellTargetsAged(seed: int, p: Params, rMin: float, rMax: float, earthClockYr: float) -> [Target] =
+  farShellLoop(seed, 0, rMin, rMax, p, earthClockYr, true, [])
 
 pure func farShellLoop(
   seed: int, shellIdx: int, rMin: float, rMax: float,
-  p: Params, earthClockYr: float, acc: [Target]
+  p: Params, earthClockYr: float, aged: bool, acc: [Target]
 ) -> [Target] {
   let lo = rMin + intToFloat(shellIdx) * 250.0;
   if lo >= rMax then acc
@@ -515,8 +566,8 @@ pure func farShellLoop(
     let hi = minf(lo + 250.0, rMax);
     let mean = farShellExpectedTech(p, lo, hi, rMax, earthClockYr);
     let cnt = poissonCount(seed, idHash("far-shell-count:${show(shellIdx)}"), mean);
-    let ws = buildShellTargets(seed, shellIdx, 0, cnt, lo, hi, p, rMax, earthClockYr, []);
-    farShellLoop(seed, shellIdx + 1, rMin, rMax, p, earthClockYr, ws ++ acc)
+    let ws = buildShellTargets(seed, shellIdx, 0, cnt, lo, hi, p, rMax, earthClockYr, aged, []);
+    farShellLoop(seed, shellIdx + 1, rMin, rMax, p, earthClockYr, aged, ws ++ acc)
   }
 }
 
@@ -529,17 +580,17 @@ pure func intsRange(lo: int, hi: int) -> [int] =
   if lo > hi then [] else intsRangeAcc(lo, hi, [])
 
 pure func farCellTargets(
-  seed: int, cx: int, cy: int, cz: int, p: Params, innerMeasuredLy: float, obs: Vec3, radiusLy: float
+  seed: int, cx: int, cy: int, cz: int, p: Params, innerMeasuredLy: float, obs: Vec3, radiusLy: float, aged: bool
 ) -> [Target] {
   let cellKeyStr = "${show(cx)},${show(cy)},${show(cz)}";
   let mean = 0.079 * pow(20.0 / 3.26156, 3.0) * etaPerStar() * p.fLife;
   let cnt = poissonCount(seed, idHash("far-bio-cell:${cellKeyStr}"), mean);
-  buildBioCell(seed, cellKeyStr, 0, cnt, cx, cy, cz, p, innerMeasuredLy, obs, radiusLy, [])
+  buildBioCell(seed, cellKeyStr, 0, cnt, cx, cy, cz, p, innerMeasuredLy, obs, radiusLy, aged, [])
 }
 
 pure func buildBioCell(
   seed: int, cellKeyStr: string, n: int, cnt: int, cx: int, cy: int, cz: int,
-  p: Params, innerMeasuredLy: float, obs: Vec3, radiusLy: float, acc: [Target]
+  p: Params, innerMeasuredLy: float, obs: Vec3, radiusLy: float, aged: bool, acc: [Target]
 ) -> [Target] =
   if n >= cnt then acc
   else {
@@ -556,23 +607,27 @@ pure func buildBioCell(
       if not keep then acc
       else {
         let isFgk = farRnd(seed, key, 10) < fgkShareOfHab();
-        let us = [0.0, farRnd(seed, key, 1), farRnd(seed, key, 2), farRnd(seed, key, 3), farRnd(seed, key, 4), farRnd(seed, key, 5), farRnd(seed, key, 6), farRnd(seed, key, 7)];
-        let h = historyOf(p, true, us);
-        let row = templateHostRow(hostId, pos, isFgk);
-        targetOf(seed, row, templatePlanet(hostId, isFgk, h)) :: acc
+        -- D-193: a living world is kept with the share of its life chance its star's age leaves.
+        match (if aged then agedKeep(seed, key, hostId, isFgk, p, true) else (true, p)) { (alive, q) =>
+          if not alive then acc else {
+            let us = [0.0, farRnd(seed, key, 1), farRnd(seed, key, 2), farRnd(seed, key, 3), farRnd(seed, key, 4), farRnd(seed, key, 5), farRnd(seed, key, 6), farRnd(seed, key, 7)];
+            let h = historyOf(q, true, us);
+            let row = templateHostRow(hostId, pos, isFgk);
+            targetOf(seed, row, templatePlanet(hostId, isFgk, h)) :: acc
+          } }
       };
-    buildBioCell(seed, cellKeyStr, n + 1, cnt, cx, cy, cz, p, innerMeasuredLy, obs, radiusLy, nextAcc)
+    buildBioCell(seed, cellKeyStr, n + 1, cnt, cx, cy, cz, p, innerMeasuredLy, obs, radiusLy, aged, nextAcc)
   }
 
 pure func farLocalBiospheres(
-  seed: int, p: Params, innerMeasuredLy: float, obs: Vec3, radiusLy: float
+  seed: int, p: Params, innerMeasuredLy: float, obs: Vec3, radiusLy: float, aged: bool
 ) -> [Target] =
   if norm(obs) + radiusLy <= innerMeasuredLy || radiusLy <= 0.0 then []
   else {
     let xs = intsRange(floatToInt(floor((obs.x - radiusLy) / 20.0)), floatToInt(floor((obs.x + radiusLy) / 20.0)));
     let ys = intsRange(floatToInt(floor((obs.y - radiusLy) / 20.0)), floatToInt(floor((obs.y + radiusLy) / 20.0)));
     let zs = intsRange(floatToInt(floor((obs.z - radiusLy) / 20.0)), floatToInt(floor((obs.z + radiusLy) / 20.0)));
-    flatMap(\x. flatMap(\y. flatMap(\z. farCellTargets(seed, x, y, z, p, innerMeasuredLy, obs, radiusLy), zs), ys), xs)
+    flatMap(\x. flatMap(\y. flatMap(\z. farCellTargets(seed, x, y, z, p, innerMeasuredLy, obs, radiusLy, aged), zs), ys), xs)
   }
 
 -- ------------------------------------------------------------ unified query entry points
@@ -593,10 +648,13 @@ export pure func farFieldTechPool(src: WorldSource, seed: int, p: Params, stratR
   match src {
     SourceFixture(_) => [],
     SourceCore(_, None) => [],
-    SourceCore(_, Some(ff)) => {
+    SourceCore(c, Some(ff)) => {
       let hi = minf(ff.maxRangeLy, stratRangeLy);
       if hi > ff.innerMeasuredLy
-      then farFieldShellTargets(seed, p, ff.innerMeasuredLy, hi, ff.earthClockYr)
+      then match c.ages {
+        None => farFieldShellTargets(seed, p, ff.innerMeasuredLy, hi, ff.earthClockYr),
+        Some(_) => farFieldShellTargetsAged(seed, p, ff.innerMeasuredLy, hi, ff.earthClockYr)
+      }
       else []
     },
     SourceReach326(_, None) => [],
@@ -652,7 +710,7 @@ export pure func queryStopTargets(
       let coreTs = coreTargetsInBall(c, seed, p, obs, maxf(imgRadiusLy, radRadiusLy));
       let farBio = match ff {
         None => [],
-        Some(f) => farLocalBiospheres(seed, p, f.innerMeasuredLy, obs, imgRadiusLy)
+        Some(f) => farLocalBiospheres(seed, p, f.innerMeasuredLy, obs, imgRadiusLy, match c.ages { Some(_) => true, None => false })
       };
       dedupTargets(coreTs ++ farBio ++ farNearby)
     },
@@ -668,7 +726,7 @@ export pure func queryStopTargets(
         else [];
       let farBio = match ff {
         None => [],
-        Some(f) => farLocalBiospheres(seed, p, f.innerMeasuredLy, obs, imgRadiusLy)
+        Some(f) => farLocalBiospheres(seed, p, f.innerMeasuredLy, obs, imgRadiusLy, false)
       };
       dedupTargets(imgTs ++ radTs ++ farBio ++ farNearby)
     },
