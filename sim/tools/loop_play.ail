@@ -32,7 +32,9 @@ import stapledons/sim/loop/session (Session, start, feed, feedNow, feedAll, feed
   keysText, view, keyFromLine, runInputKeys, runSeed, ended, kernelAgrees, digitsPending)
 
 -- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
-export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string, universe: string }
+-- build: the play clone's short commit (make play passes it), shown in the title bar so Mark knows
+-- what he is playing; never in the transcript (replays stay byte for byte).
+export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string, universe: string, build: string }
 
 type Ctx = { args: Args, base: string, resolved: Resolved }
 
@@ -65,7 +67,7 @@ func saveIfChanged(ctx: Ctx, before: Session, after: Session) -> () ! {FS} =
 -- ------------------------------------------------------------------ native: raw keys, paced ribbon
 
 func draw(ctx: Ctx, s: Session, cols: int, rows: int) -> () ! {IO} {
-  let lines = render(s.profile, uiView(s.ui), view(s), cols, rows)
+  let lines = render(s.profile, { uiView(s.ui) | build: ctx.args.build }, view(s), cols, rows)
   print(hostText(Native, "\u{1B}[H${frameAnsi(lines)}\u{1B}[J"))
   flush()
 }
@@ -116,7 +118,7 @@ func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows:
 
 func printNew(ctx: Ctx, s: Session, printed: int) -> int ! {IO} {
   if ctx.resolved.ansi then {
-    println(frameAnsi(render(s.profile, uiView(s.ui), view(s), ctx.resolved.dimensions.columns, 0)))
+    println(frameAnsi(render(s.profile, { uiView(s.ui) | build: ctx.args.build }, view(s), ctx.resolved.dimensions.columns, 0)))
   } else {
     println(join("\n", drop(printed, s.md)))
   }
@@ -169,7 +171,7 @@ export func play(args: Args) -> () ! {IO, FS} {
         },
         Ok(s) => {
           save(ctx, s)
-          eprintln("loop_play: ${modeName(resolved.mode)} mode; ${show(length(s.inputs))} moves; run saved to ${base}.ndjson (+ .md transcript, .keys)")
+          eprintln("loop_play: ${modeName(resolved.mode)} mode; build ${if args.build == "" then "unknown" else args.build}; ${show(length(s.inputs))} moves; run saved to ${base}.ndjson (+ .md transcript, .keys)")
         }
       }
     }

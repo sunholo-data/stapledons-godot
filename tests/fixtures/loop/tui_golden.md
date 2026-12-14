@@ -5,16 +5,23 @@ loop-kernel-0.1.0 · setup standard · screen profile default · 100 columns
 ## start
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+at Sol · 0.00 ly from Sol · 0 legs flown                                                            
+                                                                                                    
+what you can do now   ↑↓ choose · Enter does it · or press its key · ←→ panels · Esc home           
+   [m] choose where next on the chart                                                               
+   [o] compare the plans                                                                            
+   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
+   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+   [e] End the voyage at Sol                                                                        
+                                                                                                    
 clocks    watch tick off  (t: off · month · year; the ribbon stops at each tick)                    
 SHIP   ████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.0 of 100 · 0.00 y aboard                 
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 0 of 100,000 y · 100,000 left                       
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 0.00          
-                                                                                                    
-at Sol · 0.00 ly from Sol · 0 legs flown                                                            
-next choose a destination: [m] chart  [o] plans                                                     
                                                                                                     
 mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
@@ -30,16 +37,23 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%        
 ## 1 · key `b`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+at Sol · 0.00 ly from Sol · 0 legs flown                                                            
+                                                                                                    
+what you can do now   ↑↓ choose · Enter does it · or press its key · ←→ panels · Esc home           
+   [m] choose where next on the chart                                                               
+   [o] compare the plans                                                                            
+   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
+   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+   [e] End the voyage at Sol                                                                        
+                                                                                                    
 clocks    watch tick off  (t: off · month · year; the ribbon stops at each tick)                    
 SHIP   ████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.0 of 100 · 0.00 y aboard                 
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 0 of 100,000 y · 100,000 left                       
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 0.00          
-                                                                                                    
-at Sol · 0.00 ly from Sol · 0 legs flown                                                            
-next choose a destination: [m] chart  [o] plans                                                     
                                                                                                     
 mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
@@ -55,8 +69,9 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%        
 ## 2 · key `m`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
   100%┤     111 3 4 5 6 7 8          [1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
@@ -84,8 +99,9 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 ## 3 · key `1`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
   100%┤     111 3 4 5 6 7 8         ▶[1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
@@ -120,8 +136,9 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ## 4 · key `2`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
   100%┤     111 3 4 5 6 7 8          [1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
@@ -156,8 +173,9 @@ reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 ## 5 · key `1`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
   100%┤     111 3 4 5 6 7 8         ▶[1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
@@ -192,8 +210,9 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ## 6 · key `2`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
   100%┤     111 3 4 5 6 7 8          [1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
@@ -228,8 +247,9 @@ reason card [12] ○ Barnard's Star · world 2 · habitable zone · none · 6.0 
 ## 7 · key `1`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
   100%┤     111 3 4 5 6 7 8         ▶[1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
@@ -264,8 +284,9 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ## 8 · key `1`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
   100%┤     111 3 4 5 6 7 8         ▶[1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
@@ -300,8 +321,9 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ## 9 · key `c` · step `1c`
 
 ```text
- STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ◇ PLANNED Alpha Centauri A · world 2 by conserve: y commits (final), x cancels              seed 7 
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by conserve  2.07 ship y  4.79 Earth y  3 kg                      
                                                                                                     
@@ -340,8 +362,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ## 10 · key `p` · step `1p`
 
 ```text
- STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ◇ PLANNED Alpha Centauri A · world 2 by push: y commits (final), x cancels                  seed 7 
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by push  0.03 ship y  4.32 Earth y  43 kg                         
                                                                                                     
@@ -380,8 +403,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ## 11 · key `s` · step `1s`
 
 ```text
- STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ◇ PLANNED Alpha Centauri A · world 2 by cruise: y commits (final), x cancels                seed 7 
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
                                                                                                     
@@ -420,8 +444,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ## 14 · note: short hop, the light is fresh
 
 ```text
- STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ◇ PLANNED Alpha Centauri A · world 2 by cruise: y commits (final), x cancels                seed 7 
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
                                                                                                     
@@ -461,8 +486,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ## 15 · key `y` · step `y` · time passes
 
 ```text
- STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ◆ ARRIVED at Alpha Centauri A · world 2: choose the survey             STAPLEDON'S VOYAGE · seed 7 
+ ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 0.00 → 0.62 y · Earth 0.00 → 4.36 y · age 30.0 → 30.6                
 9 rows: a row a ship month, a year on long legs and waits · watch tick off (t)                      
@@ -488,36 +514,34 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ## 15 · after the crossing
 
 ```text
- STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ◆ ARRIVED at Alpha Centauri A · world 2: choose the survey             STAPLEDON'S VOYAGE · seed 7 
+ ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth y…
-the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2               
-   ⚠ abiotic O2: CO2 photolysis                                                                     
+at Alpha Centauri A · world 2 · 4.32 ly from Sol · 1 legs flown                                     
+last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole repo…
+arrived: Stopover Triage  The drive cools in orbit near Alpha Centauri A · world 2. Commit proper t…
+while away  Earth +4.36 y  ship +0.62 y  ✉ 2 news + Earth's answer, newest sent 0.04, home's light …
                                                                                                     
-              light said         predicted          there                                           
-sterile       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ◉ Sterile                                       
-microbial     ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
-complex       ████████ 99%       ████████ 99%       ·                                               
-pretech       ░░░░░░░░ <1 in 1M  ░░░░░░░░ <1 in 1M  ·                                               
-technological ░░░░░░░░ 1 in 760  ░░░░░░░░ 1 in 760  ·                                               
-remnant       ░░░░░░░░ 1 in 62k  ░░░░░░░░ 1 in 62k  ·                                               
-transcended   ░░░░░░░░ 1 in 210  ░░░░░░░░ 1 in 210  ·                                               
-ecocide       ░░░░░░░░ 1 in 490  ░░░░░░░░ 1 in 490  ·                                               
-                                                                                                    
-Sterile world, as the noise allowed                                                                 
-A barren world, consistent with the unresolved remote readings. No biological or engineering effici…
-                                                                                                    
-decision Stopover Triage                                                                            
-   The drive cools in orbit near Alpha Centauri A · world 2. Commit proper time to harvest mass and…
-                                                                                                    
+what you can do now   ↑↓ choose · Enter does it · or press its key · ←→ panels · Esc home           
    [1] Flyby Scan [+0 d Ship] [+8% Intel] [0 kg Mass]                                               
-       Sweep wide-band telemetry on the approach arc and keep the departure window immediate.       
    [2] Orbital Survey (30d) [+30 d Ship] [+20% Calib] [+20% Intel] [+4% Trust]                      
-       Hold station for thirty ship-days to refine spectrometer baselines and cross-check Archive m…
    [3] Deep Harvest (90d) [+90 d Ship] [+1,200 kg Mass] [+18% Water] [+6% Cohesion]                 
-       Spend a quarter ship-year skimming icy bodies for reaction mass, water reserves, and crew sh…
-▣ picture: Alpha Centauri A · world 2 at arrival                                                    
+   [i] hindsight: what the light said, and what was there                                           
+   [m] where next (costs as of now)                                                                 
+                                                                                                    
+clocks    watch tick off  (t: off · month · year; the ribbon stops at each tick)                    
+SHIP   ████████████▎░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.6 of 100 · 0.62 y aboard                 
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4 of 100,000 y · 99,996 left                        
+LIGHT  █▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 4.32 y old · sent 0.04          
+                                                                                                    
+mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
+water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
+garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
+crew     ████████████▌░░░ cohesion 78%                      power       ░░░░░░░░░░ capacity         
+archive  ████████████░░░░ trust 75%                         heat        ░░░░░░░░░░ capacity         
+sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                    crew: No crew host active.              
+▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now [1] Flyby Scan  [2] Orbital Survey (30d)  [3] Deep Harvest (90d)                               
 ```
@@ -525,8 +549,9 @@ decision Stopover Triage
 ## 16 · key `i`
 
 ```text
- STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ◆ ARRIVED at Alpha Centauri A · world 2: choose the survey             STAPLEDON'S VOYAGE · seed 7 
+ ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth y…
 the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2               
@@ -562,8 +587,9 @@ decision Stopover Triage
 ## 17 · key `2` · step `2` · time passes
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 0.62 → 0.70 y · Earth 4.36 → 4.45 y · age 30.6 → 30.7                
 2 rows: a row a ship month, a year on long legs and waits · watch tick off (t)                      
@@ -582,35 +608,33 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ## 17 · after the crossing
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chance of life now                  destinations                        ly  light      life     min…
-  100%┤      9 125 3 4 6 7 8        ▶[1]  ● Lalande 21185 · HZ world 10.4   10.4      100% 1 in 900k
-      ┤      10 11                   [2]  ● Epsilon Eridani · HZ wor 12.6   12.6      100%  <1 in 1M
-      ┤                              [3]  ● 61 Cygni A · HZ world    14.4   14.4      100% 1 in 770k
-      ┤                              [4]  ● Delta Pavonis · HZ world 16.5   16.5      100% 1 in 770k
-      ┤                              [5]  ● Delta Pavonis · world 2  16.5   16.5      100%  <1 in 1M
-   50%┤                              [6]  ● Zeta Tucanae · HZ world  26.0   26.0      100%  <1 in 1M
-      ┤                              [7]  ● 55 Cancri · HZ world     44.5   44.5      100% 1 in 780k
-      ┤                              [8]  ● Gl581 Outer · HZ world   54.0   54.0      100%  <1 in 1M
-      ┤                              [9]  ○ Barnard's Star · world 1  6.5   6.46       93% 1 in 650k
-      ┤                              [10] ○ Barnard's Star · world 2  6.5   6.46       92% 1 in 630k
-    0%┤                              [11] ○ Epsilon Indi · world 1    9.7   9.71       86% 1 in 580k
-      └──────────────────────────    [12] ○ Ross 128 · world 1       10.3   15.5       99% 1 in 910k
-       0           25         100    [h]  ⌂ Sol                       4.3   4.32         —         —
-           distance (ly, √ scale)                                                                   
-  ◆ minds  ● life  ○ HZ only                                                                        
+at Alpha Centauri A · world 2 · 4.32 ly from Sol · 1 legs flown                                     
+while away  Earth +0.08 y  ship +0.08 y  ✉ 1 news, newest sent 0.13, home's light now 4.32 y old    
                                                                                                     
-reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 ly · light 10.4 y old     
-   the light says now: life 100%  minds 1 in 900,000  · seen: planet, o2_ch4                        
-                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [1c]  conserve ▰▰▰▰▱   4.97  ▰▰▱▱▱   11.5  ×2.3       ▰▱▱▱▱      4 kg    21.9 y                  
-   [1s]  cruise   ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ×7.1       ▰▰▱▱▱      9 kg    20.9 y                  
-   [1p]  push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.4  ×148       ▰▰▰▱▱     88 kg    20.8 y                  
-   at arrival (cruise): alive 100%  minds 1 in 900,000                                              
-   offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
-▣ picture: the sky as the ship sees it                                                              
+what you can do now   ↑↓ choose · Enter does it · or press its key · ←→ panels · Esc home           
+   [m] choose where next on the chart                                                               
+   [o] compare the plans                                                                            
+   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
+   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+                                                                                                    
+clocks    watch tick off  (t: off · month · year; the ribbon stops at each tick)                    
+SHIP   ████████████▎░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.7 of 100 · 0.70 y aboard                 
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4 of 100,000 y · 99,996 left                        
+LIGHT  █▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 4.32 y old · sent 0.13          
+                                                                                                    
+mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
+water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
+garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
+crew     ████████████▌░░░ cohesion 78%                      power       ░░░░░░░░░░ capacity         
+archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
+sensors  ████▊░░░░░░░░░░░ calibrated 30%                    crew: No crew host active.              
+                                                                                                    
+last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole repo…
+▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years                  
 ```
@@ -618,8 +642,9 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 
 ## 18 · key `m`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
   100%┤      9 125 3 4 6 7 8        ▶[1]  ● Lalande 21185 · HZ world 10.4   10.4      100% 1 in 900k
@@ -654,8 +679,9 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 
 ## 19 · key `h`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Alpha Centauri A · world 2 │ seed 7 │ loop-kernel-0.1.0             
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
   100%┤      9 125 3 4 6 7 8         [1]  ● Lalande 21185 · HZ world 10.4   10.4      100% 1 in 900k
@@ -688,8 +714,9 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
 ## 20 · key `s` · step `hs`
 
 ```text
- STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Sol by cruise  0.62 ship y  4.36 Earth y  7 kg                                               
                                                                                                     
@@ -727,8 +754,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ## 21 · key `r`
 
 ```text
- STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 0.62 → 0.70 y · Earth 4.36 → 4.45 y · age 30.6 → 30.7                
 2 rows: a row a ship month, a year on long legs and waits · watch tick off (t)                      
@@ -747,8 +775,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ## 22 · key `l`
 
 ```text
- STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
   1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
@@ -778,8 +807,9 @@ recent   ship y │ Earth y │ what
 ## 23 · key `j`
 
 ```text
- STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 your notes  (n writes one; they go into the run file beside your next move, never into the game)    
    0.00 │       0 │ Plans     short hop, the light is fresh                                         
@@ -791,8 +821,9 @@ your notes  (n writes one; they go into the run file beside your next move, neve
 ## 24 · key `?`
 
 ```text
- STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 keys                                                                                                
    [b] bridge  [m] star chart  [o] plans  [r] ribbon  [i] hindsight  [l] log  [j] notes             
@@ -801,7 +832,8 @@ keys
    then [c] conserve  [s] cruise  [p] push   [h] the way home                                       
    [y] commit: final, nothing undoes it  [x] cancel a plan  [e] end the voyage (at Sol only)        
    [w] wait here a year  [W] wait here ten years (news from home keeps arriving; the chart is redra…
-   [n] write a note (it never changes the game)  [q] quit (the run is saved)  [Tab] next screen     
+   [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
+   [←][→] or [Tab] the panels  [Esc] or [b] home (the Bridge)  on the Bridge [↑][↓] choose, [Enter]…
    [t] watch tick: off · month · year; with a tick the ribbon stops at each tick row until a key    
    while time plays out, any key skips to the end of the ribbon (Esc, when watching)                
                                                                                                     
@@ -820,8 +852,9 @@ colours
 ## 25 · key `y` · step `y` · time passes
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 0.70 → 1.31 y · Earth 4.45 → 8.81 y · age 30.7 → 31.3                
 10 rows: a row a ship month, a year on long legs and waits · watch tick off (t)                     
@@ -848,28 +881,34 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ## 25 · after the crossing
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chance of life now                  destinations                        ly  light      life     min…
-  100%┤       1 2 3 4 5 6 7 8        [1]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
-      ┤  11 1210                     [2]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
-      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
-      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
-      ┤                              [5]  ● Delta Pavonis · world 2  19.9   20.9      100%  <1 in 1M
-   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
-      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
-      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
-      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
-      ┤                              [10] ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
-    0%┤                              [11] ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
-      └──────────────────────────    [12] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
-       0           25         100                                                                   
-           distance (ly, √ scale)                                                                   
-  ◆ minds  ● life  ○ HZ only                                                                        
+at Sol · 0.00 ly from Sol · 2 legs flown                                                            
+while away  Earth +4.36 y  ship +0.62 y  ✉ 7 news + Earth's answer, newest sent 8.35, home's light …
                                                                                                     
-press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
-▣ picture: the sky as the ship sees it                                                              
+what you can do now   ↑↓ choose · Enter does it · or press its key · ←→ panels · Esc home           
+   [m] choose where next on the chart                                                               
+   [o] compare the plans                                                                            
+   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
+   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+   [e] End the voyage at Sol                                                                        
+                                                                                                    
+clocks    watch tick off  (t: off · month · year; the ribbon stops at each tick)                    
+SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.3 of 100 · 1.31 y aboard                 
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
+LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 8.81          
+                                                                                                    
+mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
+water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
+garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
+crew     ████████████▌░░░ cohesion 78%                      power       ░░░░░░░░░░ capacity         
+archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
+sensors  ████▊░░░░░░░░░░░ calibrated 30%                    crew: No crew host active.              
+                                                                                                    
+last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole repo…
+▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
@@ -877,26 +916,10 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 ## 26 · key `1`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chance of life now                  destinations                        ly  light      life     min…
-  100%┤       1 2 3 4 5 6 7 8       ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
-      ┤  11 1210                     [2]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
-      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
-      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
-      ┤                              [5]  ● Delta Pavonis · world 2  19.9   20.9      100%  <1 in 1M
-   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
-      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
-      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
-      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
-      ┤                              [10] ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
-    0%┤                              [11] ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
-      └──────────────────────────    [12] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
-       0           25         100                                                                   
-           distance (ly, √ scale)                                                                   
-  ◆ minds  ● life  ○ HZ only                                                                        
-                                                                                                    
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 100%  minds 1 in 900,000  · seen: planet, o2_ch4                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
@@ -905,7 +928,25 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
    [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
    at arrival (cruise): alive 100%  minds 1 in 900,000                                              
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
-▣ picture: the sky as the ship sees it                                                              
+                                                                                                    
+destinations  (a number opens its card; then c conserve · s cruise · p push)                        
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [2]  ● Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [5]  ● Delta Pavonis · world 2     ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    41.0 y           
+ [6]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [7]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y           
+ [8]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [9]  ○ Proxima Centauri · world 1  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.83 y           
+ [10] ○ Proxima Centauri · world 2  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.83 y           
+ [11] ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [12] ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+                                                                                                    
+   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
+   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
+   [e] End the voyage at Sol     final                                                              
+▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
@@ -913,26 +954,10 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 ## 27 · key `t`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chance of life now                  destinations                        ly  light      life     min…
-  100%┤       1 2 3 4 5 6 7 8       ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
-      ┤  11 1210                     [2]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
-      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
-      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
-      ┤                              [5]  ● Delta Pavonis · world 2  19.9   20.9      100%  <1 in 1M
-   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
-      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
-      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
-      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
-      ┤                              [10] ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
-    0%┤                              [11] ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
-      └──────────────────────────    [12] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
-       0           25         100                                                                   
-           distance (ly, √ scale)                                                                   
-  ◆ minds  ● life  ○ HZ only                                                                        
-                                                                                                    
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 100%  minds 1 in 900,000  · seen: planet, o2_ch4                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
@@ -941,7 +966,25 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
    [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
    at arrival (cruise): alive 100%  minds 1 in 900,000                                              
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
-▣ picture: the sky as the ship sees it                                                              
+                                                                                                    
+destinations  (a number opens its card; then c conserve · s cruise · p push)                        
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [2]  ● Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [5]  ● Delta Pavonis · world 2     ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    41.0 y           
+ [6]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [7]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y           
+ [8]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [9]  ○ Proxima Centauri · world 1  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.83 y           
+ [10] ○ Proxima Centauri · world 2  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.83 y           
+ [11] ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [12] ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+                                                                                                    
+   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
+   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
+   [e] End the voyage at Sol     final                                                              
+▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: month                                                                                  
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
@@ -950,26 +993,10 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 ## 28 · key `t`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chance of life now                  destinations                        ly  light      life     min…
-  100%┤       1 2 3 4 5 6 7 8       ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
-      ┤  11 1210                     [2]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
-      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
-      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
-      ┤                              [5]  ● Delta Pavonis · world 2  19.9   20.9      100%  <1 in 1M
-   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
-      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
-      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
-      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
-      ┤                              [10] ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
-    0%┤                              [11] ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
-      └──────────────────────────    [12] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
-       0           25         100                                                                   
-           distance (ly, √ scale)                                                                   
-  ◆ minds  ● life  ○ HZ only                                                                        
-                                                                                                    
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
    the light says now: life 100%  minds 1 in 900,000  · seen: planet, o2_ch4                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
@@ -978,7 +1005,25 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
    [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
    at arrival (cruise): alive 100%  minds 1 in 900,000                                              
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
-▣ picture: the sky as the ship sees it                                                              
+                                                                                                    
+destinations  (a number opens its card; then c conserve · s cruise · p push)                        
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [2]  ● Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [5]  ● Delta Pavonis · world 2     ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    41.0 y           
+ [6]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [7]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y           
+ [8]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [9]  ○ Proxima Centauri · world 1  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.83 y           
+ [10] ○ Proxima Centauri · world 2  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.83 y           
+ [11] ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [12] ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+                                                                                                    
+   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
+   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
+   [e] End the voyage at Sol     final                                                              
+▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: year                                                                                   
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
@@ -987,8 +1032,9 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 ## 29 · key `W` · step `W` · time passes
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ … WAITING at Sol                                                       STAPLEDON'S VOYAGE · seed 7 
+ ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 1.31 → 11.3 y · Earth 8.81 → 18.8 y · age 31.3 → 41.3                
 11 rows: a row a ship month, a year on long legs and waits · watch tick year (t)                    
@@ -1007,8 +1053,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ## 30 · key <enter>
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ … WAITING at Sol                                                       STAPLEDON'S VOYAGE · seed 7 
+ ship 2.31 y · captain 32.3 of 100 │ Earth 9.81 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 1.31 → 11.3 y · Earth 8.81 → 18.8 y · age 31.3 → 41.3                
 11 rows: a row a ship month, a year on long legs and waits · watch tick year (t)                    
@@ -1028,8 +1075,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ## 31 · key <enter>
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ … WAITING at Sol                                                       STAPLEDON'S VOYAGE · seed 7 
+ ship 3.31 y · captain 33.3 of 100 │ Earth 10.8 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 1.31 → 11.3 y · Earth 8.81 → 18.8 y · age 31.3 → 41.3                
 11 rows: a row a ship month, a year on long legs and waits · watch tick year (t)                    
@@ -1050,35 +1098,34 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ## 32 · key <esc>
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 11.3 y · captain 41.3 of 100 │ Earth 18.8 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-chance of life now                  destinations                        ly  light      life     min…
-  100%┤       1 2 3 4 5 6 7 8       ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
-      ┤  11 1210                     [2]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
-      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
-      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
-      ┤                              [5]  ● Delta Pavonis · world 2  19.9   30.9      100%  <1 in 1M
-   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
-      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
-      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
-      ┤                              [9]  ○ Proxima Centauri · world  4.2   14.5       92% 1 in 630k
-      ┤                              [10] ○ Proxima Centauri · world  4.2   14.5       92% 1 in 630k
-    0%┤                              [11] ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
-      └──────────────────────────    [12] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
-       0           25         100                                                                   
-           distance (ly, √ scale)                                                                   
-  ◆ minds  ● life  ○ HZ only                                                                        
+at Sol · 0.00 ly from Sol · 2 legs flown                                                            
+while away  Earth +10.0 y  ship +10.0 y  ✉ 10 news, newest sent 18.8, home's light now 0.00 y old   
                                                                                                     
-reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
-   the light says now: life 100%  minds 1 in 900,000  · seen: planet, o2_ch4                        
-                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
-   [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
-   [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
-   at arrival (cruise): alive 100%  minds 1 in 900,000                                              
-   offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
-▣ picture: the sky as the ship sees it                                                              
+what you can do now   ↑↓ choose · Enter does it · or press its key · ←→ panels · Esc home           
+   [m] choose where next on the chart                                                               
+   [o] compare the plans                                                                            
+   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
+   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+   [e] End the voyage at Sol                                                                        
+                                                                                                    
+clocks    watch tick year  (t: off · month · year; the ribbon stops at each tick)                   
+SHIP   ████████████████▌░░░░░░░░░░░░░░░░░░░░░░░ captain 41.3 of 100 · 11.3 y aboard                 
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 19 of 100,000 y · 99,981 left                       
+LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 18.8          
+                                                                                                    
+mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
+water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
+garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
+crew     ████████████▌░░░ cohesion 78%                      power       ░░░░░░░░░░ capacity         
+archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
+sensors  ████▊░░░░░░░░░░░ calibrated 30%                    crew: No crew host active.              
+                                                                                                    
+last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole repo…
+▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
 ```
@@ -1086,17 +1133,24 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 ## 33 · key `b`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 11.3 y · captain 41.3 of 100 │ Earth 18.8 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+at Sol · 0.00 ly from Sol · 2 legs flown                                                            
+while away  Earth +10.0 y  ship +10.0 y  ✉ 10 news, newest sent 18.8, home's light now 0.00 y old   
+                                                                                                    
+what you can do now   ↑↓ choose · Enter does it · or press its key · ←→ panels · Esc home           
+   [m] choose where next on the chart                                                               
+   [o] compare the plans                                                                            
+   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
+   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+   [e] End the voyage at Sol                                                                        
+                                                                                                    
 clocks    watch tick year  (t: off · month · year; the ribbon stops at each tick)                   
 SHIP   ████████████████▌░░░░░░░░░░░░░░░░░░░░░░░ captain 41.3 of 100 · 11.3 y aboard                 
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 19 of 100,000 y · 99,981 left                       
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 18.8          
-while away  Earth +10.0 y  ship +10.0 y  ✉ 10 news, newest sent 18.8, home's light now 0.00 y old   
-                                                                                                    
-at Sol · 0.00 ly from Sol · 2 legs flown                                                            
-next choose a destination: [m] chart  [o] plans                                                     
                                                                                                     
 mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
@@ -1114,17 +1168,24 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ## 34 · key `t`
 
 ```text
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
- b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 11.3 y · captain 41.3 of 100 │ Earth 18.8 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit   
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+at Sol · 0.00 ly from Sol · 2 legs flown                                                            
+while away  Earth +10.0 y  ship +10.0 y  ✉ 10 news, newest sent 18.8, home's light now 0.00 y old   
+                                                                                                    
+what you can do now   ↑↓ choose · Enter does it · or press its key · ←→ panels · Esc home           
+   [m] choose where next on the chart                                                               
+   [o] compare the plans                                                                            
+   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
+   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+   [e] End the voyage at Sol                                                                        
+                                                                                                    
 clocks    watch tick off  (t: off · month · year; the ribbon stops at each tick)                    
 SHIP   ████████████████▌░░░░░░░░░░░░░░░░░░░░░░░ captain 41.3 of 100 · 11.3 y aboard                 
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 19 of 100,000 y · 99,981 left                       
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 18.8          
-while away  Earth +10.0 y  ship +10.0 y  ✉ 10 news, newest sent 18.8, home's light now 0.00 y old   
-                                                                                                    
-at Sol · 0.00 ly from Sol · 2 legs flown                                                            
-next choose a destination: [m] chart  [o] plans                                                     
                                                                                                     
 mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
@@ -1143,8 +1204,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ## 35 · key `e` · step `e` · time passes
 
 ```text
- STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
- b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit      
+ ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
+ ship 11.3 y · captain 41.3 of 100 │ Earth 18.8 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 11.3 → 11.3 y · Earth 18.8 → 18.8 y · age 41.3 → 41.3                
 1 row: a row a ship month, a year on long legs and waits · watch tick off (t)                       
@@ -1162,8 +1224,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ## 35 · after the crossing
 
 ```text
- STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
- b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit      
+ ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
+ ship 11.3 y · captain 41.3 of 100 │ Earth 18.8 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  
 The captain brings the ship home to Sol and ends the voyage.                                        
@@ -1196,8 +1259,9 @@ which universe this was
 ## 36 · key `b`
 
 ```text
- STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
- b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit      
+ ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
+ ship 11.3 y · captain 41.3 of 100 │ Earth 18.8 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  
 The captain brings the ship home to Sol and ends the voyage.                                        
@@ -1230,8 +1294,9 @@ which universe this was
 ## 37 · key `l`
 
 ```text
- STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
- b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit      
+ ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
+ ship 11.3 y · captain 41.3 of 100 │ Earth 18.8 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
   1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
@@ -1262,8 +1327,9 @@ recent   ship y │ Earth y │ what
 ## 38 · key `q`
 
 ```text
- STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
- b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit      
+ ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
+ ship 11.3 y · captain 41.3 of 100 │ Earth 18.8 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   ←→ · n note · q quit
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
   1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
