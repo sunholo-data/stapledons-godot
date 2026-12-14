@@ -3,6 +3,9 @@
 # sim/loop/CONTRACT.md. Every gate here is CPU-only and quick.
 
 LOOP_RUN = env -u AI_LIVE $(AILANG) run --quiet --package-dir sim
+# AILANG as a command that works after `cd sim`: a path (runtime/bin/ailang) made absolute, a bare
+# command name on PATH (CI's `ailang`) left alone.
+LOOP_AILANG_CD = $(if $(findstring /,$(AILANG)),$(abspath $(AILANG)),$(AILANG))
 LOOP_PARITY := loop/loop_test:loopVm:loop-ok loop/loop_test:replayVm:replay-ok
 
 .PHONY: loop-test loop-parity loop-replay-test loop-firewall
@@ -10,7 +13,7 @@ LOOP_PARITY := loop/loop_test:loopVm:loop-ok loop/loop_test:replayVm:replay-ok
 loop-test: ## R3-LOOP-LAB L0-L1: ailang check --package sim, then the kernel's named checks (ailang test sim/loop/loop_test.ail)
 	@mkdir -p $(SCRATCH)
 	@$(AILANG) check --package sim > $(SCRATCH)/loop-check.log 2>&1 || { tail -20 $(SCRATCH)/loop-check.log; echo "loop-test: FAIL ailang check --package sim"; exit 1; }
-	@cd sim && env -u AI_LIVE $(abspath $(AILANG)) test loop/loop_test.ail > $(abspath $(SCRATCH))/loop-test.log 2>&1 || { tail -40 $(abspath $(SCRATCH))/loop-test.log; echo "loop-test: FAIL"; exit 1; }
+	@cd sim && env -u AI_LIVE $(LOOP_AILANG_CD) test loop/loop_test.ail > $(abspath $(SCRATCH))/loop-test.log 2>&1 || { tail -40 $(abspath $(SCRATCH))/loop-test.log; echo "loop-test: FAIL"; exit 1; }
 	@pin=$$($(LOOP_RUN) --bytecode --strict-bytecode --entry selectionPinVm --args-json 0 sim/loop/loop_test.ail); test "$$pin" = "selection-pin-ok" || { echo "$$pin"; echo "loop-test: FAIL the pinned selection probability"; exit 1; }
 	@echo "loop-test: $$(grep -E 'tests:' $(SCRATCH)/loop-test.log) (ailang check --package sim clean; the pinned 1-in-N is the package's)"
 
@@ -79,5 +82,5 @@ test: loop-test loop-parity loop-firewall loop-replay-test
 .PHONY: play-quick
 play-quick: ## D-186: the ~40 s check before a change reaches Mark's next game
 	@mkdir -p .godot/tmp; $(AILANG) check sim/loop/*.ail sim/tools/loop_play.ail > .godot/tmp/play-quick-check.log 2>&1 || { tail -20 .godot/tmp/play-quick-check.log; echo "play-quick: FAIL (type check)"; exit 1; }
-	@cd sim && $(AILANG) test loop/loop_test.ail > ../.godot/tmp/play-quick-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:' .godot/tmp/play-quick-test.log; test $$rc = 0 || { grep -B1 -A3 'expected|✗' .godot/tmp/play-quick-test.log | head -30; echo "play-quick: FAIL (loop tests)"; exit 1; }
+	@cd sim && $(LOOP_AILANG_CD) test loop/loop_test.ail > ../.godot/tmp/play-quick-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:' .godot/tmp/play-quick-test.log; test $$rc = 0 || { grep -B1 -A3 'expected|✗' .godot/tmp/play-quick-test.log | head -30; echo "play-quick: FAIL (loop tests)"; exit 1; }
 	@echo "play-quick: ok; the full play gates run in the background before main"
