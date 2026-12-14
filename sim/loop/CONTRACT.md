@@ -155,6 +155,12 @@ NDJSON. Line 1 is the header, then one line per input:
 
 Notes are never passed to `step`; a run replays identically with or without them.
 
+The run record is authoritative for the simulation. The TUI's key log (`<run>.keys`) only replays
+what the person saw, and `loop_play --entry step` resumes from it only when it reproduces the
+record byte for byte: a missing key log is rebuilt from the record's inputs (each note, then its
+key), a key log that disagrees is refused, a transcript (`<run>.md`) the resumed run does not
+reproduce is never written over, and a refusal writes nothing (eval F1; `make loop-step-recovery`).
+
 | Function | |
 |---|---|
 | `record.headerLine(seed, setup) -> string`, `record.inputLine(i: Input) -> string` | Encode |

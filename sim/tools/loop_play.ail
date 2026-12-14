@@ -17,15 +17,15 @@ module stapledons/sim/tools/loop_play
 import std/io (print, println, eprintln, flush, readLineOpt, exit)
 import std/fs (writeFile, readFile, mkdirAll, fileExists)
 import std/terminal (TerminalSession, readEvent)
-import std/list (map, filter, filterMap, foldl, length, drop, take, any)
-import std/json (Json, encode, jo, kv, js, ja, jb)
+import std/list (map, filter, filterMap, flatMap, foldl, length, drop, take, any)
+import std/json (Json, encode, decode, getString, jo, kv, js, ja, jb)
 import std/string (join, lines, stripSuffix, endsWith, startsWith, length as strLength)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished, Cancelled, NoInput, Character)
 import stapledons/sim/loop/types (Setup, defaultSetup)
-import stapledons/sim/loop/record (setupFor)
+import stapledons/sim/loop/record (Run, setupFor, decodeRun)
 import stapledons/sim/loop/screens (render, frameAnsi, frameText)
 import stapledons/sim/loop/tui (uiView, ribbonRows)
 import stapledons/sim/loop/session (Session, start, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
@@ -207,6 +207,8 @@ export func replay(a: { run: string, profile: string, setup: string }) -> () ! {
 -- or planned) and the kernel's legal actions (View.actions: key, kind, label; no costs beyond what
 -- the screen shows). A line that is not offered is refused
 -- and nothing is written, unless `any` (scripts: any line a person could type, notes included).
+-- The run record is authoritative (see "the run record is authoritative" below): a missing key
+-- log is rebuilt from it, one that disagrees with it is refused, and a refusal writes nothing.
 export type StepArgs = { run: string, key: string, seed: int, setup: string, profile: string, any: bool }
 
 type Offer = { key: string, kind: string, label: string }
@@ -259,32 +261,96 @@ export pure func stepPure(s: Session, line: string, anyLine: bool) -> (string, O
     }
   }
 
+-- ------------------------------------------------------------------ the run record is authoritative (eval F1)
+
+-- The run record (<run>.ndjson) is the simulation's history; the key log (<run>.keys) only
+-- replays what the person saw. A step call resumes the session the key log replays to only when
+-- it reproduces the record byte for byte. With no key log, the session is rebuilt from the
+-- record's own inputs (each input's note, then its key, as typed lines; then the notes written
+-- after the last input) and must reproduce the record the same way. Anything else is refused and
+-- nothing is written: a step never starts a run over, never shortens its record and never writes
+-- over a transcript (<run>.md) the resumed session does not reproduce.
+pure func trailingNotes(text: string) -> [string] =
+  filterMap(\l. match decode(l) { Ok(j) => match getString(j, "kind") { Some("note") => getString(j, "note"), _ => None }, Err(_) => None }, lines(text))
+
+export pure func rebuildLines(r: Run, trailing: [string]) -> [string] =
+  flatMap(\i. (match i.note { Some(t) => ["n${t}"], None => [] }) ++ [i.key], r.inputs) ++ map(\t. "n${t}", trailing)
+
+export pure func rebuildFromRecord(setup: Setup, profile: string, runFile: string) -> Result[Session, string] =
+  match decodeRun(runFile) {
+    Err(e) => Err("the run record cannot be read (${e})"),
+    Ok(r) => {
+      let s = foldl(\acc l. feedTyped(acc, l), start(r.seed, setup, profile), rebuildLines(r, trailingNotes(runFile)))
+      if runText(s) == runFile then Ok(s)
+      else Err("its key log is missing and the record's inputs do not rebuild it (another setup or profile?)")
+    }
+  }
+
+-- The session a step call resumes, or why it refuses. runFile and keysFile: the files' text, when
+-- they exist.
+export pure func resumeSession(run: string, seed: int, setup: Setup, profile: string, runFile: Option[string], keysFile: Option[string]) -> Result[Session, string] =
+  match runFile {
+    None => match keysFile {
+      Some(_) => Err("${run} does not exist but its key log does: refusing to start a new run over it"),
+      None => Ok(start(seed, setup, profile))
+    },
+    Some(text) => match runSeed(text) {
+      None => Err("${run} has no header with a seed"),
+      Some(sd) => if sd != seed then Err("${run} is seed ${show(sd)}, not ${show(seed)}") else match keysFile {
+        Some(k) => {
+          let s = replayKeys(seed, setup, profile, k)
+          if runText(s) == text then Ok(s)
+          else Err("${run}: its key log does not replay to the run record (the record is authoritative; another setup or profile, or a stale .keys?): refusing, nothing written")
+        },
+        None => match rebuildFromRecord(setup, profile, text) {
+          Ok(s) => Ok(s),
+          Err(e) => Err("${run}: ${e}: refusing, nothing written")
+        }
+      }
+    }
+  }
+
+pure func errorLine(msg: string) -> string = encode(jo([kv("error", js(msg))]))
+
+func readIf(path: string) -> Option[string] ! {FS} = if fileExists(path) then Some(readFile(path)) else None
+
 export func step(a: StepArgs) -> () ! {IO, FS} {
   let base = stripSuffix(a.run, ".ndjson")
   let keysPath = "${base}.keys"
-  let known = fileExists(a.run)
-  let runSeedOk = if known then runSeed(readFile(a.run)) else Some(a.seed)
-  match runSeedOk {
-    None => {
-      println(encode(jo([kv("error", js("${a.run} has no header with a seed"))])))
+  let mdPath = "${base}.md"
+  let runFile = readIf(a.run)
+  let keysFile = readIf(keysPath)
+  match resumeSession(a.run, a.seed, setupOf(a.setup), a.profile, runFile, keysFile) {
+    Err(e) => {
+      println(errorLine(e))
       exit(1)
     },
-    Some(seed) => if seed != a.seed then {
-      println(encode(jo([kv("error", js("${a.run} is seed ${show(seed)}, not ${show(a.seed)}"))])))
-      exit(1)
-    } else {
-      let s = replayKeys(seed, setupOf(a.setup), a.profile, if known && fileExists(keysPath) then readFile(keysPath) else "")
+    Ok(s) => {
+      if runFile != None && keysFile == None then eprintln("loop_play step: ${keysPath} was missing; the key log was rebuilt from the run record's inputs") else ()
       let (out, save) = stepPure(s, a.key, a.any)
-      let toSave = match save { Some(n) => Some(n), None => if known then None else Some(s) }
+      let toSave = match save { Some(n) => Some(n), None => if runFile == None then Some(s) else None }
       match toSave {
-        Some(n) => {
-          writeFile(a.run, runText(n))
-          writeFile("${base}.md", transcript(n))
-          writeFile(keysPath, keysText(n))
+        Some(n) => match readIf(mdPath) {
+          Some(md) => if md != transcript(s) then {
+            println(errorLine("${mdPath} is not the transcript this run replays to (its key log was rebuilt or replaced): refusing to write over it; move it aside to go on. Nothing written"))
+            exit(1)
+          } else {
+            writeRun(a.run, base, n)
+            println(out)
+          },
+          None => {
+            writeRun(a.run, base, n)
+            println(out)
+          }
         },
-        None => ()
+        None => println(out)
       }
-      println(out)
     }
   }
+}
+
+func writeRun(run: string, base: string, n: Session) -> () ! {FS} {
+  writeFile(run, runText(n))
+  writeFile("${base}.md", transcript(n))
+  writeFile("${base}.keys", keysText(n))
 }

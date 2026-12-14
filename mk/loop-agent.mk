@@ -47,10 +47,42 @@ loop_json_strs = [$(subst $(space),$(comma),$(patsubst %,"%",$(strip $(1))))]
 # One captain: $(1) brief, $(2) seed, $(3) profile, $(4) run dir, $(5) decision log, $(6) provider, $(7) recorded log (replay)
 loop_agent_args = {"ailang":"$(LOOP_AGENT_AILANG)","seed":$(2),"setup":"standard","profile":"$(3)","brief":"$(1)","briefs":"data/loop/briefs","provider":"$(6)","model":"$(MODEL)","stub":"$(LOOP_AGENT_FIX)/agent_stub.json","fields":"$(LOOP_AGENT_FIX)/agent_fields.json","replay":"$(7)","out":"$(4)","log":"$(5)","timings":"$(4)/$(1)-$(2)-$(3).timings.tsv","max_steps":$(MAX_STEPS)}
 
-.PHONY: loop-step-test loop-agent-unit loop-agent-test loop-agents loop-agent-replay loop-screens loop-agent-one
+.PHONY: loop-step-test loop-step-recovery loop-agent-unit loop-agent-test loop-agents loop-agent-replay loop-screens loop-agent-one
+
+# Eval F1: the run record (.ndjson) is authoritative. A step call never resets a run, never
+# shortens its record and never writes over a transcript it does not reproduce: a lost key log is
+# rebuilt from the record's inputs, a key log that disagrees with the record is refused, and a
+# refusal writes nothing. Cases: (a) a completed run with its transcript and no .keys, (b) the same
+# without the transcript, (c) a stale .keys, (d) a run cut short (no .keys) continues where it was.
+# Each run gets a fresh scratch directory (recovery-<pid>), so nothing is cleaned up first.
+loop-step-recovery: ## R3-LOOP-LAB eval F1: step against a run with a missing or stale .keys continues it or refuses; never resets, shortens or overwrites it
+	@d=$(LOOP_AGENT_TMP)/recovery-$$$$; mkdir -p $$d; g=$(LOOP_TUI_FIX)/tui_golden; fail() { echo "loop-step-recovery: FAIL $$* (files in $$d)"; exit 1; }; \
+	step() { $(LOOP_TUI_RUN) --entry step --args-json "{\"run\":\"$$1\",\"key\":\"$$2\",\"seed\":7,\"setup\":\"standard\",\"profile\":\"default\",\"any\":$$3}" sim/tools/loop_play.ail 2>> $$d/stderr.txt; }; \
+	cp $$g.ndjson $$d/a.ndjson; cp $$g.md $$d/a.md; \
+	out=$$(step $$d/a.ndjson "" false); echo "$$out" | grep -q '"ended":true' || fail "(a) a completed run with no .keys did not answer as ended: $$(echo "$$out" | cut -c1-200)"; \
+	echo "$$out" | grep -q 'chronicle' || fail "(a) the screen is not the run's ending"; \
+	cmp -s $$d/a.ndjson $$g.ndjson && cmp -s $$d/a.md $$g.md && test ! -e $$d/a.keys || fail "(a) a read-only step changed the run files"; \
+	out=$$(step $$d/a.ndjson "b" true); \
+	cmp -s $$d/a.ndjson $$g.ndjson && cmp -s $$d/a.md $$g.md && test ! -e $$d/a.keys || fail "(a) a step overwrote a transcript the rebuilt key log does not reproduce"; \
+	echo "$$out" | grep -q '"error"' || fail "(a) writing over an unreproduced transcript was not refused: $$(echo "$$out" | cut -c1-200)"; \
+	cp $$g.ndjson $$d/b.ndjson; \
+	out=$$(step $$d/b.ndjson "" false); echo "$$out" | grep -q '"ended":true' || fail "(b) no .keys and no transcript: not answered as ended"; \
+	out=$$(step $$d/b.ndjson "b" true); echo "$$out" | grep -q '"ended":true' || fail "(b) a look after the ending: $$(echo "$$out" | cut -c1-200)"; \
+	cmp -s $$d/b.ndjson $$g.ndjson || fail "(b) the run record changed"; test -s $$d/b.keys || fail "(b) the key log was not rebuilt"; \
+	out=$$(step $$d/b.ndjson "" false); echo "$$out" | grep -q '"ended":true' || fail "(b) the rebuilt key log does not replay to the ending"; \
+	cp $$g.ndjson $$d/c.ndjson; cp $$g.md $$d/c.md; printf '"1"\n"c"\n' > $$d/c.keys; \
+	out=$$(step $$d/c.ndjson "" false); echo "$$out" | grep -q '"error"' || fail "(c) a stale .keys was not refused: $$(echo "$$out" | cut -c1-200)"; \
+	cmp -s $$d/c.ndjson $$g.ndjson && cmp -s $$d/c.md $$g.md || fail "(c) a refused step changed the run files"; \
+	head -5 $$g.ndjson > $$d/d.ndjson; cp $$d/d.ndjson $$d/d-before.ndjson; \
+	out=$$(step $$d/d.ndjson "" false); echo "$$out" | grep -q '"ended":false' || fail "(d) a run cut short is not active"; \
+	echo "$$out" | grep -q '"key":"2","kind":"survey"' || fail "(d) the run did not resume at its arrival (no survey keys): $$(echo "$$out" | cut -c1-300)"; \
+	out=$$(step $$d/d.ndjson "2" false); head -5 $$d/d.ndjson > $$d/d-head.ndjson; cmp -s $$d/d-head.ndjson $$d/d-before.ndjson || fail "(d) the record's history was rewritten"; \
+	test "$$(wc -l < $$d/d.ndjson | tr -d ' ')" = 6 && tail -1 $$d/d.ndjson | grep -q '"key":"2"' || fail "(d) the accepted key did not extend the record: $$(cat $$d/d.ndjson)"; \
+	echo "loop-step-recovery: PASS (a) completed run, no .keys: answered as ended, nothing written, an unreproduced transcript never overwritten; (b) key log rebuilt from the record, record unchanged; (c) stale .keys refused, nothing written; (d) a run cut short continues and its record only grows"
 
 # A1a: the golden key script through step, call by call, equals the interactive line-mode
 # transcript and run file; the round trip per step is printed and kept in timings.tsv.
+loop-step-test: loop-step-recovery
 loop-step-test: ## R3-LOOP-LAB A1a: stepEqualsInteractive (the golden key script through loop_play --entry step = the line-mode transcript), step round trip timed
 	@out=$(LOOP_AGENT_TMP)/stepcheck; rm -rf $$out; mkdir -p $$out; \
 	$(LOOP_AGENT_RUN) --entry stepCheck --args-json '{"ailang":"$(LOOP_AGENT_AILANG)","script":"$(LOOP_TUI_FIX)/tui_script.txt","golden":"$(LOOP_TUI_FIX)/tui_golden.md","golden_run":"$(LOOP_TUI_FIX)/tui_golden.ndjson","out":"'$$out'","timings":"'$$out'/timings.tsv"}' $(LOOP_AGENT_TOOL) 2> $$out/stderr.txt; rc=$$?; \
