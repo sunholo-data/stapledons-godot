@@ -156,8 +156,65 @@ export pure func render(p: Profile, u: UiView, v: View, width: int, height: int)
   let top = [headerLine(v, w), fit(tabBar(screen, ended), w), rule(w)]
   let bottom = [rule(w)] ++ msg ++ [actionsLine(v, w)]
   let room = if height <= 0 then length(body) else maxInt(1, height - length(top) - length(bottom))
-  let shown = if length(body) <= room then body else take(room - 1, body) ++ [[sp(Dim, "  … more below (the terminal is short; resize to see it all)")]]
+  let fitted = if length(body) <= room then body else match compactBody(p, u, v, screen, w) { Some(cb) => cb, None => body }
+  let shown = if length(fitted) <= room then fitted else take(room - 1, fitted) ++ [[sp(Dim, "  ↓ more below (the terminal is short; resize to see it all)")]]
   map(\l. fit(l, w), top ++ shown ++ bottom)
+}
+
+-- ------------------------------------------------------------------ short terminals (eval F3)
+
+-- When a screen's body does not fit the terminal, the screens a choice is made on lead with the
+-- choices: every legal option with its costs first (decision and survey options with their
+-- badges, the commit and cancel with the leg's costs, an open reason card's three burns, each
+-- destination with its cruise costs, the waits), then the rest of the screen, cut to the room
+-- with "more below". Prose, probability rows and the chart's plot go first. Line mode and the
+-- transcripts have no height limit, so they never see this (loop-test choicesFitSmallTerminal).
+pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Option[[[Span]]] = match s {
+  Plans => Some(match v.decision {
+    Some(d) => choiceRows(d, w) ++ otherActions(v) ++ [[], [sp(Dim, "   ${d.brief}")]],
+    None => {
+      let cs = allCandidates(v)
+      let card = match candidateBy(v, u.selected) { Some(c) => cardRows(p, v, c), None => [] }
+      let list = if length(cs) == 0 then [] else [plansHeader(p)] ++ map(\c. plansRow(p, v, c), filter(\c. not isSel(c, u.selected), cs))
+      if v.phase == "planned" then chosenRows(v, w) ++ otherActions(v) ++ card ++ list else card ++ list ++ otherActions(v)
+    }
+  }),
+  Chart => match candidateBy(v, u.selected) {
+    Some(c) => Some(cardRows(p, v, c) ++ [[]] ++ [listHeader(p)] ++ map(\c2. candidateRow(p, c2, u.selected), take(13, allCandidates(v)))),
+    None => None
+  },
+  Hindsight => if v.phase != "survey" then None else match v.decision {
+    Some(d) => Some(choiceRows(d, w) ++ [[]] ++ (match v.hindsight { Some(h) => hindsightHead(h) ++ [[sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]], None => [] })),
+    None => None
+  },
+  _ => None
+}
+
+-- A head and its badges on one line, or the badges packed onto indented lines below when the line
+-- would be wider than the terminal (so no badge is clipped at 80 columns).
+pure func withBadges(head: [Span], badges: [Span], w: int) -> [[Span]] =
+  if lineCells(head ++ badges) <= w then [head ++ badges] else [head] ++ packRows(tx("      "), badges, w)
+
+pure func packRows(indent: Span, xs: [Span], w: int) -> [[Span]] = reverse(foldl(\acc x. match acc {
+  r :: rest => if lineCells(r ++ [x]) <= w then (r ++ [x]) :: rest else [indent, x] :: acc,
+  [] => [[indent, x]]
+}, [], xs))
+
+pure func optionRows(o: OptionView, w: int) -> [[Span]] =
+  withBadges([tx("   "), keycap(o.key), tx(" "), sp(Strong, o.label)], map(\b. sp(Warn, " [${b}]"), o.badges), w)
+
+-- The options alone (key, label, badges): what a short terminal keeps of a decision card.
+pure func choiceRows(d: DecisionView, w: int) -> [[Span]] =
+  [[sp(Warn, "decision "), sp(Strong, d.title)]] ++ flatMap(\o. optionRows(o, w), d.options)
+
+-- A reason card's head and its three burns with their costs (no sightings, no offers).
+pure func cardRows(p: Profile, v: View, c: CandidateView) -> [[Span]] = [reasonHead(p, c), profileHeader(p)] ++ map(\pr. profileRow(p, v, pr), c.profiles)
+
+-- The chosen plan with its costs (the costs move to the next line when the name is long).
+pure func chosenRows(v: View, w: int) -> [[Span]] = match v.plan {
+  Some(pl) => withBadges([sp(Strong, "chosen "), tx("${pl.name} by ${profileShort(pl.profile)} ")],
+    [sp(Ship, " ${years(pl.cost.shipYears)} ship y"), sp(Earth, "  ${years(pl.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(pl.cost.massKg)}")], w),
+  None => []
 }
 
 pure func bodyOf(p: Profile, u: UiView, v: View, s: ScreenId, w: int, h: int) -> [[Span]] = match s {
@@ -201,11 +258,11 @@ pure func whereLine(v: View) -> [Span] = match v.cruise {
   None => [sp(Strong, "at "), tx(if v.ship.atName == "" then "rest" else v.ship.atName), sp(Dim, " · ${fixed(v.ship.distanceFromSolLy, 2)} ly from Sol · ${show(v.ship.legsFlown)} legs flown")]
 }
 
-pure func pendingLines(v: View) -> [[Span]] = match v.phase {
+pure func pendingLines(v: View, w: int) -> [[Span]] = match v.phase {
   "docked" => [[sp(Strong, "next "), tx("choose a destination: "), keycap("m"), tx(" chart  "), keycap("o"), tx(" plans")]],
   "planned" => match v.plan {
-    Some(pl) => [[sp(Strong, "plan "), tx("${pl.name} by ${profileShort(pl.profile)}: "), sp(Ship, "${years(pl.cost.shipYears)} ship y  "), sp(Earth, "${years(pl.cost.earthYears)} Earth y  "), sp(Mass, kilograms(pl.cost.massKg))],
-                 [tx("     "), keycap("y"), sp(Bad, " commit (final)  "), keycap("x"), tx(" cancel")]],
+    Some(pl) => withBadges([sp(Strong, "plan "), tx("${pl.name} by ${profileShort(pl.profile)}: ")], [sp(Ship, "${years(pl.cost.shipYears)} ship y  "), sp(Earth, "${years(pl.cost.earthYears)} Earth y  "), sp(Mass, kilograms(pl.cost.massKg))], w) ++
+                 [[tx("     "), keycap("y"), sp(Bad, " commit (final)  "), keycap("x"), tx(" cancel")]],
     None => []
   },
   "decision" => match v.decision { Some(d) => [[sp(Warn, "decision "), sp(Strong, d.title), tx("  "), keycap("o"), tx(" to answer")]], None => [] },
@@ -217,7 +274,7 @@ pure func bridge(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
   let left = shipLines(v.ship, w)
   let right = needLines(v.needs)
   [[sp(Title, "clocks"), sp(Dim, "    watch tick "), sp(Strong, u.watch), sp(Dim, "  (t: off · month · year; the ribbon stops at each tick)")]] ++ clockLines(v.clocks, w) ++ awayLine(v) ++ [[]] ++
-  [whereLine(v)] ++ pendingLines(v) ++ [[]] ++
+  [whereLine(v)] ++ pendingLines(v, w) ++ [[]] ++
   beside(left, 58, 2, right) ++ hindsightTeaser(v)
 }
 
@@ -318,9 +375,12 @@ pure func offerLines(p: Profile, v: View, c: CandidateView) -> [[Span]] =
     }
   }
 
-pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = {
-  let head = [sp(Title, "reason card "), keycap(candKeyLabel(c)), tx(" "), kindGlyph(c.kind), tx(" "), sp(Strong, c.name), sp(Dim, " · ${kindWord(c.kind)} · ${c.sure} · ${fixed(c.distanceLy, 1)} ly")] ++
+pure func reasonHead(p: Profile, c: CandidateView) -> [Span] =
+  [sp(Title, "reason card "), keycap(candKeyLabel(c)), tx(" "), kindGlyph(c.kind), tx(" "), sp(Strong, c.name), sp(Dim, " · ${kindWord(c.kind)} · ${c.sure} · ${fixed(c.distanceLy, 1)} ly")] ++
     (if p.lightAge then [sp(Light, " · light ${years(c.lightAgeYears)} y old")] else [])
+
+pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = {
+  let head = reasonHead(p, c)
   let now = if c.kind == "home" then [] else [sp(Dim, "   the light says now: "), sp(Good, "life "), tx(pct(c.livingNow)), sp(Warn, "  minds "), tx(pct(c.techNow))]
   let sig = if now == [] && c.signals == [] then [] else [now ++ (if c.signals == [] then [] else [sp(Dim, "  · seen: ${join(", ", c.signals)}")])]
   [head] ++ sig ++ [profileHeader(p)] ++ map(\pr. profileRow(p, v, pr), c.profiles) ++ offerLines(p, v, c)
@@ -335,12 +395,12 @@ pure func otherActions(v: View) -> [[Span]] =
     (if a.reasons == [] then [] else [sp(Dim, "  ${join("; ", a.reasons)}")]),
     filter(\a. a.kind != "plan" && a.kind != "choose" && a.kind != "survey", v.actions))
 
-pure func decisionCard(v: View, d: DecisionView) -> [[Span]] =
+pure func decisionCard(v: View, d: DecisionView, w: int) -> [[Span]] =
   [[sp(Warn, "decision "), sp(Strong, d.title)], [sp(Dim, "   ${d.brief}")], []] ++
-  flatMap(\o. [[tx("   "), keycap(o.key), tx(" "), sp(Strong, o.label)] ++ map(\b. sp(Warn, " [${b}]"), o.badges), [sp(Dim, "       ${o.summary}")]], d.options)
+  flatMap(\o. optionRows(o, w) ++ [[sp(Dim, "       ${o.summary}")]], d.options)
 
 pure func plansScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = match v.decision {
-  Some(d) => decisionCard(v, d) ++ [[]] ++ otherActions(v),
+  Some(d) => decisionCard(v, d, w) ++ [[]] ++ otherActions(v),
   None => {
     let cs = allCandidates(v)
     let plan = match v.plan {
@@ -470,12 +530,10 @@ pure func ribbonScreen(u: UiView, v: View, w: int) -> [[Span]] = {
 pure func beliefCol(b: BeliefView, i: int, tone: Tone) -> [Span] = bar(tone, nthF(b.p, i), 8) ++ [sp(tone, padTextLeft(pct(nthF(b.p, i)), 5))]
 
 pure func hindsightScreen(v: View, w: int) -> [[Span]] = match v.hindsight {
-  None => [[sp(Dim, "no arrival yet: hindsight compares what the light said with what was there")]] ++ surveyOptions(v),
+  None => [[sp(Dim, "no arrival yet: hindsight compares what the light said with what was there")]] ++ surveyOptions(v, w),
   Some(h) => {
     let pred = match h.predictedAtArrival { Some(b) => b, None => { p: [] } }
-    let head = [[sp(Title, "hindsight "), sp(Strong, h.name), sp(Dim, " · light left at ${years(h.tEmit)} · committed ${years(h.tCommit)} · arrived ${years(h.tArrive)} (Earth years)")],
-                [sp(Light, "the light was ${years(h.lightAgeAtCommit)} y old at commit, ${years(h.totalStalenessYears)} y old by arrival"), sp(Dim, " · ${h.sure} · seen: ${join(", ", h.observedSignals)}")]] ++
-               map(\n. [sp(Warn, "   ⚠ ${n}")], h.falsePositiveNotes)
+    let head = hindsightHead(h)
     let cols = [[sp(Dim, padText("", 14)), sp(Light, padText("light said", 15)), sp(Spire, padText(if h.predicted == "exact" then "predicted" else "no prediction", 15)), sp(Good, "there")]]
     let rows = map(\ix. {
       let (i, name) = ix
@@ -484,12 +542,17 @@ pure func hindsightScreen(v: View, w: int) -> [[Span]] = match v.hindsight {
         (if h.predicted == "exact" then beliefCol(pred, i, Spire) else [sp(Dim, padText("     —", 13))]) ++ [tx("  ")] ++
         (if here then [sp(Good, "◉ ${h.actualLabel}")] else [sp(Dim, "·")])
     }, enumerate(stateNames()))
-    head ++ [[]] ++ cols ++ rows ++ [[], [sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ surveyOptions(v)
+    head ++ [[]] ++ cols ++ rows ++ [[], [sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ surveyOptions(v, w)
   }
 }
 
-pure func surveyOptions(v: View) -> [[Span]] = if v.phase != "survey" then [] else match v.decision {
-  Some(d) => [[]] ++ decisionCard(v, d),
+pure func hindsightHead(h: HindsightView) -> [[Span]] =
+  [[sp(Title, "hindsight "), sp(Strong, h.name), sp(Dim, " · light left at ${years(h.tEmit)} · committed ${years(h.tCommit)} · arrived ${years(h.tArrive)} (Earth years)")],
+   [sp(Light, "the light was ${years(h.lightAgeAtCommit)} y old at commit, ${years(h.totalStalenessYears)} y old by arrival"), sp(Dim, " · ${h.sure} · seen: ${join(", ", h.observedSignals)}")]] ++
+  map(\n. [sp(Warn, "   ⚠ ${n}")], h.falsePositiveNotes)
+
+pure func surveyOptions(v: View, w: int) -> [[Span]] = if v.phase != "survey" then [] else match v.decision {
+  Some(d) => [[]] ++ decisionCard(v, d, w),
   None => []
 }
 
