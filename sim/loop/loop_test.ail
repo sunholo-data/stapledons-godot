@@ -322,6 +322,76 @@ pure func checkEndingsReachable(seed: int) -> bool {
 
 test "endingsReachable: a scripted run reaches each ending (at Sol, the captain's death, Earth's clock)" { checkEndingsReachable(7) }
 
+-- ------------------------------------------------------------------ L1b: limitsEndExactly (eval F4)
+
+-- Reaching a limit ends the run, equality included: a wait, a survey or a jump that brings the
+-- captain to the end age, or Earth's clock to its end, exactly. Just short of a limit the run goes
+-- on; past it the run ends at the limit. Both at once: the captain's death comes first
+-- (CONTRACT.md "Waiting", "Endings").
+pure func pressAll(setup: Setup, keys: [string]) -> GameState = foldl(\s k. press(s, k), newGame(7, setup), keys)
+
+pure func goesOn(s: GameState, phase: string) -> bool = phaseOf(s) == phase && not isEnded(s) && length(legal(s)) > 0
+
+pure func checkRestLimits() -> bool {
+  let d = defaultSetup();
+  let deathExact = pressAll({ d | endAge: 31.0 }, ["w"]);
+  let deathShort = pressAll({ d | endAge: 31.0 + 1.0e-9 }, ["w"]);
+  let deathPast = pressAll({ d | endAge: 30.75 }, ["w"]);
+  let clockExact = pressAll({ d | earthClockYears: 1.0 }, ["w"]);
+  let clockShort = pressAll({ d | earthClockYears: 1.0 + 1.0e-9 }, ["w"]);
+  let clockPast = pressAll({ d | earthClockYears: 0.75 }, ["w"]);
+  let tie = pressAll({ d | endAge: 31.0, earthClockYears: 1.0 }, ["w"]);
+  -- the evaluator's probe: seven ten-year waits at Standard bring the captain from 30 to exactly 100
+  let seventy = pressAll(d, ["W", "W", "W", "W", "W", "W", "W"]);
+  endedAs(deathExact, "captain_died") && deathExact.tau == 1.0
+    && goesOn(deathShort, "docked") && deathShort.tau == 1.0
+    && endedAs(deathPast, "captain_died") && deathPast.tau == 0.75
+    && endedAs(clockExact, "earth_clock") && clockExact.t == 1.0
+    && goesOn(clockShort, "docked") && clockShort.t == 1.0
+    && endedAs(clockPast, "earth_clock") && clockPast.t == 0.75
+    && endedAs(tie, "captain_died")
+    && endedAs(seventy, "captain_died") && seventy.tau == 70.0 && (observe(seventy)).clocks.captainAge == 100.0
+}
+
+pure func flyFirst(setup: Setup) -> GameState {
+  let (s, _) = driveSettled(newGame(7, setup), ["1c", "y"]);
+  s
+}
+
+pure func checkFlightLimits() -> bool {
+  let d = defaultSetup();
+  let free = flyFirst(d);
+  let tauA = free.tau;
+  let tA = free.t;
+  let startAge = (loopParams()).startAge;
+  -- the end age the captain reaches exactly on arrival
+  let eA = startAge + tauA;
+  let deathExact = flyFirst({ d | endAge: eA });
+  let deathShort = flyFirst({ d | endAge: eA + 1.0e-6 });
+  let deathPast = flyFirst({ d | endAge: eA - 1.0e-6 });
+  let clockExact = flyFirst({ d | earthClockYears: tA });
+  let clockShort = flyFirst({ d | earthClockYears: tA + 1.0e-6 });
+  let clockPast = flyFirst({ d | earthClockYears: tA - 1.0e-6 });
+  let tie = flyFirst({ d | endAge: eA, earthClockYears: tA });
+  -- a 30-day survey that reaches Earth's clock exactly, or stops just short of it
+  let stay = match nth(surveyStays(), 1) { Some(x) => x, None => 0.0 };
+  let surveyExact = press(flyFirst({ d | earthClockYears: tA + stay }), "2");
+  let surveyShort = press(flyFirst({ d | earthClockYears: tA + stay + 1.0e-6 }), "2");
+  goesOn(free, "survey") && stay > 0.0
+    && endedAs(deathExact, "captain_died") && deathExact.tau == tauA && (observe(deathExact)).clocks.captainAge == eA
+    && not any(\l. l.arrived, deathExact.legs)
+    && goesOn(deathShort, "survey")
+    && endedAs(deathPast, "captain_died") && deathPast.tau < tauA
+    && endedAs(clockExact, "earth_clock") && clockExact.t == tA && not any(\l. l.arrived, clockExact.legs)
+    && goesOn(clockShort, "survey")
+    && endedAs(clockPast, "earth_clock") && clockPast.t < tA
+    && endedAs(tie, "captain_died")
+    && endedAs(surveyExact, "earth_clock") && surveyExact.t == tA + stay
+    && goesOn(surveyShort, "docked")
+}
+
+test "limitsEndExactly: a wait, survey or jump that reaches the captain's end age or Earth's clock exactly ends the run (death first on a tie)" { checkRestLimits() && checkFlightLimits() }
+
 -- ------------------------------------------------------------------ L0c: replayIdentical (AC2)
 
 pure func twoLegIntents() -> [string] = ["1s", "y", "2", "1p", "y", "1", "hs", "y"]
@@ -468,6 +538,7 @@ export pure func loopVm(_u: int) -> string {
     ("surveyCostsShipTime", checkSurveyCostsShipTime(7)),
     ("secondLegFromArrival", checkSecondLeg(7)),
     ("endingsReachable", checkEndingsReachable(7)),
+    ("limitsEndExactly", checkRestLimits() && checkFlightLimits()),
     ("ribbonStable", checkRibbonStable())
   ], "loop-ok", "loop-BAD")
 }

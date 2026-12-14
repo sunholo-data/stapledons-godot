@@ -69,6 +69,17 @@ week has arrived, Earth's answer to the course (`reply`) when its light arrives,
 the sky at the end (`observe`): the chart is redrawn from fresher light. Nothing else happens at
 rest. A wait stops early, and ends the run, at the captain's end age or at Earth's clock.
 
+## Endings (limits)
+
+The run ends when the captain's age **reaches** `Setup.endAge` or Earth's clock **reaches**
+`Setup.earthClockYears`, equality included, whatever moves the time: a wait, a survey's stay, a
+hold or a jump. A wait or survey that would pass a limit stops at it; one that lands on it exactly
+ends the run there (seven ten-year waits from 30 end at exactly 100: `captain_died`). A jump whose
+arrival reaches a limit exactly ends at that limit, with no arrival. Tie rule: when both limits are
+reached at the same moment, the captain's death comes first (`captain_died`). The age compared is
+the captain's age as every Event shows it (`30 + shipYears`). Checked by `loop-test
+limitsEndExactly` (exact, just short and just past, for waits, a survey and a jump, both clocks).
+
 
 | Field | Meaning |
 |---|---|
