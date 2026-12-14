@@ -238,6 +238,54 @@ Headline result (§3.2): with this uncertainty the expected number of civilisati
 - *Cost.* On the VM the whole belief update is lost in process start-up: opening, first leg and three waits each run in about 2.1 s, before and after. The `loop-step-test` round trip is 2.7 s per call. On the interpreter, `literature()` costs about 0.7 s per new game and a relearn about 0.4 s per look (7 census worlds, each with its own leave-one-out groups; built from contiguous runs, a groups build is about 30 ms). `ailang test loop/loop_test.ail` takes 3 min 42 s, up from 1 min 20 s.
 - *Firewall.* `loop-test` `shipsOwnChances`: with the same observations, the View is byte for byte the same under select, pure and every dial. `loop-firewall` R7: the knowledge, the chart's chances and the View name no hidden prior or preset (three controls).
 
+#### 1.4 Matter, light and time at rest (Mark, 2026-12-14: Deep Harvest out, basking in)
+
+Mark (2026-12-14, "yes proceed"; standing order D-187: pure physics first, departures documented with a pure option). Canon read at `stapledons-design` `37f233d`: `physics/higgs-bubble.md` §2 property 1 (D-11: no massive particle crosses the wall, either way), §8 (the closed mass budget; "Slow Mass Absorption" superseded); `features/next/bubble-resources.md` §3 "The wall and heat" (RES-1..RES-5) and §4b, the tech-tree row "Energy | **Basking** | Absorbed light adds mass-energy, never atoms | Near a star, refills the drive's energy: about 1.5 kg a year at 0.1 AU from a Sun-like star | Heat ceiling; storing energy densely needs antimatter-scale storage".
+
+**Deep Harvest is gone from the loop.** The arrival survey offered `[3] Deep Harvest (90d)` (`strategy_decisions.stopoverDilemma`, `deep_harvest_90d`: +1,200 kg, +18 % water, garden, cohesion from "skimming icy bodies"). Under D-11 that made matter inside a sealed bubble (Mark's Bridge read "21.1 t free of 20.0 t"). The kernel offers `step.surveyDilemma`: the same dilemma without that option, and a brief that no longer promises a harvest. `strategy_decisions.ail` is unchanged, so the frozen campaign drivers (D-185) and their goldens are too. The flyby and the 30-day survey add no mass or water (`loop-test noMatterFromOutside`).
+
+**Other effects the loop can apply that move matter across the wall or out of nothing** (found, not changed; the in-flight crises of `strategy_decisions.checkMidVoyageCrisis`, the only other dilemmas the loop raises):
+
+| Crisis, option | Effect | Problem |
+|---|---|---|
+| ISM Dust Shielding, "Ration Shielding Mass" | +900 kg, +15 d | Reclaiming interior mass is fine in itself, but the premise (forward dust-shielding baffles) contradicts §1.2: the wall mirrors dust, so there is no shield to shave |
+| ISM Dust Shielding, "Drop Cruise Rapidity" | +450 kg, +128 d | A refund from nothing: the kernel books the whole leg's mass at commit and the trip is not re-flown slower, so the 450 kg appear |
+| ISM Dust Shielding, "Hold Relativistic Push" | −650 kg, −4 % water | Spends mass for "shielding" that the wall makes unnecessary (same premise) |
+| Sanctuary Detour, "Deploy Relay & Hold Course" | −300 kg | A probe released outside: atoms leaving the bubble, which D-11 forbids in both directions |
+| Sanctuary Detour, "Detour for Technosignature" | −800 kg, +55 d | The detour's mass is a fixed number, not the drive's (`strategy_decisions` burn pricing) for a real change of course |
+
+**Basking** (`k` a year, `K` ten; CONTRACT.md "Basking"; `sim/loop/bask.ail`). A wait near the ship's star that keeps the star's light: the same rest as `w`/`W` (`advanceRest`: both clocks, marks, news on the light cone, Earth's answer, the dish over the span, the limits), and the absorbed light is credited to the free mass the drive spends.
+
+- *Physics.* P = a L πR² / (4π d²), gain = P t / c². In the kernel: the insolation `celestial.habitability.insolationEarth(L, d)` × S₀ = 1,361 W/m² (`core.solarConstantWM2`, IAU 2015 B3) × πR² (R = 100 m, `core.defaultParams`), a = 1 (a black absorber, as the canon figure assumes); c and the Julian year from `relativity.medium`; the heat ceiling σT⁴·4πR² (`relativity.blackbody.stefanBoltzmannSI`). Where the light would exceed the ceiling the ship backs off to the distance at which it equals it: the insolation there is 4σT⁴/(a S₀), so d = `habitability.hzDistanceAu(L, 4σT⁴/(a S₀))`, the same for every R (it is where a black sphere sits at the radiators' temperature).
+- *Where the formula lives.* In the kernel, with check values in `loop-test baskPhysics`, composed from package functions. The canon (bubble-resources §8) puts `heatCeiling` and `massEnergy` in `sunholo/relativity`; adding them means relativity 0.15, which `sunholo/observe` 0.3.2 pins at 0.14.1 and `sunholo/worlds` 0.5.0 through celestial, so a republish of three packages and a lock bump for one product of package outputs. Disproportionate today; a follow-up when relativity next moves.
+- *Check values* (`baskPhysics`): the canon's 1.5 kg a year at 0.1 AU from the Sun (1.5013 kg); RES-3 57.7 MW (300 K), RES-4 924 MW (600 K), RES-5 7.13 GW (1,000 K); heat-limited distance 0.0775 AU from the Sun at 1,000 K, 0.861 AU at 300 K, R-independent.
+- *Luminosity.* `stars.starLuminositySun`: Sol 1; the 32 embedded stars their row's `lSun` (inferred from V, distance and the bolometric correction by `inferred_stars.inferStar`, as the worlds model uses it); the far field the template the truth puts there (`lab_source.templateHostRow`: FGK 1 sun, M dwarf 0.015). The star is the host of the world the ship arrived at (its position record).
+- *Informed and situational (D-21).* The card shows ship years, Earth years and the kilograms gained before the key, then the power, the distance, the star's luminosity and the dish's reach. At m_eff 1 kg a stop costs 5–15 kg (bubble-resources §4a). `make loop-bask`, every embedded star:
+
+| Star (seed-independent) | L (suns) | AU | k: 1 year | K: 10 years |
+|---|---|---|---|---|
+| the Sun | 1.00 | 0.10 | 1.50 kg | 15.0 kg |
+| Alpha Centauri A | 1.54 | 0.10 | 2.31 kg | 23.1 kg |
+| Beta Hydri (heat-limited) | 3.64 | 0.148 | 2.50 kg | 25.0 kg |
+| Tau Ceti | 0.52 | 0.10 | 0.78 kg | 7.8 kg |
+| Epsilon Eridani | 0.36 | 0.10 | 0.54 kg | 5.4 kg |
+| Lalande 21185 | 0.022 | 0.10 | 0.034 kg | 0.34 kg |
+| Proxima Centauri | 0.0015 | 0.10 | 0.0022 kg | 0.022 kg |
+| TRAPPIST-1 | 0.00067 | 0.10 | 0.0010 kg | 0.010 kg |
+
+  A Sun-like star pays for a stop in 2 to 10 years; a red dwarf never does within a life.
+- *The telescope at rest.* A wait or a bask now gives the telescope its whole span (never less than the routine 30-day look); a stare still leaves it alone. The evidence model already credits a longer look: direct imaging's photon S/N grows with it, and a transit is seen only when whole orbits fall inside the look. Seed 7 from Sol: the 30-day look sees 34 worlds (6 transit records), a year's 37 (7), ten years' 37 (7) (`loop-test restLooksLonger`). It keeps the stop look's simplification that every target gets the whole span; a real telescope would share it. A longer *baseline* in the astrometric and radial-velocity sense is not modelled: the model finds planets only by direct imaging and transit. It would take new `sunholo/observe` physics: the astrometric signal α = (m_p/M★)(a/d) and the RV semi-amplitude (`celestial.habitability.rvSemiAmplitude` exists) against a per-epoch precision, with a detection requiring the baseline to cover the period, and check values; then evidence would record those methods.
+
+**Departures and findings for Mark (OQ10; built as listed, each with its pure option):**
+
+1. *Storage (departure).* Canon: storing basked energy densely "needs antimatter-scale storage", itself a later discovery with "very low production efficiency". The kernel assumes the store exists and is lossless. Pure option: no bask until antimatter storage is built (or a bask that keeps only what the store's efficiency allows, the rest as heat against the ceiling).
+2. *The radiators (design value).* Canon gives the ceiling at 300, 600 and 1,000 K (RES-3..5) and says the game's `heat` capacity starts well below RES-3. At 300 K a bask yields at most 57.7 MW, 0.020 kg a year at any star, and the canon's own 1.5 kg at 0.1 AU (4.28 GW) would need about 880 K. The kernel uses 1,000 K (RES-5), the only canon ceiling under which the canon figure holds; under it only Beta Hydri is pushed out. Pure option: 300 K, where basking is negligible (a stop's mass takes 250 to 750 years).
+3. *The 0.1 AU distance (departure).* Physics lets the ship approach any star until the light reaches the heat ceiling (every star hotter than √2 times the radiator temperature allows it outside its surface, so every real star). There, the yield is σT⁴·4πR²·t/c² whatever the star: 2.50 kg a year at 1,000 K, 0.020 at 300 K, at a distance ∝ √L (0.077 AU from the Sun, 0.0030 AU, about four stellar radii, from Proxima). Under pure physics the star does not decide the gain; only the radiators do. The canon row's fixed 0.1 AU is what makes a bright star pay and a red dwarf not. Pure option: bask at the heat-limited distance at every star.
+4. *Radiation pressure on the pocket (finding, not modelled).* The absorbed light pushes the pocket with P/c, and the star's gravity pulls on m_eff with GMm/d² (the HB-90 hover physics). Their ratio, a L R² / (4 c G M m_eff), does not depend on the distance: 24 for the Sun at m_eff 1 kg (14.3 N against 0.59 N at 0.1 AU), 34 for Alpha Centauri A, 0.29 for Proxima. A 1 kg pocket cannot orbit a Sun-like star while it basks; holding station with the photon drive costs (F_light − F_gravity)·c, 96 % of what it absorbs at the Sun. If m_eff can be raised at rest (property 2) to 24 kg and more, it orbits and keeps everything, but canon does not say what retuning m_eff costs. This is real, pure physics that would make bright stars pay less, and it needs a canon ruling.
+5. *Waits are now dominated (gate 7).* A bask is a wait with drive energy added: same time, news and looks. Either every wait near a star keeps its light (fold `k` into `w`), or basking carries a real cost (items 1 or 4). Not decided here.
+6. *Free mass stands for atoms and energy.* The gain goes to `freeMassKg`, the budget the drive spends, as the brief asked. After `K` at Sol the Bridge reads 20,015 kg "free of 20.0 t", which can read as matter gained. A separate drive-energy line would keep atoms and energy apart.
+7. *Data.* The embedded Sirius A row (V 1.4, 6,100 K; the real star is V −1.46, 9,940 K) infers 1.57 suns instead of about 25, so the loop's Sirius basks like Alpha Centauri A. The rows are shared with the frozen drivers' star set; not changed here.
+
 ### 2. Time: decision to decision, with a sense of time
 
 Mark's ruling (D-185): decision to decision for now, *"but we will see how that goes and what tick of time we may need, i do want to get a sense of time"*. So:
@@ -465,6 +513,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | OQ7 | Is "corpus" the written content a run draws on (§6.4), or something else (for example the semantic-memory library, or a set of recorded playthroughs)? | The written content, as §6.4 says. |
 | OQ8 | Pictures in herdr: does it pass a terminal graphics protocol through to your laptop's terminal, and which terminal do you run herdr in? | Probe in L0. Block-character art works everywhere, so nothing waits on the answer. |
 | OQ9 | D-187 item 1: under canon the bubble wall removes the literature's ISM dose and wear (§1.2). Keep canon (A), make the inelastic fraction gamma radiation (B), or price push through m_eff (C)? | A for now: the kernel is unchanged. B is the only option that makes the ISM a cost, and it needs a canon ruling on ε and an absorbed-fraction check value first. |
+| OQ10 | §1.4 basking: keep the built model (storage assumed, radiators 1,000 K, the canon's 0.1 AU), or the pure options (no bask before antimatter storage; 300 K radiators; the heat-limited distance, where every star yields the same); model the light's push on the 1 kg pocket; fold basking into the wait (a wait is now dominated); a separate drive-energy line; and the crises' matter effects (§1.4 table)? | Keep the built model while playtesting; fold basking into every wait near a star; rule on radiation pressure and m_eff retuning next, since it reverses which stars pay. |
 
 ## Deliverables
 
@@ -486,6 +535,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §1.1 universe modes: `select` (honest 1-in-N, default), `pure`, `dial:<preset>`; far field to 3,000 ly; the chronicle reveals the universe; `make loop-minds` and its findings (reach, belief) | Mark's Playtest 1, "minds 0%" |
 | 2026-12-14 | §1.2 interstellar medium costs: Semyonov 2009, Hoang et al. 2017, Yurtsever & Wilkinson 2018 and the local ISM densities read and recorded. Under canon (the wall mirrors all matter) there is no dose and no wear, so the rules are unchanged; options A/B/C go to Mark as OQ9 | D-187 item 1, "pure physics based as much as possible" |
 | 2026-12-14 | §1.1 the ship's prior: the literature's uncertainty (Sandberg, Drexler & Ord 2018, verified), learned from census worlds and arrivals; `View.galaxy`; firewall R7 and `shipsOwnChances` | D-187 (4), Mark, attended |
+| 2026-12-14 | §1.4 Deep Harvest removed from the loop (D-11: it made matter inside a sealed bubble); basking (`k`, `K`): absorbed starlight as drive energy, the canon's 1.5 kg a year at 0.1 AU, the heat ceiling; waits and basks give the telescope their whole span; departures and the crises' matter effects listed as OQ10 | Mark, 2026-12-14 ("yes proceed"), D-187: pure physics first |
 | 2026-12-14 | §1.3 hearing and believing: radio by the registry's ladder (TV over the look, a radar per crossing), the search threshold S/N 10, false candidates at the measured 1/2,769, confirmation looks; stares `d` `a`; `sunholo/observe` 0.3.2 | Mark, D-187: pure physics first |
 
 ## Verification log

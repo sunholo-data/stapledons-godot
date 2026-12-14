@@ -65,10 +65,10 @@ key script reproduces a run.
 
 | Phase | Meaning | Keys |
 |---|---|---|
-| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); `e` end the voyage (at Sol only) |
-| `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` `d` `a` (each drops the plan, as a wait always has) |
+| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `k` bask a year near the star, `K` ten years (see "Basking"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); `e` end the voyage (at Sol only) |
+| `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` `k` `K` `d` `a` (each drops the plan, as a wait always has) |
 | `decision` | A jump stopped at an event that needs the captain (a crisis, or the test dilemma) | `1` `2` `3` (the options of `View.decision`) |
-| `survey` | Just arrived at a star: choose survey depth (strategy_decisions.stopoverDilemma). The chart (`candidates`, `home`) already lists where the ship could go next, redrawn from the arrival star with the light and free mass as of arrival; no plan key is legal until the survey is chosen, and the survey's look redraws the chart (costs recalculated) | `1` flyby, `2` 30-day survey, `3` 90-day harvest |
+| `survey` | Just arrived at a star: choose survey depth (`step.surveyDilemma`: strategy_decisions.stopoverDilemma without its Deep Harvest, which made matter inside the sealed bubble, D-11; loop-lab §1.4). The chart (`candidates`, `home`) already lists where the ship could go next, redrawn from the arrival star with the light and free mass as of arrival; no plan key is legal until the survey is chosen, and the survey's look redraws the chart (costs recalculated) | `1` flyby, `2` 30-day survey (neither adds mass or water) |
 | `ended` | The run is over; `View.ending` holds the chronicle | none |
 
 Only affordable plans are legal. An unaffordable plan key is refused with the mass it needs;
@@ -88,8 +88,27 @@ week has arrived, Earth's answer to the course (`reply`) when its light arrives,
 the sky at the end (`observe`): the chart is redrawn from fresher light. Nothing else happens at
 rest. A wait stops early, and ends the run, at the captain's end age or at Earth's clock.
 
-The dish listens the whole span of a wait (see "Listening"): the look at the end integrates the
-radio over the wait, and the telescope integrates its usual 30 days.
+The dish listens the whole span of a wait (see "Listening"), and the telescope integrates it too
+(never less than its routine 30 days): its model credits a longer look (`evidence.observeTarget`:
+direct imaging's S/N grows with the look, a transit counts only whole orbits inside it), so a year's
+wait can see a world the 30-day look cannot (loop-lab §1.4; `loop-test restLooksLonger`).
+
+## Basking (a wait that keeps the star's light; loop-lab §1.4)
+
+`k` basks one year and `K` ten (`actions.baskSpans()`, kind `bask`), near the star the ship rests at
+(Sol, or the host of the world it arrived at). It is the same rest as a wait (both clocks, marks,
+news, Earth's answer, the dish and the telescope over the span, the limits), and the light the ship
+absorbs over the time actually rested is credited to `ShipView.freeMassKg`, the budget the drive
+spends: mass-energy, never atoms (bubble-resources §4b, "Basking"). The ship sits 0.1 AU from the
+star (the canon row), or farther where the light there would exceed the radiators' heat ceiling
+(sigma T^4 over the whole wall at 1,000 K, RES-5); it absorbs a L pi R^2 / (4 pi d^2) (a = 1,
+R = 100 m) and gains P t / c^2 (`sim/loop/bask.ail`). The luminosity is the star's (`stars.starLuminositySun`).
+
+The card (D-21): `cost` is the span on both clocks and `massKg` **negative**, the kilograms gained;
+`reasons` say the gain, the power, the distance and the star's luminosity, then what the dish hears
+over the span (as a wait's). Events: `bask` (the ship basks near the star), the rest's marks and
+news, `bask` ("Drive energy +x kg") at the end, then `observe`. `make loop-bask` lists the gain at
+every embedded star (the Sun 1.50 kg a year, Alpha Centauri A 2.31, Proxima Centauri 0.0022).
 
 ## Listening (a radio stare at rest; loop-lab §1.3)
 
@@ -127,14 +146,14 @@ limitsEndExactly` (exact, just short and just past, for waits, a survey and a ju
 | Field | Meaning |
 |---|---|
 | `key` | What the player types |
-| `kind` | `plan` `commit` `cancel` `choose` `survey` `wait` `stare` `end` |
+| `kind` | `plan` `commit` `cancel` `choose` `survey` `wait` `bask` `stare` `end` |
 | `label` | Short words, no numbers |
 | `target` | World id for plan/commit (`Sol` for home); decision id for choose/survey |
 | `choice` | Burn profile id (`conserve_mass`, `standard_cruise`, `relativistic_push`) for plan/commit; option id for choose/survey |
 | `cost` | `Cost` (below), every number a sim field |
 | `reasons` | Facts for the card (text) |
 
-`Cost`: `shipYears`, `earthYears`, `massKg`, `lightAgeOnArrivalYears: Option[float]` (how old
+`Cost`: `shipYears`, `earthYears`, `massKg` (negative when the action gains mass: a bask's drive energy, a decision option's mass), `lightAgeOnArrivalYears: Option[float]` (how old
 the light this choice is based on will be on arrival). Costs are never summed into one number.
 
 ## Event
@@ -149,7 +168,7 @@ from events alone.
 | `captainAge` | Captain's age (30 + shipYears) |
 | `newestLightYears` | The Earth year whose light is the newest reaching the ship |
 | `sentYears` | For light-cone news: the Earth year it was sent; `None` otherwise |
-| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `stare` `signal` `ending` |
+| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `stare` `signal` `ending` |
 | `title`, `text` | Short words |
 | `needsDecision` | True on the event a jump stopped at |
 
@@ -177,7 +196,7 @@ the course the ship sent home at commit, received when its light reaches the shi
 | `recent` | [`Event`] | The last 60 events |
 | `actions` | [`Action`] | Same as `legal(s)` |
 | `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`), legs, stars visited, totals, every hindsight, and `universe` (`UniverseView`, below). Facts only, no score |
-| `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `stare`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
+| `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `bask`, `stare`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
 | `galaxy` | `GalaxyView` | The ship's estimate of how crowded the galaxy is (D-187): `radiusLy` (3,000), `habitableWorlds` within it, `livingShare` (an unseen habitable world's chance of life now), `livingExpected`, `mindsExpected` (means), `noMindsChance` (none with minds now), `worldsLearned`, `arrivalsLearned`. From the ship's knowledge alone: the literature's prior (Sandberg, Drexler & Ord 2018, via `sunholo/worlds` `ensemble`) weighted by the fair census worlds and arrivals it has seen; the Bridge's "the galaxy" lines |
 
 `ProfileView`: `key`, `kind`, `label`, `cost`, `cruiseOneMinusBeta`, `cruiseGamma`,
