@@ -76,7 +76,9 @@ export pure func baseView() -> View = {
               cand(10, "Ross 128 b", "hz", "none", 11.0, 11.0), cand(11, "Teegarden b", "bio", "hint", 12.5, 12.5), cand(12, "Wolf 1061 c", "hz", "none", 14.0, 14.0)]) ++
            [{ key: "w", kind: "wait", label: "wait a year", target: "", choice: "", cost: { shipYears: 1.0, earthYears: 1.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: ["new light arrives"] },
             { key: "e", kind: "end", label: "end the voyage", target: "", choice: "", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] }],
-  ending: None
+  ending: None,
+  galaxy: { radiusLy: 3000.0, habitableWorlds: 20852139.56, livingShare: 0.5009, livingExpected: 10445522.57, mindsExpected: 469.72,
+            noMindsChance: 0.7115, worldsLearned: 0, arrivalsLearned: 0 }
 }
 
 pure func plannedView() -> View = plannedOf(baseView())
