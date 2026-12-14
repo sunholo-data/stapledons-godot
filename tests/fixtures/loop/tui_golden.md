@@ -20,6 +20,7 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
 SHIP   ████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.0 of 100 · 0.00 y aboard                 
@@ -44,7 +45,7 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
+ [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
 ## 1 · key `b`
@@ -65,6 +66,7 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
 SHIP   ████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.0 of 100 · 0.00 y aboard                 
@@ -89,7 +91,7 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
+ [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
 ## 2 · key `m`
@@ -121,7 +123,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 3 · key `1`
@@ -161,7 +163,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 4 · key `2`
@@ -201,7 +203,7 @@ reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
  [1-12] pick a star  [c] conserve to star 2  [s] cruise to star 2  [p] push to star 2               
  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 5 · key `1`
@@ -241,7 +243,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 6 · key `2`
@@ -281,7 +283,7 @@ reason card [12] ○ Barnard's Star · world 2 · habitable zone · none · 6.0 
  [1-12] pick a star  [c] conserve to star 12  [s] cruise to star 12  [p] push to star 12            
  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 7 · key `1`
@@ -321,7 +323,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 8 · key `1`
@@ -361,7 +363,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 9 · key `c` · step `1c`
@@ -418,7 +420,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year             
  [W] Wait here 10 years  [k] Bask a year near the Sun  [K] Bask 10 years near the Sun               
  [d] Listen a day  [a] Listen 30 days                                                               
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 10 · key `p` · step `1p`
@@ -475,7 +477,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year             
  [W] Wait here 10 years  [k] Bask a year near the Sun  [K] Bask 10 years near the Sun               
  [d] Listen a day  [a] Listen 30 days                                                               
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 11 · key `s` · step `1s`
@@ -532,7 +534,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year             
  [W] Wait here 10 years  [k] Bask a year near the Sun  [K] Bask 10 years near the Sun               
  [d] Listen a day  [a] Listen 30 days                                                               
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 14 · note: short hop, the light is fresh
@@ -590,7 +592,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year             
  [W] Wait here 10 years  [k] Bask a year near the Sun  [K] Bask 10 years near the Sun               
  [d] Listen a day  [a] Listen 30 days                                                               
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 15 · key `y` · step `y` · time passes
@@ -620,7 +622,8 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
                                               the noise allowed  ·  ! Stopover Triage               
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1] Flyby Scan  [2] Orbital Survey (30d)  │ [←→] panels  [Esc] Bridge  [n] note  [q] quit          
+ [1] Flyby Scan  [2] Orbital Survey (30d)                                                           
+ [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
 ## 15 · after the crossing
@@ -641,6 +644,7 @@ while away  Earth +4.36 y  ship +0.62 y  ✉ 2 news + Earth's answer, newest sen
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1] Flyby Scan [+0 d Ship] [+8% Intel] [0 kg Mass]                                               
    [2] Orbital Survey (30d) [+30 d Ship] [+20% Calib] [+20% Intel] [+4% Trust]                      
+   [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
 SHIP   ████████████▎░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.6 of 100 · 0.62 y aboard                 
@@ -663,7 +667,8 @@ archive  ████████████░░░░ trust 75%             
 sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                                                            
 ▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1] Flyby Scan  [2] Orbital Survey (30d)  │ [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit     
+ [1] Flyby Scan  [2] Orbital Survey (30d)                                                           
+ [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
 ## 16 · key `i`
@@ -703,7 +708,8 @@ decision Stopover Triage
          models.                                                                                    
 ▣ picture: Alpha Centauri A · world 2 at arrival                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1] Flyby Scan  [2] Orbital Survey (30d)  │ [←→] panels  [Esc] Bridge  [n] note  [q] quit          
+ [1] Flyby Scan  [2] Orbital Survey (30d)                                                           
+ [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
 ## 17 · key `2` · step `2` · time passes
@@ -728,7 +734,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  [1-12] pick a star  [h] pick the way home  [w] Wait here a year  [W] Wait here 10 years            
  [k] Bask a year near Alpha Centauri A  [K] Bask 10 years near Alpha Centauri A  [d] Listen a day   
  [a] Listen 30 days                                                                                 
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
 ## 17 · after the crossing
@@ -750,6 +756,7 @@ what you can do now   ↑↓ and Enter, or press the key
    [K] Bask 10 years near Alpha Centauri A  +10.0 ship y  +10.0 Earth y  +23 kg drive               
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
 SHIP   ████████████▎░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.7 of 100 · 0.70 y aboard                 
@@ -778,7 +785,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  [1-12] pick a star  [h] pick the way home  [w] Wait here a year  [W] Wait here 10 years            
  [k] Bask a year near Alpha Centauri A  [K] Bask 10 years near Alpha Centauri A  [d] Listen a day   
  [a] Listen 30 days                                                                                 
- [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
+ [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
 ## 18 · key `m`
@@ -811,7 +818,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  [1-12] pick a star  [h] pick the way home  [w] Wait here a year  [W] Wait here 10 years            
  [k] Bask a year near Alpha Centauri A  [K] Bask 10 years near Alpha Centauri A  [d] Listen a day   
  [a] Listen 30 days                                                                                 
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 19 · key `h`
@@ -849,7 +856,7 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
  [1-12] pick a star  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol 
  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near Alpha Centauri A                
  [K] Bask 10 years near Alpha Centauri A  [d] Listen a day  [a] Listen 30 days                      
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 20 · key `s` · step `hs`
@@ -905,7 +912,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near Alpha Centauri A                
  [K] Bask 10 years near Alpha Centauri A  [d] Listen a day  [a] Listen 30 days                      
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
 ## 21 · key `r`
@@ -931,7 +938,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near Alpha Centauri A                
  [K] Bask 10 years near Alpha Centauri A  [d] Listen a day  [a] Listen 30 days                      
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
 ## 22 · key `l`
@@ -970,7 +977,7 @@ recent   ship y │ Earth y │ what
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near Alpha Centauri A                
  [K] Bask 10 years near Alpha Centauri A  [d] Listen a day  [a] Listen 30 days                      
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
 ## 23 · key `j`
@@ -988,7 +995,7 @@ your notes  (n writes one; they go into the run file beside your next move, neve
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near Alpha Centauri A                
  [K] Bask 10 years near Alpha Centauri A  [d] Listen a day  [a] Listen 30 days                      
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
 ## 24 · key `?`
@@ -1012,6 +1019,8 @@ keys   the action bar at the bottom always lists what you can do now, and every 
      redrawn)                                                                                       
    [k] bask a year  [K] bask ten years near the star: a wait that stores its light as drive energy  
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
+   [v] ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you
+     answer a crew card, its speaker answers you                                                    
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
    [←][→] or [Tab] the panels  [Esc] or [b] home (the Bridge)  on the Bridge [↑][↓] choose, [Enter] 
      does it                                                                                        
@@ -1032,7 +1041,7 @@ colours
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near Alpha Centauri A                
  [K] Bask 10 years near Alpha Centauri A  [d] Listen a day  [a] Listen 30 days                      
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
 ## 25 · key `y` · step `y` · time passes
@@ -1057,7 +1066,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1] Rotate Watch Into Parkland Rest  [2] Keep the Watch Roster                                     
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
 ## 25 · after the crossing
@@ -1079,6 +1088,7 @@ what you can do now   ↑↓ and Enter, or press the key
    [1] Rotate Watch Into Parkland Rest                                                              
        [engineering +2 calm +34 trust] [navigation +2 calm +16 trust] [garden -3%]                  
    [2] Keep the Watch Roster [navigation -15 calm -14 trust] [Omar Aziz -10 trust]                  
+   [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
 SHIP   ████████████▍░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.0 of 100 · 1.00 y aboard                 
@@ -1086,6 +1096,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ▉░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 2.20 y old · sent 4.39          
                                                                                                     
 crew 1,020 aboard · calm 98% · trust 96% · unrest 5% · births: hold                                 
+ where the mass went: 2,100 kg of free mass  became 30 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1105,7 +1116,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge in flight, the sky ahead                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1] Rotate Watch Into Parkland Rest  [2] Keep the Watch Roster                                     
- [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
+ [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
 ## 26 · key `1` · step `1` · time passes
@@ -1122,7 +1133,8 @@ SHIP   █████████▍░░░░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 8.81 · newest news from home sent 8.81             
                                                                                                     
  ship y │  Earth y │  age │ light │ what happened                                                   
-   1.00 │     6.59 │ 31.0 │  4.39 │ ↳ Rotate Watch Into Parkland Rest                               
+   1.00 │     6.59 │ 31.0 │  4.39 │ ↳ Rotate Watch Into Parkland Rest  ·  ❝ Omar Aziz: “Then that is
+                                              how it will be. I will pass it on.”                   
    1.03 │     6.81 │ 31.0 │  4.83 │ ✉ sent 4.83: a march in the capital (years)                     
    1.11 │     7.40 │ 31.1 │  6.00 │ ✉ sent 6.00: a new medicine (years)                             
    1.20 │     7.99 │ 31.2 │  7.18 │ ✉ sent 7.18: a family reunion (years)                           
@@ -1133,7 +1145,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
 ## 26 · after the crossing
@@ -1143,6 +1155,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 17.9 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ (-_-) Omar Aziz  · an archived line (no live voice)                                                
+     “Then that is how it will be. I will pass it on.”                                              
+                                                                                                    
 at Sol · 0.00 ly from Sol · 2 legs flown                                                            
 while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sent 8.35, home's light  
   now 0.00 y old                                                                                    
@@ -1156,6 +1171,7 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
 SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.3 of 100 · 1.31 y aboard                 
@@ -1163,6 +1179,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 8.81          
                                                                                                     
 crew 1,020 aboard · calm 98% · trust 96% · unrest 5% · births: hold                                 
+ where the mass went: 2,100 kg of free mass  became 30 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1183,7 +1200,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
+ [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
 ## 27 · key `t`
@@ -1193,6 +1210,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 17.9 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ (-_-) Omar Aziz  · an archived line (no live voice)                                                
+     “Then that is how it will be. I will pass it on.”                                              
+                                                                                                    
 at Sol · 0.00 ly from Sol · 2 legs flown                                                            
 while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sent 8.35, home's light  
   now 0.00 y old                                                                                    
@@ -1206,6 +1226,7 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick month  (t: off · month · year)                                                 
 SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.3 of 100 · 1.31 y aboard                 
@@ -1213,6 +1234,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 8.81          
                                                                                                     
 crew 1,020 aboard · calm 98% · trust 96% · unrest 5% · births: hold                                 
+ where the mass went: 2,100 kg of free mass  became 30 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1234,7 +1256,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  watch tick: month                                                                                  
  [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
+ [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
 ## 28 · key `t`
@@ -1244,6 +1266,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 17.9 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ (-_-) Omar Aziz  · an archived line (no live voice)                                                
+     “Then that is how it will be. I will pass it on.”                                              
+                                                                                                    
 at Sol · 0.00 ly from Sol · 2 legs flown                                                            
 while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sent 8.35, home's light  
   now 0.00 y old                                                                                    
@@ -1257,6 +1282,7 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
 SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.3 of 100 · 1.31 y aboard                 
@@ -1264,6 +1290,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 8.81          
                                                                                                     
 crew 1,020 aboard · calm 98% · trust 96% · unrest 5% · births: hold                                 
+ where the mass went: 2,100 kg of free mass  became 30 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1285,7 +1312,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  watch tick: year                                                                                   
  [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
+ [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
 ## 29 · key `W` · step `W` · time passes
@@ -1354,6 +1381,7 @@ what you can do now   ↑↓ and Enter, or press the key
    [3] Restrict Births                                                                              
        [restrict births: 12 a year] [770 kg of drive mass a year] [engineering +14 trust]           
        [maintenance +15 trust] [Isha Rao -10 trust]                                                 
+   [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
 SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 32.0 of 100 · 2.00 y aboard                 
@@ -1361,6 +1389,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 9.50          
                                                                                                     
 crew 1,049 aboard · calm 98% · trust 96% · unrest 4% · births: hold                                 
+ where the mass went: 4,130 kg of free mass  became 59 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1380,7 +1409,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1] Encourage Families  [2] Hold the Charter's Rate  [3] Restrict Births                           
- [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
+ [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
 ## 32 · key <esc>
@@ -1405,6 +1434,7 @@ what you can do now   ↑↓ and Enter, or press the key
    [3] Restrict Births                                                                              
        [restrict births: 12 a year] [770 kg of drive mass a year] [engineering +14 trust]           
        [maintenance +15 trust] [Isha Rao -10 trust]                                                 
+   [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
 SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 32.0 of 100 · 2.00 y aboard                 
@@ -1412,6 +1442,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 9.50          
                                                                                                     
 crew 1,049 aboard · calm 98% · trust 96% · unrest 4% · births: hold                                 
+ where the mass went: 4,130 kg of free mass  became 59 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1431,7 +1462,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1] Encourage Families  [2] Hold the Charter's Rate  [3] Restrict Births                           
- [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
+ [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
 ## 33 · key `2` · step `2` · time passes
@@ -1448,7 +1479,8 @@ SHIP   █████████▋░░░░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ Earth year 9.50 · newest news from home sent 9.50             
                                                                                                     
  ship y │  Earth y │  age │ light │ what happened                                                   
-   2.00 │     9.50 │ 32.0 │  9.50 │ ↳ Hold the Charter's Rate                                       
+   2.00 │     9.50 │ 32.0 │  9.50 │ ↳ Hold the Charter's Rate  ·  ❝ Isha Rao: “Fair enough. We will 
+                                              see how the deck takes it.”                           
    ⏸ the stretch is over: any key goes on                                                           
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1462,6 +1494,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 15.9 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ (o_o) Isha Rao  · an archived line (no live voice)                                                 
+     “Fair enough. We will see how the deck takes it.”                                              
+                                                                                                    
 at Sol · 0.00 ly from Sol · 2 legs flown                                                            
 while away  Earth +0.00 y  ship +0.00 y  ✉ 0 news, home's light now 0.00 y old                      
                                                                                                     
@@ -1474,6 +1509,7 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
 SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 32.0 of 100 · 2.00 y aboard                 
@@ -1481,6 +1517,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 9.50          
                                                                                                     
 crew 1,049 aboard · calm 98% · trust 96% · unrest 4% · births: hold                                 
+ where the mass went: 4,130 kg of free mass  became 59 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1501,7 +1538,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
+ [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
 ## 35 · key `t`
@@ -1511,6 +1548,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 15.9 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ (o_o) Isha Rao  · an archived line (no live voice)                                                 
+     “Fair enough. We will see how the deck takes it.”                                              
+                                                                                                    
 at Sol · 0.00 ly from Sol · 2 legs flown                                                            
 while away  Earth +0.00 y  ship +0.00 y  ✉ 0 news, home's light now 0.00 y old                      
                                                                                                     
@@ -1523,6 +1563,7 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
 SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 32.0 of 100 · 2.00 y aboard                 
@@ -1530,6 +1571,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 9.50          
                                                                                                     
 crew 1,049 aboard · calm 98% · trust 96% · unrest 4% · births: hold                                 
+ where the mass went: 4,130 kg of free mass  became 59 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1551,7 +1593,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  watch tick: off                                                                                    
  [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
- [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
+ [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
 ## 36 · key `e` · step `e` · time passes
@@ -1656,7 +1698,6 @@ legs flown
   2 Sol                         cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
 recent   ship y │ Earth y │ what                                                                    
-   1.03 │    6.81 │ ✉ sent 4.83: a march in the capital (years)                                     
    1.11 │    7.40 │ Under way  The ship keeps its course.                                           
    1.11 │    7.40 │ ✉ sent 6.00: a new medicine (years)                                             
    1.20 │    7.99 │ Under way  The ship keeps its course.                                           
@@ -1673,6 +1714,8 @@ recent   ship y │ Earth y │ what
      Every child is food, water and air the drive will never burn.                                  
    2.00 │    9.50 │ ◌ The instruments finish their look  What the light shows is on the chart.      
    2.00 │    9.50 │ ↳ Hold the Charter's Rate  About as many born as die, as the charter set.       
+   2.00 │    9.50 │ ❝ Isha Rao: “Fair enough. We will see how the deck takes it.”  Fair enough. We  
+     will see how the deck takes it.                                                                
    2.00 │    9.50 │ ■ The voyage ends at Sol  The captain brings the ship home to Sol and ends the  
      voyage.                                                                                        
 ▣ picture: the logbook                                                                              
@@ -1692,7 +1735,6 @@ legs flown
   2 Sol                         cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
 recent   ship y │ Earth y │ what                                                                    
-   1.03 │    6.81 │ ✉ sent 4.83: a march in the capital (years)                                     
    1.11 │    7.40 │ Under way  The ship keeps its course.                                           
    1.11 │    7.40 │ ✉ sent 6.00: a new medicine (years)                                             
    1.20 │    7.99 │ Under way  The ship keeps its course.                                           
@@ -1709,6 +1751,8 @@ recent   ship y │ Earth y │ what
      Every child is food, water and air the drive will never burn.                                  
    2.00 │    9.50 │ ◌ The instruments finish their look  What the light shows is on the chart.      
    2.00 │    9.50 │ ↳ Hold the Charter's Rate  About as many born as die, as the charter set.       
+   2.00 │    9.50 │ ❝ Isha Rao: “Fair enough. We will see how the deck takes it.”  Fair enough. We  
+     will see how the deck takes it.                                                                
    2.00 │    9.50 │ ■ The voyage ends at Sol  The captain brings the ship home to Sol and ends the  
      voyage.                                                                                        
 ▣ picture: the logbook                                                                              

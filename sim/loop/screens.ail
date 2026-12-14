@@ -288,6 +288,10 @@ pure func navGroups(v: View, screen: ScreenId, items: [HomeItem]) -> [[Span]] =
   (if screen == Bridge || screen == Chronicle then [] else [navGroup("Esc", "Bridge")]) ++
   [navGroup("n", "note"), navGroup("q", "quit")]
 
+-- v, asking the Archive (A2), is open in every phase but the end: it rides on the row of ways to
+-- move about, so it never costs the bar a row of its own.
+pure func askGroup(v: View) -> [[Span]] = if any(\a. a.key == "v", v.actions) then [[keycap("v"), tx(" Archive")]] else []
+
 export pure func barRows(u: UiView, v: View, screen: ScreenId, w: int) -> [[Span]] = {
   let items = nowItems(v, u.selected)
   match u.writing {
@@ -295,7 +299,7 @@ export pure func barRows(u: UiView, v: View, screen: ScreenId, w: int) -> [[Span
     None => if u.watching then packGroups(map(itemGroup, [keyItem("any key", "the next tick"), keyItem("Esc", "run to the end"), keyItem("t", "change the tick")]) ++ [navGroup("n", "note"), navGroup("q", "quit")], w)
       else if playing(u) then packGroups([itemGroup(keyItem("any key", "skip to the end"))], w)
       else joinBar(if items == [] then packGroups([[sp(Dim, if v.phase == "ended" then "the voyage is over: look back through the panels" else "nothing to do now")]], w)
-            else packGroups(map(itemGroup, items), w), packGroups(navGroups(v, screen, items), w), w)
+            else packGroups(map(itemGroup, filter(\it. it.key != "v", items)), w), packGroups(askGroup(v) ++ navGroups(v, screen, items), w), w)
   }
 }
 
@@ -483,6 +487,10 @@ export pure func faceGlyph(emotion: string) -> Span = match emotion {
   "worried" => sp(Warn, "(°_°)"),
   "sad" => sp(Spire, "(;_;)"),
   "angry" => sp(Bad, "(>_<)"),
+  "loving" => sp(Good, "(^_^)"),
+  "fearful" => sp(Warn, "(°_°)"),
+  "grieving" => sp(Spire, "(;_;)"),
+  "curious" => sp(Light, "(o_o)"),
   _ => sp(Plain, "(-_-)")
 }
 
@@ -511,6 +519,7 @@ pure func crewLines(c: CrewView, w: int) -> [[Span]] =
   [[sp(Strong, "crew "), tx("${thousands(c.total)} aboard · "), sp(Good, "calm ${shareText(c.calm)}"), tx(" · "), sp(Ship, "trust ${shareText(c.trusting)}"), tx(" · "),
      sp(if c.unrest >= 0.35 then Bad else if c.unrest >= 0.2 then Warn else Dim, "unrest ${shareText(c.unrest)}"), sp(Dim, " · births: ${c.birthPolicy}")] ++
      (if c.warned then [sp(Bad, "  mutiny warned")] else [])] ++
+  (if c.growthMassKg > 0.0 then packGroups([[sp(Mass, "where the mass went: ${kilograms(c.growthMassKg)} of free mass")], [sp(Dim, "became ${thousands(roundInt(c.growthMassKg / 70.0))} more people, 70 kg each")]], w) else []) ++
   packGroups(map(\f. [faceGlyph(f.emotion), tx(" ${firstName(f.name)}")], c.faces), w)
 
 -- The Crew panel (f): the faces, then every department's mood and trust as coloured strips.
@@ -651,10 +660,19 @@ pure func galaxyLines(g: GalaxyView) -> [[Span]] =
    [tx("   life now  "), sp(Good, "~${howMany(g.livingExpected)} worlds"), sp(Dim, " · ${chance(g.livingShare)} of an unseen habitable world")],
    [sp(Dim, "   from the published prior (Sandberg, Drexler & Ord 2018) and ${show(g.worldsLearned)} worlds seen, ${show(g.arrivalsLearned)} arrivals")]]
 
+-- A2: what was just said (View.spoken), at the top of the Bridge: the face, who, how it came,
+-- then the words. An offline line says so; a refused reply plays as damage (archive-voice.md §4).
+export pure func spokenLines(v: View) -> [[Span]] = match v.spoken {
+  None => [],
+  Some(s) => [[tx(" "), faceGlyph(s.emotion), tx(" "), sp(Strong, s.name),
+      sp(Dim, if s.damaged then "  · transmission damaged: an archived line" else if s.via == "offline" then "  · an archived line (no live voice)" else "  · live")],
+    [sp(Note, "     “${s.text}”")], []]
+}
+
 pure func bridge(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
   let left = shipLines(v.ship, w, v.crew.on)
   let right = needLines(if v.crew.on then { v.needs | crewNeedLabel: "" } else v.needs)
-  nowLines(v, w) ++ [[]] ++ homeList(u, v, w) ++ [[]] ++
+  spokenLines(v) ++ nowLines(v, w) ++ [[]] ++ homeList(u, v, w) ++ [[]] ++
   [[sp(Title, "clocks"), sp(Dim, "    watch tick "), sp(Strong, u.watch), sp(Dim, "  (t: off · month · year)")]] ++ clockLines(v.clocks, w) ++ [[]] ++
   (if v.crew.on then crewLines(v.crew, w) ++ [[]] else []) ++
   galaxyLines(v.galaxy) ++ [[]] ++
@@ -828,7 +846,7 @@ pure func actionRows(v: View, w: int, withReasons: bool) -> [[Span]] =
     let tone = if a.kind == "commit" then Bad else Strong
     if narrow(w) then [[tx("   "), keycap(a.key), tx(" "), sp(tone, a.label)] ++ costs] ++ (if why == [] then [] else [[tx("     ")] ++ why])
     else [[tx("   "), keycap(a.key), tx(" "), sp(tone, padText(a.label, 24))] ++ costs ++ why]
-  }, filter(\a. a.kind != "plan" && a.kind != "choose" && a.kind != "survey", v.actions))
+  }, filter(\a. a.kind != "plan" && a.kind != "choose" && a.kind != "survey" && a.kind != "ask", v.actions))
 
 -- Who raises a crew card, and their words: the face first, then the name, then what they say.
 export pure func speakerLines(d: DecisionView) -> [[Span]] = match d.speaker {
@@ -862,6 +880,8 @@ pure func eventMark(e: Event) -> [Span] = match e.kind {
   "decision" => [sp(Bad, "! "), sp(Strong, e.title)],
   "answer" => [sp(Warn, "↳ "), tx(e.title)],
   "crew" => [sp(Spire, "☉ "), sp(Strong, e.title), sp(Dim, if e.text == "" then "" else ": ${e.text}")],
+  "ask" => [sp(Dim, "? "), tx("${e.title}: "), sp(Note, e.text)],
+  "voice" => [sp(Spire, "❝ "), sp(Strong, e.title), sp(Note, ": “${e.text}”")],
   "arrival" => [sp(Good, "◎ "), sp(Strong, e.title)],
   "hindsight" => [sp(Light, "◐ "), tx(e.title)],
   "survey" => [sp(Good, "⌕ "), tx(e.title)],
@@ -1041,6 +1061,7 @@ pure func helpScreen(w: int) -> [[Span]] =
    [tx("   "), keycap("w"), tx(" wait here a year  "), keycap("W"), tx(" wait here ten years (news from home keeps arriving; the chart is redrawn)")],
    [tx("   "), keycap("k"), tx(" bask a year  "), keycap("K"), tx(" bask ten years near the star: a wait that stores its light as drive energy")],
    [tx("   "), keycap("d"), tx(" listen a day  "), keycap("a"), tx(" listen 30 days with the dish (both clocks run; candidates looked at again)")],
+   [tx("   "), keycap("v"), tx(" ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you answer a crew card, its speaker answers you")],
    [tx("   "), keycap("n"), tx(" write a note (it never changes the game)  "), keycap("q"), tx(" quit (the run is saved)")],
    [tx("   "), keycap("←"), keycap("→"), tx(" or "), keycap("Tab"), tx(" the panels  "), keycap("Esc"), tx(" or "), keycap("b"), tx(" home (the Bridge)  on the Bridge "), keycap("↑"), keycap("↓"), tx(" choose, "), keycap("Enter"), tx(" does it")],
    [tx("   "), keycap("t"), tx(" watch tick: off · month · year; with a tick the timeline stops at each tick row until a key")],

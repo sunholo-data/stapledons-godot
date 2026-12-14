@@ -29,6 +29,11 @@
 #      live_on(), which is false in automation runs. Files are the tracked
 #      ones (git ls-files) when ROOT is a work tree, so another checkout under
 #      it (.claude/worktrees/*) can never make the guard pass or fail.
+#   F  the loop lab's live voices (tools/loop_voices.sh, R3-LOOP-LAB A2): its
+#      one launch line is LIVE_WRAP's shape: `env -i`, AI_LIVE=1 only from
+#      `allowed`, Vertex and gcloud fenced off, --ai-no-adc, Gemini bound by
+#      --ai-key-file, the two hosts; `allowed` is set once, only when both ends
+#      are a terminal and a key exists; make play passes VOICES=live only.
 # The runtime half (the builder run with AI_LIVE unset emits the stub with
 # --caps IO,FS) is tests/test_ai_settings.gd --launch-default.
 # AI.10b's attended `make ai-live` will need its own narrow exception here.
@@ -66,6 +71,7 @@ EXEMPT='
 	$in_table = 1 if $in_guard && /for m in \\$/;
 	if ($f eq "tests/ai_bridge_mutants.sh") { if (/^done <<\x27EOF\x27$/) { $heredoc = 1; next } if ($heredoc && /^EOF$/) { $heredoc = 0; next } next if $heredoc; }
 	next if $f eq "bridge/ai_bridge.gd" && (/^const LIVE_WRAP := / || /^\targs\.append_array\(\["--net-allow-domains", LIVE_HOSTS, "--entry", "live", "--args-json", SimBridge\.encode\(cfg\), /);
+	next if $f eq "tools/loop_voices.sh" && /^\tl=; \[ \$allowed = 1 \] && l=AI_LIVE=1; \/usr\/bin\/env -i /;
 	next if /^\s*#/;
 '
 # A
@@ -125,6 +131,17 @@ grep -qE '^var live := false$' $B || echo "D $B: live must default to false" >> 
 grep -qE '^const LIVE_WRAP := .*\[ "\$a" = 1 \] && l=AI_LIVE=1.*exec /usr/bin/env -i ' $B || echo "D $B: LIVE_WRAP must exec under env -i and pass AI_LIVE=1 only when allowed" >> $T
 grep -qF '"1" if live_allowed else "0"' $B || echo "D $B: live_plan must take AI_LIVE's permission from live_allowed only" >> $T
 grep -qF '"--ai-key-file", key_files["gemini"]' $B && grep -qF '"--ai-no-adc"' $B || echo "D $B: Gemini must be bound with --ai-key-file and --ai-no-adc (ADC never wins)" >> $T
+# F
+V=tools/loop_voices.sh
+if [ -f $V ]; then
+	launch=$(grep -E '^	l=; \[ \$allowed = 1 \] && l=AI_LIVE=1; /usr/bin/env -i ' $V)
+	[ "$(printf '%s\n' "$launch" | grep -c .)" = 1 ] || echo "F $V: exactly one launch line, LIVE_WRAP's shape (l=; [ \$allowed = 1 ] && l=AI_LIVE=1; /usr/bin/env -i ...)" >> $T
+	for need in 'GOOGLE_APPLICATION_CREDENTIALS=/nonexistent' 'GOOGLE_GENAI_USE_VERTEXAI=false' 'CLOUDSDK_CONFIG=/nonexistent' '--ai-no-adc' '--ai-key-file "$g"' '--net-allow-domains generativelanguage.googleapis.com,openrouter.ai'; do
+		printf '%s\n' "$launch" | grep -qF -- "$need" || echo "F $V: the launch line must carry $need" >> $T
+	done
+	[ "$(grep -cE '(^|[^A-Za-z_])allowed=1' $V)" = 1 ] && grep -qE '^if \[ -t 0 \] && \[ -t 1 \] && \[ -n "\$g\$o" \]; then allowed=1; fi$' $V || echo "F $V: allowed=1 only once, only when both ends are a terminal and a key exists" >> $T
+fi
+grep -nE 'loop_voices\.sh' mk/*.mk Makefile 2>/dev/null | grep -vE '^mk/ai\.mk:|^[^:]+:[0-9]+:[[:space:]]*#|^mk/loop-tui\.mk:[0-9]+:.*"\$\(VOICES\)" = live' | while IFS= read -r l; do echo "F $l (loop_voices.sh only behind VOICES=live in make play)"; done >> $T
 # E
 w=$(files . | sed 's|^\./||' | grep -E '\.gd$' | grep -vE '^(tests|tools|\.godot|build)/' | while IFS= read -r g; do grep -lE 'live_allowed *= ' "$g"; done | sort | tr '\n' ' ')
 [ "$w" = "ui/settings/ai_settings.gd " ] || echo "E live_allowed written outside AiSettings.apply: $w" >> $T

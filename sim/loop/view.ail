@@ -202,7 +202,8 @@ export pure func observe(s: GameState) -> View = {
   ending: match s.phase { Over(e) => Some(chronicleOf(s, e.kind, e.text, e.universe)), _ => None },
   stretch: s.stretch,
   galaxy: galaxyOf(s.knowledge),
-  crew: crewOf(s)
+  crew: crewOf(s),
+  spoken: s.spoken
 }
 
 -- ------------------------------------------------------------------ JSON (snake_case)
@@ -319,6 +320,8 @@ export pure func viewJson(v: View) -> Json =
     kv("legs", ja(map(legJ, v.legs))), kv("recent", ja(map(eventJson, v.recent))), kv("actions", ja(map(actionJson, v.actions))),
     kv("ending", match v.ending { Some(c) => chronicleJ(c), None => jn() }),
     kv("stretch", match v.stretch { Some(st) => stretchJ(st), None => jn() }),
-    kv("galaxy", galaxyJ(v.galaxy)), kv("crew", crewJ(v.crew))])
+    kv("galaxy", galaxyJ(v.galaxy)), kv("crew", crewJ(v.crew)),
+    kv("spoken", match v.spoken { Some(sp) => jo([kv("speaker", js(sp.speaker)), kv("name", js(sp.name)), kv("emotion", js(sp.emotion)),
+      kv("text", js(sp.text)), kv("via", js(sp.via)), kv("damaged", jb(sp.damaged))]), None => jn() })])
 
 export pure func encodeView(v: View) -> string = encode(viewJson(v))

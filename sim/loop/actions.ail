@@ -329,13 +329,18 @@ pure func cancelAction() -> Action =
 
 pure func atSol(s: GameState) -> bool = s.at == "Sol"
 
+-- A2 (design §6.3): the captain may ask the Archive at any moment of the voyage, a decision
+-- included (it is a look: no clock moves, nothing is spent). The question rides on the input.
+pure func askAction() -> Action =
+  { key: "v", kind: "ask", label: "Ask the Archive", target: "archive", choice: "", cost: noCost(), reasons: ["moves no clock"] }
+
 export pure func legal(s: GameState) -> [Action] =
   match s.phase {
-    Docked => planActions(s) ++ waitActions(s) ++ baskActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s),
-    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ baskActions(s) ++ stareActions(s),
-    InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d), None => [] },
-    Survey(d) => decisionActions("survey", d),
-    Council(d) => decisionActions("choose", d),
+    Docked => planActions(s) ++ waitActions(s) ++ baskActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ [askAction()],
+    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ baskActions(s) ++ stareActions(s) ++ [askAction()],
+    InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d) ++ [askAction()], None => [] },
+    Survey(d) => decisionActions("survey", d) ++ [askAction()],
+    Council(d) => decisionActions("choose", d) ++ [askAction()],
     Over(_) => []
   }
 

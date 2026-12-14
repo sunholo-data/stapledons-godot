@@ -396,6 +396,11 @@ pure func griefCard() -> Card {
     options: map(\o. { id: o.id, label: o.label, summary: o.summary, bind: b(o.id) }, d.options) }
 }
 
+-- Every card the people can raise, by title (make loop-corpus, design §6.4): the canon scenarios,
+-- Earth grief and the birth council. The mutiny warning is named after its department.
+export pure func cardCatalogue() -> [string] =
+  flatMap(\src. match cardFromSource(src) { Some(c) => [c.title], None => [] }, sources()) ++ [griefCard().title, birthCard().title]
+
 -- The birth council (D-71): the captain's lever, with what each policy costs in people and mass.
 export pure func birthCouncil() -> Card = birthCard()
 

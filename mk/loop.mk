@@ -89,3 +89,27 @@ play-quick: ## D-186: the under-a-minute check before a change reaches Mark's ne
 	@mkdir -p .godot/tmp; $(AILANG) check sim/loop/*.ail sim/tools/loop_play.ail > .godot/tmp/play-quick-check.log 2>&1 || { tail -20 .godot/tmp/play-quick-check.log; echo "play-quick: FAIL (type check)"; exit 1; }
 	@$(LOOP_RUN) --bytecode --strict-bytecode --entry loopVm --args-json 0 sim/loop/loop_test.ail > .godot/tmp/play-quick-vm.log 2>&1; test "$$(tail -1 .godot/tmp/play-quick-vm.log)" = "loop-ok" || { grep -v ' ok$$' .godot/tmp/play-quick-vm.log | tail -20; echo "play-quick: FAIL (named checks on the strict VM)"; exit 1; }
 	@echo "play-quick: ok ($$(grep -c ' ok$$' .godot/tmp/play-quick-vm.log) named checks on the strict VM); the full play gates run in the background before main"
+
+# ------------------------------------------------------------------ A2: voices (loop-lab.md §6.3, §6.4)
+# Never live: the ai service runs on its stub provider; AI_LIVE is dropped from every command.
+LOOP_VOICES = sim/tools/loop_voices_check.ail
+LOOP_VOICE_RUNS ?= tests/fixtures/loop/voices_run.ndjson tests/fixtures/loop/tui_golden.ndjson
+.PHONY: loop-voices-test loop-archive-leak loop-corpus
+loop-voices-test: ## R3-LOOP-LAB A2: a question to the Archive goes through the ai service (stub) and back; the reply is heard, recorded and replays offline; the loop screens out-of-world words exactly as ai/reply.ail does
+	@a=$$(sed -n '/^export pure func outOfWorldPhrases/,/]$$/p' ai/reply.ail | grep -o '"[^"]*"'); \
+	  b=$$(sed -n '/^export pure func outOfWorldPhrases/,/]$$/p' sim/loop/voice.ail | grep -o '"[^"]*"'); \
+	  test -n "$$a" && test "$$a" = "$$b" || { echo "loop-voices-test: FAIL sim/loop/voice.ail outOfWorldPhrases differs from ai/reply.ail"; exit 1; }
+	@d=$(abspath $(SCRATCH))/loop-voices-$$$$; mkdir -p $$d; \
+	  $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry request --args-json 7 $(LOOP_VOICES) > $$d/req.ndjson 2> $$d/req.err || { tail -3 $$d/req.err; echo "loop-voices-test: FAIL no request"; exit 1; }; \
+	  cfg="{\"provider\":\"stub\",\"keys_present\":[\"gemini\",\"openrouter\"],\"text_only\":true,\"cache_dir\":\"$$d/cache\",\"routing\":\"$(abspath data/ai/routing.json)\",\"fixtures\":\"$(abspath ai/fixtures)\",\"ceiling_usd\":2.0,\"spent\":[]}"; \
+	  env -u AI_LIVE $(AILANG) run --quiet --bytecode --package-dir ai --caps IO,FS --entry session --args-json "$$cfg" ai/service.ail < $$d/req.ndjson > $$d/out.ndjson 2> $$d/svc.err || { tail -3 $$d/svc.err; echo "loop-voices-test: FAIL the stub service"; exit 1; }; \
+	  $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry hear --args-json "{\"seed\":7,\"out\":\"$$d/out.ndjson\"}" $(LOOP_VOICES) 2> $$d/hear.err || { tail -3 $$d/hear.err; exit 1; }
+
+loop-archive-leak: ## R3-LOOP-LAB A2 (AC14, D-68): every recorded reply in LOOP_VOICE_RUNS against its run's own truth: none that names it, a figure or out-of-world words was heard; a planted control is caught
+	@mkdir -p $(SCRATCH); runs=$$(for f in $(LOOP_VOICE_RUNS); do printf '"%s",' "$$f"; done); \
+	  $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry leak --args-json "{\"runs\":[$${runs%,}]}" $(LOOP_VOICES) 2> $(SCRATCH)/loop-leak.err || { tail -5 $(SCRATCH)/loop-leak.err; exit 1; }
+
+LOOP_CORPUS_SEEDS ?= 8
+loop-corpus: ## R3-LOOP-LAB A2 (§6.4): which crew cards and offline voice lines LOOP_CORPUS_SEEDS seeded voyages reach; evidence for writing or cutting, never a target or a gate
+	@mkdir -p $(SCRATCH); runs=$$(for f in $(LOOP_VOICE_RUNS); do printf '"%s",' "$$f"; done); \
+	  $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry corpus --args-json "{\"seeds\":$(LOOP_CORPUS_SEEDS),\"runs\":[$${runs%,}]}" $(LOOP_VOICES) 2> $(SCRATCH)/loop-corpus.err || { tail -5 $(SCRATCH)/loop-corpus.err; exit 1; }

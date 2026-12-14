@@ -14,13 +14,14 @@ module stapledons/sim/loop/step
 -- arrival). step is total: an action that is not legal is refused with a reason and the state
 -- is unchanged.
 
-import stapledons/sim/loop/types (Setup, Action, Event, Refusal, LegView, HindsightView, StretchView)
+import stapledons/sim/loop/types (Setup, Action, Event, Refusal, LegView, HindsightView, StretchView, VoiceAsk, VoiceField, VoiceReply, SpokenView)
+import stapledons/sim/loop/voice (archiveOffline, crewOffline, pickLine, heard, spokenTitle, askDigest)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, Ending, Phase, Docked, Planned, InFlight, Survey, Over,
   loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents, Council)
-import stapledons/sim/loop/life (Life, Card, Ctx, newLife, yearTick, yearCrossings, dilemmaOf, isCard, answerCard)
+import stapledons/sim/loop/life (Life, Card, CardOpt, Ctx, newLife, yearTick, yearCrossings, dilemmaOf, isCard, answerCard, speakerName, calmShare, unrestMilli)
 import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions)
 import stapledons/sim/loop/actions (legal as legalActions)
-import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scan, scanAtRest, stopLookS, cruiseLookS, arrivalReport, revealAtEnd)
+import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scan, scanAtRest, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases)
 import stapledons/sim/loop/knowledge (literature, believe, learn, learnArrival, predictAt)
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
@@ -42,7 +43,7 @@ import std/list (map, filter, flatMap, foldl, find, any, sortBy, length, range, 
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/math (floor, floatToInt, intToFloat)
-import std/string (join, formatFixed)
+import std/string (join, formatFixed, trim)
 
 -- ------------------------------------------------------------------ the opening
 
@@ -79,6 +80,7 @@ pure func baseState(seed: int, setup: Setup) -> GameState = {
   looks: 0,
   knowledge: literature(),
   life: newLife(seed, setup.life),
+  spoken: None,
   truth: newTruth(seed, setup)
 }
 
@@ -675,6 +677,7 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
   else if a.kind == "stare" then Ok(stareHere(s, a))
   else if a.kind == "bask" then Ok(baskStep(s, a))
   else if a.kind == "end" then Ok(endWith(s, "ended_at_sol"))
+  else if a.kind == "ask" then Ok((s, []))
   else Err({ key: a.key, reason: "unknown action kind ${a.kind}" })
 
 -- ------------------------------------------------------------------ the API
@@ -717,14 +720,99 @@ pure func stretchOf(before: GameState, after: GameState, kind: string, evs: [Eve
   }
 }
 
-export pure func stepKey(s: GameState, key: string) -> Result[(GameState, [Event]), Refusal] =
+export pure func stepKey(s: GameState, key: string) -> Result[(GameState, [Event]), Refusal] = stepVoice(s, key, None, None)
+
+-- ------------------------------------------------------------------ voices (A2, design §6.3)
+
+-- Who speaks for a key, before it is stepped: the Archive when the captain asks (v), the speaker
+-- of a crew card when the captain answers it. None: nobody. The shell asks a live voice for the
+-- words (or not); the kernel decides everything else. The feed is built only from what the ship
+-- knows and the View shows (D-68): never the truth.
+export pure func voiceFor(s: GameState, key: string, question: Option[string]) -> Option[VoiceAsk] =
+  match find(\a. a.key == key, legalActions(s)) {
+    None => None,
+    Some(a) => if a.kind == "ask" then Some(archiveAsk(s, question))
+      else if a.kind == "choose" then crewAsk(s, a)
+      else None
+  }
+
+export pure func defaultQuestion() -> string = "What do you see?"
+
+-- The ask's digest: the ai cache key's variant (one entry per question and sensor feed).
+export pure func voiceDigest(ask: VoiceAsk) -> string = askDigest(ask)
+
+pure func questionOf(q: Option[string]) -> string = match q { Some(t) => if trimmed(t) == "" then defaultQuestion() else trimmed(t), None => defaultQuestion() }
+pure func trimmed(t: string) -> string = trim(t)
+
+pure func newestNews(s: GameState) -> string = match find(\e. e.kind == "news", s.logRev) { Some(e) => e.title, None => "none yet" }
+
+pure func whereNow(s: GameState) -> string = match s.phase {
+  InFlight(f) => "in flight to ${f.leg.option.name}",
+  _ => "at rest at ${s.atName}"
+}
+
+pure func sensors(s: GameState) -> [VoiceField] =
+  [{ name: "ship_years_aboard", value: formatFixed(s.tau, 2) },
+   { name: "earth_years_since_departure", value: formatFixed(s.t, 1) },
+   { name: "where", value: whereNow(s) },
+   { name: "legs_flown", value: show(s.legCount) },
+   { name: "newest_news_from_home", value: newestNews(s) }] ++
+  (if s.life.on then [{ name: "crew", value: "${show(s.life.pop.persons)} aboard, ${show(floatToInt(floor(calmShare(s.life.pop) * 100.0 + 0.5)))} percent calm, ${show(unrestMilli(s.life.pop) / 10)} percent restless" }] else [])
+
+pure func archiveAsk(s: GameState, question: Option[string]) -> VoiceAsk =
+  { purpose: "archive", speaker: "archive", name: "The Archive", emotion: "", question: questionOf(question), context: sensors(s),
+    offline: pickLine(archiveOffline(), s.seed, s.steps), maxChars: 320 }
+
+pure func pendingCard(s: GameState) -> Option[Card] = match s.phase {
+  InFlight(f) => (match f.pending { Some(d) => cardIf(s, d.id), None => None }),
+  Council(d) => cardIf(s, d.id),
+  _ => None
+}
+pure func cardIf(s: GameState, id: string) -> Option[Card] = match s.life.card { Some(c) => if c.id == id then Some(c) else None, None => None }
+
+-- The reaction is the card's own: the speaker's trust change for the option chosen.
+pure func reactionOf(o: CardOpt) -> string = if o.bind.speaker > 0 then "pleased" else if o.bind.speaker < 0 then "displeased" else "accepting"
+
+pure func crewAsk(s: GameState, a: Action) -> Option[VoiceAsk] =
+  match pendingCard(s) {
+    None => None,
+    Some(c) => match find(\o. o.id == a.choice, c.options) {
+      None => None,
+      Some(o) => {
+        let r = reactionOf(o);
+        Some({ purpose: "crew_reply", speaker: c.speaker, name: speakerName(s.life, c.speaker), emotion: r,
+          question: "The captain has decided: ${o.label}.",
+          context: [{ name: "name", value: speakerName(s.life, c.speaker) }, { name: "matter", value: c.title }, { name: "you_said", value: c.words },
+            { name: "decision", value: o.label }, { name: "reaction", value: r }] ++ sensors(s),
+          offline: pickLine(crewOffline(r), s.seed, s.steps), maxChars: 200 })
+      }
+    }
+  }
+
+-- The secrets a reply may not name in this run (D-68): truth.secretPhrases.
+pure func secretsOf(s: GameState) -> [string] = secretPhrases(s.truth)
+
+-- The voice's events: the question (asked of the Archive), then the words heard.
+pure func voiceEvents(s: GameState, ask: VoiceAsk, sp: SpokenView) -> [Event] =
+  (if ask.purpose == "archive" then [eventNow(s, "ask", "You ask the Archive", ask.question)] else []) ++ [eventNow(s, "voice", spokenTitle(sp), sp.text)]
+
+-- A crew reply follows the answer it replies to; the Archive's words are the step's own events.
+pure func withVoice(evs: [Event], vs: [Event]) -> [Event] = match evs { e :: rest => if e.kind == "answer" then e :: (vs ++ rest) else vs ++ evs, [] => vs }
+
+-- One step with its voice. question: what the captain asked (v); reply: the words a live voice
+-- gave, as recorded in the run file (D-7). With no reply the speaker's offline line is heard;
+-- a reply that fails the check is not heard (voice.heard).
+export pure func stepVoice(s: GameState, key: string, question: Option[string], reply: Option[VoiceReply]) -> Result[(GameState, [Event]), Refusal] =
   match find(\a. a.key == key, legalActions(s)) {
     None => Err(refusalFor(s, key)),
     Some(a) => match apply(s, a) {
       Err(r) => Err(r),
-      Ok((s2, evs)) => {
+      Ok((s2, evs0)) => {
+        let ask = voiceFor(s, key, question);
+        let sp = match ask { Some(q) => Some(heard(q, reply, secretsOf(s))), None => None };
+        let evs = match (ask, sp) { (Some(q), Some(h)) => withVoice(evs0, voiceEvents(s, q, h)), _ => evs0 };
         let st = if movesTime(a.kind) then Some(stretchOf(s, s2, a.kind, evs)) else s2.stretch;
-        Ok((logEvents({ s2 | steps: s.steps + 1, stretch: st }, evs), evs))
+        Ok((logEvents({ s2 | steps: s.steps + 1, stretch: st, spoken: sp }, evs), evs))
       }
     }
   }

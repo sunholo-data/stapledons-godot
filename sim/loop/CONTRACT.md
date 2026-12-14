@@ -17,6 +17,8 @@ Kernel version: `loop-kernel-0.1.0` (`types.kernelVersion()`). The types live in
 | `stapledons/sim/loop/step` | `step(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal]` | Applies the action whose **key** is `a.key` (the other fields are ignored; the kernel uses its own copy). Total: an illegal key is refused with a reason and the state is unchanged |
 | `stapledons/sim/loop/step` | `stepKey(s: GameState, key: string) -> Result[(GameState, [Event]), Refusal]` | The same, by key |
 | `stapledons/sim/loop/step` | `isEnded(s: GameState) -> bool` | The run has ended |
+| `stapledons/sim/loop/step` | `voiceFor(s: GameState, key: string, question: Option[string]) -> Option[VoiceAsk]` | A2: whether pressing `key` now lets someone speak (`v`: the Archive; an answer to a crew card: its speaker), and what they may be told: the ship's own sensors only (D-68), with the offline line already chosen |
+| `stapledons/sim/loop/step` | `stepVoice(s, key, question: Option[string], reply: Option[VoiceReply]) -> Result[(GameState, [Event]), Refusal]` | `stepKey` with the words a voice said (A2). `stepKey(s, k)` is `stepVoice(s, k, None, None)`. A reply that fails the kernel's screen is not heard |
 | `stapledons/sim/loop/view` | `observe(s: GameState) -> View` | Everything the player may see (D-68 firewall) |
 | `stapledons/sim/loop/view` | `viewJson(v: View) -> Json`, `eventJson(e: Event) -> Json`, `actionJson(a: Action) -> Json` | JSON forms (snake_case keys) |
 | `stapledons/sim/loop/record` | see "Run record" | NDJSON run files, decode and replay |
@@ -26,7 +28,7 @@ fields; use `observe`. AILANG has no opaque types, so this is a rule, checked by
 loop-firewall` (`tools/loop_firewall.sh`) over every client (the projection `view.ail`; screens,
 draw, tui, session, `loop_play`, the agent harness): no import of a truth module by any path, the
 truth never named (no `.truth` field, record pattern or `Truth` type), no world history, a
-GameState held by a rendering client only handed back to `stepKey`, `observe` or `isEnded`, and
+GameState held by a rendering client only handed back to `stepKey`, `stepVoice`, `voiceFor`, `observe` or `isEnded`, and
 game imports allow-listed; each rule has a control that must trip it.
 
 ## Setup
@@ -174,7 +176,7 @@ from events alone.
 | `captainAge` | Captain's age (30 + shipYears) |
 | `newestLightYears` | The Earth year whose light is the newest reaching the ship |
 | `sentYears` | For light-cone news: the Earth year it was sent; `None` otherwise |
-| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `stare` `signal` `crew` `ending` |
+| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `stare` `signal` `crew` `ask` `voice` `ending` |
 | `title`, `text` | Short words |
 | `needsDecision` | True on the event a jump stopped at |
 
@@ -182,6 +184,28 @@ Marks are monthly on legs up to two ship years, yearly on longer legs, and every
 least one; a wait marks each whole year (see "Waiting"). `news` is the newest light from Earth at a mark (Earth's feed for that week, dated
 by `sentYears`); it is absent when no new week of light arrived. `reply` is Earth's answer to
 the course the ship sent home at commit, received when its light reaches the ship.
+
+## Voices (A2; loop-lab §6.3)
+
+`v` (kind `ask`, label "Ask the Archive") is legal in every phase but the end and moves no clock.
+With a question (`stepVoice(s, "v", Some(q), reply)`) it adds an `ask` event (the question) and a
+`voice` event (the words heard); with none the question is "What do you see?". Answering a crew
+card adds, after the `answer` event, a `voice` event in its speaker's words. `View.spoken` is the
+last voice heard: `SpokenView{speaker, name, emotion, text, via, damaged}`; `via` is `live` or
+`offline`.
+
+What is heard is decided by the kernel alone. `voiceFor` gives the client a `VoiceAsk{purpose,
+speaker, name, emotion, question, context: [VoiceField], offline, maxChars}`: the request's purpose
+(`archive`, `crew_reply`), the facts it may use (ship years aboard, Earth years since departure,
+where, legs flown, the newest news, the crew line; for a crew reply also the matter, what the
+speaker asked, what was decided and how they take it) and the offline line, picked by seed and
+input count from `voice.archiveOffline()` or `voice.crewOffline(reaction)`. A client may send the
+ask to the `ai/` service and hand back a `VoiceReply{text, via}`. The kernel hears the reply only
+if it parses as an emotion-marked line (sim/markers.ail), has no figure, fits `maxChars`, has no
+out-of-world wording (ai/reply.ail's list) and names none of the run's secrets (`truth.secretPhrases`).
+Otherwise the offline line is heard with `damaged: true` ("transmission damaged", archive-voice.md
+§4). No reply (no key, no `AI_LIVE`, no network, a timeout, a key pressed while waiting) hears the
+offline line, undamaged.
 
 ## View
 
@@ -258,7 +282,18 @@ reproduce is never written over, and a refusal writes nothing (eval F1; `make lo
 | `record.encodeRun(r: Run) -> string`, `record.decodeRun(text) -> Result[Run, string]` | Whole file |
 | `record.replay(seed, setup, inputs: [Input]) -> Replayed` | `{ state, events, refusals }`: every input stepped in order; a refused input leaves the state unchanged and is listed |
 
-`Input = { key: string, note: Option[string] }`; `Run = { seed: int, kernel: string, setupId: string, universe: string, inputs: [Input] }`.
+`Input = { key: string, note: Option[string], ask: Option[string], reply: Option[string], via: Option[string] }`
+(A2: the question asked with `v`, and the words a voice said with the input, as recorded; replay hands
+them to `stepVoice`, so a run with live voices replays offline byte for byte):
+
+```
+{"kind":"input","key":"v","ask":"What do you see?","reply":"{curious} A pale star ahead, Captain.","via":"live"}
+```
+
+With live voices the TUI's key log carries every voice as its own line after its key: `<voice {"text":…,"via":"live"}>`, or `<voice offline>`,
+so `make play-replay` replays it the same way.
+
+ `Run = { seed: int, kernel: string, setupId: string, universe: string, inputs: [Input] }`.
 `record.universeKnown(u)` says whether a universe mode is valid.
 `record.setupFor(id)` maps a header's setup id back to a `Setup` (`standard`, `test-dilemma`).
 Also: `record.input(key)` and `record.noted(key, note)` build inputs; `record.replayRun(r: Run) -> Result[Replayed, string]`

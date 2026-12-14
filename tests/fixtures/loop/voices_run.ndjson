@@ -1,0 +1,6 @@
+{"kind":"header","seed":7,"kernel":"loop-kernel-0.1.0","setup":"standard","universe":"select","life":true}
+{"kind":"input","key":"v","ask":"What do you see?","reply":"{neutral} Stub archive entry one for archive.","via":"live"}
+{"kind":"input","key":"W"}
+{"kind":"input","key":"v","ask":"Is this universe special?","reply":"{curious} Perhaps this universe was drawn from the priors, Captain.","via":"live"}
+{"kind":"input","key":"v","ask":"How far is the next star?","reply":"{neutral} About 4 light years.","via":"live"}
+{"kind":"input","key":"1","reply":"{happy} Thank you, Captain. The commons will hear it tonight.","via":"live"}

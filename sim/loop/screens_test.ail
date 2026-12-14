@@ -79,7 +79,8 @@ export pure func baseView() -> View = {
   ending: None,
   galaxy: { radiusLy: 3000.0, habitableWorlds: 20852139.56, livingShare: 0.5009, livingExpected: 10445522.57, mindsExpected: 469.72,
             noMindsChance: 0.7115, worldsLearned: 0, arrivalsLearned: 0 },
-  crew: crewFixture()
+  crew: crewFixture(),
+  spoken: None
 }
 
 -- The people aboard, made up for layout (L2): two departments, one split into its ship-born, and
@@ -198,7 +199,7 @@ test "line mode is plain text; native frames carry colour" { checkPlainHasNoEsca
 
 -- Keys: digits pick stars (two digits for 10+), c/s/p plan only legal burns, y commits only
 -- when legal, n writes a note that never becomes an action.
-pure func keys(u: Ui, v: View, ks: [string]) -> Outcome = foldl(\o k. { let r = onKey(o.ui, v, Input(Character(k))); if r.act == None then { r | act: o.act } else r }, { ui: u, act: None, note: None }, ks)
+pure func keys(u: Ui, v: View, ks: [string]) -> Outcome = foldl(\o k. { let r = onKey(o.ui, v, Input(Character(k))); if r.act == None then { r | act: o.act } else r }, { ui: u, act: None, note: None, ask: None }, ks)
 
 pure func checkKeys() -> bool = {
   let v = baseView()
