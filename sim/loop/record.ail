@@ -7,13 +7,14 @@ module stapledons/sim/loop/record
 -- input the sim sees is a recorded key). Lines of any other kind are skipped, so later slices
 -- can add recorded AI replies without breaking old readers. A header without a universe was
 -- recorded before the universe modes (design §1) and replays as "dial:stapledon", the dial the
--- kernel used then.
+-- kernel used then. A header without "life" was recorded before L2 (the people aboard,
+-- sim/loop/life.ail) and replays without them, as it was played.
 
 import stapledons/sim/loop/types (Setup, Event, Refusal, defaultSetup, kernelVersion)
 import stapledons/sim/loop/state (GameState)
 import stapledons/sim/loop/step (newGame, stepKey)
 import stapledons/sim/loop/view (observe, encodeView, eventJson)
-import std/json (Json, jo, kv, js, jint, encode, decode, getString, getInt)
+import std/json (Json, jo, kv, js, jint, jb, encode, decode, getString, getInt, getBool)
 import std/list (map, filter, foldl, length, any)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -21,7 +22,7 @@ import std/string (join, lines, trim, startsWith, substring, length as strLength
 import stapledons/sim/data/presets (allPresets)
 
 export type Input = { key: string, note: Option[string] }
-export type Run = { seed: int, kernel: string, setupId: string, universe: string, inputs: [Input] }
+export type Run = { seed: int, kernel: string, setupId: string, universe: string, life: bool, inputs: [Input] }
 export type Replayed = { state: GameState, events: [Event], refusals: [Refusal] }
 
 export pure func input(key: string) -> Input = { key: key, note: None }
@@ -43,17 +44,18 @@ export pure func legacyUniverse() -> string = "dial:stapledon"
 
 -- The legacy universe is written as no universe, so a run recorded before the modes is still the
 -- same file when the session writes it again.
-pure func headerOf(seed: int, kernel: string, setupId: string, universe: string) -> string =
+pure func headerOf(seed: int, kernel: string, setupId: string, universe: string, life: bool) -> string =
   encode(jo([kv("kind", js("header")), kv("seed", jint(seed)), kv("kernel", js(kernel)), kv("setup", js(setupId))] ++
-    (if universe == legacyUniverse() then [] else [kv("universe", js(universe))])))
+    (if universe == legacyUniverse() then [] else [kv("universe", js(universe))]) ++
+    (if life then [kv("life", jb(true))] else [])))
 
-export pure func headerLine(seed: int, setup: Setup) -> string = headerOf(seed, kernelVersion(), setup.setupId, setup.universe)
+export pure func headerLine(seed: int, setup: Setup) -> string = headerOf(seed, kernelVersion(), setup.setupId, setup.universe, setup.life)
 
 export pure func inputLine(i: Input) -> string =
   encode(jo([kv("kind", js("input")), kv("key", js(i.key))] ++ (match i.note { Some(n) => [kv("note", js(n))], None => [] })))
 
 export pure func encodeRun(r: Run) -> string {
-  let header = headerOf(r.seed, r.kernel, r.setupId, r.universe);
+  let header = headerOf(r.seed, r.kernel, r.setupId, r.universe, r.life);
   "${join("\n", header :: map(inputLine, r.inputs))}\n"
 }
 
@@ -85,7 +87,8 @@ export pure func decodeRun(text: string) -> Result[Run, string] {
         if getString(hj, "kind") != Some("header") then Err("the first line is not a header")
         else match (getInt(hj, "seed"), getString(hj, "kernel"), getString(hj, "setup")) {
           (Some(seed), Some(kernel), Some(setup)) => match decodeLines(rest, []) {
-            Ok(ins) => Ok({ seed: seed, kernel: kernel, setupId: setup, universe: match getString(hj, "universe") { Some(u) => u, None => legacyUniverse() }, inputs: ins }),
+            Ok(ins) => Ok({ seed: seed, kernel: kernel, setupId: setup, universe: match getString(hj, "universe") { Some(u) => u, None => legacyUniverse() },
+              life: getBool(hj, "life") == Some(true), inputs: ins }),
             Err(e) => Err(e)
           },
           _ => Err("the header needs seed, kernel and setup")
@@ -103,7 +106,7 @@ export pure func replay(seed: int, setup: Setup, inputs: [Input]) -> Replayed =
 
 export pure func replayRun(r: Run) -> Result[Replayed, string] =
   match setupFor(r.setupId) {
-    Some(setup) => Ok(replay(r.seed, { setup | universe: r.universe }, r.inputs)),
+    Some(setup) => Ok(replay(r.seed, { setup | universe: r.universe, life: r.life }, r.inputs)),
     None => Err("unknown setup ${r.setupId}")
   }
 

@@ -6,7 +6,8 @@ module stapledons/sim/loop/loop_test
 -- `make loop-parity` runs them on the strict VM and the interpreter and compares the bytes.
 -- A test module, not a client: it may read GameState internals and the truth to check them.
 
-import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, defaultSetup)
+import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, defaultSetup)
+import stapledons/sim/loop/life (impacts, dilemmaOf, birthCouncil)
 import stapledons/sim/loop/state (GameState, loopParams)
 import stapledons/sim/loop/step (newGame, legal, step, stepKey, isEnded, tripFor, relearn, surveyDilemma)
 import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu)
@@ -38,9 +39,13 @@ import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, las
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (join, startsWith, split, contains, formatFixed, chars)
-import std/math (absFloat, ceil, floatToInt)
+import std/math (absFloat, ceil, floatToInt, floor, intToFloat)
 
 -- ------------------------------------------------------------------ helpers
+
+-- The clocks' own mechanics without the people aboard (L2 checks the people on their own): a
+-- wait or a leg runs to its end unless a limit stops it.
+pure func quietSetup() -> Setup = { defaultSetup() | life: false }
 
 pure func testSetup() -> Setup = { defaultSetup() | setupId: "test-dilemma", testDilemmaAt: Some(0.5) }
 
@@ -439,7 +444,7 @@ pure func pressAll(setup: Setup, keys: [string]) -> GameState = foldl(\s k. pres
 pure func goesOn(s: GameState, phase: string) -> bool = phaseOf(s) == phase && not isEnded(s) && length(legal(s)) > 0
 
 pure func checkRestLimits() -> bool {
-  let d = defaultSetup();
+  let d = quietSetup();
   let deathExact = pressAll({ d | endAge: 31.0 }, ["w"]);
   let deathShort = pressAll({ d | endAge: 31.0 + 1.0e-9 }, ["w"]);
   let deathPast = pressAll({ d | endAge: 30.75 }, ["w"]);
@@ -465,7 +470,7 @@ pure func flyFirst(setup: Setup) -> GameState {
 }
 
 pure func checkFlightLimits() -> bool {
-  let d = defaultSetup();
+  let d = quietSetup();
   let free = flyFirst(d);
   let tauA = free.tau;
   let tA = free.t;
@@ -600,7 +605,7 @@ pure func checkReplayIdentical(seed: int) -> bool {
   let plain = replay(seed, defaultSetup(), map(input, keys));
   let notedRun = replay(seed, defaultSetup(), withNotes(keys));
   let again = replay(seed, defaultSetup(), map(input, keys));
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", inputs: withNotes(keys) };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, inputs: withNotes(keys) };
   let fromFile = match decodeRun(encodeRun(run)) {
     Ok(r2) => length(r2.inputs) == length(keys) && encodeRun(r2) == encodeRun(run)
       && (match replayRun(r2) { Ok(rp) => replayDigest(rp) == replayDigest(plain), Err(_) => false }),
@@ -650,7 +655,7 @@ pure func farthestKey(v: View) -> string =
   }
 
 pure func checkLongLeg(seed: int) -> bool {
-  let s0 = newGame(seed, defaultSetup());
+  let s0 = newGame(seed, quietSetup());
   match stepKey(press(s0, farthestKey(observe(s0))), "y") {
     Err(_) => false,
     Ok((s1, evs)) => {
@@ -662,7 +667,7 @@ pure func checkLongLeg(seed: int) -> bool {
 }
 
 pure func checkLongWait(seed: int) -> bool {
-  let s0 = newGame(seed, defaultSetup());
+  let s0 = newGame(seed, quietSetup());
   match stepKey(s0, "W") {
     Err(_) => false,
     Ok((s1, evs)) => {
@@ -683,7 +688,7 @@ pure func checkLongWait(seed: int) -> bool {
 pure func watchScript() -> [string] = ["1", "s", "y", "", "", "esc", "1", "esc", "W", "", "", "esc", "h", "s", "y", "", "esc", "e"]
 
 pure func playLines(lines: [string]) -> Session =
-  foldl(\s line. if s.ui.quit then s else feedAll(s, lineEvents(line, match s.ui.field { Some(_) => true, None => false })), start(7, defaultSetup(), "default"), lines)
+  foldl(\s line. if s.ui.quit then s else feedAll(s, lineEvents(line, match s.ui.field { Some(_) => true, None => false })), start(7, quietSetup(), "default"), lines)
 
 pure func checkWatchChangesNothing() -> bool {
   let off = playLines(watchScript());
@@ -696,7 +701,7 @@ pure func checkWatchChangesNothing() -> bool {
 }
 
 pure func checkStops(seed: int) -> bool {
-  let s0 = newGame(seed, defaultSetup());
+  let s0 = newGame(seed, quietSetup());
   match stepKey(press(s0, "1s"), "y") {
     Err(_) => false,
     Ok((_, evs)) => {
@@ -777,13 +782,13 @@ pure func baskCard(v: View, key: string, years: float, kg: float) -> bool =
 pure func gainAt(s: GameState) -> float = match find(\a. a.key == "k", legal(s)) { Some(a) => 0.0 - a.cost.massKg, None => 0.0 - 1.0 }
 
 pure func arriveAt(seed: int, name: string) -> Option[GameState] =
-  match find(\c. startsWith(c.name, name), (observe(newGame(seed, defaultSetup()))).candidates) {
+  match find(\c. startsWith(c.name, name), (observe(newGame(seed, quietSetup()))).candidates) {
     None => None,
-    Some(c) => { let (s, _) = driveSettled(newGame(seed, defaultSetup()), ["${show(c.index)}s", "y", "1"]); Some(s) }
+    Some(c) => { let (s, _) = driveSettled(newGame(seed, quietSetup()), ["${show(c.index)}s", "y", "1"]); Some(s) }
   }
 
 pure func checkBask(seed: int) -> bool {
-  let s0 = newGame(seed, defaultSetup());
+  let s0 = newGame(seed, quietSetup());
   let v0 = observe(s0);
   let sunYear = massEnergyKg(absorbedW(1.0, 0.1, 100.0, 1.0), 1.0);
   let cards = baskCard(v0, "k", 1.0, sunYear) && baskCard(v0, "K", 10.0, 10.0 * sunYear);
@@ -802,7 +807,7 @@ pure func checkBask(seed: int) -> bool {
       && gainAt(a) > 2.0 && gainAt(p) < 0.01 && gainAt(p) > 0.0,
     _ => false
   };
-  let d = defaultSetup();
+  let d = quietSetup();
   let ends = pressAll({ d | endAge: 30.5 }, ["k"]);
   let endsOk = endedAs(ends, "captain_died") && ends.tau == 0.5 && rel(ends.ledger.freeMassKg - s0.ledger.freeMassKg, 0.5 * sunYear, 1.0e-9);
   cards && stepped && stars && endsOk
@@ -815,7 +820,7 @@ test "bask: the cards show the years and the drive energy first, a bask runs bot
 -- year's look sees worlds the routine 30-day look does not; a 30-day stare leaves the telescope's
 -- records as they were.
 pure func checkRestLooksLonger(seed: int) -> bool {
-  let s0 = newGame(seed, defaultSetup());
+  let s0 = newGame(seed, quietSetup());
   let w = press(s0, "w");
   let k = press(s0, "k");
   let a = press(s0, "a");
@@ -1109,6 +1114,168 @@ pure func line(name: string, ok: bool) -> string = "${name} ${if ok then "ok" el
 pure func verdict(rs: [(string, bool)], good: string, bad: string) -> string =
   join("\n", map(\r. match r { (n, ok) => line(n, ok) }, rs) ++ [if all(\r. match r { (_, ok) => ok }, rs) then good else bad])
 
+-- ------------------------------------------------------------------ L2: the people aboard
+
+-- Wait and answer every card with option k until the ship has been out `years` ship years
+-- (or the run ends). The keys sent and the cards met come back with the state.
+pure func liveFor(s: GameState, years: float, k: string, n: int) -> (GameState, [string], [string]) =
+  if n <= 0 || isEnded(s) || s.tau >= years then (s, [], [])
+  else if phaseOf(s) == "decision" then {
+    let id = match (observe(s)).decision { Some(d) => d.id, None => "" };
+    let key = if length(match (observe(s)).decision { Some(d) => d.options, None => [] }) >= 2 then k else "1";
+    let (s2, ks, ts) = liveFor(press(s, key), years, k, n - 1);
+    (s2, [key] ++ ks, [id] ++ ts)
+  }
+  else { let (s2, ks, ts) = liveFor(press(s, "W"), years, k, n - 1); (s2, ["W"] ++ ks, ts) }
+
+pure func sumI(xs: [int]) -> int = foldl(\a x. a + x, 0, xs)
+
+-- lifeYearly: thirty years at Sol, every card answered: the population has had a step for every
+-- whole ship year, people were born and died, the View's counts are the cohorts' own, the five
+-- featured crew are named and have aged with the ship.
+pure func checkLifeYearly(seed: int) -> bool {
+  let (s, _, cards) = liveFor(newGame(seed, defaultSetup()), 30.0, "2", 80);
+  let v = observe(s);
+  let c = v.crew;
+  c.on && s.life.pop.year == floatToInt(floor(s.tau)) && s.tau >= 30.0 && not isEnded(s)
+    && c.births > 0 && c.deaths > 0 && c.total == sumI(map(\k. k.headcount, c.cohorts))
+    && c.total == sumI(map(\k. sumI(k.mood), c.cohorts)) && c.total == sumI(map(\k. sumI(k.trust), c.cohorts))
+    && length(c.faces) == 5 && all(\f. f.name != "" && f.name != f.role, c.faces)
+    && all(\f. near(f.age, (match find(\x. x.role == f.role, s.life.featured) { Some(x) => x.age0, None => 0.0 }) + s.tau, 1.0e-9), c.faces)
+    && length(cards) >= 5
+}
+
+-- birthsCostMass: at rest the free mass falls by exactly the people grown above the most the
+-- ship has carried, 70 kg each (RES-43), and nothing else moves it.
+pure func checkBirthsCostMass(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let (s, _, _) = liveFor(s0, 12.0, "1", 40);
+  s.life.growthMassKg > 0.0
+    && near(s.ledger.freeMassKg, s0.ledger.freeMassKg - s.life.growthMassKg, 1.0e-6)
+    && near(s.life.growthMassKg, intToFloat(s.life.peak - s0.life.peak) * 70.0, 1.0e-6)
+}
+
+-- lifeStopsWait: a ten-year wait at Sol stops at the first card the crew raise, at a whole ship
+-- year; the card has its speaker and words; the stretch is the time that passed.
+pure func checkLifeStopsWait(seed: int) -> bool = match stepKey(newGame(seed, defaultSetup()), "W") {
+  Err(_) => false,
+  Ok((s1, evs)) => {
+    let v = observe(s1);
+    phaseOf(s1) == "decision" && s1.tau > 0.0 && s1.tau < 10.0 && near(s1.tau, floor(s1.tau + 0.5), 1.0e-9)
+      && (match v.decision { Some(d) => (match d.speaker { Some(sp) => sp.name != "" && sp.words != "", None => false }) && length(d.options) >= 2, None => false })
+      && (match v.stretch { Some(st) => near(st.shipYears, s1.tau, 1.0e-9), None => false })
+      && any(\e. e.kind == "decision" && e.needsDecision, evs) && (match v.cruise { Some(_) => false, None => true })
+      && all(\a. a.kind == "choose", v.actions)
+  }
+}
+
+-- lifeStopsSkip: a leg of several ship years stops in flight at a crew card; answering it flies on.
+pure func checkLifeStopsSkip(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  match stepKey(press(s0, farthestKey(observe(s0))), "y") {
+    Err(_) => false,
+    Ok((s1, _)) => {
+      let v = observe(s1);
+      let inFlight = match v.cruise { Some(c) => c.doneShipYears < c.legShipYears, None => false };
+      let carded = match v.decision { Some(d) => (match d.speaker { Some(_) => true, None => false }), None => false };
+      let s2 = press(s1, "1");
+      inFlight && carded && s2.tau >= s1.tau && phaseOf(s2) != "docked"
+    }
+  }
+}
+
+-- The badges an option's answer earns, from what the answer did to the people (impacts before
+-- and after) and to the stocks.
+pure func earned(before: GameState, after: GameState) -> [string] =
+  map(\i. join(" ", [i.department] ++ (if i.calm == 0 then [] else ["${signedI(i.calm)} calm"]) ++ (if i.trust == 0 then [] else ["${signedI(i.trust)} trust"])), impacts(before.life.pop, after.life.pop))
+
+pure func signedI(n: int) -> string = if n > 0 then "+${show(n)}" else show(n)
+
+pure func pctI(x: float) -> int = floatToInt(floor(absFloat(x) * 100.0 + 0.5))
+
+pure func stockBadge(name: string, d: float) -> [string] =
+  if absFloat(d) < 1.0e-12 then [] else ["${name} ${if d < 0.0 then "-" else "+"}${show(pctI(d))}%"]
+
+-- lifeCostsBound: at every card met in forty years, every option's badges are exactly what
+-- answering it does: each department's band steps, the speaker's trust, the water and garden.
+pure func optionBound(s: GameState, o: OptionView) -> bool {
+  let after = press(s, o.key);
+  let people = earned(s, after);
+  let peopleBadges = filter(\b. (contains(b, " calm") || contains(b, " trust")) && not (match (observe(s)).decision { Some(d) => (match d.speaker { Some(sp) => startsWith(b, sp.name), None => false }), None => false }) && not startsWith(b, "Archive"), o.badges);
+  let stocks = stockBadge("water", after.ledger.waterReserve - s.ledger.waterReserve) ++ stockBadge("garden", after.ledger.gardenYield - s.ledger.gardenYield);
+  let speakerOk = match (observe(s)).decision {
+    Some(d) => match d.speaker {
+      Some(sp) => {
+        let tb = match find(\f. f.role == sp.role, s.life.featured) { Some(f) => f.trust, None => 0 };
+        let ta = match find(\f. f.role == sp.role, after.life.featured) { Some(f) => f.trust, None => 0 };
+        if ta == tb then not any(\b. startsWith(b, sp.name), o.badges) else any(\b. b == "${sp.name} ${signedI(ta - tb)} trust", o.badges)
+      },
+      None => true
+    },
+    None => false
+  };
+  people == peopleBadges && all(\b. any(\x. x == b, o.badges), stocks) && speakerOk && after.tau == s.tau && after.ledger.freeMassKg == s.ledger.freeMassKg
+}
+
+pure func cardsBound(s: GameState, n: int, checked: int) -> int =
+  if n <= 0 || isEnded(s) || s.tau >= 40.0 then checked
+  else if phaseOf(s) == "decision" then match (observe(s)).decision {
+    Some(d) => if all(\o. optionBound(s, o), d.options) then cardsBound(press(s, "2"), n - 1, checked + 1) else 0 - 1000,
+    None => 0 - 1000
+  }
+  else cardsBound(press(s, "W"), n - 1, checked)
+
+pure func checkLifeCostsBound(seed: int) -> bool = cardsBound(newGame(seed, defaultSetup()), 80, 0) >= 8
+
+-- lifeFlips: the same card costs differently as the ship changes: the birth council's births and
+-- drive mass at departure and thirty years on, and a harvest's people when moods differ.
+pure func checkLifeFlips(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let (s30, _, _) = liveFor(s0, 30.0, "2", 80);
+  let ctx = \s. { seed: s.seed, tau: s.tau, t: s.t, gamma: 1.0, inFlight: false, ledger: s.ledger };
+  let at0 = map(\o. o.badges, (dilemmaOf(s0.life, ctx(s0), birthCouncil())).options);
+  let at30 = map(\o. o.badges, (dilemmaOf(s30.life, ctx(s30), birthCouncil())).options);
+  at0 != at30 && length(at0) == 3
+}
+
+-- mutinyEnds: a captain the departments' voices no longer trust is warned, then loses the ship:
+-- the run ends in a mutiny, with the warning card met first.
+pure func checkMutinyEnds(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let distrusted = { s0 | life: { s0.life | featured: map(\f. { f | trust: 10 }, s0.life.featured) } };
+  let (s, _, cards) = liveFor(distrusted, 30.0, "2", 60);
+  endedAs(s, "mutiny") && any(\c. c == "mutiny_warning", cards) && (observe(s)).crew.warned
+}
+
+-- An old run (no life in its header) replays with no people and no cards, as it was played.
+pure func checkLifeOffReplays() -> bool {
+  let off = { defaultSetup() | life: false };
+  let h = headerLine(7, off);
+  not contains(h, "life") && contains(headerLine(7, defaultSetup()), "\"life\":true")
+    && (match decodeRun(h) { Ok(r) => not r.life, Err(_) => false })
+    && not (observe(newGame(7, off))).crew.on
+}
+
+-- A readable life (not a gate): sixty years at Sol answering every card with option k.
+test "lifeYearly: thirty years at Sol step the people every ship year; births, deaths, the View's counts are the cohorts', the featured crew age with the ship" { checkLifeYearly(7) }
+test "birthsCostMass: the free mass falls by exactly 70 kg for every person above the most the ship has carried (RES-43)" { checkBirthsCostMass(7) }
+test "lifeStopsWait: a ten-year wait stops at the first crew card, at a whole ship year, with its speaker" { checkLifeStopsWait(7) && checkLifeStopsWait(11) }
+test "lifeStopsSkip: a long leg stops in flight at a crew card; answering it flies on" { checkLifeStopsSkip(7) }
+test "lifeCostsBound: every option's badges are exactly what answering it does (people, speaker, stocks; no clock, no mass)" { checkLifeCostsBound(7) }
+test "lifeFlips: the birth council costs differently thirty years on" { checkLifeFlips(7) }
+test "mutinyEnds: a captain the voices no longer trust is warned, then loses the ship" { checkMutinyEnds(7) }
+test "lifeOffReplays: a header without life replays with no people and no cards" { checkLifeOffReplays() }
+
+export pure func lifeTrace(seed: int) -> string {
+  let (s, keys, cards) = liveFor(newGame(seed, defaultSetup()), 60.0, "2", 200);
+  let c = (observe(s)).crew;
+  join("\n", ["cards: ${join(" ", cards)}", "keys: ${show(length(keys))}",
+    "ship ${show(s.tau)} y, ${show(c.total)} aboard, births ${show(c.births)}, deaths ${show(c.deaths)}, shipborn ${show(c.shipborn)}, unrest ${show(c.unrest)}, calm ${show(c.calm)}, trusting ${show(c.trusting)}",
+    "growth mass ${show(c.growthMassKg)} kg, free ${show(s.ledger.freeMassKg)} kg, policy ${c.birthPolicy}, ended ${show(isEnded(s))}"] ++
+    map(\f. "${f.role} ${f.name} gen ${show(f.generation)} age ${show(f.age)} trust ${show(f.trust)} ${f.emotion}", c.faces) ++
+    map(\k. "${k.id} ${show(k.headcount)} mood ${show(k.mood)} trust ${show(k.trust)}", c.cohorts))
+}
+
 export pure func loopVm(_u: int) -> string {
   let s7 = newGame(7, defaultSetup());
   verdict([
@@ -1139,7 +1306,15 @@ export pure func loopVm(_u: int) -> string {
     ("noMatterFromOutside", checkNoMatterFromOutside(7) && checkNoMatterFromOutside(11)),
     ("baskPhysics", checkBaskPhysics()),
     ("bask", checkBask(7)),
-    ("restLooksLonger", checkRestLooksLonger(7))
+    ("restLooksLonger", checkRestLooksLonger(7)),
+    ("lifeYearly", checkLifeYearly(7)),
+    ("birthsCostMass", checkBirthsCostMass(7)),
+    ("lifeStopsWait", checkLifeStopsWait(7) && checkLifeStopsWait(11)),
+    ("lifeStopsSkip", checkLifeStopsSkip(7)),
+    ("lifeCostsBound", checkLifeCostsBound(7)),
+    ("lifeFlips", checkLifeFlips(7)),
+    ("mutinyEnds", checkMutinyEnds(7)),
+    ("lifeOffReplays", checkLifeOffReplays())
   ], "loop-ok", "loop-BAD")
 }
 
@@ -1241,3 +1416,4 @@ export pure func baskTable(_u: int) -> string =
     let b = baskAt(1.0, 100.0);
     "the Sun | 1.00000 | ${formatFixed(b.distanceAu, 3)} | no | ${formatFixed(b.kgPerYear, 4)} | ${formatFixed(10.0 * b.kgPerYear, 3)}"
   }])
+

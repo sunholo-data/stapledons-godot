@@ -14,7 +14,7 @@ import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, NoIn
 
 -- tests/fixtures/loop/tui_script.txt
 export pure func script() -> [string] =
-  ["b", "m", "1", "2", "12", "1", "1c", "p", "s", "nshort hop, the light is fresh", "y", "i", "2", "m", "h", "s", "r", "l", "j", "?", "y", "1", "t", "t", "W", "", "", "esc", "b", "t", "e", "b", "l", "q"]
+  ["b", "m", "1", "2", "12", "1", "1c", "p", "s", "nshort hop, the light is fresh", "y", "i", "2", "m", "h", "s", "r", "l", "j", "?", "y", "1", "t", "t", "W", "", "", "esc", "2", "b", "t", "e", "b", "l", "q"]
 
 -- One typed line, as line mode feeds it: its keys, then the digit boundary.
 pure func feedLine(s: Session, line: string) -> Session = feedTyped(s, line)
@@ -24,8 +24,8 @@ export pure func played() -> Session = foldl(feedLine, start(7, defaultSetup(), 
 pure func checkEnds() -> bool = ended(played())
 test "the two-leg script reaches an ending" { checkEnds() }
 
-pure func checkInputs() -> bool = length(played().inputs) == 9
-test "nine inputs reach the kernel (the watch tick and its pauses are not inputs); the note rides on one of them and is not an input" { checkInputs() }
+pure func checkInputs() -> bool = length(played().inputs) == 11
+test "eleven inputs reach the kernel, two of them answers to crew cards (the watch tick and its pauses are not inputs); the note rides on one of them and is not an input" { checkInputs() }
 
 pure func checkNoteInRun() -> bool =
   length(filter(\l. startsWith(l, "{\"kind\":\"input\",\"key\":\"y\",\"note\":"), lines(runText(played())))) == 1
@@ -65,3 +65,4 @@ export pure func sessionDemo(n: int) -> string = transcript(played())
 
 export pure func sessionVm(n: int) -> string =
   if checkEnds() && checkInputs() && checkNoteInRun() && checkLineDigits() && checkNativeDigits() && checkScriptBoundaries() then "session-ok" else "session-FAIL"
+

@@ -39,6 +39,7 @@ game imports allow-listed; each rule has a control that must trip it.
 | `endAge` | float | The captain's age at which the run ends: 100 |
 | `maxCandidates` | int | Destinations on the chart (keys `1`..`n`) |
 | `testDilemmaAt` | Option[float] | Tests only: a test dilemma at this fraction of the first leg's ship time |
+| `life` | bool | Ship life (L2, loop-lab §1.5): the people aboard age, are born and die, raise crew cards and can mutiny, stepped at every whole ship year. On in `standard`; the run header records it |
 
 The kernel reads no file: stars are embedded (`sim/loop/stars.ail`), so `newGame` needs nothing
 else.
@@ -67,7 +68,7 @@ key script reproduces a run.
 |---|---|---|
 | `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `k` bask a year near the star, `K` ten years (see "Basking"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); `e` end the voyage (at Sol only) |
 | `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` `k` `K` `d` `a` (each drops the plan, as a wait always has) |
-| `decision` | A jump stopped at an event that needs the captain (a crisis, or the test dilemma) | `1` `2` `3` (the options of `View.decision`) |
+| `decision` | A jump stopped at an event that needs the captain (a crew card, Earth grief, or the test dilemma), or a crew card raised at rest: a wait, bask or stare stops at the first card, at a whole ship year, and the ship waits for the answer (no plan key until then) | `1` `2` `3` (the options of `View.decision`) |
 | `survey` | Just arrived at a star: choose survey depth (`step.surveyDilemma`: strategy_decisions.stopoverDilemma without its Deep Harvest, which made matter inside the sealed bubble, D-11; loop-lab §1.4). The chart (`candidates`, `home`) already lists where the ship could go next, redrawn from the arrival star with the light and free mass as of arrival; no plan key is legal until the survey is chosen, and the survey's look redraws the chart (costs recalculated) | `1` flyby, `2` 30-day survey (neither adds mass or water) |
 | `ended` | The run is over; `View.ending` holds the chronicle | none |
 
@@ -142,6 +143,11 @@ reached at the same moment, the captain's death comes first (`captain_died`). Th
 the captain's age as every Event shows it (`30 + shipYears`). Checked by `loop-test
 limitsEndExactly` (exact, just short and just past, for waits, a survey and a jump, both clocks).
 
+With ship life on, a **mutiny** ends the run too (`mutiny`): unrest (the share of adults whose
+trust in the captain has fallen) at 35 % raises a warning card that names its cause; at 50 %, two
+ship years or more after a warning, the crew take the ship at that year step (`loop-test
+mutinyEnds`).
+
 
 | Field | Meaning |
 |---|---|
@@ -168,7 +174,7 @@ from events alone.
 | `captainAge` | Captain's age (30 + shipYears) |
 | `newestLightYears` | The Earth year whose light is the newest reaching the ship |
 | `sentYears` | For light-cone news: the Earth year it was sent; `None` otherwise |
-| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `stare` `signal` `ending` |
+| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `stare` `signal` `crew` `ending` |
 | `title`, `text` | Short words |
 | `needsDecision` | True on the event a jump stopped at |
 
@@ -195,9 +201,15 @@ the course the ship sent home at commit, received when its light reaches the shi
 | `legs` | [`LegView`] | Legs flown |
 | `recent` | [`Event`] | The last 60 events |
 | `actions` | [`Action`] | Same as `legal(s)` |
-| `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`), legs, stars visited, totals, every hindsight, and `universe` (`UniverseView`, below). Facts only, no score |
+| `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`, `mutiny`), legs, stars visited, totals, every hindsight, and `universe` (`UniverseView`, below). Facts only, no score |
 | `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `bask`, `stare`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
+| `crew` | `CrewView` | Ship life (L2): `on`, `total` aboard, `births`, `deaths`, `birthPolicy` (`encourage` `hold` `restrict`), `calm` and `trusting` (shares), `unrest` (per mille), `warned`, `growthMassKg` (the drive mass the people beyond the founders cost, 70 kg each, RES-43), `shipborn`, `oldest`, `cohorts` (per department: `headcount`, `mood` and `trust` as band counts, `pressure`, `shipborn`) and `faces` (the five officers: role, name, department, age, emotion, trust, generation). `on` false: the rest is zero |
 | `galaxy` | `GalaxyView` | The ship's estimate of how crowded the galaxy is (D-187): `radiusLy` (3,000), `habitableWorlds` within it, `livingShare` (an unseen habitable world's chance of life now), `livingExpected`, `mindsExpected` (means), `noMindsChance` (none with minds now), `worldsLearned`, `arrivalsLearned`. From the ship's knowledge alone: the literature's prior (Sandberg, Drexler & Ord 2018, via `sunholo/worlds` `ensemble`) weighted by the fair census worlds and arrivals it has seen; the Bridge's "the galaxy" lines |
+
+`DecisionView.speaker`: Option[`SpeakerView`] (`role`, `name`, `emotion`, `words`): who raised a
+crew card and what they said; each option's `badges` carry what it does to the people and the
+stocks before the key (`[engineering +14 trust] [Isha Rao -10 trust] [hold births: 29 a year]
+[1,960 kg of drive mass a year]`).
 
 `ProfileView`: `key`, `kind`, `label`, `cost`, `cruiseOneMinusBeta`, `cruiseGamma`,
 `earthPerShipYear` (the leg's Earth years over its ship years, the two `cost` fields divided; 0 when
@@ -225,6 +237,9 @@ NDJSON. Line 1 is the header, then one line per input:
 {"kind":"input","key":"3s"}
 {"kind":"input","key":"y","note":"pushing feels wrong here"}
 ```
+
+A header with `"life":true` was played with ship life; a header without it replays without, so a
+run recorded before L2 replays unchanged (`loop-test lifeOffReplays`).
 
 Notes are never passed to `step`; a run replays identically with or without them. The header's
 `universe` is the setup's mode; a header without one was recorded before the universe modes and

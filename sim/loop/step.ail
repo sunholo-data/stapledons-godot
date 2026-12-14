@@ -16,7 +16,8 @@ module stapledons/sim/loop/step
 
 import stapledons/sim/loop/types (Setup, Action, Event, Refusal, LegView, HindsightView, StretchView)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, Ending, Phase, Docked, Planned, InFlight, Survey, Over,
-  loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents)
+  loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents, Council)
+import stapledons/sim/loop/life (Life, Card, Ctx, newLife, yearTick, yearCrossings, dilemmaOf, isCard, answerCard)
 import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions)
 import stapledons/sim/loop/actions (legal as legalActions)
 import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scan, scanAtRest, stopLookS, cruiseLookS, arrivalReport, revealAtEnd)
@@ -77,6 +78,7 @@ pure func baseState(seed: int, setup: Setup) -> GameState = {
   radioCands: [],
   looks: 0,
   knowledge: literature(),
+  life: newLife(seed, setup.life),
   truth: newTruth(seed, setup)
 }
 
@@ -205,7 +207,7 @@ export pure func testDilemma() -> Dilemma = {
 
 -- ------------------------------------------------------------------ the jump
 
-type StopKind = SDeath | SEarth | STest | SCrisis(Dilemma) | SArrive
+type StopKind = SDeath | SEarth | STest | SCrisis(Dilemma) | SLife | SArrive
 
 type Stop = { dtau: float, kind: StopKind }
 
@@ -214,7 +216,7 @@ type Timed = { dtau: float, seq: int, ev: Event }
 -- When two hard stops fall at the same moment the run's ends come first, the captain's death
 -- before Earth's clock (CONTRACT.md "Endings"), then the test dilemma, then arrival: a leg whose
 -- arrival reaches a limit exactly ends at that limit.
-pure func stopRank(k: StopKind) -> int = match k { SDeath => 0, SEarth => 1, STest => 2, SCrisis(_) => 3, SArrive => 4 }
+pure func stopRank(k: StopKind) -> int = match k { SDeath => 0, SEarth => 1, STest => 2, SCrisis(_) => 3, SLife => 3, SArrive => 4 }
 
 pure func earlier(a: Stop, b: Stop) -> Stop =
   if b.dtau < a.dtau || (b.dtau == a.dtau && stopRank(b.kind) < stopRank(a.kind)) then b else a
@@ -241,7 +243,7 @@ pure func markStepAcc(s: GameState, f: Flight, acc: MarkAcc, d: float) -> MarkAc
       let mark = { dtau: d, seq: acc.seq, ev: evAtClock(s, c, "mark", "Under way", "The ship keeps its course.", None, false) };
       let fr = frameOf(lightAt(c));
       let news = if fr > acc.frame then [{ dtau: d, seq: acc.seq + 1, ev: newsEvent(s, c) }] else [];
-      let crisis = if f.crisisRaised then None
+      let crisis = if f.crisisRaised || s.life.on then None
         else checkMidVoyageCrisis(s.ledger, (c.t - s.lastCrisisT) / 100.0, 1 + floatToInt(floor(c.tau / 25.0)));
       match crisis {
         None => { timed: acc.timed ++ [mark] ++ news, frame: if fr > acc.frame then fr else acc.frame, crisis: None, seq: acc.seq + 2 },
@@ -303,14 +305,53 @@ pure func replyTimed(s: GameState, leg: Leg, done: float, upTo: float) -> Option
       }
   }
 
+-- ------------------------------------------------------------------ the people aboard (L2)
+
+-- What the ship's life does over a stretch: a year step at every whole ship year crossed
+-- (sim/loop/life.ail), stopping at the first card the crew raise or at a mutiny. massKg: free
+-- mass turned into people over the stretch.
+type LifeStop = LCard(Card) | LMutiny
+
+type LifeRun = { life: Life, massKg: float, timed: [Timed], stop: Option[(float, LifeStop)] }
+
+pure func nonNegKg(x: float) -> float = if x > 0.0 then x else 0.0
+
+pure func ctxAt(s: GameState, c: Clock, gamma: float, inFlight: bool, massKg: float) -> Ctx =
+  { seed: s.seed, tau: c.tau, t: c.t, gamma: gamma, inFlight: inFlight, ledger: { s.ledger | freeMassKg: nonNegKg(s.ledger.freeMassKg - massKg) } }
+
+pure func runLife(s: GameState, xs: [(float, int)], clockOf: float -> Clock, gamma: float, inFlight: bool) -> LifeRun =
+  foldl(\acc x. match acc.stop {
+    Some(_) => acc,
+    None => match x {
+      (d, y) => {
+        let c = clockOf(d);
+        let tk = yearTick(acc.life, ctxAt(s, c, gamma, inFlight, acc.massKg), y);
+        let notes = map(\n. { dtau: d, seq: 100000 + 2 * y, ev: evAtClock(s, c, "crew", n.title, n.text, None, false) }, tk.notes);
+        let dec = match tk.card { Some(cd) => [{ dtau: d, seq: 100001 + 2 * y, ev: evAtClock(s, c, "decision", cd.title, cd.brief, None, true) }], None => [] };
+        let stop = if tk.mutiny then Some((d, LMutiny)) else match tk.card { Some(cd) => Some((d, LCard(cd))), None => None };
+        { life: tk.life, massKg: acc.massKg + tk.massKg, timed: acc.timed ++ notes ++ dec, stop: stop }
+      }
+    }
+  }, { life: s.life, massKg: 0.0, timed: [], stop: None }, xs)
+
+-- The state after a life run: its people, and the free mass they took.
+pure func withLife(s: GameState, lr: LifeRun) -> GameState =
+  { s | life: lr.life, ledger: { s.ledger | freeMassKg: nonNegKg(s.ledger.freeMassKg - lr.massKg) } }
+
+-- A card raised, as the decision the clocks stop at (its badges priced on the ship as it is then).
+pure func cardDecision(s: GameState, cd: Card, gamma: float, inFlight: bool) -> Dilemma =
+  dilemmaOf(s.life, ctxAt(s, { tau: s.tau, t: s.t, pos: s.pos }, gamma, inFlight, 0.0), cd)
+
 pure func endingText(kind: string) -> string =
   if kind == "captain_died" then "The captain dies aboard, at the end of their years."
   else if kind == "earth_clock" then "Earth's clock runs out."
+  else if kind == "mutiny" then "The crew take the ship from the captain. Someone else will choose where it goes."
   else "The captain brings the ship home to Sol and ends the voyage."
 
 pure func endingTitle(kind: string) -> string =
   if kind == "captain_died" then "The captain's years end"
   else if kind == "earth_clock" then "Earth's time is up"
+  else if kind == "mutiny" then "Mutiny"
   else "The voyage ends at Sol"
 
 pure func endWith(s: GameState, kind: string) -> (GameState, [Event]) =
@@ -320,16 +361,22 @@ pure func continueFlight(s: GameState, f: Flight) -> (GameState, [Event]) {
   let leg = f.leg;
   let total = leg.trip.tauTotal;
   let done = f.done;
-  let hard = pickStop({ dtau: total, kind: SArrive }, [deathStop(s, leg, done, total), earthClockStop(s, leg, done, total), testStop(s, f, done)]);
+  let hard0 = pickStop({ dtau: total, kind: SArrive }, [deathStop(s, leg, done, total), earthClockStop(s, leg, done, total), testStop(s, f, done)]);
+  let lr = runLife(s, filter(\x. match x { (d, _) => d < hard0.dtau }, yearCrossings(leg.tau0, done, hard0.dtau)), \d. clockAt(leg, d), leg.profile.cruiseGamma, true);
+  let hard = match lr.stop { Some((d, _)) => if d < hard0.dtau then { dtau: d, kind: SLife } else hard0, None => hard0 };
   let marks = markTimes(total, done, hard.dtau);
   let acc = foldl(\a d. markStepAcc(s, f, a, d), { timed: [], frame: s.lastNewsFrame, crisis: None, seq: 0 }, marks);
   let stop = match acc.crisis { Some(c) => if c.dtau < hard.dtau then c else hard, None => hard };
   let reply = replyTimed(s, leg, done, stop.dtau);
-  let timed = sortBy(byTime, acc.timed ++ (match reply { Some(r) => [r], None => [] }));
+  let timed = sortBy(byTime, acc.timed ++ (match reply { Some(r) => [r], None => [] }) ++ lr.timed);
   let evs = map(\x. x.ev, timed);
   let c = clockAt(leg, stop.dtau);
-  let s1 = { s | tau: c.tau, t: c.t, pos: c.pos, lastNewsFrame: acc.frame, pendingReply: match reply { Some(_) => None, None => s.pendingReply } };
+  let s1 = withLife({ s | tau: c.tau, t: c.t, pos: c.pos, lastNewsFrame: acc.frame, pendingReply: match reply { Some(_) => None, None => s.pendingReply } }, lr);
   match stop.kind {
+    SLife => match lr.stop {
+      Some((_, LCard(cd))) => ({ s1 | phase: InFlight({ f | done: stop.dtau, pending: Some(cardDecision(s1, cd, leg.profile.cruiseGamma, true)) }) }, evs),
+      _ => { let (s2, e2) = endWith(s1, "mutiny"); (s2, evs ++ e2) }
+    },
     SDeath => { let (s2, e2) = endWith(s1, "captain_died"); (s2, evs ++ e2) },
     SEarth => { let (s2, e2) = endWith(s1, "earth_clock"); (s2, evs ++ e2) },
     STest => {
@@ -421,11 +468,14 @@ pure func spanTo(left: float, years: float, reached: float -> bool) -> float {
 
 pure func advanceRest(s: GameState, years: float) -> (GameState, [Event], bool) {
   let ends = restEnd(s, years);
-  let span = match ends {
+  let span0 = match ends {
     RestDeath => spanTo(endTau(s) - s.tau, years, \d. ageReached(s, s.tau + d)),
     RestClock => spanTo(s.setup.earthClockYears - s.t, years, \d. s.t + d >= s.setup.earthClockYears),
     RestGoesOn => years
   };
+  let goesOn = match ends { RestGoesOn => true, _ => false };
+  let lr = runLife(s, filter(\x. match x { (d, _) => d < span0 || (d == span0 && goesOn) }, yearCrossings(s.tau, 0.0, span0)), \d. { tau: s.tau + d, t: s.t + d, pos: s.pos }, 1.0, false);
+  let span = match lr.stop { Some((d, _)) => d, None => span0 };
   let c1 = { tau: s.tau + span, t: s.t + span, pos: s.pos };
   let reply = match s.pendingReply {
     None => [],
@@ -439,14 +489,21 @@ pure func advanceRest(s: GameState, years: float) -> (GameState, [Event], bool) 
   };
   let marked = foldl(\a d. restStep(s, a, d, true), { timed: [], frame: s.lastNewsFrame, seq: 0 }, restMarkTimes(span));
   let acc = restStep(s, marked, span, false);
-  let evs = map(\x. x.ev, sortBy(byTime, acc.timed ++ reply));
-  let s1 = { s | tau: c1.tau, t: c1.t, lastNewsFrame: acc.frame, pendingReply: if length(reply) > 0 then None else s.pendingReply };
-  match ends {
+  let evs = map(\x. x.ev, sortBy(byTime, acc.timed ++ reply ++ lr.timed));
+  let s1 = withLife({ s | tau: c1.tau, t: c1.t, lastNewsFrame: acc.frame, pendingReply: if length(reply) > 0 then None else s.pendingReply }, lr);
+  match lr.stop {
+    Some((_, LMutiny)) => { let (s2, e2) = endWith(s1, "mutiny"); (s2, evs ++ e2, true) },
+    Some((_, LCard(cd))) => ({ s1 | phase: Council(cardDecision(s1, cd, 1.0, false)) }, evs, false),
+    None => match ends {
     RestDeath => { let (s2, e2) = endWith(s1, "captain_died"); (s2, evs ++ e2, true) },
     RestClock => { let (s2, e2) = endWith(s1, "earth_clock"); (s2, evs ++ e2, true) },
     RestGoesOn => (s1, evs, false)
+    }
   }
 }
+
+-- After a rest: at rest again, unless the crew raised a card on the way (the clocks stopped there).
+pure func settled(s: GameState) -> GameState = match s.phase { Council(_) => s, _ => { s | phase: Docked } }
 
 -- ------------------------------------------------------------------ applying actions
 
@@ -503,12 +560,23 @@ pure func answer(s: GameState, f: Flight, d: Dilemma, a: Action) -> Result[(Game
     Ok(l2) => {
       let hold = holdOf(d, a.choice);
       let leg2 = { f.leg | tau0: f.leg.tau0 + hold, t0: f.leg.t0 + hold };
-      let s1 = { s | ledger: l2, tau: s.tau + hold, t: s.t + hold, lastCrisisT: s.t + hold };
+      let s1 = { s | ledger: l2, tau: s.tau + hold, t: s.t + hold, lastCrisisT: s.t + hold, life: if isCard(s.life, d.id) then answerCard(s.life, a.choice) else s.life };
       let summary = match findOptionIn(d, a.choice) { Some(o) => o.summary, None => "" };
       let ae = eventNow(s1, "answer", a.label, summary);
       let f2 = { f | leg: leg2, pending: None };
       let (s2, evs) = continueFlight({ s1 | phase: InFlight(f2) }, f2);
       Ok((s2, [ae] ++ evs))
+    }
+  }
+
+-- A crew card answered at rest: the people move as the card said, the ledger's stocks with them;
+-- no clock moves, and the ship is at rest again.
+pure func answerCouncil(s: GameState, d: Dilemma, a: Action) -> Result[(GameState, [Event]), Refusal] =
+  match applyDilemmaChoice(s.ledger, d, a.choice) {
+    Err(e) => Err({ key: a.key, reason: e }),
+    Ok(l2) => {
+      let s1 = { s | ledger: l2, phase: Docked, life: if isCard(s.life, d.id) then answerCard(s.life, a.choice) else s.life };
+      Ok((s1, [eventNow(s1, "answer", a.label, match findOptionIn(d, a.choice) { Some(o) => o.summary, None => "" })]))
     }
   }
 
@@ -524,7 +592,7 @@ pure func survey(s: GameState, d: Dilemma, a: Action) -> Result[(GameState, [Eve
       if over then Ok((s1, [se] ++ revs))
       else {
         let lookS = if stay * julianYearS() > cruiseLookS() then stay * julianYearS() else cruiseLookS();
-        let (s2, oevs) = lookAround({ s1 | phase: Docked }, lookS, lookS, true);
+        let (s2, oevs) = lookAround(settled(s1), lookS, lookS, true);
         Ok((s2, [se] ++ revs ++ oevs))
       }
     }
@@ -542,7 +610,7 @@ pure func waitHere(s: GameState, years: float) -> (GameState, [Event]) {
   let (s1, revs, over) = advanceRest(s, years);
   if over then (s1, [we] ++ revs)
   else {
-    let (s2, oevs) = lookAround({ s1 | phase: Docked }, restLookS(years), years * julianYearS(), true);
+    let (s2, oevs) = lookAround(settled(s1), restLookS(s1.tau - s.tau), (s1.tau - s.tau) * julianYearS(), true);
     (s2, [we] ++ revs ++ oevs)
   }
 }
@@ -563,7 +631,7 @@ pure func baskStep(s: GameState, a: Action) -> (GameState, [Event]) =
       let ge = eventNow(s1g, "bask", "Drive energy +${kgText(gain)} kg", "Absorbed starlight, stored for the drive: mass-energy, never atoms.");
       if over then (s1g, [be] ++ filter(\e. e.kind != "ending", revs) ++ [ge] ++ filter(\e. e.kind == "ending", revs))
       else {
-        let (s2, oevs) = lookAround({ s1g | phase: Docked }, restLookS(years), years * julianYearS(), true);
+        let (s2, oevs) = lookAround(settled(s1g), restLookS(s1g.tau - s.tau), (s1g.tau - s.tau) * julianYearS(), true);
         (s2, [be] ++ revs ++ [ge] ++ oevs)
       }
     }
@@ -576,7 +644,7 @@ pure func stareHere(s: GameState, a: Action) -> (GameState, [Event]) {
   let (s1, revs, over) = advanceRest(s, years);
   if over then (s1, [se] ++ revs)
   else {
-    let (s2, oevs) = lookAround({ s1 | phase: Docked }, 0.0, years * julianYearS(), false);
+    let (s2, oevs) = lookAround(settled(s1), 0.0, (s1.tau - s.tau) * julianYearS(), false);
     (s2, [se] ++ revs ++ oevs)
   }
 }
@@ -596,6 +664,7 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
       Some(d) => answer(s, f, d, a),
       None => Err({ key: a.key, reason: "no decision is waiting" })
     },
+    Council(d) => answerCouncil(s, d, a),
     _ => Err({ key: a.key, reason: "no decision is waiting" })
   }
   else if a.kind == "survey" then match s.phase {

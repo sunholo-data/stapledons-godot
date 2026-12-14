@@ -38,13 +38,16 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --   maxCandidates  how many destinations the chart offers (keys 1..n)
 --   testDilemmaAt  for tests: a seeded test dilemma at this fraction of the first leg's
 --                  proper time (None in play)
+--   life           L2: the people aboard live through the voyage (sim/loop/life.ail). A run
+--                  recorded before L2 has no life in its header and replays without it
 export type Setup = {
   setupId: string,
   universe: string,
   earthClockYears: float,
   endAge: float,
   maxCandidates: int,
-  testDilemmaAt: Option[float]
+  testDilemmaAt: Option[float],
+  life: bool
 }
 
 export pure func defaultSetup() -> Setup = {
@@ -53,7 +56,8 @@ export pure func defaultSetup() -> Setup = {
   earthClockYears: 100000.0,
   endAge: 100.0,
   maxCandidates: 12,
-  testDilemmaAt: None
+  testDilemmaAt: None,
+  life: true
 }
 
 -- ------------------------------------------------------------------ actions
@@ -215,7 +219,45 @@ export type PlanView = { world: string, name: string, profile: string, cost: Cos
 
 export type OptionView = { key: string, id: string, label: string, summary: string, badges: [string] }
 -- A decision the captain must answer before anything else (a jump stopped here).
-export type DecisionView = { id: string, title: string, brief: string, options: [OptionView] }
+-- speaker: who raises a crew card (L2), with the words they say; None for the ship's own
+-- decisions (a survey, a test signal).
+export type DecisionView = { id: string, title: string, brief: string, options: [OptionView], speaker: Option[SpeakerView] }
+
+-- ------------------------------------------------------------------ the people aboard (L2)
+
+-- One of the featured crew: the face and voice of a department (D-74, D-75). trust: their trust
+-- in the captain, 0..100. emotion: a portrait emotion from their department's mood.
+-- generation: 1 for the founder in the role, 2 for their successor, and so on.
+export type FaceView = { role: string, name: string, department: string, age: float, emotion: string, trust: int, generation: int }
+
+-- A cohort of the people aboard (crew_core cohorts): counts per mood band (content, uneasy,
+-- strained, breaking) and per band of trust in the captain (high, fair, low, none).
+export type CohortView = { id: string, department: string, shipborn: bool, headcount: int, mood: [int], trust: [int], pressure: int }
+
+-- Who is aboard. calm: the share content or uneasy; trusting: the share trusting the captain
+-- high or fair; unrest: the adults' share with low or no trust (a mutiny warning at 35%, a
+-- mutiny after a warning at 50%). growthMassKg: free mass turned into people so far (70 kg each
+-- above the most the ship has carried, RES-43). on: false for a run recorded before L2.
+export type CrewView = {
+  on: bool,
+  total: int,
+  births: int,
+  deaths: int,
+  birthPolicy: string,
+  calm: float,
+  trusting: float,
+  unrest: float,
+  warned: bool,
+  growthMassKg: float,
+  shipborn: int,
+  oldest: int,
+  cohorts: [CohortView],
+  faces: [FaceView]
+}
+
+-- Who speaks on a crew card, and what they say: the ship's own offline line, or (A2) a
+-- recorded voice.
+export type SpeakerView = { role: string, name: string, emotion: string, words: string }
 
 -- In flight (a jump stopped mid-leg): where to, and how far along in proper time.
 export type CruiseView = { to: string, toName: string, profile: string, legShipYears: float, legEarthYears: float, doneShipYears: float }
@@ -365,5 +407,6 @@ export type View = {
   actions: [Action],
   ending: Option[ChronicleView],
   stretch: Option[StretchView],
-  galaxy: GalaxyView
+  galaxy: GalaxyView,
+  crew: CrewView
 }

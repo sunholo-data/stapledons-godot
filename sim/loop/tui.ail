@@ -9,7 +9,7 @@ module stapledons/sim/loop/tui
 -- when it is in View.actions, i.e. legal(s). Notes are UI data; they go into the run record
 -- beside the next input and never reach step.
 import ./types (View, Event, Action, CandidateView, ProfileView)
-import ./screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
+import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
   screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, HomeItem, homeItems, homeItemAt)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
@@ -58,16 +58,16 @@ pure func legalKey(v: View, k: string) -> bool = any(\a. a.key == k, v.actions)
 pure func actionOf(v: View, k: string) -> Option[Action] = find(\a. a.key == k, v.actions)
 
 pure func screenFor(k: string) -> Option[ScreenId] = match k {
-  "b" => Some(Bridge), "m" => Some(Chart), "o" => Some(Plans), "r" => Some(Timeline), "i" => Some(Hindsight), "l" => Some(Log), "j" => Some(Notes), "?" => Some(Help),
+  "b" => Some(Bridge), "m" => Some(Chart), "o" => Some(Plans), "f" => Some(Crew), "r" => Some(Timeline), "i" => Some(Hindsight), "l" => Some(Log), "j" => Some(Notes), "?" => Some(Help),
   _ => None
 }
 
 pure func nextScreen(s: ScreenId) -> ScreenId = match s {
-  Bridge => Chart, Chart => Plans, Plans => Timeline, Timeline => Hindsight, Hindsight => Log, Log => Notes, Notes => Help, Help => Bridge, Chronicle => Chart
+  Bridge => Chart, Chart => Plans, Plans => Crew, Crew => Timeline, Timeline => Hindsight, Hindsight => Log, Log => Notes, Notes => Help, Help => Bridge, Chronicle => Chart
 }
 
 pure func prevScreen(s: ScreenId) -> ScreenId = match s {
-  Bridge => Help, Chart => Bridge, Plans => Chart, Timeline => Plans, Hindsight => Timeline, Log => Hindsight, Notes => Log, Help => Notes, Chronicle => Help
+  Bridge => Help, Chart => Bridge, Plans => Chart, Crew => Plans, Timeline => Crew, Hindsight => Timeline, Log => Hindsight, Notes => Log, Help => Notes, Chronicle => Help
 }
 
 pure func toPanel(u: Ui, s: ScreenId) -> Outcome = stay({ u | screen: s, digits: "", message: "" })

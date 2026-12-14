@@ -1,166 +1,172 @@
 {
- "sprint_id": "R3-LOOP-LAB-L2A2",
- "status": "in_progress",
- "approved": true,
- "created": "2026-12-14",
- "design_doc": "design_docs/planned/r3/loop-lab.md",
- "sprint_plan": "design_docs/planned/r3/loop-lab-l2-a2-sprint.md",
- "scope": "L2 ship life, A2 Archive and crew voices (cloud, through ai/)",
- "branch": "loop/ship-life",
- "origin": "Mark, attended 2026-12-14: 'yes lets build this now'; voices through the existing ai/ service with the OpenRouter and Gemini keys, as the Godot Live AI panel, not local Ollama",
- "ailang": {
-  "pin": "v1.0.0",
-  "prompt_version_active": "v0.16.21",
-  "binary": "runtime/bin/ailang"
- },
- "spend": "none in tests; live only in attended games (make play VOICES=live), US$2 per game ceiling",
- "features": [
-  {
-   "id": "L2a",
-   "group": "L2",
-   "description": "People aboard: founders cohorts (crew_core cohorts), five featured crew with names and faces, yearly population steps in flight and at rest, births cost 70 kg (RES-43), ageing, deaths and promotion; View.crew",
-   "estimated_loc": 450,
-   "dependencies": [],
-   "routing": "attended",
-   "registry_reuse": "crew_core 0.6.1 cohorts: depend; crew_names/crew_faces/cast: reuse; crew_core session: not used (per-day cost)",
-   "acceptance_criteria": [
-    "make loop-test (lifeYearly, birthsCostMass, crewViewOnlyShip, lifeReplays)",
-    "make loop-parity"
-   ],
-   "passes": false,
-   "started": null,
-   "completed": null,
-   "notes": ""
+  "sprint_id": "R3-LOOP-LAB-L2A2",
+  "status": "in_progress",
+  "approved": true,
+  "created": "2026-12-14",
+  "design_doc": "design_docs/planned/r3/loop-lab.md",
+  "sprint_plan": "design_docs/planned/r3/loop-lab-l2-a2-sprint.md",
+  "scope": "L2 ship life, A2 Archive and crew voices (cloud, through ai/)",
+  "branch": "loop/ship-life",
+  "origin": "Mark, attended 2026-12-14: 'yes lets build this now'; voices through the existing ai/ service with the OpenRouter and Gemini keys, as the Godot Live AI panel, not local Ollama",
+  "ailang": {
+    "pin": "v1.0.0",
+    "prompt_version_active": "v0.16.21",
+    "binary": "runtime/bin/ailang"
   },
-  {
-   "id": "L2b",
-   "group": "L2",
-   "description": "Dilemmas and holds raised by the crew and the ship (voyage_events library, strategy_decisions crises made canon-clean, birth policy, mutiny warning); skips and waits stop; bound costs; mutiny ending",
-   "estimated_loc": 450,
-   "dependencies": [
-    "L2a"
-   ],
-   "routing": "attended",
-   "registry_reuse": "voyage_events, strategy_decisions: reuse",
-   "acceptance_criteria": [
-    "make loop-test (lifeStopsSkip, lifeStopsWait, lifeCostsBound, lifeFlips, mutinyEnds)",
-    "make loop-replay-test"
-   ],
-   "passes": false,
-   "started": null,
-   "completed": null,
-   "notes": ""
-  },
-  {
-   "id": "L2c",
-   "group": "L2",
-   "description": "TUI: Crew panel (u), faces, Bridge crew line, dilemma card with speaker, action bar keys, 48-60 columns",
-   "estimated_loc": 300,
-   "dependencies": [
-    "L2b"
-   ],
-   "routing": "attended",
-   "registry_reuse": "none",
-   "acceptance_criteria": [
-    "make loop-tui-test",
-    "make loop-tui-parity"
-   ],
-   "passes": false,
-   "started": null,
-   "completed": null,
-   "notes": ""
-  },
-  {
-   "id": "A2a",
-   "group": "A2",
-   "description": "Voices in the kernel: ask (v), voice requests, recorded replies (reply, via), validation, deterministic offline lines, Memory Health tier",
-   "estimated_loc": 350,
-   "dependencies": [
-    "L2b"
-   ],
-   "routing": "attended",
-   "registry_reuse": "ai/ prompt rules mirrored in validation; none",
-   "acceptance_criteria": [
-    "make loop-test (voiceRecorded, voiceOfflineDeterministic, voiceRefused, askNeedsNoTime)",
-    "make loop-replay-test"
-   ],
-   "passes": false,
-   "started": null,
-   "completed": null,
-   "notes": ""
-  },
-  {
-   "id": "A2b",
-   "group": "A2",
-   "description": "Live voices in the TUI: tools/loop_voices.sh, unchanged ai/service.ail live entry, keys as files (saved key wins), AI_LIVE=1 only for VOICES=live on a TTY, waiting cue, timeout, US$2 ceiling shown; ai-live-guard rule F",
-   "estimated_loc": 350,
-   "dependencies": [
-    "A2a"
-   ],
-   "routing": "attended",
-   "registry_reuse": "ai/service, route, spend, cache, reply: reuse unchanged",
-   "acceptance_criteria": [
-    "make ai-live-guard-static",
-    "make loop-voices-test (fake service, no network)",
-    "make play-replay offline"
-   ],
-   "passes": false,
-   "started": null,
-   "completed": null,
-   "notes": ""
-  },
-  {
-   "id": "A2c",
-   "group": "A2",
-   "description": "make loop-archive-leak (offline against truth.ail, with a control) and make loop-corpus coverage",
-   "estimated_loc": 250,
-   "dependencies": [
-    "A2a"
-   ],
-   "routing": "attended",
-   "registry_reuse": "truth.ail offline: reuse",
-   "acceptance_criteria": [
-    "make loop-archive-leak",
-    "make loop-corpus"
-   ],
-   "passes": false,
-   "started": null,
-   "completed": null,
-   "notes": ""
-  },
-  {
-   "id": "L2d",
-   "group": "L2",
-   "description": "strategy_runner retirement or reason; design doc, CONTRACT.md, changelog",
-   "estimated_loc": 100,
-   "dependencies": [
+  "spend": "none in tests; live only in attended games (make play VOICES=live), US$2 per game ceiling",
+  "features": [
+    {
+      "id": "L2a",
+      "group": "L2",
+      "description": "People aboard: founders cohorts (crew_core cohorts), five featured crew with names and faces, yearly population steps in flight and at rest, births cost 70 kg (RES-43), ageing, deaths and promotion; View.crew",
+      "estimated_loc": 450,
+      "dependencies": [],
+      "routing": "attended",
+      "registry_reuse": "crew_core 0.6.1 cohorts: depend; crew_names/crew_faces/cast: reuse; crew_core session: not used (per-day cost)",
+      "acceptance_criteria": [
+        "make loop-test (lifeYearly, birthsCostMass, crewViewOnlyShip, lifeReplays)",
+        "make loop-parity"
+      ],
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": "",
+      "status": "done",
+      "progress": "2026-12-14: built; loop-test 37/37, loop-parity, loop-replay-test, loop-firewall, loop-tui-parity, loop-tui-test, loop-step-test, loop-agent-test, ai-live-guard-static green"
+    },
+    {
+      "id": "L2b",
+      "group": "L2",
+      "description": "Dilemmas and holds raised by the crew and the ship (voyage_events library, strategy_decisions crises made canon-clean, birth policy, mutiny warning); skips and waits stop; bound costs; mutiny ending",
+      "estimated_loc": 450,
+      "dependencies": [
+        "L2a"
+      ],
+      "routing": "attended",
+      "registry_reuse": "voyage_events, strategy_decisions: reuse",
+      "acceptance_criteria": [
+        "make loop-test (lifeStopsSkip, lifeStopsWait, lifeCostsBound, lifeFlips, mutinyEnds)",
+        "make loop-replay-test"
+      ],
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": "",
+      "status": "done",
+      "progress": "2026-12-14: built; loop-test 37/37, loop-parity, loop-replay-test, loop-firewall, loop-tui-parity, loop-tui-test, loop-step-test, loop-agent-test, ai-live-guard-static green"
+    },
+    {
+      "id": "L2c",
+      "group": "L2",
+      "description": "TUI: Crew panel (u), faces, Bridge crew line, dilemma card with speaker, action bar keys, 48-60 columns",
+      "estimated_loc": 300,
+      "dependencies": [
+        "L2b"
+      ],
+      "routing": "attended",
+      "registry_reuse": "none",
+      "acceptance_criteria": [
+        "make loop-tui-test",
+        "make loop-tui-parity"
+      ],
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": "",
+      "status": "done",
+      "progress": "2026-12-14: built; loop-test 37/37, loop-parity, loop-replay-test, loop-firewall, loop-tui-parity, loop-tui-test, loop-step-test, loop-agent-test, ai-live-guard-static green"
+    },
+    {
+      "id": "A2a",
+      "group": "A2",
+      "description": "Voices in the kernel: ask (v), voice requests, recorded replies (reply, via), validation, deterministic offline lines, Memory Health tier",
+      "estimated_loc": 350,
+      "dependencies": [
+        "L2b"
+      ],
+      "routing": "attended",
+      "registry_reuse": "ai/ prompt rules mirrored in validation; none",
+      "acceptance_criteria": [
+        "make loop-test (voiceRecorded, voiceOfflineDeterministic, voiceRefused, askNeedsNoTime)",
+        "make loop-replay-test"
+      ],
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": ""
+    },
+    {
+      "id": "A2b",
+      "group": "A2",
+      "description": "Live voices in the TUI: tools/loop_voices.sh, unchanged ai/service.ail live entry, keys as files (saved key wins), AI_LIVE=1 only for VOICES=live on a TTY, waiting cue, timeout, US$2 ceiling shown; ai-live-guard rule F",
+      "estimated_loc": 350,
+      "dependencies": [
+        "A2a"
+      ],
+      "routing": "attended",
+      "registry_reuse": "ai/service, route, spend, cache, reply: reuse unchanged",
+      "acceptance_criteria": [
+        "make ai-live-guard-static",
+        "make loop-voices-test (fake service, no network)",
+        "make play-replay offline"
+      ],
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": ""
+    },
+    {
+      "id": "A2c",
+      "group": "A2",
+      "description": "make loop-archive-leak (offline against truth.ail, with a control) and make loop-corpus coverage",
+      "estimated_loc": 250,
+      "dependencies": [
+        "A2a"
+      ],
+      "routing": "attended",
+      "registry_reuse": "truth.ail offline: reuse",
+      "acceptance_criteria": [
+        "make loop-archive-leak",
+        "make loop-corpus"
+      ],
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": ""
+    },
+    {
+      "id": "L2d",
+      "group": "L2",
+      "description": "strategy_runner retirement or reason; design doc, CONTRACT.md, changelog",
+      "estimated_loc": 100,
+      "dependencies": [
+        "L2a",
+        "L2b",
+        "L2c",
+        "A2a",
+        "A2b",
+        "A2c"
+      ],
+      "routing": "attended",
+      "registry_reuse": "none",
+      "acceptance_criteria": [
+        "make loop-firewall"
+      ],
+      "passes": false,
+      "started": null,
+      "completed": null,
+      "notes": ""
+    }
+  ],
+  "critical_path": [
     "L2a",
     "L2b",
     "L2c",
     "A2a",
     "A2b",
-    "A2c"
-   ],
-   "routing": "attended",
-   "registry_reuse": "none",
-   "acceptance_criteria": [
-    "make loop-firewall"
-   ],
-   "passes": false,
-   "started": null,
-   "completed": null,
-   "notes": ""
-  }
- ],
- "critical_path": [
-  "L2a",
-  "L2b",
-  "L2c",
-  "A2a",
-  "A2b",
-  "A2c",
-  "L2d"
- ],
- "gates_policy": "After each change: make play-quick. Per milestone: loop-tui-test loop-tui-parity loop-firewall loop-step-test loop-agent-test ai-live-guard-static, ai tests touched, loop-test loop-parity when the kernel changes. No live API calls in tests.",
- "notes_for_executors": "Merge origin/play/loop-lab at each milestone start; push loop/ship-life after each green milestone; SendMessage main with head and what Mark can try."
+    "A2c",
+    "L2d"
+  ],
+  "gates_policy": "After each change: make play-quick. Per milestone: loop-tui-test loop-tui-parity loop-firewall loop-step-test loop-agent-test ai-live-guard-static, ai tests touched, loop-test loop-parity when the kernel changes. No live API calls in tests.",
+  "notes_for_executors": "Merge origin/play/loop-lab at each milestone start; push loop/ship-life after each green milestone; SendMessage main with head and what Mark can try."
 }

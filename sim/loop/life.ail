@@ -1,0 +1,607 @@
+module stapledons/sim/loop/life
+
+-- R3-LOOP-LAB L2 (design loop-lab.md §3, the Cruise row; Mark 2026-12-14: "the trips seem to be
+-- instantaneous, so we don't get to work on the internal ship politics in between star
+-- destinations"). The people aboard, living through the voyage between and at stars:
+--
+--   * the founders' cohorts (crew_core cohorts, D-75): about a thousand people in seven
+--     departments plus the children, counted per mood band and per band of trust in the
+--     captain, never as individuals. A yearly step at every whole ship year (births, deaths,
+--     ageing, coming of age, generation splits) and the weekly drift of moods between;
+--   * the five featured crew, each the face and voice of a department, named to fit their faces
+--     (crew_names.nameCrewFit, D-80). They age; when one dies, someone from their department
+--     steps into the role (cohorts.promote) and the ship hears the loss;
+--   * births are the captain's lever (D-71) and they cost drive mass: every person above the most
+--     the ship has carried is 70 kg of free mass turned into food, water and air (RES-43, D-69).
+--     Deaths return their mass to the ecology, not to the drive;
+--   * crew cards: dilemmas the crew raise, paced a few ship years apart, from the authored
+--     voyage_events library and strategy_decisions' Earth grief, the birth council, and a
+--     mutiny warning when too many adults have lost faith in the captain. Every option's card
+--     shows what it does before the captain chooses: how many people in which departments it
+--     calms or loses, the speaker's trust, the stocks it draws (D-21). Nothing gains matter
+--     from outside the bubble (D-11, D-188): stocks move inside it;
+--   * a mutiny ends the run: after a warning, half the adults without trust in the captain.
+--
+-- Pure, integer population maths (crew_core), strict-bytecode clean. Seeded by the run's seed
+-- only; replays byte for byte.
+
+import pkg/sunholo/crew_core/cohorts (Cohort, Population, Signal, years as spreadDecades, headcount, total, pressure, shift, yearsTo, drift, hear, setBirthPolicy, promote)
+import stapledons/sim/crew_names (nameCrewFit)
+import stapledons/sim/crew (CrewName)
+import stapledons/sim/rng (zeroRng, keyed, idHash, top53)
+import stapledons/sim/voyage_events (PacedTemplate, EventChoice, pacedEventLibrary)
+import stapledons/sim/strategy_decisions (Dilemma, DilemmaOption, DilemmaEffect, GenerationalCrisis, StrategyLedger, earthGriefCrisis)
+import std/list (map, filter, flatMap, foldl, find, any, length, range, take, drop, zip, head)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/math (intToFloat, floatToInt, floor)
+import std/string (join, endsWith, startsWith)
+
+-- ------------------------------------------------------------------ types
+
+-- A featured crew member. age0: their age at ship year 0 (a successor's is set so their age is
+-- right when they step in); deathAge: the age they die at (seeded); trust in the captain 0..100.
+export type Featured = { role: string, name: string, department: string, age0: float, deathAge: float, trust: int, generation: int }
+
+-- What one option of a crew card does. Departments are the cohorts' department ids, or "all"
+-- (every adult), "founders" (cohorts boarded at Sol), "shipborn" (their ship-born splits).
+--   lift / liftBy   people moved one band up in mood and in trust, per mille of each band
+--   sour / sourBy   people moved one band down in mood and in trust, per mille
+--   speaker         the speaker's trust in the captain, points
+--   water, garden, archive   the ledger's stocks, fractions (they move inside the bubble)
+--   policy          a birth policy to set ("" for none)
+export type Bind = { lift: [string], liftBy: int, sour: [string], sourBy: int, speaker: int, water: float, garden: float, archive: float, policy: string }
+
+export type CardOpt = { id: string, label: string, summary: string, bind: Bind }
+
+-- A crew card. speaker: the featured role who raises it; words: what they say (the offline line;
+-- A2's recorded voice replaces it on screen, never the effects).
+export type Card = { id: string, title: string, brief: string, speaker: string, words: string, options: [CardOpt] }
+
+-- When a card was last raised, for its cooldown.
+export type Seen = { id: string, year: int }
+
+-- The whole life of the ship. on: false for a run recorded before L2 (no people, no cards).
+export type Life = {
+  on: bool,
+  pop: Population,
+  featured: [Featured],
+  card: Option[Card],
+  nextCardYear: int,
+  seen: [Seen],
+  warned: bool,
+  warnedAt: int,
+  peak: int,
+  growthMassKg: float,
+  griefT: float,
+  births: int,
+  ended: bool
+}
+
+-- What the ship is like at a year step: the clocks, the cruise's gamma (1 at rest), the stocks.
+export type Ctx = { seed: int, tau: float, t: float, gamma: float, inFlight: bool, ledger: StrategyLedger }
+
+-- A note for the ribbon (a featured death, a successor, a generation coming of age).
+export type Note = { title: string, text: string }
+
+-- One year's step. massKg: free mass turned into people this year. card: a card raised at this
+-- year (the clocks stop there); mutiny: the ship has mutinied (the run ends there).
+export type Tick = { life: Life, notes: [Note], massKg: float, card: Option[Card], mutiny: bool }
+
+-- ------------------------------------------------------------------ small helpers
+
+pure func sum(xs: [int]) -> int = foldl(\a x. a + x, 0, xs)
+pure func at(xs: [int], i: int) -> int = match drop(i, xs) { x :: _ => x, [] => 0 }
+pure func clampI(lo: int, hi: int, x: int) -> int = if x < lo then lo else if x > hi then hi else x
+pure func minI(a: int, b: int) -> int = if a < b then a else b
+pure func clamp01(x: float) -> float = if x < 0.0 then 0.0 else if x > 1.0 then 1.0 else x
+
+-- A seeded whole number 0..n-1 for a key (the crew's own domain, apart from every named stream).
+export pure func pick(seed: int, key: string, n: int) -> int = if n <= 0 then 0 else top53(keyed(seed, 7301, idHash(key), 0)) % n
+
+pure func isShipborn(c: Cohort) -> bool = endsWith(c.id, "-shipborn")
+pure func isAdult(c: Cohort) -> bool = c.id != "children"
+
+-- ------------------------------------------------------------------ the founders (D-75)
+
+-- Departments, their voices and their people. Ages by decade (0-9, 10-19, ... 90-99); mood
+-- (content, uneasy, strained, breaking) and trust (high, fair, low, none) per head; OCEAN mix.
+-- About a thousand aboard at Sol: crew-population.md's eight groups. Tuning, not a population
+-- model (crew_core's own words).
+pure func group(id: string, voice: string, mix: [int], decades: [int], mood: [int], trust: [int]) -> Cohort =
+  { id: id, department: id, mix: mix, mood: mood, trust: trust, ages: spreadDecades(decades), voice: voice, shock: 0, carry: 0 }
+
+export pure func founders() -> [Cohort] = [
+  group("engineering", "engineer", [55, 80, 40, 50, 35], [0, 0, 38, 52, 36, 14, 0, 0, 0, 0], [96, 36, 8, 0], [44, 84, 12, 0]),
+  group("hydroponics", "", [60, 70, 50, 70, 40], [0, 0, 46, 58, 40, 16, 0, 0, 0, 0], [116, 36, 8, 0], [52, 96, 12, 0]),
+  group("infirmary", "medic", [60, 75, 55, 80, 40], [0, 0, 20, 30, 20, 10, 0, 0, 0, 0], [58, 18, 4, 0], [30, 46, 4, 0]),
+  group("navigation", "pilot", [70, 70, 65, 50, 35], [0, 0, 22, 26, 16, 6, 0, 0, 0, 0], [50, 16, 4, 0], [24, 42, 4, 0]),
+  group("archive", "analyst", [85, 80, 30, 55, 40], [0, 0, 24, 32, 24, 10, 0, 0, 0, 0], [62, 22, 6, 0], [26, 56, 8, 0]),
+  group("habitation", "counselor", [65, 60, 70, 80, 45], [0, 0, 50, 62, 42, 26, 0, 0, 0, 0], [130, 42, 8, 0], [56, 110, 14, 0]),
+  group("maintenance", "", [45, 75, 45, 55, 45], [0, 0, 40, 52, 40, 18, 0, 0, 0, 0], [108, 34, 8, 0], [40, 92, 18, 0]),
+  { id: "children", department: "children", mix: [60, 60, 60, 70, 40], mood: [110, 10, 0, 0], trust: [0, 120, 0, 0],
+    ages: spreadDecades([70, 50]), voice: "", shock: 0, carry: 0 }
+]
+
+-- crew_core's mortality per 100,000 a year by decade, its birth rates per mille (encourage,
+-- hold, restrict). Expected mode: no draws, the same people every replay.
+export pure func foundingPopulation(seed: int) -> Population = {
+  cohorts: founders(), mode: "expected", seed: seed, birthPolicy: "hold", rates: [70, 48, 20],
+  mortality: [200, 20, 60, 100, 200, 400, 1000, 2500, 6000, 15000], needs: ["garden", "water", "mass"],
+  split: 25, year: 0, day: 0, carry: 0, heard: [], persons: [], births: 0, deaths: 0
+}
+
+-- The featured crew at departure: role, department, age (the medic is thirty-five, cast/medic.json).
+pure func roles() -> [(string, string, float)] =
+  [("engineer", "engineering", 41.0), ("medic", "infirmary", 35.0), ("analyst", "archive", 33.0), ("pilot", "navigation", 29.0), ("counselor", "habitation", 38.0)]
+
+pure func nameFrom(names: [CrewName], role: string) -> string = match find(\n. n.id == role, names) { Some(n) => n.name, None => role }
+
+-- Each one dies between 74 and 91 (seeded): one long life aboard, not a table of odds.
+pure func deathAgeFor(seed: int, role: string, generation: int) -> float = 74.0 + intToFloat(pick(seed, "death:${role}:${show(generation)}", 18))
+
+export pure func foundingCrew(seed: int) -> [Featured] {
+  let named = nameCrewFit(seed, zeroRng(), map(\r. match r { (role, _, _) => role }, roles()));
+  map(\r. match r { (role, dep, age) => { role: role, name: nameFrom(named.names, role), department: dep, age0: age, deathAge: deathAgeFor(seed, role, 1), trust: 70, generation: 1 } }, roles())
+}
+
+export pure func newLife(seed: int, on: bool) -> Life = {
+  on: on,
+  pop: foundingPopulation(seed),
+  featured: if on then foundingCrew(seed) else [],
+  card: None,
+  nextCardYear: 1,
+  seen: [],
+  warned: false,
+  warnedAt: 0,
+  peak: total(foundingPopulation(seed)),
+  growthMassKg: 0.0,
+  griefT: 0.0,
+  births: 0,
+  ended: false
+}
+
+-- ------------------------------------------------------------------ readings
+
+export pure func ageOf(f: Featured, tau: float) -> float = f.age0 + tau
+
+pure func adults(p: Population) -> [Cohort] = filter(isAdult, p.cohorts)
+
+-- People per band summed over cohorts.
+pure func bandsOf(cs: [Cohort], pickBands: Cohort -> [int]) -> [int] = foldl(\acc c. map(\i. at(acc, i) + at(pickBands(c), i), range(0, 4)), [0, 0, 0, 0], cs)
+
+-- Unrest per mille: adults with low or no trust in the captain.
+export pure func unrestMilli(p: Population) -> int {
+  let tr = bandsOf(adults(p), \c. c.trust);
+  let h = sum(tr);
+  if h <= 0 then 0 else (at(tr, 2) + at(tr, 3)) * 1000 / h
+}
+
+export pure func calmShare(p: Population) -> float {
+  let m = bandsOf(p.cohorts, \c. c.mood);
+  let h = sum(m);
+  if h <= 0 then 1.0 else intToFloat(at(m, 0) + at(m, 1)) / intToFloat(h)
+}
+
+export pure func trustingShare(p: Population) -> float {
+  let tr = bandsOf(p.cohorts, \c. c.trust);
+  let h = sum(tr);
+  if h <= 0 then 1.0 else intToFloat(at(tr, 0) + at(tr, 1)) / intToFloat(h)
+}
+
+-- A featured crew member's emotion from their department's mood (the cast's portrait emotions).
+export pure func emotionOf(p: Population, department: string, trust: int) -> string {
+  let m = bandsOf(filter(\c. c.department == department, p.cohorts), \c. c.mood);
+  let h = sum(m);
+  let mean = if h <= 0 then 0 else (at(m, 1) + 2 * at(m, 2) + 3 * at(m, 3)) * 100 / h;
+  if trust < 35 then "angry" else if mean < 40 then "happy" else if mean < 90 then "neutral" else if mean < 150 then "worried" else "sad"
+}
+
+pure func featuredBy(l: Life, role: string) -> Option[Featured] = find(\f. f.role == role, l.featured)
+
+export pure func speakerName(l: Life, role: string) -> string = match featuredBy(l, role) { Some(f) => f.name, None => "the crew" }
+
+export pure func speakerEmotion(l: Life, role: string) -> string = match featuredBy(l, role) { Some(f) => emotionOf(l.pop, f.department, f.trust), None => "neutral" }
+
+pure func oldestAge(p: Population) -> int = foldl(\best c. foldl(\b i. if at(c.ages, i) > 0 && i > b then i else b, best, range(0, 100)), 0, p.cohorts)
+
+-- People aboard who were born aboard: everyone younger than the ship's years.
+export pure func shipbornCount(p: Population, tau: float) -> int {
+  let y = floatToInt(floor(tau));
+  sum(map(\c. sum(take(if y < 100 then y else 100, c.ages)), p.cohorts))
+}
+
+export pure func oldestAboard(p: Population) -> int = oldestAge(p)
+
+-- ------------------------------------------------------------------ effects
+
+pure func targets(c: Cohort, ds: [string]) -> bool =
+  isAdult(c) && any(\d. d == "all" || d == c.department || (d == "founders" && not isShipborn(c)) || (d == "shipborn" && isShipborn(c)), ds)
+
+-- Up one band (toward content and high trust) at r per mille of each band; down one band likewise.
+pure func liftOne(p: Population, c: Cohort, r: int, key: string) -> Cohort =
+  { c | mood: shift(c.mood, [0, 0, 0, 0], [0, r, r, r], p.mode, p.seed, "${key}:m"), trust: shift(c.trust, [0, 0, 0, 0], [0, r, r, r], p.mode, p.seed, "${key}:t") }
+
+pure func sourOne(p: Population, c: Cohort, r: int, key: string) -> Cohort =
+  { c | mood: shift(c.mood, [r, r, r, 0], [0, 0, 0, 0], p.mode, p.seed, "${key}:m"), trust: shift(c.trust, [r, r, r, 0], [0, 0, 0, 0], p.mode, p.seed, "${key}:t") }
+
+export pure func applyBind(p: Population, b: Bind, key: string) -> Population {
+  let lifted = map(\c. if b.liftBy > 0 && targets(c, b.lift) then liftOne(p, c, b.liftBy, "${key}:${c.id}:up") else c, p.cohorts);
+  let soured = map(\c. if b.sourBy > 0 && targets(c, b.sour) then sourOne(p, c, b.sourBy, "${key}:${c.id}:down") else c, lifted);
+  let p2 = { p | cohorts: soured };
+  if b.policy == "" then p2 else match setBirthPolicy(p2, b.policy) { Ok(q) => q, Err(_) => p2 }
+}
+
+-- How far a population's moods and trust moved, in band steps (a person one band calmer is +1).
+pure func steps(bands: [int]) -> int = at(bands, 1) + 2 * at(bands, 2) + 3 * at(bands, 3)
+
+-- What an option does to each department, as the card shows it: people calmer (mood band steps
+-- up; negative: steps down) and people trusting the captain more (trust band steps up).
+export type Impact = { department: string, calm: int, trust: int }
+
+pure func departments(p: Population) -> [string] = foldl(\acc c. if isAdult(c) && not any(\d. d == c.department, acc) then acc ++ [c.department] else acc, [], p.cohorts)
+
+export pure func impacts(before: Population, after: Population) -> [Impact] =
+  filter(\i. i.calm != 0 || i.trust != 0, map(\d. {
+    let cb = filter(\c. c.department == d, before.cohorts);
+    let ca = filter(\c. c.department == d, after.cohorts);
+    { department: d, calm: steps(bandsOf(cb, \c. c.mood)) - steps(bandsOf(ca, \c. c.mood)), trust: steps(bandsOf(cb, \c. c.trust)) - steps(bandsOf(ca, \c. c.trust)) }
+  }, departments(before)))
+
+-- 2870 as "2,870".
+export pure func grouped(n: int) -> string =
+  if n < 0 then "-${grouped(0 - n)}" else if n < 1000 then show(n) else {
+    let r = n % 1000;
+    "${grouped(n / 1000)},${if r < 10 then "00" else if r < 100 then "0" else ""}${show(r)}"
+  }
+
+pure func signed(n: int) -> string = if n > 0 then "+${show(n)}" else show(n)
+
+-- "habitation +12 calm -4 trust": band steps, the parts that moved.
+export pure func impactText(i: Impact) -> string =
+  join(" ", [i.department] ++ (if i.calm == 0 then [] else ["${signed(i.calm)} calm"]) ++ (if i.trust == 0 then [] else ["${signed(i.trust)} trust"]))
+
+pure func pctOf(x: float) -> int = floatToInt(floor(x * 100.0 + 0.5))
+
+pure func signedPct(x: float) -> string = { let n = pctOf(if x < 0.0 then 0.0 - x else x); if x < 0.0 then "-${show(n)}%" else "+${show(n)}%" }
+
+-- Births a year under a policy, and the drive mass that growth would take: one year of the
+-- population step on a copy (crew_core's own yearsTo), nothing estimated beside it.
+export type BirthsPreview = { births: int, growth: int, massKg: float }
+
+export pure func birthsPreview(l: Life, policy: string, short: [string]) -> BirthsPreview = match setBirthPolicy(l.pop, policy) {
+  Err(_) => { births: 0, growth: 0, massKg: 0.0 },
+  Ok(p) => {
+    let q = yearsTo(p, p.year + 1, short);
+    let grown = total(q) - l.peak;
+    { births: q.births - p.births, growth: total(q) - total(p), massKg: if grown > 0 then intToFloat(grown) * personKg() else 0.0 }
+  }
+}
+
+-- RES-43: 35,000 kg for 500 more people, 70 kg each (D-69, D-75).
+export pure func personKg() -> float = 70.0
+
+-- The badges on a card option: every number is what the choice does to the ship as it is now
+-- (lifeCostsBound checks them against the answer). Departments in the order of the cohorts.
+export pure func badgesFor(l: Life, ctx: Ctx, card: Card, o: CardOpt) -> [string] {
+  let after = applyBind(l.pop, o.bind, "${card.id}:${o.id}:${show(l.pop.year)}");
+  let imp = map(impactText, impacts(l.pop, after));
+  let who = if o.bind.speaker == 0 then [] else ["${speakerName(l, card.speaker)} ${signed(o.bind.speaker)} trust"];
+  let stocks = (if o.bind.water == 0.0 then [] else ["water ${signedPct(o.bind.water)}"]) ++
+    (if o.bind.garden == 0.0 then [] else ["garden ${signedPct(o.bind.garden)}"]) ++
+    (if o.bind.archive == 0.0 then [] else ["Archive trust ${signedPct(o.bind.archive)}"]);
+  let births = if o.bind.policy == "" then [] else {
+    let b = birthsPreview(l, o.bind.policy, shortOf(ctx, l));
+    ["${o.bind.policy} births: ${show(b.births)} a year", "${grouped(floatToInt(floor(b.massKg + 0.5)))} kg of drive mass a year"]
+  };
+  let none = if imp == [] && who == [] && stocks == [] && births == [] then ["changes nothing now"] else [];
+  births ++ imp ++ who ++ stocks ++ none
+}
+
+-- The ship's shortages as crew_core reads them: a stock under a fifth, and the free mass under the
+-- quartermaster's reserve (a quarter of the start): then no birth may take drive mass, and the
+-- year's births only replace the year's dead from the ecology's own mass (replaceDead), never
+-- above the most the ship has carried.
+export pure func reserveKg() -> float = 5000.0
+
+export pure func shortOf(ctx: Ctx, l: Life) -> [string] =
+  (if ctx.ledger.gardenYield < 0.2 then ["garden"] else []) ++
+  (if ctx.ledger.waterReserve < 0.2 then ["water"] else []) ++
+  (if ctx.ledger.freeMassKg < reserveKg() then ["mass"] else [])
+
+-- Newborns who replace the dead (the reserve year): added to the children as crew_core adds its
+-- births (content, fair trust, age 0) and counted with them.
+pure func replaceDead(p: Population, n: int) -> Population =
+  if n <= 0 then p else { p | births: p.births + n, cohorts: map(\c. if c.id == "children" then { c | ages: addFirst(c.ages, n), mood: addFirst(c.mood, n), trust: addSecond(c.trust, n) } else c, p.cohorts) }
+
+pure func addFirst(xs: [int], n: int) -> [int] = match xs { x :: rest => (x + n) :: rest, [] => [n] }
+pure func addSecond(xs: [int], n: int) -> [int] = match xs { x :: rest => x :: addFirst(rest, n), [] => [0, n] }
+
+-- ------------------------------------------------------------------ the cards
+
+pure func bind0() -> Bind = { lift: [], liftBy: 0, sour: [], sourBy: 0, speaker: 0, water: 0.0, garden: 0.0, archive: 0.0, policy: "" }
+
+-- The authored library's events the loop raises, who raises each, when it can come, and what
+-- each choice does here (voyage_events' own mood and trust numbers are a single ship-wide
+-- figure; the loop binds each choice to the departments it touches and to what it draws).
+type Source = { template: string, speaker: string, binds: [(string, Bind)] }
+
+pure func sources() -> [Source] = [
+  { template: "commons_red_edge_harvest", speaker: "counselor", binds: [
+    ("host_commons_feast", { bind0() | lift: ["all"], liftBy: 150, speaker: 5, garden: 0.0 - 0.06 }),
+    ("bank_emergency_larder", { bind0() | sour: ["habitation"], sourBy: 120, speaker: 0 - 5, garden: 0.05 }),
+    ("compost_scrubber_boost", { bind0() | lift: ["engineering", "maintenance"], liftBy: 200, sour: ["hydroponics"], sourBy: 120, water: 0.04 })] },
+  { template: "commons_nitrate_blight", speaker: "engineer", binds: [
+    ("flush_reserve_water", { bind0() | lift: ["hydroponics"], liftBy: 200, water: 0.0 - 0.08 }),
+    ("quarantine_trim_rations", { bind0() | sour: ["all"], sourBy: 100, speaker: 0 - 5, garden: 0.0 - 0.05 }),
+    ("mobilize_all_guilds", { bind0() | lift: ["hydroponics"], liftBy: 150, sour: ["engineering", "maintenance"], sourBy: 150, speaker: 0 - 10 })] },
+  { template: "commons_coming_of_age", speaker: "counselor", binds: [
+    ("dual_stanza_oath", { bind0() | lift: ["shipborn"], liftBy: 150, sour: ["founders"], sourBy: 60 }),
+    ("grant_ship_oath", { bind0() | lift: ["shipborn"], liftBy: 300, sour: ["founders"], sourBy: 200, speaker: 5 }),
+    ("uphold_sol_charter", { bind0() | lift: ["founders"], liftBy: 150, sour: ["shipborn"], sourBy: 300, speaker: 0 - 5 })] },
+  { template: "commons_earth_vigil", speaker: "counselor", binds: [
+    ("attend_and_record", { bind0() | lift: ["founders"], liftBy: 150, sour: ["shipborn"], sourBy: 80, speaker: 5, archive: 0.03 }),
+    ("keep_quiet_watch", { bind0() | lift: ["founders"], liftBy: 60 })] },
+  { template: "commons_market_dispute", speaker: "engineer", binds: [
+    ("favor_garden_misting", { bind0() | lift: ["hydroponics"], liftBy: 150, sour: ["engineering", "maintenance"], sourBy: 150, speaker: 0 - 8, water: 0.0 - 0.04, garden: 0.04 }),
+    ("favor_bay_quench", { bind0() | lift: ["engineering", "maintenance"], liftBy: 150, sour: ["hydroponics"], sourBy: 150, speaker: 5, water: 0.0 - 0.04 }),
+    ("publish_shared_ledger", { bind0() | lift: ["all"], liftBy: 60, water: 0.0 - 0.06 })] },
+  { template: "commons_birth_permit_ring", speaker: "medic", binds: [
+    ("grant_public_amnesty", { bind0() | lift: ["all"], liftBy: 120, speaker: 5, policy: "hold" }),
+    ("enforce_civic_sanction", { bind0() | sour: ["all"], sourBy: 200, speaker: 0 - 10 }),
+    ("convene_citizens_panel", { bind0() | lift: ["infirmary", "habitation"], liftBy: 100, sour: ["engineering", "maintenance"], sourBy: 80, policy: "hold" })] },
+  { template: "crew_high_gamma_fatigue", speaker: "pilot", binds: [
+    ("rotate_through_parklands", { bind0() | lift: ["navigation", "engineering"], liftBy: 250, garden: 0.0 - 0.03 })] },
+  { template: "crew_guild_rivalry", speaker: "engineer", binds: [
+    ("award_optics_bench", { bind0() | lift: ["navigation", "archive"], liftBy: 200, sour: ["hydroponics"], sourBy: 200 }),
+    ("award_seed_vault", { bind0() | lift: ["hydroponics"], liftBy: 200, sour: ["navigation", "archive"], sourBy: 150, garden: 0.04 }),
+    ("mandate_shared_mezzanine", { bind0() | lift: ["all"], liftBy: 40, speaker: 0 - 8 })] },
+  { template: "cosmic_starbow_vertigo", speaker: "pilot", binds: [
+    ("open_rim_lecture", { bind0() | lift: ["all"], liftBy: 100, speaker: 5, garden: 0.0 - 0.02 }),
+    ("dim_rim_shutters", { bind0() | lift: ["habitation"], liftBy: 120, sour: ["navigation"], sourBy: 100, speaker: 0 - 5 }),
+    ("archive_oral_histories", { bind0() | lift: ["archive"], liftBy: 150, archive: 0.04 })] },
+  { template: "crew_linguist_feud", speaker: "analyst", binds: [
+    ("back_math_axioms", { bind0() | lift: ["archive"], liftBy: 100, sour: ["habitation"], sourBy: 100, archive: 0.03 }),
+    ("back_metaphor_bridge", { bind0() | lift: ["habitation"], liftBy: 120, sour: ["archive"], sourBy: 150, speaker: 0 - 8 }),
+    ("fund_paired_benchmark", { bind0() | lift: ["archive", "habitation"], liftBy: 80, archive: 0.0 - 0.03 })] }
+]
+
+-- Choices the loop authors where a template's own would change something the loop cannot bind
+-- (Trim Cruise Speed would change a committed trip).
+pure func extraOptions(template: string) -> [CardOpt] =
+  if template == "crew_high_gamma_fatigue" then [{ id: "keep_watch_roster", label: "Keep the Watch Roster", summary: "The drive watch stays as it is; the pilot's people carry the strain.", bind: { bind0() | sour: ["navigation"], sourBy: 200, speaker: 0 - 10 } }]
+  else []
+
+pure func templateOf(id: string) -> Option[PacedTemplate] = find(\t. t.id == id, pacedEventLibrary())
+
+pure func cardFromSource(src: Source) -> Option[Card] = match templateOf(src.template) {
+  None => None,
+  Some(t) => Some({
+    id: t.id, title: t.title, brief: t.summary, speaker: src.speaker, words: t.summary,
+    options: flatMap(\ch. match find(\b. match b { (id, _) => id == ch.id }, src.binds) {
+      Some((_, b)) => [{ id: ch.id, label: ch.label, summary: ch.stakesTag, bind: b }],
+      None => []
+    }, t.choices) ++ extraOptions(t.id)
+  })
+}
+
+-- strategy_decisions' Earth grief, bound to the people (its cohesion and calibration numbers are
+-- the frozen drivers'; the 30-day sabbatical is not a stop of the ship, so no clock moves).
+pure func griefCard() -> Card {
+  let d = earthGriefCrisis();
+  let b = \id. if id == "grief_sabbatical" then { bind0() | lift: ["all"], liftBy: 200, speaker: 5, garden: 0.0 - 0.03 }
+    else if id == "memorial_split_watch" then { bind0() | lift: ["founders"], liftBy: 150 }
+    else { bind0() | sour: ["all"], sourBy: 150, speaker: 0 - 10 };
+  { id: d.id, title: d.title, brief: d.brief, speaker: "counselor", words: d.brief,
+    options: map(\o. { id: o.id, label: o.label, summary: o.summary, bind: b(o.id) }, d.options) }
+}
+
+-- The birth council (D-71): the captain's lever, with what each policy costs in people and mass.
+export pure func birthCouncil() -> Card = birthCard()
+
+pure func birthCard() -> Card = {
+  id: "birth_council",
+  title: "The Birth Council",
+  brief: "The council asks how many children the ship should carry. Every child is food, water and air the drive will never burn.",
+  speaker: "medic",
+  words: "Families are asking me what the ship will allow. Every child we raise is mass the drive will never burn. I need your word on it.",
+  options: [
+    { id: "encourage_births", label: "Encourage Families", summary: "More children; the drive's reserve feeds them.", bind: { bind0() | lift: ["infirmary", "habitation"], liftBy: 150, speaker: 5, policy: "encourage" } },
+    { id: "hold_births", label: "Hold the Charter's Rate", summary: "About as many born as die, as the charter set.", bind: { bind0() | policy: "hold" } },
+    { id: "restrict_births", label: "Restrict Births", summary: "Few children; the young families resent it for as long as it lasts.", bind: { bind0() | lift: ["engineering", "maintenance"], liftBy: 100, speaker: 0 - 10, policy: "restrict" } }
+  ]
+}
+
+-- The department with the most adults without trust in the captain.
+pure func loudest(p: Population) -> string = (foldl(\best c. if isAdult(c) && pressure(c) > best.p then { d: c.department, p: pressure(c) } else best, { d: "habitation", p: 0 - 1 }, p.cohorts)).d
+
+pure func voiceOf(department: string) -> string = match find(\r. match r { (_, d, _) => d == department }, roles()) { Some((role, _, _)) => role, None => "counselor" }
+
+-- The mutiny warning: a department's council will not take the captain's orders. When the birth
+-- policy is what they resent (crew_core's tension: restricting a young ship, or encouraging births
+-- while the drive's mass is short), the card says so and offers the charter's rate back.
+pure func grievanceText(p: Population) -> string =
+  if p.birthPolicy == "restrict" then "They will not live under the restriction on children."
+  else if p.birthPolicy == "encourage" then "They say the ship is breeding itself out of the drive's mass."
+  else "They no longer believe the captain hears them."
+
+pure func warningCard(p: Population) -> Card {
+  let d = loudest(p);
+  let charter = if p.birthPolicy == "hold" then [] else
+    [{ id: "hold_births", label: "Return to the charter's birth rate", summary: "The birth policy goes back to the charter's rate; the grievance goes with it.", bind: { bind0() | speaker: 5, policy: "hold" } }];
+  {
+    id: "mutiny_warning",
+    title: "The ${d} council will not take orders",
+    brief: "Too many aboard have stopped trusting the captain. ${grievanceText(p)} The ${d} council meets without the bridge. If faith is still falling in two years, the ship will choose another captain.",
+    speaker: voiceOf(d),
+    words: "They are meeting without you. ${grievanceText(p)} I can carry one answer back to them. Choose it carefully.",
+    options: charter ++ [
+      { id: "concede", label: "Concede to the ${d} council", summary: "Give them what they ask; the others see the captain bend.", bind: { bind0() | lift: [d], liftBy: 300, sour: ["all"], sourBy: 60, speaker: 15, garden: 0.0 - 0.03 } },
+      { id: "address_ship", label: "Address the whole ship", summary: "Speak to everyone at once, and hope it is enough.", bind: { bind0() | lift: ["all"], liftBy: 80, speaker: 5 } },
+      { id: "crack_down", label: "Confine the ringleaders", summary: "Order kept for those who fear disorder; the ${d} council will not forget.", bind: { bind0() | lift: ["all"], liftBy: 120, sour: [d], sourBy: 400, speaker: 0 - 20 } }
+    ]
+  }
+}
+
+-- When a card may come: its own pacing (voyage_events' minimum ship year, minimum gamma and
+-- cooldown) and the loop's situations: the coming of age needs ship-born adults, the vigil a
+-- home that has aged two centuries, the permit ring a restricted ship, the high-gamma ones a
+-- cruise that fast, the harvest a garden in good heart.
+pure func eligible(l: Life, ctx: Ctx, year: int, t: PacedTemplate) -> bool {
+  let cooled = match find(\x. x.id == t.id, l.seen) { Some(x) => intToFloat(year - x.year) >= t.cooldownYears, None => true };
+  let base = cooled && intToFloat(year) >= t.minShipYear && ctx.gamma >= t.minGamma;
+  base && (if t.id == "commons_coming_of_age" then year >= 18
+    else if t.id == "commons_earth_vigil" then ctx.t >= 200.0
+    else if t.id == "commons_birth_permit_ring" then l.pop.birthPolicy == "restrict"
+    else if t.id == "commons_red_edge_harvest" then ctx.ledger.gardenYield >= 0.5
+    else true)
+}
+
+-- The weight of a card now: the template's own, raised where the ship's state calls for it.
+pure func weightOf(ctx: Ctx, t: PacedTemplate) -> int {
+  let w = floatToInt(floor(t.baseWeight * 100.0));
+  if t.id == "commons_nitrate_blight" && ctx.ledger.gardenYield < 0.6 then w * 2
+  else if t.id == "commons_market_dispute" && ctx.ledger.waterReserve < 0.6 then w * 2
+  else w
+}
+
+pure func pickWeighted(seed: int, key: string, xs: [(Card, int)]) -> Option[Card] {
+  let tot = foldl(\a x. match x { (_, w) => a + w }, 0, xs);
+  if tot <= 0 then None else {
+    let r = pick(seed, key, tot);
+    let found = foldl(\acc x. match acc {
+      (Some(c), n) => (Some(c), n),
+      (None, n) => match x { (c, w) => if r < n + w then (Some(c), n + w) else (None, n + w) }
+    }, (None, 0), xs);
+    match found { (c, _) => c }
+  }
+}
+
+-- The card due at a year step, if any: the mutiny warning first, Earth grief when home has moved
+-- on a century and a half since the last, the birth council at year 2 and every 20 years after,
+-- else one of the library's events when its time has come.
+pure func dueCard(l: Life, ctx: Ctx, year: int) -> Option[Card] =
+  if not l.warned && unrestMilli(l.pop) >= 350 then Some(warningCard(l.pop))
+  else if year == 2 || (year > 2 && (year - 2) % 20 == 0) then Some(birthCard())
+  else if year < l.nextCardYear then None
+  else if ctx.t - l.griefT >= 150.0 then Some(griefCard())
+  else {
+    let cands = flatMap(\src. match templateOf(src.template) {
+      Some(t) => if eligible(l, ctx, year, t) then match cardFromSource(src) { Some(c) => [(c, weightOf(ctx, t))], None => [] } else [],
+      None => []
+    }, sources());
+    pickWeighted(ctx.seed, "card:${show(year)}", cands)
+  }
+
+-- ------------------------------------------------------------------ the yearly step
+
+-- What each voice tells its cohort every week (crew_core drift): their stress from the ship's
+-- stocks, their trust in the captain.
+pure func signalsOf(l: Life, ctx: Ctx) -> [Signal] {
+  let stress = 30 + (if ctx.ledger.gardenYield < 0.5 then 25 else 0) + (if ctx.ledger.waterReserve < 0.5 then 25 else 0);
+  flatMap(\c. if c.voice == "" then [] else match featuredBy(l, c.voice) {
+    Some(f) => [{ cohort: c.id, stress: stress, trust: f.trust }],
+    None => []
+  }, l.pop.cohorts)
+}
+
+-- A featured crew member reaches their death age: the ship hears the loss, and someone from
+-- their department steps into the role, named to fit the role's face.
+pure func succeed(l: Life, ctx: Ctx, year: int, f: Featured) -> (Life, [Note]) {
+  let heard = hear(l.pop, "loss:${f.role}:${show(f.generation)}", "loss", false);
+  match promote(heard, f.role, year) {
+    Err(_) => ({ l | pop: heard, featured: filter(\x. x.role != f.role, l.featured) }, [{ title: "${f.name} dies", text: "The ${f.role} dies aboard at ${show(floatToInt(floor(ageOf(f, intToFloat(year)))))}. No one is left to take the role." }]),
+    Ok(pr) => {
+      let gen = f.generation + 1;
+      let name = freshName(ctx.seed, f.role, gen, map(\x. x.name, l.featured), 0);
+      let age = 30.0 + intToFloat(pick(ctx.seed, "succ:${f.role}:${show(gen)}", 16));
+      let next = { role: f.role, name: name, department: f.department, age0: age - intToFloat(year), deathAge: deathAgeFor(ctx.seed, f.role, gen), trust: pr.trust, generation: gen };
+      ({ l | pop: pr.population, featured: map(\x. if x.role == f.role then next else x, l.featured) },
+        [{ title: "${f.name} dies", text: "The ${f.role} dies aboard at ${show(floatToInt(floor(ageOf(f, intToFloat(year)))))}. ${name} takes the role." }])
+    }
+  }
+}
+
+-- A successor's name, fitting the role's face, never one already aboard among the featured crew:
+-- the crew stream drawn further on for each try.
+pure func freshName(seed: int, role: string, gen: int, taken: [string], tries: int) -> string {
+  let rng = foldl(\r i. { r | crew: r.crew + 1 }, zeroRng(), range(0, gen * 7 + tries * 3));
+  let name = nameFrom((nameCrewFit(seed, rng, [role])).names, role);
+  if any(\t. t == name, taken) && tries < 8 then freshName(seed, role, gen, taken, tries + 1) else name
+}
+
+pure func deaths(l: Life, ctx: Ctx, year: int) -> (Life, [Note]) =
+  foldl(\acc f. match acc { (l2, ns) => if ageOf(f, intToFloat(year)) >= f.deathAge then match succeed(l2, ctx, year, f) { (l3, ns3) => (l3, ns ++ ns3) } else acc }, (l, []), l.featured)
+
+-- One year: the weeks' drift, the population's year, the mass growth takes, the featured crew's
+-- deaths, then mutiny or a card. A run without life (recorded before L2) never changes.
+export pure func yearTick(l: Life, ctx: Ctx, year: int) -> Tick =
+  if not l.on || l.ended || year <= l.pop.year then { life: l, notes: [], massKg: 0.0, card: None, mutiny: false }
+  else {
+    let short = shortOf(ctx, l);
+    let drifted = drift(l.pop, year * 364, signalsOf(l, ctx), short);
+    let stepped0 = yearsTo(drifted, year, short);
+    let reserveYear = any(\x. x == "mass", short);
+    let stepped = if reserveYear then replaceDead(stepped0, minI(stepped0.deaths - drifted.deaths, l.peak - total(stepped0))) else stepped0;
+    let grown = total(stepped) - l.peak;
+    let kg = if grown > 0 then intToFloat(grown) * personKg() else 0.0;
+    let l1 = { l | pop: stepped, peak: if grown > 0 then total(stepped) else l.peak, growthMassKg: l.growthMassKg + kg, births: stepped.births };
+    let (l2, notes) = deaths(l1, ctx, year);
+    let u = unrestMilli(l2.pop);
+    let l3 = if l2.warned && u < 250 then { l2 | warned: false } else l2;
+    if l3.warned && year >= l3.warnedAt + 2 && u >= 500 then { life: { l3 | ended: true }, notes: notes, massKg: kg, card: None, mutiny: true }
+    else match (match l3.card { Some(_) => None, None => dueCard(l3, ctx, year) }) {
+      None => { life: l3, notes: notes, massKg: kg, card: None, mutiny: false },
+      Some(c) => {
+        let gap = 2 + pick(ctx.seed, "gap:${show(year)}", 3);
+        let seen = filter(\x. x.id != c.id, l3.seen) ++ [{ id: c.id, year: year }];
+        let l4 = { l3 | card: Some(c), seen: seen, nextCardYear: if c.id == "mutiny_warning" then l3.nextCardYear else year + gap,
+          warned: l3.warned || c.id == "mutiny_warning", warnedAt: if c.id == "mutiny_warning" then year else l3.warnedAt, griefT: if c.id == "crisis_earth_grief" then ctx.t else l3.griefT,
+          pop: if c.id == "crisis_earth_grief" then hear(l3.pop, "grief:${show(year)}", "deep_time", false) else l3.pop };
+        { life: l4, notes: notes, massKg: kg, card: Some(c), mutiny: false }
+      }
+    }
+  }
+
+-- ------------------------------------------------------------------ cards as decisions
+
+-- A card as the kernel's Dilemma (so it flows through legal, the View and the answer as every
+-- decision does), with its options' badges bound to the ship as it is now. No option moves a
+-- clock or the free mass at once: the crew's business goes on while the ship flies.
+pure func effectOf(b: Bind) -> DilemmaEffect = {
+  shipYearsDelta: 0.0, massKgDelta: 0.0, waterDelta: b.water, gardenDelta: b.garden, archiveTrustDelta: b.archive,
+  cohesionDelta: 0.0, signalIntelDelta: 0.0, calibrationDelta: 0.0, setSlotA: None, setSlotB: None,
+  triggerDispute: false, clearDispute: false
+}
+
+export pure func dilemmaOf(l: Life, ctx: Ctx, c: Card) -> Dilemma = {
+  id: c.id,
+  category: GenerationalCrisis,
+  title: c.title,
+  brief: c.brief,
+  options: map(\o. { id: o.id, label: o.label, summary: o.summary, badges: badgesFor(l, ctx, c, o), effect: effectOf(o.bind) }, c.options)
+}
+
+export pure func isCard(l: Life, id: string) -> bool = match l.card { Some(c) => c.id == id, None => false }
+
+-- The captain's answer: the people move as the card said, the speaker's trust with them, the
+-- birth policy if it set one. The ledger's stocks are the Dilemma's effect (step applies it).
+export pure func answerCard(l: Life, optionId: string) -> Life = match l.card {
+  None => l,
+  Some(c) => match find(\o. o.id == optionId, c.options) {
+    None => l,
+    Some(o) => {
+      let p = applyBind(l.pop, o.bind, "${c.id}:${o.id}:${show(l.pop.year)}");
+      let fs = map(\f. if f.role == c.speaker then { f | trust: clampI(0, 100, f.trust + o.bind.speaker) } else f, l.featured);
+      { l | pop: p, featured: fs, card: None }
+    }
+  }
+}
+
+-- The ship's years at which a stretch of proper time from tau0 crosses a whole ship year, after
+-- `from` and up to `upTo` (both measured from tau0), with the year reached.
+export pure func yearCrossings(tau0: float, from: float, upTo: float) -> [(float, int)] {
+  let first = floatToInt(floor(tau0 + from)) + 1;
+  let last = floatToInt(floor(tau0 + upTo));
+  if last < first then [] else map(\y. (intToFloat(y) - tau0, y), range(first, last + 1))
+}

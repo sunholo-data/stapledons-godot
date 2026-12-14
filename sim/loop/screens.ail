@@ -6,12 +6,12 @@ module stapledons/sim/loop/screens
 -- (types.ail) and the drawing kit (draw.ail): no truth, no state, no step (D-68; make
 -- loop-firewall, tools/loop_firewall.sh, checks this file's imports and names).
 --
--- Screens, each one key away (gate 7): b Bridge, m Chart, o Plans, r Timeline, i Hindsight,
--- l Log, j Notes, ? Help; the Chronicle replaces the Bridge once the run has ended.
+-- Screens, each one key away (gate 7): b Bridge, m Chart, o Plans, f Crew, r Timeline,
+-- i Hindsight, l Log, j Notes, ? Help; the Chronicle replaces the Bridge once the run has ended.
 -- Each screen carries one named enhancement slot ("picture: …", "portrait: …", "sound: …")
 -- shown as a one-line caption until E1 brings pictures and sound.
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
-  CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost)
+  CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonSpans, ribbonHeader, mergeSpans)
@@ -22,7 +22,7 @@ import std/option (Option, Some, None)
 
 -- ------------------------------------------------------------------ UI-side types
 
-export type ScreenId = Bridge | Chart | Plans | Timeline | Hindsight | Log | Notes | Help | Chronicle deriving (Eq)
+export type ScreenId = Bridge | Chart | Plans | Crew | Timeline | Hindsight | Log | Notes | Help | Chronicle deriving (Eq)
 
 -- A note the player left (key n). UI data only: it goes into the run record beside the next
 -- input and never reaches step. `at` is how many inputs had been played when it was written.
@@ -50,14 +50,14 @@ export pure func profileNamed(name: string) -> Profile = match name {
   _ => defaultProfile()
 }
 
-export pure func allScreens() -> [ScreenId] = [Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, Chronicle]
+export pure func allScreens() -> [ScreenId] = [Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle]
 
 export pure func screenKey(s: ScreenId) -> string = match s {
-  Bridge => "b", Chart => "m", Plans => "o", Timeline => "r", Hindsight => "i", Log => "l", Notes => "j", Help => "?", Chronicle => "b"
+  Bridge => "b", Chart => "m", Plans => "o", Crew => "f", Timeline => "r", Hindsight => "i", Log => "l", Notes => "j", Help => "?", Chronicle => "b"
 }
 
 export pure func screenName(s: ScreenId) -> string = match s {
-  Bridge => "Bridge", Chart => "Chart", Plans => "Plans", Timeline => "Timeline", Hindsight => "Hindsight", Log => "Log", Notes => "Notes", Help => "Help", Chronicle => "Chronicle"
+  Bridge => "Bridge", Chart => "Chart", Plans => "Plans", Crew => "Crew", Timeline => "Timeline", Hindsight => "Hindsight", Log => "Log", Notes => "Notes", Help => "Help", Chronicle => "Chronicle"
 }
 
 -- The enhancement each screen names (E1 decides how a client shows it). A reference, never
@@ -68,6 +68,7 @@ export pure func enhancementFor(s: ScreenId, v: View) -> Enhancement = match s {
   Bridge => { slot: "picture", ref: if v.ship.atName == "" then "the bridge in flight, the sky ahead" else "the bridge, ${v.ship.atName} outside" },
   Chart => { slot: "picture", ref: "the sky as the ship sees it" },
   Plans => { slot: "portrait", ref: "the navigator, waiting" },
+  Crew => { slot: "portrait", ref: "the five faces of the crew, as they feel now" },
   Timeline => { slot: "sound", ref: "hull hum, the beacon tone when news arrives" },
   Hindsight => { slot: "picture", ref: match v.hindsight { Some(h) => "${h.name} at arrival", None => "no world yet" } },
   Log => { slot: "picture", ref: "the logbook" },
@@ -133,7 +134,7 @@ pure func shortName(s: ScreenId) -> string = match s {
 }
 
 pure func tabSpans(current: ScreenId, ended: bool, short: bool, pad: string) -> [Span] = {
-  let tabs = [Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help]
+  let tabs = [Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help]
   flatMap(\s. {
     let full = if s == Bridge && ended then Chronicle else s
     let name = if short then shortName(full) else screenName(full)
@@ -204,7 +205,10 @@ pure func signFull(u: UiView, v: View) -> [Span] = {
         Some(pl) => [sp(Warn, "◇ PLANNED "), tx("${pl.name} by ${profileShort(pl.profile)}"), sp(Dim, ": y commits (final), x cancels")],
         None => [sp(Warn, "◇ PLANNED")]
       },
-      "decision" => [sp(Ship, "▶ UNDER WAY to "), tx(bound(v)), sp(Bad, ": a decision waits")],
+      "decision" => match v.cruise {
+        Some(_) => [sp(Ship, "▶ UNDER WAY to "), tx(bound(v)), sp(Bad, ": a decision waits")],
+        None => [sp(Warn, "■ HELD at "), tx(here), sp(Bad, ": the crew need an answer")]
+      },
       "survey" => [sp(Good, "◆ ARRIVED at "), tx(here), sp(Dim, ": choose the survey")],
       "ended" => [sp(Bad, "■ THE VOYAGE IS OVER")],
       _ => [tx(v.phase)]
@@ -248,7 +252,7 @@ pure func stripRows(u: UiView, v: View, w: int) -> [[Span]] = {
     Some(r) => (r.ship, r.earth, r.captainAge),
     None => (c.shipYears, c.earthYears, c.captainAge)
   }
-  let underWay = v.phase == "decision" || (playing(u) && not hasKind(u.ribbon, "wait") && not hasKind(u.ribbon, "bask") && not hasKind(u.ribbon, "stare") && not hasKind(u.ribbon, "survey"))
+  let underWay = (v.phase == "decision" && (match v.cruise { Some(_) => true, None => false })) || (playing(u) && not hasKind(u.ribbon, "wait") && not hasKind(u.ribbon, "bask") && not hasKind(u.ribbon, "stare") && not hasKind(u.ribbon, "survey"))
   let facts = [[sp(Ship, "ship ${years(ship)} y"), sp(Dim, " · "), sp(Ship, "captain ${fixed(age, 1)} of ${fixed(c.endAge, 0)}")],
    [sp(Earth, "Earth ${years(earth)} of ${thousands(roundInt(c.earthClockYears))} y")],
    [sp(Mass, "${kilograms(v.ship.freeMassKg)} free")],
@@ -418,7 +422,7 @@ pure func optionRows(o: OptionView, w: int) -> [[Span]] =
 
 -- The options alone (key, label, badges): what a short terminal keeps of a decision card.
 pure func choiceRows(d: DecisionView, w: int) -> [[Span]] =
-  [[sp(Warn, "decision "), sp(Strong, d.title)]] ++ flatMap(\o. optionRows(o, w), d.options)
+  [[sp(Warn, "decision "), sp(Strong, d.title)]] ++ speakerLines(d) ++ flatMap(\o. optionRows(o, w), d.options)
 
 -- A reason card's head and its three burns with their costs (no sightings, no offers).
 pure func cardRows(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = [reasonHead(p, v, c)] ++ asOfNow(v) ++ profileHeaderRows(p, w) ++ flatMap(\pr. profileRows(p, v, pr, w), c.profiles)
@@ -437,6 +441,7 @@ pure func bodyOf(p: Profile, u: UiView, v: View, s: ScreenId, w: int, h: int) ->
   Bridge => bridge(p, u, v, w),
   Chart => chartScreen(p, u, v, w, h),
   Plans => plansScreen(p, u, v, w),
+  Crew => crewScreen(v, w),
   Timeline => ribbonScreen(u, v, w),
   Hindsight => hindsightScreen(v, w),
   Log => logScreen(v, w),
@@ -454,12 +459,12 @@ pure func clockLines(c: Clocks, w: int) -> [[Span]] = {
    clockBar("LIGHT", Light, c.newestLightAgeYears, maxOf([c.newestLightAgeYears], 100.0), bw, "newest from home is ${years(c.newestLightAgeYears)} y old · sent ${years(c.newestLightYears)}")]
 }
 
-pure func shipLines(s: ShipView, w: int) -> [[Span]] = {
+pure func shipLines(s: ShipView, w: int, people: bool) -> [[Span]] = {
   let gw = 16
   [[sp(Mass, padText("mass", 9))] ++ gauge(Mass, s.freeMassKg, 0.0, s.startMassKg, gw) ++ [sp(Mass, " ${kilograms(s.freeMassKg)} free of ${kilograms(s.startMassKg)}")],
    [tx(padText("water", 9))] ++ bar(Ship, s.water, gw) ++ [tx(" ${pct(s.water)}")],
    [tx(padText("garden", 9))] ++ bar(Good, s.garden, gw) ++ [tx(" ${pct(s.garden)}")],
-   [tx(padText("crew", 9))] ++ bar(Warn, s.cohesion, gw) ++ [tx(" cohesion ${pct(s.cohesion)}")],
+   [tx(padText("crew", 9))] ++ bar(Warn, s.cohesion, gw) ++ [tx(if people then " calm ${pct(s.cohesion)}" else " cohesion ${pct(s.cohesion)}")],
    [tx(padText("archive", 9))] ++ bar(Spire, s.archiveTrust, gw) ++ [tx(" trust ${pct(s.archiveTrust)}")],
    [tx(padText("sensors", 9))] ++ bar(Light, s.calibration, gw) ++ [tx(" calibrated ${pct(s.calibration)}")]]
 }
@@ -468,6 +473,68 @@ pure func needLines(n: NeedsView) -> [[Span]] =
   [[sp(Strong, "the ship needs")]] ++
   map(\nd. [tx(padText(nd.id, 12))] ++ bar(if nd.tightness > 0.66 then Bad else if nd.tightness > 0.33 then Warn else Good, nd.tightness, 10) ++ [sp(Dim, " ${nd.kind}")], take(4, n.ranked)) ++
   (if n.crewNeedLabel == "" then [] else [[sp(Dim, "crew: "), tx(n.crewNeedLabel)]])
+
+-- ------------------------------------------------------------------ the people aboard (L2)
+
+-- A face for an emotion (the cast's portrait emotions), coloured by it: a picture before words
+-- until E1 brings the portraits.
+export pure func faceGlyph(emotion: string) -> Span = match emotion {
+  "happy" => sp(Good, "(^_^)"),
+  "worried" => sp(Warn, "(°_°)"),
+  "sad" => sp(Spire, "(;_;)"),
+  "angry" => sp(Bad, "(>_<)"),
+  _ => sp(Plain, "(-_-)")
+}
+
+pure func firstName(n: string) -> string = match split(n, " ") { f :: _ => f, [] => n }
+
+pure func roleWord(r: string) -> string = r
+
+-- Four bands as one coloured strip, each band's share of the width (content or high trust first).
+pure func bandStrip(tones: [Tone], bands: [int], width: int) -> [Span] = {
+  let tot = foldl(\a x. a + x, 0, bands)
+  if tot <= 0 then [sp(Dim, repeat("·", width))] else {
+    let cellsOf = map(\b. (b * width + tot / 2) / tot, bands)
+    let used = foldl(\a x. a + x, 0, cellsOf)
+    let fixedCells = match cellsOf { c0 :: rest => (c0 + width - used) :: rest, [] => [] }
+    flatMap(\tc. match tc { (t, c) => if c <= 0 then [] else [sp(t, repeat("█", c))] }, zipWith(\t c. (t, c), tones, fixedCells))
+  }
+}
+
+pure func moodTones() -> [Tone] = [Good, Plain, Warn, Bad]
+
+pure func shareText(f: float) -> string = "${show(roundInt(f * 100.0))}%"
+
+-- The Bridge's crew line: who is aboard and how they are, with the five faces.
+pure func crewLines(c: CrewView, w: int) -> [[Span]] =
+  if not c.on then [] else
+  [[sp(Strong, "crew "), tx("${thousands(c.total)} aboard · "), sp(Good, "calm ${shareText(c.calm)}"), tx(" · "), sp(Ship, "trust ${shareText(c.trusting)}"), tx(" · "),
+     sp(if c.unrest >= 0.35 then Bad else if c.unrest >= 0.2 then Warn else Dim, "unrest ${shareText(c.unrest)}"), sp(Dim, " · births: ${c.birthPolicy}")] ++
+     (if c.warned then [sp(Bad, "  mutiny warned")] else [])] ++
+  packGroups(map(\f. [faceGlyph(f.emotion), tx(" ${firstName(f.name)}")], c.faces), w)
+
+-- The Crew panel (f): the faces, then every department's mood and trust as coloured strips.
+pure func crewScreen(v: View, w: int) -> [[Span]] = {
+  let c = v.crew
+  if not c.on then [[sp(Dim, "   no crew in this run (it was recorded before the people aboard came to the loop)")]] else {
+    let sw = if narrow(w) then 12 else 20
+    let head = [[sp(Title, "the people aboard"), sp(Dim, "  ${thousands(c.total)} aboard · ${thousands(c.births)} born · ${thousands(c.deaths)} died · ${thousands(c.shipborn)} born aboard · oldest ${show(c.oldest)}")],
+      [tx("   births: "), sp(Strong, c.birthPolicy), sp(Dim, " (the birth council sets it) · "), sp(Mass, "${kilograms(c.growthMassKg)} of drive mass turned into people"), sp(Dim, " (70 kg each above the most aboard)")],
+      [tx("   unrest "), sp(if c.unrest >= 0.35 then Bad else Warn, shareText(c.unrest)), sp(Dim, " of adults trust the captain little or not at all: a warning at 35%, a mutiny at 50% two years after it")] ++
+        (if c.warned then [sp(Bad, "  · warned")] else []), []]
+    let faces = [[sp(Title, "the faces of the crew")]] ++ flatMap(\f. withBadges([tx("   "), faceGlyph(f.emotion), tx(" "), sp(Strong, f.name)],
+      [sp(Dim, "  the ${roleWord(f.role)}, ${f.department}"), sp(Ship, "  age ${show(roundInt(f.age))}"), sp(if f.trust < 35 then Bad else if f.trust < 50 then Warn else Good, "  trust ${show(f.trust)}"),
+       sp(Dim, "  ${f.emotion}")] ++ (if f.generation > 1 then [sp(Dim, "  (successor ${show(f.generation)})")] else []), w), c.faces)
+    let legend = [[sp(Dim, "   mood "), sp(Good, "█ content "), tx("█ uneasy "), sp(Warn, "█ strained "), sp(Bad, "█ breaking"), sp(Dim, "   trust "), sp(Good, "█ high "), tx("█ fair "), sp(Warn, "█ low "), sp(Bad, "█ none")]]
+    let rows = flatMap(\k. {
+      let name = if k.shipborn then "${k.department} ship-born" else k.department
+      let strips = [sp(Dim, " mood ")] ++ bandStrip(moodTones(), k.mood, sw) ++ [sp(Dim, " trust ")] ++ bandStrip(moodTones(), k.trust, sw)
+      if narrow(w) then [[tx("   "), sp(Strong, name), sp(Dim, "  ${show(k.headcount)}")], [tx("    ")] ++ strips]
+      else [[tx("   "), sp(Strong, padText(name, 22)), sp(Dim, padTextLeft(show(k.headcount), 5))] ++ strips]
+    }, filter(\k. k.headcount > 0, c.cohorts))
+    head ++ faces ++ [[], [sp(Title, "departments")]] ++ legend ++ rows
+  }
+}
 
 pure func whereLine(v: View) -> [Span] = match v.cruise {
   Some(c) => [sp(Strong, "in flight "), tx("to ${c.toName} · ${profileShort(c.profile)} · ")] ++ bar(Ship, frac(c.doneShipYears, c.legShipYears), 12) ++ [sp(Ship, " ${years(c.doneShipYears)} of ${years(c.legShipYears)} ship y")],
@@ -479,7 +546,7 @@ pure func pendingLines(v: View, w: int) -> [[Span]] = match v.phase {
     Some(pl) => withBadges([sp(Strong, "plan "), tx("${pl.name} by ${profileShort(pl.profile)}: ")], [sp(Ship, "${years(pl.cost.shipYears)} ship y  "), sp(Earth, "${years(pl.cost.earthYears)} Earth y  "), sp(Mass, kilograms(pl.cost.massKg))], w),
     None => []
   },
-  "decision" => match v.decision { Some(d) => [[sp(Warn, "decision "), sp(Strong, d.title)], [sp(Dim, "   ${d.brief}")]], None => [] },
+  "decision" => match v.decision { Some(d) => [[sp(Warn, "decision "), sp(Strong, d.title)]] ++ speakerLines(d) ++ (match d.speaker { Some(_) => [], None => [[sp(Dim, "   ${d.brief}")]] }), None => [] },
   "survey" => hindsightTeaser(v) ++ (match v.decision { Some(d) => [[sp(Good, "arrived: "), sp(Strong, d.title), sp(Dim, "  ${d.brief}")]], None => [] }),
   _ => []
 }
@@ -585,10 +652,11 @@ pure func galaxyLines(g: GalaxyView) -> [[Span]] =
    [sp(Dim, "   from the published prior (Sandberg, Drexler & Ord 2018) and ${show(g.worldsLearned)} worlds seen, ${show(g.arrivalsLearned)} arrivals")]]
 
 pure func bridge(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
-  let left = shipLines(v.ship, w)
-  let right = needLines(v.needs)
+  let left = shipLines(v.ship, w, v.crew.on)
+  let right = needLines(if v.crew.on then { v.needs | crewNeedLabel: "" } else v.needs)
   nowLines(v, w) ++ [[]] ++ homeList(u, v, w) ++ [[]] ++
   [[sp(Title, "clocks"), sp(Dim, "    watch tick "), sp(Strong, u.watch), sp(Dim, "  (t: off · month · year)")]] ++ clockLines(v.clocks, w) ++ [[]] ++
+  (if v.crew.on then crewLines(v.crew, w) ++ [[]] else []) ++
   galaxyLines(v.galaxy) ++ [[]] ++
   (if w >= 96 then beside(left, 58, 2, right) else left ++ [[]] ++ right) ++ (if v.phase == "survey" || length(hindsightTeaser(v)) == 0 then [] else [[]] ++ hindsightTeaser(v))
 }
@@ -762,8 +830,14 @@ pure func actionRows(v: View, w: int, withReasons: bool) -> [[Span]] =
     else [[tx("   "), keycap(a.key), tx(" "), sp(tone, padText(a.label, 24))] ++ costs ++ why]
   }, filter(\a. a.kind != "plan" && a.kind != "choose" && a.kind != "survey", v.actions))
 
+-- Who raises a crew card, and their words: the face first, then the name, then what they say.
+export pure func speakerLines(d: DecisionView) -> [[Span]] = match d.speaker {
+  Some(sp0) => [[tx("   "), faceGlyph(sp0.emotion), tx(" "), sp(Strong, sp0.name), sp(Dim, ", the ${sp0.role}")], [sp(Note, "     “${sp0.words}”")]],
+  None => []
+}
+
 pure func decisionCard(v: View, d: DecisionView, w: int) -> [[Span]] =
-  [[sp(Warn, "decision "), sp(Strong, d.title)], [sp(Dim, "   ${d.brief}")], []] ++
+  [[sp(Warn, "decision "), sp(Strong, d.title)]] ++ speakerLines(d) ++ [[sp(Dim, "   ${d.brief}")], []] ++
   flatMap(\o. optionRows(o, w) ++ [[sp(Dim, "       ${o.summary}")]], d.options)
 
 pure func plansScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = match v.decision {
@@ -787,6 +861,7 @@ pure func eventMark(e: Event) -> [Span] = match e.kind {
   "reply" => [sp(Earth, "✉ ${e.title}"), sp(Earth, match e.sentYears { Some(y) => " (sent ${years(y)})", None => "" })],
   "decision" => [sp(Bad, "! "), sp(Strong, e.title)],
   "answer" => [sp(Warn, "↳ "), tx(e.title)],
+  "crew" => [sp(Spire, "☉ "), sp(Strong, e.title), sp(Dim, if e.text == "" then "" else ": ${e.text}")],
   "arrival" => [sp(Good, "◎ "), sp(Strong, e.title)],
   "hindsight" => [sp(Light, "◐ "), tx(e.title)],
   "survey" => [sp(Good, "⌕ "), tx(e.title)],
@@ -957,7 +1032,8 @@ pure func notesScreen(u: UiView, w: int) -> [[Span]] =
 
 pure func helpScreen(w: int) -> [[Span]] =
   [[sp(Title, "keys"), sp(Dim, "   the action bar at the bottom always lists what you can do now, and every key in it works from any panel")],
-   [tx("   "), keycap("b"), tx(" bridge  "), keycap("m"), tx(" star chart  "), keycap("o"), tx(" plans  "), keycap("r"), tx(" timeline (the time that passed, row by row)  "), keycap("i"), tx(" hindsight  "), keycap("l"), tx(" log  "), keycap("j"), tx(" notes")],
+   [tx("   "), keycap("b"), tx(" bridge  "), keycap("m"), tx(" star chart  "), keycap("o"), tx(" plans  "), keycap("f"), tx(" crew  "), keycap("r"), tx(" timeline (the time that passed, row by row)  "), keycap("i"), tx(" hindsight  "), keycap("l"), tx(" log  "), keycap("j"), tx(" notes")],
+   [tx("   the crew raise things as the years pass, in flight and at rest: a skip or a wait stops at their card; every option shows what it does to them first")],
    [tx("   "), keycap("1"), tx("-"), keycap("9"), tx(" pick a star; 10+: both digits together (on one line, or quickly)   "), keycap("↑"), keycap("↓"), tx(" step through")],
    [tx("   during a decision or a survey the digits answer it (the action bar); the chart then has no keys")],
    [tx("   then "), keycap("c"), tx(" conserve  "), keycap("s"), tx(" cruise  "), keycap("p"), tx(" push   "), keycap("h"), tx(" the way home")],
@@ -984,6 +1060,7 @@ pure func endingTitle(kind: string) -> string = match kind {
   "captain_died" => "the captain's years ran out",
   "earth_clock" => "Earth's clock ran out",
   "ended_at_sol" => "the voyage ended at Sol",
+  "mutiny" => "the crew took the ship",
   _ => kind
 }
 

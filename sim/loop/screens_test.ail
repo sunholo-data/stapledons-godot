@@ -5,9 +5,9 @@ module stapledons/sim/loop/screens_test
 -- its numbers are made up for layout, and no screen computes any of them. `screensVm` runs
 -- every check on the strict VM and the interpreter; `screensDemo` prints every screen in line
 -- mode, compared with tests/fixtures/loop/screens_golden.txt.
-import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
+import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView, CrewView,
   CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost)
-import ./screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
+import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
   screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems)
 import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits)
 import ./draw (lineCells, cells)
@@ -78,8 +78,53 @@ export pure func baseView() -> View = {
             { key: "e", kind: "end", label: "end the voyage", target: "", choice: "", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] }],
   ending: None,
   galaxy: { radiusLy: 3000.0, habitableWorlds: 20852139.56, livingShare: 0.5009, livingExpected: 10445522.57, mindsExpected: 469.72,
-            noMindsChance: 0.7115, worldsLearned: 0, arrivalsLearned: 0 }
+            noMindsChance: 0.7115, worldsLearned: 0, arrivalsLearned: 0 },
+  crew: crewFixture()
 }
+
+-- The people aboard, made up for layout (L2): two departments, one split into its ship-born, and
+-- the five faces, one a successor.
+export pure func crewFixture() -> CrewView = {
+  on: true, total: 1032, births: 61, deaths: 19, birthPolicy: "hold", calm: 0.84, trusting: 0.71, unrest: 0.22, warned: false,
+  growthMassKg: 2940.0, shipborn: 48, oldest: 63,
+  cohorts: [{ id: "engineering", department: "engineering", shipborn: false, headcount: 140, mood: [96, 36, 8, 0], trust: [44, 84, 12, 0], pressure: 6 },
+            { id: "hydroponics", department: "hydroponics", shipborn: false, headcount: 120, mood: [80, 30, 8, 2], trust: [30, 70, 14, 6], pressure: 11 },
+            { id: "hydroponics-shipborn", department: "hydroponics", shipborn: true, headcount: 40, mood: [30, 10, 0, 0], trust: [6, 30, 4, 0], pressure: 2 },
+            { id: "children", department: "children", shipborn: false, headcount: 0, mood: [0, 0, 0, 0], trust: [0, 0, 0, 0], pressure: 0 }],
+  faces: [{ role: "engineer", name: "Niamh Muller", department: "engineering", age: 45.2, emotion: "worried", trust: 64, generation: 1 },
+          { role: "medic", name: "Lakshmi Nair", department: "infirmary", age: 39.2, emotion: "happy", trust: 72, generation: 1 },
+          { role: "analyst", name: "Isha Patel", department: "archive", age: 37.2, emotion: "angry", trust: 31, generation: 1 },
+          { role: "pilot", name: "Yusuf Mansour", department: "navigation", age: 33.2, emotion: "neutral", trust: 58, generation: 1 },
+          { role: "counselor", name: "Selam Mwangi", department: "habitation", age: 30.0, emotion: "sad", trust: 47, generation: 2 }]
+}
+
+-- A crew card at rest (L2): the speaker, their words, options with what each does to the people.
+pure func cardView() -> View = cardOf(baseView())
+export pure func cardOf(b: View) -> View = {
+  b | phase: "decision", candidates: [], home: None,
+  decision: Some({ id: "commons_market_dispute", title: "Commons Exchange & Water-Shift Dispute", brief: "Gardeners and workshop crews both claim the evening condenser shift.",
+    speaker: Some({ role: "engineer", name: "Niamh Muller", emotion: "worried", words: "Both sides have a case. The water only runs one way at a time." }),
+    options: [{ key: "1", id: "favor_garden_misting", label: "Guarantee Evening Mist for Terraces", summary: "Protects the terrace yield", badges: ["hydroponics +31 calm +30 trust", "engineering -42 calm -40 trust", "Niamh Muller -8 trust", "water -4%", "garden +4%"] },
+              { key: "2", id: "favor_bay_quench", label: "Grant Quench Window to Workshops", summary: "Keeps the bays at full output", badges: ["engineering +40 trust", "hydroponics -30 calm -31 trust", "Niamh Muller +5 trust", "water -4%"] },
+              { key: "3", id: "publish_shared_ledger", label: "Publish Open Condenser Schedule", summary: "Everyone sees the schedule", badges: ["engineering +8 trust", "hydroponics +9 trust", "water -6%"] }] }),
+  actions: [{ key: "1", kind: "choose", label: "Guarantee Evening Mist for Terraces", target: "commons_market_dispute", choice: "favor_garden_misting", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] },
+            { key: "2", kind: "choose", label: "Grant Quench Window to Workshops", target: "commons_market_dispute", choice: "favor_bay_quench", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] },
+            { key: "3", kind: "choose", label: "Publish Open Condenser Schedule", target: "commons_market_dispute", choice: "publish_shared_ledger", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] }]
+}
+
+-- crewPanel: the Crew panel and a crew card at every width from 48 to 160: every face's name, every
+-- department, the speaker's words and every option's badges on screen, nothing clipped or wider.
+pure func checkCrewPanel() -> bool = allOf(flatMap(\w. {
+  let panel = frameOf(defaultProfile(), Crew, baseView(), 0, w, 0)
+  let card = frameOf(defaultProfile(), Bridge, cardView(), 0, w, 0)
+  let flat = \t. join(" ", map(trim, split(t, "\n")))
+  [widthsOk(panel, w), widthsOk(card, w), not contains(panel, "…"), not contains(card, "…"),
+   allOf(map(\f. contains(panel, f.name), (baseView()).crew.faces)),
+   contains(panel, "engineering"), contains(panel, "hydroponics ship-born"),
+   contains(flat(card), "Both sides have a case."), contains(card, "Niamh Muller"),
+   allOf(map(\b. contains(flat(card), "[${b}]"), ["water -6%", "Niamh Muller +5 trust"]))]
+}, [48, 56, 60, 80, 100, 160]))
+test "crewPanel: the Crew panel and a crew card fit 48 to 160 columns: every face, department, the speaker's words and every badge, nothing clipped" { checkCrewPanel() }
 
 pure func plannedView() -> View = plannedOf(baseView())
 export pure func plannedOf(b: View) -> View = {
@@ -98,7 +143,7 @@ export pure func surveyOf(b: View) -> View = {
   decision: Some({ id: "stopover", title: "Tau Ceti e: how long to stay", brief: "A longer survey learns more and costs ship time.",
                    options: [{ key: "1", id: "flyby", label: "flyby", summary: "keep going; learn little", badges: [] },
                              { key: "2", id: "survey_30", label: "30-day survey", summary: "a month aboard; the picture firms up", badges: ["evidence"] },
-                             { key: "3", id: "harvest_90", label: "90-day harvest", summary: "a season; water and garden", badges: ["water", "garden"] }] }),
+                             { key: "3", id: "harvest_90", label: "90-day harvest", summary: "a season; water and garden", badges: ["water", "garden"] }], speaker: None }),
   legs: [{ index: 1, from: "sol", to: "w2", toName: "Tau Ceti e", profile: "standard_cruise", shipYears: 5.95, earthYears: 14.3, massKg: 7770.0, departShipYears: 4.2, departEarthYears: 4210.0, arrived: true }],
   actions: [{ key: "1", kind: "survey", label: "flyby", target: "stopover", choice: "flyby", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] },
             { key: "2", kind: "survey", label: "30-day survey", target: "stopover", choice: "survey_30", cost: { shipYears: 0.08, earthYears: 0.08, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] },
@@ -276,10 +321,10 @@ pure func keyWorks(s: ScreenId, v: View, sel: int, it: HomeItem) -> bool = {
   else (keys(u, v, ["1"])).ui.selected == 1
 }
 
-pure func screensOf() -> [ScreenId] = [Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help]
+pure func screensOf() -> [ScreenId] = [Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help]
 
 pure func checkActionBar() -> bool = {
-  let views = [baseView(), plannedView(), surveyView(), endedView()]
+  let views = [baseView(), plannedView(), surveyView(), cardView(), endedView()]
   let widths = [48, 56, 60, 72, 80, 100, 160]
   allOf(flatMap(\v. flatMap(\sel. {
     let items = nowItems(v, sel)
@@ -309,6 +354,7 @@ export pure func screensDemo(n: int) -> string = {
     [("bridge docked", Bridge, baseView(), 0), ("chart, star 2 picked", Chart, baseView(), 2), ("plans, star 12 picked", Plans, baseView(), 12),
      ("bridge planned", Bridge, plannedView(), 0), ("ribbon", Timeline, baseView(), 0), ("hindsight + survey", Hindsight, surveyView(), 0),
      ("plans + survey", Plans, surveyView(), 0), ("log", Log, surveyView(), 0), ("notes", Notes, baseView(), 0), ("help", Help, baseView(), 0),
+     ("crew", Crew, baseView(), 0), ("bridge, a crew card", Bridge, cardView(), 0),
      ("chronicle", Bridge, endedView(), 0)])
   join("\n", blocks)
 }
@@ -316,6 +362,5 @@ export pure func screensDemo(n: int) -> string = {
 test "screensDemo is deterministic" { screensDemo(0) == screensDemo(1) }
 
 export pure func screensVm(n: int) -> string =
-  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar()
+  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkCrewPanel()
   then "screens-ok" else "screens-BAD"
-

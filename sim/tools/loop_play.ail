@@ -49,6 +49,13 @@ pure func recordUniverse(runFile: Option[string]) -> string = match runFile {
   Some(text) => match decodeRun(text) { Ok(r) => r.universe, Err(_) => legacyUniverse() }
 }
 
+-- The setup a recorded run was played with: its universe, and whether the people aboard lived
+-- through it (a run recorded before L2 has no life in its header and replays without them).
+pure func withRecord(s: Setup, runFile: Option[string]) -> Setup = match runFile {
+  None => s,
+  Some(text) => match decodeRun(text) { Ok(r) => { s | universe: r.universe, life: r.life }, Err(_) => { s | universe: legacyUniverse(), life: false } }
+}
+
 pure func modeOf(m: string) -> Mode = match m { "native" => Native, "line" => Line, "plain" => Plain, _ => Auto }
 
 -- ------------------------------------------------------------------ files
@@ -191,7 +198,7 @@ export func replay(a: { run: string, profile: string, setup: string }) -> () ! {
       exit(1)
     },
     Some(seed) => {
-      let s = feedAll(start(seed, withUniverse(setupOf(a.setup), recordUniverse(Some(runFile))), a.profile), keyEvents)
+      let s = feedAll(start(seed, withRecord(setupOf(a.setup), Some(runFile)), a.profile), keyEvents)
       let wantMd = readFile("${base}.md")
       let mdSame = transcript(s) == wantMd
       let inputsSame = map(\i. i.key, s.inputs) == runInputKeys(runFile)
@@ -336,7 +343,7 @@ export func step(a: StepArgs) -> () ! {IO, FS} {
   let mdPath = "${base}.md"
   let runFile = readIf(a.run)
   let keysFile = readIf(keysPath)
-  match resumeSession(a.run, a.seed, withUniverse(setupOf(a.setup), recordUniverse(runFile)), a.profile, runFile, keysFile) {
+  match resumeSession(a.run, a.seed, withRecord(setupOf(a.setup), runFile), a.profile, runFile, keysFile) {
     Err(e) => {
       println(errorLine(e))
       exit(1)

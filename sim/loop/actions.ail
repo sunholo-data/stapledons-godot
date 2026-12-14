@@ -7,7 +7,7 @@ module stapledons/sim/loop/actions
 -- profiles or from the decision's own effect record (D-21). No formula here.
 
 import stapledons/sim/loop/types (Action, Cost, noCost)
-import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Over, loopParams, origin)
+import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Council, Over, loopParams, origin)
 import stapledons/sim/loop/truth (WorldPos)
 import stapledons/sim/loop/knowledge (Knowledge, predictAt)
 import stapledons/sim/data/presets (Preset, presetOf)
@@ -335,6 +335,7 @@ export pure func legal(s: GameState) -> [Action] =
     Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ baskActions(s) ++ stareActions(s),
     InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d), None => [] },
     Survey(d) => decisionActions("survey", d),
+    Council(d) => decisionActions("choose", d),
     Over(_) => []
   }
 

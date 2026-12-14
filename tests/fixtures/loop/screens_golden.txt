@@ -1,7 +1,7 @@
 === bridge docked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  r Timeline  i Hindsight  l Log  j Notes  ? Help                        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 at Sol · 0.00 ly from Sol · 0 legs flown                                                            
                                                                                                     
@@ -15,6 +15,9 @@ SHIP   █████████████▋░░░░░░░░░░�
 EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
 LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
+crew 1,032 aboard · calm 84% · trust 71% · unrest 22% · births: hold                                
+ (°_°) Niamh  (^_^) Lakshmi  (>_<) Isha  (-_-) Yusuf  (;_;) Selam                                   
+                                                                                                    
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
    minds now ~470 worlds on average · 71% chance there are none                                     
    life now  ~10.4 million worlds · 50% of an unseen habitable world                                
@@ -23,8 +26,8 @@ the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds
 mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
 water    ████████████▊░░░ 80%                               water       ████████░░ consumable       
 garden   █████████▋░░░░░░ 60%                               garden      █████░░░░░ life             
-crew     ███████████▎░░░░ cohesion 70%                      power       ██░░░░░░░░ energy           
-archive  ████████░░░░░░░░ trust 50%                         crew: the crew wants a planet under them
+crew     ███████████▎░░░░ calm 70%                          power       ██░░░░░░░░ energy           
+archive  ████████░░░░░░░░ trust 50%                                                                 
 sensors  ██████▍░░░░░░░░░ calibrated 40%                                                            
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -33,7 +36,7 @@ sensors  ██████▍░░░░░░░░░ calibrated 40%
 === chart, star 2 picked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  r Timeline  i Hindsight  l Log  j Notes  ? Help                        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                       ly  light      life     minds
   100%┤                              [1]  ○ Alpha Centauri            4.4   4.37       24%        0%
@@ -68,7 +71,7 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
 === plans, star 12 picked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  r Timeline  i Hindsight  l Log  j Notes  ? Help                        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 reason card [12] ○ Wolf 1061 c · habitable zone · none · 14.0 ly · light 14.0 y old                 
    the light says now: life 34%  minds 0%                                                           
@@ -97,7 +100,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 === bridge planned
  ◇ PLANNED Tau Ceti e by cruise: y commits (final), x cancels           STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  r Timeline  i Hindsight  l Log  j Notes  ? Help                        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 at Sol · 0.00 ly from Sol · 0 legs flown                                                            
 plan Tau Ceti e by cruise: 5.95 ship y  14.3 Earth y  7,770 kg                                      
@@ -111,6 +114,9 @@ SHIP   █████████████▋░░░░░░░░░░�
 EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
 LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
+crew 1,032 aboard · calm 84% · trust 71% · unrest 22% · births: hold                                
+ (°_°) Niamh  (^_^) Lakshmi  (>_<) Isha  (-_-) Yusuf  (;_;) Selam                                   
+                                                                                                    
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
    minds now ~470 worlds on average · 71% chance there are none                                     
    life now  ~10.4 million worlds · 50% of an unseen habitable world                                
@@ -119,8 +125,8 @@ the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds
 mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
 water    ████████████▊░░░ 80%                               water       ████████░░ consumable       
 garden   █████████▋░░░░░░ 60%                               garden      █████░░░░░ life             
-crew     ███████████▎░░░░ cohesion 70%                      power       ██░░░░░░░░ energy           
-archive  ████████░░░░░░░░ trust 50%                         crew: the crew wants a planet under them
+crew     ███████████▎░░░░ calm 70%                          power       ██░░░░░░░░ energy           
+archive  ████████░░░░░░░░ trust 50%                                                                 
 sensors  ██████▍░░░░░░░░░ calibrated 40%                                                            
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -129,7 +135,7 @@ sensors  ██████▍░░░░░░░░░ calibrated 40%
 === ribbon
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  r Timeline  i Hindsight  l Log  j Notes  ? Help                        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 0.00 → 5.95 y · Earth 0.00 → 14.3 y · age 30.0 → 36.0                
 7 rows: a row a ship month, a year on long legs and waits · watch tick off (t)                      
@@ -152,7 +158,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 === hindsight + survey
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
- b Bridge  m Chart  o Plans  r Timeline  i Hindsight  l Log  j Notes  ? Help                        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 hindsight Tau Ceti e · light left at -11.9 · committed 0.00 · arrived 14.3 (Earth years)            
 the light was 11.9 y old at commit, 26.2 y old by arrival · hint · seen: o2_ch4                     
@@ -186,7 +192,7 @@ decision Tau Ceti e: how long to stay
 === plans + survey
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
- b Bridge  m Chart  o Plans  r Timeline  i Hindsight  l Log  j Notes  ? Help                        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 decision Tau Ceti e: how long to stay                                                               
    A longer survey learns more and costs ship time.                                                 
@@ -204,7 +210,7 @@ decision Tau Ceti e: how long to stay
 === log
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
- b Bridge  m Chart  o Plans  r Timeline  i Hindsight  l Log  j Notes  ? Help                        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
   1 Tau Ceti e                  cruise      5.95 ship y    14.3 Earth y  7,770 kg  arrived          
@@ -225,7 +231,7 @@ recent   ship y │ Earth y │ what
 === notes
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  r Timeline  i Hindsight  l Log  j Notes  ? Help                        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 your notes  (n writes one; they go into the run file beside your next move, never into the game)    
    none yet                                                                                         
@@ -236,12 +242,14 @@ your notes  (n writes one; they go into the run file beside your next move, neve
 === help
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
- b Bridge  m Chart  o Plans  r Timeline  i Hindsight  l Log  j Notes  ? Help                        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 keys   the action bar at the bottom always lists what you can do now, and every key in it works from
   any panel                                                                                         
-   [b] bridge  [m] star chart  [o] plans  [r] timeline (the time that passed, row by row)  [i]      
-     hindsight  [l] log  [j] notes                                                                  
+   [b] bridge  [m] star chart  [o] plans  [f] crew  [r] timeline (the time that passed, row by row) 
+     [i] hindsight  [l] log  [j] notes                                                              
+   the crew raise things as the years pass, in flight and at rest: a skip or a wait stops at their  
+     card; every option shows what it does to them first                                            
    [1]-[9] pick a star; 10+: both digits together (on one line, or quickly)   [↑][↓] step through   
    during a decision or a survey the digits answer it (the action bar); the chart then has no keys  
    then [c] conserve  [s] cruise  [p] push   [h] the way home                                       
@@ -268,10 +276,79 @@ colours
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [w] wait a year  [e] end the voyage                                            
  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+=== crew
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+the people aboard  1,032 aboard · 61 born · 19 died · 48 born aboard · oldest 63                    
+   births: hold (the birth council sets it) · 2,940 kg of drive mass turned into people (70 kg each 
+     above the most aboard)                                                                         
+   unrest 22% of adults trust the captain little or not at all: a warning at 35%, a mutiny at 50%   
+     two years after it                                                                             
+                                                                                                    
+the faces of the crew                                                                               
+   (°_°) Niamh Muller  the engineer, engineering  age 45  trust 64  worried                         
+   (^_^) Lakshmi Nair  the medic, infirmary  age 39  trust 72  happy                                
+   (>_<) Isha Patel  the analyst, archive  age 37  trust 31  angry                                  
+   (-_-) Yusuf Mansour  the pilot, navigation  age 33  trust 58  neutral                            
+   (;_;) Selam Mwangi  the counselor, habitation  age 30  trust 47  sad  (successor 2)              
+                                                                                                    
+departments                                                                                         
+   mood █ content █ uneasy █ strained █ breaking   trust █ high █ fair █ low █ none                 
+   engineering             140 mood ████████████████████ trust ████████████████████                 
+   hydroponics             120 mood ████████████████████ trust ████████████████████                 
+   hydroponics ship-born    40 mood ████████████████████ trust ████████████████████                 
+▣ portrait: the five faces of the crew, as they feel now                                            
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ [1-12] pick a star  [w] wait a year  [e] end the voyage                                            
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+=== bridge, a crew card
+ ■ HELD at Sol: the crew need an answer                                 STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+at Sol · 0.00 ly from Sol · 0 legs flown                                                            
+decision Commons Exchange & Water-Shift Dispute                                                     
+   (°_°) Niamh Muller, the engineer                                                                 
+     “Both sides have a case. The water only runs one way at a time.”                               
+                                                                                                    
+what you can do now   ↑↓ and Enter, or press the key                                                
+   [1] Guarantee Evening Mist for Terraces                                                          
+       [hydroponics +31 calm +30 trust] [engineering -42 calm -40 trust] [Niamh Muller -8 trust]    
+       [water -4%] [garden +4%]                                                                     
+   [2] Grant Quench Window to Workshops                                                             
+       [engineering +40 trust] [hydroponics -30 calm -31 trust] [Niamh Muller +5 trust] [water -4%] 
+   [3] Publish Open Condenser Schedule [engineering +8 trust] [hydroponics +9 trust] [water -6%]    
+                                                                                                    
+clocks    watch tick off  (t: off · month · year)                                                   
+SHIP   █████████████▋░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 34.2 of 100 · 4.20 y aboard                 
+EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
+LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
+                                                                                                    
+crew 1,032 aboard · calm 84% · trust 71% · unrest 22% · births: hold                                
+ (°_°) Niamh  (^_^) Lakshmi  (>_<) Isha  (-_-) Yusuf  (;_;) Selam                                   
+                                                                                                    
+the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
+   minds now ~470 worlds on average · 71% chance there are none                                     
+   life now  ~10.4 million worlds · 50% of an unseen habitable world                                
+   from the published prior (Sandberg, Drexler & Ord 2018) and 0 worlds seen, 0 arrivals            
+                                                                                                    
+mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
+water    ████████████▊░░░ 80%                               water       ████████░░ consumable       
+garden   █████████▋░░░░░░ 60%                               garden      █████░░░░░ life             
+crew     ███████████▎░░░░ calm 70%                          power       ██░░░░░░░░ energy           
+archive  ████████░░░░░░░░ trust 50%                                                                 
+sensors  ██████▍░░░░░░░░░ calibrated 40%                                                            
+▣ picture: the bridge, Sol outside                                                                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ [1] Guarantee Evening Mist for Terraces  [2] Grant Quench Window to Workshops                      
+ [3] Publish Open Condenser Schedule                                                                
+ [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
 === chronicle
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
- b Chronicle  m Chart  o Plans  r Timeline  i Hindsight  l Log  j Notes  ? Help                     
+ b Chronicle  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help             
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  
 The ship came home to Sol.                                                                          
