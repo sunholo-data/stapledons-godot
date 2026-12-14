@@ -11,7 +11,7 @@ Kernel version: `loop-kernel-0.1.0` (`types.kernelVersion()`). The types live in
 
 | Module | Function | What it does |
 |---|---|---|
-| `stapledons/sim/loop/types` | `defaultSetup() -> Setup` | Standard difficulty, preset `stapledon`, 12 candidates, no test dilemma |
+| `stapledons/sim/loop/types` | `defaultSetup() -> Setup` | Standard difficulty, universe `select`, 12 candidates, no test dilemma |
 | `stapledons/sim/loop/step` | `newGame(seed: int, setup: Setup) -> GameState` | Sol, Earth year 0, captain 30, free mass 20,000 kg; the first look at the sky is done |
 | `stapledons/sim/loop/step` | `legal(s: GameState) -> [Action]` | The actions legal now, each with bound costs (empty once the run has ended) |
 | `stapledons/sim/loop/step` | `step(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal]` | Applies the action whose **key** is `a.key` (the other fields are ignored; the kernel uses its own copy). Total: an illegal key is refused with a reason and the state is unchanged |
@@ -34,7 +34,7 @@ game imports allow-listed; each rule has a control that must trip it.
 | Field | Type | Meaning |
 |---|---|---|
 | `setupId` | string | Recorded in the run header ("standard", "test-dilemma") |
-| `presetId` | string | Universe preset. Hidden: never shown |
+| `universe` | string | How the universe is drawn: `select` (default), `pure` or `dial:<preset>` (see "Universe modes"). The mode is the player's choice; the universe it draws is hidden until the end |
 | `earthClockYears` | float | Earth's clock at Standard: 100,000. The run ends when Earth's clock runs out |
 | `endAge` | float | The captain's age at which the run ends: 100 |
 | `maxCandidates` | int | Destinations on the chart (keys `1`..`n`) |
@@ -42,6 +42,21 @@ game imports allow-listed; each rule has a control that must trip it.
 
 The kernel reads no file: stars are embedded (`sim/loop/stars.ail`), so `newGame` needs nothing
 else.
+
+### Universe modes
+
+Design `loop-lab.md` §1 "Universe modes"; `sim/universe.ail` on `sunholo/worlds` 0.3.1.
+
+| Mode | The universe | Far field |
+|---|---|---|
+| `select` | Honest 1-in-N anthropic selection: keyed draws from the literature's priors (`universe.drawUniforms(seed, n)`), the first one `stapledon3000LySetting` accepts (3 to 800 living, detectable civilisations within 3,000 ly, at least 10 ended, at least 0.25 late arrivals). Never tilted or relaxed. The acceptance probability is pinned (`truth.selectAcceptance()`, p = 0.0374, one draw in 27; `make loop-test` checks it against the package on the strict VM). Cap 10,000 draws | 3,000 ly |
+| `pure` | Draw #1, unselected (hardcore). Most are empty within reach | 3,000 ly |
+| `dial:<preset>` | A preset dial (`sim/data/presets`: `lonely`, `scattered`, `stapledon`, `teeming`); `dial:stapledon` is the kernel before the modes | the Gaia sphere, 326 ly |
+
+The same seed draws the same universe. The universe (its parameters, draw number and 1-in-N) is
+hidden truth: no `View` carries it until the run ends, when `ChronicleView.universe` reveals it.
+`make play UNIVERSE=select|pure|dial:<preset>` chooses the mode (an unknown one is refused);
+`make loop-minds` measures what each mode puts within the ship's reach.
 
 ## Phases and keys
 
@@ -137,7 +152,7 @@ the course the ship sent home at commit, received when its light reaches the shi
 | `legs` | [`LegView`] | Legs flown |
 | `recent` | [`Event`] | The last 60 events |
 | `actions` | [`Action`] | Same as `legal(s)` |
-| `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`), legs, stars visited, totals, every hindsight. Facts only, no score |
+| `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`), legs, stars visited, totals, every hindsight, and `universe` (`UniverseView`, below). Facts only, no score |
 | `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
 
 `ProfileView`: `key`, `kind`, `label`, `cost`, `cruiseOneMinusBeta`, `cruiseGamma`,
@@ -145,6 +160,14 @@ the course the ship sent home at commit, received when its light reaches the shi
 the leg takes no ship time),
 `affordable`, `massReserveFraction`, `predicted` (`exact` or `none`), `noPredictionReason`,
 `arrivalBelief`, `livingAtArrival`, `techAtArrival`, `offer`.
+
+`UniverseView` (only in the chronicle): `mode` (`select`, `pure`, `dial`), `name`, `drawIndex`
+(select: the draw accepted; pure: 1; dial: 0), `oneInN` (select: draws per accepted universe on
+average; pure: 1; dial: 1 over the prior chance of a universe this kind to minds or kinder),
+`acceptanceProb`, `accepted` (whether the selection setting accepts this universe),
+`luckOverMedianDex`, `expectedFound`, `expectedEnded`, `expectedLate` (the setting's expected
+counts within `sectorLy`), and `lines` (the same facts as sentences of at most 76 characters).
+JSON key `universe` with snake_case fields.
 
 `BeliefView.p` is eight probabilities in the order sterile, microbial, complex, pretech,
 technological, remnant, transcended, ecocide.
@@ -154,12 +177,15 @@ technological, remnant, transcended, ecocide.
 NDJSON. Line 1 is the header, then one line per input:
 
 ```
-{"kind":"header","seed":7,"kernel":"loop-kernel-0.1.0","setup":"standard"}
+{"kind":"header","seed":7,"kernel":"loop-kernel-0.1.0","setup":"standard","universe":"select"}
 {"kind":"input","key":"3s"}
 {"kind":"input","key":"y","note":"pushing feels wrong here"}
 ```
 
-Notes are never passed to `step`; a run replays identically with or without them.
+Notes are never passed to `step`; a run replays identically with or without them. The header's
+`universe` is the setup's mode; a header without one was recorded before the universe modes and
+replays as `dial:stapledon` (the writer also omits it for that mode, so such files stay byte for
+byte the same; `make loop-replay-test` replays one to its original events).
 
 The run record is authoritative for the simulation. The TUI's key log (`<run>.keys`) only replays
 what the person saw, and `loop_play --entry step` resumes from it only when it reproduces the
@@ -173,10 +199,11 @@ reproduce is never written over, and a refusal writes nothing (eval F1; `make lo
 | `record.encodeRun(r: Run) -> string`, `record.decodeRun(text) -> Result[Run, string]` | Whole file |
 | `record.replay(seed, setup, inputs: [Input]) -> Replayed` | `{ state, events, refusals }`: every input stepped in order; a refused input leaves the state unchanged and is listed |
 
-`Input = { key: string, note: Option[string] }`; `Run = { seed: int, kernel: string, setupId: string, inputs: [Input] }`.
+`Input = { key: string, note: Option[string] }`; `Run = { seed: int, kernel: string, setupId: string, universe: string, inputs: [Input] }`.
+`record.universeKnown(u)` says whether a universe mode is valid.
 `record.setupFor(id)` maps a header's setup id back to a `Setup` (`standard`, `test-dilemma`).
 Also: `record.input(key)` and `record.noted(key, note)` build inputs; `record.replayRun(r: Run) -> Result[Replayed, string]`
-replays a decoded file (an unknown setup id is an error); `record.replayDigest(r) -> string` is the byte witness
+replays a decoded file in its header's universe (an unknown setup id is an error); `record.replayDigest(r) -> string` is the byte witness
 the replay check compares (whole final state, final View, every event and refusal). `view.encodeView(v) -> string`
 is `encode(viewJson(v))`. Lines of any other `kind` are skipped by `decodeRun`, so later slices can add lines.
 

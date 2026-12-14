@@ -59,18 +59,18 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%        
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤     1 2 3 4 5                [1]  ● Alpha Centauri A · world  4.3   4.32       96%  1 in 47k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30       99%  1 in 53k
-      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9       99%  1 in 46k
-      ┤                   6          [5]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       60%  1 in 87k
-      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25       14% 1 in 280k
-      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        7% 1 in 470k
-      ┤                              [9]  ○ Barnard's Star · world 1  6.0   5.96       14% 1 in 270k
-      ┤     7 9 10                   [10] ○ Barnard's Star · world 2  6.0   5.96       14% 1 in 280k
-    0%┤     8  11 12                 [11] ○ Epsilon Eridani · HZ wor 10.5   10.5        7% 1 in 470k
-      └──────────────────────────    [12] ○ Epsilon Eridani · world  10.5   10.5        7% 1 in 470k
+  100%┤     111 3 4 5 6 7 8          [1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
+      ┤     9 10 12                  [2]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
+      ┤                              [3]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
+      ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
+      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
+      ┤                              [10] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
+    0%┤                              [11] ○ Barnard's Star · world 1  6.0   5.96       92% 1 in 640k
+      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96       92% 1 in 630k
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
@@ -88,29 +88,29 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤     1 2 3 4 5               ▶[1]  ● Alpha Centauri A · world  4.3   4.32       96%  1 in 47k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30       99%  1 in 53k
-      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9       99%  1 in 46k
-      ┤                   6          [5]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       60%  1 in 87k
-      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25       14% 1 in 280k
-      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        7% 1 in 470k
-      ┤                              [9]  ○ Barnard's Star · world 1  6.0   5.96       14% 1 in 270k
-      ┤     7 9 10                   [10] ○ Barnard's Star · world 2  6.0   5.96       14% 1 in 280k
-    0%┤     8  11 12                 [11] ○ Epsilon Eridani · HZ wor 10.5   10.5        7% 1 in 470k
-      └──────────────────────────    [12] ○ Epsilon Eridani · world  10.5   10.5        7% 1 in 470k
+  100%┤     111 3 4 5 6 7 8         ▶[1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
+      ┤     9 10 12                  [2]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
+      ┤                              [3]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
+      ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
+      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
+      ┤                              [10] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
+    0%┤                              [11] ○ Barnard's Star · world 1  6.0   5.96       92% 1 in 640k
+      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96       92% 1 in 630k
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
-   the light says now: life 96%  minds 1 in 47,000  · seen: planet, o2                              
+   the light says now: life 100%  minds 1 in 760,000  · seen: planet, o2                            
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
    [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
-   at arrival (cruise): alive 96%  minds 1 in 47,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 760,000                                              
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -124,29 +124,29 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤     1 2 3 4 5                [1]  ● Alpha Centauri A · world  4.3   4.32       96%  1 in 47k
-      ┤                             ▶[2]  ● Lalande 21185 · HZ world  8.3   8.30       99%  1 in 53k
-      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9       99%  1 in 46k
-      ┤                   6          [5]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       60%  1 in 87k
-      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25       14% 1 in 280k
-      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        7% 1 in 470k
-      ┤                              [9]  ○ Barnard's Star · world 1  6.0   5.96       14% 1 in 270k
-      ┤     7 9 10                   [10] ○ Barnard's Star · world 2  6.0   5.96       14% 1 in 280k
-    0%┤     8  11 12                 [11] ○ Epsilon Eridani · HZ wor 10.5   10.5        7% 1 in 470k
-      └──────────────────────────    [12] ○ Epsilon Eridani · world  10.5   10.5        7% 1 in 470k
+  100%┤     111 3 4 5 6 7 8          [1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
+      ┤     9 10 12                 ▶[2]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
+      ┤                              [3]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
+      ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
+      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
+      ┤                              [10] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
+    0%┤                              [11] ○ Barnard's Star · world 1  6.0   5.96       92% 1 in 640k
+      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96       92% 1 in 630k
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
-   the light says now: life 99%  minds 1 in 53,000  · seen: planet, o2_ch4                          
+   the light says now: life 100%  minds 1 in 900,000  · seen: planet, o2_ch4                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [2c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
    [2s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
    [2p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
-   at arrival (cruise): alive 99%  minds 1 in 53,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 900,000                                              
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -160,29 +160,29 @@ reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤     1 2 3 4 5               ▶[1]  ● Alpha Centauri A · world  4.3   4.32       96%  1 in 47k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30       99%  1 in 53k
-      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9       99%  1 in 46k
-      ┤                   6          [5]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       60%  1 in 87k
-      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25       14% 1 in 280k
-      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        7% 1 in 470k
-      ┤                              [9]  ○ Barnard's Star · world 1  6.0   5.96       14% 1 in 270k
-      ┤     7 9 10                   [10] ○ Barnard's Star · world 2  6.0   5.96       14% 1 in 280k
-    0%┤     8  11 12                 [11] ○ Epsilon Eridani · HZ wor 10.5   10.5        7% 1 in 470k
-      └──────────────────────────    [12] ○ Epsilon Eridani · world  10.5   10.5        7% 1 in 470k
+  100%┤     111 3 4 5 6 7 8         ▶[1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
+      ┤     9 10 12                  [2]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
+      ┤                              [3]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
+      ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
+      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
+      ┤                              [10] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
+    0%┤                              [11] ○ Barnard's Star · world 1  6.0   5.96       92% 1 in 640k
+      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96       92% 1 in 630k
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
-   the light says now: life 96%  minds 1 in 47,000  · seen: planet, o2                              
+   the light says now: life 100%  minds 1 in 760,000  · seen: planet, o2                            
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
    [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
-   at arrival (cruise): alive 96%  minds 1 in 47,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 760,000                                              
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -196,30 +196,30 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤     1 2 3 4 5                [1]  ● Alpha Centauri A · world  4.3   4.32       96%  1 in 47k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30       99%  1 in 53k
-      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9       99%  1 in 46k
-      ┤                   6          [5]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       60%  1 in 87k
-      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25       14% 1 in 280k
-      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        7% 1 in 470k
-      ┤                              [9]  ○ Barnard's Star · world 1  6.0   5.96       14% 1 in 270k
-      ┤     7 9 10                   [10] ○ Barnard's Star · world 2  6.0   5.96       14% 1 in 280k
-    0%┤     8  11 12                 [11] ○ Epsilon Eridani · HZ wor 10.5   10.5        7% 1 in 470k
-      └──────────────────────────   ▶[12] ○ Epsilon Eridani · world  10.5   10.5        7% 1 in 470k
+  100%┤     111 3 4 5 6 7 8          [1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
+      ┤     9 10 12                  [2]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
+      ┤                              [3]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
+      ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
+      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
+      ┤                              [10] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
+    0%┤                              [11] ○ Barnard's Star · world 1  6.0   5.96       92% 1 in 640k
+      └──────────────────────────   ▶[12] ○ Barnard's Star · world 2  6.0   5.96       92% 1 in 630k
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
-reason card [12] ○ Epsilon Eridani · world 1 · habitable zone · none · 10.5 ly · light 10.5 y old   
-   the light says now: life 7%  minds 1 in 470,000  · seen: planet                                  
+reason card [12] ○ Barnard's Star · world 2 · habitable zone · none · 6.0 ly · light 5.96 y old     
+   the light says now: life 92%  minds 1 in 630,000  · seen: planet                                 
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
-   [12c] conserve ▰▰▰▰▱   5.03  ▰▰▱▱▱   11.6  ×2.3       ▰▱▱▱▱      4 kg    22.1 y                  
-   [12s] cruise   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ×7.1       ▰▰▱▱▱      9 kg    21.1 y                  
-   [12p] push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.5  ×148       ▰▰▰▱▱     89 kg    21.0 y                  
-   at arrival (cruise): alive 7%  minds 1 in 470,000                                                
-   offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
+   [12c] conserve ▰▰▰▱▱   2.86  ▰▰▱▱▱   6.61  ×2.3       ▰▱▱▱▱      4 kg    12.6 y                  
+   [12s] cruise   ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ×7.1       ▰▰▱▱▱      7 kg    12.0 y                  
+   [12p] push     ▰▱▱▱▱   0.04  ▰▰▱▱▱   5.96  ×148       ▰▰▰▱▱     55 kg    11.9 y                  
+   at arrival (cruise): alive 92%  minds 1 in 630,000                                               
+   offer vs need  water ┃█░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
@@ -232,29 +232,29 @@ reason card [12] ○ Epsilon Eridani · world 1 · habitable zone · none · 10.
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤     1 2 3 4 5               ▶[1]  ● Alpha Centauri A · world  4.3   4.32       96%  1 in 47k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30       99%  1 in 53k
-      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9       99%  1 in 46k
-      ┤                   6          [5]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       60%  1 in 87k
-      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25       14% 1 in 280k
-      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        7% 1 in 470k
-      ┤                              [9]  ○ Barnard's Star · world 1  6.0   5.96       14% 1 in 270k
-      ┤     7 9 10                   [10] ○ Barnard's Star · world 2  6.0   5.96       14% 1 in 280k
-    0%┤     8  11 12                 [11] ○ Epsilon Eridani · HZ wor 10.5   10.5        7% 1 in 470k
-      └──────────────────────────    [12] ○ Epsilon Eridani · world  10.5   10.5        7% 1 in 470k
+  100%┤     111 3 4 5 6 7 8         ▶[1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
+      ┤     9 10 12                  [2]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
+      ┤                              [3]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
+      ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
+      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
+      ┤                              [10] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
+    0%┤                              [11] ○ Barnard's Star · world 1  6.0   5.96       92% 1 in 640k
+      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96       92% 1 in 630k
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
-   the light says now: life 96%  minds 1 in 47,000  · seen: planet, o2                              
+   the light says now: life 100%  minds 1 in 760,000  · seen: planet, o2                            
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
    [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
-   at arrival (cruise): alive 96%  minds 1 in 47,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 760,000                                              
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -268,29 +268,29 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤     1 2 3 4 5               ▶[1]  ● Alpha Centauri A · world  4.3   4.32       96%  1 in 47k
-      ┤                              [2]  ● Lalande 21185 · HZ world  8.3   8.30       99%  1 in 53k
-      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9       99%  1 in 46k
-      ┤                   6          [5]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       60%  1 in 87k
-      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.25       14% 1 in 280k
-      ┤                              [8]  ○ Alpha Centauri A · world  4.3   4.32        7% 1 in 470k
-      ┤                              [9]  ○ Barnard's Star · world 1  6.0   5.96       14% 1 in 270k
-      ┤     7 9 10                   [10] ○ Barnard's Star · world 2  6.0   5.96       14% 1 in 280k
-    0%┤     8  11 12                 [11] ○ Epsilon Eridani · HZ wor 10.5   10.5        7% 1 in 470k
-      └──────────────────────────    [12] ○ Epsilon Eridani · world  10.5   10.5        7% 1 in 470k
+  100%┤     111 3 4 5 6 7 8         ▶[1]  ● Alpha Centauri A · world  4.3   4.32      100% 1 in 760k
+      ┤     9 10 12                  [2]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
+      ┤                              [3]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
+      ┤                              [4]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
+      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
+      ┤                              [10] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
+    0%┤                              [11] ○ Barnard's Star · world 1  6.0   5.96       92% 1 in 640k
+      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96       92% 1 in 630k
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
-   the light says now: life 96%  minds 1 in 47,000  · seen: planet, o2                              
+   the light says now: life 100%  minds 1 in 760,000  · seen: planet, o2                            
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
    [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
-   at arrival (cruise): alive 96%  minds 1 in 47,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 760,000                                              
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -306,27 +306,27 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 chosen Alpha Centauri A · world 2 by conserve  2.07 ship y  4.79 Earth y  3 kg                      
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
-   the light says now: life 96%  minds 1 in 47,000  · seen: planet, o2                              
+   the light says now: life 100%  minds 1 in 760,000  · seen: planet, o2                            
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
    [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
-   at arrival (cruise): alive 96%  minds 1 in 47,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 760,000                                              
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
  [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y           
- [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
- [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
- [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
- [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
- [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
- [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
- [9]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
- [10] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
- [11] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
- [12] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [3]  ● Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [4]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [5]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [6]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [7]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y           
+ [8]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [9]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [10] ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+ [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
                                                                                                     
    [y] Commit: Conserve Mass to 2.07 ship y  4.79 Earth y  3 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -346,27 +346,27 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 chosen Alpha Centauri A · world 2 by push  0.03 ship y  4.32 Earth y  43 kg                         
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
-   the light says now: life 96%  minds 1 in 47,000  · seen: planet, o2                              
+   the light says now: life 100%  minds 1 in 760,000  · seen: planet, o2                            
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
    [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
-   at arrival (cruise): alive 96%  minds 1 in 47,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 760,000                                              
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
  [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y           
- [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
- [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
- [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
- [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
- [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
- [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
- [9]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
- [10] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
- [11] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
- [12] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [3]  ● Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [4]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [5]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [6]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [7]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y           
+ [8]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [9]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [10] ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+ [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
                                                                                                     
    [y] Commit: Relativistic Pus 0.03 ship y  4.32 Earth y  43 kg  final: nothing undoes a commit    
    [x] Cancel the plan                                                                              
@@ -386,27 +386,27 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
-   the light says now: life 96%  minds 1 in 47,000  · seen: planet, o2                              
+   the light says now: life 100%  minds 1 in 760,000  · seen: planet, o2                            
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
    [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
-   at arrival (cruise): alive 96%  minds 1 in 47,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 760,000                                              
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
  [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y           
- [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
- [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
- [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
- [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
- [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
- [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
- [9]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
- [10] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
- [11] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
- [12] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [3]  ● Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [4]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [5]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [6]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [7]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y           
+ [8]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [9]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [10] ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+ [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -426,27 +426,27 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
                                                                                                     
 reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3 ly · light 4.32 y old    
-   the light says now: life 96%  minds 1 in 47,000  · seen: planet, o2                              
+   the light says now: life 100%  minds 1 in 760,000  · seen: planet, o2                            
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▱▱   2.07  ▰▱▱▱▱   4.79  ×2.3       ▰▱▱▱▱      3 kg    9.11 y                  
    [1s]  cruise   ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ×7.1       ▰▰▱▱▱      7 kg    8.69 y                  
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
-   at arrival (cruise): alive 96%  minds 1 in 47,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 760,000                                              
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
  [2]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ▰▰▱▱▱      8 kg    16.7 y           
- [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
- [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
- [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
- [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
- [7]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
- [8]  ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
- [9]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
- [10] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
- [11] ○ Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
- [12] ○ Epsilon Eridani · world 1   ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [3]  ● Epsilon Eridani · HZ world  ▰▰▰▱▱   1.50  ▰▰▱▱▱   10.6  ▰▰▱▱▱      9 kg    21.1 y           
+ [4]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   1.62  ▰▰▱▱▱   11.5  ▰▰▱▱▱      9 kg    22.9 y           
+ [5]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.83  ▰▰▰▱▱   20.1  ▰▰▱▱▱     12 kg    40.0 y           
+ [6]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.99  ▰▰▰▱▱   28.3  ▰▰▱▱▱     15 kg    56.3 y           
+ [7]  ● 55 Cancri · HZ world        ▰▰▰▰▱   5.82  ▰▰▰▱▱   41.3  ▰▰▱▱▱     20 kg    82.2 y           
+ [8]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.95  ▰▰▰▱▱   56.3  ▰▰▱▱▱     25 kg   112.1 y           
+ [9]  ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
+ [10] ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
+ [11] ○ Barnard's Star · world 1    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
+ [12] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.85  ▰▰▱▱▱   6.02  ▰▰▱▱▱      7 kg    12.0 y           
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -496,14 +496,14 @@ the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: pla
    ⚠ abiotic O2: CO2 photolysis                                                                     
                                                                                                     
               light said         predicted          there                                           
-sterile       ▎░░░░░░░ 3%        ▎░░░░░░░ 3%        ◉ Sterile                                       
+sterile       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ◉ Sterile                                       
 microbial     ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
-complex       ███████▍ 93%       ███████▍ 93%       ·                                               
-pretech       ░░░░░░░░ 1 in 230  ░░░░░░░░ 1 in 230  ·                                               
-technological ░░░░░░░░ 1 in 47k  ░░░░░░░░ 1 in 47k  ·                                               
-remnant       ░░░░░░░░ 1 in 11k  ░░░░░░░░ 1 in 11k  ·                                               
-transcended   ▎░░░░░░░ 3%        ▎░░░░░░░ 3%        ·                                               
-ecocide       ▏░░░░░░░ 1%        ▏░░░░░░░ 1%        ·                                               
+complex       ████████ 99%       ████████ 99%       ·                                               
+pretech       ░░░░░░░░ <1 in 1M  ░░░░░░░░ <1 in 1M  ·                                               
+technological ░░░░░░░░ 1 in 760  ░░░░░░░░ 1 in 760  ·                                               
+remnant       ░░░░░░░░ 1 in 62k  ░░░░░░░░ 1 in 62k  ·                                               
+transcended   ░░░░░░░░ 1 in 210  ░░░░░░░░ 1 in 210  ·                                               
+ecocide       ░░░░░░░░ 1 in 490  ░░░░░░░░ 1 in 490  ·                                               
                                                                                                     
 Sterile world, as the noise allowed                                                                 
 A barren world, consistent with the unresolved remote readings. No biological or engineering effici…
@@ -533,14 +533,14 @@ the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: pla
    ⚠ abiotic O2: CO2 photolysis                                                                     
                                                                                                     
               light said         predicted          there                                           
-sterile       ▎░░░░░░░ 3%        ▎░░░░░░░ 3%        ◉ Sterile                                       
+sterile       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ◉ Sterile                                       
 microbial     ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
-complex       ███████▍ 93%       ███████▍ 93%       ·                                               
-pretech       ░░░░░░░░ 1 in 230  ░░░░░░░░ 1 in 230  ·                                               
-technological ░░░░░░░░ 1 in 47k  ░░░░░░░░ 1 in 47k  ·                                               
-remnant       ░░░░░░░░ 1 in 11k  ░░░░░░░░ 1 in 11k  ·                                               
-transcended   ▎░░░░░░░ 3%        ▎░░░░░░░ 3%        ·                                               
-ecocide       ▏░░░░░░░ 1%        ▏░░░░░░░ 1%        ·                                               
+complex       ████████ 99%       ████████ 99%       ·                                               
+pretech       ░░░░░░░░ <1 in 1M  ░░░░░░░░ <1 in 1M  ·                                               
+technological ░░░░░░░░ 1 in 760  ░░░░░░░░ 1 in 760  ·                                               
+remnant       ░░░░░░░░ 1 in 62k  ░░░░░░░░ 1 in 62k  ·                                               
+transcended   ░░░░░░░░ 1 in 210  ░░░░░░░░ 1 in 210  ·                                               
+ecocide       ░░░░░░░░ 1 in 490  ░░░░░░░░ 1 in 490  ·                                               
                                                                                                     
 Sterile world, as the noise allowed                                                                 
 A barren world, consistent with the unresolved remote readings. No biological or engineering effici…
@@ -586,29 +586,29 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤        1 2 3 4 5            ▶[1]  ● Lalande 21185 · HZ world 10.4   10.4       99%  1 in 53k
-      ┤                              [2]  ● 61 Cygni A · HZ world    14.4   14.4       99%  1 in 46k
-      ┤                              [3]  ● Delta Pavonis · HZ world 16.5   16.5       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · world 2  16.5   16.5      100%  1 in 66k
-      ┤        10 11     6           [5]  ● Zeta Tucanae · HZ world  26.0   26.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   54.0   54.0       61%  1 in 84k
-      ┤                              [7]  ○ Barnard's Star · world 1  6.5   6.46       15% 1 in 260k
-      ┤                              [8]  ○ Barnard's Star · world 2  6.5   6.46       14% 1 in 280k
-      ┤                              [9]  ○ Epsilon Indi · world 1    9.7   9.71        7% 1 in 470k
-      ┤      7 8 12                  [10] ○ Ross 128 · world 1       10.3   15.5       61%  1 in 88k
-    0%┤        9                     [11] ○ Ross 128 · world 2       10.3   15.5       61%  1 in 88k
-      └──────────────────────────    [12] ○ Lacaille 9352 · world 1  10.4   10.4       14% 1 in 280k
+  100%┤      9 125 3 4 6 7 8        ▶[1]  ● Lalande 21185 · HZ world 10.4   10.4      100% 1 in 900k
+      ┤      10 11                   [2]  ● Epsilon Eridani · HZ wor 12.6   12.6      100%  <1 in 1M
+      ┤                              [3]  ● 61 Cygni A · HZ world    14.4   14.4      100% 1 in 770k
+      ┤                              [4]  ● Delta Pavonis · HZ world 16.5   16.5      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · world 2  16.5   16.5      100%  <1 in 1M
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  26.0   26.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     44.5   44.5      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   54.0   54.0      100%  <1 in 1M
+      ┤                              [9]  ○ Barnard's Star · world 1  6.5   6.46       93% 1 in 650k
+      ┤                              [10] ○ Barnard's Star · world 2  6.5   6.46       92% 1 in 630k
+    0%┤                              [11] ○ Epsilon Indi · world 1    9.7   9.71       86% 1 in 580k
+      └──────────────────────────    [12] ○ Ross 128 · world 1       10.3   15.5       99% 1 in 910k
        0           25         100    [h]  ⌂ Sol                       4.3   4.32         —         —
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 ly · light 10.4 y old     
-   the light says now: life 99%  minds 1 in 53,000  · seen: planet, o2_ch4                          
+   the light says now: life 100%  minds 1 in 900,000  · seen: planet, o2_ch4                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▰▱   4.97  ▰▰▱▱▱   11.5  ×2.3       ▰▱▱▱▱      4 kg    21.9 y                  
    [1s]  cruise   ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ×7.1       ▰▰▱▱▱      9 kg    20.9 y                  
    [1p]  push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.4  ×148       ▰▰▰▱▱     88 kg    20.8 y                  
-   at arrival (cruise): alive 99%  minds 1 in 53,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 900,000                                              
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -622,29 +622,29 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤        1 2 3 4 5            ▶[1]  ● Lalande 21185 · HZ world 10.4   10.4       99%  1 in 53k
-      ┤                              [2]  ● 61 Cygni A · HZ world    14.4   14.4       99%  1 in 46k
-      ┤                              [3]  ● Delta Pavonis · HZ world 16.5   16.5       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · world 2  16.5   16.5      100%  1 in 66k
-      ┤        10 11     6           [5]  ● Zeta Tucanae · HZ world  26.0   26.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   54.0   54.0       61%  1 in 84k
-      ┤                              [7]  ○ Barnard's Star · world 1  6.5   6.46       15% 1 in 260k
-      ┤                              [8]  ○ Barnard's Star · world 2  6.5   6.46       14% 1 in 280k
-      ┤                              [9]  ○ Epsilon Indi · world 1    9.7   9.71        7% 1 in 470k
-      ┤      7 8 12                  [10] ○ Ross 128 · world 1       10.3   15.5       61%  1 in 88k
-    0%┤        9                     [11] ○ Ross 128 · world 2       10.3   15.5       61%  1 in 88k
-      └──────────────────────────    [12] ○ Lacaille 9352 · world 1  10.4   10.4       14% 1 in 280k
+  100%┤      9 125 3 4 6 7 8        ▶[1]  ● Lalande 21185 · HZ world 10.4   10.4      100% 1 in 900k
+      ┤      10 11                   [2]  ● Epsilon Eridani · HZ wor 12.6   12.6      100%  <1 in 1M
+      ┤                              [3]  ● 61 Cygni A · HZ world    14.4   14.4      100% 1 in 770k
+      ┤                              [4]  ● Delta Pavonis · HZ world 16.5   16.5      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · world 2  16.5   16.5      100%  <1 in 1M
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  26.0   26.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     44.5   44.5      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   54.0   54.0      100%  <1 in 1M
+      ┤                              [9]  ○ Barnard's Star · world 1  6.5   6.46       93% 1 in 650k
+      ┤                              [10] ○ Barnard's Star · world 2  6.5   6.46       92% 1 in 630k
+    0%┤                              [11] ○ Epsilon Indi · world 1    9.7   9.71       86% 1 in 580k
+      └──────────────────────────    [12] ○ Ross 128 · world 1       10.3   15.5       99% 1 in 910k
        0           25         100    [h]  ⌂ Sol                       4.3   4.32         —         —
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 ly · light 10.4 y old     
-   the light says now: life 99%  minds 1 in 53,000  · seen: planet, o2_ch4                          
+   the light says now: life 100%  minds 1 in 900,000  · seen: planet, o2_ch4                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▰▱   4.97  ▰▰▱▱▱   11.5  ×2.3       ▰▱▱▱▱      4 kg    21.9 y                  
    [1s]  cruise   ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ×7.1       ▰▰▱▱▱      9 kg    20.9 y                  
    [1p]  push     ▰▱▱▱▱   0.07  ▰▰▱▱▱   10.4  ×148       ▰▰▰▱▱     88 kg    20.8 y                  
-   at arrival (cruise): alive 99%  minds 1 in 53,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 900,000                                              
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -658,18 +658,18 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤        1 2 3 4 5             [1]  ● Lalande 21185 · HZ world 10.4   10.4       99%  1 in 53k
-      ┤                              [2]  ● 61 Cygni A · HZ world    14.4   14.4       99%  1 in 46k
-      ┤                              [3]  ● Delta Pavonis · HZ world 16.5   16.5       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · world 2  16.5   16.5      100%  1 in 66k
-      ┤        10 11     6           [5]  ● Zeta Tucanae · HZ world  26.0   26.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   54.0   54.0       61%  1 in 84k
-      ┤                              [7]  ○ Barnard's Star · world 1  6.5   6.46       15% 1 in 260k
-      ┤                              [8]  ○ Barnard's Star · world 2  6.5   6.46       14% 1 in 280k
-      ┤                              [9]  ○ Epsilon Indi · world 1    9.7   9.71        7% 1 in 470k
-      ┤      7 8 12                  [10] ○ Ross 128 · world 1       10.3   15.5       61%  1 in 88k
-    0%┤        9                     [11] ○ Ross 128 · world 2       10.3   15.5       61%  1 in 88k
-      └──────────────────────────    [12] ○ Lacaille 9352 · world 1  10.4   10.4       14% 1 in 280k
+  100%┤      9 125 3 4 6 7 8         [1]  ● Lalande 21185 · HZ world 10.4   10.4      100% 1 in 900k
+      ┤      10 11                   [2]  ● Epsilon Eridani · HZ wor 12.6   12.6      100%  <1 in 1M
+      ┤                              [3]  ● 61 Cygni A · HZ world    14.4   14.4      100% 1 in 770k
+      ┤                              [4]  ● Delta Pavonis · HZ world 16.5   16.5      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · world 2  16.5   16.5      100%  <1 in 1M
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  26.0   26.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     44.5   44.5      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   54.0   54.0      100%  <1 in 1M
+      ┤                              [9]  ○ Barnard's Star · world 1  6.5   6.46       93% 1 in 650k
+      ┤                              [10] ○ Barnard's Star · world 2  6.5   6.46       92% 1 in 630k
+    0%┤                              [11] ○ Epsilon Indi · world 1    9.7   9.71       86% 1 in 580k
+      └──────────────────────────    [12] ○ Ross 128 · world 1       10.3   15.5       99% 1 in 910k
        0           25         100   ▶[h]  ⌂ Sol                       4.3   4.32         —         —
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
@@ -703,17 +703,17 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
  [1]  ● Lalande 21185 · HZ world    ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y           
- [2]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   2.05  ▰▰▱▱▱   14.5  ▰▰▱▱▱     10 kg    28.9 y           
- [3]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.35  ▰▰▱▱▱   16.7  ▰▰▱▱▱     11 kg    33.2 y           
- [4]  ● Delta Pavonis · world 2     ▰▰▰▱▱   2.35  ▰▰▱▱▱   16.7  ▰▰▱▱▱     11 kg    33.2 y           
- [5]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.70  ▰▰▰▱▱   26.3  ▰▰▱▱▱     14 kg    52.2 y           
- [6]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.70  ▰▰▰▱▱   54.6  ▰▰▱▱▱     24 kg   108.6 y           
- [7]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.92  ▰▰▱▱▱   6.52  ▰▰▱▱▱      8 kg    13.0 y           
- [8]  ○ Barnard's Star · world 2    ▰▰▱▱▱   0.92  ▰▰▱▱▱   6.52  ▰▰▱▱▱      8 kg    13.0 y           
- [9]  ○ Epsilon Indi · world 1      ▰▰▰▱▱   1.38  ▰▰▱▱▱   9.81  ▰▰▱▱▱      9 kg    19.5 y           
- [10] ○ Ross 128 · world 1          ▰▰▰▱▱   1.47  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    25.9 y           
- [11] ○ Ross 128 · world 2          ▰▰▰▱▱   1.47  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    25.9 y           
- [12] ○ Lacaille 9352 · world 1     ▰▰▰▱▱   1.48  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    20.9 y           
+ [2]  ● Epsilon Eridani · HZ world  ▰▰▰▱▱   1.79  ▰▰▱▱▱   12.7  ▰▰▱▱▱     10 kg    25.3 y           
+ [3]  ● 61 Cygni A · HZ world       ▰▰▰▱▱   2.05  ▰▰▱▱▱   14.5  ▰▰▱▱▱     10 kg    28.9 y           
+ [4]  ● Delta Pavonis · HZ world    ▰▰▰▱▱   2.35  ▰▰▱▱▱   16.7  ▰▰▱▱▱     11 kg    33.2 y           
+ [5]  ● Delta Pavonis · world 2     ▰▰▰▱▱   2.35  ▰▰▱▱▱   16.7  ▰▰▱▱▱     11 kg    33.2 y           
+ [6]  ● Zeta Tucanae · HZ world     ▰▰▰▱▱   3.70  ▰▰▰▱▱   26.3  ▰▰▱▱▱     14 kg    52.2 y           
+ [7]  ● 55 Cancri · HZ world        ▰▰▰▰▱   6.34  ▰▰▰▱▱   44.9  ▰▰▱▱▱     21 kg    89.4 y           
+ [8]  ● Gl581 Outer · HZ world      ▰▰▰▰▱   7.70  ▰▰▰▱▱   54.6  ▰▰▱▱▱     24 kg   108.6 y           
+ [9]  ○ Barnard's Star · world 1    ▰▰▱▱▱   0.92  ▰▰▱▱▱   6.52  ▰▰▱▱▱      8 kg    13.0 y           
+ [10] ○ Barnard's Star · world 2    ▰▰▱▱▱   0.92  ▰▰▱▱▱   6.52  ▰▰▱▱▱      8 kg    13.0 y           
+ [11] ○ Epsilon Indi · world 1      ▰▰▰▱▱   1.38  ▰▰▱▱▱   9.81  ▰▰▱▱▱      9 kg    19.5 y           
+ [12] ○ Ross 128 · world 1          ▰▰▰▱▱   1.47  ▰▰▱▱▱   10.5  ▰▰▱▱▱      9 kg    25.9 y           
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
@@ -852,18 +852,18 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤       1 2 3 4 5              [1]  ● Lalande 21185 · HZ world  8.3   8.30       99%  1 in 53k
-      ┤                              [2]  ● 61 Cygni A · HZ world    11.4   11.4       99%  1 in 46k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · world 2  19.9   20.9      100%  1 in 66k
-      ┤                   6          [5]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       60%  1 in 87k
-      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.54       14% 1 in 280k
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.54       14% 1 in 280k
-      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.25       14% 1 in 280k
-      ┤   9 712 11                   [10] ○ Alpha Centauri A · world  4.3   4.32        7% 1 in 470k
-    0%┤     10                       [11] ○ Barnard's Star · world 1  6.0   5.96       14% 1 in 270k
-      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96       14% 1 in 280k
+  100%┤       1 2 3 4 5 6 7 8        [1]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
+      ┤  11 1210                     [2]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
+      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
+      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · world 2  19.9   20.9      100%  <1 in 1M
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
+      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
+      ┤                              [10] ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
+    0%┤                              [11] ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
+      └──────────────────────────    [12] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
@@ -881,29 +881,29 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤       1 2 3 4 5             ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30       99%  1 in 53k
-      ┤                              [2]  ● 61 Cygni A · HZ world    11.4   11.4       99%  1 in 46k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · world 2  19.9   20.9      100%  1 in 66k
-      ┤                   6          [5]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       60%  1 in 87k
-      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.54       14% 1 in 280k
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.54       14% 1 in 280k
-      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.25       14% 1 in 280k
-      ┤   9 712 11                   [10] ○ Alpha Centauri A · world  4.3   4.32        7% 1 in 470k
-    0%┤     10                       [11] ○ Barnard's Star · world 1  6.0   5.96       14% 1 in 270k
-      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96       14% 1 in 280k
+  100%┤       1 2 3 4 5 6 7 8       ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
+      ┤  11 1210                     [2]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
+      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
+      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · world 2  19.9   20.9      100%  <1 in 1M
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
+      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
+      ┤                              [10] ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
+    0%┤                              [11] ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
+      └──────────────────────────    [12] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
-   the light says now: life 99%  minds 1 in 53,000  · seen: planet, o2_ch4                          
+   the light says now: life 100%  minds 1 in 900,000  · seen: planet, o2_ch4                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
    [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
    [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
-   at arrival (cruise): alive 99%  minds 1 in 53,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 900,000                                              
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -917,29 +917,29 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤       1 2 3 4 5             ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30       99%  1 in 53k
-      ┤                              [2]  ● 61 Cygni A · HZ world    11.4   11.4       99%  1 in 46k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · world 2  19.9   20.9      100%  1 in 66k
-      ┤                   6          [5]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       60%  1 in 87k
-      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.54       14% 1 in 280k
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.54       14% 1 in 280k
-      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.25       14% 1 in 280k
-      ┤   9 712 11                   [10] ○ Alpha Centauri A · world  4.3   4.32        7% 1 in 470k
-    0%┤     10                       [11] ○ Barnard's Star · world 1  6.0   5.96       14% 1 in 270k
-      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96       14% 1 in 280k
+  100%┤       1 2 3 4 5 6 7 8       ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
+      ┤  11 1210                     [2]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
+      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
+      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · world 2  19.9   20.9      100%  <1 in 1M
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
+      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
+      ┤                              [10] ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
+    0%┤                              [11] ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
+      └──────────────────────────    [12] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
-   the light says now: life 99%  minds 1 in 53,000  · seen: planet, o2_ch4                          
+   the light says now: life 100%  minds 1 in 900,000  · seen: planet, o2_ch4                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
    [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
    [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
-   at arrival (cruise): alive 99%  minds 1 in 53,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 900,000                                              
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -954,29 +954,29 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤       1 2 3 4 5             ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30       99%  1 in 53k
-      ┤                              [2]  ● 61 Cygni A · HZ world    11.4   11.4       99%  1 in 46k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · world 2  19.9   20.9      100%  1 in 66k
-      ┤                   6          [5]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       60%  1 in 87k
-      ┤                              [7]  ○ Proxima Centauri · world  4.2   4.54       14% 1 in 280k
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   4.54       14% 1 in 280k
-      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.25       14% 1 in 280k
-      ┤   9 712 11                   [10] ○ Alpha Centauri A · world  4.3   4.32        7% 1 in 470k
-    0%┤     10                       [11] ○ Barnard's Star · world 1  6.0   5.96       14% 1 in 270k
-      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96       14% 1 in 280k
+  100%┤       1 2 3 4 5 6 7 8       ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
+      ┤  11 1210                     [2]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
+      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
+      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · world 2  19.9   20.9      100%  <1 in 1M
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
+      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
+      ┤                              [10] ○ Proxima Centauri · world  4.2   4.54       92% 1 in 630k
+    0%┤                              [11] ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
+      └──────────────────────────    [12] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
-   the light says now: life 99%  minds 1 in 53,000  · seen: planet, o2_ch4                          
+   the light says now: life 100%  minds 1 in 900,000  · seen: planet, o2_ch4                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
    [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
    [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
-   at arrival (cruise): alive 99%  minds 1 in 53,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 900,000                                              
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1054,29 +1054,29 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
-  100%┤       1 2 3 4 5             ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30       99%  1 in 53k
-      ┤                              [2]  ● 61 Cygni A · HZ world    11.4   11.4       99%  1 in 46k
-      ┤                              [3]  ● Delta Pavonis · HZ world 19.9   19.9       99%  1 in 46k
-      ┤                              [4]  ● Delta Pavonis · world 2  19.9   30.9      100%  1 in 66k
-      ┤                   6          [5]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  1 in 67k
-   50%┤                              [6]  ● Gl581 Outer · HZ world   55.8   55.8       60%  1 in 87k
-      ┤                              [7]  ○ Proxima Centauri · world  4.2   14.5       14% 1 in 280k
-      ┤                              [8]  ○ Proxima Centauri · world  4.2   14.5       14% 1 in 280k
-      ┤                              [9]  ○ Proxima Centauri · world  4.2   4.25       14% 1 in 280k
-      ┤   9 712 11                   [10] ○ Alpha Centauri A · world  4.3   4.32        7% 1 in 470k
-    0%┤     10                       [11] ○ Barnard's Star · world 1  6.0   5.96       14% 1 in 270k
-      └──────────────────────────    [12] ○ Barnard's Star · world 2  6.0   5.96       14% 1 in 280k
+  100%┤       1 2 3 4 5 6 7 8       ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30      100% 1 in 900k
+      ┤  11 1210                     [2]  ● Epsilon Eridani · HZ wor 10.5   10.5      100%  <1 in 1M
+      ┤                              [3]  ● 61 Cygni A · HZ world    11.4   11.4      100% 1 in 770k
+      ┤                              [4]  ● Delta Pavonis · HZ world 19.9   19.9      100% 1 in 770k
+      ┤                              [5]  ● Delta Pavonis · world 2  19.9   30.9      100%  <1 in 1M
+   50%┤                              [6]  ● Zeta Tucanae · HZ world  28.0   28.0      100%  <1 in 1M
+      ┤                              [7]  ● 55 Cancri · HZ world     40.9   40.9      100% 1 in 780k
+      ┤                              [8]  ● Gl581 Outer · HZ world   55.8   55.8      100%  <1 in 1M
+      ┤                              [9]  ○ Proxima Centauri · world  4.2   14.5       92% 1 in 630k
+      ┤                              [10] ○ Proxima Centauri · world  4.2   14.5       92% 1 in 630k
+    0%┤                              [11] ○ Proxima Centauri · world  4.2   4.25       92% 1 in 630k
+      └──────────────────────────    [12] ○ Alpha Centauri A · world  4.3   4.32       86% 1 in 580k
        0           25         100                                                                   
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 ly · light 8.30 y old      
-   the light says now: life 99%  minds 1 in 53,000  · seen: planet, o2_ch4                          
+   the light says now: life 100%  minds 1 in 900,000  · seen: planet, o2_ch4                        
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [1c]  conserve ▰▰▰▱▱   3.98  ▰▰▱▱▱   9.21  ×2.3       ▰▱▱▱▱      4 kg    17.5 y                  
    [1s]  cruise   ▰▰▰▱▱   1.18  ▰▰▱▱▱   8.39  ×7.1       ▰▰▱▱▱      8 kg    16.7 y                  
    [1p]  push     ▰▱▱▱▱   0.06  ▰▰▱▱▱   8.30  ×148       ▰▰▰▱▱     72 kg    16.6 y                  
-   at arrival (cruise): alive 99%  minds 1 in 53,000                                                
+   at arrival (cruise): alive 100%  minds 1 in 900,000                                              
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1180,6 +1180,14 @@ stars visited Alpha Centauri A · world 2 → Sol
                                                                                                     
 what the light said, and what was there                                                             
    Alpha Centauri A · world 2  light 8.69 y stale    Sterile world, as the noise allowed            
+                                                                                                    
+which universe this was                                                                             
+   This universe was draw 4. Universes were drawn from the literature's                             
+   priors until one held 3 to 800 living civilisations a ship could                                 
+   detect within 3000 ly: on average one draw in 27 does.                                           
+   Expected within 3000 ly here: 15 living civilisations a ship could                               
+   detect, 4139 ended ones and 0.74 late arrivals.                                                  
+   Life x minds x technology x lifetime: 10^1.5 times the priors' medians.                          
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now                                                                                                
@@ -1206,6 +1214,14 @@ stars visited Alpha Centauri A · world 2 → Sol
                                                                                                     
 what the light said, and what was there                                                             
    Alpha Centauri A · world 2  light 8.69 y stale    Sterile world, as the noise allowed            
+                                                                                                    
+which universe this was                                                                             
+   This universe was draw 4. Universes were drawn from the literature's                             
+   priors until one held 3 to 800 living civilisations a ship could                                 
+   detect within 3000 ly: on average one draw in 27 does.                                           
+   Expected within 3000 ly here: 15 living civilisations a ship could                               
+   detect, 4139 ended ones and 0.74 late arrivals.                                                  
+   Life x minds x technology x lifetime: 10^1.5 times the priors' medians.                          
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now                                                                                                

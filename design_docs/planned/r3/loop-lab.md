@@ -89,6 +89,40 @@ ai/tools/loop_agent.ail  LLM agent captains (ai package; Process, Net, AI): read
 - **Determinism:** seed plus input log gives a byte-identical run (gate 6). An AI reply (an agent's choice, an Archive line) is an input like any other: recorded, replayable offline, with a deterministic fallback when no model is present (D-7).
 - **The firewall is checked twice.** `View` has no truth fields, so no policy or screen can ask for them. A grep guard, like `lab-one-model`, also fails if `view.ail`, `screens.ail`, `loop_bots.ail`, `tools/loop_play.ail` or `ai/tools/loop_agent.ail` import `truth.ail`, `stateAt` or `pkg/sunholo/worlds/history`. An agent's prompt is built only from a rendered Screen (AC12).
 
+#### 1.1 Universe modes (Playtest 1: "minds 0%")
+
+The kernel draws its universe the way the design already rules (`sim/universe.ail`, `sunholo/worlds` 0.3.1 `selection`; `life-and-intelligence-parameters.md`; `seti-factors.md` §5.8; the standing rule that a departure from physics is documented and pure physics stays playable). `Setup.universe`, chosen with `make play UNIVERSE=...`:
+
+| Mode | Universe | Far field |
+|---|---|---|
+| `select` (default) | Honest 1-in-N selection: keyed draws from the literature's priors until `stapledon3000LySetting` accepts one (3 to 800 living civilisations a ship could detect within 3,000 ly, at least 10 ended, at least 0.25 late arrivals). Acceptance p = 0.0374: one draw in 27 (pinned; `make loop-test` checks it against the package). Seeds 1..16 take draws 2 to 54 | 3,000 ly |
+| `pure` | Draw #1, unselected (hardcore) | 3,000 ly |
+| `dial:<preset>` | A preset dial; `dial:stapledon` is the kernel before the modes, and old run files (no universe in the header) replay as it | 326 ly (Gaia sphere) |
+
+The universe is hidden truth until the end; the chronicle then says which universe it was ("draw 4 ... one draw in 27 does"; for pure, "an ordinary draw" and whether the selection would have kept it; for a dial, how kind it is), with the setting's expected counts and the luck over the priors' medians. Selection is cheap (0.25 s for 8 seeds on the VM); only the acceptance probability's quadrature is slow (3 s VM, 40 s interpreter), and it depends on the setting alone, hence the pin.
+
+**Measured** (`make loop-minds`, seeds 1..16, from the opening at Sol; a finding, not a gate):
+
+| | select | pure | dial:stapledon |
+|---|---|---|---|
+| expected detectable living civilisations within 3,000 ly (setting's count) | 3.2 to 668 | 0 to 1,193 (11 of 16 below 1) | 178 |
+| minds among living worlds, the universe's prior | 1 in 3,100,000 to 1 in 24,000 | 1 in 40 billion to 1 in 14,000 | 1 in 48,000 |
+| minds worlds in the truth within Earth's clock | 3,283 (16 of 16 seeds) | 1,640 (5 of 16) | 19 |
+| of those, reachable alive within the captain's life | 1,935 | 1,273 | 11 |
+| radar-loud ones (heard from within 168 ly) | 307; the nearest per seed 236 to 2,947 ly | 151 | 2 |
+| within radio reach of Sol | 2 | 0 | 3 |
+| candidates from Sol whose light shows minds | 0 of 192 | 0 | 1 |
+| largest chance of minds on the chart | 0.005 % | 0.010 % | 0.003 % |
+| radio heard after one push and a 30-day look | 0 | 0 | 11 (seed 11, faint) |
+
+Over 200 select seeds: one (seed **126**) shows a minds candidate from Sol, a radio-leaking world at 135 ly ("1 in 11k" on the chart); flying there (`1p`, `y`) finds active technological minds on arrival. Seed 35 hears a faint leak after one push.
+
+**Findings for Mark (gate 7; nothing tuned):**
+
+1. *Reach.* The selection counts civilisations a ship could detect by the design's beacons (5e13 W, about 3,665 ly) and 30-day radar stares (about 6,750 ly) (`detect.targetedBeaconLeak`, `radarStopover30dLeak`, DESIGN rows). The loop's ship suite has neither: it hears only a planetary radar's 1-second sweep, to 168 ly (OB-51), and TV much closer. So the selected universe's civilisations are in the truth, at its density, out to 3,000 ly, but a ship hears one only by stopping within 168 ly of a radar-loud one (one in ten) while its light shows it. In practice that is almost never by chance. Bringing the setting's beacon channel into the kernel's evidence would let the loop meet the setting; that is a mechanic and a ruling.
+2. *Belief.* Even a world heard loud and clear does not read as minds. `sunholo/observe`'s leakage row (0.10 for a technological world, 1e-4 for interference) with the 0.999 confidence cap gives a likelihood ratio of about 170 for the strongest leak, and almost 1 for a faint one (SNR 8). Against a prior of 1 in 24,000 to 1 in 3 million, a strong leak reads about 1 in 300 at best (measured: SNR 354, O2+CH4 and red edge, 0.3 %). The ship's belief uses the universe's own prior (the "hidden session prior"), so this number also leaks a little of the universe's luck; an ignorant prior would read lower still.
+3. *Pure* universes are mostly empty: 11 of 16 expect less than one detectable civilisation in 3,000 ly, as the standing rule expected (the selection keeps one draw in 27).
+
 ### 2. Time: decision to decision, with a sense of time
 
 Mark's ruling (D-185): decision to decision for now, *"but we will see how that goes and what tick of time we may need, i do want to get a sense of time"*. So:
@@ -333,6 +367,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-13 | OQ1–OQ5 answered (D-185); the agent AI sim (§6) and the TUI as a candidate main interface (§4, §8) added; time ribbon (§2) | Mark, attended |
 | 2026-12-13 | One engine, several clients (§8); pictures and sound in the TUI (§4.1, E1, AC15) | Mark, attended: a text game with occasional enhancements could be releasable, or another client on the same engine |
 | 2026-12-14 | §7 rewritten as the development process (D-186): text first, play from source, play gates, fast-forward the play clone, CI in the background, lock then parallel UIs; Playtest 1 findings | Mark, attended, after his first full game |
+| 2026-12-14 | §1.1 universe modes: `select` (honest 1-in-N, default), `pure`, `dial:<preset>`; far field to 3,000 ly; the chronicle reveals the universe; `make loop-minds` and its findings (reach, belief) | Mark's Playtest 1, "minds 0%" |
 
 ## Verification log
 
