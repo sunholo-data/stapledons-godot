@@ -403,7 +403,7 @@ test "limitsEndExactly: a wait, survey or jump that reaches the captain's end ag
 -- with its costs: the decision and survey options with their badges, the commit with its ship
 -- years, Earth years and mass, each destination with its cruise costs, each burn on an open reason
 -- card, and the waits. Real kernel Views (seed 7), not a fixture. The goldens keep their size.
-pure func uiOn(s: ScreenId, sel: int) -> UiView = { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "" }
+pure func uiOn(s: ScreenId, sel: int) -> UiView = { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", cursor: 0 - 1 }
 
 pure func framed(st: GameState, s: ScreenId, sel: int, w: int, h: int) -> [string] = split(frameText(render(defaultProfile(), uiOn(s, sel), observe(st), w, h)), "\n")
 
@@ -467,10 +467,11 @@ pure func checkChoicesFit(seed: int, w: int, h: int) -> bool {
     && (match find(\c. c.index == n, vp.candidates) { Some(c) => cardShown(small(sp)(Plans)(n), c), None => false });
   -- a decision in flight (the test dilemma) on Plans, where the TUI lands
   let (sd, _) = drive(newGame(seed, testSetup()), ["1s", "y"]);
-  let decision = phaseOf(sd) == "decision" && optionsShown(small(sd)(Plans)(0), observe(sd));
+  let decision = phaseOf(sd) == "decision" && optionsShown(small(sd)(Plans)(0), observe(sd)) && optionsShown(small(sd)(Bridge)(0), observe(sd));
   -- a survey on arrival, on Hindsight (where the TUI lands) and on Plans
   let (ss, _) = driveSettled(s0, ["1s", "y"]);
-  let survey = phaseOf(ss) == "survey" && optionsShown(small(ss)(Hindsight)(0), observe(ss)) && optionsShown(small(ss)(Plans)(0), observe(ss));
+  let survey = phaseOf(ss) == "survey" && optionsShown(small(ss)(Hindsight)(0), observe(ss)) && optionsShown(small(ss)(Plans)(0), observe(ss))
+    && optionsShown(small(ss)(Bridge)(0), observe(ss));
   -- docked away from Sol: the way home is on the list too
   let away = press(ss, "2");
   let va = observe(away);
@@ -776,6 +777,46 @@ export pure func selectionPinVm(_u: int) -> string =
   if stapledon3000LyProbability() == Ok(selectAcceptance()) then "selection-pin-ok"
   else "selection-pin-BAD: the package gives ${show(stapledon3000LyProbability())}, the kernel pins ${show(selectAcceptance())}"
 
+-- ------------------------------------------------------------------ Playtest 1: homeScreen
+
+-- Mark reached for arrows, Tab and Enter before any letter, and asked for "one UI that shows with key
+-- data and we go in to side menus". The Bridge is home: what is happening now and what can be done
+-- now, as a list (↑↓ choose, Enter does it, or its key). The panels are a menu: ← → and Tab move
+-- through them, Esc (or b) comes home, and the letter keys still work. A stray Enter never steps
+-- the game: nothing is chosen until an arrow chooses it, and every step clears the choice. After
+-- time passes the player comes home.
+pure func screenAfter(lines: [string]) -> ScreenId = (playLines(lines)).ui.screen
+
+pure func lastKey(sn: Session) -> string = match last(sn.inputs) { Some(i) => i.key, None => "" }
+
+pure func checkHomeScreen() -> bool {
+  let s0 = playLines([]);
+  let home = split(frameNow(s0), "\n");
+  let menu = screenAfter(["right"]) == Chart && screenAfter(["right", "right"]) == Plans && screenAfter(["left"]) == Help
+    && screenAfter(["tab"]) == Chart && screenAfter(["right", "esc"]) == Bridge && screenAfter(["m", "b"]) == Bridge
+    && screenAfter(["m"]) == Chart && screenAfter(["l", "esc"]) == Bridge;
+  let lists = s0.ui.screen == Bridge && any(\l. contains(l, "what you can do now"), home)
+    && lineHas(home, "[m]", "chart") && lineHas(home, "[w]", "Wait here a year") && lineHas(home, "[e]", "End the voyage");
+  -- Enter with nothing chosen only says how to choose; ↓ Enter opens the chart (a look)
+  let stray = playLines(["", "", ""]);
+  let strayOk = length(stray.inputs) == 0 && stray.ui.screen == Bridge && contains(stray.ui.message, "↑↓");
+  let opened = playLines(["down", ""]);
+  let openOk = opened.ui.screen == Chart && length(opened.inputs) == 0;
+  -- ↓↓↓ Enter: the third item, a year's wait (the game steps)
+  let waited = playLines(["down", "down", "down", ""]);
+  let waitOk = lastKey(waited) == "w";
+  -- after a crossing the player is home: the survey's options are the list; a stray Enter does nothing
+  let arrived = playLines(["1sy"]);
+  let arrivedOk = arrived.ui.screen == Bridge && (observe(arrived.st)).phase == "survey";
+  let still = playLines(["1sy", ""]);
+  let stillOk = length(still.inputs) == length(arrived.inputs);
+  let chose = playLines(["1sy", "down", "down", ""]);
+  let choseOk = lastKey(chose) == "2" && (observe(chose.st)).phase == "docked" && chose.ui.screen == Bridge && chose.ui.cursor == 0 - 1;
+  menu && lists && strayOk && openOk && waitOk && arrivedOk && stillOk && choseOk
+}
+
+test "homeScreen: the Bridge lists what can be done now; arrows, Tab, Enter and Esc move through the panels; a stray Enter never steps the game" { checkHomeScreen() }
+
 -- ------------------------------------------------------------------ entries for make
 
 pure func line(name: string, ok: bool) -> string = "${name} ${if ok then "ok" else "BAD"}"
@@ -802,6 +843,7 @@ export pure func loopVm(_u: int) -> string {
     ("arrivalChart", checkArrivalChart(7)),
     ("smallChances", checkSmallChances(7)),
     ("statusStrip", checkStatusStrip(7)),
+    ("homeScreen", checkHomeScreen()),
     ("universeModes", checkUniverseModes(7) && checkUniverseModes(11)),
     ("headerUniverse", checkHeaderUniverse())
   ], "loop-ok", "loop-BAD")

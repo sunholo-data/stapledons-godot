@@ -36,7 +36,8 @@ export type NoteRec = { at: int, shipYears: float, earthYears: float, screen: st
 --             paused at a tick row and waits for a key
 --   build     the play clone's short commit, shown in the title bar ("" in transcripts, so a
 --             replay compares byte for byte whatever build replays it)
-export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string], watch: string, watching: bool, build: string }
+--   cursor    the Bridge's chosen item (homeItems), -1 when none is chosen: Enter does nothing then
+export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string], watch: string, watching: bool, build: string, cursor: int }
 
 -- A screen profile: which fields are on screen (design §6.2). `default` shows everything;
 -- A1c adds `lean` for the screen experiments.
@@ -130,7 +131,7 @@ pure func tabBar(current: ScreenId, ended: bool) -> [Span] = {
     let name = if s == Bridge && ended then "Chronicle" else screenName(s)
     let on = s == current || (s == Bridge && current == Chronicle)
     [if on then sp(Key, " ${screenKey(s)} ${name} ") else sp(Dim, " ${screenKey(s)} ${name} ")]
-  }, tabs) ++ [sp(Dim, "  n note  q quit")]
+  }, tabs) ++ [sp(Dim, "  ←→ · n note · q quit")]
 }
 
 -- ------------------------------------------------------------------ the status strip (playtest 1)
@@ -330,23 +331,71 @@ pure func whereLine(v: View) -> [Span] = match v.cruise {
 }
 
 pure func pendingLines(v: View, w: int) -> [[Span]] = match v.phase {
-  "docked" => [[sp(Strong, "next "), tx("choose a destination: "), keycap("m"), tx(" chart  "), keycap("o"), tx(" plans")]],
   "planned" => match v.plan {
-    Some(pl) => withBadges([sp(Strong, "plan "), tx("${pl.name} by ${profileShort(pl.profile)}: ")], [sp(Ship, "${years(pl.cost.shipYears)} ship y  "), sp(Earth, "${years(pl.cost.earthYears)} Earth y  "), sp(Mass, kilograms(pl.cost.massKg))], w) ++
-                 [[tx("     "), keycap("y"), sp(Bad, " commit (final)  "), keycap("x"), tx(" cancel")]],
+    Some(pl) => withBadges([sp(Strong, "plan "), tx("${pl.name} by ${profileShort(pl.profile)}: ")], [sp(Ship, "${years(pl.cost.shipYears)} ship y  "), sp(Earth, "${years(pl.cost.earthYears)} Earth y  "), sp(Mass, kilograms(pl.cost.massKg))], w),
     None => []
   },
-  "decision" => match v.decision { Some(d) => [[sp(Warn, "decision "), sp(Strong, d.title), tx("  "), keycap("o"), tx(" to answer")]], None => [] },
-  "survey" => [[sp(Good, "arrived "), tx("choose the survey: "), keycap("i"), tx(" hindsight  "), keycap("o"), tx(" options  "), keycap("m"), tx(" where next")]],
+  "decision" => match v.decision { Some(d) => [[sp(Warn, "decision "), sp(Strong, d.title)], [sp(Dim, "   ${d.brief}")]], None => [] },
+  "survey" => hindsightTeaser(v) ++ (match v.decision { Some(d) => [[sp(Good, "arrived: "), sp(Strong, d.title), sp(Dim, "  ${d.brief}")]], None => [] }),
   _ => []
 }
+
+-- The Bridge is home (playtest 1: "one UI that shows with key data and we go in to side menus"):
+-- what is happening now, then what can be done now as a list (↑↓ choose, Enter does it, or press
+-- its key), then the clocks and the ship. The other screens are panels of the menu (← → Tab; Esc
+-- or b comes home). Every item is a key the player could press: a kernel action of View.actions
+-- or a panel's key, so Enter on an item does exactly what its key does.
+export type HomeItem = { key: string, label: string } deriving (Eq)
+
+pure func panelItem(k: string, label: string) -> HomeItem = { key: k, label: label }
+
+pure func actionItems(v: View, kinds: [string]) -> [HomeItem] =
+  map(\a. { key: a.key, label: a.label }, filter(\a. any(\k. k == a.kind, kinds), v.actions))
+
+export pure func homeItems(v: View) -> [HomeItem] = match v.phase {
+  "docked" => [panelItem("m", "choose where next on the chart"), panelItem("o", "compare the plans")] ++ actionItems(v, ["wait", "end"]),
+  "planned" => [{ key: "y", label: "commit: final, nothing undoes it" }, { key: "x", label: "cancel the plan" }, panelItem("o", "the plans: change the burn or the star")] ++ actionItems(v, ["wait"]),
+  "decision" => actionItems(v, ["choose"]) ++ [panelItem("o", "the decision card in full")],
+  "survey" => actionItems(v, ["survey"]) ++ [panelItem("i", "hindsight: what the light said, and what was there"), panelItem("m", "where next (costs as of now)")],
+  "ended" => [panelItem("l", "the log: every leg and event")],
+  _ => []
+}
+
+pure func nthItem(xs: [HomeItem], i: int) -> Option[HomeItem] = if i < 0 then None else match drop(i, xs) { x :: _ => Some(x), [] => None }
+
+export pure func homeItemAt(v: View, cursor: int) -> Option[HomeItem] = nthItem(homeItems(v), cursor)
+
+pure func itemRows(v: View, it: HomeItem, on: bool, w: int) -> [[Span]] = {
+  let act = find(\a. a.key == it.key, v.actions)
+  let opt = match v.decision { Some(d) => find(\o. o.key == it.key, d.options), None => None }
+  let head = [if on then sp(Key, " ▶ ") else tx("   "), keycap(it.key), tx(" "), sp(if on then Strong else Plain, it.label)]
+  let extra = match opt {
+    Some(o) => map(\b. sp(Warn, " [${b}]"), o.badges),
+    None => match act {
+      Some(a) => if a.kind == "wait" then [sp(Ship, "  +${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y")] else [],
+      None => []
+    }
+  }
+  withBadges(head, extra, w)
+}
+
+pure func homeList(u: UiView, v: View, w: int) -> [[Span]] = {
+  let items = homeItems(v)
+  if items == [] then [] else
+  [[sp(Title, "what you can do now"), sp(Dim, "   ↑↓ choose · Enter does it · or press its key · ←→ panels · Esc home")]] ++
+  flatMap(\ix. { let (i, it) = ix; itemRows(v, it, i == u.cursor, w) }, enumerate(items))
+}
+
+-- What is happening now: where the ship is, the plan or the decision, the last arrival.
+pure func nowLines(v: View, w: int) -> [[Span]] =
+  [whereLine(v)] ++ pendingLines(v, w) ++ awayLine(v)
 
 pure func bridge(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
   let left = shipLines(v.ship, w)
   let right = needLines(v.needs)
-  [[sp(Title, "clocks"), sp(Dim, "    watch tick "), sp(Strong, u.watch), sp(Dim, "  (t: off · month · year; the ribbon stops at each tick)")]] ++ clockLines(v.clocks, w) ++ awayLine(v) ++ [[]] ++
-  [whereLine(v)] ++ pendingLines(v, w) ++ [[]] ++
-  beside(left, 58, 2, right) ++ hindsightTeaser(v)
+  nowLines(v, w) ++ [[]] ++ homeList(u, v, w) ++ [[]] ++
+  [[sp(Title, "clocks"), sp(Dim, "    watch tick "), sp(Strong, u.watch), sp(Dim, "  (t: off · month · year; the ribbon stops at each tick)")]] ++ clockLines(v.clocks, w) ++ [[]] ++
+  beside(left, 58, 2, right) ++ (if v.phase == "survey" || length(hindsightTeaser(v)) == 0 then [] else [[]] ++ hindsightTeaser(v))
 }
 
 -- "While you were away": the last stretch of time a step moved, as the kernel measured it, and
@@ -361,7 +410,7 @@ pure func awayLine(v: View) -> [[Span]] = match v.stretch {
 }
 
 pure func hindsightTeaser(v: View) -> [[Span]] = match v.hindsight {
-  Some(h) => [[], [sp(Light, "last arrival "), sp(Strong, h.name), tx(": "), tx(h.outcomeTitle), sp(Dim, "  (i for the whole report)")]],
+  Some(h) => [[sp(Light, "last arrival "), sp(Strong, h.name), tx(": "), tx(h.outcomeTitle), sp(Dim, "  (i for the whole report)")]],
   None => []
 }
 
@@ -661,7 +710,8 @@ pure func helpScreen(w: int) -> [[Span]] =
    [tx("   then "), keycap("c"), tx(" conserve  "), keycap("s"), tx(" cruise  "), keycap("p"), tx(" push   "), keycap("h"), tx(" the way home")],
    [tx("   "), keycap("y"), sp(Bad, " commit: final, nothing undoes it  "), keycap("x"), tx(" cancel a plan  "), keycap("e"), tx(" end the voyage (at Sol only)")],
    [tx("   "), keycap("w"), tx(" wait here a year  "), keycap("W"), tx(" wait here ten years (news from home keeps arriving; the chart is redrawn)")],
-   [tx("   "), keycap("n"), tx(" write a note (it never changes the game)  "), keycap("q"), tx(" quit (the run is saved)  "), keycap("Tab"), tx(" next screen")],
+   [tx("   "), keycap("n"), tx(" write a note (it never changes the game)  "), keycap("q"), tx(" quit (the run is saved)")],
+   [tx("   "), keycap("←"), keycap("→"), tx(" or "), keycap("Tab"), tx(" the panels  "), keycap("Esc"), tx(" or "), keycap("b"), tx(" home (the Bridge)  on the Bridge "), keycap("↑"), keycap("↓"), tx(" choose, "), keycap("Enter"), tx(" does it")],
    [tx("   "), keycap("t"), tx(" watch tick: off · month · year; with a tick the ribbon stops at each tick row until a key")],
    [tx("   while time plays out, any key skips to the end of the ribbon (Esc, when watching)")],
    [],
@@ -686,7 +736,7 @@ pure func endingTitle(kind: string) -> string = match kind {
 pure func visitedName(legs: [LegView], id: string) -> string = match find(\l. l.to == id, legs) { Some(l) => l.toName, None => id }
 
 pure func chronicleScreen(v: View, w: int) -> [[Span]] = match v.ending {
-  None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "" }, v, w),
+  None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", cursor: 0 - 1 }, v, w),
   Some(c) => {
     let bw = maxInt(10, minInt(40, w - 52))
     [[sp(Title, "chronicle  "), sp(Strong, endingTitle(c.kind))], [sp(Dim, c.text)], []] ++

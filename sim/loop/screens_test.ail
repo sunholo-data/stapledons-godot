@@ -196,8 +196,8 @@ pure func checkRibbon() -> bool = {
   allOf([
     length(rows) == 7,
     u.screen == Ribbon, u.shown == 0, u.inputs == 1,
-    (ribbonDone(u, surveyView())).screen == Hindsight,
-    (ribbonDone(u, baseView())).screen == Chart,
+    (ribbonDone(u, surveyView())).screen == Bridge,
+    (ribbonDone(u, baseView())).screen == Bridge,
     (afterStep(initialUi(), plannedView(), "plan", [])).screen == Plans,
     contains(frameOf(defaultProfile(), Ribbon, baseView(), 0, 100, 0), "quiet"),
     contains(frameOf(defaultProfile(), Ribbon, baseView(), 0, 100, 0), "✉ sent 1.10: Earth: the first Mars city votes")
@@ -221,8 +221,8 @@ pure func checkWatch() -> bool = {
     watched.watching, watched.screen == Ribbon, watched.shown == 1,
     (onKey(watched, surveyView(), Input(Character("2")))).act == None,
     (onKey(watched, surveyView(), Input(Character("2")))).ui.shown == nextStop(crossing(), "month", 1),
-    not walk.watching, walk.screen == Hindsight,
-    not skipped.watching, skipped.screen == Hindsight,
+    not walk.watching, walk.screen == Bridge,
+    not skipped.watching, skipped.screen == Bridge,
     not (afterStep(initialUi(), plannedView(), "commit", crossing())).watching,
     contains(frame(defaultProfile(), watched, baseView(), 100, 0), "⏸ watching by month")
   ])
