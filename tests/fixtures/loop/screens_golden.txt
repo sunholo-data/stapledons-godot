@@ -15,7 +15,8 @@ SHIP   █████████████▋░░░░░░░░░░�
 EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
 LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
-crew 1,032 aboard · calm 84% · trust 71% · unrest 22% · births: hold                                
+crew 1,032 aboard · calm 84% · trust 71% · unrest 22%                                               
+ births: hold · mood lowering them: 29 of 48 a year per 1,000 adults 20-44                          
  where the mass went: 2,940 kg of free mass  became 42 more people, 70 kg each                      
  (°_°) Niamh  (^_^) Lakshmi  (>_<) Isha  (-_-) Yusuf  (;_;) Selam                                   
                                                                                                     
@@ -115,7 +116,8 @@ SHIP   █████████████▋░░░░░░░░░░�
 EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
 LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
-crew 1,032 aboard · calm 84% · trust 71% · unrest 22% · births: hold                                
+crew 1,032 aboard · calm 84% · trust 71% · unrest 22%                                               
+ births: hold · mood lowering them: 29 of 48 a year per 1,000 adults 20-44                          
  where the mass went: 2,940 kg of free mass  became 42 more people, 70 kg each                      
  (°_°) Niamh  (^_^) Lakshmi  (>_<) Isha  (-_-) Yusuf  (;_;) Selam                                   
                                                                                                     
@@ -261,6 +263,8 @@ keys   the action bar at the bottom always lists what you can do now, and every 
      redrawn)                                                                                       
    [k] bask a year  [K] bask ten years near the star: a wait that stores its light as drive energy  
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
+   [g] lens look at the picked star: fly out on this star's focal line opposite it, 90 days, and    
+     back                                                                                           
    [v] ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you
      answer a crew card, its speaker answers you                                                    
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
@@ -289,6 +293,7 @@ colours
 the people aboard  1,032 aboard · 61 born · 19 died · 48 born aboard · oldest 63                    
    births: hold (the birth council sets it) · 2,940 kg of drive mass turned into people (70 kg each 
      above the most aboard)                                                                         
+   mood lowering them: 29 of 48 a year per 1,000 adults 20-44                                       
    unrest 22% of adults trust the captain little or not at all: a warning at 35%, a mutiny at 50%   
      two years after it                                                                             
                                                                                                     
@@ -331,7 +336,8 @@ SHIP   █████████████▋░░░░░░░░░░�
 EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
 LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
-crew 1,032 aboard · calm 84% · trust 71% · unrest 22% · births: hold                                
+crew 1,032 aboard · calm 84% · trust 71% · unrest 22%                                               
+ births: hold · mood lowering them: 29 of 48 a year per 1,000 adults 20-44                          
  where the mass went: 2,940 kg of free mass  became 42 more people, 70 kg each                      
  (°_°) Niamh  (^_^) Lakshmi  (>_<) Isha  (-_-) Yusuf  (;_;) Selam                                   
                                                                                                     

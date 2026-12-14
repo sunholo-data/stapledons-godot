@@ -12,7 +12,7 @@ Kernel version: `loop-kernel-0.1.0` (`types.kernelVersion()`). The types live in
 | Module | Function | What it does |
 |---|---|---|
 | `stapledons/sim/loop/types` | `defaultSetup() -> Setup` | Standard difficulty, universe `select`, 12 candidates, no test dilemma |
-| `stapledons/sim/loop/step` | `newGame(seed: int, setup: Setup) -> GameState` | Sol, Earth year 0, captain 30, free mass 20,000 kg; the first look at the sky is done |
+| `stapledons/sim/loop/step` | `newGame(seed: int, setup: Setup) -> GameState` | Sol, Earth year 0, captain 30, free mass 50,000 kg (canon's 50 t, D-75, RES-38); the first look at the sky is done |
 | `stapledons/sim/loop/step` | `legal(s: GameState) -> [Action]` | The actions legal now, each with bound costs (empty once the run has ended) |
 | `stapledons/sim/loop/step` | `step(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal]` | Applies the action whose **key** is `a.key` (the other fields are ignored; the kernel uses its own copy). Total: an illegal key is refused with a reason and the state is unchanged |
 | `stapledons/sim/loop/step` | `stepKey(s: GameState, key: string) -> Result[(GameState, [Event]), Refusal]` | The same, by key |
@@ -114,7 +114,7 @@ over the span (as a wait's). Events: `bask` (the ship basks near the star), the 
 news, `bask` ("Drive energy +x kg") at the end, then `observe`. `make loop-bask` lists the gain at
 every embedded star (the Sun 1.50 kg a year, Alpha Centauri A 2.31, Proxima Centauri 0.0022).
 
-## Studying a living world (D-190; loop-lab §1.7)
+## Studying a living world (D-190; loop-lab §1.8)
 
 `z` studies the life of the world the ship rests at for one year and `Z` for ten (`actions.studySpans()`, kind
 `study`), offered only at a world whose arrival confirmed life: the kind of life is the arrival's finding
@@ -284,7 +284,7 @@ offline line, undamaged.
 | `actions` | [`Action`] | Same as `legal(s)` |
 | `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`, `mutiny`), legs, stars visited, totals, every hindsight, and `universe` (`UniverseView`, below). Facts only, no score |
 | `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `bask`, `stare`, `lens`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
-| `crew` | `CrewView` | Ship life (L2): `on`, `total` aboard, `births`, `deaths`, `birthPolicy` (`encourage` `hold` `restrict`), `calm` and `trusting` (shares), `unrest` (per mille), `warned`, `growthMassKg` (the drive mass the people beyond the founders cost, 70 kg each, RES-43), `shipborn`, `oldest`, `cohorts` (per department: `headcount`, `mood` and `trust` as band counts, `pressure`, `shipborn`) and `faces` (the five officers: role, name, department, age, emotion, trust, generation). `on` false: the rest is zero |
+| `crew` | `CrewView` | Ship life (L2): `on`, `total` aboard, `births`, `deaths`, `birthPolicy` (`encourage` `hold` `restrict`), `birthRate` (the policy's births a year per 1,000 adults aged 20 to 44) and `moodBirthRate` (what the people's mood lets through now: the policy's rate × the calm share × the trusting share, crew_core 0.7.0), `calm` and `trusting` (shares), `unrest` (per mille), `warned`, `growthMassKg` (the drive mass the people beyond the founders cost, 70 kg each, RES-43), `shipborn`, `oldest`, `cohorts` (per department: `headcount`, `mood` and `trust` as band counts, `pressure`, `shipborn`) and `faces` (the five officers: role, name, department, age, emotion, trust, generation). `on` false: the rest is zero |
 | `galaxy` | `GalaxyView` | The ship's estimate of how crowded the galaxy is (D-187): `radiusLy` (3,000), `habitableWorlds` within it, `livingShare` (an unseen habitable world's chance of life now), `livingExpected`, `mindsExpected` (means), `noMindsChance` (none with minds now), `worldsLearned`, `arrivalsLearned`. From the ship's knowledge alone: the literature's prior (Sandberg, Drexler & Ord 2018, via `sunholo/worlds` `ensemble`) weighted by the fair census worlds and arrivals it has seen; the Bridge's "the galaxy" lines |
 | `biology` | `BiologyView` | D-190: `here` (the kind of life the ship can study where it rests: `microbial`, `complex`, `remnant`, or ""), the share learned of each kind (0..1), `studyYears` (see "Studying a living world") |
 

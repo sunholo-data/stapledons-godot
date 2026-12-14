@@ -142,9 +142,17 @@ pure func recordUniverse(runFile: Option[string]) -> string = match runFile {
 
 -- The setup a recorded run was played with: its universe, and whether the people aboard lived
 -- through it (a run recorded before L2 has no life in its header and replays without them).
+-- The header's setup id names the opening and Earth's clock (§1.7): a run is replayed with the setup
+-- it was played with, whatever SETUP says now.
 pure func withRecord(s: Setup, runFile: Option[string]) -> Setup = match runFile {
   None => s,
-  Some(text) => match decodeRun(text) { Ok(r) => { s | universe: r.universe, life: r.life, beacons: r.beacons }, Err(_) => { s | universe: legacyUniverse(), life: false, beacons: false } }
+  Some(text) => match decodeRun(text) {
+    Ok(r) => {
+      let h = match setupFor(r.setupId) { Some(x) => x, None => s };
+      { h | universe: r.universe, life: r.life, beacons: r.beacons }
+    },
+    Err(_) => { s | universe: legacyUniverse(), life: false, beacons: false }
+  }
 }
 
 pure func modeOf(m: string) -> Mode = match m { "native" => Native, "line" => Line, "plain" => Plain, _ => Auto }
@@ -250,6 +258,13 @@ export func play(args: Args) -> () ! {IO, FS} {
   if args.universe == "" || universeKnown(args.universe) then () else {
     eprintln("loop_play: UNIVERSE=${args.universe} is not a universe mode: select, pure, or dial:<preset> (lonely, scattered, stapledon, teeming)")
     exit(2)
+  }
+  match setupFor(if args.setup == "" then "standard" else args.setup) {
+    Some(_) => (),
+    None => {
+      eprintln("loop_play: SETUP=${args.setup} is not a setup: hole-standard (the default), hole-gentle, hole-hard (or DIFFICULTY=gentle|standard|hard), sol")
+      exit(2)
+    }
   }
   if args.out == "" then () else mkdirAll(args.out)
   match choose(modeOf(args.mode), Some({ columns: args.cols, rows: args.rows })) {
