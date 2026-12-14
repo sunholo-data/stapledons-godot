@@ -17,11 +17,9 @@ import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName)
 import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith)
 import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
 import stapledons/sim/loop/actions (findPlan, refreshOptions)
-import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy)
+import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy, technologicalLineage)
 import stapledons/sim/evidence (Target)
 import stapledons/sim/evidence (hasBeacon as evHasBeacon, beaconPrevalence as evBeaconPrevalence, beaconHearChance as evBeaconHearChance, narrowbandStatus as evNarrowbandStatus)
-import pkg/sunholo/observe/belief (HostFGK as bHostFGK)
-import pkg/sunholo/worlds/history (Complex as hComplex, Remnant as hRemnant)
 import stapledons/sim/data/detect (shipSuite as dShipSuite)
 import stapledons/sim/data/detect (radarShare)
 import stapledons/sim/universe (stapledon3000LySetting, stapledon3000LyProbability, drawUniforms, canonBaseline)
@@ -1276,12 +1274,7 @@ pure func checkLifeOffReplays() -> bool {
 -- the Sun, the ship is on the beam's axis and hears it: the lens look's line is the beam's.
 -- About one technological world in ten builds one (Design, the registry's 0.1), and the list
 -- radius is finite in a universe with life.
-pure func beaconBuilder(u2: float) -> Target = {
-  world: "beacon-test", host: "host-beacon-test", catalogued: false, pos: { x: 100.0, y: 0.0, z: 0.0 }, hostClass: bHostFGK, teffK: 5772.0, rSun: 1.0,
-  aAu: Some(1.0), radiusEarth: Some(1.0), periodD: Some(365.25), rocky: true, normal: { x: 1.0, y: 0.0, z: 0.0 },
-  history: { biosphere: hComplex, mind: Some({ preTechT: 0.0 - 2000000.0, techT: 0.0 - 1000000.0, endT: 1000000.0, ending: hRemnant, tracesUntilT: 2000000.0 }) },
-  u: [0.5, 0.5, u2]
-}
+pure func beaconBuilder(u2: float) -> Target = technologicalLineage("beacon-test", { x: 100.0, y: 0.0, z: 0.0 }, u2)
 
 pure func beaconU(k: int) -> float = if k > 5000 || evHasBeacon(beaconBuilder(intToFloat(k) / 5001.0)) then intToFloat(k) / 5001.0 else beaconU(k + 1)
 

@@ -45,9 +45,10 @@ import stapledons/sim/loop/types (Setup, defaultSetup)
 import stapledons/sim/loop/state (GameState, DestOption, loopParams, startMassKg, origin)
 import stapledons/sim/loop/step (newGame)
 import stapledons/sim/loop/view (observe)
-import stapledons/sim/loop/truth (Truth, scanAtRest, stopLookS)
+import stapledons/sim/loop/truth (Truth, scanAtRest, stopLookS, beaconListRadiusLy)
 import stapledons/sim/loop/step (stepKey)
-import stapledons/sim/evidence (Observation, narrowbandStatus)
+import stapledons/sim/evidence (Observation, narrowbandStatus, quantityName, hasBeacon)
+import stapledons/sim/loop/step (legal)
 import pkg/sunholo/observe/lightcone (seenAt)
 import std/result (Result, Ok, Err)
 import stapledons/sim/loop/knowledge (learn, believe)
@@ -57,8 +58,8 @@ import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
 import stapledons/sim/data/detect (radarShare)
 import stapledons/sim/strategy_decisions (burnProfilesForTarget)
 import pkg/sunholo/worlds/history (History, PlanetState, Technological, stateAt)
-import pkg/sunholo/celestial/kepler (Vec3, norm)
-import std/list (map, filter, flatMap, foldl, length, range, any, nthOr, nth)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import std/list (map, filter, flatMap, foldl, length, range, any, nthOr, nth, find)
 import std/option (Option, Some, None)
 import std/string (join, formatFixed, padLeft)
 import std/io (println)
@@ -230,7 +231,113 @@ pure func table(setup: Setup, seeds: int) -> string {
   ])
 }
 
+
+-- ------------------------------------------------------------------ beacons and the lens (§1.6)
+--
+-- `make loop-minds` (second table): what beacons and the lens look add, per seed.
+--   L           the beacon list radius (ly; truth.beaconListRadiusLy: the radius holding 160,000
+--               living-world stars in this universe)
+--   aim         technological lineages within L of Sol whose light reaching Sol now left while
+--               they were technological: each would be heard from Sol if it built a beacon
+--               (a 30-day look hears one with chance 1 - 1e-7 within 8,400 ly)
+--   bcn         of those, how many build one (the truth's draw, prevalence 0.1, Design)
+--   sol         beacon worlds heard in the opening look at Sol; sol10 after a ten-year wait (W)
+--   legs        beacon worlds heard at the first stops (each destination offered from Sol, the
+--               push, a stop's look and 30 days more), summed over destinations
+--   found       of the beacon worlds heard (Sol, ten years, legs), how many the captain can fly to
+--               from Sol and find technological on arrival (any profile, affordable, in the life)
+--   ship/earth/kg  the cheapest such flight in ship years (its Earth years and mass)
+--   lens        a lens look from Sol at the destination the ship is least sure of (the largest
+--               P(life)(1 - P(life))): its P(life) before and after, and the look's ship days,
+--               Earth days and kg
+type BRow = { seed: int, listLy: float, aim: int, bcn: int, sol: int, sol10: int, legs: int, found: int,
+  bestShip: float, bestEarth: float, bestKg: float, lensBefore: float, lensAfter: float, lensShipD: float, lensEarthD: float, lensKg: float }
+
+pure func beaconWorlds(rs: [Observation]) -> [string] = uniqWorlds(map(\o. o.world, filter(\o. o.detected && quantityName(o.quantity) == "beacon", rs)))
+
+pure func legBeacons(s: GameState, o: DestOption) -> [string] =
+  match nth(o.profiles, 2) {
+    None => [],
+    Some(bp) => {
+      let t0 = bp.cost.earthYears;
+      let a = scanAtRest(s.truth, s.seed, o.pos, t0, stopLookS(), stopLookS(), true, 1, [], [], [], [], s.knowledge.predictive, s.setup.beacons);
+      let b = scanAtRest(a.scan.truth, s.seed, o.pos, t0 + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, map(\p. p.world, a.scan.positions), a.scan.beliefs, a.radio, s.knowledge.predictive, s.setup.beacons);
+      beaconWorlds(a.radio ++ b.radio)
+    }
+  }
+
+pure func pLifeOf(p: [float]) -> float = nthOr(p, 1, 0.0) + nthOr(p, 2, 0.0) + nthOr(p, 3, 0.0) + nthOr(p, 4, 0.0) + nthOr(p, 6, 0.0)
+
+pure func beliefP(s: GameState, w: string) -> float = foldl(\m wb. if wb.world == w then pLifeOf(wb.p) else m, 0.0, s.beliefs)
+
+-- The cheapest flight from Sol that finds t technological on arrival: (ship, Earth, kg).
+pure func bestFlight(s: GameState, tr: Truth, t: Target) -> Option[(float, float, float)] = {
+  let ps = burnProfilesForTarget(loopParams(), origin(), t.world, t.pos, toWorldsBelief(tr.priorVec), norm(t.pos), tr.preset, startMassKg());
+  let ok = filter(\p. p.affordable && p.cost.shipYears <= s.setup.endAge - s.params.startAge && p.cost.earthYears <= s.setup.earthClockYears
+    && isTechAt(t.history, p.cost.earthYears), ps);
+  foldl(\acc p. match acc { None => Some((p.cost.shipYears, p.cost.earthYears, p.cost.massKg)), Some((a, b, c)) => if p.cost.shipYears < a then Some((p.cost.shipYears, p.cost.earthYears, p.cost.massKg)) else acc }, None, ok)
+}
+
+pure func beaconRowOf(setup: Setup, seed: int) -> BRow {
+  let s = newGame(seed, setup);
+  let tr = s.truth;
+  let l = beaconListRadiusLy(tr.priorVec);
+  let census = censusOf(tr, seed);
+  let aim = filter(\t. norm(t.pos) <= l && norm(t.pos) >= 0.1 && isTechAt(t.history, 0.0 - norm(t.pos)), census);
+  let sol = beaconWorlds(s.radioLedger);
+  let sol10 = match stepKey(s, "W") { Ok((s1, _)) => beaconWorlds(s1.radioLedger), Err(_) => sol };
+  let legs = flatMap(\o. legBeacons(s, o), s.options);
+  let heard = uniqWorlds(sol ++ sol10 ++ legs);
+  let flights = flatMap(\w. match findTargetByWorld(w, census ++ tr.farPool) { Some(t) => match bestFlight(s, tr, t) { Some(f) => [f], None => [] }, None => [] }, heard);
+  let best = foldl(\acc f. match (acc, f) { (None, _) => Some(f), (Some((a, _, _)), (x, _, _)) => if x < a then Some(f) else acc }, None, flights);
+  let lensActs = filter(\a. a.kind == "lens", legal(s));
+  let doubt = \a. { let p = beliefP(s, a.target); p * (1.0 - p) };
+  let pick = foldl(\acc a. match acc { None => Some(a), Some(b) => if doubt(a) > doubt(b) then Some(a) else acc }, None, lensActs);
+  let lens = match pick {
+    None => (0.0, 0.0, 0.0, 0.0, 0.0),
+    Some(a) => match stepKey(s, a.key) {
+      Ok((s1, _)) => (beliefP(s, a.target), beliefP(s1, a.target), a.cost.shipYears * 365.25, a.cost.earthYears * 365.25, a.cost.massKg),
+      Err(_) => (0.0, 0.0, 0.0, 0.0, 0.0)
+    }
+  };
+  let (lb, la, lsd, led, lkg) = lens;
+  let (bs, be, bk) = match best { Some(f) => f, None => (0.0 - 1.0, 0.0 - 1.0, 0.0 - 1.0) };
+  { seed: seed, listLy: l, aim: length(aim), bcn: length(filter(hasBeacon, aim)), sol: length(sol), sol10: length(sol10), legs: length(legs), found: length(flights),
+    bestShip: bs, bestEarth: be, bestKg: bk, lensBefore: lb, lensAfter: la, lensShipD: lsd, lensEarthD: led, lensKg: lkg }
+}
+
+pure func bRowLine(r: BRow) -> string =
+  join(" ", [cell(4, show(r.seed)), cell(7, formatFixed(r.listLy, 0)), cell(5, show(r.aim)), cell(4, show(r.bcn)), cell(4, show(r.sol)), cell(6, show(r.sol10)), cell(5, show(r.legs)),
+    cell(6, show(r.found)), cell(7, if r.bestShip < 0.0 then "-" else formatFixed(r.bestShip, 2)), cell(8, if r.bestEarth < 0.0 then "-" else formatFixed(r.bestEarth, 0)),
+    cell(6, if r.bestKg < 0.0 then "-" else formatFixed(r.bestKg, 0)),
+    cell(16, "${formatFixed(r.lensBefore, 3)} -> ${formatFixed(r.lensAfter, 3)}"), cell(16, "${formatFixed(r.lensShipD, 0)}/${formatFixed(r.lensEarthD, 0)} d ${formatFixed(r.lensKg, 1)} kg")])
+
+pure func bHeader() -> string =
+  join(" ", [cell(4, "seed"), cell(7, "L ly"), cell(5, "aim"), cell(4, "bcn"), cell(4, "sol"), cell(6, "sol10"), cell(5, "legs"), cell(6, "found"), cell(7, "ship y"), cell(8, "Earth y"), cell(6, "kg"),
+    cell(16, "lens P(life)"), cell(16, "lens cost")])
+
+pure func bSum(f: BRow -> int, rs: [BRow]) -> int = foldl(\a r. a + f(r), 0, rs)
+
+pure func beaconTable(setup: Setup, seeds: int) -> string {
+  let rs = map(\seed. beaconRowOf(setup, seed), range(1, seeds + 1));
+  join("\n", [
+    "beacons and the lens (§1.6), universe ${setup.universe}: seeds 1..${show(seeds)}, beacon prevalence 0.1 (Design)",
+    bHeader()
+  ] ++ map(bRowLine, rs) ++ [
+    "would be heard from Sol if every one built a beacon: ${show(bSum(\r. r.aim, rs))} (seeds with one: ${show(length(filter(\r. r.aim > 0, rs)))}); building one: ${show(bSum(\r. r.bcn, rs))}",
+    "heard from Sol: opening ${show(bSum(\r. r.sol, rs))} (seeds ${show(length(filter(\r. r.sol > 0, rs)))}), within ten years ${show(bSum(\r. r.sol10, rs))} (seeds ${show(length(filter(\r. r.sol10 > 0, rs)))}); at first stops ${show(bSum(\r. r.legs, rs))} (seeds ${show(length(filter(\r. r.legs > 0, rs)))})",
+    "heard and reachable alive: ${show(bSum(\r. r.found, rs))} (seeds ${show(length(filter(\r. r.found > 0, rs)))} of ${show(seeds)})"
+  ])
+}
+
+export pure func beacons(a: Args) -> string =
+  join("\n\n", map(\u. beaconTable({ defaultSetup() | universe: u }, a.seeds), a.universes))
+
 export pure func probe(a: Args) -> string =
   join("\n\n", map(\u. table({ defaultSetup() | universe: u }, a.seeds), a.universes))
 
 export func main(a: Args) -> () ! {IO} = println(probe(a))
+
+export func mainBeacons(a: Args) -> () ! {IO} = println(beacons(a))
+
+

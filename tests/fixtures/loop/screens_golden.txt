@@ -260,6 +260,8 @@ keys   the action bar at the bottom always lists what you can do now, and every 
      redrawn)                                                                                       
    [k] bask a year  [K] bask ten years near the star: a wait that stores its light as drive energy  
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
+   [g] lens look at the picked star: fly out on this star's focal line opposite it, 90 days, and    
+     back                                                                                           
    [v] ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you
      answer a crew card, its speaker answers you                                                    
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        

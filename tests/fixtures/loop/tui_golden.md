@@ -161,7 +161,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
+ [g] lens look at star 1  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
@@ -201,7 +201,7 @@ reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 2  [s] cruise to star 2  [p] push to star 2               
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
+ [g] lens look at star 2  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
@@ -241,7 +241,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
+ [g] lens look at star 1  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
@@ -281,8 +281,9 @@ reason card [12] ○ Barnard's Star · world 2 · habitable zone · none · 6.0 
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 12  [s] cruise to star 12  [p] push to star 12            
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [g] lens look at star 12  [w] Wait here a year  [W] Wait here 10 years                             
+ [k] Bask a year near the Sun  [K] Bask 10 years near the Sun  [e] End the voyage at Sol            
+ [d] Listen a day  [a] Listen 30 days                                                               
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -321,7 +322,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
+ [g] lens look at star 1  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
@@ -361,7 +362,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
+ [g] lens look at star 1  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun
  [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
@@ -383,6 +384,10 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
+   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  fly 604 AU behind the Sun,    
+     opposite the world, and back; the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 
+     days on the line: S/N 4.5e10 for an Earth twin 4.3 ly away; radio gains nothing here: the      
+     corona moves the hydrogen line's focus out to 0.60 ly                                          
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -417,9 +422,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year             
- [W] Wait here 10 years  [k] Bask a year near the Sun  [K] Bask 10 years near the Sun               
- [d] Listen a day  [a] Listen 30 days                                                               
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [g] lens look at star 1          
+ [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
+ [K] Bask 10 years near the Sun  [d] Listen a day  [a] Listen 30 days                               
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -440,6 +445,10 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
+   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  fly 604 AU behind the Sun,    
+     opposite the world, and back; the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 
+     days on the line: S/N 4.5e10 for an Earth twin 4.3 ly away; radio gains nothing here: the      
+     corona moves the hydrogen line's focus out to 0.60 ly                                          
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -474,9 +483,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year             
- [W] Wait here 10 years  [k] Bask a year near the Sun  [K] Bask 10 years near the Sun               
- [d] Listen a day  [a] Listen 30 days                                                               
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [g] lens look at star 1          
+ [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
+ [K] Bask 10 years near the Sun  [d] Listen a day  [a] Listen 30 days                               
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -497,6 +506,10 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
+   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  fly 604 AU behind the Sun,    
+     opposite the world, and back; the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 
+     days on the line: S/N 4.5e10 for an Earth twin 4.3 ly away; radio gains nothing here: the      
+     corona moves the hydrogen line's focus out to 0.60 ly                                          
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -531,9 +544,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year             
- [W] Wait here 10 years  [k] Bask a year near the Sun  [K] Bask 10 years near the Sun               
- [d] Listen a day  [a] Listen 30 days                                                               
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [g] lens look at star 1          
+ [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
+ [K] Bask 10 years near the Sun  [d] Listen a day  [a] Listen 30 days                               
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -554,6 +567,10 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
+   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  fly 604 AU behind the Sun,    
+     opposite the world, and back; the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 
+     days on the line: S/N 4.5e10 for an Earth twin 4.3 ly away; radio gains nothing here: the      
+     corona moves the hydrogen line's focus out to 0.60 ly                                          
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -589,9 +606,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  note kept (it goes into the run file, not the game)                                                
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year             
- [W] Wait here 10 years  [k] Bask a year near the Sun  [K] Bask 10 years near the Sun               
- [d] Listen a day  [a] Listen 30 days                                                               
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [g] lens look at star 1          
+ [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
+ [K] Bask 10 years near the Sun  [d] Listen a day  [a] Listen 30 days                               
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -1019,6 +1036,8 @@ keys   the action bar at the bottom always lists what you can do now, and every 
      redrawn)                                                                                       
    [k] bask a year  [K] bask ten years near the star: a wait that stores its light as drive energy  
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
+   [g] lens look at the picked star: fly out on this star's focal line opposite it, 90 days, and    
+     back                                                                                           
    [v] ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you
      answer a crew card, its speaker answers you                                                    
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        

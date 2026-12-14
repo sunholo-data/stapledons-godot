@@ -301,6 +301,96 @@ Mark: *"the trips seem to be instantaneous, so we don't get to work on the inter
 
 **Replay.** The run header carries `"life":true`; a header without it replays with no ship life, so every run recorded before L2 replays unchanged (`loop-test lifeOffReplays`).
 
+#### 1.6 Beacons and the lens (Mark, 2026-12-14: "aiming beacons at us specifically or all directions?")
+
+Mark: *"would we need aliens to be aiming beacons at us specifically or all directions? can we also investigate the gravitational lensing ideas … perhaps we may need some kind of advance that is feasible but another hand wave for alien civ detection that we are upfront with if it gets unplayable. but lets see how far we can get?"* Pure physics first (D-187). The maths is in `sunholo/observe` 0.4.0 (`lens`, `beacon`; rows OB-168..OB-196, stapledons-design#67). Every source below was opened on 2026-12-14.
+
+**Who aims at whom.** Benford, Benford & Benford 2010 (Astrobiology 10, 491, arXiv:0810.3966) is the cost-optimum beacon paper:
+- Eq. 6: a beacon with beam θ that sweeps a share F of its sky dwells τ_d on each target and returns after τ_r, with τ_d/τ_r = θ²/16F.
+- The cheapest galactic beacon is a narrow searchlight with short dwells (§3.3: "EIRP >10¹⁷ W … narrow 'searchlight' beams and short 'dwell times'"). At 1000 ly its spot "illuminates at most one star".
+- §3.2: the targets are "preselected based on existing observational information".
+- §3.3: a beacon "targets our region in part because they have detected signs of life in Earth's atmosphere such as out-of-equilibrium chemistry (oxygen, ozone)".
+
+So beacons point **at stars, not in all directions, and not at the ship**. The game's beacon lists the living-world stars nearest its builder. The registry's beacon (§7.3: θ = F = 10⁻⁴, 1 s visits) holds 160,000 = 16F/θ² of them and returns every 1.852 days. The list radius is where the local disc holds 160,000 living-world stars: about 464 ly in a selected universe, and the whole galaxy where life is rare. Sol is on every list in reach: its oxygen has shown for about two billion years, far longer than any light-travel time here. A ship hears a beacon only where its beam points:
+- at a living star on the list (Sol, or a star with a living world);
+- or on that star's focal line opposite the builder, which is the line a lens look uses anyway.
+
+The beam is 632 AU across at 100 ly, so 550 AU abeam of the star is outside it.
+
+**Built (beacons).**
+- One visit is 10¹⁷ W in 1 Hz for 1 s: S/N 10 out to 8,415 ly. A 30-day look expects 16 visits and misses one with chance 9 × 10⁻⁸.
+- A world that is technological when the light leaves builds one with chance **0.1 (Design)**: the top of the registry's range; the literature scenario's value is 0. It is on for the builders' whole technological life and stops with them (§7.3 "persists: no"; seti-factors §3.2: "none (stops with the power)").
+- Heard, it is a `beacon` record and a candidate ("A beacon pulse from …"). It is confirmed when heard again. A setup flag `beacons` is on in standard and recorded in the header; old runs replay without it.
+- The paper's own beacons are broadband pulses wider than 1 MHz (§3.1). One such 1 s pulse reaches the hint at only 376 ly. The registry's narrowband budget is the game approximation it already lists.
+
+**The gravitational lens (signals-and-instruments §4.4).**
+
+| Lens | Focal distance (rays at the limb) | Gain at 1 µm | Practical line (1.05 R) |
+|---|---|---|---|
+| Sun | 547.8 AU | 1.166 × 10¹¹ | 603.9 AU |
+| K dwarf 0.7 R☉, 0.75 M☉ | 357.9 AU | 8.74 × 10¹⁰ | 394.6 AU |
+| M dwarf 0.2 R☉, 0.2 M☉ | 109.6 AU | 2.332 × 10¹⁰ | 120.8 AU |
+| Proxima Centauri | 106.7 AU | 1.42 × 10¹⁰ | 117.6 AU |
+| Sirius A | 777.3 AU | 2.405 × 10¹¹ | 857.0 AU |
+
+A telescope collects less than the on-axis gain, μ̄ = μ₀[J₀² + J₁²] over its aperture: a 1 m telescope at 600 AU collects 2.87 × 10⁹, the same as an unlensed 53.6 km telescope (Hippke 2017 prints 75.75 km, twice his own Eq. 8).
+
+**Radio gains nothing at the optical focus.** The Sun's corona bends radio away, and below a critical frequency (121.9 GHz at the limb) rays never focus (Turyshev & Andersson 2003). At the hydrogen line the nearest focus is 3.82 × 10⁴ AU, **0.60 ly** out. At 10 GHz, Benford's cost optimum, it is 3,388 AU. A lens look therefore buys imaging and spectra, not deeper radio.
+
+**Built (the lens look, `<n>g`; the TUI's `g` after picking a star).**
+- At rest at a star, the ship flies to the focal point opposite world n, holds 90 days (Design: the canon's "months"; a spectrum needs far less, an image years), and flies back.
+- From Sol the trip is 604 AU each way: 1.7 ship days and 3.9 Earth days each way, priced as a conserve-mass leg. The whole look costs **93 ship days, 98 Earth days, 5.9 kg**.
+- The card shows the distance, the gain, the S/N an Earth twin there would reach, and that radio gains nothing.
+- On the line the dish listens, and the telescope records the world's planet, oxygen or oxygen-methane, and red edge at the lensed S/N. The reference is Turyshev et al. 2018: S/N 10³ in 1 s, 1 m, Earth twin at 30 pc. The scaling to other planets and lenses is a game approximation.
+- An Earth twin 4.3 ly away reaches S/N 4.5 × 10¹⁰. At 3,000 ly behind a 0.2 M☉ star it reaches 1.9 × 10⁴.
+
+**Measured** (`make loop-minds`, second table; a finding, nothing tuned; seeds 1..16, beacon prevalence 0.1):
+
+| | select | pure |
+|---|---|---|
+| Technological lineages within the list radius of Sol, on in the light reaching Sol now (each would be heard from Sol if it built a beacon) | 20 (7 seeds) | 11 (1 seed) |
+| …of them building one (the truth's draw at 0.1) | 2 | 1 |
+| Beacons heard from Sol, opening look (30 days) | 2 (seeds 10, 13) | 1 (seed 1) |
+| …within a ten-year wait | 2 | 1 |
+| Beacon hearings at first stops (push to each destination, a look and 30 days) | 13 (2 seeds) | 8 (1 seed) |
+| Heard and reachable alive from Sol (found minds) | 2 worlds (2 seeds) | 3 worlds (1 seed) |
+| Cheapest flight to one | 1.36 ship y, 202 Earth y, 1,497 kg (seed 10) | 1.87 ship y, 277 Earth y, 2,048 kg (seed 1) |
+| Lens look at the least-certain destination: P(life) moved | by ≤ 0.006 | by ≤ 0.006 |
+
+Over 200 seeds (same table, `MINDS_SEEDS=200`):
+
+| | select | pure |
+|---|---|---|
+| Would be heard from Sol if every one built a beacon | 335 (115 seeds) | 476 (19 seeds) |
+| Building one (0.1) | 36 | 46 |
+| Heard from Sol, opening look (= within ten years) | 36 (30 seeds) | 46 (9 seeds) |
+| Beacon hearings at first stops | 253 (33 seeds) | 426 (10 seeds) |
+| Heard and reachable alive from Sol | 47 worlds (33 seeds of 200) | 138 worlds (11 seeds) |
+| Cheapest flights to one | 0.90 to 3.4 ship y, 134 to 503 Earth y, 1.0 to 3.7 t (the push) | 0.89 to 4.9 ship y, 132 to 722 Earth y, 1.0 to 5.3 t |
+| Lens look moved P(life) by 0.05 or more | 3 seeds (1 up from 0.165 to 0.894, 2 down) | 1 seed (up 0.74) |
+
+For comparison, leakage alone gives one seed in 200 a minds candidate from Sol (§1.3).
+
+**What a player does to find minds** (seed 10, `make play SEED=10`):
+1. The opening look at Sol hears "A beacon pulse from far star 0-3 · HZ world", 202 ly away, star 1 on the chart.
+2. `a` listens 30 days: "The beacon at far star 0-3 comes round again", confirmed.
+3. `1` then `p` then `y`: the push, 1.36 ship years, 202 Earth years, 1.5 t.
+4. The truth has the builders still technological on arrival.
+
+The belief after confirmation reads Transcended 0.90 and Technological 0.065 (techNow 6.5 %). The cause is `sunholo/observe`'s beacon row (below, OQ11), not the truth.
+
+**Findings.**
+1. **Pure physics reaches minds through beacons, in about one selected universe in six.** At the registry's top prevalence (0.1), 30 of 200 selected universes hear a beacon aimed at Sol in the opening look, and 33 of 200 have one they can fly to and find alive (pure: 9 and 11). Hearings scale with prevalence p as about p × (the first row): at p = 1, 115 of 200 selected seeds would hear one from Sol. Leakage alone gives one seed in 200 (§1.3).
+2. **The lens settles life, not minds.** Detections are records of what the light shows, and most worlds on the chart are already imaged. So a lens look usually sharpens the S/N without changing what is seen: P(life) moved by 0.05 or more in 3 of 200 selected seeds (once from 0.165 to 0.894, a world not imaged before) and 1 of 200 pure. It would matter more for a world outside imaging reach (more than about 59 ly) or for a minds signature the ship cannot yet read (night lights, industrial gases); neither is built.
+3. **The radio lens is 0.6 ly out.** A dish on the Sun's hydrogen-line focus, 0.60 ly opposite a target, would gain up to 5.5 × 10⁵ in vacuum. That would take a 30-day TV reach from 1.5 ly to about 1,100 ly. Turbulent scattering in the corona at 8 R☉ reduces it by an amount not in the package. This is physics, not a hand-wave, but it is unmeasured here and is option C below.
+
+**Options for Mark (OQ11, OQ12; none built).**
+- **A. Beacon prevalence (Design).** Today 0.1, the registry's sweep top; 0 is the literature scenario. Measured above: each step of p scales the beacon hearings about linearly. It never makes a quiet civilisation loud: a beacon is a choice its builders made, and the dial does not set p.
+- **B. A lens look at any star, not only charted worlds.** Physics: the lens images a planet 10³ ly away (S/N 10⁴ in 90 days). Effect: the lens finds life far outside imaging reach, and with minds signatures (option D) it finds minds. Needs the truth to answer for an uncharted star (the far field holds them).
+- **C. The radio lens at 0.6 ly.** Physics premise above; needs a corona-scattering check value before it is honest. Effect if the vacuum gain held: TV leakage heard to about 1,100 ly toward one chosen target per look, at a cost of about 0.6 ly each way.
+- **D. Minds signatures through the lens** (night lights, industrial gases; seti-factors §3.2 lists both). Physics: the lens resolves a planet's dark side; NO₂ and CFC bands need new `sunholo/observe` rows. Effect: a lens look at a technological world would read minds, not only life.
+- **E. Earth's own lens observatories.** Earth builds what the ship can do (canon's Earth link), sends their candidates on the light cone. A hand-wave only in timing; it adds no physics.
+
 ### 2. Time: decision to decision, with a sense of time
 
 Mark's ruling (D-185): decision to decision for now, *"but we will see how that goes and what tick of time we may need, i do want to get a sense of time"*. So:
@@ -538,6 +628,8 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | OQ8 | Pictures in herdr: does it pass a terminal graphics protocol through to your laptop's terminal, and which terminal do you run herdr in? | Probe in L0. Block-character art works everywhere, so nothing waits on the answer. |
 | OQ9 | D-187 item 1: under canon the bubble wall removes the literature's ISM dose and wear (§1.2). Keep canon (A), make the inelastic fraction gamma radiation (B), or price push through m_eff (C)? | A for now: the kernel is unchanged. B is the only option that makes the ISM a cost, and it needs a canon ruling on ε and an absorbed-fraction check value first. |
 | OQ10 | §1.4 basking: keep the built model (storage assumed, radiators 1,000 K, the canon's 0.1 AU), or the pure options (no bask before antimatter storage; 300 K radiators; the heat-limited distance, where every star yields the same); model the light's push on the 1 kg pocket; fold basking into the wait (a wait is now dominated); a separate drive-energy line; and the crises' matter effects (§1.4 table)? | Keep the built model while playtesting; fold basking into every wait near a star; rule on radiation pressure and m_eff retuning next, since it reverses which stars pay. |
+| OQ11 | §1.6 a confirmed beacon reads as mostly transcended (0.90; technological 0.065), because `sunholo/observe`'s beacon row gives Remnant 0.01 and Transcended 0.02 (the package's own, "a fallen one may leave a beacon running"). The registry (§7.3 "persists: no") and seti-factors §3.2 ("none (stops with the power)") say a beacon stops with its builders; the truth follows them. Align the row (Technological only, as leakage was in observe 0.3.2), or make persistence a labelled departure in both truth and belief? | Align the row: the canon and the truth agree, and 0.3.2 fixed the same mismatch for leakage. A one-line `observe` fix release. |
+| OQ12 | §1.6 beacon prevalence (0.1 Design, 0 in the literature scenario) and the options B to E: which, if any? | Keep 0.1 while playtesting; try B with D next (the lens is the canon's instrument for exactly this), C only after a corona-scattering check value. |
 
 ## Deliverables
 
@@ -564,6 +656,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §1.5 ship life (L2): people aboard, births against reach, ten canon crew cards, the birth council, mutiny; ISM and sanctuary crises filtered | Mark, attended: "yes lets build this now" |
 | 2026-12-14 | §6.3 voices as built (A2): `v` asks the Archive, crew answer back, cloud voices through the `ai/` service on `VOICES=live`, recorded and replayed offline; leak and corpus checks | Mark, attended: cloud AI via the existing service and keys, not a local model |
 | 2026-12-14 | §4 one action bar on every panel and phase, the Bridge's list the same items with costs; phone widths (48 to 70 columns) wrap instead of clipping; the Ribbon panel renamed Timeline | Mark, attended: "a more consistent place where we see what we can do next", play on the phone, "what is ribbon?" |
+| 2026-12-14 | §1.6 beacons and the lens: beacons aimed at living stars (Benford et al. 2010), heard where the ship rests; the lens look `<n>g`; `sunholo/observe` 0.4.0; measured in `make loop-minds`; OQ11, OQ12 | Mark, attended: "aiming beacons at us specifically or all directions?", the lens, "lets see how far we can get" |
 
 ## Verification log
 
