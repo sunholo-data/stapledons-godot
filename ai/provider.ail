@@ -22,7 +22,7 @@ module stapledons/ai/provider
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/json (Json, decode, asObject, getString, get)
-import std/string (concat, join, length, substring, trim, intToStr, chars)
+import std/string (concat, join, length, substring, trim, intToStr, chars, startsWith)
 import std/crypto (sha256Hex, sha256Bytes)
 import std/bytes (fromString, fromBase64)
 import std/bytes as B
@@ -247,6 +247,28 @@ export pure func reservation(l: Ledger, j: Job, prov: string) -> string {
   let u = usageLine({ req: j.r.req, provider: prov, route: j.hop.provider, model: j.hop.model, kind: j.r.kind, units: { tokensIn: 0, tokensOut: 0, calls: 0 }, nusd: j.est, ms: 0 }, charge(l, j.hop.provider, j.est));
   concat([substring(u, 0, length(u) - 1), ",\"provisional\":true}"])
 }
+
+-- ------------------------------------------------------------ a rejected key (D-193)
+-- A live call whose provider refused the key answers "key_rejected:<HTTP status>" (ai/adapters.ail).
+-- The service then drops that provider for the rest of the session, logs the provider and the
+-- status (never the key) and routes the same request again: the next hop with a key, or the error
+-- key_rejected naming the provider at once, so a waiting client stops waiting.
+export pure func rejectedStatus(s: Step) -> Option[string] = match s.acts {
+  [] => None,
+  a :: rest => match a {
+    Say(o) => (match o { OErr(e) => if startsWith(e.code, "key_rejected") then Some(if startsWith(e.code, "key_rejected:") then substring(e.code, 13, length(e.code)) else "") else rejectedStatus({ s | acts: rest }), _ => rejectedStatus({ s | acts: rest }) }),
+    _ => rejectedStatus({ s | acts: rest })
+  }
+}
+export pure func withoutKey(c: Ctx, prov: string) -> Ctx = { c | keys: filterStr(\k. k != prov, c.keys) }
+pure func filterStr(f: string -> bool, xs: [string]) -> [string] = match xs { [] => [], x :: r => if f(x) then x :: filterStr(f, r) else filterStr(f, r) }
+-- The request again without the rejected provider: Run on the next hop, or key_rejected.
+export pure func afterRejected(c: Ctx, l: Ledger, r: Request, rejected: string, prov: string) -> Prep =
+  match prepare(withoutKey(c, rejected), l, r, prov) {
+    Run(j) => Run(j),
+    Done(s) => if rejectedStatus(s) == None && hasCode(s, "no_key") then Done(refuse(l, r, "key_rejected", prov, rejected)) else Done(s)
+  }
+pure func hasCode(s: Step, code: string) -> bool = match s.acts { [] => false, a :: rest => (match a { Say(o) => (match o { OErr(e) => e.code == code, _ => false }), _ => false }) || hasCode({ s | acts: rest }, code) }
 
 -- ------------------------------------------------------------ the stub
 pure func pngFor(ps: [Png], e: string) -> Option[string] = match ps { [] => None, p :: r => if p.emotion == e then Some(p.b64) else pngFor(r, e) }

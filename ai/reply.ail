@@ -201,6 +201,55 @@ export pure func parseGeminiImage(body: string) -> Result[ImageReply, string] =
     }
   }
 
+-- The provider refused the key itself (D-193): 401 or 403 from either; from Gemini a 400 only when
+-- its body says the key is invalid (a generation call's 400 is usually a bad request, measured
+-- 2026-12-14: an image_config field the API refused). Nothing was generated or billed.
+export pure func keyRefused(provider: string, status: int, body: string) -> bool =
+  if status == 401 || status == 403 then provider == "gemini" || provider == "openrouter"
+  else provider == "gemini" && status == 400 && (contains(body, "API_KEY_INVALID") || contains(body, "API key not valid"))
+
+-- OpenRouter image generation (D-193: the world picture's fallback route when the Gemini key is
+-- missing or rejected): chat completions with modalities image+text and a square aspect; the
+-- picture comes back as a data URL in choices[0].message.images[0].image_url.url.
+export pure func openRouterImageBody(model: string, prompt: string) -> string =
+  encode(jo([kv("model", js(openRouterModel(model))),
+    kv("messages", ja([jo([kv("role", js("user")), kv("content", js(prompt))])])),
+    kv("modalities", ja([js("image"), js("text")])), kv("image_config", jo([kv("aspect_ratio", js("1:1"))])),
+    kv("usage", jo([kv("include", JBool(true))]))]))
+pure func pngDataUrl(u: string) -> Option[string] = {
+  let pre = "data:image/png;base64,";
+  if startsWith(u, pre) then Some(substring(u, length(pre), length(u))) else None
+}
+export pure func parseOpenRouterImage(body: string) -> Result[Image, string] =
+  match decode(body) {
+    Err(_) => Err("provider_error"),
+    Ok(j) => match get(j, "error") {
+      Some(_) => Err("provider_error"),
+      None => match getArray(j, "choices") {
+        None => Err("bad_output"),
+        Some(cs) => match firstOf(cs) {
+          None => Err("bad_output"),
+          Some(c) => match getObject(c, "message") {
+            None => Err("bad_output"),
+            Some(m) => match getArray(m, "images") {
+              None => Err("bad_output"),
+              Some(is) => match firstOf(is) {
+                None => Err("bad_output"),
+                Some(i) => match getObject(i, "image_url") {
+                  None => Err("bad_output"),
+                  Some(iu) => match getString(iu, "url") {
+                    None => Err("bad_output"),
+                    Some(u) => match pngDataUrl(u) { Some(b64) => decodePngB64(b64), None => Err("bad_output") }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
 -- Decodes either std/ai.callImageBase64's {"base64", "mime_type": "image/png"} OR
 -- Gemini Nano Banana 3 generateContent JSON (candidates[0].content.parts[*].inlineData).
 export pure func parseImage(text: string) -> Result[Image, string] =

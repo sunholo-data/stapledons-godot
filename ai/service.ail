@@ -22,21 +22,21 @@ module stapledons/ai/service
 --           AI_LIVE=1. keys_present is ignored: live reads the env.
 -- prices.json, lore.json, models.json and emotion_styles.json are read from
 -- the routing file's directory. A bad configuration prints one `fatal` line.
-import std/io (readLineOpt, println, flush)
+import std/io (readLineOpt, println, eprintln, flush)
 import std/fs (readFileResult, readFileBase64, mkdirAll)
 import std/env (getEnvOr)
 import std/result (Result, Ok, Err)
 import std/option (Option, Some, None)
-import std/string (concat, split, join)
+import std/string (concat, split, join, startsWith)
 import ./key (aiKinds, emotions8, member)
 import ./route (Routing, Route, Via, NoRoute, parseRouting, resolve, keysError)
 import ./wire (Request, In, WHello, WRequest, WQuit, Out, OHello, OErr, OFatal, RouteView, decodeIn, encodeOut, reqOfLine)
 import ./provider (Provider, Stub, Live, Ctx, Png, Act, WriteBlob, AppendUsage, Say, Step, Job, Prep, Done, Run, providerOf, providerName,
-  parseStubText, parseStyles, catalogueError, handle, prepare, okText, okImage, okVoice, failed, castVoice, reservation)
+  parseStubText, parseStyles, catalogueError, handle, prepare, okText, okImage, okVoice, failed, castVoice, reservation, rejectedStatus, withoutKey, afterRejected)
 import ./spend (Ledger, ledgerFrom, spentError, parsePrices, ceilingError)
 import ./prompt (parseLore)
 import ./cache (writeBlob, appendUsage, reserveUsage)
-import ./adapters (geminiText, openRouterText, geminiImage, geminiVoice)
+import ./adapters (geminiText, openRouterText, geminiImage, geminiVoice, geminiImageNet, openRouterImage)
 
 export type Config = { provider: string, keys_present: [string], text_only: bool, cache_dir: string, routing: string, fixtures: string }
 -- `spent` is spelled out, not [Spent]: an imported record alias inside a list
@@ -157,11 +157,37 @@ func liveRun(c: Ctx, k: Keys, l: Ledger, j: Job) -> Step ! {Net, AI} {
   } else if j.r.kind == "voice" then {
     let s = geminiVoice(j, k.gemini, castVoice(j.r), c.styles);
     match s.outcome { Ok(clip) => okVoice(l, j, prov, s.units, 0, clip), Err(code) => failed(l, j, prov, s.units, code) }
+  } else if j.r.kind == "world" then {
+    -- D-193: world pictures over std/net, so a refused key is an answer (key_rejected), not a
+    -- stopped process; OpenRouter is the second hop. A rejected call was not billed.
+    let got = if prov == "openrouter" then openRouterImage(j, k.openrouter) else geminiImageNet(j, k.gemini, []);
+    match got {
+      Ok(img) => okImage(l, j, prov, { tokensIn: 0, tokensOut: 0, calls: 1 }, 0, img),
+      Err(code) => failed(l, j, prov, { tokensIn: 0, tokensOut: 0, calls: if startsWith(code, "key_rejected") then 0 else 1 }, code)
+    }
   } else match geminiImage(j) {
     Ok(img) => okImage(l, j, prov, { tokensIn: 0, tokensOut: 0, calls: 1 }, 0, img),
     Err(code) => failed(l, j, prov, { tokensIn: 0, tokensOut: 0, calls: 1 }, code)
   }
 }
+-- One admitted request, answered: on a rejected key, the provider is dropped for the session (its
+-- status logged on stderr, never the key) and the request routed again (D-193).
+func answerLive(cfg: Session, c: Ctx, k: Keys, l: Ledger, r: Request, pn: string, prep: Prep) -> {step: Step, ctx: Ctx} ! {IO, FS, Net, AI} =
+  match prep {
+    Done(x) => { step: x, ctx: c },
+    Run(j) => {
+      let s = liveRun(c, k, l, j);
+      match rejectedStatus(s) {
+        None => { step: s, ctx: c },
+        Some(status) => {
+          eprintln(concat(["ai service: ", j.hop.provider, " rejected the key (HTTP ", status, "); ", j.hop.provider, " is off for this session"]));
+          let c2 = withoutKey(c, j.hop.provider);
+          let next = match afterRejected(c, l, r, j.hop.provider, pn) { Run(j2) => { reserveUsage(cfg.cache_dir, reservation(l, j2, pn)); Run(j2) }, Done(d) => Done(d) };
+          answerLive(cfg, c2, k, l, r, pn, next)
+        }
+      }
+    }
+  }
 -- One live request admitted: prepare it and, if it runs, write its
 -- reservation (inflight.json, the worst case) before the caller makes the
 -- call. The live loop and make ai-loopback share this step.
@@ -175,9 +201,9 @@ func liveLoop(cfg: Session, c: Ctx, k: Keys, p: Provider, l: Ledger) -> () ! {IO
     Greet => { say(hello(cfg, c, p)); liveLoop(cfg, c, k, p, l) },
     Bad(o) => { say(o); liveLoop(cfg, c, k, p, l) },
     Ask(r) => {
-      let s = match admitLive(cfg.cache_dir, c, l, r, providerName(p)) { Done(x) => x, Run(j) => liveRun(c, k, l, j) };
-      run(cfg.cache_dir, s.acts);
-      liveLoop(cfg, c, k, p, s.ledger)
+      let a = answerLive(cfg, c, k, l, r, providerName(p), admitLive(cfg.cache_dir, c, l, r, providerName(p)));
+      run(cfg.cache_dir, a.step.acts);
+      liveLoop(cfg, a.ctx, k, p, a.step.ledger)
     }
   }
 export func live(cfg: Session) -> () ! {IO, FS, Env, Net, AI} =

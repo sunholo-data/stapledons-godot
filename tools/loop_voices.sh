@@ -56,8 +56,9 @@ if [ $allowed = 1 ]; then
 	rm -f "$dir/in.fifo"; mkfifo "$dir/in.fifo" || exit 2
 	tail -n +1 -f "$dir/requests.ndjson" > "$dir/in.fifo" &
 	feed=$!
-	# LIVE_WRAP's shape (bridge/ai_bridge.gd; tools/ai_live_guard.sh rule F).
-	l=; [ $allowed = 1 ] && l=AI_LIVE=1; /usr/bin/env -i PATH="$PATH" HOME="$HOME" GOOGLE_APPLICATION_CREDENTIALS=/nonexistent GOOGLE_GENAI_USE_VERTEXAI=false CLOUDSDK_CONFIG=/nonexistent $l /bin/sh -c 'if [ -n "$1" ]; then GOOGLE_API_KEY=$(cat "$1"); export GOOGLE_API_KEY; fi; if [ -n "$2" ]; then OPENROUTER_API_KEY=$(cat "$2"); export OPENROUTER_API_KEY; fi; shift 2; exec "$@"' sh "$g" "$o" "$ailang" run --quiet --bytecode --package-dir ai --caps IO,FS,Env,Net,AI --ai-no-adc ${g:+--ai "$image" --ai-key-file "$g"} --net-allow-domains generativelanguage.googleapis.com,openrouter.ai --entry live --args-json "$cfg" ai/service.ail < "$dir/in.fifo" > "$dir/out.ndjson" 2> "$dir/service.log" &
+	# LIVE_WRAP's shape (bridge/ai_bridge.gd; tools/ai_live_guard.sh rule F). An image takes 20 to 60 s and a
+	# 1K PNG answer is about 2 MB, past std/net's 30 s and 5 MB defaults (D-193).
+	l=; [ $allowed = 1 ] && l=AI_LIVE=1; /usr/bin/env -i PATH="$PATH" HOME="$HOME" GOOGLE_APPLICATION_CREDENTIALS=/nonexistent GOOGLE_GENAI_USE_VERTEXAI=false CLOUDSDK_CONFIG=/nonexistent $l /bin/sh -c 'if [ -n "$1" ]; then GOOGLE_API_KEY=$(cat "$1"); export GOOGLE_API_KEY; fi; if [ -n "$2" ]; then OPENROUTER_API_KEY=$(cat "$2"); export OPENROUTER_API_KEY; fi; shift 2; exec "$@"' sh "$g" "$o" "$ailang" run --quiet --bytecode --package-dir ai --caps IO,FS,Env,Net,AI --ai-no-adc ${g:+--ai "$image" --ai-key-file "$g"} --net-allow-domains generativelanguage.googleapis.com,openrouter.ai --net-timeout 120s --net-max-bytes 24MB --entry live --args-json "$cfg" ai/service.ail < "$dir/in.fifo" > "$dir/out.ndjson" 2> "$dir/service.log" &
 	svc=$!
 	echo "loop_voices: live voices on (keys: ${g:+gemini }${o:+openrouter}; ceiling US\$$ceiling a game)" >&2
 else

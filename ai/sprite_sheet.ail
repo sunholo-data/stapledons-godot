@@ -143,7 +143,9 @@ pure func imageConfigJson(cfg: ImageConfig) -> Json {
     Some(ar) => baseKvs ++ [kv("aspectRatio", js(ar))],
     None => baseKvs
   };
-  jo(withAr ++ [kv("task", js(cfg.task))])
+  -- The live API refuses task "DEFAULT" (400 INVALID_ARGUMENT on generation_config.image_config.task,
+  -- measured 2026-12-14 with gemini-nano-banana-3), so the default task is left out.
+  jo(withAr ++ (if cfg.task == "DEFAULT" then [] else [kv("task", js(cfg.task))]))
 }
 
 -- Pure generateContent JSON request builder for Gemini Nano Banana 3.

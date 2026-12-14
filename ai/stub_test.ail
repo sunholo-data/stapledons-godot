@@ -11,22 +11,22 @@ import std/result (Result, Ok, Err)
 import std/string (concat, join, length, contains, startsWith, endsWith)
 import std/bytes (fromBase64, fromString, toString, sliceLen)
 import std/crypto (sha256Bytes)
-import ./key (CacheKey)
+import ./key (CacheKey, size)
 import ./route (Routing, parseRouting)
 import ./wire (Request, Out, OOk, OErr, CtxField, CStr, encodeOut, usdStr)
 import ./spend (Price, Ledger, ledgerOf, total, spentBy, cost, usdOf)
 import ./cache (Blob, Op, Mkdir, Write, WriteSide, Rename, Append, blobOps)
-import ./provider (Ctx, Case, Png, Step, Act, WriteBlob, AppendUsage, Say, Prep, Done, Run, prepare, failed, handle, reservation, textCallCap, ttsCallCap, stubText, spelled, textBody, parseStubText, providerOf, providerName, requestError, Stub, Live)
-import ./reply (pngSize)
+import ./provider (Ctx, Case, Png, Step, Act, WriteBlob, AppendUsage, Say, Prep, Done, Run, prepare, failed, handle, rejectedStatus, withoutKey, afterRejected, reservation, textCallCap, ttsCallCap, stubText, spelled, textBody, parseStubText, providerOf, providerName, requestError, Stub, Live)
+import ./reply (Image, pngSize, parseOpenRouterImage, openRouterImageBody, keyRefused)
 
 pure func routing() -> Routing = match parseRouting(join("", [
   "{\"v\":1,\"routes\":{\"text\":[{\"provider\":\"openrouter\",\"model\":\"openrouter:v/m\"},{\"provider\":\"gemini\",\"model\":\"gtext\"}],",
-  "\"portrait\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"avatar\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"feed\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"world\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"voice\":[{\"provider\":\"gemini\",\"model\":\"gtts\"}]}}"])) {
+  "\"portrait\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"avatar\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"feed\":[{\"provider\":\"gemini\",\"model\":\"gimage\"}],\"world\":[{\"provider\":\"gemini\",\"model\":\"gimage\"},{\"provider\":\"openrouter\",\"model\":\"openrouter:v/img\"}],\"voice\":[{\"provider\":\"gemini\",\"model\":\"gtts\"}]}}"])) {
   Ok(r) => r, Err(_) => { routes: [] } }
 -- n$ per token and per call: 0.02/0.04 $/Mtok, 0.3/2.5 $/Mtok, 0.039 $/image, 0.5/10 $/Mtok.
 pure func stubPrices() -> [Price] = [{ provider: "openrouter", model: "openrouter:v/m", inTok: 20, outTok: 40, perCall: 0 },
   { provider: "gemini", model: "gtext", inTok: 300, outTok: 2500, perCall: 0 }, { provider: "gemini", model: "gimage", inTok: 0, outTok: 0, perCall: 39000000 },
-  { provider: "gemini", model: "gtts", inTok: 500, outTok: 10000, perCall: 0 }]
+  { provider: "gemini", model: "gtts", inTok: 500, outTok: 10000, perCall: 0 }, { provider: "openrouter", model: "openrouter:v/img", inTok: 0, outTok: 0, perCall: 39000000 }]
 -- The committed neutral placeholder (ai/fixtures/stub_portrait_neutral.png), 64x64.
 pure func neutralPng() -> string =
   "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAU0lEQVR42u3YQQkAAAgEQaMZzeiWEORgtsF8tya8AgAAAAAAAAAAAAAAAAB4APRRAAAAAAAAAAAAAAAAAAAAAABZAGcOAAAAAAAAAAAAAAAAILgFvGdRS4UpY/4AAAAASUVORK5CYII="
@@ -108,6 +108,39 @@ export pure func checkStubWorld() -> bool {
   (match okOf(w) { Some(o) => o.route == "gemini" && o.model == "gimage" && o.sha == pngSha() && o.usd == 0.039 && contains(o.body, "\"kind\":\"world\""), None => false }) &&
   errIs(answer(bothCtx(), worldRq("14", "")), "bad_request", "gemini") &&
   errIs(answer(bothCtx(), {worldRq("15", "x") | key: { kind: "world", entityId: "world", emotion: "-", ageStage: 0, variant: "0" }}), "bad_request", "none")
+}
+
+-- A rejected key (D-193): a provider that refuses the key (HTTP 400/401/403) is not billed, its
+-- status is read off the step, and the same request goes to the next hop with a key (a world
+-- picture to OpenRouter, text to Gemini), or comes back key_rejected naming the provider at once;
+-- the stub answers a world picture on the OpenRouter hop; OpenRouter's image reply parses.
+pure func hopOf(p: Prep) -> string = match p { Run(j) => concat([j.hop.provider, " ", j.hop.model]), Done(_) => "done" }
+pure func rejectedErr(p: Prep, route: string) -> bool = match p {
+  Done(s) => (match s.acts { [a] => (match a { Say(o) => (match o { OErr(e) => e.code == "key_rejected" && e.route == route && e.provider == "live", _ => false }), _ => false }), _ => false }),
+  Run(_) => false
+}
+pure func errOfImage(r: Result[Image, string]) -> string = match r { Ok(_) => "ok", Err(e) => e }
+export pure func checkStubKeyRejected() -> bool {
+  let c = bothCtx();
+  let r = worldRq("16", "A true-colour photograph of a whole planet.");
+  let first = prepare(c, half(), r, "live");
+  let s1 = match first { Run(j) => failed(half(), j, "live", { tokensIn: 0, tokensOut: 0, calls: 0 }, "key_rejected:400"), Done(s) => s };
+  let viaOr = handle(withoutKey(c, "gemini"), half(), r);
+  let dataUrl = concat(["{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"\",\"images\":[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,", neutralPng(), "\"}}]}}]}"]);
+  hopOf(first) == "gemini gimage" && rejectedStatus(s1) == Some("400") && size(s1.acts) == 1 && total(s1.ledger) == total(half()) &&
+  hopOf(afterRejected(c, half(), r, "gemini", "live")) == "openrouter openrouter:v/img" &&
+  rejectedErr(afterRejected(withoutKey(c, "gemini"), half(), r, "openrouter", "live"), "openrouter") &&
+  hopOf(afterRejected(c, half(), textRq("17"), "openrouter", "live")) == "gemini gtext" &&
+  rejectedStatus(handle(c, half(), r)) == None &&
+  (match okOf(viaOr) { Some(o) => o.route == "openrouter" && o.model == "openrouter:v/img" && o.sha == pngSha(), None => false }) &&
+  (match parseOpenRouterImage(dataUrl) { Ok(img) => img.w == 64 && img.h == 64, Err(_) => false }) &&
+  errOfImage(parseOpenRouterImage("{\"error\":{\"code\":401,\"message\":\"x\"}}")) == "provider_error" &&
+  errOfImage(parseOpenRouterImage("{\"choices\":[{\"message\":{\"images\":[{\"image_url\":{\"url\":\"data:image/jpeg;base64,AAAA\"}}]}}]}")) == "bad_output" &&
+  contains(openRouterImageBody("openrouter:google/gemini-2.5-flash-image", "p"), "\"model\":\"google/gemini-2.5-flash-image\"") &&
+  contains(openRouterImageBody("openrouter:google/gemini-2.5-flash-image", "p"), "\"modalities\":[\"image\",\"text\"]") &&
+  keyRefused("gemini", 400, "{\"error\":{\"code\":400,\"message\":\"API key not valid. Please pass a valid API key.\",\"status\":\"INVALID_ARGUMENT\",\"details\":[{\"reason\":\"API_KEY_INVALID\"}]}}") &&
+  !keyRefused("gemini", 400, "{\"error\":{\"code\":400,\"message\":\"Invalid value at 'generation_config.image_config.task'\"}}") &&
+  keyRefused("openrouter", 401, "") && !keyRefused("openrouter", 400, "") && !keyRefused("gemini", 500, "")
 }
 
 -- Stub voice (AI.5): one Ogg Opus clip, the descriptor with the derived key variant.
@@ -233,13 +266,14 @@ export pure func checkVoiceIndex() -> bool {
   (match blobOf(answer(bothCtx(), rq("9", "portrait", "line", ckey("portrait", "neutral", "0"))).acts) { Some(b) => !contains(b.index, "duration_ms") && noSide(b), None => false })
 }
 
-export pure func stubChecks() -> bool = checkStubText() && checkStubRoutes() && checkStubImage() && checkStubVoice() && checkStubWorld() && checkStubBudget() && checkStubActs() && checkCacheOps() && checkStubRefusals() && checkFailedCharges() && checkInterruptedCharges() && checkVoiceIndex()
+export pure func stubChecks() -> bool = checkStubText() && checkStubRoutes() && checkStubImage() && checkStubVoice() && checkStubWorld() && checkStubKeyRejected() && checkStubBudget() && checkStubActs() && checkCacheOps() && checkStubRefusals() && checkFailedCharges() && checkInterruptedCharges() && checkVoiceIndex()
 
 test "AI.4 stub text: words for numbers, first allowed emotion, trimmed, fixture cases" { checkStubText() }
 test "AI.4 stub answers every route and stamps meta.route" { checkStubRoutes() }
 test "AI.4 stub portrait and avatar: committed PNG and descriptor" { checkStubImage() }
 test "AI.5 stub voice: one Ogg Opus clip and its descriptor" { checkStubVoice() }
 test "D-193 stub world picture: the scene is the whole prompt; a PNG on the image route; no scene is refused" { checkStubWorld() }
+test "D-193 a rejected key: not billed, the next hop or key_rejected at once; OpenRouter's image reply parses" { checkStubKeyRejected() }
 test "AI.5 budget refused once the total would pass the ceiling" { checkStubBudget() }
 test "AI.5 acts: blob and usage before the result" { checkStubActs() }
 test "AI.5 blob writes: temp file, rename, then the index line" { checkCacheOps() }
