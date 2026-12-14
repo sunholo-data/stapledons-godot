@@ -16,6 +16,8 @@ what you can do now   ↑↓ choose · Enter does it · or press its key · ←�
    [o] compare the plans                                                                            
    [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
    [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+   [k] Bask a year near the Sun  +1.00 ship y  +1.00 Earth y  +1.50 kg drive                        
+   [K] Bask 10 years near the Sun  +10.0 ship y  +10.0 Earth y  +15 kg drive                        
    [e] End the voyage at Sol                                                                        
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
@@ -38,7 +40,7 @@ archive  ████████████░░░░ trust 75%             
 sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                    crew: No crew host active.              
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 1 · key `b`
@@ -55,6 +57,8 @@ what you can do now   ↑↓ choose · Enter does it · or press its key · ←�
    [o] compare the plans                                                                            
    [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
    [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+   [k] Bask a year near the Sun  +1.00 ship y  +1.00 Earth y  +1.50 kg drive                        
+   [K] Bask 10 years near the Sun  +10.0 ship y  +10.0 Earth y  +15 kg drive                        
    [e] End the voyage at Sol                                                                        
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
@@ -77,7 +81,7 @@ archive  ████████████░░░░ trust 75%             
 sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                    crew: No crew host active.              
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 2 · key `m`
@@ -107,7 +111,7 @@ chance of life now                  destinations                        ly  ligh
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 3 · key `1`
@@ -144,7 +148,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 4 · key `2`
@@ -181,7 +185,7 @@ reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
    offer vs need  water ┃██░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 5 · key `1`
@@ -218,7 +222,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 6 · key `2`
@@ -255,7 +259,7 @@ reason card [12] ○ Barnard's Star · world 2 · habitable zone · none · 6.0 
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 7 · key `1`
@@ -292,7 +296,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 8 · key `1`
@@ -329,7 +333,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 9 · key `c` · step `1c`
@@ -366,10 +370,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
                                                                                                     
    [y] Commit: Conserve Mass to 2.07 ship y  4.79 Earth y  3 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, …
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses…
+   [w] 1.00 y · [W] 10.0 y  wait here (ship & Earth alike)  news from home keeps arriving; the char…
+   [k] 1.00 y +1.50 kg · [K] 10.0 y +15 kg  bask: store the star's light for the drive  +1.50 kg of…
+   [d] +1 day · [a] +30 days  listen with the dish (ship & Earth)  TV to 0.7 ly; radar to 457 ly if…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-12 star · then c s p [y] Commit: Conserve Mass to Alpha Centauri A · world 2  [x] Cancel th…
@@ -409,10 +412,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
                                                                                                     
    [y] Commit: Relativistic Pus 0.03 ship y  4.32 Earth y  43 kg  final: nothing undoes a commit    
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, …
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses…
+   [w] 1.00 y · [W] 10.0 y  wait here (ship & Earth alike)  news from home keeps arriving; the char…
+   [k] 1.00 y +1.50 kg · [K] 10.0 y +15 kg  bask: store the star's light for the drive  +1.50 kg of…
+   [d] +1 day · [a] +30 days  listen with the dish (ship & Earth)  TV to 0.7 ly; radar to 457 ly if…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-12 star · then c s p [y] Commit: Relativistic Push to Alpha Centauri A · world 2  [x] Cance…
@@ -452,10 +454,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, …
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses…
+   [w] 1.00 y · [W] 10.0 y  wait here (ship & Earth alike)  news from home keeps arriving; the char…
+   [k] 1.00 y +1.50 kg · [K] 10.0 y +15 kg  bask: store the star's light for the drive  +1.50 kg of…
+   [d] +1 day · [a] +30 days  listen with the dish (ship & Earth)  TV to 0.7 ly; radar to 457 ly if…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-12 star · then c s p [y] Commit: Standard Cruise to Alpha Centauri A · world 2  [x] Cancel …
@@ -495,10 +496,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, …
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses…
+   [w] 1.00 y · [W] 10.0 y  wait here (ship & Earth alike)  news from home keeps arriving; the char…
+   [k] 1.00 y +1.50 kg · [K] 10.0 y +15 kg  bask: store the star's light for the drive  +1.50 kg of…
+   [d] +1 day · [a] +30 days  listen with the dish (ship & Earth)  TV to 0.7 ly; radar to 457 ly if…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  note kept (it goes into the run file, not the game)                                                
@@ -530,7 +530,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    0.62 │     4.36 │ 30.6 │  0.04 │ ◎ Arrival at Alpha Centauri A · world 2  ·  ◐ Sterile world, …  
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now [1] Flyby Scan  [2] Orbital Survey (30d)  [3] Deep Harvest (90d)                               
+ now [1] Flyby Scan  [2] Orbital Survey (30d)                                                       
 ```
 
 ## 15 · after the crossing
@@ -542,13 +542,12 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 at Alpha Centauri A · world 2 · 4.32 ly from Sol · 1 legs flown                                     
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole repo…
-arrived: Stopover Triage  The drive cools in orbit near Alpha Centauri A · world 2. Commit proper t…
+arrived: Stopover Triage  The drive cools in orbit near Alpha Centauri A · world 2. Hold station to…
 while away  Earth +4.36 y  ship +0.62 y  ✉ 2 news + Earth's answer, newest sent 0.04, home's light …
                                                                                                     
 what you can do now   ↑↓ choose · Enter does it · or press its key · ←→ panels · Esc home           
    [1] Flyby Scan [+0 d Ship] [+8% Intel] [0 kg Mass]                                               
    [2] Orbital Survey (30d) [+30 d Ship] [+20% Calib] [+20% Intel] [+4% Trust]                      
-   [3] Deep Harvest (90d) [+90 d Ship] [+1,200 kg Mass] [+18% Water] [+6% Cohesion]                 
    [i] hindsight: what the light said, and what was there                                           
    [m] where next (costs as of now)                                                                 
                                                                                                     
@@ -570,7 +569,7 @@ archive  ████████████░░░░ trust 75%             
 sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                    crew: No crew host active.              
 ▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now [1] Flyby Scan  [2] Orbital Survey (30d)  [3] Deep Harvest (90d)                               
+ now [1] Flyby Scan  [2] Orbital Survey (30d)                                                       
 ```
 
 ## 16 · key `i`
@@ -598,17 +597,15 @@ Sterile world, as the noise allowed
 A barren world, consistent with the unresolved remote readings. No biological or engineering effici…
                                                                                                     
 decision Stopover Triage                                                                            
-   The drive cools in orbit near Alpha Centauri A · world 2. Commit proper time to harvest mass and…
+   The drive cools in orbit near Alpha Centauri A · world 2. Hold station to survey it with every i…
                                                                                                     
    [1] Flyby Scan [+0 d Ship] [+8% Intel] [0 kg Mass]                                               
        Sweep wide-band telemetry on the approach arc and keep the departure window immediate.       
    [2] Orbital Survey (30d) [+30 d Ship] [+20% Calib] [+20% Intel] [+4% Trust]                      
        Hold station for thirty ship-days to refine spectrometer baselines and cross-check Archive m…
-   [3] Deep Harvest (90d) [+90 d Ship] [+1,200 kg Mass] [+18% Water] [+6% Cohesion]                 
-       Spend a quarter ship-year skimming icy bodies for reaction mass, water reserves, and crew sh…
 ▣ picture: Alpha Centauri A · world 2 at arrival                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now [1] Flyby Scan  [2] Orbital Survey (30d)  [3] Deep Harvest (90d)                               
+ now [1] Flyby Scan  [2] Orbital Survey (30d)                                                       
 ```
 
 ## 17 · key `2` · step `2` · time passes
@@ -629,7 +626,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    0.70 │     4.45 │ 30.7 │  0.13 │ ✉ sent 0.13: the hottest summer yet (launch)  ·  ◌ The instru…  
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years  [d] Listen a da…
+ now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year…
 ```
 
 ## 17 · after the crossing
@@ -647,6 +644,8 @@ what you can do now   ↑↓ choose · Enter does it · or press its key · ←�
    [o] compare the plans                                                                            
    [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
    [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+   [k] Bask a year near Alpha Centauri A  +1.00 ship y  +1.00 Earth y  +2.31 kg drive               
+   [K] Bask 10 years near Alpha Centauri A  +10.0 ship y  +10.0 Earth y  +23 kg drive               
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
                                                                                                     
@@ -670,7 +669,7 @@ sensors  ████▊░░░░░░░░░░░ calibrated 30%        
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole repo…
 ▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years  [d] Listen a da…
+ now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year…
 ```
 
 ## 18 · key `m`
@@ -707,7 +706,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 10.4 
    offer vs need  water ┃██░░░  mass ┃░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years  [d] Listen a da…
+ now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year…
 ```
 
 ## 19 · key `h`
@@ -742,7 +741,7 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
    offer at arrival: no prediction (home)                                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years  [d] Listen a da…
+ now  1-12 star · h home · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year…
 ```
 
 ## 20 · key `s` · step `hs`
@@ -778,10 +777,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, …
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses…
+   [w] 1.00 y · [W] 10.0 y  wait here (ship & Earth alike)  news from home keeps arriving; the char…
+   [k] 1.00 y +2.31 kg · [K] 10.0 y +23 kg  bask: store the star's light for the drive  +2.31 kg of…
+   [d] +1 day · [a] +30 days  listen with the dish (ship & Earth)  TV to 0.7 ly; radar to 457 ly if…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-12 star · h home · then c s p [y] Commit: Standard Cruise to Sol  [x] Cancel the plan  [w] …
@@ -830,7 +828,7 @@ recent   ship y │ Earth y │ what
    0.58 │    4.14 │ ✉ sent 0.04: a total eclipse (launch)                                           
    0.62 │    4.36 │ ◎ Arrival at Alpha Centauri A · world 2  The drive cools. The ship is there.    
    0.62 │    4.36 │ ◐ Sterile world, as the noise allowed  A barren world, consistent with the unre…
-   0.62 │    4.36 │ ! Stopover Triage  The drive cools in orbit near Alpha Centauri A · world 2. Co…
+   0.62 │    4.36 │ ! Stopover Triage  The drive cools in orbit near Alpha Centauri A · world 2. Ho…
    0.62 │    4.36 │ ⌕ Orbital Survey (30d)  Hold station for thirty ship-days to refine spectromete…
    0.70 │    4.45 │ ✉ sent 0.13: the hottest summer yet (launch)                                    
    0.70 │    4.45 │ ◌ The instruments finish their look  What the light shows is on the chart.      
@@ -868,6 +866,7 @@ keys
    then [c] conserve  [s] cruise  [p] push   [h] the way home                                       
    [y] commit: final, nothing undoes it  [x] cancel a plan  [e] end the voyage (at Sol only)        
    [w] wait here a year  [W] wait here ten years (news from home keeps arriving; the chart is redra…
+   [k] bask a year  [K] bask ten years near the star: a wait that stores its light as drive energy  
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
    [←][→] or [Tab] the panels  [Esc] or [b] home (the Bridge)  on the Bridge [↑][↓] choose, [Enter]…
@@ -912,7 +911,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    1.31 │     8.81 │ 31.3 │  8.81 │ ◎ Arrival at Sol  ·  ◌ The instruments finish their look        
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 25 · after the crossing
@@ -930,6 +929,8 @@ what you can do now   ↑↓ choose · Enter does it · or press its key · ←�
    [o] compare the plans                                                                            
    [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
    [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+   [k] Bask a year near the Sun  +1.00 ship y  +1.00 Earth y  +1.50 kg drive                        
+   [K] Bask 10 years near the Sun  +10.0 ship y  +10.0 Earth y  +15 kg drive                        
    [e] End the voyage at Sol                                                                        
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
@@ -954,7 +955,7 @@ sensors  ████▊░░░░░░░░░░░ calibrated 30%        
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole repo…
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 26 · key `1`
@@ -987,14 +988,13 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  [11] ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
  [12] ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
                                                                                                     
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
+   [w] 1.00 y · [W] 10.0 y  wait here (ship & Earth alike)  news from home keeps arriving; the char…
+   [k] 1.00 y +1.50 kg · [K] 10.0 y +15 kg  bask: store the star's light for the drive  +1.50 kg of…
    [e] End the voyage at Sol     final                                                              
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, …
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses…
+   [d] +1 day · [a] +30 days  listen with the dish (ship & Earth)  TV to 0.7 ly; radar to 457 ly if…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 27 · key `t`
@@ -1027,15 +1027,14 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  [11] ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
  [12] ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
                                                                                                     
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
+   [w] 1.00 y · [W] 10.0 y  wait here (ship & Earth alike)  news from home keeps arriving; the char…
+   [k] 1.00 y +1.50 kg · [K] 10.0 y +15 kg  bask: store the star's light for the drive  +1.50 kg of…
    [e] End the voyage at Sol     final                                                              
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, …
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses…
+   [d] +1 day · [a] +30 days  listen with the dish (ship & Earth)  TV to 0.7 ly; radar to 457 ly if…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: month                                                                                  
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 28 · key `t`
@@ -1068,15 +1067,14 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  [11] ○ Proxima Centauri · world 3  ▰▰▱▱▱   0.61  ▰▱▱▱▱   4.29  ▰▰▱▱▱      7 kg    8.54 y           
  [12] ○ Alpha Centauri A · world 1  ▰▰▱▱▱   0.62  ▰▱▱▱▱   4.36  ▰▰▱▱▱      7 kg    8.69 y           
                                                                                                     
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the…
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the…
+   [w] 1.00 y · [W] 10.0 y  wait here (ship & Earth alike)  news from home keeps arriving; the char…
+   [k] 1.00 y +1.50 kg · [K] 10.0 y +15 kg  bask: store the star's light for the drive  +1.50 kg of…
    [e] End the voyage at Sol     final                                                              
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, …
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses…
+   [d] +1 day · [a] +30 days  listen with the dish (ship & Earth)  TV to 0.7 ly; radar to 457 ly if…
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: year                                                                                   
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 29 · key `W` · step `W` · time passes
@@ -1097,7 +1095,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    ⏸ watching by year: any key for the next tick · Esc runs to the end · t changes the tick         
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 30 · key <enter>
@@ -1119,7 +1117,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    ⏸ watching by year: any key for the next tick · Esc runs to the end · t changes the tick         
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 31 · key <enter>
@@ -1142,7 +1140,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    ⏸ watching by year: any key for the next tick · Esc runs to the end · t changes the tick         
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 32 · key <esc>
@@ -1160,6 +1158,8 @@ what you can do now   ↑↓ choose · Enter does it · or press its key · ←�
    [o] compare the plans                                                                            
    [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
    [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+   [k] Bask a year near the Sun  +1.00 ship y  +1.00 Earth y  +1.50 kg drive                        
+   [K] Bask 10 years near the Sun  +10.0 ship y  +10.0 Earth y  +15 kg drive                        
    [e] End the voyage at Sol                                                                        
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
@@ -1170,9 +1170,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 18.8          
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~2,129 worlds on average · 29% chance there are none                                   
+   minds now ~2,133 worlds on average · 29% chance there are none                                   
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
+   from the published prior (Sandberg, Drexler & Ord 2018) and 8 worlds seen, 0 arrivals            
                                                                                                     
 mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
@@ -1184,7 +1184,7 @@ sensors  ████▊░░░░░░░░░░░ calibrated 30%        
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole repo…
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 33 · key `b`
@@ -1202,6 +1202,8 @@ what you can do now   ↑↓ choose · Enter does it · or press its key · ←�
    [o] compare the plans                                                                            
    [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
    [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+   [k] Bask a year near the Sun  +1.00 ship y  +1.00 Earth y  +1.50 kg drive                        
+   [K] Bask 10 years near the Sun  +10.0 ship y  +10.0 Earth y  +15 kg drive                        
    [e] End the voyage at Sol                                                                        
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
@@ -1212,9 +1214,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 18.8          
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~2,129 worlds on average · 29% chance there are none                                   
+   minds now ~2,133 worlds on average · 29% chance there are none                                   
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
+   from the published prior (Sandberg, Drexler & Ord 2018) and 8 worlds seen, 0 arrivals            
                                                                                                     
 mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
@@ -1226,7 +1228,7 @@ sensors  ████▊░░░░░░░░░░░ calibrated 30%        
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole repo…
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 34 · key `t`
@@ -1244,6 +1246,8 @@ what you can do now   ↑↓ choose · Enter does it · or press its key · ←�
    [o] compare the plans                                                                            
    [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
    [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
+   [k] Bask a year near the Sun  +1.00 ship y  +1.00 Earth y  +1.50 kg drive                        
+   [K] Bask 10 years near the Sun  +10.0 ship y  +10.0 Earth y  +15 kg drive                        
    [e] End the voyage at Sol                                                                        
    [d] Listen a day  +1 day ship  +1 day Earth                                                      
    [a] Listen 30 days  +30 days ship  +30 days Earth                                                
@@ -1254,9 +1258,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 18.8          
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~2,129 worlds on average · 29% chance there are none                                   
+   minds now ~2,133 worlds on average · 29% chance there are none                                   
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
+   from the published prior (Sandberg, Drexler & Ord 2018) and 8 worlds seen, 0 arrivals            
                                                                                                     
 mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
@@ -1269,7 +1273,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: off                                                                                    
- now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [e] End the voyage at So…
+ now  1-12 star · then c s p [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the…
 ```
 
 ## 35 · key `e` · step `e` · time passes

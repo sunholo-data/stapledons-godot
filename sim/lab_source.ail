@@ -419,7 +419,7 @@ pure func sampleShellPos(seed: int, key: int, rMin: float, rMax: float, n: int) 
 }
 
 -- Measured-core host template: FGK (Sun-like HZ at 1 AU) or M-dwarf (3200 K, HZ at 0.12 AU).
-pure func templateHostRow(id: string, pos: Vec3, isFgk: bool) -> StarRow =
+export pure func templateHostRow(id: string, pos: Vec3, isFgk: bool) -> StarRow =
   if isFgk then { id: id, pos: pos, v: 8.0, teff: 5778.0, starClass: FGK, lSun: 1.0, rSun: 1.0, mSun: 1.0 }
   else { id: id, pos: pos, v: 13.0, teff: 3200.0, starClass: MDwarf, lSun: 0.015, rSun: 0.35, mSun: 0.35 }
 

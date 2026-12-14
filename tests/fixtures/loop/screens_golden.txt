@@ -85,7 +85,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
  [10] ○ Ross 128 b                  ▰▰▰▰▱   5.50  ▰▰▱▱▱   13.2  ▰▰▰▰▰  7,500 kg    24.2 y           
  [11] ● Teegarden b                 ▰▰▰▰▱   6.25  ▰▰▱▱▱   15.0  ▰▰▰▰▰  7,950 kg    27.5 y           
                                                                                                     
-   [w] wait a year              1.00 ship y  1.00 Earth y  0 kg  new light arrives                  
+   [w] 1.00 y  wait here (ship & Earth alike)  new light arrives                                    
    [e] end the voyage                                                                               
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -239,6 +239,7 @@ keys
    then [c] conserve  [s] cruise  [p] push   [h] the way home                                       
    [y] commit: final, nothing undoes it  [x] cancel a plan  [e] end the voyage (at Sol only)        
    [w] wait here a year  [W] wait here ten years (news from home keeps arriving; the chart is redra…
+   [k] bask a year  [K] bask ten years near the star: a wait that stores its light as drive energy  
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
    [←][→] or [Tab] the panels  [Esc] or [b] home (the Bridge)  on the Bridge [↑][↓] choose, [Enter]…

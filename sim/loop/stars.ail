@@ -9,8 +9,10 @@ module stapledons/sim/loop/stars
 
 import stapledons/sim/worlds_catalogue (rowOf)
 import stapledons/sim/worlds_model (StarRow)
-import std/list (find)
+import stapledons/sim/lab_source (templateHostRow)
+import std/list (find, drop)
 import std/option (Option, Some, None)
+import std/string (startsWith, join, split)
 
 pure func loopStarRowsA() -> [StarRow] = [
   rowOf("Proxima", { x: 2.944214, y: 0.0 - 3.056768, z: 0.0 - 0.142107 }, 11.1, 2905.0, 0, []),
@@ -81,3 +83,22 @@ export pure func starNames() -> [(string, string)] = [
 
 export pure func starName(id: string) -> string =
   match find(\p. match p { (k, _) => k == id }, starNames()) { Some((_, n)) => n, None => id }
+
+-- A star's luminosity in suns, for basking (loop-lab §1.4): Sol is 1 by definition; an embedded
+-- star's is its row's lSun (worlds_catalogue.rowOf: inferred from V, the distance and the
+-- bolometric correction, inferred_stars.inferStar); every other host is the far field's template
+-- (lab_source.templateHostRow: an FGK host 1 sun, an M dwarf 0.015), the star the truth itself
+-- puts there. What the ship measures of a star it rests at; never hidden truth.
+export pure func starLuminositySun(host: string, isFgk: bool) -> float =
+  if host == "Sol" then 1.0
+  else match find(\r. r.id == host, loopStarRows()) {
+    Some(r) => r.lSun,
+    None => (templateHostRow(host, { x: 0.0, y: 0.0, z: 0.0 }, isFgk)).lSun
+  }
+
+-- A star's readable name: the embedded stars by starName; the far field's like worldName's
+-- ("far star 3-12").
+export pure func hostName(host: string) -> string =
+  if host == "Sol" then "the Sun"
+  else if startsWith(host, "far:") || startsWith(host, "farbio:") then "far star ${join("-", drop(1, split(host, ":")))}"
+  else starName(host)

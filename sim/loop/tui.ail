@@ -148,7 +148,7 @@ pure func answerFirst(v: View) -> string =
 
 pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "t" then stay(cycleWatch(u))
-  else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
+  else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "k" || k == "K" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
   then { ui: { u | digits: "", message: "" }, act: Some(k), note: None }
   else if (v.phase == "survey" || v.phase == "decision") && (k == "c" || k == "s" || k == "p" || k == "h") then say(u, answerFirst(v))
   else match screenFor(k) {
@@ -164,6 +164,8 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
       "x" => say(u, "no plan to cancel"),
       "w" => say(u, "you can't wait now"),
       "W" => say(u, "you can't wait now"),
+      "k" => say(u, "you can't bask now: only at rest"),
+      "K" => say(u, "you can't bask now: only at rest"),
       "d" => say(u, "you can't listen now: only at rest"),
       "a" => say(u, "you can't listen now: only at rest"),
       "e" => say(u, "the voyage can only end at Sol"),

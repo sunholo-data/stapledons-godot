@@ -60,6 +60,10 @@ loop-firewall: ## R3-LOOP-LAB AC3 (eval F2): one D-68 guard over every client (i
 loop-dominance: ## R3-LOOP-LAB gate 7: the burn profiles measured over 16 seeds (a finding for Mark, not a gate)
 	@$(LOOP_RUN) --entry dominanceProbe --args-json 0 sim/loop/loop_test.ail
 
+.PHONY: loop-bask
+loop-bask: ## R3-LOOP-LAB §1.4: what a bask gains at every embedded star (a finding for Mark, not a gate)
+	@$(LOOP_RUN) --bytecode --entry baskTable --args-json 0 sim/loop/loop_test.ail
+
 # Universe finding, not a gate (design loop-lab.md §1 "Universe modes"; Mark's Playtest 1, "minds 0%"):
 # per seed, the candidates offered from Sol with minds in their light or now (truth), the largest
 # chance of minds the View shows, the universe's prior share of minds among living worlds, the

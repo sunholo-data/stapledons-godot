@@ -1,0 +1,74 @@
+module stapledons/sim/loop/bask
+
+-- R3-LOOP-LAB §1.4 (Mark, 2026-12-14): basking, the canon way to gain drive energy at rest.
+-- stapledons-design features/next/bubble-resources.md §4b, tech-tree row "Energy | Basking":
+-- "Absorbed light adds mass-energy, never atoms | Near a star, refills the drive's energy: about
+-- 1.5 kg a year at 0.1 AU from a Sun-like star | Heat ceiling; storing energy densely needs
+-- antimatter-scale storage". The heat ceiling is bubble-resources §3 "The wall and heat":
+-- P <= sigma T^4 4 pi R^2 (RES-1..RES-5).
+--
+-- What the ship takes in is the starlight falling on its cross-section,
+--   P = a L pi R^2 / (4 pi d^2) = a S(d) S0 pi R^2,
+-- with S(d) the insolation in Earth units (sunholo/celestial habitability.insolationEarth, L/d^2)
+-- and S0 = 1,361 W/m^2 (IAU 2015 B3, core.solarConstantWM2). Over t it adds P t / c^2 of
+-- mass-energy (c and the Julian year from sunholo/relativity medium). The ship basks at the canon
+-- distance, 0.1 AU, unless the light there would exceed what the radiators can shed, sigma T^4
+-- over the whole wall (blackbody.stefanBoltzmannSI); then it backs off to where the light equals
+-- that ceiling: the distance at which the insolation is 4 sigma T^4 / (a S0)
+-- (habitability.hzDistanceAu(L, S) = sqrt(L / S)). R cancels from that distance.
+--
+-- Design values and departures (loop-lab §1.4, OQ10): the bask distance 0.1 AU is the canon row's;
+-- the radiators at 1,000 K (RES-5, 7.13 GW) are the hottest canon ceiling and the only one under
+-- which the canon's own 1.5 kg a year at 0.1 AU holds (RES-3, 300 K, allows 57.7 MW: 0.020 kg a
+-- year at any star); the store that keeps the energy is assumed (the canon catch: "antimatter-scale
+-- storage", not yet built); every absorbed watt is kept (a = 1, a black absorber, as the canon
+-- figure assumes). Pure; strict-bytecode clean. Check values in loop_test (baskPhysics).
+
+import stapledons/sim/core (solarConstantWM2)
+import pkg/sunholo/celestial/habitability (insolationEarth, hzDistanceAu)
+import pkg/sunholo/relativity/medium (cSI, julianYearS)
+import pkg/sunholo/relativity/blackbody (stefanBoltzmannSI)
+
+pure func piF() -> float = 3.141592653589793
+
+-- The canon bask distance (bubble-resources §4b), AU.
+export pure func baskDistanceAu() -> float = 0.1
+
+-- The radiators' temperature for the heat ceiling, K (bubble-resources RES-5). DESIGN (OQ10).
+export pure func baskRadiatorK() -> float = 1000.0
+
+-- The share of the light the ship keeps (a black absorber; the canon figure's). DESIGN (OQ10).
+export pure func baskAbsorptivity() -> float = 1.0
+
+-- The heat-rejection ceiling of the whole wall at T: sigma T^4 4 pi R^2 (W). RES-3: 57.7 MW at
+-- 300 K; RES-4: 924 MW at 600 K; RES-5: 7.13 GW at 1,000 K (R = 100 m).
+export pure func heatCeilingW(tK: float, rM: float) -> float {
+  let t2 = tK * tK;
+  stefanBoltzmannSI() * t2 * t2 * 4.0 * piF() * rM * rM
+}
+
+-- The starlight the ship absorbs at dAu from a star of lSun suns: a S(d) S0 pi R^2 (W).
+export pure func absorbedW(lSun: float, dAu: float, rM: float, a: float) -> float =
+  a * insolationEarth(lSun, dAu) * solarConstantWM2() * piF() * rM * rM
+
+-- Where the absorbed light equals the heat ceiling (AU): the insolation there is
+-- 4 sigma T^4 / (a S0) Earth units. Independent of R.
+export pure func heatLimitAu(lSun: float, a: float, tK: float) -> float {
+  let t2 = tK * tK;
+  hzDistanceAu(lSun, 4.0 * stefanBoltzmannSI() * t2 * t2 / (a * solarConstantWM2()))
+}
+
+-- Mass-energy gained from a power over a span of years: P t / c^2 (kg).
+export pure func massEnergyKg(powerW: float, years: float) -> float = powerW * years * julianYearS() / (cSI() * cSI())
+
+-- A bask at a star: where the ship sits, what it absorbs, and what that adds per year.
+export type Bask = { lSun: float, distanceAu: float, heatLimited: bool, powerW: float, kgPerYear: float }
+
+export pure func baskAt(lSun: float, rM: float) -> Bask {
+  let a = baskAbsorptivity();
+  let dHeat = heatLimitAu(lSun, a, baskRadiatorK());
+  let limited = dHeat > baskDistanceAu();
+  let d = if limited then dHeat else baskDistanceAu();
+  let p = absorbedW(lSun, d, rM, a);
+  { lSun: lSun, distanceAu: d, heatLimited: limited, powerW: p, kgPerYear: massEnergyKg(p, 1.0) }
+}

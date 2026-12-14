@@ -17,10 +17,12 @@ import pkg/sunholo/relativity/medium (julianYearS)
 import stapledons/sim/finder (staleYearsAtArrival, Prediction, ExactLaw, NoPrediction)
 import stapledons/sim/strategy_decisions (BurnProfile, BurnProfileKind, ConserveMass, StandardCruise, RelativisticPush, burnProfilesForTarget, burnProfileKindId, Dilemma, DilemmaOption, livingProbOf, techProbOf)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
-import std/list (map, filter, flatMap, foldl, any, take, drop, sortBy, length, enumerate)
+import std/list (map, filter, flatMap, foldl, any, take, drop, sortBy, length, enumerate, find)
 import std/option (Option, Some, None)
 import std/string (compare, join, split, startsWith, stripPrefix, stringToInt)
-import stapledons/sim/loop/stars (starName)
+import stapledons/sim/loop/stars (starName, starLuminositySun, hostName)
+import stapledons/sim/loop/bask (Bask, baskAt, massEnergyKg)
+import pkg/sunholo/observe/belief (HostFGK)
 import std/math (floatToInt, intToFloat, round)
 import std/string (formatFixed)
 
@@ -265,6 +267,57 @@ pure func stareAction(s: GameState, key: string, years: float, words: string) ->
 
 pure func stareActions(s: GameState) -> [Action] = map(\kyw. match kyw { (k, y, w) => stareAction(s, k, y, w) }, stareSpans())
 
+-- ------------------------------------------------------------------ basking (loop-lab §1.4)
+
+-- The star the ship rests at: Sol, or the host of the world it arrived at (the ship pointed its
+-- instruments there, so its position record names the host), and whether that host is FGK (the
+-- belief's host class; it chooses the far field's template luminosity).
+export type Here = { host: string, name: string, lSun: float }
+
+export pure func hereStar(s: GameState) -> Option[Here] =
+  if s.at == "Sol" then Some({ host: "Sol", name: hostName("Sol"), lSun: starLuminositySun("Sol", true) })
+  else match findPos(s.at, s.positions) {
+    None => None,
+    Some(wp) => {
+      let fgk = match find(\b. b.world == s.at, s.beliefs) { Some(b) => b.hostClass == HostFGK, None => true };
+      Some({ host: wp.host, name: hostName(wp.host), lSun: starLuminositySun(wp.host, fgk) })
+    }
+  }
+
+-- What a bask at the ship's star is: where it sits, the power it absorbs and the kilograms a
+-- year (bask.baskAt, with the bubble's radius, core.defaultParams bubbleRadiusM, canon R = 100 m).
+export pure func baskHere(s: GameState) -> Option[(Here, Bask)] =
+  match hereStar(s) { Some(h) => Some((h, baskAt(h.lSun, s.params.bubbleRadiusM))), None => None }
+
+-- The spans a captain may bask: k a year, K ten (the waits' spans, on their own keys).
+export pure func baskSpans() -> [(string, float)] = [("k", 1.0), ("K", 10.0)]
+
+export pure func kgText(x: float) -> string = if x >= 10.0 then formatFixed(x, 0) else if x >= 0.1 then formatFixed(x, 2) else formatFixed(x, 4)
+pure func auText(x: float) -> string = if x >= 1.0 then formatFixed(x, 1) else formatFixed(x, 2)
+pure func sunsText(l: float) -> string = if l >= 0.1 then formatFixed(l, 2) else formatFixed(l, 4)
+pure func powerText(w: float) -> string = if w >= 1000000000.0 then "${formatFixed(w / 1000000000.0, 2)} GW" else "${formatFixed(w / 1000000.0, 1)} MW"
+
+-- The card (D-21): the kilograms of drive energy before the key, where and why there, and what
+-- the dish hears meanwhile. The cost's massKg is the gain, negative (as a decision's mass gained).
+pure func baskAction(s: GameState, h: Here, b: Bask, key: string, years: float) -> Action {
+  let gain = massEnergyKg(b.powerW, years);
+  {
+    key: key, kind: "bask",
+    label: if years == 1.0 then "Bask a year near ${h.name}" else "Bask ${show(floatToInt(years))} years near ${h.name}",
+    target: h.host, choice: "",
+    cost: { shipYears: years, earthYears: years, massKg: 0.0 - gain, lightAgeOnArrivalYears: None },
+    reasons: ["+${kgText(gain)} kg of drive energy: absorbed light, never atoms",
+      "${powerText(b.powerW)} at ${auText(b.distanceAu)} AU from a star of ${sunsText(b.lSun)} suns${if b.heatLimited then ", as close as the radiators allow" else ""}",
+      "news from home keeps arriving", "the chart is redrawn"] ++ listenReasons(s, years)
+  }
+}
+
+pure func baskActions(s: GameState) -> [Action] =
+  match baskHere(s) {
+    None => [],
+    Some((h, b)) => map(\ky. match ky { (k, y) => baskAction(s, h, b, k, y) }, baskSpans())
+  }
+
 pure func endAction() -> Action =
   { key: "e", kind: "end", label: "End the voyage at Sol", target: "Sol", choice: "", cost: noCost(), reasons: ["final"] }
 
@@ -278,8 +331,8 @@ pure func atSol(s: GameState) -> bool = s.at == "Sol"
 
 export pure func legal(s: GameState) -> [Action] =
   match s.phase {
-    Docked => planActions(s) ++ waitActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s),
-    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ stareActions(s),
+    Docked => planActions(s) ++ waitActions(s) ++ baskActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s),
+    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ baskActions(s) ++ stareActions(s),
     InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d), None => [] },
     Survey(d) => decisionActions("survey", d),
     Over(_) => []
