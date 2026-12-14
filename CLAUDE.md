@@ -67,7 +67,7 @@ terminal (`make play`) before any mechanic gets VFX, a Godot screen or a dev bui
 - Mark plays from source in the play clone `../stapledons-godot-loop-lab` (herdr on the Studio);
   `make play` compiles at launch, so no CI stands between a change and his next game.
 - Agents change rules or screens in their own side clones, test-first, then run **`make play-quick`**
-  (about 40 s: the loop type-checks, the kernel's checks pass). Green: **fast-forward the play clone**
+  (about 25 s: the loop type-checks, every named kernel check passes on the strict VM). Green: **fast-forward the play clone**
   and tell Mark what is new and which seed shows it. Nothing slower stands between a change and his
   next game.
 - In the background, before `main`: the full play gates (`AILANG=runtime/bin/ailang make loop-test

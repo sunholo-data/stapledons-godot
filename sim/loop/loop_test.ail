@@ -1013,7 +1013,8 @@ export pure func loopVm(_u: int) -> string {
     ("universeModes", checkUniverseModes(7) && checkUniverseModes(11)),
     ("headerUniverse", checkHeaderUniverse()),
     ("selectedReach", checkSelectedReach(3)),
-    ("universeRevealed", checkUniverseRevealed(7))
+    ("universeRevealed", checkUniverseRevealed(7)),
+    ("stare", checkStare(7))
   ], "loop-ok", "loop-BAD")
 }
 
