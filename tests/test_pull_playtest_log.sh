@@ -213,5 +213,29 @@ refused "M3.11c moving the prior copy aside fails" "cannot move the prior destin
 run_case mv_term "$T/pointer.compact" "$T/clean" ok PATH="$MVPATH" FAKE_MV=term
 check "M3.11d TERM right after the prior copy is parked: exit 143, prior destination restored by cleanup, staging removed, no marker" '[ "$rc" = 143 ] && [ "$(tree_sum "$W/out/latest")" = "$before" ] && [ "$(ls -A "$W/out")" = latest ] && [ ! -e "$W/marker" ]'
 
+# ---- M4.7 a stale parking path (same pid) is refused: not nested, not deleted, the prior destination untouched
+W="$T/w.stale"; rm -rf "$W"; mkdir -p "$W/out/latest"; printf 'old payload\n' > "$W/out/latest/old.txt"
+before=$(tree_sum "$W/out/latest"); : > "$W/calls.log"; rm -f "$W/marker"
+env -i PATH=/usr/bin:/bin HOME="$W" GCLOUD="$T/gcloud" JQ="$JQBIN" HELPER="$HELPER" STALE_PARENT="$W/out" \
+  PLAYTEST_PULL_DEST="$W/out/latest" PLAYTEST_PULL_CONSUMER="$T/consumer" CONSUMER_MARKER="$W/marker" \
+  FAKE_LOG="$W/calls.log" FAKE_POINTER="$T/pointer.compact" FAKE_BUNDLE="$T/clean" FAKE_MODE=ok PLAYTEST_TEST_API_KEY="$SECRET" \
+  sh -c 'mkdir "$STALE_PARENT/.playtest-prior.$$" && printf "stale keep\n" > "$STALE_PARENT/.playtest-prior.$$/kept.txt" && exec sh "$HELPER"' > "$W/output" 2>&1
+rc=$?
+stale=$(ls -d "$W"/out/.playtest-prior.* 2>/dev/null | head -n 1)
+check "M4.7 stale parking: nonzero rc, no consumer, honest reason" '[ "$rc" != 0 ] && [ ! -e "$W/marker" ] && grep -qF "prior parking path already exists" "$W/output"'
+check "M4.7 stale parking: the old destination is byte-identical" '[ "$(tree_sum "$W/out/latest")" = "$before" ]'
+check "M4.7 stale parking: the stale tree is intact, with no nested destination" '[ -n "$stale" ] && [ "$(ls -A "$stale")" = kept.txt ] && [ "$(cat "$stale/kept.txt")" = "stale keep" ]'
+check "M4.7 stale parking: staging removed, no candidate value" '[ "$(ls -A "$W/out" | wc -l | tr -d " ")" = 2 ] && ! grep -qF -- "$SECRET" "$W/output"'
+
+# ---- M4.8 both fetches run under the default 120 s alarm (a fake perl first on PATH records its alarm argument)
+cat > "$T/fakebin/perl" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$3" >> "$PERL_ALARM_LOG"
+exec /usr/bin/perl "$@"
+EOF
+chmod +x "$T/fakebin/perl"
+run_case alarm "$T/pointer.compact" "$T/clean" ok PATH="$MVPATH" PERL_ALARM_LOG="$T/w.alarm/perl.log"
+check "M4.8 default alarm is 120 for both fetches (rc 0)" '[ "$rc" = 0 ] && [ "$(cat "$T/w.alarm/perl.log")" = "$(printf "120\n120")" ]'
+
 printf 'pull-playtest-log: %d passed, %d failures\n' "$pass" "$fail"
 [ "$fail" = 0 ]

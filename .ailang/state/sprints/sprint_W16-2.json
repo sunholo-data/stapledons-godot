@@ -455,11 +455,11 @@
         "AC4 robustness: a pre-existing .playtest-prior.<pid> entry is refused before parking, with the old destination and stale tree byte-identical, nothing nested, no consumer and staging removed; fake Perl records exactly 120 for both fetches.",
         "Scope: no real gcloud/network/upload, Python, new GDScript file or edit to tools/evidence_secret_guard.sh, ui/ai_indicator.gd or demos/benchmark_upload.gd. The benchmark retains the same N5 pattern for a later row; optional 7bz(b) post-publish debris messaging and 7bz(c) cleanup-restore-message coverage remain open."
       ],
-      "status": "planned",
-      "passes": false,
+      "status": "done",
+      "passes": true,
       "started": null,
       "completed": null,
-      "notes": "One 29+6 minute run, estimated 170 changed LOC with a hard 250 cap. All four judge reports were readable. Final executor gate order is exporter suite, pull suite, uid-guard, script-gate-lint, python-guard; controller runs make ci-fast and supplies a clean Studio pull result if the executor shares the planner's sandbox-red 167/23 baseline. The plan explicitly cuts 7bz(b)/(c) and leaves demos/benchmark_upload.gd's shared N5 pattern to a later row.",
+      "notes": "M4 executed 2026-12-14, all gates green. Gates: playtest-exporter: 197 passed, 0 failures (16 s); pull-playtest-log: 195 passed, 0 failures; make uid-guard ok (569 .uid files); make script-gate-lint ok; make python-guard ok (25 allowlisted, 0 awaiting AILANG port); grep -F local error toast reason = 1 match. New test_pipe passed in 1186 ms (< 5000; base-red 5028 ms, doomed worker joined at about 31 s). Mutation table (mutation -> red check): M4.1 wrapper replaced by alarm-exec -> \"M4.1 a descendant-held pipe is closed by the group alarm\" + \"exact timeout toast\"; M4.2 parent exit(1) after waitpid -> M2.6 success toast/two-copies + M2.7 rc 42, placeholder CLI rows; M4.3 PATH prefix removed -> \"M2.6 [unset]/[sentinel] the argv is perl alarm 60 then /usr/bin/env PATH=...\"; M4.4 TOAST_S 30 -> \"M4.4 hidden at 3.1 s\"; M4.5 phrase removed -> grep rc 1 (base also rc 1); M4.6 real keys swapped back to state -> \"B1 contact uses the real civic.contact keys\"; M4.7 refusal guard deleted -> all four M4.7 checks red (base-red too); M4.8 default alarm 120 -> 0 -> \"M4.8 default alarm is 120 for both fetches\". Deviation: Perl sigils are written \\\\$ in WRAPPER because Godot passes OS.execute args to sh inside double quotes (an unescaped $p was shell-expanded and failed every upload). Pull suite was 190/0 at base here (guard scratch worked), no sandbox artifact. 7bz(b)/(c) left open as planned; demos/benchmark_upload.gd carries the same N5 alarm/descendant pattern and needs a later row (7by(a) outside grant).",
       "commits": []
     }
   ],

@@ -71,6 +71,8 @@ fi
 
 if [ -e "$DEST" ]; then
   parked="$parent/.playtest-prior.$$"
+  # A leftover from a crashed run that reused this pid is not ours to nest into, restore or delete.
+  [ ! -e "$parked" ] && [ ! -L "$parked" ] || refuse 'prior parking path already exists'
   prior=$parked # tracked before the move so a signal in between cannot lose it
   mv "$DEST" "$parked" || { prior=; refuse 'cannot move the prior destination aside'; }
 fi

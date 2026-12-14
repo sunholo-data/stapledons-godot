@@ -220,7 +220,7 @@ A bounded ring (last 100) of outbound intent kinds, inbound refusal/event summar
   2. **Value-based guard** over all four files including `screenshot.png`'s bytes: new `PlaytestSecretGuard`, a GDScript mirror of `tools/evidence_secret_guard.sh` (`NAME_FILTER='TOKEN|KEY|SECRET|PASSWD|PASSWORD|_PAT|AUTH|CREDENTIAL'`, `:8`; `MIN_LEN=8`, `:6`). Candidate values: every env var whose name matches, plus the contents of `user://ai_key_gemini`, `user://ai_key_openrouter` and any session key file. A hit blocks the upload. The mirror is needed because the shell guard is not in the export (`export_presets.cfg:10` excludes `tools/*`). **Parity:** `tests/test_playtest_exporter.gd` runs `tools/evidence_secret_guard.sh` (via `OS.execute`, harness only) and `PlaytestSecretGuard` over the same planted bundles and asserts the same verdict on each.
 - **Toast (3 s, non-blocking), honest:**
   - upload rc 0: `✓ Playtest log uploaded: <id>`;
-  - upload failed or timed out: `⚠ Upload failed (<reason>), saved locally: user://playtest_exports/<id>`; reason is one of `no gcloud`, `not signed in`, `permission denied`, `timeout`, `exit <rc>`;
+  - upload failed or timed out: `⚠ Upload failed (<reason>), saved locally: user://playtest_exports/<id>`; reason is one of `no gcloud`, `not signed in`, `permission denied`, `timeout`, `local error` (failed pointer write or thread start), `exit <rc>`;
   - guard hit: `⚠ Upload blocked (secret value found), saved locally: user://playtest_exports/<id>`.
   A success tick is shown only on rc 0.
 - **Studio side:** NEW `tools/pull_playtest_log.sh` and `make pull-playtest-log` fetch `playtest-logs/latest.json` and its bundle into `.godot/tmp/playtest-latest/` and run `tools/evidence_secret_guard.sh` over it before anything else reads it.

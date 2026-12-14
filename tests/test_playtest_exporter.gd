@@ -6,7 +6,7 @@ extends SceneTree
 ##   (default)       M1.1 .. M1.6, then M2.1 .. M2.7 and the hook checks
 ##   --only=a,b      just those tests (the named-mutation runs use it): logging, rings, scrub,
 ##                   candidates, parity, positive, survivors, bundle, entry, inert, refuse, pngguard,
-##                   success, failures, teardown
+##                   success, failures, pipe, toast, teardown, review
 ## M2 fixtures: tests/fixtures/playtest_gcloud.sh is the fake gcloud (never a real upload); the seams on
 ## PlaytestExporter replace only display/automation predicates, capture, scratch paths, clock/id and the CLI.
 ## Run:  godot --headless --path . --script tests/test_playtest_exporter.gd
@@ -71,7 +71,7 @@ func run_all() -> void:
 	for v in ["GOOGLE_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "AI_LIVE"]:
 		OS.unset_environment(v)
 	var tests := ["logging", "rings", "scrub", "candidates", "parity", "positive", "survivors",
-		"bundle", "entry", "inert", "refuse", "pngguard", "success", "failures", "teardown", "review"]
+		"bundle", "entry", "inert", "refuse", "pngguard", "success", "failures", "pipe", "toast", "teardown", "review"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			tests = Array(a.substr(7).split(","))
@@ -791,6 +791,7 @@ func test_success() -> bool:
 		ex.cli_path_override = g(FAKE_CLI)
 		var log: String = ex.export_root.get_base_dir().path_join("fake.log")
 		set_fake(log)
+		var want_path := "PATH=/opt/homebrew/bin:/usr/local/bin:" + OS.get_environment("PATH")
 		var st = await ex.request_export()
 		var done: bool = await settle(ex)
 		var id := "20261213T101501-ab12cd"
@@ -806,8 +807,8 @@ func test_success() -> bool:
 		re.compile("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 		check("M2.6 [%s] latest.json is {id, prefix, created_utc}" % arm, ptr is Dictionary and ptr.size() == 3 and ptr.get("id") == id
 			and ptr.get("prefix") == "playtest-logs/%s/" % id and re.search(str(ptr.get("created_utc", ""))) != null)
-		check("M2.6 [%s] the argv is perl alarm 60 then /usr/bin/env PATH=..." % arm, ex.argv_log.size() == 2 and not Array(ex.argv_log[0]).has("--content-type=application/json") and Array(ex.argv_log[1]).has("--content-type=application/json") and ex.argv_log[0][1] == "alarm 60; exec @ARGV; exit 127;"
-			and ex.argv_log[0][2] == "/usr/bin/env" and str(ex.argv_log[0][3]).begins_with("PATH=") and ex.argv_log[0][4] == g(FAKE_CLI))
+		check("M2.6 [%s] the argv is perl alarm 60 then /usr/bin/env PATH=..." % arm, ex.argv_log.size() == 2 and not Array(ex.argv_log[0]).has("--content-type=application/json") and Array(ex.argv_log[1]).has("--content-type=application/json") and str(ex.argv_log[0][0]) == "-e" and str(ex.argv_log[0][1]).contains("alarm 60;")
+			and ex.argv_log[0][2] == "/usr/bin/env" and ex.argv_log[0][3] == want_path and ex.argv_log[0][4] == g(FAKE_CLI) and ex.argv_log[1][3] == want_path)
 		var argv_named = ex.argv_log.any(func(a): return Array(a).any(func(t): return str(t).contains("CLOUDSDK_CONFIG")))
 		var want_env := "ENV CLOUDSDK_CONFIG=" + ("<unset>" if arm == "unset" else sentinel)
 		var env_lines := Array(FileAccess.get_file_as_string(log).split("\n")).filter(func(l): return l.begins_with("ENV "))
@@ -858,6 +859,47 @@ func test_failures() -> bool:
 	return true
 
 
+# M4.1 -------------------------------------------------------------------------------------------
+
+## A fixture CLI that leaves a background sleep holding the inherited OS.execute pipe after the shell is killed.
+func test_pipe() -> bool:
+	var ex = make_ex("pipe")
+	var script := scratch.path_join("pipe_child.sh")
+	put(script, "#!/bin/sh\nprintf 'ARGV %s\\n' \"$*\" >> \"$PLAYTEST_FAKE_GCLOUD_LOG\"\n/bin/sleep 30 &\nwait\n")
+	OS.execute("/bin/chmod", PackedStringArray(["+x", script]))
+	ex.cli_path_override = script
+	var log: String = ex.export_root.get_base_dir().path_join("fake.log")
+	set_fake(log)
+	var t0 := Time.get_ticks_msec()
+	await ex.request_export()
+	var done: bool = await settle(ex)
+	var elapsed := Time.get_ticks_msec() - t0
+	if not done:
+		ex.shutdown() # joins the doomed worker so the run stays bounded and leaves no child behind
+	var id := "20261213T101501-ab12cd"
+	check("M4.1 a descendant-held pipe is closed by the group alarm: done in %d ms (< 5000)" % elapsed, done and elapsed < 5000)
+	check("M4.1 exact timeout toast, no success tick, worker gone", ex.toast_log == [local_toast(id, "timeout")] and not ex.has_thread())
+	check("M4.1 one fixture receipt and four local files kept", receipts(log).size() == 1 and FILES.all(func(f): return FileAccess.file_exists(ex.export_root.path_join(id).path_join(f))))
+	clear_fake()
+	ex.queue_free()
+	return true
+
+
+# M4.4 -------------------------------------------------------------------------------------------
+
+func test_toast() -> bool:
+	var ex = make_ex("toast")
+	ex.toast("fixture")
+	check("M4.4 the toast is visible with its text", ex.toast_label.visible and ex.toast_label.text == "fixture")
+	ex.set_process(false)
+	ex._process(2.9)
+	check("M4.4 still visible at 2.9 s", ex.toast_label.visible)
+	ex._process(0.2)
+	check("M4.4 hidden at 3.1 s", not ex.toast_label.visible)
+	ex.queue_free()
+	return true
+
+
 # Teardown and single-flight hooks ----------------------------------------------------------------------
 
 func test_teardown() -> bool:
@@ -901,11 +943,13 @@ func test_review() -> bool:
 	# B1: the contact state lives at world.civic.contact; the charter policy state does not exist until W16-4.
 	var sd := StubDemo.new()
 	sd.journey_sim = SimBridge.new()
-	sd.journey_sim.world = {"clock": {"tau": 1.5}, "civic": {"contact": {"known_hosts": ["orb_sol-a:1", "orb_sol-b:2"], "state": "listening"}}}
+	sd.journey_sim.world = {"clock": {"tau": 1.5}, "civic": {"contact": {"known_hosts": ["orb_sol-a:1", "orb_sol-b:2"], "active_host_id": "orb_sol-a:1", "active_target_decoding": {"status": "no_active_carrier"}, "last_contact_outcome": "radio_silence"}}}
 	var ex = Exporter.new()
 	ex.demo = sd
 	var st: Dictionary = ex.build_state()
 	check("B1 the bundle's contact comes from world.civic.contact, non-empty", st.get("contact") is Dictionary and not st["contact"].is_empty() and st["contact"].get("known_hosts") is Array and st["contact"]["known_hosts"].size() == 2)
+	var ct: Dictionary = st.get("contact", {})
+	check("B1 contact uses the real civic.contact keys, not an invented state", ct.get("active_host_id") == "orb_sol-a:1" and ct.get("active_target_decoding") == {"status": "no_active_carrier"} and ct.get("last_contact_outcome") == "radio_silence" and not ct.has("state"))
 	check("B1 charter stays empty until W16-4", st.get("charter") == {})
 	ex.free()
 	sd.free()
