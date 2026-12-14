@@ -144,7 +144,7 @@ pure func recordUniverse(runFile: Option[string]) -> string = match runFile {
 -- through it (a run recorded before L2 has no life in its header and replays without them).
 pure func withRecord(s: Setup, runFile: Option[string]) -> Setup = match runFile {
   None => s,
-  Some(text) => match decodeRun(text) { Ok(r) => { s | universe: r.universe, life: r.life }, Err(_) => { s | universe: legacyUniverse(), life: false } }
+  Some(text) => match decodeRun(text) { Ok(r) => { s | universe: r.universe, life: r.life, beacons: r.beacons }, Err(_) => { s | universe: legacyUniverse(), life: false, beacons: false } }
 }
 
 pure func modeOf(m: string) -> Mode = match m { "native" => Native, "line" => Line, "plain" => Plain, _ => Auto }

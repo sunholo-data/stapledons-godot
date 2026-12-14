@@ -40,6 +40,9 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --                  proper time (None in play)
 --   life           L2: the people aboard live through the voyage (sim/loop/life.ail). A run
 --                  recorded before L2 has no life in its header and replays without it
+--   beacons        §1.6: beacons aimed at living stars are heard where the ship listens
+--                  (evidence.beaconsAtRest). A run recorded before them has no beacons in its
+--                  header and replays without them, as it was played
 export type Setup = {
   setupId: string,
   universe: string,
@@ -47,7 +50,8 @@ export type Setup = {
   endAge: float,
   maxCandidates: int,
   testDilemmaAt: Option[float],
-  life: bool
+  life: bool,
+  beacons: bool
 }
 
 export pure func defaultSetup() -> Setup = {
@@ -57,7 +61,8 @@ export pure func defaultSetup() -> Setup = {
   endAge: 100.0,
   maxCandidates: 12,
   testDilemmaAt: None,
-  life: true
+  life: true,
+  beacons: true
 }
 
 -- ------------------------------------------------------------------ actions

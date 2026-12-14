@@ -42,6 +42,7 @@ game imports allow-listed; each rule has a control that must trip it.
 | `maxCandidates` | int | Destinations on the chart (keys `1`..`n`) |
 | `testDilemmaAt` | Option[float] | Tests only: a test dilemma at this fraction of the first leg's ship time |
 | `life` | bool | Ship life (L2, loop-lab §1.5): the people aboard age, are born and die, raise crew cards and can mutiny, stepped at every whole ship year. On in `standard`; the run header records it |
+| `beacons` | bool | Beacons (loop-lab §1.6): a beacon aimed at the star the ship rests at is heard there (see "Beacons"). On in `standard`; the run header records it |
 
 The kernel reads no file: stars are embedded (`sim/loop/stars.ail`), so `newGame` needs nothing
 else.
@@ -134,6 +135,35 @@ not seen, the record is a miss at that S/N, and the belief falls back by how dee
 The ship keeps every narrowband record it made (`GameState.radioLedger`, kernel-only), so a
 world's belief weighs all its looks. The View carries only beliefs, as before.
 
+## Beacons (loop-lab §1.6)
+
+At every look at rest the dish also hears any beacon aimed at the star the ship rests at
+(evidence.beaconsAtRest; Benford, Benford & Benford 2010). A beacon works through a list of target
+stars, about a second on each: the living-world stars nearest its builder, as many as the
+registry's beacon holds (160,000, each revisited every 1.852 days). Sol is a living star; any
+other star is one if a world at it is alive. Nobody aims at the ship, so the ship must be inside
+the beam: at the star, or on its focal line opposite the builder. One world in ten that is
+technological when the light leaves builds one (Design). A beacon heard is a `QBeacon` record
+(signal `beacon`), a candidate (`signal`: "A beacon pulse from …"), confirmed when heard again; a
+beacon candidate is looked for again only where its beam points, and not hearing it records
+nothing. The View carries only the beliefs, as for leakage.
+
+## The lens look (loop-lab §1.6)
+
+At rest at a star, `<n>g` (kind `lens`, one per destination on the chart, the TUI's `g` after
+picking the star) flies out along the star's focal line opposite world `n`, holds there 90 days
+(Design), and flies back (step.lensStep). The focal point is where rays passing at 1.05 stellar
+radii meet (604 AU for the Sun; observe lens.focusAtImpactM), and the trip both ways is priced as
+a leg (the conserve-mass profile to that point). The card (`reasons`) shows the distance, the
+gain at 1 micron, the S/N an Earth twin at that distance would reach, and that the radio gains
+nothing (at the hydrogen line the Sun's corona moves the focus out to 0.60 ly). The cost is the
+whole look: ship years and Earth years (the trip's ship and coordinate time both ways and the
+integration) and the trip's mass both ways. On the line the dish listens the integration and the
+telescope records the world through the lens (truth.lensScan): its planet, oxygen or
+oxygen-methane, and the red edge, at the lensed S/N; those records replace the world's earlier
+telescope records. Events: `lens`, the rest's news and marks, `observe`, any `signal`, `lens`.
+A crew card that stops the rest early cuts the integration to the time held on the line.
+
 ## Endings (limits)
 
 The run ends when the captain's age **reaches** `Setup.endAge` or Earth's clock **reaches**
@@ -154,7 +184,7 @@ mutinyEnds`).
 | Field | Meaning |
 |---|---|
 | `key` | What the player types |
-| `kind` | `plan` `commit` `cancel` `choose` `survey` `wait` `bask` `stare` `end` |
+| `kind` | `plan` `commit` `cancel` `choose` `survey` `wait` `bask` `stare` `lens` `end` |
 | `label` | Short words, no numbers |
 | `target` | World id for plan/commit (`Sol` for home); decision id for choose/survey |
 | `choice` | Burn profile id (`conserve_mass`, `standard_cruise`, `relativistic_push`) for plan/commit; option id for choose/survey |
@@ -176,7 +206,7 @@ from events alone.
 | `captainAge` | Captain's age (30 + shipYears) |
 | `newestLightYears` | The Earth year whose light is the newest reaching the ship |
 | `sentYears` | For light-cone news: the Earth year it was sent; `None` otherwise |
-| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `stare` `signal` `crew` `ask` `voice` `ending` |
+| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `stare` `lens` `signal` `crew` `ask` `voice` `ending` |
 | `title`, `text` | Short words |
 | `needsDecision` | True on the event a jump stopped at |
 
@@ -226,7 +256,7 @@ offline line, undamaged.
 | `recent` | [`Event`] | The last 60 events |
 | `actions` | [`Action`] | Same as `legal(s)` |
 | `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`, `mutiny`), legs, stars visited, totals, every hindsight, and `universe` (`UniverseView`, below). Facts only, no score |
-| `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `bask`, `stare`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
+| `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `bask`, `stare`, `lens`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
 | `crew` | `CrewView` | Ship life (L2): `on`, `total` aboard, `births`, `deaths`, `birthPolicy` (`encourage` `hold` `restrict`), `calm` and `trusting` (shares), `unrest` (per mille), `warned`, `growthMassKg` (the drive mass the people beyond the founders cost, 70 kg each, RES-43), `shipborn`, `oldest`, `cohorts` (per department: `headcount`, `mood` and `trust` as band counts, `pressure`, `shipborn`) and `faces` (the five officers: role, name, department, age, emotion, trust, generation). `on` false: the rest is zero |
 | `galaxy` | `GalaxyView` | The ship's estimate of how crowded the galaxy is (D-187): `radiusLy` (3,000), `habitableWorlds` within it, `livingShare` (an unseen habitable world's chance of life now), `livingExpected`, `mindsExpected` (means), `noMindsChance` (none with minds now), `worldsLearned`, `arrivalsLearned`. From the ship's knowledge alone: the literature's prior (Sandberg, Drexler & Ord 2018, via `sunholo/worlds` `ensemble`) weighted by the fair census worlds and arrivals it has seen; the Bridge's "the galaxy" lines |
 
@@ -263,7 +293,8 @@ NDJSON. Line 1 is the header, then one line per input:
 ```
 
 A header with `"life":true` was played with ship life; a header without it replays without, so a
-run recorded before L2 replays unchanged (`loop-test lifeOffReplays`).
+run recorded before L2 replays unchanged (`loop-test lifeOffReplays`). Likewise `"beacons":true`
+(loop-lab §1.6; `loop-test beaconsOffReplays`).
 
 Notes are never passed to `step`; a run replays identically with or without them. The header's
 `universe` is the setup's mode; a header without one was recorded before the universe modes and

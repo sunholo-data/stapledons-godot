@@ -1,6 +1,6 @@
 {
   "ailang_version": "v1.0.0",
-  "generated_at": "2026-12-14T14:37:16.855803Z",
+  "generated_at": "2026-12-14T20:42:35.954646Z",
   "generator": "ailang lock v1.0.0",
   "packages": [
     {
@@ -84,24 +84,26 @@
     },
     {
       "ailang": ">=0.64.0",
-      "content_hash": "sha256:9a7510b62f4997e29698ccbe44efe2feb21bec09cef9f24b796614202c5167a9",
+      "content_hash": "sha256:f2956b112c009652234d3d8fe9441c09a0b82215a0d92eb14284920064f0f960",
       "effects": [
         "IO"
       ],
       "exports": [
+        "sunholo/observe/beacon",
         "sunholo/observe/belief",
         "sunholo/observe/constants",
         "sunholo/observe/ladder",
+        "sunholo/observe/lens",
         "sunholo/observe/lightcone",
         "sunholo/observe/link",
         "sunholo/observe/photon",
         "sunholo/observe/seti",
         "sunholo/observe/wasteheat"
       ],
-      "interface_hash": "sha256:c61465d13555f73b87e3379575339f7862ea1d4b71a970fe46283743c472dcd5",
+      "interface_hash": "sha256:087e8f79e84d357eecaebe6c2f0965e5a2f7b5fb52f659a866baa48542272310",
       "name": "sunholo/observe",
       "source": "registry",
-      "version": "0.3.2"
+      "version": "0.4.0"
     },
     {
       "ailang": ">=0.64.0",
