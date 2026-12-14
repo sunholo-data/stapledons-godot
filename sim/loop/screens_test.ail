@@ -80,7 +80,8 @@ export pure func baseView() -> View = {
   galaxy: { radiusLy: 3000.0, habitableWorlds: 20852139.56, livingShare: 0.5009, livingExpected: 10445522.57, mindsExpected: 469.72,
             noMindsChance: 0.7115, worldsLearned: 0, arrivalsLearned: 0 },
   crew: crewFixture(),
-  spoken: None
+  spoken: None,
+  biology: { here: "", microbial: 0.0, complex: 0.0, remnant: 0.0, studyYears: 0.0 }
 }
 
 -- The people aboard, made up for layout (L2): two departments, one split into its ship-born, and
