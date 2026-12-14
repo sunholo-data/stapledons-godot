@@ -14,8 +14,8 @@ import stapledons/sim/loop/truth (newTruth, presetOfTruth, priorBeliefOf)
 import stapledons/sim/loop/convert (predictionLaw, predictionBelief)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun)
-import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Hindsight, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops)
-import stapledons/sim/loop/draw (ribbonLine, lineText, years, kilograms, chance, chanceShort)
+import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops)
+import stapledons/sim/loop/draw (ribbonLine, lineText, years, kilograms, chance, chanceShort, fixed, thousands, roundInt)
 import stapledons/sim/loop/tui (lineEvents)
 import stapledons/sim/loop/session (Session, start, feedAll, runText, transcript, frameNow)
 import stapledons/sim/evidence (toWorldsBelief)
@@ -398,7 +398,7 @@ test "limitsEndExactly: a wait, survey or jump that reaches the captain's end ag
 -- with its costs: the decision and survey options with their badges, the commit with its ship
 -- years, Earth years and mass, each destination with its cruise costs, each burn on an open reason
 -- card, and the waits. Real kernel Views (seed 7), not a fixture. The goldens keep their size.
-pure func uiOn(s: ScreenId, sel: int) -> UiView = { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false }
+pure func uiOn(s: ScreenId, sel: int) -> UiView = { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "" }
 
 pure func framed(st: GameState, s: ScreenId, sel: int, w: int, h: int) -> [string] = split(frameText(render(defaultProfile(), uiOn(s, sel), observe(st), w, h)), "\n")
 
@@ -662,6 +662,59 @@ pure func checkSmallChances(seed: int) -> bool {
 
 test "smallChances: a chance under 1% reads 1 in N on the Chart and its cards, never 0%" { checkSmallChances(7) }
 
+-- ------------------------------------------------------------------ Playtest 1: statusStrip
+
+-- "No clear sign of being under way or docked"; "the Bridge's facts should always be on screen".
+-- On every screen, at 100x30 and 80x24, in each phase (docked at Sol, planned, a decision in
+-- flight, arrived, docked away, ended): the state sign and the strip of key facts (the ship's
+-- clock, the captain's age, Earth's clock, the free mass), every number the View's. The title bar
+-- shows the build when the shell passes one. While a crossing plays on the ribbon, it reads UNDER
+-- WAY with the clocks of the row shown, until the arrival row.
+pure func signOf(phase: string) -> string = match phase {
+  "docked" => "■ DOCKED at", "planned" => "◇ PLANNED", "decision" => "▶ UNDER WAY to", "survey" => "◆ ARRIVED at", _ => "■ THE VOYAGE IS OVER"
+}
+
+pure func stripShown(st: GameState, w: int, h: int) -> bool {
+  let v = observe(st);
+  let c = v.clocks;
+  all(\scr. {
+    let ls = split(frameText(render(defaultProfile(), uiOn(scr, 0), v, w, h)), "\n");
+    match ls {
+      first :: second :: _ => contains(first, signOf(v.phase)) && (v.phase != "docked" || contains(first, v.ship.atName))
+        && contains(second, "ship ${years(c.shipYears)} y") && contains(second, "captain ${fixed(c.captainAge, 1)}")
+        && contains(second, "Earth ${years(c.earthYears)} of") && contains(second, "${kilograms(v.ship.freeMassKg)} free"),
+      _ => false
+    }
+  }, [Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help])
+}
+
+pure func stripEverywhere(st: GameState) -> bool = stripShown(st, 100, 30) && stripShown(st, 80, 24)
+
+pure func checkStatusStrip(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let planned = press(s0, "1s");
+  let (sd, _) = drive(newGame(seed, testSetup()), ["1s", "y"]);
+  let (ss, _) = driveSettled(s0, ["1s", "y"]);
+  let away = press(ss, "1");
+  let (over, _) = driveSettled(s0, ["1s", "y", "1", "hs", "y", "e"]);
+  let built = frameText(render(defaultProfile(), { uiOn(Bridge, 0) | build: "abc1234" }, observe(s0), 100, 30));
+  let plain = frameText(render(defaultProfile(), uiOn(Bridge, 0), observe(s0), 100, 30));
+  -- the crossing on the ribbon: under way at the first row, arrived at the last
+  let crossing = match stepKey(planned, "y") {
+    Err(_) => false,
+    Ok((after, evs)) => {
+      let n = length(ribbonRows(evs));
+      let at = \k. frameText(render(defaultProfile(), { uiOn(Ribbon, 0) | ribbon: evs, shown: k }, observe(after), 100, 30));
+      n > 1 && contains(at(1), "▶ UNDER WAY to") && contains(at(1), "ship ${years(0.0)} y") && contains(at(n), "◆ ARRIVED at")
+    }
+  };
+  phaseOf(planned) == "planned" && phaseOf(sd) == "decision" && phaseOf(away) == "docked" && phaseOf(over) == "ended"
+    && stripEverywhere(s0) && stripEverywhere(planned) && stripEverywhere(sd) && stripEverywhere(ss) && stripEverywhere(away) && stripEverywhere(over)
+    && contains(built, "build abc1234") && not contains(plain, "build") && crossing
+}
+
+test "statusStrip: the state sign and the key facts are on every screen in every phase; the title shows the build; a crossing reads UNDER WAY" { checkStatusStrip(7) }
+
 -- ------------------------------------------------------------------ entries for make
 
 pure func line(name: string, ok: bool) -> string = "${name} ${if ok then "ok" else "BAD"}"
@@ -686,7 +739,8 @@ export pure func loopVm(_u: int) -> string {
     ("choicesFitSmallTerminal", checkChoicesFit(7, 80, 24) && checkChoicesFit(7, 100, 30)),
     ("ribbonStable", checkRibbonStable()),
     ("arrivalChart", checkArrivalChart(7)),
-    ("smallChances", checkSmallChances(7))
+    ("smallChances", checkSmallChances(7)),
+    ("statusStrip", checkStatusStrip(7))
   ], "loop-ok", "loop-BAD")
 }
 

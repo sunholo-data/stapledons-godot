@@ -34,7 +34,9 @@ export type NoteRec = { at: int, shipYears: float, earthYears: float, screen: st
 --   writing   Some(text) while a note is being typed
 --   watch     the watch tick: "off" | "month" | "year" (key t); watching: the ribbon is
 --             paused at a tick row and waits for a key
-export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string], watch: string, watching: bool }
+--   build     the play clone's short commit, shown in the title bar ("" in transcripts, so a
+--             replay compares byte for byte whatever build replays it)
+export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string], watch: string, watching: bool, build: string }
 
 -- A screen profile: which fields are on screen (design §6.2). `default` shows everything;
 -- A1c adds `lean` for the screen experiments.
@@ -92,15 +94,6 @@ pure func kindWord(kind: string) -> string = match kind {
 
 pure func sureTone(sure: string) -> Tone = match sure { "strong" => Good, "hint" => Warn, _ => Dim }
 
-pure func phaseWords(v: View) -> string = match v.phase {
-  "docked" => if v.ship.atName == "" then "docked" else "docked at ${v.ship.atName}",
-  "planned" => "plan chosen, not committed",
-  "decision" => "a decision is waiting",
-  "survey" => "arrived: choose the survey",
-  "ended" => "the voyage is over",
-  _ => v.phase
-}
-
 pure func stateNames() -> [string] = ["sterile", "microbial", "complex", "pretech", "technological", "remnant", "transcended", "ecocide"]
 
 pure func nthF(xs: [float], i: int) -> float = match drop(i, xs) { [] => 0.0, x :: _ => x }
@@ -140,7 +133,75 @@ pure func tabBar(current: ScreenId, ended: bool) -> [Span] = {
   }, tabs) ++ [sp(Dim, "  n note  q quit")]
 }
 
-pure func headerLine(v: View, width: int) -> [Span] = fit([sp(Title, " STAPLEDON'S VOYAGE "), sp(Dim, "│ "), tx(phaseWords(v)), sp(Dim, " │ seed ${show(v.seed)} │ ${v.kernel}")], width)
+-- ------------------------------------------------------------------ the status strip (playtest 1)
+
+-- Always on screen, on every screen: a sign of what the ship is doing, then the key facts (the
+-- ship's clock and the captain's age, Earth's clock, the free mass, where the ship is). Every number
+-- is a View or Event field. While the ribbon plays a stretch of time the strip reads the clocks of
+-- the row shown, and a crossing reads UNDER WAY until its arrival row is shown.
+pure func playing(u: UiView) -> bool = u.screen == Ribbon && (u.watching || u.shown < ribbonRowCount(u.ribbon))
+
+pure func rowShown(u: UiView) -> Option[RibbonRow] = match drop(maxInt(0, u.shown - 1), ribbonRows(u.ribbon)) { r :: _ => Some(r), [] => None }
+
+pure func lastLegName(v: View) -> string = match drop(maxInt(0, length(v.legs) - 1), v.legs) { l :: _ => l.toName, [] => "" }
+
+pure func bound(v: View) -> string = match v.cruise { Some(c) => c.toName, None => lastLegName(v) }
+
+pure func hasKind(evs: [Event], k: string) -> bool = any(\e. e.kind == k, evs)
+
+-- The sign: a glyph, words in capitals for the state, then where.
+pure func signOf(u: UiView, v: View) -> [Span] = {
+  let here = if v.ship.atName == "" then "rest" else v.ship.atName
+  let ribbonSign = if not playing(u) then None else match rowShown(u) {
+    None => None,
+    Some(r) => Some(
+      if hasKind(u.ribbon, "wait") then [sp(Strong, "… WAITING at "), tx(here)]
+      else if hasKind(u.ribbon, "survey") then [sp(Good, "⌕ SURVEYING "), tx(here)]
+      else if any(\e. e.kind == "arrival" && e.shipYears <= r.ship + 0.000000001, u.ribbon) then [sp(Good, "◎ ARRIVING at "), tx(bound(v))]
+      else [sp(Ship, "▶ UNDER WAY to "), tx(bound(v))])
+  }
+  match ribbonSign {
+    Some(sg) => sg,
+    None => match v.phase {
+      "docked" => [sp(Strong, "■ DOCKED at "), tx(here), sp(Dim, ": choose where next")],
+      "planned" => match v.plan {
+        Some(pl) => [sp(Warn, "◇ PLANNED "), tx("${pl.name} by ${profileShort(pl.profile)}"), sp(Dim, ": y commits (final), x cancels")],
+        None => [sp(Warn, "◇ PLANNED")]
+      },
+      "decision" => [sp(Ship, "▶ UNDER WAY to "), tx(bound(v)), sp(Bad, ": a decision waits")],
+      "survey" => [sp(Good, "◆ ARRIVED at "), tx(here), sp(Dim, ": choose the survey")],
+      "ended" => [sp(Bad, "■ THE VOYAGE IS OVER")],
+      _ => [tx(v.phase)]
+    }
+  }
+}
+
+-- The title row: the sign on the left, the game, seed and build on the right (the game's name is
+-- dropped first when the row is short; the build stays).
+pure func titleRow(u: UiView, v: View, w: int) -> [Span] = {
+  let sign = [tx(" ")] ++ signOf(u, v)
+  let ids = if u.build == "" then "seed ${show(v.seed)} " else "seed ${show(v.seed)} · build ${u.build} "
+  let full = [sp(Title, "STAPLEDON'S VOYAGE"), sp(Dim, " · ${ids}")]
+  let short = [sp(Dim, ids)]
+  let room = \right. w - lineCells(right) - 2
+  if lineCells(sign) <= room(full) then fit(sign, room(full) + 2) ++ full
+  else if lineCells(sign) <= room(short) then fit(sign, room(short) + 2) ++ short
+  else fit(sign, maxInt(1, room(short))) ++ [tx("  ")] ++ short
+}
+
+-- The strip of key facts under the title.
+pure func stripRow(u: UiView, v: View) -> [Span] = {
+  let c = v.clocks
+  let (ship, earth, age) = match (if playing(u) then rowShown(u) else None) {
+    Some(r) => (r.ship, r.earth, r.captainAge),
+    None => (c.shipYears, c.earthYears, c.captainAge)
+  }
+  let underWay = v.phase == "decision" || (playing(u) && not hasKind(u.ribbon, "wait") && not hasKind(u.ribbon, "survey"))
+  [sp(Ship, " ship ${years(ship)} y"), sp(Dim, " · "), sp(Ship, "captain ${fixed(age, 1)} of ${fixed(c.endAge, 0)}"), sp(Dim, " │ "),
+   sp(Earth, "Earth ${years(earth)} of ${thousands(roundInt(c.earthClockYears))} y"), sp(Dim, " │ "),
+   sp(Mass, "${kilograms(v.ship.freeMassKg)} free"), sp(Dim, " │ ")] ++
+  (if underWay then [sp(Dim, "in flight")] else [sp(Light, "${fixed(v.ship.distanceFromSolLy, 1)} ly from Sol")])
+}
 
 -- What the player can do now, as keys (all from View.actions).
 pure func actionsLine(v: View, width: int) -> [Span] = {
@@ -160,7 +221,7 @@ export pure func render(p: Profile, u: UiView, v: View, width: int, height: int)
     Some(t) => [[sp(Note, " note ▸ ${t}▏"), sp(Dim, "  (Enter keeps it, Esc drops it)")]],
     None => if u.message == "" then [] else [[sp(Warn, " ${u.message}")]]
   }
-  let top = [headerLine(v, w), fit(tabBar(screen, ended), w), rule(w)]
+  let top = [titleRow(u, v, w), stripRow(u, v), fit(tabBar(screen, ended), w), rule(w)]
   let bottom = [rule(w)] ++ msg ++ [actionsLine(v, w)]
   let room = if height <= 0 then length(body) else maxInt(1, height - length(top) - length(bottom))
   let fitted = if length(body) <= room then body else match compactBody(p, u, v, screen, w) { Some(cb) => cb, None => body }
@@ -625,7 +686,7 @@ pure func endingTitle(kind: string) -> string = match kind {
 pure func visitedName(legs: [LegView], id: string) -> string = match find(\l. l.to == id, legs) { Some(l) => l.toName, None => id }
 
 pure func chronicleScreen(v: View, w: int) -> [[Span]] = match v.ending {
-  None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false }, v, w),
+  None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "" }, v, w),
   Some(c) => {
     let bw = maxInt(10, minInt(40, w - 52))
     [[sp(Title, "chronicle  "), sp(Strong, endingTitle(c.kind))], [sp(Dim, c.text)], []] ++
