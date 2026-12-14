@@ -1,5 +1,6 @@
 === bridge docked
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 clocks    watch tick off  (t: off · month · year; the ribbon stops at each tick)                    
@@ -20,7 +21,8 @@ sensors  ██████▍░░░░░░░░░ calibrated 40%
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-6 star · then c s p [w] wait a year  [e] end the voyage                                     
 === chart, star 2 picked
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                        ly  light      life     min…
@@ -52,7 +54,8 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-6 star · then c s p [w] wait a year  [e] end the voyage                                     
 === plans, star 12 picked
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 reason card [12] ○ Wolf 1061 c · habitable zone · none · 14.0 ly · light 14.0 y old                 
@@ -78,7 +81,8 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-6 star · then c s p [w] wait a year  [e] end the voyage                                     
 === bridge planned
- STAPLEDON'S VOYAGE │ plan chosen, not committed │ seed 7 │ loop-kernel-0.1.0                       
+ ◇ PLANNED Tau Ceti e by cruise: y commits (final), x cancels           STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 clocks    watch tick off  (t: off · month · year; the ribbon stops at each tick)                    
@@ -100,7 +104,8 @@ sensors  ██████▍░░░░░░░░░ calibrated 40%
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now [y] commit  [x] cancel the plan                                                                
 === ribbon
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 0.00 → 5.95 y · Earth 0.00 → 14.3 y · age 30.0 → 36.0                
@@ -121,7 +126,8 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-6 star · then c s p [w] wait a year  [e] end the voyage                                     
 === hindsight + survey
- STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
+ ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
+ ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 hindsight Tau Ceti e · light left at -11.9 · committed 0.00 · arrived 14.3 (Earth years)            
@@ -154,7 +160,8 @@ decision Tau Ceti e: how long to stay
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now [1] flyby  [2] 30-day survey  [3] 90-day harvest                                               
 === plans + survey
- STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
+ ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
+ ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 decision Tau Ceti e: how long to stay                                                               
@@ -171,7 +178,8 @@ decision Tau Ceti e: how long to stay
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now [1] flyby  [2] 30-day survey  [3] 90-day harvest                                               
 === log
- STAPLEDON'S VOYAGE │ arrived: choose the survey │ seed 7 │ loop-kernel-0.1.0                       
+ ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
+ ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
@@ -191,7 +199,8 @@ recent   ship y │ Earth y │ what
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now [1] flyby  [2] 30-day survey  [3] 90-day harvest                                               
 === notes
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 your notes  (n writes one; they go into the run file beside your next move, never into the game)    
@@ -200,7 +209,8 @@ your notes  (n writes one; they go into the run file beside your next move, neve
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-6 star · then c s p [w] wait a year  [e] end the voyage                                     
 === help
- STAPLEDON'S VOYAGE │ docked at Sol │ seed 7 │ loop-kernel-0.1.0                                    
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
  b Bridge  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 keys                                                                                                
@@ -225,7 +235,8 @@ colours
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now  1-6 star · then c s p [w] wait a year  [e] end the voyage                                     
 === chronicle
- STAPLEDON'S VOYAGE │ the voyage is over │ seed 7 │ loop-kernel-0.1.0                               
+ ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
+ ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
  b Chronicle  m Chart  o Plans  r Ribbon  i Hindsight  l Log  j Notes  ? Help   n note  q quit      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  

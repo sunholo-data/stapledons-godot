@@ -1,0 +1,142 @@
+module stapledons/sim/tools/loop_minds
+
+-- R3-LOOP-LAB (design loop-lab.md §1 "Universe modes", §7 Playtest 1): `make loop-minds`, a
+-- measurement, not a gate. Mark saw "minds 0%" almost everywhere; this counts, per seed, what the
+-- kernel's universe holds and what the ship is shown, so a change to the universe is judged on
+-- numbers. An offline evaluator: it reads the hidden truth (GameState.truth, world histories),
+-- which no client may do; it is not a client and lives outside sim/loop/ for that reason.
+--
+-- Per seed, from the opening at Sol (Earth year 0):
+--   draw        the universe's draw number (select: the first accepted; pure: 1; dial: 0)
+--   found3k     the selection setting's expected living, detectable civilisations within
+--               3,000 ly for this universe (selection.statisticsOf; accepted: 3 to 800)
+--   cands       destinations on the chart
+--   minds light candidates whose light (emitted d years ago) shows a technological world
+--   minds now   candidates that are technological at Earth year 0 in the truth
+--   max techNow the largest chance of minds the View gives any candidate
+--   P(m|life)   the universe's prior: technological share of living worlds (what one candidate
+--               is worth before any evidence)
+--   in truth    worlds the source holds (core, far field) that are technological at some time
+--               within Earth's clock
+--   nearest     the nearest of those, light years from Sol
+--   reach       of those, how many the captain can fly to from Sol (any burn profile, affordable,
+--               ship years within the captain's life, Earth years within the clock) and find still
+--               technological on arrival
+--   radio       of those, how many are within the ship's radio reach of Sol (OB-51)
+
+import stapledons/sim/loop/types (Setup, defaultSetup)
+import stapledons/sim/loop/state (GameState, loopParams, startMassKg, origin)
+import stapledons/sim/loop/step (newGame)
+import stapledons/sim/loop/view (observe)
+import stapledons/sim/loop/truth (Truth)
+import stapledons/sim/evidence (Target, toWorldsBelief, priorOf)
+import stapledons/sim/lab_source (queryStopTargets, findTargetByWorld)
+import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
+import stapledons/sim/strategy_decisions (burnProfilesForTarget)
+import pkg/sunholo/worlds/history (History, PlanetState, Technological, stateAt)
+import pkg/sunholo/celestial/kepler (Vec3, norm)
+import std/list (map, filter, flatMap, foldl, length, range, any, nthOr)
+import std/option (Option, Some, None)
+import std/string (join, formatFixed, padLeft)
+import std/io (println)
+
+export type Args = { seeds: int, universes: [string] }
+
+type Row = {
+  seed: int,
+  draw: int,
+  found: float,
+  cands: int,
+  mindsLight: int,
+  mindsNow: int,
+  maxTechNow: float,
+  priorMinds: float,
+  inTruth: int,
+  nearestLy: float,
+  reach: int,
+  radio: int
+}
+
+-- Every world the source holds near Sol and in the far field (the whole far pool, whatever its
+-- distance): the census the probe counts.
+pure func censusOf(tr: Truth, seed: int) -> [Target] =
+  queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), origin(), imagingRadiusLy(), radioRadiusLy(), 1.0e9, tr.farPool)
+
+pure func techDuring(h: History, lo: float, hi: float) -> bool =
+  match h.mind { None => false, Some(m) => m.techT < hi && m.endT > lo }
+
+pure func isTechAt(h: History, t: float) -> bool = stateAt(h, t) == Technological
+
+-- Can the captain fly from Sol to t and find it technological on arrival?
+pure func reachable(s: GameState, tr: Truth, t: Target) -> bool {
+  let d = norm(t.pos);
+  let ps = burnProfilesForTarget(loopParams(), origin(), t.world, t.pos, toWorldsBelief(tr.priorVec), d, tr.preset, startMassKg());
+  any(\p. p.affordable && p.cost.shipYears <= s.setup.endAge - s.params.startAge && p.cost.earthYears <= s.setup.earthClockYears
+    && isTechAt(t.history, p.cost.earthYears), ps)
+}
+
+pure func livingShare(p: [float]) -> float = nthOr(p, 1, 0.0) + nthOr(p, 2, 0.0) + nthOr(p, 3, 0.0) + nthOr(p, 4, 0.0) + nthOr(p, 6, 0.0)
+
+pure func rowOf(setup: Setup, seed: int) -> Row {
+  let s = newGame(seed, setup);
+  let tr = s.truth;
+  let v = observe(s);
+  let census = censusOf(tr, seed);
+  let candTargets = flatMap(\c. match findTargetByWorld(c.world, census) { Some(t) => [t], None => [] }, v.candidates);
+  let minds = filter(\t. techDuring(t.history, 0.0, setup.earthClockYears), census);
+  let living = livingShare(tr.priorVec);
+  {
+    seed: seed,
+    draw: tr.universe.drawIndexN,
+    found: tr.universe.stats.found,
+    cands: length(v.candidates),
+    mindsLight: length(filter(\t. isTechAt(t.history, 0.0 - norm(t.pos)), candTargets)),
+    mindsNow: length(filter(\t. isTechAt(t.history, 0.0), candTargets)),
+    maxTechNow: foldl(\m c. if c.techNow > m then c.techNow else m, 0.0, v.candidates),
+    priorMinds: if living > 0.0 then nthOr(tr.priorVec, 4, 0.0) / living else 0.0,
+    inTruth: length(minds),
+    nearestLy: foldl(\m t. if norm(t.pos) < m then norm(t.pos) else m, 1.0e300, minds),
+    reach: length(filter(\t. reachable(s, tr, t), minds)),
+    radio: length(filter(\t. norm(t.pos) <= radioRadiusLy(), minds))
+  }
+}
+
+pure func sci(x: float) -> string =
+  if x == 0.0 then "0" else if x >= 0.01 then formatFixed(x, 3) else {
+    let e = expOf(x, 0);
+    "${formatFixed(x * pow10(0 - e), 2)}e${show(e)}"
+  }
+
+pure func expOf(x: float, e: int) -> int = if x >= 1.0 || e < 0 - 300 then e else expOf(x * 10.0, e - 1)
+pure func pow10(n: int) -> float = if n <= 0 then 1.0 else 10.0 * pow10(n - 1)
+
+pure func cell(w: int, s: string) -> string = padLeft(s, w, " ")
+
+pure func rowLine(r: Row) -> string =
+  join(" ", [cell(4, show(r.seed)), cell(4, show(r.draw)), cell(8, sci(r.found)), cell(5, show(r.cands)), cell(11, show(r.mindsLight)), cell(9, show(r.mindsNow)),
+    cell(11, "${formatFixed(r.maxTechNow * 100.0, 4)}%"), cell(10, sci(r.priorMinds)), cell(8, show(r.inTruth)),
+    cell(8, if r.inTruth == 0 then "-" else formatFixed(r.nearestLy, 0)), cell(5, show(r.reach)), cell(5, show(r.radio))])
+
+pure func header() -> string =
+  join(" ", [cell(4, "seed"), cell(4, "draw"), cell(8, "found3k"), cell(5, "cands"), cell(11, "minds light"), cell(9, "minds now"), cell(11, "max techNow"),
+    cell(10, "P(m|life)"), cell(8, "in truth"), cell(8, "nearest"), cell(5, "reach"), cell(5, "radio")])
+
+pure func sumOf(f: Row -> int, rs: [Row]) -> int = foldl(\a r. a + f(r), 0, rs)
+
+pure func table(setup: Setup, seeds: int) -> string {
+  let rs = map(\seed. rowOf(setup, seed), range(1, seeds + 1));
+  join("\n", [
+    "universe ${setup.universe}: seeds 1..${show(seeds)}, the opening at Sol (Earth year 0)",
+    header()
+  ] ++ map(rowLine, rs) ++ [
+    "totals: ${show(sumOf(\r. r.cands, rs))} candidates, ${show(sumOf(\r. r.mindsLight, rs))} with minds in their light, ${show(sumOf(\r. r.mindsNow, rs))} with minds now",
+    "seeds with a candidate at techNow >= 1%: ${show(length(filter(\r. r.maxTechNow >= 0.01, rs)))} of ${show(seeds)}",
+    "minds worlds in truth within Earth's clock: ${show(sumOf(\r. r.inTruth, rs))}; reachable alive in the captain's life: ${show(sumOf(\r. r.reach, rs))}; within radio reach of Sol: ${show(sumOf(\r. r.radio, rs))}",
+    "seeds with a reachable minds world: ${show(length(filter(\r. r.reach > 0, rs)))} of ${show(seeds)}"
+  ])
+}
+
+export pure func probe(a: Args) -> string =
+  join("\n\n", map(\u. table({ defaultSetup() | universe: u }, a.seeds), a.universes))
+
+export func main(a: Args) -> () ! {IO} = println(probe(a))
