@@ -11,7 +11,7 @@ import stapledons/sim/loop/types (View, Clocks, ShipView, NeedView, NeedsView, B
   CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView)
 import stapledons/sim/loop/hole (holeName, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
 import stapledons/sim/loop/knowledge (galaxyOf)
-import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare, trustingShare, shipbornCount, oldestAboard, speakerName, speakerEmotion)
+import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare, trustingShare, shipbornCount, oldestAboard, speakerName, speakerEmotion, moodRate)
 import pkg/sunholo/crew_core/cohorts (Cohort, headcount, total, pressure)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
   startMassKg, origin, phaseName, recentEvents)
@@ -136,6 +136,8 @@ pure func crewOf(s: GameState) -> CrewView = {
     births: l.pop.births,
     deaths: l.pop.deaths,
     birthPolicy: l.pop.birthPolicy,
+    birthRate: if l.on then (moodRate(l.pop)).policy else 0,
+    moodBirthRate: if l.on then (moodRate(l.pop)).mood else 0,
     calm: calmShare(l.pop),
     trusting: trustingShare(l.pop),
     unrest: intToFloat(unrestMilli(l.pop)) / 1000.0,
@@ -294,6 +296,7 @@ pure func ints(xs: [int]) -> Json = ja(map(jint, xs))
 
 pure func crewJ(c: CrewView) -> Json =
   jo([kv("on", jb(c.on)), kv("total", jint(c.total)), kv("births", jint(c.births)), kv("deaths", jint(c.deaths)), kv("birth_policy", js(c.birthPolicy)),
+    kv("birth_rate", jint(c.birthRate)), kv("mood_birth_rate", jint(c.moodBirthRate)),
     kv("calm", jnum(c.calm)), kv("trusting", jnum(c.trusting)), kv("unrest", jnum(c.unrest)), kv("warned", jb(c.warned)),
     kv("growth_mass_kg", jnum(c.growthMassKg)), kv("shipborn", jint(c.shipborn)), kv("oldest", jint(c.oldest)),
     kv("cohorts", ja(map(\k. jo([kv("id", js(k.id)), kv("department", js(k.department)), kv("shipborn", jb(k.shipborn)), kv("headcount", jint(k.headcount)),

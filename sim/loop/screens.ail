@@ -518,10 +518,18 @@ pure func shareText(f: float) -> string = "${show(roundInt(f * 100.0))}%"
 pure func crewLines(c: CrewView, w: int) -> [[Span]] =
   if not c.on then [] else
   [[sp(Strong, "crew "), tx("${thousands(c.total)} aboard · "), sp(Good, "calm ${shareText(c.calm)}"), tx(" · "), sp(Ship, "trust ${shareText(c.trusting)}"), tx(" · "),
-     sp(if c.unrest >= 0.35 then Bad else if c.unrest >= 0.2 then Warn else Dim, "unrest ${shareText(c.unrest)}"), sp(Dim, " · births: ${c.birthPolicy}")] ++
-     (if c.warned then [sp(Bad, "  mutiny warned")] else [])] ++
+     sp(if c.unrest >= 0.35 then Bad else if c.unrest >= 0.2 then Warn else Dim, "unrest ${shareText(c.unrest)}")] ++
+     (if c.warned then [sp(Bad, "  mutiny warned")] else [])] ++ moodBirthLine(c, w) ++
   (if c.growthMassKg > 0.0 then packGroups([[sp(Mass, "where the mass went: ${kilograms(c.growthMassKg)} of free mass")], [sp(Dim, "became ${thousands(roundInt(c.growthMassKg / 70.0))} more people, 70 kg each")]], w) else []) ++
   packGroups(map(\f. [faceGlyph(f.emotion), tx(" ${firstName(f.name)}")], c.faces), w)
+
+-- Births follow the people's mood (crew_core 0.7.0): the policy's rate is the most; strain and lost
+-- faith in the captain hold it lower. Per 1,000 adults aged 20 to 44 a year.
+pure func moodBirthWords(c: CrewView) -> [Span] =
+  if c.moodBirthRate < c.birthRate then [sp(Warn, "mood lowering them"), sp(Dim, ": ${show(c.moodBirthRate)} of ${show(c.birthRate)} a year per 1,000 adults 20-44")]
+  else [sp(Good, "the ship is settled"), sp(Dim, ": all ${show(c.birthRate)} a year per 1,000 adults 20-44")]
+
+pure func moodBirthLine(c: CrewView, w: int) -> [[Span]] = packGroups([[sp(Dim, "births: ${c.birthPolicy} · ")] ++ moodBirthWords(c)], w)
 
 -- The Crew panel (f): the faces, then every department's mood and trust as coloured strips.
 pure func crewScreen(v: View, w: int) -> [[Span]] = {
@@ -530,6 +538,7 @@ pure func crewScreen(v: View, w: int) -> [[Span]] = {
     let sw = if narrow(w) then 12 else 20
     let head = [[sp(Title, "the people aboard"), sp(Dim, "  ${thousands(c.total)} aboard · ${thousands(c.births)} born · ${thousands(c.deaths)} died · ${thousands(c.shipborn)} born aboard · oldest ${show(c.oldest)}")],
       [tx("   births: "), sp(Strong, c.birthPolicy), sp(Dim, " (the birth council sets it) · "), sp(Mass, "${kilograms(c.growthMassKg)} of drive mass turned into people"), sp(Dim, " (70 kg each above the most aboard)")],
+      [tx("   ")] ++ moodBirthWords(c),
       [tx("   unrest "), sp(if c.unrest >= 0.35 then Bad else Warn, shareText(c.unrest)), sp(Dim, " of adults trust the captain little or not at all: a warning at 35%, a mutiny at 50% two years after it")] ++
         (if c.warned then [sp(Bad, "  · warned")] else []), []]
     let faces = [[sp(Title, "the faces of the crew")]] ++ flatMap(\f. withBadges([tx("   "), faceGlyph(f.emotion), tx(" "), sp(Strong, f.name)],

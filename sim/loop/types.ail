@@ -283,12 +283,17 @@ export type CohortView = { id: string, department: string, shipborn: bool, headc
 -- high or fair; unrest: the adults' share with low or no trust (a mutiny warning at 35%, a
 -- mutiny after a warning at 50%). growthMassKg: free mass turned into people so far (70 kg each
 -- above the most the ship has carried, RES-43). on: false for a run recorded before L2.
+-- birthRate: the policy's births a year per 1,000 adults aged 20 to 44; moodBirthRate: what the
+-- people's mood lets through now (the policy's rate times the calm share times the trusting share,
+-- crew_core 0.7.0 birthOdds; Mark 2026-12-14: births follow the mood of the people).
 export type CrewView = {
   on: bool,
   total: int,
   births: int,
   deaths: int,
   birthPolicy: string,
+  birthRate: int,
+  moodBirthRate: int,
   calm: float,
   trusting: float,
   unrest: float,
