@@ -21,7 +21,8 @@ module stapledons/sim/loop/look
 -- Pure; strict-bytecode clean.
 
 import stapledons/sim/loop/types (WorldLookView)
-import stapledons/sim/loop/stars (starLuminositySun, starRadiusMassSun)
+import stapledons/sim/loop/stars (starLuminositySun, starRadiusMassSun, starAgeEstimate)
+import pkg/sunholo/worlds/age (AgeEstimate, AgeNormal, AgeRange, AgeUnknown)
 import stapledons/sim/evidence (Target, emissionAt)
 import stapledons/sim/hindsight (stateKey)
 import stapledons/sim/data/worlds_rules (assumedBondAlbedo)
@@ -53,6 +54,14 @@ pure func sourceOf(t: Target) -> string =
   if t.catalogued then "catalogued" else if startsWith(t.world, "far:") then "template" else "synthesised"
 
 -- What the ship records of the world t, named name, on arriving at galaxy time tArrive.
+-- The star's age as the ship knows it (the published estimate, never the hidden true age): the
+-- mean of a published value, the middle of a published range, else None (the far field).
+pure func publishedAgeGyr(e: AgeEstimate) -> Option[float] = match e {
+  AgeNormal(mean, _, _) => Some(mean / 1.0e9),
+  AgeRange(lo, hi) => Some((lo + hi) / 2.0e9),
+  AgeUnknown => None
+}
+
 export pure func lookAt(t: Target, name: string, tArrive: float) -> WorldLookView {
   let isFgk = t.hostClass != HostM;
   let (rStar, mStar) = starRadiusMassSun(t.host, isFgk);
@@ -69,7 +78,7 @@ export pure func lookAt(t: Target, name: string, tArrive: float) -> WorldLookVie
     starRadiusSun: if t.rSun > 0.0 then t.rSun else rStar,
     starMassSun: mStar,
     starLuminositySun: lum,
-    starAgeGyr: None,
+    starAgeGyr: publishedAgeGyr(starAgeEstimate(t.host)),
     orbitAu: t.aAu,
     radiusEarth: t.radiusEarth,
     periodDays: t.periodD,

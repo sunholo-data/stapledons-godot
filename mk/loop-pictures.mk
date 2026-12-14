@@ -30,7 +30,7 @@ pictures-publish: ## D-193 maintainers (gcloud): share the pictures painted here
 # the same. Never live: AI_LIVE is dropped and no voices directory is given. Each run gets a fresh
 # directory under SCRATCH.
 LOOP_PIC_FIX := tests/fixtures/loop/pictures
-LOOP_PIC_KEY := 65119c0d0e7c78b4019957b90319f2d0c186921e0ed02fa6c3af8c8827e759ec
+LOOP_PIC_KEY := ed7678c932f91c02c32b2ebe31ff4eb1c22b3a50a15dc386a72b43d696225c5a
 loop-pictures-test: ## D-193: a scripted arrival shows the corpus's picture (exact, then nearest), recorded by key and sha256; replays offline; pictures off changes no input
 	@mkdir -p $(SCRATCH); d=$$(mktemp -d $(abspath $(SCRATCH))/loop-pictures.XXXXXX); printf '1p\ny\n1\nq\n' > $$d/script.txt; \
 	for case in exact near off; do \
