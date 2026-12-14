@@ -9,3 +9,4 @@
 ### Fixed
 
 - Gemini image requests no longer send `imageConfig.task: "DEFAULT"`, which the API refuses with 400 INVALID_ARGUMENT. Live image calls through std/net get 120 s and 24 MB, since one picture takes 20 to 60 s and about 2 MB.
+- World pictures from Gemini, which answers image/jpeg, are no longer refused: they are stored as JPEG with their own sha256, and the corpus tools and the terminal bake take PNG or JPEG. Portraits stay PNG-only.
