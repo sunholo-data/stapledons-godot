@@ -85,11 +85,15 @@ const REACH_MINOR := 20
 ## town governance, blueprint fabrication, two-way Earth R&D beam, galactic contact network, and
 ## beat-coupled voyage events) plus additive `civic_*` intents, delta-memoized.
 const CIVIC_MINOR := 21
+## Protocol 2.23 (W16-3): phase-aware Contact. `compose_send` (explicit tx / payload IDs / speaker / hedge),
+## sim-owned `transmission_seq`, recorded `exchanges` and sim-timed `reply_events`. 2.22 is reserved for the crew-work
+## minor; a request for 22 still negotiates 21.
+const CHARTER_MINOR := 23
 ## 7al: the protocol minor the game's three sessions ask: the map (main.gd _run_map), the ship
 ## (demos/ship_geometry_demo.gd _create_navigation) and the loading jump's prefetch (ui/loading_jump.gd _work_sim).
 ## A bump the game adopts moves this line; the session-minor guard and the four test comparisons follow it.
 ## Keep it equal to a protocol minor above (the guard checks this).
-const SESSION_MINOR := 21
+const SESSION_MINOR := 23
 const WORK_STATES := ["held", "stand_down_asked", "relief_asked", "concern", "declined", "deferred", "asked", "agreed", "offered", "resting", "working", "done", "stopped", "free"]
 const STOP_KINDS := ["braking", "check_in", "chunk"]
 const CREW_INTENTS := ["crew_offer", "crew_ask", "crew_start", "crew_relief", "crew_cancel", "crew_reply", "crew_policy", "crew_orders", "crew_resume", "crew_stand_down"]
@@ -915,6 +919,23 @@ func civic_beam_earth(payload_id: String, dtau: float = 0.0) -> bool:
 
 func civic_contact_action(host_id: String, action: String, arg: String = "", dtau: float = 0.0) -> bool:
 	return send([civic_contact_action_intent(host_id, action, arg)], dtau)
+
+## 2.23 compose_send intent. Only the fields given are put on the wire: an omitted tx_id or payload_ids
+## stays omitted so the sim (not this bridge) refuses it. Nothing here defaults, filters or generates.
+static func civic_contact_compose_intent(host_id: String, tx_id: Variant = null, payload_ids: Variant = null, speaker_id: Variant = null, hedged: Variant = null) -> Dictionary:
+	var it := {"k": "civic_contact_action", "host_id": host_id, "action": "compose_send"}
+	if tx_id != null:
+		it["tx_id"] = tx_id
+	if payload_ids != null:
+		it["payload_ids"] = payload_ids
+	if speaker_id != null:
+		it["speaker_id"] = speaker_id
+	if hedged != null:
+		it["hedged"] = hedged
+	return it
+
+func civic_contact_compose(host_id: String, tx_id: Variant = null, payload_ids: Variant = null, speaker_id: Variant = null, hedged: Variant = null, dtau: float = 0.0) -> bool:
+	return send([civic_contact_compose_intent(host_id, tx_id, payload_ids, speaker_id, hedged)], dtau)
 
 func civic_event_choice(event_id: String, choice_id: String, dtau: float = 0.0) -> bool:
 	return send([civic_event_choice_intent(event_id, choice_id)], dtau)

@@ -330,11 +330,11 @@
         "AC11: adopting latest 23 does not change the explicitly-2.21 Godot or stdio sessions.",
         "Both new .gd files ship their .uid in M2; new Make targets use SCRIPT_GATE and no Godot test joins ci-fast."
       ],
-      "status": "pending",
-      "passes": null,
+      "status": "done",
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": "M2 leaves no known-red deck test: M4 adds the actual push_event_json assertion. ShipConsoles edits stay in the forwarder and Contact ensure/open path."
+      "completed": "2026-12-14",
+      "notes": "Iteration 173 M2: production forwarder + real-sim fixture. SimBridge: CHARTER_MINOR=23, SESSION_MINOR=23, civic_contact_compose_intent/civic_contact_compose (omitted fields stay omitted). ShipConsoles._forward_contact_action_to_sim compose_send sends the explicit intent (tx from entry, else sim transmission_seq; no seq = no send). tests/test_protocol_221.gd now asks CIVIC_MINOR (2.21). NEW tools/contact_reply_fixture.gd, tests/test_contact_reply_bridge.gd (32 checks across M2.1-M2.8), mk/contact-reply.mk, tests/fixtures/contact_reply/*.ndjson (generated; two runs byte-identical). Blueprint unlock (ruling 3): seed 7 free_nav at CNS5:3627 after 9 decodes, any payload -> trust_alliance, bp_mir_nuller_10um; test asserts the set grows by exactly the record's own blueprint_id; removing discoverBlueprint in sim/protocol_civic.ail turns M2.2 and M2.4 red. Gates: contact-reply-fixture rc0 (3 files, 0 failures); contact-reply-bridge-test rc0 (32 passed, 0 failures, 108 s of 180 s); protocol-221-test rc0 (strict 24/24, Godot 14 passed); protocol-221-parity rc0 (18 replies); session-minor-guard rc0 (23 = CHARTER_MINOR) and controls rc0 (29 rejected, 3 accepted); G3 73 passed; G1 rc0; G2 rc0; uid-guard rc0 (569); script-gate-lint rc0; python-guard rc0. Mutations: 29 run, killed except X9 (equivalent: the civic gate short-circuits on non-empty civic). Deviations: map link is not visible in the 2.23 civic JSON (network_summary unchanged), so M2.2 asserts exchange, blueprint and trust effects; the sim records the blueprint at send time (blueprint set grows before reply arrival); the bridge test was written after the implementation, red proven by mutation."
     },
     {
       "id": "M3",

@@ -1569,7 +1569,19 @@ func _forward_contact_action_to_sim(act: Dictionary) -> void:
 		"pretech_action":
 			sb.civic_contact_action(host, "stance", str(act.get("mode", "witness")))
 		"compose_send":
-			sb.civic_contact_action(host, "stance", "share_map")
+			# W16-3 M2: the explicit composed intent. tx comes from the entry, else only from the sim's own next
+			# transmission_seq (never a UI counter or the clock); payload IDs are passed as given, with no default.
+			# Without a sim sequence (a pre-2.23 session) nothing is sent.
+			var entry: Dictionary = act.get("entry", {}) if act.get("entry") is Dictionary else {}
+			var tx: Variant = entry.get("tx_id", null)
+			if tx == null:
+				var contact: Variant = sb.civic.get("contact", {}) if sb.civic is Dictionary else {}
+				if not (contact is Dictionary and (contact as Dictionary).has("transmission_seq")):
+					return
+				tx = "tx%d" % int((contact as Dictionary)["transmission_seq"])
+			var speaker: Variant = entry.get("speaker_id", null)
+			var hedged: Variant = entry.get("hedged", null)
+			sb.civic_contact_compose(host, tx, entry.get("payload_ids", null), speaker, hedged)
 
 
 func _ensure_town_council() -> TownCouncilPanel:

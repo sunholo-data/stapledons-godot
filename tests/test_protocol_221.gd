@@ -40,10 +40,12 @@ func _find_first_event(events_sec: Dictionary) -> Dictionary:
 
 func _run() -> void:
 	check("W10-3: SimBridge.CIVIC_MINOR == 21 and SESSION_MINOR >= CIVIC_MINOR",
-		SimBridge.CIVIC_MINOR == 21 and SimBridge.SESSION_MINOR == 21 and SimBridge.SESSION_MINOR >= SimBridge.CIVIC_MINOR)
+		SimBridge.CIVIC_MINOR == 21 and SimBridge.SESSION_MINOR >= SimBridge.CIVIC_MINOR)
 
+	# W16-3 M2: this stays the 2.21 test after the game's latest minor became 23, so it asks 21 explicitly
+	# (CIVIC_MINOR), never SESSION_MINOR.
 	var sim := SimBridge.new()
-	sim.want_minor = SimBridge.SESSION_MINOR
+	sim.want_minor = SimBridge.CIVIC_MINOR
 	var started := sim.start()
 	check("W10-3: SimBridge starts and negotiates protocol 2.21",
 		started and int(sim.hello_reply.get("proto", {}).get("minor", 0)) == SimBridge.CIVIC_MINOR)
