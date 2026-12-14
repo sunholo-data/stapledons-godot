@@ -52,6 +52,18 @@ loop-firewall: ## R3-LOOP-LAB AC3 (eval F2): one D-68 guard over every client (i
 loop-dominance: ## R3-LOOP-LAB gate 7: the burn profiles measured over 16 seeds (a finding for Mark, not a gate)
 	@$(LOOP_RUN) --entry dominanceProbe --args-json 0 sim/loop/loop_test.ail
 
+# Universe finding, not a gate (design loop-lab.md §1 "Universe modes"; Mark's Playtest 1, "minds 0%"):
+# per seed, the candidates offered from Sol with minds in their light or now (truth), the largest
+# chance of minds the View shows, the universe's prior share of minds among living worlds, the
+# minds worlds the truth holds within Earth's clock, how many the captain could reach alive, and
+# how many are in radio reach of Sol. Reads the hidden truth, so it is an offline evaluator
+# (sim/tools/loop_minds.ail), never a client. MINDS_SEEDS=16; MINDS_UNIVERSES is a JSON list.
+MINDS_SEEDS ?= 16
+MINDS_UNIVERSES ?= "dial:stapledon"
+.PHONY: loop-minds
+loop-minds: ## R3-LOOP-LAB: minds in reach per seed and universe mode (a finding for Mark, not a gate)
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(MINDS_UNIVERSES)]}' sim/tools/loop_minds.ail
+
 ci-fast: loop-test loop-parity loop-firewall loop-replay-test
 test: loop-test loop-parity loop-firewall loop-replay-test
 
