@@ -66,11 +66,13 @@ terminal (`make play`) before any mechanic gets VFX, a Godot screen or a dev bui
 
 - Mark plays from source in the play clone `../stapledons-godot-loop-lab` (herdr on the Studio);
   `make play` compiles at launch, so no CI stands between a change and his next game.
-- Agents change rules or screens in their own side clones, test-first, then run **the play gates**
-  (`AILANG=runtime/bin/ailang make loop-test loop-parity loop-firewall loop-replay-test loop-tui-test
-  loop-step-test loop-agent-test ai-live-guard-static`, a few minutes, headless).
-- Green: **fast-forward the play clone** and tell Mark what is new and which seed shows it. Push,
-  the GitHub fast tier, the cross-family evaluation and the merge to `main` follow in the background.
+- Agents change rules or screens in their own side clones, test-first, then run **`make play-quick`**
+  (about 40 s: the loop type-checks, the kernel's checks pass). Green: **fast-forward the play clone**
+  and tell Mark what is new and which seed shows it. Nothing slower stands between a change and his
+  next game.
+- In the background, before `main`: the full play gates (`AILANG=runtime/bin/ailang make loop-test
+  loop-parity loop-firewall loop-replay-test loop-tui-test loop-step-test loop-agent-test
+  ai-live-guard-static`, about 5 minutes), push, the GitHub fast tier, the cross-family evaluation.
 - His games (`playtests/runs/*.{keys,md,ndjson}` in the play clone) are the feedback: read what he
   pressed and saw as well as his notes.
 - New mechanics go into the kernel, never into the frozen campaign drivers (design §9).

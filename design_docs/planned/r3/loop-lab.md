@@ -187,9 +187,9 @@ Mark, 2026-12-14, after his first full game: "very easy to iterate and change th
 
 1. Mark plays. Every game writes `playtests/runs/<date>-<seed>.{keys,md,ndjson}` in the play clone: every key he pressed, every screen he saw and every move. Notes (`n`) go into the same files. Agents read these directly; what he reached for (arrows, Tab, a key that did the wrong thing) is evidence, not just what he wrote.
 2. Agents change rules or screens in their own side clones (`../stapledons-godot-loop-<topic>`), test-first, on a branch off the play branch.
-3. **The play gates:** `make loop-test loop-parity loop-firewall loop-replay-test loop-tui-test loop-step-test loop-agent-test ai-live-guard-static` with the pinned runtime, about 3 to 5 minutes, all headless. A change that fails them never reaches Mark.
+3. **The quick check:** `make play-quick` (about 40 s): the loop's modules type-check and the kernel's named checks pass. That is all that stands between a change and Mark's next game. If he is waiting, nothing slower runs first.
 4. **Fast-forward the play clone** to the change and tell Mark in a line or two what is new and which seed shows it. The title bar shows the build, so he knows what he is playing.
-5. **Afterwards, in the background:** push, the GitHub fast tier, the cross-family evaluation, and merging to `main`. These keep `main` healthy and feed the Godot dev build; they never hold up the next game.
+5. **Afterwards, in the background:** the full play gates (`make loop-test loop-parity loop-firewall loop-replay-test loop-tui-test loop-step-test loop-agent-test ai-live-guard-static`, about 5 minutes; they regenerate nothing, so a screen change updates its goldens on purpose), push, the GitHub fast tier, the cross-family evaluation, and merging to `main`. These keep `main` healthy and feed the Godot dev build; they never hold up the next game.
 6. Rulings he states go into the decision ledger as usual, and into this doc's change log.
 
 The play clone never holds uncommitted work and only ever moves by fast-forward. A bad change is undone by moving it back one commit.

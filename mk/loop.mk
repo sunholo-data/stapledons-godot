@@ -54,3 +54,13 @@ loop-dominance: ## R3-LOOP-LAB gate 7: the burn profiles measured over 16 seeds 
 
 ci-fast: loop-test loop-parity loop-firewall loop-replay-test
 test: loop-test loop-parity loop-firewall loop-replay-test
+
+# D-186 quick tier: what must pass before a change goes into Mark's play clone (about 40 s): the
+# loop's modules and the shell type-check (only their import graph, not all of sim) and the kernel's
+# named checks pass. The full play gates (package check, parity, goldens, replay, step and agent
+# runs) follow in the background before the merge to main.
+.PHONY: play-quick
+play-quick: ## D-186: the ~40 s check before a change reaches Mark's next game
+	@mkdir -p .godot/tmp; $(AILANG) check sim/loop/*.ail sim/tools/loop_play.ail > .godot/tmp/play-quick-check.log 2>&1 || { tail -20 .godot/tmp/play-quick-check.log; echo "play-quick: FAIL (type check)"; exit 1; }
+	@cd sim && $(AILANG) test loop/loop_test.ail > ../.godot/tmp/play-quick-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:' .godot/tmp/play-quick-test.log; test $$rc = 0 || { grep -B1 -A3 'expected|✗' .godot/tmp/play-quick-test.log | head -30; echo "play-quick: FAIL (loop tests)"; exit 1; }
+	@echo "play-quick: ok; the full play gates run in the background before main"
