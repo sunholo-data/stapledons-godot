@@ -25,8 +25,8 @@ import stapledons/sim/loop/knowledge (literature, believe, learn, learnArrival, 
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
-import stapledons/sim/loop/actions (worldName, baskHere, kgText)
-import stapledons/sim/loop/bask (massEnergyKg)
+import stapledons/sim/loop/actions (worldName, baskHere, restGain, driveText, kelvinText, buildKey)
+import stapledons/sim/loop/bask (hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears)
 import stapledons/sim/hindsight (CommitSnapshot, captureAtCommit)
 import stapledons/sim/earth_link (emptyLink, sendPlan, Message)
 import stapledons/sim/earth_feed (feedAt, frameOf)
@@ -79,6 +79,8 @@ pure func baseState(seed: int, setup: Setup) -> GameState = {
   looks: 0,
   knowledge: literature(),
   life: newLife(seed, setup.life),
+  hotRadiatorsAt: None,
+  baskedKg: 0.0,
   truth: newTruth(seed, setup)
 }
 
@@ -605,9 +607,25 @@ pure func survey(s: GameState, d: Dilemma, a: Action) -> Result[(GameState, [Eve
 -- shorter than that routine look.
 pure func restLookS(years: float) -> float = if years * julianYearS() > stopLookS() then years * julianYearS() else stopLookS()
 
+-- Every rest at a star basks (Mark, 2026-12-14; loop-lab §1.4): the light absorbed over the time
+-- actually rested (a rest cut short by a card or a limit keeps what it gathered) is credited to the
+-- free mass the drive spends: energy, not atoms. The event comes before the run's end, if any.
+pure func basked(s: GameState, s1: GameState, revs: [Event]) -> (GameState, [Event]) = {
+  let gain = restGain(s, s1.tau - s.tau);
+  if gain <= 0.0 then (s1, revs) else {
+    let s1g = { s1 | ledger: { s1.ledger | freeMassKg: s1.ledger.freeMassKg + gain }, baskedKg: s1.baskedKg + gain };
+    let ge = eventNow(s1g, "bask", "Drive energy +${driveText(gain)}", match baskHere(s) {
+      Some((h, b)) => "Starlight kept at ${formatFixed(b.distanceAu, 2)} AU from ${h.name}: mass-energy, never atoms.",
+      None => "Starlight kept: mass-energy, never atoms."
+    });
+    (s1g, filter(\e. e.kind != "ending", revs) ++ [ge] ++ filter(\e. e.kind == "ending", revs))
+  }
+}
+
 pure func waitHere(s: GameState, years: float) -> (GameState, [Event]) {
   let we = eventNow(s, "wait", "The ship waits", if years == 1.0 then "A year passes at rest." else "${show(floatToInt(years))} years pass at rest.");
-  let (s1, revs, over) = advanceRest(s, years);
+  let (s1r, revsR, over) = advanceRest(s, years);
+  let (s1, revs) = basked(s, s1r, revsR);
   if over then (s1, [we] ++ revs)
   else {
     let (s2, oevs) = lookAround(settled(s1), restLookS(s1.tau - s.tau), (s1.tau - s.tau) * julianYearS(), true);
@@ -615,39 +633,38 @@ pure func waitHere(s: GameState, years: float) -> (GameState, [Event]) {
   }
 }
 
--- A bask (loop-lab §1.4): a wait spent near the ship's star, absorbing its light. The same rest as
--- a wait (both clocks, news on the light cone, Earth's answer, the dish over the span, the telescope
--- over the span, the limits); the light absorbed over the time actually rested (a rest cut short by
--- a limit keeps what it gathered) is credited to the free mass the drive spends: energy, not atoms.
-pure func baskStep(s: GameState, a: Action) -> (GameState, [Event]) =
-  match baskHere(s) {
-    None => (s, []),
-    Some((h, b)) => {
-      let years = a.cost.shipYears;
-      let be = eventNow(s, "bask", "The ship basks near ${h.name}", "It holds ${formatFixed(b.distanceAu, 2)} AU from the star and keeps the light it absorbs.");
-      let (s1, revs, over) = advanceRest(s, years);
-      let gain = massEnergyKg(b.powerW, s1.tau - s.tau);
-      let s1g = { s1 | ledger: { s1.ledger | freeMassKg: s1.ledger.freeMassKg + gain } };
-      let ge = eventNow(s1g, "bask", "Drive energy +${kgText(gain)} kg", "Absorbed starlight, stored for the drive: mass-energy, never atoms.");
-      if over then (s1g, [be] ++ filter(\e. e.kind != "ending", revs) ++ [ge] ++ filter(\e. e.kind == "ending", revs))
-      else {
-        let (s2, oevs) = lookAround(settled(s1g), restLookS(s1g.tau - s.tau), (s1g.tau - s.tau) * julianYearS(), true);
-        (s2, [be] ++ revs ++ [ge] ++ oevs)
-      }
-    }
-  }
-
--- A radio stare (loop-lab §1.3): the dish listens for the span, the telescope's records stand.
+-- A radio stare (loop-lab §1.3): the dish listens for the span, the telescope's records stand; the
+-- ship basks meanwhile, as at every rest.
 pure func stareHere(s: GameState, a: Action) -> (GameState, [Event]) {
   let years = a.cost.shipYears;
   let se = eventNow(s, "stare", a.label, "The dish listens; every candidate is looked for again.");
-  let (s1, revs, over) = advanceRest(s, years);
+  let (s1r, revsR, over) = advanceRest(s, years);
+  let (s1, revs) = basked(s, s1r, revsR);
   if over then (s1, [se] ++ revs)
   else {
     let (s2, oevs) = lookAround(settled(s1), 0.0, (s1.tau - s.tau) * julianYearS(), false);
     (s2, [se] ++ revs ++ oevs)
   }
 }
+
+-- The hot radiators (loop-lab §1.4): the free mass becomes radiators and a store; they come online
+-- a build's ship years later, whatever the ship does meanwhile. No clock moves now.
+pure func buildRadiators(s: GameState) -> Result[(GameState, [Event]), Refusal] =
+  if s.ledger.freeMassKg < hotRadiatorsKg() then Err({ key: buildKey(), reason: "unaffordable: the radiators need ${show(hotRadiatorsKg())} kg of free mass" })
+  else {
+    let s1 = { s | ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - hotRadiatorsKg() }, hotRadiatorsAt: Some(s.tau + hotRadiatorsBuildYears()) };
+    Ok((s1, [eventNow(s1, "build", "The engineers start hot radiators", "${formatFixed(hotRadiatorsKg(), 0)} kg of free mass goes into radiators and an energy store; they run at ${kelvinText(hotRadiatorK())} from ship year ${formatFixed(s.tau + hotRadiatorsBuildYears(), 1)}.")]))
+  }
+
+-- When a step carries the ship past the hot radiators' start, the ship hears of it (before the
+-- run's end, if any).
+pure func radiatorsOnline(before: GameState, after: GameState, evs: [Event]) -> [Event] =
+  match after.hotRadiatorsAt {
+    Some(r) => if before.tau < r && after.tau >= r && before.hotRadiatorsAt == after.hotRadiatorsAt
+      then filter(\e. e.kind != "ending", evs) ++ [eventNow(after, "build", "Hot radiators online", "The radiators run at ${kelvinText(hotRadiatorK())}: every rest near a star now keeps far more of its light.")] ++ filter(\e. e.kind == "ending", evs)
+      else evs,
+    None => evs
+  }
 
 pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal] =
   if a.kind == "plan" then match findPlan(s, a.key) {
@@ -673,7 +690,7 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
   }
   else if a.kind == "wait" then Ok(waitHere(s, a.cost.shipYears))
   else if a.kind == "stare" then Ok(stareHere(s, a))
-  else if a.kind == "bask" then Ok(baskStep(s, a))
+  else if a.kind == "build" then buildRadiators(s)
   else if a.kind == "end" then Ok(endWith(s, "ended_at_sol"))
   else Err({ key: a.key, reason: "unknown action kind ${a.kind}" })
 
@@ -695,7 +712,7 @@ pure func refusalFor(s: GameState, key: string) -> Refusal =
 
 -- The stretch of time a step moved, for the Bridge's "while you were away" line: the clocks
 -- before and after (their difference is the time passed) and the news and answers received.
-pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "bask"
+pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare"
 
 pure func stretchOf(before: GameState, after: GameState, kind: string, evs: [Event]) -> StretchView {
   let news = filter(\e. e.kind == "news", evs);
@@ -722,7 +739,8 @@ export pure func stepKey(s: GameState, key: string) -> Result[(GameState, [Event
     None => Err(refusalFor(s, key)),
     Some(a) => match apply(s, a) {
       Err(r) => Err(r),
-      Ok((s2, evs)) => {
+      Ok((s2, evs0)) => {
+        let evs = radiatorsOnline(s, s2, evs0);
         let st = if movesTime(a.kind) then Some(stretchOf(s, s2, a.kind, evs)) else s2.stretch;
         Ok((logEvents({ s2 | steps: s.steps + 1, stretch: st }, evs), evs))
       }

@@ -21,7 +21,7 @@ import std/list (map, filter, flatMap, foldl, any, take, drop, sortBy, length, e
 import std/option (Option, Some, None)
 import std/string (compare, join, split, startsWith, stripPrefix, stringToInt)
 import stapledons/sim/loop/stars (starName, starLuminositySun, hostName)
-import stapledons/sim/loop/bask (Bask, baskAt, massEnergyKg)
+import stapledons/sim/loop/bask (Bask, baskAt, massEnergyKg, heatCeilingW, radiatorKAt, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears, restGainKg)
 import pkg/sunholo/observe/belief (HostFGK)
 import std/math (floatToInt, intToFloat, round)
 import std/string (formatFixed)
@@ -251,21 +251,11 @@ export pure func listenReasons(s: GameState, years: float) -> [string] {
   ++ (if n > 0 then ["looks again at ${show(n)} ${if n == 1 then "candidate" else "candidates"}"] else [])
 }
 
-pure func waitAction(s: GameState, key: string, years: float) -> Action =
-  { key: key, kind: "wait", label: waitLabel(years), target: "", choice: "", cost: { shipYears: years, earthYears: years, massKg: 0.0, lightAgeOnArrivalYears: None },
-    reasons: ["news from home keeps arriving", "the chart is redrawn"] ++ listenReasons(s, years) }
-
-pure func waitActions(s: GameState) -> [Action] = map(\ky. match ky { (k, y) => waitAction(s, k, y) }, waitSpans())
 
 -- The radio stares a captain may choose at rest (loop-lab §1.3): d one day, a thirty days. Both
 -- clocks run for the span, as in a wait; the dish listens and the telescope's records stand.
 export pure func stareSpans() -> [(string, float, string)] = [("d", 1.0 / 365.25, "a day"), ("a", 30.0 / 365.25, "30 days")]
 
-pure func stareAction(s: GameState, key: string, years: float, words: string) -> Action =
-  { key: key, kind: "stare", label: "Listen ${words}", target: "", choice: "", cost: { shipYears: years, earthYears: years, massKg: 0.0, lightAgeOnArrivalYears: None },
-    reasons: listenReasons(s, years) }
-
-pure func stareActions(s: GameState) -> [Action] = map(\kyw. match kyw { (k, y, w) => stareAction(s, k, y, w) }, stareSpans())
 
 -- ------------------------------------------------------------------ basking (loop-lab §1.4)
 
@@ -284,38 +274,99 @@ export pure func hereStar(s: GameState) -> Option[Here] =
     }
   }
 
--- What a bask at the ship's star is: where it sits, the power it absorbs and the kilograms a
--- year (bask.baskAt, with the bubble's radius, core.defaultParams bubbleRadiusM, canon R = 100 m).
-export pure func baskHere(s: GameState) -> Option[(Here, Bask)] =
-  match hereStar(s) { Some(h) => Some((h, baskAt(h.lSun, s.params.bubbleRadiusM))), None => None }
+-- What a rest at the ship's star keeps at the radiators' temperature now: where it sits, the power
+-- it absorbs and the kilograms a year (bask.baskAt, with the bubble's radius, core.defaultParams
+-- bubbleRadiusM, canon R = 100 m).
+export pure func radiatorKNow(s: GameState) -> float = radiatorKAt(s.hotRadiatorsAt, s.tau)
 
--- The spans a captain may bask: k a year, K ten (the waits' spans, on their own keys).
-export pure func baskSpans() -> [(string, float)] = [("k", 1.0), ("K", 10.0)]
+export pure func baskHere(s: GameState) -> Option[(Here, Bask)] =
+  match hereStar(s) { Some(h) => Some((h, baskAt(h.lSun, s.params.bubbleRadiusM, radiatorKNow(s)))), None => None }
+
+-- What a rest of `years` from now keeps (kg): every rest at a star basks (Mark, 2026-12-14), at the
+-- radiators' temperature through the span (the hot ones count from when they come online).
+export pure func restGain(s: GameState, years: float) -> float =
+  match hereStar(s) { Some(h) => restGainKg(h.lSun, s.params.bubbleRadiusM, s.hotRadiatorsAt, s.tau, s.tau + years), None => 0.0 }
 
 export pure func kgText(x: float) -> string = if x >= 10.0 then formatFixed(x, 0) else if x >= 0.1 then formatFixed(x, 2) else formatFixed(x, 4)
+
+-- Drive energy for a card or a label, with its unit, short enough for a phone: 15 kg, 1.5 kg,
+-- 0.02 kg, 0.002 kg, and under a gram's thousandth of the kilogram, grams (0.06 g).
+export pure func driveText(x: float) -> string =
+  if x >= 10.0 then "${formatFixed(x, 0)} kg" else if x >= 1.0 then "${formatFixed(x, 1)} kg"
+  else if x >= 0.01 then "${formatFixed(x, 2)} kg" else if x >= 0.001 then "${formatFixed(x, 3)} kg"
+  else "${formatFixed(x * 1000.0, 2)} g"
+
 pure func auText(x: float) -> string = if x >= 1.0 then formatFixed(x, 1) else formatFixed(x, 2)
 pure func sunsText(l: float) -> string = if l >= 0.1 then formatFixed(l, 2) else formatFixed(l, 4)
 pure func powerText(w: float) -> string = if w >= 1000000000.0 then "${formatFixed(w / 1000000000.0, 2)} GW" else "${formatFixed(w / 1000000.0, 1)} MW"
+export pure func kelvinText(k: float) -> string = if k >= 1000.0 then "${show(floatToInt(k) / 1000)},${pad3(floatToInt(k) % 1000)} K" else "${show(floatToInt(k))} K"
 
--- The card (D-21): the kilograms of drive energy before the key, where and why there, and what
--- the dish hears meanwhile. The cost's massKg is the gain, negative (as a decision's mass gained).
-pure func baskAction(s: GameState, h: Here, b: Bask, key: string, years: float) -> Action {
-  let gain = massEnergyKg(b.powerW, years);
+-- The basking lines on a rest's card (D-21): the kilograms kept first, then where and why there.
+pure func baskReasons(s: GameState, years: float) -> [string] =
+  match baskHere(s) {
+    None => [],
+    Some((h, b)) => ["+${driveText(restGain(s, years))} of drive energy: starlight kept, never atoms",
+      "${auText(b.distanceAu)} AU from ${h.name} (${sunsText(b.lSun)} suns)${if b.heatLimited then ", as close as ${kelvinText(b.radiatorK)} radiators allow" else ""}"]
+  }
+
+-- A rest's cost: the span on both clocks and the drive energy it keeps, negative (mass gained).
+pure func restCost(s: GameState, years: float) -> Cost =
+  { shipYears: years, earthYears: years, massKg: 0.0 - restGain(s, years), lightAgeOnArrivalYears: None }
+
+pure func waitAction(s: GameState, key: string, years: float) -> Action =
+  { key: key, kind: "wait", label: waitLabel(years), target: "", choice: "", cost: restCost(s, years),
+    reasons: baskReasons(s, years) ++ ["news from home keeps arriving", "the chart is redrawn"] ++ listenReasons(s, years) }
+
+pure func waitActions(s: GameState) -> [Action] = map(\ky. match ky { (k, y) => waitAction(s, k, y) }, waitSpans())
+
+pure func stareAction(s: GameState, key: string, years: float, words: string) -> Action =
+  { key: key, kind: "stare", label: "Listen ${words}", target: "", choice: "", cost: restCost(s, years),
+    reasons: listenReasons(s, years) ++ baskReasons(s, years) }
+
+pure func stareActions(s: GameState) -> [Action] = map(\kyw. match kyw { (k, y, w) => stareAction(s, k, y, w) }, stareSpans())
+
+-- ------------------------------------------------------------------ the hot radiators (loop-lab §1.4)
+
+-- The discovery (Mark, 2026-12-14): hot radiators and the dense store basking needs, built by the
+-- crew from free mass (bubble-resources §4b: "Building it costs mass and fabrication"). One key,
+-- u, while docked and until begun. The card shows the mass and the build time, then what it
+-- changes: the heat ceiling, and a year's basking here, at a Sun-like star and at a red dwarf
+-- (Lalande 21185), before and after, and how long a Sun-like star takes to repay the mass.
+export pure func buildKey() -> string = "u"
+
+pure func gainYear(lSun: float, rM: float, tK: float) -> float = (baskAt(lSun, rM, tK)).kgPerYear
+
+pure func beforeAfter(what: string, lSun: float, rM: float) -> string =
+  "${what}: +${driveText(gainYear(lSun, rM, baseRadiatorK()))} → +${driveText(gainYear(lSun, rM, hotRadiatorK()))} a year"
+
+pure func repayText(lSun: float, rM: float) -> string = {
+  let extra = gainYear(lSun, rM, hotRadiatorK()) - gainYear(lSun, rM, baseRadiatorK());
+  let y = if extra > 0.0 then hotRadiatorsKg() / extra else 1000000.0;
+  if y > 100.0 then "never within a life" else "in ${show(floatToInt(ceilF(y)))} years at rest"
+}
+
+pure func ceilF(x: float) -> float = { let n = intToFloat(floatToInt(x)); if n < x then n + 1.0 else n }
+
+pure func buildAction(s: GameState) -> Action = {
+  let r = s.params.bubbleRadiusM;
+  let lal = starLuminositySun("Lalande21185", false);
+  let here = match hereStar(s) { Some(h) => if h.host == "Sol" || h.host == "Lalande21185" then [] else [beforeAfter("here, ${h.name}", h.lSun, r)], None => [] };
   {
-    key: key, kind: "bask",
-    label: if years == 1.0 then "Bask a year near ${h.name}" else "Bask ${show(floatToInt(years))} years near ${h.name}",
-    target: h.host, choice: "",
-    cost: { shipYears: years, earthYears: years, massKg: 0.0 - gain, lightAgeOnArrivalYears: None },
-    reasons: ["+${kgText(gain)} kg of drive energy: absorbed light, never atoms",
-      "${powerText(b.powerW)} at ${auText(b.distanceAu)} AU from a star of ${sunsText(b.lSun)} suns${if b.heatLimited then ", as close as the radiators allow" else ""}",
-      "news from home keeps arriving", "the chart is redrawn"] ++ listenReasons(s, years)
+    key: buildKey(), kind: "build", label: "Build hot radiators", target: "radiators", choice: "hot_radiators",
+    cost: { shipYears: 0.0, earthYears: 0.0, massKg: hotRadiatorsKg(), lightAgeOnArrivalYears: None },
+    reasons: ["${formatFixed(hotRadiatorsKg(), 0)} kg of free mass made into radiators and an energy store",
+      "online ${formatFixed(hotRadiatorsBuildYears(), 0)} ship year after the start, at rest or in flight",
+      "radiators ${kelvinText(baseRadiatorK())} → ${kelvinText(hotRadiatorK())}: heat ceiling ${powerText(heatCeilingW(baseRadiatorK(), r))} → ${powerText(heatCeilingW(hotRadiatorK(), r))}"]
+      ++ here ++
+      [beforeAfter("a Sun-like star", 1.0, r), beforeAfter("a red dwarf, Lalande 21185", lal, r),
+       "repays its mass by a Sun-like star ${repayText(1.0, r)}; by a red dwarf ${repayText(lal, r)}"]
   }
 }
 
-pure func baskActions(s: GameState) -> [Action] =
-  match baskHere(s) {
-    None => [],
-    Some((h, b)) => map(\ky. match ky { (k, y) => baskAction(s, h, b, k, y) }, baskSpans())
+pure func buildActions(s: GameState) -> [Action] =
+  match s.hotRadiatorsAt {
+    Some(_) => [],
+    None => if s.ledger.freeMassKg >= hotRadiatorsKg() then [buildAction(s)] else []
   }
 
 pure func endAction() -> Action =
@@ -331,8 +382,8 @@ pure func atSol(s: GameState) -> bool = s.at == "Sol"
 
 export pure func legal(s: GameState) -> [Action] =
   match s.phase {
-    Docked => planActions(s) ++ waitActions(s) ++ baskActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s),
-    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ baskActions(s) ++ stareActions(s),
+    Docked => planActions(s) ++ waitActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ buildActions(s),
+    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ stareActions(s),
     InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d), None => [] },
     Survey(d) => decisionActions("survey", d),
     Council(d) => decisionActions("choose", d),

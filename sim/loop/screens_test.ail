@@ -65,7 +65,7 @@ export pure func baseView() -> View = {
   kernel: "loop-kernel-0.1.0", setupId: "standard", seed: 7, phase: "docked",
   clocks: { shipYears: 4.2, earthYears: 4210.0, captainAge: 34.2, endAge: 100.0, earthClockYears: 100000.0, earthYearsLeft: 95790.0, newestLightYears: 4198.0, newestLightAgeYears: 12.0 },
   ship: { at: "sol", atName: "Sol", x: 0.0, y: 0.0, z: 0.0, distanceFromSolLy: 0.0, freeMassKg: 20000.0, startMassKg: 20000.0, water: 0.8, garden: 0.6, cohesion: 0.7,
-          archiveTrust: 0.5, signalIntel: 0.2, calibration: 0.4, legsFlown: 0 },
+          archiveTrust: 0.5, signalIntel: 0.2, calibration: 0.4, legsFlown: 0, radiatorK: 300.0, hotRadiatorsAt: None, baskKgPerYear: 0.0203, baskedKg: 0.0 },
   needs: { ranked: [{ id: "water", tightness: 0.8, kind: "consumable" }, { id: "garden", tightness: 0.5, kind: "life" }, { id: "power", tightness: 0.2, kind: "energy" }],
            tightest: ["water"], basis: "ship", crewNeedKind: "rest", crewNeedLabel: "the crew wants a planet under them", crewNeedTightness: 0.4 },
   candidates: [cand(1, "Alpha Centauri", "hz", "none", 4.37, 4.37), cand(2, "Tau Ceti e", "bio", "hint", 11.9, 11.9), cand(3, "Gliese 1061", "techno", "strong", 12.0, 12.0),

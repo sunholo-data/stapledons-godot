@@ -14,7 +14,7 @@ import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare,
 import pkg/sunholo/crew_core/cohorts (Cohort, headcount, total, pressure)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
   startMassKg, origin, phaseName, recentEvents)
-import stapledons/sim/loop/actions (legal, planKey, profileCost)
+import stapledons/sim/loop/actions (legal, planKey, profileCost, radiatorKNow, baskHere)
 import stapledons/sim/loop/convert (beliefView, offerView, predictionLaw, predictionReason, predictionBelief)
 import stapledons/sim/evidence (toWorldsBelief)
 import stapledons/sim/finder (shipNeeds, offerAtArrival)
@@ -57,7 +57,11 @@ pure func shipOf(s: GameState) -> ShipView = {
   archiveTrust: s.ledger.archiveTrust,
   signalIntel: s.ledger.signalIntel,
   calibration: s.ledger.calibrationBonus,
-  legsFlown: s.legCount
+  legsFlown: s.legCount,
+  radiatorK: radiatorKNow(s),
+  hotRadiatorsAt: s.hotRadiatorsAt,
+  baskKgPerYear: match s.phase { InFlight(_) => 0.0, _ => match baskHere(s) { Some((_, b)) => b.kgPerYear, None => 0.0 } },
+  baskedKg: s.baskedKg
 }
 
 pure func needsOf(s: GameState) -> NeedsView {
@@ -300,7 +304,8 @@ pure func shipJ(v: ShipView) -> Json =
   jo([kv("at", js(v.at)), kv("at_name", js(v.atName)), kv("x", jnum(v.x)), kv("y", jnum(v.y)), kv("z", jnum(v.z)),
     kv("distance_from_sol_ly", jnum(v.distanceFromSolLy)), kv("free_mass_kg", jnum(v.freeMassKg)), kv("start_mass_kg", jnum(v.startMassKg)),
     kv("water", jnum(v.water)), kv("garden", jnum(v.garden)), kv("cohesion", jnum(v.cohesion)), kv("archive_trust", jnum(v.archiveTrust)),
-    kv("signal_intel", jnum(v.signalIntel)), kv("calibration", jnum(v.calibration)), kv("legs_flown", jint(v.legsFlown))])
+    kv("signal_intel", jnum(v.signalIntel)), kv("calibration", jnum(v.calibration)), kv("legs_flown", jint(v.legsFlown)),
+    kv("radiator_k", jnum(v.radiatorK)), kv("hot_radiators_at", optF(v.hotRadiatorsAt)), kv("bask_kg_per_year", jnum(v.baskKgPerYear)), kv("basked_kg", jnum(v.baskedKg))])
 
 pure func needsJ(n: NeedsView) -> Json =
   jo([kv("ranked", ja(map(\r. jo([kv("id", js(r.id)), kv("tightness", jnum(r.tightness)), kv("kind", js(r.kind))]), n.ranked))),

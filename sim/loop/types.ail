@@ -134,7 +134,10 @@ export type Clocks = {
   newestLightAgeYears: float
 }
 
--- The ship. at: the star the ship rests at ("" in flight); atName its name.
+-- The ship. at: the star the ship rests at ("" in flight); atName its name. radiatorK: the
+-- radiators' temperature now (300 K, or 1,000 K once the hot ones are online); hotRadiatorsAt: the
+-- ship year the hot radiators come online (None until begun); baskKgPerYear: the drive energy a
+-- year of rest here keeps now (0 in flight); baskedKg: what every rest has kept so far (loop-lab §1.4).
 export type ShipView = {
   at: string,
   atName: string,
@@ -150,7 +153,11 @@ export type ShipView = {
   archiveTrust: float,
   signalIntel: float,
   calibration: float,
-  legsFlown: int
+  legsFlown: int,
+  radiatorK: float,
+  hotRadiatorsAt: Option[float],
+  baskKgPerYear: float,
+  baskedKg: float
 }
 
 -- finder.shipNeeds, flattened: ranked resource tightness and the crew's need.

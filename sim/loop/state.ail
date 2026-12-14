@@ -74,6 +74,9 @@ export type Phase =
   | Council(Dilemma)
   | Over(Ending)
 
+-- hotRadiatorsAt: the ship year the hot radiators come online (None until the project starts;
+-- loop-lab §1.4, bask.ail). baskedKg: the drive energy every rest has kept so far (mass-energy,
+-- never atoms; it is already in ledger.freeMassKg).
 export type GameState = {
   seed: int,
   setup: Setup,
@@ -107,6 +110,8 @@ export type GameState = {
   looks: int,
   knowledge: Knowledge,
   life: Life,
+  hotRadiatorsAt: Option[float],
+  baskedKg: float,
   truth: Truth
 }
 

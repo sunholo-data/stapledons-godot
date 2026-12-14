@@ -10,7 +10,7 @@ import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileVi
 import stapledons/sim/loop/life (impacts, dilemmaOf, birthCouncil)
 import stapledons/sim/loop/state (GameState, loopParams)
 import stapledons/sim/loop/step (newGame, legal, step, stepKey, isEnded, tripFor, relearn, surveyDilemma)
-import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu)
+import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu, restGainKg, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears)
 import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName)
 import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith)
 import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
@@ -590,6 +590,7 @@ pure func checkChoicesFit(seed: int, w: int, h: int) -> bool {
   docked && cards && planned && decision && survey && awayOk
 }
 
+
 test "choicesFitSmallTerminal: at 80x24 and 100x30 every legal choice and its costs is on screen (decision, survey, plan, chart card, Plans list)" { checkChoicesFit(7, 80, 24) && checkChoicesFit(7, 100, 30) }
 
 -- ------------------------------------------------------------------ L0c: replayIdentical (AC2)
@@ -721,7 +722,7 @@ pure func stareCard(v: View, key: string, days: float) -> bool =
   match find(\a. a.key == key, v.actions) {
     None => false,
     Some(a) => a.kind == "stare" && near(a.cost.shipYears, days / 365.25, 1.0e-12) && near(a.cost.earthYears, days / 365.25, 1.0e-12)
-      && a.cost.massKg == 0.0 && any(\r. startsWith(r, "TV to "), a.reasons) && any(\r. startsWith(r, "radar to 457 ly if one crosses, 1 in "), a.reasons)
+      && rel(0.0 - a.cost.massKg, massEnergyKg(heatCeilingW(300.0, 100.0), days / 365.25), 1.0e-9) && any(\r. startsWith(r, "TV to "), a.reasons) && any(\r. startsWith(r, "radar to 457 ly if one crosses, 1 in "), a.reasons)
   }
 
 pure func opticalCount(s: GameState) -> int =
@@ -749,12 +750,19 @@ test "stare: at rest the dish listens a day or 30 days, both clocks run, the car
 -- the heat ceilings RES-3 57.7 MW (300 K), RES-4 924 MW (600 K), RES-5 7.13 GW (1,000 K); the
 -- heat-limited distance is where a black sphere is at the radiators' temperature, the same for
 -- every R (0.0775 AU from the Sun at 1,000 K, 0.861 AU at 300 K); a star bright enough to break
--- the ceiling at 0.1 AU is basked at the ceiling: 2.502 kg a year at 1,000 K.
+-- the ceiling at 0.1 AU is basked at the ceiling: 2.502 kg a year at 1,000 K. At the canon's
+-- starting 300 K (RES-3, Mark 2026-12-14) every star above 0.0135 suns fills the ceiling at 0.1 AU
+-- or farther: 0.02027 kg a year (the Sun, Alpha Centauri A, Lalande 21185 alike); Proxima
+-- Centauri (0.0015 suns) gives 0.00219 at 0.1 AU. A rest across the hot radiators' start keeps the
+-- years before at 300 K and the years after at 1,000 K.
 pure func rel(a: float, b: float, tol: float) -> bool = absFloat(a - b) <= tol * absFloat(b)
 
 pure func checkBaskPhysics() -> bool {
-  let sun = baskAt(1.0, 100.0);
-  let bright = baskAt(3.6, 100.0);
+  let sun = baskAt(1.0, 100.0, 1000.0);
+  let bright = baskAt(3.6, 100.0, 1000.0);
+  let cold = baskAt(1.0, 100.0, 300.0);
+  let coldLal = baskAt(starLuminositySun("Lalande21185", false), 100.0, 300.0);
+  let coldProx = baskAt(starLuminositySun("Proxima", false), 100.0, 300.0);
   rel(massEnergyKg(absorbedW(1.0, 0.1, 100.0, 1.0), 1.0), 1.5013, 1.0e-4)
     && rel(heatCeilingW(300.0, 100.0), 5.77e7, 1.0e-3) && rel(heatCeilingW(600.0, 100.0), 9.24e8, 1.0e-3) && rel(heatCeilingW(1000.0, 100.0), 7.13e9, 1.0e-3)
     && rel(heatLimitAu(1.0, 1.0, 1000.0), 0.07748, 1.0e-3) && rel(heatLimitAu(1.0, 1.0, 300.0), 0.8607, 1.0e-3)
@@ -762,24 +770,32 @@ pure func checkBaskPhysics() -> bool {
     && sun.distanceAu == baskDistanceAu() && not sun.heatLimited && rel(sun.kgPerYear, 1.5013, 1.0e-4)
     && bright.heatLimited && bright.distanceAu > 0.1 && rel(bright.kgPerYear, 2.502, 1.0e-3)
     && rel(massEnergyKg(sun.powerW, 10.0), 10.0 * sun.kgPerYear, 1.0e-12)
+    && baseRadiatorK() == 300.0 && hotRadiatorK() == 1000.0
+    && cold.heatLimited && rel(cold.kgPerYear, 0.02027, 1.0e-3) && rel(cold.distanceAu, 0.8607, 1.0e-3)
+    && coldLal.heatLimited && rel(coldLal.kgPerYear, cold.kgPerYear, 1.0e-9)
+    && not coldProx.heatLimited && rel(coldProx.kgPerYear, 0.002185, 1.0e-3)
+    && rel(restGainKg(1.0, 100.0, Some(3.0), 2.0, 12.0), cold.kgPerYear + 9.0 * sun.kgPerYear, 1.0e-12)
+    && rel(restGainKg(1.0, 100.0, Some(1.0), 2.0, 3.0), sun.kgPerYear, 1.0e-12)
+    && rel(restGainKg(1.0, 100.0, None, 0.0, 10.0), 10.0 * cold.kgPerYear, 1.0e-12)
 }
 
-test "baskPhysics: the canon's 1.5 kg a year at 0.1 AU from the Sun, the heat ceilings RES-3..5, the heat-limited distance" { checkBaskPhysics() }
+test "baskPhysics: the canon's 1.5 kg a year at 0.1 AU from the Sun at 1,000 K, 0.020 kg at the starting 300 K, the heat ceilings RES-3..5, the heat-limited distance" { checkBaskPhysics() }
 
--- The bask at seed 7 (D-21, informed and situational): at Sol the cards k and K show one and ten
--- years on both clocks and the drive energy gained (1.50 and 15.0 kg) before the key; K moves both
--- clocks ten years, credits 15.0 kg to the free mass, hears ten weeks of news and redraws the chart
--- (the stretch reads "bask"). The star decides: near Alpha Centauri A (1.54 suns) a year gains
--- about 2.3 kg; near Proxima Centauri (0.0015 suns) 0.002 kg. A bask that reaches the end age
--- ends the run there and keeps what it gathered.
-pure func baskCard(v: View, key: string, years: float, kg: float) -> bool =
+-- Every rest basks (Mark, 2026-12-14), at seed 7: no bask keys; the wait cards w and W and the
+-- listening cards d and a show one and ten years (a day, 30 days) on both clocks and the drive
+-- energy kept (0.020 and 0.20 kg at Sol at 300 K) before the key, with where the ship sits; W
+-- moves both clocks ten years, credits 0.20 kg to the free mass (and to what rests have kept),
+-- hears ten weeks of news and redraws the chart. The star decides only below the ceiling: near
+-- Alpha Centauri A a year keeps the same 0.020 kg as at Sol; near Proxima Centauri 0.0022 kg. A
+-- wait that reaches the end age ends the run there and keeps what it gathered.
+pure func restCard(v: View, key: string, kind: string, years: float, kg: float) -> bool =
   match find(\a. a.key == key, v.actions) {
     None => false,
-    Some(a) => a.kind == "bask" && a.cost.shipYears == years && a.cost.earthYears == years && rel(0.0 - a.cost.massKg, kg, 1.0e-6)
-      && any(\r. startsWith(r, "+") && contains(r, "kg of drive energy"), a.reasons) && any(\r. contains(r, "AU from a star of"), a.reasons)
+    Some(a) => a.kind == kind && a.cost.shipYears == years && a.cost.earthYears == years && rel(0.0 - a.cost.massKg, kg, 1.0e-9)
+      && any(\r. startsWith(r, "+") && contains(r, "of drive energy"), a.reasons) && any(\r. contains(r, " AU from "), a.reasons)
   }
 
-pure func gainAt(s: GameState) -> float = match find(\a. a.key == "k", legal(s)) { Some(a) => 0.0 - a.cost.massKg, None => 0.0 - 1.0 }
+pure func gainAt(s: GameState) -> float = match find(\a. a.key == "w", legal(s)) { Some(a) => 0.0 - a.cost.massKg, None => 0.0 - 1.0 }
 
 pure func arriveAt(seed: int, name: string) -> Option[GameState] =
   match find(\c. startsWith(c.name, name), (observe(newGame(seed, quietSetup()))).candidates) {
@@ -790,30 +806,73 @@ pure func arriveAt(seed: int, name: string) -> Option[GameState] =
 pure func checkBask(seed: int) -> bool {
   let s0 = newGame(seed, quietSetup());
   let v0 = observe(s0);
-  let sunYear = massEnergyKg(absorbedW(1.0, 0.1, 100.0, 1.0), 1.0);
-  let cards = baskCard(v0, "k", 1.0, sunYear) && baskCard(v0, "K", 10.0, 10.0 * sunYear);
-  let stepped = match stepKey(s0, "K") {
+  let year = (baskAt(1.0, 100.0, 300.0)).kgPerYear;
+  let noKeys = not any(\a. a.key == "k" || a.key == "K" || a.kind == "bask", v0.actions)
+    && (match stepKey(s0, "k") { Err(_) => true, Ok(_) => false });
+  let cards = restCard(v0, "w", "wait", 1.0, year) && restCard(v0, "W", "wait", 10.0, 10.0 * year)
+    && restCard(v0, "d", "stare", 1.0 / 365.25, year / 365.25) && restCard(v0, "a", "stare", 30.0 / 365.25, 30.0 * year / 365.25)
+    && rel(v0.ship.baskKgPerYear, year, 1.0e-12) && v0.ship.radiatorK == 300.0 && v0.ship.baskedKg == 0.0;
+  let stepped = match stepKey(s0, "W") {
     Err(_) => false,
     Ok((s1, evs)) => near(s1.t, s0.t + 10.0, 1.0e-9) && near(s1.tau, s0.tau + 10.0, 1.0e-9) && phaseOf(s1) == "docked"
-      && rel(s1.ledger.freeMassKg - s0.ledger.freeMassKg, 10.0 * sunYear, 1.0e-9)
+      && rel(s1.ledger.freeMassKg - s0.ledger.freeMassKg, 10.0 * year, 1.0e-9) && rel(s1.baskedKg, 10.0 * year, 1.0e-9)
       && length(filter(\e. e.kind == "news", evs)) == 10 && any(\e. e.kind == "bask", evs) && any(\e. e.kind == "observe", evs)
-      && (match (observe(s1)).stretch { Some(st) => st.kind == "bask" && st.newsReceived == 10, None => false })
-      && rel((observe(s1)).ship.freeMassKg, s0.ledger.freeMassKg + 10.0 * sunYear, 1.0e-12)
+      && (match (observe(s1)).stretch { Some(st) => st.kind == "wait" && st.newsReceived == 10, None => false })
+      && rel((observe(s1)).ship.baskedKg, 10.0 * year, 1.0e-12)
   };
-  let acenL = starLuminositySun("AlphaCenA", true);
   let proxL = starLuminositySun("Proxima", false);
   let stars = match (arriveAt(seed, "Alpha Centauri A"), arriveAt(seed, "Proxima Centauri")) {
-    (Some(a), Some(p)) => a.at != "Sol" && p.at != "Sol" && rel(gainAt(a), (baskAt(acenL, 100.0)).kgPerYear, 1.0e-9) && rel(gainAt(p), (baskAt(proxL, 100.0)).kgPerYear, 1.0e-9)
-      && gainAt(a) > 2.0 && gainAt(p) < 0.01 && gainAt(p) > 0.0,
+    (Some(a), Some(p)) => a.at != "Sol" && p.at != "Sol" && rel(gainAt(a), year, 1.0e-9) && rel(gainAt(p), (baskAt(proxL, 100.0, 300.0)).kgPerYear, 1.0e-9)
+      && gainAt(p) < 0.005 && gainAt(p) > 0.0,
     _ => false
   };
   let d = quietSetup();
-  let ends = pressAll({ d | endAge: 30.5 }, ["k"]);
-  let endsOk = endedAs(ends, "captain_died") && ends.tau == 0.5 && rel(ends.ledger.freeMassKg - s0.ledger.freeMassKg, 0.5 * sunYear, 1.0e-9);
-  cards && stepped && stars && endsOk
+  let ends = pressAll({ d | endAge: 30.5 }, ["w"]);
+  let endsOk = endedAs(ends, "captain_died") && ends.tau == 0.5 && rel(ends.ledger.freeMassKg - s0.ledger.freeMassKg, 0.5 * year, 1.0e-9);
+  noKeys && cards && stepped && stars && endsOk
 }
 
-test "bask: the cards show the years and the drive energy first, a bask runs both clocks, hears the news, credits the free mass, and the star decides the gain" { checkBask(7) }
+test "bask: every rest basks; the wait and listening cards show the drive energy first, a wait credits it, and above the ceiling every star gives the same" { checkBask(7) }
+
+-- The discovery (Mark, 2026-12-14): the hot radiators, a ship project (u) while docked. The card
+-- shows the mass (20 kg) and the before and after of a year's rest at a Sun-like star (0.02 to
+-- 1.5 kg) and at a red dwarf (Lalande 21185, 0.02 to 0.03 kg); u takes the mass from the free
+-- mass, starts the build (no clock moves) and is not offered again; a ten-year wait across the
+-- start keeps a year at 300 K and nine at 1,000 K and hears the radiators come online; after it a
+-- year's wait at Sol keeps 1.50 kg. A ship short of the mass is not offered the project.
+pure func checkHotRadiators(seed: int) -> bool {
+  let s0 = newGame(seed, quietSetup());
+  let v0 = observe(s0);
+  let cold = (baskAt(1.0, 100.0, 300.0)).kgPerYear;
+  let hot = (baskAt(1.0, 100.0, 1000.0)).kgPerYear;
+  let card = match find(\a. a.key == "u", v0.actions) {
+    None => false,
+    Some(a) => a.kind == "build" && a.cost.massKg == hotRadiatorsKg() && a.cost.shipYears == 0.0 && a.cost.earthYears == 0.0
+      && any(\r. r == "a Sun-like star: +0.02 kg → +1.5 kg a year", a.reasons)
+      && any(\r. r == "a red dwarf, Lalande 21185: +0.02 kg → +0.03 kg a year", a.reasons)
+      && any(\r. contains(r, "57.7 MW → 7.13 GW"), a.reasons)
+  };
+  let building = match stepKey(s0, "u") {
+    Err(_) => false,
+    Ok((s1, evs)) => {
+      let v1 = observe(s1);
+      s1.tau == s0.tau && s1.t == s0.t && near(s1.ledger.freeMassKg, s0.ledger.freeMassKg - hotRadiatorsKg(), 1.0e-9)
+        && s1.hotRadiatorsAt == Some(hotRadiatorsBuildYears()) && any(\e. e.kind == "build", evs) && phaseOf(s1) == "docked"
+        && not any(\a. a.key == "u", v1.actions) && v1.ship.radiatorK == 300.0 && v1.ship.hotRadiatorsAt == Some(1.0)
+        && rel(gainAt(s1), cold, 1.0e-9)
+        && (match stepKey(s1, "W") {
+          Err(_) => false,
+          Ok((s2, evs2)) => rel(s2.ledger.freeMassKg - s1.ledger.freeMassKg, cold + 9.0 * hot, 1.0e-9)
+            && any(\e. e.title == "Hot radiators online", evs2) && (observe(s2)).ship.radiatorK == 1000.0
+            && rel(gainAt(s2), hot, 1.0e-9) && rel((observe(s2)).ship.baskKgPerYear, hot, 1.0e-12)
+        })
+    }
+  };
+  let poor = { s0 | ledger: { s0.ledger | freeMassKg: hotRadiatorsKg() - 1.0 } };
+  card && building && not any(\a. a.key == "u", legal(poor)) && (match stepKey(poor, "u") { Err(_) => true, Ok(_) => false })
+}
+
+test "hotRadiators: the project's card shows its mass and basking before and after; it spends free mass, comes online a ship year later, and rests then keep the canon's 1.5 kg a year at Sol" { checkHotRadiators(7) }
 
 -- §1.4, the telescope at rest: a wait integrates the telescope over its span (evidence's transit
 -- model counts whole orbits in the look, direct imaging's S/N grows with it). From Sol (seed 7) a
@@ -822,13 +881,12 @@ test "bask: the cards show the years and the drive energy first, a bask runs bot
 pure func checkRestLooksLonger(seed: int) -> bool {
   let s0 = newGame(seed, quietSetup());
   let w = press(s0, "w");
-  let k = press(s0, "k");
   let a = press(s0, "a");
-  length(w.beliefs) > length(s0.beliefs) && opticalCount(w) > opticalCount(s0) && opticalCount(k) == opticalCount(w)
+  length(w.beliefs) > length(s0.beliefs) && opticalCount(w) > opticalCount(s0)
     && opticalCount(a) == opticalCount(s0)
 }
 
-test "restLooksLonger: a wait or a bask gives the telescope its whole span; a stare leaves it" { checkRestLooksLonger(7) }
+test "restLooksLonger: a wait gives the telescope its whole span; a stare leaves it" { checkRestLooksLonger(7) }
 
 pure func checkRibbonStable() -> bool = checkLongLeg(7) && checkLongWait(7) && checkStops(7) && checkWatchChangesNothing()
 
@@ -1146,12 +1204,12 @@ pure func checkLifeYearly(seed: int) -> bool {
 }
 
 -- birthsCostMass: at rest the free mass falls by exactly the people grown above the most the
--- ship has carried, 70 kg each (RES-43), and nothing else moves it.
+-- ship has carried, 70 kg each (RES-43), and nothing else moves it but the light every rest keeps.
 pure func checkBirthsCostMass(seed: int) -> bool {
   let s0 = newGame(seed, defaultSetup());
   let (s, _, _) = liveFor(s0, 12.0, "1", 40);
   s.life.growthMassKg > 0.0
-    && near(s.ledger.freeMassKg, s0.ledger.freeMassKg - s.life.growthMassKg, 1.0e-6)
+    && near(s.ledger.freeMassKg, s0.ledger.freeMassKg - s.life.growthMassKg + s.baskedKg, 1.0e-6) && s.baskedKg > 0.0
     && near(s.life.growthMassKg, intToFloat(s.life.peak - s0.life.peak) * 70.0, 1.0e-6)
 }
 
@@ -1306,6 +1364,7 @@ export pure func loopVm(_u: int) -> string {
     ("noMatterFromOutside", checkNoMatterFromOutside(7) && checkNoMatterFromOutside(11)),
     ("baskPhysics", checkBaskPhysics()),
     ("bask", checkBask(7)),
+    ("hotRadiators", checkHotRadiators(7)),
     ("restLooksLonger", checkRestLooksLonger(7)),
     ("lifeYearly", checkLifeYearly(7)),
     ("birthsCostMass", checkBirthsCostMass(7)),
@@ -1406,14 +1465,15 @@ export pure func dominanceProbe(_u: int) -> string {
 
 -- ------------------------------------------------------------------ baskTable (a finding, not a gate)
 
--- What a bask gains at every embedded star (loop-lab §1.4): luminosity (suns), where the ship
--- sits (AU), whether the heat ceiling pushed it out, kg a year and kg in ten. `make loop-bask`.
-export pure func baskTable(_u: int) -> string =
-  join("\n", ["star | L (suns) | AU | heat-limited | kg/yr | kg/10 yr"] ++ map(\r. {
-    let b = baskAt(starLuminositySun(r.id, true), 100.0);
-    "${starName(r.id)} | ${formatFixed(b.lSun, 5)} | ${formatFixed(b.distanceAu, 3)} | ${if b.heatLimited then "yes" else "no"} | ${formatFixed(b.kgPerYear, 4)} | ${formatFixed(10.0 * b.kgPerYear, 3)}"
-  }, loopStarRows()) ++ [{
-    let b = baskAt(1.0, 100.0);
-    "the Sun | 1.00000 | ${formatFixed(b.distanceAu, 3)} | no | ${formatFixed(b.kgPerYear, 4)} | ${formatFixed(10.0 * b.kgPerYear, 3)}"
-  }])
-
+-- What a rest keeps at every embedded star (loop-lab §1.4), at the starting 300 K radiators and at
+-- the hot 1,000 K: luminosity (suns), where the ship sits (AU) and kg a year at each, and kg in ten
+-- years at 1,000 K. `make loop-bask`.
+export pure func baskTable(_u: int) -> string = {
+  let row = \name l. {
+    let c = baskAt(l, 100.0, 300.0);
+    let h = baskAt(l, 100.0, 1000.0);
+    "${name} | ${formatFixed(l, 5)} | ${formatFixed(c.distanceAu, 3)} | ${formatFixed(c.kgPerYear, 4)} | ${formatFixed(h.distanceAu, 3)} | ${formatFixed(h.kgPerYear, 4)} | ${formatFixed(10.0 * h.kgPerYear, 3)}"
+  };
+  join("\n", ["star | L (suns) | AU at 300 K | kg/yr at 300 K | AU at 1,000 K | kg/yr at 1,000 K | kg/10 yr at 1,000 K"]
+    ++ map(\r. row(starName(r.id), starLuminositySun(r.id, true)), loopStarRows()) ++ [row("the Sun", 1.0)])
+}

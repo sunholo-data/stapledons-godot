@@ -191,7 +191,6 @@ pure func signFull(u: UiView, v: View) -> [Span] = {
     None => None,
     Some(r) => Some(
       if hasKind(u.ribbon, "wait") then [sp(Strong, "… WAITING at "), tx(here)]
-      else if hasKind(u.ribbon, "bask") then [sp(Mass, "☀ BASKING at "), tx(here)]
       else if hasKind(u.ribbon, "stare") then [sp(Strong, "… LISTENING at "), tx(here)]
       else if hasKind(u.ribbon, "survey") then [sp(Good, "⌕ SURVEYING "), tx(here)]
       else if any(\e. e.kind == "arrival" && e.shipYears <= r.ship + 0.000000001, u.ribbon) then [sp(Good, "◎ ARRIVING at "), tx(bound(v))]
@@ -252,7 +251,7 @@ pure func stripRows(u: UiView, v: View, w: int) -> [[Span]] = {
     Some(r) => (r.ship, r.earth, r.captainAge),
     None => (c.shipYears, c.earthYears, c.captainAge)
   }
-  let underWay = (v.phase == "decision" && (match v.cruise { Some(_) => true, None => false })) || (playing(u) && not hasKind(u.ribbon, "wait") && not hasKind(u.ribbon, "bask") && not hasKind(u.ribbon, "stare") && not hasKind(u.ribbon, "survey"))
+  let underWay = (v.phase == "decision" && (match v.cruise { Some(_) => true, None => false })) || (playing(u) && not hasKind(u.ribbon, "wait") && not hasKind(u.ribbon, "stare") && not hasKind(u.ribbon, "survey"))
   let facts = [[sp(Ship, "ship ${years(ship)} y"), sp(Dim, " · "), sp(Ship, "captain ${fixed(age, 1)} of ${fixed(c.endAge, 0)}")],
    [sp(Earth, "Earth ${years(earth)} of ${thousands(roundInt(c.earthClockYears))} y")],
    [sp(Mass, "${kilograms(v.ship.freeMassKg)} free")],
@@ -390,9 +389,8 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
       let list = if length(cs) == 0 then [] else [plansHeader(p, w)] ++ flatMap(\c. plansRows(p, v, c, w), filter(\c. not isSel(c, u.selected), cs))
       let commitRows = actionRows({ v | actions: filter(\a. a.kind == "commit" || a.kind == "cancel", v.actions) }, w, false)
       let restRows = actionRows({ v | actions: filter(\a. a.kind != "commit" && a.kind != "cancel", v.actions) }, w, false)
-      -- Docked, the rests (wait, bask, stare) and the end are in the action bar with their keys
-      -- (each with its costs on the Bridge), so the compact list keeps every destination instead
-      -- (loop-lab §1.4: the bask's two keys took the bar's spare row at 80x24).
+      -- Docked, the rests (wait, stare), the end and the radiators are in the action bar with their
+      -- keys (each with its costs on the Bridge), so the compact list keeps every destination instead.
       if v.phase == "planned" then chosenRows(v, w) ++ commitRows ++ card ++ restRows ++ list else card ++ list
     }
   }),
@@ -466,8 +464,19 @@ pure func shipLines(s: ShipView, w: int, people: bool) -> [[Span]] = {
    [tx(padText("garden", 9))] ++ bar(Good, s.garden, gw) ++ [tx(" ${pct(s.garden)}")],
    [tx(padText("crew", 9))] ++ bar(Warn, s.cohesion, gw) ++ [tx(if people then " calm ${pct(s.cohesion)}" else " cohesion ${pct(s.cohesion)}")],
    [tx(padText("archive", 9))] ++ bar(Spire, s.archiveTrust, gw) ++ [tx(" trust ${pct(s.archiveTrust)}")],
-   [tx(padText("sensors", 9))] ++ bar(Light, s.calibration, gw) ++ [tx(" calibrated ${pct(s.calibration)}")]]
+   [tx(padText("sensors", 9))] ++ bar(Light, s.calibration, gw) ++ [tx(" calibrated ${pct(s.calibration)}")],
+   radiatorLine(s)]
 }
+
+-- The radiators and what rest keeps (loop-lab §1.4): their temperature, the hot ones' start while
+-- they are built, the drive energy a year of rest here keeps now, and what rests have kept so far.
+pure func kelvin(k: float) -> string = "${thousands(roundInt(k))} K"
+
+pure func radiatorLine(s: ShipView) -> [Span] =
+  [tx(padText("radiator", 9)), sp(Strong, kelvin(s.radiatorK))] ++
+  (match s.hotRadiatorsAt { Some(r) => if s.radiatorK < 1000.0 then [sp(Dim, " · "), sp(Warn, "hot from ship y ${years(r)}")] else [], None => [] }) ++
+  (if s.baskKgPerYear > 0.0 then [sp(Dim, " · "), sp(Mass, "☀ +${gainText(s.baskKgPerYear)} a year at rest")] else []) ++
+  (if s.baskedKg > 0.0 then [sp(Dim, " · ${gainText(s.baskedKg)} kept")] else [])
 
 pure func needLines(n: NeedsView) -> [[Span]] =
   [[sp(Strong, "the ship needs")]] ++
@@ -566,8 +575,17 @@ export type HomeItem = { key: string, label: string, press: string, action: stri
 
 pure func keyItem(k: string, label: string) -> HomeItem = { key: k, label: label, press: k, action: "" }
 
--- A bask's gain is its cost's mass, negative (loop-lab §1.4); small gains keep their decimals.
-pure func baskKg(a: Action) -> string = { let g = 0.0 - a.cost.massKg; if g >= 10.0 then fixed(g, 0) else if g >= 0.1 then fixed(g, 2) else fixed(g, 4) }
+-- Every rest basks (loop-lab §1.4): a wait's or a stare's gain is its cost's mass, negative. With
+-- its unit, short for a phone: 15 kg, 1.5 kg, 0.02 kg, 0.002 kg, and below a gram 0.06 g.
+pure func gainText(g: float) -> string =
+  if g >= 10.0 then "${fixed(g, 0)} kg" else if g >= 1.0 then "${fixed(g, 1)} kg" else if g >= 0.01 then "${fixed(g, 2)} kg"
+  else if g >= 0.001 then "${fixed(g, 3)} kg" else "${fixed(g * 1000.0, 2)} g"
+
+pure func restGainOf(a: Action) -> float = if (a.kind == "wait" || a.kind == "stare") && a.cost.massKg < 0.0 then 0.0 - a.cost.massKg else 0.0
+
+-- An action's words in the bar and the Bridge's list: a rest adds the drive energy it keeps, after
+-- the sun ("Wait here a year · ☀ +0.02 kg"), short enough for the bar at 80 columns and a phone.
+pure func itemLabel(a: Action) -> string = { let g = restGainOf(a); if g > 0.0 then "${a.label} · ☀ +${gainText(g)}" else a.label }
 
 pure func legalHere(v: View, k: string) -> bool = any(\a. a.key == k, v.actions)
 
@@ -600,7 +618,7 @@ pure func starItems(v: View, sel: int) -> [HomeItem] =
 -- the kernel's own label, in the kernel's order.
 export pure func nowItems(v: View, sel: int) -> [HomeItem] = {
   let plan = filter(\it. legalHere(v, it.key), [{ key: "y", label: "commit: final, nothing undoes it", press: "y", action: "y" }, { key: "x", label: "cancel the plan", press: "x", action: "x" }])
-  let rest = map(\a. { key: a.key, label: a.label, press: a.key, action: a.key }, filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel", v.actions))
+  let rest = map(\a. { key: a.key, label: itemLabel(a), press: a.key, action: a.key }, filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel", v.actions))
   plan ++ starItems(v, sel) ++ rest
 }
 
@@ -618,7 +636,7 @@ pure func itemRows(v: View, it: HomeItem, on: bool, w: int) -> [[Span]] = {
     Some(o) => map(\b. sp(Warn, " [${b}]"), o.badges),
     None => match act {
       Some(a) => if a.kind == "wait" then [sp(Ship, "  +${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y")]
-        else if a.kind == "bask" then [sp(Ship, "  +${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y"), sp(Mass, "  +${baskKg(a)} kg drive")]
+        else if a.kind == "build" then [sp(Mass, "  ${kilograms(a.cost.massKg)}")]
         else if a.kind == "stare" then [sp(Ship, "  +${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth")]
         else if a.kind == "plan" || a.kind == "commit" then [sp(Ship, "  ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)}")] else [],
       None => if it.press == "m" then [sp(Dim, "  (Enter opens the chart)")] else []
@@ -813,15 +831,18 @@ pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] 
 -- ------------------------------------------------------------------ Plans
 
 -- A stare's cost reads in days (both clocks run alike at rest), then what the dish reaches
--- (loop-lab §1.3, D-21: the reach before the key); a bask's cost reads as the drive energy it gains (§1.4).
+-- (loop-lab §1.3, D-21: the reach before the key); every rest adds the drive energy it keeps (§1.4),
+-- and the radiators' project its mass.
 -- At narrow widths the label is not padded and the reasons go on their own (wrapped) row. A
 -- short terminal's compact screen leaves the reasons out (prose goes first).
 pure func otherActions(v: View, w: int) -> [[Span]] = actionRows(v, w, true)
 
 pure func actionRows(v: View, w: int, withReasons: bool) -> [[Span]] =
   flatMap(\a. {
-    let costs = if a.kind == "stare" then [sp(Ship, " +${dayCount(a.cost.shipYears)}"), sp(Earth, " ship & Earth")]
-      else if a.kind == "bask" then [sp(Ship, " ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  +${baskKg(a)} kg drive")]
+    let gain = if restGainOf(a) > 0.0 then [sp(Mass, "  ☀ +${gainText(restGainOf(a))} drive")] else []
+    let costs = if a.kind == "stare" then [sp(Ship, " +${dayCount(a.cost.shipYears)}"), sp(Earth, " ship & Earth")] ++ gain
+      else if a.kind == "wait" then [sp(Ship, " ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y")] ++ gain
+      else if a.kind == "build" then [sp(Mass, " ${kilograms(a.cost.massKg)}")]
       else if a.cost.shipYears > 0.0 || a.cost.earthYears > 0.0 || a.cost.massKg > 0.0
       then [sp(Ship, " ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)}")] else []
     let why = if a.reasons == [] || not withReasons then [] else [sp(Dim, "  ${join("; ", a.reasons)}")]
@@ -869,6 +890,7 @@ pure func eventMark(e: Event) -> [Span] = match e.kind {
   "commit" => [sp(Strong, "▶ "), tx(e.title)],
   "wait" => [sp(Dim, "… "), tx(e.title)],
   "bask" => [sp(Mass, "☀ "), tx(e.title)],
+  "build" => [sp(Mass, "☀ "), sp(Strong, e.title)],
   "stare" => [sp(Dim, "… "), tx(e.title)],
   "signal" => [sp(Warn, "◆ "), sp(Strong, e.title)],
   "ending" => [sp(Bad, "■ "), sp(Strong, e.title)],
@@ -1039,8 +1061,8 @@ pure func helpScreen(w: int) -> [[Span]] =
    [tx("   then "), keycap("c"), tx(" conserve  "), keycap("s"), tx(" cruise  "), keycap("p"), tx(" push   "), keycap("h"), tx(" the way home")],
    [tx("   "), keycap("y"), sp(Bad, " commit: final, nothing undoes it  "), keycap("x"), tx(" cancel a plan  "), keycap("e"), tx(" end the voyage (at Sol only)")],
    [tx("   "), keycap("w"), tx(" wait here a year  "), keycap("W"), tx(" wait here ten years (news from home keeps arriving; the chart is redrawn)")],
-   [tx("   "), keycap("k"), tx(" bask a year  "), keycap("K"), tx(" bask ten years near the star: a wait that stores its light as drive energy")],
    [tx("   "), keycap("d"), tx(" listen a day  "), keycap("a"), tx(" listen 30 days with the dish (both clocks run; candidates looked at again)")],
+   [tx("   every rest near a star keeps its light as drive energy (☀ +kg)   "), keycap("u"), tx(" build hot radiators: rests keep far more")],
    [tx("   "), keycap("n"), tx(" write a note (it never changes the game)  "), keycap("q"), tx(" quit (the run is saved)")],
    [tx("   "), keycap("←"), keycap("→"), tx(" or "), keycap("Tab"), tx(" the panels  "), keycap("Esc"), tx(" or "), keycap("b"), tx(" home (the Bridge)  on the Bridge "), keycap("↑"), keycap("↓"), tx(" choose, "), keycap("Enter"), tx(" does it")],
    [tx("   "), keycap("t"), tx(" watch tick: off · month · year; with a tick the timeline stops at each tick row until a key")],

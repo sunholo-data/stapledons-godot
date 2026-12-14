@@ -17,25 +17,42 @@ module stapledons/sim/loop/bask
 -- that ceiling: the distance at which the insolation is 4 sigma T^4 / (a S0)
 -- (habitability.hzDistanceAu(L, S) = sqrt(L / S)). R cancels from that distance.
 --
--- Design values and departures (loop-lab §1.4, OQ10): the bask distance 0.1 AU is the canon row's;
--- the radiators at 1,000 K (RES-5, 7.13 GW) are the hottest canon ceiling and the only one under
--- which the canon's own 1.5 kg a year at 0.1 AU holds (RES-3, 300 K, allows 57.7 MW: 0.020 kg a
--- year at any star); the store that keeps the energy is assumed (the canon catch: "antimatter-scale
--- storage", not yet built); every absorbed watt is kept (a = 1, a black absorber, as the canon
--- figure assumes). Pure; strict-bytecode clean. Check values in loop_test (baskPhysics).
+-- Radiators (Mark, 2026-12-14, ruling on OQ10): the ship starts at canon's 300 K (RES-3, 57.7 MW
+-- over the whole wall), where a rest keeps about 0.020 kg a year at any star bright enough to fill
+-- that ceiling at 0.1 AU (above 0.0135 suns; a dimmer red dwarf gives less, Proxima 0.0022).
+-- Hot radiators and the dense store basking needs (the tech-tree rows "Hot radiators | sigma T^4"
+-- and "Antimatter storage") are a discovery: a ship project (step "u") that makes free mass into
+-- radiators running at 1,000 K (RES-5, 7.13 GW), the only canon ceiling under which the canon's
+-- own 1.5 kg a year at 0.1 AU holds. Its mass and build time are design values (loop-lab §1.4,
+-- OQ10); every absorbed watt is kept (a = 1, a black absorber, as the canon figure assumes, and
+-- the store is lossless). Pure; strict-bytecode clean. Check values in loop_test (baskPhysics).
 
 import stapledons/sim/core (solarConstantWM2)
 import pkg/sunholo/celestial/habitability (insolationEarth, hzDistanceAu)
 import pkg/sunholo/relativity/medium (cSI, julianYearS)
 import pkg/sunholo/relativity/blackbody (stefanBoltzmannSI)
+import std/option (Option, Some, None)
 
 pure func piF() -> float = 3.141592653589793
 
 -- The canon bask distance (bubble-resources §4b), AU.
 export pure func baskDistanceAu() -> float = 0.1
 
--- The radiators' temperature for the heat ceiling, K (bubble-resources RES-5). DESIGN (OQ10).
-export pure func baskRadiatorK() -> float = 1000.0
+-- The radiators' temperature at the start, K: canon's RES-3 baseline (Mark, 2026-12-14).
+export pure func baseRadiatorK() -> float = 300.0
+
+-- The hot radiators' temperature, K: canon's hottest ceiling, RES-5 (the discovery, OQ10).
+export pure func hotRadiatorK() -> float = 1000.0
+
+-- The ship project that builds them (OQ10, DESIGN values): free mass made into radiators and the
+-- store (two of the crew-scale 10 kg mass blocks, bubble-resources §6), and the ship years the
+-- fabrication bays take, at rest or in flight.
+export pure func hotRadiatorsKg() -> float = 20.0
+export pure func hotRadiatorsBuildYears() -> float = 1.0
+
+-- The radiators' temperature at ship year tau, given when the hot ones come online (if begun).
+export pure func radiatorKAt(hotAt: Option[float], tau: float) -> float =
+  match hotAt { Some(r) => if tau >= r then hotRadiatorK() else baseRadiatorK(), None => baseRadiatorK() }
 
 -- The share of the light the ship keeps (a black absorber; the canon figure's). DESIGN (OQ10).
 export pure func baskAbsorptivity() -> float = 1.0
@@ -62,13 +79,24 @@ export pure func heatLimitAu(lSun: float, a: float, tK: float) -> float {
 export pure func massEnergyKg(powerW: float, years: float) -> float = powerW * years * julianYearS() / (cSI() * cSI())
 
 -- A bask at a star: where the ship sits, what it absorbs, and what that adds per year.
-export type Bask = { lSun: float, distanceAu: float, heatLimited: bool, powerW: float, kgPerYear: float }
+export type Bask = { radiatorK: float, lSun: float, distanceAu: float, heatLimited: bool, powerW: float, kgPerYear: float }
 
-export pure func baskAt(lSun: float, rM: float) -> Bask {
+export pure func baskAt(lSun: float, rM: float, tK: float) -> Bask {
   let a = baskAbsorptivity();
-  let dHeat = heatLimitAu(lSun, a, baskRadiatorK());
+  let dHeat = heatLimitAu(lSun, a, tK);
   let limited = dHeat > baskDistanceAu();
   let d = if limited then dHeat else baskDistanceAu();
   let p = absorbedW(lSun, d, rM, a);
-  { lSun: lSun, distanceAu: d, heatLimited: limited, powerW: p, kgPerYear: massEnergyKg(p, 1.0) }
+  { radiatorK: tK, lSun: lSun, distanceAu: d, heatLimited: limited, powerW: p, kgPerYear: massEnergyKg(p, 1.0) }
+}
+
+pure func clampF(lo: float, hi: float, x: float) -> float = if x < lo then lo else if x > hi then hi else x
+
+-- What a rest from ship year tau0 to tau1 keeps at a star of lSun suns: the years before the hot
+-- radiators come online at the old ceiling, the years after at the new one (kg).
+export pure func restGainKg(lSun: float, rM: float, hotAt: Option[float], tau0: float, tau1: float) -> float {
+  let switchAt = match hotAt { Some(r) => clampF(tau0, tau1, r), None => tau1 };
+  let cold = (baskAt(lSun, rM, baseRadiatorK())).powerW;
+  let hot = (baskAt(lSun, rM, hotRadiatorK())).powerW;
+  massEnergyKg(cold, switchAt - tau0) + massEnergyKg(hot, tau1 - switchAt)
 }
