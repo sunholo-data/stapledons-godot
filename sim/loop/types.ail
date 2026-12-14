@@ -278,6 +278,35 @@ export type LegView = {
   arrived: bool
 }
 
+-- Which universe this was (design §1 "Universe modes"; sim/universe.ail revealUniverseAtArchive).
+-- Hidden truth until the run's end (D-68): only ChronicleView carries it. Facts only.
+--   mode          "select" | "pure" | "dial" (a "-fallback" suffix if the package refused a draw)
+--   name          the universe's name ("Selected universe", "Pure draw", or the preset's name)
+--   drawIndex     select: the draw the setting accepted (the first); pure: 1; dial: 0
+--   oneInN        select: 1 / the setting's acceptance probability (how many draws one accepted
+--                 universe takes on average); pure: 1; dial: 1 / the prior probability of a
+--                 universe this kind to minds or kinder
+--   acceptanceProb  select: the setting's acceptance probability; pure: 1; dial: that tail
+--   accepted      whether the selection setting accepts this universe
+--   luckOverMedianDex  log10 of life x minds x technology x lifetime over the priors' medians
+--   expectedFound, expectedEnded, expectedLate  the setting's expected counts within sectorLy:
+--                 living civilisations a ship could detect, ended ones, late arrivals
+--   lines         the same facts as sentences, for a screen to print
+export type UniverseView = {
+  mode: string,
+  name: string,
+  drawIndex: int,
+  oneInN: float,
+  acceptanceProb: float,
+  accepted: bool,
+  luckOverMedianDex: float,
+  expectedFound: float,
+  expectedEnded: float,
+  expectedLate: float,
+  sectorLy: float,
+  lines: [string]
+}
+
 -- The run's end, as facts: no score and no good or bad label (Pillar 2).
 --   kind  "captain_died" | "earth_clock" | "ended_at_sol"
 export type ChronicleView = {
@@ -289,7 +318,8 @@ export type ChronicleView = {
   earthYears: float,
   captainAge: float,
   freeMassKg: float,
-  hindsights: [HindsightView]
+  hindsights: [HindsightView],
+  universe: UniverseView
 }
 
 -- Everything a player may see. phase: "docked" | "planned" | "decision" | "survey" | "ended".

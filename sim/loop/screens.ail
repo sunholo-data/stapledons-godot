@@ -635,7 +635,8 @@ pure func chronicleScreen(v: View, w: int) -> [[Span]] = match v.ending {
     [[sp(Title, "legs")]] ++ map(\l. legRow(l), c.legs) ++
     [[], [sp(Title, "stars visited "), tx(if c.starsVisited == [] then "none" else join(" → ", map(\id. visitedName(c.legs, id), c.starsVisited)))]] ++
     (if length(c.hindsights) == 0 then [] else [[], [sp(Title, "what the light said, and what was there")]] ++
-      map(\h. [tx("   "), sp(Strong, padText(h.name, 28)), sp(Light, padText("light ${years(h.totalStalenessYears)} y stale", 22)), tx(h.outcomeTitle)], c.hindsights))
+      map(\h. [tx("   "), sp(Strong, padText(h.name, 28)), sp(Light, padText("light ${years(h.totalStalenessYears)} y stale", 22)), tx(h.outcomeTitle)], c.hindsights)) ++
+    [[], [sp(Title, "which universe this was")]] ++ map(\l. [tx("   "), sp(Dim, l)], c.universe.lines)
   }
 }
 

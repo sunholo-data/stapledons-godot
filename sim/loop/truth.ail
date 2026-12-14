@@ -13,12 +13,12 @@ module stapledons/sim/loop/truth
 -- only what the ship can know: the observation records, the beliefs built from them
 -- (evidence.worldCandidates), where it looked, and, after arrival, the hindsight report.
 
-import stapledons/sim/loop/types (Setup, BeliefView, HindsightView)
+import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView)
 import stapledons/sim/loop/stars (loopStarRows)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
 import stapledons/sim/data/detect (Suite, shipSuite)
 import stapledons/sim/data/presets (Preset, presetOf)
-import stapledons/sim/universe (SelectedUniverse, UniverseError, ModePure, ModeDial, stapledon3000LySetting, selectUniverseWithProb, selectUniverseWithCap,
+import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LySetting, selectUniverseWithProb, selectUniverseWithCap,
   defaultSelectionCap, canonBaseline, epicSectorRadiusLy, epicEarthBudgetYr)
 import stapledons/sim/evidence (Target, Observation, WorldBelief, observeAtStop, priorOf, toWorldsBelief, worldCandidates, targetHostClasses)
 
@@ -28,8 +28,8 @@ import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
 import stapledons/sim/hindsight (CommitSnapshot, resolveArrival, stateKey, stateLabel, outcomeKey)
 import pkg/sunholo/worlds/dial (Dial, Params as WorldParams, applyDial, zeroDial)
 import pkg/sunholo/worlds/baseline (Factor, medianOf)
-import pkg/sunholo/worlds/selection (Probability)
-import std/string (startsWith, substring, length as strLength)
+import pkg/sunholo/worlds/selection (Probability, Band, Between, AtLeast, AtMost, AnyCount, accepts)
+import std/string (startsWith, substring, formatFixed, length as strLength)
 import std/math (log10)
 import pkg/sunholo/worlds/propagate (Belief)
 import pkg/sunholo/celestial/kepler (Vec3)
@@ -143,6 +143,66 @@ export pure func newTruth(seed: int, setup: Setup) -> Truth {
     farPool: farFieldTechPool(src, seed, wParams, reachLy),
     known: [],
     universe: u
+  }
+}
+
+-- ------------------------------------------------------------------ the reveal (design §1, D-68)
+
+-- Which universe this was, for the chronicle at the run's end and nowhere else
+-- (universe.revealUniverseAtArchive with the end reached). Facts only: the mode, the draw, its
+-- 1-in-N and the setting's expected counts in this universe, and the same as sentences.
+pure func countText(x: float) -> string =
+  if x >= 10.0 then formatFixed(x, 0) else if x >= 0.01 then formatFixed(x, 2) else "fewer than 0.01"
+
+pure func bandText(b: Band) -> string = match b {
+  Between(lo, hi) => "${formatFixed(lo, 0)} to ${formatFixed(hi, 0)}",
+  AtLeast(lo) => "at least ${formatFixed(lo, 0)}",
+  AtMost(hi) => "at most ${formatFixed(hi, 0)}",
+  AnyCount => "any number of"
+}
+
+pure func dexText(d: float) -> string =
+  if d < 0.0 - 300.0 then "Life x minds x technology x lifetime: far below the priors' medians."
+  else "Life x minds x technology x lifetime: 10^${formatFixed(d, 1)} times the priors' medians."
+
+-- Lines of at most 76 characters, so an 80-column chronicle shows them whole.
+export pure func revealAtEnd(tr: Truth) -> UniverseView {
+  let u = tr.universe;
+  let setting = stapledon3000LySetting();
+  let sector = formatFixed(u.sectorRadiusLy, 0);
+  let kept = accepts(setting, u.params) == Ok(true);
+  let oneIn = match revealUniverseAtArchive(u, true) { Some(r) => r.expectedOneInN, None => u.expectedOneInN };
+  let expected = [
+    "Expected within ${sector} ly here: ${countText(u.stats.found)} living civilisations a ship could",
+    "detect, ${countText(u.stats.ended)} ended ones and ${countText(u.stats.late)} late arrivals."];
+  let lines =
+    if startsWith(u.modeTag, "select") then [
+      "This universe was draw ${show(u.drawIndexN)}. Universes were drawn from the literature's",
+      "priors until one held ${bandText(setting.found)} living civilisations a ship could",
+      "detect within ${sector} ly: on average one draw in ${formatFixed(oneIn, 0)} does."] ++ expected ++ [dexText(u.luckOverMedianDex)]
+    else if startsWith(u.modeTag, "pure") then [
+      "This universe was an ordinary draw: the first from the literature's",
+      "priors, unselected."] ++ expected ++ [
+      "The selection would have ${if kept then "kept" else "passed over"} it; it keeps one draw in ${formatFixed(1.0 / selectAcceptance().p, 0)}.",
+      dexText(u.luckOverMedianDex)]
+    else [
+      "This universe was set by a dial, ${tr.preset.name}: chosen, not",
+      "drawn from the priors."] ++ expected ++ [
+      "One draw in ${formatFixed(oneIn, 0)} from the priors is this kind to minds or kinder.",
+      dexText(u.luckOverMedianDex)];
+  {
+    mode: u.modeTag,
+    name: tr.preset.name,
+    drawIndex: u.drawIndexN,
+    oneInN: oneIn,
+    acceptanceProb: u.acceptanceProb,
+    accepted: kept,
+    luckOverMedianDex: u.luckOverMedianDex,
+    expectedFound: u.stats.found,
+    expectedEnded: u.stats.ended,
+    expectedLate: u.stats.late,
+    sectorLy: u.sectorRadiusLy,
+    lines: lines
   }
 }
 

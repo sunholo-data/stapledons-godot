@@ -752,6 +752,33 @@ pure func checkSelectedReach(seed: int) -> bool {
 
 test "selectedReach: the selected universe fills the 3,000 ly sector, and a minds world is heard from 20 ly (seed 3)" { checkSelectedReach(3) }
 
+-- The reveal (design §1, D-68; universe.revealUniverseAtArchive): the run's end, and only the
+-- end, says which universe this was. Before the end no View carries the draw, its 1-in-N or the
+-- universe's numbers; at the end the chronicle gives the mode, the draw number, the 1-in-N and
+-- the expected counts, from the truth's own selected universe, with lines a screen prints.
+pure func universeFieldsIn(json: string) -> bool =
+  contains(json, "\"universe\"") || contains(json, "one_in_n") || contains(json, "draw_index")
+
+pure func checkUniverseRevealed(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let (mid, _) = driveSettled(s0, ["1s", "y"]);
+  let ended = press(s0, "e");
+  let plain = press(newGame(seed, { defaultSetup() | universe: "pure" }), "e");
+  let dial = press(newGame(seed, { defaultSetup() | universe: "dial:stapledon" }), "e");
+  not universeFieldsIn(encodeView(observe(s0))) && not universeFieldsIn(encodeView(observe(mid)))
+    && universeFieldsIn(encodeView(observe(ended)))
+    && (match (observe(ended)).ending {
+      None => false,
+      Some(c) => c.universe.mode == "select" && c.universe.drawIndex == s0.truth.universe.drawIndexN
+        && c.universe.oneInN == s0.truth.universe.expectedOneInN && c.universe.expectedFound == s0.truth.universe.stats.found
+        && length(c.universe.lines) >= 2 && contains(join(" ", c.universe.lines), "draw ${show(c.universe.drawIndex)}")
+    })
+    && (match (observe(plain)).ending { Some(c) => c.universe.mode == "pure" && c.universe.drawIndex == 1 && contains(join(" ", c.universe.lines), "ordinary draw"), None => false })
+    && (match (observe(dial)).ending { Some(c) => c.universe.mode == "dial" && contains(join(" ", c.universe.lines), "Stapledon's Voyage"), None => false })
+}
+
+test "universeRevealed: only the chronicle says which universe this was, its draw and its 1-in-N" { checkUniverseRevealed(7) }
+
 -- The pinned acceptance probability is the package's own (strict VM only: the quadrature takes
 -- about 3 s there and 40 s on the interpreter). `make loop-test` runs it.
 export pure func selectionPinVm(_u: int) -> string =
@@ -785,7 +812,8 @@ export pure func loopVm(_u: int) -> string {
     ("smallChances", checkSmallChances(7)),
     ("universeModes", checkUniverseModes(7) && checkUniverseModes(11)),
     ("headerUniverse", checkHeaderUniverse()),
-    ("selectedReach", checkSelectedReach(3))
+    ("selectedReach", checkSelectedReach(3)),
+    ("universeRevealed", checkUniverseRevealed(7))
   ], "loop-ok", "loop-BAD")
 }
 

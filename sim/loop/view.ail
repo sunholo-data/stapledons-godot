@@ -6,7 +6,7 @@ module stapledons/sim/loop/view
 -- not import sim/loop/truth.ail, stateAt or worlds/history (`make loop-firewall`), and
 -- loop-test viewHasNoTruth checks that scrambling the truth leaves the View byte-identical.
 
-import stapledons/sim/loop/types (View, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView,
+import stapledons/sim/loop/types (View, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, LegView, ChronicleView, StretchView, Action, Cost, Event, kernelVersion)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Over,
   startMassKg, origin, phaseName, recentEvents)
@@ -125,7 +125,7 @@ pure func cruiseOf(f: Flight) -> CruiseView = {
   doneShipYears: f.done
 }
 
-pure func chronicleOf(s: GameState, kind: string, text: string) -> ChronicleView = {
+pure func chronicleOf(s: GameState, kind: string, text: string, u: UniverseView) -> ChronicleView = {
   kind: kind,
   text: text,
   legs: s.legs,
@@ -134,7 +134,8 @@ pure func chronicleOf(s: GameState, kind: string, text: string) -> ChronicleView
   earthYears: s.t,
   captainAge: s.params.startAge + s.tau,
   freeMassKg: s.ledger.freeMassKg,
-  hindsights: s.hindsights
+  hindsights: s.hindsights,
+  universe: u
 }
 
 export pure func observe(s: GameState) -> View = {
@@ -163,7 +164,7 @@ export pure func observe(s: GameState) -> View = {
   legs: s.legs,
   recent: recentEvents(s),
   actions: legal(s),
-  ending: match s.phase { Over(e) => Some(chronicleOf(s, e.kind, e.text)), _ => None },
+  ending: match s.phase { Over(e) => Some(chronicleOf(s, e.kind, e.text, e.universe)), _ => None },
   stretch: s.stretch
 }
 
@@ -222,7 +223,13 @@ pure func decisionJ(d: DecisionView) -> Json =
 pure func chronicleJ(c: ChronicleView) -> Json =
   jo([kv("kind", js(c.kind)), kv("text", js(c.text)), kv("legs", ja(map(legJ, c.legs))), kv("stars_visited", strs(c.starsVisited)),
     kv("ship_years", jnum(c.shipYears)), kv("earth_years", jnum(c.earthYears)), kv("captain_age", jnum(c.captainAge)),
-    kv("free_mass_kg", jnum(c.freeMassKg)), kv("hindsights", ja(map(hindsightJ, c.hindsights)))])
+    kv("free_mass_kg", jnum(c.freeMassKg)), kv("hindsights", ja(map(hindsightJ, c.hindsights))), kv("universe", universeJ(c.universe))])
+
+pure func universeJ(u: UniverseView) -> Json =
+  jo([kv("mode", js(u.mode)), kv("name", js(u.name)), kv("draw_index", jint(u.drawIndex)), kv("one_in_n", jnum(u.oneInN)),
+    kv("acceptance_probability", jnum(u.acceptanceProb)), kv("accepted", jb(u.accepted)), kv("luck_over_median_dex", jnum(u.luckOverMedianDex)),
+    kv("expected_found", jnum(u.expectedFound)), kv("expected_ended", jnum(u.expectedEnded)), kv("expected_late", jnum(u.expectedLate)),
+    kv("sector_ly", jnum(u.sectorLy)), kv("lines", strs(u.lines))])
 
 pure func stretchJ(st: StretchView) -> Json =
   jo([kv("kind", js(st.kind)), kv("from_ship_years", jnum(st.fromShipYears)), kv("from_earth_years", jnum(st.fromEarthYears)),

@@ -19,7 +19,7 @@ import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, E
   loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents)
 import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions)
 import stapledons/sim/loop/actions (legal as legalActions)
-import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scan, stopLookS, cruiseLookS, arrivalReport, presetOfTruth)
+import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scan, stopLookS, cruiseLookS, arrivalReport, presetOfTruth, revealAtEnd)
 import stapledons/sim/evidence (WorldBelief, detections, quantityName)
 import stapledons/sim/hindsight (captureAtCommit)
 import stapledons/sim/earth_link (emptyLink, sendPlan, Message)
@@ -270,7 +270,7 @@ pure func endingTitle(kind: string) -> string =
   else "The voyage ends at Sol"
 
 pure func endWith(s: GameState, kind: string) -> (GameState, [Event]) =
-  ({ s | phase: Over({ kind: kind, text: endingText(kind) }) }, [eventNow(s, "ending", endingTitle(kind), endingText(kind))])
+  ({ s | phase: Over({ kind: kind, text: endingText(kind), universe: revealAtEnd(s.truth) }) }, [eventNow(s, "ending", endingTitle(kind), endingText(kind))])
 
 pure func continueFlight(s: GameState, f: Flight) -> (GameState, [Event]) {
   let leg = f.leg;

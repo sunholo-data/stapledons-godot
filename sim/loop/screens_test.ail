@@ -107,7 +107,11 @@ pure func endedView() -> View = endedOf(surveyView())
 export pure func endedOf(b: View) -> View = {
   b | phase: "ended", decision: None, actions: [],
   ending: Some({ kind: "ended_at_sol", text: "The ship came home to Sol.", legs: b.legs, starsVisited: ["Tau Ceti e"], shipYears: 22.0, earthYears: 4240.0,
-                 captainAge: 52.0, freeMassKg: 3000.0, hindsights: [hs()] })
+                 captainAge: 52.0, freeMassKg: 3000.0, hindsights: [hs()],
+                 universe: { mode: "select", name: "Selected universe", drawIndex: 4, oneInN: 26.7, acceptanceProb: 0.0374, accepted: true,
+                   luckOverMedianDex: 1.5, expectedFound: 15.2, expectedEnded: 4139.0, expectedLate: 0.74, sectorLy: 3000.0,
+                   lines: ["This universe was draw 4: universes were drawn from the literature's priors until one held",
+                     "3 to 800 living civilisations a ship could detect within 3000 ly. One draw in 27 does."] } })
 }
 
 -- ------------------------------------------------------------------ checks
