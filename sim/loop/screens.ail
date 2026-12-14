@@ -407,7 +407,7 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
     None => None
   },
   Hindsight => if v.phase != "survey" then None else match v.decision {
-    Some(d) => Some(choiceRows(d, w) ++ [[]] ++ (match v.hindsight { Some(h) => [[sp(Good, "◉ ${h.actualLabel}"), sp(Dim, " · "), sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ hindsightHead(h), None => [] })),
+    Some(d) => Some(choiceRows(d, w) ++ [[]] ++ (match v.hindsight { Some(h) => [[sp(Good, "◉ ${h.actualLabel}"), sp(Dim, " · "), sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ biosphereRows(h) ++ hindsightHead(h), None => [] })),
     None => None
   },
   _ => None
@@ -1071,7 +1071,7 @@ pure func hindsightScreen(v: View, w: int) -> [[Span]] = match v.hindsight {
     let colW = if bars then 19 else 11
     let pred = match h.predictedAtArrival { Some(b) => b, None => { p: [] } }
     let found = [[sp(Title, if v.phase == "survey" then "arrived " else "last arrival "), sp(Strong, h.name)],
-      [sp(Good, "◉ ${h.actualLabel}"), sp(Dim, " · "), sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]]
+      [sp(Good, "◉ ${h.actualLabel}"), sp(Dim, " · "), sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ biosphereRows(h)
     let lead = if bars then "" else " "
     let cols = [[sp(Dim, padText("", 14)), sp(Light, padText("${lead}light said", colW)), sp(Spire, padText(if h.predicted == "exact" then "${lead}predicted" else "${lead}no prediction", colW)), sp(Good, "there")]]
     let rows = map(\ix. {
@@ -1083,6 +1083,12 @@ pure func hindsightScreen(v: View, w: int) -> [[Span]] = match v.hindsight {
     }, enumerate(stateNames()))
     found ++ [[]] ++ cols ++ rows ++ [[]] ++ hindsightHead(h) ++ surveyOptions(v, w)
   }
+}
+
+-- D-194: the biosphere found there, in a few plain lines of at most 48 columns.
+pure func biosphereRows(h: HindsightView) -> [[Span]] = match h.biosphere {
+  None => [],
+  Some(b) => [[]] ++ map(\l. [sp(Good, l)], b.lines)
 }
 
 pure func hindsightHead(h: HindsightView) -> [[Span]] =

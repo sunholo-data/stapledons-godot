@@ -7,7 +7,7 @@ module stapledons/sim/loop/view
 -- loop-test viewHasNoTruth checks that scrambling the truth leaves the View byte-identical.
 
 import stapledons/sim/loop/types (View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
-  PlanView, OptionView, DecisionView, CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
+  PlanView, OptionView, DecisionView, CruiseView, HindsightView, BiosphereView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
   CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView)
 import stapledons/sim/loop/hole (holeName, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
 import stapledons/sim/loop/knowledge (galaxyOf, starAgeNote)
@@ -282,7 +282,8 @@ pure func hindsightJ(h: HindsightView) -> Json =
     kv("observed_signals", strs(h.observedSignals)), kv("false_positive_notes", strs(h.falsePositiveNotes)), kv("belief_at_commit", beliefJ(h.beliefAtCommit)),
     kv("predicted", js(h.predicted)), kv("predicted_at_arrival", optBeliefJ(h.predictedAtArrival)), kv("actual_state", js(h.actualState)),
     kv("actual_label", js(h.actualLabel)), kv("outcome", js(h.outcome)), kv("outcome_title", js(h.outcomeTitle)), kv("outcome_summary", js(h.outcomeSummary)),
-    kv("look", match h.look { Some(l) => lookJ(l), None => jn() })])
+    kv("look", match h.look { Some(l) => lookJ(l), None => jn() }),
+    kv("biosphere", match h.biosphere { Some(b) => biosphereJ(b), None => jn() })])
 
 -- D-193: what the ship recorded of the world in orbit (the picture's conditions come from it).
 pure func lookJ(l: WorldLookView) -> Json =
@@ -291,6 +292,11 @@ pure func lookJ(l: WorldLookView) -> Json =
     kv("orbit_au", optF(l.orbitAu)), kv("radius_earth", optF(l.radiusEarth)), kv("period_days", optF(l.periodDays)), kv("rocky", jb(l.rocky)),
     kv("insolation_earth", optF(l.insolationEarth)), kv("teq_k", optF(l.teqK)), kv("tidal_lock_gyr", optF(l.tidalLockGyr)), kv("state", js(l.state)),
     kv("oxygen", jb(l.oxygen)), kv("methane", jb(l.methane)), kv("red_edge", jb(l.redEdge)), kv("source", js(l.source))])
+
+-- D-194: the biosphere found at arrival.
+pure func biosphereJ(b: BiosphereView) -> Json =
+  jo([kv("schema", js(b.schema)), kv("key", js(b.key)), kv("buckets", jo(map(\kvp. match kvp { (k, v) => kv(k, js(v)) }, b.buckets))), kv("lines", strs(b.lines)),
+    kv("traits", ja(map(\t. jo([kv("key", js(t.key)), kv("value", js(t.value)), kv("label", js(t.label)), kv("source", js(t.source))]), b.traits)))])
 
 pure func legJ(l: LegView) -> Json =
   jo([kv("index", jint(l.index)), kv("from", js(l.from)), kv("to", js(l.to)), kv("to_name", js(l.toName)), kv("profile", js(l.profile)),

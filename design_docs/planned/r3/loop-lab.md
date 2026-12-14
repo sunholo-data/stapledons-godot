@@ -358,6 +358,55 @@ The card shows all of it before the key (D-21). A look from the hole costs about
 7. *The dark lens.* The ship's 100 m span and the 0.1 g tide limit (HB-75) set the bottom of the fall. Coordinate time on the line is taken equal to proper time. The difference is about a second each way (π √R r_s/c for a fall from R, R in r_s), so it is left out. Pure option: add it.
 8. *Fate at N.* D-192 drafts Earth's fate and salvation paths "in the L3 sketch for approval". This section builds only canon's physical outcomes, with no salvation path, until Mark rules.
 
+#### 1.8 Biospheres: what life is like on each living world (D-194)
+
+Mark (attended 2026-12-14): *"we could do some kind of seeded random seeding of what life evolves like in each place, given what exobiology we know and can speculate upon?"* Canon: `living-worlds.md` §2–4 (approved 2026-10-27: pigment under the host star, Kiang et al. 2007; species that present without faces; each civilisation's communication system from its seed and species traits), `art/worlds-civilizations-blender-brief.md` §2 (real constraints, faces may not exist, expression by posture, colour, pattern or an interpreter device).
+
+**Where it lives.** The physics and the draw are the new package `sunholo/biosphere` 0.1.1 (PR sunholo-data/ailang-packages#234): pure, no RNG, 23 tests, strict VM = interpreter. The kernel keys 18 uniforms by the run's seed and the world's id (`sim/loop/biosphere.ail`, domain `bio`), so a world in a run is always the same biosphere. Only `truth.ail` calls it, handing it the life stage it reads from the history (`truth.biosphereAt`). The host's age is the star's hidden true age (D-193, `lab_source.trueAgeYr`), the same age that gated the world's life, so a young star's world is less often locked; the stage comes from the history.
+
+**What the ship sees (D-68).** Built: arrival gives everything, `HindsightView.biosphere` (CONTRACT.md), and nothing of it is in any View before (`loop-test biosphereHidden`). Not built yet (next): a remote spectrum's red edge gives the pigment's edge and so its colour, the oxygen and methane records already give the gases; a lens look gives a coarse map (ocean fraction, the lit band of a locked world).
+
+**The trait schema.** K: Known (physics, or Earth's record). S: Speculation (a design value; where it follows a paper, the paper is named). Every literature value was opened and checked on 2026-12-14 (verification log V17–V27).
+
+| Trait | Values | Label | Rule and source |
+|---|---|---|---|
+| insolation, climate | cold, temperate, hot | K, S | L = R²(T/5772)⁴ over a²; climate by where the world sits in Kopparapu et al. 2014's conservative zone (design thresholds 0.2 and 0.95) |
+| gravity | g | K | M/R² (mass from `worlds.planet_model.massForRadius`, keyed) |
+| air | pressure, density | S, K | pressure log-uniform over a decade about Earth's, +0.5 dex per dex of mass (design); density by the ideal gas at Earth's molecular mass |
+| water | ocean, dune, Earth-like; ocean fraction | S | class shares by stellar mass from Tian & Ida 2015 (0.3 suns: 31 / 23 / 1 of 55; 0.5: 60 / 220 / 12 of 292; 1.0: 91 / 45 / 271 of 407); fraction within a class is design |
+| tidal lock, day | locked, day length | S | Barnes 2017 constant-phase-lag despin, rate 3Gk₂M*²R³/(2M r_g² Q a⁶), k₂ 0.3, Earth's r_g² 0.3307; initial spin 10 h to 40 d (his "approximately equally likely"), Q 12 (modern Earth) to 100 (Kasting et al. 1993); the constant-time-lag model's ~50× slower lock at even odds (his §3). Check: an Earth from a 3-day spin at Q 12 locks in 6.6 Gyr (Barnes: about 4.5 Gyr from his full runs) |
+| biome | terminator, substellar sea, day side, under ice, oases, poles, global | S | the eyeball state (open water under the star of a frozen locked world, Pierrehumbert 2011, via Shields 2019); the rest design |
+| chemistry, chirality | carbon-water (ammonia-water under ice); Earth-handed or mirror | K, S | carbon and water is the only biochemistry known; either hand equally likely (design) |
+| energy | oxygenic; into the near-infrared; anoxygenic near-infrared; chemosynthetic | S | Kiang et al. 2007 (M stars: harvest 0.4–1.1 µm, multi-photosystem schemes); at or below 0.2 suns the visible may not feed an Earth-like biosphere (Lingam & Loeb 2019); dark under-ice worlds run on chemistry, as Earth's vents do (Corliss et al. 1979) |
+| peak photon flux | nm | K | Kiang et al. 2007 Table 2a, middle of each range: F2V 450.9, G2V 677.0, K2V 667.2, M1V 753.9, M5V 1043.2 (Teffs: Pecaut & Mamajek 2013 for F2V, G2V, K2V; Kiang's 3650 K and 3100 K) |
+| pigment, red edge, colour | nm; amber, blue-tinted, green, olive, red-purple, dark red, near-black, dark purple, pale | S | Kiang's rule: absorbance at the peak photon flux; F stars may look amber or blue-tinted (a screening pigment), K stars like Earth, M-dwarf plants "might even look black" (Kiang 2008, Scientific American); red edge 45 nm past the peak (design) |
+| visible light | × Earth's | K | Kiang Table 2a PAR 400–700 nm: M5V 0.14, M1V 0.55, K2V 1.05, F2V 1.49 |
+| size | largest land mass limit | K | square-cube: 83 t (Argentinosaurus, Sellers et al. 2013) × g⁻³ |
+| flight | none, gliders, small, fliers, giants | S | induced power ∝ (Mg)^1.5/√(ρS), S ∝ M^⅔, available power ∝ M: the largest flier ∝ ρ³/g⁹ from 250 kg (Witton & Habib 2010) |
+| body plan, largest | bilateral, radial, modular colonial | S | design weights 0.6 / 0.25 / 0.15 (most animals on Earth are bilateral); largest within three orders of the limit |
+| vision | violet-blue, visible, deep red, infrared, none | S | at the human eye's ratio to its star's Wien peak (555.17 nm, the candela's 540 THz, over the Sun's 502 nm); none under ice |
+| minds | sociality; signal mode (sound, light, electric, scent, touch); rhythm; face; expression; script (linear, radial, branching, time-sequence); carrier (radio, optical, occulter) | S | design weights conditioned on realm and air (no light under ice, little sound in thin air); script fitted to the body (`living-worlds.md` §4: radial bodies write radially, rhythm-thinkers in time); faces only on some two-sided bodies (canon brief); carriers from §4 |
+
+**The arrival report** (built). The Hindsight panel shows the life below what was found, in lines of at most 48 columns (`loop-test biosphereArrival`, 48 to 160 columns). Seed 126, the first push leg:
+
+```
+Thickets in scattered oases; leaves green,
+drinking the orange star's red light.
+Branching colonial walkers up to 822 kg under
+0.94 g; fliers in the air.
+Eyes see much as ours do.
+```
+
+**Variety** (`make loop-biospheres`, seeds 1–16 and 200, every world about Sol and in the far field alive at Earth year 0): 3,776 living worlds, 865 distinct content keys (1,319 counting chirality, water class and climate). Per bucket: star M 2,216, G 1,511, K 49; energy oxygenic 2,634, into the near-infrared 1,116, chemosynthetic 22, anoxygenic 4; colour near-black 1,532, green 932, dark purple 676, olive 310, red-purple 297, pale 22, dark red 7; realm ocean 1,551, land 1,157, land and sea 1,046, under ice 22; biome terminator 1,695, global 1,239, day side 665, oases 149, under ice 22, substellar sea 6; body bilateral 2,250, radial 938, modular 585; flight gliders 1,550, giants 1,078, fliers 1,054, small 69, none 25; signal mode sound 1,139, light 959, touch 448, scent 287, electric 270. The far field's hosts are two templates (a Sun and a 3,200 K dwarf), so the star buckets are coarse there; the 32 embedded stars give the K stars. No embedded F star has a living world in these seeds.
+
+**For the other branches (sketches; the content key is stable from schema `biosphere-0.1.1`).**
+
+- *Pictures (`loop/pictures`, D-193).* Join `BiosphereView.key` (ten closed buckets: star, stage, energy, colour, realm, biome, body, flight, signal mode, script) to the picture's content key, so one picture serves every world with that key. Prompt fields: the host's colour (star class), the surface colour and what drinks the light (colour, energy, pigment nm), land and sea and where life lives (realm, biome, ocean fraction, locked), gravity and air (stockier bodies at high g, giant fliers in thick air), the body plan and the largest size, eyes or none, and for minds how they show state (face or posture, colour, pattern, interpreter) and their script.
+- *Study (`loop/study`, D-190).* What studying teaches can key on the traits: a near-infrared or near-black photosynthesis teaches a better photosynthetic pigment for the garden under the ship's lamps (`inner-shapes-outer.md`'s light-to-food blueprint, RES-8); chemosynthesis teaches water and nutrient recycling; mirror-handed chemistry teaches that its life cannot feed or infect the crew (the canon's biochemical incompatibility); a giant-flier biosphere in thick air teaches aerodynamics (Archive lore); minds teach their signal mode and script, which shortens decoding later.
+- *Contact and the web (L3, D-191).* The minds' fields are the communication system `living-worlds.md` §4 asks for: carrier (radio, optical pulses, a starlight occulter) for the Listen pane, script (linear, radial, branching, time-sequence) for the glyph grammar, signal mode and rhythm for sonification and for how fast replies come (a slow, cyclic species answers late), sociality for whether one voice or a chorus replies, face and expression for the portrait. Exchange can price what each side can use: a mirror-handed species gains nothing edible from us, a chemosynthetic one values chemistry over light.
+
+**Departures and open questions (OQ11).** (1) The host's mass for the age's main-sequence cut is the dwarf table's for its temperature, which can differ slightly from the source's catalogue mass. (2) A world's mass is drawn from its radius, not measured. (3) The design weights (body plans, signal modes, scripts, colours) are placeholders to tune against Mark's play, not literature. (4) The eye rule (the human eye's ratio to the Wien peak) is design; Earth's eyes are one data point. (5) Locking: Barnes's two tide models disagree by about 50× for Sun-like stars; the draw gives each even odds, so about half of Earth twins are locked.
+
 ### 2. Time: decision to decision, with a sense of time
 
 Mark's ruling (D-185): decision to decision for now, *"but we will see how that goes and what tick of time we may need, i do want to get a sense of time"*. So:
@@ -629,6 +678,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | OQ7 | Is "corpus" the written content a run draws on (§6.4), or something else (for example the semantic-memory library, or a set of recorded playthroughs)? | The written content, as §6.4 says. |
 | OQ8 | Pictures in herdr: does it pass a terminal graphics protocol through to your laptop's terminal, and which terminal do you run herdr in? | Probe in L0. Block-character art works everywhere, so nothing waits on the answer. |
 | OQ9 | D-187 item 1: under canon the bubble wall removes the literature's ISM dose and wear (§1.2). Keep canon (A), make the inelastic fraction gamma radiation (B), or price push through m_eff (C)? | A for now: the kernel is unchanged. B is the only option that makes the ISM a cost, and it needs a canon ruling on ε and an absorbed-fraction check value first. |
+| OQ11 | §1.8 biospheres: are the design weights (body plans, signal modes, scripts, colours) and the eye rule right for play; should locking keep even odds between the two tide models; and which comes next, the remote spectrum's colour on the chart or the lens's coarse map? | Keep the weights while Mark plays and tune them from his games; keep the even odds (the literature disagrees); the red edge's colour on the chart next, since the ship already records the edge. |
 | OQ10 | §1.4 basking: keep the built model (storage assumed, radiators 1,000 K, the canon's 0.1 AU), or the pure options (no bask before antimatter storage; 300 K radiators; the heat-limited distance, where every star yields the same); model the light's push on the 1 kg pocket; fold basking into the wait (a wait is now dominated); a separate drive-energy line; and the crises' matter effects (§1.4 table)? | Keep the built model while playtesting; fold basking into every wait near a star; rule on radiation pressure and m_eff retuning next, since it reverses which stars pay. |
 
 ## Deliverables
@@ -660,6 +710,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §1.5 births follow the people's mood (crew_core 0.7.0 trust-weighted births, demography cited); the loop starts with canon's 50 t (D-75, RES-38; the L2/A2 departure note dropped); four crew cards (starbow, Earth-link grief, founders' vigil, permit registry) raised by the ship's state; corpus 8 to 11 of 12 | Mark, attended (2026-12-14) |
 | 2026-12-14 | §1.7 the rogue black hole and the canon opening: emergence and the throw, N by difficulty (24,000, 16,000, 10,000), the hole on the chart, the dark lens (fall down the focal line to the tide limit, light and radio gain), Earth's fate at N from the hidden pass; `sunholo/observe` 0.4.1 | D-192, Mark, attended |
 | 2026-12-14 | §4.2 pictures of worlds (D-193): the look in orbit, content keys from bucketed conditions, the prompt from the buckets, the shared corpus in the public bucket, live painting through the `ai/` service's new `world` kind, recorded and replayed offline, half-block and sixel tiers; step 0 measured (`make loop-pictures`) | Mark, attended (D-193); canon living-worlds.md §1 |
+| 2026-12-14 | §1.8 biospheres (D-194): every living world's life drawn by `sunholo/biosphere` 0.1.1 from its physics and seeded by the world; the arrival report describes it in 48-column lines; hidden until arrival; `make loop-biospheres` (3,776 living worlds, 865 kinds over seeds 1–16 and 200); sketches for pictures, study and contact; OQ11 | Mark, attended (2026-12-14) |
 
 ## Verification log
 
@@ -683,3 +734,14 @@ At game `4a2a3afe` (`origin/main`), canon `37f233d`, AILANG v1.0.0.
 | V14 | §1.2: the canon wall mirrors every massive particle and admits only light | `stapledons-design` @ `37f233d` `physics/higgs-bubble.md` §2 property 1, §5, §6b |
 | V15 | §1.2 profile table | `sunholo/relativity` 0.14.1 `medium.kineticFlux`, `glowInwardFlux`, `glowTemperatureAt` at φ = 0.56, 1, 2.15 × atanh 0.99, n_eff = IS-25 / IS-26, ε = 10⁻¹⁰, f_in = ½, R = 100 m (scratch AILANG run, not tracked) |
 | V16 | §1.2: push fastest and under 1 % of free mass on 165 of 192 destinations | `AILANG=runtime/bin/ailang make loop-dominance` on `loop/ism-dose` @ `59d2c4e5` |
+| V17 | §1.8: surface peak photon flux 450.8–451.0 (F2V), 668.5–685.5 (Sun), 666.6–667.8 (K2V), 753.5–754.3 (M1V 3650 K), 1042.8–1043.6 nm (M5V 3100 K, 1 PAL); PAR 400–700 nm 16.4, 11.0, 11.5, 6.1, 1.5 × 10²⁰ photons m⁻² s⁻¹; "M star planets could be a half to a tenth as productive as Earth in the visible"; rule a: peak absorbance at the peak incident photon flux | Kiang et al. 2007, arXiv:astro-ph/0701391 (Astrobiology 7(1):252), Table 2a and §2.2.1, opened |
+| V18 | §1.8: M-dwarf plants "might even look black"; F-star plants may reflect blue with a screening pigment; K-star peak at 667 nm, "colors just like those on Earth" | Kiang 2008, *Scientific American* 298(4), opened |
+| V19 | §1.8: F2V 6820 K, G2V 5770 K, K2V 5100 K; M4V 0.23 and M4.5V 0.184 suns | Pecaut & Mamajek 2013 dwarf table, version 2022.04.16, opened |
+| V20 | §1.8: the CPL spin equation (eqs. 2–3); Earth k₂ 0.3, Q 12; Kasting et al. used Q 100; initial periods 10 h to 40 d "approximately equally likely"; CTL locks about 50× more slowly for an Earth; an Earth from a 3-day spin synchronises after 4.5 Gyr | Barnes 2017, arXiv:1708.02981 (Celest. Mech. Dyn. Astr. 129:509), §2.1, §2.4, §3, abstract, opened |
+| V21 | §1.8: HZ Earth-mass planets by water content, 0.3 / 0.5 / 1.0 suns: 31/23/1, 60/220/12, 91/45/271 (ocean / dune / Earth-like) | Tian & Ida 2015, Nature Geoscience 8:177, doi:10.1038/ngeo2372, abstract and results, opened |
+| V22 | §1.8: at or below 0.2 suns the 400–750 nm photons may not sustain Earth-like biospheres | Lingam & Loeb 2019, arXiv:1901.01270 (MNRAS 485:5924), abstract, opened |
+| V23 | §1.8: an "Eyeball Earth" state: open water at the substellar point of an otherwise frozen synchronous planet | Shields 2019, arXiv:1909.04046 (ApJS 243:30), citing Pierrehumbert 2011 (ApJL 726:L8; the original was not reachable) |
+| V24 | §1.8: vent communities "utilize chemosynthesis by sulfur-oxidizing bacteria to derive their entire energy supply" | Corliss et al. 1979, Science 203:1073, USGS abstract, opened |
+| V25 | §1.8: Argentinosaurus 83,230 kg | Sellers et al. 2013, PLoS ONE 8:e78733, opened |
+| V26 | §1.8: "masses of 200–250 kg are the most reliable upper estimates of known pterosaur size" | Witton & Habib 2010, PLoS ONE 5:e13982, abstract, opened |
+| V27 | §1.8: the candela's 540 THz is 555.17 nm in vacuum; Wien's b = 2.897771955 × 10⁻³ m K | SI definition; CODATA 2018 (check values in `physics_test.ail`) |
