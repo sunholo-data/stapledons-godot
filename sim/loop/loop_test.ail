@@ -17,7 +17,7 @@ import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, r
 import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Hindsight, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops)
 import stapledons/sim/loop/draw (ribbonLine, lineText, years, kilograms)
 import stapledons/sim/loop/tui (lineEvents)
-import stapledons/sim/loop/session (Session, start, feedAll, runText, transcript)
+import stapledons/sim/loop/session (Session, start, feedAll, runText, transcript, frameNow)
 import stapledons/sim/evidence (toWorldsBelief)
 import stapledons/sim/finder (candidate, staleYearsAtArrival)
 import stapledons/sim/strategy_decisions (burnProfilesForTarget, stopoverDilemma)
@@ -26,7 +26,7 @@ import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, range, find)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/string (join, startsWith, split, contains, formatFixed)
+import std/string (join, startsWith, split, contains, formatFixed, chars)
 import std/math (absFloat, ceil, floatToInt)
 
 -- ------------------------------------------------------------------ helpers
@@ -602,6 +602,40 @@ pure func checkRibbonStable() -> bool = checkLongLeg(7) && checkLongWait(7) && c
 
 test "ribbonStable: long legs and long waits read one row per year with news dated as sent, and the watch tick changes nothing in the game" { checkRibbonStable() }
 
+-- ------------------------------------------------------------------ Playtest 1: arrivalChart
+
+-- Mark's playtest 1 (screen 105): after an arrival the Chart was empty and said "press a star's
+-- number" while a digit chose the survey. At arrival the kernel redraws the chart from the new star
+-- (the light as of arrival; the survey's look redraws it again), the plan keys stay closed until the
+-- survey is chosen, and in the TUI every key does what the screen says: during a survey a digit
+-- chooses the survey (the bottom line), the onward stars carry no key, the arrows look at them and
+-- a burn letter says to choose the survey first.
+pure func lineHas(ls: [string], a: string, b: string) -> bool = any(\l. contains(l, a) && contains(l, b), ls)
+
+pure func namePrefix(n: string) -> string = join("", take(12, chars(n)))
+
+pure func checkArrivalChart(seed: int) -> bool {
+  let (ss, _) = driveSettled(newGame(seed, defaultSetup()), ["1s", "y"]);
+  let v = observe(ss);
+  let fromHere = length(v.candidates) > 0 && length(ss.options) == length(v.candidates)
+    && all(\o. near(o.distanceLy, norm(sub(o.pos, ss.pos)), 0.000001) && o.world != ss.at, ss.options);
+  let homeShown = match v.home { Some(h) => near(h.distanceLy, norm(ss.pos), 0.000001), None => false };
+  let closed = not any(\a. a.kind == "plan", v.actions);
+  let s1 = playLines(["1sy", "m"]);
+  let chart = split(frameNow(s1), "\n");
+  let noStarKeys = not any(\c. lineHas(chart, "[${show(c.index)}]", namePrefix(c.name)), v.candidates);
+  let says = any(\l. contains(l, "recalculated after the survey"), chart) && not any(\l. contains(l, "press a star's number"), chart);
+  let looked = playLines(["1sy", "m", "down", "c"]);
+  let lookOnly = length(looked.inputs) == length(s1.inputs) && looked.ui.selected == 2 && contains(looked.ui.message, "survey")
+    && contains(frameNow(looked), "recalculated after the survey");
+  let chose = playLines(["1sy", "m", "down", "c", "1"]);
+  let surveyed = length(chose.inputs) == length(s1.inputs) + 1 && (match last(chose.inputs) { Some(i) => i.key == "1", None => false })
+    && (observe(chose.st)).phase == "docked";
+  (observe(s1.st)).phase == "survey" && fromHere && homeShown && closed && noStarKeys && says && lookOnly && surveyed
+}
+
+test "arrivalChart: at arrival the chart lists the onward stars from the new star, plans stay closed until the survey, and every key does what the screen says" { checkArrivalChart(7) }
+
 -- ------------------------------------------------------------------ entries for make
 
 pure func line(name: string, ok: bool) -> string = "${name} ${if ok then "ok" else "BAD"}"
@@ -624,7 +658,8 @@ export pure func loopVm(_u: int) -> string {
     ("endingsReachable", checkEndingsReachable(7)),
     ("limitsEndExactly", checkRestLimits() && checkFlightLimits()),
     ("choicesFitSmallTerminal", checkChoicesFit(7, 80, 24) && checkChoicesFit(7, 100, 30)),
-    ("ribbonStable", checkRibbonStable())
+    ("ribbonStable", checkRibbonStable()),
+    ("arrivalChart", checkArrivalChart(7))
   ], "loop-ok", "loop-BAD")
 }
 
@@ -712,3 +747,4 @@ export pure func dominanceProbe(_u: int) -> string {
     "per destination: ${stat("cruise ship y / push ship y", map(ratio, ts), f3)} | ${stat("push mass / cruise mass", map(massRatio, ts), f3)}"
   ])
 }
+

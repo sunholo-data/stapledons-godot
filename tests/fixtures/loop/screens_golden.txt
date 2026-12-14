@@ -206,6 +206,7 @@ your notes  (n writes one; they go into the run file beside your next move, neve
 keys                                                                                                
    [b] bridge  [m] star chart  [o] plans  [r] ribbon  [i] hindsight  [l] log  [j] notes             
    [1]-[9] a star; 10+: both digits together (on one line, or quickly)   [↑][↓] step through        
+   during a decision or a survey the digits answer it (the bottom line); the chart then has no keys 
    then [c] conserve  [s] cruise  [p] push   [h] the way home                                       
    [y] commit: final, nothing undoes it  [x] cancel a plan  [e] end the voyage (at Sol only)        
    [w] wait here a year  [W] wait here ten years (news from home keeps arriving; the chart is redra…

@@ -117,10 +117,16 @@ pure func zipIdx(xs: [int]) -> [(int, int)] = map(\i. (i, match drop(i, xs) { x 
 
 pure func cycleWatch(u: Ui) -> Ui = { let w = (u.watch + 1) % 3; { u | watch: w, message: "watch tick: ${watchName(w)}" } }
 
+-- While a survey or a decision waits, the digits answer it and no plan is open (playtest 1).
+pure func answerFirst(v: View) -> string =
+  if v.phase == "survey" then "choose the survey first (the bottom line); the burns open after it, costs recalculated"
+  else "answer the decision first (the bottom line)"
+
 pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "t" then stay(cycleWatch(u))
   else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "e" || v.phase == "decision" || v.phase == "survey")
   then { ui: { u | digits: "", message: "" }, act: Some(k), note: None }
+  else if (v.phase == "survey" || v.phase == "decision") && (k == "c" || k == "s" || k == "p" || k == "h") then say(u, answerFirst(v))
   else match screenFor(k) {
     Some(s) => stay({ u | screen: s, digits: "", message: "" }),
     None => match k {
