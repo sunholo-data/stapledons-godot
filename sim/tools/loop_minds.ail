@@ -23,19 +23,28 @@ module stapledons/sim/tools/loop_minds
 --               ship years within the captain's life, Earth years within the clock) and find still
 --               technological on arrival
 --   radio       of those, how many are within the ship's radio reach of Sol (OB-51)
+--   loud        of those, how many are radar-loud (detect.radarShare): a ship that stops within
+--               radio reach of one while it is technological hears it; the rest leak only TV
+--   near loud   the nearest radar-loud one, light years from Sol
+--   pool        the far field's technological lineages (lab_source.farFieldTechPool)
+--   first stop  fly the push to each destination offered from Sol and look for the stop's 30 days
+--               (truth.scan): the largest chance of minds any belief then gives, and the plan key
+--               (star number, p for push) that shows it
+--   heard       over those first stops, how many worlds the ship hears leaking radio (kind techno)
 
 import stapledons/sim/loop/types (Setup, defaultSetup)
-import stapledons/sim/loop/state (GameState, loopParams, startMassKg, origin)
+import stapledons/sim/loop/state (GameState, DestOption, loopParams, startMassKg, origin)
 import stapledons/sim/loop/step (newGame)
 import stapledons/sim/loop/view (observe)
-import stapledons/sim/loop/truth (Truth)
+import stapledons/sim/loop/truth (Truth, scan, stopLookS)
 import stapledons/sim/evidence (Target, toWorldsBelief, priorOf)
 import stapledons/sim/lab_source (queryStopTargets, findTargetByWorld)
 import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
+import stapledons/sim/data/detect (radarShare)
 import stapledons/sim/strategy_decisions (burnProfilesForTarget)
 import pkg/sunholo/worlds/history (History, PlanetState, Technological, stateAt)
 import pkg/sunholo/celestial/kepler (Vec3, norm)
-import std/list (map, filter, flatMap, foldl, length, range, any, nthOr)
+import std/list (map, filter, flatMap, foldl, length, range, any, nthOr, nth)
 import std/option (Option, Some, None)
 import std/string (join, formatFixed, padLeft)
 import std/io (println)
@@ -54,7 +63,13 @@ type Row = {
   inTruth: int,
   nearestLy: float,
   reach: int,
-  radio: int
+  radio: int,
+  loud: int,
+  nearestLoudLy: float,
+  pool: int,
+  firstStop: float,
+  firstStopKey: string,
+  heard: int
 }
 
 -- Every world the source holds near Sol and in the far field (the whole far pool, whatever its
@@ -75,6 +90,21 @@ pure func reachable(s: GameState, tr: Truth, t: Target) -> bool {
     && isTechAt(t.history, p.cost.earthYears), ps)
 }
 
+-- Fly to a destination offered from Sol by the push (the soonest arrival on Earth's clock) and look
+-- around there for the stop's 30 days: the largest chance of minds the ship's beliefs then give
+-- any world (truth.scan, the kernel's own look).
+type Stop = { tech: float, key: string, heard: int }
+
+pure func firstStopTech(s: GameState, o: DestOption) -> Stop =
+  match nth(o.profiles, 2) {
+    None => { tech: 0.0, key: "-", heard: 0 },
+    Some(bp) => {
+      let sc = scan(s.truth, s.seed, o.pos, bp.cost.earthYears, stopLookS());
+      { tech: foldl(\m wb. if nthOr(wb.p, 4, 0.0) > m then nthOr(wb.p, 4, 0.0) else m, 0.0, sc.beliefs), key: "${show(o.index)}p",
+        heard: length(filter(\wb. wb.kind == "techno", sc.beliefs)) }
+    }
+  }
+
 pure func livingShare(p: [float]) -> float = nthOr(p, 1, 0.0) + nthOr(p, 2, 0.0) + nthOr(p, 3, 0.0) + nthOr(p, 4, 0.0) + nthOr(p, 6, 0.0)
 
 pure func rowOf(setup: Setup, seed: int) -> Row {
@@ -85,6 +115,9 @@ pure func rowOf(setup: Setup, seed: int) -> Row {
   let candTargets = flatMap(\c. match findTargetByWorld(c.world, census) { Some(t) => [t], None => [] }, v.candidates);
   let minds = filter(\t. techDuring(t.history, 0.0, setup.earthClockYears), census);
   let living = livingShare(tr.priorVec);
+  let loud = filter(\t. nthOr(t.u, 2, 1.0) < radarShare(), minds);
+  let best = foldl(\b o. { let x = firstStopTech(s, o); if x.tech > b.tech then x else b }, { tech: 0.0, key: "-", heard: 0 }, s.options);
+  let heardAt = foldl(\n o. n + (firstStopTech(s, o)).heard, 0, s.options);
   {
     seed: seed,
     draw: tr.universe.drawIndexN,
@@ -97,7 +130,13 @@ pure func rowOf(setup: Setup, seed: int) -> Row {
     inTruth: length(minds),
     nearestLy: foldl(\m t. if norm(t.pos) < m then norm(t.pos) else m, 1.0e300, minds),
     reach: length(filter(\t. reachable(s, tr, t), minds)),
-    radio: length(filter(\t. norm(t.pos) <= radioRadiusLy(), minds))
+    radio: length(filter(\t. norm(t.pos) <= radioRadiusLy(), minds)),
+    loud: length(loud),
+    nearestLoudLy: foldl(\m t. if norm(t.pos) < m then norm(t.pos) else m, 1.0e300, loud),
+    pool: length(tr.farPool),
+    firstStop: best.tech,
+    firstStopKey: best.key,
+    heard: heardAt
   }
 }
 
@@ -115,11 +154,13 @@ pure func cell(w: int, s: string) -> string = padLeft(s, w, " ")
 pure func rowLine(r: Row) -> string =
   join(" ", [cell(4, show(r.seed)), cell(4, show(r.draw)), cell(8, sci(r.found)), cell(5, show(r.cands)), cell(11, show(r.mindsLight)), cell(9, show(r.mindsNow)),
     cell(11, "${formatFixed(r.maxTechNow * 100.0, 4)}%"), cell(10, sci(r.priorMinds)), cell(8, show(r.inTruth)),
-    cell(8, if r.inTruth == 0 then "-" else formatFixed(r.nearestLy, 0)), cell(5, show(r.reach)), cell(5, show(r.radio))])
+    cell(8, if r.inTruth == 0 then "-" else formatFixed(r.nearestLy, 0)), cell(5, show(r.reach)), cell(5, show(r.radio)), cell(4, show(r.loud)),
+    cell(10, if r.loud == 0 then "-" else formatFixed(r.nearestLoudLy, 0)), cell(5, show(r.pool)),
+    cell(11, "${formatFixed(r.firstStop * 100.0, 4)}%"), cell(5, r.firstStopKey), cell(5, show(r.heard))])
 
 pure func header() -> string =
   join(" ", [cell(4, "seed"), cell(4, "draw"), cell(8, "found3k"), cell(5, "cands"), cell(11, "minds light"), cell(9, "minds now"), cell(11, "max techNow"),
-    cell(10, "P(m|life)"), cell(8, "in truth"), cell(8, "nearest"), cell(5, "reach"), cell(5, "radio")])
+    cell(10, "P(m|life)"), cell(8, "in truth"), cell(8, "nearest"), cell(5, "reach"), cell(5, "radio"), cell(4, "loud"), cell(10, "near loud"), cell(5, "pool"), cell(11, "first stop"), cell(5, "key"), cell(5, "heard")])
 
 pure func sumOf(f: Row -> int, rs: [Row]) -> int = foldl(\a r. a + f(r), 0, rs)
 
@@ -130,9 +171,9 @@ pure func table(setup: Setup, seeds: int) -> string {
     header()
   ] ++ map(rowLine, rs) ++ [
     "totals: ${show(sumOf(\r. r.cands, rs))} candidates, ${show(sumOf(\r. r.mindsLight, rs))} with minds in their light, ${show(sumOf(\r. r.mindsNow, rs))} with minds now",
-    "seeds with a candidate at techNow >= 1%: ${show(length(filter(\r. r.maxTechNow >= 0.01, rs)))} of ${show(seeds)}",
+    "seeds with a candidate at techNow >= 1%: ${show(length(filter(\r. r.maxTechNow >= 0.01, rs)))} of ${show(seeds)} from Sol; ${show(length(filter(\r. r.firstStop >= 0.01, rs)))} of ${show(seeds)} after one push and a stop's look; radio heard at a first stop: ${show(sumOf(\r. r.heard, rs))} times",
     "minds worlds in truth within Earth's clock: ${show(sumOf(\r. r.inTruth, rs))}; reachable alive in the captain's life: ${show(sumOf(\r. r.reach, rs))}; within radio reach of Sol: ${show(sumOf(\r. r.radio, rs))}",
-    "seeds with a reachable minds world: ${show(length(filter(\r. r.reach > 0, rs)))} of ${show(seeds)}"
+    "seeds with a reachable minds world: ${show(length(filter(\r. r.reach > 0, rs)))} of ${show(seeds)}; radar-loud minds worlds: ${show(sumOf(\r. r.loud, rs))} (seeds with one: ${show(length(filter(\r. r.loud > 0, rs)))})"
   ])
 }
 

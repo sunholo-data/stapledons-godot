@@ -10,7 +10,9 @@ import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileVi
 import stapledons/sim/loop/state (GameState, loopParams)
 import stapledons/sim/loop/step (newGame, legal, step, stepKey, isEnded, tripFor)
 import stapledons/sim/loop/actions (findPlan, refreshOptions)
-import stapledons/sim/loop/truth (newTruth, presetOfTruth, priorBeliefOf, selectAcceptance)
+import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, stopLookS)
+import stapledons/sim/evidence (Target)
+import stapledons/sim/data/detect (radarShare)
 import stapledons/sim/universe (stapledon3000LySetting, stapledon3000LyProbability, drawUniforms, canonBaseline)
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (universeOf)
@@ -28,7 +30,7 @@ import stapledons/sim/finder (candidate, staleYearsAtArrival)
 import stapledons/sim/strategy_decisions (burnProfilesForTarget, stopoverDilemma)
 import pkg/sunholo/relativity/optics (normalize)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
-import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, range, find)
+import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, range, find, nthOr)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (join, startsWith, split, contains, formatFixed, chars)
@@ -771,6 +773,66 @@ pure func checkHeaderUniverse() -> bool {
 
 test "headerUniverse: the run header records the universe; an old header replays as the old dial" { checkHeaderUniverse() }
 
+-- The selected universe reaches the voyage (design §1): its far field fills the selection's
+-- 3,000 ly sector at the universe's own density (the dial keeps the Gaia sphere), and where the
+-- physics allows a minds world to be heard, it is: a ship that stops 20 ly from a radar-loud
+-- technological lineage, when the light reaching it left during the lineage's technological
+-- years, hears it (kind techno) and its chance of minds there rises over a hundredfold above the
+-- universe's prior. (Not to certainty: sunholo/observe's leakage row with the 0.999 confidence
+-- cap gives a likelihood ratio of about 170, so a prior of 1 in 40,000 becomes about 1 in 300.
+-- A finding for Mark, not tuned here.)
+pure func loudTech(t: Target) -> bool =
+  nthOr(t.u, 2, 1.0) < radarShare() && (match t.history.mind { Some(_) => true, None => false })
+
+pure func heardNear(tr: Truth, seed: int, t: Target) -> bool =
+  match t.history.mind {
+    None => false,
+    Some(m) => {
+      let pos = { x: t.pos.x + 20.0, y: t.pos.y, z: t.pos.z };
+      let when = (m.techT + m.endT) / 2.0 + 20.0;
+      let sc = scan(tr, seed, pos, when, stopLookS());
+      any(\wb. wb.world == t.world && wb.kind == "techno" && nthOr(wb.p, 4, 0.0) > 100.0 * nthOr(tr.priorVec, 4, 0.0), sc.beliefs)
+    }
+  }
+
+pure func checkSelectedReach(seed: int) -> bool {
+  let tr = newTruth(seed, defaultSetup());
+  let dial = newTruth(seed, { defaultSetup() | universe: "dial:stapledon" });
+  let far = foldl(\m t. if norm(t.pos) > m then norm(t.pos) else m, 0.0, tr.farPool);
+  let farDial = foldl(\m t. if norm(t.pos) > m then norm(t.pos) else m, 0.0, dial.farPool);
+  far > 326.1563777 && far <= 3000.0 && farDial <= 326.1563777
+    && (match find(loudTech, tr.farPool) { Some(t) => heardNear(tr, seed, t), None => false })
+}
+
+test "selectedReach: the selected universe fills the 3,000 ly sector, and a minds world is heard from 20 ly (seed 3)" { checkSelectedReach(3) }
+
+-- The reveal (design §1, D-68; universe.revealUniverseAtArchive): the run's end, and only the
+-- end, says which universe this was. Before the end no View carries the draw, its 1-in-N or the
+-- universe's numbers; at the end the chronicle gives the mode, the draw number, the 1-in-N and
+-- the expected counts, from the truth's own selected universe, with lines a screen prints.
+pure func universeFieldsIn(json: string) -> bool =
+  contains(json, "\"universe\"") || contains(json, "one_in_n") || contains(json, "draw_index")
+
+pure func checkUniverseRevealed(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let (mid, _) = driveSettled(s0, ["1s", "y"]);
+  let ended = press(s0, "e");
+  let plain = press(newGame(seed, { defaultSetup() | universe: "pure" }), "e");
+  let dial = press(newGame(seed, { defaultSetup() | universe: "dial:stapledon" }), "e");
+  not universeFieldsIn(encodeView(observe(s0))) && not universeFieldsIn(encodeView(observe(mid)))
+    && universeFieldsIn(encodeView(observe(ended)))
+    && (match (observe(ended)).ending {
+      None => false,
+      Some(c) => c.universe.mode == "select" && c.universe.drawIndex == s0.truth.universe.drawIndexN
+        && c.universe.oneInN == s0.truth.universe.expectedOneInN && c.universe.expectedFound == s0.truth.universe.stats.found
+        && length(c.universe.lines) >= 2 && contains(join(" ", c.universe.lines), "draw ${show(c.universe.drawIndex)}")
+    })
+    && (match (observe(plain)).ending { Some(c) => c.universe.mode == "pure" && c.universe.drawIndex == 1 && contains(join(" ", c.universe.lines), "ordinary draw"), None => false })
+    && (match (observe(dial)).ending { Some(c) => c.universe.mode == "dial" && contains(join(" ", c.universe.lines), "Stapledon's Voyage"), None => false })
+}
+
+test "universeRevealed: only the chronicle says which universe this was, its draw and its 1-in-N" { checkUniverseRevealed(7) }
+
 -- The pinned acceptance probability is the package's own (strict VM only: the quadrature takes
 -- about 3 s there and 40 s on the interpreter). `make loop-test` runs it.
 export pure func selectionPinVm(_u: int) -> string =
@@ -845,7 +907,9 @@ export pure func loopVm(_u: int) -> string {
     ("statusStrip", checkStatusStrip(7)),
     ("homeScreen", checkHomeScreen()),
     ("universeModes", checkUniverseModes(7) && checkUniverseModes(11)),
-    ("headerUniverse", checkHeaderUniverse())
+    ("headerUniverse", checkHeaderUniverse()),
+    ("selectedReach", checkSelectedReach(3)),
+    ("universeRevealed", checkUniverseRevealed(7))
   ], "loop-ok", "loop-BAD")
 }
 

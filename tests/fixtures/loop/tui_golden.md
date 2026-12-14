@@ -1243,6 +1243,14 @@ stars visited Alpha Centauri A · world 2 → Sol
                                                                                                     
 what the light said, and what was there                                                             
    Alpha Centauri A · world 2  light 8.69 y stale    Sterile world, as the noise allowed            
+                                                                                                    
+which universe this was                                                                             
+   This universe was draw 4. Universes were drawn from the literature's                             
+   priors until one held 3 to 800 living civilisations a ship could                                 
+   detect within 3000 ly: on average one draw in 27 does.                                           
+   Expected within 3000 ly here: 15 living civilisations a ship could                               
+   detect, 4139 ended ones and 0.74 late arrivals.                                                  
+   Life x minds x technology x lifetime: 10^1.5 times the priors' medians.                          
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now                                                                                                
@@ -1270,6 +1278,14 @@ stars visited Alpha Centauri A · world 2 → Sol
                                                                                                     
 what the light said, and what was there                                                             
    Alpha Centauri A · world 2  light 8.69 y stale    Sterile world, as the noise allowed            
+                                                                                                    
+which universe this was                                                                             
+   This universe was draw 4. Universes were drawn from the literature's                             
+   priors until one held 3 to 800 living civilisations a ship could                                 
+   detect within 3000 ly: on average one draw in 27 does.                                           
+   Expected within 3000 ly here: 15 living civilisations a ship could                               
+   detect, 4139 ended ones and 0.74 late arrivals.                                                  
+   Life x minds x technology x lifetime: 10^1.5 times the priors' medians.                          
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  now                                                                                                
