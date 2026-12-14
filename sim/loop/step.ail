@@ -323,7 +323,7 @@ type LifeRun = { life: Life, massKg: float, timed: [Timed], stop: Option[(float,
 pure func nonNegKg(x: float) -> float = if x > 0.0 then x else 0.0
 
 pure func ctxAt(s: GameState, c: Clock, gamma: float, inFlight: bool, massKg: float) -> Ctx =
-  { seed: s.seed, tau: c.tau, t: c.t, gamma: gamma, inFlight: inFlight, ledger: { s.ledger | freeMassKg: nonNegKg(s.ledger.freeMassKg - massKg) } }
+  { seed: s.seed, tau: c.tau, t: c.t, gamma: gamma, inFlight: inFlight, ledger: { s.ledger | freeMassKg: nonNegKg(s.ledger.freeMassKg - massKg) }, newsYears: lightAt(c) }
 
 pure func runLife(s: GameState, xs: [(float, int)], clockOf: float -> Clock, gamma: float, inFlight: bool) -> LifeRun =
   foldl(\acc x. match acc.stop {

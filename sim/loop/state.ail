@@ -9,7 +9,7 @@ import stapledons/sim/loop/types (Setup, Event, LegView, HindsightView, StretchV
 import stapledons/sim/loop/truth (Truth, WorldPos)
 import stapledons/sim/loop/knowledge (Knowledge)
 import stapledons/sim/loop/life (Life)
-import stapledons/sim/core (Params as ShipParams, defaultParams, availableKgStart)
+import stapledons/sim/core (Params as ShipParams, defaultParams)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand)
 import stapledons/sim/hindsight (CommitSnapshot)
 import stapledons/sim/earth_link (Link)
@@ -112,7 +112,11 @@ export type GameState = {
 }
 
 export pure func loopParams() -> ShipParams = defaultParams()
-export pure func startMassKg() -> float = availableKgStart()
+-- The free mass the drive may spend at Sol: canon's 50 t with about 1,000 aboard (D-75;
+-- bubble-resources RES-38, "the free mass is 50 t"; RES-43: growth to 1,500 people takes 35 t of
+-- it), inside about 200 t of contents. Mark, 2026-12-14: "lets move to 50t to be consistent".
+-- core.availableKgStart (20 t) stays the live session's figure; the loop no longer uses it.
+export pure func startMassKg() -> float = 50000.0
 export pure func origin() -> Vec3 = { x: 0.0, y: 0.0, z: 0.0 }
 
 export pure func phaseName(p: Phase) -> string =
