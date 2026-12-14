@@ -1,0 +1,685 @@
+{
+  "sprint_id": "W16-3",
+  "status": "planned",
+  "approved": true,
+  "created": "2026-12-13",
+  "design_doc": "design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md",
+  "sprint_plan": "design_docs/planned/r3/wave16-w16-3-sprint.md",
+  "branch": "mission/stapledon-iter172",
+  "origin": "mission-stapledon iteration 172 at a64105cf; attended December 11 Wave-16 tranche; W16-3 only.",
+  "github_issues": [],
+  "ailang": {
+    "pin": "v1.0.0-rc.5",
+    "binary": "runtime/bin/ailang",
+    "measured_binary": "AILANG v1.0.0 (32083c8)",
+    "prompt_version_loaded": "v0.16.21"
+  },
+  "external_dependencies": [
+    "Controller runs the old-golden recording recipe outside the sandbox: planner measured similar tests 16/16 followed by make rc2/Error78 credential scoping refusal; fixture diff was empty, but that is not complete AC11 evidence.",
+    "Controller supplies clean-host AC10 display audits and ci-fast/GitHub fast-tier evidence. Sandbox-red voyage-events, inner-outer-ui, ui-theme and display-audit baselines are compared by normalized failing-name sets; every new check must pass.",
+    "Controller verifies the two new .gd/.uid pairs and granted-file diff after M4, then obtains independent cross-family evaluation.",
+    "Mark's layout and visual acceptance remains part of the W16-5 combined dev-build review. W16-3 performs no network, live AI, GPU gate, publish or cloud command."
+  ],
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse in-tree appraiseAndReply, contact registration/reward functions and encodeEventJson. Existing sim/ailang.toml pins inspected; no new package-like capability or online query."
+    },
+    {
+      "milestone": "M2",
+      "package": "none",
+      "action": "none",
+      "reason": "Game-specific NDJSON plumbing and a Godot fixture driver using the existing real SimBridge; no dependency."
+    },
+    {
+      "milestone": "M3",
+      "package": "none",
+      "action": "none",
+      "reason": "Project-local rendering of recorded sim output and existing OrbitalVisualPlate; no package capability."
+    },
+    {
+      "milestone": "M4",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse VoyageEventDeck.push_event_json and existing station visibility state; no dependency."
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 840,
+    "estimated_total_loc": 840,
+    "estimated_days": 1,
+    "estimated_executor_minutes": 140,
+    "basis": "Four focused 35-minute runs of 250, 240, 220 and 130 LOC. The design's 640 LOC plus 200 LOC covers branch-level refusal matrices, real-producer fixtures, production-call-site mutations and dispatch/modal lifecycle checks."
+  },
+  "critical_path": [
+    "M1",
+    "M2",
+    "M3",
+    "M4"
+  ],
+  "pause_points": [],
+  "questions_for_mark": [],
+  "features": [
+    {
+      "id": "M1",
+      "description": "Pure-AILANG 2.23 compose/decode, refusal-first exchange records, reply events and old-minor parity",
+      "estimated_loc": 250,
+      "executor_minutes": 35,
+      "dependencies": [],
+      "files": [
+        "sim/protocol.ail",
+        "sim/protocol_civic.ail",
+        "sim/voyage_events.ail",
+        "sim/protocol_test.ail",
+        "sim/protocol_civic_test.ail",
+        "sim/voyage_events_test.ail"
+      ],
+      "tests": [
+        {
+          "id": "M1.1",
+          "test": "minor 23 is additive and <=2.22 is byte-preserving",
+          "fixture_and_assertion": "At this head negotiate 21 to 21, 22 to 21 (22 reserved for #532), and 23 or higher to 23; assert old hello/session bytes and no contact additions below 23. After a #532 rebase, 22 negotiates 22 instead.",
+          "kills_which_mutation": "Make charterMinor return civicMinor or civicMinor()+1, or emit exchanges at 21/22."
+        },
+        {
+          "id": "M1.2",
+          "test": "compose decode preserves explicit fields without legacy coercion",
+          "fixture_and_assertion": "Decode every payload ID plus tx/speaker/hedged; assert each constructor equals its existing legacy payload and 2.21 stance/share_map is unchanged.",
+          "kills_which_mutation": "Drop payload_ids in decode or map omitted selection to PayStarMap."
+        },
+        {
+          "id": "M1.3",
+          "test": "valid compose reuses appraiseAndReply exactly once",
+          "fixture_and_assertion": "Build the expected ContactReply directly with appraiseAndReply; assert record outcome/reward/trust/timestamps, one exchange, next seq 2, zero mass and no town-trust delta.",
+          "kills_which_mutation": "Replace the selected payload with PayBlueprint or call appraisal twice."
+        },
+        {
+          "id": "M1.4",
+          "test": "missing tx_id refuses before all state changes",
+          "fixture_and_assertion": "Omit tx; assert civic:transmission_missing_tx_id, byte-identical full 2.23 civic state, no trust/reward/exchange/reply event and seq still 1.",
+          "kills_which_mutation": "Generate a tx when the field is absent."
+        },
+        {
+          "id": "M1.5",
+          "test": "empty tx_id takes the same refusal with no side effect",
+          "fixture_and_assertion": "Send tx_id empty; assert the same refusal and unchanged network, blueprint set, town, outcome/shock, exchanges, events and seq.",
+          "kills_which_mutation": "Accept empty text and record it."
+        },
+        {
+          "id": "M1.6",
+          "test": "missing payload_ids cannot fall back",
+          "fixture_and_assertion": "Omit payload; assert civic:transmission_missing_payload and unchanged civic state, trust/rewards/exchanges/events/seq/town/network.",
+          "kills_which_mutation": "Default absent payload to PayStarMap."
+        },
+        {
+          "id": "M1.7",
+          "test": "empty payload_ids refuses without appraisal",
+          "fixture_and_assertion": "Send an empty list; assert civic:transmission_missing_payload and unchanged trust/rewards/exchanges/events/seq/town/network.",
+          "kills_which_mutation": "Treat an empty list as PayBlueprint."
+        },
+        {
+          "id": "M1.8",
+          "test": "unknown payload ID refuses rather than being filtered",
+          "fixture_and_assertion": "Use star_map plus not_a_payload; assert typed refusal and no partial map link, trust, reward, record, event or seq change.",
+          "kills_which_mutation": "Filter unknown IDs and appraise the known remainder."
+        },
+        {
+          "id": "M1.9",
+          "test": "ambiguous multi-payload cannot invent a composite rule",
+          "fixture_and_assertion": "Send two valid IDs; assert civic:transmission_ambiguous_payload and no state change anywhere.",
+          "kills_which_mutation": "Appraise only the first ID or once per ID."
+        },
+        {
+          "id": "M1.10",
+          "test": "duplicate tx is already_resolved and compounds nothing",
+          "fixture_and_assertion": "Send a valid tx twice; assert one record, one reward/trust delta/link/shock, one eventual reply event and second refusal civic:transmission_already_resolved; second full civic state is byte-identical.",
+          "kills_which_mutation": "Remove the exchange-ID lookup before appraisal."
+        },
+        {
+          "id": "M1.11",
+          "test": "reply visibility and dispatch wait for the sim arrival clock",
+          "fixture_and_assertion": "Step before and at arrival; assert no early reply/event and exactly one entry for that tx at arrival. Later full snapshots repeat that same single entry without duplicates (M4 dedupes enqueue); unchanged ticks emit no civic delta. Assert last-eight window and stable event ID.",
+          "kills_which_mutation": "Emit on send, append a duplicate event on each snapshot, or calculate arrival in the encoder."
+        },
+        {
+          "id": "M1.12",
+          "test": "explicit unknown or dead speaker cannot silently borrow a voice",
+          "fixture_and_assertion": "Table-drive unknown/dead IDs; assert civic:transmission_unknown_speaker and full no-state-change set; omitted speaker keeps legacy tone.",
+          "kills_which_mutation": "Fall back to caps-derived tone for an explicitly unknown speaker."
+        }
+      ],
+      "gates": [
+        {
+          "id": "G3",
+          "command": "cd sim && ../runtime/bin/ailang test --bytecode protocol_test.ail contact_network_test.ail protocol_civic_test.ail",
+          "expected_base": "Measured exit 0, 57 passed/0 failed/0 skipped. New cases written red first; final all green."
+        },
+        {
+          "id": "G1",
+          "command": "make strict AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0; strict VM equals interpreter, including protocol-ok 18 lines digest f736163faa6de646."
+        },
+        {
+          "id": "G2",
+          "command": "make parity AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0; 2.21 session 18 replies byte-identical and diag_thrust600 replay identical."
+        },
+        {
+          "id": "G4",
+          "command": "make protocol-221-parity AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0; 18 replies byte-identical, defiance=1 and rogue=4."
+        },
+        {
+          "id": "G5",
+          "command": "make protocol-221-test AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0; strict AILANG 10/10 and Godot 14/0."
+        },
+        {
+          "id": "G6",
+          "command": "make replay AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0; 12 cases all identical."
+        },
+        {
+          "id": "G7",
+          "command": "make similar-record AILANG=runtime/bin/ailang && git diff --exit-code -- tests/fixtures/",
+          "expected_base": "UNMEASURED IN SANDBOX as a complete gate: 16/16 tests then Error78 credential-scoping refusal; diff empty. Controller runs where permitted and requires zero old-golden diff."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC11: charterMinor()==23; every <=2.22 fixture/replay remains byte-identical and no charter field, dividend or cost is emitted.",
+        "AC6b: missing/empty tx, missing/empty/unknown/ambiguous payload, unknown/dead speaker and duplicate tx refuse before appraisal with no exchange, reward, trust, town, shock, sequence or dispatch state change.",
+        "AC6: a valid compose reuses appraiseAndReply once, records the sim reply/reward and emits exactly one first_contact_reply event only at sim arrival.",
+        "Strict bytecode VM and interpreter remain bit-identical and all new sim code is pure AILANG."
+      ],
+      "status": "pending",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": "Measured protocol minors: HEAD civicMinor=2.21; origin/mission/stapledon-iter158 workMinor=2.22 at 083e7e66 and is not an ancestor; no 2.23 in sim/protocol*.ail. At this head charterMinor=civicMinor()+2=23 reserves 22 for #532; use workMinor()+1 only if it lands. Rerun V45-V47 before editing and follow the plan's next-free rule if moved."
+    },
+    {
+      "id": "M2",
+      "description": "Real SimBridge intent and production forwarder, real-sim fixture producer and AC6b bridge suite",
+      "estimated_loc": 240,
+      "executor_minutes": 35,
+      "dependencies": [
+        "M1"
+      ],
+      "files": [
+        "bridge/sim_bridge.gd",
+        "demos/ship_consoles.gd",
+        "tests/test_protocol_221.gd",
+        "tests/test_contact_reply_bridge.gd",
+        "tests/test_contact_reply_bridge.gd.uid",
+        "tools/contact_reply_fixture.gd",
+        "tools/contact_reply_fixture.gd.uid",
+        "tests/fixtures/contact_reply/sol_standby.ndjson",
+        "tests/fixtures/contact_reply/en_route.ndjson",
+        "tests/fixtures/contact_reply/orbital_reply.ndjson",
+        "mk/contact-reply.mk",
+        "Makefile"
+      ],
+      "tests": [
+        {
+          "id": "M2.1",
+          "test": "fixture frames are real 2.23 producer output in all three phases",
+          "fixture_and_assertion": "Run the tool twice; assert hello minor 23, real journey/clock changes, exact exchange/reply fields against an independent live bridge send and deterministic fixture bytes.",
+          "kills_which_mutation": "Replace the orbital record with a hand-authored response or change its trustDelta."
+        },
+        {
+          "id": "M2.2",
+          "test": "production contact_action connection forwards the composed entry",
+          "fixture_and_assertion": "Create the real ShipConsoles ensure path and real SimBridge; emit contact_action with one payload and assert a sim exchange plus the payload's existing effect, not a forwarded counter.",
+          "kills_which_mutation": "Delete contact_action.connect(_forward_contact_action_to_sim) or restore fixed stance/share_map."
+        },
+        {
+          "id": "M2.3",
+          "test": "forwarder tx comes only from sim sequence",
+          "fixture_and_assertion": "Send two distinct valid entries through the production signal; assert tx1/tx2 and seq 3. Removing the sim seq source must prevent sending.",
+          "kills_which_mutation": "Generate IDs from Time or increment a GDScript counter."
+        },
+        {
+          "id": "M2.4",
+          "test": "same entry twice through production bridge resolves once",
+          "fixture_and_assertion": "Emit the identical entry twice and advance to reply arrival; assert one exchange, one new blueprint, host trust delta exactly once, one encoded reply event per snapshot and already_resolved.",
+          "kills_which_mutation": "Bypass sim dedupe when the same intent arrives twice."
+        },
+        {
+          "id": "M2.5",
+          "test": "wire omission matrix refuses with zero effects",
+          "fixture_and_assertion": "Through real SimBridge.send, table-drive missing tx, missing/empty/unknown payload and ambiguous multi-payload. Assert exact typed refusal, byte-identical civic JSON, zero exchanges/rewards/reply events and unchanged seq/trust/town/network.",
+          "kills_which_mutation": "Independently generate tx, default missing payload, accept empty, filter unknown, or appraise first of many; each corresponding row must go red."
+        },
+        {
+          "id": "M2.6",
+          "test": "explicit speaker and hedge reach the real resolver",
+          "fixture_and_assertion": "Use M1's direct-resolver expected record as oracle, send the same explicit fields through the production forwarder and assert outcome/trust/timestamps; unknown/dead speaker leaves civic bytes unchanged.",
+          "kills_which_mutation": "Decode but ignore hedged, or silently fall back for unknown speaker."
+        },
+        {
+          "id": "M2.7",
+          "test": "2.21 session remains the old protocol after latest becomes 23",
+          "fixture_and_assertion": "Run the unchanged stdio recipe and explicitly-21 Godot suite; assert 18 identical replies and all original 14 checks.",
+          "kills_which_mutation": "Let the legacy Godot test negotiate SESSION_MINOR instead of 21."
+        },
+        {
+          "id": "M2.8",
+          "test": "new fixture and bridge targets fail on load errors and incomplete summaries",
+          "fixture_and_assertion": "Inspect SCRIPT_GATE logs with a load-failure mutation; require nonzero target result rather than accepting Godot rc0 or a partial file.",
+          "kills_which_mutation": "Remove the summary regex or the fixture tool's failure-sensitive final quit."
+        }
+      ],
+      "gates": [
+        {
+          "id": "P1",
+          "command": "make contact-reply-fixture AILANG=runtime/bin/ailang",
+          "expected_base": "NEW target, make-n rc2 at base. Final SCRIPT_GATE summary contact-reply-fixture: 3 files, 0 failures; real sim only."
+        },
+        {
+          "id": "P2",
+          "command": "make contact-reply-bridge-test AILANG=runtime/bin/ailang",
+          "expected_base": "NEW import-dependent 180-second SCRIPT_GATE target, make-n rc2 at base. Final contact-reply-bridge nonzero passed/0 failures."
+        },
+        {
+          "id": "G5",
+          "command": "make protocol-221-test AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0; 10 strict AILANG plus 14 Godot checks. Legacy Godot session explicitly requests 21 after SESSION_MINOR adopts 23."
+        },
+        {
+          "id": "G4",
+          "command": "make protocol-221-parity AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0; 18 replies byte-identical."
+        },
+        {
+          "id": "G19",
+          "command": "make session-minor-guard AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0 at base: SESSION_MINOR 21 = CIVIC_MINOR, four test comparisons. Candidate must identify CHARTER_MINOR 23."
+        },
+        {
+          "id": "G3",
+          "command": "cd sim && ../runtime/bin/ailang test --bytecode protocol_test.ail contact_network_test.ail protocol_civic_test.ail",
+          "expected_base": "Measured 57/0 at base; all M1/M2 cases green."
+        },
+        {
+          "id": "G1",
+          "command": "make strict AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0; strict VM equals interpreter."
+        },
+        {
+          "id": "G11",
+          "command": "make uid-guard",
+          "expected_base": "Measured exit 0, 569 UIDs. Candidate adds the fixture tool and bridge test UIDs in this milestone."
+        },
+        {
+          "id": "G12",
+          "command": "make script-gate-lint",
+          "expected_base": "Measured exit 0: 333 invocations, 215 gated/118 baseline, 67 includes, 68 makefiles, nine prerequisite pairs."
+        },
+        {
+          "id": "G13",
+          "command": "make python-guard",
+          "expected_base": "Measured exit 0; 25 allowlisted and zero awaiting port. No Python added."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC6b: the real production signal/forwarder/SimBridge carries explicit fields; duplicate tx yields one exchange/reward/trust change and one encoded dispatch payload plus already_resolved.",
+        "AC6b: every omitted/empty/unknown/ambiguous payload and omitted tx has a typed refusal with byte-identical civic state and zero exchanges, rewards or dispatch payloads.",
+        "AC6: tools/contact_reply_fixture.gd records Sol standby, en-route and orbital reply frames from the real 2.23 sim, never a hand-authored output stub.",
+        "AC11: adopting latest 23 does not change the explicitly-2.21 Godot or stdio sessions.",
+        "Both new .gd files ship their .uid in M2; new Make targets use SCRIPT_GATE and no Godot test joins ci-fast."
+      ],
+      "status": "pending",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": "M2 leaves no known-red deck test: M4 adds the actual push_event_json assertion. ShipConsoles edits stay in the forwarder and Contact ensure/open path."
+    },
+    {
+      "id": "M3",
+      "description": "Three-phase Contact workspace, live sync, fixture-only reply/reward rendering and focused UI gate",
+      "estimated_loc": 220,
+      "executor_minutes": 35,
+      "dependencies": [
+        "M2"
+      ],
+      "files": [
+        "ui/contact_console.gd",
+        "demos/ship_consoles.gd",
+        "tests/test_inner_outer_ui.gd",
+        "tests/test_town_crew_contact_ux.gd",
+        "tests/test_contact_reply_bridge.gd",
+        "mk/inner-outer-ui.mk",
+        "tests/fixtures/contact_reply/sol_standby.ndjson",
+        "tests/fixtures/contact_reply/en_route.ndjson",
+        "tests/fixtures/contact_reply/orbital_reply.ndjson"
+      ],
+      "tests": [
+        {
+          "id": "M3.1",
+          "test": "one workspace has no hidden five-pane drawer",
+          "fixture_and_assertion": "Inspect the visible tree in all three fixture phases; assert no details toggle/hidden sub-pane, exactly one workspace and phase-appropriate signal, compose and ledger content.",
+          "kills_which_mutation": "Reintroduce details_toggle_button or gate the five panes on details_expanded."
+        },
+        {
+          "id": "M3.2",
+          "test": "three phases display only their sim-bound telemetry",
+          "fixture_and_assertion": "Load each real fixture; assert phase and every destination/distance/gamma/Doppler/Earth-lag/Sol value equals its source; en route never says Earth-orbit standby.",
+          "kills_which_mutation": "Restore Standing By in Earth Orbit or compute gamma/round trip in GDScript."
+        },
+        {
+          "id": "M3.3",
+          "test": "production Contact open performs initial sync",
+          "fixture_and_assertion": "Drive real open_strategy_station(contact) with a live sim; assert the opened panel already reflects current sim phase/clock, not construction defaults.",
+          "kills_which_mutation": "Delete the initial sync call from the Contact open branch."
+        },
+        {
+          "id": "M3.4",
+          "test": "production stepped connection updates only an open Contact",
+          "fixture_and_assertion": "With Contact open, advance the real sim and assert exact displayed clock/reply changes; close it, advance again and assert no hidden refresh/spurious dispatch.",
+          "kills_which_mutation": "Delete the stepped connection in _ensure_contact_console or refresh after close."
+        },
+        {
+          "id": "M3.5",
+          "test": "fresh Contact has no seeded reply and send adds no speculative exchange",
+          "fixture_and_assertion": "Assert empty initial log/no Orbital Relay Ring; transmit through the real button and inspect before arrival: no local reply, only sim pending state and disabled Transmit.",
+          "kills_which_mutation": "Restore the seeded dictionary, pre-response add_exchange_entry, or UI round-trip formula."
+        },
+        {
+          "id": "M3.6",
+          "test": "recorded orbital fixture renders reply reward stage and dispatch",
+          "fixture_and_assertion": "At fixture arrival assert exact outcome/reply arrival, discovered blueprint, first_exchange stage and parsed first_contact_reply preview; before arrival reply details are absent.",
+          "kills_which_mutation": "Render local entry.galaxy_year_reply instead of the recorded exchange."
+        },
+        {
+          "id": "M3.7",
+          "test": "single-choice Compose cannot emit an ambiguous selection",
+          "fixture_and_assertion": "Click two payload chips through real buttons; assert exactly one selected ID in the emitted action and no send from an ambiguous injected state.",
+          "kills_which_mutation": "Restore independent multi-select toggles or silently choose the first ID."
+        }
+      ],
+      "gates": [
+        {
+          "id": "P1",
+          "command": "make contact-reply-fixture AILANG=runtime/bin/ailang",
+          "expected_base": "NEW in M2. Rerun must produce no fixture diff from the committed M2 producer output."
+        },
+        {
+          "id": "P2",
+          "command": "make contact-reply-bridge-test AILANG=runtime/bin/ailang",
+          "expected_base": "NEW in M2; all real bridge and production live-sync checks green."
+        },
+        {
+          "id": "P3",
+          "command": "make town-crew-contact-ux-test AILANG=runtime/bin/ailang",
+          "expected_base": "NEW focused alias, make-n rc2 at base. Direct script measured 41/0; final nonzero passed/0 failures through SCRIPT_GATE."
+        },
+        {
+          "id": "G9",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_inner_outer_ui.gd",
+          "expected_base": "Measured red rc1, 125/3: two named M4.4 JPEG/PNG plate checks and M4.6 Retry cache. Every new check green; normalized failing names must not grow."
+        },
+        {
+          "id": "G10",
+          "command": "make inner-outer-ui-test AILANG=runtime/bin/ailang",
+          "expected_base": "Measured make rc2 at the same inner-outer 125/3 before town suite starts. New alias proves town suite independently; no new failing name."
+        },
+        {
+          "id": "G8",
+          "command": "make voyage-events-test AILANG=runtime/bin/ailang",
+          "expected_base": "Measured make rc2; AILANG 6/6 and Godot 47/2 with two named W9-5 Addendum persistence failures. New checks green and failing set unchanged."
+        },
+        {
+          "id": "G11",
+          "command": "make uid-guard",
+          "expected_base": "Measured 569 UIDs at base; 571 after M2's two pairs."
+        },
+        {
+          "id": "G12",
+          "command": "make script-gate-lint",
+          "expected_base": "Measured green; new focused alias uses SCRIPT_GATE and import."
+        },
+        {
+          "id": "G13",
+          "command": "make python-guard",
+          "expected_base": "Measured green; no Python added."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC5: no hidden five-pane toggle; Sol standby, en-route and orbital phases synchronize on open and live stepped output from sim-bound values.",
+        "AC6: Contact renders only real fixture records for reply, reward, first_exchange stage and dispatch preview; no UI round trip or seeded reply remains.",
+        "AC6b preparation: Compose emits exactly one explicit payload and sim next tx; Transmit disabling is not relied on for dedupe.",
+        "No advance() or _on_sim_stepped() edit; the existing stepped subscription is installed in the granted Contact ensure path.",
+        "Layout remains structurally/headlessly tested only; Mark's acceptance is W16-5."
+      ],
+      "status": "pending",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": "The approved design has no composite appraisal semantics, so Compose is single-choice and M1 rejects ambiguous multi-ID input rather than inventing reply/reward aggregation."
+    },
+    {
+      "id": "M4",
+      "description": "Parked station modals and exactly-once push_event_json per arrived exchange record",
+      "estimated_loc": 130,
+      "executor_minutes": 35,
+      "dependencies": [
+        "M3"
+      ],
+      "files": [
+        "demos/ship_consoles.gd",
+        "ui/voyage_event_deck.gd",
+        "tests/test_contact_reply_bridge.gd",
+        "tests/test_voyage_events.gd",
+        "tests/test_inner_outer_ui.gd"
+      ],
+      "tests": [
+        {
+          "id": "M4.1",
+          "test": "parking preserves the dispatch pill and restores the exact card",
+          "fixture_and_assertion": "Open a fixture modal and expand ticker; park/unpark and assert card hidden while parked, Dispatches(N) visible with unchanged N, then prior card/unread/expanded state restored.",
+          "kills_which_mutation": "Hide the whole deck, clear the event log, or reopen the newest instead of prior card."
+        },
+        {
+          "id": "M4.2",
+          "test": "production station open and close drive parking",
+          "fixture_and_assertion": "Through real open_strategy_station open Town and Contact with a live card, assert parked; close each and assert restoration while retaining existing suppression cases.",
+          "kills_which_mutation": "Remove Contact from _sync_event_deck_visibility parking or skip restoration on close."
+        },
+        {
+          "id": "M4.3",
+          "test": "real arrived exchange calls push_event_json once",
+          "fixture_and_assertion": "Extend the real production bridge test with a call-through spy deck; send/duplicate/advance to arrival and assert one observed call and one event-log entry with tx, one reward/trust change/record.",
+          "kills_which_mutation": "Delete the production enqueue call or remove tx dedupe."
+        },
+        {
+          "id": "M4.4",
+          "test": "repeated civic snapshots cannot redispatch old records",
+          "fixture_and_assertion": "Feed the same arrived last-eight output repeatedly through production sync; assert no new calls/log rows; a distinct tx adds exactly one.",
+          "kills_which_mutation": "Enqueue on every stepped/full snapshot without an ID check."
+        },
+        {
+          "id": "M4.5",
+          "test": "malformed or mismatched event early returns do not consume an ID",
+          "fixture_and_assertion": "Table-drive empty tx, malformed JSON and event/record mismatch; assert zero calls/log rows, then a valid item with that tx succeeds once.",
+          "kills_which_mutation": "Mark the ID dispatched before validation or enqueue on parse failure."
+        },
+        {
+          "id": "M4.6",
+          "test": "pending replies and every refusal produce no deck event",
+          "fixture_and_assertion": "Before arrival and after each missing/empty/unknown/ambiguous/duplicate/unknown-speaker refusal, assert zero new calls and unchanged event log; arrival alone adds one.",
+          "kills_which_mutation": "Dispatch on send/refusal rather than a newly arrived exchange record."
+        }
+      ],
+      "gates": [
+        {
+          "id": "P2",
+          "command": "make contact-reply-bridge-test AILANG=runtime/bin/ailang",
+          "expected_base": "NEW in M2; now proves full AC6b including exactly one actual push_event_json per arrived tx."
+        },
+        {
+          "id": "G8",
+          "command": "make voyage-events-test AILANG=runtime/bin/ailang",
+          "expected_base": "Measured 47/2 with two named W9-5 Addendum persistence failures. New parking/dedupe checks green; no new failing name."
+        },
+        {
+          "id": "G9",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_inner_outer_ui.gd",
+          "expected_base": "Measured 125/3 with named M4.4 JPEG/PNG and M4.6 failures. New production parking checks green; failing set unchanged."
+        },
+        {
+          "id": "G10",
+          "command": "make inner-outer-ui-test town-crew-contact-ux-test AILANG=runtime/bin/ailang",
+          "expected_base": "Base wrapper stops at inner-outer 125/3; direct/focused town suite 41/0. All new checks green and no new failing names."
+        },
+        {
+          "id": "G14",
+          "command": "make ui-theme-check AILANG=runtime/bin/ailang",
+          "expected_base": "Measured make rc2: one ui/playtest_exporter.gd leftover and named hard-coded-style failure. No new failure/leftover."
+        },
+        {
+          "id": "G15",
+          "command": "make export-filter-audit AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0; 173 literals, 96R 20F 33D 24X, zero failures."
+        },
+        {
+          "id": "G11",
+          "command": "make uid-guard",
+          "expected_base": "Measured 569 at base; candidate 571 after M2."
+        },
+        {
+          "id": "G12",
+          "command": "make script-gate-lint",
+          "expected_base": "Measured green; all new script targets remain gated."
+        },
+        {
+          "id": "G13",
+          "command": "make python-guard",
+          "expected_base": "Measured green; no Python added."
+        },
+        {
+          "id": "G16",
+          "command": "make display-audit-comms AILANG=runtime/bin/ailang",
+          "expected_base": "CONTROLLER clean-host gate. Planner sandbox red: failures3394/new3248 despite playthrough147777/0. Compare complete normalized names; AC10 clean-host requires new=0, failures=0."
+        },
+        {
+          "id": "G17",
+          "command": "make display-audit-crew AILANG=runtime/bin/ailang",
+          "expected_base": "CONTROLLER clean-host gate. Planner sandbox red: failures184/new135 despite playthrough6832/0. Compare complete normalized names; AC10 clean-host requires new=0, failures=0."
+        },
+        {
+          "id": "G18",
+          "command": "make ci-fast AILANG=runtime/bin/ailang",
+          "expected_base": "UNMEASURED IN SANDBOX; controller/GitHub fast-tier gate. No planner network or git-write recipe."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC5: full Town/Contact station overlays park floating cards into the visible Dispatches(N) pill and restore exact prior state on close.",
+        "AC6b: each arrived exchange record causes exactly one VoyageEventDeck.push_event_json call and one event-log entry; duplicate intent and repeated snapshots add none.",
+        "AC6b: pending replies and all refusal branches cause no dispatch; malformed/mismatched events do not consume a tx ID.",
+        "AC10: controller obtains clean-host display-audit new=0/failures=0, export-filter and fast-tier evidence; no new sandbox-red failing names.",
+        "No town-trust delta, new event choice effect, GPU gate, publish or visual self-acceptance."
+      ],
+      "status": "pending",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": "ShipConsoles changes are limited to the composed forwarder and _sync_event_deck_visibility. Reuse the Contact-owned stepped subscription for deck ingress even while Contact is closed; panel rendering stays visible-only. Derive extra mutations from every actual early return in the final diff."
+    }
+  ],
+  "reviews": [
+    {
+      "kind": "attended_approval",
+      "date": "2026-12-11",
+      "note": "Approved by Mark's attended Wave-16 tranche 2026-12-11: no stop-for-approval pause; no open questions for W16-3."
+    }
+  ],
+  "pr_gate": "GitHub fast tier plus AC5/AC6/AC6b targeted real-sim and headless gates, AC11 old-minor/replay byte identity, clean-host AC10 display audits, uid-guard, script-gate-lint, python-guard and independent cross-family evaluation. No network, live AI, GPU gate, cloud command or publish.",
+  "evaluation": {
+    "status": "pending",
+    "requirement": "Cross-family evaluator after M4 once the controller reruns targeted gates, old-golden parity and integration checks."
+  },
+  "validation": {
+    "base_commit": "a64105cf",
+    "runtime": "Project pin AILANG v1.0.0-rc.5; measured runtime v1.0.0 (32083c8); prompt v0.16.21 loaded; Godot 4.7.2.stable.official.ed1daf0bf",
+    "approval_note": "Approved by Mark's attended Wave-16 tranche 2026-12-11: no stop-for-approval pause",
+    "integration_gates": [
+      {
+        "id": "G1",
+        "command": "make strict AILANG=runtime/bin/ailang",
+        "expected_base": "Measured exit 0; strict VM equals interpreter."
+      },
+      {
+        "id": "G2",
+        "command": "make parity AILANG=runtime/bin/ailang",
+        "expected_base": "Measured exit 0; protocol and replay parity green."
+      },
+      {
+        "id": "G3",
+        "command": "cd sim && ../runtime/bin/ailang test --bytecode protocol_test.ail contact_network_test.ail protocol_civic_test.ail",
+        "expected_base": "Measured 57/0/0 at base; candidate all green."
+      },
+      {
+        "id": "G5",
+        "command": "make protocol-221-test AILANG=runtime/bin/ailang",
+        "expected_base": "Measured 10 strict AILANG plus 14 Godot checks green; old session explicitly requests 21."
+      },
+      {
+        "id": "G6",
+        "command": "make replay AILANG=runtime/bin/ailang",
+        "expected_base": "Measured 12 cases all identical."
+      },
+      {
+        "id": "G8",
+        "command": "make voyage-events-test AILANG=runtime/bin/ailang",
+        "expected_base": "Measured red 47/2 with two named W9-5 Addendum persistence failures; new checks green and failing-name set must not grow."
+      },
+      {
+        "id": "G9",
+        "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_inner_outer_ui.gd",
+        "expected_base": "Measured red 125/3 with two M4.4 format/cache checks and M4.6 retry; new checks green and failing-name set must not grow."
+      },
+      {
+        "id": "P3",
+        "command": "make town-crew-contact-ux-test AILANG=runtime/bin/ailang",
+        "expected_base": "NEW focused gate; direct base script measured 41/0."
+      },
+      {
+        "id": "G11",
+        "command": "make uid-guard",
+        "expected_base": "Measured 569 UIDs at base; candidate 571 after both M2 pairs."
+      },
+      {
+        "id": "G12",
+        "command": "make script-gate-lint",
+        "expected_base": "Measured green: 333 invocations, 67 includes, 68 makefiles and nine prerequisite pairs."
+      },
+      {
+        "id": "G13",
+        "command": "make python-guard",
+        "expected_base": "Measured green: 25 allowlisted, zero awaiting port."
+      },
+      {
+        "id": "AC5_AC6",
+        "command": "make contact-reply-fixture contact-reply-bridge-test town-crew-contact-ux-test AILANG=runtime/bin/ailang",
+        "expected_base": "All three targets NEW at base; final real-producer fixture and structural/headless UI suites green."
+      },
+      {
+        "id": "AC6b",
+        "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_contact_reply_bridge.gd",
+        "expected_base": "NEW real-sim production-path suite; final nonzero passed/0 failures including exactly one actual push_event_json per arrived tx and zero on every refusal."
+      },
+      {
+        "id": "AC10",
+        "command": "make ci-fast ui-theme-check uid-guard export-filter-audit display-audit-comms display-audit-crew AILANG=runtime/bin/ailang",
+        "expected_base": "Controller/clean-host gate. Planner measured ui-theme and both display audits red; compare complete normalized failing sets and require clean-host display new=0/failures=0. ci-fast UNMEASURED IN SANDBOX."
+      },
+      {
+        "id": "AC11",
+        "command": "make protocol-221-parity replay AILANG=runtime/bin/ailang; make similar-record AILANG=runtime/bin/ailang; git diff --exit-code -- tests/fixtures/",
+        "expected_base": "Parity/replay measured green. Recording recipe UNMEASURED IN SANDBOX after Error78; controller must obtain zero old-golden diff where permitted."
+      }
+    ]
+  }
+}
