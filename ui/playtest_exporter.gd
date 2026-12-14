@@ -344,9 +344,11 @@ static func _upload(cli: String, srcs: Array, dest_dir: String, pointer: String,
 
 ## The benchmark uploader's argv. The Perl parent forks the CLI into its own process group and, on the alarm,
 ## TERMs then KILLs that whole group: OS.execute(..., true) waits for pipe EOF, so a descendant that inherited
-## the pipe must die too. 142 stays the timeout status; fork or group-setup failure is 125.
+## the pipe must die too, on a normal exit as well: after waitpid the status is captured and the group is
+## KILLed again. That is safe: POSIX never reuses a pid while a process group with that id exists, so -$p can only
+## reach the CLI's own leftover descendants (or nobody, ESRCH). 142 stays the timeout status; fork or group-setup failure is 125.
 ## Godot hands OS.execute args to sh inside double quotes, so every Perl sigil is written \\$ (sh turns it back into $).
-const WRAPPER := "my \\$p = fork(); exit 125 if !defined \\$p; if (\\$p == 0) { setpgrp(0, 0) or exit 125; exec @ARGV; exit 127; } setpgrp(\\$p, \\$p); local \\$SIG{ALRM} = sub { kill 15, -\\$p; kill 9, -\\$p; exit 142; }; alarm %d; waitpid(\\$p, 0); alarm 0; my \\$s = \\$?; exit(\\$s & 127 ? 128 + (\\$s & 127) : \\$s >> 8);"
+const WRAPPER := "my \\$p = fork(); exit 125 if !defined \\$p; if (\\$p == 0) { setpgrp(0, 0) or exit 125; exec @ARGV; exit 127; } setpgrp(\\$p, \\$p); local \\$SIG{ALRM} = sub { kill 15, -\\$p; kill 9, -\\$p; exit 142; }; alarm %d; waitpid(\\$p, 0); alarm 0; my \\$s = \\$?; kill 9, -\\$p; exit(\\$s & 127 ? 128 + (\\$s & 127) : \\$s >> 8);"
 
 static func build_argv(cli: String, srcs: Array, dest: String, alarm: int, path: String, json := false) -> PackedStringArray:
 	var a := PackedStringArray(["-e", WRAPPER % alarm, "/usr/bin/env", "PATH=" + path, cli, "storage", "cp", "--quiet"])

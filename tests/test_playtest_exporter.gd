@@ -6,7 +6,7 @@ extends SceneTree
 ##   (default)       M1.1 .. M1.6, then M2.1 .. M2.7 and the hook checks
 ##   --only=a,b      just those tests (the named-mutation runs use it): logging, rings, scrub,
 ##                   candidates, parity, positive, survivors, bundle, entry, inert, refuse, pngguard,
-##                   success, failures, pipe, toast, teardown, review
+##                   success, failures, pipe, exitleak, termtrap, sigkilled, toast, teardown, review
 ## M2 fixtures: tests/fixtures/playtest_gcloud.sh is the fake gcloud (never a real upload); the seams on
 ## PlaytestExporter replace only display/automation predicates, capture, scratch paths, clock/id and the CLI.
 ## Run:  godot --headless --path . --script tests/test_playtest_exporter.gd
@@ -71,7 +71,7 @@ func run_all() -> void:
 	for v in ["GOOGLE_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "AI_LIVE"]:
 		OS.unset_environment(v)
 	var tests := ["logging", "rings", "scrub", "candidates", "parity", "positive", "survivors",
-		"bundle", "entry", "inert", "refuse", "pngguard", "success", "failures", "pipe", "toast", "teardown", "review"]
+		"bundle", "entry", "inert", "refuse", "pngguard", "success", "failures", "pipe", "exitleak", "termtrap", "sigkilled", "toast", "teardown", "review"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			tests = Array(a.substr(7).split(","))
@@ -885,6 +885,58 @@ func test_pipe() -> bool:
 	return true
 
 
+# M4.9 / N1 / N2 (round 2) -----------------------------------------------------------------------
+
+## Run one fixture CLI (body = shell lines after the ARGV log line) through the real export; returns [done, elapsed, ex, id, log].
+func run_fixture(name: String, body: String) -> Array:
+	var ex = make_ex(name)
+	var script := scratch.path_join(name + ".sh")
+	put(script, "#!/bin/sh\nprintf 'ARGV %s\\n' \"$*\" >> \"$PLAYTEST_FAKE_GCLOUD_LOG\"\n" + body)
+	OS.execute("/bin/chmod", PackedStringArray(["+x", script]))
+	ex.cli_path_override = script
+	var log: String = ex.export_root.get_base_dir().path_join("fake.log")
+	set_fake(log)
+	var t0 := Time.get_ticks_msec()
+	await ex.request_export()
+	var done: bool = await settle(ex)
+	var elapsed := Time.get_ticks_msec() - t0
+	if not done:
+		ex.shutdown()
+	return [done, elapsed, ex, "20261213T101501-ab12cd", log]
+
+
+func test_exitleak() -> bool:
+	var r: Array = await run_fixture("exitleak_ok", "/bin/sleep 30 &\nexit 0\n")
+	check("M4.9 exit 0 with a leftover pipe holder: done in %d ms (< 5000)" % r[1], r[0] and r[1] < 5000)
+	check("M4.9 exact success toast, worker gone", r[2].toast_log == ["✓ Playtest log uploaded: " + r[3]] and not r[2].has_thread())
+	clear_fake()
+	r[2].queue_free()
+	r = await run_fixture("exitleak_perm", "echo 'permission denied' >&2\necho 'permission denied'\n/bin/sleep 30 &\nexit 1\n")
+	check("M4.9 exit 1 permission denied with a leftover holder: done in %d ms (< 5000)" % r[1], r[0] and r[1] < 5000)
+	check("M4.9 exact permission denied toast, worker gone", r[2].toast_log == [local_toast(r[3], "permission denied")] and not r[2].has_thread())
+	clear_fake()
+	r[2].queue_free()
+	return true
+
+
+func test_termtrap() -> bool:
+	var r: Array = await run_fixture("termtrap", "( trap '' TERM; /bin/sleep 30 ) &\nwait\n")
+	check("N1 a TERM-ignoring descendant is KILLed by the alarm: done in %d ms (< 5000)" % r[1], r[0] and r[1] < 5000)
+	check("N1 exact timeout toast, worker gone", r[2].toast_log == [local_toast(r[3], "timeout")] and not r[2].has_thread())
+	clear_fake()
+	r[2].queue_free()
+	return true
+
+
+func test_sigkilled() -> bool:
+	var r: Array = await run_fixture("sigkilled", "kill -9 $$\n")
+	check("N2 a signal-killed CLI is not a success: done in %d ms" % r[1], r[0])
+	check("N2 exact failure toast (exit 137), no success tick", r[2].toast_log == [local_toast(r[3], "exit 137")])
+	clear_fake()
+	r[2].queue_free()
+	return true
+
+
 # M4.4 -------------------------------------------------------------------------------------------
 
 func test_toast() -> bool:
@@ -943,7 +995,7 @@ func test_review() -> bool:
 	# B1: the contact state lives at world.civic.contact; the charter policy state does not exist until W16-4.
 	var sd := StubDemo.new()
 	sd.journey_sim = SimBridge.new()
-	sd.journey_sim.world = {"clock": {"tau": 1.5}, "civic": {"contact": {"known_hosts": ["orb_sol-a:1", "orb_sol-b:2"], "active_host_id": "orb_sol-a:1", "active_target_decoding": {"status": "no_active_carrier"}, "last_contact_outcome": "radio_silence"}}}
+	sd.journey_sim.world = {"clock": {"tau": 1.5}, "civic": {"contact": {"known_hosts": [{"host_id": "orb_sol-a:1", "trust": 0.5, "relay_favour": false, "perturbed_at_yr": 0.0}, {"host_id": "orb_sol-b:2", "trust": 0.25, "relay_favour": true, "perturbed_at_yr": 1.5}], "active_host_id": "orb_sol-a:1", "active_target_decoding": {"status": "no_active_carrier"}, "last_contact_outcome": "radio_silence"}}}
 	var ex = Exporter.new()
 	ex.demo = sd
 	var st: Dictionary = ex.build_state()
