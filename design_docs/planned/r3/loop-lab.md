@@ -123,6 +123,45 @@ Over 200 select seeds: one (seed **126**) shows a minds candidate from Sol, a ra
 2. *Belief.* Even a world heard loud and clear does not read as minds. `sunholo/observe`'s leakage row (0.10 for a technological world, 1e-4 for interference) with the 0.999 confidence cap gives a likelihood ratio of about 170 for the strongest leak, and almost 1 for a faint one (SNR 8). Against a prior of 1 in 24,000 to 1 in 3 million, a strong leak reads about 1 in 300 at best (measured: SNR 354, O2+CH4 and red edge, 0.3 %). The ship's belief uses the universe's own prior (the "hidden session prior"), so this number also leaks a little of the universe's luck; an ignorant prior would read lower still.
 3. *Pure* universes are mostly empty: 11 of 16 expect less than one detectable civilisation in 3,000 ly, as the standing rule expected (the selection keeps one draw in 27).
 
+#### 1.2 Interstellar medium costs (D-187 item 1): what the literature says, and what the bubble leaves of it
+
+D-187 asked for fast burns to be priced by what the literature says limits relativistic flight: gas and dust dose, heating and shield wear. Each source was read before anything entered the rules (2026-12-14). **Result: under the game's canon none of these costs exists, so the rules are unchanged, and push stays dominant.** The literature treats a *material* hull. The Higgs bubble's wall reflects every massive particle elastically, gas and dust alike, and admits only light (`stapledons-design physics/higgs-bubble.md` §2 property 1, §5, §6b; D-11). That rule removes the dose and the wear. Nothing was scaled to make push cost more. The choice between the options below is Mark's (OQ9).
+
+**The sources, as read:**
+
+| Source | What it says (the parts that bear on this) |
+|---|---|
+| Semyonov, "Radiation hazard of relativistic interstellar flight", *Acta Astronautica* 64 (2009) 644–653, doi:10.1016/j.actaastro.2008.11.003, arXiv:physics/0610030 | Each nucleon of the oncoming gas arrives with E = m₀c²(γ−1) (eq. 1). Unshielded tissue dose is D (rem/s) = 1.67×10⁻⁸ Q n S β c H(β) d(β) / M (eq. 2): the dose is flux × stopping power × path in tissue (Q = 10, S ≈ 1 m², torso d ≈ 35 cm). It is *not* the full kinetic energy: above about 0.6c the protons pass through the body. Thousands to hundreds of thousands of rem per second, "virtually instantly" lethal. A hull 1–2 cm thick suffices below 0.3c. At 0.8–0.9c the windward shield is several metres of titanium or tens of metres of water, and its secondary muons and gamma rays add their own dose. At 0.995c even the cosmic rays (about 10 GeV) need about 40 m of water: "out of reasonable scale". Dust: more than 100 grains m⁻² s⁻¹ above 0.3c, each over 0.1 J, eroding the bow. Local gas n(H) ≈ 0.2 cm⁻³ plus n(H⁺) ≈ 0.1 cm⁻³. The paper covers β ≤ 0.995 only. |
+| Hoang, Lazarian, Burkhart & Loeb, "The interaction of relativistic spacecrafts with the interstellar medium", *ApJ* 837 (2017) 5, doi:10.3847/1538-4357/aa5da6, arXiv:1608.05284 | A gram-scale Starshot probe at 0.05–0.4c. Gas: heavy-ion damage tracks to about 0.1 mm in quartz after N_H ≈ 2×10¹⁸ cm⁻²; graphite much less. Dust at 0.2c erodes about 0.5 mm after N_H ≈ 3×10¹⁷ cm⁻² (standard gas-to-dust ratio), with melting. The column to α Cen is log N_H = 17.80 ± 0.30 (Linsky & Wood 1996). Surface temperature comes from collisional heating. |
+| Yurtsever & Wilkinson, "Limits and signatures of relativistic spaceflight", *Acta Astronautica* 142 (2018) 37–44, doi:10.1016/j.actaastro.2017.10.014, arXiv:1503.05845 | Thresholds for a baryonic hull: pion production in nucleon collisions at γ 1.3 ("safe speed" below it), antiprotons at γ 9.1, CMB nucleus-mediated pair production at γ ≈ 10⁸, Schwinger pair creation at γ ≈ 4×10²⁷. Drag from scattering CMB photons grows as γ²(1+β)² and matters near γ ≈ 10⁸. |
+| Local ISM densities: Slavin & Frisch 2008, A&A 491, 53, arXiv:0704.0657; Redfield & Linsky 2008; Snowden et al. 2014, ApJ 791, L14 | LIC n(H⁰) 0.19–0.20 cm⁻³, n_e 0.07 ± 0.01 cm⁻³ at the Sun. The kernel already flies `lism-1` (`sim/ism.ail`, `ism-structure.md` IS-16…IS-26): warm clouds n_H 0.247 cm⁻³ (n_eff 3.476×10⁵ m⁻³), hot gas n_H 3.9×10⁻³ cm⁻³ (5.48×10³ m⁻³). These densities agree with the sources. |
+
+**Where the brief differed from the sources.** The brief expected deposited power to grow as γ². That holds for the kinetic-energy flux K = n γβ(γ−1) m_p c³ (`relativity.medium.kineticFlux`), which is what a thick shield must stop and radiate. The dose to an unshielded crew grows only with the flux, because protons pass through the body losing about the minimum-ionising 2 MeV per cm. Neither applies inside the bubble.
+
+**The numbers at the kernel's three profiles** (γ 2.31, 7.09 and 148.0 from `burnProfilePhi`). They were computed with `sunholo/relativity` 0.14.1 `kineticFlux`, `glowInwardFlux` and `glowTemperatureAt`, with ε = 10⁻¹⁰ (HB-111), f_in = ½ and R = 100 m:
+
+| | conserve | cruise | push |
+|---|---|---|---|
+| K on a material bow, warm cloud | 4.30×10⁴ W/m² (32 suns) | 6.69×10⁵ W/m² (492 suns) | 3.41×10⁸ W/m² (250,000 suns) |
+| K on a material bow, hot gas | 678 W/m² (0.5 sun) | 1.06×10⁴ W/m² (7.8 suns) | 5.37×10⁶ W/m² (3,900 suns) |
+| Canon: the wall's inward glow, warm cloud (whole wall) | 0.068 W, 933 K | 1.05 W, 1,854 K | 535 W, 8,805 K |
+| Canon: ionising dose to the crew | 0 | 0 | 0 |
+| Canon: wall wear | 0 | 0 | 0 |
+
+- **A material hull rules out every profile, not just push.** Even conserve, at 0.90c through the LIC, would face 32 suns on the bow. That is above Yurtsever's pion threshold and beyond Semyonov's 0.3c limit for a thin hull. Without the bubble there is no relativistic game, so this is not a playable "pure" variant.
+- **What crosses the wall is light** (property 1). The glow at push is an 8,800 K greybody, near-visible and not ionising, and its 535 W is a hundred-thousandth of the wall's 57.7 MW heat ceiling (bubble-resources RES-3). Forward starlight blueshifted to about 2γ eV is a few hundred eV at push: soft X-rays that the glazing absorbs (higgs-bubble §7, D-15). The CMB limits begin at γ ≈ 10⁸.
+- **The ISM's real cost is already on the card.** The drag energy n γβ m_p c² A d is in the leg's mass, and the drive-hold limit refuses any plan whose peak density the drive cannot hold (§5, HB-130…137). Push dominates because the mass is cheap: m_eff = 1 kg (D-69), so push costs a median 0.43 % of free mass. The ISM is not what makes it cheap.
+
+**Options for Mark (OQ9; nothing is built until he rules):**
+
+| Option | Physics | Effect on the choice |
+|---|---|---|
+| A. Keep canon (the default; what the kernel does now) | The wall mirrors all matter. The ISM costs drag energy and sets the drive-hold limit. | Push stays dominant, so the remaining lever is m_eff (D-69's documented departure). |
+| B. The inelastic fraction is radiation, not a glow | The D-30 glow is a labelled stand-in ("real GeV impacts … make hadronic cascades, pion-decay gamma rays", higgs-bubble §6). Taken at face value, the ε share of impact energy enters as gamma rays. Per ly, the leg's dose is ε f_in n(γ−1) m_p c² / 4 × (absorbed fraction × body area / mass): at most 13 Gy per warm-cloud ly at push, 0.54 at cruise, 0.12 at conserve, and 0.2 / 0.008 / 0.002 Gy per hot-gas ly (a 70 kg, 1 m² body absorbing everything). | Push turns lethal through a few ly of warm cloud, and the dose is route-dependent, which makes it a real incommensurable currency. But it puts the whole cost on ε, a value chosen in D-29/D-30 for how the glow looks, and it removes the visible glow. That needs a canon ruling and a check value for the absorbed fraction. |
+| C. Price push by m_eff instead | Revisit D-69's m_eff = 1 kg, the documented departure that makes the drive cheap | The drive's mass cost, 2 φ m_eff c² plus the drag, grows with m_eff. That lever is the drive, not the ISM. |
+
+`make loop-dominance` is unchanged by this section: push is fastest and under 1 % of free mass on 165 of 192 destinations (seeds 1–16, from Sol).
+
 ### 2. Time: decision to decision, with a sense of time
 
 Mark's ruling (D-185): decision to decision for now, *"but we will see how that goes and what tick of time we may need, i do want to get a sense of time"*. So:
@@ -349,6 +388,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | OQ6 | Which models play the agent captains and judge their explanations in live batches (A3)? | A cheap model through OpenRouter for volume under a per-batch ceiling (US$2 default). A different family from the judge (generator ≠ judge). A local model through `sunholo/ollama_stream` when one is good enough. Stub until then. |
 | OQ7 | Is "corpus" the written content a run draws on (§6.4), or something else (for example the semantic-memory library, or a set of recorded playthroughs)? | The written content, as §6.4 says. |
 | OQ8 | Pictures in herdr: does it pass a terminal graphics protocol through to your laptop's terminal, and which terminal do you run herdr in? | Probe in L0. Block-character art works everywhere, so nothing waits on the answer. |
+| OQ9 | D-187 item 1: under canon the bubble wall removes the literature's ISM dose and wear (§1.2). Keep canon (A), make the inelastic fraction gamma radiation (B), or price push through m_eff (C)? | A for now: the kernel is unchanged. B is the only option that makes the ISM a cost, and it needs a canon ruling on ε and an absorbed-fraction check value first. |
 
 ## Deliverables
 
@@ -368,6 +408,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-13 | One engine, several clients (§8); pictures and sound in the TUI (§4.1, E1, AC15) | Mark, attended: a text game with occasional enhancements could be releasable, or another client on the same engine |
 | 2026-12-14 | §7 rewritten as the development process (D-186): text first, play from source, play gates, fast-forward the play clone, CI in the background, lock then parallel UIs; Playtest 1 findings | Mark, attended, after his first full game |
 | 2026-12-14 | §1.1 universe modes: `select` (honest 1-in-N, default), `pure`, `dial:<preset>`; far field to 3,000 ly; the chronicle reveals the universe; `make loop-minds` and its findings (reach, belief) | Mark's Playtest 1, "minds 0%" |
+| 2026-12-14 | §1.2 interstellar medium costs: Semyonov 2009, Hoang et al. 2017, Yurtsever & Wilkinson 2018 and the local ISM densities read and recorded. Under canon (the wall mirrors all matter) there is no dose and no wear, so the rules are unchanged; options A/B/C go to Mark as OQ9 | D-187 item 1, "pure physics based as much as possible" |
 
 ## Verification log
 
@@ -387,3 +428,7 @@ At game `4a2a3afe` (`origin/main`), canon `37f233d`, AILANG v1.0.0.
 | V10 | A local-model client package exists | `sunholo/ollama_stream` 0.1.0 (`ailang-packages/packages/ollama-stream`) |
 | V11 | A terminal UI package exists | `ailang pkg info sunholo/terminal_ui`: 0.3.0 (2026-10-11), modules `ui`, `events`, `widgets`, `transcript`, `adapter`, `text_field`; effects IO, Env |
 | V12 | `std/process` reads output only from a finished command | `exec` returns `ProcessOutput`; `spawnProcess` offers `writeProcessStdin` and `closeProcessStdin`, no read (ailang `std/process.ail`) |
+| V13 | §1.2: Semyonov's dose is flux × stopping power × tissue path (eq. 2), not the full (γ−1) m_p c² | arXiv:physics/0610030v2 §2.1 eqs. (1), (2); journal doi:10.1016/j.actaastro.2008.11.003 (Crossref) |
+| V14 | §1.2: the canon wall mirrors every massive particle and admits only light | `stapledons-design` @ `37f233d` `physics/higgs-bubble.md` §2 property 1, §5, §6b |
+| V15 | §1.2 profile table | `sunholo/relativity` 0.14.1 `medium.kineticFlux`, `glowInwardFlux`, `glowTemperatureAt` at φ = 0.56, 1, 2.15 × atanh 0.99, n_eff = IS-25 / IS-26, ε = 10⁻¹⁰, f_in = ½, R = 100 m (scratch AILANG run, not tracked) |
+| V16 | §1.2: push fastest and under 1 % of free mass on 165 of 192 destinations | `AILANG=runtime/bin/ailang make loop-dominance` on `loop/ism-dose` @ `59d2c4e5` |
