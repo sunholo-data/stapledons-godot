@@ -1,0 +1,107 @@
+{
+  "milestone": "W16-2 M4 · Judge follow-ups (rows 7by, 7bz): process-group-bounded uploads and a collision-free pull",
+  "sprint_id": "W16-2",
+  "feature": "M4",
+  "commit": "405d02cdb496a6983d7be76eeacc7e8abaf80a05",
+  "base": "d90740ba (plan) / a64105cf (code)",
+  "evaluation_round": 1,
+  "evaluator_model": "claude-opus-5-5",
+  "executor_model": "claude-sonnet-5.5",
+  "planner_model": "kimi-k3.1-pro",
+  "gate_source": "local",
+  "score": {
+    "tests_pass": {"points": 20, "max": 20, "note": "exporter 197/0, pull 195/0"},
+    "lint_clean": {"points": 10, "max": 10, "note": "uid-guard, script-gate-lint, python-guard all ok"},
+    "acceptance_criteria": {"points": 22, "max": 30, "note": "AC2, AC3, AC4 met; AC1 met only for a CLI that waits for its child. A CLI that exits and leaves a child holding the pipe is not bounded (measured 24.5 s with alarm 1), and a signal-killed CLI's status mapping has no killing check"},
+    "code_quality": {"points": 11, "max": 15, "note": "Small, correct diff with accurate comments. Survivors: TERM-only kill, dropped signal mapping. Sprint JSON M4 has started/completed null and commits []"},
+    "documentation": {"points": 13, "max": 15, "note": "Design toast-reason line amended exactly; detailed sprint notes and the deviation recorded; no changelog needed at milestone level"},
+    "design_fidelity": {"points": 5, "max": 10, "note": "Follows the plan's Perl contract literally. Row 7by(a)'s intent (bound a worker gcloud spawns) is not met when gcloud exits before its worker, because the wrapper disarms the alarm and never kills the group on a normal exit"},
+    "total": 81
+  },
+  "total": 81,
+  "verdict": "FAIL",
+  "verdict_reason": "The score is above 70, but a blocking finding violates Property 1 (must never happen after M4): an upload whose CLI exits and leaves a descendant holding the output pipe keeps the worker and the teardown join waiting for the descendant's whole lifetime, not for the alarm plus a margin. The fix is one statement and was verified here.",
+  "blocking_findings": [
+    {
+      "id": "B1",
+      "file": "ui/playtest_exporter.gd",
+      "line": 350,
+      "summary": "The wrapper kills the process group only when the alarm fires. After waitpid returns it runs alarm 0 and exits, so a descendant left behind by an exited CLI keeps the inherited OS.execute pipe open. OS.execute(..., true) then blocks until that descendant exits, with no bound. This is pre-existing (base a64105cf measured 24,342 ms) but is exactly the class row 7by(a) set out to close.",
+      "reproduction": "CLI fixture: '#!/bin/sh\\n/bin/sleep 12 &\\nexit 0'. Call PlaytestExporter._upload(cli, [src], 'gs://x/y/', ptr, 'gs://x/latest.json', 1, path) from a headless --script. Measured: ok=true rc=0 after 24,517 ms (two copies x 12 s) with alarm 1. A Thread running _upload, joined as shutdown() does, joined after 24,319 ms. With 'exit 1' plus a stderr 'permission denied' line: rc=1 after 12,386 ms. With a long-lived descendant, both the upload and game quit hang indefinitely.",
+      "suggested_fix": "After waitpid, also kill the group: '... waitpid(\\\\$p, 0); alarm 0; my \\\\$s = \\\\$?; kill 9, -\\\\$p; exit(...)'. Verified in place and then reverted: exit0_leaves_child took 56 ms (rc 0), exit1_leaves_child 18 ms (rc 1, permission denied), fast_ok/exit42/sigkill/missing/perl_ign unchanged, full exporter suite 197/0. Add a test_pipe row with a CLI that exits 0 while a background sleep holds the pipe, asserting rc 0, the success toast and under 5,000 ms."
+    }
+  ],
+  "non_blocking_findings": [
+    {"id": "N1", "file": "tests/test_playtest_exporter.gd", "summary": "No fixture ignores TERM, so dropping 'kill 9, -$p' survives (mutation X2). An evaluator fixture with a TERM-ignoring grandchild (sh trap '' TERM; sleep 12, or perl $SIG{TERM}='IGNORE') takes 1,143-1,153 ms on the real code and 12,162-12,187 ms under X2. Add it to test_pipe."},
+    {"id": "N2", "file": "ui/playtest_exporter.gd", "summary": "The signal-status mapping (128 + signal) has no killing check. Mutation X7 (exit($s >> 8) only) survives, and under it a CLI killed by a signal (OOM SIGKILL) would report rc 0 and a false '✓ uploaded' toast. The real code measures rc 137 'exit 137'. Add a fixture that does 'kill -9 $$' and assert a non-success toast."},
+    {"id": "N3", "file": "ui/playtest_exporter.gd", "summary": "The \\\\$ escaping is correct only because Godot routes OS.execute(..., output, ...) through popen with double-quoted args. A future call of build_argv without an output array (the execv path) would hand perl literal backslashes. The comment states the assumption, but no test pins it beyond the success path. Also, cli, srcs and PATH are still double-quote interpolated by sh, which is pre-existing."},
+    {"id": "N4", "file": "ui/playtest_exporter.gd", "summary": "A descendant that makes its own process group (setpgrp or setsid) escapes the bound: own_pgrp fixture rc 142 after 12,369 ms. Plan risk 2 declares this out of scope; it is recorded here so it isn't forgotten."},
+    {"id": "N5", "file": "tests/test_playtest_exporter.gd", "summary": "The B1 stub's known_hosts is an array of strings. The real encoder (sim/protocol_civic.ail:941-947, 988) emits objects {host_id, trust, relay_favour, perturbed_at_yr}. The three named keys are now real; the element shape is still invented."},
+    {"id": "N6", "file": ".ailang/state/sprints/sprint_W16-2.json", "summary": "M4 has started/completed null and commits []; the plan markdown carries no completion marker for M4."},
+    {"id": "N7", "file": "tools/pull_playtest_log.sh", "summary": "Survivors P2 (drop the -L test) and P3 (guard after prior=) are benign. A dangling symlink at the parking path makes macOS mv fail with ENOTDIR, so the helper refuses 'cannot move' and leaves prior empty (measured). With the guard after prior=, cleanup still skips because DEST exists. Neither has a test."},
+    {"id": "N8", "file": "tests/test_playtest_exporter.gd", "summary": "Harness: a GDScript parse error in the exporter makes the suite exit 0 with no summary line (seen while a malformed mutation was applied), so gates must check the 'N passed, 0 failures' line, not only the exit status. Pre-existing."}
+  ],
+  "mutations": [
+    {"id": "X1", "file": "ui/playtest_exporter.gd", "mutation": "WRAPPER -> 'alarm %d; exec @ARGV; exit 127;' (old)", "result": "killed", "red": "M4.1 a descendant-held pipe ... done in 5012 ms; M4.1 exact timeout toast"},
+    {"id": "X2", "file": "ui/playtest_exporter.gd", "mutation": "drop 'kill 9, -$p' (TERM only)", "result": "survived", "note": "the suite's sleep dies on TERM; evaluator TERM-ignoring fixture measures 12.2 s under X2"},
+    {"id": "X3", "file": "ui/playtest_exporter.gd", "mutation": "drop 'kill 15, -$p' (KILL only)", "result": "survived (equivalent)"},
+    {"id": "X4", "file": "ui/playtest_exporter.gd", "mutation": "kill positive $p (child only) instead of -$p", "result": "killed", "red": "M4.1 ... 5012 ms; M4.1 exact timeout toast"},
+    {"id": "X5", "file": "ui/playtest_exporter.gd", "mutation": "drop the child's setpgrp(0,0)", "result": "survived (near-equivalent: the parent's setpgrp covers it except for a fork race)"},
+    {"id": "X6", "file": "ui/playtest_exporter.gd", "mutation": "drop both setpgrp calls", "result": "killed", "red": "M4.1 ... 5046 ms; M4.1 exact timeout toast"},
+    {"id": "X7", "file": "ui/playtest_exporter.gd", "mutation": "exit($s >> 8) (drop the signal mapping)", "result": "survived", "note": "a signal-killed CLI would toast success"},
+    {"id": "X8", "file": "ui/playtest_exporter.gd", "mutation": "exit 1 after waitpid", "result": "killed", "red": "M2.6 [unset] exactly the success toast; M2.6 two copies; M2.7 placeholder/rc 42 rows"},
+    {"id": "X9", "file": "ui/playtest_exporter.gd", "mutation": "alarm exit 142 -> 14", "result": "killed", "red": "M4.1 exact timeout toast; M2.7 sleeping CLI exact reason"},
+    {"id": "X10", "file": "ui/playtest_exporter.gd", "mutation": "unescape one sigil (my $s = $?)", "result": "killed", "red": "M2.6 [unset] exactly the success toast; two copies"},
+    {"id": "X11", "file": "ui/playtest_exporter.gd", "mutation": "drop 'alarm 0'", "result": "survived (equivalent: the parent exits immediately)"},
+    {"id": "X12", "file": "ui/playtest_exporter.gd", "mutation": "remove the /opt/homebrew/bin:/usr/local/bin: prefix", "result": "killed", "red": "M2.6 [unset]/[sentinel] the argv is perl alarm 60 then /usr/bin/env PATH=..."},
+    {"id": "X12b", "file": "ui/playtest_exporter.gd", "mutation": "swap the prefix order", "result": "killed", "red": "M2.6 [unset]/[sentinel] argv"},
+    {"id": "X13", "file": "ui/playtest_exporter.gd", "mutation": "TOAST_S 3.0 -> 30.0", "result": "killed", "red": "M4.4 hidden at 3.1 s"},
+    {"id": "X14", "file": "ui/playtest_exporter.gd", "mutation": "expiry hide -> pass", "result": "killed", "red": "M4.4 hidden at 3.1 s"},
+    {"id": "X14b", "file": "ui/playtest_exporter.gd", "mutation": "TOAST_S 3.0 -> 2.5", "result": "killed", "red": "M4.4 still visible at 2.9 s"},
+    {"id": "X16", "file": "ui/playtest_exporter.gd", "mutation": "no countdown (_toast_left -= delta -> pass)", "result": "killed", "red": "M4.4 hidden at 3.1 s"},
+    {"id": "X15", "file": "tests/test_playtest_exporter.gd", "mutation": "B1 stub back to invented state key", "result": "killed", "red": "B1 contact uses the real civic.contact keys, not an invented state"},
+    {"id": "P1", "file": "tools/pull_playtest_log.sh", "mutation": "delete the stale-parking refusal", "result": "killed", "red": "all four M4.7 checks"},
+    {"id": "P2", "file": "tools/pull_playtest_log.sh", "mutation": "drop '[ ! -L $parked ]'", "result": "survived (benign on macOS: mv onto a dangling symlink fails ENOTDIR and is refused)"},
+    {"id": "P3", "file": "tools/pull_playtest_log.sh", "mutation": "move the guard after prior=$parked", "result": "survived (benign: cleanup skips because DEST exists)"},
+    {"id": "P4", "file": "tools/pull_playtest_log.sh", "mutation": "default alarm 120 -> 0", "result": "killed", "red": "M4.8 default alarm is 120 for both fetches (rc 0)"},
+    {"id": "P5", "file": "tools/pull_playtest_log.sh", "mutation": "rm -rf the stale parking path instead of refusing", "result": "killed", "red": "all four M4.7 checks"},
+    {"id": "P6", "file": "tools/pull_playtest_log.sh", "mutation": "refusal reason text changed", "result": "killed", "red": "M4.7 stale parking: nonzero rc, no consumer, honest reason"}
+  ],
+  "mutation_restore": "Each file was restored with git checkout 405d02cd -- <file>; git diff --quiet 405d02cd held after every mutation and at the end",
+  "measurements": {
+    "property_1_descendant_bound": {
+      "method": "Evaluator-only CLI fixtures driven through the real static PlaytestExporter._upload (two copies, alarm 1) in a headless Godot 4.7.2 --script, plus a Thread join equivalent to shutdown()",
+      "results_ms": {
+        "fast_ok": "rc 0, 159",
+        "exit42": "rc 42 'exit 42', 184",
+        "sigkill_self": "rc 137 'exit 137', 94",
+        "missing_cli": "rc 127 'no gcloud', 7",
+        "term_ignoring_grandchild (sh trap '' TERM; sleep 12)": "rc 142 timeout, 1143",
+        "deep_chain (3 nested sh, sleep 12)": "rc 142 timeout, 1148",
+        "perl child ignoring TERM+HUP": "rc 142 timeout, 1153",
+        "child with stdout/stderr redirected": "rc 142 timeout, 1142",
+        "thread join, term-ignoring grandchild": "rc 142, joined at 1099",
+        "CLI exits 0 leaving sleep 12 on the pipe": "rc 0, 24517  <-- VIOLATION",
+        "CLI exits 1 (permission) leaving sleep 12": "rc 1, 12386  <-- VIOLATION",
+        "thread join, CLI exits 0 leaving child": "rc 0, joined at 24319  <-- VIOLATION",
+        "descendant in its own process group": "rc 142, 12369 (out of scope per plan risk 2)",
+        "base a64105cf, CLI exits 0 leaving child": "24342 (pre-existing)",
+        "with the suggested post-waitpid group kill": "exit0 56, exit1 18, suite 197/0"
+      },
+      "answer": "Bounded at about 1.15 s for every descendant shape while the CLI is still waiting, including TERM-ignoring grandchildren and deep chains. Not bounded when the CLI exits before its descendant: the wait lasts as long as the descendant lives (blocking finding B1)"
+    },
+    "property_2_toasts": "Suite: M2.6 success toast and M2.7 rows all ok; the suite's sleeping CLI gives the 'timeout' toast (rc 142). Probe: fast rc 0, missing CLI rc 127 'no gcloud', rc 42 'exit 42', permission stderr 'permission denied'. Holds.",
+    "property_3_escaping": "Measured on Godot 4.7.2.stable.official.ed1daf0bf (macOS). With an output array, OS.execute builds a double-quoted sh command line (popen). Probe: an arg 'my $x = 7; print qq{x=$x}' fails with perl 'syntax error near \"my  =\"' (rc 255, $x expanded away); the \\\\$ form prints x=7; arg 'a$HOME' arrives expanded; 'c`echo X`' arrives as 'cX'; 'a\\\\$HOME' arrives literal. The claim is true, and the WRAPPER escaping is correct and complete: every $ is escaped, and it contains no backtick, backslash or double quote otherwise. '!' is inert because non-interactive sh does no history expansion. X10 (unescape one sigil) is killed by M2.6. Caveat N3.",
+    "property_4_pull": "The guard runs before prior= and mv, so cleanup never owns the stale path. P1 and P5 are killed, so the base nested into or deleted the stale tree. The M3.11 rows are unchanged in the diff and all green (195/0). Holds.",
+    "property_5_scope": "Changed: ui/playtest_exporter.gd, tests/test_playtest_exporter.gd, tools/pull_playtest_log.sh, tests/test_pull_playtest_log.sh, the one design line, and the sprint JSON. Zero changes under demos/, tools/evidence_secret_guard.sh, sim/, ui/ai_indicator.gd, tests/fixtures/, mk/ and the mission charter. 7bz(b)/(c) are stated as remaining open in the AC and notes, never claimed fixed. Holds."
+  },
+  "gates": [
+    "make import AILANG=runtime/bin/ailang: rc 0, 3 s",
+    "godot --headless --script tests/test_playtest_exporter.gd: rc 0, 20 s, playtest-exporter: 197 passed, 0 failures (M4.1 done in 1168 ms)",
+    "sh tests/test_pull_playtest_log.sh: rc 0, 3 s, pull-playtest-log: 195 passed, 0 failures",
+    "make uid-guard: ok (569 .uid files)",
+    "make script-gate-lint: ok",
+    "make python-guard: ok (25 allowlisted, 0 awaiting AILANG port)",
+    "grep -F '`local error` (failed pointer write or thread start)' design doc: 1 match"
+  ]
+}

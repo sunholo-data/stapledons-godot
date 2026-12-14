@@ -1,0 +1,99 @@
+{
+  "milestone": "W16-2 M4 · Judge follow-ups (rows 7by, 7bz): process-group-bounded uploads and a collision-free pull",
+  "sprint_id": "W16-2",
+  "feature": "M4",
+  "commit": "74dcc035a2aeece36a483f83f80c4ed10e74fe1a",
+  "previous_round_commit": "405d02cdb496a6983d7be76eeacc7e8abaf80a05",
+  "evaluation_round": 2,
+  "evaluator_model": "claude-opus-5-5",
+  "executor_model": "claude-sonnet-5.5",
+  "gate_source": "local",
+  "score": {
+    "tests_pass": {"points": 14, "max": 20, "note": "Final runs green (exporter 205/0, pull 195/0). The first canonical exporter run after checkout was RED: 204/1, 'M4.9 exact permission denied toast, worker gone', elapsed 1196 ms, which is the 1 s alarm. Across 27 full exporter runs, 2 were red (once the new M4.9 row, once the pre-existing M2.7 'rc 42 on the directory copy' row); 0 red in 15 cold --only=failures runs and 5 cold --only=exitleak,sigkilled runs"},
+    "lint_clean": {"points": 10, "max": 10, "note": "uid-guard ok (569), script-gate-lint ok, python-guard ok (25/0)"},
+    "acceptance_criteria": {"points": 29, "max": 30, "note": "All four ACs met. B1 is fixed and verified with the evaluator's own fixtures. The B1 stub's known_hosts is now objects, but no assertion pins that shape (mutation R8 survives)"},
+    "code_quality": {"points": 12, "max": 15, "note": "A one-statement product change, correctly escaped, plus a reusable run_fixture helper. Survivors: post-waitpid kill 15 instead of 9 (R2), known_hosts shape (R8). The wrapper comment's 'or nobody (ESRCH)' slightly overclaims the empty-group case (N3). The new non-timeout fixtures run under the 1 s alarm and are timing-sensitive (N1)"},
+    "documentation": {"points": 14, "max": 15, "note": "Comment explains the post-waitpid kill; sprint notes record round 2 with mutations; started/completed set; commits [] left for the controller"},
+    "design_fidelity": {"points": 9, "max": 10, "note": "Row 7by(a) intent now met for every descendant shape that stays in the CLI's group; own-group escape remains declared out of scope"},
+    "total": 88
+  },
+  "total": 88,
+  "verdict": "PASS",
+  "verdict_reason": "B1, N1 (TERM-ignoring) and N2 (SIGKILLed CLI) are fixed and verified by independent reproduction and by fresh mutations. Properties 2-5 are not regressed. The one red gate run traces to a timing-fragile test design (non-timeout fixtures under a 1 s alarm), not a product defect. The design is mostly inherited from M2's seams, and 25 of 27 full runs were green. It is the top follow-up; apply the one-line test fix before or straight after merge.",
+  "blocking_findings": [],
+  "round_1_findings_status": {
+    "B1": "FIXED. Evaluator round-1 fixtures with alarm 10: CLI exit 0 leaving sleep 12 rc 0 in 37 ms (round 1: 24,517 ms); exit 1 permission leaving sleep 12 rc 1 'permission denied' in 8 ms (round 1: 12,386 ms); a new double-fork detached TERM-ignoring orphan rc 0 in 17 ms; thread join (shutdown path) 347 ms including a 200 ms delay (round 1: 24,319 ms)",
+    "N1": "FIXED. termtrap test added; mutation R5 (alarm handler without kill 9) is killed",
+    "N2": "FIXED. sigkilled test added; mutation R6 (drop signal mapping) is killed",
+    "N3": "Open, informational (escaping depends on the popen path)",
+    "N4": "Open, out of scope (own process group escapes: 12,159 ms)",
+    "N5": "FIXED in the fixture; not pinned by an assertion (R8 survives)",
+    "N6": "FIXED (started/completed set); commits [] by design (controller fills)",
+    "N7": "Unchanged (benign survivors in the pull helper)",
+    "N8": "Unchanged (a parse error exits 0)"
+  },
+  "non_blocking_findings": [
+    {
+      "id": "R2-N1",
+      "severity": "high (fix before or straight after merge)",
+      "file": "tests/test_playtest_exporter.gd",
+      "line": 890,
+      "summary": "The new non-timeout fixtures (M4.9 exitleak ok/perm and N2 sigkilled) run under the seams' 1 s alarm. The CLI's start-up latency competes with that alarm, so a slow first exec turns 'permission denied' or 'exit 137' into 'timeout'.",
+      "reproduction": "First canonical run after checkout: playtest-exporter 204 passed, 1 failure, 'FAIL M4.9 exact permission denied toast, worker gone'. The same run timed the exit-1 row at 1196 ms (the alarm-timeout rows in that run took 1146-1177 ms) and the exit-0 row at 905 ms (normally 17-120 ms). Supporting measurements: a freshly written executable costs 99-248 ms on its first exec (idle Studio shell). In an evaluator probe, the first OS.execute calls in a fresh Godot process took 897 ms (exit 0) and 443 ms (kill -9 $$). Cold --only runs had N2 at up to 1116 ms against a 1 s alarm.",
+      "suggested_fix": "In run_fixture, take an alarm parameter and set ex.alarm_seconds = 10 for exitleak and sigkilled; keep 1 s for termtrap and pipe, which expect a timeout. The < 5000 ms bound still kills R1/R4 (the leak is 30 s). Consider the same for the pre-existing M2.6/M2.7 non-timeout rows (seams default alarm 1)."
+    },
+    {
+      "id": "R2-N2",
+      "file": "tests/test_playtest_exporter.gd",
+      "summary": "Unexplained single flake in a PRE-EXISTING row: one cold full run (scratch removed first) gave 203/2 with 'M2.7 rc 42 on the directory copy: exact reason and local path' and '... 1 CLI call(s) and the bundle kept' red at 40 ms, so not the alarm. 15 cold --only=failures runs and 14 cold full runs with a diagnostic print did not reproduce it, so the cause is unknown. No evidence links it to the post-waitpid kill (it can only reach group $p, see the safety analysis), but it is recorded for the nightly."
+    },
+    {
+      "id": "R2-N3",
+      "file": "ui/playtest_exporter.gd",
+      "line": 347,
+      "summary": "The safety comment overclaims slightly. If the group still has members, pid/pgid $p cannot be reused, so kill -9 -$p reaches only the CLI's leftovers: correct. If the group is empty once the leader is reaped, pid $p is free and, in theory, a new process could take pid $p and make itself a group leader before the kill. That window is a few microseconds between waitpid returning and kill. On macOS pids are allocated sequentially up to 99999 and then wrap, so this is practically impossible, and kill can only reach the same user's processes. A strictly safe variant would kill the group while the leader is still an unreaped zombie (wait for SIGCHLD, kill -9 -$p, then waitpid). The parent perl is never in group $p, and -$p can never equal Godot's own group."
+    },
+    {
+      "id": "R2-N4",
+      "file": "tests/test_playtest_exporter.gd",
+      "summary": "Mutation R2 (post-waitpid kill 15 instead of 9) survives because the exitleak orphan dies on TERM. A TERM-ignoring orphan left after a normal exit would pin it; the evaluator's exit0_deep_leaves fixture covers this shape (17 ms on the real code)."
+    },
+    {
+      "id": "R2-N5",
+      "file": "tests/test_playtest_exporter.gd",
+      "summary": "Mutation R8 (known_hosts back to strings) survives: the B1 checks assert only size 2, not the object shape through _brief."
+    }
+  ],
+  "post_waitpid_kill_safety": "Safe in practice. The parent perl stays in Godot's group (only the child is moved with setpgrp), so it never signals itself or Godot. While any descendant remains, POSIX forbids reusing pid $p, so -$p reaches only the CLI's own descendants. With no descendant left, kill returns ESRCH unless pid $p was reused, and made itself a group leader, within microseconds. That needs about 100k forks on macOS's sequential pid allocator. See R2-N3 for a strictly safe ordering.",
+  "mutations": [
+    {"id": "R1", "file": "ui/playtest_exporter.gd", "mutation": "remove the post-waitpid 'kill 9, -$p'", "result": "killed", "red": "M4.9 exit 0 ... 5029 ms; M4.9 exact success toast; M4.9 exit 1 ... 5054 ms; M4.9 exact permission denied toast"},
+    {"id": "R2", "file": "ui/playtest_exporter.gd", "mutation": "post-waitpid kill 15 instead of 9", "result": "survived"},
+    {"id": "R4", "file": "ui/playtest_exporter.gd", "mutation": "post-waitpid kill 9, $p (child only, not the group)", "result": "killed", "red": "all four M4.9 checks (5055/5054 ms)"},
+    {"id": "R5", "file": "ui/playtest_exporter.gd", "mutation": "alarm handler without kill 9 (round-1 survivor X2)", "result": "killed", "red": "N1 a TERM-ignoring descendant is KILLed by the alarm (5002 ms); N1 exact timeout toast"},
+    {"id": "R6", "file": "ui/playtest_exporter.gd", "mutation": "exit($s >> 8) (round-1 survivor X7)", "result": "killed", "red": "N2 exact failure toast (exit 137), no success tick"},
+    {"id": "R7", "file": "ui/playtest_exporter.gd", "mutation": "unescape the new sigil (kill 9, -$p)", "result": "killed", "red": "M2.6 [unset] exactly the success toast; two copies; test_success ran to its end; M4.9 toasts"},
+    {"id": "R8", "file": "tests/test_playtest_exporter.gd", "mutation": "known_hosts back to plain strings", "result": "survived"}
+  ],
+  "mutation_restore": "Each mutation was restored with git checkout 74dcc035 -- <file>; git diff --quiet 74dcc035 held after each one and at the end. A diagnostic print temporarily added to test_failures was removed and verified the same way",
+  "measurements": {
+    "property_1_descendant_bound": {
+      "fixtures_alarm_10": {"fast_ok": "rc 0, 897 ms (first exec in process)", "exit42": "rc 42, 163", "sigkill": "rc 137 'exit 137', 443", "auth": "rc 1 'not signed in', 21", "exit0_leaves_child": "rc 0, 37", "exit1_leaves_child": "rc 1 'permission denied', 8", "exit0_deep_leaves (double-fork detached, TERM-ignoring)": "rc 0, 17"},
+      "fixtures_alarm_1": {"term_ign_grandchild": "142 timeout, 1150", "deep_chain": "142, 1173", "perl_ign": "142, 1149", "stdout_redirected_child": "142, 1162", "missing": "127 'no gcloud', 23", "own_pgrp": "142, 12159 (out of scope)"},
+      "thread_join": {"term_ign_grandchild": "1147", "exit0_leaves_child": "347 (includes a 200 ms delay)"},
+      "answer": "Holds for every descendant shape that stays in the CLI's process group, whether the CLI waits or exits: bounded by the alarm plus about 0.15 s, or immediate on a normal exit. Only a descendant that leaves the group escapes (declared out of scope)"
+    },
+    "property_2_toasts": "Holds: M2.6 and M2.7 rows green in the final runs; probe: rc 0 success, rc 142 timeout, 127 'no gcloud', 42 'exit 42', auth 'not signed in', permission 'permission denied', SIGKILL 'exit 137'",
+    "property_3_escaping": "Holds: the one new sigil is written \\\\$p; R7 (unescaped) is killed by M2.6. Round 1's popen measurement still applies (same Godot 4.7.2)",
+    "property_4_pull": "Holds: tools/pull_playtest_log.sh and its test are unchanged since 405d02cd; pull suite 195 passed, 0 failures",
+    "property_5_scope": "Holds: round 2 changes only ui/playtest_exporter.gd, tests/test_playtest_exporter.gd and the sprint JSON; no demos/, sim/, guard, fixture or charter edits; 7bz(b)/(c) still stated as open"
+  },
+  "gates": [
+    "make import: rc 0",
+    "exporter suite, first run: rc 1, 204 passed, 1 failure (M4.9 exact permission denied toast; 1196 ms)",
+    "exporter suite, final runs: 205 passed, 0 failures (25 of 27 full runs green)",
+    "pull suite: rc 0, 195 passed, 0 failures",
+    "make uid-guard: ok (569 .uid files)",
+    "make script-gate-lint: ok",
+    "make python-guard: ok (25 allowlisted, 0 awaiting AILANG port)"
+  ]
+}
