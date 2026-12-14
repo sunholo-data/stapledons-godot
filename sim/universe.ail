@@ -28,7 +28,8 @@ import ./rng (keyed, unit53)
 import ./signature_ladder (mirGammaK15)
 import pkg/sunholo/observe/constants (snrHint)
 import pkg/sunholo/observe/wasteheat (wasteHeatExcess)
-import pkg/sunholo/worlds/baseline (Factor, baseline, medianOf)
+import pkg/sunholo/worlds/baseline (Factor, baseline, medianOf, AbiogenesisRate)
+import pkg/sunholo/worlds/age (discLineageShare)
 import pkg/sunholo/worlds/dial (Dial, Params as WorldParams, applyDial, zeroDial)
 import pkg/sunholo/worlds/disc (Disc, starsWithin)
 import pkg/sunholo/worlds/selection (
@@ -176,6 +177,15 @@ export pure func stapledon3000LySetting() -> Setting = {
   ended: AtLeast(10.0),
   late: AtLeast(0.25)
 }
+
+-- D-193 (star age): the same setting over worlds whose stars have ages. A lineage needs its star
+-- old enough (sunholo/worlds 0.6.0 age), so each count is over the habitable-zone worlds times the
+-- share of a lineage's chance the thin disc's ages leave: age.discLineageShare at the life prior's
+-- median fLife, 0.5997. Over every fLife it runs from 0.5973 to 0.6040, so this setting's counts
+-- are within 0.7 % of the exact age-averaged ones in every universe (the selection reads the
+-- product fLife fMinds fTech, not fLife alone). The loop kernel selects with it (truth.ail).
+export pure func stapledon3000LyAgedSetting() -> Setting =
+  { stapledon3000LySetting() | hzWorlds: hzWorldsWithin3000Ly() * discLineageShare(medianOf(AbiogenesisRate)) }
 
 -- ------------------------------------------------------------ Selection Modes & D-68 Types
 
@@ -363,6 +373,15 @@ export pure func selectUniverseWithCap(
   seed: int,
   mode: UniverseMode,
   maxDraws: int
+) -> Result[SelectedUniverse, UniverseError] = selectUniverseWithCapIn(seed, mode, stapledon3000LySetting(), maxDraws)
+
+-- The same, with the setting a pure or dial universe is scored against (its expected counts and
+-- whether the setting accepts it) given: the loop's aged setting (D-193).
+export pure func selectUniverseWithCapIn(
+  seed: int,
+  mode: UniverseMode,
+  scoring: Setting,
+  maxDraws: int
 ) -> Result[SelectedUniverse, UniverseError] {
   let b = canonBaseline();
   match mode {
@@ -374,7 +393,7 @@ export pure func selectUniverseWithCap(
     ModePure =>
       match drawParams(b, drawUniforms(seed, 1)) {
         Err(e) => Err(SelectionErr(e)),
-        Ok(p) => buildSelected(seed, "pure", stapledon3000LySetting(), p, 1, 1.0, 0.0, 1.0)
+        Ok(p) => buildSelected(seed, "pure", scoring, p, 1, 1.0, 0.0, 1.0)
       },
     ModeDial(dial) => {
       let p = applyDial(b, dial);
@@ -383,7 +402,7 @@ export pure func selectUniverseWithCap(
         Ok(pr) =>
           match expectedDraws(pr) {
             Err(e) => Err(SelectionErr(e)),
-            Ok(oneInN) => buildSelected(seed, "dial", stapledon3000LySetting(), p, 0, pr.p, pr.error, oneInN)
+            Ok(oneInN) => buildSelected(seed, "dial", scoring, p, 0, pr.p, pr.error, oneInN)
           }
       }
     }
@@ -405,6 +424,10 @@ export pure func selectPresetUniverse(seed: int, presetId: string) -> Result[Sel
 -- Convenience analytical probability summary for the canonical 3,000 ly setting.
 export pure func stapledon3000LyProbability() -> Result[Probability, SelectionError] =
   acceptanceProbability(canonBaseline(), stapledon3000LySetting(), selectionGrid())
+
+-- The same for the aged setting (D-193): the loop kernel's pin (truth.selectAcceptance).
+export pure func stapledon3000LyAgedProbability() -> Result[Probability, SelectionError] =
+  acceptanceProbability(canonBaseline(), stapledon3000LyAgedSetting(), selectionGrid())
 
 -- ------------------------------------------------------------ D-153 (3) Physics-vs-Design Ledger
 

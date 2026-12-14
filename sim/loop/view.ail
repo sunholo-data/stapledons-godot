@@ -10,7 +10,7 @@ import stapledons/sim/loop/types (View, Clocks, ShipView, NeedView, NeedsView, B
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
   CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView)
 import stapledons/sim/loop/hole (holeName, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
-import stapledons/sim/loop/knowledge (galaxyOf)
+import stapledons/sim/loop/knowledge (galaxyOf, starAgeNote)
 import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare, trustingShare, shipbornCount, oldestAboard, speakerName, speakerEmotion, moodRate)
 import pkg/sunholo/crew_core/cohorts (Cohort, headcount, total, pressure)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
@@ -109,6 +109,7 @@ pure func candidateOf(o: DestOption) -> CandidateView = {
   beliefNow: match o.belief { Some(wb) => beliefView(toWorldsBelief(wb.p)), None => { p: [] } },
   livingNow: match o.belief { Some(wb) => livingProbOf(toWorldsBelief(wb.p)), None => 0.0 },
   techNow: match o.belief { Some(wb) => techProbOf(toWorldsBelief(wb.p)), None => 0.0 },
+  ageNote: if o.isHome || noWorld(o) then "" else starAgeNote(o.host),
   profiles: map(\ib. match ib { (i, bp) => profileOf(o, i, bp) }, enumerate(o.profiles))
 }
 
@@ -273,7 +274,7 @@ pure func profileJ(p: ProfileView) -> Json =
 pure func candidateJ(c: CandidateView) -> Json =
   jo([kv("index", jint(c.index)), kv("world", js(c.world)), kv("host", js(c.host)), kv("name", js(c.name)), kv("kind", js(c.kind)),
     kv("sure", js(c.sure)), kv("snr", jnum(c.snr)), kv("distance_ly", jnum(c.distanceLy)), kv("light_age_years", jnum(c.lightAgeYears)),
-    kv("signals", strs(c.signals)), kv("belief_now", beliefJ(c.beliefNow)), kv("living_now", jnum(c.livingNow)), kv("tech_now", jnum(c.techNow)), kv("profiles", ja(map(profileJ, c.profiles)))])
+    kv("signals", strs(c.signals)), kv("belief_now", beliefJ(c.beliefNow)), kv("living_now", jnum(c.livingNow)), kv("tech_now", jnum(c.techNow)), kv("age_note", js(c.ageNote)), kv("profiles", ja(map(profileJ, c.profiles)))])
 
 pure func hindsightJ(h: HindsightView) -> Json =
   jo([kv("world", js(h.world)), kv("name", js(h.name)), kv("t_emit", jnum(h.tEmit)), kv("t_commit", jnum(h.tCommit)), kv("t_arrive", jnum(h.tArrive)),

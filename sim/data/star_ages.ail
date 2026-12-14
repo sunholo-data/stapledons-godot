@@ -1,0 +1,90 @@
+module stapledons/sim/data/star_ages
+
+-- The ages of the loop's stars (D-193, Mark 2026-12-14: "star age is a big factor"). Data only,
+-- no formula: sunholo/worlds 0.6.0 `age` turns an estimate into a world's chances (the ship's)
+-- and draws a hidden true age from it (the truth's). Each row was opened at its source on
+-- 2026-12-14 before it entered here (Verified: abstract, or text with the table named). A
+-- published value with error bars is AgeNormal (split when the bars differ); one with none
+-- takes its method's stated typical precision (Mamajek & Hillenbrand 2008: ~0.2 dex); a bracket or a bound is AgeRange (a lower bound runs to the thin disc's 10 Gyr,
+-- Design, or for a halo star to the universe's 13.787 Gyr, Planck 2018); a star with no
+-- published age we could verify is AgeUnknown (the thin disc's ages, uniform over 10 Gyr, cut at
+-- its main sequence). Where the literature is split the row says so and takes the published
+-- interval that spans it. A better measurement replaces its row with a new citation.
+-- Ages in years. Row ids are the loop's (sim/loop/stars.ail).
+
+import pkg/sunholo/worlds/age (AgeEstimate, AgeNormal, AgeRange, AgeUnknown, discAgeYr, universeAgeYr)
+import std/list (find)
+import std/option (Option, Some, None)
+
+-- id, the estimate, how it was measured, the source (and how it was checked).
+export type StarAge = { id: string, age: AgeEstimate, method: string, cite: string }
+
+pure func row(id: string, age: AgeEstimate, method: string, cite: string) -> StarAge = { id: id, age: age, method: method, cite: cite }
+
+export pure func starAgesA() -> [StarAge] = [
+  row("Sirius", AgeRange(2.25e8, 2.50e8), "white-dwarf cooling of Sirius B and its progenitor's lifetime",
+    "Liebert et al. 2005, ApJ 630, L69, arXiv:astro-ph/0507523: 225-250 Myr (Verified, abstract)"),
+  row("AlphaCenA", AgeNormal(5.3e9, 3.0e8, 3.0e8), "isochrones with asteroseismology",
+    "Joyce & Chaboyer 2018, ApJ 864, 99, arXiv:1806.07567: 5.3 +/- 0.3 Gyr (Verified, abstract)"),
+  row("Proxima", AgeNormal(5.3e9, 3.0e8, 3.0e8), "bound to Alpha Centauri AB and coeval with it",
+    "Kervella, Thevenin & Lovis 2017, A&A 598, L7, arXiv:1611.03495, s4: 'coeval' (Verified, text); the AB age as Alpha Centauri A"),
+  row("EpsEri", AgeNormal(1.1e9, 1.0e8, 1.0e8), "gyrochronology (newest relations)",
+    "Sanghi et al. 2026, AJ (accepted), arXiv:2602.23423: 1.1 +/- 0.1 Gyr (Verified, abstract). Split: Mamajek & Hillenbrand 2008 Table 13 give 0.4 (activity) and 0.8 Gyr"),
+  row("TauCeti", AgeRange(4.0e9, 1.0e10), "Bayesian isochrones",
+    "Sahlholdt et al. 2019, MNRAS 482, 895, arXiv:1810.02829, Table 4: 4-10 Gyr (Verified, text). Split: Mamajek & Hillenbrand 2008 5.8 Gyr (activity); Tang & Gai 2011 8-10 Gyr (asteroseismology)"),
+  row("61Cygni", AgeRange(1.0e9, 7.0e9), "Bayesian isochrones",
+    "Sahlholdt et al. 2019, Table 4: 1-7 Gyr (Verified, text). Kervella et al. 2008, A&A 488, 667: about 6 Gyr, no error given"),
+  row("EpsIndi", AgeNormal(3.5e9, 1.0e9, 8.0e8), "chromospheric activity",
+    "Chen et al. 2022, AJ 163, 288, arXiv:2205.08077: 3.5 +0.8/-1.0 Gyr (Verified, abstract)"),
+  row("40Eridani", AgeNormal(5.6e9, 2.067e9, 3.275e9), "activity, rotation and gyrochronology",
+    "Mamajek & Hillenbrand 2008, ApJ 687, 1264, arXiv:0807.1686, Table 13 (tau2): 5.6 Gyr; no per-star error, so the paper's stated typical precision, ~0.2 dex (abstract), as a split normal (Verified, text)")
+]
+
+export pure func starAgesB() -> [StarAge] = [
+  row("EtaCas", AgeRange(2.9e9, 5.8e9), "activity, rotation and gyrochronology",
+    "Mamajek & Hillenbrand 2008, Table 13: 2.9 (tau2) and 5.8 Gyr (tau1) disagree; the bracket spans them (Verified, text)"),
+  row("82Eridani", AgeNormal(6.1e9, 2.251e9, 3.568e9), "activity, rotation and gyrochronology",
+    "Mamajek & Hillenbrand 2008, Table 13 (tau2): 6.1 Gyr; no per-star error, so the paper's ~0.2 dex (abstract; stated for 0.6-4.5 Gyr, applied as a floor) (Verified, text)"),
+  row("BetaHyi", AgeNormal(6.40e9, 5.6e8, 5.6e8), "asteroseismology",
+    "Brandao et al. 2011, A&A 527, A37, arXiv:1012.3872, s7 and Table 5: 6.40 +/- 0.56 Gyr (Verified, text)"),
+  row("ZetaTuc", AgeNormal(2.1e9, 0.775e9, 1.228e9), "activity, rotation and gyrochronology",
+    "Mamajek & Hillenbrand 2008, Table 13 (tau2): 2.1 Gyr; no per-star error, so the paper's stated typical precision, ~0.2 dex (abstract), as a split normal (Verified, text)"),
+  row("MuCas", AgeNormal(1.27e10, 2.7e9, 2.7e9), "dynamical masses (HST) and isochrones",
+    "Bond, Schaefer, Gilliland & VandenBerg 2020, ApJ, arXiv:2010.06609: 12.7 +/- 2.7 Gyr (Verified, abstract)"),
+  row("TRAPPIST1", AgeNormal(7.6e9, 2.2e9, 2.2e9), "kinematics, rotation, activity, metallicity and density together",
+    "Burgasser & Mamajek 2017, ApJ 845, 110, arXiv:1706.02018: 7.6 +/- 2.2 Gyr (Verified, abstract)"),
+  row("Barnards", AgeRange(7.0e9, 1.0e10), "activity, rotation, metallicity and thick-disc kinematics",
+    "Ribas et al. 2018, Nature 563, 365: 7-10 Gyr, as quoted by Toledo-Padron et al. 2019, MNRAS, arXiv:1812.06712, s1 (secondary; Ribas's abstract: 'older than our Solar System')"),
+  row("Kapteyn", AgeRange(1.0e10, universeAgeYr()), "halo kinematics",
+    "Anglada-Escude et al. 2014, MNRAS 443, L89, arXiv:1406.0818, s6: older than 10 Gyr (Verified, text)")
+]
+
+export pure func starAgesC() -> [StarAge] = [
+  row("Teegarden", AgeNormal(7.0e9, 3.0e9, 3.0e9), "Bayesian isochrones",
+    "Zechmeister et al. 2019, A&A 627, A49, arXiv:1906.07196, s2.2: 7 +/- 3 Gyr (Verified, text)"),
+  row("Wolf359", AgeRange(1.0e8, 1.5e9), "kinematics and isochrones (a young flare star)",
+    "Bowens-Rubin et al. 2023, arXiv:2309.03402, s3.1: adopted 0.1-1.5 Gyr (Verified, text)"),
+  row("Ross128", AgeRange(5.0e9, discAgeYr()), "activity and rotation",
+    "Bonfils et al. 2018, A&A 613, A25, arXiv:1711.06177, Table 1: 5 Gyr or more (Verified, text)"),
+  row("LHS1140", AgeRange(5.0e9, discAgeYr()), "rotation (131 d) and no H-alpha",
+    "Dittmann et al. 2017, Nature 544, 333: older than 5 Gyr, as quoted by Cadieux et al. 2024, arXiv:2310.15490, s3 (secondary)"),
+  row("55Cancri", AgeNormal(1.02e10, 2.5e9, 2.5e9), "isochrones",
+    "von Braun et al. 2011, ApJ 740, 49, arXiv:1106.1152: 10.2 +/- 2.5 Gyr (Verified, abstract)"),
+  row("HD69830", AgeNormal(7.5e9, 3.0e9, 3.0e9), "spectral fit (SME)",
+    "Tanner et al. 2015, ApJ 800, 115, arXiv:1412.5251, Table 2: 7.5 +/- 3 Gyr (Verified, text)"),
+  row("Gl667C", AgeRange(2.0e9, discAgeYr()), "activity and rotation",
+    "Anglada-Escude et al. 2013, A&A 556, A126, arXiv:1306.6074, Table 2: older than 2 Gyr; 2-10 Gyr for the AB pair (Verified, text)")
+]
+
+-- No age we could verify (2026-12-14): Delta Pavonis (a value circulates without a source we
+-- could open), Lalande 21185 (only the exoplanet archive's overview, attributed to Hurt et al.
+-- 2022, not opened), HD 40307, Lacaille 9352 (a table's attribution we could not confirm),
+-- Ross 154, Wolf 1061, Ross 128's neighbours; and the three synthetic stand-ins (Gl581 Outer,
+-- HD192310 Far, GaiaRim78), whose positions are not the real stars'. Each is AgeUnknown.
+export pure func starAges() -> [StarAge] = starAgesA() ++ starAgesB() ++ starAgesC()
+
+-- What is known of a star's age, by its loop id: the row, or AgeUnknown.
+export pure func ageEstimateOf(id: string) -> AgeEstimate =
+  match find(\r. r.id == id, starAges()) { Some(r) => r.age, None => AgeUnknown }
+
+export pure func ageRowOf(id: string) -> Option[StarAge] = find(\r. r.id == id, starAges())
