@@ -888,8 +888,11 @@ func test_pipe() -> bool:
 # M4.9 / N1 / N2 (round 2) -----------------------------------------------------------------------
 
 ## Run one fixture CLI (body = shell lines after the ARGV log line) through the real export; returns [done, elapsed, ex, id, log].
-func run_fixture(name: String, body: String) -> Array:
+## alarm: keep the seam's 1 s only for rows that expect a timeout; a row that expects a normal result gets 10 s,
+## so a slow first exec of a freshly written script cannot race the alarm (judge W16-2 M4 round 2, R2-N1).
+func run_fixture(name: String, body: String, alarm := 1) -> Array:
 	var ex = make_ex(name)
+	ex.alarm_seconds = alarm
 	var script := scratch.path_join(name + ".sh")
 	put(script, "#!/bin/sh\nprintf 'ARGV %s\\n' \"$*\" >> \"$PLAYTEST_FAKE_GCLOUD_LOG\"\n" + body)
 	OS.execute("/bin/chmod", PackedStringArray(["+x", script]))
@@ -906,12 +909,12 @@ func run_fixture(name: String, body: String) -> Array:
 
 
 func test_exitleak() -> bool:
-	var r: Array = await run_fixture("exitleak_ok", "/bin/sleep 30 &\nexit 0\n")
+	var r: Array = await run_fixture("exitleak_ok", "/bin/sleep 30 &\nexit 0\n", 10)
 	check("M4.9 exit 0 with a leftover pipe holder: done in %d ms (< 5000)" % r[1], r[0] and r[1] < 5000)
 	check("M4.9 exact success toast, worker gone", r[2].toast_log == ["✓ Playtest log uploaded: " + r[3]] and not r[2].has_thread())
 	clear_fake()
 	r[2].queue_free()
-	r = await run_fixture("exitleak_perm", "echo 'permission denied' >&2\necho 'permission denied'\n/bin/sleep 30 &\nexit 1\n")
+	r = await run_fixture("exitleak_perm", "echo 'permission denied' >&2\necho 'permission denied'\n/bin/sleep 30 &\nexit 1\n", 10)
 	check("M4.9 exit 1 permission denied with a leftover holder: done in %d ms (< 5000)" % r[1], r[0] and r[1] < 5000)
 	check("M4.9 exact permission denied toast, worker gone", r[2].toast_log == [local_toast(r[3], "permission denied")] and not r[2].has_thread())
 	clear_fake()
@@ -929,7 +932,7 @@ func test_termtrap() -> bool:
 
 
 func test_sigkilled() -> bool:
-	var r: Array = await run_fixture("sigkilled", "kill -9 $$\n")
+	var r: Array = await run_fixture("sigkilled", "kill -9 $$\n", 10)
 	check("N2 a signal-killed CLI is not a success: done in %d ms" % r[1], r[0])
 	check("N2 exact failure toast (exit 137), no success tick", r[2].toast_log == [local_toast(r[3], "exit 137")])
 	clear_fake()
