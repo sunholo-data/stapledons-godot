@@ -1,8 +1,23 @@
 {
   "ailang_version": "v1.0.0",
-  "generated_at": "2026-12-14T21:44:54.331532Z",
+  "generated_at": "2026-12-14T22:15:40.56594Z",
   "generator": "ailang lock v1.0.0",
   "packages": [
+    {
+      "ailang": ">=0.64.0",
+      "content_hash": "sha256:87490b7125fb67881140dd14ab9aaabd73dc770b3ad232b4251070c3b0745fb8",
+      "effects": [
+        "IO"
+      ],
+      "exports": [
+        "sunholo/biosphere/physics",
+        "sunholo/biosphere/traits"
+      ],
+      "interface_hash": "sha256:f19ffb7277c6196ec049875646918619b5b0ed30c57c1d9f12e0f878c786bc59",
+      "name": "sunholo/biosphere",
+      "source": "registry",
+      "version": "0.1.1"
+    },
     {
       "ailang": ">=0.64.0",
       "content_hash": "sha256:61c95e17616498200871d3f61242f06ae3e7f7548b385e183be739df1fa17251",

@@ -1,0 +1,175 @@
+module stapledons/sim/loop/biosphere
+
+-- D-194 (Mark, attended 2026-12-14): "some kind of seeded random seeding of what life evolves
+-- like in each place, given what exobiology we know and can speculate upon". Each living world
+-- gets a biosphere drawn by sunholo/biosphere from its own physics (the host's Teff and radius,
+-- the orbit, the planet's size) and 18 uniforms keyed by the run's seed and the world's id, so
+-- the same world in the same run is always the same biosphere.
+--
+-- Kernel-side and hidden: it reads Targets (truth), so only truth.ail calls it, and truth.ail
+-- hands it the life stage (only truth.ail reads histories). What leaves is a BiosphereView,
+-- and only at arrival, inside the hindsight report (D-68).
+
+import stapledons/sim/loop/types (BiosphereView, TraitView)
+import stapledons/sim/evidence (Target)
+import stapledons/sim/rng (keyed, idHash, unit53)
+import pkg/sunholo/biosphere/traits (WorldInput, Biosphere, Minds, drawBiosphere, buckets, contentKey, traitTable, uniformCount)
+import pkg/sunholo/biosphere/physics (semiMajorAu, luminositySun)
+import pkg/sunholo/worlds/planet_model (dwarfInTable, dwarfMassSun, massForRadius)
+import std/list (map, foldl, length, reverse)
+import std/math (sqrt)
+import std/option (Option, Some, None)
+import std/string (formatFixed, split, join, length as strLength, toUpper, substring)
+
+-- The host's age until star ages land (loop/star-age, sunholo/worlds): design, the Sun's.
+export pure func assumedAgeGyr() -> float = 4.5
+
+-- The widest line the report draws: a phone (48 columns) shows it whole.
+export pure func lineWidth() -> int = 48
+
+pure func clampF(x: float, lo: float, hi: float) -> float = if x < lo then lo else if x > hi then hi else x
+
+-- 18 uniforms of their own domain ("bio"), keyed by the world.
+export pure func bioUniforms(seed: int, world: string) -> [float] =
+  map(\n. unit53(keyed(seed, 0x62696f, idHash(world), n)), range0(uniformCount()))
+
+pure func range0(n: int) -> [int] = if n <= 0 then [] else range0(n - 1) ++ [n - 1]
+
+pure func starMassSun(tg: Target) -> float = if dwarfInTable(tg.teffK) then dwarfMassSun(tg.teffK) else 1.0
+
+-- The orbit: the target's semi-major axis, else Kepler's from its period, else where the
+-- star's light equals the Earth's.
+pure func orbitAu(tg: Target, mStar: float) -> float = match tg.aAu {
+  Some(a) => if a > 0.0 then a else sqrt(luminositySun(tg.teffK, tg.rSun)),
+  None => match tg.periodD { Some(p) => if p > 0.0 then semiMajorAu(p, mStar) else sqrt(luminositySun(tg.teffK, tg.rSun)), None => sqrt(luminositySun(tg.teffK, tg.rSun)) }
+}
+
+export pure func inputOf(seed: int, tg: Target, stage: string) -> WorldInput {
+  let m = starMassSun(tg)
+  let r = clampF(match tg.radiusEarth { Some(x) => x, None => 1.0 }, 0.5, 16.0)
+  let um = unit53(keyed(seed, 0x62696f, idHash(tg.world), 99))
+  {
+    teffK: tg.teffK, rStarSun: tg.rSun, mStarSun: m, ageGyr: assumedAgeGyr(), aAu: orbitAu(tg, m),
+    radiusEarth: r, massEarth: massForRadius(r, clampF(um, 0.0, 0.999999)), stage: stage
+  }
+}
+
+export pure func biosphereOf(seed: int, tg: Target, stage: string) -> Biosphere = drawBiosphere(inputOf(seed, tg, stage), bioUniforms(seed, tg.world))
+
+-- ------------------------------------------------------------------ the arrival report's words
+
+pure func cap(s: string) -> string = if strLength(s) == 0 then s else "${toUpper(substring(s, 0, 1))}${substring(s, 1, strLength(s))}"
+
+pure func starWord(c: string) -> string = match c { "M" => "red star", "K" => "orange star", "G" => "yellow star", _ => "white star" }
+
+pure func bandWord(nm: float) -> string = if nm < 520.0 then "violet" else if nm < 720.0 then "red" else if nm < 900.0 then "deep red" else "infrared"
+
+pure func colourWord(c: string) -> string = match c {
+  "near-black" => "near-black", "dark-purple" => "dark purple", "dark-red" => "dark red", "red-purple" => "red-purple",
+  "blue-tinted" => "blue-tinted", "amber" => "amber", "olive" => "olive", "green" => "green", _ => "pale"
+}
+
+pure func growthWord(b: Biosphere) -> string =
+  if b.energy == "chemosynthetic" then (if b.stage == "microbial" then "Microbial films" else "Colonies")
+  else if b.stage == "microbial" then (if b.realm == "ocean" then "Floating microbial scums" else "Microbial mats")
+  else if b.realm == "ocean" then "Floating meadows"
+  else if b.biome == "terminator" then "Twilight forests"
+  else if b.biome == "oases" then "Thickets"
+  else "Forests"
+
+pure func placeWords(b: Biosphere) -> string = match b.biome {
+  "terminator" => "along the terminator",
+  "substellar-sea" => "in an open sea under the star, ringed by ice",
+  "dayside" => "across the day side",
+  "under-ice" => "around vents in a dark sea under the ice",
+  "oases" => "in scattered oases",
+  "poles" => "toward the cooler poles",
+  _ => if b.realm == "ocean" then "across a world ocean" else if b.realm == "land" then "across dry continents" else "over land and sea"
+}
+
+-- What the pigments drink. Oxygen-making photosynthesis works in the visible (Earth's to about
+-- 750 nm); where the star's surface light peaks beyond that it drinks the scarce visible.
+pure func energyWords(b: Biosphere) -> string = match b.energy {
+  "chemosynthetic" => "fed by chemistry, not light",
+  "anoxygenic-nir" => "drinking the ${starWord(b.starClass)}'s infrared, making no oxygen",
+  "oxygenic-nir" => "drinking the ${starWord(b.starClass)}'s light deep into the infrared",
+  _ => if b.peakPhotonNm >= 720.0 then "drinking the ${starWord(b.starClass)}'s scarce visible light"
+    else "drinking the ${starWord(b.starClass)}'s ${bandWord(b.peakPhotonNm)} light"
+}
+
+pure func leafWord(b: Biosphere) -> string = if b.stage == "microbial" || b.energy == "chemosynthetic" then "they are" else if b.realm == "ocean" then "fronds" else "leaves"
+
+pure func lifeSentence(b: Biosphere) -> string =
+  "${growthWord(b)} ${placeWords(b)}; ${leafWord(b)} ${colourWord(b.colour)}, ${energyWords(b)}."
+
+export pure func massWords(kg: float) -> string =
+  if kg >= 1000.0 then "${formatFixed(kg / 1000.0, if kg >= 10000.0 then 0 else 1)} t" else if kg >= 10.0 then "${formatFixed(kg, 0)} kg" else "${formatFixed(kg, 1)} kg"
+
+pure func bodyWord(p: string) -> string = match p { "radial" => "Radial", "modular" => "Branching colonial", _ => "Two-sided" }
+
+pure func moverWord(realm: string) -> string = match realm { "ocean" => "swimmers", "under-ice" => "swimmers", "land" => "walkers", _ => "walkers and swimmers" }
+
+pure func flightWords(f: string) -> string = match f {
+  "giants" => "giant fliers ride the thick air",
+  "fliers" => "fliers in the air",
+  "small" => "only small things fly",
+  "gliders" => "gliders skim the waves",
+  _ => "nothing flies"
+}
+
+pure func bodySentence(b: Biosphere) -> string =
+  "${bodyWord(b.bodyPlan)} ${moverWord(b.realm)} up to ${massWords(b.largestKg)} under ${formatFixed(b.gravity, 2)} g; ${flightWords(b.flight)}."
+
+pure func socialWord(s: string) -> string = match s {
+  "eusocial" => "Hive", "kin-bands" => "Kin-band", "fission-fusion" => "Shifting-band", _ => "Solitary, networked"
+}
+
+pure func modeWords(m: string) -> string = match m {
+  "sound" => "in sound", "light" => "in flashes of colour", "electric" => "in electric fields", "chemical" => "in scent", _ => "by touch"
+}
+
+pure func rhythmWord(r: string) -> string = match r { "quick" => "quickly", "slow" => "slowly", _ => "in cycles" }
+
+pure func faceWords(m: Minds) -> string = if m.face then "faces" else "no faces"
+
+pure func mindSentence(b: Biosphere, m: Minds) -> string =
+  if b.stage == "minds-ended" then "${socialWord(m.sociality)} minds spoke ${modeWords(m.mode)}, ${rhythmWord(m.rhythm)}; ${faceWords(m)}, a ${m.script} script."
+  else "${socialWord(m.sociality)} minds speak ${modeWords(m.mode)}, ${rhythmWord(m.rhythm)}; ${faceWords(m)}, a ${m.script} script."
+
+pure func senseSentence(b: Biosphere) -> string = match b.vision {
+  "none" => "No eyes: touch, sound and taste in the dark.",
+  "violet-blue" => "Eyes tuned to violet and blue.",
+  "visible" => "Eyes see much as ours do.",
+  "deep-red" => "Eyes reach into the deep red.",
+  _ => "Eyes see in the near-infrared, blind to our blue."
+}
+
+pure func handSentence(b: Biosphere) -> string =
+  if b.chirality == "mirror-handed" then "Its molecules are mirror-handed to ours." else "Its molecules share our hand."
+
+export pure func sentences(b: Biosphere) -> [string] =
+  (if b.stage == "ecocide" then ["Scarred and poisoned: what lives clings on."] else []) ++
+  [lifeSentence(b)] ++
+  (if b.stage == "microbial" then [handSentence(b)] else [bodySentence(b)]) ++
+  (match b.minds { Some(m) => [mindSentence(b, m)], None => if b.stage == "microbial" then [] else [senseSentence(b)] })
+
+-- Greedy word wrap at width columns.
+export pure func wrap(text: string, width: int) -> [string] {
+  let words = split(text, " ")
+  let (done, cur) = foldl(\acc wd. {
+    let (ls, line) = acc
+    if line == "" then (ls, wd)
+    else if strLength(line) + 1 + strLength(wd) <= width then (ls, "${line} ${wd}")
+    else (line :: ls, wd)
+  }, ([], ""), words)
+  reverse(if cur == "" then done else cur :: done)
+}
+
+export pure func describe(b: Biosphere) -> [string] = foldl(\acc s. acc ++ wrap(s, lineWidth()), [], sentences(b))
+
+export pure func viewOf(b: Biosphere) -> BiosphereView = {
+  key: contentKey(b),
+  buckets: buckets(b),
+  lines: describe(b),
+  traits: map(\t. { key: t.key, value: t.value, label: t.label, source: t.source }, traitTable(b))
+}

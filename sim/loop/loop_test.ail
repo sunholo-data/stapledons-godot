@@ -19,7 +19,10 @@ import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName)
 import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith)
 import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
 import stapledons/sim/loop/actions (findPlan, refreshOptions)
-import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy, revealFate, passDistanceAu)
+import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy, revealFate, passDistanceAu, biosphereAt)
+import stapledons/sim/loop/biosphere (describe, lineWidth, bioUniforms)
+import pkg/sunholo/biosphere/traits (contentKey as bioKey)
+import std/string (length as strLen)
 import stapledons/sim/evidence (Target)
 import stapledons/sim/evidence (hasBeacon as evHasBeacon, beaconPrevalence as evBeaconPrevalence, beaconHearChance as evBeaconHearChance, narrowbandStatus as evNarrowbandStatus)
 import pkg/sunholo/observe/belief (HostFGK as bHostFGK)
@@ -908,6 +911,87 @@ pure func checkArrivalReport(seed: int) -> bool {
 
 test "arrivalReport: an arrival opens on the Hindsight report with the survey's options; each kinds column sums to one and every chance shows whole from 48 to 160 columns" { checkArrivalReport(126) }
 
+-- ------------------------------------------------------------------ biospheres (D-194)
+
+pure func livingKey(k: string) -> bool = k == "microbial" || k == "complex" || k == "pretech" || k == "technological" || k == "remnant" || k == "transcended" || k == "ecocide"
+
+pure func arrivedAt(seed: int) -> Session = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), ["1py"])
+
+-- An arrival at a living world reports its biosphere: a few plain lines, none wider than 48
+-- columns, each shown whole on the report from 48 to 160 columns; every trait labelled Known or
+-- Speculation with a source; the key is the world's own draw (truth.biosphereAt at arrival). A
+-- sterile world has none.
+pure func checkBiosphereArrival(seed: int) -> bool {
+  let s1 = arrivedAt(seed)
+  let v = observe(s1.st)
+  match v.hindsight {
+    None => false,
+    Some(h) => match h.biosphere {
+      None => not livingKey(h.actualState),
+      Some(b) => {
+        let truthKey = match find(\tg. tg.world == h.world, s1.st.truth.known) {
+          None => "",
+          Some(tg) => match biosphereAt(seed, tg, h.tArrive) { Some(x) => bioKey(x), None => "" }
+        }
+        let shown = all(\w. {
+          let ls = split(frame(defaultProfile(), s1.ui, v, w, 0), "\n")
+          all(\l. any(\fl. contains(fl, l), ls), b.lines)
+        }, [48, 56, 60, 100, 160])
+        livingKey(h.actualState) && length(b.lines) >= 2 && all(\l. strLen(l) <= lineWidth() && strLen(l) > 0, b.lines)
+          && all(\t. (t.label == "Known" || t.label == "Speculation") && t.source != "", b.traits) && length(b.traits) > 20
+          && b.key == truthKey && shown
+      }
+    }
+  }
+}
+
+test "biosphereArrival: an arrival at a living world describes its biosphere in lines of at most 48 columns, shown whole at every width, every trait labelled" { checkBiosphereArrival(126) && checkBiosphereArrival(11) && checkBiosphereArrival(7) }
+
+-- D-68: before arrival nothing of the biosphere reaches the View (no key, no line, in any
+-- projection the client may read): the same world's draw, made from the truth, is absent from the
+-- encoded View at the plan and appears once the ship is there.
+pure func checkBiosphereHidden(seed: int) -> bool {
+  let planned = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), ["1p"])
+  let s1 = arrivedAt(seed)
+  match (observe(s1.st)).hindsight {
+    None => false,
+    Some(h) => match h.biosphere {
+      None => true,
+      Some(b) => {
+        let before = encodeView(observe(planned.st))
+        let after = encodeView(observe(s1.st))
+        let leaked = contains(before, b.key) || any(\l. contains(before, l), b.lines) || contains(before, "\"biosphere\"")
+        (not leaked) && contains(after, b.key)
+      }
+    }
+  }
+}
+
+test "biosphereHidden: before arrival no trace of the biosphere is in the View; after it, it is" { checkBiosphereHidden(126) && checkBiosphereHidden(11) }
+
+-- Seeded from the world: the same seed and world give the same draw (and the same uniforms);
+-- another seed draws the census afresh; over seed 7's opening census the draws are varied.
+pure func checkBiosphereSeeded(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup())
+  let s8 = newGame(seed + 1, defaultSetup())
+  let keys = flatMap(\tg. match biosphereAt(seed, tg, 0.0) { Some(b) => [bioKey(b)], None => [] }, s0.truth.known)
+  let again = flatMap(\tg. match biosphereAt(seed, tg, 0.0) { Some(b) => [bioKey(b)], None => [] }, s0.truth.known)
+  let other = flatMap(\tg. match biosphereAt(seed + 1, tg, 0.0) { Some(b) => [bioKey(b)], None => [] }, s0.truth.known)
+  let distinct = foldl(\acc k. if any(\x. x == k, acc) then acc else acc ++ [k], [], keys)
+  keys == again && bioUniforms(seed, "w") == bioUniforms(seed, "w") && bioUniforms(seed, "w") != bioUniforms(seed + 1, "w")
+    && length(keys) > 0 && (keys != other || length(s8.truth.known) == 0) && length(distinct) * 2 >= length(keys)
+}
+
+test "biosphereSeeded: a world's biosphere is its own seeded draw, the same every time, and the census's draws vary" { checkBiosphereSeeded(7) }
+
+export pure func biosphereTrace(seed: int) -> string {
+  let s1 = arrivedAt(seed)
+  match (observe(s1.st)).hindsight {
+    None => "no arrival",
+    Some(h) => join("\n", ["${h.name}: ${h.actualLabel}"] ++ (match h.biosphere { None => ["no biosphere"], Some(b) => [b.key] ++ b.lines }))
+  }
+}
+
 -- Sirius A is an A1V star (V -1.46, Teff 9,940 K, about 25 suns, about 0.24 Gyr old; Liebert et al.
 -- 2005): outside the dwarf table, so no world is synthesised around it (Mark, seed 126 found
 -- "complex life" on a synthetic HZ world of an F-type Sirius the old row made, 1.57 suns).
@@ -1660,6 +1744,9 @@ export pure func loopVm(_u: int) -> string {
     ("ribbonStable", checkRibbonStable()),
     ("arrivalChart", checkArrivalChart(7)),
     ("arrivalReport", checkArrivalReport(126) && checkArrivalReport(7)),
+    ("biosphereArrival", checkBiosphereArrival(126) && checkBiosphereArrival(11) && checkBiosphereArrival(7)),
+    ("biosphereHidden", checkBiosphereHidden(126) && checkBiosphereHidden(11)),
+    ("biosphereSeeded", checkBiosphereSeeded(7)),
     ("siriusAStar", checkSiriusAStar()),
     ("canonFreeMass", checkCanonFreeMass()),
     ("smallChances", checkSmallChances(7)),

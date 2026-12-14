@@ -13,7 +13,9 @@ module stapledons/sim/loop/truth
 -- only what the ship can know: the observation records, the beliefs built from them
 -- (evidence.worldCandidates), where it looked, and, after arrival, the hindsight report.
 
-import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView, FateView)
+import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView, FateView, BiosphereView)
+import stapledons/sim/loop/biosphere (biosphereOf, viewOf)
+import pkg/sunholo/biosphere/traits (Biosphere)
 import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS, groupedYears)
 import stapledons/sim/loop/stars (loopStarRows)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
@@ -27,7 +29,7 @@ import pkg/sunholo/observe/belief (HostClass)
 
 import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeCoreSource, farFieldTechPool, queryStopTargets, localDisc, etaPerStar)
 import pkg/sunholo/worlds/disc (starsWithin)
-import pkg/sunholo/worlds/history (stateAt, Microbial, Complex, PreTech, Technological)
+import pkg/sunholo/worlds/history (PlanetState, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
 import pkg/sunholo/observe/beacon (designBeaconTargets)
 import stapledons/sim/lab_strategy (gaiaReachLy)
 import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
@@ -435,9 +437,28 @@ export pure func cruiseLookS() -> float = (shipSuite()).cruiseLookS
 pure func findKnown(world: string, ts: [Target]) -> Option[Target] =
   match ts { [] => None, t :: rest => if t.world == world then Some(t) else findKnown(world, rest) }
 
+-- ------------------------------------------------------------------ biospheres (D-194)
+
+-- The life stage a biosphere is drawn for (sunholo/biosphere's stages): none on a sterile world.
+export pure func bioStage(st: PlanetState) -> Option[string] = match st {
+  Sterile => None,
+  Microbial => Some("microbial"),
+  Complex => Some("complex"),
+  PreTech => Some("minds"),
+  Technological => Some("minds"),
+  Remnant => Some("minds-ended"),
+  Transcended => Some("minds-ended"),
+  Ecocide => Some("ecocide")
+}
+
+-- A target's biosphere at galaxy time t (hidden: the arrival report, the offline tools).
+export pure func biosphereAt(seed: int, tg: Target, t: float) -> Option[Biosphere] =
+  match bioStage(stateAt(tg.history, t)) { None => None, Some(stage) => Some(biosphereOf(seed, tg, stage)) }
+
 -- Arrival at galaxy time tArrive: hindsight.resolveArrival reads the world's history here and
--- nowhere else. The prediction column is the snapshot's, copied verbatim (AC12).
-export pure func arrivalReport(tr: Truth, snap: CommitSnapshot, tArrive: float) -> Option[HindsightView] =
+-- nowhere else. The prediction column is the snapshot's, copied verbatim (AC12). The biosphere
+-- found there (D-194) is the world's own draw for the run's seed, at the stage it is in now.
+export pure func arrivalReport(tr: Truth, seed: int, snap: CommitSnapshot, tArrive: float) -> Option[HindsightView] =
   match findKnown(snap.worldId, tr.known) {
     None => None,
     Some(tg) => {
@@ -460,7 +481,8 @@ export pure func arrivalReport(tr: Truth, snap: CommitSnapshot, tArrive: float) 
         actualLabel: stateLabel(r.actualState),
         outcome: outcomeKey(r.outcome),
         outcomeTitle: r.outcomeTitle,
-        outcomeSummary: r.outcomeSummary
+        outcomeSummary: r.outcomeSummary,
+        biosphere: match biosphereAt(seed, tg, tArrive) { Some(b) => Some(viewOf(b)), None => None }
       })
     }
   }
