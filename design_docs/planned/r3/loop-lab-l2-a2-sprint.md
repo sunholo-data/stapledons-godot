@@ -74,7 +74,7 @@ One attended executor, milestones of one to two hours: L2a and L2b on the first 
 | Risk | Mitigation |
 |---|---|
 | The bask branch changes `step.ail` and `actions.ail` meanwhile | Ship life lives in new modules with small hooks; `origin/play/loop-lab` merged at each milestone |
-| Births cost more drive mass than the loop's 20 t of free mass can carry (canon free mass is 50 t, D-75) | A finding for Mark, measured and reported, never tuned away |
+| Births cost more drive mass than the free mass can carry | Measured and reported, never tuned away. Resolved 2026-12-14: the loop starts with canon's 50 t (D-75; Mark, "lets move to 50t to be consistent") |
 | A live call freezes the screen | The TUI polls with a waiting cue and a timeout (12 s), then speaks the offline line |
 | A key leaks into a log or the run | Keys travel as 0600 files under `env -i`, as in the app; the run file carries replies, never request headers; the guard and a grep check |
 | crew_core's weekly drift is slow over a century on the interpreter | Measured in L2a; if it is, drift runs at the yearly step only and the finding is reported upstream |

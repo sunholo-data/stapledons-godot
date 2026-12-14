@@ -11,7 +11,7 @@ module stapledons/sim/loop/screens
 -- Each screen carries one named enhancement slot ("picture: …", "portrait: …", "sound: …")
 -- shown as a one-line caption until E1 brings pictures and sound.
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
-  CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView)
+  CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonSpans, ribbonHeader, mergeSpans)
@@ -87,11 +87,11 @@ pure func profileShort(kind: string) -> string = match kind {
 }
 
 pure func kindGlyph(kind: string) -> Span = match kind {
-  "techno" => sp(Warn, "◆"), "bio" => sp(Good, "●"), "hz" => sp(Plain, "○"), "home" => sp(Earth, "⌂"), _ => sp(Dim, "·")
+  "techno" => sp(Warn, "◆"), "bio" => sp(Good, "●"), "hz" => sp(Plain, "○"), "home" => sp(Earth, "⌂"), "hole" => sp(Bad, "◉"), _ => sp(Dim, "·")
 }
 
 pure func kindWord(kind: string) -> string = match kind {
-  "techno" => "technosignature", "bio" => "biosignature", "hz" => "habitable zone", "home" => "home", _ => kind
+  "techno" => "technosignature", "bio" => "biosignature", "hz" => "habitable zone", "home" => "home", "hole" => "black hole", _ => kind
 }
 
 pure func sureTone(sure: string) -> Tone = match sure { "strong" => Good, "hint" => Warn, _ => Dim }
@@ -406,7 +406,7 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
     None => None
   },
   Hindsight => if v.phase != "survey" then None else match v.decision {
-    Some(d) => Some(choiceRows(d, w) ++ [[]] ++ (match v.hindsight { Some(h) => hindsightHead(h) ++ [[sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]], None => [] })),
+    Some(d) => Some(choiceRows(d, w) ++ [[]] ++ (match v.hindsight { Some(h) => [[sp(Good, "◉ ${h.actualLabel}"), sp(Dim, " · "), sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ hindsightHead(h), None => [] })),
     None => None
   },
   _ => None
@@ -518,10 +518,18 @@ pure func shareText(f: float) -> string = "${show(roundInt(f * 100.0))}%"
 pure func crewLines(c: CrewView, w: int) -> [[Span]] =
   if not c.on then [] else
   [[sp(Strong, "crew "), tx("${thousands(c.total)} aboard · "), sp(Good, "calm ${shareText(c.calm)}"), tx(" · "), sp(Ship, "trust ${shareText(c.trusting)}"), tx(" · "),
-     sp(if c.unrest >= 0.35 then Bad else if c.unrest >= 0.2 then Warn else Dim, "unrest ${shareText(c.unrest)}"), sp(Dim, " · births: ${c.birthPolicy}")] ++
-     (if c.warned then [sp(Bad, "  mutiny warned")] else [])] ++
+     sp(if c.unrest >= 0.35 then Bad else if c.unrest >= 0.2 then Warn else Dim, "unrest ${shareText(c.unrest)}")] ++
+     (if c.warned then [sp(Bad, "  mutiny warned")] else [])] ++ moodBirthLine(c, w) ++
   (if c.growthMassKg > 0.0 then packGroups([[sp(Mass, "where the mass went: ${kilograms(c.growthMassKg)} of free mass")], [sp(Dim, "became ${thousands(roundInt(c.growthMassKg / 70.0))} more people, 70 kg each")]], w) else []) ++
   packGroups(map(\f. [faceGlyph(f.emotion), tx(" ${firstName(f.name)}")], c.faces), w)
+
+-- Births follow the people's mood (crew_core 0.7.0): the policy's rate is the most; strain and lost
+-- faith in the captain hold it lower. Per 1,000 adults aged 20 to 44 a year.
+pure func moodBirthWords(c: CrewView) -> [Span] =
+  if c.moodBirthRate < c.birthRate then [sp(Warn, "mood lowering them"), sp(Dim, ": ${show(c.moodBirthRate)} of ${show(c.birthRate)} a year per 1,000 adults 20-44")]
+  else [sp(Good, "the ship is settled"), sp(Dim, ": all ${show(c.birthRate)} a year per 1,000 adults 20-44")]
+
+pure func moodBirthLine(c: CrewView, w: int) -> [[Span]] = packGroups([[sp(Dim, "births: ${c.birthPolicy} · ")] ++ moodBirthWords(c)], w)
 
 -- The Crew panel (f): the faces, then every department's mood and trust as coloured strips.
 pure func crewScreen(v: View, w: int) -> [[Span]] = {
@@ -530,6 +538,7 @@ pure func crewScreen(v: View, w: int) -> [[Span]] = {
     let sw = if narrow(w) then 12 else 20
     let head = [[sp(Title, "the people aboard"), sp(Dim, "  ${thousands(c.total)} aboard · ${thousands(c.births)} born · ${thousands(c.deaths)} died · ${thousands(c.shipborn)} born aboard · oldest ${show(c.oldest)}")],
       [tx("   births: "), sp(Strong, c.birthPolicy), sp(Dim, " (the birth council sets it) · "), sp(Mass, "${kilograms(c.growthMassKg)} of drive mass turned into people"), sp(Dim, " (70 kg each above the most aboard)")],
+      [tx("   ")] ++ moodBirthWords(c),
       [tx("   unrest "), sp(if c.unrest >= 0.35 then Bad else Warn, shareText(c.unrest)), sp(Dim, " of adults trust the captain little or not at all: a warning at 35%, a mutiny at 50% two years after it")] ++
         (if c.warned then [sp(Bad, "  · warned")] else []), []]
     let faces = [[sp(Title, "the faces of the crew")]] ++ flatMap(\f. withBadges([tx("   "), faceGlyph(f.emotion), tx(" "), sp(Strong, f.name)],
@@ -681,6 +690,7 @@ pure func bridge(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
   spokenLines(v) ++ nowLines(v, w) ++ [[]] ++ homeList(u, v, w) ++ [[]] ++
   [[sp(Title, "clocks"), sp(Dim, "    watch tick "), sp(Strong, u.watch), sp(Dim, "  (t: off · month · year)")]] ++ clockLines(v.clocks, w) ++ [[]] ++
   (if v.crew.on then crewLines(v.crew, w) ++ [[]] else []) ++
+  (match v.hole { None => [], Some(_) => holeLines(v) ++ [[]] }) ++
   galaxyLines(v.galaxy) ++ [[]] ++
   (if w >= 96 then beside(left, 58, 2, right) else left ++ [[]] ++ right) ++ (if v.phase == "survey" || length(hindsightTeaser(v)) == 0 then [] else [[]] ++ hindsightTeaser(v))
 }
@@ -712,14 +722,14 @@ pure func pointTone(c: CandidateView) -> Tone =
   if c.kind == "techno" || c.techNow >= 0.05 then Warn else if c.kind == "bio" then Good else Plain
 
 pure func chartPoints(v: View, selected: int) -> [Point] =
-  map(\c. { x: sqrt(c.distanceLy), y: c.livingNow, key: candKeyLabel(c), tone: if isSel(c, selected) then Key else pointTone(c) }, v.candidates)
+  map(\c. { x: sqrt(c.distanceLy), y: c.livingNow, key: candKeyLabel(c), tone: if isSel(c, selected) then Key else pointTone(c) }, filter(\c. c.kind != "hole", v.candidates))
 
 pure func maxOf(xs: [float], floorV: float) -> float = foldl(\m x. if x > m then x else m, floorV, xs)
 
 pure func niceMax(x: float) -> float = if x <= 5.0 then 5.0 else if x <= 10.0 then 10.0 else if x <= 20.0 then 20.0 else if x <= 25.0 then 25.0 else if x <= 50.0 then 50.0 else if x <= 100.0 then 100.0 else if x <= 200.0 then 200.0 else if x <= 500.0 then 500.0 else 1000.0 * (1.0 + absFloat(x / 1000.0))
 
 pure func lifeCell(c: CandidateView) -> [Span] =
-  if c.kind == "home" then [sp(Dim, padTextLeft("—", 10)), sp(Dim, padTextLeft("—", 10))]
+  if c.kind == "home" || c.kind == "hole" then [sp(Dim, padTextLeft("—", 10)), sp(Dim, padTextLeft("—", 10))]
   else [sp(Good, padTextLeft(chanceShort(c.livingNow), 10)), sp(Warn, padTextLeft(chanceShort(c.techNow), 10))]
 
 -- Narrow screens (a phone, about 60 columns): tables drop a column or take two rows a line so
@@ -752,7 +762,7 @@ pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]
   -- stacked over the list (a narrow screen), the plot takes the screen's width
   let cw = if besidePlot then cw0 else maxInt(22, minInt(44, w - 12))
   let plotLines = chartXY(chartPoints(v, u.selected), [], sqrt(xmax), 1.0, cw, if h > 0 && h < 36 then 7 else 11, "distance (ly, √ scale)", "chance of life now", \x. fixed(x * x, 0), \y. pct(y)) ++
-    [[sp(Warn, "  ◆ minds"), sp(Good, "  ● life"), sp(Plain, "  ○ HZ only")]]
+    [[sp(Warn, "  ◆ minds"), sp(Good, "  ● life"), sp(Plain, "  ○ HZ only")] ++ (if any(\c. c.kind == "hole", v.candidates) then [sp(Bad, "  ◉ hole")] else [])]
   let live = starKeysLive(v)
   let lw = if besidePlot then minInt(66, w - cw - 10) else w
   let list = [listHeader(p, live, lw)] ++ map(\c. candidateRow(p, live, c, u.selected, lw), take(13, cs))
@@ -827,11 +837,39 @@ pure func reasonHead(p: Profile, v: View, c: CandidateView) -> [Span] =
   [sp(Title, "reason card "), starKey(starKeysLive(v), candKeyLabel(c)), tx(" "), kindGlyph(c.kind), tx(" "), sp(Strong, c.name), sp(Dim, " · ${kindWord(c.kind)} · ${c.sure} · ${fixed(c.distanceLy, 1)} ly")] ++
     (if p.lightAge then [sp(Light, " · light ${years(c.lightAgeYears)} y old")] else [])
 
-pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = {
+pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = if c.kind == "hole" then holeCard(p, v, c, w) else {
   let head = reasonHead(p, v, c)
   let now = if c.kind == "home" then [] else [sp(Dim, "   the light says now: "), sp(Good, "life "), tx(chance(c.livingNow)), sp(Warn, "  minds "), tx(chance(c.techNow))]
   let sig = if now == [] && c.signals == [] then [] else [now ++ (if c.signals == [] then [] else [sp(Dim, "  · seen: ${join(", ", c.signals)}")])]
   [head] ++ sig ++ asOfNow(v) ++ profileHeaderRows(p, w) ++ flatMap(\pr. profileRows(p, v, pr, w), c.profiles) ++ offerLines(p, v, c)
+}
+
+-- The rogue black hole's card (§1.7): what the ship knows of it, then the burns there (priced to
+-- where it will be). No chance of life: there is no world.
+pure func holeCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] =
+  [[sp(Title, "reason card "), starKey(starKeysLive(v), candKeyLabel(c)), tx(" "), kindGlyph(c.kind), tx(" "), sp(Strong, c.name), sp(Dim, " · ${fixed(c.distanceLy, 1)} ly")]] ++
+  holeFacts(v) ++ asOfNow(v) ++ profileHeaderRows(p, w) ++ flatMap(\pr. profileRows(p, v, pr, w), c.profiles) ++
+  [[sp(Dim, "   priced to where it will be: it closes on the Sun as you fly")]]
+
+pure func holeFacts(v: View) -> [[Span]] = match v.hole {
+  None => [],
+  Some(h) => [[sp(Dim, "   dark, "), tx("${fixed(h.massSun, 0)} suns"), sp(Dim, ", spinning, no corona: "), sp(Good, "the strongest lens in reach")],
+    [sp(Dim, "   closing on the Sun at "), tx("${fixed(h.speedKmS, 0)} km/s"), sp(Dim, ": it passes in "), sp(Earth, "${thousands(roundInt(h.yearsToPass))} Earth y")],
+    [sp(Dim, "   seen by: ${join(", ", h.seenBy)}")]]
+}
+
+-- The Bridge's doom lines (§1.7): canon's title card, then the hole as the ship knows it.
+pure func holeLines(v: View) -> [[Span]] = match v.hole {
+  None => [],
+  Some(h) => [[sp(Title, "the rogue black hole"), sp(Dim, "  "), tx("${fixed(h.distanceLy, 1)} ly away"), sp(Dim, " · Sun ${fixed(h.distanceFromSolLy, 1)} ly")],
+    [sp(Dim, "   passes the Sun in "), sp(Earth, "${thousands(roundInt(h.yearsToPass))} Earth y"), sp(Dim, " · "), tx("${fixed(h.massSun, 0)} suns at ${fixed(h.speedKmS, 0)} km/s")],
+    [sp(Dim, "   ${h.difficulty}: Earth had ${thousands(roundInt(h.passEarthYears))} years from the emergence")]] ++
+    (if h.earthConfirmed then [[sp(Dim, "   Earth's astrometry confirms it")]] else [[sp(Dim, "   Earth has not yet confirmed it")]])
+}
+
+pure func fateLines(c: ChronicleView) -> [[Span]] = match c.fate {
+  None => [],
+  Some(f) => [[], [sp(Title, "Earth's fate  "), sp(Bad, f.fate)]] ++ map(\l. [tx("   "), sp(Dim, l)], f.lines)
 }
 
 -- ------------------------------------------------------------------ Plans
@@ -1014,22 +1052,34 @@ pure func ribbonScreen(u: UiView, v: View, w: int) -> [[Span]] = {
 
 -- ------------------------------------------------------------------ Hindsight
 
-pure func beliefCol(b: BeliefView, i: int, tone: Tone) -> [Span] = bar(tone, nthF(b.p, i), 8) ++ [sp(tone, padText(" ${chanceShort(nthF(b.p, i))}", 9))]
+-- One column of a kinds table: a bar and its chance. The chance column is 10 cells, the widest
+-- chanceShort can be (" 1 in 1.3k"), so a figure is never cut (Mark, seed 126: "1 in 1.3k" was
+-- clipped to "1 in 1.3", which read as 77 % beside an empty bar). Narrow screens drop the bar.
+pure func beliefCol(b: BeliefView, i: int, tone: Tone, bars: bool) -> [Span] =
+  (if bars then bar(tone, nthF(b.p, i), 8) else []) ++ [sp(tone, padText(" ${chanceShort(nthF(b.p, i))}", 10))]
 
+-- The arrival report (Mark, 2026-12-14: "when we fly to a world it should open on the report"):
+-- what was there first, then what the light said and what was predicted, kind by kind, then how
+-- old the light was, then the survey's options. Each column is one belief over the eight kinds
+-- (it sums to one); 70 columns and up draw a bar beside each chance.
 pure func hindsightScreen(v: View, w: int) -> [[Span]] = match v.hindsight {
   None => [[sp(Dim, "no arrival yet: hindsight compares what the light said with what was there")]] ++ surveyOptions(v, w),
   Some(h) => {
+    let bars = not narrow(w)
+    let colW = if bars then 19 else 11
     let pred = match h.predictedAtArrival { Some(b) => b, None => { p: [] } }
-    let head = hindsightHead(h)
-    let cols = [[sp(Dim, padText("", 14)), sp(Light, padText("light said", 19)), sp(Spire, padText(if h.predicted == "exact" then "predicted" else "no prediction", 19)), sp(Good, "there")]]
+    let found = [[sp(Title, if v.phase == "survey" then "arrived " else "last arrival "), sp(Strong, h.name)],
+      [sp(Good, "◉ ${h.actualLabel}"), sp(Dim, " · "), sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]]
+    let lead = if bars then "" else " "
+    let cols = [[sp(Dim, padText("", 14)), sp(Light, padText("${lead}light said", colW)), sp(Spire, padText(if h.predicted == "exact" then "${lead}predicted" else "${lead}no prediction", colW)), sp(Good, "there")]]
     let rows = map(\ix. {
       let (i, name) = ix
       let here = name == h.actualState
-      [sp(if here then Strong else Plain, padText(name, 14))] ++ beliefCol(h.beliefAtCommit, i, Light) ++ [tx("  ")] ++
-        (if h.predicted == "exact" then beliefCol(pred, i, Spire) else [sp(Dim, padText("     —", 17))]) ++ [tx("  ")] ++
-        (if here then [sp(Good, "◉ ${h.actualLabel}")] else [sp(Dim, "·")])
+      [sp(if here then Strong else Plain, padText(name, 14))] ++ beliefCol(h.beliefAtCommit, i, Light, bars) ++ [tx(" ")] ++
+        (if h.predicted == "exact" then beliefCol(pred, i, Spire, bars) else [sp(Dim, padText("     —", colW - 1))]) ++ [tx(" ")] ++
+        (if here then [sp(Good, "◉")] else [sp(Dim, "·")])
     }, enumerate(stateNames()))
-    head ++ [[]] ++ cols ++ rows ++ [[], [sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ surveyOptions(v, w)
+    found ++ [[]] ++ cols ++ rows ++ [[]] ++ hindsightHead(h) ++ surveyOptions(v, w)
   }
 }
 
@@ -1116,6 +1166,7 @@ pure func chronicleScreen(v: View, w: int) -> [[Span]] = match v.ending {
     [[], [sp(Title, "stars visited "), tx(if c.starsVisited == [] then "none" else join(" → ", map(\id. visitedName(c.legs, id), c.starsVisited)))]] ++
     (if length(c.hindsights) == 0 then [] else [[], [sp(Title, "what the light said, and what was there")]] ++
       map(\h. [tx("   "), sp(Strong, padText(h.name, 28)), sp(Light, padText("light ${years(h.totalStalenessYears)} y stale", 22)), tx(h.outcomeTitle)], c.hindsights)) ++
+    fateLines(c) ++
     [[], [sp(Title, "which universe this was")]] ++ map(\l. [tx("   "), sp(Dim, l)], c.universe.lines)
   }
 }

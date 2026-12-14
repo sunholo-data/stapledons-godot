@@ -20,7 +20,10 @@ pure func loopStarRowsA() -> [StarRow] = [
   rowOf("Barnards", { x: 4.954497, y: 2.982781, z: 1.451172 }, 9.5, 3250.0, 0, []),
   rowOf("Wolf359", { x: 0.0 - 1.917, y: 0.0 - 3.940, z: 6.520 }, 13.5, 2805.0, 0, []),
   rowOf("Lalande21185", { x: 0.0 - 3.438, y: 0.0 - 0.311, z: 7.552 }, 7.5, 3569.0, 0, []),
-  rowOf("Sirius", { x: 0.0 - 5.771, y: 0.0 - 6.238, z: 0.0 - 1.329 }, 1.4, 6100.0, 0, []),
+  -- Sirius A: V -1.46 and Teff 9,940 K (SIMBAD; Adelman 2004), not the frozen set's V 1.4, 6,100 K,
+  -- which inferred 1.57 suns and an F-type host for a synthetic HZ world. An A1V star (about 25
+  -- suns, Liebert et al. 2005) is outside the dwarf table, so no world is synthesised around it.
+  rowOf("Sirius", { x: 0.0 - 5.771, y: 0.0 - 6.238, z: 0.0 - 1.329 }, 0.0 - 1.46, 9940.0, 0, []),
   rowOf("Ross154", { x: 9.363, y: 1.872, z: 0.0 - 1.733 }, 10.4, 3250.0, 0, []),
   rowOf("EpsEri", { x: 0.0 - 6.752873, y: 0.0 - 1.916121, z: 0.0 - 7.810963 }, 3.7, 5001.0, 0, [])
 ]

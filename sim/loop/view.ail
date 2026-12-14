@@ -8,13 +8,14 @@ module stapledons/sim/loop/view
 
 import stapledons/sim/loop/types (View, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
-  CrewView, CohortView, FaceView, SpeakerView)
+  CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView)
+import stapledons/sim/loop/hole (holeName, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
 import stapledons/sim/loop/knowledge (galaxyOf)
-import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare, trustingShare, shipbornCount, oldestAboard, speakerName, speakerEmotion)
+import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare, trustingShare, shipbornCount, oldestAboard, speakerName, speakerEmotion, moodRate)
 import pkg/sunholo/crew_core/cohorts (Cohort, headcount, total, pressure)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
   startMassKg, origin, phaseName, recentEvents)
-import stapledons/sim/loop/actions (legal, planKey, profileCost)
+import stapledons/sim/loop/actions (legal, planKey, profileCost, noWorld)
 import stapledons/sim/loop/convert (beliefView, offerView, predictionLaw, predictionReason, predictionBelief)
 import stapledons/sim/evidence (toWorldsBelief)
 import stapledons/sim/finder (shipNeeds, offerAtArrival)
@@ -86,12 +87,12 @@ pure func profileOf(o: DestOption, i: int, bp: BurnProfile) -> ProfileView = {
   earthPerShipYear: earthPerShip(profileCost(o, bp)),
   affordable: bp.affordable,
   massReserveFraction: bp.massReserveFraction,
-  predicted: if o.isHome then "none" else predictionLaw(bp.arrivalPrediction),
-  noPredictionReason: if o.isHome then "home" else predictionReason(bp.arrivalPrediction),
-  arrivalBelief: if o.isHome then None else predictionBelief(bp.arrivalPrediction),
-  livingAtArrival: if o.isHome then 0.0 else bp.livingProbAtArrival,
-  techAtArrival: if o.isHome then 0.0 else bp.techProbAtArrival,
-  offer: if o.isHome then None else match offerAtArrival(bp.arrivalPrediction) { Some(of) => Some(offerView(of)), None => None }
+  predicted: if noWorld(o) then "none" else predictionLaw(bp.arrivalPrediction),
+  noPredictionReason: if o.isHome then "home" else if noWorld(o) then "no world" else predictionReason(bp.arrivalPrediction),
+  arrivalBelief: if noWorld(o) then None else predictionBelief(bp.arrivalPrediction),
+  livingAtArrival: if noWorld(o) then 0.0 else bp.livingProbAtArrival,
+  techAtArrival: if noWorld(o) then 0.0 else bp.techProbAtArrival,
+  offer: if noWorld(o) then None else match offerAtArrival(bp.arrivalPrediction) { Some(of) => Some(offerView(of)), None => None }
 }
 
 pure func candidateOf(o: DestOption) -> CandidateView = {
@@ -135,6 +136,8 @@ pure func crewOf(s: GameState) -> CrewView = {
     births: l.pop.births,
     deaths: l.pop.deaths,
     birthPolicy: l.pop.birthPolicy,
+    birthRate: if l.on then (moodRate(l.pop)).policy else 0,
+    moodBirthRate: if l.on then (moodRate(l.pop)).mood else 0,
     calm: calmShare(l.pop),
     trusting: trustingShare(l.pop),
     unrest: intToFloat(unrestMilli(l.pop)) / 1000.0,
@@ -159,7 +162,7 @@ pure func cruiseOf(f: Flight) -> CruiseView = {
   doneShipYears: f.done
 }
 
-pure func chronicleOf(s: GameState, kind: string, text: string, u: UniverseView) -> ChronicleView = {
+pure func chronicleOf(s: GameState, kind: string, text: string, u: UniverseView, fate: Option[FateView]) -> ChronicleView = {
   kind: kind,
   text: text,
   legs: s.legs,
@@ -169,7 +172,8 @@ pure func chronicleOf(s: GameState, kind: string, text: string, u: UniverseView)
   captainAge: s.params.startAge + s.tau,
   freeMassKg: s.ledger.freeMassKg,
   hindsights: s.hindsights,
-  universe: u
+  universe: u,
+  fate: fate
 }
 
 export pure func observe(s: GameState) -> View = {
@@ -199,12 +203,41 @@ export pure func observe(s: GameState) -> View = {
   legs: s.legs,
   recent: recentEvents(s),
   actions: legal(s),
-  ending: match s.phase { Over(e) => Some(chronicleOf(s, e.kind, e.text, e.universe)), _ => None },
+  ending: match s.phase { Over(e) => Some(chronicleOf(s, e.kind, e.text, e.universe, e.fate)), _ => None },
   stretch: s.stretch,
   galaxy: galaxyOf(s.knowledge),
   crew: crewOf(s),
-  spoken: s.spoken
+  spoken: s.spoken,
+  hole: holeOf(s)
 }
+
+-- ------------------------------------------------------------------ the rogue hole (§1.7)
+
+-- What the ship knows of the hole: its records (mass, spin, speed, so where it is and when it
+-- passes), the lensed sky astern, and Earth's astrometry once Earth has had a year of parallax
+-- after the ship told it (at the throw's arrival) and that answer's light has reached the ship.
+-- Never how close it will pass.
+pure func holeOf(s: GameState) -> Option[HoleView] =
+  if s.setup.opening != "hole" then None else {
+    let n = s.setup.earthClockYears;
+    let p = holeAt(n, s.t);
+    let told = (throwPlan(n)).trip.galaxyTime;
+    let confirmed = seenAt(s.t, s.pos, origin()) >= told + 1.0;
+    Some({
+      name: holeName(),
+      difficulty: s.setup.difficulty,
+      massSun: holeMassSun(),
+      spin: holeSpin(),
+      speedKmS: holeSpeedKmS(),
+      x: p.x, y: p.y, z: p.z,
+      distanceLy: holeDistanceLy(n, s.t, s.pos),
+      distanceFromSolLy: norm(p),
+      passEarthYears: n,
+      yearsToPass: n - s.t,
+      seenBy: ["the ship's records of the emergence", "the lensed sky astern"] ++ (if confirmed then ["Earth's astrometry"] else []),
+      earthConfirmed: confirmed
+    })
+  }
 
 -- ------------------------------------------------------------------ JSON (snake_case)
 
@@ -263,6 +296,7 @@ pure func ints(xs: [int]) -> Json = ja(map(jint, xs))
 
 pure func crewJ(c: CrewView) -> Json =
   jo([kv("on", jb(c.on)), kv("total", jint(c.total)), kv("births", jint(c.births)), kv("deaths", jint(c.deaths)), kv("birth_policy", js(c.birthPolicy)),
+    kv("birth_rate", jint(c.birthRate)), kv("mood_birth_rate", jint(c.moodBirthRate)),
     kv("calm", jnum(c.calm)), kv("trusting", jnum(c.trusting)), kv("unrest", jnum(c.unrest)), kv("warned", jb(c.warned)),
     kv("growth_mass_kg", jnum(c.growthMassKg)), kv("shipborn", jint(c.shipborn)), kv("oldest", jint(c.oldest)),
     kv("cohorts", ja(map(\k. jo([kv("id", js(k.id)), kv("department", js(k.department)), kv("shipborn", jb(k.shipborn)), kv("headcount", jint(k.headcount)),
@@ -273,7 +307,18 @@ pure func crewJ(c: CrewView) -> Json =
 pure func chronicleJ(c: ChronicleView) -> Json =
   jo([kv("kind", js(c.kind)), kv("text", js(c.text)), kv("legs", ja(map(legJ, c.legs))), kv("stars_visited", strs(c.starsVisited)),
     kv("ship_years", jnum(c.shipYears)), kv("earth_years", jnum(c.earthYears)), kv("captain_age", jnum(c.captainAge)),
-    kv("free_mass_kg", jnum(c.freeMassKg)), kv("hindsights", ja(map(hindsightJ, c.hindsights))), kv("universe", universeJ(c.universe))])
+    kv("free_mass_kg", jnum(c.freeMassKg)), kv("hindsights", ja(map(hindsightJ, c.hindsights))), kv("universe", universeJ(c.universe))] ++
+    (match c.fate { Some(f) => [kv("fate", fateJ(f))], None => [] }))
+
+-- Earth's fate and the hole: written only when there is one, so a Sol-start View's JSON is the
+-- same as before §1.7.
+pure func fateJ(f: FateView) -> Json =
+  jo([kv("fate", js(f.fate)), kv("at_n", jb(f.atN)), kv("pass_au", jnum(f.passAu)), kv("kick", jnum(f.kick)), kv("chaotic", jb(f.chaotic)), kv("lines", strs(f.lines))])
+
+pure func holeJ(h: HoleView) -> Json =
+  jo([kv("name", js(h.name)), kv("difficulty", js(h.difficulty)), kv("mass_sun", jnum(h.massSun)), kv("spin", jnum(h.spin)), kv("speed_km_s", jnum(h.speedKmS)),
+    kv("x", jnum(h.x)), kv("y", jnum(h.y)), kv("z", jnum(h.z)), kv("distance_ly", jnum(h.distanceLy)), kv("distance_from_sol_ly", jnum(h.distanceFromSolLy)),
+    kv("pass_earth_years", jnum(h.passEarthYears)), kv("years_to_pass", jnum(h.yearsToPass)), kv("seen_by", strs(h.seenBy)), kv("earth_confirmed", jb(h.earthConfirmed))])
 
 pure func universeJ(u: UniverseView) -> Json =
   jo([kv("mode", js(u.mode)), kv("name", js(u.name)), kv("draw_index", jint(u.drawIndex)), kv("one_in_n", jnum(u.oneInN)),
@@ -322,6 +367,7 @@ export pure func viewJson(v: View) -> Json =
     kv("stretch", match v.stretch { Some(st) => stretchJ(st), None => jn() }),
     kv("galaxy", galaxyJ(v.galaxy)), kv("crew", crewJ(v.crew)),
     kv("spoken", match v.spoken { Some(sp) => jo([kv("speaker", js(sp.speaker)), kv("name", js(sp.name)), kv("emotion", js(sp.emotion)),
-      kv("text", js(sp.text)), kv("via", js(sp.via)), kv("damaged", jb(sp.damaged))]), None => jn() })])
+      kv("text", js(sp.text)), kv("via", js(sp.via)), kv("damaged", jb(sp.damaged))]), None => jn() })] ++
+    (match v.hole { Some(h) => [kv("hole", holeJ(h))], None => [] }))
 
 export pure func encodeView(v: View) -> string = encode(viewJson(v))

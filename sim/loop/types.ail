@@ -43,6 +43,17 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --   beacons        §1.6: beacons aimed at living stars are heard where the ship listens
 --                  (evidence.beaconsAtRest). A run recorded before them has no beacons in its
 --                  header and replays without them, as it was played
+--   opening        §1.7 (D-192): "hole", canon's opening: the run begins at emergence from the
+--                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
+--                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
+--                  the start before it: the ship waits at Sol and Earth has 100,000 years
+--   difficulty     with the hole: "gentle" | "standard" | "hard", N = 24,000 | 16,000 | 10,000
+--                  Earth years (earth-fate-home R1, D-87); "" at Sol
+--
+-- The setup ids a run header names (record.setupFor): "standard" is the Sol start (every run
+-- recorded before §1.7 says it), "sol" the same start named for what it is, "hole-gentle",
+-- "hole-standard" and "hole-hard" canon's opening at each difficulty (make play's default is
+-- hole-standard), "test-dilemma" the Sol start with the test dilemma.
 export type Setup = {
   setupId: string,
   universe: string,
@@ -51,9 +62,12 @@ export type Setup = {
   maxCandidates: int,
   testDilemmaAt: Option[float],
   life: bool,
-  beacons: bool
+  beacons: bool,
+  opening: string,
+  difficulty: string
 }
 
+-- The Sol start (the kernel before §1.7): kept for old runs and tests.
 export pure func defaultSetup() -> Setup = {
   setupId: "standard",
   universe: "select",
@@ -62,7 +76,31 @@ export pure func defaultSetup() -> Setup = {
   maxCandidates: 12,
   testDilemmaAt: None,
   life: true,
-  beacons: true
+  beacons: true,
+  opening: "sol",
+  difficulty: ""
+}
+
+-- N, Earth's years from the emergence to the hole's pass, per difficulty (earth-fate-home R1:
+-- Gentle 24,000, Standard 16,000, Hard 10,000; Mark 2026-10-19, D-87; D-192 "N ... instead of
+-- 100,000"). An unknown difficulty reads as Standard; difficultyKnown says which are known.
+export pure func difficulties() -> [string] = ["gentle", "standard", "hard"]
+export pure func difficultyKnown(d: string) -> bool = d == "gentle" || d == "standard" || d == "hard"
+export pure func difficultyYears(d: string) -> float =
+  if d == "gentle" then 24000.0 else if d == "hard" then 10000.0 else 16000.0
+
+-- Canon's opening (§1.7) at a difficulty: the play default is canonSetup("standard").
+export pure func canonSetup(d: string) -> Setup = {
+  setupId: "hole-${if difficultyKnown(d) then d else "standard"}",
+  universe: "select",
+  earthClockYears: difficultyYears(d),
+  endAge: 100.0,
+  maxCandidates: 12,
+  testDilemmaAt: None,
+  life: true,
+  beacons: true,
+  opening: "hole",
+  difficulty: if difficultyKnown(d) then d else "standard"
 }
 
 -- ------------------------------------------------------------------ actions
@@ -245,12 +283,17 @@ export type CohortView = { id: string, department: string, shipborn: bool, headc
 -- high or fair; unrest: the adults' share with low or no trust (a mutiny warning at 35%, a
 -- mutiny after a warning at 50%). growthMassKg: free mass turned into people so far (70 kg each
 -- above the most the ship has carried, RES-43). on: false for a run recorded before L2.
+-- birthRate: the policy's births a year per 1,000 adults aged 20 to 44; moodBirthRate: what the
+-- people's mood lets through now (the policy's rate times the calm share times the trusting share,
+-- crew_core 0.7.0 birthOdds; Mark 2026-12-14: births follow the mood of the people).
 export type CrewView = {
   on: bool,
   total: int,
   births: int,
   deaths: int,
   birthPolicy: string,
+  birthRate: int,
+  moodBirthRate: int,
   calm: float,
   trusting: float,
   unrest: float,
@@ -379,8 +422,22 @@ export type UniverseView = {
   lines: [string]
 }
 
+-- Earth's fate (§1.7; earth-fate-home §2), told only in the chronicle: the run's end reveals the
+-- hole's pass as it reveals the universe (D-68). Decided at N from the state of the run then:
+-- Saved needs a salvation path completed and Captured by choice the Sargasso path, and the loop has
+-- none yet, so the fate is the physical outcome of the pass, from the tidal kick it gives Earth.
+--   fate          "saved" | "scorched" | "ejected" | "captured"
+--   atN           Earth's clock reached N during the run; false: the pass came after the voyage
+--                 ended, and nothing done in it could change it
+--   passAu        how close the hole passed the Sun (AU)
+--   kick          the change in Earth's orbital speed as a fraction of it (impulse approximation)
+--   chaotic       the pass came within a few AU, where Earth is ejected or captured by chance
+--   lines         the same facts as sentences of at most 76 characters
+export type FateView = { fate: string, atN: bool, passAu: float, kick: float, chaotic: bool, lines: [string] }
+
 -- The run's end, as facts: no score and no good or bad label (Pillar 2).
---   kind  "captain_died" | "earth_clock" | "ended_at_sol"
+--   kind  "captain_died" | "earth_clock" | "ended_at_sol" | "mutiny"
+--   fate  Earth's fate, with canon's opening (§1.7); None at the Sol start
 export type ChronicleView = {
   kind: string,
   text: string,
@@ -391,7 +448,8 @@ export type ChronicleView = {
   captainAge: float,
   freeMassKg: float,
   hindsights: [HindsightView],
-  universe: UniverseView
+  universe: UniverseView,
+  fate: Option[FateView]
 }
 
 -- Everything a player may see. phase: "docked" | "planned" | "decision" | "survey" | "ended".
@@ -418,6 +476,32 @@ export type VoiceReply = { text: string, via: string }
 -- they came (live or offline) and whether a reply was refused (transmission damaged).
 export type SpokenView = { speaker: string, name: string, emotion: string, text: string, via: string, damaged: bool }
 
+-- The rogue black hole (§1.7, D-192), as the ship knows it: its records of the emergence (mass,
+-- spin, the speed it closes on the Sun at and so N, when it passes), the lensed sky astern, and
+-- Earth's astrometry once Earth, told where to look, has had a year of parallax and its answer has
+-- reached the ship. Never the pass distance: how close it comes is hidden (D-68) until the end.
+--   x y z, distanceLy  where it is now (ly), on the line from its emergence to the Sun; the
+--                      distance from the ship now
+--   passEarthYears     Earth's clock at the pass (N); yearsToPass: N less Earth's clock now
+--   seenBy             what shows it, in words
+--   earthConfirmed     Earth's confirmation has reached the ship
+export type HoleView = {
+  name: string,
+  difficulty: string,
+  massSun: float,
+  spin: float,
+  speedKmS: float,
+  x: float,
+  y: float,
+  z: float,
+  distanceLy: float,
+  distanceFromSolLy: float,
+  passEarthYears: float,
+  yearsToPass: float,
+  seenBy: [string],
+  earthConfirmed: bool
+}
+
 export type View = {
   kernel: string,
   setupId: string,
@@ -439,5 +523,6 @@ export type View = {
   stretch: Option[StretchView],
   galaxy: GalaxyView,
   crew: CrewView,
-  spoken: Option[SpokenView]
+  spoken: Option[SpokenView],
+  hole: Option[HoleView]
 }

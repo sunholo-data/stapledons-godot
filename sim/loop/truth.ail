@@ -13,14 +13,15 @@ module stapledons/sim/loop/truth
 -- only what the ship can know: the observation records, the beliefs built from them
 -- (evidence.worldCandidates), where it looked, and, after arrival, the hindsight report.
 
-import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView)
+import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView, FateView)
+import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS, groupedYears)
 import stapledons/sim/loop/stars (loopStarRows)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
 import stapledons/sim/data/detect (Suite, shipSuite)
 import stapledons/sim/data/presets (Preset, presetOf)
 import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LySetting, selectUniverseWithProb, selectUniverseWithCap,
   defaultSelectionCap, canonBaseline, epicSectorRadiusLy, epicEarthBudgetYr)
-import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, BeaconSite, observeAtStop, observeAtRest, beaconsAtRest, lensLook, radioRestReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
+import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, BeaconSite, observeAtStop, observeAtRest, beaconsAtRest, lensLook, lensRadio, radioRestReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
   inSystemLy)
 import pkg/sunholo/observe/belief (HostClass)
 
@@ -36,7 +37,9 @@ import pkg/sunholo/worlds/dial (Dial, Params as WorldParams, applyDial, zeroDial
 import pkg/sunholo/worlds/baseline (Factor, medianOf)
 import pkg/sunholo/worlds/selection (Probability, Band, Between, AtLeast, AtMost, AnyCount, accepts)
 import std/string (startsWith, substring, formatFixed, length as strLength)
-import std/math (log10)
+import std/math (log10, log, exp)
+import stapledons/sim/rng (keyed, idHash, unit53)
+import pkg/sunholo/observe/encounter (earthKickFraction)
 import pkg/sunholo/worlds/propagate (Belief)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/list (map, filter, flatMap, foldl, any, length, nthOr)
@@ -51,7 +54,9 @@ export type Truth = {
   priorBelief: Belief,
   farPool: [Target],
   known: [Target],
-  universe: SelectedUniverse
+  universe: SelectedUniverse,
+  passAu: float,
+  fateDraw: float
 }
 
 -- ------------------------------------------------------------------ the universe (design §1)
@@ -148,8 +153,63 @@ export pure func newTruth(seed: int, setup: Setup) -> Truth {
     priorBelief: toWorldsBelief(priorV),
     farPool: farFieldTechPool(src, seed, wParams, reachLy),
     known: [],
-    universe: u
+    universe: u,
+    passAu: passDistanceAu(seed),
+    fateDraw: unit53(keyed(seed, 0x666174, idHash("fate"), 1))
   }
+}
+
+-- ------------------------------------------------------------------ the rogue hole's pass (§1.7)
+
+-- How close the rogue black hole will pass the Sun (AU): hidden (D-68; earth-fate-home §2: "the
+-- pass distance q, a hidden world-gen draw from the seed"). Drawn once per seed, log-uniform from
+-- 1 to 30 AU (Design: canon gives no law. The premise's table runs from 5 to 100 AU and calls 10 AU
+-- "inside Saturn"; a pass inside Neptune's orbit is one canon calls a doom, a few per cent of
+-- Earth's orbital speed or more at 45 km/s; OQ for Mark). The same seed draws the same pass in
+-- every setup, so a Sol start's universe is unchanged.
+-- Earth's fate (earth-fate-home §2, rule 4; the loop has no salvation, evacuation or Sargasso
+-- path yet, so rules 1-3 cannot apply): the physical outcome from the pass distance, through the
+-- tidal kick the pass gives Earth (premise §1: dv/v in the impulse approximation, sunholo/observe
+-- encounter.earthKickFraction, impulse approximation). A pass within a few AU (3 AU, Design) is chaotic: Earth is ejected
+-- or captured into orbit around the hole, chosen from the seed (one draw, even odds, Design). Past
+-- it, a kick of 10 % or more ends habitability (premise §1) and Earth is ejected (canon says
+-- "ejected or captured"; the loop lets a capture happen only in a chaotic pass, D-192 brief); below
+-- it Earth's orbit turns eccentric: scorched. Saved needs a completed salvation path, and none
+-- exists. Told whatever ends the run (premise §2: "Earth's fate is always shown at the end").
+export pure func chaoticPassAu() -> float = 3.0
+export pure func habitableKick() -> float = 0.10
+
+pure func pctText(x: float) -> string = if x >= 0.1 then "${formatFixed(x * 100.0, 0)} %" else "${formatFixed(x * 100.0, 1)} %"
+
+export pure func revealFate(tr: Truth, setup: Setup, t: float) -> Option[FateView] =
+  if setup.opening != "hole" then None else {
+    let q = tr.passAu;
+    let kick = earthKickFraction(holeMassSun(), q, holeSpeedKmS());
+    let chaotic = q <= chaoticPassAu();
+    let fate = if chaotic then (if tr.fateDraw < 0.5 then "ejected" else "captured") else if kick >= habitableKick() then "ejected" else "scorched";
+    let n = setup.earthClockYears;
+    let atN = t >= n;
+    let when = if atN then "at Earth's year ${groupedYears(n)}" else "${groupedYears(n - t)} years after the voyage ended";
+    let what =
+      if fate == "captured" then ["Earth was captured into orbit around the hole: a dark world under a sky of lensed stars, the Sun far off."]
+      else if fate == "ejected" then ["Earth was flung out of the Solar System: eternal night and ice, the Sun a dazzling point with no warmth."]
+      else ["Earth's orbit turned eccentric: climate catastrophe, a scorched world, still bound to the Sun."];
+    Some({
+      fate: fate,
+      atN: atN,
+      passAu: q,
+      kick: kick,
+      chaotic: chaotic,
+      lines: ["The rogue black hole passed the Sun at ${formatFixed(q, 1)} AU, ${when}.",
+        if chaotic then "So close the pass was chaotic: Earth's fate fell to chance."
+        else "Its pull changed Earth's orbital speed by ${pctText(kick)}."] ++ what ++
+        ["No way to save Earth had been completed before the pass."]
+    })
+  }
+
+export pure func passDistanceAu(seed: int) -> float = {
+  let u = unit53(keyed(seed, 0x686f6c65, idHash("pass"), 0));
+  exp(log(1.0) + u * (log(30.0) - log(1.0)))
 }
 
 -- ------------------------------------------------------------------ the reveal (design §1, D-68)
@@ -220,7 +280,10 @@ export pure func revealAtEnd(tr: Truth) -> UniverseView {
 export pure func secretPhrases(tr: Truth) -> [string] =
   ["drawn from the priors", "draws from the priors", "drawn from the literature", "ordinary draw", "set by a dial",
    "this universe was draw", "one draw in", "the selection kept", "selected universe", "universe was selected",
-   "${tr.preset.name} universe", "${tr.preset.name} dial"]
+   "${tr.preset.name} universe", "${tr.preset.name} dial",
+   -- §1.7: the rogue hole's pass and Earth's fate are hidden until N
+   "passes ${formatFixed(tr.passAu, 1)} AU", "within ${formatFixed(tr.passAu, 1)} AU", "pass distance is",
+   "Earth will be scorched", "Earth will be ejected", "Earth will be captured", "Earth will be saved"]
 
 -- The hidden preset and the universe's own prior: for the offline tools and tests that measure
 -- the universe (loop_minds, loop_test). Since D-187 the kernel's chances never use them
@@ -359,16 +422,21 @@ export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLo
 -- world it chose, after seconds of integration with a lens gainRelSun times the Sun's. The world
 -- is weighed again on the lens's records (they replace its telescope records, as a fresh look's
 -- do) with its radio ledger. Only a world the ship has seen (its truth is in known).
-export type LensScan = { beliefs: [WorldBelief], records: int }
+-- radioGain > 0 (a dark lens, §1.7): the dish on the line hears the world radioGain times louder
+-- too (evidence.lensRadio); what it hears joins the radio ledger.
+export type LensScan = { beliefs: [WorldBelief], records: int, radio: [Observation], newCands: [RadioCand] }
 
 export pure func lensScan(tr: Truth, focal: Vec3, t: float, world: string, gainRelSun: float, seconds: float,
-  old: [WorldBelief], ledger: [Observation], prior: [float]) -> LensScan =
+  old: [WorldBelief], ledger: [Observation], prior: [float], radioGain: float, look: int, cands: [RadioCand]) -> LensScan =
   match findKnown(world, tr.known) {
-    None => { beliefs: [], records: 0 },
+    None => { beliefs: [], records: 0, radio: [], newCands: [] },
     Some(tg) => {
-      let rs = lensLook(shipSuite(), tg, focal, t, gainRelSun, seconds);
+      let optical = lensLook(shipSuite(), tg, focal, t, gainRelSun, seconds);
+      let heard = if radioGain > 0.0 && seconds > 0.0 then lensRadio(shipSuite(), radioGain, seconds, look, cands, tg, focal, t) else { records: [], newCands: [] };
+      let rs = optical ++ heard.records;
       let hosts = targetHostClasses([tg]) ++ map(\b. (b.world, b.hostClass), old);
-      { beliefs: if length(rs) == 0 then [] else worldCandidates(prior, hosts, weighedRecords(world, rs, old, ledger)), records: length(rs) }
+      { beliefs: if length(rs) == 0 then [] else worldCandidates(prior, hosts, weighedRecords(world, rs, old, ledger)), records: length(rs),
+        radio: filter(isRadio, heard.records), newCands: heard.newCands }
     }
   }
 

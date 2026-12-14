@@ -3,6 +3,8 @@
 # loop-replay-test) live in mk/loop.mk; this file holds the TUI's: play, play-replay and
 # loop-tui-test. Kept in its own file so the kernel and the TUI can move in parallel.
 #
+#   make play DIFFICULTY=hard        canon's opening (emergence at the rogue black hole) with N = 10,000
+#                                    (gentle 24,000, standard 16,000: the default); SETUP=sol the old Sol start
 #   make play SEED=7 UNIVERSE=select play in this terminal (UNIVERSE: select, the default: an honest
 #                                    1-in-N selected universe; pure: the first unselected draw;
 #                                    dial:<preset>: a preset dial, e.g. dial:stapledon) (native: raw keys, colour; line mode
@@ -27,7 +29,11 @@ SEED ?= 7
 PACE ?= 90
 MODE ?= auto
 PROFILE ?= default
-SETUP ?= standard
+# §1.7 (D-192): canon's opening, emergence at the rogue black hole and Earth's clock N, at
+# DIFFICULTY=gentle|standard|hard (N = 24,000 | 16,000 | 10,000 Earth years). SETUP=sol plays the
+# start before it (the ship waits at Sol, Earth has 100,000 years); a replay uses its header's setup.
+DIFFICULTY ?= standard
+SETUP ?= hole-$(DIFFICULTY)
 UNIVERSE ?= select
 # A2 (design §6.3): VOICES=live lets the Archive and the crew answer through the ai service with
 # your keys (tools/loop_voices.sh; attended, native terminal only); CEILING is the game's spend
@@ -44,7 +50,7 @@ LOOP_BUILD := $(shell git rev-parse --short HEAD 2>/dev/null)
 LOOP_TUI_QUIET = grep -v -e 'TC_MATCH_005' -e 'JNumber arm' -e 'Fix: add a .JInt' -e 'evaluator-only' -e 'bytecode: ' -e 'not yet wired' -e '^ *std/fs' -e '^ *sim/tools/loop_play'
 
 .PHONY: play play-replay loop-tui-test loop-tui-parity loop-tui-golden
-play: ## R3-LOOP-LAB: play the loop lab in this terminal (SEED=7 UNIVERSE=select|pure|dial:stapledon PACE=90 MODE=auto|native|line|plain PROFILE=default|lean); runs saved to playtests/runs/
+play: ## R3-LOOP-LAB: play the loop lab in this terminal (SEED=7 DIFFICULTY=gentle|standard|hard SETUP=sol UNIVERSE=select|pure|dial:stapledon PACE=90 MODE=auto|native|line|plain PROFILE=default|lean); runs saved to playtests/runs/
 	@mkdir -p $(SCRATCH); cols=$$(tput cols 2>/dev/null || echo 100); rows=$$(tput lines 2>/dev/null || echo 30); d=$$(date +%Y%m%d-%H%M%S); \
 	vdir=; wrap=; if [ "$(VOICES)" = live ]; then vdir=$(LOOP_RUNS)/$$d-$(SEED).voices; wrap="sh tools/loop_voices.sh $$vdir $(LOOP_TUI_AILANG) $(CEILING) --"; fi; \
 	$$wrap env -u AI_LIVE $(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":$(SEED),\"mode\":\"$(MODE)\",\"date\":\"$$d\",\"pace\":$(PACE),\"cols\":$$cols,\"rows\":$$rows,\"out\":\"$(LOOP_RUNS)\",\"profile\":\"$(PROFILE)\",\"setup\":\"$(SETUP)\",\"universe\":\"$(UNIVERSE)\",\"build\":\"$(LOOP_BUILD)\",\"voices\":\"$$vdir\",\"ceiling\":$(CEILING)}" sim/tools/loop_play.ail 2> $(SCRATCH)/play-stderr.log; rc=$$?; \
