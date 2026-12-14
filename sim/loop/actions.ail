@@ -21,7 +21,7 @@ import std/list (map, filter, flatMap, foldl, any, take, drop, sortBy, length, e
 import std/option (Option, Some, None)
 import std/string (compare, join, split, startsWith, stripPrefix, stringToInt)
 import stapledons/sim/loop/stars (starName, starLuminositySun, hostName)
-import stapledons/sim/loop/bask (Bask, baskAt, massEnergyKg, heatCeilingW, radiatorKAt, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears, restGainKg)
+import stapledons/sim/loop/bask (Bask, baskAt, heatCeilingW, radiatorKAt, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears, restGainKg)
 import pkg/sunholo/observe/belief (HostFGK)
 import std/math (floatToInt, intToFloat, round)
 import std/string (formatFixed)
@@ -287,7 +287,6 @@ export pure func baskHere(s: GameState) -> Option[(Here, Bask)] =
 export pure func restGain(s: GameState, years: float) -> float =
   match hereStar(s) { Some(h) => restGainKg(h.lSun, s.params.bubbleRadiusM, s.hotRadiatorsAt, s.tau, s.tau + years), None => 0.0 }
 
-export pure func kgText(x: float) -> string = if x >= 10.0 then formatFixed(x, 0) else if x >= 0.1 then formatFixed(x, 2) else formatFixed(x, 4)
 
 -- Drive energy for a card or a label, with its unit, short enough for a phone: 15 kg, 1.5 kg,
 -- 0.02 kg, 0.002 kg, and under a gram's thousandth of the kilogram, grams (0.06 g).

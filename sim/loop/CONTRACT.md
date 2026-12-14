@@ -66,9 +66,9 @@ key script reproduces a run.
 
 | Phase | Meaning | Keys |
 |---|---|---|
-| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `k` bask a year near the star, `K` ten years (see "Basking"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); `e` end the voyage (at Sol only) |
-| `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` `k` `K` `d` `a` (each drops the plan, as a wait always has) |
-| `decision` | A jump stopped at an event that needs the captain (a crew card, Earth grief, or the test dilemma), or a crew card raised at rest: a wait, bask or stare stops at the first card, at a whole ship year, and the ship waits for the answer (no plan key until then) | `1` `2` `3` (the options of `View.decision`) |
+| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); every rest basks (see "Basking"); `u` build hot radiators (once, while docked; see "Basking"); `e` end the voyage (at Sol only) |
+| `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` `d` `a` (each drops the plan, as a wait always has) |
+| `decision` | A jump stopped at an event that needs the captain (a crew card, Earth grief, or the test dilemma), or a crew card raised at rest: a wait or stare stops at the first card, at a whole ship year, and the ship waits for the answer (no plan key until then) | `1` `2` `3` (the options of `View.decision`) |
 | `survey` | Just arrived at a star: choose survey depth (`step.surveyDilemma`: strategy_decisions.stopoverDilemma without its Deep Harvest, which made matter inside the sealed bubble, D-11; loop-lab §1.4). The chart (`candidates`, `home`) already lists where the ship could go next, redrawn from the arrival star with the light and free mass as of arrival; no plan key is legal until the survey is chosen, and the survey's look redraws the chart (costs recalculated) | `1` flyby, `2` 30-day survey (neither adds mass or water) |
 | `ended` | The run is over; `View.ending` holds the chronicle | none |
 
@@ -87,29 +87,48 @@ mass. The wait gathers events over the span: a `mark` ("At rest") at each whole 
 newest week of Earth's news (`news`, dated by `sentYears`) at each mark and at the end when a new
 week has arrived, Earth's answer to the course (`reply`) when its light arrives, then one look at
 the sky at the end (`observe`): the chart is redrawn from fresher light. Nothing else happens at
-rest. A wait stops early, and ends the run, at the captain's end age or at Earth's clock.
+rest. A wait stops early, and ends the run, at the captain's end age or at Earth's clock. Every wait
+basks (see "Basking"): its `cost.massKg` is the drive energy it keeps, negative.
 
 The dish listens the whole span of a wait (see "Listening"), and the telescope integrates it too
 (never less than its routine 30 days): its model credits a longer look (`evidence.observeTarget`:
 direct imaging's S/N grows with the look, a transit counts only whole orbits inside it), so a year's
 wait can see a world the 30-day look cannot (loop-lab §1.4; `loop-test restLooksLonger`).
 
-## Basking (a wait that keeps the star's light; loop-lab §1.4)
+## Basking (every rest keeps the star's light; loop-lab §1.4)
 
-`k` basks one year and `K` ten (`actions.baskSpans()`, kind `bask`), near the star the ship rests at
-(Sol, or the host of the world it arrived at). It is the same rest as a wait (both clocks, marks,
-news, Earth's answer, the dish and the telescope over the span, the limits), and the light the ship
-absorbs over the time actually rested is credited to `ShipView.freeMassKg`, the budget the drive
-spends: mass-energy, never atoms (bubble-resources §4b, "Basking"). The ship sits 0.1 AU from the
-star (the canon row), or farther where the light there would exceed the radiators' heat ceiling
-(sigma T^4 over the whole wall at 1,000 K, RES-5); it absorbs a L pi R^2 / (4 pi d^2) (a = 1,
-R = 100 m) and gains P t / c^2 (`sim/loop/bask.ail`). The luminosity is the star's (`stars.starLuminositySun`).
+Mark, 2026-12-14 (OQ10): there are no bask keys. **Every rest near a star basks**: a wait (`w`,
+`W`) and a listen (`d`, `a`) credit the light the ship absorbs over the time actually rested (a
+rest cut short by a crew card or a limit keeps what it gathered) to `ShipView.freeMassKg`, the
+budget the drive spends: mass-energy, never atoms (bubble-resources §4b, "Basking"). The arrival
+survey does not bask (the ship holds at the world it surveys, not near the star). The star is the
+one the ship rests at (Sol, or the host of the world it arrived at); its luminosity is
+`stars.starLuminositySun`.
 
-The card (D-21): `cost` is the span on both clocks and `massKg` **negative**, the kilograms gained;
-`reasons` say the gain, the power, the distance and the star's luminosity, then what the dish hears
-over the span (as a wait's). Events: `bask` (the ship basks near the star), the rest's marks and
-news, `bask` ("Drive energy +x kg") at the end, then `observe`. `make loop-bask` lists the gain at
-every embedded star (the Sun 1.50 kg a year, Alpha Centauri A 2.31, Proxima Centauri 0.0022).
+The ship sits 0.1 AU from the star (the canon row), or farther where the light there would exceed
+the radiators' heat ceiling, sigma T^4 over the whole wall; it absorbs a L pi R^2 / (4 pi d^2)
+(a = 1, R = 100 m) and gains P t / c^2 (`sim/loop/bask.ail`). The radiators start at canon's
+**300 K** (RES-3, 57.7 MW): a rest keeps 0.0203 kg a year at every star above 0.0135 suns (the
+Sun, Alpha Centauri A and Lalande 21185 alike), less at dimmer red dwarfs (Proxima Centauri
+0.0022 kg).
+
+**The hot radiators** (the discovery; kind `build`, key `u`, while docked, once, when 20 kg is
+free): 20 kg of free mass becomes radiators and an energy store that run at **1,000 K** (RES-5,
+7.13 GW) from one ship year later, whatever the ship does meanwhile. No clock moves at the key.
+Then a rest keeps the canon's 1.50 kg a year at 0.1 AU from the Sun, 2.31 at Alpha Centauri A,
+0.033 at Lalande 21185. A rest across the start keeps the years before at 300 K and the years
+after at 1,000 K. The card (D-21): `cost.massKg` 20; `reasons` say the mass, the build time, the
+heat ceiling before and after, a year's basking here (away from Sol), at a Sun-like star and at a
+red dwarf (Lalande 21185) before and after, and how long each takes to repay the mass.
+
+The cards: a rest's `cost.massKg` is **negative**, the kilograms kept over its span; its
+`reasons` start with the gain and where the ship sits (a wait) or end with them (a listen).
+`ShipView`: `radiatorK` (now), `hotRadiatorsAt` (the ship year the hot radiators start; None
+until begun), `baskKgPerYear` (what a year of rest here keeps now; 0 in flight), `baskedKg` (what
+every rest has kept so far; already in `freeMassKg`). Events: a rest ends with `bask` ("Drive
+energy +x kg") before the run's end, if any; `build` when the project starts ("The engineers start
+hot radiators") and when a step carries the ship past the start ("Hot radiators online"). `make
+loop-bask` lists every embedded star at 300 K and at 1,000 K.
 
 ## Listening (a radio stare at rest; loop-lab §1.3)
 
@@ -152,14 +171,14 @@ mutinyEnds`).
 | Field | Meaning |
 |---|---|
 | `key` | What the player types |
-| `kind` | `plan` `commit` `cancel` `choose` `survey` `wait` `bask` `stare` `end` |
+| `kind` | `plan` `commit` `cancel` `choose` `survey` `wait` `stare` `build` `end` |
 | `label` | Short words, no numbers |
 | `target` | World id for plan/commit (`Sol` for home); decision id for choose/survey |
 | `choice` | Burn profile id (`conserve_mass`, `standard_cruise`, `relativistic_push`) for plan/commit; option id for choose/survey |
 | `cost` | `Cost` (below), every number a sim field |
 | `reasons` | Facts for the card (text) |
 
-`Cost`: `shipYears`, `earthYears`, `massKg` (negative when the action gains mass: a bask's drive energy, a decision option's mass), `lightAgeOnArrivalYears: Option[float]` (how old
+`Cost`: `shipYears`, `earthYears`, `massKg` (negative when the action gains mass: a rest's drive energy, a decision option's mass), `lightAgeOnArrivalYears: Option[float]` (how old
 the light this choice is based on will be on arrival). Costs are never summed into one number.
 
 ## Event
@@ -174,7 +193,7 @@ from events alone.
 | `captainAge` | Captain's age (30 + shipYears) |
 | `newestLightYears` | The Earth year whose light is the newest reaching the ship |
 | `sentYears` | For light-cone news: the Earth year it was sent; `None` otherwise |
-| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `stare` `signal` `crew` `ending` |
+| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `stare` `build` `signal` `crew` `ending` |
 | `title`, `text` | Short words |
 | `needsDecision` | True on the event a jump stopped at |
 
@@ -190,7 +209,7 @@ the course the ship sent home at commit, received when its light reaches the shi
 | `kernel`, `setupId`, `seed` | | Identity of the run |
 | `phase` | string | See Phases |
 | `clocks` | `Clocks` | `shipYears`, `earthYears`, `captainAge`, `endAge`, `earthClockYears`, `earthYearsLeft`, `newestLightYears`, `newestLightAgeYears` |
-| `ship` | `ShipView` | `at`/`atName` (empty in flight), position `x y z` (ly), `distanceFromSolLy`, `freeMassKg`, `startMassKg`, `water`, `garden`, `cohesion`, `archiveTrust`, `signalIntel`, `calibration` (0..1), `legsFlown` |
+| `ship` | `ShipView` | `at`/`atName` (empty in flight), position `x y z` (ly), `distanceFromSolLy`, `freeMassKg`, `startMassKg`, `water`, `garden`, `cohesion`, `archiveTrust`, `signalIntel`, `calibration` (0..1), `legsFlown`, `radiatorK`, `hotRadiatorsAt`, `baskKgPerYear`, `baskedKg` (see "Basking") |
 | `needs` | `NeedsView` | finder.shipNeeds: ranked resource tightness, the tightest, the crew's need |
 | `candidates` | [`CandidateView`] | Listed while `docked`, `planned` or `survey` (empty in a `decision` and once `ended`). The chart: world, host, name, kind (`techno` `bio` `hz`), sure, snr, distance, light age now, signals, belief now, `livingNow` (chance of any living state in the ship's belief now, `strategy_decisions.livingProbOf`), `techNow` (chance of minds, `techProbOf`), and three `ProfileView`s |
 | `home` | Option[`CandidateView`] | The leg home (kind `home`, keys `hc hs hp`), when away from Sol (also listed, keyless, during `survey`) |
@@ -202,7 +221,7 @@ the course the ship sent home at commit, received when its light reaches the shi
 | `recent` | [`Event`] | The last 60 events |
 | `actions` | [`Action`] | Same as `legal(s)` |
 | `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`, `mutiny`), legs, stars visited, totals, every hindsight, and `universe` (`UniverseView`, below). Facts only, no score |
-| `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `bask`, `stare`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
+| `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `stare`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
 | `crew` | `CrewView` | Ship life (L2): `on`, `total` aboard, `births`, `deaths`, `birthPolicy` (`encourage` `hold` `restrict`), `calm` and `trusting` (shares), `unrest` (per mille), `warned`, `growthMassKg` (the drive mass the people beyond the founders cost, 70 kg each, RES-43), `shipborn`, `oldest`, `cohorts` (per department: `headcount`, `mood` and `trust` as band counts, `pressure`, `shipborn`) and `faces` (the five officers: role, name, department, age, emotion, trust, generation). `on` false: the rest is zero |
 | `galaxy` | `GalaxyView` | The ship's estimate of how crowded the galaxy is (D-187): `radiusLy` (3,000), `habitableWorlds` within it, `livingShare` (an unseen habitable world's chance of life now), `livingExpected`, `mindsExpected` (means), `noMindsChance` (none with minds now), `worldsLearned`, `arrivalsLearned`. From the ship's knowledge alone: the literature's prior (Sandberg, Drexler & Ord 2018, via `sunholo/worlds` `ensemble`) weighted by the fair census worlds and arrivals it has seen; the Bridge's "the galaxy" lines |
 

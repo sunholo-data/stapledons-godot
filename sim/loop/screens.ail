@@ -1062,7 +1062,7 @@ pure func helpScreen(w: int) -> [[Span]] =
    [tx("   "), keycap("y"), sp(Bad, " commit: final, nothing undoes it  "), keycap("x"), tx(" cancel a plan  "), keycap("e"), tx(" end the voyage (at Sol only)")],
    [tx("   "), keycap("w"), tx(" wait here a year  "), keycap("W"), tx(" wait here ten years (news from home keeps arriving; the chart is redrawn)")],
    [tx("   "), keycap("d"), tx(" listen a day  "), keycap("a"), tx(" listen 30 days with the dish (both clocks run; candidates looked at again)")],
-   [tx("   every rest near a star keeps its light as drive energy (☀ +kg)   "), keycap("u"), tx(" build hot radiators: rests keep far more")],
+   [tx("   every rest keeps starlight as drive energy (☀ +kg)   "), keycap("u"), tx(" hot radiators, so rests keep more")],
    [tx("   "), keycap("n"), tx(" write a note (it never changes the game)  "), keycap("q"), tx(" quit (the run is saved)")],
    [tx("   "), keycap("←"), keycap("→"), tx(" or "), keycap("Tab"), tx(" the panels  "), keycap("Esc"), tx(" or "), keycap("b"), tx(" home (the Bridge)  on the Bridge "), keycap("↑"), keycap("↓"), tx(" choose, "), keycap("Enter"), tx(" does it")],
    [tx("   "), keycap("t"), tx(" watch tick: off · month · year; with a tick the timeline stops at each tick row until a key")],

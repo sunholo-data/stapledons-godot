@@ -13,13 +13,12 @@ at Sol · 0.00 ly from Sol · 0 legs flown
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
-   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
-   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
-   [k] Bask a year near the Sun  +1.00 ship y  +1.00 Earth y  +1.50 kg drive                        
-   [K] Bask 10 years near the Sun  +10.0 ship y  +10.0 Earth y  +15 kg drive                        
+   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
+   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
-   [d] Listen a day  +1 day ship  +1 day Earth                                                      
-   [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
+   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
+   [u] Build hot radiators  20 kg                                                                   
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
 SHIP   ████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.0 of 100 · 0.00 y aboard                 
@@ -40,10 +39,12 @@ garden   ████████████▊░░░ 80%                   
 crew     ███████████████▎ calm 95%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████░░░░ trust 75%                         heat        ░░░░░░░░░░ capacity         
 sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                                                            
+radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
 ```
 
@@ -58,13 +59,12 @@ at Sol · 0.00 ly from Sol · 0 legs flown
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
-   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
-   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
-   [k] Bask a year near the Sun  +1.00 ship y  +1.00 Earth y  +1.50 kg drive                        
-   [K] Bask 10 years near the Sun  +10.0 ship y  +10.0 Earth y  +15 kg drive                        
+   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
+   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
-   [d] Listen a day  +1 day ship  +1 day Earth                                                      
-   [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
+   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
+   [u] Build hot radiators  20 kg                                                                   
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
 SHIP   ████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.0 of 100 · 0.00 y aboard                 
@@ -85,10 +85,12 @@ garden   ████████████▊░░░ 80%                   
 crew     ███████████████▎ calm 95%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████░░░░ trust 75%                         heat        ░░░░░░░░░░ capacity         
 sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                                                            
+radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
 ```
 
@@ -119,8 +121,9 @@ chance of life now                  destinations                       ly  light
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -159,8 +162,8 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -199,8 +202,8 @@ reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 2  [s] cruise to star 2  [p] push to star 2               
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -239,8 +242,8 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -279,8 +282,8 @@ reason card [12] ○ Barnard's Star · world 2 · habitable zone · none · 6.0 
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 12  [s] cruise to star 12  [p] push to star 12            
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -319,8 +322,8 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -359,8 +362,8 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun                         
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -398,26 +401,25 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
                                                                                                     
    [y] Commit: Conserve Mass to 2.07 ship y  4.79 Earth y  3 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the 
-     chart is redrawn; TV to 2.9 ly; radar to 457 ly if one crosses, 1 in 12k                       
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the 
-     chart is redrawn; TV to 5.1 ly; radar to 457 ly if one crosses, 1 in 1,209                     
-   [k] Bask a year near the Sun 1.00 ship y  1.00 Earth y  +1.50 kg drive  +1.50 kg of drive energy:
-     absorbed light, never atoms; 4.28 GW at 0.10 AU from a star of 1.00 suns; news from home keeps 
-     arriving; the chart is redrawn; TV to 2.9 ly; radar to 457 ly if one crosses, 1 in 12k         
-   [K] Bask 10 years near the S 10.0 ship y  10.0 Earth y  +15 kg drive  +15 kg of drive energy:    
-     absorbed light, never atoms; 4.28 GW at 0.10 AU from a star of 1.00 suns; news from home keeps 
-     arriving; the chart is redrawn; TV to 5.1 ly; radar to 457 ly if one crosses, 1 in 1,209       
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, 1
-     in 4.4M                                                                                        
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses,
-     1 in 147k                                                                                      
+   [w] Wait here a year         1.00 ship y  1.00 Earth y  ☀ +0.02 kg drive  +0.02 kg of drive      
+     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
+     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 2.9 ly; radar to   
+     457 ly if one crosses, 1 in 12k                                                                
+   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  ☀ +0.20 kg drive  +0.20 kg of drive      
+     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
+     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 5.1 ly; radar to   
+     457 ly if one crosses, 1 in 1,209                                                              
+   [d] Listen a day             +1 day ship & Earth  ☀ +0.06 g drive  TV to 0.7 ly; radar to 457 ly 
+     if one crosses, 1 in 4.4M; +0.06 g of drive energy: starlight kept, never atoms; 0.86 AU from  
+     the Sun (1.00 suns), as close as 300 K radiators allow                                         
+   [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
+     ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
+     from the Sun (1.00 suns), as close as 300 K radiators allow                                    
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year             
- [W] Wait here 10 years  [k] Bask a year near the Sun  [K] Bask 10 years near the Sun               
- [d] Listen a day  [a] Listen 30 days                                                               
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year · ☀ +0.02 kg
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -455,26 +457,25 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
                                                                                                     
    [y] Commit: Relativistic Pus 0.03 ship y  4.32 Earth y  43 kg  final: nothing undoes a commit    
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the 
-     chart is redrawn; TV to 2.9 ly; radar to 457 ly if one crosses, 1 in 12k                       
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the 
-     chart is redrawn; TV to 5.1 ly; radar to 457 ly if one crosses, 1 in 1,209                     
-   [k] Bask a year near the Sun 1.00 ship y  1.00 Earth y  +1.50 kg drive  +1.50 kg of drive energy:
-     absorbed light, never atoms; 4.28 GW at 0.10 AU from a star of 1.00 suns; news from home keeps 
-     arriving; the chart is redrawn; TV to 2.9 ly; radar to 457 ly if one crosses, 1 in 12k         
-   [K] Bask 10 years near the S 10.0 ship y  10.0 Earth y  +15 kg drive  +15 kg of drive energy:    
-     absorbed light, never atoms; 4.28 GW at 0.10 AU from a star of 1.00 suns; news from home keeps 
-     arriving; the chart is redrawn; TV to 5.1 ly; radar to 457 ly if one crosses, 1 in 1,209       
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, 1
-     in 4.4M                                                                                        
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses,
-     1 in 147k                                                                                      
+   [w] Wait here a year         1.00 ship y  1.00 Earth y  ☀ +0.02 kg drive  +0.02 kg of drive      
+     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
+     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 2.9 ly; radar to   
+     457 ly if one crosses, 1 in 12k                                                                
+   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  ☀ +0.20 kg drive  +0.20 kg of drive      
+     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
+     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 5.1 ly; radar to   
+     457 ly if one crosses, 1 in 1,209                                                              
+   [d] Listen a day             +1 day ship & Earth  ☀ +0.06 g drive  TV to 0.7 ly; radar to 457 ly 
+     if one crosses, 1 in 4.4M; +0.06 g of drive energy: starlight kept, never atoms; 0.86 AU from  
+     the Sun (1.00 suns), as close as 300 K radiators allow                                         
+   [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
+     ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
+     from the Sun (1.00 suns), as close as 300 K radiators allow                                    
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year             
- [W] Wait here 10 years  [k] Bask a year near the Sun  [K] Bask 10 years near the Sun               
- [d] Listen a day  [a] Listen 30 days                                                               
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year · ☀ +0.02 kg
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -512,26 +513,25 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the 
-     chart is redrawn; TV to 2.9 ly; radar to 457 ly if one crosses, 1 in 12k                       
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the 
-     chart is redrawn; TV to 5.1 ly; radar to 457 ly if one crosses, 1 in 1,209                     
-   [k] Bask a year near the Sun 1.00 ship y  1.00 Earth y  +1.50 kg drive  +1.50 kg of drive energy:
-     absorbed light, never atoms; 4.28 GW at 0.10 AU from a star of 1.00 suns; news from home keeps 
-     arriving; the chart is redrawn; TV to 2.9 ly; radar to 457 ly if one crosses, 1 in 12k         
-   [K] Bask 10 years near the S 10.0 ship y  10.0 Earth y  +15 kg drive  +15 kg of drive energy:    
-     absorbed light, never atoms; 4.28 GW at 0.10 AU from a star of 1.00 suns; news from home keeps 
-     arriving; the chart is redrawn; TV to 5.1 ly; radar to 457 ly if one crosses, 1 in 1,209       
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, 1
-     in 4.4M                                                                                        
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses,
-     1 in 147k                                                                                      
+   [w] Wait here a year         1.00 ship y  1.00 Earth y  ☀ +0.02 kg drive  +0.02 kg of drive      
+     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
+     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 2.9 ly; radar to   
+     457 ly if one crosses, 1 in 12k                                                                
+   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  ☀ +0.20 kg drive  +0.20 kg of drive      
+     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
+     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 5.1 ly; radar to   
+     457 ly if one crosses, 1 in 1,209                                                              
+   [d] Listen a day             +1 day ship & Earth  ☀ +0.06 g drive  TV to 0.7 ly; radar to 457 ly 
+     if one crosses, 1 in 4.4M; +0.06 g of drive energy: starlight kept, never atoms; 0.86 AU from  
+     the Sun (1.00 suns), as close as 300 K radiators allow                                         
+   [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
+     ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
+     from the Sun (1.00 suns), as close as 300 K radiators allow                                    
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year             
- [W] Wait here 10 years  [k] Bask a year near the Sun  [K] Bask 10 years near the Sun               
- [d] Listen a day  [a] Listen 30 days                                                               
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year · ☀ +0.02 kg
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -569,27 +569,26 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the 
-     chart is redrawn; TV to 2.9 ly; radar to 457 ly if one crosses, 1 in 12k                       
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the 
-     chart is redrawn; TV to 5.1 ly; radar to 457 ly if one crosses, 1 in 1,209                     
-   [k] Bask a year near the Sun 1.00 ship y  1.00 Earth y  +1.50 kg drive  +1.50 kg of drive energy:
-     absorbed light, never atoms; 4.28 GW at 0.10 AU from a star of 1.00 suns; news from home keeps 
-     arriving; the chart is redrawn; TV to 2.9 ly; radar to 457 ly if one crosses, 1 in 12k         
-   [K] Bask 10 years near the S 10.0 ship y  10.0 Earth y  +15 kg drive  +15 kg of drive energy:    
-     absorbed light, never atoms; 4.28 GW at 0.10 AU from a star of 1.00 suns; news from home keeps 
-     arriving; the chart is redrawn; TV to 5.1 ly; radar to 457 ly if one crosses, 1 in 1,209       
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, 1
-     in 4.4M                                                                                        
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses,
-     1 in 147k                                                                                      
+   [w] Wait here a year         1.00 ship y  1.00 Earth y  ☀ +0.02 kg drive  +0.02 kg of drive      
+     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
+     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 2.9 ly; radar to   
+     457 ly if one crosses, 1 in 12k                                                                
+   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  ☀ +0.20 kg drive  +0.20 kg of drive      
+     energy: starlight kept, never atoms; 0.86 AU from the Sun (1.00 suns), as close as 300 K       
+     radiators allow; news from home keeps arriving; the chart is redrawn; TV to 5.1 ly; radar to   
+     457 ly if one crosses, 1 in 1,209                                                              
+   [d] Listen a day             +1 day ship & Earth  ☀ +0.06 g drive  TV to 0.7 ly; radar to 457 ly 
+     if one crosses, 1 in 4.4M; +0.06 g of drive energy: starlight kept, never atoms; 0.86 AU from  
+     the Sun (1.00 suns), as close as 300 K radiators allow                                         
+   [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
+     ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
+     from the Sun (1.00 suns), as close as 300 K radiators allow                                    
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  note kept (it goes into the run file, not the game)                                                
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year             
- [W] Wait here 10 years  [k] Bask a year near the Sun  [K] Bask 10 years near the Sun               
- [d] Listen a day  [a] Listen 30 days                                                               
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year · ☀ +0.02 kg
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -661,6 +660,7 @@ garden   ████████████▊░░░ 80%                   
 crew     ███████████████▎ calm 95%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████░░░░ trust 75%                         heat        ░░░░░░░░░░ capacity         
 sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                                                            
+radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1] Flyby Scan  [2] Orbital Survey (30d)  │ [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit     
@@ -725,9 +725,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
                                               instruments finish their look                         
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [h] pick the way home  [w] Wait here a year  [W] Wait here 10 years            
- [k] Bask a year near Alpha Centauri A  [K] Bask 10 years near Alpha Centauri A  [d] Listen a day   
- [a] Listen 30 days                                                                                 
+ [1-12] pick a star  [h] pick the way home  [w] Wait here a year · ☀ +0.02 kg                       
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
+ [u] Build hot radiators                                                                            
  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
@@ -744,12 +744,11 @@ while away  Earth +0.08 y  ship +0.08 y  ✉ 1 news, newest sent 0.13, home's li
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
    [h] pick the way home                                                                            
-   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
-   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
-   [k] Bask a year near Alpha Centauri A  +1.00 ship y  +1.00 Earth y  +2.31 kg drive               
-   [K] Bask 10 years near Alpha Centauri A  +10.0 ship y  +10.0 Earth y  +23 kg drive               
-   [d] Listen a day  +1 day ship  +1 day Earth                                                      
-   [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
+   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
+   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
+   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
+   [u] Build hot radiators  20 kg                                                                   
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
 SHIP   ████████████▎░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.7 of 100 · 0.70 y aboard                 
@@ -770,14 +769,15 @@ garden   ████████████▊░░░ 80%                   
 crew     ███████████████▎ calm 95%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
+radiator 300 K · ☀ +0.02 kg a year at rest                                                          
                                                                                                     
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole      
   report)                                                                                           
 ▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [h] pick the way home  [w] Wait here a year  [W] Wait here 10 years            
- [k] Bask a year near Alpha Centauri A  [K] Bask 10 years near Alpha Centauri A  [d] Listen a day   
- [a] Listen 30 days                                                                                 
+ [1-12] pick a star  [h] pick the way home  [w] Wait here a year · ☀ +0.02 kg                       
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
+ [u] Build hot radiators                                                                            
  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
 ```
 
@@ -808,9 +808,9 @@ chance of life now                  destinations                       ly  light
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [h] pick the way home  [w] Wait here a year  [W] Wait here 10 years            
- [k] Bask a year near Alpha Centauri A  [K] Bask 10 years near Alpha Centauri A  [d] Listen a day   
- [a] Listen 30 days                                                                                 
+ [1-12] pick a star  [h] pick the way home  [w] Wait here a year · ☀ +0.02 kg                       
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
+ [u] Build hot radiators                                                                            
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -847,8 +847,8 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol 
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near Alpha Centauri A                
- [K] Bask 10 years near Alpha Centauri A  [d] Listen a day  [a] Listen 30 days                      
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -885,26 +885,26 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
                                                                                                     
    [y] Commit: Standard Cruise  0.62 ship y  4.36 Earth y  7 kg  final: nothing undoes a commit     
    [x] Cancel the plan                                                                              
-   [w] Wait here a year         1.00 ship y  1.00 Earth y  0 kg  news from home keeps arriving; the 
-     chart is redrawn; TV to 2.9 ly; radar to 457 ly if one crosses, 1 in 12k                       
-   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  0 kg  news from home keeps arriving; the 
-     chart is redrawn; TV to 5.1 ly; radar to 457 ly if one crosses, 1 in 1,209                     
-   [k] Bask a year near Alpha C 1.00 ship y  1.00 Earth y  +2.31 kg drive  +2.31 kg of drive energy:
-     absorbed light, never atoms; 6.57 GW at 0.10 AU from a star of 1.54 suns; news from home keeps 
-     arriving; the chart is redrawn; TV to 2.9 ly; radar to 457 ly if one crosses, 1 in 12k         
-   [K] Bask 10 years near Alpha 10.0 ship y  10.0 Earth y  +23 kg drive  +23 kg of drive energy:    
-     absorbed light, never atoms; 6.57 GW at 0.10 AU from a star of 1.54 suns; news from home keeps 
-     arriving; the chart is redrawn; TV to 5.1 ly; radar to 457 ly if one crosses, 1 in 1,209       
-   [d] Listen a day             +1 day ship & Earth  TV to 0.7 ly; radar to 457 ly if one crosses, 1
-     in 4.4M                                                                                        
-   [a] Listen 30 days           +30 days ship & Earth  TV to 1.5 ly; radar to 457 ly if one crosses,
-     1 in 147k                                                                                      
+   [w] Wait here a year         1.00 ship y  1.00 Earth y  ☀ +0.02 kg drive  +0.02 kg of drive      
+     energy: starlight kept, never atoms; 1.1 AU from Alpha Centauri A (1.54 suns), as close as 300 
+     K radiators allow; news from home keeps arriving; the chart is redrawn; TV to 2.9 ly; radar to 
+     457 ly if one crosses, 1 in 12k                                                                
+   [W] Wait here 10 years       10.0 ship y  10.0 Earth y  ☀ +0.20 kg drive  +0.20 kg of drive      
+     energy: starlight kept, never atoms; 1.1 AU from Alpha Centauri A (1.54 suns), as close as 300 
+     K radiators allow; news from home keeps arriving; the chart is redrawn; TV to 5.1 ly; radar to 
+     457 ly if one crosses, 1 in 1,209                                                              
+   [d] Listen a day             +1 day ship & Earth  ☀ +0.06 g drive  TV to 0.7 ly; radar to 457 ly 
+     if one crosses, 1 in 4.4M; +0.06 g of drive energy: starlight kept, never atoms; 1.1 AU from   
+     Alpha Centauri A (1.54 suns), as close as 300 K radiators allow                                
+   [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
+     ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 1.1 AU   
+     from Alpha Centauri A (1.54 suns), as close as 300 K radiators allow                           
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near Alpha Centauri A                
- [K] Bask 10 years near Alpha Centauri A  [d] Listen a day  [a] Listen 30 days                      
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
@@ -929,8 +929,8 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near Alpha Centauri A                
- [K] Bask 10 years near Alpha Centauri A  [d] Listen a day  [a] Listen 30 days                      
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
@@ -968,8 +968,8 @@ recent   ship y │ Earth y │ what
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near Alpha Centauri A                
- [K] Bask 10 years near Alpha Centauri A  [d] Listen a day  [a] Listen 30 days                      
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
@@ -986,8 +986,8 @@ your notes  (n writes one; they go into the run file beside your next move, neve
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near Alpha Centauri A                
- [K] Bask 10 years near Alpha Centauri A  [d] Listen a day  [a] Listen 30 days                      
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
@@ -1010,8 +1010,8 @@ keys   the action bar at the bottom always lists what you can do now, and every 
    [y] commit: final, nothing undoes it  [x] cancel a plan  [e] end the voyage (at Sol only)        
    [w] wait here a year  [W] wait here ten years (news from home keeps arriving; the chart is       
      redrawn)                                                                                       
-   [k] bask a year  [K] bask ten years near the star: a wait that stores its light as drive energy  
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
+   every rest keeps starlight as drive energy (☀ +kg)   [u] hot radiators, so rests keep more       
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
    [←][→] or [Tab] the panels  [Esc] or [b] home (the Bridge)  on the Bridge [↑][↓] choose, [Enter] 
      does it                                                                                        
@@ -1030,8 +1030,8 @@ colours
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near Alpha Centauri A                
- [K] Bask 10 years near Alpha Centauri A  [d] Listen a day  [a] Listen 30 days                      
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
@@ -1099,6 +1099,7 @@ garden   ████████████▊░░░ 80%                   
 crew     ███████████████▋ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
+radiator 300 K                                                                                      
                                                                                                     
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole      
   report)                                                                                           
@@ -1131,8 +1132,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    1.31 │     8.81 │ 31.3 │  8.81 │ ◎ Arrival at Sol  ·  ◌ The instruments finish their look        
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
@@ -1149,13 +1151,12 @@ while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sen
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
-   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
-   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
-   [k] Bask a year near the Sun  +1.00 ship y  +1.00 Earth y  +1.50 kg drive                        
-   [K] Bask 10 years near the Sun  +10.0 ship y  +10.0 Earth y  +15 kg drive                        
+   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
+   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
-   [d] Listen a day  +1 day ship  +1 day Earth                                                      
-   [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
+   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
+   [u] Build hot radiators  20 kg                                                                   
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
 SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.3 of 100 · 1.31 y aboard                 
@@ -1176,13 +1177,15 @@ garden   ████████████▍░░░ 77%                   
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
+radiator 300 K · ☀ +0.02 kg a year at rest                                                          
                                                                                                     
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole      
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
 ```
 
@@ -1199,13 +1202,12 @@ while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sen
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
-   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
-   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
-   [k] Bask a year near the Sun  +1.00 ship y  +1.00 Earth y  +1.50 kg drive                        
-   [K] Bask 10 years near the Sun  +10.0 ship y  +10.0 Earth y  +15 kg drive                        
+   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
+   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
-   [d] Listen a day  +1 day ship  +1 day Earth                                                      
-   [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
+   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
+   [u] Build hot radiators  20 kg                                                                   
                                                                                                     
 clocks    watch tick month  (t: off · month · year)                                                 
 SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.3 of 100 · 1.31 y aboard                 
@@ -1226,14 +1228,16 @@ garden   ████████████▍░░░ 77%                   
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
+radiator 300 K · ☀ +0.02 kg a year at rest                                                          
                                                                                                     
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole      
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: month                                                                                  
- [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
 ```
 
@@ -1250,13 +1254,12 @@ while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sen
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
-   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
-   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
-   [k] Bask a year near the Sun  +1.00 ship y  +1.00 Earth y  +1.50 kg drive                        
-   [K] Bask 10 years near the Sun  +10.0 ship y  +10.0 Earth y  +15 kg drive                        
+   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
+   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
-   [d] Listen a day  +1 day ship  +1 day Earth                                                      
-   [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
+   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
+   [u] Build hot radiators  20 kg                                                                   
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
 SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.3 of 100 · 1.31 y aboard                 
@@ -1277,14 +1280,16 @@ garden   ████████████▍░░░ 77%                   
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
+radiator 300 K · ☀ +0.02 kg a year at rest                                                          
                                                                                                     
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole      
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: year                                                                                   
- [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
 ```
 
@@ -1325,7 +1330,8 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ship y │  Earth y │  age │ light │ what happened                                                   
    1.31 │     8.81 │ 31.3 │  8.81 │ … The ship waits                                                
    2.00 │     9.50 │ 32.0 │  9.50 │ ✉ sent 9.50: a family reunion (years)  ·  ! The Birth Council  ·
-                                              ◌ The instruments finish their look                   
+                                              ☀ Drive energy +0.01 kg  ·  ◌ The instruments finish  
+                                              their look                                            
    ⏸ the stretch is over: any key goes on                                                           
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1374,6 +1380,7 @@ garden   ████████████▍░░░ 77%                   
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
+radiator 300 K · ☀ +0.02 kg a year at rest · 0.01 kg kept                                           
                                                                                                     
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole      
   report)                                                                                           
@@ -1425,6 +1432,7 @@ garden   ████████████▍░░░ 77%                   
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
+radiator 300 K · ☀ +0.02 kg a year at rest · 0.01 kg kept                                           
                                                                                                     
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole      
   report)                                                                                           
@@ -1467,13 +1475,12 @@ while away  Earth +0.00 y  ship +0.00 y  ✉ 0 news, home's light now 0.00 y old
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
-   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
-   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
-   [k] Bask a year near the Sun  +1.00 ship y  +1.00 Earth y  +1.50 kg drive                        
-   [K] Bask 10 years near the Sun  +10.0 ship y  +10.0 Earth y  +15 kg drive                        
+   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
+   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
-   [d] Listen a day  +1 day ship  +1 day Earth                                                      
-   [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
+   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
+   [u] Build hot radiators  20 kg                                                                   
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
 SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 32.0 of 100 · 2.00 y aboard                 
@@ -1494,13 +1501,15 @@ garden   ████████████▍░░░ 77%                   
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
+radiator 300 K · ☀ +0.02 kg a year at rest · 0.01 kg kept                                           
                                                                                                     
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole      
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
 ```
 
@@ -1516,13 +1525,12 @@ while away  Earth +0.00 y  ship +0.00 y  ✉ 0 news, home's light now 0.00 y old
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
-   [w] Wait here a year  +1.00 ship y  +1.00 Earth y                                                
-   [W] Wait here 10 years  +10.0 ship y  +10.0 Earth y                                              
-   [k] Bask a year near the Sun  +1.00 ship y  +1.00 Earth y  +1.50 kg drive                        
-   [K] Bask 10 years near the Sun  +10.0 ship y  +10.0 Earth y  +15 kg drive                        
+   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
+   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
-   [d] Listen a day  +1 day ship  +1 day Earth                                                      
-   [a] Listen 30 days  +30 days ship  +30 days Earth                                                
+   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
+   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
+   [u] Build hot radiators  20 kg                                                                   
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
 SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 32.0 of 100 · 2.00 y aboard                 
@@ -1543,14 +1551,16 @@ garden   ████████████▍░░░ 77%                   
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
+radiator 300 K · ☀ +0.02 kg a year at rest · 0.01 kg kept                                           
                                                                                                     
 last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole      
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: off                                                                                    
- [1-12] pick a star  [w] Wait here a year  [W] Wait here 10 years  [k] Bask a year near the Sun     
- [K] Bask 10 years near the Sun  [e] End the voyage at Sol  [d] Listen a day  [a] Listen 30 days    
+ [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                                 
 ```
 
@@ -1656,7 +1666,6 @@ legs flown
   2 Sol                         cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
 recent   ship y │ Earth y │ what                                                                    
-   1.03 │    6.81 │ ✉ sent 4.83: a march in the capital (years)                                     
    1.11 │    7.40 │ Under way  The ship keeps its course.                                           
    1.11 │    7.40 │ ✉ sent 6.00: a new medicine (years)                                             
    1.20 │    7.99 │ Under way  The ship keeps its course.                                           
@@ -1671,6 +1680,8 @@ recent   ship y │ Earth y │ what
    2.00 │    9.50 │ ✉ sent 9.50: a family reunion (years)                                           
    2.00 │    9.50 │ ! The Birth Council  The council asks how many children the ship should carry.  
      Every child is food, water and air the drive will never burn.                                  
+   2.00 │    9.50 │ ☀ Drive energy +0.01 kg  Starlight kept at 0.86 AU from the Sun: mass-energy,   
+     never atoms.                                                                                   
    2.00 │    9.50 │ ◌ The instruments finish their look  What the light shows is on the chart.      
    2.00 │    9.50 │ ↳ Hold the Charter's Rate  About as many born as die, as the charter set.       
    2.00 │    9.50 │ ■ The voyage ends at Sol  The captain brings the ship home to Sol and ends the  
@@ -1692,7 +1703,6 @@ legs flown
   2 Sol                         cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
                                                                                                     
 recent   ship y │ Earth y │ what                                                                    
-   1.03 │    6.81 │ ✉ sent 4.83: a march in the capital (years)                                     
    1.11 │    7.40 │ Under way  The ship keeps its course.                                           
    1.11 │    7.40 │ ✉ sent 6.00: a new medicine (years)                                             
    1.20 │    7.99 │ Under way  The ship keeps its course.                                           
@@ -1707,6 +1717,8 @@ recent   ship y │ Earth y │ what
    2.00 │    9.50 │ ✉ sent 9.50: a family reunion (years)                                           
    2.00 │    9.50 │ ! The Birth Council  The council asks how many children the ship should carry.  
      Every child is food, water and air the drive will never burn.                                  
+   2.00 │    9.50 │ ☀ Drive energy +0.01 kg  Starlight kept at 0.86 AU from the Sun: mass-energy,   
+     never atoms.                                                                                   
    2.00 │    9.50 │ ◌ The instruments finish their look  What the light shows is on the chart.      
    2.00 │    9.50 │ ↳ Hold the Charter's Rate  About as many born as die, as the charter set.       
    2.00 │    9.50 │ ■ The voyage ends at Sol  The captain brings the ship home to Sol and ends the  
