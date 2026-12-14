@@ -1,0 +1,94 @@
+{
+  "sprint": "W16-3",
+  "milestone": "M1",
+  "round": 1,
+  "reviewed_commit": "0320782bd6b1197580e67a6196b9ff141f963bc2",
+  "judge_model": "minimax",
+  "score": 95,
+  "verdict": "PASS",
+  "breakdown": {
+    "tests_and_gates": 20,
+    "lint_and_hygiene": 10,
+    "acceptance": 30,
+    "code_quality_and_mutation": 12,
+    "documentation": 8,
+    "design_fidelity": 15
+  },
+  "gates": {
+    "ailang test --bytecode protocol_test.ail contact_network_test.ail protocol_civic_test.ail voyage_events_test.ail": "PASS (80/80)",
+    "make strict AILANG=runtime/bin/ailang": "PASS (protocol digest f736163faa6de646 unchanged)",
+    "make parity AILANG=runtime/bin/ailang": "PASS (parity digest identical)",
+    "make protocol-221-parity AILANG=runtime/bin/ailang": "PASS (18 replies byte-identical, defiance=1, rogue=4)",
+    "make replay AILANG=runtime/bin/ailang": "PASS (12 cases all identical, 42.7s wall)",
+    "make session-minor-guard AILANG=runtime/bin/ailang": "PASS (SESSION_MINOR=21=CIVIC_MINOR)",
+    "make similar-record AILANG=runtime/bin/ailang": "UNMEASURED (AILANG mission shell refused because credential scoping failed; 16 similar tests passed before the upload step)",
+    "git diff --exit-code -- tests/fixtures/": "PASS (no diff)"
+  },
+  "mutations": [
+    {"mutation": "1: remove tx_id dedupe (force hasExchange to false)", "killed_by": "M1.10 + M1.1b", "note": "Duplicate send now compounds network/trust/links/shock and produces a second exchange record."},
+    {"mutation": "2: change arrival gate >= to >", "killed_by": "M1.11", "note": "Boundary at exact arrival no longer fires; reply is one tick late."},
+    {"mutation": "3: skip deliverArrivedReplies (charter && false)", "killed_by": "M1.11", "note": "Reply is never delivered at arrival, only initial state remains."},
+    {"mutation": "4: skip transmission_ambiguous_payload check", "killed_by": "M1.9", "note": "Multi-payload would silently pass; no composite rule invented."},
+    {"mutation": "5: skip transmission_unknown_payload check", "killed_by": "M1.8", "note": "Unknown payload id would fall through, partial map link could be created."},
+    {"mutation": "6: change transmission_unknown_speaker code to a wrong string", "killed_by": "M1.12", "note": "Wrong refusal code; would silently borrow caps-derived tone."},
+    {"mutation": "7: change lastN window 8 to 7", "killed_by": "M1.11b", "note": "Older exchanges drop out one slot too early; tx1 still visible at seq=10."},
+    {"mutation": "8: change charterMinor() to civicMinor()+1", "killed_by": "S0.2 + M1.1", "note": "Minor would collide with reserved 2.22 and 22 would negotiate 22, not 21."},
+    {"mutation": "9: change transmission_missing_tx_id code to wrong string", "killed_by": "M1.4", "note": "Wrong refusal code on missing tx_id."},
+    {"mutation": "10: change composePayloadKind star_map to PayBlueprint", "killed_by": "M1.2", "note": "Direct decode assertion catches the wrong resolver constructor."},
+    {"mutation": "11: remove empty payload_ids check (listLen==0)", "killed_by": "M1.7", "note": "Empty list would fall through to unknown_payload; wrong refusal code."},
+    {"mutation": "12: compose_send allowed below 2.23 (no charter gate)", "killed_by": "M1.13", "note": "Below 2.23 must remain 'civic:unknown_contact_action' to keep <=2.22 byte-identical."},
+    {"mutation": "13: change transmission_missing_payload code to wrong string", "killed_by": "M1.6", "note": "Wrong refusal code on missing payload."},
+    {"mutation": "14: skip discoverBlueprint in applyTechSend (always cs.town.blueprints)", "killed_by": "SURVIVED", "note": "Test scenario (seed 42, tau_ceti, 5 payloads) does not trigger any blueprint discovery (rep.unlockedBlueprintId is ''), so the assertion path reduces to identity. Real coverage gap for the discover path; design intent is met in production but not asserted in M1.3."},
+    {"mutation": "15: skip registerTechContact (net1=cs.network)", "killed_by": "civic_contact_action + M1.3 + M1.10 + M1.12 + M1.14", "note": "Network never updates; trust delta never applies."},
+    {"mutation": "16: drop exchanges append in applyComposeSend", "killed_by": "M1.3 + M1.10 + M1.11 + M1.11b + M1.12 + M1.1b", "note": "No exchange record on send; reply cannot be linked to a tx_id; dedupe key never populated."},
+    {"mutation": "17: drop transmissionSeq increment", "killed_by": "M1.3 + M1.10 + M1.11b + M1.1b", "note": "Counter stuck; seq never advances."},
+    {"mutation": "18: change seedAlienValueProfile seed to 0", "killed_by": "M1.3 + M1.10 + M1.12 + M1.14", "note": "Alien profile ignores session seed; appraisal diverges from expected network."},
+    {"mutation": "19: change firstContactReplyEvent templateId to wrong string", "killed_by": "voyage_events_test.W16-3 first_contact_reply", "note": "Wrong template id; deck dispatcher would silently miss the event class."},
+    {"mutation": "20: skip map introduction for legacy stance/share_map", "killed_by": "civic_contact_action decodes, perturbs network, stays D-68 clean", "note": "Legacy share_map branch must still add a star_map link."},
+    {"mutation": "21: skip seedStarMapIntroduction (introduces -> false) in applyTechSend", "killed_by": "civic_contact_action + M1.3 + M1.10 + M1.12 + M1.14", "note": "Compose with star_map and legacy share_map both lose the link."},
+    {"mutation": "22: skip clamp01 on alienPhilosophyShock", "killed_by": "SURVIVED", "note": "No test asserts that the shock stays within [0,1] after multiple hostile sends. Real coverage gap; behavior is still bounded by [0,1] in production, but the upper-bound assertion is absent."},
+    {"mutation": "23: invert arrival gate (>= to <)", "killed_by": "M1.3 + M1.11 + M1.1b", "note": "Reply fires when clock is BEFORE arrival; tx_id in record but event emitted before any contact."}
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "non-blocking",
+      "file": "sim/protocol_civic.ail",
+      "line": "applyTechSend nextReg (around line 621)",
+      "summary": "Test coverage gap on the discoverBlueprint path.",
+      "evidence": "Mutation 14 (replace `if reply.unlockedBlueprintId == \"\" then cs.town.blueprints else discoverBlueprint(...)` with `cs.town.blueprints`) SURVIVED the M1.* test set. M1.3's expected blueprint registry falls back to `cs0.town.blueprints` whenever the appraisal yields an empty `unlockedBlueprintId`, which is true for every payload ID at seed 42, host tau_ceti. The design wants discoverBlueprint called once per record with a non-empty blueprint; production is correct, but the assertion set never crosses the discover branch. Suggested follow-up: a second seed or a forced fixture host where a non-empty blueprint is unlocked, asserting `setBlueprintRegistry(discoverBlueprint(...), town)` against the actual town."
+    },
+    {
+      "id": "F2",
+      "severity": "non-blocking",
+      "file": "sim/protocol_civic.ail",
+      "line": "applyTechSend alienPhilosophyShock (around line 626)",
+      "summary": "No test asserts that alienPhilosophyShock stays in [0,1] after multiple hostile sends.",
+      "evidence": "Mutation 22 (drop `clamp01(...)` and use the raw sum) SURVIVED. The design keeps the existing `clamp01` guard, but no test asserts the upper bound is respected across multiple OutcomeHostileExpansion/OutcomeInterstellarConflict/OutcomeInducedEcocide appraisals. The behavior is still correct in production; the assertion is missing."
+    },
+    {
+      "id": "F3",
+      "severity": "non-blocking",
+      "file": "sim/protocol_civic.ail",
+      "line": "decodeComposeSend / applyComposeSend",
+      "summary": "Two of the seven refusal codes (`transmission_ambiguous_payload`, `transmission_unknown_speaker`) are planner additions, not literal design text, alongside the executor's choice of `transmission_unknown_payload`.",
+      "evidence": "The design specifies typed refusals for missing tx_id, missing payload and (implicitly) unknown payload, but is silent on ambiguous multi-payload and unknown/dead speaker. The executor added these as data-integrity guards. CLAUDE.md gameplay rule 7 (informed, incommensurable choices) is preserved: no refusal removes a player option or replaces a choice with a dominant strategy — the player can still send one valid payload with a living speaker, or omit the speaker entirely (legacy caps-derived tone)."
+    },
+    {
+      "id": "F4",
+      "severity": "non-blocking",
+      "file": "sim/protocol.ail",
+      "line": "charterMinor (line 238) and sessionMinor (line 333)",
+      "summary": "charterMinor() = civicMinor() + 2 leaves 2.22 reserved for the not-yet-merged #532 workMinor, with a comment to switch to workMinor()+1 once that PR lands.",
+      "evidence": "Design's §W16-3 §1 (gating) explicitly authorises this reservation, and the design's risks #4 (PR #532 and the minor) calls it out. M1.1 asserts `charterMinor() == 23 && charterMinor() == civicMinor() + 2`, and a 22 request still negotiates 21. The branch is conditional and well-commented; no action needed."
+    }
+  ],
+  "answers": {
+    "q1": "YES. The new applyTechSend in sim/protocol_civic.ail (around line 600) calls appraiseAndReply exactly once, registerTechContact exactly once, seedStarMapIntroduction once when introduces=true (star_map payload or legacy share_map/introduce), and discoverBlueprint exactly once when reply.unlockedBlueprintId is non-empty. The legacy ICivicContactAction stance/share_map branch now delegates to applyTechSend with introduces=argLow==\"share_map\"||argLow==\"introduce\" (line ~830). The shockAdd values (0.03 / 0.12 on hostile outcomes) and the network-trust/blueprint/link outcomes come from the existing functions; M1 adds no new reward, trust or town-trust rule. M1.2 explicitly asserts the legacy stance/share_map network equals the 2.21 network after the refactor; this assertion is killed by Mutation 20 (skip map introduction for share_map) and by Mutation 21 (always-skip seedStarMapIntroduction), so the byte-identical legacy behaviour is genuinely asserted, not coincidentally passing.",
+    "q2": "YES. applyComposeSend uses `let refuse = \\code. (cs, Some({ i: idx, reason: code }))` — every refusal returns the ORIGINAL `cs` unchanged. The helper `refusedUnchanged` (protocol_civic_test.ail ~line 275) asserts on every refusal: out.session.network == cs.network; out.session.alienPhilosophyShock == cs.alienPhilosophyShock; out.session.lastContactOutcome == cs.lastContactOutcome; encodeTownStateJson(out.session.town) == encodeTownStateJson(cs.town); listLen(out.session.exchanges) == 0; listLen(out.session.replyEvents) == 0; out.session.transmissionSeq == 1; out.session.network.totalExternalMassKg == 0.0; and changedJson == None. All seven refusal cases (M1.4 missing tx_id, M1.5 empty tx_id, M1.6 missing payload_ids, M1.7 empty payload_ids, M1.8 unknown payload id, M1.9 ambiguous multi-payload, M1.10 already_resolved on second send, M1.12 unknown/dead speaker) pass this full set. Nothing on a refused path changes — no record, no trust, no blueprint, no shock, no reply, no seq, no JSON delta.",
+    "q3": "YES, the three planner/executor additions are justified. `civic:transmission_ambiguous_payload` enforces the design's \"one valid send: exactly one payload id\" contract and stops the system from silently inventing a composite rule — without it, the M1.9 test would be unenforceable and a player could rely on an undocumented multi-payload composite, violating rule 7 (no hidden dominant strategy). `civic:transmission_unknown_speaker` is a data-integrity guard: the speaker field is optional (legacy caps tone still works), so refusing an unknown/dead id removes no player option (the player picks a living speaker or omits the field). `civic:transmission_unknown_payload` distinguishes the unknown-id case from missing/empty payload (M1.8) without inventing a fallback to PayStarMap, which is exactly the bug round-2 wanted to forbid. None of the three refusals introduces a game rule, removes a player option, or converts an incommensurable choice into a forced one — they are pure data-validation refusals that keep the four-rule informed/incommensurable/situational/no-dominant-strategy structure intact.",
+    "q4": "YES. make protocol-221-parity reports \"2.21 NDJSON session 18 replies byte-identical (defiance=1, rogue=4)\". make replay reports \"12 cases, all identical\". make session-minor-guard reports \"SESSION_MINOR (21) = CIVIC_MINOR\". git diff --exit-code -- tests/fixtures/ exits 0. The hello negotiation maps 22 -> 21 (per `if want >= charterMinor() then charterMinor() else if want >= civicMinor() then civicMinor()` and the second key), and the protocol digest f736163faa6de646 is unchanged. The four one-line edits in sim/archive_health_test.ail, sim/earth_log_test.ail, sim/protocol_crew_test.ail and sim/protocol_interlude_test.ail are exactly the changes needed: each only updates the \"99 caps at 21\" assertion (and protocol_interlude_test's \"archiveMinor() + 6\" to \"+ 8\") to reflect the new latest minor 23. git diff --stat shows no other test file in or out of grant touched.",
+    "q5": "YES. deliverArrivedReplies (sim/protocol_civic.ail ~line 1133) uses `tGalaxy >= r.replyArriveGalaxyYr` (boundary is inclusive — M1.11 explicitly asserts that stepping exactly to arrival yields one event). exchangeArrived (line 1131) checks for the tx_id in cs.replyEvents, so the same reply event is added at most once — M1.11 verifies that repeated late snapshots keep listLen(replyEvents) == 1 and that later.session.replyEvents == late.session.replyEvents (no duplicates on repeated snapshots). M1.11 also asserts the sim reply/outcome is hidden before arrival: preJson contains `\"arrived\":false` and never `\"outcome\":\"`, and never `first_contact`. The encoded wire bytes contain `\"arrived\":true` and `\"outcome\":\"…\"` only after arrival (M1.11 final assertion). The first_contact_reply event id is `ev_first_contact_<txId>` (stable, dedupeable) and is keyed by tx_id (M1.11b asserts it).",
+    "q6": "Tests assert effects, not counters. The M1.* tests work on `out.session.exchanges` (records), `out.session.network` (trust and links, via record equality), `out.session.town` (blueprints, via encodeTownStateJson equality), `out.session.alienPhilosophyShock`, `out.session.lastContactOutcome`, `out.session.transmissionSeq`, `out.session.network.totalExternalMassKg`, `out.session.replyEvents`, the full civic JSON byte equality (`encodeCivicJsonM(out.session, true) == encodeCivicJsonM(cs, true)`), and the typed refusal code (`onlyRefusal`). Expected values are derived from existing functions: `expectedNetwork` builds `netExp` by calling `appraiseAndReply`, `registerTechContact` and `seedStarMapIntroduction` with the same seed/world/payload/voice/harmony that the implementation uses; `expectedNetworkH` extends it with the explicit `hedge` flag; `regExp` calls `discoverBlueprint`; `rep` is the actual appraisal returned by the implementation under test; and the speaker tone is derived via `speakerToneFromCaps(townCapabilities(...).dominantOutboundTone)`. This is oracle-style testing, not counter-checking. My own mutation list (23 total, derived from the branches/if/match arms/early returns in the diff): 21 of 23 killed at least one named test (most killed multiple); 2 SURVIVED — Mutation 14 (skip discoverBlueprint) and Mutation 22 (drop clamp01 on alienPhilosophyShock) — both real test-coverage gaps noted under findings F1 and F2. Mutating each file was done with sed-equivalent edits to the live file, immediately restored with `cp backup/file sim/file`, and confirmed with `git status --porcelain` (clean working tree at all times)."
+  }
+}
