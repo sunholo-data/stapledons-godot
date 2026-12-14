@@ -9,7 +9,7 @@ module stapledons/sim/loop/tui
 -- when it is in View.actions, i.e. legal(s). Notes are UI data; they go into the run record
 -- beside the next input and never reach step.
 import ./types (View, Event, Action, CandidateView, ProfileView)
-import ./screens (ScreenId, Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
+import ./screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
   screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, HomeItem, homeItems, homeItemAt)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
@@ -58,16 +58,16 @@ pure func legalKey(v: View, k: string) -> bool = any(\a. a.key == k, v.actions)
 pure func actionOf(v: View, k: string) -> Option[Action] = find(\a. a.key == k, v.actions)
 
 pure func screenFor(k: string) -> Option[ScreenId] = match k {
-  "b" => Some(Bridge), "m" => Some(Chart), "o" => Some(Plans), "r" => Some(Ribbon), "i" => Some(Hindsight), "l" => Some(Log), "j" => Some(Notes), "?" => Some(Help),
+  "b" => Some(Bridge), "m" => Some(Chart), "o" => Some(Plans), "r" => Some(Timeline), "i" => Some(Hindsight), "l" => Some(Log), "j" => Some(Notes), "?" => Some(Help),
   _ => None
 }
 
 pure func nextScreen(s: ScreenId) -> ScreenId = match s {
-  Bridge => Chart, Chart => Plans, Plans => Ribbon, Ribbon => Hindsight, Hindsight => Log, Log => Notes, Notes => Help, Help => Bridge, Chronicle => Chart
+  Bridge => Chart, Chart => Plans, Plans => Timeline, Timeline => Hindsight, Hindsight => Log, Log => Notes, Notes => Help, Help => Bridge, Chronicle => Chart
 }
 
 pure func prevScreen(s: ScreenId) -> ScreenId = match s {
-  Bridge => Help, Chart => Bridge, Plans => Chart, Ribbon => Plans, Hindsight => Ribbon, Log => Hindsight, Notes => Log, Help => Notes, Chronicle => Help
+  Bridge => Help, Chart => Bridge, Plans => Chart, Timeline => Plans, Hindsight => Timeline, Log => Hindsight, Notes => Log, Help => Notes, Chronicle => Help
 }
 
 pure func toPanel(u: Ui, s: ScreenId) -> Outcome = stay({ u | screen: s, digits: "", message: "" })
@@ -78,14 +78,14 @@ pure func atHome(u: Ui) -> bool = u.screen == Bridge || u.screen == Chronicle
 -- what its key does. With nothing chosen Enter only says how to choose, so a stray Enter never
 -- steps the game (playtest 1: Enter was pressed four times before any letter).
 pure func moveCursor(u: Ui, v: View, step: int) -> Outcome = {
-  let n = length(homeItems(v))
+  let n = length(homeItems(v, u.selected))
   if n == 0 then stay(u)
   else if u.cursor < 0 || u.cursor >= n then stay({ u | cursor: if step > 0 then 0 else n - 1, message: "" })
   else stay({ u | cursor: (u.cursor + step + n) % n, message: "" })
 }
 
-pure func activate(u: Ui, v: View) -> Outcome = match homeItemAt(v, u.cursor) {
-  Some(it) => onChar(u, v, it.key),
+pure func activate(u: Ui, v: View) -> Outcome = match homeItemAt(v, u.selected, u.cursor) {
+  Some(it) => onChar(u, v, it.press),
   None => say(u, "↑↓ choose one of the things you can do now, then Enter (or press its key)")
 }
 
@@ -143,8 +143,8 @@ pure func cycleWatch(u: Ui) -> Ui = { let w = (u.watch + 1) % 3; { u | watch: w,
 
 -- While a survey or a decision waits, the digits answer it and no plan is open (playtest 1).
 pure func answerFirst(v: View) -> string =
-  if v.phase == "survey" then "choose the survey first (the bottom line); the burns open after it, costs recalculated"
-  else "answer the decision first (the bottom line)"
+  if v.phase == "survey" then "choose the survey first (the action bar); the burns open after it, costs recalculated"
+  else "answer the decision first (the action bar)"
 
 pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "t" then stay(cycleWatch(u))
@@ -232,15 +232,19 @@ export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field 
 }
 
 -- After step accepted a key: the events become the ribbon. A step that moves time shows the
--- Ribbon screen: with the watch tick off the shell plays it out; with a tick it stops at the
+-- Timeline screen: with the watch tick off the shell plays it out; with a tick it stops at the
 -- first tick row and each key shows the next (onWatching). A plan or a cancel stays where the
 -- player is.
 export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui = {
   let timeMoves = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "end"
   let base = { u | inputs: u.inputs + 1, digits: "", message: "", cursor: 0 - 1 }
+  -- time moved: the chart is redrawn from fresher light (or from a new star), so a star number
+  -- picked before may name another star now; nothing stays picked (the action bar then offers no
+  -- c/s/p for a star the player has not looked at)
+  let moved = { base | selected: 0 }
   if timeMoves then (if u.watch > 0 && ribbonRowCount(events) > 0
-    then { base | ribbon: events, shown: nextStop(events, watchName(u.watch), 0), screen: Ribbon, watching: true }
-    else { base | ribbon: events, shown: 0, screen: Ribbon, watching: false })
+    then { moved | ribbon: events, shown: nextStop(events, watchName(u.watch), 0), screen: Timeline, watching: true }
+    else { moved | ribbon: events, shown: 0, screen: Timeline, watching: false })
   else { base | screen: if v.phase == "planned" then Plans else u.screen }
 }
 

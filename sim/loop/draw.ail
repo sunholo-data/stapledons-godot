@@ -338,9 +338,12 @@ export type RibbonRow = { ship: float, earth: float, captainAge: float, light: f
 export pure func ribbonHeader() -> [Span] =
   [sp(Ship, " ship y "), sp(Dim, "│"), sp(Earth, "  Earth y "), sp(Dim, "│"), sp(Ship, "  age "), sp(Dim, "│"), sp(Light, " light "), sp(Dim, "│ "), sp(Dim, "what happened")]
 
-export pure func ribbonLine(r: RibbonRow, width: int) -> [Span] = {
+export pure func ribbonLine(r: RibbonRow, width: int) -> [Span] = fit(ribbonSpans(r), width)
+
+-- The same row unfitted, for a screen that wraps what does not fit rather than clipping it.
+export pure func ribbonSpans(r: RibbonRow) -> [Span] = {
   let head = [sp(Ship, padTextLeft(years(r.ship), 7)), tx(" "), sp(Dim, "│"), sp(Earth, padTextLeft(years(r.earth), 9)), tx(" "), sp(Dim, "│"),
               sp(Ship, padTextLeft(fixed(r.captainAge, 1), 5)), tx(" "), sp(Dim, "│"), sp(Light, padTextLeft(years(r.light), 6)), tx(" "), sp(Dim, "│ ")]
   let tail = if r.quiet then [sp(Dim, "· · · quiet")] ++ r.marks else r.marks
-  fit(head ++ tail, width)
+  head ++ tail
 }

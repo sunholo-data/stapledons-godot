@@ -253,7 +253,8 @@ is `encode(viewJson(v))`. Lines of any other `kind` are skipped by `decodeRun`, 
 
 ## The time ribbon (L0c, presentation only)
 
-The TUI draws the events of a step as the time ribbon (`screens.ribbonRows`): one row per ship
+The TUI draws the events of a step on its Timeline panel (key `r`; the time ribbon,
+`screens.ribbonRows`): one row per ship
 moment, the clocks of that moment, what happened, `· · · quiet` when only a mark is there, news
 with the Earth year it was sent, and a note when the captain's age passes a whole year (every one
 on monthly rows, each tenth on yearly rows). The watch tick (TUI key `t`: off, month, year) stops

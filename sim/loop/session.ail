@@ -15,7 +15,7 @@ import ./view (observe, encodeView)
 import ./record (Input, headerLine, inputLine, setupFor, decodeRun, replayRun)
 import ./types (View, Event, Setup, defaultSetup, kernelVersion)
 import ./tui (Ui, Outcome, initialUi, uiView, onKey, afterStep, actionKind, onRefused, ribbonDone, ribbonRows, frame, endDigits, lineEvents)
-import ./screens (ScreenId, Ribbon, Profile, profileNamed, render, frameText, frameAnsi, screenName)
+import ./screens (ScreenId, Timeline, Profile, profileNamed, render, frameText, frameAnsi, screenName)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import std/json (Json, encode, decode, jo, kv, js, jint, getString, getInt)
@@ -89,7 +89,7 @@ pure func joinNotes(ns: [string]) -> Option[string] = if length(ns) == 0 then No
 
 pure func withFrame(s: Session, title: string) -> Session = { s | md: s.md ++ [section(title, frameNow(s))] }
 
--- One key. A key that steps the game and moves time leaves the UI on the Ribbon with nothing
+-- One key. A key that steps the game and moves time leaves the UI on the Timeline with nothing
 -- shown yet (the shell plays it out, then calls settle); the transcript gets the whole ribbon.
 --
 -- NoInput is the digit boundary: the end of a typed line, or (native mode) a pause after a digit
@@ -122,7 +122,7 @@ pure func feedKey(s: Session, ev: KeyEvent) -> Session = {
         let v2 = observe(st2)
         let ui2 = afterStep(s1.ui, v2, kind, evs)
         let s2 = { s1 | st: st2, v: v2, ui: ui2, inputs: s1.inputs ++ [{ key: k, note: joinNotes(s1.pending) }], pending: [] }
-        if ui2.screen == Ribbon then { s2 | md: s2.md ++ [section("${show(n)} · key ${keyLabel(ev)} · step `${k}` · time passes", frame(s2.profile, { ui2 | shown: if ui2.watching then ui2.shown else ribbonRows(ui2) }, v2, transcriptWidth(), 0))] }
+        if ui2.screen == Timeline then { s2 | md: s2.md ++ [section("${show(n)} · key ${keyLabel(ev)} · step `${k}` · time passes", frame(s2.profile, { ui2 | shown: if ui2.watching then ui2.shown else ribbonRows(ui2) }, v2, transcriptWidth(), 0))] }
         else withFrame(s2, "${show(n)} · key ${keyLabel(ev)} · step `${k}`")
       }
     }
@@ -131,7 +131,7 @@ pure func feedKey(s: Session, ev: KeyEvent) -> Session = {
 
 -- The shell plays the ribbon only with the watch tick off; with a tick the session waits for a
 -- key at each tick row (tui.onWatching), so the shell just draws and reads a key.
-export pure func needsRibbon(s: Session) -> bool = s.ui.screen == Ribbon && s.ui.shown < ribbonRows(s.ui) && not s.ui.watching
+export pure func needsRibbon(s: Session) -> bool = s.ui.screen == Timeline && s.ui.shown < ribbonRows(s.ui) && not s.ui.watching
 
 -- The ribbon has played out (or was skipped): go to the screen the phase needs.
 export pure func settle(s: Session) -> Session =

@@ -7,13 +7,13 @@ module stapledons/sim/loop/screens_test
 -- mode, compared with tests/fixtures/loop/screens_golden.txt.
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost)
-import ./screens (ScreenId, Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
-  screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop)
+import ./screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
+  screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems)
 import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits)
 import ./draw (lineCells, cells)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext)
 import std/list (map, filter, foldl, all, any, length, flatMap, range, take, drop)
-import std/string (contains, join, split, startsWith, replace)
+import std/string (contains, join, split, startsWith, replace, trim)
 import std/option (Option, Some, None)
 
 pure func allOf(xs: [bool]) -> bool = foldl(\acc x. acc && x, true, xs)
@@ -125,7 +125,7 @@ pure func frameOf(p: Profile, s: ScreenId, v: View, sel: int, w: int, h: int) ->
 
 -- oneKeyEach: from every screen, each screen's key reaches it in one key (gate 7, AC6).
 pure func checkOneKeyEach() -> bool = {
-  let targets = [Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help]
+  let targets = [Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help]
   allOf(flatMap(\from. map(\to. (onKey(ui(from), baseView(), Input(Character(screenKey(to))))).ui.screen == to, targets), allScreens()))
     && allOf(map(\to. (onKey(ui(to), baseView(), Input(Character(screenKey(to))))).act == None, targets))
 }
@@ -202,12 +202,12 @@ pure func checkRibbon() -> bool = {
   let u = afterStep(initialUi(), plannedView(), "commit", crossing())
   allOf([
     length(rows) == 7,
-    u.screen == Ribbon, u.shown == 0, u.inputs == 1,
+    u.screen == Timeline, u.shown == 0, u.inputs == 1,
     (ribbonDone(u, surveyView())).screen == Bridge,
     (ribbonDone(u, baseView())).screen == Bridge,
     (afterStep(initialUi(), plannedView(), "plan", [])).screen == Plans,
-    contains(frameOf(defaultProfile(), Ribbon, baseView(), 0, 100, 0), "quiet"),
-    contains(frameOf(defaultProfile(), Ribbon, baseView(), 0, 100, 0), "✉ sent 1.10: Earth: the first Mars city votes")
+    contains(frameOf(defaultProfile(), Timeline, baseView(), 0, 100, 0), "quiet"),
+    contains(frameOf(defaultProfile(), Timeline, baseView(), 0, 100, 0), "✉ sent 1.10: Earth: the first Mars city votes")
   ])
 }
 test "ribbon: one row per ship moment, marks alone are quiet, news carries its sent date; then the screen the phase needs" { checkRibbon() }
@@ -225,7 +225,7 @@ pure func checkWatch() -> bool = {
   let skipped = (onKey(watched, surveyView(), Input(Cancel))).ui
   allOf([
     t1.act == None, t1.ui.watch == 1, t2.ui.watch == 2, t3.ui.watch == 0,
-    watched.watching, watched.screen == Ribbon, watched.shown == 1,
+    watched.watching, watched.screen == Timeline, watched.shown == 1,
     (onKey(watched, surveyView(), Input(Character("2")))).act == None,
     (onKey(watched, surveyView(), Input(Character("2")))).ui.shown == nextStop(crossing(), "month", 1),
     not walk.watching, walk.screen == Bridge,
@@ -247,13 +247,67 @@ pure func checkProfiles() -> bool = {
 }
 test "profiles: lean drops light age and offers from the reason card" { checkProfiles() }
 
+-- actionBar (Mark, 2026-12-14: "a more consistent place where we see what we can do next"): one
+-- bar at the bottom of every screen, in every phase and at every width from a phone's 48 columns
+-- to 160. The rows below the frame's last rule are the bar. On every screen of a View they list
+-- the same actions (nowItems: each key with its words), every action open now is among them (the
+-- star numbers stand for the plan keys), each key does from that screen what the bar says, the
+-- Bridge's list names the same keys, and no frame anywhere is clipped ("…") or wider than asked.
+pure func barOf(text: string) -> [string] = {
+  let ls = split(text, "\n")
+  let lastRule = foldl(\acc ix. { let (i, l) = ix; if startsWith(l, "──") then i else acc }, 0, zipIdx(ls))
+  drop(lastRule + 1, ls)
+}
+
+pure func zipIdx(xs: [string]) -> [(int, string)] = map(\i. (i, match drop(i, xs) { x :: _ => x, [] => "" }), range(0, length(xs)))
+
+pure func flatBar(text: string) -> string = join(" ", barOf(text))
+
+-- A bar row's actions: what comes before the moving-about keys (which a wide row joins on after "│").
+pure func actionsPart(row: string) -> string = trim(match split(row, "  │") { a :: _ => a, [] => row })
+
+pure func itemShown(bar: string, it: HomeItem) -> bool = contains(bar, "[${it.key}] ${it.label}")
+
+-- What a bar key does from screen s: the kernel key it steps, or the star it picks.
+pure func keyWorks(s: ScreenId, v: View, sel: int, it: HomeItem) -> bool = {
+  let u = { ui(s) | selected: sel }
+  if it.action != "" then (keys(u, v, [it.key])).act == Some(it.action)
+  else if it.key == "h" then (keys(u, v, ["h"])).ui.selected == 0 - 1
+  else (keys(u, v, ["1"])).ui.selected == 1
+}
+
+pure func screensOf() -> [ScreenId] = [Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help]
+
+pure func checkActionBar() -> bool = {
+  let views = [baseView(), plannedView(), surveyView(), endedView()]
+  let widths = [48, 56, 60, 72, 80, 100, 160]
+  allOf(flatMap(\v. flatMap(\sel. {
+    let items = nowItems(v, sel)
+    let legalKeys = map(\a. a.key, filter(\a. a.kind != "plan", v.actions))
+    flatMap(\w. {
+      let frames = map(\s. frame(defaultProfile(), { ui(s) | selected: sel, ribbon: crossing(), shown: 99 }, v, w, 0), screensOf())
+      let first = match frames { f :: _ => barOf(f), [] => [] }
+      [allOf(map(\f. widthsOk(f, w) && not contains(f, "…"), frames)),
+       allOf(map(\f. allOf(map(\it. itemShown(flatBar(f), it), items)), frames)),
+       allOf(map(\k. any(\it. it.key == k, items), legalKeys)),
+       (not any(\a. a.kind == "plan", v.actions)) || any(\it. it.key == "1-12", items),
+       allOf(map(\f. map(actionsPart, take(1, barOf(f))) == map(actionsPart, take(1, first)), frames))]
+    }, widths) ++
+    flatMap(\s. map(\it. keyWorks(s, v, sel, it), items), screensOf()) ++
+    map(\it. any(\l. contains(l, "[${it.key}] ${it.label}"), split(frame(defaultProfile(), { ui(Bridge) | selected: sel }, v, 100, 0), "\n")), items)
+  }, [0, 2]), views))
+    && any(\it. it.key == "s" && it.action == "2s", nowItems(baseView(), 2))
+    && not any(\it. it.key == "s", nowItems(baseView(), 0))
+}
+test "actionBar: one bar at the bottom of every screen lists exactly the actions open now with their keys, each key works from that screen, the Bridge lists the same, nothing clipped from 48 to 160 columns" { checkActionBar() }
+
 -- ------------------------------------------------------------------ the golden
 
 export pure func screensDemo(n: int) -> string = {
   let p = defaultProfile()
   let blocks = map(\sv. { let (title, s, v, sel) = sv; "=== ${title}\n${frameOf(p, s, v, sel, 100, 0)}" },
     [("bridge docked", Bridge, baseView(), 0), ("chart, star 2 picked", Chart, baseView(), 2), ("plans, star 12 picked", Plans, baseView(), 12),
-     ("bridge planned", Bridge, plannedView(), 0), ("ribbon", Ribbon, baseView(), 0), ("hindsight + survey", Hindsight, surveyView(), 0),
+     ("bridge planned", Bridge, plannedView(), 0), ("ribbon", Timeline, baseView(), 0), ("hindsight + survey", Hindsight, surveyView(), 0),
      ("plans + survey", Plans, surveyView(), 0), ("log", Log, surveyView(), 0), ("notes", Notes, baseView(), 0), ("help", Help, baseView(), 0),
      ("chronicle", Bridge, endedView(), 0)])
   join("\n", blocks)
@@ -262,5 +316,6 @@ export pure func screensDemo(n: int) -> string = {
 test "screensDemo is deterministic" { screensDemo(0) == screensDemo(1) }
 
 export pure func screensVm(n: int) -> string =
-  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles()
+  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar()
   then "screens-ok" else "screens-BAD"
+
