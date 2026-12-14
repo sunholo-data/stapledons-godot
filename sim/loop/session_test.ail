@@ -1,0 +1,67 @@
+module stapledons/sim/loop/session_test
+
+-- R3-LOOP-LAB L0e/L1c: the pure session (sim/loop/session.ail) over the real kernel, with no
+-- terminal. The script is tests/fixtures/loop/tui_script.txt, line for line, so sessionVm prints
+-- the transcript make loop-tui-test gets from the shell in plain mode: loop-tui-parity runs it on
+-- the strict VM and the interpreter, and checks it against tests/fixtures/loop/tui_golden.md.
+
+import std/list (foldl, length, filter, filterMap, drop)
+import std/string (join, startsWith, lines, contains)
+import std/option (Option, Some, None)
+import stapledons/sim/loop/types (defaultSetup)
+import stapledons/sim/loop/session (Session, start, feedAll, feedLine as feedTyped, transcript, runText, keysText, keyFromLine, ended, digitsPending)
+import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, NoInput)
+
+-- tests/fixtures/loop/tui_script.txt
+export pure func script() -> [string] =
+  ["b", "m", "1", "2", "12", "1", "1c", "p", "s", "nshort hop, the light is fresh", "y", "i", "2", "m", "h", "s", "r", "l", "j", "?", "y", "1", "t", "t", "W", "", "", "esc", "b", "t", "e", "b", "l", "q"]
+
+-- One typed line, as line mode feeds it: its keys, then the digit boundary.
+pure func feedLine(s: Session, line: string) -> Session = feedTyped(s, line)
+
+export pure func played() -> Session = foldl(feedLine, start(7, defaultSetup(), "default"), script())
+
+pure func checkEnds() -> bool = ended(played())
+test "the two-leg script reaches an ending" { checkEnds() }
+
+pure func checkInputs() -> bool = length(played().inputs) == 9
+test "nine inputs reach the kernel (the watch tick and its pauses are not inputs); the note rides on one of them and is not an input" { checkInputs() }
+
+pure func checkNoteInRun() -> bool =
+  length(filter(\l. startsWith(l, "{\"kind\":\"input\",\"key\":\"y\",\"note\":"), lines(runText(played())))) == 1
+test "the note is in the run file, on the commit it was written before" { checkNoteInRun() }
+
+
+-- Star numbers in line mode: star 1 then star 2 is card 2 (not 12); `12` on one line is card 12;
+-- `1` then `1c` plans star 1 with conserve (not star 11).
+pure func lines0(ls: [string]) -> Session = foldl(feedLine, start(7, defaultSetup(), "default"), ls)
+pure func lastKey(s: Session) -> string = match drop(length(s.inputs) - 1, s.inputs) { i :: _ => i.key, [] => "" }
+pure func checkLineDigits() -> bool =
+  (lines0(["1", "2"])).ui.selected == 2 && (lines0(["12"])).ui.selected == 12 && (lines0(["1"])).ui.selected == 1
+    && lastKey(lines0(["1", "1c"])) == "1c" && not digitsPending(lines0(["1"]))
+test "line mode: the end of a line ends a star's number (1 then 2 is star 2, 12 is star 12, 1 then 1c plans star 1)" { checkLineDigits() }
+
+-- Native mode, through the same pure session the shell drives: two digits within the window are
+-- one number; a pause (the shell feeds NoInput when its wait ends idle) ends it and is logged as
+-- <boundary>, so the key log replays to the same session. NoInput with no number pending changes
+-- nothing and logs nothing.
+pure func keysOf(ks: [KeyEvent]) -> Session = feedAll(start(7, defaultSetup(), "default"), ks)
+pure func replayed(s: Session) -> Session = feedAll(start(7, defaultSetup(), "default"), filterMap(\l. keyFromLine(l), lines(keysText(s))))
+pure func checkNativeDigits() -> bool = {
+  let together = keysOf([Input(Character("1")), Input(Character("2"))])
+  let paused = keysOf([Input(Character("1")), NoInput, Input(Character("2"))])
+  let idle = keysOf([NoInput, Input(Character("m")), NoInput])
+  together.ui.selected == 12 && digitsPending(together) && paused.ui.selected == 2 && contains(keysText(paused), "<boundary>")
+    && not contains(keysText(together), "<boundary>") && keysText(idle) == "\"m\"\n"
+    && (replayed(paused)).ui.selected == 2 && transcript(replayed(paused)) == transcript(paused) && keysText(replayed(paused)) == keysText(paused)
+}
+test "native mode: digits within the window make one number; a pause ends it, is logged as <boundary> and replays" { checkNativeDigits() }
+
+pure func checkScriptBoundaries() -> bool = contains(keysText(played()), "<boundary>") && transcript(replayed(played())) == transcript(played())
+test "the script's key log carries its digit boundaries and replays to the same transcript" { checkScriptBoundaries() }
+
+-- The plain-mode transcript, the same bytes as tests/fixtures/loop/tui_golden.md.
+export pure func sessionDemo(n: int) -> string = transcript(played())
+
+export pure func sessionVm(n: int) -> string =
+  if checkEnds() && checkInputs() && checkNoteInRun() && checkLineDigits() && checkNativeDigits() && checkScriptBoundaries() then "session-ok" else "session-FAIL"

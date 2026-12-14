@@ -1,0 +1,125 @@
+{
+  "note": "R3-LOOP-LAB A1: the on-screen fields an agent captain can name in `used`, each with a text marker that is on the rendered screen when the field is. The stub captain detects fields by these markers; the decision log records which were on screen; the screens report lists used and never-used fields against this list. Markers follow sim/loop/screens.ail; when a screen changes, update the marker here.",
+  "fields": [
+    {
+      "field": "ship clock",
+      "marker": "SHIP   "
+    },
+    {
+      "field": "Earth clock",
+      "marker": "EARTH  "
+    },
+    {
+      "field": "light from home",
+      "marker": "LIGHT  "
+    },
+    {
+      "field": "free mass",
+      "marker": "mass     "
+    },
+    {
+      "field": "water",
+      "marker": "water    "
+    },
+    {
+      "field": "garden",
+      "marker": "garden   "
+    },
+    {
+      "field": "crew cohesion",
+      "marker": "cohesion"
+    },
+    {
+      "field": "archive trust",
+      "marker": "trust "
+    },
+    {
+      "field": "sensor calibration",
+      "marker": "calibrated"
+    },
+    {
+      "field": "the ship needs",
+      "marker": "the ship needs"
+    },
+    {
+      "field": "legs flown",
+      "marker": "legs flown"
+    },
+    {
+      "field": "star chart",
+      "marker": "distance (ly"
+    },
+    {
+      "field": "light age now",
+      "marker": "ly  light  life"
+    },
+    {
+      "field": "signal strength",
+      "marker": " strong"
+    },
+    {
+      "field": "reason card",
+      "marker": "reason card ["
+    },
+    {
+      "field": "light age at arrival",
+      "marker": "light age at arrival"
+    },
+    {
+      "field": "light on arrival (plans list)",
+      "marker": "light on arrival"
+    },
+    {
+      "field": "arrival forecast",
+      "marker": "at arrival ("
+    },
+    {
+      "field": "offer vs need",
+      "marker": "offer vs need"
+    },
+    {
+      "field": "plans list",
+      "marker": "by cruise:"
+    },
+    {
+      "field": "commit line",
+      "marker": "nothing undoes a commit"
+    },
+    {
+      "field": "time ribbon",
+      "marker": "what happened"
+    },
+    {
+      "field": "news from home",
+      "marker": "✉ sent"
+    },
+    {
+      "field": "hindsight",
+      "marker": "light said"
+    },
+    {
+      "field": "survey options",
+      "marker": "Stopover Triage"
+    },
+    {
+      "field": "option effects",
+      "marker": "[+"
+    },
+    {
+      "field": "chronicle",
+      "marker": "chronicle  "
+    },
+    {
+      "field": "chance of life now (chart)",
+      "marker": "chance of life now"
+    },
+    {
+      "field": "minds now (chart)",
+      "marker": "life     minds"
+    },
+    {
+      "field": "life and minds now (reason card)",
+      "marker": "the light says now:"
+    }
+  ]
+}

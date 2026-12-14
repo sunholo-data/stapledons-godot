@@ -1,0 +1,269 @@
+module stapledons/sim/loop/view
+
+-- R3-LOOP-LAB L0a/L1a (design loop-lab.md §1, §8): observe(s) -> View, the D-68 firewall.
+-- Every player (Mark, bots, agent captains) sees only this. It copies sim fields into the
+-- contract's primitive records (sim/loop/types.ail) and never reads GameState.truth: it does
+-- not import sim/loop/truth.ail, stateAt or worlds/history (`make loop-firewall`), and
+-- loop-test viewHasNoTruth checks that scrambling the truth leaves the View byte-identical.
+
+import stapledons/sim/loop/types (View, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
+  PlanView, OptionView, DecisionView, CruiseView, HindsightView, LegView, ChronicleView, StretchView, Action, Cost, Event, kernelVersion)
+import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Over,
+  startMassKg, origin, phaseName, recentEvents)
+import stapledons/sim/loop/actions (legal, planKey, profileCost)
+import stapledons/sim/loop/convert (beliefView, offerView, predictionLaw, predictionReason, predictionBelief)
+import stapledons/sim/evidence (toWorldsBelief)
+import stapledons/sim/finder (shipNeeds, offerAtArrival)
+import stapledons/sim/strategy_decisions (BurnProfile, Dilemma, burnProfileKindId, livingProbOf, techProbOf)
+import pkg/sunholo/celestial/kepler (Vec3, norm)
+import pkg/sunholo/observe/lightcone (seenAt)
+import std/list (map, enumerate)
+import std/option (Option, Some, None)
+import std/json (Json, jo, kv, ja, js, jnum, jint, jb, jn, encode)
+
+-- ------------------------------------------------------------------ projection
+
+pure func clocksOf(s: GameState) -> Clocks {
+  let te = seenAt(s.t, s.pos, origin());
+  {
+    shipYears: s.tau,
+    earthYears: s.t,
+    captainAge: s.params.startAge + s.tau,
+    endAge: s.setup.endAge,
+    earthClockYears: s.setup.earthClockYears,
+    earthYearsLeft: s.setup.earthClockYears - s.t,
+    newestLightYears: te,
+    newestLightAgeYears: s.t - te
+  }
+}
+
+pure func shipOf(s: GameState) -> ShipView = {
+  at: s.at,
+  atName: s.atName,
+  x: s.pos.x,
+  y: s.pos.y,
+  z: s.pos.z,
+  distanceFromSolLy: norm(s.pos),
+  freeMassKg: s.ledger.freeMassKg,
+  startMassKg: startMassKg(),
+  water: s.ledger.waterReserve,
+  garden: s.ledger.gardenYield,
+  cohesion: s.ledger.cohortCohesion,
+  archiveTrust: s.ledger.archiveTrust,
+  signalIntel: s.ledger.signalIntel,
+  calibration: s.ledger.calibrationBonus,
+  legsFlown: s.legCount
+}
+
+pure func needsOf(s: GameState) -> NeedsView {
+  let n = shipNeeds(s.ledger.freeMassKg, startMassKg(), None);
+  {
+    ranked: map(\r. { id: r.id, tightness: r.tightness, kind: r.kind }, n.ranked),
+    tightest: n.tightest,
+    basis: n.basis,
+    crewNeedKind: n.crewNeed.kind,
+    crewNeedLabel: n.crewNeed.label,
+    crewNeedTightness: n.crewNeed.tightness
+  }
+}
+
+-- Earth years per ship year over the whole leg: the card's two costs divided, nothing new (0 when
+-- the leg takes no ship time). It shows the dilation a burn buys: about 2 conserving, 150 pushing.
+pure func earthPerShip(c: Cost) -> float = if c.shipYears > 0.0 then c.earthYears / c.shipYears else 0.0
+
+pure func profileOf(o: DestOption, i: int, bp: BurnProfile) -> ProfileView = {
+  key: planKey(o, i),
+  kind: burnProfileKindId(bp.kind),
+  label: bp.label,
+  cost: profileCost(o, bp),
+  cruiseOneMinusBeta: bp.cruiseOneMinusBeta,
+  cruiseGamma: bp.cruiseGamma,
+  earthPerShipYear: earthPerShip(profileCost(o, bp)),
+  affordable: bp.affordable,
+  massReserveFraction: bp.massReserveFraction,
+  predicted: if o.isHome then "none" else predictionLaw(bp.arrivalPrediction),
+  noPredictionReason: if o.isHome then "home" else predictionReason(bp.arrivalPrediction),
+  arrivalBelief: if o.isHome then None else predictionBelief(bp.arrivalPrediction),
+  livingAtArrival: if o.isHome then 0.0 else bp.livingProbAtArrival,
+  techAtArrival: if o.isHome then 0.0 else bp.techProbAtArrival,
+  offer: if o.isHome then None else match offerAtArrival(bp.arrivalPrediction) { Some(of) => Some(offerView(of)), None => None }
+}
+
+pure func candidateOf(o: DestOption) -> CandidateView = {
+  index: o.index,
+  world: o.world,
+  host: o.host,
+  name: o.name,
+  kind: o.kind,
+  sure: o.sure,
+  snr: o.snr,
+  distanceLy: o.distanceLy,
+  lightAgeYears: o.lightAgeYears,
+  signals: o.signals,
+  beliefNow: match o.belief { Some(wb) => beliefView(toWorldsBelief(wb.p)), None => { p: [] } },
+  livingNow: match o.belief { Some(wb) => livingProbOf(toWorldsBelief(wb.p)), None => 0.0 },
+  techNow: match o.belief { Some(wb) => techProbOf(toWorldsBelief(wb.p)), None => 0.0 },
+  profiles: map(\ib. match ib { (i, bp) => profileOf(o, i, bp) }, enumerate(o.profiles))
+}
+
+pure func decisionOf(d: Dilemma) -> DecisionView = {
+  id: d.id,
+  title: d.title,
+  brief: d.brief,
+  options: map(\io. match io { (i, op) => { key: show(i + 1), id: op.id, label: op.label, summary: op.summary, badges: op.badges } }, enumerate(d.options))
+}
+
+pure func planOf(sel: PlanSel) -> PlanView =
+  { world: sel.option.world, name: sel.option.name, profile: burnProfileKindId(sel.profile.kind), cost: profileCost(sel.option, sel.profile) }
+
+pure func cruiseOf(f: Flight) -> CruiseView = {
+  to: f.leg.option.world,
+  toName: f.leg.option.name,
+  profile: burnProfileKindId(f.leg.profile.kind),
+  legShipYears: f.leg.profile.cost.shipYears,
+  legEarthYears: f.leg.profile.cost.earthYears,
+  doneShipYears: f.done
+}
+
+pure func chronicleOf(s: GameState, kind: string, text: string, u: UniverseView) -> ChronicleView = {
+  kind: kind,
+  text: text,
+  legs: s.legs,
+  starsVisited: s.visited,
+  shipYears: s.tau,
+  earthYears: s.t,
+  captainAge: s.params.startAge + s.tau,
+  freeMassKg: s.ledger.freeMassKg,
+  hindsights: s.hindsights,
+  universe: u
+}
+
+export pure func observe(s: GameState) -> View = {
+  kernel: kernelVersion(),
+  setupId: s.setup.setupId,
+  seed: s.seed,
+  phase: phaseName(s.phase),
+  clocks: clocksOf(s),
+  ship: shipOf(s),
+  needs: needsOf(s),
+  candidates: match s.phase { Docked => map(candidateOf, s.options), Planned(_) => map(candidateOf, s.options), Survey(_) => map(candidateOf, s.options), _ => [] },
+  home: match s.phase {
+    Docked => match s.home { Some(h) => Some(candidateOf(h)), None => None },
+    Planned(_) => match s.home { Some(h) => Some(candidateOf(h)), None => None },
+    Survey(_) => match s.home { Some(h) => Some(candidateOf(h)), None => None },
+    _ => None
+  },
+  plan: match s.phase { Planned(sel) => Some(planOf(sel)), _ => None },
+  decision: match s.phase {
+    InFlight(f) => match f.pending { Some(d) => Some(decisionOf(d)), None => None },
+    Survey(d) => Some(decisionOf(d)),
+    _ => None
+  },
+  cruise: match s.phase { InFlight(f) => Some(cruiseOf(f)), _ => None },
+  hindsight: s.lastHindsight,
+  legs: s.legs,
+  recent: recentEvents(s),
+  actions: legal(s),
+  ending: match s.phase { Over(e) => Some(chronicleOf(s, e.kind, e.text, e.universe)), _ => None },
+  stretch: s.stretch
+}
+
+-- ------------------------------------------------------------------ JSON (snake_case)
+
+pure func optF(o: Option[float]) -> Json = match o { Some(x) => jnum(x), None => jn() }
+pure func strs(xs: [string]) -> Json = ja(map(js, xs))
+pure func nums(xs: [float]) -> Json = ja(map(jnum, xs))
+
+export pure func costJson(c: Cost) -> Json =
+  jo([kv("ship_years", jnum(c.shipYears)), kv("earth_years", jnum(c.earthYears)), kv("mass_kg", jnum(c.massKg)), kv("light_age_on_arrival_years", optF(c.lightAgeOnArrivalYears))])
+
+export pure func actionJson(a: Action) -> Json =
+  jo([kv("key", js(a.key)), kv("kind", js(a.kind)), kv("label", js(a.label)), kv("target", js(a.target)), kv("choice", js(a.choice)), kv("cost", costJson(a.cost)), kv("reasons", strs(a.reasons))])
+
+export pure func eventJson(e: Event) -> Json =
+  jo([kv("ship_years", jnum(e.shipYears)), kv("earth_years", jnum(e.earthYears)), kv("captain_age", jnum(e.captainAge)),
+    kv("newest_light_years", jnum(e.newestLightYears)), kv("sent_years", optF(e.sentYears)), kv("kind", js(e.kind)),
+    kv("title", js(e.title)), kv("text", js(e.text)), kv("needs_decision", jb(e.needsDecision))])
+
+pure func beliefJ(b: BeliefView) -> Json = nums(b.p)
+pure func optBeliefJ(o: Option[BeliefView]) -> Json = match o { Some(b) => beliefJ(b), None => jn() }
+
+pure func offerJ(o: OfferView) -> Json =
+  jo([kv("mass", jnum(o.mass)), kv("water", jnum(o.water)), kv("power", jnum(o.power)), kv("heat", jnum(o.heat)), kv("garden", jnum(o.garden)),
+    kv("fabrication", jnum(o.fabrication)), kv("compute", jnum(o.compute)), kv("signal", jnum(o.signal)), kv("mind", jnum(o.mind))])
+
+pure func profileJ(p: ProfileView) -> Json =
+  jo([kv("key", js(p.key)), kv("kind", js(p.kind)), kv("label", js(p.label)), kv("cost", costJson(p.cost)),
+    kv("cruise_one_minus_beta", jnum(p.cruiseOneMinusBeta)), kv("cruise_gamma", jnum(p.cruiseGamma)), kv("earth_per_ship_year", jnum(p.earthPerShipYear)), kv("affordable", jb(p.affordable)),
+    kv("mass_reserve_fraction", jnum(p.massReserveFraction)), kv("predicted", js(p.predicted)), kv("no_prediction_reason", js(p.noPredictionReason)),
+    kv("arrival_belief", optBeliefJ(p.arrivalBelief)), kv("living_at_arrival", jnum(p.livingAtArrival)), kv("tech_at_arrival", jnum(p.techAtArrival)),
+    kv("offer", match p.offer { Some(o) => offerJ(o), None => jn() })])
+
+pure func candidateJ(c: CandidateView) -> Json =
+  jo([kv("index", jint(c.index)), kv("world", js(c.world)), kv("host", js(c.host)), kv("name", js(c.name)), kv("kind", js(c.kind)),
+    kv("sure", js(c.sure)), kv("snr", jnum(c.snr)), kv("distance_ly", jnum(c.distanceLy)), kv("light_age_years", jnum(c.lightAgeYears)),
+    kv("signals", strs(c.signals)), kv("belief_now", beliefJ(c.beliefNow)), kv("living_now", jnum(c.livingNow)), kv("tech_now", jnum(c.techNow)), kv("profiles", ja(map(profileJ, c.profiles)))])
+
+pure func hindsightJ(h: HindsightView) -> Json =
+  jo([kv("world", js(h.world)), kv("name", js(h.name)), kv("t_emit", jnum(h.tEmit)), kv("t_commit", jnum(h.tCommit)), kv("t_arrive", jnum(h.tArrive)),
+    kv("light_age_at_commit", jnum(h.lightAgeAtCommit)), kv("total_staleness_years", jnum(h.totalStalenessYears)), kv("sure", js(h.sure)),
+    kv("observed_signals", strs(h.observedSignals)), kv("false_positive_notes", strs(h.falsePositiveNotes)), kv("belief_at_commit", beliefJ(h.beliefAtCommit)),
+    kv("predicted", js(h.predicted)), kv("predicted_at_arrival", optBeliefJ(h.predictedAtArrival)), kv("actual_state", js(h.actualState)),
+    kv("actual_label", js(h.actualLabel)), kv("outcome", js(h.outcome)), kv("outcome_title", js(h.outcomeTitle)), kv("outcome_summary", js(h.outcomeSummary))])
+
+pure func legJ(l: LegView) -> Json =
+  jo([kv("index", jint(l.index)), kv("from", js(l.from)), kv("to", js(l.to)), kv("to_name", js(l.toName)), kv("profile", js(l.profile)),
+    kv("ship_years", jnum(l.shipYears)), kv("earth_years", jnum(l.earthYears)), kv("mass_kg", jnum(l.massKg)),
+    kv("depart_ship_years", jnum(l.departShipYears)), kv("depart_earth_years", jnum(l.departEarthYears)), kv("arrived", jb(l.arrived))])
+
+pure func decisionJ(d: DecisionView) -> Json =
+  jo([kv("id", js(d.id)), kv("title", js(d.title)), kv("brief", js(d.brief)),
+    kv("options", ja(map(\o. jo([kv("key", js(o.key)), kv("id", js(o.id)), kv("label", js(o.label)), kv("summary", js(o.summary)), kv("badges", strs(o.badges))]), d.options)))])
+
+pure func chronicleJ(c: ChronicleView) -> Json =
+  jo([kv("kind", js(c.kind)), kv("text", js(c.text)), kv("legs", ja(map(legJ, c.legs))), kv("stars_visited", strs(c.starsVisited)),
+    kv("ship_years", jnum(c.shipYears)), kv("earth_years", jnum(c.earthYears)), kv("captain_age", jnum(c.captainAge)),
+    kv("free_mass_kg", jnum(c.freeMassKg)), kv("hindsights", ja(map(hindsightJ, c.hindsights))), kv("universe", universeJ(c.universe))])
+
+pure func universeJ(u: UniverseView) -> Json =
+  jo([kv("mode", js(u.mode)), kv("name", js(u.name)), kv("draw_index", jint(u.drawIndex)), kv("one_in_n", jnum(u.oneInN)),
+    kv("acceptance_probability", jnum(u.acceptanceProb)), kv("accepted", jb(u.accepted)), kv("luck_over_median_dex", jnum(u.luckOverMedianDex)),
+    kv("expected_found", jnum(u.expectedFound)), kv("expected_ended", jnum(u.expectedEnded)), kv("expected_late", jnum(u.expectedLate)),
+    kv("sector_ly", jnum(u.sectorLy)), kv("lines", strs(u.lines))])
+
+pure func stretchJ(st: StretchView) -> Json =
+  jo([kv("kind", js(st.kind)), kv("from_ship_years", jnum(st.fromShipYears)), kv("from_earth_years", jnum(st.fromEarthYears)),
+    kv("to_ship_years", jnum(st.toShipYears)), kv("to_earth_years", jnum(st.toEarthYears)), kv("ship_years", jnum(st.shipYears)),
+    kv("earth_years", jnum(st.earthYears)), kv("news_received", jint(st.newsReceived)), kv("replies_received", jint(st.repliesReceived)),
+    kv("newest_sent_years", optF(st.newestSentYears))])
+
+pure func clocksJ(c: Clocks) -> Json =
+  jo([kv("ship_years", jnum(c.shipYears)), kv("earth_years", jnum(c.earthYears)), kv("captain_age", jnum(c.captainAge)), kv("end_age", jnum(c.endAge)),
+    kv("earth_clock_years", jnum(c.earthClockYears)), kv("earth_years_left", jnum(c.earthYearsLeft)), kv("newest_light_years", jnum(c.newestLightYears)),
+    kv("newest_light_age_years", jnum(c.newestLightAgeYears))])
+
+pure func shipJ(v: ShipView) -> Json =
+  jo([kv("at", js(v.at)), kv("at_name", js(v.atName)), kv("x", jnum(v.x)), kv("y", jnum(v.y)), kv("z", jnum(v.z)),
+    kv("distance_from_sol_ly", jnum(v.distanceFromSolLy)), kv("free_mass_kg", jnum(v.freeMassKg)), kv("start_mass_kg", jnum(v.startMassKg)),
+    kv("water", jnum(v.water)), kv("garden", jnum(v.garden)), kv("cohesion", jnum(v.cohesion)), kv("archive_trust", jnum(v.archiveTrust)),
+    kv("signal_intel", jnum(v.signalIntel)), kv("calibration", jnum(v.calibration)), kv("legs_flown", jint(v.legsFlown))])
+
+pure func needsJ(n: NeedsView) -> Json =
+  jo([kv("ranked", ja(map(\r. jo([kv("id", js(r.id)), kv("tightness", jnum(r.tightness)), kv("kind", js(r.kind))]), n.ranked))),
+    kv("tightest", strs(n.tightest)), kv("basis", js(n.basis)), kv("crew_need_kind", js(n.crewNeedKind)), kv("crew_need_label", js(n.crewNeedLabel)),
+    kv("crew_need_tightness", jnum(n.crewNeedTightness))])
+
+export pure func viewJson(v: View) -> Json =
+  jo([kv("kernel", js(v.kernel)), kv("setup_id", js(v.setupId)), kv("seed", jint(v.seed)), kv("phase", js(v.phase)),
+    kv("clocks", clocksJ(v.clocks)), kv("ship", shipJ(v.ship)), kv("needs", needsJ(v.needs)),
+    kv("candidates", ja(map(candidateJ, v.candidates))), kv("home", match v.home { Some(h) => candidateJ(h), None => jn() }),
+    kv("plan", match v.plan { Some(p) => jo([kv("world", js(p.world)), kv("name", js(p.name)), kv("profile", js(p.profile)), kv("cost", costJson(p.cost))]), None => jn() }),
+    kv("decision", match v.decision { Some(d) => decisionJ(d), None => jn() }),
+    kv("cruise", match v.cruise { Some(c) => jo([kv("to", js(c.to)), kv("to_name", js(c.toName)), kv("profile", js(c.profile)),
+      kv("leg_ship_years", jnum(c.legShipYears)), kv("leg_earth_years", jnum(c.legEarthYears)), kv("done_ship_years", jnum(c.doneShipYears))]), None => jn() }),
+    kv("hindsight", match v.hindsight { Some(h) => hindsightJ(h), None => jn() }),
+    kv("legs", ja(map(legJ, v.legs))), kv("recent", ja(map(eventJson, v.recent))), kv("actions", ja(map(actionJson, v.actions))),
+    kv("ending", match v.ending { Some(c) => chronicleJ(c), None => jn() }),
+    kv("stretch", match v.stretch { Some(st) => stretchJ(st), None => jn() })])
+
+export pure func encodeView(v: View) -> string = encode(viewJson(v))

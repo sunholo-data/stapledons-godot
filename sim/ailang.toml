@@ -6,6 +6,7 @@ description = "Stapledon's Voyage simulation (runs as a Godot sidecar over NDJSO
 
 [exports]
 modules = [
+  "stapledons/sim/loop/draw", "stapledons/sim/loop/draw_test", "stapledons/sim/loop/screens", "stapledons/sim/loop/screens_test", "stapledons/sim/loop/tui", "stapledons/sim/loop/session", "stapledons/sim/loop/session_test", "stapledons/sim/tools/loop_play",
   "stapledons/sim/worlds", "stapledons/sim/worlds_model", "stapledons/sim/worlds_catalogue", "stapledons/sim/worlds_test",
   "stapledons/sim/census", "stapledons/sim/census_test", "stapledons/sim/tools/census_main",
   "stapledons/sim/protocol_worlds", "stapledons/sim/protocol_worlds_test",
@@ -31,7 +32,8 @@ modules = [
   "stapledons/sim/tools/strategy_playtest", "stapledons/sim/tools/strategy_playtest_test", "stapledons/sim/contact_network", "stapledons/sim/contact_network_test", "stapledons/sim/inner_outer_runner", "stapledons/sim/inner_outer_runner_test", "stapledons/sim/tools/inner_outer_eval",
   "stapledons/sim/strategy_runner", "stapledons/sim/strategy_runner_test",
   "stapledons/sim/tools/strategy_eval", "stapledons/sim/tools/strategy_eval_test",
-  "stapledons/sim/orchestrator", "stapledons/sim/orchestrator_test", "stapledons/sim/prologue_tutorial", "stapledons/sim/prologue_tutorial_test", "stapledons/sim/endgame_chronicle", "stapledons/sim/endgame_chronicle_test"]
+  "stapledons/sim/orchestrator", "stapledons/sim/orchestrator_test", "stapledons/sim/prologue_tutorial", "stapledons/sim/prologue_tutorial_test", "stapledons/sim/endgame_chronicle", "stapledons/sim/endgame_chronicle_test",
+  "stapledons/sim/loop/types", "stapledons/sim/loop/stars", "stapledons/sim/loop/convert", "stapledons/sim/loop/truth", "stapledons/sim/loop/state", "stapledons/sim/loop/actions", "stapledons/sim/loop/step", "stapledons/sim/loop/view", "stapledons/sim/loop/record", "stapledons/sim/loop/loop_test"]
 
 [effects]
 max = ["IO", "FS"]
@@ -46,3 +48,4 @@ level = "experimental"
 "sunholo/observe" = "0.2.2" # AILANG 1.0 ready (lightcone, constants, photon, link, wasteheat, belief; relativity 0.14.1)
 "sunholo/crew_core" = "0.6.1" # pins social_dynamics 0.4.1 and preserves the 0.6.0 stand-down behaviour
 "sunholo/social_dynamics" = "0.4.1" # canonical JSON sort encodes each element once
+"sunholo/terminal_ui" = "0.3.0" # R3-LOOP-LAB: the loop lab TUI (native, line and plain adapters)

@@ -1,0 +1,264 @@
+module stapledons/sim/loop/screens_test
+
+-- R3-LOOP-LAB L0d/L1c: named checks for the screens (sim/loop/screens.ail) and the TUI state
+-- machine (sim/loop/tui.ail), over a hand-written View. The fixture is a View, not a game:
+-- its numbers are made up for layout, and no screen computes any of them. `screensVm` runs
+-- every check on the strict VM and the interpreter; `screensDemo` prints every screen in line
+-- mode, compared with tests/fixtures/loop/screens_golden.txt.
+import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
+  CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost)
+import ./screens (ScreenId, Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
+  screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop)
+import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits)
+import ./draw (lineCells, cells)
+import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext)
+import std/list (map, filter, foldl, all, any, length, flatMap, range, take, drop)
+import std/string (contains, join, split, startsWith, replace)
+import std/option (Option, Some, None)
+
+pure func allOf(xs: [bool]) -> bool = foldl(\acc x. acc && x, true, xs)
+
+-- ------------------------------------------------------------------ the fixture View
+
+pure func cost(s: float, e: float, m: float, a: float) -> Cost = { shipYears: s, earthYears: e, massKg: m, lightAgeOnArrivalYears: Some(a) }
+
+pure func belief(ps: [float]) -> BeliefView = { p: ps }
+
+pure func offer(w: float) -> OfferView = { mass: 0.2, water: w, power: 0.3, heat: 0.1, garden: 0.4, fabrication: 0.1, compute: 0.0, signal: 0.2, mind: 0.0 }
+
+pure func prof(key: string, kind: string, label: string, c: Cost, ok: bool) -> ProfileView = {
+  key: key, kind: kind, label: label, cost: c, cruiseOneMinusBeta: 0.01, cruiseGamma: 7.0, earthPerShipYear: if c.shipYears > 0.0 then c.earthYears / c.shipYears else 0.0, affordable: ok, massReserveFraction: 0.4,
+  predicted: "exact", noPredictionReason: "", arrivalBelief: Some(belief([0.3, 0.3, 0.2, 0.05, 0.1, 0.03, 0.01, 0.01])), livingAtArrival: 0.55, techAtArrival: 0.1, offer: Some(offer(0.6))
+}
+
+pure func cand(i: int, name: string, kind: string, sure: string, d: float, age: float) -> CandidateView = {
+  index: i, world: "w${show(i)}", host: "h${show(i)}", name: name, kind: kind, sure: sure, snr: 7.5, distanceLy: d, lightAgeYears: age,
+  signals: if kind == "techno" then ["leakage"] else if kind == "bio" then ["o2_ch4"] else [],
+  beliefNow: belief([0.4, 0.3, 0.1, 0.05, 0.1, 0.03, 0.01, 0.01]),
+  livingNow: if kind == "bio" then 0.82 else if kind == "techno" then 0.6 else 0.2 + d * 0.01, techNow: if kind == "techno" then 0.4 else 0.0,
+  profiles: [prof("${show(i)}c", "conserve_mass", "Conserve Mass", cost(d * 1.1, d * 1.6, 1800.0 + d * 100.0, age + d * 1.6), true),
+             prof("${show(i)}s", "standard_cruise", "Standard Cruise", cost(d * 0.5, d * 1.2, 4200.0 + d * 300.0, age + d * 1.2), true),
+             prof("${show(i)}p", "relativistic_push", "Relativistic Push", cost(d * 0.15, d * 1.02, 9000.0 + d * 900.0, age + d * 1.02), d < 10.0)]
+}
+
+pure func ev(s: float, e: float, kind: string, title: string, sent: Option[float]) -> Event = {
+  shipYears: s, earthYears: e, captainAge: 30.0 + s, newestLightYears: if e > 4.0 then e - 4.0 else 0.0, sentYears: sent, kind: kind, title: title, text: "", needsDecision: false
+}
+
+export pure func crossing() -> [Event] =
+  [ev(0.0, 0.0, "commit", "committed to Tau Ceti by cruise", None)] ++
+  map(\m. ev(0.5 * (1.0 + intF(m)), 1.2 * (1.0 + intF(m)), "mark", "year ${show(m + 1)}", None), range(0, 3)) ++ [ev(1.5, 3.6, "news", "Earth: the first Mars city votes", Some(1.1))] ++
+  map(\m. ev(0.5 * (1.0 + intF(m)), 1.2 * (1.0 + intF(m)), "mark", "year ${show(m + 1)}", None), range(3, 5)) ++
+  [ev(5.95, 14.3, "arrival", "arrived at Tau Ceti", None), ev(5.95, 14.3, "hindsight", "the light was right", None)]
+
+pure func intF(i: int) -> float = if i <= 0 then 0.0 else 1.0 + intF(i - 1)
+
+pure func hs() -> HindsightView = {
+  world: "w2", name: "Tau Ceti e", tEmit: 0.0 - 11.9, tCommit: 0.0, tArrive: 14.3, lightAgeAtCommit: 11.9, totalStalenessYears: 26.2, sure: "hint",
+  observedSignals: ["o2_ch4"], falsePositiveNotes: ["abiotic oxygen can mimic life"],
+  beliefAtCommit: belief([0.3, 0.35, 0.15, 0.05, 0.1, 0.03, 0.01, 0.01]), predicted: "exact",
+  predictedAtArrival: Some(belief([0.28, 0.36, 0.16, 0.05, 0.1, 0.03, 0.01, 0.01])),
+  actualState: "microbial", actualLabel: "microbial mats", outcome: "as_seen", outcomeTitle: "the light was right", outcomeSummary: "What the light showed was still there."
+}
+
+export pure func baseView() -> View = {
+  kernel: "loop-kernel-0.1.0", setupId: "standard", seed: 7, phase: "docked",
+  clocks: { shipYears: 4.2, earthYears: 4210.0, captainAge: 34.2, endAge: 100.0, earthClockYears: 100000.0, earthYearsLeft: 95790.0, newestLightYears: 4198.0, newestLightAgeYears: 12.0 },
+  ship: { at: "sol", atName: "Sol", x: 0.0, y: 0.0, z: 0.0, distanceFromSolLy: 0.0, freeMassKg: 20000.0, startMassKg: 20000.0, water: 0.8, garden: 0.6, cohesion: 0.7,
+          archiveTrust: 0.5, signalIntel: 0.2, calibration: 0.4, legsFlown: 0 },
+  needs: { ranked: [{ id: "water", tightness: 0.8, kind: "consumable" }, { id: "garden", tightness: 0.5, kind: "life" }, { id: "power", tightness: 0.2, kind: "energy" }],
+           tightest: ["water"], basis: "ship", crewNeedKind: "rest", crewNeedLabel: "the crew wants a planet under them", crewNeedTightness: 0.4 },
+  candidates: [cand(1, "Alpha Centauri", "hz", "none", 4.37, 4.37), cand(2, "Tau Ceti e", "bio", "hint", 11.9, 11.9), cand(3, "Gliese 1061", "techno", "strong", 12.0, 12.0),
+               cand(10, "Ross 128 b", "hz", "none", 11.0, 11.0), cand(11, "Teegarden b", "bio", "hint", 12.5, 12.5), cand(12, "Wolf 1061 c", "hz", "none", 14.0, 14.0)],
+  home: None, plan: None, decision: None, cruise: None, hindsight: None, legs: [], recent: crossing(), stretch: None,
+  actions: flatMap(\c. map(\p. { key: p.key, kind: "plan", label: "plan ${p.label}", target: c.world, choice: p.kind, cost: p.cost, reasons: [] }, filter(\p. p.affordable, c.profiles)),
+             [cand(1, "Alpha Centauri", "hz", "none", 4.37, 4.37), cand(2, "Tau Ceti e", "bio", "hint", 11.9, 11.9), cand(3, "Gliese 1061", "techno", "strong", 12.0, 12.0),
+              cand(10, "Ross 128 b", "hz", "none", 11.0, 11.0), cand(11, "Teegarden b", "bio", "hint", 12.5, 12.5), cand(12, "Wolf 1061 c", "hz", "none", 14.0, 14.0)]) ++
+           [{ key: "w", kind: "wait", label: "wait a year", target: "", choice: "", cost: { shipYears: 1.0, earthYears: 1.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: ["new light arrives"] },
+            { key: "e", kind: "end", label: "end the voyage", target: "", choice: "", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] }],
+  ending: None
+}
+
+pure func plannedView() -> View = plannedOf(baseView())
+export pure func plannedOf(b: View) -> View = {
+  b | phase: "planned", plan: Some({ world: "w2", name: "Tau Ceti e", profile: "standard_cruise", cost: cost(5.95, 14.3, 7770.0, 26.2) }),
+  actions: [{ key: "y", kind: "commit", label: "commit", target: "w2", choice: "standard_cruise", cost: cost(5.95, 14.3, 7770.0, 26.2), reasons: ["final"] },
+            { key: "x", kind: "cancel", label: "cancel the plan", target: "", choice: "", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] }]
+}
+
+pure func surveyView() -> View = surveyOf(baseView())
+export pure func surveyOf(b: View) -> View = {
+  b | phase: "survey", hindsight: Some(hs()),
+  stretch: Some({ kind: "commit", fromShipYears: 4.2, fromEarthYears: 4210.0, toShipYears: 10.15, toEarthYears: 4224.3, shipYears: 5.95, earthYears: 14.3,
+                  newsReceived: 1, repliesReceived: 0, newestSentYears: Some(1.1) }),
+  ship: { b.ship | at: "w2", atName: "Tau Ceti e", distanceFromSolLy: 11.9, freeMassKg: 12230.0, legsFlown: 1 },
+  clocks: { b.clocks | shipYears: 10.15, captainAge: 40.15, earthYears: 4224.3, earthYearsLeft: 95775.7 },
+  decision: Some({ id: "stopover", title: "Tau Ceti e: how long to stay", brief: "A longer survey learns more and costs ship time.",
+                   options: [{ key: "1", id: "flyby", label: "flyby", summary: "keep going; learn little", badges: [] },
+                             { key: "2", id: "survey_30", label: "30-day survey", summary: "a month aboard; the picture firms up", badges: ["evidence"] },
+                             { key: "3", id: "harvest_90", label: "90-day harvest", summary: "a season; water and garden", badges: ["water", "garden"] }] }),
+  legs: [{ index: 1, from: "sol", to: "w2", toName: "Tau Ceti e", profile: "standard_cruise", shipYears: 5.95, earthYears: 14.3, massKg: 7770.0, departShipYears: 4.2, departEarthYears: 4210.0, arrived: true }],
+  actions: [{ key: "1", kind: "survey", label: "flyby", target: "stopover", choice: "flyby", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] },
+            { key: "2", kind: "survey", label: "30-day survey", target: "stopover", choice: "survey_30", cost: { shipYears: 0.08, earthYears: 0.08, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] },
+            { key: "3", kind: "survey", label: "90-day harvest", target: "stopover", choice: "harvest_90", cost: { shipYears: 0.25, earthYears: 0.25, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] }]
+}
+
+pure func endedView() -> View = endedOf(surveyView())
+export pure func endedOf(b: View) -> View = {
+  b | phase: "ended", decision: None, actions: [],
+  ending: Some({ kind: "ended_at_sol", text: "The ship came home to Sol.", legs: b.legs, starsVisited: ["Tau Ceti e"], shipYears: 22.0, earthYears: 4240.0,
+                 captainAge: 52.0, freeMassKg: 3000.0, hindsights: [hs()],
+                 universe: { mode: "select", name: "Selected universe", drawIndex: 4, oneInN: 26.7, acceptanceProb: 0.0374, accepted: true,
+                   luckOverMedianDex: 1.5, expectedFound: 15.2, expectedEnded: 4139.0, expectedLate: 0.74, sectorLy: 3000.0,
+                   lines: ["This universe was draw 4. Universes were drawn from the literature's",
+                     "priors until one held 3 to 800 living civilisations a ship could",
+                     "detect within 3000 ly: on average one draw in 27 does."] } })
+}
+
+-- ------------------------------------------------------------------ checks
+
+pure func ui(s: ScreenId) -> Ui = { initialUi() | screen: s }
+
+pure func frameOf(p: Profile, s: ScreenId, v: View, sel: int, w: int, h: int) -> string = frame(p, { ui(s) | selected: sel, ribbon: crossing(), shown: 99 }, v, w, h)
+
+-- oneKeyEach: from every screen, each screen's key reaches it in one key (gate 7, AC6).
+pure func checkOneKeyEach() -> bool = {
+  let targets = [Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help]
+  allOf(flatMap(\from. map(\to. (onKey(ui(from), baseView(), Input(Character(screenKey(to))))).ui.screen == to, targets), allScreens()))
+    && allOf(map(\to. (onKey(ui(to), baseView(), Input(Character(screenKey(to))))).act == None, targets))
+}
+test "oneKeyEach: every screen is one key from every screen, and a screen key never steps the game" { checkOneKeyEach() }
+
+-- screensFromViewOnly: the frame is a function of (profile, UI, View) alone; the same inputs
+-- give the same bytes. (The import side is make loop-firewall.)
+pure func checkFromViewOnly() -> bool =
+  allOf(map(\s. frameOf(defaultProfile(), s, baseView(), 2, 100, 0) == frameOf(defaultProfile(), s, baseView(), 2, 100, 0), allScreens()))
+test "screensFromViewOnly: the same View, UI and profile give the same frame" { checkFromViewOnly() }
+
+pure func widthsOk(text: string, w: int) -> bool = allOf(map(\l. cells(l) == w, split(text, "\n")))
+
+pure func checkFits() -> bool = allOf(flatMap(\v. flatMap(\s. [
+    widthsOk(frameOf(defaultProfile(), s, v, 2, 100, 0), 100),
+    widthsOk(frameOf(defaultProfile(), s, v, 2, 80, 0), 80),
+    length(split(frameOf(defaultProfile(), s, v, 2, 100, 24), "\n")) <= 24
+  ], allScreens()), [baseView(), plannedView(), surveyView(), endedView()]))
+test "every screen is exactly the width asked for, and a short terminal clips the body, never the frame" { checkFits() }
+
+pure func checkPlainHasNoEscapes() -> bool =
+  allOf(map(\s. not contains(frameOf(defaultProfile(), s, baseView(), 2, 100, 0), "\u{1B}"), allScreens()))
+    && contains(frameAnsi(render(defaultProfile(), uiView(ui(Bridge)), baseView(), 100, 0)), "\u{1B}[")
+test "line mode is plain text; native frames carry colour" { checkPlainHasNoEscapes() }
+
+-- Keys: digits pick stars (two digits for 10+), c/s/p plan only legal burns, y commits only
+-- when legal, n writes a note that never becomes an action.
+pure func keys(u: Ui, v: View, ks: [string]) -> Outcome = foldl(\o k. { let r = onKey(o.ui, v, Input(Character(k))); if r.act == None then { r | act: o.act } else r }, { ui: u, act: None, note: None }, ks)
+
+pure func checkKeys() -> bool = {
+  let v = baseView()
+  allOf([
+    (keys(initialUi(), v, ["2"])).ui.selected == 2,
+    (keys(initialUi(), v, ["1", "2"])).ui.selected == 12,
+    (keys(initialUi(), v, ["1", "1"])).ui.selected == 11,
+    (keys(initialUi(), v, ["3", "1"])).ui.selected == 1,
+    -- a digit boundary (end of a typed line, or a pause in native mode) ends the number
+    (keys(endDigits((keys(initialUi(), v, ["1"])).ui), v, ["2"])).ui.selected == 2,
+    (keys(endDigits((keys(initialUi(), v, ["1"])).ui), v, ["1", "c"])).act == Some("1c"),
+    (keys(initialUi(), v, ["2", "s"])).act == Some("2s"),
+    (keys(initialUi(), v, ["1", "2", "p"])).act == None,
+    contains((keys(initialUi(), v, ["1", "2", "p"])).ui.message, "can't afford"),
+    (keys(initialUi(), v, ["s"])).act == None,
+    (keys(initialUi(), v, ["y"])).act == None,
+    (keys(initialUi(), plannedView(), ["y"])).act == Some("y"),
+    (keys(initialUi(), surveyView(), ["2"])).act == Some("2"),
+    (keys(initialUi(), v, ["q"])).ui.quit
+  ])
+}
+test "keys: digits pick a star (12 is two digits typed together; a boundary ends the number), c/s/p plan a legal burn only, y commits only when a plan exists" { checkKeys() }
+
+pure func checkNotes() -> bool = {
+  let v = baseView()
+  let o1 = onKey(initialUi(), v, Input(Character("n")))
+  let o2 = onKey(o1.ui, v, Input(Character("pushing feels wrong")))
+  let o3 = onKey(o2.ui, v, Input(Accept))
+  let dropped = onKey(onKey(o1.ui, v, Input(Character("x"))).ui, v, Input(Cancel))
+  allOf([
+    o1.act == None, o2.act == None, o3.act == None, o3.note == Some("pushing feels wrong"), length(o3.ui.notes) == 1,
+    -- while writing, game keys are text: y does not commit
+    (onKey(o1.ui, plannedView(), Input(Character("y")))).act == None,
+    dropped.note == None, length(dropped.ui.notes) == 0, dropped.ui.field == None,
+    contains(frame(defaultProfile(), { o3.ui | screen: Notes }, v, 100, 0), "pushing feels wrong"),
+    lineEvents("npushing on", false) == [Input(Character("n")), Input(Character("pushing on")), Input(Accept)],
+    lineEvents("2s", false) == [Input(Character("2")), Input(Character("s"))],
+    lineEvents("", false) == [Input(Accept)],
+    lineEvents("hello there", true) == [Input(Character("hello there")), Input(Accept)]
+  ])
+}
+test "notes: n opens a note, Enter keeps it, Esc drops it; a note is never an action" { checkNotes() }
+
+pure func checkRibbon() -> bool = {
+  let rows = ribbonRows(crossing())
+  let u = afterStep(initialUi(), plannedView(), "commit", crossing())
+  allOf([
+    length(rows) == 7,
+    u.screen == Ribbon, u.shown == 0, u.inputs == 1,
+    (ribbonDone(u, surveyView())).screen == Bridge,
+    (ribbonDone(u, baseView())).screen == Bridge,
+    (afterStep(initialUi(), plannedView(), "plan", [])).screen == Plans,
+    contains(frameOf(defaultProfile(), Ribbon, baseView(), 0, 100, 0), "quiet"),
+    contains(frameOf(defaultProfile(), Ribbon, baseView(), 0, 100, 0), "✉ sent 1.10: Earth: the first Mars city votes")
+  ])
+}
+test "ribbon: one row per ship moment, marks alone are quiet, news carries its sent date; then the screen the phase needs" { checkRibbon() }
+
+-- The watch tick: t cycles off, month, year; with a tick a time step stops the ribbon at the first
+-- tick row, each key shows the next, past the last row a key goes on; Esc runs to the end; a tick
+-- never becomes an action.
+pure func checkWatch() -> bool = {
+  let t1 = onKey(initialUi(), baseView(), Input(Character("t")))
+  let t2 = onKey(t1.ui, baseView(), Input(Character("t")))
+  let t3 = onKey(t2.ui, baseView(), Input(Character("t")))
+  let watched = afterStep(t1.ui, plannedView(), "commit", crossing())
+  let stops = ribbonStops(crossing(), "month")
+  let walk = foldl(\u _k. (onKey(u, surveyView(), Input(Accept))).ui, watched, range(0, length(stops)))
+  let skipped = (onKey(watched, surveyView(), Input(Cancel))).ui
+  allOf([
+    t1.act == None, t1.ui.watch == 1, t2.ui.watch == 2, t3.ui.watch == 0,
+    watched.watching, watched.screen == Ribbon, watched.shown == 1,
+    (onKey(watched, surveyView(), Input(Character("2")))).act == None,
+    (onKey(watched, surveyView(), Input(Character("2")))).ui.shown == nextStop(crossing(), "month", 1),
+    not walk.watching, walk.screen == Bridge,
+    not skipped.watching, skipped.screen == Bridge,
+    not (afterStep(initialUi(), plannedView(), "commit", crossing())).watching,
+    contains(frame(defaultProfile(), watched, baseView(), 100, 0), "⏸ watching by month")
+  ])
+}
+test "watch tick: t cycles off/month/year; the ribbon stops at each tick until a key, Esc runs to the end, and no tick key steps the game" { checkWatch() }
+
+pure func checkEnhancements() -> bool =
+  allOf(map(\s. contains(frameOf(defaultProfile(), s, baseView(), 0, 100, 0), "▣ ${(enhancementFor(s, baseView())).slot}: "), allScreens()))
+test "every screen names its enhancement slot as a one-line caption" { checkEnhancements() }
+
+pure func checkProfiles() -> bool = {
+  let full = frameOf(defaultProfile(), Chart, baseView(), 2, 100, 0)
+  let lean = frameOf(profileNamed("lean"), Chart, baseView(), 2, 100, 0)
+  allOf([contains(full, "light age at arrival"), not contains(lean, "light age at arrival"), contains(full, "offer vs need"), not contains(lean, "offer vs need")])
+}
+test "profiles: lean drops light age and offers from the reason card" { checkProfiles() }
+
+-- ------------------------------------------------------------------ the golden
+
+export pure func screensDemo(n: int) -> string = {
+  let p = defaultProfile()
+  let blocks = map(\sv. { let (title, s, v, sel) = sv; "=== ${title}\n${frameOf(p, s, v, sel, 100, 0)}" },
+    [("bridge docked", Bridge, baseView(), 0), ("chart, star 2 picked", Chart, baseView(), 2), ("plans, star 12 picked", Plans, baseView(), 12),
+     ("bridge planned", Bridge, plannedView(), 0), ("ribbon", Ribbon, baseView(), 0), ("hindsight + survey", Hindsight, surveyView(), 0),
+     ("plans + survey", Plans, surveyView(), 0), ("log", Log, surveyView(), 0), ("notes", Notes, baseView(), 0), ("help", Help, baseView(), 0),
+     ("chronicle", Bridge, endedView(), 0)])
+  join("\n", blocks)
+}
+
+test "screensDemo is deterministic" { screensDemo(0) == screensDemo(1) }
+
+export pure func screensVm(n: int) -> string =
+  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles()
+  then "screens-ok" else "screens-BAD"

@@ -1,0 +1,193 @@
+module stapledons/sim/loop/session
+
+-- R3-LOOP-LAB L0e: one TUI session as a pure value. A normalized key goes in; the UI state,
+-- the game state (through the kernel's step), the run's inputs and notes, the key log and the
+-- transcript come out. The shell (sim/tools/loop_play.ail) adds only terminal IO, pacing and
+-- files, so `make play-replay` and `make loop-tui-test` replay exactly what a person saw.
+--
+-- A client module: it holds the kernel's GameState but never reads its fields; it sees the game
+-- through observe (View) and changes it only through stepKey (D-68; make loop-firewall).
+-- Transcript frames are drawn at a fixed 100 columns whatever the terminal's size, so a replay
+-- compares byte for byte.
+import ./state (GameState)
+import ./step (newGame, stepKey, isEnded)
+import ./view (observe, encodeView)
+import ./record (Input, headerLine, inputLine, setupFor, decodeRun, replayRun)
+import ./types (View, Event, Setup, defaultSetup, kernelVersion)
+import ./tui (Ui, Outcome, initialUi, uiView, onKey, afterStep, actionKind, onRefused, ribbonDone, ribbonRows, frame, endDigits, lineEvents)
+import ./screens (ScreenId, Ribbon, Profile, profileNamed, render, frameText, frameAnsi, screenName)
+import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
+  MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
+import std/json (Json, encode, decode, jo, kv, js, jint, getString, getInt)
+import std/list (map, filter, foldl, length, drop, take, reverse)
+import std/string (join, startsWith, stripPrefix, stripSuffix, lines, length as strLength)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+
+export pure func transcriptWidth() -> int = 100
+
+export type InputRec = { key: string, note: Option[string] } deriving (Eq)
+
+export type Session = {
+  seed: int,
+  setup: Setup,
+  profile: Profile,
+  st: GameState,
+  v: View,
+  ui: Ui,
+  inputs: [InputRec],
+  pending: [string],
+  md: [string],
+  keys: [string],
+  steps: int
+}
+
+pure func section(title: string, body: string) -> string = "## ${title}\n\n```text\n${body}\n```\n"
+
+export pure func frameNow(s: Session) -> string = frame(s.profile, s.ui, s.v, transcriptWidth(), 0)
+
+export pure func start(seed: int, setup: Setup, profileName: string) -> Session = {
+  let st = newGame(seed, setup)
+  let p = profileNamed(profileName)
+  let s0 = { seed: seed, setup: setup, profile: p, st: st, v: observe(st), ui: initialUi(), inputs: [], pending: [], md: [], keys: [], steps: 0 }
+  { s0 | md: ["# Stapledon's Voyage, loop lab: seed ${show(seed)}\n\n${kernelVersion()} · setup ${setup.setupId} · screen profile ${p.name} · ${show(transcriptWidth())} columns\n", section("start", frameNow(s0))] }
+}
+
+-- ------------------------------------------------------------------ keys as text (the .keys log)
+
+export pure func keyLine(ev: KeyEvent) -> string = match ev {
+  Input(Character(t)) => encode(js(t)),
+  Input(Previous) => "<up>", Input(Next) => "<down>", Input(MoveLeft) => "<left>", Input(MoveRight) => "<right>",
+  Input(Accept) => "<enter>", Input(Cancel) => "<esc>", Input(Erase) => "<backspace>", Input(FocusNext) => "<tab>",
+  Input(First) => "<home>", Input(Last) => "<end>", Input(PriorPage) => "<pgup>", Input(FollowingPage) => "<pgdn>", Input(Remove) => "<delete>",
+  Sized(c, r) => "<resize ${show(c)} ${show(r)}>", Finished => "<eof>", Cancelled => "<interrupt>", NoInput => "<boundary>"
+}
+
+export pure func keyFromLine(line: string) -> Option[KeyEvent] = match line {
+  "<up>" => Some(Input(Previous)), "<down>" => Some(Input(Next)), "<left>" => Some(Input(MoveLeft)), "<right>" => Some(Input(MoveRight)),
+  "<enter>" => Some(Input(Accept)), "<esc>" => Some(Input(Cancel)), "<backspace>" => Some(Input(Erase)), "<tab>" => Some(Input(FocusNext)),
+  "<home>" => Some(Input(First)), "<end>" => Some(Input(Last)), "<pgup>" => Some(Input(PriorPage)), "<pgdn>" => Some(Input(FollowingPage)),
+  "<delete>" => Some(Input(Remove)), "<eof>" => Some(Finished), "<interrupt>" => Some(Cancelled), "<boundary>" => Some(NoInput), "<idle>" => None,
+  _ => if startsWith(line, "<resize") then None else match decodeText(line) { Some(t) => Some(Input(Character(t))), None => None }
+}
+
+pure func decodeText(line: string) -> Option[string] = match decode("{\"t\":${line}}") {
+  Ok(j) => getString(j, "t"),
+  Err(_) => None
+}
+
+pure func keyLabel(ev: KeyEvent) -> string = match ev {
+  Input(Character(t)) => "`${t}`",
+  _ => keyLine(ev)
+}
+
+-- ------------------------------------------------------------------ one key
+
+pure func writing(s: Session) -> bool = match s.ui.field { Some(_) => true, None => false }
+
+pure func joinNotes(ns: [string]) -> Option[string] = if length(ns) == 0 then None else Some(join(" | ", ns))
+
+pure func withFrame(s: Session, title: string) -> Session = { s | md: s.md ++ [section(title, frameNow(s))] }
+
+-- One key. A key that steps the game and moves time leaves the UI on the Ribbon with nothing
+-- shown yet (the shell plays it out, then calls settle); the transcript gets the whole ribbon.
+--
+-- NoInput is the digit boundary: the end of a typed line, or (native mode) a pause after a digit
+-- (loop_play's digit window). It ends the star number being typed, so "1" then "2" across a
+-- boundary is star 2, not 12. It is logged as `<boundary>` in the key log (so play-replay and
+-- step replay it exactly) only when a number was being typed; otherwise nothing happens and
+-- nothing is logged. It draws no screen (nothing visible changes), takes no step number and
+-- never reaches the kernel.
+export pure func feed(s: Session, ev: KeyEvent) -> Session = match ev {
+  NoInput => if s.ui.digits == "" then s else { s | ui: endDigits(s.ui), keys: s.keys ++ [keyLine(ev)] },
+  _ => feedKey(s, ev)
+}
+
+pure func feedKey(s: Session, ev: KeyEvent) -> Session = {
+  let v = s.v
+  let wasWriting = writing(s)
+  let o = onKey(s.ui, v, ev)
+  let n = s.steps + 1
+  let s1 = { s | ui: o.ui, keys: s.keys ++ [keyLine(ev)], steps: n, pending: s.pending ++ (match o.note { Some(t) => [t], None => [] }) }
+  match o.act {
+    None => match o.note {
+      Some(t) => withFrame(s1, "${show(n)} · note: ${t}"),
+      None => if wasWriting || writing(s1) then s1 else withFrame(s1, "${show(n)} · key ${keyLabel(ev)}")
+    },
+    Some(k) => match stepKey(s.st, k) {
+      Err(r) => withFrame({ s1 | ui: onRefused(s1.ui, r.reason) }, "${show(n)} · key ${keyLabel(ev)} (refused)"),
+      Ok(pair) => {
+        let (st2, evs) = pair
+        let kind = actionKind(v, k)
+        let v2 = observe(st2)
+        let ui2 = afterStep(s1.ui, v2, kind, evs)
+        let s2 = { s1 | st: st2, v: v2, ui: ui2, inputs: s1.inputs ++ [{ key: k, note: joinNotes(s1.pending) }], pending: [] }
+        if ui2.screen == Ribbon then { s2 | md: s2.md ++ [section("${show(n)} · key ${keyLabel(ev)} · step `${k}` · time passes", frame(s2.profile, { ui2 | shown: if ui2.watching then ui2.shown else ribbonRows(ui2) }, v2, transcriptWidth(), 0))] }
+        else withFrame(s2, "${show(n)} · key ${keyLabel(ev)} · step `${k}`")
+      }
+    }
+  }
+}
+
+-- The shell plays the ribbon only with the watch tick off; with a tick the session waits for a
+-- key at each tick row (tui.onWatching), so the shell just draws and reads a key.
+export pure func needsRibbon(s: Session) -> bool = s.ui.screen == Ribbon && s.ui.shown < ribbonRows(s.ui) && not s.ui.watching
+
+-- The ribbon has played out (or was skipped): go to the screen the phase needs.
+export pure func settle(s: Session) -> Session =
+  if needsRibbon(s) then withFrame({ s | ui: ribbonDone(s.ui, s.v) }, "${show(s.steps)} · after the crossing") else s
+
+export pure func feedNow(s: Session, ev: KeyEvent) -> Session = settle(feed(s, ev))
+
+export pure func feedAll(s: Session, evs: [KeyEvent]) -> Session = foldl(\acc e. if acc.ui.quit then acc else feedNow(acc, e), s, evs)
+
+-- A number is being typed (the shell's native mode then waits for the next key only a short while).
+export pure func digitsPending(s: Session) -> bool = s.ui.digits != ""
+
+-- One typed line (line mode, plain mode and the machine step mode): its keys, then the digit
+-- boundary, so `12` on one line is star 12 and `1` alone on a line is star 1 whatever the next
+-- line starts with.
+export pure func feedLine(s: Session, line: string) -> Session =
+  if s.ui.quit then s else {
+    let writingNow = match s.ui.field { Some(_) => true, None => false }
+    let typed = feedAll(s, lineEvents(line, writingNow))
+    if typed.ui.quit then typed else feedNow(typed, NoInput)
+  }
+
+export pure func ended(s: Session) -> bool = isEnded(s.st)
+
+export pure func view(s: Session) -> View = s.v
+
+-- ------------------------------------------------------------------ the files
+
+-- The run record (CONTRACT.md "Run record"), written with the kernel's own encoders: a header,
+-- then one line per accepted input carrying the notes written before it. Notes written after the
+-- last input go on `note` lines, which decodeRun skips (so they never reach step).
+export pure func runLines(s: Session) -> [string] =
+  headerLine(s.seed, s.setup) :: map(\i. inputLine({ key: i.key, note: i.note }), s.inputs) ++
+    map(\t. encode(jo([kv("kind", js("note")), kv("after", jint(length(s.inputs))), kv("note", js(t))])), s.pending)
+
+-- The kernel's replay of a run file (record.decodeRun, replayRun) ends at the same View as the
+-- session that wrote it.
+export pure func kernelAgrees(s: Session, runFile: string) -> bool = match decodeRun(runFile) {
+  Err(_) => false,
+  Ok(r) => match replayRun(r) {
+    Err(_) => false,
+    Ok(rp) => encodeView(observe(rp.state)) == encodeView(s.v) && length(rp.refusals) == 0
+  }
+}
+
+export pure func runText(s: Session) -> string = "${join("\n", runLines(s))}\n"
+
+export pure func transcript(s: Session) -> string = join("\n", s.md)
+
+export pure func keysText(s: Session) -> string = if length(s.keys) == 0 then "" else "${join("\n", s.keys)}\n"
+
+-- The inputs of a run file (header first), for play-replay's cross-check.
+export pure func runInputKeys(text: string) -> [string] =
+  filter(\k. k != "", map(\l. match decode(l) { Ok(j) => match getString(j, "kind") { Some("input") => match getString(j, "key") { Some(k) => k, None => "" }, _ => "" }, Err(_) => "" }, lines(text)))
+
+export pure func runSeed(text: string) -> Option[int] = match lines(text) {
+  first :: _ => match decode(first) { Ok(j) => getInt(j, "seed"), Err(_) => None },
+  [] => None
+}

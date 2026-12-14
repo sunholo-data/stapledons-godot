@@ -50,3 +50,6 @@ assets/levels/commons/civic/
 data/planets/trappist1_ps.*.translation
 data/starmap/truth/*.translation
 tests/fixtures/catalogue/*.translation
+
+# R3-LOOP-LAB: loop lab play sessions (run records, transcripts, key logs); kept runs are copied to design_docs/playtests/loop-lab/
+playtests/runs/

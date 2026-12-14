@@ -1,0 +1,1000 @@
+module stapledons/sim/loop/loop_test
+
+-- R3-LOOP-LAB L0–L1 named checks (design loop-lab.md acceptance criteria; sprint
+-- loop-lab-sprint.md runs L0a, L0b, L0c, L1a, L1b). `ailang test` runs the test blocks; the
+-- entries loopVm and replayVm print one line per check and a final verdict, and
+-- `make loop-parity` runs them on the strict VM and the interpreter and compares the bytes.
+-- A test module, not a client: it may read GameState internals and the truth to check them.
+
+import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, defaultSetup)
+import stapledons/sim/loop/state (GameState, loopParams)
+import stapledons/sim/loop/step (newGame, legal, step, stepKey, isEnded, tripFor)
+import stapledons/sim/loop/actions (findPlan, refreshOptions)
+import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, stopLookS)
+import stapledons/sim/evidence (Target)
+import stapledons/sim/data/detect (radarShare)
+import stapledons/sim/universe (stapledon3000LySetting, stapledon3000LyProbability, drawUniforms, canonBaseline)
+import stapledons/sim/data/presets (presetOf)
+import stapledons/sim/finder (universeOf)
+import pkg/sunholo/worlds/selection (accepts, drawParams)
+import pkg/sunholo/worlds/dial (Params as WorldParams)
+import stapledons/sim/loop/convert (predictionLaw, predictionBelief)
+import stapledons/sim/loop/view (observe, encodeView)
+import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun, headerLine, universeKnown)
+import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops)
+import stapledons/sim/loop/draw (ribbonLine, lineText, years, kilograms, chance, chanceShort, fixed, thousands, roundInt)
+import stapledons/sim/loop/tui (lineEvents)
+import stapledons/sim/loop/session (Session, start, feedAll, runText, transcript, frameNow)
+import stapledons/sim/evidence (toWorldsBelief)
+import stapledons/sim/finder (candidate, staleYearsAtArrival)
+import stapledons/sim/strategy_decisions (burnProfilesForTarget, stopoverDilemma)
+import pkg/sunholo/relativity/optics (normalize)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, range, find, nthOr)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (join, startsWith, split, contains, formatFixed, chars)
+import std/math (absFloat, ceil, floatToInt)
+
+-- ------------------------------------------------------------------ helpers
+
+pure func testSetup() -> Setup = { defaultSetup() | setupId: "test-dilemma", testDilemmaAt: Some(0.5) }
+
+pure func phaseOf(s: GameState) -> string = (observe(s)).phase
+
+-- Step a key that must be legal; on a refusal the state is returned as it was.
+pure func press(s: GameState, k: string) -> GameState =
+  match stepKey(s, k) { Ok((s2, _)) => s2, Err(_) => s }
+
+-- Answer any decision a jump stopped at with its first option, recording the keys.
+pure func settle(s: GameState, keys: [string], n: int) -> (GameState, [string]) =
+  if n <= 0 || phaseOf(s) != "decision" then (s, keys)
+  else settle(press(s, "1"), keys ++ ["1"], n - 1)
+
+-- Play intended keys, answering decisions in between; returns the state and every key sent.
+pure func drive(s: GameState, intents: [string]) -> (GameState, [string]) =
+  foldl(\acc k. match acc { (st, ks) => {
+    let (st2, ks2) = settle(st, ks, 20);
+    (press(st2, k), ks2 ++ [k])
+  } }, (s, []), intents)
+
+pure func driveSettled(s: GameState, intents: [string]) -> (GameState, [string]) {
+  let (s1, ks) = drive(s, intents);
+  settle(s1, ks, 20)
+}
+
+pure func near(a: float, b: float, tol: float) -> bool = absFloat(a - b) <= tol
+
+pure func optP(o: Option[BeliefView]) -> Option[[float]] = match o { Some(b) => Some(b.p), None => None }
+
+pure func findProfile(v: View, key: string) -> Option[ProfileView] =
+  foldl(\acc c. match acc { Some(x) => Some(x), None => foldl(\a2 p. match a2 { Some(y) => Some(y), None => if p.key == key then Some(p) else None }, None, c.profiles) }, None, v.candidates)
+
+-- ------------------------------------------------------------------ L0b: costsBound (AC4)
+
+-- Every legal plan's costs are exactly what strategy_decisions.burnProfilesForTarget returns for
+-- the same inputs, the light age on arrival is finder.staleYearsAtArrival, the trip the kernel
+-- flies has those ship and Earth years, and a leg flown without a stop moves the clocks by
+-- exactly the costs shown.
+pure func planCostBound(s: GameState, a: Action) -> bool =
+  match findPlan(s, a.key) {
+    None => false,
+    Some(sel) => {
+      let o = sel.option;
+      let b = match o.belief { Some(wb) => toWorldsBelief(wb.p), None => priorBeliefOf(s.truth) };
+      let direct = burnProfilesForTarget(loopParams(), s.pos, o.world, o.pos, b, o.lightAgeYears, presetOfTruth(s.truth), s.ledger.freeMassKg);
+      match nth(direct, sel.profileIdx) {
+        None => false,
+        Some(bp) => {
+          let tp = tripFor(s.pos, o.pos, bp);
+          let ageOk = match o.belief {
+            Some(wb) => o.lightAgeYears == (if s.t - wb.lastLightYear > 0.0 then s.t - wb.lastLightYear else 0.0)
+              && a.cost.lightAgeOnArrivalYears == staleYearsAtArrival(o.lightAgeYears, bp.cost.earthYears),
+            None => a.cost.lightAgeOnArrivalYears == None
+          };
+          a.cost.shipYears == bp.cost.shipYears && a.cost.earthYears == bp.cost.earthYears && a.cost.massKg == bp.cost.massKg
+            && ageOk && tp.trip.shipTime == bp.cost.shipYears && tp.trip.galaxyTime == bp.cost.earthYears && bp.affordable
+        }
+      }
+    }
+  }
+
+pure func checkCostsBoundAt(s: GameState) -> bool {
+  let plans = filter(\a. a.kind == "plan", legal(s));
+  length(plans) > 0 && all(\a. planCostBound(s, a), plans)
+}
+
+pure func checkCostsBound(s0: GameState) -> bool {
+  let s1 = press(s0, "1s");
+  let commitOk = match (findPlan(s0, "1s"), filter(\a. a.key == "y", legal(s1))) {
+    (Some(sel), [c]) => c.cost.shipYears == sel.profile.cost.shipYears && c.cost.earthYears == sel.profile.cost.earthYears && c.cost.massKg == sel.profile.cost.massKg,
+    _ => false
+  };
+  let flown = match findPlan(s0, "1s") {
+    None => false,
+    Some(sel) => {
+      let s2 = press(s1, "y");
+      -- seed 7's first leg has no stop in flight: it ends at the survey decision
+      phaseOf(s2) == "survey" && near(s2.tau, sel.profile.cost.shipYears, 1.0e-12) && near(s2.t, sel.profile.cost.earthYears, 1.0e-9)
+        && near(s2.ledger.freeMassKg, s0.ledger.freeMassKg - sel.profile.cost.massKg, 1.0e-9)
+    }
+  };
+  checkCostsBoundAt(s0) && commitOk && flown
+}
+
+test "costsBound: every legal plan carries the burn profile's own costs, and flying it moves the clocks by them" { checkCostsBound(newGame(7, defaultSetup())) }
+
+-- ------------------------------------------------------------------ L0b: skipStops (AC5)
+
+pure func eventsInOrder(evs: [Event]) -> bool =
+  match foldl(\acc e. match acc { (ok, prev) => (ok && e.shipYears >= prev, e.shipYears) }, (true, 0.0), evs) { (ok, _) => ok }
+
+pure func checkSkipStops(seed: int) -> bool {
+  let s0 = newGame(seed, testSetup());
+  match findPlan(s0, "1s") {
+    None => false,
+    Some(sel) => {
+      let half = 0.5 * (tripFor(s0.pos, sel.option.pos, sel.profile)).tauTotal;
+      match stepKey(press(s0, "1s"), "y") {
+        Err(_) => false,
+        Ok((s2, evs)) => {
+          let stopped = match last(evs) { Some(e) => e.kind == "decision" && e.needsDecision && e.shipYears == half, None => false };
+          let v = observe(s2);
+          let isTest = match v.decision { Some(d) => d.id == "test_signal", None => false };
+          let noArrival = not any(\e. e.kind == "arrival", evs);
+          -- answering continues the same jump to arrival
+          let after = match stepKey(s2, "1") { Ok((s3, evs3)) => any(\e. e.kind == "arrival", evs3) && phaseOf(s3) == "survey", Err(_) => false };
+          v.phase == "decision" && isTest && stopped && noArrival && eventsInOrder(evs) && s2.tau == half && after
+        }
+      }
+    }
+  }
+}
+
+test "skipStops: a seeded dilemma halfway through a cruise stops the jump at its ship date" { checkSkipStops(7) }
+
+-- ------------------------------------------------------------------ L0b: commitFinal
+
+pure func keepsLeg(before: GameState, after: GameState) -> bool =
+  after.legCount >= before.legCount && match (nth(before.legs, 0), nth(after.legs, 0)) {
+    (Some(a), Some(b)) => a.to == b.to && a.profile == b.profile && a.departEarthYears == b.departEarthYears,
+    _ => false
+  }
+
+pure func noUndo(s: GameState) -> bool {
+  let acts = legal(s);
+  not any(\a. a.kind == "plan" || a.kind == "cancel" || a.kind == "commit", acts)
+    && (match stepKey(s, "x") { Err(_) => true, Ok(_) => false })
+    && all(\a. match stepKey(s, a.key) { Ok((s2, _)) => keepsLeg(s, s2), Err(_) => false }, acts)
+}
+
+pure func checkCommitFinal(seed: int) -> bool {
+  let s0 = newGame(seed, testSetup());
+  let mid = press(press(s0, "1s"), "y");
+  let arrived = press(mid, "1");
+  phaseOf(mid) == "decision" && phaseOf(arrived) == "survey" && noUndo(mid) && noUndo(arrived)
+}
+
+test "commitFinal: once committed, no legal action plans, cancels or undoes the leg" { checkCommitFinal(7) }
+
+-- ------------------------------------------------------------------ L0b: refusedUnchanged
+
+pure func refused(s: GameState, k: string) -> Option[Refusal] = match stepKey(s, k) { Err(r) => Some(r), Ok(_) => None }
+
+pure func checkRefusedUnchanged(s0: GameState) -> bool {
+  let before = encodeView(observe(s0));
+  let junk = match refused(s0, "zz") { Some(r) => r.key == "zz" && r.reason != "", None => false };
+  let early = match refused(s0, "y") { Some(_) => true, None => false };
+  let poor = refreshOptions({ s0 | ledger: { s0.ledger | freeMassKg: 0.5 } });
+  let poorPlans = filter(\a. a.kind == "plan", legal(poor));
+  let unaffordable = match refused(poor, "1s") { Some(r) => startsWith(r.reason, "unaffordable"), None => false };
+  let ended = press(s0, "e");
+  let afterEnd = match refused(ended, "1s") { Some(r) => r.reason == "the run has ended", None => false };
+  junk && early && length(poorPlans) == 0 && unaffordable && afterEnd && length(legal(ended)) == 0
+    && encodeView(observe(s0)) == before
+}
+
+test "refusedUnchanged: an illegal key is refused with a reason and the state is unchanged" { checkRefusedUnchanged(newGame(7, defaultSetup())) }
+
+-- ------------------------------------------------------------------ L1a: viewHasNoTruth
+
+-- observe never reads the truth: replacing the hidden universe (a different seed and preset)
+-- leaves the View byte for byte the same, before and after an arrival. The structural half
+-- (types.ail imports only std) is `make loop-firewall`.
+pure func sameViewWithoutTruth(s: GameState) -> bool {
+  let other = newTruth(s.seed + 1000, { s.setup | universe: "dial:teeming" });
+  encodeView(observe(s)) == encodeView(observe({ s | truth: other }))
+}
+
+pure func checkViewHasNoTruth(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let (s1, _) = driveSettled(s0, ["1s", "y"]);
+  sameViewWithoutTruth(s0) && sameViewWithoutTruth(s1) && phaseOf(s1) == "survey"
+}
+
+test "viewHasNoTruth: the View is the same whatever the hidden truth" { checkViewHasNoTruth(7) }
+
+-- ------------------------------------------------------------------ L1a: candidatesMatchFinder
+
+pure func profileMatchesFinder(s: GameState, p: ProfileView) -> bool =
+  match findPlan(s, p.key) {
+    None => false,
+    Some(sel) => match sel.option.belief {
+      None => false,
+      Some(wb) => {
+        let o = sel.option;
+        let pl = { id: 0, target: { index: 0, id: o.world, pos: o.pos }, from: s.pos, heading: normalize(sub(o.pos, s.pos)), flip: false,
+          trip: tripFor(s.pos, o.pos, sel.profile), nav: None, ism: None };
+        let c = candidate(toWorldsBelief(wb.p), presetOfTruth(s.truth), o.lightAgeYears, loopParams(), pl);
+        p.cost.shipYears == c.cost.shipYears && p.cost.earthYears == c.cost.earthYears && p.cost.massKg == c.cost.massKg
+          && p.cost.lightAgeOnArrivalYears == c.staleYearsAtArrival && o.lightAgeYears == c.lightAgeYears
+          && p.predicted == predictionLaw(c.atArrival) && optP(p.arrivalBelief) == optP(predictionBelief(c.atArrival))
+      }
+    }
+  }
+
+pure func checkCandidatesMatchFinder(seed: int) -> bool {
+  let s = newGame(seed, defaultSetup());
+  let v = observe(s);
+  length(v.candidates) > 0 && all(\c. length(c.profiles) == 3 && all(\p. profileMatchesFinder(s, p), c.profiles), v.candidates)
+}
+
+test "candidatesMatchFinder: every destination's costs, light age and prediction are finder.candidate's (3 seeds)" {
+  checkCandidatesMatchFinder(7) && checkCandidatesMatchFinder(11) && checkCandidatesMatchFinder(42)
+}
+
+-- ------------------------------------------------------------------ L1b: hindsightFrozenAtCommit
+
+pure func checkHindsightFrozen(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let v0 = observe(s0);
+  match findProfile(v0, "1s") {
+    None => false,
+    Some(p) => {
+      let shownNow = match nth(v0.candidates, 0) { Some(c) => c.beliefNow.p, None => [] };
+      let (s1, _) = driveSettled(s0, ["1s", "y"]);
+      match (observe(s1)).hindsight {
+        None => false,
+        Some(h) => h.predicted == p.predicted && optP(h.predictedAtArrival) == optP(p.arrivalBelief) && h.beliefAtCommit.p == shownNow
+          && h.tCommit == 0.0 && h.tArrive == s1.t
+      }
+    }
+  }
+}
+
+test "hindsightFrozenAtCommit: the prediction shown at arrival is the one captured at commit" { checkHindsightFrozen(7) && checkHindsightFrozen(11) }
+
+-- ------------------------------------------------------------------ L1b: surveyCostsShipTime
+
+pure func surveyStays() -> [float] = map(\o. o.effect.shipYearsDelta, (stopoverDilemma("x")).options)
+
+pure func surveyOk(ss: GameState, k: string, stay: float) -> bool =
+  match stepKey(ss, k) {
+    Ok((s2, evs)) => s2.tau == ss.tau + stay && s2.t == ss.t + stay && any(\e. e.kind == "observe", evs) && phaseOf(s2) == "docked",
+    Err(_) => false
+  }
+
+pure func checkSurveyCostsShipTime(seed: int) -> bool {
+  let (ss, _) = driveSettled(newGame(seed, defaultSetup()), ["1s", "y"]);
+  match surveyStays() {
+    [a, b, c] => phaseOf(ss) == "survey" && a == 0.0 && b > 0.0 && c > b && surveyOk(ss, "1", a) && surveyOk(ss, "2", b) && surveyOk(ss, "3", c),
+    _ => false
+  }
+}
+
+test "surveyCostsShipTime: a 30- or 90-day survey costs its ship time, a flyby none, and each adds a look" { checkSurveyCostsShipTime(7) }
+
+-- ------------------------------------------------------------------ L1b: secondLegFromArrival
+
+pure func checkSecondLeg(seed: int) -> bool {
+  let (s1, _) = driveSettled(newGame(seed, defaultSetup()), ["1s", "y", "2"]);
+  let at = s1.at;
+  let homeKey = any(\a. a.key == "hs", legal(s1));
+  let departTau = s1.tau;
+  let (s2, _) = driveSettled(s1, ["1s", "y"]);
+  match (nth(s2.legs, 0), nth(s2.legs, 1)) {
+    (Some(l1), Some(l2)) => phaseOf(s1) == "docked" && at == l1.to && homeKey && l2.from == l1.toName
+      && l2.departShipYears == departTau && l2.arrived && length(s2.legs) == 2,
+    _ => false
+  }
+}
+
+test "secondLegFromArrival: after the survey the ship plans and flies a second leg from the new star, with the leg home on offer" { checkSecondLeg(7) }
+
+-- ------------------------------------------------------------------ L1b: endingsReachable
+
+pure func endedAs(s: GameState, kind: string) -> bool =
+  match (observe(s)).ending {
+    Some(c) => c.kind == kind && isEnded(s) && length(legal(s)) == 0 && phaseOf(s) == "ended"
+      && (match stepKey(s, "w") { Err(r) => r.reason == "the run has ended", Ok(_) => false }),
+    None => false
+  }
+
+pure func checkEndingsReachable(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  -- the captain ends the voyage at Sol, at once and after a round trip
+  let atOnce = endedAs(press(s0, "e"), "ended_at_sol");
+  let (home, _) = driveSettled(s0, ["1s", "y", "1", "hs", "y"]);
+  let ended = press(home, "e");
+  let roundTrip = home.at == "Sol" && endedAs(ended, "ended_at_sol")
+    && (match (observe(ended)).ending { Some(c) => length(c.legs) == 2 && length(c.hindsights) == 1, None => false });
+  -- the captain dies in flight (end age 30.5: half a ship year into a two-year leg)
+  let (dead, _) = drive(newGame(seed, { defaultSetup() | endAge: 30.5 }), ["1c", "y"]);
+  let died = endedAs(dead, "captain_died") && dead.tau == 0.5;
+  -- Earth's clock runs out in flight (three Earth years into a four-year leg)
+  let (late, _) = drive(newGame(seed, { defaultSetup() | earthClockYears: 3.0 }), ["1s", "y"]);
+  let clock = endedAs(late, "earth_clock") && near(late.t, 3.0, 1.0e-9);
+  atOnce && roundTrip && died && clock
+}
+
+test "endingsReachable: a scripted run reaches each ending (at Sol, the captain's death, Earth's clock)" { checkEndingsReachable(7) }
+
+-- ------------------------------------------------------------------ L1b: limitsEndExactly (eval F4)
+
+-- Reaching a limit ends the run, equality included: a wait, a survey or a jump that brings the
+-- captain to the end age, or Earth's clock to its end, exactly. Just short of a limit the run goes
+-- on; past it the run ends at the limit. Both at once: the captain's death comes first
+-- (CONTRACT.md "Waiting", "Endings").
+pure func pressAll(setup: Setup, keys: [string]) -> GameState = foldl(\s k. press(s, k), newGame(7, setup), keys)
+
+pure func goesOn(s: GameState, phase: string) -> bool = phaseOf(s) == phase && not isEnded(s) && length(legal(s)) > 0
+
+pure func checkRestLimits() -> bool {
+  let d = defaultSetup();
+  let deathExact = pressAll({ d | endAge: 31.0 }, ["w"]);
+  let deathShort = pressAll({ d | endAge: 31.0 + 1.0e-9 }, ["w"]);
+  let deathPast = pressAll({ d | endAge: 30.75 }, ["w"]);
+  let clockExact = pressAll({ d | earthClockYears: 1.0 }, ["w"]);
+  let clockShort = pressAll({ d | earthClockYears: 1.0 + 1.0e-9 }, ["w"]);
+  let clockPast = pressAll({ d | earthClockYears: 0.75 }, ["w"]);
+  let tie = pressAll({ d | endAge: 31.0, earthClockYears: 1.0 }, ["w"]);
+  -- the evaluator's probe: seven ten-year waits at Standard bring the captain from 30 to exactly 100
+  let seventy = pressAll(d, ["W", "W", "W", "W", "W", "W", "W"]);
+  endedAs(deathExact, "captain_died") && deathExact.tau == 1.0
+    && goesOn(deathShort, "docked") && deathShort.tau == 1.0
+    && endedAs(deathPast, "captain_died") && deathPast.tau == 0.75
+    && endedAs(clockExact, "earth_clock") && clockExact.t == 1.0
+    && goesOn(clockShort, "docked") && clockShort.t == 1.0
+    && endedAs(clockPast, "earth_clock") && clockPast.t == 0.75
+    && endedAs(tie, "captain_died")
+    && endedAs(seventy, "captain_died") && seventy.tau == 70.0 && (observe(seventy)).clocks.captainAge == 100.0
+}
+
+pure func flyFirst(setup: Setup) -> GameState {
+  let (s, _) = driveSettled(newGame(7, setup), ["1c", "y"]);
+  s
+}
+
+pure func checkFlightLimits() -> bool {
+  let d = defaultSetup();
+  let free = flyFirst(d);
+  let tauA = free.tau;
+  let tA = free.t;
+  let startAge = (loopParams()).startAge;
+  -- the end age the captain reaches exactly on arrival
+  let eA = startAge + tauA;
+  let deathExact = flyFirst({ d | endAge: eA });
+  let deathShort = flyFirst({ d | endAge: eA + 1.0e-6 });
+  let deathPast = flyFirst({ d | endAge: eA - 1.0e-6 });
+  let clockExact = flyFirst({ d | earthClockYears: tA });
+  let clockShort = flyFirst({ d | earthClockYears: tA + 1.0e-6 });
+  let clockPast = flyFirst({ d | earthClockYears: tA - 1.0e-6 });
+  let tie = flyFirst({ d | endAge: eA, earthClockYears: tA });
+  -- a 30-day survey that reaches Earth's clock exactly, or stops just short of it
+  let stay = match nth(surveyStays(), 1) { Some(x) => x, None => 0.0 };
+  let surveyExact = press(flyFirst({ d | earthClockYears: tA + stay }), "2");
+  let surveyShort = press(flyFirst({ d | earthClockYears: tA + stay + 1.0e-6 }), "2");
+  goesOn(free, "survey") && stay > 0.0
+    && endedAs(deathExact, "captain_died") && deathExact.tau == tauA && (observe(deathExact)).clocks.captainAge == eA
+    && not any(\l. l.arrived, deathExact.legs)
+    && goesOn(deathShort, "survey")
+    && endedAs(deathPast, "captain_died") && deathPast.tau < tauA
+    && endedAs(clockExact, "earth_clock") && clockExact.t == tA && not any(\l. l.arrived, clockExact.legs)
+    && goesOn(clockShort, "survey")
+    && endedAs(clockPast, "earth_clock") && clockPast.t < tA
+    && endedAs(tie, "captain_died")
+    && endedAs(surveyExact, "earth_clock") && surveyExact.t == tA + stay
+    && goesOn(surveyShort, "docked")
+}
+
+test "limitsEndExactly: a wait, survey or jump that reaches the captain's end age or Earth's clock exactly ends the run (death first on a tie)" { checkRestLimits() && checkFlightLimits() }
+
+-- ------------------------------------------------------------------ L1c: choicesFitSmallTerminal (eval F3)
+
+-- At 80 x 24 (a normal small terminal), and at 100 x 30, every screen a choice is made on shows every legal choice
+-- with its costs: the decision and survey options with their badges, the commit with its ship
+-- years, Earth years and mass, each destination with its cruise costs, each burn on an open reason
+-- card, and the waits. Real kernel Views (seed 7), not a fixture. The goldens keep their size.
+pure func uiOn(s: ScreenId, sel: int) -> UiView = { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", cursor: 0 - 1 }
+
+pure func framed(st: GameState, s: ScreenId, sel: int, w: int, h: int) -> [string] = split(frameText(render(defaultProfile(), uiOn(s, sel), observe(st), w, h)), "\n")
+
+-- Some line of the frame holds every needle.
+pure func onOneLine(ls: [string], needles: [string]) -> bool = any(\l. all(\n. contains(l, n), needles), ls)
+
+pure func costNeedles(shipY: float, earthY: float, kg: float) -> [string] = [years(shipY), years(earthY), kilograms(kg)]
+
+
+-- Every option of the decision on screen: its key and label on one line, every badge somewhere.
+pure func optionsShown(ls: [string], v: View) -> bool = match v.decision {
+  None => false,
+  Some(d) => all(\o. onOneLine(ls, ["[${o.key}]", o.label]) && all(\b. any(\l. contains(l, "[${b}]"), ls), o.badges), d.options)
+    && all(\a. any(\o. o.key == a.key, d.options), v.actions)
+}
+
+pure func profileShown(ls: [string], pr: ProfileView) -> bool = onOneLine(ls, ["[${pr.key}]"] ++ costNeedles(pr.cost.shipYears, pr.cost.earthYears, pr.cost.massKg))
+
+pure func cardShown(ls: [string], c: CandidateView) -> bool = all(\pr. if pr.affordable then profileShown(ls, pr) else onOneLine(ls, ["[${pr.key}]"]), c.profiles)
+
+pure func cruiseShown(ls: [string], c: CandidateView) -> bool =
+  match find(\pr. pr.kind == "standard_cruise", c.profiles) {
+    Some(pr) => onOneLine(ls, ["[${if c.kind == "home" then "h" else show(c.index)}]"] ++ costNeedles(pr.cost.shipYears, pr.cost.earthYears, pr.cost.massKg)),
+    None => false
+  }
+
+pure func otherShown(ls: [string], v: View) -> bool =
+  all(\a. if a.kind == "plan" then true else onOneLine(ls, ["[${a.key}]"] ++ (if a.cost.shipYears > 0.0 then [years(a.cost.shipYears)] else [])), v.actions)
+
+pure func allCands(v: View) -> [CandidateView] = v.candidates ++ (match v.home { Some(h) => [h], None => [] })
+
+pure func lastIndex(v: View) -> int = foldl(\m c. if c.index > m then c.index else m, 0, v.candidates)
+
+pure func checkChoicesFit(seed: int, w: int, h: int) -> bool {
+  let small = \st. \s. \sel. framed(st, s, sel, w, h);
+  let fitsFrame = \ls. length(ls) <= h;
+  let s0 = newGame(seed, defaultSetup());
+  let v0 = observe(s0);
+  -- docked at Sol: the Plans list (every destination with its cruise costs, the waits and the end)
+  let plans0 = small(s0)(Plans)(0);
+  let docked = all(\c. cruiseShown(plans0, c), allCands(v0)) && otherShown(plans0, v0) && fitsFrame(plans0);
+  -- a reason card open on the Chart and on Plans: each of its three burns with its costs
+  let n = lastIndex(v0);
+  let cardOk = \st. \sel. match find(\c. c.index == sel, (observe(st)).candidates) {
+    Some(c) => cardShown(small(st)(Chart)(sel), c) && cardShown(small(st)(Plans)(sel), c),
+    None => false
+  };
+  let cards = cardOk(s0)(1) && cardOk(s0)(n);
+  -- planned: the commit and the cancel with the leg's costs, on Plans and on the Bridge
+  let sp = press(s0, "${show(n)}s");
+  let vp = observe(sp);
+  -- (Plans: the commit's own row carries the costs; the Bridge: the plan's row, keys below it)
+  let commitOk = \ls. \sameLine. match find(\a. a.key == "y", vp.actions) {
+    Some(a) => {
+      let costs = costNeedles(a.cost.shipYears, a.cost.earthYears, a.cost.massKg);
+      (if sameLine then onOneLine(ls, ["[y]"] ++ costs) else onOneLine(ls, costs) && onOneLine(ls, ["[y]"])) && onOneLine(ls, ["[x]"])
+    },
+    None => false
+  };
+  let planned = vp.phase == "planned" && commitOk(small(sp)(Plans)(n))(true) && commitOk(small(sp)(Bridge)(0))(false)
+    && (match find(\c. c.index == n, vp.candidates) { Some(c) => cardShown(small(sp)(Plans)(n), c), None => false });
+  -- a decision in flight (the test dilemma) on Plans, where the TUI lands
+  let (sd, _) = drive(newGame(seed, testSetup()), ["1s", "y"]);
+  let decision = phaseOf(sd) == "decision" && optionsShown(small(sd)(Plans)(0), observe(sd)) && optionsShown(small(sd)(Bridge)(0), observe(sd));
+  -- a survey on arrival, on Hindsight (where the TUI lands) and on Plans
+  let (ss, _) = driveSettled(s0, ["1s", "y"]);
+  let survey = phaseOf(ss) == "survey" && optionsShown(small(ss)(Hindsight)(0), observe(ss)) && optionsShown(small(ss)(Plans)(0), observe(ss))
+    && optionsShown(small(ss)(Bridge)(0), observe(ss));
+  -- docked away from Sol: the way home is on the list too
+  let away = press(ss, "2");
+  let va = observe(away);
+  let plansA = small(away)(Plans)(0);
+  let awayOk = phaseOf(away) == "docked" && all(\c. cruiseShown(plansA, c), allCands(va)) && otherShown(plansA, va) && any(\c. c.kind == "home", allCands(va));
+  docked && cards && planned && decision && survey && awayOk
+}
+
+test "choicesFitSmallTerminal: at 80x24 and 100x30 every legal choice and its costs is on screen (decision, survey, plan, chart card, Plans list)" { checkChoicesFit(7, 80, 24) && checkChoicesFit(7, 100, 30) }
+
+-- ------------------------------------------------------------------ L0c: replayIdentical (AC2)
+
+pure func twoLegIntents() -> [string] = ["1s", "y", "2", "1p", "y", "1", "hs", "y"]
+
+pure func withNotes(ks: [string]) -> [Input] =
+  map(\k. if k == "y" then noted(k, "committing; how old is that light?") else input(k), ks)
+
+pure func checkReplayIdentical(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let (live, keys) = driveSettled(s0, twoLegIntents());
+  let plain = replay(seed, defaultSetup(), map(input, keys));
+  let notedRun = replay(seed, defaultSetup(), withNotes(keys));
+  let again = replay(seed, defaultSetup(), map(input, keys));
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", inputs: withNotes(keys) };
+  let fromFile = match decodeRun(encodeRun(run)) {
+    Ok(r2) => length(r2.inputs) == length(keys) && encodeRun(r2) == encodeRun(run)
+      && (match replayRun(r2) { Ok(rp) => replayDigest(rp) == replayDigest(plain), Err(_) => false }),
+    Err(_) => false
+  };
+  let d = replayDigest(plain);
+  length(plain.refusals) == 0 && d == replayDigest(notedRun) && d == replayDigest(again) && fromFile
+    && show(plain.state) == show(live) && length(plain.state.legs) >= 2
+}
+
+test "replayIdentical: a two-leg run replays byte for byte from seed and inputs, and notes change nothing" { checkReplayIdentical(7) }
+
+-- ------------------------------------------------------------------ L0c: ribbonStable
+
+-- The time ribbon (design §2) is presentation over the kernel's events, and it stays readable
+-- on long legs and long waits:
+--   * the farthest destination on seed 7's chart, by Conserve Mass, gives one row per ship year
+--     (at most the leg's whole ship years + 3 rows), clocks that never go back, and every news
+--     row and Earth's answer printed with the Earth year it was SENT;
+--   * a ten-year wait at Sol (key W) moves both clocks by ten years, with a row and a week of
+--     news from home for each year, and the View's stretch counts them;
+--   * the rows are a function of the events alone, the watch tick's stops end at the last row,
+--     and the watch tick changes nothing in the game: the same keys played by the TUI session
+--     with the tick off, by month and by year give the same run file, inputs and View.
+pure func occurrences(text: string, pat: string) -> int = length(split(text, pat)) - 1
+
+pure func rowsMonotone(evs: [Event]) -> bool =
+  match foldl(\acc r. match acc { (ok, prev) => match prev {
+    None => (ok, Some(r)),
+    Some(p) => (ok && r.ship >= p.ship && r.earth >= p.earth && r.captainAge >= p.captainAge && r.light >= p.light, Some(r))
+  } }, (true, None), ribbonRows(evs)) { (ok, _) => ok }
+
+-- Every ribbon row as the screen draws it, wide enough that nothing is clipped.
+pure func ribbonText(evs: [Event]) -> string = join("\n", map(\r. lineText(ribbonLine(r, 400)), ribbonRows(evs)))
+
+pure func newsDated(evs: [Event]) -> bool {
+  let f = ribbonText(evs);
+  let news = length(filter(\e. e.kind == "news", evs));
+  let replies = length(filter(\e. e.kind == "reply", evs));
+  occurrences(f, "✉ sent ") == news && occurrences(f, "Earth answers (sent ") == replies
+}
+
+pure func farthestKey(v: View) -> string =
+  match foldl(\acc c. match acc { None => Some(c), Some(b) => if c.distanceLy > b.distanceLy then Some(c) else Some(b) }, None, v.candidates) {
+    Some(c) => "${show(c.index)}c",
+    None => ""
+  }
+
+pure func checkLongLeg(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  match stepKey(press(s0, farthestKey(observe(s0))), "y") {
+    Err(_) => false,
+    Ok((s1, evs)) => {
+      let rows = ribbonRows(evs);
+      let shipSpan = s1.tau - s0.tau;
+      length(rows) >= 3 && length(rows) <= floatToInt(ceil(shipSpan)) + 3 && shipSpan > 2.0 && rowsMonotone(evs) && newsDated(evs)
+    }
+  }
+}
+
+pure func checkLongWait(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  match stepKey(s0, "W") {
+    Err(_) => false,
+    Ok((s1, evs)) => {
+      let news = filter(\e. e.kind == "news", evs);
+      let stretchOk = match (observe(s1)).stretch {
+        Some(st) => st.kind == "wait" && st.newsReceived == 10 && near(st.earthYears, 10.0, 1.0e-9) && near(st.shipYears, 10.0, 1.0e-9),
+        None => false
+      };
+      near(s1.t, s0.t + 10.0, 1.0e-9) && near(s1.tau, s0.tau + 10.0, 1.0e-9) && length(news) == 10 && length(ribbonRows(evs)) == 11
+        && rowsMonotone(evs) && newsDated(evs) && stretchOk && phaseOf(s1) == "docked"
+    }
+  }
+}
+
+-- Keys for the TUI session: out to the first star, a flyby, ten years' wait there, home, end.
+-- Each time-moving key is followed by Enter, Enter, Esc: with a watch tick they step and leave
+-- the pauses; with none they do nothing.
+pure func watchScript() -> [string] = ["1", "s", "y", "", "", "esc", "1", "esc", "W", "", "", "esc", "h", "s", "y", "", "esc", "e"]
+
+pure func playLines(lines: [string]) -> Session =
+  foldl(\s line. if s.ui.quit then s else feedAll(s, lineEvents(line, match s.ui.field { Some(_) => true, None => false })), start(7, defaultSetup(), "default"), lines)
+
+pure func checkWatchChangesNothing() -> bool {
+  let off = playLines(watchScript());
+  let month = playLines(["t"] ++ watchScript());
+  let year = playLines(["t", "t"] ++ watchScript());
+  let sameRun = runText(off) == runText(month) && runText(off) == runText(year);
+  let sameView = encodeView(off.v) == encodeView(month.v) && encodeView(off.v) == encodeView(year.v);
+  sameRun && sameView && length(off.inputs) == 7 && (observe(off.st)).phase == "ended"
+    && contains(transcript(month), "⏸ watching by month") && contains(transcript(year), "⏸ watching by year") && not contains(transcript(off), "⏸ watching")
+}
+
+pure func checkStops(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  match stepKey(press(s0, "1s"), "y") {
+    Err(_) => false,
+    Ok((_, evs)) => {
+      let n = length(ribbonRows(evs));
+      let ok = \ks. length(ks) > 0 && (match last(ks) { Some(k) => k == n, None => false })
+        && (match foldl(\acc k. match acc { (good, prev) => (good && k > prev, k) }, (true, 0), ks) { (good, _) => good });
+      ribbonRows(evs) == ribbonRows(evs) && ok(ribbonStops(evs, "month")) && ok(ribbonStops(evs, "year"))
+        && length(ribbonStops(evs, "year")) <= length(ribbonStops(evs, "month"))
+    }
+  }
+}
+
+pure func checkRibbonStable() -> bool = checkLongLeg(7) && checkLongWait(7) && checkStops(7) && checkWatchChangesNothing()
+
+test "ribbonStable: long legs and long waits read one row per year with news dated as sent, and the watch tick changes nothing in the game" { checkRibbonStable() }
+
+-- ------------------------------------------------------------------ Playtest 1: arrivalChart
+
+-- Mark's playtest 1 (screen 105): after an arrival the Chart was empty and said "press a star's
+-- number" while a digit chose the survey. At arrival the kernel redraws the chart from the new star
+-- (the light as of arrival; the survey's look redraws it again), the plan keys stay closed until the
+-- survey is chosen, and in the TUI every key does what the screen says: during a survey a digit
+-- chooses the survey (the bottom line), the onward stars carry no key, the arrows look at them and
+-- a burn letter says to choose the survey first.
+pure func lineHas(ls: [string], a: string, b: string) -> bool = any(\l. contains(l, a) && contains(l, b), ls)
+
+pure func namePrefix(n: string) -> string = join("", take(12, chars(n)))
+
+pure func checkArrivalChart(seed: int) -> bool {
+  let (ss, _) = driveSettled(newGame(seed, defaultSetup()), ["1s", "y"]);
+  let v = observe(ss);
+  let fromHere = length(v.candidates) > 0 && length(ss.options) == length(v.candidates)
+    && all(\o. near(o.distanceLy, norm(sub(o.pos, ss.pos)), 0.000001) && o.world != ss.at, ss.options);
+  let homeShown = match v.home { Some(h) => near(h.distanceLy, norm(ss.pos), 0.000001), None => false };
+  let closed = not any(\a. a.kind == "plan", v.actions);
+  let s1 = playLines(["1sy", "m"]);
+  let chart = split(frameNow(s1), "\n");
+  let noStarKeys = not any(\c. lineHas(chart, "[${show(c.index)}]", namePrefix(c.name)), v.candidates);
+  let says = any(\l. contains(l, "recalculated after the survey"), chart) && not any(\l. contains(l, "press a star's number"), chart);
+  let looked = playLines(["1sy", "m", "down", "c"]);
+  let lookOnly = length(looked.inputs) == length(s1.inputs) && looked.ui.selected == 2 && contains(looked.ui.message, "survey")
+    && contains(frameNow(looked), "recalculated after the survey");
+  let chose = playLines(["1sy", "m", "down", "c", "1"]);
+  let surveyed = length(chose.inputs) == length(s1.inputs) + 1 && (match last(chose.inputs) { Some(i) => i.key == "1", None => false })
+    && (observe(chose.st)).phase == "docked";
+  (observe(s1.st)).phase == "survey" && fromHere && homeShown && closed && noStarKeys && says && lookOnly && surveyed
+}
+
+test "arrivalChart: at arrival the chart lists the onward stars from the new star, plans stay closed until the survey, and every key does what the screen says" { checkArrivalChart(7) }
+
+-- ------------------------------------------------------------------ Playtest 1: smallChances
+
+-- "Minds 0%" almost everywhere: the true chance was about 1 in 30,000. On the Chart (seed 7, at Sol
+-- and after the first arrival) every nonzero chance of life or minds reads as the View's number in
+-- the "1 in N" form when under 1%, in the list and on each reason card; no nonzero chance shows 0%.
+pure func chancesShown(st: GameState) -> bool {
+  let v = observe(st);
+  let list = split(frameText(render(defaultProfile(), uiOn(Chart, 0), v, 100, 0)), "\n");
+  let row = \c. lineHas(list, namePrefix(c.name), chanceShort(c.techNow)) && lineHas(list, namePrefix(c.name), chanceShort(c.livingNow));
+  let card = \c. {
+    let ls = split(frameText(render(defaultProfile(), uiOn(Chart, c.index), v, 100, 0)), "\n");
+    lineHas(ls, "the light says now:", "minds ${chance(c.techNow)}") && lineHas(ls, "the light says now:", "life ${chance(c.livingNow)}")
+  };
+  let small = filter(\c. c.techNow > 0.0 && c.techNow < 0.01, v.candidates);
+  length(v.candidates) > 0 && length(small) > 0 && all(\c. row(c) && card(c), v.candidates)
+    && all(\c. startsWith(chance(c.techNow), "1 in") || startsWith(chance(c.techNow), "<1 in"), small)
+}
+
+pure func checkSmallChances(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let (ss, _) = driveSettled(s0, ["1s", "y"]);
+  chancesShown(s0) && chancesShown(ss)
+}
+
+test "smallChances: a chance under 1% reads 1 in N on the Chart and its cards, never 0%" { checkSmallChances(7) }
+
+-- ------------------------------------------------------------------ Playtest 1: statusStrip
+
+-- "No clear sign of being under way or docked"; "the Bridge's facts should always be on screen".
+-- On every screen, at 100x30 and 80x24, in each phase (docked at Sol, planned, a decision in
+-- flight, arrived, docked away, ended): the state sign and the strip of key facts (the ship's
+-- clock, the captain's age, Earth's clock, the free mass), every number the View's. The title bar
+-- shows the build when the shell passes one. While a crossing plays on the ribbon, it reads UNDER
+-- WAY with the clocks of the row shown, until the arrival row.
+pure func signOf(phase: string) -> string = match phase {
+  "docked" => "■ DOCKED at", "planned" => "◇ PLANNED", "decision" => "▶ UNDER WAY to", "survey" => "◆ ARRIVED at", _ => "■ THE VOYAGE IS OVER"
+}
+
+pure func stripShown(st: GameState, w: int, h: int) -> bool {
+  let v = observe(st);
+  let c = v.clocks;
+  all(\scr. {
+    let ls = split(frameText(render(defaultProfile(), uiOn(scr, 0), v, w, h)), "\n");
+    match ls {
+      first :: second :: _ => contains(first, signOf(v.phase)) && (v.phase != "docked" || contains(first, v.ship.atName))
+        && contains(second, "ship ${years(c.shipYears)} y") && contains(second, "captain ${fixed(c.captainAge, 1)}")
+        && contains(second, "Earth ${years(c.earthYears)} of") && contains(second, "${kilograms(v.ship.freeMassKg)} free"),
+      _ => false
+    }
+  }, [Bridge, Chart, Plans, Ribbon, Hindsight, Log, Notes, Help])
+}
+
+pure func stripEverywhere(st: GameState) -> bool = stripShown(st, 100, 30) && stripShown(st, 80, 24)
+
+pure func checkStatusStrip(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let planned = press(s0, "1s");
+  let (sd, _) = drive(newGame(seed, testSetup()), ["1s", "y"]);
+  let (ss, _) = driveSettled(s0, ["1s", "y"]);
+  let away = press(ss, "1");
+  let (over, _) = driveSettled(s0, ["1s", "y", "1", "hs", "y", "e"]);
+  let built = frameText(render(defaultProfile(), { uiOn(Bridge, 0) | build: "abc1234" }, observe(s0), 100, 30));
+  let plain = frameText(render(defaultProfile(), uiOn(Bridge, 0), observe(s0), 100, 30));
+  -- the crossing on the ribbon: under way at the first row, arrived at the last
+  let crossing = match stepKey(planned, "y") {
+    Err(_) => false,
+    Ok((after, evs)) => {
+      let n = length(ribbonRows(evs));
+      let at = \k. frameText(render(defaultProfile(), { uiOn(Ribbon, 0) | ribbon: evs, shown: k }, observe(after), 100, 30));
+      n > 1 && contains(at(1), "▶ UNDER WAY to") && contains(at(1), "ship ${years(0.0)} y") && contains(at(n), "◆ ARRIVED at")
+    }
+  };
+  phaseOf(planned) == "planned" && phaseOf(sd) == "decision" && phaseOf(away) == "docked" && phaseOf(over) == "ended"
+    && stripEverywhere(s0) && stripEverywhere(planned) && stripEverywhere(sd) && stripEverywhere(ss) && stripEverywhere(away) && stripEverywhere(over)
+    && contains(built, "build abc1234") && not contains(plain, "build") && crossing
+}
+
+test "statusStrip: the state sign and the key facts are on every screen in every phase; the title shows the build; a crossing reads UNDER WAY" { checkStatusStrip(7) }
+
+-- ------------------------------------------------------------------ universe modes (design §1)
+
+-- Setup.universe: "select" (the default: honest 1-in-N selection with the design's
+-- stapledon3000LySetting), "pure" (the first unselected draw from the priors) or "dial:<preset>"
+-- (the old preset dial, kept so runs recorded before the modes replay unchanged).
+--   * select's universe is the FIRST draw the setting accepts: every earlier draw from the same
+--     keyed uniforms is rejected (never tilted, never relaxed);
+--   * pure's universe is draw #1, whatever it holds;
+--   * dial:stapledon's universe is the preset's own (finder.universeOf), as before;
+--   * the same seed draws the same universe.
+pure func rejectedBefore(seed: int, n: int) -> bool =
+  all(\i. match drawParams(canonBaseline(), drawUniforms(seed, i)) {
+    Ok(p) => accepts(stapledon3000LySetting(), p) == Ok(false),
+    Err(_) => false
+  }, range(1, n))
+
+pure func sameDraw(seed: int, n: int, p: WorldParams) -> bool =
+  match drawParams(canonBaseline(), drawUniforms(seed, n)) { Ok(q) => show(q) == show(p), Err(_) => false }
+
+pure func checkUniverseModes(seed: int) -> bool {
+  let sel = newTruth(seed, { defaultSetup() | universe: "select" });
+  let again = newTruth(seed, defaultSetup());
+  let plain = newTruth(seed, { defaultSetup() | universe: "pure" });
+  let dial = newTruth(seed, { defaultSetup() | universe: "dial:stapledon" });
+  let n = sel.universe.drawIndexN;
+  defaultSetup().universe == "select"
+    && sel.universe.modeTag == "select" && n >= 1 && accepts(stapledon3000LySetting(), sel.wParams) == Ok(true) && rejectedBefore(seed, n)
+    && sameDraw(seed, n, sel.wParams)
+    && sel.universe.expectedOneInN == 1.0 / selectAcceptance().p
+    && show(again.universe) == show(sel.universe)
+    && plain.universe.modeTag == "pure" && plain.universe.drawIndexN == 1 && sameDraw(seed, 1, plain.wParams)
+    && dial.universe.modeTag == "dial" && show(dial.wParams) == show(universeOf(presetOf("stapledon"))) && (presetOfTruth(dial)).id == "stapledon"
+    && (presetOfTruth(sel)).id == "select" && (presetOfTruth(plain)).id == "pure"
+}
+
+test "universeModes: select is the first draw the setting accepts, pure is draw #1, dial is the preset (seeds 7, 11)" { checkUniverseModes(7) && checkUniverseModes(11) }
+
+-- The run header names the universe; a header without one (recorded before the modes) is the
+-- old dial, so those runs replay as they were played.
+pure func checkHeaderUniverse() -> bool {
+  let old = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"loop-kernel-0.1.0\",\"setup\":\"standard\"}\n{\"kind\":\"input\",\"key\":\"1c\"}\n";
+  let fresh = "{\"kind\":\"header\",\"seed\":7,\"kernel\":\"loop-kernel-0.1.0\",\"setup\":\"standard\",\"universe\":\"pure\"}\n{\"kind\":\"input\",\"key\":\"1c\"}\n";
+  (match decodeRun(old) { Ok(r) => r.universe == "dial:stapledon", Err(_) => false })
+    && (match decodeRun(fresh) { Ok(r) => r.universe == "pure" && encodeRun(r) == fresh, Err(_) => false })
+    && contains(headerLine(7, { defaultSetup() | universe: "pure" }), "\"universe\":\"pure\"")
+    && universeKnown("select") && universeKnown("pure") && universeKnown("dial:teeming") && not universeKnown("dial:nowhere") && not universeKnown("lucky")
+}
+
+test "headerUniverse: the run header records the universe; an old header replays as the old dial" { checkHeaderUniverse() }
+
+-- The selected universe reaches the voyage (design §1): its far field fills the selection's
+-- 3,000 ly sector at the universe's own density (the dial keeps the Gaia sphere), and where the
+-- physics allows a minds world to be heard, it is: a ship that stops 20 ly from a radar-loud
+-- technological lineage, when the light reaching it left during the lineage's technological
+-- years, hears it (kind techno) and its chance of minds there rises over a hundredfold above the
+-- universe's prior. (Not to certainty: sunholo/observe's leakage row with the 0.999 confidence
+-- cap gives a likelihood ratio of about 170, so a prior of 1 in 40,000 becomes about 1 in 300.
+-- A finding for Mark, not tuned here.)
+pure func loudTech(t: Target) -> bool =
+  nthOr(t.u, 2, 1.0) < radarShare() && (match t.history.mind { Some(_) => true, None => false })
+
+pure func heardNear(tr: Truth, seed: int, t: Target) -> bool =
+  match t.history.mind {
+    None => false,
+    Some(m) => {
+      let pos = { x: t.pos.x + 20.0, y: t.pos.y, z: t.pos.z };
+      let when = (m.techT + m.endT) / 2.0 + 20.0;
+      let sc = scan(tr, seed, pos, when, stopLookS());
+      any(\wb. wb.world == t.world && wb.kind == "techno" && nthOr(wb.p, 4, 0.0) > 100.0 * nthOr(tr.priorVec, 4, 0.0), sc.beliefs)
+    }
+  }
+
+pure func checkSelectedReach(seed: int) -> bool {
+  let tr = newTruth(seed, defaultSetup());
+  let dial = newTruth(seed, { defaultSetup() | universe: "dial:stapledon" });
+  let far = foldl(\m t. if norm(t.pos) > m then norm(t.pos) else m, 0.0, tr.farPool);
+  let farDial = foldl(\m t. if norm(t.pos) > m then norm(t.pos) else m, 0.0, dial.farPool);
+  far > 326.1563777 && far <= 3000.0 && farDial <= 326.1563777
+    && (match find(loudTech, tr.farPool) { Some(t) => heardNear(tr, seed, t), None => false })
+}
+
+test "selectedReach: the selected universe fills the 3,000 ly sector, and a minds world is heard from 20 ly (seed 3)" { checkSelectedReach(3) }
+
+-- The reveal (design §1, D-68; universe.revealUniverseAtArchive): the run's end, and only the
+-- end, says which universe this was. Before the end no View carries the draw, its 1-in-N or the
+-- universe's numbers; at the end the chronicle gives the mode, the draw number, the 1-in-N and
+-- the expected counts, from the truth's own selected universe, with lines a screen prints.
+pure func universeFieldsIn(json: string) -> bool =
+  contains(json, "\"universe\"") || contains(json, "one_in_n") || contains(json, "draw_index")
+
+pure func checkUniverseRevealed(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let (mid, _) = driveSettled(s0, ["1s", "y"]);
+  let ended = press(s0, "e");
+  let plain = press(newGame(seed, { defaultSetup() | universe: "pure" }), "e");
+  let dial = press(newGame(seed, { defaultSetup() | universe: "dial:stapledon" }), "e");
+  not universeFieldsIn(encodeView(observe(s0))) && not universeFieldsIn(encodeView(observe(mid)))
+    && universeFieldsIn(encodeView(observe(ended)))
+    && (match (observe(ended)).ending {
+      None => false,
+      Some(c) => c.universe.mode == "select" && c.universe.drawIndex == s0.truth.universe.drawIndexN
+        && c.universe.oneInN == s0.truth.universe.expectedOneInN && c.universe.expectedFound == s0.truth.universe.stats.found
+        && length(c.universe.lines) >= 2 && contains(join(" ", c.universe.lines), "draw ${show(c.universe.drawIndex)}")
+    })
+    && (match (observe(plain)).ending { Some(c) => c.universe.mode == "pure" && c.universe.drawIndex == 1 && contains(join(" ", c.universe.lines), "ordinary draw"), None => false })
+    && (match (observe(dial)).ending { Some(c) => c.universe.mode == "dial" && contains(join(" ", c.universe.lines), "Stapledon's Voyage"), None => false })
+}
+
+test "universeRevealed: only the chronicle says which universe this was, its draw and its 1-in-N" { checkUniverseRevealed(7) }
+
+-- The pinned acceptance probability is the package's own (strict VM only: the quadrature takes
+-- about 3 s there and 40 s on the interpreter). `make loop-test` runs it.
+export pure func selectionPinVm(_u: int) -> string =
+  if stapledon3000LyProbability() == Ok(selectAcceptance()) then "selection-pin-ok"
+  else "selection-pin-BAD: the package gives ${show(stapledon3000LyProbability())}, the kernel pins ${show(selectAcceptance())}"
+
+-- ------------------------------------------------------------------ Playtest 1: homeScreen
+
+-- Mark reached for arrows, Tab and Enter before any letter, and asked for "one UI that shows with key
+-- data and we go in to side menus". The Bridge is home: what is happening now and what can be done
+-- now, as a list (↑↓ choose, Enter does it, or its key). The panels are a menu: ← → and Tab move
+-- through them, Esc (or b) comes home, and the letter keys still work. A stray Enter never steps
+-- the game: nothing is chosen until an arrow chooses it, and every step clears the choice. After
+-- time passes the player comes home.
+pure func screenAfter(lines: [string]) -> ScreenId = (playLines(lines)).ui.screen
+
+pure func lastKey(sn: Session) -> string = match last(sn.inputs) { Some(i) => i.key, None => "" }
+
+pure func checkHomeScreen() -> bool {
+  let s0 = playLines([]);
+  let home = split(frameNow(s0), "\n");
+  let menu = screenAfter(["right"]) == Chart && screenAfter(["right", "right"]) == Plans && screenAfter(["left"]) == Help
+    && screenAfter(["tab"]) == Chart && screenAfter(["right", "esc"]) == Bridge && screenAfter(["m", "b"]) == Bridge
+    && screenAfter(["m"]) == Chart && screenAfter(["l", "esc"]) == Bridge;
+  let lists = s0.ui.screen == Bridge && any(\l. contains(l, "what you can do now"), home)
+    && lineHas(home, "[m]", "chart") && lineHas(home, "[w]", "Wait here a year") && lineHas(home, "[e]", "End the voyage");
+  -- Enter with nothing chosen only says how to choose; ↓ Enter opens the chart (a look)
+  let stray = playLines(["", "", ""]);
+  let strayOk = length(stray.inputs) == 0 && stray.ui.screen == Bridge && contains(stray.ui.message, "↑↓");
+  let opened = playLines(["down", ""]);
+  let openOk = opened.ui.screen == Chart && length(opened.inputs) == 0;
+  -- ↓↓↓ Enter: the third item, a year's wait (the game steps)
+  let waited = playLines(["down", "down", "down", ""]);
+  let waitOk = lastKey(waited) == "w";
+  -- after a crossing the player is home: the survey's options are the list; a stray Enter does nothing
+  let arrived = playLines(["1sy"]);
+  let arrivedOk = arrived.ui.screen == Bridge && (observe(arrived.st)).phase == "survey";
+  let still = playLines(["1sy", ""]);
+  let stillOk = length(still.inputs) == length(arrived.inputs);
+  let chose = playLines(["1sy", "down", "down", ""]);
+  let choseOk = lastKey(chose) == "2" && (observe(chose.st)).phase == "docked" && chose.ui.screen == Bridge && chose.ui.cursor == 0 - 1;
+  menu && lists && strayOk && openOk && waitOk && arrivedOk && stillOk && choseOk
+}
+
+test "homeScreen: the Bridge lists what can be done now; arrows, Tab, Enter and Esc move through the panels; a stray Enter never steps the game" { checkHomeScreen() }
+
+-- ------------------------------------------------------------------ entries for make
+
+pure func line(name: string, ok: bool) -> string = "${name} ${if ok then "ok" else "BAD"}"
+
+pure func verdict(rs: [(string, bool)], good: string, bad: string) -> string =
+  join("\n", map(\r. match r { (n, ok) => line(n, ok) }, rs) ++ [if all(\r. match r { (_, ok) => ok }, rs) then good else bad])
+
+export pure func loopVm(_u: int) -> string {
+  let s7 = newGame(7, defaultSetup());
+  verdict([
+    ("costsBound", checkCostsBound(s7)),
+    ("skipStops", checkSkipStops(7)),
+    ("commitFinal", checkCommitFinal(7)),
+    ("refusedUnchanged", checkRefusedUnchanged(s7)),
+    ("viewHasNoTruth", checkViewHasNoTruth(7)),
+    ("candidatesMatchFinder", checkCandidatesMatchFinder(7) && checkCandidatesMatchFinder(11) && checkCandidatesMatchFinder(42)),
+    ("hindsightFrozenAtCommit", checkHindsightFrozen(7) && checkHindsightFrozen(11)),
+    ("surveyCostsShipTime", checkSurveyCostsShipTime(7)),
+    ("secondLegFromArrival", checkSecondLeg(7)),
+    ("endingsReachable", checkEndingsReachable(7)),
+    ("limitsEndExactly", checkRestLimits() && checkFlightLimits()),
+    ("choicesFitSmallTerminal", checkChoicesFit(7, 80, 24) && checkChoicesFit(7, 100, 30)),
+    ("ribbonStable", checkRibbonStable()),
+    ("arrivalChart", checkArrivalChart(7)),
+    ("smallChances", checkSmallChances(7)),
+    ("statusStrip", checkStatusStrip(7)),
+    ("homeScreen", checkHomeScreen()),
+    ("universeModes", checkUniverseModes(7) && checkUniverseModes(11)),
+    ("headerUniverse", checkHeaderUniverse()),
+    ("selectedReach", checkSelectedReach(3)),
+    ("universeRevealed", checkUniverseRevealed(7))
+  ], "loop-ok", "loop-BAD")
+}
+
+export pure func replayVm(_u: int) -> string =
+  verdict([("replayIdentical", checkReplayIdentical(7) && checkReplayIdentical(11))], "replay-ok", "replay-BAD")
+
+-- A readable trace of one scripted run (not a gate): the events of a two-leg voyage.
+export pure func traceRun(seed: int) -> string {
+  let (s, keys) = driveSettled(newGame(seed, defaultSetup()), twoLegIntents());
+  let r = replay(seed, defaultSetup(), map(input, keys));
+  join("\n", ["keys: ${join(" ", keys)}"] ++ map(\e. "${show(e.shipYears)} | ${show(e.earthYears)} | ${e.kind} | ${e.title} | ${e.text}", r.events))
+}
+
+-- The View JSON after a round trip and the captain's choice to end at Sol (not a gate).
+export pure func endedView(seed: int) -> string {
+  let (home, _) = driveSettled(newGame(seed, defaultSetup()), ["1s", "y", "1", "hs", "y", "e"]);
+  encodeView(observe(home))
+}
+
+-- A long scripted voyage (not a gate): n legs of "first destination, standard, flyby", then home.
+export pure func longRun(n: int) -> string {
+  let intents = foldl(\acc _i. acc ++ ["1s", "y", "1"], [], range(0, n)) ++ ["hs", "y"];
+  let (s, keys) = driveSettled(newGame(7, defaultSetup()), intents);
+  let v = observe(s);
+  "legs=${show(length(v.legs))} phase=${v.phase} at=${v.ship.atName} tau=${show(v.clocks.shipYears)} t=${show(v.clocks.earthYears)} mass=${show(v.ship.freeMassKg)} cands=${show(length(v.candidates))} keys=${show(length(keys))}"
+}
+
+
+-- ------------------------------------------------------------------ dominanceProbe (a finding, not a gate)
+
+-- Gate 7: a dominant option is a design finding for Mark, never tuned away silently. Over seeds
+-- 1..16 and every destination offered from Sol, each burn profile's ship years, Earth years and
+-- mass as a fraction of the free mass: median and range, how many are affordable, and how often
+-- the push is both the fastest crew-time option and spends under 1% of the free mass. No number
+-- here is retuned; `make loop-dominance` prints it.
+type Sample = { kind: string, ship: float, earth: float, massFrac: float, affordable: bool }
+
+pure func samplesAt(seed: int) -> [Sample] {
+  let v = observe(newGame(seed, defaultSetup()));
+  flatMap(\c. map(\p. { kind: p.kind, ship: p.cost.shipYears, earth: p.cost.earthYears, massFrac: p.cost.massKg / v.ship.freeMassKg, affordable: p.affordable }, c.profiles), v.candidates)
+}
+
+pure func median(xs: [float]) -> float {
+  let ys = sortBy(\a b. if a < b then 0 - 1 else if a > b then 1 else 0, xs);
+  let n = length(ys);
+  if n == 0 then 0.0
+  else if n % 2 == 1 then (match nth(ys, n / 2) { Some(x) => x, None => 0.0 })
+  else (match (nth(ys, n / 2 - 1), nth(ys, n / 2)) { (Some(a), Some(b)) => (a + b) / 2.0, _ => 0.0 })
+}
+
+pure func lo(xs: [float]) -> float = foldl(\m x. if x < m then x else m, 1.0e300, xs)
+pure func hi(xs: [float]) -> float = foldl(\m x. if x > m then x else m, 0.0 - 1.0e300, xs)
+
+pure func f3(x: float) -> string = formatFixed(x, 3)
+pure func pc(x: float) -> string = "${formatFixed(x * 100.0, 3)}%"
+
+pure func stat(name: string, xs: [float], fmt: float -> string) -> string = "${name} median ${fmt(median(xs))} [${fmt(lo(xs))} .. ${fmt(hi(xs))}]"
+
+pure func profileLine(all: [Sample], kind: string) -> string {
+  let xs = filter(\x. x.kind == kind, all);
+  "${kind}: n=${show(length(xs))} affordable=${show(length(filter(\x. x.affordable, xs)))} | ${stat("ship y", map(\x. x.ship, xs), f3)} | ${stat("Earth y", map(\x. x.earth, xs), f3)} | ${stat("mass/free", map(\x. x.massFrac, xs), pc)}"
+}
+
+-- Per destination (the three profiles in strategy_decisions order): the push is the fastest
+-- for the crew and costs under 1% of the free mass.
+pure func triples(xs: [Sample]) -> [[Sample]] = match xs { a :: b :: c :: rest => [a, b, c] :: triples(rest), _ => [] }
+
+pure func pushCheap(t: [Sample]) -> bool = match t {
+  [c, s, p] => p.affordable && p.ship < s.ship && p.ship < c.ship && p.massFrac < 0.01,
+  _ => false
+}
+
+export pure func dominanceProbe(_u: int) -> string {
+  let per = map(\seed. samplesAt(seed), range(1, 17));
+  let all = flatMap(\x. x, per);
+  let ts = flatMap(triples, per);
+  let ratio = \t. match t { [c, s, p] => if p.ship > 0.0 then s.ship / p.ship else 0.0, _ => 0.0 };
+  let massRatio = \t. match t { [c, s, p] => if s.massFrac > 0.0 then p.massFrac / s.massFrac else 0.0, _ => 0.0 };
+  join("\n", [
+    "dominanceProbe: seeds 1..16, every destination offered from Sol (${show(length(ts))} destinations)",
+    profileLine(all, "conserve_mass"),
+    profileLine(all, "standard_cruise"),
+    profileLine(all, "relativistic_push"),
+    "push fastest for the crew and under 1% of free mass: ${show(length(filter(pushCheap, ts)))} of ${show(length(ts))} destinations",
+    "per destination: ${stat("cruise ship y / push ship y", map(ratio, ts), f3)} | ${stat("push mass / cruise mass", map(massRatio, ts), f3)}"
+  ])
+}
+

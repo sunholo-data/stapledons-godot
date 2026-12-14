@@ -1,5 +1,9 @@
 module stapledons/sim/epic_campaign
 
+-- FROZEN (R3-LOOP-LAB, 2026-12-13): fixes only, no new features. This campaign driver is
+-- replaced by the sim/loop/ rules kernel in slice L4 and removed one slice later at the latest.
+-- Add new mechanics to the kernel instead: design_docs/planned/r3/loop-lab.md section 8.
+
 -- Wave 7 Slice 3: Autonomous 3,000 ly / 100,000 Earth-yr Multi-Leg Relativistic Campaign Simulator.
 --
 -- Couples honest 1-in-N Anthropic Selection (`sim/universe.ail` on `sunholo/worlds@0.3.1/selection`)

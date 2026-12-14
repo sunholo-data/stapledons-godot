@@ -1,0 +1,83 @@
+module stapledons/sim/loop/stars
+
+-- R3-LOOP-LAB L0b: the stars the loop kernel's universe is built around, embedded so newGame
+-- needs no file. The rows are the 32 real CNS5 / Gaia DR3 positions (data/starmap/stars.json)
+-- that the frozen strategy runner flies (sim/strategy_runner.ail gaiaCoreRows), copied here so
+-- the kernel does not depend on a driver that retires in L2. Data only, no formula.
+-- Positions in light-years (galactic frame, Sol at the origin), V magnitude, Teff in K.
+-- Split into 8-row chunks to keep strict-VM register pressure low.
+
+import stapledons/sim/worlds_catalogue (rowOf)
+import stapledons/sim/worlds_model (StarRow)
+import std/list (find)
+import std/option (Option, Some, None)
+
+pure func loopStarRowsA() -> [StarRow] = [
+  rowOf("Proxima", { x: 2.944214, y: 0.0 - 3.056768, z: 0.0 - 0.142107 }, 11.1, 2905.0, 0, []),
+  rowOf("AlphaCenA", { x: 3.094521, y: 0.0 - 3.015404, z: 0.0 - 0.051608 }, 0.01, 5550.0, 0, []),
+  rowOf("Barnards", { x: 4.954497, y: 2.982781, z: 1.451172 }, 9.5, 3250.0, 0, []),
+  rowOf("Wolf359", { x: 0.0 - 1.917, y: 0.0 - 3.940, z: 6.520 }, 13.5, 2805.0, 0, []),
+  rowOf("Lalande21185", { x: 0.0 - 3.438, y: 0.0 - 0.311, z: 7.552 }, 7.5, 3569.0, 0, []),
+  rowOf("Sirius", { x: 0.0 - 5.771, y: 0.0 - 6.238, z: 0.0 - 1.329 }, 1.4, 6100.0, 0, []),
+  rowOf("Ross154", { x: 9.363, y: 1.872, z: 0.0 - 1.733 }, 10.4, 3250.0, 0, []),
+  rowOf("EpsEri", { x: 0.0 - 6.752873, y: 0.0 - 1.916121, z: 0.0 - 7.810963 }, 3.7, 5001.0, 0, [])
+]
+
+pure func loopStarRowsB() -> [StarRow] = [
+  rowOf("Lacaille9352", { x: 4.346322, y: 0.387687, z: 0.0 - 9.795094 }, 7.3, 3652.0, 0, []),
+  rowOf("Ross128", { x: 0.015272, y: 0.0 - 5.576383, z: 9.487919 }, 11.1, 3168.0, 0, []),
+  rowOf("61Cygni", { x: 1.512, y: 11.244, z: 0.0 - 1.157 }, 5.2, 4394.0, 0, []),
+  rowOf("EpsIndi", { x: 7.255571, y: 0.0 - 3.205290, z: 0.0 - 8.826580 }, 4.7, 4675.0, 0, []),
+  rowOf("TauCeti", { x: 0.0 - 3.367961, y: 0.409220, z: 0.0 - 11.411595 }, 3.5, 5138.0, 0, []),
+  rowOf("Teegarden", { x: 0.0 - 9.391616, y: 3.364352, z: 0.0 - 7.526082 }, 15.1, 2729.0, 0, []),
+  rowOf("Kapteyn", { x: 0.0 - 3.454827, y: 0.0 - 9.791696, z: 0.0 - 7.537018 }, 8.9, 3718.0, 0, []),
+  rowOf("Wolf1061", { x: 12.842614, y: 0.751041, z: 5.641003 }, 10.1, 3298.0, 0, [])
+]
+
+pure func loopStarRowsC() -> [StarRow] = [
+  rowOf("40Eridani", { x: 0.0 - 12.029, y: 0.0 - 4.561, z: 0.0 - 10.074 }, 4.4, 5146.0, 0, []),
+  rowOf("EtaCas", { x: 0.0 - 10.375, y: 16.207, z: 0.0 - 1.703 }, 3.4, 5526.0, 0, []),
+  rowOf("82Eridani", { x: 0.0 - 3.629528, y: 0.0 - 10.384081, z: 0.0 - 16.348174 }, 4.3, 5415.0, 0, []),
+  rowOf("DeltaPav", { x: 14.507, y: 0.0 - 8.457, z: 0.0 - 10.666 }, 3.6, 5163.0, 0, []),
+  rowOf("Gl667C", { x: 22.062882, y: 0.0 - 3.162908, z: 0.548563 }, 10.2, 3524.0, 0, []),
+  rowOf("BetaHyi", { x: 9.210, y: 0.0 - 13.840, z: 0.0 - 18.210 }, 2.8, 5872.0, 0, []),
+  rowOf("ZetaTuc", { x: 10.140, y: 0.0 - 10.420, z: 0.0 - 23.950 }, 4.2, 5956.0, 0, []),
+  rowOf("MuCas", { x: 0.0 - 14.800, y: 19.650, z: 0.0 - 4.100 }, 5.2, 5300.0, 0, [])
+]
+
+pure func loopStarRowsD() -> [StarRow] = [
+  rowOf("TRAPPIST1", { x: 7.742, y: 20.946483, z: 0.0 - 33.930598 }, 18.8, 2566.0, 0, []),
+  rowOf("LHS1140", { x: 0.0 - 4.333836, y: 9.124748, z: 0.0 - 47.736174 }, 14.2, 3169.0, 0, []),
+  rowOf("HD40307", { x: 0.0 - 18.600, y: 0.0 - 32.400, z: 0.0 - 19.800 }, 7.2, 4977.0, 0, []),
+  rowOf("55Cancri", { x: 0.0 - 34.200, y: 12.600, z: 18.500 }, 5.9, 5196.0, 0, []),
+  rowOf("HD69830", { x: 0.0 - 28.400, y: 0.0 - 27.100, z: 12.200 }, 5.9, 5385.0, 0, []),
+  rowOf("Gl581_Outer", { x: 48.200, y: 14.500, z: 24.000 }, 6.4, 5450.0, 0, []),
+  rowOf("HD192310_Far", { x: 54.000, y: 0.0 - 36.000, z: 0.0 - 28.000 }, 6.1, 5600.0, 0, []),
+  rowOf("GaiaRim78", { x: 0.0 - 52.000, y: 44.000, z: 0.0 - 38.000 }, 6.8, 5720.0, 0, [])
+]
+
+export pure func loopStarRows() -> [StarRow] =
+  loopStarRowsA() ++ loopStarRowsB() ++ loopStarRowsC() ++ loopStarRowsD()
+
+-- Readable names for the embedded stars, by row id (shown to the player; the ids stay in the
+-- View). Nothing is invented:
+--   * the named nearby stars are data/starmap/names.json (D-17; make star-names checks each one
+--     against the catalogue);
+--   * the planet hosts are the NASA Exoplanet Archive host names in data/planets/exoplanets.json
+--     (Teegarden's Star, TRAPPIST-1, LHS 1140, HD 40307, 55 Cnc spelled 55 Cancri, HD 69830, GJ 667 C);
+--   * Beta Hydri, Zeta Tucanae and Mu Cassiopeiae are the Bayer designations the row ids abbreviate;
+--   * Gl581_Outer, HD192310_Far and GaiaRim78 are synthetic stand-ins (their positions are not the
+--     real stars'), so they keep their ids, spaced.
+export pure func starNames() -> [(string, string)] = [
+  ("Proxima", "Proxima Centauri"), ("AlphaCenA", "Alpha Centauri A"), ("Barnards", "Barnard's Star"), ("Wolf359", "Wolf 359"),
+  ("Lalande21185", "Lalande 21185"), ("Sirius", "Sirius A"), ("Ross154", "Ross 154"), ("EpsEri", "Epsilon Eridani"),
+  ("Lacaille9352", "Lacaille 9352"), ("Ross128", "Ross 128"), ("61Cygni", "61 Cygni A"), ("EpsIndi", "Epsilon Indi"),
+  ("TauCeti", "Tau Ceti"), ("Teegarden", "Teegarden's Star"), ("Kapteyn", "Kapteyn's Star"), ("Wolf1061", "Wolf 1061"),
+  ("40Eridani", "40 Eridani A (Keid)"), ("EtaCas", "Eta Cassiopeiae A"), ("82Eridani", "82 Eridani"), ("DeltaPav", "Delta Pavonis"),
+  ("Gl667C", "GJ 667 C"), ("BetaHyi", "Beta Hydri"), ("ZetaTuc", "Zeta Tucanae"), ("MuCas", "Mu Cassiopeiae"),
+  ("TRAPPIST1", "TRAPPIST-1"), ("LHS1140", "LHS 1140"), ("HD40307", "HD 40307"), ("55Cancri", "55 Cancri"),
+  ("HD69830", "HD 69830"), ("Gl581_Outer", "Gl581 Outer"), ("HD192310_Far", "HD192310 Far"), ("GaiaRim78", "GaiaRim78")
+]
+
+export pure func starName(id: string) -> string =
+  match find(\p. match p { (k, _) => k == id }, starNames()) { Some((_, n)) => n, None => id }

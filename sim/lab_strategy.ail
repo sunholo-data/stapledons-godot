@@ -1,5 +1,10 @@
 module stapledons/sim/lab_strategy
 
+-- FROZEN (R3-LOOP-LAB, 2026-12-13): fixes only, no new features. This campaign driver is
+-- replaced by the sim/loop/ rules kernel in slice L4 and removed one slice later at the latest.
+-- It is the universe lab's calibration voyage; removal waits on loop-lab OQ5.
+-- Add new mechanics to the kernel instead: design_docs/planned/r3/loop-lab.md section 8.
+
 -- R3-UNIVERSE-LAB UL3d (design r3/universe-lab.md, "Reference strategies for a 100,000-year
 -- clock"; C5 / audit item 9): captain strategies as pure data, leg costs from
 -- sunholo/relativity planBurnCoastBurn, Earth-time reserve and return leg, and the

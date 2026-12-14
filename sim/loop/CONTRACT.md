@@ -1,0 +1,233 @@
+# Loop kernel: the client contract
+
+R3-LOOP-LAB (design `design_docs/planned/r3/loop-lab.md` §1, §2, §8). This is everything a
+client (the TUI in `sim/tools/loop_play.ail`, bots, agent captains) may depend on. A client
+holds no rule: it shows the `View`, offers the legal `Action`s and sends back a key.
+
+Kernel version: `loop-kernel-0.1.0` (`types.kernelVersion()`). The types live in
+`sim/loop/types.ail` (imports only std, so no truth type can reach a client).
+
+## API
+
+| Module | Function | What it does |
+|---|---|---|
+| `stapledons/sim/loop/types` | `defaultSetup() -> Setup` | Standard difficulty, universe `select`, 12 candidates, no test dilemma |
+| `stapledons/sim/loop/step` | `newGame(seed: int, setup: Setup) -> GameState` | Sol, Earth year 0, captain 30, free mass 20,000 kg; the first look at the sky is done |
+| `stapledons/sim/loop/step` | `legal(s: GameState) -> [Action]` | The actions legal now, each with bound costs (empty once the run has ended) |
+| `stapledons/sim/loop/step` | `step(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal]` | Applies the action whose **key** is `a.key` (the other fields are ignored; the kernel uses its own copy). Total: an illegal key is refused with a reason and the state is unchanged |
+| `stapledons/sim/loop/step` | `stepKey(s: GameState, key: string) -> Result[(GameState, [Event]), Refusal]` | The same, by key |
+| `stapledons/sim/loop/step` | `isEnded(s: GameState) -> bool` | The run has ended |
+| `stapledons/sim/loop/view` | `observe(s: GameState) -> View` | Everything the player may see (D-68 firewall) |
+| `stapledons/sim/loop/view` | `viewJson(v: View) -> Json`, `eventJson(e: Event) -> Json`, `actionJson(a: Action) -> Json` | JSON forms (snake_case keys) |
+| `stapledons/sim/loop/record` | see "Run record" | NDJSON run files, decode and replay |
+
+`GameState` is opaque: it holds the hidden truth of the universe. A client must never read its
+fields; use `observe`. AILANG has no opaque types, so this is a rule, checked by `make
+loop-firewall` (`tools/loop_firewall.sh`) over every client (the projection `view.ail`; screens,
+draw, tui, session, `loop_play`, the agent harness): no import of a truth module by any path, the
+truth never named (no `.truth` field, record pattern or `Truth` type), no world history, a
+GameState held by a rendering client only handed back to `stepKey`, `observe` or `isEnded`, and
+game imports allow-listed; each rule has a control that must trip it.
+
+## Setup
+
+| Field | Type | Meaning |
+|---|---|---|
+| `setupId` | string | Recorded in the run header ("standard", "test-dilemma") |
+| `universe` | string | How the universe is drawn: `select` (default), `pure` or `dial:<preset>` (see "Universe modes"). The mode is the player's choice; the universe it draws is hidden until the end |
+| `earthClockYears` | float | Earth's clock at Standard: 100,000. The run ends when Earth's clock runs out |
+| `endAge` | float | The captain's age at which the run ends: 100 |
+| `maxCandidates` | int | Destinations on the chart (keys `1`..`n`) |
+| `testDilemmaAt` | Option[float] | Tests only: a test dilemma at this fraction of the first leg's ship time |
+
+The kernel reads no file: stars are embedded (`sim/loop/stars.ail`), so `newGame` needs nothing
+else.
+
+### Universe modes
+
+Design `loop-lab.md` §1 "Universe modes"; `sim/universe.ail` on `sunholo/worlds` 0.3.1.
+
+| Mode | The universe | Far field |
+|---|---|---|
+| `select` | Honest 1-in-N anthropic selection: keyed draws from the literature's priors (`universe.drawUniforms(seed, n)`), the first one `stapledon3000LySetting` accepts (3 to 800 living, detectable civilisations within 3,000 ly, at least 10 ended, at least 0.25 late arrivals). Never tilted or relaxed. The acceptance probability is pinned (`truth.selectAcceptance()`, p = 0.0374, one draw in 27; `make loop-test` checks it against the package on the strict VM). Cap 10,000 draws | 3,000 ly |
+| `pure` | Draw #1, unselected (hardcore). Most are empty within reach | 3,000 ly |
+| `dial:<preset>` | A preset dial (`sim/data/presets`: `lonely`, `scattered`, `stapledon`, `teeming`); `dial:stapledon` is the kernel before the modes | the Gaia sphere, 326 ly |
+
+The same seed draws the same universe. The universe (its parameters, draw number and 1-in-N) is
+hidden truth: no `View` carries it until the run ends, when `ChronicleView.universe` reveals it.
+`make play UNIVERSE=select|pure|dial:<preset>` chooses the mode (an unknown one is refused);
+`make loop-minds` measures what each mode puts within the ship's reach.
+
+## Phases and keys
+
+`View.phase` says what the captain is doing. Keys are stable for a given state, so a replayed
+key script reproduces a run.
+
+| Phase | Meaning | Keys |
+|---|---|---|
+| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `e` end the voyage (at Sol only) |
+| `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` |
+| `decision` | A jump stopped at an event that needs the captain (a crisis, or the test dilemma) | `1` `2` `3` (the options of `View.decision`) |
+| `survey` | Just arrived at a star: choose survey depth (strategy_decisions.stopoverDilemma). The chart (`candidates`, `home`) already lists where the ship could go next, redrawn from the arrival star with the light and free mass as of arrival; no plan key is legal until the survey is chosen, and the survey's look redraws the chart (costs recalculated) | `1` flyby, `2` 30-day survey, `3` 90-day harvest |
+| `ended` | The run is over; `View.ending` holds the chronicle | none |
+
+Only affordable plans are legal. An unaffordable plan key is refused with the mass it needs;
+`View.candidates[].profiles[].affordable` lets a screen grey it out.
+
+After `y` the cruise is **one closed-form jump** (no ticks): `step` returns every event in time
+order up to arrival, or up to the first event that needs the captain (then the phase is
+`decision`). Answering continues the same jump.
+
+## Waiting (a span of time at rest)
+
+`w` waits one year and `W` ten (`actions.waitSpans()`; one key each, so the TUI and agents send a
+single character). At rest both clocks run together, so a wait's `cost` is the span on each and no
+mass. The wait gathers events over the span: a `mark` ("At rest") at each whole year inside it, the
+newest week of Earth's news (`news`, dated by `sentYears`) at each mark and at the end when a new
+week has arrived, Earth's answer to the course (`reply`) when its light arrives, then one look at
+the sky at the end (`observe`): the chart is redrawn from fresher light. Nothing else happens at
+rest. A wait stops early, and ends the run, at the captain's end age or at Earth's clock.
+
+## Endings (limits)
+
+The run ends when the captain's age **reaches** `Setup.endAge` or Earth's clock **reaches**
+`Setup.earthClockYears`, equality included, whatever moves the time: a wait, a survey's stay, a
+hold or a jump. A wait or survey that would pass a limit stops at it; one that lands on it exactly
+ends the run there (seven ten-year waits from 30 end at exactly 100: `captain_died`). A jump whose
+arrival reaches a limit exactly ends at that limit, with no arrival. Tie rule: when both limits are
+reached at the same moment, the captain's death comes first (`captain_died`). The age compared is
+the captain's age as every Event shows it (`30 + shipYears`). Checked by `loop-test
+limitsEndExactly` (exact, just short and just past, for waits, a survey and a jump, both clocks).
+
+
+| Field | Meaning |
+|---|---|
+| `key` | What the player types |
+| `kind` | `plan` `commit` `cancel` `choose` `survey` `wait` `end` |
+| `label` | Short words, no numbers |
+| `target` | World id for plan/commit (`Sol` for home); decision id for choose/survey |
+| `choice` | Burn profile id (`conserve_mass`, `standard_cruise`, `relativistic_push`) for plan/commit; option id for choose/survey |
+| `cost` | `Cost` (below), every number a sim field |
+| `reasons` | Facts for the card (text) |
+
+`Cost`: `shipYears`, `earthYears`, `massKg`, `lightAgeOnArrivalYears: Option[float]` (how old
+the light this choice is based on will be on arrival). Costs are never summed into one number.
+
+## Event
+
+Every event carries the clocks at the moment it happened, so the time ribbon can be drawn
+from events alone.
+
+| Field | Meaning |
+|---|---|
+| `shipYears` | Ship (proper) years since leaving Sol |
+| `earthYears` | Earth years since leaving Sol |
+| `captainAge` | Captain's age (30 + shipYears) |
+| `newestLightYears` | The Earth year whose light is the newest reaching the ship |
+| `sentYears` | For light-cone news: the Earth year it was sent; `None` otherwise |
+| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `ending` |
+| `title`, `text` | Short words |
+| `needsDecision` | True on the event a jump stopped at |
+
+Marks are monthly on legs up to two ship years, yearly on longer legs, and every leg has at
+least one; a wait marks each whole year (see "Waiting"). `news` is the newest light from Earth at a mark (Earth's feed for that week, dated
+by `sentYears`); it is absent when no new week of light arrived. `reply` is Earth's answer to
+the course the ship sent home at commit, received when its light reaches the ship.
+
+## View
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kernel`, `setupId`, `seed` | | Identity of the run |
+| `phase` | string | See Phases |
+| `clocks` | `Clocks` | `shipYears`, `earthYears`, `captainAge`, `endAge`, `earthClockYears`, `earthYearsLeft`, `newestLightYears`, `newestLightAgeYears` |
+| `ship` | `ShipView` | `at`/`atName` (empty in flight), position `x y z` (ly), `distanceFromSolLy`, `freeMassKg`, `startMassKg`, `water`, `garden`, `cohesion`, `archiveTrust`, `signalIntel`, `calibration` (0..1), `legsFlown` |
+| `needs` | `NeedsView` | finder.shipNeeds: ranked resource tightness, the tightest, the crew's need |
+| `candidates` | [`CandidateView`] | Listed while `docked`, `planned` or `survey` (empty in a `decision` and once `ended`). The chart: world, host, name, kind (`techno` `bio` `hz`), sure, snr, distance, light age now, signals, belief now, `livingNow` (chance of any living state in the ship's belief now, `strategy_decisions.livingProbOf`), `techNow` (chance of minds, `techProbOf`), and three `ProfileView`s |
+| `home` | Option[`CandidateView`] | The leg home (kind `home`, keys `hc hs hp`), when away from Sol (also listed, keyless, during `survey`) |
+| `plan` | Option[`PlanView`] | The chosen, uncommitted plan |
+| `decision` | Option[`DecisionView`] | The decision the captain must answer (phase `decision` or `survey`) |
+| `cruise` | Option[`CruiseView`] | In flight (stopped mid-leg) |
+| `hindsight` | Option[`HindsightView`] | The newest arrival's report: the light at commit, the prediction frozen at commit, what was there |
+| `legs` | [`LegView`] | Legs flown |
+| `recent` | [`Event`] | The last 60 events |
+| `actions` | [`Action`] | Same as `legal(s)` |
+| `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`), legs, stars visited, totals, every hindsight, and `universe` (`UniverseView`, below). Facts only, no score |
+| `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
+
+`ProfileView`: `key`, `kind`, `label`, `cost`, `cruiseOneMinusBeta`, `cruiseGamma`,
+`earthPerShipYear` (the leg's Earth years over its ship years, the two `cost` fields divided; 0 when
+the leg takes no ship time),
+`affordable`, `massReserveFraction`, `predicted` (`exact` or `none`), `noPredictionReason`,
+`arrivalBelief`, `livingAtArrival`, `techAtArrival`, `offer`.
+
+`UniverseView` (only in the chronicle): `mode` (`select`, `pure`, `dial`), `name`, `drawIndex`
+(select: the draw accepted; pure: 1; dial: 0), `oneInN` (select: draws per accepted universe on
+average; pure: 1; dial: 1 over the prior chance of a universe this kind to minds or kinder),
+`acceptanceProb`, `accepted` (whether the selection setting accepts this universe),
+`luckOverMedianDex`, `expectedFound`, `expectedEnded`, `expectedLate` (the setting's expected
+counts within `sectorLy`), and `lines` (the same facts as sentences of at most 76 characters).
+JSON key `universe` with snake_case fields.
+
+`BeliefView.p` is eight probabilities in the order sterile, microbial, complex, pretech,
+technological, remnant, transcended, ecocide.
+
+## Run record (L0c)
+
+NDJSON. Line 1 is the header, then one line per input:
+
+```
+{"kind":"header","seed":7,"kernel":"loop-kernel-0.1.0","setup":"standard","universe":"select"}
+{"kind":"input","key":"3s"}
+{"kind":"input","key":"y","note":"pushing feels wrong here"}
+```
+
+Notes are never passed to `step`; a run replays identically with or without them. The header's
+`universe` is the setup's mode; a header without one was recorded before the universe modes and
+replays as `dial:stapledon` (the writer also omits it for that mode, so such files stay byte for
+byte the same; `make loop-replay-test` replays one to its original events).
+
+The run record is authoritative for the simulation. The TUI's key log (`<run>.keys`) only replays
+what the person saw, and `loop_play --entry step` resumes from it only when it reproduces the
+record byte for byte: a missing key log is rebuilt from the record's inputs (each note, then its
+key), a key log that disagrees is refused, a transcript (`<run>.md`) the resumed run does not
+reproduce is never written over, and a refusal writes nothing (eval F1; `make loop-step-recovery`).
+
+| Function | |
+|---|---|
+| `record.headerLine(seed, setup) -> string`, `record.inputLine(i: Input) -> string` | Encode |
+| `record.encodeRun(r: Run) -> string`, `record.decodeRun(text) -> Result[Run, string]` | Whole file |
+| `record.replay(seed, setup, inputs: [Input]) -> Replayed` | `{ state, events, refusals }`: every input stepped in order; a refused input leaves the state unchanged and is listed |
+
+`Input = { key: string, note: Option[string] }`; `Run = { seed: int, kernel: string, setupId: string, universe: string, inputs: [Input] }`.
+`record.universeKnown(u)` says whether a universe mode is valid.
+`record.setupFor(id)` maps a header's setup id back to a `Setup` (`standard`, `test-dilemma`).
+Also: `record.input(key)` and `record.noted(key, note)` build inputs; `record.replayRun(r: Run) -> Result[Replayed, string]`
+replays a decoded file in its header's universe (an unknown setup id is an error); `record.replayDigest(r) -> string` is the byte witness
+the replay check compares (whole final state, final View, every event and refusal). `view.encodeView(v) -> string`
+is `encode(viewJson(v))`. Lines of any other `kind` are skipped by `decodeRun`, so later slices can add lines.
+
+## The time ribbon (L0c, presentation only)
+
+The TUI draws the events of a step as the time ribbon (`screens.ribbonRows`): one row per ship
+moment, the clocks of that moment, what happened, `· · · quiet` when only a mark is there, news
+with the Earth year it was sent, and a note when the captain's age passes a whole year (every one
+on monthly rows, each tenth on yearly rows). The watch tick (TUI key `t`: off, month, year) stops
+the ribbon at each row that starts a new ship month or a new year of the captain's age
+(`screens.ribbonStops`) until a key. Neither changes an input, an event or the state: `loop-test
+ribbonStable` plays the same keys with the tick off, by month and by year to the same run file.
+
+## Display names and simplifications (L0b/L1b, as built)
+
+- `CandidateView.name` is readable: the star's name and which world (`Alpha Centauri A · world 2`,
+  `Lalande 21185 · HZ world` for the world in the habitable zone, `far star 3-12 · HZ world` in the
+  uncatalogued far field); `CandidateView.world` keeps the id (`synth:AlphaCenA:sag13-1`). Star names
+  come from `stars.starNames()` (names.json, the exoplanet archive's host names, Bayer designations;
+  none invented). `ShipView.atName`, `LegView.toName`, `PlanView.name` and `HindsightView.name` carry
+  the same readable name; `ChronicleView.starsVisited` keeps ids (a screen names them from `legs`).
+- An in-flight dilemma's hold (a positive `shipYearsDelta`) is added to both clocks and delays arrival by
+  the same amount, as `strategy_decisions.applyDilemmaChoice` books it on the ledger (an inherited
+  simplification: a hold at cruise is counted as coasting time on both clocks).
+- A survey adds its stay to both clocks (the ship is at rest at the star) and then looks again with
+  the instruments' look time set to the stay (the 30- and 90-day looks see more than a flyby).
+- The leg home is offered from any star (`hc`, `hs`, `hp`), priced with the prior belief, light age = distance.

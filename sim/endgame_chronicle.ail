@@ -1,5 +1,10 @@
 module stapledons/sim/endgame_chronicle
 
+-- FROZEN (R3-LOOP-LAB, 2026-12-13): fixes only, no new features. This campaign driver is
+-- replaced by the sim/loop/ rules kernel in slice L3 and removed one slice later at the latest.
+-- Its pure chronicle output functions may stay if the kernel uses them.
+-- Add new mechanics to the kernel instead: design_docs/planned/r3/loop-lab.md section 8.
+
 -- Wave 10 Slice 5 (W10-4): Generational Arc (0 -> 100+ Ship Yr proper time),
 -- Earth's 100,000-Year Rogue Black Hole Resolution, Spire W4 Endgame Climax
 -- with D-68 Unsealing, and Cross-Run Voyage Chronicle JSON.

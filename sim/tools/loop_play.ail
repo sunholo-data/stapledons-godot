@@ -1,0 +1,372 @@
+module stapledons/sim/tools/loop_play
+
+-- R3-LOOP-LAB L0e (design_docs/planned/r3/loop-lab.md §4, §7): the loop lab's terminal shell.
+-- `make play SEED=7` runs `play` on the bytecode VM. Everything that decides anything is pure
+-- (sim/loop/session.ail, tui.ail, screens.ail); this file only reads keys, paces the time
+-- ribbon, draws and writes the run files:
+--   playtests/runs/<date>-<seed>.ndjson  the kernel's run record (header, inputs, notes)
+--   playtests/runs/<date>-<seed>.md      the transcript: every screen as drawn, 100 columns
+--   playtests/runs/<date>-<seed>.keys    every key, for `make play-replay` to re-feed, with each digit
+--                                        boundary (<boundary>: the end of a star's number) where it fell
+-- Modes (sunholo/terminal_ui adapter): native (raw keys, alternate screen, colour) when both
+-- ends are a TTY, line (a typed line per move, colour) on a TTY without raw mode, plain (no
+-- escapes; what tests and logs use) when redirected.
+--
+-- Arguments come as JSON (--args-json), so the tool needs no Env: the date for the file name
+-- is passed in by make.
+import std/io (print, println, eprintln, flush, readLineOpt, exit)
+import std/fs (writeFile, readFile, mkdirAll, fileExists)
+import std/terminal (TerminalSession, readEvent)
+import std/list (map, filter, filterMap, flatMap, foldl, length, drop, take, any)
+import std/json (Json, encode, decode, getString, jo, kv, js, ja, jb)
+import std/string (join, lines, stripSuffix, endsWith, startsWith, length as strLength)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
+import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished, Cancelled, NoInput, Character)
+import stapledons/sim/loop/types (Setup, defaultSetup)
+import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown, legacyUniverse)
+import stapledons/sim/loop/screens (render, frameAnsi, frameText)
+import stapledons/sim/loop/tui (uiView, ribbonRows)
+import stapledons/sim/loop/session (Session, start, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
+  keysText, view, keyFromLine, runInputKeys, runSeed, ended, kernelAgrees, digitsPending)
+
+-- universe: "select" (default), "pure" or "dial:<preset>" (types.Setup.universe; make play UNIVERSE=...).
+-- build: the play clone's short commit (make play passes it), shown in the title bar so Mark knows
+-- what he is playing; never in the transcript (replays stay byte for byte).
+export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string, universe: string, build: string }
+
+type Ctx = { args: Args, base: string, resolved: Resolved }
+
+pure func setupOf(id: string) -> Setup = match setupFor(if id == "" then "standard" else id) { Some(s) => s, None => defaultSetup() }
+
+-- The setup with the universe a run was played in: the one its record's header names (a header
+-- without one is the legacy dial), or the default for a new run.
+pure func withUniverse(s: Setup, u: string) -> Setup = if u == "" then s else { s | universe: u }
+
+pure func recordUniverse(runFile: Option[string]) -> string = match runFile {
+  None => "",
+  Some(text) => match decodeRun(text) { Ok(r) => r.universe, Err(_) => legacyUniverse() }
+}
+
+pure func modeOf(m: string) -> Mode = match m { "native" => Native, "line" => Line, "plain" => Plain, _ => Auto }
+
+-- ------------------------------------------------------------------ files
+
+func save(ctx: Ctx, s: Session) -> () ! {FS} =
+  if ctx.args.out == "" then () else {
+    writeFile("${ctx.base}.ndjson", runText(s))
+    writeFile("${ctx.base}.md", transcript(s))
+    writeFile("${ctx.base}.keys", keysText(s))
+  }
+
+-- Write when something worth keeping changed: an input or a note.
+func saveIfChanged(ctx: Ctx, before: Session, after: Session) -> () ! {FS} =
+  if length(after.inputs) != length(before.inputs) || length(after.pending) != length(before.pending) || after.ui.quit then save(ctx, after) else ()
+
+-- ------------------------------------------------------------------ native: raw keys, paced ribbon
+
+func draw(ctx: Ctx, s: Session, cols: int, rows: int) -> () ! {IO} {
+  let lines = render(s.profile, { uiView(s.ui) | build: ctx.args.build }, view(s), cols, rows)
+  print(hostText(Native, "\u{1B}[H${frameAnsi(lines)}\u{1B}[J"))
+  flush()
+}
+
+-- Play the ribbon one row at a time; any key skips to the end. A resize keeps playing. The
+-- session itself is not changed here: settle() moves on once the ribbon is over.
+func playRibbon(ctx: Ctx, session: TerminalSession, s: Session, i: int, cols: int, rows: int) -> (int, int) ! {IO} =
+  if i > ribbonRows(s.ui) then (cols, rows) else {
+    draw(ctx, { s | ui: { s.ui | shown: i } }, cols, rows)
+    match readEvent(session, ctx.args.pace) {
+      Ok(e) => match normalize(e) {
+        NoInput => playRibbon(ctx, session, s, i + 1, cols, rows),
+        Sized(c, r) => playRibbon(ctx, session, s, i + 1, c, r),
+        _ => (cols, rows)
+      },
+      Err(_) => (cols, rows)
+    }
+  }
+
+-- After a digit the next key is awaited only this long (ms). A digit typed within it joins the
+-- star number ("1" "2" is star 12); if the wait ends idle, the session gets the digit boundary
+-- (NoInput, logged as <boundary> in the .keys file), so a later digit starts a new number.
+pure func digitWindowMs() -> int = 600
+
+func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS} =
+  if s.ui.quit then s else if needsRibbon(s) then {
+    let (c2, r2) = playRibbon(ctx, session, s, 1, cols, rows)
+    let settled = settle(s)
+    save(ctx, settled)
+    nativeLoop(ctx, session, settled, c2, r2)
+  } else {
+    draw(ctx, s, cols, rows)
+    match readEvent(session, if digitsPending(s) then digitWindowMs() else 0 - 1) {
+      Err(_) => { s | ui: { s.ui | quit: true } },
+      Ok(e) => match normalize(e) {
+        Sized(c, r) => nativeLoop(ctx, session, s, c, r),
+        NoInput => if digitsPending(s) then nativeLoop(ctx, session, feed(s, NoInput), cols, rows) else nativeLoop(ctx, session, s, cols, rows),
+        ev => {
+          let next = feed(s, ev)
+          saveIfChanged(ctx, s, next)
+          nativeLoop(ctx, session, next, cols, rows)
+        }
+      }
+    }
+  }
+
+-- ------------------------------------------------------------------ line and plain
+
+func printNew(ctx: Ctx, s: Session, printed: int) -> int ! {IO} {
+  if ctx.resolved.ansi then {
+    println(frameAnsi(render(s.profile, { uiView(s.ui) | build: ctx.args.build }, view(s), ctx.resolved.dimensions.columns, 0)))
+  } else {
+    println(join("\n", drop(printed, s.md)))
+  }
+  length(s.md)
+}
+
+func lineLoop(ctx: Ctx, s: Session, printed: int) -> Session ! {IO, FS} =
+  if s.ui.quit then s else {
+    let shown = printNew(ctx, s, printed)
+    print(if ended(s) then "(the voyage is over: q to leave) » " else "» ")
+    flush()
+    match readLineOpt() {
+      None => { s | ui: { s.ui | quit: true } },
+      Some(line) => {
+        let next = feedTyped(s, line)
+        saveIfChanged(ctx, s, next)
+        lineLoop(ctx, next, shown)
+      }
+    }
+  }
+
+-- ------------------------------------------------------------------ entries
+
+export func play(args: Args) -> () ! {IO, FS} {
+  let base = "${args.out}/${args.date}-${show(args.seed)}"
+  if args.universe == "" || universeKnown(args.universe) then () else {
+    eprintln("loop_play: UNIVERSE=${args.universe} is not a universe mode: select, pure, or dial:<preset> (lonely, scattered, stapledon, teeming)")
+    exit(2)
+  }
+  if args.out == "" then () else mkdirAll(args.out)
+  match choose(modeOf(args.mode), Some({ columns: args.cols, rows: args.rows })) {
+    Err(e) => {
+      eprintln("loop_play: no terminal mode: ${show(e)}")
+      exit(1)
+    },
+    Ok(resolved) => {
+      let ctx = { args: args, base: base, resolved: resolved }
+      let s0 = start(args.seed, withUniverse(setupOf(args.setup), args.universe), args.profile)
+      save(ctx, s0)
+      let result = run(resolved, func(session: Option[TerminalSession]) -> Session ! {IO, FS} {
+        match session {
+          Some(handle) => nativeLoop(ctx, handle, s0, resolved.dimensions.columns, resolved.dimensions.rows),
+          None => lineLoop(ctx, s0, 0)
+        }
+      })
+      match result {
+        Err(e) => {
+          eprintln("loop_play: terminal error: ${show(e)}")
+          exit(1)
+        },
+        Ok(s) => {
+          save(ctx, s)
+          eprintln("loop_play: ${modeName(resolved.mode)} mode; build ${if args.build == "" then "unknown" else args.build}; ${show(length(s.inputs))} moves; run saved to ${base}.ndjson (+ .md transcript, .keys)")
+        }
+      }
+    }
+  }
+}
+
+-- make play-replay RUN=<file>.ndjson: re-feed the run's key log through the same pure session
+-- and check that every screen of the transcript and every input of the run file come out the
+-- same, byte for byte.
+export func replay(a: { run: string, profile: string, setup: string }) -> () ! {IO, FS} {
+  let base = stripSuffix(a.run, ".ndjson")
+  let runFile = readFile(a.run)
+  let keyEvents = filterMap(\l. keyFromLine(l), lines(readFile("${base}.keys")))
+  match runSeed(runFile) {
+    None => {
+      eprintln("play-replay: ${a.run} has no header with a seed")
+      exit(1)
+    },
+    Some(seed) => {
+      let s = feedAll(start(seed, withUniverse(setupOf(a.setup), recordUniverse(Some(runFile))), a.profile), keyEvents)
+      let wantMd = readFile("${base}.md")
+      let mdSame = transcript(s) == wantMd
+      let inputsSame = map(\i. i.key, s.inputs) == runInputKeys(runFile)
+      let runSame = runText(s) == runFile
+      let kernelSame = kernelAgrees(s, runFile)
+      if mdSame && inputsSame && runSame && kernelSame then println("play-replay: ${a.run}: ${show(length(keyEvents))} keys, ${show(length(s.md) - 1)} screens and ${show(length(s.inputs))} inputs identical; the kernel's replay of the run file ends at the same View")
+      else {
+        eprintln("play-replay: ${a.run}: MISMATCH (screens ${if mdSame then "same" else "differ"}, inputs ${if inputsSame then "same" else "differ"}, run file ${if runSame then "same" else "differs"}, kernel replay ${if kernelSame then "agrees" else "disagrees"})")
+        writeFile("${base}.replayed.md", transcript(s))
+        eprintln("play-replay: the replayed transcript is in ${base}.replayed.md")
+        exit(1)
+      }
+    }
+  }
+}
+
+-- ------------------------------------------------------------------ machine step mode (A1a)
+
+-- R3-LOOP-LAB A1a (design §6.1): `--entry step` for agent captains and scripts. Stateless per
+-- call: it replays the run's key log (<run>.keys, the same file play writes) through the same
+-- pure session as line mode, applies one typed line if given, writes the three run files as play
+-- does (so `make play-replay RUN=<run>` checks an agent's run too) and prints ONE JSON line:
+--   {"screen": <what line mode prints for that line>, "keys": [{key, kind, label}], "ended": bool,
+--    "refused": <reason, only when the line was refused>}
+-- `screen` is the transcript sections the line produced, joined as line mode prints them, so the
+-- screens of a key script joined with "\n" are its interactive transcript (stepEqualsInteractive).
+-- With no line it is the opening (title and start screen) on a new run, else the newest screen.
+-- `keys` are what an agent may type: the screen keys, the star numbers (reason cards, while docked
+-- or planned) and the kernel's legal actions (View.actions: key, kind, label; no costs beyond what
+-- the screen shows). A line that is not offered is refused
+-- and nothing is written, unless `any` (scripts: any line a person could type, notes included).
+-- The run record is authoritative (see "the run record is authoritative" below): a missing key
+-- log is rebuilt from it, one that disagrees with it is refused, and a refusal writes nothing.
+export type StepArgs = { run: string, key: string, seed: int, setup: string, profile: string, any: bool }
+
+type Offer = { key: string, kind: string, label: string }
+
+pure func lookOffers() -> [Offer] = [
+  { key: "b", kind: "look", label: "Bridge" }, { key: "m", kind: "look", label: "Chart" }, { key: "o", kind: "look", label: "Plans" },
+  { key: "r", kind: "look", label: "Ribbon" }, { key: "i", kind: "look", label: "Hindsight" }, { key: "l", kind: "look", label: "Log" },
+  { key: "j", kind: "look", label: "Notes" }, { key: "?", kind: "look", label: "Help" }]
+
+-- A star's number opens its reason card (a look; it changes nothing). Offered while docked or
+-- planned: in a decision or a survey the digits are the options, already among the actions. Safe
+-- as a bare line since the end of each line ends the number (session.feedLine).
+pure func starOffers(s: Session) -> [Offer] = {
+  let v = view(s)
+  if v.phase == "docked" || v.phase == "planned" then map(\c. { key: show(c.index), kind: "look", label: "reason card: ${c.name}" }, v.candidates) else []
+}
+
+pure func offers(s: Session) -> [Offer] = lookOffers() ++ starOffers(s) ++ map(\a. { key: a.key, kind: a.kind, label: a.label }, view(s).actions)
+
+pure func offerJson(o: Offer) -> Json = jo([kv("key", js(o.key)), kv("kind", js(o.kind)), kv("label", js(o.label))])
+
+pure func stepLine(screen: string, s: Session, refused: Option[string]) -> string =
+  encode(jo([kv("screen", js(screen)), kv("keys", ja(map(offerJson, offers(s)))), kv("ended", jb(ended(s)))] ++
+    (match refused { Some(r) => [kv("refused", js(r))], None => [] })))
+
+-- One typed line, exactly as lineLoop feeds it (its keys, then the digit boundary).
+export pure func feedLine(s: Session, line: string) -> Session = feedTyped(s, line)
+
+-- The newest screen: the opening on a run with no keys, else the last transcript section.
+pure func newest(s: Session) -> string = if length(s.keys) == 0 then join("\n", s.md) else match drop(length(s.md) - 1, s.md) { x :: _ => x, [] => "" }
+
+pure func offered(s: Session, line: string) -> bool = any(\o. o.key == line, offers(s))
+
+-- The session a run's key log replays to (play-replay's replay, without the checks).
+export pure func replayKeys(seed: int, setup: Setup, profile: string, keysText: string) -> Session =
+  feedAll(start(seed, setup, profile), filterMap(\l. keyFromLine(l), lines(keysText)))
+
+-- The pure core of one step: (output line, the session to save, or None when nothing changes).
+export pure func stepPure(s: Session, line: string, anyLine: bool) -> (string, Option[Session]) =
+  if line == "" then (stepLine(newest(s), s, None), None)
+  else if ended(s) && not anyLine then (stepLine(newest(s), s, Some("the voyage is over")), None)
+  else if not anyLine && not offered(s, line) then (stepLine(newest(s), s, Some("'${line}' is not one of the keys offered")), None)
+  else {
+    let next = feedLine(s, line)
+    let shown = join("\n", drop(length(s.md), next.md))
+    let refusedNow = if startsWith(next.ui.message, "refused:") then Some(next.ui.message) else None
+    match refusedNow {
+      Some(r) => if anyLine then (stepLine(shown, next, Some(r)), Some(next)) else (stepLine(newest(s), s, Some(r)), None),
+      None => (stepLine(shown, next, None), Some(next))
+    }
+  }
+
+-- ------------------------------------------------------------------ the run record is authoritative (eval F1)
+
+-- The run record (<run>.ndjson) is the simulation's history; the key log (<run>.keys) only
+-- replays what the person saw. A step call resumes the session the key log replays to only when
+-- it reproduces the record byte for byte. With no key log, the session is rebuilt from the
+-- record's own inputs (each input's note, then its key, as typed lines; then the notes written
+-- after the last input) and must reproduce the record the same way. Anything else is refused and
+-- nothing is written: a step never starts a run over, never shortens its record and never writes
+-- over a transcript (<run>.md) the resumed session does not reproduce.
+pure func trailingNotes(text: string) -> [string] =
+  filterMap(\l. match decode(l) { Ok(j) => match getString(j, "kind") { Some("note") => getString(j, "note"), _ => None }, Err(_) => None }, lines(text))
+
+export pure func rebuildLines(r: Run, trailing: [string]) -> [string] =
+  flatMap(\i. (match i.note { Some(t) => ["n${t}"], None => [] }) ++ [i.key], r.inputs) ++ map(\t. "n${t}", trailing)
+
+export pure func rebuildFromRecord(setup: Setup, profile: string, runFile: string) -> Result[Session, string] =
+  match decodeRun(runFile) {
+    Err(e) => Err("the run record cannot be read (${e})"),
+    Ok(r) => {
+      let s = foldl(\acc l. feedTyped(acc, l), start(r.seed, setup, profile), rebuildLines(r, trailingNotes(runFile)))
+      if runText(s) == runFile then Ok(s)
+      else Err("its key log is missing and the record's inputs do not rebuild it (another setup or profile?)")
+    }
+  }
+
+-- The session a step call resumes, or why it refuses. runFile and keysFile: the files' text, when
+-- they exist.
+export pure func resumeSession(run: string, seed: int, setup: Setup, profile: string, runFile: Option[string], keysFile: Option[string]) -> Result[Session, string] =
+  match runFile {
+    None => match keysFile {
+      Some(_) => Err("${run} does not exist but its key log does: refusing to start a new run over it"),
+      None => Ok(start(seed, setup, profile))
+    },
+    Some(text) => match runSeed(text) {
+      None => Err("${run} has no header with a seed"),
+      Some(sd) => if sd != seed then Err("${run} is seed ${show(sd)}, not ${show(seed)}") else match keysFile {
+        Some(k) => {
+          let s = replayKeys(seed, setup, profile, k)
+          if runText(s) == text then Ok(s)
+          else Err("${run}: its key log does not replay to the run record (the record is authoritative; another setup or profile, or a stale .keys?): refusing, nothing written")
+        },
+        None => match rebuildFromRecord(setup, profile, text) {
+          Ok(s) => Ok(s),
+          Err(e) => Err("${run}: ${e}: refusing, nothing written")
+        }
+      }
+    }
+  }
+
+pure func errorLine(msg: string) -> string = encode(jo([kv("error", js(msg))]))
+
+func readIf(path: string) -> Option[string] ! {FS} = if fileExists(path) then Some(readFile(path)) else None
+
+export func step(a: StepArgs) -> () ! {IO, FS} {
+  let base = stripSuffix(a.run, ".ndjson")
+  let keysPath = "${base}.keys"
+  let mdPath = "${base}.md"
+  let runFile = readIf(a.run)
+  let keysFile = readIf(keysPath)
+  match resumeSession(a.run, a.seed, withUniverse(setupOf(a.setup), recordUniverse(runFile)), a.profile, runFile, keysFile) {
+    Err(e) => {
+      println(errorLine(e))
+      exit(1)
+    },
+    Ok(s) => {
+      if runFile != None && keysFile == None then eprintln("loop_play step: ${keysPath} was missing; the key log was rebuilt from the run record's inputs") else ()
+      let (out, save) = stepPure(s, a.key, a.any)
+      let toSave = match save { Some(n) => Some(n), None => if runFile == None then Some(s) else None }
+      match toSave {
+        Some(n) => match readIf(mdPath) {
+          Some(md) => if md != transcript(s) then {
+            println(errorLine("${mdPath} is not the transcript this run replays to (its key log was rebuilt or replaced): refusing to write over it; move it aside to go on. Nothing written"))
+            exit(1)
+          } else {
+            writeRun(a.run, base, n)
+            println(out)
+          },
+          None => {
+            writeRun(a.run, base, n)
+            println(out)
+          }
+        },
+        None => println(out)
+      }
+    }
+  }
+}
+
+func writeRun(run: string, base: string, n: Session) -> () ! {FS} {
+  writeFile(run, runText(n))
+  writeFile("${base}.md", transcript(n))
+  writeFile("${base}.keys", keysText(n))
+}
