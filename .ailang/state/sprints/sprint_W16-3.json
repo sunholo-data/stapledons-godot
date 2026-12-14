@@ -193,11 +193,11 @@
         "AC6: a valid compose reuses appraiseAndReply once, records the sim reply/reward and emits exactly one first_contact_reply event only at sim arrival.",
         "Strict bytecode VM and interpreter remain bit-identical and all new sim code is pure AILANG."
       ],
-      "status": "pending",
-      "passes": null,
+      "status": "done",
+      "passes": true,
       "started": null,
-      "completed": null,
-      "notes": "Measured protocol minors: HEAD civicMinor=2.21; origin/mission/stapledon-iter158 workMinor=2.22 at 083e7e66 and is not an ancestor; no 2.23 in sim/protocol*.ail. At this head charterMinor=civicMinor()+2=23 reserves 22 for #532; use workMinor()+1 only if it lands. Rerun V45-V47 before editing and follow the plan's next-free rule if moved."
+      "completed": "2026-12-14T01:26:44Z",
+      "notes": "Measured protocol minors: HEAD civicMinor=2.21; origin/mission/stapledon-iter158 workMinor=2.22 at 083e7e66 and is not an ancestor; no 2.23 in sim/protocol*.ail. At this head charterMinor=civicMinor()+2=23 reserves 22 for #532; use workMinor()+1 only if it lands. Rerun V45-V47 before editing and follow the plan's next-free rule if moved. | Iteration 172 M1 results: minors re-measured at head f3be488e (civic 2.21; #532 workMinor 2.22 not an ancestor; 2.23 free), charterMinor()=civicMinor()+2. Tests M1.1, M1.1b, M1.2-M1.14 (incl. M1.11b) and the first_contact_reply event test green; G3 73 passed 0 failed. Gates: G1 strict rc 0 (protocol digest f736163faa6de646 unchanged); G2 parity rc 0; G4 protocol-221-parity rc 0 (18 replies identical); G5 protocol-221-test rc 0 (strict 24/24, Godot 14 passed); G6 replay rc 0 (12 identical); G7 similar-record rc 0 and git diff --exit-code tests/fixtures rc 0 (controller re-runs); G8 voyage-events-test rc 0 (49 passed); G19 rc 0. Every refusal branch, the arrival gate and the protocol.ail minor/flag wiring was mutated and killed by a named test; no survivors. Deviations: planner-added refusals transmission_ambiguous_payload and transmission_unknown_speaker, plus transmission_unknown_payload; wrappers take a charter bool; four out-of-grant test files had stale 99-caps-at-21 asserts updated to 23 (archive_health_test, earth_log_test, protocol_crew_test, protocol_interlude_test)."
     },
     {
       "id": "M2",

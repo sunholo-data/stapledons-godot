@@ -13,7 +13,7 @@ import ./voyage_events (
   triggerDiscoveryEvent, stepPacedEvents, resolveEventChoice,
   encodeEventJson, encodeEventLogJson, inWorldCleanEvent, inWorldCleanText, allChoicesHaveStakes,
   minSpacingForBeat, decodeAndValidateLibraryEvent, mergeEventLibrary, canonicalPacedEvents,
-  buildEventAuthorPrompt, isBuiltInDiscoveryId
+  buildEventAuthorPrompt, isBuiltInDiscoveryId, firstContactReplyEvent
 )
 import ./orchestrator (Beat, Quiet, Rising, Crisis, Resolution)
 import ./town_governance (
@@ -287,4 +287,17 @@ test "W9-5 AI-growable library validator accepts clean schema JSON and rejects m
 
 test "W9-5 strict VM parity digest succeeds" {
   contains(voyageEventsVm(0), "voyage-events-ok:")
+}
+
+test "W16-3 first_contact_reply is informational, in-world clean, stable-id and delta-free for every outcome" {
+  let outs = ["trust_alliance", "measured_exchange", "suspicious_silence", "hostile_expansion", "interstellar_conflict", "biosphere_collapse"];
+  let evs = map(\o. firstContactReplyEvent("tx3", "tau_ceti", o, "", 12.0), outs);
+  let withBp = firstContactReplyEvent("tx3", "tau_ceti", "trust_alliance", "bp_lincos_correlator", 12.0);
+  allTrue(map(\e. e.id == "ev_first_contact_tx3" && e.templateId == "first_contact_reply" && inWorldCleanEvent(e)
+    && e.resolvedChoiceId == "" && listLen(e.choices) == 1
+    && allTrue(map(\c. c.moodDelta == 0 && c.trustDelta == 0, e.choices)), evs))
+  && listLen(evs) == 6
+  && contains(withBp.summary, "schematic") && !contains((nthOr(evs, 0, withBp)).summary, "schematic")
+  && encodeEventJson(firstContactReplyEvent("tx3", "tau_ceti", "trust_alliance", "", 12.0)) == encodeEventJson(nthOr(evs, 0, withBp))
+  && (nthOr(evs, 0, withBp)).summary != (nthOr(evs, 3, withBp)).summary
 }

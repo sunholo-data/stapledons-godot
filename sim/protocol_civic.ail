@@ -45,7 +45,7 @@ import ./contact_network (
   AlienValueProfile, DecodingState, ObservedAlienValues, ValueBound,
   PreTechAction, WitnessQuietly, RevealSkyPrimer, RogueManifestoLeak,
   PayloadKind, PayBlueprint, PayStarMap, PayPhilosophy, PayEarthDoomWarning, PayAskEarthRelayFavour,
-  SpeakerVoice, ContactOutcomeKind,
+  SpeakerVoice, ContactOutcomeKind, ContactReply,
   OutcomeTrustAlliance, OutcomeMeasuredExchange, OutcomeSuspiciousSilence,
   OutcomeHostileExpansion, OutcomeInterstellarConflict, OutcomeInducedEcocide,
   NetworkNode, InterCivLink,
@@ -60,14 +60,14 @@ import ./voyage_events (
   VoyageEvent, VoyageEventState, PacingContext, DiscoveryKind,
   DiscEarthBeamShift, DiscBlueprintCompleted, DiscOrbitalArrival,
   initialEventState, triggerDiscoveryEvent, stepPacedEvents, resolveEventChoice,
-  eventToJson
+  eventToJson, encodeEventJson, firstContactReplyEvent
 )
 import ./orchestrator (Beat, Quiet, Rising, Crisis, Resolution)
 import pkg/sunholo/relativity/kinematics (gammaOf)
 import pkg/sunholo/relativity/optics (Vec3, norm)
 import pkg/sunholo/worlds/history (Complex, Remnant)
-import std/json (Json, decode, encode, jo, kv, ja, js, jnum, jint, jb, jn, get, has, getString, getNumber, getArray)
-import std/list (map, filter, foldl, length as listLen, any)
+import std/json (Json, JString, decode, encode, getBool, jo, kv, ja, js, jnum, jint, jb, jn, get, has, getString, getNumber, getArray)
+import std/list (map, filter, foldl, length as listLen, any, all, nthOr)
 import std/math (floor, floatToInt, intToFloat)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -84,7 +84,22 @@ export type CivicIntent =
   | ICivicBeamEarth({ payloadId: string })
   | ICivicContactAction({ hostId: string, action: string, arg: string })
   | ICivicEventChoice({ eventId: string, choiceId: string })
+  | ICivicComposeSend({ txId: Option[string], hostId: string, payloadIds: Option[[string]], speakerId: Option[string], hedged: Option[bool] })
   deriving (Eq)
+
+-- W16-3 (2.23): one recorded transmission. `outcome` is the D-68-safe name and is only put on the
+-- wire once the reply light has arrived; `replyEvents` holds the delivered `first_contact_reply`s.
+export type ExchangeRecord = {
+  txId: string,
+  hostId: string,
+  outcome: string,
+  blueprintId: string,
+  trustDelta: float,
+  sentGalaxyYr: float,
+  replyArriveGalaxyYr: float
+} deriving (Eq)
+
+export type ReplyEventItem = { txId: string, eventJson: string } deriving (Eq)
 
 export type CivicSession = {
   seed: int,
@@ -105,6 +120,9 @@ export type CivicSession = {
   alienPhilosophyShock: float,
   lastArrivedStarId: string,
   heardLinks: [InterCivLink],
+  exchanges: [ExchangeRecord],
+  transmissionSeq: int,
+  replyEvents: [ReplyEventItem],
   lastCivicJson: string
 }
 
@@ -175,7 +193,7 @@ pure func worldInEarthBeam(w: World) -> bool =
 pure func worldNewestEarthLight(w: World) -> float =
   if w.gr.active then 0.0 else (earthOf(w)).newestLightT
 
-pure func townHarmony(t: TownState) -> float {
+export pure func townHarmony(t: TownState) -> float {
   let pop = totalHeadcount(t);
   if pop <= 0 then 0.5
   else {
@@ -315,6 +333,47 @@ export pure func decodeCivicIntent(j: Json) -> Result[CivicIntent, string] =
       else Err("bad_intent")
   }
 
+pure func optStringField(j: Json, k: string) -> Result[Option[string], string] =
+  if !has(j, k) then Ok(None)
+  else match getString(j, k) { Some(s) => Ok(Some(s)), None => Err("bad_intent") }
+
+pure func stringElem(x: Json) -> Option[string] =
+  match x { JString(v) => Some(v), _ => None }
+
+pure func optPayloadIds(j: Json) -> Result[Option[[string]], string] =
+  if !has(j, "payload_ids") then Ok(None)
+  else match getArray(j, "payload_ids") {
+    None => Err("bad_intent"),
+    Some(xs) => {
+      let ss = map(stringElem, xs);
+      if all(\o. match o { Some(_) => true, None => false }, ss)
+      then Ok(Some(foldl(\acc o. match o { Some(s) => acc ++ [s], None => acc }, [], ss)))
+      else Err("bad_intent")
+    }
+  }
+
+pure func optHedged(j: Json) -> Result[Option[bool], string] =
+  if !has(j, "hedged") then Ok(None)
+  else match getBool(j, "hedged") { Some(b) => Ok(Some(b)), None => Err("bad_intent") }
+
+-- 2.23 `compose_send`: every field is optional AT DECODE so the handler (not a generic bad_intent)
+-- issues the typed refusal for a missing tx_id / payload. Nothing is defaulted here.
+pure func decodeComposeSend(j: Json) -> Result[CivicIntent, string] =
+  match getString(j, "host_id") {
+    None => Err("bad_intent"),
+    Some(hid) =>
+      if hid == "" then Err("bad_intent")
+      else match (optStringField(j, "tx_id"), optPayloadIds(j), optStringField(j, "speaker_id"), optHedged(j)) {
+        (Ok(tx), Ok(ids), Ok(sp), Ok(hd)) => Ok(ICivicComposeSend({ txId: tx, hostId: hid, payloadIds: ids, speakerId: sp, hedged: hd })),
+        _ => Err("bad_intent")
+      }
+  }
+
+export pure func decodeCivicIntentAt(j: Json, charter: bool) -> Result[CivicIntent, string] =
+  if charter && getString(j, "k") == Some("civic_contact_action") && getString(j, "action") == Some("compose_send")
+  then decodeComposeSend(j)
+  else decodeCivicIntent(j)
+
 pure func extractCivicLoop(xs: [Json], idx: int, acc: [(int, CivicIntent)]) -> [(int, CivicIntent)] =
   match xs {
     [] => acc,
@@ -339,7 +398,10 @@ pure func extractCivicIntentsFromLine(rawInputLine: string) -> [(int, CivicInten
 
 -- --------------------------------------------------------------------------- Initialization
 
-export pure func initialCivicSession(w: World) -> CivicSession {
+-- Old callers keep the 2.21 wire; `charter` (>= the charter minor, decided once in protocol.ail) adds 2.23.
+export pure func initialCivicSession(w: World) -> CivicSession = initialCivicSessionM(w, false)
+
+export pure func initialCivicSessionM(w: World, charter: bool) -> CivicSession {
   let baseTown = initialTownState();
   let starterReg = discoverMany(emptyBlueprintRegistry(), starterBlueprints());
   let town0 = setBlueprintRegistry(starterReg, baseTown);
@@ -364,9 +426,12 @@ export pure func initialCivicSession(w: World) -> CivicSession {
     alienPhilosophyShock: 0.0,
     lastArrivedStarId: "",
     heardLinks: [],
+    exchanges: [],
+    transmissionSeq: 1,
+    replyEvents: [],
     lastCivicJson: ""
   };
-  { cs0 | lastCivicJson: encodeCivicJson(cs0) }
+  { cs0 | lastCivicJson: encodeCivicJsonM(cs0, charter) }
 }
 
 -- --------------------------------------------------------------------------- Domain Mapping Helpers
@@ -409,13 +474,13 @@ pure func solKindWireName(k: SolFindingKind) -> string =
   }
 
 -- Strict D-68 safe outcome name (avoids raw truth tokens like `ecocide`).
-pure func safeOutcomeName(o: ContactOutcomeKind) -> string =
+export pure func safeOutcomeName(o: ContactOutcomeKind) -> string =
   match o {
     OutcomeInducedEcocide => "biosphere_collapse",
     _ => contactOutcomeName(o)
   }
 
-pure func speakerToneFromCaps(dominantTone: string) -> string =
+export pure func speakerToneFromCaps(dominantTone: string) -> string =
   if dominantTone == "earth_legitimate" then "diplomat"
   else if dominantTone == "ecological_steward" then "steward"
   else if dominantTone == "xenolinguistic_nuance" then "xenolinguist"
@@ -435,10 +500,10 @@ pure func decodeDaysForArg(arg: string) -> float {
   else 25.0
 }
 
-pure func neighborHostIdFor(hostId: string) -> string =
+export pure func neighborHostIdFor(hostId: string) -> string =
   concat(["relay_neighbor:", hostId])
 
-pure func neighborPosFrom(pos: Vec3) -> Vec3 =
+export pure func neighborPosFrom(pos: Vec3) -> Vec3 =
   { x: pos.x + 28.0, y: pos.y + 16.0, z: pos.z - 12.0 }
 
 -- Exact-conservation cohort mood/trust adjustment for VoyageEvent choices.
@@ -518,11 +583,117 @@ pure func findEventInList(xs: [VoyageEvent], eventId: string) -> Option[VoyageEv
 
 -- --------------------------------------------------------------------------- Applying Civic Intents
 
+-- The five 2.23 wire ids decode one-for-one to the existing resolver constructors.
+export pure func composePayloadKind(id: string, hostId: string, shipPos: Vec3) -> Option[PayloadKind] =
+  if id == "efficiency_blueprint" then Some(PayBlueprint)
+  else if id == "star_map" then Some(PayStarMap(neighborHostIdFor(hostId), neighborPosFrom(shipPos)))
+  else if id == "town_philosophy" then Some(PayPhilosophy("consensus_ethic"))
+  else if id == "earth_threat_warning" then Some(PayEarthDoomWarning)
+  else if id == "relay_sol_aid" then Some(PayAskEarthRelayFavour)
+  else None
+
+pure func isComposePayloadId(id: string) -> bool =
+  match composePayloadKind(id, "", { x: 0.0, y: 0.0, z: 0.0 }) { Some(_) => true, None => false }
+
+pure func hasExchange(xs: [ExchangeRecord], txId: string) -> bool =
+  any(\r. r.txId == txId, xs)
+
+-- One valid send: ONE appraisal, ONE registration, ONE map link (when the payload is a star map),
+-- ONE blueprint discovery. Shared by the legacy `stance` branch and `compose_send`.
+pure func applyTechSend(
+  cs: CivicSession, hostId: string, shipPos: Vec3, tGalaxy: float,
+  payload: PayloadKind, voice: SpeakerVoice, introduces: bool
+) -> (CivicSession, ContactReply) {
+  let harmony = townHarmony(cs.town);
+  let prof = seedAlienValueProfile(cs.seed, hostId);
+  let conf = match cs.decoding {
+    Some(d) => if d.worldId == hostId then d.translationConfidence else 8.0,
+    None => 8.0
+  };
+  let nbId = neighborHostIdFor(hostId);
+  let nbPos = neighborPosFrom(shipPos);
+  let reply = appraiseAndReply(cs.seed, hostId, shipPos, shipPos, tGalaxy, prof, conf, payload, voice, harmony);
+  let net1 = registerTechContact(cs.network, hostId, shipPos, tGalaxy, prof, reply, harmony);
+  let net2 =
+    if introduces
+    then seedStarMapIntroduction(net1, hostId, shipPos, nbId, nbPos, tGalaxy, false, voice.isUnauthorizedRogue)
+    else net1;
+  let nextReg =
+    if reply.unlockedBlueprintId == "" then cs.town.blueprints
+    else match discoverBlueprint(cs.town.blueprints, reply.unlockedBlueprintId) { Ok(r) => r, Err(_) => cs.town.blueprints };
+  let shockAdd =
+    if reply.outcome == OutcomeHostileExpansion || reply.outcome == OutcomeInterstellarConflict || reply.outcome == OutcomeInducedEcocide
+    then 0.12 else 0.03;
+  let nextTown = setBlueprintRegistry(nextReg, cs.town);
+  ({ cs | town: nextTown, network: net2, activeHostId: hostId, contactSuppressed: false,
+          alienPhilosophyShock: clamp01(cs.alienPhilosophyShock + shockAdd),
+          lastContactOutcome: safeOutcomeName(reply.outcome) }, reply)
+}
+
+pure func livingSpeakerTone(voices: [FeaturedVoice], speakerId: string) -> Option[string] =
+  match filter(\v. v.id == speakerId && v.status == VoiceAlive, voices) {
+    [] => None,
+    v :: _ => Some(v.tone)
+  }
+
+-- Refusal-first, in the plan's exact order; every refusal returns the ORIGINAL session.
+pure func applyComposeSend(
+  cs: CivicSession, afterWorld: World, idx: int,
+  txIdOpt: Option[string], hostId: string, payloadIdsOpt: Option[[string]],
+  speakerOpt: Option[string], hedgedOpt: Option[bool]
+) -> (CivicSession, Option[Refusal]) {
+  let refuse = \code. (cs, Some({ i: idx, reason: code }));
+  match txIdOpt {
+    None => refuse("civic:transmission_missing_tx_id"),
+    Some(txId) =>
+      if txId == "" then refuse("civic:transmission_missing_tx_id")
+      else match payloadIdsOpt {
+        None => refuse("civic:transmission_missing_payload"),
+        Some(ids) =>
+          if listLen(ids) == 0 then refuse("civic:transmission_missing_payload")
+          else if any(\p. !isComposePayloadId(p), ids) then refuse("civic:transmission_unknown_payload")
+          else if listLen(ids) > 1 then refuse("civic:transmission_ambiguous_payload")
+          else {
+            let speakerTone: Option[Option[string]] = match speakerOpt {
+              None => Some(None),
+              Some(sid) => match livingSpeakerTone(cs.town.voices, sid) { Some(t) => Some(Some(t)), None => None }
+            };
+            match speakerTone {
+              None => refuse("civic:transmission_unknown_speaker"),
+              Some(toneOpt) =>
+                if hasExchange(cs.exchanges, txId) then refuse("civic:transmission_already_resolved")
+                else {
+                  let shipPos = position(afterWorld.ship);
+                  let tGalaxy = afterWorld.ship.motion.t;
+                  let caps = townCapabilities(cs.town);
+                  let derivedHedged = caps.dominantOutboundTone == "hedged_factional" || cs.town.mutinyDeposed;
+                  let voice: SpeakerVoice = {
+                    speakerTone: match toneOpt { Some(t) => t, None => speakerToneFromCaps(caps.dominantOutboundTone) },
+                    isHedged: match hedgedOpt { Some(h) => h || derivedHedged, None => derivedHedged },
+                    isUnauthorizedRogue: cs.town.mutinyDeposed
+                  };
+                  let payloadId = nthOr(ids, 0, "");
+                  let payload = match composePayloadKind(payloadId, hostId, shipPos) { Some(p) => p, None => PayBlueprint };
+                  let (cs1, reply) = applyTechSend(cs, hostId, shipPos, tGalaxy, payload, voice, payloadId == "star_map");
+                  let rec: ExchangeRecord = {
+                    txId: txId, hostId: hostId, outcome: safeOutcomeName(reply.outcome),
+                    blueprintId: reply.unlockedBlueprintId, trustDelta: reply.trustDelta,
+                    sentGalaxyYr: tGalaxy, replyArriveGalaxyYr: reply.replyArriveGalaxyYr
+                  };
+                  ({ cs1 | exchanges: cs1.exchanges ++ [rec], transmissionSeq: cs1.transmissionSeq + 1 }, None)
+                }
+            }
+          }
+      }
+  }
+}
+
 pure func applyOneCivicIntent(
   cs: CivicSession,
   afterWorld: World,
   idx: int,
-  intent: CivicIntent
+  intent: CivicIntent,
+  charter: bool
 ) -> (CivicSession, Option[Refusal]) {
   let shipPos = position(afterWorld.ship);
   let tGalaxy = afterWorld.ship.motion.t;
@@ -639,11 +810,6 @@ pure func applyOneCivicIntent(
                   alienPhilosophyShock: clamp01(cs.alienPhilosophyShock + rem.griefStrain),
                   lastContactOutcome: "beacon_excavated" }, None)
         } else {
-          let prof = seedAlienValueProfile(cs.seed, req.hostId);
-          let conf = match cs.decoding {
-            Some(d) => if d.worldId == req.hostId then d.translationConfidence else 8.0,
-            None => 8.0
-          };
           let voice: SpeakerVoice = {
             speakerTone: speakerToneFromCaps(caps.dominantOutboundTone),
             isHedged: caps.dominantOutboundTone == "hedged_factional" || cs.town.mutinyDeposed,
@@ -658,25 +824,15 @@ pure func applyOneCivicIntent(
             else if argLow == "hostile" then PayPhilosophy("hostile_challenge")
             else if argLow == "cautious" || argLow == "philosophy" then PayPhilosophy("consensus_ethic")
             else PayBlueprint;
-          let reply = appraiseAndReply(cs.seed, req.hostId, shipPos, shipPos, tGalaxy, prof, conf, payload, voice, harmony);
-          let net1 = registerTechContact(cs.network, req.hostId, shipPos, tGalaxy, prof, reply, harmony);
-          let net2 =
-            if argLow == "share_map" || argLow == "introduce"
-            then seedStarMapIntroduction(net1, req.hostId, shipPos, nbId, nbPos, tGalaxy, false, voice.isUnauthorizedRogue)
-            else net1;
-          let nextReg =
-            if reply.unlockedBlueprintId == "" then cs.town.blueprints
-            else match discoverBlueprint(cs.town.blueprints, reply.unlockedBlueprintId) { Ok(r) => r, Err(_) => cs.town.blueprints };
-          let shockAdd =
-            if reply.outcome == OutcomeHostileExpansion || reply.outcome == OutcomeInterstellarConflict || reply.outcome == OutcomeInducedEcocide
-            then 0.12 else 0.03;
-          let nextTown = setBlueprintRegistry(nextReg, cs.town);
-          ({ cs | town: nextTown, network: net2, activeHostId: req.hostId, contactSuppressed: false,
-                  alienPhilosophyShock: clamp01(cs.alienPhilosophyShock + shockAdd),
-                  lastContactOutcome: safeOutcomeName(reply.outcome) }, None)
+          let (cs1, _) = applyTechSend(cs, req.hostId, shipPos, tGalaxy, payload, voice, argLow == "share_map" || argLow == "introduce");
+          (cs1, None)
         }
       } else (cs, Some({ i: idx, reason: "civic:unknown_contact_action" }))
     },
+
+    ICivicComposeSend(req) =>
+      if !charter then (cs, Some({ i: idx, reason: "civic:unknown_contact_action" }))
+      else applyComposeSend(cs, afterWorld, idx, req.txId, req.hostId, req.payloadIds, req.speakerId, req.hedged),
 
     ICivicEventChoice(req) =>
       match findEventById(cs.events, req.eventId) {
@@ -701,14 +857,15 @@ pure func applyCivicIntentsLoop(
   cs: CivicSession,
   afterWorld: World,
   intents: [(int, CivicIntent)],
-  refused: [Refusal]
+  refused: [Refusal],
+  charter: bool
 ) -> (CivicSession, [Refusal]) =
   match intents {
     [] => (cs, refused),
     (idx, it) :: rest =>
-      match applyOneCivicIntent(cs, afterWorld, idx, it) {
-        (cs1, None) => applyCivicIntentsLoop(cs1, afterWorld, rest, refused),
-        (cs1, Some(rf)) => applyCivicIntentsLoop(cs1, afterWorld, rest, refused ++ [rf])
+      match applyOneCivicIntent(cs, afterWorld, idx, it, charter) {
+        (cs1, None) => applyCivicIntentsLoop(cs1, afterWorld, rest, refused, charter),
+        (cs1, Some(rf)) => applyCivicIntentsLoop(cs1, afterWorld, rest, refused ++ [rf], charter)
       }
   }
 
@@ -763,13 +920,22 @@ export pure func stepCivicWithIntents(
   afterWorld: World,
   dtauYr: float,
   intents: [(int, CivicIntent)]
+) -> CivicStepOutcome = stepCivicWithIntentsM(cs, beforeWorld, afterWorld, dtauYr, intents, false)
+
+export pure func stepCivicWithIntentsM(
+  cs: CivicSession,
+  beforeWorld: World,
+  afterWorld: World,
+  dtauYr: float,
+  intents: [(int, CivicIntent)],
+  charter: bool
 ) -> CivicStepOutcome {
   -- 0.0 ms fast path: zero proper time elapsed and zero civic intents!
   if dtauYr <= 0.0 && listLen(intents) == 0 then
     { session: cs, refused: [], changedJson: None }
   else {
     -- 1. Apply any additive 2.21 civic intents first so policies take effect on this tick.
-    let (csAfterIntents, refused) = applyCivicIntentsLoop(cs, afterWorld, intents, []);
+    let (csAfterIntents, refused) = applyCivicIntentsLoop(cs, afterWorld, intents, [], charter);
 
     let shipPos = position(afterWorld.ship);
     let tGalaxy = afterWorld.ship.motion.t;
@@ -886,10 +1052,12 @@ export pure func stepCivicWithIntents(
       if dtauYr > 0.0 then (stepPacedEvents(csPreEv.seed, pCtx, ev3)).state
       else ev3;
 
-    let csNext: CivicSession = { csPreEv | events: ev4, lastArrivedStarId: nextArrivedId };
+    let csNext0: CivicSession = { csPreEv | events: ev4, lastArrivedStarId: nextArrivedId };
+    -- 7e. 2.23: a reply becomes visible, and its one event is built, only when the SIM galaxy clock reaches it.
+    let csNext: CivicSession = if charter then deliverArrivedReplies(csNext0, tGalaxy, pCtx.shipYear) else csNext0;
 
     -- 8. Delta memoization: emit `"civic"` ONLY when wire bytes changed.
-    let encoded = encodeCivicJson(csNext);
+    let encoded = encodeCivicJsonM(csNext, charter);
     if encoded == cs.lastCivicJson then
       { session: { csNext | lastCivicJson: cs.lastCivicJson }, refused: refused, changedJson: None }
     else
@@ -938,6 +1106,38 @@ pure func pendingSolTxJson(tx: SolTransmission) -> Json =
     kv("rogue", jb(tx.isUnauthorizedRogue))
   ])
 
+pure func exchangeJson(arrived: bool, r: ExchangeRecord) -> Json =
+  jo([
+    kv("tx_id", js(r.txId)),
+    kv("host_id", js(r.hostId)),
+    kv("sent_galaxy_yr", jnum(r.sentGalaxyYr)),
+    kv("reply_arrive_galaxy_yr", jnum(r.replyArriveGalaxyYr)),
+    kv("arrived", jb(arrived))
+  ] ++ (if arrived then [
+    kv("outcome", js(r.outcome)),
+    kv("blueprint_id", js(r.blueprintId)),
+    kv("trust_delta", jnum(r.trustDelta))
+  ] else []))
+
+pure func replyEventJson(r: ReplyEventItem) -> Json =
+  jo([kv("tx_id", js(r.txId)), kv("event_json", js(r.eventJson))])
+
+pure func lastN[a](xs: [a], n: int) -> [a] =
+  if listLen(xs) <= n then xs else lastN(dropFirst(xs), n)
+
+pure func dropFirst[a](xs: [a]) -> [a] =
+  match xs { [] => [], _ :: rest => rest }
+
+pure func exchangeArrived(cs: CivicSession, r: ExchangeRecord) -> bool =
+  any(\e. e.txId == r.txId, cs.replyEvents)
+
+-- Deliver (once per tx) every recorded reply whose light has reached the ship by `tGalaxy`.
+pure func deliverArrivedReplies(cs: CivicSession, tGalaxy: float, shipYear: float) -> CivicSession {
+  let due = filter(\r. tGalaxy >= r.replyArriveGalaxyYr && !exchangeArrived(cs, r), cs.exchanges);
+  let items = map(\r. { txId: r.txId, eventJson: encodeEventJson(firstContactReplyEvent(r.txId, r.hostId, r.outcome, r.blueprintId, shipYear)) }, due);
+  if listLen(items) == 0 then cs else { cs | replyEvents: cs.replyEvents ++ items }
+}
+
 pure func knownHostJson(n: NetworkNode) -> Json =
   jo([
     kv("host_id", js(n.worldId)),
@@ -956,7 +1156,9 @@ pure func heardLinkJson(lk: InterCivLink) -> Json =
     kv("mode", js(if lk.isSublightProbe then "sublight_probe" else "light_beam"))
   ])
 
-export pure func encodeCivicContactJson(cs: CivicSession) -> Json {
+export pure func encodeCivicContactJson(cs: CivicSession) -> Json = encodeCivicContactJsonM(cs, false)
+
+export pure func encodeCivicContactJsonM(cs: CivicSession, charter: bool) -> Json {
   let net = cs.network;
   let e = net.earth;
   let activeDecJ = match cs.decoding {
@@ -998,7 +1200,11 @@ export pure func encodeCivicContactJson(cs: CivicSession) -> Json {
     ])),
     kv("heard_inter_civ_links", ja(map(heardLinkJson, cs.heardLinks))),
     kv("external_mass_transferred_kg", jnum(0.0))
-  ])
+  ] ++ (if charter then [
+    kv("transmission_seq", jint(cs.transmissionSeq)),
+    kv("exchanges", ja(map(\r. exchangeJson(exchangeArrived(cs, r), r), lastN(cs.exchanges, 8)))),
+    kv("reply_events", ja(map(replyEventJson, lastN(cs.replyEvents, 8))))
+  ] else []))
 }
 
 export pure func encodeCivicEventsJson(evState: VoyageEventState) -> Json {
@@ -1015,10 +1221,12 @@ export pure func encodeCivicEventsJson(evState: VoyageEventState) -> Json {
   ])
 }
 
-export pure func encodeCivicJson(cs: CivicSession) -> string =
+export pure func encodeCivicJson(cs: CivicSession) -> string = encodeCivicJsonM(cs, false)
+
+export pure func encodeCivicJsonM(cs: CivicSession, charter: bool) -> string =
   encode(jo([
     kv("town", encodeTownStateJson(cs.town)),
-    kv("contact", encodeCivicContactJson(cs)),
+    kv("contact", encodeCivicContactJsonM(cs, charter)),
     kv("events", encodeCivicEventsJson(cs.events))
   ]))
 

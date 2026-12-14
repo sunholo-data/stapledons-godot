@@ -247,6 +247,51 @@ export pure func calmPacingContext(shipYear: float) -> PacingContext = {
   voices: initialVoices()
 }
 
+-- W16-3 (2.23): the informational reply event for ONE recorded exchange. Authored and deterministic:
+-- no choice deltas (the single acknowledgement is zero/zero), id keyed by the tx id so a dispatcher
+-- can dedupe, text chosen from the D-68-safe outcome name only after the reply light has arrived.
+pure func firstContactReplyLine(outcome: string) -> string =
+  if outcome == "trust_alliance" then "The reply is warm and unhurried: they will keep a channel open and answer again."
+  else if outcome == "measured_exchange" then "The reply is courteous and precise: an exchange of equals, nothing promised beyond it."
+  else if outcome == "suspicious_silence" then "The reply is little more than an acknowledgement, and then the channel goes quiet."
+  else if outcome == "hostile_expansion" then "The reply is a cold challenge, and the carrier sweeps toward the ship's own heading."
+  else if outcome == "interstellar_conflict" then "The reply is a declaration: their neighbours have been told, and the carriers are arming."
+  else "The reply is a stricken, fragmentary signal. Something has gone badly wrong beneath it."
+
+export pure func firstContactReplyEvent(txId: string, hostId: string, outcome: string, blueprintId: string, shipYear: float) -> VoyageEvent {
+  let extra = if blueprintId == "" then "" else " A schematic rode in with it, already filed with the Archive.";
+  let title = concat(["Orbital Reply Received — ", hostId]);
+  {
+    id: concat(["ev_first_contact_", txId]),
+    templateId: "first_contact_reply",
+    stream: StreamDiscovery,
+    category: EvCatDiscovery,
+    eyebrow: "◈ REPLY RECEIVED",
+    title: title,
+    summary: concat([firstContactReplyLine(outcome), extra]),
+    tickerLine: concat(["◈ Reply from ", hostId, " · ", txId]),
+    badgeKind: "contact",
+    isModal: true,
+    shipYear: round2(shipYear),
+    starId: hostId,
+    reactions: [],
+    choices: [{
+      id: "acknowledge",
+      label: "Acknowledge the Reply",
+      stakesTag: "Informational · no change to the Commons",
+      moodDelta: 0,
+      trustDelta: 0,
+      resourceNote: "Reply logged",
+      followUpAction: "open_contact"
+    }],
+    resolvedChoiceId: "",
+    origin: "authored",
+    model: "authored-canon",
+    promptVersion: "v1",
+    contentSha256: sha256Hex(concat(["first_contact_reply|", txId, "|", outcome]))
+  }
+}
+
 -- --------------------------------------------------------------------------- Living Crew Voice Filtering & Reactions
 
 export pure func livingVoices(voices: [FeaturedVoice]) -> [FeaturedVoice] =

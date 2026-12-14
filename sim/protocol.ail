@@ -49,7 +49,7 @@ import ./data/stellar_activity (activityOf)
 import pkg/sunholo/celestial/stellar (solarLogg)
 import ./similar (Ranked, Neighbour, similarWorlds, excluded)
 import ./protocol_worlds (encodeWorlds, visiblePlanetIds)
-import ./protocol_civic (CivicSession, CivicIntent, isCivicIntentJson, decodeCivicIntent, initialCivicSession, stepCivicWithIntents)
+import ./protocol_civic (CivicSession, CivicIntent, isCivicIntentJson, decodeCivicIntentAt, initialCivicSessionM, stepCivicWithIntentsM)
 import ./census (observedIndex)
 import ./finder (PreparedFinderCache, encodeEvidenceSection, encodeEvidenceCached)
 import ./reach (ReachRegistry, ReachStar, leafSizeLy, imagingRadiusLy, radioRadiusLy, reachRadiusLy, surveyedMediumRadiusLy, beyondSurveyedMedium, starById, isDestination, isProbableBinary, reachMeasuredHosts)
@@ -93,7 +93,8 @@ export pure func relativityPinNav() -> string = "0.9.0"
 -- Protocol 2.2 (M4.1): a client that asks for minor >= 2 is answered minor 2 and gets the
 -- `consequence` section and `ship.ism`; every other client sees the 2.1 stream byte for byte.
 export pure func helloFor(want: int) -> HelloMsg =
-  if want >= civicMinor() then {helloMsg() | minor: civicMinor(), relativity: relativityPin()}
+  if want >= charterMinor() then {helloMsg() | minor: charterMinor(), relativity: relativityPin()}
+  else if want >= civicMinor() then {helloMsg() | minor: civicMinor(), relativity: relativityPin()}
   else if want >= reachMinor() then {helloMsg() | minor: reachMinor(), relativity: relativityPin()}
   else if want >= evidenceMinor() then {helloMsg() | minor: evidenceMinor(), relativity: relativityPinIsm()}
   else if want >= earthLogMinor() then {helloMsg() | minor: earthLogMinor(), relativity: relativityPinIsm()}
@@ -234,6 +235,11 @@ export pure func reachMinor() -> int = evidenceMinor() + 1
 -- VoyageEventState), additive `civic_*` intents, delta-memoized via `lastCivicJson`.
 -- Sessions at <= 2.20 remain 100% byte-identical.
 export pure func civicMinor() -> int = reachMinor() + 1
+-- Protocol 2.23 (W16-3): phase-aware Contact, `compose_send`, recorded exchanges and sim-timed reply events
+-- (`civic.contact` gains transmission_seq, exchanges, reply_events). 2.22 is RESERVED for the crew-work
+-- PR (#532, `workMinor`, not yet an ancestor of this head): a 22 request negotiates 21 here. When that
+-- lands, this becomes `workMinor() + 1`.
+export pure func charterMinor() -> int = civicMinor() + 2
 pure func reachMetaObj(s: Session) -> string {
   let loaded = match s.reachReg { Some(_) => true, None => false };
   let cnt = match s.reachReg { Some(r) => r.count, None => 0 };
@@ -324,7 +330,7 @@ pure func withEarthLog(s: Session, before: World, after: World, x: Extras) -> Ex
   if s.minor < earthLogMinor() || after.gr.active then x
   else if openKey(before.elog) == openKey(after.elog) then x
   else {x | tail: x.tail ++ [f("earth_log_tail", encodeEarthLogTail(after.elog, after.params.epoch, after.seed))]}
-pure func sessionMinor(want: int) -> int = if want >= civicMinor() then civicMinor() else if want >= reachMinor() then reachMinor() else if want >= evidenceMinor() then evidenceMinor() else if want >= earthLogMinor() then earthLogMinor() else if want >= worldsMinor() then worldsMinor() else if want >= earthMinor() then earthMinor() else if want >= archiveMinor() then archiveMinor() else if want >= similarMinor() then similarMinor() else if want >= surfaceMinor() then surfaceMinor() else if want >= homeTiersMinor() then homeTiersMinor() else if want >= consoleMinor() then consoleMinor() else if want >= interludeMinor() then interludeMinor() else if want >= crewMinor() then crewMinor() else if want >= ismMinor() then ismMinor() else if want >= stopsMinor() then stopsMinor() else if want >= grMinor() then grMinor() else if want >= departureMinor() then departureMinor() else if want >= navMinor() then navMinor() else if want >= systemMinor() then systemMinor() else if want >= 2 then 2 else want
+pure func sessionMinor(want: int) -> int = if want >= charterMinor() then charterMinor() else if want >= civicMinor() then civicMinor() else if want >= reachMinor() then reachMinor() else if want >= evidenceMinor() then evidenceMinor() else if want >= earthLogMinor() then earthLogMinor() else if want >= worldsMinor() then worldsMinor() else if want >= earthMinor() then earthMinor() else if want >= archiveMinor() then archiveMinor() else if want >= similarMinor() then similarMinor() else if want >= surfaceMinor() then surfaceMinor() else if want >= homeTiersMinor() then homeTiersMinor() else if want >= consoleMinor() then consoleMinor() else if want >= interludeMinor() then interludeMinor() else if want >= crewMinor() then crewMinor() else if want >= ismMinor() then ismMinor() else if want >= stopsMinor() then stopsMinor() else if want >= grMinor() then grMinor() else if want >= departureMinor() then departureMinor() else if want >= navMinor() then navMinor() else if want >= systemMinor() then systemMinor() else if want >= 2 then 2 else want
 
 -- ------------------------------------------------------------ writing
 pure func trimZeros(s: string) -> string = if endsWith(s, "0") then trimZeros(substring(s, 0, length(s) - 1)) else s
@@ -1320,7 +1326,7 @@ pure func resolveIntentsAt(s: Session, w: World, xs: [Json], idx: int, kept: [(i
       if s.minor >= civicMinor() && isFinishEscapeJson(x) then
         resolveIntentsAt(s, w, r, idx + 1, kept, civicKept, finishEscape ++ [idx], refused)
       else if s.minor >= civicMinor() && isCivicIntentJson(x) then
-        match decodeCivicIntent(x) {
+        match decodeCivicIntentAt(x, s.minor >= charterMinor()) {
           Err(c) => Err(c),
           Ok(ci) => resolveIntentsAt(s, w, r, idx + 1, kept, civicKept ++ [(idx, ci)], finishEscape, refused)
         }
@@ -1364,7 +1370,7 @@ pure func withCivicStep(s: Session, w: World, next: World, dtau: float, civicInt
     Some(cs) =>
       if dtau <= 0.0 && countOf(civicIntents) == 0 then (s, [], x)
       else {
-        let out = stepCivicWithIntents(cs, w, next, dtau, civicIntents);
+        let out = stepCivicWithIntentsM(cs, w, next, dtau, civicIntents, s.minor >= charterMinor());
         let xNext = match out.changedJson {
           None => x,
           Some(cj) => { x | tail: x.tail ++ [f("civic", cj)] }
@@ -1423,10 +1429,10 @@ pure func finishEscapeHandoffTick(s: Session, before: World, next: World, dtau: 
   let (civicOpt, civicRef, civicTail) =
     if s.minor < civicMinor() || next.gr.active then (s.civic, [], [])
     else {
-      let cs0 = initialCivicSession(next);
+      let cs0 = initialCivicSessionM(next, s.minor >= charterMinor());
       if dtau <= 0.0 && countOf(civicIntents) == 0 then (Some(cs0), [], [f("civic", cs0.lastCivicJson)])
       else {
-        let out = stepCivicWithIntents(cs0, before, next, dtau, civicIntents);
+        let out = stepCivicWithIntentsM(cs0, before, next, dtau, civicIntents, s.minor >= charterMinor());
         (Some(out.session), out.refused, [f("civic", out.session.lastCivicJson)])
       }
     };
@@ -1590,7 +1596,7 @@ pure func serveNewGame(s: Session, line: string, g: {seed: int, scenario: string
             let lastJourney = if s.minor >= departureMinor() then Some({ tick: w.tick, json: encodeJourneyDepartureS(s, w) }) else None;
             let (civicOpt, civicTail) =
               if s.minor >= civicMinor() && !w.gr.active then {
-                let cs0 = initialCivicSession(w);
+                let cs0 = initialCivicSessionM(w, s.minor >= charterMinor());
                 (Some(cs0), [f("civic", cs0.lastCivicJson)])
               } else (None, []);
             match (evRes, wLocalRes) {
