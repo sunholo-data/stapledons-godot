@@ -15,17 +15,17 @@ module stapledons/sim/loop/truth
 
 import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView, FateView)
 import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS, groupedYears)
-import stapledons/sim/loop/stars (loopStarRows)
+import stapledons/sim/loop/stars (loopStarRows, loopStarAges)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
 import stapledons/sim/data/detect (Suite, shipSuite)
 import stapledons/sim/data/presets (Preset, presetOf)
-import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LySetting, selectUniverseWithProb, selectUniverseWithCap,
+import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LyAgedSetting, selectUniverseWithProb, selectUniverseWithCapIn,
   defaultSelectionCap, canonBaseline, epicSectorRadiusLy, epicEarthBudgetYr)
 import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, BeaconSite, observeAtStop, observeAtRest, beaconsAtRest, lensLook, lensRadio, radioRestReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
   inSystemLy)
 import pkg/sunholo/observe/belief (HostClass)
 
-import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeCoreSource, farFieldTechPool, queryStopTargets, localDisc, etaPerStar)
+import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, farFieldTechPool, queryStopTargets, localDisc, etaPerStar)
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/history (stateAt, Microbial, Complex, PreTech, Technological)
 import pkg/sunholo/observe/beacon (designBeaconTargets)
@@ -60,12 +60,15 @@ export type Truth = {
 
 -- ------------------------------------------------------------------ the universe (design §1)
 
--- The prior probability that a draw from the baseline priors meets stapledon3000LySetting:
--- sunholo/worlds 0.3.1 selection.acceptanceProbability (grid 4), pinned because the quadrature
--- takes ~3 s on the VM and ~40 s on the interpreter, and it depends on the setting alone, not on
--- the seed. `make loop-test` checks the pin against the package (loop_test.selectionPinVm).
--- 1 / p = 26.7: on average one universe in 27 drawn from the priors is accepted.
-export pure func selectAcceptance() -> Probability = { p: 0.03741346856606758, error: 0.00000000000000023592239273284576 }
+-- The prior probability that a draw from the baseline priors meets the design's setting over
+-- aged worlds (universe.stapledon3000LyAgedSetting, D-193): sunholo/worlds 0.6.0
+-- selection.acceptanceProbability (grid 4), pinned because the quadrature takes ~3 s on the VM
+-- and ~40 s on the interpreter, and it depends on the setting alone, not on the seed.
+-- `make loop-test` checks the pin against the package (loop_test.selectionPinVm).
+-- 1 / p = 36.2: on average one universe in 36 drawn from the priors is accepted (was 0.0374,
+-- one in 26.7, before stars had ages: an aged world has fewer lineages, so fewer universes meet
+-- the setting's counts).
+export pure func selectAcceptance() -> Probability = { p: 0.027618610155051158, error: 0.0000000000000001249000902703301 }
 
 pure func dialId(u: string) -> string = substring(u, 5, strLength(u))
 
@@ -113,9 +116,9 @@ pure func orFallback(r: Result[SelectedUniverse, UniverseError], seed: int, tag:
 -- The universe a setup draws for a seed (sim/universe.ail, keyed by the seed): select (the
 -- default and any unknown mode), pure, or dial:<preset>.
 export pure func universeFor(seed: int, mode: string) -> SelectedUniverse =
-  if mode == "pure" then orFallback(selectUniverseWithCap(seed, ModePure, defaultSelectionCap()), seed, "pure")
-  else if startsWith(mode, "dial:") then orFallback(selectUniverseWithCap(seed, ModeDial((presetOf(dialId(mode))).dial), defaultSelectionCap()), seed, "dial")
-  else orFallback(selectUniverseWithProb(seed, stapledon3000LySetting(), selectAcceptance(), defaultSelectionCap()), seed, "select")
+  if mode == "pure" then orFallback(selectUniverseWithCapIn(seed, ModePure, stapledon3000LyAgedSetting(), defaultSelectionCap()), seed, "pure")
+  else if startsWith(mode, "dial:") then orFallback(selectUniverseWithCapIn(seed, ModeDial((presetOf(dialId(mode))).dial), stapledon3000LyAgedSetting(), defaultSelectionCap()), seed, "dial")
+  else orFallback(selectUniverseWithProb(seed, stapledon3000LyAgedSetting(), selectAcceptance(), defaultSelectionCap()), seed, "select")
 
 pure func presetFor(mode: string, u: SelectedUniverse) -> Preset =
   if startsWith(mode, "dial:") then presetOf(dialId(mode))
@@ -143,7 +146,7 @@ export pure func newTruth(seed: int, setup: Setup) -> Truth {
   let wParams = u.params;
   let priorV = priorOf(wParams);
   let reachLy = farReachLy(setup.universe);
-  let src = makeCoreSource(loopStarRows(), [], Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }));
+  let src = makeAgedCoreSource(loopStarRows(), [], Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }), loopStarAges());
   {
     src: src,
     preset: preset,
@@ -233,7 +236,7 @@ pure func dexText(d: float) -> string =
 -- Lines of at most 76 characters, so an 80-column chronicle shows them whole.
 export pure func revealAtEnd(tr: Truth) -> UniverseView {
   let u = tr.universe;
-  let setting = stapledon3000LySetting();
+  let setting = stapledon3000LyAgedSetting();
   let sector = formatFixed(u.sectorRadiusLy, 0);
   let kept = accepts(setting, u.params) == Ok(true);
   let oneIn = match revealUniverseAtArchive(u, true) { Some(r) => r.expectedOneInN, None => u.expectedOneInN };

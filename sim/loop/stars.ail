@@ -10,9 +10,11 @@ module stapledons/sim/loop/stars
 import stapledons/sim/worlds_catalogue (rowOf)
 import stapledons/sim/worlds_model (StarRow)
 import stapledons/sim/lab_source (templateHostRow)
-import std/list (find, drop)
+import std/list (find, drop, map)
 import std/option (Option, Some, None)
 import std/string (startsWith, join, split)
+import stapledons/sim/data/star_ages (starAges, ageEstimateOf)
+import pkg/sunholo/worlds/age (AgeEstimate, AgeNormal, AgeUnknown, sunAgeYr)
 
 pure func loopStarRowsA() -> [StarRow] = [
   rowOf("Proxima", { x: 2.944214, y: 0.0 - 3.056768, z: 0.0 - 0.142107 }, 11.1, 2905.0, 0, []),
@@ -115,3 +117,15 @@ export pure func hostName(host: string) -> string =
   if host == "Sol" then "the Sun"
   else if startsWith(host, "far:") || startsWith(host, "farbio:") then "far star ${join("-", drop(1, split(host, ":")))}"
   else starName(host)
+
+-- ------------------------------------------------------------------ star ages (D-193)
+
+-- What is known of each embedded star's age (sim/data/star_ages: the literature, verified),
+-- for the world source's hidden true ages.
+export pure func loopStarAges() -> [(string, AgeEstimate)] = map(\r. (r.id, r.age), starAges())
+
+-- What the ship knows of a star's age: the Sun's own (exact, 4.567 Gyr); an embedded star's
+-- published estimate; any other (the far field) nothing (the thin disc's ages). Observable: the
+-- literature's isochrones, asteroseismology, activity and gyrochronology, never the hidden age.
+export pure func starAgeEstimate(host: string) -> AgeEstimate =
+  if host == "Sol" then AgeNormal(sunAgeYr(), 0.0, 0.0) else ageEstimateOf(host)

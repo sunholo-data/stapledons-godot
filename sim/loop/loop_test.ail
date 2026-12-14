@@ -15,8 +15,11 @@ import stapledons/sim/loop/step (newGame, legal, step, stepKey, stepVoice, voice
 import stapledons/sim/loop/voice (archiveOffline, crewOffline, accept, outOfWorldPhrases)
 import stapledons/sim/markers (parseLine, displayText)
 import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu)
-import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName)
-import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith)
+import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName, loopStarAges, starAgeEstimate)
+import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote)
+import stapledons/sim/lab_source (trueAgeYr, agedParamsFor, sourceAges)
+import stapledons/sim/data/star_ages (ageEstimateOf)
+import pkg/sunholo/worlds/age (AgeNormal, AgeUnknown, discLineageShare)
 import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
 import stapledons/sim/loop/actions (findPlan, refreshOptions)
 import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy, revealFate, passDistanceAu)
@@ -26,7 +29,7 @@ import pkg/sunholo/observe/belief (HostFGK as bHostFGK)
 import pkg/sunholo/worlds/history (Complex as hComplex, Remnant as hRemnant)
 import stapledons/sim/data/detect (shipSuite as dShipSuite)
 import stapledons/sim/data/detect (radarShare)
-import stapledons/sim/universe (stapledon3000LySetting, stapledon3000LyProbability, drawUniforms, canonBaseline)
+import stapledons/sim/universe (stapledon3000LyAgedSetting, stapledon3000LyAgedProbability, drawUniforms, canonBaseline)
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (universeOf)
 import pkg/sunholo/worlds/selection (accepts, drawParams)
@@ -283,14 +286,20 @@ test "shipsOwnChances: for the same observations the View's chances are identica
   checkShipsOwnChances(7, "select") && checkShipsOwnChances(126, "pure")
 }
 
--- The literature's prior as the ship starts with it: worlds 0.4.0's measured predictive law and
--- galaxy (CHANGELOG), the same for every seed and mode before anything is seen.
+-- The literature's prior as the ship starts with it, the same for every seed and mode before
+-- anything is seen. At a star whose age is the Sun's it is worlds 0.4.0's measured predictive law
+-- (CHANGELOG: sterile 0.49790, technological 2.2526e-5); at a world of unknown age (the base, and
+-- the galaxy) it is that law over the thin disc's ages (worlds 0.6.0 age, D-193): more sterile
+-- worlds (0.50763), and minds 1.3605e-5, so the chance no world within 3,000 ly has minds now rises
+-- from 71.2 % to 73.1 %.
 pure func checkLiteraturePrior() -> bool {
   let k = literature();
   let g = galaxyOf(k);
   let p = k.predictive;
-  length(k.nodes) == 1080 && near(nthOr(p, 0, 0.0), 0.49790, 5e-5) && near(nthOr(p, 4, 0.0), 2.2526e-5, 2e-9)
-    && near(g.noMindsChance, 0.7115, 2e-3) && g.worldsLearned == 0 && g.arrivalsLearned == 0
+  let sol = priorFor(k, "synth:Sol:hz", "Sol");
+  length(k.nodes) == 1080 && near(nthOr(p, 0, 0.0), 0.507634, 5e-6) && near(nthOr(p, 4, 0.0), 1.36051e-5, 2e-10)
+    && near(nthOr(sol, 0, 0.0), 0.49790, 5e-5) && near(nthOr(sol, 4, 0.0), 2.2526e-5, 2e-9)
+    && near(g.noMindsChance, 0.7305, 2e-3) && g.worldsLearned == 0 && g.arrivalsLearned == 0
     && near(g.mindsExpected, g.habitableWorlds * nthOr(p, 4, 0.0), 1e-9 * g.mindsExpected)
 }
 
@@ -326,6 +335,61 @@ pure func checkGroupsMatchPackage() -> bool {
 
 test "literaturePrior: the ship starts from the published prior and learns from its first look; its groups predict as the package's" {
   checkLiteraturePrior() && checkLearnsFromLook(7) && checkLearnsFromLook(126) && checkGroupsMatchPackage()
+}
+
+-- ------------------------------------------------------------------ star ages (D-193)
+
+-- The truth: each catalogue star's hidden age is drawn from its published estimate (keyed by the
+-- seed and the star), and the universe's chances at it are gated by that age. Epsilon Eridani
+-- (1.1 ± 0.1 Gyr, Sanghi 2026) is too young for complex life in every seed; Alpha Centauri A
+-- (5.3 ± 0.3 Gyr) is, in these seeds, older than the Sun and keeps the universe's chances; the
+-- game's world source carries the literature's ages.
+pure func checkStarAgeTruth() -> bool {
+  let tr = newTruth(7, defaultSetup());
+  let p = tr.wParams;
+  let eps = \seed. {
+    let a = trueAgeYr(seed, "EpsEri", ageEstimateOf("EpsEri"), 0.82);
+    let q = agedParamsFor(seed, p, loopStarAges(), "EpsEri", 0.82);
+    a > 6e8 && a < 1.6e9 && q.fComplex == 0.0 && q.fMinds == 0.0 && q.fLife <= p.fLife && q.fLife > 0.0
+  };
+  let cen = \seed. {
+    let a = trueAgeYr(seed, "AlphaCenA", ageEstimateOf("AlphaCenA"), 1.1);
+    a < 4.567e9 || show(agedParamsFor(seed, p, loopStarAges(), "AlphaCenA", 1.1)) == show(p)
+  };
+  all(eps, range(1, 25)) && all(cen, range(1, 25))
+    && trueAgeYr(7, "EpsEri", ageEstimateOf("EpsEri"), 0.82) != trueAgeYr(8, "EpsEri", ageEstimateOf("EpsEri"), 0.82)
+    && show(sourceAges(tr.src)) == show(Some(loopStarAges()))
+    && show(starAgeEstimate("Sol")) == show(AgeNormal(4.5673e9, 0.0, 0.0)) && show(starAgeEstimate("far:3:1")) == show(AgeUnknown)
+}
+
+-- The ship (D-68, D-187): its chances at a star use the star's published age, never the hidden
+-- one. Epsilon Eridani's habitable world starts with no chance of complex life or minds; a world at
+-- the Sun's age has more complex life than a star of unknown age; the reason card says why; the
+-- View's note is the same in every seed (it reads the estimate alone) and is on Epsilon Eridani's card.
+pure func checkShipKnowsStarAge() -> bool {
+  let k = literature();
+  let eps = priorFor(k, "synth:EpsEri:hz", "EpsEri");
+  let far = priorFor(k, "far:1:1:hz", "far:1:1");
+  let sol = priorFor(k, "synth:Sol:hz", "Sol");
+  let complexOn = \v. nthOr(v, 2, 0.0) + nthOr(v, 3, 0.0) + nthOr(v, 4, 0.0) + nthOr(v, 5, 0.0) + nthOr(v, 6, 0.0) + nthOr(v, 7, 0.0);
+  let noteIn = \seed. map(\c. c.ageNote, filter(\c. c.host == "EpsEri", (observe(newGame(seed, defaultSetup()))).candidates));
+  complexOn(eps) == 0.0 && nthOr(eps, 1, 0.0) > 0.0 && complexOn(far) > 0.0 && complexOn(sol) > complexOn(far)
+    && show(far) == show(k.predictive)
+    && starAgeNote("EpsEri") == "young star, 1.1 Gyr: too young for complex life"
+    && starAgeNote("Sol") == "" && starAgeNote("AlphaCenA") == "" && starAgeNote("far:1:1") == ""
+    && cells(starAgeNote("EpsEri")) <= 52 && cells(starAgeNote("TauCeti")) <= 52 && cells(starAgeNote("DeltaPav")) <= 52
+    && length(noteIn(7)) > 0 && all(\n. n == starAgeNote("EpsEri"), noteIn(7) ++ noteIn(11))
+}
+
+-- The selection (D-193): the accepted universe meets the design's setting over aged worlds: each
+-- count over the habitable-zone worlds times the thin disc's lineage share at the median life
+-- rate (0.5997; over every fLife 0.5973 to 0.6040).
+pure func checkAgedSelection() -> bool =
+  near(discLineageShare(0.6321205588285577), 0.5997292595515163, 1e-12)
+    && near(discLineageShare(1e-12), 0.5973159809264303, 1e-12)
+
+test "starAges: hidden ages come from the literature's estimates, gate the truth, and the ship reads only the estimates" {
+  checkStarAgeTruth() && checkShipKnowsStarAge() && checkAgedSelection()
 }
 
 -- ------------------------------------------------------------------ L1b: hindsightFrozenAtCommit
@@ -1011,8 +1075,8 @@ test "statusStrip: the state sign and the key facts are on every screen in every
 
 -- ------------------------------------------------------------------ universe modes (design §1)
 
--- Setup.universe: "select" (the default: honest 1-in-N selection with the design's
--- stapledon3000LySetting), "pure" (the first unselected draw from the priors) or "dial:<preset>"
+-- Setup.universe: "select" (the default: honest 1-in-N selection with the design's setting over
+-- worlds whose stars have ages, universe.stapledon3000LyAgedSetting, D-193), "pure" (the first unselected draw from the priors) or "dial:<preset>"
 -- (the old preset dial, kept so runs recorded before the modes replay unchanged).
 --   * select's universe is the FIRST draw the setting accepts: every earlier draw from the same
 --     keyed uniforms is rejected (never tilted, never relaxed);
@@ -1021,7 +1085,7 @@ test "statusStrip: the state sign and the key facts are on every screen in every
 --   * the same seed draws the same universe.
 pure func rejectedBefore(seed: int, n: int) -> bool =
   all(\i. match drawParams(canonBaseline(), drawUniforms(seed, i)) {
-    Ok(p) => accepts(stapledon3000LySetting(), p) == Ok(false),
+    Ok(p) => accepts(stapledon3000LyAgedSetting(), p) == Ok(false),
     Err(_) => false
   }, range(1, n))
 
@@ -1035,7 +1099,7 @@ pure func checkUniverseModes(seed: int) -> bool {
   let dial = newTruth(seed, { defaultSetup() | universe: "dial:stapledon" });
   let n = sel.universe.drawIndexN;
   defaultSetup().universe == "select"
-    && sel.universe.modeTag == "select" && n >= 1 && accepts(stapledon3000LySetting(), sel.wParams) == Ok(true) && rejectedBefore(seed, n)
+    && sel.universe.modeTag == "select" && n >= 1 && accepts(stapledon3000LyAgedSetting(), sel.wParams) == Ok(true) && rejectedBefore(seed, n)
     && sameDraw(seed, n, sel.wParams)
     && sel.universe.expectedOneInN == 1.0 / selectAcceptance().p
     && show(again.universe) == show(sel.universe)
@@ -1125,8 +1189,8 @@ test "universeRevealed: only the chronicle says which universe this was, its dra
 -- The pinned acceptance probability is the package's own (strict VM only: the quadrature takes
 -- about 3 s there and 40 s on the interpreter). `make loop-test` runs it.
 export pure func selectionPinVm(_u: int) -> string =
-  if stapledon3000LyProbability() == Ok(selectAcceptance()) then "selection-pin-ok"
-  else "selection-pin-BAD: the package gives ${show(stapledon3000LyProbability())}, the kernel pins ${show(selectAcceptance())}"
+  if stapledon3000LyAgedProbability() == Ok(selectAcceptance()) then "selection-pin-ok"
+  else "selection-pin-BAD: the package gives ${show(stapledon3000LyAgedProbability())}, the kernel pins ${show(selectAcceptance())}"
 
 -- ------------------------------------------------------------------ Playtest 1: homeScreen
 
@@ -1651,6 +1715,9 @@ export pure func loopVm(_u: int) -> string {
     ("candidatesMatchFinder", checkCandidatesMatchFinder(7) && checkCandidatesMatchFinder(11) && checkCandidatesMatchFinder(42)),
     ("shipsOwnChances", checkShipsOwnChances(7, "select") && checkShipsOwnChances(126, "pure")),
     ("literaturePrior", checkLiteraturePrior() && checkLearnsFromLook(7) && checkLearnsFromLook(126) && checkGroupsMatchPackage()),
+    ("starAgeTruth", checkStarAgeTruth()),
+    ("shipKnowsStarAge", checkShipKnowsStarAge()),
+    ("agedSelection", checkAgedSelection()),
     ("hindsightFrozenAtCommit", checkHindsightFrozen(7) && checkHindsightFrozen(11)),
     ("surveyCostsShipTime", checkSurveyCostsShipTime(7)),
     ("secondLegFromArrival", checkSecondLeg(7)),
