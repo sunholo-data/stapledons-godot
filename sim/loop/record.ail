@@ -8,9 +8,10 @@ module stapledons/sim/loop/record
 -- can add recorded AI replies without breaking old readers. A header without a universe was
 -- recorded before the universe modes (design §1) and replays as "dial:stapledon", the dial the
 -- kernel used then. A header without "life" was recorded before L2 (the people aboard,
--- sim/loop/life.ail) and replays without them, as it was played.
+-- sim/loop/life.ail) and replays without them, as it was played. A header without "beacons" was
+-- recorded before §1.6 and replays without them.
 
-import stapledons/sim/loop/types (Setup, Event, Refusal, VoiceReply, defaultSetup, kernelVersion)
+import stapledons/sim/loop/types (Setup, Event, Refusal, VoiceReply, defaultSetup, canonSetup, difficultyKnown, kernelVersion)
 import stapledons/sim/loop/state (GameState)
 import stapledons/sim/loop/step (newGame, stepKey, stepVoice)
 import stapledons/sim/loop/view (observe, encodeView, eventJson)
@@ -25,7 +26,7 @@ import stapledons/sim/data/presets (allPresets)
 -- this input's voice (step.voiceFor), recorded so a replay hears them again offline (D-7); an
 -- offline line is never recorded (the kernel rebuilds it).
 export type Input = { key: string, note: Option[string], ask: Option[string], reply: Option[string], via: Option[string] }
-export type Run = { seed: int, kernel: string, setupId: string, universe: string, life: bool, inputs: [Input] }
+export type Run = { seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, inputs: [Input] }
 export type Replayed = { state: GameState, events: [Event], refusals: [Refusal] }
 
 export pure func input(key: string) -> Input = { key: key, note: None, ask: None, reply: None, via: None }
@@ -35,9 +36,13 @@ export pure func noted(key: string, note: string) -> Input = { key: key, note: S
 export pure func replyOf(i: Input) -> Option[VoiceReply] = match (i.reply, i.via) { (Some(t), Some(v)) => Some({ text: t, via: v }), _ => None }
 
 -- The setups a run header can name.
+-- "standard" is the Sol start every run recorded before §1.7 names; "sol" the same start by name;
+-- "hole-<difficulty>" canon's opening (types.canonSetup).
 export pure func setupFor(id: string) -> Option[Setup] =
   if id == "standard" then Some(defaultSetup())
+  else if id == "sol" then Some({ defaultSetup() | setupId: "sol" })
   else if id == "test-dilemma" then Some({ defaultSetup() | setupId: "test-dilemma", testDilemmaAt: Some(0.5) })
+  else if startsWith(id, "hole-") && difficultyKnown(substring(id, 5, strLength(id))) then Some(canonSetup(substring(id, 5, strLength(id))))
   else None
 
 -- The universe modes a setup may name (types.Setup.universe): select, pure, dial:<preset>.
@@ -50,12 +55,13 @@ export pure func legacyUniverse() -> string = "dial:stapledon"
 
 -- The legacy universe is written as no universe, so a run recorded before the modes is still the
 -- same file when the session writes it again.
-pure func headerOf(seed: int, kernel: string, setupId: string, universe: string, life: bool) -> string =
+pure func headerOf(seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool) -> string =
   encode(jo([kv("kind", js("header")), kv("seed", jint(seed)), kv("kernel", js(kernel)), kv("setup", js(setupId))] ++
     (if universe == legacyUniverse() then [] else [kv("universe", js(universe))]) ++
-    (if life then [kv("life", jb(true))] else [])))
+    (if life then [kv("life", jb(true))] else []) ++
+    (if beacons then [kv("beacons", jb(true))] else [])))
 
-export pure func headerLine(seed: int, setup: Setup) -> string = headerOf(seed, kernelVersion(), setup.setupId, setup.universe, setup.life)
+export pure func headerLine(seed: int, setup: Setup) -> string = headerOf(seed, kernelVersion(), setup.setupId, setup.universe, setup.life, setup.beacons)
 
 export pure func inputLine(i: Input) -> string =
   encode(jo([kv("kind", js("input")), kv("key", js(i.key))] ++ (match i.note { Some(n) => [kv("note", js(n))], None => [] }) ++
@@ -63,7 +69,7 @@ export pure func inputLine(i: Input) -> string =
     (match replyOf(i) { Some(r) => [kv("reply", js(r.text)), kv("via", js(r.via))], None => [] })))
 
 export pure func encodeRun(r: Run) -> string {
-  let header = headerOf(r.seed, r.kernel, r.setupId, r.universe, r.life);
+  let header = headerOf(r.seed, r.kernel, r.setupId, r.universe, r.life, r.beacons);
   "${join("\n", header :: map(inputLine, r.inputs))}\n"
 }
 
@@ -96,7 +102,7 @@ export pure func decodeRun(text: string) -> Result[Run, string] {
         else match (getInt(hj, "seed"), getString(hj, "kernel"), getString(hj, "setup")) {
           (Some(seed), Some(kernel), Some(setup)) => match decodeLines(rest, []) {
             Ok(ins) => Ok({ seed: seed, kernel: kernel, setupId: setup, universe: match getString(hj, "universe") { Some(u) => u, None => legacyUniverse() },
-              life: getBool(hj, "life") == Some(true), inputs: ins }),
+              life: getBool(hj, "life") == Some(true), beacons: getBool(hj, "beacons") == Some(true), inputs: ins }),
             Err(e) => Err(e)
           },
           _ => Err("the header needs seed, kernel and setup")
@@ -114,7 +120,7 @@ export pure func replay(seed: int, setup: Setup, inputs: [Input]) -> Replayed =
 
 export pure func replayRun(r: Run) -> Result[Replayed, string] =
   match setupFor(r.setupId) {
-    Some(setup) => Ok(replay(r.seed, { setup | universe: r.universe, life: r.life }, r.inputs)),
+    Some(setup) => Ok(replay(r.seed, { setup | universe: r.universe, life: r.life, beacons: r.beacons }, r.inputs)),
     None => Err("unknown setup ${r.setupId}")
   }
 

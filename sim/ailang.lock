@@ -1,6 +1,6 @@
 {
   "ailang_version": "v1.0.0",
-  "generated_at": "2026-12-14T14:37:16.855803Z",
+  "generated_at": "2026-12-14T21:44:54.331532Z",
   "generator": "ailang lock v1.0.0",
   "packages": [
     {
@@ -42,7 +42,7 @@
     },
     {
       "ailang": ">=0.56.1",
-      "content_hash": "sha256:ec44cb78c046306f0bb044d73912d3a32b070aae947733e6fe1ab654aebb3ec4",
+      "content_hash": "sha256:694c77181c702f5747b8513443121cc079ab0208f77923b60674b5232c39f17b",
       "effects": [
         "IO"
       ],
@@ -64,7 +64,7 @@
       "interface_hash": "sha256:e69f074b4ae01015a8ac92e4e1c35801af36bb5974224c3d1d5744fe81c630e4",
       "name": "sunholo/crew_core",
       "source": "registry",
-      "version": "0.6.1"
+      "version": "0.7.0"
     },
     {
       "ailang": ">=0.40.0",
@@ -84,24 +84,27 @@
     },
     {
       "ailang": ">=0.64.0",
-      "content_hash": "sha256:9a7510b62f4997e29698ccbe44efe2feb21bec09cef9f24b796614202c5167a9",
+      "content_hash": "sha256:28a261d4ecf3ff56ea05c4bdc066ad65117c5cc3a22d91ebc1a2c33ab0b28743",
       "effects": [
         "IO"
       ],
       "exports": [
+        "sunholo/observe/beacon",
         "sunholo/observe/belief",
         "sunholo/observe/constants",
+        "sunholo/observe/encounter",
         "sunholo/observe/ladder",
+        "sunholo/observe/lens",
         "sunholo/observe/lightcone",
         "sunholo/observe/link",
         "sunholo/observe/photon",
         "sunholo/observe/seti",
         "sunholo/observe/wasteheat"
       ],
-      "interface_hash": "sha256:c61465d13555f73b87e3379575339f7862ea1d4b71a970fe46283743c472dcd5",
+      "interface_hash": "sha256:b951a3b2bbf2abb09ba48ec51b7348255a93a67c79d8fab721e3ee52651f0979",
       "name": "sunholo/observe",
       "source": "registry",
-      "version": "0.3.2"
+      "version": "0.4.1"
     },
     {
       "ailang": ">=0.64.0",

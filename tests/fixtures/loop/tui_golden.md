@@ -6,7 +6,7 @@ loop-kernel-0.1.0 · setup standard · screen profile default · 100 columns
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 at Sol · 0.00 ly from Sol · 0 legs flown                                                            
@@ -26,7 +26,8 @@ SHIP   ████████████░░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 0 of 100,000 y · 100,000 left                       
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 0.00          
                                                                                                     
-crew 990 aboard · calm 95% · trust 93% · unrest 8% · births: hold                                   
+crew 990 aboard · calm 95% · trust 93% · unrest 8%                                                  
+ births: hold · mood lowering them: 41 of 48 a year per 1,000 adults 20-44                          
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -34,7 +35,7 @@ the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
    from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
                                                                                                     
-mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
+mass     ████████████████ 50.0 t free of 50.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
 crew     ███████████████▎ calm 95%                          power       ░░░░░░░░░░ capacity         
@@ -53,7 +54,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 at Sol · 0.00 ly from Sol · 0 legs flown                                                            
@@ -73,7 +74,8 @@ SHIP   ████████████░░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 0 of 100,000 y · 100,000 left                       
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 0.00          
                                                                                                     
-crew 990 aboard · calm 95% · trust 93% · unrest 8% · births: hold                                   
+crew 990 aboard · calm 95% · trust 93% · unrest 8%                                                  
+ births: hold · mood lowering them: 41 of 48 a year per 1,000 adults 20-44                          
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -81,7 +83,7 @@ the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
    from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
                                                                                                     
-mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
+mass     ████████████████ 50.0 t free of 50.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
 crew     ███████████████▎ calm 95%                          power       ░░░░░░░░░░ capacity         
@@ -100,7 +102,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                       ly  light      life     minds
@@ -133,7 +135,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                       ly  light      life     minds
@@ -164,8 +166,9 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
+ [g] lens look at star 1  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg    
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -173,7 +176,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                       ly  light      life     minds
@@ -204,8 +207,9 @@ reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 2  [s] cruise to star 2  [p] push to star 2               
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
+ [g] lens look at star 2  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg    
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -213,7 +217,7 @@ reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                       ly  light      life     minds
@@ -244,8 +248,9 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
+ [g] lens look at star 1  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg    
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -253,7 +258,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                       ly  light      life     minds
@@ -284,8 +289,9 @@ reason card [12] ○ Barnard's Star · world 2 · habitable zone · none · 6.0 
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 12  [s] cruise to star 12  [p] push to star 12            
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
+ [g] lens look at star 12  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg   
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -293,7 +299,7 @@ reason card [12] ○ Barnard's Star · world 2 · habitable zone · none · 6.0 
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                       ly  light      life     minds
@@ -324,8 +330,9 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
+ [g] lens look at star 1  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg    
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -333,7 +340,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                       ly  light      life     minds
@@ -364,8 +371,9 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
+ [g] lens look at star 1  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg    
+ [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
+ [u] Build hot radiators                                                                            
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -373,7 +381,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 
 ```text
  ◇ PLANNED Alpha Centauri A · world 2 by conserve: y commits (final), x cancels              seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by conserve  2.07 ship y  4.79 Earth y  3 kg                      
@@ -386,6 +394,10 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
+   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  fly 604 AU behind the Sun,    
+     opposite the world, and back; the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 
+     days on the line: S/N 4.5e10 for an Earth twin 4.3 ly away; radio gains nothing here: the      
+     corona moves the hydrogen line's focus out to 0.60 ly                                          
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -420,8 +432,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year · ☀ +0.02 kg
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [g] lens look at star 1          
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -429,7 +442,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 
 ```text
  ◇ PLANNED Alpha Centauri A · world 2 by push: y commits (final), x cancels                  seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by push  0.03 ship y  4.32 Earth y  43 kg                         
@@ -442,6 +455,10 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
+   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  fly 604 AU behind the Sun,    
+     opposite the world, and back; the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 
+     days on the line: S/N 4.5e10 for an Earth twin 4.3 ly away; radio gains nothing here: the      
+     corona moves the hydrogen line's focus out to 0.60 ly                                          
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -476,8 +493,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year · ☀ +0.02 kg
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [g] lens look at star 1          
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -485,7 +503,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 
 ```text
  ◇ PLANNED Alpha Centauri A · world 2 by cruise: y commits (final), x cancels                seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
@@ -498,6 +516,10 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
+   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  fly 604 AU behind the Sun,    
+     opposite the world, and back; the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 
+     days on the line: S/N 4.5e10 for an Earth twin 4.3 ly away; radio gains nothing here: the      
+     corona moves the hydrogen line's focus out to 0.60 ly                                          
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -532,8 +554,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year · ☀ +0.02 kg
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [g] lens look at star 1          
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -541,7 +564,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 
 ```text
  ◇ PLANNED Alpha Centauri A · world 2 by cruise: y commits (final), x cancels                seed 7 
- ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol        
+ ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Alpha Centauri A · world 2 by cruise  0.62 ship y  4.36 Earth y  7 kg                        
@@ -554,6 +577,10 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
+   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  fly 604 AU behind the Sun,    
+     opposite the world, and back; the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 
+     days on the line: S/N 4.5e10 for an Earth twin 4.3 ly away; radio gains nothing here: the      
+     corona moves the hydrogen line's focus out to 0.60 ly                                          
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -589,8 +616,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  note kept (it goes into the run file, not the game)                                                
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [w] Wait here a year · ☀ +0.02 kg
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [g] lens look at star 1          
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -598,7 +626,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 
 ```text
  ◆ ARRIVED at Alpha Centauri A · world 2: choose the survey             STAPLEDON'S VOYAGE · seed 7 
- ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 0.00 → 0.62 y · Earth 0.00 → 4.36 y · age 30.0 → 30.6                
@@ -629,62 +657,16 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 
 ```text
  ◆ ARRIVED at Alpha Centauri A · world 2: choose the survey             STAPLEDON'S VOYAGE · seed 7 
- ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-at Alpha Centauri A · world 2 · 4.32 ly from Sol · 1 legs flown                                     
-last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (i for the whole      
-  report)                                                                                           
-arrived: Stopover Triage  The drive cools in orbit near Alpha Centauri A · world 2. Hold station to 
-  survey it with every instrument, or keep the departure window open.                               
-while away  Earth +4.36 y  ship +0.62 y  ✉ 2 news + Earth's answer, newest sent 0.04, home's light  
-  now 4.32 y old                                                                                    
-                                                                                                    
-what you can do now   ↑↓ and Enter, or press the key                                                
-   [1] Flyby Scan [+0 d Ship] [+8% Intel] [0 kg Mass]                                               
-   [2] Orbital Survey (30d) [+30 d Ship] [+20% Calib] [+20% Intel] [+4% Trust]                      
-   [v] Ask the Archive                                                                              
-                                                                                                    
-clocks    watch tick off  (t: off · month · year)                                                   
-SHIP   ████████████▎░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.6 of 100 · 0.62 y aboard                 
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4 of 100,000 y · 99,996 left                        
-LIGHT  █▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 4.32 y old · sent 0.04          
-                                                                                                    
-crew 990 aboard · calm 95% · trust 93% · unrest 8% · births: hold                                   
- (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
-                                                                                                    
-the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~2,129 worlds on average · 29% chance there are none                                   
-   life now  ~20.7 million worlds · 99% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
-                                                                                                    
-mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
-water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
-garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
-crew     ███████████████▎ calm 95%                          power       ░░░░░░░░░░ capacity         
-archive  ████████████░░░░ trust 75%                         heat        ░░░░░░░░░░ capacity         
-sensors  █▋░░░░░░░░░░░░░░ calibrated 10%                                                            
-radiator 300 K · ☀ +0.02 kg a year at rest                                                          
-▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
-────────────────────────────────────────────────────────────────────────────────────────────────────
- [1] Flyby Scan  [2] Orbital Survey (30d)                                                           
- [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
-```
-
-## 16 · key `i`
-
-```text
- ◆ ARRIVED at Alpha Centauri A · world 2: choose the survey             STAPLEDON'S VOYAGE · seed 7 
- ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
- b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
-────────────────────────────────────────────────────────────────────────────────────────────────────
-hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth   
-  years)                                                                                            
-the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2               
-   ⚠ abiotic O2: CO2 photolysis                                                                     
+arrived Alpha Centauri A · world 2                                                                  
+◉ Sterile · Sterile world, as the noise allowed                                                     
+A barren world, consistent with the unresolved remote readings. No biological or engineering        
+  efficiencies can be drawn from it.                                                                
                                                                                                     
               light said         predicted          there                                           
-sterile       ████████ 100%      ████████ 100%      ◉ Sterile                                       
+sterile       ████████ 100%      ████████ 100%      ◉                                               
 microbial     ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
 complex       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
 pretech       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
@@ -693,9 +675,52 @@ remnant       ░░░░░░░░ 0%        ░░░░░░░░ 0%    
 transcended   ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
 ecocide       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
                                                                                                     
-Sterile world, as the noise allowed                                                                 
+hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth   
+  years)                                                                                            
+the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2               
+   ⚠ abiotic O2: CO2 photolysis                                                                     
+                                                                                                    
+decision Stopover Triage                                                                            
+   The drive cools in orbit near Alpha Centauri A · world 2. Hold station to survey it with every   
+     instrument, or keep the departure window open.                                                 
+                                                                                                    
+   [1] Flyby Scan [+0 d Ship] [+8% Intel] [0 kg Mass]                                               
+       Sweep wide-band telemetry on the approach arc and keep the departure window immediate.       
+   [2] Orbital Survey (30d) [+30 d Ship] [+20% Calib] [+20% Intel] [+4% Trust]                      
+       Hold station for thirty ship-days to refine spectrometer baselines and cross-check Archive   
+         models.                                                                                    
+▣ picture: Alpha Centauri A · world 2 at arrival                                                    
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ [1] Flyby Scan  [2] Orbital Survey (30d)                                                           
+ [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
+```
+
+## 16 · key `i`
+
+```text
+ ◆ ARRIVED at Alpha Centauri A · world 2: choose the survey             STAPLEDON'S VOYAGE · seed 7 
+ ship 0.62 y · captain 30.6 of 100 │ Earth 4.36 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+arrived Alpha Centauri A · world 2                                                                  
+◉ Sterile · Sterile world, as the noise allowed                                                     
 A barren world, consistent with the unresolved remote readings. No biological or engineering        
   efficiencies can be drawn from it.                                                                
+                                                                                                    
+              light said         predicted          there                                           
+sterile       ████████ 100%      ████████ 100%      ◉                                               
+microbial     ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+complex       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+pretech       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+technological ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+remnant       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+transcended   ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+ecocide       ░░░░░░░░ 0%        ░░░░░░░░ 0%        ·                                               
+                                                                                                    
+hindsight Alpha Centauri A · world 2 · light left at -4.32 · committed 0.00 · arrived 4.36 (Earth   
+  years)                                                                                            
+the light was 4.32 y old at commit, 8.69 y old by arrival · strong · seen: planet, o2               
+   ⚠ abiotic O2: CO2 photolysis                                                                     
                                                                                                     
 decision Stopover Triage                                                                            
    The drive cools in orbit near Alpha Centauri A · world 2. Hold station to survey it with every   
@@ -716,7 +741,7 @@ decision Stopover Triage
 
 ```text
  ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
- ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 0.62 → 0.70 y · Earth 4.36 → 4.45 y · age 30.6 → 30.7                
@@ -741,7 +766,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 
 ```text
  ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
- ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 at Alpha Centauri A · world 2 · 4.32 ly from Sol · 1 legs flown                                     
@@ -762,7 +787,8 @@ SHIP   ████████████▎░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4 of 100,000 y · 99,996 left                        
 LIGHT  █▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 4.32 y old · sent 0.13          
                                                                                                     
-crew 990 aboard · calm 95% · trust 93% · unrest 8% · births: hold                                   
+crew 990 aboard · calm 95% · trust 93% · unrest 8%                                                  
+ births: hold · mood lowering them: 41 of 48 a year per 1,000 adults 20-44                          
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -770,7 +796,7 @@ the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
    from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
                                                                                                     
-mass     ████████████████ 20.0 t free of 20.0 t             the ship needs                          
+mass     ████████████████ 50.0 t free of 50.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
 crew     ███████████████▎ calm 95%                          power       ░░░░░░░░░░ capacity         
@@ -792,7 +818,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 
 ```text
  ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
- ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                       ly  light      life     minds
@@ -825,7 +851,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 
 ```text
  ■ DOCKED at Alpha Centauri A · world 2: choose where next              STAPLEDON'S VOYAGE · seed 7 
- ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chance of life now                  destinations                       ly  light      life     minds
@@ -863,7 +889,7 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
 
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
- ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chosen Sol by cruise  0.62 ship y  4.36 Earth y  7 kg                                               
@@ -919,7 +945,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
- ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 0.62 → 0.70 y · Earth 4.36 → 4.45 y · age 30.6 → 30.7                
@@ -945,7 +971,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
- ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
@@ -984,7 +1010,7 @@ recent   ship y │ Earth y │ what
 
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
- ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 your notes  (n writes one; they go into the run file beside your next move, never into the game)    
@@ -1002,7 +1028,7 @@ your notes  (n writes one; they go into the run file beside your next move, neve
 
 ```text
  ◇ PLANNED Sol by cruise: y commits (final), x cancels                  STAPLEDON'S VOYAGE · seed 7 
- ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 20.0 t free │ 4.3 ly from Sol        
+ ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 keys   the action bar at the bottom always lists what you can do now, and every key in it works from
@@ -1019,6 +1045,8 @@ keys   the action bar at the bottom always lists what you can do now, and every 
      redrawn)                                                                                       
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
    every rest keeps starlight as drive energy (☀ +kg)   [u] hot radiators, so rests keep more       
+   [g] lens look at the picked star: fly out on this star's focal line opposite it, 90 days, and    
+     back                                                                                           
    [v] ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you
      answer a crew card, its speaker answers you                                                    
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
@@ -1048,7 +1076,7 @@ colours
 
 ```text
  ▶ UNDER WAY to Sol: a decision waits                                   STAPLEDON'S VOYAGE · seed 7 
- ship 1.00 y · captain 31.0 of 100 │ Earth 6.59 of 100,000 y │ 17.9 t free │ in flight              
+ ship 1.00 y · captain 31.0 of 100 │ Earth 6.59 of 100,000 y │ 48.0 t free │ in flight              
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 crossing to Sol · cruise · ███████▉░░░░░░░░ 0.30 of 0.62 ship y                                     
@@ -1073,7 +1101,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 
 ```text
  ▶ UNDER WAY to Sol: a decision waits                                   STAPLEDON'S VOYAGE · seed 7 
- ship 1.00 y · captain 31.0 of 100 │ Earth 6.59 of 100,000 y │ 17.9 t free │ in flight              
+ ship 1.00 y · captain 31.0 of 100 │ Earth 6.59 of 100,000 y │ 48.0 t free │ in flight              
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 in flight to Sol · cruise · █████▉░░░░░░ 0.30 of 0.62 ship y                                        
@@ -1095,8 +1123,9 @@ SHIP   ████████████▍░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 7 of 100,000 y · 99,993 left                        
 LIGHT  ▉░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 2.20 y old · sent 4.39          
                                                                                                     
-crew 1,020 aboard · calm 98% · trust 96% · unrest 5% · births: hold                                 
- where the mass went: 2,100 kg of free mass  became 30 more people, 70 kg each                      
+crew 1,018 aboard · calm 98% · trust 96% · unrest 5%                                                
+ births: hold · mood lowering them: 43 of 48 a year per 1,000 adults 20-44                          
+ where the mass went: 1,960 kg of free mass  became 28 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1104,9 +1133,9 @@ the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
    from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
                                                                                                     
-mass     ██████████████░░ 17.9 t free of 20.0 t             the ship needs                          
+mass     ███████████████░ 48.0 t free of 50.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
-garden   ████████████▊░░░ 80%                               mass        █░░░░░░░░░ stock            
+garden   ████████████▊░░░ 80%                               mass        ▍░░░░░░░░░ stock            
 crew     ███████████████▋ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
@@ -1124,7 +1153,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 17.9 t free │ 0.0 ly from Sol        
+ ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 48.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 1.00 → 1.31 y · Earth 6.59 → 8.81 y · age 31.0 → 31.3                
@@ -1154,7 +1183,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 17.9 t free │ 0.0 ly from Sol        
+ ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 48.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  (-_-) Omar Aziz  · an archived line (no live voice)                                                
@@ -1179,8 +1208,9 @@ SHIP   ████████████▌░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 8.81          
                                                                                                     
-crew 1,020 aboard · calm 98% · trust 96% · unrest 5% · births: hold                                 
- where the mass went: 2,100 kg of free mass  became 30 more people, 70 kg each                      
+crew 1,018 aboard · calm 98% · trust 96% · unrest 5%                                                
+ births: hold · mood lowering them: 43 of 48 a year per 1,000 adults 20-44                          
+ where the mass went: 1,960 kg of free mass  became 28 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1188,9 +1218,9 @@ the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
    from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
                                                                                                     
-mass     ██████████████░░ 17.9 t free of 20.0 t             the ship needs                          
+mass     ███████████████░ 48.0 t free of 50.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
-garden   ████████████▍░░░ 77%                               mass        █░░░░░░░░░ stock            
+garden   ████████████▍░░░ 77%                               mass        ▍░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
@@ -1210,7 +1240,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 17.9 t free │ 0.0 ly from Sol        
+ ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 48.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  (-_-) Omar Aziz  · an archived line (no live voice)                                                
@@ -1235,8 +1265,9 @@ SHIP   ████████████▌░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 8.81          
                                                                                                     
-crew 1,020 aboard · calm 98% · trust 96% · unrest 5% · births: hold                                 
- where the mass went: 2,100 kg of free mass  became 30 more people, 70 kg each                      
+crew 1,018 aboard · calm 98% · trust 96% · unrest 5%                                                
+ births: hold · mood lowering them: 43 of 48 a year per 1,000 adults 20-44                          
+ where the mass went: 1,960 kg of free mass  became 28 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1244,9 +1275,9 @@ the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
    from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
                                                                                                     
-mass     ██████████████░░ 17.9 t free of 20.0 t             the ship needs                          
+mass     ███████████████░ 48.0 t free of 50.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
-garden   ████████████▍░░░ 77%                               mass        █░░░░░░░░░ stock            
+garden   ████████████▍░░░ 77%                               mass        ▍░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
@@ -1267,7 +1298,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 17.9 t free │ 0.0 ly from Sol        
+ ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 48.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  (-_-) Omar Aziz  · an archived line (no live voice)                                                
@@ -1292,8 +1323,9 @@ SHIP   ████████████▌░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 8.81          
                                                                                                     
-crew 1,020 aboard · calm 98% · trust 96% · unrest 5% · births: hold                                 
- where the mass went: 2,100 kg of free mass  became 30 more people, 70 kg each                      
+crew 1,018 aboard · calm 98% · trust 96% · unrest 5%                                                
+ births: hold · mood lowering them: 43 of 48 a year per 1,000 adults 20-44                          
+ where the mass went: 1,960 kg of free mass  became 28 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1301,9 +1333,9 @@ the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
    from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
                                                                                                     
-mass     ██████████████░░ 17.9 t free of 20.0 t             the ship needs                          
+mass     ███████████████░ 48.0 t free of 50.0 t             the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
-garden   ████████████▍░░░ 77%                               mass        █░░░░░░░░░ stock            
+garden   ████████████▍░░░ 77%                               mass        ▍░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
@@ -1324,7 +1356,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 
 ```text
  … WAITING at Sol                                                       STAPLEDON'S VOYAGE · seed 7 
- ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 15.9 t free │ 0.0 ly from Sol        
+ ship 1.31 y · captain 31.3 of 100 │ Earth 8.81 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 1.31 → 2.00 y · Earth 8.81 → 9.50 y · age 31.3 → 32.0                
@@ -1345,7 +1377,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 
 ```text
  … WAITING at Sol                                                       STAPLEDON'S VOYAGE · seed 7 
- ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 15.9 t free │ 0.0 ly from Sol        
+ ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 1.31 → 2.00 y · Earth 8.81 → 9.50 y · age 31.3 → 32.0                
@@ -1369,7 +1401,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 
 ```text
  ■ HELD at Sol: the crew need an answer                                 STAPLEDON'S VOYAGE · seed 7 
- ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 15.9 t free │ 0.0 ly from Sol        
+ ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 at Sol · 0.00 ly from Sol · 2 legs flown                                                            
@@ -1381,12 +1413,16 @@ while away  Earth +0.69 y  ship +0.69 y  ✉ 1 news, newest sent 9.50, home's li
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1] Encourage Families                                                                           
-       [encourage births: 42 a year] [2,870 kg of drive mass a year] [infirmary +12 trust]          
-       [habitation +27 trust] [Isha Rao +5 trust]                                                   
-   [2] Hold the Charter's Rate [hold births: 29 a year] [1,960 kg of drive mass a year]             
+       [encourage births: 41 a year] [2,800 kg of drive mass a year]                                
+       [the people's mood: 64 of 70 per 1,000] [infirmary +12 trust] [habitation +27 trust]         
+       [Isha Rao +5 trust]                                                                          
+   [2] Hold the Charter's Rate                                                                      
+       [hold births: 28 a year] [1,890 kg of drive mass a year]                                     
+       [the people's mood: 43 of 48 per 1,000]                                                      
    [3] Restrict Births                                                                              
-       [restrict births: 12 a year] [770 kg of drive mass a year] [engineering +14 trust]           
-       [maintenance +15 trust] [Isha Rao -10 trust]                                                 
+       [restrict births: 12 a year] [770 kg of drive mass a year]                                   
+       [the people's mood: 18 of 20 per 1,000] [engineering +14 trust] [maintenance +15 trust]      
+       [Isha Rao -10 trust]                                                                         
    [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
@@ -1394,8 +1430,9 @@ SHIP   ████████████▊░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 9.50          
                                                                                                     
-crew 1,049 aboard · calm 98% · trust 96% · unrest 4% · births: hold                                 
- where the mass went: 4,130 kg of free mass  became 59 more people, 70 kg each                      
+crew 1,046 aboard · calm 98% · trust 96% · unrest 4%                                                
+ births: hold · mood lowering them: 43 of 48 a year per 1,000 adults 20-44                          
+ where the mass went: 3,920 kg of free mass  became 56 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1403,9 +1440,9 @@ the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
    from the published prior (Sandberg, Drexler & Ord 2018) and 8 worlds seen, 0 arrivals            
                                                                                                     
-mass     █████████████░░░ 15.9 t free of 20.0 t             the ship needs                          
-water    █████████████▋░░ 85%                               mass        ██▏░░░░░░░ stock            
-garden   ████████████▍░░░ 77%                               water       ██░░░░░░░░ stock            
+mass     ███████████████░ 46.1 t free of 50.0 t             the ship needs                          
+water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
+garden   ████████████▍░░░ 77%                               mass        ▊░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
@@ -1423,7 +1460,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 
 ```text
  ■ HELD at Sol: the crew need an answer                                 STAPLEDON'S VOYAGE · seed 7 
- ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 15.9 t free │ 0.0 ly from Sol        
+ ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 at Sol · 0.00 ly from Sol · 2 legs flown                                                            
@@ -1435,12 +1472,16 @@ while away  Earth +0.69 y  ship +0.69 y  ✉ 1 news, newest sent 9.50, home's li
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1] Encourage Families                                                                           
-       [encourage births: 42 a year] [2,870 kg of drive mass a year] [infirmary +12 trust]          
-       [habitation +27 trust] [Isha Rao +5 trust]                                                   
-   [2] Hold the Charter's Rate [hold births: 29 a year] [1,960 kg of drive mass a year]             
+       [encourage births: 41 a year] [2,800 kg of drive mass a year]                                
+       [the people's mood: 64 of 70 per 1,000] [infirmary +12 trust] [habitation +27 trust]         
+       [Isha Rao +5 trust]                                                                          
+   [2] Hold the Charter's Rate                                                                      
+       [hold births: 28 a year] [1,890 kg of drive mass a year]                                     
+       [the people's mood: 43 of 48 per 1,000]                                                      
    [3] Restrict Births                                                                              
-       [restrict births: 12 a year] [770 kg of drive mass a year] [engineering +14 trust]           
-       [maintenance +15 trust] [Isha Rao -10 trust]                                                 
+       [restrict births: 12 a year] [770 kg of drive mass a year]                                   
+       [the people's mood: 18 of 20 per 1,000] [engineering +14 trust] [maintenance +15 trust]      
+       [Isha Rao -10 trust]                                                                         
    [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
@@ -1448,8 +1489,9 @@ SHIP   ████████████▊░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 9.50          
                                                                                                     
-crew 1,049 aboard · calm 98% · trust 96% · unrest 4% · births: hold                                 
- where the mass went: 4,130 kg of free mass  became 59 more people, 70 kg each                      
+crew 1,046 aboard · calm 98% · trust 96% · unrest 4%                                                
+ births: hold · mood lowering them: 43 of 48 a year per 1,000 adults 20-44                          
+ where the mass went: 3,920 kg of free mass  became 56 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1457,9 +1499,9 @@ the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
    from the published prior (Sandberg, Drexler & Ord 2018) and 8 worlds seen, 0 arrivals            
                                                                                                     
-mass     █████████████░░░ 15.9 t free of 20.0 t             the ship needs                          
-water    █████████████▋░░ 85%                               mass        ██▏░░░░░░░ stock            
-garden   ████████████▍░░░ 77%                               water       ██░░░░░░░░ stock            
+mass     ███████████████░ 46.1 t free of 50.0 t             the ship needs                          
+water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
+garden   ████████████▍░░░ 77%                               mass        ▊░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
@@ -1477,7 +1519,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 
 ```text
  ▶ UNDER WAY to Sol                                                     STAPLEDON'S VOYAGE · seed 7 
- ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 15.9 t free │ in flight              
+ ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ in flight              
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 2.00 → 2.00 y · Earth 9.50 → 9.50 y · age 32.0 → 32.0                
@@ -1499,7 +1541,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 15.9 t free │ 0.0 ly from Sol        
+ ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  (o_o) Isha Rao  · an archived line (no live voice)                                                 
@@ -1523,8 +1565,9 @@ SHIP   ████████████▊░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 9.50          
                                                                                                     
-crew 1,049 aboard · calm 98% · trust 96% · unrest 4% · births: hold                                 
- where the mass went: 4,130 kg of free mass  became 59 more people, 70 kg each                      
+crew 1,046 aboard · calm 98% · trust 96% · unrest 4%                                                
+ births: hold · mood lowering them: 43 of 48 a year per 1,000 adults 20-44                          
+ where the mass went: 3,920 kg of free mass  became 56 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1532,9 +1575,9 @@ the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
    from the published prior (Sandberg, Drexler & Ord 2018) and 8 worlds seen, 0 arrivals            
                                                                                                     
-mass     █████████████░░░ 15.9 t free of 20.0 t             the ship needs                          
-water    █████████████▋░░ 85%                               mass        ██▏░░░░░░░ stock            
-garden   ████████████▍░░░ 77%                               water       ██░░░░░░░░ stock            
+mass     ███████████████░ 46.1 t free of 50.0 t             the ship needs                          
+water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
+garden   ████████████▍░░░ 77%                               mass        ▊░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
@@ -1554,7 +1597,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 
 ```text
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
- ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 15.9 t free │ 0.0 ly from Sol        
+ ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  (o_o) Isha Rao  · an archived line (no live voice)                                                 
@@ -1578,8 +1621,9 @@ SHIP   ████████████▊░░░░░░░░░░░�
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 9.50          
                                                                                                     
-crew 1,049 aboard · calm 98% · trust 96% · unrest 4% · births: hold                                 
- where the mass went: 4,130 kg of free mass  became 59 more people, 70 kg each                      
+crew 1,046 aboard · calm 98% · trust 96% · unrest 4%                                                
+ births: hold · mood lowering them: 43 of 48 a year per 1,000 adults 20-44                          
+ where the mass went: 3,920 kg of free mass  became 56 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
 the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
@@ -1587,9 +1631,9 @@ the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds
    life now  ~20.7 million worlds · 99% of an unseen habitable world                                
    from the published prior (Sandberg, Drexler & Ord 2018) and 8 worlds seen, 0 arrivals            
                                                                                                     
-mass     █████████████░░░ 15.9 t free of 20.0 t             the ship needs                          
-water    █████████████▋░░ 85%                               mass        ██▏░░░░░░░ stock            
-garden   ████████████▍░░░ 77%                               water       ██░░░░░░░░ stock            
+mass     ███████████████░ 46.1 t free of 50.0 t             the ship needs                          
+water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
+garden   ████████████▍░░░ 77%                               mass        ▊░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
 archive  ████████████▋░░░ trust 79%                         heat        ░░░░░░░░░░ capacity         
 sensors  ████▊░░░░░░░░░░░ calibrated 30%                                                            
@@ -1610,7 +1654,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
- ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 15.9 t free │ 0.0 ly from Sol        
+ ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
  b Chronicle  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help             
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 the last stretch of time  ship 2.00 → 2.00 y · Earth 9.50 → 9.50 y · age 32.0 → 32.0                
@@ -1630,7 +1674,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
- ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 15.9 t free │ 0.0 ly from Sol        
+ ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
  b Chronicle  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help             
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  
@@ -1638,7 +1682,7 @@ The captain brings the ship home to Sol and ends the voyage.
                                                                                                     
 SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 32.0 · 2.00 y aboard                        
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 Earth y passed                                    
-MASS   ████████████████████████████████░░░░░░░░ 15.9 t left                                         
+MASS   █████████████████████████████████████░░░ 46.1 t left                                         
                                                                                                     
 legs                                                                                                
   1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
@@ -1665,7 +1709,7 @@ which universe this was
 
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
- ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 15.9 t free │ 0.0 ly from Sol        
+ ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
  b Chronicle  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help             
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 chronicle  the voyage ended at Sol                                                                  
@@ -1673,7 +1717,7 @@ The captain brings the ship home to Sol and ends the voyage.
                                                                                                     
 SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 32.0 · 2.00 y aboard                        
 EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 Earth y passed                                    
-MASS   ████████████████████████████████░░░░░░░░ 15.9 t left                                         
+MASS   █████████████████████████████████████░░░ 46.1 t left                                         
                                                                                                     
 legs                                                                                                
   1 Alpha Centauri A · world 2  cruise      0.62 ship y    4.36 Earth y      7 kg  arrived          
@@ -1700,7 +1744,7 @@ which universe this was
 
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
- ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 15.9 t free │ 0.0 ly from Sol        
+ ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
  b Chronicle  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help             
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          
@@ -1738,7 +1782,7 @@ recent   ship y │ Earth y │ what
 
 ```text
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
- ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 15.9 t free │ 0.0 ly from Sol        
+ ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
  b Chronicle  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help             
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 legs flown                                                                                          

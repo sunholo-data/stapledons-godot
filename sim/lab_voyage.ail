@@ -60,6 +60,7 @@ pure func isBioQty(q: Quantity) -> bool =
 pure func leadKindOf(q: Quantity) -> LeadKind =
   match q {
     QLeakage => LeadTechno,
+    QBeacon => LeadTechno,
     QOxygen => LeadBio,
     QOxygenMethane => LeadBio,
     QRedEdge => LeadBio,

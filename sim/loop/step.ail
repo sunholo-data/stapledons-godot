@@ -21,12 +21,14 @@ import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, E
 import stapledons/sim/loop/life (Life, Card, CardOpt, Ctx, newLife, yearTick, yearCrossings, dilemmaOf, isCard, answerCard, speakerName, calmShare, unrestMilli)
 import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions)
 import stapledons/sim/loop/actions (legal as legalActions)
-import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, scan, scanAtRest, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases)
+import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, revealFate, scan, scanAtRest, lensScan, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases)
 import stapledons/sim/loop/knowledge (literature, believe, learn, learnArrival, predictAt)
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
-import stapledons/sim/loop/actions (worldName, baskHere, restGain, driveText, kelvinText, buildKey)
+import stapledons/sim/loop/actions (worldName, baskHere, restGain, driveText, kelvinText, buildKey, LensPlan, lensPlanOf)
+import stapledons/sim/loop/lens (lensIntegrationYears)
+import stapledons/sim/loop/hole (holeId, holeName, holeAt, holeStartLy, holeMassSun, holeSpeedKmS, throwPlan)
 import stapledons/sim/loop/bask (hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears)
 import stapledons/sim/hindsight (CommitSnapshot, captureAtCommit)
 import stapledons/sim/earth_link (emptyLink, sendPlan, Message)
@@ -86,14 +88,42 @@ pure func baseState(seed: int, setup: Setup) -> GameState = {
   truth: newTruth(seed, setup)
 }
 
--- Sol's opening at Standard difficulty: Earth year 0, the captain at core defaultParams'
--- startAge, the free mass core.availableKgStart, and the first look at the sky done.
-export pure func newGame(seed: int, setup: Setup) -> GameState {
-  let s0 = baseState(seed, setup);
-  let start = eventNow(s0, "start", "The ship waits at Sol", "Earth's clock is running. The captain chooses where to go.");
-  let (s1, evs) = lookAround(s0, stopLookS(), stopLookS(), true);
-  logEvents(s1, start :: evs)
+-- The opening. At Sol (setup opening "sol", the start before §1.7): Earth year 0, the captain at
+-- core defaultParams' startAge, the free mass core.availableKgStart, and the first look at the sky
+-- done. Canon's opening ("hole", §1.7, D-192; premise §1): see holeOpening.
+export pure func newGame(seed: int, setup: Setup) -> GameState =
+  if setup.opening == "hole" then holeOpening(seed, setup) else {
+    let s0 = baseState(seed, setup);
+    let start = eventNow(s0, "start", "The ship waits at Sol", "Earth's clock is running. The captain chooses where to go.");
+    let (s1, evs) = lookAround(s0, stopLookS(), stopLookS(), true);
+    logEvents(s1, start :: evs)
+  }
+
+-- Canon's opening (premise §1, design-decisions 2026-10-06): Earth year 0 is the emergence. The
+-- ship tumbles out of the rogue black hole's ergosphere, speed x N from the Sun (hole.ail), the
+-- crew's memories gone. Its records show the hole: a dark mass closing on the Sun, passing it when
+-- Earth's clock reads N; astern the sky is lensed. The hole throws the ship towards Earth (no
+-- mass spent: the hole's own rotation, a Penrose slingshot; the main game's timing), it coasts in
+-- and reaches Sol a few Earth years later, already spent from the clock. Earth did not know; the
+-- ship brings the news. Then the first look at the sky, from Sol as in the Sol start, so the
+-- universe, the ship's prior and the chart are the Sol start's, a few years later.
+pure func holeOpening(seed: int, setup: Setup) -> GameState {
+  let n = setup.earthClockYears;
+  let p0 = holeAt(n, 0.0);
+  let s0 = { baseState(seed, setup) | pos: p0, at: holeId(), atName: holeName() };
+  let d = holeStartLy(n);
+  let trip = throwPlan(n);
+  let emerge = eventNow(s0, "start", "Emergence", "The ship tumbles out of the ergosphere of a spinning black hole, ${lyWords(d)} from the Sun. Nobody aboard remembers how it got there; the Archive is confused.");
+  let records = eventNow(s0, "hole", "The ship's records", "A dark mass of ${formatFixed(holeMassSun(), 0)} suns closing on the Sun at ${formatFixed(holeSpeedKmS(), 0)} km/s: it passes the Sun when Earth's clock reads ${formatFixed(n, 0)}. Astern the sky is lensed, a dark disc inside a ring of bent starlight.");
+  let thrown = eventNow(s0, "hole", "Thrown clear", "The ergosphere flings the ship out, towards Earth. The drive spends nothing: the hole's own spin pays.");
+  let s1 = { s0 | tau: trip.tauTotal, t: trip.trip.galaxyTime, pos: origin(), at: "Sol", atName: "Sol", lastNewsFrame: frameOf(trip.trip.galaxyTime) };
+  let home = eventNow(s1, "arrival", "Arrival at Sol", "Earth: \"Welcome back. We lost contact years ago. Did the Alpha Centauri mission succeed?\" Nobody aboard remembers.");
+  let news = eventNow(s1, "hole", "The ship brings the news", "Earth did not know: the hole is dark and hangs almost still on the sky. Told where to look, its astrometry can confirm it within a year. Earth has ${formatFixed(n - s1.t, 0)} years.");
+  let (s2, evs) = lookAround(s1, stopLookS(), stopLookS(), true);
+  logEvents(s2, [emerge, records, thrown, home, news] ++ evs)
 }
+
+pure func lyWords(d: float) -> string = "${formatFixed(d, 1)} light-years"
 
 -- ------------------------------------------------------------------ looking
 
@@ -127,7 +157,10 @@ pure func signalEvents(s1: GameState, before: [Observation], fresh: [Observation
     let was = statusOf(w, before);
     let now = statusOf(w, s1.radioLedger);
     let name = worldName(w);
+    let beacon = any(\o. o.world == w && quantityName(o.quantity) == "beacon", fresh);
     if now == was then []
+    else if beacon && now == "candidate" then [eventNow(s1, "signal", "A beacon pulse from ${name}", "One second of narrowband, aimed at this star: someone there lists stars whose light shows life. Listen again to hear it come round.")]
+    else if beacon && now == "confirmed" then [eventNow(s1, "signal", "The beacon at ${name} comes round again", "Back on its schedule, aimed here: confirmed.")]
     else if now == "candidate" then [eventNow(s1, "signal", "A narrowband signal at ${name}", "A candidate: nothing natural is that narrow, but interference can be. Look again to confirm it.")]
     else if now == "confirmed" then [eventNow(s1, "signal", "The signal at ${name} is there again", "Seen again where its drift said it would be: confirmed.")]
     else if now == "not seen again" then [eventNow(s1, "signal", "The signal at ${name} is not there", "Looked for again where it would have shown, and not seen.")]
@@ -138,7 +171,7 @@ pure func uniqWorlds(xs: [string]) -> [string] = foldl(\acc x. if any(\y. y == x
 
 pure func lookAround(s: GameState, imagingLookS: float, radioLookS: float, withImaging: bool) -> (GameState, [Event]) {
   let look = s.looks + 1;
-  let rs = scanAtRest(s.truth, s.seed, s.pos, s.t, imagingLookS, radioLookS, withImaging, look, s.radioCands, map(\p. p.world, s.positions), s.beliefs, s.radioLedger, s.knowledge.predictive);
+  let rs = scanAtRest(s.truth, s.seed, s.pos, s.t, imagingLookS, radioLookS, withImaging, look, s.radioCands, map(\p. p.world, s.positions), s.beliefs, s.radioLedger, s.knowledge.predictive, s.setup.beacons);
   let sc = rs.scan;
   let s1 = refreshOptions(relearn({ s | truth: sc.truth, beliefs: mergeBeliefs(s.beliefs, sc.beliefs), positions: mergePositions(s.positions, sc.positions),
     radioLedger: s.radioLedger ++ rs.radio, radioCands: s.radioCands ++ rs.newCands, looks: look }));
@@ -321,7 +354,7 @@ type LifeRun = { life: Life, massKg: float, timed: [Timed], stop: Option[(float,
 pure func nonNegKg(x: float) -> float = if x > 0.0 then x else 0.0
 
 pure func ctxAt(s: GameState, c: Clock, gamma: float, inFlight: bool, massKg: float) -> Ctx =
-  { seed: s.seed, tau: c.tau, t: c.t, gamma: gamma, inFlight: inFlight, ledger: { s.ledger | freeMassKg: nonNegKg(s.ledger.freeMassKg - massKg) } }
+  { seed: s.seed, tau: c.tau, t: c.t, gamma: gamma, inFlight: inFlight, ledger: { s.ledger | freeMassKg: nonNegKg(s.ledger.freeMassKg - massKg) }, newsYears: lightAt(c) }
 
 pure func runLife(s: GameState, xs: [(float, int)], clockOf: float -> Clock, gamma: float, inFlight: bool) -> LifeRun =
   foldl(\acc x. match acc.stop {
@@ -349,17 +382,22 @@ pure func cardDecision(s: GameState, cd: Card, gamma: float, inFlight: bool) -> 
 pure func endingText(kind: string) -> string =
   if kind == "captain_died" then "The captain dies aboard, at the end of their years."
   else if kind == "earth_clock" then "Earth's clock runs out."
+  else if kind == "hole_pass" then "Earth's clock runs out: the rogue black hole passes the Sun."
   else if kind == "mutiny" then "The crew take the ship from the captain. Someone else will choose where it goes."
   else "The captain brings the ship home to Sol and ends the voyage."
 
 pure func endingTitle(kind: string) -> string =
   if kind == "captain_died" then "The captain's years end"
   else if kind == "earth_clock" then "Earth's time is up"
+  else if kind == "hole_pass" then "The hole passes the Sun"
   else if kind == "mutiny" then "Mutiny"
   else "The voyage ends at Sol"
 
-pure func endWith(s: GameState, kind: string) -> (GameState, [Event]) =
-  ({ s | phase: Over({ kind: kind, text: endingText(kind), universe: revealAtEnd(s.truth) }) }, [eventNow(s, "ending", endingTitle(kind), endingText(kind))])
+-- With canon's opening, Earth's clock running out is the hole's pass (the kind stays earth_clock).
+pure func endWith(s: GameState, kind: string) -> (GameState, [Event]) {
+  let words = if kind == "earth_clock" && s.setup.opening == "hole" then "hole_pass" else kind;
+  ({ s | phase: Over({ kind: kind, text: endingText(words), universe: revealAtEnd(s.truth), fate: revealFate(s.truth, s.setup, s.t) }) }, [eventNow(s, "ending", endingTitle(words), endingText(words))])
+}
 
 pure func continueFlight(s: GameState, f: Flight) -> (GameState, [Event]) {
   let leg = f.leg;
@@ -407,7 +445,20 @@ export pure func surveyDilemma(name: string) -> Dilemma {
     options: filter(\o. o.id != "deep_harvest_90d", d.options) }
 }
 
-pure func arrive(s: GameState, leg: Leg) -> (GameState, [Event]) {
+-- At the rogue hole (§1.7): the ship meets it where it is now (the leg was priced to where it
+-- would be; the difference is the hole's own motion over the profiles' few years, tens of AU),
+-- rests there and looks around; no world, so no hindsight and no survey.
+pure func arriveAtHole(s: GameState, leg: Leg) -> (GameState, [Event]) {
+  let s1 = { s | pos: holeAt(s.setup.earthClockYears, s.t), at: holeId(), atName: holeName(), legs: markArrived(s.legs), phase: Docked };
+  let arrived = eventNow(s1, "arrival", "Arrival at ${holeName()}", "The drive cools beside nothing at all: no light, no glare. Behind the hole the stars are bent into a ring.");
+  let (s2, evs) = lookAround(s1, stopLookS(), stopLookS(), true);
+  (s2, [arrived] ++ evs)
+}
+
+pure func arrive(s: GameState, leg: Leg) -> (GameState, [Event]) =
+  if leg.option.kind == "hole" then arriveAtHole(s, leg) else arriveAtWorld(s, leg)
+
+pure func arriveAtWorld(s: GameState, leg: Leg) -> (GameState, [Event]) {
   let o = leg.option;
   let s1 = { s | pos: o.pos, at: o.world, atName: o.name, visited: s.visited ++ [o.world], legs: markArrived(s.legs) };
   let arrived = eventNow(s1, "arrival", "Arrival at ${o.name}", if o.isHome then "The ship is home at Sol." else "The drive cools. The ship is there.");
@@ -463,6 +514,10 @@ pure func restEnd(s: GameState, years: float) -> RestEnd {
 
 pure func nonNeg(x: float) -> float = if x > 0.0 then x else 0.0
 
+-- Where the ship rests at Earth's clock t: where it was, or, at the rogue hole, with the hole as
+-- it closes on the Sun (§1.7).
+pure func restPos(s: GameState, t: float) -> Vec3 = if s.at == holeId() then holeAt(s.setup.earthClockYears, t) else s.pos
+
 -- The span of a rest that ends at a limit: the time left to it, never beyond the rest, and the
 -- whole rest when the subtraction rounds just short of a limit the rest reaches exactly.
 pure func spanTo(left: float, years: float, reached: float -> bool) -> float {
@@ -494,7 +549,7 @@ pure func advanceRest(s: GameState, years: float) -> (GameState, [Event], bool) 
   let marked = foldl(\a d. restStep(s, a, d, true), { timed: [], frame: s.lastNewsFrame, seq: 0 }, restMarkTimes(span));
   let acc = restStep(s, marked, span, false);
   let evs = map(\x. x.ev, sortBy(byTime, acc.timed ++ reply ++ lr.timed));
-  let s1 = withLife({ s | tau: c1.tau, t: c1.t, lastNewsFrame: acc.frame, pendingReply: if length(reply) > 0 then None else s.pendingReply }, lr);
+  let s1 = withLife({ s | tau: c1.tau, t: c1.t, pos: restPos(s, c1.t), lastNewsFrame: acc.frame, pendingReply: if length(reply) > 0 then None else s.pendingReply }, lr);
   match lr.stop {
     Some((_, LMutiny)) => { let (s2, e2) = endWith(s1, "mutiny"); (s2, evs ++ e2, true) },
     Some((_, LCard(cd))) => ({ s1 | phase: Council(cardDecision(s1, cd, 1.0, false)) }, evs, false),
@@ -668,6 +723,42 @@ pure func radiatorsOnline(before: GameState, after: GameState, evs: [Event]) -> 
     None => evs
   }
 
+-- A lens look (loop-lab §1.6; actions.lensPlanOf): the ship flies to the focal point opposite the
+-- world and integrates there, then flies back. Both clocks run as a rest over the trip's ship
+-- time and the integration (the crew's years, Earth's news and answer, the limits); Earth's clock
+-- then takes the trip's extra coordinate time, and the free mass pays the trip both ways. On the
+-- line the dish listens the whole integration (a beacon aimed at this star is on the same axis)
+-- and the telescope records the lensed world (truth.lensScan). The ship ends where it began. A
+-- crew card that stops the rest early cuts the integration to the time held on the line.
+pure func lensStep(s: GameState, a: Action) -> (GameState, [Event]) =
+  match find(\o. "${show(o.index)}g" == a.key, s.options) {
+    None => (s, []),
+    Some(o) => match lensPlanOf(s, o) {
+      None => (s, []),
+      Some(p) => {
+        let integ = lensIntegrationYears();
+        let le = eventNow(s, "lens", a.label, "Out ${formatFixed(p.geom.focalAu, 0)} AU behind ${p.here.name}, opposite the world, to hold on the focal line.");
+        let out = { s | pos: p.geom.focalPos, ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - 2.0 * p.trip.cost.massKg } };
+        let (s1, revs, over) = advanceRest(out, 2.0 * p.trip.cost.shipYears + integ);
+        if over then ({ s1 | pos: s.pos }, [le] ++ revs)
+        else {
+          let extra = 2.0 * (p.trip.cost.earthYears - p.trip.cost.shipYears);
+          let s1t = { s1 | t: s1.t + (if extra > 0.0 then extra else 0.0) };
+          if s1t.t >= s.setup.earthClockYears then { let (s2, e2) = endWith({ s1t | pos: s.pos }, "earth_clock"); (s2, [le] ++ revs ++ e2) }
+          else {
+            let held = s1.tau - s.tau - 2.0 * p.trip.cost.shipYears;
+            let heldS = (if held > 0.0 then held else 0.0) * julianYearS();
+            let (s2, oevs) = lookAround(settled(s1t), 0.0, heldS, false);
+            let ls = lensScan(s2.truth, p.geom.focalPos, s2.t, o.world, p.geom.gainRelSun, heldS, s2.beliefs, s2.radioLedger, s2.knowledge.predictive);
+            let s3 = refreshOptions(relearn({ s2 | pos: s.pos, beliefs: mergeBeliefs(s2.beliefs, ls.beliefs) }));
+            let what = if ls.records == 0 then "The lensed light is too faint to read." else "A whole-planet spectrum, the planet resolved from its star.";
+            (s3, [le] ++ revs ++ oevs ++ [eventNow(s3, "lens", "The lens look at ${o.name} is done", what)])
+          }
+        }
+      }
+    }
+  }
+
 pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal] =
   if a.kind == "plan" then match findPlan(s, a.key) {
     None => Err({ key: a.key, reason: "no plan with key ${a.key}" }),
@@ -693,6 +784,7 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
   else if a.kind == "wait" then Ok(waitHere(s, a.cost.shipYears))
   else if a.kind == "stare" then Ok(stareHere(s, a))
   else if a.kind == "build" then buildRadiators(s)
+  else if a.kind == "lens" then Ok(lensStep(s, a))
   else if a.kind == "end" then Ok(endWith(s, "ended_at_sol"))
   else if a.kind == "ask" then Ok((s, []))
   else Err({ key: a.key, reason: "unknown action kind ${a.kind}" })
@@ -715,7 +807,7 @@ pure func refusalFor(s: GameState, key: string) -> Refusal =
 
 -- The stretch of time a step moved, for the Bridge's "while you were away" line: the clocks
 -- before and after (their difference is the time passed) and the news and answers received.
-pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare"
+pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "lens"
 
 pure func stretchOf(before: GameState, after: GameState, kind: string, evs: [Event]) -> StretchView {
   let news = filter(\e. e.kind == "news", evs);

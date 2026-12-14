@@ -25,7 +25,7 @@ module stapledons/sim/loop/life
 -- Pure, integer population maths (crew_core), strict-bytecode clean. Seeded by the run's seed
 -- only; replays byte for byte.
 
-import pkg/sunholo/crew_core/cohorts (Cohort, Population, Signal, years as spreadDecades, headcount, total, pressure, shift, yearsTo, drift, hear, setBirthPolicy, promote)
+import pkg/sunholo/crew_core/cohorts (Cohort, Population, Signal, BirthOdds, years as spreadDecades, headcount, total, pressure, shift, yearsToTrusting, birthOdds, drift, hear, setBirthPolicy, promote)
 import stapledons/sim/crew_names (nameCrewFit)
 import stapledons/sim/crew (CrewName)
 import stapledons/sim/rng (zeroRng, keyed, idHash, top53)
@@ -34,8 +34,9 @@ import stapledons/sim/strategy_decisions (Dilemma, DilemmaOption, DilemmaEffect,
 import std/list (map, filter, flatMap, foldl, find, any, length, range, take, drop, zip, head)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/math (intToFloat, floatToInt, floor)
-import std/string (join, endsWith, startsWith)
+import stapledons/sim/home_tiers (homeTier16, tierLine16)
+import std/math (intToFloat, floatToInt, floor, sqrt)
+import std/string (join, endsWith, startsWith, replace)
 
 -- ------------------------------------------------------------------ types
 
@@ -74,12 +75,18 @@ export type Life = {
   peak: int,
   growthMassKg: float,
   griefT: float,
+  griefTier: int,
+  founderLosses: int,
+  vigils: int,
+  lostFounder: string,
   births: int,
   ended: bool
 }
 
--- What the ship is like at a year step: the clocks, the cruise's gamma (1 at rest), the stocks.
-export type Ctx = { seed: int, tau: float, t: float, gamma: float, inFlight: bool, ledger: StrategyLedger }
+-- What the ship is like at a year step: the clocks, the cruise's gamma (1 at rest), the stocks,
+-- and newsYears: the Earth year of the newest light from home reaching the ship (what the crew
+-- have heard of home, never Earth's clock itself).
+export type Ctx = { seed: int, tau: float, t: float, gamma: float, inFlight: bool, ledger: StrategyLedger, newsYears: float }
 
 -- A note for the ribbon (a featured death, a successor, a generation coming of age).
 export type Note = { title: string, text: string }
@@ -157,6 +164,10 @@ export pure func newLife(seed: int, on: bool) -> Life = {
   peak: total(foundingPopulation(seed)),
   growthMassKg: 0.0,
   griefT: 0.0,
+  griefTier: 4,
+  founderLosses: 0,
+  vigils: 0,
+  lostFounder: "",
   births: 0,
   ended: false
 }
@@ -272,11 +283,28 @@ export type BirthsPreview = { births: int, growth: int, massKg: float }
 export pure func birthsPreview(l: Life, policy: string, short: [string]) -> BirthsPreview = match setBirthPolicy(l.pop, policy) {
   Err(_) => { births: 0, growth: 0, massKg: 0.0 },
   Ok(p) => {
-    let q = yearsTo(p, p.year + 1, short);
+    let q = yearsToTrusting(p, p.year + 1, short);
     let grown = total(q) - l.peak;
     { births: q.births - p.births, growth: total(q) - total(p), massKg: if grown > 0 then intToFloat(grown) * personKg() else 0.0 }
   }
 }
+
+-- Births follow the people's mood (Mark, 2026-12-14: "births I guess should match the mood of
+-- the people"): crew_core 0.7.0's trust-weighted year (yearsToTrusting) has the year's births at the
+-- policy's rate times the share of adults who are calm (content or uneasy) times the share who
+-- trust the captain (high or fair). The policy's rate is the ceiling; strain, grief and lost faith
+-- defer children (fertility falls with insecurity, stress and low institutional trust: Sobotka,
+-- Skirbekk & Philipov 2011; Comolli 2017; Aassve, Billari & Pessin 2016; Aassve, Le Moglie &
+-- Mencarini 2021). The rates per thousand fertile adults (20 to 44) a year: the policy's, and what
+-- the people's mood lets through now.
+export type MoodRate = { policy: int, mood: int }
+
+export pure func moodRate(p: Population) -> MoodRate = {
+  let o = birthOdds(p, true);
+  { policy: o.rate, mood: o.rate * o.calm / 1000 * o.trusting / 1000 }
+}
+
+pure func moodRateFor(l: Life, policy: string) -> MoodRate = match setBirthPolicy(l.pop, policy) { Ok(p) => moodRate(p), Err(_) => moodRate(l.pop) }
 
 -- RES-43: 35,000 kg for 500 more people, 70 kg each (D-69, D-75).
 export pure func personKg() -> float = 70.0
@@ -292,14 +320,17 @@ export pure func badgesFor(l: Life, ctx: Ctx, card: Card, o: CardOpt) -> [string
     (if o.bind.archive == 0.0 then [] else ["Archive trust ${signedPct(o.bind.archive)}"]);
   let births = if o.bind.policy == "" then [] else {
     let b = birthsPreview(l, o.bind.policy, shortOf(ctx, l));
-    ["${o.bind.policy} births: ${show(b.births)} a year", "${grouped(floatToInt(floor(b.massKg + 0.5)))} kg of drive mass a year"]
+    let r = moodRateFor(l, o.bind.policy);
+    ["${o.bind.policy} births: ${show(b.births)} a year", "${grouped(floatToInt(floor(b.massKg + 0.5)))} kg of drive mass a year",
+     if r.mood < r.policy then "the people's mood: ${show(r.mood)} of ${show(r.policy)} per 1,000" else "the people's mood: all ${show(r.policy)} per 1,000"]
   };
   let none = if imp == [] && who == [] && stocks == [] && births == [] then ["changes nothing now"] else [];
   births ++ imp ++ who ++ stocks ++ none
 }
 
 -- The ship's shortages as crew_core reads them: a stock under a fifth, and the free mass under the
--- quartermaster's reserve (a quarter of the start): then no birth may take drive mass, and the
+-- quartermaster's reserve (5 t, a tenth of canon's 50 t; RES-44 leaves 15 t after the canon's
+-- growth to 1,500, so the reserve binds only past it): then no birth may take drive mass, and the
 -- year's births only replace the year's dead from the ecology's own mass (replaceDead), never
 -- above the most the ship has carried.
 export pure func reserveKg() -> float = 5000.0
@@ -387,19 +418,22 @@ pure func cardFromSource(src: Source) -> Option[Card] = match templateOf(src.tem
 
 -- strategy_decisions' Earth grief, bound to the people (its cohesion and calibration numbers are
 -- the frozen drivers'; the 30-day sabbatical is not a stop of the ship, so no clock moves).
-pure func griefCard() -> Card {
+pure func griefCard(tier: int, years: float) -> Card {
   let d = earthGriefCrisis();
+  let whole = floatToInt(floor(years));
+  let news = replace(tierLine16(tier, whole), "%s", grouped(whole));
   let b = \id. if id == "grief_sabbatical" then { bind0() | lift: ["all"], liftBy: 200, speaker: 5, garden: 0.0 - 0.03 }
     else if id == "memorial_split_watch" then { bind0() | lift: ["founders"], liftBy: 150 }
     else { bind0() | sour: ["all"], sourBy: 150, speaker: 0 - 10 };
-  { id: d.id, title: d.title, brief: d.brief, speaker: "counselor", words: d.brief,
+  { id: d.id, title: d.title, brief: "The news reaching us from home: ${news} The founders grieve what home has lost since we left.", speaker: "counselor",
+    words: "The newest light from home says it plainly. ${news} People are asking for time to grieve.",
     options: map(\o. { id: o.id, label: o.label, summary: o.summary, bind: b(o.id) }, d.options) }
 }
 
 -- Every card the people can raise, by title (make loop-corpus, design §6.4): the canon scenarios,
 -- Earth grief and the birth council. The mutiny warning is named after its department.
 export pure func cardCatalogue() -> [string] =
-  flatMap(\src. match cardFromSource(src) { Some(c) => [c.title], None => [] }, sources()) ++ [griefCard().title, birthCard().title]
+  flatMap(\src. match cardFromSource(src) { Some(c) => [c.title], None => [] }, sources()) ++ [(griefCard(5, 35.0)).title, birthCard().title]
 
 -- The birth council (D-71): the captain's lever, with what each policy costs in people and mass.
 export pure func birthCouncil() -> Card = birthCard()
@@ -455,12 +489,61 @@ pure func warningCard(p: Population) -> Card {
 pure func eligible(l: Life, ctx: Ctx, year: int, t: PacedTemplate) -> bool {
   let cooled = match find(\x. x.id == t.id, l.seen) { Some(x) => intToFloat(year - x.year) >= t.cooldownYears, None => true };
   let base = cooled && intToFloat(year) >= t.minShipYear && ctx.gamma >= t.minGamma;
-  base && (if t.id == "commons_coming_of_age" then year >= 18
-    else if t.id == "commons_earth_vigil" then ctx.t >= 200.0
-    else if t.id == "commons_birth_permit_ring" then l.pop.birthPolicy == "restrict"
+  base && not triggered(t.id) && (if t.id == "commons_coming_of_age" then year >= 18
     else if t.id == "commons_red_edge_harvest" then ctx.ledger.gardenYield >= 0.5
     else true)
 }
+
+-- ------------------------------------------------------------------ cards the ship's state raises
+
+-- Four cards come from what happens aboard and outside, not from the lottery (Mark, 2026-12-14:
+-- the corpus never reached them in 8 seeds). Each keeps its template's minimum ship year and
+-- cooldown, and each is due at the first whole ship year its situation holds:
+--   Starbow Awe     a leg cruising at 0.9c or more (gamma 2.294), where the sky crowds forward
+--                   into the starbow (canon lore/archive/starbow.md, unlocked "cruise_above_0.9c")
+--   Earth-Link      the newest news from home crosses into a home tier where the people the
+--   Grief           founders left are passing or gone (canon home tiers, home_tiers.tierLine16:
+--                   35 Earth years "your parents' generation is passing", 55 "gone", 90
+--                   "everyone you knew is gone, or nearly", 130, 250, ...): what the crew hear, not
+--                   Earth's clock
+--   Founder Vigil   a founding officer (one who left Earth with the ship) has died since the last
+--                   vigil: the elder founders keep a remembrance of Earth
+--   Birth-Permit    births are restricted while the people want more children than the quota
+--   Registry        allows (the births their calm would bring under the charter's rate exceed the
+--                   restricted rate): forged permits follow wanted births a quota forbids
+pure func triggered(id: string) -> bool = id == "cosmic_starbow_vertigo" || id == "commons_earth_vigil" || id == "commons_birth_permit_ring"
+
+export pure func starbowGamma() -> float = 1.0 / sqrt(1.0 - 0.81)
+
+pure func cooledFor(l: Life, year: int, id: string) -> bool = match templateOf(id) {
+  None => false,
+  Some(t) => intToFloat(year) >= t.minShipYear && (match find(\x. x.id == id, l.seen) { Some(x) => intToFloat(year - x.year) >= t.cooldownYears, None => true })
+}
+
+-- The children the people want: the charter's rate times the calm share (crew_core birthOdds
+-- without the trust weighting: distrust of the captain defers births the ship allows, it does not
+-- make a family want fewer). Over the restricted quota, permits get forged.
+export pure func wantsOverQuota(l: Life) -> bool = match setBirthPolicy(l.pop, "hold") {
+  Err(_) => false,
+  Ok(h) => { let o = birthOdds(h, false); l.pop.birthPolicy == "restrict" && o.rate * o.calm / 1000 > (moodRate(l.pop)).policy }
+}
+
+pure func newsTier(ctx: Ctx) -> int = homeTier16(ctx.newsYears)
+
+pure func sourceCard(id: string) -> Option[Card] = match find(\src. src.template == id, sources()) { Some(src) => cardFromSource(src), None => None }
+
+pure func vigilCard(l: Life) -> Option[Card] = match sourceCard("commons_earth_vigil") {
+  None => None,
+  Some(c) => Some({ c | brief: "${l.lostFounder}, who left Earth with the ship, has died. The elder founders hang hand-folded lanterns along the Commons canal in remembrance of home; ship-born apprentices gather quietly to listen to recorded rainstorms.",
+    words: "The founders want to keep a vigil for ${l.lostFounder}, and for Earth. The ship-born are watching how we honour the ones who left home." })
+}
+
+pure func stateCard(l: Life, ctx: Ctx, year: int) -> Option[Card] =
+  if newsTier(ctx) >= 5 && newsTier(ctx) > l.griefTier then Some(griefCard(newsTier(ctx), ctx.newsYears))
+  else if l.founderLosses > l.vigils && cooledFor(l, year, "commons_earth_vigil") then vigilCard(l)
+  else if wantsOverQuota(l) && cooledFor(l, year, "commons_birth_permit_ring") then sourceCard("commons_birth_permit_ring")
+  else if ctx.inFlight && ctx.gamma >= starbowGamma() && cooledFor(l, year, "cosmic_starbow_vertigo") then sourceCard("cosmic_starbow_vertigo")
+  else None
 
 -- The weight of a card now: the template's own, raised where the ship's state calls for it.
 pure func weightOf(ctx: Ctx, t: PacedTemplate) -> int {
@@ -482,20 +565,22 @@ pure func pickWeighted(seed: int, key: string, xs: [(Card, int)]) -> Option[Card
   }
 }
 
--- The card due at a year step, if any: the mutiny warning first, Earth grief when home has moved
--- on a century and a half since the last, the birth council at year 2 and every 20 years after,
--- else one of the library's events when its time has come.
+-- The card due at a year step, if any: the mutiny warning first, the birth council at year 2 and
+-- every 20 years after, then a card the ship's state raises (stateCard), else one of the library's
+-- events when its time has come.
 pure func dueCard(l: Life, ctx: Ctx, year: int) -> Option[Card] =
   if not l.warned && unrestMilli(l.pop) >= 350 then Some(warningCard(l.pop))
   else if year == 2 || (year > 2 && (year - 2) % 20 == 0) then Some(birthCard())
-  else if year < l.nextCardYear then None
-  else if ctx.t - l.griefT >= 150.0 then Some(griefCard())
+  else match stateCard(l, ctx, year) {
+  Some(c) => Some(c),
+  None => if year < l.nextCardYear then None
   else {
     let cands = flatMap(\src. match templateOf(src.template) {
       Some(t) => if eligible(l, ctx, year, t) then match cardFromSource(src) { Some(c) => [(c, weightOf(ctx, t))], None => [] } else [],
       None => []
     }, sources());
     pickWeighted(ctx.seed, "card:${show(year)}", cands)
+  }
   }
 
 -- ------------------------------------------------------------------ the yearly step
@@ -535,8 +620,12 @@ pure func freshName(seed: int, role: string, gen: int, taken: [string], tries: i
   if any(\t. t == name, taken) && tries < 8 then freshName(seed, role, gen, taken, tries + 1) else name
 }
 
+-- A founding officer (generation 1, who left Earth with the ship) who dies is counted for the
+-- founders' vigil.
 pure func deaths(l: Life, ctx: Ctx, year: int) -> (Life, [Note]) =
-  foldl(\acc f. match acc { (l2, ns) => if ageOf(f, intToFloat(year)) >= f.deathAge then match succeed(l2, ctx, year, f) { (l3, ns3) => (l3, ns ++ ns3) } else acc }, (l, []), l.featured)
+  foldl(\acc f. match acc { (l2, ns) => if ageOf(f, intToFloat(year)) >= f.deathAge then match succeed(l2, ctx, year, f) {
+    (l3, ns3) => (if f.generation == 1 then { l3 | founderLosses: l3.founderLosses + 1, lostFounder: f.name } else l3, ns ++ ns3)
+  } else acc }, (l, []), l.featured)
 
 -- One year: the weeks' drift, the population's year, the mass growth takes, the featured crew's
 -- deaths, then mutiny or a card. A run without life (recorded before L2) never changes.
@@ -545,7 +634,7 @@ export pure func yearTick(l: Life, ctx: Ctx, year: int) -> Tick =
   else {
     let short = shortOf(ctx, l);
     let drifted = drift(l.pop, year * 364, signalsOf(l, ctx), short);
-    let stepped0 = yearsTo(drifted, year, short);
+    let stepped0 = yearsToTrusting(drifted, year, short);
     let reserveYear = any(\x. x == "mass", short);
     let stepped = if reserveYear then replaceDead(stepped0, minI(stepped0.deaths - drifted.deaths, l.peak - total(stepped0))) else stepped0;
     let grown = total(stepped) - l.peak;
@@ -562,6 +651,7 @@ export pure func yearTick(l: Life, ctx: Ctx, year: int) -> Tick =
         let seen = filter(\x. x.id != c.id, l3.seen) ++ [{ id: c.id, year: year }];
         let l4 = { l3 | card: Some(c), seen: seen, nextCardYear: if c.id == "mutiny_warning" then l3.nextCardYear else year + gap,
           warned: l3.warned || c.id == "mutiny_warning", warnedAt: if c.id == "mutiny_warning" then year else l3.warnedAt, griefT: if c.id == "crisis_earth_grief" then ctx.t else l3.griefT,
+          griefTier: if c.id == "crisis_earth_grief" then newsTier(ctx) else l3.griefTier, vigils: if c.id == "commons_earth_vigil" then l3.founderLosses else l3.vigils,
           pop: if c.id == "crisis_earth_grief" then hear(l3.pop, "grief:${show(year)}", "deep_time", false) else l3.pop };
         { life: l4, notes: notes, massKg: kg, card: Some(c), mutiny: false }
       }

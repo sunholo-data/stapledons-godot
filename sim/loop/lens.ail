@@ -1,0 +1,54 @@
+module stapledons/sim/loop/lens
+
+-- R3-LOOP-LAB §1.6 (design loop-lab.md "Beacons and the lens"): a star as the ship's telescope.
+-- A star's gravity bends the light of anything behind it onto a focal line on the far side
+-- (signals-and-instruments §4.4). The ship flies out along the line opposite a target, integrates,
+-- and flies back. The maths is sunholo/observe lens (OB-168..OB-187); this module only places it.
+-- Pure: no truth, only what the ship knows (the star it rests at, where it saw the target).
+--
+--   where         rays passing at 1.05 stellar radii, the practical minimum clear of the
+--                 corona (Turyshev & Andersson 2003: b/R 1.05 to 1.35; the Sun 604 AU)
+--   gain          on the axis at 1 um, 4 pi^2 r_g / lambda (the Sun 1.17e11); a planet is
+--                 resolved from its star there (Turyshev et al. 2018)
+--   how long      90 days on the line (Design: the canon's "months"; a spectrum needs far less,
+--                 an image years, Turyshev et al. 2018)
+--   what it gives a whole-planet spectrum at the lensed S/N (observe lens.lensedLookSnr with the
+--                 ship's 10 m telescope; the reference S/N 10^3 in 1 s for a 1 m telescope and
+--                 an Earth twin at 30 pc)
+--   radio         nothing here: at the hydrogen line the Sun's corona moves the focus out to
+--                 0.60 ly (observe lens.solarPlasmaNearestFocusM); no other star's corona is known
+
+import pkg/sunholo/observe/lens (solarGmM3S2, focusAtImpactM, onAxisGain, solarPlasmaNearestFocusM, lensedLookSnr)
+import pkg/sunholo/observe/constants (auM, lightYearM, solarRadiusM)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+
+export type LensGeom = { focalAu: float, focalPos: Vec3, gain: float, gainRelSun: float, distanceLy: float, twinSnr: float }
+
+export pure func lensImpact() -> float = 1.05
+export pure func lensWavelengthM() -> float = 0.000001
+export pure func lensIntegrationYears() -> float = 90.0 / 365.25
+export pure func lensApertureM() -> float = 10.0
+export pure func hydrogenLineHz() -> float = 1420405752.0
+
+-- How far out the hydrogen line focuses behind the Sun (AU).
+export pure func sunRadioFocusAu() -> float = solarPlasmaNearestFocusM(hydrogenLineHz()) / auM()
+
+pure func scaleV(a: Vec3, k: float) -> Vec3 = { x: a.x * k, y: a.y * k, z: a.z * k }
+
+-- The lens of a star of rSun, mSun at star, looking at target: the focal point opposite it.
+export pure func lensGeometry(star: Vec3, rSun: float, mSun: float, target: Vec3) -> LensGeom {
+  let gm = mSun * solarGmM3S2();
+  let z = focusAtImpactM(rSun * solarRadiusM(), gm, lensImpact());
+  let d = norm(sub(target, star));
+  let w = if d > 0.0 then scaleV(sub(target, star), 1.0 / d) else { x: 0.0, y: 0.0, z: 1.0 };
+  let g = onAxisGain(gm, lensWavelengthM());
+  let rel = g / onAxisGain(solarGmM3S2(), lensWavelengthM());
+  {
+    focalAu: z / auM(),
+    focalPos: sub(star, scaleV(w, z / lightYearM())),
+    gain: g,
+    gainRelSun: rel,
+    distanceLy: d,
+    twinSnr: lensedLookSnr(d * lightYearM(), lensApertureM(), lensIntegrationYears() * 365.25 * 86400.0, 1.0, rel)
+  }
+}

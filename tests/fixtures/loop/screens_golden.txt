@@ -15,7 +15,8 @@ SHIP   █████████████▋░░░░░░░░░░�
 EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
 LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
-crew 1,032 aboard · calm 84% · trust 71% · unrest 22% · births: hold                                
+crew 1,032 aboard · calm 84% · trust 71% · unrest 22%                                               
+ births: hold · mood lowering them: 29 of 48 a year per 1,000 adults 20-44                          
  where the mass went: 2,940 kg of free mass  became 42 more people, 70 kg each                      
  (°_°) Niamh  (^_^) Lakshmi  (>_<) Isha  (-_-) Yusuf  (;_;) Selam                                   
                                                                                                     
@@ -116,7 +117,8 @@ SHIP   █████████████▋░░░░░░░░░░�
 EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
 LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
-crew 1,032 aboard · calm 84% · trust 71% · unrest 22% · births: hold                                
+crew 1,032 aboard · calm 84% · trust 71% · unrest 22%                                               
+ births: hold · mood lowering them: 29 of 48 a year per 1,000 adults 20-44                          
  where the mass went: 2,940 kg of free mass  became 42 more people, 70 kg each                      
  (°_°) Niamh  (^_^) Lakshmi  (>_<) Isha  (-_-) Yusuf  (;_;) Selam                                   
                                                                                                     
@@ -164,13 +166,13 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-hindsight Tau Ceti e · light left at -11.9 · committed 0.00 · arrived 14.3 (Earth years)            
-the light was 11.9 y old at commit, 26.2 y old by arrival · hint · seen: o2_ch4                     
-   ⚠ abiotic oxygen can mimic life                                                                  
+arrived Tau Ceti e                                                                                  
+◉ microbial mats · the light was right                                                              
+What the light showed was still there.                                                              
                                                                                                     
               light said         predicted          there                                           
 sterile       ██▍░░░░░ 30%       ██▎░░░░░ 28%       ·                                               
-microbial     ██▊░░░░░ 35%       ██▉░░░░░ 36%       ◉ microbial mats                                
+microbial     ██▊░░░░░ 35%       ██▉░░░░░ 36%       ◉                                               
 complex       █▎░░░░░░ 15%       █▎░░░░░░ 16%       ·                                               
 pretech       ▍░░░░░░░ 5%        ▍░░░░░░░ 5%        ·                                               
 technological ▊░░░░░░░ 10%       ▊░░░░░░░ 10%       ·                                               
@@ -178,8 +180,9 @@ remnant       ▎░░░░░░░ 3%        ▎░░░░░░░ 3%    
 transcended   ▏░░░░░░░ 1%        ▏░░░░░░░ 1%        ·                                               
 ecocide       ▏░░░░░░░ 1%        ▏░░░░░░░ 1%        ·                                               
                                                                                                     
-the light was right                                                                                 
-What the light showed was still there.                                                              
+hindsight Tau Ceti e · light left at -11.9 · committed 0.00 · arrived 14.3 (Earth years)            
+the light was 11.9 y old at commit, 26.2 y old by arrival · hint · seen: o2_ch4                     
+   ⚠ abiotic oxygen can mimic life                                                                  
                                                                                                     
 decision Tau Ceti e: how long to stay                                                               
    A longer survey learns more and costs ship time.                                                 
@@ -262,6 +265,8 @@ keys   the action bar at the bottom always lists what you can do now, and every 
      redrawn)                                                                                       
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
    every rest keeps starlight as drive energy (☀ +kg)   [u] hot radiators, so rests keep more       
+   [g] lens look at the picked star: fly out on this star's focal line opposite it, 90 days, and    
+     back                                                                                           
    [v] ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you
      answer a crew card, its speaker answers you                                                    
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
@@ -290,6 +295,7 @@ colours
 the people aboard  1,032 aboard · 61 born · 19 died · 48 born aboard · oldest 63                    
    births: hold (the birth council sets it) · 2,940 kg of drive mass turned into people (70 kg each 
      above the most aboard)                                                                         
+   mood lowering them: 29 of 48 a year per 1,000 adults 20-44                                       
    unrest 22% of adults trust the captain little or not at all: a warning at 35%, a mutiny at 50%   
      two years after it                                                                             
                                                                                                     
@@ -332,7 +338,8 @@ SHIP   █████████████▋░░░░░░░░░░�
 EARTH  █▋░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4,210 of 100,000 y · 95,790 left                    
 LIGHT  ████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 12.0 y old · sent 4,198         
                                                                                                     
-crew 1,032 aboard · calm 84% · trust 71% · unrest 22% · births: hold                                
+crew 1,032 aboard · calm 84% · trust 71% · unrest 22%                                               
+ births: hold · mood lowering them: 29 of 48 a year per 1,000 adults 20-44                          
  where the mass went: 2,940 kg of free mass  became 42 more people, 70 kg each                      
  (°_°) Niamh  (^_^) Lakshmi  (>_<) Isha  (-_-) Yusuf  (;_;) Selam                                   
                                                                                                     
