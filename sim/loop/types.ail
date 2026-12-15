@@ -47,13 +47,14 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
 --                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
 --                  the start before it: the ship waits at Sol and Earth has 100,000 years
---   difficulty     with the hole: "gentle" | "standard" | "hard", N = 24,000 | 16,000 | 10,000
---                  Earth years (earth-fate-home R1, D-87); "" at Sol
+--   difficulty     with the hole: "standard" | "hard" | "harshest", N = 24,000 | 16,000 | 10,000
+--                  Earth years (D-195; under the first labels "gentle" | "standard" | "hard"); "" at Sol
 --
 -- The setup ids a run header names (record.setupFor): "standard" is the Sol start (every run
--- recorded before §1.7 says it), "sol" the same start named for what it is, "hole-gentle",
--- "hole-standard" and "hole-hard" canon's opening at each difficulty (make play's default is
--- hole-standard), "test-dilemma" the Sol start with the test dilemma.
+-- recorded before §1.7 says it), "sol" the same start named for what it is, "canon-standard",
+-- "canon-hard" and "canon-harshest" canon's opening at each difficulty (make play's default is
+-- canon-standard, 24,000 years; D-195), "hole-gentle", "hole-standard" and "hole-hard" the same
+-- opening under its first labels (runs recorded before D-195), "test-dilemma" the Sol start with the test dilemma.
 export type Setup = {
   setupId: string,
   universe: string,
@@ -81,26 +82,37 @@ export pure func defaultSetup() -> Setup = {
   difficulty: ""
 }
 
--- N, Earth's years from the emergence to the hole's pass, per difficulty (earth-fate-home R1:
--- Gentle 24,000, Standard 16,000, Hard 10,000; Mark 2026-10-19, D-87; D-192 "N ... instead of
--- 100,000"). An unknown difficulty reads as Standard; difficultyKnown says which are known.
-export pure func difficulties() -> [string] = ["gentle", "standard", "hard"]
-export pure func difficultyKnown(d: string) -> bool = d == "gentle" || d == "standard" || d == "hard"
+-- N, Earth's years from the emergence to the hole's pass, per difficulty. D-195 (Mark,
+-- 2026-12-15: "I favour epicness if it makes sense but 24k years is still epic"): the measured
+-- luck is the same at every clock (loop-lab §1.7), so the default is the longest canon clock:
+-- Standard 24,000, Hard 16,000, Harshest 10,000 (earth-fate-home R1's range, D-192). Setup ids
+-- `canon-<difficulty>`. An unknown difficulty reads as Standard; difficultyKnown says which are.
+export pure func difficulties() -> [string] = ["standard", "hard", "harshest"]
+export pure func difficultyKnown(d: string) -> bool = d == "standard" || d == "hard" || d == "harshest"
 export pure func difficultyYears(d: string) -> float =
-  if d == "gentle" then 24000.0 else if d == "hard" then 10000.0 else 16000.0
+  if d == "harshest" then 10000.0 else if d == "hard" then 16000.0 else 24000.0
 
 -- Canon's opening (§1.7) at a difficulty: the play default is canonSetup("standard").
-export pure func canonSetup(d: string) -> Setup = {
-  setupId: "hole-${if difficultyKnown(d) then d else "standard"}",
+export pure func canonSetup(d: string) -> Setup = holeSetupOf("canon", if difficultyKnown(d) then d else "standard", difficultyYears(d))
+
+-- The first labels (2026-12-14, before D-195; earth-fate-home R1 as it then read): Gentle 24,000,
+-- Standard 16,000, Hard 10,000, setup ids `hole-<label>`. Kept so runs recorded under them
+-- replay from their header with the clock and the words they were played with.
+export pure func legacyDifficultyKnown(d: string) -> bool = d == "gentle" || d == "standard" || d == "hard"
+export pure func legacyHoleSetup(d: string) -> Setup =
+  holeSetupOf("hole", d, if d == "gentle" then 24000.0 else if d == "hard" then 10000.0 else 16000.0)
+
+pure func holeSetupOf(prefix: string, d: string, n: float) -> Setup = {
+  setupId: "${prefix}-${d}",
   universe: "select",
-  earthClockYears: difficultyYears(d),
+  earthClockYears: n,
   endAge: 100.0,
   maxCandidates: 12,
   testDilemmaAt: None,
   life: true,
   beacons: true,
   opening: "hole",
-  difficulty: if difficultyKnown(d) then d else "standard"
+  difficulty: d
 }
 
 -- ------------------------------------------------------------------ actions

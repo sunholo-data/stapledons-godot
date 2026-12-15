@@ -69,15 +69,17 @@ loop-bask: ## R3-LOOP-LAB §1.4: what a bask gains at every embedded star (a fin
 # chance of minds the View shows, the universe's prior share of minds among living worlds, the
 # minds worlds the truth holds within Earth's clock, how many the captain could reach alive, and
 # how many are in radio reach of Sol. Reads the hidden truth, so it is an offline evaluator
-# (sim/tools/loop_minds.ail), never a client. MINDS_SEEDS=16; MINDS_UNIVERSES is a JSON list.
+# (sim/tools/loop_minds.ail), never a client. MINDS_SEEDS=16; MINDS_UNIVERSES is a JSON list;
+# MINDS_SETUPS a JSON list of setup ids ("sol"; "canon-standard","canon-hard","canon-harshest" for N, §1.7).
 MINDS_SEEDS ?= 16
 MINDS_UNIVERSES ?= "select","pure","dial:stapledon"
+MINDS_SETUPS ?= "sol"
 # The second table (loop-lab §1.6): beacons heard and found, and a lens look, per seed.
 BEACON_UNIVERSES ?= "select","pure"
 .PHONY: loop-minds
 loop-minds: ## R3-LOOP-LAB: minds in reach per seed and universe mode (a finding for Mark, not a gate)
-	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(MINDS_UNIVERSES)]}' sim/tools/loop_minds.ail
-	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry mainBeacons --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(BEACON_UNIVERSES)]}' sim/tools/loop_minds.ail
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(MINDS_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry mainBeacons --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(BEACON_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
 
 BIO_SEEDS ?= [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,200]
 .PHONY: loop-biospheres

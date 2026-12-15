@@ -1609,27 +1609,33 @@ pure func holeSetup(d: string) -> Setup = { canonSetup(d) | life: false }
 
 -- The difficulty levels (earth-fate-home R1) and the hole's distance at each: speed × N.
 pure func checkHoleSetups() -> bool =
-  difficultyYears("gentle") == 24000.0 && difficultyYears("standard") == 16000.0 && difficultyYears("hard") == 10000.0
-    && all(\d. match setupFor("hole-${d}") { Some(st) => st.opening == "hole" && st.earthClockYears == difficultyYears(d) && st.setupId == "hole-${d}", None => false }, difficulties())
-    && (match setupFor("hole-easy") { None => true, Some(_) => false })
+  difficultyYears("standard") == 24000.0 && difficultyYears("hard") == 16000.0 && difficultyYears("harshest") == 10000.0 && difficulties() == ["standard", "hard", "harshest"]
+    && all(\d. match setupFor("canon-${d}") { Some(st) => st.opening == "hole" && st.earthClockYears == difficultyYears(d) && st.setupId == "canon-${d}" && st.difficulty == d, None => false }, difficulties())
+    && all(\dn. match dn { (d, n) => match setupFor("hole-${d}") { Some(st) => st.opening == "hole" && st.earthClockYears == n && st.setupId == "hole-${d}", None => false } },
+      [("gentle", 24000.0), ("standard", 16000.0), ("hard", 10000.0)])
+    && (match setupFor("hole-easy") { None => true, Some(_) => false }) && (match setupFor("canon-gentle") { None => true, Some(_) => false })
     && (match setupFor("sol") { Some(st) => st.opening == "sol" && st.earthClockYears == 100000.0, None => false })
     && (match setupFor("standard") { Some(st) => st.opening == "sol" && st.earthClockYears == 100000.0 && st.setupId == "standard", None => false })
     && near(holeStartLy(24000.0), 3.6025, 0.001) && near(holeStartLy(16000.0), 2.4017, 0.001) && near(holeStartLy(10000.0), 1.5011, 0.001)
     && near(holeBeta() * 299792.458, 45.0, 0.000001)
 
-test "holeSetups: three difficulties set Earth's clock to 24,000, 16,000 and 10,000 years and the hole 3.6, 2.4 and 1.5 ly out; the Sol start keeps 100,000" { checkHoleSetups() }
+test "holeSetups: standard, hard and harshest set Earth's clock to 24,000, 16,000 and 10,000 years (the first labels too) and the hole 3.6, 2.4 and 1.5 ly out; the Sol start keeps 100,000" { checkHoleSetups() }
 
 -- Canon's opening: the ship starts at the hole, is thrown to Sol (Earth's clock moves by the
 -- light-speed-ish throw, the ship's barely), and Earth's clock is N. The Sol start has no hole.
 pure func checkHoleOpening(seed: int) -> bool {
   let s0 = newGame(seed, holeSetup("standard"));
   let v = observe(s0);
-  let d = holeStartLy(16000.0);
+  let d = holeStartLy(24000.0);
+  let said = \st. any(\e. e.title == "Arrival at Sol" && contains(e.text, "We lost contact ${st} ago."), s0.logRev);
   let titles = map(\e. e.title, reverse(s0.logRev));
   s0.at == "Sol" && norm(s0.pos) == 0.0 && s0.t > d && s0.t < d + 0.01 && s0.tau > 0.0 && s0.tau < 0.01
-    && v.clocks.earthClockYears == 16000.0 && phaseOf(s0) == "docked"
+    && v.clocks.earthClockYears == 24000.0 && phaseOf(s0) == "docked" && said("four years")
+    && any(\e. contains(e.text, "We lost contact two years ago."), (newGame(seed, holeSetup("hard"))).logRev)
+    && any(\e. contains(e.text, "We lost contact two years ago."), (newGame(seed, holeSetup("harshest"))).logRev)
+    && (match setupFor("hole-standard") { Some(st) => any(\e. contains(e.text, "We lost contact years ago."), (newGame(seed, st)).logRev), None => false })
     && take(5, titles) == ["Emergence", "The ship's records", "Thrown clear", "Arrival at Sol", "The ship brings the news"]
-    && (match v.hole { Some(h) => near(h.distanceFromSolLy, d, 0.001) && h.passEarthYears == 16000.0 && near(h.yearsToPass, 16000.0 - s0.t, 0.000001) && not h.earthConfirmed, None => false })
+    && (match v.hole { Some(h) => near(h.distanceFromSolLy, d, 0.001) && h.passEarthYears == 24000.0 && near(h.yearsToPass, 24000.0 - s0.t, 0.000001) && not h.earthConfirmed, None => false })
     && (match (observe(newGame(seed, defaultSetup()))).hole { None => true, Some(_) => false })
 }
 
@@ -1639,10 +1645,12 @@ test "holeOpening: the run starts at the hole, the throw lands the ship at Sol a
 pure func checkHoleReplays(seed: int) -> bool {
   let h = headerLine(seed, holeSetup("hard"));
   let text = "${h}\n{\"kind\":\"input\",\"key\":\"W\"}\n";
-  contains(h, "\"setup\":\"hole-hard\"") && (match decodeRun(text) {
+  let old = "{\"kind\":\"header\",\"seed\":${show(seed)},\"kernel\":\"loop-kernel-0.1.0\",\"setup\":\"hole-hard\",\"universe\":\"select\",\"life\":true,\"beacons\":true}\n{\"kind\":\"input\",\"key\":\"W\"}\n";
+  (match decodeRun(old) { Ok(r) => (match replayRun(r) { Ok(a) => a.state.setup.earthClockYears == 10000.0 && a.state.setup.difficulty == "hard", Err(_) => false }), Err(_) => false })
+  && contains(h, "\"setup\":\"canon-hard\"") && (match decodeRun(text) {
     Err(_) => false,
-    Ok(r) => r.setupId == "hole-hard" && (match replayRun(r) {
-      Ok(a) => a.state.setup.earthClockYears == 10000.0 && a.state.setup.opening == "hole" && near(a.state.t, press(newGame(seed, holeSetup("hard")), "W").t, 0.0),
+    Ok(r) => r.setupId == "canon-hard" && (match replayRun(r) {
+      Ok(a) => a.state.setup.earthClockYears == 16000.0 && a.state.setup.opening == "hole" && near(a.state.t, press(newGame(seed, holeSetup("hard")), "W").t, 0.0),
       Err(_) => false
     })
   })
@@ -1663,8 +1671,8 @@ pure func checkHoleOnChart(seed: int) -> bool {
         let (s1, _) = driveSettled(s0, [pr.key, "y"]);
         let look = s1.t - s0.t - pr.cost.earthYears;
         c.index == 1 && length(c.profiles) == 3 && pr.predicted == "none" && all(\p. p.cost.massKg > 0.0 && p.cost.earthYears > 0.0, c.profiles)
-          && s1.at == holeId() && norm(sub(s1.pos, holeAt(16000.0, s1.t))) < 0.000000001
-          && look >= 0.0 && look < 0.05 && absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - pr.cost.massKg) < 0.000001
+          && s1.at == holeId() && norm(sub(s1.pos, holeAt(24000.0, s1.t))) < 0.000000001
+          && look > 0.0 - 0.000000001 && look < 0.05 && absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - pr.cost.massKg) < 0.000001
           && phaseOf(s1) == "docked" && (match (observe(s1)).hole { Some(h) => h.distanceLy < 0.000001, None => false })
       }
     }
@@ -1703,7 +1711,7 @@ test "holeScreens: the Bridge, the hole's chart card and the Log fit 48 to 60 co
 -- a chaotic pass, ejected or scorched otherwise by the kick; the Sol start reveals no fate.
 pure func checkFateRules() -> bool {
   let st = holeSetup("standard");
-  let fs = map(\sd. { let tr = newTruth(sd, st); (tr.passAu, revealFate(tr, st, 16000.0)) }, range(1, 200));
+  let fs = map(\sd. { let tr = newTruth(sd, st); (tr.passAu, revealFate(tr, st, 24000.0)) }, range(1, 200));
   let ok = all(\qf. match qf { (q, Some(f)) => q >= 1.0 && q <= 30.0 && f.fate != "saved" && (f.fate != "captured" || f.chaotic) && f.passAu == q
       && (f.chaotic || (if f.kick >= 0.1 then f.fate == "ejected" else f.fate == "scorched")) && length(f.lines) > 0, (_, None) => false }, fs);
   let has = \k. any(\qf. match qf { (_, Some(f)) => f.fate == k, _ => false }, fs);
@@ -1757,7 +1765,7 @@ pure func checkHoleLens(seed: int) -> bool {
           && a.cost.shipYears > 180.0 / 365.25 && a.cost.massKg > 0.042
           && absFloat(s2.tau - s1.tau - a.cost.shipYears) < 0.000000001 && absFloat(s2.t - s1.t - a.cost.earthYears) < 0.000000001
           && absFloat(s1.ledger.freeMassKg - s2.ledger.freeMassKg - a.cost.massKg) < 0.000001
-          && s2.at == holeId() && norm(sub(s2.pos, holeAt(16000.0, s2.t))) < 0.000000001
+          && s2.at == holeId() && norm(sub(s2.pos, holeAt(24000.0, s2.t))) < 0.000000001
           && length(filter(\e. e.kind == "lens", evs)) == 2 && length(lensed) == 1 && length(s2.radioLedger) >= length(s1.radioLedger)
       }
     }

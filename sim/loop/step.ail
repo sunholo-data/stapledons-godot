@@ -27,7 +27,7 @@ import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
 import stapledons/sim/loop/actions (worldName, baskHere, kgText, studyHere, studyGain, studySpans, LensPlan, lensPlanOf, lensOnLineYears, lensFlipKg, lensRadioGain)
-import stapledons/sim/loop/hole (holeId, holeName, holeAt, holeStartLy, holeMassSun, holeSpeedKmS, throwPlan, groupedYears)
+import stapledons/sim/loop/hole (holeId, holeName, holeAt, holeStartLy, holeMassSun, holeSpeedKmS, throwPlan, groupedYears, yearsAgoWords)
 import stapledons/sim/loop/study (noLessons, addYears, builtShare, kindWords)
 import stapledons/sim/loop/bask (massEnergyKg)
 import stapledons/sim/hindsight (CommitSnapshot, captureAtCommit)
@@ -45,7 +45,7 @@ import std/list (map, filter, flatMap, foldl, find, any, sortBy, length, range, 
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/math (floor, floatToInt, intToFloat)
-import std/string (join, formatFixed, trim)
+import std/string (join, formatFixed, trim, startsWith)
 
 -- ------------------------------------------------------------------ the opening
 
@@ -116,7 +116,7 @@ pure func holeOpening(seed: int, setup: Setup) -> GameState {
   let records = eventNow(s0, "hole", "The ship's records", "A dark mass of ${formatFixed(holeMassSun(), 0)} suns closing on the Sun at ${formatFixed(holeSpeedKmS(), 0)} km/s: it passes the Sun when Earth's clock reads ${groupedYears(n)}. Astern the sky is lensed, a dark disc inside a ring of bent starlight.");
   let thrown = eventNow(s0, "hole", "Thrown clear", "The ergosphere flings the ship out, towards Earth. The drive spends nothing: the hole's own spin pays.");
   let s1 = { s0 | tau: trip.tauTotal, t: trip.trip.galaxyTime, pos: origin(), at: "Sol", atName: "Sol", lastNewsFrame: frameOf(trip.trip.galaxyTime) };
-  let home = eventNow(s1, "arrival", "Arrival at Sol", "Earth: \"Welcome back. We lost contact years ago. Did the Alpha Centauri mission succeed?\" Nobody aboard remembers.");
+  let home = eventNow(s1, "arrival", "Arrival at Sol", "Earth: \"Welcome back. We lost contact ${if startsWith(setup.setupId, "hole-") then "years" else yearsAgoWords(s1.t)} ago. Did the Alpha Centauri mission succeed?\" Nobody aboard remembers.");
   let news = eventNow(s1, "hole", "The ship brings the news", "Earth did not know: the hole is dark and hangs almost still on the sky. Told where to look, its astrometry can confirm it within a year. Earth has ${groupedYears(n - s1.t)} years.");
   let (s2, evs) = lookAround(s1, stopLookS(), stopLookS(), true);
   logEvents(s2, [emerge, records, thrown, home, news] ++ evs)

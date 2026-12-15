@@ -12,7 +12,7 @@ Kernel version: `loop-kernel-0.1.0` (`types.kernelVersion()`). The types live in
 | Module | Function | What it does |
 |---|---|---|
 | `stapledons/sim/loop/types` | `defaultSetup() -> Setup` | The Sol start (setup id `standard`, Earth's clock 100,000 years), universe `select`, 12 candidates, no test dilemma |
-| `stapledons/sim/loop/types` | `canonSetup(difficulty: string) -> Setup` | Canon's opening (loop-lab §1.7, D-192): setup id `hole-<difficulty>`, emergence at the rogue black hole, Earth's clock N = 24,000 (`gentle`), 16,000 (`standard`) or 10,000 (`hard`). The play default (`make play`) |
+| `stapledons/sim/loop/types` | `canonSetup(difficulty: string) -> Setup` | Canon's opening (loop-lab §1.7, D-192, D-195): setup id `canon-<difficulty>`, emergence at the rogue black hole, Earth's clock N = 24,000 (`standard`, the play default), 16,000 (`hard`) or 10,000 (`harshest`). `legacyHoleSetup(label)`: the same opening under its first labels (`hole-gentle` 24,000, `hole-standard` 16,000, `hole-hard` 10,000), for runs recorded before D-195 |
 | `stapledons/sim/loop/step` | `newGame(seed: int, setup: Setup) -> GameState` | Sol, Earth year 0, captain 30, free mass 50,000 kg (canon's 50 t, D-75, RES-38); the first look at the sky is done. In canon's opening (`opening` `hole`) the ship starts at the hole and is thrown to Sol first (see "Canon's opening") |
 | `stapledons/sim/loop/step` | `legal(s: GameState) -> [Action]` | The actions legal now, each with bound costs (empty once the run has ended) |
 | `stapledons/sim/loop/step` | `step(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal]` | Applies the action whose **key** is `a.key` (the other fields are ignored; the kernel uses its own copy). Total: an illegal key is refused with a reason and the state is unchanged |
@@ -36,9 +36,9 @@ game imports allow-listed; each rule has a control that must trip it.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `setupId` | string | Recorded in the run header: `standard` (the Sol start, every run recorded before §1.7), `sol` (the same start by name), `hole-gentle`, `hole-standard`, `hole-hard` (canon's opening), `test-dilemma`. A replay takes its setup from the header |
+| `setupId` | string | Recorded in the run header: `standard` (the Sol start, every run recorded before §1.7), `sol` (the same start by name), `canon-standard`, `canon-hard`, `canon-harshest` (canon's opening), `hole-gentle`, `hole-standard`, `hole-hard` (canon's opening under its first labels), `test-dilemma`. A replay takes its setup from the header |
 | `opening` | string | `sol`: the ship starts docked at Sol. `hole`: canon's opening (§1.7) |
-| `difficulty` | string | Canon's opening only: `gentle`, `standard` or `hard` (earth-fate-home R1); `""` for the Sol start |
+| `difficulty` | string | Canon's opening only: `standard`, `hard` or `harshest` (D-195; `gentle`, `standard`, `hard` under the first labels); `""` for the Sol start |
 | `universe` | string | How the universe is drawn: `select` (default), `pure` or `dial:<preset>` (see "Universe modes"). The mode is the player's choice; the universe it draws is hidden until the end |
 | `earthClockYears` | float | Earth's clock: 100,000 in the Sol start; N in canon's opening, the Earth year the rogue black hole passes the Sun. The run ends when Earth's clock runs out |
 | `endAge` | float | The captain's age at which the run ends: 100 |
@@ -196,13 +196,13 @@ A crew card that stops the rest early cuts the integration to the time held on t
 
 ## Canon's opening and the rogue black hole (loop-lab §1.7, D-192)
 
-`make play` starts canon's opening (`SETUP=hole-$(DIFFICULTY)`, `DIFFICULTY=standard` by default;
+`make play` starts canon's opening (`SETUP=canon-$(DIFFICULTY)`, `DIFFICULTY=standard` by default, 24,000 years;
 `SETUP=sol` the old start). The ship emerges 45 km/s × N from the Sun (3.6, 2.4 or 1.5 ly), at
 the rogue black hole (`hole.ail`: 10 suns, spin 0.9, direction and throw timing from the main
 game's `solar_departure`), and is thrown to Sol. `newGame` returns it docked at Sol with both
 clocks moved by the throw (Earth years about the distance in ly, 4 hours aboard) and the first look done.
 Events: `start` "Emergence", `hole` "The ship's records", `hole` "Thrown clear", `arrival`
-"Arrival at Sol" (canon's greeting), `hole` "The ship brings the news", then the look's.
+"Arrival at Sol" (canon's greeting; "We lost contact <the throw in whole years> ago", "years ago" under the first labels), `hole` "The ship brings the news", then the look's.
 
 The hole is destination `1` on the chart (kind `hole`, name "Rogue black hole", sure `strong`,
 signals `records`, `lensed sky`; the worlds follow from `2`) wherever the ship is but at the hole,
@@ -407,7 +407,7 @@ so `make play-replay` replays it the same way.
 
  `Run = { seed: int, kernel: string, setupId: string, universe: string, inputs: [Input] }`.
 `record.universeKnown(u)` says whether a universe mode is valid.
-`record.setupFor(id)` maps a header's setup id back to a `Setup` (`standard`, `sol`, `hole-gentle`, `hole-standard`, `hole-hard`, `test-dilemma`).
+`record.setupFor(id)` maps a header's setup id back to a `Setup` (`standard`, `sol`, `canon-standard`, `canon-hard`, `canon-harshest`, `hole-gentle`, `hole-standard`, `hole-hard`, `test-dilemma`).
 Also: `record.input(key)` and `record.noted(key, note)` build inputs; `record.replayRun(r: Run) -> Result[Replayed, string]`
 replays a decoded file in its header's universe (an unknown setup id is an error); `record.replayDigest(r) -> string` is the byte witness
 the replay check compares (whole final state, final View, every event and refusal). `view.encodeView(v) -> string`

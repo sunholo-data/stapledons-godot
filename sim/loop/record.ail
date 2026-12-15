@@ -11,7 +11,7 @@ module stapledons/sim/loop/record
 -- sim/loop/life.ail) and replays without them, as it was played. A header without "beacons" was
 -- recorded before §1.6 and replays without them.
 
-import stapledons/sim/loop/types (Setup, Event, Refusal, VoiceReply, defaultSetup, canonSetup, difficultyKnown, kernelVersion)
+import stapledons/sim/loop/types (Setup, Event, Refusal, VoiceReply, defaultSetup, canonSetup, difficultyKnown, legacyHoleSetup, legacyDifficultyKnown, kernelVersion)
 import stapledons/sim/loop/state (GameState)
 import stapledons/sim/loop/step (newGame, stepKey, stepVoice)
 import stapledons/sim/loop/view (observe, encodeView, eventJson)
@@ -37,12 +37,15 @@ export pure func replyOf(i: Input) -> Option[VoiceReply] = match (i.reply, i.via
 
 -- The setups a run header can name.
 -- "standard" is the Sol start every run recorded before §1.7 names; "sol" the same start by name;
--- "hole-<difficulty>" canon's opening (types.canonSetup).
+-- "canon-<difficulty>" canon's opening (types.canonSetup, D-195: standard 24,000, hard 16,000,
+-- harshest 10,000); "hole-<label>" the same opening under its first labels (gentle 24,000,
+-- standard 16,000, hard 10,000; types.legacyHoleSetup), for runs recorded before D-195.
 export pure func setupFor(id: string) -> Option[Setup] =
   if id == "standard" then Some(defaultSetup())
   else if id == "sol" then Some({ defaultSetup() | setupId: "sol" })
   else if id == "test-dilemma" then Some({ defaultSetup() | setupId: "test-dilemma", testDilemmaAt: Some(0.5) })
-  else if startsWith(id, "hole-") && difficultyKnown(substring(id, 5, strLength(id))) then Some(canonSetup(substring(id, 5, strLength(id))))
+  else if startsWith(id, "canon-") && difficultyKnown(substring(id, 6, strLength(id))) then Some(canonSetup(substring(id, 6, strLength(id))))
+  else if startsWith(id, "hole-") && legacyDifficultyKnown(substring(id, 5, strLength(id))) then Some(legacyHoleSetup(substring(id, 5, strLength(id))))
   else None
 
 -- The universe modes a setup may name (types.Setup.universe): select, pure, dial:<preset>.
