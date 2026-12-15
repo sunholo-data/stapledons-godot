@@ -678,7 +678,7 @@ Mark: *"a text based game with some occasional enhancements such as images, pict
 
 - **The Screen names an enhancement, and the client decides how to show it.** `screens.ail` emits a reference ("portrait: crew 4, worried"; "sound: beacon, True"), never pixels. So replays and agent prompts stay text, and a client without the capability loses nothing the rules need.
 - **Pictures, three tiers:** (1) inline images on terminals with a graphics protocol (kitty, iTerm2, sixel), probed at start; (2) otherwise, block-character art of the same picture (24-bit colour half-blocks); (3) otherwise, a one-line caption. The cell art is baked offline from the existing images by a Godot headless script (image I/O is Godot's job here), and stored with its source hash so it rebuilds when the picture changes.
-- **Sound:** short cues and the beacon tone, played by the client through the host's player via `std/process` (`afplay` on macOS), off by default in herdr and over SSH, and always paired with an on-screen line. True and Processed stay labelled (standing order 2026-10-30).
+- **Sound:** short cues and the beacon tone, played by the client through the host's player via `std/process` (`afplay` on macOS), off by default in herdr and over SSH, and always paired with an on-screen line. True and Processed stay labelled (standing order 2026-10-30). For the browser Mark plays in, §4.3 does this instead: the page plays the sound, and pictures there are sharp.
 - **Which tier herdr passes through** is the first thing L0 probes (OQ8). Tier 2 works in any 256- or true-colour terminal.
 
 #### 4.2 Pictures of worlds (D-193)
@@ -714,6 +714,36 @@ Buckets: the star by Teff (M late, mid, early; K late, early; G; F; A), the ligh
 **Recorded inputs (D-7).** Every arrival with life records one picture line in the run file (`{"kind":"picture","after":n,"key":…,"sha256":…,"via":"corpus|live|nearest|none","shown":…,"world":…}`) and the key log (`<picture {…}>`), and a line in the transcript. `make play-replay` reproduces the run offline; `decodeRun` skips the lines, so pictures never reach `step` (AC15).
 
 **Showing it.** On the Hindsight panel, which an arrival opens on, the panel gives its last 13 rows to the picture when the terminal has 30 rows or more: `PICTURES=cells` (the default; 24 × 12 half-block cells in 24-bit colour, which xterm.js, tmux and every true-colour terminal show), `PICTURES=sixel` (192 × 192 px; xterm.js with ttyd's `-t enableSixel=true`, which also turns on the iTerm2 image protocol; tmux 3.4+ passes sixel on when it knows the outer terminal has it), or `PICTURES=off` (the caption). The bakes are made by `tools/picture_bake.gd` (Godot headless, deterministic). The caption line (`▣ picture: … from orbit · complex world · K-early star · cool · spinning`) is always on the panel, so 48 to 60 columns lose nothing.
+
+#### 4.3 The companion page: pictures sharp and sound in the browser (D-195)
+
+Mark, 2026-12-15 (attended, D-195): *"ok lets make the method to show audio/image as needed in tui"*. He plays in a browser, on the phone (about 60 columns) and the laptop, through ttyd (`~/.local/bin/stapledon-web`) attached to the tmux session `stapledon`; he also plays in herdr and plain terminals, where anything added must be harmless.
+
+**What he sees.** The page is the same terminal with a panel beside it on the laptop (the right column, foldable to a strip) and a bar above it on the phone. At an arrival with life the panel shows the world's picture, sharp (a 512 px JPEG of the same picture the terminal draws in cells), with its name, its conditions and the label "a generated picture, from orbit at arrival" (or "a similar world's picture, not this world"). On the phone the bar shows a thumbnail; a tap opens the picture over the terminal and a second tap closes it. The bar's note button reads "tap to hear" until the first tap anywhere (browsers allow no sound before one, and the game never plays a missed cue late), then "on"; tapping it mutes. The page remembers mute, the fold and the last picture.
+
+**How (the design, and why).** Three parts, none of them a new server written for the game:
+
+1. *The game says what to show, in the terminal stream.* With `MEDIA=osc` the TUI writes each picture and cue as a private OSC, `ESC ] 7690 ; {json} BEL` (CONTRACT.md "Pictures and sound in the browser"). Terminals ignore OSCs they do not know; inside tmux the message is wrapped for passthrough (`ESC P tmux; …`), which tmux forwards only with `allow-passthrough on` and drops silently otherwise (both checked: through a tmux client the four messages arrive; with passthrough off none does and the screen is the same). `MEDIA` is off by default, so tests, goldens, the agent and every other way of playing are untouched.
+2. *The page is ttyd's own.* ttyd 1.7.7's built web client is vendored byte for byte (`tools/play/companion/vendor/ttyd-1.7.7/`, sha256-pinned, MIT, with its bundled licences) and the panel's CSS and script are spliced in by `make companion-page` (shell glue: byte offsets, no Python). ttyd serves it with `-I`. ttyd exposes its xterm.js terminal as `window.term`, so the script registers an OSC 7690 handler on the terminal's own parser; the WebSocket protocol, reconnect, flow control and renderer are exactly ttyd's, so nothing re-implements its protocol (the fragile alternative). No CDN; the page fetches only its own media.
+3. *The files are content-addressed and served read-only.* The TUI copies each file it names (`<sha256>.web.jpg`, `<sha256>.wav`) into `MEDIA_DIR` (`data/raw/media`, untracked) before it sends the message; `make media-serve` runs `ailang serve-api --static` on loopback 7691 with immutable caching and CORS (one health route, `tools/play/media/media_route.ail`, no introspection). The page reads the media address from ttyd's `-t mediaUrl=…` (or `?media=`). The phone fetches each picture and sound once and keeps it.
+
+**The cues (few, from recorded events).** All five are scores over sounds already rendered by `sunholo/audio` and tracked: the game's own Godot sounds where they exist, so the browser matches the Godot game, at Godot's levels.
+
+| Cue | When | Sound |
+|---|---|---|
+| The Spire's hum | from the start, a quiet loop | Godot's `spire_hum` at −24 dB; canon: the Spire always hums |
+| The drive | a commit | the commit seal, then the drive rising, pitched up with the leg's cruise rapidity (400 cents per unit of acosh γ, at most an octave) |
+| The lens look | a lens look | `lens_ring`, new: a tone rising a fifth as the ring comes into focus |
+| Arrival | every arrival | Godot's `arrived`, the understated suspended chord |
+| A world's signal | an arrival at a world with minds | the signal sonified (living-worlds.md §4): from the sha256 of the world's id and its biosphere (D-194), one of three voices (sine, bell, pluck, new), a root, a pentatonic motif and a rhythm, pulsing as counting or the prime ladder, then the held carrier. The same world always sounds the same; it judges nothing (sound.md) |
+
+Canon (sound.md): nothing outside the bubble is heard, so these are the ship's own sounds and its instruments making a signal audible. The new sounds are recipes in `data/audio/companion_recipes.json`, rendered to `assets/audio/companion/` and pinned in `data/audio/assets_companion.json`; `make companion-sounds-check` checks every pin and that each sample a cue names is pinned.
+
+**Recorded (D-7).** A cue is chosen purely from the step's events and Views (`cuesOf`), and with media on each is recorded as a `cue` line in the run file; `decodeRun` skips them and a replay regenerates them. Nothing the page does reaches the game. The key log and transcript are unchanged, and with media off the run file is too (named checks `mediaOscBytes`, `mediaDriveCents`, `mediaWorldSignal`, `mediaCuesOfSteps`, `mediaOffSameScreens`).
+
+**Voices (proposed, not built).** Crew and Archive lines could be spoken through the same channel: the `ai/` service renders a line with a TTS model into `<sha256>.wav` (keyed by the voice's canonical text and the speaker's voice id), the TUI records it as a voice-audio input beside the reply (D-7, so a replay speaks the same words offline), and the page plays it under the cues, ducking the hum (sound.md: voices win). It needs a TTS route and a spend line in the voices ceiling; a decision for Mark.
+
+**Installing.** `tools/play/stapledon-web.example` and `tools/play/stapledon.example` are the launchers' new versions: the web launcher starts the media route with ttyd and serves the companion page; the game launcher adds `MEDIA=osc` and `allow-passthrough on` on the game's tmux window. The media route needs its own tailnet address (register.py id `stapledons-media`, loopback 7691); its address is `STAPLEDON_MEDIA_URL`.
 
 ### 5. Bots and the sweep
 
@@ -942,6 +972,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §3.1 the L3 canon sketch summarised: the galactic web (D-191), landing as the limit of intimacy, seed and return, other travellers, the salvation paths (D-192), 28 open questions and a slice plan (stapledons-design PR #68) | Mark, attended (D-190, D-191) |
 | 2026-12-15 | §1.7 measured how far each Earth clock N stretches the 1-in-N luck: no N does (the selection has no clock term; acceptance 1 in 36.2 and every seed's universe identical at 10,000, 16,000, 24,000 and 100,000); minds within the clock −8 to −10 %, reachable alive unchanged; default kept at Standard 16,000; `make loop-minds MINDS_SETUPS=` | D-195, Mark, attended |
 | 2026-12-15 | §1.7 the default clock is 24,000 years (D-195: the luck is equal at every clock); levels renamed Standard 24,000, Hard 16,000, Harshest 10,000 (`canon-*`), the first labels kept as `hole-*` for replay; Earth's greeting follows the throw ("four years" at 24,000) | D-195, Mark, attended; coordinator |
+| 2026-12-15 | §4.3 the companion page (D-195): the game names pictures and sound cues in a private OSC 7690 (`MEDIA=osc`, tmux passthrough); ttyd 1.7.7's own client with a panel spliced in shows the picture sharp and plays five cues over the game's rendered sounds (the Spire's hum, the drive pitched by rapidity, the lens look, arrival, a world's signal from its id and biosphere); files content-addressed and served read-only on loopback by `ailang serve-api --static`; cues recorded as run-file lines; voices by TTS proposed | Mark, attended: *"ok lets make the method to show audio/image as needed in tui"* |
 
 ## Verification log
 

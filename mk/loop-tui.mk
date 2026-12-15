@@ -50,6 +50,15 @@ CEILING ?= 2.00
 PICTURES ?= cells
 PICTURES_DIR ?= data/raw/pictures
 LOOP_PICTURES_DIR := $(if $(filter off,$(PICTURES)),,$(PICTURES_DIR))
+# D-195 (loop-lab §4.3): MEDIA=osc sends each picture and sound cue to the companion page in the
+# browser (tools/play/companion/, served by ttyd -I) as a private OSC sequence; inside tmux
+# ($$TMUX set) it goes in tmux's passthrough wrapper (the pane needs allow-passthrough on). The
+# files the page fetches are copied into MEDIA_DIR under their sha256 (make media-serve serves it
+# read-only on loopback). MEDIA=off (the default): nothing is sent or recorded, and every screen is
+# the same either way. A plain terminal ignores the sequences.
+MEDIA ?= off
+MEDIA_DIR ?= data/raw/media
+LOOP_MEDIA := $(if $(filter osc,$(MEDIA)),$(if $(TMUX),osc-tmux,osc),)
 LOOP_RUNS ?= playtests/runs
 LOOP_TUI_FIX := tests/fixtures/loop
 # The build shown in the title bar: this clone's short commit (the play clone only moves by fast-forward).
@@ -64,7 +73,7 @@ play: ## R3-LOOP-LAB: play the loop lab in this terminal (SEED=7 DIFFICULTY=stan
 	@mkdir -p $(SCRATCH); cols=$$(tput cols 2>/dev/null || echo 100); rows=$$(tput lines 2>/dev/null || echo 30); d=$$(date +%Y%m%d-%H%M%S); \
 	vdir=; wrap=; if [ "$(VOICES)" = live ]; then vdir=$(LOOP_RUNS)/$$d-$(SEED).voices; wrap="env LOOP_PICTURES_DIR=$(LOOP_PICTURES_DIR) GODOT=$(GODOT) sh tools/loop_voices.sh $$vdir $(LOOP_TUI_AILANG) $(CEILING) --"; fi; \
 	if [ -n "$(LOOP_PICTURES_DIR)" ]; then GODOT=$(GODOT) sh tools/picture_assets.sh bake-missing $(LOOP_PICTURES_DIR) >/dev/null 2>&1 || true; fi; \
-	$$wrap env -u AI_LIVE $(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":$(SEED),\"mode\":\"$(MODE)\",\"date\":\"$$d\",\"pace\":$(PACE),\"cols\":$$cols,\"rows\":$$rows,\"out\":\"$(LOOP_RUNS)\",\"profile\":\"$(PROFILE)\",\"setup\":\"$(SETUP)\",\"universe\":\"$(UNIVERSE)\",\"build\":\"$(LOOP_BUILD)\",\"voices\":\"$$vdir\",\"ceiling\":$(CEILING),\"pictures\":\"$(LOOP_PICTURES_DIR)\",\"graphics\":\"$(PICTURES)\"}" sim/tools/loop_play.ail 2> $(SCRATCH)/play-stderr.log; rc=$$?; \
+	$$wrap env -u AI_LIVE $(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":$(SEED),\"mode\":\"$(MODE)\",\"date\":\"$$d\",\"pace\":$(PACE),\"cols\":$$cols,\"rows\":$$rows,\"out\":\"$(LOOP_RUNS)\",\"profile\":\"$(PROFILE)\",\"setup\":\"$(SETUP)\",\"universe\":\"$(UNIVERSE)\",\"build\":\"$(LOOP_BUILD)\",\"voices\":\"$$vdir\",\"ceiling\":$(CEILING),\"pictures\":\"$(LOOP_PICTURES_DIR)\",\"graphics\":\"$(PICTURES)\",\"media\":\"$(LOOP_MEDIA)\",\"mediaDir\":\"$(MEDIA_DIR)\"}" sim/tools/loop_play.ail 2> $(SCRATCH)/play-stderr.log; rc=$$?; \
 	$(LOOP_TUI_QUIET) $(SCRATCH)/play-stderr.log; exit $$rc
 
 play-replay: ## R3-LOOP-LAB: re-feed RUN=<run>.ndjson's keys through the same session; every screen (.md) and input (.ndjson) must come out identical
@@ -106,7 +115,7 @@ loop-tui-test: loop-tui-firewall loop-tui-golden ## R3-LOOP-LAB AC6: named check
 	@mkdir -p $(SCRATCH)
 	@cd sim && $(AILANG) test loop/draw_test.ail loop/screens_test.ail loop/session_test.ail > ../$(SCRATCH)/loop-tui-test.log 2>&1; rc=$$?; cd ..; grep -E 'tests:' $(SCRATCH)/loop-tui-test.log; test $$rc = 0 || { grep -B1 -A3 'expected\|✗' $(SCRATCH)/loop-tui-test.log | head -40; exit 1; }
 	@out=$(SCRATCH)/loop-tui-runs; mkdir -p $$out; \
-	$(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":7,\"mode\":\"plain\",\"date\":\"golden\",\"pace\":0,\"cols\":100,\"rows\":30,\"out\":\"$$out\",\"profile\":\"default\",\"setup\":\"standard\",\"universe\":\"select\",\"build\":\"golden\",\"voices\":\"\",\"ceiling\":2.0,\"pictures\":\"\",\"graphics\":\"off\"}" sim/tools/loop_play.ail < $(LOOP_TUI_FIX)/tui_script.txt > $$out/stdout.txt 2> $$out/stderr.txt || { tail -5 $$out/stderr.txt; echo "loop-tui-test: the scripted game failed"; exit 1; }; \
+	$(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":7,\"mode\":\"plain\",\"date\":\"golden\",\"pace\":0,\"cols\":100,\"rows\":30,\"out\":\"$$out\",\"profile\":\"default\",\"setup\":\"standard\",\"universe\":\"select\",\"build\":\"golden\",\"voices\":\"\",\"ceiling\":2.0,\"pictures\":\"\",\"graphics\":\"off\",\"media\":\"\",\"mediaDir\":\"\"}" sim/tools/loop_play.ail < $(LOOP_TUI_FIX)/tui_script.txt > $$out/stdout.txt 2> $$out/stderr.txt || { tail -5 $$out/stderr.txt; echo "loop-tui-test: the scripted game failed"; exit 1; }; \
 	cmp $$out/golden-7.md $(LOOP_TUI_FIX)/tui_golden.md || { diff $$out/golden-7.md $(LOOP_TUI_FIX)/tui_golden.md | head -20; echo "loop-tui-test: transcript differs from $(LOOP_TUI_FIX)/tui_golden.md"; exit 1; }; \
 	cmp $$out/golden-7.ndjson $(LOOP_TUI_FIX)/tui_golden.ndjson || { echo "loop-tui-test: run file differs from $(LOOP_TUI_FIX)/tui_golden.ndjson"; exit 1; }; \
 	grep -q '"note":' $$out/golden-7.ndjson || { echo "loop-tui-test: the note is missing from the run file"; exit 1; }; \

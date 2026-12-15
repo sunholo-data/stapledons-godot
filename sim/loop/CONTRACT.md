@@ -441,6 +441,50 @@ A client that shows a picture records it in the run file after the inputs, one l
 so a run plays identically with pictures on or off (AC15); the TUI's key log carries
 `<picture {…}>` lines, so `make play-replay` shows the same pictures offline.
 
+## Pictures and sound in the browser (D-195, loop-lab §4.3)
+
+`stapledons/sim/loop/media` (pure, a client module: it reads Views and Events, never the state)
+chooses the sound cues of a step and writes the companion page's messages. A cue is a score over
+the game's rendered sounds (`data/audio/assets_synth.json`, `data/audio/assets_companion.json`):
+`CueRef {cue, canonical, key, notes, loop, label}`, `Note {ms, sample, cents, gain}` (gain in
+percent; pitch in cents, played as a rate of 2^(cents/1200)). `key` is the sha256 of `canonical`.
+
+| Cue | Canonical | When | Score |
+|---|---|---|---|
+| spire | `cue/1\|spire` | the game starts (a loop) | `spire_hum`, 6 % (Godot's −24 dB) |
+| drive | `cue/1\|drive\|cents=N\|profile=P` | a commit (`kind` commit) | `commit_seal`, then `drive_boost` at 1.2 s, N = round(400 · acosh γ) cents, at most 1,200, from the plan's own cruise γ |
+| lens | `cue/1\|lens` | a lens look | `lens_ring` |
+| arrival | `cue/1\|arrival` | an `arrival` event | `arrived` |
+| world | `cue/1\|world\|world=ID\|traits=T` | an arrival whose fresh hindsight found minds (`look.state` technological) | `worldScore`: the world's signal from sha256(`world-signal/1\|ID\|traits=T`): one of three voices, its root, a pentatonic motif, a rhythm, counting (1 2 3 4) or the prime ladder (2 3 5), then the held carrier; T is 16 hex digits of the sha256 of the biosphere's schema and key (D-194), or `none` |
+
+`cuesOf(before, after, kind, evs)` gives the cues of one step in order (drive, lens, arrival,
+world); `cueOf(canonical)` rebuilds one from its text. A session with media on (`withMedia(s,
+true)`, only when the TUI runs with `MEDIA=osc`) records one line per cue in the run file after
+the inputs, the spire's first at `after` 0:
+
+```
+{"kind":"cue","after":2,"cue":"drive","key":"bf08…","canonical":"cue/1|drive|cents=1200|profile=relativistic_push"}
+```
+
+`decodeRun` skips them; a replay of a run file that has cue lines (`runHasCues`) regenerates the
+same lines from the inputs. With media off no cue is chosen or recorded and every screen,
+transcript and key log is byte-identical (named check `mediaOffSameScreens`).
+
+**The message.** The TUI writes each message as a private OSC, `ESC ] 7690 ; <json> BEL`; inside
+tmux (`MEDIA=osc` with `$TMUX` set) wrapped for passthrough, `ESC P tmux; ESC <osc> ESC \`, which
+tmux forwards only with `allow-passthrough on` (and drops otherwise). Terminals ignore an OSC they
+do not know. Messages, one JSON object each (`v` 1):
+
+```
+{"v":1,"kind":"cue","cue":"drive","key":"bf08ff81b5a686cf","label":"the drive (relativistic push)","loop":false,"srcs":["ec48….wav","f7f1….wav"],"score":[[0,0,0,40],[1200,1,1200,25]]}
+{"v":1,"kind":"picture","key":"ed7678c932f91c02","name":"Tau Ceti · HZ world","caption":"complex world · K-early star · cool · spinning","label":"a generated picture, from orbit at arrival","src":"17ff….web.jpg"}
+```
+
+`srcs` and `src` name files by their sha256 (`<sha256>.wav`, `<sha256>.web.jpg`, the picture's
+512 px JPEG baked beside its cells); the TUI copies them into `MEDIA_DIR` before it sends, and
+`make media-serve` serves that directory read-only. `score` rows are `[ms, srcs index, cents,
+gain %]`. The page replays the ambient cue and the current picture when the terminal is resized.
+
 ## The time ribbon (L0c, presentation only)
 
 The TUI draws the events of a step on its Timeline panel (key `r`; the time ribbon,

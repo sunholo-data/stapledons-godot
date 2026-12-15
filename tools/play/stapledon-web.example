@@ -1,0 +1,30 @@
+#!/bin/zsh
+# Stapledon's Voyage (loop lab) in the browser, for Mark's phone and laptop over Tailscale.
+# ttyd serves a terminal page on loopback only; the Sunholo start page publishes it on the tailnet
+# (register.py id stapledons-play). Each browser tab runs `stapledon`, which attaches to the tmux
+# session "stapledon": phone and laptop show the same game, and a dropped connection resumes it.
+# A URL argument starts a new game with options when none is running: ...?arg=SEED=39
+#
+# D-195 (loop-lab §4.3): the page is the companion page, ttyd's own client with a panel that shows
+# the game's pictures sharp and plays its sounds (first tap turns sound on; the note button mutes).
+# The game sends them as private OSC 7690 messages (stapledon runs it with MEDIA=osc); the files
+# are served read-only from the play clone's data/raw/media on loopback 7691, published on the
+# tailnet as register.py id stapledons-media. STAPLEDON_MEDIA_URL is that tailnet address.
+# Installed copy: ~/.local/bin/stapledon-web. Source: tools/play/stapledon-web.example.
+clone=/Users/voightkampff/dev/sunholo-data/stapledons-godot-loop-lab
+media_url=${STAPLEDON_MEDIA_URL:-https://voights-mac-studio.tail97eda0.ts.net:8484/}
+
+# The media files: what `make media-serve` runs (ailang serve-api --static: read-only, loopback
+# only, files named by sha256 and cached for good). It stops with this script.
+mkdir -p $clone/data/raw/media && cp $clone/tools/play/media/index.html $clone/data/raw/media/
+(cd $clone/tools/play/media && exec $clone/runtime/bin/ailang serve-api --bind 127.0.0.1 --port 7691 \
+  --routes-only --no-introspection --static $clone/data/raw/media --static-cache immutable \
+  --static-header "Access-Control-Allow-Origin: *" media_route.ail) &
+media=$!
+trap 'kill $media 2>/dev/null' EXIT INT TERM
+
+/opt/homebrew/bin/ttyd -i lo0 -p 7690 -W -a \
+  -I $clone/tools/play/companion/index.html \
+  -t titleFixed="Stapledon's Voyage" -t fontSize=15 -t disableLeaveAlert=true \
+  -t mediaUrl=$media_url \
+  /Users/voightkampff/.local/bin/stapledon

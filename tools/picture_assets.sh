@@ -50,7 +50,7 @@ bake_missing() {
     for f in "$DIR"/blobs/*.png "$DIR"/blobs/*.jpg; do
         [ -f "$f" ] || continue
         b=$(basename "$f"); b=${b%.*}
-        [ -f "$DIR/baked/$b.cells" ] || need=1
+        [ -f "$DIR/baked/$b.cells" ] && [ -f "$DIR/baked/$b.web.jpg" ] || need=1
     done
     [ "$need" = 1 ] || return 0
     command -v "$GODOT" >/dev/null 2>&1 || { echo "pictures-bake: no Godot ($GODOT); the caption stands in" >&2; return 0; }
