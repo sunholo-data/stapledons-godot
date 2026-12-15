@@ -1,0 +1,198 @@
+module stapledons/sim/loop/media
+
+-- D-195 (loop-lab §4.3): what the terminal game sends to the companion page in the browser
+-- (tools/play/companion/), the sounds and pictures Mark plays with on his phone and laptop.
+--
+-- A client module, pure: it reads the View and the step's events, never the truth (D-68; make
+-- loop-firewall). It decides which cue a step plays and writes the escape sequence that carries
+-- it; the shell (sim/tools/loop_play.ail) prints it only with MEDIA=osc, so every screen, the
+-- transcript and the goldens are the same with media on or off (AC15).
+--
+-- The signal: a private OSC sequence, ESC ] 7690 ; <json> BEL. A terminal that does not know
+-- OSC 7690 ignores it (ECMA-48: an OSC string is consumed whole); tmux swallows unknown OSC, so
+-- inside tmux it goes in tmux's passthrough wrapper (ESC P tmux; ... ESC \, every ESC doubled,
+-- the pane needs `allow-passthrough on`). The json names files the page fetches from the media
+-- route by their sha256 (content-addressed, immutable): pictures as <sha256>.web.jpg (Godot's
+-- bake, tools/picture_bake.gd), sounds as <sha256>.wav (sunholo/audio renders, pinned in
+-- data/audio/assets_synth.json and assets_companion.json).
+--
+-- A cue is a score: notes [ms, sample, cents, gain %] over the game's rendered sounds, played by
+-- the page's Web Audio at playback rate 2^(cents/1200). The cue's canonical text decides its score
+-- (cue/1|...); its key is the text's sha256, and both are recorded in the run file (D-7), so a
+-- replay plays the same cues. Few and quiet, as the Godot game's (sound.md canon: nothing heard
+-- from outside the bubble; no fanfare, no judgement):
+--   spire    the spire's hum, a quiet loop from the start (Godot's spire_hum, at its -24 dB)
+--   drive    a commit: the seal (commit_seal), then the drive rising (drive_boost), pitched up by
+--            the leg's cruise rapidity: 400 cents per unit of atanh(beta), at most an octave
+--   arrival  an arrival (Godot's arrived, the understated suspended chord)
+--   lens     the lens look (lens_ring: a tone rising a fifth as the ring comes into focus)
+--   world    an arrival at a world with minds: its signal sonified (living-worlds.md §4): the
+--            carrier's pulses, in the world's own pitch, timbre, rhythm and motif, drawn from the
+--            sha256 of its id and its biosphere (D-194: the biosphere's schema and content key; `none`
+--            when the world has none), as counting or the prime ladder; the same world always sounds
+--            the same
+import ./types (View, Event, HindsightView, CandidateView, ProfileView, PlanView)
+import std/crypto (sha256Hex)
+import std/json (Json, encode, jo, ja, kv, js, jint, jb)
+import std/list (map, filter, filterMap, foldl, length, any, enumerate, flatMap, take, drop)
+import std/math (log, sqrt, floor, floatToInt, intToFloat)
+import std/string (join, split, startsWith, substring, indexOf, length as strLength)
+import std/option (Option, Some, None)
+
+export pure func mediaSchema() -> string = "cue/1"
+export pure func oscCode() -> int = 7690
+
+-- One note of a score: when (ms after the cue starts), which rendered sound (its manifest id),
+-- its pitch shift in cents and its gain in percent.
+export type Note = { ms: int, sample: string, cents: int, gain: int } deriving (Eq)
+
+-- A cue the game plays: its kind, canonical text and key (sha256 of the text), the score, whether
+-- it loops (the spire), and the words the page shows beside it (never recorded).
+export type CueRef = { cue: string, canonical: string, key: string, notes: [Note], loop: bool, label: string } deriving (Eq)
+
+-- A cue as the run file records it: after how many inputs, its kind, key and canonical text.
+export type CueRec = { at: int, cue: string, key: string, canonical: string } deriving (Eq)
+
+-- ------------------------------------------------------------------ the cues
+
+-- The gain of each Godot cue's level (data/audio/cues.json volume_db: spire -24, commit_seal -8,
+-- drive_boost and arrived -12), as a percentage of full scale.
+pure func spireGain() -> int = 6
+pure func sealGain() -> int = 40
+pure func effectGain() -> int = 25
+
+export pure func cueOf(canonical: string) -> Option[CueRef] = match split(canonical, "|") {
+  ["cue/1", "spire"] => Some(made(canonical, "spire", [{ ms: 0, sample: "spire_hum", cents: 0, gain: spireGain() }], true, "the spire's hum")),
+  ["cue/1", "arrival"] => Some(made(canonical, "arrival", [{ ms: 0, sample: "arrived", cents: 0, gain: effectGain() }], false, "arrival")),
+  ["cue/1", "lens"] => Some(made(canonical, "lens", [{ ms: 0, sample: "lens_ring", cents: 0, gain: effectGain() }], false, "the lens look")),
+  ["cue/1", "drive", c, p] => match (numberAfter(c, "cents="), startsWith(p, "profile=")) {
+    (Some(cents), true) => Some(made(canonical, "drive", [{ ms: 0, sample: "commit_seal", cents: 0, gain: sealGain() }, { ms: 1200, sample: "drive_boost", cents: cents, gain: effectGain() }], false,
+      "the drive (${profileWords(substring(p, 8, strLength(p)))})")),
+    _ => None
+  },
+  ["cue/1", "world", w, t] => if startsWith(w, "world=") && startsWith(t, "traits=") then Some(made(canonical, "world", worldScore(substring(w, 6, strLength(w)), substring(t, 7, strLength(t))), false, "a signal")) else None,
+  _ => None
+}
+
+-- A burn profile's id in words: relativistic_push is "relativistic push".
+pure func profileWords(id: string) -> string = join(" ", split(id, "_"))
+
+pure func made(canonical: string, cue: string, notes: [Note], loop: bool, label: string) -> CueRef =
+  { cue: cue, canonical: canonical, key: sha256Hex(canonical), notes: notes, loop: loop, label: label }
+
+pure func numberAfter(s: string, prefix: string) -> Option[int] =
+  if startsWith(s, prefix) then digitsOf(substring(s, strLength(prefix), strLength(s))) else None
+pure func digitsOf(s: string) -> Option[int] =
+  if strLength(s) == 0 then None else foldl(\acc i. match acc { None => None, Some(n) => match indexOf("0123456789", substring(s, i, i + 1)) { Some(d) => Some(n * 10 + d), None => None } }, Some(0), range(0, strLength(s)))
+pure func range(a: int, b: int) -> [int] = if a >= b then [] else a :: range(a + 1, b)
+
+export pure func spireCue() -> CueRef = match cueOf("cue/1|spire") { Some(c) => c, None => made("cue/1|spire", "spire", [], true, "") }
+
+-- The drive's pitch: 400 cents per unit of cruise rapidity (acosh of the sim's gamma; never from
+-- 1 - beta), at most 1,200 (beta 0.5: 220 cents; 0.9: 589; 0.99: 1,059; 0.999 and faster: 1,200).
+export pure func driveCents(gamma: float) -> int =
+  if gamma <= 1.0 then 0 else {
+    let phi = log(gamma + sqrt(gamma * gamma - 1.0));
+    let c = floatToInt(floor(400.0 * phi + 0.5));
+    if c > 1200 then 1200 else c
+  }
+
+-- The world's signal. Its sha256 (of the id and the trait slot) is the seed: a timbre (one of the
+-- three rendered carrier pulses), the carrier's pitch (-600 to +600 cents about 440 Hz), a
+-- pentatonic motif of five pitches, the pulse spacing (150 to 275 ms) and the primer: counting
+-- (1, 2, 3, 4 pulses) or the prime ladder (2, 3, 5), each group a beat apart, then the carrier
+-- held. About 3 to 4 seconds.
+export pure func signalSamples() -> [string] = ["signal_sine", "signal_bell", "signal_pluck"]
+export pure func worldScore(world: string, traits: string) -> [Note] = {
+  let h = sha256Hex("world-signal/1|${world}|traits=${traits}");
+  let d = \i. hexAt(h, i);
+  let sample = match drop(d(0) % 3, signalSamples()) { s :: _ => s, [] => "signal_sine" };
+  let root = (d(1) % 13 - 6) * 100;
+  let scale = [0, 200, 400, 700, 900, 1200];
+  let motif = map(\i. root + nth(scale, d(2 + i) % 6), [0, 1, 2, 3, 4]);
+  let step = 150 + (d(7) % 6) * 25;
+  let groups = if d(8) % 2 == 0 then [1, 2, 3, 4] else [2, 3, 5];
+  let placed = foldl(\acc g. {
+    let (t, k, ns) = acc;
+    let pulses = map(\j. { ms: t + j * step, sample: sample, cents: nth(motif, (k + j) % 5), gain: 40 - (k + j) }, range(0, g));
+    (t + g * step + 2 * step, k + g, ns ++ pulses)
+  }, (0, 0, []), groups);
+  let (end, _, notes) = placed;
+  notes ++ [{ ms: end, sample: sample, cents: root, gain: 30 }]
+}
+pure func hexAt(h: string, i: int) -> int = match indexOf("0123456789abcdef", substring(h, i, i + 1)) { Some(v) => v, None => 0 }
+pure func nth(xs: [int], i: int) -> int = match drop(i, xs) { x :: _ => x, [] => 0 }
+
+-- ------------------------------------------------------------------ which cues a step plays
+
+-- The cues of one step, in the order they happen: the drive at a commit, the lens look, then an
+-- arrival and, at a world with minds, its signal. before/after are the Views around the step,
+-- kind its action kind (tui.actionKind), evs its events.
+export pure func cuesOf(before: View, after: View, kind: string, evs: [Event]) -> [CueRef] = {
+  let drive = if kind == "commit" then (match before.plan { Some(p) => opt(cueOf("cue/1|drive|cents=${show(driveCents(planGamma(before, p)))}|profile=${p.profile}")), None => [] }) else [];
+  let lens = if kind == "lens" then opt(cueOf("cue/1|lens")) else [];
+  let arrived = any(\e. e.kind == "arrival", evs);
+  let arrival = if arrived then opt(cueOf("cue/1|arrival")) else [];
+  let world = if arrived then (match freshMinds(before, after) { Some(h) => map(\c. { c | label: "a signal from ${h.name}" }, opt(cueOf("cue/1|world|world=${h.world}|traits=${traitSlot(h)}"))), None => [] }) else [];
+  drive ++ lens ++ arrival ++ world
+}
+pure func opt(c: Option[CueRef]) -> [CueRef] = match c { Some(x) => [x], None => [] }
+
+-- The trait slot of a world's signal: the biosphere found at arrival (D-194), as 16 hex digits of
+-- the sha256 of its schema and content key (so the canonical string stays one `|` field); `none`
+-- for a world with none. A new biosphere schema gives new keys, never a collision.
+export pure func traitSlot(h: HindsightView) -> string = match h.biosphere {
+  Some(b) => substring(sha256Hex("${b.schema}|${b.key}"), 0, 16),
+  None => "none"
+}
+
+-- The cruise gamma of the plan being committed (the sim's own field).
+pure func planGamma(v: View, p: PlanView) -> float = {
+  let cands = v.candidates ++ (match v.home { Some(h) => [h], None => [] });
+  match filter(\c. c.world == p.world, cands) {
+    c :: _ => match filter(\pr. pr.kind == p.profile, c.profiles) { pr :: _ => pr.cruiseGamma, [] => 1.0 },
+    [] => 1.0
+  }
+}
+
+-- A new arrival whose world, as the ship records it in orbit, has minds (technological).
+pure func freshMinds(before: View, after: View) -> Option[HindsightView] = match after.hindsight {
+  None => None,
+  Some(h) => {
+    let fresh = match before.hindsight { Some(b) => b.world != h.world || b.tArrive != h.tArrive, None => true };
+    let minds = match h.look { Some(l) => l.state == "technological", None => false };
+    if fresh && minds then Some(h) else None
+  }
+}
+
+-- ------------------------------------------------------------------ the run file
+
+export pure func cueRecOf(at: int, c: CueRef) -> CueRec = { at: at, cue: c.cue, key: c.key, canonical: c.canonical }
+export pure func cueRunLine(r: CueRec) -> string =
+  encode(jo([kv("kind", js("cue")), kv("after", jint(r.at)), kv("cue", js(r.cue)), kv("key", js(r.key)), kv("canonical", js(r.canonical))]))
+export pure func isCueRunLine(l: string) -> bool = startsWith(l, "{\"kind\":\"cue\",")
+
+-- ------------------------------------------------------------------ the escape sequences
+
+-- The OSC sequence for a json payload: ESC ] 7690 ; json BEL, or inside tmux its passthrough
+-- wrapper (ESC P tmux; then the sequence with each ESC doubled, then ESC \). The json encoder
+-- escapes every control character, so neither BEL nor ESC can occur inside the payload.
+export pure func oscText(payload: string, tmux: bool) -> string = {
+  let osc = "\u{1B}]${show(oscCode())};${payload}\u{07}";
+  if tmux then "\u{1B}Ptmux;\u{1B}${osc}\u{1B}\\" else osc
+}
+
+-- A cue for the page: the score's notes as [ms, source index, cents, gain] over `srcs`, the files
+-- the page fetches (each sample's file name from `fileOf`, the shell's lookup in the manifests).
+export pure func cueJson(c: CueRef, fileOf: (string) -> string) -> string = {
+  let samples = foldl(\acc n. if any(\s. s == n.sample, acc) then acc else acc ++ [n.sample], [], c.notes);
+  let idx = \s. foldl(\acc ix. { let (i, x) = ix; if x == s then i else acc }, 0, enumerate(samples));
+  encode(jo([kv("v", jint(1)), kv("kind", js("cue")), kv("cue", js(c.cue)), kv("key", js(substring(c.key, 0, 16))), kv("label", js(c.label)), kv("loop", jb(c.loop)),
+    kv("srcs", ja(map(\s. js(fileOf(s)), samples))),
+    kv("score", ja(map(\n. ja([jint(n.ms), jint(idx(n.sample)), jint(n.cents), jint(n.gain)]), c.notes)))]))
+}
+
+-- A picture for the page: the world's name, the caption, how it came (labelled generated, canon
+-- living-worlds.md acceptance 5) and the file (<sha256>.web.jpg).
+export pure func pictureJson(name: string, caption: string, label: string, key: string, src: string) -> string =
+  encode(jo([kv("v", jint(1)), kv("kind", js("picture")), kv("key", js(substring(key, 0, 16))), kv("name", js(name)), kv("caption", js(caption)), kv("label", js(label)), kv("src", js(src))]))

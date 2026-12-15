@@ -40,8 +40,13 @@ module stapledons/sim/tools/loop_minds
 --   real        of the confirmed, how many are technological in the truth when their light left
 --   sol 10y     from Sol, the opening look and a ten-year wait (W, the dish listening the whole
 --               span): candidates raised, and of them confirmed
+--
+-- `setups` (record.setupFor ids; MINDS_SETUPS, default "sol") measures each Earth clock N (§1.7,
+-- D-195): canon's opening reaches Sol at Earth year t0 (the throw), so arrivals are timed from
+-- there and "within Earth's clock" is (0, N]. The far field is drawn with earthClockYr = N.
 
 import stapledons/sim/loop/types (Setup, defaultSetup)
+import stapledons/sim/loop/record (setupFor)
 import stapledons/sim/loop/state (GameState, DestOption, loopParams, startMassKg, origin)
 import stapledons/sim/loop/step (newGame)
 import stapledons/sim/loop/view (observe)
@@ -64,7 +69,7 @@ import std/option (Option, Some, None)
 import std/string (join, formatFixed, padLeft)
 import std/io (println)
 
-export type Args = { seeds: int, universes: [string] }
+export type Args = { seeds: int, universes: [string], setups: [string] }
 
 type Row = {
   seed: int,
@@ -107,8 +112,8 @@ pure func isTechAt(h: History, t: float) -> bool = stateAt(h, t) == Technologica
 pure func reachable(s: GameState, tr: Truth, t: Target) -> bool {
   let d = norm(t.pos);
   let ps = burnProfilesForTarget(loopParams(), origin(), t.world, t.pos, toWorldsBelief(tr.priorVec), d, tr.preset, startMassKg());
-  any(\p. p.affordable && p.cost.shipYears <= s.setup.endAge - s.params.startAge && p.cost.earthYears <= s.setup.earthClockYears
-    && isTechAt(t.history, p.cost.earthYears), ps)
+  any(\p. p.affordable && p.cost.shipYears <= s.setup.endAge - s.params.startAge - s.tau && s.t + p.cost.earthYears <= s.setup.earthClockYears
+    && isTechAt(t.history, s.t + p.cost.earthYears), ps)
 }
 
 -- Fly to a destination offered from Sol by the push (the soonest arrival on Earth's clock), look
@@ -130,7 +135,7 @@ pure func firstStopTech(s: GameState, census: [Target], o: DestOption) -> Stop =
   match nth(o.profiles, 2) {
     None => { tech: 0.0, key: "-", heard: 0, confirmed: 0, real: 0 },
     Some(bp) => {
-      let t0 = bp.cost.earthYears;
+      let t0 = s.t + bp.cost.earthYears;
       let a = scanAtRest(s.truth, s.seed, o.pos, t0, stopLookS(), stopLookS(), true, 1, [], [], [], [], s.knowledge.predictive, s.setup.beacons);
       let k1 = learn(s.knowledge, s.beliefs ++ a.scan.beliefs);
       let b = scanAtRest(a.scan.truth, s.seed, o.pos, t0 + 30.0 / 365.25, 0.0, stopLookS(), false, 2, a.newCands, map(\p. p.world, a.scan.positions), a.scan.beliefs, a.radio, k1.predictive, s.setup.beacons);
@@ -160,7 +165,7 @@ pure func rowOf(setup: Setup, seed: int) -> Row {
   let minds = filter(\t. techDuring(t.history, 0.0, setup.earthClockYears), census);
   let living = livingShare(tr.priorVec);
   let loud = filter(\t. nthOr(t.u, 2, 1.0) < radarShare(), minds);
-  let stops = map(\o. firstStopTech(s, census, o), s.options);
+  let stops = map(\o. firstStopTech(s, census, o), filter(\o. o.kind != "hole", s.options));
   let best = foldl(\b x. if x.tech > b.tech then x else b, { tech: 0.0, key: "-", heard: 0, confirmed: 0, real: 0 }, stops);
   let (solH, solC) = solTenYears(s);
   {
@@ -219,7 +224,7 @@ pure func sumOf(f: Row -> int, rs: [Row]) -> int = foldl(\a r. a + f(r), 0, rs)
 pure func table(setup: Setup, seeds: int) -> string {
   let rs = map(\seed. rowOf(setup, seed), range(1, seeds + 1));
   join("\n", [
-    "universe ${setup.universe}: seeds 1..${show(seeds)}, the opening at Sol (Earth year 0)",
+    "universe ${setup.universe}, setup ${setup.setupId} (Earth's clock ${formatFixed(setup.earthClockYears, 0)} y): seeds 1..${show(seeds)}, ${if setup.opening == "hole" then "at Sol after the throw" else "the opening at Sol (Earth year 0)"}",
     header()
   ] ++ map(rowLine, rs) ++ [
     "totals: ${show(sumOf(\r. r.cands, rs))} candidates, ${show(sumOf(\r. r.mindsLight, rs))} with minds in their light, ${show(sumOf(\r. r.mindsNow, rs))} with minds now",
@@ -334,7 +339,9 @@ export pure func beacons(a: Args) -> string =
   join("\n\n", map(\u. beaconTable({ defaultSetup() | universe: u }, a.seeds), a.universes))
 
 export pure func probe(a: Args) -> string =
-  join("\n\n", map(\u. table({ defaultSetup() | universe: u }, a.seeds), a.universes))
+  join("\n\n", flatMap(\id. map(\u. table({ setupOrSol(id) | universe: u }, a.seeds), a.universes), a.setups))
+
+pure func setupOrSol(id: string) -> Setup = match setupFor(id) { Some(st) => st, None => defaultSetup() }
 
 export func main(a: Args) -> () ! {IO} = println(probe(a))
 

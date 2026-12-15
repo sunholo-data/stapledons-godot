@@ -509,13 +509,15 @@ The belief after confirmation reads Transcended 0.90 and Technological 0.065 (te
 
 Canon read at `stapledons-design` `37f233d`: `vision/premise-and-loop.md` §1 (the rogue hole, 10 M☉, the tidal kick table, OGLE-2011-BLG-0462 at 45 km/s, distance = speed × N, the Penrose throw, "Welcome back. We lost contact four years ago…") and §2 (difficulty); `features/future/earth-fate-home.md` R1 (N per difficulty) and §2 (the outcome rules); `physics/higgs-bubble.md` §9 (tides, HB-75); `features/next/signals-and-instruments.md` §4.4 (gain ≈ 4π² r_s/λ, a dark lens has no corona). The physics is in `sunholo/observe` 0.4.1 (`lens.darkLensFocusImpactRs`, `darkLensGainAt`, `freeFallProperTimeS`, `freeFallStartRs`, `freeFallBetaAt`; the new `encounter.earthKickFraction`) and `sunholo/relativity` 0.14.1 (`schwarzschild.tidalSafeRadius`), with check values in their tests; the loop only places it (`sim/loop/hole.ail`, `lens.darkLens`).
 
-**The opening.** `make play` now starts as canon does. The ship tumbles out of the ergosphere of a spinning 10 M☉ black hole (spin 0.9, the main game's `solar_departure.ergosphereRogueMassMsun`/`ergosphereRogueSpin`), is thrown towards Earth by the hole's own spin (the main game's `escapeReturnTiming` and direction), arrives at Sol to canon's greeting, and tells Earth. Earth's clock is N, the Earth year the hole passes the Sun, chosen at setup:
+**The opening.** `make play` now starts as canon does. The ship tumbles out of the ergosphere of a spinning 10 M☉ black hole (spin 0.9, the main game's `solar_departure.ergosphereRogueMassMsun`/`ergosphereRogueSpin`), is thrown towards Earth by the hole's own spin (the main game's `escapeReturnTiming` and direction), arrives at Sol to canon's greeting, and tells Earth. Earth's greeting follows the throw: "We lost contact four years ago" at 24,000 (3.6 years, rounded to whole years), "two years" at 16,000 and 10,000. Earth's clock is N, the Earth year the hole passes the Sun, chosen at setup. Since D-195 the default is the longest canon clock, because the luck is the same at every clock (measured below):
 
-| `DIFFICULTY` | N (Earth years) | The hole at emergence | Throw: Earth years / ship time |
+| `DIFFICULTY` (setup id) | N (Earth years) | The hole at emergence | Throw: Earth years / ship time |
 |---|---|---|---|
-| `gentle` | 24,000 | 3.60 ly | 3.6 y / 4 hours |
-| `standard` (default) | 16,000 | 2.40 ly | 2.4 y / 4 hours |
-| `hard` | 10,000 | 1.50 ly | 1.5 y / 4 hours |
+| `standard` (`canon-standard`, the default) | 24,000 | 3.60 ly | 3.6 y / 4 hours |
+| `hard` (`canon-hard`) | 16,000 | 2.40 ly | 2.4 y / 4 hours |
+| `harshest` (`canon-harshest`) | 10,000 | 1.50 ly | 1.5 y / 4 hours |
+
+The first labels (2026-12-14, earth-fate-home R1 as it then read: Gentle 24,000, Standard 16,000, Hard 10,000) remain as setup ids `hole-gentle`, `hole-standard` and `hole-hard`, so runs recorded under them replay from their header with the clock and the words they were played with (`loop-test holeReplays`).
 
 The distance is 45 km/s × N (premise §1). `SETUP=sol` plays the start before §1.7 (Sol, 100,000 years). Every run recorded before it names setup `standard`, which is still the Sol start, so old runs replay unchanged; a replay takes its setup from the run header (`loop_play` no longer applies the command line's). Universe selection, the ship's prior and the chart's worlds are as from Sol: the throw lands the ship at Sol before its first look. The far field is drawn with Earth's clock N (`makeCoreSource` reads `earthClockYears`), so a canon run's hidden universe differs from the Sol start's at the same seed.
 
@@ -544,9 +546,24 @@ The card shows all of it before the key (D-21). A look from the hole costs about
 - Otherwise the kick decides. Earth's velocity change over its orbital speed is `encounter.earthKickFraction` (impulse approximation, 2GM/(qV)). At 10 % or more Earth is ejected (no longer habitable, premise §1); below it the orbit turns eccentric and Earth is scorched, still bound.
 - q is log-uniform from 1 to 30 AU. At 45 km/s the 10 % kick falls at 11.5 AU, so about 32 % of seeds are chaotic, 40 % ejected outright and 28 % scorched (`loop-test fateRules`).
 
+**Measured: how far each N stretches the luck (D-195; `make loop-minds MINDS_SEEDS=16 MINDS_UNIVERSES='"select"' MINDS_SETUPS='"sol","hole-gentle","hole-standard","hole-hard"'`, the first labels; `canon-standard`, `canon-hard`, `canon-harshest` now, about 2 minutes each).** Mark (2026-12-15): "it depends on how much we need to stretch the anthropic luck constant. I favour epicness if it makes sense but 24k years is still epic."
+
+| Earth's clock | Acceptance (1 in N universes) | Draw per seed 1..16 | Ship's prior: minds per living world; no minds within 3,000 ly | Minds worlds within the clock (16 seeds) | Reachable alive | Run (16 seeds) |
+|---|---|---|---|---|---|---|
+| 100,000 (Sol start) | 0.0276: 1 in 36.2 | 1, 15, 96, 17, 37, 6, 4, 23, 8, 2, 50, 125, 2, 128, 8, 6 | 1.6e-5 to 6.6e-5; 32 to 55 % | 4,622 | 4,090 | 111 s |
+| 24,000 (now standard) | the same | the same | the same | 4,235 | 4,110 | 118 s |
+| 16,000 (now hard) | the same | the same | the same | 4,190 | 4,103 | 122 s |
+| 10,000 (now harshest) | the same | the same | the same | 4,152 | 4,095 | 125 s |
+
+- **No N stretches the luck.** The selection setting (`universe.stapledon3000LyAgedSetting`: 3 to 800 living detectable civilisations within 3,000 ly, at least 10 remnants, at least 0.25 late arrivals over a 3,000-year gap) has no Earth-clock term, so the acceptance (pinned 0.0276 since star ages, D-193; 0.0374 before) and every seed's universe are the same at every N. So are the ship's prior and its chances.
+- **The far field changes little.** It is drawn with `earthClockYr` = N (`lab_source.farOnsetHi`): fewer lineages arise during a shorter clock, so minds worlds technological at some time within the clock fall 8 % from 100,000 to 24,000 and 2 % more to 10,000. Those the captain can reach alive barely move (4,090 to 4,110): the captain's 70 years bind, not the clock, since every world in the 3,000-ly sector is there and back within 6,000 Earth years.
+- **Why the premise wanted 100,000.** A clock buys range, and range lowers the luck (`seti-factors.md` §5.8: at the median values 3 living contacts need a tilt of 10^0.56 at 3,000 ly and about none at 5,000 ly). The loop's sector stops at 3,000 ly, and its honest selection already costs only 1 in 36 there, so N between 10,000 and 24,000 costs no extra luck. A wider sector is what a 100,000-year clock would buy; the loop does not model it.
+- **The default is 24,000 (D-195).** The numbers give no clock an edge in luck, so the more epic clock costs nothing: Mark, "I favour epicness if it makes sense but 24k years is still epic" (coordinator, 2026-12-15: "With identical luck it makes sense"). The levels were renamed so the default reads as Standard: Standard 24,000, Hard 16,000, Harshest 10,000. Its 3.6-ly hole fits canon's "we lost contact four years ago".
+- **Open: a sector wider than 3,000 ly.** The only way a longer clock would lower the luck is a wider sector, which the loop does not model (the far field and the selection stop at 3,000 ly). Not built; for Mark.
+
 **Departures from canon, each with its pure option:**
 
-1. *N.* Premise §2 (2026-11-12) sets Standard at 100,000 years with a slow hole (12 km/s, 4 ly); D-192 and earth-fate-home R1 set 10,000 to 24,000. The loop follows D-192, the later ruling. Pure option: N = 100,000 at 12 km/s.
+1. *N.* Premise §2 (2026-11-12) sets Standard at 100,000 years with a slow hole (12 km/s, 4 ly); D-192, D-195 and earth-fate-home R1 set 10,000 to 24,000, and D-195 makes 24,000 the default (design PR sunholo-data/stapledons-design#70 brings the premise into line and renames the levels). Pure option: N = 100,000 at 12 km/s.
 2. *The hole's speed.* The measured 45 km/s (OGLE-2011-BLG-0462), so the distance follows from N. Pure option: fix the distance (canon's "a few ly", e.g. 4 ly) and derive the speed.
 3. *The pass distance law.* Log-uniform 1 to 30 AU (Design). Canon gives the kick table, not a distribution.
 4. *Capture only when chaotic, and ejection for a large non-chaotic kick.* Canon says "ejected or captured" above 10 %. Pure option: a three-body integration per seed.
@@ -678,7 +695,7 @@ Mark: *"a text based game with some occasional enhancements such as images, pict
 
 - **The Screen names an enhancement, and the client decides how to show it.** `screens.ail` emits a reference ("portrait: crew 4, worried"; "sound: beacon, True"), never pixels. So replays and agent prompts stay text, and a client without the capability loses nothing the rules need.
 - **Pictures, three tiers:** (1) inline images on terminals with a graphics protocol (kitty, iTerm2, sixel), probed at start; (2) otherwise, block-character art of the same picture (24-bit colour half-blocks); (3) otherwise, a one-line caption. The cell art is baked offline from the existing images by a Godot headless script (image I/O is Godot's job here), and stored with its source hash so it rebuilds when the picture changes.
-- **Sound:** short cues and the beacon tone, played by the client through the host's player via `std/process` (`afplay` on macOS), off by default in herdr and over SSH, and always paired with an on-screen line. True and Processed stay labelled (standing order 2026-10-30).
+- **Sound:** short cues and the beacon tone, played by the client through the host's player via `std/process` (`afplay` on macOS), off by default in herdr and over SSH, and always paired with an on-screen line. True and Processed stay labelled (standing order 2026-10-30). For the browser Mark plays in, §4.3 does this instead: the page plays the sound, and pictures there are sharp.
 - **Which tier herdr passes through** is the first thing L0 probes (OQ8). Tier 2 works in any 256- or true-colour terminal.
 
 #### 4.2 Pictures of worlds (D-193)
@@ -714,6 +731,36 @@ Buckets: the star by Teff (M late, mid, early; K late, early; G; F; A), the ligh
 **Recorded inputs (D-7).** Every arrival with life records one picture line in the run file (`{"kind":"picture","after":n,"key":…,"sha256":…,"via":"corpus|live|nearest|none","shown":…,"world":…}`) and the key log (`<picture {…}>`), and a line in the transcript. `make play-replay` reproduces the run offline; `decodeRun` skips the lines, so pictures never reach `step` (AC15).
 
 **Showing it.** On the Hindsight panel, which an arrival opens on, the panel gives its last 13 rows to the picture when the terminal has 30 rows or more: `PICTURES=cells` (the default; 24 × 12 half-block cells in 24-bit colour, which xterm.js, tmux and every true-colour terminal show), `PICTURES=sixel` (192 × 192 px; xterm.js with ttyd's `-t enableSixel=true`, which also turns on the iTerm2 image protocol; tmux 3.4+ passes sixel on when it knows the outer terminal has it), or `PICTURES=off` (the caption). The bakes are made by `tools/picture_bake.gd` (Godot headless, deterministic). The caption line (`▣ picture: … from orbit · complex world · K-early star · cool · spinning`) is always on the panel, so 48 to 60 columns lose nothing.
+
+#### 4.3 The companion page: pictures sharp and sound in the browser (D-195)
+
+Mark, 2026-12-15 (attended, D-195): *"ok lets make the method to show audio/image as needed in tui"*. He plays in a browser, on the phone (about 60 columns) and the laptop, through ttyd (`~/.local/bin/stapledon-web`) attached to the tmux session `stapledon`; he also plays in herdr and plain terminals, where anything added must be harmless.
+
+**What he sees.** The page is the same terminal with a panel beside it on the laptop (the right column, foldable to a strip) and a bar above it on the phone. At an arrival with life the panel shows the world's picture, sharp (a 512 px JPEG of the same picture the terminal draws in cells), with its name, its conditions and the label "a generated picture, from orbit at arrival" (or "a similar world's picture, not this world"). On the phone the bar shows a thumbnail; a tap opens the picture over the terminal and a second tap closes it. The bar's note button reads "tap to hear" until the first tap anywhere (browsers allow no sound before one, and the game never plays a missed cue late), then "on"; tapping it mutes. The page remembers mute, the fold and the last picture.
+
+**How (the design, and why).** Three parts, none of them a new server written for the game:
+
+1. *The game says what to show, in the terminal stream.* With `MEDIA=osc` the TUI writes each picture and cue as a private OSC, `ESC ] 7690 ; {json} BEL` (CONTRACT.md "Pictures and sound in the browser"). Terminals ignore OSCs they do not know; inside tmux the message is wrapped for passthrough (`ESC P tmux; …`), which tmux forwards only with `allow-passthrough on` and drops silently otherwise (both checked: through a tmux client the four messages arrive; with passthrough off none does and the screen is the same). `MEDIA` is off by default, so tests, goldens, the agent and every other way of playing are untouched.
+2. *The page is ttyd's own.* ttyd 1.7.7's built web client is vendored byte for byte (`tools/play/companion/vendor/ttyd-1.7.7/`, sha256-pinned, MIT, with its bundled licences) and the panel's CSS and script are spliced in by `make companion-page` (shell glue: byte offsets, no Python). ttyd serves it with `-I`. ttyd exposes its xterm.js terminal as `window.term`, so the script registers an OSC 7690 handler on the terminal's own parser; the WebSocket protocol, reconnect, flow control and renderer are exactly ttyd's, so nothing re-implements its protocol (the fragile alternative). No CDN; the page fetches only its own media.
+3. *The files are content-addressed and served read-only.* The TUI copies each file it names (`<sha256>.web.jpg`, `<sha256>.wav`) into `MEDIA_DIR` (`data/raw/media`, untracked) before it sends the message; `make media-serve` runs `ailang serve-api --static` on loopback 7691 with immutable caching and CORS (one health route, `tools/play/media/media_route.ail`, no introspection). The page reads the media address from ttyd's `-t mediaUrl=…` (or `?media=`). The phone fetches each picture and sound once and keeps it.
+
+**The cues (few, from recorded events).** All five are scores over sounds already rendered by `sunholo/audio` and tracked: the game's own Godot sounds where they exist, so the browser matches the Godot game, at Godot's levels.
+
+| Cue | When | Sound |
+|---|---|---|
+| The Spire's hum | from the start, a quiet loop | Godot's `spire_hum` at −24 dB; canon: the Spire always hums |
+| The drive | a commit | the commit seal, then the drive rising, pitched up with the leg's cruise rapidity (400 cents per unit of acosh γ, at most an octave) |
+| The lens look | a lens look | `lens_ring`, new: a tone rising a fifth as the ring comes into focus |
+| Arrival | every arrival | Godot's `arrived`, the understated suspended chord |
+| A world's signal | an arrival at a world with minds | the signal sonified (living-worlds.md §4): from the sha256 of the world's id and its biosphere (D-194), one of three voices (sine, bell, pluck, new), a root, a pentatonic motif and a rhythm, pulsing as counting or the prime ladder, then the held carrier. The same world always sounds the same; it judges nothing (sound.md) |
+
+Canon (sound.md): nothing outside the bubble is heard, so these are the ship's own sounds and its instruments making a signal audible. The new sounds are recipes in `data/audio/companion_recipes.json`, rendered to `assets/audio/companion/` and pinned in `data/audio/assets_companion.json`; `make companion-sounds-check` checks every pin and that each sample a cue names is pinned.
+
+**Recorded (D-7).** A cue is chosen purely from the step's events and Views (`cuesOf`), and with media on each is recorded as a `cue` line in the run file; `decodeRun` skips them and a replay regenerates them. Nothing the page does reaches the game. The key log and transcript are unchanged, and with media off the run file is too (named checks `mediaOscBytes`, `mediaDriveCents`, `mediaWorldSignal`, `mediaCuesOfSteps`, `mediaOffSameScreens`).
+
+**Voices (proposed, not built).** Crew and Archive lines could be spoken through the same channel: the `ai/` service renders a line with a TTS model into `<sha256>.wav` (keyed by the voice's canonical text and the speaker's voice id), the TUI records it as a voice-audio input beside the reply (D-7, so a replay speaks the same words offline), and the page plays it under the cues, ducking the hum (sound.md: voices win). It needs a TTS route and a spend line in the voices ceiling; a decision for Mark.
+
+**Installing.** `tools/play/stapledon-web.example` and `tools/play/stapledon.example` are the launchers' new versions: the web launcher starts the media route with ttyd and serves the companion page; the game launcher adds `MEDIA=osc` and `allow-passthrough on` on the game's tmux window. The media route needs its own tailnet address (register.py id `stapledons-media`, loopback 7691); its address is `STAPLEDON_MEDIA_URL`.
 
 ### 5. Bots and the sweep
 
@@ -942,6 +989,9 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §1.8 biospheres (D-194): every living world's life drawn by `sunholo/biosphere` 0.1.1 from its physics and seeded by the world; the arrival report describes it in 48-column lines; hidden until arrival; `make loop-biospheres` (5,484 living worlds, 961 kinds over seeds 1–16 and 200); the picture key's trait slot filled from it; sketches for pictures, study and contact; OQ11 | Mark, attended (2026-12-14) |
 | 2026-12-14 | §1.8 studying a living world (`z`, `Z`): only light crosses; what is learned is built from free mass into water recovery and garden yield, diminishing by kind of life (Design values); the arrival's sentence made true; `View.biology` | Mark, attended (D-190): "yes study the biosphere" |
 | 2026-12-14 | §3.1 the L3 canon sketch summarised: the galactic web (D-191), landing as the limit of intimacy, seed and return, other travellers, the salvation paths (D-192), 28 open questions and a slice plan (stapledons-design PR #68) | Mark, attended (D-190, D-191) |
+| 2026-12-15 | §1.7 measured how far each Earth clock N stretches the 1-in-N luck: no N does (the selection has no clock term; acceptance 1 in 36.2 and every seed's universe identical at 10,000, 16,000, 24,000 and 100,000); minds within the clock −8 to −10 %, reachable alive unchanged; default kept at Standard 16,000; `make loop-minds MINDS_SETUPS=` | D-195, Mark, attended |
+| 2026-12-15 | §1.7 the default clock is 24,000 years (D-195: the luck is equal at every clock); levels renamed Standard 24,000, Hard 16,000, Harshest 10,000 (`canon-*`), the first labels kept as `hole-*` for replay; Earth's greeting follows the throw ("four years" at 24,000) | D-195, Mark, attended; coordinator |
+| 2026-12-15 | §4.3 the companion page (D-195): the game names pictures and sound cues in a private OSC 7690 (`MEDIA=osc`, tmux passthrough); ttyd 1.7.7's own client with a panel spliced in shows the picture sharp and plays five cues over the game's rendered sounds (the Spire's hum, the drive pitched by rapidity, the lens look, arrival, a world's signal from its id and biosphere); files content-addressed and served read-only on loopback by `ailang serve-api --static`; cues recorded as run-file lines; voices by TTS proposed | Mark, attended: *"ok lets make the method to show audio/image as needed in tui"* |
 
 ## Verification log
 

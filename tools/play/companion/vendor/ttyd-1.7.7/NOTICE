@@ -1,0 +1,15 @@
+index.html is ttyd 1.7.7's own web client, byte for byte as the ttyd 1.7.7 binary serves it
+(Homebrew ttyd 1.7.7, fetched from a loopback ttyd with `curl --compressed http://127.0.0.1:<port>/`,
+sha256 dea8c4fd372afc6984abe3857438421cc2ef3eb37a5ac5306a9080b5403a2140). It is one HTML file with
+its JavaScript and CSS inlined, built by ttyd from its html/ directory (tag 1.7.7).
+
+Licences:
+- ttyd: MIT (LICENSE, Copyright (c) 2016-2022 Shuanglei Tao), https://github.com/tsl0922/ttyd
+- xterm.js and its addons (@xterm/xterm 5.x, addon-canvas, -fit, -image, -unicode11, -web-links,
+  -webgl): MIT (LICENSE.xterm), https://github.com/xtermjs/xterm.js
+- Also bundled by ttyd's build (html/package.json at 1.7.7): preact (MIT), decko (MIT),
+  file-saver (MIT), trzsz (MIT), whatwg-fetch (MIT), zmodem.js (Apache-2.0).
+
+tools/play/companion/build.sh splices the game's companion panel (companion.css, companion.js) into
+this page; nothing in the vendored file is edited. Stapledon's Voyage uses it unchanged so the page
+stays ttyd 1.7.7's own client, protocol and all (D-195, loop-lab §4.3).

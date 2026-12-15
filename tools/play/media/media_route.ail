@@ -1,0 +1,10 @@
+module media_route
+
+-- D-195 (loop-lab §4.3): the companion page's media route. `ailang serve-api` serves the media
+-- directory read-only on loopback (--static, immutable: every file is named by its sha256), with
+-- this module's one route for health checks; nothing else is exposed (--routes-only,
+-- --no-introspection). The TUI copies the pictures and sounds it sends into the directory; this
+-- server only reads it. Started by tools/play/stapledon-web.example (make media-serve by hand).
+@nowrap
+@route("GET", "/health")
+export pure func health() -> string = "{\"ok\":true,\"app\":\"stapledon-media\"}"
