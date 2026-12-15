@@ -96,7 +96,7 @@ test: loop-test loop-parity loop-firewall loop-replay-test
 # replay, step and agent runs) follow in the background before the merge to main.
 .PHONY: play-quick
 play-quick: ## D-186: the under-a-minute check before a change reaches Mark's next game
-	@mkdir -p .godot/tmp; $(AILANG) check sim/loop/*.ail sim/tools/loop_play.ail > .godot/tmp/play-quick-check.log 2>&1 || { tail -20 .godot/tmp/play-quick-check.log; echo "play-quick: FAIL (type check)"; exit 1; }
+	@mkdir -p .godot/tmp; ls sim/loop/*.ail sim/tools/loop_play.ail | xargs -P 6 -n 1 $(AILANG) check > .godot/tmp/play-quick-check.log 2>&1 || { tail -20 .godot/tmp/play-quick-check.log; echo "play-quick: FAIL (type check)"; exit 1; }
 	@$(LOOP_RUN) --bytecode --strict-bytecode --entry loopVm --args-json 0 sim/loop/loop_test.ail > .godot/tmp/play-quick-vm.log 2>&1; test "$$(tail -1 .godot/tmp/play-quick-vm.log)" = "loop-ok" || { grep -v ' ok$$' .godot/tmp/play-quick-vm.log | tail -20; echo "play-quick: FAIL (named checks on the strict VM)"; exit 1; }
 	@echo "play-quick: ok ($$(grep -c ' ok$$' .godot/tmp/play-quick-vm.log) named checks on the strict VM); the full play gates run in the background before main"
 
