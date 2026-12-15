@@ -2169,7 +2169,7 @@ export pure func baskTable(_u: int) -> string =
 
 -- Seed 7: the first chart's star 1 (Alpha Centauri A, world 2) is sterile on arrival, star 2
 -- (Lalande 21185, the HZ world) has complex life. Seed 126: star 1 is Tau Ceti's HZ world, complex.
-pure func arrivedAt(seed: int, setup: Setup, k: string) -> GameState = {
+pure func studyArrivedAt(seed: int, setup: Setup, k: string) -> GameState = {
   let (s1, _) = driveSettled(newGame(seed, setup), [k, "y", "1"]);
   s1
 }
@@ -2183,9 +2183,9 @@ pure func refusedWith(s: GameState, k: string, words: string) -> bool =
 -- D-68); at Sol, at a sterile world and before the survey it is refused with the honest reason.
 pure func checkStudyOnlyWhereLife(seed: int) -> bool = {
   let sol = newGame(seed, quietSetup());
-  let sterile = arrivedAt(seed, quietSetup(), "1s");
+  let sterile = studyArrivedAt(seed, quietSetup(), "1s");
   let (inSurvey, _) = drive(newGame(seed, quietSetup()), ["2s", "y"]);
-  let living = arrivedAt(seed, quietSetup(), "2s");
+  let living = studyArrivedAt(seed, quietSetup(), "2s");
   let vl = observe(living);
   studyKeys(sol) == [] && refusedWith(sol, "z", "Sol") && (observe(sol)).biology.here == ""
     && studyKeys(sterile) == [] && refusedWith(sterile, "Z", "nothing living to study here: the arrival found Sterile") && (observe(sterile)).biology.here == ""
@@ -2199,7 +2199,7 @@ pure func checkStudyOnlyWhereLife(seed: int) -> bool = {
 -- water and the garden rise to the figures the card printed, and the events are a rest's (the
 -- study, the marks, what was built, then the look).
 pure func checkStudyCostsBound(seed: int) -> bool = {
-  let s1 = arrivedAt(seed, quietSetup(), "2s");
+  let s1 = studyArrivedAt(seed, quietSetup(), "2s");
   match (find(\a. a.key == "Z", legal(s1)), studyHere(s1)) {
     (Some(a), Some(h)) => {
       let g = studyGain(s1, h, 10.0);
@@ -2237,7 +2237,7 @@ pure func checkStudyDiminishes(seed: int) -> bool = {
   let l0 = noLessons();
   let first = gainOf(l0, "complex", 1.0, 0.85, 0.77);
   let second = gainOf(addYears(l0, "complex", 1.0), "complex", 1.0, 0.85, 0.77);
-  let s1 = arrivedAt(seed, quietSetup(), "2s");
+  let s1 = studyArrivedAt(seed, quietSetup(), "2s");
   let s2 = press(s1, "z");
   near(learnedAfter("complex", 1.0), 0.15351827510938587, 0.000000000001) && near(learnedAfter("microbial", 2.0), 0.6321205588285577, 0.000000000001)
     && near(learnedAfter("remnant", 4.0), 0.6321205588285577, 0.000000000001)
