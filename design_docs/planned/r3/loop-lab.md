@@ -238,6 +238,96 @@ Headline result (§3.2): with this uncertainty the expected number of civilisati
 - *Cost.* On the VM the whole belief update is lost in process start-up: opening, first leg and three waits each run in about 2.1 s, before and after. The `loop-step-test` round trip is 2.7 s per call. On the interpreter, `literature()` costs about 0.7 s per new game and a relearn about 0.4 s per look (7 census worlds, each with its own leave-one-out groups; built from contiguous runs, a groups build is about 30 ms). `ailang test loop/loop_test.ail` takes 3 min 42 s, up from 1 min 20 s.
 - *Firewall.* `loop-test` `shipsOwnChances`: with the same observations, the View is byte for byte the same under select, pure and every dial. `loop-firewall` R7: the knowledge, the chart's chances and the View name no hidden prior or preset (three controls).
 
+##### Star ages (D-193)
+
+Mark (ledger D-193, attended 2026-12-14): "star age is a big factor". Before this, `sunholo/worlds` never read a star's age or lifetime, so any habitable-zone world from 2,380 to 7,220 K could hold complex life, including a world at a 0.3 Gyr star. Sources were read before anything entered the rules. Pure physics comes first (D-187); departures are listed with their pure option.
+
+*The gates* (`sunholo/worlds` 0.6.0 `age`; package PR sunholo-data/ailang-packages#235):
+
+- **Habitable years.** A world's habitable years are h = max(0, min(age, t_MS) − settle).
+  - Settle is 0.163 Gyr: from the Sun's formation (4.5673 Ga, Connelly et al. 2012) to the oldest evidence of liquid water (Jack Hills zircons, 4.404 Ga, Wilde et al. 2001).
+  - The main-sequence lifetime t_MS comes from Rushby et al. 2013 (Astrobiology 13, 833) Table 3, interpolated log-log from 0.2 to 1.2 suns (10.9 Gyr for the Sun; 2.64 Gyr for 1.6 suns, extrapolated).
+  - Earth's own habitable time is hE = 4.404 Gyr.
+- **Life.** Life follows the Sandberg, Drexler & Ord 2018 rate model with time scaled: fl(h) = 1 − (1 − fl)^min(1, h/hE).
+- **Complex life and minds.** Both follow the hard-steps model (Carter 1983; Watson 2008; Snyder-Beattie et al. 2021, four transitions). Each waits for the oxygenation delay first: 1.974 Gyr, from water to the Great Oxidation Event at 2.43 Ga (Gumsley et al. 2017; Bekker et al. 2004). Catling et al. 2005: a delayed oxygen rise "could preclude complex life" at short-lived stars; no mass limit is given.
+  - The gate is G(h) = clamp((h − d)/(hE − d), 0, 1)^n.
+  - Complex life uses n = 2, minds n = 3.
+- **Probabilities, not walls.** Every gate is a probability shaped by age. The only zero is below the oxygenation delay, where the record and the literature agree complex life had not begun.
+- **Earth as the cap.** Every gate is capped at Earth's time, so a world as old as Earth or older keeps the ageless model bit for bit.
+- **Check values** (package tests):
+  - A 0.3 Gyr star: complex life and minds 0; life between 0 and 5 % of its ageless chance.
+  - An F star of 1.6 suns at 2.6 Gyr (near its end): the complex gate is 0.0363 and the minds gate 0.0069.
+  - The same star at 1.5 Gyr: complex life 0.
+  - A 2-sun star: never complex life.
+
+*Ages* (`sim/data/star_ages.ail`). Each row was opened at its source on 2026-12-14; the method and citation sit beside the value. Split literature is bracketed.
+
+| Star | Age | Source |
+|---|---|---|
+| Epsilon Eridani | 1.1 ± 0.1 Gyr | Sanghi et al. 2026; the literature splits 0.4 to 0.8 Gyr against 1.1 Gyr |
+| Tau Ceti | 4 to 10 Gyr | Sahlholdt et al. 2019 |
+| Alpha Centauri A, Proxima | 5.3 ± 0.3 Gyr | Joyce & Chaboyer 2018; Proxima coeval (Kervella 2017) |
+| Wolf 359 | 0.1 to 1.5 Gyr | Bowens-Rubin et al. 2023 |
+| 40 Eri, 82 Eri, Zeta Tuc | 5.6, 6.1, 2.1 Gyr | Mamajek & Hillenbrand 2008 Table 13 |
+| Sirius | 0.225 to 0.25 Gyr | Liebert et al. 2005 |
+
+Mamajek & Hillenbrand 2008 give no per-star error, so those three rows take the paper's stated typical precision, ~0.2 dex (abstract). Twenty-three stars have a literature age; six, and the three synthetic stand-ins, are unknown and take the thin disc's ages (uniform 0 to 10 Gyr, cut at the star's main sequence).
+
+*In the truth.* Each catalogue star's hidden true age is a keyed draw from its estimate (`lab_source.trueAgeYr`, domain "starage"). The universe's parameters at that star are gated by it (`agedParamsFor`).
+
+In the far field, only lineages and biospheres the truth instantiates exist. A tech lineage or a living world is kept with the share of its chance its star's age leaves: a keyed age from the disc's distribution, at a template mass of 1.0 sun (FGK) or 0.35 sun (M). Its history is then drawn from the aged parameters.
+
+The frozen runners' sources (`makeCoreSource`) carry no ages and are unchanged.
+
+*The selection.* The setting's counts are over habitable-zone worlds that can host a lineage. With ages, each count is the HZ worlds times the thin disc's lineage share, κ = `age.discLineageShare` at the life prior's median rate: 0.5997. Over every fLife κ runs from 0.5973 to 0.6040, so a constant κ is within 0.7 % of the exact count in every universe.
+
+`universe.stapledon3000LyAgedSetting`, used by select, pure and dial; the frozen runners keep `stapledon3000LySetting`. **The acceptance moved and is re-pinned:** p = 0.027619 (1 in 36.2), was 0.037413 (1 in 26.7). `loop-test` `selectionPinVm` checks the pin against the package.
+
+*The ship (D-68).* The ship knows a star's age as the literature does: the estimate, never the draw. The Sun's age is exact; a far star's age is unknown. Every universe's parameters at a star are `age.paramsWith(p, ageFactors(fLife, the estimate's nodes))`. This is the exact mixture over the estimate, since `stateShares` is linear in fLife, fLife·fComplex and fLife·fMinds.
+
+Stars whose ages are known the same way share an age class (22 among the loop's stars), plus the base class of unknown age, which is also the galaxy's average world. A class is built when a star's worlds are first believed (`knowledge.classesFor`, in `learn`), about 0.2 s on the interpreter. Its shares are a linear sum of three `stateShares` parts per universe, checked against `stateShares` to 1e-12 (`shipKnowsStarAge`). Learning and propagation use each world's own class.
+
+The literature's predictive law at an unknown age has sterile 0.50763 (was 0.49790) and minds 1.36e-5 (was 2.25e-5). The ship's chance that no world within 3,000 ly has minds now rises from 71.2 % to 73.1 %. A world at the Sun's age keeps the old law exactly.
+
+*Show it.* `CandidateView.ageNote` (JSON `age_note`) is shown on the reason card under "the light says now", at most 52 columns. It is set where the age matters, from the estimate:
+
+| Star | Note |
+|---|---|
+| Epsilon Eridani | "young star, 1.1 Gyr: too young for complex life" |
+| Wolf 359 | "young star, 0.10-1.5 Gyr: too young for complex life" |
+| Epsilon Indi | "star 3.5 Gyr: complex life 35 % of Sol's chance" |
+| 61 Cygni | "star 1.0-7.0 Gyr: complex life 54 % of Sol's chance" |
+| Delta Pavonis | "star's age unknown: 0 to 10 Gyr" |
+
+The chart's life and minds columns are the ship's aged chances; Epsilon Eridani's world reads minds 0.
+
+*Measured* (`make loop-minds`, seeds 1 to 16 from Sol, before → after).
+
+- **Select.**
+  - The ship's minds share among living worlds is 1.6e-5 to 6.6e-5 (was 8.7e-5 to 1.1e-4).
+  - The ship's chance that no world within 3,000 ly has minds is 32 to 55 % (was 28 to 33 %).
+  - The largest chance of minds on the chart from Sol is at most 0.013 %. Before, seeds 10 and 13 each had a radio candidate at 1.1 to 1.2 %; after, none.
+  - Minds worlds in the hidden truth number 4,622 (was 3,283), and 4,090 are reachable (was 2,472). The selection now has to find universes whose minds clear the counts on fewer lineages, so it keeps richer ones.
+  - Narrowband candidates at first stops: 1 (was 13), all confirmed and real.
+- **Pure.** Minds worlds in the truth: 996 (was 1,640). The radio candidate is gone: 0 seeds hear one (was 1).
+- **Dial:stapledon.** Minds worlds in the truth: 13 (was 19).
+- **Physics.** Nothing was tuned. The drop in heard candidates is what the gates say.
+
+*Checks* (`loop-test`, all in `loopVm`):
+- `starAgeTruth`: true ages come from the estimates, keyed by seed and star; Epsilon Eridani is too young in every seed; the source carries the ages.
+- `shipKnowsStarAge`: Epsilon Eridani's prior has no complex states; Sol's has more than an unknown age's; the notes; the View's note is the same in every seed.
+- `agedSelection`: κ.
+- `literaturePrior`: the new check values.
+
+*Open (for Mark).*
+1. The cap at Earth's time. The pure option lets an older world's chances keep rising past Earth's (hard steps, Carter's t^n).
+2. The oxygenation delay. Catling's 3.9 Gyr is stricter than the 1.97 Gyr used here.
+3. Eps Eri's and Tau Ceti's split ages.
+4. The constant κ, and the disc's flat age distribution against an age-metallicity history (e.g. Mor et al. 2019).
+5. A world's late entry into a brightening star's habitable zone is ignored.
+6. Rushby's lifetimes are extrapolated above 1.2 suns.
+7. M dwarfs get no extra penalty for their long pre-main-sequence phase or for flares.
+
 #### 1.4 Matter, light and time at rest (Mark, 2026-12-14: Deep Harvest out, basking in)
 
 Mark (2026-12-14, "yes proceed"; standing order D-187: pure physics first, departures documented with a pure option). Canon read at `stapledons-design` `37f233d`: `physics/higgs-bubble.md` §2 property 1 (D-11: no massive particle crosses the wall, either way), §8 (the closed mass budget; "Slow Mass Absorption" superseded); `features/next/bubble-resources.md` §3 "The wall and heat" (RES-1..RES-5) and §4b, the tech-tree row "Energy | **Basking** | Absorbed light adds mass-energy, never atoms | Near a star, refills the drive's energy: about 1.5 kg a year at 0.1 AU from a Sun-like star | Heat ceiling; storing energy densely needs antimatter-scale storage".
@@ -794,6 +884,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §1.2 interstellar medium costs: Semyonov 2009, Hoang et al. 2017, Yurtsever & Wilkinson 2018 and the local ISM densities read and recorded. Under canon (the wall mirrors all matter) there is no dose and no wear, so the rules are unchanged; options A/B/C go to Mark as OQ9 | D-187 item 1, "pure physics based as much as possible" |
 | 2026-12-14 | §1.1 the ship's prior: the literature's uncertainty (Sandberg, Drexler & Ord 2018, verified), learned from census worlds and arrivals; `View.galaxy`; firewall R7 and `shipsOwnChances` | D-187 (4), Mark, attended |
 | 2026-12-14 | §1.4 Deep Harvest removed from the loop (D-11: it made matter inside a sealed bubble); basking (`k`, `K`): absorbed starlight as drive energy, the canon's 1.5 kg a year at 0.1 AU, the heat ceiling; waits and basks give the telescope their whole span; departures and the crises' matter effects listed as OQ10 | Mark, 2026-12-14 ("yes proceed"), D-187: pure physics first |
+| 2026-12-14 | §1.3 star ages: life's stages gated by the host star's age and main-sequence lifetime (`sunholo/worlds` 0.6.0 `age`); literature ages for 23 stars; hidden ages in the truth, estimates in the ship's prior; selection over aged worlds, acceptance re-pinned 0.0374 → 0.0276; the reason card's age note | D-193, Mark: "star age is a big factor" |
 | 2026-12-14 | §1.3 hearing and believing: radio by the registry's ladder (TV over the look, a radar per crossing), the search threshold S/N 10, false candidates at the measured 1/2,769, confirmation looks; stares `d` `a`; `sunholo/observe` 0.3.2 | Mark, D-187: pure physics first |
 | 2026-12-14 | §1.5 ship life (L2): people aboard, births against reach, ten canon crew cards, the birth council, mutiny; ISM and sanctuary crises filtered | Mark, attended: "yes lets build this now" |
 | 2026-12-14 | §6.3 voices as built (A2): `v` asks the Archive, crew answer back, cloud voices through the `ai/` service on `VOICES=live`, recorded and replayed offline; leak and corpus checks | Mark, attended: cloud AI via the existing service and keys, not a local model |
