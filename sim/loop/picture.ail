@@ -33,7 +33,9 @@ import std/option (Option, Some, None)
 
 -- /2 (2026-12-14): the first live picture drew Earth itself (Africa, Europe, city lights on a world
 -- without minds), so the prompt now says the world is not Earth and which night sides are dark.
-export pure func schemaVersion() -> string = "world-picture/2"
+-- /3 (2026-12-15): the K star's picture was lit Sun-white; the prompt now gives the daylight's
+-- colour from the star's blackbody (daylightTint), and the tint is a condition of the key.
+export pure func schemaVersion() -> string = "world-picture/3"
 export pure func traitSchema() -> string = "none"
 
 -- A world's biosphere as the key needs it: its schema id and its buckets (BiosphereView.buckets).
@@ -104,6 +106,7 @@ pure func airBucket(oxygen: bool, methane: bool) -> string = if oxygen && methan
 export pure func conditions(l: WorldLookView) -> [Cond] = conditionsWith(l, None)
 export pure func conditionsWith(l: WorldLookView, bio: Option[BioKey]) -> [Cond] = [
   { name: "star", value: starBucket(l.starTeffK) },
+  { name: "tint", value: daylightTint(starBucket(l.starTeffK)) },
   { name: "age", value: ageBucket(l.starAgeGyr) },
   { name: "light", value: lightBucket(l.insolationEarth) },
   { name: "size", value: sizeBucket(l.radiusEarth) },
@@ -127,6 +130,31 @@ pure func condOf(cs: [Cond], name: string) -> string = match filter(\c. c.name =
 
 -- The star's true colour, as a camera balanced for sunlight on Earth records it (a blackbody's
 -- sRGB colour: the Sun is white, not yellow; M dwarfs orange). Mitchell Charity's blackbody table.
+-- The daylight's colour under each star class: the blackbody colour at the bucket's typical
+-- temperature, as a camera white-balanced for the Sun (5,772 K) records it. Source: Mitchell
+-- Charity, "What color is a blackbody?" (vendian.org, 2001; CIE 1964 10-degree observer, sRGB),
+-- through Tanner Helland's 2012 fit to that table; each channel divided by the Sun's and scaled so
+-- the brightest is 255 (a von Kries balance in sRGB, an approximation). Computed once offline:
+--   2,700 K #ffaf61   3,200 K #ffc188   3,700 K #ffd0a8   4,300 K #ffe0c6
+--   4,950 K #ffefe2   5,772 K #ffffff   6,600 K #e6f2ff   8,500 K #c2d7ff
+export pure func daylightTint(b: string) -> string = match b {
+  "M-late" => "#ffaf61", "M-mid" => "#ffc188", "M-early" => "#ffd0a8", "K-late" => "#ffe0c6",
+  "K-early" => "#ffefe2", "G" => "#ffffff", "F" => "#e6f2ff", _ => "#c2d7ff"
+}
+pure func daylightWords(b: string) -> string = match b {
+  "M-late" => "a deep orange-red cast, like a late sunset on Earth",
+  "M-mid" => "a strong orange cast",
+  "M-early" => "an orange cast",
+  "K-late" => "a warm peach cast",
+  "K-early" => "a slightly warm, faintly orange cast",
+  "G" => "white, like sunlight on Earth",
+  "F" => "a slightly blue-white cast",
+  _ => "a cool blue-white cast"
+}
+pure func daylightSentence(star: string, tint: string) -> string =
+  if star == "G" then "Its daylight is white, like sunlight on Earth."
+  else "Its daylight has ${daylightWords(star)}: a white surface under this star photographs as ${tint}, so clouds, ice and snow carry that tint on the lit side and are never pure white."
+
 pure func starColour(b: string) -> string = match b {
   "M-late" => "a deep orange-red star (about 2,700 K)",
   "M-mid" => "an orange star (about 3,200 K)",
@@ -236,6 +264,7 @@ export pure func promptOf(cs: [Cond]) -> string = {
     "Photometric and physically plausible, like a NASA or ESA image: natural colours, no added saturation, no painted glow, no lens flare, no text, no labels, no frame, no spacecraft in view.",
     "This is an alien world, not Earth: invent unfamiliar continents, coastlines and seas; no recognisable Earth geography.",
     "The planet is ${sizeWords(condOf(cs, "size"))}, lit from one side by ${starColour(star)}; the camera is balanced for sunlight on Earth, so the star's colour tints the whole lit side.",
+    daylightSentence(star, condOf(cs, "tint")),
     phaseWords(condOf(cs, "life")),
     climate(condOf(cs, "light"), condOf(cs, "spin")),
     airWords(condOf(cs, "air")),
@@ -255,9 +284,11 @@ pure func refOf(h: HindsightView, l: WorldLookView, bio: Option[BioKey]) -> Pict
 
 -- The picture of an arrival: only a world with life found at arrival (Mark's scope, D-193), only
 -- from the look the arrival recorded.
-export pure func pictureOf(h: HindsightView) -> Option[PictureRef] = pictureWith(h, None)
--- With the arrival's biosphere (HindsightView.biosphere once loop/biospheres lands: its key's
--- buckets under "biosphere-0.1.1"), known only at arrival like the look (D-68).
+-- The arrival's biosphere joins the key (D-194: HindsightView.biosphere, its schema id and
+-- buckets), known only at arrival like the look (D-68); a world without one keeps "traits=none".
+export pure func pictureOf(h: HindsightView) -> Option[PictureRef] =
+  pictureWith(h, match h.biosphere { Some(b) => Some({ schema: b.schema, buckets: b.buckets }), None => None })
+-- With an explicit biosphere key (the tests' fixtures; None: "traits=none").
 export pure func pictureWith(h: HindsightView, bio: Option[BioKey]) -> Option[PictureRef] = match h.look {
   Some(l) => if livingState(l.state) then Some(refOf(h, l, bio)) else None,
   None => None

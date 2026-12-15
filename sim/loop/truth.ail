@@ -13,7 +13,9 @@ module stapledons/sim/loop/truth
 -- only what the ship can know: the observation records, the beliefs built from them
 -- (evidence.worldCandidates), where it looked, and, after arrival, the hindsight report.
 
-import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView, FateView)
+import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView, FateView, BiosphereView)
+import stapledons/sim/loop/biosphere (biosphereOf, viewOf, starMassSun, assumedAgeGyr)
+import pkg/sunholo/biosphere/traits (Biosphere)
 import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS, groupedYears)
 import stapledons/sim/loop/stars (loopStarRows, loopStarAges)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
@@ -26,9 +28,11 @@ import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, Bea
   inSystemLy)
 import pkg/sunholo/observe/belief (HostClass)
 
-import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, farFieldTechPool, queryStopTargets, localDisc, etaPerStar)
+import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, sourceAges, trueAgeYr, farFieldTechPool, queryStopTargets, localDisc, etaPerStar)
 import pkg/sunholo/worlds/disc (starsWithin)
-import pkg/sunholo/worlds/history (stateAt, Microbial, Complex, PreTech, Technological)
+import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown)
+import pkg/sunholo/worlds/history (PlanetState, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
+import pkg/sunholo/observe/belief (HostFGK)
 import pkg/sunholo/observe/beacon (designBeaconTargets)
 import stapledons/sim/lab_strategy (gaiaReachLy)
 import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
@@ -377,6 +381,16 @@ export pure func beaconSiteAt(tr: Truth, pos: Vec3, t: float, ts: [Target]) -> B
     tg :: _ => { star: tg.pos, living: true, listRadiusLy: beaconListRadiusLy(tr.priorVec) }
   }
 
+-- A test witness (loop-test beaconAimedAtSol): a Sun-twin's Earth twin at pos, technological
+-- from a million years ago to a million years ahead, with signal uniforms [0.5, 0.5, u2]. Built
+-- here because only this module may name a world history (loop-firewall R3).
+export pure func technologicalLineage(world: string, pos: Vec3, u2: float) -> Target = {
+  world: world, host: "host-${world}", catalogued: false, pos: pos, hostClass: HostFGK, teffK: 5772.0, rSun: 1.0,
+  aAu: Some(1.0), radiusEarth: Some(1.0), periodD: Some(365.25), rocky: true, normal: { x: 1.0, y: 0.0, z: 0.0 },
+  history: { biosphere: Complex, mind: Some({ preTechT: 0.0 - 2000000.0, techT: 0.0 - 1000000.0, endT: 1000000.0, ending: Remnant, tracesUntilT: 2000000.0 }) },
+  u: [0.5, 0.5, u2]
+}
+
 -- The builders whose lists may hold the site: the targets about it and the far field's
 -- technological lineages within the list radius.
 pure func beaconBuilders(tr: Truth, site: BeaconSite, ts: [Target]) -> [Target] =
@@ -439,9 +453,39 @@ export pure func cruiseLookS() -> float = (shipSuite()).cruiseLookS
 pure func findKnown(world: string, ts: [Target]) -> Option[Target] =
   match ts { [] => None, t :: rest => if t.world == world then Some(t) else findKnown(world, rest) }
 
+-- ------------------------------------------------------------------ biospheres (D-194)
+
+-- The life stage a biosphere is drawn for (sunholo/biosphere's stages): none on a sterile world.
+export pure func bioStage(st: PlanetState) -> Option[string] = match st {
+  Sterile => None,
+  Microbial => Some("microbial"),
+  Complex => Some("complex"),
+  PreTech => Some("minds"),
+  Technological => Some("minds"),
+  Remnant => Some("minds-ended"),
+  Transcended => Some("minds-ended"),
+  Ecocide => Some("ecocide")
+}
+
+-- A target's biosphere at galaxy time t (hidden: the arrival report, the offline tools).
+export pure func biosphereAt(tr: Truth, seed: int, tg: Target, t: float) -> Option[Biosphere] =
+  match bioStage(stateAt(tg.history, t)) { None => None, Some(stage) => Some(biosphereOf(seed, tg, stage, hostAgeGyr(tr, seed, tg))) }
+
+-- The host's hidden true age (D-193), the one the source gated this world's life with
+-- (lab_source.trueAgeYr from the star's estimate); a source without ages, the Sun's.
+pure func hostAgeGyr(tr: Truth, seed: int, tg: Target) -> float = match sourceAges(tr.src) {
+  None => assumedAgeGyr(),
+  Some(ages) => trueAgeYr(seed, tg.host, ageIn(ages, tg.host), starMassSun(tg)) / 1.0e9
+}
+pure func ageIn(ages: [(string, AgeEstimate)], host: string) -> AgeEstimate = match ages {
+  [] => AgeUnknown,
+  a :: rest => match a { (id, e) => if id == host then e else ageIn(rest, host) }
+}
+
 -- Arrival at galaxy time tArrive: hindsight.resolveArrival reads the world's history here and
--- nowhere else. The prediction column is the snapshot's, copied verbatim (AC12).
-export pure func arrivalReport(tr: Truth, snap: CommitSnapshot, tArrive: float) -> Option[HindsightView] =
+-- nowhere else. The prediction column is the snapshot's, copied verbatim (AC12). The biosphere
+-- found there (D-194) is the world's own draw for the run's seed, at the stage it is in now.
+export pure func arrivalReport(tr: Truth, seed: int, snap: CommitSnapshot, tArrive: float) -> Option[HindsightView] =
   match findKnown(snap.worldId, tr.known) {
     None => None,
     Some(tg) => {
@@ -465,7 +509,8 @@ export pure func arrivalReport(tr: Truth, snap: CommitSnapshot, tArrive: float) 
         outcome: outcomeKey(r.outcome),
         outcomeTitle: r.outcomeTitle,
         outcomeSummary: r.outcomeSummary,
-        look: Some(lookAt(tg, r.name, tArrive))
+        look: Some(lookAt(tg, r.name, tArrive)),
+        biosphere: match biosphereAt(tr, seed, tg, tArrive) { Some(b) => Some(viewOf(b)), None => None }
       })
     }
   }

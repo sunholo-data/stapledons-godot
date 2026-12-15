@@ -359,6 +359,16 @@ export type StretchView = {
   newestSentYears: Option[float]
 }
 
+-- D-194: one trait of a world's biosphere as the ship found it on arrival: its value, and
+-- whether it is Known (physics, Earth's record) or Speculation (a design value), with its source.
+export type TraitView = { key: string, value: string, label: string, source: string }
+
+-- D-194: the biosphere found at arrival (sunholo/biosphere, seeded from the world). schema: the
+-- trait schema id ("biosphere-0.1.1"; a picture key prefixes it, picture.BioKey). key: the
+-- content key of its picture buckets (star|stage|energy|colour|realm|biome|body|flight|mode|script);
+-- lines: the arrival report's description, each at most 48 columns; traits: every trait, labelled.
+export type BiosphereView = { schema: string, key: string, buckets: [(string, string)], lines: [string], traits: [TraitView] }
+
 -- What the light said at commit, what was predicted for arrival, and what was there.
 -- Read after arrival only (the ship is there; D-68 allows it).
 export type HindsightView = {
@@ -380,7 +390,8 @@ export type HindsightView = {
   outcome: string,
   outcomeTitle: string,
   outcomeSummary: string,
-  look: Option[WorldLookView]
+  look: Option[WorldLookView],
+  biosphere: Option[BiosphereView]
 }
 
 -- What the ship sees of a world when it arrives in orbit (D-193; canon living-worlds.md §1: no

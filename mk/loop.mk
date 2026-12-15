@@ -74,9 +74,17 @@ loop-bask: ## R3-LOOP-LAB §1.4: what a bask gains at every embedded star (a fin
 MINDS_SEEDS ?= 16
 MINDS_UNIVERSES ?= "select","pure","dial:stapledon"
 MINDS_SETUPS ?= "sol"
+# The second table (loop-lab §1.6): beacons heard and found, and a lens look, per seed.
+BEACON_UNIVERSES ?= "select","pure"
 .PHONY: loop-minds
 loop-minds: ## R3-LOOP-LAB: minds in reach per seed and universe mode (a finding for Mark, not a gate)
 	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(MINDS_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry mainBeacons --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(BEACON_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
+
+BIO_SEEDS ?= [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,200]
+.PHONY: loop-biospheres
+loop-biospheres: ## D-194: how varied the seeded biospheres are (living worlds, distinct keys, worlds per bucket, examples); a finding, not a gate
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(BIO_SEEDS)}' sim/tools/loop_biospheres.ail
 
 ci-fast: loop-test loop-parity loop-firewall loop-replay-test
 test: loop-test loop-parity loop-firewall loop-replay-test
