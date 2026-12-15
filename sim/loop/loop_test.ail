@@ -18,20 +18,18 @@ import stapledons/sim/loop/voice (archiveOffline, crewOffline, accept, outOfWorl
 import stapledons/sim/markers (parseLine, displayText)
 import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu)
 import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName, loopStarAges, starAgeEstimate)
-import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote)
+import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote, ageClassError, classesFor)
 import stapledons/sim/lab_source (trueAgeYr, agedParamsFor, sourceAges)
 import stapledons/sim/data/star_ages (ageEstimateOf)
 import pkg/sunholo/worlds/age (AgeNormal, AgeUnknown, discLineageShare)
 import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
 import stapledons/sim/loop/actions (findPlan, refreshOptions)
-import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy, revealFate, passDistanceAu, biosphereAt)
+import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy, technologicalLineage, revealFate, passDistanceAu, biosphereAt)
 import stapledons/sim/loop/biosphere (describe, lineWidth, bioUniforms)
 import pkg/sunholo/biosphere/traits (contentKey as bioKey)
 import std/string (length as strLen)
 import stapledons/sim/evidence (Target)
 import stapledons/sim/evidence (hasBeacon as evHasBeacon, beaconPrevalence as evBeaconPrevalence, beaconHearChance as evBeaconHearChance, narrowbandStatus as evNarrowbandStatus)
-import pkg/sunholo/observe/belief (HostFGK as bHostFGK)
-import pkg/sunholo/worlds/history (Complex as hComplex, Remnant as hRemnant)
 import stapledons/sim/data/detect (shipSuite as dShipSuite)
 import stapledons/sim/data/detect (radarShare)
 import stapledons/sim/universe (stapledon3000LyAgedSetting, stapledon3000LyAgedProbability, drawUniforms, canonBaseline)
@@ -370,7 +368,8 @@ pure func checkStarAgeTruth() -> bool {
 }
 
 -- The ship (D-68, D-187): its chances at a star use the star's published age, never the hidden
--- one. Epsilon Eridani's habitable world starts with no chance of complex life or minds; a world at
+-- one. The classes' linear shares are stateShares' to 1e-12, and a class cached or built on the
+-- spot gives the same prior. Epsilon Eridani's habitable world starts with no chance of complex life or minds; a world at
 -- the Sun's age has more complex life than a star of unknown age; the reason card says why; the
 -- View's note is the same in every seed (it reads the estimate alone) and is on Epsilon Eridani's card.
 pure func checkShipKnowsStarAge() -> bool {
@@ -380,7 +379,10 @@ pure func checkShipKnowsStarAge() -> bool {
   let sol = priorFor(k, "synth:Sol:hz", "Sol");
   let complexOn = \v. nthOr(v, 2, 0.0) + nthOr(v, 3, 0.0) + nthOr(v, 4, 0.0) + nthOr(v, 5, 0.0) + nthOr(v, 6, 0.0) + nthOr(v, 7, 0.0);
   let noteIn = \seed. map(\c. c.ageNote, filter(\c. c.host == "EpsEri", (observe(newGame(seed, defaultSetup()))).candidates));
-  complexOn(eps) == 0.0 && nthOr(eps, 1, 0.0) > 0.0 && complexOn(far) > 0.0 && complexOn(sol) > complexOn(far)
+  ageClassError(k, "EpsEri") < 1e-12 && ageClassError(k, "61Cygni") < 1e-12 && ageClassError(k, "EpsIndi") < 1e-12
+    && show(priorFor(classesFor(k, ["TauCeti", "far:2:2", "EpsEri"]), "w", "EpsIndi")) == show(priorFor(k, "w", "EpsIndi"))
+    && show(priorFor(classesFor(k, ["EpsEri"]), "w", "EpsEri")) == show(eps)
+    && complexOn(eps) == 0.0 && nthOr(eps, 1, 0.0) > 0.0 && complexOn(far) > 0.0 && complexOn(sol) > complexOn(far)
     && show(far) == show(k.predictive)
     && starAgeNote("EpsEri") == "young star, 1.1 Gyr: too young for complex life"
     && starAgeNote("Sol") == "" && starAgeNote("AlphaCenA") == "" && starAgeNote("far:1:1") == ""
@@ -1534,12 +1536,7 @@ pure func checkLifeOffReplays() -> bool {
 -- the Sun, the ship is on the beam's axis and hears it: the lens look's line is the beam's.
 -- About one technological world in ten builds one (Design, the registry's 0.1), and the list
 -- radius is finite in a universe with life.
-pure func beaconBuilder(u2: float) -> Target = {
-  world: "beacon-test", host: "host-beacon-test", catalogued: false, pos: { x: 100.0, y: 0.0, z: 0.0 }, hostClass: bHostFGK, teffK: 5772.0, rSun: 1.0,
-  aAu: Some(1.0), radiusEarth: Some(1.0), periodD: Some(365.25), rocky: true, normal: { x: 1.0, y: 0.0, z: 0.0 },
-  history: { biosphere: hComplex, mind: Some({ preTechT: 0.0 - 2000000.0, techT: 0.0 - 1000000.0, endT: 1000000.0, ending: hRemnant, tracesUntilT: 2000000.0 }) },
-  u: [0.5, 0.5, u2]
-}
+pure func beaconBuilder(u2: float) -> Target = technologicalLineage("beacon-test", { x: 100.0, y: 0.0, z: 0.0 }, u2)
 
 pure func beaconU(k: int) -> float = if k > 5000 || evHasBeacon(beaconBuilder(intToFloat(k) / 5001.0)) then intToFloat(k) / 5001.0 else beaconU(k + 1)
 
@@ -1811,13 +1808,13 @@ pure func checkPictureAtArrival(seed: int) -> bool {
       None => false,
       Some(l) => l.state == h.actualState && l.world == h.world && match pictureOf(h) {
         None => l.state == "sterile",
-        Some(p) => l.state != "sterile" && isHex64(p.key) && p.key == keyOf(conditions(l)) && not contains(p.prompt, l.host) && not contains(p.prompt, h.name)
+        Some(p) => l.state != "sterile" && isHex64(p.key) && p.key == keyOf(conditionsWith(l, match h.biosphere { Some(b) => Some({ schema: b.schema, buckets: b.buckets }), None => None })) && (match h.biosphere { None => true, Some(_) => p.key != keyOf(conditions(l)) }) && not contains(p.prompt, l.host) && not contains(p.prompt, h.name)
       }
     }
   }
 }
 
-test "pictureAtArrival: an arrival carries the look in orbit; a living world's picture key is its conditions' sha256 and its prompt names no world" { checkPictureAtArrival(7) && checkPictureAtArrival(126) }
+test "pictureAtArrival: an arrival carries the look in orbit; a living world's picture key is its conditions' sha256 with its biosphere's trait slot (D-194), and its prompt names no world" { checkPictureAtArrival(7) && checkPictureAtArrival(126) }
 
 pure func lookFixture(teff: float, ins: float, r: float, lock: float, state: string) -> WorldLookView =
   { world: "w", name: "Somewhere · world 2", host: "Somewhere", starTeffK: teff, starRadiusSun: 0.4, starMassSun: 0.4, starLuminositySun: 0.03, starAgeGyr: None,

@@ -59,6 +59,7 @@ chance of life now                  destinations                       ly  light
                                                                                                     
 reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 y old                     
    the light says now: life 82%  minds 0%  · seen: o2_ch4                                           
+   star 4.0-10 Gyr: complex life 87 % of Sol's chance                                               
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
    [2c]  conserve ▰▰▰▰▱   13.1  ▰▰▱▱▱   19.0  ×1.5       ▰▰▰▰▰  2,990 kg    30.9 y                  
    [2s]  cruise   ▰▰▰▰▱   5.95  ▰▰▱▱▱   14.3  ×2.4       ▰▰▰▰▰  7,770 kg    26.2 y                  

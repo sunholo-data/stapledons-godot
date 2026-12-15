@@ -238,6 +238,96 @@ Headline result (§3.2): with this uncertainty the expected number of civilisati
 - *Cost.* On the VM the whole belief update is lost in process start-up: opening, first leg and three waits each run in about 2.1 s, before and after. The `loop-step-test` round trip is 2.7 s per call. On the interpreter, `literature()` costs about 0.7 s per new game and a relearn about 0.4 s per look (7 census worlds, each with its own leave-one-out groups; built from contiguous runs, a groups build is about 30 ms). `ailang test loop/loop_test.ail` takes 3 min 42 s, up from 1 min 20 s.
 - *Firewall.* `loop-test` `shipsOwnChances`: with the same observations, the View is byte for byte the same under select, pure and every dial. `loop-firewall` R7: the knowledge, the chart's chances and the View name no hidden prior or preset (three controls).
 
+##### Star ages (D-193)
+
+Mark (ledger D-193, attended 2026-12-14): "star age is a big factor". Before this, `sunholo/worlds` never read a star's age or lifetime, so any habitable-zone world from 2,380 to 7,220 K could hold complex life, including a world at a 0.3 Gyr star. Sources were read before anything entered the rules. Pure physics comes first (D-187); departures are listed with their pure option.
+
+*The gates* (`sunholo/worlds` 0.6.0 `age`; package PR sunholo-data/ailang-packages#235):
+
+- **Habitable years.** A world's habitable years are h = max(0, min(age, t_MS) − settle).
+  - Settle is 0.163 Gyr: from the Sun's formation (4.5673 Ga, Connelly et al. 2012) to the oldest evidence of liquid water (Jack Hills zircons, 4.404 Ga, Wilde et al. 2001).
+  - The main-sequence lifetime t_MS comes from Rushby et al. 2013 (Astrobiology 13, 833) Table 3, interpolated log-log from 0.2 to 1.2 suns (10.9 Gyr for the Sun; 2.64 Gyr for 1.6 suns, extrapolated).
+  - Earth's own habitable time is hE = 4.404 Gyr.
+- **Life.** Life follows the Sandberg, Drexler & Ord 2018 rate model with time scaled: fl(h) = 1 − (1 − fl)^min(1, h/hE).
+- **Complex life and minds.** Both follow the hard-steps model (Carter 1983; Watson 2008; Snyder-Beattie et al. 2021, four transitions). Each waits for the oxygenation delay first: 1.974 Gyr, from water to the Great Oxidation Event at 2.43 Ga (Gumsley et al. 2017; Bekker et al. 2004). Catling et al. 2005: a delayed oxygen rise "could preclude complex life" at short-lived stars; no mass limit is given.
+  - The gate is G(h) = clamp((h − d)/(hE − d), 0, 1)^n.
+  - Complex life uses n = 2, minds n = 3.
+- **Probabilities, not walls.** Every gate is a probability shaped by age. The only zero is below the oxygenation delay, where the record and the literature agree complex life had not begun.
+- **Earth as the cap.** Every gate is capped at Earth's time, so a world as old as Earth or older keeps the ageless model bit for bit.
+- **Check values** (package tests):
+  - A 0.3 Gyr star: complex life and minds 0; life between 0 and 5 % of its ageless chance.
+  - An F star of 1.6 suns at 2.6 Gyr (near its end): the complex gate is 0.0363 and the minds gate 0.0069.
+  - The same star at 1.5 Gyr: complex life 0.
+  - A 2-sun star: never complex life.
+
+*Ages* (`sim/data/star_ages.ail`). Each row was opened at its source on 2026-12-14; the method and citation sit beside the value. Split literature is bracketed.
+
+| Star | Age | Source |
+|---|---|---|
+| Epsilon Eridani | 1.1 ± 0.1 Gyr | Sanghi et al. 2026; the literature splits 0.4 to 0.8 Gyr against 1.1 Gyr |
+| Tau Ceti | 4 to 10 Gyr | Sahlholdt et al. 2019 |
+| Alpha Centauri A, Proxima | 5.3 ± 0.3 Gyr | Joyce & Chaboyer 2018; Proxima coeval (Kervella 2017) |
+| Wolf 359 | 0.1 to 1.5 Gyr | Bowens-Rubin et al. 2023 |
+| 40 Eri, 82 Eri, Zeta Tuc | 5.6, 6.1, 2.1 Gyr | Mamajek & Hillenbrand 2008 Table 13 |
+| Sirius | 0.225 to 0.25 Gyr | Liebert et al. 2005 |
+
+Mamajek & Hillenbrand 2008 give no per-star error, so those three rows take the paper's stated typical precision, ~0.2 dex (abstract). Twenty-three stars have a literature age; six, and the three synthetic stand-ins, are unknown and take the thin disc's ages (uniform 0 to 10 Gyr, cut at the star's main sequence).
+
+*In the truth.* Each catalogue star's hidden true age is a keyed draw from its estimate (`lab_source.trueAgeYr`, domain "starage"). The universe's parameters at that star are gated by it (`agedParamsFor`).
+
+In the far field, only lineages and biospheres the truth instantiates exist. A tech lineage or a living world is kept with the share of its chance its star's age leaves: a keyed age from the disc's distribution, at a template mass of 1.0 sun (FGK) or 0.35 sun (M). Its history is then drawn from the aged parameters.
+
+The frozen runners' sources (`makeCoreSource`) carry no ages and are unchanged.
+
+*The selection.* The setting's counts are over habitable-zone worlds that can host a lineage. With ages, each count is the HZ worlds times the thin disc's lineage share, κ = `age.discLineageShare` at the life prior's median rate: 0.5997. Over every fLife κ runs from 0.5973 to 0.6040, so a constant κ is within 0.7 % of the exact count in every universe.
+
+`universe.stapledon3000LyAgedSetting`, used by select, pure and dial; the frozen runners keep `stapledon3000LySetting`. **The acceptance moved and is re-pinned:** p = 0.027619 (1 in 36.2), was 0.037413 (1 in 26.7). `loop-test` `selectionPinVm` checks the pin against the package.
+
+*The ship (D-68).* The ship knows a star's age as the literature does: the estimate, never the draw. The Sun's age is exact; a far star's age is unknown. Every universe's parameters at a star are `age.paramsWith(p, ageFactors(fLife, the estimate's nodes))`. This is the exact mixture over the estimate, since `stateShares` is linear in fLife, fLife·fComplex and fLife·fMinds.
+
+Stars whose ages are known the same way share an age class (22 among the loop's stars), plus the base class of unknown age, which is also the galaxy's average world. A class is built when a star's worlds are first believed (`knowledge.classesFor`, in `learn`), about 0.2 s on the interpreter. Its shares are a linear sum of three `stateShares` parts per universe, checked against `stateShares` to 1e-12 (`shipKnowsStarAge`). Learning and propagation use each world's own class.
+
+The literature's predictive law at an unknown age has sterile 0.50763 (was 0.49790) and minds 1.36e-5 (was 2.25e-5). The ship's chance that no world within 3,000 ly has minds now rises from 71.2 % to 73.1 %. A world at the Sun's age keeps the old law exactly.
+
+*Show it.* `CandidateView.ageNote` (JSON `age_note`) is shown on the reason card under "the light says now", at most 52 columns. It is set where the age matters, from the estimate:
+
+| Star | Note |
+|---|---|
+| Epsilon Eridani | "young star, 1.1 Gyr: too young for complex life" |
+| Wolf 359 | "young star, 0.10-1.5 Gyr: too young for complex life" |
+| Epsilon Indi | "star 3.5 Gyr: complex life 35 % of Sol's chance" |
+| 61 Cygni | "star 1.0-7.0 Gyr: complex life 54 % of Sol's chance" |
+| Delta Pavonis | "star's age unknown: 0 to 10 Gyr" |
+
+The chart's life and minds columns are the ship's aged chances; Epsilon Eridani's world reads minds 0.
+
+*Measured* (`make loop-minds`, seeds 1 to 16 from Sol, before → after).
+
+- **Select.**
+  - The ship's minds share among living worlds is 1.6e-5 to 6.6e-5 (was 8.7e-5 to 1.1e-4).
+  - The ship's chance that no world within 3,000 ly has minds is 32 to 55 % (was 28 to 33 %).
+  - The largest chance of minds on the chart from Sol is at most 0.013 %. Before, seeds 10 and 13 each had a radio candidate at 1.1 to 1.2 %; after, none.
+  - Minds worlds in the hidden truth number 4,622 (was 3,283), and 4,090 are reachable (was 2,472). The selection now has to find universes whose minds clear the counts on fewer lineages, so it keeps richer ones.
+  - Narrowband candidates at first stops: 1 (was 13), all confirmed and real.
+- **Pure.** Minds worlds in the truth: 996 (was 1,640). The radio candidate is gone: 0 seeds hear one (was 1).
+- **Dial:stapledon.** Minds worlds in the truth: 13 (was 19).
+- **Physics.** Nothing was tuned. The drop in heard candidates is what the gates say.
+
+*Checks* (`loop-test`, all in `loopVm`):
+- `starAgeTruth`: true ages come from the estimates, keyed by seed and star; Epsilon Eridani is too young in every seed; the source carries the ages.
+- `shipKnowsStarAge`: Epsilon Eridani's prior has no complex states; Sol's has more than an unknown age's; the notes; the View's note is the same in every seed.
+- `agedSelection`: κ.
+- `literaturePrior`: the new check values.
+
+*Open (for Mark).*
+1. The cap at Earth's time. The pure option lets an older world's chances keep rising past Earth's (hard steps, Carter's t^n).
+2. The oxygenation delay. Catling's 3.9 Gyr is stricter than the 1.97 Gyr used here.
+3. Eps Eri's and Tau Ceti's split ages.
+4. The constant κ, and the disc's flat age distribution against an age-metallicity history (e.g. Mor et al. 2019).
+5. A world's late entry into a brightening star's habitable zone is ignored.
+6. Rushby's lifetimes are extrapolated above 1.2 suns.
+7. M dwarfs get no extra penalty for their long pre-main-sequence phase or for flares.
+
 #### 1.4 Matter, light and time at rest (Mark, 2026-12-14: Deep Harvest out, basking in)
 
 Mark (2026-12-14, "yes proceed"; standing order D-187: pure physics first, departures documented with a pure option). Canon read at `stapledons-design` `37f233d`: `physics/higgs-bubble.md` §2 property 1 (D-11: no massive particle crosses the wall, either way), §8 (the closed mass budget; "Slow Mass Absorption" superseded); `features/next/bubble-resources.md` §3 "The wall and heat" (RES-1..RES-5) and §4b, the tech-tree row "Energy | **Basking** | Absorbed light adds mass-energy, never atoms | Near a star, refills the drive's energy: about 1.5 kg a year at 0.1 AU from a Sun-like star | Heat ceiling; storing energy densely needs antimatter-scale storage".
@@ -307,6 +397,96 @@ Mark: *"the trips seem to be instantaneous, so we don't get to work on the inter
 **Canon-clean (D-11, D-188).** With ship life on, the loop no longer raises `strategy_decisions.checkMidVoyageCrisis`: the ISM Dust Shielding and Sanctuary Detour crises (§1.4 table) made or destroyed matter across the wall. Earth grief (a card when 150 Earth years have passed since the last) is kept and rebound to the people, with no clock or mass effect. Pure option for each departure: the reserve rule (pure: births go on until the mass is gone); the 70 kg peak ratchet (pure: a death returns the dead's 70 kg to the ship's mass, but not to the drive, since recycling is a separate canon question).
 
 **Replay.** The run header carries `"life":true`; a header without it replays with no ship life, so every run recorded before L2 replays unchanged (`loop-test lifeOffReplays`).
+
+#### 1.6 Beacons and the lens (Mark, 2026-12-14: "aiming beacons at us specifically or all directions?")
+
+Mark: *"would we need aliens to be aiming beacons at us specifically or all directions? can we also investigate the gravitational lensing ideas … perhaps we may need some kind of advance that is feasible but another hand wave for alien civ detection that we are upfront with if it gets unplayable. but lets see how far we can get?"* Pure physics first (D-187). The maths is in `sunholo/observe` 0.4.0 (`lens`, `beacon`; rows OB-168..OB-196, stapledons-design#67). Every source below was opened on 2026-12-14.
+
+**Who aims at whom.** Benford, Benford & Benford 2010 (Astrobiology 10, 491, arXiv:0810.3966) is the cost-optimum beacon paper:
+- Eq. 6: a beacon with beam θ that sweeps a share F of its sky dwells τ_d on each target and returns after τ_r, with τ_d/τ_r = θ²/16F.
+- The cheapest galactic beacon is a narrow searchlight with short dwells (§3.3: "EIRP >10¹⁷ W … narrow 'searchlight' beams and short 'dwell times'"). At 1000 ly its spot "illuminates at most one star".
+- §3.2: the targets are "preselected based on existing observational information".
+- §3.3: a beacon "targets our region in part because they have detected signs of life in Earth's atmosphere such as out-of-equilibrium chemistry (oxygen, ozone)".
+
+So beacons point **at stars, not in all directions, and not at the ship**. The game's beacon lists the living-world stars nearest its builder. The registry's beacon (§7.3: θ = F = 10⁻⁴, 1 s visits) holds 160,000 = 16F/θ² of them and returns every 1.852 days. The list radius is where the local disc holds 160,000 living-world stars: about 464 ly in a selected universe, and the whole galaxy where life is rare. Sol is on every list in reach: its oxygen has shown for about two billion years, far longer than any light-travel time here. A ship hears a beacon only where its beam points:
+- at a living star on the list (Sol, or a star with a living world);
+- or on that star's focal line opposite the builder, which is the line a lens look uses anyway.
+
+The beam is 632 AU across at 100 ly, so 550 AU abeam of the star is outside it.
+
+**Built (beacons).**
+- One visit is 10¹⁷ W in 1 Hz for 1 s: S/N 10 out to 8,415 ly. A 30-day look expects 16 visits and misses one with chance 9 × 10⁻⁸.
+- A world that is technological when the light leaves builds one with chance **0.1 (Design)**: the top of the registry's range; the literature scenario's value is 0. It is on for the builders' whole technological life and stops with them (§7.3 "persists: no"; seti-factors §3.2: "none (stops with the power)").
+- Heard, it is a `beacon` record and a candidate ("A beacon pulse from …"). It is confirmed when heard again. A setup flag `beacons` is on in standard and recorded in the header; old runs replay without it.
+- The paper's own beacons are broadband pulses wider than 1 MHz (§3.1). One such 1 s pulse reaches the hint at only 376 ly. The registry's narrowband budget is the game approximation it already lists.
+
+**The gravitational lens (signals-and-instruments §4.4).**
+
+| Lens | Focal distance (rays at the limb) | Gain at 1 µm | Practical line (1.05 R) |
+|---|---|---|---|
+| Sun | 547.8 AU | 1.166 × 10¹¹ | 603.9 AU |
+| K dwarf 0.7 R☉, 0.75 M☉ | 357.9 AU | 8.74 × 10¹⁰ | 394.6 AU |
+| M dwarf 0.2 R☉, 0.2 M☉ | 109.6 AU | 2.332 × 10¹⁰ | 120.8 AU |
+| Proxima Centauri | 106.7 AU | 1.42 × 10¹⁰ | 117.6 AU |
+| Sirius A | 777.3 AU | 2.405 × 10¹¹ | 857.0 AU |
+
+A telescope collects less than the on-axis gain, μ̄ = μ₀[J₀² + J₁²] over its aperture: a 1 m telescope at 600 AU collects 2.87 × 10⁹, the same as an unlensed 53.6 km telescope (Hippke 2017 prints 75.75 km, twice his own Eq. 8).
+
+**Radio gains nothing at the optical focus.** The Sun's corona bends radio away, and below a critical frequency (121.9 GHz at the limb) rays never focus (Turyshev & Andersson 2003). At the hydrogen line the nearest focus is 3.82 × 10⁴ AU, **0.60 ly** out. At 10 GHz, Benford's cost optimum, it is 3,388 AU. A lens look therefore buys imaging and spectra, not deeper radio.
+
+**Built (the lens look, `<n>g`; the TUI's `g` after picking a star).**
+- At rest at a star, the ship flies to the focal point opposite world n, holds 90 days (Design: the canon's "months"; a spectrum needs far less, an image years), and flies back.
+- From Sol the trip is 604 AU each way: 1.7 ship days and 3.9 Earth days each way, priced as a conserve-mass leg. The whole look costs **93 ship days, 98 Earth days, 5.9 kg**.
+- The card shows the distance, the gain, the S/N an Earth twin there would reach, and that radio gains nothing.
+- On the line the dish listens, and the telescope records the world's planet, oxygen or oxygen-methane, and red edge at the lensed S/N. The reference is Turyshev et al. 2018: S/N 10³ in 1 s, 1 m, Earth twin at 30 pc. The scaling to other planets and lenses is a game approximation.
+- An Earth twin 4.3 ly away reaches S/N 4.5 × 10¹⁰. At 3,000 ly behind a 0.2 M☉ star it reaches 1.9 × 10⁴.
+
+**Measured** (`make loop-minds`, second table; a finding, nothing tuned; seeds 1..16, beacon prevalence 0.1):
+
+| | select | pure |
+|---|---|---|
+| Technological lineages within the list radius of Sol, on in the light reaching Sol now (each would be heard from Sol if it built a beacon) | 20 (7 seeds) | 11 (1 seed) |
+| …of them building one (the truth's draw at 0.1) | 2 | 1 |
+| Beacons heard from Sol, opening look (30 days) | 2 (seeds 10, 13) | 1 (seed 1) |
+| …within a ten-year wait | 2 | 1 |
+| Beacon hearings at first stops (push to each destination, a look and 30 days) | 13 (2 seeds) | 8 (1 seed) |
+| Heard and reachable alive from Sol (found minds) | 2 worlds (2 seeds) | 3 worlds (1 seed) |
+| Cheapest flight to one | 1.36 ship y, 202 Earth y, 1,497 kg (seed 10) | 1.87 ship y, 277 Earth y, 2,048 kg (seed 1) |
+| Lens look at the least-certain destination: P(life) moved | by ≤ 0.006 | by ≤ 0.006 |
+
+Over 200 seeds (same table, `MINDS_SEEDS=200`):
+
+| | select | pure |
+|---|---|---|
+| Would be heard from Sol if every one built a beacon | 335 (115 seeds) | 476 (19 seeds) |
+| Building one (0.1) | 36 | 46 |
+| Heard from Sol, opening look (= within ten years) | 36 (30 seeds) | 46 (9 seeds) |
+| Beacon hearings at first stops | 253 (33 seeds) | 426 (10 seeds) |
+| Heard and reachable alive from Sol | 47 worlds (33 seeds of 200) | 138 worlds (11 seeds) |
+| Cheapest flights to one | 0.90 to 3.4 ship y, 134 to 503 Earth y, 1.0 to 3.7 t (the push) | 0.89 to 4.9 ship y, 132 to 722 Earth y, 1.0 to 5.3 t |
+| Lens look moved P(life) by 0.05 or more | 3 seeds (1 up from 0.165 to 0.894, 2 down) | 1 seed (up 0.74) |
+
+For comparison, leakage alone gives one seed in 200 a minds candidate from Sol (§1.3).
+
+**What a player does to find minds** (seed 10, `make play SEED=10`):
+1. The opening look at Sol hears "A beacon pulse from far star 0-3 · HZ world", 202 ly away, star 1 on the chart.
+2. `a` listens 30 days: "The beacon at far star 0-3 comes round again", confirmed.
+3. `1` then `p` then `y`: the push, 1.36 ship years, 202 Earth years, 1.5 t.
+4. The truth has the builders still technological on arrival.
+
+The belief after confirmation reads Transcended 0.90 and Technological 0.065 (techNow 6.5 %). The cause is `sunholo/observe`'s beacon row (below, OQ11), not the truth.
+
+**Findings.**
+1. **Pure physics reaches minds through beacons, in about one selected universe in six.** At the registry's top prevalence (0.1), 30 of 200 selected universes hear a beacon aimed at Sol in the opening look, and 33 of 200 have one they can fly to and find alive (pure: 9 and 11). Hearings scale with prevalence p as about p × (the first row): at p = 1, 115 of 200 selected seeds would hear one from Sol. Leakage alone gives one seed in 200 (§1.3).
+2. **The lens settles life, not minds.** Detections are records of what the light shows, and most worlds on the chart are already imaged. So a lens look usually sharpens the S/N without changing what is seen: P(life) moved by 0.05 or more in 3 of 200 selected seeds (once from 0.165 to 0.894, a world not imaged before) and 1 of 200 pure. It would matter more for a world outside imaging reach (more than about 59 ly) or for a minds signature the ship cannot yet read (night lights, industrial gases); neither is built.
+3. **The radio lens is 0.6 ly out.** A dish on the Sun's hydrogen-line focus, 0.60 ly opposite a target, would gain up to 5.5 × 10⁵ in vacuum. That would take a 30-day TV reach from 1.5 ly to about 1,100 ly. Turbulent scattering in the corona at 8 R☉ reduces it by an amount not in the package. This is physics, not a hand-wave, but it is unmeasured here and is option C below.
+
+**Options for Mark (OQ11, OQ12; none built).**
+- **A. Beacon prevalence (Design).** Today 0.1, the registry's sweep top; 0 is the literature scenario. Measured above: each step of p scales the beacon hearings about linearly. It never makes a quiet civilisation loud: a beacon is a choice its builders made, and the dial does not set p.
+- **B. A lens look at any star, not only charted worlds.** Physics: the lens images a planet 10³ ly away (S/N 10⁴ in 90 days). Effect: the lens finds life far outside imaging reach, and with minds signatures (option D) it finds minds. Needs the truth to answer for an uncharted star (the far field holds them).
+- **C. The radio lens at 0.6 ly.** Physics premise above; needs a corona-scattering check value before it is honest. Effect if the vacuum gain held: TV leakage heard to about 1,100 ly toward one chosen target per look, at a cost of about 0.6 ly each way.
+- **D. Minds signatures through the lens** (night lights, industrial gases; seti-factors §3.2 lists both). Physics: the lens resolves a planet's dark side; NO₂ and CFC bands need new `sunholo/observe` rows. Effect: a lens look at a technological world would read minds, not only life.
+- **E. Earth's own lens observatories.** Earth builds what the ship can do (canon's Earth link), sends their candidates on the light cone. A hand-wave only in timing; it adds no physics.
 
 #### 1.7 The rogue black hole and the canon opening (D-192; Mark, 2026-12-14: "lets add the black hole")
 
@@ -397,11 +577,11 @@ Branching colonial walkers up to 822 kg under
 Eyes see much as ours do.
 ```
 
-**Variety** (`make loop-biospheres`, seeds 1–16 and 200, every world about Sol and in the far field alive at Earth year 0): 3,776 living worlds, 865 distinct content keys (1,319 counting chirality, water class and climate). Per bucket: star M 2,216, G 1,511, K 49; energy oxygenic 2,634, into the near-infrared 1,116, chemosynthetic 22, anoxygenic 4; colour near-black 1,532, green 932, dark purple 676, olive 310, red-purple 297, pale 22, dark red 7; realm ocean 1,551, land 1,157, land and sea 1,046, under ice 22; biome terminator 1,695, global 1,239, day side 665, oases 149, under ice 22, substellar sea 6; body bilateral 2,250, radial 938, modular 585; flight gliders 1,550, giants 1,078, fliers 1,054, small 69, none 25; signal mode sound 1,139, light 959, touch 448, scent 287, electric 270. The far field's hosts are two templates (a Sun and a 3,200 K dwarf), so the star buckets are coarse there; the 32 embedded stars give the K stars. No embedded F star has a living world in these seeds.
+**Variety** (`make loop-biospheres`, seeds 1–16 and 200, every world about Sol and in the far field alive at Earth year 0, star ages on): 5,484 living worlds, 961 distinct content keys (1,511 counting chirality, water class and climate); per seed from 40 of 40 (seed 3) to 972 living with 435 kinds (seed 1). Per bucket: star M 3,218, G 2,217, K 49; stage minds 4,962, complex 455, microbial 36, minds ended 25, ecocide 6; energy oxygenic 3,855, into the near-infrared 1,603, chemosynthetic 23, anoxygenic 3; colour near-black 2,274, green 1,389, dark purple 936, olive 438, red-purple 417, pale 23, dark red 7; realm ocean 2,269, land 1,621, land and sea 1,571, under ice 23; biome terminator 2,543, global 1,716, day side 1,019, oases 178, under ice 23, substellar sea 5; body bilateral 3,258, radial 1,322, modular 868, cells 36; flight gliders 2,260, fliers 1,568, giants 1,507, small 95, none 54; signal mode sound 1,828, light 1,584, touch 762, scent 413, electric 400; script linear 2,341, radial 1,192, branching 791, time-sequence 663. The far field's hosts are two templates (a Sun and a 3,200 K dwarf), so the star buckets are coarse there; the 32 embedded stars give the K stars. No embedded F star has a living world in these seeds; `make loop-biospheres` prints an F5 illustration ("Forests over land and sea; leaves amber, drinking the white star's violet light.").
 
 **For the other branches (sketches; the content key is stable from schema `biosphere-0.1.1`).**
 
-- *Pictures (`loop/pictures`, D-193).* Join `BiosphereView.key` (ten closed buckets: star, stage, energy, colour, realm, biome, body, flight, signal mode, script) to the picture's content key, so one picture serves every world with that key. Prompt fields: the host's colour (star class), the surface colour and what drinks the light (colour, energy, pigment nm), land and sea and where life lives (realm, biome, ocean fraction, locked), gravity and air (stockier bodies at high g, giant fliers in thick air), the body plan and the largest size, eyes or none, and for minds how they show state (face or posture, colour, pattern, interpreter) and their script.
+- *Pictures (D-193, built).* `picture.pictureOf` fills the key's trait slot from `HindsightView.biosphere` (its `schema` and the orbit-visible buckets energy, colour, realm, biome; `traits=none` without one); seed 126's Tau Ceti picture key (prompt `world-picture/3`) is now `8ee8d5d9…`. Beyond the key, join `BiosphereView.key` (ten closed buckets: star, stage, energy, colour, realm, biome, body, flight, signal mode, script) to the picture's content key, so one picture serves every world with that key. Prompt fields: the host's colour (star class), the surface colour and what drinks the light (colour, energy, pigment nm), land and sea and where life lives (realm, biome, ocean fraction, locked), gravity and air (stockier bodies at high g, giant fliers in thick air), the body plan and the largest size, eyes or none, and for minds how they show state (face or posture, colour, pattern, interpreter) and their script.
 - *Study (`loop/study`, D-190).* What studying teaches can key on the traits: a near-infrared or near-black photosynthesis teaches a better photosynthetic pigment for the garden under the ship's lamps (`inner-shapes-outer.md`'s light-to-food blueprint, RES-8); chemosynthesis teaches water and nutrient recycling; mirror-handed chemistry teaches that its life cannot feed or infect the crew (the canon's biochemical incompatibility); a giant-flier biosphere in thick air teaches aerodynamics (Archive lore); minds teach their signal mode and script, which shortens decoding later.
 - *Contact and the web (L3, D-191).* The minds' fields are the communication system `living-worlds.md` §4 asks for: carrier (radio, optical pulses, a starlight occulter) for the Listen pane, script (linear, radial, branching, time-sequence) for the glyph grammar, signal mode and rhythm for sonification and for how fast replies come (a slow, cyclic species answers late), sociality for whether one voice or a chorus replies, face and expression for the portrait. Exchange can price what each side can use: a mirror-handed species gains nothing edible from us, a chemosynthetic one values chemistry over light.
 
@@ -710,6 +890,8 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | OQ9 | D-187 item 1: under canon the bubble wall removes the literature's ISM dose and wear (§1.2). Keep canon (A), make the inelastic fraction gamma radiation (B), or price push through m_eff (C)? | A for now: the kernel is unchanged. B is the only option that makes the ISM a cost, and it needs a canon ruling on ε and an absorbed-fraction check value first. |
 | OQ11 | §1.8 biospheres: are the design weights (body plans, signal modes, scripts, colours) and the eye rule right for play; should locking keep even odds between the two tide models; and which comes next, the remote spectrum's colour on the chart or the lens's coarse map? | Keep the weights while Mark plays and tune them from his games; keep the even odds (the literature disagrees); the red edge's colour on the chart next, since the ship already records the edge. |
 | OQ10 | §1.4 basking: keep the built model (storage assumed, radiators 1,000 K, the canon's 0.1 AU), or the pure options (no bask before antimatter storage; 300 K radiators; the heat-limited distance, where every star yields the same); model the light's push on the 1 kg pocket; fold basking into the wait (a wait is now dominated); a separate drive-energy line; and the crises' matter effects (§1.4 table)? | Keep the built model while playtesting; fold basking into every wait near a star; rule on radiation pressure and m_eff retuning next, since it reverses which stars pay. |
+| OQ11 | §1.6 a confirmed beacon reads as mostly transcended (0.90; technological 0.065), because `sunholo/observe`'s beacon row gives Remnant 0.01 and Transcended 0.02 (the package's own, "a fallen one may leave a beacon running"). The registry (§7.3 "persists: no") and seti-factors §3.2 ("none (stops with the power)") say a beacon stops with its builders; the truth follows them. Align the row (Technological only, as leakage was in observe 0.3.2), or make persistence a labelled departure in both truth and belief? | Align the row: the canon and the truth agree, and 0.3.2 fixed the same mismatch for leakage. A one-line `observe` fix release. |
+| OQ12 | §1.6 beacon prevalence (0.1 Design, 0 in the literature scenario) and the options B to E: which, if any? | Keep 0.1 while playtesting; try B with D next (the lens is the canon's instrument for exactly this), C only after a corona-scattering check value. |
 
 ## Deliverables
 
@@ -732,15 +914,17 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §1.2 interstellar medium costs: Semyonov 2009, Hoang et al. 2017, Yurtsever & Wilkinson 2018 and the local ISM densities read and recorded. Under canon (the wall mirrors all matter) there is no dose and no wear, so the rules are unchanged; options A/B/C go to Mark as OQ9 | D-187 item 1, "pure physics based as much as possible" |
 | 2026-12-14 | §1.1 the ship's prior: the literature's uncertainty (Sandberg, Drexler & Ord 2018, verified), learned from census worlds and arrivals; `View.galaxy`; firewall R7 and `shipsOwnChances` | D-187 (4), Mark, attended |
 | 2026-12-14 | §1.4 Deep Harvest removed from the loop (D-11: it made matter inside a sealed bubble); basking (`k`, `K`): absorbed starlight as drive energy, the canon's 1.5 kg a year at 0.1 AU, the heat ceiling; waits and basks give the telescope their whole span; departures and the crises' matter effects listed as OQ10 | Mark, 2026-12-14 ("yes proceed"), D-187: pure physics first |
+| 2026-12-14 | §1.3 star ages: life's stages gated by the host star's age and main-sequence lifetime (`sunholo/worlds` 0.6.0 `age`); literature ages for 23 stars; hidden ages in the truth, estimates in the ship's prior; selection over aged worlds, acceptance re-pinned 0.0374 → 0.0276; the reason card's age note | D-193, Mark: "star age is a big factor" |
 | 2026-12-14 | §1.3 hearing and believing: radio by the registry's ladder (TV over the look, a radar per crossing), the search threshold S/N 10, false candidates at the measured 1/2,769, confirmation looks; stares `d` `a`; `sunholo/observe` 0.3.2 | Mark, D-187: pure physics first |
 | 2026-12-14 | §1.5 ship life (L2): people aboard, births against reach, ten canon crew cards, the birth council, mutiny; ISM and sanctuary crises filtered | Mark, attended: "yes lets build this now" |
 | 2026-12-14 | §6.3 voices as built (A2): `v` asks the Archive, crew answer back, cloud voices through the `ai/` service on `VOICES=live`, recorded and replayed offline; leak and corpus checks | Mark, attended: cloud AI via the existing service and keys, not a local model |
 | 2026-12-14 | §4 one action bar on every panel and phase, the Bridge's list the same items with costs; phone widths (48 to 70 columns) wrap instead of clipping; the Ribbon panel renamed Timeline | Mark, attended: "a more consistent place where we see what we can do next", play on the phone, "what is ribbon?" |
+| 2026-12-14 | §1.6 beacons and the lens: beacons aimed at living stars (Benford et al. 2010), heard where the ship rests; the lens look `<n>g`; `sunholo/observe` 0.4.0; measured in `make loop-minds`; OQ11, OQ12 | Mark, attended: "aiming beacons at us specifically or all directions?", the lens, "lets see how far we can get" |
 | 2026-12-14 | §4 an arrival opens on its report (Hindsight), what was there first; the kinds table's chances shown whole (seed 126's "1 in 1.3k" was cut to "1 in 1.3"); the loop's Sirius A row corrected (V −1.46, 9,940 K: an A star, no synthetic HZ world) | Mark, attended, after playing seed 126 |
 | 2026-12-14 | §1.5 births follow the people's mood (crew_core 0.7.0 trust-weighted births, demography cited); the loop starts with canon's 50 t (D-75, RES-38; the L2/A2 departure note dropped); four crew cards (starbow, Earth-link grief, founders' vigil, permit registry) raised by the ship's state; corpus 8 to 11 of 12 | Mark, attended (2026-12-14) |
 | 2026-12-14 | §1.7 the rogue black hole and the canon opening: emergence and the throw, N by difficulty (24,000, 16,000, 10,000), the hole on the chart, the dark lens (fall down the focal line to the tide limit, light and radio gain), Earth's fate at N from the hidden pass; `sunholo/observe` 0.4.1 | D-192, Mark, attended |
 | 2026-12-14 | §4.2 pictures of worlds (D-193): the look in orbit, content keys from bucketed conditions, the prompt from the buckets, the shared corpus in the public bucket, live painting through the `ai/` service's new `world` kind, recorded and replayed offline, half-block and sixel tiers; step 0 measured (`make loop-pictures`) | Mark, attended (D-193); canon living-worlds.md §1 |
-| 2026-12-14 | §1.8 biospheres (D-194): every living world's life drawn by `sunholo/biosphere` 0.1.1 from its physics and seeded by the world; the arrival report describes it in 48-column lines; hidden until arrival; `make loop-biospheres` (3,776 living worlds, 865 kinds over seeds 1–16 and 200); sketches for pictures, study and contact; OQ11 | Mark, attended (2026-12-14) |
+| 2026-12-14 | §1.8 biospheres (D-194): every living world's life drawn by `sunholo/biosphere` 0.1.1 from its physics and seeded by the world; the arrival report describes it in 48-column lines; hidden until arrival; `make loop-biospheres` (5,484 living worlds, 961 kinds over seeds 1–16 and 200); the picture key's trait slot filled from it; sketches for pictures, study and contact; OQ11 | Mark, attended (2026-12-14) |
 | 2026-12-15 | §4.3 the companion page (D-195): the game names pictures and sound cues in a private OSC 7690 (`MEDIA=osc`, tmux passthrough); ttyd 1.7.7's own client with a panel spliced in shows the picture sharp and plays five cues over the game's rendered sounds (the Spire's hum, the drive pitched by rapidity, the lens look, arrival, a world's signal from its id and biosphere); files content-addressed and served read-only on loopback by `ailang serve-api --static`; cues recorded as run-file lines; voices by TTS proposed | Mark, attended: *"ok lets make the method to show audio/image as needed in tui"* |
 
 ## Verification log

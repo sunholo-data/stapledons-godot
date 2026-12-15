@@ -32,6 +32,7 @@ import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource,
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown)
 import pkg/sunholo/worlds/history (PlanetState, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
+import pkg/sunholo/observe/belief (HostFGK)
 import pkg/sunholo/observe/beacon (designBeaconTargets)
 import stapledons/sim/lab_strategy (gaiaReachLy)
 import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
@@ -379,6 +380,16 @@ export pure func beaconSiteAt(tr: Truth, pos: Vec3, t: float, ts: [Target]) -> B
     [] => { star: pos, living: false, listRadiusLy: 0.0 },
     tg :: _ => { star: tg.pos, living: true, listRadiusLy: beaconListRadiusLy(tr.priorVec) }
   }
+
+-- A test witness (loop-test beaconAimedAtSol): a Sun-twin's Earth twin at pos, technological
+-- from a million years ago to a million years ahead, with signal uniforms [0.5, 0.5, u2]. Built
+-- here because only this module may name a world history (loop-firewall R3).
+export pure func technologicalLineage(world: string, pos: Vec3, u2: float) -> Target = {
+  world: world, host: "host-${world}", catalogued: false, pos: pos, hostClass: HostFGK, teffK: 5772.0, rSun: 1.0,
+  aAu: Some(1.0), radiusEarth: Some(1.0), periodD: Some(365.25), rocky: true, normal: { x: 1.0, y: 0.0, z: 0.0 },
+  history: { biosphere: Complex, mind: Some({ preTechT: 0.0 - 2000000.0, techT: 0.0 - 1000000.0, endT: 1000000.0, ending: Remnant, tracesUntilT: 2000000.0 }) },
+  u: [0.5, 0.5, u2]
+}
 
 -- The builders whose lists may hold the site: the targets about it and the far field's
 -- technological lineages within the list radius.
