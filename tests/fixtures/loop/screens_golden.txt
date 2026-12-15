@@ -268,6 +268,7 @@ keys   the action bar at the bottom always lists what you can do now, and every 
    [y] commit: final, nothing undoes it  [x] cancel a plan  [e] end the voyage (at Sol only)        
    [w] wait here a year  [W] wait here ten years (news from home keeps arriving; the chart is       
      redrawn)                                                                                       
+   [z] study its life a year  [Z] ten years, from orbit: only where the arrival found life          
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
    every rest keeps starlight as drive energy (☀ +kg)   [u] hot radiators, so rests keep more       
    [g] lens look at the picked star: fly out on this star's focal line opposite it, 90 days, and    

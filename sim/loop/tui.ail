@@ -163,10 +163,20 @@ pure func startAsk(u: Ui) -> Outcome = match create("", 200) {
   Err(_) => stay(u)
 }
 
+-- z, Z when no study is open (D-190): honest about why, from what the View shows.
+pure func studyWhyNot(v: View) -> string =
+  if v.phase != "docked" && v.phase != "planned" then "you can't study now: only at rest in orbit of a world"
+  else if v.ship.at == "Sol" then "the ship studies the life of the worlds it reaches"
+  else if v.biology.here != "" then "can't afford it: building what the study teaches needs more free mass than is left"
+  else match v.hindsight {
+    Some(h) => if h.world == v.ship.at then "nothing living to study here: the arrival found ${h.actualLabel}" else "nothing living to study here",
+    None => "nothing living to study here"
+  }
+
 pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "t" then stay(cycleWatch(u))
   else if k == "v" && legalKey(v, k) then startAsk(u)
-  else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "u" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
+  else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "u" || k == "z" || k == "Z" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
   then act({ u | digits: "", message: "" }, k)
   else if (v.phase == "survey" || v.phase == "decision") && (k == "c" || k == "s" || k == "p" || k == "h") then say(u, answerFirst(v))
   else match screenFor(k) {
@@ -184,6 +194,8 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
       "w" => say(u, "you can't wait now"),
       "W" => say(u, "you can't wait now"),
       "u" => say(u, "you can't build the radiators now: only docked, once, with 20 kg free"),
+      "z" => say(u, studyWhyNot(v)),
+      "Z" => say(u, studyWhyNot(v)),
       "d" => say(u, "you can't listen now: only at rest"),
       "a" => say(u, "you can't listen now: only at rest"),
       "e" => say(u, "the voyage can only end at Sol"),

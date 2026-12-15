@@ -238,6 +238,96 @@ Headline result (§3.2): with this uncertainty the expected number of civilisati
 - *Cost.* On the VM the whole belief update is lost in process start-up: opening, first leg and three waits each run in about 2.1 s, before and after. The `loop-step-test` round trip is 2.7 s per call. On the interpreter, `literature()` costs about 0.7 s per new game and a relearn about 0.4 s per look (7 census worlds, each with its own leave-one-out groups; built from contiguous runs, a groups build is about 30 ms). `ailang test loop/loop_test.ail` takes 3 min 42 s, up from 1 min 20 s.
 - *Firewall.* `loop-test` `shipsOwnChances`: with the same observations, the View is byte for byte the same under select, pure and every dial. `loop-firewall` R7: the knowledge, the chart's chances and the View name no hidden prior or preset (three controls).
 
+##### Star ages (D-193)
+
+Mark (ledger D-193, attended 2026-12-14): "star age is a big factor". Before this, `sunholo/worlds` never read a star's age or lifetime, so any habitable-zone world from 2,380 to 7,220 K could hold complex life, including a world at a 0.3 Gyr star. Sources were read before anything entered the rules. Pure physics comes first (D-187); departures are listed with their pure option.
+
+*The gates* (`sunholo/worlds` 0.6.0 `age`; package PR sunholo-data/ailang-packages#235):
+
+- **Habitable years.** A world's habitable years are h = max(0, min(age, t_MS) − settle).
+  - Settle is 0.163 Gyr: from the Sun's formation (4.5673 Ga, Connelly et al. 2012) to the oldest evidence of liquid water (Jack Hills zircons, 4.404 Ga, Wilde et al. 2001).
+  - The main-sequence lifetime t_MS comes from Rushby et al. 2013 (Astrobiology 13, 833) Table 3, interpolated log-log from 0.2 to 1.2 suns (10.9 Gyr for the Sun; 2.64 Gyr for 1.6 suns, extrapolated).
+  - Earth's own habitable time is hE = 4.404 Gyr.
+- **Life.** Life follows the Sandberg, Drexler & Ord 2018 rate model with time scaled: fl(h) = 1 − (1 − fl)^min(1, h/hE).
+- **Complex life and minds.** Both follow the hard-steps model (Carter 1983; Watson 2008; Snyder-Beattie et al. 2021, four transitions). Each waits for the oxygenation delay first: 1.974 Gyr, from water to the Great Oxidation Event at 2.43 Ga (Gumsley et al. 2017; Bekker et al. 2004). Catling et al. 2005: a delayed oxygen rise "could preclude complex life" at short-lived stars; no mass limit is given.
+  - The gate is G(h) = clamp((h − d)/(hE − d), 0, 1)^n.
+  - Complex life uses n = 2, minds n = 3.
+- **Probabilities, not walls.** Every gate is a probability shaped by age. The only zero is below the oxygenation delay, where the record and the literature agree complex life had not begun.
+- **Earth as the cap.** Every gate is capped at Earth's time, so a world as old as Earth or older keeps the ageless model bit for bit.
+- **Check values** (package tests):
+  - A 0.3 Gyr star: complex life and minds 0; life between 0 and 5 % of its ageless chance.
+  - An F star of 1.6 suns at 2.6 Gyr (near its end): the complex gate is 0.0363 and the minds gate 0.0069.
+  - The same star at 1.5 Gyr: complex life 0.
+  - A 2-sun star: never complex life.
+
+*Ages* (`sim/data/star_ages.ail`). Each row was opened at its source on 2026-12-14; the method and citation sit beside the value. Split literature is bracketed.
+
+| Star | Age | Source |
+|---|---|---|
+| Epsilon Eridani | 1.1 ± 0.1 Gyr | Sanghi et al. 2026; the literature splits 0.4 to 0.8 Gyr against 1.1 Gyr |
+| Tau Ceti | 4 to 10 Gyr | Sahlholdt et al. 2019 |
+| Alpha Centauri A, Proxima | 5.3 ± 0.3 Gyr | Joyce & Chaboyer 2018; Proxima coeval (Kervella 2017) |
+| Wolf 359 | 0.1 to 1.5 Gyr | Bowens-Rubin et al. 2023 |
+| 40 Eri, 82 Eri, Zeta Tuc | 5.6, 6.1, 2.1 Gyr | Mamajek & Hillenbrand 2008 Table 13 |
+| Sirius | 0.225 to 0.25 Gyr | Liebert et al. 2005 |
+
+Mamajek & Hillenbrand 2008 give no per-star error, so those three rows take the paper's stated typical precision, ~0.2 dex (abstract). Twenty-three stars have a literature age; six, and the three synthetic stand-ins, are unknown and take the thin disc's ages (uniform 0 to 10 Gyr, cut at the star's main sequence).
+
+*In the truth.* Each catalogue star's hidden true age is a keyed draw from its estimate (`lab_source.trueAgeYr`, domain "starage"). The universe's parameters at that star are gated by it (`agedParamsFor`).
+
+In the far field, only lineages and biospheres the truth instantiates exist. A tech lineage or a living world is kept with the share of its chance its star's age leaves: a keyed age from the disc's distribution, at a template mass of 1.0 sun (FGK) or 0.35 sun (M). Its history is then drawn from the aged parameters.
+
+The frozen runners' sources (`makeCoreSource`) carry no ages and are unchanged.
+
+*The selection.* The setting's counts are over habitable-zone worlds that can host a lineage. With ages, each count is the HZ worlds times the thin disc's lineage share, κ = `age.discLineageShare` at the life prior's median rate: 0.5997. Over every fLife κ runs from 0.5973 to 0.6040, so a constant κ is within 0.7 % of the exact count in every universe.
+
+`universe.stapledon3000LyAgedSetting`, used by select, pure and dial; the frozen runners keep `stapledon3000LySetting`. **The acceptance moved and is re-pinned:** p = 0.027619 (1 in 36.2), was 0.037413 (1 in 26.7). `loop-test` `selectionPinVm` checks the pin against the package.
+
+*The ship (D-68).* The ship knows a star's age as the literature does: the estimate, never the draw. The Sun's age is exact; a far star's age is unknown. Every universe's parameters at a star are `age.paramsWith(p, ageFactors(fLife, the estimate's nodes))`. This is the exact mixture over the estimate, since `stateShares` is linear in fLife, fLife·fComplex and fLife·fMinds.
+
+Stars whose ages are known the same way share an age class (22 among the loop's stars), plus the base class of unknown age, which is also the galaxy's average world. A class is built when a star's worlds are first believed (`knowledge.classesFor`, in `learn`), about 0.2 s on the interpreter. Its shares are a linear sum of three `stateShares` parts per universe, checked against `stateShares` to 1e-12 (`shipKnowsStarAge`). Learning and propagation use each world's own class.
+
+The literature's predictive law at an unknown age has sterile 0.50763 (was 0.49790) and minds 1.36e-5 (was 2.25e-5). The ship's chance that no world within 3,000 ly has minds now rises from 71.2 % to 73.1 %. A world at the Sun's age keeps the old law exactly.
+
+*Show it.* `CandidateView.ageNote` (JSON `age_note`) is shown on the reason card under "the light says now", at most 52 columns. It is set where the age matters, from the estimate:
+
+| Star | Note |
+|---|---|
+| Epsilon Eridani | "young star, 1.1 Gyr: too young for complex life" |
+| Wolf 359 | "young star, 0.10-1.5 Gyr: too young for complex life" |
+| Epsilon Indi | "star 3.5 Gyr: complex life 35 % of Sol's chance" |
+| 61 Cygni | "star 1.0-7.0 Gyr: complex life 54 % of Sol's chance" |
+| Delta Pavonis | "star's age unknown: 0 to 10 Gyr" |
+
+The chart's life and minds columns are the ship's aged chances; Epsilon Eridani's world reads minds 0.
+
+*Measured* (`make loop-minds`, seeds 1 to 16 from Sol, before → after).
+
+- **Select.**
+  - The ship's minds share among living worlds is 1.6e-5 to 6.6e-5 (was 8.7e-5 to 1.1e-4).
+  - The ship's chance that no world within 3,000 ly has minds is 32 to 55 % (was 28 to 33 %).
+  - The largest chance of minds on the chart from Sol is at most 0.013 %. Before, seeds 10 and 13 each had a radio candidate at 1.1 to 1.2 %; after, none.
+  - Minds worlds in the hidden truth number 4,622 (was 3,283), and 4,090 are reachable (was 2,472). The selection now has to find universes whose minds clear the counts on fewer lineages, so it keeps richer ones.
+  - Narrowband candidates at first stops: 1 (was 13), all confirmed and real.
+- **Pure.** Minds worlds in the truth: 996 (was 1,640). The radio candidate is gone: 0 seeds hear one (was 1).
+- **Dial:stapledon.** Minds worlds in the truth: 13 (was 19).
+- **Physics.** Nothing was tuned. The drop in heard candidates is what the gates say.
+
+*Checks* (`loop-test`, all in `loopVm`):
+- `starAgeTruth`: true ages come from the estimates, keyed by seed and star; Epsilon Eridani is too young in every seed; the source carries the ages.
+- `shipKnowsStarAge`: Epsilon Eridani's prior has no complex states; Sol's has more than an unknown age's; the notes; the View's note is the same in every seed.
+- `agedSelection`: κ.
+- `literaturePrior`: the new check values.
+
+*Open (for Mark).*
+1. The cap at Earth's time. The pure option lets an older world's chances keep rising past Earth's (hard steps, Carter's t^n).
+2. The oxygenation delay. Catling's 3.9 Gyr is stricter than the 1.97 Gyr used here.
+3. Eps Eri's and Tau Ceti's split ages.
+4. The constant κ, and the disc's flat age distribution against an age-metallicity history (e.g. Mor et al. 2019).
+5. A world's late entry into a brightening star's habitable zone is ignored.
+6. Rushby's lifetimes are extrapolated above 1.2 suns.
+7. M dwarfs get no extra penalty for their long pre-main-sequence phase or for flares.
+
 #### 1.4 Matter, light and time at rest (Mark, 2026-12-14: Deep Harvest out, basking in)
 
 Mark (2026-12-14, "yes proceed"; standing order D-187: pure physics first, departures documented with a pure option). Canon read at `stapledons-design` `37f233d`: `physics/higgs-bubble.md` §2 property 1 (D-11: no massive particle crosses the wall, either way), §8 (the closed mass budget; "Slow Mass Absorption" superseded); `features/next/bubble-resources.md` §3 "The wall and heat" (RES-1..RES-5) and §4b, the tech-tree row "Energy | **Basking** | Absorbed light adds mass-energy, never atoms | Near a star, refills the drive's energy: about 1.5 kg a year at 0.1 AU from a Sun-like star | Heat ceiling; storing energy densely needs antimatter-scale storage".
@@ -254,7 +344,7 @@ Mark (2026-12-14, "yes proceed"; standing order D-187: pure physics first, depar
 | Sanctuary Detour, "Deploy Relay & Hold Course" | −300 kg | A probe released outside: atoms leaving the bubble, which D-11 forbids in both directions |
 | Sanctuary Detour, "Detour for Technosignature" | −800 kg, +55 d | The detour's mass is a fixed number, not the drive's (`strategy_decisions` burn pricing) for a real change of course |
 
-**Basking: every rest** (Mark, 2026-12-14, ruling on OQ10: "continue" to the three recommendations; CONTRACT.md "Basking"; `sim/loop/bask.ail`). There are no bask keys. Every rest near a star keeps the star's light: a wait (`w`, `W`) and a listen (`d`, `a`) credit the light absorbed over the time actually rested to the free mass the drive spends, and their cards, the action bar (`Wait here a year · ☀ +0.02 kg`) and the Bridge (`radiator 300 K · ☀ +0.02 kg a year at rest · 0.20 kg kept`) show it before the key. A wait is no longer dominated (gate 7). The arrival survey does not bask: the ship holds at the world it surveys, not 0.1 AU from the star (its 30 days would add 0.002 kg at 300 K).
+**Basking: every rest** (Mark, 2026-12-14, ruling on OQ10: "continue" to the three recommendations; CONTRACT.md "Basking"; `sim/loop/bask.ail`). There are no bask keys. Every rest near a star keeps the star's light: a wait (`w`, `W`), a study (`z`, `Z`, §1.9) and a listen (`d`, `a`) credit the light absorbed over the time actually rested to the free mass the drive spends, and their cards, the action bar (`Wait here a year · ☀ +0.02 kg`) and the Bridge (`radiator 300 K · ☀ +0.02 kg a year at rest · 0.20 kg kept`) show it before the key (`Study its life ten years · ☀ +0.20 kg` at Lalande 21185). A wait is no longer dominated (gate 7). The arrival survey does not bask: the ship holds at the world it surveys, not 0.1 AU from the star (its 30 days would add 0.002 kg at 300 K).
 
 - *Physics.* P = a L πR² / (4π d²), gain = P t / c². In the kernel: the insolation `celestial.habitability.insolationEarth(L, d)` × S₀ = 1,361 W/m² (`core.solarConstantWM2`, IAU 2015 B3) × πR² (R = 100 m, `core.defaultParams`), a = 1 (a black absorber, as the canon figure assumes); c and the Julian year from `relativity.medium`; the heat ceiling σT⁴·4πR² (`relativity.blackbody.stefanBoltzmannSI`). Where the light would exceed the ceiling the ship backs off to the distance at which it equals it: the insolation there is 4σT⁴/(a S₀), so d = `habitability.hzDistanceAu(L, 4σT⁴/(a S₀))`, the same for every R (it is where a black sphere sits at the radiators' temperature).
 - *Radiators at 300 K* (ruled). The ship starts at canon's RES-3 baseline: the whole wall at 300 K sheds 57.7 MW, so a rest keeps **0.0203 kg a year at every star above 0.0135 suns** (it sits 0.861 AU × √L out), whatever the star: the Sun, Alpha Centauri A and Lalande 21185 alike. Below 0.0135 suns the canon's 0.1 AU is closer than the ceiling needs and the star decides: Proxima Centauri 0.0022 kg, TRAPPIST-1 0.0010. Mark's "about 0.02 kg a year at any star" holds for every star above that line (item 3 below is the pure option that makes it hold for all).
@@ -291,7 +381,7 @@ Mark (2026-12-14, "yes proceed"; standing order D-187: pure physics first, depar
   Ten of the 32 embedded stars are under 0.0135 suns (the red dwarfs Proxima, Barnard's, Wolf 359, Ross 154, Ross 128, Teegarden's, Kapteyn's, Wolf 1061, TRAPPIST-1, LHS 1140) and keep less than 0.020 kg a year at either temperature; the hot radiators change nothing there.
 - *The telescope at rest.* A wait now gives the telescope its whole span (never less than the routine 30-day look); a stare still leaves it alone. The evidence model already credits a longer look: direct imaging's photon S/N grows with it, and a transit is seen only when whole orbits fall inside the look. Seed 7 from Sol: the 30-day look sees 34 worlds (6 transit records), a year's 37 (7), ten years' 37 (7) (`loop-test restLooksLonger`). It keeps the stop look's simplification that every target gets the whole span; a real telescope would share it. A longer *baseline* in the astrometric and radial-velocity sense is not modelled: the model finds planets only by direct imaging and transit. It would take new `sunholo/observe` physics: the astrometric signal α = (m_p/M★)(a/d) and the RV semi-amplitude (`celestial.habitability.rvSemiAmplitude` exists) against a per-epoch precision, with a detection requiring the baseline to cover the period, and check values; then evidence would record those methods.
 
-**Departures and findings for Mark (OQ10; built as listed, each with its pure option).** Answered by Mark's 2026-12-14 ruling: items 2 and 5, and the discovery in item 1. Open: the rest.
+**Departures and findings for Mark (OQ10; built as listed, each with its pure option).** Answered by Mark's 2026-12-14 ruling: items 2 and 5, and the discovery in item 1. Open: the rest, and item 9 (a study's rest, added 2026-12-15).
 
 1. *Storage (part answered, part departure).* Canon: storing basked energy densely "needs antimatter-scale storage", itself a later discovery with "very low production efficiency". **Ruled:** the dense store comes with the hot radiators, as one discovery; after it the store is assumed lossless (the canon's 1.5 kg figure assumes it). **Still a departure:** before it, the 300 K rest keeps 0.02 kg a year, 1.8 × 10¹⁵ J, with no dense store to hold it (chemical storage at ~10⁷ J/kg would need ~180,000 t). Pure options: before the store, keep only what the household uses in place of fusion fuel (8 MW, RES-9: 0.0028 kg a year at most); after it, keep only the store's efficiency, the rest as heat against the ceiling.
 2. *The radiators (answered).* 300 K at the start (RES-3); 1,000 K (RES-5) after the discovery.
@@ -301,6 +391,7 @@ Mark (2026-12-14, "yes proceed"; standing order D-187: pure physics first, depar
 6. *Free mass stands for atoms and energy (open, eased).* The gain still goes to `freeMassKg`, the budget the drive spends. The Bridge now says what rests have kept (`ShipView.baskedKg`, "0.20 kg kept" on the radiator line), so a free mass a few hundred grams above the start no longer reads as unexplained matter, but the mass gauge itself does not split atoms from energy.
 7. *Data (fixed 2026-12-14, by the arrival-births change).* The embedded Sirius A row was V 1.4, 6,100 K (the real star is V −1.46, 9,940 K) and inferred 1.57 suns instead of about 25; it also made an F-type host with a synthetic habitable world (Mark found complex life there, seed 126, around a star about 0.24 Gyr old). The loop's own copy (`sim/loop/stars.ail`) now has the real values: about 25 suns, outside the dwarf table, so no synthetic world; the frozen drivers' copy is unchanged. Its bask is heat-limited (about 0.39 AU at 1,000 K).
 8. *The discovery's mechanism and price (departure).* Canon has discoveries arrive as information (a civilisation's blueprint, a map, a spire reading) and lists Hot radiators and Antimatter storage as two rows; the loop has no contact yet (L3), so the crew build one project from what the Archive holds. The 20 kg (two crew-scale 10 kg mass blocks, bubble-resources §6) and one ship year are design values: canon gives no figure. Physics would put the price far higher if the hot radiators must cover the wall the ceiling assumes: 1.257 × 10⁵ m² (RES-1) at even 0.1 kg/m² is 12.6 t, most of the free mass, and the ceiling formula only holds with the whole wall radiating at T. Pure options: gate the project on a blueprint from contact or Earth's beam (the repo's `sim/blueprints` registry already has `BpFromEarthBeam`), and price it from a radiator areal density with a check value; or let the radiated fraction of the wall scale the ceiling (canon: "the game's `heat` capacity starts well below RES-3").
+9. *Where a study rests (departure, small).* A study looks at the world by its light (§1.9), so the loop keeps the ship where every rest keeps it, at the star's basking distance, and the study basks as a wait of the span does (coordinator, 2026-12-15: "the ship is in orbit of the world's star"). A ship parked beside the world would sit at the world's distance instead: for a habitable-zone world at 300 K that is about √L AU against the heat-limited 0.861 √L, so about 0.74 of a wait's gain; after the hot radiators, whose ship sits at 0.1 AU, it is about 1 % of it. Pure option: bask a study at the studied world's orbital distance. Open for Mark.
 
 #### 1.5 Ship life between the stars (L2; Mark, 2026-12-14: "the trips seem to be instantaneous")
 
@@ -511,7 +602,20 @@ Eyes see much as ours do.
 - *Study (`loop/study`, D-190).* What studying teaches can key on the traits: a near-infrared or near-black photosynthesis teaches a better photosynthetic pigment for the garden under the ship's lamps (`inner-shapes-outer.md`'s light-to-food blueprint, RES-8); chemosynthesis teaches water and nutrient recycling; mirror-handed chemistry teaches that its life cannot feed or infect the crew (the canon's biochemical incompatibility); a giant-flier biosphere in thick air teaches aerodynamics (Archive lore); minds teach their signal mode and script, which shortens decoding later.
 - *Contact and the web (L3, D-191).* The minds' fields are the communication system `living-worlds.md` §4 asks for: carrier (radio, optical pulses, a starlight occulter) for the Listen pane, script (linear, radial, branching, time-sequence) for the glyph grammar, signal mode and rhythm for sonification and for how fast replies come (a slow, cyclic species answers late), sociality for whether one voice or a chorus replies, face and expression for the portrait. Exchange can price what each side can use: a mirror-handed species gains nothing edible from us, a chemosynthetic one values chemistry over light.
 
-**Departures and open questions (OQ11).** (1) The host's mass for the age's main-sequence cut is the dwarf table's for its temperature, which can differ slightly from the source's catalogue mass. (2) A world's mass is drawn from its radius, not measured. (3) The design weights (body plans, signal modes, scripts, colours) are placeholders to tune against Mark's play, not literature. (4) The eye rule (the human eye's ratio to the Wien peak) is design; Earth's eyes are one data point. (5) Locking: Barnes's two tide models disagree by about 50× for Sun-like stars; the draw gives each even odds, so about half of Earth twins are locked.
+**Departures and open questions (OQ11).** (1) The age uses the source's own host mass (the catalogue row's, or the far field's template), so it is the age that gated the world's life; the biosphere's physics uses the dwarf table's mass for the star's temperature, which can differ slightly from the row's. (2) A world's mass is drawn from its radius, not measured. (3) The design weights (body plans, signal modes, scripts, colours) are placeholders to tune against Mark's play, not literature. (4) The eye rule (the human eye's ratio to the Wien peak) is design; Earth's eyes are one data point. (5) Locking: Barnes's two tide models disagree by about 50× for Sun-like stars; the draw gives each even odds, so about half of Earth twins are locked.
+#### 1.9 Studying a living world (D-190; Mark, 2026-12-14: "yes study the biosphere")
+
+The arrival report said a living biosphere "can steadily improve garden and water recovery aboard", and nothing acted on it. Now `z` (a year) and `Z` (ten years; z for zoology, since `g` is the lens look's) keep the ship in orbit of a world whose arrival confirmed life to study it (`sim/loop/study.ail`; CONTRACT.md "Studying a living world"). Canon read at `stapledons-design` main: `physics/higgs-bubble.md` §2 property 1 (D-11), `features/next/bubble-resources.md` "Proto-Tech via Information" and §4b's Household rows (brine membranes, electro-food), RES-8.
+
+- **Only light crosses.** The ship images the world and reads its spectra, seasons and gases; no sample comes aboard. What it learns is a blueprint, and canon's rule applies: blueprints cross, building them costs the ship's own mass. Water is never made: better recovery gives back water already in the brine pool (D-188).
+- **Where.** Only where the arrival confirmed life: the kind is the hindsight's actual state, which the View already shows (D-68). `microbial`; `complex` (also pre-technological, technological and transcended worlds: their biospheres are complex, and contact is L3); `remnant` (`sunholo/worlds` lets a remnant fade back to complex life). Sterile and ecocide worlds teach nothing, and the keys are refused with that reason. Before the survey, in flight and at Sol, likewise.
+- **Shape (diminishing returns).** Learning from orbit is treated as discovering a finite set of things light can show, each at a steady rate, so the share learned after Y years of a kind is 1 − exp(−Y/τ). Years pool by kind across worlds. The whole lesson closes a share of each gap (the water still in the brine pool, the garden short of full) and takes a whole-lesson mass, both built in proportion to what is learned.
+- **Design values (no measurement exists; for Mark).** Microbial τ 2 y, water 0.5 (brine membranes), garden 0.15 (electro-food), 400 kg. Complex τ 6 y, water 0.2, garden 0.5 (light to food), 600 kg. Remnant τ 4 y, water 0.35, garden 0.4 (their water works and crops), 500 kg. None is tuned to a target.
+- **The trade.** It is a rest: both clocks run, the crew's year steps and cards come (a card stops it, and it keeps what it learned in the time studied), births take mass, news and Earth's answer arrive, and the dish and the telescope integrate the span, as for waits. Every rest basks (§1.4), so a study does too: the ship rests at the world's star, at the rest's distance from it, and keeps the same drive energy as a wait of the span; the card shows the gain as the wait cards do and the free mass falls by the build less that gain (`studyBasks`).
+- **The card (D-21).** Before the key: the span on both clocks, the free mass the build takes (the cost's mass), the share learned before and after, water and garden before and after with the canon item, then a wait's lines. At Tau Ceti's HZ world on seed 126 (star 1; complex life): `z` 0 → 15 % learned, water 85.0 → 85.5 %, garden 77.0 → 78.8 %, 92 kg; `Z` 0 → 81 %, water 85.0 → 87.4 %, garden 77.0 → 86.3 %, 487 kg.
+- **The arrival's sentence** is now true in the loop: `truth.arrivalReport` says what the study is ("the ship can stay in orbit to study it, and what it learns, built from the ship's own mass, improves water recovery and the gardens aboard"); other outcomes at worlds with life add that it can be studied. `sim/hindsight.ail`, shared with the frozen drivers, is unchanged.
+- *Simplification.* The loop's water and garden are fractions with no running drain; a built gain returns the pool's water once, and later losses to the pool are not re-recovered automatically (no running recycling model yet).
+- *Checks.* `loop-test studyOnlyWhereLife`, `studyCostsBound`, `studyDiminishes`, `studyIsARest`, `studyBasks`.
 
 ### 2. Time: decision to decision, with a sense of time
 
@@ -537,6 +641,19 @@ Mark's ruling (D-185): decision to decision for now, *"but we will see how that 
 | Reset (L4) | the Spire takes the ship to a new universe; selection weights and content carry over, memories don't | `universe` |
 
 **Salvation paths (L3).** Mark (D-185): *"yes we can have a few salvation paths, that is one of the outcomes and needs for this to flesh out how this actually works"*. Working out how saving Earth works is one of this lab's outputs, not an input to it. L3 opens with a canon sketch in the design repo (`endgame-legacy.md`, ruled by Mark before code) of three paths from premise §3, for example moving Earth, evacuation, and countering the hole. Each needs blueprint pieces from more than one contact plus Earth time to build, so a path is a voyage-long plan the player can see filling in. It can still fail if Earth's clock runs out first. The lab then tests whether the paths are reachable, distinct and not dominated, and whether players understand what each still lacks.
+
+#### 3.1 L3 canon sketch: the galactic web (D-190, D-191, D-192; for Mark's ruling)
+
+Mark (D-191, 2026-12-14): the aim of the game is to simulate what the web between worlds becomes under the ship's influence. Worlds, Earth among them, send knowledge to each other on the light cone; gifts change where each world's history goes; the ship starts as the only traveller fast enough to see it come together, and worlds may later build ships of their own. The sketch is stapledons-design `features/next/galactic-web.md` (PR #68), with D-191 recorded in `vision/design-decisions.md`. It goes to Mark for approval before L3 is planned.
+
+- **Model (kernel, pure, deterministic).** Worlds join the web when a message reaches them. Messages travel at c through an event queue that is delivered whenever the kernel moves time. A gift multiplies the ending rates of `sunholo/worlds` (collapse, ecocide, transcendence); those multipliers are labelled Design values, each with a pure option. Worlds answer, relay and contact each other by seeded rules with a cascade bound. Earth is a node too.
+- **Informed uncertainty (D-21, D-68).** The gift card shows outcome ranges from the ship's own knowledge (D-187): wide for old light, narrow after a visit. That range is the only "risk" term; nothing extra is invented.
+- **Seed and return.** Out and back at Push, 2,000 Earth years costs about 13.5 ship years and 14.7 t (the kernel's own profiles, 1,000 ly each way). A world with lifetime L ends within 2,000 years with chance min(1, 2000/L): 2 % at the canon median.
+- **Landing, the limit of intimacy (D-190).** The bubble floats like a balloon: about 24 km up on Earth-like worlds, the size of the full Moon in their sky, resting on the ground only where the air is thin. No touch and no infection; sound only by light. The drive must never fire at inhabited worlds.
+- **Other travellers.** The rogue hole stays the ship's forge. Forming a bubble at a stellar-mass hole means about 10⁹ g of tide, so who else can forge is Mark's choice among three options (OQ-W16): the spire carried the ship (others fly sub-light), an uncrewed seed that is then grown (Earth could forge near home), or a documented departure. Sub-light ships and probes are the rivals and partners under every option.
+- **Salvation paths (D-192).** Move the Sun, move Earth, counter the black hole and the Sargasso path are goals built from pieces the web supplies. Earth builds only plans it has heard, by the deadline N − build − run. The hidden pass distance decides which paths are open, the ship's lens looks at the hole narrow its band, and the paths can conflict. The opening, N and Earth's fate come from `loop/rogue-hole`, which this does not redesign.
+- **Play styles** (facilitator, observer, broadcaster, patron, steerer) are persona bots, illuminated on breadth × the ship's share of edges, never scored.
+- **Proposed slices:** L3a the first web, L3b answers and relays, L3c Earth in the web and the salvation paths (needs `loop/rogue-hole`), L3d landing, L3e illumination, L3f other travellers. 28 open questions (OQ-W1 to OQ-W28), each with a recommendation.
 
 ### 4. The TUI
 
@@ -811,6 +928,8 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §1.1 the ship's prior: the literature's uncertainty (Sandberg, Drexler & Ord 2018, verified), learned from census worlds and arrivals; `View.galaxy`; firewall R7 and `shipsOwnChances` | D-187 (4), Mark, attended |
 | 2026-12-14 | §1.4 Deep Harvest removed from the loop (D-11: it made matter inside a sealed bubble); basking (`k`, `K`): absorbed starlight as drive energy, the canon's 1.5 kg a year at 0.1 AU, the heat ceiling; waits and basks give the telescope their whole span; departures and the crises' matter effects listed as OQ10 | Mark, 2026-12-14 ("yes proceed"), D-187: pure physics first |
 | 2026-12-14 | §1.4 Mark's ruling on OQ10: radiators start at 300 K (0.020 kg a year at rest at every star above 0.0135 suns); hot radiators (1,000 K) and the dense store are a ship project (`u`: 20 kg, one ship year); every rest basks and shows its gain, and `k`/`K` are gone (a wait was dominated); OQ10 split into answered and open, with the discovery's mechanism and price as item 8 | Mark, 2026-12-14 ("continue"), D-187, D-188 |
+| 2026-12-15 | §1.4, §1.9 a study rests at the world's star and basks like a wait of its span; the study cards show the gain (`· ☀ +0.20 kg`) and the free mass falls by the build less it; departure item 9 (a study parked beside the world would keep less) | coordinator, merging D-190 with the OQ10 ruling |
+| 2026-12-14 | §1.3 star ages: life's stages gated by the host star's age and main-sequence lifetime (`sunholo/worlds` 0.6.0 `age`); literature ages for 23 stars; hidden ages in the truth, estimates in the ship's prior; selection over aged worlds, acceptance re-pinned 0.0374 → 0.0276; the reason card's age note | D-193, Mark: "star age is a big factor" |
 | 2026-12-14 | §1.3 hearing and believing: radio by the registry's ladder (TV over the look, a radar per crossing), the search threshold S/N 10, false candidates at the measured 1/2,769, confirmation looks; stares `d` `a`; `sunholo/observe` 0.3.2 | Mark, D-187: pure physics first |
 | 2026-12-14 | §1.5 ship life (L2): people aboard, births against reach, ten canon crew cards, the birth council, mutiny; ISM and sanctuary crises filtered | Mark, attended: "yes lets build this now" |
 | 2026-12-14 | §6.3 voices as built (A2): `v` asks the Archive, crew answer back, cloud voices through the `ai/` service on `VOICES=live`, recorded and replayed offline; leak and corpus checks | Mark, attended: cloud AI via the existing service and keys, not a local model |
@@ -821,6 +940,8 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §1.7 the rogue black hole and the canon opening: emergence and the throw, N by difficulty (24,000, 16,000, 10,000), the hole on the chart, the dark lens (fall down the focal line to the tide limit, light and radio gain), Earth's fate at N from the hidden pass; `sunholo/observe` 0.4.1 | D-192, Mark, attended |
 | 2026-12-14 | §4.2 pictures of worlds (D-193): the look in orbit, content keys from bucketed conditions, the prompt from the buckets, the shared corpus in the public bucket, live painting through the `ai/` service's new `world` kind, recorded and replayed offline, half-block and sixel tiers; step 0 measured (`make loop-pictures`) | Mark, attended (D-193); canon living-worlds.md §1 |
 | 2026-12-14 | §1.8 biospheres (D-194): every living world's life drawn by `sunholo/biosphere` 0.1.1 from its physics and seeded by the world; the arrival report describes it in 48-column lines; hidden until arrival; `make loop-biospheres` (5,484 living worlds, 961 kinds over seeds 1–16 and 200); the picture key's trait slot filled from it; sketches for pictures, study and contact; OQ11 | Mark, attended (2026-12-14) |
+| 2026-12-14 | §1.8 studying a living world (`z`, `Z`): only light crosses; what is learned is built from free mass into water recovery and garden yield, diminishing by kind of life (Design values); the arrival's sentence made true; `View.biology` | Mark, attended (D-190): "yes study the biosphere" |
+| 2026-12-14 | §3.1 the L3 canon sketch summarised: the galactic web (D-191), landing as the limit of intimacy, seed and return, other travellers, the salvation paths (D-192), 28 open questions and a slice plan (stapledons-design PR #68) | Mark, attended (D-190, D-191) |
 
 ## Verification log
 

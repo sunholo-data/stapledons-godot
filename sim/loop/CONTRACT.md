@@ -72,9 +72,9 @@ key script reproduces a run.
 
 | Phase | Meaning | Keys |
 |---|---|---|
-| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); every rest basks (see "Basking"); `u` build hot radiators (once, while docked; see "Basking"); `e` end the voyage (at Sol only) |
-| `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` `d` `a` (each drops the plan, as a wait always has) |
-| `decision` | A jump stopped at an event that needs the captain (a crew card, Earth grief, or the test dilemma), or a crew card raised at rest: a wait or stare stops at the first card, at a whole ship year, and the ship waits for the answer (no plan key until then) | `1` `2` `3` (the options of `View.decision`) |
+| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `z` study the life of the world a year, `Z` ten years, where the arrival confirmed life (see "Studying a living world"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); every rest basks (see "Basking"); `u` build hot radiators (once, while docked; see "Basking"); `e` end the voyage (at Sol only) |
+| `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` `z` `Z` `d` `a` (each drops the plan, as a wait always has) |
+| `decision` | A jump stopped at an event that needs the captain (a crew card, Earth grief, or the test dilemma), or a crew card raised at rest: a wait, study or stare stops at the first card, at a whole ship year, and the ship waits for the answer (no plan key until then) | `1` `2` `3` (the options of `View.decision`) |
 | `survey` | Just arrived at a star: choose survey depth (`step.surveyDilemma`: strategy_decisions.stopoverDilemma without its Deep Harvest, which made matter inside the sealed bubble, D-11; loop-lab §1.4). The chart (`candidates`, `home`) already lists where the ship could go next, redrawn from the arrival star with the light and free mass as of arrival; no plan key is legal until the survey is chosen, and the survey's look redraws the chart (costs recalculated) | `1` flyby, `2` 30-day survey (neither adds mass or water) |
 | `ended` | The run is over; `View.ending` holds the chronicle | none |
 
@@ -104,7 +104,7 @@ wait can see a world the 30-day look cannot (loop-lab §1.4; `loop-test restLook
 ## Basking (every rest keeps the star's light; loop-lab §1.4)
 
 Mark, 2026-12-14 (OQ10): there are no bask keys. **Every rest near a star basks**: a wait (`w`,
-`W`) and a listen (`d`, `a`) credit the light the ship absorbs over the time actually rested (a
+`W`), a study (`z`, `Z`: the ship rests at the studied world's star) and a listen (`d`, `a`) credit the light the ship absorbs over the time actually rested (a
 rest cut short by a crew card or a limit keeps what it gathered) to `ShipView.freeMassKg`, the
 budget the drive spends: mass-energy, never atoms (bubble-resources §4b, "Basking"). The arrival
 survey does not bask (the ship holds at the world it surveys, not near the star). The star is the
@@ -128,13 +128,43 @@ heat ceiling before and after, a year's basking here (away from Sol), at a Sun-l
 red dwarf (Lalande 21185) before and after, and how long each takes to repay the mass.
 
 The cards: a rest's `cost.massKg` is **negative**, the kilograms kept over its span; its
-`reasons` start with the gain and where the ship sits (a wait) or end with them (a listen).
+`reasons` start with the gain and where the ship sits (a wait) or end with them (a listen). A
+study's `cost.massKg` stays what it builds; its `reasons` carry the same two lines after the
+wait's, and its gain equals the wait card's of the same span (a study rests by the wait's step), so
+a client shows it from that card: the bar and the Bridge label every rest "· ☀ +x kg".
 `ShipView`: `radiatorK` (now), `hotRadiatorsAt` (the ship year the hot radiators start; None
 until begun), `baskKgPerYear` (what a year of rest here keeps now; 0 in flight), `baskedKg` (what
 every rest has kept so far; already in `freeMassKg`). Events: a rest ends with `bask` ("Drive
 energy +x kg") before the run's end, if any; `build` when the project starts ("The engineers start
 hot radiators") and when a step carries the ship past the start ("Hot radiators online"). `make
 loop-bask` lists every embedded star at 300 K and at 1,000 K.
+
+## Studying a living world (D-190; loop-lab §1.8)
+
+`z` studies the life of the world the ship rests at for one year and `Z` for ten (`actions.studySpans()`, kind
+`study`), offered only at a world whose arrival confirmed life: the kind of life is the arrival's finding
+(`HindsightView.actualState`, `study.kindOfState`: `microbial`; `complex` for complex, pre-technological,
+technological and transcended worlds; `remnant`), never the truth (D-68). At Sol, at a sterile or ecocide
+world, before the survey and in flight the keys are refused with the reason ("nothing living to study here:
+the arrival found Sterile"). It is the same rest as a wait (both clocks, the crew's year steps and cards,
+marks, news, Earth's answer, the dish and the telescope over the span, the limits, the starlight kept as
+drive energy (see "Basking"), and whatever else a wait keeps). Only light crosses the wall (D-11): the ship learns by imaging and spectra, never a sample.
+
+What is learned is built into the household from the free mass (bubble-resources "Proto-Tech via
+Information"): the share learned of a kind after Y study years (pooled across worlds of that kind) is
+1 − exp(−Y/τ); the whole lesson closes a share of each gap (water back from the brine pool, the gardens'
+yield towards full) and takes a whole-lesson mass, both built in proportion to what is learned
+(`sim/loop/study.ail`, Design values: microbial τ 2 y, water 0.5, garden 0.15, 400 kg; complex τ 6 y, 0.2,
+0.5, 600 kg; remnant τ 4 y, 0.35, 0.4, 500 kg).
+
+The card (D-21): `cost` is the span on both clocks and `massKg` the free mass the build takes; `reasons` say
+the kind of life, the share learned before and after, water and garden before and after with the canon
+item, the build's mass, then a wait's lines (news, the chart, the starlight kept, the dish). It is offered only when the free
+mass covers the build. Events: `study` (the ship studies the world), the rest's events (with its `bask`), `study` ("What
+was learned is built": the stocks and the mass), then `observe`. A rest cut short by a card or a limit
+keeps what it learned in the time studied; if births took the free mass below the build meanwhile, only
+the share it covers is built. `View.biology` (`BiologyView`): `here` (the kind the ship can study now, or
+""), the share learned of `microbial`, `complex` and `remnant`, and `studyYears`.
 
 ## Listening (a radio stare at rest; loop-lab §1.3)
 
@@ -245,7 +275,7 @@ mutinyEnds`).
 | Field | Meaning |
 |---|---|
 | `key` | What the player types |
-| `kind` | `plan` `commit` `cancel` `choose` `survey` `wait` `stare` `lens` `build` `end` |
+| `kind` | `plan` `commit` `cancel` `choose` `survey` `wait` `study` `stare` `lens` `build` `ask` `end` |
 | `label` | Short words, no numbers |
 | `target` | World id for plan/commit (`Sol` for home); decision id for choose/survey |
 | `choice` | Burn profile id (`conserve_mass`, `standard_cruise`, `relativistic_push`) for plan/commit; option id for choose/survey |
@@ -267,7 +297,7 @@ from events alone.
 | `captainAge` | Captain's age (30 + shipYears) |
 | `newestLightYears` | The Earth year whose light is the newest reaching the ship |
 | `sentYears` | For light-cone news: the Earth year it was sent; `None` otherwise |
-| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `stare` `lens` `build` `signal` `crew` `ask` `voice` `hole` `ending` |
+| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `study` `stare` `lens` `build` `signal` `crew` `ask` `voice` `hole` `ending` |
 | `title`, `text` | Short words |
 | `needsDecision` | True on the event a jump stopped at |
 
@@ -321,6 +351,7 @@ offline line, undamaged.
 | `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `stare`, `lens`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
 | `crew` | `CrewView` | Ship life (L2): `on`, `total` aboard, `births`, `deaths`, `birthPolicy` (`encourage` `hold` `restrict`), `birthRate` (the policy's births a year per 1,000 adults aged 20 to 44) and `moodBirthRate` (what the people's mood lets through now: the policy's rate × the calm share × the trusting share, crew_core 0.7.0), `calm` and `trusting` (shares), `unrest` (per mille), `warned`, `growthMassKg` (the drive mass the people beyond the founders cost, 70 kg each, RES-43), `shipborn`, `oldest`, `cohorts` (per department: `headcount`, `mood` and `trust` as band counts, `pressure`, `shipborn`) and `faces` (the five officers: role, name, department, age, emotion, trust, generation). `on` false: the rest is zero |
 | `galaxy` | `GalaxyView` | The ship's estimate of how crowded the galaxy is (D-187): `radiusLy` (3,000), `habitableWorlds` within it, `livingShare` (an unseen habitable world's chance of life now), `livingExpected`, `mindsExpected` (means), `noMindsChance` (none with minds now), `worldsLearned`, `arrivalsLearned`. From the ship's knowledge alone: the literature's prior (Sandberg, Drexler & Ord 2018, via `sunholo/worlds` `ensemble`) weighted by the fair census worlds and arrivals it has seen; the Bridge's "the galaxy" lines |
+| `biology` | `BiologyView` | D-190: `here` (the kind of life the ship can study where it rests: `microbial`, `complex`, `remnant`, or ""), the share learned of each kind (0..1), `studyYears` (see "Studying a living world") |
 
 `DecisionView.speaker`: Option[`SpeakerView`] (`role`, `name`, `emotion`, `words`): who raised a
 crew card and what they said; each option's `badges` carry what it does to the people and the

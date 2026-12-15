@@ -11,7 +11,7 @@ module stapledons/sim/loop/screens
 -- Each screen carries one named enhancement slot ("picture: …", "portrait: …", "sound: …")
 -- shown as a one-line caption until E1 brings pictures and sound.
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
-  CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView)
+  CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView)
 import ./picture (pictureOf)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
@@ -193,6 +193,7 @@ pure func signFull(u: UiView, v: View) -> [Span] = {
     Some(r) => Some(
       if hasKind(u.ribbon, "wait") then [sp(Strong, "… WAITING at "), tx(here)]
       else if hasKind(u.ribbon, "stare") then [sp(Strong, "… LISTENING at "), tx(here)]
+      else if hasKind(u.ribbon, "study") then [sp(Good, "⌕ STUDYING "), tx(here)]
       else if hasKind(u.ribbon, "lens") then [sp(Light, "◉ ON THE LENS LINE of "), tx(here)]
       else if hasKind(u.ribbon, "survey") then [sp(Good, "⌕ SURVEYING "), tx(here)]
       else if any(\e. e.kind == "arrival" && e.shipYears <= r.ship + 0.000000001, u.ribbon) then [sp(Good, "◎ ARRIVING at "), tx(bound(v))]
@@ -253,7 +254,7 @@ pure func stripRows(u: UiView, v: View, w: int) -> [[Span]] = {
     Some(r) => (r.ship, r.earth, r.captainAge),
     None => (c.shipYears, c.earthYears, c.captainAge)
   }
-  let underWay = (v.phase == "decision" && (match v.cruise { Some(_) => true, None => false })) || (playing(u) && not hasKind(u.ribbon, "wait") && not hasKind(u.ribbon, "stare") && not hasKind(u.ribbon, "lens") && not hasKind(u.ribbon, "survey"))
+  let underWay = (v.phase == "decision" && (match v.cruise { Some(_) => true, None => false })) || (playing(u) && not hasKind(u.ribbon, "wait") && not hasKind(u.ribbon, "stare") && not hasKind(u.ribbon, "study") && not hasKind(u.ribbon, "lens") && not hasKind(u.ribbon, "survey"))
   let facts = [[sp(Ship, "ship ${years(ship)} y"), sp(Dim, " · "), sp(Ship, "captain ${fixed(age, 1)} of ${fixed(c.endAge, 0)}")],
    [sp(Earth, "Earth ${years(earth)} of ${thousands(roundInt(c.earthClockYears))} y")],
    [sp(Mass, "${kilograms(v.ship.freeMassKg)} free")],
@@ -603,9 +604,16 @@ pure func gainText(g: float) -> string =
 
 pure func restGainOf(a: Action) -> float = if (a.kind == "wait" || a.kind == "stare") && a.cost.massKg < 0.0 then 0.0 - a.cost.massKg else 0.0
 
+-- A study's cost is what it builds; its rest is a wait's over the same span from the same ship
+-- (step.studyStep rests by waitHere), so its gain is the matching wait card's, which is always
+-- offered beside it.
+pure func restGainIn(acts: [Action], a: Action) -> float =
+  if a.kind == "study" then match find(\w. w.kind == "wait" && w.cost.shipYears == a.cost.shipYears, acts) { Some(w) => restGainOf(w), None => 0.0 }
+  else restGainOf(a)
+
 -- An action's words in the bar and the Bridge's list: a rest adds the drive energy it keeps, after
 -- the sun ("Wait here a year · ☀ +0.02 kg"), short enough for the bar at 80 columns and a phone.
-pure func itemLabel(a: Action) -> string = { let g = restGainOf(a); if g > 0.0 then "${a.label} · ☀ +${gainText(g)}" else a.label }
+pure func itemLabel(acts: [Action], a: Action) -> string = { let g = restGainIn(acts, a); if g > 0.0 then "${a.label} · ☀ +${gainText(g)}" else a.label }
 
 pure func legalHere(v: View, k: string) -> bool = any(\a. a.key == k, v.actions)
 
@@ -642,7 +650,7 @@ pure func starItems(v: View, sel: int) -> [HomeItem] =
 -- the kernel's own label, in the kernel's order.
 export pure func nowItems(v: View, sel: int) -> [HomeItem] = {
   let plan = filter(\it. legalHere(v, it.key), [{ key: "y", label: "commit: final, nothing undoes it", press: "y", action: "y" }, { key: "x", label: "cancel the plan", press: "x", action: "x" }])
-  let rest = map(\a. { key: a.key, label: itemLabel(a), press: a.key, action: a.key }, filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens", v.actions))
+  let rest = map(\a. { key: a.key, label: itemLabel(v.actions, a), press: a.key, action: a.key }, filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens", v.actions))
   plan ++ starItems(v, sel) ++ rest
 }
 
@@ -662,6 +670,7 @@ pure func itemRows(v: View, it: HomeItem, on: bool, w: int) -> [[Span]] = {
       Some(a) => if a.kind == "wait" then [sp(Ship, "  +${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y")]
         else if a.kind == "build" then [sp(Mass, "  ${kilograms(a.cost.massKg)}")]
         else if a.kind == "stare" then [sp(Ship, "  +${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth")]
+        else if a.kind == "study" then [sp(Ship, "  +${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)} built")]
         else if a.kind == "lens" then [sp(Ship, "  +${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth"), sp(Mass, "  ${kilograms(a.cost.massKg)}")]
         else if a.kind == "plan" || a.kind == "commit" then [sp(Ship, "  ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)}")] else [],
       None => if it.press == "m" then [sp(Dim, "  (Enter opens the chart)")] else []
@@ -679,7 +688,16 @@ pure func homeList(u: UiView, v: View, w: int) -> [[Span]] = {
 
 -- What is happening now: where the ship is, the plan or the decision, the last arrival.
 pure func nowLines(v: View, w: int) -> [[Span]] =
-  [whereLine(v)] ++ pendingLines(v, w) ++ awayLine(v)
+  [whereLine(v)] ++ lifeHereLines(v) ++ pendingLines(v, w) ++ awayLine(v)
+
+-- D-190: where the arrival found life, what the ship has learned of that kind so far; the study
+-- itself is in the action bar (z, Z) with its card.
+pure func lifeKindShare(b: BiologyView, k: string) -> float =
+  if k == "microbial" then b.microbial else if k == "complex" then b.complex else if k == "remnant" then b.remnant else 0.0
+
+pure func lifeHereLines(v: View) -> [[Span]] =
+  if v.biology.here == "" then [] else
+  [[sp(Good, "life here "), tx(v.biology.here), sp(Dim, " · ${show(roundInt(lifeKindShare(v.biology, v.biology.here) * 100.0))}% of what orbit can teach of it learned")]]
 
 -- A count for a person: whole numbers grouped below a million, then millions; under ten with one
 -- decimal (a mean can be 0.3 of a world).
@@ -910,11 +928,13 @@ pure func lensRows(v: View, c: CandidateView, w: int) -> [[Span]] =
 
 pure func actionRowsOf(acts: [Action], w: int, withReasons: bool) -> [[Span]] =
   flatMap(\a. {
-    let gain = if restGainOf(a) > 0.0 then [sp(Mass, "  ☀ +${gainText(restGainOf(a))} drive")] else []
+    let g = restGainIn(acts, a)
+    let gain = if g > 0.0 then [sp(Mass, "  ☀ +${gainText(g)} drive")] else []
     let costs = if a.kind == "stare" then [sp(Ship, " +${dayCount(a.cost.shipYears)}"), sp(Earth, " ship & Earth")] ++ gain
       else if a.kind == "lens" then [sp(Ship, " +${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth"), sp(Mass, "  ${kilograms(a.cost.massKg)}")]
       else if a.kind == "wait" then [sp(Ship, " ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y")] ++ gain
       else if a.kind == "build" then [sp(Mass, " ${kilograms(a.cost.massKg)}")]
+      else if a.kind == "study" then [sp(Ship, " ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)} built")] ++ gain
       else if a.cost.shipYears > 0.0 || a.cost.earthYears > 0.0 || a.cost.massKg > 0.0
       then [sp(Ship, " ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)}")] else []
     let why = if a.reasons == [] || not withReasons then [] else [sp(Dim, "  ${join("; ", a.reasons)}")]
@@ -966,6 +986,7 @@ pure func eventMark(e: Event) -> [Span] = match e.kind {
   "bask" => [sp(Mass, "☀ "), tx(e.title)],
   "build" => [sp(Mass, "☀ "), sp(Strong, e.title)],
   "stare" => [sp(Dim, "… "), tx(e.title)],
+  "study" => [sp(Good, "⌕ "), tx(e.title)],
   "lens" => [sp(Light, "◉ "), tx(e.title)],
   "signal" => [sp(Warn, "◆ "), sp(Strong, e.title)],
   "ending" => [sp(Bad, "■ "), sp(Strong, e.title)],
@@ -1154,6 +1175,7 @@ pure func helpScreen(w: int) -> [[Span]] =
    [tx("   then "), keycap("c"), tx(" conserve  "), keycap("s"), tx(" cruise  "), keycap("p"), tx(" push   "), keycap("h"), tx(" the way home")],
    [tx("   "), keycap("y"), sp(Bad, " commit: final, nothing undoes it  "), keycap("x"), tx(" cancel a plan  "), keycap("e"), tx(" end the voyage (at Sol only)")],
    [tx("   "), keycap("w"), tx(" wait here a year  "), keycap("W"), tx(" wait here ten years (news from home keeps arriving; the chart is redrawn)")],
+   [tx("   "), keycap("z"), tx(" study its life a year  "), keycap("Z"), tx(" ten years, from orbit: only where the arrival found life")],
    [tx("   "), keycap("d"), tx(" listen a day  "), keycap("a"), tx(" listen 30 days with the dish (both clocks run; candidates looked at again)")],
    [tx("   every rest keeps starlight as drive energy (☀ +kg)   "), keycap("u"), tx(" hot radiators, so rests keep more")],
    [tx("   "), keycap("g"), tx(" lens look at the picked star: fly out on this star's focal line opposite it, 90 days, and back")],

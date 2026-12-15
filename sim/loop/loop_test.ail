@@ -18,12 +18,13 @@ import stapledons/sim/loop/voice (archiveOffline, crewOffline, accept, outOfWorl
 import stapledons/sim/markers (parseLine, displayText)
 import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu, restGainKg, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears)
 import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName, loopStarAges, starAgeEstimate)
-import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote)
+import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote, ageClassError, classesFor)
 import stapledons/sim/lab_source (trueAgeYr, agedParamsFor, sourceAges)
 import stapledons/sim/data/star_ages (ageEstimateOf)
 import pkg/sunholo/worlds/age (AgeNormal, AgeUnknown, discLineageShare)
 import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
-import stapledons/sim/loop/actions (findPlan, refreshOptions)
+import stapledons/sim/loop/actions (findPlan, refreshOptions, studyHere, studyGain)
+import stapledons/sim/loop/study (noLessons, addYears, gainOf, learnedAfter, learnedOf, kindOfState)
 import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy, technologicalLineage, revealFate, passDistanceAu, biosphereAt)
 import stapledons/sim/loop/biosphere (describe, lineWidth, bioUniforms)
 import pkg/sunholo/biosphere/traits (contentKey as bioKey)
@@ -40,7 +41,7 @@ import pkg/sunholo/worlds/dial (Params as WorldParams)
 import stapledons/sim/loop/convert (predictionLaw, predictionBelief)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun, headerLine, universeKnown, setupFor)
-import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops)
+import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops, nowItems)
 import stapledons/sim/loop/draw (ribbonLine, lineText, cells, years, kilograms, chance, chanceShort, fixed, thousands, roundInt)
 import stapledons/sim/loop/tui (lineEvents, frame)
 import stapledons/sim/loop/session (Session, start, feedAll, runText, transcript, frameNow)
@@ -49,7 +50,7 @@ import stapledons/sim/finder (candidate, staleYearsAtArrival)
 import stapledons/sim/strategy_decisions (burnProfilesForTarget, stopoverDilemma)
 import pkg/sunholo/relativity/optics (normalize)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
-import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, range, find, nthOr, zipWith, reverse)
+import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, drop, range, find, nthOr, zipWith, reverse)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (join, startsWith, endsWith, split, contains, formatFixed, chars)
@@ -366,7 +367,8 @@ pure func checkStarAgeTruth() -> bool {
 }
 
 -- The ship (D-68, D-187): its chances at a star use the star's published age, never the hidden
--- one. Epsilon Eridani's habitable world starts with no chance of complex life or minds; a world at
+-- one. The classes' linear shares are stateShares' to 1e-12, and a class cached or built on the
+-- spot gives the same prior. Epsilon Eridani's habitable world starts with no chance of complex life or minds; a world at
 -- the Sun's age has more complex life than a star of unknown age; the reason card says why; the
 -- View's note is the same in every seed (it reads the estimate alone) and is on Epsilon Eridani's card.
 pure func checkShipKnowsStarAge() -> bool {
@@ -376,7 +378,10 @@ pure func checkShipKnowsStarAge() -> bool {
   let sol = priorFor(k, "synth:Sol:hz", "Sol");
   let complexOn = \v. nthOr(v, 2, 0.0) + nthOr(v, 3, 0.0) + nthOr(v, 4, 0.0) + nthOr(v, 5, 0.0) + nthOr(v, 6, 0.0) + nthOr(v, 7, 0.0);
   let noteIn = \seed. map(\c. c.ageNote, filter(\c. c.host == "EpsEri", (observe(newGame(seed, defaultSetup()))).candidates));
-  complexOn(eps) == 0.0 && nthOr(eps, 1, 0.0) > 0.0 && complexOn(far) > 0.0 && complexOn(sol) > complexOn(far)
+  ageClassError(k, "EpsEri") < 1e-12 && ageClassError(k, "61Cygni") < 1e-12 && ageClassError(k, "EpsIndi") < 1e-12
+    && show(priorFor(classesFor(k, ["TauCeti", "far:2:2", "EpsEri"]), "w", "EpsIndi")) == show(priorFor(k, "w", "EpsIndi"))
+    && show(priorFor(classesFor(k, ["EpsEri"]), "w", "EpsEri")) == show(eps)
+    && complexOn(eps) == 0.0 && nthOr(eps, 1, 0.0) > 0.0 && complexOn(far) > 0.0 && complexOn(sol) > complexOn(far)
     && show(far) == show(k.predictive)
     && starAgeNote("EpsEri") == "young star, 1.1 Gyr: too young for complex life"
     && starAgeNote("Sol") == "" && starAgeNote("AlphaCenA") == "" && starAgeNote("far:1:1") == ""
@@ -2003,6 +2008,11 @@ export pure func loopVm(_u: int) -> string {
     ("voiceRefused", checkVoiceRefused(7)),
     ("voiceFeedKnown", checkVoiceFeedKnown(7) && checkVoiceFeedKnown(11)),
     ("crewReplies", checkCrewReplies(7)),
+    ("studyOnlyWhereLife", checkStudyOnlyWhereLife(7)),
+    ("studyCostsBound", checkStudyCostsBound(7)),
+    ("studyDiminishes", checkStudyDiminishes(7)),
+    ("studyIsARest", checkStudyIsARest(7)),
+    ("studyBasks", checkStudyBasks(7)),
     ("beaconAimedAtSol", checkBeaconAimedAtSol(7)),
     ("beaconsOffReplays", checkBeaconsOffReplays()),
     ("lensLook", checkLensLook(7)),
@@ -2217,5 +2227,141 @@ export pure func baskTable(_u: int) -> string = {
     ++ map(\r. row(starName(r.id), starLuminositySun(r.id, true)), loopStarRows()) ++ [row("the Sun", 1.0)])
 }
 
+-- ------------------------------------------------------------------ D-190: studying a living world
+
+-- Seed 7: the first chart's star 1 (Alpha Centauri A, world 2) is sterile on arrival, star 2
+-- (Lalande 21185, the HZ world) has complex life. Seed 126: star 1 is Tau Ceti's HZ world, complex.
+pure func studyArrivedAt(seed: int, setup: Setup, k: string) -> GameState = {
+  let (s1, _) = driveSettled(newGame(seed, setup), [k, "y", "1"]);
+  s1
+}
+
+pure func studyKeys(s: GameState) -> [string] = map(\a. a.key, filter(\a. a.kind == "study", legal(s)))
+
+pure func refusedWith(s: GameState, k: string, words: string) -> bool =
+  match stepKey(s, k) { Err(r) => contains(r.reason, words), Ok(_) => false }
+
+-- Offered only where the arrival confirmed life (and the View says so from the arrival's finding,
+-- D-68); at Sol, at a sterile world and before the survey it is refused with the honest reason.
+pure func checkStudyOnlyWhereLife(seed: int) -> bool = {
+  let sol = newGame(seed, quietSetup());
+  let sterile = studyArrivedAt(seed, quietSetup(), "1s");
+  let (inSurvey, _) = drive(newGame(seed, quietSetup()), ["2s", "y"]);
+  let living = studyArrivedAt(seed, quietSetup(), "2s");
+  let vl = observe(living);
+  studyKeys(sol) == [] && refusedWith(sol, "z", "Sol") && (observe(sol)).biology.here == ""
+    && studyKeys(sterile) == [] && refusedWith(sterile, "Z", "nothing living to study here: the arrival found Sterile") && (observe(sterile)).biology.here == ""
+    && phaseOf(inSurvey) == "survey" && studyKeys(inSurvey) == [] && (observe(inSurvey)).biology.here == ""
+    && studyKeys(living) == ["z", "Z"] && vl.biology.here == "complex"
+    && (match vl.hindsight { Some(h) => h.actualState == "complex" && (h.outcome != "living_confirmed" || contains(h.outcomeSummary, "study it")), None => false })
+    && all(\a. a.target == living.at && a.choice == "complex", filter(\a. a.kind == "study", vl.actions))
+}
+
+-- The card is bound (D-21): the clocks run the span, the free mass falls by the build shown (less
+-- the starlight the rest keeps, studyBasks), the water and the garden rise to the figures the card
+-- printed, and the events are a rest's (the study, the marks, the bask, what was built, then the
+-- look).
+pure func checkStudyCostsBound(seed: int) -> bool = {
+  let s1 = studyArrivedAt(seed, quietSetup(), "2s");
+  match (find(\a. a.key == "Z", legal(s1)), studyHere(s1)) {
+    (Some(a), Some(h)) => {
+      let g = studyGain(s1, h, 10.0);
+      match stepKey(s1, "Z") {
+        Err(_) => false,
+        Ok((s2, evs)) => {
+          let v2 = observe(s2);
+          near(s2.tau - s1.tau, 10.0, 0.000000001) && near(s2.t - s1.t, 10.0, 0.000000001)
+            && near(a.cost.massKg, g.buildKg, 0.0) && near(s1.ledger.freeMassKg - s2.ledger.freeMassKg, a.cost.massKg - (s2.baskedKg - s1.baskedKg), 0.000001) && s2.baskedKg > s1.baskedKg
+            && s2.ledger.waterReserve == g.water1 && s2.ledger.gardenYield == g.garden1 && g.water1 > g.water0 && g.garden1 > g.garden0
+            && any(\r. r == "water ${formatFixed(g.water0 * 100.0, 1)}% → ${formatFixed(g.water1 * 100.0, 1)}%: water cycling", a.reasons)
+            && any(\r. r == "built from ${formatFixed(g.buildKg, 0)} kg of free mass", a.reasons)
+            && (match evs { e :: _ => e.kind == "study", [] => false })
+            && length(filter(\e. e.kind == "mark", evs)) == 9 && length(filter(\e. e.kind == "study", evs)) == 2
+            && kindsAfter(evs, "study", 1) == ["observe"]
+            && (match v2.stretch { Some(st) => st.kind == "study" && near(st.shipYears, 10.0, 0.000000001), None => false })
+            && near(v2.biology.complex, g.learned1, 0.0) && near(v2.biology.studyYears, 10.0, 0.000000001) && v2.biology.microbial == 0.0
+        }
+      }
+    },
+    _ => false
+  }
+}
+
+-- The kinds of the events after the n-th event of a kind (0-based), for ordering checks.
+pure func kindsAfter(evs: [Event], k: string, n: int) -> [string] = {
+  let idx = foldl(\acc e. match acc { (i, seen, found) => if found >= 0 then acc else if e.kind == k then (if seen == n then (i + 1, seen, i) else (i + 1, seen + 1, found)) else (i + 1, seen, found) }, (0, 0, 0 - 1), evs);
+  match idx { (_, _, f) => if f < 0 then [] else map(\e. e.kind, take(1, drop(f + 1, evs))) }
+}
+
+-- Diminishing returns by kind (study.ail): the share learned is 1 - exp(-Y / tau) with tau 2, 6 and
+-- 4 years (microbial, complex, remnant; DESIGN), years pool by kind, a second year teaches less
+-- than the first, sterile and ecocide teach nothing, and the stocks never pass full.
+pure func checkStudyDiminishes(seed: int) -> bool = {
+  let l0 = noLessons();
+  let first = gainOf(l0, "complex", 1.0, 0.85, 0.77);
+  let second = gainOf(addYears(l0, "complex", 1.0), "complex", 1.0, 0.85, 0.77);
+  let s1 = studyArrivedAt(seed, quietSetup(), "2s");
+  let s2 = press(s1, "z");
+  near(learnedAfter("complex", 1.0), 0.15351827510938587, 0.000000000001) && near(learnedAfter("microbial", 2.0), 0.6321205588285577, 0.000000000001)
+    && near(learnedAfter("remnant", 4.0), 0.6321205588285577, 0.000000000001)
+    && kindOfState("sterile") == "" && kindOfState("ecocide") == "" && kindOfState("technological") == "complex" && kindOfState("remnant") == "remnant"
+    && second.water1 - second.water0 < first.water1 - first.water0 && second.garden1 - second.garden0 < first.garden1 - first.garden0 && second.buildKg < first.buildKg
+    && learnedOf(addYears(l0, "complex", 5.0), "microbial") == 0.0
+    && (gainOf(l0, "microbial", 1000.0, 0.999, 0.999)).water1 <= 1.0
+    && (match (find(\a. a.key == "z", legal(s1)), find(\a. a.key == "z", legal(s2))) {
+      (Some(a1), Some(a2)) => a2.cost.massKg < a1.cost.massKg && near(s2.lessons.complex, 1.0, 0.000000001),
+      _ => false
+    })
+}
+
+-- A study is a rest (D-190): with the people aboard it stops at a card like a wait, keeps what it
+-- learned in the time actually studied, and replays byte for byte.
+pure func checkStudyIsARest(seed: int) -> bool = {
+  let (s1, keys) = driveSettled(newGame(seed, defaultSetup()), ["2s", "y", "1"]);
+  match stepKey(s1, "Z") {
+    Err(_) => false,
+    Ok((s2, evs)) => {
+      let rested = s2.tau - s1.tau;
+      rested > 0.0 && rested <= 10.0 && near(s2.lessons.complex, rested, 0.000000001)
+        && (rested == 10.0 || phaseOf(s2) == "decision")
+        && (match studyHere(s1) { Some(h) => {
+            let g0 = studyGain(s1, h, rested);
+            s2.ledger.waterReserve == g0.water1 && s2.ledger.gardenYield == g0.garden1
+          }, None => false })
+        && (match (replay(seed, defaultSetup(), map(input, keys ++ ["Z"])), replay(seed, defaultSetup(), map(input, keys ++ ["Z"]))) {
+          (r1, r2) => length(r1.refusals) == 0 && r1.state.lessons == s2.lessons && r1.state.ledger.freeMassKg == s2.ledger.freeMassKg
+            && encodeView(observe(r1.state)) == encodeView(observe(r2.state)) && encodeView(observe(r1.state)) == encodeView(observe(s2))
+        })
+    }
+  }
+}
 
 
+-- A study rest basks (loop-lab §1.4, D-190): the ship rests at the world's star, so like a wait it
+-- keeps that star's light as drive energy over the span. The study cards show the gain as the wait
+-- cards do (a reason line, and "· ☀ +kg" on the key's label), and a ten-year study credits ten
+-- years of it to the free mass and baskedKg, with its bask event. Lalande 21185 (0.02 suns) sits
+-- above the 300 K radiators' 0.0135-sun floor, so it keeps the cold value.
+pure func checkStudyBasks(seed: int) -> bool = {
+  let s1 = studyArrivedAt(seed, quietSetup(), "2s");
+  let v1 = observe(s1);
+  let year = (baskAt(1.0, 100.0, 300.0)).kgPerYear;
+  let items = nowItems(v1, 0);
+  let cardShows = \k. match find(\a. a.key == k, v1.actions) {
+    Some(a) => a.kind == "study" && any(\r. startsWith(r, "+") && contains(r, "of drive energy"), a.reasons) && any(\r. contains(r, " AU from Lalande 21185"), a.reasons),
+    None => false
+  };
+  rel(gainAt(s1), year, 1.0e-9) && cardShows("z") && cardShows("Z")
+    && any(\it. it.key == "z" && it.label == "Study its life a year · ☀ +0.02 kg", items)
+    && any(\it. it.key == "Z" && it.label == "Study its life ten years · ☀ +0.20 kg", items)
+    && (match stepKey(s1, "Z") {
+      Err(_) => false,
+      Ok((s2, evs)) => near(s2.tau - s1.tau, 10.0, 0.000000001) && rel(s2.baskedKg - s1.baskedKg, 10.0 * year, 1.0e-9)
+        && any(\e. e.kind == "bask" && e.title == "Drive energy +0.20 kg" && contains(e.text, "Lalande 21185"), evs)
+    })
+}
+test "studyOnlyWhereLife: z and Z only where the arrival confirmed life; refused with the reason elsewhere (D-190)" { checkStudyOnlyWhereLife(7) }
+test "studyCostsBound: a study's card is what the step does: clocks, the build's mass, water and garden (D-21)" { checkStudyCostsBound(7) }
+test "studyDiminishes: 1 - exp(-Y/tau) by kind, pooled by kind, less each year (D-190)" { checkStudyDiminishes(7) }
+test "studyIsARest: a study stops at a crew card and keeps what it learned in the time studied" { checkStudyIsARest(7) }
+test "studyBasks: a study rest keeps its star's light like a wait; the study cards show the gain (loop-lab §1.4, D-190)" { checkStudyBasks(7) }

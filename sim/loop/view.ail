@@ -8,14 +8,15 @@ module stapledons/sim/loop/view
 
 import stapledons/sim/loop/types (View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, BiosphereView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
-  CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView)
+  CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView)
 import stapledons/sim/loop/hole (holeName, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
 import stapledons/sim/loop/knowledge (galaxyOf, starAgeNote)
 import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare, trustingShare, shipbornCount, oldestAboard, speakerName, speakerEmotion, moodRate)
 import pkg/sunholo/crew_core/cohorts (Cohort, headcount, total, pressure)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
   startMassKg, origin, phaseName, recentEvents)
-import stapledons/sim/loop/actions (legal, planKey, profileCost, noWorld, radiatorKNow, baskHere)
+import stapledons/sim/loop/actions (legal, planKey, profileCost, noWorld, radiatorKNow, baskHere, studyHere)
+import stapledons/sim/loop/study (learnedOf)
 import stapledons/sim/loop/convert (beliefView, offerView, predictionLaw, predictionReason, predictionBelief)
 import stapledons/sim/evidence (toWorldsBelief)
 import stapledons/sim/finder (shipNeeds, offerAtArrival)
@@ -181,6 +182,16 @@ pure func chronicleOf(s: GameState, kind: string, text: string, u: UniverseView,
   fate: fate
 }
 
+-- What the ship has learned of alien life (D-190): the kind it can study here comes from the
+-- arrival's finding (actions.studyHere reads the hindsight), the shares from its own study years.
+pure func biologyOf(s: GameState) -> BiologyView = {
+  here: match s.phase { InFlight(_) => "", Over(_) => "", Survey(_) => "", _ => match studyHere(s) { Some(h) => h.kind, None => "" } },
+  microbial: learnedOf(s.lessons, "microbial"),
+  complex: learnedOf(s.lessons, "complex"),
+  remnant: learnedOf(s.lessons, "remnant"),
+  studyYears: s.lessons.microbial + s.lessons.complex + s.lessons.remnant
+}
+
 export pure func observe(s: GameState) -> View = {
   kernel: kernelVersion(),
   setupId: s.setup.setupId,
@@ -213,6 +224,7 @@ export pure func observe(s: GameState) -> View = {
   galaxy: galaxyOf(s.knowledge),
   crew: crewOf(s),
   spoken: s.spoken,
+  biology: biologyOf(s),
   hole: holeOf(s)
 }
 
@@ -388,7 +400,9 @@ export pure func viewJson(v: View) -> Json =
     kv("stretch", match v.stretch { Some(st) => stretchJ(st), None => jn() }),
     kv("galaxy", galaxyJ(v.galaxy)), kv("crew", crewJ(v.crew)),
     kv("spoken", match v.spoken { Some(sp) => jo([kv("speaker", js(sp.speaker)), kv("name", js(sp.name)), kv("emotion", js(sp.emotion)),
-      kv("text", js(sp.text)), kv("via", js(sp.via)), kv("damaged", jb(sp.damaged))]), None => jn() })] ++
+      kv("text", js(sp.text)), kv("via", js(sp.via)), kv("damaged", jb(sp.damaged))]), None => jn() }),
+    kv("biology", jo([kv("here", js(v.biology.here)), kv("microbial", jnum(v.biology.microbial)), kv("complex", jnum(v.biology.complex)),
+      kv("remnant", jnum(v.biology.remnant)), kv("study_years", jnum(v.biology.studyYears))]))] ++
     (match v.hole { Some(h) => [kv("hole", holeJ(h))], None => [] }))
 
 export pure func encodeView(v: View) -> string = encode(viewJson(v))

@@ -119,7 +119,7 @@ export type Cost = {
 export pure func noCost() -> Cost = { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }
 
 -- One legal action. key: what the player types (stable across a run's replays).
---   kind     "plan" | "commit" | "cancel" | "choose" | "survey" | "wait" | "stare" | "end"
+--   kind     "plan" | "commit" | "cancel" | "choose" | "survey" | "wait" | "stare" | "study" | "lens" | "build" | "ask" | "end"
 --   label    short words for the action, no numbers
 --   target   the world id a plan or commit goes to, or the decision id for choose/survey
 --   choice   the burn profile id (conserve_mass | standard_cruise | relativistic_push) for a
@@ -537,6 +537,14 @@ export type VoiceReply = { text: string, via: string }
 -- they came (live or offline) and whether a reply was refused (transmission damaged).
 export type SpokenView = { speaker: string, name: string, emotion: string, text: string, via: string, damaged: bool }
 
+-- What the ship has learned of alien life by studying it from orbit (D-190; sim/loop/study.ail).
+--   here         the kind of life the ship can study where it rests: "microbial" | "complex" |
+--                "remnant", or "" (none here, in flight, at Sol): from the arrival's finding, which
+--                the hindsight already shows, never the truth (D-68)
+--   microbial, complex, remnant  the share of what orbit can teach of each kind learned so far, 0..1
+--   studyYears   the years spent studying, all kinds together
+export type BiologyView = { here: string, microbial: float, complex: float, remnant: float, studyYears: float }
+
 -- The rogue black hole (§1.7, D-192), as the ship knows it: its records of the emergence (mass,
 -- spin, the speed it closes on the Sun at and so N, when it passes), the lensed sky astern, and
 -- Earth's astrometry once Earth, told where to look, has had a year of parallax and its answer has
@@ -585,5 +593,6 @@ export type View = {
   galaxy: GalaxyView,
   crew: CrewView,
   spoken: Option[SpokenView],
+  biology: BiologyView,
   hole: Option[HoleView]
 }
