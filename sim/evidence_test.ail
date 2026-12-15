@@ -8,7 +8,8 @@ import ./evidence (Target, Observation, Emission, Method, DirectImaging, Transit
  Level, Hint, Strong, WorldBelief, observeTarget, observeAtStop, observeAtCruise, emissionAt, targetOf, targetsOf, signalUniforms, cosInclination,
  cruiseDoppler, cruiseReadable, falsePositives, signalOf, detections, ledgerText, inSystemLy, stagesOf,
  priorOf, toWorldsBelief, beliefOf, worldCandidates, targetHostClasses, evidenceWireText,
- RadioCand, RestLook, observeTargetAtRest, radarCrossingChance, radarHintReachLy, tvHintReachLy, radarReachLy, tvReachLy, radioRestReachLy, narrowbandStatus)
+ RadioCand, RestLook, observeTargetAtRest, radarCrossingChance, radarHintReachLy, tvHintReachLy, radarReachLy, tvReachLy, radioRestReachLy, narrowbandStatus,
+ LensRate, lensLook, pollutes, lightsUp, technoStatus, QCf4, QCfc11, QNightLights)
 import ./data/detect (Suite, Detect, shipSuite, largeArray, radarShare, imagingBudget, absMagV, referenceTelescope, configuredDetector, noDetector, idealDetector, leakReachLy)
 import ./data/presets (presetOf)
 import ./worlds_model (StarRow, Planet, systemFrom)
@@ -23,8 +24,8 @@ import pkg/sunholo/observe/constants (parsecM, lightYearM, pi, auM, earthRadiusM
 import pkg/sunholo/observe/photon (sunBlackbody, planetContrast)
 import pkg/sunholo/celestial/kepler (Vec3)
 import std/option (Option, Some, None)
-import std/list (map, filter, any, length, flatMap)
-import std/math (absFloat, cos, pow)
+import std/list (map, filter, any, length, flatMap, range)
+import std/math (absFloat, cos, pow, intToFloat)
 import std/string (join, contains)
 
 pure func all[a](f:a -> bool,xs:[a]) -> bool = not any(\x. not f(x),xs)
@@ -346,6 +347,54 @@ pure func restSilentLeak() -> bool {
 }
 test "D-68 at rest: no false candidate or silence for a world the ship has never seen" {restSilentLeak()}
 
+-- ---------- D-196: technosignatures in a lens look ----------
+-- The Sun's lens as the loop reads it (rays at 1.05 solar radii; the corona as the noise).
+pure func sunLens() -> LensRate = {dark:false,gmM3S2:1.32712440018e20,zM:9.03e13,massSun:1.0,radiusSun:1.0,teffK:5772.0,bOverR:1.05,meanFactor:1.0}
+pure func lensRecs(t:Target,seconds:float) -> [Observation] = lensLook(suite(),t,origin(),0.0,sunLens(),seconds)
+pure func techTwin(world:string,x:float,h:History) -> [Target] =
+ filter(\t. pollutes(t) && lightsUp(t),map(\k. twin(world,x,h,[0.5,0.5,intToFloat(k)/41.0]),range(1,40)))
+-- A technological Earth twin 10 ly away, one that pollutes and lights its night side: a day reads
+-- its CF4 and CFC-11 (seconds through the corona) and not its lights (an Earth twin's need 2.97
+-- years at 10 ly: no record at all, not even a silence); a century reads the lights too. Its
+-- remnant, 2,000 years after its end, keeps CF4 (the 50,000-year half-life) and nothing else; before
+-- its technology, a day records CF4 and CFC-11 as silences. A world that does not pollute shows none.
+pure func lensTechno() -> bool {
+ let lit=techTwin("lit",10.0,always());
+ let ended=techTwin("ended",10.0,civilisation(-60000.0,-12000.0,-2000.0,100000.0));
+ let early=techTwin("early",10.0,civilisation(-60000.0,100.0,1000.0,100000.0));
+ let clean=filter(\t. not pollutes(t),map(\k. twin("clean",10.0,always(),[0.5,0.5,intToFloat(k)/41.0]),range(1,40)));
+ match (lit,ended,early,clean) {
+  (t::_,r::_,e::_,c::_)=>{
+   let day=lensRecs(t,86400.0);
+   let century=lensRecs(t,3.15576e9);
+   let rem=lensRecs(r,86400.0);
+   let pre=lensRecs(e,86400.0);
+   has(day,QCf4,DirectImaging,true) && has(day,QCfc11,DirectImaging,true) && not mentions(day,QNightLights)
+   && has(century,QNightLights,DirectImaging,true)
+   && has(rem,QCf4,DirectImaging,true) && has(rem,QCfc11,DirectImaging,false) && not mentions(rem,QNightLights)
+   && has(pre,QCf4,DirectImaging,false) && has(pre,QCfc11,DirectImaging,false)
+   && has(lensRecs(c,86400.0),QCf4,DirectImaging,false)
+   && beliefOf(stapledonPrior(),"lit",t.host,HostFGK,day).kind=="techno"
+  },
+  _=>false
+ }
+}
+test "D-196: a lens look reads industrial gases in seconds, night lights only where the reading fits; a remnant keeps its CF4" {lensTechno()}
+-- A technosignature seen in one look is a candidate; seen in a later one (its light left later),
+-- confirmed; read again and missed, not seen again.
+pure func technoConfirms() -> bool {
+ match techTwin("lit",10.0,always()) {
+  t::_=>{
+   let a=lensRecs(t,86400.0);
+   let b=lensLook(suite(),t,origin(),5.0,sunLens(),86400.0);
+   let miss=map(\o. {o | detected:false},b);
+   technoStatus(a)=="candidate" && technoStatus(a++b)=="confirmed" && technoStatus(a++miss)=="not seen again" && technoStatus([])==""
+  },
+  []=>false
+ }
+}
+test "D-196: a technosignature is a candidate after one lens look and confirmed by a second" {technoConfirms()}
+
 export pure func evidenceD68() -> string = if d68WireClean() && unreachableFlipClean() && noSilentLeak() && restSilentLeak() then "evidence-d68-ok" else "EVIDENCE-D68-FAIL"
 
 pure func checks() -> [(string,bool)] = [("traces",traces()),("belowNoise",belowNoise()),
@@ -353,7 +402,8 @@ pure func checks() -> [(string,bool)] = [("traces",traces()),("belowNoise",below
  ("unreachable",unreachableFlipClean()),("noSilentLeak",noSilentLeak()),("lightCone",lightCone()),("ob10",ob10()),("ob15",ob15()),("twinInTheLook",twinInTheLook()),("ob24",ob24()),
  ("ob51",ob51()),("ob52",ob52()),("transit",transit()),("measuredInclination",measuredInclination()),("cruise",cruise()),
  ("deterministic",deterministic()),("seam",seam()),("beliefPosteriors",beliefPosteriors()),("d68WireClean",d68WireClean()),
- ("restReach",restReach()),("tvConfirms",tvConfirms()),("falseFallsBack",falseFallsBack()),("restSilentLeak",restSilentLeak())]
+ ("restReach",restReach()),("tvConfirms",tvConfirms()),("falseFallsBack",falseFallsBack()),("restSilentLeak",restSilentLeak()),
+ ("lensTechno",lensTechno()),("technoConfirms",technoConfirms())]
 export pure func evidenceVm() -> string = match filter(\c. match c {(_,ok)=>not ok},checks()) {
  []=>"evidence-ok",
  bad=>"EVIDENCE-FAIL: ${join(",",map(\c. match c {(name,_)=>name},bad))}"

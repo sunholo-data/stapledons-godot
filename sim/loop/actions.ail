@@ -15,13 +15,14 @@ import stapledons/sim/evidence (WorldBelief, detections, quantityName, toWorldsB
 import stapledons/sim/data/detect (shipSuite)
 import pkg/sunholo/relativity/medium (julianYearS)
 import stapledons/sim/finder (staleYearsAtArrival, Prediction, ExactLaw, NoPrediction)
-import stapledons/sim/strategy_decisions (BurnProfile, BurnProfileKind, ConserveMass, StandardCruise, RelativisticPush, burnProfilesForTarget, burnProfileKindId, Dilemma, DilemmaOption, livingProbOf, techProbOf)
+import stapledons/sim/strategy_decisions (BurnProfile, BurnProfileKind, ConserveMass, StandardCruise, RelativisticPush, burnProfilesForTarget, evaluateBurnProfile, burnProfileKindId, Dilemma, DilemmaOption, livingProbOf, techProbOf)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
-import std/list (map, filter, flatMap, foldl, any, take, drop, sortBy, length, enumerate, find)
+import std/list (map, filter, flatMap, foldl, any, take, drop, sortBy, length, enumerate, find, nth)
+import pkg/sunholo/observe/survey (tourOrder)
 import std/option (Option, Some, None)
 import std/string (compare, join, split, startsWith, stripPrefix, stringToInt)
 import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, hostName)
-import stapledons/sim/loop/lens (LensGeom, DarkLens, lensGeometry, lensIntegrationYears, sunRadioFocusAu, darkLens, darkLensGeometry, shipSpanM, tideLimitG)
+import stapledons/sim/loop/lens (LensGeom, DarkLens, lensGeometry, lensIntegrationYears, sunRadioFocusAu, darkLens, darkLensGeometry, shipSpanM, tideLimitG, teffOf, readsIn)
 import stapledons/sim/loop/bask (Bask, baskAt, heatCeilingW, radiatorKAt, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears, restGainKg)
 import stapledons/sim/loop/study (Gain, kindOfState, teachOf, gainOf, kindWords)
 import stapledons/sim/loop/hole (holeId, holeAt, holeDistanceLy, holeMassSun, holeSpeedKmS)
@@ -508,7 +509,7 @@ export pure func lensPlanOf(s: GameState, o: DestOption) -> Option[LensPlan] =
     Some(h) => {
       let fgk = match find(\b. b.world == s.at, s.beliefs) { Some(b) => b.hostClass == HostFGK, None => true };
       let (r, m) = starRadiusMassSun(h.host, fgk);
-      let g = lensGeometry(s.pos, r, m, o.pos);
+      let g = lensGeometry(s.pos, r, m, teffOf(h.lSun, r), o.pos);
       match burnProfilesForTarget(loopParams(), s.pos, "lens:${o.world}", g.focalPos, toWorldsBelief(s.knowledge.predictive), 0.0, pricingPreset(), s.ledger.freeMassKg) {
         bp :: _ => Some({ option: o, here: h, geom: g, trip: bp, dark: None }),
         [] => None
@@ -523,14 +524,29 @@ export pure func lensCost(p: LensPlan) -> Cost = {
   lightAgeOnArrivalYears: None
 }
 
--- Time on the focal line: the integration at a star; the fall and the climb at the hole.
-export pure func lensOnLineYears(p: LensPlan) -> float = match p.dark { Some(_) => 2.0 * lensIntegrationYears(), None => lensIntegrationYears() }
+-- Time on the focal line: the hold its reading needs at a star (D-196); the fall and the climb at
+-- the hole (lens.darkLensGeometry).
+export pure func lensOnLineYears(p: LensPlan) -> float = p.geom.holdYears
 
 -- The photon drive's flip at the bottom of the fall (none at a star).
 export pure func lensFlipKg(p: LensPlan) -> float = match p.dark { Some(dl) => (loopParams()).mEffKg * dl.flipPhi, None => 0.0 }
 
 -- The radio gain on the line: a dark lens focuses the hydrogen line (no corona); a star's does not.
 export pure func lensRadioGain(p: LensPlan) -> float = match p.dark { Some(dl) => dl.radioGain, None => 0.0 }
+
+-- Days, or hours below a day... a hold is at least a day (lens.lensSettleYears).
+pure func daysText(y: float) -> string = { let d = y * 365.25; if d < 1.5 then "1 day" else "${formatFixed(d, 0)} days" }
+-- A reading time, readably.
+pure func spanText(sec: float) -> string =
+  if sec < 1.0 then "under a second" else if sec < 60.0 then "${formatFixed(sec, 0)} s" else if sec < 3600.0 then "${formatFixed(sec / 60.0, 0)} min"
+  else if sec < 172800.0 then "${formatFixed(sec / 3600.0, 0)} h" else if sec < 3.0e7 then "${formatFixed(sec / 86400.0, 0)} days"
+  else if sec < 3.0e10 then "${formatFixed(sec / 31557600.0, 0)} years" else "ages"
+-- What the hold reads (D-196): an Earth twin's gases and night lights, and what it cannot read.
+export pure func readsLine(g: LensGeom) -> string = {
+  let gas = "air and CF4 in ${spanText(g.reads.cf4S)}";
+  let lights = if readsIn(g.reads.lightsS, g.holdYears) then "night lights in ${spanText(g.reads.lightsS)}" else "night lights would take ${spanText(g.reads.lightsS)}: not read";
+  "an Earth twin's ${gas}; ${lights}"
+}
 
 pure func sciText(x: float) -> string =
   if x < 1000.0 then formatFixed(x, 0) else {
@@ -549,7 +565,8 @@ pure func lensAction(s: GameState, p: LensPlan, radioAu: float) -> Action = {
   cost: lensCost(p),
   reasons: match p.dark { Some(dl) => darkLensReasons(p, dl), None => ["fly ${formatFixed(p.geom.focalAu, 0)} AU behind ${p.here.name}, opposite the world, and back",
     "${p.here.name}'s gravity focuses its light ${sciText(p.geom.gain)} times at 1 micron",
-    "90 days on the line: S/N ${sciText(p.geom.twinSnr)} for an Earth twin ${lyText(p.geom.distanceLy)} ly away",
+    "${daysText(p.geom.holdYears)} on the line: S/N ${sciText(p.geom.twinSnr)} for an Earth twin ${lyText(p.geom.distanceLy)} ly away",
+    readsLine(p.geom),
     if p.here.host == "Sol" then "radio gains nothing here: the corona moves the hydrogen line's focus out to ${formatFixed(radioAu / 63241.077, 2)} ly"
     else "radio gains nothing here: no lens assumed for this star's corona"] }
 }
@@ -559,6 +576,7 @@ pure func darkLensReasons(p: LensPlan, dl: DarkLens) -> [string] =
   ["fall ${formatFixed(p.geom.focalAu, 1)} AU down the hole's focal line, opposite the world, and climb back",
    "the hole focuses its light ${sciText(dl.gain)} times at 1 micron (${formatFixed(dl.gainRelSun, 0)} x the Sun), ${formatFixed(100.0 * (dl.strongGain / dl.gain - 1.0), 1)} % more at the bottom",
    "180 days on the line: S/N ${sciText(p.geom.twinSnr)} for an Earth twin ${lyText(p.geom.distanceLy)} ly away",
+   readsLine(p.geom),
    "no corona: radio is focused too, ${sciText(dl.radioGain)} times at the hydrogen line",
    "tides stop the fall at ${formatFixed(dl.safeKm / 1000.0, 1)} thousand km (${formatFixed(dl.safeRs, 0)} r_s): ${formatFixed(tideLimitG(), 1)} g across the ship's ${formatFixed(shipSpanM(), 0)} m",
    "the flip there: ${formatFixed(dl.catchBeta, 4)} c each way, ${kgText(lensFlipKg(p))} kg"]
@@ -580,6 +598,130 @@ pure func lensActions(s: GameState) -> [Action] =
     }
   }
 
+-- ------------------------------------------------------------------ the deep survey (D-196)
+
+-- `G`: at rest at a lens body (the Sun, the star the ship rests at, the rogue hole), one action
+-- visits every chart world not already lensed through this lens, in a short order on the focal
+-- sphere: out to the first world's reading point, read, hop, read, ..., back. Each reading point
+-- is the antipode of the world's direction at the lens's focal distance (observe
+-- survey.focalPoint); the ship flies the chords between them, never the arc; the order is
+-- repeated nearest neighbour (observe survey.tourOrder, a heuristic, labelled). Every leg is
+-- priced as the lens look's trip is (the first, conserve-mass, profile of burnProfilesForTarget);
+-- every hold is the reading's (lens.holdFor at a star, the 180-day fall and climb at the hole,
+-- with its flip). Holding the image costs under 0.1 m/s a day (observe survey.holdDvPerDayMs):
+-- not charged.
+--   adds          what a stop gives: "first look at its air" (no spectrum of it yet), "sharper"
+--                 (the lens reads deeper than the spectrum the ship has); a world already lensed
+--                 here is skipped and listed so
+export type SurveyStop = { option: DestOption, geom: LensGeom, leg: BurnProfile, adds: string }
+export type SurveyPlan = { here: Here, dark: Option[DarkLens], focalAu: float, stops: [SurveyStop], skipped: [DestOption], back: BurnProfile }
+
+-- A world the ship already has a spectrum of (an oxygen or red-edge reading, seen or not).
+pure func hasSpectrum(s: GameState, world: string) -> bool =
+  match find(\b. b.world == world, s.beliefs) {
+    Some(b) => any(\o. quantityName(o.quantity) == "o2" || quantityName(o.quantity) == "o2_ch4" || quantityName(o.quantity) == "red_edge", b.records),
+    None => false
+  }
+
+pure func surveyAdds(s: GameState, o: DestOption) -> string = if hasSpectrum(s, o.world) then "sharper" else "first look at its air"
+
+-- The worlds a survey from here could visit (the chart, no home, not the hole).
+pure func surveyWorlds(s: GameState) -> [DestOption] = filter(\o. not noWorld(o), s.options)
+
+-- A survey leg: the first (conserve-mass) profile of burnProfilesForTarget, evaluated alone (the
+-- same numbers, a third of the work: legal() prices every leg of the tour).
+export pure func legTo(s: GameState, from: Vec3, id: string, to: Vec3) -> Option[BurnProfile] =
+  Some(evaluateBurnProfile(loopParams(), from, id, to, toWorldsBelief(s.knowledge.predictive), 0.0, pricingPreset(), s.ledger.freeMassKg, ConserveMass))
+
+-- Each world's geometry through this lens, in the tour's order, with the leg from the previous
+-- point (the lens for the first).
+pure func surveyStops(s: GameState, geomOf: DestOption -> LensGeom, os: [DestOption]) -> Option[[SurveyStop]] {
+  let gs = map(\o. (o, geomOf(o)), os);
+  let dirs = map(\og. match og { (o, _) => sub(o.pos, s.pos) }, gs);
+  let order = tourOrder(dirs);
+  let ordered = flatMap(\i. match nth(gs, i) { Some(x) => [x], None => [] }, order);
+  let r = foldl(\acc og. match acc {
+    None => None,
+    Some((from, done)) => match og { (o, g) => match legTo(s, from, "lens:${o.world}", g.focalPos) {
+      None => None,
+      Some(bp) => Some((g.focalPos, done ++ [{ option: o, geom: g, leg: bp, adds: surveyAdds(s, o) }]))
+    } }
+  }, Some((s.pos, [])), ordered);
+  match r { Some((_, st)) => Some(st), None => None }
+}
+
+-- The survey from where the ship rests, if it rests at a lens body and has worlds to visit.
+-- lensedHere: whether a world was already lensed through this lens.
+export pure func surveyPlanOf(s: GameState, lensedHere: string -> bool) -> Option[SurveyPlan] {
+  let todo = filter(\o. not lensedHere(o.world), surveyWorlds(s));
+  let skipped = filter(\o. lensedHere(o.world), surveyWorlds(s));
+  let lens = if atHole(s) then { let dl = darkLens(holeMassSun()); Some((holeHere(), Some(dl), \o. darkLensGeometry(dl, s.pos, o.pos))) }
+    else match hereStar(s) {
+      None => None,
+      Some(h) => {
+        let fgk = match find(\b. b.world == s.at, s.beliefs) { Some(b) => b.hostClass == HostFGK, None => true };
+        let (r, m) = starRadiusMassSun(h.host, fgk);
+        Some((h, None, \o. lensGeometry(s.pos, r, m, teffOf(h.lSun, r), o.pos)))
+      }
+    };
+  match lens {
+    None => None,
+    Some((h, dark, geomOf)) => if length(todo) == 0 then None else match surveyStops(s, geomOf, todo) {
+      None => None,
+      Some(stops) => {
+        let lastPos = foldl(\p st. st.geom.focalPos, s.pos, stops);
+        match legTo(s, lastPos, "lens:back", s.pos) {
+          None => None,
+          Some(back) => Some({ here: h, dark: dark, focalAu: match stops { st :: _ => st.geom.focalAu, [] => 0.0 }, stops: stops, skipped: skipped, back: back })
+        }
+      }
+    }
+  }
+}
+
+-- The flip at the bottom of each fall at the hole (none at a star).
+pure func surveyFlipKg(p: SurveyPlan) -> float = match p.dark { Some(dl) => (loopParams()).mEffKg * dl.flipPhi, None => 0.0 }
+
+-- What a stop costs: its leg, its hold, its flip.
+export pure func stopCost(p: SurveyPlan, st: SurveyStop) -> Cost =
+  { shipYears: st.leg.cost.shipYears + st.geom.holdYears, earthYears: st.leg.cost.earthYears + st.geom.holdYears,
+    massKg: st.leg.cost.massKg + surveyFlipKg(p), lightAgeOnArrivalYears: None }
+
+export pure func surveyCost(p: SurveyPlan) -> Cost =
+  foldl(\c st. { let k = stopCost(p, st); { c | shipYears: c.shipYears + k.shipYears, earthYears: c.earthYears + k.earthYears, massKg: c.massKg + k.massKg } },
+    { shipYears: p.back.cost.shipYears, earthYears: p.back.cost.earthYears, massKg: p.back.cost.massKg, lightAgeOnArrivalYears: None }, p.stops)
+
+-- The card (D-21): the stops in order and what each adds, the skipped, the totals, the radio.
+export pure func surveyReasons(p: SurveyPlan) -> [string] {
+  let c = surveyCost(p);
+  let where = match p.dark { Some(_) => "fall down the hole's focal line opposite each world, ${formatFixed(p.focalAu, 1)} AU out, and climb back", None => "fly the focal sphere ${formatFixed(p.focalAu, 0)} AU behind ${p.here.name}, world to world" };
+  let radio = match p.dark {
+    Some(dl) => "radio too: no corona, the hydrogen line is focused ${sciText(dl.radioGain)} times",
+    None => if p.here.host == "Sol" then "radio: none, the corona moves the hydrogen line's focus out to 0.60 ly" else "radio: none, no lens assumed for this star's corona"
+  };
+  [where, "${show(length(p.stops))} stops, shortest order by nearest neighbour (a heuristic)"]
+  ++ map(\st. "${show(st.option.index)} ${st.option.name}: ${st.adds}, ${daysText(st.geom.holdYears)}", p.stops)
+  ++ map(\o. "${show(o.index)} ${o.name}: skipped, already lensed here", p.skipped)
+  ++ ["total ${formatFixed(c.shipYears, 2)} ship y, ${formatFixed(c.earthYears, 2)} Earth y, ${kgText(c.massKg)} kg", radio]
+}
+
+-- Where a lens is: the star's id, or the hole's.
+export pure func lensHost(s: GameState) -> string = if atHole(s) then holeId() else match hereStar(s) { Some(h) => h.host, None => "" }
+-- A world already lensed through the lens the ship rests at (GameState.lensed: "host>world").
+export pure func lensedHere(s: GameState, world: string) -> bool = any(\k. k == "${lensHost(s)}>${world}", s.lensed)
+
+-- The deep survey's action, `G` (D-196).
+pure func surveyAction(p: SurveyPlan) -> Action = {
+  key: "G",
+  kind: "deepsurvey",
+  label: "Deep survey through ${p.here.name}'s lens: ${show(length(p.stops))} worlds",
+  target: p.here.host,
+  choice: "",
+  cost: surveyCost(p),
+  reasons: surveyReasons(p)
+}
+export pure func surveyActions(s: GameState) -> [Action] = match surveyPlanOf(s, \w. lensedHere(s, w)) { Some(p) => [surveyAction(p)], None => [] }
+
 pure func endAction() -> Action =
   { key: "e", kind: "end", label: "End the voyage at Sol", target: "Sol", choice: "", cost: noCost(), reasons: ["final"] }
 
@@ -598,8 +740,8 @@ pure func askAction() -> Action =
 
 export pure func legal(s: GameState) -> [Action] =
   match s.phase {
-    Docked => planActions(s) ++ waitActions(s) ++ studyActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ lensActions(s) ++ buildActions(s) ++ [askAction()],
-    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ studyActions(s) ++ stareActions(s) ++ lensActions(s) ++ [askAction()],
+    Docked => planActions(s) ++ waitActions(s) ++ studyActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ buildActions(s) ++ [askAction()],
+    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ studyActions(s) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ [askAction()],
     InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d) ++ [askAction()], None => [] },
     Survey(d) => decisionActions("survey", d) ++ [askAction()],
     Council(d) => decisionActions("choose", d) ++ [askAction()],

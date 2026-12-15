@@ -25,7 +25,7 @@ import stapledons/sim/data/detect (Suite, shipSuite)
 import stapledons/sim/data/presets (Preset, presetOf)
 import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LyAgedSetting, selectUniverseWithProb, selectUniverseWithCapIn,
   defaultSelectionCap, canonBaseline, epicSectorRadiusLy, epicEarthBudgetYr)
-import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, BeaconSite, observeAtStop, observeAtRest, beaconsAtRest, lensLook, lensRadio, radioRestReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
+import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, BeaconSite, LensRate, isTechnoQ, observeAtStop, observeAtRest, beaconsAtRest, lensLook, lensRadio, radioRestReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
   inSystemLy)
 import pkg/sunholo/observe/belief (HostClass)
 
@@ -332,16 +332,20 @@ export pure func scan(tr: Truth, seed: int, pos: Vec3, t: float, lookS: float, p
 export type RestScan = { scan: Scan, radio: [Observation], newCands: [RadioCand] }
 
 pure func isRadio(o: Observation) -> bool = o.instrument == (shipSuite()).receiver.id
+-- Records the ship keeps in its ledger across looks (D-196): its radio and its technosignature
+-- readings. A fresh look's other records replace the world's old ones; these accumulate, so a
+-- second reading can confirm the first.
+pure func isLedgered(o: Observation) -> bool = isRadio(o) || isTechnoQ(o.quantity)
 
 pure func uniq(xs: [string]) -> [string] = foldl(\acc x. if any(\y. y == x, acc) then acc else acc ++ [x], [], xs)
 
 pure func oldOptical(world: string, old: [WorldBelief]) -> [Observation] =
-  match old { [] => [], b :: rest => if b.world == world then filter(\o. not isRadio(o), b.records) else oldOptical(world, rest) }
+  match old { [] => [], b :: rest => if b.world == world then filter(\o. not isLedgered(o), b.records) else oldOptical(world, rest) }
 
 pure func weighedRecords(world: string, fresh: [Observation], old: [WorldBelief], ledger: [Observation]) -> [Observation] {
   let mine = filter(\o. o.world == world, fresh);
-  let optical = filter(\o. not isRadio(o), mine);
-  (if length(optical) > 0 then optical else oldOptical(world, old)) ++ filter(\o. o.world == world, ledger) ++ filter(isRadio, mine)
+  let optical = filter(\o. not isLedgered(o), mine);
+  (if length(optical) > 0 then optical else oldOptical(world, old)) ++ filter(\o. o.world == world, ledger) ++ filter(isLedgered, mine)
 }
 
 -- ------------------------------------------------------------------ beacons (design §1.6)
@@ -426,25 +430,26 @@ export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLo
   }
 }
 
--- A lens look (loop-lab §1.6; step.lensStep): the ship on the lens star's focal line opposite the
--- world it chose, after seconds of integration with a lens gainRelSun times the Sun's. The world
+-- A lens look (loop-lab §1.6; step.lensStep): the ship on the lens's focal line opposite the
+-- world it chose, after seconds of integration through lens lr (evidence.lensLook). The world
 -- is weighed again on the lens's records (they replace its telescope records, as a fresh look's
 -- do) with its radio ledger. Only a world the ship has seen (its truth is in known).
 -- radioGain > 0 (a dark lens, §1.7): the dish on the line hears the world radioGain times louder
--- too (evidence.lensRadio); what it hears joins the radio ledger.
-export type LensScan = { beliefs: [WorldBelief], records: int, radio: [Observation], newCands: [RadioCand] }
+-- too (evidence.lensRadio); what it hears joins the radio ledger. The technosignature readings
+-- (D-196) join the same ledger (techno), so a later look can confirm them.
+export type LensScan = { beliefs: [WorldBelief], records: int, radio: [Observation], techno: [Observation], newCands: [RadioCand] }
 
-export pure func lensScan(tr: Truth, focal: Vec3, t: float, world: string, gainRelSun: float, seconds: float,
+export pure func lensScan(tr: Truth, focal: Vec3, t: float, world: string, lr: LensRate, seconds: float,
   old: [WorldBelief], ledger: [Observation], prior: [float], radioGain: float, look: int, cands: [RadioCand]) -> LensScan =
   match findKnown(world, tr.known) {
-    None => { beliefs: [], records: 0, radio: [], newCands: [] },
+    None => { beliefs: [], records: 0, radio: [], techno: [], newCands: [] },
     Some(tg) => {
-      let optical = lensLook(shipSuite(), tg, focal, t, gainRelSun, seconds);
+      let optical = lensLook(shipSuite(), tg, focal, t, lr, seconds);
       let heard = if radioGain > 0.0 && seconds > 0.0 then lensRadio(shipSuite(), radioGain, seconds, look, cands, tg, focal, t) else { records: [], newCands: [] };
       let rs = optical ++ heard.records;
       let hosts = targetHostClasses([tg]) ++ map(\b. (b.world, b.hostClass), old);
       { beliefs: if length(rs) == 0 then [] else worldCandidates(prior, hosts, weighedRecords(world, rs, old, ledger)), records: length(rs),
-        radio: filter(isRadio, heard.records), newCands: heard.newCands }
+        radio: filter(isRadio, heard.records), techno: filter(\o. isTechnoQ(o.quantity), optical), newCands: heard.newCands }
     }
   }
 

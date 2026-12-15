@@ -110,6 +110,7 @@ export type GameState = {
   radioLedger: [Observation],
   radioCands: [RadioCand],
   looks: int,
+  lensed: [string],
   knowledge: Knowledge,
   life: Life,
   hotRadiatorsAt: Option[float],
