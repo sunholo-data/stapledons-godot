@@ -25,7 +25,8 @@ module stapledons/sim/loop/media
 --   drive    a commit: the seal (commit_seal), then the drive rising (drive_boost), pitched up by
 --            the leg's cruise rapidity: 400 cents per unit of atanh(beta), at most an octave
 --   arrival  an arrival (Godot's arrived, the understated suspended chord)
---   lens     the lens look (lens_ring: a tone rising a fifth as the ring comes into focus)
+--   lens     the lens look and the deep survey (D-196: the same ring, once as the tour sets out)
+--            (lens_ring: a tone rising a fifth as the ring comes into focus)
 --   world    an arrival at a world with minds: its signal sonified (living-worlds.md §4): the
 --            carrier's pulses, in the world's own pitch, timbre, rhythm and motif, drawn from the
 --            sha256 of its id and its biosphere (D-194: the biosphere's schema and content key; `none`
@@ -130,7 +131,7 @@ pure func nth(xs: [int], i: int) -> int = match drop(i, xs) { x :: _ => x, [] =>
 -- kind its action kind (tui.actionKind), evs its events.
 export pure func cuesOf(before: View, after: View, kind: string, evs: [Event]) -> [CueRef] = {
   let drive = if kind == "commit" then (match before.plan { Some(p) => opt(cueOf("cue/1|drive|cents=${show(driveCents(planGamma(before, p)))}|profile=${p.profile}")), None => [] }) else [];
-  let lens = if kind == "lens" then opt(cueOf("cue/1|lens")) else [];
+  let lens = if kind == "lens" || kind == "deepsurvey" then opt(cueOf("cue/1|lens")) else [];
   let arrived = any(\e. e.kind == "arrival", evs);
   let arrival = if arrived then opt(cueOf("cue/1|arrival")) else [];
   let world = if arrived then (match freshMinds(before, after) { Some(h) => map(\c. { c | label: "a signal from ${h.name}" }, opt(cueOf("cue/1|world|world=${h.world}|traits=${traitSlot(h)}"))), None => [] }) else [];

@@ -52,7 +52,7 @@ import stapledons/sim/loop/step (newGame)
 import stapledons/sim/loop/view (observe)
 import stapledons/sim/loop/truth (Truth, scanAtRest, stopLookS, beaconListRadiusLy)
 import stapledons/sim/loop/step (stepKey)
-import stapledons/sim/evidence (Observation, narrowbandStatus, quantityName, hasBeacon)
+import stapledons/sim/evidence (Observation, narrowbandStatus, quantityName, hasBeacon, technoStatus, pollutes, technoAt)
 import stapledons/sim/loop/step (legal)
 import pkg/sunholo/observe/lightcone (seenAt)
 import std/result (Result, Ok, Err)
@@ -66,7 +66,10 @@ import pkg/sunholo/worlds/history (History, PlanetState, Technological, stateAt)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/list (map, filter, flatMap, foldl, length, range, any, nthOr, nth, find)
 import std/option (Option, Some, None)
-import std/string (join, formatFixed, padLeft)
+import std/string (join, formatFixed, padLeft, startsWith)
+import std/math (floatToInt, intToFloat)
+import stapledons/sim/universe (stapledon3000LyAgedSetting, canonBaseline, selectionGrid)
+import pkg/sunholo/worlds/selection (acceptanceProbability, Between)
 import std/io (println)
 
 export type Args = { seeds: int, universes: [string], setups: [string] }
@@ -334,6 +337,116 @@ pure func beaconTable(setup: Setup, seeds: int) -> string {
     "heard and reachable alive: ${show(bSum(\r. r.found, rs))} (seeds ${show(length(filter(\r. r.found > 0, rs)))} of ${show(seeds)})"
   ])
 }
+
+-- ------------------------------------------------------------------ the deep survey (D-196)
+--
+-- `make loop-minds` (third table): what the deep survey (`G`) adds from Sol at the opening.
+--   found3k     the universe's expected living, detectable civilisations within 3,000 ly (as above)
+--   bcn         beacon worlds heard in the opening look at Sol (beacons only)
+--   stops       chart worlds the survey visits (every one: none is lensed yet)
+--   ship/earth/kg  the survey's card totals
+--   tech        chart worlds whose light reaching the lens shows a technological world (truth)
+--   rem         chart worlds whose light shows a remnant that made CF4 (truth: a polluter, ended)
+--   cand        worlds the survey makes technosignature candidates (any CF4, CFC-11 or lights seen)
+--   conf        of those, confirmed by a second lens look at each (`<n>g` after the survey)
+--   real        of the candidates, technological or a remnant when their light left (truth)
+--   remOnly     of the candidates, remnants only (CF4 outlasting its makers)
+--   any         worlds with minds found by beacons or the survey (union of bcn and cand)
+type SRow = { seed: int, found: float, bcn: int, stops: int, ship: float, earth: float, kg: float, tech: int, rem: int, lensable: int, nearLy: float,
+  cand: int, conf: int, real: int, remOnly: int, any: int }
+
+pure func technoWorlds(s: GameState) -> [string] =
+  map(\b. b.world, filter(\b. technoStatus(b.records) != "", s.beliefs))
+
+pure func lightLeft(t: Target) -> float = 0.0 - norm(t.pos)
+
+-- A remnant whose CF4, when its light left, still reads (at least Earth's 1 PAL; the hold reads 1 PAL).
+pure func polluterEnded(t: Target) -> bool = (technoAt(t, lightLeft(t))).cf4Pal >= 1.0 && (match t.history.mind { Some(m) => m.endT < lightLeft(t), None => false })
+-- A world whose light, reaching the lens now, carries an industrial gas the Sun's lens reads in a
+-- day (truth): CF4 at 1 PAL or more, or CFC-11, within 6,000 ly (an Earth twin's CF4 at 1 PAL
+-- takes 22 s at 100 ly, so a day reaches 6,270 ly; night lights only 2.9 ly in 90 days).
+pure func showsTechno(t: Target) -> bool = { let x = technoAt(t, lightLeft(t)); norm(t.pos) <= 6000.0 && (x.cf4Pal >= 1.0 || x.cfc11) }
+
+pure func surveyRowOf(setup: Setup, seed: int) -> SRow {
+  let s = newGame(seed, setup);
+  let tr = s.truth;
+  let census = censusOf(tr, seed);
+  let chart = flatMap(\o. match findTargetByWorld(o.world, census ++ tr.farPool) { Some(t) => [t], None => [] }, filter(\o. o.kind != "hole" && not o.isHome, s.options));
+  let bcn = beaconWorlds(s.radioLedger);
+  let able = filter(\t. norm(t.pos) >= 0.1 && showsTechno(t), census ++ tr.farPool);
+  let lensable = length(able);
+  let nearLy = foldl(\m t. if norm(t.pos) < m then norm(t.pos) else m, 0.0 - 1.0 + 1.0e300, able);
+  match filter(\a. a.kind == "deepsurvey", legal(s)) {
+    [] => { seed: seed, found: tr.universe.stats.found, bcn: length(bcn), stops: 0, ship: 0.0, earth: 0.0, kg: 0.0, tech: 0, rem: 0, lensable: lensable, nearLy: nearLy, cand: 0, conf: 0, real: 0, remOnly: 0, any: length(bcn) },
+    a :: _ => match stepKey(s, a.key) {
+      Err(_) => { seed: seed, found: tr.universe.stats.found, bcn: length(bcn), stops: 0, ship: 0.0, earth: 0.0, kg: 0.0, tech: 0, rem: 0, lensable: lensable, nearLy: nearLy, cand: 0, conf: 0, real: 0, remOnly: 0, any: length(bcn) },
+      Ok((s1, _)) => {
+        let cands = technoWorlds(s1);
+        let confirmed = filter(\w. match find(\o. o.world == w, s1.options) {
+          None => false,
+          Some(o) => match stepKey(s1, "${show(o.index)}g") {
+            Ok((s2, _)) => match find(\b. b.world == w, s2.beliefs) { Some(b) => technoStatus(b.records) == "confirmed", None => false },
+            Err(_) => false
+          }
+        }, cands);
+        let candT = flatMap(\w. match findTargetByWorld(w, census ++ tr.farPool) { Some(t) => [t], None => [] }, cands);
+        let real = filter(\t. isTechAt(t.history, lightLeft(t)) || polluterEnded(t), candT);
+        {
+          seed: seed, found: tr.universe.stats.found, bcn: length(bcn), stops: length(chart),
+          ship: a.cost.shipYears, earth: a.cost.earthYears, kg: a.cost.massKg,
+          tech: length(filter(\t. isTechAt(t.history, lightLeft(t)), chart)), rem: length(filter(polluterEnded, chart)), lensable: lensable, nearLy: nearLy,
+          cand: length(cands), conf: length(confirmed), real: length(real),
+          remOnly: length(filter(\t. not isTechAt(t.history, lightLeft(t)), real)),
+          any: length(uniqWorlds(bcn ++ cands))
+        }
+      }
+    }
+  }
+}
+
+pure func sRowLine(r: SRow) -> string =
+  join(" ", [cell(4, show(r.seed)), cell(8, sci(r.found)), cell(4, show(r.bcn)), cell(5, show(r.stops)), cell(7, formatFixed(r.ship, 3)), cell(7, formatFixed(r.earth, 3)), cell(6, formatFixed(r.kg, 1)),
+    cell(4, show(r.tech)), cell(4, show(r.rem)), cell(6, show(r.lensable)), cell(8, if r.lensable == 0 then "-" else formatFixed(r.nearLy, 0)), cell(5, show(r.cand)), cell(4, show(r.conf)), cell(4, show(r.real)), cell(7, show(r.remOnly)), cell(4, show(r.any))])
+
+pure func sHeader() -> string =
+  join(" ", [cell(4, "seed"), cell(8, "found3k"), cell(4, "bcn"), cell(5, "stops"), cell(7, "ship y"), cell(7, "Earth y"), cell(6, "kg"), cell(4, "tech"), cell(4, "rem"), cell(6, "lensbl"), cell(8, "nearest"),
+    cell(5, "cand"), cell(4, "conf"), cell(4, "real"), cell(7, "remOnly"), cell(4, "any")])
+
+pure func sSum(f: SRow -> int, rs: [SRow]) -> int = foldl(\a r. a + f(r), 0, rs)
+
+pure func sortF(xs: [float]) -> [float] = foldl(\acc x. insertF(x, acc), [], xs)
+pure func insertF(x: float, xs: [float]) -> [float] = match xs { [] => [x], y :: rest => if x <= y then x :: xs else y :: insertF(x, rest) }
+pure func quantile(xs: [float], q: float) -> float = { let ys = sortF(xs); nthOr(ys, floatToInt(q * intToFloat(length(ys) - 1) + 0.5), 0.0) }
+pure func spread(xs: [float], dp: int) -> string = "median ${formatFixed(quantile(xs, 0.5), dp)} (range ${formatFixed(quantile(xs, 0.0), dp)} to ${formatFixed(quantile(xs, 1.0), dp)})"
+
+-- The luck options: keeping only the universes whose found3k reaches k (a stronger anthropic
+-- selection, found AtLeast(k)) and what the survey and beacons then find. The acceptance of each is
+-- the package's (selection.acceptanceProbability; the setting's found band raised to k).
+pure func luckLine(rs: [SRow], k: float) -> string = {
+  let kept = filter(\r. r.found >= k, rs);
+  let n = length(kept);
+  let p = match acceptanceProbability(canonBaseline(), { stapledon3000LyAgedSetting() | found: Between(k, 800.0) }, selectionGrid()) { Ok(pr) => pr.p, Err(_) => 0.0 };
+  "found3k >= ${formatFixed(k, 0)}: lensable (any distance) ${show(length(filter(\r. r.lensable > 0, kept)))} seeds, ${show(sSum(\r. r.lensable, kept))} worlds; acceptance ${sci(p)} (1 in ${if p > 0.0 then formatFixed(1.0 / p, 1) else "-"}); seeds kept ${show(n)}; seeds finding minds from Sol: beacons ${show(length(filter(\r. r.bcn > 0, kept)))}, beacons + survey ${show(length(filter(\r. r.any > 0, kept)))}; worlds found ${show(sSum(\r. r.any, kept))} (${if n > 0 then formatFixed(intToFloat(sSum(\r. r.any, kept)) / intToFloat(n), 2) else "-"} per universe)"
+}
+
+pure func surveyTable(setup: Setup, seeds: int) -> string {
+  let rs = map(\seed. surveyRowOf(setup, seed), range(1, seeds + 1));
+  join("\n", [
+    "the deep survey from Sol (D-196), universe ${setup.universe}: seeds 1..${show(seeds)}",
+    sHeader()
+  ] ++ map(sRowLine, rs) ++ [
+    "seeds finding minds from Sol: beacons only ${show(length(filter(\r. r.bcn > 0, rs)))}, beacons + survey ${show(length(filter(\r. r.any > 0, rs)))} of ${show(seeds)}",
+    "worlds found: beacons ${show(sSum(\r. r.bcn, rs))}, survey candidates ${show(sSum(\r. r.cand, rs))} (confirmed ${show(sSum(\r. r.conf, rs))}, real ${show(sSum(\r. r.real, rs))}, remnant-only ${show(sSum(\r. r.remOnly, rs))}); union ${show(sSum(\r. r.any, rs))}",
+    "chart worlds showing minds in their light (truth): technological ${show(sSum(\r. r.tech, rs))}, remnants with CF4 >= 1 PAL ${show(sSum(\r. r.rem, rs))}",
+    "worlds anywhere in the census whose light now carries a technosignature the Sun's lens reads in a day at their distance (a tour not bound to the chart): ${show(sSum(\r. r.lensable, rs))} (seeds with one: ${show(length(filter(\r. r.lensable > 0, rs)))}); nearest median ${formatFixed(quantile(map(\r. r.nearLy, filter(\r. r.lensable > 0, rs)), 0.5), 0)} ly",
+    "survey cost: ship y ${spread(map(\r. r.ship, rs), 3)}; Earth y ${spread(map(\r. r.earth, rs), 3)}; kg ${spread(map(\r. r.kg, rs), 1)}"
+  ] ++ (if setup.universe == "select" then map(\k. luckLine(rs, k), [3.0, 10.0, 30.0, 100.0, 300.0]) else []))
+}
+
+export pure func survey(a: Args) -> string =
+  join("\n\n", map(\u. surveyTable({ defaultSetup() | universe: u }, a.seeds), a.universes))
+
+export func mainSurvey(a: Args) -> () ! {IO} = println(survey(a))
 
 export pure func beacons(a: Args) -> string =
   join("\n\n", map(\u. beaconTable({ defaultSetup() | universe: u }, a.seeds), a.universes))
