@@ -5,9 +5,9 @@ module stapledons/ai/route
 -- {provider, model}. A request goes to the first entry whose key is present;
 -- with none, it is answered no_key and the game stays on templates. In
 -- text-only mode every media kind is answered text_only. OpenRouter serves
--- text only (it refuses image output and has no TTS), so a config that lists
--- it for a media kind is refused at start, and resolution never returns it
--- for one. Pure; runs on the strict VM (aiWireVm).
+-- text, and world pictures (D-193: their second hop, image output through
+-- chat completions); a config that lists it for another media kind is
+-- refused at start, and resolution never returns it for one. Pure; runs on the strict VM (aiWireVm).
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/json (Json, decode, get, getString, getNumber, getArray, asObject)
@@ -24,7 +24,7 @@ export type Route = Via(Hop) | NoRoute(string)
 export pure func providers() -> [string] = ["gemini", "openrouter"]
 -- What each provider can serve. OpenRouter: text (chat completions) only.
 export pure func serves(provider: string, kind: string) -> bool =
-  if provider == "openrouter" then kind == "text" else provider == "gemini" && member(kind, aiKinds())
+  if provider == "openrouter" then kind == "text" || kind == "world" else provider == "gemini" && member(kind, aiKinds())
 
 -- OpenRouter model ids are vendor/model, optionally prefixed openrouter:.
 pure func vendorModel(m: string) -> bool {

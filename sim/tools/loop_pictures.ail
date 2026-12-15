@@ -1,0 +1,77 @@
+module stapledons/sim/tools/loop_pictures
+
+-- D-193 step 0 (loop-lab §4.1 "Pictures of worlds"): `make loop-pictures`, a measurement, not a
+-- gate. Is there enough variety in what the kernel knows of a world to make unique pictures? Per
+-- seed, every world the kernel's universe holds near Sol and in the far field (the census
+-- loop_minds counts), the ones with life at Earth year 0, their arrival look (sim/loop/look.ail,
+-- the same record an arrival gives) and its picture conditions and key (sim/loop/picture.ail).
+-- Reports how many living worlds there are, from which source (catalogued, synthesised around a
+-- real star, the far field's host template), how the buckets are spread, and how many distinct
+-- picture keys they make. Reads the hidden truth, so it is an offline evaluator, never a client.
+import stapledons/sim/loop/types (Setup, canonSetup, WorldLookView)
+import stapledons/sim/loop/step (newGame)
+import stapledons/sim/loop/state (origin)
+import stapledons/sim/loop/truth (Truth)
+import stapledons/sim/loop/look (lookAt)
+import stapledons/sim/loop/picture (Cond, conditions, keyOf, livingState, promptOf, canonical)
+import stapledons/sim/evidence (Target)
+import stapledons/sim/lab_source (queryStopTargets)
+import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
+import pkg/sunholo/celestial/kepler (norm)
+import std/list (map, filter, flatMap, foldl, length, range, any, take, sortBy)
+import std/string (join, padLeft, formatFixed)
+import std/io (println)
+
+export type Args = { seeds: int, universe: string, near: float }
+
+type Row = { seed: int, look: WorldLookView, conds: [Cond], key: string, distLy: float }
+
+pure func censusOf(tr: Truth, seed: int) -> [Target] =
+  queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), origin(), imagingRadiusLy(), radioRadiusLy(), 1.0e9, tr.farPool)
+
+pure func rowsOf(setup: Setup, seed: int) -> [Row] = {
+  let s = newGame(seed, setup);
+  let ts = censusOf(s.truth, seed);
+  flatMap(\t. {
+    let l = lookAt(t, t.world, 0.0);
+    if livingState(l.state) then { let cs = conditions(l); [{ seed: seed, look: l, conds: cs, key: keyOf(cs), distLy: norm(t.pos) }] } else []
+  }, ts)
+}
+
+pure func uniq(xs: [string]) -> [string] = foldl(\acc x. if any(\y. y == x, acc) then acc else acc ++ [x], [], xs)
+pure func countOf(x: string, xs: [string]) -> int = length(filter(\y. y == x, xs))
+pure func valueOf(cs: [Cond], n: string) -> string = match filter(\c. c.name == n, cs) { c :: _ => c.value, [] => "?" }
+
+-- "value n" pairs of one condition over the rows, most common first.
+pure func spread(rows: [Row], n: string) -> string = {
+  let vs = map(\r. valueOf(r.conds, n), rows);
+  let us = sortBy(\a b. countOf(b, vs) - countOf(a, vs), uniq(vs));
+  "${padLeft(n, 7, " ")}: ${join(", ", map(\u. "${u} ${show(countOf(u, vs))}", us))}"
+}
+
+pure func block(title: string, rows: [Row]) -> [string] = {
+  let keys = map(\r. r.key, rows);
+  let distinct = uniq(keys);
+  let top = take(5, sortBy(\a b. countOf(b, keys) - countOf(a, keys), distinct));
+  let share = if length(rows) == 0 then "" else " (${formatFixed(100.0 * intToFloat(length(distinct)) / intToFloat(length(rows)), 1)}% unique)";
+  ["", "== ${title}: ${show(length(rows))} living worlds, ${show(length(distinct))} distinct picture keys${share}",
+   spread(rows, "star"), spread(rows, "light"), spread(rows, "size"), spread(rows, "spin"), spread(rows, "life"), spread(rows, "air"), spread(rows, "cover"),
+   "  source: ${join(", ", map(\u. "${u} ${show(countOf(u, map(\r. r.look.source, rows)))}", uniq(map(\r. r.look.source, rows))))}",
+   "  commonest keys:"] ++
+  map(\k. "    ${show(countOf(k, keys))} x ${match filter(\r. r.key == k, rows) { r :: _ => canonical(r.conds), [] => k }}", top)
+}
+
+export func main(a: Args) -> () ! {IO} = {
+  let setup = { canonSetup("standard") | universe: a.universe };
+  let rows = flatMap(\sd. rowsOf(setup, sd), range(1, a.seeds + 1));
+  let near = filter(\r. r.distLy <= a.near, rows);
+  println("loop-pictures: seeds 1..${show(a.seeds)}, universe ${a.universe}; the census near Sol and the far field; a world with life at Earth year 0")
+  println("per seed (living, distinct keys): ${join("  ", map(\sd. { let rs = filter(\r. r.seed == sd, rows); "${show(sd)}:${show(length(rs))}/${show(length(uniq(map(\r. r.key, rs))))}" }, range(1, a.seeds + 1)))}")
+  println(join("\n", block("all", rows) ++ block("within ${formatFixed(a.near, 0)} ly", near) ++
+    block("catalogued or synthesised (real stars)", filter(\r. r.look.source != "template", rows)) ++
+    block("far-field template", filter(\r. r.look.source == "template", rows))))
+  match rows {
+    r :: _ => println("\nsample prompt (${canonical(r.conds)}):\n${promptOf(r.conds)}"),
+    [] => ()
+  }
+}

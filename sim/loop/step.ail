@@ -466,7 +466,7 @@ pure func arriveAtWorld(s: GameState, leg: Leg) -> (GameState, [Event]) {
     let (s2, evs) = lookAround({ s1 | phase: Docked }, stopLookS(), stopLookS(), true);
     (s2, [arrived] ++ evs)
   } else {
-    let hs = match leg.snapshot { Some(snap) => arrivalReport(s1.truth, snap, s1.t), None => None };
+    let hs = match leg.snapshot { Some(snap) => arrivalReport(s1.truth, s1.seed, snap, s1.t), None => None };
     let hevs = match hs { Some(h) => [eventNow(s1, "hindsight", h.outcomeTitle, h.outcomeSummary)], None => [] };
     let d = surveyDilemma(o.name);
     -- The chart is redrawn from the new star at once (the light as of arrival), so the captain

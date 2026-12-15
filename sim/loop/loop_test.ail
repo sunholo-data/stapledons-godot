@@ -6,7 +6,9 @@ module stapledons/sim/loop/loop_test
 -- `make loop-parity` runs them on the strict VM and the interpreter and compares the bytes.
 -- A test module, not a client: it may read GameState internals and the truth to check them.
 
-import stapledons/sim/loop/types (Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears)
+import stapledons/sim/loop/types (WorldLookView, Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears)
+import stapledons/sim/loop/look (tidalLockGyr)
+import stapledons/sim/loop/picture (Cond, PictureRef, BioKey, conditions, conditionsWith, keyOf, canonical, promptOf, pictureOf, distance, condsOfCanonical, starBucket)
 import stapledons/sim/loop/hole (holeAt, holeStartLy, holeId, holeBeta)
 import stapledons/sim/loop/lens (darkLens)
 import stapledons/sim/loop/life (Bind, Life, Ctx, impacts, dilemmaOf, birthCouncil, newLife, applyBind, birthsPreview, moodRate, yearTick, starbowGamma)
@@ -22,11 +24,12 @@ import stapledons/sim/data/star_ages (ageEstimateOf)
 import pkg/sunholo/worlds/age (AgeNormal, AgeUnknown, discLineageShare)
 import pkg/sunholo/worlds/propagate (Belief as WBelief, PredictionError, mixtureGroups, propagateGroups)
 import stapledons/sim/loop/actions (findPlan, refreshOptions)
-import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy, revealFate, passDistanceAu)
+import stapledons/sim/loop/truth (Truth, newTruth, presetOfTruth, priorBeliefOf, selectAcceptance, scan, scanAtRest, stopLookS, secretPhrases, beaconListRadiusLy, technologicalLineage, revealFate, passDistanceAu, biosphereAt)
+import stapledons/sim/loop/biosphere (describe, lineWidth, bioUniforms)
+import pkg/sunholo/biosphere/traits (contentKey as bioKey)
+import std/string (length as strLen)
 import stapledons/sim/evidence (Target)
 import stapledons/sim/evidence (hasBeacon as evHasBeacon, beaconPrevalence as evBeaconPrevalence, beaconHearChance as evBeaconHearChance, narrowbandStatus as evNarrowbandStatus)
-import pkg/sunholo/observe/belief (HostFGK as bHostFGK)
-import pkg/sunholo/worlds/history (Complex as hComplex, Remnant as hRemnant)
 import stapledons/sim/data/detect (shipSuite as dShipSuite)
 import stapledons/sim/data/detect (radarShare)
 import stapledons/sim/universe (stapledon3000LyAgedSetting, stapledon3000LyAgedProbability, drawUniforms, canonBaseline)
@@ -49,7 +52,7 @@ import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/list (map, filter, flatMap, foldl, sortBy, length, any, all, nth, last, take, range, find, nthOr, zipWith, reverse)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/string (join, startsWith, split, contains, formatFixed, chars)
+import std/string (join, startsWith, endsWith, split, contains, formatFixed, chars)
 import std/math (absFloat, ceil, floatToInt, floor, intToFloat)
 
 -- ------------------------------------------------------------------ helpers
@@ -1030,6 +1033,87 @@ pure func checkArrivalReport(seed: int) -> bool {
 
 test "arrivalReport: an arrival opens on the Hindsight report with the survey's options; each kinds column sums to one and every chance shows whole from 48 to 160 columns" { checkArrivalReport(126) }
 
+-- ------------------------------------------------------------------ biospheres (D-194)
+
+pure func livingKey(k: string) -> bool = k == "microbial" || k == "complex" || k == "pretech" || k == "technological" || k == "remnant" || k == "transcended" || k == "ecocide"
+
+pure func arrivedAt(seed: int) -> Session = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), ["1py"])
+
+-- An arrival at a living world reports its biosphere: a few plain lines, none wider than 48
+-- columns, each shown whole on the report from 48 to 160 columns; every trait labelled Known or
+-- Speculation with a source; the key is the world's own draw (truth.biosphereAt at arrival). A
+-- sterile world has none.
+pure func checkBiosphereArrival(seed: int) -> bool {
+  let s1 = arrivedAt(seed)
+  let v = observe(s1.st)
+  match v.hindsight {
+    None => false,
+    Some(h) => match h.biosphere {
+      None => not livingKey(h.actualState),
+      Some(b) => {
+        let truthKey = match find(\tg. tg.world == h.world, s1.st.truth.known) {
+          None => "",
+          Some(tg) => match biosphereAt(s1.st.truth, seed, tg, h.tArrive) { Some(x) => bioKey(x), None => "" }
+        }
+        let shown = all(\w. {
+          let ls = split(frame(defaultProfile(), s1.ui, v, w, 0), "\n")
+          all(\l. any(\fl. contains(fl, l), ls), b.lines)
+        }, [48, 56, 60, 100, 160])
+        livingKey(h.actualState) && length(b.lines) >= 2 && all(\l. strLen(l) <= lineWidth() && strLen(l) > 0, b.lines)
+          && all(\t. (t.label == "Known" || t.label == "Speculation") && t.source != "", b.traits) && length(b.traits) > 20
+          && b.key == truthKey && shown
+      }
+    }
+  }
+}
+
+test "biosphereArrival: an arrival at a living world describes its biosphere in lines of at most 48 columns, shown whole at every width, every trait labelled" { checkBiosphereArrival(126) && checkBiosphereArrival(11) && checkBiosphereArrival(7) }
+
+-- D-68: before arrival nothing of the biosphere reaches the View (no key, no line, in any
+-- projection the client may read): the same world's draw, made from the truth, is absent from the
+-- encoded View at the plan and appears once the ship is there.
+pure func checkBiosphereHidden(seed: int) -> bool {
+  let planned = foldl(\s line. feedAll(s, lineEvents(line, false)), start(seed, defaultSetup(), "default"), ["1p"])
+  let s1 = arrivedAt(seed)
+  match (observe(s1.st)).hindsight {
+    None => false,
+    Some(h) => match h.biosphere {
+      None => true,
+      Some(b) => {
+        let before = encodeView(observe(planned.st))
+        let after = encodeView(observe(s1.st))
+        let leaked = contains(before, b.key) || any(\l. contains(before, l), b.lines) || contains(before, "\"biosphere\"")
+        (not leaked) && contains(after, b.key)
+      }
+    }
+  }
+}
+
+test "biosphereHidden: before arrival no trace of the biosphere is in the View; after it, it is" { checkBiosphereHidden(126) && checkBiosphereHidden(11) }
+
+-- Seeded from the world: the same seed and world give the same draw (and the same uniforms);
+-- another seed draws the census afresh; over seed 7's opening census the draws are varied.
+pure func checkBiosphereSeeded(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup())
+  let s8 = newGame(seed + 1, defaultSetup())
+  let keys = flatMap(\tg. match biosphereAt(s0.truth, seed, tg, 0.0) { Some(b) => [bioKey(b)], None => [] }, s0.truth.known)
+  let again = flatMap(\tg. match biosphereAt(s0.truth, seed, tg, 0.0) { Some(b) => [bioKey(b)], None => [] }, s0.truth.known)
+  let other = flatMap(\tg. match biosphereAt(s8.truth, seed + 1, tg, 0.0) { Some(b) => [bioKey(b)], None => [] }, s0.truth.known)
+  let distinct = foldl(\acc k. if any(\x. x == k, acc) then acc else acc ++ [k], [], keys)
+  keys == again && bioUniforms(seed, "w") == bioUniforms(seed, "w") && bioUniforms(seed, "w") != bioUniforms(seed + 1, "w")
+    && length(keys) > 0 && (keys != other || length(s8.truth.known) == 0) && length(distinct) * 2 >= length(keys)
+}
+
+test "biosphereSeeded: a world's biosphere is its own seeded draw, the same every time, and the census's draws vary" { checkBiosphereSeeded(7) }
+
+export pure func biosphereTrace(seed: int) -> string {
+  let s1 = arrivedAt(seed)
+  match (observe(s1.st)).hindsight {
+    None => "no arrival",
+    Some(h) => join("\n", ["${h.name}: ${h.actualLabel}"] ++ (match h.biosphere { None => ["no biosphere"], Some(b) => [b.key] ++ b.lines }))
+  }
+}
+
 -- Sirius A is an A1V star (V -1.46, Teff 9,940 K, about 25 suns, about 0.24 Gyr old; Liebert et al.
 -- 2005): outside the dwarf table, so no world is synthesised around it (Mark, seed 126 found
 -- "complex life" on a synthetic HZ world of an F-type Sirius the old row made, 1.57 suns).
@@ -1504,12 +1588,7 @@ pure func checkLifeOffReplays() -> bool {
 -- the Sun, the ship is on the beam's axis and hears it: the lens look's line is the beam's.
 -- About one technological world in ten builds one (Design, the registry's 0.1), and the list
 -- radius is finite in a universe with life.
-pure func beaconBuilder(u2: float) -> Target = {
-  world: "beacon-test", host: "host-beacon-test", catalogued: false, pos: { x: 100.0, y: 0.0, z: 0.0 }, hostClass: bHostFGK, teffK: 5772.0, rSun: 1.0,
-  aAu: Some(1.0), radiusEarth: Some(1.0), periodD: Some(365.25), rocky: true, normal: { x: 1.0, y: 0.0, z: 0.0 },
-  history: { biosphere: hComplex, mind: Some({ preTechT: 0.0 - 2000000.0, techT: 0.0 - 1000000.0, endT: 1000000.0, ending: hRemnant, tracesUntilT: 2000000.0 }) },
-  u: [0.5, 0.5, u2]
-}
+pure func beaconBuilder(u2: float) -> Target = technologicalLineage("beacon-test", { x: 100.0, y: 0.0, z: 0.0 }, u2)
 
 pure func beaconU(k: int) -> float = if k > 5000 || evHasBeacon(beaconBuilder(intToFloat(k) / 5001.0)) then intToFloat(k) / 5001.0 else beaconU(k + 1)
 
@@ -1762,6 +1841,112 @@ export pure func lifeTrace(seed: int) -> string {
     map(\k. "${k.id} ${show(k.headcount)} mood ${show(k.mood)} trust ${show(k.trust)}", c.cohorts))
 }
 
+
+-- ------------------------------------------------------------------ pictures of worlds (D-193)
+
+-- An arrival records what the ship sees in orbit (HindsightView.look), and only an arrival: the
+-- opening has no hindsight, so no look; the look's state is the state found; a world with life
+-- has a picture whose key is the sha256 of its canonical conditions (64 hex) and whose prompt
+-- names neither the world nor its star (the key is shared by every world in those conditions).
+pure func isHex64(k: string) -> bool = length(chars(k)) == 64 && all(\c. contains("0123456789abcdef", c), chars(k))
+pure func checkPictureAtArrival(seed: int) -> bool {
+  let s0 = start(seed, defaultSetup(), "default");
+  let s1 = foldl(\s line. feedAll(s, lineEvents(line, false)), s0, ["1py"]);
+  let v = observe(s1.st);
+  let before = match (observe(s0.st)).hindsight { None => true, Some(_) => false };
+  before && match v.hindsight {
+    None => false,
+    Some(h) => match h.look {
+      None => false,
+      Some(l) => l.state == h.actualState && l.world == h.world && match pictureOf(h) {
+        None => l.state == "sterile",
+        Some(p) => l.state != "sterile" && isHex64(p.key) && p.key == keyOf(conditionsWith(l, match h.biosphere { Some(b) => Some({ schema: b.schema, buckets: b.buckets }), None => None })) && (match h.biosphere { None => true, Some(_) => p.key != keyOf(conditions(l)) }) && not contains(p.prompt, l.host) && not contains(p.prompt, h.name)
+      }
+    }
+  }
+}
+
+test "pictureAtArrival: an arrival carries the look in orbit; a living world's picture key is its conditions' sha256 with its biosphere's trait slot (D-194), and its prompt names no world" { checkPictureAtArrival(7) && checkPictureAtArrival(126) }
+
+pure func lookFixture(teff: float, ins: float, r: float, lock: float, state: string) -> WorldLookView =
+  { world: "w", name: "Somewhere · world 2", host: "Somewhere", starTeffK: teff, starRadiusSun: 0.4, starMassSun: 0.4, starLuminositySun: 0.03, starAgeGyr: None,
+    orbitAu: Some(0.15), radiusEarth: Some(r), periodDays: Some(20.0), rocky: true, insolationEarth: Some(ins), teqK: Some(250.0), tidalLockGyr: Some(lock),
+    state: state, oxygen: true, methane: false, redEdge: true, source: "synthesised" }
+
+-- Same conditions, same picture: two worlds whose numbers differ inside the same buckets share the
+-- key and the prompt; a bucket that differs (the state, the star class, the light) changes the key;
+-- the canonical text round-trips; a corpus picture of other life or another star class never stands
+-- in for a world (distance None), one that differs in a bucket is further than an exact match.
+pure func checkPictureSameConditions() -> bool {
+  let a = lookFixture(3300.0, 0.9, 1.05, 0.0001, "complex");
+  let b = { lookFixture(3420.0, 1.02, 1.2, 0.3, "complex") | world: "x", name: "Elsewhere · HZ world", host: "Elsewhere" };
+  let c = lookFixture(3300.0, 0.9, 1.05, 0.0001, "microbial");
+  let d = lookFixture(5700.0, 0.9, 1.05, 0.0001, "complex");
+  let e = lookFixture(3300.0, 0.5, 1.05, 0.0001, "complex");
+  let ka = keyOf(conditions(a));
+  ka == keyOf(conditions(b)) && promptOf(conditions(a)) == promptOf(conditions(b)) &&
+  ka != keyOf(conditions(c)) && ka != keyOf(conditions(d)) && ka != keyOf(conditions(e)) &&
+  condsOfCanonical(canonical(conditions(a))) == Some(conditions(a)) &&
+  distance(conditions(a), conditions(b)) == Some(0) && distance(conditions(a), conditions(c)) == None && distance(conditions(a), conditions(d)) == None &&
+  (match distance(conditions(a), conditions(e)) { Some(n) => n > 0, None => false }) &&
+  starBucket(2700.0) == "M-late" && starBucket(5772.0) == "G" && starBucket(6500.0) == "F"
+}
+
+test "pictureSameConditions: the same buckets give the same key and prompt; any bucket that differs changes the key; the nearest corpus picture keeps the life and star class" { checkPictureSameConditions() }
+
+-- The tidal-locking time (Gladman et al. 1996): Earth at 1 AU is not locked in a billion years (about
+-- 5 Gyr), an Earth at 0.122 AU from a 0.35-sun M dwarf locks in well under a million years.
+pure func checkPictureLockPhysics() -> bool =
+  (match tidalLockGyr(1.0, 1.0, 1.0) { Some(t) => t > 3.0 && t < 8.0, None => false }) &&
+  (match tidalLockGyr(0.122, 1.0, 0.35) { Some(t) => t < 0.001, None => false }) &&
+  tidalLockGyr(0.0, 1.0, 1.0) == None && tidalLockGyr(1.0, 0.3, 1.0) == None
+
+-- The trait slot (D-194): without a biosphere the slot reads "none", so keys made before traits
+-- stay valid; with one, the schema id and the orbit-visible buckets join (energy, colour, realm,
+-- biome) and the prompt draws the biosphere's pigment and spread; buckets invisible from orbit
+-- (body, flight, mode, script) change nothing; another colour or another schema changes the key.
+pure func bioFixture(schema: string, colour: string, body: string) -> BioKey =
+  { schema: schema, buckets: [("star", "M"), ("stage", "complex"), ("energy", "oxygenic"), ("colour", colour), ("realm", "land"), ("biome", "terminator"),
+    ("body", body), ("flight", "giants"), ("mode", "-"), ("script", "-")] }
+pure func checkPictureTraitSlot() -> bool {
+  let a = lookFixture(3300.0, 0.9, 1.05, 0.0001, "complex");
+  let none = conditionsWith(a, None);
+  let t1 = conditionsWith(a, Some(bioFixture("biosphere-0.1.1", "near-black", "bilateral")));
+  let t2 = conditionsWith(a, Some(bioFixture("biosphere-0.1.1", "near-black", "radial")));
+  let t3 = conditionsWith(a, Some(bioFixture("biosphere-0.1.1", "dark-red", "bilateral")));
+  let t4 = conditionsWith(a, Some(bioFixture("biosphere-0.2.0", "near-black", "bilateral")));
+  let p1 = promptOf(t1);
+  none == conditions(a) && endsWith(canonical(none), "|traits=none") &&
+  endsWith(canonical(t1), "|traits=biosphere-0.1.1/energy:oxygenic,colour:near-black,realm:land,biome:terminator") &&
+  keyOf(t1) == keyOf(t2) && keyOf(t1) != keyOf(t3) && keyOf(t1) != keyOf(t4) && keyOf(t1) != keyOf(none) &&
+  contains(p1, "near-black") && contains(p1, "terminator") && not contains(p1, "bilateral") &&
+  condsOfCanonical(canonical(t1)) == Some(t1) &&
+  (match distance(t1, t3) { Some(n) => n >= 3, None => false })
+}
+
+test "pictureTraitSlot: the biosphere's orbit-visible buckets join the key under its schema id; none keeps the old keys; body plans share a picture" { checkPictureTraitSlot() }
+
+-- The daylight's colour (world-picture/3): the star's blackbody colour as a Sun-balanced camera
+-- records it is a condition of the key and a sentence of the prompt; a K-early star's daylight is
+-- faintly orange (#ffefe2), an M dwarf's deep orange (#ffc188 at 3,200 K), an F star's blue-white,
+-- the Sun's white; temperatures inside one bucket share the tint and the key.
+pure func checkPictureDaylight() -> bool {
+  let k = conditions(lookFixture(4950.0, 0.9, 1.05, 0.3, "complex"));
+  let k2 = conditions(lookFixture(5200.0, 0.9, 1.05, 0.3, "complex"));
+  let m = promptOf(conditions(lookFixture(3300.0, 0.9, 1.05, 0.0001, "complex")));
+  let f = promptOf(conditions(lookFixture(6500.0, 0.9, 1.05, 0.3, "complex")));
+  let g = promptOf(conditions(lookFixture(5772.0, 0.9, 1.05, 0.3, "complex")));
+  contains(canonical(k), "|star=K-early|tint=#ffefe2|") && keyOf(k) == keyOf(k2) &&
+  contains(promptOf(k), "faintly orange cast") && contains(promptOf(k), "#ffefe2") && contains(promptOf(k), "never pure white") &&
+  contains(m, "#ffc188") && contains(m, "strong orange cast") &&
+  contains(f, "#e6f2ff") && contains(f, "blue-white") &&
+  contains(g, "Its daylight is white, like sunlight on Earth.") && not contains(g, "#ffffff")
+}
+
+test "pictureDaylight: the starlight's blackbody colour is in the key and the prompt (K faintly orange, M orange-red, F blue-white, G white)" { checkPictureDaylight() }
+
+test "pictureLockPhysics: Earth at 1 AU spins (about 5 Gyr to lock); an M-dwarf habitable-zone Earth locks fast" { checkPictureLockPhysics() }
+
 export pure func loopVm(_u: int) -> string {
   let s7 = newGame(7, defaultSetup());
   verdict([
@@ -1785,6 +1970,9 @@ export pure func loopVm(_u: int) -> string {
     ("ribbonStable", checkRibbonStable()),
     ("arrivalChart", checkArrivalChart(7)),
     ("arrivalReport", checkArrivalReport(126) && checkArrivalReport(7)),
+    ("biosphereArrival", checkBiosphereArrival(126) && checkBiosphereArrival(11) && checkBiosphereArrival(7)),
+    ("biosphereHidden", checkBiosphereHidden(126) && checkBiosphereHidden(11)),
+    ("biosphereSeeded", checkBiosphereSeeded(7)),
     ("siriusAStar", checkSiriusAStar()),
     ("canonFreeMass", checkCanonFreeMass()),
     ("smallChances", checkSmallChances(7)),
@@ -1824,6 +2012,11 @@ export pure func loopVm(_u: int) -> string {
     ("holeOnChart", checkHoleOnChart(7)),
     ("holeHidesPass", checkHoleHidesPass(7)),
     ("holeScreens", checkHoleScreens(7)),
+    ("pictureAtArrival", checkPictureAtArrival(7) && checkPictureAtArrival(126)),
+    ("pictureSameConditions", checkPictureSameConditions()),
+    ("pictureLockPhysics", checkPictureLockPhysics()),
+    ("pictureTraitSlot", checkPictureTraitSlot()),
+    ("pictureDaylight", checkPictureDaylight()),
     ("fateRules", checkFateRules()),
     ("fateAtN", checkFateAtN(7) && checkFateAtN(11)),
     ("holeLensPhysics", checkHoleLensPhysics()),

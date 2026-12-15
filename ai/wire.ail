@@ -43,7 +43,7 @@ export type OkOut = { req: string, kind: string, sha256: string, body: string, a
 export type ErrOut = { req: string, code: string, provider: string, route: string }
 export type Out = OHello(HelloOut) | OOk(OkOut) | OErr(ErrOut) | OFatal({code: string, detail: string})
 
-export pure func errorCodes() -> [string] = ["bad_request", "no_key", "text_only", "budget", "provider_error", "bad_output", "timeout_internal"]
+export pure func errorCodes() -> [string] = ["bad_request", "no_key", "text_only", "budget", "provider_error", "bad_output", "timeout_internal", "key_rejected"]
 
 -- ------------------------------------------------------------ writing
 pure func q(s: string) -> string = encode(js(s))

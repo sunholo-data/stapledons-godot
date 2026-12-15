@@ -12,6 +12,7 @@ module stapledons/sim/loop/screens
 -- shown as a one-line caption until E1 brings pictures and sound.
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView)
+import ./picture (pictureOf)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonSpans, ribbonHeader, mergeSpans)
@@ -70,7 +71,7 @@ export pure func enhancementFor(s: ScreenId, v: View) -> Enhancement = match s {
   Plans => { slot: "portrait", ref: "the navigator, waiting" },
   Crew => { slot: "portrait", ref: "the five faces of the crew, as they feel now" },
   Timeline => { slot: "sound", ref: "hull hum, the beacon tone when news arrives" },
-  Hindsight => { slot: "picture", ref: match v.hindsight { Some(h) => "${h.name} at arrival", None => "no world yet" } },
+  Hindsight => { slot: "picture", ref: match v.hindsight { Some(h) => (match pictureOf(h) { Some(p) => "${h.name} from orbit · ${p.caption}", None => "${h.name} at arrival" }), None => "no world yet" } },
   Log => { slot: "picture", ref: "the logbook" },
   Notes => { slot: "portrait", ref: "the captain writing" },
   Help => { slot: "picture", ref: "the ship's manual" },
@@ -404,7 +405,7 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
     None => None
   },
   Hindsight => if v.phase != "survey" then None else match v.decision {
-    Some(d) => Some(choiceRows(d, w) ++ [[]] ++ (match v.hindsight { Some(h) => [[sp(Good, "◉ ${h.actualLabel}"), sp(Dim, " · "), sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ hindsightHead(h), None => [] })),
+    Some(d) => Some(choiceRows(d, w) ++ [[]] ++ (match v.hindsight { Some(h) => [[sp(Good, "◉ ${h.actualLabel}"), sp(Dim, " · "), sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ biosphereRows(h) ++ hindsightHead(h), None => [] })),
     None => None
   },
   _ => None
@@ -1092,7 +1093,7 @@ pure func hindsightScreen(v: View, w: int) -> [[Span]] = match v.hindsight {
     let colW = if bars then 19 else 11
     let pred = match h.predictedAtArrival { Some(b) => b, None => { p: [] } }
     let found = [[sp(Title, if v.phase == "survey" then "arrived " else "last arrival "), sp(Strong, h.name)],
-      [sp(Good, "◉ ${h.actualLabel}"), sp(Dim, " · "), sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]]
+      [sp(Good, "◉ ${h.actualLabel}"), sp(Dim, " · "), sp(Strong, h.outcomeTitle)], [sp(Dim, h.outcomeSummary)]] ++ biosphereRows(h)
     let lead = if bars then "" else " "
     let cols = [[sp(Dim, padText("", 14)), sp(Light, padText("${lead}light said", colW)), sp(Spire, padText(if h.predicted == "exact" then "${lead}predicted" else "${lead}no prediction", colW)), sp(Good, "there")]]
     let rows = map(\ix. {
@@ -1104,6 +1105,12 @@ pure func hindsightScreen(v: View, w: int) -> [[Span]] = match v.hindsight {
     }, enumerate(stateNames()))
     found ++ [[]] ++ cols ++ rows ++ [[]] ++ hindsightHead(h) ++ surveyOptions(v, w)
   }
+}
+
+-- D-194: the biosphere found there, in a few plain lines of at most 48 columns.
+pure func biosphereRows(h: HindsightView) -> [[Span]] = match h.biosphere {
+  None => [],
+  Some(b) => [[]] ++ map(\l. [sp(Good, l)], b.lines)
 }
 
 pure func hindsightHead(h: HindsightView) -> [[Span]] =

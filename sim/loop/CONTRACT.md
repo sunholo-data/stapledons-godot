@@ -312,7 +312,7 @@ offline line, undamaged.
 | `plan` | Option[`PlanView`] | The chosen, uncommitted plan |
 | `decision` | Option[`DecisionView`] | The decision the captain must answer (phase `decision` or `survey`) |
 | `cruise` | Option[`CruiseView`] | In flight (stopped mid-leg) |
-| `hindsight` | Option[`HindsightView`] | The newest arrival's report: the light at commit, the prediction frozen at commit, what was there |
+| `hindsight` | Option[`HindsightView`] | The newest arrival's report: the light at commit, the prediction frozen at commit, what was there, and `biosphere` (below) |
 | `legs` | [`LegView`] | Legs flown |
 | `recent` | [`Event`] | The last 60 events |
 | `actions` | [`Action`] | Same as `legal(s)` |
@@ -332,6 +332,16 @@ stocks before the key (`[engineering +14 trust] [Isha Rao -10 trust] [hold birth
 the leg takes no ship time),
 `affordable`, `massReserveFraction`, `predicted` (`exact` or `none`), `noPredictionReason`,
 `arrivalBelief`, `livingAtArrival`, `techAtArrival`, `offer`.
+
+`HindsightView.biosphere`: Option[`BiosphereView`] (D-194; loop-lab §1.8), the life found at a living
+world, present only in an arrival's report (D-68: nothing of it is in any View before the ship is
+there; `loop-test biosphereHidden`). `key`: the content key, ten closed buckets joined by `|` (star
+class, stage, energy, colour, realm, biome, body, flight, signal mode, script); `buckets`: the same as
+(field, value) pairs; `lines`: the report's description, each at most 48 columns; `traits`: every trait
+as `TraitView{key, value, label, source}`, label `Known` (physics, Earth's record) or `Speculation` (a
+design value). Drawn by `sunholo/biosphere` from the world's physics with uniforms keyed by the seed
+and the world id (`sim/loop/biosphere.ail`, called only by `truth.ail`). `schema`: the trait schema id
+(`biosphere-0.1.1`), which a picture key prefixes (`picture.BioKey`). JSON key `biosphere`.
 
 `UniverseView` (only in the chronicle): `mode` (`select`, `pure`, `dial`), `name`, `drawIndex`
 (select: the draw accepted; pure: 1; dial: 0), `oneInN` (select: draws per accepted universe on
@@ -393,6 +403,34 @@ Also: `record.input(key)` and `record.noted(key, note)` build inputs; `record.re
 replays a decoded file in its header's universe (an unknown setup id is an error); `record.replayDigest(r) -> string` is the byte witness
 the replay check compares (whole final state, final View, every event and refusal). `view.encodeView(v) -> string`
 is `encode(viewJson(v))`. Lines of any other `kind` are skipped by `decodeRun`, so later slices can add lines.
+
+## Pictures of worlds (D-193, loop-lab §4.2)
+
+`HindsightView.look: Option[WorldLookView]` is what the ship records of the world in orbit at an
+arrival (never before one; canon living-worlds.md §1): `world`, `name`, `host`, `starTeffK`,
+`starRadiusSun`, `starMassSun`, `starLuminositySun`, `starAgeGyr` (None until the star-age work),
+`orbitAu`, `radiusEarth`, `periodDays`, `rocky`, `insolationEarth`, `teqK`, `tidalLockGyr`, `state`,
+`oxygen`, `methane`, `redEdge`, `source` (`catalogued` `synthesised` `template`). JSON key `look`.
+
+`stapledons/sim/loop/picture` (pure, a client module) turns it into a picture:
+`pictureOf(h: HindsightView) -> Option[PictureRef]` for a world with life (any state but sterile):
+`{key, conds, prompt, caption, world, name, tArrive}`. `conditions(l)` are the buckets (star, age,
+light, size, spin, life, air, cover, traits), `canonical(cs)` their text
+(`world-picture/3|star=…|tint=…|…|traits=none`), `keyOf(cs)` its sha256: the same conditions give the same
+key and the same prompt in every game. `pictureWith(h, Some(bio))` fills the trait slot from a
+`BioKey {schema, buckets}` (D-194's BiosphereView buckets): `traits=<schema>/energy:…,colour:…,realm:…,biome:…`. `nearestOf(cs, entries)` picks the corpus picture that may
+stand in (the same life and star class, the fewest weighted differences, then the smaller key).
+
+A client that shows a picture records it in the run file after the inputs, one line per arrival:
+
+```
+{"kind":"picture","after":2,"key":"fb91…","sha256":"8976…","via":"corpus","shown":"fb91…","world":"synth:TauCeti:hz"}
+```
+
+`via`: `corpus` (this key's picture), `live` (painted now through the `ai/` service's `world` kind),
+`nearest` (`shown` is the stand-in's key), `none` (the caption only). `decodeRun` skips these lines,
+so a run plays identically with pictures on or off (AC15); the TUI's key log carries
+`<picture {…}>` lines, so `make play-replay` shows the same pictures offline.
 
 ## The time ribbon (L0c, presentation only)
 
