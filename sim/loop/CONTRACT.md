@@ -216,6 +216,39 @@ oxygen-methane, and the red edge, at the lensed S/N; those records replace the w
 telescope records. Events: `lens`, the rest's news and marks, `observe`, any `signal`, `lens`.
 A crew card that stops the rest early cuts the integration to the time held on the line.
 
+**The ship's log of its looks** (Mark, 2026-12-15: three looks at one star before he knew what `g`
+did). Every look that finishes adds a `state.LensLook` to `GameState.lensLooks`: the world, where
+the ship rested (`lensAt`: the star's host id, or `hole`), the lens by name (`the Sun`, the star's
+name, `the hole`), the Earth year it was done, the best S/N of the look's own lensed records of the
+world (0: too faint to read), the lens's gain over the Sun's, and whether radio was focused (a dark
+lens). It is the ship's own record, never the truth. The View carries it per world as
+`CandidateView.lensed`, and a look's card (`reasons`) opens with it:
+
+- not lensed yet: `not lensed yet: the ship's best record of it so far is S/N 153` (or that nothing
+  of it was read so far);
+- through the same lens again: `already lensed: through the Sun's lens in Earth year 4, S/N 7.2e9`,
+  then `the same lens reads it again at about that S/N: newer light, whose records replace the last
+  look's; nothing is added` (truth.weighedRecords: fresh optical records replace the older ones,
+  they are not combined). The repeat stays open: it is the captain's choice, made informed (D-21);
+- through another lens: the same first line, then `this lens is another: it focuses 10 times the
+  light the Sun's did, and radio too (no corona)` (from the hole after the Sun), or `…; it focuses no
+  radio, as the hole's did` (from a star after the hole).
+
+**In the TUI** (Mark, 2026-12-15: *"I don't see g hotkey in the bottom rail next to other hotkeys?
+does it make sense to be there?"*). With a look open and no star it can look at picked, the action
+bar shows one hint: the numbers it can look at, then g (`[2-13 then g] look through this star's
+lens`, or `the hole's lens` at the hole); Enter on it opens the chart to pick from. After a pick,
+`[g] look at world 3 through this star's lens` (`[g] ◉ lensed: world 3 again, this star's lens` for a
+world already lensed). `g` opens the look's card on the Plans panel and steps nothing: the lens, the
+costs on both clocks and in free mass, and every reason; the bar then offers only `[y] take the lens
+look (final)` and `[x] back out`. `y` or Enter steps `<n>g`; `x` or Esc backs out; any other key
+closes the card and does what it does. These are UI states only: the kernel's actions and the run
+record are unchanged, and a recorded `<n>g` replays as before. After the look the world stays picked
+and the screen says where the results are (the Bridge's "while away" line; the world's card on the
+Chart; the Log). A lensed world is marked `◉ lensed · the Sun, Earth year 4` under its row on the
+Chart and the Plans lists and `◉ lensed through the Sun's lens, Earth year 4: S/N 7.2e9` on its card
+(`screens_test lensBar`, `lensCard`, `lensed`; `loop-test lensFlow`).
+
 ## Canon's opening and the rogue black hole (loop-lab §1.7, D-192)
 
 `make play` starts canon's opening (`SETUP=canon-$(DIFFICULTY)`, `DIFFICULTY=standard` by default, 24,000 years;
@@ -337,7 +370,7 @@ offline line, undamaged.
 | `clocks` | `Clocks` | `shipYears`, `earthYears`, `captainAge`, `endAge`, `earthClockYears`, `earthYearsLeft`, `newestLightYears`, `newestLightAgeYears` |
 | `ship` | `ShipView` | `at`/`atName` (empty in flight), position `x y z` (ly), `distanceFromSolLy`, `freeMassKg`, `startMassKg`, `water`, `garden`, `cohesion`, `archiveTrust`, `signalIntel`, `calibration` (0..1), `legsFlown`, `radiatorK`, `hotRadiatorsAt`, `baskKgPerYear`, `baskedKg` (see "Basking") |
 | `needs` | `NeedsView` | finder.shipNeeds: ranked resource tightness, the tightest, the crew's need |
-| `candidates` | [`CandidateView`] | Listed while `docked`, `planned` or `survey` (empty in a `decision` and once `ended`). The chart: world, host, name, kind (`techno` `bio` `hz`), sure, snr, distance, light age now, signals, belief now, `livingNow` (chance of any living state in the ship's belief now, `strategy_decisions.livingProbOf`), `techNow` (chance of minds, `techProbOf`), `ageNote` (D-193: what the star's published age does to the chances, where it matters, e.g. `young star, 1.1 Gyr: too young for complex life`; at most 52 columns; `""` otherwise; from the estimate, never the hidden age; JSON `age_note`), and three `ProfileView`s |
+| `candidates` | [`CandidateView`] | Listed while `docked`, `planned` or `survey` (empty in a `decision` and once `ended`). The chart: world, host, name, kind (`techno` `bio` `hz`), sure, snr, distance, light age now, signals, belief now, `livingNow` (chance of any living state in the ship's belief now, `strategy_decisions.livingProbOf`), `techNow` (chance of minds, `techProbOf`), `ageNote` (D-193: what the star's published age does to the chances, where it matters, e.g. `young star, 1.1 Gyr: too young for complex life`; at most 52 columns; `""` otherwise; from the estimate, never the hidden age; JSON `age_note`), three `ProfileView`s, and `lensed` ([`LensedView`], the ship's own lens looks at this world, oldest first: `earthYears` when done, `lens` (`the Sun`, a star's name, `the hole`), `at` (where the ship rested), `snr` (the best S/N of the look's lensed records; 0 too faint), `radio` (focused too, a dark lens); JSON `lensed` with `earth_years` `lens` `at` `snr` `radio`; see "The lens look") |
 | `home` | Option[`CandidateView`] | The leg home (kind `home`, keys `hc hs hp`), when away from Sol (also listed, keyless, during `survey`) |
 | `plan` | Option[`PlanView`] | The chosen, uncommitted plan |
 | `decision` | Option[`DecisionView`] | The decision the captain must answer (phase `decision` or `survey`) |

@@ -11,7 +11,7 @@ module stapledons/sim/loop/screens
 -- Each screen carries one named enhancement slot ("picture: …", "portrait: …", "sound: …")
 -- shown as a one-line caption until E1 brings pictures and sound.
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
-  CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView)
+  CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, LensedView)
 import ./picture (pictureOf)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
@@ -38,7 +38,7 @@ export type NoteRec = { at: int, shipYears: float, earthYears: float, screen: st
 --   build     the play clone's short commit, shown in the title bar ("" in transcripts, so a
 --             replay compares byte for byte whatever build replays it)
 --   cursor    the Bridge's chosen item (homeItems), -1 when none is chosen: Enter does nothing then
-export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string], watch: string, watching: bool, build: string, cursor: int }
+export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string], watch: string, watching: bool, build: string, cursor: int, lens: string }
 
 -- A screen profile: which fields are on screen (design §6.2). `default` shows everything;
 -- A1c adds `lean` for the screen experiments.
@@ -295,7 +295,7 @@ pure func navGroups(v: View, screen: ScreenId, items: [HomeItem]) -> [[Span]] =
 pure func askGroup(v: View) -> [[Span]] = if any(\a. a.key == "v", v.actions) then [[keycap("v"), tx(" Archive")]] else []
 
 export pure func barRows(u: UiView, v: View, screen: ScreenId, w: int) -> [[Span]] = {
-  let items = nowItems(v, u.selected)
+  let items = if lensOpen(u, v) then lensCardItems() else nowItems(v, u.selected)
   match u.writing {
     Some(_) => packGroups([itemGroup(keyItem("Enter", "keep the note")), itemGroup(keyItem("Esc", "drop it"))], w),
     None => if u.watching then packGroups(map(itemGroup, [keyItem("any key", "the next tick"), keyItem("Esc", "run to the end"), keyItem("t", "change the tick")]) ++ [navGroup("n", "note"), navGroup("q", "quit")], w)
@@ -638,12 +638,50 @@ pure func starItems(v: View, sel: int) -> [HomeItem] =
         filter(\pr. legalHere(v, pr.key) && burnLetter(pr.kind) != "", c.profiles)),
       None => []
     }
-    let lens = match candidateBy(v, sel) {
-      Some(c) => if c.kind != "home" && legalHere(v, "${show(c.index)}g") then [{ key: "g", label: "lens look at star ${show(c.index)}", press: "g", action: "${show(c.index)}g" }] else [],
-      None => []
-    }
-    pick ++ home ++ burns ++ lens
+    pick ++ home ++ burns
   }
+
+-- The lens look (loop-lab §1.6; Mark, 2026-12-15: "I don't see g hotkey in the bottom rail next to
+-- other hotkeys? does it make sense to be there?"). The lens is the body the ship rests at: a star,
+-- or the rogue black hole. Before a star the lens can look at is picked, one hint: the numbers it
+-- can look at, then g (Enter opens the chart to pick from, like the pick item). Once one is picked,
+-- g looks at that world. Short enough for 48 columns (the bar is never clipped).
+pure func lensWord(v: View) -> string = if v.ship.at == "hole" then "the hole's lens" else "this star's lens"
+
+pure func lensKey(c: CandidateView) -> string = "${show(c.index)}g"
+
+pure func lensable(v: View) -> [CandidateView] = filter(\c. c.kind != "home" && legalHere(v, lensKey(c)), v.candidates)
+
+pure func lensItems(v: View, sel: int) -> [HomeItem] =
+  if not starKeysLive(v) then [] else {
+    let cs = lensable(v)
+    match find(\c. isSel(c, sel), cs) {
+      Some(c) => [{ key: "g", label: if length(c.lensed) > 0 then "◉ lensed: world ${show(c.index)} again, ${lensWord(v)}" else "look at world ${show(c.index)} through ${lensWord(v)}", press: "g", action: lensKey(c) }],
+      None => if length(cs) == 0 then [] else {
+        let lo = foldl(\m c. minInt(m, c.index), 1000000, cs)
+        let hi = foldl(\m c. maxInt(m, c.index), 0, cs)
+        [{ key: "${if lo == hi then show(lo) else "${show(lo)}-${show(hi)}"} then g", label: "look through ${lensWord(v)}", press: "m", action: "" }]
+      }
+    }
+  }
+
+-- g opens the lens look's card (Mark, 2026-12-15: g went straight back to the Bridge, the look
+-- already taken): the UI holds the look's key until y (or Enter) takes it or x (or Esc) backs out;
+-- the kernel does not step before. While the card is open the bar offers exactly those two.
+export pure func lensOpen(u: UiView, v: View) -> bool = u.lens != "" && legalHere(v, u.lens)
+
+pure func lensCardItems() -> [HomeItem] =
+  [{ key: "y", label: "take the lens look (final)", press: "y", action: "" }, { key: "x", label: "back out", press: "x", action: "" }]
+
+-- The card: where the look goes, the gain, the S/N, the radio (the action's reasons, D-21), and
+-- what it costs on both clocks and in free mass, before the key.
+pure func lensCard(v: View, k: string) -> [[Span]] = match find(\a. a.key == k, v.actions) {
+  None => [],
+  Some(a) => [[sp(Light, "◉ "), sp(Strong, a.label), sp(Dim, "  nothing moves until you take it")],
+    [tx("   "), sp(Ship, "+${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth"), sp(Mass, "  ${kilograms(a.cost.massKg)} free mass")]] ++
+    map(\r. [sp(Dim, "   · "), tx(r)], a.reasons) ++
+    [[tx("   "), keycap("y"), sp(Bad, " take it: final, the clocks move  "), keycap("x"), tx(" back out")], []]
+}
 
 -- Every action open now, as the player keys it: the commit and the cancel, the star keys, then
 -- every other kernel action (waits, listening, the end, a decision's or a survey's options) with
@@ -651,7 +689,7 @@ pure func starItems(v: View, sel: int) -> [HomeItem] =
 export pure func nowItems(v: View, sel: int) -> [HomeItem] = {
   let plan = filter(\it. legalHere(v, it.key), [{ key: "y", label: "commit: final, nothing undoes it", press: "y", action: "y" }, { key: "x", label: "cancel the plan", press: "x", action: "x" }])
   let rest = map(\a. { key: a.key, label: itemLabel(v.actions, a), press: a.key, action: a.key }, filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens", v.actions))
-  plan ++ starItems(v, sel) ++ rest
+  plan ++ starItems(v, sel) ++ lensItems(v, sel) ++ rest
 }
 
 export pure func homeItems(v: View, sel: int) -> [HomeItem] = nowItems(v, sel)
@@ -802,7 +840,7 @@ pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]
     [[sp(Warn, "  ◆ minds"), sp(Good, "  ● life"), sp(Plain, "  ○ HZ only")] ++ (if any(\c. c.kind == "hole", v.candidates) then [sp(Bad, "  ◉ hole")] else [])]
   let live = starKeysLive(v)
   let lw = if besidePlot then minInt(66, w - cw - 10) else w
-  let list = [listHeader(p, live, lw)] ++ map(\c. candidateRow(p, live, c, u.selected, lw), take(13, cs))
+  let list = [listHeader(p, live, lw)] ++ flatMap(\c. [candidateRow(p, live, c, u.selected, lw)] ++ lensedRows(c), take(13, cs))
   let hint = if live then "press a star's number for its reason card: ship years, Earth years, mass, light on arrival"
     else if length(cs) == 0 then "no destinations while a decision waits" else "↑↓ look at a star: costs as of now, recalculated after the survey · choose the survey first (the action bar)"
   let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w), None => [[sp(Dim, hint)]] }
@@ -879,7 +917,32 @@ pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] 
   let now = if c.kind == "home" then [] else [sp(Dim, "   the light says now: "), sp(Good, "life "), tx(chance(c.livingNow)), sp(Warn, "  minds "), tx(chance(c.techNow))]
   let sig = if now == [] && c.signals == [] then [] else [now ++ (if c.signals == [] then [] else [sp(Dim, "  · seen: ${join(", ", c.signals)}")])]
   let age = if c.ageNote == "" then [] else [[sp(Dim, "   "), sp(Warn, c.ageNote)]]
-  [head] ++ sig ++ age ++ asOfNow(v) ++ profileHeaderRows(p, w) ++ flatMap(\pr. profileRows(p, v, pr, w), c.profiles) ++ offerLines(p, v, c)
+  [head] ++ lensedCard(c) ++ sig ++ age ++ asOfNow(v) ++ profileHeaderRows(p, w) ++ flatMap(\pr. profileRows(p, v, pr, w), c.profiles) ++ offerLines(p, v, c)
+}
+
+-- A world the ship has looked at through a lens (Mark, 2026-12-15: three looks at one star before
+-- he knew what g did) is marked wherever a target is picked: "◉ lensed" under its row on the Chart
+-- and the Plans lists (through which lens, the Earth year), and on its card with what the look
+-- read. From the View's lensed (the ship's own log of its looks), never the truth.
+pure func lastLensed(c: CandidateView) -> Option[LensedView] = foldl(\acc l. Some(l), None, c.lensed)
+
+pure func lensedRows(c: CandidateView) -> [[Span]] = match lastLensed(c) {
+  Some(l) => [[tx("       "), sp(Light, "◉ lensed"), sp(Dim, " · ${l.lens}, Earth year ${thousands(roundInt(l.earthYears))}")]],
+  None => []
+}
+
+pure func expOf(x: float, e: int) -> int = if x < 10.0 || e > 300 then e else expOf(x / 10.0, e + 1)
+
+pure func pow10(n: int) -> float = if n <= 0 then 1.0 else 10.0 * pow10(n - 1)
+
+pure func sciShort(x: float) -> string = if x < 1000.0 then fixed(x, 0) else { let e = expOf(x, 0); "${fixed(x / pow10(e), 1)}e${show(e)}" }
+
+pure func lensedCard(c: CandidateView) -> [[Span]] = match lastLensed(c) {
+  Some(l) => [[sp(Light, "   ◉ lensed"), tx(" through ${l.lens}'s lens, Earth year ${thousands(roundInt(l.earthYears))}: "),
+    tx(if l.snr > 0.0 then "S/N ${sciShort(l.snr)}" else "too faint to read")] ++
+    (if l.radio then [sp(Dim, ", radio focused too")] else []) ++
+    (if length(c.lensed) > 1 then [sp(Dim, " (${show(length(c.lensed))} looks)")] else [])],
+  None => []
 }
 
 -- The rogue black hole's card (§1.7): what the ship knows of it, then the burns there (priced to
@@ -961,9 +1024,9 @@ pure func plansScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = matc
       Some(pl) => [[sp(Strong, "chosen "), tx("${pl.name} by ${profileShort(pl.profile)} "), sp(Ship, " ${years(pl.cost.shipYears)} ship y"), sp(Earth, "  ${years(pl.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(pl.cost.massKg)}")], []]
       None => []
     }
-    let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w) ++ lensRows(v, c, w) ++ [[]], None => [] }
+    let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w) ++ (if lensOpen(u, v) then [] else lensRows(v, c, w)) ++ [[]], None => [] }
     let others = if length(cs) == 0 then [] else [[sp(Title, "destinations"), sp(Dim, "  (a number opens its card; then c conserve · s cruise · p push)")], plansHeader(p, w)] ++ flatMap(\c. plansRows(p, v, c, w), filter(\c. not isSel(c, u.selected), cs))
-    plan ++ card ++ others ++ [[]] ++ otherActions(v, w)
+    (if lensOpen(u, v) then lensCard(v, u.lens) else []) ++ plan ++ card ++ others ++ [[]] ++ otherActions(v, w)
   }
 }
 
@@ -1178,7 +1241,7 @@ pure func helpScreen(w: int) -> [[Span]] =
    [tx("   "), keycap("z"), tx(" study its life a year  "), keycap("Z"), tx(" ten years, from orbit: only where the arrival found life")],
    [tx("   "), keycap("d"), tx(" listen a day  "), keycap("a"), tx(" listen 30 days with the dish (both clocks run; candidates looked at again)")],
    [tx("   every rest keeps starlight as drive energy (☀ +kg)   "), keycap("u"), tx(" hot radiators, so rests keep more")],
-   [tx("   "), keycap("g"), tx(" lens look at the picked star: fly out on this star's focal line opposite it, 90 days, and back")],
+   [tx("   "), keycap("g"), tx(" lens look at the picked world: its card first, then "), keycap("y"), tx(" takes it, "), keycap("x"), tx(" backs out; fly out on the focal line of the star (or the hole) the ship rests at, opposite the world, and back")],
    [tx("   "), keycap("v"), tx(" ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you answer a crew card, its speaker answers you")],
    [tx("   "), keycap("n"), tx(" write a note (it never changes the game)  "), keycap("q"), tx(" quit (the run is saved)")],
    [tx("   "), keycap("←"), keycap("→"), tx(" or "), keycap("Tab"), tx(" the panels  "), keycap("Esc"), tx(" or "), keycap("b"), tx(" home (the Bridge)  on the Bridge "), keycap("↑"), keycap("↓"), tx(" choose, "), keycap("Enter"), tx(" does it")],
@@ -1207,7 +1270,7 @@ pure func endingTitle(kind: string) -> string = match kind {
 pure func visitedName(legs: [LegView], id: string) -> string = match find(\l. l.to == id, legs) { Some(l) => l.toName, None => id }
 
 pure func chronicleScreen(v: View, w: int) -> [[Span]] = match v.ending {
-  None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", cursor: 0 - 1 }, v, w),
+  None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", cursor: 0 - 1, lens: "" }, v, w),
   Some(c) => {
     let bw = maxInt(10, minInt(40, w - 52))
     [[sp(Title, "chronicle  "), sp(Strong, endingTitle(c.kind))], [sp(Dim, c.text)], []] ++
@@ -1254,7 +1317,9 @@ pure func plansNarrow(w: int) -> bool = w < 80
 
 pure func plansProfile(p: Profile, w: int) -> Profile = if w >= 90 then p else { p | lightAge: false }
 
-pure func plansRows(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] =
+pure func plansRows(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = plansRowsOf(p, v, c, w) ++ lensedRows(c)
+
+pure func plansRowsOf(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] =
   if not plansNarrow(w) then [plansRow(plansProfile(p, w), v, c)] else {
     let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(c.name)]
     match find(\pr. pr.kind == "standard_cruise", c.profiles) {

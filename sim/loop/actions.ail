@@ -7,7 +7,7 @@ module stapledons/sim/loop/actions
 -- profiles or from the decision's own effect record (D-21). No formula here.
 
 import stapledons/sim/loop/types (Action, Cost, noCost)
-import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Council, Over, loopParams, origin)
+import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Council, Over, loopParams, origin)
 import stapledons/sim/loop/truth (WorldPos)
 import stapledons/sim/loop/knowledge (Knowledge, predictAt)
 import stapledons/sim/data/presets (Preset, presetOf)
@@ -24,7 +24,7 @@ import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun
 import stapledons/sim/loop/lens (LensGeom, DarkLens, lensGeometry, lensIntegrationYears, sunRadioFocusAu, darkLens, darkLensGeometry, shipSpanM, tideLimitG)
 import stapledons/sim/loop/bask (Bask, baskAt, heatCeilingW, radiatorKAt, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears, restGainKg)
 import stapledons/sim/loop/study (Gain, kindOfState, teachOf, gainOf, kindWords)
-import stapledons/sim/loop/hole (holeId, holeAt, holeDistanceLy, holeMassSun, holeSpeedKmS)
+import stapledons/sim/loop/hole (holeId, holeAt, holeDistanceLy, holeMassSun, holeSpeedKmS, groupedYears)
 import pkg/sunholo/observe/belief (HostFGK)
 import std/math (floatToInt, intToFloat, round)
 import std/string (formatFixed)
@@ -540,6 +540,35 @@ pure func sciText(x: float) -> string =
 pure func digitsOf(x: float, e: int) -> int = if x < 10.0 || e > 300 then e else digitsOf(x / 10.0, e + 1)
 pure func tenTo(n: int) -> float = if n <= 0 then 1.0 else 10.0 * tenTo(n - 1)
 
+-- The lens a look goes through, by name: the Sun, the star the ship rests at, or the hole.
+export pure func lensName(p: LensPlan) -> string = match p.dark { Some(_) => "the hole", None => if p.here.host == "Sol" then "the Sun" else p.here.name }
+
+pure func ratioText(x: float) -> string = if x >= 10.0 then sciText(x) else if x >= 0.1 then formatFixed(x, 1) else formatFixed(x, 3)
+
+pure func snrWords(x: float) -> string = if x > 0.0 then "S/N ${sciText(x)}" else "too faint to read"
+
+-- A repeat look's card says so first (Mark, 2026-12-15), from the ship's own log (state.LensLook):
+-- when and through which lens it looked, and what it read. Through the same lens a look reads the
+-- world again at about that S/N and its records replace the last look's (truth.weighedRecords: fresh
+-- optical records replace older ones; they are not combined), so it adds newer light, nothing more.
+-- Through another lens, what differs: the gain, and radio at a dark lens. A world not lensed yet:
+-- the best S/N of the ship's records so far.
+pure func lensBefore(s: GameState, p: LensPlan) -> [string] = {
+  let o = p.option;
+  let lastLook = foldl(\acc l. if l.world == o.world then Some(l) else acc, None, s.lensLooks);
+  match lastLook {
+    None => [if o.snr > 0.0 then "not lensed yet: the ship's best record of it so far is S/N ${sciText(o.snr)}" else "not lensed yet, and nothing of it read so far: the first look at the planet itself"],
+    Some(l) => {
+      let was = "already lensed: through ${l.lens}'s lens in Earth year ${groupedYears(l.earthYears)}, ${snrWords(l.snr)}";
+      if l.lensAt == s.at then [was, "the same lens reads it again at about that S/N: newer light, whose records replace the last look's; nothing is added"]
+      else {
+        let radio = match p.dark { Some(_) => if l.radio then "" else ", and radio too (no corona)", None => if l.radio then "; it focuses no radio, as the hole's did" else "" };
+        [was, "this lens is another: it focuses ${ratioText(p.geom.gainRelSun / l.gainRelSun)} times the light ${l.lens}'s did${radio}"]
+      }
+    }
+  }
+}
+
 pure func lensAction(s: GameState, p: LensPlan, radioAu: float) -> Action = {
   key: "${show(p.option.index)}g",
   kind: "lens",
@@ -547,11 +576,11 @@ pure func lensAction(s: GameState, p: LensPlan, radioAu: float) -> Action = {
   target: p.option.world,
   choice: "",
   cost: lensCost(p),
-  reasons: match p.dark { Some(dl) => darkLensReasons(p, dl), None => ["fly ${formatFixed(p.geom.focalAu, 0)} AU behind ${p.here.name}, opposite the world, and back",
+  reasons: lensBefore(s, p) ++ (match p.dark { Some(dl) => darkLensReasons(p, dl), None => ["fly ${formatFixed(p.geom.focalAu, 0)} AU behind ${p.here.name}, opposite the world, and back",
     "${p.here.name}'s gravity focuses its light ${sciText(p.geom.gain)} times at 1 micron",
     "90 days on the line: S/N ${sciText(p.geom.twinSnr)} for an Earth twin ${lyText(p.geom.distanceLy)} ly away",
     if p.here.host == "Sol" then "radio gains nothing here: the corona moves the hydrogen line's focus out to ${formatFixed(radioAu / 63241.077, 2)} ly"
-    else "radio gains nothing here: no lens assumed for this star's corona"] }
+    else "radio gains nothing here: no lens assumed for this star's corona"] })
 }
 
 -- The dark lens's card (D-21): where, the gain, the S/N, the radio, the tides, the flip.
