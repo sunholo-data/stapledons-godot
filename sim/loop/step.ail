@@ -26,7 +26,8 @@ import stapledons/sim/loop/knowledge (literature, believe, learn, learnArrival, 
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
-import stapledons/sim/loop/actions (worldName, baskHere, restGain, driveText, kelvinText, buildKey, studyHere, studyGain, studySpans, LensPlan, lensPlanOf, lensOnLineYears, lensFlipKg, lensRadioGain, lensName)
+import stapledons/sim/loop/actions (worldName, baskHere, restGain, driveText, kelvinText, buildKey, studyHere, studyGain, studySpans, LensPlan, lensPlanOf, lensOnLineYears, lensFlipKg, lensRadioGain, lensName,
+  SurveyPlan, SurveyStop, surveyPlanOf, lensedHere, legTo, surveyLensName)
 import stapledons/sim/loop/lens (lensIntegrationYears)
 import stapledons/sim/loop/hole (holeId, holeName, holeAt, holeStartLy, holeMassSun, holeSpeedKmS, throwPlan, groupedYears, yearsAgoWords)
 import stapledons/sim/loop/study (noLessons, addYears, builtShare, kindWords)
@@ -801,14 +802,122 @@ pure func lensStep(s: GameState, a: Action) -> (GameState, [Event]) =
             let held = s1.tau - s.tau - 2.0 * p.trip.cost.shipYears;
             let heldS = (if held > 0.0 then held else 0.0) * julianYearS();
             let (s2, oevs) = lookAround(settled(s1t), 0.0, heldS, false);
-            let ls = lensScan(s2.truth, p.geom.focalPos, s2.t, o.world, p.geom.gainRelSun, heldS, s2.beliefs, s2.radioLedger, s2.knowledge.predictive,
+            let ls = lensScan(s2.truth, p.geom.focalPos, s2.t, o.world, p.geom.rate, heldS, s2.beliefs, s2.radioLedger, s2.knowledge.predictive,
               lensRadioGain(p), s2.looks + 1, s2.radioCands);
             let s3 = refreshOptions(relearn({ s2 | pos: home(s2), beliefs: mergeBeliefs(s2.beliefs, ls.beliefs),
-              radioLedger: s2.radioLedger ++ ls.radio, radioCands: s2.radioCands ++ ls.newCands, looks: if dark then s2.looks + 1 else s2.looks }));
+              radioLedger: s2.radioLedger ++ ls.radio ++ ls.techno, radioCands: s2.radioCands ++ ls.newCands, looks: if dark then s2.looks + 1 else s2.looks }));
             let heard = if dark then (if any(\r. r.detected, ls.radio) then " The dish, focused too, heard the world." else " The dish, focused too, heard nothing from the world.") else "";
             let seen = if ls.records - length(ls.radio) == 0 then "The lensed light is too faint to read." else "A whole-planet spectrum, the planet resolved from its star.";
             let what = "${seen}${heard}";
             (logLensLook(s3, s.at, p, ls.beliefs), [le] ++ revs ++ oevs ++ [eventNow(s3, "lens", "The lens look at ${o.name} is done", what)])
+          }
+        }
+      }
+    }
+  }
+
+-- ------------------------------------------------------------------ the deep survey (D-196)
+
+-- The deep survey (actions.surveyPlanOf): the ship flies the focal sphere world to world, holds
+-- at each reading point as a lens look does, then flies back to where it began. Each leg runs as
+-- a rest over its ship time (the crew's years, Earth's news, the limits), then Earth's clock takes
+-- its extra coordinate time; the free mass pays each leg (and at the hole each flip) as it flies.
+-- At each stop the dish listens and the telescope records the world (truth.lensScan), and the
+-- world is tagged as lensed through this lens.
+--   a crew card  stops the tour where it rises: the stops already read are kept; the stop it
+--                interrupts keeps what was held there; the rest are not flown and not charged;
+--                the ship flies straight back (its clocks and mass charged in full, no rest: the
+--                card is waiting). The player answers the card as after any rest.
+pure func nonNegY(x: float) -> float = if x > 0.0 then x else 0.0
+
+pure func isCouncil(s: GameState) -> bool = match s.phase { Council(_) => true, _ => false }
+
+-- What a lens look's technosignatures say, in words (empty if none seen).
+pure func technoWords(rs: [Observation]) -> string {
+  let seen = filter(\o. o.detected, rs);
+  let names = flatMap(\o. if quantityName(o.quantity) == "cf4" then ["CF4"] else if quantityName(o.quantity) == "cfc11" then ["CFC-11"] else if quantityName(o.quantity) == "night_lights" then ["lights on its night side"] else [], seen);
+  if length(names) == 0 then "" else " Technosignatures: ${join(", ", names)}."
+}
+
+pure func surveyRadioGain(p: SurveyPlan) -> float = match p.dark { Some(dl) => dl.radioGain, None => 0.0 }
+pure func surveyFlip(p: SurveyPlan) -> float = match p.dark { Some(dl) => (loopParams()).mEffKg * dl.flipPhi, None => 0.0 }
+
+-- One stop: (state, events, over, interrupted).
+-- The ship's log of a survey stop (state.LensLook), as a single look logs itself.
+pure func logSurveyLook(s: GameState, at: string, p: SurveyPlan, st: SurveyStop, fresh: [WorldBelief]) -> GameState {
+  let w = st.option.world;
+  let mine = match find(\b. b.world == w, fresh) { Some(b) => b.records, None => [] };
+  let best = foldl(\m r. if startsWith(r.instrument, "lens:") && r.snr > m then r.snr else m, 0.0, mine);
+  { s | lensLooks: s.lensLooks ++ [{ world: w, lensAt: at, lens: surveyLensName(p), earthYears: s.t, snr: best, gainRelSun: st.geom.gainRelSun, radio: surveyRadioGain(p) > 0.0 }] }
+}
+
+pure func surveyLeg(s: GameState, lensAt: string, p: SurveyPlan, st: SurveyStop) -> (GameState, [Event], bool, bool) {
+  let out = { s | pos: st.geom.focalPos, ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - st.leg.cost.massKg - surveyFlip(p) } };
+  let (s1, revs, over) = advanceRest(out, st.leg.cost.shipYears + st.geom.holdYears);
+  if over then (s1, revs, true, false)
+  else {
+    let s1t = { s1 | t: s1.t + nonNegY(st.leg.cost.earthYears - st.leg.cost.shipYears), pos: st.geom.focalPos };
+    if s1t.t >= s.setup.earthClockYears then { let (s2, e2) = endWith(s1t, "earth_clock"); (s2, revs ++ e2, true, false) }
+    else {
+      let heldS = nonNegY(s1.tau - s.tau - st.leg.cost.shipYears) * julianYearS();
+      let dark = surveyRadioGain(p) > 0.0;
+      let (s2, oevs) = lookAround(settled(s1t), 0.0, heldS, false);
+      let ls = lensScan(s2.truth, st.geom.focalPos, s2.t, st.option.world, st.geom.rate, heldS, s2.beliefs, s2.radioLedger, s2.knowledge.predictive,
+        surveyRadioGain(p), s2.looks + 1, s2.radioCands);
+      let s3a = relearn({ s2 | beliefs: mergeBeliefs(s2.beliefs, ls.beliefs), radioLedger: s2.radioLedger ++ ls.radio ++ ls.techno,
+        radioCands: s2.radioCands ++ ls.newCands, looks: if dark then s2.looks + 1 else s2.looks });
+      let s3 = if heldS > 0.0 then logSurveyLook(s3a, lensAt, p, st, ls.beliefs) else s3a;
+      let seen = if heldS <= 0.0 then "The crew called the ship away before it reached the line." else if ls.records - length(ls.radio) == 0 then "The lensed light is too faint to read." else "A whole-planet spectrum.";
+      let heard = if dark then (if any(\r. r.detected, ls.radio) then " The dish heard the world." else " The dish heard nothing from the world.") else "";
+      (s3, revs ++ oevs ++ [eventNow(s3, "deep_survey", "The survey reads ${st.option.name}", "${seen}${technoWords(ls.techno)}${heard}")], false, isCouncil(s1))
+    }
+  }
+}
+
+-- The stops in order, until the voyage ends or a card rises: (state, events, over, interrupted).
+pure func surveyStops(s: GameState, lensAt: string, p: SurveyPlan, stops: [SurveyStop], evs: [Event]) -> (GameState, [Event], bool, bool) =
+  match stops {
+    [] => (s, evs, false, false),
+    st :: rest => {
+      let (s1, e1, over, intr) = surveyLeg(s, lensAt, p, st);
+      if over || intr then (s1, evs ++ e1, over, intr) else surveyStops(s1, lensAt, p, rest, evs ++ e1)
+    }
+  }
+
+-- The way back without a rest (a card is waiting): its clocks and mass in full.
+pure func flyBackNow(s: GameState, bp: BurnProfile, home: Vec3) -> GameState =
+  { s | tau: s.tau + bp.cost.shipYears, t: s.t + bp.cost.earthYears, pos: home, ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - bp.cost.massKg } }
+
+-- The way back from where a card stopped the tour (priced afresh; the plan's last leg if it cannot be).
+pure func backLeg(s: GameState, p: SurveyPlan, home: Vec3) -> BurnProfile = match legTo(s, s.pos, "lens:back", home) { Some(b) => b, None => p.back }
+
+-- The way back as a rest; a card on the way stops the rest and the remainder is flown at once.
+pure func flyBackRest(s: GameState, bp: BurnProfile, home: Vec3) -> (GameState, [Event], bool) {
+  let (r1, re, ro) = advanceRest({ s | ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - bp.cost.massKg } }, bp.cost.shipYears);
+  let flown = r1.tau - s.tau;
+  if ro then (r1, re, true)
+  else if isCouncil(r1) then ({ r1 | tau: r1.tau + nonNegY(bp.cost.shipYears - flown), t: r1.t + nonNegY(bp.cost.earthYears - flown) }, re, false)
+  else ({ r1 | t: r1.t + nonNegY(bp.cost.earthYears - bp.cost.shipYears) }, re, false)
+}
+
+pure func surveyStep(s: GameState, a: Action) -> (GameState, [Event]) =
+  match surveyPlanOf(s, \w. lensedHere(s, w)) {
+    None => (s, []),
+    Some(p) => {
+      let home = \st. if s.at == holeId() then restPos(s, st.t) else s.pos;
+      let le = eventNow(s, "deep_survey", a.label, "${show(length(p.stops))} worlds, shortest order first.");
+      let (s1, evs, over, intr) = surveyStops(s, s.at, p, p.stops, []);
+      if over then ({ s1 | pos: home(s1) }, [le] ++ evs)
+      else {
+        let (s2, bevs, bover) = if intr then (flyBackNow(s1, backLeg(s1, p, s.pos), s.pos), [], false) else flyBackRest(s1, p.back, s.pos);
+        if bover then ({ s2 | pos: home(s2) }, [le] ++ evs ++ bevs)
+        else {
+          let s3 = { s2 | pos: home(s2) };
+          if s3.t >= s.setup.earthClockYears then { let (s4, e4) = endWith(s3, "earth_clock"); (s4, [le] ++ evs ++ bevs ++ e4) }
+          else {
+            let s4 = refreshOptions(s3);
+            let n = length(filter(\st. lensedHere(s4, st.option.world), p.stops));
+            (s4, [le] ++ evs ++ bevs ++ [eventNow(s4, "deep_survey", "The deep survey is done", "${show(n)} of ${show(length(p.stops))} worlds read through ${p.here.name}'s lens; the ship is back.")])
           }
         }
       }
@@ -842,6 +951,7 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
   else if a.kind == "build" then buildRadiators(s)
   else if a.kind == "study" then Ok(studyStep(s, a))
   else if a.kind == "lens" then Ok(lensStep(s, a))
+  else if a.kind == "deepsurvey" then Ok(surveyStep(s, a))
   else if a.kind == "end" then Ok(endWith(s, "ended_at_sol"))
   else if a.kind == "ask" then Ok((s, []))
   else Err({ key: a.key, reason: "unknown action kind ${a.kind}" })
@@ -883,7 +993,7 @@ pure func refusalFor(s: GameState, key: string) -> Refusal =
 
 -- The stretch of time a step moved, for the Bridge's "while you were away" line: the clocks
 -- before and after (their difference is the time passed) and the news and answers received.
-pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "study" || kind == "lens"
+pure func movesTime(kind: string) -> bool = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "study" || kind == "lens" || kind == "deepsurvey"
 
 pure func stretchOf(before: GameState, after: GameState, kind: string, evs: [Event]) -> StretchView {
   let news = filter(\e. e.kind == "news", evs);

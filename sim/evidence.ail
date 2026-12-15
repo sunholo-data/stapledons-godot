@@ -45,9 +45,15 @@ module stapledons/sim/evidence
 --                    carrier). Every technological world leaks the TV class; a
 --                    world whose keyed rank is below radarShare also crosses
 --                    the ship with a radar beam during the look.
---   left out         glint (needs crescent phase), industrial gases, night
---                    lights, waste heat, artificial transits and beacons: no
---                    registry budget or no instrument ruling yet. Receiver
+--   lens look        (lensLook, loop-lab §1.6, D-196) the whole planet's light on a
+--                    lens's focal line: its spectrum, and the technosignatures in
+--                    it, industrial gases (CF4, CFC-11) and night lights
+--                    (sunholo/observe techno), at the S/N the lens's noise allows
+--                    (the Sun's corona; a black hole has none).
+--   left out         glint (needs crescent phase), waste heat and artificial
+--                    transits: no registry budget or no instrument ruling yet;
+--                    industrial gases and night lights outside a lens look (the
+--                    telescope alone reads neither at these ranges). Receiver
 --                    false alarms. Worlds in the ship's own system (closer
 --                    than inSystemLy): arrival is a different observation.
 import ./data/detect (Suite, Telescope, Receiver, Leak, assumedGeomAlbedo, radarShare, radarProgrammesPerWorld, imagingSnr, clearsIwa, aboveFloor, leakSnr, leakReachLy)
@@ -60,13 +66,15 @@ import pkg/sunholo/worlds/propagate (Belief as WorldsBelief)
 import pkg/sunholo/worlds/occurrence (MDwarf)
 import pkg/sunholo/worlds/planet_model (centralRadiusEarth)
 import pkg/sunholo/observe/lightcone (seenAt)
-import pkg/sunholo/observe/belief (Signal, O2, O2CH4, RedEdge, Leakage, Beacon, HostClass, HostFGK, HostM, Observation as BeliefObs, Posterior, likelihood, stateOfIndex, posterior, pLife, pMind, pLifeCeiling)
+import pkg/sunholo/observe/belief (Signal, O2, O2CH4, RedEdge, Leakage, Beacon, IndustrialGas, NightLights, HostClass, HostFGK, HostM, Observation as BeliefObs, Posterior, likelihood, stateOfIndex, posterior, pLife, pMind, pLifeCeiling)
+import pkg/sunholo/observe/belief (Technological as BTechnological)
 import pkg/sunholo/observe/constants (pi, lightYearM, auM, earthRadiusM, solarRadiusM, snrHint, snrStrong)
 import pkg/sunholo/observe/photon (Blackbody, planetContrast, photonRate, snr as photonSnr, darkRate)
 import pkg/sunholo/observe/link (fluxWm2, sefdWm2Hz)
 import pkg/sunholo/observe/ladder (typicalRadarOnS, areciboRandomLitShare)
 import pkg/sunholo/observe/seti (soiRatePerLook, referenceWindowFraction, searchThresholdSnr, detectionProb)
-import pkg/sunholo/observe/lens (lensedLookSnr)
+import pkg/sunholo/observe/lens (starCoronaSnrPerRootS, darkLensSnrPerRootS)
+import pkg/sunholo/observe/techno (CF4, CFC11, cf4Pal, cfc11ActivePal, gasReadS, lightsReadS, continuumReadS)
 import pkg/sunholo/observe/beacon (insideBeam, hearChance, designBeaconEirpW, designBeaconBandwidthHz, designBeaconDwellS, designBeaconBeamRad, designBeaconRevisitS)
 import pkg/sunholo/relativity/optics (gammaOnePlusBetaCos)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
@@ -80,7 +88,10 @@ export type Method = DirectImaging | Transit | Radio deriving (Eq)
 -- QPlanet is the census: a planet is there. QOxygen is O2 or O3 without CH4;
 -- QOxygenMethane is the pair. One spectrum gives one oxygen record, never both.
 -- QBeacon is a beacon's narrowband transmission (loop-lab §1.6), heard only where its beam points.
-export type Quantity = QPlanet | QOxygen | QOxygenMethane | QRedEdge | QLeakage | QBeacon deriving (Eq)
+-- QCf4, QCfc11 and QNightLights are technosignatures read in a lens look (D-196): CF4 (half-life
+-- 50,000 years, so it outlasts its makers), CFC-11 (short-lived: an active civilisation) and
+-- artificial light on the night side.
+export type Quantity = QPlanet | QOxygen | QOxygenMethane | QRedEdge | QLeakage | QBeacon | QCf4 | QCfc11 | QNightLights deriving (Eq)
 export type Level = Hint | Strong deriving (Eq)
 -- The feature document's record (signals-and-instruments §7), with the method,
 -- the host, whether the signal was seen and the threshold it cleared.
@@ -239,7 +250,10 @@ export pure func falsePositives(q:Quantity,h:HostClass) -> [string] = match q {
  QOxygenMethane=>[],
  QRedEdge=>if h==HostM then ["minerals with reflectance edges","around an M dwarf the edge may sit in the near-infrared"] else ["minerals with reflectance edges"],
  QLeakage=>["interference and unexplained narrowband events"],
- QBeacon=>["interference and unexplained narrowband events"]
+ QBeacon=>["interference and unexplained narrowband events"],
+ QCf4=>["a misread spectrum: no known abiotic source makes CFCs (Lin et al. 2014)"],
+ QCfc11=>["a misread spectrum: no known abiotic source makes CFCs (Lin et al. 2014)"],
+ QNightLights=>["aurorae, lava and lightning on the night side"]
 }
 pure func spectral(base:Observation,h:HostClass,q:Quantity,seen:bool) -> Observation =
  {base | quantity:q,detected:seen,value:if seen then 1.0 else 0.0,falsePositiveNotes:if seen then falsePositives(q,h) else []}
@@ -281,13 +295,60 @@ export pure func observeTarget(s:Suite,lookS:float,t:Target,obs:Vec3,time:float)
   ++ radioRecords(s,t,e,dist,base,t.catalogued || di.seen || tr.seen)
  }
 }
--- A look along a star's focal line (loop-lab §1.6): the lens resolves the planet from its star
+-- ---------- technosignatures (D-196; sunholo/observe techno) ----------
+-- What a world shows of its makers when the light left (the truth). Which technological worlds
+-- pollute and which light their night side are keyed uniforms of their own (in their own domain,
+-- like hasBeacon), under the belief model's own chances (observe belief: IndustrialGas 0.40,
+-- NightLights 0.50 for a technological world; Design values awaiting review, so the beliefs stay
+-- calibrated against this truth; the pure option is 1, every one like Earth). A polluter makes CF4
+-- at Lin et al.'s rate from the start of its technological era to its end, and the CF4 then
+-- decays with its 50,000-year half-life (observe techno.cf4Pal): a remnant keeps it for hundreds of
+-- thousands of years. CFC-11 (short-lived) and night lights show only while it is technological,
+-- at Earth's present level (the pure option: Earth today).
+export type Techno = {cf4Pal:float,cfc11:bool,lights:bool}
+pure func technoUniform(t:Target,slot:int) -> float = unit53(keyed(floatToInt(nthOr(t.u,2,0.5)*9007199254740992.0),0x74656368,slot,0))
+export pure func pollutes(t:Target) -> bool = technoUniform(t,0)<likelihood(IndustrialGas,t.hostClass,BTechnological)
+export pure func lightsUp(t:Target) -> bool = technoUniform(t,1)<likelihood(NightLights,t.hostClass,BTechnological)
+export pure func technoAt(t:Target,tEm:float) -> Techno = match t.history.mind {
+ None=>{cf4Pal:0.0,cfc11:false,lights:false},
+ Some(m)=>if tEm<m.techT then {cf4Pal:0.0,cfc11:false,lights:false} else {
+  let tech=tEm<m.endT;
+  let built=(if tech then tEm else m.endT)-m.techT;
+  let since=if tech then 0.0 else tEm-m.endT;
+  {cf4Pal:if pollutes(t) then cf4Pal(built,since) else 0.0,cfc11:tech && pollutes(t),lights:tech && lightsUp(t)}
+ }
+}
+
+-- ---------- the lens look ----------
+-- The lens a look uses: a star (its corona assumed the Sun's in its own units: observe
+-- lens.starCoronaSnrPerRootS, rays at bOverR stellar radii) or a black hole (dark: no corona,
+-- the planet's own shot noise, observe lens.darkLensSnrPerRootS at zM with the lens's GM, times
+-- meanFactor for the fall: the mean photon rate over a free fall from rest is (8/3)/pi of the
+-- top's where the image fits the telescope, so the S/N factor is its square root).
+export type LensRate = {dark:bool,gmM3S2:float,zM:float,massSun:float,radiusSun:float,teffK:float,bOverR:float,meanFactor:float}
+-- The S/N per root second of a whole-planet spectrum of radiusRelEarth Earths, brightnessRelEarth
+-- an Earth twin's surface brightness, dist light-years away, through the lens on apertureM.
+export pure func lensSnrPerRootS(lr:LensRate,apertureM:float,dist:float,radiusRelEarth:float,brightnessRelEarth:float) -> float =
+ if lr.dark then lr.meanFactor*darkLensSnrPerRootS(lr.gmM3S2,lr.zM,apertureM,dist*lightYearM(),radiusRelEarth,brightnessRelEarth)
+ else starCoronaSnrPerRootS(lr.massSun,lr.radiusSun,lr.teffK,lr.bOverR,apertureM,dist*lightYearM(),radiusRelEarth,brightnessRelEarth)
+-- One technosignature reading: present at a level that needs needS to reach the hint; the
+-- reference level needs refS. Seen if present and needS fits the look, at S/N hint sqrt(seconds /
+-- needS); a silence is recorded only if the reference level would have been seen (D-68 and the
+-- records' rule above), at the S/N it would have reached.
+pure func technoRecord(base:Observation,h:HostClass,q:Quantity,present:bool,value:float,needS:float,refS:float,seconds:float) -> [Observation] =
+ if present && needS<=seconds then [{base | quantity:q,detected:true,value:value,snr:snrHint()*sqrt(seconds/needS),level:levelOf(snrHint()*sqrt(seconds/needS)),falsePositiveNotes:falsePositives(q,h)}]
+ else if refS<=seconds then [{base | quantity:q,detected:false,value:0.0,snr:snrHint()*sqrt(seconds/refS),level:levelOf(snrHint()*sqrt(seconds/refS)),falsePositiveNotes:[]}]
+ else []
+-- A look along a lens's focal line (loop-lab §1.6): the lens resolves the planet from its star
 -- (Turyshev et al. 2018: the parent star lies ~10^4 km away in the image plane), so no
--- coronagraph gate; the whole-planet spectrum reaches observe lens.lensedLookSnr, scaled by the
--- planet's reflected flux against an Earth twin's (its area, its star's luminosity over its
--- orbit squared; the same albedo) and the lens's gain against the Sun's. What it shows is the
--- emission when the light left, as any look. No size or orbit known, no look.
-export pure func lensLook(s:Suite,t:Target,obs:Vec3,time:float,gainRelSun:float,seconds:float) -> [Observation] {
+-- coronagraph gate. The whole-planet spectrum's S/N grows as lensSnrPerRootS sqrt(seconds), with
+-- the planet's radius and its surface brightness against an Earth twin's (its star's luminosity
+-- over its orbit squared; the same albedo). Below the hint nothing is recorded. Above it: the
+-- planet, its oxygen and red edge (as any spectrum), and from D-196 the technosignatures, each
+-- with its own reading time (observe techno: CF4 at the world's level, CFC-11 at Earth's, night
+-- lights at Earth's against the day side). What it shows is the world when the light left. No
+-- size or orbit known, no look.
+export pure func lensLook(s:Suite,t:Target,obs:Vec3,time:float,lr:LensRate,seconds:float) -> [Observation] {
  let dist=norm(sub(t.pos,obs));
  let tEm=seenAt(time,obs,t.pos);
  let e=emissionAt(t,tEm);
@@ -295,12 +356,19 @@ export pure func lensLook(s:Suite,t:Target,obs:Vec3,time:float,gainRelSun:float,
   (Some(star),Some(a),Some(r))=>if a<=0.0 || r<=0.0 || dist<inSystemLy() then [] else {
    let rs=star.radiusM/solarRadiusM();
    let tt=star.tempK/5772.0;
-   let flux=r*r*rs*rs*tt*tt*tt*tt/(a*a);
-   let x=lensedLookSnr(dist*lightYearM(),s.telescope.optics.apertureM,seconds,flux,gainRelSun);
+   let bright=rs*rs*tt*tt*tt*tt/(a*a);
+   let rate=lensSnrPerRootS(lr,s.telescope.optics.apertureM,dist,r,bright);
+   let x=rate*sqrt(seconds);
    let base={world:t.world,host:t.host,instrument:"lens:${s.telescope.id}",method:DirectImaging,quantity:QPlanet,detected:true,
-    value:flux,snr:x,level:levelOf(x),lastLightYear:tEm,falsePositiveNotes:[]};
-   if x<snrHint() then [] else
+    value:r*r*bright,snr:x,level:levelOf(x),lastLightYear:tEm,falsePositiveNotes:[]};
+   if x<snrHint() then [] else {
+    let tc=technoAt(t,tEm);
+    let teff=star.tempK;
     [base,spectral(base,t.hostClass,if e.oxygen && e.methane then QOxygenMethane else QOxygen,e.oxygen),spectral(base,t.hostClass,QRedEdge,e.redEdge)]
+    ++ technoRecord(base,t.hostClass,QCf4,tc.cf4Pal>=1.0,tc.cf4Pal,gasReadS(CF4,tc.cf4Pal,teff,snrHint(),rate),gasReadS(CF4,1.0,teff,snrHint(),rate),seconds)
+    ++ technoRecord(base,t.hostClass,QCfc11,tc.cfc11,cfc11ActivePal(),gasReadS(CFC11,cfc11ActivePal(),teff,snrHint(),rate),gasReadS(CFC11,cfc11ActivePal(),teff,snrHint(),rate),seconds)
+    ++ technoRecord(base,t.hostClass,QNightLights,tc.lights,1.0,lightsReadS(1.0,snrHint(),rate),lightsReadS(1.0,snrHint(),rate),seconds)
+   }
   },
   _=>[]
  }
@@ -546,6 +614,19 @@ export pure func narrowbandStatus(rs:[Observation]) -> string {
   _::later=>if any(\o. o.detected,later) then "confirmed" else if length(later)>0 then "not seen again" else "candidate"
  }
 }
+-- What the ship's technosignature records of one world say (D-196): none (""), detected in one
+-- look and not yet read again ("candidate"), detected again in a later look ("confirmed"), or
+-- read again and not seen ("not seen again"). A look is told apart by when its light left.
+export pure func technoStatus(rs:[Observation]) -> string {
+ let tr=filter(\o. isTechnoQ(o.quantity),rs);
+ match dropUntilSeen(tr) {
+  []=>"",
+  first::later=>{
+   let after=filter(\o. o.lastLightYear!=first.lastLightYear,later);
+   if any(\o. o.detected,after) then "confirmed" else if length(after)>0 then "not seen again" else "candidate"
+  }
+ }
+}
 pure func dropUntilSeen(rs:[Observation]) -> [Observation] = match rs {
  []=>[],
  o::rest=>if o.detected then rs else dropUntilSeen(rest)
@@ -610,12 +691,19 @@ export pure func observeAtCruise(s:Suite,ts:[Target],obs:Vec3,time:float,heading
 
 -- ---------- for RT2b and for byte comparisons ----------
 -- The belief model's signal for a quantity; the census has none.
+-- CFC-11 has no row of its own in the belief model (one IndustrialGas row, read here from CF4):
+-- it is recorded and shown, and makes a world a minds candidate, but adds nothing to the
+-- posterior (a departure, D-196; the pure option is a row for a short-lived gas).
 export pure func signalOf(q:Quantity) -> Option[Signal] = match q {
- QPlanet=>None,QOxygen=>Some(O2),QOxygenMethane=>Some(O2CH4),QRedEdge=>Some(RedEdge),QLeakage=>Some(Leakage),QBeacon=>Some(Beacon)
+ QPlanet=>None,QOxygen=>Some(O2),QOxygenMethane=>Some(O2CH4),QRedEdge=>Some(RedEdge),QLeakage=>Some(Leakage),QBeacon=>Some(Beacon),
+ QCf4=>Some(IndustrialGas),QCfc11=>None,QNightLights=>Some(NightLights)
 }
+-- A technosignature read in a lens look (D-196).
+export pure func isTechnoQ(q:Quantity) -> bool = q==QCf4 || q==QCfc11 || q==QNightLights
 export pure func detections(rs:[Observation]) -> [Observation] = filter(\o. o.detected,rs)
 export pure func quantityName(q:Quantity) -> string = match q {
- QPlanet=>"planet",QOxygen=>"o2",QOxygenMethane=>"o2_ch4",QRedEdge=>"red_edge",QLeakage=>"leakage",QBeacon=>"beacon"
+ QPlanet=>"planet",QOxygen=>"o2",QOxygenMethane=>"o2_ch4",QRedEdge=>"red_edge",QLeakage=>"leakage",QBeacon=>"beacon",
+ QCf4=>"cf4",QCfc11=>"cfc11",QNightLights=>"night_lights"
 }
 export pure func methodName(m:Method) -> string = match m {DirectImaging=>"direct_imaging",Transit=>"transit",Radio=>"radio"}
 -- A complete machine encoding: show(record) truncates, so it is never an equality witness.
@@ -660,7 +748,7 @@ export pure func beliefOf(prior:[float],world:string,host:string,hostClass:HostC
  let sigSnr=maxObsSnr(sigDets);
  let snr=if sigSnr>0.0 then sigSnr else maxObsSnr(dets);
  let sure=if sigSnr>=snrStrong() then "strong" else if sigSnr>=snrHint() then "hint" else "none";
- let kind=if any(\o. o.quantity==QLeakage || o.quantity==QBeacon,dets) then "techno"
+ let kind=if any(\o. o.quantity==QLeakage || o.quantity==QBeacon || isTechnoQ(o.quantity),dets) then "techno"
   else if any(\o. o.quantity==QOxygen || o.quantity==QOxygenMethane || o.quantity==QRedEdge,dets) then "bio"
   else "hz";
  let lastLight=match rs {o::_=>o.lastLightYear,[]=>0.0};
