@@ -85,6 +85,7 @@ export pure func baseView() -> View = {
             noMindsChance: 0.7115, worldsLearned: 0, arrivalsLearned: 0 },
   crew: crewFixture(),
   spoken: None,
+  biology: { here: "", microbial: 0.0, complex: 0.0, remnant: 0.0, studyYears: 0.0 },
   hole: None
 }
 

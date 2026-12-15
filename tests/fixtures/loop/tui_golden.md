@@ -1038,6 +1038,7 @@ keys   the action bar at the bottom always lists what you can do now, and every 
    [w] wait here a year  [W] wait here ten years (news from home keeps arriving; the chart is       
      redrawn)                                                                                       
    [k] bask a year  [K] bask ten years near the star: a wait that stores its light as drive energy  
+   [z] study its life a year  [Z] ten years, from orbit: only where the arrival found life          
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
    [g] lens look at the picked star: fly out on this star's focal line opposite it, 90 days, and    
      back                                                                                           
