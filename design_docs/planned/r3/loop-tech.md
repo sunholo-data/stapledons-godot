@@ -1,6 +1,6 @@
 # R3-LOOP-TECH: science where the resources are, carried to the ship on beams
 
-**Status:** Planned (design only). Direction ruled 2026-12-15 (Mark, attended; ledger **D-197**): *"keep the physics, always. planets and civs will obviously have more resources for science than the ship, but the ship can help communicate findings that will help. it makes getting on to the communication beams very important - and I guess other alien civs if friendly enough could also start broadcasting to us via the beams. and we have relativity to work on the time needed"*, then *"if radiators are now essentially worthless, we remove and think of something else"*. That closed the first draft's OQ-T1 to OQ-T5, OQ-T8 and OQ-T9 (see [Open questions](#open-questions-for-mark)). The `u` project leaves new games on branch `loop/no-hot-radiators` (§1). OQ-B1 to OQ-B12, about the beam model, are open.
+**Status:** Planned (design only). Direction ruled 2026-12-15 (Mark, attended; ledger **D-197**): *"keep the physics, always. planets and civs will obviously have more resources for science than the ship, but the ship can help communicate findings that will help. it makes getting on to the communication beams very important - and I guess other alien civs if friendly enough could also start broadcasting to us via the beams. and we have relativity to work on the time needed"*, then *"if radiators are now essentially worthless, we remove and think of something else"*. That closed the first draft's OQ-T1 to OQ-T5, OQ-T8 and OQ-T9 (see [Open questions](#open-questions-for-mark)). The `u` project leaves new games on branch `loop/no-hot-radiators` (§1). OQ-B1 to OQ-B12 were then accepted (Mark, attended 2026-12-15; ledger **D-198**) with one amendment: *"yep good decisions - i guess a sender repeats whilst they can, but we have some kind of metric on how much they remember or support the ship over time. that decays without contact, and could be impacted by revolutions, disasters etc"*. That is §3.6, the support measure; its open questions are OQ-S1 to OQ-S8.
 **Origin:** Mark, 2026-12-15: *"im confused on the hot radiators discovery as I got them right away but you are saying it should be gated behind scientific discovery. we may need a tech resources screen that shows what we know vs what we are researching or discover from worlds"*.
 **Release:** R3, a slice of [R3-LOOP-LAB](loop-lab.md). It is also the receiving end of the L3 web (loop-lab §3.1, D-191). No new roadmap row.
 **Priority:** P1.
@@ -12,7 +12,8 @@
 - [features/future/spire-mystery.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/future/spire-mystery.md) "Tech Tree Integration" (spire upgrades stay spire readings).
 - [vision/core-pillars.md](https://github.com/sunholo-data/stapledons-design/blob/main/vision/core-pillars.md) §§1–6.
 - This repo: [loop-lab.md](loop-lab.md) §1.4 (basking; item 8, now closed), §1.6 (beacons, the lens, D-196's deep survey), §1.8 and §1.9 (biospheres, study, D-190), §3.1 (the galactic web, D-191); [earth-link.md](../../implemented/r3/earth-link.md) (in-beam geometry, `linkWindow`); [inner-outer-town-and-contact.md](inner-outer-town-and-contact.md) IO2.1 (Earth-beam R&D, transmitting home); `sim/earth_link.ail`, `sim/earth_feed.ail`, `sim/blueprints.ail`, `sim/loop/CONTRACT.md`; `sunholo/observe` 0.4.1 `link` (the radiometer equation, OB-28 to OB-37), `lightcone` (`seenAt`, `onBeamLine`, `linkWindow`, `earthRate`), `beacon`.
-- Ledger: D-7, D-11, D-21, D-68, D-187, D-190, D-191, D-196, **D-197**.
+- Ledger: D-7, D-11, D-21, D-68, D-87 (Earth's fate), D-187, D-190, D-191, D-196, **D-197**, **D-198**.
+- [features/future/earth-fate-home.md](https://github.com/sunholo-data/stapledons-design/blob/main/features/future/earth-fate-home.md) §2 (Earth's fate state: Baseline, Approaching from F, the outcome at N; `shown_fate` gated by light) and `sunholo/worlds` 0.6.0 `history` (a technological lineage's `techT`, `endT` and ending: Remnant 75 %, Ecocide 15 %, Transcended 10 %), for what strikes a sender (§3.6).
 - Standing orders: visual UI before text (2026-10-28); real physics in the Archive (2026-10-28); physics departures documented with a pure option (2026-11-12).
 
 **Depends on:** the loop kernel on `play/loop-lab`; `sim/earth_link.ail` (in beam, the triangle excess) and the loop's newest-light clock (`step.lightAt`); `sunholo/observe` 0.4.1 as pinned; ship life (L2). Civilisation beams and relaying need L3 (contact and the web). No package bump in T0–T3; a link-capacity function, if wanted, goes into `sunholo/observe` first (gate 3; OQ-B4).
@@ -50,8 +51,9 @@ Scored with the `game-vision-designer` skill (feature-validation mode) against `
 2. Model discoveries as blueprints on beams: Earth's from the start, friendly civilisations' after contact, with the link physics canon already states (§3).
 3. Make getting onto a beam a trade against travel (§3.4), and relativity the engine that makes waiting for others' science cheap in ship time (§3.5).
 4. Make relaying findings between worlds the ship's contribution (§4.3).
-5. A Tech panel (`k`), visual first, at 60 and 100 columns, with a "beams in reach" strip (§6).
-6. Gate-7 guardrails and persona checks as a report (§7).
+5. Give every sender a support measure, hidden in the truth, that decays without contact and is struck by its history, and decides how long it beams to the ship (§3.6, D-198).
+6. A Tech panel (`k`), visual first, at 60 and 100 columns, with a "beams in reach" strip (§6).
+7. Gate-7 guardrails and persona checks as a report (§7).
 
 **Non-goals:**
 - No ship research programme (§4.5 says why).
@@ -141,7 +143,7 @@ At one bit per detected photon (Design, conservative; OQ-B3) and a blueprint of 
 
 #### 3.3 Being on the schedule
 
-A sender's beam is one channel; it carries news, answers and blueprints in turn. Each sender runs a **programme**: when a blueprint is ready (its `T_ready`, on the sender's clock), the sender beams it in a cycle with its other traffic until it hears the ship's acknowledgement (OQ-B6). The ship receives a blueprint when it has collected its bits from light the sender emitted at or after `T_ready` while the ship was in that beam. Light emitted while the ship was out of beam (off-plan) is lost; the next cycle sends it again.
+A sender's beam is one channel; it carries news, answers and blueprints in turn. Each sender runs a **programme**: when a blueprint is ready (its `T_ready`, on the sender's clock), the sender beams it in a cycle with its other traffic, and **repeats it while it is able to** (D-198): while its support for the ship holds and its transmitter exists (§3.6). An acknowledgement from the ship (heard |p − S| later) lets it move on to the next item; it is not a condition for repeating. The ship receives a blueprint when it has collected its bits from light the sender emitted at or after `T_ready` while the ship was in that beam. Light emitted while the ship was out of beam (off-plan) is lost; the next cycle sends it again.
 
 In the kernel this is one sum per sender and item: over the spans where the ship is in beam, the emitted time covered (the newest-light clock `t − |p − S|` advances at D per ship second) times the photon rate at the distance then, until it reaches the blueprint's bits. Deterministic and closed-form per span, as the news is now.
 
@@ -168,6 +170,61 @@ At γ the galaxy's clock runs fast against the ship's. A push to a star 202 ly a
 
 Every Coming row shows both clocks: the sender's ready year, how many sender years ago that is, and the ship time to collect it now, at rest and on the planned leg (§6).
 
+#### 3.6 Support: how much a sender remembers the ship (D-198)
+
+A sender keeps its beam on the ship only as long as it remembers and supports the ship. Mark (D-198): *"a sender repeats whilst they can, but we have some kind of metric on how much they remember or support the ship over time. that decays without contact, and could be impacted by revolutions, disasters etc"*.
+
+**What exists already (checked 2026-12-15).**
+- *Earth.* `earth_link.Link` has a `sending` flag that drives the "silent" out-of-beam reason; it is always true today. `earth-fate-home.md` §2 gives Earth's history in the large: Baseline, Approaching from the fate window F, and at N an outcome (Saved, Diaspora, Captured, Scorched, Ejected) that the ship sees only by light (`shown_fate`). Earth's weekly feed (`earth_feed`, `feed_events`) is ambient family-to-world news with no upheavals in it. Nothing in canon or the game models Earth's attention to the ship; canon names the cause, "Earth stops sending, by its own state: collapse, the doom, politics, neglect. The silence travels at c too" (signals §3.1, how the link fails, 1).
+- *Civilisations.* Canon gives each civilisation "stability … contact openness" and "trust towards the ship" (inner-shapes-outer §4), and civ-mirror develops the model (L3). The only history the code holds is `sunholo/worlds` `history`: per world a `Mind` with `preTechT`, `techT`, `endT` and an ending (Remnant, Ecocide, Transcended). It has no events inside the technological span. Only `truth.ail` reads histories (D-68).
+- *The web (D-191).* Gifts may be any size and sent from afar; the less the ship knows of the receiver, the less it can foresee; worlds exchange among themselves on the light cone.
+- *The old Go design* (`civilization-trade.md`, v0.6.1) had a −100 to 100 trust meter with a stability decay. It is not canon for the rebuild and is not reused.
+
+**The measure.** Each sender X (Earth included) has a support `σ_X ∈ [0, 1]`, a pure function of the seed, X's history and the contacts that have reached X, on X's own clock. It lives in the truth (`truth.ail`; D-68). Between events:
+
+    σ(t) = σ(t₀) · 2^(−(t − t₀) / H)
+
+with three kinds of event, each applied at the sender, on its clock:
+
+| Event at X | What it does to σ | Source of the timing |
+|---|---|---|
+| **Contact arrives**: a plan, a relayed finding, the ship at X's port, the ship at home (for Earth, every year it is at Sol) | σ ← σ + g · (1 − σ), with g by kind (Design): plan 0.25, relayed finding 0.5, the ship's arrival 0.8 | the ship's sends, through `seenAt` (the light cone); the arrival year at X is geometry the ship can compute |
+| **Upheaval**: a revolution, war, disaster or famine | σ ← σ · (1 − h), h by severity (Design: 0.3 disaster, 0.5 revolution) | a keyed stream on X's clock (OQ-S4) |
+| **End of the sender**: X's technological span ends (`endT`: Remnant, Ecocide, Transcended), or Earth's outcome at N removes its transmitter (Scorched, Ejected, Captured without the Sargasso path; Diaspora leaves Earth empty) | σ = 0 and no transmitter, for good | `sunholo/worlds` `history`; `earth-fate-home.md` §2 |
+
+**What σ decides** (thresholds Design, OQ-S3):
+- **Beaming:** X keeps its beam on the ship while σ ≥ 0.2 and its transmitter exists. Below that it stops; light already sent keeps travelling, so the ship hears the silence |p − X| later. A later contact that lifts σ to 0.2 restarts the beam.
+- **Answering requests** (B5): only while σ ≥ 0.5. A request that arrives below it is not answered; the ship learns that only by the absence of an answer after the round trip.
+- **A civilisation's programme** (replaces OQ-B2's gate): it starts when its σ first reaches 0.5. Its σ at first contact comes from L3's contact openness and trust towards the ship (inner-shapes-outer §4); until L3, from a keyed Design draw.
+- **Earth** starts at σ = 1 (it built the ship and is waiting for it, premise §1).
+
+**The form and the rate.**
+- *Form: a constant hazard (exponential decay).* Daepp, Hamilton, West and Bettencourt 2015, "The mortality of companies", J. R. Soc. Interface 12: 20150120, https://doi.org/10.1098/rsif.2015.0120 (abstract opened at https://www.microsoft.com/en-us/research/?p=894111): over "more than 25 000 publicly traded North American companies, from 1950 to 2009", "the mortality of publicly traded companies manifests an approximately constant hazard rate", "mortality rates are independent of a company's age", and "the typical half-life of a publicly traded company is about a decade". A constant hazard is the memoryless law; exponential decay of σ is its continuous form.
+- *Scale for a state programme: a century.* The US rule for nuclear waste will not trust active institutions past a century: performance assessments "shall not consider any contributions from active institutional controls for more than 100 years after disposal" (40 CFR 191.14(a), https://www.law.cornell.edu/cfr/text/40/191.14, opened 2026-12-15). A real deep-space programme ended this way: NASA "maintained routine contact with Pioneer 10 for over two decades until … March 31, 1997 … when routine contact was terminated due to budgetary reasons", while the probe's "last signal" reached Earth on 23 January 2003 (https://science.nasa.gov/mission/pioneer-10/, opened 2026-12-15): support ended before the transmitter did.
+- *So:* H = 100 years for Earth (Design, from 40 CFR 191's century), and per civilisation a keyed H between 10 years (a firm's half-life, Daepp et al.) and 1,000 years (Design), slower for stable ones. **Pure option:** no decay (σ falls only to upheavals and ends), which makes support depend on history alone.
+
+**Check values** (H = 100 years; contact every Δ sender years, steady state: σ after a contact = g / (1 − f(1 − g)), before the next = f times that, f = 2^(−Δ/H)):
+
+| ID | Contact every | Plans only (g 0.25): after / before | A relayed finding each time (g 0.5) |
+|---|---|---|---|
+| SUP-1 | 10 years | 0.83 / 0.78 | 0.94 / 0.87 |
+| SUP-2 | 50 years | 0.53 / 0.38 | 0.77 / 0.55 |
+| SUP-3 | 200 years (one 202-ly push per contact) | 0.31 / 0.08 | 0.57 / 0.14 |
+| SUP-4 | 1,000 years | 0.25 / 0.00 | 0.50 / 0.00 |
+| SUP-5 | from σ 1, no contact | 0.5 after 100 years; below the beam threshold (0.2) after 232 years | |
+
+So the engine of §3.5 cuts both ways: the centuries that bring a sender's research in ship months are also centuries for it to forget the ship. A ship that roams at γ 148 is, to everyone else, gone for centuries at a time.
+
+**What the ship sees (D-68).** Never σ. Only its effects, at light delay:
+- the beam: in beam or not, and why (`earth_link.outOf`: "silent" now means the sender stopped; "not_heard" and "off_line" are geometry); the year of the last beamed light received (`lastBeamT`);
+- its own contacts: when each message it sent reached the sender, by geometry it knows ("our last word reached Sol at E.Y. 140");
+- news: an upheaval or an end, when its light arrives (Earth's feed gains upheaval rows; a civilisation's in L3's news);
+- answers: a request answered, or no answer after the round trip.
+
+`earth_link`'s `sending` must become a function of the emission time (`sendingAt(t_e)`, from σ in the truth), not of the ship's present, or the View would learn of a silence before its light arrived. `loop-firewall` gains a control for it.
+
+**What the Archive and crew can honestly infer.** Only from those facts and the literature: how long since the sender last heard from the ship, how long its beam has been silent, what news has come. The Archive may say that institutions forget (the sources above are Archive knowledge) and that a silence after an upheaval is more likely the upheaval than the ship's fault; it may not say why a given sender stopped, or whether it will resume. Its lines are words only (D-21) and flavour (D-7). Whether the ship should keep a numeric belief of each sender's support is OQ-S6.
+
 ### 4. The sources, as play
 
 Deterministic throughout: keyed by the seed and world ids, recorded, no hidden state (gate 6). AI-written text (a bulletin, a civilisation's voice, the Archive) is flavour, recorded under D-7 with an offline line; it never decides what arrives or when.
@@ -176,13 +233,14 @@ Deterministic throughout: keyed by the seed and world ids, recorded, no hidden s
 
 - **Earth's programme.** When the ship's news of the hole reaches Earth (loop-lab §1.7), Earth answers with a research programme: each item and its `T_ready` in Earth years, keyed per seed inside Design ranges (OQ-B1). The programme arrives with the first answer, so the ship knows the dates (D-68 holds). First items with an effect in the kernel today: brine membranes (water) and electro-food (garden), the Household rows of canon §4b. Items without one yet (low-neutron fusion, torpor, antimatter storage) are listed, unbuildable.
 - **Arrival:** §3.3 with S = Sol. Event `tech` ("Earth's beam carries brine membranes"), at the ship date the last bit arrives.
-- **Requests** (OQ-B5): a commit already sends the plan home (`earth_link.sendPlan`); it may also carry one request, which Earth hears |p| later and moves to the front of its programme.
-- **Earth's fate.** At N the run ends; Earth sends nothing after. A silence travels at c (signals §3.1).
+- **Requests** (OQ-B5): a commit already sends the plan home (`earth_link.sendPlan`); it may also carry one request, which Earth hears |p| later and moves to the front of its programme if its support is at least 0.5 then (§3.6).
+- **Earth's support** starts at 1 and follows §3.6: plans, relayed findings and years at home renew it; the century half-life and Earth's upheavals wear it down; a silence travels at c (signals §3.1).
+- **Earth's fate.** At N the run ends; Earth sends nothing after unless it was Saved (earth-fate-home §2).
 
 #### 4.2 A friendly civilisation's beam (with L3)
 
 - **Contact first.** D-196's deep survey and §1.6's beacons find minds; L3's contact model (loop-lab §3.1, D-191) makes them known to each other.
-- **Friendliness gates broadcasting** (OQ-B2): a civilisation starts a programme for the ship when its contact openness and its trust towards the ship (inner-shapes-outer §4, the L3 model's own fields) are high enough. No new meter.
+- **Support gates broadcasting** (D-198, replacing OQ-B2's gate): a civilisation starts a programme for the ship when its support (§3.6) first reaches 0.5. Its support at first contact comes from its contact openness and trust towards the ship (inner-shapes-outer §4, the L3 model's own fields). Its upheavals and its end come from its history (`sunholo/worlds`, read only in `truth.ail`).
 - **It must know where to aim.** The ship sends its plans to each contact it wants on its beam (a transmission: `signal` and `power`, inner-shapes-outer §2). A contact not told is a contact not heard.
 - **Its clock is its own** (inner-shapes-outer decision 1): its research runs at its rate through the centuries the ship spends in flight.
 
@@ -190,6 +248,7 @@ Deterministic throughout: keyed by the seed and world ids, recorded, no hidden s
 
 - The ship carries findings: Earth's blueprints, lessons from worlds it studied, a civilisation's gift, maps. It can send one to a world it knows (key `T`, transmit; OQ-B7 for the ship's transmitter).
 - The receiver hears it |S − p| later. What it does with it is the L3 web's model (D-191: gifts change where a world's history goes; the less the ship knows of the receiver, the less it can foresee).
+- **Relaying is contact.** A relayed finding renews the receiver's support (g 0.5, §3.6) when it arrives.
 - **Returning the favour** (OQ-B8): a friendly receiver may add the ship to its programme, or move a blueprint for the ship forward. It is a deterministic rule of the web model, never guaranteed, and the card shows only what the ship can know (the receiver's last-seen state and how old that light is).
 - Sending findings home also changes Earth's programme (IO2.1: biosphere proofs, alien physics).
 
@@ -246,6 +305,7 @@ A **beams strip** on top, then four sections: **Built / Can build / Coming / Not
 ```
  k Tech · what the ship knows               free 48.2 t
  BEAMS ☉ Earth ● in beam · D 1.00 · light E.Y. 212
+       our word reached Sol E.Y. 140 · news: unrest
        ✧ none yet: contact first
  ──────────────────────────────────────────────────────────
  ■ BUILT
@@ -282,6 +342,7 @@ A **beams strip** on top, then four sections: **Built / Can build / Coming / Not
 ```
  k Tech · what the ship knows    ■ built ◆ can build ◷ coming ○ not yet found      free 48.2 t
  BEAMS  ☉ Earth ● in beam · D 1.00 · newest light E.Y. 212 · 8.5 M photons/s (202 ly)
+        our last word reached Sol E.Y. 140 · last beam received E.Y. 212 · news: unrest at home
         ✧ no civilisation broadcasts to the ship yet: contact first (minds believed: 1)
  ───────────────────────────────────────────────┬───────────────────────────────────────────────────
  ■ BUILT                                        │ ◆ ELECTRO-FOOD · from Earth's beam
@@ -303,7 +364,7 @@ A **beams strip** on top, then four sections: **Built / Can build / Coming / Not
  [u] build electro-food · 130 kg   [T] transmit (L3)   [↑↓] choose   [←→ Tab] panels  [Esc] Bridge
 ```
 
-(Numbers in the mock-ups are examples. On screen every one is a `TechView` field, D-21. An Archive or civilisation line is words only: no figures, D-21.)
+The strip shows only what the ship has seen (§3.6): the beam, the last beamed light, when its own last message reached the sender, and news. Never the sender's support. (Numbers in the mock-ups are examples. On screen every one is a `TechView` field, D-21. An Archive or civilisation line is words only: no figures, D-21.)
 
 #### 6.2 Keys and the action bar
 
@@ -316,10 +377,10 @@ A **beams strip** on top, then four sections: **Built / Can build / Coming / Not
 #### 6.3 The View (D-68)
 
 `View.tech: TechView { beams: [BeamView], items: [TechItemView] }`.
-- `BeamView`: `sender`, `inBeam`, `reason`, `d` (Doppler), `newestLightYear`, `photonsPerS`, `windowYears` (the triangle excess if waiting).
+- `BeamView`: `sender`, `inBeam`, `reason`, `d` (Doppler), `newestLightYear`, `photonsPerS`, `windowYears` (the triangle excess if waiting), `lastBeamYear` (the emission year of the last beamed light received), `lastWordArrivedYear` (when the ship's last message reached the sender, by geometry), `news` (the newest upheaval or end whose light has arrived, or none). No support field: `σ` never leaves the truth.
 - `TechItemView`: `id`, `name`, `section`, `source`, `effectNow`, `effectNext`, `massKg`, `readyYear` (sender's clock), `bitsShare`, `toFinishAtRestYears`, `toFinishOnLegYears` (None when it never finishes on the leg), `catchText`, `reachable`.
 
-**Firewall.** `View.tech` holds the ship's knowledge only: the Archive's catalogue (canon's tree is the Archive's knowledge), programmes senders have announced, bits received, and lessons from worlds the ship has arrived at. A civilisation's programme exists in the View only after its announcement has reached the ship. `loop-firewall` gains a rule: `tech.ail`'s view builder may not read `truth.ail` (controls: a biosphere trait before arrival; a civilisation's programme before its announcement arrives).
+**Firewall.** `View.tech` holds the ship's knowledge only: the Archive's catalogue (canon's tree is the Archive's knowledge), programmes senders have announced, bits received, and lessons from worlds the ship has arrived at. A civilisation's programme exists in the View only after its announcement has reached the ship. `loop-firewall` gains a rule: `tech.ail`'s view builder may not read `truth.ail` (controls: a biosphere trait before arrival; a civilisation's programme before its announcement arrives; a sender's silence or upheaval before its light arrives; any field named like support or σ in a View).
 
 ### 7. Decision quality (gate 7)
 
@@ -336,16 +397,21 @@ A **beams strip** on top, then four sections: **Built / Can build / Coming / Not
 | Tell a civilisation the plan | `signal`, `power` (L3), and what it learns of the ship | its beam |
 | Relay a finding | what the receiver does with it (D-191's risk) | perhaps its favour |
 | Build | free mass (the same atoms as children and legs) | water, garden |
+| Keep a sender's support (§3.6) | ship time near it or at home; `signal` and `power` for messages; findings given away | its beam keeps coming, and its answers |
+| Roam far and fast | every sender's support: to them the ship is gone for centuries | new worlds, new senders, findings to relay |
 
-**Situational:** distance to each sender (inverse square), direction of the next leg (D), whether the next port is on a heard ray (triangle excess), which worlds are friendly, which lives the ship has studied.
+**What keeps support up, and what it costs.** Contact reaching the sender: telling it plans early (cheap, g 0.25), relaying findings (g 0.5, but the receiver may use them in ways the ship cannot foresee, D-191), coming home or stopping at its port (g 0.8, but years spent near one sender are years not spent finding others). Roaming fast and far gives the most new worlds and the longest silences (SUP-3, SUP-4). Upheavals strike regardless, so even a ship that stays home can lose Earth for a while. No strategy keeps every sender: support is per sender, contact with one costs the time and transmissions it could have spent on another, and relativity makes every long leg a long absence.
+
+**Situational:** distance to each sender (inverse square), each sender's last word and silence (§3.6), direction of the next leg (D), whether the next port is on a heard ray (triangle excess), which worlds are friendly, which lives the ship has studied.
 
 **Pathology guardrails** (layer 1; `make loop-tech`, a report, never a target or a tune):
 - dead options: an item no persona builds; a source no persona ever receives from over 64 seeds;
 - dominant options: one route pattern (for example "always on Earth's ray") taken by every persona in every state;
 - leaks: a Not-yet-found row or a beam strip that names something the ship has not received (D-68 controls);
-- soft-locks: a blueprint that can never finish (its sender silent and nothing in flight) still shown as Coming.
+- soft-locks: a blueprint that can never finish (its sender silent and nothing in flight) still shown as Coming;
+- support: per persona, the share of sender-years each sender supported the ship; a persona that keeps every sender above the beam threshold in every seed, or one that can never keep any, is a finding (dominant or dead), never a tune target.
 
-**Persona checks** (layer 2; the six personas and `UniformRandom`, moving to `loop_bots`, loop-lab §5). Expected, to be measured: Earth-Tethered plans along Earth's rays and receives most of Earth's programme; Beacon-Sprinter outruns Earth's light and lives on lessons and friends; Ark-Shepherd spends mass on people and builds little; Adaptive Opportunist studies worlds and relays. Illumination descriptors: the share of findings from Earth, from civilisations and from observation, against Earth years spent in beam. Distinct personas should land in distinct cells; if they do not, that is a finding.
+**Persona checks** (layer 2; the six personas and `UniformRandom`, moving to `loop_bots`, loop-lab §5). Expected, to be measured: Earth-Tethered plans along Earth's rays and receives most of Earth's programme; Beacon-Sprinter outruns Earth's light and lives on lessons and friends; Ark-Shepherd spends mass on people and builds little; Adaptive Opportunist studies worlds and relays. Illumination descriptors: the share of findings from Earth, from civilisations and from observation, against Earth years spent in beam; and the mean number of senders beaming to the ship against the ship's mean distance from them. Distinct personas should land in distinct cells; if they do not, that is a finding.
 
 **Think-aloud** (layer 3): an agent captain plays from the rendered Tech panel and Bridge only; its wishes ("I wish I knew what turning here does to Earth's beam") are evidence for the screen.
 
@@ -364,6 +430,11 @@ A **beams strip** on top, then four sections: **Built / Can build / Coming / Not
 | AC-T9 | Every legal tech action carries bound costs and reasons (D-21) | `make loop-test` (`costsBound`, extended) |
 | AC-T10 | The Tech panel renders at 48, 60 and 100 columns with nothing clipped, every glyph one cell, and every bar key works from any panel | `make loop-tui-test` · `ailang test sim/loop/screens_test.ail` |
 | AC-T11 | A recorded run with tech on replays byte-identically | `make loop-replay-test` |
+| AC-T13 | Support follows §3.6 exactly: SUP-1 to SUP-5 hold; a contact, an upheaval and an end change σ on the sender's clock at the times the light cone gives | `make loop-test` (`supportPhysics`) |
+| AC-T14 | A sender beams while σ ≥ 0.2 and its transmitter exists and repeats a blueprint while beaming; it answers a request only while σ ≥ 0.5; a civilisation's programme starts when σ first reaches 0.5 | `make loop-test` (`supportGates`) |
+| AC-T15 | The ship sees a silence, a resumption or an upheaval only when its light arrives: `sending` is evaluated at the emission time; the View has no support field; controls (a silence before its light, a σ field in the View) fail | `make loop-firewall` · `make loop-test` (`supportHidden`) |
+| AC-T16 | Earth's support starts at 1; a seed with no contact for 232 Earth years loses Earth's beam; a run recorded before support (no `"support"` in the header) replays with Earth always sending | `make loop-test` (`earthSupport`) · `make loop-replay-test` |
+| AC-T17 | Civilisation upheavals and ends come from `sunholo/worlds` histories read only in `truth.ail` | `make loop-firewall` · `ailang test` on the package's history tests |
 | AC-T12 | The report lists dead and dominant options, leaks and soft-locks per persona over 64 seeds, with no total score | `make loop-tech` (report fields present) |
 
 ## Sub-milestones and estimates
@@ -373,12 +444,13 @@ A **beams strip** on top, then four sections: **Built / Can build / Coming / Not
 | T0 | Hot radiators out of new games (built: `loop/no-hot-radiators`) | done, ~70 | — |
 | T1 | `tech.ail` catalogue, `TechView`, the read-only Tech panel `k` with the beams strip (Earth only) | 450–650 | T0 |
 | T2 | Earth's programme; delivery by bits on the newest-light clock while in beam (§3.3); `tech` and `beam` events; the build card for received items | 450–650 | T1 |
-| T3 | The plan card's beam line; requests in the commit message (OQ-B5) | 150–250 | T2 |
+| T2s | Earth's support (§3.6): σ in the truth, contacts on the light cone, `sendingAt(t_e)`, Earth's upheaval stream and its fate at N; the BEAMS strip's last word and news; header flag `"support"` | 300–450 | T2 |
+| T3 | The plan card's beam line; requests in the commit message (OQ-B5), answered by support | 150–250 | T2s |
 | T4 | Trait-keyed lessons and remnant salvage | 150–250 | T1, D-194, D-196 |
-| T5 | Civilisation beams and relaying (`T`) on L3's contact model | 300–450 | L3 |
+| T5 | Civilisation beams, their support from openness, trust and their histories (upheavals in `sunholo/worlds` first, OQ-S4), and relaying (`T`) on L3's contact model | 400–600 | L3, T2s |
 | T6 | `make loop-tech` report | 100–150 | T2, `loop_bots` |
 
-T1 and T2 come first and stop for Mark to play.
+T1, T2 and T2s come first and stop for Mark to play.
 
 ## Risks and mitigations
 
@@ -388,6 +460,8 @@ T1 and T2 come first and stop for Mark to play.
 | Nothing arrives for a roaming ship, which then has no tree | A finding for Mark. Lessons from worlds stay; friends' beams come with L3. |
 | Delivery maths drifts from the link physics | The photon rate is one function of `sunholo/observe` constants (or a new package function, gate 3); BEAM check values in `loop-test`. |
 | Too much on a phone | The beams strip is two lines; sections fold to counts; the card replaces the list at 60 columns. |
+| Support becomes a hidden score the player optimises | It is never shown (D-68); the persona report counts sender-years supported per persona and flags dominance, never tunes to a share |
+| Support leaks before its light | `sendingAt(t_e)` and the firewall controls (AC-T15) |
 | Replay breaks | Each new rule behind a header flag, as `life`, `beacons` and `no_hot_radiators` are. |
 
 ## Open questions for Mark
@@ -397,17 +471,32 @@ T1 and T2 come first and stop for Mark to play.
 | # | Question | Recommendation |
 |---|---|---|
 | OQ-B1 | **Who broadcasts, and when?** Earth from its first answer after the throw, with a programme of `T_ready` dates keyed per seed inside Design ranges, announced so the ship knows them? | Yes. Earth only until L3; dates announced, not hidden. |
-| OQ-B2 | **What gates a civilisation's broadcasting?** | Its contact openness and trust towards the ship, from L3's civilisation model, over a Design threshold. No separate friendliness meter. |
+| OQ-B2 | **What gates a civilisation's broadcasting?** **Replaced by D-198:** its support (§3.6), starting from L3's contact openness and trust. | Ruled. |
 | OQ-B3 | **Blueprint size against bandwidth.** 1 Tbit per blueprint, one bit per detected photon (Design)? | Yes. It makes distance matter (8 hours of Earth's beam at 100 ly, 300 days at 3,000 ly) without making blueprints rare. The pure option (pulse-position coding at more than a bit per photon) waits for an opened source. |
 | OQ-B4 | **The link itself.** Canon's illustrative budget: 1 GW, 1 µm, 10 m apertures both ends, a band comb that always lands. Fixed, or does Earth's technology grow (canon §3.1 item 4)? And add `photonRate` to `sunholo/observe`? | Fixed for now; add the function to `sunholo/observe` with BEAM-1 to BEAM-6 as tests (gate 3) before T2 pins it. |
 | OQ-B5 | **May the ship ask for specific research?** | Yes: one request per commit message, heard \|p\| later, moving that item to the front of Earth's programme. |
-| OQ-B6 | **The schedule.** Does a sender repeat a blueprint until it hears an acknowledgement (which itself takes \|p\| to arrive)? | Yes: it is the physics of a one-way link, and it makes a long silence costly to the sender, not just the ship. |
+| OQ-B6 | **Amended by D-198:** a sender repeats while it is able to (support and transmitter, §3.3). Was: **The schedule.** Does a sender repeat a blueprint until it hears an acknowledgement (which itself takes \|p\| to arrive)? | Yes: it is the physics of a one-way link, and it makes a long silence costly to the sender, not just the ship. |
 | OQ-B7 | **The ship's transmitter** for plans to civilisations and relays: a laser terminal like its receiver (10 m), paid in `signal` windows and `power`? | Yes, the same class as canon's receiver; costs when L3 prices `signal`. |
 | OQ-B8 | **Does relaying earn a return?** | Sometimes: a friendly receiver may add the ship to its programme or move an item forward, by the web model's rule (D-191), never guaranteed and never previewed beyond what the ship knows. |
 | OQ-B9 | **Crew research dropped** (§4.5). Agree, or keep a token form? | Drop. |
 | OQ-B10 | **Torpor and longevity**: canon's effect (more ship-years) has no measurement. Leave it unreachable until a source is opened? | Yes. |
 | OQ-B11 | **Trait-keyed lessons** (far-red pigment, chemo-recycling), Design shares of 0.1? | Yes, small. |
 | OQ-B12 | **Remnant salvage**: one keyed engineering finding per remnant study, limited to what light shows? | Yes, after D-196's deep survey lands. |
+
+**Accepted by D-198** (2026-12-15): OQ-B1, B3 to B5 and B7 to B12 as recommended; B2 replaced and B6 amended as marked.
+
+**Support (§3.6), open:**
+
+| # | Question | Recommendation |
+|---|---|---|
+| OQ-S1 | **Earth's half-life H.** 100 years (40 CFR 191's century of trusted institutions)? | Yes, Design, tuned only from play. The pure option (no decay) stays selectable in a setup for comparison. |
+| OQ-S2 | **Contact gains** g: plan 0.25, relayed finding 0.5, the ship's arrival 0.8 (Design)? | Yes. They make relaying worth twice a plan and a visit worth more than either, which is the ordering Mark's words imply. |
+| OQ-S3 | **Thresholds:** beam at σ ≥ 0.2, answer requests and start a programme at σ ≥ 0.5? | Yes. One threshold each, no hysteresis, so a resumption is visible as soon as a contact lands. |
+| OQ-S4 | **Where upheavals come from.** `sunholo/worlds` `history` has only epoch ends. Add a keyed upheaval stream (`history.upheavalsIn(h, key, t0, t1)`, a constant-hazard process per sender with a Design rate, say one severe upheaval per 200 years for Earth) to the package first, with its tests? | Yes, package first: histories have one home. Earth's stream is the same function with Earth's key. |
+| OQ-S5 | **Does Earth's fate window change its support?** From F, Earth knows the hole is coming. | No change in the first slice (pure); the Approaching years add Earth's own upheavals through OQ-S4's rate, if Mark wants it raised. |
+| OQ-S6 | **Should the ship keep a belief of each sender's support** (a number estimated from its own contacts, silences and news, like its beliefs about worlds)? | Not yet. Show the facts; let the Archive speak in words. Revisit after play. |
+| OQ-S7 | **Do other senders relay the ship's news** (a civilisation telling Earth the ship passed), renewing support without the ship's own message? | Yes, with L3's web: it is contact arriving at the sender, at light speed, from wherever the relay was. |
+| OQ-S8 | **Per-civilisation H** keyed between 10 and 1,000 years, slower for stable ones? | Yes, from L3's stability field when it exists; until then a keyed Design draw. |
 
 ## Deliverables
 
@@ -422,6 +511,7 @@ T1 and T2 come first and stop for Mark to play.
 |---|---|---|
 | 2026-12-15 | Proposed: Tech panel, hot radiators at the physics price, sources by origin, crew research | Mark, attended: a tech screen; "ok" to radiators at a realistic price |
 | 2026-12-15 | Revised: hot radiators out (Not in the tree; `loop/no-hot-radiators`); re-centred on beams (geometry, link budget, Doppler, schedule), relativity as the engine, relaying as the ship's part; crew research, dismantling and the energy store dropped; OQ-B1 to OQ-B12 | D-197, Mark, attended |
+| 2026-12-15 | Support (§3.6): each sender's memory and support of the ship, decaying without contact, struck by upheavals and ends, deciding beaming and answers; seen only by its effects; SUP-1 to SUP-5, AC-T13 to AC-T17, T2s, OQ-S1 to OQ-S8; B2 replaced, B6 amended | D-198, Mark, attended |
 
 ## Verification log
 
@@ -436,4 +526,9 @@ At game `164d5916` (`origin/play/loop-lab`), canon `37f233d`, AILANG v1.0.0-rc.5
 | V5 | In beam, triangle excess, newest light | `sim/earth_link.ail` (`inBeam`, `windowOf`, `outOf`), `sunholo/observe` 0.4.1 `lightcone`, `sim/loop/step.ail` `lightAt` |
 | V6 | Optical deep-space links are photon-counting and work today | NASA, "NASA's Optical Comms Demo Transmits Data Over 140 Million Miles" (DSOC: "a maximum rate of 267 megabits per second (Mbps)" from 19 million miles; "25 Mbps over 140 million miles"), https://www.nasa.gov/centers-and-facilities/marshall/nasas-optical-comms-demo-transmits-data-over-140-million-miles/, opened 2026-12-15 |
 | V7 | `k`/`K`/`T` unbound | `sim/loop/tui.ail`, `screens.ail`, `loop_test.ail` `noKeys` |
+| V9 | Constant hazard and a decade half-life for firms | Daepp et al. 2015, J. R. Soc. Interface 12: 20150120, doi:10.1098/rsif.2015.0120; abstract opened 2026-12-15 at https://www.microsoft.com/en-us/research/?p=894111 (the journal page returned 403) |
+| V10 | No credit for active institutional control past 100 years | 40 CFR 191.14(a), https://www.law.cornell.edu/cfr/text/40/191.14, opened 2026-12-15 |
+| V11 | Pioneer 10: routine contact ended for budget in 1997; last signal 2003 | https://science.nasa.gov/mission/pioneer-10/, opened 2026-12-15 |
+| V12 | SUP-1 to SUP-5 | computed 2026-12-15 from §3.6's formulas |
+| V13 | What exists: `Link.sending` always true; histories hold only epoch ends; no attention model in canon | `sim/earth_link.ail` (`emptyLink`, `inBeam`, `outOf`); `sunholo/worlds` 0.6.0 `history.ail`; stapledons-design `origin/main` `earth-fate-home.md` §2, `inner-shapes-outer.md` §4, `signals-and-instruments.md` §3.1 |
 | V8 | A 202-ly push: 1.36 ship years, 202 Earth years | loop-lab §1.6 measured table |
