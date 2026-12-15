@@ -371,7 +371,7 @@ pure func stretchJ(st: StretchView) -> Json =
 pure func galaxyJ(g: GalaxyView) -> Json =
   jo([kv("radius_ly", jnum(g.radiusLy)), kv("habitable_worlds", jnum(g.habitableWorlds)), kv("living_share", jnum(g.livingShare)),
     kv("living_expected", jnum(g.livingExpected)), kv("minds_expected", jnum(g.mindsExpected)), kv("no_minds_chance", jnum(g.noMindsChance)),
-    kv("worlds_learned", jint(g.worldsLearned)), kv("arrivals_learned", jint(g.arrivalsLearned))])
+    kv("worlds_learned", jint(g.worldsLearned)), kv("arrivals_learned", jint(g.arrivalsLearned)), kv("minds_trail", ja(map(jnum, g.mindsTrail)))])
 
 pure func clocksJ(c: Clocks) -> Json =
   jo([kv("ship_years", jnum(c.shipYears)), kv("earth_years", jnum(c.earthYears)), kv("captain_age", jnum(c.captainAge)), kv("end_age", jnum(c.endAge)),

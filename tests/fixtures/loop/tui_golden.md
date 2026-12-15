@@ -9,34 +9,20 @@ loop-kernel-0.1.0 · setup standard · screen profile default · 100 columns
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-at Sol · 0.00 ly from Sol · 0 legs flown                                                            
+0 legs flown                                                                                        
                                                                                                     
-what you can do now   ↑↓ and Enter, or press the key                                                
-   [1-12] pick a star  (Enter opens the chart)                                                      
-   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
-   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
-   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
-   [e] End the voyage at Sol                                                                        
-   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
-   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
-   [v] Ask the Archive                                                                              
+ ◎ minds  ~910 worlds within 3,000 ly · 40% none  ▂▆ · life ~20.4 M · 7 seen                        
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
-SHIP   ████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.0 of 100 · 0.00 y aboard                 
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 0 of 100,000 y · 100,000 left                       
+SHIP   ████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░ the captain has 70.0 y left                         
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 100,000 y left                                      
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 0.00          
                                                                                                     
 crew 990 aboard · calm 95% · trust 93% · unrest 8%                                                  
  births: hold · mood lowering them: 41 of 48 a year per 1,000 adults 20-44                          
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
-the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~910 worlds on average · 40% chance there are none                                     
-   life now  ~20.4 million worlds · 98% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
-                                                                                                    
-mass     ████████████████ 50.0 t free of 50.0 t             the ship needs                          
+mass     ████████████████ of 50.0 t                         the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
 crew     ███████████████▎ calm 95%                          power       ░░░░░░░░░░ capacity         
@@ -45,10 +31,11 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
+ GO [1-12] pick a star  LOOK [1-12 then g] this star's lens                                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [←→] panels  [n] note  [q] quit                                                                    
 ```
 
 ## 1 · key `b`
@@ -58,34 +45,20 @@ radiator 300 K · ☀ +0.02 kg a year at rest
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-at Sol · 0.00 ly from Sol · 0 legs flown                                                            
+0 legs flown                                                                                        
                                                                                                     
-what you can do now   ↑↓ and Enter, or press the key                                                
-   [1-12] pick a star  (Enter opens the chart)                                                      
-   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
-   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
-   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
-   [e] End the voyage at Sol                                                                        
-   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
-   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
-   [v] Ask the Archive                                                                              
+ ◎ minds  ~910 worlds within 3,000 ly · 40% none  ▂▆ · life ~20.4 M · 7 seen                        
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
-SHIP   ████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.0 of 100 · 0.00 y aboard                 
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 0 of 100,000 y · 100,000 left                       
+SHIP   ████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░ the captain has 70.0 y left                         
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 100,000 y left                                      
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 0.00          
                                                                                                     
 crew 990 aboard · calm 95% · trust 93% · unrest 8%                                                  
  births: hold · mood lowering them: 41 of 48 a year per 1,000 adults 20-44                          
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
-the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~910 worlds on average · 40% chance there are none                                     
-   life now  ~20.4 million worlds · 98% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
-                                                                                                    
-mass     ████████████████ 50.0 t free of 50.0 t             the ship needs                          
+mass     ████████████████ of 50.0 t                         the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
 crew     ███████████████▎ calm 95%                          power       ░░░░░░░░░░ capacity         
@@ -94,10 +67,11 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
+ GO [1-12] pick a star  LOOK [1-12 then g] this star's lens                                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [←→] panels  [n] note  [q] quit                                                                    
 ```
 
 ## 2 · key `m`
@@ -127,10 +101,11 @@ chance of life now                  destinations                       ly  light
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [1-12] pick a star  LOOK [1-12 then g] this star's lens                                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 3 · key `1`
@@ -167,11 +142,11 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1            
+ LOOK [g] world 1, this star's lens  REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg              
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 4 · key `2`
@@ -209,11 +184,11 @@ reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
    offer vs need  water ┃█░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [c] conserve to star 2  [s] cruise to star 2  [p] push to star 2               
- [g] look at world 2 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [1-12] pick a star  [c] conserve to star 2  [s] cruise to star 2  [p] push to star 2            
+ LOOK [g] world 2, this star's lens  REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg              
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 5 · key `1`
@@ -250,11 +225,11 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1            
+ LOOK [g] world 1, this star's lens  REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg              
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 6 · key `2`
@@ -292,11 +267,11 @@ reason card [12] ○ Epsilon Eridani · world 1 · habitable zone · none · 10.
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [c] conserve to star 12  [s] cruise to star 12  [p] push to star 12            
- [g] look at world 12 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                   
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [1-12] pick a star  [c] conserve to star 12  [s] cruise to star 12  [p] push to star 12         
+ LOOK [g] world 12, this star's lens  REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg             
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 7 · key `1`
@@ -333,11 +308,11 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1            
+ LOOK [g] world 1, this star's lens  REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg              
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 8 · key `1`
@@ -374,11 +349,11 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1            
+ LOOK [g] world 1, this star's lens  REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg              
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 9 · key `c` · step `1c`
@@ -436,11 +411,11 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1                                   
- [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [y] commit (final)  [x] cancel  [1-12] pick another  [c] conserve to star 1                     
+    [s] cruise to star 1  [p] push to star 1  LOOK [g] world 1, this star's lens                    
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  ASK [v] Archive                                 
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 10 · key `p` · step `1p`
@@ -498,11 +473,11 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1                                   
- [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [y] commit (final)  [x] cancel  [1-12] pick another  [c] conserve to star 1                     
+    [s] cruise to star 1  [p] push to star 1  LOOK [g] world 1, this star's lens                    
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  ASK [v] Archive                                 
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 11 · key `s` · step `1s`
@@ -560,11 +535,11 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1                                   
- [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [y] commit (final)  [x] cancel  [1-12] pick another  [c] conserve to star 1                     
+    [s] cruise to star 1  [p] push to star 1  LOOK [g] world 1, this star's lens                    
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  ASK [v] Archive                                 
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 14 · note: short hop, the light is fresh
@@ -623,11 +598,11 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  note kept (it goes into the run file, not the game)                                                
- [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1                                   
- [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [y] commit (final)  [x] cancel  [1-12] pick another  [c] conserve to star 1                     
+    [s] cruise to star 1  [p] push to star 1  LOOK [g] world 1, this star's lens                    
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  ASK [v] Archive                                 
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 15 · key `y` · step `y` · time passes
@@ -657,8 +632,8 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
                                               the noise allowed  ·  ! Stopover Triage               
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1] Flyby Scan  [2] Orbital Survey (30d)                                                           
- [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
+ SURVEY [1] Flyby Scan  [2] Orbital Survey (30d)  ASK [v] Archive                                   
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
 ## 15 · after the crossing
@@ -699,8 +674,8 @@ decision Stopover Triage
          models.                                                                                    
 ▣ picture: Alpha Centauri A · world 2 at arrival                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1] Flyby Scan  [2] Orbital Survey (30d)                                                           
- [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
+ SURVEY [1] Flyby Scan  [2] Orbital Survey (30d)  ASK [v] Archive                                   
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
 ## 16 · key `i`
@@ -741,8 +716,8 @@ decision Stopover Triage
          models.                                                                                    
 ▣ picture: Alpha Centauri A · world 2 at arrival                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1] Flyby Scan  [2] Orbital Survey (30d)                                                           
- [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
+ SURVEY [1] Flyby Scan  [2] Orbital Survey (30d)  ASK [v] Archive                                   
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
 ## 17 · key `2` · step `2` · time passes
@@ -764,10 +739,10 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
                                               instruments finish their look                         
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [h] pick the way home  [1-12 then g] look through this star's lens             
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
- [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
+ GO [1-12] pick a star  [h] home  LOOK [1-12 then g] this star's lens                               
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg  ASK [v] Archive  
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
 ## 17 · after the crossing
@@ -777,35 +752,21 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-at Alpha Centauri A · world 2 · 4.32 ly from Sol · 1 legs flown                                     
-while away  Earth +0.08 y  ship +0.08 y  ✉ 1 news, newest sent 0.13, home's light now 4.32 y old    
+1 legs flown                                                                                        
+while away  Earth +0.08 y  ship +0.08 y  ✉ 1 news, newest sent 0.13                                 
                                                                                                     
-what you can do now   ↑↓ and Enter, or press the key                                                
-   [1-12] pick a star  (Enter opens the chart)                                                      
-   [h] pick the way home                                                                            
-   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
-   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
-   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
-   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
-   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
-   [v] Ask the Archive                                                                              
+ ◎ minds  ~912 worlds within 3,000 ly · 40% none  ▂▆▆ · life ~20.4 M · 7 seen                       
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
-SHIP   ████████████▎░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 30.7 of 100 · 0.70 y aboard                 
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 4 of 100,000 y · 99,996 left                        
+SHIP   ████████████▎░░░░░░░░░░░░░░░░░░░░░░░░░░░ the captain has 69.3 y left                         
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 99,996 y left                                       
 LIGHT  █▊░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 4.32 y old · sent 0.13          
                                                                                                     
 crew 990 aboard · calm 95% · trust 93% · unrest 8%                                                  
  births: hold · mood lowering them: 41 of 48 a year per 1,000 adults 20-44                          
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
-the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~912 worlds on average · 40% chance there are none                                     
-   life now  ~20.4 million worlds · 98% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
-                                                                                                    
-mass     ████████████████ 50.0 t free of 50.0 t             the ship needs                          
+mass     ████████████████ of 50.0 t                         the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▊░░░ 80%                               mass        ░░░░░░░░░░ stock            
 crew     ███████████████▎ calm 95%                          power       ░░░░░░░░░░ capacity         
@@ -817,10 +778,10 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [h] pick the way home  [1-12 then g] look through this star's lens             
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
- [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
+ GO [1-12] pick a star  [h] home  LOOK [1-12 then g] this star's lens                               
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg  ASK [v] Archive  
+ [←→] panels  [n] note  [q] quit                                                                    
 ```
 
 ## 18 · key `m`
@@ -850,10 +811,10 @@ chance of life now                  destinations                       ly  light
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [h] pick the way home  [1-12 then g] look through this star's lens             
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [1-12] pick a star  [h] home  LOOK [1-12 then g] this star's lens                               
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg  ASK [v] Archive  
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 19 · key `h`
@@ -888,11 +849,10 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
    offer at arrival: no prediction (home)                                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol 
- [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg                     
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [u] Build hot radiators                                                                            
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [1-12] pick a star  [h] home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol           
+ LOOK [1-12 then g] this star's lens  REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg             
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg  ASK [v] Archive  
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 20 · key `s` · step `hs`
@@ -944,11 +904,11 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
      from Alpha Centauri A (1.54 suns), as close as 300 K radiators allow                           
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg                     
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
+ GO [y] commit (final)  [x] cancel  [1-12] pick another  [h] home  [c] conserve to Sol              
+    [s] cruise to Sol  [p] push to Sol  LOOK [1-12 then g] this star's lens                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  ASK [v] Archive                                 
+ [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
 ```
 
 ## 21 · key `r`
@@ -970,11 +930,11 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
                                               instruments finish their look                         
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg                     
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
+ GO [y] commit (final)  [x] cancel  [1-12] pick another  [h] home  [c] conserve to Sol              
+    [s] cruise to Sol  [p] push to Sol  LOOK [1-12 then g] this star's lens                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  ASK [v] Archive                                 
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
 ## 22 · key `l`
@@ -1009,11 +969,11 @@ recent   ship y │ Earth y │ what
    0.70 │    4.45 │ Plan: Standard Cruise to Sol  Not yet committed.                                
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg                     
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
+ GO [y] commit (final)  [x] cancel  [1-12] pick another  [h] home  [c] conserve to Sol              
+    [s] cruise to Sol  [p] push to Sol  LOOK [1-12 then g] this star's lens                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  ASK [v] Archive                                 
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
 ## 23 · key `j`
@@ -1027,11 +987,11 @@ your notes  (n writes one; they go into the run file beside your next move, neve
    0.00 │       0 │ Plans     short hop, the light is fresh                                         
 ▣ portrait: the captain writing                                                                     
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg                     
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
+ GO [y] commit (final)  [x] cancel  [1-12] pick another  [h] home  [c] conserve to Sol              
+    [s] cruise to Sol  [p] push to Sol  LOOK [1-12 then g] this star's lens                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  ASK [v] Archive                                 
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
 ## 24 · key `?`
@@ -1041,6 +1001,26 @@ your notes  (n writes one; they go into the run file beside your next move, neve
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+open now   the action bar's keys, in full                                                           
+   [y] commit: final, nothing undoes it  GO                                                         
+   [x] cancel the plan  GO                                                                          
+   [1-12] pick another star  GO                                                                     
+   [h] pick the way home  GO                                                                        
+   [c] conserve to Sol  GO                                                                          
+   [s] cruise to Sol  GO                                                                            
+   [p] push to Sol  GO                                                                              
+   [1-12 then g] look through this star's lens  LOOK                                                
+   [w] Wait here a year · ☀ +0.02 kg  REST                                                          
+   [W] Wait here 10 years · ☀ +0.20 kg  REST                                                        
+   [d] Listen a day · ☀ +0.06 g  LISTEN                                                             
+   [a] Listen 30 days · ☀ +0.002 kg  LISTEN                                                         
+   [v] Ask the Archive  ASK                                                                         
+                                                                                                    
+◎ minds  the ship's estimate within 3,000 ly, 20.9 million habitable worlds; life: 98% of an unseen 
+  habitable world                                                                                   
+   from the published prior (Sandberg, Drexler & Ord 2018) and what the ship has seen; the sparkline
+     is its estimate over the voyage                                                                
+                                                                                                    
 keys   the action bar at the bottom always lists what you can do now, and every key in it works from
   any panel                                                                                         
    [b] bridge  [m] star chart  [o] plans  [f] crew  [r] timeline (the time that passed, row by row) 
@@ -1061,8 +1041,7 @@ keys   the action bar at the bottom always lists what you can do now, and every 
    [v] ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you
      answer a crew card, its speaker answers you                                                    
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
-   [←][→] or [Tab] the panels  [Esc] or [b] home (the Bridge)  on the Bridge [↑][↓] choose, [Enter] 
-     does it                                                                                        
+   [←][→] or [Tab] the panels  [Esc] or [b] home (the Bridge)  [Enter] opens a picked star's card   
    [t] watch tick: off · month · year; with a tick the timeline stops at each tick row until a key  
    while time plays out, any key skips to the end of the timeline (Esc, when watching)              
                                                                                                     
@@ -1076,11 +1055,11 @@ colours
    Every number is the simulation's (D-21); you see only what the ship can know (D-68).             
 ▣ picture: the ship's manual                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg                     
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
+ GO [y] commit (final)  [x] cancel  [1-12] pick another  [h] home  [c] conserve to Sol              
+    [s] cruise to Sol  [p] push to Sol  LOOK [1-12 then g] this star's lens                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  ASK [v] Archive                                 
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
 ## 25 · key `y` · step `y` · time passes
@@ -1104,8 +1083,8 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    1.00 │     6.59 │ 31.0 │  4.39 │ ! Drive Watch High-Gamma Fatigue  ·  ★ the captain turns 31     
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1] Rotate Watch Into Parkland Rest  [2] Keep the Watch Roster                                     
- [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
+ DECIDE [1] Rotate Watch Into Parkland Rest  [2] Keep the Watch Roster  ASK [v] Archive             
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
 ## 25 · after the crossing
@@ -1121,17 +1100,16 @@ decision Drive Watch High-Gamma Fatigue
      “Extended relativistic transit under heavy interstellar dust flux is wearing down the          
        drive-watch technicians. Reaction times on dust-deflector balancing are drifting unless watch
        rotations ease.”                                                                             
-while away  Earth +2.14 y  ship +0.30 y  ✉ 3 news, newest sent 3.65, home's light now 2.20 y old    
-                                                                                                    
-what you can do now   ↑↓ and Enter, or press the key                                                
    [1] Rotate Watch Into Parkland Rest                                                              
        [engineering +2 calm +34 trust] [navigation +2 calm +16 trust] [garden -3%]                  
    [2] Keep the Watch Roster [navigation -15 calm -14 trust] [Omar Aziz -10 trust]                  
-   [v] Ask the Archive                                                                              
+while away  Earth +2.14 y  ship +0.30 y  ✉ 3 news, newest sent 3.65                                 
+                                                                                                    
+ ◎ minds  ~912 worlds within 3,000 ly · 40% none  ▂▆▆ · life ~20.4 M · 7 seen                       
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
-SHIP   ████████████▍░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.0 of 100 · 1.00 y aboard                 
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 7 of 100,000 y · 99,993 left                        
+SHIP   ████████████▍░░░░░░░░░░░░░░░░░░░░░░░░░░░ the captain has 69.0 y left                         
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 99,993 y left                                       
 LIGHT  ▉░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 2.20 y old · sent 4.39          
                                                                                                     
 crew 1,018 aboard · calm 98% · trust 96% · unrest 5%                                                
@@ -1139,12 +1117,7 @@ crew 1,018 aboard · calm 98% · trust 96% · unrest 5%
  where the mass went: 1,960 kg of free mass  became 28 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
-the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~912 worlds on average · 40% chance there are none                                     
-   life now  ~20.4 million worlds · 98% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
-                                                                                                    
-mass     ███████████████░ 48.0 t free of 50.0 t             the ship needs                          
+mass     ███████████████░ of 50.0 t                         the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▊░░░ 80%                               mass        ▍░░░░░░░░░ stock            
 crew     ███████████████▋ calm 98%                          power       ░░░░░░░░░░ capacity         
@@ -1156,8 +1129,8 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge in flight, the sky ahead                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1] Rotate Watch Into Parkland Rest  [2] Keep the Watch Roster                                     
- [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
+ DECIDE [1] Rotate Watch Into Parkland Rest  [2] Keep the Watch Roster  ASK [v] Archive             
+ [←→] panels  [n] note  [q] quit                                                                    
 ```
 
 ## 26 · key `1` · step `1` · time passes
@@ -1184,10 +1157,11 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    1.31 │     8.81 │ 31.3 │  8.81 │ ◎ Arrival at Sol  ·  ◌ The instruments finish their look        
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
+ GO [1-12] pick a star  LOOK [1-12 then g] this star's lens                                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
 ## 26 · after the crossing
@@ -1200,24 +1174,14 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  (-_-) Omar Aziz  · an archived line (no live voice)                                                
      “Then that is how it will be. I will pass it on.”                                              
                                                                                                     
-at Sol · 0.00 ly from Sol · 2 legs flown                                                            
-while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sent 8.35, home's light  
-  now 0.00 y old                                                                                    
+2 legs flown                                                                                        
+while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sent 8.35                
                                                                                                     
-what you can do now   ↑↓ and Enter, or press the key                                                
-   [1-12] pick a star  (Enter opens the chart)                                                      
-   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
-   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
-   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
-   [e] End the voyage at Sol                                                                        
-   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
-   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
-   [v] Ask the Archive                                                                              
+ ◎ minds  ~910 worlds within 3,000 ly · 40% none  ▂▆▆▆ · life ~20.4 M · 7 seen                      
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
-SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.3 of 100 · 1.31 y aboard                 
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
+SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ the captain has 68.7 y left                         
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 99,991 y left                                       
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 8.81          
                                                                                                     
 crew 1,018 aboard · calm 98% · trust 96% · unrest 5%                                                
@@ -1225,12 +1189,7 @@ crew 1,018 aboard · calm 98% · trust 96% · unrest 5%
  where the mass went: 1,960 kg of free mass  became 28 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
-the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~910 worlds on average · 40% chance there are none                                     
-   life now  ~20.4 million worlds · 98% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
-                                                                                                    
-mass     ███████████████░ 48.0 t free of 50.0 t             the ship needs                          
+mass     ███████████████░ of 50.0 t                         the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▍░░░ 77%                               mass        ▍░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
@@ -1242,10 +1201,11 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
+ GO [1-12] pick a star  LOOK [1-12 then g] this star's lens                                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [←→] panels  [n] note  [q] quit                                                                    
 ```
 
 ## 27 · key `t`
@@ -1258,24 +1218,14 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  (-_-) Omar Aziz  · an archived line (no live voice)                                                
      “Then that is how it will be. I will pass it on.”                                              
                                                                                                     
-at Sol · 0.00 ly from Sol · 2 legs flown                                                            
-while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sent 8.35, home's light  
-  now 0.00 y old                                                                                    
+2 legs flown                                                                                        
+while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sent 8.35                
                                                                                                     
-what you can do now   ↑↓ and Enter, or press the key                                                
-   [1-12] pick a star  (Enter opens the chart)                                                      
-   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
-   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
-   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
-   [e] End the voyage at Sol                                                                        
-   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
-   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
-   [v] Ask the Archive                                                                              
+ ◎ minds  ~910 worlds within 3,000 ly · 40% none  ▂▆▆▆ · life ~20.4 M · 7 seen                      
                                                                                                     
 clocks    watch tick month  (t: off · month · year)                                                 
-SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.3 of 100 · 1.31 y aboard                 
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
+SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ the captain has 68.7 y left                         
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 99,991 y left                                       
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 8.81          
                                                                                                     
 crew 1,018 aboard · calm 98% · trust 96% · unrest 5%                                                
@@ -1283,12 +1233,7 @@ crew 1,018 aboard · calm 98% · trust 96% · unrest 5%
  where the mass went: 1,960 kg of free mass  became 28 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
-the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~910 worlds on average · 40% chance there are none                                     
-   life now  ~20.4 million worlds · 98% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
-                                                                                                    
-mass     ███████████████░ 48.0 t free of 50.0 t             the ship needs                          
+mass     ███████████████░ of 50.0 t                         the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▍░░░ 77%                               mass        ▍░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
@@ -1301,10 +1246,11 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: month                                                                                  
- [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
+ GO [1-12] pick a star  LOOK [1-12 then g] this star's lens                                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [←→] panels  [n] note  [q] quit                                                                    
 ```
 
 ## 28 · key `t`
@@ -1317,24 +1263,14 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  (-_-) Omar Aziz  · an archived line (no live voice)                                                
      “Then that is how it will be. I will pass it on.”                                              
                                                                                                     
-at Sol · 0.00 ly from Sol · 2 legs flown                                                            
-while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sent 8.35, home's light  
-  now 0.00 y old                                                                                    
+2 legs flown                                                                                        
+while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sent 8.35                
                                                                                                     
-what you can do now   ↑↓ and Enter, or press the key                                                
-   [1-12] pick a star  (Enter opens the chart)                                                      
-   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
-   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
-   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
-   [e] End the voyage at Sol                                                                        
-   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
-   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
-   [v] Ask the Archive                                                                              
+ ◎ minds  ~910 worlds within 3,000 ly · 40% none  ▂▆▆▆ · life ~20.4 M · 7 seen                      
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
-SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 31.3 of 100 · 1.31 y aboard                 
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
+SHIP   ████████████▌░░░░░░░░░░░░░░░░░░░░░░░░░░░ the captain has 68.7 y left                         
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 99,991 y left                                       
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 8.81          
                                                                                                     
 crew 1,018 aboard · calm 98% · trust 96% · unrest 5%                                                
@@ -1342,12 +1278,7 @@ crew 1,018 aboard · calm 98% · trust 96% · unrest 5%
  where the mass went: 1,960 kg of free mass  became 28 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
-the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~910 worlds on average · 40% chance there are none                                     
-   life now  ~20.4 million worlds · 98% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 7 worlds seen, 0 arrivals            
-                                                                                                    
-mass     ███████████████░ 48.0 t free of 50.0 t             the ship needs                          
+mass     ███████████████░ of 50.0 t                         the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▍░░░ 77%                               mass        ▍░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
@@ -1360,10 +1291,11 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: year                                                                                   
- [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
+ GO [1-12] pick a star  LOOK [1-12 then g] this star's lens                                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [←→] panels  [n] note  [q] quit                                                                    
 ```
 
 ## 29 · key `W` · step `W` · time passes
@@ -1418,14 +1350,11 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-at Sol · 0.00 ly from Sol · 2 legs flown                                                            
+2 legs flown                                                                                        
 decision The Birth Council                                                                          
    (^_^) Isha Rao, the medic                                                                        
      “Families are asking me what the ship will allow. Every child we raise is mass the drive will  
        never burn. I need your word on it.”                                                         
-while away  Earth +0.69 y  ship +0.69 y  ✉ 1 news, newest sent 9.50, home's light now 0.00 y old    
-                                                                                                    
-what you can do now   ↑↓ and Enter, or press the key                                                
    [1] Encourage Families                                                                           
        [encourage births: 41 a year] [2,800 kg of drive mass a year]                                
        [the people's mood: 64 of 70 per 1,000] [infirmary +12 trust] [habitation +27 trust]         
@@ -1437,11 +1366,13 @@ what you can do now   ↑↓ and Enter, or press the key
        [restrict births: 12 a year] [770 kg of drive mass a year]                                   
        [the people's mood: 18 of 20 per 1,000] [engineering +14 trust] [maintenance +15 trust]      
        [Isha Rao -10 trust]                                                                         
-   [v] Ask the Archive                                                                              
+while away  Earth +0.69 y  ship +0.69 y  ✉ 1 news, newest sent 9.50                                 
+                                                                                                    
+ ◎ minds  ~865 worlds within 3,000 ly · 41% none  ▂▆▆▆▅ · life ~20.4 M · 8 seen                     
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
-SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 32.0 of 100 · 2.00 y aboard                 
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
+SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ the captain has 68.0 y left                         
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 99,991 y left                                       
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 9.50          
                                                                                                     
 crew 1,046 aboard · calm 98% · trust 96% · unrest 4%                                                
@@ -1449,12 +1380,7 @@ crew 1,046 aboard · calm 98% · trust 96% · unrest 4%
  where the mass went: 3,920 kg of free mass  became 56 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
-the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~865 worlds on average · 41% chance there are none                                     
-   life now  ~20.4 million worlds · 98% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 8 worlds seen, 0 arrivals            
-                                                                                                    
-mass     ███████████████░ 46.1 t free of 50.0 t             the ship needs                          
+mass     ███████████████░ of 50.0 t                         the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▍░░░ 77%                               mass        ▊░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
@@ -1466,8 +1392,8 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1] Encourage Families  [2] Hold the Charter's Rate  [3] Restrict Births                           
- [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
+ DECIDE [1] Encourage Families  [2] Hold the Charter's Rate  [3] Restrict Births  ASK [v] Archive   
+ [←→] panels  [n] note  [q] quit                                                                    
 ```
 
 ## 32 · key <esc>
@@ -1477,14 +1403,11 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ship 2.00 y · captain 32.0 of 100 │ Earth 9.50 of 100,000 y │ 46.1 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-at Sol · 0.00 ly from Sol · 2 legs flown                                                            
+2 legs flown                                                                                        
 decision The Birth Council                                                                          
    (^_^) Isha Rao, the medic                                                                        
      “Families are asking me what the ship will allow. Every child we raise is mass the drive will  
        never burn. I need your word on it.”                                                         
-while away  Earth +0.69 y  ship +0.69 y  ✉ 1 news, newest sent 9.50, home's light now 0.00 y old    
-                                                                                                    
-what you can do now   ↑↓ and Enter, or press the key                                                
    [1] Encourage Families                                                                           
        [encourage births: 41 a year] [2,800 kg of drive mass a year]                                
        [the people's mood: 64 of 70 per 1,000] [infirmary +12 trust] [habitation +27 trust]         
@@ -1496,11 +1419,13 @@ what you can do now   ↑↓ and Enter, or press the key
        [restrict births: 12 a year] [770 kg of drive mass a year]                                   
        [the people's mood: 18 of 20 per 1,000] [engineering +14 trust] [maintenance +15 trust]      
        [Isha Rao -10 trust]                                                                         
-   [v] Ask the Archive                                                                              
+while away  Earth +0.69 y  ship +0.69 y  ✉ 1 news, newest sent 9.50                                 
+                                                                                                    
+ ◎ minds  ~865 worlds within 3,000 ly · 41% none  ▂▆▆▆▅ · life ~20.4 M · 8 seen                     
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
-SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 32.0 of 100 · 2.00 y aboard                 
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
+SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ the captain has 68.0 y left                         
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 99,991 y left                                       
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 9.50          
                                                                                                     
 crew 1,046 aboard · calm 98% · trust 96% · unrest 4%                                                
@@ -1508,12 +1433,7 @@ crew 1,046 aboard · calm 98% · trust 96% · unrest 4%
  where the mass went: 3,920 kg of free mass  became 56 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
-the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~865 worlds on average · 41% chance there are none                                     
-   life now  ~20.4 million worlds · 98% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 8 worlds seen, 0 arrivals            
-                                                                                                    
-mass     ███████████████░ 46.1 t free of 50.0 t             the ship needs                          
+mass     ███████████████░ of 50.0 t                         the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▍░░░ 77%                               mass        ▊░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
@@ -1525,8 +1445,8 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1] Encourage Families  [2] Hold the Charter's Rate  [3] Restrict Births                           
- [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
+ DECIDE [1] Encourage Families  [2] Hold the Charter's Rate  [3] Restrict Births  ASK [v] Archive   
+ [←→] panels  [n] note  [q] quit                                                                    
 ```
 
 ## 33 · key `2` · step `2` · time passes
@@ -1561,23 +1481,14 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  (o_o) Isha Rao  · an archived line (no live voice)                                                 
      “Fair enough. We will see how the deck takes it.”                                              
                                                                                                     
-at Sol · 0.00 ly from Sol · 2 legs flown                                                            
-while away  Earth +0.00 y  ship +0.00 y  ✉ 0 news, home's light now 0.00 y old                      
+2 legs flown                                                                                        
+while away  Earth +0.00 y  ship +0.00 y  ✉ 0 news                                                   
                                                                                                     
-what you can do now   ↑↓ and Enter, or press the key                                                
-   [1-12] pick a star  (Enter opens the chart)                                                      
-   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
-   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
-   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
-   [e] End the voyage at Sol                                                                        
-   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
-   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
-   [v] Ask the Archive                                                                              
+ ◎ minds  ~865 worlds within 3,000 ly · 41% none  ▂▆▆▆▅ · life ~20.4 M · 8 seen                     
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
-SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 32.0 of 100 · 2.00 y aboard                 
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
+SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ the captain has 68.0 y left                         
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 99,991 y left                                       
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 9.50          
                                                                                                     
 crew 1,046 aboard · calm 98% · trust 96% · unrest 4%                                                
@@ -1585,12 +1496,7 @@ crew 1,046 aboard · calm 98% · trust 96% · unrest 4%
  where the mass went: 3,920 kg of free mass  became 56 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
-the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~865 worlds on average · 41% chance there are none                                     
-   life now  ~20.4 million worlds · 98% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 8 worlds seen, 0 arrivals            
-                                                                                                    
-mass     ███████████████░ 46.1 t free of 50.0 t             the ship needs                          
+mass     ███████████████░ of 50.0 t                         the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▍░░░ 77%                               mass        ▊░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
@@ -1602,10 +1508,11 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
+ GO [1-12] pick a star  LOOK [1-12 then g] this star's lens                                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [←→] panels  [n] note  [q] quit                                                                    
 ```
 
 ## 35 · key `t`
@@ -1618,23 +1525,14 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  (o_o) Isha Rao  · an archived line (no live voice)                                                 
      “Fair enough. We will see how the deck takes it.”                                              
                                                                                                     
-at Sol · 0.00 ly from Sol · 2 legs flown                                                            
-while away  Earth +0.00 y  ship +0.00 y  ✉ 0 news, home's light now 0.00 y old                      
+2 legs flown                                                                                        
+while away  Earth +0.00 y  ship +0.00 y  ✉ 0 news                                                   
                                                                                                     
-what you can do now   ↑↓ and Enter, or press the key                                                
-   [1-12] pick a star  (Enter opens the chart)                                                      
-   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
-   [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
-   [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
-   [e] End the voyage at Sol                                                                        
-   [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
-   [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
-   [v] Ask the Archive                                                                              
+ ◎ minds  ~865 worlds within 3,000 ly · 41% none  ▂▆▆▆▅ · life ~20.4 M · 8 seen                     
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
-SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ captain 32.0 of 100 · 2.00 y aboard                 
-EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 9 of 100,000 y · 99,991 left                        
+SHIP   ████████████▊░░░░░░░░░░░░░░░░░░░░░░░░░░░ the captain has 68.0 y left                         
+EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ 99,991 y left                                       
 LIGHT  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ newest from home is 0.00 y old · sent 9.50          
                                                                                                     
 crew 1,046 aboard · calm 98% · trust 96% · unrest 4%                                                
@@ -1642,12 +1540,7 @@ crew 1,046 aboard · calm 98% · trust 96% · unrest 4%
  where the mass went: 3,920 kg of free mass  became 56 more people, 70 kg each                      
  (^_^) Lena  (^_^) Isha  (^_^) Kavya  (^_^) Omar  (^_^) Lerato                                      
                                                                                                     
-the galaxy  the ship's estimate within 3,000 ly, 20.9 million habitable worlds                      
-   minds now ~865 worlds on average · 41% chance there are none                                     
-   life now  ~20.4 million worlds · 98% of an unseen habitable world                                
-   from the published prior (Sandberg, Drexler & Ord 2018) and 8 worlds seen, 0 arrivals            
-                                                                                                    
-mass     ███████████████░ 46.1 t free of 50.0 t             the ship needs                          
+mass     ███████████████░ of 50.0 t                         the ship needs                          
 water    █████████████▋░░ 85%                               water       ██░░░░░░░░ stock            
 garden   ████████████▍░░░ 77%                               mass        ▊░░░░░░░░░ stock            
 crew     ███████████████▊ calm 98%                          power       ░░░░░░░░░░ capacity         
@@ -1660,10 +1553,11 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: off                                                                                    
- [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
- [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
- [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
+ GO [1-12] pick a star  LOOK [1-12 then g] this star's lens                                         
+ REST [w] a year ☀+0.02 kg  [W] 10 years ☀+0.20 kg                                                  
+ LISTEN [d] a day ☀+0.06 g  [a] 30 days ☀+0.002 kg  BUILD [u] hot radiators 20 kg                   
+ END [e] the voyage at Sol  ASK [v] Archive                                                         
+ [←→] panels  [n] note  [q] quit                                                                    
 ```
 
 ## 36 · key `e` · step `e` · time passes
@@ -1683,7 +1577,8 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    2.00 │     9.50 │ 32.0 │  9.50 │ ■ The voyage ends at Sol                                        
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- the voyage is over: look back through the panels  │ [←→] panels  [Esc] Bridge  [n] note  [q] quit  
+ the voyage is over: look back through the panels                                                   
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
 ## 36 · after the crossing
@@ -1718,7 +1613,8 @@ which universe this was
    Life x minds x technology x lifetime: 10^1.5 times the priors' medians.                          
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- the voyage is over: look back through the panels  │ [←→] panels  [n] note  [q] quit                
+ the voyage is over: look back through the panels                                                   
+ [←→] panels  [n] note  [q] quit                                                                    
 ```
 
 ## 37 · key `b`
@@ -1753,7 +1649,8 @@ which universe this was
    Life x minds x technology x lifetime: 10^1.5 times the priors' medians.                          
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- the voyage is over: look back through the panels  │ [←→] panels  [n] note  [q] quit                
+ the voyage is over: look back through the panels                                                   
+ [←→] panels  [n] note  [q] quit                                                                    
 ```
 
 ## 38 · key `l`
@@ -1791,7 +1688,8 @@ recent   ship y │ Earth y │ what
      voyage.                                                                                        
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- the voyage is over: look back through the panels  │ [←→] panels  [Esc] Bridge  [n] note  [q] quit  
+ the voyage is over: look back through the panels                                                   
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```
 
 ## 39 · key `q`
@@ -1829,5 +1727,6 @@ recent   ship y │ Earth y │ what
      voyage.                                                                                        
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- the voyage is over: look back through the panels  │ [←→] panels  [Esc] Bridge  [n] note  [q] quit  
+ the voyage is over: look back through the panels                                                   
+ [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
 ```

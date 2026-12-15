@@ -591,7 +591,7 @@ test "limitsEndExactly: a wait, survey or jump that reaches the captain's end ag
 -- with its costs: the decision and survey options with their badges, the commit with its ship
 -- years, Earth years and mass, each destination with its cruise costs, each burn on an open reason
 -- card, and the waits. Real kernel Views (seed 7), not a fixture. The goldens keep their size.
-pure func uiOn(s: ScreenId, sel: int) -> UiView = { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", cursor: 0 - 1, lens: "" }
+pure func uiOn(s: ScreenId, sel: int) -> UiView = { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: "" }
 
 pure func framed(st: GameState, s: ScreenId, sel: int, w: int, h: int) -> [string] = split(frameText(render(defaultProfile(), uiOn(s, sel), observe(st), w, h)), "\n")
 
@@ -623,8 +623,11 @@ pure func cruiseShown(ls: [string], c: CandidateView) -> bool =
 -- terminal's size; a wait's and a listen's span is in its label ("Wait here 10 years", "Listen a
 -- day"), and the Plans list adds the costs when there is room. A lens look is on its star's card
 -- and in the action bar once the star is picked (loop-lab §1.6), as a burn is.
+-- (Mark, 2026-12-15) the bar groups them and shortens the words its group's label already says
+-- ("REST [w] a year"): the kernel's label on a line, or the bar's short words.
 pure func otherShown(ls: [string], v: View) -> bool =
-  all(\a. if a.kind == "plan" || a.kind == "lens" then true else if a.kind == "ask" then onOneLine(ls, ["[v]", "Archive"]) else onOneLine(ls, ["[${a.key}]", a.label]), v.actions)
+  all(\a. if a.kind == "plan" || a.kind == "lens" then true
+    else onOneLine(ls, ["[${a.key}]", a.label]) || any(\it. it.key == a.key && onOneLine(ls, ["[${a.key}] ${it.short}"]), nowItems(v, 0)), v.actions)
 
 pure func allCands(v: View) -> [CandidateView] = v.candidates ++ (match v.home { Some(h) => [h], None => [] })
 
@@ -642,7 +645,7 @@ pure func checkChoicesFit(seed: int, w: int, h: int) -> bool {
   let n = lastIndex(v0);
   let cardOk = \st. \sel. match find(\c. c.index == sel, (observe(st)).candidates) {
     Some(c) => cardShown(small(st)(Chart)(sel), c) && cardShown(small(st)(Plans)(sel), c)
-      && (not any(\a. a.key == "${show(sel)}g", (observe(st)).actions) || onOneLine(small(st)(Plans)(sel), ["[g]", "look at world ${show(sel)} through this star's lens"])),
+      && (not any(\a. a.key == "${show(sel)}g", (observe(st)).actions) || onOneLine(small(st)(Plans)(sel), ["[g]", "world ${show(sel)}, this star's lens"])),
     None => false
   };
   let cards = cardOk(s0)(1) && cardOk(s0)(n);
@@ -670,9 +673,10 @@ pure func checkChoicesFit(seed: int, w: int, h: int) -> bool {
   let away = press(ss, "2");
   let va = observe(away);
   let plansA = small(away)(Plans)(0);
-  -- (Mark, 2026-12-15) the lens look's hint takes the bar a row more at 80 columns; away from Sol at
-  -- 80x24 the list then says it goes on below (never clipped silently) and fits one row taller
-  let tallA = if any(\a. a.kind == "lens", va.actions) && w < 100 then framed(away, Plans, 0, w, h + 1) else plansA;
+  -- (Mark, 2026-12-15) the lens look's hint takes the bar a row more at 80 columns, and the moving-
+  -- about keys have their own dim row: away from Sol at 80x24 the list says it goes on below (never
+  -- clipped silently) and fits two rows taller (the Bridge's list going freed no row here)
+  let tallA = if w < 100 then framed(away, Plans, 0, w, h + 2) else plansA;
   let listA = all(\c. cruiseShown(plansA, c), allCands(va)) || (any(\l. contains(l, "↓ more below"), plansA) && all(\c. cruiseShown(tallA, c), allCands(va)));
   let awayOk = phaseOf(away) == "docked" && listA && otherShown(plansA, va) && any(\c. c.kind == "home", allCands(va));
   docked && cards && planned && decision && survey && awayOk
@@ -1142,7 +1146,7 @@ pure func checkCanonFreeMass() -> bool {
   let s0 = newGame(7, defaultSetup());
   let v = observe(s0);
   s0.ledger.freeMassKg == 50000.0 && v.ship.freeMassKg == 50000.0 && v.ship.startMassKg == 50000.0
-    && contains(frameNow(start(7, defaultSetup(), "default")), "50.0 t free of 50.0 t")
+    && contains(frameNow(start(7, defaultSetup(), "default")), "50.0 t free") && contains(frameNow(start(7, defaultSetup(), "default")), " of 50.0 t")
 }
 
 test "canonFreeMass: the loop starts with canon's 50 t of free mass" { checkCanonFreeMass() }
@@ -1348,11 +1352,13 @@ export pure func selectionPinVm(_u: int) -> string =
 -- ------------------------------------------------------------------ Playtest 1: homeScreen
 
 -- Mark reached for arrows, Tab and Enter before any letter, and asked for "one UI that shows with key
--- data and we go in to side menus". The Bridge is home: what is happening now and what can be done
--- now, as a list (↑↓ choose, Enter does it, or its key). The panels are a menu: ← → and Tab move
--- through them, Esc (or b) comes home, and the letter keys still work. A stray Enter never steps
--- the game: nothing is chosen until an arrow chooses it, and every step clears the choice. After
--- time passes the player comes home.
+-- data and we go in to side menus". The Bridge is home: what is happening now; what can be done is
+-- the action bar's, on every panel (Mark, 2026-12-15: "we dont need 'what you can do now' in the
+-- bridge screen anymore? we will always use bottom footer?"), so the Bridge has no list and no
+-- cursor of its own. The panels are a menu: ← → and Tab move through them, Esc (or b) comes home,
+-- and the letter keys still work. ↑↓ step through the stars from any panel (the Chart opens), Enter
+-- opens the picked star's card; a stray Enter never steps the game. After time passes the player
+-- comes home.
 pure func screenAfter(lines: [string]) -> ScreenId = (playLines(lines)).ui.screen
 
 pure func lastKey(sn: Session) -> string = match last(sn.inputs) { Some(i) => i.key, None => "" }
@@ -1363,33 +1369,32 @@ pure func checkHomeScreen() -> bool {
   let menu = screenAfter(["right"]) == Chart && screenAfter(["right", "right"]) == Plans && screenAfter(["left"]) == Help
     && screenAfter(["tab"]) == Chart && screenAfter(["right", "esc"]) == Bridge && screenAfter(["m", "b"]) == Bridge
     && screenAfter(["m"]) == Chart && screenAfter(["l", "esc"]) == Bridge;
-  let lists = s0.ui.screen == Bridge && any(\l. contains(l, "what you can do now"), home)
-    && lineHas(home, "[1-12]", "pick a star") && lineHas(home, "[w]", "Wait here a year") && lineHas(home, "[e]", "End the voyage");
-  -- Enter with nothing chosen only says how to choose; ↓ Enter on "pick a star" opens the chart (a look)
+  let bar = barText(home);
+  let barOnly = s0.ui.screen == Bridge && not any(\l. contains(l, "what you can do now"), home) && not contains(bar, "↑↓ Enter")
+    && contains(bar, "GO [1-12] pick a star") && contains(bar, "REST [w] a year") && contains(bar, "[e] the voyage at Sol");
+  -- Enter with nothing picked only points at the bar; ↓ picks the first star (the Chart), Enter then opens its card
   let stray = playLines(["", "", ""]);
-  let strayOk = length(stray.inputs) == 0 && stray.ui.screen == Bridge && contains(stray.ui.message, "↑↓");
+  let strayOk = length(stray.inputs) == 0 && stray.ui.screen == Bridge && contains(stray.ui.message, "bar");
+  let down = playLines(["down"]);
+  let downOk = down.ui.screen == Chart && down.ui.selected == 1 && length(down.inputs) == 0;
   let opened = playLines(["down", ""]);
-  let openOk = opened.ui.screen == Chart && length(opened.inputs) == 0;
-  -- ↓↓ Enter: the second item, the lens look's hint (Mark, 2026-12-15), opens the chart too (a look)
-  let hinted = playLines(["down", "down", ""]);
-  let hintOk = hinted.ui.screen == Chart && length(hinted.inputs) == 0;
-  -- ↓↓↓ Enter: the third item, a year's wait (the game steps)
-  let waited = playLines(["down", "down", "down", ""]);
-  let waitOk = hintOk && lastKey(waited) == "w";
+  let openOk = opened.ui.screen == Plans && opened.ui.selected == 1 && length(opened.inputs) == 0;
+  let waited = playLines(["w"]);
+  let waitOk = lastKey(waited) == "w";
   -- after a crossing that arrives, the arrival's report is open (Mark, 2026-12-14); its survey
-  -- options are keys there and the Bridge's list (Esc); a stray Enter does nothing
+  -- options are keys there and in the bar on the Bridge (Esc); a stray Enter does nothing
   let arrived = playLines(["1sy"]);
   let arrivedOk = arrived.ui.screen == Hindsight && (observe(arrived.st)).phase == "survey";
   let still = playLines(["1sy", ""]);
   let stillOk = length(still.inputs) == length(arrived.inputs);
-  let chose = playLines(["1sy", "esc", "down", "down", ""]);
-  let choseOk = lastKey(chose) == "2" && (observe(chose.st)).phase == "docked" && chose.ui.screen == Bridge && chose.ui.cursor == 0 - 1;
+  let homeStill = playLines(["1sy", "esc", ""]);
+  let homeStillOk = length(homeStill.inputs) == length(arrived.inputs) && homeStill.ui.screen == Bridge && (observe(homeStill.st)).phase == "survey";
   let keyed = playLines(["1sy", "2"]);
   let keyedOk = lastKey(keyed) == "2" && (observe(keyed.st)).phase == "docked";
-  menu && lists && strayOk && openOk && waitOk && arrivedOk && stillOk && choseOk && keyedOk
+  menu && barOnly && strayOk && downOk && openOk && waitOk && arrivedOk && stillOk && homeStillOk && keyedOk
 }
 
-test "homeScreen: the Bridge lists what can be done now; arrows, Tab, Enter and Esc move through the panels; an arrival opens on its report; a stray Enter never steps the game" { checkHomeScreen() }
+test "homeScreen: the Bridge has no list of its own, the bar has what can be done now; arrows, Tab, Enter and Esc move through the panels; an arrival opens on its report; a stray Enter never steps the game" { checkHomeScreen() }
 
 -- ------------------------------------------------------------------ entries for make
 
@@ -1767,7 +1772,7 @@ pure func checkHoleScreens(seed: int) -> bool {
     let m = framed(s0, Chart, 1, w, 0);
     let l = framed(s0, Log, 0, w, 0);
     all(\ls. all(\x. cells(x) <= w, ls), [b, m, l])
-      && any(\x. contains(x, "rogue black hole"), b) && any(\x. contains(x, "Rogue black hole"), m)
+      && any(\x. contains(x, "☄ hole"), b) && any(\x. contains(x, "Rogue black hole"), m)
       && any(\x. contains(x, "Emergence"), l) && any(\x. contains(x, "[1s]") || contains(x, "1s"), m)
   }, [48, 56, 60])
 }
@@ -1870,7 +1875,7 @@ pure func lensFlowAt(s0: GameState, word: string) -> bool {
       let mine = find(\x. x.world == c.world, v1.candidates);
       let again = match mine { Some(m) => find(\a. a.key == "${show(m.index)}g", v1.actions), None => None };
       length(lensKeys) > 0 && reach && h.label == "look through ${word}"
-        && all(\w. { let ls = framed(s0, Bridge, 0, w, 0); all(\x. cells(x) <= w, ls) && contains(barText(ls), "[${h.key}] ${h.label}") }, [48, 60, 80, 100, 160])
+        && all(\w. { let ls = framed(s0, Bridge, 0, w, 0); all(\x. cells(x) <= w, ls) && contains(barText(ls), "[${h.key}] ${h.short}") }, [48, 60, 80, 100, 160])
         && encodeView(opened.v) == encodeView(v0) && length(opened.inputs) == 0 && opened.ui.lens == k && contains(frameNow(opened), "nothing moves until you take it")
         && encodeView(backed.v) == encodeView(v0) && length(backed.inputs) == 0 && backed.ui.lens == ""
         && encodeView(v1) == direct && map(\r. r.key, taken.inputs) == [k]
