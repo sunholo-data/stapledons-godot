@@ -79,6 +79,14 @@ export type Phase =
 -- hotRadiatorsAt: the ship year the hot radiators come online (None until the project starts;
 -- loop-lab §1.4, bask.ail). baskedKg: the drive energy every rest has kept so far (mass-energy,
 -- never atoms; it is already in ledger.freeMassKg).
+-- A lens look the ship took (loop-lab §1.6; Mark, 2026-12-15: three looks at one star before he
+-- knew what g did). The ship's own log of its looks, never the truth: the world, the lens (lensAt:
+-- where the ship rested, the star's host id or "hole"; lens: its name, "the Sun", a star's name or
+-- "the hole"), the Earth year the look was done, the best S/N of the look's optical records (0: the
+-- lensed light was too faint to read), the lens's gain over the Sun's, and whether radio was
+-- focused too (a dark lens). It feeds the chart's "◉ lensed" and a repeat look's card (D-21).
+export type LensLook = { world: string, lensAt: string, lens: string, earthYears: float, snr: float, gainRelSun: float, radio: bool }
+
 export type GameState = {
   seed: int,
   setup: Setup,
@@ -116,6 +124,7 @@ export type GameState = {
   baskedKg: float,
   spoken: Option[SpokenView],
   lessons: Lessons,
+  lensLooks: [LensLook],
   truth: Truth
 }
 

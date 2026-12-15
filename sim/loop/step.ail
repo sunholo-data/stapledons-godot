@@ -26,7 +26,7 @@ import stapledons/sim/loop/knowledge (literature, believe, learn, learnArrival, 
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
-import stapledons/sim/loop/actions (worldName, baskHere, restGain, driveText, kelvinText, buildKey, studyHere, studyGain, studySpans, LensPlan, lensPlanOf, lensOnLineYears, lensFlipKg, lensRadioGain)
+import stapledons/sim/loop/actions (worldName, baskHere, restGain, driveText, kelvinText, buildKey, studyHere, studyGain, studySpans, LensPlan, lensPlanOf, lensOnLineYears, lensFlipKg, lensRadioGain, lensName)
 import stapledons/sim/loop/lens (lensIntegrationYears)
 import stapledons/sim/loop/hole (holeId, holeName, holeAt, holeStartLy, holeMassSun, holeSpeedKmS, throwPlan, groupedYears, yearsAgoWords)
 import stapledons/sim/loop/study (noLessons, addYears, builtShare, kindWords)
@@ -87,6 +87,7 @@ pure func baseState(seed: int, setup: Setup) -> GameState = {
   baskedKg: 0.0,
   spoken: None,
   lessons: noLessons(),
+  lensLooks: [],
   truth: newTruth(seed, setup)
 }
 
@@ -768,6 +769,15 @@ pure func radiatorsOnline(before: GameState, after: GameState, evs: [Event]) -> 
 -- line the dish listens the whole integration (a beacon aimed at this star is on the same axis)
 -- and the telescope records the lensed world (truth.lensScan). The ship ends where it began. A
 -- crew card that stops the rest early cuts the integration to the time held on the line.
+-- The ship's log of a look (state.LensLook): where it rested, the lens, the Earth year it was done
+-- and the best S/N its own lensed records of the world reached.
+pure func logLensLook(s: GameState, at: string, p: LensPlan, fresh: [WorldBelief]) -> GameState {
+  let w = p.option.world;
+  let mine = match find(\b. b.world == w, fresh) { Some(b) => b.records, None => [] };
+  let best = foldl(\m r. if startsWith(r.instrument, "lens:") && r.snr > m then r.snr else m, 0.0, mine);
+  { s | lensLooks: s.lensLooks ++ [{ world: w, lensAt: at, lens: lensName(p), earthYears: s.t, snr: best, gainRelSun: p.geom.gainRelSun, radio: lensRadioGain(p) > 0.0 }] }
+}
+
 pure func lensStep(s: GameState, a: Action) -> (GameState, [Event]) =
   match find(\o. "${show(o.index)}g" == a.key, s.options) {
     None => (s, []),
@@ -798,7 +808,7 @@ pure func lensStep(s: GameState, a: Action) -> (GameState, [Event]) =
             let heard = if dark then (if any(\r. r.detected, ls.radio) then " The dish, focused too, heard the world." else " The dish, focused too, heard nothing from the world.") else "";
             let seen = if ls.records - length(ls.radio) == 0 then "The lensed light is too faint to read." else "A whole-planet spectrum, the planet resolved from its star.";
             let what = "${seen}${heard}";
-            (s3, [le] ++ revs ++ oevs ++ [eventNow(s3, "lens", "The lens look at ${o.name} is done", what)])
+            (logLensLook(s3, s.at, p, ls.beliefs), [le] ++ revs ++ oevs ++ [eventNow(s3, "lens", "The lens look at ${o.name} is done", what)])
           }
         }
       }

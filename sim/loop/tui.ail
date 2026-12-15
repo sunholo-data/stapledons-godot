@@ -33,21 +33,27 @@ export type Ui = {
   watch: int,
   watching: bool,
   cursor: int,
-  asking: bool
+  asking: bool,
+  lens: string,
+  lensWorld: string
 }
+
+-- lens: the lens look whose card is open (its kernel key, "" none); g opens it, y (or Enter)
+-- takes it, x (or Esc) backs out (Mark, 2026-12-15). lensWorld: the world it looks at, kept
+-- until the step is done so the screen after it can point at what the lens saw. UI only.
 
 -- One key's result: the next UI, the kernel key to step (legal now), a note just kept, and the
 -- question asked of the Archive with it (act v; A2).
 export type Outcome = { ui: Ui, act: Option[string], note: Option[string], ask: Option[string] }
 
-export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, cursor: 0 - 1, asking: false }
+export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, cursor: 0 - 1, asking: false, lens: "", lensWorld: "" }
 
 -- The watch tick (key t cycles it): 0 off, 1 month, 2 year. UI only: never an input to step.
 export pure func watchName(w: int) -> string = if w == 1 then "month" else if w == 2 then "year" else "off"
 
 export pure func uiView(u: Ui) -> UiView = {
   screen: u.screen, selected: u.selected, ribbon: u.ribbon, shown: u.shown, notes: u.notes, message: u.message,
-  writing: match u.field { Some(f) => Some(f.text), None => None }, watch: watchName(u.watch), watching: u.watching, build: "", cursor: u.cursor
+  writing: match u.field { Some(f) => Some(f.text), None => None }, watch: watchName(u.watch), watching: u.watching, build: "", cursor: u.cursor, lens: u.lens
 }
 
 export pure func frame(p: Profile, u: Ui, v: View, width: int, height: int) -> string = frameText(render(p, uiView(u), v, width, height))
@@ -129,12 +135,34 @@ pure func pickProfile(u: Ui, v: View, k: string) -> Outcome = match candidateBy(
   }
 }
 
--- g: the lens look at the picked star (loop-lab §1.6), its card on the Plans screen first.
+-- g: the lens look at the picked star (loop-lab §1.6). Its card opens on the Plans screen; the
+-- kernel steps only when y (or Enter) takes it (Mark, 2026-12-15: g had taken the whole look, 90
+-- days and the mass, with no card, D-21).
 pure func pickLens(u: Ui, v: View) -> Outcome = match candidateBy(v, u.selected) {
   None => say(u, "pick a star first: its number, then g for a lens look"),
   Some(c) => if c.kind == "home" then say(u, "Sol is not behind a lens from here")
-    else if legalKey(v, "${show(c.index)}g") then act({ u | digits: "", message: "" }, "${show(c.index)}g")
-    else say(u, "no lens look at ${c.name} now: only at rest at a star, with the mass for the trip")
+    else if legalKey(v, "${show(c.index)}g") then stay({ u | digits: "", message: "", lens: "${show(c.index)}g", lensWorld: c.world, screen: Plans })
+    else say(u, "no lens look at ${c.name} now: only at rest at a star or the hole, with the mass for the trip")
+}
+
+pure func dropLens(u: Ui) -> Ui = { u | lens: "", lensWorld: "" }
+
+-- The lens look's card is open: y takes it, x backs out; any other key closes the card first.
+pure func takeLens(u: Ui, v: View) -> Outcome =
+  if legalKey(v, u.lens) then act({ u | lens: "", digits: "", message: "" }, u.lens) else say(dropLens(u), "that lens look is not open now")
+
+pure func lensKeyChar(u: Ui, v: View, k: string) -> Outcome =
+  if k == "y" then takeLens(u, v)
+  else if k == "x" then say(dropLens(u), "lens look dropped: nothing moved")
+  else onChar(dropLens(u), v, k)
+
+pure func onLensCard(u: Ui, v: View, ev: KeyEvent) -> Outcome = match ev {
+  Input(Character(k)) => lensKeyChar(u, v, k),
+  Input(Accept) => takeLens(u, v),
+  Input(Cancel) => say(dropLens(u), "lens look dropped: nothing moved"),
+  NoInput => stay(u),
+  Sized(_, _) => stay(u),
+  _ => onKey(dropLens(u), v, ev)
 }
 
 pure func moveSelection(u: Ui, v: View, step: int) -> Outcome = {
@@ -244,7 +272,7 @@ pure func onWatching(u: Ui, v: View, ev: KeyEvent) -> Outcome = {
 
 export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field {
   Some(f) => onWriting(u, v, f, ev),
-  None => if u.watching then onWatching(u, v, ev) else match ev {
+  None => if u.watching then onWatching(u, v, ev) else if u.lens != "" then onLensCard(u, v, ev) else match ev {
     Finished => stay({ u | quit: true }),
     Cancelled => stay({ u | quit: true }),
     NoInput => stay(u),
@@ -272,23 +300,36 @@ export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui 
   -- time moved: the chart is redrawn from fresher light (or from a new star), so a star number
   -- picked before may name another star now; nothing stays picked (the action bar then offers no
   -- c/s/p for a star the player has not looked at)
-  let moved = { base | selected: 0 }
+  let moved = { base | selected: if kind == "lens" then lookedAt(v, u.lensWorld) else 0, lens: "", lensWorld: "" }
   if timeMoves then (if u.watch > 0 && ribbonRowCount(events) > 0
     then { moved | ribbon: events, shown: nextStop(events, watchName(u.watch), 0), screen: Timeline, watching: true }
     else { moved | ribbon: events, shown: 0, screen: Timeline, watching: false })
-  else { base | screen: if kind == "ask" then Bridge else if v.phase == "planned" then Plans else u.screen }
+  else { base | screen: if kind == "ask" then Bridge else if v.phase == "planned" then Plans else u.screen, lens: "", lensWorld: "" }
 }
+
+-- After a lens look, the world it looked at stays picked (found by its id on the redrawn chart),
+-- so the chart opens on its card: what the lens saw.
+pure func lookedAt(v: View, world: string) -> int = match find(\c. c.world == world, v.candidates) { Some(c) => c.index, None => 0 }
 
 -- The kind of a legal key (for afterStep), from View.actions.
 export pure func actionKind(v: View, key: string) -> string = match actionOf(v, key) { Some(a) => a.kind, None => "" }
 
-export pure func onRefused(u: Ui, reason: string) -> Ui = { u | message: "refused: ${reason}" }
+export pure func onRefused(u: Ui, reason: string) -> Ui = { u | message: "refused: ${reason}", lens: "", lensWorld: "" }
 
 -- The ribbon has finished playing (or was skipped): the player comes home to the Bridge, which
 -- shows what happened and lists what can be done now. An arrival opens on its report instead
 -- (Mark, 2026-12-14: "when we fly to a world I guess it should open on the report"): the
 -- Hindsight panel, what was there, with the survey's options on it and in the action bar.
-export pure func ribbonDone(u: Ui, v: View) -> Ui = { u | shown: ribbonRowCount(u.ribbon), screen: if v.phase == "survey" then Hindsight else Bridge }
+export pure func ribbonDone(u: Ui, v: View) -> Ui = { u | shown: ribbonRowCount(u.ribbon), screen: if v.phase == "survey" then Hindsight else Bridge, message: lensDoneNote(u, v) }
+
+-- After a lens look: where its results are (Mark, 2026-12-15). The time is the Bridge's "while
+-- away" line; what the lens saw is on the world's card (still picked) and in the Log.
+pure func lensDoneNote(u: Ui, v: View) -> string =
+  if not any(\e. e.kind == "lens" && startsWith(e.title, "The lens look at "), u.ribbon) then u.message
+  else match candidateBy(v, u.selected) {
+    Some(c) => "lens look done: the time is in \"while away\"; what it saw is on ${c.name}'s card (m) and in the Log (l)",
+    None => "lens look done: the time is in \"while away\"; what it saw is in the Log (l)"
+  }
 
 export pure func ribbonRows(u: Ui) -> int = ribbonRowCount(u.ribbon)
 
