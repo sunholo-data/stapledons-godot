@@ -1,11 +1,11 @@
 {
-  "ailang_version": "v0.54.18",
-  "generated_at": "2026-10-30T20:38:48.641967Z",
-  "generator": "ailang lock v0.54.18",
+  "ailang_version": "v1.0.0",
+  "generated_at": "2026-12-15T07:18:56.255483Z",
+  "generator": "ailang lock v1.0.0",
   "packages": [
     {
       "ailang": ">=0.54.18",
-      "content_hash": "sha256:591323414f78525deed00f944cccc832b5b663e84c0b32560938745b3b878607",
+      "content_hash": "sha256:c47d3a348cfab3931a98a1d34c557c8313c88f37b688828422a12ce2bd046716",
       "effects": [
         "IO"
       ],
@@ -35,7 +35,7 @@
       "interface_hash": "sha256:3e00883e52b45993590b92de45758930e0a0b3b55347495a746f7291ccb23dfd",
       "name": "sunholo/audio",
       "source": "registry",
-      "version": "0.6.0"
+      "version": "0.6.2"
     }
   ],
   "schema": "ailang.lock/v1",

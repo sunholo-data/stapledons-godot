@@ -14,4 +14,4 @@ max = ["IO", "FS"]
 level = "experimental"
 
 [dependencies]
-"sunholo/audio" = "0.6.0" # R3-SUNHOLO-AUDIO-REALISM: closer-to-real synthesis (filter, pink/brown noise, FM, pluck, events in loops, reverb); every 0.5.0 sound byte-identical
+"sunholo/audio" = "0.6.2" # 0.6.2: compiles on AILANG v1.0.0 (0.6.0 and 0.6.1 do not); R3-SUNHOLO-AUDIO-REALISM synthesis (filter, pink/brown noise, FM, pluck, events in loops, reverb)

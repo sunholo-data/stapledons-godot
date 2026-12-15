@@ -14,8 +14,8 @@ companion-page-check: ## D-195: the committed companion page is what its sources
 	@sh $(COMPANION_DIR)/build.sh --check
 
 # The companion's own sounds (the lens ring, the world-signal voices). Rendered by sunholo/audio
-# 0.6.2 (0.6.0 and 0.6.1 do not compile on AILANG v1.0.0); tools/audio pins 0.6.0 until 0.6.2 is
-# published, so this target takes the package directory as COMPANION_AUDIO_PKG.
+# 0.6.2, which tools/audio pins (0.6.0 and 0.6.1 do not compile on AILANG v1.0.0); COMPANION_AUDIO_PKG
+# can name another package directory.
 COMPANION_AUDIO_PKG ?= tools/audio
 companion-sounds: ## D-195: render data/audio/companion_recipes.json into assets/audio/companion (needs sunholo/audio >= 0.6.2)
 	@mkdir -p assets/audio/companion
