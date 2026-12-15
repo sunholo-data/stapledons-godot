@@ -6,13 +6,13 @@ extends SceneTree
 ##   (default)       M1.1 .. M1.6, then M2.1 .. M2.7 and the hook checks
 ##   --only=a,b      just those tests (the named-mutation runs use it): logging, rings, scrub,
 ##                   candidates, parity, positive, survivors, bundle, entry, inert, refuse, pngguard,
-##                   success, failures, pipe, exitleak, termtrap, sigkilled, toast, teardown, review
+##                   success, failures, pipe, exitleak, termtrap, sigkilled, toast, teardown, review, wrapper
 ## M2 fixtures: tests/fixtures/playtest_gcloud.sh is the fake gcloud (never a real upload); the seams on
 ## PlaytestExporter replace only display/automation predicates, capture, scratch paths, clock/id and the CLI.
 ## Run:  godot --headless --path . --script tests/test_playtest_exporter.gd
 
-const Exporter := preload("res://ui/playtest_exporter.gd")
-const Guard := Exporter.PlaytestSecretGuard
+var Exporter: GDScript
+var Guard: GDScript
 
 const FAKE_REGEX_KEY := "AIzaFAKE_playtest_9f27"
 const FAKE_PLAIN := "plain-playtest-canary-9f27"
@@ -66,12 +66,18 @@ func _process(_delta: float) -> bool:
 
 
 func run_all() -> void:
+	Exporter = load("res://ui/playtest_exporter.gd") as GDScript
+	if Exporter == null or not Exporter.can_instantiate():
+		print("playtest-exporter: FAIL cannot load res://ui/playtest_exporter.gd")
+		quit(1)
+		return
+	Guard = Exporter.PlaytestSecretGuard
 	clear_fake()
 	DirAccess.make_dir_recursive_absolute(scratch)
 	for v in ["GOOGLE_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "AI_LIVE"]:
 		OS.unset_environment(v)
 	var tests := ["logging", "rings", "scrub", "candidates", "parity", "positive", "survivors",
-		"bundle", "entry", "inert", "refuse", "pngguard", "success", "failures", "pipe", "exitleak", "termtrap", "sigkilled", "toast", "teardown", "review"]
+		"bundle", "entry", "inert", "refuse", "pngguard", "success", "failures", "pipe", "exitleak", "termtrap", "sigkilled", "toast", "teardown", "review", "wrapper"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			tests = Array(a.substr(7).split(","))
@@ -261,7 +267,7 @@ func candidate_sources(g) -> Array:
 
 func test_candidates() -> bool:
 	var dir := fresh("candidates")
-	var g := Guard.new()
+	var g = Guard.new()
 	g.settings_dir = dir
 	# Names: matching, case-insensitive, and not matching.
 	g.env = {"MY_TOKEN": "tokenvalue1", "api_key": "keyvalue12", "X_SECRET": "secretval1", "DB_PASSWD": "passwdval1", "A_PASSWORD": "passwordv1",
@@ -347,7 +353,7 @@ func make_bundle(name: String, plant: Dictionary = {}) -> String:
 
 
 func guard_for(keys_dir: String) -> Object:
-	var g := Guard.new()
+	var g = Guard.new()
 	g.settings_dir = keys_dir
 	return g
 
@@ -512,6 +518,32 @@ func receipts(log: String) -> Array:
 	return Array(FileAccess.get_file_as_string(log).split("\n")).filter(func(l): return l.begins_with("ARGV "))
 
 
+func test_wrapper() -> bool:
+	var raw: String = Exporter.build_argv("c", ["a"], "d", 60, "p")[1]
+	const DOLLAR_ESCAPE := "\\$"
+	check("M5.5 shell escapes", raw.contains(DOLLAR_ESCAPE) and not raw.replace(DOLLAR_ESCAPE, "").contains("$"))
+	var whitespace := RegEx.create_from_string("\\s+")
+	var program := whitespace.sub(raw.replace(DOLLAR_ESCAPE, "$"), " ", true)
+	var wait_for_exit := program.find("sigsuspend($mask) until $done;")
+	var disarm := program.find("alarm 0;")
+	var kill_group := program.find("kill 9, -$p;", disarm) if disarm >= 0 else -1
+	var reap := program.find("waitpid($p, 0)")
+	check("M5.2 kill before reap", wait_for_exit >= 0 and wait_for_exit < disarm
+		and disarm < kill_group and kill_group < reap and program.count("waitpid") == 1)
+	check("M5.2 wrapper failure codes", program.contains("exit 125 unless defined $p;")
+		and program.contains("setpgrp(0, 0) or exit 125;") and program.contains("exec @ARGV; exit 127;"))
+
+	var dir := fresh("wrapper_auth")
+	var log := dir.path_join("fake.log")
+	set_fake(log, "auth")
+	var result: Dictionary = Exporter._upload(g(FAKE_CLI), [dir.path_join("state.json")], dir,
+		dir.path_join("latest.json"), dir.path_join("remote.json"), 10, OS.get_environment("PATH"))
+	clear_fake()
+	check("M5.5 captured auth stderr", result.rc == 1 and result.out.contains("gcloud auth login"))
+	check("M5.5 one auth receipt", receipts(log).size() == 1)
+	return true
+
+
 ## The seams of a windowed-behaviour exporter: only display/automation predicates, capture, scratch paths,
 ## clock/id and the CLI are replaced; everything else is the production code.
 func seams(ex, base: String) -> void:
@@ -529,7 +561,7 @@ func seams(ex, base: String) -> void:
 		id_seq += 1
 		return "20261213T1015%02d-ab12cd" % id_seq
 	ex.env = {}
-	ex.alarm_seconds = 1
+	ex.alarm_seconds = 10
 	ex.cli_path_override = "/nonexistent/playtest/gcloud"
 	ex.trace_fn = func() -> Array: return []
 
@@ -809,6 +841,7 @@ func test_success() -> bool:
 			and ptr.get("prefix") == "playtest-logs/%s/" % id and re.search(str(ptr.get("created_utc", ""))) != null)
 		check("M2.6 [%s] the argv is perl alarm 60 then /usr/bin/env PATH=..." % arm, ex.argv_log.size() == 2 and not Array(ex.argv_log[0]).has("--content-type=application/json") and Array(ex.argv_log[1]).has("--content-type=application/json") and str(ex.argv_log[0][0]) == "-e" and str(ex.argv_log[0][1]).contains("alarm 60;")
 			and ex.argv_log[0][2] == "/usr/bin/env" and ex.argv_log[0][3] == want_path and ex.argv_log[0][4] == g(FAKE_CLI) and ex.argv_log[1][3] == want_path)
+		check("M2.6 [%s] second program embeds alarm 60" % arm, ex.argv_log.size() == 2 and str(ex.argv_log[1][1]).contains("alarm 60;"))
 		var argv_named = ex.argv_log.any(func(a): return Array(a).any(func(t): return str(t).contains("CLOUDSDK_CONFIG")))
 		var want_env := "ENV CLOUDSDK_CONFIG=" + ("<unset>" if arm == "unset" else sentinel)
 		var env_lines := Array(FileAccess.get_file_as_string(log).split("\n")).filter(func(l): return l.begins_with("ENV "))
@@ -840,6 +873,11 @@ func test_failures() -> bool:
 	]
 	for r in rows:
 		var ex = make_ex("fail_" + str(rows.find(r)))
+		var timeout: bool = r[4] == "timeout"
+		if timeout:
+			ex.alarm_seconds = 1
+		check("M5.1 %s alarm: %s" % ["timeout" if timeout else "normal", r[0]],
+			ex.alarm_seconds == (1 if timeout else 10))
 		ex.cli_path_override = r[1]
 		var log: String = ex.export_root.get_base_dir().path_join("fake.log")
 		set_fake(log, r[2], r[3])
@@ -864,6 +902,8 @@ func test_failures() -> bool:
 ## A fixture CLI that leaves a background sleep holding the inherited OS.execute pipe after the shell is killed.
 func test_pipe() -> bool:
 	var ex = make_ex("pipe")
+	ex.alarm_seconds = 1
+	check("M5.1 timeout alarm: pipe", ex.alarm_seconds == 1)
 	var script := scratch.path_join("pipe_child.sh")
 	put(script, "#!/bin/sh\nprintf 'ARGV %s\\n' \"$*\" >> \"$PLAYTEST_FAKE_GCLOUD_LOG\"\n/bin/sleep 30 &\nwait\n")
 	OS.execute("/bin/chmod", PackedStringArray(["+x", script]))
@@ -888,11 +928,13 @@ func test_pipe() -> bool:
 # M4.9 / N1 / N2 (round 2) -----------------------------------------------------------------------
 
 ## Run one fixture CLI (body = shell lines after the ARGV log line) through the real export; returns [done, elapsed, ex, id, log].
-## alarm: keep the seam's 1 s only for rows that expect a timeout; a row that expects a normal result gets 10 s,
-## so a slow first exec of a freshly written script cannot race the alarm (judge W16-2 M4 round 2, R2-N1).
-func run_fixture(name: String, body: String, alarm := 1) -> Array:
+## Normal results get a 10 s alarm so a slow first exec has time to run. Timeout fixtures pass 1 s.
+func run_fixture(name: String, body: String, alarm := 10) -> Array:
 	var ex = make_ex(name)
 	ex.alarm_seconds = alarm
+	var timeout := name == "termtrap"
+	check("M5.1 %s alarm: %s" % ["timeout" if timeout else "normal", name],
+		ex.alarm_seconds == (1 if timeout else 10))
 	var script := scratch.path_join(name + ".sh")
 	put(script, "#!/bin/sh\nprintf 'ARGV %s\\n' \"$*\" >> \"$PLAYTEST_FAKE_GCLOUD_LOG\"\n" + body)
 	OS.execute("/bin/chmod", PackedStringArray(["+x", script]))
@@ -909,21 +951,28 @@ func run_fixture(name: String, body: String, alarm := 1) -> Array:
 
 
 func test_exitleak() -> bool:
-	var r: Array = await run_fixture("exitleak_ok", "/bin/sleep 30 &\nexit 0\n", 10)
+	var r: Array = await run_fixture("exitleak_ok", "/bin/sleep 30 &\nexit 0\n")
 	check("M4.9 exit 0 with a leftover pipe holder: done in %d ms (< 5000)" % r[1], r[0] and r[1] < 5000)
 	check("M4.9 exact success toast, worker gone", r[2].toast_log == ["✓ Playtest log uploaded: " + r[3]] and not r[2].has_thread())
 	clear_fake()
 	r[2].queue_free()
-	r = await run_fixture("exitleak_perm", "echo 'permission denied' >&2\necho 'permission denied'\n/bin/sleep 30 &\nexit 1\n", 10)
+	r = await run_fixture("exitleak_perm", "echo 'permission denied' >&2\necho 'permission denied'\n/bin/sleep 30 &\nexit 1\n")
 	check("M4.9 exit 1 permission denied with a leftover holder: done in %d ms (< 5000)" % r[1], r[0] and r[1] < 5000)
 	check("M4.9 exact permission denied toast, worker gone", r[2].toast_log == [local_toast(r[3], "permission denied")] and not r[2].has_thread())
+	clear_fake()
+	r[2].queue_free()
+	r = await run_fixture("exitleak_ignore", "exec /usr/bin/perl -e '$SIG{TERM}=q(IGNORE); my $c=fork(); exit 125 unless defined $c; exit 0 if $c; sleep 12'\n", 10)
+	check("M5.3 TERM-ignoring orphan after exit 0: done in %d ms (< 5000), worker gone" % r[1],
+		r[0] and r[1] < 5000 and not r[2].has_thread())
+	check("M5.3 exact success", r[2].toast_log == ["✓ Playtest log uploaded: " + r[3]])
+	check("M5.3 two receipts", receipts(r[4]).size() == 2)
 	clear_fake()
 	r[2].queue_free()
 	return true
 
 
 func test_termtrap() -> bool:
-	var r: Array = await run_fixture("termtrap", "( trap '' TERM; /bin/sleep 30 ) &\nwait\n")
+	var r: Array = await run_fixture("termtrap", "( trap '' TERM; /bin/sleep 30 ) &\nwait\n", 1)
 	check("N1 a TERM-ignoring descendant is KILLed by the alarm: done in %d ms (< 5000)" % r[1], r[0] and r[1] < 5000)
 	check("N1 exact timeout toast, worker gone", r[2].toast_log == [local_toast(r[3], "timeout")] and not r[2].has_thread())
 	clear_fake()
@@ -932,7 +981,7 @@ func test_termtrap() -> bool:
 
 
 func test_sigkilled() -> bool:
-	var r: Array = await run_fixture("sigkilled", "kill -9 $$\n", 10)
+	var r: Array = await run_fixture("sigkilled", "kill -9 $$\n")
 	check("N2 a signal-killed CLI is not a success: done in %d ms" % r[1], r[0])
 	check("N2 exact failure toast (exit 137), no success tick", r[2].toast_log == [local_toast(r[3], "exit 137")])
 	clear_fake()
@@ -1004,6 +1053,10 @@ func test_review() -> bool:
 	var st: Dictionary = ex.build_state()
 	check("B1 the bundle's contact comes from world.civic.contact, non-empty", st.get("contact") is Dictionary and not st["contact"].is_empty() and st["contact"].get("known_hosts") is Array and st["contact"]["known_hosts"].size() == 2)
 	var ct: Dictionary = st.get("contact", {})
+	check("M5.4 known_hosts objects after _brief", ct.get("known_hosts") == [
+		{"host_id": "orb_sol-a:1", "trust": 0.5, "relay_favour": false, "perturbed_at_yr": 0.0},
+		{"host_id": "orb_sol-b:2", "trust": 0.25, "relay_favour": true, "perturbed_at_yr": 1.5},
+	])
 	check("B1 contact uses the real civic.contact keys, not an invented state", ct.get("active_host_id") == "orb_sol-a:1" and ct.get("active_target_decoding") == {"status": "no_active_carrier"} and ct.get("last_contact_outcome") == "radio_silence" and not ct.has("state"))
 	check("B1 charter stays empty until W16-4", st.get("charter") == {})
 	ex.free()

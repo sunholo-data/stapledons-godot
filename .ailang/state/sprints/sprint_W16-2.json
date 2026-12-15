@@ -562,11 +562,19 @@
         "Run the M5.6 negative gate in the sprint plan under PARSE. Require direct rc 1, the exact load-failure line and no green summary. SILENT must fail that gate. Record every mutation and red label in M5 notes.",
         "After restoration run M5-G1, M5-G2, G3, G4, G5 and M5-G6 with the listed results. Label unexpected sandbox differences UNINFORMATIVE UNDER SANDBOX and require controller results outside the sandbox. 7cc(e) and (g) remain outside scope."
       ],
-      "status": "planned",
+      "status": "built",
       "passes": null,
       "started": null,
       "completed": null,
-      "notes": null,
+      "notes": "Iteration 177, executor base 682dd265.\nplaytest-exporter: 229 passed, 0 failures\npull-playtest-log: 195 passed, 0 failures\nBoth suites and make uid-guard, make script-gate-lint, and make python-guard returned 0. The pull suite used TMPDIR under .godot/tmp. Godot reported the same user-log write error at base and after restoration. The required suites both printed their summaries.\nTest-first base evidence: M5.1 normal alarm failed for six rows, including both rc 42 copies (74 passed, 6 failures, rc 1 in the base checks). M5.2 kill before reap and wrapper failure codes failed on the old wrapper (3 passed, 2 failures, rc 1). M5.5 capture passed on base before the M5.2 assertion was added. The restored orphan fixture completed in 56 ms in M5-G1.\nEach mutation ran in a fresh process. For M5.6, the required diagnostic was playtest-exporter: FAIL cannot load res://ui/playtest_exporter.gd. PARSE with the runtime loader emitted it with no green summary.\n\n| Mutation | Check triggered | rc | Restored and cmp-verified |\n|---|---|---:|:---:|\n| PARSE at base | M5.6 negative gate rejected silent exit | 0 Godot / 1 gate | yes |\n| STRINGS | M5.4 known_hosts objects after _brief | 1 | yes |\n| DOLLAR | M5.5 shell escapes | 1 | yes |\n| OUT | M5.5 captured auth stderr | 1 | yes |\n| STDERR | M5.5 captured auth stderr | 1 | yes |\n| LATEST | M2.6 second program embeds alarm 60 (both arms) | 1 | yes |\n| ONE | M5.3 two receipts | 1 | yes |\n| PARSE with runtime loader | M5.6 required load-failure diagnostic | 1 Godot / 0 gate | yes |\n| SILENT with PARSE | M5.6 negative gate rejected quit(0) | 0 Godot / 1 gate | yes |\n| RC | M5.3 exact success | 1 | yes |\n| TERM on base wrapper | M5.3 TERM-ignoring orphan after exit 0 (5,043 ms) | 1 | yes |\n| SHORT | M5.1 normal alarm (both rc 42 rows) | 1 | yes |\n| LONG | M5.1 timeout alarm: sleeping CLI and M2.7 under-5 s bound (5,010 ms) | 1 | yes |\n| PIPE | M5.1 timeout alarm: pipe | 1 | yes |\n| TRAP | M5.1 timeout alarm: termtrap | 1 | yes |\n| FAST | M5.1 normal alarm: sigkilled | 1 | yes |\n| REAP | M5.2 kill before reap | 1 | yes |\n| EARLY | M5.2 kill before reap | 1 | yes |\n| SETUP (fork) | M5.2 wrapper failure codes | 1 | yes |\n| SETUP (child group) | M5.2 wrapper failure codes | 1 | yes |\n| EXEC | M5.2 wrapper failure codes | 1 | yes |\n| TERM on final wrapper | M5.3 TERM-ignoring orphan after exit 0 (5,033 ms) | 1 | yes |\n| R5 | N1 TERM-ignoring descendant alarm bound (5,027 ms) | 1 | yes |\n| R6 | N2 exact failure toast (exit 137) | 1 | yes |\n| PARSE on final wrapper | M5.6 required load-failure diagnostic | 1 Godot / 0 gate | yes |",
+      "evidence": {
+        "scratch": ".godot/tmp/m5-iter177/",
+        "base_exporter": "rc 0, playtest-exporter: 205 passed, 0 failures",
+        "base_pull": "rc 0, pull-playtest-log: 195 passed, 0 failures",
+        "restored_focused": "rc 0, playtest-exporter: 82 passed, 0 failures",
+        "restored_script_diff": "121 lines changed across the exporter and test runner",
+        "parse_final": "Godot rc 1, exact load-failure diagnostic and no green summary, negative gate rc 0"
+      },
       "commits": []
     }
   ],

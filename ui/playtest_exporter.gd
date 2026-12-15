@@ -335,6 +335,8 @@ static func _upload(cli: String, srcs: Array, dest_dir: String, pointer: String,
 	for st in steps:
 		var argv := build_argv(cli, st[0], st[1], alarm, path, st[2])
 		var out := []
+		# The output array selects Godot's double-quoted shell path on macOS. The shell
+		# removes the dollar escapes in WRAPPER. Direct exec passes them to Perl.
 		var rc := OS.execute("/usr/bin/perl", argv, out, true)
 		argvs.append(argv)
 		if rc != 0:
@@ -342,13 +344,37 @@ static func _upload(cli: String, srcs: Array, dest_dir: String, pointer: String,
 	return {"ok": true, "rc": 0, "out": "", "argv": argvs}
 
 
-## The benchmark uploader's argv. The Perl parent forks the CLI into its own process group and, on the alarm,
-## TERMs then KILLs that whole group: OS.execute(..., true) waits for pipe EOF, so a descendant that inherited
-## the pipe must die too, on a normal exit as well: after waitpid the status is captured and the group is
-## KILLed again. That is safe: POSIX never reuses a pid while a process group with that id exists, so -$p can only
-## reach the CLI's own leftover descendants (or nobody, ESRCH). 142 stays the timeout status; fork or group-setup failure is 125.
-## Godot hands OS.execute args to sh inside double quotes, so every Perl sigil is written \\$ (sh turns it back into $).
-const WRAPPER := "my \\$p = fork(); exit 125 if !defined \\$p; if (\\$p == 0) { setpgrp(0, 0) or exit 125; exec @ARGV; exit 127; } setpgrp(\\$p, \\$p); local \\$SIG{ALRM} = sub { kill 15, -\\$p; kill 9, -\\$p; exit 142; }; alarm %d; waitpid(\\$p, 0); alarm 0; my \\$s = \\$?; kill 9, -\\$p; exit(\\$s & 127 ? 128 + (\\$s & 127) : \\$s >> 8);"
+## The CLI leads its own group. Descendants can hold the OS.execute pipe open after the CLI exits.
+## Block CHLD and ALRM before fork and unblock them atomically during sigsuspend. On normal exit,
+## cancel the alarm with ALRM blocked and KILL the group while the unreaped leader still reserves its PID.
+const WRAPPER := """
+use POSIX qw(SIG_BLOCK SIG_SETMASK SIGCHLD SIGALRM SA_NOCLDSTOP sigaction sigprocmask sigsuspend);
+my \\$mask = POSIX::SigSet->new();
+sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGCHLD, SIGALRM), \\$mask) or exit 125;
+my \\$done = 0;
+my \\$act = POSIX::SigAction->new(sub { \\$done = 1 }, POSIX::SigSet->new(), SA_NOCLDSTOP);
+\\$act->safe(1);
+sigaction(SIGCHLD, \\$act) or exit 125;
+my \\$p = fork();
+exit 125 unless defined \\$p;
+if (\\$p == 0) {
+  setpgrp(0, 0) or exit 125;
+  sigprocmask(SIG_SETMASK, \\$mask) or exit 125;
+  exec @ARGV;
+  exit 127;
+}
+setpgrp(\\$p, \\$p);
+\\$mask->delset(SIGCHLD);
+\\$mask->delset(SIGALRM);
+local \\$SIG{ALRM} = sub { kill 15, -\\$p; kill 9, -\\$p; exit 142 };
+alarm %d;
+sigsuspend(\\$mask) until \\$done;
+alarm 0;
+kill 9, -\\$p;
+waitpid(\\$p, 0) == \\$p or exit 125;
+my \\$s = \\$?;
+exit(\\$s & 127 ? 128 + (\\$s & 127) : \\$s >> 8);
+"""
 
 static func build_argv(cli: String, srcs: Array, dest: String, alarm: int, path: String, json := false) -> PackedStringArray:
 	var a := PackedStringArray(["-e", WRAPPER % alarm, "/usr/bin/env", "PATH=" + path, cli, "storage", "cp", "--quiet"])
