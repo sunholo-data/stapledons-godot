@@ -14,7 +14,7 @@ module stapledons/sim/loop/truth
 -- (evidence.worldCandidates), where it looked, and, after arrival, the hindsight report.
 
 import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView, FateView, BiosphereView)
-import stapledons/sim/loop/biosphere (biosphereOf, viewOf, starMassSun, assumedAgeGyr)
+import stapledons/sim/loop/biosphere (biosphereOf, viewOf, assumedAgeGyr)
 import pkg/sunholo/biosphere/traits (Biosphere)
 import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS, groupedYears)
 import stapledons/sim/loop/stars (loopStarRows, loopStarAges)
@@ -32,7 +32,7 @@ import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource,
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown)
 import pkg/sunholo/worlds/history (PlanetState, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
-import pkg/sunholo/observe/belief (HostFGK)
+import pkg/sunholo/observe/belief (HostFGK, HostM)
 import pkg/sunholo/observe/beacon (designBeaconTargets)
 import stapledons/sim/lab_strategy (gaiaReachLy)
 import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
@@ -472,10 +472,16 @@ export pure func biosphereAt(tr: Truth, seed: int, tg: Target, t: float) -> Opti
   match bioStage(stateAt(tg.history, t)) { None => None, Some(stage) => Some(biosphereOf(seed, tg, stage, hostAgeGyr(tr, seed, tg))) }
 
 -- The host's hidden true age (D-193), the one the source gated this world's life with
--- (lab_source.trueAgeYr from the star's estimate); a source without ages, the Sun's.
+-- (lab_source.trueAgeYr from the star's estimate and the same mass); a source without ages, the Sun's.
 pure func hostAgeGyr(tr: Truth, seed: int, tg: Target) -> float = match sourceAges(tr.src) {
   None => assumedAgeGyr(),
-  Some(ages) => trueAgeYr(seed, tg.host, ageIn(ages, tg.host), starMassSun(tg)) / 1.0e9
+  Some(ages) => trueAgeYr(seed, tg.host, ageIn(ages, tg.host), hostMassSun(tg)) / 1.0e9
+}
+-- The mass the source ages a host with: a catalogue row's mSun (lab_source.paramsForRow: 1 sun
+-- where the row has none); a far-field host's template (lab_source.templateMassSun: 1 or 0.35).
+pure func hostMassSun(tg: Target) -> float = match filter(\r. r.id == tg.host, loopStarRows()) {
+  r :: _ => if r.mSun > 0.0 then r.mSun else 1.0,
+  [] => match tg.hostClass { HostM => 0.35, _ => 1.0 }
 }
 pure func ageIn(ages: [(string, AgeEstimate)], host: string) -> AgeEstimate = match ages {
   [] => AgeUnknown,
