@@ -14,18 +14,18 @@ module stapledons/sim/loop/truth
 -- (evidence.worldCandidates), where it looked, and, after arrival, the hindsight report.
 
 import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView, FateView)
-import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS)
-import stapledons/sim/loop/stars (loopStarRows)
+import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS, groupedYears)
+import stapledons/sim/loop/stars (loopStarRows, loopStarAges)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
 import stapledons/sim/data/detect (Suite, shipSuite)
 import stapledons/sim/data/presets (Preset, presetOf)
-import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LySetting, selectUniverseWithProb, selectUniverseWithCap,
+import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LyAgedSetting, selectUniverseWithProb, selectUniverseWithCapIn,
   defaultSelectionCap, canonBaseline, epicSectorRadiusLy, epicEarthBudgetYr)
-import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, BeaconSite, observeAtStop, observeAtRest, beaconsAtRest, lensLook, radioRestReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
+import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, BeaconSite, observeAtStop, observeAtRest, beaconsAtRest, lensLook, lensRadio, radioRestReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
   inSystemLy)
 import pkg/sunholo/observe/belief (HostClass)
 
-import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeCoreSource, farFieldTechPool, queryStopTargets, localDisc, etaPerStar)
+import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, farFieldTechPool, queryStopTargets, localDisc, etaPerStar)
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/history (stateAt, Microbial, Complex, PreTech, Technological)
 import pkg/sunholo/observe/beacon (designBeaconTargets)
@@ -60,12 +60,15 @@ export type Truth = {
 
 -- ------------------------------------------------------------------ the universe (design §1)
 
--- The prior probability that a draw from the baseline priors meets stapledon3000LySetting:
--- sunholo/worlds 0.3.1 selection.acceptanceProbability (grid 4), pinned because the quadrature
--- takes ~3 s on the VM and ~40 s on the interpreter, and it depends on the setting alone, not on
--- the seed. `make loop-test` checks the pin against the package (loop_test.selectionPinVm).
--- 1 / p = 26.7: on average one universe in 27 drawn from the priors is accepted.
-export pure func selectAcceptance() -> Probability = { p: 0.03741346856606758, error: 0.00000000000000023592239273284576 }
+-- The prior probability that a draw from the baseline priors meets the design's setting over
+-- aged worlds (universe.stapledon3000LyAgedSetting, D-193): sunholo/worlds 0.6.0
+-- selection.acceptanceProbability (grid 4), pinned because the quadrature takes ~3 s on the VM
+-- and ~40 s on the interpreter, and it depends on the setting alone, not on the seed.
+-- `make loop-test` checks the pin against the package (loop_test.selectionPinVm).
+-- 1 / p = 36.2: on average one universe in 36 drawn from the priors is accepted (was 0.0374,
+-- one in 26.7, before stars had ages: an aged world has fewer lineages, so fewer universes meet
+-- the setting's counts).
+export pure func selectAcceptance() -> Probability = { p: 0.027618610155051158, error: 0.0000000000000001249000902703301 }
 
 pure func dialId(u: string) -> string = substring(u, 5, strLength(u))
 
@@ -113,9 +116,9 @@ pure func orFallback(r: Result[SelectedUniverse, UniverseError], seed: int, tag:
 -- The universe a setup draws for a seed (sim/universe.ail, keyed by the seed): select (the
 -- default and any unknown mode), pure, or dial:<preset>.
 export pure func universeFor(seed: int, mode: string) -> SelectedUniverse =
-  if mode == "pure" then orFallback(selectUniverseWithCap(seed, ModePure, defaultSelectionCap()), seed, "pure")
-  else if startsWith(mode, "dial:") then orFallback(selectUniverseWithCap(seed, ModeDial((presetOf(dialId(mode))).dial), defaultSelectionCap()), seed, "dial")
-  else orFallback(selectUniverseWithProb(seed, stapledon3000LySetting(), selectAcceptance(), defaultSelectionCap()), seed, "select")
+  if mode == "pure" then orFallback(selectUniverseWithCapIn(seed, ModePure, stapledon3000LyAgedSetting(), defaultSelectionCap()), seed, "pure")
+  else if startsWith(mode, "dial:") then orFallback(selectUniverseWithCapIn(seed, ModeDial((presetOf(dialId(mode))).dial), stapledon3000LyAgedSetting(), defaultSelectionCap()), seed, "dial")
+  else orFallback(selectUniverseWithProb(seed, stapledon3000LyAgedSetting(), selectAcceptance(), defaultSelectionCap()), seed, "select")
 
 pure func presetFor(mode: string, u: SelectedUniverse) -> Preset =
   if startsWith(mode, "dial:") then presetOf(dialId(mode))
@@ -143,7 +146,7 @@ export pure func newTruth(seed: int, setup: Setup) -> Truth {
   let wParams = u.params;
   let priorV = priorOf(wParams);
   let reachLy = farReachLy(setup.universe);
-  let src = makeCoreSource(loopStarRows(), [], Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }));
+  let src = makeAgedCoreSource(loopStarRows(), [], Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }), loopStarAges());
   {
     src: src,
     preset: preset,
@@ -188,11 +191,11 @@ export pure func revealFate(tr: Truth, setup: Setup, t: float) -> Option[FateVie
     let fate = if chaotic then (if tr.fateDraw < 0.5 then "ejected" else "captured") else if kick >= habitableKick() then "ejected" else "scorched";
     let n = setup.earthClockYears;
     let atN = t >= n;
-    let when = if atN then "at Earth's year ${formatFixed(n, 0)}" else "${formatFixed(n - t, 0)} years after the voyage ended";
+    let when = if atN then "at Earth's year ${groupedYears(n)}" else "${groupedYears(n - t)} years after the voyage ended";
     let what =
-      if fate == "captured" then ["Earth was captured into orbit around the hole: a dark world", "under a sky of lensed stars, the Sun far off."]
-      else if fate == "ejected" then ["Earth was flung out of the Solar System: eternal night and ice,", "the Sun a dazzling point with no warmth."]
-      else ["Earth's orbit turned eccentric: climate catastrophe, a scorched", "world, still bound to the Sun."];
+      if fate == "captured" then ["Earth was captured into orbit around the hole: a dark world under a sky of lensed stars, the Sun far off."]
+      else if fate == "ejected" then ["Earth was flung out of the Solar System: eternal night and ice, the Sun a dazzling point with no warmth."]
+      else ["Earth's orbit turned eccentric: climate catastrophe, a scorched world, still bound to the Sun."];
     Some({
       fate: fate,
       atN: atN,
@@ -233,7 +236,7 @@ pure func dexText(d: float) -> string =
 -- Lines of at most 76 characters, so an 80-column chronicle shows them whole.
 export pure func revealAtEnd(tr: Truth) -> UniverseView {
   let u = tr.universe;
-  let setting = stapledon3000LySetting();
+  let setting = stapledon3000LyAgedSetting();
   let sector = formatFixed(u.sectorRadiusLy, 0);
   let kept = accepts(setting, u.params) == Ok(true);
   let oneIn = match revealUniverseAtArchive(u, true) { Some(r) => r.expectedOneInN, None => u.expectedOneInN };
@@ -279,7 +282,10 @@ export pure func revealAtEnd(tr: Truth) -> UniverseView {
 export pure func secretPhrases(tr: Truth) -> [string] =
   ["drawn from the priors", "draws from the priors", "drawn from the literature", "ordinary draw", "set by a dial",
    "this universe was draw", "one draw in", "the selection kept", "selected universe", "universe was selected",
-   "${tr.preset.name} universe", "${tr.preset.name} dial"]
+   "${tr.preset.name} universe", "${tr.preset.name} dial",
+   -- §1.7: the rogue hole's pass and Earth's fate are hidden until N
+   "passes ${formatFixed(tr.passAu, 1)} AU", "within ${formatFixed(tr.passAu, 1)} AU", "pass distance is",
+   "Earth will be scorched", "Earth will be ejected", "Earth will be captured", "Earth will be saved"]
 
 -- The hidden preset and the universe's own prior: for the offline tools and tests that measure
 -- the universe (loop_minds, loop_test). Since D-187 the kernel's chances never use them
@@ -408,16 +414,21 @@ export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLo
 -- world it chose, after seconds of integration with a lens gainRelSun times the Sun's. The world
 -- is weighed again on the lens's records (they replace its telescope records, as a fresh look's
 -- do) with its radio ledger. Only a world the ship has seen (its truth is in known).
-export type LensScan = { beliefs: [WorldBelief], records: int }
+-- radioGain > 0 (a dark lens, §1.7): the dish on the line hears the world radioGain times louder
+-- too (evidence.lensRadio); what it hears joins the radio ledger.
+export type LensScan = { beliefs: [WorldBelief], records: int, radio: [Observation], newCands: [RadioCand] }
 
 export pure func lensScan(tr: Truth, focal: Vec3, t: float, world: string, gainRelSun: float, seconds: float,
-  old: [WorldBelief], ledger: [Observation], prior: [float]) -> LensScan =
+  old: [WorldBelief], ledger: [Observation], prior: [float], radioGain: float, look: int, cands: [RadioCand]) -> LensScan =
   match findKnown(world, tr.known) {
-    None => { beliefs: [], records: 0 },
+    None => { beliefs: [], records: 0, radio: [], newCands: [] },
     Some(tg) => {
-      let rs = lensLook(shipSuite(), tg, focal, t, gainRelSun, seconds);
+      let optical = lensLook(shipSuite(), tg, focal, t, gainRelSun, seconds);
+      let heard = if radioGain > 0.0 && seconds > 0.0 then lensRadio(shipSuite(), radioGain, seconds, look, cands, tg, focal, t) else { records: [], newCands: [] };
+      let rs = optical ++ heard.records;
       let hosts = targetHostClasses([tg]) ++ map(\b. (b.world, b.hostClass), old);
-      { beliefs: if length(rs) == 0 then [] else worldCandidates(prior, hosts, weighedRecords(world, rs, old, ledger)), records: length(rs) }
+      { beliefs: if length(rs) == 0 then [] else worldCandidates(prior, hosts, weighedRecords(world, rs, old, ledger)), records: length(rs),
+        radio: filter(isRadio, heard.records), newCands: heard.newCands }
     }
   }
 
