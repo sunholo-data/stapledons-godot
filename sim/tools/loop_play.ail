@@ -423,7 +423,7 @@ export func play(args: Args) -> () ! {IO, FS} {
   match setupFor(if args.setup == "" then "standard" else args.setup) {
     Some(_) => (),
     None => {
-      eprintln("loop_play: SETUP=${args.setup} is not a setup: hole-standard (the default), hole-gentle, hole-hard (or DIFFICULTY=gentle|standard|hard), sol")
+      eprintln("loop_play: SETUP=${args.setup} is not a setup: canon-standard (the default, 24,000 years), canon-hard (16,000), canon-harshest (10,000) (or DIFFICULTY=standard|hard|harshest), sol; hole-gentle|hole-standard|hole-hard (the first labels)")
       exit(2)
     }
   }

@@ -402,13 +402,15 @@ The belief after confirmation reads Transcended 0.90 and Technological 0.065 (te
 
 Canon read at `stapledons-design` `37f233d`: `vision/premise-and-loop.md` §1 (the rogue hole, 10 M☉, the tidal kick table, OGLE-2011-BLG-0462 at 45 km/s, distance = speed × N, the Penrose throw, "Welcome back. We lost contact four years ago…") and §2 (difficulty); `features/future/earth-fate-home.md` R1 (N per difficulty) and §2 (the outcome rules); `physics/higgs-bubble.md` §9 (tides, HB-75); `features/next/signals-and-instruments.md` §4.4 (gain ≈ 4π² r_s/λ, a dark lens has no corona). The physics is in `sunholo/observe` 0.4.1 (`lens.darkLensFocusImpactRs`, `darkLensGainAt`, `freeFallProperTimeS`, `freeFallStartRs`, `freeFallBetaAt`; the new `encounter.earthKickFraction`) and `sunholo/relativity` 0.14.1 (`schwarzschild.tidalSafeRadius`), with check values in their tests; the loop only places it (`sim/loop/hole.ail`, `lens.darkLens`).
 
-**The opening.** `make play` now starts as canon does. The ship tumbles out of the ergosphere of a spinning 10 M☉ black hole (spin 0.9, the main game's `solar_departure.ergosphereRogueMassMsun`/`ergosphereRogueSpin`), is thrown towards Earth by the hole's own spin (the main game's `escapeReturnTiming` and direction), arrives at Sol to canon's greeting, and tells Earth. Earth's clock is N, the Earth year the hole passes the Sun, chosen at setup:
+**The opening.** `make play` now starts as canon does. The ship tumbles out of the ergosphere of a spinning 10 M☉ black hole (spin 0.9, the main game's `solar_departure.ergosphereRogueMassMsun`/`ergosphereRogueSpin`), is thrown towards Earth by the hole's own spin (the main game's `escapeReturnTiming` and direction), arrives at Sol to canon's greeting, and tells Earth. Earth's greeting follows the throw: "We lost contact four years ago" at 24,000 (3.6 years, rounded to whole years), "two years" at 16,000 and 10,000. Earth's clock is N, the Earth year the hole passes the Sun, chosen at setup. Since D-195 the default is the longest canon clock, because the luck is the same at every clock (measured below):
 
-| `DIFFICULTY` | N (Earth years) | The hole at emergence | Throw: Earth years / ship time |
+| `DIFFICULTY` (setup id) | N (Earth years) | The hole at emergence | Throw: Earth years / ship time |
 |---|---|---|---|
-| `gentle` | 24,000 | 3.60 ly | 3.6 y / 4 hours |
-| `standard` (default) | 16,000 | 2.40 ly | 2.4 y / 4 hours |
-| `hard` | 10,000 | 1.50 ly | 1.5 y / 4 hours |
+| `standard` (`canon-standard`, the default) | 24,000 | 3.60 ly | 3.6 y / 4 hours |
+| `hard` (`canon-hard`) | 16,000 | 2.40 ly | 2.4 y / 4 hours |
+| `harshest` (`canon-harshest`) | 10,000 | 1.50 ly | 1.5 y / 4 hours |
+
+The first labels (2026-12-14, earth-fate-home R1 as it then read: Gentle 24,000, Standard 16,000, Hard 10,000) remain as setup ids `hole-gentle`, `hole-standard` and `hole-hard`, so runs recorded under them replay from their header with the clock and the words they were played with (`loop-test holeReplays`).
 
 The distance is 45 km/s × N (premise §1). `SETUP=sol` plays the start before §1.7 (Sol, 100,000 years). Every run recorded before it names setup `standard`, which is still the Sol start, so old runs replay unchanged; a replay takes its setup from the run header (`loop_play` no longer applies the command line's). Universe selection, the ship's prior and the chart's worlds are as from Sol: the throw lands the ship at Sol before its first look. The far field is drawn with Earth's clock N (`makeCoreSource` reads `earthClockYears`), so a canon run's hidden universe differs from the Sol start's at the same seed.
 
@@ -437,23 +439,24 @@ The card shows all of it before the key (D-21). A look from the hole costs about
 - Otherwise the kick decides. Earth's velocity change over its orbital speed is `encounter.earthKickFraction` (impulse approximation, 2GM/(qV)). At 10 % or more Earth is ejected (no longer habitable, premise §1); below it the orbit turns eccentric and Earth is scorched, still bound.
 - q is log-uniform from 1 to 30 AU. At 45 km/s the 10 % kick falls at 11.5 AU, so about 32 % of seeds are chaotic, 40 % ejected outright and 28 % scorched (`loop-test fateRules`).
 
-**Measured: how far each N stretches the luck (D-195; `make loop-minds MINDS_SEEDS=16 MINDS_UNIVERSES='"select"' MINDS_SETUPS='"sol","hole-gentle","hole-standard","hole-hard"'`, about 2 minutes each).** Mark (2026-12-15): "it depends on how much we need to stretch the anthropic luck constant. I favour epicness if it makes sense but 24k years is still epic."
+**Measured: how far each N stretches the luck (D-195; `make loop-minds MINDS_SEEDS=16 MINDS_UNIVERSES='"select"' MINDS_SETUPS='"sol","hole-gentle","hole-standard","hole-hard"'`, the first labels; `canon-standard`, `canon-hard`, `canon-harshest` now, about 2 minutes each).** Mark (2026-12-15): "it depends on how much we need to stretch the anthropic luck constant. I favour epicness if it makes sense but 24k years is still epic."
 
 | Earth's clock | Acceptance (1 in N universes) | Draw per seed 1..16 | Ship's prior: minds per living world; no minds within 3,000 ly | Minds worlds within the clock (16 seeds) | Reachable alive | Run (16 seeds) |
 |---|---|---|---|---|---|---|
 | 100,000 (Sol start) | 0.0276: 1 in 36.2 | 1, 15, 96, 17, 37, 6, 4, 23, 8, 2, 50, 125, 2, 128, 8, 6 | 1.6e-5 to 6.6e-5; 32 to 55 % | 4,622 | 4,090 | 111 s |
-| 24,000 (gentle) | the same | the same | the same | 4,235 | 4,110 | 118 s |
-| 16,000 (standard) | the same | the same | the same | 4,190 | 4,103 | 122 s |
-| 10,000 (hard) | the same | the same | the same | 4,152 | 4,095 | 125 s |
+| 24,000 (now standard) | the same | the same | the same | 4,235 | 4,110 | 118 s |
+| 16,000 (now hard) | the same | the same | the same | 4,190 | 4,103 | 122 s |
+| 10,000 (now harshest) | the same | the same | the same | 4,152 | 4,095 | 125 s |
 
 - **No N stretches the luck.** The selection setting (`universe.stapledon3000LyAgedSetting`: 3 to 800 living detectable civilisations within 3,000 ly, at least 10 remnants, at least 0.25 late arrivals over a 3,000-year gap) has no Earth-clock term, so the acceptance (pinned 0.0276 since star ages, D-193; 0.0374 before) and every seed's universe are the same at every N. So are the ship's prior and its chances.
 - **The far field changes little.** It is drawn with `earthClockYr` = N (`lab_source.farOnsetHi`): fewer lineages arise during a shorter clock, so minds worlds technological at some time within the clock fall 8 % from 100,000 to 24,000 and 2 % more to 10,000. Those the captain can reach alive barely move (4,090 to 4,110): the captain's 70 years bind, not the clock, since every world in the 3,000-ly sector is there and back within 6,000 Earth years.
 - **Why the premise wanted 100,000.** A clock buys range, and range lowers the luck (`seti-factors.md` §5.8: at the median values 3 living contacts need a tilt of 10^0.56 at 3,000 ly and about none at 5,000 ly). The loop's sector stops at 3,000 ly, and its honest selection already costs only 1 in 36 there, so N between 10,000 and 24,000 costs no extra luck. A wider sector is what a 100,000-year clock would buy; the loop does not model it.
-- **Default kept at Standard (16,000).** It is canon's default (`earth-fate-home.md` R1), and the numbers give 24,000 no edge in luck. Gentle (24,000) is the epic choice at the same luck, and its 3.6-ly hole fits canon's "we lost contact four years ago". Mark may make it the default with one line (`DIFFICULTY ?= gentle`); old runs replay either way.
+- **The default is 24,000 (D-195).** The numbers give no clock an edge in luck, so the more epic clock costs nothing: Mark, "I favour epicness if it makes sense but 24k years is still epic" (coordinator, 2026-12-15: "With identical luck it makes sense"). The levels were renamed so the default reads as Standard: Standard 24,000, Hard 16,000, Harshest 10,000. Its 3.6-ly hole fits canon's "we lost contact four years ago".
+- **Open: a sector wider than 3,000 ly.** The only way a longer clock would lower the luck is a wider sector, which the loop does not model (the far field and the selection stop at 3,000 ly). Not built; for Mark.
 
 **Departures from canon, each with its pure option:**
 
-1. *N.* Premise §2 (2026-11-12) sets Standard at 100,000 years with a slow hole (12 km/s, 4 ly); D-192 and earth-fate-home R1 set 10,000 to 24,000. The loop follows D-192, the later ruling. Pure option: N = 100,000 at 12 km/s.
+1. *N.* Premise §2 (2026-11-12) sets Standard at 100,000 years with a slow hole (12 km/s, 4 ly); D-192, D-195 and earth-fate-home R1 set 10,000 to 24,000, and D-195 makes 24,000 the default (design PR sunholo-data/stapledons-design#70 brings the premise into line and renames the levels). Pure option: N = 100,000 at 12 km/s.
 2. *The hole's speed.* The measured 45 km/s (OGLE-2011-BLG-0462), so the distance follows from N. Pure option: fix the distance (canon's "a few ly", e.g. 4 ly) and derive the speed.
 3. *The pass distance law.* Log-uniform 1 to 30 AU (Design). Canon gives the kick table, not a distribution.
 4. *Capture only when chaotic, and ejection for a large non-chaotic kick.* Canon says "ejected or captured" above 10 %. Pure option: a three-body integration per seed.
@@ -819,6 +822,7 @@ The first sprint is L0, L1 and A1 with the stub provider only (no spend). Every 
 | 2026-12-14 | §4.2 pictures of worlds (D-193): the look in orbit, content keys from bucketed conditions, the prompt from the buckets, the shared corpus in the public bucket, live painting through the `ai/` service's new `world` kind, recorded and replayed offline, half-block and sixel tiers; step 0 measured (`make loop-pictures`) | Mark, attended (D-193); canon living-worlds.md §1 |
 | 2026-12-14 | §1.8 biospheres (D-194): every living world's life drawn by `sunholo/biosphere` 0.1.1 from its physics and seeded by the world; the arrival report describes it in 48-column lines; hidden until arrival; `make loop-biospheres` (5,484 living worlds, 961 kinds over seeds 1–16 and 200); the picture key's trait slot filled from it; sketches for pictures, study and contact; OQ11 | Mark, attended (2026-12-14) |
 | 2026-12-15 | §1.7 measured how far each Earth clock N stretches the 1-in-N luck: no N does (the selection has no clock term; acceptance 1 in 36.2 and every seed's universe identical at 10,000, 16,000, 24,000 and 100,000); minds within the clock −8 to −10 %, reachable alive unchanged; default kept at Standard 16,000; `make loop-minds MINDS_SETUPS=` | D-195, Mark, attended |
+| 2026-12-15 | §1.7 the default clock is 24,000 years (D-195: the luck is equal at every clock); levels renamed Standard 24,000, Hard 16,000, Harshest 10,000 (`canon-*`), the first labels kept as `hole-*` for replay; Earth's greeting follows the throw ("four years" at 24,000) | D-195, Mark, attended; coordinator |
 
 ## Verification log
 

@@ -70,7 +70,7 @@ loop-bask: ## R3-LOOP-LAB §1.4: what a bask gains at every embedded star (a fin
 # minds worlds the truth holds within Earth's clock, how many the captain could reach alive, and
 # how many are in radio reach of Sol. Reads the hidden truth, so it is an offline evaluator
 # (sim/tools/loop_minds.ail), never a client. MINDS_SEEDS=16; MINDS_UNIVERSES is a JSON list;
-# MINDS_SETUPS a JSON list of setup ids ("sol"; "hole-gentle","hole-standard","hole-hard" for N, §1.7).
+# MINDS_SETUPS a JSON list of setup ids ("sol"; "canon-standard","canon-hard","canon-harshest" for N, §1.7).
 MINDS_SEEDS ?= 16
 MINDS_UNIVERSES ?= "select","pure","dial:stapledon"
 MINDS_SETUPS ?= "sol"

@@ -29,7 +29,9 @@ import pkg/sunholo/relativity/journey (TripPlan, planBurnCoastBurn, rapidityForT
 import pkg/sunholo/relativity/medium (cSI, julianYearS)
 import pkg/sunholo/celestial/kepler (Vec3, scale, norm, sub)
 import std/string (formatFixed, chars, join)
-import std/list (length, take, drop)
+import std/list (length, take, drop, nth)
+import std/math (floor, floatToInt)
+import std/option (Option, Some, None)
 
 export pure func holeName() -> string = "the rogue black hole"
 export pure func holeId() -> string = "hole"
@@ -68,4 +70,13 @@ export pure func groupedYears(x: float) -> string = groupDigits(formatFixed(x, 0
 pure func groupDigits(ds: string) -> string = {
   let n = length(chars(ds));
   if n <= 3 then ds else "${groupDigits(join("", take(n - 3, chars(ds))))},${join("", drop(n - 3, chars(ds)))}"
+}
+
+-- How long ago, in Earth's words, rounded to whole years ("four years" for 3.6, "a year" below 1.5):
+-- Earth's greeting at the end of the throw (premise §1, "We lost contact four years ago"; D-195:
+-- the number follows the throw).
+export pure func yearsAgoWords(years: float) -> string = {
+  let n = floatToInt(floor(years + 0.5));
+  if n <= 1 then "a year"
+  else "${match nth(["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"], n - 2) { Some(w) => w, None => show(n) }} years"
 }
