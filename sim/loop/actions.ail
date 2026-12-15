@@ -415,8 +415,10 @@ pure func buildAction(s: GameState) -> Action = {
   }
 }
 
+-- D-197 (Mark, 2026-12-15): new games have no hot radiators (at the physics price 1 % of the wall is
+-- 3.6 t and never repays); only a run recorded before it (Setup.hotRadiators) is offered `u`.
 pure func buildActions(s: GameState) -> [Action] =
-  match s.hotRadiatorsAt {
+  if not s.setup.hotRadiators then [] else match s.hotRadiatorsAt {
     Some(_) => [],
     None => if s.ledger.freeMassKg >= hotRadiatorsKg() then [buildAction(s)] else []
   }
