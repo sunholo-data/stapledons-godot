@@ -443,6 +443,31 @@ pure func surveyTable(setup: Setup, seeds: int) -> string {
   ] ++ (if setup.universe == "select" then map(\k. luckLine(rs, k), [3.0, 10.0, 30.0, 100.0, 300.0]) else []))
 }
 
+-- The ceiling a tour not bound to the chart would reach (truth): per universe, the worlds whose
+-- light now carries CF4 (>= 1 PAL) or CFC-11 within each radius, read in a day each through the Sun.
+type LRow = { seed: int, found: float, counts: [int] }
+pure func radii() -> [float] = [100.0, 300.0, 1000.0, 3000.0, 6000.0]
+pure func lensableRowOf(setup: Setup, seed: int) -> LRow {
+  let s = newGame(seed, setup);
+  let tr = s.truth;
+  let able = filter(\t. norm(t.pos) >= 0.1 && showsTechno(t), censusOf(tr, seed) ++ tr.farPool);
+  { seed: seed, found: tr.universe.stats.found, counts: map(\r. length(filter(\t. norm(t.pos) <= r, able)), radii()) }
+}
+pure func lensableLine(rs: [LRow], label: string) -> string = {
+  let n = length(rs);
+  join("; ", [label, "${show(n)} universes"] ++ map(\i. {
+    let cs = map(\r. nthOr(r.counts, i, 0), rs);
+    "<= ${formatFixed(nthOr(radii(), i, 0.0), 0)} ly: median ${formatFixed(quantile(map(\c. intToFloat(c), cs), 0.5), 0)}, >=1 in ${show(length(filter(\c. c >= 1, cs)))}, >=5 in ${show(length(filter(\c. c >= 5, cs)))}"
+  }, range(0, length(radii()))))
+}
+pure func lensableTable(setup: Setup, seeds: int) -> string {
+  let rs = map(\seed. lensableRowOf(setup, seed), range(1, seeds + 1));
+  join("\n", ["worlds a lens tour could read (CF4 >= 1 PAL or CFC-11 in their light; truth), universe ${setup.universe}, seeds 1..${show(seeds)}",
+    lensableLine(rs, "all")] ++ (if setup.universe == "select" then map(\k. lensableLine(filter(\r. r.found >= k, rs), "found3k >= ${formatFixed(k, 0)}"), [10.0, 30.0, 100.0, 300.0]) else []))
+}
+export pure func lensable(a: Args) -> string = join("\n\n", map(\u. lensableTable({ defaultSetup() | universe: u }, a.seeds), a.universes))
+export func mainLensable(a: Args) -> () ! {IO} = println(lensable(a))
+
 export pure func survey(a: Args) -> string =
   join("\n\n", map(\u. surveyTable({ defaultSetup() | universe: u }, a.seeds), a.universes))
 
