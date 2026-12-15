@@ -1,0 +1,43 @@
+{
+ "sprint_id": "W16-2", "milestone": "M5", "round": 1, "evaluator": "claude-sonnet-5-5",
+ "commit": "a937c27d", "score": 90, "result": "PASS",
+ "criteria": {"tests_pass": 20, "lint_clean": 10, "acceptance_criteria": 27, "code_quality": 11, "documentation": 12, "design_fidelity": 10},
+ "blocking_findings": [],
+ "non_blocking_notes": [
+  "N1 Pre-existing, undetected race: parent setpgrp($p,$p) racing the child's setpgrp(0,0) makes the child fail with EPERM and the wrapper exit 125 spuriously. Measured on macOS: new wrapper 1 of ~300-3000 runs (fast.sh, rc 204 after relabelling; errno 1), old base wrapper 5/6000; deleting the parent call gave 0/6000. A real upload would fail about 0.1% of the time with a bogus 125. Fix: drop the parent setpgrp, or ignore EPERM there and in the child retry. May also explain the unexplained 40 ms M2.7 failure.",
+  "N2 Surviving mutation: deleting the child's sigprocmask(SIG_SETMASK, $mask) restores nothing, so the CLI inherits SIGCHLD and SIGALRM blocked (verified: chld_blocked=1 alrm_blocked=1 vs 0). The plan says the child restores its mask; no test pins it. Add a fixture that prints its own mask.",
+  "N3 $mask->delset(SIGCHLD/SIGALRM) are no-ops when the wrapper starts with an empty mask ($mask is the OLD mask), so removing the ALRM delset survives; it only matters if the caller inherited blocked signals. Dropping TERM before KILL in the alarm handler also survives (TERM is nominal because KILL follows immediately).",
+  "N4 If the wrapper itself is TERMed externally it exits 143 and orphans the CLI group (pre-existing, outside plan).",
+  "N5 M5.2 'kill before reap' is a text-order check on the decoded program, not behavioural; acceptable since the zombie-held window cannot be reproduced.",
+  "N6 Row 7cc(a) cause of 203/2 remains unexplained; N1 is a candidate."
+ ],
+ "wrapper_analysis": {
+  "verified_directly_via_perl": {
+   "exit 3 CLI": "rc 3", "missing CLI": "127", "SIGTERM'd CLI": "143", "hung CLI with sleep child, alarm 2": "142, group gone",
+   "SIGSTOPped CLI, alarm 2": "142 (not hung)", "TERM-ignoring orphan after exit 0": "rc 0 in 0.25 s, orphan KILLed",
+   "CLI exits before sigsuspend (400 loops)": "no hang; 1 spurious 125 (N1)", "SIGCONT'd CLI": "waits, reaches alarm 142 (CLI was stopped by itself, no CHLD for stop due to SA_NOCLDSTOP)"
+  },
+  "unreaped_leader": "kill 9 -$p precedes the sole waitpid, so the zombie reserves the pgid; confirmed by structure and the orphan test."
+ },
+ "commands": [
+  {"cmd": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd", "result": "playtest-exporter: 229 passed, 0 failures (about 72 s wall under load)"},
+  {"cmd": "sh tests/test_pull_playtest_log.sh", "result": "195 passed, 0 failures"},
+  {"cmd": "make -s uid-guard script-gate-lint python-guard", "result": "all ok, rc 0"},
+  {"cmd": "git diff --name-only 682dd265 a937c27d", "result": "only sprint JSON, test file, exporter; no new .gd/.uid, no python"},
+  {"cmd": "append syntax error to exporter, run suite", "result": "prints 'playtest-exporter: FAIL cannot load ...', rc 1 (7cc f satisfied)"}
+ ],
+ "mutations": [
+  {"m": "alarm exit 142 -> 141", "red": "M2.7 sleeping, M4.1, N1 (3 failures)"},
+  {"m": "remove delset(SIGALRM)", "red": "SURVIVED (equivalent with empty initial mask)"},
+  {"m": "post-wait kill 9, -$p -> kill 9, $p (pid not group)", "red": "M4.9 x4 (5 s bound)"},
+  {"m": "drop SA_NOCLDSTOP (-> 0)", "red": "SURVIVED (stop path untested by suite; my SIGSTOP drill ok for the original)"},
+  {"m": "exec failure exit 127 -> 0", "red": "N2 exit 137 toast, M5.2 failure codes"},
+  {"m": "signal mapping 128+N -> N", "red": "N2 exit 137 toast"},
+  {"m": "alarm handler drop TERM", "red": "SURVIVED (KILL follows at once)"},
+  {"m": "child drops sigprocmask(SIG_SETMASK)", "red": "SURVIVED (real: child inherits blocked CHLD/ALRM)"},
+  {"m": "normal kill 9 -> kill 15 (executor list)", "red": "M5.3, M5.2"},
+  {"m": "remove normal-path group kill", "red": "M4.9 x4"},
+  {"m": "append parse error to exporter", "red": "suite prints FAIL, rc 1"}
+ ],
+ "restoration": "every mutation restored and cmp-verified against a saved copy; git status clean"
+}

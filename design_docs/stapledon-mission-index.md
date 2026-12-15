@@ -12,7 +12,8 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
-| 176 | 2026-12-15 | Nightly triage, no build: main's nightly now runs out of its 9,000 s bound since loop-lab #546 (`bridge-monitors-test` stopped mid-run, 13 closure names never completed, the loop lab's own `loop-test`/`loop-tui-test` ... |
+| 177 | 2026-12-15 | W16-2 M5 BUILT (draft PR #544, plan `682dd265`, code `a937c27d`): the F9 upload wrapper kills the CLI's process group while the leader is still an ... |
+| 176 | 2026-12-15 | Nightly triage, no build: main's nightly now runs out of its 9,000 s bound since loop-lab #546 (`bridge-monitors-test` stopped mid-run, 13 closure ... |
 | 175 | 2026-12-14 | W16-2 M4 BUILT (draft PR #544, plan `d90740ba`, code `405d02cd` + `74dcc035` + `7e74eabf`, sprint JSON `863143e9`): the F9 upload's time limit now ... |
 | 174 | 2026-12-14 | W16-3 M2 VERIFIED AND RECORDED (draft PR #545, `7828cf19` + sprint JSON `0c506996`): iteration 173 built it and died with the host reboot before it... |
 | 172 | 2026-12-14 | W16-3 PLANNED and M1 BUILT (draft PR #545, plan `f3be488e`, M1 `0320782b`): protocol 2.23 `compose_send` carries the composed transmission into the... |
