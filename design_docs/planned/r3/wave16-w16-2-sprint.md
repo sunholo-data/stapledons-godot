@@ -246,3 +246,116 @@ Preservation rows are honestly labelled: their behaviour is already correct at t
 4. **Red-test runtime.** The unpatched descendant test intentionally takes about 30 s after the 5 s polling failure because teardown joins the worker. Keep the 30 s fixture and 180 s outer bound; do not shorten the child so far that scheduling can false-pass, and do not launch an unbounded wait.
 5. **Parking lifecycle.** Refuse before `prior=` ensures EXIT cleanup cannot restore, rename or delete a stale folder it does not own. The existing M3.11 publish/restore/TERM rows must remain green. Deferred 7bz(b)/(c) still leave harmless debris/an unexercised diagnostic and must remain named on the row rather than being claimed fixed.
 6. **Baseline honesty and secrets.** This planner measured pull 167/23 because the sandbox blocks the guard's scratch, not 190/0. No new failure name is acceptable on a clean host. All CLI commands remain fixture executables; no candidate values, real credentials, cloud output or network access enter logs.
+
+## M5 · Judge follow-ups (row 7cc): zombie-held group kill, normal-result alarms, surviving mutations, shell-path pin, loud parse failure
+
+**Iteration 177 · one executor run · 25 minutes work + 5 reserve · 135 changed LOC.**
+Depends on M4. This extends [W16-2 AC4](wave16-live-ai-contact-and-charter-policies.md#acceptance-criteria) on `mission/stapledon-iter169`, draft PR #544. Registry reuse is `none`. Godot, the existing fixtures and macOS system Perl with core POSIX cover the work.
+
+### Controller baseline at `863143e9`
+
+Measured outside the sandbox at load about 4.5. Use these commands from the clone root for the final gates too.
+
+| Gate | Command | Controller result |
+|---|---|---|
+| M5-G1 | `AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd` | rc 0, `playtest-exporter: 205 passed, 0 failures` in 17 s |
+| M5-G2 | `sh tests/test_pull_playtest_log.sh` | rc 0, `pull-playtest-log: 195 passed, 0 failures` |
+
+M4 Opus round 1 scored 81 FAIL on an exited CLI leaving the pipe open. Round 2 scored 88 PASS after the fix. R2-N1's slow first exec is covered by `7e74eabf` for M4.9 and N2. R2-N2 was a separate **40 ms** failure on both directory rc 42 checks (203/2), unreproduced in 15 cold `--only=failures` and 14 cold full runs. Its cause is unknown. A longer alarm removes a competing deadline and makes no claim to fix that incident.
+
+### Binding scope and cuts
+
+- Only `ui/playtest_exporter.gd` and `tests/test_playtest_exporter.gd` change in execution, plus M5 progress in the sprint JSON. Keep the two-copy worker, PATH, inherited environment, guard, classification, local files and toasts. Production stays at 60 s per copy.
+- Use only local fake CLIs and ignored scratch under `.godot/tmp`. No new `.gd` or `.uid`, Python work, network, real gcloud, upload, pull, Git writes or other source edits. The controller commits. No human-decision gate.
+- Row 7cc(e) descendants that create their own group and (g) `demos/benchmark_upload.gd` are outside scope. Leave the pull helper, 7bz(b)/(c), fixtures, Make gates and design doc alone.
+
+### 7cc(b) · Hold the leader until the final group signal
+
+Use this exact Perl template in `WRAPPER`. This is the text Perl sees after `sh`, with `%d` for `build_argv` to fill. Join lines with spaces if desired. In the GDScript string spell **every** dollar as `\\$` so argv contains `\$`. Keep `OS.execute("/usr/bin/perl", argv, out, true)`. Explain beside the call that the output array selects the double-quoted shell path on this Godot build. Direct execution would pass the backslashes to Perl.
+
+```perl
+use POSIX qw(SIG_BLOCK SIG_SETMASK SIGCHLD SIGALRM SA_NOCLDSTOP sigaction sigprocmask sigsuspend);
+my $mask = POSIX::SigSet->new();
+sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGCHLD, SIGALRM), $mask) or exit 125;
+my $done = 0;
+my $act = POSIX::SigAction->new(sub { $done = 1 }, POSIX::SigSet->new(), SA_NOCLDSTOP);
+$act->safe(1);
+sigaction(SIGCHLD, $act) or exit 125;
+my $p = fork();
+exit 125 unless defined $p;
+if ($p == 0) {
+  setpgrp(0, 0) or exit 125;
+  sigprocmask(SIG_SETMASK, $mask) or exit 125;
+  exec @ARGV;
+  exit 127;
+}
+setpgrp($p, $p);
+$mask->delset(SIGCHLD);
+$mask->delset(SIGALRM);
+local $SIG{ALRM} = sub { kill 15, -$p; kill 9, -$p; exit 142 };
+alarm %d;
+sigsuspend($mask) until $done;
+alarm 0;
+kill 9, -$p;
+waitpid($p, 0) == $p or exit 125;
+my $s = $?;
+exit($s & 127 ? 128 + ($s & 127) : $s >> 8);
+```
+
+Block both signals and install the exit handler **before fork**. The parent has one child. `SA_NOCLDSTOP` suppresses stop notifications. The handler sets a flag and never reaps. The child establishes its group and restores the original mask before exec. The parent's second `setpgrp` attempt closes the startup race and may lose to a successful exec. The child's call is mandatory. The wrapper stays outside that group.
+
+`sigsuspend` atomically unmasks CHLD and ALRM while sleeping, so an early exit stays pending and an unrelated wakeup repeats the flag check. On timeout TERM then KILL reaches the group while the leader is still owned, and the handler exits 142. On return the blocked mask is restored. Cancel the alarm with ALRM still blocked through exit, signal the group while the zombie reserves its PID, then reap exactly once. No late handler can signal a recycled ID. Replace the old “or nobody (ESRCH)” claim with that invariant. Setup or fork failure returns 125, failed exec 127, a signal 128 + N, otherwise the CLI status. Capture `$?` immediately after `waitpid`.
+
+### Red-first tests and mutation contract
+
+Run M5-G1 with ` -- --only=<names>` as listed below. Include `wrapper` in the default list and help. For each mutation save the clean file bytes under ignored scratch, change just the named expression in the granted file, run a fresh process, record the failing label and rc, then restore and compare the bytes without Git writes. Require a real assertion failure for each ordinary mutant. A broken script only counts for PARSE.
+
+| Row / command suffix | Test and change | Named mutation → required red check |
+|---|---|---|
+| **M5.1 · (a)** `failures` | Change `seams` to 10 s. M2.7 inherits 10 for both missing cases, auth, permission and both rc 42 rows. Override sleep to 1. Before launch check `ex.alarm_seconds` against `1 if r[4] == "timeout" else 10`. Keep every 5,000 ms bound, receipt and exact reason. | **SHORT** restore `seams` to 1 → `M5.1 normal alarm` on the rc 42 rows (red at base even on a fast host). **LONG** omit the sleep override → `M5.1 timeout alarm` and M2.7 timeout bound. |
+| **M5.1 · (a)** `pipe,termtrap,exitleak,sigkilled` | Set 1 explicitly for `test_pipe`. Give `run_fixture` a 10 s default, pass 1 explicitly for N1 termtrap and keep 10 for M4.9 and N2. Check seconds by fixture name before launch. The separate teardown tests join without a toast and retain 2 s. | **PIPE** omit pipe's override and **TRAP** omit termtrap's, separately → corresponding timeout alarm checks. **FAST** pass 1 to exitleak or sigkilled → fixture normal alarm. |
+| **M5.1 · (a)** `success` | Keep M2.6's **existing explicit 60** and check `alarm 60;` in both logged programs for both environment arms. | **LATEST** embed 1 only on the JSON copy → M2.6 second program check. |
+| **M5.2 · (b)** `wrapper` | Inspect `Exporter.build_argv("c", ["a"], "d", 60, "p")[1]`. Undo only the dollar escapes and normalize whitespace. Require the CHLD flag loop, then `alarm 0;`, then `kill 9, -$p;`, then the **only** `waitpid($p, 0)`. Check each index is present and strictly ordered. Search for KILL after disarm to exclude the alarm handler. Red at base. | **REAP** move the normal kill below `waitpid` and the status save → `M5.2 kill before reap`. **EARLY** remove the flag loop → the same structural check. PID reuse within microseconds cannot reliably be observed in a runtime test. |
+| **M5.2 · (b)** `wrapper` | In the same decoded program pin `exit 125 unless defined $p`, `setpgrp(0, 0) or exit 125` and `exec @ARGV; exit 127`. These structural checks cover branches that the missing-CLI fixture cannot force. | **SETUP** change either setup exit to 1 and **EXEC** change 127 to 1, separately → `M5.2 wrapper failure codes`. |
+| **M5.3 · (c) R2-N4** `exitleak` | Add the normal-exit body below with `run_fixture("exitleak_ignore", body, 10)`. Require `done`, elapsed <5,000 ms, exact M4.9 success toast, two receipts and no worker. Keep the existing success and permission cases. | **TERM** change only normal KILL to `kill 15, -$p` → `M5.3 TERM-ignoring orphan after exit 0` fails the bound. Run `exitleak` alone so the behavioral failure stands independently of M5.2. **ONE** skip latest → M5.3 two receipts. **RC** return 1 for a successful child → M5.3 exact success. |
+| **M5.4 · (c) R2-N5** `review` | Check `ct.get("known_hosts")` from `ex.build_state()` after `_brief` against an independent literal array of two dictionaries. Require exactly `host_id, trust, relay_favour, perturbed_at_yr` with values `("orb_sol-a:1", 0.5, false, 0.0)` and `("orb_sol-b:2", 0.25, true, 1.5)` in order. Keep the B1 source check. | **STRINGS** replace only the stub array with the two ID strings → `M5.4 known_hosts objects after _brief`. The old size check still passes. |
+| **M5.5 · (d)** `wrapper` | On the raw generated program require at least one `\$` and no dollar left after stripping every `\$` pair. Then call real `Exporter._upload` with `g(FAKE_CLI)`, `set_fake(log, "auth")`, scratch arguments and alarm 10. Require rc 1, captured `gcloud auth login` from stderr and one receipt. Clear the fixture. | **DOLLAR** unescape just `$?` in the GDScript program → `M5.5 shell escapes`. **OUT** replace the worker call with `OS.execute("/usr/bin/perl", argv)` → `M5.5 captured auth stderr`. **STDERR** change only `true` to `false` → same capture check. |
+| **M5.6 · (f)** M5-G1 with no filter | First reproduce the silent green on a damaged exporter. Replace both compile-time `Exporter`/`Guard` constants with runtime variables. At the start of `run_all` load `res://ui/playtest_exporter.gd` as GDScript. If null or `not Exporter.can_instantiate()`, print the exact line below, `quit(1)` and return before touching guard, demo or tests. Only on success assign `Guard = Exporter.PlaytestSecretGuard`. Use `=` or explicit types for both `var g := Guard.new()` sites so dynamic loading compiles. | **PARSE** append a newline and `func broken(` to the exporter → the direct command must now fail loudly. **SILENT** with the same damage restore the preloads or use `quit(0)` → the negative gate below goes red. |
+
+M5.3 fixture body after the standard receipt line (one shell line). Ignore TERM **before** forking so even an unscheduled child inherits the disposition. Both streams stay open in the child. The CLI exits normally without waiting.
+
+```sh
+exec /usr/bin/perl -e '$SIG{TERM}=q(IGNORE); my $c=fork(); exit 125 unless defined $c; exit 0 if $c; sleep 12'
+```
+
+M5.6 negative gate, with PARSE applied only for this check. Use a fresh process without a Make wrapper. The judge's base rc 0 fails this gate. Restore the exporter before positive runs.
+
+```sh
+(
+  rc=0
+  msg=$(AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd 2>&1) || rc=$?
+  test "$rc" -eq 1 &&
+    printf '%s\n' "$msg" | grep -Fx 'playtest-exporter: FAIL cannot load res://ui/playtest_exporter.gd' &&
+    ! printf '%s\n' "$msg" | grep -Eq '^playtest-exporter: [0-9]+ passed, 0 failures$'
+)
+```
+
+### Per-file budget and execution order
+
+| File | Estimated changed LOC | Work |
+|---|---:|---|
+| `ui/playtest_exporter.gd` | 35 | Wrapper, signal ordering and shell contract comments |
+| `tests/test_playtest_exporter.gd` | 100 | Runtime load, alarm checks, wrapper test, orphan and host checks |
+| **Total** | **135** | Target ≤150 additions plus deletions across both scripts |
+
+1. **8 min** for red M5.1, M5.2 and PARSE. M5.3–M5.5 preserve working behavior. Run M5.5 before adding the M5.2 order assertion so the baseline for capture is green. Demonstrate TERM on the old post-reap kill, STRINGS, DOLLAR and OUT before relying on the new checks.
+2. **10 min** for the fixes and focused runs. Repeat TERM on the final normal path. Run each remaining mutation separately. Preserve M4 timeout and signal coverage with `-- --only=pipe,termtrap,sigkilled`. **R5** removing only the handler KILL must fail N1. **R6** dropping the signal mapping must fail N2's exact `exit 137` toast.
+3. **7 min** for restored M5-G1 then M5-G2, `make uid-guard`, `make script-gate-lint` and `make python-guard`. Require rc 0 for each, an exporter summary with **more than 205 passes and 0 failures**, all M5.1–M5.5 labels, and unchanged pull 195/0. Any unexpected sandbox difference is **UNINFORMATIVE UNDER SANDBOX**. Record it and require controller evidence outside the sandbox. Never label it a regression. Never count a missing summary as green.
+4. **5 min reserve** including joins and recording mutation results. Check `git diff --numstat 863143e9`, `git ls-files --others --exclude-standard` and `jq -e . .ailang/state/sprints/sprint_W16-2.json`. Only the two scripts and sprint artifacts are allowed. Record M5 evidence in its notes for the controller and independent judge.
+
+### M5 risks
+
+- A stopped child must still time out. Keep `SA_NOCLDSTOP`, the pre-fork mask and atomic wait together. A plain sleep after a flag check can miss a fast exit. The order assertion deliberately depends on the program's structure.
+- Cold starts can still exceed the separate 5 s test bound. Keep the original rc 42 labels and report any repeat with elapsed time and receipt count, without printing arguments, credentials or environment values.
+- `settle` can fail before `shutdown` finishes joining. Retain the join and cleanup, run mutants individually with a 180 s outer bound and allow up to two 12 s sleeps for TERM. Keep the normal 30 s M4 fixtures intact.
+- A static exporter reference can prevent the runner itself from compiling. The direct PARSE check must see the suite's own diagnostic and rc, even when Godot prints its own errors. This covers exporter load failure only.

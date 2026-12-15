@@ -44,20 +44,27 @@
       "package": "none",
       "action": "none",
       "reason": "Judge follow-ups reuse Godot OS.execute/Thread, system Perl process groups, existing shell fixture patterns and the unchanged evidence guard."
+    },
+    {
+      "milestone": "M5",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse the Godot runner, local fake CLI and macOS system Perl with core POSIX. No package or network lookup."
     }
   ],
   "velocity": {
-    "target_loc_per_day": 795,
-    "estimated_total_loc": 795,
+    "target_loc_per_day": 930,
+    "estimated_total_loc": 930,
     "estimated_days": 1,
-    "estimated_executor_minutes": 140,
-    "basis": "Four focused 35-minute runs, each at most 250 LOC. M1-M3 total 625 LOC; M4 adds an estimated 170 LOC for the judge-named process-group and pull-parking fixes, their red-first fixtures, and the missing preservation checks."
+    "estimated_executor_minutes": 170,
+    "basis": "M1-M4 total 795 LOC across four 35-minute runs. M5 adds 135 LOC in one 30-minute run for row 7cc."
   },
   "critical_path": [
     "M1",
     "M2",
     "M3",
-    "M4"
+    "M4",
+    "M5"
   ],
   "pause_points": [],
   "questions_for_mark": [],
@@ -466,6 +473,101 @@
         "74dcc035 (round 2)",
         "7e74eabf (judge R2-N1 alarm fix)"
       ]
+    },
+    {
+      "id": "M5",
+      "description": "Judge follow-ups (row 7cc): zombie-held group kill, normal-result alarms, surviving mutations, shell-path pin, loud parse failure",
+      "estimated_loc": 135,
+      "executor_minutes": 30,
+      "dependencies": [
+        "M4"
+      ],
+      "files": [
+        "ui/playtest_exporter.gd",
+        "tests/test_playtest_exporter.gd"
+      ],
+      "tests": [
+        {
+          "id": "M5.1",
+          "test": "tests/test_playtest_exporter.gd · success, failures, pipe, termtrap, exitleak, sigkilled · alarm selection",
+          "fixture_and_assertion": "Assert seconds before launching. Use 10 s for normal seams including both M2.7 rc 42 copies, auth, permission and missing CLI cases. Keep M2.6's explicit production 60 s and assert both programs in both arms. Use run_fixture default 10 with M4.9 and N2 at 10. Only sleep, pipe and N1 termtrap use 1 s explicitly. Keep teardown's 2 s joins, 5000 ms bounds, receipts and exact toasts. R2-N2 at 40 ms remains unexplained.",
+          "kills_which_mutation": "SHORT restore seam 1 or FAST pass 1 to an ordinary fixture -> M5.1 normal alarm. LONG, PIPE and TRAP separately remove the 1 s overrides -> M5.1 timeout alarm. LATEST embed 1 only in the pointer program -> M2.6 second alarm check."
+        },
+        {
+          "id": "M5.2",
+          "test": "tests/test_playtest_exporter.gd · wrapper · kill before reap",
+          "fixture_and_assertion": "Use the plan's POSIX program and replace the ESRCH claim. Block CHLD and ALRM before fork. Restore the child's mask before exec. Wait on the exit flag with sigsuspend and SA_NOCLDSTOP. ALRM kills the group and exits 142. In decoded build_argv()[1] require the flag loop, alarm 0, normal group KILL and sole waitpid in strict order. This checks structure because the PID reuse window is impractical to reproduce. Pin 125 for fork and child group setup failure and 127 for exec failure in the same program.",
+          "kills_which_mutation": "REAP move normal KILL past waitpid and the status save or EARLY remove the flag loop -> M5.2 kill before reap. R5 drop alarm KILL -> N1 termtrap bound. R6 omit signal mapping -> N2 exit 137 toast. SETUP change a setup 125 to 1 or EXEC change 127 to 1 -> M5.2 wrapper failure codes."
+        },
+        {
+          "id": "M5.3",
+          "test": "tests/test_playtest_exporter.gd · exitleak · TERM-ignoring orphan after exit 0",
+          "fixture_and_assertion": "Add exitleak_ignore through run_fixture at 10 s. Ignore TERM before forking, exit 0 in the CLI and sleep 12 s on inherited streams in the child. Require done in under 5000 ms, no worker, exact success toast and two receipts.",
+          "kills_which_mutation": "TERM change just normal kill 9 to kill 15 -> M5.3 orphan bound. ONE skip latest -> two receipts. RC force normal success to 1 -> exact success toast."
+        },
+        {
+          "id": "M5.4",
+          "test": "tests/test_playtest_exporter.gd · review · known_hosts objects after _brief",
+          "fixture_and_assertion": "Compare build_state().contact.known_hosts with two independent literal dictionaries containing host_id, trust, relay_favour and perturbed_at_yr for orb_sol-a:1 (0.5, false, 0.0) and orb_sol-b:2 (0.25, true, 1.5).",
+          "kills_which_mutation": "STRINGS replace the stub objects with their ID strings -> M5.4 known_hosts objects after _brief."
+        },
+        {
+          "id": "M5.5",
+          "test": "tests/test_playtest_exporter.gd · wrapper · captured shell path",
+          "fixture_and_assertion": "Check the raw program has escaped dollars and no unescaped dollar. Keep OS.execute(\"/usr/bin/perl\", argv, out, true) and explain its sh path. Use real _upload with fake auth at 10 s and assert rc 1, captured gcloud auth login stderr and one receipt.",
+          "kills_which_mutation": "DOLLAR remove the escape on $? -> M5.5 shell escapes. OUT remove the output array and STDERR disable stderr capture separately -> M5.5 captured auth stderr."
+        },
+        {
+          "id": "M5.6",
+          "test": "tests/test_playtest_exporter.gd · direct runner · exporter load failure",
+          "fixture_and_assertion": "Replace the preloads with runtime Exporter and Guard variables. Check for null or failed can_instantiate before accessing the inner class or dispatching tests. Run the plan's negative gate in a fresh process, then restore and run M5-G1.",
+          "kills_which_mutation": "PARSE append func broken( to the exporter -> direct M5-G1 exits 1 with playtest-exporter: FAIL cannot load res://ui/playtest_exporter.gd and no green summary. SILENT restore preloads or quit(0) under PARSE -> M5.6 negative gate fails."
+        }
+      ],
+      "gates": [
+        {
+          "id": "M5-G1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd",
+          "expected_base": "Controller outside sandbox at 863143e9, rc 0, playtest-exporter: 205 passed, 0 failures in 17 s. After M5 require rc 0, more than 205 passes, 0 failures and M5.1-M5.5 labels. Use the same command under PARSE for the M5.6 negative gate."
+        },
+        {
+          "id": "M5-G2",
+          "command": "sh tests/test_pull_playtest_log.sh",
+          "expected_base": "Controller outside sandbox at 863143e9, rc 0, pull-playtest-log: 195 passed, 0 failures. Require the same after M5."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Exit 0. No new script or UID."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Exit 0. Make gates stay unchanged."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Exit 0. No Python changes."
+        },
+        {
+          "id": "M5-G6",
+          "command": "git diff --numstat 863143e9 && git ls-files --others --exclude-standard && jq -e . .ailang/state/sprints/sprint_W16-2.json >/dev/null",
+          "expected_base": "Exit 0. Only sprint artifacts and the two granted scripts can change. Target at most 150 changed source and test lines."
+        }
+      ],
+      "acceptance_criteria": [
+        "M5-G1 -- --only=success,failures,pipe,termtrap,exitleak,sigkilled passes M5.1 and M5.3 with exact alarm selection, statuses, toasts, receipts and bounds. TERM fails the normal-exit orphan bound.",
+        "M5-G1 -- --only=wrapper,review passes M5.2, M5.4 and M5.5 for kill before reap, both host objects after _brief, complete escaping and real captured auth stderr. REAP, STRINGS, DOLLAR and OUT fail their named checks.",
+        "Run the M5.6 negative gate in the sprint plan under PARSE. Require direct rc 1, the exact load-failure line and no green summary. SILENT must fail that gate. Record every mutation and red label in M5 notes.",
+        "After restoration run M5-G1, M5-G2, G3, G4, G5 and M5-G6 with the listed results. Label unexpected sandbox differences UNINFORMATIVE UNDER SANDBOX and require controller results outside the sandbox. 7cc(e) and (g) remain outside scope."
+      ],
+      "status": "planned",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null,
+      "commits": []
     }
   ],
   "reviews": [
