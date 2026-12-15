@@ -1,0 +1,75 @@
+module stapledons/sim/tools/loop_biospheres
+
+-- D-194: `make loop-biospheres`, a measurement, not a gate. Is the variety of biospheres real or
+-- cosmetic? Per seed, every world the source holds about Sol and in the far field (the census
+-- loop_minds counts) that is alive at Earth year 0 gets its biosphere (truth.biosphereAt, the
+-- arrival report's own draw); the tool counts the distinct content keys, then over all seeds how
+-- many worlds fall in each bucket of each field, and prints one example description per star
+-- class. An offline evaluator: it reads the hidden truth, so it lives outside sim/loop/.
+
+import stapledons/sim/loop/types (defaultSetup)
+import stapledons/sim/loop/state (GameState, origin)
+import stapledons/sim/loop/step (newGame)
+import stapledons/sim/loop/truth (Truth, biosphereAt)
+import stapledons/sim/loop/biosphere (describe, bioUniforms)
+import stapledons/sim/evidence (Target)
+import stapledons/sim/lab_source (queryStopTargets)
+import stapledons/sim/reach (imagingRadiusLy, radioRadiusLy)
+import pkg/sunholo/biosphere/traits (Biosphere, buckets, contentKey, drawBiosphere)
+import std/list (map, filter, flatMap, foldl, length, any, sortBy, take)
+import std/option (Option, Some, None)
+import std/string (join, compare)
+import std/io (println)
+
+export type Args = { seeds: [int] }
+
+type Found = { seed: int, world: string, bio: Biosphere }
+
+pure func censusOf(tr: Truth, seed: int) -> [Target] =
+  queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), origin(), imagingRadiusLy(), radioRadiusLy(), 1.0e9, tr.farPool)
+
+pure func livingOf(seed: int) -> [Found] {
+  let s = newGame(seed, defaultSetup())
+  flatMap(\tg. match biosphereAt(s.truth, seed, tg, 0.0) { None => [], Some(b) => [{ seed: seed, world: tg.world, bio: b }] }, censusOf(s.truth, seed))
+}
+
+pure func uniq(xs: [string]) -> [string] = foldl(\acc x. if any(\y. y == x, acc) then acc else acc ++ [x], [], xs)
+
+pure func countOf(x: string, xs: [string]) -> int = length(filter(\y. y == x, xs))
+
+pure func valueOf(field: string, b: Biosphere) -> string =
+  foldl(\acc kv. match kv { (k, v) => if k == field then v else acc }, "", buckets(b))
+
+pure func fieldLine(field: string, fs: [Found]) -> string {
+  let vs = map(\f. valueOf(field, f.bio), fs)
+  let counts = sortBy(\a b. match (a, b) { ((_, x), (_, y)) => y - x }, map(\v. (v, countOf(v, vs)), uniq(vs)))
+  "  ${field}: ${join(", ", map(\c. match c { (v, n) => "${v} ${show(n)}" }, counts))}"
+}
+
+pure func example(cls: string, fs: [Found]) -> [string] =
+  match filter(\f. f.bio.starClass == cls && f.bio.stage != "microbial", fs) ++ filter(\f. f.bio.starClass == cls, fs) {
+    [] => ["  ${cls}: none alive in these seeds"],
+    f :: _ => ["  ${cls} star, seed ${show(f.seed)}, ${f.world} (${f.bio.stage}; ${contentKey(f.bio)}):"] ++ map(\l. "    | ${l}", describe(f.bio))
+  }
+
+-- No embedded F star has a living world in the seeds measured, so an illustration: an F5 dwarf
+-- (6,550 K, 1.33 suns, 1.4 solar radii, 3 Gyr), an Earth-sized world where its light equals the
+-- Earth's, complex life, uniforms keyed like any world's.
+pure func illustrationF() -> [string] {
+  let b = drawBiosphere({ teffK: 6550.0, rStarSun: 1.4, mStarSun: 1.33, ageGyr: 3.0, aAu: 1.83, radiusEarth: 1.0, massEarth: 1.0, stage: "complex" },
+    bioUniforms(200, "illustration:F5"))
+  ["  F star, an illustration (no seed has one alive) (complex; ${contentKey(b)}):"] ++ map(\l. "    | ${l}", describe(b))
+}
+
+pure func report(seeds: [int]) -> [string] {
+  let per = map(\seed. (seed, livingOf(seed)), seeds)
+  let all = flatMap(\p. match p { (_, fs) => fs }, per)
+  ["seed  living  distinct keys"] ++
+  map(\p. match p { (seed, fs) => "${show(seed)}  ${show(length(fs))}  ${show(length(uniq(map(\f. contentKey(f.bio), fs))))}" }, per) ++
+  ["all seeds: ${show(length(all))} living worlds, ${show(length(uniq(map(\f. contentKey(f.bio), all))))} distinct keys, ${show(length(uniq(map(\f. "${contentKey(f.bio)}|${f.bio.chirality}|${f.bio.water}|${f.bio.climate}", all))))} with chirality, water and climate",
+   "buckets (worlds per value):"] ++
+  map(\f. fieldLine(f, all), ["star", "stage", "energy", "colour", "realm", "biome", "body", "flight", "mode", "script"]) ++
+  ["examples:"] ++ flatMap(\c. example(c, all), ["M", "K", "G", "F"]) ++ illustrationF()
+}
+
+export func main(a: Args) -> () ! {IO} = println(join("\n", report(a.seeds)))

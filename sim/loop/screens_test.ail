@@ -59,7 +59,10 @@ pure func hs() -> HindsightView = {
   observedSignals: ["o2_ch4"], falsePositiveNotes: ["abiotic oxygen can mimic life"],
   beliefAtCommit: belief([0.3, 0.35, 0.15, 0.05, 0.1, 0.03, 0.01, 0.01]), predicted: "exact",
   predictedAtArrival: Some(belief([0.28, 0.36, 0.16, 0.05, 0.1, 0.03, 0.01, 0.01])),
-  actualState: "microbial", actualLabel: "microbial mats", outcome: "as_seen", outcomeTitle: "the light was right", outcomeSummary: "What the light showed was still there."
+  actualState: "microbial", actualLabel: "microbial mats", outcome: "as_seen", outcomeTitle: "the light was right", outcomeSummary: "What the light showed was still there.", look: None,
+  biosphere: Some({ schema: "biosphere-0.1.1", key: "G|microbial|oxygenic|green|land-and-sea|global|cells|none|-|-", buckets: [("star", "G"), ("stage", "microbial")],
+    lines: ["Microbial mats over land and sea; they are", "green, drinking the yellow star's red light.", "Its molecules are mirror-handed to ours."],
+    traits: [{ key: "water", value: "earthlike", label: "Speculation", source: "Tian & Ida 2015 class shares by stellar mass" }] })
 }
 
 export pure func baseView() -> View = {

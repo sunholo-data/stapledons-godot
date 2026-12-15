@@ -11,8 +11,9 @@ Kernel version: `loop-kernel-0.1.0` (`types.kernelVersion()`). The types live in
 
 | Module | Function | What it does |
 |---|---|---|
-| `stapledons/sim/loop/types` | `defaultSetup() -> Setup` | Standard difficulty, universe `select`, 12 candidates, no test dilemma |
-| `stapledons/sim/loop/step` | `newGame(seed: int, setup: Setup) -> GameState` | Sol, Earth year 0, captain 30, free mass 50,000 kg (canon's 50 t, D-75, RES-38); the first look at the sky is done |
+| `stapledons/sim/loop/types` | `defaultSetup() -> Setup` | The Sol start (setup id `standard`, Earth's clock 100,000 years), universe `select`, 12 candidates, no test dilemma |
+| `stapledons/sim/loop/types` | `canonSetup(difficulty: string) -> Setup` | Canon's opening (loop-lab §1.7, D-192): setup id `hole-<difficulty>`, emergence at the rogue black hole, Earth's clock N = 24,000 (`gentle`), 16,000 (`standard`) or 10,000 (`hard`). The play default (`make play`) |
+| `stapledons/sim/loop/step` | `newGame(seed: int, setup: Setup) -> GameState` | Sol, Earth year 0, captain 30, free mass 50,000 kg (canon's 50 t, D-75, RES-38); the first look at the sky is done. In canon's opening (`opening` `hole`) the ship starts at the hole and is thrown to Sol first (see "Canon's opening") |
 | `stapledons/sim/loop/step` | `legal(s: GameState) -> [Action]` | The actions legal now, each with bound costs (empty once the run has ended) |
 | `stapledons/sim/loop/step` | `step(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal]` | Applies the action whose **key** is `a.key` (the other fields are ignored; the kernel uses its own copy). Total: an illegal key is refused with a reason and the state is unchanged |
 | `stapledons/sim/loop/step` | `stepKey(s: GameState, key: string) -> Result[(GameState, [Event]), Refusal]` | The same, by key |
@@ -35,9 +36,11 @@ game imports allow-listed; each rule has a control that must trip it.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `setupId` | string | Recorded in the run header ("standard", "test-dilemma") |
+| `setupId` | string | Recorded in the run header: `standard` (the Sol start, every run recorded before §1.7), `sol` (the same start by name), `hole-gentle`, `hole-standard`, `hole-hard` (canon's opening), `test-dilemma`. A replay takes its setup from the header |
+| `opening` | string | `sol`: the ship starts docked at Sol. `hole`: canon's opening (§1.7) |
+| `difficulty` | string | Canon's opening only: `gentle`, `standard` or `hard` (earth-fate-home R1); `""` for the Sol start |
 | `universe` | string | How the universe is drawn: `select` (default), `pure` or `dial:<preset>` (see "Universe modes"). The mode is the player's choice; the universe it draws is hidden until the end |
-| `earthClockYears` | float | Earth's clock at Standard: 100,000. The run ends when Earth's clock runs out |
+| `earthClockYears` | float | Earth's clock: 100,000 in the Sol start; N in canon's opening, the Earth year the rogue black hole passes the Sun. The run ends when Earth's clock runs out |
 | `endAge` | float | The captain's age at which the run ends: 100 |
 | `maxCandidates` | int | Destinations on the chart (keys `1`..`n`) |
 | `testDilemmaAt` | Option[float] | Tests only: a test dilemma at this fraction of the first leg's ship time |
@@ -164,6 +167,45 @@ oxygen-methane, and the red edge, at the lensed S/N; those records replace the w
 telescope records. Events: `lens`, the rest's news and marks, `observe`, any `signal`, `lens`.
 A crew card that stops the rest early cuts the integration to the time held on the line.
 
+## Canon's opening and the rogue black hole (loop-lab §1.7, D-192)
+
+`make play` starts canon's opening (`SETUP=hole-$(DIFFICULTY)`, `DIFFICULTY=standard` by default;
+`SETUP=sol` the old start). The ship emerges 45 km/s × N from the Sun (3.6, 2.4 or 1.5 ly), at
+the rogue black hole (`hole.ail`: 10 suns, spin 0.9, direction and throw timing from the main
+game's `solar_departure`), and is thrown to Sol. `newGame` returns it docked at Sol with both
+clocks moved by the throw (Earth years about the distance in ly, 4 hours aboard) and the first look done.
+Events: `start` "Emergence", `hole` "The ship's records", `hole` "Thrown clear", `arrival`
+"Arrival at Sol" (canon's greeting), `hole` "The ship brings the news", then the look's.
+
+The hole is destination `1` on the chart (kind `hole`, name "Rogue black hole", sure `strong`,
+signals `records`, `lensed sky`; the worlds follow from `2`) wherever the ship is but at the hole,
+priced by `burnProfilesForTarget` to where the hole will be one standard-cruise leg on (it closes
+on the Sun at 45 km/s). Its profiles carry no prediction (`noPredictionReason` `no world`). On
+arrival the ship is at the hole (`at` `hole`) and rests with it as it moves.
+
+`View.hole` (Option[`HoleView`], only in canon's opening): `name`, `difficulty`, `massSun`,
+`spin`, `speedKmS`, its place (`x` `y` `z` ly), `distanceLy` from the ship, `distanceFromSolLy`,
+`passEarthYears` (N), `yearsToPass`, `seenBy` (the ship's records, the lensed sky astern, and
+Earth's astrometry once the news has reached Earth and the confirmation could have reached the
+ship), `earthConfirmed`. What canon says is seen; never the pass distance (D-68).
+
+**The lens at the hole.** At rest at the hole, `<n>g` falls freely down the hole's focal line
+opposite world `n` (lens.darkLens, observe 0.4.1): from rest at the radius whose 90-day proper-time
+fall ends at the tide limit (0.1 g across the ship's 100 m: 2,190 r_s, 64,700 km; 1.36e7 r_s,
+2.69 AU), a flip of 0.0214 c there and the climb back: 180 days on the line. The cost is the trip
+to the top of the fall both ways (as a star's lens look) plus the two halves on the line (both
+clocks) and the flip's mass, m_eff × 2 atanh β (0.043 kg). The card shows the fall, the gain at
+1 micron (1.17e12, rising 1.1 % to the bottom), the S/N for an Earth twin, the radio gain at the
+hydrogen line (5.5e6: a black hole has no corona), the tides and the flip. On the line the dish
+hears the world that much louder (evidence.lensRadio); its records join the radio ledger.
+
+**At N.** When Earth's clock reaches N the run ends (`earth_clock`, the text "the rogue black hole
+passes the Sun") and `ChronicleView.fate` (Option[`FateView`]) says what became of Earth: `fate`
+(`scorched`, `ejected`, `captured`; never `saved`, as no salvation path exists), `atN`, `passAu`
+(the hidden pass distance, revealed), `kick` (Earth's velocity change over its orbital speed,
+observe encounter.earthKickFraction), `chaotic` (a pass within 3 AU) and `lines`. Every ending of
+canon's opening reveals the fate (`atN` false: the pass came after the voyage).
+
 ## Endings (limits)
 
 The run ends when the captain's age **reaches** `Setup.endAge` or Earth's clock **reaches**
@@ -206,7 +248,7 @@ from events alone.
 | `captainAge` | Captain's age (30 + shipYears) |
 | `newestLightYears` | The Earth year whose light is the newest reaching the ship |
 | `sentYears` | For light-cone news: the Earth year it was sent; `None` otherwise |
-| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `stare` `lens` `signal` `crew` `ask` `voice` `ending` |
+| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `stare` `lens` `signal` `crew` `ask` `voice` `hole` `ending` |
 | `title`, `text` | Short words |
 | `needsDecision` | True on the event a jump stopped at |
 
@@ -251,11 +293,12 @@ offline line, undamaged.
 | `plan` | Option[`PlanView`] | The chosen, uncommitted plan |
 | `decision` | Option[`DecisionView`] | The decision the captain must answer (phase `decision` or `survey`) |
 | `cruise` | Option[`CruiseView`] | In flight (stopped mid-leg) |
-| `hindsight` | Option[`HindsightView`] | The newest arrival's report: the light at commit, the prediction frozen at commit, what was there |
+| `hindsight` | Option[`HindsightView`] | The newest arrival's report: the light at commit, the prediction frozen at commit, what was there, and `biosphere` (below) |
 | `legs` | [`LegView`] | Legs flown |
 | `recent` | [`Event`] | The last 60 events |
 | `actions` | [`Action`] | Same as `legal(s)` |
-| `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`, `mutiny`), legs, stars visited, totals, every hindsight, and `universe` (`UniverseView`, below). Facts only, no score |
+| `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`, `mutiny`), legs, stars visited, totals, every hindsight, and `universe` (`UniverseView`, below); in canon's opening `fate` (`FateView`, see "Canon's opening"). Facts only, no score |
+| `hole` | Option[`HoleView`] | Canon's opening only: the rogue black hole as the ship knows it (see "Canon's opening") |
 | `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `bask`, `stare`, `lens`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
 | `crew` | `CrewView` | Ship life (L2): `on`, `total` aboard, `births`, `deaths`, `birthPolicy` (`encourage` `hold` `restrict`), `birthRate` (the policy's births a year per 1,000 adults aged 20 to 44) and `moodBirthRate` (what the people's mood lets through now: the policy's rate × the calm share × the trusting share, crew_core 0.7.0), `calm` and `trusting` (shares), `unrest` (per mille), `warned`, `growthMassKg` (the drive mass the people beyond the founders cost, 70 kg each, RES-43), `shipborn`, `oldest`, `cohorts` (per department: `headcount`, `mood` and `trust` as band counts, `pressure`, `shipborn`) and `faces` (the five officers: role, name, department, age, emotion, trust, generation). `on` false: the rest is zero |
 | `galaxy` | `GalaxyView` | The ship's estimate of how crowded the galaxy is (D-187): `radiusLy` (3,000), `habitableWorlds` within it, `livingShare` (an unseen habitable world's chance of life now), `livingExpected`, `mindsExpected` (means), `noMindsChance` (none with minds now), `worldsLearned`, `arrivalsLearned`. From the ship's knowledge alone: the literature's prior (Sandberg, Drexler & Ord 2018, via `sunholo/worlds` `ensemble`) weighted by the fair census worlds and arrivals it has seen; the Bridge's "the galaxy" lines |
@@ -270,6 +313,16 @@ stocks before the key (`[engineering +14 trust] [Isha Rao -10 trust] [hold birth
 the leg takes no ship time),
 `affordable`, `massReserveFraction`, `predicted` (`exact` or `none`), `noPredictionReason`,
 `arrivalBelief`, `livingAtArrival`, `techAtArrival`, `offer`.
+
+`HindsightView.biosphere`: Option[`BiosphereView`] (D-194; loop-lab §1.8), the life found at a living
+world, present only in an arrival's report (D-68: nothing of it is in any View before the ship is
+there; `loop-test biosphereHidden`). `key`: the content key, ten closed buckets joined by `|` (star
+class, stage, energy, colour, realm, biome, body, flight, signal mode, script); `buckets`: the same as
+(field, value) pairs; `lines`: the report's description, each at most 48 columns; `traits`: every trait
+as `TraitView{key, value, label, source}`, label `Known` (physics, Earth's record) or `Speculation` (a
+design value). Drawn by `sunholo/biosphere` from the world's physics with uniforms keyed by the seed
+and the world id (`sim/loop/biosphere.ail`, called only by `truth.ail`). `schema`: the trait schema id
+(`biosphere-0.1.1`), which a picture key prefixes (`picture.BioKey`). JSON key `biosphere`.
 
 `UniverseView` (only in the chronicle): `mode` (`select`, `pure`, `dial`), `name`, `drawIndex`
 (select: the draw accepted; pure: 1; dial: 0), `oneInN` (select: draws per accepted universe on
@@ -326,11 +379,39 @@ so `make play-replay` replays it the same way.
 
  `Run = { seed: int, kernel: string, setupId: string, universe: string, inputs: [Input] }`.
 `record.universeKnown(u)` says whether a universe mode is valid.
-`record.setupFor(id)` maps a header's setup id back to a `Setup` (`standard`, `test-dilemma`).
+`record.setupFor(id)` maps a header's setup id back to a `Setup` (`standard`, `sol`, `hole-gentle`, `hole-standard`, `hole-hard`, `test-dilemma`).
 Also: `record.input(key)` and `record.noted(key, note)` build inputs; `record.replayRun(r: Run) -> Result[Replayed, string]`
 replays a decoded file in its header's universe (an unknown setup id is an error); `record.replayDigest(r) -> string` is the byte witness
 the replay check compares (whole final state, final View, every event and refusal). `view.encodeView(v) -> string`
 is `encode(viewJson(v))`. Lines of any other `kind` are skipped by `decodeRun`, so later slices can add lines.
+
+## Pictures of worlds (D-193, loop-lab §4.2)
+
+`HindsightView.look: Option[WorldLookView]` is what the ship records of the world in orbit at an
+arrival (never before one; canon living-worlds.md §1): `world`, `name`, `host`, `starTeffK`,
+`starRadiusSun`, `starMassSun`, `starLuminositySun`, `starAgeGyr` (None until the star-age work),
+`orbitAu`, `radiusEarth`, `periodDays`, `rocky`, `insolationEarth`, `teqK`, `tidalLockGyr`, `state`,
+`oxygen`, `methane`, `redEdge`, `source` (`catalogued` `synthesised` `template`). JSON key `look`.
+
+`stapledons/sim/loop/picture` (pure, a client module) turns it into a picture:
+`pictureOf(h: HindsightView) -> Option[PictureRef]` for a world with life (any state but sterile):
+`{key, conds, prompt, caption, world, name, tArrive}`. `conditions(l)` are the buckets (star, age,
+light, size, spin, life, air, cover, traits), `canonical(cs)` their text
+(`world-picture/3|star=…|tint=…|…|traits=none`), `keyOf(cs)` its sha256: the same conditions give the same
+key and the same prompt in every game. `pictureWith(h, Some(bio))` fills the trait slot from a
+`BioKey {schema, buckets}` (D-194's BiosphereView buckets): `traits=<schema>/energy:…,colour:…,realm:…,biome:…`. `nearestOf(cs, entries)` picks the corpus picture that may
+stand in (the same life and star class, the fewest weighted differences, then the smaller key).
+
+A client that shows a picture records it in the run file after the inputs, one line per arrival:
+
+```
+{"kind":"picture","after":2,"key":"fb91…","sha256":"8976…","via":"corpus","shown":"fb91…","world":"synth:TauCeti:hz"}
+```
+
+`via`: `corpus` (this key's picture), `live` (painted now through the `ai/` service's `world` kind),
+`nearest` (`shown` is the stand-in's key), `none` (the caption only). `decodeRun` skips these lines,
+so a run plays identically with pictures on or off (AC15); the TUI's key log carries
+`<picture {…}>` lines, so `make play-replay` shows the same pictures offline.
 
 ## The time ribbon (L0c, presentation only)
 

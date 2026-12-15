@@ -63,7 +63,7 @@ pure func checkGridSheetBuilder() -> bool {
       contains(body, "\"responseModalities\":[\"IMAGE\",\"TEXT\"]") &&
       contains(body, "\"background\":\"TRANSPARENT\"") &&
       contains(body, "\"imageSize\":\"2K\"") &&
-      contains(body, "\"task\":\"DEFAULT\"") &&
+      !contains(body, "\"task\"") &&
       -- Custom grid dimensions MUST omit aspectRatio
       !contains(body, "\"aspectRatio\"") &&
       -- Exact Stapledon palette hexes enforced
