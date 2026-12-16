@@ -570,6 +570,23 @@ export func play(args: Args) -> () ! {IO, FS} {
   }
 }
 
+-- Before the first screen of a real-sky game: what the wait is and why (Mark, 2026-12-16: "55 secs
+-- is ok if we see a loading screen why"). The ship's first look populates every system its telescope
+-- can image; on the VM it takes about 10 s, in this shell about a minute until ailang#2797 is fixed.
+func loadingNotice(cat: Catalogue) -> () ! {IO} =
+  if cat.id != measuredId() then () else {
+    println("\u{1b}[2J\u{1b}[H")
+    println("  Stapledon's Voyage: loading the real sky")
+    println("")
+    println("  302,808 stars out to 326 light-years, each where Gaia and the older surveys measured it.")
+    println("  The ship's first look builds the worlds of the 2,241 systems its telescope can image")
+    println("  (within 59 light-years), points its instruments at them, and draws the chart.")
+    println("")
+    println("  This takes about a minute (ailang#2797: the game runs on the slow interpreter for now).")
+    println("  STARS=embedded starts the old 32-star game in a few seconds.")
+    flush()
+  }
+
 func playOn(args: Args, base: string, cat: Catalogue) -> () ! {IO, FS} {
   if args.out == "" then () else mkdirAll(args.out)
   match choose(modeOf(args.mode), Some({ columns: args.cols, rows: args.rows })) {
@@ -579,6 +596,7 @@ func playOn(args: Args, base: string, cat: Catalogue) -> () ! {IO, FS} {
     },
     Ok(resolved) => {
       let ctx = { args: args, base: base, resolved: resolved }
+      loadingNotice(cat)
       let s0 = withMedia(withPictures(withLive(startIn(args.seed, withUniverse(setupOf(args.setup), args.universe), cat, args.profile), args.voices != "" && resolved.mode == Native), args.pictures != ""), mediaOn(args))
       save(ctx, s0)
       let result = run(resolved, func(session: Option[TerminalSession]) -> Session ! {IO, FS} {
