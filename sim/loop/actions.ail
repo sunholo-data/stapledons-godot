@@ -26,7 +26,8 @@ import std/math (sqrt)
 import std/option (Option, Some, None)
 import std/string (compare, join, split, startsWith, stripPrefix, stringToInt)
 import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, hostName, loopIdOrSelf)
-import stapledons/sim/loop/catalogue (Catalogue, isMeasured, starNameIn, hostNameIn, luminosityIn, radiusMassIn)
+import stapledons/sim/loop/catalogue (Catalogue, isMeasured, starNameIn, hostNameIn, luminosityIn, radiusMassIn, fgkRowsWithin, catalogueRadiusLy)
+import stapledons/sim/worlds_model (StarRow)
 import stapledons/sim/loop/lens (LensGeom, DarkLens, lensGeometry, lensIntegrationYears, sunRadioFocusAu, darkLens, darkLensGeometry, shipSpanM, tideLimitG, teffOf, readsIn, hoverKg, holeRadiusM, lensSettleYears)
 import pkg/sunholo/observe/survey (hoverDvPerDayMs)
 import stapledons/sim/loop/bask (Bask, baskAt, heatCeilingW, radiatorKAt, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears, restGainKg)
@@ -185,7 +186,16 @@ export pure func refreshOptions(s: GameState) -> GameState {
   let hole = holeOption(s);
   let first = match hole { Some(_) => 2, None => 1 };
   let opts = map(\ix. match ix { (i, x) => optionOf(s, i + first, x) }, enumerate(chosen));
-  { s | options: (match hole { Some(h) => [h], None => [] }) ++ opts, home: homeOf(s) }
+  { s | options: (match hole { Some(h) => [h], None => [] }) ++ opts, home: homeOf(s), fgkRows: fgkRowsFor(s) }
+}
+
+-- The catalogue's FGK dwarfs, once the ship rests at the hole in a measured game (GameState.fgkRows):
+-- every star the sweep may visit, kept for the rest of the game (the catalogue is fixed). Building
+-- them takes a few seconds (worlds_catalogue.rowOf for every star of 3,900 K or more), so only
+-- where a sweep is offered.
+pure func fgkRowsFor(s: GameState) -> Option[[StarRow]] = match s.fgkRows {
+  Some(rs) => Some(rs),
+  None => if isMeasured(s.stars) && atHole(s) && (match s.phase { Docked => true, _ => false }) then Some(fgkRowsWithin(s.stars, origin(), catalogueRadiusLy(s.stars) + 1.0)) else None
 }
 
 -- ------------------------------------------------------------------ the rogue hole (§1.7, D-192)
@@ -778,9 +788,10 @@ pure func surveyAction(p: SurveyPlan) -> Action = {
 -- OB-213: 0.0094 s at 100 ly, 0.94 s at 1,000 ly), so the ship need not know a world to look for
 -- one: it can sweep every FGK star the catalogue holds within a radius, hovering on each star's
 -- focal line 2.69 AU from the hole (lens.holeRadiusM).
---   targets   catalogueStars: the stars the ship knows within a radius, today from the disc model
---             (universe.canonDisc: 0.079 stars per pc^3, scale height 300 pc; the FGK share 0.20,
---             worlds baseline); one function, so the real catalogue (REACH) can replace it
+--   targets   sweepStars: the stars the ship knows within a radius. Embedded: the disc model
+--             (catalogueStars: universe.canonDisc, 0.079 stars per pc^3, scale height 300 pc; the
+--             FGK share 0.20, worlds baseline). Measured: the catalogue's FGK dwarfs out to its
+--             edge (326 ly of Sol; GameState.fgkRows), and the disc model only beyond it
 --   order     nearest neighbour over the stars' directions, its length estimated (observe
 --             survey.nnTourLengthEstimate: 0.8905 sqrt(n 4 pi r^2) plus out and back; 1,826 AU for
 --             46,036 stars, 9,828 AU for 1,339,732): too many to order one by one
@@ -791,10 +802,24 @@ pure func surveyAction(p: SurveyPlan) -> Action = {
 --             second; night lights and radio are not read (a single look reads them)
 --   hovering  the whole sweep, lens.hoverKg (2.4e-6 kg a day)
 -- The presets trade time against mass, and reach.
-export type CatalogueStars = { radiusLy: float, stars: float, fgk: float }
+-- measured: of `fgk`, the stars the catalogue holds (the rest are the disc model's).
+export type CatalogueStars = { radiusLy: float, stars: float, fgk: float, measured: float }
 export pure func catalogueStars(radiusLy: float) -> CatalogueStars {
   let n = starsWithin(canonDisc(), radiusLy);
-  { radiusLy: radiusLy, stars: n, fgk: n * fgkShareOf() }
+  { radiusLy: radiusLy, stars: n, fgk: n * fgkShareOf(), measured: 0.0 }
+}
+
+-- The FGK stars a sweep of radiusLy from where the ship rests visits: the catalogue's within the
+-- radius, and beyond the catalogue's edge the disc model's shell (to the radius); an embedded game
+-- (or no rows yet), the disc model's all the way.
+export pure func sweepStars(s: GameState, radiusLy: float) -> CatalogueStars = match s.fgkRows {
+  None => catalogueStars(radiusLy),
+  Some(rows) => {
+    let edge = catalogueRadiusLy(s.stars);
+    let real = intToFloat(length(filter(\r. norm(sub(r.pos, s.pos)) <= radiusLy, rows)));
+    let shell = if radiusLy > edge then starsWithin(canonDisc(), radiusLy) - starsWithin(canonDisc(), edge) else 0.0;
+    { radiusLy: radiusLy, stars: real / fgkShareOf() + shell, fgk: real + shell * fgkShareOf(), measured: real }
+  }
 }
 pure func fgkShareOf() -> float = 0.20
 
@@ -813,7 +838,7 @@ export pure func sweepDone(s: GameState, radiusLy: float) -> float =
 
 export pure func sweepPlanOf(s: GameState, pr: SweepPreset) -> SweepPlan {
   let dl = darkLens(holeMassSun());
-  let cat = catalogueStars(pr.radiusLy);
+  let cat = sweepStars(s, pr.radiusLy);
   let done = sweepDone(s, pr.radiusLy);
   let left = 1.0 - done;
   let rAu = holeRadiusM(dl) / auM();
@@ -841,13 +866,17 @@ export pure func presetLine(p: SweepPlan) -> string =
 
 -- The card (D-21): what is swept, how, what a stop reads, every preset's costs, what a find is.
 export pure func sweepReasons(s: GameState, p: SweepPlan) -> [string] =
-  ["sweep every FGK star the catalogue holds within ${thousandsText(p.preset.radiusLy)} ly: ${thousandsText(p.stars.fgk)} stars (no worlds known there)",
+  ["sweep every FGK star the catalogue holds within ${thousandsText(p.preset.radiusLy)} ly: ${thousandsText(p.stars.fgk)} stars (no worlds known there)${measuredWords(p.stars)}",
    "hover ${formatFixed(holeRadiusM(p.dl) / auM(), 1)} AU from the hole on each star's focal line; hops of ${formatFixed(p.hopAu, 3)} AU at ${formatFixed(p.preset.beta, 3)} c, ${thousandsText(p.tourAu)} AU in all (nearest neighbour, estimated)",
    "each star: 10 min to settle (Design); its habitable zone found and its gases read in under a second (no corona)",
    "keeps only worlds that show industrial gases; night lights and radio need a single look (g)"]
   ++ (if p.done > 0.0 then ["already swept ${formatFixed(100.0 * p.done, 0)} %: the rest"] else [])
   ++ map(\q. presetLine(q), map(\pr. sweepPlanOf(s, pr), sweepPresets()))
   ++ ["a find is a candidate: a single look (g) at it confirms"]
+
+pure func measuredWords(c: CatalogueStars) -> string =
+  if c.measured <= 0.0 then "" else if c.measured >= c.fgk then "; every one measured by Gaia and the older surveys"
+  else "; ${thousandsText(c.measured)} measured by Gaia and the older surveys, the rest beyond 326 ly from the disc model"
 
 pure func sweepAction(s: GameState, p: SweepPlan) -> Action = {
   key: p.preset.key,

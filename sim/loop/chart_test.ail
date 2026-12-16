@@ -9,7 +9,15 @@ module stapledons/sim/loop/chart_test
 -- client: it may read GameState and the truth.
 
 import stapledons/sim/loop/types (Event, defaultSetup)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, starCount, starNameIn, hostNameIn, isMeasured, catalogueText)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, starCount, starNameIn, hostNameIn, isMeasured, catalogueText, fgkRowsWithin)
+import stapledons/sim/loop/truth (newTruthIn)
+import stapledons/sim/lab_source (mindsPossible, makeAgedCoreSource, queryStopTargets)
+import stapledons/sim/loop/actions (sweepStars)
+import stapledons/sim/loop/state (origin)
+import pkg/sunholo/worlds/dial (zeroDial)
+import std/list (range)
+import std/math (intToFloat)
+import pkg/sunholo/celestial/kepler (norm)
 import stapledons/sim/loop/stars (loopStarRows, catalogueIds, catalogueStarAges, starAgeEstimate, loopIdOrSelf)
 import stapledons/sim/loop/state (GameState)
 import stapledons/sim/loop/step (newGame, newGameIn, stepKey)
@@ -109,6 +117,28 @@ pure func checkTruthStars(seed: int) -> bool {
   }
 }
 
+-- The hole's sweep over a measured catalogue (D-196): the gate that spares building a star's worlds
+-- (lab_source.mindsPossible) passes exactly the FGK stars a full population gives a world with
+-- minds, seeds 1 to 12; the card counts the catalogue's FGK stars once the rows are held, and the
+-- disc model's only beyond the catalogue's edge; an embedded game holds no rows.
+pure func checkSweepGate() -> bool = {
+  let cat = fixture();
+  let rows = fgkRowsWithin(cat, origin(), 400.0);
+  let ages = catalogueStarAges();
+  let exact = all(\seed. {
+    let tr = newTruthIn(seed, defaultSetup(), cat);
+    let full = queryStopTargets(makeAgedCoreSource(rows, [], None, ages), seed, tr.wParams, Some(zeroDial()), origin(), 400.0, 400.0, 0.0, []);
+    all(\r. mindsPossible(seed, tr.wParams, ages, r) == any(\t. t.host == r.id && (match t.history.mind { Some(_) => true, None => false }), full), rows)
+  }, range(1, 13));
+  let s0 = newGameIn(7, defaultSetup(), cat);
+  let held = { s0 | fgkRows: Some(rows) };
+  let near = sweepStars(held, 81.0);
+  let wide = sweepStars(held, 1000.0);
+  exact && length(rows) > 0 && near.measured == near.fgk && near.fgk == intToFloat(length(filter(\r. norm(r.pos) <= 81.0, rows)))
+    && wide.measured == intToFloat(length(rows)) && wide.fgk > wide.measured
+    && (match (newGame(7, defaultSetup())).fgkRows { None => true, Some(_) => false })
+}
+
 pure func verdict(checks: [(string, bool)], ok: string, bad: string) -> string =
   join("\n", map(\c. match c { (n, b) => "${n}: ${if b then "ok" else "FAIL"}" }, checks) ++ [if all(\c. match c { (_, b) => b }, checks) then ok else bad])
 
@@ -118,7 +148,8 @@ export pure func chartVm(_u: int) -> string =
     ("embeddedUnchanged", checkEmbeddedUnchanged(7)),
     ("replayOnCatalogue", checkReplayOnCatalogue(7)),
     ("namesAndAges", checkNamesAndAges()),
-    ("truthStars", checkTruthStars(7))
+    ("truthStars", checkTruthStars(7)),
+    ("sweepGate", checkSweepGate())
   ], "chart-ok", "chart-BAD")
 
 test "the opening on a measured catalogue names its stars and lists catalogue worlds" { checkOpening(7) }
@@ -126,3 +157,4 @@ test "the embedded catalogue is the kernel before the real chart" { checkEmbedde
 test "a run records its catalogue and replays on it, never on the wrong stars" { checkReplayOnCatalogue(7) }
 test "catalogue names and ages follow the embedded rows to their catalogue ids" { checkNamesAndAges() }
 test "the truth's worlds are keyed by catalogue ids" { checkTruthStars(7) }
+test "the hole's sweep on a catalogue builds only stars whose worlds can hold minds, and its card counts the catalogue's FGK stars" { checkSweepGate() }

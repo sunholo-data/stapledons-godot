@@ -17,6 +17,7 @@ import stapledons/sim/reach (ReachRegistry, ReachStar, decodeRegistry, flagDesti
 import stapledons/sim/worlds_registry (catalogueRows)
 import stapledons/sim/worlds_catalogue (rowOf)
 import stapledons/sim/worlds_model (StarRow)
+import pkg/sunholo/worlds/occurrence (FGK)
 import stapledons/sim/lab_source (templateHostRow, coreRadiusLy)
 import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, hostName, loopIdOrSelf)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
@@ -93,6 +94,12 @@ export pure func registryStarsWithin(c: Catalogue, pos: Vec3, r: float) -> [Reac
 -- Every catalogue star within r of pos.
 export pure func starsWithin(c: Catalogue, pos: Vec3, r: float) -> [ReachStar] =
   filter(\s. norm(sub(s.pos, pos)) <= r, c.nav) ++ registryStarsWithin(c, pos, r)
+
+-- The catalogue's FGK dwarfs within r of pos, as their rows (worlds_catalogue.rowOf's class: FGK
+-- needs 3,900 K or more, so cooler stars are left out before their rows are built). The hole's
+-- sweep visits these (D-196; actions.sweepStars, truth.lensSweep).
+export pure func fgkRowsWithin(c: Catalogue, pos: Vec3, r: float) -> [StarRow] =
+  filter(\row. row.starClass == FGK, map(rowOfStar, filter(\s. s.teff >= 3900.0, starsWithin(c, pos, r))))
 
 -- A star by catalogue id: the 25 pc tier, then the registry.
 export pure func starOf(c: Catalogue, id: string) -> Option[ReachStar] =

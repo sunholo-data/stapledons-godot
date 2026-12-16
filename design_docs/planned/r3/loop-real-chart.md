@@ -104,6 +104,31 @@ The View is unchanged: it projects beliefs, so the chart is already "what the in
 - **Plot**: the √-distance strip stays, binned by count when a column holds more than one star (a digit, `+` past 9).
 - The lens bar is shared with `loop/lens-bar`'s work in `screens.ail` (coordinate before M5).
 
+### The hole's sweep over the catalogue (M1b, 2026-12-16)
+
+Mark, 2026-12-16: *"shall we do the hole catalogue now as well?"* The deep survey's blind sweep from the rogue hole (D-196, [loop-lab.md](loop-lab.md) §1.6) counted and visited stars from the disc model (`universe.canonDisc`, FGK share 0.20), because it was built on the embedded 32 stars. In a measured game it now visits the real catalogue:
+- **Which stars.** `catalogue.fgkRowsWithin`: every catalogue star of 3,900 K or more, built into its row (`worlds_catalogue.rowOf`), kept when its class is FGK. That is 46,002 within 300 ly of Sol, against the disc model's 46,036, and 58,968 in the whole catalogue (out to 326 ly). The rows are built once, the first time the ship rests at the hole (`GameState.fgkRows`, about 5 s). An embedded game never builds them.
+- **The card** (`actions.sweepStars`) counts the catalogue's FGK stars within the preset's radius. Beyond the catalogue's edge (G2 and G3, 326–1,000 ly) it adds the disc model's shell, and only that shell, so no star is counted twice.
+- **The truth** (`truth.sweepTargets`). A star's worlds are built only when one of them could ever hold minds. `lab_source.mindsPossible` decides that from the keyed history draws alone: the uniforms `withHistoryParams` gives each habitable world (`worlds_model.historyUniformsFromPlan`, RE1b2's radio gate), under the star's age-gated parameters. A star it passes is populated exactly as a look populates it, so its worlds are the same wherever the ship looks from. A star it refuses has no world that can show its makers, so nothing the sweep reads changes. Against full population on the catalogue's 1,917 FGK dwarfs within 100 ly it misses none and adds none (seeds 1–3, `loop_sweep_real gate`; `loop-chart-test sweepGate` on the fixture, seeds 1–12). Beyond 326 ly the far field's technological lineages stand in for the disc model's stars there, as before. Only `truth.ail` reads histories (D-68).
+
+**Measured** (`sim/tools/loop_sweep_real.ail`, 200 seeds, universe select, canon's opening with life off. The ship flies to the hole as `make loop-survey` flies it, and each preset then sweeps from that place and time, once over the disc model and once over the catalogue. G3 finds what G2 finds. *Ceiling*: the FGK worlds in reach whose light shows CF4 ≥ 1 PAL or CFC-11, the same test as `loop_minds` uses).
+
+| 200 seeds, select | disc model (as before) | real catalogue |
+|---|---|---|
+| G1 300 ly: universes with ≥ 1 find | 17 (20 worlds) | **24 (27 worlds)** |
+| G1: ceiling | 20 worlds in 17 universes | 27 worlds in 24 universes |
+| G2/G3 1,000 ly: universes with ≥ 1 find | 130 | **133** |
+| … with ≥ 5 finds | 30 | 31 |
+| … median per universe, total | 1, 420 | 1, 428 |
+| … real (technological, or a remnant with CF4 ≥ 1 PAL, when the light left) | 420 of 420 | 428 of 428 |
+| … ceiling | 420 in 130 universes | 428 in 133 universes |
+
+Universe pure (200 seeds): G1 finds in 5 universes (15 worlds) on the real catalogue, against 7 (17) on the disc model. G2/G3 finds in 19 (337), against 18 (335); with ≥ 5 finds, 9 against 9. Here too each sweep reaches its ceiling.
+
+The disc column reproduces the table in loop-lab §1.6 (17 and 20; 130, 30, median 1, 420), so the method matches `make loop-survey`. Each sweep finds its whole ceiling: every FGK world in reach that shows an industrial gas is found. In select the real sky gives a little more inside 300 ly (24 universes, not 17); in pure a little less (5, not 7). Both are small-number differences. The disc model's FGK count there is right (46,036 against 46,002), so the real stars' ages and classes give a few more worlds with makers. Beyond 326 ly nothing changes, because it is still the disc model.
+
+**Time** (dev AILANG 77a408cd4, VM, seed 7): the measured opening 8.7 s (the registry read included); the flight to the hole plus the FGK rows 11.5 s; the G1 sweep 4.2 s. The TUI's opening on the dev binary (ailang#2797 fixed) is 11 s.
+
 ### Performance budget (M6 gate)
 
 The VM opening must stay under 15 s and a look from a new position under 5 s, measured by `make loop-chart-probe` on a quiet host. The shell's evaluator cost depends on ailang#2797; when that is fixed the TUI opening should match the VM's.

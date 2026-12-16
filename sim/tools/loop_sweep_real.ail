@@ -1,0 +1,120 @@
+module stapledons/sim/tools/loop_sweep_real
+
+-- The hole's sweep over the real catalogue against the disc model (D-196; loop-real-chart). A
+-- finding, never a gate. Per seed: the ship flies to the hole as `make loop-survey` flies it (an
+-- embedded game, life off, `1s` then `y`); each preset's sweep then runs from that place and time,
+-- once over the disc model (the embedded truth) and once over the measured catalogue (a measured
+-- truth for the same seed, the catalogue's FGK dwarfs as GameState.fgkRows holds them), by
+-- truth.lensSweep directly (no earlier beliefs). Per preset:
+--   cand      worlds the sweep makes technosignature candidates
+--   real      of those, technological or a remnant with CF4 >= 1 PAL when their light left (truth)
+--   ceiling   FGK worlds within the radius whose light shows CF4 >= 1 PAL or CFC-11 (truth;
+--             sim/tools/loop_minds.ail's lensable test)
+-- `gate` checks lab_source.mindsPossible against full population on the catalogue's FGK dwarfs
+-- within 100 ly: every star with a world that ever holds minds passes, and only those.
+
+import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, fgkRowsWithin, catalogueRadiusLy)
+import stapledons/sim/loop/types (Setup, canonSetup)
+import stapledons/sim/loop/state (GameState, Phase, Council, Survey, InFlight, origin)
+import stapledons/sim/loop/step (newGame, stepKey)
+import stapledons/sim/loop/actions (sweepPresets, sweepPlanOf, SweepPreset)
+import stapledons/sim/loop/truth (Truth, newTruthIn, lensSweep, sweepCensus)
+import stapledons/sim/loop/lens (darkLensRate, lensSettleYears)
+import stapledons/sim/loop/stars (catalogueStarAges)
+import stapledons/sim/lab_source (mindsPossible, makeAgedCoreSource, queryStopTargets)
+import stapledons/sim/evidence (Target, technoAt)
+import stapledons/sim/worlds_model (StarRow)
+import pkg/sunholo/relativity/medium (julianYearS)
+import pkg/sunholo/worlds/history (History, Technological, stateAt)
+import pkg/sunholo/worlds/dial (zeroDial)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import std/fs (readFile, readFileRaw)
+import std/io (println)
+import std/list (map, filter, flatMap, foldl, length, range, any, find, sortBy)
+import std/math (intToFloat, floatToInt)
+import std/option (Option, Some, None)
+import std/result (Ok, Err)
+import std/string (join, formatFixed, padLeft)
+
+type Args = { from: int, to: int, universe: string }
+
+pure func settleS(s: GameState, n: int) -> GameState =
+  if n <= 0 then s else match s.phase {
+    Council(_) => settleS(match stepKey(s, "1") { Ok((x, _)) => x, Err(_) => s }, n - 1),
+    Survey(_) => settleS(match stepKey(s, "1") { Ok((x, _)) => x, Err(_) => s }, n - 1),
+    InFlight(f) => match f.pending { Some(_) => settleS(match stepKey(s, "1") { Ok((x, _)) => x, Err(_) => s }, n - 1), None => s },
+    _ => s
+  }
+pure func pressS(s: GameState, k: string) -> GameState = settleS(match stepKey(settleS(s, 20), k) { Ok((x, _)) => x, Err(_) => s }, 20)
+
+pure func lightLeft(t: Target) -> float = 0.0 - norm(t.pos)
+pure func isTechAt(h: History, t: float) -> bool = stateAt(h, t) == Technological
+pure func polluterEnded(t: Target) -> bool = (technoAt(t, lightLeft(t))).cf4Pal >= 1.0 && (match t.history.mind { Some(m) => m.endT < lightLeft(t), None => false })
+pure func showsTechno(t: Target) -> bool = { let x = technoAt(t, lightLeft(t)); x.cf4Pal >= 1.0 || x.cfc11 }
+
+-- One preset over one truth: (cand, real, ceiling).
+pure func sweepOver(s: GameState, tr: Truth, fgk: [StarRow], pr: SweepPreset) -> (int, int, int) = {
+  let p = sweepPlanOf(s, pr);
+  let sw = lensSweep(tr, s.seed, s.pos, s.t, p.cost.earthYears, pr.radiusLy, 0.0, 1.0, darkLensRate(p.dl), lensSettleYears() * julianYearS(),
+    [], [], s.knowledge.predictive, fgk);
+  let found = flatMap(\wp. match find(\t. t.world == wp.world, sw.truth.known) { Some(t) => [t], None => [] }, sw.positions);
+  let census = sweepCensus(tr, s.seed, s.pos, pr.radiusLy, fgk);
+  (length(sw.positions), length(filter(\t. isTechAt(t.history, lightLeft(t)) || polluterEnded(t), found)), length(filter(showsTechno, census)))
+}
+
+type Row = { seed: int, ok: bool, disc: [(int, int, int)], real: [(int, int, int)] }
+
+pure func rowOf(cat: Catalogue, fgk: [StarRow], setup: Setup, seed: int) -> Row = {
+  let s1 = pressS(pressS(newGame(seed, setup), "1s"), "y");
+  if s1.at != "hole" then { seed: seed, ok: false, disc: [], real: [] }
+  else {
+    let presets = filter(\pr. pr.key != "G3", sweepPresets());
+    let sm = { s1 | stars: cat, fgkRows: Some(fgk) };
+    let trM = newTruthIn(seed, s1.setup, cat);
+    { seed: seed, ok: true, disc: map(\pr. sweepOver(s1, s1.truth, [], pr), presets), real: map(\pr. sweepOver(sm, trM, fgk, pr), presets) }
+  }
+}
+
+pure func trip(x: (int, int, int)) -> string = match x { (c, r, k) => "${show(c)}/${show(r)}/${show(k)}" }
+pure func lineOf(r: Row) -> string =
+  if not r.ok then "${show(r.seed)} -" else "${show(r.seed)} disc ${join(" ", map(trip, r.disc))} real ${join(" ", map(trip, r.real))}"
+
+pure func measure(cat: Catalogue, a: Args) -> string = {
+  let fgk = fgkRowsWithin(cat, origin(), catalogueRadiusLy(cat) + 1.0);
+  let setup = { canonSetup("standard") | universe: a.universe, life: false };
+  join("\n", map(\seed. lineOf(rowOf(cat, fgk, setup, seed)), range(a.from, a.to + 1)))
+}
+
+-- The gate against full population, over the FGK dwarfs within 100 ly of Sol, for seeds from..to.
+pure func gateCheck(cat: Catalogue, a: Args) -> string = {
+  let rows = fgkRowsWithin(cat, origin(), 100.0);
+  let ages = catalogueStarAges();
+  join("\n", map(\seed. {
+    let tr = newTruthIn(seed, { canonSetup("standard") | universe: a.universe }, cat);
+    let full = queryStopTargets(makeAgedCoreSource(rows, [], None, ages), seed, tr.wParams, Some(zeroDial()), origin(), 100.0, 100.0, 0.0, []);
+    let minded = foldl(\acc t. match t.history.mind { Some(_) => if any(\h. h == t.host, acc) then acc else t.host :: acc, None => acc }, [], full);
+    let passed = map(\r. r.id, filter(\r. mindsPossible(seed, tr.wParams, ages, r), rows));
+    let missed = filter(\h. not any(\p. p == h, passed), minded);
+    let extra = filter(\p. not any(\h. h == p, minded), passed);
+    "gate seed ${show(seed)}: ${show(length(rows))} FGK stars, ${show(length(minded))} with minds, gate passes ${show(length(passed))}; missed ${show(length(missed))}, extra ${show(length(extra))}"
+  }, range(a.from, a.to + 1)))
+}
+
+func loadCatalogue() -> Option[Catalogue] ! {FS} =
+  match readFileRaw("data/starmap/reach_100pc.bin") {
+    Err(_) => None,
+    Ok(raw) => match measuredCatalogue(raw, readFile("data/starmap/reach_100pc.json"), readFile("data/starmap/stars.json"), readFile("data/starmap/names.json")) {
+      Err(_) => None,
+      Ok(cat) => Some(cat)
+    }
+  }
+
+export func main(a: Args) -> () ! {IO, FS} = match loadCatalogue() {
+  None => println("loop_sweep_real: the starmap assets are missing (make starmap-assets)"),
+  Some(cat) => println(measure(cat, a))
+}
+
+export func gate(a: Args) -> () ! {IO, FS} = match loadCatalogue() {
+  None => println("loop_sweep_real: the starmap assets are missing (make starmap-assets)"),
+  Some(cat) => println(gateCheck(cat, a))
+}

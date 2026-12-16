@@ -8,6 +8,7 @@ module stapledons/sim/loop/state
 import stapledons/sim/loop/types (Setup, Event, LegView, HindsightView, StretchView, UniverseView, SpokenView, FateView)
 import stapledons/sim/loop/truth (Truth, WorldPos)
 import stapledons/sim/loop/catalogue (Catalogue)
+import stapledons/sim/worlds_model (StarRow)
 import stapledons/sim/loop/knowledge (Knowledge)
 import stapledons/sim/loop/life (Life)
 import stapledons/sim/loop/study (Lessons)
@@ -134,6 +135,10 @@ export type GameState = {
   stars: Catalogue,
   lensLooks: [LensLook],
   sweeps: [SweepDone],
+  -- The catalogue's FGK dwarfs (catalogue.fgkRowsWithin over all of it), built the first time the
+  -- ship rests at the hole in a measured game (actions.refreshOptions): the hole's sweep visits
+  -- them (truth.lensSweep) and its card counts them. None until then, and in an embedded game.
+  fgkRows: Option[[StarRow]],
   truth: Truth
 }
 
