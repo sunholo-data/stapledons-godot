@@ -6,14 +6,14 @@ module stapledons/sim/loop/view
 -- not import sim/loop/truth.ail, stateAt or worlds/history (`make loop-firewall`), and
 -- loop-test viewHasNoTruth checks that scrambling the truth leaves the View byte-identical.
 
-import stapledons/sim/loop/types (View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
+import stapledons/sim/loop/types (LensedView, View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, BiosphereView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
   CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView)
 import stapledons/sim/loop/hole (holeName, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
 import stapledons/sim/loop/knowledge (galaxyOf, starAgeNote)
 import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare, trustingShare, shipbornCount, oldestAboard, speakerName, speakerEmotion, moodRate)
 import pkg/sunholo/crew_core/cohorts (Cohort, headcount, total, pressure)
-import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
+import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
   startMassKg, origin, phaseName, recentEvents)
 import stapledons/sim/loop/actions (legal, planKey, profileCost, noWorld, radiatorKNow, baskHere, studyHere)
 import stapledons/sim/loop/study (learnedOf)
@@ -100,7 +100,9 @@ pure func profileOf(o: DestOption, i: int, bp: BurnProfile) -> ProfileView = {
   offer: if noWorld(o) then None else match offerAtArrival(bp.arrivalPrediction) { Some(of) => Some(offerView(of)), None => None }
 }
 
-pure func candidateOf(o: DestOption) -> CandidateView = {
+pure func lensedOf(l: LensLook) -> LensedView = { earthYears: l.earthYears, lens: l.lens, at: l.lensAt, snr: l.snr, radio: l.radio }
+
+pure func candidateOf(looks: [LensLook], o: DestOption) -> CandidateView = {
   index: o.index,
   world: o.world,
   host: o.host,
@@ -115,7 +117,8 @@ pure func candidateOf(o: DestOption) -> CandidateView = {
   livingNow: match o.belief { Some(wb) => livingProbOf(toWorldsBelief(wb.p)), None => 0.0 },
   techNow: match o.belief { Some(wb) => techProbOf(toWorldsBelief(wb.p)), None => 0.0 },
   ageNote: if o.isHome || noWorld(o) then "" else starAgeNote(o.host),
-  profiles: map(\ib. match ib { (i, bp) => profileOf(o, i, bp) }, enumerate(o.profiles))
+  profiles: map(\ib. match ib { (i, bp) => profileOf(o, i, bp) }, enumerate(o.profiles)),
+  lensed: map(lensedOf, filter(\l. l.world == o.world, looks))
 }
 
 pure func decisionOf(l: Life, d: Dilemma) -> DecisionView = {
@@ -200,11 +203,11 @@ export pure func observe(s: GameState) -> View = {
   clocks: clocksOf(s),
   ship: shipOf(s),
   needs: needsOf(s),
-  candidates: match s.phase { Docked => map(candidateOf, s.options), Planned(_) => map(candidateOf, s.options), Survey(_) => map(candidateOf, s.options), _ => [] },
+  candidates: match s.phase { Docked => map(\o. candidateOf(s.lensLooks, o), s.options), Planned(_) => map(\o. candidateOf(s.lensLooks, o), s.options), Survey(_) => map(\o. candidateOf(s.lensLooks, o), s.options), _ => [] },
   home: match s.phase {
-    Docked => match s.home { Some(h) => Some(candidateOf(h)), None => None },
-    Planned(_) => match s.home { Some(h) => Some(candidateOf(h)), None => None },
-    Survey(_) => match s.home { Some(h) => Some(candidateOf(h)), None => None },
+    Docked => match s.home { Some(h) => Some(candidateOf([], h)), None => None },
+    Planned(_) => match s.home { Some(h) => Some(candidateOf([], h)), None => None },
+    Survey(_) => match s.home { Some(h) => Some(candidateOf([], h)), None => None },
     _ => None
   },
   plan: match s.phase { Planned(sel) => Some(planOf(sel)), _ => None },
@@ -290,7 +293,8 @@ pure func profileJ(p: ProfileView) -> Json =
 pure func candidateJ(c: CandidateView) -> Json =
   jo([kv("index", jint(c.index)), kv("world", js(c.world)), kv("host", js(c.host)), kv("name", js(c.name)), kv("kind", js(c.kind)),
     kv("sure", js(c.sure)), kv("snr", jnum(c.snr)), kv("distance_ly", jnum(c.distanceLy)), kv("light_age_years", jnum(c.lightAgeYears)),
-    kv("signals", strs(c.signals)), kv("belief_now", beliefJ(c.beliefNow)), kv("living_now", jnum(c.livingNow)), kv("tech_now", jnum(c.techNow)), kv("age_note", js(c.ageNote)), kv("profiles", ja(map(profileJ, c.profiles)))])
+    kv("signals", strs(c.signals)), kv("belief_now", beliefJ(c.beliefNow)), kv("living_now", jnum(c.livingNow)), kv("tech_now", jnum(c.techNow)), kv("age_note", js(c.ageNote)), kv("profiles", ja(map(profileJ, c.profiles))),
+    kv("lensed", ja(map(\l. jo([kv("earth_years", jnum(l.earthYears)), kv("lens", js(l.lens)), kv("at", js(l.at)), kv("snr", jnum(l.snr)), kv("radio", jb(l.radio))]), c.lensed)))])
 
 pure func hindsightJ(h: HindsightView) -> Json =
   jo([kv("world", js(h.world)), kv("name", js(h.name)), kv("t_emit", jnum(h.tEmit)), kv("t_commit", jnum(h.tCommit)), kv("t_arrive", jnum(h.tArrive)),

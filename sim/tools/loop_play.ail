@@ -675,7 +675,12 @@ pure func starOffers(s: Session) -> [Offer] = {
   if v.phase == "docked" || v.phase == "planned" then map(\c. { key: show(c.index), kind: "look", label: "reason card: ${c.name}" }, v.candidates) else []
 }
 
-pure func offers(s: Session) -> [Offer] = lookOffers() ++ starOffers(s) ++ map(\a. { key: a.key, kind: a.kind, label: a.label }, view(s).actions)
+-- A lens look's key (`<n>g`) opens its card first (Mark, 2026-12-15), as it does for a person; while
+-- the card is open, y takes the look and x backs out, and the other keys close the card first.
+pure func lensCardOffers(s: Session) -> [Offer] =
+  if s.ui.lens == "" then [] else [{ key: "y", kind: "lens", label: "take the lens look (final)" }, { key: "x", kind: "look", label: "back out of the lens look" }]
+
+pure func offers(s: Session) -> [Offer] = lensCardOffers(s) ++ lookOffers() ++ starOffers(s) ++ filter(\o. s.ui.lens == "" || (o.key != "y" && o.key != "x"), map(\a. { key: a.key, kind: a.kind, label: a.label }, view(s).actions))
 
 pure func offerJson(o: Offer) -> Json = jo([kv("key", js(o.key)), kv("kind", js(o.kind)), kv("label", js(o.label))])
 

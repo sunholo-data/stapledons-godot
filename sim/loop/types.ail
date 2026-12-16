@@ -273,6 +273,7 @@ export type ProfileView = {
 -- ageNote (D-193): what the star's age, as the literature knows it, does to the chances, where it
 -- matters ("young star, 1.1 Gyr: too young for complex life"; at most 52 columns), else "".
 -- From the published estimate (knowledge.starAgeNote), never the hidden true age.
+-- lensed (Mark, 2026-12-15): the ship's own lens looks at this world, oldest first (LensedView).
 export type CandidateView = {
   index: int,
   world: string,
@@ -288,8 +289,15 @@ export type CandidateView = {
   livingNow: float,
   techNow: float,
   ageNote: string,
-  profiles: [ProfileView]
+  profiles: [ProfileView],
+  lensed: [LensedView]
 }
+
+-- A lens look the ship took at a world (loop-lab §1.6), from the ship's own log of its looks:
+-- when it was done (Earth year), through which lens (lens: "the Sun", a star's name or "the hole";
+-- at: where the ship rested, the star's host id or "hole"), the best S/N its lensed records reached
+-- (0: too faint to read) and whether radio was focused too (a dark lens).
+export type LensedView = { earthYears: float, lens: string, at: string, snr: float, radio: bool }
 
 export type PlanView = { world: string, name: string, profile: string, cost: Cost }
 

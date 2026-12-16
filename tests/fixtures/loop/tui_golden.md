@@ -13,6 +13,7 @@ at Sol · 0.00 ly from Sol · 0 legs flown
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
+   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
    [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
    [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
@@ -44,9 +45,9 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -61,6 +62,7 @@ at Sol · 0.00 ly from Sol · 0 legs flown
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
+   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
    [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
    [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
@@ -92,9 +94,9 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -125,9 +127,9 @@ chance of life now                  destinations                       ly  light
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -166,9 +168,9 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [g] lens look at star 1  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg    
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -208,9 +210,9 @@ reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 2  [s] cruise to star 2  [p] push to star 2               
- [g] lens look at star 2  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg    
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [g] look at world 2 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -249,9 +251,9 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [g] lens look at star 1  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg    
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -291,9 +293,9 @@ reason card [12] ○ Epsilon Eridani · world 1 · habitable zone · none · 10.
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 12  [s] cruise to star 12  [p] push to star 12            
- [g] lens look at star 12  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg   
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [g] look at world 12 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                   
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -332,9 +334,9 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [g] lens look at star 1  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg    
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -373,9 +375,9 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
- [g] lens look at star 1  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg    
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -396,10 +398,11 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  fly 604 AU behind the Sun,    
-     opposite the world, and back; the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 
-     days on the line: S/N 4.5e10 for an Earth twin 4.3 ly away; radio gains nothing here: the      
-     corona moves the hydrogen line's focus out to 0.60 ly                                          
+   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  not lensed yet: the ship's    
+     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
+     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 days on the line: S/N 4.5e10  
+     for an Earth twin 4.3 ly away; radio gains nothing here: the corona moves the hydrogen line's  
+     focus out to 0.60 ly                                                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -434,9 +437,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [g] lens look at star 1          
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1                                   
+ [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -457,10 +460,11 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  fly 604 AU behind the Sun,    
-     opposite the world, and back; the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 
-     days on the line: S/N 4.5e10 for an Earth twin 4.3 ly away; radio gains nothing here: the      
-     corona moves the hydrogen line's focus out to 0.60 ly                                          
+   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  not lensed yet: the ship's    
+     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
+     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 days on the line: S/N 4.5e10  
+     for an Earth twin 4.3 ly away; radio gains nothing here: the corona moves the hydrogen line's  
+     focus out to 0.60 ly                                                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -495,9 +499,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [g] lens look at star 1          
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1                                   
+ [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -518,10 +522,11 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  fly 604 AU behind the Sun,    
-     opposite the world, and back; the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 
-     days on the line: S/N 4.5e10 for an Earth twin 4.3 ly away; radio gains nothing here: the      
-     corona moves the hydrogen line's focus out to 0.60 ly                                          
+   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  not lensed yet: the ship's    
+     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
+     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 days on the line: S/N 4.5e10  
+     for an Earth twin 4.3 ly away; radio gains nothing here: the corona moves the hydrogen line's  
+     focus out to 0.60 ly                                                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -556,9 +561,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [g] lens look at star 1          
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1                                   
+ [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -579,10 +584,11 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  fly 604 AU behind the Sun,    
-     opposite the world, and back; the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 
-     days on the line: S/N 4.5e10 for an Earth twin 4.3 ly away; radio gains nothing here: the      
-     corona moves the hydrogen line's focus out to 0.60 ly                                          
+   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  not lensed yet: the ship's    
+     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
+     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 days on the line: S/N 4.5e10  
+     for an Earth twin 4.3 ly away; radio gains nothing here: the corona moves the hydrogen line's  
+     focus out to 0.60 ly                                                                           
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -618,9 +624,9 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  note kept (it goes into the run file, not the game)                                                
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
- [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1  [g] lens look at star 1          
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
+ [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1                                   
+ [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -758,9 +764,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
                                               instruments finish their look                         
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [h] pick the way home  [w] Wait here a year · ☀ +0.02 kg                       
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [u] Build hot radiators                                                                            
+ [1-12] pick a star  [h] pick the way home  [1-12 then g] look through this star's lens             
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
  [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
@@ -777,6 +783,7 @@ while away  Earth +0.08 y  ship +0.08 y  ✉ 1 news, newest sent 0.13, home's li
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
    [h] pick the way home                                                                            
+   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
    [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
    [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
@@ -810,9 +817,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [h] pick the way home  [w] Wait here a year · ☀ +0.02 kg                       
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [u] Build hot radiators                                                                            
+ [1-12] pick a star  [h] pick the way home  [1-12 then g] look through this star's lens             
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -843,9 +850,9 @@ chance of life now                  destinations                       ly  light
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [h] pick the way home  [w] Wait here a year · ☀ +0.02 kg                       
- [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [u] Build hot radiators                                                                            
+ [1-12] pick a star  [h] pick the way home  [1-12 then g] look through this star's lens             
+ [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -882,8 +889,9 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol 
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
+ [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg                     
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
+ [u] Build hot radiators                                                                            
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -938,8 +946,8 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
+ [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg                     
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -964,8 +972,8 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
+ [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg                     
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
  [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
@@ -1003,8 +1011,8 @@ recent   ship y │ Earth y │ what
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
+ [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg                     
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
  [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
@@ -1021,8 +1029,8 @@ your notes  (n writes one; they go into the run file beside your next move, neve
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
+ [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg                     
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
  [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
@@ -1048,8 +1056,8 @@ keys   the action bar at the bottom always lists what you can do now, and every 
    [z] study its life a year  [Z] ten years, from orbit: only where the arrival found life          
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
    every rest keeps starlight as drive energy (☀ +kg)   [u] hot radiators, so rests keep more       
-   [g] lens look at the picked star: fly out on this star's focal line opposite it, 90 days, and    
-     back                                                                                           
+   [g] lens look at the picked world: its card first, then [y] takes it, [x] backs out; fly out on  
+     the focal line of the star (or the hole) the ship rests at, opposite the world, and back       
    [v] ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you
      answer a crew card, its speaker answers you                                                    
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
@@ -1070,8 +1078,8 @@ colours
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [y] commit: final, nothing undoes it  [x] cancel the plan  [1-12] pick another star                
  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol                     
- [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
+ [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg                     
+ [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
  [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
@@ -1176,9 +1184,9 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    1.31 │     8.81 │ 31.3 │  8.81 │ ◎ Arrival at Sol  ·  ◌ The instruments finish their look        
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
@@ -1198,6 +1206,7 @@ while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sen
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
+   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
    [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
    [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
@@ -1233,9 +1242,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -1255,6 +1264,7 @@ while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sen
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
+   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
    [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
    [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
@@ -1291,9 +1301,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: month                                                                                  
- [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -1313,6 +1323,7 @@ while away  Earth +2.22 y  ship +0.31 y  ✉ 4 news + Earth's answer, newest sen
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
+   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
    [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
    [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
@@ -1349,9 +1360,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: year                                                                                   
- [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -1555,6 +1566,7 @@ while away  Earth +0.00 y  ship +0.00 y  ✉ 0 news, home's light now 0.00 y old
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
+   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
    [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
    [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
@@ -1590,9 +1602,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -1611,6 +1623,7 @@ while away  Earth +0.00 y  ship +0.00 y  ✉ 0 news, home's light now 0.00 y old
                                                                                                     
 what you can do now   ↑↓ and Enter, or press the key                                                
    [1-12] pick a star  (Enter opens the chart)                                                      
+   [1-12 then g] look through this star's lens  (Enter opens the chart)                             
    [w] Wait here a year · ☀ +0.02 kg  +1.00 ship y  +1.00 Earth y                                   
    [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [e] End the voyage at Sol                                                                        
@@ -1647,9 +1660,9 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: off                                                                                    
- [1-12] pick a star  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg         
- [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg          
- [u] Build hot radiators                                                                            
+ [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
+ [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
+ [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
