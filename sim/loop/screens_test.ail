@@ -8,12 +8,12 @@ module stapledons/sim/loop/screens_test
 import ./types (LensedView, HoleView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView, CrewView,
   CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
-  screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems)
+  screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems, holeLine, mindsLine, sparkline, barIcons)
 import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits)
 import ./draw (lineCells, cells)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext)
 import std/list (map, filter, foldl, all, any, length, flatMap, range, take, drop, find)
-import std/string (contains, join, split, startsWith, endsWith, replace, trim, stringToInt)
+import std/string (contains, join, split, startsWith, endsWith, replace, trim, stringToInt, chars)
 import std/option (Option, Some, None)
 
 pure func allOf(xs: [bool]) -> bool = foldl(\acc x. acc && x, true, xs)
@@ -83,7 +83,7 @@ export pure func baseView() -> View = {
             { key: "e", kind: "end", label: "end the voyage", target: "", choice: "", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] }],
   ending: None,
   galaxy: { radiusLy: 3000.0, habitableWorlds: 20852139.56, livingShare: 0.5009, livingExpected: 10445522.57, mindsExpected: 469.72,
-            noMindsChance: 0.7115, worldsLearned: 0, arrivalsLearned: 0 },
+            noMindsChance: 0.7115, worldsLearned: 0, arrivalsLearned: 0, mindsTrail: [1265.0, 1190.0, 1163.0] },
   crew: crewFixture(),
   spoken: None,
   biology: { here: "", microbial: 0.0, complex: 0.0, remnant: 0.0, studyYears: 0.0 },
@@ -345,9 +345,12 @@ test "profiles: lean drops light age and offers from the reason card" { checkPro
 -- actionBar (Mark, 2026-12-14: "a more consistent place where we see what we can do next"): one
 -- bar at the bottom of every screen, in every phase and at every width from a phone's 48 columns
 -- to 160. The rows below the frame's last rule are the bar. On every screen of a View they list
--- the same actions (nowItems: each key with its words), every action open now is among them (the
--- star numbers stand for the plan keys), each key does from that screen what the bar says, the
--- Bridge's list names the same keys, and no frame anywhere is clipped ("…") or wider than asked.
+-- the same actions (nowItems: each key with its short words, after its group's label), every action
+-- open now is among them (the star numbers stand for the plan keys), each key does from that screen
+-- what the bar says, Help names each in full, the Bridge has no list of its own (Mark, 2026-12-15:
+-- "we will always use bottom footer?"), and no frame anywhere is clipped ("…") or wider than asked.
+-- The groups come from the action's kind, so a kind the bar has never seen (the deep survey's G)
+-- is a look.
 pure func barOf(text: string) -> [string] = {
   let ls = split(text, "\n")
   let lastRule = foldl(\acc ix. { let (i, l) = ix; if startsWith(l, "──") then i else acc }, 0, zipIdx(ls))
@@ -358,16 +361,21 @@ pure func zipIdx(xs: [string]) -> [(int, string)] = map(\i. (i, match drop(i, xs
 
 pure func flatBar(text: string) -> string = join(" ", barOf(text))
 
--- A bar row's actions: what comes before the moving-about keys (which a wide row joins on after "│").
-pure func actionsPart(row: string) -> string = trim(match split(row, "  │") { a :: _ => a, [] => row })
+-- A bar row's actions: what comes before the moving-about keys (which may share the last row).
+pure func before(row: string, mark: string) -> string = match split(row, mark) { a :: _ => a, [] => row }
 
-pure func itemShown(bar: string, it: HomeItem) -> bool = contains(bar, "[${it.key}] ${it.label}")
+pure func actionsPart(row: string) -> string = trim(before(before(row, "↑↓"), "←→"))
+
+pure func squash(t: string) -> string = join(" ", filter(\x. x != "", split(t, " ")))
+
+pure func itemShown(bar: string, it: HomeItem) -> bool =
+  contains(squash(bar), "[${it.key}] ${it.short}") && (it.group == "" || contains(bar, "${it.group} "))
 
 -- What a bar key does from screen s: the kernel key it steps, or the star it picks.
 pure func keyWorks(s: ScreenId, v: View, sel: int, it: HomeItem) -> bool = {
   let u = { ui(s) | selected: sel }
   if it.key == "g" then (keys(u, v, ["g"])).act == None && (keys(u, v, ["g", "y"])).act == Some(it.action)
-  else if endsWith(it.key, " then g") then {
+  else if endsWith(it.key, " g") then {
     let lo = show(rangeLo(it.key))
     (keys(u, v, [lo, "g"])).act == None && (keys(u, v, [lo, "g", "y"])).act == Some("${lo}g")
   }
@@ -376,7 +384,7 @@ pure func keyWorks(s: ScreenId, v: View, sel: int, it: HomeItem) -> bool = {
   else (keys(u, v, ["1"])).ui.selected == 1
 }
 
--- A bar key that stands for star numbers ("1-12", "2-12 then g", "5"): its lowest and highest.
+-- A bar key that stands for star numbers ("1-12", "2-12 g", "5"): its lowest and highest.
 pure func rangeOf(key: string) -> (int, int) = {
   let first = match split(key, " ") { k :: _ => k, [] => key }
   let num = \t. match stringToInt(t) { Some(n) => n, None => 0 - 1 }
@@ -417,12 +425,24 @@ pure func checkActionBar() -> bool = {
        allOf(map(\f. map(actionsPart, take(1, barOf(f))) == map(actionsPart, take(1, first)), frames))]
     }, widths) ++
     flatMap(\s. map(\it. keyWorks(s, v, sel, it), items), screensOf()) ++
-    map(\it. any(\l. contains(l, "[${it.key}] ${it.label}"), split(frame(defaultProfile(), { ui(Bridge) | selected: sel }, v, 100, 0), "\n")), items)
+    map(\it. any(\l. contains(l, "[${it.key}] ${it.label}"), split(frame(defaultProfile(), { ui(Help) | selected: sel }, v, 100, 0), "\n")), items) ++
+    [not contains(frame(defaultProfile(), { ui(Bridge) | selected: sel }, v, 100, 0), "what you can do now"),
+     not contains(frame(defaultProfile(), { ui(Bridge) | selected: sel }, v, 100, 0), "↑↓ Enter")]
   }, [0, 1, 2, 12]), views))
+    && newKindIsALook()
     && any(\it. it.key == "s" && it.action == "2s", nowItems(baseView(), 2))
     && not any(\it. it.key == "s", nowItems(baseView(), 0))
 }
-test "actionBar: one bar at the bottom of every screen lists exactly the actions open now with their keys, each key works from that screen, the Bridge lists the same, nothing clipped from 48 to 160 columns" { checkActionBar() }
+-- A kernel action of a kind the bar does not know (G, a deep survey) goes in LOOK, keyed and shown.
+pure func newKindIsALook() -> bool = {
+  let b = baseView()
+  let g = { key: "G", kind: "deep_survey", label: "Survey deeply", target: "", choice: "", cost: { shipYears: 0.1, earthYears: 0.1, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] }
+  let v = { b | actions: b.actions ++ [g] }
+  any(\it. it.key == "G" && it.group == "LOOK" && it.action == "G", nowItems(v, 0))
+    && allOf(map(\w. itemShown(flatBar(frame(defaultProfile(), ui(Bridge), v, w, 0)), { key: "G", label: "Survey deeply", short: "Survey deeply", group: "LOOK", action: "G" }), barWidths()))
+}
+
+test "actionBar: one bar at the bottom of every screen lists exactly the actions open now, grouped by kind, with their keys; each key works from that screen; Help lists them in full and the Bridge has no list; nothing clipped from 48 to 160 columns" { checkActionBar() }
 
 -- lensBar (Mark, 2026-12-15: "I don't see g hotkey in the bottom rail next to other hotkeys? does
 -- it make sense to be there?"): with a lens look open and no lens-able star picked, the bar shows
@@ -435,22 +455,23 @@ pure func barWidths() -> [int] = [48, 50, 54, 60, 66, 72, 80, 100, 120, 160]
 
 pure func checkLensBar() -> bool = allOf(flatMap(\vr. {
   let (v, word, span, picks) = vr
-  let hint = "[${span} then g] look through ${word}"
-  [any(\it. it.key == "${span} then g" && it.label == "look through ${word}" && it.press == "m" && it.action == "", nowItems(v, 0)),
+  let short = if word == "the hole's lens" then "hole lens" else "lens"
+  let hint = "LOOK [${span} g] ${short}"
+  [any(\it. it.key == "${span} g" && it.label == "look through ${word}" && it.short == short && it.group == "LOOK" && it.action == "", nowItems(v, 0)),
    not any(\it. it.key == "g", nowItems(v, 0)),
    allOf(map(\a. reachable(v, a.key), filter(\a. a.kind == "lens", v.actions))),
-   allOf(flatMap(\w. map(\s. { let f = frame(defaultProfile(), { ui(s) | ribbon: crossing(), shown: 99 }, v, w, 0); contains(flatBar(f), hint) && widthsOk(f, w) && not contains(f, "…") }, screensOf()), barWidths()))] ++
+   allOf(flatMap(\w. map(\s. { let f = frame(defaultProfile(), { ui(s) | ribbon: crossing(), shown: 99 }, v, w, 0); contains(squash(flatBar(f)), hint) && widthsOk(f, w) && not contains(f, "…") }, screensOf()), barWidths()))] ++
   map(\n. {
     let k = "${show(n)}g"
-    let g = "[g] look at world ${show(n)} through ${word}"
+    let g = "[g] ${short} ${show(n)}"
     any(\it. it.key == "g" && it.action == k && it.label == "look at world ${show(n)} through ${word}", nowItems(v, n))
-      && not any(\it. endsWith(it.key, " then g"), nowItems(v, n))
+      && not any(\it. endsWith(it.key, " g"), nowItems(v, n))
       && (keys({ ui(Chart) | selected: n }, v, ["g", "y"])).act == Some(k)
-      && allOf(map(\w. { let f = frame(defaultProfile(), { ui(Chart) | selected: n }, v, w, 0); contains(flatBar(f), g) && widthsOk(f, w) && not contains(f, "…") }, barWidths()))
+      && allOf(map(\w. { let f = frame(defaultProfile(), { ui(Chart) | selected: n }, v, w, 0); contains(squash(flatBar(f)), g) && widthsOk(f, w) && not contains(f, "…") }, barWidths()))
   }, picks)
 }, [(lensView(), "this star's lens", "2-12", [2, 3, 10, 11, 12]), (holeLensView(), "the hole's lens", "1-12", [1, 2, 12])]))
-  && any(\it. it.key == "2-12 then g", nowItems(lensView(), 1))
-  && not any(\it. contains(it.key, "then g") || it.key == "g", nowItems(baseView(), 0) ++ nowItems(baseView(), 2))
+  && any(\it. it.key == "2-12 g", nowItems(lensView(), 1))
+  && not any(\it. endsWith(it.key, " g") || it.key == "g", nowItems(baseView(), 0) ++ nowItems(baseView(), 2))
 test "lensBar: with a lens look open the bar hints at it (the numbers, then g) from 48 to 160 columns; after a pick g is that world's look; every lens key is reachable" { checkLensBar() }
 
 -- lensCard (Mark, 2026-12-15: g went straight back to the Bridge, the whole look already taken):
@@ -472,7 +493,7 @@ pure func checkLensCard() -> bool = allOf(flatMap(\v. {
     let f = frame(defaultProfile(), o1.ui, v, w, 0)
     let flat = flatAll(f)
     widthsOk(f, w) && not contains(f, "…") && contains(flat, a.label) && contains(flat, "nothing moves until you take it") && contains(flat, "free mass")
-      && allOf(map(\r. contains(flat, r), a.reasons)) && contains(flatBar(f), "[y] take the lens look (final)") && contains(flatBar(f), "[x] back out")
+      && allOf(map(\r. contains(flat, r), a.reasons)) && contains(squash(flatBar(f)), "[y] take it (final)") && contains(flatBar(f), "[x] back out")
       && not contains(flatBar(f), "[w] ")
   }, barWidths())
 }, [lensView(), holeLensView(), plannedLensView(), lensedView()]))
@@ -497,7 +518,7 @@ pure func checkLensed() -> bool = {
     let opened = frame(defaultProfile(), (keys({ ui(Chart) | selected: 2 }, v, ["g"])).ui, v, w, 0)
     allOf([widthsOk(chart, w), widthsOk(plans, w), widthsOk(picked, w), widthsOk(opened, w), not any(\t. contains(t, "…"), [chart, plans, picked, opened]),
       contains(flatAll(chart), tag), contains(flatAll(plans), tag), contains(flatAll(picked), card),
-      contains(flatBar(picked), "[g] ◉ lensed: world 2 again, this star's lens"),
+      contains(squash(flatBar(picked)), "[g] lens 2 again"),
       contains(flatAll(opened), "already lensed: through the Sun's lens in Earth year 4,210, S/N 3.2e9 · the same lens reads it again")])
   }, barWidths()))
     && not contains(frameOf(defaultProfile(), Chart, lensView(), 0, 100, 0), "◉ lensed")
@@ -547,6 +568,49 @@ export pure func screensDemo(n: int) -> string = {
 
 test "screensDemo is deterministic" { screensDemo(0) == screensDemo(1) }
 
+-- bridgeStatus (Mark, 2026-12-15: "the bridge has 'the rogue black hole' and 'the galaxy' - are
+-- these status for global game goals? just reminders? we can try to be more concise and visual
+-- here?"): the hole and the ship's estimate of minds are one line each at 100 columns and at most
+-- two from 48 to 160, never wider than the screen; no hole, no hole line; the sparkline is the
+-- ship's own trail (a factor of a thousand fills it, a fifth of a percent draws flat); the prior's
+-- citation and the hole's speed are in Help, not on the Bridge.
+pure func checkBridgeStatus() -> bool = {
+  let hv = holeLensView()
+  let bridgeAt = \v. \w. frame(defaultProfile(), ui(Bridge), v, w, 0)
+  allOf([length(holeLine(hv, 100)) == 1, length(mindsLine(hv.galaxy, 100)) == 1, holeLine(baseView(), 100) == [],
+    sparkline([1.0, 10.0, 100.0]) == "▁▄█", sparkline([1160.0, 1163.0]) == "▄▄", sparkline([5.0]) == "▄",
+    contains(bridgeAt(hv)(100), sparkline(hv.galaxy.mindsTrail)), contains(bridgeAt(hv)(100), "☄ hole"), not contains(bridgeAt(baseView())(100), "☄ hole"),
+    contains(bridgeAt(hv)(100), "Earth unconfirmed"), contains(bridgeAt(hv)(100), "reaches the Sun in 19,790 y"),
+    not contains(bridgeAt(hv)(100), "Sandberg"), not contains(bridgeAt(hv)(100), "45 km/s"),
+    contains(frame(defaultProfile(), ui(Help), hv, 100, 0), "Sandberg, Drexler & Ord 2018"), contains(frame(defaultProfile(), ui(Help), hv, 100, 0), "45 km/s")] ++
+    map(\w. length(holeLine(hv, w)) <= 2 && all(\l. lineCells(l) <= w, holeLine(hv, w)) && length(mindsLine(hv.galaxy, w)) <= 2 && all(\l. lineCells(l) <= w, mindsLine(hv.galaxy, w))
+      && widthsOk(bridgeAt(hv)(w), w) && not contains(bridgeAt(hv)(w), "…"), barWidths()))
+}
+test "bridgeStatus: the hole and the minds are one line each at 100 columns, at most two from 48 to 160; no hole, no line; the sparkline is the ship's trail; the sources are in Help" { checkBridgeStatus() }
+
+-- barColumns (Mark, 2026-12-15: "the footer could use more icons instead of text? and one group
+-- per line? or two?"): every group's icon is one cell (no East Asian Wide, no emoji), and the bar's
+-- groups stand in aligned columns: on every row the groups start at the same cell offsets (each
+-- row's offsets a prefix of the widest row's), the first at cell 1, at every width from 48 to 160
+-- and in every phase; at 48 columns one group to a row.
+pure func iconOffsets(line: string) -> [int] = {
+  let step = foldl(\acc c. match acc { (at, prev, offs) => (at + cells(c), c, if prev == " " && any(\i. i == c, barIcons()) then offs ++ [at] else offs) }, (0, " ", []), chars(line))
+  match step { (_, _, offs) => offs }
+}
+
+pure func isPrefix(xs: [int], ys: [int]) -> bool = length(xs) <= length(ys) && take(length(xs), ys) == xs
+
+pure func checkBarColumns() -> bool = {
+  let views = [baseView(), plannedView(), surveyView(), cardView(), lensView(), holeLensView(), plannedLensView(), lensedView()]
+  allOf(map(\i. cells(i) == 1, barIcons())) &&
+  allOf(flatMap(\v. flatMap(\sel. map(\w. {
+    let rows = filter(\o. o != [], map(iconOffsets, barOf(frame(defaultProfile(), { ui(Bridge) | selected: sel }, v, w, 0))))
+    let widest = foldl(\m o. if length(o) > length(m) then o else m, [], rows)
+    rows != [] && all(\o. isPrefix(o, widest), rows) && take(1, widest) == [1] && (w > 48 || length(widest) == 1)
+  }, barWidths()), [0, 2]), views))
+}
+test "barColumns: the bar's group icons are one cell each, and its groups start at the same offsets on every row, one to a row at 48 columns" { checkBarColumns() }
+
 export pure func screensVm(n: int) -> string =
-  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkLensed() && checkCrewPanel() && checkHindsightWhole()
+  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole()
   then "screens-ok" else "screens-BAD"

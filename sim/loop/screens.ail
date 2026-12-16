@@ -13,12 +13,12 @@ module stapledons/sim/loop/screens
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, LensedView)
 import ./picture (pictureOf)
-import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
+import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonSpans, ribbonHeader, mergeSpans)
 import std/list (map, filter, foldl, flatMap, range, length, take, drop, reverse, zipWith, find, any, enumerate)
 import std/string (join, startsWith, endsWith, contains, repeat, toUpper, split, words, chars)
-import std/math (maxInt, minInt, absFloat, sqrt, floor, floatToInt)
+import std/math (maxInt, minInt, absFloat, sqrt, floor, floatToInt, log10, intToFloat)
 import std/option (Option, Some, None)
 
 -- ------------------------------------------------------------------ UI-side types
@@ -37,8 +37,8 @@ export type NoteRec = { at: int, shipYears: float, earthYears: float, screen: st
 --             paused at a tick row and waits for a key
 --   build     the play clone's short commit, shown in the title bar ("" in transcripts, so a
 --             replay compares byte for byte whatever build replays it)
---   cursor    the Bridge's chosen item (homeItems), -1 when none is chosen: Enter does nothing then
-export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string], watch: string, watching: bool, build: string, cursor: int, lens: string }
+--   lens      the lens look whose card is open (its kernel key; "" none)
+export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string], watch: string, watching: bool, build: string, lens: string }
 
 -- A screen profile: which fields are on screen (design §6.2). `default` shows everything;
 -- A1c adds `lean` for the screen experiments.
@@ -275,24 +275,127 @@ pure func packGroups(groups: [[Span]], w: int) -> [[Span]] = packWith(groups, w,
 -- ------------------------------------------------------------------ the action bar (Mark, 2026-12-14)
 
 -- One action bar, always at the bottom of the screen, on every panel and in every phase: exactly
--- the actions open now, each with its key and what it does (nowItems, the same list the Bridge
--- shows with costs), then how to move about. Every key in it works from whichever panel is
--- open. At narrow widths it goes on over more rows; nothing in it is ever clipped.
-pure func navGroup(k: string, label: string) -> [Span] = [sp(Dim, "[${k}]"), sp(Dim, " ${label}")]
-
+-- the actions open now (nowItems), each with its key and its words, then how to move about. Every
+-- key in it works from whichever panel is open. Nothing in it is ever clipped. It is the one list
+-- of what can be done (Mark, 2026-12-15: "we dont need 'what you can do now' in the bridge screen
+-- anymore? we will always use bottom footer?"), grouped by what each action does ("we can style
+-- and tidy up the footer a bit as well"; "the footer could use more icons instead of text? and one
+-- group per line? or two?"): each group an icon in its colour and a dim name, then its keys as
+-- solid keycaps in that colour with short words. The groups stand in aligned columns, as many to a
+-- row as the width holds (one on a phone). The full words are on the action's card and in Help.
 pure func itemGroup(it: HomeItem) -> [Span] = [keycap(it.key), tx(" ${it.label}")]
 
--- How to move about, for the panel that is open.
-pure func navGroups(v: View, screen: ScreenId, items: [HomeItem]) -> [[Span]] =
-  (if (screen == Bridge || screen == Chronicle) && items != [] then [navGroup("↑↓ Enter", "choose")] else []) ++
-  (if (screen == Chart || screen == Plans) && starKeysLive(v) && length(allCandidates(v)) > 0 then [navGroup("↑↓", "browse stars")] else []) ++
-  [navGroup("←→", "panels")] ++
-  (if screen == Bridge || screen == Chronicle then [] else [navGroup("Esc", "Bridge")]) ++
-  [navGroup("n", "note"), navGroup("q", "quit")]
+pure func navGroup(k: string, label: string) -> [Span] = [sp(Dim, "[${k}]"), sp(Dim, " ${label}")]
 
--- v, asking the Archive (A2), is open in every phase but the end: it rides on the row of ways to
--- move about, so it never costs the bar a row of its own.
-pure func askGroup(v: View) -> [[Span]] = if any(\a. a.key == "v", v.actions) then [[keycap("v"), tx(" Archive")]] else []
+-- How to move about, for the panel that is open: each key with its word, dim; short, the keys
+-- alone (Help has the words).
+pure func navKeys(v: View, screen: ScreenId) -> [(string, string)] =
+  (if (screen == Chart || screen == Plans) && starKeysLive(v) && length(allCandidates(v)) > 0 then [("↑↓", "stars")] else []) ++
+  [("←→", "panels")] ++
+  (if screen == Bridge || screen == Chronicle then [] else [("Esc", "Bridge")]) ++
+  [("n", "note"), ("q", "quit")]
+
+pure func navFull(ks: [(string, string)]) -> [Span] = [sp(Dim, join("  ", map(\kw. match kw { (k, word) => "${k} ${word}" }, ks)))]
+
+pure func navShort(ks: [(string, string)]) -> [Span] = [sp(Dim, join(" ", map(\kw. match kw { (k, _) => k }, ks)))]
+
+-- The groups, by the kind of the kernel action behind each item (data, not keys): going (the star
+-- keys, the way home, the burns, the commit and the cancel), looking (the lens, the study of life
+-- here, and any new way of looking: a kind this table does not name is a look), resting, listening,
+-- building, a decision's and a survey's options, the end, the Archive. Each has its colour.
+pure func groupOfKind(kind: string) -> string = match kind {
+  "plan" => "GO", "home" => "GO", "hole" => "GO", "commit" => "GO", "cancel" => "GO",
+  "wait" => "REST", "stare" => "LISTEN", "build" => "BUILD", "ask" => "ASK",
+  "choose" => "DECIDE", "survey" => "SURVEY", "end" => "END",
+  _ => "LOOK"
+}
+
+pure func barGroups() -> [string] = ["DECIDE", "SURVEY", "GO", "LOOK", "REST", "LISTEN", "BUILD", "END", "ASK", ""]
+
+pure func groupTone(g: string) -> Tone = match g {
+  "GO" => Ship, "LOOK" => Light, "REST" => Good, "LISTEN" => Note, "BUILD" => Mass, "ASK" => Spire,
+  "DECIDE" => Warn, "SURVEY" => Good, "END" => Bad, _ => Key
+}
+
+-- Each group's icon: one cell (draw.cells), none East Asian Wide and none an emoji, so the
+-- columns line up in xterm.js on a phone (screens_test barColumns).
+export pure func groupIcon(g: string) -> string = match g {
+  "GO" => "▶", "LOOK" => "◉", "REST" => "◷", "LISTEN" => "≈", "BUILD" => "▣", "ASK" => "✉",
+  "DECIDE" => "◆", "SURVEY" => "⊙", "END" => "■", _ => "·"
+}
+
+export pure func barIcons() -> [string] = map(groupIcon, barGroups())
+
+pure func barItem(tone: Tone, it: HomeItem) -> [Span] = [sp(Cap(tone), "[${it.key}]"), tx(" ${it.short}")]
+
+pure func groupHead(g: string, labelW: int) -> [Span] = [sp(groupTone(g), groupIcon(g)), sp(Dim, padText(" ${g}", labelW - 1))]
+
+-- One group's rows in a column `colW` wide: the head (padded to the label column), then its items
+-- packed; an item that does not fit goes on a row of its own under the first (the group wraps
+-- within its column).
+pure func groupCell(g: string, its: [HomeItem], labelW: int, colW: int) -> [[Span]] = {
+  let tone = groupTone(g)
+  reverse(foldl(\acc it. {
+    let cell = barItem(tone, it)
+    match acc {
+      r :: rest => if lineCells(r) + 2 + lineCells(cell) <= colW then (r ++ [tx("  ")] ++ cell) :: rest else ([tx(repeat(" ", labelW))] ++ cell) :: acc,
+      [] => [groupHead(g, labelW) ++ cell]
+    }
+  }, [], its))
+}
+
+pure func groupWidth(its: [HomeItem], labelW: int) -> int = labelW + foldl(\n it. n + cells("[${it.key}] ${it.short}"), 0, its) + 2 * (length(its) - 1)
+
+pure func chunk(xs: [[[Span]]], n: int) -> [[[[Span]]]] = if xs == [] then [] else [take(n, xs)] ++ chunk(drop(n, xs), n)
+
+pure func lineAt(rows: [[Span]], i: int) -> [Span] = match drop(i, rows) { r :: _ => r, [] => [] }
+
+pure func padSpans(l: [Span], w: int) -> [Span] = if lineCells(l) >= w then l else l ++ [tx(repeat(" ", w - lineCells(l)))]
+
+-- A row of cells, line by line: each cell padded to the column, the last not.
+pure func rowLines(cs: [[[Span]]], colW: int) -> [[Span]] = {
+  let h = foldl(\m c. maxInt(m, length(c)), 0, cs)
+  let k = length(cs)
+  map(\i. [tx(" ")] ++ flatMap(\jc. match jc { (j, c) => if j == k - 1 then lineAt(c, i) else padSpans(lineAt(c, i), colW) }, enumerate(cs)), range(0, h))
+}
+
+-- The layout. The label column is the widest group name present (a space less below 56 columns).
+-- A column is the widest group's width and a gap, at least 40 cells (two columns at 80 and 100,
+-- four at 160), but at most half the row when that still holds two columns of 40, so a wide group
+-- (a picked star's three burns) wraps within its column rather than taking every row; as many
+-- columns as the row holds. The moving-about keys take a
+-- free cell of the last row, or end its last line (one column), or a dim row of their own; in
+-- words where they fit, else the keys alone.
+pure func actionBarRows(items: [HomeItem], nav: [(string, string)], w: int) -> [[Span]] = {
+  let groups = filter(\gr. match gr { (_, its) => its != [] }, map(\g. (g, filter(\it. it.group == g, items)), barGroups()))
+  let labelW = 2 + foldl(\m gr. match gr { (g, _) => maxInt(m, cells(g)) }, 0, groups) + (if w < 56 then 1 else 2)
+  let room = w - 1
+  let gap = 3
+  let widest = foldl(\m gr. match gr { (_, its) => maxInt(m, groupWidth(its, labelW)) }, 0, groups) + gap
+  let half = (room + gap) / 2
+  let colW0 = if half >= 40 then minInt(maxInt(40, widest), half) else maxInt(40, widest)
+  let n = maxInt(1, minInt(length(groups), (room + gap) / colW0))
+  let inner = if n == 1 then room else colW0 - gap
+  let rows = chunk(map(\gr. match gr { (g, its) => groupCell(g, its, labelW, inner) }, groups), n)
+  let full = navFull(nav)
+  let short = navShort(nav)
+  let ownRow = [tx(" ")] ++ (if lineCells(full) <= room then full else short)
+  let lastRow = match reverse(rows) { r :: _ => r, [] => [] }
+  let pick = \space. if lineCells(full) <= space then Some(full) else if lineCells(short) <= space then Some(short) else None
+  if rows == [] then [ownRow]
+  else if n > 1 && length(lastRow) < n then match pick(inner) {
+    Some(nv) => flatMap(\r. rowLines(r, colW0), take(length(rows) - 1, rows)) ++ rowLines(lastRow ++ [[nv]], colW0),
+    None => flatMap(\r. rowLines(r, colW0), rows) ++ [ownRow]
+  }
+  else {
+    let body = flatMap(\r. rowLines(r, colW0), rows)
+    let lastLine = lineAt(body, length(body) - 1)
+    if n > 1 then body ++ [ownRow] else match pick(w - lineCells(lastLine) - 4) {
+      Some(nv) => take(length(body) - 1, body) ++ [lastLine ++ [tx("    ")] ++ nv],
+      None => body ++ [ownRow]
+    }
+  }
+}
 
 export pure func barRows(u: UiView, v: View, screen: ScreenId, w: int) -> [[Span]] = {
   let items = if lensOpen(u, v) then lensCardItems() else nowItems(v, u.selected)
@@ -300,16 +403,9 @@ export pure func barRows(u: UiView, v: View, screen: ScreenId, w: int) -> [[Span
     Some(_) => packGroups([itemGroup(keyItem("Enter", "keep the note")), itemGroup(keyItem("Esc", "drop it"))], w),
     None => if u.watching then packGroups(map(itemGroup, [keyItem("any key", "the next tick"), keyItem("Esc", "run to the end"), keyItem("t", "change the tick")]) ++ [navGroup("n", "note"), navGroup("q", "quit")], w)
       else if playing(u) then packGroups([itemGroup(keyItem("any key", "skip to the end"))], w)
-      else joinBar(if items == [] then packGroups([[sp(Dim, if v.phase == "ended" then "the voyage is over: look back through the panels" else "nothing to do now")]], w)
-            else packGroups(map(itemGroup, filter(\it. it.key != "v", items)), w), packGroups(askGroup(v) ++ navGroups(v, screen, items), w), w)
+      else if items == [] then packGroups([[sp(Dim, if v.phase == "ended" then "the voyage is over: look back through the panels" else "nothing to do now")]], w) ++ [[tx(" ")] ++ navFull(navKeys(v, screen))]
+      else actionBarRows(items, navKeys(v, screen), w)
   }
-}
-
--- The actions, then how to move about: on one row when both fit (a wide screen), else the moving
--- about starts a row of its own.
-pure func joinBar(acts: [[Span]], nav: [[Span]], w: int) -> [[Span]] = match (acts, nav) {
-  ([a], [n]) => if lineCells(a) + 3 + lineCells(n) <= w then [a ++ [sp(Dim, "  │")] ++ n] else acts ++ nav,
-  _ => acts ++ nav
 }
 
 -- ------------------------------------------------------------------ narrow screens: wrap, never clip
@@ -451,7 +547,7 @@ pure func bodyOf(p: Profile, u: UiView, v: View, s: ScreenId, w: int, h: int) ->
   Hindsight => hindsightScreen(v, w),
   Log => logScreen(v, w),
   Notes => notesScreen(u, w),
-  Help => helpScreen(w),
+  Help => helpScreen(u, v, w),
   Chronicle => chronicleScreen(v, w)
 }
 
@@ -459,14 +555,14 @@ pure func bodyOf(p: Profile, u: UiView, v: View, s: ScreenId, w: int, h: int) ->
 
 pure func clockLines(c: Clocks, w: int) -> [[Span]] = {
   let bw = maxInt(10, minInt(40, w - 52))
-  [clockBar("SHIP", Ship, c.captainAge, c.endAge, bw, "captain ${fixed(c.captainAge, 1)} of ${fixed(c.endAge, 0)} · ${years(c.shipYears)} y aboard"),
-   clockBar("EARTH", Earth, c.earthYears, c.earthClockYears, bw, "${thousands(roundInt(c.earthYears))} of ${thousands(roundInt(c.earthClockYears))} y · ${thousands(roundInt(c.earthYearsLeft))} left"),
+  [clockBar("SHIP", Ship, c.captainAge, c.endAge, bw, "the captain has ${fixed(c.endAge - c.captainAge, 1)} y left"),
+   clockBar("EARTH", Earth, c.earthYears, c.earthClockYears, bw, "${thousands(roundInt(c.earthYearsLeft))} y left"),
    clockBar("LIGHT", Light, c.newestLightAgeYears, maxOf([c.newestLightAgeYears], 100.0), bw, "newest from home is ${years(c.newestLightAgeYears)} y old · sent ${years(c.newestLightYears)}")]
 }
 
 pure func shipLines(s: ShipView, w: int, people: bool) -> [[Span]] = {
   let gw = 16
-  [[sp(Mass, padText("mass", 9))] ++ gauge(Mass, s.freeMassKg, 0.0, s.startMassKg, gw) ++ [sp(Mass, " ${kilograms(s.freeMassKg)} free of ${kilograms(s.startMassKg)}")],
+  [[sp(Mass, padText("mass", 9))] ++ gauge(Mass, s.freeMassKg, 0.0, s.startMassKg, gw) ++ [sp(Mass, " of ${kilograms(s.startMassKg)}")],
    [tx(padText("water", 9))] ++ bar(Ship, s.water, gw) ++ [tx(" ${pct(s.water)}")],
    [tx(padText("garden", 9))] ++ bar(Good, s.garden, gw) ++ [tx(" ${pct(s.garden)}")],
    [tx(padText("crew", 9))] ++ bar(Warn, s.cohesion, gw) ++ [tx(if people then " calm ${pct(s.cohesion)}" else " cohesion ${pct(s.cohesion)}")],
@@ -566,35 +662,36 @@ pure func crewScreen(v: View, w: int) -> [[Span]] = {
   }
 }
 
+-- In flight, the leg's progress; at rest the title and the strip already say where the ship is and
+-- how far from Sol, so only the legs flown (which the agents' stub reads, loop_agent.legsFlown).
 pure func whereLine(v: View) -> [Span] = match v.cruise {
   Some(c) => [sp(Strong, "in flight "), tx("to ${c.toName} · ${profileShort(c.profile)} · ")] ++ bar(Ship, frac(c.doneShipYears, c.legShipYears), 12) ++ [sp(Ship, " ${years(c.doneShipYears)} of ${years(c.legShipYears)} ship y")],
-  None => [sp(Strong, "at "), tx(if v.ship.atName == "" then "rest" else v.ship.atName), sp(Dim, " · ${fixed(v.ship.distanceFromSolLy, 2)} ly from Sol · ${show(v.ship.legsFlown)} legs flown")]
+  None => [sp(Dim, "${show(v.ship.legsFlown)} legs flown")]
 }
 
+-- A decision or a survey shows its options with what each does (their badges, D-21): the bar
+-- has their keys and words, the Bridge what they change.
 pure func pendingLines(v: View, w: int) -> [[Span]] = match v.phase {
   "planned" => match v.plan {
     Some(pl) => withBadges([sp(Strong, "plan "), tx("${pl.name} by ${profileShort(pl.profile)}: ")], [sp(Ship, "${years(pl.cost.shipYears)} ship y  "), sp(Earth, "${years(pl.cost.earthYears)} Earth y  "), sp(Mass, kilograms(pl.cost.massKg))], w),
     None => []
   },
-  "decision" => match v.decision { Some(d) => [[sp(Warn, "decision "), sp(Strong, d.title)]] ++ speakerLines(d) ++ (match d.speaker { Some(_) => [], None => [[sp(Dim, "   ${d.brief}")]] }), None => [] },
-  "survey" => hindsightTeaser(v) ++ (match v.decision { Some(d) => [[sp(Good, "arrived: "), sp(Strong, d.title), sp(Dim, "  ${d.brief}")]], None => [] }),
+  "decision" => match v.decision { Some(d) => [[sp(Warn, "decision "), sp(Strong, d.title)]] ++ speakerLines(d) ++ (match d.speaker { Some(_) => [], None => [[sp(Dim, "   ${d.brief}")]] }) ++ flatMap(\o. optionRows(o, w), d.options), None => [] },
+  "survey" => hindsightTeaser(v) ++ (match v.decision { Some(d) => [[sp(Good, "arrived: "), sp(Strong, d.title), sp(Dim, "  ${d.brief}")]] ++ flatMap(\o. optionRows(o, w), d.options), None => [] }),
   _ => []
 }
 
--- The Bridge is home (playtest 1: "one UI that shows with key data and we go in to side menus"):
--- what is happening now, then what can be done now as a list (↑↓ choose, Enter does it, or press
--- its key), then the clocks and the ship. The other screens are panels of the menu (← → Tab; Esc
--- or b comes home). Every item is a key the player could press: a kernel action of View.actions
--- or a panel's key, so Enter on an item does exactly what its key does.
---
--- The items are the action bar's (Mark, 2026-12-14: one consistent place for what can be done
--- next): the same keys, the same words, in the same order; the Bridge adds each one's costs.
+-- The action bar's items (Mark, 2026-12-14: one consistent place for what can be done next; and
+-- 2026-12-15: "we dont need 'what you can do now' in the bridge screen anymore? we will always use
+-- bottom footer?", so the bar is the one list of them). Every item is a key the player could press.
 --   key     what the player types (a key, or a range of star numbers such as 1-12)
---   press   the key Enter sends from the Bridge's list (the range opens the chart to pick from)
---   action  the kernel action behind it, for its costs ("" when it only opens a choice)
-export type HomeItem = { key: string, label: string, press: string, action: string } deriving (Eq)
+--   label   its full words (Help, and the card)
+--   short   its words in the bar, where the group's label carries the verb ("REST [w] a year")
+--   group   the bar's group (groupOfKind of the action's kind)
+--   action  the kernel action behind it ("" when it only opens a choice)
+export type HomeItem = { key: string, label: string, short: string, group: string, action: string } deriving (Eq)
 
-pure func keyItem(k: string, label: string) -> HomeItem = { key: k, label: label, press: k, action: "" }
+pure func keyItem(k: string, label: string) -> HomeItem = { key: k, label: label, short: label, group: "", action: "" }
 
 -- Every rest basks (loop-lab §1.4): a wait's or a stare's gain is its cost's mass, negative. With
 -- its unit, short for a phone: 15 kg, 1.5 kg, 0.02 kg, 0.002 kg, and below a gram 0.06 g.
@@ -615,6 +712,30 @@ pure func restGainIn(acts: [Action], a: Action) -> float =
 -- the sun ("Wait here a year · ☀ +0.02 kg"), short enough for the bar at 80 columns and a phone.
 pure func itemLabel(acts: [Action], a: Action) -> string = { let g = restGainIn(acts, a); if g > 0.0 then "${a.label} · ☀ +${gainText(g)}" else a.label }
 
+-- The bar's words (Mark, 2026-12-15: "more icons instead of text"): the group's icon says the
+-- verb, so a rest or a study is its span ("1 y", "10 y"), a listen its days ("1 day", "30 d"), a
+-- build what it builds and its mass, the end where; other kinds keep the kernel's label. A rest's
+-- gain (☀) is on its card and in Help, with the full words.
+pure func verbs() -> [string] = ["Wait here ", "Listen ", "Build ", "Study ", "End the voyage "]
+
+pure func lessVerb(l: string) -> string = match find(\p. startsWith(l, p), verbs()) { Some(p) => join("", drop(length(chars(p)), chars(l))), None => l }
+
+pure func spanYears(y: float) -> string = if absFloat(y - intToFloat(roundInt(y))) < 0.001 then "${show(roundInt(y))} y" else "${years(y)} y"
+
+pure func spanDays(y: float) -> string = { let d = roundInt(y * 365.25); if d == 1 then "1 day" else "${show(d)} d" }
+
+pure func shortLabel(acts: [Action], a: Action) -> string = match a.kind {
+  "ask" => "Archive",
+  "wait" => spanYears(a.cost.shipYears),
+  "stare" => spanDays(a.cost.shipYears),
+  "study" => "study ${spanYears(a.cost.shipYears)}",
+  "build" => "${lessVerb(a.label)} ${kilograms(a.cost.massKg)}",
+  _ => lessVerb(a.label)
+}
+
+pure func actionItem(acts: [Action], a: Action) -> HomeItem =
+  { key: a.key, label: itemLabel(acts, a), short: shortLabel(acts, a), group: groupOfKind(a.kind), action: a.key }
+
 pure func legalHere(v: View, k: string) -> bool = any(\a. a.key == k, v.actions)
 
 pure func burnLetter(kind: string) -> string = match kind { "conserve_mass" => "c", "standard_cruise" => "s", "relativistic_push" => "p", _ => "" }
@@ -631,10 +752,10 @@ pure func starItems(v: View, sel: int) -> [HomeItem] =
     let lo = firstStar(v)
     let hi = lastStar(v)
     let pick = if length(v.candidates) == 0 then [] else
-      [{ key: if lo == hi then show(lo) else "${show(lo)}-${show(hi)}", label: if v.phase == "planned" then "pick another star" else "pick a star", press: "m", action: "" }]
-    let home = if any(\k. legalHere(v, k), ["hc", "hs", "hp"]) then [{ key: "h", label: "pick the way home", press: "h", action: "" }] else []
+      [{ key: if lo == hi then show(lo) else "${show(lo)}-${show(hi)}", label: if v.phase == "planned" then "pick another star" else "pick a star", short: if v.phase == "planned" then "another" else "star", group: "GO", action: "" }]
+    let home = if any(\k. legalHere(v, k), ["hc", "hs", "hp"]) then [{ key: "h", label: "pick the way home", short: "home", group: "GO", action: "" }] else []
     let burns = match candidateBy(v, sel) {
-      Some(c) => map(\pr. { key: burnLetter(pr.kind), label: "${profileShort(pr.kind)} to ${if c.kind == "home" then "Sol" else "star ${show(c.index)}"}", press: burnLetter(pr.kind), action: pr.key },
+      Some(c) => map(\pr. { let l = "${profileShort(pr.kind)} to ${if c.kind == "home" then "Sol" else "star ${show(c.index)}"}"; { key: burnLetter(pr.kind), label: l, short: profileShort(pr.kind), group: "GO", action: pr.key } },
         filter(\pr. legalHere(v, pr.key) && burnLetter(pr.kind) != "", c.profiles)),
       None => []
     }
@@ -650,17 +771,21 @@ pure func lensWord(v: View) -> string = if v.ship.at == "hole" then "the hole's 
 
 pure func lensKey(c: CandidateView) -> string = "${show(c.index)}g"
 
+-- The bar's word for it: "lens", or "hole lens" at the hole.
+pure func lensShort(v: View) -> string = if v.ship.at == "hole" then "hole lens" else "lens"
+
 pure func lensable(v: View) -> [CandidateView] = filter(\c. c.kind != "home" && legalHere(v, lensKey(c)), v.candidates)
 
 pure func lensItems(v: View, sel: int) -> [HomeItem] =
   if not starKeysLive(v) then [] else {
     let cs = lensable(v)
     match find(\c. isSel(c, sel), cs) {
-      Some(c) => [{ key: "g", label: if length(c.lensed) > 0 then "◉ lensed: world ${show(c.index)} again, ${lensWord(v)}" else "look at world ${show(c.index)} through ${lensWord(v)}", press: "g", action: lensKey(c) }],
+      Some(c) => [{ key: "g", label: if length(c.lensed) > 0 then "◉ lensed: world ${show(c.index)} again, ${lensWord(v)}" else "look at world ${show(c.index)} through ${lensWord(v)}",
+        short: if length(c.lensed) > 0 then "${lensShort(v)} ${show(c.index)} again" else "${lensShort(v)} ${show(c.index)}", group: "LOOK", action: lensKey(c) }],
       None => if length(cs) == 0 then [] else {
         let lo = foldl(\m c. minInt(m, c.index), 1000000, cs)
         let hi = foldl(\m c. maxInt(m, c.index), 0, cs)
-        [{ key: "${if lo == hi then show(lo) else "${show(lo)}-${show(hi)}"} then g", label: "look through ${lensWord(v)}", press: "m", action: "" }]
+        [{ key: "${if lo == hi then show(lo) else "${show(lo)}-${show(hi)}"} g", label: "look through ${lensWord(v)}", short: lensShort(v), group: "LOOK", action: "" }]
       }
     }
   }
@@ -671,7 +796,7 @@ pure func lensItems(v: View, sel: int) -> [HomeItem] =
 export pure func lensOpen(u: UiView, v: View) -> bool = u.lens != "" && legalHere(v, u.lens)
 
 pure func lensCardItems() -> [HomeItem] =
-  [{ key: "y", label: "take the lens look (final)", press: "y", action: "" }, { key: "x", label: "back out", press: "x", action: "" }]
+  [{ key: "y", label: "take the lens look (final)", short: "take it (final)", group: "LOOK", action: "" }, { key: "x", label: "back out", short: "back out", group: "LOOK", action: "" }]
 
 -- The card: where the look goes, the gain, the S/N, the radio (the action's reasons, D-21), and
 -- what it costs on both clocks and in free mass, before the key.
@@ -687,41 +812,9 @@ pure func lensCard(v: View, k: string) -> [[Span]] = match find(\a. a.key == k, 
 -- every other kernel action (waits, listening, the end, a decision's or a survey's options) with
 -- the kernel's own label, in the kernel's order.
 export pure func nowItems(v: View, sel: int) -> [HomeItem] = {
-  let plan = filter(\it. legalHere(v, it.key), [{ key: "y", label: "commit: final, nothing undoes it", press: "y", action: "y" }, { key: "x", label: "cancel the plan", press: "x", action: "x" }])
-  let rest = map(\a. { key: a.key, label: itemLabel(v.actions, a), press: a.key, action: a.key }, filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens", v.actions))
+  let plan = filter(\it. legalHere(v, it.key), [{ key: "y", label: "commit: final, nothing undoes it", short: "commit (final)", group: "GO", action: "y" }, { key: "x", label: "cancel the plan", short: "cancel", group: "GO", action: "x" }])
+  let rest = map(\a. actionItem(v.actions, a), filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens", v.actions))
   plan ++ starItems(v, sel) ++ lensItems(v, sel) ++ rest
-}
-
-export pure func homeItems(v: View, sel: int) -> [HomeItem] = nowItems(v, sel)
-
-pure func nthItem(xs: [HomeItem], i: int) -> Option[HomeItem] = if i < 0 then None else match drop(i, xs) { x :: _ => Some(x), [] => None }
-
-export pure func homeItemAt(v: View, sel: int, cursor: int) -> Option[HomeItem] = nthItem(homeItems(v, sel), cursor)
-
-pure func itemRows(v: View, it: HomeItem, on: bool, w: int) -> [[Span]] = {
-  let act = if it.action == "" then None else find(\a. a.key == it.action, v.actions)
-  let opt = match v.decision { Some(d) => find(\o. o.key == it.key, d.options), None => None }
-  let head = [if on then sp(Key, " ▶ ") else tx("   "), keycap(it.key), tx(" "), sp(if on then Strong else Plain, it.label)]
-  let extra = match opt {
-    Some(o) => map(\b. sp(Warn, " [${b}]"), o.badges),
-    None => match act {
-      Some(a) => if a.kind == "wait" then [sp(Ship, "  +${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y")]
-        else if a.kind == "build" then [sp(Mass, "  ${kilograms(a.cost.massKg)}")]
-        else if a.kind == "stare" then [sp(Ship, "  +${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth")]
-        else if a.kind == "study" then [sp(Ship, "  +${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)} built")]
-        else if a.kind == "lens" then [sp(Ship, "  +${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth"), sp(Mass, "  ${kilograms(a.cost.massKg)}")]
-        else if a.kind == "plan" || a.kind == "commit" then [sp(Ship, "  ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)}")] else [],
-      None => if it.press == "m" then [sp(Dim, "  (Enter opens the chart)")] else []
-    }
-  }
-  withBadges(head, extra, w)
-}
-
-pure func homeList(u: UiView, v: View, w: int) -> [[Span]] = {
-  let items = homeItems(v, u.selected)
-  if items == [] then [] else
-  [[sp(Title, "what you can do now"), sp(Dim, "   ↑↓ and Enter, or press the key")]] ++
-  flatMap(\ix. { let (i, it) = ix; itemRows(v, it, i == u.cursor, w) }, enumerate(items))
 }
 
 -- What is happening now: where the ship is, the plan or the decision, the last arrival.
@@ -742,13 +835,48 @@ pure func lifeHereLines(v: View) -> [[Span]] =
 pure func howMany(x: float) -> string =
   if x < 10.0 then fixed(x, 1) else if x < 1000000.0 then thousands(roundInt(x)) else "${fixed(x / 1000000.0, 1)} million"
 
--- The ship's estimate of how crowded the galaxy is (View.galaxy, D-187): minds first, as the
--- question the voyage asks; then life; then what the estimate rests on.
-pure func galaxyLines(g: GalaxyView) -> [[Span]] =
-  [[sp(Title, "the galaxy"), sp(Dim, "  the ship's estimate within ${thousands(roundInt(g.radiusLy))} ly, ${howMany(g.habitableWorlds)} habitable worlds")],
-   [tx("   minds now "), sp(Strong, "~${howMany(g.mindsExpected)} worlds"), sp(Dim, " on average · "), sp(Strong, chance(g.noMindsChance)), tx(" chance there are none")],
-   [tx("   life now  "), sp(Good, "~${howMany(g.livingExpected)} worlds"), sp(Dim, " · ${chance(g.livingShare)} of an unseen habitable world")],
-   [sp(Dim, "   from the published prior (Sandberg, Drexler & Ord 2018) and ${show(g.worldsLearned)} worlds seen, ${show(g.arrivalsLearned)} arrivals")]]
+-- A count for one glance: below a million grouped, then millions ("20.4 M").
+pure func countShort(x: float) -> string = if x < 1000000.0 then howMany(x) else "${fixed(x / 1000000.0, 1)} M"
+
+-- A sparkline of a series, at most 12 cells: evenly sampled over the whole series (the first and
+-- the last always in), each cell's height its value on a log scale between the series' lowest and
+-- highest, spread to at least a factor of ten about their middle, so a change of a few percent
+-- draws flat (seven heights, the middle one ▄ for a series that barely moved: a step is a change
+-- of about a fifth) and a change of orders of magnitude fills the height.
+pure func sparkCells() -> [string] = ["▁", "▂", "▃", "▄", "▅", "▆", "█"]
+
+pure func sampled(xs: [float], n: int) -> [float] = {
+  let m = length(xs)
+  if m <= n then xs else map(\i. nthF(xs, (i * (m - 1)) / (n - 1)), range(0, n))
+}
+
+export pure func sparkline(xs0: [float]) -> string = {
+  let xs = map(\x. log10(if x > 0.000000001 then x else 0.000000001), sampled(xs0, 12))
+  let lo0 = foldl(\m x. if x < m then x else m, nthF(xs, 0), xs)
+  let hi0 = foldl(\m x. if x > m then x else m, nthF(xs, 0), xs)
+  let mid = (lo0 + hi0) / 2.0
+  let lo = if hi0 - lo0 < 1.0 then mid - 0.5 else lo0
+  let hi = if hi0 - lo0 < 1.0 then mid + 0.5 else hi0
+  join("", map(\x. match drop(maxInt(0, minInt(6, floatToInt(floor((x - lo) / (hi - lo) * 6.0 + 0.5)))), sparkCells()) { c :: _ => c, [] => "▄" }, xs))
+}
+
+-- The ship's estimate of how crowded the galaxy is (View.galaxy, D-187), on one line (Mark,
+-- 2026-12-15: "we can try to be more concise and visual here?"): the minds it expects within
+-- its reach and the chance there are none, how that estimate has moved over the game (the
+-- sparkline: View.galaxy.mindsTrail, the ship's own estimate after each thing it learned), then
+-- life and how many worlds it rests on. At narrow widths two rows. The prior it starts from is
+-- cited in Help.
+export pure func mindsLine(g: GalaxyView, w: int) -> [[Span]] = {
+  let reach = sp(Dim, " within ${thousands(roundInt(g.radiusLy))} ly")
+  let lead = [sp(Warn, " ◎ "), sp(Title, "minds  "), sp(Strong, "~${howMany(g.mindsExpected)} worlds")]
+  let none = [sp(Dim, " · "), sp(Strong, chance(g.noMindsChance)), sp(Dim, " none")]
+  let tail = [sp(Warn, sparkline(g.mindsTrail)), sp(Dim, " · "), sp(Good, "life ~${countShort(g.livingExpected)}"),
+    sp(Dim, " · ${show(g.worldsLearned)} seen${if g.arrivalsLearned > 0 then " · ${show(g.arrivalsLearned)} arrived" else ""}")]
+  let one = lead ++ [reach] ++ none ++ [tx("  ")] ++ tail
+  if lineCells(one) <= w then [one]
+  else if lineCells(lead ++ [reach] ++ none) <= w then [lead ++ [reach] ++ none, [tx("   ")] ++ tail]
+  else [lead ++ none, [tx("   ")] ++ tail ++ [sp(Dim, " ·"), reach]]
+}
 
 -- A2: what was just said (View.spoken), at the top of the Bridge: the face, who, how it came,
 -- then the words. An offline line says so; a refused reply plays as damage (archive-voice.md §4).
@@ -762,11 +890,11 @@ export pure func spokenLines(v: View) -> [[Span]] = match v.spoken {
 pure func bridge(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
   let left = shipLines(v.ship, w, v.crew.on)
   let right = needLines(if v.crew.on then { v.needs | crewNeedLabel: "" } else v.needs)
-  spokenLines(v) ++ nowLines(v, w) ++ [[]] ++ homeList(u, v, w) ++ [[]] ++
+  let now = nowLines(v, w)
+  spokenLines(v) ++ (if now == [] then [] else now ++ [[]]) ++
+  holeLine(v, w) ++ mindsLine(v.galaxy, w) ++ [[]] ++
   [[sp(Title, "clocks"), sp(Dim, "    watch tick "), sp(Strong, u.watch), sp(Dim, "  (t: off · month · year)")]] ++ clockLines(v.clocks, w) ++ [[]] ++
   (if v.crew.on then crewLines(v.crew, w) ++ [[]] else []) ++
-  (match v.hole { None => [], Some(_) => holeLines(v) ++ [[]] }) ++
-  galaxyLines(v.galaxy) ++ [[]] ++
   (if w >= 96 then beside(left, 58, 2, right) else left ++ [[]] ++ right) ++ (if v.phase == "survey" || length(hindsightTeaser(v)) == 0 then [] else [[]] ++ hindsightTeaser(v))
 }
 
@@ -777,8 +905,7 @@ pure func awayLine(v: View) -> [[Span]] = match v.stretch {
   Some(st) => [[sp(Strong, "while away  "), sp(Earth, "Earth +${years(st.earthYears)} y"), tx("  "), sp(Ship, "ship +${years(st.shipYears)} y"), tx("  "),
     sp(Light, "✉ ${show(st.newsReceived)} news")] ++
     (if st.repliesReceived > 0 then [sp(Earth, " + Earth's answer")] else []) ++
-    (match st.newestSentYears { Some(y) => [sp(Light, ", newest sent ${years(y)}")], None => [] }) ++
-    [sp(Dim, ", home's light now "), sp(Light, "${years(v.clocks.newestLightAgeYears)} y old")]]
+    (match st.newestSentYears { Some(y) => [sp(Light, ", newest sent ${years(y)}")], None => [] })]
 }
 
 pure func hindsightTeaser(v: View) -> [[Span]] = match v.hindsight {
@@ -960,12 +1087,25 @@ pure func holeFacts(v: View) -> [[Span]] = match v.hole {
 }
 
 -- The Bridge's doom lines (§1.7): canon's title card, then the hole as the ship knows it.
-pure func holeLines(v: View) -> [[Span]] = match v.hole {
+-- The rogue black hole on one line (Mark, 2026-12-15): its mass, where it is from the ship and
+-- from the Sun, the share of Earth's years (N) already gone as a bar, when it reaches the Sun, and
+-- whether Earth's astrometry has confirmed it. At narrow widths two rows, the bar narrower. Its
+-- speed and the difficulty's sentence are in Help.
+export pure func holeLine(v: View, w: int) -> [[Span]] = match v.hole {
   None => [],
-  Some(h) => [[sp(Title, "the rogue black hole"), sp(Dim, "  "), tx("${fixed(h.distanceLy, 1)} ly away"), sp(Dim, " · Sun ${fixed(h.distanceFromSolLy, 1)} ly")],
-    [sp(Dim, "   passes the Sun in "), sp(Earth, "${thousands(roundInt(h.yearsToPass))} Earth y"), sp(Dim, " · "), tx("${fixed(h.massSun, 0)} suns at ${fixed(h.speedKmS, 0)} km/s")],
-    [sp(Dim, "   ${h.difficulty}: Earth had ${thousands(roundInt(h.passEarthYears))} years from the emergence")]] ++
-    (if h.earthConfirmed then [[sp(Dim, "   Earth's astrometry confirms it")]] else [[sp(Dim, "   Earth has not yet confirmed it")]])
+  Some(h) => {
+    let here = if h.distanceLy < 0.05 then "here" else "${fixed(h.distanceLy, 1)} ly"
+    let head = [sp(Bad, " ☄ "), sp(Title, "hole  "), tx("${fixed(h.massSun, 0)} M☉"), sp(Dim, " · "), tx(here), sp(Dim, " · Sun ${fixed(h.distanceFromSolLy, 1)} ly")]
+    let gone = frac(h.passEarthYears - h.yearsToPass, h.passEarthYears)
+    let earth = if h.earthConfirmed then sp(Good, "Earth confirms it") else sp(Dim, "Earth unconfirmed")
+    let words = \long. [sp(Earth, if long then " reaches the Sun in ${thousands(roundInt(h.yearsToPass))} y" else " Sun in ${thousands(roundInt(h.yearsToPass))} y"), sp(Dim, " · "), earth]
+    let barOf = \bw. [sp(Dim, "▕")] ++ bar(Earth, gone, bw) ++ [sp(Dim, "▏")]
+    let oneBw = minInt(16, w - lineCells(head) - 4 - lineCells(words(true)))
+    let twoBw = \long. minInt(16, w - 5 - lineCells(words(long)))
+    if oneBw >= 8 then [head ++ [tx("  ")] ++ barOf(oneBw) ++ words(true)]
+    else if twoBw(true) >= 6 then [head, [tx("   ")] ++ barOf(twoBw(true)) ++ words(true)]
+    else [head, [tx("   ")] ++ barOf(maxInt(3, twoBw(false))) ++ words(false)]
+  }
 }
 
 pure func fateLines(c: ChronicleView) -> [[Span]] = match c.fate {
@@ -1229,7 +1369,26 @@ pure func notesScreen(u: UiView, w: int) -> [[Span]] =
   [[sp(Title, "your notes"), sp(Dim, "  (n writes one; they go into the run file beside your next move, never into the game)")]] ++
   (if u.notes == [] then [[sp(Dim, "   none yet")]] else map(\n. [sp(Ship, padTextLeft(years(n.shipYears), 7)), sp(Dim, " │ "), sp(Earth, padTextLeft(thousands(roundInt(n.earthYears)), 7)), sp(Dim, " │ ${padText(n.screen, 9)} "), sp(Note, n.text)], u.notes))
 
-pure func helpScreen(w: int) -> [[Span]] =
+-- Help: what is open now, in full words (the bar has them short), then every key, the colours,
+-- and what the Bridge's one-line summaries rest on (the hole's speed and difficulty, the prior).
+pure func helpNow(u: UiView, v: View) -> [[Span]] = {
+  let items = nowItems(v, u.selected)
+  if items == [] then [] else
+  [[sp(Title, "open now"), sp(Dim, "   the action bar's keys, in full")]] ++
+  map(\it. [tx("   "), sp(groupTone(it.group), "[${it.key}]"), tx(" ${it.label}"), sp(Dim, if it.group == "" then "" else "  ${it.group}")], items) ++ [[]]
+}
+
+pure func helpSources(v: View) -> [[Span]] =
+  (match v.hole {
+    None => [],
+    Some(h) => [[sp(Bad, "☄ "), sp(Title, "the rogue black hole"), sp(Dim, "  ${fixed(h.massSun, 0)} suns at ${fixed(h.speedKmS, 0)} km/s; ${h.difficulty}: Earth had ${thousands(roundInt(h.passEarthYears))} years from the emergence")],
+      [sp(Dim, "   the Bridge's bar is the share of those years gone")]]
+  }) ++
+  [[sp(Warn, "◎ "), sp(Title, "minds"), sp(Dim, "  the ship's estimate within ${thousands(roundInt(v.galaxy.radiusLy))} ly, ${howMany(v.galaxy.habitableWorlds)} habitable worlds; life: ${chance(v.galaxy.livingShare)} of an unseen habitable world")],
+   [sp(Dim, "   from the published prior (Sandberg, Drexler & Ord 2018) and what the ship has seen; the sparkline is its estimate over the voyage")], []]
+
+pure func helpScreen(u: UiView, v: View, w: int) -> [[Span]] =
+  helpNow(u, v) ++ helpSources(v) ++
   [[sp(Title, "keys"), sp(Dim, "   the action bar at the bottom always lists what you can do now, and every key in it works from any panel")],
    [tx("   "), keycap("b"), tx(" bridge  "), keycap("m"), tx(" star chart  "), keycap("o"), tx(" plans  "), keycap("f"), tx(" crew  "), keycap("r"), tx(" timeline (the time that passed, row by row)  "), keycap("i"), tx(" hindsight  "), keycap("l"), tx(" log  "), keycap("j"), tx(" notes")],
    [tx("   the crew raise things as the years pass, in flight and at rest: a skip or a wait stops at their card; every option shows what it does to them first")],
@@ -1244,7 +1403,7 @@ pure func helpScreen(w: int) -> [[Span]] =
    [tx("   "), keycap("g"), tx(" lens look at the picked world: its card first, then "), keycap("y"), tx(" takes it, "), keycap("x"), tx(" backs out; fly out on the focal line of the star (or the hole) the ship rests at, opposite the world, and back")],
    [tx("   "), keycap("v"), tx(" ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you answer a crew card, its speaker answers you")],
    [tx("   "), keycap("n"), tx(" write a note (it never changes the game)  "), keycap("q"), tx(" quit (the run is saved)")],
-   [tx("   "), keycap("←"), keycap("→"), tx(" or "), keycap("Tab"), tx(" the panels  "), keycap("Esc"), tx(" or "), keycap("b"), tx(" home (the Bridge)  on the Bridge "), keycap("↑"), keycap("↓"), tx(" choose, "), keycap("Enter"), tx(" does it")],
+   [tx("   "), keycap("←"), keycap("→"), tx(" or "), keycap("Tab"), tx(" the panels  "), keycap("Esc"), tx(" or "), keycap("b"), tx(" home (the Bridge)  "), keycap("Enter"), tx(" opens a picked star's card")],
    [tx("   "), keycap("t"), tx(" watch tick: off · month · year; with a tick the timeline stops at each tick row until a key")],
    [tx("   while time plays out, any key skips to the end of the timeline (Esc, when watching)")],
    [],
@@ -1270,7 +1429,7 @@ pure func endingTitle(kind: string) -> string = match kind {
 pure func visitedName(legs: [LegView], id: string) -> string = match find(\l. l.to == id, legs) { Some(l) => l.toName, None => id }
 
 pure func chronicleScreen(v: View, w: int) -> [[Span]] = match v.ending {
-  None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", cursor: 0 - 1, lens: "" }, v, w),
+  None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: "" }, v, w),
   Some(c) => {
     let bw = maxInt(10, minInt(40, w - 52))
     [[sp(Title, "chronicle  "), sp(Strong, endingTitle(c.kind))], [sp(Dim, c.text)], []] ++

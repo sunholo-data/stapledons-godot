@@ -75,7 +75,9 @@ export type AgeClass = { hosts: [string], ageNodes: [(float, float)], params: [W
 -- weights once `fresh` is true again, after the next learn).
 -- runs: the universes are kept in runs that share their times (lifetime, window, trace
 -- persistence; propagate.mixtureGroups' groups), each run's params and length; rates: each
--- universe's complex-life emergence rate (the package's, read once).
+-- universe's complex-life emergence rate (the package's, read once). trail: the technological
+-- share of the predictive law after each reweighing that changed it, oldest first (the prior's
+-- first): the ship's own estimate over the game, for the Bridge's sparkline (never truth, D-68).
 export type Knowledge = {
   nodes: [Node],
   shares: [[float]],
@@ -91,7 +93,8 @@ export type Knowledge = {
   parts: [[(float, (float, float))]],
   lives: [float],
   classes: [AgeClass],
-  placed: [string]
+  placed: [string],
+  trail: [float]
 }
 
 pure func sumF(xs: [float]) -> float = foldl(\a x. a + x, 0.0, xs)
@@ -148,8 +151,12 @@ pure func groupsIn(k: Knowledge, c: AgeClass, ws: [float]) -> [MixtureGroup] =
 pure func classAt(k: Knowledge, c: AgeClass, ws: [float]) -> AgeClass =
   { c | predictive: mixWith(k.nodes, ws, c.shares), groups: groupsIn(k, c, ws) }
 
-pure func withWeights(k: Knowledge, ws: [float]) -> Knowledge =
-  { k | weights: ws, predictive: mixWith(k.nodes, ws, k.shares), groups: groupsWith(k, ws), classes: map(\c. classAt(k, c, ws), k.classes) }
+pure func withWeights(k: Knowledge, ws: [float]) -> Knowledge = {
+  let pred = mixWith(k.nodes, ws, k.shares);
+  let tech = nthOr(pred, 4, 0.0);
+  let trail = match reverse(k.trail) { t :: _ => if t == tech then k.trail else k.trail ++ [tech], [] => [tech] };
+  { k | weights: ws, predictive: pred, groups: groupsWith(k, ws), classes: map(\c. classAt(k, c, ws), k.classes), trail: trail }
+}
 
 pure func sameTimes(p: WorldParams, q: WorldParams) -> bool =
   p.lifetimeYr == q.lifetimeYr && p.windowYr == q.windowYr && p.remnantLoYr == q.remnantLoYr && p.remnantHiYr == q.remnantHiYr
@@ -306,7 +313,7 @@ export pure func literature() -> Knowledge {
   let disc = classOf(raw, parts, lives, [], discNodes());
   let ns = zipWith(\n p. { n | params: p }, raw, disc.params);
   withWeights({ nodes: ns, shares: disc.shares, runs: zipWith(\t xs. (t, length(xs)), times, byRun), rates: disc.rates,
-    weights: [], predictive: [], groups: [], learned: [], arrivals: [], fresh: true, raw: raw, parts: parts, lives: lives, classes: [], placed: [] }, map(\n. n.weight, ns))
+    weights: [], predictive: [], groups: [], learned: [], arrivals: [], fresh: true, raw: raw, parts: parts, lives: lives, classes: [], placed: [], trail: [] }, map(\n. n.weight, ns))
 }
 
 -- ------------------------------------------------------------------ which worlds
@@ -451,6 +458,7 @@ export pure func galaxyOf(k: Knowledge) -> GalaxyView {
     mindsExpected: n * nthOr(k.predictive, 4, 0.0),
     noMindsChance: sumF(zipWith(\w s. w * exp(0.0 - n * nthOr(s, 4, 0.0)), k.weights, k.shares)),
     worldsLearned: length(k.learned),
-    arrivalsLearned: length(k.arrivals)
+    arrivalsLearned: length(k.arrivals),
+    mindsTrail: map(\t. n * t, k.trail)
   }
 }
