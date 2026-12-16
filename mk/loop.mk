@@ -8,9 +8,17 @@ LOOP_RUN = env -u AI_LIVE $(AILANG) run --quiet --package-dir sim
 LOOP_AILANG_CD = $(if $(findstring /,$(AILANG)),$(abspath $(AILANG)),$(AILANG))
 LOOP_PARITY := loop/loop_test:loopVm:loop-ok loop/loop_test:replayVm:replay-ok
 
+# D-186 (Mark, 2026-12-16): "the whole idea was quick iteration ... then when we push to git we can
+# run the checks". loop-test and loop-parity take 40+ minutes and several at once froze his live game,
+# so they refuse to run by hand: before play, run make play-quick. They run on GitHub on every push
+# (CI is set there), inside make test / ci-fast / strict / parity (the nightly rig), or with LONG=1.
+LOOP_LONG_OK = $(or $(CI),$(LONG),$(filter test ci-fast strict parity,$(MAKECMDGOALS)))
+LOOP_LONG_GUARD = $(if $(LOOP_LONG_OK),:,{ echo "$@: not run here. The long loop suite runs on GitHub after you push, and nightly (D-186); before play run make play-quick. LONG=1 runs it here anyway."; exit 2; })
+
 .PHONY: loop-test loop-parity loop-replay-test loop-firewall
 
 loop-test: ## R3-LOOP-LAB L0-L1: ailang check --package sim, then the kernel's named checks (ailang test sim/loop/loop_test.ail)
+	@$(LOOP_LONG_GUARD)
 	@mkdir -p $(SCRATCH)
 	@$(AILANG) check --package sim > $(SCRATCH)/loop-check.log 2>&1 || { tail -20 $(SCRATCH)/loop-check.log; echo "loop-test: FAIL ailang check --package sim"; exit 1; }
 	@cd sim && env -u AI_LIVE $(LOOP_AILANG_CD) test loop/loop_test.ail > $(abspath $(SCRATCH))/loop-test.log 2>&1 || { tail -40 $(abspath $(SCRATCH))/loop-test.log; echo "loop-test: FAIL"; exit 1; }
@@ -20,6 +28,7 @@ loop-test: ## R3-LOOP-LAB L0-L1: ailang check --package sim, then the kernel's n
 # Each entry on the strict VM and on the interpreter, byte for byte; its last line must be the
 # verdict. In make strict and make parity (so ci-fast).
 loop-parity: ## R3-LOOP-LAB L0a (AC1): the loop checks run wholly on the strict VM and agree with the interpreter byte for byte
+	@$(LOOP_LONG_GUARD)
 	@mkdir -p $(SCRATCH)
 	@for spec in $(LOOP_PARITY); do \
 	  f=$${spec%%:*}; rest=$${spec#*:}; e=$${rest%%:*}; want=$${rest#*:}; \

@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # D-186 (2026-12-16): the play branch and loop side branches get their long checks here, after push.
+    branches: [main, play/loop-lab, 'loop/**']
   pull_request:
   workflow_call: # release.yml: a plain v* release tag runs the whole suite (inputs.full) before it builds
     inputs:
