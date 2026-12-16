@@ -1,0 +1,62 @@
+module stapledons/sim/tools/loop_sweep_learn
+
+-- D-200 (Mark, 2026-12-16: "sweeps record absences so the galaxy estimate learns from nulls"): how
+-- far one blind sweep at the hole moves the ship's galaxy estimate (D-187, knowledge.galaxyOf). A
+-- finding, never a gate. Per seed the ship flies to the hole as `make loop-survey` flies it (canon,
+-- embedded stars, life off, `1s` then `y`), then sweeps G1 or G2 from there, once under the D-200
+-- rules (absences and finds teach) and once under the rules before them (surveyRules 0: nothing a
+-- sweep finds teaches, since its worlds are not census worlds). Per line: the stars checked and the
+-- worlds kept, then minds expected within the epic sector (knowledge.galaxyOf.mindsExpected) and
+-- the chance of none there (noMindsChance), before and after; and, for calibration only, the
+-- hidden universe's own galaxy-average share times the same habitable worlds (truth.wParams, which
+-- the ship never sees).
+
+import stapledons/sim/loop/types (canonSetup)
+import stapledons/sim/loop/state (GameState, Phase, Council, Survey, InFlight)
+import stapledons/sim/loop/step (newGame, stepKey)
+import stapledons/sim/loop/knowledge (galaxyOf)
+import stapledons/sim/universe (hzWorldsWithin, epicSectorRadiusLy)
+import pkg/sunholo/worlds/epoch_statistics (stateShares)
+import std/io (println)
+import std/list (map, foldl, length, range, nthOr)
+import std/result (Ok, Err)
+import std/string (join, formatFixed)
+
+type Args = { from: int, to: int, universe: string }
+
+pure func settleS(s: GameState, n: int) -> GameState =
+  if n <= 0 then s else match s.phase {
+    Council(_) => settleS(match stepKey(s, "1") { Ok((x, _)) => x, Err(_) => s }, n - 1),
+    Survey(_) => settleS(match stepKey(s, "1") { Ok((x, _)) => x, Err(_) => s }, n - 1),
+    InFlight(f) => match f.pending { Some(_) => settleS(match stepKey(s, "1") { Ok((x, _)) => x, Err(_) => s }, n - 1), None => s },
+    _ => s
+  }
+pure func pressS(s: GameState, k: string) -> GameState = settleS(match stepKey(settleS(s, 20), k) { Ok((x, _)) => x, Err(_) => s }, 20)
+
+pure func sci(x: float) -> string = if x >= 0.01 then formatFixed(x, 2) else if x <= 0.0 then "0" else formatFixed(x, 8)
+
+pure func est(s: GameState) -> string = {
+  let g = galaxyOf(s.knowledge);
+  "minds ${sci(g.mindsExpected)} none ${formatFixed(g.noMindsChance, 3)}"
+}
+
+pure func swept(s: GameState) -> string =
+  foldl(\acc w. "${formatFixed(w.checked, 0)} checked, ${show(length(w.found))} kept", "", s.sweeps)
+
+pure func sweepLine(s1: GameState, key: string, rules: int) -> string = {
+  let s0 = { s1 | setup: { s1.setup | surveyRules: rules } };
+  match stepKey(s0, key) {
+    Ok((s2, _)) => "  ${key} rules ${show(rules)}: ${swept(s2)}; ${est(s2)}",
+    Err(r) => "  ${key} refused: ${r.reason}"
+  }
+}
+
+pure func seedLines(seed: int, universe: string) -> string = {
+  let s1 = pressS(pressS(newGame(seed, { canonSetup("standard") | universe: universe, life: false }), "1s"), "y");
+  let truthMinds = hzWorldsWithin(epicSectorRadiusLy()) * nthOr(stateShares(s1.truth.wParams), 4, 0.0);
+  if s1.at != "hole" then "${show(seed)}: did not reach the hole"
+  else join("\n", ["${show(seed)} at the hole: ${est(s1)} (the hidden universe's own share: minds ${sci(truthMinds)})"] ++ map(\kr. match kr { (k, r) => sweepLine(s1, k, r) }, [("G1", 1), ("G1", 0), ("G2", 1), ("G2", 0)]))
+}
+
+export func main(a: Args) -> () ! {IO} =
+  println(join("\n", map(\seed. seedLines(seed, a.universe), range(a.from, a.to + 1))))

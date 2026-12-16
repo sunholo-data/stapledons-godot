@@ -92,8 +92,9 @@ export type Phase =
 export type LensLook = { world: string, lensAt: string, lens: string, earthYears: float, snr: float, gainRelSun: float, radio: bool }
 
 -- A blind sweep of the hole's catalogue stars (D-196): where (lensAt), how far out (radiusLy) and
--- how much of it is done (the fraction of the sky's longitude swept; a crew card stops one part-way).
-export type SweepDone = { lensAt: string, radiusLy: float, done: float }
+-- how much of it is done (the fraction of the sky's longitude swept; a crew card stops one part-way);
+-- checked: the stars it has looked at so far, found: the worlds it kept (D-200: the absences teach).
+export type SweepDone = { lensAt: string, radiusLy: float, done: float, checked: float, found: [string] }
 
 export type GameState = {
   seed: int,

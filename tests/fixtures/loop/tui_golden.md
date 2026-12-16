@@ -370,12 +370,12 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [1g] Lens look at Alpha Centa +3 days ship  +8 days Earth  6 kg  not lensed yet: the ship's best 
-     record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back; the   
-     Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an 
-     Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would take 
-     202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus out to
-     0.60 ly                                                                                        
+   [1g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's 
+     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
+     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for
+     an Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would   
+     take 202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus  
+     out to 0.60 ly                                                                                 
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -407,7 +407,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
-   [G] Deep survey through the  0.04 ship y  0.09 Earth y  39 kg                                    
+   [G] Deep survey through the  0.77 ship y  0.78 Earth y  2 kg                                     
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 1  [G] survey                
@@ -434,12 +434,12 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [1g] Lens look at Alpha Centa +3 days ship  +8 days Earth  6 kg  not lensed yet: the ship's best 
-     record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back; the   
-     Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an 
-     Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would take 
-     202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus out to
-     0.60 ly                                                                                        
+   [1g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's 
+     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
+     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for
+     an Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would   
+     take 202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus  
+     out to 0.60 ly                                                                                 
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -471,7 +471,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
-   [G] Deep survey through the  0.04 ship y  0.09 Earth y  39 kg                                    
+   [G] Deep survey through the  0.77 ship y  0.78 Earth y  2 kg                                     
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 1  [G] survey                
@@ -498,12 +498,12 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [1g] Lens look at Alpha Centa +3 days ship  +8 days Earth  6 kg  not lensed yet: the ship's best 
-     record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back; the   
-     Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an 
-     Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would take 
-     202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus out to
-     0.60 ly                                                                                        
+   [1g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's 
+     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
+     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for
+     an Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would   
+     take 202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus  
+     out to 0.60 ly                                                                                 
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -535,7 +535,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
-   [G] Deep survey through the  0.04 ship y  0.09 Earth y  39 kg                                    
+   [G] Deep survey through the  0.77 ship y  0.78 Earth y  2 kg                                     
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 1  [G] survey                
@@ -562,12 +562,12 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [1g] Lens look at Alpha Centa +3 days ship  +8 days Earth  6 kg  not lensed yet: the ship's best 
-     record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back; the   
-     Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an 
-     Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would take 
-     202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus out to
-     0.60 ly                                                                                        
+   [1g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's 
+     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
+     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for
+     an Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would   
+     take 202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus  
+     out to 0.60 ly                                                                                 
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -599,7 +599,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
-   [G] Deep survey through the  0.04 ship y  0.09 Earth y  39 kg                                    
+   [G] Deep survey through the  0.77 ship y  0.78 Earth y  2 kg                                     
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  note kept (it goes into the run file, not the game)                                                
@@ -907,7 +907,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 1.1 AU   
      from Alpha Centauri A (1.54 suns), as close as 300 K radiators allow                           
-   [G] Deep survey through Alph 0.07 ship y  0.16 Earth y  39 kg                                    
+   [G] Deep survey through Alph 0.81 ship y  0.82 Earth y  3 kg                                     
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens  [G] survey             

@@ -189,13 +189,18 @@ export pure func refreshOptions(s: GameState) -> GameState {
   { s | options: (match hole { Some(h) => [h], None => [] }) ++ opts, home: homeOf(s), fgkRows: fgkRowsFor(s) }
 }
 
--- The catalogue's FGK dwarfs, once the ship rests at the hole in a measured game (GameState.fgkRows):
--- every star the sweep may visit, kept for the rest of the game (the catalogue is fixed). Building
--- them takes a few seconds (worlds_catalogue.rowOf for every star of 3,900 K or more), so only
--- where a sweep is offered.
+-- The catalogue's FGK dwarfs in a measured game (GameState.fgkRows): every star the hole's sweep may
+-- visit, kept for the rest of the game (the catalogue is fixed). Building them takes a few seconds
+-- (worlds_catalogue.rowOf for every star of 3,900 K or more). D-200: canon's opening builds them at
+-- the start, inside the real sky's loading screen, which says so, rather than as an unexplained
+-- pause at the first rest at the hole; a game that starts without them (the Sol start, a state
+-- made before D-200) builds them there, as before. Either way the rows are the same.
+export pure func catalogueFgkRows(c: Catalogue) -> Option[[StarRow]] =
+  if isMeasured(c) then Some(fgkRowsWithin(c, origin(), catalogueRadiusLy(c) + 1.0)) else None
+
 pure func fgkRowsFor(s: GameState) -> Option[[StarRow]] = match s.fgkRows {
   Some(rs) => Some(rs),
-  None => if isMeasured(s.stars) && atHole(s) && (match s.phase { Docked => true, _ => false }) then Some(fgkRowsWithin(s.stars, origin(), catalogueRadiusLy(s.stars) + 1.0)) else None
+  None => if atHole(s) && (match s.phase { Docked => true, _ => false }) then catalogueFgkRows(s.stars) else None
 }
 
 -- ------------------------------------------------------------------ the rogue hole (§1.7, D-192)
@@ -536,7 +541,7 @@ export pure func lensPlanOf(s: GameState, o: DestOption) -> Option[LensPlan] =
     let dl = darkLens(holeMassSun());
     let g = darkLensGeometry(dl, s.pos, o.pos);
     match burnProfilesForTarget(loopParams(), s.pos, "lens:${o.world}", g.focalPos, toWorldsBelief(s.knowledge.predictive), 0.0, pricingPreset(), s.ledger.freeMassKg) {
-      bp :: _ => Some({ option: o, here: holeHere(), geom: g, trip: bp, dark: Some(dl) }),
+      bp :: _ => Some({ option: o, here: holeHere(), geom: g, trip: shortLeg(s, s.pos, g.focalPos, bp), dark: Some(dl) }),
       [] => None
     }
   } else
@@ -547,7 +552,7 @@ export pure func lensPlanOf(s: GameState, o: DestOption) -> Option[LensPlan] =
       let (r, m) = radiusMassIn(s.stars, h.host, fgk);
       let g = lensGeometry(s.pos, r, m, teffOf(h.lSun, r), o.pos);
       match burnProfilesForTarget(loopParams(), s.pos, "lens:${o.world}", g.focalPos, toWorldsBelief(s.knowledge.predictive), 0.0, pricingPreset(), s.ledger.freeMassKg) {
-        bp :: _ => Some({ option: o, here: h, geom: g, trip: bp, dark: None }),
+        bp :: _ => Some({ option: o, here: h, geom: g, trip: shortLeg(s, s.pos, g.focalPos, bp), dark: None }),
         [] => None
       }
     }
@@ -699,7 +704,38 @@ pure func surveyWorlds(s: GameState) -> [DestOption] = filter(\o. not noWorld(o)
 -- A survey leg: the first (conserve-mass) profile of burnProfilesForTarget, evaluated alone (the
 -- same numbers, a third of the work: legal() prices every leg of the tour).
 export pure func legTo(s: GameState, from: Vec3, id: string, to: Vec3) -> Option[BurnProfile] =
-  Some(evaluateBurnProfile(loopParams(), from, id, to, toWorldsBelief(s.knowledge.predictive), 0.0, pricingPreset(), s.ledger.freeMassKg, ConserveMass))
+  Some(shortLeg(s, from, to, evaluateBurnProfile(loopParams(), from, id, to, toWorldsBelief(s.knowledge.predictive), 0.0, pricingPreset(), s.ledger.freeMassKg, ConserveMass)))
+
+-- ------------------------------------------------------------------ short legs at physics (D-200)
+
+-- Mark, 2026-12-16 (D-200): every short leg is priced at physics, m_eff 2 atanh(beta) (observe
+-- survey.hopMassKg, m_eff 1 kg: accelerate and brake by the photon drive), as the hole's hops are,
+-- not at the conserve-mass profile's 0.9 c floor (2.96 kg whatever its length). The speed: the one
+-- that flies the leg in shortLegDays (Design: 30 days), and no slower than 0.01 c (the hole sweep's
+-- speed); a leg that would need more than the floor's 0.9 c is not short and keeps the profile.
+-- Time: L / (beta c) on Earth's clock, over gamma on the ship's (survey.hopTimeS; the burns are
+-- short beside the coast). Runs recorded before D-200 (Setup.surveyRules 0) keep the profile.
+export pure func shortLegDays() -> float = 30.0
+export pure func shortLegMinBeta() -> float = 0.01
+pure func lightYearM() -> float = 299792458.0 * julianYearS()
+
+export pure func shortLegBeta(lM: float) -> float {
+  let b = lM / (299792458.0 * shortLegDays() * 86400.0);
+  if b < shortLegMinBeta() then shortLegMinBeta() else b
+}
+
+pure func shortLeg(s: GameState, from: Vec3, to: Vec3, bp: BurnProfile) -> BurnProfile =
+  if s.setup.surveyRules < 1 then bp else {
+    let lM = norm(sub(to, from)) * lightYearM();
+    let beta = shortLegBeta(lM);
+    if beta > bp.cruiseBeta then bp else {
+      let gamma = 1.0 / sqrt(1.0 - beta * beta);
+      let earth = hopTimeS(lM, beta) / julianYearS();
+      let kg = hopMassKg(1.0, beta);
+      { bp | label: "short leg at ${formatFixed(beta, 3)} c", cruisePhi: 0.5 * hopMassKg(1.0, beta), cruiseBeta: beta, cruiseOneMinusBeta: 1.0 - beta, cruiseGamma: gamma,
+        cost: { bp.cost | earthYears: earth, shipYears: earth / gamma, massKg: kg }, affordable: kg <= s.ledger.freeMassKg }
+    }
+  }
 
 -- Each world's geometry through this lens, in the tour's order, with the leg from the previous
 -- point (the lens for the first).

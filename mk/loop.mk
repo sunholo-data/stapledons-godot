@@ -90,6 +90,10 @@ loop-minds: ## R3-LOOP-LAB: minds in reach per seed and universe mode (a finding
 	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(MINDS_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
 	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry mainBeacons --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(BEACON_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
 
+.PHONY: loop-sweep-learn
+loop-sweep-learn: ## D-200: how far a G1 or G2 sweep's absences move the ship's minds estimate, seeds 1-8, select and pure; a finding, not a gate
+	@for u in select pure; do env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json "{\"from\":1,\"to\":8,\"universe\":\"$$u\"}" sim/tools/loop_sweep_learn.ail; done
+
 .PHONY: loop-survey
 loop-survey: ## D-196: the deep survey's finds (G from Sol, the lensable ceiling, the hole's blind sweep G1-G3), select and pure; a finding, not a gate
 	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --strict-bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry mainSurvey --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(BEACON_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail

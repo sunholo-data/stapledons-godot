@@ -10,7 +10,9 @@ module stapledons/sim/loop/record
 -- kernel used then. A header without "life" was recorded before L2 (the people aboard,
 -- sim/loop/life.ail) and replays without them, as it was played. A header without "beacons" was
 -- recorded before §1.6 and replays without them. A header without "no_hot_radiators" was recorded
--- before D-197 and replays with the hot-radiator project (`u`) offered, as it was played. A header without "stars" was played on the
+-- before D-197 and replays with the hot-radiator project (`u`) offered, as it was played. A header
+-- without "survey_rules" was recorded before D-200 and replays with short legs at the 0.9 c floor
+-- and sweeps that do not learn from absences (Setup.surveyRules 0). A header without "stars" was played on the
 -- embedded stars (sim/loop/stars.ail); "stars":"reach-100pc" on the measured catalogue
 -- (loop-real-chart M1, sim/loop/catalogue.ail), which the FS entry reads and hands to replayRunIn.
 
@@ -30,7 +32,7 @@ import stapledons/sim/data/presets (allPresets)
 -- this input's voice (step.voiceFor), recorded so a replay hears them again offline (D-7); an
 -- offline line is never recorded (the kernel rebuilds it).
 export type Input = { key: string, note: Option[string], ask: Option[string], reply: Option[string], via: Option[string] }
-export type Run = { seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, hotRadiators: bool, stars: string, inputs: [Input] }
+export type Run = { seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, hotRadiators: bool, surveyRules: int, stars: string, inputs: [Input] }
 export type Replayed = { state: GameState, events: [Event], refusals: [Refusal] }
 
 export pure func input(key: string) -> Input = { key: key, note: None, ask: None, reply: None, via: None }
@@ -62,15 +64,16 @@ export pure func legacyUniverse() -> string = "dial:stapledon"
 
 -- The legacy universe is written as no universe, so a run recorded before the modes is still the
 -- same file when the session writes it again.
-pure func headerOf(seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, hotRadiators: bool, stars: string) -> string =
+pure func headerOf(seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, hotRadiators: bool, surveyRules: int, stars: string) -> string =
   encode(jo([kv("kind", js("header")), kv("seed", jint(seed)), kv("kernel", js(kernel)), kv("setup", js(setupId))] ++
     (if universe == legacyUniverse() then [] else [kv("universe", js(universe))]) ++
     (if life then [kv("life", jb(true))] else []) ++
     (if beacons then [kv("beacons", jb(true))] else []) ++
     (if hotRadiators then [] else [kv("no_hot_radiators", jb(true))]) ++
+    (if surveyRules == 0 then [] else [kv("survey_rules", jint(surveyRules))]) ++
     (if stars == embeddedId() then [] else [kv("stars", js(stars))])))
 
-export pure func headerLine(seed: int, setup: Setup) -> string = headerOf(seed, kernelVersion(), setup.setupId, setup.universe, setup.life, setup.beacons, setup.hotRadiators, setup.stars)
+export pure func headerLine(seed: int, setup: Setup) -> string = headerOf(seed, kernelVersion(), setup.setupId, setup.universe, setup.life, setup.beacons, setup.hotRadiators, setup.surveyRules, setup.stars)
 
 export pure func inputLine(i: Input) -> string =
   encode(jo([kv("kind", js("input")), kv("key", js(i.key))] ++ (match i.note { Some(n) => [kv("note", js(n))], None => [] }) ++
@@ -78,7 +81,7 @@ export pure func inputLine(i: Input) -> string =
     (match replyOf(i) { Some(r) => [kv("reply", js(r.text)), kv("via", js(r.via))], None => [] })))
 
 export pure func encodeRun(r: Run) -> string {
-  let header = headerOf(r.seed, r.kernel, r.setupId, r.universe, r.life, r.beacons, r.hotRadiators, r.stars);
+  let header = headerOf(r.seed, r.kernel, r.setupId, r.universe, r.life, r.beacons, r.hotRadiators, r.surveyRules, r.stars);
   "${join("\n", header :: map(inputLine, r.inputs))}\n"
 }
 
@@ -112,7 +115,8 @@ export pure func decodeRun(text: string) -> Result[Run, string] {
           (Some(seed), Some(kernel), Some(setup)) => match decodeLines(rest, []) {
             Ok(ins) => Ok({ seed: seed, kernel: kernel, setupId: setup, universe: match getString(hj, "universe") { Some(u) => u, None => legacyUniverse() },
               life: getBool(hj, "life") == Some(true), beacons: getBool(hj, "beacons") == Some(true),
-              hotRadiators: getBool(hj, "no_hot_radiators") != Some(true), stars: match getString(hj, "stars") { Some(c) => c, None => embeddedId() }, inputs: ins }),
+              hotRadiators: getBool(hj, "no_hot_radiators") != Some(true),
+              surveyRules: match getInt(hj, "survey_rules") { Some(n) => n, None => 0 }, stars: match getString(hj, "stars") { Some(c) => c, None => embeddedId() }, inputs: ins }),
             Err(e) => Err(e)
           },
           _ => Err("the header needs seed, kernel and setup")
@@ -138,7 +142,7 @@ export pure func replayRun(r: Run) -> Result[Replayed, string] = replayRunIn(r, 
 export pure func replayRunIn(r: Run, cat: Catalogue) -> Result[Replayed, string] =
   if r.stars != cat.id then Err("the run was played on the ${r.stars} star catalogue, not ${cat.id}")
   else match setupFor(r.setupId) {
-    Some(setup) => Ok(replayIn(r.seed, { setup | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators }, cat, r.inputs)),
+    Some(setup) => Ok(replayIn(r.seed, { setup | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators, surveyRules: r.surveyRules }, cat, r.inputs)),
     None => Err("unknown setup ${r.setupId}")
   }
 

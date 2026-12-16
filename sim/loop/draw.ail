@@ -152,8 +152,12 @@ export pure func years(x: float) -> string =
   if absFloat(x) < 10.0 then formatFixed(x, 2) else if absFloat(x) < 1000.0 then formatFixed(x, 1) else thousands(roundInt(x))
 
 -- Kilograms: whole kg grouped, tonnes past 10 t.
+-- Under half a kilogram a mass keeps two decimals (D-200: a short leg's 0.47 kg or 0.04 kg read
+-- "0 kg"); an exact zero reads 0 kg.
 export pure func kilograms(x: float) -> string =
-  if absFloat(x) >= 10000.0 then "${formatFixed(x / 1000.0, 1)} t" else "${thousands(roundInt(x))} kg"
+  if absFloat(x) >= 10000.0 then "${formatFixed(x / 1000.0, 1)} t"
+  else if absFloat(x) >= 0.5 || x == 0.0 then "${thousands(roundInt(x))} kg"
+  else "${formatFixed(x, 2)} kg"
 
 -- A chance for a person to read (formatting only: the number is the View's). 1% and above as a
 -- whole percentage; under 1% as "1 in N", N to two significant figures ("1 in 30,000"); under one

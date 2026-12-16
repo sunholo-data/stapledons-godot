@@ -46,7 +46,10 @@ import stapledons/sim/loop/draw (ribbonLine, lineText, cells, years, kilograms, 
 import stapledons/sim/loop/tui (lineEvents, frame)
 import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, transcript, frameNow, withMedia, cuesToSend, markCuesSent, feedLog, keysText)
 import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, spireCue, signalSamples, traitSlot)
-import stapledons/sim/evidence (toWorldsBelief, technoStatus)
+import stapledons/sim/evidence (toWorldsBelief, technoStatus, signalOf, QCfc11, QCf4)
+import stapledons/sim/loop/actions (shortLegBeta, lensPlanOf, lensCost)
+import pkg/sunholo/observe/survey (hopMassKg as surveyHopKg)
+import pkg/sunholo/observe/belief (ShortLivedGas, IndustrialGas, HostFGK as BHostFGK, posterior as bPosterior)
 import stapledons/sim/finder (candidate, staleYearsAtArrival)
 import stapledons/sim/strategy_decisions (burnProfilesForTarget, stopoverDilemma)
 import pkg/sunholo/relativity/optics (normalize)
@@ -697,7 +700,7 @@ pure func checkReplayIdentical(seed: int) -> bool {
   let plain = replay(seed, defaultSetup(), map(input, keys));
   let notedRun = replay(seed, defaultSetup(), withNotes(keys));
   let again = replay(seed, defaultSetup(), map(input, keys));
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, inputs: withNotes(keys) };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, inputs: withNotes(keys) };
   let fromFile = match decodeRun(encodeRun(run)) {
     Ok(r2) => length(r2.inputs) == length(keys) && encodeRun(r2) == encodeRun(run)
       && (match replayRun(r2) { Ok(rp) => replayDigest(rp) == replayDigest(plain), Err(_) => false }),
@@ -1765,6 +1768,67 @@ pure func checkHoleSurvey(seed: int) -> bool {
   quiet && lived
 }
 
+-- D-200 (Mark, 2026-12-16): every short leg at physics. A lens look's trip from Sol to the Sun's
+-- focal line (604 AU) flies at the speed that takes 30 days (0.116 c) and costs m_eff 2 atanh(beta)
+-- each way, not the conserve-mass profile's 0.9 c floor (2.96 kg a leg); its clocks and mass still
+-- bind exactly. New games' headers say "survey_rules":1; a header without it (recorded before D-200)
+-- decodes to 0, and its game prices the same look at the old floor.
+pure func checkShortLegsPhysics(seed: int) -> bool {
+  let s0 = newGame(seed, quietSetup());
+  let old = { s0 | setup: { s0.setup | surveyRules: 0 } };
+  match filter(\a. a.kind == "lens", legal(s0)) {
+    [] => false,
+    a :: _ => match (find(\o. o.world == a.target, s0.options)) {
+      None => false,
+      Some(o) => match (lensPlanOf(s0, o), lensPlanOf(old, o)) {
+        (Some(p), Some(q)) => {
+          let lM = norm(sub(p.geom.focalPos, s0.pos)) * 299792458.0 * 31557600.0;
+          let beta = shortLegBeta(lM);
+          near(beta, lM / (299792458.0 * 30.0 * 86400.0), 1.0e-12) && beta > 0.1 && beta < 0.13
+            && near(p.trip.cost.massKg, surveyHopKg(1.0, beta), 1.0e-12) && near(p.trip.cost.earthYears * 365.25, 30.0, 0.001)
+            && q.trip.cost.massKg > 2.9 && q.trip.cruiseBeta >= 0.9 && lensCost(p).massKg < 0.5 && lensCost(q).massKg > 5.8
+            && near(a.cost.massKg, lensCost(p).massKg, 1.0e-12)
+            && contains(headerLine(seed, defaultSetup()), "\"survey_rules\":1")
+            && (match decodeRun(headerLine(seed, { defaultSetup() | surveyRules: 0 })) { Ok(r) => r.surveyRules == 0 && not contains(headerLine(seed, { defaultSetup() | surveyRules: 0 }), "survey_rules"), Err(_) => false })
+            && (match stepKey(s0, a.key) { Ok((s1, _)) => absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - a.cost.massKg) < 0.000001 && absFloat(s1.tau - s0.tau - a.cost.shipYears) < 0.000000001, Err(_) => false })
+        },
+        _ => false
+      }
+    }
+  }
+}
+
+test "shortLegsPhysics (D-200): a lens look's legs are priced at m_eff 2 atanh(beta) at the 30-day speed, not the 0.9 c floor; runs recorded before replay at the floor" { checkShortLegsPhysics(7) }
+
+-- D-200: a sweep's absences teach the galaxy estimate. At the hole, G1 checks 46,036 stars; the
+-- record keeps that count and the worlds kept. Under the D-200 rules the minds expected falls (a
+-- sweep that finds nothing at 46,036 stars rules out the crowded galaxies); under the rules before
+-- (surveyRules 0) the estimate does not move. The View carries only the ship's records (D-68).
+pure func checkSweepNulls(seed: int) -> bool {
+  let (q1, _) = driveSettled(newGame(seed, holeSetup("standard")), ["1s", "y"]);
+  let before = (galaxyOf(q1.knowledge)).mindsExpected;
+  let old = { q1 | setup: { q1.setup | surveyRules: 0 } };
+  match (stepKey(q1, "G1"), stepKey(old, "G1")) {
+    (Ok((n1, _)), Ok((o1, _))) => (match n1.sweeps { [w] => near(w.checked, 46036.0, 1.0) && length(w.found) == length(n1.positions) - length(q1.positions), _ => false })
+      && (galaxyOf(n1.knowledge)).mindsExpected < 0.2 * before && near((galaxyOf(o1.knowledge)).mindsExpected, before, 1.0e-9)
+      && (galaxyOf(n1.knowledge)).worldsLearned == (galaxyOf(q1.knowledge)).worldsLearned,
+    _ => false
+  }
+}
+
+test "sweepNulls (D-200): a sweep's absences lower the ship's minds estimate; runs recorded before D-200 learn nothing from a sweep" { checkSweepNulls(7) }
+
+-- D-200: CFC-11 reads as its own belief row (sunholo/observe 0.7.0 ShortLivedGas): a world showing
+-- CF4 and CFC-11 is likelier technological, and less likely a remnant, than one showing CF4 alone.
+pure func checkShortLivedGas() -> bool = {
+  let both = bPosterior([0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125], BHostFGK, [{ signal: IndustrialGas, detected: true, snr: 20.0 }, { signal: ShortLivedGas, detected: true, snr: 20.0 }]);
+  let cf4 = bPosterior([0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125], BHostFGK, [{ signal: IndustrialGas, detected: true, snr: 20.0 }, { signal: ShortLivedGas, detected: false, snr: 20.0 }]);
+  signalOf(QCfc11) == Some(ShortLivedGas) && signalOf(QCf4) == Some(IndustrialGas)
+    && nthOr(both.p, 4, 0.0) > 0.9 && nthOr(cf4.p, 4, 0.0) < 0.5 && nthOr(cf4.p, 5, 0.0) > nthOr(both.p, 5, 0.0)
+}
+
+test "shortLivedGas (D-200): CFC-11 is weighed by its own row; with CF4 it reads as makers now, CF4 alone as possibly a remnant" { checkShortLivedGas() }
+
 test "holeSurvey: at the hole G1 to G3 sweep the catalogue's FGK stars through the dark lens; taken, the costs bind and finds are candidates; a crew card stops the sweep part-way and G costs the rest" { checkHoleSurvey(7) }
 
 pure func checkBeaconsOffReplays() -> bool {
@@ -2172,6 +2236,9 @@ export pure func loopVm(_u: int) -> string {
     ("choicesFitSmallTerminal", checkChoicesFit(7, 80, 24) && checkChoicesFit(7, 100, 30)),
     ("deepSurvey", checkDeepSurvey(7) && checkDeepSurvey(10)),
     ("holeSurvey", checkHoleSurvey(7)),
+    ("shortLegsPhysics", checkShortLegsPhysics(7)),
+    ("sweepNulls", checkSweepNulls(7)),
+    ("shortLivedGas", checkShortLivedGas()),
     ("ribbonStable", checkRibbonStable()),
     ("arrivalChart", checkArrivalChart(7)),
     ("arrivalReport", checkArrivalReport(126) && checkArrivalReport(7)),
@@ -2265,7 +2332,7 @@ pure func checkArchiveOffline(seed: int) -> bool = {
 pure func checkVoiceRecorded(seed: int) -> bool = {
   let said = "{curious} The light from that star left it before your grandmother was born, Captain.";
   let ins = [{ key: "v", note: None, ask: Some("What do you see?"), reply: Some(said), via: Some("live") }, input("W")];
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, inputs: ins };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, inputs: ins };
   let text = encodeRun(run);
   match decodeRun(text) {
     Err(_) => false,

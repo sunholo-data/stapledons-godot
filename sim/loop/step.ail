@@ -19,12 +19,12 @@ import stapledons/sim/loop/voice (archiveOffline, crewOffline, pickLine, heard, 
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, Ending, Phase, Docked, Planned, InFlight, Survey, Over,
   loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents, Council)
 import stapledons/sim/loop/life (Life, Card, CardOpt, Ctx, newLife, yearTick, yearCrossings, dilemmaOf, isCard, answerCard, speakerName, calmShare, unrestMilli)
-import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions)
+import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions, catalogueFgkRows)
 import stapledons/sim/loop/actions (legal as legalActions)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, catalogueText)
 import stapledons/sim/reach (imagingRadiusLy)
 import stapledons/sim/loop/truth (Truth, WorldPos, newTruthIn, revealFate, scan, scanAtRest, lensScan, lensSweep, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases)
-import stapledons/sim/loop/knowledge (literature, believe, learn, learnArrival, predictAt)
+import stapledons/sim/loop/knowledge (literature, believe, learn, learnAll, SweepEvidence, learnArrival, predictAt)
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
@@ -130,7 +130,7 @@ pure func catalogueEvents(s: GameState) -> [Event] =
 pure func holeOpening(seed: int, setup: Setup, cat: Catalogue) -> GameState {
   let n = setup.earthClockYears;
   let p0 = holeAt(n, 0.0);
-  let s0 = { baseState(seed, setup, cat) | pos: p0, at: holeId(), atName: holeName() };
+  let s0 = { baseState(seed, setup, cat) | pos: p0, at: holeId(), atName: holeName(), fgkRows: catalogueFgkRows(cat) };
   let d = holeStartLy(n);
   let trip = throwPlan(n);
   let emerge = eventNow(s0, "start", "Emergence", "The ship tumbles out of the ergosphere of a spinning black hole, ${lyWords(d)} from the Sun. Nobody aboard remembers how it got there; the Archive is confused.");
@@ -157,8 +157,34 @@ pure func mergePositions(old: [WorldPos], fresh: [WorldPos]) -> [WorldPos] =
 -- universes learn from every fair census world on the chart and every arrival (knowledge.learn),
 -- and every belief is then rebuilt from its records under them (a world's own records left out
 -- of the prior they update).
+-- A sweep's record after this part (D-200): the stars checked and the worlds kept so far.
+pure func sweptNow(ws: [SweepDone], at: string, r: float, to: float, checked: float, found: [string]) -> SweepDone =
+  match find(\w. w.lensAt == at && w.radiusLy == r, ws) {
+    Some(w) => { lensAt: at, radiusLy: r, done: to, checked: w.checked + checked, found: w.found ++ filter(\x. not any(\y. y == x, w.found), found) },
+    None => { lensAt: at, radiusLy: r, done: to, checked: checked, found: found }
+  }
+
+-- What the sweeps taught, from the ship's own records (D-200): each sweep's absences and finds.
+-- A run recorded before D-200 (Setup.surveyRules 0) learned nothing from a sweep as a whole.
+-- Sweeps from the same lens are nested (a wider one passes every star of a narrower one, both
+-- round the sky in longitude from the same start), so a star is counted once: a narrower sweep
+-- keeps only the share of its sky no wider sweep has reached, and only finds no wider sweep kept.
+pure func widerDone(ws: [SweepDone], w: SweepDone) -> float =
+  foldl(\m x. if x.lensAt == w.lensAt && x.radiusLy > w.radiusLy then (if x.done < w.done then (if x.done > m then x.done else m) else w.done) else m, 0.0, ws)
+
+pure func sweepEvidenceOf(s: GameState, w: SweepDone) -> SweepEvidence = {
+  let wider = flatMap(\x. if x.lensAt == w.lensAt && x.radiusLy > w.radiusLy then x.found else [], s.sweeps);
+  let own = filter(\f. not any(\x. x == f, wider), w.found);
+  let left = if w.done > 0.0 then 1.0 - widerDone(s.sweeps, w) / w.done else 0.0;
+  let nulls = (w.checked - intToFloat(length(w.found))) * left;
+  { id: "${w.lensAt}:${show(floatToInt(w.radiusLy))}", nulls: if nulls > 0.0 then nulls else 0.0, finds: filter(\wb. any(\x. x == wb.world, own), s.beliefs) }
+}
+
+pure func sweepEvidence(s: GameState) -> [SweepEvidence] =
+  if s.setup.surveyRules < 1 then [] else map(\w. sweepEvidenceOf(s, w), s.sweeps)
+
 export pure func relearn(s: GameState) -> GameState {
-  let k = learn(s.knowledge, s.beliefs);
+  let k = learnAll(s.knowledge, s.beliefs, sweepEvidence(s));
   { s | knowledge: k, beliefs: map(\wb. believe(k, wb), s.beliefs) }
 }
 
@@ -964,7 +990,7 @@ pure func sweepStep(s: GameState, a: Action) -> (GameState, [Event]) =
         s1t.beliefs, s1t.radioLedger, s1t.knowledge.predictive, match s.fgkRows { Some(rs) => rs, None => [] });
       let s2 = relearn({ s1t | truth: sw.truth, beliefs: mergeBeliefs(s1t.beliefs, sw.beliefs), positions: mergePositions(s1t.positions, sw.positions),
         radioLedger: s1t.radioLedger ++ sw.techno,
-        sweeps: filter(\w. not (w.lensAt == s.at && w.radiusLy == pr.radiusLy), s1t.sweeps) ++ [{ lensAt: s.at, radiusLy: pr.radiusLy, done: to }] });
+        sweeps: filter(\w. not (w.lensAt == s.at && w.radiusLy == pr.radiusLy), s1t.sweeps) ++ [sweptNow(s1t.sweeps, s.at, pr.radiusLy, to, p.stars.fgk * (to - from), map(\pp. pp.world, sw.positions))] });
       let found = length(sw.positions);
       let what = "${formatFixed(100.0 * (to - from), 0)} % of the sky swept. ";
       let text = if found == 0 then "${what}No star's light showed industrial gases." else "${what}${show(found)} ${if found == 1 then "world shows" else "worlds show"} industrial gases: candidates on the chart.";

@@ -455,9 +455,9 @@ pure func withRecord(s: Setup, runFile: Option[string]) -> Setup = match runFile
   Some(text) => match decodeRun(text) {
     Ok(r) => {
       let h = match setupFor(r.setupId) { Some(x) => x, None => s };
-      { h | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators }
+      { h | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators, surveyRules: r.surveyRules }
     },
-    Err(_) => { s | universe: legacyUniverse(), life: false, beacons: false, hotRadiators: true }
+    Err(_) => { s | universe: legacyUniverse(), life: false, beacons: false, hotRadiators: true, surveyRules: 0 }
   }
 }
 
@@ -616,7 +616,8 @@ func loadingNotice(cat: Catalogue) -> () ! {IO} =
     println("")
     println("  302,808 stars out to 326 light-years, each where Gaia and the older surveys measured it.")
     println("  The ship's first look builds the worlds of the 2,241 systems its telescope can image")
-    println("  (within 59 light-years), points its instruments at them, and draws the chart.")
+    println("  (within 59 light-years), points its instruments at them, and draws the chart. It also")
+    println("  lists the catalogue's sun-like stars, the ones the black hole's lens can sweep for minds.")
     println("")
     println("  This takes about a minute (ailang#2797: the game runs on the slow interpreter for now).")
     println("  STARS=embedded starts the old 32-star game in a few seconds.")

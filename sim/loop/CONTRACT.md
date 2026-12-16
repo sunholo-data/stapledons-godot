@@ -148,6 +148,14 @@ New games (`Setup.hotRadiators` false; the run header says `"no_hot_radiators":t
 and refuse it, and every rest keeps the 300 K trickle above. A header without that field was
 recorded before D-197 and replays with the project as it was played, as follows.
 
+**Short legs at physics (D-200, Mark 2026-12-16).** A lens look's trip out and back, a survey tour's
+legs and its way back are flown at the speed that takes 30 days (Design), no slower than 0.01 c, and
+cost m_eff · 2 atanh β each (m_eff 1 kg; `actions.shortLeg`, observe survey.hopMassKg); a leg that
+would need more than the conserve-mass profile's 0.9 c keeps the profile. To the Sun's focal line
+(604 AU): 0.116 c, 0.23 kg and 30 days each way. New games (`Setup.surveyRules` 1; the run header
+says `"survey_rules":1`) price so and learn from a sweep's absences; a header without the field was
+recorded before D-200 and replays at the 0.9 c floor without that learning.
+
 **The hot radiators, in runs recorded before D-197** (kind `build`, key `u`, while docked, once, when 20 kg is
 free): 20 kg of free mass becomes radiators and an energy store that run at **1,000 K** (RES-5,
 7.13 GW) from one ship year later, whatever the ship does meanwhile. No clock moves at the key.
@@ -320,10 +328,14 @@ costs elsewhere; each star costs the settle floor (10 minutes, Design); the swee
 costs the hover. The sweep reads gases only (CF4, CFC-11); night lights and radio need a single
 look. It keeps only stars whose light shows an industrial gas: such a world appears on the chart
 with its records and the technosignature candidate; a star whose light shows nothing is not kept
-(the ship learns nothing it would show). The light read at each star left it when the sweep passed
+as a world, but is counted (below). CFC-11 is weighed by its own belief row (observe 0.7.0
+ShortLivedGas, D-200), CF4 by IndustrialGas. The light read at each star left it when the sweep passed
 that star (the sweep goes round the sky in longitude about the hole, `truth.sweepAt`).
-`GameState.sweeps` ([`SweepDone`] `{lensAt, radiusLy, done}`) records how much of each sweep is
-done; a crew card stops a sweep part-way (its share of the mass is charged), and the key later
+`GameState.sweeps` ([`SweepDone`] `{lensAt, radiusLy, done, checked, found}`) records how much of each sweep is
+done, the stars it has checked and the worlds it kept. Since D-200 those absences teach the galaxy
+estimate (`knowledge.learnAll`: each star with no gas weighs 1 − η · the IndustrialGas row against
+each universe's state shares, η = 0.2; each find its own records); `galaxy.worldsLearned` still
+counts worlds only; a crew card stops a sweep part-way (its share of the mass is charged), and the key later
 costs only the rest; a wider sweep's progress covers a narrower one. Events: `deep_survey` at the
 start and at the end ("The sweep is done" or "The sweep stops", with what it found).
 
