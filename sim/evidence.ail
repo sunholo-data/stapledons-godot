@@ -66,7 +66,7 @@ import pkg/sunholo/worlds/propagate (Belief as WorldsBelief)
 import pkg/sunholo/worlds/occurrence (MDwarf)
 import pkg/sunholo/worlds/planet_model (centralRadiusEarth)
 import pkg/sunholo/observe/lightcone (seenAt)
-import pkg/sunholo/observe/belief (Signal, O2, O2CH4, RedEdge, Leakage, Beacon, IndustrialGas, NightLights, HostClass, HostFGK, HostM, Observation as BeliefObs, Posterior, likelihood, stateOfIndex, posterior, pLife, pMind, pLifeCeiling)
+import pkg/sunholo/observe/belief (Signal, O2, O2CH4, RedEdge, Leakage, Beacon, IndustrialGas, NightLights, ShortLivedGas, HostClass, HostFGK, HostM, Observation as BeliefObs, Posterior, likelihood, stateOfIndex, posterior, pLife, pMind, pLifeCeiling)
 import pkg/sunholo/observe/belief (Technological as BTechnological)
 import pkg/sunholo/observe/constants (pi, lightYearM, auM, earthRadiusM, solarRadiusM, snrHint, snrStrong)
 import pkg/sunholo/observe/photon (Blackbody, planetContrast, photonRate, snr as photonSnr, darkRate)
@@ -691,12 +691,11 @@ export pure func observeAtCruise(s:Suite,ts:[Target],obs:Vec3,time:float,heading
 
 -- ---------- for RT2b and for byte comparisons ----------
 -- The belief model's signal for a quantity; the census has none.
--- CFC-11 has no row of its own in the belief model (one IndustrialGas row, read here from CF4):
--- it is recorded and shown, and makes a world a minds candidate, but adds nothing to the
--- posterior (a departure, D-196; the pure option is a row for a short-lived gas).
+-- CF4 reads as the long-lived IndustrialGas row; CFC-11, from observe 0.7.0 (D-200), as its own
+-- ShortLivedGas row: gone within a century of its makers, so it separates them from a remnant.
 export pure func signalOf(q:Quantity) -> Option[Signal] = match q {
  QPlanet=>None,QOxygen=>Some(O2),QOxygenMethane=>Some(O2CH4),QRedEdge=>Some(RedEdge),QLeakage=>Some(Leakage),QBeacon=>Some(Beacon),
- QCf4=>Some(IndustrialGas),QCfc11=>None,QNightLights=>Some(NightLights)
+ QCf4=>Some(IndustrialGas),QCfc11=>Some(ShortLivedGas),QNightLights=>Some(NightLights)
 }
 -- A technosignature read in a lens look (D-196).
 export pure func isTechnoQ(q:Quantity) -> bool = q==QCf4 || q==QCfc11 || q==QNightLights
