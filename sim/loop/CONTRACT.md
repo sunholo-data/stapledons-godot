@@ -152,9 +152,13 @@ recorded before D-197 and replays with the project as it was played, as follows.
 legs and its way back are flown at the speed that takes 30 days (Design), no slower than 0.01 c, and
 cost m_eff · 2 atanh β each (m_eff 1 kg; `actions.shortLeg`, observe survey.hopMassKg); a leg that
 would need more than the conserve-mass profile's 0.9 c keeps the profile. To the Sun's focal line
-(604 AU): 0.116 c, 0.23 kg and 30 days each way. New games (`Setup.surveyRules` 1; the run header
-says `"survey_rules":1`) price so and learn from a sweep's absences; a header without the field was
-recorded before D-200 and replays at the 0.9 c floor without that learning.
+(604 AU): 0.116 c, 0.23 kg and 30 days each way. New games (`Setup.surveyRules` 1 or more; the run header
+says `"survey_rules":1` or `2`) price so and learn from a sweep's absences; a header without the field was
+recorded before D-200 and replays at the 0.9 c floor without that learning. From D-201 (Mark
+2026-12-16) new games write `"survey_rules":2`: the galaxy estimate also reads an ended world's
+long-lived gas (CF4) as fading with the time since its end (`sunholo/observe` 0.8.0 `GasFade`,
+per universe; loop-lab §1.6 departure 19); a header with `"survey_rules":1` replays with the
+constant row.
 
 **Hop speeds (D-201, Mark 2026-12-16).** The captain picks a short hop's speed. Every lens look and
 a star's deep survey are legal at three speeds (`actions.hopSpeeds`), each a rule for every leg of

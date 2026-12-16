@@ -24,7 +24,7 @@ import stapledons/sim/loop/actions (legal as legalActions)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, catalogueText)
 import stapledons/sim/reach (imagingRadiusLy)
 import stapledons/sim/loop/truth (Truth, WorldPos, newTruthIn, revealFate, scan, scanAtRest, lensScan, lensSweep, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases)
-import stapledons/sim/loop/knowledge (literature, believe, learn, learnAll, SweepEvidence, learnArrival, predictAt)
+import stapledons/sim/loop/knowledge (literature, believe, learn, learnAllWith, SweepEvidence, learnArrival, predictAt)
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
@@ -183,8 +183,10 @@ pure func sweepEvidenceOf(s: GameState, w: SweepDone) -> SweepEvidence = {
 pure func sweepEvidence(s: GameState) -> [SweepEvidence] =
   if s.setup.surveyRules < 1 then [] else map(\w. sweepEvidenceOf(s, w), s.sweeps)
 
+-- From D-201 (Setup.surveyRules 2) an ended world's long-lived gas fades with the time since its
+-- end in the weighing (knowledge.learnAllWith); runs recorded with surveyRules 1 or 0 replay without.
 export pure func relearn(s: GameState) -> GameState {
-  let k = learnAll(s.knowledge, s.beliefs, sweepEvidence(s));
+  let k = learnAllWith(s.knowledge, s.beliefs, sweepEvidence(s), s.setup.surveyRules >= 2);
   { s | knowledge: k, beliefs: map(\wb. believe(k, wb), s.beliefs) }
 }
 

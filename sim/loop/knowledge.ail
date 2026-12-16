@@ -40,11 +40,11 @@ module stapledons/sim/loop/knowledge
 -- a star of unknown age, the galaxy's average world. The weights are the same in every class:
 -- they are the universes', not the stars'.
 
-import stapledons/sim/evidence (WorldBelief, Observation, QPlanet, beliefOf, evidenceOf)
+import stapledons/sim/evidence (WorldBelief, Observation, QPlanet, beliefOf, evidenceOf, evidenceFadedOf, hasGasRecord)
 import stapledons/sim/finder (Prediction, ExactLaw, NoPrediction, BadLightAge, BadTravelTime, Refused)
 import stapledons/sim/loop/types (GalaxyView)
 import stapledons/sim/universe (hzWorldsWithin, epicSectorRadiusLy, hzWorldsPerStar)
-import pkg/sunholo/observe/belief (likelihoodRow, IndustrialGas, HostFGK)
+import pkg/sunholo/observe/belief (likelihoodRow, likelihoodRowFaded, IndustrialGas, HostFGK, GasFade, GasEpoch, gasFadeOf, noGasFade, cappedLogUniformMeanYr)
 import pkg/sunholo/worlds/ensemble (Node, defaultGrid, priorNodes, mixVectors, reweigh)
 import pkg/sunholo/worlds/baseline (baseline)
 import pkg/sunholo/worlds/epoch_statistics (stateShares)
@@ -364,6 +364,62 @@ pure func sameLearned(a: [Learned], b: [Learned]) -> bool =
 
 export pure func learn(k0: Knowledge, beliefs: [WorldBelief]) -> Knowledge = learnAll(k0, beliefs, [])
 
+-- ------------------------------------------------------------------ the gas fades (D-201)
+-- An ended world's long-lived industrial gas (CF4) does not last for ever: the truth (sim/evidence
+-- technoAt) shows it only while it stays at or above 1 PAL, observe belief.industrialGasLastsYr(L)
+-- years after L years of industry (40,498 for a century, 515,276 at the steady state). The
+-- IndustrialGas row gives a remnant 0.15 and an ecocide 0.30 whenever they ended, so a sweep's
+-- million absences ruled out universes with many dead civilisations far too hard (loop-lab §1.6,
+-- departure 19). Under the D-201 rules (Setup.surveyRules 2) each universe reads the row faded
+-- under its own prior on the time since the end: observe 0.8.0 belief.gasFadeOf on the universe's
+-- epoch (worlds history: onset uniform over the window, so the time since the end is uniform on
+-- [0, W/2 - L]; a collapse's traces last log-uniform on [remnantLo, remnantHi], then it is Complex
+-- again with its gas perhaps still there). Nothing here reads a history: only the universes'
+-- parameters and shares, which the ship holds already (D-68).
+-- The share of worlds whose makers collapsed at any time in the ended span is read from the
+-- universe's own Remnant share (stateShares: lineage x collapse share x E[min(T, ended)] / W, so
+-- collapsed = remnant x ended / E[min(T, ended)]), not from worlds' history module (D-68: in the
+-- kernel only truth.ail reads histories).
+pure func gasEpochOf(p: WorldParams, s: [float]) -> GasEpoch = {
+  let ended = p.windowYr / 2.0 - p.lifetimeYr;
+  let traceMean = if ended > 0.0 then cappedLogUniformMeanYr(p.remnantLoYr, p.remnantHiYr, ended) else 0.0;
+  { industrialYr: p.lifetimeYr, endedYr: ended, traceLoYr: p.remnantLoYr, traceHiYr: p.remnantHiYr,
+    collapsedShare: if traceMean > 0.0 then nthOr(s, 5, 0.0) * ended / traceMean else 0.0,
+    complexShare: nthOr(s, 2, 0.0) }
+}
+
+-- Each universe's fade at these parameters and shares (the base class or a star's age class).
+pure func fadesOf(ps: [WorldParams], ss: [[float]]) -> [GasFade] = zipWith(\p s. gasFadeOf(gasEpochOf(p, s)), ps, ss)
+
+-- A world's evidence is affine in each state's gas entry (observe belief: p x there + (1 - p) x
+-- absent, the gas's factor alone depends on it), and a fade moves the ended entries from the
+-- row's (f = 1) to the misread rate (f = 0) and the Complex entry from the row's (q = 0) to the
+-- Remnant's (q = 1). So two evaluations hold every universe's evidence exactly: `full` with no
+-- fade, `none` with every ended entry gone and every Complex world a faded collapse; universe u's
+-- is none + (full - none) f_u on the ended states, full + (none - full) q_u on Complex, full
+-- elsewhere. Both carry the same factor of the records (evidenceFadedOf).
+type GasEnds = { full: [float], none: [float] }
+pure func gasEnds(wb: WorldBelief) -> GasEnds =
+  { full: evidenceFadedOf(wb.hostClass, wb.records, noGasFade()),
+    none: evidenceFadedOf(wb.hostClass, wb.records, { remnant: 0.0, transcended: 0.0, ecocide: 0.0, complexTraces: 1.0 }) }
+pure func between(a: float, b: float, t: float) -> float = a + (b - a) * t
+pure func evidenceAt(g: GasEnds, f: GasFade) -> [float] = {
+  let x = \i. nthOr(g.full, i, 0.0);
+  let y = \i. nthOr(g.none, i, 0.0);
+  [x(0), x(1), between(x(2), y(2), f.complexTraces), x(3), x(4), between(y(5), x(5), f.remnant), between(y(6), x(6), f.transcended), between(y(7), x(7), f.ecocide)]
+}
+
+-- For loop-test gasFade: every universe's fade in the base class, and a world's evidence under a
+-- fade the way the weighing builds it (evidenceAt over gasEnds).
+export pure func baseGasFades(k: Knowledge) -> [GasFade] = fadesOf(map(\n. n.params, k.nodes), k.shares)
+export pure func evidenceUnderFade(wb: WorldBelief, f: GasFade) -> [float] = evidenceAt(gasEnds(wb), f)
+
+-- Per universe, log P(a world's records), its gas read under that universe's fade.
+pure func fadedMarginals(ss: [[float]], fades: [GasFade], wb: WorldBelief) -> [float] = {
+  let g = gasEnds(wb);
+  zipWith(\s f. logOf(dot(s, evidenceAt(g, f))), ss, fades)
+}
+
 -- D-200: what a blind sweep taught (truth-free: the ship's own count of the stars it checked and
 -- the worlds it kept). A sweep picks its stars without regard to what lives there, so its finds
 -- and its absences together are a fair sample: `nulls` stars where no industrial gas showed, and
@@ -376,19 +432,40 @@ export type SweepEvidence = { id: string, nulls: float, finds: [WorldBelief] }
 
 pure func gasRow() -> [float] = likelihoodRow(IndustrialGas, HostFGK)
 
-pure func sweepLearned(k: Knowledge, e: SweepEvidence) -> Learned = {
+-- Before D-201 (fading false: runs recorded with surveyRules 1) every universe read the constant
+-- row; from D-201 each reads its own faded row (above), for the absences and the finds alike.
+pure func sweepLearned(k: Knowledge, e: SweepEvidence, fading: bool) -> Learned = {
   let eta = hzWorldsPerStar();
-  let row = gasRow();
-  let findLik = foldl(\acc wb. addAll(acc, map(\s. logOf(dot(s, evidenceOf(wb.hostClass, wb.records))), k.shares)), map(\s. 0.0, k.shares), e.finds);
-  { world: "sweep:${e.id}", logLik: addAll(map(\s. e.nulls * logOf(1.0 - eta * dot(s, row)), k.shares), findLik), groups: [] }
+  if fading then {
+    let fades = fadesOf(map(\n. n.params, k.nodes), k.shares);
+    let findLik = foldl(\acc wb. addAll(acc, fadedMarginals(k.shares, fades, wb)), map(\s. 0.0, k.shares), e.finds);
+    let nullLik = zipWith(\s f. e.nulls * logOf(1.0 - eta * dot(s, likelihoodRowFaded(IndustrialGas, HostFGK, f))), k.shares, fades);
+    { world: "sweep:${e.id}", logLik: addAll(nullLik, findLik), groups: [] }
+  } else {
+    let row = gasRow();
+    let findLik = foldl(\acc wb. addAll(acc, map(\s. logOf(dot(s, evidenceOf(wb.hostClass, wb.records))), k.shares)), map(\s. 0.0, k.shares), e.finds);
+    { world: "sweep:${e.id}", logLik: addAll(map(\s. e.nulls * logOf(1.0 - eta * dot(s, row)), k.shares), findLik), groups: [] }
+  }
 }
 
-export pure func learnAll(k0: Knowledge, beliefs: [WorldBelief], sweeps: [SweepEvidence]) -> Knowledge {
+-- A census world's log marginals: under D-201 a world with a CF4 record reads it under each
+-- universe's fade, at its star's age class; every other world's evidence does not depend on a fade.
+pure func censusMarginals(k: Knowledge, wb: WorldBelief, fading: bool) -> [float] =
+  if fading && hasGasRecord(wb.records) then {
+    let ss = sharesFor(k, wb.host);
+    fadedMarginals(ss, fadesOf(paramsFor(k, wb.host), ss), wb)
+  } else logMarginals(k, wb.host, evidenceOf(wb.hostClass, wb.records))
+
+export pure func learnAll(k0: Knowledge, beliefs: [WorldBelief], sweeps: [SweepEvidence]) -> Knowledge = learnAllWith(k0, beliefs, sweeps, false)
+
+-- fading: the D-201 rules (Setup.surveyRules >= 2; step.relearn): the long-lived gas of an ended
+-- world fades with the time since its end, in every universe's weighing (above).
+export pure func learnAllWith(k0: Knowledge, beliefs: [WorldBelief], sweeps: [SweepEvidence], fading: bool) -> Knowledge {
   let k = classesFor(k0, map(\wb. wb.host, beliefs));
   let swept = flatMap(\e. map(\wb. wb.world, e.finds), sweeps);
   let fair = filter(\wb. fairWorld(wb) && not arrivedWorld(k, wb.world) && not any(\w. w == wb.world, swept), beliefs);
-  let bare = map(\wb. { world: wb.world, logLik: logMarginals(k, wb.host, evidenceOf(wb.hostClass, wb.records)), groups: [] }, fair);
-  let sw = map(\e. sweepLearned(k, e), sweeps);
+  let bare = map(\wb. { world: wb.world, logLik: censusMarginals(k, wb, fading), groups: [] }, fair);
+  let sw = map(\e. sweepLearned(k, e, fading), sweeps);
   if k.fresh && sameLearned(bare ++ sw, k.learned) then k
   else {
     let everything = bare ++ sw ++ k.arrivals;
