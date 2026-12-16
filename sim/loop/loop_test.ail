@@ -44,7 +44,9 @@ import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, r
 import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops, nowItems)
 import stapledons/sim/loop/draw (ribbonLine, lineText, cells, years, kilograms, chance, chanceShort, fixed, thousands, roundInt)
 import stapledons/sim/loop/tui (lineEvents, frame)
-import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, transcript, frameNow, withMedia, cuesToSend, markCuesSent, feedLog, keysText)
+import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, transcript, frameNow, withMedia, cuesToSend, markCuesSent, feedLog, keysText,
+  PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, inFlight, adoptLate, forgetPainting, landedFor, pictureRequest, pictureWhy, paintRefusal,
+  pictureLine, pictureOfLine, picturesWanted)
 import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, spireCue, signalSamples, traitSlot)
 import stapledons/sim/evidence (toWorldsBelief, technoStatus)
 import stapledons/sim/finder (candidate, staleYearsAtArrival)
@@ -2148,6 +2150,78 @@ pure func checkPictureDaylight() -> bool {
 
 test "pictureDaylight: the starlight's blackbody colour is in the key and the prompt (K faintly orange, M orange-red, F blue-white, G white)" { checkPictureDaylight() }
 
+-- view-bank M1 (§0, AC8 and AC12 in their pure part): the arrival's picture is recorded `none`
+-- with why `pending` when the player plays on while it paints; the key pressed is an input of the
+-- game; the answer that lands later is adopted at that tick (`via live`, `late`, after the inputs
+-- played by then) and shown; its key log replays to the same run file and transcript; and the
+-- inputs are those of the same keys with pictures off.
+pure func picRec(via: string, sha: string, why: string) -> PictureRec = { at: 0, key: "", sha256: sha, via: via, shownKey: if sha == "" then "" else "k", world: "", note: paintRefusal(why), why: why, late: false }
+pure func paintedLine(req: string, sha: string) -> string =
+  "{\"v\":1,\"type\":\"result\",\"req\":\"${req}\",\"status\":\"ok\",\"kind\":\"world\",\"sha256\":\"${sha}\",\"body\":\"{}\",\"asset\":{\"path\":\"blobs/ab/${sha}.jpg\"},\"meta\":{\"model\":\"m\",\"usd\":0.039}}"
+pure func checkPictureLateAdopt(seed: int) -> bool {
+  let s0 = withPictures(start(seed, defaultSetup(), "default"), true);
+  let arrived = feedLine(s0, "1py");
+  match wantedPicture(arrived) {
+    None => false,
+    Some(p) => {
+      let pend = answerPicture(arrived, picRec("none", "", "pending"));
+      let played = feedLine(pend, "1");
+      let sha = "b2ded8966775a965ad2838413f83e3c0a70d67be275f21933629c512231ba394";
+      let reqs = pictureRequest(p, 1000002, seed);
+      let landed = landedFor(reqs, paintedLine("1000002", sha), p.key);
+      let late = match landed { Some(Ok(pt)) => adoptLate(played, { at: 0, key: p.key, sha256: pt.sha256, via: "live", shownKey: p.key, world: p.world, note: "", why: "", late: true }), _ => played };
+      let off = feedLine(feedLine(start(seed, defaultSetup(), "default"), "1py"), "1");
+      let replayed = feedLog(withPictures(start(seed, defaultSetup(), "default"), true), lines(keysText(late)));
+      let pics = filter(\l. startsWith(l, "{\"kind\":\"picture\""), lines(runText(late)));
+      length(inFlight(pend)) == 1 && length(inFlight(late)) == 0 &&
+      contains(reqs, "\"canonical\":\"${canonical(p.conds)}\"") &&
+      length(played.inputs) == length(arrived.inputs) + 1 &&
+      (match pictureNow(pend) { Some(r) => r.via == "none" && r.why == "pending", None => false }) &&
+      (match pictureNow(late) { Some(r) => r.via == "live" && r.late && r.sha256 == sha && r.at == length(played.inputs), None => false }) &&
+      length(pics) == 2 &&
+      (match pics { a :: b :: _ => contains(a, "\"via\":\"none\"") && contains(a, "\"why\":\"pending\"") && contains(b, "\"late\":true") && contains(b, "\"after\":${show(length(played.inputs))}"), _ => false }) &&
+      runText(replayed) == runText(late) && transcript(replayed) == transcript(late) &&
+      filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(runText(late))) == filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(runText(off))) &&
+      runText(adoptLate(late, { at: 0, key: p.key, sha256: sha, via: "live", shownKey: p.key, world: p.world, note: "", why: "", late: true })) == runText(late) &&
+      length(inFlight(forgetPainting(pend, p.key))) == 0 &&
+      length(inFlight(adoptLate({ played | painting: inFlight(played) ++ inFlight(played) }, { at: 0, key: p.key, sha256: sha, via: "live", shownKey: p.key, world: p.world, note: "", why: "", late: true }))) == 1 &&
+      length(inFlight(forgetPainting({ played | painting: inFlight(played) ++ inFlight(played) }, p.key))) == 0
+    }
+  }
+}
+
+test "pictureLateAdopt: a paint the player plays past is recorded pending, the key is an input, the late answer is adopted at its tick and replays; inputs as with pictures off" { checkPictureLateAdopt(126) }
+
+-- Every `none` says why; the reasons map as the design says; old picture lines (no why, no late)
+-- read back and re-encode unchanged; an answer is found by the request's key, a refusal is an Err,
+-- nothing yet is None; a run's key log gives back the pictures its game wanted, conditions included.
+pure func checkPictureReasons(seed: int) -> bool {
+  let old = "<picture {\"key\":\"k\",\"sha256\":\"\",\"via\":\"none\",\"shown\":\"\",\"world\":\"w\"}>";
+  let s1 = feedLine(withPictures(start(seed, defaultSetup(), "default"), true), "1py");
+  let wanted = match wantedPicture(s1) { Some(p) => [p], None => [] };
+  let keyed = answerPicture(s1, picRec("none", "", "skipped"));
+  pictureWhy("skipped", true) == "no_corpus" && pictureWhy("cap", true) == "no_corpus" && pictureWhy("skipped", false) == "skipped" &&
+  pictureWhy("pending", true) == "pending" && pictureWhy("timeout", false) == "timeout" && pictureWhy("budget", true) == "budget" &&
+  paintRefusal("pending") != "" && paintRefusal("timeout") != "" && paintRefusal("no_corpus") != "" && paintRefusal("skipped") == "" && paintRefusal("") == "" &&
+  (match pictureOfLine(old) { Some(r) => r.why == "" && not r.late && pictureLine(r) == old, None => false }) &&
+  (match pictureOfLine(pictureLine({ picRec("none", "", "timeout") | late: true })) { Some(r) => r.why == "timeout" && r.late, None => false }) &&
+  length(inFlight(keyed)) == 0 &&
+  contains(runText(keyed), "\"why\":\"skipped\"") &&
+  (match wanted {
+    p :: _ => {
+      let reqs = pictureRequest(p, 1000002, seed);
+      landedFor(reqs, "", p.key) == None &&
+      (match landedFor(reqs, "{\"v\":1,\"type\":\"result\",\"req\":\"1000002\",\"status\":\"error\",\"code\":\"budget\"}", p.key) { Some(Err(c)) => c == "budget", _ => false }) &&
+      landedFor(reqs, paintedLine("1000003", "ab"), p.key) == None &&
+      landedFor(reqs, paintedLine("1000002", "ab"), "another") == None &&
+      (match picturesWanted(start(seed, defaultSetup(), "default"), lines(keysText(keyed))) { q :: _ => q.key == p.key && sha256Hex(canonical(q.conds)) == p.key, [] => false })
+    },
+    [] => false
+  })
+}
+
+test "pictureReasons: every none says why (pending, timeout, skipped, cap, no_corpus or the refusal); old lines read back unchanged; answers are matched by key; a key log gives back its wanted pictures" { checkPictureReasons(126) }
+
 test "pictureLockPhysics: Earth at 1 AU spins (about 5 Gyr to lock); an M-dwarf habitable-zone Earth locks fast" { checkPictureLockPhysics() }
 
 export pure func loopVm(_u: int) -> string {
@@ -2228,6 +2302,8 @@ export pure func loopVm(_u: int) -> string {
     ("pictureLockPhysics", checkPictureLockPhysics()),
     ("pictureTraitSlot", checkPictureTraitSlot()),
     ("pictureDaylight", checkPictureDaylight()),
+    ("pictureLateAdopt", checkPictureLateAdopt(126)),
+    ("pictureReasons", checkPictureReasons(126)),
     ("fateRules", checkFateRules()),
     ("fateAtN", checkFateAtN(7) && checkFateAtN(11)),
     ("holeLensPhysics", checkHoleLensPhysics()),

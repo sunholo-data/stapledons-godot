@@ -26,7 +26,7 @@ pictures-publish: ## D-193 maintainers (gcloud): share the pictures painted here
 # has complex life) in plain mode with a fixture corpus: the arrival's picture is the corpus's (exact
 # key), recorded in the run file by key and sha256; its replay reproduces every screen and input
 # offline; with the exact picture missing, the nearest that may stand in (the same life and star
-# class) is shown and labelled; with pictures off nothing is asked or recorded and the inputs are
+# class) is shown and labelled, and records why (`skipped`: no painter in plain mode); with pictures off nothing is asked or recorded and the inputs are
 # the same. Never live: AI_LIVE is dropped and no voices directory is given. Each run gets a fresh
 # directory under SCRATCH.
 LOOP_PIC_FIX := tests/fixtures/loop/pictures
@@ -42,6 +42,8 @@ loop-pictures-test: ## D-193: a scripted arrival shows the corpus's picture (exa
 	grep -q "\"kind\":\"picture\",\"after\":2,\"key\":\"$(LOOP_PIC_KEY)\",\"sha256\":\"$$sha\",\"via\":\"corpus\"" $$d/exact/pic-126.ndjson || { cat $$d/exact/pic-126.ndjson; echo "loop-pictures-test: FAIL the exact picture is not recorded by key and sha256"; exit 1; }; \
 	grep -q '"via":"nearest","shown":"0000000000000000000000000000000000000000000000000000000000000001"' $$d/near/pic-126.ndjson || { cat $$d/near/pic-126.ndjson; echo "loop-pictures-test: FAIL the nearest picture (same life, a K star) did not stand in"; exit 1; }; \
 	grep -q 'a similar world' $$d/near/pic-126.md || { echo "loop-pictures-test: FAIL the stand-in is not labelled"; exit 1; }; \
+	grep -q '"via":"nearest",.*"why":"skipped"' $$d/near/pic-126.ndjson || { cat $$d/near/pic-126.ndjson; echo "loop-pictures-test: FAIL the stand-in does not record why the key's own picture is missing (view-bank M1)"; exit 1; }; \
+	! grep -q '"via":"corpus",.*"why"' $$d/exact/pic-126.ndjson || { echo "loop-pictures-test: FAIL the corpus's own picture records a reason"; exit 1; }; \
 	! grep -q '"kind":"picture"' $$d/off/pic-126.ndjson || { echo "loop-pictures-test: FAIL pictures off recorded a picture"; exit 1; }; \
 	test "$$(grep '"kind":"input"' $$d/exact/pic-126.ndjson)" = "$$(grep '"kind":"input"' $$d/off/pic-126.ndjson)" || { echo "loop-pictures-test: FAIL pictures changed the inputs (AC15)"; exit 1; }; \
 	for case in exact near; do $(MAKE) --no-print-directory play-replay RUN=$$d/$$case/pic-126.ndjson || { echo "loop-pictures-test: FAIL the $$case run does not replay offline"; exit 1; }; done; \

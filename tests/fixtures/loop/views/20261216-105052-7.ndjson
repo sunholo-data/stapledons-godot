@@ -1,0 +1,14 @@
+{"kind":"header","seed":7,"kernel":"loop-kernel-0.1.0","setup":"canon-standard","universe":"select","life":true,"beacons":true,"no_hot_radiators":true}
+{"kind":"input","key":"3p"}
+{"kind":"input","key":"y"}
+{"kind":"input","key":"2"}
+{"kind":"input","key":"3p"}
+{"kind":"input","key":"y"}
+{"kind":"input","key":"2"}
+{"kind":"picture","after":2,"key":"b85af35cf9987b5b2cd46ddeb0fa96ce0345487d1355ea9c09be8cab1d757d67","sha256":"","via":"none","shown":"","world":"synth:Lalande21185:hz"}
+{"kind":"picture","after":5,"key":"77585bc73014c2cb913f13eddd37363c124e9fbb4009e8dc93d2ebea57d49612","sha256":"8c61ad55b71c877dc4488eb37621f77396296e18a9d911349ec4d1674739c5af","via":"live","shown":"77585bc73014c2cb913f13eddd37363c124e9fbb4009e8dc93d2ebea57d49612","world":"synth:61Cygni:hz"}
+{"kind":"cue","after":0,"cue":"spire","key":"c9cb20aff2e3e22006da6885138484c9ba2434b61a7a9f742e3f6693923a4de6","canonical":"cue/1|spire"}
+{"kind":"cue","after":2,"cue":"drive","key":"bf08ff81b5a686cf3f61d063abdf34c1ec4950b266f05aec28dd95c0dcc742ce","canonical":"cue/1|drive|cents=1200|profile=relativistic_push"}
+{"kind":"cue","after":2,"cue":"arrival","key":"d50ce5cc41564522db3995f60593eb63a30cfd968fb39c1ad8ddb5fa9f799ef4","canonical":"cue/1|arrival"}
+{"kind":"cue","after":5,"cue":"drive","key":"bf08ff81b5a686cf3f61d063abdf34c1ec4950b266f05aec28dd95c0dcc742ce","canonical":"cue/1|drive|cents=1200|profile=relativistic_push"}
+{"kind":"cue","after":5,"cue":"arrival","key":"d50ce5cc41564522db3995f60593eb63a30cfd968fb39c1ad8ddb5fa9f799ef4","canonical":"cue/1|arrival"}
