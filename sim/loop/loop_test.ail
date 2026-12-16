@@ -18,7 +18,7 @@ import stapledons/sim/loop/voice (archiveOffline, crewOffline, accept, outOfWorl
 import stapledons/sim/markers (parseLine, displayText)
 import stapledons/sim/loop/bask (baskAt, heatCeilingW, absorbedW, heatLimitAu, massEnergyKg, baskDistanceAu, restGainKg, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears)
 import stapledons/sim/loop/stars (loopStarRows, starLuminositySun, starName, loopStarAges, starAgeEstimate)
-import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote, ageClassError, classesFor)
+import stapledons/sim/loop/knowledge (literature, galaxyOf, predictAt, groupsWith, priorFor, starAgeNote, ageClassError, classesFor, baseGasFades, evidenceUnderFade)
 import stapledons/sim/lab_source (trueAgeYr, agedParamsFor, sourceAges)
 import stapledons/sim/data/star_ages (ageEstimateOf)
 import pkg/sunholo/worlds/age (AgeNormal, AgeUnknown, discLineageShare)
@@ -52,6 +52,8 @@ import stapledons/sim/evidence (toWorldsBelief, technoStatus, signalOf, QCfc11, 
 import stapledons/sim/loop/actions (shortLegBeta, lensPlanOf, lensCost)
 import pkg/sunholo/observe/survey (hopMassKg as surveyHopKg)
 import pkg/sunholo/observe/belief (ShortLivedGas, IndustrialGas, HostFGK as BHostFGK, posterior as bPosterior)
+import pkg/sunholo/observe/belief (GasFade, gasFadeValid, likelihoodRowFaded, industrialGasLastsYr)
+import stapledons/sim/evidence (WorldBelief as EvBelief, DirectImaging, Strong, QOxygen, evidenceFadedOf, beliefOf as evBeliefOf)
 import stapledons/sim/finder (candidate, staleYearsAtArrival)
 import stapledons/sim/strategy_decisions (burnProfilesForTarget, stopoverDilemma)
 import pkg/sunholo/relativity/optics (normalize)
@@ -1773,8 +1775,8 @@ pure func checkHoleSurvey(seed: int) -> bool {
 -- D-200 (Mark, 2026-12-16): every short leg at physics. A lens look's trip from Sol to the Sun's
 -- focal line (604 AU) flies at the speed that takes 30 days (0.116 c) and costs m_eff 2 atanh(beta)
 -- each way, not the conserve-mass profile's 0.9 c floor (2.96 kg a leg); its clocks and mass still
--- bind exactly. New games' headers say "survey_rules":1; a header without it (recorded before D-200)
--- decodes to 0, and its game prices the same look at the old floor.
+-- bind exactly. New games' headers say "survey_rules":2 (D-201; 1 from D-200); a header without it
+-- (recorded before D-200) decodes to 0, and its game prices the same look at the old floor.
 pure func checkShortLegsPhysics(seed: int) -> bool {
   let s0 = newGame(seed, quietSetup());
   let old = { s0 | setup: { s0.setup | surveyRules: 0 } };
@@ -1790,7 +1792,8 @@ pure func checkShortLegsPhysics(seed: int) -> bool {
             && near(p.trip.cost.massKg, surveyHopKg(1.0, beta), 1.0e-12) && near(p.trip.cost.earthYears * 365.25, 30.0, 0.001)
             && q.trip.cost.massKg > 2.9 && q.trip.cruiseBeta >= 0.9 && lensCost(p).massKg < 0.5 && lensCost(q).massKg > 5.8
             && near(a.cost.massKg, lensCost(p).massKg, 1.0e-12)
-            && contains(headerLine(seed, defaultSetup()), "\"survey_rules\":1")
+            && contains(headerLine(seed, defaultSetup()), "\"survey_rules\":2")
+            && (match decodeRun(headerLine(seed, { defaultSetup() | surveyRules: 1 })) { Ok(r) => r.surveyRules == 1, Err(_) => false })
             && (match decodeRun(headerLine(seed, { defaultSetup() | surveyRules: 0 })) { Ok(r) => r.surveyRules == 0 && not contains(headerLine(seed, { defaultSetup() | surveyRules: 0 }), "survey_rules"), Err(_) => false })
             && (match stepKey(s0, a.key) { Ok((s1, _)) => absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - a.cost.massKg) < 0.000001 && absFloat(s1.tau - s0.tau - a.cost.shipYears) < 0.000000001, Err(_) => false })
         },
@@ -1806,19 +1809,53 @@ test "shortLegsPhysics (D-200): a lens look's legs are priced at m_eff 2 atanh(b
 -- record keeps that count and the worlds kept. Under the D-200 rules the minds expected falls (a
 -- sweep that finds nothing at 46,036 stars rules out the crowded galaxies); under the rules before
 -- (surveyRules 0) the estimate does not move. The View carries only the ship's records (D-68).
+-- D-201 (surveyRules 2, new games): an ended world's gas fades with the time since its end, so the
+-- same absences rule out the galaxies full of dead civilisations far less hard than the constant
+-- row did (surveyRules 1, departure 19), and the estimate falls less.
 pure func checkSweepNulls(seed: int) -> bool {
   let (q1, _) = driveSettled(newGame(seed, holeSetup("standard")), ["1s", "y"]);
   let before = (galaxyOf(q1.knowledge)).mindsExpected;
+  let d200 = { q1 | setup: { q1.setup | surveyRules: 1 } };
   let old = { q1 | setup: { q1.setup | surveyRules: 0 } };
-  match (stepKey(q1, "G1"), stepKey(old, "G1")) {
-    (Ok((n1, _)), Ok((o1, _))) => (match n1.sweeps { [w] => near(w.checked, 46036.0, 1.0) && length(w.found) == length(n1.positions) - length(q1.positions), _ => false })
-      && (galaxyOf(n1.knowledge)).mindsExpected < 0.2 * before && near((galaxyOf(o1.knowledge)).mindsExpected, before, 1.0e-9)
+  match (stepKey(q1, "G1"), stepKey(d200, "G1"), stepKey(old, "G1")) {
+    (Ok((n1, _)), Ok((m1, _)), Ok((o1, _))) => (match n1.sweeps { [w] => near(w.checked, 46036.0, 1.0) && length(w.found) == length(n1.positions) - length(q1.positions), _ => false })
+      && q1.setup.surveyRules == 2
+      && (galaxyOf(n1.knowledge)).mindsExpected < 0.5 * before && (galaxyOf(m1.knowledge)).mindsExpected < 0.2 * before
+      && (galaxyOf(n1.knowledge)).mindsExpected > 2.0 * (galaxyOf(m1.knowledge)).mindsExpected
+      && near((galaxyOf(o1.knowledge)).mindsExpected, before, 1.0e-9)
       && (galaxyOf(n1.knowledge)).worldsLearned == (galaxyOf(q1.knowledge)).worldsLearned,
     _ => false
   }
 }
 
-test "sweepNulls (D-200): a sweep's absences lower the ship's minds estimate; runs recorded before D-200 learn nothing from a sweep" { checkSweepNulls(7) }
+test "sweepNulls (D-200, D-201): a sweep's absences lower the ship's minds estimate, less once the remnants' gas fades; runs recorded before D-200 learn nothing from a sweep" { checkSweepNulls(7) }
+
+-- D-201 (Mark, 2026-12-16; loop-lab §1.6 departure 19): every universe of the ship's literature
+-- reads the long-lived gas row faded under its own prior on the time since the end (observe 0.8.0
+-- belief.gasFadeOf). Over worlds' 5e9-year window and lifetimes of 100 to 1e8 years, a remnant
+-- keeps its gas 2.6 % to 20.5 % of the time and an ecocide at most 0.022 %, so the ecocide entry
+-- falls from 0.30 to under 0.0011. A world's evidence under a fade, built from its two ends, is
+-- the package's own (evidenceFadedOf) to 1e-12, for a CF4 world.
+pure func gasWorld(cf4: bool) -> EvBelief = {
+  let o = { world: "synth:test:hz", host: "Sol", instrument: "lens:t", method: DirectImaging, quantity: QCf4, detected: cf4, value: 1.0,
+    snr: 12.0, level: Strong, lastLightYear: 0.0, falsePositiveNotes: [] };
+  evBeliefOf([0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125, 0.125], "synth:test:hz", "Sol", BHostFGK,
+    [o, { o | quantity: QOxygen, snr: 9.0 }, { o | quantity: QCfc11, detected: false, snr: 7.0 }])
+}
+pure func relDiff(a: [float], b: [float]) -> float =
+  foldl(\m d. if d > m then d else m, 0.0, zipWith(\x y. absFloat(x - y) / (if absFloat(y) > 0.0 then absFloat(y) else 1.0), a, b))
+pure func checkGasFade() -> bool = {
+  let fs = baseGasFades(literature());
+  let f = { remnant: 0.31, transcended: 0.07, ecocide: 0.002, complexTraces: 0.004 };
+  length(fs) > 0 && all(gasFadeValid, fs)
+    && all(\g. g.remnant >= 0.026 && g.remnant <= 0.205 && g.ecocide <= 0.00022 && g.transcended == g.ecocide, fs)
+    && all(\g. nthOr(likelihoodRowFaded(IndustrialGas, BHostFGK, g), 7, 1.0) < 0.0011, fs)
+    && near(industrialGasLastsYr(100.0), 40498.31455672725, 1.0e-6)
+    && relDiff(evidenceUnderFade(gasWorld(true), f), evidenceFadedOf(BHostFGK, (gasWorld(true)).records, f)) < 1.0e-12
+    && relDiff(evidenceUnderFade(gasWorld(false), f), evidenceFadedOf(BHostFGK, (gasWorld(false)).records, f)) < 1.0e-12
+}
+
+test "gasFade (D-201): each universe's long-lived gas row fades under its own prior on the time since the end; the weighing's evidence is the package's" { checkGasFade() }
 
 -- D-200: CFC-11 reads as its own belief row (sunholo/observe 0.7.0 ShortLivedGas): a world showing
 -- CF4 and CFC-11 is likelier technological, and less likely a remnant, than one showing CF4 alone.
@@ -2312,6 +2349,7 @@ export pure func loopVm(_u: int) -> string {
     ("holeSurvey", checkHoleSurvey(7)),
     ("shortLegsPhysics", checkShortLegsPhysics(7)),
     ("sweepNulls", checkSweepNulls(7)),
+    ("gasFade", checkGasFade()),
     ("shortLivedGas", checkShortLivedGas()),
     ("ribbonStable", checkRibbonStable()),
     ("arrivalChart", checkArrivalChart(7)),

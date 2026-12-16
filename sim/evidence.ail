@@ -68,6 +68,7 @@ import pkg/sunholo/worlds/planet_model (centralRadiusEarth)
 import pkg/sunholo/observe/lightcone (seenAt)
 import pkg/sunholo/observe/belief (Signal, O2, O2CH4, RedEdge, Leakage, Beacon, IndustrialGas, NightLights, ShortLivedGas, HostClass, HostFGK, HostM, Observation as BeliefObs, Posterior, likelihood, stateOfIndex, posterior, pLife, pMind, pLifeCeiling)
 import pkg/sunholo/observe/belief (Technological as BTechnological)
+import pkg/sunholo/observe/belief (GasFade, evidenceFaded)
 import pkg/sunholo/observe/constants (pi, lightYearM, auM, earthRadiusM, solarRadiusM, snrHint, snrStrong)
 import pkg/sunholo/observe/photon (Blackbody, planetContrast, photonRate, snr as photonSnr, darkRate)
 import pkg/sunholo/observe/link (fluxWm2, sefdWm2Hz)
@@ -763,6 +764,15 @@ export pure func evidenceOf(hostClass:HostClass,rs:[Observation]) -> [float] {
  let bObs=map(\x. match x {(_,b)=>b},toBeliefPairs(rs));
  (posterior([0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125],hostClass,bObs)).p
 }
+
+-- D-201: the same with the long-lived gas row faded by f (observe 0.8.0 belief.evidenceFaded: an
+-- ended world's CF4 shows only for the years it stays above 1 PAL). Not normalised: the factor left
+-- out depends on the records alone, never on f, so one world's evidence under different universes'
+-- fades can be mixed (sim/loop/knowledge.ail).
+export pure func evidenceFadedOf(hostClass:HostClass,rs:[Observation],f:GasFade) -> [float] =
+ evidenceFaded(hostClass,map(\x. match x {(_,b)=>b},toBeliefPairs(rs)),f)
+-- Whether any record reads the long-lived gas (CF4): only those records depend on a fade.
+export pure func hasGasRecord(rs:[Observation]) -> bool = any(\o. o.quantity==QCf4,rs)
 
 pure func uniqueWorlds(rs:[Observation]) -> [(string,string)] =
  foldl(\acc o. if any(\p. match p {(w,_)=>w==o.world},acc) then acc else acc++[(o.world,o.host)],[],rs)

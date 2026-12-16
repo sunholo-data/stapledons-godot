@@ -53,7 +53,11 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --                  the way back) is priced at physics, m_eff 2 atanh(beta) at the speed that flies it
 --                  in 30 days (no slower than 0.01 c), not at the conserve-mass profile's 0.9 c floor,
 --                  and a sweep's absences teach the galaxy estimate. A run recorded before D-200 has
---                  no "survey_rules" in its header (0) and replays with the D-196 prices, as played
+--                  no "survey_rules" in its header (0) and replays with the D-196 prices, as played.
+--                  2 (D-201, Mark, 2026-12-16): also, an ended world's long-lived gas (CF4) fades
+--                  with the time since its end in the galaxy estimate's weighing (observe 0.8.0
+--                  GasFade; loop-lab §1.6 departure 19). A run recorded with "survey_rules":1
+--                  replays with the constant row, as played
 --   opening        §1.7 (D-192): "hole", canon's opening: the run begins at emergence from the
 --                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
 --                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
@@ -98,7 +102,7 @@ export pure func defaultSetup() -> Setup = {
   life: true,
   beacons: true,
   hotRadiators: false,
-  surveyRules: 1,
+  surveyRules: 2,
   opening: "sol",
   difficulty: "",
   stars: "embedded"
@@ -134,7 +138,7 @@ pure func holeSetupOf(prefix: string, d: string, n: float) -> Setup = {
   life: true,
   beacons: true,
   hotRadiators: false,
-  surveyRules: 1,
+  surveyRules: 2,
   opening: "hole",
   difficulty: d,
   stars: "embedded"

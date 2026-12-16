@@ -1,0 +1,3 @@
+### Changed
+
+- Loop lab (D-201): an ended civilisation's long-lived industrial gas (CF4) now fades in the ship's galaxy estimate the way it fades in the universe: it stays readable for 40,000 to 515,000 years after its makers stop (`sunholo/observe` 0.8.0, `GasFade`), not for ever. A deep sweep that finds nothing no longer rules out galaxies full of dead civilisations: over 8 seeds, a G1 sweep with no finds leaves the expected minds within 3,000 ly at 201–289 (was 45–92), and a G2 sweep with 9 finds reads 1,560 against the 1,493 actually there (was 236). New games' run headers record `"survey_rules":2`; games recorded with 1 replay as they were played. `sim` pins `sunholo/observe` 0.8.0.

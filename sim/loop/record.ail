@@ -12,7 +12,8 @@ module stapledons/sim/loop/record
 -- recorded before §1.6 and replays without them. A header without "no_hot_radiators" was recorded
 -- before D-197 and replays with the hot-radiator project (`u`) offered, as it was played. A header
 -- without "survey_rules" was recorded before D-200 and replays with short legs at the 0.9 c floor
--- and sweeps that do not learn from absences (Setup.surveyRules 0). A header without "stars" was played on the
+-- and sweeps that do not learn from absences (Setup.surveyRules 0); "survey_rules":1 was recorded
+-- before D-201 and replays with the gas row's ended entries constant (new games write 2). A header without "stars" was played on the
 -- embedded stars (sim/loop/stars.ail); "stars":"reach-100pc" on the measured catalogue
 -- (loop-real-chart M1, sim/loop/catalogue.ail), which the FS entry reads and hands to replayRunIn.
 
