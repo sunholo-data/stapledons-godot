@@ -1,0 +1,1097 @@
+{
+ "format_version": 1,
+ "version": "dormant-bh-2026.12",
+ "data_as_of": "Gaia DR4 (released 2026-12-02); literature checked 2026-12-15",
+ "mission_sphere_ly": 3000.0,
+ "distance_rule": "distance_ly = 1000 / (parallax - tentative_parallax_bias) pc x 3.261563777; no prior (every row here has parallax/error > 10)",
+ "frame": "xyz: light-years, galactic, x to the Galactic centre, y along rotation, z to the north Galactic pole (ICRS->Galactic matrix, Hipparcos vol. 1 sec. 1.5.3)",
+ "pass_rule": "speed_needed_km_s = speed to come within 10 ly of the Sun inside 24000 yr; anything above ~600 km/s exceeds the local Galactic escape speed",
+ "raw_inputs": {
+  "bh_two_body_orbit.csv.gz": "08f9c63322a28d8041354001b11ec73a43bfd85b13c11f6b5d85dbd7b1243d33",
+  "bh_xmatch.csv.gz": "1a1d89cdd3de8dda0c4c0fcd303754251284650109325efc9a967845769c9550",
+  "bh_gaia_source.csv.gz": "1d0883f8c9021f0a3f067d5fc12519a4f2f0fb0b738c7eb626466546b3710235",
+  "fetched_by": "tools/gaia_dr4_fetch.sh (2026-12-15); provenance in data/raw/gaia_dr4/PROVENANCE.tsv"
+ },
+ "counts": {
+  "dr4_table_rows": 126,
+  "confirmed": 26,
+  "confirmed_within_sphere": 9,
+  "candidates_within_sphere": 2,
+  "refuted_in_table": 71
+ },
+ "within_sphere": [
+  {
+   "name": "Gaia BH21",
+   "candidate_id": "Gaia-BHOI-021",
+   "status": "confirmed (DR4 \"solid\", high confidence)",
+   "confidence_level": 1,
+   "gaia_dr4_source_id": "4967649197068254080",
+   "gaia_dr3_source_id": "4967649197068254080",
+   "position": {
+    "ra_deg": 32.1481604281,
+    "dec_deg": -37.3758465295,
+    "ra_error_mas": 0.21465044,
+    "dec_error_mas": 0.22448558,
+    "epoch": "J2017.5",
+    "frame": "ICRS (Gaia-CRF4)"
+   },
+   "parallax_mas": 4.96140233729,
+   "parallax_error_mas": 0.1139033,
+   "tentative_parallax_bias_mas": -0.0572077007904,
+   "parallax_corrected_mas": 5.01861003808,
+   "distance_ly": 649.893845557,
+   "distance_ly_1sigma": [
+    635.471076675,
+    664.986501981
+   ],
+   "xyz_ly_galactic": [
+    -73.14505493,
+    -200.879327383,
+    -613.725759002
+   ],
+   "pm_mas_yr": {
+    "pmra": 49.3151971772,
+    "pmra_error": 0.05266983,
+    "pmdec": -25.3802844766,
+    "pmdec_error": 0.059900846
+   },
+   "radial_velocity_km_s": null,
+   "radial_velocity_error_km_s": null,
+   "radial_velocity_source": null,
+   "gaia_mean_rv_km_s": null,
+   "v_tan_km_s": 52.3891766192,
+   "bh_mass_msun": {
+    "value": 10.23705,
+    "p16": 9.510256,
+    "p84": 11.031254,
+    "ref": "recomputed"
+   },
+   "companion": {
+    "kind": "Visible star is a White Dwarf.",
+    "mass_msun": {
+     "value": 0.37,
+     "p16": 0.34,
+     "p84": 0.4,
+     "ref": "assumed"
+    },
+    "phot_g_mean_mag": 18.299358,
+    "bp_rp": 0.32169342,
+    "abs_g_mag_dereddened": 11.79468,
+    "bp_rp_dereddened": 0.31793022
+   },
+   "orbit": {
+    "solution_type": "Orbital",
+    "period_d": 172.779254807,
+    "period_error_d": 0.12896019,
+    "eccentricity": 0.0296875069845,
+    "inclination_deg": 160.209913256
+   },
+   "kinematics": {
+    "speed_needed_km_s": 7993.13953411
+   },
+   "sources": [
+    "Gaia DR4 gaiadr4.bh_two_body_orbit (ESA Gaia archive, released 2026-12-02)",
+    "Gaia Collaboration, Mazeh et al. 2026, \"Gaia Data Release 4: Dormant black holes discovered in binaries\", arXiv:2612.04279 (accepted A&A), https://arxiv.org/abs/2612.04279"
+   ]
+  },
+  {
+   "name": "Gaia BH26",
+   "candidate_id": "Gaia-BHOI-026",
+   "status": "confirmed (DR4 \"solid\", high confidence)",
+   "confidence_level": 1,
+   "gaia_dr4_source_id": "6905816175086865792",
+   "gaia_dr3_source_id": "6905816175086865792",
+   "position": {
+    "ra_deg": 306.623952062,
+    "dec_deg": -8.83440229558,
+    "ra_error_mas": 0.025404094,
+    "dec_error_mas": 0.06117554,
+    "epoch": "J2017.5",
+    "frame": "ICRS (Gaia-CRF4)"
+   },
+   "parallax_mas": 3.33276794552,
+   "parallax_error_mas": 0.013777857,
+   "tentative_parallax_bias_mas": -0.0537681319572,
+   "parallax_corrected_mas": 3.38653607748,
+   "distance_ly": 963.097307212,
+   "distance_ly_1sigma": [
+    959.194897837,
+    967.031599595
+   ],
+   "xyz_ly_galactic": [
+    707.525211361,
+    509.785621751,
+    -408.758019254
+   ],
+   "pm_mas_yr": {
+    "pmra": -32.8170095281,
+    "pmra_error": 0.023316525,
+    "pmdec": -6.30044997803,
+    "pmdec_error": 0.015594689
+   },
+   "radial_velocity_km_s": 41.7366518627,
+   "radial_velocity_error_km_s": 0.8110508,
+   "radial_velocity_source": "bh_two_body_orbit.center_of_mass_velocity (systemic)",
+   "gaia_mean_rv_km_s": {
+    "value": 41.736652,
+    "error": 0.8110508,
+    "note": "gaia_source mean RV of a binary; not a systemic velocity, not used for kinematics"
+   },
+   "v_tan_km_s": 46.7761658286,
+   "bh_mass_msun": {
+    "value": 8.129649,
+    "p16": 7.335252,
+    "p84": 8.998153,
+    "ref": "recomputed"
+   },
+   "companion": {
+    "kind": "luminous star (see photometry)",
+    "mass_msun": {
+     "value": 0.8343109,
+     "p16": 0.8127614,
+     "p84": 0.85608613,
+     "ref": "IsocLum_A0map_MHphot"
+    },
+    "phot_g_mean_mag": 13.358222,
+    "bp_rp": 1.1603718,
+    "abs_g_mag_dereddened": 5.9025292,
+    "bp_rp_dereddened": 1.1099552
+   },
+   "orbit": {
+    "solution_type": "AstroSpectroSB1",
+    "period_d": 1984.43681521,
+    "period_error_d": 5.1468554,
+    "eccentricity": 0.340343669548,
+    "inclination_deg": 53.1382990535
+   },
+   "kinematics": {
+    "speed_needed_km_s": 11905.4743518,
+    "uvw_km_s_heliocentric": [
+     59.9316720319,
+     8.67299435428,
+     16.2151674283
+    ],
+    "space_speed_km_s": 62.6893754821,
+    "closest_approach": {
+     "t_yr": -3066341.99948,
+     "distance_ly": 963.097307212,
+     "note": "linear motion from the DR4 epoch; t < 0 means receding now"
+    }
+   },
+   "sources": [
+    "Gaia DR4 gaiadr4.bh_two_body_orbit (ESA Gaia archive, released 2026-12-02)",
+    "Gaia Collaboration, Mazeh et al. 2026, \"Gaia Data Release 4: Dormant black holes discovered in binaries\", arXiv:2612.04279 (accepted A&A), https://arxiv.org/abs/2612.04279"
+   ]
+  },
+  {
+   "name": "Gaia BH1",
+   "candidate_id": "Gaia-BHOI-001",
+   "status": "confirmed (DR4 \"solid\", high confidence)",
+   "confidence_level": 1,
+   "gaia_dr4_source_id": "4373465352415301632",
+   "gaia_dr3_source_id": "4373465352415301632",
+   "position": {
+    "ra_deg": 262.171204773,
+    "dec_deg": -0.581102709524,
+    "ra_error_mas": 0.024869643,
+    "dec_error_mas": 0.023342283,
+    "epoch": "J2017.5",
+    "frame": "ICRS (Gaia-CRF4)"
+   },
+   "parallax_mas": 2.05966556772,
+   "parallax_error_mas": 0.011879962,
+   "tentative_parallax_bias_mas": -0.0538455152447,
+   "parallax_corrected_mas": 2.11351108297,
+   "distance_ly": 1543.19691213,
+   "distance_ly_1sigma": [
+    1534.57114855,
+    1551.92019401
+   ],
+   "xyz_ly_galactic": [
+    1354.36080781,
+    564.476974576,
+    478.047337686
+   ],
+   "pm_mas_yr": {
+    "pmra": -7.69834341975,
+    "pmra_error": 0.008455406,
+    "pmdec": -25.8153121634,
+    "pmdec_error": 0.007008338
+   },
+   "radial_velocity_km_s": 48.3534191877,
+   "radial_velocity_error_km_s": 0.0034881886,
+   "radial_velocity_source": "bh_two_body_orbit.center_of_mass_velocity (systemic)",
+   "gaia_mean_rv_km_s": {
+    "value": 47.17138,
+    "error": 4.4809723,
+    "note": "gaia_source mean RV of a binary; not a systemic velocity, not used for kinematics"
+   },
+   "v_tan_km_s": 60.4218378408,
+   "bh_mass_msun": {
+    "value": 8.687158,
+    "p16": 8.487028,
+    "p84": 8.888853,
+    "ref": "recomputed"
+   },
+   "companion": {
+    "kind": "luminous star (see photometry)",
+    "mass_msun": {
+     "value": 0.93059355,
+     "p16": 0.8511851,
+     "p84": 1.0113751,
+     "ref": "IsocLum_A0map_MHphot"
+    },
+    "phot_g_mean_mag": 13.790369,
+    "bp_rp": 1.1836605,
+    "abs_g_mag_dereddened": 4.644755,
+    "bp_rp_dereddened": 0.80486465
+   },
+   "orbit": {
+    "solution_type": "AstroSpectroSB1",
+    "period_d": 185.424604495,
+    "period_error_d": 0.0020278946,
+    "eccentricity": 0.432275436533,
+    "inclination_deg": 124.663994308
+   },
+   "kinematics": {
+    "speed_needed_km_s": 19151.7029536,
+    "uvw_km_s_heliocentric": [
+     68.8220477955,
+     -35.2804103772,
+     2.76947938319
+    ],
+    "space_speed_km_s": 77.3876710801,
+    "closest_approach": {
+     "t_yr": -3735301.68592,
+     "distance_ly": 1543.19691213,
+     "note": "linear motion from the DR4 epoch; t < 0 means receding now"
+    }
+   },
+   "sources": [
+    "Gaia DR4 gaiadr4.bh_two_body_orbit (ESA Gaia archive, released 2026-12-02)",
+    "Gaia Collaboration, Mazeh et al. 2026, \"Gaia Data Release 4: Dormant black holes discovered in binaries\", arXiv:2612.04279 (accepted A&A), https://arxiv.org/abs/2612.04279",
+    "El-Badry et al. 2023, MNRAS 518, 1057, doi:10.1093/mnras/stac3140",
+    "Chakrabarti et al. 2023, AJ 166, 6"
+   ]
+  },
+  {
+   "name": "Gaia BH12",
+   "candidate_id": "Gaia-BHOI-012",
+   "status": "confirmed (DR4 \"solid\", high confidence)",
+   "confidence_level": 1,
+   "gaia_dr4_source_id": "2898663433685425024",
+   "gaia_dr3_source_id": "2898663433685425024",
+   "position": {
+    "ra_deg": 97.0011513583,
+    "dec_deg": -28.0512211817,
+    "ra_error_mas": 0.019150654,
+    "dec_error_mas": 0.014167799,
+    "epoch": "J2017.5",
+    "frame": "ICRS (Gaia-CRF4)"
+   },
+   "parallax_mas": 1.75694980743,
+   "parallax_error_mas": 0.005177805,
+   "tentative_parallax_bias_mas": -0.0612023881968,
+   "parallax_corrected_mas": 1.81815219563,
+   "distance_ly": 1793.88930412,
+   "distance_ly_1sigma": [
+    1788.7951034,
+    1799.01260264
+   ],
+   "xyz_ly_galactic": [
+    -953.726873626,
+    -1424.48323152,
+    -528.480282571
+   ],
+   "pm_mas_yr": {
+    "pmra": 4.15199366663,
+    "pmra_error": 0.004565392,
+    "pmdec": -13.1462327294,
+    "pmdec_error": 0.004359125
+   },
+   "radial_velocity_km_s": -5.57122052992,
+   "radial_velocity_error_km_s": 0.38557443,
+   "radial_velocity_source": "bh_two_body_orbit.center_of_mass_velocity (systemic)",
+   "gaia_mean_rv_km_s": {
+    "value": -5.5712204,
+    "error": 0.38557443,
+    "note": "gaia_source mean RV of a binary; not a systemic velocity, not used for kinematics"
+   },
+   "v_tan_km_s": 35.9450765964,
+   "bh_mass_msun": {
+    "value": 9.395685,
+    "p16": 8.981961,
+    "p84": 9.817055,
+    "ref": "recomputed"
+   },
+   "companion": {
+    "kind": "luminous star (see photometry)",
+    "mass_msun": {
+     "value": 1.1452377,
+     "p16": 1.0567174,
+     "p84": 1.2355285,
+     "ref": "IsocLum_A0map_MHphot"
+    },
+    "phot_g_mean_mag": 12.119417,
+    "bp_rp": 0.67096424,
+    "abs_g_mag_dereddened": 3.4044628,
+    "bp_rp_dereddened": 0.6645362
+   },
+   "orbit": {
+    "solution_type": "AstroSpectroSB1",
+    "period_d": 1790.25440662,
+    "period_error_d": 2.495779,
+    "eccentricity": 0.425874062594,
+    "inclination_deg": 87.2185892741
+   },
+   "kinematics": {
+    "speed_needed_km_s": 22283.1899701,
+    "uvw_km_s_heliocentric": [
+     33.2058688592,
+     -14.806733675,
+     -1.10360359554
+    ],
+    "space_speed_km_s": 36.3742632876,
+    "closest_approach": {
+     "t_yr": 2264531.0566,
+     "distance_ly": 1772.7228709,
+     "note": "linear motion from the DR4 epoch; t < 0 means receding now"
+    }
+   },
+   "sources": [
+    "Gaia DR4 gaiadr4.bh_two_body_orbit (ESA Gaia archive, released 2026-12-02)",
+    "Gaia Collaboration, Mazeh et al. 2026, \"Gaia Data Release 4: Dormant black holes discovered in binaries\", arXiv:2612.04279 (accepted A&A), https://arxiv.org/abs/2612.04279"
+   ]
+  },
+  {
+   "name": "Gaia BH3",
+   "candidate_id": "Gaia-BHOI-003",
+   "status": "confirmed (DR4 \"solid\", high confidence)",
+   "confidence_level": 1,
+   "gaia_dr4_source_id": "4318465066420528000",
+   "gaia_dr3_source_id": "4318465066420528000",
+   "position": {
+    "ra_deg": 294.827850221,
+    "dec_deg": 14.9309191132,
+    "ra_error_mas": 0.05563638,
+    "dec_error_mas": 0.05213967,
+    "epoch": "J2017.5",
+    "frame": "ICRS (Gaia-CRF4)"
+   },
+   "parallax_mas": 1.66836346616,
+   "parallax_error_mas": 0.012174411,
+   "tentative_parallax_bias_mas": -0.0462443652578,
+   "parallax_corrected_mas": 1.71460783142,
+   "distance_ly": 1902.22143935,
+   "distance_ly_1sigma": [
+    1888.81012144,
+    1915.82457081
+   ],
+   "xyz_ly_galactic": [
+    1177.50970114,
+    1489.47077432,
+    -115.73297067
+   ],
+   "pm_mas_yr": {
+    "pmra": -28.2142486413,
+    "pmra_error": 0.035099607,
+    "pmdec": -155.360339688,
+    "pmdec_error": 0.041940603
+   },
+   "radial_velocity_km_s": -356.951325675,
+   "radial_velocity_error_km_s": 0.20744085,
+   "radial_velocity_source": "bh_two_body_orbit.center_of_mass_velocity (systemic)",
+   "gaia_mean_rv_km_s": {
+    "value": -356.9766,
+    "error": 0.40912518,
+    "note": "gaia_source mean RV of a binary; not a systemic velocity, not used for kinematics"
+   },
+   "v_tan_km_s": 436.558909979,
+   "bh_mass_msun": {
+    "value": 31.10715,
+    "p16": 30.504982,
+    "p84": 31.726673,
+    "ref": "recomputed"
+   },
+   "companion": {
+    "kind": "luminous star (see photometry)",
+    "mass_msun": {
+     "value": 0.8072391,
+     "p16": 0.75330245,
+     "p84": 0.86197734,
+     "ref": "IsocLum_A0map_MHphot"
+    },
+    "phot_g_mean_mag": 11.249522,
+    "bp_rp": 1.2238064,
+    "abs_g_mag_dereddened": 1.8829211,
+    "bp_rp_dereddened": 0.9618538
+   },
+   "orbit": {
+    "solution_type": "AstroSpectroSB1",
+    "period_d": 4399.62653983,
+    "period_error_d": 29.109474,
+    "eccentricity": 0.7392530387,
+    "inclination_deg": 110.329227666
+   },
+   "kinematics": {
+    "speed_needed_km_s": 23636.4048493,
+    "uvw_km_s_heliocentric": [
+     97.5204733487,
+     -542.289540389,
+     -120.040586662
+    ],
+    "space_speed_km_s": 563.913052503,
+    "closest_approach": {
+     "t_yr": 640127.493079,
+     "distance_ly": 1472.62368625,
+     "note": "linear motion from the DR4 epoch; t < 0 means receding now"
+    }
+   },
+   "sources": [
+    "Gaia DR4 gaiadr4.bh_two_body_orbit (ESA Gaia archive, released 2026-12-02)",
+    "Gaia Collaboration, Mazeh et al. 2026, \"Gaia Data Release 4: Dormant black holes discovered in binaries\", arXiv:2612.04279 (accepted A&A), https://arxiv.org/abs/2612.04279",
+    "Gaia Collaboration, Panuzzo et al. 2024, A&A 686, L2, doi:10.1051/0004-6361/202449763"
+   ]
+  },
+  {
+   "name": "Gaia BH4",
+   "candidate_id": "Gaia-BHOI-004",
+   "status": "confirmed (DR4 \"solid\", high confidence)",
+   "confidence_level": 1,
+   "gaia_dr4_source_id": "6081751760764752640",
+   "gaia_dr3_source_id": "6081751760764752640",
+   "position": {
+    "ra_deg": 199.560750897,
+    "dec_deg": -49.6459039094,
+    "ra_error_mas": 0.007755345,
+    "dec_error_mas": 0.0066955998,
+    "epoch": "J2017.5",
+    "frame": "ICRS (Gaia-CRF4)"
+   },
+   "parallax_mas": 1.26420826844,
+   "parallax_error_mas": 0.011726361,
+   "tentative_parallax_bias_mas": -0.0626208348222,
+   "parallax_corrected_mas": 1.32682910326,
+   "distance_ly": 2458.16418179,
+   "distance_ly_1sigma": [
+    2436.62953391,
+    2480.08286515
+   ],
+   "xyz_ly_galactic": [
+    1454.11319527,
+    -1903.31829337,
+    552.725459979
+   ],
+   "pm_mas_yr": {
+    "pmra": -7.93521233685,
+    "pmra_error": 0.00492053,
+    "pmdec": 1.92786910337,
+    "pmdec_error": 0.0059696436
+   },
+   "radial_velocity_km_s": -6.53766849195,
+   "radial_velocity_error_km_s": 2.2405448,
+   "radial_velocity_source": "bh_two_body_orbit.center_of_mass_velocity (systemic)",
+   "gaia_mean_rv_km_s": {
+    "value": -277.5246,
+    "error": 5.5637975,
+    "note": "gaia_source mean RV of a binary; not a systemic velocity, not used for kinematics"
+   },
+   "v_tan_km_s": 29.175490759,
+   "bh_mass_msun": {
+    "value": 8.290957,
+    "p16": 8.014464,
+    "p84": 8.996536,
+    "ref": "recomputed",
+    "paper_table1": 8.89,
+    "note": "archive m2 and paper Table 1 differ; both kept until DPAC resolves it"
+   },
+   "companion": {
+    "kind": "luminous star (see photometry)",
+    "mass_msun": {
+     "value": 1.1230122,
+     "p16": 1.0960214,
+     "p84": 1.1477782,
+     "ref": "FLAME_GSPPHOT"
+    },
+    "phot_g_mean_mag": 13.425504,
+    "bp_rp": 0.78440666,
+    "abs_g_mag_dereddened": 3.7624226,
+    "bp_rp_dereddened": 0.64806354
+   },
+   "orbit": {
+    "solution_type": "AstroSpectroSB1",
+    "period_d": 1.87779492512,
+    "period_error_d": 1.2610694e-05,
+    "eccentricity": 0.0313735619631,
+    "inclination_deg": 97.8640943404
+   },
+   "kinematics": {
+    "speed_needed_km_s": 30580.8815686,
+    "uvw_km_s_heliocentric": [
+     -27.0314465669,
+     -9.84214330514,
+     8.14760590597
+    ],
+    "space_speed_km_s": 29.8990028318,
+    "closest_approach": {
+     "t_yr": 5389408.15757,
+     "distance_ly": 2398.68020928,
+     "note": "linear motion from the DR4 epoch; t < 0 means receding now"
+    }
+   },
+   "sources": [
+    "Gaia DR4 gaiadr4.bh_two_body_orbit (ESA Gaia archive, released 2026-12-02)",
+    "Gaia Collaboration, Mazeh et al. 2026, \"Gaia Data Release 4: Dormant black holes discovered in binaries\", arXiv:2612.04279 (accepted A&A), https://arxiv.org/abs/2612.04279"
+   ]
+  },
+  {
+   "name": "Gaia BH17",
+   "candidate_id": "Gaia-BHOI-017",
+   "status": "confirmed (DR4 \"solid\", high confidence)",
+   "confidence_level": 1,
+   "gaia_dr4_source_id": "4306674419080509312",
+   "gaia_dr3_source_id": "4306674419080509312",
+   "position": {
+    "ra_deg": 285.455370418,
+    "dec_deg": 6.6767136262,
+    "ra_error_mas": 0.03177849,
+    "dec_error_mas": 0.014099547,
+    "epoch": "J2017.5",
+    "frame": "ICRS (Gaia-CRF4)"
+   },
+   "parallax_mas": 1.2321732269,
+   "parallax_error_mas": 0.009677935,
+   "tentative_parallax_bias_mas": -0.0490664807647,
+   "parallax_corrected_mas": 1.28123970767,
+   "distance_ly": 2545.63120194,
+   "distance_ly_1sigma": [
+    2526.54675186,
+    2565.00615787
+   ],
+   "xyz_ly_galactic": [
+    1948.33477953,
+    1638.02866929,
+    33.0436338958
+   ],
+   "pm_mas_yr": {
+    "pmra": 2.15122240068,
+    "pmra_error": 0.004875667,
+    "pmdec": -1.50014308839,
+    "pmdec_error": 0.004407838
+   },
+   "radial_velocity_km_s": 6.72468811165,
+   "radial_velocity_error_km_s": 14.123713,
+   "radial_velocity_source": "bh_two_body_orbit.center_of_mass_velocity (systemic)",
+   "gaia_mean_rv_km_s": {
+    "value": 40.04267,
+    "error": 3.1575851,
+    "note": "gaia_source mean RV of a binary; not a systemic velocity, not used for kinematics"
+   },
+   "v_tan_km_s": 9.70349190781,
+   "bh_mass_msun": {
+    "value": 7.8150897,
+    "p16": 6.5231714,
+    "p84": 9.285013,
+    "ref": "recomputed"
+   },
+   "companion": {
+    "kind": "luminous star (see photometry)",
+    "mass_msun": {
+     "value": 2.1755185,
+     "p16": 2.156184,
+     "p84": 2.372732,
+     "ref": "IsocLum_A0map_MHphot"
+    },
+    "phot_g_mean_mag": 12.565542,
+    "bp_rp": 0.94087315,
+    "abs_g_mag_dereddened": 1.1896276,
+    "bp_rp_dereddened": -0.019791812
+   },
+   "orbit": {
+    "solution_type": "AstroSpectroSB1",
+    "period_d": 21.6491215063,
+    "period_error_d": 5.219281e-06,
+    "eccentricity": 0.00242801568694,
+    "inclination_deg": 116.744048313
+   },
+   "kinematics": {
+    "speed_needed_km_s": 31673.4629422,
+    "uvw_km_s_heliocentric": [
+     6.07433725363,
+     3.4178903089,
+     -9.52888441368
+    ],
+    "space_speed_km_s": 11.8058962135,
+    "closest_approach": {
+     "t_yr": -36820562.0212,
+     "distance_ly": 2545.63120194,
+     "note": "linear motion from the DR4 epoch; t < 0 means receding now"
+    }
+   },
+   "sources": [
+    "Gaia DR4 gaiadr4.bh_two_body_orbit (ESA Gaia archive, released 2026-12-02)",
+    "Gaia Collaboration, Mazeh et al. 2026, \"Gaia Data Release 4: Dormant black holes discovered in binaries\", arXiv:2612.04279 (accepted A&A), https://arxiv.org/abs/2612.04279"
+   ]
+  },
+  {
+   "name": "Gaia BH6",
+   "candidate_id": "Gaia-BHOI-006",
+   "status": "confirmed (DR4 \"solid\", high confidence)",
+   "confidence_level": 1,
+   "gaia_dr4_source_id": "482419939396318208",
+   "gaia_dr3_source_id": "482419939396318208",
+   "position": {
+    "ra_deg": 72.5424074909,
+    "dec_deg": 65.9342742637,
+    "ra_error_mas": 0.34014013,
+    "dec_error_mas": 0.8850917,
+    "epoch": "J2017.5",
+    "frame": "ICRS (Gaia-CRF4)"
+   },
+   "parallax_mas": 1.19373104209,
+   "parallax_error_mas": 0.019639183,
+   "tentative_parallax_bias_mas": -0.0574839678945,
+   "parallax_corrected_mas": 1.25121500998,
+   "distance_ly": 2606.71727159,
+   "distance_ly_1sigma": [
+    2566.43428885,
+    2648.28499029
+   ],
+   "xyz_ly_galactic": [
+    -2054.7729864,
+    1484.42347085,
+    607.758066663
+   ],
+   "pm_mas_yr": {
+    "pmra": -3.60546028487,
+    "pmra_error": 0.22517088,
+    "pmdec": 12.8945164913,
+    "pmdec_error": 0.59041095
+   },
+   "radial_velocity_km_s": null,
+   "radial_velocity_error_km_s": null,
+   "radial_velocity_source": null,
+   "gaia_mean_rv_km_s": null,
+   "v_tan_km_s": 50.7271851602,
+   "bh_mass_msun": {
+    "value": 9.79915,
+    "p16": 8.225228,
+    "p84": 11.470035,
+    "ref": "recomputed"
+   },
+   "companion": {
+    "kind": "Visible star is a sdB.",
+    "mass_msun": {
+     "value": 0.45,
+     "p16": 0.35,
+     "p84": 0.55,
+     "ref": "assumed"
+    },
+    "phot_g_mean_mag": 14.813938,
+    "bp_rp": -0.0798769,
+    "abs_g_mag_dereddened": 4.4819517,
+    "bp_rp_dereddened": -0.48721737
+   },
+   "orbit": {
+    "solution_type": "Orbital",
+    "period_d": 2950.68095832,
+    "period_error_d": 276.45868,
+    "eccentricity": 0.48951226087,
+    "inclination_deg": 141.18197647
+   },
+   "kinematics": {
+    "speed_needed_km_s": 32436.5105659
+   },
+   "sources": [
+    "Gaia DR4 gaiadr4.bh_two_body_orbit (ESA Gaia archive, released 2026-12-02)",
+    "Gaia Collaboration, Mazeh et al. 2026, \"Gaia Data Release 4: Dormant black holes discovered in binaries\", arXiv:2612.04279 (accepted A&A), https://arxiv.org/abs/2612.04279"
+   ]
+  },
+  {
+   "name": "Gaia BH16",
+   "candidate_id": "Gaia-BHOI-016",
+   "status": "confirmed (DR4 \"solid\", high confidence)",
+   "confidence_level": 1,
+   "gaia_dr4_source_id": "4235627310590648832",
+   "gaia_dr3_source_id": "4235627310590648832",
+   "position": {
+    "ra_deg": 298.177859081,
+    "dec_deg": -0.232039527759,
+    "ra_error_mas": 0.072062254,
+    "dec_error_mas": 0.15825209,
+    "epoch": "J2017.5",
+    "frame": "ICRS (Gaia-CRF4)"
+   },
+   "parallax_mas": 1.18333586421,
+   "parallax_error_mas": 0.015776685,
+   "tentative_parallax_bias_mas": -0.0519981270427,
+   "parallax_corrected_mas": 1.23533399125,
+   "distance_ly": 2640.2283108,
+   "distance_ly_1sigma": [
+    2606.93465327,
+    2674.38336868
+   ],
+   "xyz_ly_galactic": [
+    1969.5129466,
+    1643.28943849,
+    -625.638959521
+   ],
+   "pm_mas_yr": {
+    "pmra": -15.6707763103,
+    "pmra_error": 0.010167253,
+    "pmdec": -19.4607514829,
+    "pmdec_error": 0.008333802
+   },
+   "radial_velocity_km_s": null,
+   "radial_velocity_error_km_s": null,
+   "radial_velocity_source": null,
+   "gaia_mean_rv_km_s": {
+    "value": 70.920654,
+    "error": 5.790877,
+    "note": "gaia_source mean RV of a binary; not a systemic velocity, not used for kinematics"
+   },
+   "v_tan_km_s": 95.8808026916,
+   "bh_mass_msun": {
+    "value": 7.588092,
+    "p16": 6.705308,
+    "p84": 8.565696,
+    "ref": "recomputed"
+   },
+   "companion": {
+    "kind": "luminous star (see photometry)",
+    "mass_msun": {
+     "value": 0.9122817,
+     "p16": 0.85803485,
+     "p84": 0.96474427,
+     "ref": "IsocLum_A0map_MHphot"
+    },
+    "phot_g_mean_mag": 14.336265,
+    "bp_rp": 1.1218452,
+    "abs_g_mag_dereddened": 4.351926,
+    "bp_rp_dereddened": 0.9055676
+   },
+   "orbit": {
+    "solution_type": "Orbital",
+    "period_d": 925.477091525,
+    "period_error_d": 0.9291797,
+    "eccentricity": 0.90487198103,
+    "inclination_deg": 110.32890986
+   },
+   "kinematics": {
+    "speed_needed_km_s": 32855.1087665
+   },
+   "sources": [
+    "Gaia DR4 gaiadr4.bh_two_body_orbit (ESA Gaia archive, released 2026-12-02)",
+    "Gaia Collaboration, Mazeh et al. 2026, \"Gaia Data Release 4: Dormant black holes discovered in binaries\", arXiv:2612.04279 (accepted A&A), https://arxiv.org/abs/2612.04279"
+   ]
+  }
+ ],
+ "nearest_beyond_sphere": [
+  {
+   "name": "Gaia BH22",
+   "candidate_id": "Gaia-BHOI-022",
+   "status": "confirmed (DR4 \"solid\", high confidence)",
+   "confidence_level": 1,
+   "gaia_dr4_source_id": "5318768172295153664",
+   "gaia_dr3_source_id": "5318768172295153664",
+   "position": {
+    "ra_deg": 123.101853016,
+    "dec_deg": -56.879956771,
+    "ra_error_mas": 0.037723146,
+    "dec_error_mas": 0.04657883,
+    "epoch": "J2017.5",
+    "frame": "ICRS (Gaia-CRF4)"
+   },
+   "parallax_mas": 0.980292705675,
+   "parallax_error_mas": 0.011421165,
+   "tentative_parallax_bias_mas": -0.0636596922921,
+   "parallax_corrected_mas": 1.04395239797,
+   "distance_ly": 3124.24568721,
+   "distance_ly_1sigma": [
+    3090.43536,
+    3158.80398855
+   ],
+   "xyz_ly_galactic": [
+    68.1534011927,
+    -3051.34790359,
+    -667.48947499
+   ],
+   "pm_mas_yr": {
+    "pmra": -7.99729290859,
+    "pmra_error": 0.007134485,
+    "pmdec": 7.26862500296,
+    "pmdec_error": 0.006874974
+   },
+   "radial_velocity_km_s": null,
+   "radial_velocity_error_km_s": null,
+   "radial_velocity_source": null,
+   "gaia_mean_rv_km_s": {
+    "value": 40.98875,
+    "error": 4.5893016,
+    "note": "gaia_source mean RV of a binary; not a systemic velocity, not used for kinematics"
+   },
+   "v_tan_km_s": 49.0730261802,
+   "bh_mass_msun": {
+    "value": 12.14025,
+    "p16": 10.361019,
+    "p84": 14.139331,
+    "ref": "recomputed"
+   },
+   "companion": {
+    "kind": "luminous star (see photometry)",
+    "mass_msun": {
+     "value": 0.9329211,
+     "p16": 0.8632748,
+     "p84": 0.98322123,
+     "ref": "IsocLum_A0map_MHphot"
+    },
+    "phot_g_mean_mag": 14.671166,
+    "bp_rp": 1.0117025,
+    "abs_g_mag_dereddened": 4.497282,
+    "bp_rp_dereddened": 0.88140935
+   },
+   "orbit": {
+    "solution_type": "Orbital",
+    "period_d": 104.19881365,
+    "period_error_d": 0.0548944,
+    "eccentricity": 0.708903115381,
+    "inclination_deg": 75.2243350349
+   },
+   "kinematics": {
+    "speed_needed_km_s": 38901.140391
+   },
+   "sources": [
+    "Gaia DR4 gaiadr4.bh_two_body_orbit (ESA Gaia archive, released 2026-12-02)",
+    "Gaia Collaboration, Mazeh et al. 2026, \"Gaia Data Release 4: Dormant black holes discovered in binaries\", arXiv:2612.04279 (accepted A&A), https://arxiv.org/abs/2612.04279"
+   ]
+  }
+ ],
+ "candidates_within_sphere": [
+  {
+   "name": null,
+   "candidate_id": "Gaia-BHOI-099",
+   "status": "candidate (DR4 uncertain/unreliable, not confirmed)",
+   "confidence_level": 2,
+   "gaia_dr4_source_id": "5476577876477650944",
+   "gaia_dr3_source_id": "5476577876477650944",
+   "position": {
+    "ra_deg": 94.4832767128,
+    "dec_deg": -64.8735969153,
+    "ra_error_mas": 0.6048999,
+    "dec_error_mas": 0.45945045,
+    "epoch": "J2017.5",
+    "frame": "ICRS (Gaia-CRF4)"
+   },
+   "parallax_mas": 4.70161416172,
+   "parallax_error_mas": 0.1433902,
+   "tentative_parallax_bias_mas": -0.0567734787453,
+   "parallax_corrected_mas": 4.75838764046,
+   "distance_ly": 685.434652122,
+   "distance_ly_1sigma": [
+    665.383842996,
+    706.731437899
+   ],
+   "xyz_ly_galactic": [
+    48.0705729605,
+    -603.869359135,
+    -320.704972587
+   ],
+   "pm_mas_yr": {
+    "pmra": 36.8200691901,
+    "pmra_error": 0.12550095,
+    "pmdec": 38.8160891288,
+    "pmdec_error": 0.2188922
+   },
+   "radial_velocity_km_s": null,
+   "radial_velocity_error_km_s": null,
+   "radial_velocity_source": null,
+   "gaia_mean_rv_km_s": null,
+   "v_tan_km_s": 53.3000066805,
+   "bh_mass_msun": {
+    "value": 2.672682,
+    "p16": 1.9674853,
+    "p84": 3.5701957,
+    "ref": "nss_masses"
+   },
+   "companion": {
+    "kind": "luminous star (see photometry)",
+    "mass_msun": {
+     "value": 0.16907276,
+     "p16": 0.16128577,
+     "p84": 0.1790401,
+     "ref": "IsocLum_A0map_MHphot"
+    },
+    "phot_g_mean_mag": 19.08153,
+    "bp_rp": 3.470972,
+    "abs_g_mag_dereddened": 12.460787,
+    "bp_rp_dereddened": 3.4666576
+   },
+   "orbit": {
+    "solution_type": "Orbital",
+    "period_d": 101.182659108,
+    "period_error_d": 0.4168314,
+    "eccentricity": 0.282027736342,
+    "inclination_deg": 145.320531185
+   },
+   "kinematics": {
+    "speed_needed_km_s": 8437.09227408
+   },
+   "sources": [
+    "Gaia DR4 gaiadr4.bh_two_body_orbit (ESA Gaia archive, released 2026-12-02)",
+    "Gaia Collaboration, Mazeh et al. 2026, \"Gaia Data Release 4: Dormant black holes discovered in binaries\", arXiv:2612.04279 (accepted A&A), https://arxiv.org/abs/2612.04279"
+   ]
+  },
+  {
+   "name": null,
+   "candidate_id": "Gaia-BHOI-123",
+   "status": "candidate (DR4 uncertain/unreliable, not confirmed)",
+   "confidence_level": 2,
+   "gaia_dr4_source_id": "6907829587034411520",
+   "gaia_dr3_source_id": "6907829587034411520",
+   "position": {
+    "ra_deg": 308.247381341,
+    "dec_deg": -6.90425565933,
+    "ra_error_mas": 0.038329445,
+    "dec_error_mas": 0.056775875,
+    "epoch": "J2017.5",
+    "frame": "ICRS (Gaia-CRF4)"
+   },
+   "parallax_mas": 1.91525992841,
+   "parallax_error_mas": 0.031271413,
+   "tentative_parallax_bias_mas": -0.0472425021604,
+   "parallax_corrected_mas": 1.96250243057,
+   "distance_ly": 1661.94126753,
+   "distance_ly_1sigma": [
+    1635.87449375,
+    1688.85221256
+   ],
+   "xyz_ly_galactic": [
+    1172.35447618,
+    931.81830487,
+    -720.658314049
+   ],
+   "pm_mas_yr": {
+    "pmra": -1.48904401505,
+    "pmra_error": 0.011703636,
+    "pmdec": -8.72551709836,
+    "pmdec_error": 0.011307929
+   },
+   "radial_velocity_km_s": -32.9710210291,
+   "radial_velocity_error_km_s": 0.8150352,
+   "radial_velocity_source": "bh_two_body_orbit.center_of_mass_velocity (systemic)",
+   "gaia_mean_rv_km_s": {
+    "value": -32.97102,
+    "error": 0.8150352,
+    "note": "gaia_source mean RV of a binary; not a systemic velocity, not used for kinematics"
+   },
+   "v_tan_km_s": 21.3813936749,
+   "bh_mass_msun": {
+    "value": 4.459374,
+    "p16": 3.8523855,
+    "p84": 5.1389513,
+    "ref": "nss_masses"
+   },
+   "companion": {
+    "kind": "luminous star (see photometry)",
+    "mass_msun": {
+     "value": 1.4503073,
+     "p16": 1.4503073,
+     "p84": 1.5262896,
+     "ref": "IsocLum_A0map_MHphot"
+    },
+    "phot_g_mean_mag": 11.058332,
+    "bp_rp": 0.7121115,
+    "abs_g_mag_dereddened": 2.4278214,
+    "bp_rp_dereddened": 0.66569984
+   },
+   "orbit": {
+    "solution_type": "AstroSpectroSB1",
+    "period_d": 125.112204053,
+    "period_error_d": 0.022530807,
+    "eccentricity": 0.712411458857,
+    "inclination_deg": 88.0040048385
+   },
+   "kinematics": {
+    "speed_needed_km_s": 20634.9805444,
+    "uvw_km_s_heliocentric": [
+     -12.6865245313,
+     -36.1813270263,
+     8.61486466027
+    ],
+    "space_speed_km_s": 39.2969747332,
+    "closest_approach": {
+     "t_yr": 10637768.5244,
+     "distance_ly": 904.258425666,
+     "note": "linear motion from the DR4 epoch; t < 0 means receding now"
+    }
+   },
+   "sources": [
+    "Gaia DR4 gaiadr4.bh_two_body_orbit (ESA Gaia archive, released 2026-12-02)",
+    "Gaia Collaboration, Mazeh et al. 2026, \"Gaia Data Release 4: Dormant black holes discovered in binaries\", arXiv:2612.04279 (accepted A&A), https://arxiv.org/abs/2612.04279"
+   ]
+  }
+ ],
+ "isolated": [
+  {
+   "name": "OGLE-2011-BLG-0462 (MOA-2011-BLG-191)",
+   "status": "confirmed isolated black hole (astrometric microlensing); beyond the mission sphere",
+   "position": {
+    "ra": "17:51:40.208",
+    "dec": "-29:53:26.50",
+    "frame": "J2000 (event coordinates, Sahu et al. 2025 Table 3)"
+   },
+   "distance_ly": 4957.57694104,
+   "distance_kpc": 1.52,
+   "distance_error_kpc": 0.15,
+   "bh_mass_msun": {
+    "value": 7.15,
+    "error": 0.83
+   },
+   "pm_mas_yr": {
+    "pmra": -5.117,
+    "pmra_error": 0.254,
+    "pmdec": 3.217,
+    "pmdec_error": 0.161,
+    "frame": "absolute (Gaia DR3 frame), Sahu et al. 2025 Table 3"
+   },
+   "radial_velocity_km_s": null,
+   "v_tan_km_s_heliocentric": 43.551827341963055,
+   "v_tan_km_s_vs_local_stars": {
+    "value": 51.1,
+    "error": 7.5,
+    "note": "Sahu et al. 2025; \"~45 km/s\" in Sahu et al. 2022"
+   },
+   "companion": null,
+   "earlier_values": [
+    {
+     "ref": "Sahu et al. 2022, ApJ 933, 83, doi:10.3847/1538-4357/ac739e",
+     "mass_msun": "7.1 +/- 1.3",
+     "distance_kpc": "1.58 +/- 0.18"
+    },
+    {
+     "ref": "Mroz et al. 2022, ApJL 937, L24",
+     "mass_msun": "7.88 +/- 0.82"
+    },
+    {
+     "ref": "Lam & Lu 2023, ApJ 955, 116",
+     "mass_msun": "6.0 +1.2 -1.0"
+    }
+   ],
+   "sources": [
+    "Sahu et al. 2025, ApJ 983, 104, doi:10.3847/1538-4357/adbe6e, arXiv:2503.07820"
+   ],
+   "speed_needed_km_s": 61801.92717910427
+  }
+ ],
+ "excluded_claims": [
+  {
+   "name": "Gaia BH27 (claimed)",
+   "status": "withdrawn preprint; not in gaiadr4.bh_two_body_orbit; excluded",
+   "claim": "about 129 pc (about 420 ly), 8.9 +/- 0.3 Msun, magnetic white-dwarf companion, P = 16.3 yr",
+   "sources": [
+    "El-Badry, arXiv:2612.05617 v1 (2026-12-03); v2 (2026-12-07) withdrawn: \"Temporarily withdrawn pending consultation with collaborators\""
+   ],
+   "note": "The DR4 candidate Gaia-BHOI-027 is a different object (confidence 2, about 3,800 ly)."
+  }
+ ]
+}
