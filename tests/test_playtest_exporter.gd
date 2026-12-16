@@ -533,6 +533,14 @@ func test_wrapper() -> bool:
 		and disarm < kill_group and kill_group < reap and program.count("waitpid") == 1)
 	check("M5.2 wrapper failure codes", program.contains("exit 125 unless defined $p;")
 		and program.contains("setpgrp(0, 0) or getpgrp() == $$ or exit 125;") and program.contains("exec @ARGV; exit 127;"))
+	check("M7.1 child mask restore or exit 125",
+		program.contains("sigprocmask(SIG_SETMASK, $mask) or exit 125;"))
+	check("M7.2 block signals or exit 125",
+		program.contains("sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGCHLD, SIGALRM), $mask) or exit 125;"))
+	check("M7.3 install CHLD handler or exit 125",
+		program.contains("sigaction(SIGCHLD, $act) or exit 125;"))
+	check("M7.4 reap expected child or exit 125",
+		program.contains("waitpid($p, 0) == $p or exit 125;"))
 	check("M6.7 alarm TERM before KILL",
 		program.contains("local $SIG{ALRM} = sub { kill 15, -$p; kill 9, -$p; exit 142 };"))
 
