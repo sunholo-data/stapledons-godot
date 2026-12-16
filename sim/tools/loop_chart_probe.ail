@@ -50,10 +50,10 @@ pure func measure(cat: Catalogue, a: Args) -> string =
     "chartkey frame=${show(slen(frameNow(s)))}"
   }
   else if a.what == "log60" then { let s = feedLine(feedLine(startIn(a.seed, canonSetup("standard"), cat, "default"), "b"), "l"); frame(s.profile, s.ui, s.v, 60, 0) }
-  else if a.what == "chart60" || a.what == "bridge60" then {
+  else if a.what == "chart60" || a.what == "chart100" || a.what == "bridge60" then {
     let s0 = feedLine(startIn(a.seed, canonSetup("standard"), cat, "default"), "b");
-    let s = if a.what == "chart60" then feedLine(s0, "m") else s0;
-    frame(s.profile, s.ui, s.v, 60, 0)
+    let s = if a.what == "bridge60" then s0 else feedLine(s0, "m");
+    frame(s.profile, s.ui, s.v, if a.what == "chart100" then 100 else 60, 0)
   }
   else if a.what == "chartkeyE" || a.what == "sessionE" then {
     let s0 = startIn(a.seed, canonSetup("standard"), embedded(), "default");
