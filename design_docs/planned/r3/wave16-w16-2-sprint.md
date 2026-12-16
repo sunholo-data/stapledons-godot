@@ -359,3 +359,123 @@ M5.6 negative gate, with PARSE applied only for this check. Use a fresh process 
 - Cold starts can still exceed the separate 5 s test bound. Keep the original rc 42 labels and report any repeat with elapsed time and receipt count, without printing arguments, credentials or environment values.
 - `settle` can fail before `shutdown` finishes joining. Retain the join and cleanup, run mutants individually with a 180 s outer bound and allow up to two 12 s sleeps for TERM. Keep the normal 30 s M4 fixtures intact.
 - A static exporter reference can prevent the runner itself from compiling. The direct PARSE check must see the suite's own diagnostic and rc, even when Godot prints its own errors. This covers exporter load failure only.
+
+## M6 · Judge follow-ups (row 7ce): setpgrp race, child mask restore, stop path
+
+**One executor run · 30 minutes work + 5 reserve · 150 changed LOC.**
+Depends on M5. This extends [W16-2 AC4](wave16-live-ai-contact-and-charter-policies.md#acceptance-criteria) on `mission/stapledon-iter169`. Registry reuse is `none`. Reuse the Godot runner and macOS system Perl with core POSIX.
+
+### Controller baseline at `a937c27d`
+
+Run from the clone root. Use the same five gates after restoration, plus the separate M6 stress run below.
+
+| Gate | Command | Controller result |
+|---|---|---|
+| M6-G1 | `AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd` | rc 0, `playtest-exporter: 229 passed, 0 failures` |
+| M6-G2 | `sh tests/test_pull_playtest_log.sh` | rc 0, `pull-playtest-log: 195 passed, 0 failures` |
+| G3 | `make uid-guard` | rc 0 |
+| G4 | `make script-gate-lint` | rc 0 |
+| G5 | `make python-guard` | rc 0 |
+
+The controller saw 9 exits of 125 in 3,000 decoded `/usr/bin/true` trials (37 s, load ~20). The judge saw 0/6,000 with the parent call removed. In a separate planner probe that logged the child's group on failure and stopped at 11 failures, **all 11** had errno 1 and `getpgrp() == $$` (2,467 trials). The guarded program below returned 0 on all 3,000 trials in 55 s. These probes ran in memory on macOS.
+
+### Binding scope and cuts
+
+- Execution changes only `ui/playtest_exporter.gd` and `tests/test_playtest_exporter.gd` plus M6 progress in the sprint JSON. Keep both copies, argv, shell capture, PATH, environment, classification, local files, toasts and the 60 s production alarm per copy. Only a redundant group setup failure changes behavior.
+- Cover 7ce(a)–(d). Cut 7ce(e), the pre-existing case of an outside TERM to the wrapper. No forwarding handlers, new tracked fixtures, Make changes, Python, real gcloud, network, bucket access or Git writes. The controller commits.
+- Keep generated files under `fresh("m6")` in ignored `.godot/tmp/playtest-exporter`. For gate processes isolate HOME, Godot user data/logs and TMPDIR in private repo scratch or `mktemp -d /tmp/w16-m6.XXXXXX`. Never access the real home or `~/.ailang`. Run serially.
+
+### 7ce(a) · Accept a group the parent already established
+
+Replace only the child setup line. This is the decoded Perl around the change.
+
+```perl
+if ($p == 0) {
+  setpgrp(0, 0) or getpgrp() == $$ or exit 125;
+  sigprocmask(SIG_SETMASK, $mask) or exit 125;
+  exec @ARGV;
+  exit 127;
+}
+setpgrp($p, $p);
+```
+
+The exact new GDScript string line is `  setpgrp(0, 0) or getpgrp() == \\$\\$ or exit 125;`. Escape **both** dollars. Keep the parent attempt before either `delset` and the alarm. Add a comment explaining the two orders. The child establishes its group or verifies leadership before exec. The parent can establish it even if the child has yet to run. Dropping that attempt opens a window for the alarm to signal a missing group if the child is delayed past the deadline. Blocking CHLD/ALRM until `sigsuspend` protects pending notifications but does not schedule the child.
+
+Both paths signal `-$p`. Keep `SA_NOCLDSTOP`, the flag loop, TERM then KILL on alarm (142), and normal disarm → KILL while the zombie reserves the PID → sole reap. Preserve ordinary status, 128 + signal, 125 for actual setup failures and 127 for exec failure. In `test_wrapper` replace only M5.2's old child literal with the full decoded line above, including the final 125. Keep its fork/exec pins, `M5.2 kill before reap` and M5.5 intact.
+
+### Red-first tests and mutation contract
+
+Add `signals` to the default list and help. Document `groupstress` in help as **opt-in, required for M6**. Keep the 37–55 s serial loop out of the default run. Append ` -- --only=<names>` to M6-G1. Each row has one exact `check` label. Print counts, rc and elapsed separately. Run each mutant alone in a fresh process, require the named assertion and rc 1, restore from scratch and `cmp` before continuing. A crash, parse error or missing summary cannot kill a mutant.
+
+| Row / suffix | Fixture and named check | Mutation → required red |
+|---|---|---|
+| **M6.1 · (a)** `groupstress` | `M6.1 true x3000 no exit 125` requires driver rc 0 and exactly `runs=3000 ok=3000 setup=0 other=0`. | **RACE** revert just the child line to `setpgrp(0, 0) or exit 125;`. Require ≥1 real 125 in up to three complete batches. Stop after the first red batch. |
+| **M6.2 · (a)** `signals` | `M6.2 group leadership required` checks forced failure as leader → 0 and as nonleader → 125, using the two scratch variants below. | **RACE** → leader returns 125 deterministically. **BYPASS** replace `getpgrp() == $$` with `1` → nonleader returns 0. |
+| **M6.3 · (b)** `signals` | `M6.3 CLI mask restored` requires clear input, exact `0 0` and rc 42. | **RESTORE** delete the child `sigprocmask(SIG_SETMASK, $mask) or exit 125;` → `1 1`. |
+| **M6.4 · (c)** `signals` | `M6.4 inherited CHLD wakes` starts with CHLD blocked, expects `1 0` and immediate exit 42 under a 2 s alarm. | **CHLD** delete only `$mask->delset(SIGCHLD);` → alarm 142. |
+| **M6.5 · (c)** `signals` | `M6.5 inherited ALRM fires` starts with ALRM blocked, expects `0 1` and rc 142 under a 1 s alarm, elapsed <5,000 ms. | **ALRM** delete only `$mask->delset(SIGALRM);` → slow CLI exits 42 after 3 s. |
+| **M6.6 · (d)** `signals` | `M6.6 stopped CLI times out` requires clear input, `0 0`, the stop marker, rc 142 under a 1 s alarm and elapsed <5,000 ms. | **STOP** replace only the SigAction flags argument `SA_NOCLDSTOP` with `0` → stop wakes the normal path, rc 137 on the planner's Mac. |
+| **M6.7 · (d)** `wrapper` | `M6.7 alarm TERM before KILL` requires the contiguous normalized `local $SIG{ALRM} = sub { kill 15, -$p; kill 9, -$p; exit 142 };`. | **NO_TERM** delete the handler TERM. **SWAP** reverse the two kills. Each fails the order check even if the CLI never handles TERM. |
+
+**Driver.** Use `put` to write the decoded `Exporter.build_argv("c", ["a"], "d", seconds, "p")[1].replace("\\$", "$")`, a Perl driver and a Perl fixture to scratch. Use raw GDScript multiline strings for the driver and CLI to preserve Perl's `\n` and plain dollars. Pass only paths and a mode through `OS.execute("/usr/bin/perl", argv, out, true)`. Bind `my ($path, $fixture, $mode) = @ARGV;` in the driver, read the entire file at `$path` into `$w` and run it via list-form Perl exec/system so the shell cannot expand decoded dollars. Use 10 s for ordinary probes unless specified. Capture and compare complete trimmed output including line breaks.
+
+For M6.1 one driver loops 3,000 times over `my $s = system("/usr/bin/perl", "-e", $w, "/usr/bin/true");`. Count raw status 0 as ok, `(125 << 8)` as setup and everything else (including launch errors and signals) as other. Increment the run count on each attempt and print the counts once. Exit nonzero on any failure. No retries inside a batch.
+
+For M6.2 use `exec "/usr/bin/perl", "-e", $w, "/usr/bin/true"`. Replace only `setpgrp(0, 0)` in a decoded copy with this expression. The child waits for the real parent to establish the group, then reports a false return. The 126 sentinel makes a missing group fail the check.
+
+```perl
+do { for (1..2000) { last if getpgrp() == $$; select undef, undef, undef, 0.001 } exit 126 unless getpgrp() == $$; 0 }
+```
+
+In a fresh nonleader copy remove `setpgrp($p, $p);` and replace `setpgrp(0, 0)` with `0`. Require each substitution to match once. Both arms run against the current guard, including under RACE. Never modify the M6.1 program.
+
+For M6.3–M6.6 seed the caller in the driver immediately before exec. Use modes `clear`, `chld`, `slow` and `stop` respectively. Split the inherited bits across two tests so the other wakeup remains available even under mutation. The child's saved mask must still match the caller's.
+
+```perl
+use POSIX qw(SIG_SETMASK SIGCHLD SIGALRM sigprocmask);
+my $m = POSIX::SigSet->new();
+$m->addset(SIGCHLD) if $mode eq "chld";
+$m->addset(SIGALRM) if $mode eq "slow";
+sigprocmask(SIG_SETMASK, $m) or exit 126;
+exec "/usr/bin/perl", "-e", $w, "/usr/bin/perl", $fixture, $mode;
+exit 126;
+```
+
+Use this CLI. Query the current mask by blocking an empty set. The stop watchdog inherits the CLI group and pipes. Normal alarm cleanup kills both. If the wrapper misses the stop deadline, the watchdog resumes its own parent so the fixture can finish with the wrong status.
+
+```perl
+use POSIX qw(SIG_BLOCK SIGCHLD SIGALRM sigprocmask);
+my $m = POSIX::SigSet->new();
+sigprocmask(SIG_BLOCK, POSIX::SigSet->new(), $m) or exit 126;
+$| = 1;
+print 0+$m->ismember(SIGCHLD), " ", 0+$m->ismember(SIGALRM), "\n";
+sleep 3 if $ARGV[0] eq "slow";
+if ($ARGV[0] eq "stop") {
+  my $id = $$;
+  my $watch = fork();
+  exit 126 unless defined $watch;
+  if (!$watch) { sleep 4; kill "CONT", $id if getppid() == $id; exit 0 }
+  print "stopping\n";
+  kill "STOP", $$ or exit 126;
+}
+exit 42;
+```
+
+### Per-file budget and execution order
+
+| File | Estimated changed LOC | Work |
+|---|---:|---|
+| `ui/playtest_exporter.gd` | 6 | Child guard and group-order comment |
+| `tests/test_playtest_exporter.gd` | 144 | Dispatch, M5.2 pin, scratch driver, CLI, stress and signal assertions |
+| **Total** | **150** | Additions plus deletions across both scripts |
+
+1. **10 min** for tests first. On the old wrapper require `M6.2 group leadership required` and the revised `M5.2 wrapper failure codes` red. Record the base stress counts even on a clean batch. Establish M6.3–M6.7 on working behavior.
+2. **12 min** for the guard and focused `-- --only=wrapper,signals,pipe,termtrap,exitleak,sigkilled` run. Exercise every table mutation, including RACE on the final guard. Record rc, labels, counts, elapsed and byte restoration in M6 notes.
+3. **8 min** for restored M6-G1 (>229 passes, zero failures, M6.2–M6.7 present), M6-G2 (unchanged 195/0), G3–G5 and **M6-G6** (M6-G1 `-- --only=groupstress`, 3,000/3,000 successes). Require rc 0 and both suite summaries. For **M6-G7** run `git diff --numstat a937c27d`, `git ls-files --others --exclude-standard` and `jq -e . .ailang/state/sprints/sprint_W16-2.json`. Only sprint artifacts and the two granted scripts may differ.
+4. **5 min reserve** for extra mutant batches and recording evidence. Label sandbox-only differences **UNINFORMATIVE UNDER SANDBOX** and obtain controller evidence outside the sandbox before judging those results.
+
+### M6 risks
+
+- At a constant independent 1/1,000 rate the chance of observing RACE is about 95% in 3,000 and 99.99% in 9,000. Scheduling varies. If all three mutant batches miss, report the stress mutation as inconclusive and retain the mandatory deterministic M6.2 red. Never count unrelated errors as a reproduced race.
+- Keep a 180 s outer bound per batch or focused invocation. A simultaneous block of both signals could hang a damaged wrapper. Single-bit probes preserve the alternate exit. The stop marker must precede the timeout, and the fixture must finish within the bound.
+- KILL can preempt a TERM trap. Check source order for that pair and retain N1's independent runtime KILL coverage. Keep the M5.5 raw escape and real shell checks alongside the direct Perl tests.

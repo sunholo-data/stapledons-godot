@@ -50,21 +50,28 @@
       "package": "none",
       "action": "none",
       "reason": "Reuse the Godot runner, local fake CLI and macOS system Perl with core POSIX. No package or network lookup."
+    },
+    {
+      "milestone": "M6",
+      "package": "none",
+      "action": "none",
+      "reason": "The existing exporter and Godot tests use system Perl and core POSIX. The group guard and signal probes need no package."
     }
   ],
   "velocity": {
-    "target_loc_per_day": 930,
-    "estimated_total_loc": 930,
+    "target_loc_per_day": 1080,
+    "estimated_total_loc": 1080,
     "estimated_days": 1,
-    "estimated_executor_minutes": 170,
-    "basis": "M1-M4 total 795 LOC across four 35-minute runs. M5 adds 135 LOC in one 30-minute run for row 7cc."
+    "estimated_executor_minutes": 205,
+    "basis": "M1-M5 total 930 LOC in 170 minutes. M6 adds 150 LOC in one 35-minute run for row 7ce."
   },
   "critical_path": [
     "M1",
     "M2",
     "M3",
     "M4",
-    "M5"
+    "M5",
+    "M6"
   ],
   "pause_points": [],
   "questions_for_mark": [],
@@ -575,6 +582,113 @@
         "restored_script_diff": "121 lines changed across the exporter and test runner",
         "parse_final": "Godot rc 1, exact load-failure diagnostic and no green summary, negative gate rc 0"
       },
+      "commits": []
+    },
+    {
+      "id": "M6",
+      "description": "Judge follow-ups (row 7ce): setpgrp race, child mask restore, stop path",
+      "estimated_loc": 150,
+      "executor_minutes": 35,
+      "dependencies": [
+        "M5"
+      ],
+      "files": [
+        "ui/playtest_exporter.gd",
+        "tests/test_playtest_exporter.gd"
+      ],
+      "tests": [
+        {
+          "id": "M6.1",
+          "test": "tests/test_playtest_exporter.gd · groupstress · M6.1 true x3000 no exit 125",
+          "fixture_and_assertion": "One Perl driver runs the decoded build_argv program unchanged with /usr/bin/true via list-form system 3,000 times. Require rc 0 and runs=3000 ok=3000 setup=0 other=0. Count raw 125 << 8 separately. Required opt-in run to keep 37–55 s out of the default suite.",
+          "kills_which_mutation": "RACE restore setpgrp(0, 0) or exit 125; -> require at least one 125 in up to three 3,000-run batches. At 1/1,000 independent trials give about 99.99% detection in 9,000. Report zero hits as inconclusive. Require M6.2 red regardless."
+        },
+        {
+          "id": "M6.2",
+          "test": "tests/test_playtest_exporter.gd · signals · M6.2 group leadership required",
+          "fixture_and_assertion": "Keep the parent setpgrp($p, $p) before the alarm. Use setpgrp(0, 0) or getpgrp() == $$ or exit 125; in the child and pin that decoded line in M5.2. Keep kill before reap. In scratch simulate a false return after observing parent-established leadership, then a false return with neither group call. Expect /usr/bin/true status 0 then setup 125.",
+          "kills_which_mutation": "RACE restore unconditional failure -> leader returns 125. BYPASS replace getpgrp() == $$ with 1 -> nonleader returns 0."
+        },
+        {
+          "id": "M6.3",
+          "test": "tests/test_playtest_exporter.gd · signals · M6.3 CLI mask restored",
+          "fixture_and_assertion": "Start the wrapper with a clear mask. The exec'd Perl CLI reads the old mask with sigprocmask(SIG_BLOCK, empty, old). Require exact CHLD ALRM bits 0 0 and rc 42.",
+          "kills_which_mutation": "RESTORE remove the child's sigprocmask(SIG_SETMASK, $mask) or exit 125; -> CLI reports 1 1."
+        },
+        {
+          "id": "M6.4",
+          "test": "tests/test_playtest_exporter.gd · signals · M6.4 inherited CHLD wakes",
+          "fixture_and_assertion": "Block only CHLD before wrapper exec. Require CLI bits 1 0 and rc 42 under a 2 s alarm.",
+          "kills_which_mutation": "CHLD delete only $mask->delset(SIGCHLD); -> alarm returns 142."
+        },
+        {
+          "id": "M6.5",
+          "test": "tests/test_playtest_exporter.gd · signals · M6.5 inherited ALRM fires",
+          "fixture_and_assertion": "Block only ALRM before wrapper exec. Require CLI bits 0 1 and rc 142 in under 5000 ms with a 1 s alarm and 3 s sleep.",
+          "kills_which_mutation": "ALRM delete only $mask->delset(SIGALRM); -> CLI finishes with 42."
+        },
+        {
+          "id": "M6.6",
+          "test": "tests/test_playtest_exporter.gd · signals · M6.6 stopped CLI times out",
+          "fixture_and_assertion": "Clear the mask. Require 0 0, the stopping line before self-STOP, rc 142 from the 1 s alarm and elapsed under 5000 ms. A same-group watchdog resumes its own parent after 4 s if cleanup fails.",
+          "kills_which_mutation": "STOP set the SigAction flags argument to 0 in place of SA_NOCLDSTOP -> normal group KILL returns 137 on macOS."
+        },
+        {
+          "id": "M6.7",
+          "test": "tests/test_playtest_exporter.gd · wrapper · M6.7 alarm TERM before KILL",
+          "fixture_and_assertion": "Pin the complete normalized ALRM handler with TERM then KILL to -$p then exit 142. Retain the independent N1 behavioral KILL check and M5.5 shell checks.",
+          "kills_which_mutation": "NO_TERM delete only the alarm TERM or SWAP the two handler kills, separately -> order check fails."
+        }
+      ],
+      "gates": [
+        {
+          "id": "M6-G1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd",
+          "expected_base": "Controller at a937c27d, rc 0, playtest-exporter: 229 passed, 0 failures. Require rc 0, more than 229 passes, 0 failures and M6.2–M6.7 by default."
+        },
+        {
+          "id": "M6-G2",
+          "command": "sh tests/test_pull_playtest_log.sh",
+          "expected_base": "Controller rc 0, pull-playtest-log: 195 passed, 0 failures. Require unchanged."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Controller rc 0. Require rc 0 after restoration."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Controller rc 0. Require rc 0 after restoration."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Controller rc 0. Require rc 0 after restoration."
+        },
+        {
+          "id": "M6-G6",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd -- --only=groupstress",
+          "expected_base": "New required stress gate. Controller observed 9/3000 setup failures in the old decoded program. After restoration require rc 0, M6.1 green, 3000 successes, no 125 or other failures and a zero-failure suite summary."
+        },
+        {
+          "id": "M6-G7",
+          "command": "git diff --numstat a937c27d && git ls-files --others --exclude-standard && jq -e . .ailang/state/sprints/sprint_W16-2.json >/dev/null",
+          "expected_base": "Exit 0. Only sprint artifacts and the two granted scripts may differ. Estimate 6 exporter and 144 test lines changed."
+        }
+      ],
+      "acceptance_criteria": [
+        "Run M6-G6 separately for M6.1 true x3000 no exit 125. Record counts and elapsed for base, RACE and restored runs. Require M6.2 group leadership required and the revised M5.2 wrapper failure codes red at base.",
+        "M6-G1 -- --only=wrapper,signals,pipe,termtrap,exitleak,sigkilled passes M6.2 group leadership required, M6.3 CLI mask restored, M6.4 inherited CHLD wakes, M6.5 inherited ALRM fires, M6.6 stopped CLI times out and M6.7 alarm TERM before KILL. Record each individual mutant's rc, failing label and byte restoration.",
+        "Preserve both copies, the 60 s production alarm, status, 128+signal, 142, 125 and 127 mappings and all toasts. Exclude 7ce(e). Use only local fixtures and repo or mktemp /tmp scratch. No real home, ~/.ailang, bucket access or Git writes.",
+        "Run restored M6-G1, M6-G2, G3–G5, M6-G6 and M6-G7. Require both suite summaries. Label sandbox-only differences UNINFORMATIVE UNDER SANDBOX and obtain controller evidence outside the sandbox."
+      ],
+      "status": "planned",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null,
+      "evidence": null,
       "commits": []
     }
   ],
