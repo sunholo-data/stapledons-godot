@@ -347,6 +347,8 @@ static func _upload(cli: String, srcs: Array, dest_dir: String, pointer: String,
 ## The CLI leads its own group. Descendants can hold the OS.execute pipe open after the CLI exits.
 ## Block CHLD and ALRM before fork and unblock them atomically during sigsuspend. On normal exit,
 ## cancel the alarm with ALRM blocked and KILL the group while the unreaped leader still reserves its PID.
+## The child establishes its group or verifies that the parent already made it the leader before exec.
+## The parent also attempts setup before arming the alarm so it can signal the group if the child has yet to run.
 const WRAPPER := """
 use POSIX qw(SIG_BLOCK SIG_SETMASK SIGCHLD SIGALRM SA_NOCLDSTOP sigaction sigprocmask sigsuspend);
 my \\$mask = POSIX::SigSet->new();
@@ -358,7 +360,7 @@ sigaction(SIGCHLD, \\$act) or exit 125;
 my \\$p = fork();
 exit 125 unless defined \\$p;
 if (\\$p == 0) {
-  setpgrp(0, 0) or exit 125;
+  setpgrp(0, 0) or getpgrp() == \\$\\$ or exit 125;
   sigprocmask(SIG_SETMASK, \\$mask) or exit 125;
   exec @ARGV;
   exit 127;

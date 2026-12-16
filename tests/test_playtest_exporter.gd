@@ -6,7 +6,8 @@ extends SceneTree
 ##   (default)       M1.1 .. M1.6, then M2.1 .. M2.7 and the hook checks
 ##   --only=a,b      just those tests (the named-mutation runs use it): logging, rings, scrub,
 ##                   candidates, parity, positive, survivors, bundle, entry, inert, refuse, pngguard,
-##                   success, failures, pipe, exitleak, termtrap, sigkilled, toast, teardown, review, wrapper
+##                   success, failures, pipe, exitleak, termtrap, sigkilled, toast, teardown, review, wrapper, signals
+##   --only=groupstress  opt-in, required for M6 (3,000 serial wrapper runs)
 ## M2 fixtures: tests/fixtures/playtest_gcloud.sh is the fake gcloud (never a real upload); the seams on
 ## PlaytestExporter replace only display/automation predicates, capture, scratch paths, clock/id and the CLI.
 ## Run:  godot --headless --path . --script tests/test_playtest_exporter.gd
@@ -77,7 +78,7 @@ func run_all() -> void:
 	for v in ["GOOGLE_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "AI_LIVE"]:
 		OS.unset_environment(v)
 	var tests := ["logging", "rings", "scrub", "candidates", "parity", "positive", "survivors",
-		"bundle", "entry", "inert", "refuse", "pngguard", "success", "failures", "pipe", "exitleak", "termtrap", "sigkilled", "toast", "teardown", "review", "wrapper"]
+		"bundle", "entry", "inert", "refuse", "pngguard", "success", "failures", "pipe", "exitleak", "termtrap", "sigkilled", "toast", "teardown", "review", "wrapper", "signals"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			tests = Array(a.substr(7).split(","))
@@ -531,7 +532,9 @@ func test_wrapper() -> bool:
 	check("M5.2 kill before reap", wait_for_exit >= 0 and wait_for_exit < disarm
 		and disarm < kill_group and kill_group < reap and program.count("waitpid") == 1)
 	check("M5.2 wrapper failure codes", program.contains("exit 125 unless defined $p;")
-		and program.contains("setpgrp(0, 0) or exit 125;") and program.contains("exec @ARGV; exit 127;"))
+		and program.contains("setpgrp(0, 0) or getpgrp() == $$ or exit 125;") and program.contains("exec @ARGV; exit 127;"))
+	check("M6.7 alarm TERM before KILL",
+		program.contains("local $SIG{ALRM} = sub { kill 15, -$p; kill 9, -$p; exit 142 };"))
 
 	var dir := fresh("wrapper_auth")
 	var log := dir.path_join("fake.log")
@@ -541,6 +544,110 @@ func test_wrapper() -> bool:
 	clear_fake()
 	check("M5.5 captured auth stderr", result.rc == 1 and result.out.contains("gcloud auth login"))
 	check("M5.5 one auth receipt", receipts(log).size() == 1)
+	return true
+
+
+const M6_DRIVER := r"""
+use POSIX qw(SIG_SETMASK SIGCHLD SIGALRM sigprocmask);
+my ($path, $fixture, $mode) = @ARGV;
+open my $fh, "<", $path or die "$path: $!";
+my $w = do { local $/; <$fh> };
+close $fh;
+if ($mode eq "stress") {
+  my ($runs, $ok, $setup, $other) = (0, 0, 0, 0);
+  for (1..3000) {
+    my $s = system("/usr/bin/perl", "-e", $w, "/usr/bin/true");
+    ++$runs;
+    if ($s == 0) { ++$ok }
+    elsif ($s == (125 << 8)) { ++$setup }
+    else { ++$other }
+  }
+  print "runs=$runs ok=$ok setup=$setup other=$other\n";
+  exit($ok == $runs ? 0 : 1);
+}
+if ($mode eq "leader" || $mode eq "nonleader") {
+  exec "/usr/bin/perl", "-e", $w, "/usr/bin/true";
+  exit 126;
+}
+my $m = POSIX::SigSet->new();
+$m->addset(SIGCHLD) if $mode eq "chld";
+$m->addset(SIGALRM) if $mode eq "slow";
+sigprocmask(SIG_SETMASK, $m) or exit 126;
+exec "/usr/bin/perl", "-e", $w, "/usr/bin/perl", $fixture, $mode;
+exit 126;
+"""
+
+const M6_CLI := r"""
+use POSIX qw(SIG_BLOCK SIGCHLD SIGALRM sigprocmask);
+my $m = POSIX::SigSet->new();
+sigprocmask(SIG_BLOCK, POSIX::SigSet->new(), $m) or exit 126;
+$| = 1;
+print 0+$m->ismember(SIGCHLD), " ", 0+$m->ismember(SIGALRM), "\n";
+sleep 3 if $ARGV[0] eq "slow";
+if ($ARGV[0] eq "stop") {
+  my $id = $$;
+  my $watch = fork();
+  exit 126 unless defined $watch;
+  if (!$watch) { sleep 4; kill "CONT", $id if getppid() == $id; exit 0 }
+  print "stopping\n";
+  kill "STOP", $$ or exit 126;
+}
+exit 42;
+"""
+
+
+func m6_scratch() -> String:
+	var dir := fresh("m6")
+	put(dir.path_join("driver.pl"), M6_DRIVER)
+	put(dir.path_join("cli.pl"), M6_CLI)
+	return dir
+
+
+func m6_program(seconds: int) -> String:
+	return Exporter.build_argv("c", ["a"], "d", seconds, "p")[1].replace("\\$", "$")
+
+
+func m6_run(dir: String, program: String, mode: String) -> Dictionary:
+	var path := dir.path_join(mode + ".pl")
+	put(path, program)
+	var out := []
+	var start := Time.get_ticks_msec()
+	var rc := OS.execute("/usr/bin/perl",
+		PackedStringArray([dir.path_join("driver.pl"), path, dir.path_join("cli.pl"), mode]), out, true)
+	var elapsed := Time.get_ticks_msec() - start
+	var output := str(out[0]).strip_edges() if not out.is_empty() else ""
+	print("  M6 %s rc=%d elapsed=%d ms" % [mode, rc, elapsed])
+	print("  M6 %s output=%s" % [mode, JSON.stringify(output)])
+	return {"rc": rc, "out": output, "elapsed": elapsed}
+
+
+func test_groupstress() -> bool:
+	var result := m6_run(m6_scratch(), m6_program(10), "stress")
+	check("M6.1 true x3000 no exit 125",
+		result.rc == 0 and result.out == "runs=3000 ok=3000 setup=0 other=0")
+	return true
+
+
+func test_signals() -> bool:
+	var dir := m6_scratch()
+	var program := m6_program(10)
+	const CHILD_GROUP := "setpgrp(0, 0)"
+	const PARENT_GROUP := "setpgrp($p, $p);\n"
+	const FORCE_LEADER_FAILURE := "do { for (1..2000) { last if getpgrp() == $$; select undef, undef, undef, 0.001 } exit 126 unless getpgrp() == $$; 0 }"
+	var leader := m6_run(dir, program.replace(CHILD_GROUP, FORCE_LEADER_FAILURE), "leader")
+	var nonleader := m6_run(dir, program.replace(PARENT_GROUP, "").replace(CHILD_GROUP, "0"), "nonleader")
+	check("M6.2 group leadership required", program.count(CHILD_GROUP) == 1 and program.count(PARENT_GROUP) == 1
+		and leader.rc == 0 and leader.out == "" and nonleader.rc == 125 and nonleader.out == "")
+
+	var clear := m6_run(dir, program, "clear")
+	check("M6.3 CLI mask restored", clear.out == "0 0" and clear.rc == 42)
+	var chld := m6_run(dir, m6_program(2), "chld")
+	check("M6.4 inherited CHLD wakes", chld.out == "1 0" and chld.rc == 42)
+	var slow := m6_run(dir, m6_program(1), "slow")
+	check("M6.5 inherited ALRM fires", slow.out == "0 1" and slow.rc == 142 and slow.elapsed < 5000)
+	var stopped := m6_run(dir, m6_program(1), "stop")
+	check("M6.6 stopped CLI times out", stopped.out == "0 0\nstopping"
+		and stopped.rc == 142 and stopped.elapsed < 5000)
 	return true
 
 
