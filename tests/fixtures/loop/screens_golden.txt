@@ -268,7 +268,7 @@ keys   the action bar at the bottom always lists what you can do now, and every 
      redrawn)                                                                                       
    [z] study its life a year  [Z] ten years, from orbit: only where the arrival found life          
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
-   every rest keeps starlight as drive energy (☀ +kg)   [u] hot radiators, so rests keep more       
+   every rest keeps starlight as drive energy (☀ +kg)                                               
    [g] lens look at the picked world: its card first, then [y] takes it, [x] backs out; fly out on  
      the focal line of the star (or the hole) the ship rests at, opposite the world, and back       
    [v] ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you
