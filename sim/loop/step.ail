@@ -93,6 +93,7 @@ pure func baseState(seed: int, setup: Setup, cat: Catalogue) -> GameState = {
   stars: cat,
   lensLooks: [],
   sweeps: [],
+  fgkRows: None,
   truth: newTruthIn(seed, setup, cat)
 }
 
@@ -960,7 +961,7 @@ pure func sweepStep(s: GameState, a: Action) -> (GameState, [Event]) =
       let extra = share * nonNegY(p.cost.earthYears - p.cost.shipYears);
       let s1t = { s1 | t: s1.t + extra, pos: restPos(s, s1.t + extra), ledger: { s1.ledger | freeMassKg: s1.ledger.freeMassKg - share * p.cost.massKg } };
       let sw = lensSweep(s1t.truth, s.seed, s.pos, s.t, s1t.t - s.t, pr.radiusLy, from, to, darkLensRate(p.dl), lensSettleYears() * julianYearS(),
-        s1t.beliefs, s1t.radioLedger, s1t.knowledge.predictive);
+        s1t.beliefs, s1t.radioLedger, s1t.knowledge.predictive, match s.fgkRows { Some(rs) => rs, None => [] });
       let s2 = relearn({ s1t | truth: sw.truth, beliefs: mergeBeliefs(s1t.beliefs, sw.beliefs), positions: mergePositions(s1t.positions, sw.positions),
         radioLedger: s1t.radioLedger ++ sw.techno,
         sweeps: filter(\w. not (w.lensAt == s.at && w.radiusLy == pr.radiusLy), s1t.sweeps) ++ [{ lensAt: s.at, radiusLy: pr.radiusLy, done: to }] });

@@ -32,7 +32,7 @@ import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, Bea
 import pkg/sunholo/observe/belief (HostClass)
 
 import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, sourceAges, trueAgeYr, farFieldTechPool, queryStopTargets, localDisc, etaPerStar,
-  dedupTargets, farLocalBiospheres)
+  dedupTargets, farLocalBiospheres, mindsPossible)
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown)
 import pkg/sunholo/worlds/history (PlanetState, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
@@ -562,8 +562,11 @@ export type Sweep = { beliefs: [WorldBelief], positions: [WorldPos], techno: [Ob
 export pure func sweepAt(d: Vec3) -> float = (atan2(d.y, d.x) + 3.141592653589793) / (2.0 * 3.141592653589793)
 
 export pure func lensSweep(tr: Truth, seed: int, hole: Vec3, t0: float, spanYears: float, radiusLy: float, from: float, to: float,
-  lr: LensRate, seconds: float, old: [WorldBelief], ledger: [Observation], prior: [float]) -> Sweep {
-  let ts0 = queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), hole, imagingRadiusLy(), radioRadiusLy(), radiusLy, tr.farPool);
+  lr: LensRate, seconds: float, old: [WorldBelief], ledger: [Observation], prior: [float], fgk: [StarRow]) -> Sweep {
+  let ts0 = match tr.measured {
+    None => queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), hole, imagingRadiusLy(), radioRadiusLy(), radiusLy, tr.farPool),
+    Some(m) => sweepTargets(tr, m, seed, hole, radiusLy, from, to, fgk)
+  };
   let inSweep = filter(\tg. tg.hostClass == HostFGK && norm(sub(tg.pos, hole)) <= radiusLy && norm(sub(tg.pos, hole)) >= 0.1
     && sweepAt(sub(tg.pos, hole)) >= from && sweepAt(sub(tg.pos, hole)) < to, ts0);
   let looks = map(\tg. {
@@ -580,6 +583,33 @@ export pure func lensSweep(tr: Truth, seed: int, hole: Vec3, t0: float, spanYear
     techno: filter(\o. isTechnoQ(o.quantity), recs),
     truth: { tr | known: knownWith(tr.known, found) }
   }
+}
+
+-- The worlds a sweep over a measured catalogue can read (loop-real-chart, D-196). `fgk` is the
+-- catalogue's FGK dwarfs (catalogue.fgkRowsWithin; GameState.fgkRows): those within radiusLy of
+-- the hole and in the sweep's span of longitude whose worlds can hold minds (lab_source's
+-- one-draw gate, mindsPossible) are populated as a look populates them (populated: the same
+-- keys, the same ages), so a star's worlds are the ones a look from anywhere draws for it. A star
+-- the gate refuses has no world that can show its makers, so leaving it unbuilt changes nothing
+-- the sweep reads. Beyond the catalogue (326 ly of Sol) the stars are the disc model's: the far
+-- field's technological lineages there (no double count inside it).
+pure func sweepTargets(tr: Truth, m: Measured, seed: int, hole: Vec3, radiusLy: float, from: float, to: float, fgk: [StarRow]) -> [Target] = {
+  let near = filter(\r. { let d = norm(sub(r.pos, hole)); let a = sweepAt(sub(r.pos, hole)); d <= radiusLy && d >= 0.1 && a >= from && a < to }, fgk);
+  let ages = catalogueStarAges();
+  let live = filter(\r. mindsPossible(seed, tr.wParams, ages, r), near);
+  let real = populated(seed, tr.wParams, tr.preset.dial, live, hole, radiusLy);
+  let beyond = filter(\t. norm(t.pos) > catalogueRadiusLy(m.cat) && norm(sub(t.pos, hole)) <= radiusLy, tr.farPool);
+  real ++ beyond
+}
+
+-- Every FGK world a whole sweep of radiusLy from the hole could read, for the offline measures
+-- (sim/tools/loop_sweep_real.ail: the ceiling); never a client's.
+export pure func sweepCensus(tr: Truth, seed: int, hole: Vec3, radiusLy: float, fgk: [StarRow]) -> [Target] = {
+  let ts = match tr.measured {
+    None => queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), hole, imagingRadiusLy(), radioRadiusLy(), radiusLy, tr.farPool),
+    Some(m) => sweepTargets(tr, m, seed, hole, radiusLy, 0.0, 1.01, fgk)
+  };
+  filter(\tg. tg.hostClass == HostFGK && norm(sub(tg.pos, hole)) <= radiusLy && norm(sub(tg.pos, hole)) >= 0.1, ts)
 }
 
 export pure func stopLookS() -> float = (shipSuite()).stopLookS

@@ -13,7 +13,7 @@ module stapledons/sim/tools/loop_chart_probe
 -- stars.json: the id is there, its V magnitude within 0.3 of the embedded row's, and the 21 rows
 -- whose positions were copied from the catalogue within 0.01 ly of it.
 
-import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, starCount, starsWithin, embedded, navStarsOf)
+import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, starCount, starsWithin, embedded, navStarsOf, fgkRowsWithin)
 import stapledons/sim/loop/stars (catalogueIds, loopStarRows)
 import pkg/sunholo/celestial/kepler (norm, sub)
 import std/list (map, find, flatMap, all)
@@ -21,7 +21,9 @@ import std/option (Some, None)
 import std/math (absFloat)
 import stapledons/sim/loop/truth (newTruthIn, lookTargets, scanAtRest)
 import stapledons/sim/loop/knowledge (literature, learn, believe)
-import stapledons/sim/loop/step (newGameIn)
+import stapledons/sim/loop/step (newGameIn, stepKey)
+import stapledons/sim/loop/state (GameState)
+import stapledons/sim/loop/actions (legal)
 import stapledons/sim/loop/types (canonSetup)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/session (startIn, frameNow, feedLine)
@@ -49,6 +51,18 @@ pure func measure(cat: Catalogue, a: Args) -> string =
     let s = feedLine(feedLine(startIn(a.seed, canonSetup("standard"), cat, "default"), "b"), "m");
     "chartkey frame=${show(slen(frameNow(s)))}"
   }
+  else if a.what == "hole" || a.what == "holeG1" then {
+    -- The measured opening, the flight to the hole (1s, y), and (holeG1) its G1 sweep: life off, as make loop-survey.
+    let s0 = newGameIn(a.seed, { canonSetup("standard") | life: false }, cat);
+    let s1 = press(press(s0, "1s"), "y");
+    let g1 = length(filter(\x. x.key == "G1", legal(s1)));
+    if a.what == "hole" then "hole at=${s1.at} fgk=${match s1.fgkRows { Some(rs) => show(length(rs)), None => "none" }} G1offered=${show(g1)}"
+    else { let s2 = press(s1, "G1"); "holeG1 at=${s2.at} beliefs=${show(length(s2.beliefs))} sweeps=${show(length(s2.sweeps))}" }
+  }
+  else if a.what == "all300" then "all300 ${show(length(starsWithin(cat, sol(), 300.0)))}"
+  else if a.what == "hot300" then "hot300 ${show(length(filter(\st. st.teff >= 3900.0, starsWithin(cat, sol(), 300.0))))}"
+  else if a.what == "fgk300" then "fgk300 ${show(length(fgkRowsWithin(cat, sol(), 300.0)))}"
+  else if a.what == "fgk326" then "fgk326 ${show(length(fgkRowsWithin(cat, sol(), 330.0)))}"
   else if a.what == "log60" then { let s = feedLine(feedLine(startIn(a.seed, canonSetup("standard"), cat, "default"), "b"), "l"); frame(s.profile, s.ui, s.v, 60, 0) }
   else if a.what == "chart60" || a.what == "chart100" || a.what == "bridge60" then {
     let s0 = feedLine(startIn(a.seed, canonSetup("standard"), cat, "default"), "b");
@@ -121,6 +135,8 @@ export func pairs() -> () ! {IO, FS} = {
   let bad = pairProblems(readFile("data/starmap/stars.json"));
   if length(bad) == 0 then println("pairs-ok ${show(length(catalogueIds()))}") else println("pairs-BAD ${show(bad)}")
 }
+
+pure func press(s: GameState, k: string) -> GameState = match stepKey(s, k) { Ok((x, _)) => x, Err(_) => s }
 
 export func main(a: Args) -> () ! {IO, FS} =
   match readFileRaw("data/starmap/reach_100pc.bin") {
