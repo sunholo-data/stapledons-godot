@@ -26,8 +26,8 @@ sensors  ██████▍░░░░░░░░░ calibrated 40%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- GO [1-12] pick a star  REST [w] wait a year  END [e] end the voyage                                
- [←→] panels  [n] note  [q] quit                                                                    
+ ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
+ ■ END   [e] end the voyage              ←→ panels  n note  q quit                                  
 === chart, star 2 picked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -61,9 +61,8 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
    offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- GO [1-12] pick a star  [c] conserve to star 2  [s] cruise to star 2  REST [w] wait a year          
- END [e] end the voyage                                                                             
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ ▶ GO    [1-12] star  [c] conserve  [s] cruise   ◷ REST  [w] 1 y                                    
+ ■ END   [e] end the voyage                      ↑↓ ←→ Esc n q                                      
 === plans, star 12 picked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -90,9 +89,8 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [e] end the voyage                                                                               
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- GO [1-12] pick a star  [c] conserve to star 12  [s] cruise to star 12  REST [w] wait a year        
- END [e] end the voyage                                                                             
- [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                   
+ ▶ GO    [1-12] star  [c] conserve  [s] cruise   ◷ REST  [w] 1 y                                    
+ ■ END   [e] end the voyage                      ↑↓ ←→ Esc n q                                      
 === bridge planned
  ◇ PLANNED Tau Ceti e by cruise: y commits (final), x cancels           STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -122,8 +120,7 @@ sensors  ██████▍░░░░░░░░░ calibrated 40%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- GO [y] commit (final)  [x] cancel                                                                  
- [←→] panels  [n] note  [q] quit                                                                    
+ ▶ GO  [y] commit (final)  [x] cancel    ←→ panels  n note  q quit                                  
 === ribbon
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -145,8 +142,8 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    5.95 │     14.3 │ 36.0 │  10.3 │ ◎ arrived at Tau Ceti  ·  ◐ the light was right                 
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- GO [1-12] pick a star  REST [w] wait a year  END [e] end the voyage                                
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
+ ■ END   [e] end the voyage              ←→ panels  Esc Bridge  n note  q quit                      
 === hindsight + survey
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
@@ -185,8 +182,7 @@ decision Tau Ceti e: how long to stay
        a season; water and garden                                                                   
 ▣ picture: Tau Ceti e at arrival                                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- SURVEY [1] flyby  [2] 30-day survey  [3] 90-day harvest                                            
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ panels  Esc Bridge  n note  q quit
 === plans + survey
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
@@ -204,8 +200,7 @@ decision Tau Ceti e: how long to stay
                                                                                                     
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- SURVEY [1] flyby  [2] 30-day survey  [3] 90-day harvest                                            
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ panels  Esc Bridge  n note  q quit
 === log
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
@@ -226,8 +221,7 @@ recent   ship y │ Earth y │ what
    5.95 │    14.3 │ ◐ the light was right                                                           
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- SURVEY [1] flyby  [2] 30-day survey  [3] 90-day harvest                                            
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ panels  Esc Bridge  n note  q quit
 === notes
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -237,8 +231,8 @@ your notes  (n writes one; they go into the run file beside your next move, neve
    none yet                                                                                         
 ▣ portrait: the captain writing                                                                     
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- GO [1-12] pick a star  REST [w] wait a year  END [e] end the voyage                                
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
+ ■ END   [e] end the voyage              ←→ panels  Esc Bridge  n note  q quit                      
 === help
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -288,8 +282,8 @@ colours
    Every number is the simulation's (D-21); you see only what the ship can know (D-68).             
 ▣ picture: the ship's manual                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- GO [1-12] pick a star  REST [w] wait a year  END [e] end the voyage                                
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
+ ■ END   [e] end the voyage              ←→ panels  Esc Bridge  n note  q quit                      
 === crew
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -316,8 +310,8 @@ departments
    hydroponics ship-born    40 mood ████████████████████ trust ████████████████████                 
 ▣ portrait: the five faces of the crew, as they feel now                                            
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- GO [1-12] pick a star  REST [w] wait a year  END [e] end the voyage                                
- [←→] panels  [Esc] Bridge  [n] note  [q] quit                                                      
+ ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
+ ■ END   [e] end the voyage              ←→ panels  Esc Bridge  n note  q quit                      
 === bridge, a crew card
  ■ HELD at Sol: the crew need an answer                                 STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -355,9 +349,8 @@ sensors  ██████▍░░░░░░░░░ calibrated 40%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- DECIDE [1] Guarantee Evening Mist for Terraces  [2] Grant Quench Window to Workshops               
-        [3] Publish Open Condenser Schedule                                                         
- [←→] panels  [n] note  [q] quit                                                                    
+ ◆ DECIDE  [1] Guarantee Evening Mist for Terraces  [2] Grant Quench Window to Workshops            
+           [3] Publish Open Condenser Schedule    ←→ panels  n note  q quit                         
 === chronicle
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
@@ -385,4 +378,4 @@ which universe this was
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  the voyage is over: look back through the panels                                                   
- [←→] panels  [n] note  [q] quit                                                                    
+ ←→ panels  n note  q quit                                                                          
