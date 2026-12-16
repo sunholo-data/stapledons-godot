@@ -123,7 +123,9 @@ Mark, 2026-12-16: *"shall we do the hole catalogue now as well?"* The deep surve
 | … real (technological, or a remnant with CF4 ≥ 1 PAL, when the light left) | 420 of 420 | 428 of 428 |
 | … ceiling | 420 in 130 universes | 428 in 133 universes |
 
-The disc column reproduces the table in loop-lab §1.6 (17 and 20; 130, 30, median 1, 420), so the method matches `make loop-survey`. Each sweep finds its whole ceiling: every FGK world in reach that shows an industrial gas is found. The real sky gives a little more inside 300 ly (24 universes, not 17). The disc model's FGK count there is right (46,036 against 46,002), so the real stars' ages and classes give a few more worlds with makers. Beyond 326 ly nothing changes, because it is still the disc model.
+Universe pure (200 seeds): G1 finds in 5 universes (15 worlds) on the real catalogue, against 7 (17) on the disc model. G2/G3 finds in 19 (337), against 18 (335); with ≥ 5 finds, 9 against 9. Here too each sweep reaches its ceiling.
+
+The disc column reproduces the table in loop-lab §1.6 (17 and 20; 130, 30, median 1, 420), so the method matches `make loop-survey`. Each sweep finds its whole ceiling: every FGK world in reach that shows an industrial gas is found. In select the real sky gives a little more inside 300 ly (24 universes, not 17); in pure a little less (5, not 7). Both are small-number differences. The disc model's FGK count there is right (46,036 against 46,002), so the real stars' ages and classes give a few more worlds with makers. Beyond 326 ly nothing changes, because it is still the disc model.
 
 **Time** (dev AILANG 77a408cd4, VM, seed 7): the measured opening 8.7 s (the registry read included); the flight to the hole plus the FGK rows 11.5 s; the G1 sweep 4.2 s. The TUI's opening on the dev binary (ailang#2797 fixed) is 11 s.
 
