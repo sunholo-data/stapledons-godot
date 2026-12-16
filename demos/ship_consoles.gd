@@ -128,6 +128,7 @@ var last_chart_handoff: Dictionary = {}
 var crew_summary: Label ## the Voyage console's one-line crew summary (crew-work W1)
 var _crew_sim: SimBridge
 var step_back := Button.new()
+var exporter: PlaytestExporter ## W16-2: F9 / "📤 F9" playtest export (ui/playtest_exporter.gd)
 
 
 func setup(owner_demo: Node) -> void:
@@ -173,6 +174,12 @@ func setup(owner_demo: Node) -> void:
 	voyage_event_deck = VoyageEventDeck.new()
 	voyage_event_deck.visible = false
 	panel_layer.add_child(voyage_event_deck)
+	exporter = PlaytestExporter.new()
+	exporter.name = "PlaytestExporter"
+	exporter.demo = demo
+	exporter.consoles = self
+	add_child(exporter)
+	exporter.setup(panel_layer)
 	voyage_event_deck.pause_requested.connect(_on_event_deck_pause_requested)
 	voyage_event_deck.choice_selected.connect(_on_event_deck_choice_selected)
 	if ResourceLoader.exists("res://ui/mini_star_map.gd"):
@@ -1397,7 +1404,20 @@ func _is_recording_display_audit() -> bool:
 	return false
 
 
+## W16-2: F9 exports a playtest log (inert when headless or in an automation run).
+func _unhandled_key_input(event: InputEvent) -> void:
+	if exporter != null and exporter.handle_key(event):
+		get_viewport().set_input_as_handled()
+
+
+func _layout_export_button() -> void:
+	if exporter == null or not is_instance_valid(exporter) or demo == null:
+		return
+	exporter.place(demo.get_viewport().get_visible_rect().size, 204.0 if has_ai_badge() else 0.0, _is_recording_display_audit())
+
+
 func _keep_chrome_z_order() -> void:
+	_layout_export_button()
 	if resource_top_bar != null and is_instance_valid(resource_top_bar):
 		resource_top_bar.move_to_front()
 	if strategy_dock != null and is_instance_valid(strategy_dock):

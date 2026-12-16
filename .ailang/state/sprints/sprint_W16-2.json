@@ -1,0 +1,851 @@
+{
+  "sprint_id": "W16-2",
+  "status": "in_progress",
+  "approved": true,
+  "created": "2026-12-13",
+  "design_doc": "design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md",
+  "sprint_plan": "design_docs/planned/r3/wave16-w16-2-sprint.md",
+  "branch": "mission/stapledon-iter169 at ef7746f3 (draft PR #543, includes all of W16-1).",
+  "origin": "mission-stapledon iteration 169, attended December 11 Wave-16 tranche, W16-2 only.",
+  "github_issues": [],
+  "ailang": {
+    "pin": "v1.0.0-rc.5",
+    "binary": "runtime/bin/ailang",
+    "measured_binary": "AILANG v1.0.0 (32083c8)",
+    "prompt_version_loaded": "v0.16.21"
+  },
+  "external_dependencies": [
+    "Controller clean-host rerun of no-twitch-test and comparison with the planner's sandbox-red 26 passed/10 failures baseline; all new NT6 checks must pass and no old failing name may change.",
+    "Controller-only AC4b before any future real upload: gcloud storage buckets describe gs://stapledons-voyage-dev-builds --format='value(iamConfiguration.publicAccessPrevention)' must read enforced and the described IAM must have no allUsers binding. No executor runs gcloud.",
+    "Controller runs ci-fast and the relevant make test selection after M3, then obtains independent cross-family evaluation.",
+    "Mark's visual acceptance of the F9 button and toasts remains part of the W16-5 combined dev-build review; no real upload or publish occurs in W16-2."
+  ],
+  "registry_reuse": [
+    {
+      "milestone": "M1",
+      "package": "none",
+      "action": "none",
+      "reason": "Project-local Godot file logging, bounded trace summaries and a pure GDScript mirror of the tracked shell guard."
+    },
+    {
+      "milestone": "M2",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse Godot Image, FileAccess, Thread and OS.execute, existing AI settings and demos/benchmark_upload.gd's CLI/Perl-alarm pattern."
+    },
+    {
+      "milestone": "M3",
+      "package": "none",
+      "action": "none",
+      "reason": "Shell glue and the existing read-only evidence guard; no new dependency or online registry query."
+    },
+    {
+      "milestone": "M4",
+      "package": "none",
+      "action": "none",
+      "reason": "Judge follow-ups reuse Godot OS.execute/Thread, system Perl process groups, existing shell fixture patterns and the unchanged evidence guard."
+    },
+    {
+      "milestone": "M5",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse the Godot runner, local fake CLI and macOS system Perl with core POSIX. No package or network lookup."
+    },
+    {
+      "milestone": "M6",
+      "package": "none",
+      "action": "none",
+      "reason": "The existing exporter and Godot tests use system Perl and core POSIX. The group guard and signal probes need no package."
+    },
+    {
+      "milestone": "M7",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse test_wrapper's normalized Perl and the existing signals and groupstress probes. No package needed."
+    }
+  ],
+  "velocity": {
+    "target_loc_per_day": 1088,
+    "estimated_total_loc": 1088,
+    "estimated_days": 1,
+    "estimated_executor_minutes": 220,
+    "basis": "M1-M6 total 1080 LOC in 205 minutes. M7 adds 8 test LOC in one 15-minute run for row 7cf."
+  },
+  "critical_path": [
+    "M1",
+    "M2",
+    "M3",
+    "M4",
+    "M5",
+    "M6",
+    "M7"
+  ],
+  "pause_points": [],
+  "questions_for_mark": [],
+  "features": [
+    {
+      "id": "M1",
+      "description": "File logging, bounded redacted rings, pure secret guard and shell parity",
+      "estimated_loc": 240,
+      "executor_minutes": 35,
+      "dependencies": [],
+      "files": [
+        "project.godot",
+        "bridge/sim_bridge.gd",
+        "bridge/ai_relay.gd",
+        "ui/playtest_exporter.gd",
+        "ui/playtest_exporter.gd.uid",
+        "tests/test_playtest_exporter.gd",
+        "tests/test_playtest_exporter.gd.uid"
+      ],
+      "tests": [
+        {
+          "id": "M1.1",
+          "test": "tests/test_playtest_exporter.gd · file logging is enabled with five rotations",
+          "fixture_and_assertion": "Load project settings and assert enable_file_logging=true and max_log_files=5, with no unrelated project setting changed.",
+          "kills_which_mutation": "Set max_log_files=1."
+        },
+        {
+          "id": "M1.2",
+          "test": "tests/test_playtest_exporter.gd · sim and AI rings retain 100 code/id summaries only",
+          "fixture_and_assertion": "Feed 105 synthetic sends/events/outcomes containing prompt, body, env, cast, segments and key canaries. Assert capacity 100, oldest eviction, order, bounded IDs and allow-listed fields at 99/100/101 and 105 rows; recursively reject canaries.",
+          "kills_which_mutation": "Append without evicting the oldest row."
+        },
+        {
+          "id": "M1.3",
+          "test": "tests/test_playtest_exporter.gd · regex scrub removes all five credential shapes",
+          "fixture_and_assertion": "Plant AIza, AQ., sk-, Bearer and x-goog-api-key shapes in state.json, sim_trace.ndjson and godot_tail.log. Assert no regex match, valid text formats and retained prose; PNG bytes are unchanged.",
+          "kills_which_mutation": "Remove the AIza scrub pattern."
+        },
+        {
+          "id": "M1.4",
+          "test": "tests/test_playtest_exporter.gd · guard candidates mirror names, length, lines and key files",
+          "fixture_and_assertion": "Table-drive NAME_FILTER matches/nonmatches, 7/8-byte values, CRLF/multiline/trim/PEM cases, both saved keys and .ai_key_session_* files. Assert candidate identity/count without logging values.",
+          "kills_which_mutation": "Change MIN_LEN from 8 to 7."
+        },
+        {
+          "id": "M1.5",
+          "test": "tests/test_playtest_exporter.gd · planted bundles have GDScript/shell verdict parity, including PNG and non-regex values",
+          "fixture_and_assertion": "Plant AIzaFAKE_playtest_9f27 via PLAYTEST_FAKE_KEY and ai_key_gemini into each of four bundle files, pre/post scrub. Plant plain-playtest-canary-9f27 into each, including raw PNG. Export identical candidates to tools/evidence_secret_guard.sh via OS.execute and assert both block every planted bundle.",
+          "kills_which_mutation": "Make scan_file decode text and skip binary/PNG bytes."
+        },
+        {
+          "id": "M1.6",
+          "test": "tests/test_playtest_exporter.gd · clean and regex-only scrubbed bundles are positive controls",
+          "fixture_and_assertion": "With candidates present, clean four-file and unknown-regex-only scrubbed bundles pass both guards; a 7-byte candidate is ignored by both. Shell returns rc 0 and GDScript returns true.",
+          "kills_which_mutation": "Reject whenever any candidate exists instead of only when bytes match."
+        }
+      ],
+      "gates": [
+        {
+          "id": "G0",
+          "command": "make import AILANG=runtime/bin/ailang",
+          "expected_base": "Measured exit 0 with populated class cache; macOS CA, positions.csv translation and sandbox-denied external editor-settings write diagnostics."
+        },
+        {
+          "id": "P1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd",
+          "expected_base": "New SceneTree suite; M1 cases written red first. Final summary must be playtest-exporter: nonzero passed, 0 failures with no unfinished M2 cases counted as M1 failures."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Measured exit 0, 567 tracked .uid files."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Measured exit 0, 332 script invocations, 66 includes and 67 makefiles."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Measured exit 0, 25 allowlisted and 0 awaiting AILANG port."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC4: Persistent file logging retains five rotations.",
+        "AC4: Sim and AI traces hold only the last 100 allow-listed code/id summaries and no prompts, environment values, keys or bodies.",
+        "AC4: Regex scrub plus value guard covers all four files including PNG bytes; planted and clean bundles have shell/GDScript verdict parity."
+      ],
+      "status": "done",
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-13",
+      "notes": "Iteration 169. Executor Claude Sonnet 5.5 (claude CLI lane; 462 s, 31 turns, 39,178 output tok; survivor run 292 s, 11 turns). Controller gates outside any sandbox on 34cec17a: playtest-exporter 89/0 (99/0 after the survivor tests), test_ai_settings 126/0, sim-bridge 110/0, ai-relay 62/4 and ai-godot 92/2 and no-twitch 26/10 with failing-name sets equal to base f01efb26, uid-guard 569, script-gate-lint, python-guard rc 0, ci-fast rc 0 (1,415 s under load); GitHub fast tier success (run 49054667844). Judge MiniMax M3 93 PASS, 0 blocking (eval_W16-2-M1_round_1_minimax.json); all six planned mutations killed; its eight survivors (production _send/_finish wiring, four relay note sites, the outcome allow-list field, - and : in ids) closed in the survivor commit, three re-killed by the controller. AC4b checked read-only by the controller: dev bucket public access prevention enforced, no allUsers binding.",
+      "commits": [
+        "34cec17a",
+        "5d167bca"
+      ]
+    },
+    {
+      "id": "M2",
+      "description": "F9/button exporter, local bundle, guarded off-thread upload and honest toasts",
+      "estimated_loc": 250,
+      "executor_minutes": 35,
+      "dependencies": [
+        "M1"
+      ],
+      "files": [
+        "ui/playtest_exporter.gd",
+        "demos/ship_consoles.gd",
+        "tests/test_playtest_exporter.gd",
+        "tests/test_no_twitch.gd",
+        "tests/fixtures/playtest_gcloud.sh",
+        "tests/fixtures/playtest_gcloud_missing"
+      ],
+      "tests": [
+        {
+          "id": "M2.1",
+          "test": "tests/test_playtest_exporter.gd · bundle has four bounded key-free artifacts",
+          "fixture_and_assertion": "Simulate interactive export with 70 KB log, 105 trace rows and prompt/key canaries. Assert UTC-shortid path, exactly screenshot.png/state.json/sim_trace.ndjson/godot_tail.log, valid PNG, required state, 100 NDJSON rows, 65536-byte tail and no unredacted regex shapes.",
+          "kills_which_mutation": "Read the whole Godot log instead of seeking to the final 65536 bytes."
+        },
+        {
+          "id": "M2.2",
+          "test": "tests/test_playtest_exporter.gd · F9 and 📤 F9 share the path and audit hides the button",
+          "fixture_and_assertion": "Trigger button and F9 with distinct IDs; assert one export each and identical guards. Toggle display-audit setup and refresh layouts; button is hidden every time.",
+          "kills_which_mutation": "Hide the button only during initial setup, not subsequent audit refresh."
+        },
+        {
+          "id": "M2.3",
+          "test": "tests/test_playtest_exporter.gd · headless and every automation flag are inert",
+          "fixture_and_assertion": "Table-drive natural headless and every AiSettings.AUTOMATION_FLAGS value; assert no directory, capture, worker, CLI receipt or toast.",
+          "kills_which_mutation": "Remove the automation arm from the inert predicate."
+        },
+        {
+          "id": "M2.4",
+          "test": "tests/test_playtest_exporter.gd · visible AI settings refuses before capture",
+          "fixture_and_assertion": "Set the panel predicate true with capture/CLI canaries. F9 and button show exactly Close AI settings to export a playtest log and create/capture/upload nothing.",
+          "kills_which_mutation": "Move the panel check after screenshot capture."
+        },
+        {
+          "id": "M2.5",
+          "test": "tests/test_playtest_exporter.gd · PNG-only value hit blocks upload and keeps the local bundle",
+          "fixture_and_assertion": "Plant a non-regex saved-key value only in PNG bytes after text scrub. Both guards block; fake gcloud has zero receipts, four local files remain and exact Upload blocked toast appears.",
+          "kills_which_mutation": "Run the value guard only over the three text artifacts."
+        },
+        {
+          "id": "M2.6",
+          "test": "tests/test_playtest_exporter.gd · success uploads the dev prefix then latest with no Cloud SDK override",
+          "fixture_and_assertion": "Fixture returns 0 for both copies with parent CLOUDSDK_CONFIG sentinel. Assert exact success toast, ordered dev-bucket argv, latest pointer JSON, production alarm 60 and no CLOUDSDK_CONFIG in fake environment or argv.",
+          "kills_which_mutation": "Show success after directory copy without waiting for latest.json."
+        },
+        {
+          "id": "M2.7",
+          "test": "tests/test_playtest_exporter.gd · every failure toast is honest and the worker has a bounded wait",
+          "fixture_and_assertion": "Table-drive no CLI, auth, permission, rc42 on either copy and sleep with 1 s alarm. Poll each frame/short timer until thread null or a 5000 ms monotonic deadline; fail and join on deadline. Assert exact reason/local toast, cleanup, elapsed under 5 s and never a success tick.",
+          "kills_which_mutation": "Convert every nonzero rc to exit <rc> before classifying timeout."
+        },
+        {
+          "id": "M2.8",
+          "test": "tests/test_no_twitch.gd · NT6 headless F9 writes no playtest bundle",
+          "fixture_and_assertion": "Use per-demo scratch export path, valid capture seam and fake CLI only to expose the mutation. After the existing F9-containing sweep in all four states, assert no export directory, worker or CLI receipt while preserving every old assertion.",
+          "kills_which_mutation": "Make the exporter's headless predicate return false."
+        }
+      ],
+      "gates": [
+        {
+          "id": "P1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd",
+          "expected_base": "M2.1-M2.7 written red first; final nonzero passed, 0 failures. All upload branches use fixture CLI or explicit nonexistent fixture path."
+        },
+        {
+          "id": "G2",
+          "command": "make no-twitch-test AILANG=runtime/bin/ailang",
+          "expected_base": "Measured make rc 2, 26 passed/10 failures with pre-existing NT3, NT2 and NT4 failures. Acceptance: all four new NT6 assertions pass and no new failing check name; controller also supplies clean-host green comparison."
+        },
+        {
+          "id": "G1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_ai_settings.gd",
+          "expected_base": "Measured exit 0, 126 passed/0 failures with nonfatal sandbox user-log write diagnostics."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Measured exit 0, 567 tracked .uid files."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Measured exit 0, 332 script invocations, 66 includes and 67 makefiles."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Measured exit 0, 25 allowlisted and 0 awaiting AILANG port."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC4: F9 and 📤 F9 produce the four-file local bundle, are inert in headless/automation, hide during display audits and refuse before capture over AI settings.",
+        "AC4: Scrub then guard precedes upload; PNG/value hits block all CLI calls and preserve the local bundle with exact blocked toast.",
+        "AC4: Off-thread two-copy upload targets only the dev playtest-logs prefix/latest, has no CLOUDSDK_CONFIG, and exact honest toasts never show a success tick on nonzero rc or timeout.",
+        "AC4: Existing no-twitch F9 press writes no bundle in every state and introduces no failing check name."
+      ],
+      "status": "done",
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-13",
+      "notes": "Iteration 170. Controller ruling overrides the plan: no -u CLOUDSDK_CONFIG; the exporter inherits Godot's environment and never names it (design W16-2 §4); M2.6 asserts two arms (unset, inherited sentinel unchanged). Executor Claude Sonnet 5.5 (claude CLI lane; 1,383 s, 46 turns, 65,783 output tok; fix run 343 s, 9 turns, 9,487 output tok). Controller gates outside any sandbox: playtest-exporter 177/0 at 04114e95, 190/0 at eec370cc; no-twitch 30/10 with failing names identical to base 4d5dbf55 (26/10) and four NT6 passes; test_ai_settings 126/0; uid-guard 569, script-gate-lint, python-guard rc 0. Controller mutations killed: F9 key-handler call site, guard bypass, auth classification, B1 contact source, B2 teardown join. Judge Opus (Agent tool; resolver reroute from Sonnet, generator-equals-judge; MiniMax's OpenRouter bucket over ration): round 1 84 PASS with B1 (contact read from world.contact, always empty) and B2 (teardown join unproven), both fixed in eec370cc; round 2 91 PASS. Open follow-ups: N5 the Perl alarm does not bound descendants holding the pipe (also demos/benchmark_upload.gd); the 'local error' toast reason is outside the design's reason list; PATH prefix and toast lifetime unasserted; real screenshot/frame_post_draw path needs the W16-5 dev build.",
+      "commits": [
+        "04114e95",
+        "eec370cc"
+      ]
+    },
+    {
+      "id": "M3",
+      "description": "Studio pull helper, negative-control pull test and Make gate wiring",
+      "estimated_loc": 135,
+      "executor_minutes": 35,
+      "dependencies": [
+        "M2"
+      ],
+      "files": [
+        "tools/pull_playtest_log.sh",
+        "tests/test_pull_playtest_log.sh",
+        "mk/playtest.mk",
+        "Makefile"
+      ],
+      "tests": [
+        {
+          "id": "M3.1",
+          "test": "tests/test_pull_playtest_log.sh · clean pull guards then publishes the exact latest bundle",
+          "fixture_and_assertion": "Fake latest and clean four-file bundle with matching candidates. Assert two downloads, clean guard, exact final four files and consumer marker only after guard success.",
+          "kills_which_mutation": "Publish/move the bundle before invoking the guard."
+        },
+        {
+          "id": "M3.2",
+          "test": "tests/test_pull_playtest_log.sh · dirty PNG pull is refused before any consumer",
+          "fixture_and_assertion": "Preseed old destination and plant a non-regex candidate in new PNG. Assert guard rc1, nonzero helper, no new destination/consumer marker, old destination unchanged and no candidate output.",
+          "kills_which_mutation": "Run the guard only on JSON, NDJSON and log files."
+        },
+        {
+          "id": "M3.3",
+          "test": "tests/test_pull_playtest_log.sh · bad pointer or missing CLI cannot select another path",
+          "fixture_and_assertion": "Table-drive ../escape, absolute/wrong prefix, malformed JSON, missing ID and nonexistent injected CLI. Assert bounded nonzero result with no bundle fetch or publish.",
+          "kills_which_mutation": "Accept any pointer prefix beneath the bucket instead of exact playtest-logs/<id>/."
+        }
+      ],
+      "gates": [
+        {
+          "id": "P2",
+          "command": "make pull-playtest-log-test AILANG=runtime/bin/ailang",
+          "expected_base": "New fixture-only shell suite, red first; final pull-playtest-log nonzero passed, 0 failures and no real gcloud."
+        },
+        {
+          "id": "P3",
+          "command": "make playtest-exporter-test AILANG=runtime/bin/ailang",
+          "expected_base": "New import-dependent SCRIPT_GATE target with 180 s outer bound and exact playtest-exporter nonzero-pass/0-failure summary regex."
+        },
+        {
+          "id": "G2",
+          "command": "make no-twitch-test AILANG=runtime/bin/ailang",
+          "expected_base": "Measured sandbox base 26 passed/10 failures; all new NT6 checks must pass and failing names must not grow. Controller clean-host comparison required."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Measured exit 0, 567 tracked .uid files."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Measured exit 0, 332 script invocations, 66 includes and 67 makefiles; new target must use SCRIPT_GATE."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Measured exit 0, 25 allowlisted and 0 awaiting AILANG port; no Python is added."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC4: Studio pull validates latest.json, downloads only playtest-logs/<id>/ into staging and runs the unchanged shell guard before publication or any consumer read.",
+        "AC4: playtest-exporter-test is a SCRIPT_GATE target and both headless playtest suites join make test, not the no-Godot ci-fast tier.",
+        "AC4b remains a controller-only read-only bucket description and is never implemented as an executor upload/pull step."
+      ],
+      "status": "done",
+      "passes": true,
+      "started": "2026-12-13",
+      "completed": "2026-12-13",
+      "notes": "Iteration 171. Production pull-playtest-log exists for later controller/user use but is never invoked in this sprint. Tests use a local fake gcloud (and a fake mv for the publish branches). Guard failure leaves the prior destination untouched and removes staging. Round-1 judge (Claude Opus 5.5): 84 PASS, one must-fix B1: the prior destination was parked inside staging and could be deleted by cleanup when publish and restore both failed. Fix: the prior copy is parked beside the destination (.playtest-prior.<pid>), cleanup restores it, a failed restore names the path, and rows M3.11a-d (publish fails, restore fails, prior move fails, TERM after parking) plus M3.10 (pointer written but CLI rc nonzero) cover it. Default 120 s alarm is not asserted: no honest route without adding a flag.",
+      "commits": [
+        "0a5c7c7c"
+      ]
+    },
+    {
+      "id": "M4",
+      "description": "Judge follow-ups (rows 7by and 7bz): process-group-bounded uploads, collision-refusing pull parking, missing killing checks, toast-reason documentation and a real civic.contact fixture",
+      "estimated_loc": 170,
+      "executor_minutes": 35,
+      "dependencies": [
+        "M2",
+        "M3"
+      ],
+      "files": [
+        "ui/playtest_exporter.gd",
+        "tests/test_playtest_exporter.gd",
+        "tools/pull_playtest_log.sh",
+        "tests/test_pull_playtest_log.sh",
+        "design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md"
+      ],
+      "tests": [
+        {
+          "id": "M4.1",
+          "test": "tests/test_playtest_exporter.gd · test_pipe: process-group alarm closes a descendant-held pipe",
+          "fixture_and_assertion": "Generate a test-local executable that records one fake receipt, starts /bin/sleep 30 in the background and waits with stdout/stderr inherited. With a 1 s alarm, assert completion in under 5000 ms (1 s alarm plus 4 s margin), exact timeout/local toast, no success tick, one receipt, worker cleanup and all four local files. Red on the old exec-only alarm, which waits about 30 s for the child-held pipe.",
+          "kills_which_mutation": "Restore the old exec-only program: alarm %d; exec @ARGV; exit 127;"
+        },
+        {
+          "id": "M4.2",
+          "test": "tests/test_playtest_exporter.gd · existing test_success and test_failures preserve child rc and every toast through the new Perl parent",
+          "fixture_and_assertion": "The existing fast fixture still performs both copies with rc 0 and exact success; all M2.7 no-CLI, auth, permission, exit42 and sleeping rows retain exact failure/timeout toasts and no success tick.",
+          "kills_which_mutation": "Make the Perl parent exit 1 after waitpid instead of propagating the child's wait status."
+        },
+        {
+          "id": "M4.3",
+          "test": "tests/test_playtest_exporter.gd · strengthened M2.6 asserts the full Homebrew/local PATH prefix and new wrapper argv",
+          "fixture_and_assertion": "For both copies and Cloud SDK arms, require argv[3] to equal PATH=/opt/homebrew/bin:/usr/local/bin: plus the inherited PATH. Replace the obsolete exact old-Perl-source assertion with checks for -e, embedded alarm 60, /usr/bin/env and the CLI position.",
+          "kills_which_mutation": "Delete /opt/homebrew/bin:/usr/local/bin: from the constructed PATH."
+        },
+        {
+          "id": "M4.4",
+          "test": "tests/test_playtest_exporter.gd · test_toast: the toast expires at three seconds",
+          "fixture_and_assertion": "Disable automatic processing on a tree-attached exporter, toast a fixture string, then manually process 2.9 s and 0.2 s. Assert the correct text is visible initially and at 2.9 s, and hidden at 3.1 s; no real 3 s wait.",
+          "kills_which_mutation": "Set TOAST_S=30; removing only the expiry hide must also fail the 3.1 s assertion."
+        },
+        {
+          "id": "M4.5",
+          "test": "design_docs/planned/r3/wave16-live-ai-contact-and-charter-policies.md · W16-2 reason list names local error",
+          "fixture_and_assertion": "A red-first grep requires the exact phrase `local error` (failed pointer write or thread start) in the W16-2 failure-reason list; it is absent at base. Existing N4 checks already pin the honest runtime toast.",
+          "kills_which_mutation": "Remove the whole local error (failed pointer write or thread start) phrase from the amended design line."
+        },
+        {
+          "id": "M4.6",
+          "test": "tests/test_playtest_exporter.gd · strengthened test_review uses real civic.contact keys",
+          "fixture_and_assertion": "Replace invented state=listening with active_host_id=orb_sol-a:1, active_target_decoding={status:no_active_carrier} and last_contact_outcome=radio_silence beside known_hosts, all from encodeCivicContactJson in sim/protocol_civic.ail. Assert those values and that no state key exists; retain the production world.civic.contact source check.",
+          "kills_which_mutation": "Restore the invented state fixture key in place of the three named real keys."
+        },
+        {
+          "id": "M4.7",
+          "test": "tests/test_pull_playtest_log.sh · stale pid parking refuses without nesting or deletion",
+          "fixture_and_assertion": "In a same-pid sh -c wrapper, pre-create .playtest-prior.$$/kept.txt beside the destination and exec the helper. Assert nonzero rc and prior parking path already exists, byte-identical old destination and stale tree, no nested destination, no consumer, staging removed and no candidate output. Red at base on a guard-capable host because the clean pull nests and deletes the stale tree.",
+          "kills_which_mutation": "Delete the -e/-L parking-path existence refusal before prior is assigned or any move occurs."
+        },
+        {
+          "id": "M4.8",
+          "test": "tests/test_pull_playtest_log.sh · fake Perl proves the default alarm is 120 for both fetches",
+          "fixture_and_assertion": "Put fake perl first on PATH; append shell positional $3 (after -e and the program) to PERL_ALARM_LOG, then exec /usr/bin/perl with all arguments. A clean pull returns 0 and the log is exactly 120 on two lines, using the existing fake-on-PATH pattern and no new production flag.",
+          "kills_which_mutation": "Change the helper's default alarm from 120 to 0."
+        }
+      ],
+      "gates": [
+        {
+          "id": "M4-G0",
+          "command": "make import AILANG=runtime/bin/ailang",
+          "expected_base": "Planner measured exit 0 in 3 s at a64105cf, with nonfatal positions.csv translation and sandbox-denied editor-settings diagnostics."
+        },
+        {
+          "id": "M4-G1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd",
+          "expected_base": "Planner measured exit 0, playtest-exporter: 190 passed, 0 failures in 19 s. Final acceptance is exit 0, nonzero passes and 0 failures including pipe/toast/success/every M2.7 row."
+        },
+        {
+          "id": "M4-G2",
+          "command": "sh tests/test_pull_playtest_log.sh",
+          "expected_base": "Planner measured exit 1, pull-playtest-log: 167 passed, 23 failures in 3 s because this sandbox denies the unchanged evidence guard's /tmp mktemp; this is not a clean product baseline. Final acceptance is exit 0, nonzero passes and 0 failures on a guard-capable Studio host, with no new failing name."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Exit 0. M4 adds no .gd and therefore no .uid; existing exporter/test UIDs stay tracked with their scripts."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Exit 0; mk/playtest.mk and Makefile need no M4 edit, and ci-fast remains free of both Godot/fixture suites."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Exit 0; no Python is added."
+        }
+      ],
+      "acceptance_criteria": [
+        "AC4 robustness: a 1 s alarm bounds an upload whose CLI child holds the output pipe for 30 s to under 5000 ms, while fast rc 0 and every existing failure/timeout toast remain honest through the fork/setpgrp/negative-pgid wrapper.",
+        "AC4 robustness: killing checks pin the Homebrew/local PATH prefix, three-second toast expiry and default 120 s pull alarm; the design reason list includes local error for failed pointer write or thread start, and the B1 fixture uses active_host_id, active_target_decoding, last_contact_outcome and known_hosts rather than invented state.",
+        "AC4 robustness: a pre-existing .playtest-prior.<pid> entry is refused before parking, with the old destination and stale tree byte-identical, nothing nested, no consumer and staging removed; fake Perl records exactly 120 for both fetches.",
+        "Scope: no real gcloud/network/upload, Python, new GDScript file or edit to tools/evidence_secret_guard.sh, ui/ai_indicator.gd or demos/benchmark_upload.gd. The benchmark retains the same N5 pattern for a later row; optional 7bz(b) post-publish debris messaging and 7bz(c) cleanup-restore-message coverage remain open."
+      ],
+      "status": "done",
+      "passes": true,
+      "started": "2026-12-14T17:50:00Z",
+      "completed": "2026-12-14T18:11:00Z",
+      "notes": "M4 executed 2026-12-14, all gates green. Gates: playtest-exporter: 197 passed, 0 failures (16 s); pull-playtest-log: 195 passed, 0 failures; make uid-guard ok (569 .uid files); make script-gate-lint ok; make python-guard ok (25 allowlisted, 0 awaiting AILANG port); grep -F local error toast reason = 1 match. New test_pipe passed in 1186 ms (< 5000; base-red 5028 ms, doomed worker joined at about 31 s). Mutation table (mutation -> red check): M4.1 wrapper replaced by alarm-exec -> \"M4.1 a descendant-held pipe is closed by the group alarm\" + \"exact timeout toast\"; M4.2 parent exit(1) after waitpid -> M2.6 success toast/two-copies + M2.7 rc 42, placeholder CLI rows; M4.3 PATH prefix removed -> \"M2.6 [unset]/[sentinel] the argv is perl alarm 60 then /usr/bin/env PATH=...\"; M4.4 TOAST_S 30 -> \"M4.4 hidden at 3.1 s\"; M4.5 phrase removed -> grep rc 1 (base also rc 1); M4.6 real keys swapped back to state -> \"B1 contact uses the real civic.contact keys\"; M4.7 refusal guard deleted -> all four M4.7 checks red (base-red too); M4.8 default alarm 120 -> 0 -> \"M4.8 default alarm is 120 for both fetches\". Deviation: Perl sigils are written \\\\$ in WRAPPER because Godot passes OS.execute args to sh inside double quotes (an unescaped $p was shell-expanded and failed every upload). Pull suite was 190/0 at base here (guard scratch worked), no sandbox artifact. 7bz(b)/(c) left open as planned; demos/benchmark_upload.gd carries the same N5 alarm/descendant pattern and needs a later row (7by(a) outside grant). ROUND 2 (judge B1: wrapper left a hang when the CLI exited normally with a pipe-holding child): WRAPPER now also kills the group after waitpid (safe: POSIX does not reuse a pid while its process group exists, so -$p only reaches the CLI's own leftovers or ESRCH). New tests: M4.9 (suite exitleak: exit 0 + sleep 30 bg -> success toast in 80 ms; exit 1 + permission denied + bg sleep -> permission denied toast in 46 ms), N1 (suite termtrap: TERM-ignoring descendant, timeout toast in 1202 ms), N2 (suite sigkilled: kill -9 $$ -> exit 137 failure toast, no success). N5: known_hosts are objects with the real encoder keys (host_id, trust, relay_favour, perturbed_at_yr). Gates: playtest-exporter: 205 passed, 0 failures; pull-playtest-log: 195 passed, 0 failures; uid-guard ok; script-gate-lint ok; python-guard ok. Mutations: remove post-waitpid kill 9 -> both M4.9 checks pairs red (5025 ms, base wrapper behaviour); delete kill 9 from alarm handler -> N1 both checks red (5051 ms); replace signal mapping with $s >> 8 -> N2 exact failure toast red (success-looking rc 0 path) Iteration 175 controller: judge Opus round 1 81 FAIL (B1: an exited CLI left a pipe holder), round 2 88 PASS; R2-N1 alarm fix 7e74eabf; ci-fast rc 0 on 405d02cd and 74dcc035; follow-ups row 7cc.",
+      "commits": [
+        "d90740ba (plan)",
+        "405d02cd (round 1)",
+        "74dcc035 (round 2)",
+        "7e74eabf (judge R2-N1 alarm fix)"
+      ]
+    },
+    {
+      "id": "M5",
+      "description": "Judge follow-ups (row 7cc): zombie-held group kill, normal-result alarms, surviving mutations, shell-path pin, loud parse failure",
+      "estimated_loc": 135,
+      "executor_minutes": 30,
+      "dependencies": [
+        "M4"
+      ],
+      "files": [
+        "ui/playtest_exporter.gd",
+        "tests/test_playtest_exporter.gd"
+      ],
+      "tests": [
+        {
+          "id": "M5.1",
+          "test": "tests/test_playtest_exporter.gd · success, failures, pipe, termtrap, exitleak, sigkilled · alarm selection",
+          "fixture_and_assertion": "Assert seconds before launching. Use 10 s for normal seams including both M2.7 rc 42 copies, auth, permission and missing CLI cases. Keep M2.6's explicit production 60 s and assert both programs in both arms. Use run_fixture default 10 with M4.9 and N2 at 10. Only sleep, pipe and N1 termtrap use 1 s explicitly. Keep teardown's 2 s joins, 5000 ms bounds, receipts and exact toasts. R2-N2 at 40 ms remains unexplained.",
+          "kills_which_mutation": "SHORT restore seam 1 or FAST pass 1 to an ordinary fixture -> M5.1 normal alarm. LONG, PIPE and TRAP separately remove the 1 s overrides -> M5.1 timeout alarm. LATEST embed 1 only in the pointer program -> M2.6 second alarm check."
+        },
+        {
+          "id": "M5.2",
+          "test": "tests/test_playtest_exporter.gd · wrapper · kill before reap",
+          "fixture_and_assertion": "Use the plan's POSIX program and replace the ESRCH claim. Block CHLD and ALRM before fork. Restore the child's mask before exec. Wait on the exit flag with sigsuspend and SA_NOCLDSTOP. ALRM kills the group and exits 142. In decoded build_argv()[1] require the flag loop, alarm 0, normal group KILL and sole waitpid in strict order. This checks structure because the PID reuse window is impractical to reproduce. Pin 125 for fork and child group setup failure and 127 for exec failure in the same program.",
+          "kills_which_mutation": "REAP move normal KILL past waitpid and the status save or EARLY remove the flag loop -> M5.2 kill before reap. R5 drop alarm KILL -> N1 termtrap bound. R6 omit signal mapping -> N2 exit 137 toast. SETUP change a setup 125 to 1 or EXEC change 127 to 1 -> M5.2 wrapper failure codes."
+        },
+        {
+          "id": "M5.3",
+          "test": "tests/test_playtest_exporter.gd · exitleak · TERM-ignoring orphan after exit 0",
+          "fixture_and_assertion": "Add exitleak_ignore through run_fixture at 10 s. Ignore TERM before forking, exit 0 in the CLI and sleep 12 s on inherited streams in the child. Require done in under 5000 ms, no worker, exact success toast and two receipts.",
+          "kills_which_mutation": "TERM change just normal kill 9 to kill 15 -> M5.3 orphan bound. ONE skip latest -> two receipts. RC force normal success to 1 -> exact success toast."
+        },
+        {
+          "id": "M5.4",
+          "test": "tests/test_playtest_exporter.gd · review · known_hosts objects after _brief",
+          "fixture_and_assertion": "Compare build_state().contact.known_hosts with two independent literal dictionaries containing host_id, trust, relay_favour and perturbed_at_yr for orb_sol-a:1 (0.5, false, 0.0) and orb_sol-b:2 (0.25, true, 1.5).",
+          "kills_which_mutation": "STRINGS replace the stub objects with their ID strings -> M5.4 known_hosts objects after _brief."
+        },
+        {
+          "id": "M5.5",
+          "test": "tests/test_playtest_exporter.gd · wrapper · captured shell path",
+          "fixture_and_assertion": "Check the raw program has escaped dollars and no unescaped dollar. Keep OS.execute(\"/usr/bin/perl\", argv, out, true) and explain its sh path. Use real _upload with fake auth at 10 s and assert rc 1, captured gcloud auth login stderr and one receipt.",
+          "kills_which_mutation": "DOLLAR remove the escape on $? -> M5.5 shell escapes. OUT remove the output array and STDERR disable stderr capture separately -> M5.5 captured auth stderr."
+        },
+        {
+          "id": "M5.6",
+          "test": "tests/test_playtest_exporter.gd · direct runner · exporter load failure",
+          "fixture_and_assertion": "Replace the preloads with runtime Exporter and Guard variables. Check for null or failed can_instantiate before accessing the inner class or dispatching tests. Run the plan's negative gate in a fresh process, then restore and run M5-G1.",
+          "kills_which_mutation": "PARSE append func broken( to the exporter -> direct M5-G1 exits 1 with playtest-exporter: FAIL cannot load res://ui/playtest_exporter.gd and no green summary. SILENT restore preloads or quit(0) under PARSE -> M5.6 negative gate fails."
+        }
+      ],
+      "gates": [
+        {
+          "id": "M5-G1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd",
+          "expected_base": "Controller outside sandbox at 863143e9, rc 0, playtest-exporter: 205 passed, 0 failures in 17 s. After M5 require rc 0, more than 205 passes, 0 failures and M5.1-M5.5 labels. Use the same command under PARSE for the M5.6 negative gate."
+        },
+        {
+          "id": "M5-G2",
+          "command": "sh tests/test_pull_playtest_log.sh",
+          "expected_base": "Controller outside sandbox at 863143e9, rc 0, pull-playtest-log: 195 passed, 0 failures. Require the same after M5."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Exit 0. No new script or UID."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Exit 0. Make gates stay unchanged."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Exit 0. No Python changes."
+        },
+        {
+          "id": "M5-G6",
+          "command": "git diff --numstat 863143e9 && git ls-files --others --exclude-standard && jq -e . .ailang/state/sprints/sprint_W16-2.json >/dev/null",
+          "expected_base": "Exit 0. Only sprint artifacts and the two granted scripts can change. Target at most 150 changed source and test lines."
+        }
+      ],
+      "acceptance_criteria": [
+        "M5-G1 -- --only=success,failures,pipe,termtrap,exitleak,sigkilled passes M5.1 and M5.3 with exact alarm selection, statuses, toasts, receipts and bounds. TERM fails the normal-exit orphan bound.",
+        "M5-G1 -- --only=wrapper,review passes M5.2, M5.4 and M5.5 for kill before reap, both host objects after _brief, complete escaping and real captured auth stderr. REAP, STRINGS, DOLLAR and OUT fail their named checks.",
+        "Run the M5.6 negative gate in the sprint plan under PARSE. Require direct rc 1, the exact load-failure line and no green summary. SILENT must fail that gate. Record every mutation and red label in M5 notes.",
+        "After restoration run M5-G1, M5-G2, G3, G4, G5 and M5-G6 with the listed results. Label unexpected sandbox differences UNINFORMATIVE UNDER SANDBOX and require controller results outside the sandbox. 7cc(e) and (g) remain outside scope."
+      ],
+      "status": "built",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": "Iteration 177, executor base 682dd265.\nplaytest-exporter: 229 passed, 0 failures\npull-playtest-log: 195 passed, 0 failures\nBoth suites and make uid-guard, make script-gate-lint, and make python-guard returned 0. The pull suite used TMPDIR under .godot/tmp. Godot reported the same user-log write error at base and after restoration. The required suites both printed their summaries.\nTest-first base evidence: M5.1 normal alarm failed for six rows, including both rc 42 copies (74 passed, 6 failures, rc 1 in the base checks). M5.2 kill before reap and wrapper failure codes failed on the old wrapper (3 passed, 2 failures, rc 1). M5.5 capture passed on base before the M5.2 assertion was added. The restored orphan fixture completed in 56 ms in M5-G1.\nEach mutation ran in a fresh process. For M5.6, the required diagnostic was playtest-exporter: FAIL cannot load res://ui/playtest_exporter.gd. PARSE with the runtime loader emitted it with no green summary.\n\n| Mutation | Check triggered | rc | Restored and cmp-verified |\n|---|---|---:|:---:|\n| PARSE at base | M5.6 negative gate rejected silent exit | 0 Godot / 1 gate | yes |\n| STRINGS | M5.4 known_hosts objects after _brief | 1 | yes |\n| DOLLAR | M5.5 shell escapes | 1 | yes |\n| OUT | M5.5 captured auth stderr | 1 | yes |\n| STDERR | M5.5 captured auth stderr | 1 | yes |\n| LATEST | M2.6 second program embeds alarm 60 (both arms) | 1 | yes |\n| ONE | M5.3 two receipts | 1 | yes |\n| PARSE with runtime loader | M5.6 required load-failure diagnostic | 1 Godot / 0 gate | yes |\n| SILENT with PARSE | M5.6 negative gate rejected quit(0) | 0 Godot / 1 gate | yes |\n| RC | M5.3 exact success | 1 | yes |\n| TERM on base wrapper | M5.3 TERM-ignoring orphan after exit 0 (5,043 ms) | 1 | yes |\n| SHORT | M5.1 normal alarm (both rc 42 rows) | 1 | yes |\n| LONG | M5.1 timeout alarm: sleeping CLI and M2.7 under-5 s bound (5,010 ms) | 1 | yes |\n| PIPE | M5.1 timeout alarm: pipe | 1 | yes |\n| TRAP | M5.1 timeout alarm: termtrap | 1 | yes |\n| FAST | M5.1 normal alarm: sigkilled | 1 | yes |\n| REAP | M5.2 kill before reap | 1 | yes |\n| EARLY | M5.2 kill before reap | 1 | yes |\n| SETUP (fork) | M5.2 wrapper failure codes | 1 | yes |\n| SETUP (child group) | M5.2 wrapper failure codes | 1 | yes |\n| EXEC | M5.2 wrapper failure codes | 1 | yes |\n| TERM on final wrapper | M5.3 TERM-ignoring orphan after exit 0 (5,033 ms) | 1 | yes |\n| R5 | N1 TERM-ignoring descendant alarm bound (5,027 ms) | 1 | yes |\n| R6 | N2 exact failure toast (exit 137) | 1 | yes |\n| PARSE on final wrapper | M5.6 required load-failure diagnostic | 1 Godot / 0 gate | yes |",
+      "evidence": {
+        "scratch": ".godot/tmp/m5-iter177/",
+        "base_exporter": "rc 0, playtest-exporter: 205 passed, 0 failures",
+        "base_pull": "rc 0, pull-playtest-log: 195 passed, 0 failures",
+        "restored_focused": "rc 0, playtest-exporter: 82 passed, 0 failures",
+        "restored_script_diff": "121 lines changed across the exporter and test runner",
+        "parse_final": "Godot rc 1, exact load-failure diagnostic and no green summary, negative gate rc 0"
+      },
+      "commits": []
+    },
+    {
+      "id": "M6",
+      "description": "Judge follow-ups (row 7ce): setpgrp race, child mask restore, stop path",
+      "estimated_loc": 150,
+      "executor_minutes": 35,
+      "dependencies": [
+        "M5"
+      ],
+      "files": [
+        "ui/playtest_exporter.gd",
+        "tests/test_playtest_exporter.gd"
+      ],
+      "tests": [
+        {
+          "id": "M6.1",
+          "test": "tests/test_playtest_exporter.gd · groupstress · M6.1 true x3000 no exit 125",
+          "fixture_and_assertion": "One Perl driver runs the decoded build_argv program unchanged with /usr/bin/true via list-form system 3,000 times. Require rc 0 and runs=3000 ok=3000 setup=0 other=0. Count raw 125 << 8 separately. Required opt-in run to keep 37–55 s out of the default suite.",
+          "kills_which_mutation": "RACE restore setpgrp(0, 0) or exit 125; -> require at least one 125 in up to three 3,000-run batches. At 1/1,000 independent trials give about 99.99% detection in 9,000. Report zero hits as inconclusive. Require M6.2 red regardless."
+        },
+        {
+          "id": "M6.2",
+          "test": "tests/test_playtest_exporter.gd · signals · M6.2 group leadership required",
+          "fixture_and_assertion": "Keep the parent setpgrp($p, $p) before the alarm. Use setpgrp(0, 0) or getpgrp() == $$ or exit 125; in the child and pin that decoded line in M5.2. Keep kill before reap. In scratch simulate a false return after observing parent-established leadership, then a false return with neither group call. Expect /usr/bin/true status 0 then setup 125.",
+          "kills_which_mutation": "RACE restore unconditional failure -> leader returns 125. BYPASS replace getpgrp() == $$ with 1 -> nonleader returns 0."
+        },
+        {
+          "id": "M6.3",
+          "test": "tests/test_playtest_exporter.gd · signals · M6.3 CLI mask restored",
+          "fixture_and_assertion": "Start the wrapper with a clear mask. The exec'd Perl CLI reads the old mask with sigprocmask(SIG_BLOCK, empty, old). Require exact CHLD ALRM bits 0 0 and rc 42.",
+          "kills_which_mutation": "RESTORE remove the child's sigprocmask(SIG_SETMASK, $mask) or exit 125; -> CLI reports 1 1."
+        },
+        {
+          "id": "M6.4",
+          "test": "tests/test_playtest_exporter.gd · signals · M6.4 inherited CHLD wakes",
+          "fixture_and_assertion": "Block only CHLD before wrapper exec. Require CLI bits 1 0 and rc 42 under a 2 s alarm.",
+          "kills_which_mutation": "CHLD delete only $mask->delset(SIGCHLD); -> alarm returns 142."
+        },
+        {
+          "id": "M6.5",
+          "test": "tests/test_playtest_exporter.gd · signals · M6.5 inherited ALRM fires",
+          "fixture_and_assertion": "Block only ALRM before wrapper exec. Require CLI bits 0 1 and rc 142 in under 5000 ms with a 1 s alarm and 3 s sleep.",
+          "kills_which_mutation": "ALRM delete only $mask->delset(SIGALRM); -> CLI finishes with 42."
+        },
+        {
+          "id": "M6.6",
+          "test": "tests/test_playtest_exporter.gd · signals · M6.6 stopped CLI times out",
+          "fixture_and_assertion": "Clear the mask. Require 0 0, the stopping line before self-STOP, rc 142 from the 1 s alarm and elapsed under 5000 ms. A same-group watchdog resumes its own parent after 4 s if cleanup fails.",
+          "kills_which_mutation": "STOP set the SigAction flags argument to 0 in place of SA_NOCLDSTOP -> normal group KILL returns 137 on macOS."
+        },
+        {
+          "id": "M6.7",
+          "test": "tests/test_playtest_exporter.gd · wrapper · M6.7 alarm TERM before KILL",
+          "fixture_and_assertion": "Pin the complete normalized ALRM handler with TERM then KILL to -$p then exit 142. Retain the independent N1 behavioral KILL check and M5.5 shell checks.",
+          "kills_which_mutation": "NO_TERM delete only the alarm TERM or SWAP the two handler kills, separately -> order check fails."
+        }
+      ],
+      "gates": [
+        {
+          "id": "M6-G1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd",
+          "expected_base": "Controller at a937c27d, rc 0, playtest-exporter: 229 passed, 0 failures. Require rc 0, more than 229 passes, 0 failures and M6.2–M6.7 by default."
+        },
+        {
+          "id": "M6-G2",
+          "command": "sh tests/test_pull_playtest_log.sh",
+          "expected_base": "Controller rc 0, pull-playtest-log: 195 passed, 0 failures. Require unchanged."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Controller rc 0. Require rc 0 after restoration."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Controller rc 0. Require rc 0 after restoration."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Controller rc 0. Require rc 0 after restoration."
+        },
+        {
+          "id": "M6-G6",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd -- --only=groupstress",
+          "expected_base": "New required stress gate. Controller observed 9/3000 setup failures in the old decoded program. After restoration require rc 0, M6.1 green, 3000 successes, no 125 or other failures and a zero-failure suite summary."
+        },
+        {
+          "id": "M6-G7",
+          "command": "git diff --numstat a937c27d && git ls-files --others --exclude-standard && jq -e . .ailang/state/sprints/sprint_W16-2.json >/dev/null",
+          "expected_base": "Exit 0. Only sprint artifacts and the two granted scripts may differ. Estimate 6 exporter and 144 test lines changed."
+        }
+      ],
+      "acceptance_criteria": [
+        "Run M6-G6 separately for M6.1 true x3000 no exit 125. Record counts and elapsed for base, RACE and restored runs. Require M6.2 group leadership required and the revised M5.2 wrapper failure codes red at base.",
+        "M6-G1 -- --only=wrapper,signals,pipe,termtrap,exitleak,sigkilled passes M6.2 group leadership required, M6.3 CLI mask restored, M6.4 inherited CHLD wakes, M6.5 inherited ALRM fires, M6.6 stopped CLI times out and M6.7 alarm TERM before KILL. Record each individual mutant's rc, failing label and byte restoration.",
+        "Preserve both copies, the 60 s production alarm, status, 128+signal, 142, 125 and 127 mappings and all toasts. Exclude 7ce(e). Use only local fixtures and repo or mktemp /tmp scratch. No real home, ~/.ailang, bucket access or Git writes.",
+        "Run restored M6-G1, M6-G2, G3–G5, M6-G6 and M6-G7. Require both suite summaries. Label sandbox-only differences UNINFORMATIVE UNDER SANDBOX and obtain controller evidence outside the sandbox."
+      ],
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-16T08:00:31Z",
+      "completed": "2026-12-16T08:05:20Z",
+      "notes": "Executor baseline bc2f12f0 on mission/stapledon-iter169. The controller's a937c27d baseline and the unmodified executor checkout both returned rc 0 on M6-G1, M6-G2 and G3–G5. The a937c27d scope diff at task start contained only the sprint plan and sprint JSON. Each gate and mutation invocation was serial, with a 180 s outer bound and private HOME, Godot user data/logs and TMPDIR under .godot/tmp/w16-m6. No timeout fired.\n\nTest-first on the old exporter: wrapper,signals rc 1, playtest-exporter: 9 passed, 2 failures. Exact red checks were M6.2 group leadership required (forced leader rc 125, nonleader rc 125) and the revised M5.2 wrapper failure codes. M6.3–M6.7 were green in that run. After the fix the forced leader returned 0 and the nonleader returned 125.\n\nBase vs. restored gates\n\nbase-G1 rc=0 elapsed=13s\nplaytest-exporter: 229 passed, 0 failures\nfinal-G1 rc=0 elapsed=19s\nplaytest-exporter: 235 passed, 0 failures\nbase-G2 rc=0 elapsed=6s\npull-playtest-log: 195 passed, 0 failures\nfinal-G2 rc=0 elapsed=7s\npull-playtest-log: 195 passed, 0 failures\nbase-G3 rc=0 elapsed=2s\nuid-guard: ok (569 .uid files)\nfinal-G3 rc=0 elapsed=0s\nuid-guard: ok (569 .uid files)\nbase-G4 rc=0 elapsed=4s\nscript-gate-lint: ok (333 --script invocations: 215 through $(SCRIPT_GATE), 118 on the baseline; 67 includes, all in mk/*.mk; 68 makefiles scanned)\nfinal-G4 rc=0 elapsed=3s\nscript-gate-lint: ok (333 --script invocations: 215 through $(SCRIPT_GATE), 118 on the baseline; 67 includes, all in mk/*.mk; 68 makefiles scanned)\nbase-G5 rc=0 elapsed=1s\npython-guard: ok (25 allowlisted, 0 awaiting AILANG port)\nfinal-G5 rc=0 elapsed=1s\npython-guard: ok (25 allowlisted, 0 awaiting AILANG port)\n\nRestored focused check (wrapper,signals,pipe,termtrap,exitleak,sigkilled)\n\nfocused rc=0 elapsed=6s\nplaytest-exporter: 31 passed, 0 failures\n  ok    M6.7 alarm TERM before KILL\n  ok    M6.2 group leadership required\n  ok    M6.3 CLI mask restored\n  ok    M6.4 inherited CHLD wakes\n  ok    M6.5 inherited ALRM fires\n  ok    M6.6 stopped CLI times out\n\nM6.1 stress (Perl-driver elapsed)\n\nbase-stress rc=1 elapsed=31s\n  M6 stress rc=1 elapsed=31259 ms\n  M6 stress output=\"runs=3000 ok=2994 setup=6 other=0\"\n  FAIL  M6.1 true x3000 no exit 125\nplaytest-exporter: 0 passed, 1 failures\nRACE-stress-1 rc=1 elapsed=51s\n  M6 stress rc=1 elapsed=50448 ms\n  M6 stress output=\"runs=3000 ok=2991 setup=9 other=0\"\n  FAIL  M6.1 true x3000 no exit 125\nplaytest-exporter: 0 passed, 1 failures\nfinal-G6 rc=0 elapsed=55s\n  M6 stress rc=0 elapsed=54684 ms\n  M6 stress output=\"runs=3000 ok=3000 setup=0 other=0\"\n  ok    M6.1 true x3000 no exit 125\nplaytest-exporter: 1 passed, 0 failures\n\nEach mutant ran in a fresh Godot process. Every restore copied exporter.final from scratch and returned cmp rc 0 before the next invocation.\n\n| Mutation | Required red check | Godot rc | Suite passed/failed | Batch elapsed | Restored |\n|---|---|---:|---:|---:|:---:|\n| RACE | M6.2 group leadership required | 1 | 9/2 | 2 s | yes |\n| RACE stress batch 1 | M6.1 true x3000 no exit 125 | 1 | 0/1 | 51 s | yes |\n| BYPASS | M6.2 group leadership required | 1 | 4/1 | 4 s | yes |\n| RESTORE | M6.3 CLI mask restored | 1 | 1/4 | 3 s | yes |\n| CHLD | M6.4 inherited CHLD wakes | 1 | 4/1 | 5 s | yes |\n| ALRM | M6.5 inherited ALRM fires | 1 | 4/1 | 5 s | yes |\n| STOP | M6.6 stopped CLI times out | 1 | 4/1 | 2 s | yes |\n| NO_TERM | M6.7 alarm TERM before KILL | 1 | 5/1 | 1 s | yes |\n| SWAP | M6.7 alarm TERM before KILL | 1 | 5/1 | <1 s | yes |\n\nRACE also failed the revised M5.2 wrapper failure codes. BYPASS returned 0 for the nonleader. RESTORE reported 1 1 for the clear mask and also failed M6.4–M6.6. CHLD returned 142 in 2,181 ms. ALRM returned 42 in 3,197 ms. STOP printed both expected lines and returned 137 in 51 ms. RACE stress stopped after the first red batch.\n\nM6-G7 scope rechecked after recording completion\n\ngit diff --numstat a937c27d rc=0\n121\t5\t.ailang/state/sprints/sprint_W16-2.json\n120\t0\tdesign_docs/planned/r3/wave16-w16-2-sprint.md\n110\t3\ttests/test_playtest_exporter.gd\n3\t1\tui/playtest_exporter.gd\ngit ls-files --others --exclude-standard rc=0 (no output)\njq -e . .ailang/state/sprints/sprint_W16-2.json rc=0 (valid)\n\nThe sprint plan predates this executor run. The two scripts changed by 117 LOC (113 additions, 4 deletions). Only M6 progress fields changed inside the sprint JSON.\n\nUNINFORMATIVE UNDER SANDBOX: Godot printed the macOS system CA certificate access diagnostic at base and after restoration. The sandbox also denied the incidental ps status lookup. Neither diagnostic was used to judge a gate or mutation. Both full exporter runs emitted the same exit-time resource diagnostics.",
+      "evidence": {
+        "scratch": ".godot/tmp/w16-m6/"
+      },
+      "commits": []
+    },
+    {
+      "id": "M7",
+      "description": "Judge follow-ups (row 7cf): mask-restore pin and the RACE stress rule",
+      "estimated_loc": 8,
+      "executor_minutes": 15,
+      "dependencies": [
+        "M6"
+      ],
+      "files": [
+        "tests/test_playtest_exporter.gd"
+      ],
+      "tests": [
+        {
+          "id": "M7.1",
+          "test": "tests/test_playtest_exporter.gd · wrapper · M7.1 child mask restore or exit 125",
+          "fixture_and_assertion": "In test_wrapper after M5.2 require program.contains(\"sigprocmask(SIG_SETMASK, $mask) or exit 125;\") on decoded, whitespace-normalized Perl.",
+          "kills_which_mutation": "MASK at base L364 in scratch only -> sigprocmask(SIG_SETMASK, $mask); Expect rc 1 and only M7.1 child mask restore or exit 125 red."
+        },
+        {
+          "id": "M7.2",
+          "test": "tests/test_playtest_exporter.gd · wrapper · M7.2 block signals or exit 125",
+          "fixture_and_assertion": "In test_wrapper after M5.2 require program.contains(\"sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGCHLD, SIGALRM), $mask) or exit 125;\") on decoded, whitespace-normalized Perl.",
+          "kills_which_mutation": "BLOCK at base L355 in scratch only -> sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGCHLD, SIGALRM), $mask); Expect rc 1 and only M7.2 block signals or exit 125 red."
+        },
+        {
+          "id": "M7.3",
+          "test": "tests/test_playtest_exporter.gd · wrapper · M7.3 install CHLD handler or exit 125",
+          "fixture_and_assertion": "In test_wrapper after M5.2 require program.contains(\"sigaction(SIGCHLD, $act) or exit 125;\") on decoded, whitespace-normalized Perl.",
+          "kills_which_mutation": "ACTION at base L359 in scratch only -> sigaction(SIGCHLD, $act); Expect rc 1 and only M7.3 install CHLD handler or exit 125 red."
+        },
+        {
+          "id": "M7.4",
+          "test": "tests/test_playtest_exporter.gd · wrapper · M7.4 reap expected child or exit 125",
+          "fixture_and_assertion": "In test_wrapper after M5.2 require program.contains(\"waitpid($p, 0) == $p or exit 125;\") on decoded, whitespace-normalized Perl.",
+          "kills_which_mutation": "WAIT at base L376 in scratch only -> waitpid($p, 0) == $p; Expect rc 1 and only M7.4 reap expected child or exit 125 red."
+        }
+      ],
+      "gates": [
+        {
+          "id": "M7-G1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd",
+          "expected_base": "Controller rc 0 at 296040f2, 235/0. Require rc 0, playtest-exporter: 239 passed, 0 failures including M7.1–M7.4."
+        },
+        {
+          "id": "M7-G2",
+          "command": "sh tests/test_pull_playtest_log.sh",
+          "expected_base": "Controller and final rc 0, pull-playtest-log: 195 passed, 0 failures."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Controller and final rc 0."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Controller and final rc 0."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Controller and final rc 0."
+        },
+        {
+          "id": "M7-G6",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd -- --only=groupstress",
+          "expected_base": "Controller and final rc 0, runs=3000 ok=3000 setup=0 other=0. Require M6.1 green and 1/0 summary. Opt-in only."
+        },
+        {
+          "id": "M7-G7",
+          "command": "git diff --numstat 296040f2 && git ls-files --others --exclude-standard && git diff --exit-code 296040f2 -- ui/playtest_exporter.gd && jq -e . .ailang/state/sprints/sprint_W16-2.json >/dev/null",
+          "expected_base": "Require rc 0. Only the test and two sprint artifacts may differ. No new files."
+        }
+      ],
+      "acceptance_criteria": [
+        "M7-G1 -- --only=wrapper must kill MASK, BLOCK, ACTION and WAIT separately at 9/1, rc 1. Require pristine 10/0 with M7.1 child mask restore or exit 125, M7.2 block signals or exit 125, M7.3 install CHLD handler or exit 125, M7.4 reap expected child or exit 125.",
+        "RACE in scratch only. Replace the child group line with setpgrp(0, 0) or exit 125; and require M7-G1 -- --only=wrapper,signals rc 1 with M5.2 wrapper failure codes and M6.2 group leadership required red.",
+        "On RACE run M7-G6 up to three times. Record each batch number, runs/ok/setup/other, elapsed, rc and label. Stop at first M6.1 true x3000 no exit 125 red with rc 1, runs=3000, setup>=1, ok+setup=3000 and other=0. Repeat only clean misses. Three misses are inconclusive. Keep deterministic reds mandatory.",
+        "Run M7-G1, M7-G2, G3–G5, M7-G6 and M7-G7 on the unchanged exporter. Keep uploads, toasts, exit mappings and timings intact. Use repo or private mktemp /tmp scratch only. No real home, ~/.ailang, buckets or Git writes. Label sandbox-only differences UNINFORMATIVE UNDER SANDBOX and obtain controller evidence."
+      ],
+      "status": "completed",
+      "passes": true,
+      "started": "2026-12-16T14:38:20Z",
+      "completed": "2026-12-16T14:41:50Z",
+      "notes": "Executor baseline 9c1f32cb on mission/stapledon-iter169. The controller's baseline at 296040f2 and the executor baseline both returned rc 0 on G1–G7. The executor baseline differed from 296040f2 by the committed sprint plan and JSON only.\nAll gate and mutation invocations ran serially with a 180 s outer bound. HOME, CFFIXED_USER_HOME, Godot user data/logs and TMPDIR were private to each invocation. No invocation timed out.\n\nBase vs. final gates\n\nbase-G1 rc=0 elapsed=37.18s\nplaytest-exporter: 235 passed, 0 failures\nfinal-G1 rc=0 elapsed=39.15s\nplaytest-exporter: 239 passed, 0 failures\nok M7.1 child mask restore or exit 125\nok M7.2 block signals or exit 125\nok M7.3 install CHLD handler or exit 125\nok M7.4 reap expected child or exit 125\nbase-G2 rc=0 elapsed=4.37s\npull-playtest-log: 195 passed, 0 failures\nfinal-G2 rc=0 elapsed=4.14s\npull-playtest-log: 195 passed, 0 failures\nbase-G3 rc=0 elapsed=0.10s\nuid-guard: ok (569 .uid files)\nfinal-G3 rc=0 elapsed=0.11s\nuid-guard: ok (569 .uid files)\nbase-G4 rc=0 elapsed=1.38s\nscript-gate-lint: ok (333 --script invocations: 215 through $(SCRIPT_GATE), 118 on the baseline; 67 includes, all in mk/*.mk; 68 makefiles scanned)\nfinal-G4 rc=0 elapsed=1.36s\nscript-gate-lint: ok (333 --script invocations: 215 through $(SCRIPT_GATE), 118 on the baseline; 67 includes, all in mk/*.mk; 68 makefiles scanned)\nbase-G5 rc=0 elapsed=0.55s\npython-guard: ok (25 allowlisted, 0 awaiting AILANG port)\nfinal-G5 rc=0 elapsed=0.63s\npython-guard: ok (25 allowlisted, 0 awaiting AILANG port)\nbase-G6 rc=0 elapsed=31.94s\nM6 stress rc=0 elapsed=31691 ms\nM6 stress output=\"runs=3000 ok=3000 setup=0 other=0\"\nok    M6.1 true x3000 no exit 125\nplaytest-exporter: 1 passed, 0 failures\nfinal-G6 rc=0 elapsed=30.70s\nM6 stress rc=0 elapsed=30181 ms\nM6 stress output=\"runs=3000 ok=3000 setup=0 other=0\"\nok    M6.1 true x3000 no exit 125\nplaytest-exporter: 1 passed, 0 failures\nbase-G7 rc=0. Against 9c1f32cb the diff was empty. Against 296040f2 it listed only the sprint plan (55 additions) and the sprint JSON (100 additions, 5 deletions).\nfinal-G7 rc=0. git diff --numstat 9c1f32cb lists the test (+8/-0) and sprint JSON. Against 296040f2 it also lists the already committed sprint plan. git ls-files --others --exclude-standard rc=0 with no output. jq -e . rc=0. git diff --quiet HEAD -- ui/playtest_exporter.gd rc=0, git diff --exit-code 296040f2 -- ui/playtest_exporter.gd rc=0, and cmp against the scratch base exporter rc=0. Only M7 progress fields differ within the sprint JSON.\n\nRed-first wrapper mutations in separate scratch projects, followed by the pristine wrapper\n\nMASK rc=1 elapsed=0.36s\nFAIL M7.1 child mask restore or exit 125\nplaytest-exporter: 9 passed, 1 failures\nMASK restored yes, cmp rc=0\nBLOCK rc=1 elapsed=0.42s\nFAIL M7.2 block signals or exit 125\nplaytest-exporter: 9 passed, 1 failures\nBLOCK restored yes, cmp rc=0\nACTION rc=1 elapsed=0.45s\nFAIL M7.3 install CHLD handler or exit 125\nplaytest-exporter: 9 passed, 1 failures\nACTION restored yes, cmp rc=0\nWAIT rc=1 elapsed=0.43s\nFAIL M7.4 reap expected child or exit 125\nplaytest-exporter: 9 passed, 1 failures\nWAIT restored yes, cmp rc=0\npristine-wrapper rc=0 elapsed=0.45s\nplaytest-exporter: 10 passed, 0 failures\nok M7.1 child mask restore or exit 125\nok M7.2 block signals or exit 125\nok M7.3 install CHLD handler or exit 125\nok M7.4 reap expected child or exit 125\n\nRACE in a separate scratch project\n\nRACE-deterministic rc=1 elapsed=2.75s\nFAIL M5.2 wrapper failure codes\nFAIL M6.2 group leadership required\nplaytest-exporter: 13 passed, 2 failures\nRACE-batch-1 rc=1 elapsed=27.37s\nM6 stress rc=1 elapsed=26899 ms\nM6 stress output=\"runs=3000 ok=2998 setup=2 other=0\"\nFAIL  M6.1 true x3000 no exit 125\nplaytest-exporter: 0 passed, 1 failures\nStopped after batch 1 under the three-batch rule. The 2 setup exits and 2,998 successful runs account for all 3,000 runs, with zero other failures.\nRACE restored yes, cmp rc=0\n\nUNINFORMATIVE UNDER SANDBOX: Godot's macOS system CA certificate access diagnostic appeared on baseline, final, and scratch invocations. It was excluded from gate and mutation judgments.\nThe full exporter suite emitted exit-time resource diagnostics at both baseline and final. Both runs completed with their expected assertion totals and rc 0.",
+      "evidence": {"scratch": "/tmp/w16-m7.8K251j/"},
+      "commits": []
+    }
+  ],
+  "reviews": [
+    {
+      "kind": "attended_approval",
+      "date": "2026-12-11",
+      "note": "Approved by Mark's attended Wave-16 tranche 2026-12-11: no stop-for-approval pause; no open questions."
+    }
+  ],
+  "pr_gate": "GitHub fast tier plus AC4 targeted headless gates, NT6/no-new-no-twitch-failure check, uid-guard, script-gate-lint, python-guard and independent cross-family evaluation. No real upload/pull, GPU gate or publish.",
+  "evaluation": {
+    "status": "pending",
+    "requirement": "Cross-family evaluator after the controller reruns targeted gates and integration checks."
+  },
+  "validation": {
+    "base_commit": "ef7746f3",
+    "runtime": "Project pin AILANG v1.0.0-rc.5; measured runtime v1.0.0 (32083c8); prompt v0.16.21; Godot 4.7.2.stable.official.ed1daf0bf",
+    "approval_note": "Approved by Mark's attended Wave-16 tranche 2026-12-11: no stop-for-approval pause",
+    "integration_gates": [
+      {
+        "id": "G1",
+        "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_ai_settings.gd",
+        "expected_base": "Measured exit 0, 126 passed/0 failures."
+      },
+      {
+        "id": "G2",
+        "command": "make no-twitch-test AILANG=runtime/bin/ailang",
+        "expected_base": "Measured red in planner sandbox: make rc2, 26 passed/10 failures, with old NT3/NT2/NT4 failures. New NT6 assertions must all pass and failing-name set must not grow; controller clean-host baseline is external evidence."
+      },
+      {
+        "id": "G3",
+        "command": "make uid-guard",
+        "expected_base": "Measured exit 0, 567 .uid files."
+      },
+      {
+        "id": "G4",
+        "command": "make script-gate-lint",
+        "expected_base": "Measured exit 0, 332 script invocations, 66 includes, 67 makefiles and 9 prerequisite pairs."
+      },
+      {
+        "id": "G5",
+        "command": "make python-guard",
+        "expected_base": "Measured exit 0, 25 allowlisted and 0 awaiting AILANG port."
+      },
+      {
+        "id": "G6",
+        "command": "make ci-fast AILANG=runtime/bin/ailang",
+        "expected_base": "UNMEASURED IN SANDBOX; controller integration gate with dependency lock/checkout recipes."
+      },
+      {
+        "id": "AC4",
+        "command": "make playtest-exporter-test no-twitch-test AILANG=runtime/bin/ailang",
+        "expected_base": "New exporter gate plus measured no-twitch baseline; exporter must be green and NT6/no-new-failure rule applies to no-twitch."
+      },
+      {
+        "id": "AC4b",
+        "command": "gcloud storage buckets describe gs://stapledons-voyage-dev-builds --format='value(iamConfiguration.publicAccessPrevention)'",
+        "expected_base": "UNMEASURED / CONTROLLER ONLY before any future real upload: require enforced and no allUsers binding in described IAM. No executor gcloud call or real upload."
+      }
+    ]
+  }
+}

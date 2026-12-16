@@ -48,6 +48,18 @@ var _routes: Dictionary = {}
 var _lines: Dictionary = {}
 ## Requests of kind plate by req (so a local cancel can be observed for them alone).
 var _plate_reqs: Dictionary = {}
+## W16-2 playtest trace: the last SimBridge.TRACE_MAX summaries, oldest first, from the allow-list
+## SimBridge.TRACE_CODES only (kind, req/entity ids, route, outcome, refusal and cancel codes). No prompt,
+## body, key, cast or segments. `trace_rows()` hands out a copy.
+var _trace: Array = []
+
+
+func trace_rows() -> Array:
+	return _trace.duplicate(true)
+
+
+func _note(d: String, src: Dictionary) -> void:
+	SimBridge.trace_push(_trace, SimBridge.trace_summary(d, 0, src))
 
 
 ## {entity_id: {name, voice}} from every <entity_id>.json in `dir`.
@@ -93,6 +105,7 @@ func open(kind: String, purpose: String, entity_id: String, fields: Dictionary =
 		return false
 	var o := {"k": "ai_open", "kind": kind, "purpose": purpose, "entity_id": entity_id}
 	o.merge(fields)
+	_note("open", {"k": "ai_open", "kind": kind, "entity_id": entity_id})
 	_queue.append(o)
 	return true
 
@@ -132,6 +145,7 @@ func on_events(events: Array) -> void:
 			continue
 		e = AiCache.ints(e)
 		seen.append(e)
+		_note("event", e)
 		match k:
 			"ai_request":
 				if e.get("kind") == "plate":
@@ -190,12 +204,14 @@ func _on_request(r: Dictionary) -> void:
 		_cancel(r["req"], "no_key")
 		return
 	forwarded += 1
+	_note("forward", {"kind": kind, "req": r.get("req"), "entity_id": r.get("entity_id"), "route": route_for(kind)})
 	# Feed requests retain their existing drop behavior while feed admission is disabled.
 	if not bridge.request(req) and kind != "feed":
 		_cancel(r["req"], "provider_error")
 
 
 func _record_hit(r: Dictionary, e: Dictionary) -> void:
+	_note("hit", {"kind": r.get("kind"), "req": r.get("req"), "entity_id": r.get("entity_id")})
 	if r["kind"] == "text":
 		var body := FileAccess.get_file_as_string(cache.blob_path(e))
 		_queue.append(_record(r["req"], "text", e["sha256"], body))
@@ -215,6 +231,7 @@ const REASONS := {"no_key": "no_key", "budget": "budget", "text_only": "text_onl
 func _on_outcome(o: Dictionary) -> void:
 	if mode == "replay":
 		return
+	_note("outcome", {"kind": o.get("kind"), "req": o.get("req"), "status": o.get("status"), "code": o.get("code", o.get("reason"))})
 	if o.get("type") == "result" and o.get("status") == "ok":
 		_queue.append(_record(o["req"], o["kind"], o["sha256"], o["body"]))
 		cache.refresh()
@@ -223,6 +240,7 @@ func _on_outcome(o: Dictionary) -> void:
 
 
 func _cancel(req: String, reason: String) -> void:
+	_note("cancel", {"req": req, "reason": reason})
 	cancelled += 1
 	if _plate_reqs.has(req):
 		plate_notes.append({"type": "cancel", "req": req, "reason": reason})

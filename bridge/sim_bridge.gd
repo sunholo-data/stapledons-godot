@@ -175,6 +175,78 @@ var record_sent := false
 var sent_log: Array = []
 var intent_source := ""
 
+## W16-2 playtest trace: the last TRACE_MAX summaries, oldest first, for the F9 exporter. Rows are built
+## only from TRACE_CODES (below); no incoming dictionary is copied, and no prompt, body, key, env value,
+## cast or segments ever reaches a row. `trace_rows()` hands out a copy.
+const TRACE_MAX := 100
+const TRACE_ID_MAX := 64
+const TRACE_CODES := ["k", "kind", "req", "entity_id", "reason", "outcome", "status", "route", "code"]
+var _trace: Array = []
+
+
+## A bounded identifier or code: [A-Za-z0-9_.:-], at most TRACE_ID_MAX bytes; anything else is "?".
+## Integers pass (clamped to 32 bits); floats, containers and free text do not.
+static func trace_clean(v: Variant) -> Variant:
+	if typeof(v) == TYPE_INT:
+		return clampi(v, -2147483648, 2147483647)
+	if typeof(v) != TYPE_STRING and typeof(v) != TYPE_STRING_NAME:
+		return null
+	var s := str(v)
+	if s.length() > TRACE_ID_MAX:
+		s = s.substr(0, TRACE_ID_MAX)
+	for i in s.length():
+		var c := s.unicode_at(i)
+		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95 or c == 46 or c == 58 or c == 45):
+			return "?"
+	return s
+
+
+## A fresh row: `d` (direction/label) and `tick`, plus each TRACE_CODES field present in `src` and clean.
+static func trace_summary(d: String, tick: int, src: Dictionary) -> Dictionary:
+	var row := {"d": d, "tick": tick}
+	for f in TRACE_CODES:
+		if src.has(f):
+			var c: Variant = trace_clean(src[f])
+			if c != null:
+				row[f] = c
+	return row
+
+
+## Append to a ring, evicting the oldest rows beyond TRACE_MAX.
+static func trace_push(ring: Array, row: Dictionary) -> void:
+	ring.append(row)
+	while ring.size() > TRACE_MAX:
+		ring.pop_front()
+
+
+func trace_rows() -> Array:
+	return _trace.duplicate(true)
+
+
+## Outbound: one row per intent (kind `k` plus bounded ids).
+func trace_out(tick: int, intents: Array) -> void:
+	for it in intents:
+		if it is Dictionary:
+			trace_push(_trace, trace_summary("out", tick, it))
+
+
+## Inbound: a non-ok status, each refusal's reason code and each event's codes.
+func trace_in(tick: int, st: Dictionary) -> void:
+	var status: Variant = st.get("status")
+	if status != "ok":
+		trace_push(_trace, trace_summary("in", tick, {"status": status}))
+		return
+	var refused: Variant = st.get("refused")
+	if refused is Array:
+		for r in refused:
+			if r is Dictionary:
+				trace_push(_trace, trace_summary("refused", tick, {"reason": r.get("reason"), "code": r.get("i")}))
+	var events: Variant = st.get("events")
+	if events is Array:
+		for e in events:
+			if e is Dictionary:
+				trace_push(_trace, trace_summary("event", tick, e))
+
 
 static func find_ailang() -> String:
 	var env := OS.get_environment("AILANG_BIN")
@@ -396,6 +468,7 @@ func _send(intents: Array, dtau: float, pipelined_ok: bool) -> bool:
 	if ai_relay != null:
 		relay_intents = ai_relay.take_intents()
 		intents = intents + relay_intents
+	trace_out(tick, intents)
 	var source := intent_source if not intent_source.is_empty() else ("tick" if intents.is_empty() else "player")
 	intent_source = ""
 	if record_sent:
@@ -411,6 +484,7 @@ func _send(intents: Array, dtau: float, pipelined_ok: bool) -> bool:
 
 ## Apply a tick's reply (the state line already read into `state`).
 func _finish(tick: int) -> bool:
+	trace_in(tick, state)
 	if state.get("type") != "state" or typeof(state.get("changes")) != TYPE_DICTIONARY:
 		return _fail("bad_response")
 	if state.get("status") != "ok":

@@ -1,0 +1,2 @@
+This file is deliberately NOT executable. tests/test_playtest_exporter.gd points the exporter's CLI override at it
+(and at a path that does not exist) to prove the "no gcloud" outcome never falls back to CLI discovery.
