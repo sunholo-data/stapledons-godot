@@ -87,6 +87,10 @@ export type Phase =
 -- focused too (a dark lens). It feeds the chart's "◉ lensed" and a repeat look's card (D-21).
 export type LensLook = { world: string, lensAt: string, lens: string, earthYears: float, snr: float, gainRelSun: float, radio: bool }
 
+-- A blind sweep of the hole's catalogue stars (D-196): where (lensAt), how far out (radiusLy) and
+-- how much of it is done (the fraction of the sky's longitude swept; a crew card stops one part-way).
+export type SweepDone = { lensAt: string, radiusLy: float, done: float }
+
 export type GameState = {
   seed: int,
   setup: Setup,
@@ -125,6 +129,7 @@ export type GameState = {
   spoken: Option[SpokenView],
   lessons: Lessons,
   lensLooks: [LensLook],
+  sweeps: [SweepDone],
   truth: Truth
 }
 

@@ -10,7 +10,7 @@ import stapledons/sim/loop/types (WorldLookView, Setup, Action, Event, Refusal, 
 import stapledons/sim/loop/look (tidalLockGyr)
 import stapledons/sim/loop/picture (Cond, PictureRef, BioKey, conditions, conditionsWith, keyOf, canonical, promptOf, pictureOf, distance, condsOfCanonical, starBucket)
 import stapledons/sim/loop/hole (holeAt, holeStartLy, holeId, holeBeta)
-import stapledons/sim/loop/lens (darkLens, lensSettleYears)
+import stapledons/sim/loop/lens (darkLens, lensSettleYears, holeRadiusM, hoverKg)
 import stapledons/sim/loop/life (Bind, Life, Ctx, impacts, dilemmaOf, birthCouncil, newLife, applyBind, birthsPreview, moodRate, yearTick, starbowGamma)
 import stapledons/sim/loop/state (GameState, loopParams, Phase, Council)
 import stapledons/sim/loop/step (newGame, legal, step, stepKey, stepVoice, voiceFor, isEnded, tripFor, relearn, surveyDilemma)
@@ -46,7 +46,7 @@ import stapledons/sim/loop/draw (ribbonLine, lineText, cells, years, kilograms, 
 import stapledons/sim/loop/tui (lineEvents, frame)
 import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, transcript, frameNow, withMedia, cuesToSend, markCuesSent, feedLog, keysText)
 import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, spireCue, signalSamples, traitSlot)
-import stapledons/sim/evidence (toWorldsBelief)
+import stapledons/sim/evidence (toWorldsBelief, technoStatus)
 import stapledons/sim/finder (candidate, staleYearsAtArrival)
 import stapledons/sim/strategy_decisions (burnProfilesForTarget, stopoverDilemma)
 import pkg/sunholo/relativity/optics (normalize)
@@ -622,9 +622,11 @@ pure func cruiseShown(ls: [string], c: CandidateView) -> bool =
 -- Since the action bar (Mark, 2026-12-14) that line is always on screen at the bottom, whatever the
 -- terminal's size; a wait's and a listen's span is in its label ("Wait here 10 years", "Listen a
 -- day"), and the Plans list adds the costs when there is room. A lens look is on its star's card
--- and in the action bar once the star is picked (loop-lab §1.6), as a burn is.
+-- and in the action bar once the star is picked (loop-lab §1.6), as a burn is. The deep survey
+-- (D-196) is one [G] in the bar; its presets are on the card G opens.
 pure func otherShown(ls: [string], v: View) -> bool =
-  all(\a. if a.kind == "plan" || a.kind == "lens" then true else if a.kind == "ask" then onOneLine(ls, ["[v]", "Archive"]) else onOneLine(ls, ["[${a.key}]", a.label]), v.actions)
+  all(\a. if a.kind == "plan" || a.kind == "lens" then true else if a.kind == "ask" then onOneLine(ls, ["[v]", "Archive"])
+    else if a.kind == "deepsurvey" then onOneLine(ls, ["[G] deep survey"]) else onOneLine(ls, ["[${a.key}]", a.label]), v.actions)
 
 pure func allCands(v: View) -> [CandidateView] = v.candidates ++ (match v.home { Some(h) => [h], None => [] })
 
@@ -1650,7 +1652,7 @@ pure func checkLensLook(seed: int) -> bool {
         let lensed = filter(\b. b.world == a.target && any(\o. startsWith(o.instrument, "lens:") && o.snr > 10000.0, b.records), s1.beliefs);
         length(ls) == length(s0.options) && all(\x. endsWithG(x.key), ls)
           && any(\r. contains(r, "604 AU behind the Sun"), a.reasons) && any(\r. contains(r, "0.60 ly"), a.reasons)
-          && any(\r. contains(r, "1 day on the line"), a.reasons) && any(\r. contains(r, "night lights would take 202 days: not read"), a.reasons)
+          && any(\r. contains(r, "10 min on the line"), a.reasons) && any(\r. contains(r, "night lights would take 202 days: not read"), a.reasons)
           && a.cost.shipYears > lensSettleYears() && a.cost.earthYears > a.cost.shipYears && a.cost.massKg > 0.0
           && absFloat(s1.tau - s0.tau - a.cost.shipYears) < 0.000000001 && absFloat(s1.t - s0.t - a.cost.earthYears) < 0.000000001
           && absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - a.cost.massKg) < 0.000001
@@ -1698,38 +1700,47 @@ pure func checkDeepSurvey(seed: int) -> bool {
 
 test "deepSurvey: G tours every chart world through the Sun's lens; its card shows the stops and totals; taken, the costs bind and every world is lensed" { checkDeepSurvey(7) && checkDeepSurvey(10) }
 
--- At the hole the survey falls down the focal line opposite each world in turn (180 days each, the
--- flip at each bottom) with radio focused too; taken without crew life, its costs bind exactly and
--- every world is lensed through the hole. With the crew's life on, the six ship years raise a card:
--- the tour stops there, the stops read so far are kept, the ship is back with the hole, the card
--- waits, and G later offers only the worlds still to lens.
+-- At the hole the deep survey is the blind sweep (D-196, Mark: "a black hole is the galaxy's
+-- observatory"): G1 to G3 sweep every FGK star the catalogue holds within 300 or 1,000 ly at 0.01 or
+-- 0.005 c, the card lists every preset's costs, the radio is not read. Taken without crew life, G1's
+-- costs bind exactly, the ship stays with the hole, the sweep is recorded done, G1 is offered no
+-- more and every world it kept shows a technosignature candidate. With the crew's life on, the 1,000
+-- ly sweep raises a card part-way: the sweep stops there, its share is recorded, and G2 later costs
+-- only the rest.
 pure func checkHoleSurvey(seed: int) -> bool {
   let (q1, _) = driveSettled(newGame(seed, holeSetup("standard")), ["1s", "y"]);
-  let quiet = match filter(\a. a.kind == "deepsurvey", legal(q1)) {
-    [] => false,
-    a :: _ => match stepKey(q1, a.key) {
+  let gs = filter(\a. a.kind == "deepsurvey", legal(q1));
+  let quiet = match find(\a. a.key == "G1", gs) {
+    None => false,
+    Some(a) => match stepKey(q1, a.key) {
       Err(_) => false,
-      Ok((q2, _)) => any(\r. contains(r, "radio too"), a.reasons) && any(\r. contains(r, "180 days"), a.reasons)
+      Ok((q2, evs)) => map(\x. x.key, gs) == ["G1", "G2", "G3"] && any(\r. contains(r, "46,036 stars"), a.reasons)
+        && any(\r. startsWith(r, "G2 wide, lighter: 1,000 ly at 0.005 c"), a.reasons) && any(\r. contains(r, "night lights and radio need a single look"), a.reasons)
+        && near(a.cost.shipYears, 3.763, 0.002) && near(a.cost.massKg, 920.8, 0.5)
         && absFloat(q2.tau - q1.tau - a.cost.shipYears) < 0.000000001 && absFloat(q2.t - q1.t - a.cost.earthYears) < 0.000000001
         && absFloat(q1.ledger.freeMassKg - q2.ledger.freeMassKg - a.cost.massKg) < 0.000001
-        && length(q2.lensLooks) == length(filter(\o. not o.isHome && o.kind != "hole", q1.options)) && norm(sub(q2.pos, holeAt(24000.0, q2.t))) < 0.000000001
+        && norm(sub(q2.pos, holeAt(24000.0, q2.t))) < 0.000000001 && (match q2.sweeps { [w] => w.lensAt == holeId() && w.radiusLy == 300.0 && w.done == 1.0, _ => false })
+        && not any(\x. x.key == "G1", legal(q2)) && any(\x. x.key == "G2", legal(q2))
+        && length(filter(\e. e.kind == "deep_survey", evs)) == 2
+        && all(\pp. any(\b. b.world == pp.world && technoStatus(b.records) == "candidate", q2.beliefs), drop(length(q1.positions), q2.positions))
     }
   };
   let (l1, _) = driveSettled(newGame(seed, { canonSetup("standard") | life: true }), ["1s", "y"]);
-  let lived = match stepKey(l1, "G") {
+  let full = match find(\a. a.key == "G2", legal(l1)) { Some(a) => a.cost.shipYears, None => 0.0 };
+  let lived = match stepKey(l1, "G2") {
     Err(_) => false,
     Ok((l2, _)) => {
-      let n = length(l2.lensLooks);
       let council = match l2.phase { Council(_) => true, _ => false };
+      let done = foldl(\m w. if w.done > m then w.done else m, 0.0, l2.sweeps);
       let (l3, _) = settle(l2, [], 20);
-      council && n >= 1 && n < 12 && norm(sub(l2.pos, holeAt(24000.0, l2.t))) < 0.000000001
-        && (match filter(\a. a.kind == "deepsurvey", legal(l3)) { g :: _ => any(\r. contains(r, "${show(12 - n)} stops"), g.reasons), [] => false })
+      council && done > 0.0 && done < 1.0 && norm(sub(l2.pos, holeAt(24000.0, l2.t))) < 0.000000001
+        && (match find(\a. a.key == "G2", legal(l3)) { Some(g) => near(g.cost.shipYears, (1.0 - done) * full, 0.001), None => false })
     }
   };
   quiet && lived
 }
 
-test "holeSurvey: at the hole G falls down each world's focal line with radio too; a crew card stops the tour and keeps the stops read" { checkHoleSurvey(7) }
+test "holeSurvey: at the hole G1 to G3 sweep the catalogue's FGK stars through the dark lens; taken, the costs bind and finds are candidates; a crew card stops the sweep part-way and G costs the rest" { checkHoleSurvey(7) }
 
 pure func checkBeaconsOffReplays() -> bool {
   let off = { defaultSetup() | beacons: false };
@@ -1880,12 +1891,13 @@ pure func checkHoleLensPhysics() -> bool {
   near(dl.safeRs, 2190.3, 0.1) && near(dl.safeKm, 64685.5, 1.0) && near(dl.startRs, 13617733.16, 1.0) && near(dl.catchBeta, 0.0213654, 0.0000005)
     && near(dl.flipPhi, 0.0427374, 0.000001) && near(dl.gain / 1166000000000.0, 1.0, 0.001) && near(dl.strongGain / 1178900000000.0, 1.0, 0.001)
     && near(dl.gainRelSun, 10.0, 0.01) && near(dl.radioGain / 5524000.0, 1.0, 0.001)
+    && near(holeRadiusM(dl) / 149597870700.0, 2.688, 0.001) && near(hoverKg(dl, 1.0 / 365.25) / 0.000002365, 1.0, 0.002)
 }
 
-test "holeLensPhysics: tides stop the fall at 2,190 r_s; a 90-day fall starts 1.36e7 r_s out at 0.0214 c; gain 1.17e12 at 1 um, 5.5e6 at 21 cm" { checkHoleLensPhysics() }
+test "holeLensPhysics: tides stop a fall at 2,190 r_s; the observing radius 1.36e7 r_s (2.69 AU, the top of a 90-day fall); hovering there 2.4e-6 kg a day; gain 1.17e12 at 1 um, 5.5e6 at 21 cm" { checkHoleLensPhysics() }
 
--- At the hole a lens look is offered for each world; its card names the tides, the radio and the
--- flip; taken, the clocks and the free mass move by exactly the card's costs, the ship is back
+-- At the hole a lens look is offered for each world; its card names the hover, the radio and the
+-- hold (D-196: no fall); taken, the clocks and the free mass move by exactly the card's costs, the ship is back
 -- with the hole, and the world is seen through the lens.
 pure func checkHoleLens(seed: int) -> bool {
   let s0 = newGame(seed, holeSetup("standard"));
@@ -1898,9 +1910,9 @@ pure func checkHoleLens(seed: int) -> bool {
       Ok((s2, evs)) => {
         let lensed = filter(\b. b.world == a.target && any(\o. startsWith(o.instrument, "lens:") && o.snr > 1000000.0, b.records), s2.beliefs);
         s1.at == holeId() && all(\x. endsWithG(x.key), ls)
-          && any(\r. contains(r, "tides stop the fall at 64.7 thousand km (2190 r_s)"), a.reasons) && any(\r. contains(r, "hydrogen line"), a.reasons)
-          && any(\r. contains(r, "180 days on the line"), a.reasons) && any(\r. contains(r, "0.0214 c"), a.reasons)
-          && a.cost.shipYears > 180.0 / 365.25 && a.cost.massKg > 0.042
+          && any(\r. contains(r, "hover 2.7 AU from the hole"), a.reasons) && any(\r. contains(r, "hydrogen line"), a.reasons)
+          && any(\r. contains(r, "hovering against the hole's pull: 709 m/s a day"), a.reasons) && any(\r. contains(r, "on the line: S/N"), a.reasons)
+          && a.cost.shipYears >= lensSettleYears() && a.cost.massKg > 0.0
           && absFloat(s2.tau - s1.tau - a.cost.shipYears) < 0.000000001 && absFloat(s2.t - s1.t - a.cost.earthYears) < 0.000000001
           && absFloat(s1.ledger.freeMassKg - s2.ledger.freeMassKg - a.cost.massKg) < 0.000001
           && s2.at == holeId() && norm(sub(s2.pos, holeAt(24000.0, s2.t))) < 0.000000001
@@ -1983,7 +1995,7 @@ pure func checkLensFlow(seed: int) -> bool {
 
 test "lensFlow: the bar hints at the lens look; g opens its card and moves nothing; x backs out; y is the old single step; the world is marked lensed and a repeat says so; at a star and at the hole" { checkLensFlow(7) }
 
-test "holeLens: at the hole a lens look's card shows the fall, the gains, the tides and the flip; taken, the costs bind and the world is seen through the lens" { checkHoleLens(7) && checkHoleLens(11) }
+test "holeLens: at the hole a lens look's card shows the hover, the gains and the hold; taken, the costs bind and the world is seen through the lens" { checkHoleLens(7) && checkHoleLens(11) }
 
 test "fateAtN: at N the voyage ends and the chronicle says what became of Earth" { checkFateAtN(7) && checkFateAtN(11) }
 

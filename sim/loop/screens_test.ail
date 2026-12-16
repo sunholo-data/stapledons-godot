@@ -212,6 +212,56 @@ export pure func lensedView() -> View = {
       "the same lens reads it again at about that S/N: newer light, whose records replace the last look's; nothing is added"] ++ drop(1, a.reasons) } else a, b.actions) }
 }
 
+-- D-196: the deep survey at a star (G) and the hole's blind sweep (G1 to G3), with a world the
+-- sweep found (a technosignature candidate on the Chart).
+pure func surveyAct(k: string, label: string, ship: float, earth: float, kg: float, reasons: [string]) -> Action =
+  { key: k, kind: "deepsurvey", label: label, target: "sol", choice: "", cost: { shipYears: ship, earthYears: earth, massKg: kg, lightAgeOnArrivalYears: None }, reasons: reasons }
+
+export pure func solSurveyView() -> View = {
+  let b = lensView()
+  { b | actions: b.actions ++ [surveyAct("G", "Deep survey through the Sun's lens: 12 worlds", 0.04, 0.10, 39.0,
+    ["fly the focal sphere 604 AU behind the Sun, world to world", "12 stops, shortest order by nearest neighbour (a heuristic)",
+     "7 55 Cancri · HZ world: sharper, 10 min", "total 0.04 ship y, 0.10 Earth y, 39 kg", "radio: none, the corona moves the hydrogen line's focus out to 0.60 ly"])] }
+}
+
+pure func presetReasons() -> [string] =
+  ["sweep every FGK star the catalogue holds within 1,000 ly: 1,339,732 stars (no worlds known there)",
+   "each star: 10 min to settle (Design); its habitable zone found and its gases read in under a second (no corona)",
+   "G1 near: 300 ly at 0.010 c, 3.8 ship y, 3.8 Earth y, 921 kg", "G2 wide, lighter: 1,000 ly at 0.005 c, 56.6 ship y, 56.6 Earth y, 13,397 kg",
+   "G3 wide, sooner: 1,000 ly at 0.010 c, 41.0 ship y, 41.0 Earth y, 26,796 kg"]
+
+export pure func holeSweepView() -> View = {
+  let b = holeLensView()
+  { b | candidates: map(\c. if c.index == 3 then { c | signals: ["planet", "cf4", "cfc11", "technosignature: candidate"] } else c, b.candidates),
+    actions: b.actions ++ [surveyAct("G1", "Deep survey through the hole: 300 ly at 0.010 c", 3.763, 3.763, 920.8, presetReasons()),
+      surveyAct("G2", "Deep survey through the hole: 1,000 ly at 0.005 c", 56.55, 56.55, 13397.0, presetReasons()),
+      surveyAct("G3", "Deep survey through the hole: 1,000 ly at 0.010 c", 41.01, 41.01, 26796.0, presetReasons())] }
+}
+
+-- deepSurveyCard (D-196): G opens the survey's card on the Plans panel and steps nothing (at the
+-- hole on G2, the default); 1 to 3 switch preset there; y or Enter takes it, x or Esc backs out.
+-- The bar shows one [G]; the card shows every reason and, at the hole, the preset keys; nothing
+-- clipped from 48 to 160 columns. A world the sweep found is tagged on the Chart.
+pure func checkDeepSurveyCard() -> bool = allOf(flatMap(\vk. {
+  let (v, k) = vk
+  let o1 = keys(ui(Bridge), v, ["G"])
+  let a = match find(\x. x.key == k, v.actions) { Some(x) => x, None => surveyAct("", "", 0.0, 0.0, 0.0, []) }
+  [a.key == k, o1.act == None, o1.ui.lens == k, o1.ui.screen == Plans,
+   (keys(ui(Bridge), v, ["G", "y"])).act == Some(k), (onKey(o1.ui, v, Input(Accept))).act == Some(k),
+   (keys(ui(Bridge), v, ["G", "x"])).act == None, (keys(ui(Bridge), v, ["G", "x"])).ui.lens == "",
+   length(filter(\it. it.key == "G", nowItems(v, 0))) == 1, not any(\it. startsWith(it.key, "G") && it.key != "G", nowItems(v, 0))] ++
+  (if k == "G2" then [(keys(ui(Bridge), v, ["G", "1"])).ui.lens == "G1", (keys(ui(Bridge), v, ["G", "3", "y"])).act == Some("G3"), (keys(ui(Bridge), v, ["G", "1", "y"])).act == Some("G1")] else []) ++
+  map(\w. {
+    let f = frame(defaultProfile(), o1.ui, v, w, 0)
+    let flat = flatAll(f)
+    widthsOk(f, w) && not contains(f, "…") && contains(flat, a.label) && contains(flat, "nothing moves until you take it") && contains(flat, "free mass")
+      && allOf(map(\r. contains(flat, r), a.reasons)) && contains(flatBar(f), "[y] take the deep survey (final)") && contains(flatBar(f), "[x] back out")
+      && (k != "G2" || (contains(flatBar(f), "[1] preset G1") && contains(flatBar(f), "[3] preset G3") && contains(flat, "preset (now G2)")))
+  }, barWidths())
+}, [(solSurveyView(), "G"), (holeSweepView(), "G2")]))
+  && allOf(map(\w. { let c = frameOf(defaultProfile(), Chart, holeSweepView(), 0, w, 0); widthsOk(c, w) && not contains(c, "…") && contains(flatAll(c), "◆ makers? candidate · CF4, CFC-11") }, barWidths()))
+test "deepSurveyCard: G opens the deep survey's card and steps nothing; at the hole 1 to 3 switch preset; y takes it, x backs out; one [G] in the bar; a sweep's find is tagged on the Chart; 48 to 160 columns" { checkDeepSurveyCard() }
+
 -- ------------------------------------------------------------------ checks
 
 pure func ui(s: ScreenId) -> Ui = { initialUi() | screen: s }
@@ -367,6 +417,7 @@ pure func itemShown(bar: string, it: HomeItem) -> bool = contains(bar, "[${it.ke
 pure func keyWorks(s: ScreenId, v: View, sel: int, it: HomeItem) -> bool = {
   let u = { ui(s) | selected: sel }
   if it.key == "g" then (keys(u, v, ["g"])).act == None && (keys(u, v, ["g", "y"])).act == Some(it.action)
+  else if it.key == "G" then (keys(u, v, ["G"])).act == None && (keys(u, v, ["G", "y"])).act == Some(it.action)
   else if endsWith(it.key, " then g") then {
     let lo = show(rangeLo(it.key))
     (keys(u, v, [lo, "g"])).act == None && (keys(u, v, [lo, "g", "y"])).act == Some("${lo}g")
@@ -393,7 +444,7 @@ pure func allCands(v: View) -> [CandidateView] = v.candidates ++ (match v.home {
 -- (a star range, or h for home) then that star's letter (c, s, p or g).
 pure func reachable(v: View, k: string) -> bool = {
   let bar = nowItems(v, 0)
-  any(\it. it.key == k, bar) || any(\c. {
+  any(\it. it.key == k, bar) || any(\ks. (keys(ui(Bridge), v, ks)).act == Some(k), [["G", "y"], ["G", "1", "y"], ["G", "2", "y"], ["G", "3", "y"]]) || any(\c. {
     let sel = if c.kind == "home" then 0 - 1 else c.index
     let picked = if c.kind == "home" then any(\it. it.key == "h", bar) else any(\it. it.action == "" && covers(it.key, c.index), bar)
     picked && any(\it. it.action == k && (keys({ ui(Bridge) | selected: sel }, v, [it.key, "y"])).act == Some(k) || it.action == k && (keys({ ui(Bridge) | selected: sel }, v, [it.key])).act == Some(k), nowItems(v, sel))
@@ -403,7 +454,7 @@ pure func reachable(v: View, k: string) -> bool = {
 pure func screensOf() -> [ScreenId] = [Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help]
 
 pure func checkActionBar() -> bool = {
-  let views = [baseView(), plannedView(), surveyView(), cardView(), endedView(), lensView(), holeLensView(), plannedLensView(), lensedView()]
+  let views = [baseView(), plannedView(), surveyView(), cardView(), endedView(), lensView(), holeLensView(), plannedLensView(), lensedView(), solSurveyView(), holeSweepView()]
   let widths = [48, 56, 60, 72, 80, 100, 160]
   allOf(map(\v. allOf(map(\a. reachable(v, a.key), v.actions)), views)) &&
   allOf(flatMap(\v. flatMap(\sel. {
@@ -548,5 +599,5 @@ export pure func screensDemo(n: int) -> string = {
 test "screensDemo is deterministic" { screensDemo(0) == screensDemo(1) }
 
 export pure func screensVm(n: int) -> string =
-  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkLensed() && checkCrewPanel() && checkHindsightWhole()
+  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkCrewPanel() && checkHindsightWhole()
   then "screens-ok" else "screens-BAD"

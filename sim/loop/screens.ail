@@ -17,7 +17,7 @@ import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, 
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonSpans, ribbonHeader, mergeSpans)
 import std/list (map, filter, foldl, flatMap, range, length, take, drop, reverse, zipWith, find, any, enumerate)
-import std/string (join, startsWith, endsWith, contains, repeat, toUpper, split, words, chars)
+import std/string (join, startsWith, endsWith, contains, repeat, toUpper, split, words, chars, substring)
 import std/math (maxInt, minInt, absFloat, sqrt, floor, floatToInt)
 import std/option (Option, Some, None)
 
@@ -295,7 +295,7 @@ pure func navGroups(v: View, screen: ScreenId, items: [HomeItem]) -> [[Span]] =
 pure func askGroup(v: View) -> [[Span]] = if any(\a. a.key == "v", v.actions) then [[keycap("v"), tx(" Archive")]] else []
 
 export pure func barRows(u: UiView, v: View, screen: ScreenId, w: int) -> [[Span]] = {
-  let items = if lensOpen(u, v) then lensCardItems() else nowItems(v, u.selected)
+  let items = if lensOpen(u, v) then lensCardItems(u, v) else nowItems(v, u.selected)
   match u.writing {
     Some(_) => packGroups([itemGroup(keyItem("Enter", "keep the note")), itemGroup(keyItem("Esc", "drop it"))], w),
     None => if u.watching then packGroups(map(itemGroup, [keyItem("any key", "the next tick"), keyItem("Esc", "run to the end"), keyItem("t", "change the tick")]) ++ [navGroup("n", "note"), navGroup("q", "quit")], w)
@@ -670,16 +670,22 @@ pure func lensItems(v: View, sel: int) -> [HomeItem] =
 -- the kernel does not step before. While the card is open the bar offers exactly those two.
 export pure func lensOpen(u: UiView, v: View) -> bool = u.lens != "" && legalHere(v, u.lens)
 
-pure func lensCardItems() -> [HomeItem] =
-  [{ key: "y", label: "take the lens look (final)", press: "y", action: "" }, { key: "x", label: "back out", press: "x", action: "" }]
+pure func lensCardItems(u: UiView, v: View) -> [HomeItem] =
+  (if isSweepKey(u.lens) then map(\a. { key: substring(a.key, 1, 2), label: "preset ${a.key}", press: substring(a.key, 1, 2), action: "" }, filter(\a. a.kind == "deepsurvey" && a.key != u.lens, v.actions)) else []) ++
+  [{ key: "y", label: if startsWith(u.lens, "G") then "take the deep survey (final)" else "take the lens look (final)", press: "y", action: "" }, { key: "x", label: "back out", press: "x", action: "" }]
+
+-- A hole sweep's preset key: G1, G2, G3 (D-196).
+export pure func isSweepKey(k: string) -> bool = startsWith(k, "G") && k != "G"
 
 -- The card: where the look goes, the gain, the S/N, the radio (the action's reasons, D-21), and
 -- what it costs on both clocks and in free mass, before the key.
 pure func lensCard(v: View, k: string) -> [[Span]] = match find(\a. a.key == k, v.actions) {
   None => [],
   Some(a) => [[sp(Light, "◉ "), sp(Strong, a.label), sp(Dim, "  nothing moves until you take it")],
-    [tx("   "), sp(Ship, "+${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth"), sp(Mass, "  ${kilograms(a.cost.massKg)} free mass")]] ++
+    if a.kind == "deepsurvey" then [tx("   "), sp(Ship, "+${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)} free mass")]
+    else [tx("   "), sp(Ship, "+${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth"), sp(Mass, "  ${kilograms(a.cost.massKg)} free mass")]] ++
     map(\r. [sp(Dim, "   · "), tx(r)], a.reasons) ++
+    (if isSweepKey(k) then [[tx("   "), keycap("1"), keycap("2"), keycap("3"), tx(" preset (now ${k})")]] else []) ++
     [[tx("   "), keycap("y"), sp(Bad, " take it: final, the clocks move  "), keycap("x"), tx(" back out")], []]
 }
 
@@ -688,8 +694,22 @@ pure func lensCard(v: View, k: string) -> [[Span]] = match find(\a. a.key == k, 
 -- the kernel's own label, in the kernel's order.
 export pure func nowItems(v: View, sel: int) -> [HomeItem] = {
   let plan = filter(\it. legalHere(v, it.key), [{ key: "y", label: "commit: final, nothing undoes it", press: "y", action: "y" }, { key: "x", label: "cancel the plan", press: "x", action: "x" }])
-  let rest = map(\a. { key: a.key, label: itemLabel(v.actions, a), press: a.key, action: a.key }, filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens", v.actions))
-  plan ++ starItems(v, sel) ++ lensItems(v, sel) ++ rest
+  let rest = map(\a. { key: a.key, label: itemLabel(v.actions, a), press: a.key, action: a.key }, filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens" && a.kind != "deepsurvey", v.actions))
+  plan ++ starItems(v, sel) ++ lensItems(v, sel) ++ rest ++ surveyItems(v)
+}
+
+-- D-196: one short [G] deep survey in the bar (it fits the 80-column bar's last row); the card G
+-- opens shows the tour or, at the hole, every preset (1 to 3 switch).
+export pure func surveyDefault(v: View) -> string = {
+  let ks = map(\a. a.key, filter(\a. a.kind == "deepsurvey", v.actions))
+  if any(\k. k == "G", ks) then "G" else if any(\k. k == "G2", ks) then "G2" else match ks { k :: _ => k, [] => "" }
+}
+pure func surveyItems(v: View) -> [HomeItem] = {
+  let k = surveyDefault(v)
+  match find(\a. a.key == k, v.actions) {
+    None => [],
+    Some(a) => [{ key: "G", label: "deep survey", press: "G", action: k }]
+  }
 }
 
 export pure func homeItems(v: View, sel: int) -> [HomeItem] = nowItems(v, sel)
@@ -710,6 +730,7 @@ pure func itemRows(v: View, it: HomeItem, on: bool, w: int) -> [[Span]] = {
         else if a.kind == "stare" then [sp(Ship, "  +${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth")]
         else if a.kind == "study" then [sp(Ship, "  +${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)} built")]
         else if a.kind == "lens" then [sp(Ship, "  +${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth"), sp(Mass, "  ${kilograms(a.cost.massKg)}")]
+        else if a.kind == "deepsurvey" then [sp(Ship, "  +${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)}")]
         else if a.kind == "plan" || a.kind == "commit" then [sp(Ship, "  ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)}")] else [],
       None => if it.press == "m" then [sp(Dim, "  (Enter opens the chart)")] else []
     }
@@ -926,10 +947,22 @@ pure func reasonCard(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] 
 -- read. From the View's lensed (the ship's own log of its looks), never the truth.
 pure func lastLensed(c: CandidateView) -> Option[LensedView] = foldl(\acc l. Some(l), None, c.lensed)
 
-pure func lensedRows(c: CandidateView) -> [[Span]] = match lastLensed(c) {
+pure func lensedRows(c: CandidateView) -> [[Span]] = (match lastLensed(c) {
   Some(l) => [[tx("       "), sp(Light, "◉ lensed"), sp(Dim, " · ${l.lens}, Earth year ${thousands(roundInt(l.earthYears))}")]],
   None => []
+}) ++ technoRows(c)
+
+-- D-196: a world whose light showed an industrial gas or night lights (CandidateView.signals
+-- carries "technosignature: candidate" or "... confirmed"): one reading is a candidate, a second
+-- at another time confirms.
+export pure func technoOf(c: CandidateView) -> string =
+  if any(\g. g == "technosignature: confirmed", c.signals) then "confirmed" else if any(\g. g == "technosignature: candidate", c.signals) then "candidate" else ""
+pure func technoRows(c: CandidateView) -> [[Span]] = {
+  let st = technoOf(c)
+  let what = filter(\g. g == "cf4" || g == "cfc11" || g == "night_lights", c.signals)
+  if st == "" then [] else [[tx("       "), sp(Warn, "◆ makers? "), sp(if st == "confirmed" then Strong else Plain, st), sp(Dim, " · ${join(", ", map(technoWord, what))}")]]
 }
+pure func technoWord(g: string) -> string = if g == "cf4" then "CF4" else if g == "cfc11" then "CFC-11" else if g == "night_lights" then "night lights" else g
 
 pure func expOf(x: float, e: int) -> int = if x < 10.0 || e > 300 then e else expOf(x / 10.0, e + 1)
 
@@ -982,8 +1015,10 @@ pure func fateLines(c: ChronicleView) -> [[Span]] = match c.fate {
 -- short terminal's compact screen leaves the reasons out (prose goes first).
 pure func otherActions(v: View, w: int) -> [[Span]] = actionRows(v, w, true)
 
+-- The deep survey (D-196) is listed once, its default preset without its reasons: G opens its card.
 pure func actionRows(v: View, w: int, withReasons: bool) -> [[Span]] =
-  actionRowsOf(filter(\a. a.kind != "plan" && a.kind != "choose" && a.kind != "survey" && a.kind != "ask" && a.kind != "lens", v.actions), w, withReasons)
+  actionRowsOf(filter(\a. a.kind != "plan" && a.kind != "choose" && a.kind != "survey" && a.kind != "ask" && a.kind != "lens" && a.kind != "deepsurvey", v.actions), w, withReasons)
+  ++ actionRowsOf(filter(\a. a.kind == "deepsurvey" && a.key == surveyDefault(v), v.actions), w, false)
 
 -- The lens look at the selected star (loop-lab §1.6), on its card: the costs and the reasons.
 pure func lensRows(v: View, c: CandidateView, w: int) -> [[Span]] =
@@ -1002,8 +1037,8 @@ pure func actionRowsOf(acts: [Action], w: int, withReasons: bool) -> [[Span]] =
       then [sp(Ship, " ${years(a.cost.shipYears)} ship y"), sp(Earth, "  ${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)}")] else []
     let why = if a.reasons == [] || not withReasons then [] else [sp(Dim, "  ${join("; ", a.reasons)}")]
     let tone = if a.kind == "commit" then Bad else Strong
-    if narrow(w) then [[tx("   "), keycap(a.key), tx(" "), sp(tone, a.label)] ++ costs] ++ (if why == [] then [] else [[tx("     ")] ++ why])
-    else [[tx("   "), keycap(a.key), tx(" "), sp(tone, padText(a.label, 24))] ++ costs ++ why]
+    if narrow(w) then [[tx("   "), keycap(if a.kind == "deepsurvey" then "G" else a.key), tx(" "), sp(tone, a.label)] ++ costs] ++ (if why == [] then [] else [[tx("     ")] ++ why])
+    else [[tx("   "), keycap(if a.kind == "deepsurvey" then "G" else a.key), tx(" "), sp(tone, padText(a.label, 24))] ++ costs ++ why]
   }, acts)
 
 -- Who raises a crew card, and their words: the face first, then the name, then what they say.

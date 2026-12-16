@@ -42,7 +42,7 @@ import pkg/sunholo/worlds/dial (Dial, Params as WorldParams, applyDial, zeroDial
 import pkg/sunholo/worlds/baseline (Factor, medianOf)
 import pkg/sunholo/worlds/selection (Probability, Band, Between, AtLeast, AtMost, AnyCount, accepts)
 import std/string (startsWith, substring, formatFixed, length as strLength)
-import std/math (log10, log, exp)
+import std/math (log10, log, exp, atan2)
 import stapledons/sim/rng (keyed, idHash, unit53)
 import pkg/sunholo/observe/encounter (earthKickFraction)
 import pkg/sunholo/worlds/propagate (Belief)
@@ -452,6 +452,42 @@ export pure func lensScan(tr: Truth, focal: Vec3, t: float, world: string, lr: L
         radio: filter(isRadio, heard.records), techno: filter(\o. isTechnoQ(o.quantity), optical), newCands: heard.newCands }
     }
   }
+
+-- The hole's blind sweep (D-196, step.sweepStep): the ship hovers on the focal line of every FGK
+-- star within radiusLy of the hole, in turn, for seconds each, through the dark lens lr. The
+-- sweep goes round the sky in longitude about the hole (sweepAt), so a sweep stopped part-way
+-- (a crew card) has read the stars whose longitude falls in [from, to). Only what the truth
+-- holds there can be read: the worlds within the radio radius of the hole, every kind, and the far
+-- field's technological lineages (the far field draws nothing else). Only a world whose light
+-- shows an industrial gas or night lights is kept (evidence.lensLook at that star): one null a star
+-- for millions of stars is not, so a world nobody saw stays unknown (D-68: a far world appears
+-- only where it shows its makers, which is what the reading found; departure 13). The light left
+-- when the sweep passed the star: t0 + (its longitude - from) / (to - from) of the span.
+export type Sweep = { beliefs: [WorldBelief], positions: [WorldPos], techno: [Observation], truth: Truth }
+
+-- Where a direction falls in the sweep, 0 to 1: its longitude about the hole.
+export pure func sweepAt(d: Vec3) -> float = (atan2(d.y, d.x) + 3.141592653589793) / (2.0 * 3.141592653589793)
+
+export pure func lensSweep(tr: Truth, seed: int, hole: Vec3, t0: float, spanYears: float, radiusLy: float, from: float, to: float,
+  lr: LensRate, seconds: float, old: [WorldBelief], ledger: [Observation], prior: [float]) -> Sweep {
+  let ts0 = queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), hole, imagingRadiusLy(), radioRadiusLy(), radiusLy, tr.farPool);
+  let inSweep = filter(\tg. tg.hostClass == HostFGK && norm(sub(tg.pos, hole)) <= radiusLy && norm(sub(tg.pos, hole)) >= 0.1
+    && sweepAt(sub(tg.pos, hole)) >= from && sweepAt(sub(tg.pos, hole)) < to, ts0);
+  let looks = map(\tg. {
+    let at = if to > from then t0 + spanYears * (sweepAt(sub(tg.pos, hole)) - from) / (to - from) else t0;
+    (tg, lensLook(shipSuite(), tg, hole, at, lr, seconds))
+  }, inSweep);
+  let shows = filter(\x. match x { (_, rs) => any(\o. o.detected && isTechnoQ(o.quantity), rs) }, looks);
+  let found = map(\x. match x { (tg, _) => tg }, shows);
+  let recs = flatMap(\x. match x { (_, rs) => rs }, shows);
+  let hosts = targetHostClasses(found) ++ map(\b. (b.world, b.hostClass), old);
+  {
+    beliefs: flatMap(\tg. worldCandidates(prior, hosts, weighedRecords(tg.world, recs, old, ledger)), found),
+    positions: map(\tg. { world: tg.world, host: tg.host, pos: tg.pos }, found),
+    techno: filter(\o. isTechnoQ(o.quantity), recs),
+    truth: { tr | known: knownWith(tr.known, found) }
+  }
+}
 
 export pure func stopLookS() -> float = (shipSuite()).stopLookS
 export pure func cruiseLookS() -> float = (shipSuite()).cruiseLookS

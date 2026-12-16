@@ -11,18 +11,23 @@ import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Phas
 import stapledons/sim/loop/truth (WorldPos)
 import stapledons/sim/loop/knowledge (Knowledge, predictAt)
 import stapledons/sim/data/presets (Preset, presetOf)
-import stapledons/sim/evidence (WorldBelief, detections, quantityName, toWorldsBelief, narrowbandStatus, tvReachLy, radarReachLy, radarCrossingChance)
+import stapledons/sim/evidence (WorldBelief, detections, quantityName, technoStatus, toWorldsBelief, narrowbandStatus, tvReachLy, radarReachLy, radarCrossingChance)
 import stapledons/sim/data/detect (shipSuite)
 import pkg/sunholo/relativity/medium (julianYearS)
 import stapledons/sim/finder (staleYearsAtArrival, Prediction, ExactLaw, NoPrediction)
 import stapledons/sim/strategy_decisions (BurnProfile, BurnProfileKind, ConserveMass, StandardCruise, RelativisticPush, burnProfilesForTarget, evaluateBurnProfile, burnProfileKindId, Dilemma, DilemmaOption, livingProbOf, techProbOf)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/list (map, filter, flatMap, foldl, any, take, drop, sortBy, length, enumerate, find, nth)
-import pkg/sunholo/observe/survey (tourOrder)
+import pkg/sunholo/observe/survey (tourOrder, nnTourLengthEstimate, hopMassKg, hopTimeS)
+import pkg/sunholo/observe/constants (auM)
+import stapledons/sim/universe (canonDisc)
+import pkg/sunholo/worlds/disc (starsWithin)
+import std/math (sqrt)
 import std/option (Option, Some, None)
 import std/string (compare, join, split, startsWith, stripPrefix, stringToInt)
 import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, hostName)
-import stapledons/sim/loop/lens (LensGeom, DarkLens, lensGeometry, lensIntegrationYears, sunRadioFocusAu, darkLens, darkLensGeometry, shipSpanM, tideLimitG, teffOf, readsIn)
+import stapledons/sim/loop/lens (LensGeom, DarkLens, lensGeometry, lensIntegrationYears, sunRadioFocusAu, darkLens, darkLensGeometry, shipSpanM, tideLimitG, teffOf, readsIn, hoverKg, holeRadiusM, lensSettleYears)
+import pkg/sunholo/observe/survey (hoverDvPerDayMs)
 import stapledons/sim/loop/bask (Bask, baskAt, heatCeilingW, radiatorKAt, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears, restGainKg)
 import stapledons/sim/loop/study (Gain, kindOfState, teachOf, gainOf, kindWords)
 import stapledons/sim/loop/hole (holeId, holeAt, holeDistanceLy, holeMassSun, holeSpeedKmS, groupedYears)
@@ -40,8 +45,12 @@ pure func findPos(world: string, ps: [WorldPos]) -> Option[WorldPos] =
 pure func uniqueStrings(xs: [string]) -> [string] =
   foldl(\acc x. if any(\y. y == x, acc) then acc else acc ++ [x], [], xs)
 
-export pure func signalsOf(wb: WorldBelief) -> [string] =
-  uniqueStrings(map(\o. quantityName(o.quantity), detections(wb.records)))
+-- D-196: a technosignature's status (evidence.technoStatus) rides as its own signal,
+-- "technosignature: candidate" or "technosignature: confirmed", for the Chart's tag.
+export pure func signalsOf(wb: WorldBelief) -> [string] = {
+  let st = technoStatus(wb.records);
+  uniqueStrings(map(\o. quantityName(o.quantity), detections(wb.records))) ++ (if st == "candidate" || st == "confirmed" then ["technosignature: ${st}"] else [])
+}
 
 pure func maxf(a: float, b: float) -> float = if a > b then a else b
 
@@ -484,11 +493,11 @@ export pure func studyActions(s: GameState) -> [Action] =
 
 -- A look along the focal line of the star the ship rests at, opposite a world on the chart: the
 -- trip out and back is priced as a leg (the conserve-mass profile of burnProfilesForTarget to
--- the focal point), the integration is lens.lensIntegrationYears. The card (D-21) shows where,
--- the gain, the S/N an Earth twin there would reach, and what the radio does not gain.
--- At the rogue black hole (§1.7) the lens is dark (lens.darkLens): the trip goes to the top of
--- the fall, the ship spends 90 days falling down the line and 90 climbing back (both on the
--- line), and the flip at the tide limit costs the photon drive m_eff x 2 atanh(beta).
+-- the focal point), the hold is the one its reading needs (lens.holdFor, D-196). The card (D-21)
+-- shows where, the gain, the S/N an Earth twin there would reach, what it reads, and what the
+-- radio does not gain. At the rogue black hole (§1.7) the lens is dark (lens.darkLens): the ship
+-- hovers on the focal line 2.69 AU out for the hold (D-196: no fall; the hover's photon-drive mass,
+-- lens.hoverKg, is charged) and radio is focused too.
 export type LensPlan = { option: DestOption, here: Here, geom: LensGeom, trip: BurnProfile, dark: Option[DarkLens] }
 
 pure func atHole(s: GameState) -> bool = s.at == holeId()
@@ -520,22 +529,25 @@ export pure func lensPlanOf(s: GameState, o: DestOption) -> Option[LensPlan] =
 export pure func lensCost(p: LensPlan) -> Cost = {
   shipYears: 2.0 * p.trip.cost.shipYears + lensOnLineYears(p),
   earthYears: 2.0 * p.trip.cost.earthYears + lensOnLineYears(p),
-  massKg: 2.0 * p.trip.cost.massKg + lensFlipKg(p),
+  massKg: 2.0 * p.trip.cost.massKg + lensHoldKg(p),
   lightAgeOnArrivalYears: None
 }
 
--- Time on the focal line: the hold its reading needs at a star (D-196); the fall and the climb at
--- the hole (lens.darkLensGeometry).
+-- Time on the focal line: the hold its reading needs (D-196).
 export pure func lensOnLineYears(p: LensPlan) -> float = p.geom.holdYears
 
--- The photon drive's flip at the bottom of the fall (none at a star).
-export pure func lensFlipKg(p: LensPlan) -> float = match p.dark { Some(dl) => (loopParams()).mEffKg * dl.flipPhi, None => 0.0 }
+-- The mass the hold itself costs: hovering at the hole (lens.hoverKg); at a star, station keeping
+-- under 0.1 m/s a day, not charged (D-196 departure 8).
+export pure func lensHoldKg(p: LensPlan) -> float = match p.dark { Some(dl) => hoverKg(dl, p.geom.holdYears), None => 0.0 }
 
 -- The radio gain on the line: a dark lens focuses the hydrogen line (no corona); a star's does not.
 export pure func lensRadioGain(p: LensPlan) -> float = match p.dark { Some(dl) => dl.radioGain, None => 0.0 }
 
--- Days, or hours below a day... a hold is at least a day (lens.lensSettleYears).
-pure func daysText(y: float) -> string = { let d = y * 365.25; if d < 1.5 then "1 day" else "${formatFixed(d, 0)} days" }
+-- A hold, readably: minutes, hours or days (at least lens.lensSettleYears, 10 minutes).
+pure func daysText(y: float) -> string = {
+  let m = y * 365.25 * 1440.0;
+  if m < 90.0 then "${formatFixed(m, 0)} min" else if m < 2160.0 then "${formatFixed(m / 60.0, 0)} h" else "${formatFixed(m / 1440.0, 0)} days"
+}
 -- A reading time, readably.
 pure func spanText(sec: float) -> string =
   if sec < 1.0 then "under a second" else if sec < 60.0 then "${formatFixed(sec, 0)} s" else if sec < 3600.0 then "${formatFixed(sec / 60.0, 0)} min"
@@ -600,15 +612,16 @@ pure func lensAction(s: GameState, p: LensPlan, radioAu: float) -> Action = {
     else "radio gains nothing here: no lens assumed for this star's corona"] })
 }
 
--- The dark lens's card (D-21): where, the gain, the S/N, the radio, the tides, the flip.
+-- The dark lens's card (D-21): where, the gain, the hold and S/N, the reading, the radio, the hover.
 pure func darkLensReasons(p: LensPlan, dl: DarkLens) -> [string] =
-  ["fall ${formatFixed(p.geom.focalAu, 1)} AU down the hole's focal line, opposite the world, and climb back",
-   "the hole focuses its light ${sciText(dl.gain)} times at 1 micron (${formatFixed(dl.gainRelSun, 0)} x the Sun), ${formatFixed(100.0 * (dl.strongGain / dl.gain - 1.0), 1)} % more at the bottom",
-   "180 days on the line: S/N ${sciText(p.geom.twinSnr)} for an Earth twin ${lyText(p.geom.distanceLy)} ly away",
+  ["hover ${formatFixed(p.geom.focalAu, 1)} AU from the hole on its focal line, opposite the world, and back",
+   "the hole focuses its light ${sciText(dl.gain)} times at 1 micron (${formatFixed(dl.gainRelSun, 0)} x the Sun)",
+   "${daysText(p.geom.holdYears)} on the line: S/N ${sciText(p.geom.twinSnr)} for an Earth twin ${lyText(p.geom.distanceLy)} ly away",
    readsLine(p.geom),
    "no corona: radio is focused too, ${sciText(dl.radioGain)} times at the hydrogen line",
-   "tides stop the fall at ${formatFixed(dl.safeKm / 1000.0, 1)} thousand km (${formatFixed(dl.safeRs, 0)} r_s): ${formatFixed(tideLimitG(), 1)} g across the ship's ${formatFixed(shipSpanM(), 0)} m",
-   "the flip there: ${formatFixed(dl.catchBeta, 4)} c each way, ${kgText(lensFlipKg(p))} kg"]
+   "hovering against the hole's pull: ${sciText(holdDvMs(dl))} m/s a day, ${kgText(lensHoldKg(p))} kg"]
+
+pure func holdDvMs(dl: DarkLens) -> float = hoverDvPerDayMs(dl.massSun * 1.32712440018e20, holeRadiusM(dl))
 
 pure func lensActions(s: GameState) -> [Action] =
   if atHole(s) then flatMap(\o. if noWorld(o) then [] else match lensPlanOf(s, o) {
@@ -636,14 +649,13 @@ pure func lensActions(s: GameState) -> [Action] =
 -- survey.focalPoint); the ship flies the chords between them, never the arc; the order is
 -- repeated nearest neighbour (observe survey.tourOrder, a heuristic, labelled). Every leg is
 -- priced as the lens look's trip is (the first, conserve-mass, profile of burnProfilesForTarget);
--- every hold is the reading's (lens.holdFor at a star, the 180-day fall and climb at the hole,
--- with its flip). Holding the image costs under 0.1 m/s a day (observe survey.holdDvPerDayMs):
--- not charged.
+-- every hold is the reading's (lens.holdFor). Holding the image costs under 0.1 m/s a day
+-- (observe survey.holdDvPerDayMs): not charged. At the hole the survey is the blind sweep below.
 --   adds          what a stop gives: "first look at its air" (no spectrum of it yet), "sharper"
 --                 (the lens reads deeper than the spectrum the ship has); a world already lensed
 --                 here is skipped and listed so
 export type SurveyStop = { option: DestOption, geom: LensGeom, leg: BurnProfile, adds: string }
-export type SurveyPlan = { here: Here, dark: Option[DarkLens], focalAu: float, stops: [SurveyStop], skipped: [DestOption], back: BurnProfile }
+export type SurveyPlan = { here: Here, focalAu: float, stops: [SurveyStop], skipped: [DestOption], back: BurnProfile }
 
 -- A world the ship already has a spectrum of (an oxygen or red-edge reading, seen or not).
 pure func hasSpectrum(s: GameState, world: string) -> bool =
@@ -679,42 +691,35 @@ pure func surveyStops(s: GameState, geomOf: DestOption -> LensGeom, os: [DestOpt
   match r { Some((_, st)) => Some(st), None => None }
 }
 
--- The survey from where the ship rests, if it rests at a lens body and has worlds to visit.
--- lensedHere: whether a world was already lensed through this lens.
-export pure func surveyPlanOf(s: GameState, lensedHere: string -> bool) -> Option[SurveyPlan] {
+-- The survey from where the ship rests at a star, if it has worlds to visit (at the hole the
+-- survey is the blind sweep below). lensedHere: whether a world was already lensed through this lens.
+export pure func surveyPlanOf(s: GameState, lensedHere: string -> bool) -> Option[SurveyPlan] =
+  if atHole(s) then None else {
   let todo = filter(\o. not lensedHere(o.world), surveyWorlds(s));
   let skipped = filter(\o. lensedHere(o.world), surveyWorlds(s));
-  let lens = if atHole(s) then { let dl = darkLens(holeMassSun()); Some((holeHere(), Some(dl), \o. darkLensGeometry(dl, s.pos, o.pos))) }
-    else match hereStar(s) {
-      None => None,
-      Some(h) => {
-        let fgk = match find(\b. b.world == s.at, s.beliefs) { Some(b) => b.hostClass == HostFGK, None => true };
-        let (r, m) = starRadiusMassSun(h.host, fgk);
-        Some((h, None, \o. lensGeometry(s.pos, r, m, teffOf(h.lSun, r), o.pos)))
-      }
-    };
-  match lens {
+  match hereStar(s) {
     None => None,
-    Some((h, dark, geomOf)) => if length(todo) == 0 then None else match surveyStops(s, geomOf, todo) {
-      None => None,
-      Some(stops) => {
-        let lastPos = foldl(\p st. st.geom.focalPos, s.pos, stops);
-        match legTo(s, lastPos, "lens:back", s.pos) {
-          None => None,
-          Some(back) => Some({ here: h, dark: dark, focalAu: match stops { st :: _ => st.geom.focalAu, [] => 0.0 }, stops: stops, skipped: skipped, back: back })
+    Some(h) => if length(todo) == 0 then None else {
+      let fgk = match find(\b. b.world == s.at, s.beliefs) { Some(b) => b.hostClass == HostFGK, None => true };
+      let (r, m) = starRadiusMassSun(h.host, fgk);
+      match surveyStops(s, \o. lensGeometry(s.pos, r, m, teffOf(h.lSun, r), o.pos), todo) {
+        None => None,
+        Some(stops) => {
+          let lastPos = foldl(\p st. st.geom.focalPos, s.pos, stops);
+          match legTo(s, lastPos, "lens:back", s.pos) {
+            None => None,
+            Some(back) => Some({ here: h, focalAu: match stops { st :: _ => st.geom.focalAu, [] => 0.0 }, stops: stops, skipped: skipped, back: back })
+          }
         }
       }
     }
   }
 }
 
--- The flip at the bottom of each fall at the hole (none at a star).
-pure func surveyFlipKg(p: SurveyPlan) -> float = match p.dark { Some(dl) => (loopParams()).mEffKg * dl.flipPhi, None => 0.0 }
-
--- What a stop costs: its leg, its hold, its flip.
+-- What a stop costs: its leg and its hold (station keeping at a star is not charged).
 export pure func stopCost(p: SurveyPlan, st: SurveyStop) -> Cost =
   { shipYears: st.leg.cost.shipYears + st.geom.holdYears, earthYears: st.leg.cost.earthYears + st.geom.holdYears,
-    massKg: st.leg.cost.massKg + surveyFlipKg(p), lightAgeOnArrivalYears: None }
+    massKg: st.leg.cost.massKg, lightAgeOnArrivalYears: None }
 
 export pure func surveyCost(p: SurveyPlan) -> Cost =
   foldl(\c st. { let k = stopCost(p, st); { c | shipYears: c.shipYears + k.shipYears, earthYears: c.earthYears + k.earthYears, massKg: c.massKg + k.massKg } },
@@ -723,24 +728,22 @@ export pure func surveyCost(p: SurveyPlan) -> Cost =
 -- The card (D-21): the stops in order and what each adds, the skipped, the totals, the radio.
 export pure func surveyReasons(p: SurveyPlan) -> [string] {
   let c = surveyCost(p);
-  let where = match p.dark { Some(_) => "fall down the hole's focal line opposite each world, ${formatFixed(p.focalAu, 1)} AU out, and climb back", None => "fly the focal sphere ${formatFixed(p.focalAu, 0)} AU behind ${p.here.name}, world to world" };
-  let radio = match p.dark {
-    Some(dl) => "radio too: no corona, the hydrogen line is focused ${sciText(dl.radioGain)} times",
-    None => if p.here.host == "Sol" then "radio: none, the corona moves the hydrogen line's focus out to 0.60 ly" else "radio: none, no lens assumed for this star's corona"
-  };
-  [where, "${show(length(p.stops))} stops, shortest order by nearest neighbour (a heuristic)"]
+  let radio = if p.here.host == "Sol" then "radio: none, the corona moves the hydrogen line's focus out to 0.60 ly" else "radio: none, no lens assumed for this star's corona";
+  ["fly the focal sphere ${formatFixed(p.focalAu, 0)} AU behind ${p.here.name}, world to world",
+   "${show(length(p.stops))} stops, shortest order by nearest neighbour (a heuristic)"]
   ++ map(\st. "${show(st.option.index)} ${st.option.name}: ${st.adds}, ${daysText(st.geom.holdYears)}", p.stops)
   ++ map(\o. "${show(o.index)} ${o.name}: skipped, already lensed here", p.skipped)
-  ++ ["total ${formatFixed(c.shipYears, 2)} ship y, ${formatFixed(c.earthYears, 2)} Earth y, ${kgText(c.massKg)} kg", radio]
+  ++ ["reads each world's air and gases; night lights need a single look (g)",
+      "total ${formatFixed(c.shipYears, 2)} ship y, ${formatFixed(c.earthYears, 2)} Earth y, ${kgText(c.massKg)} kg", radio]
 }
 
 -- A world already lensed through the lens the ship rests at, from the ship's own log of its looks
 -- (state.LensLook: where it rested when it looked).
 export pure func lensedHere(s: GameState, world: string) -> bool = any(\l. l.world == world && l.lensAt == s.at, s.lensLooks)
 -- The survey's lens by name, as a single look's (lensName).
-export pure func surveyLensName(p: SurveyPlan) -> string = match p.dark { Some(_) => "the hole", None => if p.here.host == "Sol" then "the Sun" else p.here.name }
+export pure func surveyLensName(p: SurveyPlan) -> string = if p.here.host == "Sol" then "the Sun" else p.here.name
 
--- The deep survey's action, `G` (D-196).
+-- The deep survey's action at a star, `G` (D-196).
 pure func surveyAction(p: SurveyPlan) -> Action = {
   key: "G",
   kind: "deepsurvey",
@@ -750,7 +753,101 @@ pure func surveyAction(p: SurveyPlan) -> Action = {
   cost: surveyCost(p),
   reasons: surveyReasons(p)
 }
-export pure func surveyActions(s: GameState) -> [Action] = match surveyPlanOf(s, \w. lensedHere(s, w)) { Some(p) => [surveyAction(p)], None => [] }
+
+-- ------------------------------------------------------------------ the hole's blind sweep (D-196)
+
+-- Mark, 2026-12-15: "a black hole is the galaxy's observatory". With no corona, a dark lens finds
+-- a star's habitable zone in its image plane in under a second (observe survey.offImageDwellS,
+-- OB-213: 0.0094 s at 100 ly, 0.94 s at 1,000 ly), so the ship need not know a world to look for
+-- one: it can sweep every FGK star the catalogue holds within a radius, hovering on each star's
+-- focal line 2.69 AU from the hole (lens.holeRadiusM).
+--   targets   catalogueStars: the stars the ship knows within a radius, today from the disc model
+--             (universe.canonDisc: 0.079 stars per pc^3, scale height 300 pc; the FGK share 0.20,
+--             worlds baseline); one function, so the real catalogue (REACH) can replace it
+--   order     nearest neighbour over the stars' directions, its length estimated (observe
+--             survey.nnTourLengthEstimate: 0.8905 sqrt(n 4 pi r^2) plus out and back; 1,826 AU for
+--             46,036 stars, 9,828 AU for 1,339,732): too many to order one by one
+--   hops      at the preset's speed, the photon drive's 2 atanh(beta) per hop (observe
+--             survey.hopMassKg), never the cruise floor of 0.9 c a leg costs elsewhere (D-196
+--             departure 10: cruiseMinBeta does not price these hops)
+--   each star lensSettleYears (10 minutes, Design) to settle and point; the gases read in under a
+--             second; night lights and radio are not read (a single look reads them)
+--   hovering  the whole sweep, lens.hoverKg (2.4e-6 kg a day)
+-- The presets trade time against mass, and reach.
+export type CatalogueStars = { radiusLy: float, stars: float, fgk: float }
+export pure func catalogueStars(radiusLy: float) -> CatalogueStars {
+  let n = starsWithin(canonDisc(), radiusLy);
+  { radiusLy: radiusLy, stars: n, fgk: n * fgkShareOf() }
+}
+pure func fgkShareOf() -> float = 0.20
+
+export type SweepPreset = { key: string, radiusLy: float, beta: float, name: string }
+export pure func sweepPresets() -> [SweepPreset] = [
+  { key: "G1", radiusLy: 300.0, beta: 0.01, name: "near" },
+  { key: "G2", radiusLy: 1000.0, beta: 0.005, name: "wide, lighter" },
+  { key: "G3", radiusLy: 1000.0, beta: 0.01, name: "wide, sooner" }
+]
+
+export type SweepPlan = { preset: SweepPreset, dl: DarkLens, stars: CatalogueStars, done: float, tourAu: float, hopAu: float, cost: Cost }
+
+-- How much of a sweep of radiusLy from where the ship rests is done (a wider sweep covers it).
+export pure func sweepDone(s: GameState, radiusLy: float) -> float =
+  foldl(\m w. if w.lensAt == s.at && w.radiusLy >= radiusLy && w.done > m then w.done else m, 0.0, s.sweeps)
+
+export pure func sweepPlanOf(s: GameState, pr: SweepPreset) -> SweepPlan {
+  let dl = darkLens(holeMassSun());
+  let cat = catalogueStars(pr.radiusLy);
+  let done = sweepDone(s, pr.radiusLy);
+  let left = 1.0 - done;
+  let rAu = holeRadiusM(dl) / auM();
+  let tour = nnTourLengthEstimate(rAu, cat.fgk);
+  let gamma = 1.0 / sqrt(1.0 - pr.beta * pr.beta);
+  let hopEarth = hopTimeS(tour * auM(), pr.beta) / julianYearS();
+  let settle = cat.fgk * lensSettleYears();
+  let ship = left * (hopEarth / gamma + settle);
+  let earth = left * (hopEarth + settle);
+  {
+    preset: pr, dl: dl, stars: cat, done: done, tourAu: tour, hopAu: if cat.fgk > 0.0 then (tour - 2.0 * rAu) / cat.fgk else 0.0,
+    cost: { shipYears: ship, earthYears: earth, massKg: left * (cat.fgk + 1.0) * hopMassKg(1.0, pr.beta) + hoverKg(dl, earth), lightAgeOnArrivalYears: None }
+  }
+}
+
+pure func thousandsText(x: float) -> string = {
+  let n = floatToInt(round(x));
+  if n < 1000 then show(n) else if n < 1000000 then "${show(n / 1000)},${pad3(n - 1000 * (n / 1000))}"
+  else "${show(n / 1000000)},${pad3((n / 1000) - 1000 * (n / 1000000))},${pad3(n - 1000 * (n / 1000))}"
+}
+
+-- One preset in a line: its key, reach, speed and costs.
+export pure func presetLine(p: SweepPlan) -> string =
+  "${p.preset.key} ${p.preset.name}: ${thousandsText(p.preset.radiusLy)} ly at ${formatFixed(p.preset.beta, 3)} c, ${formatFixed(p.cost.shipYears, 1)} ship y, ${formatFixed(p.cost.earthYears, 1)} Earth y, ${thousandsText(p.cost.massKg)} kg"
+
+-- The card (D-21): what is swept, how, what a stop reads, every preset's costs, what a find is.
+export pure func sweepReasons(s: GameState, p: SweepPlan) -> [string] =
+  ["sweep every FGK star the catalogue holds within ${thousandsText(p.preset.radiusLy)} ly: ${thousandsText(p.stars.fgk)} stars (no worlds known there)",
+   "hover ${formatFixed(holeRadiusM(p.dl) / auM(), 1)} AU from the hole on each star's focal line; hops of ${formatFixed(p.hopAu, 3)} AU at ${formatFixed(p.preset.beta, 3)} c, ${thousandsText(p.tourAu)} AU in all (nearest neighbour, estimated)",
+   "each star: 10 min to settle (Design); its habitable zone found and its gases read in under a second (no corona)",
+   "keeps only worlds that show industrial gases; night lights and radio need a single look (g)"]
+  ++ (if p.done > 0.0 then ["already swept ${formatFixed(100.0 * p.done, 0)} %: the rest"] else [])
+  ++ map(\q. presetLine(q), map(\pr. sweepPlanOf(s, pr), sweepPresets()))
+  ++ ["a find is a candidate: a single look (g) at it confirms"]
+
+pure func sweepAction(s: GameState, p: SweepPlan) -> Action = {
+  key: p.preset.key,
+  kind: "deepsurvey",
+  label: "Deep survey through the hole: ${thousandsText(p.preset.radiusLy)} ly at ${formatFixed(p.preset.beta, 3)} c",
+  target: holeId(),
+  choice: "",
+  cost: p.cost,
+  reasons: sweepReasons(s, p)
+}
+
+export pure func surveyActions(s: GameState) -> [Action] =
+  if atHole(s) then flatMap(\pr. {
+      let p = sweepPlanOf(s, pr);
+      if p.done < 1.0 && p.cost.massKg <= s.ledger.freeMassKg then [sweepAction(s, p)] else []
+    }, sweepPresets())
+  else match surveyPlanOf(s, \w. lensedHere(s, w)) { Some(p) => [surveyAction(p)], None => [] }
 
 pure func endAction() -> Action =
   { key: "e", kind: "end", label: "End the voyage at Sol", target: "Sol", choice: "", cost: noCost(), reasons: ["final"] }

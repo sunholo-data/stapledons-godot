@@ -45,9 +45,9 @@ module stapledons/sim/tools/loop_minds
 -- D-195): canon's opening reaches Sol at Earth year t0 (the throw), so arrivals are timed from
 -- there and "within Earth's clock" is (0, N]. The far field is drawn with earthClockYr = N.
 
-import stapledons/sim/loop/types (Setup, defaultSetup)
+import stapledons/sim/loop/types (Setup, defaultSetup, canonSetup)
 import stapledons/sim/loop/record (setupFor)
-import stapledons/sim/loop/state (GameState, DestOption, loopParams, startMassKg, origin)
+import stapledons/sim/loop/state (GameState, DestOption, loopParams, startMassKg, origin, Phase, Council, Survey, InFlight)
 import stapledons/sim/loop/step (newGame)
 import stapledons/sim/loop/view (observe)
 import stapledons/sim/loop/truth (Truth, scanAtRest, stopLookS, beaconListRadiusLy)
@@ -467,6 +467,93 @@ pure func lensableTable(setup: Setup, seeds: int) -> string {
 }
 export pure func lensable(a: Args) -> string = join("\n\n", map(\u. lensableTable({ defaultSetup() | universe: u }, a.seeds), a.universes))
 export func mainLensable(a: Args) -> () ! {IO} = println(lensable(a))
+
+-- ------------------------------------------------------------------ the hole as the observatory
+--
+-- `make loop-minds` (fifth table, D-196): canon's opening (life off: no crew cards, so each sweep
+-- runs whole), the ship flies to the rogue hole (1s, y) and sweeps each preset (G1 300 ly at
+-- 0.01 c; G2, G3 1,000 ly at 0.005 and 0.01 c; from the same state). Per seed:
+--   cand      worlds the sweep makes technosignature candidates (truth.lensSweep)
+--   conf      of those, confirmed by a single look (`<n>g`) at each on the chart afterwards
+--   real      technological or a remnant with CF4 >= 1 PAL when their light left (truth)
+--   remOnly   of those, remnants only
+--   cost      the sweep's ship years, Earth years and kg
+type HRow = { seed: int, found: float, ok: bool, g: [(int, int, int, int, float, float, float)] }
+
+pure func settleS(s: GameState, n: int) -> GameState =
+  if n <= 0 then s else match s.phase {
+    Council(_) => settleS(match stepKey(s, "1") { Ok((x, _)) => x, Err(_) => s }, n - 1),
+    Survey(_) => settleS(match stepKey(s, "1") { Ok((x, _)) => x, Err(_) => s }, n - 1),
+    InFlight(f) => match f.pending { Some(_) => settleS(match stepKey(s, "1") { Ok((x, _)) => x, Err(_) => s }, n - 1), None => s },
+    _ => s
+  }
+pure func pressS(s: GameState, k: string) -> GameState = settleS(match stepKey(settleS(s, 20), k) { Ok((x, _)) => x, Err(_) => s }, 20)
+
+pure func sweepCol(s: GameState, census: [Target], key: string) -> (int, int, int, int, float, float, float) =
+  match find(\a. a.key == key, legal(s)) {
+    None => (0, 0, 0, 0, 0.0 - 1.0, 0.0, 0.0),
+    Some(a) => match stepKey(s, key) {
+      Err(_) => (0, 0, 0, 0, 0.0 - 1.0, 0.0, 0.0),
+      Ok((s1, _)) => {
+        let cands = technoWorlds(s1);
+        let confirmed = filter(\w. match find(\o. o.world == w, s1.options) {
+          None => false,
+          Some(o) => match stepKey(s1, "${show(o.index)}g") {
+            Ok((s2, _)) => match find(\b. b.world == w, s2.beliefs) { Some(b) => technoStatus(b.records) == "confirmed", None => false },
+            Err(_) => false
+          }
+        }, cands);
+        let candT = flatMap(\w. match findTargetByWorld(w, census) { Some(t) => [t], None => [] }, cands);
+        let real = filter(\t. isTechAt(t.history, lightLeft(t)) || polluterEnded(t), candT);
+        (length(cands), length(confirmed), length(real), length(filter(\t. not isTechAt(t.history, lightLeft(t)), real)), a.cost.shipYears, a.cost.earthYears, a.cost.massKg)
+      }
+    }
+  }
+
+pure func holeRowOf(setup: Setup, seed: int) -> HRow {
+  let s0 = newGame(seed, setup);
+  let s1 = pressS(pressS(s0, "1s"), "y");
+  let tr = s1.truth;
+  let census = censusOf(tr, seed) ++ tr.farPool;
+  if s1.at != "hole" then { seed: seed, found: tr.universe.stats.found, ok: false, g: [] }
+  else { seed: seed, found: tr.universe.stats.found, ok: true, g: map(\k. sweepCol(s1, census, k), ["G1", "G2", "G3"]) }
+}
+
+pure func gAt(r: HRow, i: int) -> (int, int, int, int, float, float, float) = match nth(r.g, i) { Some(x) => x, None => (0, 0, 0, 0, 0.0 - 1.0, 0.0, 0.0) }
+pure func gCand(x: (int, int, int, int, float, float, float)) -> int = match x { (c, _, _, _, _, _, _) => c }
+pure func gConf(x: (int, int, int, int, float, float, float)) -> int = match x { (_, c, _, _, _, _, _) => c }
+pure func gReal(x: (int, int, int, int, float, float, float)) -> int = match x { (_, _, c, _, _, _, _) => c }
+pure func gRem(x: (int, int, int, int, float, float, float)) -> int = match x { (_, _, _, c, _, _, _) => c }
+pure func gShip(x: (int, int, int, int, float, float, float)) -> float = match x { (_, _, _, _, c, _, _) => c }
+pure func gEarth(x: (int, int, int, int, float, float, float)) -> float = match x { (_, _, _, _, _, c, _) => c }
+pure func gKg(x: (int, int, int, int, float, float, float)) -> float = match x { (_, _, _, _, _, _, c) => c }
+
+pure func hRowLine(r: HRow) -> string =
+  join(" ", [cell(4, show(r.seed)), cell(8, sci(r.found)), cell(3, if r.ok then "ok" else "-")] ++
+    flatMap(\i. { let x = gAt(r, i); [cell(5, show(gCand(x))), cell(4, show(gConf(x))), cell(4, show(gReal(x))), cell(4, show(gRem(x)))] }, [0, 1, 2]))
+
+pure func hSummary(rs: [HRow], i: int, name: string) -> string = {
+  let xs = map(\r. gAt(r, i), filter(\r. r.ok, rs));
+  let n = length(xs);
+  let cands = map(\x. intToFloat(gCand(x)), xs);
+  "${name}: universes with >= 1 find ${show(length(filter(\x. gCand(x) >= 1, xs)))} of ${show(n)} (>= 5: ${show(length(filter(\x. gCand(x) >= 5, xs)))}); finds median ${formatFixed(quantile(cands, 0.5), 0)}, total ${show(foldl(\a x. a + gCand(x), 0, xs))} (confirmed ${show(foldl(\a x. a + gConf(x), 0, xs))}, real ${show(foldl(\a x. a + gReal(x), 0, xs))}, remnant-only ${show(foldl(\a x. a + gRem(x), 0, xs))}); cost ship y ${spread(map(\x. gShip(x), xs), 2)}, Earth y ${spread(map(\x. gEarth(x), xs), 2)}, kg ${spread(map(\x. gKg(x), xs), 0)}"
+}
+
+pure func holeTable(setup: Setup, seeds: int) -> string {
+  let rs = map(\seed. holeRowOf(setup, seed), range(1, seeds + 1));
+  join("\n", ["the hole as the observatory (D-196), universe ${setup.universe}: canon's opening, life off, seeds 1..${show(seeds)}; per preset cand conf real remOnly",
+    join(" ", [cell(4, "seed"), cell(8, "found3k"), cell(3, "at"), cell(19, "G1 300 ly 0.01c"), cell(19, "G2 1000 ly 0.005c"), cell(19, "G3 1000 ly 0.01c")])]
+    ++ map(hRowLine, rs) ++ [hSummary(rs, 0, "G1 300 ly at 0.01 c"), hSummary(rs, 1, "G2 1,000 ly at 0.005 c"), hSummary(rs, 2, "G3 1,000 ly at 0.01 c")]
+    ++ (if setup.universe == "select" then map(\k. {
+      let kept = filter(\r. r.ok && r.found >= k, rs);
+      let p = match acceptanceProbability(canonBaseline(), { stapledon3000LyAgedSetting() | found: Between(k, 800.0) }, selectionGrid()) { Ok(pr) => pr.p, Err(_) => 0.0 };
+      "found3k >= ${formatFixed(k, 0)} (1 in ${if p > 0.0 then formatFixed(1.0 / p, 1) else "-"}): ${show(length(kept))} universes; 1,000 ly finds median ${formatFixed(quantile(map(\r. intToFloat(gCand(gAt(r, 2))), kept), 0.5), 0)}, >= 1 in ${show(length(filter(\r. gCand(gAt(r, 2)) >= 1, kept)))}, >= 5 in ${show(length(filter(\r. gCand(gAt(r, 2)) >= 5, kept)))}"
+    }, [3.0, 10.0, 30.0, 100.0]) else []))
+}
+
+export pure func holeSurvey(a: Args) -> string =
+  join("\n\n", map(\u. holeTable({ canonSetup("standard") | universe: u, life: false }, a.seeds), a.universes))
+export func mainHole(a: Args) -> () ! {IO} = println(holeSurvey(a))
 
 export pure func survey(a: Args) -> string =
   join("\n\n", map(\u. surveyTable({ defaultSetup() | universe: u }, a.seeds), a.universes))

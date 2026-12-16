@@ -1,6 +1,6 @@
 {
   "ailang_version": "v1.0.0",
-  "generated_at": "2026-12-15T08:50:30.472399Z",
+  "generated_at": "2026-12-15T10:52:03.67288Z",
   "generator": "ailang lock v1.0.0",
   "packages": [
     {
@@ -99,7 +99,7 @@
     },
     {
       "ailang": ">=0.64.0",
-      "content_hash": "sha256:860740251885be8bf0813c2427b9252853890ed0cf6d438b8838ddae048a17ec",
+      "content_hash": "sha256:d544dd40b1a74f3b879465a26c9d02a8de176394fb2a7e73aeffcff3193553f5",
       "effects": [
         "IO"
       ],
@@ -121,7 +121,7 @@
       "interface_hash": "sha256:32ab7d9d8137114d23aaf170110e5515548c35c76edb0fae6cfb4316b5e10a79",
       "name": "sunholo/observe",
       "source": "registry",
-      "version": "0.5.0"
+      "version": "0.6.0"
     },
     {
       "ailang": ">=0.64.0",
