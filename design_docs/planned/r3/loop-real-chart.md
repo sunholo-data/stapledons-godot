@@ -1,6 +1,6 @@
 # R3-LOOP-REAL-CHART: the loop lab flies the game's real star catalogue
 
-**Status:** Planned 2026-12-15. **M1 built** the same day on `loop/real-chart` (from `play/loop-lab`); M2–M7 planned. Origin, Mark on 2026-12-15: *"ok lets get to the real star chart now - not demo level. we want this tui to use same systems as the gui etc."*
+**Status:** Planned 2026-12-15. **M1 built** on `loop/real-chart` (from `play/loop-lab`, merged again 2026-12-16 with the lens bar, D-197's hot-radiator removal and the AILANG v1.0.0 pin); M2–M7 planned. Before hand-back only play-quick and the change's fast checks ran (D-186); the long suites run after the push. Origin, Mark on 2026-12-15: *"ok lets get to the real star chart now - not demo level. we want this tui to use same systems as the gui etc."*
 **Release:** R3, under [loop-lab.md](loop-lab.md) (D-185: new rules go into the `sim/loop/` kernel and the TUI first). No new roadmap row.
 **Priority:** P1. Every later loop mechanic (the web of worlds D-191, routes, lens survey, beacons) is judged on the stars it plays over; on 32 stars it is judged on a demo.
 
