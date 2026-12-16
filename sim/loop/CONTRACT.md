@@ -84,13 +84,21 @@ footer a bit as well"*) is the one list of what can be done: the bottom rows of 
 phase. Its items are grouped by the kind of the kernel action behind each (`screens.groupOfKind`):
 `GO` (the star numbers, `h`, the burns, `y`, `x`), `LOOK` (the lens, a study, and any kind the table
 does not name, so a new way of looking joins it without a change to the bar), `REST`, `LISTEN`,
-`BUILD`, `DECIDE` and `SURVEY` (the options), `END`, `ASK`. Each group is a dim label, then its keys
-in the group's colour with short words where the label carries the verb (`REST [w] a year ☀+0.02 kg`,
-`BUILD [u] hot radiators 20 kg`); the full words are on the action's card and in Help's "open now".
-How to move about is dim, on a row of its own. The Bridge has no list and no cursor: ↑↓ step through
+`BUILD`, `DECIDE` and `SURVEY` (the options), `END`, `ASK`. Each group is a one-cell icon in its
+colour (▶ ◉ ◷ ≈ ▣ ◆ ⊙ ■ ✉; none East Asian Wide, none an emoji, `screens.groupIcon`) and a dim name,
+then its keys as solid keycaps in that colour (`draw.Cap`: dark text on the colour; the brackets stay,
+so plain text is unchanged) with short words where the icon carries the verb (`◷ REST [w] 1 y [W]
+10 y`, `≈ LISTEN [d] 1 day [a] 30 d`, `◉ LOOK [1-12 g] lens`); the full words, and a rest's ☀ gain,
+are on the action's card and in Help's "open now" (Mark, 2026-12-15: *"the footer could use more
+icons instead of text? and one group per line? or two?"*). The groups stand in aligned columns, at
+least 40 cells wide: one to a row on a phone, two at 80 and 100 columns, four at 160; a group too
+wide for its column wraps within it. How to move about is dim (`←→ panels  n note  q quit`, the keys
+alone where narrow): in a free cell of the last row, at the end of its last line, or on a row of its
+own. The Bridge has no list and no cursor: ↑↓ step through
 the stars from any panel and Enter opens the picked star's card; on the Bridge with nothing picked
 Enter only points at the bar, so a stray Enter never steps the game. Every legal key is reachable
-from the bar at 48 to 160 columns, and nothing in it is clipped (`screens_test actionBar`).
+from the bar at 48 to 160 columns, and nothing in it is clipped (`screens_test actionBar`,
+`barColumns`).
 
 Only affordable plans are legal. An unaffordable plan key is refused with the mass it needs;
 `View.candidates[].profiles[].affordable` lets a screen grey it out.
@@ -145,7 +153,7 @@ The cards: a rest's `cost.massKg` is **negative**, the kilograms kept over its s
 `reasons` start with the gain and where the ship sits (a wait) or end with them (a listen). A
 study's `cost.massKg` stays what it builds; its `reasons` carry the same two lines after the
 wait's, and its gain equals the wait card's of the same span (a study rests by the wait's step), so
-a client shows it from that card: the bar labels every rest "☀+x kg" (Help: "· ☀ +x kg").
+a client shows it from that card: Help labels every rest "· ☀ +x kg" (the bar has only its span).
 `ShipView`: `radiatorK` (now), `hotRadiatorsAt` (the ship year the hot radiators start; None
 until begun), `baskKgPerYear` (what a year of rest here keeps now; 0 in flight), `baskedKg` (what
 every rest has kept so far; already in `freeMassKg`). Events: a rest ends with `bask` ("Drive
@@ -250,10 +258,9 @@ lens). It is the ship's own record, never the truth. The View carries it per wor
 
 **In the TUI** (Mark, 2026-12-15: *"I don't see g hotkey in the bottom rail next to other hotkeys?
 does it make sense to be there?"*). With a look open and no star it can look at picked, the action
-bar shows one hint: the numbers it can look at, then g (`LOOK [2-13 then g] this star's lens`, or
-`the hole's lens` at the hole; Help: "look through this star's lens"). After a pick,
-`[g] world 3, this star's lens` (`[g] ◉ world 3 again, this star's lens` for a world already
-lensed). `g` opens the look's card on the Plans panel and steps nothing: the lens, the
+bar shows one hint: the numbers it can look at, then g (`◉ LOOK [2-13 g] lens`, or
+`hole lens` at the hole; Help: "look through this star's lens"). After a pick, `[g] lens 3`
+(`[g] lens 3 again` for a world already lensed). `g` opens the look's card on the Plans panel and steps nothing: the lens, the
 costs on both clocks and in free mass, and every reason; the bar then offers only `[y] take it (final)`
 and `[x] back out`. `y` or Enter steps `<n>g`; `x` or Esc backs out; any other key
 closes the card and does what it does. These are UI states only: the kernel's actions and the run

@@ -13,12 +13,12 @@ module stapledons/sim/loop/screens
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, LensedView)
 import ./picture (pictureOf)
-import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Span, sp, tx, renderLine, renderLines,
+import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonSpans, ribbonHeader, mergeSpans)
 import std/list (map, filter, foldl, flatMap, range, length, take, drop, reverse, zipWith, find, any, enumerate)
 import std/string (join, startsWith, endsWith, contains, repeat, toUpper, split, words, chars)
-import std/math (maxInt, minInt, absFloat, sqrt, floor, floatToInt, log10)
+import std/math (maxInt, minInt, absFloat, sqrt, floor, floatToInt, log10, intToFloat)
 import std/option (Option, Some, None)
 
 -- ------------------------------------------------------------------ UI-side types
@@ -276,28 +276,33 @@ pure func packGroups(groups: [[Span]], w: int) -> [[Span]] = packWith(groups, w,
 
 -- One action bar, always at the bottom of the screen, on every panel and in every phase: exactly
 -- the actions open now (nowItems), each with its key and its words, then how to move about. Every
--- key in it works from whichever panel is open. At narrow widths it goes on over more rows;
--- nothing in it is ever clipped. It is the one list of what can be done (Mark, 2026-12-15: "we
--- dont need 'what you can do now' in the bridge screen anymore? we will always use bottom
--- footer?"), grouped by what each action does (Mark, 2026-12-15: "we can style and tidy up the
--- footer a bit as well"): a short dim label, then the group's keys in the group's colour, each with
--- its short words; the full words are on the action's card and in Help. How to move about is dim,
--- on a row of its own.
-pure func navGroup(k: string, label: string) -> [Span] = [sp(Dim, "[${k}]"), sp(Dim, " ${label}")]
-
+-- key in it works from whichever panel is open. Nothing in it is ever clipped. It is the one list
+-- of what can be done (Mark, 2026-12-15: "we dont need 'what you can do now' in the bridge screen
+-- anymore? we will always use bottom footer?"), grouped by what each action does ("we can style
+-- and tidy up the footer a bit as well"; "the footer could use more icons instead of text? and one
+-- group per line? or two?"): each group an icon in its colour and a dim name, then its keys as
+-- solid keycaps in that colour with short words. The groups stand in aligned columns, as many to a
+-- row as the width holds (one on a phone). The full words are on the action's card and in Help.
 pure func itemGroup(it: HomeItem) -> [Span] = [keycap(it.key), tx(" ${it.label}")]
 
--- How to move about, for the panel that is open.
-pure func navGroups(v: View, screen: ScreenId) -> [[Span]] =
-  (if (screen == Chart || screen == Plans) && starKeysLive(v) && length(allCandidates(v)) > 0 then [navGroup("↑↓", "browse stars")] else []) ++
-  [navGroup("←→", "panels")] ++
-  (if screen == Bridge || screen == Chronicle then [] else [navGroup("Esc", "Bridge")]) ++
-  [navGroup("n", "note"), navGroup("q", "quit")]
+pure func navGroup(k: string, label: string) -> [Span] = [sp(Dim, "[${k}]"), sp(Dim, " ${label}")]
+
+-- How to move about, for the panel that is open: each key with its word, dim; short, the keys
+-- alone (Help has the words).
+pure func navKeys(v: View, screen: ScreenId) -> [(string, string)] =
+  (if (screen == Chart || screen == Plans) && starKeysLive(v) && length(allCandidates(v)) > 0 then [("↑↓", "stars")] else []) ++
+  [("←→", "panels")] ++
+  (if screen == Bridge || screen == Chronicle then [] else [("Esc", "Bridge")]) ++
+  [("n", "note"), ("q", "quit")]
+
+pure func navFull(ks: [(string, string)]) -> [Span] = [sp(Dim, join("  ", map(\kw. match kw { (k, word) => "${k} ${word}" }, ks)))]
+
+pure func navShort(ks: [(string, string)]) -> [Span] = [sp(Dim, join(" ", map(\kw. match kw { (k, _) => k }, ks)))]
 
 -- The groups, by the kind of the kernel action behind each item (data, not keys): going (the star
 -- keys, the way home, the burns, the commit and the cancel), looking (the lens, the study of life
 -- here, and any new way of looking: a kind this table does not name is a look), resting, listening,
--- building, a decision's and a survey's options, the end, the Archive. Each has its keycaps' colour.
+-- building, a decision's and a survey's options, the end, the Archive. Each has its colour.
 pure func groupOfKind(kind: string) -> string = match kind {
   "plan" => "GO", "home" => "GO", "hole" => "GO", "commit" => "GO", "cancel" => "GO",
   "wait" => "REST", "stare" => "LISTEN", "build" => "BUILD", "ask" => "ASK",
@@ -312,33 +317,84 @@ pure func groupTone(g: string) -> Tone = match g {
   "DECIDE" => Warn, "SURVEY" => Good, "END" => Bad, _ => Key
 }
 
-pure func barItem(tone: Tone, it: HomeItem) -> [Span] = [sp(tone, "[${it.key}]"), tx(" ${it.short}")]
+-- Each group's icon: one cell (draw.cells), none East Asian Wide and none an emoji, so the
+-- columns line up in xterm.js on a phone (screens_test barColumns).
+export pure func groupIcon(g: string) -> string = match g {
+  "GO" => "▶", "LOOK" => "◉", "REST" => "◷", "LISTEN" => "≈", "BUILD" => "▣", "ASK" => "✉",
+  "DECIDE" => "◆", "SURVEY" => "⊙", "END" => "■", _ => "·"
+}
 
--- One group's rows: its label, then its items packed; rows after the first are indented under the
--- first item. A group that fits stays on one row.
-pure func groupRows(g: string, its: [HomeItem], w: int) -> [[Span]] = {
+export pure func barIcons() -> [string] = map(groupIcon, barGroups())
+
+pure func barItem(tone: Tone, it: HomeItem) -> [Span] = [sp(Cap(tone), "[${it.key}]"), tx(" ${it.short}")]
+
+pure func groupHead(g: string, labelW: int) -> [Span] = [sp(groupTone(g), groupIcon(g)), sp(Dim, padText(" ${g}", labelW - 1))]
+
+-- One group's rows in a column `colW` wide: the head (padded to the label column), then its items
+-- packed; an item that does not fit goes on a row of its own under the first (the group wraps
+-- within its column).
+pure func groupCell(g: string, its: [HomeItem], labelW: int, colW: int) -> [[Span]] = {
   let tone = groupTone(g)
-  let label = if g == "" then [] else [sp(Dim, "${g} ")]
-  let indent = 1 + lineCells(label)
   reverse(foldl(\acc it. {
     let cell = barItem(tone, it)
     match acc {
-      r :: rest => if lineCells(r) + 2 + lineCells(cell) <= w then (r ++ [tx("  ")] ++ cell) :: rest else ([tx(repeat(" ", indent))] ++ cell) :: acc,
-      [] => [[tx(" ")] ++ label ++ cell]
+      r :: rest => if lineCells(r) + 2 + lineCells(cell) <= colW then (r ++ [tx("  ")] ++ cell) :: rest else ([tx(repeat(" ", labelW))] ++ cell) :: acc,
+      [] => [groupHead(g, labelW) ++ cell]
     }
   }, [], its))
 }
 
--- The groups in order, packed: a group of one row goes on the row before when it fits there.
-pure func actionBarRows(items: [HomeItem], w: int) -> [[Span]] = {
+pure func groupWidth(its: [HomeItem], labelW: int) -> int = labelW + foldl(\n it. n + cells("[${it.key}] ${it.short}"), 0, its) + 2 * (length(its) - 1)
+
+pure func chunk(xs: [[[Span]]], n: int) -> [[[[Span]]]] = if xs == [] then [] else [take(n, xs)] ++ chunk(drop(n, xs), n)
+
+pure func lineAt(rows: [[Span]], i: int) -> [Span] = match drop(i, rows) { r :: _ => r, [] => [] }
+
+pure func padSpans(l: [Span], w: int) -> [Span] = if lineCells(l) >= w then l else l ++ [tx(repeat(" ", w - lineCells(l)))]
+
+-- A row of cells, line by line: each cell padded to the column, the last not.
+pure func rowLines(cs: [[[Span]]], colW: int) -> [[Span]] = {
+  let h = foldl(\m c. maxInt(m, length(c)), 0, cs)
+  let k = length(cs)
+  map(\i. [tx(" ")] ++ flatMap(\jc. match jc { (j, c) => if j == k - 1 then lineAt(c, i) else padSpans(lineAt(c, i), colW) }, enumerate(cs)), range(0, h))
+}
+
+-- The layout. The label column is the widest group name present (a space less below 56 columns).
+-- A column is the widest group's width and a gap, at least 40 cells (two columns at 80 and 100,
+-- four at 160), but at most half the row when that still holds two columns of 40, so a wide group
+-- (a picked star's three burns) wraps within its column rather than taking every row; as many
+-- columns as the row holds. The moving-about keys take a
+-- free cell of the last row, or end its last line (one column), or a dim row of their own; in
+-- words where they fit, else the keys alone.
+pure func actionBarRows(items: [HomeItem], nav: [(string, string)], w: int) -> [[Span]] = {
   let groups = filter(\gr. match gr { (_, its) => its != [] }, map(\g. (g, filter(\it. it.group == g, items)), barGroups()))
-  reverse(foldl(\acc gr. match gr { (g, its) => {
-    let rows = groupRows(g, its, w)
-    match (acc, rows) {
-      (r :: rest, [one]) => if lineCells(r) + 3 + lineCells(one) - 1 <= w then (r ++ [sp(Dim, "  ")] ++ drop(1, one)) :: rest else one :: acc,
-      _ => reverse(rows) ++ acc
+  let labelW = 2 + foldl(\m gr. match gr { (g, _) => maxInt(m, cells(g)) }, 0, groups) + (if w < 56 then 1 else 2)
+  let room = w - 1
+  let gap = 3
+  let widest = foldl(\m gr. match gr { (_, its) => maxInt(m, groupWidth(its, labelW)) }, 0, groups) + gap
+  let half = (room + gap) / 2
+  let colW0 = if half >= 40 then minInt(maxInt(40, widest), half) else maxInt(40, widest)
+  let n = maxInt(1, minInt(length(groups), (room + gap) / colW0))
+  let inner = if n == 1 then room else colW0 - gap
+  let rows = chunk(map(\gr. match gr { (g, its) => groupCell(g, its, labelW, inner) }, groups), n)
+  let full = navFull(nav)
+  let short = navShort(nav)
+  let ownRow = [tx(" ")] ++ (if lineCells(full) <= room then full else short)
+  let lastRow = match reverse(rows) { r :: _ => r, [] => [] }
+  let pick = \space. if lineCells(full) <= space then Some(full) else if lineCells(short) <= space then Some(short) else None
+  if rows == [] then [ownRow]
+  else if n > 1 && length(lastRow) < n then match pick(inner) {
+    Some(nv) => flatMap(\r. rowLines(r, colW0), take(length(rows) - 1, rows)) ++ rowLines(lastRow ++ [[nv]], colW0),
+    None => flatMap(\r. rowLines(r, colW0), rows) ++ [ownRow]
+  }
+  else {
+    let body = flatMap(\r. rowLines(r, colW0), rows)
+    let lastLine = lineAt(body, length(body) - 1)
+    if n > 1 then body ++ [ownRow] else match pick(w - lineCells(lastLine) - 4) {
+      Some(nv) => take(length(body) - 1, body) ++ [lastLine ++ [tx("    ")] ++ nv],
+      None => body ++ [ownRow]
     }
-  } }, [], groups))
+  }
 }
 
 export pure func barRows(u: UiView, v: View, screen: ScreenId, w: int) -> [[Span]] = {
@@ -347,8 +403,8 @@ export pure func barRows(u: UiView, v: View, screen: ScreenId, w: int) -> [[Span
     Some(_) => packGroups([itemGroup(keyItem("Enter", "keep the note")), itemGroup(keyItem("Esc", "drop it"))], w),
     None => if u.watching then packGroups(map(itemGroup, [keyItem("any key", "the next tick"), keyItem("Esc", "run to the end"), keyItem("t", "change the tick")]) ++ [navGroup("n", "note"), navGroup("q", "quit")], w)
       else if playing(u) then packGroups([itemGroup(keyItem("any key", "skip to the end"))], w)
-      else (if items == [] then packGroups([[sp(Dim, if v.phase == "ended" then "the voyage is over: look back through the panels" else "nothing to do now")]], w)
-            else actionBarRows(items, w)) ++ packGroups(navGroups(v, screen), w)
+      else if items == [] then packGroups([[sp(Dim, if v.phase == "ended" then "the voyage is over: look back through the panels" else "nothing to do now")]], w) ++ [[tx(" ")] ++ navFull(navKeys(v, screen))]
+      else actionBarRows(items, navKeys(v, screen), w)
   }
 }
 
@@ -656,17 +712,25 @@ pure func restGainIn(acts: [Action], a: Action) -> float =
 -- the sun ("Wait here a year · ☀ +0.02 kg"), short enough for the bar at 80 columns and a phone.
 pure func itemLabel(acts: [Action], a: Action) -> string = { let g = restGainIn(acts, a); if g > 0.0 then "${a.label} · ☀ +${gainText(g)}" else a.label }
 
--- The bar's words: the label less the verb its group already says, the mass a build costs (its
--- only cost: no clock moves), and a rest's gain. The ask is the Archive.
-pure func verbs() -> [string] = ["Wait here ", "Listen ", "Build ", "Study ", "End "]
+-- The bar's words (Mark, 2026-12-15: "more icons instead of text"): the group's icon says the
+-- verb, so a rest or a study is its span ("1 y", "10 y"), a listen its days ("1 day", "30 d"), a
+-- build what it builds and its mass, the end where; other kinds keep the kernel's label. A rest's
+-- gain (☀) is on its card and in Help, with the full words.
+pure func verbs() -> [string] = ["Wait here ", "Listen ", "Build ", "Study ", "End the voyage "]
 
 pure func lessVerb(l: string) -> string = match find(\p. startsWith(l, p), verbs()) { Some(p) => join("", drop(length(chars(p)), chars(l))), None => l }
 
-pure func shortLabel(acts: [Action], a: Action) -> string = {
-  let g = restGainIn(acts, a)
-  let base = if a.kind == "ask" then "Archive" else lessVerb(a.label)
-  let cost = if a.kind == "build" then " ${kilograms(a.cost.massKg)}" else ""
-  if g > 0.0 then "${base}${cost} ☀+${gainText(g)}" else "${base}${cost}"
+pure func spanYears(y: float) -> string = if absFloat(y - intToFloat(roundInt(y))) < 0.001 then "${show(roundInt(y))} y" else "${years(y)} y"
+
+pure func spanDays(y: float) -> string = { let d = roundInt(y * 365.25); if d == 1 then "1 day" else "${show(d)} d" }
+
+pure func shortLabel(acts: [Action], a: Action) -> string = match a.kind {
+  "ask" => "Archive",
+  "wait" => spanYears(a.cost.shipYears),
+  "stare" => spanDays(a.cost.shipYears),
+  "study" => "study ${spanYears(a.cost.shipYears)}",
+  "build" => "${lessVerb(a.label)} ${kilograms(a.cost.massKg)}",
+  _ => lessVerb(a.label)
 }
 
 pure func actionItem(acts: [Action], a: Action) -> HomeItem =
@@ -688,10 +752,10 @@ pure func starItems(v: View, sel: int) -> [HomeItem] =
     let lo = firstStar(v)
     let hi = lastStar(v)
     let pick = if length(v.candidates) == 0 then [] else
-      [{ key: if lo == hi then show(lo) else "${show(lo)}-${show(hi)}", label: if v.phase == "planned" then "pick another star" else "pick a star", short: if v.phase == "planned" then "pick another" else "pick a star", group: "GO", action: "" }]
+      [{ key: if lo == hi then show(lo) else "${show(lo)}-${show(hi)}", label: if v.phase == "planned" then "pick another star" else "pick a star", short: if v.phase == "planned" then "another" else "star", group: "GO", action: "" }]
     let home = if any(\k. legalHere(v, k), ["hc", "hs", "hp"]) then [{ key: "h", label: "pick the way home", short: "home", group: "GO", action: "" }] else []
     let burns = match candidateBy(v, sel) {
-      Some(c) => map(\pr. { let l = "${profileShort(pr.kind)} to ${if c.kind == "home" then "Sol" else "star ${show(c.index)}"}"; { key: burnLetter(pr.kind), label: l, short: l, group: "GO", action: pr.key } },
+      Some(c) => map(\pr. { let l = "${profileShort(pr.kind)} to ${if c.kind == "home" then "Sol" else "star ${show(c.index)}"}"; { key: burnLetter(pr.kind), label: l, short: profileShort(pr.kind), group: "GO", action: pr.key } },
         filter(\pr. legalHere(v, pr.key) && burnLetter(pr.kind) != "", c.profiles)),
       None => []
     }
@@ -707,6 +771,9 @@ pure func lensWord(v: View) -> string = if v.ship.at == "hole" then "the hole's 
 
 pure func lensKey(c: CandidateView) -> string = "${show(c.index)}g"
 
+-- The bar's word for it: "lens", or "hole lens" at the hole.
+pure func lensShort(v: View) -> string = if v.ship.at == "hole" then "hole lens" else "lens"
+
 pure func lensable(v: View) -> [CandidateView] = filter(\c. c.kind != "home" && legalHere(v, lensKey(c)), v.candidates)
 
 pure func lensItems(v: View, sel: int) -> [HomeItem] =
@@ -714,11 +781,11 @@ pure func lensItems(v: View, sel: int) -> [HomeItem] =
     let cs = lensable(v)
     match find(\c. isSel(c, sel), cs) {
       Some(c) => [{ key: "g", label: if length(c.lensed) > 0 then "◉ lensed: world ${show(c.index)} again, ${lensWord(v)}" else "look at world ${show(c.index)} through ${lensWord(v)}",
-        short: if length(c.lensed) > 0 then "◉ world ${show(c.index)} again, ${lensWord(v)}" else "world ${show(c.index)}, ${lensWord(v)}", group: "LOOK", action: lensKey(c) }],
+        short: if length(c.lensed) > 0 then "${lensShort(v)} ${show(c.index)} again" else "${lensShort(v)} ${show(c.index)}", group: "LOOK", action: lensKey(c) }],
       None => if length(cs) == 0 then [] else {
         let lo = foldl(\m c. minInt(m, c.index), 1000000, cs)
         let hi = foldl(\m c. maxInt(m, c.index), 0, cs)
-        [{ key: "${if lo == hi then show(lo) else "${show(lo)}-${show(hi)}"} then g", label: "look through ${lensWord(v)}", short: lensWord(v), group: "LOOK", action: "" }]
+        [{ key: "${if lo == hi then show(lo) else "${show(lo)}-${show(hi)}"} g", label: "look through ${lensWord(v)}", short: lensShort(v), group: "LOOK", action: "" }]
       }
     }
   }

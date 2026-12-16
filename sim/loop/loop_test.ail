@@ -645,7 +645,7 @@ pure func checkChoicesFit(seed: int, w: int, h: int) -> bool {
   let n = lastIndex(v0);
   let cardOk = \st. \sel. match find(\c. c.index == sel, (observe(st)).candidates) {
     Some(c) => cardShown(small(st)(Chart)(sel), c) && cardShown(small(st)(Plans)(sel), c)
-      && (not any(\a. a.key == "${show(sel)}g", (observe(st)).actions) || onOneLine(small(st)(Plans)(sel), ["[g]", "world ${show(sel)}, this star's lens"])),
+      && (not any(\a. a.key == "${show(sel)}g", (observe(st)).actions) || onOneLine(small(st)(Plans)(sel), ["[g] lens ${show(sel)}"])),
     None => false
   };
   let cards = cardOk(s0)(1) && cardOk(s0)(n);
@@ -673,12 +673,9 @@ pure func checkChoicesFit(seed: int, w: int, h: int) -> bool {
   let away = press(ss, "2");
   let va = observe(away);
   let plansA = small(away)(Plans)(0);
-  -- (Mark, 2026-12-15) the lens look's hint takes the bar a row more at 80 columns, and the moving-
-  -- about keys have their own dim row: away from Sol at 80x24 the list says it goes on below (never
-  -- clipped silently) and fits two rows taller (the Bridge's list going freed no row here)
-  let tallA = if w < 100 then framed(away, Plans, 0, w, h + 2) else plansA;
-  let listA = all(\c. cruiseShown(plansA, c), allCands(va)) || (any(\l. contains(l, "↓ more below"), plansA) && all(\c. cruiseShown(tallA, c), allCands(va)));
-  let awayOk = phaseOf(away) == "docked" && listA && otherShown(plansA, va) && any(\c. c.kind == "home", allCands(va));
+  -- (Mark, 2026-12-15) the bar's groups in two columns at 80 give the list its rows back: every
+  -- destination fits at 80x24 again, with no "more below"
+  let awayOk = phaseOf(away) == "docked" && all(\c. cruiseShown(plansA, c), allCands(va)) && otherShown(plansA, va) && any(\c. c.kind == "home", allCands(va));
   docked && cards && planned && decision && survey && awayOk
 }
 
@@ -1371,7 +1368,7 @@ pure func checkHomeScreen() -> bool {
     && screenAfter(["m"]) == Chart && screenAfter(["l", "esc"]) == Bridge;
   let bar = barText(home);
   let barOnly = s0.ui.screen == Bridge && not any(\l. contains(l, "what you can do now"), home) && not contains(bar, "↑↓ Enter")
-    && contains(bar, "GO [1-12] pick a star") && contains(bar, "REST [w] a year") && contains(bar, "[e] the voyage at Sol");
+    && contains(bar, "▶ GO [1-12] star") && contains(bar, "◷ REST [w] 1 y") && contains(bar, "[e] at Sol");
   -- Enter with nothing picked only points at the bar; ↓ picks the first star (the Chart), Enter then opens its card
   let stray = playLines(["", "", ""]);
   let strayOk = length(stray.inputs) == 0 && stray.ui.screen == Bridge && contains(stray.ui.message, "bar");
@@ -1861,7 +1858,7 @@ pure func flatText(ls: [string]) -> string = join(" ", filter(\t. t != "", map(t
 pure func lensFlowAt(s0: GameState, word: string) -> bool {
   let v0 = observe(s0);
   let lensKeys = map(\a. a.key, filter(\a. a.kind == "lens", v0.actions));
-  let hint = find(\it. endsWith(it.key, " then g"), nowItems(v0, 0));
+  let hint = find(\it. endsWith(it.key, " g"), nowItems(v0, 0));
   let reach = all(\k. any(\c. "${show(c.index)}g" == k && any(\it. it.key == "g" && it.action == k, nowItems(v0, c.index)), v0.candidates), lensKeys);
   match (hint, find(\c. any(\k. k == "${show(c.index)}g", lensKeys), v0.candidates)) {
     (Some(h), Some(c)) => {

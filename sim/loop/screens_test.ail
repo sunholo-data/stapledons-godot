@@ -8,12 +8,12 @@ module stapledons/sim/loop/screens_test
 import ./types (LensedView, HoleView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView, CrewView,
   CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
-  screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems, holeLine, mindsLine, sparkline)
+  screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems, holeLine, mindsLine, sparkline, barIcons)
 import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits)
 import ./draw (lineCells, cells)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext)
 import std/list (map, filter, foldl, all, any, length, flatMap, range, take, drop, find)
-import std/string (contains, join, split, startsWith, endsWith, replace, trim, stringToInt)
+import std/string (contains, join, split, startsWith, endsWith, replace, trim, stringToInt, chars)
 import std/option (Option, Some, None)
 
 pure func allOf(xs: [bool]) -> bool = foldl(\acc x. acc && x, true, xs)
@@ -361,8 +361,10 @@ pure func zipIdx(xs: [string]) -> [(int, string)] = map(\i. (i, match drop(i, xs
 
 pure func flatBar(text: string) -> string = join(" ", barOf(text))
 
--- A bar row's actions: what comes before the moving-about keys (which a wide row joins on after "│").
-pure func actionsPart(row: string) -> string = trim(match split(row, "  │") { a :: _ => a, [] => row })
+-- A bar row's actions: what comes before the moving-about keys (which may share the last row).
+pure func before(row: string, mark: string) -> string = match split(row, mark) { a :: _ => a, [] => row }
+
+pure func actionsPart(row: string) -> string = trim(before(before(row, "↑↓"), "←→"))
 
 pure func squash(t: string) -> string = join(" ", filter(\x. x != "", split(t, " ")))
 
@@ -373,7 +375,7 @@ pure func itemShown(bar: string, it: HomeItem) -> bool =
 pure func keyWorks(s: ScreenId, v: View, sel: int, it: HomeItem) -> bool = {
   let u = { ui(s) | selected: sel }
   if it.key == "g" then (keys(u, v, ["g"])).act == None && (keys(u, v, ["g", "y"])).act == Some(it.action)
-  else if endsWith(it.key, " then g") then {
+  else if endsWith(it.key, " g") then {
     let lo = show(rangeLo(it.key))
     (keys(u, v, [lo, "g"])).act == None && (keys(u, v, [lo, "g", "y"])).act == Some("${lo}g")
   }
@@ -382,7 +384,7 @@ pure func keyWorks(s: ScreenId, v: View, sel: int, it: HomeItem) -> bool = {
   else (keys(u, v, ["1"])).ui.selected == 1
 }
 
--- A bar key that stands for star numbers ("1-12", "2-12 then g", "5"): its lowest and highest.
+-- A bar key that stands for star numbers ("1-12", "2-12 g", "5"): its lowest and highest.
 pure func rangeOf(key: string) -> (int, int) = {
   let first = match split(key, " ") { k :: _ => k, [] => key }
   let num = \t. match stringToInt(t) { Some(n) => n, None => 0 - 1 }
@@ -453,22 +455,23 @@ pure func barWidths() -> [int] = [48, 50, 54, 60, 66, 72, 80, 100, 120, 160]
 
 pure func checkLensBar() -> bool = allOf(flatMap(\vr. {
   let (v, word, span, picks) = vr
-  let hint = "LOOK [${span} then g] ${word}"
-  [any(\it. it.key == "${span} then g" && it.label == "look through ${word}" && it.short == word && it.group == "LOOK" && it.action == "", nowItems(v, 0)),
+  let short = if word == "the hole's lens" then "hole lens" else "lens"
+  let hint = "LOOK [${span} g] ${short}"
+  [any(\it. it.key == "${span} g" && it.label == "look through ${word}" && it.short == short && it.group == "LOOK" && it.action == "", nowItems(v, 0)),
    not any(\it. it.key == "g", nowItems(v, 0)),
    allOf(map(\a. reachable(v, a.key), filter(\a. a.kind == "lens", v.actions))),
    allOf(flatMap(\w. map(\s. { let f = frame(defaultProfile(), { ui(s) | ribbon: crossing(), shown: 99 }, v, w, 0); contains(squash(flatBar(f)), hint) && widthsOk(f, w) && not contains(f, "…") }, screensOf()), barWidths()))] ++
   map(\n. {
     let k = "${show(n)}g"
-    let g = "[g] world ${show(n)}, ${word}"
+    let g = "[g] ${short} ${show(n)}"
     any(\it. it.key == "g" && it.action == k && it.label == "look at world ${show(n)} through ${word}", nowItems(v, n))
-      && not any(\it. endsWith(it.key, " then g"), nowItems(v, n))
+      && not any(\it. endsWith(it.key, " g"), nowItems(v, n))
       && (keys({ ui(Chart) | selected: n }, v, ["g", "y"])).act == Some(k)
       && allOf(map(\w. { let f = frame(defaultProfile(), { ui(Chart) | selected: n }, v, w, 0); contains(squash(flatBar(f)), g) && widthsOk(f, w) && not contains(f, "…") }, barWidths()))
   }, picks)
 }, [(lensView(), "this star's lens", "2-12", [2, 3, 10, 11, 12]), (holeLensView(), "the hole's lens", "1-12", [1, 2, 12])]))
-  && any(\it. it.key == "2-12 then g", nowItems(lensView(), 1))
-  && not any(\it. contains(it.key, "then g") || it.key == "g", nowItems(baseView(), 0) ++ nowItems(baseView(), 2))
+  && any(\it. it.key == "2-12 g", nowItems(lensView(), 1))
+  && not any(\it. endsWith(it.key, " g") || it.key == "g", nowItems(baseView(), 0) ++ nowItems(baseView(), 2))
 test "lensBar: with a lens look open the bar hints at it (the numbers, then g) from 48 to 160 columns; after a pick g is that world's look; every lens key is reachable" { checkLensBar() }
 
 -- lensCard (Mark, 2026-12-15: g went straight back to the Bridge, the whole look already taken):
@@ -515,7 +518,7 @@ pure func checkLensed() -> bool = {
     let opened = frame(defaultProfile(), (keys({ ui(Chart) | selected: 2 }, v, ["g"])).ui, v, w, 0)
     allOf([widthsOk(chart, w), widthsOk(plans, w), widthsOk(picked, w), widthsOk(opened, w), not any(\t. contains(t, "…"), [chart, plans, picked, opened]),
       contains(flatAll(chart), tag), contains(flatAll(plans), tag), contains(flatAll(picked), card),
-      contains(squash(flatBar(picked)), "[g] ◉ world 2 again, this star's lens"),
+      contains(squash(flatBar(picked)), "[g] lens 2 again"),
       contains(flatAll(opened), "already lensed: through the Sun's lens in Earth year 4,210, S/N 3.2e9 · the same lens reads it again")])
   }, barWidths()))
     && not contains(frameOf(defaultProfile(), Chart, lensView(), 0, 100, 0), "◉ lensed")
@@ -585,6 +588,29 @@ pure func checkBridgeStatus() -> bool = {
 }
 test "bridgeStatus: the hole and the minds are one line each at 100 columns, at most two from 48 to 160; no hole, no line; the sparkline is the ship's trail; the sources are in Help" { checkBridgeStatus() }
 
+-- barColumns (Mark, 2026-12-15: "the footer could use more icons instead of text? and one group
+-- per line? or two?"): every group's icon is one cell (no East Asian Wide, no emoji), and the bar's
+-- groups stand in aligned columns: on every row the groups start at the same cell offsets (each
+-- row's offsets a prefix of the widest row's), the first at cell 1, at every width from 48 to 160
+-- and in every phase; at 48 columns one group to a row.
+pure func iconOffsets(line: string) -> [int] = {
+  let step = foldl(\acc c. match acc { (at, prev, offs) => (at + cells(c), c, if prev == " " && any(\i. i == c, barIcons()) then offs ++ [at] else offs) }, (0, " ", []), chars(line))
+  match step { (_, _, offs) => offs }
+}
+
+pure func isPrefix(xs: [int], ys: [int]) -> bool = length(xs) <= length(ys) && take(length(xs), ys) == xs
+
+pure func checkBarColumns() -> bool = {
+  let views = [baseView(), plannedView(), surveyView(), cardView(), lensView(), holeLensView(), plannedLensView(), lensedView()]
+  allOf(map(\i. cells(i) == 1, barIcons())) &&
+  allOf(flatMap(\v. flatMap(\sel. map(\w. {
+    let rows = filter(\o. o != [], map(iconOffsets, barOf(frame(defaultProfile(), { ui(Bridge) | selected: sel }, v, w, 0))))
+    let widest = foldl(\m o. if length(o) > length(m) then o else m, [], rows)
+    rows != [] && all(\o. isPrefix(o, widest), rows) && take(1, widest) == [1] && (w > 48 || length(widest) == 1)
+  }, barWidths()), [0, 2]), views))
+}
+test "barColumns: the bar's group icons are one cell each, and its groups start at the same offsets on every row, one to a row at 48 columns" { checkBarColumns() }
+
 export pure func screensVm(n: int) -> string =
-  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkLensed() && checkBridgeStatus() && checkCrewPanel() && checkHindsightWhole()
+  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole()
   then "screens-ok" else "screens-BAD"
