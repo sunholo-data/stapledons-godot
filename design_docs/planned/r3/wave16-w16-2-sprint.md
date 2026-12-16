@@ -479,3 +479,58 @@ exit 42;
 - At a constant independent 1/1,000 rate the chance of observing RACE is about 95% in 3,000 and 99.99% in 9,000. Scheduling varies. If all three mutant batches miss, report the stress mutation as inconclusive and retain the mandatory deterministic M6.2 red. Never count unrelated errors as a reproduced race.
 - Keep a 180 s outer bound per batch or focused invocation. A simultaneous block of both signals could hang a damaged wrapper. Single-bit probes preserve the alternate exit. The stop marker must precede the timeout, and the fixture must finish within the bound.
 - KILL can preempt a TERM trap. Check source order for that pair and retain N1's independent runtime KILL coverage. Keep the M5.5 raw escape and real shell checks alongside the direct Perl tests.
+
+## M7 · Judge follow-ups (row 7cf): mask-restore pin and the RACE stress rule
+
+**One executor run · 10 minutes work + 5 reserve · 8 changed LOC.** Depends on M6. W16-2 AC4, registry reuse `none`. Reuse the default `wrapper` test.
+
+### Baseline at `296040f2`
+
+**G1** is `AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd`. Controller gates below all returned rc 0 (G1 235/0 in ~25 s, load ~4).
+
+Planner ran `grep -nE 'sigprocmask|sigaction|waitpid|exit 125' tests/test_playtest_exporter.gd` and G1 in separate scratch projects. **Each** guard deletion below survived at 235/0, rc 0, as did bare `waitpid($p, 0);`. The mask calls in the fixtures guard with 126. With `-- --only=wrapper,signals` or the relevant subset, removing the whole restore failed M6.3–M6.6, removing the reap failed M5.2 kill before reap, and fork-guard deletion, RACE and exec-fallback deletion each failed M5.2 wrapper failure codes. RACE also failed M6.2. The macOS certificate diagnostic is **UNINFORMATIVE UNDER SANDBOX**.
+
+### Binding scope and exact test change
+
+Only `tests/test_playtest_exporter.gd` plus M6/M7 sprint notes and M7 JSON progress. Leave `ui/playtest_exporter.gd` byte-identical throughout. Preserve uploads, toasts, exit mappings, timings and dispatch. No new fixtures, dependencies, real gcloud, network, buckets or Git writes.
+
+In `test_wrapper` immediately after `M5.2 wrapper failure codes`, use the existing decoded, whitespace-normalized `program`. Give each failure its own label and keep M5.2 intact.
+
+```gdscript
+	check("M7.1 child mask restore or exit 125",
+		program.contains("sigprocmask(SIG_SETMASK, $mask) or exit 125;"))
+	check("M7.2 block signals or exit 125",
+		program.contains("sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGCHLD, SIGALRM), $mask) or exit 125;"))
+	check("M7.3 install CHLD handler or exit 125",
+		program.contains("sigaction(SIGCHLD, $act) or exit 125;"))
+	check("M7.4 reap expected child or exit 125",
+		program.contains("waitpid($p, 0) == $p or exit 125;"))
+```
+
+**Why structural.** In decoded Perl, changing only the restore operation to `-1` gave EINVAL on this Mac. The guarded wrapper exited 125 without CLI output. Dropping its guard ran the marker CLI and returned 42. The literal checks cover all four sites without extra default processes or dependence on invalid-operation handling. Keep M6.3 as the live success check.
+
+### Red-first tests and mutation contract
+
+In fresh scratch copies drop only the indicated ` or exit 125`, keeping the semicolon and all arguments. Use `G1 -- --only=wrapper`. Require rc 1, the sole named failure and a complete 9/1 summary per mutant.
+
+| Required red check | Single mutation in WRAPPER (base line) |
+|---|---|
+| `M7.1 child mask restore or exit 125` | **MASK** L364 → `sigprocmask(SIG_SETMASK, $mask);` |
+| `M7.2 block signals or exit 125` | **BLOCK** L355 → `sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGCHLD, SIGALRM), $mask);` |
+| `M7.3 install CHLD handler or exit 125` | **ACTION** L359 → `sigaction(SIGCHLD, $act);` |
+| `M7.4 reap expected child or exit 125` | **WAIT** L376 → `waitpid($p, 0) == $p;` |
+
+### Per-file budget and execution order
+
+| File | Changed LOC | Work |
+|---|---:|---|
+| `tests/test_playtest_exporter.gd` | 8 | Four two-line checks, no deletions |
+| `ui/playtest_exporter.gd` | 0 | Read only. Sprint bookkeeping excluded from LOC. |
+
+1. **3 min.** Run serially. Isolate HOME, CFFIXED_USER_HOME, Godot data/logs and TMPDIR under `mktemp -d /tmp/w16-m7.XXXXXX`. Never touch the real home or `~/.ailang`. Build scratch Godot projects with private `.godot/tmp`, copied class/UID caches and a private `ui/` for each mutant. Link unchanged resources and the current tests. Generate each exporter from base with exactly one substitution. Add the checks, run the four reds first, then require pristine `wrapper` 10/0. Log labels, counts, rc and elapsed.
+2. **4 min + 5 reserve.** Choose **(i)** to preserve M6's rule. In a separate scratch project replace the child group line with `setpgrp(0, 0) or exit 125;` (**RACE**). Require `G1 -- --only=wrapper,signals` rc 1 with both `M5.2 wrapper failure codes` and `M6.2 group leadership required` red. On that same mutant run **one to three** complete `G1 -- --only=groupstress` batches. Record each batch number, runs/ok/setup/other, rc, label and elapsed. Stop at the first `M6.1 true x3000 no exit 125` red with rc 1, runs=3000, setup≥1, ok+setup=3000 and other=0. Retry only a clean 3000/3000 miss. Three misses are inconclusive. M6's first batch (2991/9/0) already met the stop rule.
+3. **3 min.** On the real tree require rc 0 for G1 (`playtest-exporter: 239 passed, 0 failures`, all four labels), G1 `-- --only=groupstress` (1/0, `runs=3000 ok=3000 setup=0 other=0`), `sh tests/test_pull_playtest_log.sh` (unchanged 195/0), `make uid-guard`, `make script-gate-lint` and `make python-guard`. Check `git diff --numstat 296040f2`, `git ls-files --others --exclude-standard`, `git diff --exit-code 296040f2 -- ui/playtest_exporter.gd` and `jq -e . .ailang/state/sprints/sprint_W16-2.json`. Enforce scope above.
+
+### M7 risks
+
+At an independent 0.14% per run, detection is ~98.5% in 3,000 and ~99.9997% in 9,000. Scheduling varies. Keep both deterministic reds mandatory and stress opt-in. Bound each invocation at 180 s. Reject timeouts, parse errors, incomplete counts or other failures as race evidence. Label sandbox-only differences **UNINFORMATIVE UNDER SANDBOX** and obtain controller evidence before judging them.

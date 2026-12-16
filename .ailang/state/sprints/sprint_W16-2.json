@@ -56,14 +56,20 @@
       "package": "none",
       "action": "none",
       "reason": "The existing exporter and Godot tests use system Perl and core POSIX. The group guard and signal probes need no package."
+    },
+    {
+      "milestone": "M7",
+      "package": "none",
+      "action": "none",
+      "reason": "Reuse test_wrapper's normalized Perl and the existing signals and groupstress probes. No package needed."
     }
   ],
   "velocity": {
-    "target_loc_per_day": 1080,
-    "estimated_total_loc": 1080,
+    "target_loc_per_day": 1088,
+    "estimated_total_loc": 1088,
     "estimated_days": 1,
-    "estimated_executor_minutes": 205,
-    "basis": "M1-M5 total 930 LOC in 170 minutes. M6 adds 150 LOC in one 35-minute run for row 7ce."
+    "estimated_executor_minutes": 220,
+    "basis": "M1-M6 total 1080 LOC in 205 minutes. M7 adds 8 test LOC in one 15-minute run for row 7cf."
   },
   "critical_path": [
     "M1",
@@ -71,7 +77,8 @@
     "M3",
     "M4",
     "M5",
-    "M6"
+    "M6",
+    "M7"
   ],
   "pause_points": [],
   "questions_for_mark": [],
@@ -691,6 +698,94 @@
       "evidence": {
         "scratch": ".godot/tmp/w16-m6/"
       },
+      "commits": []
+    },
+    {
+      "id": "M7",
+      "description": "Judge follow-ups (row 7cf): mask-restore pin and the RACE stress rule",
+      "estimated_loc": 8,
+      "executor_minutes": 15,
+      "dependencies": [
+        "M6"
+      ],
+      "files": [
+        "tests/test_playtest_exporter.gd"
+      ],
+      "tests": [
+        {
+          "id": "M7.1",
+          "test": "tests/test_playtest_exporter.gd · wrapper · M7.1 child mask restore or exit 125",
+          "fixture_and_assertion": "In test_wrapper after M5.2 require program.contains(\"sigprocmask(SIG_SETMASK, $mask) or exit 125;\") on decoded, whitespace-normalized Perl.",
+          "kills_which_mutation": "MASK at base L364 in scratch only -> sigprocmask(SIG_SETMASK, $mask); Expect rc 1 and only M7.1 child mask restore or exit 125 red."
+        },
+        {
+          "id": "M7.2",
+          "test": "tests/test_playtest_exporter.gd · wrapper · M7.2 block signals or exit 125",
+          "fixture_and_assertion": "In test_wrapper after M5.2 require program.contains(\"sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGCHLD, SIGALRM), $mask) or exit 125;\") on decoded, whitespace-normalized Perl.",
+          "kills_which_mutation": "BLOCK at base L355 in scratch only -> sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGCHLD, SIGALRM), $mask); Expect rc 1 and only M7.2 block signals or exit 125 red."
+        },
+        {
+          "id": "M7.3",
+          "test": "tests/test_playtest_exporter.gd · wrapper · M7.3 install CHLD handler or exit 125",
+          "fixture_and_assertion": "In test_wrapper after M5.2 require program.contains(\"sigaction(SIGCHLD, $act) or exit 125;\") on decoded, whitespace-normalized Perl.",
+          "kills_which_mutation": "ACTION at base L359 in scratch only -> sigaction(SIGCHLD, $act); Expect rc 1 and only M7.3 install CHLD handler or exit 125 red."
+        },
+        {
+          "id": "M7.4",
+          "test": "tests/test_playtest_exporter.gd · wrapper · M7.4 reap expected child or exit 125",
+          "fixture_and_assertion": "In test_wrapper after M5.2 require program.contains(\"waitpid($p, 0) == $p or exit 125;\") on decoded, whitespace-normalized Perl.",
+          "kills_which_mutation": "WAIT at base L376 in scratch only -> waitpid($p, 0) == $p; Expect rc 1 and only M7.4 reap expected child or exit 125 red."
+        }
+      ],
+      "gates": [
+        {
+          "id": "M7-G1",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd",
+          "expected_base": "Controller rc 0 at 296040f2, 235/0. Require rc 0, playtest-exporter: 239 passed, 0 failures including M7.1–M7.4."
+        },
+        {
+          "id": "M7-G2",
+          "command": "sh tests/test_pull_playtest_log.sh",
+          "expected_base": "Controller and final rc 0, pull-playtest-log: 195 passed, 0 failures."
+        },
+        {
+          "id": "G3",
+          "command": "make uid-guard",
+          "expected_base": "Controller and final rc 0."
+        },
+        {
+          "id": "G4",
+          "command": "make script-gate-lint",
+          "expected_base": "Controller and final rc 0."
+        },
+        {
+          "id": "G5",
+          "command": "make python-guard",
+          "expected_base": "Controller and final rc 0."
+        },
+        {
+          "id": "M7-G6",
+          "command": "AILANG_BIN=runtime/bin/ailang godot --headless --path . --script tests/test_playtest_exporter.gd -- --only=groupstress",
+          "expected_base": "Controller and final rc 0, runs=3000 ok=3000 setup=0 other=0. Require M6.1 green and 1/0 summary. Opt-in only."
+        },
+        {
+          "id": "M7-G7",
+          "command": "git diff --numstat 296040f2 && git ls-files --others --exclude-standard && git diff --exit-code 296040f2 -- ui/playtest_exporter.gd && jq -e . .ailang/state/sprints/sprint_W16-2.json >/dev/null",
+          "expected_base": "Require rc 0. Only the test and two sprint artifacts may differ. No new files."
+        }
+      ],
+      "acceptance_criteria": [
+        "M7-G1 -- --only=wrapper must kill MASK, BLOCK, ACTION and WAIT separately at 9/1, rc 1. Require pristine 10/0 with M7.1 child mask restore or exit 125, M7.2 block signals or exit 125, M7.3 install CHLD handler or exit 125, M7.4 reap expected child or exit 125.",
+        "RACE in scratch only. Replace the child group line with setpgrp(0, 0) or exit 125; and require M7-G1 -- --only=wrapper,signals rc 1 with M5.2 wrapper failure codes and M6.2 group leadership required red.",
+        "On RACE run M7-G6 up to three times. Record each batch number, runs/ok/setup/other, elapsed, rc and label. Stop at first M6.1 true x3000 no exit 125 red with rc 1, runs=3000, setup>=1, ok+setup=3000 and other=0. Repeat only clean misses. Three misses are inconclusive. Keep deterministic reds mandatory.",
+        "Run M7-G1, M7-G2, G3–G5, M7-G6 and M7-G7 on the unchanged exporter. Keep uploads, toasts, exit mappings and timings intact. Use repo or private mktemp /tmp scratch only. No real home, ~/.ailang, buckets or Git writes. Label sandbox-only differences UNINFORMATIVE UNDER SANDBOX and obtain controller evidence."
+      ],
+      "status": "planned",
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null,
+      "evidence": null,
       "commits": []
     }
   ],
