@@ -1275,7 +1275,7 @@ pure func helpScreen(w: int) -> [[Span]] =
    [tx("   "), keycap("w"), tx(" wait here a year  "), keycap("W"), tx(" wait here ten years (news from home keeps arriving; the chart is redrawn)")],
    [tx("   "), keycap("z"), tx(" study its life a year  "), keycap("Z"), tx(" ten years, from orbit: only where the arrival found life")],
    [tx("   "), keycap("d"), tx(" listen a day  "), keycap("a"), tx(" listen 30 days with the dish (both clocks run; candidates looked at again)")],
-   [tx("   every rest keeps starlight as drive energy (☀ +kg)   "), keycap("u"), tx(" hot radiators, so rests keep more")],
+   [tx("   every rest keeps starlight as drive energy (☀ +kg)")],
    [tx("   "), keycap("g"), tx(" lens look at the picked world: its card first, then "), keycap("y"), tx(" takes it, "), keycap("x"), tx(" backs out; fly out on the focal line of the star (or the hole) the ship rests at, opposite the world, and back")],
    [tx("   "), keycap("v"), tx(" ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you answer a crew card, its speaker answers you")],
    [tx("   "), keycap("n"), tx(" write a note (it never changes the game)  "), keycap("q"), tx(" quit (the run is saved)")],

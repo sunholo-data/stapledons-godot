@@ -21,7 +21,7 @@ the visible band and disappear.
 
 ## Run it
 
-Requires Godot 4.7+ and the pinned AILANG v0.52.0 on `PATH`, or use `AILANG=runtime/bin/ailang`.
+Requires Godot 4.7+ and the pinned AILANG v1.0.0 on `PATH`, or use `AILANG=runtime/bin/ailang`.
 
 ```sh
 make test      # physics reference, sim vs closed form, VM/interpreter parity, strict-VM core (headless)
