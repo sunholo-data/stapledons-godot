@@ -1,4 +1,4 @@
-{"kind":"header","seed":7,"kernel":"loop-kernel-0.1.0","setup":"standard","universe":"select","life":true,"beacons":true,"no_hot_radiators":true,"survey_rules":1}
+{"kind":"header","seed":7,"kernel":"loop-kernel-0.1.0","setup":"standard","universe":"select","life":true,"beacons":true,"no_hot_radiators":true,"survey_rules":2}
 {"kind":"input","key":"1c"}
 {"kind":"input","key":"1p"}
 {"kind":"input","key":"1s"}
