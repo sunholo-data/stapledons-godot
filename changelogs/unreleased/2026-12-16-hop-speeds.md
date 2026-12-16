@@ -1,0 +1,3 @@
+### Changed
+
+- Loop lab (D-201): the captain picks a short hop's speed on its card. A lens look and a star's deep survey are offered fast (a leg in 10 days), Design (30 days, the default, as before) or slow (a year), each priced at physics and shown with its ship time, Earth time and mass before the key: a look through the Sun costs 1.46 kg and 19 ship days fast, 0.47 kg and 60 days Design, 0.038 kg and 2 years slow; the Sun tour of a 12-world chart 6.3 kg and 89 days, 2.0 kg and 282 days, 0.17 kg and 9.4 years. `1` `2` `3` switch speed on the open card. Run headers record `"hop_speeds":true`; runs recorded before are offered Design alone and replay as played.

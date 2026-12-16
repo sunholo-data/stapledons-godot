@@ -28,8 +28,8 @@ import stapledons/sim/loop/knowledge (literature, believe, learn, learnAll, Swee
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
-import stapledons/sim/loop/actions (worldNameIn, baskHere, restGain, driveText, kelvinText, buildKey, studyHere, studyGain, studySpans, LensPlan, lensPlanOf, lensOnLineYears, lensHoldKg, lensRadioGain, lensName,
-  SurveyPlan, SurveyStop, surveyPlanOf, lensedHere, legTo, surveyLensName, sweepPresets, sweepPlanOf)
+import stapledons/sim/loop/actions (worldNameIn, baskHere, restGain, driveText, kelvinText, buildKey, studyHere, studyGain, studySpans, LensPlan, lensOnLineYears, lensHoldKg, lensRadioGain, lensName,
+  SurveyPlan, SurveyStop, surveyPlanAt, lensedHere, legAt, surveyLensName, sweepPresets, sweepPlanOf, lensPlanAt, lensKeyed, isSweepKey, surveySpeedOf)
 import stapledons/sim/loop/lens (lensIntegrationYears, darkLensRate, lensSettleYears)
 import stapledons/sim/loop/hole (holeId, holeName, holeAt, holeStartLy, holeMassSun, holeSpeedKmS, throwPlan, groupedYears, yearsAgoWords)
 import stapledons/sim/loop/study (noLessons, addYears, builtShare, kindWords)
@@ -823,9 +823,9 @@ pure func logLensLook(s: GameState, at: string, p: LensPlan, fresh: [WorldBelief
 }
 
 pure func lensStep(s: GameState, a: Action) -> (GameState, [Event]) =
-  match find(\o. "${show(o.index)}g" == a.key, s.options) {
+  match lensKeyed(s, a.key) {
     None => (s, []),
-    Some(o) => match lensPlanOf(s, o) {
+    Some((o, sp)) => match lensPlanAt(s, o, sp) {
       None => (s, []),
       Some(p) => {
         let integ = lensOnLineYears(p);
@@ -931,7 +931,7 @@ pure func flyBackNow(s: GameState, bp: BurnProfile, home: Vec3) -> GameState =
   { s | tau: s.tau + bp.cost.shipYears, t: s.t + bp.cost.earthYears, pos: home, ledger: { s.ledger | freeMassKg: s.ledger.freeMassKg - bp.cost.massKg } }
 
 -- The way back from where a card stopped the tour (priced afresh; the plan's last leg if it cannot be).
-pure func backLeg(s: GameState, p: SurveyPlan, home: Vec3) -> BurnProfile = match legTo(s, s.pos, "lens:back", home) { Some(b) => b, None => p.back }
+pure func backLeg(s: GameState, p: SurveyPlan, home: Vec3) -> BurnProfile = match legAt(s, p.speed, s.pos, "lens:back", home) { Some(b) => b, None => p.back }
 
 -- The way back as a rest; a card on the way stops the rest and the remainder is flown at once.
 pure func flyBackRest(s: GameState, bp: BurnProfile, home: Vec3) -> (GameState, [Event], bool) {
@@ -943,7 +943,7 @@ pure func flyBackRest(s: GameState, bp: BurnProfile, home: Vec3) -> (GameState, 
 }
 
 pure func surveyStep(s: GameState, a: Action) -> (GameState, [Event]) =
-  match surveyPlanOf(s, \w. lensedHere(s, w)) {
+  match (match surveySpeedOf(s, a.key) { Some(sp) => surveyPlanAt(s, sp, \w. lensedHere(s, w)), None => None }) {
     None => (s, []),
     Some(p) => {
       let home = \st. if s.at == holeId() then restPos(s, st.t) else s.pos;
@@ -1029,7 +1029,7 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
   else if a.kind == "build" then buildRadiators(s)
   else if a.kind == "study" then Ok(studyStep(s, a))
   else if a.kind == "lens" then Ok(lensStep(s, a))
-  else if a.kind == "deepsurvey" then Ok(if startsWith(a.key, "G") && a.key != "G" then sweepStep(s, a) else surveyStep(s, a))
+  else if a.kind == "deepsurvey" then Ok(if isSweepKey(a.key) then sweepStep(s, a) else surveyStep(s, a))
   else if a.kind == "end" then Ok(endWith(s, "ended_at_sol"))
   else if a.kind == "ask" then Ok((s, []))
   else Err({ key: a.key, reason: "unknown action kind ${a.kind}" })

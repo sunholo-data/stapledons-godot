@@ -156,6 +156,19 @@ would need more than the conserve-mass profile's 0.9 c keeps the profile. To the
 says `"survey_rules":1`) price so and learn from a sweep's absences; a header without the field was
 recorded before D-200 and replays at the 0.9 c floor without that learning.
 
+**Hop speeds (D-201, Mark 2026-12-16).** The captain picks a short hop's speed. Every lens look and
+a star's deep survey are legal at three speeds (`actions.hopSpeeds`), each a rule for every leg of
+it, priced as above: Design (key `<n>g`, `G`; 30 days a leg, no slower than 0.01 c; the default),
+fast (`<n>gf`, `Gf`; 10 days, 0.03 c) and slow (`<n>gs`, `Gs`; a year, 0.001 c). The action's
+`choice` names it (`design`, `fast`, `slow`), its label ends `(Design)`, `(fast)` or `(slow)`, and
+its reasons say the speed (`speed Design: 0.116 c each way (30 days a leg, no slower than 0.010 c)`).
+Through the Sun from Sol: fast 18.8 ship days, 20.0 Earth days, 1.46 kg; Design 59.6, 60.0, 0.47 kg;
+slow 2.00 years on both clocks, 0.038 kg. Design is listed first, then fast, then slow; the cheaper
+ones are offered only when affordable (a tour's Design always, as before). New games
+(`Setup.hopSpeeds` true; the run header says `"hop_speeds":true`) offer all three; a header without
+the field was recorded before D-201 and offers Design alone, its `choice` empty and its label and
+reasons as they were, so it replays byte for byte. Its own field, not a `survey_rules` version.
+
 **The hot radiators, in runs recorded before D-197** (kind `build`, key `u`, while docked, once, when 20 kg is
 free): 20 kg of free mass becomes radiators and an energy store that run at **1,000 K** (RES-5,
 7.13 GW) from one ship year later, whatever the ship does meanwhile. No clock moves at the key.
@@ -287,7 +300,11 @@ bar shows one hint: the numbers it can look at, then g (`◉ LOOK [2-13 g] lens`
 `hole lens` at the hole; Help: "look through this star's lens"). After a pick, `[g] lens 3`
 (`[g] lens 3 again` for a world already lensed). `g` opens the look's card on the Plans panel and steps nothing: the lens, the
 costs on both clocks and in free mass, and every reason; the bar then offers only `[y] take it (final)`
-and `[x] back out`. `y` or Enter steps `<n>g`; `x` or Esc backs out; any other key
+and `[x] back out`. D-201: when the look has speeds the card lists them, one row each with its key
+(`[1] fast`, `[2] Design`, `[3] slow`), ship time, Earth time and free mass, the open one marked `▸`;
+`1` `2` `3` (or `f`, `s`) switch while it is open (the bar offers the other two), so a look's key typed as a line (`3gf`) opens its card on that speed, and `g` opens on Design, or on the
+slow speed then the fast if Design is not affordable (`screens_test hopSpeedCard`; `loop-test
+hopSpeeds`). `G` at a star the same. `y` or Enter steps the key shown (`<n>g`, `<n>gf`, `<n>gs`); `x` or Esc backs out; any other key
 closes the card and does what it does. These are UI states only: the kernel's actions and the run
 record are unchanged, and a recorded `<n>g` replays as before. After the look the world stays picked
 and the screen says where the results are (the Bridge's "while away" line; the world's card on the

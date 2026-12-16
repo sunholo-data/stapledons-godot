@@ -10,7 +10,7 @@ module stapledons/sim/loop/tui
 -- beside the next input and never reach step.
 import ./types (View, Event, Action, CandidateView, ProfileView)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
-  screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, surveyDefault, isSweepKey)
+  screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, surveyDefault, isSweepKey, lensKeyIn, hopBase, hopKey, hopSpeedsShown)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import pkg/sunholo/terminal_ui/text_field (Field, create, update)
@@ -133,7 +133,7 @@ pure func pickProfile(u: Ui, v: View, k: string) -> Outcome = match candidateBy(
 pure func pickLens(u: Ui, v: View) -> Outcome = match candidateBy(v, u.selected) {
   None => say(u, "pick a star first: its number, then g for a lens look"),
   Some(c) => if c.kind == "home" then say(u, "Sol is not behind a lens from here")
-    else if legalKey(v, "${show(c.index)}g") then stay({ u | digits: "", message: "", lens: "${show(c.index)}g", lensWorld: c.world, screen: Plans })
+    else if legalKey(v, lensKeyIn(v, c)) then stay({ u | digits: "", message: "", lens: lensKeyIn(v, c), lensWorld: c.world, screen: Plans })
     else say(u, "no lens look at ${c.name} now: only at rest at a star or the hole, with the mass for the trip")
 }
 
@@ -149,6 +149,8 @@ pure func pickSurvey(u: Ui, v: View) -> Outcome = {
 }
 
 -- The lens look's card is open: y takes it, x backs out; any other key closes the card first.
+-- D-201: on a card with speeds, 1 2 3 switch speed, and f and s too (fast, slow), so a look's
+-- kernel key typed as a line (`3gf`, `Gs`: the step mode's offers) opens the card on that speed.
 pure func takeLens(u: Ui, v: View) -> Outcome =
   if legalKey(v, u.lens) then act({ u | lens: "", digits: "", message: "" }, u.lens) else say(dropLens(u), if startsWith(u.lens, "G") then "that deep survey is not open now" else "that lens look is not open now")
 
@@ -156,6 +158,10 @@ pure func lensKeyChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "y" then takeLens(u, v)
   else if isSweepKey(u.lens) && (k == "1" || k == "2" || k == "3") then
     (if legalKey(v, "G${k}") then stay({ u | lens: "G${k}", message: "" }) else say(u, "preset G${k} is not open now: not enough free mass, or that sweep is done"))
+  else if hopSpeedsShown(v, u.lens) != [] && (k == "1" || k == "2" || k == "3" || k == "f" || k == "s") then {
+    let to = hopKey(hopBase(u.lens), if k == "f" then 1 else if k == "s" then 3 else match stringToInt(k) { Some(n) => n, None => 2 })
+    if legalKey(v, to) then stay({ u | lens: to, message: "" }) else say(u, "that speed is not open now: not enough free mass")
+  }
   else if k == "x" then say(dropLens(u), if startsWith(u.lens, "G") then "deep survey dropped: nothing moved" else "lens look dropped: nothing moved")
   else onChar(dropLens(u), v, k)
 

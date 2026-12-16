@@ -379,3 +379,45 @@ which universe this was
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  the voyage is over: look back through the panels                                                   
  ←→ panels  n note  q quit                                                                          
+=== plans, a lens look's card with its speeds (D-201)
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+◉ Lens look at Tau Ceti e (Design)  nothing moves until you take it                                 
+   +60 days ship  +60 days Earth  0.47 kg free mass                                                 
+   speed      ship        Earth       free mass                                                     
+   [1] fast   +19 days    +20 days    1.46 kg                                                       
+ ▸ [2] Design +60 days    +60 days    0.47 kg                                                       
+   [3] slow   +2.00 y     +2.00 y     0.038 kg                                                      
+   · not lensed yet: the ship's best record of it so far is S/N 7.5                                 
+   · fly 604 AU behind the Sun, opposite the world, and back                                        
+   · the Sun's gravity focuses its light 2.1e11 times at 1 micron                                   
+   · 90 days on the line: S/N 3.2e9 for an Earth twin 11.9 ly away                                  
+   · radio gains nothing here: the corona moves the hydrogen line's focus out to 0.60 ly            
+   [y] take it: final, the clocks move  [x] back out                                                
+                                                                                                    
+reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 y old                     
+   the light says now: life 82%  minds 0%  · seen: o2_ch4                                           
+   star 4.0-10 Gyr: complex life 87 % of Sol's chance                                               
+                   ship years    Earth years    Earth/ship mass spent      light age at arrival     
+   [2c]  conserve ▰▰▰▰▱   13.1  ▰▰▱▱▱   19.0  ×1.5       ▰▰▰▰▰  2,990 kg    30.9 y                  
+   [2s]  cruise   ▰▰▰▰▱   5.95  ▰▰▱▱▱   14.3  ×2.4       ▰▰▰▰▰  7,770 kg    26.2 y                  
+   [2p]  push     ▰▰▰▱▱   1.78  ▰▰▱▱▱   12.1  ×6.8       ▰▰▰▰▰    19.7 t    24.0 y  can't afford    
+   at arrival (cruise): alive 55%  minds 10%                                                        
+   offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░                                         
+                                                                                                    
+destinations  (a number opens its card; then c conserve · s cruise · p push)                        
+  by cruise:                        ship years    Earth years    mass spent      light on arrival   
+ [1]  ○ Alpha Centauri              ▰▰▰▱▱   2.19  ▰▰▱▱▱   5.24  ▰▰▰▰▰  5,511 kg    9.61 y           
+ [3]  ◆ Gliese 1061                 ▰▰▰▰▱   6.00  ▰▰▱▱▱   14.4  ▰▰▰▰▰  7,800 kg    26.4 y           
+ [10] ○ Ross 128 b                  ▰▰▰▰▱   5.50  ▰▰▱▱▱   13.2  ▰▰▰▰▰  7,500 kg    24.2 y           
+ [11] ● Teegarden b                 ▰▰▰▰▱   6.25  ▰▰▱▱▱   15.0  ▰▰▰▰▰  7,950 kg    27.5 y           
+ [12] ○ Wolf 1061 c                 ▰▰▰▰▱   7.00  ▰▰▱▱▱   16.8  ▰▰▰▰▰  8,400 kg    30.8 y           
+                                                                                                    
+   [w] wait a year              1.00 ship y  1.00 Earth y  new light arrives                        
+   [e] end the voyage                                                                               
+   [G] Deep survey through the  0.77 ship y  0.78 Earth y  2 kg                                     
+▣ portrait: the navigator, waiting                                                                  
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ◉ LOOK  [1] fast  [3] slow  [y] take it (final)  [x] back out    ↑↓ ←→ Esc n q                     

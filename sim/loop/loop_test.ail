@@ -49,7 +49,7 @@ import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, 
   pictureLine, pictureOfLine, picturesWanted)
 import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, spireCue, signalSamples, traitSlot)
 import stapledons/sim/evidence (toWorldsBelief, technoStatus, signalOf, QCfc11, QCf4)
-import stapledons/sim/loop/actions (shortLegBeta, lensPlanOf, lensCost)
+import stapledons/sim/loop/actions (shortLegBeta, lensPlanOf, lensCost, HopSpeed, hopSpeeds, hopBeta, lensPlanAt, designSpeed)
 import pkg/sunholo/observe/survey (hopMassKg as surveyHopKg)
 import pkg/sunholo/observe/belief (ShortLivedGas, IndustrialGas, HostFGK as BHostFGK, posterior as bPosterior)
 import stapledons/sim/finder (candidate, staleYearsAtArrival)
@@ -702,7 +702,7 @@ pure func checkReplayIdentical(seed: int) -> bool {
   let plain = replay(seed, defaultSetup(), map(input, keys));
   let notedRun = replay(seed, defaultSetup(), withNotes(keys));
   let again = replay(seed, defaultSetup(), map(input, keys));
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, inputs: withNotes(keys) };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, hopSpeeds: true, inputs: withNotes(keys) };
   let fromFile = match decodeRun(encodeRun(run)) {
     Ok(r2) => length(r2.inputs) == length(keys) && encodeRun(r2) == encodeRun(run)
       && (match replayRun(r2) { Ok(rp) => replayDigest(rp) == replayDigest(plain), Err(_) => false }),
@@ -1673,14 +1673,15 @@ test "beaconAimedAtSol: a beacon aimed at Sol is heard there and confirmed; not 
 -- with no corona and 90 days, the bar was the same 10^6 by coincidence, so it is 10^4 now).
 pure func checkLensLook(seed: int) -> bool {
   let s0 = newGame(seed, quietSetup());
-  let ls = filter(\a. a.kind == "lens", legal(s0));
+  -- D-201: three speeds a world; the Design one's key is <n>g, as before
+  let ls = filter(\a. a.kind == "lens" && endsWithG(a.key), legal(s0));
   match ls {
     [] => false,
     a :: _ => match stepKey(s0, a.key) {
       Err(_) => false,
       Ok((s1, evs)) => {
         let lensed = filter(\b. b.world == a.target && any(\o. startsWith(o.instrument, "lens:") && o.snr > 10000.0, b.records), s1.beliefs);
-        length(ls) == length(s0.options) && all(\x. endsWithG(x.key), ls)
+        length(ls) == length(s0.options) && length(filter(\x. x.kind == "lens", legal(s0))) == 3 * length(s0.options) && all(\x. x.choice == "design", ls)
           && any(\r. contains(r, "604 AU behind the Sun"), a.reasons) && any(\r. contains(r, "0.60 ly"), a.reasons)
           && any(\r. contains(r, "10 min on the line"), a.reasons) && any(\r. contains(r, "night lights would take 202 days: not read"), a.reasons)
           && a.cost.shipYears > lensSettleYears() && a.cost.earthYears > a.cost.shipYears && a.cost.massKg > 0.0
@@ -1801,6 +1802,59 @@ pure func checkShortLegsPhysics(seed: int) -> bool {
 }
 
 test "shortLegsPhysics (D-200): a lens look's legs are priced at m_eff 2 atanh(beta) at the 30-day speed, not the 0.9 c floor; runs recorded before replay at the floor" { checkShortLegsPhysics(7) }
+
+-- D-201 (Mark, 2026-12-16): the captain picks a short hop's speed on its card. At Sol every lens
+-- look and the deep survey are offered fast (Ngf, Gf), Design (Ng, G: D-200's rule) and slow (Ngs,
+-- Gs), each priced at physics: the Sun's look at 0.349 c (a leg in 10 days) costs 2 x 2 atanh(beta),
+-- at 0.0095 c (a leg in a year) a twelfth of Design's. More mass buys less ship time, and Earth's
+-- clock runs at least as far as the ship's. The pick is the recorded key (D-7): the slow look's key
+-- charges exactly its card. A header without "hop_speeds" (recorded before D-201) decodes to false,
+-- and its game is offered the Design speed alone, at the same price, under the same key.
+pure func speedNamed(id: string) -> HopSpeed = match find(\sp. sp.id == id, hopSpeeds()) { Some(sp) => sp, None => designSpeed() }
+
+pure func checkHopSpeeds(seed: int) -> bool {
+  let s0 = newGame(seed, quietSetup());
+  let old = newGame(seed, { quietSetup() | hopSpeeds: false });
+  let lens = filter(\a. a.kind == "lens", legal(s0));
+  let lensOld = filter(\a. a.kind == "lens", legal(old));
+  let surv = filter(\a. a.kind == "deepsurvey", legal(s0));
+  let survOld = filter(\a. a.kind == "deepsurvey", legal(old));
+  let costOf = \k xs. match find(\a. a.key == k, xs) { Some(a) => a.cost, None => { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None } };
+  let ordered = \f d sl. f.massKg > d.massKg && d.massKg > sl.massKg && f.shipYears < d.shipYears && d.shipYears < sl.shipYears
+    && f.earthYears >= f.shipYears && d.earthYears >= d.shipYears && sl.earthYears >= sl.shipYears && f.massKg > 0.0 && sl.massKg > 0.0;
+  match (find(\a. a.key == "1g", lens), find(\a. a.key == "1gs", lens), find(\a. a.key == "1g", lensOld)) {
+    (Some(d), Some(sl), Some(od)) => match find(\o. o.world == d.target, s0.options) {
+      None => false,
+      Some(o) => match (lensPlanAt(s0, o, speedNamed("fast")), lensPlanAt(s0, o, speedNamed("slow"))) {
+        (Some(pf), Some(ps)) => {
+          let lM = norm(sub(pf.geom.focalPos, s0.pos)) * 299792458.0 * 31557600.0;
+          let bf = hopBeta(speedNamed("fast"), lM);
+          let bs = hopBeta(speedNamed("slow"), lM);
+          map(\a. a.key, filter(\a. a.target == d.target, lens)) == ["1g", "1gf", "1gs"]
+            && map(\a. a.choice, filter(\a. a.target == d.target, lens)) == ["design", "fast", "slow"]
+            && near(bf, lM / (299792458.0 * 10.0 * 86400.0), 1.0e-12) && bf > 0.33 && bf < 0.37
+            && near(bs, lM / (299792458.0 * 365.25 * 86400.0), 1.0e-12) && bs > 0.009 && bs < 0.01
+            && near(pf.trip.cost.massKg, surveyHopKg(1.0, bf), 1.0e-12) && near(ps.trip.cost.massKg, surveyHopKg(1.0, bs), 1.0e-12)
+            && near(pf.trip.cost.earthYears * 365.25, 10.0, 0.001) && near(ps.trip.cost.earthYears, 1.0, 0.00001)
+            && near(costOf("1gf", lens).massKg, lensCost(pf).massKg, 1.0e-12) && near(sl.cost.massKg, lensCost(ps).massKg, 1.0e-12)
+            && ordered(costOf("1gf", lens), d.cost, sl.cost)
+            && ordered(costOf("Gf", surv), costOf("G", surv), costOf("Gs", surv))
+            && map(\a. a.key, surv) == ["G", "Gf", "Gs"] && map(\a. a.key, survOld) == ["G"]
+            && all(\a. endsWith(a.key, "g") && a.choice == "" && not contains(a.label, "("), lensOld)
+            && od.cost.massKg == d.cost.massKg && od.cost.shipYears == d.cost.shipYears && od.cost.earthYears == d.cost.earthYears
+            && od.reasons == filter(\r. not startsWith(r, "speed "), d.reasons) && costOf("G", survOld).massKg == costOf("G", surv).massKg
+            && contains(headerLine(seed, defaultSetup()), "\"hop_speeds\":true")
+            && (match decodeRun(headerLine(seed, { defaultSetup() | hopSpeeds: false })) { Ok(r) => not r.hopSpeeds && not contains(headerLine(seed, { defaultSetup() | hopSpeeds: false }), "hop_speeds"), Err(_) => false })
+            && (match stepKey(s0, "1gs") { Ok((s1, _)) => absFloat(s0.ledger.freeMassKg - s1.ledger.freeMassKg - sl.cost.massKg) < 0.000001 && absFloat(s1.tau - s0.tau - sl.cost.shipYears) < 0.000000001, Err(_) => false })
+        },
+        _ => false
+      }
+    },
+    _ => false
+  }
+}
+
+test "hopSpeeds (D-201): a short hop is offered fast, Design and slow, each at physics, more mass for less time; the key charges its card; runs recorded before are offered Design alone" { checkHopSpeeds(7) }
 
 -- D-200: a sweep's absences teach the galaxy estimate. At the hole, G1 checks 46,036 stars; the
 -- record keeps that count and the worlds kept. Under the D-200 rules the minds expected falls (a
@@ -1993,14 +2047,14 @@ test "holeLensPhysics: tides stop a fall at 2,190 r_s; the observing radius 1.36
 pure func checkHoleLens(seed: int) -> bool {
   let s0 = newGame(seed, holeSetup("standard"));
   let (s1, _) = driveSettled(s0, ["1s", "y"]);
-  let ls = filter(\a. a.kind == "lens", legal(s1));
+  let ls = filter(\a. a.kind == "lens" && endsWithG(a.key), legal(s1));
   match ls {
     [] => false,
     a :: _ => match stepKey(s1, a.key) {
       Err(_) => false,
       Ok((s2, evs)) => {
         let lensed = filter(\b. b.world == a.target && any(\o. startsWith(o.instrument, "lens:") && o.snr > 1000000.0, b.records), s2.beliefs);
-        s1.at == holeId() && all(\x. endsWithG(x.key), ls)
+        s1.at == holeId() && all(\x. x.choice == "design", ls) && any(\x. x.kind == "lens" && x.choice == "slow", legal(s1))
           && any(\r. contains(r, "hover 2.7 AU from the hole"), a.reasons) && any(\r. contains(r, "hydrogen line"), a.reasons)
           && any(\r. contains(r, "hovering against the hole's pull: 709 m/s a day"), a.reasons) && any(\r. contains(r, "on the line: S/N"), a.reasons)
           && a.cost.shipYears >= lensSettleYears() && a.cost.massKg > 0.0
@@ -2029,7 +2083,8 @@ pure func flatText(ls: [string]) -> string = join(" ", filter(\t. t != "", map(t
 
 pure func lensFlowAt(s0: GameState, word: string) -> bool {
   let v0 = observe(s0);
-  let lensKeys = map(\a. a.key, filter(\a. a.kind == "lens", v0.actions));
+  -- the Design speed's keys (D-201: the card's 1 to 3 reach the others, screens_test hopSpeedCard)
+  let lensKeys = map(\a. a.key, filter(\a. a.kind == "lens" && a.choice != "fast" && a.choice != "slow", v0.actions));
   let hint = find(\it. endsWith(it.key, " g"), nowItems(v0, 0));
   let reach = all(\k. any(\c. "${show(c.index)}g" == k && any(\it. it.key == "g" && it.action == k, nowItems(v0, c.index)), v0.candidates), lensKeys);
   match (hint, find(\c. any(\k. k == "${show(c.index)}g", lensKeys), v0.candidates)) {
@@ -2311,6 +2366,7 @@ export pure func loopVm(_u: int) -> string {
     ("deepSurvey", checkDeepSurvey(7) && checkDeepSurvey(10)),
     ("holeSurvey", checkHoleSurvey(7)),
     ("shortLegsPhysics", checkShortLegsPhysics(7)),
+    ("hopSpeeds", checkHopSpeeds(7)),
     ("sweepNulls", checkSweepNulls(7)),
     ("shortLivedGas", checkShortLivedGas()),
     ("ribbonStable", checkRibbonStable()),
@@ -2408,7 +2464,7 @@ pure func checkArchiveOffline(seed: int) -> bool = {
 pure func checkVoiceRecorded(seed: int) -> bool = {
   let said = "{curious} The light from that star left it before your grandmother was born, Captain.";
   let ins = [{ key: "v", note: None, ask: Some("What do you see?"), reply: Some(said), via: Some("live") }, input("W")];
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, inputs: ins };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, hopSpeeds: true, inputs: ins };
   let text = encodeRun(run);
   match decodeRun(text) {
     Err(_) => false,

@@ -8,7 +8,7 @@ module stapledons/sim/loop/screens_test
 import ./types (LensedView, HoleView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView, CrewView,
   CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
-  screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems, holeLine, mindsLine, sparkline, barIcons)
+  screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems, holeLine, mindsLine, sparkline, barIcons, hopSpeedsShown)
 import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits)
 import ./draw (lineCells, cells)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext)
@@ -262,6 +262,59 @@ pure func checkDeepSurveyCard() -> bool = allOf(flatMap(\vk. {
   && allOf(map(\w. { let c = frameOf(defaultProfile(), Chart, holeSweepView(), 0, w, 0); widthsOk(c, w) && not contains(c, "…") && contains(flatAll(c), "◆ makers? candidate · CF4, CFC-11") }, barWidths()))
 test "deepSurveyCard: G opens the deep survey's card and steps nothing; at the hole 1 to 3 switch preset; y takes it, x backs out; one [G] in the bar; a sweep's find is tagged on the Chart; 48 to 160 columns" { checkDeepSurveyCard() }
 
+-- D-201 (Mark, 2026-12-16): a short hop's speed is the captain's, on its card. At Sol every look
+-- and the deep survey are offered at three speeds (the kernel's choice "fast", "design", "slow"; keys
+-- Ngf, Ng, Ngs and Gf, G, Gs), the costs of the Sun's 604 AU look and the twelve-world tour; world 3
+-- can afford only the slow look.
+pure func speedAct(a: Action, suffix: string, choice: string, ship: float, earth: float, kg: float) -> Action =
+  { a | key: "${a.key}${suffix}", label: "${a.label} (${if choice == "design" then "Design" else choice})", choice: choice,
+    cost: { shipYears: ship / 365.25, earthYears: earth / 365.25, massKg: kg, lightAgeOnArrivalYears: None } }
+
+pure func speedsOf(a: Action) -> [Action] =
+  if a.kind == "lens" then (if a.key == "3g" then [speedAct(a, "s", "slow", 730.5, 730.5, 0.038)]
+    else [speedAct(a, "", "design", 59.6, 60.0, 0.47), speedAct(a, "f", "fast", 18.8, 20.0, 1.46), speedAct(a, "s", "slow", 730.5, 730.5, 0.038)])
+  else if a.kind == "deepsurvey" then [speedAct(a, "", "design", 281.7, 283.4, 2.02), speedAct(a, "f", "fast", 89.1, 94.6, 6.33), speedAct(a, "s", "slow", 3420.8, 3421.0, 0.17)]
+  else [a]
+
+export pure func hopView() -> View = { let b = solSurveyView(); { b | actions: flatMap(speedsOf, b.actions) } }
+
+-- hopSpeedCard: g opens a look on the Design speed (or, if only the slow one is open, on it); the
+-- card lists every speed with its ship time, Earth time and free mass, the open one marked; 1, 2
+-- and 3 switch while it is open, and y takes exactly the speed shown; the bar offers the other two.
+-- G does the same for the tour. A game before D-201 (no choice on its looks) shows no speeds. On a
+-- short terminal the card leads the screen with its speeds and keys.
+pure func checkHopSpeedCard() -> bool = {
+  let v = hopView()
+  let u0 = { ui(Chart) | selected: 2 }
+  let u3 = { ui(Chart) | selected: 3 }
+  let opened = keys(u0, v, ["g"])
+  allOf([opened.act == None, opened.ui.lens == "2g", (keys(u0, v, ["g", "1"])).ui.lens == "2gf", (keys(u0, v, ["g", "1"])).act == None,
+    (keys(u0, v, ["g", "1", "y"])).act == Some("2gf"), (keys(u0, v, ["g", "3", "y"])).act == Some("2gs"), (keys(u0, v, ["g", "3", "2", "y"])).act == Some("2g"),
+    (keys(u0, v, ["g", "y"])).act == Some("2g"), (keys(u0, v, ["g", "f", "y"])).act == Some("2gf"), (keys(ui(Chart), v, ["2", "g", "s", "y"])).act == Some("2gs"),
+    (keys(ui(Bridge), v, ["G", "f", "y"])).act == Some("Gf"), (keys(u0, lensView(), ["g", "s"])).ui.lens == "", (onKey((keys(u0, v, ["g", "1"])).ui, v, Input(Accept))).act == Some("2gf"),
+    (keys(u3, v, ["g"])).ui.lens == "3gs", (keys(u3, v, ["g", "2"])).ui.lens == "3gs", contains((keys(u3, v, ["g", "2"])).ui.message, "not enough free mass"),
+    (keys(ui(Bridge), v, ["G"])).ui.lens == "G", (keys(ui(Bridge), v, ["G", "1", "y"])).act == Some("Gf"), (keys(ui(Bridge), v, ["G", "3", "y"])).act == Some("Gs"),
+    hopSpeedsShown(lensView(), "2g") == [], hopSpeedsShown(holeSweepView(), "G2") == [], hopSpeedsShown(v, "2gf") == [1, 2, 3],
+    not contains(flatAll(frame(defaultProfile(), (keys(u0, lensView(), ["g"])).ui, lensView(), 100, 0)), "[2] Design")] ++
+  -- a short terminal (the phone's 60 x 24, 80 x 24): the card leads, its speeds and keys on screen
+  map(\wh. { let (w, h) = wh; let f = frame(defaultProfile(), opened.ui, v, w, h); let flat = squash(flatAll(f));
+    length(split(f, "\n")) <= h && contains(flat, "◉ Lens look at") && contains(flat, "▸ [2] Design +60 days +60 days 0.47 kg") && contains(flat, "[3] slow")
+      && contains(flat, "[y] take it: final") }, [(60, 24), (80, 24), (48, 20)]) ++
+  flatMap(\w. {
+    let f = frame(defaultProfile(), opened.ui, v, w, 0)
+    let flat = squash(flatAll(f))
+    let fs = frame(defaultProfile(), (keys(ui(Bridge), v, ["G", "3"])).ui, v, w, 0)
+    let three = frame(defaultProfile(), (keys(u3, v, ["g"])).ui, v, w, 0)
+    [widthsOk(f, w), not contains(f, "…"), widthsOk(fs, w), not contains(fs, "…"), widthsOk(three, w), not contains(three, "…"),
+     contains(flat, "speed ship Earth free mass"), contains(flat, "▸ [2] Design +60 days +60 days 0.47 kg"), contains(flat, "[1] fast +19 days +20 days 1.46 kg"),
+     contains(flat, "[3] slow +2.00 y +2.00 y 0.038 kg"),
+     contains(squash(flatBar(f)), "[1] fast"), contains(squash(flatBar(f)), "[3] slow"), not contains(squash(flatBar(f)), "[2] Design"),
+     contains(squash(flatAll(fs)), "▸ [3] slow +9.37 y +9.37 y 0.17 kg"), contains(squash(flatAll(fs)), "[1] fast +89 days +95 days 6.33 kg"),
+     contains(squash(flatAll(three)), "▸ [3] slow"), contains(squash(flatAll(three)), "[2] Design not enough free mass")]
+  }, barWidths()))
+}
+test "hopSpeedCard (D-201): a short hop's card lists fast, Design and slow with both clocks and the mass; 1 to 3 switch, y takes the one shown; G the same; none before D-201; 48 to 160 columns" { checkHopSpeedCard() }
+
 -- ------------------------------------------------------------------ checks
 
 pure func ui(s: ScreenId) -> Ui = { initialUi() | screen: s }
@@ -455,14 +508,15 @@ pure func reachable(v: View, k: string) -> bool = {
   any(\it. it.key == k, bar) || any(\ks. (keys(ui(Bridge), v, ks)).act == Some(k), [["G", "y"], ["G", "1", "y"], ["G", "2", "y"], ["G", "3", "y"]]) || any(\c. {
     let sel = if c.kind == "home" then 0 - 1 else c.index
     let picked = if c.kind == "home" then any(\it. it.key == "h", bar) else any(\it. it.action == "" && covers(it.key, c.index), bar)
-    picked && any(\it. it.action == k && (keys({ ui(Bridge) | selected: sel }, v, [it.key, "y"])).act == Some(k) || it.action == k && (keys({ ui(Bridge) | selected: sel }, v, [it.key])).act == Some(k), nowItems(v, sel))
+    picked && any(\it. it.action == k && (keys({ ui(Bridge) | selected: sel }, v, [it.key, "y"])).act == Some(k) || it.action == k && (keys({ ui(Bridge) | selected: sel }, v, [it.key])).act == Some(k)
+      || it.key == "g" && any(\n. (keys({ ui(Bridge) | selected: sel }, v, [it.key, n, "y"])).act == Some(k), ["1", "2", "3"]), nowItems(v, sel))
   }, allCands(v))
 }
 
 pure func screensOf() -> [ScreenId] = [Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help]
 
 pure func checkActionBar() -> bool = {
-  let views = [baseView(), plannedView(), surveyView(), cardView(), endedView(), lensView(), holeLensView(), plannedLensView(), lensedView(), solSurveyView(), holeSweepView()]
+  let views = [baseView(), plannedView(), surveyView(), cardView(), endedView(), lensView(), holeLensView(), plannedLensView(), lensedView(), solSurveyView(), holeSweepView(), hopView()]
   let widths = [48, 56, 60, 72, 80, 100, 160]
   allOf(map(\v. allOf(map(\a. reachable(v, a.key), v.actions)), views)) &&
   allOf(flatMap(\v. flatMap(\sel. {
@@ -614,7 +668,8 @@ export pure func screensDemo(n: int) -> string = {
      ("plans + survey", Plans, surveyView(), 0), ("log", Log, surveyView(), 0), ("notes", Notes, baseView(), 0), ("help", Help, baseView(), 0),
      ("crew", Crew, baseView(), 0), ("bridge, a crew card", Bridge, cardView(), 0),
      ("chronicle", Bridge, endedView(), 0)])
-  join("\n", blocks)
+  let card = "=== plans, a lens look's card with its speeds (D-201)\n${frame(p, (keys({ ui(Chart) | selected: 2 }, hopView(), ["g"])).ui, hopView(), 100, 0)}"
+  join("\n", blocks ++ [card])
 }
 
 test "screensDemo is deterministic" { screensDemo(0) == screensDemo(1) }
@@ -663,5 +718,5 @@ pure func checkBarColumns() -> bool = {
 test "barColumns: the bar's group icons are one cell each, and its groups start at the same offsets on every row, one to a row at 48 columns" { checkBarColumns() }
 
 export pure func screensVm(n: int) -> string =
-  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole()
+  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard()
   then "screens-ok" else "screens-BAD"

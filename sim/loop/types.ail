@@ -54,6 +54,11 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --                  in 30 days (no slower than 0.01 c), not at the conserve-mass profile's 0.9 c floor,
 --                  and a sweep's absences teach the galaxy estimate. A run recorded before D-200 has
 --                  no "survey_rules" in its header (0) and replays with the D-196 prices, as played
+--   hopSpeeds      D-201 (Mark, 2026-12-16): true, the captain picks the speed of a short hop on its
+--                  card (a lens look, a star's deep survey): fast, Design (the D-200 rule, the default)
+--                  or slow, each priced at physics (actions.hopSpeeds). A run recorded before D-201 has
+--                  no "hop_speeds" in its header (false) and is offered the Design speed only, as played.
+--                  Its own field, not a survey_rules version, so it moves apart from the observe rules
 --   opening        §1.7 (D-192): "hole", canon's opening: the run begins at emergence from the
 --                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
 --                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
@@ -82,6 +87,7 @@ export type Setup = {
   beacons: bool,
   hotRadiators: bool,
   surveyRules: int,
+  hopSpeeds: bool,
   opening: string,
   difficulty: string,
   stars: string
@@ -99,6 +105,7 @@ export pure func defaultSetup() -> Setup = {
   beacons: true,
   hotRadiators: false,
   surveyRules: 1,
+  hopSpeeds: true,
   opening: "sol",
   difficulty: "",
   stars: "embedded"
@@ -135,6 +142,7 @@ pure func holeSetupOf(prefix: string, d: string, n: float) -> Setup = {
   beacons: true,
   hotRadiators: false,
   surveyRules: 1,
+  hopSpeeds: true,
   opening: "hole",
   difficulty: d,
   stars: "embedded"

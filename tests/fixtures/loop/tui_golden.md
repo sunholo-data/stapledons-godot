@@ -371,11 +371,11 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
    [1g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's 
-     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
-     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for
-     an Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would   
-     take 202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus  
-     out to 0.60 ly                                                                                 
+     best record of it so far is S/N 847; speed Design: 0.116 c each way (30 days a leg, no slower  
+     than 0.010 c); fly 604 AU behind the Sun, opposite the world, and back; the Sun's gravity      
+     focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an Earth twin 4.3
+     ly away; an Earth twin's air and CF4 in under a second; night lights would take 202 days: not  
+     read; radio gains nothing here: the corona moves the hydrogen line's focus out to 0.60 ly      
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -435,11 +435,11 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
    [1g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's 
-     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
-     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for
-     an Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would   
-     take 202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus  
-     out to 0.60 ly                                                                                 
+     best record of it so far is S/N 847; speed Design: 0.116 c each way (30 days a leg, no slower  
+     than 0.010 c); fly 604 AU behind the Sun, opposite the world, and back; the Sun's gravity      
+     focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an Earth twin 4.3
+     ly away; an Earth twin's air and CF4 in under a second; night lights would take 202 days: not  
+     read; radio gains nothing here: the corona moves the hydrogen line's focus out to 0.60 ly      
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -499,11 +499,11 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
    [1g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's 
-     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
-     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for
-     an Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would   
-     take 202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus  
-     out to 0.60 ly                                                                                 
+     best record of it so far is S/N 847; speed Design: 0.116 c each way (30 days a leg, no slower  
+     than 0.010 c); fly 604 AU behind the Sun, opposite the world, and back; the Sun's gravity      
+     focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an Earth twin 4.3
+     ly away; an Earth twin's air and CF4 in under a second; night lights would take 202 days: not  
+     read; radio gains nothing here: the corona moves the hydrogen line's focus out to 0.60 ly      
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -563,11 +563,11 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
    [1g] Lens look at Alpha Centa +60 days ship  +60 days Earth  0.47 kg  not lensed yet: the ship's 
-     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
-     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for
-     an Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would   
-     take 202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus  
-     out to 0.60 ly                                                                                 
+     best record of it so far is S/N 847; speed Design: 0.116 c each way (30 days a leg, no slower  
+     than 0.010 c); fly 604 AU behind the Sun, opposite the world, and back; the Sun's gravity      
+     focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an Earth twin 4.3
+     ly away; an Earth twin's air and CF4 in under a second; night lights would take 202 days: not  
+     read; radio gains nothing here: the corona moves the hydrogen line's focus out to 0.60 ly      
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   

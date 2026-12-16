@@ -494,7 +494,9 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
       let restRows = actionRows({ v | actions: filter(\a. a.kind != "commit" && a.kind != "cancel", v.actions) }, w, false)
       -- Docked, the rests (wait, stare), the end and the radiators are in the action bar with their
       -- keys (each with its costs on the Bridge), so the compact list keeps every destination instead.
-      if v.phase == "planned" then chosenRows(v, w) ++ commitRows ++ card ++ restRows ++ list else card ++ list
+      -- An open lens look's (or deep survey's) card leads: it is the choice being made.
+      let lens = if lensOpen(u, v) then lensCardShort(v, u.lens) else []
+      if v.phase == "planned" then lens ++ chosenRows(v, w) ++ commitRows ++ card ++ restRows ++ list else lens ++ card ++ list
     }
   }),
   Chart => match candidateBy(v, u.selected) {
@@ -769,19 +771,24 @@ pure func starItems(v: View, sel: int) -> [HomeItem] =
 -- g looks at that world. Short enough for 48 columns (the bar is never clipped).
 pure func lensWord(v: View) -> string = if v.ship.at == "hole" then "the hole's lens" else "this star's lens"
 
-pure func lensKey(c: CandidateView) -> string = "${show(c.index)}g"
+-- A world's look opens on the Design speed (D-201), or, if the ship cannot afford it, the slow one,
+-- then the fast; a game before D-201 has Design alone (Ng).
+export pure func lensKeyIn(v: View, c: CandidateView) -> string = {
+  let base = "${show(c.index)}g"
+  match find(\k. legalHere(v, k), [base, "${base}s", "${base}f"]) { Some(k) => k, None => base }
+}
 
 -- The bar's word for it: "lens", or "hole lens" at the hole.
 pure func lensShort(v: View) -> string = if v.ship.at == "hole" then "hole lens" else "lens"
 
-pure func lensable(v: View) -> [CandidateView] = filter(\c. c.kind != "home" && legalHere(v, lensKey(c)), v.candidates)
+pure func lensable(v: View) -> [CandidateView] = filter(\c. c.kind != "home" && legalHere(v, lensKeyIn(v, c)), v.candidates)
 
 pure func lensItems(v: View, sel: int) -> [HomeItem] =
   if not starKeysLive(v) then [] else {
     let cs = lensable(v)
     match find(\c. isSel(c, sel), cs) {
       Some(c) => [{ key: "g", label: if length(c.lensed) > 0 then "◉ lensed: world ${show(c.index)} again, ${lensWord(v)}" else "look at world ${show(c.index)} through ${lensWord(v)}",
-        short: if length(c.lensed) > 0 then "${lensShort(v)} ${show(c.index)} again" else "${lensShort(v)} ${show(c.index)}", group: "LOOK", action: lensKey(c) }],
+        short: if length(c.lensed) > 0 then "${lensShort(v)} ${show(c.index)} again" else "${lensShort(v)} ${show(c.index)}", group: "LOOK", action: lensKeyIn(v, c) }],
       None => if length(cs) == 0 then [] else {
         let lo = foldl(\m c. minInt(m, c.index), 1000000, cs)
         let hi = foldl(\m c. maxInt(m, c.index), 0, cs)
@@ -796,23 +803,83 @@ pure func lensItems(v: View, sel: int) -> [HomeItem] =
 export pure func lensOpen(u: UiView, v: View) -> bool = u.lens != "" && legalHere(v, u.lens)
 
 pure func lensCardItems(u: UiView, v: View) -> [HomeItem] =
+  map(\n. { let a = speedName(v, hopKey(hopBase(u.lens), n)); { key: show(n), label: "speed: ${a}", short: a, group: "LOOK", action: "" } },
+    filter(\n. hopKey(hopBase(u.lens), n) != u.lens && legalHere(v, hopKey(hopBase(u.lens), n)), hopSpeedsShown(v, u.lens))) ++
   (if isSweepKey(u.lens) then map(\a. { key: substring(a.key, 1, 2), label: "preset ${a.key}", short: "preset ${a.key}", group: "LOOK", action: "" }, filter(\a. a.kind == "deepsurvey" && a.key != u.lens, v.actions)) else []) ++
   [{ key: "y", label: if startsWith(u.lens, "G") then "take the deep survey (final)" else "take the lens look (final)", short: "take it (final)", group: "LOOK", action: "" },
    { key: "x", label: "back out", short: "back out", group: "LOOK", action: "" }]
 
 -- A hole sweep's preset key: G1, G2, G3 (D-196).
-export pure func isSweepKey(k: string) -> bool = startsWith(k, "G") && k != "G"
+export pure func isSweepKey(k: string) -> bool = k == "G1" || k == "G2" || k == "G3"
+
+-- ------------------------------------------------------------------ hop speeds (D-201)
+-- A short hop (a lens look, a star's deep survey) offers three speeds on its card when the game
+-- does (actions.hopSpeeds): 1 fast (key Ngf, Gf), 2 Design (Ng, G; the default), 3 slow (Ngs, Gs).
+-- The card shows every speed the ship can afford, each with its cost on both clocks and in free
+-- mass (D-21); 1 to 3 switch while it is open, as the hole sweep's presets do.
+export pure func hopBase(k: string) -> string =
+  if isSweepKey(k) then k else if endsWith(k, "f") || endsWith(k, "s") then substring(k, 0, length(chars(k)) - 1) else k
+
+pure func hopSuffix(n: int) -> string = if n == 1 then "f" else if n == 3 then "s" else ""
+
+export pure func hopKey(base: string, n: int) -> string = "${base}${hopSuffix(n)}"
+
+-- The speeds this card offers: 1 to 3 when the kernel gives the look a speed (its choice), none in a
+-- game before D-201.
+export pure func hopSpeedsShown(v: View, k: string) -> [int] =
+  if isSweepKey(k) || k == "" then [] else
+  if any(\a. (a.kind == "lens" || a.kind == "deepsurvey") && hopBase(a.key) == hopBase(k) && a.choice != "", v.actions) then [1, 2, 3] else []
+
+pure func speedName(v: View, k: string) -> string = match find(\a. a.key == k, v.actions) {
+  Some(a) => if a.choice == "design" then "Design" else a.choice,
+  None => if endsWith(k, "f") then "fast" else if endsWith(k, "s") then "slow" else "Design"
+}
+
+-- A trip's time on the card: days under a year, then years.
+pure func tripTime(y: float) -> string = if y < 1.0 then dayCount(y) else "${years(y)} y"
+
+-- A hop's mass to two significant figures under 10 kg (fast and Design differ by a kilogram).
+pure func hopKg(x: float) -> string = if x >= 10.0 then kilograms(x) else if x >= 0.1 then "${fixed(x, 2)} kg" else "${fixed(x, 3)} kg"
+
+-- One speed's row: its key, its name, its cost on both clocks and in free mass; the open one marked.
+pure func speedRow(v: View, open: string, n: int) -> [Span] = {
+  let k = hopKey(hopBase(open), n)
+  let mark = if k == open then sp(Light, " ▸ ") else tx("   ")
+  match find(\a. a.key == k, v.actions) {
+    Some(a) => [mark, keycap(show(n)), sp(if k == open then Strong else Plain, " ${padText(speedName(v, k), 7)}"),
+      sp(Ship, padText("+${tripTime(a.cost.shipYears)}", 12)), sp(Earth, padText("+${tripTime(a.cost.earthYears)}", 12)), sp(Mass, hopKg(a.cost.massKg))]
+    None => [mark, keycap(show(n)), sp(Dim, " ${padText(speedName(v, k), 7)}not enough free mass")]
+  }
+}
+
+pure func speedRows(v: View, k: string) -> [[Span]] = map(\n. speedRow(v, k, n), hopSpeedsShown(v, k))
 
 -- The card: where the look goes, the gain, the S/N, the radio (the action's reasons, D-21), and
 -- what it costs on both clocks and in free mass, before the key.
 pure func lensCard(v: View, k: string) -> [[Span]] = match find(\a. a.key == k, v.actions) {
   None => [],
-  Some(a) => [[sp(Light, "◉ "), sp(Strong, a.label), sp(Dim, "  nothing moves until you take it")],
-    if a.kind == "deepsurvey" then [tx("   "), sp(Ship, "+${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${kilograms(a.cost.massKg)} free mass")]
-    else [tx("   "), sp(Ship, "+${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth"), sp(Mass, "  ${kilograms(a.cost.massKg)} free mass")]] ++
+  Some(a) => lensCardHead(v, a, k) ++
     map(\r. [sp(Dim, "   · "), tx(r)], a.reasons) ++
     (if isSweepKey(k) then [[tx("   "), keycap("1"), keycap("2"), keycap("3"), tx(" preset (now ${k})")]] else []) ++
-    [[tx("   "), keycap("y"), sp(Bad, " take it: final, the clocks move  "), keycap("x"), tx(" back out")], []]
+    [lensCardKeys(), []]
+}
+
+-- The card's head: what, its costs on both clocks and in free mass, and (D-201) its speeds, the
+-- choice, before the reasons.
+pure func lensCardHead(v: View, a: Action, k: string) -> [[Span]] =
+  [[sp(Light, "◉ "), sp(Strong, a.label), sp(Dim, "  nothing moves until you take it")],
+    if a.kind == "deepsurvey" then [tx("   "), sp(Ship, "+${years(a.cost.shipYears)} ship y"), sp(Earth, "  +${years(a.cost.earthYears)} Earth y"), sp(Mass, "  ${if hopSpeedsShown(v, k) == [] then kilograms(a.cost.massKg) else hopKg(a.cost.massKg)} free mass")]
+    else if hopSpeedsShown(v, k) != [] then [tx("   "), sp(Ship, "+${tripTime(a.cost.shipYears)} ship"), sp(Earth, "  +${tripTime(a.cost.earthYears)} Earth"), sp(Mass, "  ${hopKg(a.cost.massKg)} free mass")]
+    else [tx("   "), sp(Ship, "+${dayCount(a.cost.shipYears)} ship"), sp(Earth, "  +${dayCount(a.cost.earthYears)} Earth"), sp(Mass, "  ${kilograms(a.cost.massKg)} free mass")]] ++
+  (if hopSpeedsShown(v, k) == [] then [] else [[sp(Dim, "   ${padText("speed", 11)}"), sp(Ship, padText("ship", 12)), sp(Earth, padText("Earth", 12)), sp(Mass, "free mass")]] ++ speedRows(v, k))
+
+pure func lensCardKeys() -> [Span] = [tx("   "), keycap("y"), sp(Bad, " take it: final, the clocks move  "), keycap("x"), tx(" back out")]
+
+-- A short terminal (compactBody): the card leads with the choice, its keys, then its reasons.
+pure func lensCardShort(v: View, k: string) -> [[Span]] = match find(\a. a.key == k, v.actions) {
+  None => [],
+  Some(a) => lensCardHead(v, a, k) ++ (if isSweepKey(k) then [[tx("   "), keycap("1"), keycap("2"), keycap("3"), tx(" preset (now ${k})")]] else []) ++
+    [lensCardKeys()] ++ map(\r. [sp(Dim, "   · "), tx(r)], a.reasons) ++ [[]]
 }
 
 -- Every action open now, as the player keys it: the commit and the cancel, the star keys, then
@@ -825,10 +892,11 @@ export pure func nowItems(v: View, sel: int) -> [HomeItem] = {
 }
 
 -- D-196: one short [G] survey in the LOOK group; the card G opens shows the tour or, at the hole,
--- every preset (1 to 3 switch). Its action is the default: G at a star, G2 at the hole.
+-- every preset (1 to 3 switch). Its action is the default: G at a star (D-201: or, if the ship cannot
+-- afford the Design speed, Gs, then Gf), G2 at the hole.
 export pure func surveyDefault(v: View) -> string = {
   let ks = map(\a. a.key, filter(\a. a.kind == "deepsurvey", v.actions))
-  if any(\k. k == "G", ks) then "G" else if any(\k. k == "G2", ks) then "G2" else match ks { k :: _ => k, [] => "" }
+  match find(\k. any(\x. x == k, ks), ["G", "Gs", "Gf", "G2"]) { Some(k) => k, None => match ks { k :: _ => k, [] => "" } }
 }
 pure func surveyItems(v: View) -> [HomeItem] = {
   let k = surveyDefault(v)
@@ -1160,9 +1228,10 @@ pure func actionRows(v: View, w: int, withReasons: bool) -> [[Span]] =
   actionRowsOf(filter(\a. a.kind != "plan" && a.kind != "choose" && a.kind != "survey" && a.kind != "ask" && a.kind != "lens" && a.kind != "deepsurvey", v.actions), w, withReasons)
   ++ actionRowsOf(filter(\a. a.kind == "deepsurvey" && a.key == surveyDefault(v), v.actions), w, false)
 
--- The lens look at the selected star (loop-lab §1.6), on its card: the costs and the reasons.
+-- The lens look at the selected star (loop-lab §1.6), on its card: the costs and the reasons (D-201:
+-- the speed g opens on; its card lists the others).
 pure func lensRows(v: View, c: CandidateView, w: int) -> [[Span]] =
-  actionRowsOf(filter(\a. a.kind == "lens" && a.key == "${show(c.index)}g", v.actions), w, true)
+  actionRowsOf(filter(\a. a.kind == "lens" && a.key == lensKeyIn(v, c), v.actions), w, true)
 
 pure func actionRowsOf(acts: [Action], w: int, withReasons: bool) -> [[Span]] =
   flatMap(\a. {
