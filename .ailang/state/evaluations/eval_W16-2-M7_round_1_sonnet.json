@@ -1,0 +1,39 @@
+{
+  "sprint_id": "W16-2", "milestone": "M7", "round": 1,
+  "evaluator": "sonnet (claude-sonnet-5-5)", "reviewed_commit": "4508bcbc", "base": "296040f2", "plan_commit": "9c1f32cb",
+  "score_breakdown": {
+    "tests_pass": {"max": 20, "score": 20},
+    "lint_clean": {"max": 10, "score": 10},
+    "acceptance_criteria": {"max": 30, "score": 27, "note": "(a) closed for all four setup guards; (b) the RACE stress rule is evidenced only in the executor notes (batch 1: 2998/2/0, red), which I did not re-run"},
+    "code_quality": {"max": 15, "score": 12, "note": "8 LOC, exporter byte-identical; structural pins only; order and comment gaps"},
+    "documentation": {"max": 15, "score": 13, "note": "plan, JSON and notes present; sprint JSON status completed"},
+    "design_fidelity": {"max": 10, "score": 9}
+  },
+  "total": 91, "verdict": "PASS",
+  "blocking_findings": [],
+  "non_blocking_findings": [
+    "N1: M7.1-M7.4 are string-contains pins on normalized Perl, not behavioural checks. Presence of the text is all they prove. A guard moved to the wrong place keeps them green: sigaction(SIGCHLD) or exit 125 swapped to after fork() (mutation A_REORDER) passed 15/0 under --only=wrapper,signals. Restoring the mask before setpgrp in the child (B_CHILDORDER) also passed, which is probably benign.",
+    "N2: A commented-out copy of a guard satisfies its pin. Replacing the real sigaction guard with 'sigaction(SIGCHLD, $act); # sigaction(SIGCHLD, $act) or exit 125;' passed 15/0 (D_COMMENT). Contrived, but a cheap anchor (newline or preceding-token match, or an order check beside M5.2) would close it.",
+    "N3: The plan's reason for choosing structural pins is sound. An induced EINVAL from the restore is platform-dependent, and a guard whose failure path cannot be triggered cannot be tested live. But the order of the setup statements is not asserted for the sigaction and fork pair, although M5.2 asserts order for kill and reap. Adding an index comparison (sigaction < fork) is a one-line follow-up.",
+    "N4: The RACE stress evidence (rule b) lives only in the sprint JSON notes (batch 1 2998 ok, 2 setup, 0 other, rc 1). The plan's stop rule was applied correctly and the plan's 95% per-3000 estimate is consistent. I did not re-run the opt-in stress. Both deterministic reds (M5.2 and M6.2) are recorded as mandatory."
+  ],
+  "gates": {
+    "G1 test_playtest_exporter": {"rc": 0, "summary": "playtest-exporter: 239 passed, 0 failures (M7.1-M7.4 ok)"},
+    "test_pull_playtest_log.sh": {"rc": 0, "summary": "pull-playtest-log: 195 passed, 0 failures"},
+    "make uid-guard": {"rc": 0, "summary": "uid-guard: ok (569 .uid files)"},
+    "make script-gate-lint": {"rc": 0, "summary": "script-gate-lint: ok (333 --script invocations ...)"},
+    "make python-guard": {"rc": 0, "summary": "python-guard: ok (25 allowlisted, 0 awaiting AILANG port)"},
+    "scope": "git diff --numstat 296040f2 4508bcbc: test +8, sprint JSON, sprint plan; ui/playtest_exporter.gd identical (git diff --exit-code rc 0)"
+  },
+  "mutations": [
+    {"name": "MASK (drop 'or exit 125' on SIG_SETMASK)", "result": "red: only M7.1, 9/1, rc 1"},
+    {"name": "BLOCK (drop on SIG_BLOCK)", "result": "red: only M7.2, 9/1, rc 1"},
+    {"name": "ACTION (drop on sigaction)", "result": "red: only M7.3, 9/1, rc 1"},
+    {"name": "WAIT (drop on waitpid)", "result": "red: only M7.4, 9/1, rc 1"},
+    {"name": "C_WRONGOP (child restore with SIG_BLOCK)", "result": "red: M7.1 plus M6.3, M6.4, M6.5, M6.6 (behavioural checks catch it)"},
+    {"name": "A_REORDER (sigaction guard after fork)", "result": "survived (15/0, wrapper,signals)"},
+    {"name": "B_CHILDORDER (restore before setpgrp in child)", "result": "survived (15/0)"},
+    {"name": "D_COMMENT (real guard dropped, copy kept in a comment)", "result": "survived (15/0)"}
+  ],
+  "notes": "All mutations were run in this clone's ui/playtest_exporter.gd and restored from a byte copy (cmp ok). git status is clean apart from this report. Items (a) and (b) are closed. The wrapper has six 'or exit 125' setup guards: block, sigaction, fork-defined, setpgrp, restore and waitpid. M5.2 pins the fork and setpgrp guards and M7 pins the other four, so the set is complete as string presence. Behavioural coverage of guard-failure paths is not feasible without inducing syscall failure, so the structural choice is defensible."
+}

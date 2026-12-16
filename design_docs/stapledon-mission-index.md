@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 179 | 2026-12-16 | W16-2 M7 BUILT (draft PR #544, plan `9c1f32cb`, code `4508bcbc`): the F9 upload wrapper's four unpinned `or exit 125` setup guards (signal block, C... |
 | 178 | 2026-12-16 | W16-2 M6 BUILT (draft PR #544, plan `bc2f12f0`, code `296040f2`): the F9 upload's 1-in-1,000 bogus status 125 from the parent/child `setpgrp` race ... |
 | 177 | 2026-12-15 | W16-2 M5 BUILT (draft PR #544, plan `682dd265`, code `a937c27d`): the F9 upload wrapper kills the CLI's process group while the leader is still an ... |
 | 176 | 2026-12-15 | Nightly triage, no build: main's nightly now runs out of its 9,000 s bound since loop-lab #546 (`bridge-monitors-test` stopped mid-run, 13 closure ... |
