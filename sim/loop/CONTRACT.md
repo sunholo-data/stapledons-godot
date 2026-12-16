@@ -233,8 +233,11 @@ nothing. The View carries only the beliefs, as for leakage.
 ## The lens look (loop-lab §1.6)
 
 At rest at a star, `<n>g` (kind `lens`, one per destination on the chart, the TUI's `g` after
-picking the star) flies out along the star's focal line opposite world `n`, holds there 90 days
-(Design), and flies back (step.lensStep). The focal point is where rays passing at 1.05 stellar
+picking the star) flies out along the star's focal line opposite world `n`, holds there as long
+as its reading needs, and flies back (step.lensStep). D-196: the hold is the longest reading that
+fits 90 days (Design, the canon's "months"), at least `lens.lensSettleYears` (10 minutes, Design:
+braking onto the line, pointing and settling); a reading that would take longer is not taken and the
+card says so (`night lights would take 202 days: not read`). The focal point is where rays passing at 1.05 stellar
 radii meet (604 AU for the Sun; observe lens.focusAtImpactM), and the trip both ways is priced as
 a leg (the conserve-mass profile to that point). The card (`reasons`) shows the distance, the
 gain at 1 micron, the S/N an Earth twin at that distance would reach, and that the radio gains
@@ -243,7 +246,13 @@ whole look: ship years and Earth years (the trip's ship and coordinate time both
 integration) and the trip's mass both ways. On the line the dish listens the integration and the
 telescope records the world through the lens (truth.lensScan): its planet, oxygen or
 oxygen-methane, and the red edge, at the lensed S/N; those records replace the world's earlier
-telescope records. Events: `lens`, the rest's news and marks, `observe`, any `signal`, `lens`.
+telescope records. From D-196 it also reads the technosignatures in that light (evidence.lensLook,
+sunholo/observe 0.5.0 techno): record quantities `cf4` (CF4, an industrial gas that outlives its
+makers by hundreds of thousands of years), `cfc11` (CFC-11, only while they make it) and
+`night_lights` (city lights at Earth's level), each with its own reading time. These join the
+ship's ledger like radio records (`radioLedger`), so one reading makes a candidate and a second
+at another time confirms (evidence.technoStatus); a world's signals then carry `technosignature:
+candidate` or `technosignature: confirmed`. Events: `lens`, the rest's news and marks, `observe`, any `signal`, `lens`.
 A crew card that stops the rest early cuts the integration to the time held on the line.
 
 **The ship's log of its looks** (Mark, 2026-12-15: three looks at one star before he knew what `g`
@@ -278,6 +287,52 @@ Chart; the Log). A lensed world is marked `◉ lensed · the Sun, Earth year 4` 
 Chart and the Plans lists and `◉ lensed through the Sun's lens, Earth year 4: S/N 7.2e9` on its card
 (`screens_test lensBar`, `lensCard`, `lensed`; `loop-test lensFlow`).
 
+## The deep survey (D-196)
+
+`G` (kind `deepsurvey`) is the lens look made into a tour; its cost is the whole tour.
+
+**At a star** (key `G`): every world on the chart not yet lensed through this lens, in nearest-
+neighbour order over their directions (observe survey.tourOrder, a heuristic), each leg priced as a
+leg (the conserve-mass profile, `actions.legTo`), each stop held as long as its reading needs (a
+single look's hold), then the flight back. The card lists the stops in order with what each adds
+(`first look at its air` or `sharper`), the worlds skipped (already lensed here), the totals and
+the radio line. The step runs the tour as rests on the line (crew cards may stop it; the stops read
+so far are kept and logged as looks). Events: `deep_survey` at the start, one per stop and at the
+end.
+
+**At the hole** (keys `G1` `G2` `G3`): a blind sweep of the stars the ship knows, not the worlds it
+knows. With no corona a dark lens finds a star's habitable zone in its image plane in under a second
+(observe survey.offImageDwellS: 0.0094 s at 100 ly, 0.94 s at 1,000 ly, OB-213), so the ship hovers
+on the focal line of every FGK star the catalogue holds within a radius, 2.69 AU out, hopping
+between them. The targets come from one function, `actions.catalogueStars(radiusLy)` (today the
+disc model, `universe.canonDisc` × the FGK share 0.20; it will read the REACH catalogue when that
+lands). The presets trade time against mass and reach:
+
+| Key | Radius | Hop speed | Stars | Tour (estimated) | Ship y | Earth y | kg |
+|---|---|---|---|---|---|---|---|
+| `G1` | 300 ly | 0.01 c | 46,036 | 1,826 AU | 3.8 | 3.8 | 921 |
+| `G2` | 1,000 ly | 0.005 c | 1,339,732 | 9,828 AU | 56.6 | 56.6 | 13,397 |
+| `G3` | 1,000 ly | 0.01 c | 1,339,732 | 9,828 AU | 41.0 | 41.0 | 26,796 |
+
+Tour length: observe survey.nnTourLengthEstimate (0.8905 √(n · 4πr²) plus out and back). Each hop
+costs the photon drive m_eff · 2 atanh β (survey.hopMassKg), never the 0.9 c cruise floor a leg
+costs elsewhere; each star costs the settle floor (10 minutes, Design); the sweep's whole Earth time
+costs the hover. The sweep reads gases only (CF4, CFC-11); night lights and radio need a single
+look. It keeps only stars whose light shows an industrial gas: such a world appears on the chart
+with its records and the technosignature candidate; a star whose light shows nothing is not kept
+(the ship learns nothing it would show). The light read at each star left it when the sweep passed
+that star (the sweep goes round the sky in longitude about the hole, `truth.sweepAt`).
+`GameState.sweeps` ([`SweepDone`] `{lensAt, radiusLy, done}`) records how much of each sweep is
+done; a crew card stops a sweep part-way (its share of the mass is charged), and the key later
+costs only the rest; a wider sweep's progress covers a narrower one. Events: `deep_survey` at the
+start and at the end ("The sweep is done" or "The sweep stops", with what it found).
+
+**In the TUI.** The bar shows one `[G] survey` in the ◉ LOOK group (its key opens the default: `G` at a
+star, `G2` at the hole), and the Plans list shows that default with its totals. `G` opens the card on the Plans panel as `g` does (nothing steps): the
+reasons, every preset's costs, and at the hole `[1][2][3] preset (now G2)`; `1` to `3` switch
+preset, `y` or Enter takes it, `x` or Esc backs out. On the Chart a world with technosignature
+records carries `◆ makers? candidate · CF4, CFC-11` (or `confirmed`) under its row.
+
 ## Canon's opening and the rogue black hole (loop-lab §1.7, D-192)
 
 `make play` starts canon's opening (`SETUP=canon-$(DIFFICULTY)`, `DIFFICULTY=standard` by default, 24,000 years;
@@ -300,15 +355,18 @@ arrival the ship is at the hole (`at` `hole`) and rests with it as it moves.
 Earth's astrometry once the news has reached Earth and the confirmation could have reached the
 ship), `earthConfirmed`. What canon says is seen; never the pass distance (D-68).
 
-**The lens at the hole.** At rest at the hole, `<n>g` falls freely down the hole's focal line
-opposite world `n` (lens.darkLens, observe 0.4.1): from rest at the radius whose 90-day proper-time
-fall ends at the tide limit (0.1 g across the ship's 100 m: 2,190 r_s, 64,700 km; 1.36e7 r_s,
-2.69 AU), a flip of 0.0214 c there and the climb back: 180 days on the line. The cost is the trip
-to the top of the fall both ways (as a star's lens look) plus the two halves on the line (both
-clocks) and the flip's mass, m_eff × 2 atanh β (0.043 kg). The card shows the fall, the gain at
-1 micron (1.17e12, rising 1.1 % to the bottom), the S/N for an Earth twin, the radio gain at the
-hydrogen line (5.5e6: a black hole has no corona), the tides and the flip. On the line the dish
-hears the world that much louder (evidence.lensRadio); its records join the radio ledger.
+**The lens at the hole.** At rest at the hole, `<n>g` hovers on the hole's focal line opposite
+world `n` (lens.darkLens, observe 0.4.1; D-196, Mark 2026-12-15: "a black hole is the galaxy's
+observatory"). The observing radius is the top of what was a 90-day fall to the tide limit
+(1.36e7 r_s, 2.69 AU); the gain does not depend on where on the line the ship is, so it does not
+fall. Hovering there against 8.2e-3 m/s² is 709 m/s a day, which the photon drive pays at
+m_eff Δv / c: 2.4e-6 kg a day (observe 0.6.0 survey.hoverDvPerDayMs, OB-210; lens.hoverKg). The
+hold is sized by the reading, as at a star. The cost is the trip there both ways, the hold on both
+clocks, and the hover's mass. The card shows the hover, the gain at 1 micron (1.17e12), the hold
+and the S/N for an Earth twin, what it reads, the radio gain at the hydrogen line (5.5e6: a black
+hole has no corona) and the hover's Δv and mass. On the line the dish hears the world that much
+louder (evidence.lensRadio); its records join the radio ledger. Before D-196 the ship fell 90 days
+down the line, flipped at 0.0214 c and climbed 90 days back.
 
 **At N.** When Earth's clock reaches N the run ends (`earth_clock`, the text "the rogue black hole
 passes the Sun") and `ChronicleView.fate` (Option[`FateView`]) says what became of Earth: `fate`
@@ -337,7 +395,7 @@ mutinyEnds`).
 | Field | Meaning |
 |---|---|
 | `key` | What the player types |
-| `kind` | `plan` `commit` `cancel` `choose` `survey` `wait` `study` `stare` `lens` `build` `ask` `end` |
+| `kind` | `plan` `commit` `cancel` `choose` `survey` `wait` `study` `stare` `lens` `deepsurvey` `build` `ask` `end` |
 | `label` | Short words, no numbers |
 | `target` | World id for plan/commit (`Sol` for home); decision id for choose/survey |
 | `choice` | Burn profile id (`conserve_mass`, `standard_cruise`, `relativistic_push`) for plan/commit; option id for choose/survey |
@@ -359,7 +417,7 @@ from events alone.
 | `captainAge` | Captain's age (30 + shipYears) |
 | `newestLightYears` | The Earth year whose light is the newest reaching the ship |
 | `sentYears` | For light-cone news: the Earth year it was sent; `None` otherwise |
-| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `study` `stare` `lens` `build` `signal` `crew` `ask` `voice` `hole` `ending` |
+| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `study` `stare` `lens` `deep_survey` `build` `signal` `crew` `ask` `voice` `hole` `ending` |
 | `title`, `text` | Short words |
 | `needsDecision` | True on the event a jump stopped at |
 
@@ -399,7 +457,7 @@ offline line, undamaged.
 | `clocks` | `Clocks` | `shipYears`, `earthYears`, `captainAge`, `endAge`, `earthClockYears`, `earthYearsLeft`, `newestLightYears`, `newestLightAgeYears` |
 | `ship` | `ShipView` | `at`/`atName` (empty in flight), position `x y z` (ly), `distanceFromSolLy`, `freeMassKg`, `startMassKg`, `water`, `garden`, `cohesion`, `archiveTrust`, `signalIntel`, `calibration` (0..1), `legsFlown`, `radiatorK`, `hotRadiatorsAt`, `baskKgPerYear`, `baskedKg` (see "Basking") |
 | `needs` | `NeedsView` | finder.shipNeeds: ranked resource tightness, the tightest, the crew's need |
-| `candidates` | [`CandidateView`] | Listed while `docked`, `planned` or `survey` (empty in a `decision` and once `ended`). The chart: world, host, name, kind (`techno` `bio` `hz`), sure, snr, distance, light age now, signals, belief now, `livingNow` (chance of any living state in the ship's belief now, `strategy_decisions.livingProbOf`), `techNow` (chance of minds, `techProbOf`), `ageNote` (D-193: what the star's published age does to the chances, where it matters, e.g. `young star, 1.1 Gyr: too young for complex life`; at most 52 columns; `""` otherwise; from the estimate, never the hidden age; JSON `age_note`), three `ProfileView`s, and `lensed` ([`LensedView`], the ship's own lens looks at this world, oldest first: `earthYears` when done, `lens` (`the Sun`, a star's name, `the hole`), `at` (where the ship rested), `snr` (the best S/N of the look's lensed records; 0 too faint), `radio` (focused too, a dark lens); JSON `lensed` with `earth_years` `lens` `at` `snr` `radio`; see "The lens look") |
+| `candidates` | [`CandidateView`] | Listed while `docked`, `planned` or `survey` (empty in a `decision` and once `ended`). The chart: world, host, name, kind (`techno` `bio` `hz`), sure, snr, distance, light age now, signals (the quantities detected; D-196 adds `technosignature: candidate` or `technosignature: confirmed`), belief now, `livingNow` (chance of any living state in the ship's belief now, `strategy_decisions.livingProbOf`), `techNow` (chance of minds, `techProbOf`), `ageNote` (D-193: what the star's published age does to the chances, where it matters, e.g. `young star, 1.1 Gyr: too young for complex life`; at most 52 columns; `""` otherwise; from the estimate, never the hidden age; JSON `age_note`), three `ProfileView`s, and `lensed` ([`LensedView`], the ship's own lens looks at this world, oldest first: `earthYears` when done, `lens` (`the Sun`, a star's name, `the hole`), `at` (where the ship rested), `snr` (the best S/N of the look's lensed records; 0 too faint), `radio` (focused too, a dark lens); JSON `lensed` with `earth_years` `lens` `at` `snr` `radio`; see "The lens look") |
 | `home` | Option[`CandidateView`] | The leg home (kind `home`, keys `hc hs hp`), when away from Sol (also listed, keyless, during `survey`) |
 | `plan` | Option[`PlanView`] | The chosen, uncommitted plan |
 | `decision` | Option[`DecisionView`] | The decision the captain must answer (phase `decision` or `survey`) |
@@ -410,7 +468,7 @@ offline line, undamaged.
 | `actions` | [`Action`] | Same as `legal(s)` |
 | `ending` | Option[`ChronicleView`] | Once ended: kind (`captain_died`, `earth_clock`, `ended_at_sol`, `mutiny`), legs, stars visited, totals, every hindsight, and `universe` (`UniverseView`, below); in canon's opening `fate` (`FateView`, see "Canon's opening"). Facts only, no score |
 | `hole` | Option[`HoleView`] | Canon's opening only: the rogue black hole as the ship knows it (see "Canon's opening") |
-| `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `stare`, `lens`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
+| `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `stare`, `lens`, `deepsurvey`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
 | `crew` | `CrewView` | Ship life (L2): `on`, `total` aboard, `births`, `deaths`, `birthPolicy` (`encourage` `hold` `restrict`), `birthRate` (the policy's births a year per 1,000 adults aged 20 to 44) and `moodBirthRate` (what the people's mood lets through now: the policy's rate × the calm share × the trusting share, crew_core 0.7.0), `calm` and `trusting` (shares), `unrest` (per mille), `warned`, `growthMassKg` (the drive mass the people beyond the founders cost, 70 kg each, RES-43), `shipborn`, `oldest`, `cohorts` (per department: `headcount`, `mood` and `trust` as band counts, `pressure`, `shipborn`) and `faces` (the five officers: role, name, department, age, emotion, trust, generation). `on` false: the rest is zero |
 | `galaxy` | `GalaxyView` | The ship's estimate of how crowded the galaxy is (D-187): `radiusLy` (3,000), `habitableWorlds` within it, `livingShare` (an unseen habitable world's chance of life now), `livingExpected`, `mindsExpected` (means), `noMindsChance` (none with minds now), `worldsLearned`, `arrivalsLearned`, `mindsTrail` (`mindsExpected` after each change of the estimate, oldest first, the prior's first; JSON `minds_trail`). From the ship's knowledge alone: the literature's prior (Sandberg, Drexler & Ord 2018, via `sunholo/worlds` `ensemble`) weighted by the fair census worlds and arrivals it has seen; the Bridge's `◎ minds` line, whose sparkline is `mindsTrail` |
 | `biology` | `BiologyView` | D-190: `here` (the kind of life the ship can study where it rests: `microbial`, `complex`, `remnant`, or ""), the share learned of each kind (0..1), `studyYears` (see "Studying a living world") |
@@ -537,7 +595,7 @@ percent; pitch in cents, played as a rate of 2^(cents/1200)). `key` is the sha25
 |---|---|---|---|
 | spire | `cue/1\|spire` | the game starts (a loop) | `spire_hum`, 6 % (Godot's −24 dB) |
 | drive | `cue/1\|drive\|cents=N\|profile=P` | a commit (`kind` commit) | `commit_seal`, then `drive_boost` at 1.2 s, N = round(400 · acosh γ) cents, at most 1,200, from the plan's own cruise γ |
-| lens | `cue/1\|lens` | a lens look | `lens_ring` |
+| lens | `cue/1\|lens` | a lens look or a deep survey (`kind` lens or deepsurvey) | `lens_ring` |
 | arrival | `cue/1\|arrival` | an `arrival` event | `arrived` |
 | world | `cue/1\|world\|world=ID\|traits=T` | an arrival whose fresh hindsight found minds (`look.state` technological) | `worldScore`: the world's signal from sha256(`world-signal/1\|ID\|traits=T`): one of three voices, its root, a pentatonic motif, a rhythm, counting (1 2 3 4) or the prime ladder (2 3 5), then the held carrier; T is 16 hex digits of the sha256 of the biosphere's schema and key (D-194), or `none` |
 

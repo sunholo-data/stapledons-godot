@@ -212,7 +212,9 @@ func paint(ctx: Ctx, handle: TerminalSession, s: Session, p: PictureRef) -> Resu
           appendFile("${dir}/local.ndjson", "${encode(jo([kv("key", js(p.key)), kv("canonical", js(canonicalText(p.conds))), kv("sha256", js(pt.sha256)), kv("ext", js(ext)),
             kv("model", js(pt.model)), kv("seed", jint(if s.seed < 0 then 0 - s.seed else s.seed)), kv("prompt_sha256", js(sha256Hex(p.prompt))), kv("usd", jnum(pt.usd)),
             kv("generated", jb(true)), kv("source", js("live"))]))}\n")
-          waitBaked(handle, "${dir}/baked/${pt.sha256}.cells", 50)
+          -- The bake writes .cells, .six and then .web.jpg: with the companion page on, wait for
+          -- the last of them, so the arrival's picture can be sent at once.
+          waitBaked(handle, "${dir}/baked/${pt.sha256}.${if mediaSends(ctx) then "web.jpg" else "cells"}", 50)
           Ok(pt.sha256)
         }
       }
@@ -352,6 +354,7 @@ func sendAll(ctx: Ctx, ss: [Sample], cs: [CueRef]) -> () ! {IO, FS} = match cs {
 pure func takeWhile(p: (CueRef) -> bool, xs: [CueRef]) -> [CueRef] = match xs { x :: rest => if p(x) then x :: takeWhile(p, rest) else [], [] => [] }
 
 -- The picture shown now, sent to the page (Godot's 512-pixel bake, <sha256>.web.jpg).
+-- Sending publishes the file into mediaDir; it is not sent until the bake has written it.
 func sendPicture(ctx: Ctx, s: Session) -> () ! {IO, FS} =
   if not mediaSends(ctx) || ctx.args.pictures == "" then () else match (view(s).hindsight, pictureNow(s)) {
     (Some(h), Some(r)) => if r.sha256 == "" then () else {
@@ -362,6 +365,36 @@ func sendPicture(ctx: Ctx, s: Session) -> () ! {IO, FS} =
       } else ()
     },
     _ => ()
+  }
+
+-- A picture is pending while it is shown but not yet published to the page: the bake was slower
+-- than waitBaked. The published file is the record that it was sent, so no state is kept.
+func picturePending(ctx: Ctx, s: Session) -> bool ! {FS} =
+  if not mediaSends(ctx) || ctx.args.pictures == "" then false else match (view(s).hindsight, pictureNow(s)) {
+    (Some(_), Some(r)) => r.sha256 != "" && not fileExists("${ctx.args.mediaDir}/${r.sha256}.web.jpg"),
+    _ => false
+  }
+
+-- How often a pending picture is retried while the game waits for a key (ms), and for how many
+-- polls (120 s) before the wait goes back to blocking, so a bake that never comes cannot keep
+-- the game spinning. A key or a resize starts the count again.
+pure func picturePollMs() -> int = 1000
+pure func picturePolls() -> int = 120
+
+-- A key read: readEvent's event in the terminal UI's terms; None when the terminal failed.
+func readKey(session: TerminalSession, ms: int) -> Option[KeyEvent] ! {IO} =
+  match readEvent(session, ms) { Ok(e) => Some(normalize(e)), Err(_) => None }
+
+-- Wait for a key while a picture is pending, sending it when the bake lands. Returns the key (or
+-- resize); NoInput once the picture went out, so the loop redraws and blocks as before. These
+-- polls never reach the session: no digit is pending here, and nothing is recorded.
+func awaitPicture(ctx: Ctx, session: TerminalSession, s: Session, left: int) -> Option[KeyEvent] ! {IO, FS} =
+  if left <= 0 then readKey(session, 0 - 1) else match readKey(session, picturePollMs()) {
+    Some(NoInput) => {
+      sendPicture(ctx, s)
+      if picturePending(ctx, s) then awaitPicture(ctx, session, s, left - 1) else Some(NoInput)
+    },
+    other => other
   }
 
 -- A page that joins late (a new tab, a resize after attaching): the spire's hum and the picture
@@ -498,9 +531,12 @@ func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows:
   } else {
     let sent = sendCues(ctx, s, false)
     draw(ctx, sent, cols, rows)
-    match readEvent(session, if digitsPending(sent) then digitWindowMs() else 0 - 1) {
-      Err(_) => { sent | ui: { sent.ui | quit: true } },
-      Ok(e) => match normalize(e) {
+    let got = if digitsPending(sent) then readKey(session, digitWindowMs())
+      else if picturePending(ctx, sent) then awaitPicture(ctx, session, sent, picturePolls())
+      else readKey(session, 0 - 1)
+    match got {
+      None => { sent | ui: { sent.ui | quit: true } },
+      Some(e) => match e {
         Sized(c, r) => {
           resend(ctx, sent)
           nativeLoop(ctx, session, sent, c, r)

@@ -108,7 +108,7 @@ pure func driveHoldsForPlan(p: ShipParams, pl: Plan) -> bool =
     Some(pis) => brakeHoldsAgainstDrag(p.mEffKg, accelSI(pl.trip.a), pis.peak.nEff, pl.trip.phiPeak, p.bubbleRadiusM)
   }
 
-pure func evaluateBurnProfile(
+export pure func evaluateBurnProfile(
   p: ShipParams,
   fromPos: Vec3,
   targetId: string,

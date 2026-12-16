@@ -11,7 +11,7 @@ module stapledons/sim/lab_voyage
 -- (sim/lab_source) and pure captain strategies (sim/lab_strategy).
 --
 -- Pure and strict-VM clean. Never imports sim/calibrate or Detect.response.
-import ./evidence (Target, Observation, Quantity, QPlanet, QOxygen, QOxygenMethane, QRedEdge, QLeakage,
+import ./evidence (Target, Observation, Quantity, QPlanet, QOxygen, QOxygenMethane, QRedEdge, QLeakage, QCf4, QCfc11, QNightLights,
   Level, Strong, observeAtStop, detections, ledgerText)
 import ./data/detect (Suite, shipSuite)
 import ./lab_source (WorldSource, ResolvedUniverse, provenanceOf, farFieldTechPool, queryStopTargets,
@@ -61,6 +61,9 @@ pure func leadKindOf(q: Quantity) -> LeadKind =
   match q {
     QLeakage => LeadTechno,
     QBeacon => LeadTechno,
+    QCf4 => LeadTechno,
+    QCfc11 => LeadTechno,
+    QNightLights => LeadTechno,
     QOxygen => LeadBio,
     QOxygenMethane => LeadBio,
     QRedEdge => LeadBio,

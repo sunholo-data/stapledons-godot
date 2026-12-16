@@ -90,6 +90,12 @@ loop-minds: ## R3-LOOP-LAB: minds in reach per seed and universe mode (a finding
 	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry main --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(MINDS_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
 	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry mainBeacons --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(BEACON_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
 
+.PHONY: loop-survey
+loop-survey: ## D-196: the deep survey's finds (G from Sol, the lensable ceiling, the hole's blind sweep G1-G3), select and pure; a finding, not a gate
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --strict-bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry mainSurvey --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(BEACON_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --strict-bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry mainLensable --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(BEACON_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
+	@env -u AI_LIVE $(AILANG) run --quiet --bytecode --strict-bytecode --caps IO --max-recursion-depth 1000000 --package-dir sim --entry mainHole --args-json '{"seeds":$(MINDS_SEEDS),"universes":[$(BEACON_UNIVERSES)],"setups":[$(MINDS_SETUPS)]}' sim/tools/loop_minds.ail
+
 BIO_SEEDS ?= [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,200]
 .PHONY: loop-biospheres
 loop-biospheres: ## D-194: how varied the seeded biospheres are (living worlds, distinct keys, worlds per bucket, examples); a finding, not a gate

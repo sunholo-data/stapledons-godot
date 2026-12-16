@@ -31,7 +31,7 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens                                    
+ ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
  ←→ panels  n note  q quit                                                                          
@@ -66,7 +66,7 @@ sensors  █▋░░░░░░░░░░░░░░ calibrated 10%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens                                    
+ ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
  ←→ panels  n note  q quit                                                                          
@@ -99,7 +99,7 @@ chance of life now                  destinations                       ly  light
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens                                    
+ ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
  ↑↓ stars  ←→ panels  Esc Bridge  n note  q quit                                                    
@@ -139,7 +139,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 1                            
+ ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 1  [G] survey                
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
@@ -181,7 +181,7 @@ reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
    offer vs need  water ┃█░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 2                            
+ ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 2  [G] survey                
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
@@ -222,7 +222,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 1                            
+ ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 1  [G] survey                
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
@@ -264,7 +264,7 @@ reason card [12] ○ Epsilon Eridani · world 1 · habitable zone · none · 10.
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 12                           
+ ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 12  [G] survey               
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
@@ -305,7 +305,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 1                            
+ ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 1  [G] survey                
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
@@ -346,7 +346,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 1                            
+ ▶ GO      [1-12] star  [c] conserve  [s] cruise    ◉ LOOK    [g] lens 1  [G] survey                
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
@@ -370,11 +370,12 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  not lensed yet: the ship's    
-     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
-     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 days on the line: S/N 4.5e10  
-     for an Earth twin 4.3 ly away; radio gains nothing here: the corona moves the hydrogen line's  
-     focus out to 0.60 ly                                                                           
+   [1g] Lens look at Alpha Centa +3 days ship  +8 days Earth  6 kg  not lensed yet: the ship's best 
+     record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back; the   
+     Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an 
+     Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would take 
+     202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus out to
+     0.60 ly                                                                                        
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -406,9 +407,10 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
+   [G] Deep survey through the  0.04 ship y  0.09 Earth y  39 kg                                    
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 1                            
+ ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 1  [G] survey                
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
@@ -432,11 +434,12 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  not lensed yet: the ship's    
-     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
-     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 days on the line: S/N 4.5e10  
-     for an Earth twin 4.3 ly away; radio gains nothing here: the corona moves the hydrogen line's  
-     focus out to 0.60 ly                                                                           
+   [1g] Lens look at Alpha Centa +3 days ship  +8 days Earth  6 kg  not lensed yet: the ship's best 
+     record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back; the   
+     Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an 
+     Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would take 
+     202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus out to
+     0.60 ly                                                                                        
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -468,9 +471,10 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
+   [G] Deep survey through the  0.04 ship y  0.09 Earth y  39 kg                                    
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 1                            
+ ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 1  [G] survey                
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
@@ -494,11 +498,12 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  not lensed yet: the ship's    
-     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
-     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 days on the line: S/N 4.5e10  
-     for an Earth twin 4.3 ly away; radio gains nothing here: the corona moves the hydrogen line's  
-     focus out to 0.60 ly                                                                           
+   [1g] Lens look at Alpha Centa +3 days ship  +8 days Earth  6 kg  not lensed yet: the ship's best 
+     record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back; the   
+     Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an 
+     Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would take 
+     202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus out to
+     0.60 ly                                                                                        
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -530,9 +535,10 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
+   [G] Deep survey through the  0.04 ship y  0.09 Earth y  39 kg                                    
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 1                            
+ ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 1  [G] survey                
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
@@ -556,11 +562,12 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
    [1p]  push     ▰▱▱▱▱   0.03  ▰▱▱▱▱   4.32  ×148       ▰▰▰▱▱     43 kg    8.64 y                  
    at arrival (cruise): alive 0%  minds 0%                                                          
    offer vs need  water ┃░░░░░  mass ░░░░░░  power ░░░░░░                                           
-   [1g] Lens look at Alpha Centa +93 days ship  +98 days Earth  6 kg  not lensed yet: the ship's    
-     best record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back;  
-     the Sun's gravity focuses its light 1.2e11 times at 1 micron; 90 days on the line: S/N 4.5e10  
-     for an Earth twin 4.3 ly away; radio gains nothing here: the corona moves the hydrogen line's  
-     focus out to 0.60 ly                                                                           
+   [1g] Lens look at Alpha Centa +3 days ship  +8 days Earth  6 kg  not lensed yet: the ship's best 
+     record of it so far is S/N 847; fly 604 AU behind the Sun, opposite the world, and back; the   
+     Sun's gravity focuses its light 1.2e11 times at 1 micron; 10 min on the line: S/N 1.8e4 for an 
+     Earth twin 4.3 ly away; an Earth twin's air and CF4 in under a second; night lights would take 
+     202 days: not read; radio gains nothing here: the corona moves the hydrogen line's focus out to
+     0.60 ly                                                                                        
                                                                                                     
 destinations  (a number opens its card; then c conserve · s cruise · p push)                        
   by cruise:                        ship years    Earth years    mass spent      light on arrival   
@@ -592,10 +599,11 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 0.86 AU  
      from the Sun (1.00 suns), as close as 300 K radiators allow                                    
+   [G] Deep survey through the  0.04 ship y  0.09 Earth y  39 kg                                    
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  note kept (it goes into the run file, not the game)                                                
- ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 1                            
+ ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [g] lens 1  [G] survey                
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
@@ -739,7 +747,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
                                               instruments finish their look                         
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [h] home         ◉ LOOK    [1-12 g] lens                                    
+ ▶ GO      [1-12] star  [h] home         ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ✉ ASK     [v] Archive                   ←→ panels  Esc Bridge  n note  q quit                      
 ```
@@ -777,7 +785,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Alpha Centauri A · world 2 outside                                           
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [h] home         ◉ LOOK    [1-12 g] lens                                    
+ ▶ GO      [1-12] star  [h] home         ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ✉ ASK     [v] Archive                   ←→ panels  n note  q quit                                  
 ```
@@ -809,7 +817,7 @@ chance of life now                  destinations                       ly  light
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [h] home         ◉ LOOK    [1-12 g] lens                                    
+ ▶ GO      [1-12] star  [h] home         ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ✉ ASK     [v] Archive                   ↑↓ ←→ Esc n q                                              
 ```
@@ -846,7 +854,7 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
    offer at arrival: no prediction (home)                                                           
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star  [h] home  [c] conserve      ◉ LOOK    [1-12 g] lens                         
+ ▶ GO      [1-12] star  [h] home  [c] conserve      ◉ LOOK    [1-12 g] lens  [G] survey             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ✉ ASK     [v] Archive                              ↑↓ stars  ←→ panels  Esc Bridge  n note  q quit 
@@ -899,9 +907,10 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [a] Listen 30 days           +30 days ship & Earth  ☀ +0.002 kg drive  TV to 1.5 ly; radar to 457
      ly if one crosses, 1 in 147k; +0.002 kg of drive energy: starlight kept, never atoms; 1.1 AU   
      from Alpha Centauri A (1.54 suns), as close as 300 K radiators allow                           
+   [G] Deep survey through Alph 0.07 ship y  0.16 Earth y  39 kg                                    
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens                         
+ ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens  [G] survey             
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
@@ -927,7 +936,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
                                               instruments finish their look                         
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens                         
+ ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens  [G] survey             
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
@@ -966,7 +975,7 @@ recent   ship y │ Earth y │ what
    0.70 │    4.45 │ Plan: Standard Cruise to Sol  Not yet committed.                                
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens                         
+ ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens  [G] survey             
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
@@ -984,7 +993,7 @@ your notes  (n writes one; they go into the run file beside your next move, neve
    0.00 │       0 │ Plans     short hop, the light is fresh                                         
 ▣ portrait: the captain writing                                                                     
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens                         
+ ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens  [G] survey             
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
@@ -1007,6 +1016,7 @@ open now   the action bar's keys, in full
    [s] cruise to Sol  GO                                                                            
    [p] push to Sol  GO                                                                              
    [1-12 g] look through this star's lens  LOOK                                                     
+   [G] deep survey  LOOK                                                                            
    [w] Wait here a year · ☀ +0.02 kg  REST                                                          
    [W] Wait here 10 years · ☀ +0.20 kg  REST                                                        
    [d] Listen a day · ☀ +0.06 g  LISTEN                                                             
@@ -1052,7 +1062,7 @@ colours
    Every number is the simulation's (D-21); you see only what the ship can know (D-68).             
 ▣ picture: the ship's manual                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens                         
+ ▶ GO      [y] commit (final)  [x] cancel           ◉ LOOK    [1-12 g] lens  [G] survey             
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
@@ -1156,7 +1166,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
    1.31 │     8.81 │ 31.3 │  8.81 │ ◎ Arrival at Sol  ·  ◌ The instruments finish their look        
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens                                    
+ ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
  ←→ panels  Esc Bridge  n note  q quit                                                              
@@ -1199,7 +1209,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens                                    
+ ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
  ←→ panels  n note  q quit                                                                          
@@ -1243,7 +1253,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: month                                                                                  
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens                                    
+ ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
  ←→ panels  n note  q quit                                                                          
@@ -1287,7 +1297,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: year                                                                                   
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens                                    
+ ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
  ←→ panels  n note  q quit                                                                          
@@ -1507,7 +1517,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
   report)                                                                                           
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens                                    
+ ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
  ←→ panels  n note  q quit                                                                          
@@ -1551,7 +1561,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  watch tick: off                                                                                    
- ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens                                    
+ ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
  ←→ panels  n note  q quit                                                                          

@@ -10,7 +10,7 @@ module stapledons/sim/loop/tui
 -- beside the next input and never reach step.
 import ./types (View, Event, Action, CandidateView, ProfileView)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
-  screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText)
+  screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, surveyDefault, isSweepKey)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import pkg/sunholo/terminal_ui/text_field (Field, create, update)
@@ -139,13 +139,24 @@ pure func pickLens(u: Ui, v: View) -> Outcome = match candidateBy(v, u.selected)
 
 pure func dropLens(u: Ui) -> Ui = { u | lens: "", lensWorld: "" }
 
+-- G opens the deep survey's card the same way (D-196): at a star the world-to-world tour; at the
+-- hole the blind sweep, on its default preset (screens.surveyDefault), 1 to 3 switching preset
+-- while the card is open; y (or Enter) takes it, x (or Esc) backs out.
+pure func pickSurvey(u: Ui, v: View) -> Outcome = {
+  let k = surveyDefault(v)
+  if k == "" then say(u, "no deep survey now: only at rest at a star with worlds on the chart, or at the hole, with the mass for it")
+  else stay({ u | digits: "", message: "", lens: k, lensWorld: "", screen: Plans })
+}
+
 -- The lens look's card is open: y takes it, x backs out; any other key closes the card first.
 pure func takeLens(u: Ui, v: View) -> Outcome =
-  if legalKey(v, u.lens) then act({ u | lens: "", digits: "", message: "" }, u.lens) else say(dropLens(u), "that lens look is not open now")
+  if legalKey(v, u.lens) then act({ u | lens: "", digits: "", message: "" }, u.lens) else say(dropLens(u), if startsWith(u.lens, "G") then "that deep survey is not open now" else "that lens look is not open now")
 
 pure func lensKeyChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "y" then takeLens(u, v)
-  else if k == "x" then say(dropLens(u), "lens look dropped: nothing moved")
+  else if isSweepKey(u.lens) && (k == "1" || k == "2" || k == "3") then
+    (if legalKey(v, "G${k}") then stay({ u | lens: "G${k}", message: "" }) else say(u, "preset G${k} is not open now: not enough free mass, or that sweep is done"))
+  else if k == "x" then say(dropLens(u), if startsWith(u.lens, "G") then "deep survey dropped: nothing moved" else "lens look dropped: nothing moved")
   else onChar(dropLens(u), v, k)
 
 pure func onLensCard(u: Ui, v: View, ev: KeyEvent) -> Outcome = match ev {
@@ -209,6 +220,7 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
       "s" => pickProfile(u, v, k),
       "p" => pickProfile(u, v, k),
       "g" => pickLens(u, v),
+      "G" => pickSurvey(u, v),
       "y" => say(u, "nothing to commit: choose a plan first"),
       "x" => say(u, "no plan to cancel"),
       "w" => say(u, "you can't wait now"),
@@ -286,7 +298,7 @@ export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field 
 -- first tick row and each key shows the next (onWatching). A plan or a cancel stays where the
 -- player is.
 export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui = {
-  let timeMoves = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "lens" || kind == "end"
+  let timeMoves = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "lens" || kind == "deepsurvey" || kind == "end"
   let base = { u | inputs: u.inputs + 1, digits: "", message: "" }
   -- time moved: the chart is redrawn from fresher light (or from a new star), so a star number
   -- picked before may name another star now; nothing stays picked (the action bar then offers no

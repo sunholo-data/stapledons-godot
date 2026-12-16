@@ -10,11 +10,24 @@ module stapledons/sim/loop/lens
 --                 corona (Turyshev & Andersson 2003: b/R 1.05 to 1.35; the Sun 604 AU)
 --   gain          on the axis at 1 um, 4 pi^2 r_g / lambda (the Sun 1.17e11); a planet is
 --                 resolved from its star there (Turyshev et al. 2018)
---   how long      90 days on the line (Design: the canon's "months"; a spectrum needs far less,
---                 an image years, Turyshev et al. 2018)
---   what it gives a whole-planet spectrum at the lensed S/N (observe lens.lensedLookSnr with the
---                 ship's 10 m telescope; the reference S/N 10^3 in 1 s for a 1 m telescope and
---                 an Earth twin at 30 pc)
+--   what it gives a whole-planet spectrum and, from D-196, the technosignatures in it (industrial
+--                 gases, night lights: observe techno), each read at the lensed S/N. The noise is
+--                 the Sun's corona (observe lens.coronaLimitedSnrPerRootS, Turyshev & Toth 2020:
+--                 an Earth twin 30 pc away reaches 31.7 per root second in the ship's 10 m at
+--                 604 AU); another star's corona is assumed the Sun's in its own units
+--                 (lens.starCoronaSnrPerRootS). Before D-196 this used Turyshev et al. 2018's
+--                 corona-free point-source figure, about 1,000 times too high in S/N.
+--   how long      as long as the reading needs (D-196): the time for an Earth twin at the world's
+--                 distance to reach the hint (S/N 5) on every feature the look reads: the spectrum,
+--                 CF4 and CFC-11 at Earth's level, night lights at Earth's (observe techno). A
+--                 feature that would take longer than lensMaxHoldYears (90 days, Design: the canon's
+--                 "months") is not read; the hold is at least lensSettleYears (10 minutes, Design:
+--                 braking onto the line, pointing and settling; the readings themselves take
+--                 seconds). Through the Sun's corona gases read in seconds, so the hold is the
+--                 settling; night lights would take centuries.
+--                 Holding the image costs under 0.1 m/s a day (observe survey.holdDvPerDayMs:
+--                 the Sun's reflex from Jupiter and the image's orbit), 2e-10 kg a day for the
+--                 photon drive: not charged.
 --   radio         nothing here: at the hydrogen line the Sun's corona moves the focus out to
 --                 0.60 ly (observe lens.solarPlasmaNearestFocusM); no other star's corona is known
 --
@@ -23,27 +36,75 @@ module stapledons/sim/loop/lens
 -- focal line runs right down to the hole, where only the tides stop the ship:
 --   tides         0.1 g across the ship's 100 m (higgs-bubble §9, HB-75): relativity
 --                 schwarzschild.tidalSafeRadius, 2,190 r_s = 64,700 km for 10 suns
---   how           the ship falls freely down the focal line from rest at the radius whose fall
---                 to the tide limit lasts the 90 days (observe lens.freeFallStartRs: 1.36e7 r_s,
---                 2.69 AU), flips its 0.0214 c there (observe lens.freeFallBetaAt; the photon
---                 drive's m_eff x 2 atanh(beta)) and coasts back up for another 90 days, on the
---                 line the whole time: 180 days of light. Hovering instead would cost tonnes.
---   gain          exact on-axis gain (observe lens.darkLensGainAt) at the top of the fall, the
---                 weak-field end: 1.17e12 at 1 um (10 x the Sun's), rising 1.1 % to the tide
---                 limit; at the hydrogen line 5.5e6
+--   where         D-196 (Mark, 2026-12-15: "a black hole is the galaxy's observatory"): the ship
+--                 hovers on the focal line at the top of what was the 90-day fall (observe
+--                 lens.freeFallStartRs: 1.36e7 r_s, 2.69 AU; Design: kept as the observing radius,
+--                 where an Earth twin 100 ly away images to 2.7 m, inside the 10 m telescope).
+--                 The gain does not depend on the distance along the line, so physics does not
+--                 ask for the fall: hovering there against 8.2e-3 m/s^2 is 709 m/s a day (observe
+--                 survey.hoverDvPerDayMs, OB-210), m_eff dv / c = 2.4e-6 kg a day for the photon
+--                 drive (charged). Before D-196 the ship fell freely for 90 days to the tide limit
+--                 and climbed back ("hovering would cost tonnes": not so at m_eff 1 kg).
+--   gain          exact on-axis gain (observe lens.darkLensGainAt) there: 1.17e12 at 1 um (10 x
+--                 the Sun's); at the hydrogen line 5.5e6
+--   noise         none from a corona: the planet's own photons (observe lens.darkLensSnrPerRootS):
+--                 an Earth twin 100 ly away reaches 1.4e4 per root second, so its gases read in
+--                 under a millisecond and its night lights at Earth's level in about 12 hours
+--   how long      as at a star: the hold its reading needs (lensSettleYears to 90 days); at the
+--                 hole night lights fit the 90 days out to about 1,400 ly
 
-import pkg/sunholo/observe/lens (solarGmM3S2, focusAtImpactM, onAxisGain, solarPlasmaNearestFocusM, lensedLookSnr, darkLensGainAt, freeFallStartRs, freeFallBetaAt)
+import pkg/sunholo/observe/lens (solarGmM3S2, focusAtImpactM, onAxisGain, solarPlasmaNearestFocusM, darkLensGainAt, freeFallStartRs, freeFallBetaAt)
+import pkg/sunholo/observe/techno (CF4, CFC11, gasReadS, lightsReadS, continuumReadS)
+import pkg/sunholo/observe/constants (snrHint)
+import pkg/sunholo/observe/survey (hoverDvPerDayMs, photonDriveMassKg)
+import stapledons/sim/evidence (LensRate, lensSnrPerRootS)
+import std/math (sqrt, pow)
+import std/list (foldl, filter)
 import pkg/sunholo/relativity/schwarzschild (tidalSafeRadius, rsPerSolarMassMetres)
 import pkg/sunholo/relativity/kinematics (rapidityOfBeta)
 import pkg/sunholo/observe/constants (auM, lightYearM, solarRadiusM)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 
-export type LensGeom = { focalAu: float, focalPos: Vec3, gain: float, gainRelSun: float, distanceLy: float, twinSnr: float }
+-- The reading times (seconds) an Earth twin at the world's distance needs to reach the hint on
+-- each feature: its spectrum, CF4 and CFC-11 at Earth's level, night lights at Earth's.
+export type LensReads = { spectrumS: float, cf4S: float, cfc11S: float, lightsS: float }
+-- rate: the lens as the evidence reads it; holdYears: the time on the line; twinSnr: the
+-- spectrum's S/N an Earth twin there reaches over it.
+export type LensGeom = { focalAu: float, focalPos: Vec3, gain: float, gainRelSun: float, distanceLy: float, twinSnr: float,
+  rate: LensRate, reads: LensReads, holdYears: float }
 
 export pure func lensImpact() -> float = 1.05
 export pure func lensWavelengthM() -> float = 0.000001
+-- 90 days: the old dark lens's fall each way (before D-196), and the longest hold (lensMaxHoldYears).
 export pure func lensIntegrationYears() -> float = 90.0 / 365.25
+-- D-196: a hold lasts as long as its reading, at least 10 minutes (Design: braking onto the line,
+-- pointing and settling), and reads no feature that would take more than 90 days (Design: the
+-- canon's "months").
+export pure func lensSettleYears() -> float = 10.0 / (60.0 * 24.0 * 365.25)
+export pure func lensMaxHoldYears() -> float = 90.0 / 365.25
 export pure func lensApertureM() -> float = 10.0
+pure func yearS() -> float = 365.25 * 86400.0
+
+-- An Earth twin's reading times at distLy through lens lr (a Sun-like host: Teff 5772 K).
+export pure func readsFor(lr: LensRate, distLy: float) -> LensReads {
+  let r = lensSnrPerRootS(lr, lensApertureM(), distLy, 1.0, 1.0);
+  {
+    spectrumS: continuumReadS(snrHint(), r),
+    cf4S: gasReadS(CF4, 1.0, 5772.0, snrHint(), r),
+    cfc11S: gasReadS(CFC11, 1.0, 5772.0, snrHint(), r),
+    lightsS: lightsReadS(1.0, snrHint(), r)
+  }
+}
+-- The hold: the longest reading that fits the 90 days, at least the settling.
+export pure func holdFor(rd: LensReads) -> float {
+  let cap = lensMaxHoldYears() * yearS();
+  let fits = filter(\x. x <= cap, [rd.spectrumS, rd.cf4S, rd.cfc11S, rd.lightsS]);
+  let longest = foldl(\m x. if x > m then x else m, 0.0, fits);
+  let y = longest / yearS();
+  if y > lensSettleYears() then y else lensSettleYears()
+}
+-- Whether a reading fits a hold (years).
+export pure func readsIn(seconds: float, holdYears: float) -> bool = seconds <= holdYears * yearS()
 export pure func hydrogenLineHz() -> float = 1420405752.0
 
 -- How far out the hydrogen line focuses behind the Sun (AU).
@@ -51,21 +112,36 @@ export pure func sunRadioFocusAu() -> float = solarPlasmaNearestFocusM(hydrogenL
 
 pure func scaleV(a: Vec3, k: float) -> Vec3 = { x: a.x * k, y: a.y * k, z: a.z * k }
 
--- The lens of a star of rSun, mSun at star, looking at target: the focal point opposite it.
-export pure func lensGeometry(star: Vec3, rSun: float, mSun: float, target: Vec3) -> LensGeom {
+-- A star's lens as the evidence reads it (teffK from its luminosity and radius).
+export pure func starLensRate(rSun: float, mSun: float, teffK: float) -> LensRate {
   let gm = mSun * solarGmM3S2();
-  let z = focusAtImpactM(rSun * solarRadiusM(), gm, lensImpact());
+  { dark: false, gmM3S2: gm, zM: focusAtImpactM(rSun * solarRadiusM(), gm, lensImpact()), massSun: mSun, radiusSun: rSun, teffK: teffK,
+    bOverR: lensImpact(), meanFactor: 1.0 }
+}
+-- The effective temperature of a star of lSun suns and rSun radii: 5772 (L / R^2)^(1/4).
+export pure func teffOf(lSun: float, rSun: float) -> float = if lSun > 0.0 && rSun > 0.0 then 5772.0 * pow(lSun / (rSun * rSun), 0.25) else 5772.0
+
+-- The lens of a star of rSun, mSun, teffK at star, looking at target: the focal point opposite it.
+export pure func lensGeometry(star: Vec3, rSun: float, mSun: float, teffK: float, target: Vec3) -> LensGeom {
+  let gm = mSun * solarGmM3S2();
+  let lr = starLensRate(rSun, mSun, teffK);
+  let z = lr.zM;
   let d = norm(sub(target, star));
   let w = if d > 0.0 then scaleV(sub(target, star), 1.0 / d) else { x: 0.0, y: 0.0, z: 1.0 };
   let g = onAxisGain(gm, lensWavelengthM());
   let rel = g / onAxisGain(solarGmM3S2(), lensWavelengthM());
+  let rd = readsFor(lr, d);
+  let hold = holdFor(rd);
   {
     focalAu: z / auM(),
     focalPos: sub(star, scaleV(w, z / lightYearM())),
     gain: g,
     gainRelSun: rel,
     distanceLy: d,
-    twinSnr: lensedLookSnr(d * lightYearM(), lensApertureM(), lensIntegrationYears() * 365.25 * 86400.0, 1.0, rel)
+    twinSnr: lensSnrPerRootS(lr, lensApertureM(), d, 1.0, 1.0) * sqrt(hold * yearS()),
+    rate: lr,
+    reads: rd,
+    holdYears: hold
   }
 }
 
@@ -94,18 +170,35 @@ export pure func darkLens(mSun: float) -> DarkLens {
   }
 }
 
--- Its geometry opposite a target: the top of the fall on the far side, and an Earth twin's S/N over
--- both halves of the line (the fall and the climb).
+-- The dark lens as the evidence reads it: the ship hovering at the observing radius (D-196).
+export pure func darkLensRate(dl: DarkLens) -> LensRate =
+  { dark: true, gmM3S2: dl.massSun * solarGmM3S2(), zM: holeRadiusM(dl), massSun: dl.massSun, radiusSun: 0.0,
+    teffK: 0.0, bOverR: 1.0, meanFactor: 1.0 }
+
+-- The observing radius (m): the top of what was the 90-day fall.
+export pure func holeRadiusM(dl: DarkLens) -> float = dl.startRs * dl.massSun * rsPerSolarMassMetres()
+-- Hovering there for years: the photon drive's mass, m_eff dv / c (observe survey, OB-210).
+export pure func hoverKg(dl: DarkLens, years: float) -> float =
+  photonDriveMassKg(1.0, hoverDvPerDayMs(dl.massSun * solarGmM3S2(), holeRadiusM(dl)) * years * 365.25)
+
+-- Its geometry opposite a target: the focal point at the observing radius on the far side, the
+-- hold its reading needs and an Earth twin's S/N over it.
 export pure func darkLensGeometry(dl: DarkLens, hole: Vec3, target: Vec3) -> LensGeom {
   let topM = dl.startRs * dl.massSun * rsPerSolarMassMetres();
   let d = norm(sub(target, hole));
   let w = if d > 0.0 then scaleV(sub(target, hole), 1.0 / d) else { x: 0.0, y: 0.0, z: 1.0 };
+  let lr = darkLensRate(dl);
+  let rd = readsFor(lr, d);
+  let hold = holdFor(rd);
   {
     focalAu: topM / auM(),
     focalPos: sub(hole, scaleV(w, topM / lightYearM())),
     gain: dl.gain,
     gainRelSun: dl.gainRelSun,
     distanceLy: d,
-    twinSnr: lensedLookSnr(d * lightYearM(), lensApertureM(), 2.0 * lensIntegrationYears() * 365.25 * 86400.0, 1.0, dl.gainRelSun)
+    twinSnr: lensSnrPerRootS(lr, lensApertureM(), d, 1.0, 1.0) * sqrt(hold * yearS()),
+    rate: lr,
+    reads: rd,
+    holdYears: hold
   }
 }
