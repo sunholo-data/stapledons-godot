@@ -72,7 +72,7 @@ key script reproduces a run.
 
 | Phase | Meaning | Keys |
 |---|---|---|
-| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `z` study the life of the world a year, `Z` ten years, where the arrival confirmed life (see "Studying a living world"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); every rest basks (see "Basking"); `u` build hot radiators (once, while docked; see "Basking"); `e` end the voyage (at Sol only) |
+| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `z` study the life of the world a year, `Z` ten years, where the arrival confirmed life (see "Studying a living world"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); every rest basks (see "Basking"); `u` build hot radiators only in a run recorded before D-197 (see "Basking"); `e` end the voyage (at Sol only) |
 | `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` `z` `Z` `d` `a` (each drops the plan, as a wait always has) |
 | `decision` | A jump stopped at an event that needs the captain (a crew card, Earth grief, or the test dilemma), or a crew card raised at rest: a wait, study or stare stops at the first card, at a whole ship year, and the ship waits for the answer (no plan key until then) | `1` `2` `3` (the options of `View.decision`) |
 | `survey` | Just arrived at a star: choose survey depth (`step.surveyDilemma`: strategy_decisions.stopoverDilemma without its Deep Harvest, which made matter inside the sealed bubble, D-11; loop-lab §1.4). The chart (`candidates`, `home`) already lists where the ship could go next, redrawn from the arrival star with the light and free mass as of arrival; no plan key is legal until the survey is chosen, and the survey's look redraws the chart (costs recalculated) | `1` flyby, `2` 30-day survey (neither adds mass or water) |
@@ -118,7 +118,15 @@ the radiators' heat ceiling, sigma T^4 over the whole wall; it absorbs a L pi R^
 Sun, Alpha Centauri A and Lalande 21185 alike), less at dimmer red dwarfs (Proxima Centauri
 0.0022 kg).
 
-**The hot radiators** (the discovery; kind `build`, key `u`, while docked, once, when 20 kg is
+**No hot radiators in new games (D-197, Mark 2026-12-15: "keep the physics, always"; "if radiators
+are now essentially worthless, we remove").** At the physics price (demonstrated carbon-carbon
+radiators, 2.9 kg/m², NASA TM-4555) 1 % of the wall is 3.6 t and repays in about 173,000 years of
+rest; the canon's 1.5 kg a year would need 70 % of the wall, 256 t (`design_docs/planned/r3/loop-tech.md`).
+New games (`Setup.hotRadiators` false; the run header says `"no_hot_radiators":true`) offer no `u`
+and refuse it, and every rest keeps the 300 K trickle above. A header without that field was
+recorded before D-197 and replays with the project as it was played, as follows.
+
+**The hot radiators, in runs recorded before D-197** (kind `build`, key `u`, while docked, once, when 20 kg is
 free): 20 kg of free mass becomes radiators and an energy store that run at **1,000 K** (RES-5,
 7.13 GW) from one ship year later, whatever the ship does meanwhile. No clock moves at the key.
 Then a rest keeps the canon's 1.50 kg a year at 0.1 AU from the Sun, 2.31 at Alpha Centauri A,

@@ -422,9 +422,9 @@ pure func withRecord(s: Setup, runFile: Option[string]) -> Setup = match runFile
   Some(text) => match decodeRun(text) {
     Ok(r) => {
       let h = match setupFor(r.setupId) { Some(x) => x, None => s };
-      { h | universe: r.universe, life: r.life, beacons: r.beacons }
+      { h | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators }
     },
-    Err(_) => { s | universe: legacyUniverse(), life: false, beacons: false }
+    Err(_) => { s | universe: legacyUniverse(), life: false, beacons: false, hotRadiators: true }
   }
 }
 

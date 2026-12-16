@@ -785,6 +785,7 @@ pure func radiatorsOnline(before: GameState, after: GameState, evs: [Event]) -> 
 -- crew card that stops the rest early cuts the integration to the time held on the line.
 -- The ship's log of a look (state.LensLook): where it rested, the lens, the Earth year it was done
 -- and the best S/N its own lensed records of the world reached.
+-- A helper only because inline in lensStep the strict VM refuses it (BC001 "contiguous block of 38 would exceed 256", AILANG inbox_1797331377508_08f0077c); inline it again once fixed.
 pure func logLensLook(s: GameState, at: string, p: LensPlan, fresh: [WorldBelief]) -> GameState {
   let w = p.option.world;
   let mine = match find(\b. b.world == w, fresh) { Some(b) => b.records, None => [] };

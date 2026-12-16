@@ -43,6 +43,12 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --   beacons        §1.6: beacons aimed at living stars are heard where the ship listens
 --                  (evidence.beaconsAtRest). A run recorded before them has no beacons in its
 --                  header and replays without them, as it was played
+--   hotRadiators   §1.4: the `u` project (20 kg of free mass made into 1,000 K radiators) is
+--                  offered. D-197 (Mark, 2026-12-15: "keep the physics, always"; "if radiators are
+--                  now essentially worthless, we remove"): at the physics price (2.9 kg/m², NASA
+--                  TM-4555) 1 % of the wall is 3.6 t and repays in about 173,000 years of rest, so
+--                  new games have none (false; the header says "no_hot_radiators"). A run recorded
+--                  before D-197 has no such field in its header and replays with the project
 --   opening        §1.7 (D-192): "hole", canon's opening: the run begins at emergence from the
 --                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
 --                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
@@ -69,6 +75,7 @@ export type Setup = {
   testDilemmaAt: Option[float],
   life: bool,
   beacons: bool,
+  hotRadiators: bool,
   opening: string,
   difficulty: string,
   stars: string
@@ -84,6 +91,7 @@ export pure func defaultSetup() -> Setup = {
   testDilemmaAt: None,
   life: true,
   beacons: true,
+  hotRadiators: false,
   opening: "sol",
   difficulty: "",
   stars: "embedded"
@@ -118,6 +126,7 @@ pure func holeSetupOf(prefix: string, d: string, n: float) -> Setup = {
   testDilemmaAt: None,
   life: true,
   beacons: true,
+  hotRadiators: false,
   opening: "hole",
   difficulty: d,
   stars: "embedded"

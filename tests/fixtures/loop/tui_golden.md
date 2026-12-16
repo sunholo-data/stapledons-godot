@@ -19,7 +19,6 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
    [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
    [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
@@ -47,7 +46,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -68,7 +67,6 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
    [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
    [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
@@ -96,7 +94,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -129,7 +127,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -170,7 +168,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
  [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -212,7 +210,7 @@ reason card [2] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
  [1-12] pick a star  [c] conserve to star 2  [s] cruise to star 2  [p] push to star 2               
  [g] look at world 2 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -253,7 +251,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
  [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -295,7 +293,7 @@ reason card [12] ○ Epsilon Eridani · world 1 · habitable zone · none · 10.
  [1-12] pick a star  [c] conserve to star 12  [s] cruise to star 12  [p] push to star 12            
  [g] look at world 12 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                   
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -336,7 +334,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
  [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -377,7 +375,7 @@ reason card [1] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
  [1-12] pick a star  [c] conserve to star 1  [s] cruise to star 1  [p] push to star 1               
  [g] look at world 1 through this star's lens  [w] Wait here a year · ☀ +0.02 kg                    
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -766,7 +764,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [h] pick the way home  [1-12 then g] look through this star's lens             
  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
  [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
@@ -788,7 +786,6 @@ what you can do now   ↑↓ and Enter, or press the key
    [W] Wait here 10 years · ☀ +0.20 kg  +10.0 ship y  +10.0 Earth y                                 
    [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
    [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
    [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
@@ -819,7 +816,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [h] pick the way home  [1-12 then g] look through this star's lens             
  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -852,7 +849,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [h] pick the way home  [1-12 then g] look through this star's lens             
  [w] Wait here a year · ☀ +0.02 kg  [W] Wait here 10 years · ☀ +0.20 kg                             
- [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators            
+ [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg                                     
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -891,7 +888,6 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
  [1-12] pick a star  [h] pick the way home  [c] conserve to Sol  [s] cruise to Sol  [p] push to Sol 
  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg                     
  [W] Wait here 10 years · ☀ +0.20 kg  [d] Listen a day · ☀ +0.06 g  [a] Listen 30 days · ☀ +0.002 kg
- [u] Build hot radiators                                                                            
  [v] Archive  [↑↓] browse stars  [←→] panels  [Esc] Bridge  [n] note  [q] quit                      
 ```
 
@@ -1055,7 +1051,7 @@ keys   the action bar at the bottom always lists what you can do now, and every 
      redrawn)                                                                                       
    [z] study its life a year  [Z] ten years, from orbit: only where the arrival found life          
    [d] listen a day  [a] listen 30 days with the dish (both clocks run; candidates looked at again) 
-   every rest keeps starlight as drive energy (☀ +kg)   [u] hot radiators, so rests keep more       
+   every rest keeps starlight as drive energy (☀ +kg)                                               
    [g] lens look at the picked world: its card first, then [y] takes it, [x] backs out; fly out on  
      the focal line of the star (or the hole) the ship rests at, opposite the world, and back       
    [v] ask the Archive (type a question; Enter alone: what do you see?). It moves no clock; when you
@@ -1186,7 +1182,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [←→] panels  [Esc] Bridge  [n] note  [q] quit                                         
 ```
 
@@ -1212,7 +1208,6 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
    [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
    [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
@@ -1244,7 +1239,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -1270,7 +1265,6 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
    [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
    [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick month  (t: off · month · year)                                                 
@@ -1303,7 +1297,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  watch tick: month                                                                                  
  [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -1329,7 +1323,6 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
    [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
    [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
@@ -1362,7 +1355,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  watch tick: year                                                                                   
  [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -1572,7 +1565,6 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
    [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
    [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick year  (t: off · month · year)                                                  
@@ -1604,7 +1596,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
@@ -1629,7 +1621,6 @@ what you can do now   ↑↓ and Enter, or press the key
    [e] End the voyage at Sol                                                                        
    [d] Listen a day · ☀ +0.06 g  +1 day ship  +1 day Earth                                          
    [a] Listen 30 days · ☀ +0.002 kg  +30 days ship  +30 days Earth                                  
-   [u] Build hot radiators  20 kg                                                                   
    [v] Ask the Archive                                                                              
                                                                                                     
 clocks    watch tick off  (t: off · month · year)                                                   
@@ -1662,7 +1653,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  watch tick: off                                                                                    
  [1-12] pick a star  [1-12 then g] look through this star's lens  [w] Wait here a year · ☀ +0.02 kg 
  [W] Wait here 10 years · ☀ +0.20 kg  [e] End the voyage at Sol  [d] Listen a day · ☀ +0.06 g       
- [a] Listen 30 days · ☀ +0.002 kg  [u] Build hot radiators                                          
+ [a] Listen 30 days · ☀ +0.002 kg                                                                   
  [v] Archive  [↑↓ Enter] choose  [←→] panels  [n] note  [q] quit                                    
 ```
 
