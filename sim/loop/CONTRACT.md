@@ -595,6 +595,35 @@ A client that shows a picture records it in the run file after the inputs, one l
 so a run plays identically with pictures on or off (AC15); the TUI's key log carries
 `<picture {…}>` lines, so `make play-replay` shows the same pictures offline.
 
+**The paint protocol (view-bank M1, [loop-view-bank.md](../../design_docs/planned/r3/loop-view-bank.md) §0).**
+Optional fields, absent when empty (a line written before M1 reads back and re-encodes unchanged):
+
+- `note`: what the screen said (`session.paintRefusal`).
+- `why`: the reason this key's own picture is not shown, on every `nearest` and `none` line:
+  `pending` (asked; the player played on before it landed), `timeout` (asked; no answer within the
+  wait), `skipped` (not asked: no live painter, such as plain or line mode or voices off), `cap` (not
+  asked: the game's paint cap), `no_corpus` (not asked, and no picture here at all;
+  `session.pictureWhy`), or the service's refusal code (`budget`, `no_key`, `key_rejected:<route>`,
+  `bad_output`, …).
+- `late: true`: a `pending` or `timeout` paint that landed later, adopted at the tick it landed.
+  `after` is then the number of inputs played by that tick, and `via` is `live`.
+
+```
+{"kind":"picture","after":2,"key":"8ee8…","sha256":"","via":"none","shown":"","world":"synth:TauCeti:hz","note":"…","why":"pending"}
+{"kind":"picture","after":3,"key":"8ee8…","sha256":"8976…","via":"live","shown":"8ee8…","world":"synth:TauCeti:hz","late":true}
+```
+
+A paint never blocks play or swallows a key. A key pressed while it paints ends the wait and goes
+to the game, and the request stays in flight (`session.inFlight`). On each idle tick the TUI
+looks for the answer (`session.landedFor`), copies it into the corpus, and records it
+(`session.adoptLate`). Replaying a key log adopts it at the same point (`session.pictureIn`). A
+picture request's `context` carries the key as `conditions` and, since M1, its canonical text as
+`canonical`. At the start of a game, any earlier game's answered requests whose key the corpus
+lacks are adopted. `make views-adopt RUN=<run>.ndjson` adopts the answers of a run from before
+M1: it replays the run's key log to recover the conditions (`session.picturesWanted`) and checks
+that they hash to the key. It writes nothing into the run's own files. A corpus line from
+adoption adds `"source":"adopted","run":…,"req":…`; a late in-game one adds `"late":true`.
+
 ## Pictures and sound in the browser (D-195, loop-lab §4.3)
 
 `stapledons/sim/loop/media` (pure, a client module: it reads Views and Events, never the state)

@@ -25,14 +25,14 @@ module stapledons/sim/tools/loop_play
 -- the native terminal (raw keys); in line and plain mode, and with no `voices`, every voice is the
 -- offline line, at once.
 import std/io (print, println, eprintln, flush, readLineOpt, exit)
-import std/fs (writeFile, readFile, readFileRaw, mkdirAll, fileExists, appendFile, readFileBase64, writeFileBytes, renameFile)
+import std/fs (writeFile, readFile, readFileRaw, mkdirAll, fileExists, appendFile, readFileBase64, writeFileBytes, renameFile, listDir, isDir)
 import std/bytes (fromBase64)
-import std/crypto (sha256Hex)
+import std/crypto (sha256Hex, sha256Bytes)
 import std/terminal (TerminalSession, readEvent)
-import std/list (map, filter, filterE, filterMap, flatMap, foldl, length, drop, take, any, enumerate)
-import std/json (Json, encode, decode, getString, getNumber, getArray, jo, kv, js, ja, jb, jint, jnum)
+import std/list (map, mapE, filter, filterE, filterMap, flatMap, foldl, length, drop, take, any, enumerate, reverse)
+import std/json (Json, encode, decode, get, getString, getNumber, getArray, getBool, jo, kv, js, ja, jb, jint, jnum)
 import std/math (floor, floatToInt)
-import std/string (join, lines, stripSuffix, endsWith, startsWith, split, substring, length as strLength)
+import std/string (join, lines, stripSuffix, endsWith, startsWith, split, substring, stringToInt, length as strLength)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
@@ -46,6 +46,7 @@ import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feed
   keysText, view, keyFromLine, runInputKeys, runSeed, ended, kernelAgrees, digitsPending, feedLog, withLive, waitingVoice, answerVoice,
   voiceRequest, voiceReq, voiceAnswer, Heard, isVoiceLine, voiceLine, voiceOfLine, isWaiting,
   PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, pictureRequest, pictureReq, pictureAnswer, paintedCount, isPictureLine, pictureOfLine, pictureLine, paintRefusal,
+  inFlight, adoptLate, forgetPainting, pictureIn, pictureWhy, landedFor, picturesWanted,
   withMedia, cuesToSend, markCuesSent, ambientCues, runHasCues)
 import stapledons/sim/loop/picture (PictureRef, CorpusEntry, exactOf, nearestOf, pictureOf, canonical as canonicalText)
 import stapledons/sim/loop/media (CueRef, oscText, cueJson, pictureJson)
@@ -167,98 +168,173 @@ pure func paintCap() -> int = 8
 -- How long to wait for a painting (the image model takes 20 to 60 s; the service allows 120 s), in polls of voicePollMs.
 pure func paintPolls() -> int = 900
 
+-- view-bank M1 (§0): a paint never blocks play and never swallows a key. The arrival waits for the
+-- painting as it would for any key; a key pressed meanwhile ends the wait, goes on to the game, and
+-- the request stays in flight: its answer is adopted at the tick it lands (adoptLanded). `key` is
+-- the key (or the last resize) that came while waiting.
+type Painting = { res: Result[string, string], key: Option[KeyEvent] }
+
 -- The picture of an arrival: the corpus's own; else, live (an attended native game with the ai
 -- service running), painted now and added to the player's corpus; else the nearest that may stand
--- in; else none (the caption). Recorded either way.
-func resolvePicture(ctx: Ctx, session: Option[TerminalSession], s: Session, p: PictureRef) -> {rec: PictureRec, note: string} ! {IO, FS} = {
+-- in; else none (the caption). Recorded either way, with why this key's own picture is not shown.
+-- A key already painting is not asked again: it is adopted for this arrival too when it lands.
+func resolvePicture(ctx: Ctx, session: Option[TerminalSession], s: Session, p: PictureRef) -> {rec: PictureRec, key: Option[KeyEvent]} ! {IO, FS} = {
   let dir = ctx.args.pictures
   let here = corpusHere(dir)
   match exactOf(p.key, here) {
-    Some(e) => { rec: { at: 0, key: p.key, sha256: e.sha256, via: "corpus", shownKey: e.key, world: p.world, note: "" }, note: "" },
+    Some(e) => { rec: { at: 0, key: p.key, sha256: e.sha256, via: "corpus", shownKey: e.key, world: p.world, note: "", why: "", late: false }, key: None },
     None => {
       let painted = match session {
-        Some(h) => if ctx.args.voices != "" && paintedCount(s) < paintCap() then paint(ctx, h, s, p) else Err(""),
-        None => Err("")
+        Some(h) => if ctx.args.voices == "" then { res: Err("skipped"), key: None }
+          else if any(\q. q.key == p.key, inFlight(s)) then { res: Err("pending"), key: None }
+          else if paintedCount(s) >= paintCap() then { res: Err("cap"), key: None }
+          else paint(ctx, h, s, p),
+        None => { res: Err("skipped"), key: None }
       }
-      match painted {
-        Ok(sha) => { rec: { at: 0, key: p.key, sha256: sha, via: "live", shownKey: p.key, world: p.world, note: "" }, note: "" },
-        Err(why) => { rec: match nearestOf(p.conds, here) {
-          Some(e) => { at: 0, key: p.key, sha256: e.sha256, via: "nearest", shownKey: e.key, world: p.world, note: paintRefusal(why) },
-          None => { at: 0, key: p.key, sha256: "", via: "none", shownKey: "", world: p.world, note: paintRefusal(why) }
-        }, note: paintRefusal(why) }
-      }
-    }
-  }
-}
-
--- Ask the ai service (tools/loop_voices.sh runs it) to paint p; on an answer, copy the PNG into the
--- corpus and append its index line (key, conditions, sha256, model, seed, prompt sha256, labelled
--- generated: canon living-worlds.md acceptance 5). Any key, a refusal or the wait running out: None.
-func paint(ctx: Ctx, handle: TerminalSession, s: Session, p: PictureRef) -> Result[string, string] ! {IO, FS} = {
-  let req = pictureReq(s)
-  draw(ctx, { s | ui: { s.ui | message: "◌ painting ${p.name} from orbit… (any key: don't wait)" } }, ctx.resolved.dimensions.columns, ctx.resolved.dimensions.rows)
-  appendFile("${ctx.args.voices}/requests.ndjson", "${pictureRequest(p, req, s.seed)}\n")
-  match pollPicture(ctx, handle, req, paintPolls()) {
-    Err(why) => Err(why),
-    Ok(pt) => match readFileBase64("${ctx.args.voices}/cache/${pt.path}") {
-      Err(_) => Err("bad_output"),
-      Ok(b64) => match fromBase64(b64) {
-        None => Err("bad_output"),
-        Some(data) => {
-          let dir = ctx.args.pictures
-          mkdirAll("${dir}/blobs")
-          let ext = if endsWith(pt.path, ".jpg") then "jpg" else "png"
-          writeFileBytes(blobPath(dir, pt.sha256, ext), data)
-          appendFile("${dir}/local.ndjson", "${encode(jo([kv("key", js(p.key)), kv("canonical", js(canonicalText(p.conds))), kv("sha256", js(pt.sha256)), kv("ext", js(ext)),
-            kv("model", js(pt.model)), kv("seed", jint(if s.seed < 0 then 0 - s.seed else s.seed)), kv("prompt_sha256", js(sha256Hex(p.prompt))), kv("usd", jnum(pt.usd)),
-            kv("generated", jb(true)), kv("source", js("live"))]))}\n")
-          -- The bake writes .cells, .six and then .web.jpg: with the companion page on, wait for
-          -- the last of them, so the arrival's picture can be sent at once.
-          waitBaked(handle, "${dir}/baked/${pt.sha256}.${if mediaSends(ctx) then "web.jpg" else "cells"}", 50)
-          Ok(pt.sha256)
+      match painted.res {
+        Ok(sha) => { rec: { at: 0, key: p.key, sha256: sha, via: "live", shownKey: p.key, world: p.world, note: "", why: "", late: false }, key: painted.key },
+        Err(code) => {
+          let why = pictureWhy(code, length(here) == 0)
+          let note = paintRefusal(why)
+          { rec: match nearestOf(p.conds, here) {
+              Some(e) => { at: 0, key: p.key, sha256: e.sha256, via: "nearest", shownKey: e.key, world: p.world, note: note, why: why, late: false },
+              None => { at: 0, key: p.key, sha256: "", via: "none", shownKey: "", world: p.world, note: note, why: why, late: false }
+            }, key: painted.key }
         }
       }
     }
   }
 }
 
--- The voices script's baker turns a new picture into terminal art within a few seconds; wait for
--- it (at most 50 polls, any key stops waiting) so the arrival shows the art, not just the caption.
-func waitBaked(handle: TerminalSession, path: string, left: int) -> () ! {IO, FS} =
-  if fileExists(path) || left <= 0 then () else match readEvent(handle, voicePollMs()) {
-    Ok(e) => match normalize(e) { NoInput => waitBaked(handle, path, left - 1), Sized(_, _) => waitBaked(handle, path, left - 1), _ => () },
-    Err(_) => ()
-  }
-
--- Err(code): the service refused (key_rejected:<provider> at once), "timeout", or "" for a key
--- pressed (the player chose not to wait: nothing to say).
-func pollPicture(ctx: Ctx, handle: TerminalSession, req: int, left: int) -> Result[{sha256: string, path: string, model: string, usd: float}, string] ! {IO, FS} = {
-  let path = "${ctx.args.voices}/out.ndjson"
-  let got = if fileExists(path) then pictureAnswer(readFile(path), req) else None
-  match got {
-    Some(Ok(pt)) => Ok(pt),
-    Some(Err(code)) => Err(code),
-    None => if left <= 0 then Err("timeout") else match readEvent(handle, voicePollMs()) {
-      Ok(e) => match normalize(e) {
-        NoInput => pollPicture(ctx, handle, req, left - 1),
-        Sized(_, _) => pollPicture(ctx, handle, req, left - 1),
-        _ => Err("")
-      },
-      Err(_) => Err("")
+-- Ask the ai service (tools/loop_voices.sh runs it) to paint p; on an answer, copy the picture into
+-- the corpus (copyIn). A key pressed while waiting: Err("pending") and the key, for the game.
+func paint(ctx: Ctx, handle: TerminalSession, s: Session, p: PictureRef) -> Painting ! {IO, FS} = {
+  let req = pictureReq(s)
+  draw(ctx, { s | ui: { s.ui | message: "◌ painting ${p.name} from orbit… (play on: it appears when it lands)" } }, ctx.resolved.dimensions.columns, ctx.resolved.dimensions.rows)
+  appendFile("${ctx.args.voices}/requests.ndjson", "${pictureRequest(p, req, s.seed)}\n")
+  let polled = pollPicture(ctx, handle, req, paintPolls(), None)
+  match polled.res {
+    Err(why) => { res: Err(why), key: polled.key },
+    Ok(pt) => match copyIn(ctx.args.pictures, ctx.args.voices, { key: p.key, canonical: canonicalText(p.conds), promptSha: sha256Hex(p.prompt), seed: s.seed }, pt, [kv("source", js("live"))]) {
+      Err(e) => { res: Err(e), key: polled.key },
+      Ok(sha) => {
+        -- The bake writes .cells, .six and then .web.jpg: with the companion page on, wait for
+        -- the last of them, so the arrival's picture can be sent at once.
+        let baked = waitBaked(handle, "${ctx.args.pictures}/baked/${sha}.${if mediaSends(ctx) then "web.jpg" else "cells"}", 50, polled.key)
+        { res: Ok(sha), key: baked }
+      }
     }
   }
 }
 
--- A picture the session wants is resolved and recorded (and the run files written).
-func pictureNowResolved(ctx: Ctx, session: Option[TerminalSession], s: Session) -> Session ! {IO, FS} =
+-- What a picture's index line says of it besides the answer: its key, conditions, prompt and seed.
+type Asked = { key: string, canonical: string, promptSha: string, seed: int }
+
+-- Copy an answered picture from the service's cache into the corpus, checked against its sha256,
+-- and append its index line (key, conditions, sha256, model, seed, prompt sha256, cost, labelled
+-- generated: canon living-worlds.md acceptance 5). A key already in the corpus here keeps its
+-- picture and gets no second line. Err("bad_output") when the answer's file is missing or differs.
+func copyIn(dir: string, voices: string, a: Asked, pt: {sha256: string, path: string, model: string, usd: float}, extra: [{key: string, value: Json}]) -> Result[string, string] ! {FS} =
+  match exactOf(a.key, corpusHere(dir)) {
+    Some(e) => Ok(e.sha256),
+    None => if not fileExists("${voices}/cache/${pt.path}") then Err("bad_output") else match readFileBase64("${voices}/cache/${pt.path}") {
+      Err(_) => Err("bad_output"),
+      Ok(b64) => match fromBase64(b64) {
+        None => Err("bad_output"),
+        Some(data) => if sha256Bytes(data) != pt.sha256 then Err("bad_output") else {
+          mkdirAll("${dir}/blobs")
+          let ext = if endsWith(pt.path, ".jpg") then "jpg" else "png"
+          writeFileBytes(blobPath(dir, pt.sha256, ext), data)
+          appendFile("${dir}/local.ndjson", "${encode(jo([kv("key", js(a.key)), kv("canonical", js(a.canonical)), kv("sha256", js(pt.sha256)), kv("ext", js(ext)),
+            kv("model", js(pt.model)), kv("seed", jint(if a.seed < 0 then 0 - a.seed else a.seed)), kv("prompt_sha256", js(a.promptSha)), kv("usd", jnum(pt.usd)),
+            kv("generated", jb(true))] ++ extra))}\n")
+          Ok(pt.sha256)
+        }
+      }
+    }
+  }
+
+-- The voices script's baker turns a new picture into terminal art within a few seconds; wait for
+-- it (at most 50 polls) so the arrival shows the art, not just the caption. A key stops waiting
+-- and is returned for the game; a resize keeps waiting and is returned if nothing else comes.
+func waitBaked(handle: TerminalSession, path: string, left: int, carried: Option[KeyEvent]) -> Option[KeyEvent] ! {IO, FS} =
+  if fileExists(path) || left <= 0 then carried else match readEvent(handle, voicePollMs()) {
+    Ok(e) => match normalize(e) {
+      NoInput => waitBaked(handle, path, left - 1, carried),
+      Sized(c, r) => waitBaked(handle, path, left - 1, Some(Sized(c, r))),
+      ev => Some(ev)
+    },
+    Err(_) => carried
+  }
+
+-- The service's answer to request req: Ok(the picture), Err(code) when it refused, "timeout" when
+-- the wait ran out, "pending" when a key ended it (the key comes back for the game).
+func pollPicture(ctx: Ctx, handle: TerminalSession, req: int, left: int, resized: Option[KeyEvent]) -> {res: Result[{sha256: string, path: string, model: string, usd: float}, string], key: Option[KeyEvent]} ! {IO, FS} = {
+  let path = "${ctx.args.voices}/out.ndjson"
+  let got = if fileExists(path) then pictureAnswer(readFile(path), req) else None
+  match got {
+    Some(Ok(pt)) => { res: Ok(pt), key: resized },
+    Some(Err(code)) => { res: Err(code), key: resized },
+    None => if left <= 0 then { res: Err("timeout"), key: resized } else match readEvent(handle, voicePollMs()) {
+      Ok(e) => match normalize(e) {
+        NoInput => pollPicture(ctx, handle, req, left - 1, resized),
+        Sized(c, r) => pollPicture(ctx, handle, req, left - 1, Some(Sized(c, r))),
+        ev => { res: Err("pending"), key: Some(ev) }
+      },
+      Err(_) => { res: Err("pending"), key: resized }
+    }
+  }
+}
+
+-- A picture the session wants is resolved and recorded (and the run files written); with the key
+-- that ended its wait, if one did.
+func pictureNowResolved(ctx: Ctx, session: Option[TerminalSession], s: Session) -> {s: Session, key: Option[KeyEvent]} ! {IO, FS} =
   match wantedPicture(s) {
-    None => s,
+    None => { s: s, key: None },
     Some(p) => {
       let got = resolvePicture(ctx, session, s, p)
       let next = answerPicture(s, got.rec)
       save(ctx, next)
+      { s: next, key: got.key }
+    }
+  }
+
+-- ------------------------------------------------------------------ late pictures (view-bank M1)
+
+-- Paints in flight are polled while the game is live with a corpus.
+func landingOn(ctx: Ctx, s: Session) -> bool = ctx.args.voices != "" && ctx.args.pictures != "" && length(inFlight(s)) > 0
+
+-- Every paint in flight whose answer has landed is adopted: copied into the corpus and recorded
+-- late (session.adoptLate), at this tick; a refusal or a bad answer stops the polling. The run
+-- files are written when one is adopted.
+func adoptLanded(ctx: Ctx, s: Session) -> Session ! {FS} =
+  if not landingOn(ctx, s) then s else {
+    let reqPath = "${ctx.args.voices}/requests.ndjson"
+    let outPath = "${ctx.args.voices}/out.ndjson"
+    if not (fileExists(reqPath) && fileExists(outPath)) then s else {
+      let next = adoptEach(ctx, readFile(reqPath), readFile(outPath), inFlight(s), s)
+      if length(next.shown) != length(s.shown) then save(ctx, next) else ()
       next
     }
+  }
+
+func adoptEach(ctx: Ctx, reqs: string, out: string, ps: [PictureRef], s: Session) -> Session ! {FS} = match ps {
+  [] => s,
+  p :: rest => adoptEach(ctx, reqs, out, rest, match landedFor(reqs, out, p.key) {
+    None => s,
+    Some(Err(_)) => forgetPainting(s, p.key),
+    Some(Ok(pt)) => match copyIn(ctx.args.pictures, ctx.args.voices, { key: p.key, canonical: canonicalText(p.conds), promptSha: sha256Hex(p.prompt), seed: s.seed }, pt, [kv("source", js("live")), kv("late", jb(true))]) {
+      Ok(sha) => adoptLate(s, { at: 0, key: p.key, sha256: sha, via: "live", shownKey: p.key, world: p.world, note: "", why: "", late: true }),
+      Err(_) => forgetPainting(s, p.key)
+    }
+  })
+}
+
+-- The picture shown now is in the corpus but its terminal art is not baked yet.
+func bakeMissing(ctx: Ctx, s: Session) -> bool ! {FS} =
+  if ctx.args.pictures == "" || ctx.args.graphics == "off" then false else match pictureNow(s) {
+    Some(r) => r.sha256 != "" && not fileExists("${ctx.args.pictures}/baked/${r.sha256}.${if ctx.args.graphics == "sixel" then "six" else "cells"}"),
+    None => false
   }
 
 -- The baked art for the picture shown now, if the terminal can take it and it is baked
@@ -377,7 +453,8 @@ func picturePending(ctx: Ctx, s: Session) -> bool ! {FS} =
 
 -- How often a pending picture is retried while the game waits for a key (ms), and for how many
 -- polls (120 s) before the wait goes back to blocking, so a bake that never comes cannot keep
--- the game spinning. A key or a resize starts the count again.
+-- the game spinning. A key or a resize starts the count again. The same ticks adopt a paint that
+-- lands late and redraw once the art of the picture shown is baked (view-bank M1).
 pure func picturePollMs() -> int = 1000
 pure func picturePolls() -> int = 120
 
@@ -385,16 +462,27 @@ pure func picturePolls() -> int = 120
 func readKey(session: TerminalSession, ms: int) -> Option[KeyEvent] ! {IO} =
   match readEvent(session, ms) { Ok(e) => Some(normalize(e)), Err(_) => None }
 
--- Wait for a key while a picture is pending, sending it when the bake lands. Returns the key (or
--- resize); NoInput once the picture went out, so the loop redraws and blocks as before. These
--- polls never reach the session: no digit is pending here, and nothing is recorded.
-func awaitPicture(ctx: Ctx, session: TerminalSession, s: Session, left: int) -> Option[KeyEvent] ! {IO, FS} =
-  if left <= 0 then readKey(session, 0 - 1) else match readKey(session, picturePollMs()) {
+-- Something the idle wait should tick for: a picture not yet sent to the page, a paint in flight,
+-- or the shown picture's art not yet baked.
+func idleWork(ctx: Ctx, s: Session) -> bool ! {FS} = picturePending(ctx, s) || landingOn(ctx, s) || bakeMissing(ctx, s)
+
+-- Wait for a key while there is idle work, ticking every picturePollMs: adopt what landed, send
+-- the picture when the bake lands. Returns the session (with any late picture recorded) and the
+-- key (or resize); NoInput when something changed on screen, so the loop redraws, or once there is
+-- nothing left to tick for, so it blocks as before. No digit is pending here; the ticks record
+-- nothing but a late picture.
+func idleWait(ctx: Ctx, session: TerminalSession, s: Session, left: int, unbaked: bool) -> {s: Session, ev: Option[KeyEvent]} ! {IO, FS} =
+  if left <= 0 then { s: s, ev: readKey(session, 0 - 1) } else match readKey(session, picturePollMs()) {
     Some(NoInput) => {
-      sendPicture(ctx, s)
-      if picturePending(ctx, s) then awaitPicture(ctx, session, s, left - 1) else Some(NoInput)
+      let s2 = adoptLanded(ctx, s)
+      if length(s2.shown) != length(s.shown) then { s: s2, ev: Some(NoInput) } else {
+        sendPicture(ctx, s2)
+        let stillUnbaked = bakeMissing(ctx, s2)
+        if unbaked && not stillUnbaked then { s: s2, ev: Some(NoInput) }
+        else if idleWork(ctx, s2) then idleWait(ctx, session, s2, left - 1, stillUnbaked) else { s: s2, ev: Some(NoInput) }
+      }
     },
-    other => other
+    other => { s: s, ev: other }
   }
 
 -- A page that joins late (a new tab, a resize after attaching): the spire's hum and the picture
@@ -519,8 +607,12 @@ func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows:
   if s.ui.quit then s else if isWaiting(s) then nativeLoop(ctx, session, voiceNow(ctx, Some(session), s, cols, rows), cols, rows)
   else if wantedPicture(s) != None && not needsRibbon(s) then {
     let pictured = pictureNowResolved(ctx, Some(session), sendCues(ctx, s, false))
-    sendPicture(ctx, pictured)
-    nativeLoop(ctx, session, pictured, cols, rows)
+    sendPicture(ctx, pictured.s)
+    -- view-bank M1: a key pressed while the picture was painting goes on to the game.
+    match pictured.key {
+      None => nativeLoop(ctx, session, pictured.s, cols, rows),
+      Some(ev) => onEvent(ctx, session, pictured.s, ev, cols, rows)
+    }
   }
   else if needsRibbon(s) then {
     let driven = sendCues(ctx, s, true)
@@ -529,27 +621,32 @@ func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows:
     save(ctx, settled)
     nativeLoop(ctx, session, settled, c2, r2)
   } else {
-    let sent = sendCues(ctx, s, false)
+    -- view-bank M1: each tick adopts a paint that landed late (never mid-number).
+    let sent = sendCues(ctx, if digitsPending(s) then s else adoptLanded(ctx, s), false)
     draw(ctx, sent, cols, rows)
-    let got = if digitsPending(sent) then readKey(session, digitWindowMs())
-      else if picturePending(ctx, sent) then awaitPicture(ctx, session, sent, picturePolls())
-      else readKey(session, 0 - 1)
-    match got {
-      None => { sent | ui: { sent.ui | quit: true } },
-      Some(e) => match e {
-        Sized(c, r) => {
-          resend(ctx, sent)
-          nativeLoop(ctx, session, sent, c, r)
-        },
-        NoInput => if digitsPending(sent) then nativeLoop(ctx, session, feed(sent, NoInput), cols, rows) else nativeLoop(ctx, session, sent, cols, rows),
-        ev => {
-          let next = feed(sent, ev)
-          saveIfChanged(ctx, sent, next)
-          nativeLoop(ctx, session, next, cols, rows)
-        }
-      }
+    let got = if digitsPending(sent) then { s: sent, ev: readKey(session, digitWindowMs()) }
+      else if idleWork(ctx, sent) then idleWait(ctx, session, sent, picturePolls(), bakeMissing(ctx, sent))
+      else { s: sent, ev: readKey(session, 0 - 1) }
+    let after = got.s
+    match got.ev {
+      None => { after | ui: { after.ui | quit: true } },
+      Some(e) => onEvent(ctx, session, after, e, cols, rows)
     }
   }
+
+-- A key (or resize, or the digit boundary) read by the loop goes to the game.
+func onEvent(ctx: Ctx, session: TerminalSession, sent: Session, e: KeyEvent, cols: int, rows: int) -> Session ! {IO, FS} = match e {
+  Sized(c, r) => {
+    resend(ctx, sent)
+    nativeLoop(ctx, session, sent, c, r)
+  },
+  NoInput => if digitsPending(sent) then nativeLoop(ctx, session, feed(sent, NoInput), cols, rows) else nativeLoop(ctx, session, sent, cols, rows),
+  ev => {
+    let next = feed(sent, ev)
+    saveIfChanged(ctx, sent, next)
+    nativeLoop(ctx, session, next, cols, rows)
+  }
+}
 
 -- ------------------------------------------------------------------ line and plain
 
@@ -575,7 +672,7 @@ func lineLoop(ctx: Ctx, s: Session, printed: int) -> Session ! {IO, FS} =
           printNew(ctx, typed, shown)
           voiceNow(ctx, None, typed, 0, 0)
         } else typed
-        let next = pictureNowResolved(ctx, None, heard)
+        let next = pictureNowResolved(ctx, None, heard).s
         saveIfChanged(ctx, s, next)
         lineLoop(ctx, next, shown)
       }
@@ -633,6 +730,7 @@ func playOn(args: Args, base: string, cat: Catalogue) -> () ! {IO, FS} {
     },
     Ok(resolved) => {
       let ctx = { args: args, base: base, resolved: resolved }
+      adoptEarlier(args)
       loadingNotice(cat)
       let s0 = withMedia(withPictures(withLive(startIn(args.seed, withUniverse(setupOf(args.setup), args.universe), cat, args.profile), args.voices != "" && resolved.mode == Native), args.pictures != ""), mediaOn(args))
       save(ctx, s0)
@@ -695,6 +793,120 @@ func replayOn(a: { run: string, profile: string, setup: string }, base: string, 
       }
     }
 }
+
+-- ------------------------------------------------------------------ orphaned pictures (view-bank M1)
+
+-- A paid picture can land after its game stopped polling (the game ended, or a run from before M1
+-- gave up on it): its answer sits in that run's <run>.voices/cache, unused. These adopt it into the
+-- corpus with its provenance. At the start of a game, every earlier game's answered requests that
+-- carry their conditions (`context.canonical`, since M1) are adopted; an older request needs the
+-- run's replay for its conditions: make views-adopt RUN=<run>.ndjson.
+
+-- An answered world request: its key, its conditions' canonical text ("" in a request from before
+-- M1), the sha256 of the prompt it was painted from, the run's seed, its number and the answer.
+type Answered = { key: string, canonical: string, promptSha: string, seed: int, req: string, pt: {sha256: string, path: string, model: string, usd: float} }
+
+pure func answeredOf(reqs: string, out: string) -> [Answered] = filterMap(\l. answeredLine(l, out), lines(reqs))
+pure func answeredLine(l: string, out: string) -> Option[Answered] = match decode(l) {
+  Err(_) => None,
+  Ok(j) => if getString(j, "kind") != Some("world") then None else match (getString(j, "req"), get(j, "context")) {
+    (Some(r), Some(c)) => match (getString(c, "conditions"), stringToInt(r)) {
+      (Some(k), Some(n)) => match pictureAnswer(out, n) {
+        Some(Ok(pt)) => Some({ key: k, canonical: strOr(c, "canonical"), promptSha: sha256Hex(strOr(c, "scene")), seed: match getNumber(j, "seed") { Some(x) => floatToInt(x), None => 0 }, req: r, pt: pt }),
+        _ => None
+      },
+      _ => None
+    },
+    _ => None
+  }
+}
+
+func answeredIn(voices: string) -> [Answered] ! {FS} =
+  if fileExists("${voices}/requests.ndjson") && fileExists("${voices}/out.ndjson") then answeredOf(readFile("${voices}/requests.ndjson"), readFile("${voices}/out.ndjson")) else []
+
+-- Adopt one answer into the corpus at dir; refs: the pictures the run's replay wanted (for a request
+-- without its conditions). The outcome: adopted, present (the key is in the corpus already),
+-- unknown (no conditions for the key), mismatch (the conditions do not hash to the key), or the
+-- copy's error (bad_output: the answer's file is missing or not what its sha256 says).
+func adoptOne(dir: string, voices: string, run: string, a: Answered, refs: [PictureRef]) -> string ! {FS} =
+  match exactOf(a.key, corpusHere(dir)) {
+    Some(_) => "present",
+    None => {
+      let canon = if a.canonical != "" then a.canonical else match filter(\p. p.key == a.key, refs) { p :: _ => canonicalText(p.conds), [] => "" }
+      if canon == "" then "unknown" else if sha256Hex(canon) != a.key then "mismatch"
+      else match copyIn(dir, voices, { key: a.key, canonical: canon, promptSha: a.promptSha, seed: a.seed }, a.pt, [kv("source", js("adopted")), kv("run", js(run)), kv("req", js(a.req))]) {
+        Ok(_) => "adopted",
+        Err(e) => e
+      }
+    }
+  }
+
+pure func baseName(path: string) -> string = match reverse(split(path, "/")) { n :: _ => n, [] => path }
+
+-- At the start of a game: the earlier games' answers in the runs directory, adopted (cheap: two
+-- small files a game; a replay is never run here). Says on stderr what it did.
+func adoptEarlier(args: Args) -> () ! {IO, FS} =
+  if args.pictures == "" || args.out == "" || not isDir(args.out) then () else {
+    let dirs = filter(\n. endsWith(n, ".voices") && "${args.out}/${n}" != args.voices, listDir(args.out))
+    adoptDirs(args.pictures, args.out, dirs)
+  }
+func adoptDirs(dir: string, out: string, ds: [string]) -> () ! {IO, FS} = match ds {
+  [] => (),
+  d :: rest => {
+    let voices = "${out}/${d}"
+    let run = stripSuffix(d, ".voices")
+    let got = mapE(\a. (a, adoptOne(dir, voices, run, a, [])), answeredIn(voices))
+    reportAdopted("loop_play", run, filter(\x. { let (_, r) = x; r != "present" }, got))
+    if any(\x. { let (_, r) = x; r == "unknown" }, got) then eprintln("loop_play: ${run} has a paid picture its request cannot place: make views-adopt RUN=${out}/${run}.ndjson") else ()
+    adoptDirs(dir, out, rest)
+  }
+}
+func reportAdopted(who: string, run: string, xs: [(Answered, string)]) -> () ! {IO} = match xs {
+  [] => (),
+  x :: rest => {
+    let (a, r) = x
+    eprintln("${who}: ${run} request ${a.req}: ${r} key ${shortOf(a.key)} picture ${shortOf(a.pt.sha256)} (US$${money(a.pt.usd)})")
+    reportAdopted(who, run, rest)
+  }
+}
+pure func shortOf(k: string) -> string = substring(k, 0, 16)
+
+-- make views-adopt RUN=<run>.ndjson [PICTURES_DIR=…]: adopt the run's answered pictures that the
+-- corpus lacks (<run>.voices). A request from before M1 carries only the key, so the run's key log
+-- is replayed (as play-replay does) to find the conditions that hash to it; nothing is written to
+-- the run's own files. Exit 1 if an answer could not be adopted.
+export func adopt(a: { run: string, pictures: string }) -> () ! {IO, FS} {
+  let base = stripSuffix(a.run, ".ndjson")
+  let voices = "${base}.voices"
+  let dir = if a.pictures == "" then "data/raw/pictures" else a.pictures
+  let found = answeredIn(voices)
+  let here = corpusHere(dir)
+  let lacking = filter(\x. x.canonical == "" && exactOf(x.key, here) == None, found)
+  let refs = if length(lacking) == 0 then [] else wantedOfRun(a.run, base)
+  let got = mapE(\x. (x, adoptOne(dir, voices, baseName(base), x, refs)), found)
+  reportAdopted("views-adopt", baseName(base), got)
+  let bad = filter(\x. { let (_, r) = x; r != "adopted" && r != "present" }, got)
+  if length(found) == 0 then println("views-adopt: ${voices}: no answered world pictures")
+  else println("views-adopt: ${baseName(base)}: ${show(length(filter(\x. { let (_, r) = x; r == "adopted" }, got)))} adopted, ${show(length(filter(\x. { let (_, r) = x; r == "present" }, got)))} already in ${dir}, ${show(length(bad))} not adopted")
+  if length(bad) > 0 then exit(1) else ()
+}
+
+-- The pictures a run's game wanted, from its key log replayed with the setup and catalogue it was
+-- played with; [] when the run or its key log cannot be read.
+func wantedOfRun(run: string, base: string) -> [PictureRef] ! {IO, FS} =
+  if not (fileExists(run) && fileExists("${base}.keys")) then [] else {
+    let runFile = readFile(run)
+    match runSeed(runFile) {
+      None => [],
+      Some(seed) => match catalogueFor(recordStars(Some(runFile))) {
+        Err(e) => {
+          eprintln("views-adopt: ${run}: ${e}")
+          []
+        },
+        Ok(cat) => picturesWanted(withMedia(startIn(seed, withRecord(setupOf(""), Some(runFile)), cat, "default"), runHasCues(runFile)), lines(readFile("${base}.keys")))
+      }
+    }
+  }
 
 -- ------------------------------------------------------------------ machine step mode (A1a)
 
@@ -797,7 +1009,7 @@ export pure func rebuildWith(r: Run, trailing: [string], pics: [PictureRec]) -> 
 pure func runPictures(text: string) -> [PictureRec] =
   filterMap(\l. match decode(l) {
     Ok(j) => match getString(j, "kind") {
-      Some("picture") => Some({ at: match getNumber(j, "after") { Some(x) => floatToInt(x), None => 0 }, key: strOr(j, "key"), sha256: strOr(j, "sha256"), via: strOr(j, "via"), shownKey: strOr(j, "shown"), world: strOr(j, "world"), note: strOr(j, "note") }),
+      Some("picture") => Some({ at: match getNumber(j, "after") { Some(x) => floatToInt(x), None => 0 }, key: strOr(j, "key"), sha256: strOr(j, "sha256"), via: strOr(j, "via"), shownKey: strOr(j, "shown"), world: strOr(j, "world"), note: strOr(j, "note"), why: strOr(j, "why"), late: getBool(j, "late") == Some(true) }),
       _ => None
     },
     Err(_) => None
@@ -810,7 +1022,7 @@ export pure func rebuildFromRecord(setup: Setup, cat: Catalogue, profile: string
     Ok(r) => {
       let ls = rebuildWith(r, trailingNotes(runFile), runPictures(runFile))
       let s = foldl(\acc l. if isVoiceLine(l) then answerVoice(acc, voiceOfLine(l))
-        else if isPictureLine(l) then (match pictureOfLine(l) { Some(pr) => answerPicture(acc, pr), None => acc })
+        else if isPictureLine(l) then (match pictureOfLine(l) { Some(pr) => pictureIn(acc, pr), None => acc })
         else feedTyped(acc, l), withMedia(withPictures(withLive(startIn(r.seed, setup, cat, profile), any(isVoiceLine, ls)), any(isPictureLine, ls)), runHasCues(runFile)), ls)
       if runText(s) == runFile then Ok(s)
       else Err("its key log is missing and the record's inputs do not rebuild it (another setup or profile?)")

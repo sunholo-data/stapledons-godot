@@ -51,7 +51,10 @@ CEILING ?= 2.00
 # the default), sixel (a terminal with sixel: ttyd -t enableSixel=true, tmux passing it on) or off
 # (the caption only, nothing asked or recorded). The local corpus is PICTURES_DIR (untracked; make
 # pictures-assets fetches the shared one); with VOICES=live a missing picture is painted through the
-# ai service under the same CEILING, at most 8 a game.
+# ai service under the same CEILING, at most 8 a game. View-bank M1: a key pressed while it paints
+# plays on (the picture is adopted when it lands); the start of a game adopts earlier games' late
+# answers (make views-adopt RUN=… for a run from before M1); an empty PICTURES_DIR is filled from
+# the shared corpus first.
 PICTURES ?= cells
 PICTURES_DIR ?= data/raw/pictures
 LOOP_PICTURES_DIR := $(if $(filter off,$(PICTURES)),,$(PICTURES_DIR))
@@ -78,6 +81,7 @@ play: ## R3-LOOP-LAB: play the loop lab in this terminal (SEED=7 DIFFICULTY=stan
 	@mkdir -p $(SCRATCH); cols=$$(tput cols 2>/dev/null || echo 100); rows=$$(tput lines 2>/dev/null || echo 30); d=$$(date +%Y%m%d-%H%M%S); \
 	if [ "$(STARS)" = reach-100pc ] && ! sh tools/starmap_assets.sh verify >/dev/null 2>&1; then sh tools/starmap_assets.sh fetch >/dev/null 2>&1 || true; fi; \
 	vdir=; wrap=; if [ "$(VOICES)" = live ]; then vdir=$(LOOP_RUNS)/$$d-$(SEED).voices; wrap="env LOOP_PICTURES_DIR=$(LOOP_PICTURES_DIR) GODOT=$(GODOT) sh tools/loop_voices.sh $$vdir $(LOOP_TUI_AILANG) $(CEILING) --"; fi; \
+	if [ -n "$(LOOP_PICTURES_DIR)" ] && [ -s data/pictures/SHA256SUMS ] && ! ls $(LOOP_PICTURES_DIR)/blobs/* >/dev/null 2>&1; then GODOT=$(GODOT) sh tools/picture_assets.sh fetch $(LOOP_PICTURES_DIR) >/dev/null 2>&1 || true; fi; \
 	if [ -n "$(LOOP_PICTURES_DIR)" ]; then GODOT=$(GODOT) sh tools/picture_assets.sh bake-missing $(LOOP_PICTURES_DIR) >/dev/null 2>&1 || true; fi; \
 	$$wrap env -u AI_LIVE $(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":$(SEED),\"mode\":\"$(MODE)\",\"date\":\"$$d\",\"pace\":$(PACE),\"cols\":$$cols,\"rows\":$$rows,\"out\":\"$(LOOP_RUNS)\",\"profile\":\"$(PROFILE)\",\"setup\":\"$(SETUP)\",\"universe\":\"$(UNIVERSE)\",\"build\":\"$(LOOP_BUILD)\",\"voices\":\"$$vdir\",\"ceiling\":$(CEILING),\"pictures\":\"$(LOOP_PICTURES_DIR)\",\"graphics\":\"$(PICTURES)\",\"media\":\"$(LOOP_MEDIA)\",\"mediaDir\":\"$(MEDIA_DIR)\",\"stars\":\"$(STARS)\"}" sim/tools/loop_play.ail 2> $(SCRATCH)/play-stderr.log; rc=$$?; \
 	$(LOOP_TUI_QUIET) $(SCRATCH)/play-stderr.log; exit $$rc

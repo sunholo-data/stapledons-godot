@@ -16,14 +16,14 @@ import ./view (observe, encodeView)
 import ./record (Input, headerLine, inputLine, setupFor, decodeRun, replayRunIn)
 import ./types (View, Event, Setup, VoiceAsk, VoiceReply, defaultSetup, kernelVersion)
 import ./tui (Ui, Outcome, initialUi, uiView, onKey, afterStep, actionKind, onRefused, ribbonDone, ribbonRows, frame, endDigits, lineEvents)
-import ./picture (PictureRef, pictureOf, shortKey)
+import ./picture (PictureRef, pictureOf, shortKey, canonical as canonicalOf)
 import ./media (CueRef, CueRec, cuesOf, cueOf, spireCue, cueRunLine, isCueRunLine, cueRecOf)
 import ./screens (ScreenId, Timeline, Profile, profileNamed, render, frameText, frameAnsi, screenName)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
-import std/json (Json, encode, decode, jo, ja, kv, js, jint, jb, get, getString, getInt, getNumber)
+import std/json (Json, encode, decode, jo, ja, kv, js, jint, jb, get, getString, getInt, getNumber, getBool)
 import std/list (map, filter, filterMap, foldl, length, drop, take, reverse, any)
-import std/string (join, startsWith, stripPrefix, stripSuffix, lines, substring, length as strLength)
+import std/string (join, startsWith, stripPrefix, stripSuffix, lines, substring, stringToInt, length as strLength)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 
@@ -52,6 +52,7 @@ export type Session = {
   pictures: bool,
   wantPicture: Option[PictureRef],
   shown: [PictureRec],
+  painting: [PictureRef],
   media: bool,
   cues: [CueRec],
   cuesSent: int,
@@ -66,7 +67,13 @@ export type Session = {
 -- offline; it never reaches step (pictures change nothing in the game, AC15).
 -- note: what the screen said when a picture could not be painted (paintRefusal), recorded so a
 -- replay shows the same screen; "" when there was nothing to say.
-export type PictureRec = { at: int, key: string, sha256: string, via: string, shownKey: string, world: string, note: string } deriving (Eq)
+-- why (view-bank M1): the reason this key's own picture is not shown ("" when it is): `pending` (asked;
+-- the player played on before it landed), `timeout` (asked; no answer within the wait), `skipped`
+-- (not asked: no live painter this game), `cap` (not asked: the game's paint cap), `no_corpus` (not
+-- asked and no picture here at all), or the service's refusal code. Every `none` carries one.
+-- late: a picture that landed after its arrival was recorded (pending or timeout) and was adopted at
+-- the tick it landed (`at` is then the inputs played by that tick).
+export type PictureRec = { at: int, key: string, sha256: string, via: string, shownKey: string, world: string, note: string, why: string, late: bool } deriving (Eq)
 
 pure func section(title: string, body: string) -> string = "## ${title}\n\n```text\n${body}\n```\n"
 
@@ -80,7 +87,7 @@ export pure func startIn(seed: int, setup0: Setup, cat: Catalogue, profileName: 
   let setup = { setup0 | stars: cat.id }
   let st = newGameIn(seed, setup, cat)
   let p = profileNamed(profileName)
-  let s0 = { seed: seed, setup: setup, profile: p, st: st, v: observe(st), ui: initialUi(), inputs: [], pending: [], md: [], keys: [], steps: 0, live: false, waiting: None, pictures: false, wantPicture: None, shown: [], media: false, cues: [], cuesSent: 0, stars: cat }
+  let s0 = { seed: seed, setup: setup, profile: p, st: st, v: observe(st), ui: initialUi(), inputs: [], pending: [], md: [], keys: [], steps: 0, live: false, waiting: None, pictures: false, wantPicture: None, shown: [], painting: [], media: false, cues: [], cuesSent: 0, stars: cat }
   let starsNote = if cat.id == embeddedId() then "" else " · stars ${cat.id}"
   { s0 | md: ["# Stapledon's Voyage, loop lab: seed ${show(seed)}\n\n${kernelVersion()} · setup ${setup.setupId}${starsNote} · screen profile ${p.name} · ${show(transcriptWidth())} columns\n", section("start", frameNow(s0))] }
 }
@@ -206,14 +213,76 @@ pure func viaWords(via: string) -> string = match via {
 export pure func answerPicture(s: Session, r: PictureRec) -> Session = match s.wantPicture {
   None => s,
   Some(p) => {
-    let rec = { r | at: length(s.inputs), key: p.key, world: p.world }
+    let rec = { r | at: length(s.inputs), key: p.key, world: p.world, late: false }
     { s | wantPicture: None, shown: s.shown ++ [rec], keys: s.keys ++ [pictureLine(rec)], ui: if rec.note == "" then s.ui else { s.ui | message: rec.note },
-      md: s.md ++ ["▣ picture of ${p.name} from orbit: ${p.caption} · ${viaWords(rec.via)} · key ${shortKey(p.key)}${if rec.sha256 == "" then "" else " · png ${shortKey(rec.sha256)} · a generated image"}\n"] }
+      painting: if inFlightWhy(rec.why) then s.painting ++ [p] else s.painting,
+      md: s.md ++ ["▣ picture of ${p.name} from orbit: ${p.caption} · ${viaWords(rec.via)}${if rec.why == "" then "" else " (${rec.why})"} · key ${shortKey(p.key)}${if rec.sha256 == "" then "" else " · png ${shortKey(rec.sha256)} · a generated image"}\n"] }
+  }
+}
+
+-- view-bank M1: a paint still in flight when its arrival was recorded can land later.
+pure func inFlightWhy(why: string) -> bool = why == "pending" || why == "timeout"
+
+-- The pictures asked for and not landed yet (the shell polls the service's answers for them).
+export pure func inFlight(s: Session) -> [PictureRef] = s.painting
+
+-- A picture that landed late (view-bank M1 §0): recorded at the tick it landed, `late: true`, in the
+-- run file, the key log and the transcript; pictureNow then shows it if its world is the newest
+-- arrival. A key that is not in flight is ignored, so a stray line changes nothing.
+export pure func adoptLate(s: Session, r: PictureRec) -> Session = match filter(\p. p.key == r.key, s.painting) {
+  [] => s,
+  p :: _ => {
+    let rec = { r | at: length(s.inputs), key: p.key, world: p.world, late: true }
+    { s | painting: dropFirst(p.key, s.painting), shown: s.shown ++ [rec], keys: s.keys ++ [pictureLine(rec)],
+      ui: { s.ui | message: "▣ the picture of ${p.name} has landed" },
+      md: s.md ++ ["▣ picture of ${p.name} from orbit, landed late: ${p.caption} · ${viaWords(rec.via)} · key ${shortKey(p.key)}${if rec.sha256 == "" then "" else " · png ${shortKey(rec.sha256)} · a generated image"}\n"] }
+  }
+}
+
+-- The first picture in flight with this key goes; a second arrival at the same key (asked once,
+-- see the shell's resolvePicture) is adopted at the next tick, from the corpus.
+pure func dropFirst(key: string, ps: [PictureRef]) -> [PictureRef] = match ps {
+  [] => [],
+  p :: rest => if p.key == key then rest else p :: dropFirst(key, rest)
+}
+
+-- A paint that will not land (refused, or its answer unreadable): no longer polled. Nothing is
+-- recorded: the arrival's line already says why it was not shown.
+export pure func forgetPainting(s: Session, key: string) -> Session = { s | painting: filter(\q. q.key != key, s.painting) }
+
+-- A key log's picture line, on time or late.
+export pure func pictureIn(s: Session, r: PictureRec) -> Session = if r.late then adoptLate(s, r) else answerPicture(s, r)
+
+-- Why a picture is not this key's own: the paint's reason when one was asked; when none was
+-- asked and the corpus here is empty, `no_corpus` (make pictures-assets fetches the shared one).
+export pure func pictureWhy(paint: string, corpusEmpty: bool) -> string =
+  if (paint == "skipped" || paint == "cap") && corpusEmpty then "no_corpus" else paint
+
+-- The answer, if any, to a picture request for this key among the service's requests
+-- and answers (a key asked twice in one game: the first answer that painted wins).
+export pure func landedFor(requestsText: string, outText: string, key: string) -> Option[Result[Painted, string]] = {
+  let reqs = filterMap(\l. worldReqFor(l, key), lines(requestsText));
+  let answers = filterMap(\r. pictureAnswer(outText, r), reqs);
+  match filter(\a. match a { Ok(_) => true, Err(_) => false }, answers) {
+    a :: _ => Some(a),
+    [] => match reverse(answers) { a :: _ => Some(a), [] => None }
+  }
+}
+
+-- A world request's number, when it asked for this key (context.conditions).
+pure func worldReqFor(l: string, key: string) -> Option[int] = match decode(l) {
+  Err(_) => None,
+  Ok(j) => if getString(j, "kind") != Some("world") then None else match get(j, "context") {
+    Some(c) => if getString(c, "conditions") == Some(key) then (match getString(j, "req") { Some(r) => stringToInt(r), None => None }) else None,
+    None => None
   }
 }
 
 pure func picJson(r: PictureRec) -> Json =
-  jo([kv("key", js(r.key)), kv("sha256", js(r.sha256)), kv("via", js(r.via)), kv("shown", js(r.shownKey)), kv("world", js(r.world))] ++ (if r.note == "" then [] else [kv("note", js(r.note))]))
+  jo([kv("key", js(r.key)), kv("sha256", js(r.sha256)), kv("via", js(r.via)), kv("shown", js(r.shownKey)), kv("world", js(r.world))] ++ picExtras(r))
+-- The optional fields, absent when empty, so a line written before view-bank M1 reads back the same.
+pure func picExtras(r: PictureRec) -> [{key: string, value: Json}] =
+  (if r.note == "" then [] else [kv("note", js(r.note))]) ++ (if r.why == "" then [] else [kv("why", js(r.why))]) ++ (if r.late then [kv("late", jb(true))] else [])
 
 -- The key log's picture line: <picture {"key":…,"sha256":…,"via":…,"shown":…,"world":…}>.
 export pure func pictureLine(r: PictureRec) -> string = "<picture ${encode(picJson(r))}>"
@@ -221,13 +290,13 @@ export pure func isPictureLine(line: string) -> bool = startsWith(line, "<pictur
 pure func strOf(j: Json, k: string) -> string = match getString(j, k) { Some(x) => x, None => "" }
 export pure func pictureOfLine(line: string) -> Option[PictureRec] =
   match decode(stripSuffix(stripPrefix(line, "<picture "), ">")) {
-    Ok(j) => Some({ at: 0, key: strOf(j, "key"), sha256: strOf(j, "sha256"), via: strOf(j, "via"), shownKey: strOf(j, "shown"), world: strOf(j, "world"), note: strOf(j, "note") }),
+    Ok(j) => Some({ at: 0, key: strOf(j, "key"), sha256: strOf(j, "sha256"), via: strOf(j, "via"), shownKey: strOf(j, "shown"), world: strOf(j, "world"), note: strOf(j, "note"), why: strOf(j, "why"), late: getBool(j, "late") == Some(true) }),
     Err(_) => None
   }
 
 -- The run file's picture lines (after the inputs; decodeRun skips them, so they never reach step).
 pure func pictureRunLine(r: PictureRec) -> string =
-  encode(jo([kv("kind", js("picture")), kv("after", jint(r.at)), kv("key", js(r.key)), kv("sha256", js(r.sha256)), kv("via", js(r.via)), kv("shown", js(r.shownKey)), kv("world", js(r.world))] ++ (if r.note == "" then [] else [kv("note", js(r.note))])))
+  encode(jo([kv("kind", js("picture")), kv("after", jint(r.at)), kv("key", js(r.key)), kv("sha256", js(r.sha256)), kv("via", js(r.via)), kv("shown", js(r.shownKey)), kv("world", js(r.world))] ++ picExtras(r)))
 
 -- The ai service's request for a picture (kind world, D-193): the key's variant is 16 hex of the
 -- content key, the prompt goes as the context's `scene` (the service adds nothing), the seed is
@@ -238,7 +307,7 @@ export pure func pictureRequest(p: PictureRef, req: int, seed: int) -> string =
     kv("key", jo([kv("kind", js("world")), kv("entity_id", js("world")), kv("emotion", js("-")), kv("age_stage", jint(0)), kv("variant", js(shortKey(p.key)))])),
     kv("seed", jint(if seed < 0 then 0 - seed else seed)),
     kv("constraints", jo([kv("max_chars", jint(4000)), kv("no_numerals", jb(false)), kv("emotions", ja([]))])),
-    kv("context", jo([kv("scene", js(p.prompt)), kv("conditions", js(p.key))])),
+    kv("context", jo([kv("scene", js(p.prompt)), kv("conditions", js(p.key)), kv("canonical", js(canonicalOf(p.conds)))])),
     kv("expires_tick", jint(0))]))
 
 -- A refusal's code; a rejected key names the provider that refused it ("key_rejected:gemini"), so the
@@ -253,11 +322,15 @@ export pure func paintRefusal(code: string) -> string =
   if startsWith(code, "key_rejected:") then "picture: key rejected (${substring(code, 13, strLength(code))}), using block art"
   else if code == "budget" then "picture: over the game's AI ceiling, using block art"
   else if code == "no_key" then "picture: no image key, using block art"
-  else if code == "" then "" else "picture: not painted (${code}), using block art"
+  else if code == "pending" then "picture: still painting; it appears here when it lands"
+  else if code == "timeout" then "picture: not painted yet (timeout); it appears here if it lands"
+  else if code == "cap" then "picture: this game's paint cap is reached, using block art"
+  else if code == "no_corpus" then "picture: no pictures here yet (make pictures-assets fetches the shared ones)"
+  else if code == "" || code == "skipped" then "" else "picture: not painted (${code}), using block art"
 
 -- The service's answer to a picture request: the PNG's sha256, its path in the service's cache
 -- directory, the model and what it cost; Err(code) when it refused; None while nothing has come.
-export type Painted = { sha256: string, path: string, model: string, usd: float }
+export type Painted = { sha256: string, path: string, model: string, usd: float } deriving (Eq)
 export pure func pictureAnswer(outText: string, req: int) -> Option[Result[Painted, string]] =
   foldl(\acc l. match acc { Some(_) => acc, None => paintedOf(l, show(req)) }, None, lines(outText))
 
@@ -336,9 +409,26 @@ export pure func isVoiceLine(line: string) -> bool = startsWith(line, "<voice ")
 export pure func feedLog(s: Session, ls: [string]) -> Session = {
   let s0 = { s | live: any(isVoiceLine, ls), pictures: any(isPictureLine, ls) }
   let done = foldl(\acc l. if acc.ui.quit then acc else if isVoiceLine(l) then answerVoice(acc, voiceOfLine(l))
-    else if isPictureLine(l) then (match pictureOfLine(l) { Some(r) => answerPicture(acc, r), None => acc })
+    else if isPictureLine(l) then (match pictureOfLine(l) { Some(r) => pictureIn(acc, r), None => acc })
     else match keyFromLine(l) { Some(ev) => feedNow(offlineIfWaiting(acc), ev), None => acc }, s0, ls)
   { offlineIfWaiting(done) | live: s.live, pictures: s.pictures }
+}
+
+-- view-bank M1 (make views-adopt): every picture a key log's game wanted, in order, as the same
+-- replay as feedLog finds them (pictures on whether or not the log recorded any). An orphaned
+-- answer's conditions come from here when its request predates `canonical` in the request line.
+export pure func picturesWanted(s: Session, ls: [string]) -> [PictureRef] = {
+  let s0 = { s | live: any(isVoiceLine, ls), pictures: true };
+  let (_, refs) = foldl(\acc l. {
+    let (cur, rs) = acc;
+    if cur.ui.quit then acc else {
+      let next = if isVoiceLine(l) then answerVoice(cur, voiceOfLine(l))
+        else if isPictureLine(l) then (match pictureOfLine(l) { Some(r) => pictureIn(cur, r), None => cur })
+        else match keyFromLine(l) { Some(ev) => feedNow(offlineIfWaiting(cur), ev), None => cur };
+      (next, match wantedPicture(next) { Some(p) => if any(\q. q.key == p.key, rs) then rs else rs ++ [p], None => rs })
+    }
+  }, (s0, []), ls);
+  refs
 }
 
 -- Nothing came: the offline line, logged as such.
