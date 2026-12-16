@@ -24,7 +24,9 @@ import std/option (Option, Some, None)
 -- ------------------------------------------------------------------ spans and colour
 
 -- Colour by meaning. Each clock and currency keeps one tone on every screen.
-export type Tone = Plain | Dim | Strong | Title | Ship | Earth | Light | Mass | Good | Warn | Bad | Key | Note | Spire deriving (Eq)
+-- Cap(t): a keycap in tone t's colour, drawn as a solid block (dark text on t's colour) where
+-- colour is on; its text keeps its brackets, so the plain rendering is unchanged.
+export type Tone = Plain | Dim | Strong | Title | Ship | Earth | Light | Mass | Good | Warn | Bad | Key | Note | Spire | Cap(Tone) deriving (Eq)
 
 export type Span = { tone: Tone, text: string } deriving (Eq)
 
@@ -47,12 +49,19 @@ export pure func toneCode(t: Tone) -> string = match t {
   Bad => "1;38;5;203",
   Key => "1;38;5;231;48;5;24",
   Note => "3;38;5;180",
-  Spire => "38;5;147"
+  Spire => "38;5;147",
+  Cap(c) => "1;38;5;16;48;5;${capColour(c)}"
+}
+
+-- The 256-colour background of a keycap in a tone: the tone's own foreground colour.
+pure func capColour(t: Tone) -> string = match t {
+  Ship => "81", Earth => "215", Light => "183", Mass => "114", Good => "78", Warn => "221", Bad => "203", Note => "180", Spire => "147",
+  _ => "24"
 }
 
 export pure func toneName(t: Tone) -> string = match t {
   Plain => "plain", Dim => "dim", Strong => "strong", Title => "title", Ship => "ship", Earth => "earth", Light => "light",
-  Mass => "mass", Good => "good", Warn => "warn", Bad => "bad", Key => "key", Note => "note", Spire => "spire"
+  Mass => "mass", Good => "good", Warn => "warn", Bad => "bad", Key => "key", Note => "note", Spire => "spire", Cap(c) => "cap-${toneName(c)}"
 }
 
 export pure func renderSpan(colour: bool, s: Span) -> string =

@@ -371,6 +371,8 @@ export type CruiseView = { to: string, toName: string, profile: string, legShipY
 --   noMindsChance    the chance that none in reach has one now (sum over universes of weight x
 --                    exp(-habitableWorlds x that universe's technological share))
 --   worldsLearned    census worlds the weights have learned from; arrivalsLearned: arrivals
+--   mindsTrail       mindsExpected after each change of the ship's estimate, oldest first (the
+--                    published prior's first): the ship's own belief over the game (D-68)
 export type GalaxyView = {
   radiusLy: float,
   habitableWorlds: float,
@@ -379,7 +381,8 @@ export type GalaxyView = {
   mindsExpected: float,
   noMindsChance: float,
   worldsLearned: int,
-  arrivalsLearned: int
+  arrivalsLearned: int,
+  mindsTrail: [float]
 }
 
 export type StretchView = {

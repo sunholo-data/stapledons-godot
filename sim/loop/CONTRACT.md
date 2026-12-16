@@ -78,6 +78,28 @@ key script reproduces a run.
 | `survey` | Just arrived at a star: choose survey depth (`step.surveyDilemma`: strategy_decisions.stopoverDilemma without its Deep Harvest, which made matter inside the sealed bubble, D-11; loop-lab §1.4). The chart (`candidates`, `home`) already lists where the ship could go next, redrawn from the arrival star with the light and free mass as of arrival; no plan key is legal until the survey is chosen, and the survey's look redraws the chart (costs recalculated) | `1` flyby, `2` 30-day survey (neither adds mass or water) |
 | `ended` | The run is over; `View.ending` holds the chronicle | none |
 
+**In the TUI, the action bar** (Mark, 2026-12-14; 2026-12-15: *"we dont need 'what you can do now'
+in the bridge screen anymore? we will always use bottom footer?"* and *"we can style and tidy up the
+footer a bit as well"*) is the one list of what can be done: the bottom rows of every panel, in every
+phase. Its items are grouped by the kind of the kernel action behind each (`screens.groupOfKind`):
+`GO` (the star numbers, `h`, the burns, `y`, `x`), `LOOK` (the lens, a study, and any kind the table
+does not name, so a new way of looking joins it without a change to the bar), `REST`, `LISTEN`,
+`BUILD`, `DECIDE` and `SURVEY` (the options), `END`, `ASK`. Each group is a one-cell icon in its
+colour (▶ ◉ ◷ ≈ ▣ ◆ ⊙ ■ ✉; none East Asian Wide, none an emoji, `screens.groupIcon`) and a dim name,
+then its keys as solid keycaps in that colour (`draw.Cap`: dark text on the colour; the brackets stay,
+so plain text is unchanged) with short words where the icon carries the verb (`◷ REST [w] 1 y [W]
+10 y`, `≈ LISTEN [d] 1 day [a] 30 d`, `◉ LOOK [1-12 g] lens`); the full words, and a rest's ☀ gain,
+are on the action's card and in Help's "open now" (Mark, 2026-12-15: *"the footer could use more
+icons instead of text? and one group per line? or two?"*). The groups stand in aligned columns, at
+least 40 cells wide: one to a row on a phone, two at 80 and 100 columns, four at 160; a group too
+wide for its column wraps within it. How to move about is dim (`←→ panels  n note  q quit`, the keys
+alone where narrow): in a free cell of the last row, at the end of its last line, or on a row of its
+own. The Bridge has no list and no cursor: ↑↓ step through
+the stars from any panel and Enter opens the picked star's card; on the Bridge with nothing picked
+Enter only points at the bar, so a stray Enter never steps the game. Every legal key is reachable
+from the bar at 48 to 160 columns, and nothing in it is clipped (`screens_test actionBar`,
+`barColumns`).
+
 Only affordable plans are legal. An unaffordable plan key is refused with the mass it needs;
 `View.candidates[].profiles[].affordable` lets a screen grey it out.
 
@@ -139,7 +161,7 @@ The cards: a rest's `cost.massKg` is **negative**, the kilograms kept over its s
 `reasons` start with the gain and where the ship sits (a wait) or end with them (a listen). A
 study's `cost.massKg` stays what it builds; its `reasons` carry the same two lines after the
 wait's, and its gain equals the wait card's of the same span (a study rests by the wait's step), so
-a client shows it from that card: the bar and the Bridge label every rest "· ☀ +x kg".
+a client shows it from that card: Help labels every rest "· ☀ +x kg" (the bar has only its span).
 `ShipView`: `radiatorK` (now), `hotRadiatorsAt` (the ship year the hot radiators start; None
 until begun), `baskKgPerYear` (what a year of rest here keeps now; 0 in flight), `baskedKg` (what
 every rest has kept so far; already in `freeMassKg`). Events: a rest ends with `bask` ("Drive
@@ -253,12 +275,11 @@ lens). It is the ship's own record, never the truth. The View carries it per wor
 
 **In the TUI** (Mark, 2026-12-15: *"I don't see g hotkey in the bottom rail next to other hotkeys?
 does it make sense to be there?"*). With a look open and no star it can look at picked, the action
-bar shows one hint: the numbers it can look at, then g (`[2-13 then g] look through this star's
-lens`, or `the hole's lens` at the hole); Enter on it opens the chart to pick from. After a pick,
-`[g] look at world 3 through this star's lens` (`[g] ◉ lensed: world 3 again, this star's lens` for a
-world already lensed). `g` opens the look's card on the Plans panel and steps nothing: the lens, the
-costs on both clocks and in free mass, and every reason; the bar then offers only `[y] take the lens
-look (final)` and `[x] back out`. `y` or Enter steps `<n>g`; `x` or Esc backs out; any other key
+bar shows one hint: the numbers it can look at, then g (`◉ LOOK [2-13 g] lens`, or
+`hole lens` at the hole; Help: "look through this star's lens"). After a pick, `[g] lens 3`
+(`[g] lens 3 again` for a world already lensed). `g` opens the look's card on the Plans panel and steps nothing: the lens, the
+costs on both clocks and in free mass, and every reason; the bar then offers only `[y] take it (final)`
+and `[x] back out`. `y` or Enter steps `<n>g`; `x` or Esc backs out; any other key
 closes the card and does what it does. These are UI states only: the kernel's actions and the run
 record are unchanged, and a recorded `<n>g` replays as before. After the look the world stays picked
 and the screen says where the results are (the Bridge's "while away" line; the world's card on the
@@ -306,8 +327,8 @@ done; a crew card stops a sweep part-way (its share of the mass is charged), and
 costs only the rest; a wider sweep's progress covers a narrower one. Events: `deep_survey` at the
 start and at the end ("The sweep is done" or "The sweep stops", with what it found).
 
-**In the TUI.** The bar shows one `[G] deep survey` (its key steps the default: `G` at a star, `G2` at
-the hole), and the Plans list shows that default with its totals. `G` opens the card on the Plans panel as `g` does (nothing steps): the
+**In the TUI.** The bar shows one `[G] survey` in the ◉ LOOK group (its key opens the default: `G` at a
+star, `G2` at the hole), and the Plans list shows that default with its totals. `G` opens the card on the Plans panel as `g` does (nothing steps): the
 reasons, every preset's costs, and at the hole `[1][2][3] preset (now G2)`; `1` to `3` switch
 preset, `y` or Enter takes it, `x` or Esc backs out. On the Chart a world with technosignature
 records carries `◆ makers? candidate · CF4, CFC-11` (or `confirmed`) under its row.
@@ -449,7 +470,7 @@ offline line, undamaged.
 | `hole` | Option[`HoleView`] | Canon's opening only: the rogue black hole as the ship knows it (see "Canon's opening") |
 | `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `stare`, `lens`, `deepsurvey`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
 | `crew` | `CrewView` | Ship life (L2): `on`, `total` aboard, `births`, `deaths`, `birthPolicy` (`encourage` `hold` `restrict`), `birthRate` (the policy's births a year per 1,000 adults aged 20 to 44) and `moodBirthRate` (what the people's mood lets through now: the policy's rate × the calm share × the trusting share, crew_core 0.7.0), `calm` and `trusting` (shares), `unrest` (per mille), `warned`, `growthMassKg` (the drive mass the people beyond the founders cost, 70 kg each, RES-43), `shipborn`, `oldest`, `cohorts` (per department: `headcount`, `mood` and `trust` as band counts, `pressure`, `shipborn`) and `faces` (the five officers: role, name, department, age, emotion, trust, generation). `on` false: the rest is zero |
-| `galaxy` | `GalaxyView` | The ship's estimate of how crowded the galaxy is (D-187): `radiusLy` (3,000), `habitableWorlds` within it, `livingShare` (an unseen habitable world's chance of life now), `livingExpected`, `mindsExpected` (means), `noMindsChance` (none with minds now), `worldsLearned`, `arrivalsLearned`. From the ship's knowledge alone: the literature's prior (Sandberg, Drexler & Ord 2018, via `sunholo/worlds` `ensemble`) weighted by the fair census worlds and arrivals it has seen; the Bridge's "the galaxy" lines |
+| `galaxy` | `GalaxyView` | The ship's estimate of how crowded the galaxy is (D-187): `radiusLy` (3,000), `habitableWorlds` within it, `livingShare` (an unseen habitable world's chance of life now), `livingExpected`, `mindsExpected` (means), `noMindsChance` (none with minds now), `worldsLearned`, `arrivalsLearned`, `mindsTrail` (`mindsExpected` after each change of the estimate, oldest first, the prior's first; JSON `minds_trail`). From the ship's knowledge alone: the literature's prior (Sandberg, Drexler & Ord 2018, via `sunholo/worlds` `ensemble`) weighted by the fair census worlds and arrivals it has seen; the Bridge's `◎ minds` line, whose sparkline is `mindsTrail` |
 | `biology` | `BiologyView` | D-190: `here` (the kind of life the ship can study where it rests: `microbial`, `complex`, `remnant`, or ""), the share learned of each kind (0..1), `studyYears` (see "Studying a living world") |
 
 `DecisionView.speaker`: Option[`SpeakerView`] (`role`, `name`, `emotion`, `words`): who raised a

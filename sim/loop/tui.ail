@@ -10,7 +10,7 @@ module stapledons/sim/loop/tui
 -- beside the next input and never reach step.
 import ./types (View, Event, Action, CandidateView, ProfileView)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
-  screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, HomeItem, homeItems, homeItemAt, surveyDefault, isSweepKey)
+  screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, surveyDefault, isSweepKey)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import pkg/sunholo/terminal_ui/text_field (Field, create, update)
@@ -32,7 +32,6 @@ export type Ui = {
   inputs: int,
   watch: int,
   watching: bool,
-  cursor: int,
   asking: bool,
   lens: string,
   lensWorld: string
@@ -46,14 +45,14 @@ export type Ui = {
 -- question asked of the Archive with it (act v; A2).
 export type Outcome = { ui: Ui, act: Option[string], note: Option[string], ask: Option[string] }
 
-export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, cursor: 0 - 1, asking: false, lens: "", lensWorld: "" }
+export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, asking: false, lens: "", lensWorld: "" }
 
 -- The watch tick (key t cycles it): 0 off, 1 month, 2 year. UI only: never an input to step.
 export pure func watchName(w: int) -> string = if w == 1 then "month" else if w == 2 then "year" else "off"
 
 export pure func uiView(u: Ui) -> UiView = {
   screen: u.screen, selected: u.selected, ribbon: u.ribbon, shown: u.shown, notes: u.notes, message: u.message,
-  writing: match u.field { Some(f) => Some(f.text), None => None }, watch: watchName(u.watch), watching: u.watching, build: "", cursor: u.cursor, lens: u.lens
+  writing: match u.field { Some(f) => Some(f.text), None => None }, watch: watchName(u.watch), watching: u.watching, build: "", lens: u.lens
 }
 
 export pure func frame(p: Profile, u: Ui, v: View, width: int, height: int) -> string = frameText(render(p, uiView(u), v, width, height))
@@ -81,22 +80,15 @@ pure func prevScreen(s: ScreenId) -> ScreenId = match s {
 
 pure func toPanel(u: Ui, s: ScreenId) -> Outcome = stay({ u | screen: s, digits: "", message: "" })
 
-pure func atHome(u: Ui) -> bool = u.screen == Bridge || u.screen == Chronicle
-
--- The Bridge's list: ↑↓ choose an item (from none, ↓ takes the first and ↑ the last), Enter does
--- what its key does. With nothing chosen Enter only says how to choose, so a stray Enter never
--- steps the game (playtest 1: Enter was pressed four times before any letter).
-pure func moveCursor(u: Ui, v: View, step: int) -> Outcome = {
-  let n = length(homeItems(v, u.selected))
-  if n == 0 then stay(u)
-  else if u.cursor < 0 || u.cursor >= n then stay({ u | cursor: if step > 0 then 0 else n - 1, message: "" })
-  else stay({ u | cursor: (u.cursor + step + n) % n, message: "" })
-}
-
-pure func activate(u: Ui, v: View) -> Outcome = match homeItemAt(v, u.selected, u.cursor) {
-  Some(it) => onChar(u, v, it.press),
-  None => say(u, "↑↓ choose one of the things you can do now, then Enter (or press its key)")
-}
+-- Enter takes a card (the lens look's, a note) or opens the picked star's card on Plans; on the
+-- Bridge with nothing picked it only points at the bar, so a stray Enter never steps the game
+-- (playtest 1: Enter was pressed four times before any letter). The Bridge has no list of its own
+-- since 2026-12-15 (Mark: "we will always use bottom footer?"), so ↑↓ step through the stars there
+-- as on every other panel.
+pure func onEnter(u: Ui) -> Outcome =
+  if u.selected != 0 && u.screen != Plans then stay({ u | screen: Plans, message: "" })
+  else if u.screen == Bridge || u.screen == Chronicle then say(u, "press a key from the bar below")
+  else stay(u)
 
 pure func profileKindOf(k: string) -> string = match k { "c" => "conserve_mass", "s" => "standard_cruise", "p" => "relativistic_push", _ => "" }
 
@@ -290,14 +282,13 @@ export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field 
     NoInput => stay(u),
     Sized(_, _) => stay(u),
     Input(Character(k)) => onChar(u, v, k),
-    Input(Next) => if atHome(u) then moveCursor(u, v, 1) else moveSelection(u, v, 1),
-    Input(Previous) => if atHome(u) then moveCursor(u, v, 0 - 1) else moveSelection(u, v, 0 - 1),
+    Input(Next) => moveSelection(u, v, 1),
+    Input(Previous) => moveSelection(u, v, 0 - 1),
     Input(FocusNext) => toPanel(u, nextScreen(u.screen)),
     Input(MoveRight) => toPanel(u, nextScreen(u.screen)),
     Input(MoveLeft) => toPanel(u, prevScreen(u.screen)),
     Input(Cancel) => toPanel(u, Bridge),
-    Input(Accept) => if atHome(u) then activate(u, v)
-      else if u.selected != 0 && u.screen != Plans then stay({ u | screen: Plans, message: "" }) else stay(u),
+    Input(Accept) => onEnter(u),
     _ => stay(u)
   }
 }
@@ -308,7 +299,7 @@ export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field 
 -- player is.
 export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui = {
   let timeMoves = kind == "commit" || kind == "choose" || kind == "survey" || kind == "wait" || kind == "stare" || kind == "lens" || kind == "deepsurvey" || kind == "end"
-  let base = { u | inputs: u.inputs + 1, digits: "", message: "", cursor: 0 - 1 }
+  let base = { u | inputs: u.inputs + 1, digits: "", message: "" }
   -- time moved: the chart is redrawn from fresher light (or from a new star), so a star number
   -- picked before may name another star now; nothing stays picked (the action bar then offers no
   -- c/s/p for a star the player has not looked at)
