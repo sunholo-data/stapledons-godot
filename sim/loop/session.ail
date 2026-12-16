@@ -10,9 +10,10 @@ module stapledons/sim/loop/session
 -- Transcript frames are drawn at a fixed 100 columns whatever the terminal's size, so a replay
 -- compares byte for byte.
 import ./state (GameState)
-import ./step (newGame, stepKey, stepVoice, voiceFor, voiceDigest, isEnded)
+import ./step (newGameIn, stepKey, stepVoice, voiceFor, voiceDigest, isEnded)
+import ./catalogue (Catalogue, embedded, embeddedId)
 import ./view (observe, encodeView)
-import ./record (Input, headerLine, inputLine, setupFor, decodeRun, replayRun)
+import ./record (Input, headerLine, inputLine, setupFor, decodeRun, replayRunIn)
 import ./types (View, Event, Setup, VoiceAsk, VoiceReply, defaultSetup, kernelVersion)
 import ./tui (Ui, Outcome, initialUi, uiView, onKey, afterStep, actionKind, onRefused, ribbonDone, ribbonRows, frame, endDigits, lineEvents)
 import ./picture (PictureRef, pictureOf, shortKey)
@@ -53,7 +54,8 @@ export type Session = {
   shown: [PictureRec],
   media: bool,
   cues: [CueRec],
-  cuesSent: int
+  cuesSent: int,
+  stars: Catalogue
 }
 
 -- D-193: a picture the game showed (or could not), recorded like a voice: the arrival's content
@@ -70,11 +72,17 @@ pure func section(title: string, body: string) -> string = "## ${title}\n\n```te
 
 export pure func frameNow(s: Session) -> string = frame(s.profile, s.ui, s.v, transcriptWidth(), 0)
 
-export pure func start(seed: int, setup: Setup, profileName: string) -> Session = {
-  let st = newGame(seed, setup)
+export pure func start(seed: int, setup: Setup, profileName: string) -> Session = startIn(seed, setup, embedded(), profileName)
+
+-- The same on a star catalogue the shell read (loop-real-chart M1: the measured tier); the setup
+-- records which, so the run header names it (record.headerLine).
+export pure func startIn(seed: int, setup0: Setup, cat: Catalogue, profileName: string) -> Session = {
+  let setup = { setup0 | stars: cat.id }
+  let st = newGameIn(seed, setup, cat)
   let p = profileNamed(profileName)
-  let s0 = { seed: seed, setup: setup, profile: p, st: st, v: observe(st), ui: initialUi(), inputs: [], pending: [], md: [], keys: [], steps: 0, live: false, waiting: None, pictures: false, wantPicture: None, shown: [], media: false, cues: [], cuesSent: 0 }
-  { s0 | md: ["# Stapledon's Voyage, loop lab: seed ${show(seed)}\n\n${kernelVersion()} · setup ${setup.setupId} · screen profile ${p.name} · ${show(transcriptWidth())} columns\n", section("start", frameNow(s0))] }
+  let s0 = { seed: seed, setup: setup, profile: p, st: st, v: observe(st), ui: initialUi(), inputs: [], pending: [], md: [], keys: [], steps: 0, live: false, waiting: None, pictures: false, wantPicture: None, shown: [], media: false, cues: [], cuesSent: 0, stars: cat }
+  let starsNote = if cat.id == embeddedId() then "" else " · stars ${cat.id}"
+  { s0 | md: ["# Stapledon's Voyage, loop lab: seed ${show(seed)}\n\n${kernelVersion()} · setup ${setup.setupId}${starsNote} · screen profile ${p.name} · ${show(transcriptWidth())} columns\n", section("start", frameNow(s0))] }
 }
 
 -- ------------------------------------------------------------------ keys as text (the .keys log)
@@ -420,7 +428,7 @@ export pure func runLines(s: Session) -> [string] =
 -- session that wrote it.
 export pure func kernelAgrees(s: Session, runFile: string) -> bool = match decodeRun(runFile) {
   Err(_) => false,
-  Ok(r) => match replayRun(r) {
+  Ok(r) => match replayRunIn(r, s.stars) {
     Err(_) => false,
     Ok(rp) => encodeView(observe(rp.state)) == encodeView(s.v) && length(rp.refusals) == 0
   }

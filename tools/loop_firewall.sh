@@ -18,8 +18,10 @@
 #      projection of a question), observe or isEnded (so `show(s.st)`, `let g = s.st` or
 #      an encoder over it fail);
 #   R5 a rendering client imports, from the game, only the client contract and the TUI's own
-#      modules (types, record, draw, screens, tui, session); session.ail alone may also import
-#      state (GameState and nothing else), step and view, to step the kernel and observe it;
+#      modules (types, record, draw, screens, tui, session) and the ship's star catalogue
+#      (catalogue: measured public astrometry the shell reads from disk, loop-real-chart M1; itself
+#      held to R1-R3 below); session.ail alone may also import state (GameState and nothing
+#      else), step and view, to step the kernel and observe it;
 #   R6 the agent harness imports nothing from sim/ (it reaches the game only through loop_play's
 #      step mode);
 #   R7 (D-187) the ship's chances come from the literature, never from the hidden universe: the
@@ -61,7 +63,7 @@ r2() { hits=$(code "$1" | grep -E "$re_name") && { echo "$1: names the truth (R2
 r3() { hits=$(code "$1" | grep -E "$re_history") && { echo "$1: reads a world history (R3): $hits"; return 1; }; return 0; }
 r4() { hits=$(code "$1" | sed -E "s/$re_st_ok/\\1(\\2_ok\\3/g" | grep -E "$re_st") && { echo "$1: reads a GameState other than to hand it to the kernel (R4): $hits"; return 1; }; return 0; }
 r5() {
-  allowed="types record draw screens tui session picture media"
+  allowed="types record draw screens tui session picture media catalogue"
   case "$1" in *session*.ail) allowed="$allowed state step view" ;; esac
   bad=""
   for m in $(game_imports "$1"); do
@@ -91,6 +93,9 @@ r6 "$agent" || fail=1
 knowledge="sim/loop/knowledge.ail"
 [ -f "$knowledge" ] || { echo "loop-firewall: FAIL $knowledge is missing"; fail=1; }
 client "$knowledge" || fail=1
+catalogue="sim/loop/catalogue.ail"
+[ -f "$catalogue" ] || { echo "loop-firewall: FAIL $catalogue is missing"; fail=1; }
+client "$catalogue" || fail=1
 for f in $knowledge sim/loop/actions.ail $projection; do r7 "$f" || fail=1; done
 if grep -E '^import ' sim/loop/types.ail | grep -vE '^import std/'; then echo "sim/loop/types.ail imports beyond std"; fail=1; fi
 for f in sim/loop/*.ail; do
@@ -136,8 +141,10 @@ control "actions.ail pricing chances with the universe's preset" r7 "$scratch/fi
 control "knowledge.ail reading the universe's prior" r7 "$scratch/firewall-knowledge-prior.ail"
 { cat "$knowledge"; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-knowledge-truth.ail"
 control "knowledge.ail importing the truth" r1 "$scratch/firewall-knowledge-truth.ail"
+{ cat "$catalogue"; printf '%s\n' 'import stapledons/sim/loop/truth (Truth)'; } > "$scratch/firewall-catalogue-truth.ail"
+control "catalogue.ail (a client may import it) importing the truth" r1 "$scratch/firewall-catalogue-truth.ail"
 printf '%s\n' 'import pkg/sunholo/worlds/history (History)' > "$scratch/firewall-types.ail"
 grep -E '^import ' "$scratch/firewall-types.ail" | grep -vqE '^import std/' || { echo "loop-firewall: FAIL control (non-std type import) not caught"; exit 1; }
 n=$((n + 1))
 
-echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; the ship's chances name no hidden prior or preset (R7, D-187); $n controls caught)"
+echo "loop-firewall: PASS (projection $projection and rendering clients $render: no truth import by any path, no truth named, no history, GameState only handed to the kernel, game imports allow-listed; the agent harness imports nothing from sim/; types.ail imports only std; only truth.ail reads histories; the ship's chances name no hidden prior or preset (R7, D-187); the star catalogue holds no truth; $n controls caught)"

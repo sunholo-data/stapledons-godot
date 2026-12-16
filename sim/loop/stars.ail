@@ -10,7 +10,7 @@ module stapledons/sim/loop/stars
 import stapledons/sim/worlds_catalogue (rowOf)
 import stapledons/sim/worlds_model (StarRow)
 import stapledons/sim/lab_source (templateHostRow)
-import std/list (find, drop, map)
+import std/list (find, drop, map, flatMap)
 import std/option (Option, Some, None)
 import std/string (startsWith, join, split)
 import stapledons/sim/data/star_ages (starAges, ageEstimateOf)
@@ -128,4 +128,36 @@ export pure func loopStarAges() -> [(string, AgeEstimate)] = map(\r. (r.id, r.ag
 -- published estimate; any other (the far field) nothing (the thin disc's ages). Observable: the
 -- literature's isochrones, asteroseismology, activity and gyrochronology, never the hidden age.
 export pure func starAgeEstimate(host: string) -> AgeEstimate =
-  if host == "Sol" then AgeNormal(sunAgeYr(), 0.0, 0.0) else ageEstimateOf(host)
+  if host == "Sol" then AgeNormal(sunAgeYr(), 0.0, 0.0) else ageEstimateOf(loopIdOrSelf(host))
+
+-- ------------------------------------------------------------------ catalogue ids (loop-real-chart M1)
+
+-- The measured chart (design_docs/planned/r3/loop-real-chart.md) names stars by their catalogue
+-- ids (data/starmap/stars.json: "Gaia DR3 n", "CNS5:n"). The embedded rows above are 29 of those
+-- stars under short ids, plus three synthetic stand-ins (Gl581_Outer, HD192310_Far, GaiaRim78)
+-- that have no catalogue star. Data only: each pair was matched in stars.json by position (21
+-- within 0.001 ly), by V magnitude for the three stand-in positions (Beta Hydri V 2.89 at 24.3 ly,
+-- Zeta Tucanae V 4.23 at 28.1 ly, Mu Cassiopeiae V 5.15 at 25.0 ly), and by the NASA Exoplanet
+-- Archive's host id in data/planets/exoplanets.json (HD 40307, 55 Cnc, HD 69830); make
+-- loop-real-chart checks every pair against stars.json. The ages (sim/data/star_ages) and readable
+-- names of the embedded rows follow their stars to the catalogue ids through it.
+export pure func catalogueIds() -> [(string, string)] = [
+  ("Proxima", "Gaia DR3 5853498713190525696"), ("AlphaCenA", "CNS5:3627"), ("Barnards", "Gaia DR3 4472832130942575872"),
+  ("Wolf359", "Gaia DR3 3864972938605115520"), ("Lalande21185", "Gaia DR3 762815470562110464"), ("Sirius", "CNS5:1676"),
+  ("Ross154", "Gaia DR3 4075141768785646848"), ("EpsEri", "Gaia DR3 5164707970261890560"), ("Lacaille9352", "Gaia DR3 6553614253923452800"),
+  ("Ross128", "Gaia DR3 3796072592206250624"), ("61Cygni", "Gaia DR3 1872046609345556480"), ("EpsIndi", "Gaia DR3 6412595290592307840"),
+  ("TauCeti", "Gaia DR3 2452378776434477184"), ("Teegarden", "Gaia DR3 35227046884571776"), ("Kapteyn", "Gaia DR3 4810594479418041856"),
+  ("Wolf1061", "Gaia DR3 4330690742322011520"), ("40Eridani", "Gaia DR3 3195919528989223040"), ("EtaCas", "Gaia DR3 425040000962559616"),
+  ("82Eridani", "Gaia DR3 4847957293278177024"), ("DeltaPav", "Gaia DR3 6427464123776727168"), ("Gl667C", "Gaia DR3 5975663354131618304"),
+  ("BetaHyi", "Gaia DR3 4683897617110115200"), ("ZetaTuc", "Gaia DR3 4900108950849461248"), ("MuCas", "Gaia DR3 411413822074322432"),
+  ("TRAPPIST1", "Gaia DR3 2635476908753563008"), ("LHS1140", "Gaia DR3 2371032916186181760"), ("HD40307", "Gaia DR3 4758877919212831104"),
+  ("55Cancri", "Gaia DR3 704967037090946688"), ("HD69830", "Gaia DR3 5726982995343100928")
+]
+
+-- The embedded row id of a catalogue star, or the id itself (an embedded id, Sol, a far star).
+export pure func loopIdOrSelf(id: string) -> string =
+  match find(\p. match p { (_, c) => c == id }, catalogueIds()) { Some((l, _)) => l, None => id }
+
+-- The ages known of the embedded stars, under their catalogue ids (the measured chart's truth).
+export pure func catalogueStarAges() -> [(string, AgeEstimate)] =
+  flatMap(\p. match p { (l, c) => match find(\a. match a { (k, _) => k == l }, loopStarAges()) { Some((_, e)) => [(c, e)], None => [] } }, catalogueIds())

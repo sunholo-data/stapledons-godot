@@ -1,0 +1,166 @@
+module stapledons/sim/loop/catalogue
+
+-- Loop real chart M1 (design_docs/planned/r3/loop-real-chart.md): the ship's star catalogue, the
+-- same stars the galaxy map and the main game use. Measured, public astrometry, never hidden truth:
+-- where each star is, how bright, how hot (data/starmap/stars.json, the 25 pc tier, 5,685 stars;
+-- data/starmap/reach_100pc.bin, the R3-REACH registry of the GCNS stars out to 100 pc, 297,123
+-- more; data/starmap/names.json, their common names). What lives at a star is the truth's
+-- (truth.ail); nothing here holds a world or a history.
+--
+-- Two catalogues: `embedded` (the 32 rows of stars.ail, every run recorded before the real chart,
+-- and every pure test) and `reach-100pc` (the measured tier, read by the FS entry, loop_play.ail,
+-- and handed in: the kernel reads no file). A run header names the one it was played with
+-- (record.ail, `"stars"`). A measured catalogue may hold no registry (a fixture: stars.json rows
+-- only), so the pure tests can play it on the strict VM and the interpreter.
+
+import stapledons/sim/reach (ReachRegistry, ReachStar, decodeRegistry, flagDestination, starById, starsInBall, reachRadiusLy)
+import stapledons/sim/worlds_registry (catalogueRows)
+import stapledons/sim/worlds_catalogue (rowOf)
+import stapledons/sim/worlds_model (StarRow)
+import stapledons/sim/lab_source (templateHostRow, coreRadiusLy)
+import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, hostName, loopIdOrSelf)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
+import std/json (decode, getArray, getString)
+import std/list (map, filter, flatMap, length)
+import std/math (floatToInt, round)
+import std/map (fromList, lookup, empty as emptyMap)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (startsWith)
+
+export pure func embeddedId() -> string = "embedded"
+export pure func measuredId() -> string = "reach-100pc"
+
+-- The catalogues a run header may name.
+export pure func catalogueKnown(id: string) -> bool = id == embeddedId() || id == measuredId()
+
+-- nav: the 25 pc tier (stars.json); reg: the registry beyond it (None in a fixture); names: the
+-- common names by catalogue id.
+export type Catalogue = {
+  id: string,
+  reg: Option[ReachRegistry],
+  nav: [ReachStar],
+  navById: Map[string, ReachStar],
+  names: Map[string, string]
+}
+
+export pure func embedded() -> Catalogue = { id: embeddedId(), reg: None, nav: [], navById: emptyMap(), names: emptyMap() }
+
+export pure func isMeasured(c: Catalogue) -> bool = c.id != embeddedId()
+
+export pure func measuredOf(nav: [ReachStar], reg: Option[ReachRegistry], names: [(string, string)]) -> Catalogue =
+  { id: measuredId(), reg: reg, nav: nav, navById: fromList(map(\s. (s.id, s), nav)), names: fromList(names) }
+
+-- stars.json's rows as the registry's stars (every one a destination), as sim/ship.ail reads them.
+export pure func navStarsOf(starsJson: string) -> [ReachStar] =
+  map(\r. { id: r.id, pos: r.pos, v: r.v, teff: r.teff, flags: r.flags + flagDestination() }, catalogueRows(starsJson))
+
+-- names.json's rows: (catalogue id, name).
+export pure func namesOf(namesJson: string) -> [(string, string)] =
+  match decode(namesJson) {
+    Err(_) => [],
+    Ok(j) => match getArray(j, "names") {
+      None => [],
+      Some(xs) => flatMap(\x. match (getString(x, "id"), getString(x, "name")) { (Some(i), Some(n)) => [(i, n)], _ => [] }, xs)
+    }
+  }
+
+-- The measured catalogue from the files' contents (the FS entry reads them). Refuses a registry
+-- that does not decode or match its sidecar's sha256 (reach.decodeRegistry), and an empty 25 pc tier.
+export pure func measuredCatalogue(bin: bytes, sidecar: string, starsJson: string, namesJson: string) -> Result[Catalogue, string] =
+  match decodeRegistry(bin, sidecar) {
+    Err(e) => Err(e),
+    Ok(reg) => {
+      let nav = navStarsOf(starsJson);
+      if length(nav) == 0 then Err("stars.json holds no stars") else Ok(measuredOf(nav, Some(reg), namesOf(namesJson)))
+    }
+  }
+
+-- How many stars the catalogue holds, and how far it reaches from Sol.
+export pure func starCount(c: Catalogue) -> int = length(c.nav) + (match c.reg { Some(r) => r.count, None => 0 })
+
+export pure func catalogueRadiusLy(c: Catalogue) -> float = match c.reg { Some(_) => reachRadiusLy(), None => coreRadiusLy() }
+
+-- The 25 pc tier's rows for the worlds model (worlds_catalogue.rowOf: no measured planets yet).
+export pure func navRows(c: Catalogue) -> [StarRow] = map(rowOfStar, c.nav)
+
+export pure func rowOfStar(s: ReachStar) -> StarRow = rowOf(s.id, s.pos, s.v, s.teff, s.flags, [])
+
+-- The registry's stars (beyond the 25 pc tier) within r of pos.
+export pure func registryStarsWithin(c: Catalogue, pos: Vec3, r: float) -> [ReachStar] =
+  match c.reg { None => [], Some(reg) => starsInBall(reg, pos, r) }
+
+-- Every catalogue star within r of pos.
+export pure func starsWithin(c: Catalogue, pos: Vec3, r: float) -> [ReachStar] =
+  filter(\s. norm(sub(s.pos, pos)) <= r, c.nav) ++ registryStarsWithin(c, pos, r)
+
+-- A star by catalogue id: the 25 pc tier, then the registry.
+export pure func starOf(c: Catalogue, id: string) -> Option[ReachStar] =
+  match lookup(c.navById, id) {
+    Some(s) => Some(s),
+    None => match c.reg { Some(reg) => starById(reg, id), None => None }
+  }
+
+export pure func rowIn(c: Catalogue, id: string) -> Option[StarRow] =
+  match starOf(c, id) { Some(s) => Some(rowOfStar(s)), None => None }
+
+-- ------------------------------------------------------------------ names (D-17: none invented)
+
+-- A star's readable name: names.json's, else the embedded row's (stars.starNames, through
+-- stars.catalogueIds), else its catalogue id. The embedded catalogue keeps stars.starName.
+export pure func starNameIn(c: Catalogue, id: string) -> string =
+  if not isMeasured(c) then starName(id)
+  else match lookup(c.names, id) {
+    Some(n) => n,
+    None => { let l = loopIdOrSelf(id); if l != id then starName(l) else id }
+  }
+
+-- The host star's name in sentences: the Sun, a far star as stars.hostName, a catalogue star's name.
+export pure func hostNameIn(c: Catalogue, host: string) -> string =
+  if not isMeasured(c) || host == "Sol" || startsWith(host, "far:") || startsWith(host, "farbio:") then hostName(host)
+  else starNameIn(c, host)
+
+-- ------------------------------------------------------------------ the star the ship rests at
+
+-- A star's luminosity in suns (basking, the arrival's look): the embedded catalogue's as before;
+-- a measured star's from its row (worlds_catalogue.rowOf: inferred from V, the distance and the
+-- bolometric correction); a far star's template (lab_source.templateHostRow), as the truth puts there.
+export pure func luminosityIn(c: Catalogue, host: string, isFgk: bool) -> float =
+  if not isMeasured(c) then starLuminositySun(host, isFgk)
+  else if host == "Sol" then 1.0
+  else match rowIn(c, host) {
+    Some(r) => r.lSun,
+    None => (templateHostRow(host, { x: 0.0, y: 0.0, z: 0.0 }, isFgk)).lSun
+  }
+
+-- A star's radius and mass (suns), for its lens, the same way.
+export pure func radiusMassIn(c: Catalogue, host: string, isFgk: bool) -> (float, float) =
+  if not isMeasured(c) then starRadiusMassSun(host, isFgk)
+  else if host == "Sol" then (1.0, 1.0)
+  else match rowIn(c, host) {
+    Some(r) => (r.rSun, r.mSun),
+    None => { let t = templateHostRow(host, { x: 0.0, y: 0.0, z: 0.0 }, isFgk); (t.rSun, t.mSun) }
+  }
+
+-- The mass the truth ages a catalogue host with (lab_source.paramsForRow: 1 sun where the row has none).
+export pure func ageMassIn(c: Catalogue, host: string) -> Option[float] =
+  match rowIn(c, host) { Some(r) => Some(if r.mSun > 0.0 then r.mSun else 1.0), None => None }
+
+-- ------------------------------------------------------------------ what the ship can say of it
+
+-- The opening's account of the catalogue (an event): how many stars, how far, how many inside the
+-- telescope's imaging reach from where the ship is.
+pure func grouped(n: int) -> string =
+  if n >= 1000000 then "${grouped(n / 1000000)},${pad3((n / 1000) % 1000)},${pad3(n % 1000)}"
+  else if n >= 1000 then "${show(n / 1000)},${pad3(n % 1000)}" else show(n)
+pure func pad3(n: int) -> string = if n < 10 then "00${show(n)}" else if n < 100 then "0${show(n)}" else show(n)
+
+export pure func countWords(n: int) -> string = grouped(n)
+
+export pure func catalogueText(c: Catalogue, pos: Vec3, imagingLy: float) -> string = {
+  let n = starCount(c);
+  let near = length(starsWithin(c, pos, imagingLy));
+  "${grouped(n)} stars out to ${show(round0(catalogueRadiusLy(c)))} light-years, each where Gaia and the older surveys measured it. The telescope can image the worlds of the ${grouped(near)} within ${show(round0(imagingLy))} light-years."
+}
+
+pure func round0(x: float) -> int = floatToInt(round(x))

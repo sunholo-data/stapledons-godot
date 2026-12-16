@@ -64,8 +64,13 @@ pure func publishedAgeGyr(e: AgeEstimate) -> Option[float] = match e {
 
 export pure func lookAt(t: Target, name: string, tArrive: float) -> WorldLookView {
   let isFgk = t.hostClass != HostM;
-  let (rStar, mStar) = starRadiusMassSun(t.host, isFgk);
-  let lum = starLuminositySun(t.host, isFgk);
+  lookAtStar(t, name, tArrive, starRadiusMassSun(t.host, isFgk), starLuminositySun(t.host, isFgk))
+}
+
+-- The same with the host star's radius and mass (suns) and luminosity given: the measured
+-- catalogue's (loop-real-chart M1, catalogue.radiusMassIn, luminosityIn).
+export pure func lookAtStar(t: Target, name: string, tArrive: float, rm: (float, float), lum: float) -> WorldLookView {
+  let (rStar, mStar) = rm;
   let em = emissionAt(t, tArrive);
   let ins = match t.aAu { Some(a) => if a > 0.0 && lum > 0.0 then Some(insolationEarth(lum, a)) else None, None => None };
   let teq = match t.aAu { Some(a) => if a > 0.0 && t.teffK > 0.0 && t.rSun > 0.0 then Some(equilibriumK(t.teffK, t.rSun, a, assumedBondAlbedo())) else None, None => None };

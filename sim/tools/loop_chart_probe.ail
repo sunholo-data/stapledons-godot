@@ -1,0 +1,132 @@
+module stapledons/sim/tools/loop_chart_probe
+
+-- Loop real chart (design_docs/planned/r3/loop-real-chart.md, "Performance"): what the loop's
+-- opening costs on the measured catalogue. A measurement tool, never a gate: each entry does one
+-- piece of the work and prints a count, so an outside timer (make loop-chart-probe) reads the CPU
+-- of each piece by difference.
+--   load     read and decode the catalogue (registry sha256 checked, stars.json, names.json)
+--   truth    load, then the truth (universe, far field, the 25 pc tier's worlds)
+--   targets  truth, then the worlds a look from Sol may see (truth.lookTargets)
+--   records  targets, then the instruments' look at rest over them (evidence.observeAtRest)
+--   game     load, then the whole opening (step.newGameIn: the look, beliefs, learning, the chart)
+-- And one check (make loop-real-chart): `pairs` matches every pair of stars.catalogueIds against
+-- stars.json: the id is there, its V magnitude within 0.3 of the embedded row's, and the 21 rows
+-- whose positions were copied from the catalogue within 0.01 ly of it.
+
+import stapledons/sim/loop/catalogue (Catalogue, measuredCatalogue, starCount, starsWithin, embedded, navStarsOf)
+import stapledons/sim/loop/stars (catalogueIds, loopStarRows)
+import pkg/sunholo/celestial/kepler (norm, sub)
+import std/list (map, find, flatMap, all)
+import std/option (Some, None)
+import std/math (absFloat)
+import stapledons/sim/loop/truth (newTruthIn, lookTargets, scanAtRest)
+import stapledons/sim/loop/knowledge (literature, learn, believe)
+import stapledons/sim/loop/step (newGameIn)
+import stapledons/sim/loop/types (canonSetup)
+import stapledons/sim/loop/view (observe, encodeView)
+import stapledons/sim/loop/session (startIn, frameNow, feedLine)
+import stapledons/sim/loop/tui (frame)
+import std/string (length as slen)
+import stapledons/sim/evidence (observeAtRest, radioRestReachLy)
+import stapledons/sim/data/detect (shipSuite)
+import stapledons/sim/reach (imagingRadiusLy)
+import std/fs (readFile, readFileRaw)
+import std/io (println)
+import std/list (length, filter)
+import std/result (Ok, Err)
+
+type Args = { what: string, seed: int }
+
+pure func sol() -> { x: float, y: float, z: float } = { x: 0.0, y: 0.0, z: 0.0 }
+
+pure func measure(cat: Catalogue, a: Args) -> string =
+  if a.what == "load" then "load stars=${show(starCount(cat))} within59=${show(length(starsWithin(cat, sol(), imagingRadiusLy())))}"
+  else if a.what == "session" then {
+    let s = startIn(a.seed, canonSetup("standard"), cat, "default");
+    "session frame=${show(slen(frameNow(s)))}"
+  }
+  else if a.what == "chartkey" then {
+    let s = feedLine(feedLine(startIn(a.seed, canonSetup("standard"), cat, "default"), "b"), "m");
+    "chartkey frame=${show(slen(frameNow(s)))}"
+  }
+  else if a.what == "log60" then { let s = feedLine(feedLine(startIn(a.seed, canonSetup("standard"), cat, "default"), "b"), "l"); frame(s.profile, s.ui, s.v, 60, 0) }
+  else if a.what == "chart60" || a.what == "bridge60" then {
+    let s0 = feedLine(startIn(a.seed, canonSetup("standard"), cat, "default"), "b");
+    let s = if a.what == "chart60" then feedLine(s0, "m") else s0;
+    frame(s.profile, s.ui, s.v, 60, 0)
+  }
+  else if a.what == "chartkeyE" || a.what == "sessionE" then {
+    let s0 = startIn(a.seed, canonSetup("standard"), embedded(), "default");
+    let s = if a.what == "sessionE" then s0 else feedLine(feedLine(s0, "b"), "m");
+    "${a.what} frame=${show(slen(frameNow(s)))}"
+  }
+  else if a.what == "frames" then {
+    let s0 = startIn(a.seed, canonSetup("standard"), cat, "default");
+    "frames ${show(slen(frameNow(s0)) + slen(frameNow(s0)) + slen(frameNow(s0)) + slen(frameNow(s0)))}"
+  }
+  else if a.what == "view" then {
+    let v = encodeView(observe(newGameIn(a.seed, canonSetup("standard"), cat)));
+    "view bytes=${show(slen(v))}"
+  }
+  else if a.what == "game" then {
+    let v = observe(newGameIn(a.seed, canonSetup("standard"), cat));
+    "game candidates=${show(length(v.candidates))}"
+  }
+  else {
+    let tr = newTruthIn(a.seed, canonSetup("standard"), cat);
+    if a.what == "truth" then "truth far=${show(length(tr.farPool))}"
+    else {
+      let suite = shipSuite();
+      let radR = radioRestReachLy(suite, suite.stopLookS);
+      let (tr1, ts) = lookTargets(tr, a.seed, sol(), imagingRadiusLy(), radR);
+      if a.what == "scan" || a.what == "learn" || a.what == "believe" then {
+        let k = literature();
+        let rs = scanAtRest(tr, a.seed, sol(), 3.6, suite.stopLookS, suite.stopLookS, true, 1, [], [], [], [], k.predictive, a.seed != 8);
+        let bs = rs.scan.beliefs;
+        if a.what == "scan" then "scan beliefs=${show(length(bs))}"
+        else {
+          let k1 = learn(k, bs);
+          if a.what == "learn" then "learn ${show(length(k1.learned))}"
+          else "believe ${show(length(map(\wb. believe(k1, wb), bs)))}"
+        }
+      }
+      else if a.what == "targets" then "targets n=${show(length(ts))} radio=${show(radR)}"
+      else {
+        let r = observeAtRest(suite, suite.stopLookS, suite.stopLookS, true, 1, [], [], ts, sol(), 3.6);
+        "records targets=${show(length(ts))} records=${show(length(r.records))} detected=${show(length(filter(\o. o.detected, r.records)))}"
+      }
+    }
+  }
+
+-- The positions of these rows are approximate stand-ins in the embedded list (their stars are
+-- matched by V and by the exoplanet archive's host id instead).
+pure func approximate() -> [string] = ["BetaHyi", "ZetaTuc", "MuCas", "HD40307", "55Cancri", "HD69830"]
+
+pure func pairProblems(starsJson: string) -> [string] = {
+  let nav = navStarsOf(starsJson);
+  flatMap(\p. match p { (l, c) => match (find(\r. r.id == l, loopStarRows()), find(\s. s.id == c, nav)) {
+    (Some(r), Some(st)) => {
+      let dv = absFloat(r.v - st.v);
+      let dp = norm(sub(r.pos, st.pos));
+      let exact = not (find(\x. x == l, approximate()) != None);
+      (if dv > 0.3 then ["${l}: V ${show(r.v)} against ${c}'s ${show(st.v)}"] else [])
+        ++ (if exact && dp > 0.01 then ["${l}: ${show(dp)} ly from ${c}"] else [])
+    },
+    (None, _) => ["${l}: no embedded row"],
+    (_, None) => ["${c}: not in stars.json"]
+  } }, catalogueIds())
+}
+
+export func pairs() -> () ! {IO, FS} = {
+  let bad = pairProblems(readFile("data/starmap/stars.json"));
+  if length(bad) == 0 then println("pairs-ok ${show(length(catalogueIds()))}") else println("pairs-BAD ${show(bad)}")
+}
+
+export func main(a: Args) -> () ! {IO, FS} =
+  match readFileRaw("data/starmap/reach_100pc.bin") {
+    Err(e) => println("probe: ${e}"),
+    Ok(raw) => match measuredCatalogue(raw, readFile("data/starmap/reach_100pc.json"), readFile("data/starmap/stars.json"), readFile("data/starmap/names.json")) {
+      Err(e) => println("probe: ${e}"),
+      Ok(cat) => println(measure(cat, a))
+    }
+  }

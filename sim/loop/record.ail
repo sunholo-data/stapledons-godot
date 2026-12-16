@@ -9,11 +9,14 @@ module stapledons/sim/loop/record
 -- recorded before the universe modes (design §1) and replays as "dial:stapledon", the dial the
 -- kernel used then. A header without "life" was recorded before L2 (the people aboard,
 -- sim/loop/life.ail) and replays without them, as it was played. A header without "beacons" was
--- recorded before §1.6 and replays without them.
+-- recorded before §1.6 and replays without them. A header without "stars" was played on the
+-- embedded stars (sim/loop/stars.ail); "stars":"reach-100pc" on the measured catalogue
+-- (loop-real-chart M1, sim/loop/catalogue.ail), which the FS entry reads and hands to replayRunIn.
 
 import stapledons/sim/loop/types (Setup, Event, Refusal, VoiceReply, defaultSetup, canonSetup, difficultyKnown, legacyHoleSetup, legacyDifficultyKnown, kernelVersion)
 import stapledons/sim/loop/state (GameState)
-import stapledons/sim/loop/step (newGame, stepKey, stepVoice)
+import stapledons/sim/loop/step (newGame, newGameIn, stepKey, stepVoice)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId)
 import stapledons/sim/loop/view (observe, encodeView, eventJson)
 import std/json (Json, jo, kv, js, jint, jb, encode, decode, getString, getInt, getBool)
 import std/list (map, filter, foldl, length, any)
@@ -26,7 +29,7 @@ import stapledons/sim/data/presets (allPresets)
 -- this input's voice (step.voiceFor), recorded so a replay hears them again offline (D-7); an
 -- offline line is never recorded (the kernel rebuilds it).
 export type Input = { key: string, note: Option[string], ask: Option[string], reply: Option[string], via: Option[string] }
-export type Run = { seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, inputs: [Input] }
+export type Run = { seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, stars: string, inputs: [Input] }
 export type Replayed = { state: GameState, events: [Event], refusals: [Refusal] }
 
 export pure func input(key: string) -> Input = { key: key, note: None, ask: None, reply: None, via: None }
@@ -58,13 +61,14 @@ export pure func legacyUniverse() -> string = "dial:stapledon"
 
 -- The legacy universe is written as no universe, so a run recorded before the modes is still the
 -- same file when the session writes it again.
-pure func headerOf(seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool) -> string =
+pure func headerOf(seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, stars: string) -> string =
   encode(jo([kv("kind", js("header")), kv("seed", jint(seed)), kv("kernel", js(kernel)), kv("setup", js(setupId))] ++
     (if universe == legacyUniverse() then [] else [kv("universe", js(universe))]) ++
     (if life then [kv("life", jb(true))] else []) ++
-    (if beacons then [kv("beacons", jb(true))] else [])))
+    (if beacons then [kv("beacons", jb(true))] else []) ++
+    (if stars == embeddedId() then [] else [kv("stars", js(stars))])))
 
-export pure func headerLine(seed: int, setup: Setup) -> string = headerOf(seed, kernelVersion(), setup.setupId, setup.universe, setup.life, setup.beacons)
+export pure func headerLine(seed: int, setup: Setup) -> string = headerOf(seed, kernelVersion(), setup.setupId, setup.universe, setup.life, setup.beacons, setup.stars)
 
 export pure func inputLine(i: Input) -> string =
   encode(jo([kv("kind", js("input")), kv("key", js(i.key))] ++ (match i.note { Some(n) => [kv("note", js(n))], None => [] }) ++
@@ -72,7 +76,7 @@ export pure func inputLine(i: Input) -> string =
     (match replyOf(i) { Some(r) => [kv("reply", js(r.text)), kv("via", js(r.via))], None => [] })))
 
 export pure func encodeRun(r: Run) -> string {
-  let header = headerOf(r.seed, r.kernel, r.setupId, r.universe, r.life, r.beacons);
+  let header = headerOf(r.seed, r.kernel, r.setupId, r.universe, r.life, r.beacons, r.stars);
   "${join("\n", header :: map(inputLine, r.inputs))}\n"
 }
 
@@ -105,7 +109,8 @@ export pure func decodeRun(text: string) -> Result[Run, string] {
         else match (getInt(hj, "seed"), getString(hj, "kernel"), getString(hj, "setup")) {
           (Some(seed), Some(kernel), Some(setup)) => match decodeLines(rest, []) {
             Ok(ins) => Ok({ seed: seed, kernel: kernel, setupId: setup, universe: match getString(hj, "universe") { Some(u) => u, None => legacyUniverse() },
-              life: getBool(hj, "life") == Some(true), beacons: getBool(hj, "beacons") == Some(true), inputs: ins }),
+              life: getBool(hj, "life") == Some(true), beacons: getBool(hj, "beacons") == Some(true),
+              stars: match getString(hj, "stars") { Some(c) => c, None => embeddedId() }, inputs: ins }),
             Err(e) => Err(e)
           },
           _ => Err("the header needs seed, kernel and setup")
@@ -115,15 +120,23 @@ export pure func decodeRun(text: string) -> Result[Run, string] {
 }
 
 -- Every input stepped in order; a refused input leaves the state unchanged and is listed.
-export pure func replay(seed: int, setup: Setup, inputs: [Input]) -> Replayed =
+export pure func replay(seed: int, setup: Setup, inputs: [Input]) -> Replayed = replayIn(seed, setup, embedded(), inputs)
+
+-- The same on a given star catalogue (loop-real-chart M1: the measured one, read by the FS entry).
+export pure func replayIn(seed: int, setup: Setup, cat: Catalogue, inputs: [Input]) -> Replayed =
   foldl(\acc i. match stepVoice(acc.state, i.key, i.ask, replyOf(i)) {
     Ok((s2, evs)) => { state: s2, events: acc.events ++ evs, refusals: acc.refusals },
     Err(r) => { acc | refusals: acc.refusals ++ [r] }
-  }, { state: newGame(seed, setup), events: [], refusals: [] }, inputs)
+  }, { state: newGameIn(seed, setup, cat), events: [], refusals: [] }, inputs)
 
-export pure func replayRun(r: Run) -> Result[Replayed, string] =
-  match setupFor(r.setupId) {
-    Some(setup) => Ok(replay(r.seed, { setup | universe: r.universe, life: r.life, beacons: r.beacons }, r.inputs)),
+-- A decoded run in its header's universe, on the embedded stars; a run played on another catalogue
+-- needs it (replayRunIn): never replayed on the wrong stars.
+export pure func replayRun(r: Run) -> Result[Replayed, string] = replayRunIn(r, embedded())
+
+export pure func replayRunIn(r: Run, cat: Catalogue) -> Result[Replayed, string] =
+  if r.stars != cat.id then Err("the run was played on the ${r.stars} star catalogue, not ${cat.id}")
+  else match setupFor(r.setupId) {
+    Some(setup) => Ok(replayIn(r.seed, { setup | universe: r.universe, life: r.life, beacons: r.beacons }, cat, r.inputs)),
     None => Err("unknown setup ${r.setupId}")
   }
 

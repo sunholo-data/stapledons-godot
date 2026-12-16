@@ -1,0 +1,58 @@
+# loop-real-chart (design_docs/planned/r3/loop-real-chart.md): the loop lab's star catalogue is
+# the game's measured one (stars.json and the 100 pc registry) in a new game; the 32 embedded
+# stars stay for every run recorded before it and for the goldens.
+#
+#   make loop-chart-test     the catalogue's named checks (fixture catalogue, no data files)
+#   make loop-chart-parity   chartVm on the strict VM and the interpreter, byte for byte
+#   make loop-real-chart     on the real data: the 29 embedded-to-catalogue pairs against
+#                            stars.json, a scripted game on reach-100pc (bridge, chart, card, log) through the real shell in
+#                            plain mode (60 columns), its header and its play-replay
+#   make loop-chart-probe    the opening's cost on the real data, piece by piece (a measurement,
+#                            never a gate)
+
+LOOP_CHART_PARITY := loop/chart_test:chartVm:chart-ok
+LOOP_CHART_OUT := $(SCRATCH)/loop-real-chart
+
+.PHONY: loop-chart-test loop-chart-parity loop-real-chart loop-chart-probe
+
+loop-chart-test: ## loop-real-chart M1: the catalogue's named checks (ailang test sim/loop/chart_test.ail)
+	@mkdir -p $(SCRATCH)
+	@cd sim && env -u AI_LIVE $(LOOP_AILANG_CD) test loop/chart_test.ail > $(abspath $(SCRATCH))/loop-chart-test.log 2>&1 || { tail -40 $(abspath $(SCRATCH))/loop-chart-test.log; echo "loop-chart-test: FAIL"; exit 1; }
+	@echo "loop-chart-test: $$(grep -E 'tests:' $(SCRATCH)/loop-chart-test.log)"
+
+loop-chart-parity: ## loop-real-chart M1: chartVm runs wholly on the strict VM and agrees with the interpreter byte for byte
+	@mkdir -p $(SCRATCH)
+	@for spec in $(LOOP_CHART_PARITY); do \
+	  f=$${spec%%:*}; rest=$${spec#*:}; e=$${rest%%:*}; want=$${rest#*:}; \
+	  env -u AI_LIVE $(LOOP_RUN) --bytecode --strict-bytecode --entry $$e --args-json 0 sim/$$f.ail > $(SCRATCH)/loop-$$e-vm.txt || { echo "loop-chart-parity: FAIL $$e (strict VM)"; exit 1; }; \
+	  env -u AI_LIVE $(LOOP_RUN) --entry $$e --args-json 0 sim/$$f.ail > $(SCRATCH)/loop-$$e-interp.txt || { echo "loop-chart-parity: FAIL $$e (interpreter)"; exit 1; }; \
+	  cmp $(SCRATCH)/loop-$$e-vm.txt $(SCRATCH)/loop-$$e-interp.txt || { echo "loop-chart-parity: FAIL $$e: strict VM != interpreter"; exit 1; }; \
+	  test "$$(tail -1 $(SCRATCH)/loop-$$e-vm.txt)" = "$$want" || { cat $(SCRATCH)/loop-$$e-vm.txt; echo "loop-chart-parity: FAIL $$e"; exit 1; }; \
+	  echo "loop-chart-parity: $$e: $$(paste -sd' ' $(SCRATCH)/loop-$$e-vm.txt) (strict VM = interpreter)"; \
+	done
+strict parity: loop-chart-parity
+test: loop-chart-test
+ci-fast: loop-chart-test
+
+# On the real data (fetched by sha256 if missing). Not in make test: the measured opening runs on
+# the shell's evaluator (terminal_ui's IO budgets), about a minute, twice (play, then replay).
+loop-real-chart: ## loop-real-chart M1: pairs vs stars.json, a scripted reach-100pc game at 60 columns, its header and its replay
+	@mkdir -p $(LOOP_CHART_OUT); rm -f $(LOOP_CHART_OUT)/chart-7.*
+	@sh tools/starmap_assets.sh verify >/dev/null 2>&1 || sh tools/starmap_assets.sh fetch >/dev/null || { echo "loop-real-chart: FAIL the starmap assets are missing (make starmap-assets)"; exit 1; }
+	@out=$$($(LOOP_RUN) --bytecode --caps IO,FS --entry pairs sim/tools/loop_chart_probe.ail | tail -1); \
+	  test "$$out" = "pairs-ok 29" || { echo "$$out"; echo "loop-real-chart: FAIL an embedded star's catalogue id"; exit 1; }; \
+	  echo "loop-real-chart: the 29 embedded-to-catalogue pairs match stars.json (V within 0.3, catalogue positions within 0.01 ly)"
+	@printf 'b\nm\n1\nl\nq\n' | $(LOOP_TUI_RUN) --entry play --args-json "{\"seed\":7,\"mode\":\"plain\",\"date\":\"chart\",\"pace\":0,\"cols\":60,\"rows\":30,\"out\":\"$(LOOP_CHART_OUT)\",\"profile\":\"default\",\"setup\":\"canon-standard\",\"universe\":\"select\",\"build\":\"chart\",\"voices\":\"\",\"ceiling\":2.0,\"pictures\":\"\",\"graphics\":\"off\",\"media\":\"\",\"mediaDir\":\"\",\"stars\":\"reach-100pc\"}" sim/tools/loop_play.ail > $(LOOP_CHART_OUT)/stdout.txt 2> $(LOOP_CHART_OUT)/stderr.txt || { tail -5 $(LOOP_CHART_OUT)/stderr.txt; echo "loop-real-chart: FAIL the scripted game"; exit 1; }
+	@head -1 $(LOOP_CHART_OUT)/chart-7.ndjson | grep -q '"stars":"reach-100pc"' || { echo "loop-real-chart: FAIL the run's header does not name its catalogue"; exit 1; }
+	@grep -q "The ship's star catalogue" $(LOOP_CHART_OUT)/chart-7.md || { echo "loop-real-chart: FAIL no catalogue event at the opening"; exit 1; }
+	@! grep -q "far:" $(LOOP_CHART_OUT)/chart-7.md || { echo "loop-real-chart: FAIL a far-field id on the screen"; exit 1; }
+	@$(LOOP_TUI_RUN) --entry replay --args-json "{\"run\":\"$(LOOP_CHART_OUT)/chart-7.ndjson\",\"profile\":\"default\",\"setup\":\"\"}" sim/tools/loop_play.ail > $(LOOP_CHART_OUT)/replay.log 2>&1 || { tail -5 $(LOOP_CHART_OUT)/replay.log; echo "loop-real-chart: FAIL the run did not replay"; exit 1; }
+	@grep -q "identical" $(LOOP_CHART_OUT)/replay.log || { cat $(LOOP_CHART_OUT)/replay.log; echo "loop-real-chart: FAIL the replay differs"; exit 1; }
+	@echo "loop-real-chart: a reach-100pc game (seed 7, canon-standard, 60 columns) records its catalogue and replays to the same screens ($(LOOP_CHART_OUT)/chart-7.md)"
+
+loop-chart-probe: ## loop-real-chart: the measured opening's cost, piece by piece, on the VM (a measurement, never a gate)
+	@sh tools/starmap_assets.sh verify >/dev/null 2>&1 || sh tools/starmap_assets.sh fetch >/dev/null
+	@for w in load truth targets records scan game; do \
+	  /usr/bin/time -p $(LOOP_RUN) --bytecode --caps IO,FS --max-recursion-depth 1000000 --entry main --args-json "{\"what\":\"$$w\",\"seed\":7}" sim/tools/loop_chart_probe.ail 2> $(SCRATCH)/loop-chart-probe.time | tail -1; \
+	  echo "  $$(grep -E '^(real|user)' $(SCRATCH)/loop-chart-probe.time | paste -sd' ' -)"; \
+	done

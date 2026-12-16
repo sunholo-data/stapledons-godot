@@ -6,7 +6,7 @@ description = "Stapledon's Voyage simulation (runs as a Godot sidecar over NDJSO
 
 [exports]
 modules = [
-  "stapledons/sim/loop/draw", "stapledons/sim/loop/draw_test", "stapledons/sim/loop/screens", "stapledons/sim/loop/screens_test", "stapledons/sim/loop/tui", "stapledons/sim/loop/session", "stapledons/sim/loop/session_test", "stapledons/sim/tools/loop_play", "stapledons/sim/tools/loop_biospheres", "stapledons/sim/tools/loop_voices_check",
+  "stapledons/sim/loop/draw", "stapledons/sim/loop/draw_test", "stapledons/sim/loop/screens", "stapledons/sim/loop/screens_test", "stapledons/sim/loop/tui", "stapledons/sim/loop/session", "stapledons/sim/loop/session_test", "stapledons/sim/tools/loop_play", "stapledons/sim/tools/loop_chart_probe", "stapledons/sim/tools/loop_biospheres", "stapledons/sim/tools/loop_voices_check",
   "stapledons/sim/worlds", "stapledons/sim/worlds_model", "stapledons/sim/worlds_catalogue", "stapledons/sim/worlds_test",
   "stapledons/sim/census", "stapledons/sim/census_test", "stapledons/sim/tools/census_main",
   "stapledons/sim/protocol_worlds", "stapledons/sim/protocol_worlds_test",
@@ -33,7 +33,7 @@ modules = [
   "stapledons/sim/strategy_runner", "stapledons/sim/strategy_runner_test",
   "stapledons/sim/tools/strategy_eval", "stapledons/sim/tools/strategy_eval_test",
   "stapledons/sim/orchestrator", "stapledons/sim/orchestrator_test", "stapledons/sim/prologue_tutorial", "stapledons/sim/prologue_tutorial_test", "stapledons/sim/endgame_chronicle", "stapledons/sim/endgame_chronicle_test",
-  "stapledons/sim/loop/types", "stapledons/sim/loop/stars", "stapledons/sim/loop/bask", "stapledons/sim/loop/lens", "stapledons/sim/loop/hole", "stapledons/sim/loop/study", "stapledons/sim/loop/voice", "stapledons/sim/loop/life", "stapledons/sim/loop/biosphere", "stapledons/sim/loop/convert", "stapledons/sim/loop/look", "stapledons/sim/loop/picture", "stapledons/sim/loop/media", "stapledons/sim/loop/truth", "stapledons/sim/loop/knowledge", "stapledons/sim/loop/state", "stapledons/sim/loop/actions", "stapledons/sim/loop/step", "stapledons/sim/loop/view", "stapledons/sim/loop/record", "stapledons/sim/loop/loop_test"]
+  "stapledons/sim/loop/types", "stapledons/sim/loop/stars", "stapledons/sim/loop/catalogue", "stapledons/sim/loop/chart_test", "stapledons/sim/loop/bask", "stapledons/sim/loop/lens", "stapledons/sim/loop/hole", "stapledons/sim/loop/study", "stapledons/sim/loop/voice", "stapledons/sim/loop/life", "stapledons/sim/loop/biosphere", "stapledons/sim/loop/convert", "stapledons/sim/loop/look", "stapledons/sim/loop/picture", "stapledons/sim/loop/media", "stapledons/sim/loop/truth", "stapledons/sim/loop/knowledge", "stapledons/sim/loop/state", "stapledons/sim/loop/actions", "stapledons/sim/loop/step", "stapledons/sim/loop/view", "stapledons/sim/loop/record", "stapledons/sim/loop/loop_test"]
 
 [effects]
 max = ["IO", "FS"]

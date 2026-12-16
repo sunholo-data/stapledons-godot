@@ -1,0 +1,128 @@
+module stapledons/sim/loop/chart_test
+
+-- Loop real chart M1 (design_docs/planned/r3/loop-real-chart.md): named checks of the ship's star
+-- catalogue on a fixture, pure, so they run on the strict VM and the interpreter (make
+-- loop-chart-test; chartVm byte for byte in make loop-chart-parity). The fixture is a measured
+-- catalogue with no registry: the 29 embedded stars under their catalogue ids (stars.catalogueIds),
+-- so the measured path (truth's core, catalogue names, the header flag, replay on a catalogue) is
+-- played without a file. The real files are make loop-real-chart's (FS). A test module, not a
+-- client: it may read GameState and the truth.
+
+import stapledons/sim/loop/types (Event, defaultSetup)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, measuredOf, starCount, starNameIn, hostNameIn, isMeasured, catalogueText)
+import stapledons/sim/loop/stars (loopStarRows, catalogueIds, catalogueStarAges, starAgeEstimate, loopIdOrSelf)
+import stapledons/sim/loop/state (GameState)
+import stapledons/sim/loop/step (newGame, newGameIn, stepKey)
+import stapledons/sim/loop/actions (worldNameIn)
+import stapledons/sim/loop/view (observe, encodeView)
+import stapledons/sim/loop/record (input, replay, replayIn, replayRun, replayRunIn, replayDigest, encodeRun, decodeRun, headerLine)
+import stapledons/sim/reach (ReachStar, flagDestination)
+import pkg/sunholo/worlds/age (AgeNormal)
+import std/list (map, filter, flatMap, foldl, length, any, all, find)
+import std/option (Option, Some, None)
+import std/result (Result, Ok, Err)
+import std/string (join, startsWith, contains)
+
+-- The fixture: each embedded row with a catalogue star, under the catalogue id.
+pure func fixtureStars() -> [ReachStar] =
+  flatMap(\p. match p { (l, c) => match find(\r. r.id == l, loopStarRows()) {
+    Some(r) => [{ id: c, pos: r.pos, v: r.v, teff: r.teff, flags: flagDestination() }],
+    None => []
+  } }, catalogueIds())
+
+export pure func fixture() -> Catalogue = measuredOf(fixtureStars(), None, [("CNS5:3627", "Alpha Centauri A")])
+
+pure func isCatalogueId(id: string) -> bool = any(\p. match p { (_, c) => c == id }, catalogueIds())
+
+pure func eventsOf(s: GameState) -> [Event] = s.logRev
+
+-- The opening on the fixture: the setup says reach-100pc, the ship tells what its catalogue holds,
+-- and every world on the chart is a catalogue star's or the far field's, named readably.
+pure func checkOpening(seed: int) -> bool {
+  let s = newGameIn(seed, defaultSetup(), fixture());
+  let v = observe(s);
+  let cands = v.candidates;
+  s.setup.stars == "reach-100pc"
+    && any(\e. e.kind == "catalogue" && contains(e.text, "29 stars"), eventsOf(s))
+    && length(cands) > 0
+    && all(\c. isCatalogueId(c.host) || startsWith(c.host, "far"), cands)
+    && all(\c. not contains(c.name, "Gaia DR3") && not contains(c.name, "CNS5"), filter(\c. isCatalogueId(c.host), cands))
+}
+
+-- The embedded catalogue is the kernel before the real chart: newGame is newGameIn on it, its
+-- header names no catalogue, and a header without one replays on it.
+pure func checkEmbeddedUnchanged(seed: int) -> bool {
+  let a = newGame(seed, defaultSetup());
+  let b = newGameIn(seed, defaultSetup(), embedded());
+  encodeView(observe(a)) == encodeView(observe(b))
+    && a.setup.stars == "embedded"
+    && not contains(headerLine(seed, a.setup), "stars")
+    && (match decodeRun(headerLine(seed, a.setup)) { Ok(r) => r.stars == "embedded", Err(_) => false })
+    && not any(\e. e.kind == "catalogue", eventsOf(a))
+}
+
+-- A run on the fixture records its catalogue, replays on it byte for byte (whole state, View,
+-- events), and is refused on the embedded stars rather than replayed on the wrong ones.
+pure func keysFor() -> [string] = ["1s", "y"]
+
+pure func checkReplayOnCatalogue(seed: int) -> bool {
+  let cat = fixture();
+  let s0 = newGameIn(seed, defaultSetup(), cat);
+  let ins = map(input, keysFor());
+  let direct = replayIn(seed, s0.setup, cat, ins);
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "reach-100pc", inputs: ins };
+  let text = encodeRun(run);
+  contains(headerLine(seed, s0.setup), "\"stars\":\"reach-100pc\"")
+    && contains(text, "\"stars\":\"reach-100pc\"")
+    && length(direct.refusals) == 0
+    && (match decodeRun(text) {
+      Err(_) => false,
+      Ok(r) => r.stars == "reach-100pc"
+        && (match replayRunIn(r, cat) { Ok(rp) => replayDigest(rp) == replayDigest(direct), Err(_) => false })
+        && (match replayRun(r) { Ok(_) => false, Err(_) => true })
+    })
+}
+
+-- Names: names.json's where it has one, else the embedded row's, else the id; ages follow the
+-- embedded rows to their catalogue ids.
+pure func checkNamesAndAges() -> bool {
+  let cat = fixture();
+  worldNameIn(cat, "synth:CNS5:3627:hz") == "Alpha Centauri A · HZ world"
+    && worldNameIn(cat, "synth:Gaia DR3 4472832130942575872:sag13-0") == "Barnard's Star · world 1"
+    && worldNameIn(embedded(), "synth:AlphaCenA:hz") == "Alpha Centauri A · HZ world"
+    && starNameIn(cat, "Gaia DR3 1") == "Gaia DR3 1"
+    && hostNameIn(cat, "Sol") == "the Sun"
+    && show(starAgeEstimate("CNS5:3627")) == show(AgeNormal(5.3e9, 3.0e8, 3.0e8))
+    && loopIdOrSelf("Gaia DR3 5853498713190525696") == "Proxima"
+    && length(catalogueIds()) == 29
+    && length(catalogueStarAges()) == 23
+    && starCount(cat) == 29 && isMeasured(cat) && not isMeasured(embedded())
+}
+
+-- The truth's stars are the catalogue's: every world the opening look drew about a catalogue
+-- star is keyed by the catalogue id, never an embedded row id, and it drew them from Sol.
+pure func checkTruthStars(seed: int) -> bool {
+  let s = newGameIn(seed, defaultSetup(), fixture());
+  match s.truth.measured {
+    None => false,
+    Some(m) => length(m.ball) > 0 && all(\t. isCatalogueId(t.host), m.ball) && (match m.ballAt { Some(_) => true, None => false })
+  }
+}
+
+pure func verdict(checks: [(string, bool)], ok: string, bad: string) -> string =
+  join("\n", map(\c. match c { (n, b) => "${n}: ${if b then "ok" else "FAIL"}" }, checks) ++ [if all(\c. match c { (_, b) => b }, checks) then ok else bad])
+
+export pure func chartVm(_u: int) -> string =
+  verdict([
+    ("opening", checkOpening(7) && checkOpening(11)),
+    ("embeddedUnchanged", checkEmbeddedUnchanged(7)),
+    ("replayOnCatalogue", checkReplayOnCatalogue(7)),
+    ("namesAndAges", checkNamesAndAges()),
+    ("truthStars", checkTruthStars(7))
+  ], "chart-ok", "chart-BAD")
+
+test "the opening on a measured catalogue names its stars and lists catalogue worlds" { checkOpening(7) }
+test "the embedded catalogue is the kernel before the real chart" { checkEmbeddedUnchanged(7) }
+test "a run records its catalogue and replays on it, never on the wrong stars" { checkReplayOnCatalogue(7) }
+test "catalogue names and ages follow the embedded rows to their catalogue ids" { checkNamesAndAges() }
+test "the truth's worlds are keyed by catalogue ids" { checkTruthStars(7) }

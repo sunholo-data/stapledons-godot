@@ -25,7 +25,7 @@ module stapledons/sim/tools/loop_play
 -- the native terminal (raw keys); in line and plain mode, and with no `voices`, every voice is the
 -- offline line, at once.
 import std/io (print, println, eprintln, flush, readLineOpt, exit)
-import std/fs (writeFile, readFile, mkdirAll, fileExists, appendFile, readFileBase64, writeFileBytes, renameFile)
+import std/fs (writeFile, readFile, readFileRaw, mkdirAll, fileExists, appendFile, readFileBase64, writeFileBytes, renameFile)
 import std/bytes (fromBase64)
 import std/crypto (sha256Hex)
 import std/terminal (TerminalSession, readEvent)
@@ -41,7 +41,8 @@ import stapledons/sim/loop/types (Setup, VoiceAsk, VoiceReply, defaultSetup)
 import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown, legacyUniverse)
 import stapledons/sim/loop/screens (render, frameAnsi, frameText)
 import stapledons/sim/loop/tui (uiView, ribbonRows)
-import stapledons/sim/loop/session (Session, start, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
+import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredId, measuredCatalogue)
+import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
   keysText, view, keyFromLine, runInputKeys, runSeed, ended, kernelAgrees, digitsPending, feedLog, withLive, waitingVoice, answerVoice,
   voiceRequest, voiceReq, voiceAnswer, Heard, isVoiceLine, voiceLine, voiceOfLine, isWaiting,
   PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, pictureRequest, pictureReq, pictureAnswer, paintedCount, isPictureLine, pictureOfLine, pictureLine, paintRefusal,
@@ -64,7 +65,7 @@ import stapledons/sim/loop/screens (ScreenId, Hindsight)
 -- wrapper (make picks it when $TMUX is set), "" for none. With media on the cues are recorded in
 -- the run file in every mode; they are sent only in native mode. mediaDir: where the files the
 -- page fetches are copied, named by their sha256 (the media route serves it read-only).
-export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string, universe: string, build: string, voices: string, ceiling: float, pictures: string, graphics: string, media: string, mediaDir: string }
+export type Args = { seed: int, mode: string, date: string, pace: int, cols: int, rows: int, out: string, profile: string, setup: string, universe: string, build: string, voices: string, ceiling: float, pictures: string, graphics: string, media: string, mediaDir: string, stars: string }
 
 type Ctx = { args: Args, base: string, resolved: Resolved }
 
@@ -371,6 +372,36 @@ func resend(ctx: Ctx, s: Session) -> () ! {IO, FS} =
     sendPicture(ctx, s)
   }
 
+-- ------------------------------------------------------------------ the star catalogue (loop-real-chart M1)
+
+-- The ship's star catalogue, read here (the kernel reads no file; catalogue.ail): "embedded" (or
+-- "") the 32 rows of stars.ail, "reach-100pc" the measured tier the galaxy map uses, the files
+-- make starmap-assets fetches by sha256 (D-18). A missing or corrupt file is refused, never
+-- replaced by the embedded rows.
+pure func reachBinPath() -> string = "data/starmap/reach_100pc.bin"
+pure func reachSidecarPath() -> string = "data/starmap/reach_100pc.json"
+pure func starsJsonPath() -> string = "data/starmap/stars.json"
+pure func namesJsonPath() -> string = "data/starmap/names.json"
+
+func catalogueFor(id: string) -> Result[Catalogue, string] ! {FS} =
+  if id == "" || id == embeddedId() then Ok(embedded())
+  else if id != measuredId() then Err("STARS=${id} is not a star catalogue: reach-100pc (the measured tier, make play's default) or embedded (the 32 stars)")
+  else if not (fileExists(reachBinPath()) && fileExists(reachSidecarPath()) && fileExists(starsJsonPath()) && fileExists(namesJsonPath()))
+  then Err("the measured star catalogue is missing: make starmap-assets fetches ${reachBinPath()} and its sidecar (sha256-pinned)")
+  else match readFileRaw(reachBinPath()) {
+    Err(e) => Err("${reachBinPath()}: ${e}"),
+    Ok(raw) => match measuredCatalogue(raw, readFile(reachSidecarPath()), readFile(starsJsonPath()), readFile(namesJsonPath())) {
+      Ok(c) => Ok(c),
+      Err(e) => Err("${e} (make starmap-assets fetches the pinned files again)")
+    }
+  }
+
+-- The catalogue a recorded run was played on (its header's "stars"; none: the embedded rows).
+pure func recordStars(runFile: Option[string]) -> string = match runFile {
+  None => embeddedId(),
+  Some(text) => match decodeRun(text) { Ok(r) => r.stars, Err(_) => embeddedId() }
+}
+
 pure func setupOf(id: string) -> Setup = match setupFor(if id == "" then "standard" else id) { Some(s) => s, None => defaultSetup() }
 
 -- The setup with the universe a run was played in: the one its record's header names (a header
@@ -530,6 +561,16 @@ export func play(args: Args) -> () ! {IO, FS} {
       exit(2)
     }
   }
+  match catalogueFor(args.stars) {
+    Err(e) => {
+      eprintln("loop_play: ${e}")
+      exit(2)
+    },
+    Ok(cat) => playOn(args, base, cat)
+  }
+}
+
+func playOn(args: Args, base: string, cat: Catalogue) -> () ! {IO, FS} {
   if args.out == "" then () else mkdirAll(args.out)
   match choose(modeOf(args.mode), Some({ columns: args.cols, rows: args.rows })) {
     Err(e) => {
@@ -538,7 +579,7 @@ export func play(args: Args) -> () ! {IO, FS} {
     },
     Ok(resolved) => {
       let ctx = { args: args, base: base, resolved: resolved }
-      let s0 = withMedia(withPictures(withLive(start(args.seed, withUniverse(setupOf(args.setup), args.universe), args.profile), args.voices != "" && resolved.mode == Native), args.pictures != ""), mediaOn(args))
+      let s0 = withMedia(withPictures(withLive(startIn(args.seed, withUniverse(setupOf(args.setup), args.universe), cat, args.profile), args.voices != "" && resolved.mode == Native), args.pictures != ""), mediaOn(args))
       save(ctx, s0)
       let result = run(resolved, func(session: Option[TerminalSession]) -> Session ! {IO, FS} {
         match session {
@@ -572,8 +613,19 @@ export func replay(a: { run: string, profile: string, setup: string }) -> () ! {
       eprintln("play-replay: ${a.run} has no header with a seed")
       exit(1)
     },
-    Some(seed) => {
-      let s = feedLog(withMedia(start(seed, withRecord(setupOf(a.setup), Some(runFile)), a.profile), runHasCues(runFile)), keyLines)
+    Some(seed) => match catalogueFor(recordStars(Some(runFile))) {
+      Err(e) => {
+        eprintln("play-replay: ${a.run}: ${e}")
+        exit(1)
+      },
+      Ok(cat) => replayOn(a, base, runFile, keyLines, seed, cat)
+    }
+  }
+}
+
+func replayOn(a: { run: string, profile: string, setup: string }, base: string, runFile: string, keyLines: [string], seed: int, cat: Catalogue) -> () ! {IO, FS} {
+    {
+      let s = feedLog(withMedia(startIn(seed, withRecord(setupOf(a.setup), Some(runFile)), cat, a.profile), runHasCues(runFile)), keyLines)
       let wantMd = readFile("${base}.md")
       let mdSame = transcript(s) == wantMd
       let inputsSame = map(\i. i.key, s.inputs) == runInputKeys(runFile)
@@ -587,7 +639,6 @@ export func replay(a: { run: string, profile: string, setup: string }) -> () ! {
         exit(1)
       }
     }
-  }
 }
 
 -- ------------------------------------------------------------------ machine step mode (A1a)
@@ -644,8 +695,8 @@ pure func offered(s: Session, line: string) -> bool = any(\o. o.key == line, off
 export pure func replayKeys(seed: int, setup: Setup, profile: string, keysText: string) -> Session =
   feedLog(start(seed, setup, profile), lines(keysText))
 -- A run recorded with media on (D-195) replays with it, so its cue lines come back the same.
-pure func replayKeysMedia(seed: int, setup: Setup, profile: string, keysText: string, media: bool) -> Session =
-  feedLog(withMedia(start(seed, setup, profile), media), lines(keysText))
+pure func replayKeysMedia(seed: int, setup: Setup, cat: Catalogue, profile: string, keysText: string, media: bool) -> Session =
+  feedLog(withMedia(startIn(seed, setup, cat, profile), media), lines(keysText))
 
 -- The pure core of one step: (output line, the session to save, or None when nothing changes).
 export pure func stepPure(s: Session, line: string, anyLine: bool) -> (string, Option[Session]) =
@@ -693,14 +744,14 @@ pure func runPictures(text: string) -> [PictureRec] =
   }, lines(text))
 pure func strOr(j: Json, k: string) -> string = match getString(j, k) { Some(x) => x, None => "" }
 
-export pure func rebuildFromRecord(setup: Setup, profile: string, runFile: string) -> Result[Session, string] =
+export pure func rebuildFromRecord(setup: Setup, cat: Catalogue, profile: string, runFile: string) -> Result[Session, string] =
   match decodeRun(runFile) {
     Err(e) => Err("the run record cannot be read (${e})"),
     Ok(r) => {
       let ls = rebuildWith(r, trailingNotes(runFile), runPictures(runFile))
       let s = foldl(\acc l. if isVoiceLine(l) then answerVoice(acc, voiceOfLine(l))
         else if isPictureLine(l) then (match pictureOfLine(l) { Some(pr) => answerPicture(acc, pr), None => acc })
-        else feedTyped(acc, l), withMedia(withPictures(withLive(start(r.seed, setup, profile), any(isVoiceLine, ls)), any(isPictureLine, ls)), runHasCues(runFile)), ls)
+        else feedTyped(acc, l), withMedia(withPictures(withLive(startIn(r.seed, setup, cat, profile), any(isVoiceLine, ls)), any(isPictureLine, ls)), runHasCues(runFile)), ls)
       if runText(s) == runFile then Ok(s)
       else Err("its key log is missing and the record's inputs do not rebuild it (another setup or profile?)")
     }
@@ -708,21 +759,21 @@ export pure func rebuildFromRecord(setup: Setup, profile: string, runFile: strin
 
 -- The session a step call resumes, or why it refuses. runFile and keysFile: the files' text, when
 -- they exist.
-export pure func resumeSession(run: string, seed: int, setup: Setup, profile: string, runFile: Option[string], keysFile: Option[string]) -> Result[Session, string] =
+export pure func resumeSession(run: string, seed: int, setup: Setup, cat: Catalogue, profile: string, runFile: Option[string], keysFile: Option[string]) -> Result[Session, string] =
   match runFile {
     None => match keysFile {
       Some(_) => Err("${run} does not exist but its key log does: refusing to start a new run over it"),
-      None => Ok(start(seed, setup, profile))
+      None => Ok(startIn(seed, setup, cat, profile))
     },
     Some(text) => match runSeed(text) {
       None => Err("${run} has no header with a seed"),
       Some(sd) => if sd != seed then Err("${run} is seed ${show(sd)}, not ${show(seed)}") else match keysFile {
         Some(k) => {
-          let s = replayKeysMedia(seed, setup, profile, k, runHasCues(text))
+          let s = replayKeysMedia(seed, setup, cat, profile, k, runHasCues(text))
           if runText(s) == text then Ok(s)
           else Err("${run}: its key log does not replay to the run record (the record is authoritative; another setup or profile, or a stale .keys?): refusing, nothing written")
         },
-        None => match rebuildFromRecord(setup, profile, text) {
+        None => match rebuildFromRecord(setup, cat, profile, text) {
           Ok(s) => Ok(s),
           Err(e) => Err("${run}: ${e}: refusing, nothing written")
         }
@@ -740,7 +791,17 @@ export func step(a: StepArgs) -> () ! {IO, FS} {
   let mdPath = "${base}.md"
   let runFile = readIf(a.run)
   let keysFile = readIf(keysPath)
-  match resumeSession(a.run, a.seed, withRecord(setupOf(a.setup), runFile), a.profile, runFile, keysFile) {
+  match catalogueFor(recordStars(runFile)) {
+    Err(e) => {
+      println(errorLine("${a.run}: ${e}"))
+      exit(1)
+    },
+    Ok(cat) => stepOn(a, base, keysPath, mdPath, runFile, keysFile, cat)
+  }
+}
+
+func stepOn(a: StepArgs, base: string, keysPath: string, mdPath: string, runFile: Option[string], keysFile: Option[string], cat: Catalogue) -> () ! {IO, FS} {
+  match resumeSession(a.run, a.seed, withRecord(setupOf(a.setup), runFile), cat, a.profile, runFile, keysFile) {
     Err(e) => {
       println(errorLine(e))
       exit(1)

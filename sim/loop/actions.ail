@@ -20,7 +20,8 @@ import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import std/list (map, filter, flatMap, foldl, any, take, drop, sortBy, length, enumerate, find)
 import std/option (Option, Some, None)
 import std/string (compare, join, split, startsWith, stripPrefix, stringToInt)
-import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, hostName)
+import stapledons/sim/loop/stars (starName, starLuminositySun, starRadiusMassSun, hostName, loopIdOrSelf)
+import stapledons/sim/loop/catalogue (Catalogue, isMeasured, starNameIn, hostNameIn, luminosityIn, radiusMassIn)
 import stapledons/sim/loop/lens (LensGeom, DarkLens, lensGeometry, lensIntegrationYears, sunRadioFocusAu, darkLens, darkLensGeometry, shipSpanM, tideLimitG)
 import stapledons/sim/loop/bask (Bask, baskAt, heatCeilingW, radiatorKAt, baseRadiatorK, hotRadiatorK, hotRadiatorsKg, hotRadiatorsBuildYears, restGainKg)
 import stapledons/sim/loop/study (Gain, kindOfState, teachOf, gainOf, kindWords)
@@ -71,6 +72,20 @@ export pure func worldName(world: string) -> string {
   }
 }
 
+-- The same on the ship's star catalogue (loop-real-chart M1): a measured catalogue's world ids hold
+-- catalogue ids, which may themselves hold a colon ("synth:CNS5:3627:hz"), and their stars are
+-- named by catalogue.starNameIn. The embedded catalogue's names are worldName's.
+--   "synth:CNS5:3627:hz"                    -> "Alpha Centauri A · HZ world"
+--   "synth:Gaia DR3 4472832130942575872:hz" -> "Barnard's Star · HZ world"
+export pure func worldNameIn(c: Catalogue, world: string) -> string =
+  if not isMeasured(c) then worldName(world)
+  else match split(world, ":") {
+    "synth" :: rest =>
+      if length(rest) < 2 then world
+      else "${starNameIn(c, join(":", dropLast(rest)))} · ${slotName(match drop(length(rest) - 1, rest) { [x] => x, _ => "" })}",
+    _ => worldName(world)
+  }
+
 -- A world at the ship's own star (closer than half a light-year) or already visited is not
 -- offered as a destination.
 pure func eligible(s: GameState, wb: WorldBelief, wp: WorldPos) -> bool =
@@ -112,7 +127,7 @@ pure func optionOf(s: GameState, i: int, x: Seen) -> DestOption {
     index: i,
     world: x.wb.world,
     host: x.wb.host,
-    name: worldName(x.wb.world),
+    name: worldNameIn(s.stars, x.wb.world),
     pos: x.wp.pos,
     isHome: false,
     belief: Some(x.wb),
@@ -316,12 +331,12 @@ export pure func stareSpans() -> [(string, float, string)] = [("d", 1.0 / 365.25
 export type Here = { host: string, name: string, lSun: float }
 
 export pure func hereStar(s: GameState) -> Option[Here] =
-  if s.at == "Sol" then Some({ host: "Sol", name: hostName("Sol"), lSun: starLuminositySun("Sol", true) })
+  if s.at == "Sol" then Some({ host: "Sol", name: hostNameIn(s.stars, "Sol"), lSun: luminosityIn(s.stars, "Sol", true) })
   else match findPos(s.at, s.positions) {
     None => None,
     Some(wp) => {
       let fgk = match find(\b. b.world == s.at, s.beliefs) { Some(b) => b.hostClass == HostFGK, None => true };
-      Some({ host: wp.host, name: hostName(wp.host), lSun: starLuminositySun(wp.host, fgk) })
+      Some({ host: wp.host, name: hostNameIn(s.stars, wp.host), lSun: luminosityIn(s.stars, wp.host, fgk) })
     }
   }
 
@@ -402,7 +417,7 @@ pure func ceilF(x: float) -> float = { let n = intToFloat(floatToInt(x)); if n <
 pure func buildAction(s: GameState) -> Action = {
   let r = s.params.bubbleRadiusM;
   let lal = starLuminositySun("Lalande21185", false);
-  let here = match hereStar(s) { Some(h) => if h.host == "Sol" || h.host == "Lalande21185" then [] else [beforeAfter("here, ${h.name}", h.lSun, r)], None => [] };
+  let here = match hereStar(s) { Some(h) => if h.host == "Sol" || loopIdOrSelf(h.host) == "Lalande21185" then [] else [beforeAfter("here, ${h.name}", h.lSun, r)], None => [] };
   {
     key: buildKey(), kind: "build", label: "Build hot radiators", target: "radiators", choice: "hot_radiators",
     cost: { shipYears: 0.0, earthYears: 0.0, massKg: hotRadiatorsKg(), lightAgeOnArrivalYears: None },
@@ -507,7 +522,7 @@ export pure func lensPlanOf(s: GameState, o: DestOption) -> Option[LensPlan] =
     None => None,
     Some(h) => {
       let fgk = match find(\b. b.world == s.at, s.beliefs) { Some(b) => b.hostClass == HostFGK, None => true };
-      let (r, m) = starRadiusMassSun(h.host, fgk);
+      let (r, m) = radiusMassIn(s.stars, h.host, fgk);
       let g = lensGeometry(s.pos, r, m, o.pos);
       match burnProfilesForTarget(loopParams(), s.pos, "lens:${o.world}", g.focalPos, toWorldsBelief(s.knowledge.predictive), 0.0, pricingPreset(), s.ledger.freeMassKg) {
         bp :: _ => Some({ option: o, here: h, geom: g, trip: bp, dark: None }),

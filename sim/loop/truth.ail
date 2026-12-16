@@ -13,14 +13,16 @@ module stapledons/sim/loop/truth
 -- only what the ship can know: the observation records, the beliefs built from them
 -- (evidence.worldCandidates), where it looked, and, after arrival, the hindsight report.
 
-import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView, FateView, BiosphereView)
+import stapledons/sim/loop/types (Setup, BeliefView, HindsightView, UniverseView, FateView, BiosphereView, WorldLookView)
 import stapledons/sim/loop/biosphere (biosphereOf, viewOf, assumedAgeGyr)
 import pkg/sunholo/biosphere/traits (Biosphere)
 import stapledons/sim/loop/hole (holeMassSun, holeSpeedKmS, groupedYears)
-import stapledons/sim/loop/stars (loopStarRows, loopStarAges)
+import stapledons/sim/loop/stars (loopStarRows, loopStarAges, catalogueStarAges)
+import stapledons/sim/worlds_model (StarRow)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, navRows, starsWithin as catalogueStarsWithin, rowOfStar, catalogueRadiusLy, radiusMassIn, luminosityIn, ageMassIn)
 import stapledons/sim/loop/convert (beliefView, predictionLaw, predictionBelief)
 import stapledons/sim/loop/study (kindOfState)
-import stapledons/sim/loop/look (lookAt)
+import stapledons/sim/loop/look (lookAt, lookAtStar)
 import stapledons/sim/data/detect (Suite, shipSuite)
 import stapledons/sim/data/presets (Preset, presetOf)
 import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LyAgedSetting, selectUniverseWithProb, selectUniverseWithCapIn,
@@ -29,7 +31,8 @@ import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, Bea
   inSystemLy)
 import pkg/sunholo/observe/belief (HostClass)
 
-import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, sourceAges, trueAgeYr, farFieldTechPool, queryStopTargets, localDisc, etaPerStar)
+import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, sourceAges, trueAgeYr, farFieldTechPool, queryStopTargets, localDisc, etaPerStar,
+  dedupTargets, farLocalBiospheres)
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown)
 import pkg/sunholo/worlds/history (PlanetState, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
@@ -47,9 +50,17 @@ import stapledons/sim/rng (keyed, idHash, unit53)
 import pkg/sunholo/observe/encounter (earthKickFraction)
 import pkg/sunholo/worlds/propagate (Belief)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
-import std/list (map, filter, flatMap, foldl, any, length, nthOr)
+import std/list (map, filter, flatMap, foldl, any, length, nthOr, reverse)
+import std/map (Map, fromList, member, insert, lookup)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
+
+-- The measured catalogue's worlds (loop-real-chart M1; design loop-real-chart.md "The truth"):
+-- core, every world of the 25 pc tier (stars.json), drawn once at newGame (the dish's reach covers
+-- them all from anywhere in it); ball, the worlds of the registry's stars within the telescope's
+-- imaging reach of ballAt, the ship's last resting place, drawn when the ship first looks from
+-- there and kept while it stays (the same draws whenever they are made: keyed by seed and star).
+export type Measured = { cat: Catalogue, ballAt: Option[Vec3], ball: [Target] }
 
 export type Truth = {
   src: WorldSource,
@@ -61,7 +72,8 @@ export type Truth = {
   known: [Target],
   universe: SelectedUniverse,
   passAu: float,
-  fateDraw: float
+  fateDraw: float,
+  measured: Option[Measured]
 }
 
 -- ------------------------------------------------------------------ the universe (design §1)
@@ -146,13 +158,24 @@ export type Scan = { truth: Truth, beliefs: [WorldBelief], positions: [WorldPos]
 -- Gaia sphere it had, so runs recorded before the modes replay unchanged.
 export pure func farReachLy(mode: string) -> float = if startsWith(mode, "dial:") then gaiaReachLy() else epicSectorRadiusLy()
 
-export pure func newTruth(seed: int, setup: Setup) -> Truth {
+export pure func newTruth(seed: int, setup: Setup) -> Truth = newTruthIn(seed, setup, embedded())
+
+-- The truth over a star catalogue (catalogue.ail). The embedded one: the 32 rows (lab_source's
+-- core source) with the far field beyond 81.5 ly, as every run before the real chart. A measured
+-- one (loop-real-chart M1): the same universe and far field, but every catalogue star (the 25 pc
+-- tier's 5,685 and the registry's out to 100 pc) gets its worlds where the telescope can image it
+-- (the ball, drawn by lookTargets from wherever the ship looks). A star's age is its published
+-- estimate where the loop has one (stars.catalogueStarAges), else the thin disc's.
+export pure func newTruthIn(seed: int, setup: Setup, cat: Catalogue) -> Truth {
   let u = universeFor(seed, setup.universe);
   let preset = presetFor(setup.universe, u);
   let wParams = u.params;
   let priorV = priorOf(wParams);
   let reachLy = farReachLy(setup.universe);
-  let src = makeAgedCoreSource(loopStarRows(), [], Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }), loopStarAges());
+  let measured = isMeasured(cat);
+  let rows = if measured then navRows(cat) else loopStarRows();
+  let ages = if measured then catalogueStarAges() else loopStarAges();
+  let src = makeAgedCoreSource(rows, [], Some({ innerMeasuredLy: coreRadiusLy(), maxRangeLy: reachLy, earthClockYr: setup.earthClockYears }), ages);
   {
     src: src,
     preset: preset,
@@ -163,9 +186,45 @@ export pure func newTruth(seed: int, setup: Setup) -> Truth {
     known: [],
     universe: u,
     passAu: passDistanceAu(seed),
-    fateDraw: unit53(keyed(seed, 0x666174, idHash("fate"), 1))
+    fateDraw: unit53(keyed(seed, 0x666174, idHash("fate"), 1)),
+    measured: if not measured then None else Some({ cat: cat, ballAt: None, ball: [] })
   }
 }
+
+-- Every world of these rows' stars within r of pos, aged (lab_source's core source, no far field).
+pure func populated(seed: int, p: WorldParams, dial: Dial, rows: [StarRow], pos: Vec3, r: float) -> [Target] =
+  queryStopTargets(makeAgedCoreSource(rows, [], None, catalogueStarAges()), seed, p, Some(dial), pos, r, r, 0.0, [])
+
+pure func sameVec(a: Vec3, b: Vec3) -> bool = a.x == b.x && a.y == b.y && a.z == b.z
+
+-- The catalogue's worlds the telescope can image from pos: kept if the ship looked from here last.
+pure func ballFor(m: Measured, seed: int, p: WorldParams, dial: Dial, pos: Vec3, r: float) -> Measured =
+  match m.ballAt {
+    Some(b) => if sameVec(b, pos) then m else freshBall(m, seed, p, dial, pos, r),
+    None => freshBall(m, seed, p, dial, pos, r)
+  }
+
+pure func freshBall(m: Measured, seed: int, p: WorldParams, dial: Dial, pos: Vec3, r: float) -> Measured =
+  { m | ballAt: Some(pos), ball: populated(seed, p, dial, map(rowOfStar, catalogueStarsWithin(m.cat, pos, r)), pos, r) }
+
+-- The worlds a look from pos may see, and the truth with the ball it drew (loop-real-chart M1).
+-- Embedded: lab_source.queryStopTargets over the 32 rows and the far field, as before. Measured:
+-- every catalogue star's worlds within the imaging reach (2,241 stars from Sol), the far field's
+-- living worlds only beyond the catalogue (augment, never replace: no synthesised world inside
+-- 100 pc) and its technological lineages within the radio reach (beyond 81.5 ly of Sol, as
+-- before). The radio hears a catalogue star's world only inside the imaging ball until M2 gives
+-- the radio its own one-draw gate over the registry (design "M1 limits"): populating every star
+-- in the radio's 646 ly costs ~30 s a look.
+export pure func lookTargets(tr: Truth, seed: int, pos: Vec3, imgR: float, radR: float) -> (Truth, [Target]) =
+  match tr.measured {
+    None => (tr, queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), pos, imgR, radR, radR, tr.farPool)),
+    Some(m) => {
+      let m1 = ballFor(m, seed, tr.wParams, tr.preset.dial, pos, imgR);
+      let farBio = farLocalBiospheres(seed, tr.wParams, catalogueRadiusLy(m1.cat), pos, imgR, true);
+      let farNear = filter(\t. norm(sub(t.pos, pos)) <= radR, tr.farPool);
+      ({ tr | measured: Some(m1) }, dedupTargets(m1.ball ++ farBio ++ farNear))
+    }
+  }
 
 -- ------------------------------------------------------------------ the rogue hole's pass (§1.7)
 
@@ -299,21 +358,26 @@ export pure func secretPhrases(tr: Truth) -> [string] =
 export pure func presetOfTruth(tr: Truth) -> Preset = tr.preset
 export pure func priorBeliefOf(tr: Truth) -> Belief = tr.priorBelief
 
-pure func knownWith(known: [Target], ts: [Target]) -> [Target] =
-  foldl(\acc t. if any(\k. k.world == t.world, acc) then acc else acc ++ [t], known, ts)
+-- The known targets and the new ones, each world once, in order (a set for membership: the
+-- measured chart's looks hold thousands of worlds; the same list as a scan of the list).
+pure func knownWith(known: [Target], ts: [Target]) -> [Target] = {
+  let start = (fromList(map(\k. (k.world, true), known)), []);
+  let (_, added) = foldl(\acc t. { let (set, rev) = acc; if member(set, t.world) then acc else (insert(set, t.world, true), t :: rev) }, start, ts);
+  known ++ reverse(added)
+}
 
 -- One look from `pos` at galaxy time `t`, integrating `lookS` seconds per world. `prior` is the
 -- prior the records update: the ship's (knowledge.ail, the literature's, D-187), never the
 -- universe's own (tr.priorVec is for the offline tools and tests that measure the universe).
 export pure func scan(tr: Truth, seed: int, pos: Vec3, t: float, lookS: float, prior: [float]) -> Scan {
   let suite = shipSuite();
-  let ts = queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), pos, imagingRadiusLy(), radioRadiusLy(), radioRadiusLy(), tr.farPool);
+  let (tr1, ts) = lookTargets(tr, seed, pos, imagingRadiusLy(), radioRadiusLy());
   let rs = observeAtStop(suite, lookS, ts, pos, t);
   let wbs = worldCandidates(prior, targetHostClasses(ts), rs);
   let seen = map(\wb. wb.world, wbs);
   let detected = filter(\tg. any(\w. w == tg.world, seen), ts);
   {
-    truth: { tr | known: knownWith(tr.known, detected) },
+    truth: { tr1 | known: knownWith(tr1.known, detected) },
     beliefs: wbs,
     positions: map(\tg. { world: tg.world, host: tg.host, pos: tg.pos }, detected),
     records: foldl(\n _r. n + 1, 0, rs)
@@ -333,15 +397,40 @@ export type RestScan = { scan: Scan, radio: [Observation], newCands: [RadioCand]
 
 pure func isRadio(o: Observation) -> bool = o.instrument == (shipSuite()).receiver.id
 
-pure func uniq(xs: [string]) -> [string] = foldl(\acc x. if any(\y. y == x, acc) then acc else acc ++ [x], [], xs)
+pure func uniq(xs: [string]) -> [string] = {
+  let (_, rev) = foldl(\acc x. { let (set, r) = acc; if member(set, x) then acc else (insert(set, x, true), x :: r) }, (fromList([]), []), xs);
+  reverse(rev)
+}
 
 pure func oldOptical(world: string, old: [WorldBelief]) -> [Observation] =
   match old { [] => [], b :: rest => if b.world == world then filter(\o. not isRadio(o), b.records) else oldOptical(world, rest) }
 
-pure func weighedRecords(world: string, fresh: [Observation], old: [WorldBelief], ledger: [Observation]) -> [Observation] {
-  let mine = filter(\o. o.world == world, fresh);
+pure func weighedRecords(world: string, fresh: [Observation], old: [WorldBelief], ledger: [Observation]) -> [Observation] =
+  weighedMine(world, filter(\o. o.world == world, fresh), old, filter(\o. o.world == world, ledger))
+
+-- weighedRecords with the world's fresh records and its ledger already picked out.
+pure func weighedMine(world: string, mine: [Observation], old: [WorldBelief], ledgerMine: [Observation]) -> [Observation] {
   let optical = filter(\o. not isRadio(o), mine);
-  (if length(optical) > 0 then optical else oldOptical(world, old)) ++ filter(\o. o.world == world, ledger) ++ filter(isRadio, mine)
+  (if length(optical) > 0 then optical else oldOptical(world, old)) ++ ledgerMine ++ filter(isRadio, mine)
+}
+
+-- Records by world, each world's in their order (the measured chart's looks hold a thousand
+-- records over hundreds of worlds: one pass, not a scan of them all for every world).
+pure func byWorld(rs: [Observation]) -> Map[string, [Observation]] =
+  foldl(\m o. insert(m, o.world, o :: recordsOf(m, o.world)), fromList([]), reverse(rs))
+
+pure func recordsOf(m: Map[string, [Observation]], w: string) -> [Observation] = match lookup(m, w) { Some(xs) => xs, None => [] }
+
+-- The first host class given for each world (evidence.lookupHostClass's choice).
+pure func firstClasses(hs: [(string, HostClass)]) -> Map[string, HostClass] =
+  foldl(\m wh. match wh { (w, h) => if member(m, w) then m else insert(m, w, h) }, fromList([]), hs)
+
+-- evidence.worldCandidates, one world at a time: the same beliefs in the same order. `all` holds
+-- each world's records together, in the order of `worlds`, so its candidates come out in that
+-- order, and a world's records and host class are the ones the whole list would give it.
+pure func candidatesByWorld(prior: [float], hosts: [(string, HostClass)], worlds: [string], all: Map[string, [Observation]]) -> [WorldBelief] = {
+  let classes = firstClasses(hosts);
+  flatMap(\w. { let wrs = recordsOf(all, w); if length(wrs) == 0 then [] else worldCandidates(prior, match lookup(classes, w) { Some(h) => [(w, h)], None => [] }, wrs) }, worlds)
 }
 
 -- ------------------------------------------------------------------ beacons (design §1.6)
@@ -401,7 +490,7 @@ export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLo
   cands: [RadioCand], knownWorlds: [string], old: [WorldBelief], ledger: [Observation], prior: [float], beacons: bool) -> RestScan {
   let suite = shipSuite();
   let radioR = radioRestReachLy(suite, radioLookS);
-  let ts0 = queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), pos, imagingRadiusLy(), radioR, radioR, tr.farPool);
+  let (tr1, ts0) = lookTargets(tr, seed, pos, imagingRadiusLy(), radioR);
   let r0 = observeAtRest(suite, imagingLookS, radioLookS, withImaging, look, cands, knownWorlds, ts0, pos, t);
   let site = beaconSiteAt(tr, pos, t, ts0);
   let builders = if beacons && site.living then beaconBuilders(tr, site, ts0) else ts0;
@@ -409,14 +498,18 @@ export pure func scanAtRest(tr: Truth, seed: int, pos: Vec3, t: float, imagingLo
   let ts = builders;
   let r = { records: r0.records ++ b.records, newCands: r0.newCands ++ b.newCands };
   let worlds = uniq(map(\o. o.world, r.records));
-  let all = flatMap(\w. weighedRecords(w, r.records, old, ledger), worlds);
-  let hosts = targetHostClasses(ts) ++ map(\b. (b.world, b.hostClass), old);
-  let wbs = worldCandidates(prior, hosts, all);
-  let seen = map(\wb. wb.world, wbs);
-  let detected = filter(\tg. any(\w. w == tg.world, seen), ts);
+  let fresh = byWorld(r.records);
+  let led = byWorld(ledger);
+  let all = fromList(map(\w. (w, weighedMine(w, recordsOf(fresh, w), old, recordsOf(led, w))), worlds));
+  -- Only worlds with records can become beliefs (worldCandidates keeps a world with a detection
+  -- among them): the same beliefs as worldCandidates over every world in reach and every record,
+  -- world by world (the measured chart's looks hold thousands of worlds).
+  let wbs = candidatesByWorld(prior, targetHostClasses(ts) ++ map(\b. (b.world, b.hostClass), old), worlds, all);
+  let seen = fromList(map(\wb. (wb.world, true), wbs));
+  let detected = filter(\tg. member(seen, tg.world), ts);
   {
     scan: {
-      truth: { tr | known: knownWith(tr.known, detected) },
+      truth: { tr1 | known: knownWith(tr1.known, detected) },
       beliefs: wbs,
       positions: map(\tg. { world: tg.world, host: tg.host, pos: tg.pos }, detected),
       records: length(r.records)
@@ -476,14 +569,18 @@ export pure func biosphereAt(tr: Truth, seed: int, tg: Target, t: float) -> Opti
 -- (lab_source.trueAgeYr from the star's estimate and the same mass); a source without ages, the Sun's.
 pure func hostAgeGyr(tr: Truth, seed: int, tg: Target) -> float = match sourceAges(tr.src) {
   None => assumedAgeGyr(),
-  Some(ages) => trueAgeYr(seed, tg.host, ageIn(ages, tg.host), hostMassSun(tg)) / 1.0e9
+  Some(ages) => trueAgeYr(seed, tg.host, ageIn(ages, tg.host), hostMassSun(tr, tg)) / 1.0e9
 }
 -- The mass the source ages a host with: a catalogue row's mSun (lab_source.paramsForRow: 1 sun
 -- where the row has none); a far-field host's template (lab_source.templateMassSun: 1 or 0.35).
-pure func hostMassSun(tg: Target) -> float = match filter(\r. r.id == tg.host, loopStarRows()) {
-  r :: _ => if r.mSun > 0.0 then r.mSun else 1.0,
-  [] => match tg.hostClass { HostM => 0.35, _ => 1.0 }
+pure func hostMassSun(tr: Truth, tg: Target) -> float = match tr.measured {
+  Some(m) => match ageMassIn(m.cat, tg.host) { Some(x) => x, None => templateMass(tg) },
+  None => match filter(\r. r.id == tg.host, loopStarRows()) {
+    r :: _ => if r.mSun > 0.0 then r.mSun else 1.0,
+    [] => templateMass(tg)
+  }
 }
+pure func templateMass(tg: Target) -> float = match tg.hostClass { HostM => 0.35, _ => 1.0 }
 pure func ageIn(ages: [(string, AgeEstimate)], host: string) -> AgeEstimate = match ages {
   [] => AgeUnknown,
   a :: rest => match a { (id, e) => if id == host then e else ageIn(rest, host) }
@@ -501,6 +598,15 @@ pure func loopSummary(outcome: string, state: string, summary: string) -> string
   else if state == "remnant" then "${summary} Life persists among the remains, and can be studied from orbit by its light alone."
   else if kindOfState(state) != "" then "${summary} Its life can be studied from orbit, by its light alone."
   else summary
+
+-- The arrival's record of the world (look.ail), the star's light and size from the ship's catalogue.
+pure func lookOf(tr: Truth, tg: Target, name: string, tArrive: float) -> WorldLookView = match tr.measured {
+  None => lookAt(tg, name, tArrive),
+  Some(m) => {
+    let fgk = tg.hostClass != HostM;
+    lookAtStar(tg, name, tArrive, radiusMassIn(m.cat, tg.host, fgk), luminosityIn(m.cat, tg.host, fgk))
+  }
+}
 
 export pure func arrivalReport(tr: Truth, seed: int, snap: CommitSnapshot, tArrive: float) -> Option[HindsightView] =
   match findKnown(snap.worldId, tr.known) {
@@ -526,7 +632,7 @@ export pure func arrivalReport(tr: Truth, seed: int, snap: CommitSnapshot, tArri
         outcome: outcomeKey(r.outcome),
         outcomeTitle: r.outcomeTitle,
         outcomeSummary: loopSummary(outcomeKey(r.outcome), stateKey(r.actualState), r.outcomeSummary),
-        look: Some(lookAt(tg, r.name, tArrive)),
+        look: Some(lookOf(tr, tg, r.name, tArrive)),
         biosphere: match biosphereAt(tr, seed, tg, tArrive) { Some(b) => Some(viewOf(b)), None => None }
       })
     }

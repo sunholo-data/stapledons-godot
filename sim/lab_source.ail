@@ -619,7 +619,7 @@ pure func buildBioCell(
     buildBioCell(seed, cellKeyStr, n + 1, cnt, cx, cy, cz, p, innerMeasuredLy, obs, radiusLy, aged, nextAcc)
   }
 
-pure func farLocalBiospheres(
+export pure func farLocalBiospheres(
   seed: int, p: Params, innerMeasuredLy: float, obs: Vec3, radiusLy: float, aged: bool
 ) -> [Target] =
   if norm(obs) + radiusLy <= innerMeasuredLy || radiusLy <= 0.0 then []
@@ -632,7 +632,7 @@ pure func farLocalBiospheres(
 
 -- ------------------------------------------------------------ unified query entry points
 -- Tail-recursive deduplication on sorted targets (safe for 10,000+ planets on the VM stack).
-pure func dedupTargets(ts: [Target]) -> [Target] {
+export pure func dedupTargets(ts: [Target]) -> [Target] {
   let sorted = sortBy(\a b. compare(a.world, b.world), ts);
   let res = foldl(\st t.
     match st {

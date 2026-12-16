@@ -50,7 +50,7 @@ import pkg/sunholo/worlds/epoch_statistics (stateShares)
 import pkg/sunholo/worlds/propagate (Belief, PredictionError, MixtureGroup, mixtureGroups, propagateGroups, propagateEach, complexEmergenceRate)
 import pkg/sunholo/worlds/dial (Params as WorldParams)
 import pkg/sunholo/worlds/age (AgeFactors, AgeEstimate, AgeNormal, AgeRange, AgeUnknown, ageFactors, paramsWith, habitableNodes, oxygenationYr, complexGate)
-import stapledons/sim/loop/stars (loopStarRows, starAgeEstimate)
+import stapledons/sim/loop/stars (loopStarRows, starAgeEstimate, loopIdOrSelf)
 import std/list (map, filter, flatMap, foldl, any, all, zipWith, nthOr, length, take, drop, reverse)
 import std/math (log, exp)
 import std/string (split, startsWith, formatFixed)
@@ -218,7 +218,7 @@ pure func classOf(raw: [Node], parts: [[(float, (float, float))]], lives: [float
 -- star's mass from its row sets its main sequence). A host that is not a catalogue star (the far
 -- field) is the base class: an unknown age.
 pure func hostMassSun(host: string) -> float =
-  if host == "Sol" then 1.0 else match filter(\r. r.id == host, loopStarRows()) { r :: _ => if r.mSun > 0.0 then r.mSun else 1.0, [] => 1.0 }
+  if host == "Sol" then 1.0 else match filter(\r. r.id == loopIdOrSelf(host), loopStarRows()) { r :: _ => if r.mSun > 0.0 then r.mSun else 1.0, [] => 1.0 }
 pure func discNodes() -> [(float, float)] = habitableNodes(AgeUnknown, 1.0)
 export pure func hostAgeNodes(host: string) -> [(float, float)] = habitableNodes(starAgeEstimate(host), hostMassSun(host))
 
@@ -226,7 +226,9 @@ export pure func hostAgeNodes(host: string) -> [(float, float)] = habitableNodes
 -- at once: a class costs about 0.1 s on the interpreter. `placed`: the hosts already sorted into
 -- a class or the base. A host not yet placed is classed on the spot (the same class, built from
 -- the same estimate, so the answer never depends on what was cached).
-pure func isCatalogueHost(host: string) -> bool = host == "Sol" || any(\r. r.id == host, loopStarRows())
+-- On the measured chart (loop-real-chart M1) a star the loop knows the age of is the same star
+-- under its catalogue id (stars.loopIdOrSelf); every other catalogue star's age is unknown, the base.
+pure func isCatalogueHost(host: string) -> bool = host == "Sol" || any(\r. r.id == loopIdOrSelf(host), loopStarRows())
 
 pure func buildClass(k: Knowledge, host: string, nodes: [(float, float)]) -> AgeClass =
   classAt(k, classOf(k.raw, k.parts, k.lives, [host], nodes), k.weights)

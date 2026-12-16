@@ -21,12 +21,14 @@ import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, E
 import stapledons/sim/loop/life (Life, Card, CardOpt, Ctx, newLife, yearTick, yearCrossings, dilemmaOf, isCard, answerCard, speakerName, calmShare, unrestMilli)
 import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions)
 import stapledons/sim/loop/actions (legal as legalActions)
-import stapledons/sim/loop/truth (Truth, WorldPos, newTruth, revealFate, scan, scanAtRest, lensScan, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, catalogueText)
+import stapledons/sim/reach (imagingRadiusLy)
+import stapledons/sim/loop/truth (Truth, WorldPos, newTruthIn, revealFate, scan, scanAtRest, lensScan, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases)
 import stapledons/sim/loop/knowledge (literature, believe, learn, learnArrival, predictAt)
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
 import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
-import stapledons/sim/loop/actions (worldName, baskHere, restGain, driveText, kelvinText, buildKey, studyHere, studyGain, studySpans, LensPlan, lensPlanOf, lensOnLineYears, lensFlipKg, lensRadioGain)
+import stapledons/sim/loop/actions (worldNameIn, baskHere, restGain, driveText, kelvinText, buildKey, studyHere, studyGain, studySpans, LensPlan, lensPlanOf, lensOnLineYears, lensFlipKg, lensRadioGain)
 import stapledons/sim/loop/lens (lensIntegrationYears)
 import stapledons/sim/loop/hole (holeId, holeName, holeAt, holeStartLy, holeMassSun, holeSpeedKmS, throwPlan, groupedYears, yearsAgoWords)
 import stapledons/sim/loop/study (noLessons, addYears, builtShare, kindWords)
@@ -50,7 +52,7 @@ import std/string (join, formatFixed, trim, startsWith)
 
 -- ------------------------------------------------------------------ the opening
 
-pure func baseState(seed: int, setup: Setup) -> GameState = {
+pure func baseState(seed: int, setup: Setup, cat: Catalogue) -> GameState = {
   seed: seed,
   setup: setup,
   params: loopParams(),
@@ -87,19 +89,31 @@ pure func baseState(seed: int, setup: Setup) -> GameState = {
   baskedKg: 0.0,
   spoken: None,
   lessons: noLessons(),
-  truth: newTruth(seed, setup)
+  stars: cat,
+  truth: newTruthIn(seed, setup, cat)
 }
 
 -- The opening. At Sol (setup opening "sol", the start before §1.7): Earth year 0, the captain at
 -- core defaultParams' startAge, the free mass core.availableKgStart, and the first look at the sky
 -- done. Canon's opening ("hole", §1.7, D-192; premise §1): see holeOpening.
-export pure func newGame(seed: int, setup: Setup) -> GameState =
-  if setup.opening == "hole" then holeOpening(seed, setup) else {
-    let s0 = baseState(seed, setup);
+export pure func newGame(seed: int, setup: Setup) -> GameState = newGameIn(seed, setup, embedded())
+
+-- The opening on a given star catalogue (loop-real-chart M1, catalogue.ail): the embedded rows
+-- (newGame) or the measured tier the FS entry reads. The setup records which (Setup.stars).
+-- On the measured catalogue the ship first says what it holds (an event, before the first look).
+export pure func newGameIn(seed: int, setup0: Setup, cat: Catalogue) -> GameState = {
+  let setup = { setup0 | stars: cat.id };
+  if setup.opening == "hole" then holeOpening(seed, setup, cat) else {
+    let s0 = baseState(seed, setup, cat);
     let start = eventNow(s0, "start", "The ship waits at Sol", "Earth's clock is running. The captain chooses where to go.");
     let (s1, evs) = lookAround(s0, stopLookS(), stopLookS(), true);
-    logEvents(s1, start :: evs)
+    logEvents(s1, (start :: catalogueEvents(s0)) ++ evs)
   }
+}
+
+pure func catalogueEvents(s: GameState) -> [Event] =
+  if not isMeasured(s.stars) then []
+  else [eventNow(s, "catalogue", "The ship's star catalogue", catalogueText(s.stars, s.pos, imagingRadiusLy()))]
 
 -- Canon's opening (premise §1, design-decisions 2026-10-06): Earth year 0 is the emergence. The
 -- ship tumbles out of the rogue black hole's ergosphere, speed x N from the Sun (hole.ail), the
@@ -109,10 +123,10 @@ export pure func newGame(seed: int, setup: Setup) -> GameState =
 -- and reaches Sol a few Earth years later, already spent from the clock. Earth did not know; the
 -- ship brings the news. Then the first look at the sky, from Sol as in the Sol start, so the
 -- universe, the ship's prior and the chart are the Sol start's, a few years later.
-pure func holeOpening(seed: int, setup: Setup) -> GameState {
+pure func holeOpening(seed: int, setup: Setup, cat: Catalogue) -> GameState {
   let n = setup.earthClockYears;
   let p0 = holeAt(n, 0.0);
-  let s0 = { baseState(seed, setup) | pos: p0, at: holeId(), atName: holeName() };
+  let s0 = { baseState(seed, setup, cat) | pos: p0, at: holeId(), atName: holeName() };
   let d = holeStartLy(n);
   let trip = throwPlan(n);
   let emerge = eventNow(s0, "start", "Emergence", "The ship tumbles out of the ergosphere of a spinning black hole, ${lyWords(d)} from the Sun. Nobody aboard remembers how it got there; the Archive is confused.");
@@ -122,7 +136,7 @@ pure func holeOpening(seed: int, setup: Setup) -> GameState {
   let home = eventNow(s1, "arrival", "Arrival at Sol", "Earth: \"Welcome back. We lost contact ${if startsWith(setup.setupId, "hole-") then "years" else yearsAgoWords(s1.t)} ago. Did the Alpha Centauri mission succeed?\" Nobody aboard remembers.");
   let news = eventNow(s1, "hole", "The ship brings the news", "Earth did not know: the hole is dark and hangs almost still on the sky. Told where to look, its astrometry can confirm it within a year. Earth has ${groupedYears(n - s1.t)} years.");
   let (s2, evs) = lookAround(s1, stopLookS(), stopLookS(), true);
-  logEvents(s2, [emerge, records, thrown, home, news] ++ evs)
+  logEvents(s2, [emerge, records, thrown, home, news] ++ catalogueEvents(s1) ++ evs)
 }
 
 pure func lyWords(d: float) -> string = "${formatFixed(d, 1)} light-years"
@@ -158,7 +172,7 @@ pure func signalEvents(s1: GameState, before: [Observation], fresh: [Observation
   flatMap(\w. {
     let was = statusOf(w, before);
     let now = statusOf(w, s1.radioLedger);
-    let name = worldName(w);
+    let name = worldNameIn(s1.stars, w);
     let beacon = any(\o. o.world == w && quantityName(o.quantity) == "beacon", fresh);
     if now == was then []
     else if beacon && now == "candidate" then [eventNow(s1, "signal", "A beacon pulse from ${name}", "One second of narrowband, aimed at this star: someone there lists stars whose light shows life. Listen again to hear it come round.")]

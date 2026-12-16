@@ -7,6 +7,7 @@ module stapledons/sim/loop/state
 
 import stapledons/sim/loop/types (Setup, Event, LegView, HindsightView, StretchView, UniverseView, SpokenView, FateView)
 import stapledons/sim/loop/truth (Truth, WorldPos)
+import stapledons/sim/loop/catalogue (Catalogue)
 import stapledons/sim/loop/knowledge (Knowledge)
 import stapledons/sim/loop/life (Life)
 import stapledons/sim/loop/study (Lessons)
@@ -76,6 +77,8 @@ export type Phase =
   | Council(Dilemma)
   | Over(Ending)
 
+-- stars: the ship's star catalogue (loop-real-chart M1; catalogue.ail): measured, public data, the
+-- names and light of the stars the chart lists; never what lives there.
 -- hotRadiatorsAt: the ship year the hot radiators come online (None until the project starts;
 -- loop-lab §1.4, bask.ail). baskedKg: the drive energy every rest has kept so far (mass-energy,
 -- never atoms; it is already in ledger.freeMassKg).
@@ -116,6 +119,7 @@ export type GameState = {
   baskedKg: float,
   spoken: Option[SpokenView],
   lessons: Lessons,
+  stars: Catalogue,
   truth: Truth
 }
 
