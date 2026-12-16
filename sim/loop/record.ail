@@ -9,7 +9,8 @@ module stapledons/sim/loop/record
 -- recorded before the universe modes (design §1) and replays as "dial:stapledon", the dial the
 -- kernel used then. A header without "life" was recorded before L2 (the people aboard,
 -- sim/loop/life.ail) and replays without them, as it was played. A header without "beacons" was
--- recorded before §1.6 and replays without them.
+-- recorded before §1.6 and replays without them. A header without "no_hot_radiators" was recorded
+-- before D-197 and replays with the hot-radiator project (`u`) offered, as it was played.
 
 import stapledons/sim/loop/types (Setup, Event, Refusal, VoiceReply, defaultSetup, canonSetup, difficultyKnown, legacyHoleSetup, legacyDifficultyKnown, kernelVersion)
 import stapledons/sim/loop/state (GameState)
@@ -26,7 +27,7 @@ import stapledons/sim/data/presets (allPresets)
 -- this input's voice (step.voiceFor), recorded so a replay hears them again offline (D-7); an
 -- offline line is never recorded (the kernel rebuilds it).
 export type Input = { key: string, note: Option[string], ask: Option[string], reply: Option[string], via: Option[string] }
-export type Run = { seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, inputs: [Input] }
+export type Run = { seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, hotRadiators: bool, inputs: [Input] }
 export type Replayed = { state: GameState, events: [Event], refusals: [Refusal] }
 
 export pure func input(key: string) -> Input = { key: key, note: None, ask: None, reply: None, via: None }
@@ -58,13 +59,14 @@ export pure func legacyUniverse() -> string = "dial:stapledon"
 
 -- The legacy universe is written as no universe, so a run recorded before the modes is still the
 -- same file when the session writes it again.
-pure func headerOf(seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool) -> string =
+pure func headerOf(seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, hotRadiators: bool) -> string =
   encode(jo([kv("kind", js("header")), kv("seed", jint(seed)), kv("kernel", js(kernel)), kv("setup", js(setupId))] ++
     (if universe == legacyUniverse() then [] else [kv("universe", js(universe))]) ++
     (if life then [kv("life", jb(true))] else []) ++
-    (if beacons then [kv("beacons", jb(true))] else [])))
+    (if beacons then [kv("beacons", jb(true))] else []) ++
+    (if hotRadiators then [] else [kv("no_hot_radiators", jb(true))])))
 
-export pure func headerLine(seed: int, setup: Setup) -> string = headerOf(seed, kernelVersion(), setup.setupId, setup.universe, setup.life, setup.beacons)
+export pure func headerLine(seed: int, setup: Setup) -> string = headerOf(seed, kernelVersion(), setup.setupId, setup.universe, setup.life, setup.beacons, setup.hotRadiators)
 
 export pure func inputLine(i: Input) -> string =
   encode(jo([kv("kind", js("input")), kv("key", js(i.key))] ++ (match i.note { Some(n) => [kv("note", js(n))], None => [] }) ++
@@ -72,7 +74,7 @@ export pure func inputLine(i: Input) -> string =
     (match replyOf(i) { Some(r) => [kv("reply", js(r.text)), kv("via", js(r.via))], None => [] })))
 
 export pure func encodeRun(r: Run) -> string {
-  let header = headerOf(r.seed, r.kernel, r.setupId, r.universe, r.life, r.beacons);
+  let header = headerOf(r.seed, r.kernel, r.setupId, r.universe, r.life, r.beacons, r.hotRadiators);
   "${join("\n", header :: map(inputLine, r.inputs))}\n"
 }
 
@@ -105,7 +107,8 @@ export pure func decodeRun(text: string) -> Result[Run, string] {
         else match (getInt(hj, "seed"), getString(hj, "kernel"), getString(hj, "setup")) {
           (Some(seed), Some(kernel), Some(setup)) => match decodeLines(rest, []) {
             Ok(ins) => Ok({ seed: seed, kernel: kernel, setupId: setup, universe: match getString(hj, "universe") { Some(u) => u, None => legacyUniverse() },
-              life: getBool(hj, "life") == Some(true), beacons: getBool(hj, "beacons") == Some(true), inputs: ins }),
+              life: getBool(hj, "life") == Some(true), beacons: getBool(hj, "beacons") == Some(true),
+              hotRadiators: getBool(hj, "no_hot_radiators") != Some(true), inputs: ins }),
             Err(e) => Err(e)
           },
           _ => Err("the header needs seed, kernel and setup")
@@ -123,7 +126,7 @@ export pure func replay(seed: int, setup: Setup, inputs: [Input]) -> Replayed =
 
 export pure func replayRun(r: Run) -> Result[Replayed, string] =
   match setupFor(r.setupId) {
-    Some(setup) => Ok(replay(r.seed, { setup | universe: r.universe, life: r.life, beacons: r.beacons }, r.inputs)),
+    Some(setup) => Ok(replay(r.seed, { setup | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators }, r.inputs)),
     None => Err("unknown setup ${r.setupId}")
   }
 
