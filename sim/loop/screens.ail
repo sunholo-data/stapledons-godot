@@ -1150,11 +1150,18 @@ pure func destinationsScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> 
     [[sp(Warn, "  ◆ minds"), sp(Good, "  ● life"), sp(Plain, "  ○ HZ only")] ++ (if any(\c. c.kind == "hole", v.candidates) then [sp(Bad, "  ◉ hole")] else [])]
   let live = starKeysLive(v)
   let lw = if besidePlot then minInt(66, w - cw - 10) else w
-  let list = [listHeader(p, live, lw)] ++ flatMap(\c. [candidateRow(p, live, c, u.selected, lw)] ++ lensedRows(c), take(13, cs))
+  let list = [listHeader(p, live, lw)] ++ flatMap(\c. [candidateRow(p, live, c, u.selected, lw)] ++ lensedRows(c), take(13, cs)) ++ findsLine(v, minInt(13, length(cs)))
   let hint = if live then "press a star's number for its reason card: ship years, Earth years, mass, light on arrival"
     else if length(cs) == 0 then "no destinations while a decision waits" else "↑↓ look at a star: costs as of now, recalculated after the survey · choose the survey first (the action bar)"
   let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w), None => [[sp(Dim, hint)]] }
   (if besidePlot then beside(plotLines, cw + 8, 2, list) else plotLines ++ [[]] ++ list) ++ [[]] ++ card
+}
+
+-- Mark, 2026-12-17 ("I use m Chart a lot but still only ever see 12 destinations? are we using all the
+-- stars?"): under the destinations, how many of the ship's finds they are and the key to all of them.
+pure func findsLine(v: View, shown: int) -> [[Span]] = {
+  let all = length(lensFinds(v, "finds"))
+  if all == 0 then [] else [[sp(Dim, "  ${thousands(shown)} of ${thousands(all)} shown · "), keycap("k"), sp(Dim, " all finds")]]
 }
 
 -- ------------------------------------------------------------------ the chart as a query (loop-real-chart M5)

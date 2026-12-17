@@ -94,7 +94,7 @@ chance of life now                  destinations                       ly  light
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-       0           25         100                                                                   
+       0           25         100     12 of 34 shown · [k] all finds                                
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
@@ -129,7 +129,7 @@ chance of life now                  destinations                       ly  light
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-       0           25         100                                                                   
+       0           25         100     12 of 34 shown · [k] all finds                                
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
@@ -173,7 +173,7 @@ chance of life now                  destinations                       ly  light
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-       0           25         100                                                                   
+       0           25         100     12 of 34 shown · [k] all finds                                
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
@@ -217,7 +217,7 @@ chance of life now                  destinations                       ly  light
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-       0           25         100                                                                   
+       0           25         100     12 of 34 shown · [k] all finds                                
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
@@ -261,7 +261,7 @@ chance of life now                  destinations                       ly  light
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────   ▶[12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-       0           25         100                                                                   
+       0           25         100     12 of 34 shown · [k] all finds                                
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
@@ -305,7 +305,7 @@ chance of life now                  destinations                       ly  light
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-       0           25         100                                                                   
+       0           25         100     12 of 34 shown · [k] all finds                                
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
@@ -348,7 +348,7 @@ chance of life now                  destinations                       ly  light
       ┤                              [10] ○ Barnard's Star · world 1  6.0   5.96        0%        0%
     0%┤   9 711 10                   [11] ○ Barnard's Star · world 2  6.0   5.96        0%        0%
       └──────────────────────────    [12] ○ Epsilon Eridani · HZ wor 10.5   10.5       99%        0%
-       0           25         100                                                                   
+       0           25         100     12 of 34 shown · [k] all finds                                
            distance (ly, √ scale)                                                                   
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
@@ -829,7 +829,7 @@ chance of life now                  destinations                       ly  light
     0%┤      7 129 10                [11] ○ Ross 128 · world 2       10.3   15.5        0%        0%
       └──────────────────────────    [12] ○ Lacaille 9352 · world 1  10.4   10.4        0%        0%
        0           25         100    [h]  ⌂ Sol                       4.3   4.32         —         —
-           distance (ly, √ scale)                                                                   
+           distance (ly, √ scale)     13 of 39 shown · [k] all finds                                
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
@@ -863,7 +863,7 @@ chance of life now                  destinations                       ly  light
     0%┤      7 129 10                [11] ○ Ross 128 · world 2       10.3   15.5        0%        0%
       └──────────────────────────    [12] ○ Lacaille 9352 · world 1  10.4   10.4        0%        0%
        0           25         100   ▶[h]  ⌂ Sol                       4.3   4.32         —         —
-           distance (ly, √ scale)                                                                   
+           distance (ly, √ scale)     13 of 39 shown · [k] all finds                                
   ◆ minds  ● life  ○ HZ only                                                                        
                                                                                                     
 reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old                                   

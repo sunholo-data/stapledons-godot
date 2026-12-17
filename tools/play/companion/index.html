@@ -417,7 +417,7 @@ body {
   // ------------------------------------------------------------------ the tap bar (Mark, 2026-12-17)
   // "using keyboard is hard on mobile ... is it possible to make it clickable". With each frame the
   // game sends {"v":1,"kind":"bar","items":[{key,short,label,group}],"nav":[{key,label}],"page":n,
-  // "pages":n}: the action bar's own items (screens.barItems, barNav), so the buttons are the footer.
+  // "pages":n,"finds":n}: the action bar's own items (screens.barItems, barNav), so the buttons are the footer.
   // A tap types exactly the keys a keyboard would, through xterm's own input path (term.input, which
   // ttyd sends to the game like a key press): the game cannot tell, and its run records the same keys.
   // Digits typed on the pad wait in a little buffer and go first, so 3 then "lens" types 3g.
@@ -521,8 +521,18 @@ body {
       html += '<button class="sv-act" style="--g:' + (GROUP[g] || GROUP.nav) + '" data-key="' + esc(it.key) + '" title="' + esc(it.label) + '">' +
         '<span class="sv-k">' + esc(it.key) + '</span>' + esc(it.short) + '</button>';
     });
+    // FINDS beside the chart's keys (Mark, 2026-12-17: "I use m Chart a lot but still only ever see 12
+    // desitnations?"): the game's k, which from any panel (and from the destinations) opens the chart
+    // on every find the ship has; the count is the game's (bar "finds").
+    (m.nav || []).forEach(function (n) {
+      if (n.key !== 'k') return;
+      html += '<span class="sv-grp" style="color:' + GROUP.CHART + '"><b>' + ICON.CHART + '</b>FINDS</span>' +
+        '<button class="sv-act" style="--g:' + GROUP.CHART + '" data-key="k" title="the chart: every find the ship has">' +
+        '<span class="sv-k">k</span>' + (m.finds ? 'all ' + esc(m.finds) : 'all finds') + '</button>';
+    });
     // The moving-about keys the pad has no button for (note, quit, the watch tick); ↑↓, ←→ and Esc are on the pad.
     (m.nav || []).forEach(function (n) {
+      if (n.key === 'k') return;
       if (/^[a-zA-Z?]$/.test(n.key)) html += '<button class="sv-nav" data-key="' + esc(n.key) + '" title="' + esc(n.label) + '">' + esc(n.key) + ' ' + esc(n.label) + '</button>';
     });
     $('sv-acts').innerHTML = html;

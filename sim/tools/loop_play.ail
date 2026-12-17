@@ -666,7 +666,7 @@ pure func barJson(s: Session, last: int, game: string, wait: string) -> string =
   encode(jo([kv("v", jint(1)), kv("kind", js("bar")), kv("game", js(game)), kv("waiting", js(wait)), kv("screen", js(screenName(screen))),
     kv("items", ja(map(\it. jo([kv("key", js(it.key)), kv("short", js(it.short)), kv("label", js(it.label)), kv("group", js(if it.group == "" then "nav" else it.group))]), barItems(u, v)))),
     kv("nav", ja(map(\kw. match kw { (k, l) => jo([kv("key", js(k)), kv("label", js(l))]) }, barNav(u, v, screen)))),
-    kv("page", jint(minInt(s.ui.page, last))), kv("pages", jint(last))]))
+    kv("page", jint(minInt(s.ui.page, last))), kv("pages", jint(last)), kv("finds", jint(length(v.finds)))]))
 }
 
 -- Play the ribbon one row at a time; any key skips to the end. A resize keeps playing. The
