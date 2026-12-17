@@ -79,8 +79,9 @@
     var url = mediaBase() + m.src;
     var img = $('sv-img');
     img.classList.remove('sv-shown');
-    img.onload = function () { img.classList.add('sv-shown'); $('sv-empty').style.display = 'none'; };
-    img.onerror = function () { $('sv-empty').textContent = 'The picture could not be fetched from ' + mediaBase(); $('sv-empty').style.display = 'flex'; };
+    if (fresh) focusing(m.name || 'the world');
+    img.onload = function () { img.classList.add('sv-shown'); $('sv-empty').style.display = 'none'; focusing(''); $('sv-sub').textContent = subText; };
+    img.onerror = function () { focusing(''); $('sv-empty').textContent = 'The picture could not be fetched from ' + mediaBase(); $('sv-empty').style.display = 'flex'; };
     img.src = url;
     img.alt = m.name || '';
     $('sv-thumb').src = url;
@@ -118,7 +119,9 @@
     var b = $('sv-sound');
     b.classList.toggle('sv-on', unlocked && !muted);
     b.classList.toggle('sv-wait', !unlocked && !muted);
-    b.textContent = muted ? '♪ off' : (unlocked ? '♪ on' : '♪ tap to hear');
+    b.textContent = muted ? '🔇 sound off' : (unlocked ? '🔊 sound on' : '🔈 tap for sound');
+    var p = $('sv-padsound');
+    if (p) { p.textContent = muted ? '🔇' : '🔊'; p.classList.toggle('sv-on', unlocked && !muted); p.title = muted ? 'sound is off: tap to turn it on' : 'sound is on: tap to mute'; }
   }
   function unlock() {
     if (unlocked || muted) return;
@@ -136,7 +139,7 @@
     if (pendingAmbient) { var a = pendingAmbient; pendingAmbient = null; playCue(a); }
   }
   ['pointerdown', 'touchend', 'keydown'].forEach(function (ev) { window.addEventListener(ev, unlock, true); });
-  $('sv-sound').addEventListener('click', function (e) {
+  function toggleSound(e) {
     e.stopPropagation();
     muted = !muted;
     save('muted', muted);
@@ -144,7 +147,8 @@
     if (master) master.gain.setTargetAtTime(muted ? 0 : 1, actx.currentTime, 0.05);
     soundButton();
     refocus();
-  });
+  }
+  $('sv-sound').addEventListener('click', toggleSound);
 
   function buffer(src) {
     if (!buffers[src]) {
@@ -250,6 +254,7 @@
       '<span class="sv-gap"></span>' +
       '<button data-k="Enter" title="Enter">⏎</button><button data-k="Esc" title="Esc: the Bridge">Esc</button>' +
       '<span class="sv-gap"></span>' +
+      '<button id="sv-padsound" title="sound">🔊</button>' +
       '<button id="sv-fsdown" class="sv-full" title="smaller text: more columns and rows">A−</button><button id="sv-fsup" class="sv-full" title="larger text">A+</button>' +
       '<span id="sv-buf" title="the number typed so far">#</span>' +
       '<button id="sv-min" title="fold the pad">▾</button>' +
@@ -381,11 +386,59 @@
     var m;
     try { m = JSON.parse(data); } catch (e) { note('unreadable message (' + String(data).length + ' chars)'); return true; }
     if (!m || m.v !== 1) return true;
-    if (m.kind === 'bar') { if (data !== lastBar) { lastBar = data; drawBar(m); } return true; }
+    if (m.kind === 'bar') { newGame(m.game); if (data !== lastBar) { lastBar = data; drawBar(m); focusing(m.waiting); } return true; }
     note('got ' + m.kind + ' ' + (m.cue || m.name || ''));
-    if (m.kind === 'picture') showPicture(m, true);
+    if (m.kind === 'picture') { focusing(''); showPicture(m, true); }
     else if (m.kind === 'cue') playCue(m);
     return true;
+  }
+  // A new game (another run name in the bar) starts with no picture and no hum: the last game's
+  // world and sound are not this one's. The first bar after a reload only records the name.
+  var game = load('game', '');
+  function newGame(g) {
+    if (typeof g !== 'string' || g === '' || g === game) return;
+    var had = game !== '';
+    game = g;
+    save('game', g);
+    if (!had) return;
+    note('new game ' + g);
+    if (ambient) { try { ambient.source.stop(); } catch (e) { /* already stopped */ } ambient = null; }
+    pendingAmbient = null;
+    save('ambient', null);
+    save('picture', null);
+    panel.classList.remove('sv-humming', 'sv-new');
+    var img = $('sv-img');
+    img.classList.remove('sv-shown');
+    img.removeAttribute('src');
+    $('sv-thumb').removeAttribute('src');
+    $('sv-empty').textContent = 'A world’s picture appears here when the ship arrives in orbit.';
+    $('sv-empty').style.display = 'flex';
+    $('sv-name').textContent = 'Stapledon’s Voyage';
+    subText = 'a new voyage';
+    $('sv-sub').textContent = subText;
+    $('sv-cap').textContent = '';
+    $('sv-label').textContent = '';
+  }
+  // While a world's picture is on its way (the game says which world), and while the picture itself
+  // downloads, the frame shows the telescope focusing on it.
+  function focusing(name) {
+    var f = $('sv-focus');
+    if (!f) {
+      f = document.createElement('div');
+      f.id = 'sv-focus';
+      f.innerHTML = '<div class="sv-scope"></div><div id="sv-focus-text"></div>';
+      $('sv-frame').appendChild(f);
+    }
+    if (typeof name === 'string' && name !== '') {
+      $('sv-focus-text').textContent = 'focusing the telescope on ' + name + '…';
+      f.classList.add('sv-on');
+      panel.classList.add('sv-waiting');
+      $('sv-sub').textContent = 'focusing the telescope on ' + name + '…';
+    } else if (f.classList.contains('sv-on')) {
+      f.classList.remove('sv-on');
+      panel.classList.remove('sv-waiting');
+      $('sv-sub').textContent = subText;
+    }
   }
   window.stapledonMedia = onMessage; // for tests: window.stapledonMedia('{"v":1,…}')
 
@@ -402,8 +455,16 @@
   hook();
 
   // What this tab last showed comes back after a reload.
+  // Not before ttyd's terminal exists: until then the picture server's address (term.options.mediaUrl)
+  // is unknown and the fetch would go to media/ on the terminal's own port, and fail.
   var last = load('picture', null);
-  if (last) showPicture(last, false);
+  var restoreTries = 0;
+  (function restore() {
+    if (!last) return;
+    var t = window.term;
+    if ((t && t.options && t.options.mediaUrl) || new URLSearchParams(location.search).get('media') || ++restoreTries > 40) { if (load('picture', null)) showPicture(last, false); return; }
+    setTimeout(restore, 250);
+  })();
   if (pendingAmbient) panel.classList.add('sv-humming');
   applyFold();
   soundButton();

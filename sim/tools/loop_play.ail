@@ -595,14 +595,26 @@ func panelRows(ctx: Ctx, s: Session, rows: int) -> int ! {FS} = match artNow(ctx
 -- the page of a tall screen and its last page (PgDn, PgUp). A tap sends the key a keyboard would, so
 -- the game cannot tell the difference. Only with media sent (MEDIA=osc, native mode): plain
 -- terminals, transcripts and goldens never see it.
-func sendBar(ctx: Ctx, s: Session, last: int) -> () ! {IO} =
-  if not mediaSends(ctx) then () else emitOsc(ctx, barJson(s, last))
+func sendBar(ctx: Ctx, s: Session, last: int) -> () ! {IO, FS} =
+  if not mediaSends(ctx) then () else emitOsc(ctx, barJson(s, last, gameName(ctx.base), pictureWait(ctx, s)))
 
-pure func barJson(s: Session, last: int) -> string = {
+-- The world whose picture is on its way (painted or baked, not yet on the page), or "": the page
+-- shows the telescope focusing on it meanwhile (Mark, 2026-12-17: "when loading the planet picture
+-- can we have some kind of loading ... focusing telescope or something?").
+func pictureWait(ctx: Ctx, s: Session) -> string ! {FS} = match view(s).hindsight {
+  Some(h) => if picturePending(ctx, s) || landingOn(ctx, s) then h.name else "",
+  None => ""
+}
+
+-- Which game this is: the run's file name (no folders). A page that sees it change clears the last
+-- game's picture and hum (Mark, 2026-12-17: "on new games the old planet images/audio stays up").
+pure func gameName(base: string) -> string = match reverse(split(base, "/")) { [] => base, n :: _ => n }
+
+pure func barJson(s: Session, last: int, game: string, wait: string) -> string = {
   let u = uiView(s.ui)
   let v = view(s)
   let screen = shownScreen(u, v)
-  encode(jo([kv("v", jint(1)), kv("kind", js("bar")), kv("screen", js(screenName(screen))),
+  encode(jo([kv("v", jint(1)), kv("kind", js("bar")), kv("game", js(game)), kv("waiting", js(wait)), kv("screen", js(screenName(screen))),
     kv("items", ja(map(\it. jo([kv("key", js(it.key)), kv("short", js(it.short)), kv("label", js(it.label)), kv("group", js(if it.group == "" then "nav" else it.group))]), barItems(u, v)))),
     kv("nav", ja(map(\kw. match kw { (k, l) => jo([kv("key", js(k)), kv("label", js(l))]) }, barNav(u, v, screen)))),
     kv("page", jint(minInt(s.ui.page, last))), kv("pages", jint(last))]))

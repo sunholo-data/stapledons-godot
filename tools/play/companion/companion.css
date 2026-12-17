@@ -125,3 +125,14 @@ body {
   #sv-acts, #sv-keys, #sv-digits { gap: .3em; }
   #sv-digits button { flex: 1 1 0; min-width: 0; padding: 0; }
 }
+
+/* The telescope focusing on a world while its picture is on its way. */
+#sv-focus { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #9fb3c8; font-size: 13px; text-align: center; padding: 20px; background: radial-gradient(circle at 50% 45%, #10161e 0%, #07090c 70%); z-index: 2; }
+#sv-focus.sv-on { display: flex; }
+#sv-focus .sv-scope { width: 96px; height: 96px; border-radius: 50%; border: 1px solid #3a4a5c; box-shadow: inset 0 0 18px #1d2a38; position: relative; animation: sv-focus 2.2s ease-in-out infinite; }
+#sv-focus .sv-scope::before, #sv-focus .sv-scope::after { content: ''; position: absolute; background: #3a4a5c; }
+#sv-focus .sv-scope::before { left: 50%; top: 8px; bottom: 8px; width: 1px; }
+#sv-focus .sv-scope::after { top: 50%; left: 8px; right: 8px; height: 1px; }
+@keyframes sv-focus { 0%, 100% { filter: blur(3px); transform: scale(0.92); opacity: 0.55; } 50% { filter: blur(0); transform: scale(1); opacity: 1; } }
+#sv-panel.sv-waiting #sv-sub { animation: sv-breathe 2.4s ease-in-out infinite; }
+#sv-padsound.sv-on { color: #f2d48a; }
