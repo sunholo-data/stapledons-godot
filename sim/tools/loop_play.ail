@@ -763,11 +763,11 @@ func onEvent(ctx: Ctx, session: TerminalSession, sent: Session, e: KeyEvent, col
 -- what is being worked out (session.busyFor), so a long step is not taken for a frozen game. Drawn
 -- on the terminal only: the transcript, the run and the replay never see it.
 func busyLine(text: string, cols: int, rows: int) -> () ! {IO} {
-  print(hostText(Native, "\u{1B}[${show(rows)};1H\u{1B}[2K\u{1B}[7m ${clip(text, cols - 2)} \u{1B}[0m"))
+  print(hostText(Native, "\u{1B}[${show(rows)};1H\u{1B}[2K\u{1B}[7m ${clipBusy(text, cols - 2)} \u{1B}[0m"))
   flush()
 }
 
-pure func clip(t: string, w: int) -> string = if strLength(t) <= w then t else "${substring(t, 0, w - 1)}…"
+pure func clipBusy(t: string, w: int) -> string = if strLength(t) <= w then t else "${substring(t, 0, w - 1)}…"
 
 -- A step's wall-clock times, beside the run (<run>.timing.ndjson): the kernel key, the action's
 -- kind, the step and the frame drawn after it, in ms, and the input's number. The clock is read in
