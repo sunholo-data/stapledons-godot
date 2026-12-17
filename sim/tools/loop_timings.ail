@@ -1,0 +1,65 @@
+-- make play-timings RUN=<run id or path>: the wall-clock times of a played game's steps, read from
+-- the sidecar loop_play writes beside the run (<run>.timing.ndjson: one line per stepping key, its
+-- kernel key, the action's kind, the step's and the next frame's ms). The slowest steps first, then
+-- each kind's count, total, mean and slowest. Reading only; the run itself is never opened.
+module stapledons/sim/tools/loop_timings
+
+import std/io (println)
+import std/fs (readFile, fileExists)
+import std/json (decode, getString, getInt)
+import std/list (map, filter, filterMap, foldl, length, take, sortBy, any)
+import std/string (lines, endsWith, stripSuffix, startsWith, padLeft)
+import std/option (Option, Some, None)
+import std/result (Ok, Err)
+
+type Row = { input: int, key: string, kind: string, stepMs: int, renderMs: int }
+
+pure func rowOf(l: string) -> Option[Row] = match decode(l) {
+  Ok(j) => match (getInt(j, "step_ms"), getInt(j, "render_ms")) {
+    (Some(st), Some(rd)) => Some({ input: match getInt(j, "input") { Some(n) => n, None => 0 }, key: match getString(j, "key") { Some(k) => k, None => "" },
+      kind: match getString(j, "kind") { Some(k) => if k == "" then "other" else k, None => "other" }, stepMs: st, renderMs: rd }),
+    _ => None
+  },
+  Err(_) => None
+}
+
+-- A run id ("20261217-101043-7"), a run file or its base: the sidecar's path.
+pure func sidecar(run: string) -> string = {
+  let base = stripSuffix(stripSuffix(stripSuffix(run, ".ndjson"), ".timing"), ".md")
+  let full = if startsWith(base, "/") || startsWith(base, "playtests/") || startsWith(base, "./") then base else "playtests/runs/${base}"
+  "${full}.timing.ndjson"
+}
+
+pure func secs(ms: int) -> string = { let t = ms / 100; "${show(t / 10)}.${show(t % 10)} s" }
+
+pure func rowLine(r: Row) -> string =
+  "  ${padLeft(secs(r.stepMs), 9, " ")} step  ${padLeft(secs(r.renderMs), 8, " ")} frame   input ${show(r.input)}  ${r.kind} `${r.key}`"
+
+pure func kinds(rs: [Row]) -> [string] = foldl(\acc r. if any(\k. k == r.kind, acc) then acc else acc ++ [r.kind], [], rs)
+
+pure func kindLine(rs: [Row], k: string) -> string = {
+  let mine = filter(\r. r.kind == k, rs)
+  let n = length(mine)
+  let total = foldl(\a r. a + r.stepMs, 0, mine)
+  let most = foldl(\a r. if r.stepMs > a then r.stepMs else a, 0, mine)
+  let frames = foldl(\a r. a + r.renderMs, 0, mine)
+  "  ${k}: ${show(n)} steps, ${secs(total)} in all, mean ${secs(total / n)}, slowest ${secs(most)}; frames mean ${secs(frames / n)}"
+}
+
+pure func report(path: string, rs: [Row]) -> string = {
+  let slow = take(10, sortBy(\a b. b.stepMs - a.stepMs, rs))
+  let byTotal = sortBy(\a b. foldl(\x r. if r.kind == b then x + r.stepMs else x, 0, rs) - foldl(\x r. if r.kind == a then x + r.stepMs else x, 0, rs), kinds(rs))
+  let total = foldl(\a r. a + r.stepMs, 0, rs)
+  join2(["${path}: ${show(length(rs))} steps, ${secs(total)} computing", "slowest steps:"] ++ map(rowLine, slow) ++ ["by kind (most time first):"] ++ map(\k. kindLine(rs, k), byTotal))
+}
+
+pure func join2(xs: [string]) -> string = foldl(\a x. if a == "" then x else "${a}\n${x}", "", xs)
+
+export func main(a: { run: string }) -> () ! {IO, FS} = {
+  let path = sidecar(a.run)
+  if not fileExists(path) then println("play-timings: no ${path} (runs played before the timing log have none)")
+  else {
+    let rs = filterMap(rowOf, filter(\l. l != "", lines(readFile(path))))
+    if length(rs) == 0 then println("play-timings: ${path} has no steps") else println(report(path, rs))
+  }
+}

@@ -185,6 +185,46 @@ pure func stepWith(s1: Session, n: int, label: string, k: string, ask: Option[st
   }
 }
 
+-- ------------------------------------------------------------------ the busy line
+
+-- Mark, 2026-12-17 ("I push y and still get no response"): a key that will step the kernel is known
+-- before the step runs, so the shell can say what is being worked out while it runs (loop_play
+-- busyLine). Presentation only: the same onKey the session feeds, nothing recorded, nothing changed.
+--   key   the kernel key the step will take; kind  the action's kind (tui.actionKind)
+--   text  "◷ Cruising to Barnard's Star…", "◷ Sweeping the sky…", "◷ Resting 10 y…", …
+export type Busy = { key: string, kind: string, text: string }
+
+export pure func busyFor(s: Session, ev: KeyEvent) -> Option[Busy] = match ev {
+  NoInput => None,
+  _ => match (onKey(s.ui, s.v, ev)).act {
+    Some(k) => Some({ key: k, kind: actionKind(s.v, k), text: busyText(s.v, k) }),
+    None => None
+  }
+}
+
+pure func pausedSweep(v: View) -> bool = match v.decision {
+  Some(d) => any(\o. startsWith(o.id, "stop_sweep:"), d.options),
+  None => false
+}
+
+pure func stopsSweep(v: View, k: string) -> bool = match v.decision {
+  Some(d) => any(\o. o.key == k && startsWith(o.id, "stop_sweep:"), d.options),
+  None => false
+}
+
+pure func busyText(v: View, k: string) -> string = {
+  let kind = actionKind(v, k)
+  if kind == "commit" then (match v.plan { Some(p) => "◷ Cruising to ${p.name}…", None => "◷ Under way…" })
+  else if kind == "deepsurvey" && startsWith(k, "G") then "◷ Sweeping the sky… (a minute or so between pauses)"
+  else if kind == "deepsurvey" then "◷ Surveying…"
+  else if kind == "wait" then "◷ Resting…"
+  else if kind == "stare" then "◷ Listening…"
+  else if kind == "lens" then "◷ Looking through the lens…"
+  else if kind == "study" then "◷ Studying…"
+  else if pausedSweep(v) && not stopsSweep(v, k) then "◷ The sweep goes on… (a minute or so between pauses)"
+  else "◷ Working…"
+}
+
 -- ------------------------------------------------------------------ pictures (D-193)
 
 -- What a step wants pictured: a new arrival's picture (newPicture); or, at the rogue hole, its
