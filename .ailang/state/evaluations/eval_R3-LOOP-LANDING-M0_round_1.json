@@ -1,0 +1,68 @@
+{
+ "sprint_id": "R3-LOOP-LANDING-M0",
+ "round": 1,
+ "head": "54571a801910461498c27baee7fcf2d3164f7415",
+ "evaluator": "claude-sonnet-5-5",
+ "score": 86,
+ "pass": true,
+ "breakdown": {
+  "tests_pass": {"max":20,"got":20,"note":"python3 -I tools/landing_m0_ref.py --check -> '78 passed, 0 failed'"},
+  "lint_clean": {"max":10,"got":10,"note":"make python-guard -> 'python-guard: ok (26 allowlisted, 0 awaiting AILANG port)'"},
+  "acceptance_criteria": {"max":30,"got":25,"note":"All plan gates G1-G5 reproduce. Deduction: the spike brief said read Blandford&McKee, shower literature and Collins et al.; none of the originals were opened (V25-V28 say so plainly). Output is a secondary-source finding."},
+  "code_quality": {"max":15,"got":12,"note":"Oracle is readable and strict (empty-suite, non-finite rejects, row coverage). Several expected values are frozen from the oracle's own output with 2-3% windows (see vacuity)."},
+  "documentation": {"max":15,"got":12,"note":"Append-only V23-V33, finding with plain English first. Milestone table row M0 not updated to done (non-blocking); no CHANGELOG expected for a doc spike."},
+  "design_fidelity": {"max":10,"got":7,"note":"Scope respected, rulings untouched. Bound A prompt-light distance (1 km) is an unjustified worst-case assumption; Bound B/A lateral and interaction-depth scales are 'from memory'."}
+ },
+ "commands": [
+  {"cmd":"python3 -I tools/landing_m0_ref.py --check | tail -1","last":"78 passed, 0 failed"},
+  {"cmd":"make python-guard","last":"python-guard: ok (26 allowlisted, 0 awaiting AILANG port)"},
+  {"cmd":"G2 bash block from the plan (extracted verbatim)","last":"exit status 0; 15 'FAIL <name>' lines (entry.energy, air.column, float.height, shell.transition, shock.length, sheet.ratio, reflection.energy, shower.ground, shower.width, regime.length, escape.mass, escape.years, glow.mean, prompt.fluence, empty-suite); final restored run '78 passed, 0 failed'; git status --short empty afterwards (file unchanged)"},
+  {"cmd":"git diff 4587bd93..HEAD --stat","last":"5 files: sprint JSON, sprint plan, loop-landing-contact.md, tools/landing_m0_ref.py (+1284), tools/python-allowlist.txt (+1)"},
+  {"cmd":"git diff ccb28598..HEAD -- loop-landing-contact.md | grep '^-'","last":"no removed lines: M0 commits are append-only"}
+ ],
+ "independent_physics": {
+  "method": "own stdlib USSA76 layers 0-71 km (g=9.80665, M=28.9644, R*=8314.32), geometric->geopotential via r0=6356.766 km",
+  "a_column_above": {"58km":"2.929 kg/m2 (finding 2.929)","76km":"0.2073 (0.2073)","87km":"0.03184 (0.0319)"},
+  "b_column_1kg_099c_to_u1": "2.3535e-5 kg/m2 (finding 2.353e-5, HB-220); u0=7.01792",
+  "c_escape": "1 kg cannot exit from 58 km (needs 2.35e-5, 2.93 lies above). m_exit(58 km)=124455 kg (finding 124455, HB-223 exact); 76 km 8810 kg; 87 km 1353 kg. Escape-speed column 3.42e-4 kg/m2 vs 4.2e-4 at 115 km, consistent with 848 m/s residual",
+  "d_reflected_energy": "2*gamma^2*m_p = 938272.5 GeV (finding 9.383e5, HB-60)",
+  "verdict": "no disagreement beyond rounding"
+ },
+ "vacuity": {
+  "independent_anchors": [
+   "entry.energy: HB-160/163/165/162 are canon values from the design, not oracle output (independent)",
+   "atmos.sea_level: 101325 Pa, 1.2250 kg/m3, 10332.27 kg/m2 from US 1976 constants (independent); my own USSA recomputation matches columns",
+   "shell.transition: exact 1D snowplow u_cm=1 at M=(sqrt2-1)E/c2 and 1/sqrt3 at E/c2 (analytic hand limits)",
+   "reflection.energy: 2*gamma^2*m_p limit and quadrature energy closure int u/sqrt(1+u^2) = gamma-1 (second derivation)",
+   "shower.ground: Xmax(1e18 eV)=780 p / 675 Fe Auger controls, Gaisser-Hillas normalisation=1, limits 0 and inf",
+   "escape.columns: zero-column, inverse round-trip, up+down closure to sea-level column",
+   "prompt.fluence: 1/d^2 ratio exactly 0.25, Doppler-dimming closed form",
+   "shock.length: exact rho^-1/2 scaling ratio, f_ion 100x scaling"
+  ],
+  "self_referential_or_frozen": [
+   "shock.length: 0.02845 m and 37.82 m expectations are frozen oracle output, 2% window (formula SKIN_COUNT is an assumption)",
+   "shower.width: 199/278/23658 m frozen, depend on LATERAL_SCALE=80 m 'from memory'; 3% window",
+   "regime.length: lnuc 5.433e6 frozen; INTERACTION_DEPTH=45 'from memory'",
+   "glow.mean: eps*f_in*E/(4 pi R^2) is the same formula as the doc's, so 217.7/2.525e4/1.74e8 repeat the doc arithmetic (only the ship-frame ln((g+1)/2) form is a second route)",
+   "shower.ground windows (0.025<fg<0.045) were set around the oracle's own 0.0391",
+   "float.height values 104.9/62.0/23.9/46.5 are the design's own view-bank values (independent) but the 1.00000-bar deltas are oracle-only"
+  ],
+  "row_checks": "The 58 row.HB-nnn checks compare the doc table to compute_m0_rows() with 1e-3-ish tolerance. They prove doc/oracle consistency (no transcription drift, no dropped row) and nothing more: both could share a wrong model. The independent anchors are the canon controls HB-160/163/165 (entry.energy), HB-175..178 (air.column; HB-176 residual -2.2 km reported, not widened away), HB-60, and the hand limits above. My own arithmetic confirms the escape columns, m_exit and HB-60 numbers, so the load-bearing escape conclusion is independently verified; the Bound A/B split numbers are model-dependent and only bounded."
+ },
+ "provenance": "Honest. V24-V28 and V12-V10 state originals not opened (network blocked), secondary summaries only, 'secondary/from memory' flagged on Weibel bracket, LATERAL_SCALE and INTERACTION_DEPTH. 90-200 km knots I spot-checked (100 km 3.2011e-2 Pa, 150 km 4.5422e-4 Pa / 2.076e-9) agree with my memory of USSA76. No number presented as sourced that is not, but the prose in the finding does not repeat the 'originals unopened' caveat; a reader of the finding alone may take B&McK / Collins as read.",
+ "scope_fence": "Only the five permitted paths changed. [Q181] revision 1b8a4012 touches only the design doc (83+/14-) and the evaluator saw no change to M0/M1 rows, rulings or physics numbers in the post-ccb28598 append-only diff. Finding does not edit sections 4.5/4.6/AC10; it reports to Mark and asks for a ruling.",
+ "usefulness_to_mark": "Good. Plain English first, escape premise answered explicitly (1 kg 0.99c cannot clear intact air from 58 km: needs 124.5 t; from 115 km exits at 848 m/s, below Earth escape speed), options (a)/(b) for Mark, kernel guidance until M5 (labelled A-B range, total energy for global bands, crater-channel caveats). Weakness: the preset table mixes HB-linked and unlinked cells; 'Bound A at 1 km' prompt-light distance is arbitrary and the finding does not say it is a worst-case choice.",
+ "blocking_findings": [],
+ "non_blocking_findings": [
+  {"file":"tools/landing_m0_ref.py","line":"1160-1190","issue":"Prompt fluence Bound A uses a hard-coded 1 km source distance while Bound A shell transitions are 28-74 km relative to a 58 km stop; unjustified, presented as 'from Bound A at 1 km' (finding point 2)."},
+  {"file":"tools/landing_m0_ref.py","line":"54-56","issue":"LATERAL_SCALE and INTERACTION_DEPTH are 'secondary/from memory'; they drive the 199-278 m pencil and the 5.43e6 m nuclear length quoted to Mark."},
+  {"file":"design_docs/planned/r3/loop-landing-contact.md","line":"797-846","issue":"Finding does not repeat that B&McK, shower literature and Collins originals were never opened; only V25-V28 say so."},
+  {"file":"design_docs/planned/r3/loop-landing-contact.md","line":"700","issue":"Milestone table M0 row still reads as planned and 'unopened here' (not updated on completion)."},
+  {"file":"tools/landing_m0_ref.py","line":"669-1195","issue":"Several windows (shock 37.82 m, R_pencil, fg) are frozen from the oracle's own output; mutation drills prove sensitivity, not correctness."}
+ ],
+ "disposition": {
+  "verdict": "AGREE with the outcome, DISAGREE that it was rule-compliant as stated; treat it as a recorded exception.",
+  "reasoning": "The skill's rule is literal: still-rejected after one re-quorum means park needs-human-review. The controller departed from it. The departure is defensible here because (1) neither round's objections touch M0's content: M0 is a doc/oracle-only spike with no sim code, so executing it cannot ship anything the quorum was guarding; (2) the one objection that bears on M0 (oc-glm-5-4 on the 2.65 kg escape) is exactly what M0 answers, and my independent arithmetic shows that objection was correct (1 kg 0.99c needs 124.5 t to exit from 58 km), so running M0 was the fastest route to resolving it; (3) LL-2/M1-M5 are held, which is where objections (a) and (b) bite. But the doc has NOT passed quorum: the finding validates objection (c), and (a) and (b) remain open. The doc must stay blocked for M1+, the exception should be logged in the ledger/mission log as a deliberate deviation (not a pass of the quorum), and Mark must rule on the escape premise before any M5 work. If the held LL-2 is ever released without a new quorum on a revised doc, that would be a gate violation."
+ },
+ "verdict_line": "EVALUATION_VERDICT: PASS score=86"
+}
