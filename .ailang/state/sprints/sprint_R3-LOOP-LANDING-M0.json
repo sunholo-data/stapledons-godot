@@ -1,6 +1,6 @@
 {
   "sprint_id": "R3-LOOP-LANDING-M0",
-  "status": "planned",
+  "status": "in_progress",
   "approved": null,
   "created": "2026-12-17",
   "design_doc": "design_docs/planned/r3/loop-landing-contact.md",
@@ -45,10 +45,10 @@
         "G1 prints native V9 atmosphere inputs and compares floats and touchdown under 1.00000 and 1.01325 bar at 288 K. Preserve HB-151..HB-153.",
         "G3 passes with one tab-separated oracle entry. Inspect V23 onward under G5 for each source, access status and second-hand number."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-17",
+      "completed": "2026-12-17",
+      "notes": "G1: 7 passed, 0 failed (1.01325 bar td 5131.3 t, 1.00000 bar td 5064.2 t; HB-176 10km=162.8km vs 50km=165.0km); G2 M0.1 drills (C_LIGHT, GRAVITY, P_REF_BAR, EMPTY): all red/green; G3: python-guard ok (26 allowlisted, 0 awaiting AILANG port); G4 pre-scan: raw HB-99999, physics HB-182, HB-183..260 free; V23..V29 appended."
     },
     {
       "id": "M0.2",
