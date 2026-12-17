@@ -5,6 +5,8 @@ Role: oracle (tools/python-allowlist.txt). Standard library only; run with `pyth
 Covers M0.1 (atmosphere, entry controls, pressure side check), and will extend through M0.5.
 """
 import math
+import pathlib
+import re
 import sys
 
 # --- Top-level single-line numeric inputs (targeted by G2 mutation drills) ---
@@ -20,6 +22,8 @@ LATERAL_SCALE = 80.0           # m (air shower Moliere radius scale at sea level
 INTERACTION_DEPTH = 45.0       # g/cm^2 (N-14 nuclear interaction length in air, secondary/from memory)
 EXIT_U = 7.017923929582526     # u_0 = gamma*beta for 0.99c preset escape launch (§4.5)
 BASK_RATE = 0.0203             # kg/yr basking free-mass rate at a Sun-like star (CONTRACT "Basking", V6)
+EPSILON = 1.0e-10              # wall inelastic glow conversion fraction (HB-111)
+RADIATED_SHARE = 0.30          # Design radiated fraction of strike energy (OQ-L11)
 
 # --- Canon and atmosphere constants ---
 R_BUBBLE = 100.0               # m (HB-1)
@@ -431,6 +435,227 @@ def drive_hold_u_max(m_eff: float, a_m_s2: float, rho: float) -> float:
 
 def basking_years_for_mass(mass_kg: float) -> float:
     return mass_kg / BASK_RATE
+
+
+# --- M0.5: Glow & prompt external light ---
+F_IN_GLOW = 0.5                # inward fraction of wall glow (higgs-bubble §6)
+SIGMA_SB = 5.670374419e-8      # W m^-2 K^-4 (Stefan-Boltzmann)
+TAU_FLASH_S = 100.0            # s (OQ-L11 Design flash duration)
+BURN_THRESHOLD_J_M2 = 1.0e5    # J/m^2 (§4.5 Design thermal burn threshold)
+ETCH_THRESHOLD_J_M2 = 1.0e4    # J/m^2 (§4.5 Design soft X-ray dome etching threshold)
+DOC_PATH = pathlib.Path("design_docs/planned/r3/loop-landing-contact.md")
+
+
+def glow_inward_energy_gal_j(e_j: float) -> float:
+    """§4.5 document galaxy-frame inward glow energy: eps * f_in * E_gal."""
+    return EPSILON * F_IN_GLOW * e_j
+
+
+def glow_mean_fluence_j_m2(e_j: float) -> float:
+    """§4.5 document inward glow mean fluence over inner wall 4*pi*R^2 (forward pole = 4x)."""
+    return glow_inward_energy_gal_j(e_j) / (4.0 * math.pi * R_BUBBLE * R_BUBBLE)
+
+
+def glow_ship_proper_inward_energy_j(m_eff: float, phi0: float) -> float:
+    """Literal ship-frame proper-time integral: eps * f_in * int K A dtau = eps * f_in * m c^2 ln((gamma0+1)/2)."""
+    g0 = math.cosh(phi0)
+    return EPSILON * F_IN_GLOW * m_eff * (C_LIGHT ** 2) * math.log(0.5 * (g0 + 1.0))
+
+
+def glow_ship_proper_mean_fluence_j_m2(m_eff: float, phi0: float) -> float:
+    return glow_ship_proper_inward_energy_j(m_eff, phi0) / (4.0 * math.pi * R_BUBBLE * R_BUBBLE)
+
+
+def impact_temperature_k(rho: float, phi: float) -> float:
+    """HB-180 greybody impact temperature T = (K / sigma)^(1/4), K = rho * u * (gamma - 1) * c^3."""
+    u = math.sinh(phi)
+    gm1 = 2.0 * (math.sinh(0.5 * phi) ** 2)
+    k_flux = rho * u * gm1 * (C_LIGHT ** 3)
+    return (k_flux / SIGMA_SB) ** 0.25
+
+
+def safe_standoff_m(e_j: float, threshold_j_m2: float = BURN_THRESHOLD_J_M2) -> float:
+    """Isotropic standoff radius for total radiated energy RADIATED_SHARE * E to fall to threshold."""
+    return math.sqrt((RADIATED_SHARE * e_j) / (4.0 * math.pi * threshold_j_m2))
+
+
+def prompt_fluence_j_m2(e_j: float, dist_m: float, dt_s: float, tau_flash_s: float = TAU_FLASH_S) -> float:
+    """Stationary isotropic fluence over dt_s under uniform-rate release RADIATED_SHARE * E / tau_flash_s."""
+    p_rad = RADIATED_SHARE * e_j / tau_flash_s
+    return (p_rad * dt_s) / (4.0 * math.pi * dist_m * dist_m)
+
+
+def ideal_escape_ship_fluence_j_m2(e_j: float, d0_m: float, beta: float, tau_flash_s: float = TAU_FLASH_S) -> float:
+    """Ship-frame integrated fluence for an idealized instantaneous escape at speed beta away from a constant-power source.
+
+    Includes relativistic Doppler dimming D^2 = (1-beta)/(1+beta) and inverse-square dilution along r(t) = d0 + beta*c*t.
+    """
+    p_rad = RADIATED_SHARE * e_j / tau_flash_s
+    d_sq = (1.0 - beta) / (1.0 + beta)
+    # Integral of dt / (d0 + v*t)^2 from 0 to tau = (1/v) * (1/d0 - 1/(d0 + v*tau))
+    v = beta * C_LIGHT
+    geom_int = (1.0 / v) * (1.0 / d0_m - 1.0 / (d0_m + v * tau_flash_s))
+    return d_sq * (p_rad / (4.0 * math.pi)) * geom_int
+
+
+def _parse_value_str(s: str) -> float:
+    """Parse §9 numeric table strings like '4.189 × 10⁶', '1.000e6', '5,064', '0.02845'."""
+    t = s.strip().replace(",", "").replace(" ", "")
+    t = t.replace("−", "-")
+    sup_map = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+    m = re.match(r"^([+-]?[0-9.]+)[×x]10([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+)$", t)
+    if m:
+        return float(m.group(1)) * (10.0 ** int(m.group(2).translate(sup_map)))
+    return float(t)
+
+
+def compute_m0_rows() -> list[tuple[str, float, str]]:
+    """Return authoritative (HB-ID, value, unit) list for all M0 check values (HB-183..HB-240)."""
+    phi99 = rapidity_from_one_minus_beta(1e-2)
+    phi6 = rapidity_from_one_minus_beta(1e-6)
+    u0_6 = math.sinh(phi6)
+    u0_99 = math.sinh(phi99)
+    g6 = math.cosh(phi6)
+    g99 = math.cosh(phi99)
+    e_99 = strike_energy(1.0, phi99)
+    e_1kg6 = strike_energy(1.0, phi6)
+    e_heavy = strike_energy(M_HEAVY_ROUNDED, phi6)
+
+    rel_1bar = air_density_rel(1.00000, 288.0)
+    td_1bar = RHO_BIO_REF * rel_1bar * VOL_BUBBLE
+    u_e99_6 = u_for_energy_remaining(phi6, 0.01)
+    c175_ex = stop_column(1.0, R_BUBBLE, u0_6, u_e99_6)
+    z176_10, _ = altitude_for_column_km(stop_column(1.0, R_BUBBLE, u0_6, 1.0))
+    c_99_stop = stop_column(1.0, R_BUBBLE, u0_99, V_STOP_PROXY / C_LIGHT)
+    z_99_stop, _ = altitude_for_column_km(c_99_stop)
+
+    tan15 = math.tan(math.radians(15.0))
+    z_a_99_f, _ = shell_transition_altitude_km(e_99, 167.7, 0.0)
+    z_a_99_s, _ = shell_transition_altitude_km(e_99, 167.7, tan15)
+    z_a_1k_f, _ = shell_transition_altitude_km(e_1kg6, 200.0, 0.0)
+    z_a_1k_s, _ = shell_transition_altitude_km(e_1kg6, 200.0, tan15)
+    z_a_hv_f, _ = shell_transition_altitude_km(e_heavy, 87.2, 0.0)
+    z_a_hv_s, _ = shell_transition_altitude_km(e_heavy, 87.2, tan15)
+
+    rho70 = density_kg_m3(70.0)
+    rho150 = density_kg_m3(150.0)
+    e_tr_6 = track_energy_weighted_mean_gev(phi6, True)
+    e_tr_99 = track_energy_weighted_mean_gev(phi99, True)
+    xm_6_tr = xmax_superposition_g_cm2(14.0 * e_tr_6, 14)
+    xm_6_pl = xmax_superposition_g_cm2(14.0 * reflected_nucleon_gev(phi6, False, False), 14)
+    z_xm_6, _ = altitude_for_column_km(xm_6_tr * 10.0)
+    x_gnd = column_above_kg_m2(0.0) * 0.1
+    fg_6_tr = shower_ground_fraction(0.003, xm_6_tr, x_gnd)
+    fg_6_pl = shower_ground_fraction(0.003, xm_6_pl, x_gnd)
+
+    s58 = column_above_kg_m2(58.0)
+    s76 = column_above_kg_m2(76.0)
+    s87 = column_above_kg_m2(87.0)
+    s115 = column_above_kg_m2(115.2)
+    sd58 = column_above_kg_m2(0.0) - s58
+    sig_u1_99 = launch_column_to_u(1.0, EXIT_U, 1.0)
+    u_esc = V_ESC_EARTH / C_LIGHT
+    m_115_u1 = min_mass_for_u_exit(s115, EXIT_U, 1.0)
+    m_58_u1 = min_mass_for_u_exit(s58, EXIT_U, 1.0)
+    boost_58_u1 = m_58_u1 * math.asinh(EXIT_U)
+    m_58_esc = min_mass_for_u_exit(s58, EXIT_U, u_esc)
+    dz_restop_58 = launch_column_to_u(1.0, EXIT_U, V_STOP_PROXY / C_LIGHT) / density_kg_m3(58.0)
+    m_dn_58 = min_mass_for_u_exit(sd58, EXIT_U, 1.0)
+
+    return [
+        ("HB-183", rel_1bar, "—"),
+        ("HB-184", td_1bar, "kg"),
+        ("HB-185", float_altitude_scaled_km(1.0, rel_1bar), "km"),
+        ("HB-186", float_altitude_scaled_km(1e3, rel_1bar), "km"),
+        ("HB-187", float_altitude_scaled_km(M_HEAVY_ROUNDED, rel_1bar), "km"),
+        ("HB-188", float_altitude_scaled_km(2e5, rel_1bar), "km"),
+        ("HB-189", c175_ex, "kg/m²"),
+        ("HB-190", z176_10, "km"),
+        ("HB-191", c_99_stop, "kg/m²"),
+        ("HB-192", z_99_stop, "km"),
+        ("HB-193", math.sqrt(2.0) - 1.0, "—"),
+        ("HB-194", z_a_99_f, "km"),
+        ("HB-195", z_a_99_s, "km"),
+        ("HB-196", z_a_1k_f, "km"),
+        ("HB-197", z_a_1k_s, "km"),
+        ("HB-198", z_a_hv_f, "km"),
+        ("HB-199", z_a_hv_s, "km"),
+        ("HB-200", sheet_density_ratio(phi6, 1.0), "—"),
+        ("HB-201", sheet_density_ratio(phi99, 1.0), "—"),
+        ("HB-202", ion_skin_depth_m(rho70, 28.0, 1.0, 1.0), "m"),
+        ("HB-203", shock_formation_length_m(rho70, g6, 28.0, 1.0, 1.0), "m"),
+        ("HB-204", shock_formation_length_m(rho70, g6, 28.0, 1.0, 1e-4), "m"),
+        ("HB-205", shock_formation_length_m(rho150, g6, 14.0, 1.0, 1.0), "m"),
+        ("HB-206", e_tr_6, "GeV"),
+        ("HB-207", e_tr_99, "GeV"),
+        ("HB-208", xm_6_tr, "g/cm²"),
+        ("HB-209", xm_6_pl, "g/cm²"),
+        ("HB-210", z_xm_6, "km"),
+        ("HB-211", fg_6_tr, "—"),
+        ("HB-212", fg_6_pl, "—"),
+        ("HB-213", shower_pencil_radius_m(87.2, g6), "m"),
+        ("HB-214", shower_pencil_radius_m(162.8, g6), "m"),
+        ("HB-215", shower_pencil_radius_m(167.7, g99) / 1000.0, "km"),
+        ("HB-216", nuclear_interaction_length_m(rho70), "m"),
+        ("HB-217", s58, "kg/m²"),
+        ("HB-218", s76, "kg/m²"),
+        ("HB-219", s87, "kg/m²"),
+        ("HB-220", sig_u1_99, "kg/m²"),
+        ("HB-221", residual_u_after_column(1.0, EXIT_U, s115) * C_LIGHT, "m/s"),
+        ("HB-222", m_115_u1, "kg"),
+        ("HB-223", m_58_u1, "kg"),
+        ("HB-224", boost_58_u1, "kg"),
+        ("HB-225", m_58_esc, "kg"),
+        ("HB-226", dz_restop_58, "m"),
+        ("HB-227", m_dn_58, "kg"),
+        ("HB-228", drive_hold_u_max(1.0, A_CANON_DRIVE, density_kg_m3(58.0)) * C_LIGHT, "m/s"),
+        ("HB-229", drive_hold_u_max(1.0, A_CANON_DRIVE, density_kg_m3(115.2)) * C_LIGHT, "m/s"),
+        ("HB-230", basking_years_for_mass(phi99), "yr"),
+        ("HB-231", basking_years_for_mass(m_115_u1 * phi99), "yr"),
+        ("HB-232", basking_years_for_mass(boost_58_u1), "yr"),
+        ("HB-233", glow_ship_proper_mean_fluence_j_m2(1.0, phi6), "J/m²"),
+        ("HB-234", glow_ship_proper_mean_fluence_j_m2(M_HEAVY_ROUNDED, phi6), "J/m²"),
+        ("HB-235", prompt_fluence_j_m2(e_heavy, 5.3e4, 1e-3, TAU_FLASH_S), "J/m²"),
+        ("HB-236", prompt_fluence_j_m2(e_heavy, 1.0e3, 1e-3, TAU_FLASH_S), "J/m²"),
+        ("HB-237", prompt_fluence_j_m2(e_1kg6, 1.1e5, 1e-3, TAU_FLASH_S), "J/m²"),
+        ("HB-238", prompt_fluence_j_m2(e_1kg6, 1.0e3, 1e-3, TAU_FLASH_S), "J/m²"),
+        ("HB-239", ideal_escape_ship_fluence_j_m2(e_heavy, 5.3e4, 0.99, TAU_FLASH_S), "J/m²"),
+        ("HB-240", ideal_escape_ship_fluence_j_m2(e_heavy, 1.0e3, 0.99, TAU_FLASH_S), "J/m²"),
+    ]
+
+
+def parse_doc_m0_table(path: pathlib.Path) -> tuple[dict[str, tuple[float, str]], list[str]]:
+    """Parse `### M0 check values` rows from design doc; returns ({id: (val, unit)}, errors)."""
+    if not path.exists():
+        return {}, [f"doc missing: {path}"]
+    text = path.read_text(encoding="utf-8")
+    marker = "### M0 check values"
+    idx = text.find(marker)
+    if idx < 0:
+        return {}, [f"section '{marker}' not found in {path}"]
+    section = text[idx:]
+    rows: dict[str, tuple[float, str]] = {}
+    errors: list[str] = []
+    for line in section.splitlines():
+        if line.startswith("| HB-"):
+            parts = [p.strip() for p in line.strip("|").split("|")]
+            if len(parts) < 4:
+                errors.append(f"malformed row: {line}")
+                continue
+            hb_id, _, val_s, unit = parts[0], parts[1], parts[2], parts[3]
+            if hb_id in rows:
+                errors.append(f"duplicate ID {hb_id}")
+                continue
+            try:
+                val = _parse_value_str(val_s)
+            except ValueError:
+                errors.append(f"unparseable value for {hb_id}: {val_s}")
+                continue
+            if not math.isfinite(val):
+                errors.append(f"nonfinite value for {hb_id}")
+                continue
+            rows[hb_id] = (val, unit)
+    return rows, errors
 
 
 # --- Preset definitions ---
@@ -900,6 +1125,74 @@ def build_checks() -> list:
             f"58km_u1_boost={yrs_58_boost:.0f}yr, OB-232(24.6mg)={days_ob232:.2f}d"
         )
 
+    # --- M0.5: Glow & prompt external light checks ---
+    def check_glow_mean():
+        phi99 = rapidity_from_one_minus_beta(1e-2)
+        phi6 = rapidity_from_one_minus_beta(1e-6)
+        e99 = strike_energy(1.0, phi99)
+        e1k = strike_energy(1.0, phi6)
+        ehv = strike_energy(M_HEAVY_ROUNDED, phi6)
+        # Check all three §4.5 inward glow energies, means and 4x bow fluences, plus HB-180 temperature
+        f99 = glow_mean_fluence_j_m2(e99)
+        f179 = glow_mean_fluence_j_m2(e1k)
+        f159 = glow_mean_fluence_j_m2(ehv)
+        t180 = impact_temperature_k(density_kg_m3(150.0), phi6)
+        # Ship-frame proper-time integral comparison
+        f179_ship = glow_ship_proper_mean_fluence_j_m2(1.0, phi6)
+        f159_ship = glow_ship_proper_mean_fluence_j_m2(M_HEAVY_ROUNDED, phi6)
+        ok = (
+            abs(EPSILON - 1.0e-10) < 1e-20  # HB-111 pinned
+            and abs(f99 - 217.7) / 217.7 < 5e-3
+            and abs(f179 - 2.525e4) / 2.525e4 < 5e-3
+            and abs(f159 - 1.740e8) / 1.740e8 < 5e-3
+            and abs(t180 - 2.65e7) / 2.65e7 < 5e-3
+            and abs(f179_ship - 210.0) / 210.0 < 5e-3
+            and abs(f159_ship - 1.448e6) / 1.448e6 < 5e-3
+            and f159_ship > ETCH_THRESHOLD_J_M2  # heavy wrecks dome under BOTH frame readings
+        )
+        return ok, (
+            f"gal mean: 0.99c={f99:.1f}, HB-179={f179:.3e}(bow {4*f179:.2e}), HB-159={f159:.3e}(bow {4*f159:.2e}), "
+            f"HB-180={t180:.3e}K | ship-proper mean: 1kg={f179_ship:.1f}, heavy={f159_ship:.3e} J/m^2"
+        )
+
+    def check_prompt_fluence():
+        phi6 = rapidity_from_one_minus_beta(1e-6)
+        e1k = strike_energy(1.0, phi6)
+        ehv = strike_energy(M_HEAVY_ROUNDED, phi6)
+        # Stand-off distances from §4.5 (~3,900 km and ~320,000 km)
+        r_safe_1k = safe_standoff_m(e1k) / 1000.0
+        r_safe_hv = safe_standoff_m(ehv) / 1000.0
+        # Causality: light travel time vs finite-accel motion in 1 ms (0.5 * a * t^2)
+        t_light_53km_ms = (5.3e4 / C_LIGHT) * 1000.0
+        d_accel_1ms_m = 0.5 * A_CANON_DRIVE * (1e-3 ** 2)
+        # First-ms fluences (uniform 30% / 100 s lower bound on early rate)
+        f_hv_b = prompt_fluence_j_m2(ehv, 5.3e4, 1e-3, TAU_FLASH_S)
+        f_hv_a = prompt_fluence_j_m2(ehv, 1.0e3, 1e-3, TAU_FLASH_S)
+        f_1k_b = prompt_fluence_j_m2(e1k, 1.1e5, 1e-3, TAU_FLASH_S)
+        f_1k_a = prompt_fluence_j_m2(e1k, 1.0e3, 1e-3, TAU_FLASH_S)
+        # Idealized instantaneous 0.99c escape ship-frame fluence (impossible in air per M0.4)
+        f_ideal_hv_b = ideal_escape_ship_fluence_j_m2(ehv, 5.3e4, 0.99, TAU_FLASH_S)
+        f_ideal_hv_a = ideal_escape_ship_fluence_j_m2(ehv, 1.0e3, 0.99, TAU_FLASH_S)
+        # Dilution limit check: fluence falls as 1/d^2
+        ratio_dil = prompt_fluence_j_m2(ehv, 2.0e4, 1e-3) / prompt_fluence_j_m2(ehv, 1.0e4, 1e-3)
+        ok = (
+            abs(r_safe_1k - 3892.0) / 3892.0 < 0.01
+            and abs(r_safe_hv - 323081.0) / 323081.0 < 0.01
+            and 0.15 < t_light_53km_ms < 0.20
+            and 3.0 < d_accel_1ms_m < 4.5
+            and abs(ratio_dil - 0.25) < 1e-12
+            and abs(f_hv_b - 3.719e7) / 3.719e7 < 0.01
+            and f_hv_a > f_hv_b > BURN_THRESHOLD_J_M2
+            and f_1k_a > BURN_THRESHOLD_J_M2
+            and f_ideal_hv_a > BURN_THRESHOLD_J_M2
+            and f_ideal_hv_b < BURN_THRESHOLD_J_M2
+        )
+        return ok, (
+            f"R_safe={r_safe_1k:.0f}/{r_safe_hv:.0f}km, t_light(53km)={t_light_53km_ms:.3f}ms, d_accel(1ms)={d_accel_1ms_m:.2f}m; "
+            f"1ms heavy B/A={f_hv_b:.2e}/{f_hv_a:.2e}, 1kg B/A={f_1k_b:.2e}/{f_1k_a:.2e}, "
+            f"ideal0.99c heavy B/A={f_ideal_hv_b:.2e}/{f_ideal_hv_a:.2e} J/m^2"
+        )
+
     add("atmos.monotone", check_atmos_monotone)
     add("atmos.roundtrip", check_atmos_roundtrip)
     add("atmos.sea_level", check_atmos_sea_level)
@@ -917,6 +1210,38 @@ def build_checks() -> list:
     add("escape.columns", check_escape_columns)
     add("escape.mass", check_escape_mass)
     add("escape.years", check_escape_years)
+    add("glow.mean", check_glow_mean)
+    add("prompt.fluence", check_prompt_fluence)
+
+    # --- Per-row cross-check against `### M0 check values` in loop-landing-contact.md ---
+    expected_rows = compute_m0_rows()
+    doc_rows, parse_errors = parse_doc_m0_table(DOC_PATH)
+    expected_ids = {r[0] for r in expected_rows}
+
+    def check_doc_coverage():
+        extra = sorted(set(doc_rows.keys()) - expected_ids)
+        missing = sorted(expected_ids - set(doc_rows.keys()))
+        ok = (not parse_errors) and (not extra) and (not missing) and (len(doc_rows) == len(expected_rows))
+        return ok, f"doc_rows={len(doc_rows)}, expected={len(expected_rows)}, missing={missing}, extra={extra}, errs={parse_errors}"
+
+    add("doc.m0_table_coverage", check_doc_coverage)
+
+    for hb_id, exp_val, exp_unit in expected_rows:
+        def _make_row_check(hid=hb_id, ev=exp_val, eu=exp_unit):
+            def _chk():
+                if hid not in doc_rows:
+                    return False, f"{hid} missing from doc"
+                dv, du = doc_rows[hid]
+                if du != eu:
+                    return False, f"unit mismatch: doc '{du}' vs oracle '{eu}'"
+                if not math.isfinite(ev) or not math.isfinite(dv):
+                    return False, f"nonfinite: oracle={ev}, doc={dv}"
+                rel = abs(dv - ev) / abs(ev) if ev != 0.0 else abs(dv)
+                ok = rel <= 5e-3  # 4-sig-fig table rounding tolerance (0.5%)
+                return ok, f"doc={dv:.6g} vs oracle={ev:.6g} {eu} (rel={rel:.2e})"
+            return _chk
+        add(f"row.{hb_id}", _make_row_check())
+
     return checks
 
 

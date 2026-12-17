@@ -1,6 +1,6 @@
 {
   "sprint_id": "R3-LOOP-LANDING-M0",
-  "status": "in_progress",
+  "status": "completed",
   "approved": null,
   "created": "2026-12-17",
   "design_doc": "design_docs/planned/r3/loop-landing-contact.md",
@@ -48,7 +48,7 @@
       "passes": true,
       "started": "2026-12-17",
       "completed": "2026-12-17",
-      "notes": "G1: 7 passed, 0 failed (1.01325 bar td 5131.3 t, 1.00000 bar td 5064.2 t; HB-176 10km=162.8km vs 50km=165.0km); G2 M0.1 drills (C_LIGHT, GRAVITY, P_REF_BAR, EMPTY): all red/green; G3: python-guard ok (26 allowlisted, 0 awaiting AILANG port); G4 pre-scan: raw HB-99999, physics HB-182, HB-183..260 free; V23..V29 appended."
+      "notes": "G1: 7 passed, 0 failed (1.01325 bar td 5131.3 t, 1.00000 bar td 5064.2 t; HB-176 10km=162.8km vs 50km=165.0km); G2 M0.1 drills (C_LIGHT, GRAVITY, P_REF_BAR, EMPTY): all red/green; G3: python-guard ok (26 allowlisted, 0 awaiting AILANG port); G4 pre-scan: raw HB-99999, physics HB-182, candidate IDs above HB-182 free; V23..V29 appended."
     },
     {
       "id": "M0.2",
@@ -114,10 +114,10 @@
         "G1 exits zero with a final N passed, 0 failed for at least all check rows. Every new scalar and every re-derived old one is asserted. G2 records named failures and restored passes for every family plus the empty suite.",
         "G3 prints ok. Run G4 again with the plan's per-ID audit. G5 shows only allowed changes, the M0 finding for Mark and new verification rows. Include local labels through M5, both pressure cases and the consequences for D-207/OQ-L3, sections 4.5 and 4.6, AC10 and basking."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-17",
+      "completed": "2026-12-17",
+      "notes": "G1: 78 passed, 0 failed (19 physics checks + 1 doc coverage + 58 per-row checks matching M0 check values); G2 verbatim plan block: all 14 constant drills + EMPTY red/green; G3: python-guard ok (26 allowlisted, 0 awaiting AILANG port); G4: 58 new IDs above HB-182 audited absent from base 1b8a4012 and all other files; G5: only permitted paths + .snap/; M0 finding and V33 appended."
     }
   ]
 }
