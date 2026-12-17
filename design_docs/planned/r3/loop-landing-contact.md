@@ -365,11 +365,26 @@ The strike is offered in the `docked` phase at a surveyed system, against a worl
 | The ship's damage from its own glow | "bow glazing etched (1.0 × 10⁵ J/m²)" | HB-179 |
 | The crew's exposure range until M0 | "none to severe in sight of the dome; escape pre-set" | §4.5 |
 | Where the energy lands (the two bounds) | "60–200 km up, or the ground under the path" | §4.3 |
-| Who will see it, and when (§4.7) | "11 worlds with minds within 100 ly: the first at +4.2 y; Earth at +23.6 y" | §4.7 |
+| **[Q181]** Whose sky its light will reach, as the ship's own chart forecasts it (§4.7) | "on your chart within 100 ly: 3 finds with signs of minds (1 strong, 2 hints; their light 12, 31 and 40 years old), reached from +4.2 y; 8 with signs of life; Sol at +23.6 y. Who is watching: not known to the ship" | the reach forecast below (View only) |
 | Whether Earth hears the plan, and when | "the plan reaches Sol at E.Y. 3,412, before the flash (E.Y. 3,425)" | `earth_link.sendPlan`; OQ-L5 |
 | What the ship gives up | "the world's study; any beam it held on the ship" | records |
 
 There is no "recommended" mark, and no word that ranks the act. A strike card can be opened at any world and backed out of with `x`, freely.
+
+**[Q181] The reach forecast (D-68).** The card never shows who *will* see the strike. Which worlds have minds, and which of them watch, are hidden truth (§4.7, D-206). The card shows a **forecast** built only from what the ship already holds, and labels every entry with the age of the light it rests on:
+
+| Input | What it gives the forecast | View accessor | Exists today? |
+|---|---|---|---|
+| The finds on the ship's chart | each world the ship holds a belief about: its host, `kind` (`techno`, `bio`, `hz`), `sure`, `techNow`, `via` | `View.finds` (`FindView`, `sim/loop/types.ail`; built by `view.findsOf`) | yes |
+| The age of each find's light | the label on each entry ("their light 12 years old") | `FindView.lightAgeYears`; for the target, `CandidateView.lightAgeYears` | yes |
+| Star positions | the distance from the target's star to each find's star, so the reach date t_strike + d | `catalogue.starOf(s.stars, host).pos`: the chart's public astrometry, which the firewall already lets clients read (R5) | yes |
+| Sol's distance | Earth's reach date | `FindView.fromSolLy` of the target | yes |
+| The ship's clock | t_strike on the galaxy clock | `View.clocks.earthYears` | yes |
+| Evidence the ship has received about each world | the entry's basis: "heard by radio", "lensed", "arrived" | `FindView.via`, `FindView.signals`, `CandidateView.lensed` | yes |
+| Contact records (what the ship saw at a landing, §3.3) | "you landed there; they saw you" | contact records in the View | **no**: M4 adds them |
+| What worlds have told the ship about themselves | voices, accounts, beams heard | `SocietyKnown` (loop-world-minds §10.2) | **no**: world minds WM7 adds it |
+
+So the forecast counts **finds**, by the ship's own `kind` and `sure`, and gives each the date the flash's light reaches its star. It never says how many worlds have minds, which of them watch, or who will catch the flash. It says plainly that who is watching is not known to the ship. Actual detection and attribution stay in the truth: the flash reaches every star at its light delay, and world minds decides who catches it (its §3.2). AC12 tests that the card is byte-identical across two hidden truths.
 
 #### 4.7 Witnesses and Earth's view
 
@@ -387,10 +402,12 @@ There is no "recommended" mark, and no word that ranks the act. A strike card ca
    The largest flash is 13.6 magnitudes fainter than its star (OB-234: 3.6 × 10⁻⁶ of its light), but 3 × 10⁴ times brighter than an Earth twin's reflected light. Only an observer with a coronagraph watching that world at that moment catches it. **The flash is not seen by everyone in range.** **D-207 qualifies D-203 (4)'s "every civilisation in range sees the flash":** every world in range is *reached* by its light, and only a world watching that star at that moment sees it (D-206 decides who watches).
 2. **The lasting change.** Night lights go out, and soot and nitrogen oxides appear in the spectrum for years (Toon et al.'s optical depths). Any later look sees it through the ship's own evidence model, which is how the ship itself sees a world go dark (`sunholo/observe` techno rows, D-196).
 3. **The world's own silence.** A struck technological world's leakage and beacons stop. Its last signals keep travelling.
-4. **The boost pulse.** The drive's light, m_eff c² φ (4.49 × 10²¹ J for the largest: the 50 t of free mass as light), is a collimated beam pointing *away* from the target. It is seen only near its line (galactic-web §6.4).
-5. **The ship's plan.** If it is sent home (`earth_link.sendPlan` at commit; OQ-L5), Earth hears a leg with no brake at a known world.
+4. **The boost pulse.** The drive's light, m_eff c² φ (4.49 × 10²¹ J for the largest: the 50 t of free mass as light), is a collimated beam pointing *away* from the target. It is seen only near its line (galactic-web §6.4). **[Q181]** It leaves from where the boost happens, not from the target: the ship's resting system for a strike from afar, the target's system for a strike from rest there. The escape's boost (§4.5) is a second pulse, from the target's system, pointing back along the escape.
+5. **The ship's plan.** If it is sent home (`earth_link.sendPlan` at commit; OQ-L5), Earth hears a leg with no brake at a known world. **[Q181]** It leaves from the ship where the plan is committed, and Sol hears it at the commit time plus the ship's distance from Sol (`earth_link`'s `heardT`), not at the strike time.
 
-**When.** A world at distance d from the target is reached at t_strike + d (Earth years, c = 1). The ship knows of its own strike at once, and of a witness's reaction only by that witness's light or answers: no sooner than t_strike + d + (its distance from the witness) for anything the witness does.
+**When.** A world at distance d from where a piece of evidence leaves is reached at its emission time + d (Earth years, c = 1). For the flash, the lasting change and the silence that place is the target, so a world d from the target is reached at t_strike + d. **[Q181]** For the pulse and the plan it is the boost's or the ship's position (items 4 and 5), and §6 carries that origin in every record. The ship knows of its own strike at once, and of a witness's reaction only by that witness's light or answers: no sooner than t_strike + d + (its distance from the witness) for anything the witness does.
+
+**[Q181] Reached is truth; forecast is the View.** Which worlds the light reaches, who is watching, who catches it and who ties it to the ship are computed in the truth (§6, world minds §3.2) and never shown. The strike card's row is the ship's forecast from its own chart (§4.6), labelled with light ages.
 
 **Attribution is evidence too.** The flash does not say who struck. A witness can tie it to the ship only if:
 - it knows the ship exists (its records hold the ship: a contact, a relayed finding, a seen boost);
@@ -477,7 +494,10 @@ The table is shown on the gift card as rows ("you would see a strike by them on 
 Each act emits **`ActEvidence`** records into the truth (kernel-only; the View never carries them, D-68):
 
 ```
-ActEvidence = { act: string, world: string, tEmit: float, kind: string, magnitude: float, extent: string, attributable: bool }
+ActEvidence = { act: string, world: string, tEmit: float, kind: string, magnitude: float, extent: string, attributable: bool,
+                id: string, actSeq: int, origin: string, originPos: Vec3, visibility: Visibility, payload: string }   -- [Q181] six fields added
+
+Visibility = Local | Sphere | Cone(axis: Vec3, halfAngleDeg: float) | To(receiver: string)                          -- [Q181]
 ```
 
 - `tEmit` is the Earth time the evidence leaves its place.
@@ -486,7 +506,31 @@ ActEvidence = { act: string, world: string, tEmit: float, kind: string, magnitud
 - `extent` is who can perceive it directly: `local`, `region` or `world`.
 - `attributable` is true where the evidence itself shows the ship.
 
-A witness at distance d meets it at tEmit + d.
+**[Q181] Version 2: identity, origin and visibility.** The first seven fields keep their names, types and meanings. `world` is the **subject**: the world the act is done at or aimed at. Six fields are added:
+
+| Field | Meaning | Example |
+|---|---|---|
+| `actSeq` | the index of the act's committing key in the run file's input list. It is recorded and replayed, so it is deterministic | 31 |
+| `id` | `"<actSeq>.<kind>.<n>"`, with n the record's ordinal among that act's records of that kind. Unique in a run, so two strikes on one world are two acts with different ids | `"31.flash.0"`, `"31.pulse.1"` (the escape) |
+| `origin` | where the evidence leaves: a catalogue star id, `"hole"`, or `"ship"` (the ship's own position) | the target's host for `flash`; the ship's resting star for a `pulse` from afar |
+| `originPos` | that place's position, Sol-centred, in light-years: the frame of `GameState.pos`, `DestOption.pos` and `earth_link`'s `Message.from` (`Vec3` from `sunholo/celestial` `kepler`, already imported by `state.ail`) | (4.1, −0.3, 1.2) |
+| `visibility` | which observers outside the subject world it can reach | below |
+| `payload` | the channel's non-numeric content, empty when there is none | the signal's content kind; the plan's id; the gift's knowledge item; the damage band |
+
+`visibility` reuses the shape of galactic-web §2.2's message receiver, "one world, a direction, or everyone", and adds one case for evidence that never leaves its world:
+
+| Visibility | Reaches | Used by |
+|---|---|---|
+| `Local` | only the subject world (its `extent` says who there) | `seen_*`, `beam`, `streak`, `duration`, `landed`, `crush`, `signal` with its `power` and `band` (lamps, gestures, and radio aimed at the locals) |
+| `Sphere` | every star, at its light delay from `originPos` | `flash`, `damage`, `silence`; a `gift` broadcast to everyone |
+| `Cone(axis, halfAngleDeg)` | only observers within `halfAngleDeg` of `axis` from `originPos` | `pulse`: axis away from the target (or back along the escape), half-angle **1° (Design)**: galactic-web §6.4 says only "near the beam's line" and gives no angle |
+| `To(receiver)` | that one receiver | `plan` (`To("sol")`); `gift` sent to one world |
+
+**One reach function, in the truth.** `reachAt(ev, observer, observerPos) -> Option[float]` is the only place a delivery time is made. It returns None unless `visibility` admits the observer, and otherwise tEmit + |observerPos − originPos|. Observer positions come from the catalogue, as `originPos` does. For a plan the record's `tEmit` and `originPos` are `earth_link`'s `sentT` and `from`, so `reachAt` returns `heardT` exactly: the existing plan geometry is reused, not copied.
+
+**What world minds keeps.** This doc does not make deliveries. World minds' **delivery** `{ id, observer, tArrive, evidence, caught }` (its §3.1) stays the one envelope: its `id` becomes `ev.id ++ "@" ++ observer`, its `tArrive` is ⌊365.25 · `reachAt`⌋ days, and it is made only when `reachAt` returns a time. Its observer model (§3.2) decides `caught`. No other evidence envelope exists in either doc to reuse (V15).
+
+A witness meets a record at `reachAt`: tEmit + its distance from `originPos`, if `visibility` admits it. **[Q181]**
 
 | Act | Evidence channels (kind: magnitude) | Who it reaches directly | Attributable to the ship |
 |---|---|---|---|
@@ -502,6 +546,19 @@ A witness at distance d meets it at tEmit + d.
 | Giving the bubble | `gift`: the knowledge item "bubble design", with the forge and drive gates the truth evaluates | the recipient; relays onward | yes |
 
 World minds turns evidence into reactions and support. This doc tests only that evidence is emitted with the right times, magnitudes and reach (AC13). It never tests what a world decides.
+
+#### Changes the consumer needs (for Mark) [Q181]
+
+`loop-world-minds.md` quotes the old record and says it consumes it "exactly as §6 defines it". Its risk table already treats a change here as a joint edit. Not edited by this revision; for Mark or the world-minds author:
+
+| Where in loop-world-minds.md | Change |
+|---|---|
+| §3.1 item 1 | Quote the version-2 record and `Visibility` above. The seven old fields and the kind list are unchanged |
+| §3.1 item 1, "A witness at distance d meets it at tEmit + d" | "An observer meets it at `reachAt`: tEmit + its distance from `originPos`, and only if `visibility` admits it" |
+| §3.1, the delivery paragraph | The delivery's `id` is `ev.id ++ "@" ++ observer`, so the (tArrive, id) order is total and two strikes on one world stay two deliveries |
+| §3.2, the `pulse` row ("the landing doc decides who is on it") | "only observers inside the record's `Cone`" |
+| §3.2, the `plan` row | the `To("sol")` record; its time is `earth_link`'s `heardT` |
+| AC-W3 `evidenceConsumed` | read the six new fields; an off-cone observer receives no `pulse` |
 
 ### 7. Choices and AI
 
@@ -584,7 +641,8 @@ HB-159 and HB-179 are the strike's glow fluences (§4.5). Rows that hold several
 | `altitude` (`orbit1000`, `orbit400`, `float`, `ground`, `descending`) in `ShipView`; the view bank's altitude pick reuses it | `types.ail`, `step.ail` | yes |
 | Land, lift (one key each, proposed `L`; legal only at a surveyed world with air), the ladder as a rest of fixed span, the landing card | `actions.ail`, `step.ail` | yes |
 | The strike (proposed `K` at a system; a no-brake variant of a plan from afar), its card, the escape, the struck event in the truth, the ship's end state | `actions.ail`, `step.ail`, `truth.ail` | yes |
-| `ActEvidence` emitted per act into the truth, for world minds | `truth.ail` (kernel-only) | yes |
+| `ActEvidence` (version 2, §6) emitted per act into the truth, for world minds, and **[Q181]** `reachAt` | `truth.ail` (kernel-only) | yes |
+| **[Q181]** The strike card's reach forecast, from `View.finds`, light ages and the catalogue (§4.6) | `view.ail` | yes |
 | The struck event read by `stateAt` (the history shifted, not redrawn) | `truth.ail` | yes |
 | Contact records the ship makes at a landing (what it saw) | `state.ail`, `view.ail` | yes |
 | The gift item "bubble design" with its gates (with L3) | `truth.ail`, the L3 web | yes |
@@ -622,11 +680,11 @@ Every row names its command. None of these is run before approval.
 | AC6 | The landing card binds every field of §2.6 before `y`, and its mass equals OB-230 + OB-232 | `make loop-test` `landingCardBound` |
 | AC7 | The ground: the socket holds the stated wind and slides past it; the crush disc matches HB-158 for the site's subject heights; a sea landing floats and cannot dive | `make loop-test` `restingOnGround` |
 | AC8 | The strike's energy, mass and momentum equal HB-160..HB-170 for each preset; the leg has no brake cost; an unaffordable preset is refused with the mass it needs | `make loop-test` `strikeEnergy` |
-| AC9 | The strike card binds every field of §4.6 before `y`, including the light age, the glow fluence and the witnesses' dates; no field ranks the act | `make loop-test` `strikeCardBound`; `make loop-screens-check` (no judging words in card text: a word-list control) |
+| AC9 | The strike card binds every field of §4.6 before `y`, including the light age, the glow fluence and the reach forecast's dates **[Q181]** (each entry labelled with its light age); no field ranks the act | `make loop-test` `strikeCardBound`; `make loop-screens-check` (no judging words in card text: a word-list control) |
 | AC10 | After a strike the ship is at rest where its escape (or the struck world) leaves it, with free mass equal to before minus the boost and escape; with none left, the card's basking time to escape is right | `make loop-test` `strikeLeavesShip` |
 | AC11 | A struck event shifts the target's history at the strike time only, by the band table (§4.4); a remnant or sterile world's history is unchanged; replay is byte-identical | `make loop-test` `strikeHistory`; `make loop-replay-test` |
-| AC12 | The firewall: no View field carries ActEvidence, a struck event's effect before its light reaches the ship, or a gift's gates; a planted leak trips each control | `make loop-firewall` |
-| AC13 | Evidence: each act emits §6's channels with the right tEmit and magnitude; a witness at d meets it at tEmit + d; the strike's flash magnitude matches OB-233/OB-235 | `make loop-test` `actEvidence` |
+| AC12 | The firewall: no View field carries ActEvidence, a struck event's effect before its light reaches the ship, or a gift's gates; a planted leak trips each control. **[Q181]** Two games with identical ship records (same seed, inputs, finds, lens looks and catalogue) but different hidden truths (a different universe, so different worlds with minds; from world minds WM2 on, also a different `tr.society`: watch lists, rivalries and catch draws) give **byte-identical strike cards** (`encodeView` of the card, and of the whole View) at the same target. A planted leak (the card counting the truth's technological worlds) fails the check. Extends the existing `sameViewWithoutTruth` pattern; lands with M5 | `make loop-firewall`; `make loop-test` `strikeCardTruthBlind` |
+| AC13 | Evidence: each act emits §6's channels with the right tEmit and magnitude; a witness at d meets it at tEmit + d; the strike's flash magnitude matches OB-233/OB-235. **[Q181]** Also, with stars placed for the test (Sol-centred ly): (a) **off-axis pulse**: a strike from afar boosts at A (10, 0, 0) toward a target T (10, 20, 0); its pulse's axis is (0, −1, 0); an observer at (15, −5, 0), 45° off the axis, gets no delivery (`reachAt` = None); (b) **on-axis pulse**: an observer at (10, −5, 0) gets tEmit + 5 y, timed from the boost origin A, not tEmit + 25 y from T; (c) **two strikes on one world** (acts 12 and 31) give disjoint ids (`12.flash.0`, `31.flash.0`) and two deliveries to the same witness, in (tArrive, id) order; (d) **a plan from the ship**: committed at t = 100 y from a ship at (3, 4, 0) for a target 20 ly from Sol, it reaches Sol at 105 y (`reachAt` = `earth_link` `heardT`), not at 120 y; (e) every record's `id` is unique in a run, and replay gives the same ids | `make loop-test` `actEvidence`, `pulseOffAxis`, `pulseOnAxis`, `twoStrikesOneWorld`, `planFromShip`, `evidenceIds` |
 | AC14 | Rung 10: `land/1` keys exist only after a landing, descend from the site's rung-8 master's sha256, and re-key when it changes; no key holds a seed or a name | `make loop-test` `groundKeys` (with the view bank's `zoomKeys`) |
 | AC15 | Gate 7 pathology: over 16 seeds and the personas, no strike preset is dominant, every persona reaches an ending, and a no-contact run reaches every ending a contact run reaches | `make loop-dominance` (a finding, not a gate) and `make loop-agents PROVIDER=stub` |
 | AC16 | Archive entries: the three entries cite only existing check IDs and never hint at the loop | `make lore-check` and `make loop-archive-leak` |
@@ -643,10 +701,10 @@ Kernel first (D-185). Each milestone is 60–90 minutes and merges on the fast t
 | **M1** | `sunholo/relativity` `bubble` functions and HB-150..HB-182; `sunholo/observe` OB-233..OB-235; publish; the sim pins them (AC1–AC3) | 300–450 | none |
 | **M2** | Kernel: `meffKg`, the at-rest rule, the ceiling, `altitude`; header field; replay of old runs (AC4, AC17) | 200–300 | M1 |
 | **M3** | Kernel: land and lift; the ladder; resting (socket, wind, crush, water); the landing card (AC5–AC7) | 300–450 | M2; the view bank's altitude pick |
-| **M4** | Kernel: `ActEvidence` for survey altitudes, float, descent, landing, signalling and lift-off; contact records; firewall controls (AC12, AC13) | 200–300 | M3; D-206's consumer stub |
-| **M5** | Kernel: the strike: presets, the no-brake leg, the escape, the struck event in `stateAt`, the ship's end state, the strike's evidence (AC8–AC11). Local effects are shown as M0's range | 350–500 | M1, M2, M4; M0 for labels |
+| **M4** | Kernel: `ActEvidence` (version 2: `id`, `actSeq`, `origin`, `originPos`, `visibility`, `payload`) and `reachAt` for survey altitudes, float, descent, landing, signalling and lift-off; contact records; firewall controls (AC12, AC13) | 200–300 | M3; D-206's consumer stub; **[Q181] the §6 version-2 contract, and world minds' matching edit (§6 "Changes the consumer needs") agreed before code** |
+| **M5** | Kernel: the strike: presets, the no-brake leg, the escape, the struck event in `stateAt`, the ship's end state, the strike's evidence (AC8–AC11), **[Q181]** the card's reach forecast and `strikeCardTruthBlind` (AC12). Local effects are shown as M0's range | 350–500 | M1, M2, M4; M0 for labels |
 | **M6** | Gate 7: personas and pathology probes for landing and strike (AC15) | 150–250 | M3, M5 |
-| **M7** | Sharing the bubble: the knowledge item, the forge and drive gates as data rows, the gift card's rows, its evidence (with L3 and D-206) | 200–300 | L3 web; D-206; Mark's OQ-W16/W17 |
+| **M7** | Sharing the bubble: the knowledge item, the forge and drive gates as data rows, the gift card's rows, its evidence (with L3 and D-206) | 200–300 | L3 web; D-206; Mark's OQ-W16/W17; **[Q181] the §6 version-2 contract (a `gift` is `To(receiver)` or `Sphere` for a broadcast, with its id and origin)** |
 | **M8** | Archive entries and lore registry rows (AC16) | 100–150 | M1 |
 | **M9** | Screens: the altitude strip, the cards, rung 10 on the companion; rung 10 keys with the view bank's M10/M11 (AC14, AC18) | 300–450 | M3, M5; view bank M10, M11 |
 
@@ -664,6 +722,7 @@ Order: M0 and M1 in parallel; then M2, M3, M4; then M5 (after M0's finding) and 
 | The UI reads as judging | Word-list control on card text (AC9); crew voices are characters with recorded candidates; the chronicle states facts |
 | A rung-10 picture shows more than the ship saw (faces, crowds) | Keys use only contact records; a face only where the trait allows one and someone came close (§2.7) |
 | D-206's reaction rules lag this doc | The interface (§6) is evidence only; M4 ships with a consumer stub that records evidence and changes nothing |
+| **[Q181]** The version-2 record and world minds' quoted copy drift apart | §6 lists the consumer's edits; M4 waits on them; AC13's named checks and world minds' `evidenceConsumed` both enumerate the fields |
 
 ## Open questions for Mark
 
@@ -693,7 +752,7 @@ Order: M0 and M1 in parallel; then M2, M3, M4; then M5 (after M0's finding) and 
 
 | # | What was checked | How |
 |---|---|---|
-| V1 | D-202..D-206 wording | `git show origin/main:design_docs/stapledon-mission.md`, rows D-202..D-205, 2026-12-17; D-206 as relayed by the coordinator (the world-minds scope) |
+| V1 | D-202..D-206 wording | `git show origin/main:design_docs/stapledon-mission.md`, rows D-202..D-205, 2026-12-17; D-206 as relayed by the coordinator (the world-minds scope). **[Q181]** For §6, superseded by V14: the world-minds doc itself was read |
 | V2 | Bubble canon: the three properties, E_boost, the specular drag, ε, the soft X-ray rule, P_hover; HB-18, HB-19, HB-35, HB-50, HB-56, HB-60, HB-111; the highest HB is HB-149 | `data/lore/physics/higgs-bubble.md` on `play/loop-lab` 19a56d1f; `git grep -ohE "HB-[0-9]+"` here and in stapledons-design 37f233d (HB-404, HB-999 and HB-99999 are test controls) |
 | V3 | The view bank's altitude rows OB-229..OB-232 and its §7 pointer; the highest OB is OB-232 | `design_docs/planned/r3/loop-view-bank.md` at 19a56d1f §2.6.7, §2.6.8, §7 |
 | V4 | Galactic-web §5, §6 (PR #68, branch `design/contact-and-landing`, head 487efd5) | `git show origin/design/contact-and-landing:features/next/galactic-web.md` |
@@ -706,6 +765,15 @@ Order: M0 and M1 in parallel; then M2, M3, M4; then M5 (after M0's finding) and 
 | V11 | Chicxulub's literature range (~10²³–10²⁴ J) | Wikipedia "Chicxulub crater" (citing Morgan et al. 2022, Pope et al. 1997), via a fetch agent's summary; not the papers |
 | V12 | Collins, Melosh & Marcus 2005 | **Not opened**: every route failed (404, 403). Nothing here depends on its equations; M0 opens it |
 | V13 | Every number in §1, §2, §4 and §9 | Python arithmetic in scratch (role: oracle, untracked, not committed), reproducing the view bank's 104.9 km float (OB-229) and D-203's 6.4e19 J, 4.4e23 J, 2.2e32 J, 1.5e15 kg m/s and 0.06 mm first |
+| V14 | **[Q181]** The world-minds design is on this branch and consumes §6 verbatim, wrapping each piece in a delivery `{ id, observer, tArrive, evidence, caught }`. Supersedes V1's "relayed" for D-206 | `git log --oneline -2 -- design_docs/planned/r3/loop-world-minds.md` → `4587bd93 Record Mark's ruling on world minds (D-208)`, `374707b2 Design world minds: …`; `grep -n` in that file → line 191 "exactly as `loop-landing-contact.md` §6 defines it", line 201 "each piece becomes a **delivery** `{ id, observer, tArrive, evidence, caught }` … ordered by (tArrive, id)". Sections read: §2.3, §3.1, §3.2, §4.1, §10.1, §10.2, sub-milestones, risks (2026-12-17, at 4587bd93) |
+| V15 | **[Q181]** World minds has no evidence envelope with origin, identity or visibility to reuse; its delivery is the one envelope, reused | `grep -c -E 'originPos\|visibility\|Cone\|halfAngle\|actSeq' design_docs/planned/r3/loop-world-minds.md` → **0**; same file, controls: `grep -c 'delivery'` → **16**, `grep -c 'id, observer'` → **1** |
+| V16 | **[Q181]** Galactic-web §2.2's message receiver is "one world, a direction, or everyone" (reused as `To`, `Cone`, `Sphere`); §6.4 gives no beam angle, so the 1° half-angle is Design | in `stapledons-design-observe`: `git fetch -q origin design/contact-and-landing; git rev-parse --short FETCH_HEAD` → `487efd5`; `git show FETCH_HEAD:features/next/galactic-web.md > /tmp/gw.md`; `grep -n 'a receiver (one world, a direction, or everyone)' /tmp/gw.md` → line 83; `grep -c -i -E 'half-angle\|beam.s spread\|beam width' /tmp/gw.md` → **0**; control `grep -c "near the beam's line" /tmp/gw.md` → **1** |
+| V17 | **[Q181]** The plan's existing geometry: Sol hears a plan at `sentT + norm(from)`, and the loop sends it from the ship's position at the commit | `grep -n 'heardT: if atHome(from) then sentT else sentT + norm(from)' sim/earth_link.ail` → line 80; `grep -n 'sendPlan(s.link, idx, o.world, s.pos, o.pos, s.t' sim/loop/step.ail` → line 637 |
+| V18 | **[Q181]** The forecast's View inputs exist: `FindView` (with `lightAgeYears`, `fromSolLy`, `techNow`, `via`, `distanceLy`), `CandidateView.lightAgeYears`, `ShipView` x, y, z, `View.clocks`, `View.finds` from `findsOf`, `catalogue.starOf` returning `ReachStar.pos`, and R5 letting clients import `catalogue` | `grep -n -E '^export type (FindView\|CandidateView\|ShipView) =' sim/loop/types.ail` → 345, 313, 242; `grep -n -E '^  (lightAgeYears\|fromSolLy\|techNow\|via\|distanceLy\|x\|y\|z\|finds\|clocks): ' sim/loop/types.ail` → `lightAgeYears` 322 and 356, `fromSolLy` 355, `techNow` 326 and 358, `via` 352, `clocks` 676, `finds: [FindView]` 695; `sim/loop/view.ail` 237 `finds: findsOf(s)`, 275 `findsOf`; `sim/loop/catalogue.ail` 105 `starOf`; `sim/reach.ail` 49 `ReachStar = { id, pos: Vec3, … }`; `tools/loop_firewall.sh` 66 `allowed="… catalogue"` |
+| V19 | **[Q181]** Contact records, `SocietyKnown`, `ActEvidence` and `tr.society` do not exist in the kernel yet (M4 and WM1/WM7 add them) | `cat sim/loop/*.ail \| grep -c -E 'ActEvidence\|contactRecord\|ContactRecord\|SocietyKnown\|tr\.society'` → **0**; control `cat sim/loop/*.ail \| grep -c 'FindView'` → **26** |
+| V20 | **[Q181]** The truth-swap test AC12 extends exists | `grep -n 'pure func sameViewWithoutTruth\|truth: other })' sim/loop/loop_test.ail` → 237, 239 (`encodeView(observe(s)) == encodeView(observe({ s \| truth: other }))`), 289 |
+| V21 | **[Q181]** World minds' milestones: WM1 adds `society.ail` (`tr.society`), WM2 the `ActEvidence` consumer, WM7 `SocietyKnown` | `grep -n -E '^\| \*\*WM(1\|2\|7)\*\*' design_docs/planned/r3/loop-world-minds.md` → lines 621, 622, 627 |
+| V22 | **[Q181]** AC13's test geometry: the off-axis observer is 45° off, the on-axis one 5 ly from the origin and 25 ly from the target; the plan is heard at 105 y | Python arithmetic in scratch (role: oracle, not committed): `(15,-5,0) angle 45.0 dA 7.07 dT 25.50`; `(10,-5,0) angle 0.0 dA 5.0 dT 25.0`; `plan heardT 105.0` |
 
 ## Change log
 
@@ -713,3 +781,4 @@ Order: M0 and M1 in parallel; then M2, M3, M4; then M5 (after M0's finding) and 
 |---|---|
 | 2026-12-17 | Proposed. Landing (buoyancy, the ladder, resting, lift-off), rung 10, being seen and signalling, the strike (checked against D-203, its stop, its effects by band, the crew and ship, the card, witnesses), sharing the bubble, the evidence interface to world minds (D-206), Archive drafts, check rows HB-150..HB-182 and OB-233..OB-235 |
 | 2026-12-17 | Approved by Mark (D-207): *"yep sounds good"*. OQ-L1..OQ-L8 and OQ-L11 resolved as recommended; OQ-L9 and OQ-L10 deferred to stapledons-design PR #68. D-207 qualifies D-203: "crew unharmed" is true of the deceleration only, and the flash's witnesses are only the worlds watching that star |
+| 2026-12-17 | **Quorum revision 2026-12-17 (mission iteration 181).** The pick-time quorum blocked the doc; two objections, applied additively. Direction, rulings, physics numbers, M0 and M1 unchanged. Every revised passage is tagged **[Q181]**. (1) From **codex:gpt-6.3-astra** (D-68): the strike card's witness field becomes a **reach forecast** from View inputs only (chart finds, light ages, catalogue positions, evidence received), each entry labelled with its light age and each input traced to its accessor or the milestone that adds it (§4.6, V18, V19); detection and attribution stay in the truth (§4.7); AC12 gains `strikeCardTruthBlind`, byte-identical cards across two hidden truths (V20); AC9 reworded to match. (2) From **oc-kimi-k3-1-pro**: §6's record becomes version 2, adding `id`, `actSeq`, `origin`, `originPos`, `visibility` (`Local`, `Sphere`, `Cone`, `To`, reusing galactic-web §2.2's receiver shape) and `payload`, plus one `reachAt` function; world minds' delivery is reused as the one envelope, and the plan reuses `earth_link`'s `heardT` (V14–V17); the pulse and the plan are timed from their origins (§4.7); a "Changes the consumer needs (for Mark)" list; AC13 gains the off-axis and on-axis pulse, two strikes on one world, and the plan from the ship (V22); M4 and M7 now depend on the contract, and M5 carries the forecast. A third reviewer's empty reply was not an objection |
