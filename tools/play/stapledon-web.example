@@ -23,8 +23,24 @@ mkdir -p $clone/data/raw/media && cp $clone/tools/play/media/index.html $clone/d
 media=$!
 trap 'kill $media 2>/dev/null' EXIT INT TERM
 
-/opt/homebrew/bin/ttyd -i lo0 -p 7690 -W -a \
-  -I $clone/tools/play/companion/index.html \
-  -t titleFixed="Stapledon's Voyage" -t fontSize=15 -t disableLeaveAlert=true \
-  -t mediaUrl=$media_url \
-  /Users/voightkampff/.local/bin/stapledon
+# D-211: ttyd reads the companion page once, at start. When a merge changes it, restart ttyd so the
+# next page load gets it; the game itself runs in tmux session "stapledon" and is not touched (the
+# browser reconnects). Checked every 30 s.
+page=$clone/tools/play/companion/index.html
+pagesum() { shasum "$page" 2>/dev/null | cut -c1-40 }
+tt=
+trap 'kill $media $tt 2>/dev/null' EXIT INT TERM
+while :; do
+  /opt/homebrew/bin/ttyd -i lo0 -p 7690 -W -a \
+    -I $clone/tools/play/companion/index.html \
+    -t titleFixed="Stapledon's Voyage" -t fontSize=15 -t disableLeaveAlert=true \
+    -t mediaUrl=$media_url \
+    /Users/voightkampff/.local/bin/stapledon &
+  tt=$!
+  seen=$(pagesum)
+  while kill -0 $tt 2>/dev/null; do
+    sleep 30
+    if [ "$(pagesum)" != "$seen" ]; then kill $tt; wait $tt 2>/dev/null; break; fi
+  done
+  sleep 2
+done
