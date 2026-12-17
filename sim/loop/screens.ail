@@ -10,16 +10,16 @@ module stapledons/sim/loop/screens
 -- i Hindsight, l Log, j Notes, ? Help; the Chronicle replaces the Bridge once the run has ended.
 -- Each screen carries one named enhancement slot ("picture: …", "portrait: …", "sound: …")
 -- shown as a one-line caption until E1 brings pictures and sound.
-import ./types (Interest, byInterestIn, isInterestRank, namedStar, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
+import ./types (Interest, byInterestIn, isInterestRank, namedStar, visitOf, FoundView, VoyageView, StopView, SweepView, LookView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, LensedView, FindView)
 import ./picture (pictureOf)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
-  rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonSpans, ribbonHeader, mergeSpans)
+  rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonSpans, ribbonHeader, mergeSpans, brailleChar)
 import std/list (map, filter, foldl, flatMap, range, length, take, drop, reverse, zipWith, find, any, enumerate, sortBy, findIndex, groupBy)
 import std/map as M
 import std/string (join, startsWith, endsWith, contains, repeat, toUpper, toLower, split, words, chars, substring, compare, trim)
-import std/math (maxInt, minInt, absFloat, sqrt, floor, floatToInt, log10, intToFloat)
+import std/math (maxInt, minInt, absFloat, sqrt, floor, floatToInt, log10, intToFloat, sin, cos, bitwiseOr)
 import std/option (Option, Some, None)
 
 -- ------------------------------------------------------------------ UI-side types
@@ -313,7 +313,8 @@ pure func navGroup(k: string, label: string) -> [Span] = [sp(Dim, "[${k}]"), sp(
 pure func navKeys(u: UiView, v: View, screen: ScreenId) -> [(string, string)] =
   (if screen == Chart && findsLens(u.chart) then (if chartCount(v, u.chart) > 0 then [("↑↓", "finds")] else [])
    else if (screen == Chart || screen == Plans) && starKeysLive(v) && length(allCandidates(v)) > 0 then [("↑↓", "stars")] else []) ++
-  [("←→", "panels")] ++ (if screen == Chart && findsLens(u.chart) then [] else [("k", "finds")]) ++
+  [("←→", "panels")] ++ (if screen == Chart && findsLens(u.chart) then [] else if screen == Chart && u.chart.lens == "voyage" then [("k", "lens")] else [("k", "finds")]) ++
+  (if voyageOn(v) && not (screen == Chart && u.chart.lens == "voyage") then [("V", "voyage")] else []) ++
   (if screen == Bridge || screen == Chronicle then [] else [("Esc", "Bridge")]) ++
   [("n", "note"), ("q", "quit")]
 
@@ -583,7 +584,7 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
       if v.phase == "planned" then lens ++ chosenRows(v, w) ++ commitRows ++ card ++ restRows ++ list else lens ++ card ++ list
     }
   }),
-  Chart => if findsLens(u.chart) then None else match candidateBy(v, u.selected) {
+  Chart => if findsLens(u.chart) || u.chart.lens == "voyage" then None else match candidateBy(v, u.selected) {
     Some(c) => Some(cardRows(p, v, c, w) ++ [[]] ++ [listHeader(p, starKeysLive(v), w)] ++ map(\c2. candidateRow(p, starKeysLive(v), c2, u.selected, w), take(13, allCandidates(v)))),
     None => None
   },
@@ -1137,17 +1138,32 @@ pure func listHeader(p: Profile, live: bool, w: int) -> [Span] =
   [sp(Good, padTextLeft("life", 10)), sp(Warn, padTextLeft("minds", 10))]
 
 pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]] =
-  if findsLens(u.chart) then findsScreen(p, u, v, w) else [lensBar(u, v), []] ++ destinationsScreen(p, u, v, w, h)
+  if findsLens(u.chart) then findsScreen(p, u, v, w)
+  else match (u.chart.lens == "voyage", v.voyage) {
+    (true, Some(vg)) => [lensBar(u, v), []] ++ voyageScreen(v, vg, w, h),
+    _ => [lensBar(u, v), []] ++ destinationsScreen(p, u, v, w, h)
+  }
+
+-- Setup.voyageView: the worlds the ship arrived at, on the destinations' plot at their distance now
+-- (those within its scale), at 100 % where arriving found life and 0 % where it found none (◎, in the
+-- minds' colour where minds were found). None in a run recorded before it.
+pure func visitedPoints(v: View) -> [Point] =
+  flatMap(\f. match f.found {
+    Some(x) => [{ x: sqrt(f.distanceLy), y: if x.life == "found" then 1.0 else 0.0, key: "◎", tone: if x.minds == "found" then Warn else if x.life == "found" then Good else Dim }],
+    None => []
+  }, v.finds)
 
 pure func destinationsScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]] = {
   let cs = allCandidates(v)
   let xmax = niceMax(maxOf(map(\c. c.distanceLy, v.candidates), 1.0))
+  let visits = filter(\pt. pt.x * pt.x <= xmax, visitedPoints(v))
   let cw0 = if w >= 120 then 44 else if w >= 100 then 26 else 22
   let besidePlot = w >= cw0 + 10 + 64
   -- stacked over the list (a narrow screen), the plot takes the screen's width
   let cw = if besidePlot then cw0 else maxInt(22, minInt(44, w - 12))
-  let plotLines = chartXY(chartPoints(v, u.selected), [], sqrt(xmax), 1.0, cw, if h > 0 && h < 36 then 7 else 11, "distance (ly, √ scale)", "chance of life now", \x. fixed(x * x, 0), \y. pct(y)) ++
-    [[sp(Warn, "  ◆ minds"), sp(Good, "  ● life"), sp(Plain, "  ○ HZ only")] ++ (if any(\c. c.kind == "hole", v.candidates) then [sp(Bad, "  ◉ hole")] else [])]
+  let plotLines = chartXY(visits ++ chartPoints(v, u.selected), [], sqrt(xmax), 1.0, cw, if h > 0 && h < 36 then 7 else 11, "distance (ly, √ scale)", "chance of life now", \x. fixed(x * x, 0), \y. pct(y)) ++
+    [[sp(Warn, "  ◆ minds"), sp(Good, "  ● life"), sp(Plain, "  ○ HZ only")] ++ (if any(\c. c.kind == "hole", v.candidates) then [sp(Bad, "  ◉ hole")] else [])] ++
+    (if visits == [] then [] else [[sp(Good, "  ◎ visited: life as found")]])
   let live = starKeysLive(v)
   let lw = if besidePlot then minInt(66, w - cw - 10) else w
   let list = [listHeader(p, live, lw)] ++ flatMap(\c. [candidateRow(p, live, c, u.selected, lw)] ++ lensedRows(c), take(13, cs)) ++ findsLine(v, minInt(13, length(cs)))
@@ -1176,8 +1192,16 @@ pure func findsLine(v: View, shown: int) -> [[Span]] = {
 export pure func chartLenses() -> [string] = ["chart", "finds", "heard", "deep", "arrived"]
 
 export pure func lensTitle(l: string) -> string = match l {
-  "chart" => "destinations", "finds" => "every find", "heard" => "heard", "deep" => "lens & sweep", "arrived" => "arrived", _ => l
+  "chart" => "destinations", "finds" => "every find", "heard" => "heard", "deep" => "lens & sweep", "arrived" => "arrived", "voyage" => "voyage", _ => l
 }
+
+-- Setup.voyageView: the voyage lens follows the finds' lenses (View.voyage; none in a run recorded
+-- before it, whose k cycles as it did).
+export pure func voyageOn(v: View) -> bool = match v.voyage { Some(_) => true, None => false }
+
+export pure func chartLensesIn(v: View) -> [string] = if voyageOn(v) then chartLenses() ++ ["voyage"] else chartLenses()
+
+export pure func nextLensIn(v: View, l: string) -> string = nextOf(chartLensesIn(v), l)
 
 pure func nextOf(xs: [string], x: string) -> string = match drop(1, dropWhileNot(xs, x)) { y :: _ => y, [] => match xs { y :: _ => y, [] => x } }
 
@@ -1190,13 +1214,17 @@ export pure func nextHost(x: string) -> string = nextOf(["all", "FGK", "M"], x)
 export pure func nextBand(x: string) -> string = nextOf(["all", "20", "59", "100", "far"], x)
 
 -- A finds lens is open: the chart lists finds rather than the destinations.
-export pure func findsLens(q: ChartQuery) -> bool = q.lens != "chart"
+export pure func findsLens(q: ChartQuery) -> bool = q.lens != "chart" && q.lens != "voyage"
 
 export pure func onFinds(u: UiView) -> bool = u.screen == Chart && findsLens(u.chart)
 
 -- What the light shows of a find, as the chart's glyphs and colours say it (kindGlyph): minds (a
 -- technosignature), life (a biosignature), or a world in the habitable zone.
-export pure func findClass(f: FindView) -> string = if f.kind == "techno" then "minds" else if f.kind == "bio" then "life" else "hz"
+-- Where the ship arrived (Setup.voyageView), what arriving found: minds, life, or neither.
+export pure func findClass(f: FindView) -> string = match f.found {
+  Some(x) => if x.minds == "found" then "minds" else if x.life == "found" then "life" else "hz",
+  None => if f.kind == "techno" then "minds" else if f.kind == "bio" then "life" else "hz"
+}
 
 pure func classRank(c: string) -> int = if c == "minds" then 0 else if c == "life" then 1 else 2
 
@@ -1257,7 +1285,7 @@ export pure func lensFinds(v: View, l: string) -> [FindView] = filter(\f. inLens
 pure func passes(q: ChartQuery, f: FindView) -> bool =
   inLens(q.lens, f) && (q.kind == "all" || findClass(f) == q.kind) && (q.host == "all" || f.hostClass == q.host) && inBand(q.band, f.distanceLy) && matches(q.search, f)
 
-pure func interestOfFind(f: FindView) -> Interest = { techno: f.kind == "techno", minds: f.techNow, life: f.livingNow, ly: f.distanceLy, world: f.world, named: namedStar(f.name) }
+pure func interestOfFind(f: FindView) -> Interest = { techno: f.kind == "techno", minds: f.techNow, life: f.livingNow, ly: f.distanceLy, world: f.world, named: namedStar(f.name), visit: visitOf(f.found) }
 
 export pure func chartRows(v: View, q: ChartQuery) -> [FindView] = {
   let rows = filter(\f. passes(q, f), v.finds)
@@ -1278,10 +1306,10 @@ pure func pickedIn(rows: [FindView], q: ChartQuery) -> Option[(int, FindView)] =
 -- and their settings, and how many rows it leaves.
 pure func lensBar(u: UiView, v: View) -> [Span] =
   [sp(Dim, " "), keycap("k"), tx(" ")] ++ flatMap(\l. {
-    let n = if l == "chart" then length(allCandidates(v)) else length(lensFinds(v, l))
+    let n = if l == "chart" then length(allCandidates(v)) else if l == "voyage" then (match v.voyage { Some(vg) => length(vg.stops), None => 0 }) else length(lensFinds(v, l))
     let on = l == u.chart.lens
     [sp(if on then Key else Dim, if on then "▸${lensTitle(l)} ${thousands(n)}" else " ${lensTitle(l)} ${thousands(n)}"), sp(Dim, " ")]
-  }, chartLenses())
+  }, chartLensesIn(v))
 
 pure func queryBar(u: UiView, v: View, n: int) -> [Span] = {
   let q = u.chart
@@ -1320,7 +1348,17 @@ pure func axisRow(xmax: float, cw: int) -> [Span] = {
 pure func binStrip(fs: [FindView], w: int) -> [[Span]] = {
   let xmax = intToFloat(10 * (floatToInt(floor(maxOf(map(\f. f.distanceLy, fs), 1.0) / 10.0)) + 1))
   let cw = maxInt(20, minInt(72, w - 18))
-  map(\c. binRow(c, fs, xmax, cw), ["minds", "life", "hz"]) ++ [axisRow(xmax, cw)]
+  let visited = filter(isVisited, fs)
+  map(\c. binRow(c, fs, xmax, cw), ["minds", "life", "hz"]) ++ (if length(visited) == 0 then [] else [visitedRow(visited, xmax, cw)]) ++ [axisRow(xmax, cw)]
+}
+
+-- Setup.voyageView: a row for the worlds the ship arrived at (counted in their class's row too).
+pure func visitedRow(fs: [FindView], xmax: float, cw: int) -> [Span] = {
+  let cols = groupBy(\f. colOf(f.distanceLy, xmax, cw), fs)
+  [sp(Good, padText(" ◎ visit", 10))] ++ mergeSpans(map(\i. {
+    let n = match M.lookup(cols, i) { Some(xs) => length(xs), None => 0 }
+    (if n == 0 then Dim else Good, countCell(n))
+  }, range(0, cw)))
 }
 
 -- One find's row: its number, the kind's glyph, its name, how far, how old its light is, (72
@@ -1338,10 +1376,29 @@ pure func findRow(sort: string, f: FindView, n: int, nw: int, on: bool, w: int) 
   let c = findClass(f)
   [if on then sp(Key, "▶") else tx(" "), sp(if on then Key else Dim, padTextLeft(show(n), nw)), tx(" "), sp(classTone(c), classGlyph(c)), tx(" "),
    sp(if on then Strong else Plain, padText(f.name, findNameWidth(w, nw) - (if mindsForLight(sort, w) then 1 else 0))), sp(Dim, padTextLeft(fixed(f.distanceLy, 1), 7)),
-   if mindsForLight(sort, w) then sp(Warn, padTextLeft(chanceShort(f.techNow), 10)) else sp(Light, padTextLeft(years(f.lightAgeYears), 9))] ++
-  (if narrow(w) then [] else [sp(Good, padTextLeft(chanceShort(f.livingNow), 10)), sp(Warn, padTextLeft(chanceShort(f.techNow), 10))]) ++
-  [tx("  "), viaSpan(f.via)] ++ (if f.chart > 0 then [sp(Ship, " ▶${show(f.chart)}")] else [])
+   if mindsForLight(sort, w) then mindsCell(f, 10) else sp(Light, padTextLeft(years(f.lightAgeYears), 9))] ++
+  (if narrow(w) then [] else [lifeCell2(f, 10), mindsCell(f, 10)]) ++
+  [tx("  ")] ++ (match f.found { Some(_) => [sp(Good, if narrow(w) then "◎" else "◎ visited")], None => [viaSpan(f.via)] }) ++ (if f.chart > 0 then [sp(Ship, " ▶${show(f.chart)}")] else [])
 }
+
+-- A find's chances (the light's, now), or, where the ship arrived (Setup.voyageView), what arriving
+-- found: life ✓ or none seen; minds found, gone (only their end was seen) or none seen.
+pure func lifeCell2(f: FindView, n: int) -> Span = match f.found {
+  Some(x) => if x.life == "found" then sp(Good, padTextLeft("✓ found", n)) else sp(Dim, padTextLeft("none seen", n)),
+  None => sp(Good, padTextLeft(chanceShort(f.livingNow), n))
+}
+
+pure func mindsCell(f: FindView, n: int) -> Span = match f.found {
+  Some(x) => if x.minds == "found" then sp(Warn, padTextLeft("◆ found", n)) else if x.minds == "gone" then sp(Bad, padTextLeft("gone", n)) else sp(Dim, padTextLeft("none seen", n)),
+  None => sp(Warn, padTextLeft(chanceShort(f.techNow), n))
+}
+
+pure func isVisited(f: FindView) -> bool = match f.found { Some(_) => true, None => false }
+
+pure func lifeWords(x: FoundView) -> Span = if x.life == "found" then sp(Good, "✓") else sp(Dim, "none seen")
+
+pure func mindsWords(x: FoundView) -> Span =
+  if x.minds == "found" then sp(Warn, "◆ found") else if x.minds == "gone" then sp(Bad, "gone (only their end was seen)") else sp(Dim, "none seen")
 
 pure func findHeader(sort: string, nw: int, w: int) -> [Span] =
   [sp(Dim, padText(" ${padTextLeft("#", nw)}", nw + 5)), sp(Title, padText("find", findNameWidth(w, nw) - (if mindsForLight(sort, w) then 1 else 0))), sp(Dim, padTextLeft("ly", 7)),
@@ -1352,7 +1409,16 @@ pure func findHeader(sort: string, nw: int, w: int) -> [Span] =
 pure func findDetail(v: View, f: FindView) -> [[Span]] = {
   let seen = filter(\g. g != "planet" && not startsWith(g, "technosignature"), f.signals)
   let st = if any(\g. g == "technosignature: confirmed", f.signals) then "confirmed" else if any(\g. g == "technosignature: candidate", f.signals) then "candidate" else ""
-  [[tx("        "), viaSpan(f.via), sp(Dim, " ${viaWords(f.via)} · ${f.hostClass} star · ${fixed(f.fromSolLy, 1)} ly from Sol · light ${years(f.lightAgeYears)} y old")],
+  (match f.found {
+    Some(x) => [[tx("        "), sp(Good, "◎ visited"), sp(Dim, " · arrived in Earth year ${thousands(roundInt(x.earthYears))} · "), sp(Strong, x.title)],
+      [tx("        "), sp(Dim, "what arriving found: "), sp(Strong, x.label), sp(Dim, " · life "), lifeWords(x), sp(Dim, " · minds "), mindsWords(x)],
+      [tx("        "), sp(Dim, "the light says now: life ${chanceShort(f.livingNow)} · minds ${chanceShort(f.techNow)} (light ${years(f.lightAgeYears)} y old; the ship's estimate, not what it found)")]],
+    None => []
+  }) ++
+  [([tx("        ")] ++ (match f.found {
+     Some(_) => [sp(Dim, "${f.hostClass} star · ${fixed(f.fromSolLy, 1)} ly from Sol")],
+     None => [viaSpan(f.via), sp(Dim, " ${viaWords(f.via)} · ${f.hostClass} star · ${fixed(f.fromSolLy, 1)} ly from Sol · light ${years(f.lightAgeYears)} y old")]
+   })),
    [tx("        "), sp(Dim, "seen: "), tx(if seen == [] then "the world itself" else join(", ", map(technoWord, seen)))] ++
      (if st == "" then [] else [sp(Warn, "  ◆ makers? "), sp(if st == "confirmed" then Strong else Plain, st)]),
    [tx("        ")] ++ enterWords(v, f)]
@@ -1389,7 +1455,8 @@ pure func findsScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
   }
   let at = match picked { Some((i, _)) => i - 1, None => 0 }
   let body = if card == [] then list else beside(list, lw, 2, map(\_. [], range(0, at)) ++ card)
-  let hint = [[], [sp(Dim, if n == 0 then "" else "   a number (or ↑↓) picks a find; Enter opens its card. PgDn and PgUp page the list")]]
+  let hint = [[], [sp(Dim, if n == 0 then "" else "   a number (or ↑↓) picks a find; Enter opens its card. PgDn and PgUp page the list")]] ++
+    (if any(isVisited, rows) then [[tx("   "), sp(Good, "◎ visited"), sp(Dim, ": the ship arrived there; its life and minds show what arriving found (✓ found · none seen · gone: only their end), not the light's odds")]] else [])
   head ++ body ++ empty ++ hint
 }
 
@@ -1430,6 +1497,227 @@ pure func queryItems(q: ChartQuery) -> [HomeItem] =
    { key: "H", label: "host star: ${nextHost(q.host)}", short: if q.host == "all" then "host" else q.host, group: "CHART", action: "" },
    { key: "D", label: "within: ${bandWord(nextBand(q.band))}", short: if q.band == "all" then "within" else bandWord(q.band), group: "CHART", action: "" },
    { key: "/", label: if q.search == "" then "search a name or catalogue id" else "clear the search “${q.search}”", short: if q.search == "" then "search" else "clear “${q.search}”", group: "CHART", action: "" }]
+
+-- ------------------------------------------------------------------ the voyage lens (Setup.voyageView)
+
+-- Mark, 2026-12-17: "I guess we need a way to track the ships route over time to get an idea on what
+-- we have surveyed or not". The chart's last lens (k, or V from anywhere): a summary of what has been
+-- searched, a top-down map of the route and the sweeps' reach, then the voyage row by row, every
+-- stop, sweep and lens look with the ship's and Earth's clocks. Every number is View.voyage's (the
+-- ship's records, D-68); the map only scales them.
+pure func skyShare(f: float) -> string = if f > 0.0 && f < 0.095 then "${fixed(100.0 * f, 1)}%" else "${show(roundInt(100.0 * f))}%"
+
+pure func countWord(n: int, one: string, many: string) -> string = if n == 1 then "1 ${one}" else "${thousands(n)} ${many}"
+
+pure func whereFrom(at: string) -> string = if at == "hole" then "the hole" else at
+
+pure func voyageSummary(vg: VoyageView) -> [Span] = {
+  let sweeps = if length(vg.sweeps) == 0 then ["no sweep yet"] else map(\w. "swept ${skyShare(w.done)} of the sky to ${thousands(roundInt(w.radiusLy))} ly from ${whereFrom(w.lensAt)}", vg.sweeps)
+  let study = if vg.studyYears > 0.0 then ["${years(vg.studyYears)} y studying life"] else []
+  [sp(Title, "voyage "), sp(Dim, join(" · ", sweeps ++ [countWord(length(vg.looks), "lens look", "lens looks"), countWord(length(filter(\st. st.kind == "world", vg.stops)), "world visited", "worlds visited")] ++ study ++ [countWord(vg.finds, "find", "finds")]))]
+}
+
+-- ---- the maps, top-down (the catalogue's x-y plane), in braille dots. "the route": true scale, fitted
+-- to the stops, the worlds looked at and the ship: the route flown (the ship's colour; the leg under
+-- way dim), the stops by their number in the table, the worlds looked at by lens (◉), the ship (▶).
+-- "the reach": Sol at the centre and distance from Sol on a √ scale (as the chart's plot), so the
+-- route near Sol and a 300 or 1,000 ly sweep both show: each sweep's reach, dense where the sweep has
+-- passed (in longitude about the hole, as it goes round) and dotted where it has not.
+type MapDot = { x: float, y: float, prio: int }
+type MapLabel = { x: float, y: float, tone: Tone, text: string }
+type MapFrame = { reach: bool, cx: float, cy: float, sc: float, rho: float }
+
+pure func sqPos(x: float, y: float) -> (float, float) = {
+  let r = sqrt(x * x + y * y)
+  if r <= 0.0 then (0.0, 0.0) else { let k = sqrt(r) / r; (x * k, y * k) }
+}
+
+pure func hyp(x: float, y: float) -> float = sqrt(x * x + y * y)
+
+pure func segDots(ax: float, ay: float, bx: float, by: float, prio: int, every: int) -> [MapDot] =
+  flatMap(\k. if k % every != 0 then [] else { let f = intToFloat(k) / 64.0; [{ x: ax + (bx - ax) * f, y: ay + (by - ay) * f, prio: prio }] }, range(0, 65))
+
+pure func arcDots(w: SweepView) -> [MapDot] =
+  flatMap(\k. {
+    let f = intToFloat(k) / 240.0
+    let a = 2.0 * 3.141592653589793 * f - 3.141592653589793
+    let swept = f < w.done
+    if swept || k % 4 == 0 then [{ x: w.x + w.radiusLy * cos(a), y: w.y + w.radiusLy * sin(a), prio: if swept then 2 else 1 }] else []
+  }, range(0, 240))
+
+pure func stopTone(st: StopView) -> Tone =
+  if st.kind == "bound" then Dim else if st.kind == "hole" || st.kind == "emergence" then Bad
+  else if st.kind == "world" then (match st.found { Some(x) => if x.minds == "found" then Warn else if x.life == "found" then Good else Plain, None => Plain })
+  else Earth
+
+pure func routeDots(stops: [StopView], sx: float, sy: float) -> [MapDot] = match stops {
+  a :: rest => (match rest {
+    b :: _ => (if b.kind == "bound" then segDots(a.x, a.y, sx, sy, 3, 1) ++ segDots(sx, sy, b.x, b.y, 1, 3) else segDots(a.x, a.y, b.x, b.y, 3, 1)) ++ routeDots(rest, sx, sy),
+    [] => []
+  }),
+  [] => []
+}
+
+pure func dotBitOf(dx: int, dy: int) -> int =
+  if dx == 0 then (if dy == 0 then 1 else if dy == 1 then 2 else if dy == 2 then 4 else 64)
+  else (if dy == 0 then 8 else if dy == 1 then 16 else if dy == 2 then 32 else 128)
+
+pure func prioTone(p: int) -> Tone = if p >= 3 then Ship else Dim
+
+-- A label's cells are free, and so is the cell either side of it within the row (two numbers side
+-- by side would read as one: "20" for stops 2 and 0).
+pure func freeRun(m: M.Map[int, (Tone, string)], at: int, n: int, row: int, cw: int) -> bool =
+  at >= row * cw && at + n <= row * cw + cw && foldl(\ok k. ok && not M.member(m, at + k), true, range(maxInt(row * cw, at - 1) - at, minInt(row * cw + cw, at + n + 1) - at))
+
+-- Where a point falls on the map, as a dot (None off the map).
+pure func pixOf(f: MapFrame, dw: int, dh: int, x: float, y: float) -> Option[(int, int)] = {
+  let (mx, my) = if f.reach then sqPos(x, y) else (x - f.cx, y - f.cy)
+  let px = floatToInt(floor(intToFloat(dw - 1) / 2.0 + mx * f.sc + 0.5))
+  let py = floatToInt(floor(intToFloat(dh - 1) / 2.0 - my * f.sc + 0.5))
+  if px < 0 || py < 0 || px >= dw || py >= dh then None else Some((px, py))
+}
+
+-- The route map's frame: the box round the stops, the placed looks and the ship, true scale.
+pure func routeFrame(vg: VoyageView, sx: float, sy: float, dw: int, dh: int) -> MapFrame = {
+  let xs = map(\st. st.x, vg.stops) ++ flatMap(\l. if l.placed then [l.x] else [], vg.looks) ++ [sx]
+  let ys = map(\st. st.y, vg.stops) ++ flatMap(\l. if l.placed then [l.y] else [], vg.looks) ++ [sy]
+  let x0 = foldl(\m z. if z < m then z else m, sx, xs)
+  let x1 = foldl(\m z. if z > m then z else m, sx, xs)
+  let y0 = foldl(\m z. if z < m then z else m, sy, ys)
+  let y1 = foldl(\m z. if z > m then z else m, sy, ys)
+  let half = maxF(1.0, maxF(x1 - x0, y1 - y0) / 2.0) * 1.08
+  { reach: false, cx: (x0 + x1) / 2.0, cy: (y0 + y1) / 2.0, sc: intToFloat(minInt(dw, dh) - 1) / (2.0 * half), rho: half }
+}
+
+pure func maxF(a: float, b: float) -> float = if a > b then a else b
+
+-- The reach map's frame: Sol at the centre, √ distance, out to the farthest sweep's edge.
+pure func reachFrame(vg: VoyageView, sx: float, sy: float, dw: int, dh: int) -> MapFrame = {
+  let reach = foldl(\m x. if x > m then x else m, 1.0,
+    map(\st. hyp(st.x, st.y), vg.stops) ++ map(\w. hyp(w.x, w.y) + w.radiusLy, vg.sweeps) ++ map(\l. if l.placed then hyp(l.x, l.y) else 0.0, vg.looks) ++ [hyp(sx, sy)])
+  let rho = sqrt(reach) * 1.04
+  { reach: true, cx: 0.0, cy: 0.0, sc: intToFloat(minInt(dw, dh) - 1) / (2.0 * rho), rho: rho }
+}
+
+export pure func voyageMap(vg: VoyageView, sx: float, sy: float, cw: int, ch: int, reach: bool) -> [[Span]] = {
+  let dw = 2 * cw
+  let dh = 4 * ch
+  let f = if reach then reachFrame(vg, sx, sy, dw, dh) else routeFrame(vg, sx, sy, dw, dh)
+  let dots = (if reach then flatMap(arcDots, vg.sweeps) else []) ++ routeDots(vg.stops, sx, sy)
+  let grid = foldl(\m d. match pixOf(f, dw, dh, d.x, d.y) {
+    None => m,
+    Some((px, py)) => {
+      let i = (py / 4) * cw + px / 2
+      let b = dotBitOf(px % 2, py % 4)
+      match M.lookup(m, i) { Some((bits, pr)) => M.insert(m, i, (bitwiseOr(bits, b), maxInt(pr, d.prio))), None => M.insert(m, i, (b, d.prio)) }
+    }
+  }, M.empty(), dots)
+  let labels = [{ x: sx, y: sy, tone: Key, text: "▶" }] ++
+    (if reach then [] else reverse(map(\ist. match ist { (i, st) => { x: st.x, y: st.y, tone: stopTone(st), text: show(i) } }, enumerate(vg.stops))) ++
+      flatMap(\l. if l.placed then [{ x: l.x, y: l.y, tone: Light, text: "◉" }] else [], vg.looks))
+  let placed = foldl(\m lb. match pixOf(f, dw, dh, lb.x, lb.y) {
+    None => m,
+    Some((px, py)) => {
+      let i = (py / 4) * cw + px / 2
+      let row = i / cw
+      let cs = chars(lb.text)
+      let n = maxInt(1, length(cs))
+      match filter(\o. freeRun(m, i + o, n, row, cw), [0, 1, 0 - 1, 2, 0 - 2, 3, 0 - 3]) {
+        o :: _ => foldl(\mm kc. match kc { (k, c) => M.insert(mm, i + o + k, (lb.tone, c)) }, m, enumerate(cs)),
+        [] => m
+      }
+    }
+  }, M.empty(), labels)
+  map(\r. mergeSpans(map(\c. {
+    let i = r * cw + c
+    match M.lookup(placed, i) {
+      Some(tc) => tc,
+      None => match M.lookup(grid, i) { Some((bits, pr)) => (prioTone(pr), brailleChar(bits)), None => (Plain, " ") }
+    }
+  }, range(0, cw))), range(0, ch))
+}
+
+-- How wide the route map is, in light-years (its frame's box).
+pure func routeAcross(vg: VoyageView, sx: float, sy: float, cw: int, ch: int) -> float = 2.0 * (routeFrame(vg, sx, sy, 2 * cw, 4 * ch)).rho * intToFloat(2 * cw) / intToFloat(minInt(2 * cw, 4 * ch))
+
+pure func voyageLegend(vg: VoyageView) -> [[Span]] =
+  [[sp(Key, "▶"), sp(Dim, " the ship  "), sp(Earth, "0"), sp(Bad, " 1"), sp(Good, " 2"), sp(Dim, " … stops (the table's numbers)")],
+   [sp(Ship, "⣀⠤"), sp(Dim, " the route flown")] ++ (if length(vg.looks) == 0 then [] else [sp(Light, "  ◉"), sp(Dim, " a world looked at by lens")])] ++
+  map(\w. [sp(Dim, "⠒⠒ reach ${thousands(roundInt(w.radiusLy))} ly from ${whereFrom(w.lensAt)}: dense where swept (${skyShare(w.done)}), dotted where not")], vg.sweeps)
+
+-- ---- the voyage row by row: every stop, sweep and lens look in the order of Earth's clock, each with
+-- the ship's clock and Earth's; what arriving found under a world's stop.
+type VRow = { t: float, ord: int, seq: int, tau: float, text: [[Span]] }
+
+pure func stopName(st: StopView) -> string = match st.kind {
+  "emergence" => "the rogue black hole: the emergence",
+  "thrown" => "Sol: thrown home by the hole",
+  "start" => "Sol: the voyage begins",
+  "hole" => "the rogue black hole",
+  "home" => "Sol: home",
+  "bound" => "under way to ${st.name} (its planned arrival)",
+  _ => st.name
+}
+
+pure func stopRow(i: int, st: StopView) -> VRow = {
+  let head = [sp(stopTone(st), padTextLeft(show(i), 2)), tx(" "), sp(if st.kind == "world" then Strong else Plain, stopName(st))] ++
+    (match st.found { Some(_) => [sp(Good, "  ◎ visited")], None => [] })
+  let found = match st.found {
+    Some(x) => [[tx("   "), sp(Strong, x.label), sp(Dim, " · life "), lifeWords(x), sp(Dim, " · minds "), mindsWords(x)]],
+    None => []
+  }
+  { t: st.earthYears, ord: 0, seq: i, tau: st.shipYears, text: [head] ++ found }
+}
+
+pure func sweepRow(i: int, w: SweepView) -> VRow = {
+  let from = if w.lensAt == "hole" then "the hole (then ${fixed(sqrt(w.x * w.x + w.y * w.y + w.z * w.z), 1)} ly from Sol)" else w.lensAt
+  { t: w.earthYears, ord: 1, seq: i, tau: w.shipYears,
+    text: [[tx("   "), sp(Good, "⊙"), sp(Strong, " sweep to ${thousands(roundInt(w.radiusLy))} ly"), sp(Dim, " from ${from}: "), tx("${skyShare(w.done)} of the sky")],
+           [tx("     "), sp(Dim, "${thousands(roundInt(w.stars))} stars read · ${countWord(w.kept, "world", "worlds")} kept · ${thousands(roundInt(w.living))} living counted")]] }
+}
+
+pure func lookRow(i: int, l: LookView) -> VRow =
+  { t: l.earthYears, ord: 2, seq: i, tau: l.shipYears,
+    text: [[tx("   "), sp(Light, "◉"), sp(Dim, " lens look: "), tx(l.name), sp(Dim, " through ${l.lens} · ${if l.snr > 0.0 then "S/N ${sciShort(l.snr)}" else "too faint to read"}${if l.radio then " · radio too" else ""}")]] }
+
+pure func rowBefore(a: VRow, b: VRow) -> int =
+  if a.t < b.t then 0 - 1 else if a.t > b.t then 1 else if a.ord != b.ord then a.ord - b.ord else a.seq - b.seq
+
+pure func timeCells(tau: float, t: float) -> [Span] = [sp(Ship, padTextLeft(years(tau), 7)), sp(Dim, " │ "), sp(Earth, padTextLeft(thousands(roundInt(t)), 7)), sp(Dim, " │ ")]
+
+pure func blankTime() -> [Span] = [sp(Dim, "        │         │ ")]
+
+-- A row's lines: the clocks on its first, its words wrapped beside them in the room left.
+pure func vrowLines(r: VRow, w: int) -> [[Span]] = {
+  let room = maxInt(20, w - 20)
+  let lines = flatMap(\l. if lineCells(l) <= room then [l] else wrapAt(l, room, 5), r.text)
+  map(\il. match il { (i, l) => (if i == 0 then timeCells(r.tau, r.t) else blankTime()) ++ l }, enumerate(lines))
+}
+
+pure func nowRow(v: View) -> VRow = {
+  let where = match v.cruise { Some(c) => "under way to ${c.toName}", None => if v.ship.atName == "" then "here" else "at ${v.ship.atName}" }
+  { t: v.clocks.earthYears, ord: 9, seq: 0, tau: v.clocks.shipYears, text: [[sp(Key, " ▶"), sp(Strong, " now: ${where}")]] }
+}
+
+pure func mapTitle(text: string, cw: int) -> [Span] = [sp(Dim, padText(text, cw))]
+
+pure func voyageScreen(v: View, vg: VoyageView, w: int, h: int) -> [[Span]] = {
+  let ch = if h > 0 && h < 36 then 8 else if w >= 100 then 14 else 11
+  let both = length(vg.sweeps) > 0
+  let cw = if both then maxInt(16, minInt(2 * ch, (w - 3) / 2 - 1)) else maxInt(16, minInt(2 * ch + 8, w - 2))
+  let across = routeAcross(vg, v.ship.x, v.ship.y, cw, ch)
+  let route = [mapTitle("route · ${fixed(across, 0)} ly across", cw)] ++ voyageMap(vg, v.ship.x, v.ship.y, cw, ch, false)
+  let reach = [mapTitle("reach · √ ly from Sol", cw)] ++ voyageMap(vg, v.ship.x, v.ship.y, cw, ch, true)
+  let maps = if both then beside(route, cw, 3, reach) else route
+  let mapsW = if both then 2 * cw + 3 else cw
+  let legend = voyageLegend(vg) ++ [[sp(Dim, "top-down; the route at true scale, the reach with Sol at the centre")]]
+  let rows = sortBy(rowBefore, map(\ist. match ist { (i, st) => stopRow(i, st) }, enumerate(vg.stops)) ++
+    map(\iw. match iw { (i, x) => sweepRow(i, x) }, enumerate(vg.sweeps)) ++ map(\il. match il { (i, x) => lookRow(i, x) }, enumerate(vg.looks)))
+  [voyageSummary(vg), []] ++
+  (if w - mapsW >= 40 then beside(maps, mapsW, 3, [[]] ++ wrapAll(legend, w - mapsW - 3)) else maps ++ [[]] ++ legend) ++ [[]] ++
+  [[sp(Ship, padTextLeft("ship y", 7)), sp(Dim, " │ "), sp(Earth, padTextLeft("Earth y", 7)), sp(Dim, " │ "), sp(Title, "the route, the sweeps and the lens looks")]] ++
+  flatMap(\r. vrowLines(r, w), rows ++ [nowRow(v)])
+}
 
 -- Gauges first, then numbers. Each cost has its own fixed bands, one pip per band reached, so a
 -- pip means the same on every card and short hops still differ (0.03, 0.62 and 2.07 ship years
@@ -1879,8 +2167,10 @@ pure func helpScreen(u: UiView, v: View, w: int) -> [[Span]] =
    [tx("   "), keycap("n"), tx(" write a note (it never changes the game)  "), keycap("q"), tx(" quit (the run is saved)")],
    [tx("   "), keycap("←"), keycap("→"), tx(" or "), keycap("Tab"), tx(" the panels  "), keycap("Esc"), tx(" or "), keycap("b"), tx(" home (the Bridge)  "), keycap("Enter"), tx(" opens a picked star's card")],
    [tx("   "), keycap("t"), tx(" watch tick: off · month · year; with a tick the timeline stops at each tick row until a key")],
-   [tx("   "), keycap("k"), tx(" the chart's lens: destinations · every find · heard · lens & sweep · arrived (from any panel: the finds)")],
-   [tx("   on a finds lens: "), keycap("K"), tx(" order (most interesting · kind · nearest · newest light)  "), keycap("F"), tx(" kind  "), keycap("H"), tx(" host star  "), keycap("D"), tx(" within  "), keycap("/"), tx(" search (again: clear it)")],
+   [tx("   "), keycap("k"), tx(if voyageOn(v) then " the chart's lens: destinations · every find · heard · lens & sweep · arrived · voyage (from any panel: the finds)" else " the chart's lens: destinations · every find · heard · lens & sweep · arrived (from any panel: the finds)")]] ++
+  (if voyageOn(v) then [[tx("   "), keycap("V"), tx(" the voyage: the route stop by stop, each sweep's reach and share of the sky, the lens looks, on a map and row by row (again: the destinations)")],
+    [tx("   "), sp(Good, "◎ visited"), tx(": a world the ship arrived at; its life and minds show what arriving found (✓ found · none seen · gone: only their end), not the light's odds")]] else []) ++
+  [[tx("   on a finds lens: "), keycap("K"), tx(" order (most interesting · kind · nearest · newest light)  "), keycap("F"), tx(" kind  "), keycap("H"), tx(" host star  "), keycap("D"), tx(" within  "), keycap("/"), tx(" search (again: clear it)")],
    [tx("   a number or "), keycap("↑"), keycap("↓"), tx(" picks a find; "), keycap("Enter"), tx(" opens its card (a find off the chart goes on it first: no clock moves); "), keycap("PgDn"), keycap("PgUp"), tx(" page")],
    [tx("   while time plays out, any key skips to the end of the timeline (Esc, when watching)")],
    [],

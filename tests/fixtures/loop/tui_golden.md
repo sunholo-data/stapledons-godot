@@ -34,7 +34,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
  ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
- ←→ panels  k finds  n note  q quit                                                                 
+ ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
 ## 1 · key `b`
@@ -69,7 +69,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
  ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
- ←→ panels  k finds  n note  q quit                                                                 
+ ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
 ## 2 · key `m`
@@ -79,7 +79,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
+ [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
@@ -104,7 +104,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
- ↑↓ stars  ←→ panels  k finds  Esc Bridge  n note  q quit                                           
+ ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
 
 ## 3 · key `1`
@@ -114,7 +114,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
+ [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       112 2 6  3  5         ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
@@ -148,7 +148,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  Esc Bridge  n note  q quit                                           
+ ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
 
 ## 4 · key `2`
@@ -158,7 +158,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
+ [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
@@ -192,7 +192,7 @@ reason card [2] ● Delta Pavonis · HZ world · biosignature · strong · 19.9 
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  Esc Bridge  n note  q quit                                           
+ ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
 
 ## 5 · key `1`
@@ -202,7 +202,7 @@ reason card [2] ● Delta Pavonis · HZ world · biosignature · strong · 19.9 
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
+ [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       112 2 6  3  5         ▶[1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
@@ -236,7 +236,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  Esc Bridge  n note  q quit                                           
+ ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
 
 ## 6 · key `2`
@@ -246,7 +246,7 @@ reason card [1] ● Lalande 21185 · HZ world · biosignature · strong · 8.3 l
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
+ [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
@@ -280,7 +280,7 @@ reason card [12] ○ Epsilon Eridani · HZ world · habitable zone · none · 10
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  Esc Bridge  n note  q quit                                           
+ ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
 
 ## 7 · key `9`
@@ -290,7 +290,7 @@ reason card [12] ○ Epsilon Eridani · HZ world · habitable zone · none · 10
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
+ [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
@@ -323,7 +323,7 @@ reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  Esc Bridge  n note  q quit                                           
+ ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
 
 ## 8 · key `9`
@@ -333,7 +333,7 @@ reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
  ship 0.00 y · captain 30.0 of 100 │ Earth 0.00 of 100,000 y │ 50.0 t free │ 0.0 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0                            
+ [k] ▸destinations 12  every find 34  heard 0  lens & sweep 0  arrived 0  voyage 1                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤       112 2 6  3  5          [1]  ● Lalande 21185 · HZ world  8.3   8.30      100%  1 in 17k
@@ -366,7 +366,7 @@ reason card [9] ● Alpha Centauri A · world 2 · biosignature · strong · 4.3
            [p] push                                                                                 
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
  ■ END     [e] at Sol                               ✉ ASK     [v] Archive                           
- ↑↓ stars  ←→ panels  k finds  Esc Bridge  n note  q quit                                           
+ ↑↓ stars  ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                 
 ```
 
 ## 9 · key `c` · step `9c`
@@ -430,7 +430,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ↑↓ ←→ k Esc n q                                 
+ ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
 ```
 
 ## 10 · key `p` · step `9p`
@@ -494,7 +494,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ↑↓ ←→ k Esc n q                                 
+ ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
 ```
 
 ## 11 · key `s` · step `9s`
@@ -558,7 +558,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ↑↓ ←→ k Esc n q                                 
+ ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
 ```
 
 ## 14 · note: short hop, the light is fresh
@@ -623,7 +623,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
            [1-12] another  [c] conserve                                                             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ↑↓ ←→ k Esc n q                                 
+ ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
 ```
 
 ## 15 · key `y` · step `y` · time passes
@@ -655,7 +655,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ⊙ SURVEY  [1] Flyby Scan                           ✉ ASK     [v] Archive                           
            [2] Orbital Survey (30d)                                                                 
- ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
+ ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                           
 ```
 
 ## 15 · after the crossing
@@ -698,7 +698,7 @@ decision Stopover Triage
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ⊙ SURVEY  [1] Flyby Scan                           ✉ ASK     [v] Archive                           
            [2] Orbital Survey (30d)                                                                 
- ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
+ ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                           
 ```
 
 ## 16 · key `i`
@@ -741,7 +741,7 @@ decision Stopover Triage
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ⊙ SURVEY  [1] Flyby Scan                           ✉ ASK     [v] Archive                           
            [2] Orbital Survey (30d)                                                                 
- ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
+ ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                           
 ```
 
 ## 17 · key `2` · step `2` · time passes
@@ -765,7 +765,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [h] home         ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ✉ ASK     [v] Archive                   ←→ k Esc n q                                               
+ ✉ ASK     [v] Archive                   ←→ k V Esc n q                                             
 ```
 
 ## 17 · after the crossing
@@ -803,7 +803,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [h] home         ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ✉ ASK     [v] Archive                   ←→ panels  k finds  n note  q quit                         
+ ✉ ASK     [v] Archive                   ←→ k V n q                                                 
 ```
 
 ## 18 · key `m`
@@ -813,7 +813,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [k] ▸destinations 13  every find 39  heard 0  lens & sweep 0  arrived 1                            
+ [k] ▸destinations 13  every find 39  heard 0  lens & sweep 0  arrived 1  voyage 2                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤        1 2 4 6  3 5          [1]  ● Lalande 21185 · HZ world 10.4   10.4      100%  1 in 17k
@@ -826,18 +826,19 @@ chance of life now                  destinations                       ly  light
       ┤                              [8]  ○ Barnard's Star · world 2  6.5   6.46        0%        0%
       ┤                              [9]  ○ Epsilon Indi · world 1    9.7   9.71        0%        0%
       ┤                              [10] ○ Ross 128 · world 1       10.3   15.5        0%        0%
-    0%┤      7 129 10                [11] ○ Ross 128 · world 2       10.3   15.5        0%        0%
+    0%┤◎     7 129 10                [11] ○ Ross 128 · world 2       10.3   15.5        0%        0%
       └──────────────────────────    [12] ○ Lacaille 9352 · world 1  10.4   10.4        0%        0%
        0           25         100    [h]  ⌂ Sol                       4.3   4.32         —         —
            distance (ly, √ scale)     13 of 39 shown · [k] all finds                                
   ◆ minds  ● life  ○ HZ only                                                                        
+  ◎ visited: life as found                                                                          
                                                                                                     
 press a star's number for its reason card: ship years, Earth years, mass, light on arrival          
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO      [1-12] star  [h] home         ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
- ✉ ASK     [v] Archive                   ↑↓ ←→ k Esc n q                                            
+ ✉ ASK     [v] Archive                   ↑↓ ←→ k V Esc n q                                          
 ```
 
 ## 19 · key `h`
@@ -847,7 +848,7 @@ press a star's number for its reason card: ship years, Earth years, mass, light 
  ship 0.70 y · captain 30.7 of 100 │ Earth 4.45 of 100,000 y │ 50.0 t free │ 4.3 ly from Sol        
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- [k] ▸destinations 13  every find 39  heard 0  lens & sweep 0  arrived 1                            
+ [k] ▸destinations 13  every find 39  heard 0  lens & sweep 0  arrived 1  voyage 2                  
                                                                                                     
 chance of life now                  destinations                       ly  light      life     minds
   100%┤        1 2 4 6  3 5          [1]  ● Lalande 21185 · HZ world 10.4   10.4      100%  1 in 17k
@@ -860,11 +861,12 @@ chance of life now                  destinations                       ly  light
       ┤                              [8]  ○ Barnard's Star · world 2  6.5   6.46        0%        0%
       ┤                              [9]  ○ Epsilon Indi · world 1    9.7   9.71        0%        0%
       ┤                              [10] ○ Ross 128 · world 1       10.3   15.5        0%        0%
-    0%┤      7 129 10                [11] ○ Ross 128 · world 2       10.3   15.5        0%        0%
+    0%┤◎     7 129 10                [11] ○ Ross 128 · world 2       10.3   15.5        0%        0%
       └──────────────────────────    [12] ○ Lacaille 9352 · world 1  10.4   10.4        0%        0%
        0           25         100   ▶[h]  ⌂ Sol                       4.3   4.32         —         —
            distance (ly, √ scale)     13 of 39 shown · [k] all finds                                
   ◆ minds  ● life  ○ HZ only                                                                        
+  ◎ visited: life as found                                                                          
                                                                                                     
 reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old                                   
                    ship years    Earth years    Earth/ship mass spent      light age at arrival     
@@ -877,7 +879,7 @@ reason card [h] ⌂ Sol · home · strong · 4.3 ly · light 4.32 y old
  ▶ GO      [1-12] star  [h] home  [c] conserve      ◉ LOOK    [1-12 g] lens  [G] survey             
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ↑↓ ←→ k Esc n q                                 
+ ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
 ```
 
 ## 20 · key `s` · step `hs`
@@ -934,7 +936,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ↑↓ ←→ k Esc n q                                 
+ ✉ ASK     [v] Archive                              ↑↓ ←→ k V Esc n q                               
 ```
 
 ## 21 · key `r`
@@ -960,7 +962,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ←→ panels  k finds  Esc Bridge  n note  q quit  
+ ✉ ASK     [v] Archive                              ←→ k V Esc n q                                  
 ```
 
 ## 22 · key `l`
@@ -999,7 +1001,7 @@ recent   ship y │ Earth y │ what
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ←→ panels  k finds  Esc Bridge  n note  q quit  
+ ✉ ASK     [v] Archive                              ←→ k V Esc n q                                  
 ```
 
 ## 23 · key `j`
@@ -1017,7 +1019,7 @@ your notes  (n writes one; they go into the run file beside your next move, neve
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ←→ panels  k finds  Esc Bridge  n note  q quit  
+ ✉ ASK     [v] Archive                              ←→ k V Esc n q                                  
 ```
 
 ## 24 · key `?`
@@ -1070,8 +1072,12 @@ keys   the action bar at the bottom always lists what you can do now, and every 
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
    [←][→] or [Tab] the panels  [Esc] or [b] home (the Bridge)  [Enter] opens a picked star's card   
    [t] watch tick: off · month · year; with a tick the timeline stops at each tick row until a key  
-   [k] the chart's lens: destinations · every find · heard · lens & sweep · arrived (from any panel:
-     the finds)                                                                                     
+   [k] the chart's lens: destinations · every find · heard · lens & sweep · arrived · voyage (from  
+     any panel: the finds)                                                                          
+   [V] the voyage: the route stop by stop, each sweep's reach and share of the sky, the lens looks, 
+     on a map and row by row (again: the destinations)                                              
+   ◎ visited: a world the ship arrived at; its life and minds show what arriving found (✓ found ·   
+     none seen · gone: only their end), not the light's odds                                        
    on a finds lens: [K] order (most interesting · kind · nearest · newest light)  [F] kind  [H] host
      star  [D] within  [/] search (again: clear it)                                                 
    a number or [↑][↓] picks a find; [Enter] opens its card (a find off the chart goes on it first:  
@@ -1092,7 +1098,7 @@ colours
            [1-12] another  [h] home  [c] conserve                                                   
            [s] cruise  [p] push                                                                     
  ◷ REST    [w] 1 y  [W] 10 y                        ≈ LISTEN  [d] 1 day  [a] 30 d                   
- ✉ ASK     [v] Archive                              ←→ panels  k finds  Esc Bridge  n note  q quit  
+ ✉ ASK     [v] Archive                              ←→ k V Esc n q                                  
 ```
 
 ## 25 · key `y` · step `y` · time passes
@@ -1118,7 +1124,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ◆ DECIDE  [1] Rotate Watch Into Parkland Rest      ✉ ASK     [v] Archive                           
            [2] Keep the Watch Roster                                                                
- ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
+ ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                           
 ```
 
 ## 25 · after the crossing
@@ -1165,7 +1171,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ◆ DECIDE  [1] Rotate Watch Into Parkland Rest      ✉ ASK     [v] Archive                           
            [2] Keep the Watch Roster                                                                
- ←→ panels  k finds  n note  q quit                                                                 
+ ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
 ## 26 · key `1` · step `1` · time passes
@@ -1195,7 +1201,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
  ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
- ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
+ ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                           
 ```
 
 ## 26 · after the crossing
@@ -1238,7 +1244,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
- ←→ panels  k finds  n note  q quit                                                                 
+ ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
 ## 27 · key `t`
@@ -1282,7 +1288,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
- ←→ panels  k finds  n note  q quit                                                                 
+ ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
 ## 28 · key `t`
@@ -1326,7 +1332,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
- ←→ panels  k finds  n note  q quit                                                                 
+ ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
 ## 29 · key `W` · step `W` · time passes
@@ -1426,7 +1432,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ◆ DECIDE  [1] Encourage Families                   ✉ ASK     [v] Archive                           
            [2] Hold the Charter's Rate                                                              
            [3] Restrict Births                                                                      
- ←→ panels  k finds  n note  q quit                                                                 
+ ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
 ## 32 · key <esc>
@@ -1481,7 +1487,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ◆ DECIDE  [1] Encourage Families                   ✉ ASK     [v] Archive                           
            [2] Hold the Charter's Rate                                                              
            [3] Restrict Births                                                                      
- ←→ panels  k finds  n note  q quit                                                                 
+ ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
 ## 33 · key `2` · step `2` · time passes
@@ -1546,7 +1552,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
- ←→ panels  k finds  n note  q quit                                                                 
+ ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
 ## 35 · key `t`
@@ -1590,7 +1596,7 @@ last arrival Alpha Centauri A · world 2: Sterile world, as the noise allowed  (
  ▶ GO      [1-12] star                   ◉ LOOK    [1-12 g] lens  [G] survey                        
  ◷ REST    [w] 1 y  [W] 10 y             ≈ LISTEN  [d] 1 day  [a] 30 d                              
  ■ END     [e] at Sol                    ✉ ASK     [v] Archive                                      
- ←→ panels  k finds  n note  q quit                                                                 
+ ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
 ## 36 · key `e` · step `e` · time passes
@@ -1611,7 +1617,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  the voyage is over: look back through the panels                                                   
- ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
+ ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                           
 ```
 
 ## 36 · after the crossing
@@ -1647,7 +1653,7 @@ which universe this was
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  the voyage is over: look back through the panels                                                   
- ←→ panels  k finds  n note  q quit                                                                 
+ ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
 ## 37 · key `b`
@@ -1683,7 +1689,7 @@ which universe this was
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  the voyage is over: look back through the panels                                                   
- ←→ panels  k finds  n note  q quit                                                                 
+ ←→ panels  k finds  V voyage  n note  q quit                                                       
 ```
 
 ## 38 · key `l`
@@ -1722,7 +1728,7 @@ recent   ship y │ Earth y │ what
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  the voyage is over: look back through the panels                                                   
- ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
+ ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                           
 ```
 
 ## 39 · key `q`
@@ -1761,5 +1767,5 @@ recent   ship y │ Earth y │ what
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  the voyage is over: look back through the panels                                                   
- ←→ panels  k finds  Esc Bridge  n note  q quit                                                     
+ ←→ panels  k finds  V voyage  Esc Bridge  n note  q quit                                           
 ```
