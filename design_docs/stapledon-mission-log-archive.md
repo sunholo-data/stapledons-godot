@@ -6904,3 +6904,77 @@ DECISIONS FOR MARK: D-128 (position of 7m-d; default A applied again) and D-129 
   3. Harness share over the last 20 log headlines (141 to 161; 0/20 tagged rows): 0 HARNESS, under one third.
 - **Record:** charter STATUS 161 added; STATUS 158 rotated to the end of the status archive (charter 647 → 647 lines, archive +2, `ITERATION 158` found there); R2-2c row re-tagged `[NEXT: renumber + C3b, iteration 161]` with the 2.21 collision and the six conflicted files; CURRENT GOAL names iteration 161. Sprint JSON C3 notes (passes stays null); the evaluation JSON; this log entry, the dashboard and the index.
 - **Next:** merge main `a9f7b70c` into PR #532 and move the work section, stays and the course correction from 2.21 to 2.22 (`civicMinor() + 1`), re-recording `stay_at_stop` and re-pinning `hello-pin`; then C3b with the judge's G/I/J/N survivors as tests. Mark: a dev-build look at PR #532, and D-185, D-186; D-180 to D-184 unchanged. Tonight's nightly runs on `a9f7b70c`, which carries Wave-10.
+
+## 162 — 2026-12-10 — R2-2c C3-R BUILT (PR #532, merge `1f05e5fe` + `4228fafa`): main through Wave-13 merged into #532 and the crew's work section moved from protocol 2.21 to 2.22, since attended Wave-10 took 2.21 for `civic`; 6 conflicted files resolved, `stay_at_stop` re-recorded, no other golden moved; judge MiniMax M3 95 PASS [PRODUCT]
+
+- **Progress**: R1 clauses 1–3 MET; clause 4 UNMET (AC12: O3 on #511 waits on Mark's dev-build OK; #511 re-read this fire: OPEN, head `4d87f9c5`, 0 comments, 0 reviews); clause 5 ongoing. R2 crew-work: #532 is mergeable with main again and no longer collides on a protocol minor. Goal (R1 bar) unmoved.
+- **Pick:** iteration 161's **Next**, which was to merge main into #532, move the work section to 2.22 and then build C3b. It was scoped at Gate 3 to the merge and renumber (C3-R), because the six-file semantic merge alone filled one executor run. C3b stays next. Clause map: no routable row moves clause 4. The nightly reds (rows 7bn, 7bo, 7bq–7bt) all wait on D-181 to D-184 and D-186.
+- **Preflight / observation:**
+  - Gate 0: armed, `sunholo-voight-kampff`, billing CLEAN, fire `stapledon-1796936138-64627`, attempt 1.
+  - #523 (13 comments) and #497 (29) were read whole, with no watermark files: 0 allowlisted directives.
+  - Step 6a rc 0, control 4:5, 0 crash notices, 1 transcript-scan notice (fire `stapledon-1796069021-20551`, already reported).
+  - The weekly sweep already ran this week (iteration 154). #523 was created 2026-12-07T22:39Z, after Monday 07:00 local, so no rotation.
+  - Skill: the resolved skill directory and the pin's copy both match `origin/dev` on all 14 files (silent per-file loop).
+  - Main and CI: origin/main was `3b6c5288` at Gate 1 with the fast tier green (`checks=1`). The record lived on PR #532's branch (iteration 161, `663bf76d`), newer than origin/main's log (157). Died-mid-flight traces: none.
+  - **Attended Wave-13 was in flight.** At Gate 2 the main checkout was on `feat/wave13-smooth-10min-4yr-streaming-hud`, with four antigravity worktrees (`feat/w13-*`, edited about 35 minutes earlier). Their union of 15 files did not include `sim/protocol.ail`, `bridge/sim_bridge.gd` or any of the six conflicted files, so the pick was clear under "How to use the loop". Wave-13 merged as #539 (`ea98e78c`) during the executor run, and the main checkout returned to `main`, clean.
+- **Reality check:** `git merge-tree` of `origin/main` (`3b6c5288`) into `663bf76d` gave the six conflicts iteration 161 predicted. Wave-11/12 had changed `sim/protocol.ail` again since `a9f7b70c` (+242/−106: `serveNewGame`, the line-based reach input, the ergosphere escape handoff). Main still has no minor above `civicMinor()` (2.21), so 2.22 was free.
+- **Design / plan:** none. The R2-2c plan covers the slice and the renumber follows the iteration 43–46 precedent. The controller wrote the executor directive (`/tmp/claude_exec_directive_iter162.txt`). The controller ran the merge (`git merge --no-commit --no-ff origin/main`) and the executor resolved the files, with no git writes of its own.
+- **Build:** executor Claude Sonnet 5.5 via the claude CLI recipe (`claude-role` scoped wrapper; probe rc 0). It ran 2,364 s with rc 0, 77 turns and 33,618 output tokens.
+  - `sim/protocol.ail` keeps `civicMinor()` and adds `workMinor() = civicMinor() + 1`.
+  - Hello negotiation: 22 reports `relativityPin()`, 21 reports `relativityPin()`, 20 reports `relativityPinReach()` (both 0.14.1 today). `sessionMinor` caps at 22.
+  - Main's `serveNewGame` gains the branch's crew work flag and `workFull` tail. `finishTick` takes main's signature plus `code: None` and the `< workMinor()` correction filter.
+  - Both input paths keep `match t.retry` and main's escape spline.
+  - The bridge has `WORK_MINOR = SESSION_MINOR = 22` and `CIVIC_MINOR = 21`.
+  - Tests renumbered: `stay_test`, the three protocol tests, `archive_health_test`, `earth_log_test` and `test_work_effects_mirror`. Main's `test_protocol_221.gd` now asserts SESSION_MINOR == WORK_MINOR and a hello of SESSION_MINOR. `correctionHiddenBelow21` became `correctionHiddenBelow22`, whose below case is civic 21.
+  - `stay_at_stop.ndjson`'s two work hellos went from 21 to 22. Re-recorded on arm64: 17 replies, all `ok`, stays paying; x86_64 seeded with the same bytes (the `c3020afc` precedent).
+  - `correctionLegacy`'s arrival digest was re-pinned (`102c944f…` → `899cb518…`). The no-crew 2.22 arrival tick now carries `civic`, and the plan and commit digest is unchanged.
+  - `mk/m5.mk` and the `hello-pin` text were updated, plus a CHANGELOG entry.
+  - Commit `1f05e5fe` (merge). Then `git merge origin/main` (`ea98e78c`, Wave-13) was clean, giving `4228fafa`, pushed. Commit message scanned for closing keywords (none; control fired). Branch-side staged files secret-scanned: `verdict=clean`, hits 0, control ok.
+- **Controller gates (outside any sandbox, on `4228fafa`, pinned rc.5 and Godot 4.7.2, nightly `rig/full` running alongside):** all rc 0.
+  - `ailang check --package sim` (241 files, 100 s) and `hello-pin` ("minors 21, 22 and 99 negotiate (22 is the newest) the manifest pin 0.14.1").
+  - `session-minor-guard session-minor-guard-controls` (29 rejected, 3 accepted) and `uid-guard` (562).
+  - `script-gate-lint` and `protocol-221-parity protocol-221-test` (PASS).
+  - `replay` (13 cases identical, 65 s) and `replay-compat` (4 compared, 9 skipped).
+  - `import`, then `sim-bridge` (110 passed, 0 failures).
+  - `crew-work-effects-test work-effects-mirror-test` (113/0) and `stay-test` (29/29, strict VM = interpreter, 314 s; names `correctionHiddenBelow22`).
+  - CI fast tier on `4228fafa`: success (run 48653986806), which also verifies the seeded x86_64 `stay_at_stop` golden.
+- **Evaluation:** judge MiniMax M3 (`pi:openrouter/minimax/minimax-m3` via `mission_pi_run.sh`, verdict `ok`, handshake preamble, `--max-seconds 3600 --tool-stall-seconds 1500`, 1,211 s, 137 tool executions). It ran in its own clone `../stapledons-godot-iter160-judge` at `4228fafa`.
+  - **Round 1: 95/100 PASS, 0 blocking** (`.ailang/state/evaluations/eval_R2-2C-CORRECTION_C3R_round_1_minimax.json`).
+  - 7 mutations: M1 (civic rung dropped from hello), M2 (`workMinor() = civicMinor()`), M3 (sessionMinor civic rung unreachable), M5 (bridge `WORK_MINOR := 21`), M7 (pin 0.13.0) and M8 (`civicMinor() = reachMinor()`) were killed. M6 (bridge `CIVIC_MINOR := 20`) survived `session-minor-guard`; the judge said `protocol-221-test` would kill it but did not run it.
+  - Criterion 5: it judged the `correctionLegacy` re-pin justified, because the structured checks (`zeroCorrection`, no quote, no `correction_days`, events `committed` only) still guard it.
+  - Unmeasured: mutations against the stay-test correction suite and its own `sim-bridge` run (time budget).
+  - **Controller reproduced M6 first-party:** with `CIVIC_MINOR := 20`, `make protocol-221-test` rc 2, `FAIL W10-3: SimBridge.CIVIC_MINOR == 21 and SESSION_MINOR >= CIVIC_MINOR`, 13 passed and 1 failure. Restored by `cmp`, then PASS. So all 7 mutations are killed by some gate.
+- **Routing evidence**
+
+  base=ea98e78cf71875b1c4441f9146ad9c6930b57b11@2026-12-10T22:03:34Z (Gate 4 `record gate4`; Gate 1's was `3b6c5288c0bd5e0284e1589f4c0b980572e419d2@2026-12-10T20:56:28Z`). The record goes on PR #532's branch at `4228fafa`, as iterations 158–161 did, written from `../stapledons-godot-iter158`.
+
+  Driver routing note: lanes degraded; planner: codex lane `gpt-6.2-sol` unusable (probe rc 75, over daily ration), handed to `pi:ollama/kimi-k3.1-pro:cloud`; executor: codex lane `gpt-6.2-sol` unusable (probe rc 75, over daily ration), handed to `claude:claude-sonnet-5-5`.
+
+  Resolver output (`resolve-role-spawn.sh`, this fire):
+  - executor: `recipe claude:claude-sonnet-5-5 declared:provider-pin`;
+  - evaluator: `reroute pi:openrouter/minimax/minimax-m3 generator-equals-judge` (the Sonnet evaluator would have judged a Sonnet executor);
+  - planner: `agent-tool opus fail-closed:no-doc`, not spawned because the C3 plan exists;
+  - designer: `recipe claude:claude-opus-5-5`, not spawned (no new design; rotation pointer unchanged at `claude:claude-opus-5-5`).
+
+  The operator's standing request asks for the Agent tool for every role as the routing table specifies, and makes the evaluator REQUIRED. The table routes this fire's executor through the claude CLI recipe and the evaluator through the pi recipe, and that is what ran. No role failed to spawn and no fallback was used. The judge (MiniMax) differs from both the executor (Sonnet) and the controller (Opus).
+  - Controller `claude:claude-opus-5-5` (tok: not reported; subscription).
+  - Executor `claude:claude-sonnet-5-5`: 33,618 output tok, 7,183,313 cache-read and 123,943 cache-write tok, 144 input tok; list-equivalent $1.55, subscription, quota bucket anthropic.
+  - Evaluator `pi:openrouter/minimax/minimax-m3`: 274,311 input, 36,691 output and 7,472,256 cache-read tok; **metered $0.57**.
+  - Metered total: **$0.57 of $5**.
+- **CI:** PR #532 stays a draft. It merges on the fast tier, the judge and Mark's dev-build OK (rule 4: Stay a while, the work readouts, GR heat and the port correction are visible). This fire changed no player-visible behaviour beyond the minor number.
+- **Ruled out:**
+  - Building C3b in the same fire. The merge alone took a 40-minute executor run and a 25-minute gate sweep under nightly load. C3b's bridge refactor and new replay are their own milestone.
+  - Asking Mark which PR keeps 2.21. #536 had merged and the precedent is that the loop row moves; no decision row.
+  - Rebasing instead of merging. #532 is a long-lived shared branch with pushed history; iterations 158 and 160 merged main the same way.
+  - Treating M6 as a surviving mutation. It is killed by `protocol-221-test`, reproduced above.
+  - Checking whether the no-crew 2.22 arrival reply equals a no-crew 2.21 one byte for byte, which would be a stronger reference than a re-pinned digest. Not measured this fire; noted for C3b's test pass.
+- **Retro:**
+  1. Instrument error, mine, caught before commit: I recorded iteration 161's judge JSON as never committed, because `git ls-tree origin/mission/stapledon-iter158` in the judge clone did not list it. That clone's `origin` is the local clone `../stapledons-godot-iter160-c1`, so its `origin/…` ref was stale, not GitHub. `git ls-files` and `git log` in the record clone show the file in `663bf76d`. Nothing was lost and the claim is withdrawn. A side clone's `origin` can be another local clone (the local-clone-origin memory), so read remote state with `git ls-remote https://github.com/…` or from the record clone.
+  2. Process: iteration 161's retro suggested adding "`git worktree list` on the main checkout" to the Gate-2 traces. This fire used it again, and it was what showed Wave-13's file set, so this is a second instance. It is still not a charter edit, because the check was already done by hand both times, but it is now the measured way to see an attended swarm.
+  3. Harness share over the last 20 log headlines (143 to 162): 0 HARNESS.
+- **Record:**
+  - Charter: STATUS 162 added; STATUS 159 rotated to the end of the status archive; R2-2c row re-tagged `[NEXT: C3b, iteration 162]` with the C3-R result; CURRENT GOAL names iteration 162.
+  - Sprint JSON C3 notes and commits; the evaluation JSON; this log entry, the dashboard and the index.
+- **Next:** C3b. The bridge resubmits a `correction_headroom` retry once at `dtau = 0`, holds the tick's record line and writes only the effective input (`make import`, `make sim-bridge`). Then the `course_correction` replay at **2.22** (the plan says 2.21; read it as 2.22), with the judge-161 survivors G, I, J and N as tests.
+  - Mark: a dev-build look at PR #532 (now through Wave-13), and D-185 and D-186; D-180 to D-184 unchanged.
+  - The nightly `rig/full` on `ea98e78c` started 21:30Z and is the first run with Wave-10 to Wave-13.
