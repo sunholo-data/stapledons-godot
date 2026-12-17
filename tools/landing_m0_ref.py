@@ -14,6 +14,10 @@ P_REF_BAR = 1.01325            # bar (biosphere 0.1.1 airDensityRel reference, V
 SWEEP_FACTOR = 1.0             # M_trans = E / (SWEEP_FACTOR * c^2); exact 1D u_cm=1 gives sqrt(2)+1=2.414
 SKIN_COUNT = 50.0              # shock formation length in relativistic ion skin depths (V28: 10..50, bracket 10..300)
 SHEET_FACTOR = 1.0             # head-on 1D pile-up multiplier on gamma^2*(1+beta^2)
+PROTON_GEV = 0.93827208816     # GeV (m_p c^2 = 938.272 MeV, higgs-bubble §1)
+PROFILE_SCALE = 70.0           # g/cm^2 (Gaisser-Hillas lambda, V26)
+LATERAL_SCALE = 80.0           # m (air shower Moliere radius scale at sea level, secondary/from memory)
+INTERACTION_DEPTH = 45.0       # g/cm^2 (N-14 nuclear interaction length in air, secondary/from memory)
 
 # --- Canon and atmosphere constants ---
 R_BUBBLE = 100.0               # m (HB-1)
@@ -298,6 +302,85 @@ def shock_formation_length_m(
     return n_skin * math.sqrt(gamma_rel) * ion_skin_depth_m(rho, mass_amu, charge_z, f_ion)
 
 
+# --- M0.3: Bound B (air showers) & Discriminator ---
+def reflected_nucleon_gev(phi: float, total: bool = True, sphere_mean: bool = False) -> float:
+    """Reflected nucleon energy in GeV (lab frame).
+
+    Pole kinetic = 2*sinh^2(phi)*m_p*c^2; sphere-averaged kinetic = sinh^2(phi)*m_p*c^2 (<cos^2 a> = 1/2).
+    """
+    sh = math.sinh(phi)
+    ke = (1.0 if sphere_mean else 2.0) * sh * sh * PROTON_GEV
+    return (ke + PROTON_GEV) if total else ke
+
+
+def track_energy_weighted_mean_gev(phi0: float, sphere_mean: bool = True) -> float:
+    """Energy-loss-weighted mean reflected kinetic energy per nucleon along deceleration from phi0 to rest.
+
+    Exact analytical integral: <u^2>_E = (gamma0 - 1)*(gamma0 + 2) / 3.
+    """
+    g0 = math.cosh(phi0)
+    u2_mean = (g0 - 1.0) * (g0 + 2.0) / 3.0
+    return (1.0 if sphere_mean else 2.0) * u2_mean * PROTON_GEV
+
+
+def xmax_superposition_g_cm2(e_nuc_gev: float, mass_a: int = 14) -> float:
+    """Heitler-Matthews superposition X_max anchored to V26 Auger/MC proton scale (780 g/cm^2 at 10^18 eV, D_e=60)."""
+    e_per_n = e_nuc_gev / float(mass_a)
+    return 780.0 + 60.0 * math.log10(e_per_n / 1.0e9)
+
+
+def gh_pdf(x_g_cm2: float, x0_g_cm2: float, xmax_g_cm2: float) -> float:
+    """Normalized Gaisser-Hillas longitudinal calorimetric deposition PDF (Gamma(a+1, lambda))."""
+    if x_g_cm2 <= x0_g_cm2:
+        return 0.0
+    a = (xmax_g_cm2 - x0_g_cm2) / PROFILE_SCALE
+    t = (x_g_cm2 - x0_g_cm2) / PROFILE_SCALE
+    if a <= 0.0:
+        return 0.0
+    log_p = a * math.log(t) - t - math.lgamma(a + 1.0) - math.log(PROFILE_SCALE)
+    return math.exp(log_p) if log_p > -700.0 else 0.0
+
+
+def _simpson_integrate(fn, lo: float, hi: float, n: int = 400) -> float:
+    if hi <= lo:
+        return 0.0
+    if n % 2 == 1:
+        n += 1
+    h = (hi - lo) / n
+    s = fn(lo) + fn(hi)
+    for i in range(1, n):
+        s += (4.0 if i % 2 == 1 else 2.0) * fn(lo + i * h)
+    return s * h / 3.0
+
+
+def shower_ground_fraction(x_inj_g_cm2: float, x_max_g_cm2: float, x_ground_g_cm2: float) -> float:
+    """Remaining calorimetric shower energy fraction reaching x >= x_ground (1 - CDF of normalized GH)."""
+    if x_ground_g_cm2 <= x_inj_g_cm2:
+        return 1.0
+    cdf = _simpson_integrate(lambda x: gh_pdf(x, x_inj_g_cm2, x_inj_g_cm2 + x_max_g_cm2), x_inj_g_cm2, x_ground_g_cm2, 600)
+    return max(0.0, min(1.0, 1.0 - cdf))
+
+
+def shower_pencil_radius_m(z_inj_km: float, gamma_eff: float, lateral_k: float = 1.5) -> float:
+    """Ground containment radius (m): quadrature of mirror R, reflection angle ~1/gamma_eff, and EM lateral spread."""
+    r_ang = (z_inj_km * 1000.0) / gamma_eff
+    r_lat = lateral_k * LATERAL_SCALE
+    return math.sqrt(R_BUBBLE * R_BUBBLE + r_ang * r_ang + r_lat * r_lat)
+
+
+def nuclear_interaction_length_m(rho: float) -> float:
+    """Hadronic interaction length in metres: (INTERACTION_DEPTH [g/cm^2] * 10 [kg/m^2 per g/cm^2]) / rho."""
+    return (INTERACTION_DEPTH * 10.0) / rho
+
+
+def local_scale_height_m(z_km: float) -> float:
+    """Local atmospheric density scale height -dz / d(ln rho) in metres."""
+    dz = 0.5
+    z0 = max(Z_MIN_KM, z_km - dz)
+    z1 = min(Z_MAX_KM, z_km + dz)
+    return ((z1 - z0) * 1000.0) / math.log(density_kg_m3(z0) / density_kg_m3(z1))
+
+
 # --- Preset definitions ---
 PRESETS = [
     ("1 kg @ 0.99c", 1.0, 1e-2),
@@ -548,6 +631,110 @@ def build_checks() -> list:
             f"(f_ion=1e-4: {l_form_70_weak:.0f}m); 150km N+: L_form={l_form_150:.0f}m; rho^-1/2 ratio={scale_ratio:.12f}"
         )
 
+    # --- M0.3: Bound B & Discriminator checks ---
+    def check_reflection_energy():
+        phi6 = rapidity_from_one_minus_beta(1e-6)
+        phi99 = rapidity_from_one_minus_beta(1e-2)
+        e_pole_tot = reflected_nucleon_gev(phi6, total=True, sphere_mean=False)
+        e_pole_ke = reflected_nucleon_gev(phi6, total=False, sphere_mean=False)
+        e_sph_ke = reflected_nucleon_gev(phi6, total=False, sphere_mean=True)
+        e_track_6 = track_energy_weighted_mean_gev(phi6, sphere_mean=True)
+        e_track_99 = track_energy_weighted_mean_gev(phi99, sphere_mean=True)
+        # Verify energy closure by quadrature: int_0^u0 (u / sqrt(1+u^2)) du == gamma0 - 1
+        u0_6 = math.sinh(phi6)
+        e_quad = _simpson_integrate(lambda u: u / math.sqrt(1.0 + u * u), 0.0, u0_6, 1000)
+        e_exact = 2.0 * (math.sinh(0.5 * phi6) ** 2)
+        # Nucleus (N-14, O-16) total energy vs per-nucleon
+        e_n14_pole = 14.0 * e_pole_ke
+        ok = (
+            abs(e_pole_tot - 9.383e5) / 9.383e5 < 2e-3
+            and abs(e_pole_tot - e_pole_ke - PROTON_GEV) < 1e-9
+            and abs(e_sph_ke / e_pole_ke - 0.5) < 1e-12
+            and abs(e_track_6 / e_sph_ke - 1.0 / 3.0) < 5e-3
+            and abs(e_quad - e_exact) / e_exact < 1e-5
+            and abs(e_n14_pole - 1.314e7) / 1.314e7 < 2e-3
+            and 15.0 < e_track_99 < 20.0
+        )
+        return ok, (
+            f"HB-60 pole={e_pole_tot:.4e}GeV, sph_ke={e_sph_ke:.4e}, track_mean_6n={e_track_6:.4e}GeV, "
+            f"N14={e_n14_pole:.3e}GeV, track_mean_99={e_track_99:.2f}GeV, closure={abs(e_quad-e_exact)/e_exact:.1e}"
+        )
+
+    def check_shower_ground():
+        phi6 = rapidity_from_one_minus_beta(1e-6)
+        phi99 = rapidity_from_one_minus_beta(1e-2)
+        # Check Auger/MC superposition controls at 10^18 eV (p=780, Fe=675 vs V26 680 g/cm^2)
+        xm_p18 = xmax_superposition_g_cm2(1e9, 1)
+        xm_fe18 = xmax_superposition_g_cm2(1e9, 56)
+        # Per-preset N-14 showers (track-weighted sphere mean energy per nucleon)
+        xm_6n = xmax_superposition_g_cm2(14.0 * track_energy_weighted_mean_gev(phi6, True), 14)
+        xm_6n_pole = xmax_superposition_g_cm2(14.0 * reflected_nucleon_gev(phi6, False, False), 14)
+        xm_99 = xmax_superposition_g_cm2(14.0 * track_energy_weighted_mean_gev(phi99, True), 14)
+        x_gnd = column_above_kg_m2(0.0) * 0.1  # kg/m^2 -> g/cm^2 = 1033.23
+        # Check normalization of GH PDF over [0, 3500] g/cm^2 and limiting depths
+        norm_gh = _simpson_integrate(lambda x: gh_pdf(x, 0.0, xm_6n), 0.0, 3500.0, 1200)
+        fg_lim0 = shower_ground_fraction(0.0, xm_6n, 0.0)
+        fg_lim_inf = shower_ground_fraction(0.0, xm_6n, 4000.0)
+        fg_6n = shower_ground_fraction(0.003, xm_6n, x_gnd)
+        fg_6n_pole = shower_ground_fraction(0.003, xm_6n_pole, x_gnd)
+        fg_99 = shower_ground_fraction(0.0001, xm_99, x_gnd)
+        z_max_6n, _ = altitude_for_column_km(xm_6n * 10.0)
+        z_max_99, _ = altitude_for_column_km(xm_99 * 10.0)
+        ok = (
+            abs(xm_p18 - 780.0) < 1e-9
+            and abs(xm_fe18 - 675.1) < 1.0
+            and abs(norm_gh - 1.0) < 1e-4
+            and fg_lim0 == 1.0 and fg_lim_inf < 1e-9
+            and 0.025 < fg_6n < 0.045
+            and 0.05 < fg_6n_pole < 0.09
+            and 0.0 < fg_99 < 0.005
+            and z_max_6n is not None and 4.5 < z_max_6n < 5.5
+            and z_max_99 is not None and 8.5 < z_max_99 < 9.5
+        )
+        return ok, (
+            f"GH_norm={norm_gh:.6f}, Xgnd={x_gnd:.1f}g/cm2; "
+            f"6n_track: Xmax={xm_6n:.1f}g/cm2({z_max_6n:.2f}km), fg={fg_6n:.4f} (pole Xmax={xm_6n_pole:.1f}, fg={fg_6n_pole:.4f}); "
+            f"0.99c(extrap): Xmax={xm_99:.1f}({z_max_99:.2f}km), fg={fg_99:.5f}"
+        )
+
+    def check_shower_width():
+        phi6 = rapidity_from_one_minus_beta(1e-6)
+        phi99 = rapidity_from_one_minus_beta(1e-2)
+        g6 = math.cosh(phi6)
+        g99 = math.cosh(phi99)
+        r_heavy = shower_pencil_radius_m(87.2, g6)
+        r_1kg6 = shower_pencil_radius_m(162.8, g6)
+        r_99 = shower_pencil_radius_m(167.7, g99)
+        ok = (
+            abs(r_heavy - 199.0) / 199.0 < 0.03
+            and abs(r_1kg6 - 278.0) / 278.0 < 0.03
+            and abs(r_99 - 23658.0) / 23658.0 < 0.02
+        )
+        return ok, f"R_pencil: heavy(87km)={r_heavy:.1f}m, 1kg@6n(163km)={r_1kg6:.1f}m, 1kg@0.99c(168km)={r_99/1000:.2f}km"
+
+    def check_regime_length():
+        # Discriminator across altitude bins: compare L_form, L_overlap (=H_rho), L_nuc
+        rho70 = density_kg_m3(70.0)
+        rho150 = density_kg_m3(150.0)
+        lnuc_70 = nuclear_interaction_length_m(rho70)
+        lnuc_150 = nuclear_interaction_length_m(rho150)
+        h_70 = local_scale_height_m(70.0)
+        h_150 = local_scale_height_m(150.0)
+        lf_70_ion = shock_formation_length_m(rho70, 707.107, 28.0, 1.0, 1.0)
+        lf_150_weak = shock_formation_length_m(rho150, 707.107, 14.0, 1.0, 1e-4)
+        # Verify BOTH orderings occur:
+        # 70 km ionised: L_form < L_overlap << L_nuc (Bound A supported under pre-ionisation)
+        # 150 km weakly ionised: L_overlap < L_form << L_nuc (local shock formation fails; streams down / Bound B)
+        ok = (
+            abs(lnuc_70 - 5.433e6) / 5.433e6 < 0.02
+            and lf_70_ion < h_70 < lnuc_70
+            and h_150 < lf_150_weak < lnuc_150
+        )
+        return ok, (
+            f"70km(ion): L_form={lf_70_ion:.1f}m < H={h_70:.0f}m << L_nuc={lnuc_70:.2e}m | "
+            f"150km(weak): H={h_150:.0f}m < L_form={lf_150_weak:.2e}m << L_nuc={lnuc_150:.2e}m"
+        )
+
     add("atmos.monotone", check_atmos_monotone)
     add("atmos.roundtrip", check_atmos_roundtrip)
     add("atmos.sea_level", check_atmos_sea_level)
@@ -558,6 +745,10 @@ def build_checks() -> list:
     add("shell.transition", check_shell_transition)
     add("sheet.ratio", check_sheet_ratio)
     add("shock.length", check_shock_length)
+    add("reflection.energy", check_reflection_energy)
+    add("shower.ground", check_shower_ground)
+    add("shower.width", check_shower_width)
+    add("regime.length", check_regime_length)
     return checks
 
 

@@ -79,10 +79,10 @@
         "G1 checks HB-60, superposition, measured X_max comparison, normalized profiles, energy closure, ground fractions and pencil widths for each preset.",
         "G1 compares formation, overlap and nuclear interaction lengths and density ratios by altitude. G2 detects reflection, profile, width and interaction mutants."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-17",
+      "completed": "2026-12-17",
+      "notes": "G1: 14 passed, 0 failed (HB-60 9.3827e5 GeV, closure 6e-6; GH norm 1.000000; 6n track Xmax=551.7 g/cm2 at 4.98km, fg=3.91%, pole fg=5.99%; 0.99c extrap Xmax=314.3, fg=0.19%; R_pencil 199m/278m/23.7km; both discriminator orderings verified); G2 M0.3 drills (PROTON_GEV, PROFILE_SCALE, LATERAL_SCALE, INTERACTION_DEPTH): all red/green; V31 appended."
     },
     {
       "id": "M0.4",
