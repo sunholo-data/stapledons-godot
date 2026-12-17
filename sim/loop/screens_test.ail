@@ -5,11 +5,11 @@ module stapledons/sim/loop/screens_test
 -- its numbers are made up for layout, and no screen computes any of them. `screensVm` runs
 -- every check on the strict VM and the interpreter; `screensDemo` prints every screen in line
 -- mode, compared with tests/fixtures/loop/screens_golden.txt.
-import ./types (LensedView, HoleView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView, CrewView,
+import ./types (shownHigher, LensedView, HoleView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView, CrewView,
   CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost, FindView)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
   screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems, holeLine, mindsLine, sparkline, barIcons, hopSpeedsShown,
-  chartRows, findClass, focusPage, renderScrolled, barItems, barNav, defaultQuery)
+  chartRows, findClass, focusPage, renderScrolled, barItems, barNav, defaultQuery, queryFor)
 import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits)
 import ./draw (lineCells, cells)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext)
@@ -69,7 +69,7 @@ pure func hs() -> HindsightView = {
 }
 
 export pure func baseView() -> View = {
-  kernel: "loop-kernel-0.1.0", setupId: "standard", seed: 7, phase: "docked",
+  kernel: "loop-kernel-0.1.0", setupId: "standard", destRank: "interest", seed: 7, phase: "docked",
   clocks: { shipYears: 4.2, earthYears: 4210.0, captainAge: 34.2, endAge: 100.0, earthClockYears: 100000.0, earthYearsLeft: 95790.0, newestLightYears: 4198.0, newestLightAgeYears: 12.0 },
   ship: { at: "sol", atName: "Sol", x: 0.0, y: 0.0, z: 0.0, distanceFromSolLy: 0.0, freeMassKg: 20000.0, startMassKg: 20000.0, water: 0.8, garden: 0.6, cohesion: 0.7,
           archiveTrust: 0.5, signalIntel: 0.2, calibration: 0.4, legsFlown: 0, radiatorK: 300.0, hotRadiatorsAt: None, baskKgPerYear: 0.0203, baskedKg: 0.0 },
@@ -751,7 +751,7 @@ pure func fakeFind(i: int) -> FindView = {
   let via = if i == 5 then "arrived" else if i % 11 == 0 then "swept" else if i % 13 == 0 then "lensed" else if kind == "techno" then "heard" else "imaged"
   { world: "w${show(i)}", host: "h${show(i)}", name: if i % 5 == 0 then "Gliese ${show(i)} b" else "Gaia DR3 ${show(h * 7)}${show(i)} · HZ world", kind: kind, sure: if i % 2 == 0 then "hint" else "strong",
     hostClass: if i % 3 == 0 then "M" else "FGK", via: via, signals: if kind == "techno" then ["leakage", "technosignature: candidate"] else if kind == "bio" then ["planet", "o2_ch4"] else ["planet"],
-    distanceLy: d, fromSolLy: d + 1.0, lightAgeYears: d + intToFloat(i % 50), livingNow: if kind == "bio" then 0.6 else 0.1, techNow: if kind == "techno" then 0.3 else 0.0,
+    distanceLy: d, fromSolLy: d + 1.0, lightAgeYears: d + intToFloat(i % 50), livingNow: if kind == "bio" then 0.6 else 0.1 + intToFloat(h % 5) / 100.0, techNow: if kind == "techno" then 0.3 else intToFloat(h % 97) / 1000000.0,
     chart: if i >= 1 && i <= 12 then i else 0 }
 }
 
@@ -766,6 +766,23 @@ pure func findsUi() -> Ui = (keys(initialUi(), findsView(), ["k"])).ui
 pure func rowsOf(u: Ui) -> [FindView] = chartRows(findsView(), u.chart)
 
 pure func worldAt(u: Ui, n: int) -> string = match drop(n - 1, rowsOf(u)) { f :: _ => f.world, [] => "" }
+
+-- The interest order (Mark, 2026-12-17): heard minds first, then the chance of minds now falling, ties
+-- by the chance of life falling, then nearest; chances compared as the rows show them.
+pure func mindsThenChances(fs: [FindView]) -> bool = match fs {
+  a :: rest => (match rest {
+    b :: _ => (if a.kind == "techno" then true else b.kind != "techno" && (shownHigher(a.techNow, b.techNow) < 0 || (shownHigher(a.techNow, b.techNow) == 0
+      && (shownHigher(a.livingNow, b.livingNow) < 0 || (shownHigher(a.livingNow, b.livingNow) == 0 && a.distanceLy <= b.distanceLy))))) && mindsThenChances(rest),
+    [] => true }),
+  [] => true
+}
+
+pure func classesInOrder(fs: [FindView]) -> bool = match fs {
+  a :: rest => (match rest { b :: _ => classN(a) <= classN(b) && classesInOrder(rest), [] => true }),
+  [] => true
+}
+
+pure func classN(f: FindView) -> int = if findClass(f) == "minds" then 0 else if findClass(f) == "life" then 1 else 2
 
 pure func ascending(xs: [float]) -> bool = match xs { a :: rest => (match rest { b :: _ => a <= b && ascending(rest), [] => true }), [] => true }
 
@@ -784,8 +801,9 @@ pure func checkFindsQuery() -> bool = {
   let v = findsView()
   let u = findsUi()
   let minds = (keys(u, v, ["F"])).ui
-  let near = (keys(u, v, ["K"])).ui
-  let light = (keys(u, v, ["K", "K"])).ui
+  let byKind = (keys(u, v, ["K"])).ui
+  let near = (keys(u, v, ["K", "K"])).ui
+  let light = (keys(u, v, ["K", "K", "K"])).ui
   let m20 = (keys(u, v, ["H", "H", "D"])).ui
   let gl = searched(u, "gliese 1")
   let arrived = chartRows(v, { u.chart | lens: "arrived" })
@@ -796,6 +814,10 @@ pure func checkFindsQuery() -> bool = {
     all(\f. f.via == "arrived", arrived) && length(arrived) == 1,
     all(\f. findClass(f) == "minds", rowsOf(minds)) && length(rowsOf(minds)) > 0,
     ascending(map(\f. f.distanceLy, rowsOf(near))), ascending(map(\f. f.lightAgeYears, rowsOf(light))),
+    u.chart.sort == "interest" && byKind.chart.sort == "kind" && (keys(u, v, ["K", "K", "K", "K"])).ui.chart.sort == "interest",
+    mindsThenChances(rowsOf(u)) && map(\f. f.world, rowsOf(u)) != map(\f. f.world, rowsOf(byKind)),
+    classesInOrder(rowsOf(byKind)),
+    queryFor("kind").sort == "kind" && queryFor("interest") == defaultQuery(),
     all(\f. f.hostClass == "M" && f.distanceLy <= 20.0, rowsOf(m20)) && length(rowsOf(m20)) > 0,
     all(\f. contains(toLower(f.name), "gliese 1"), rowsOf(gl)) && length(rowsOf(gl)) > 0 && gl.field == None,
     length(rowsOf((keys(gl, v, ["/"])).ui)) == findsCount() && (keys(gl, v, ["/"])).ui.field == None,
@@ -859,6 +881,23 @@ pure func checkFindsBar() -> bool = {
 test "findsBar: every key of the finds view is in the tap bar" { checkFindsBar() }
 
 
+-- The interest order (Mark, 2026-12-17) is read off the rows: the Plans list shows each destination's
+-- chance of minds (a column at 100, beside the name or under its costs below 80, never cut), only in a
+-- game that ranks by interest; a run recorded before shows its Plans as played.
+pure func checkPlansMinds() -> bool = {
+  let v = baseView()
+  let old = { v | destRank: "kind" }
+  let n = length(filter(\c. c.kind != "home" && c.kind != "hole", v.candidates))
+  let at = \w. frameOf(defaultProfile(), Plans, v, 0, w, 0)
+  allOf([
+    contains(at(100), "light age      minds"), not contains(frameOf(defaultProfile(), Plans, old, 0, 100, 0), "light age"),
+    widthsOk(at(100), 100), widthsOk(at(60), 60), widthsOk(at(48), 48),
+    length(filter(\l. contains(l, "  minds "), split(at(60), "\n"))) >= n, length(filter(\l. contains(l, "  minds "), split(at(48), "\n"))) >= n,
+    not contains(frameOf(defaultProfile(), Plans, old, 0, 60, 0), "  minds ")
+  ])
+}
+test "plansMinds: the Plans rows show each destination's chance of minds in a game ranked by interest, at 100, 60 and 48 columns, never cut" { checkPlansMinds() }
+
 export pure func screensVm(n: int) -> string =
-  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard() && checkFindsQuery() && checkFindsPick() && checkFindsFrames() && checkFindsBar()
+  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard() && checkFindsQuery() && checkFindsPick() && checkFindsFrames() && checkFindsBar() && checkPlansMinds()
   then "screens-ok" else "screens-BAD"

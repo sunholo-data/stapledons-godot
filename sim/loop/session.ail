@@ -18,7 +18,7 @@ import ./types (View, Event, Setup, VoiceAsk, VoiceReply, defaultSetup, kernelVe
 import ./tui (Ui, Outcome, initialUi, uiView, onKey, afterStep, actionKind, onRefused, ribbonDone, ribbonRows, frame, endDigits, lineEvents)
 import ./picture (PictureRef, pictureOf, shortKey, canonical as canonicalOf, holePictureOf, holeWorld, pictureWhere, pictureMade)
 import ./media (CueRef, CueRec, cuesOf, cueOf, spireCue, cueRunLine, isCueRunLine, cueRecOf)
-import ./screens (ScreenId, Timeline, Profile, profileNamed, render, frameText, frameAnsi, screenName)
+import ./screens (ScreenId, Timeline, Profile, profileNamed, render, frameText, frameAnsi, screenName, queryFor)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import std/json (Json, encode, decode, jo, ja, kv, js, jint, jb, get, getString, getInt, getNumber, getBool)
@@ -87,7 +87,7 @@ export pure func startIn(seed: int, setup0: Setup, cat: Catalogue, profileName: 
   let setup = { setup0 | stars: cat.id }
   let st = newGameIn(seed, setup, cat)
   let p = profileNamed(profileName)
-  let s0 = { seed: seed, setup: setup, profile: p, st: st, v: observe(st), ui: initialUi(), inputs: [], pending: [], md: [], keys: [], steps: 0, live: false, waiting: None, pictures: false, wantPicture: None, shown: [], painting: [], media: false, cues: [], cuesSent: 0, stars: cat }
+  let s0 = { seed: seed, setup: setup, profile: p, st: st, v: observe(st), ui: { initialUi() | chart: queryFor(setup.destRank) }, inputs: [], pending: [], md: [], keys: [], steps: 0, live: false, waiting: None, pictures: false, wantPicture: None, shown: [], painting: [], media: false, cues: [], cuesSent: 0, stars: cat }
   let starsNote = if cat.id == embeddedId() then "" else " · stars ${cat.id}"
   { s0 | md: ["# Stapledon's Voyage, loop lab: seed ${show(seed)}\n\n${kernelVersion()} · setup ${setup.setupId}${starsNote} · screen profile ${p.name} · ${show(transcriptWidth())} columns\n", section("start", frameNow(s0))] }
 }

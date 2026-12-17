@@ -6,7 +6,7 @@ module stapledons/sim/loop/view
 -- not import sim/loop/truth.ail, stateAt or worlds/history (`make loop-firewall`), and
 -- loop-test viewHasNoTruth checks that scrambling the truth leaves the View byte-identical.
 
-import stapledons/sim/loop/types (LensedView, FindView, View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
+import stapledons/sim/loop/types (Interest, byInterest, LensedView, FindView, View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, BiosphereView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
   CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView)
 import stapledons/sim/loop/hole (holeName, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
@@ -203,6 +203,7 @@ pure func biologyOf(s: GameState) -> BiologyView = {
 export pure func observe(s: GameState) -> View = {
   kernel: kernelVersion(),
   setupId: s.setup.setupId,
+  destRank: s.setup.destRank,
   seed: s.seed,
   phase: phaseName(s.phase),
   clocks: clocksOf(s),
@@ -240,13 +241,19 @@ export pure func observe(s: GameState) -> View = {
 -- ------------------------------------------------------------------ every find (loop-real-chart M5)
 
 -- Every world the ship holds a belief about and knows where it is (its own records, never the truth:
--- D-68), with how it came to know it and its key on the chart if it is there. Minds, then life, then
--- the habitable zone, each nearest first (the chart's own order), then by id.
+-- D-68), with how it came to know it and its key on the chart if it is there. In the chart's own order
+-- (Setup.destRank): the most interesting first (types.interestBefore); in a run recorded before it,
+-- minds, then life, then the habitable zone, each nearest first, then by id.
 pure func kindRankOf(k: string) -> int = if k == "techno" then 0 else if k == "bio" then 1 else 2
 
 pure func findBefore(a: FindView, b: FindView) -> int =
   if kindRankOf(a.kind) != kindRankOf(b.kind) then kindRankOf(a.kind) - kindRankOf(b.kind)
   else if a.distanceLy < b.distanceLy then 0 - 1 else if a.distanceLy > b.distanceLy then 1 else compare(a.world, b.world)
+
+pure func interestOfFind(f: FindView) -> Interest = { techno: f.kind == "techno", minds: f.techNow, life: f.livingNow, ly: f.distanceLy, world: f.world }
+
+pure func findOrder(rank: string, fs: [FindView]) -> [FindView] =
+  if rank == "interest" then byInterest(interestOfFind, fs) else sortBy(findBefore, fs)
 
 pure func chartShown(s: GameState) -> bool = match s.phase { Docked => true, Planned(_) => true, Survey(_) => true, _ => false }
 
@@ -278,7 +285,7 @@ export pure func findsOf(s: GameState) -> [FindView] = {
   let lensed = flagged(map(\l. l.world, s.lensLooks));
   let visited = flagged(s.visited ++ map(\h. h.world, s.hindsights));
   let keys = M.fromList(if chartShown(s) then map(\o. (o.world, o.index), filter(\o. not noWorld(o), s.options)) else []);
-  sortBy(findBefore, flatMap(\wb. findOf(s, pos, swept, lensed, visited, keys, wb), s.beliefs))
+  findOrder(s.setup.destRank, flatMap(\wb. findOf(s, pos, swept, lensed, visited, keys, wb), s.beliefs))
 }
 
 -- ------------------------------------------------------------------ the rogue hole (§1.7)
@@ -441,7 +448,7 @@ pure func needsJ(n: NeedsView) -> Json =
     kv("crew_need_tightness", jnum(n.crewNeedTightness))])
 
 export pure func viewJson(v: View) -> Json =
-  jo([kv("kernel", js(v.kernel)), kv("setup_id", js(v.setupId)), kv("seed", jint(v.seed)), kv("phase", js(v.phase)),
+  jo([kv("kernel", js(v.kernel)), kv("setup_id", js(v.setupId)), kv("dest_rank", js(v.destRank)), kv("seed", jint(v.seed)), kv("phase", js(v.phase)),
     kv("clocks", clocksJ(v.clocks)), kv("ship", shipJ(v.ship)), kv("needs", needsJ(v.needs)),
     kv("candidates", ja(map(candidateJ, v.candidates))), kv("home", match v.home { Some(h) => candidateJ(h), None => jn() }),
     kv("plan", match v.plan { Some(p) => jo([kv("world", js(p.world)), kv("name", js(p.name)), kv("profile", js(p.profile)), kv("cost", costJson(p.cost))]), None => jn() }),

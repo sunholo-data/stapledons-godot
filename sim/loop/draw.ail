@@ -20,6 +20,7 @@ import std/math (floor, round, floatToInt, intToFloat, bitwiseOr, minInt, maxInt
 import std/array as A
 import std/map as M
 import std/option (Option, Some, None)
+import ./types (oneInShown, percentShown)
 
 -- ------------------------------------------------------------------ spans and colour
 
@@ -163,13 +164,12 @@ export pure func kilograms(x: float) -> string =
 -- whole percentage; under 1% as "1 in N", N to two significant figures ("1 in 30,000"); under one
 -- in a million "<1 in a million". Only an exact zero reads 0% (playtest 1: "minds 0%" stood for
 -- about 1 in 30,000).
-pure func sig2(n: float) -> int = if n < 100.0 then roundInt(n) else 10 * sig2(n / 10.0)
-
-pure func oneIn(f: float) -> int = sig2(1.0 / f)
+-- (types.percentShown, oneInShown: the interest order compares chances as they are shown here.)
+pure func oneIn(f: float) -> int = oneInShown(f)
 
 export pure func chance(f: float) -> string =
   if f <= 0.0 then "0%"
-  else if f >= 0.01 then "${show(roundInt(f * 100.0))}%"
+  else if f >= 0.01 then "${show(percentShown(f))}%"
   else if f < 0.000001 then "<1 in a million"
   else "1 in ${thousands(oneIn(f))}"
 

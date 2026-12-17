@@ -6,7 +6,7 @@ module stapledons/sim/loop/loop_test
 -- `make loop-parity` runs them on the strict VM and the interpreter and compares the bytes.
 -- A test module, not a client: it may read GameState internals and the truth to check them.
 
-import stapledons/sim/loop/types (WorldLookView, Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears)
+import stapledons/sim/loop/types (Interest, interestBefore, shownHigher, FindView, WorldLookView, Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears)
 import stapledons/sim/loop/look (tidalLockGyr)
 import stapledons/sim/loop/picture (Cond, PictureRef, BioKey, conditions, conditionsWith, keyOf, canonical, promptOf, pictureOf, distance, condsOfCanonical, starBucket, holeConds, holeCanonical, isHolePicture)
 import stapledons/sim/loop/hole (holeAt, holeStartLy, holeId, holeBeta)
@@ -69,9 +69,14 @@ import std/math (absFloat, ceil, floatToInt, floor, intToFloat, sqrt)
 
 -- The clocks' own mechanics without the people aboard (L2 checks the people on their own): a
 -- wait or a leg runs to its end unless a limit stops it.
-pure func quietSetup() -> Setup = { defaultSetup() | life: false }
+-- The scenario checks were written on the chart's order before the interest order (Setup.destRank
+-- "kind": seed 7's 1 is Alpha Centauri A at 4.3 ly, its 2 Lalande 21185). They test other rules, so
+-- they keep that chart; destRank tests the interest order every new game has.
+pure func kindChart() -> Setup = { defaultSetup() | destRank: "kind" }
 
-pure func testSetup() -> Setup = { defaultSetup() | setupId: "test-dilemma", testDilemmaAt: Some(0.5) }
+pure func quietSetup() -> Setup = { kindChart() | life: false }
+
+pure func testSetup() -> Setup = { kindChart() | setupId: "test-dilemma", testDilemmaAt: Some(0.5) }
 
 pure func phaseOf(s: GameState) -> string = (observe(s)).phase
 
@@ -155,7 +160,7 @@ pure func checkCostsBound(s0: GameState) -> bool {
   checkCostsBoundAt(s0) && commitOk && flown
 }
 
-test "costsBound: every legal plan carries the burn profile's own costs, and flying it moves the clocks by them" { checkCostsBound(newGame(7, defaultSetup())) }
+test "costsBound: every legal plan carries the burn profile's own costs, and flying it moves the clocks by them" { checkCostsBound(newGame(7, kindChart())) }
 
 -- ------------------------------------------------------------------ L0b: skipStops (AC5)
 
@@ -647,7 +652,7 @@ pure func lastIndex(v: View) -> int = foldl(\m c. if c.index > m then c.index el
 pure func checkChoicesFit(seed: int, w: int, h: int) -> bool {
   let small = \st. \s. \sel. framed(st, s, sel, w, h);
   let fitsFrame = \ls. length(ls) <= h;
-  let s0 = newGame(seed, defaultSetup());
+  let s0 = newGame(seed, kindChart());
   let v0 = observe(s0);
   -- docked at Sol: the Plans list (every destination with its cruise costs, the waits and the end)
   let plans0 = small(s0)(Plans)(0);
@@ -701,12 +706,12 @@ pure func withNotes(ks: [string]) -> [Input] =
   map(\k. if k == "y" then noted(k, "committing; how old is that light?") else input(k), ks)
 
 pure func checkReplayIdentical(seed: int) -> bool {
-  let s0 = newGame(seed, defaultSetup());
+  let s0 = newGame(seed, kindChart());
   let (live, keys) = driveSettled(s0, twoLegIntents());
-  let plain = replay(seed, defaultSetup(), map(input, keys));
-  let notedRun = replay(seed, defaultSetup(), withNotes(keys));
-  let again = replay(seed, defaultSetup(), map(input, keys));
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, inputs: withNotes(keys) };
+  let plain = replay(seed, kindChart(), map(input, keys));
+  let notedRun = replay(seed, kindChart(), withNotes(keys));
+  let again = replay(seed, kindChart(), map(input, keys));
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, destRank: "kind", inputs: withNotes(keys) };
   let fromFile = match decodeRun(encodeRun(run)) {
     Ok(r2) => length(r2.inputs) == length(keys) && encodeRun(r2) == encodeRun(run)
       && (match replayRun(r2) { Ok(rp) => replayDigest(rp) == replayDigest(plain), Err(_) => false }),
@@ -1237,7 +1242,7 @@ pure func stripShown(st: GameState, w: int, h: int) -> bool {
 pure func stripEverywhere(st: GameState) -> bool = stripShown(st, 100, 30) && stripShown(st, 80, 24)
 
 pure func checkStatusStrip(seed: int) -> bool {
-  let s0 = newGame(seed, defaultSetup());
+  let s0 = newGame(seed, kindChart());
   let planned = press(s0, "1s");
   let (sd, _) = drive(newGame(seed, testSetup()), ["1s", "y"]);
   let (ss, _) = driveSettled(s0, ["1s", "y"]);
@@ -2443,7 +2448,7 @@ pure func checkChartFinds(seed: int) -> bool {
         let ks = ["@${w}"] ++ (match opt { Some(c) => ["${show(c.index)}s"], None => [] });
         let live = foldl(\acc k. match acc { Ok((s, _)) => stepKey(s, k), Err(e) => Err(e) }, Ok((s0, [])), ks);
         let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: s0.setup.universe, life: s0.setup.life, beacons: s0.setup.beacons, stars: "embedded",
-          hotRadiators: s0.setup.hotRadiators, surveyRules: s0.setup.surveyRules, hopSpeeds: s0.setup.hopSpeeds, chartFinds: true, inputs: map(input, ks) };
+          hotRadiators: s0.setup.hotRadiators, surveyRules: s0.setup.surveyRules, hopSpeeds: s0.setup.hopSpeeds, chartFinds: true, destRank: s0.setup.destRank, inputs: map(input, ks) };
         any(\a. a.key == "@" && a.kind == "chart", v0.actions)
           && s1.t == s0.t && s1.tau == s0.tau && show(s1.ledger) == show(s0.ledger)
           && (match opt { Some(c) => c.index > length(v0.candidates) && any(\a. a.key == "${show(c.index)}s", v1.actions), None => false })
@@ -2462,10 +2467,61 @@ pure func checkChartFinds(seed: int) -> bool {
   }
 }
 
+-- ------------------------------------------------------------------ the interest order (Setup.destRank)
+
+-- Mark, 2026-12-17: "sort the list of destinations be interesting? obviously chances of minds etc top".
+-- A new game's chart offers the twelve most interesting worlds the ship knows (types.interestBefore:
+-- a heard technosignature, then the chance of minds now, then of life now, then nearest), in that
+-- order, and no find left off it is more interesting than the last offered; View.finds is in the same
+-- order. A run recorded before it (no "dest_rank" in its header) decodes to "kind" and replays with
+-- the chart by kind then nearest, as played. The chances compared are the ones the list shows.
+pure func interestOfCand(c: CandidateView) -> Interest = { techno: c.kind == "techno", minds: c.techNow, life: c.livingNow, ly: c.distanceLy, world: c.world }
+pure func interestOfFindV(f: FindView) -> Interest = { techno: f.kind == "techno", minds: f.techNow, life: f.livingNow, ly: f.distanceLy, world: f.world }
+
+pure func inOrder(before: (Interest, Interest) -> int, xs: [Interest]) -> bool = match xs {
+  a :: rest => (match rest { b :: _ => before(a, b) < 0 && inOrder(before, rest), [] => true }),
+  [] => true
+}
+
+pure func kindRankT(k: string) -> int = if k == "techno" then 0 else if k == "bio" then 1 else 2
+
+pure func byKindThenNearest(cs: [CandidateView]) -> bool = match cs {
+  a :: rest => (match rest { b :: _ => (kindRankT(a.kind) < kindRankT(b.kind) || (a.kind == b.kind && a.distanceLy <= b.distanceLy)) && byKindThenNearest(rest), [] => true }),
+  [] => true
+}
+
+pure func checkDestRank(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let old = newGame(seed, { defaultSetup() | destRank: "kind" });
+  let v0 = observe(s0);
+  let vOld = observe(old);
+  let offered = map(interestOfCand, v0.candidates);
+  let offIds = map(\c. c.world, v0.candidates);
+  let leftOff = filter(\f. f.distanceLy >= 0.5 && f.via != "arrived" && not any(\w. w == f.world, offIds), v0.finds);
+  let lastOk = match last(offered) { Some(z) => all(\f. interestBefore(z, interestOfFindV(f)) < 0, leftOff), None => false };
+  let oldRun = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: s0.setup.universe, life: s0.setup.life, beacons: s0.setup.beacons, stars: "embedded",
+    hotRadiators: s0.setup.hotRadiators, surveyRules: s0.setup.surveyRules, hopSpeeds: s0.setup.hopSpeeds, chartFinds: s0.setup.chartFinds, destRank: "kind", inputs: [] };
+  -- chances compare as the rows show them: "1 in 12k" and 1/12,300 (shown "1 in 12k") tie, so the nearer leads
+  let shown = shownHigher(1.0 / 12000.0, 1.0 / 12300.0) == 0 && shownHigher(1.0 / 12000.0, 1.0 / 13000.0) < 0 && shownHigher(0.004, 0.5) > 0
+    && shownHigher(0.995, 0.996) == 0 && shownHigher(0.0, 0.0000001) > 0 && shownHigher(0.0000001, 0.0000005) == 0
+    && interestBefore({ techno: false, minds: 1.0 / 12300.0, life: 0.99, ly: 6.0, world: "b" }, { techno: false, minds: 1.0 / 12000.0, life: 0.99, ly: 19.0, world: "a" }) < 0
+    && interestBefore({ techno: false, minds: 1.0 / 13000.0, life: 0.99, ly: 6.0, world: "b" }, { techno: false, minds: 1.0 / 12000.0, life: 0.99, ly: 19.0, world: "a" }) > 0
+    && interestBefore({ techno: true, minds: 0.0, life: 0.0, ly: 90.0, world: "z" }, { techno: false, minds: 0.5, life: 0.99, ly: 4.0, world: "a" }) < 0;
+  shown && length(v0.candidates) == s0.setup.maxCandidates && inOrder(interestBefore, offered) && lastOk
+    && inOrder(interestBefore, map(interestOfFindV, v0.finds))
+    && byKindThenNearest(vOld.candidates) && length(vOld.candidates) == old.setup.maxCandidates
+    && contains(headerLine(seed, s0.setup), "\"dest_rank\":\"interest\"") && not contains(headerLine(seed, old.setup), "dest_rank")
+    && (match decodeRun(headerLine(seed, old.setup)) { Ok(r) => r.destRank == "kind", Err(_) => false })
+    && (match decodeRun(headerLine(seed, s0.setup)) { Ok(r) => r.destRank == "interest", Err(_) => false })
+    && (match decodeRun(encodeRun(oldRun)) { Ok(r) => (match replayRun(r) { Ok(rp) => show(rp.state.options) == show(old.options) && show(observe(rp.state)) == show(vOld), Err(_) => false }), Err(_) => false })
+}
+
+test "destRank (Mark, 2026-12-17): a new game's chart offers the most interesting worlds first (a heard technosignature, then minds, then life, then nearest); a run recorded before replays by kind then nearest" { checkDestRank(7) && checkDestRank(11) }
+
 export pure func loopVm(_u: int) -> string {
   let s7 = newGame(7, defaultSetup());
   verdict([
-    ("costsBound", checkCostsBound(s7)),
+    ("costsBound", checkCostsBound(newGame(7, kindChart()))),
     ("skipStops", checkSkipStops(7)),
     ("commitFinal", checkCommitFinal(7)),
     ("refusedUnchanged", checkRefusedUnchanged(s7)),
@@ -2487,6 +2543,7 @@ export pure func loopVm(_u: int) -> string {
     ("shortLegsPhysics", checkShortLegsPhysics(7)),
     ("hopSpeeds", checkHopSpeeds(7)),
     ("chartFinds", checkChartFinds(7) && checkChartFinds(11)),
+    ("destRank", checkDestRank(7) && checkDestRank(11)),
     ("sweepNulls", checkSweepNulls(7)),
     ("gasFade", checkGasFade()),
     ("shortLivedGas", checkShortLivedGas()),
@@ -2586,7 +2643,7 @@ pure func checkArchiveOffline(seed: int) -> bool = {
 pure func checkVoiceRecorded(seed: int) -> bool = {
   let said = "{curious} The light from that star left it before your grandmother was born, Captain.";
   let ins = [{ key: "v", note: None, ask: Some("What do you see?"), reply: Some(said), via: Some("live") }, input("W")];
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, hopSpeeds: true, chartFinds: false, inputs: ins };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, hopSpeeds: true, chartFinds: false, destRank: "interest", inputs: ins };
   let text = encodeRun(run);
   match decodeRun(text) {
     Err(_) => false,
@@ -2940,7 +2997,7 @@ pure func checkStudyDiminishes(seed: int) -> bool = {
 -- A study is a rest (D-190): with the people aboard it stops at a card like a wait, keeps what it
 -- learned in the time actually studied, and replays byte for byte.
 pure func checkStudyIsARest(seed: int) -> bool = {
-  let (s1, keys) = driveSettled(newGame(seed, defaultSetup()), ["2s", "y", "1"]);
+  let (s1, keys) = driveSettled(newGame(seed, kindChart()), ["2s", "y", "1"]);
   match stepKey(s1, "Z") {
     Err(_) => false,
     Ok((s2, evs)) => {
@@ -2951,7 +3008,7 @@ pure func checkStudyIsARest(seed: int) -> bool = {
             let g0 = studyGain(s1, h, rested);
             s2.ledger.waterReserve == g0.water1 && s2.ledger.gardenYield == g0.garden1
           }, None => false })
-        && (match (replay(seed, defaultSetup(), map(input, keys ++ ["Z"])), replay(seed, defaultSetup(), map(input, keys ++ ["Z"]))) {
+        && (match (replay(seed, kindChart(), map(input, keys ++ ["Z"])), replay(seed, kindChart(), map(input, keys ++ ["Z"]))) {
           (r1, r2) => length(r1.refusals) == 0 && r1.state.lessons == s2.lessons && r1.state.ledger.freeMassKg == s2.ledger.freeMassKg
             && encodeView(observe(r1.state)) == encodeView(observe(r2.state)) && encodeView(observe(r1.state)) == encodeView(observe(s2))
         })

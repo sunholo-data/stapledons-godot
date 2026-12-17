@@ -47,6 +47,7 @@ game imports allow-listed; each rule has a control that must trip it.
 | `life` | bool | Ship life (L2, loop-lab §1.5): the people aboard age, are born and die, raise crew cards and can mutiny, stepped at every whole ship year. On in `standard`; the run header records it |
 | `beacons` | bool | Beacons (loop-lab §1.6): a beacon aimed at the star the ship rests at is heard there (see "Beacons"). On in `standard`; the run header records it |
 | `chartFinds` | bool | loop-real-chart M5: any find may be put on the chart (key `@<world>`, see "The finds and the chart"). On in every setup; the run header records it as `"chart_finds":true`, and a header without it (every run before M5) replays with no `@` offered |
+| `destRank` | string | How the chart ranks the worlds it offers as `1`..`n` (Mark, 2026-12-17). `interest` (every setup): the interest order (see "The interest order"). `kind`: minds, then life, then the habitable zone, each nearest first. The run header records `"dest_rank":"interest"`; a header without it (every run before) replays with `kind`, as played |
 
 The kernel reads no file: stars are embedded (`sim/loop/stars.ail`), so `newGame` needs nothing
 else.
@@ -487,6 +488,7 @@ offline line, undamaged.
 | Field | Type | Meaning |
 |---|---|---|
 | `kernel`, `setupId`, `seed` | | Identity of the run |
+| `destRank` | string | How the chart ranks its destinations (`Setup.destRank`): `interest` or `kind`. JSON `dest_rank`. A client shows the chances the order reads: the TUI's Plans rows add the chance of minds when it is `interest` |
 | `phase` | string | See Phases |
 | `clocks` | `Clocks` | `shipYears`, `earthYears`, `captainAge`, `endAge`, `earthClockYears`, `earthYearsLeft`, `newestLightYears`, `newestLightAgeYears` |
 | `ship` | `ShipView` | `at`/`atName` (empty in flight), position `x y z` (ly), `distanceFromSolLy`, `freeMassKg`, `startMassKg`, `water`, `garden`, `cohesion`, `archiveTrust`, `signalIntel`, `calibration` (0..1), `legsFlown`, `radiatorK`, `hotRadiatorsAt`, `baskKgPerYear`, `baskedKg` (see "Basking") |
@@ -546,8 +548,9 @@ Mark, 2026-12-17 (D-200): *"the chart can list every find with the chart UI"*. A
 at the hole finds hundreds of worlds; the chart's twelve destinations cannot show them.
 
 **`View.finds`** (`view.findsOf`) lists every belief the ship holds whose position it knows, from its
-own records only (D-68). They are ordered minds, then life, then the habitable zone, each nearest
-first, then by id. Each is a `FindView`:
+own records only (D-68). They are in the chart's own order (`Setup.destRank`): the interest order, or
+in a run recorded before it, minds, then life, then the habitable zone, each nearest first, then by id.
+Each is a `FindView`:
 
 | Field | Meaning |
 |---|---|
@@ -563,6 +566,19 @@ first, then by id. Each is a `FindView`:
 
 JSON: `world host name kind sure host_class via signals distance_ly from_sol_ly light_age_years
 living_now tech_now chart`.
+
+**The interest order** (Mark, 2026-12-17: *"sort the list of destinations be interesting? obviously
+chances of minds etc top"*; `types.interestBefore`), one order for the chart's destinations
+(`actions.refreshOptions` takes the first `maxCandidates`) and the finds list (`K`, *most interesting*):
+
+1. a heard technosignature or leakage first (`kind` `techno`);
+2. the chance of minds in the ship's belief now (`techNow`), highest first;
+3. the chance of life in the ship's belief now (`livingNow`), highest first;
+4. nearest the ship first; 5. the world id.
+
+Only the ship's beliefs (D-68), the same numbers the rows show (life %, minds as *1 in N*), compared
+exactly: no weight, no sum, nothing that depends on evaluation order, so the strict VM and the
+interpreter give the same list.
 
 **`@<world>`** (kind `chart`, when `Setup.chartFinds`) puts a find on the chart while docked or with a
 plan. One legal action stands for every find: its `key` is `@`, and `step` takes `@` followed by a
@@ -620,7 +636,7 @@ pad adds ⇡ ⇣ for PgUp and PgDn and a number pad). No key is used twice.
 | `e` | at Sol | End the voyage |
 | `v` | at rest | Ask the Archive (type the question, Enter) |
 | `k` | anywhere | Open the Chart on its finds (`every find`); on the Chart, the next lens |
-| `K` | Chart | Order the finds: kind, nearest, newest light |
+| `K` | Chart | Order the finds: most interesting (the interest order, a new game's default), kind, nearest, newest light |
 | `F` | Chart | Kind: all, minds, life, HZ |
 | `H` | Chart | Host star: all, FGK, M |
 | `D` | Chart | Within: all, 20, 59, 100 ly, beyond 100 ly |
@@ -643,8 +659,9 @@ NDJSON. Line 1 is the header, then one line per input:
 
 A header with `"life":true` was played with ship life; a header without it replays without, so a
 run recorded before L2 replays unchanged (`loop-test lifeOffReplays`). Likewise `"beacons":true`
-(loop-lab §1.6; `loop-test beaconsOffReplays`) and `"chart_finds":true` (loop-real-chart M5: without
-it no `@` key is offered; `loop-test chartFinds`).
+(loop-lab §1.6; `loop-test beaconsOffReplays`), `"chart_finds":true` (loop-real-chart M5: without
+it no `@` key is offered; `loop-test chartFinds`) and `"dest_rank":"interest"` (without it the chart
+ranks its destinations by kind, then nearest, and the finds list opens on *kind*; `loop-test destRank`).
 
 Notes are never passed to `step`; a run replays identically with or without them. The header's
 `universe` is the setup's mode; a header without one was recorded before the universe modes and
