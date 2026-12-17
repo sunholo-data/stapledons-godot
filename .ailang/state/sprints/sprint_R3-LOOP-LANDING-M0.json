@@ -1,0 +1,123 @@
+{
+  "sprint_id": "R3-LOOP-LANDING-M0",
+  "status": "planned",
+  "approved": null,
+  "created": "2026-12-17",
+  "design_doc": "design_docs/planned/r3/loop-landing-contact.md",
+  "sprint_plan": "design_docs/planned/r3/loop-landing-contact-m0-sprint.md",
+  "branch": "mission/stapledon-iter181-ll1",
+  "origin": "LL-1, R3-LOOP-LANDING-CONTACT M0 at 1b8a4012. D-203 and D-207 approve the design. Iteration 181 adds escape and pressure checks.",
+  "scope": "Headless oracle, one oracle allowlist line, appended M0 finding and verification rows, and this sprint's two plan files only. Controller owns Git writes and the PR against play/loop-lab.",
+  "github_issues": [],
+  "registry_reuse": [
+    {"milestone": "M0.1", "action": "none", "reason": "Independent stdlib oracle. Read V7 and V9 for inputs and compare with the biosphere 0.1.1 fixture."},
+    {"milestone": "M0.2", "action": "none", "reason": "Collective bound and sheet estimates are reference calculations only."},
+    {"milestone": "M0.3", "action": "none", "reason": "Shower and coupling estimates stay in the same oracle."},
+    {"milestone": "M0.4", "action": "none", "reason": "Check the design's escape premise independently of the runtime."},
+    {"milestone": "M0.5", "action": "none", "reason": "Glow and exposure checks plus documentation only. Package work belongs to M1."}
+  ],
+  "velocity": {
+    "target_loc_per_day": 450,
+    "estimated_total_loc": 450,
+    "estimated_days": 1,
+    "estimated_minutes": 280,
+    "basis": "One 4 h 40 min session. Oracle and checks estimated together, excluding prose. The earlier stdlib oracle in 09d53326 added 257 lines. LL-1 adds pressure and escape cases and per-row controls."
+  },
+  "gates": {
+    "G1": "python3 -I tools/landing_m0_ref.py --check",
+    "G2": "block=$(awk '/^bash <</ {copy=1} copy {print} /^SH$/ {exit}' design_docs/planned/r3/loop-landing-contact-m0-sprint.md) && test -n \"$block\" && bash -c \"$block\"",
+    "G3": "make python-guard",
+    "G4": "git grep -ohE \"HB-[0-9]+\" | sort -t- -k2 -n | tail -3",
+    "G5": "git diff --stat && git diff --stat 1b8a4012 && git status --short --untracked-files=all"
+  },
+  "features": [
+    {
+      "id": "M0.1",
+      "title": "Sources, atmosphere and entry controls",
+      "description": "Record provenance from V23, implement the independent stdlib CLI test-first and compare the Earth-twin fixtures.",
+      "estimated_loc": 90,
+      "estimated_minutes": 55,
+      "dependencies": [],
+      "acceptance_gates": ["G1", "G2", "G3", "G4"],
+      "acceptance_criteria": [
+        "G4 before allocation. Record the raw and physics maxima, exclude unresolved-ID controls from physics and check proposed IDs individually.",
+        "G1 and G2 cover all three vertical presets, HB-160, HB-163, HB-165 and every HB-175..HB-178 field. Zero checks exit non-zero.",
+        "G1 prints native V9 atmosphere inputs and compares floats and touchdown under 1.00000 and 1.01325 bar at 288 K. Preserve HB-151..HB-153.",
+        "G3 passes with one tab-separated oracle entry. Inspect V23 onward under G5 for each source, access status and second-hand number."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M0.2",
+      "title": "Bound A and the reflected sheet",
+      "description": "Bound the driven shell transition and collisionless shock formation for each preset.",
+      "estimated_loc": 70,
+      "estimated_minutes": 50,
+      "dependencies": ["M0.1"],
+      "acceptance_gates": ["G1", "G2"],
+      "acceptance_criteria": [
+        "G1 checks conservation, swept mass, transition column and altitude for fixed area and parameterized spreading including the zero-spread limit.",
+        "G1 checks sheet-to-air density, ion skin depth and formation length in skin depths and metres versus altitude with explicit ionisation assumptions. G2 detects shell, sheet and shock mutants."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M0.3",
+      "title": "Bound B and the discriminator",
+      "description": "Compare nitrogen and oxygen showers with the collective interaction scales along the entry profile.",
+      "estimated_loc": 90,
+      "estimated_minutes": 55,
+      "dependencies": ["M0.2"],
+      "acceptance_gates": ["G1", "G2"],
+      "acceptance_criteria": [
+        "G1 checks HB-60, superposition, measured X_max comparison, normalized profiles, energy closure, ground fractions and pencil widths for each preset.",
+        "G1 compares formation, overlap and nuclear interaction lengths and density ratios by altitude. G2 detects reflection, profile, width and interaction mutants."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M0.4",
+      "title": "The escape after the stop (§4.5)",
+      "description": "Resolve the disputed column at 58 km and test the 1 kg, 0.99c escape in both directions after each stop.",
+      "estimated_loc": 90,
+      "estimated_minutes": 60,
+      "dependencies": ["M0.3"],
+      "acceptance_gates": ["G1", "G2"],
+      "acceptance_criteria": [
+        "G1 checks V9 pressure at 58, 76 and 87 km, columns above and below every stop, the launch-specific u and column, residual speeds and failed-launch energy re-deposition in both directions.",
+        "G1 checks directional minimum masses, ceiling, free mass, brake, drive limits and basking time against the 2.65 kg, 5.3 kg and 130-year claims. G2 detects exit and basking mutants."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    },
+    {
+      "id": "M0.5",
+      "title": "Prompt light and the finding for Mark",
+      "description": "Separate glow from external exposure, report the escape and pressure findings and finish the verification log.",
+      "estimated_loc": 110,
+      "estimated_minutes": 60,
+      "dependencies": ["M0.4"],
+      "acceptance_gates": ["G1", "G2", "G3", "G4", "G5"],
+      "acceptance_criteria": [
+        "G1 checks HB-111, HB-159, HB-179, HB-180 and first-millisecond fluence for A and B against the ideal and attainable trajectories.",
+        "G1 exits zero with a final N passed, 0 failed for at least all check rows. Every new scalar and every re-derived old one is asserted. G2 records named failures and restored passes for every family plus the empty suite.",
+        "G3 prints ok. Run G4 again with the plan's per-ID audit. G5 shows only allowed changes, the M0 finding for Mark and new verification rows. Include local labels through M5, both pressure cases and the consequences for D-207/OQ-L3, sections 4.5 and 4.6, AC10 and basking."
+      ],
+      "passes": null,
+      "started": null,
+      "completed": null,
+      "notes": null
+    }
+  ]
+}
