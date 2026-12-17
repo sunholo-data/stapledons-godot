@@ -8,7 +8,7 @@ module stapledons/sim/loop/loop_test
 
 import stapledons/sim/loop/types (WorldLookView, Setup, Action, Event, Refusal, View, ProfileView, CandidateView, BeliefView, OptionView, VoiceAsk, defaultSetup, canonSetup, difficulties, difficultyYears)
 import stapledons/sim/loop/look (tidalLockGyr)
-import stapledons/sim/loop/picture (Cond, PictureRef, BioKey, conditions, conditionsWith, keyOf, canonical, promptOf, pictureOf, distance, condsOfCanonical, starBucket)
+import stapledons/sim/loop/picture (Cond, PictureRef, BioKey, conditions, conditionsWith, keyOf, canonical, promptOf, pictureOf, distance, condsOfCanonical, starBucket, holeConds, holeCanonical, isHolePicture)
 import stapledons/sim/loop/hole (holeAt, holeStartLy, holeId, holeBeta)
 import stapledons/sim/loop/lens (darkLens, lensSettleYears, holeRadiusM, hoverKg)
 import stapledons/sim/loop/life (Bind, Life, Ctx, impacts, dilemmaOf, birthCouncil, newLife, applyBind, birthsPreview, moodRate, yearTick, starbowGamma)
@@ -46,7 +46,7 @@ import stapledons/sim/loop/draw (ribbonLine, lineText, cells, years, kilograms, 
 import stapledons/sim/loop/tui (lineEvents, frame)
 import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, transcript, frameNow, withMedia, cuesToSend, markCuesSent, feedLog, keysText,
   PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, inFlight, adoptLate, forgetPainting, landedFor, pictureRequest, pictureWhy, paintRefusal,
-  pictureLine, pictureOfLine, picturesWanted)
+  pictureLine, pictureOfLine, picturesWanted, pictureSubject)
 import stapledons/sim/loop/media (CueRef, Note, cueOf, cuesOf, driveCents, worldScore, oscText, cueJson, pictureJson, spireCue, signalSamples, traitSlot)
 import stapledons/sim/evidence (toWorldsBelief, technoStatus, signalOf, QCfc11, QCf4)
 import stapledons/sim/loop/actions (shortLegBeta, lensPlanOf, lensCost, HopSpeed, hopSpeeds, hopBeta, lensPlanAt, designSpeed)
@@ -2380,6 +2380,40 @@ pure func checkPictureReasons(seed: int) -> bool {
 
 test "pictureReasons: every none says why (pending, timeout, skipped, cap, no_corpus or the refusal); old lines read back unchanged; answers are matched by key; a key log gives back its wanted pictures" { checkPictureReasons(126) }
 
+-- The rogue hole's picture (loop-lab §1.7; Mark, 2026-12-17: "we didnt get a image for the rougue
+-- black hole"): an arrival at the hole wants its rendered picture, keyed by its conditions (the
+-- ship's mass and spin, the observing radius, the telescope, True) under its own schema, so it
+-- never stands in for a world; no prompt (it is never painted); a caption in plain words with the
+-- mass and the distance from the Sun. It is recorded as a world's is (the shell's record: the
+-- inputs are those with pictures off, the key log replays to the same run file), shown while the
+-- ship is at the hole, with its transcript line saying how it was made. The hole is found on the
+-- chart by its kind, not its key, so the chart's order may change.
+pure func checkHolePicture(seed: int) -> bool {
+  let s0 = withPictures(start(seed, canonSetup("standard"), "default"), true);
+  let k = match filter(\c. c.kind == "hole", s0.v.candidates) { c :: _ => show(c.index), [] => "0" };
+  let arrived = feedLine(s0, "${k}sy");
+  match wantedPicture(arrived) {
+    None => false,
+    Some(p) => {
+      let cs = holeConds(10.0, 0.9);
+      let shown = answerPicture(arrived, { at: 0, key: "", sha256: "ab", via: "corpus", shownKey: p.key, world: "", note: "", why: "", late: false });
+      let off = feedLine(start(seed, canonSetup("standard"), "default"), "${k}sy");
+      let replayed = feedLog(withPictures(start(seed, canonSetup("standard"), "default"), true), lines(keysText(shown)));
+      arrived.v.ship.at == "hole" && isHolePicture(p) && p.prompt == "" &&
+      holeCanonical(cs) == "hole-picture/1|subject=rogue-black-hole|mass=10.0|spin=0.90|from=observing-radius|facing=sun-side|camera=telescope-10m|mode=true" &&
+      p.key == sha256Hex(holeCanonical(cs)) && strLen(p.key) == 64 && condsOfCanonical(holeCanonical(cs)) == None &&
+      contains(p.caption, "shadow") && contains(p.caption, "10 suns") && contains(p.caption, "ly from the Sun") &&
+      (match pictureNow(shown) { Some(r) => r.world == "hole" && r.sha256 == "ab" && r.via == "corpus", None => false }) &&
+      (match pictureSubject(shown) { Some(t) => t.hole && t.name == p.name, None => false }) &&
+      any(\l. contains(l, "▣ picture of ${p.name} through the telescope") && contains(l, "rendered from the physics (True)"), shown.md) &&
+      runText(replayed) == runText(shown) && transcript(replayed) == transcript(shown) &&
+      filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(runText(shown))) == filter(\l. startsWith(l, "{\"kind\":\"input\""), lines(runText(off)))
+    }
+  }
+}
+
+test "holePicture: an arrival at the rogue hole wants its rendered picture, keyed by its conditions under its own schema; recorded and replayed like a world's; inputs as with pictures off" { checkHolePicture(7) }
+
 test "pictureLockPhysics: Earth at 1 AU spins (about 5 Gyr to lock); an M-dwarf habitable-zone Earth locks fast" { checkPictureLockPhysics() }
 
 -- ------------------------------------------------------------------ loop-real-chart M5: a find on the chart
@@ -2514,6 +2548,7 @@ export pure func loopVm(_u: int) -> string {
     ("pictureDaylight", checkPictureDaylight()),
     ("pictureLateAdopt", checkPictureLateAdopt(126)),
     ("pictureReasons", checkPictureReasons(126)),
+    ("holePicture", checkHolePicture(7)),
     ("fateRules", checkFateRules()),
     ("fateAtN", checkFateAtN(7) && checkFateAtN(11)),
     ("holeLensPhysics", checkHoleLensPhysics()),
