@@ -12,6 +12,7 @@ confidently and wrongly is worse than none.
 
 | # | date | what happened |
 |---|---|---|
+| 182 | 2026-12-17 | LL-2 (Landing M1) BUILT AND PUBLISHED, released by Mark's D-212 "A": sunholo/relativity 0.15.0 (`bubble`, HB-150..HB-182) and sunholo/observe 0.9.0... |
 | 181 | 2026-12-17 | LL-1 (Landing M0) BUILT on draft PR #549 against `play/loop-lab`: the strike's preset escape does not work in air (a 1 kg escape stops within about... |
 | 180 | 2026-12-16 | Record-only fire under D-168 C: no pick. Nothing routable for the loop: W16-3 M3/M4, W16-4/W16-5 and the nightly bound wait on D-189, D-188 and D-1... |
 | 179 | 2026-12-16 | W16-2 M7 BUILT (draft PR #544, plan `9c1f32cb`, code `4508bcbc`): the F9 upload wrapper's four unpinned `or exit 125` setup guards (signal block, C... |
