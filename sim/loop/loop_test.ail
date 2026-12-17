@@ -1956,7 +1956,8 @@ test "sweepGeneral (D-209): the hole's sweep keeps every world showing a sign; a
 -- D-209: the captain's years raise crew cards (Design ages): a milestone at 50, 70 and 90, the
 -- successor from 60 (again 20 years on if no one is named), health from 75 every 8 years. Every option
 -- says what it does (no "changes nothing now"); building the captain's care spends free mass and
--- says so; naming a successor is kept and the ending says who. Runs recorded before D-209 have none.
+-- says so; naming a successor is kept and the ending says who; training an apprentice sours only
+-- navigation's and engineering's founders (D-213). Runs recorded before D-209 have none.
 pure func checkCaptainCards(seed: int) -> bool {
   let l = newLifeWith(seed, true, true, 30.0);
   let seenAt = \lv id y. { lv | seen: filter(\x. x.id != id, lv.seen) ++ [{ id: id, year: y }] };
@@ -1966,6 +1967,10 @@ pure func checkCaptainCards(seed: int) -> bool {
   let ctx = { seed: seed, tau: 45.0, t: 45.0, gamma: 1.0, inFlight: false, ledger: (newGame(seed, defaultSetup())).ledger, newsYears: 40.0 };
   let health = match captainCardAt(seenAt(named, "captain_age_70", 40), 45) { Some(c) => c, None => birthCouncil() };
   let d = dilemmaOf(named, ctx, health);
+  -- D-213: the apprentice sours only the founders it passes over (navigation's, engineering's)
+  let heir = match captainCardAt(l50, 30) { Some(c) => dilemmaOf(l50, ctx, c), None => d };
+  let apprentice = match find(\o. o.id == "train_apprentice", heir.options) { Some(o) => o.badges, None => [] };
+  let soured = filter(\b. contains(b, " -") && not startsWith(b, "names the successor"), apprentice);
   let later = seenAt(seenAt(seenAt(l50, "captain_successor", 30), "captain_age_70", 40), "captain_health", 45);
   idAt(l, 19) == "" && idAt(l, 20) == "captain_age_50" && idAt(l50, 30) == "captain_successor" && idAt(l50, 40) == "captain_age_70"
     && idAt(named, 30) == "" && idAt(later, 49) == "" && idAt(later, 50) == "captain_successor" && idAt(seenAt(later, "captain_successor", 50), 53) == "captain_health"
@@ -1973,6 +1978,7 @@ pure func checkCaptainCards(seed: int) -> bool {
     && contains(named.successor, ", the pilot") && successorLine(named) != "" && successorLine(l) == ""
     && all(\c. all(\o. not any(\b. b == "changes nothing now", badgesFor(named, ctx, c, o)), c.options), captainCatalogue())
     && any(\o. o.effect.massKgDelta == 0.0 - 400.0 && any(\b. b == "400 kg of free mass", o.badges), d.options)
+    && soured != [] && all(\b. startsWith(b, "navigation ") || startsWith(b, "engineering "), soured)
     && idAt(newLife(seed, true), 20) == ""
     && not (newGame(seed, { defaultSetup() | sweepCards: false })).life.ageing && (newGame(seed, defaultSetup())).life.ageing
 }
