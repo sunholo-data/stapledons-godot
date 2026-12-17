@@ -30,6 +30,11 @@ import std/list (map, filter, flatMap, foldl, length, any, all, find)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/string (join, startsWith, contains)
+import stapledons/sim/loop/scope (Target, scopeTarget, scopeJson, viewMessage, separationOf, captionOf, featuresOf, lambdaOverDMas, iwaMas, iwaLambdaM, apertureM, iwaScales, discMas, geomAlbedo, contrastOf)
+import stapledons/sim/data/detect (referenceTelescope, assumedGeomAlbedo)
+import stapledons/sim/loop/tui (initialUi)
+import stapledons/sim/loop/screens (Bridge, Plans, Chart)
+import std/math (absFloat)
 
 -- The fixture: each embedded row with a catalogue star, under the catalogue id.
 pure func fixtureStars() -> [ReachStar] =
@@ -139,6 +144,67 @@ pure func checkSweepGate() -> bool = {
     && (match (newGame(7, defaultSetup())).fgkRows { None => true, Some(_) => false })
 }
 
+-- ------------------------------------------------------------------ the telescope view (view bank rung 2)
+
+pure func near(a: float, b: float, tol: float) -> bool = absFloat(a - b) <= tol
+
+-- The page's coronagraph edge is the one the records were made through (sim/data/detect), and the
+-- picture's diffraction scale is lambda/D at 0.55 um for the 10 m mirror: 11.34 mas (the doc's 13.84
+-- is 1.22 of it, OB-218, observe 0.9.0); the IWA, 3.5 lambda/D at 0.76 um, is 54.86 mas.
+pure func checkScopeInstrument() -> bool {
+  let t = referenceTelescope();
+  iwaLambdaM() == t.lambda0M && geomAlbedo() == assumedGeomAlbedo() && apertureM() == t.optics.apertureM && iwaScales() == t.optics.iwaScales
+    && near(lambdaOverDMas(), 11.3446, 0.001) && near(iwaMas(), 54.8655, 0.001)
+}
+
+pure func target(world: string, host: string, ly: float, cls: string, signals: [string], via: string) -> Target =
+  { world: world, host: host, name: world, sure: "hint", snr: Some(6.0), distanceLy: ly, lightAgeYears: ly, signals: signals,
+    livingNow: 0.5, techNow: 0.01, lensed: [], via: via, hostClass: cls }
+
+pure func barnardHz(signals: [string], via: string) -> Target = target("synth:Gaia DR3 4472832130942575872:hz", "Gaia DR3 4472832130942575872", 5.96, "M", signals, via)
+
+-- Where the planet sits: an HZ world at its Earth-sunlight distance from the catalogue's luminosity
+-- (Barnard's Star's is inside the edge, Alpha Centauri A's far outside); the records win when the
+-- telescope read a spectrum; a drawn world's separation is not in the records. The Earth twin's disc
+-- at 5.96 ly is 0.0467 mas (the doc's 0.0695 at 4 ly); no caption claims an S/N per feature.
+pure func checkScopeSeparation() -> bool {
+  let cat = fixture();
+  let b = separationOf(cat, barnardHz(["planet"], "imaged"));
+  let a = separationOf(cat, target("synth:CNS5:3627:hz", "CNS5:3627", 4.37, "FGK", ["planet"], "imaged"));
+  let proved = separationOf(cat, barnardHz(["planet", "o2"], "imaged"));
+  let lensedO2 = separationOf(cat, barnardHz(["planet", "o2"], "lensed"));
+  let drawn = separationOf(cat, target("synth:Gaia DR3 4472832130942575872:sag13-0", "Gaia DR3 4472832130942575872", 5.96, "M", [], "imaged"));
+  b.basis == "hz" && b.clears == Some(false) && (match b.mas { Some(m) => m > 0.0 && m < iwaMas(), None => false })
+    && a.basis == "hz" && a.clears == Some(true) && (match a.mas { Some(m) => m > 500.0, None => false })
+    && proved.basis == "records" && proved.clears == Some(true) && proved.mas == None
+    && lensedO2.basis == "hz" && lensedO2.clears == Some(false)
+    && drawn.basis == "none" && drawn.clears == None
+    && (match contrastOf(a) { Some(k) => k > 0.0 && k < 0.000000001, None => false }) && contrastOf(proved) == None
+    && near(discMas(barnardHz([], "imaged")), 0.04666, 0.00005)
+    && contains(captionOf(barnardHz([], "imaged"), b), "too close to its star to separate")
+    && contains(captionOf(barnardHz([], "imaged"), drawn), "not in the records")
+    && not contains(captionOf(barnardHz([], "imaged"), b), "S/N")
+    && length(filter(\f. f.seen, featuresOf(barnardHz(["o2_ch4", "red_edge", "cf4"], "lensed")))) == 4
+}
+
+-- What is in focus: a star picked on Plans (its card) or the Chart; nothing on the Bridge (the page
+-- shows where the ship is docked: rung 0).
+pure func checkScopeFocus(seed: int) -> bool {
+  let cat = fixture();
+  let v = observe(newGameIn(seed, defaultSetup(), cat));
+  match v.candidates {
+    [] => false,
+    c :: _ => {
+      let u = { initialUi() | screen: Plans, selected: c.index };
+      (match scopeTarget(u, v) { Some(t) => t.world == c.world, None => false })
+        && (match scopeTarget({ u | screen: Chart }, v) { Some(t) => t.world == c.world, None => false })
+        && (match scopeTarget({ u | screen: Bridge }, v) { Some(_) => false, None => true })
+        && contains(viewMessage(cat, u, v), "\"kind\":\"view\",\"rung\":2")
+        && viewMessage(cat, { u | screen: Bridge }, v) == "{\"v\":1,\"kind\":\"view\",\"rung\":0}"
+    }
+  }
+}
+
 pure func verdict(checks: [(string, bool)], ok: string, bad: string) -> string =
   join("\n", map(\c. match c { (n, b) => "${n}: ${if b then "ok" else "FAIL"}" }, checks) ++ [if all(\c. match c { (_, b) => b }, checks) then ok else bad])
 
@@ -149,7 +215,10 @@ export pure func chartVm(_u: int) -> string =
     ("replayOnCatalogue", checkReplayOnCatalogue(7)),
     ("namesAndAges", checkNamesAndAges()),
     ("truthStars", checkTruthStars(7)),
-    ("sweepGate", checkSweepGate())
+    ("sweepGate", checkSweepGate()),
+    ("scopeInstrument", checkScopeInstrument()),
+    ("scopeSeparation", checkScopeSeparation()),
+    ("scopeFocus", checkScopeFocus(7))
   ], "chart-ok", "chart-BAD")
 
 test "the opening on a measured catalogue names its stars and lists catalogue worlds" { checkOpening(7) }
@@ -158,3 +227,6 @@ test "a run records its catalogue and replays on it, never on the wrong stars" {
 test "catalogue names and ages follow the embedded rows to their catalogue ids" { checkNamesAndAges() }
 test "the truth's worlds are keyed by catalogue ids" { checkTruthStars(7) }
 test "the hole's sweep on a catalogue builds only stars whose worlds can hold minds, and its card counts the catalogue's FGK stars" { checkSweepGate() }
+test "the telescope view's diffraction scale and coronagraph edge are the instruments' own" { checkScopeInstrument() }
+test "the telescope view places the planet from the records and the catalogue, never the hidden state" { checkScopeSeparation() }
+test "the telescope view follows the world in focus and gives way to the docked picture" { checkScopeFocus(7) }

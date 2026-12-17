@@ -10,6 +10,13 @@
  *     with "views":[{"view":"True"|"Model",key,caption,label,src},…] when the picture has more than
  *     one (the rogue hole: the telescope's True view and the ship's model): a tap or click on the
  *     picture switches, a chip in its corner says which is showing, and the choice is remembered
+ *   {"v":1,"kind":"view","rung":2,"world":…,"name":…,"caption":…,"label":…,"star":{name,teff_k,class,
+ *    rgb_linear,distance_ly},"scope":{aperture_m,lambda_um,lambda_over_d_mas,iwa_mas,iwa_lambda_um,iwa_scales},
+ *    "planet":{disc_mas,separation_mas,separation_au,basis,contrast,clears},"features":[{id,label,band,seen}],
+ *    "certainty":…,"snr":…,"lens_looks":[…],"life":…,"minds":…,"light":{left_year,age_years,now_year}}
+ *     the world in focus as the ship's 10 m telescope shows it (view bank rung 2, sim/loop/scope.ail):
+ *     drawn here from those numbers alone (no image file); {"v":1,"kind":"view","rung":0} when nothing
+ *     is in focus, and the docked picture comes back
  *   {"v":1,"kind":"cue","cue":…,"key":…,"label":…,"loop":bool,"srcs":["<sha256>.wav",…],
  *    "score":[[ms, src index, cents, gain %],…]}
  *
@@ -39,8 +46,9 @@
     '</div>' +
     '<figure id="sv-figure">' +
       '<div id="sv-frame"><div id="sv-empty">A world’s picture appears here when the ship arrives in orbit.</div><img id="sv-img" alt="">' +
+        '<canvas id="sv-scope" width="720" height="720" aria-label="the 10 m telescope’s view"></canvas>' +
         '<div id="sv-chip"></div><div id="sv-switch"></div></div>' +
-      '<figcaption id="sv-cap"></figcaption><div id="sv-label"></div>' +
+      '<figcaption id="sv-cap"></figcaption><div id="sv-spec"></div><div id="sv-label"></div>' +
     '</figure>' +
     '<div id="sv-cue"><span id="sv-hum" title="the spire’s hum"></span><span id="sv-cuelabel"></span><span id="sv-dots"></span></div>';
   document.body.appendChild(panel);
@@ -80,6 +88,7 @@
   var subText = 'pictures and sound appear here';
   // The views of the picture shown (the hole: True, then the ship's Model), and the one showing.
   var views = [], viewAt = 0;
+  var pictureName = '';
   var CHIP = { True: 'TRUE · the 10 m telescope', Model: 'MODEL · the ship’s model' };
   var SWITCH = { True: 'tap: the telescope’s view', Model: 'tap: the ship’s sharper model' };
   function showPicture(m, fresh) {
@@ -90,7 +99,9 @@
     viewAt = 0;
     views.forEach(function (v, i) { if (v.view === want) viewAt = i; });
     if (fresh) focusing(m.name || 'the world');
-    $('sv-name').textContent = m.name || 'A world';
+    pictureName = m.name || 'A world';
+    if (scope) { views.forEach(function (v) { var pre = new Image(); pre.src = mediaBase() + v.src; }); save('picture', m); return; }
+    $('sv-name').textContent = pictureName;
     showView(fresh);
     // The other views load now, so a tap switches at once.
     views.forEach(function (v, i) { if (i !== viewAt) { var pre = new Image(); pre.src = mediaBase() + v.src; } });
@@ -104,6 +115,7 @@
   // One view: never drawn larger than its own pixels (max-width is its natural size), smoothly scaled down.
   function showView(fresh) {
     var v = views[viewAt];
+    if (pictureName) $('sv-name').textContent = pictureName;
     var url = mediaBase() + v.src;
     var img = $('sv-img');
     var many = views.length > 1;
@@ -128,7 +140,7 @@
     if (many) note('view ' + v.view);
   }
   function switchView(e) {
-    if (views.length < 2) return;
+    if (scope || views.length < 2) return;
     e.stopPropagation();
     viewAt = (viewAt + 1) % views.length;
     save('pictureView', views[viewAt].view);
@@ -137,6 +149,170 @@
   }
   $('sv-frame').addEventListener('click', switchView);
   window.stapledonSwitchView = function () { switchView({ stopPropagation: function () {} }); }; // for tests
+
+  // ------------------------------------------------------------------ the telescope (view bank rung 2)
+  // Mark, 2026-12-17: "when we are examing stars/planets, can we swap from the image of where we are
+  // docked? e.g. if we are looking through telescope at barnards, we see what we would see". The game
+  // sends the world in focus as numbers (sim/loop/scope.ail); this draws them and computes no physics
+  // of its own: the star's diffraction pattern is drawn on an axis in units of the game's λ/D (its
+  // shape, [2 J1(x)/x]², is the picture of a point through a round mirror), the coronagraph's edge at
+  // the game's IWA, the planet as a point at the game's separation. The first dark ring falls at 1.22
+  // λ/D (13.8 mas at 0.55 µm); when sunholo/observe 0.9.0 (OB-218, LL-4) is pinned the game will send
+  // that ring and the resolution-element count itself.
+  var scope = null, lastScope = '';
+  // J1, the Bessel function of the first kind (Numerical Recipes' rational approximations).
+  function j1(x) {
+    var ax = Math.abs(x), y, a1, a2;
+    if (ax < 8) {
+      y = x * x;
+      a1 = x * (72362614232.0 + y * (-7895059235.0 + y * (242396853.1 + y * (-2972611.439 + y * (15704.48260 + y * (-30.16036606))))));
+      a2 = 144725228442.0 + y * (2300535178.0 + y * (18583304.74 + y * (99447.43394 + y * (376.9991397 + y))));
+      return a1 / a2;
+    }
+    var z = 8 / ax, xx = ax - 2.356194491;
+    y = z * z;
+    a1 = 1.0 + y * (0.183105e-2 + y * (-0.3516396496e-4 + y * (0.2457520174e-5 + y * (-0.240337019e-6))));
+    a2 = 0.04687499995 + y * (-0.2002690873e-3 + y * (0.8449199096e-5 + y * (-0.88228987e-6 + y * 0.105787412e-6)));
+    var r = Math.sqrt(0.636619772 / ax) * (Math.cos(xx) * a1 - z * Math.sin(xx) * a2);
+    return x < 0 ? -r : r;
+  }
+  function airy(u) { var x = Math.PI * u; if (x < 1e-6) return 1; var a = 2 * j1(x) / x; return a * a; } // u in λ/D
+  function enc(c) { c = Math.max(0, Math.min(1, c)); return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; } // sRGB transfer
+  function num(x, d) { return (typeof x === 'number' && isFinite(x)) ? x.toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d }) : '?'; }
+  function mas(x) { return x >= 100 ? num(x, 0) + ' mas' : x >= 1 ? num(x, 1) + ' mas' : num(x, 3) + ' mas'; }
+  function yearText(y) { return (y < 0 ? '−' : '') + num(Math.abs(y), 1); }
+  function sci(x) { if (!(x > 0)) return '?'; var e = Math.floor(Math.log10(x)); return num(x / Math.pow(10, e), 1) + ' × 10' + String(e).replace('-', '⁻').replace(/\d/g, function (d) { return '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]; }); }
+
+  // The field and the star's light, drawn into a 720-pixel square (CSS scales it).
+  function drawScope(m) {
+    var cv = $('sv-scope'), ctx = cv.getContext('2d'), N = cv.width, c = N / 2;
+    var sc = m.scope || {}, pl = m.planet || {}, st = m.star || {};
+    var ld = sc.lambda_over_d_mas, iwa = sc.iwa_mas, sep = pl.separation_mas;
+    var half = Math.max(iwa * 1.7, (typeof sep === 'number' && pl.clears) ? sep * 1.3 : 0, ld * 6);
+    var px = c / half; // pixels per mas
+    var rgb = Array.isArray(st.rgb_linear) ? st.rgb_linear : [1, 1, 1];
+    function starImage(x0, y0, w, pxPerMas) {
+      var img = ctx.createImageData(w, w), d = img.data;
+      for (var j = 0; j < w; j++) for (var i = 0; i < w; i++) {
+        var r = Math.hypot(i + 0.5 - w / 2, j + 0.5 - w / 2) / pxPerMas / ld; // in λ/D
+        var I = airy(r);
+        var v = Math.max(0, Math.min(1, (Math.log10(Math.max(I, 1e-12)) + 3.4) / 3.4)); // log stretch over 3.4 decades: the first rings show
+        v = v * v;
+        var k = (j * w + i) * 4;
+        d[k] = 255 * enc(rgb[0] * v); d[k + 1] = 255 * enc(rgb[1] * v); d[k + 2] = 255 * enc(rgb[2] * v); d[k + 3] = 255;
+      }
+      ctx.putImageData(img, x0, y0);
+    }
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, N, N);
+    starImage(0, 0, N, px);
+    ctx.font = '600 21px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    function label(t, x, y, col, align) { ctx.textAlign = align || 'left'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y); }
+    // the coronagraph's edge
+    ctx.save(); ctx.setLineDash([10, 8]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(242, 212, 138, .75)';
+    ctx.beginPath(); ctx.arc(c, c, iwa * px, 0, 2 * Math.PI); ctx.stroke(); ctx.restore();
+    var dotShown = typeof sep === 'number' && pl.clears;
+    if (iwa * px > 70) label('coronagraph edge ' + mas(iwa), c, dotShown ? c + iwa * px + 18 : c - iwa * px - 16, '#f2d48a', 'center');
+    else { ctx.strokeStyle = 'rgba(242, 212, 138, .6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(c - iwa * px * 0.75, c + iwa * px * 0.75); ctx.lineTo(c - 70, c + 70); ctx.stroke();
+      label('coronagraph edge ' + mas(iwa), c - 76, c + 80, '#f2d48a', 'right'); }
+    // the planet: a point at its separation, or why there is none
+    var ang = -Math.PI / 5; // position angle: the orbit's phase is not in the records; drawn at quadrature, up and right
+    if (typeof sep === 'number') {
+      ctx.save(); ctx.setLineDash([3, 9]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(159, 179, 200, .55)';
+      ctx.beginPath(); ctx.arc(c, c, sep * px, 0, 2 * Math.PI); ctx.stroke(); ctx.restore();
+    }
+    if (typeof sep === 'number' && pl.clears) {
+      var x = c + sep * px * Math.cos(ang), y = c + sep * px * Math.sin(ang);
+      ctx.fillStyle = '#e7ecf2'; ctx.beginPath(); ctx.arc(x, y, 3.2, 0, 2 * Math.PI); ctx.fill();
+      ctx.strokeStyle = 'rgba(231,236,242,.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 13, 0, 2 * Math.PI); ctx.stroke();
+      label('the planet · ' + mas(sep), x + (x > c + c * 0.45 ? -20 : 20), y - 26, '#e7ecf2', x > c + c * 0.45 ? 'right' : 'left');
+    } else {
+      var msg = pl.basis === 'records' ? 'outside the edge: its spectrum was read' : (typeof sep === 'number' ? 'too close to its star to separate' : 'separation not in the records');
+      label(msg, c, N - 132, pl.basis === 'records' ? '#e7ecf2' : '#aab4c0', 'center');
+      if (pl.basis === 'records') label('how far out is not recorded', c, N - 104, '#8d98a6', 'center');
+    }
+    // the scale, in λ/D
+    var unit = ld, n = 1;
+    [1, 2, 5, 10, 20, 50, 100, 200, 500].some(function (k) { n = k; return k * unit * px >= N * 0.16; });
+    var len = n * unit * px, bx = 26, by = N - 30;
+    ctx.fillStyle = '#c9d1db'; ctx.fillRect(bx, by, len, 3); ctx.fillRect(bx, by - 7, 2, 17); ctx.fillRect(bx + len - 2, by - 7, 2, 17);
+    label(n + ' λ/D = ' + mas(n * unit), bx, by - 22, '#c9d1db');
+    // the star's core, magnified, when the field is too wide to show its rings
+    if (half / ld > 12) {
+      var w = Math.round(N * 0.3), x0 = N - w - 16, y0 = N - w - 16, k = w / 2 / (ld * 4);
+      starImage(x0, y0, w, k);
+      ctx.strokeStyle = '#3a4552'; ctx.lineWidth = 2; ctx.strokeRect(x0, y0, w, w);
+      label('the star, ±4 λ/D', x0 + w / 2, y0 - 16, '#8d98a6', 'center');
+    }
+  }
+
+  function specHtml(m) {
+    var sure = m.certainty === 'strong' ? 1 : m.certainty === 'hint' ? 0.55 : 0.2;
+    var bars = (m.features || []).map(function (f) {
+      var h = f.seen ? Math.round(sure * 100) : 0;
+      return '<div class="sv-feat' + (f.seen ? ' sv-seen' : '') + '" title="' + esc(f.label + ' · ' + f.band + (f.seen ? ' · recorded' : ' · not recorded')) + '">' +
+        '<div class="sv-barbox"><div class="sv-barfill" style="height:' + h + '%"></div></div>' +
+        '<div class="sv-flabel">' + esc(f.label) + '</div><div class="sv-fband">' + esc(f.seen ? f.band : 'not recorded') + '</div></div>';
+    }).join('');
+    var looks = (m.lens_looks || []).map(function (l) { return esc(l.lens) + ' (Earth yr ' + yearText(l.earth_year) + ', S/N ' + num(l.snr, 1) + ')'; });
+    var rec = 'the records: ' + esc(m.certainty === 'strong' ? 'strong' : m.certainty === 'hint' ? 'a hint' : 'nothing sure') +
+      (typeof m.snr === 'number' ? ' · S/N ' + num(m.snr, 1) + ' (its strongest record)' : '') + (looks.length ? ' · lens looks: ' + looks.join(', ') : '');
+    function pc(x) { x = x || 0; return x < 0.01 ? '&lt;1' : x > 0.99 ? '&gt;99' : num(100 * x, 0); }
+    var odds = '<span class="sv-odds sv-life">life ' + pc(m.life) + ' %</span><span class="sv-odds sv-minds">minds ' + pc(m.minds) + ' %</span>';
+    return '<div class="sv-spechead">THE SPECTRUM ' + odds + '</div><div class="sv-bars">' + bars + '</div><div class="sv-rec">' + rec + '</div>';
+  }
+
+  function physicsLine(m) {
+    var sc = m.scope || {}, pl = m.planet || {}, st = m.star || {}, li = m.light || {};
+    var parts = [
+      esc(st.name || '') + ' · ' + num(st.teff_k, 0) + ' K · ' + num(st.distance_ly, 2) + ' ly',
+      'λ/D ' + mas(sc.lambda_over_d_mas) + ' at ' + num(sc.lambda_um, 2) + ' µm, ' + num(sc.aperture_m, 0) + ' m',
+      'coronagraph edge ' + num(sc.iwa_scales, 1) + ' λ/D at ' + num(sc.iwa_lambda_um, 2) + ' µm = ' + mas(sc.iwa_mas),
+      'planet disc ' + mas(pl.disc_mas)
+    ];
+    if (typeof pl.separation_mas === 'number') parts.push('expected separation ' + mas(pl.separation_mas) + ' (' + num(pl.separation_au, 3) + ' AU, if it gets Earth’s sunlight)');
+    if (typeof pl.contrast === 'number' && pl.clears) parts.push('the dot is drawn far brighter than it is: ' + sci(pl.contrast) + ' of its star');
+    parts.push('the star’s rings drawn on a log scale');
+    parts.push('light ' + num(li.age_years, 1) + ' years old');
+    return parts.join(' · ');
+  }
+
+  function showScope(m, data) {
+    lastScope = data;
+    if (m.rung !== 2) { hideScope(); return; }
+    var fresh = !scope || scope.world !== m.world;
+    scope = m;
+    focusing('');
+    $('sv-frame').classList.add('sv-scoping');
+    $('sv-frame').classList.remove('sv-views', 'sv-model');
+    $('sv-empty').style.display = 'none';
+    drawScope(m);
+    $('sv-name').textContent = m.name || 'a world';
+    subText = 'through the 10 m telescope · light left Earth year ' + yearText((m.light || {}).left_year);
+    $('sv-sub').textContent = subText;
+    $('sv-chip').textContent = m.label || 'TRUE · the 10 m telescope';
+    $('sv-switch').textContent = '';
+    $('sv-cap').textContent = m.caption || '';
+    $('sv-spec').innerHTML = specHtml(m);
+    $('sv-label').textContent = physicsLine(m);
+    try { $('sv-thumb').src = $('sv-scope').toDataURL('image/png'); } catch (e) { /* no canvas export */ }
+    if (fresh) note('scope ' + (m.name || m.world));
+  }
+
+  function hideScope() {
+    if (!scope) return;
+    scope = null;
+    $('sv-frame').classList.remove('sv-scoping');
+    $('sv-spec').innerHTML = '';
+    note('scope off');
+    if (views.length) { showView(false); return; }
+    $('sv-name').textContent = 'Stapledon’s Voyage';
+    $('sv-thumb').removeAttribute('src');
+    subText = 'pictures and sound appear here';
+    $('sv-sub').textContent = subText;
+    $('sv-cap').textContent = ''; $('sv-label').textContent = ''; $('sv-chip').textContent = '';
+    $('sv-empty').style.display = 'flex';
+  }
 
   // ------------------------------------------------------------------ sound
   var muted = load('muted', false);
@@ -433,12 +609,14 @@
 
   // ------------------------------------------------------------------ the game's messages
   function onMessage(data) {
+    if (data === lastScope) return true; // the telescope view comes with every frame: draw it only when it changes
     var m;
     try { m = JSON.parse(data); } catch (e) { note('unreadable message (' + String(data).length + ' chars)'); return true; }
     if (!m || m.v !== 1) return true;
     if (m.kind === 'bar') { newGame(m.game); if (data !== lastBar) { lastBar = data; drawBar(m); focusing(m.waiting); } return true; }
     note('got ' + m.kind + ' ' + (m.cue || m.name || ''));
     if (m.kind === 'picture') { focusing(''); showPicture(m, true); }
+    else if (m.kind === 'view') showScope(m, data);
     else if (m.kind === 'cue') playCue(m);
     return true;
   }
@@ -468,7 +646,8 @@
     $('sv-sub').textContent = subText;
     $('sv-cap').textContent = '';
     $('sv-label').textContent = '';
-    views = []; viewAt = 0;
+    views = []; viewAt = 0; pictureName = '';
+    hideScope();
     $('sv-frame').classList.remove('sv-views', 'sv-model');
     $('sv-chip').textContent = '';
     $('sv-switch').textContent = '';
