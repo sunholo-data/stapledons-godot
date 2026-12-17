@@ -1,0 +1,142 @@
+{
+  "sprint_id": "R3-LOOP-WORLD-MINDS-WM0",
+  "design_doc": "design_docs/planned/r3/loop-world-minds-influence.md",
+  "milestones": [
+    {
+      "id": "WM0.1",
+      "title": "Independent rational and integer oracle",
+      "files": [
+        "game/tools/world_minds_ref.py",
+        "game/tools/python-allowlist.txt"
+      ],
+      "tests": [
+        "REF-doc — Require one row per scoped ID, exact inputs and recomputed §14 fields. Include SD-13 council arithmetic. Missing, duplicate, altered or unparsed expectations must fail with ID and field. Mutation — In the oracle council interval replace `2*max(distances)` by `max(distances)`. Expect SD-13, 25 versus 50.",
+        "REF-rational — Check exact fractions and printed precision, including stationary SD-4 and the SD-11 over-budget mathematical counterfactual. Mutation — In the exact anchored solve replace RHS `(1-lam[i])*u[i]` by `u[i]`. SD-1 must disagree.",
+        "REF-integer — Check integer vectors, both starts, statuses, support, cap refusals, SD-17 parity, decay and bounds against §14. Emit package fixture values. Include SD-1 caps 10/11 and the split’s SD-18/19. Mutation — In the oracle repeat branch return `k` instead of `k-1` for rounds. SD-1 must report 11 instead of 10.",
+        "REF-policy — Require exactly one literal tab-separated allowlist entry and a clean guard. Mutation — Change the new line’s role from `oracle` to `unknown`. The guard must reject it."
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter183 && python3 tools/world_minds_ref.py --check",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter183 && make python-guard",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter183 && python3 -B -c 'from pathlib import Path; import sys; sys.exit(Path(\"tools/python-allowlist.txt\").read_text().splitlines().count(\"tools/world_minds_ref.py\\toracle\") != 1)'"
+      ],
+      "estimate_min": 55,
+      "status": "planned"
+    },
+    {
+      "id": "WM0.2",
+      "title": "Coupled networks, integer iteration and support",
+      "files": [
+        "sd/packages/social-dynamics/influence_test.ail",
+        "sd/packages/social-dynamics/influence.ail"
+      ],
+      "tests": [
+        "SD-1 — Use §14 W, u. Require scale S, n=2, λ=(400000,200000), first step (772000,132000), C10 from u and C12 from zero at (737974,130379). Cap 10 from u gives CapReached at that point, cap 11 gives Converged there, both rounds=10. Mutation — In `coupled` use `w[i][i]` for `S-w[i][i]`.",
+        "SD-2 — With p=(700000,300000) check 660000 at anchors, 555695 at SD-1 integer x. Exact σ=439/790. Mutation — In `weighted` replace `dot/S` with `(dot+S/2)/S` (555696).",
+        "SD-3 — From u C13 (638607,457088,103924), σ=477214. From zero C14 (638606,457087,103923), σ=477213. Anchor σ=570000. Both cross below 500000. Mutation — Seed the settle loop with `u` in place of `x`.",
+        "SD-4 — Construct Net directly with SD-1 W and λ=(S,S). From (900000,100000) require (580000,260000) then C16 (366662,366662) at cap 64. Repeated floor loses ppm against exact 11/30. Mutation — In `step` read `S-w[i][i]` instead of the supplied `lambda[i]`.",
+        "SD-5 — For [[S]] require λ=0, step([u],[x])=[u] on distinct x, then identity every round, C0 from u and C1 from a different start. Include u=0,S and an interior value. Mutation — In the anchor term replace `u[i]` by `x[i]`.",
+        "SD-6 — Use per-component exact fractions for SD-1, SD-3 both starts and SD-17 both phases plus control. Require 0 ≤ aS−bx < 9b for x*=a/b in unit scale. Extend with SD-11 in M3. Mutation — In `step` replace `dot/S` with `dot/(S+1000)`. SD-1 drops outside the interval.",
+        "SD-7 — For λ≤800000 check cap 64 from u, zero, all S and mixed starts on SD-1, SD-3 and SD-17. Check −7b < 10(aS−bx) < 97b and rounds in [0,64]. Include cap 0,1 and SD-1 caps 9,10,11 as below. Mutation — Change the loop exhaustion test `k == cap` to `k+1 >= cap`. Cap 1 returns the start.",
+        "SD-12 — Use §14 two-world W and anchors. Exact (321/380,473/1140), C12 (844736,414911). Mutation — In the outer numerator substitute `lambda[i]` for the anchor coefficient `S-lambda[i]`.",
+        "SD-13 — Exercise only the numeric ρ=1/2 bound. A two-agent Net with first row (500000,500000), second (0,S), λ=(S,0), u=(0,0), x=(S,0) gives 15625 after six steps and 7812 after seven, first below 1%. Mutation — Replace `dot/S` by `dot/(2*S)` in `step`.",
+        "SD-13b — Use §14 cohort matrix and anchors. Require C12 (813534,538649,627432), with component two above 500000. Mutation — In `step` use the first row’s λ for each row.",
+        "SD-17 — Require x₀=(499999,500000,500003) → x₁=(500000,499999,500003) → x₀. Require CapReached at 63 with x₁ and 64 with x₀, rounds equal cap. Control from u C0 at u. Mutation — Replace `CapReached` with `Converged` in the exhaustion record."
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter183 && python3 tools/world_minds_ref.py --check",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang check --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test influence_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --strict-bytecode influence_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --strict-bytecode --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --strict-bytecode"
+      ],
+      "estimate_min": 50,
+      "status": "planned"
+    },
+    {
+      "id": "WM0.3",
+      "title": "Exact apportionment, similarity and capped sources",
+      "files": [
+        "sd/packages/social-dynamics/influence_test.ail",
+        "sd/packages/social-dynamics/influence.ail"
+      ],
+      "tests": [
+        "SD-19 — Require exact S sums and nonnegative cells. Check [[1,1,1]] → [[333334,333333,333333]], [[2,1]] → [[666667,333333]]. Equal above-cut peers at self=899999 give [899999,50001,50000]. Include [[S]], zero cells, a 15-wide matrix and repeated calls. Require Err on [], [[0,0]], [[1,−1]]. Mutation — In remainder ranking reverse the equal-remainder index comparison.",
+        "ROWS-ERR — Require Err on [], [[]], [[0,0]], [[1,−1]], a positive-sum row [2,−1] and any invalid later row. Accept mixed positive row widths. Mutation — Remove the negative-entry rejection in `rowStochastic`. [2,−1] must expose the missing Err.",
+        "SIM — With cut=600000 and self=600000 use row 0 kin to peers (800000,700000,600000), powers (200000,600000,100000), own power 100000. Expect (600000,160000,240000,0). Check all sums, unequal selves, single member, no eligible mass including zero powers and self=S. Include one peer at S with power S and cut 0 to force 10¹⁸. Mutation — Replace `power[j]*(kin[i][j]-cut)` by `kin[i][j]-cut`.",
+        "SD-11 — Unsourced C11 (276450,563139). Add 900000 at [[120000],[0]], cap 300000. Check full matrix, both vectors, n=3, λ and C10 (298088,565604,900000). Require Err at 120001 and 200000. Mutation — Change the budget rejection comparison from `>` to `>=`.",
+        "SD-6-sources — Apply SD-6 and SD-7 checks to SD-11, exact (234/785,444/785,9/10), including x₀=u and starts with different source opinions. Mutation — Replace the stubborn row λ of 0 with S during extension.",
+        "SOURCE-shape — Check values appended in order to distinct u and x, no sources identity, cap zero, cap S, zero budget, aggregate excess, malformed dimensions, negative request, invalid ppm and cap. At B=400001 and cap=300000 accept 120000, reject 120001 including 60000+60001. Mutation — In returned `x` replace `x ++ values` by `u ++ values`.",
+        "SOURCE-round — From row (600000,200000,200000) request two weights 1 and 2. Require (600000,199999,199998,1,2), exact S for every row, unchanged diagonals and original λ, ordered stubborn rows. Mutation — Pass `B` instead of `B-totalRequested` to the in-world apportioner."
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter183 && python3 tools/world_minds_ref.py --check",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang check --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test influence_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --strict-bytecode influence_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --strict-bytecode --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --strict-bytecode"
+      ],
+      "estimate_min": 60,
+      "status": "planned"
+    },
+    {
+      "id": "WM0.4",
+      "title": "Appraisal, decay, replay and 0.5.0 release checks",
+      "files": [
+        "sd/packages/social-dynamics/influence_test.ail",
+        "sd/packages/social-dynamics/influence.ail",
+        "sd/packages/social-dynamics/_smoke.ail",
+        "sd/packages/social-dynamics/ailang.toml",
+        "sd/packages/social-dynamics/CHANGELOG.md",
+        "sd/packages/social-dynamics/README.md",
+        "sd/packages/social-dynamics/AGENT.md"
+      ],
+      "tests": [
+        "SD-10 — At g=800000 and r=(800000,200000,−600000) require anchors (820000,580000,260000), spread 560000. All-to-all C7 (743809,572380,343808), σ=595237. Cut C9 (768008,573043,325903), σ=601601. Check spreads 400001 and 442105. Mutation — In negative `gain` replace the loss term `g*(-r)*v/(S*S)` by zero.",
+        "SD-18 — Require gain(333333,250000,700000)=449999, gain(777777,500000,−333333)=648148, hit(333333,300000)=233334=gain(333333,300000,−S), gain(0,S,S)=S and hit(S,S)=0. Check r=0, h=0, hit(1,1)=1 and gain(1,1,−1)=1. Mutation — In `hit` use `v*(S-h)/S` in place of `v-h*v/S`. The third fixture becomes 233333.",
+        "SD-5-stream — Run the keyed replay below twice. At every event compare an independent scalar to anchor, step, settled x and σ. Check final scalar against the oracle. Mutation — In positive `gain` change the headroom factor from `S-v` to `v`.",
+        "TABLE — Length 256, all in (0,S], strictly decreasing, endpoints 1000000 and 501356, sum 184915081 and Σ(k+1)L[k]=21048912651. Verify each value against the oracle. Mutation — Decrease L[0] by one.",
+        "MONO — Check adjacent days across all bins and the clamp, H=256, d=0..5121, v=S. Include v=0 and an interior v on a smaller sweep. Split into bounded chunks. Mutation — Swap lookups 1 and 2 in the table index expression.",
+        "SD-8 — Check H=36525 at 0, 18262, 18263, 36525, 84892, 84893. Check shifts 19,20 and H=3652 gap 233760, plus very large days and H. Mutation — Change the clamp guard from `whole >= 20` to `whole >= 19`.",
+        "SMOKE — In _smoke.ail compare the complete pure digest with oracle literals using a named test and require byte-identical engine output. Mutation — In the digest’s SD-17 call change cap 64 to 63."
+      ],
+      "gates": [
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter183 && python3 tools/world_minds_ref.py --check",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang check --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test influence_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --strict-bytecode influence_test.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --strict-bytecode --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --strict-bytecode",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter183 && make python-guard",
+        "cd /Users/voightkampff/dev/sunholo-data/stapledons-godot-iter183 && python3 -B -c 'from pathlib import Path; import sys; sys.exit(Path(\"tools/python-allowlist.txt\").read_text().splitlines().count(\"tools/world_minds_ref.py\\toracle\") != 1)'",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test _smoke.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang test --strict-bytecode _smoke.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang run --package-dir . --caps IO --entry main _smoke.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang run --verify-contracts --package-dir . --entry influenceDigest _smoke.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang run --package-dir . --entry influenceDigest _smoke.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang run --strict-bytecode --package-dir . --entry influenceDigest _smoke.ail",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && python3 -B -c 'import subprocess as s,sys; run=lambda flags:s.check_output([\"/Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang\",\"run\",*flags,\"--package-dir\",\".\",\"--entry\",\"influenceDigest\",\"_smoke.ail\"]); a=run([]); b=run([\"--strict-bytecode\"]); print(repr(a),repr(b)); sys.exit(0 if a.strip() and a==b else 1)'",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang verify --package .",
+        "cd /Users/voightkampff/dev/sunholo-data/ll3-iter183/sd/packages/social-dynamics && /Users/voightkampff/dev/sunholo-data/stapledons-godot/runtime/bin/ailang pkg quality ."
+      ],
+      "estimate_min": 65,
+      "status": "planned"
+    }
+  ],
+  "out_of_scope": [
+    "SD-9 and SD-14..SD-16 (AC-W2, unrest, witness behavior and cost or performance enforcement)",
+    "Council scheduling, event delivery, seeding and lazy views, plus sim/loop/society.ail (WM1, LL-14)",
+    "worlds 0.7.0 (LL-5)",
+    "crew_core 0.8.0 driftWith (LL-6)",
+    "The sim pin and all consumer integration",
+    "Publishing and Git writes by the executor. The controller handles commits and publication after the judge, subject to the [C183] D-210 amendment and ledger evidence."
+  ]
+}
