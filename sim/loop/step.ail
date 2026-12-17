@@ -17,9 +17,9 @@ module stapledons/sim/loop/step
 import stapledons/sim/loop/types (Setup, Action, Event, Refusal, LegView, HindsightView, StretchView, VoiceAsk, VoiceField, VoiceReply, SpokenView)
 import stapledons/sim/loop/voice (archiveOffline, crewOffline, pickLine, heard, spokenTitle, askDigest)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, Ending, Phase, Docked, Planned, InFlight, Survey, Over,
-  loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents, Council)
+  loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents, Council, chartedMax)
 import stapledons/sim/loop/life (Life, Card, CardOpt, Ctx, newLife, yearTick, yearCrossings, dilemmaOf, isCard, answerCard, speakerName, calmShare, unrestMilli)
-import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions, catalogueFgkRows)
+import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions, catalogueFgkRows, chartable, chartKey)
 import stapledons/sim/loop/actions (legal as legalActions)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, catalogueText)
 import stapledons/sim/reach (imagingRadiusLy)
@@ -45,11 +45,11 @@ import pkg/sunholo/relativity/optics (normalize)
 import pkg/sunholo/relativity/medium (julianYearS)
 import pkg/sunholo/celestial/kepler (Vec3, norm, sub, add, scale)
 import pkg/sunholo/observe/lightcone (seenAt)
-import std/list (map, filter, flatMap, foldl, find, any, sortBy, length, range, last)
+import std/list (map, filter, flatMap, foldl, find, any, sortBy, length, range, last, drop)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
-import std/math (floor, floatToInt, intToFloat)
-import std/string (join, formatFixed, trim, startsWith)
+import std/math (floor, floatToInt, intToFloat, maxInt)
+import std/string (join, formatFixed, trim, startsWith, substring, length as strLength)
 
 -- ------------------------------------------------------------------ the opening
 
@@ -94,6 +94,7 @@ pure func baseState(seed: int, setup: Setup, cat: Catalogue) -> GameState = {
   lensLooks: [],
   sweeps: [],
   fgkRows: None,
+  charted: [],
   truth: newTruthIn(seed, setup, cat)
 }
 
@@ -1034,7 +1035,30 @@ pure func apply(s: GameState, a: Action) -> Result[(GameState, [Event]), Refusal
   else if a.kind == "deepsurvey" then Ok(if isSweepKey(a.key) then sweepStep(s, a) else surveyStep(s, a))
   else if a.kind == "end" then Ok(endWith(s, "ended_at_sol"))
   else if a.kind == "ask" then Ok((s, []))
+  else if a.kind == "chart" then chartStep(s, a.target)
   else Err({ key: a.key, reason: "unknown action kind ${a.kind}" })
+
+-- loop-real-chart M5 (Setup.chartFinds): a find goes on the chart. No clock moves and nothing is
+-- spent; the chart is priced again with it among the destinations (actions.refreshOptions), the
+-- newest chartedMax() kept. The world must be one the ship could go to (actions.chartable).
+pure func chartStep(s: GameState, world: string) -> Result[(GameState, [Event]), Refusal] =
+  if not chartable(s, world) then Err({ key: chartKey(world), reason: "no find the ship could go to has the id ${world}" })
+  else {
+    let kept = filter(\w. w != world, s.charted) ++ [world];
+    let s2 = refreshOptions({ s | charted: drop(maxInt(0, length(kept) - chartedMax()), kept) });
+    let at = match find(\o. o.world == world, s2.options) { Some(o) => " as ${show(o.index)}", None => "" };
+    Ok((s2, [eventNow(s2, "chart", "On the chart${at}: ${worldNameIn(s.stars, world)}", "A find becomes a destination; its burns are priced. No clock moved.")]))
+  }
+
+-- The action a key names: a legal action's own key, or (M5) `@` and a world's id, which the one
+-- `@` action stands for.
+pure func actionFor(acts: [Action], key: string) -> Option[Action] =
+  match find(\a. a.key == key, acts) {
+    Some(a) => Some(a),
+    None => if startsWith(key, "@") && strLength(key) > 1 then
+      (match find(\a. a.kind == "chart", acts) { Some(a) => Some({ a | key: key, target: substring(key, 1, strLength(key)) }), None => None })
+      else None
+  }
 
 -- ------------------------------------------------------------------ the API
 
@@ -1178,7 +1202,7 @@ pure func withVoice(evs: [Event], vs: [Event]) -> [Event] = match evs { e :: res
 -- gave, as recorded in the run file (D-7). With no reply the speaker's offline line is heard;
 -- a reply that fails the check is not heard (voice.heard).
 export pure func stepVoice(s: GameState, key: string, question: Option[string], reply: Option[VoiceReply]) -> Result[(GameState, [Event]), Refusal] =
-  match find(\a. a.key == key, legalActions(s)) {
+  match actionFor(legalActions(s), key) {
     None => Err(refusalFor(s, key)),
     Some(a) => match apply(s, a) {
       Err(r) => Err(r),

@@ -27,12 +27,14 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
- ■ END   [e] end the voyage              ←→ panels  n note  q quit                                  
+ ■ END   [e] end the voyage              ←→ panels  k finds  n note  q quit                         
 === chart, star 2 picked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
  b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
+ [k] ▸destinations 6  every find 0  heard 0  lens & sweep 0  arrived 0                              
+                                                                                                    
 chance of life now                  destinations                       ly  light      life     minds
   100%┤                              [1]  ○ Alpha Centauri            4.4   4.37       24%        0%
       ┤                             ▶[2]  ● Tau Ceti e               11.9   11.9       82%        0%
@@ -62,7 +64,7 @@ reason card [2] ● Tau Ceti e · biosignature · hint · 11.9 ly · light 11.9 
 ▣ picture: the sky as the ship sees it                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star  [c] conserve  [s] cruise   ◷ REST  [w] 1 y                                    
- ■ END   [e] end the voyage                      ↑↓ ←→ Esc n q                                      
+ ■ END   [e] end the voyage                      ↑↓ ←→ k Esc n q                                    
 === plans, star 12 picked
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -90,7 +92,7 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star  [c] conserve  [s] cruise   ◷ REST  [w] 1 y                                    
- ■ END   [e] end the voyage                      ↑↓ ←→ Esc n q                                      
+ ■ END   [e] end the voyage                      ↑↓ ←→ k Esc n q                                    
 === bridge planned
  ◇ PLANNED Tau Ceti e by cruise: y commits (final), x cancels           STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -120,7 +122,7 @@ sensors  ██████▍░░░░░░░░░ calibrated 40%
 radiator 300 K · ☀ +0.02 kg a year at rest                                                          
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ▶ GO  [y] commit (final)  [x] cancel    ←→ panels  n note  q quit                                  
+ ▶ GO  [y] commit (final)  [x] cancel    ←→ panels  k finds  n note  q quit                         
 === ribbon
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -143,7 +145,7 @@ EARTH  ░░░░░░░░░░░░░░░░░░░░░░░░�
 ▣ sound: hull hum, the beacon tone when news arrives                                                
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
- ■ END   [e] end the voyage              ←→ panels  Esc Bridge  n note  q quit                      
+ ■ END   [e] end the voyage              ←→ k Esc n q                                               
 === hindsight + survey
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
@@ -182,7 +184,7 @@ decision Tau Ceti e: how long to stay
        a season; water and garden                                                                   
 ▣ picture: Tau Ceti e at arrival                                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ panels  Esc Bridge  n note  q quit
+ ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ k Esc n q                         
 === plans + survey
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
@@ -200,7 +202,7 @@ decision Tau Ceti e: how long to stay
                                                                                                     
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ panels  Esc Bridge  n note  q quit
+ ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ k Esc n q                         
 === log
  ◆ ARRIVED at Tau Ceti e: choose the survey                             STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
@@ -221,7 +223,7 @@ recent   ship y │ Earth y │ what
    5.95 │    14.3 │ ◐ the light was right                                                           
 ▣ picture: the logbook                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ panels  Esc Bridge  n note  q quit
+ ⊙ SURVEY  [1] flyby  [2] 30-day survey  [3] 90-day harvest    ←→ k Esc n q                         
 === notes
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -232,7 +234,7 @@ your notes  (n writes one; they go into the run file beside your next move, neve
 ▣ portrait: the captain writing                                                                     
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
- ■ END   [e] end the voyage              ←→ panels  Esc Bridge  n note  q quit                      
+ ■ END   [e] end the voyage              ←→ k Esc n q                                               
 === help
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -270,6 +272,12 @@ keys   the action bar at the bottom always lists what you can do now, and every 
    [n] write a note (it never changes the game)  [q] quit (the run is saved)                        
    [←][→] or [Tab] the panels  [Esc] or [b] home (the Bridge)  [Enter] opens a picked star's card   
    [t] watch tick: off · month · year; with a tick the timeline stops at each tick row until a key  
+   [k] the chart's lens: destinations · every find · heard · lens & sweep · arrived (from any panel:
+     the finds)                                                                                     
+   on a finds lens: [K] order (kind · nearest · newest light)  [F] kind  [H] host star  [D] within  
+     [/] search (again: clear it)                                                                   
+   a number or [↑][↓] picks a find; [Enter] opens its card (a find off the chart goes on it first:  
+     no clock moves); [PgDn][PgUp] page                                                             
    while time plays out, any key skips to the end of the timeline (Esc, when watching)              
                                                                                                     
 colours                                                                                             
@@ -283,7 +291,7 @@ colours
 ▣ picture: the ship's manual                                                                        
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
- ■ END   [e] end the voyage              ←→ panels  Esc Bridge  n note  q quit                      
+ ■ END   [e] end the voyage              ←→ k Esc n q                                               
 === crew
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -311,7 +319,7 @@ departments
 ▣ portrait: the five faces of the crew, as they feel now                                            
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ▶ GO    [1-12] star                     ◷ REST  [w] 1 y                                            
- ■ END   [e] end the voyage              ←→ panels  Esc Bridge  n note  q quit                      
+ ■ END   [e] end the voyage              ←→ k Esc n q                                               
 === bridge, a crew card
  ■ HELD at Sol: the crew need an answer                                 STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -350,7 +358,7 @@ radiator 300 K · ☀ +0.02 kg a year at rest
 ▣ picture: the bridge, Sol outside                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ◆ DECIDE  [1] Guarantee Evening Mist for Terraces  [2] Grant Quench Window to Workshops            
-           [3] Publish Open Condenser Schedule    ←→ panels  n note  q quit                         
+           [3] Publish Open Condenser Schedule    ←→ panels  k finds  n note  q quit                
 === chronicle
  ■ THE VOYAGE IS OVER                                                   STAPLEDON'S VOYAGE · seed 7 
  ship 10.2 y · captain 40.1 of 100 │ Earth 4,224 of 100,000 y │ 12.2 t free │ 11.9 ly from Sol      
@@ -378,7 +386,7 @@ which universe this was
 ▣ picture: Earth, as the last light showed it                                                       
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  the voyage is over: look back through the panels                                                   
- ←→ panels  n note  q quit                                                                          
+ ←→ panels  k finds  n note  q quit                                                                 
 === plans, a lens look's card with its speeds (D-201)
  ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
  ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
@@ -420,4 +428,192 @@ destinations  (a number opens its card; then c conserve · s cruise · p push)
    [G] Deep survey through the  0.77 ship y  0.78 Earth y  2 kg                                     
 ▣ portrait: the navigator, waiting                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- ◉ LOOK  [1] fast  [3] slow  [y] take it (final)  [x] back out    ↑↓ ←→ Esc n q                     
+ ◉ LOOK  [1] fast  [3] slow  [y] take it (final)  [x] back out    ↑↓ ←→ k Esc n q                   
+=== finds 48×30, find 3 picked
+ ■ DOCKED at Sol: choose where next      seed 7 
+ ship 4.20 y · captain 34.2 of 100              
+ Earth 4,210 of 100,000 y │ 20.0 t free         
+ 0.0 ly from Sol                                
+ b Bridge  m Chart  o Plans  f Crew  r Timeline 
+ i Hindsight  l Log  j Notes  ? Help            
+────────────────────────────────────────────────
+ [k]  destinations 6 ▸every find 2,000  heard 86
+   lens & sweep 321  arrived 1                  
+ [K] by kind  [F] all kinds  [H] all stars  [D] 
+   all  [/] search   2,000 of 2,000             
+                                                
+ ◆ minds  ··1·11131122234543334334635864        
+ ● life   ·12255565666789+++9+++++++++++        
+ ○ HZ     ·3++++++++++++++++++++++++++++        
+          0      21      82     186  330 ly (√) 
+                                                
+    #    find                  ly  light y  how 
+    1 ◆ Gaia DR3 22904147    3.2     25.2  ≈    
+    2 ◆ Gaia DR3 23240158    8.0     45.0  ≈    
+▶   3 ◆ Gaia DR3 23576170   12.8     14.8  ≈    
+        ≈ heard by radio · FGK star · 13.8 ly   
+  ↓ more below: PgDn (A− on the page fits more) 
+────────────────────────────────────────────────
+ ▶ GO    [1-2000] find  [Enter] chart it        
+ ◷ REST  [w] 1 y                                
+ ■ END   [e] end the voyage                     
+ ▦ CHART [k] lens  [K] by kind  [F] all kinds   
+         [H] host  [D] within  [/] search       
+ ↑↓ finds  ←→ panels  Esc Bridge  n note  q quit
+=== finds 60×30, find 3 picked
+ ■ DOCKED at Sol: choose where next                  seed 7 
+ ship 4.20 y · captain 34.2 of 100                          
+ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol   
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight
+ l Log  j Notes  ? Help                                     
+────────────────────────────────────────────────────────────
+ [k]  destinations 6 ▸every find 2,000  heard 86  lens &    
+   sweep 321  arrived 1                                     
+ [K] by kind  [F] all kinds  [H] all stars  [D] all  [/]    
+   search   2,000 of 2,000                                  
+                                                            
+ ◆ minds  ····1·1·1211112111233432222332232352336642        
+ ● life   ··121243444444355565786788798+9++9++++9+++        
+ ○ HZ     ··58++++++++++++++++++++++++++++++++++++++        
+          0         21         82        186     330 ly (√) 
+                                                            
+    #    find                              ly  light y  how 
+    1 ◆ Gaia DR3 229041472 · HZ world    3.2     25.2  ≈    
+    2 ◆ Gaia DR3 232401587 · HZ world    8.0     45.0  ≈    
+▶   3 ◆ Gaia DR3 235761702 · HZ world   12.8     14.8  ≈    
+        ≈ heard by radio · FGK star · 13.8 ly from Sol ·    
+          light 14.8 y old                                  
+        seen: leakage  ◆ makers? candidate                  
+  ↓ more below: PgDn (A− on the page fits more)             
+────────────────────────────────────────────────────────────
+ ▶ GO     [1-2000] find  [Enter] chart it                   
+ ◷ REST   [w] 1 y                                           
+ ■ END    [e] end the voyage                                
+ ▦ CHART  [k] lens  [K] by kind  [F] all kinds  [H] host    
+          [D] within  [/] search    ↑↓ ←→ Esc n q           
+=== finds 100×36, nearest first
+ ■ DOCKED at Sol: choose where next                                     STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol       
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ [k]  destinations 6 ▸every find 2,000  heard 86  lens & sweep 321  arrived 1                       
+ [K] by nearest  [F] all kinds  [H] all stars  [D] all  [/] search   2,000 of 2,000                 
+                                                                                                    
+ ◆ minds  ·······1···1··1·2·2·1·1·11·111·11222222211211112211212121223121224333221                  
+ ● life   ····111·1222222223232232223324334244453545453546475656647656777776568785                  
+ ○ HZ     ···135668799++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++                  
+          0                 21                82                186            330 ly (√)           
+                                                                                                    
+    #    find                                         ly  light y      life     minds  how          
+    1 ○ Gaia DR3 01972 · HZ world                   1.0     23.0       10%        0%  ·             
+    2 ○ Gaia DR3 7932 · HZ world                    1.1     33.1       10%        0%  ·             
+    3 ● Gaia DR3 227711218 · HZ world               1.3     19.3       60%        0%  ·             
+    4 ○ Gaia DR3 22778178 · HZ world                1.4     29.4       10%        0%  ·             
+    5 ○ Gaia DR3 455351504 · HZ world               1.5     5.50       10%        0%  ·             
+    6 ○ Gaia DR3 45542464 · HZ world                1.6     15.6       10%        0%  ·             
+    7 ○ Gliese 1790 b                               1.7     41.7       10%        0%  ·             
+    8 ○ Gliese 750 b                                1.8     1.80       10%        0%  ·             
+    9 ○ Gaia DR3 701579 · HZ world                  2.0     31.0       10%        0%  ·             
+   10 ● Gaia DR3 77539 · HZ world                   2.1     41.1       60%        0%  ⊙             
+   11 ○ Gliese 1865 b                               2.2     17.2       10%        0%  ·             
+   12 ○ Gliese 825 b                                2.3     27.3       10%        0%  ⊙             
+   13 ○ Gaia DR3 456051111 · HZ world               2.5     13.5       10%        0%  ⊙             
+   14 ○ Gaia DR3 4561271 · HZ world                 2.6     23.6       10%        0%  ·             
+   15 ○ Gaia DR3 683691397 · HZ world               2.7     49.7       10%        0%  ⊙             
+   16 ● Gaia DR3 68376357 · HZ world                2.8     9.80       60%        0%  ·             
+   17 ○ Gaia DR3 1401186 · HZ world                 3.0     39.0       10%        0%  ·             
+  ↓ more below: PgDn (A− on the page fits more)                                                     
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ▶ GO     [1-2000] find                             ◷ REST   [w] 1 y                                
+ ■ END    [e] end the voyage                        ▦ CHART  [k] lens  [K] by nearest  [F] all kinds
+                                                             [H] host  [D] within  [/] search       
+ ↑↓ finds  ←→ panels  Esc Bridge  n note  q quit                                                    
+=== finds 160, M stars matching “h3”, a find on the chart picked (its card beside)
+ ■ DOCKED at Sol: choose where next                                                                                                 STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free │ 0.0 ly from Sol                                                                   
+ b Bridge  m Chart  o Plans  f Crew  r Timeline  i Hindsight  l Log  j Notes  ? Help                                                                            
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ [k]  destinations 6 ▸every find 2,000  heard 86  lens & sweep 321  arrived 1                                                                                   
+ [K] by kind  [F] all kinds  [H] M stars  [D] all  [/] “h3”   39 of 2,000                                                                                       
+                                                                                                                                                                
+ ◆ minds  ·················································1······················                                                                              
+ ● life   ······1················1·············1···················1·······1······                                                                              
+ ○ HZ     ········1···1···11··1····1······1·1·11·11·1····11·1···21122·12·1··12·11·                                                                              
+          0                 21                82                186            330 ly (√)                                                                       
+                                                                                                                                                                
+  #    find                                         ly  light y      life     minds  how                                                                        
+  1 ◆ Gliese 345 b                              156.3    201.3       10%       30%  ≈                                                                           
+  2 ● Gaia DR3 68376357 · HZ world                2.8     9.80       60%        0%  ·                                                                           
+  3 ● Gaia DR3 25067336 · HZ world               34.1     70.1       60%        0%  ·                                                                           
+  4 ● Gliese 315 b                               91.1    106.1       60%        0%  ·                                                                           
+  5 ● Gaia DR3 14896399 · HZ world              213.8    262.8       60%        0%  ·                                                                           
+  6 ● Gaia DR3 41636378 · HZ world              270.8    298.8       60%        0%  ·                                                                           
+  7 ○ Gaia DR3 2298139 · HZ world                 4.3     43.3       10%        0%  ◉                                                                           
+  8 ○ Gaia DR3 68915333 · HZ world               10.5     43.5       10%        0%  ·                                                                           
+  9 ○ Gaia DR3 69454309 · HZ world               18.2     27.2       10%        0%  ·                                                                           
+ 10 ○ Gaia DR3 23989384 · HZ world               18.7     52.7       10%        0%  ·                                                                           
+ 11 ○ Gliese 360 b                               26.4     36.4       10%        0%  ·                                                                           
+ 12 ○ Gaia DR3 25606312 · HZ world               41.8     53.8       10%        0%  ◉                                                                           
+ 13 ○ Gaia DR3 50190387 · HZ world               68.0    105.0       10%        0%  ·                                                                           
+ 14 ○ Gaia DR3 50729363 · HZ world               75.7     88.7       10%        0%  ⊙                                                                           
+ 15 ○ Gaia DR3 51268339 · HZ world               83.4    122.4       10%        0%  ·                                                                           
+ 16 ○ Gliese 390 b                               91.6    131.6       10%        0%  ◉                                                                           
+ 17 ○ Gaia DR3 6881366 · HZ world                99.3    115.3       10%        0%  ·                                                                           
+ 18 ○ Gaia DR3 7420342 · HZ world               107.0    149.0       10%        0%  ·                                                                           
+ 19 ○ Gaia DR3 7959318 · HZ world               114.7    132.7       10%        0%  ·                                                                           
+ 20 ○ Gaia DR3 32543393 · HZ world              140.9    183.9       10%        0%  ·                                                                           
+ 21 ○ Gaia DR3 33082369 · HZ world              148.6    167.6       10%        0%  ·                                                                           
+ 22 ○ Gaia DR3 34160321 · HZ world              164.0    185.0       10%        0%  ·                                                                           
+ 23 ○ Gaia DR3 58744396 · HZ world              190.2    236.2       10%        0%  ⊙                                                                           
+▶24 ○ Gaia DR3 588143 · HZ world                191.2    194.2       10%        0%  · ▶3    reason card [3] ◆ Gliese 1061 · technosignature · strong · 12.0 ly ·
+        · imaged at rest · M star · 192.2 ly from Sol · light 194.2 y old                     light 12.0 y old                                                  
+        seen: the world itself                                                                 the light says now: life 60%  minds 40%  · seen: leakage         
+        [Enter] its card: on the chart as 3 (burns, lens)                                      [3c]  conserve 13.2 ship y  19.2 Earth y  3,000 kg               
+ 25 ○ Gaia DR3 59283372 · HZ world              197.9    219.9       10%        0%  ·                 ×1.5 Earth/ship · light 31.2 y old at arrival             
+ 26 ○ Gaia DR3 59822348 · HZ world              205.6    253.6       10%        0%  ·          [3s]  cruise   6.00 ship y  14.4 Earth y  7,800 kg               
+ 27 ○ Gliese 30 b                               207.1    237.1       10%        0%  ·                 ×2.4 Earth/ship · light 26.4 y old at arrival             
+ 28 ○ Gaia DR3 60361324 · HZ world              213.3    237.3       10%        0%  ·          [3p]  push     1.80 ship y  12.2 Earth y  19.8 t                 
+ 29 ○ Gliese 300 b                              221.0    221.0       10%        0%  ·                 ×6.8 Earth/ship · light 24.2 y old at arrival  can't      
+ 30 ○ Gliese 375 b                              221.5    246.5       10%        0%  ·                   afford                                                  
+ 31 ○ Gaia DR3 15974351 · HZ world              229.2    230.2       10%        0%  ◉          at arrival (cruise): alive 55%  minds 10%                        
+ 32 ○ Gaia DR3 16513327 · HZ world              236.9    263.9       10%        0%  ·          offer vs need  water ████┃░  garden ██┃░░░  power ┃█░░░░         
+ 33 ○ Gaia DR3 17052303 · HZ world              244.6    247.6       10%        0%  ·                                                                           
+ 34 ○ Gaia DR3 4062833 · HZ world               256.4    289.4       10%        0%  ⊙                                                                           
+ 35 ○ Gaia DR3 42175354 · HZ world              278.5    282.5       10%        0%  ·                                                                           
+ 36 ○ Gliese 330 b                              286.2    316.2       10%        0%  ⊙                                                                           
+ 37 ○ Gaia DR3 43253306 · HZ world              293.9    299.9       10%        0%  ·                                                                           
+ 38 ○ Gaia DR3 6682936 · HZ world               305.7    341.7       10%        0%  ·                                                                           
+ 39 ○ Gaia DR3 67837381 · HZ world              320.1    351.1       10%        0%  ·                                                                           
+                                                                                                                                                                
+   a number (or ↑↓) picks a find; Enter opens its card. PgDn and PgUp page the list                                                                             
+▣ picture: the sky as the ship sees it                                                                                                                          
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ▶ GO     [1-39] find  [Enter] its card                                           ◷ REST   [w] 1 y                                                              
+ ■ END    [e] end the voyage                                                      ▦ CHART  [k] lens  [K] by kind  [F] all kinds  [H] M  [D] within              
+                                                                                           [/] clear “h3”                                                       
+ ↑↓ finds  ←→ panels  Esc Bridge  n note  q quit                                                                                                                
+=== finds 80×24, on the page of find 1500 (page 150)
+ ■ DOCKED at Sol: choose where next                 STAPLEDON'S VOYAGE · seed 7 
+ ship 4.20 y · captain 34.2 of 100 │ Earth 4,210 of 100,000 y │ 20.0 t free     
+ 0.0 ly from Sol                                                                
+ b Bridge m Chart o Plans f Crew r Timeline i Hindsight l Log j Notes ? Help    
+────────────────────────────────────────────────────────────────────────────────
+  ↑ more above: PgUp                                                            
+ 1493 ○ Gaia DR3 60963947 · HZ world   221.9    268.9       10%        0%  ·    
+ 1494 ○ Gaia DR3 382621308 · HZ world  222.6    230.6       10%        0%  ·    
+ 1495 ○ Gaia DR3 38269268 · HZ world   222.7    240.7       10%        0%  ·    
+ 1496 ○ Gaia DR3 610261594 · HZ world  222.8    266.8       10%        0%  ·    
+ 1497 ○ Gaia DR3 61033554 · HZ world   222.9    226.9       10%        0%  ·    
+ 1498 ○ Gaia DR3 155611669 · HZ world  223.3    242.3       10%        0%  ·    
+ 1499 ○ Gaia DR3 15568629 · HZ world   223.4    252.4       10%        0%  ·    
+▶1500 ○ Gliese 915 b                   223.6    238.6       10%        0%  ·    
+        · imaged at rest · M star · 224.6 ly from Sol · light 238.6 y old       
+        seen: the world itself                                                  
+  ↓ more below: PgDn (A− on the page fits more)                                 
+────────────────────────────────────────────────────────────────────────────────
+ ▶ GO     [1-2000] find                   ◷ REST   [w] 1 y                      
+          [Enter] chart it                                                      
+ ■ END    [e] end the voyage              ▦ CHART  [k] lens  [K] by kind        
+                                                   [F] all kinds  [H] host      
+                                                   [D] within  [/] search       
+ ↑↓ finds  ←→ panels  Esc Bridge  n note  q quit                                

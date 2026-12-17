@@ -6,15 +6,17 @@ module stapledons/sim/loop/screens_test
 -- every check on the strict VM and the interpreter; `screensDemo` prints every screen in line
 -- mode, compared with tests/fixtures/loop/screens_golden.txt.
 import ./types (LensedView, HoleView, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView, CrewView,
-  CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost)
+  CruiseView, HindsightView, LegView, ChronicleView, Event, Action, Cost, FindView)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, UiView, Profile, defaultProfile, profileNamed, render,
-  screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems, holeLine, mindsLine, sparkline, barIcons, hopSpeedsShown)
+  screenKey, screenName, allScreens, enhancementFor, frameText, frameAnsi, ribbonRows, ribbonStops, nextStop, HomeItem, nowItems, holeLine, mindsLine, sparkline, barIcons, hopSpeedsShown,
+  chartRows, findClass, focusPage, renderScrolled, barItems, barNav, defaultQuery)
 import ./tui (Ui, Outcome, initialUi, onKey, afterStep, ribbonDone, lineEvents, frame, uiView, endDigits)
 import ./draw (lineCells, cells)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Character, Accept, Cancel, Next, Previous, FocusNext)
 import std/list (map, filter, foldl, all, any, length, flatMap, range, take, drop, find)
-import std/string (contains, join, split, startsWith, endsWith, replace, trim, stringToInt, chars)
+import std/string (contains, join, split, startsWith, endsWith, replace, trim, stringToInt, chars, toLower)
 import std/option (Option, Some, None)
+import std/math (intToFloat)
 
 pure func allOf(xs: [bool]) -> bool = foldl(\acc x. acc && x, true, xs)
 
@@ -87,7 +89,8 @@ export pure func baseView() -> View = {
   crew: crewFixture(),
   spoken: None,
   biology: { here: "", microbial: 0.0, complex: 0.0, remnant: 0.0, studyYears: 0.0 },
-  hole: None
+  hole: None,
+  finds: []
 }
 
 -- The people aboard, made up for layout (L2): two departments, one split into its ship-born, and
@@ -669,7 +672,22 @@ export pure func screensDemo(n: int) -> string = {
      ("crew", Crew, baseView(), 0), ("bridge, a crew card", Bridge, cardView(), 0),
      ("chronicle", Bridge, endedView(), 0)])
   let card = "=== plans, a lens look's card with its speeds (D-201)\n${frame(p, (keys({ ui(Chart) | selected: 2 }, hopView(), ["g"])).ui, hopView(), 100, 0)}"
-  join("\n", blocks ++ [card])
+  join("\n", blocks ++ [card] ++ findsDemo(p))
+}
+
+-- The finds view (loop-real-chart M5) over the 2,000-find fixture: 48, 60, 100 and 160 columns, and an
+-- 80×24 terminal on the page of a find deep in the list.
+pure func findsDemo(p: Profile) -> [string] = {
+  let v = findsView()
+  let u = findsUi()
+  let third = { u | chart: { u.chart | find: worldAt(u, 3) } }
+  let mStars = { u | chart: { u.chart | find: "w3", search: "h3", host: "M" } }
+  let deep = { u | chart: { u.chart | find: worldAt(u, 1500) } }
+  let page = focusPage(p, uiView(deep), v, 80, 24)
+  ["=== finds 48×30, find 3 picked\n${frame(p, third, v, 48, 30)}", "=== finds 60×30, find 3 picked\n${frame(p, third, v, 60, 30)}",
+   "=== finds 100×36, nearest first\n${frame(p, (keys(u, v, ["K"])).ui, v, 100, 36)}",
+   "=== finds 160, M stars matching “h3”, a find on the chart picked (its card beside)\n${frame(p, mStars, v, 160, 0)}",
+   "=== finds 80×24, on the page of find 1500 (page ${show(page)})\n${frameText(renderScrolled(p, uiView(deep), v, 80, 24, page))}"]
 }
 
 test "screensDemo is deterministic" { screensDemo(0) == screensDemo(1) }
@@ -717,6 +735,130 @@ pure func checkBarColumns() -> bool = {
 }
 test "barColumns: the bar's group icons are one cell each, and its groups start at the same offsets on every row, one to a row at 48 columns" { checkBarColumns() }
 
+-- ------------------------------------------------------------------ the chart as a query (loop-real-chart M5)
+
+-- A large made-up record of finds (AC9): 2,000 worlds out to 326 ly, every kind, host and way of
+-- knowing, the first twelve on the chart (the fixture's candidates w1..w12). The numbers are made up
+-- for layout; no screen computes any of them.
+pure func findsCount() -> int = 2000
+
+pure func mix(i: int) -> int = (i * 7919 + 104729) % 10007
+
+pure func fakeFind(i: int) -> FindView = {
+  let h = mix(i)
+  let d = 1.0 + intToFloat(h % 3250) / 10.0
+  let kind = if i % 23 == 0 then "techno" else if i % 7 == 0 then "bio" else "hz"
+  let via = if i == 5 then "arrived" else if i % 11 == 0 then "swept" else if i % 13 == 0 then "lensed" else if kind == "techno" then "heard" else "imaged"
+  { world: "w${show(i)}", host: "h${show(i)}", name: if i % 5 == 0 then "Gliese ${show(i)} b" else "Gaia DR3 ${show(h * 7)}${show(i)} · HZ world", kind: kind, sure: if i % 2 == 0 then "hint" else "strong",
+    hostClass: if i % 3 == 0 then "M" else "FGK", via: via, signals: if kind == "techno" then ["leakage", "technosignature: candidate"] else if kind == "bio" then ["planet", "o2_ch4"] else ["planet"],
+    distanceLy: d, fromSolLy: d + 1.0, lightAgeYears: d + intToFloat(i % 50), livingNow: if kind == "bio" then 0.6 else 0.1, techNow: if kind == "techno" then 0.3 else 0.0,
+    chart: if i >= 1 && i <= 12 then i else 0 }
+}
+
+pure func findsView() -> View = {
+  let b = baseView()
+  { b | finds: map(fakeFind, range(1, findsCount() + 1)),
+        actions: b.actions ++ [{ key: "@", kind: "chart", label: "Put a find on the chart", target: "", choice: "", cost: { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }, reasons: [] }] }
+}
+
+pure func findsUi() -> Ui = (keys(initialUi(), findsView(), ["k"])).ui
+
+pure func rowsOf(u: Ui) -> [FindView] = chartRows(findsView(), u.chart)
+
+pure func worldAt(u: Ui, n: int) -> string = match drop(n - 1, rowsOf(u)) { f :: _ => f.world, [] => "" }
+
+pure func ascending(xs: [float]) -> bool = match xs { a :: rest => (match rest { b :: _ => a <= b && ascending(rest), [] => true }), [] => true }
+
+pure func searched(u: Ui, text: string) -> Ui = {
+  let o = keys(u, findsView(), ["/"])
+  let typed = onKey(o.ui, findsView(), Input(Character(text)))
+  (onKey(typed.ui, findsView(), Input(Accept))).ui
+}
+
+pure func lensAfter(u: Ui, n: int) -> string = (keys(u, findsView(), take(n, ["k", "k", "k", "k", "k"]))).ui.chart.lens
+
+-- The query's keys: k opens every find from any panel and cycles the lenses on the Chart; K, F, H
+-- and D order and filter; / searches a name or id (and clears a search set). Each is a UI key, never
+-- a step.
+pure func checkFindsQuery() -> bool = {
+  let v = findsView()
+  let u = findsUi()
+  let minds = (keys(u, v, ["F"])).ui
+  let near = (keys(u, v, ["K"])).ui
+  let light = (keys(u, v, ["K", "K"])).ui
+  let m20 = (keys(u, v, ["H", "H", "D"])).ui
+  let gl = searched(u, "gliese 1")
+  let arrived = chartRows(v, { u.chart | lens: "arrived" })
+  allOf([
+    u.screen == Chart, u.chart.lens == "finds", (keys(initialUi(), v, ["k"])).act == None,
+    length(rowsOf(u)) == findsCount(),
+    map(\n. lensAfter(u, n), [1, 2, 3, 4]) == ["heard", "deep", "arrived", "chart"],
+    all(\f. f.via == "arrived", arrived) && length(arrived) == 1,
+    all(\f. findClass(f) == "minds", rowsOf(minds)) && length(rowsOf(minds)) > 0,
+    ascending(map(\f. f.distanceLy, rowsOf(near))), ascending(map(\f. f.lightAgeYears, rowsOf(light))),
+    all(\f. f.hostClass == "M" && f.distanceLy <= 20.0, rowsOf(m20)) && length(rowsOf(m20)) > 0,
+    all(\f. contains(toLower(f.name), "gliese 1"), rowsOf(gl)) && length(rowsOf(gl)) > 0 && gl.field == None,
+    length(rowsOf((keys(gl, v, ["/"])).ui)) == findsCount() && (keys(gl, v, ["/"])).ui.field == None,
+    (match rowsOf(u) { f :: _ => findClass(f) == "minds", [] => false })
+  ])
+}
+test "findsQuery: k opens every find and cycles the lenses; K orders, F H D filter, / searches; none steps the game" { checkFindsQuery() }
+
+-- A find's number picks it (digits typed together, as for stars), ↑↓ move, and Enter opens its card:
+-- on the chart, the Plans card at its key; off it, the kernel's `@<world>` (no clock moves).
+pure func checkFindsPick() -> bool = {
+  let v = findsView()
+  let u = findsUi()
+  let p12 = (keys(u, v, ["1", "2"])).ui
+  let down = (onKey(p12, v, Input(Next))).ui
+  let onChart = { u | chart: { u.chart | find: "w3" } }
+  let offChart = { u | chart: { u.chart | find: "w100" } }
+  let opened = onKey(onChart, v, Input(Accept))
+  let charted = onKey(offChart, v, Input(Accept))
+  allOf([
+    p12.chart.find == worldAt(u, 12), down.chart.find == worldAt(u, 13),
+    (onKey(u, v, Input(Next))).ui.chart.find == worldAt(u, 1),
+    opened.act == None && opened.ui.screen == Plans && opened.ui.selected == 3,
+    charted.act == Some("@w100"),
+    (onKey({ u | chart: { u.chart | find: "w5" } }, v, Input(Accept))).act == None
+  ])
+}
+test "findsPick: a number or ↑↓ picks a find; Enter opens its card, putting it on the chart first if it is not there" { checkFindsPick() }
+
+-- The finds view at 48, 60, 100 and 160 columns and on an 80×24 terminal: exact widths, nothing
+-- taller than asked; the strip, the lens bar and the picked find's details; a picked find deep in
+-- the list is on the page the shell turns to.
+pure func checkFindsFrames() -> bool = {
+  let v = findsView()
+  let u = findsUi()
+  let deep = { u | chart: { u.chart | find: worldAt(u, 1500) } }
+  let page = focusPage(defaultProfile(), uiView(deep), v, 80, 24)
+  let shown = frameText(renderScrolled(defaultProfile(), uiView(deep), v, 80, 24, page))
+  let full = frame(defaultProfile(), deep, v, 100, 0)
+  allOf(map(\w. widthsOk(frame(defaultProfile(), deep, v, w, 0), w), [48, 60, 100, 160])) &&
+  allOf([
+    length(split(frame(defaultProfile(), deep, v, 80, 24), "\n")) <= 24, widthsOk(shown, 80),
+    page > 0 && contains(shown, "▶1500 "),
+    focusPage(defaultProfile(), uiView(u), v, 80, 24) == 0,
+    contains(full, "ly (√)"), contains(full, "every find 2,000"), contains(full, "[Enter] put it on the chart"),
+    contains(frame(defaultProfile(), { u | chart: { u.chart | find: "w3" } }, v, 160, 0), "[Enter] its card: on the chart as 3")
+  ])
+}
+test "findsFrames: the finds view fits 48, 60, 100 and 160 columns and 80×24, and pages to the find picked" { checkFindsFrames() }
+
+-- Every key of the finds view is in the tap bar (the phone's only keyboard): the query's keys, the
+-- range of numbers, Enter once a find is picked; and k from any panel.
+pure func checkFindsBar() -> bool = {
+  let v = findsView()
+  let u = findsUi()
+  let items = map(\i. i.key, barItems(uiView(u), v))
+  let picked = map(\i. i.key, barItems(uiView({ u | chart: { u.chart | find: "w100" } }), v))
+  allOf(map(\k. any(\x. x == k, items), ["k", "K", "F", "H", "D", "/", "1-2000"])) && not any(\x. x == "Enter", items) && any(\x. x == "Enter", picked)
+    && any(\n. n == ("k", "finds"), barNav(uiView(initialUi()), v, Bridge)) && not any(\x. x == "@", items)
+}
+test "findsBar: every key of the finds view is in the tap bar" { checkFindsBar() }
+
+
 export pure func screensVm(n: int) -> string =
-  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard()
+  if checkOneKeyEach() && checkFromViewOnly() && checkFits() && checkPlainHasNoEscapes() && checkKeys() && checkNotes() && checkRibbon() && checkWatch() && checkEnhancements() && checkProfiles() && checkActionBar() && checkLensBar() && checkLensCard() && checkDeepSurveyCard() && checkLensed() && checkBridgeStatus() && checkBarColumns() && checkCrewPanel() && checkHindsightWhole() && checkHopSpeedCard() && checkFindsQuery() && checkFindsPick() && checkFindsFrames() && checkFindsBar()
   then "screens-ok" else "screens-BAD"

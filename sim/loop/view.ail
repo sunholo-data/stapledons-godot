@@ -6,7 +6,7 @@ module stapledons/sim/loop/view
 -- not import sim/loop/truth.ail, stateAt or worlds/history (`make loop-firewall`), and
 -- loop-test viewHasNoTruth checks that scrambling the truth leaves the View byte-identical.
 
-import stapledons/sim/loop/types (LensedView, View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
+import stapledons/sim/loop/types (LensedView, FindView, View, WorldLookView, Clocks, ShipView, NeedView, NeedsView, BeliefView, OfferView, ProfileView, CandidateView, UniverseView,
   PlanView, OptionView, DecisionView, CruiseView, HindsightView, BiosphereView, LegView, ChronicleView, StretchView, GalaxyView, Action, Cost, Event, kernelVersion,
   CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView)
 import stapledons/sim/loop/hole (holeName, holeMassSun, holeSpin, holeSpeedKmS, holeAt, holeDistanceLy, throwPlan)
@@ -15,15 +15,20 @@ import stapledons/sim/loop/life (Life, ageOf, emotionOf, unrestMilli, calmShare,
 import pkg/sunholo/crew_core/cohorts (Cohort, headcount, total, pressure)
 import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Flight, Phase, Docked, Planned, InFlight, Survey, Council, Over,
   startMassKg, origin, phaseName, recentEvents)
-import stapledons/sim/loop/actions (legal, planKey, profileCost, noWorld, radiatorKNow, baskHere, studyHere)
+import stapledons/sim/loop/actions (legal, planKey, profileCost, noWorld, radiatorKNow, baskHere, studyHere, worldNameIn, signalsOf)
+import stapledons/sim/evidence (WorldBelief)
+import pkg/sunholo/observe/belief (HostFGK)
+import std/map as M
+import std/list (sortBy, any)
+import std/string (compare)
 import stapledons/sim/loop/study (learnedOf)
 import stapledons/sim/loop/convert (beliefView, offerView, predictionLaw, predictionReason, predictionBelief)
 import stapledons/sim/evidence (toWorldsBelief)
 import stapledons/sim/finder (shipNeeds, offerAtArrival)
 import stapledons/sim/strategy_decisions (BurnProfile, Dilemma, burnProfileKindId, livingProbOf, techProbOf)
-import pkg/sunholo/celestial/kepler (Vec3, norm)
+import pkg/sunholo/celestial/kepler (Vec3, norm, sub)
 import pkg/sunholo/observe/lightcone (seenAt)
-import std/list (map, enumerate, filter)
+import std/list (map, enumerate, filter, flatMap, length)
 import std/string (endsWith)
 import std/option (Option, Some, None)
 import std/json (Json, jo, kv, ja, js, jnum, jint, jb, jn, encode)
@@ -228,7 +233,52 @@ export pure func observe(s: GameState) -> View = {
   crew: crewOf(s),
   spoken: s.spoken,
   biology: biologyOf(s),
-  hole: holeOf(s)
+  hole: holeOf(s),
+  finds: findsOf(s)
+}
+
+-- ------------------------------------------------------------------ every find (loop-real-chart M5)
+
+-- Every world the ship holds a belief about and knows where it is (its own records, never the truth:
+-- D-68), with how it came to know it and its key on the chart if it is there. Minds, then life, then
+-- the habitable zone, each nearest first (the chart's own order), then by id.
+pure func kindRankOf(k: string) -> int = if k == "techno" then 0 else if k == "bio" then 1 else 2
+
+pure func findBefore(a: FindView, b: FindView) -> int =
+  if kindRankOf(a.kind) != kindRankOf(b.kind) then kindRankOf(a.kind) - kindRankOf(b.kind)
+  else if a.distanceLy < b.distanceLy then 0 - 1 else if a.distanceLy > b.distanceLy then 1 else compare(a.world, b.world)
+
+pure func chartShown(s: GameState) -> bool = match s.phase { Docked => true, Planned(_) => true, Survey(_) => true, _ => false }
+
+pure func viaOf(arrived: bool, swept: bool, lensed: bool, signals: [string]) -> string =
+  if arrived then "arrived" else if swept then "swept" else if lensed then "lensed"
+  else if any(\g. g == "leakage" || g == "beacon", signals) then "heard" else "imaged"
+
+pure func findOf(s: GameState, pos: M.Map[string, Vec3], swept: M.Map[string, bool], lensed: M.Map[string, bool], visited: M.Map[string, bool],
+    keys: M.Map[string, int], wb: WorldBelief) -> [FindView] =
+  match M.lookup(pos, wb.world) {
+    None => [],
+    Some(wpos) => {
+      let sig = signalsOf(wb);
+      let b = toWorldsBelief(wb.p);
+      [{ world: wb.world, host: wb.host, name: worldNameIn(s.stars, wb.world), kind: wb.kind, sure: wb.sure,
+         hostClass: if wb.hostClass == HostFGK then "FGK" else "M",
+         via: viaOf(M.member(visited, wb.world), M.member(swept, wb.world), M.member(lensed, wb.world), sig), signals: sig,
+         distanceLy: norm(sub(wpos, s.pos)), fromSolLy: norm(wpos), lightAgeYears: if s.t > wb.lastLightYear then s.t - wb.lastLightYear else 0.0,
+         livingNow: livingProbOf(b), techNow: techProbOf(b),
+         chart: match M.lookup(keys, wb.world) { Some(i) => i, None => 0 } }]
+    }
+  }
+
+pure func flagged(ws: [string]) -> M.Map[string, bool] = M.fromList(map(\w. (w, true), ws))
+
+export pure func findsOf(s: GameState) -> [FindView] = {
+  let pos = M.fromList(map(\p. (p.world, p.pos), s.positions));
+  let swept = flagged(flatMap(\w. w.found, s.sweeps));
+  let lensed = flagged(map(\l. l.world, s.lensLooks));
+  let visited = flagged(s.visited ++ map(\h. h.world, s.hindsights));
+  let keys = M.fromList(if chartShown(s) then map(\o. (o.world, o.index), filter(\o. not noWorld(o), s.options)) else []);
+  sortBy(findBefore, flatMap(\wb. findOf(s, pos, swept, lensed, visited, keys, wb), s.beliefs))
 }
 
 -- ------------------------------------------------------------------ the rogue hole (§1.7)
@@ -407,6 +457,12 @@ export pure func viewJson(v: View) -> Json =
       kv("text", js(sp.text)), kv("via", js(sp.via)), kv("damaged", jb(sp.damaged))]), None => jn() }),
     kv("biology", jo([kv("here", js(v.biology.here)), kv("microbial", jnum(v.biology.microbial)), kv("complex", jnum(v.biology.complex)),
       kv("remnant", jnum(v.biology.remnant)), kv("study_years", jnum(v.biology.studyYears))]))] ++
-    (match v.hole { Some(h) => [kv("hole", holeJ(h))], None => [] }))
+    (match v.hole { Some(h) => [kv("hole", holeJ(h))], None => [] }) ++
+    (if length(v.finds) == 0 then [] else [kv("finds", ja(map(findJ, v.finds)))]))
+
+pure func findJ(f: FindView) -> Json =
+  jo([kv("world", js(f.world)), kv("host", js(f.host)), kv("name", js(f.name)), kv("kind", js(f.kind)), kv("sure", js(f.sure)), kv("host_class", js(f.hostClass)),
+    kv("via", js(f.via)), kv("signals", strs(f.signals)), kv("distance_ly", jnum(f.distanceLy)), kv("from_sol_ly", jnum(f.fromSolLy)),
+    kv("light_age_years", jnum(f.lightAgeYears)), kv("living_now", jnum(f.livingNow)), kv("tech_now", jnum(f.techNow)), kv("chart", jint(f.chart))])
 
 export pure func encodeView(v: View) -> string = encode(viewJson(v))

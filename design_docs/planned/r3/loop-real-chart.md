@@ -104,6 +104,16 @@ The View is unchanged: it projects beliefs, so the chart is already "what the in
 - **Plot**: the √-distance strip stays, binned by count when a column holds more than one star (a digit, `+` past 9).
 - The lens bar is shared with `loop/lens-bar`'s work in `screens.ail` (coordinate before M5).
 
+**M5 as built (2026-12-17, branch `loop/chart-finds`; Mark, D-200: "the chart can list every find with the chart UI").**
+- **The query is over the ship's finds.** `View.finds` (`view.findsOf`) lists every belief with a known position, about 450 after a G1 sweep at the hole on `reach-100pc`. Each has how the ship knows it (`via`: arrived, swept, lensed, heard, imaged), the light's age, the chances now and its chart key. Only the ship's records are read (D-68, `make loop-firewall`).
+- **Lenses** (`k`): destinations (the chart's own `1`..`n`, unchanged), every find, heard, lens & sweep, arrived. The catalogue lenses (*nearest*, *all*: 302,808 stars with no find) and the *imaged* lens are left for M6. They list stars the ship has no record of, so they need the name index this doc's search describes, plus a pass over the catalogue that this View does not carry.
+- **Filters:** `F` kind (minds, life, HZ), `H` host (FGK, M), `D` distance band (20, 59, 100, beyond 100 ly). **Order** (`K`): kind then nearest, nearest, newest light. The age-class filter is left for later. **Search** (`/`) matches part of a find's name, host id or world id, case-insensitive, over `View.finds` only. With a search set, `/` clears it.
+- **Paging departs from the plan above.** The shell's PgDn/PgUp (and the phone pad's ⇡ ⇣) replace `[`/`]`. A find's number is its row in the filtered list, not its row on the page, so a recorded key never depends on the page shown. When a key picks a find, the shell turns to its page (`screens.focusPage`).
+- **Making a find a destination.** Enter opens a find's card. A find not yet on the chart goes there first with a new kernel key, `@<world>` (kind `chart`, `Setup.chartFinds`, header `"chart_finds":true`). It moves no clock. It is numbered after the twelve ranked destinations, its burns are priced and the newest six are kept. A deep survey's tour still covers the ranked twelve.
+- **Layout:** the binned √-distance strip has one row each for minds, life and HZ. The life and minds columns drop below 72 columns. At 150 columns and up, a picked find on the chart shows its reason card beside the list. Every key is in the tap bar (group `CHART`, ▦).
+- **Checks:** `screens_test` `findsQuery`, `findsPick`, `findsFrames` and `findsBar` run over a 2,000-find fixture, at 48, 60, 100 and 160 columns and on an 80×24 terminal. `screensDemo` has five finds frames in the golden. `loop-test chartFinds` covers the kernel's `@`, the header and replay.
+- **Fixture size:** AC9's 300k-star fixture belongs with the catalogue lenses (M6). The finds lenses never hold more than the ship's beliefs.
+
 ### The hole's sweep over the catalogue (M1b, 2026-12-16)
 
 Mark, 2026-12-16: *"shall we do the hole catalogue now as well?"* The deep survey's blind sweep from the rogue hole (D-196, [loop-lab.md](loop-lab.md) §1.6) counted and visited stars from the disc model (`universe.canonDisc`, FGK share 0.20), because it was built on the embedded 32 stars. In a measured game it now visits the real catalogue:
@@ -145,7 +155,7 @@ The VM opening must stay under 15 s and a look from a new position under 5 s, me
 | AC6 | The kernel stays pure; the embedded goldens are byte-identical | `make loop-parity`, `make loop-tui-parity`, `make loop-tui-test`, `make loop-step-test`, `make loop-pictures-test`, `make companion-test`, `make play-quick` |
 | AC7 (M2) | The radio hears registry stars to its reach through the one-draw gate; no `far:` lineage inside 326 ly | `make loop-chart-test` (M2 checks) |
 | AC8 (M3) | Beyond 326 ly the worlds are the seeded cells (`sim/cells.ail`); a new game has no `far:` id at all | `make loop-chart-test` (M3 checks) |
-| AC9 (M5) | The chart at 48, 60, 100 and 160 columns: lenses, filters, search and paging over a 300k-star fixture | `make loop-tui-test` (new screen goldens) |
+| AC9 (M5) | The chart at 48, 60, 100 and 160 columns: lenses, filters, search and paging over a 300k-star fixture. Built for the finds over a 2,000-find fixture (`screens_test` `finds*`, goldens in `screens_golden.txt`); the 300k-star catalogue lenses are M6 | `make loop-tui-test` (new screen goldens) |
 | AC10 (M6) | Opening under 15 s, a new-position look under 5 s on the VM | `make loop-chart-probe` (as a gate in M6) |
 
 ## Sub-milestones (60–90 min each)
@@ -156,7 +166,7 @@ The VM opening must stay under 15 s and a look from a new position under 5 s, me
 | M2 | Radio over the registry: `reach`'s one-draw gate (prepared once per game, ~1.2 s) picks the stars whose worlds could be heard; only those are populated. The far pool's inner edge moves to 326 ly | M1 |
 | M3 | Cells beyond 326 ly (`lab_source.cellRareCandidatesInShell`, `cellTargetsInBall`) replace the far field; no `far:` id in a new game | M2 |
 | M4 | Measured exoplanets: the known planets of `exoplanets.json` on their real hosts (`observedIndex`), so Proxima b and the TRAPPIST-1 worlds are the measured ones | M1 |
-| M5 | The chart UI: lenses, filters, search, paging, binned plot; screen goldens at 48/60/100/160 columns (with `loop/lens-bar`) | M1 |
+| M5 (built for the ship's finds, 2026-12-17) | The chart UI: lenses, filters, search, paging, binned plot; screen goldens at 48/60/100/160 columns (with `loop/lens-bar`). The catalogue lenses (*nearest*, *all*, *imaged*) and the age-class filter move to M6 | M1 |
 | M6 | Real chart everywhere: agent step mode, persona sweep and goldens on `reach-100pc`; `loop-chart-probe` becomes a budget gate | M2, M5 |
 | M7 | Telescope time: imaging 2,241 systems a look is RE1's survey model; a pointing budget (OQ1) if Mark wants it | OQ1 |
 

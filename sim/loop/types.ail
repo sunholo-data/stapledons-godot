@@ -63,6 +63,10 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --                  or slow, each priced at physics (actions.hopSpeeds). A run recorded before D-201 has
 --                  no "hop_speeds" in its header (false) and is offered the Design speed only, as played.
 --                  Its own field, not a survey_rules version, so it moves apart from the observe rules
+--   chartFinds     loop-real-chart M5 (D-200; Mark, 2026-12-17): true, the captain may put any find on
+--                  the chart (key `@<world id>`, kind `chart`; no clock moves), where it is priced as a
+--                  destination like the chart's own (step.chartStep). A run recorded before it has no
+--                  "chart_finds" in its header (false) and is offered no such key, as played
 --   opening        §1.7 (D-192): "hole", canon's opening: the run begins at emergence from the
 --                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
 --                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
@@ -92,6 +96,7 @@ export type Setup = {
   hotRadiators: bool,
   surveyRules: int,
   hopSpeeds: bool,
+  chartFinds: bool,
   opening: string,
   difficulty: string,
   stars: string
@@ -110,6 +115,7 @@ export pure func defaultSetup() -> Setup = {
   hotRadiators: false,
   surveyRules: 2,
   hopSpeeds: true,
+  chartFinds: true,
   opening: "sol",
   difficulty: "",
   stars: "embedded"
@@ -147,6 +153,7 @@ pure func holeSetupOf(prefix: string, d: string, n: float) -> Setup = {
   hotRadiators: false,
   surveyRules: 2,
   hopSpeeds: true,
+  chartFinds: true,
   opening: "hole",
   difficulty: d,
   stars: "embedded"
@@ -168,7 +175,7 @@ export type Cost = {
 export pure func noCost() -> Cost = { shipYears: 0.0, earthYears: 0.0, massKg: 0.0, lightAgeOnArrivalYears: None }
 
 -- One legal action. key: what the player types (stable across a run's replays).
---   kind     "plan" | "commit" | "cancel" | "choose" | "survey" | "wait" | "stare" | "study" | "lens" | "build" | "ask" | "end"
+--   kind     "plan" | "commit" | "cancel" | "choose" | "survey" | "wait" | "stare" | "study" | "lens" | "build" | "ask" | "end" | "chart"
 --   label    short words for the action, no numbers
 --   target   the world id a plan or commit goes to, or the decision id for choose/survey
 --   choice   the burn profile id (conserve_mass | standard_cruise | relativistic_push) for a
@@ -320,6 +327,36 @@ export type CandidateView = {
   ageNote: string,
   profiles: [ProfileView],
   lensed: [LensedView]
+}
+
+-- One world the ship has found (loop-real-chart M5, D-200: "the chart can list every find"): every
+-- world it holds a belief about, from its own records, never the truth (D-68). In the kernel's order:
+-- minds, life, then the habitable zone (kind), each by distance from the ship, then by id.
+--   world, host, name   the world's id, its host star's catalogue id, its readable name
+--   kind      "techno" | "bio" | "hz" (as CandidateView.kind); sure: "strong" | "hint" | "none"
+--   host class  "FGK" | "M" (the host's observable class)
+--   via       how the ship came to know it, the first of these that holds: "arrived" (the ship was there),
+--             "swept" (a deep survey's sweep kept it), "lensed" (a lens look), "heard" (a radio
+--             detection), "imaged" (a look at rest)
+--   signals   the quantities detected (as CandidateView.signals)
+--   distanceLy  from the ship now; fromSolLy: from Sol; lightAgeYears: how old its newest light is
+--   livingNow, techNow  the chances of life and of minds in the ship's belief now
+--   chart     its key on the chart (CandidateView.index), 0 when it is not on the chart
+export type FindView = {
+  world: string,
+  host: string,
+  name: string,
+  kind: string,
+  sure: string,
+  hostClass: string,
+  via: string,
+  signals: [string],
+  distanceLy: float,
+  fromSolLy: float,
+  lightAgeYears: float,
+  livingNow: float,
+  techNow: float,
+  chart: int
 }
 
 -- A lens look the ship took at a world (loop-lab §1.6), from the ship's own log of its looks:
@@ -654,5 +691,6 @@ export type View = {
   crew: CrewView,
   spoken: Option[SpokenView],
   biology: BiologyView,
-  hole: Option[HoleView]
+  hole: Option[HoleView],
+  finds: [FindView]
 }

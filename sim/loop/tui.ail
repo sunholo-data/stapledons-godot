@@ -8,13 +8,14 @@ module stapledons/sim/loop/tui
 -- It sees View only (no truth, no state, no step): an action key is offered to the shell only
 -- when it is in View.actions, i.e. legal(s). Notes are UI data; they go into the run record
 -- beside the next input and never reach step.
-import ./types (View, Event, Action, CandidateView, ProfileView)
+import ./types (View, Event, Action, CandidateView, ProfileView, FindView)
 import ./screens (ScreenId, Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help, Chronicle, NoteRec, UiView, Profile, render, screenKey,
-  screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, surveyDefault, isSweepKey, lensKeyIn, hopBase, hopKey, hopSpeedsShown)
+  screenName, allScreens, candidateBy, isSel, ribbonRowCount, ribbonStops, nextStop, frameText, surveyDefault, isSweepKey, lensKeyIn, hopBase, hopKey, hopSpeedsShown,
+  ChartQuery, defaultQuery, findsLens, chartRows, pickedFind, nextLens, nextSort, nextKind, nextHost, nextBand)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
   MoveRight, Accept, Cancel, Erase, FocusNext, First, Last, PriorPage, FollowingPage, Remove)
 import pkg/sunholo/terminal_ui/text_field (Field, create, update)
-import std/list (map, filter, find, any, length, foldl, drop, take, range)
+import std/list (map, filter, find, any, length, foldl, drop, take, range, findIndex)
 import std/string (chars, join, stringToInt, trim, startsWith, length as strLength)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
@@ -35,12 +36,15 @@ export type Ui = {
   asking: bool,
   lens: string,
   lensWorld: string,
-  page: int
+  page: int,
+  chart: ChartQuery
 }
 
 -- lens: the lens look whose card is open (its kernel key, "" none); g opens it, y (or Enter)
 -- takes it, x (or Esc) backs out (Mark, 2026-12-15). lensWorld: the world it looks at, kept
 -- until the step is done so the screen after it can point at what the lens saw. UI only.
+-- chart: the chart's query (loop-real-chart M5; screens.ChartQuery): the lens, order, filters, search
+-- and the find picked. Keys change it (recorded, D-7); it never reaches step.
 -- page: the page of a screen taller than the terminal (screens.renderScrolled). Only the shell sets
 -- it, on PgDn and PgUp, which it never feeds here: presentation, never an input or a key logged.
 
@@ -48,14 +52,14 @@ export type Ui = {
 -- question asked of the Archive with it (act v; A2).
 export type Outcome = { ui: Ui, act: Option[string], note: Option[string], ask: Option[string] }
 
-export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, asking: false, lens: "", lensWorld: "", page: 0 }
+export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, asking: false, lens: "", lensWorld: "", page: 0, chart: defaultQuery() }
 
 -- The watch tick (key t cycles it): 0 off, 1 month, 2 year. UI only: never an input to step.
 export pure func watchName(w: int) -> string = if w == 1 then "month" else if w == 2 then "year" else "off"
 
 export pure func uiView(u: Ui) -> UiView = {
   screen: u.screen, selected: u.selected, ribbon: u.ribbon, shown: u.shown, notes: u.notes, message: u.message,
-  writing: match u.field { Some(f) => Some(f.text), None => None }, watch: watchName(u.watch), watching: u.watching, build: "", lens: u.lens
+  writing: match u.field { Some(f) => Some(f.text), None => None }, watch: watchName(u.watch), watching: u.watching, build: "", lens: u.lens, chart: u.chart
 }
 
 export pure func frame(p: Profile, u: Ui, v: View, width: int, height: int) -> string = frameText(render(p, uiView(u), v, width, height))
@@ -213,12 +217,76 @@ pure func studyWhyNot(v: View) -> string =
     None => "nothing living to study here"
   }
 
+-- ------------------------------------------------------------------ the chart's query (M5)
+
+-- On the Chart with a finds lens open (screens.findsLens): the digits, ↑↓ and Enter work on finds.
+pure func onFindsUi(u: Ui) -> bool = u.screen == Chart && findsLens(u.chart)
+
+pure func withQuery(u: Ui, q: ChartQuery) -> Outcome = stay({ u | chart: q, screen: Chart, digits: "", message: "" })
+
+-- The chart's own keys open the Chart on a finds lens (the first, every find, if the destinations
+-- were open), so each works from any panel: k the next lens (from another panel: the finds), K the
+-- order, F the kind, H the host star, D how far, / a search (with a search set, / clears it).
+pure func findsQuery(u: Ui) -> ChartQuery = if findsLens(u.chart) then u.chart else { u.chart | lens: "finds" }
+
+pure func onQueryKey(u: Ui, k: string) -> Outcome = {
+  let q = findsQuery(u)
+  if k == "k" then withQuery(u, if u.screen == Chart then { u.chart | lens: nextLens(u.chart.lens) } else q)
+  else if k == "K" then withQuery(u, { q | sort: nextSort(q.sort) })
+  else if k == "F" then withQuery(u, { q | kind: nextKind(q.kind) })
+  else if k == "H" then withQuery(u, { q | host: nextHost(q.host) })
+  else if k == "D" then withQuery(u, { q | band: nextBand(q.band) })
+  else if q.search != "" then stay({ u | chart: { q | search: "", find: "" }, screen: Chart, digits: "", message: "search cleared: / again to search" })
+  else match create("", 60) {
+    Ok(f) => stay({ u | chart: { q | typing: true }, screen: Chart, field: Some(f), digits: "", message: "search the finds: part of a name or catalogue id, then Enter; Esc drops it" }),
+    Err(_) => stay(u)
+  }
+}
+
+pure func isQueryKey(k: string) -> bool = k == "k" || k == "K" || k == "F" || k == "H" || k == "D" || k == "/"
+
+-- A find's number picks it, as a star's does (digits typed together: 12, 123).
+pure func pickFindDigit(u: Ui, v: View, k: string) -> Outcome = {
+  let rows = chartRows(v, u.chart)
+  let n = length(rows)
+  let at = \i. match drop(i - 1, rows) { f :: _ => f.world, [] => "" }
+  let longer = "${u.digits}${k}"
+  match stringToInt(longer) {
+    Some(m) => if u.digits != "" && m >= 1 && m <= n then stay({ u | chart: { u.chart | find: at(m) }, digits: longer, message: "" })
+      else match stringToInt(k) {
+        Some(j) => if j >= 1 && j <= n then stay({ u | chart: { u.chart | find: at(j) }, digits: k, message: "" }) else say({ u | digits: "" }, "no find ${k} in this list"),
+        None => stay(u)
+      },
+    None => stay(u)
+  }
+}
+
+pure func moveFind(u: Ui, v: View, step: int) -> Outcome = {
+  let rows = chartRows(v, u.chart)
+  let n = length(rows)
+  if n == 0 then stay(u) else {
+    let at = match findIndex(\f. f.world == u.chart.find, rows) { Some(i) => (i + step + n) % n, None => if step > 0 then 0 else n - 1 }
+    match drop(at, rows) { f :: _ => stay({ u | chart: { u.chart | find: f.world }, digits: "", message: "" }), [] => stay(u) }
+  }
+}
+
+-- Enter on a find: its card, if it is on the chart; else the kernel puts it there (`@<world>`, no
+-- clock moves) and its card opens after (afterStep).
+pure func enterFind(u: Ui, v: View) -> Outcome = match pickedFind(v, u.chart) {
+  None => say(u, "pick a find first: its number, or ↑↓"),
+  Some((_, f)) => if f.chart > 0 then stay({ u | selected: f.chart, screen: Plans, digits: "", message: "" })
+    else if f.via == "arrived" then say(u, "the ship was there: its report is in Hindsight (i)")
+    else if any(\a. a.kind == "chart", v.actions) then act({ u | digits: "", message: "" }, "@${f.world}")
+    else say(u, "a find goes on the chart at rest: docked, or with a plan")
+}
+
 pure func onChar(u: Ui, v: View, k: string) -> Outcome =
   if k == "t" then stay(cycleWatch(u))
   else if k == "v" && legalKey(v, k) then startAsk(u)
   else if legalKey(v, k) && (k == "y" || k == "x" || k == "w" || k == "W" || k == "u" || k == "z" || k == "Z" || k == "d" || k == "a" || k == "e" || v.phase == "decision" || v.phase == "survey")
   then act({ u | digits: "", message: "" }, k)
   else if (v.phase == "survey" || v.phase == "decision") && (k == "c" || k == "s" || k == "p" || k == "h") then say(u, answerFirst(v))
+  else if isQueryKey(k) then onQueryKey(u, k)
   else match screenFor(k) {
     Some(s) => stay({ u | screen: s, digits: "", message: "" }),
     None => match k {
@@ -240,7 +308,7 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
       "d" => say(u, "you can't listen now: only at rest"),
       "a" => say(u, "you can't listen now: only at rest"),
       "e" => say(u, "the voyage can only end at Sol"),
-      _ => if isDigit(k) then (if v.phase == "decision" || v.phase == "survey" then say(u, "choose one of the options shown") else pickDigit(u, v, k))
+      _ => if isDigit(k) then (if v.phase == "decision" || v.phase == "survey" then say(u, "choose one of the options shown") else if onFindsUi(u) then pickFindDigit(u, v, k) else pickDigit(u, v, k))
            else say(u, "'${k}' does nothing here (? for help)")
     }
   }
@@ -249,12 +317,12 @@ pure func onChar(u: Ui, v: View, k: string) -> Outcome =
 pure func onWriting(u: Ui, v: View, f: Field, ev: KeyEvent) -> Outcome = {
   let g = update(f, ev)
   match g.submitted {
-    Some(text) => {
+    Some(text) => if u.chart.typing then stay({ u | field: None, chart: { u.chart | search: trim(text), typing: false, find: "" }, message: "" }) else {
       let n = { at: u.inputs, shipYears: v.clocks.shipYears, earthYears: v.clocks.earthYears, screen: screenName(u.screen), text: text }
       if u.asking then { ui: { u | field: None, asking: false, message: "" }, act: Some("v"), note: None, ask: Some(if trim(text) == "" then "What do you see?" else trim(text)) }
       else { ui: { u | field: None, notes: u.notes ++ [n], message: "note kept (it goes into the run file, not the game)" }, act: None, note: Some(text), ask: None }
     },
-    None => if g.cancelled then say({ u | field: None, asking: false }, if u.asking then "question dropped" else "note dropped") else stay({ u | field: Some(g) })
+    None => if g.cancelled then say({ u | field: None, asking: false, chart: { u.chart | typing: false } }, if u.chart.typing then "search dropped" else if u.asking then "question dropped" else "note dropped") else stay({ u | field: Some(g) })
   }
 }
 
@@ -291,13 +359,13 @@ export pure func onKey(u: Ui, v: View, ev: KeyEvent) -> Outcome = match u.field 
     NoInput => stay(u),
     Sized(_, _) => stay(u),
     Input(Character(k)) => onChar(u, v, k),
-    Input(Next) => moveSelection(u, v, 1),
-    Input(Previous) => moveSelection(u, v, 0 - 1),
+    Input(Next) => if onFindsUi(u) then moveFind(u, v, 1) else moveSelection(u, v, 1),
+    Input(Previous) => if onFindsUi(u) then moveFind(u, v, 0 - 1) else moveSelection(u, v, 0 - 1),
     Input(FocusNext) => toPanel(u, nextScreen(u.screen)),
     Input(MoveRight) => toPanel(u, nextScreen(u.screen)),
     Input(MoveLeft) => toPanel(u, prevScreen(u.screen)),
     Input(Cancel) => toPanel(u, Bridge),
-    Input(Accept) => onEnter(u),
+    Input(Accept) => if onFindsUi(u) && v.phase != "decision" && v.phase != "survey" then enterFind(u, v) else onEnter(u),
     _ => stay(u)
   }
 }
@@ -316,6 +384,7 @@ export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui 
   if timeMoves then (if u.watch > 0 && ribbonRowCount(events) > 0
     then { moved | ribbon: events, shown: nextStop(events, watchName(u.watch), 0), screen: Timeline, watching: true }
     else { moved | ribbon: events, shown: 0, screen: Timeline, watching: false })
+  else if kind == "chart" then { base | selected: lookedAt(v, u.chart.find), screen: Plans, lens: "", lensWorld: "", message: "on the chart: c s p plan a burn, g a lens look; k goes back to the finds" }
   else { base | screen: if kind == "ask" then Bridge else if v.phase == "planned" then Plans else u.screen, lens: "", lensWorld: "" }
 }
 
@@ -324,7 +393,7 @@ export pure func afterStep(u: Ui, v: View, kind: string, events: [Event]) -> Ui 
 pure func lookedAt(v: View, world: string) -> int = match find(\c. c.world == world, v.candidates) { Some(c) => c.index, None => 0 }
 
 -- The kind of a legal key (for afterStep), from View.actions.
-export pure func actionKind(v: View, key: string) -> string = match actionOf(v, key) { Some(a) => a.kind, None => "" }
+export pure func actionKind(v: View, key: string) -> string = if startsWith(key, "@") then "chart" else match actionOf(v, key) { Some(a) => a.kind, None => "" }
 
 export pure func onRefused(u: Ui, reason: string) -> Ui = { u | message: "refused: ${reason}", lens: "", lensWorld: "" }
 
@@ -368,5 +437,6 @@ pure func charEvents(cs: [string]) -> [KeyEvent] = match cs {
   [] => [],
   "n" :: rest => if length(rest) == 0 then [Input(Character("n"))] else [Input(Character("n")), Input(Character(join("", rest))), Input(Accept)],
   "v" :: rest => if length(rest) == 0 then [Input(Character("v"))] else [Input(Character("v")), Input(Character(trim(join("", rest)))), Input(Accept)],
+  "/" :: rest => if length(rest) == 0 then [Input(Character("/"))] else [Input(Character("/")), Input(Character(trim(join("", rest)))), Input(Accept)],
   c :: rest => Input(Character(c)) :: charEvents(rest)
 }

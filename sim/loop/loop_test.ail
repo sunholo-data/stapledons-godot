@@ -41,7 +41,7 @@ import pkg/sunholo/worlds/dial (Params as WorldParams)
 import stapledons/sim/loop/convert (predictionLaw, predictionBelief)
 import stapledons/sim/loop/view (observe, encodeView)
 import stapledons/sim/loop/record (Input, Run, Replayed, input, noted, replay, replayRun, replayDigest, encodeRun, decodeRun, headerLine, universeKnown, setupFor)
-import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops, nowItems)
+import stapledons/sim/loop/screens (ScreenId, Bridge, Chart, Plans, Timeline, Hindsight, Log, Notes, Help, UiView, defaultProfile, render, frameText, ribbonRows, ribbonStops, nowItems, defaultQuery)
 import stapledons/sim/loop/draw (ribbonLine, lineText, cells, years, kilograms, chance, chanceShort, fixed, thousands, roundInt)
 import stapledons/sim/loop/tui (lineEvents, frame)
 import stapledons/sim/loop/session (Session, start, feedAll, feedLine, runText, transcript, frameNow, withMedia, cuesToSend, markCuesSent, feedLog, keysText,
@@ -598,7 +598,7 @@ test "limitsEndExactly: a wait, survey or jump that reaches the captain's end ag
 -- with its costs: the decision and survey options with their badges, the commit with its ship
 -- years, Earth years and mass, each destination with its cruise costs, each burn on an open reason
 -- card, and the waits. Real kernel Views (seed 7), not a fixture. The goldens keep their size.
-pure func uiOn(s: ScreenId, sel: int) -> UiView = { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: "" }
+pure func uiOn(s: ScreenId, sel: int) -> UiView = { screen: s, selected: sel, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: "", chart: defaultQuery() }
 
 pure func framed(st: GameState, s: ScreenId, sel: int, w: int, h: int) -> [string] = split(frameText(render(defaultProfile(), uiOn(s, sel), observe(st), w, h)), "\n")
 
@@ -633,8 +633,10 @@ pure func cruiseShown(ls: [string], c: CandidateView) -> bool =
 -- (Mark, 2026-12-15) the bar groups them and shortens the words its group's label already says
 -- ("REST [w] a year"): the kernel's label on a line, or the bar's short words. The deep survey
 -- (D-196) is one [G] survey in LOOK; its presets are on the card G opens.
+-- A find goes on the chart (loop-real-chart M5, `@<world>`) from the finds view's Enter, not a key of
+-- its own (screens_test findsBar).
 pure func otherShown(ls: [string], v: View) -> bool =
-  all(\a. if a.kind == "plan" || a.kind == "lens" then true
+  all(\a. if a.kind == "plan" || a.kind == "lens" || a.kind == "chart" then true
     else if a.kind == "deepsurvey" then onOneLine(ls, ["[G] survey"])
     else onOneLine(ls, ["[${a.key}]", a.label]) || any(\it. it.key == a.key && onOneLine(ls, ["[${a.key}] ${it.short}"]), nowItems(v, 0)), v.actions)
 
@@ -704,7 +706,7 @@ pure func checkReplayIdentical(seed: int) -> bool {
   let plain = replay(seed, defaultSetup(), map(input, keys));
   let notedRun = replay(seed, defaultSetup(), withNotes(keys));
   let again = replay(seed, defaultSetup(), map(input, keys));
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 2, hopSpeeds: true, inputs: withNotes(keys) };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 2, hopSpeeds: true, chartFinds: true, inputs: withNotes(keys) };
   let fromFile = match decodeRun(encodeRun(run)) {
     Ok(r2) => length(r2.inputs) == length(keys) && encodeRun(r2) == encodeRun(run)
       && (match replayRun(r2) { Ok(rp) => replayDigest(rp) == replayDigest(plain), Err(_) => false }),
@@ -2380,6 +2382,52 @@ test "pictureReasons: every none says why (pending, timeout, skipped, cap, no_co
 
 test "pictureLockPhysics: Earth at 1 AU spins (about 5 Gyr to lock); an M-dwarf habitable-zone Earth locks fast" { checkPictureLockPhysics() }
 
+-- ------------------------------------------------------------------ loop-real-chart M5: a find on the chart
+
+-- A find off the chart goes on it with `@<world>` (Setup.chartFinds): no clock moves, nothing is
+-- spent, it is numbered after the chart's own and its burns are priced (its plan keys are legal);
+-- a second `@` of it changes nothing but its order, an unknown id is refused, the newest
+-- chartedMax() stay; the header records chart_finds and a replay of the file is the game, byte for
+-- byte. A setup without it (every run before M5) offers no `@` and refuses one.
+pure func offChart(s: GameState) -> [string] =
+  map(\f. f.world, filter(\f. f.chart == 0 && f.via != "arrived" && f.distanceLy >= 0.5, (observe(s)).finds))
+
+pure func checkChartFinds(seed: int) -> bool {
+  let s0 = newGame(seed, defaultSetup());
+  let v0 = observe(s0);
+  let offs = offChart(s0);
+  match offs {
+    [] => false,
+    w :: rest => match stepKey(s0, "@${w}") {
+      Err(_) => false,
+      Ok((s1, evs)) => {
+        let v1 = observe(s1);
+        let opt = find(\c. c.world == w, v1.candidates);
+        let again = stepKey(s1, "@${w}");
+        let six = foldl(\acc x. match acc { Ok((s, _)) => stepKey(s, "@${x}"), Err(e) => Err(e) }, Ok((s1, [])), take(7, rest));
+        let off = newGame(seed, { defaultSetup() | chartFinds: false });
+        let ks = ["@${w}"] ++ (match opt { Some(c) => ["${show(c.index)}s"], None => [] });
+        let live = foldl(\acc k. match acc { Ok((s, _)) => stepKey(s, k), Err(e) => Err(e) }, Ok((s0, [])), ks);
+        let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: s0.setup.universe, life: s0.setup.life, beacons: s0.setup.beacons, stars: "embedded",
+          hotRadiators: s0.setup.hotRadiators, surveyRules: s0.setup.surveyRules, hopSpeeds: s0.setup.hopSpeeds, chartFinds: true, inputs: map(input, ks) };
+        any(\a. a.key == "@" && a.kind == "chart", v0.actions)
+          && s1.t == s0.t && s1.tau == s0.tau && show(s1.ledger) == show(s0.ledger)
+          && (match opt { Some(c) => c.index > length(v0.candidates) && any(\a. a.key == "${show(c.index)}s", v1.actions), None => false })
+          && length(evs) == 1 && any(\e. e.kind == "chart", evs)
+          && (match again { Ok((s2, _)) => s2.charted == [w] && length((observe(s2)).candidates) == length(v1.candidates), Err(_) => false })
+          && (match stepKey(s1, "@no-such-world") { Err(_) => true, Ok(_) => false })
+          && (match six { Ok((s3, _)) => length(s3.charted) == 6 && not any(\x. x == w, s3.charted), Err(_) => length(rest) < 7 })
+          && not any(\a. a.key == "@", (observe(off)).actions) && (match stepKey(off, "@${w}") { Err(_) => true, Ok(_) => false })
+          && contains(headerLine(seed, s0.setup), "\"chart_finds\":true") && not contains(headerLine(seed, off.setup), "chart_finds")
+          && (match (live, decodeRun(encodeRun(run))) {
+            (Ok((sl, _)), Ok(r)) => r.chartFinds && (match replayRun(r) { Ok(rp) => length(rp.refusals) == 0 && show(rp.state) == show(sl), Err(_) => false }),
+            _ => false
+          })
+      }
+    }
+  }
+}
+
 export pure func loopVm(_u: int) -> string {
   let s7 = newGame(7, defaultSetup());
   verdict([
@@ -2404,6 +2452,7 @@ export pure func loopVm(_u: int) -> string {
     ("holeSurvey", checkHoleSurvey(7)),
     ("shortLegsPhysics", checkShortLegsPhysics(7)),
     ("hopSpeeds", checkHopSpeeds(7)),
+    ("chartFinds", checkChartFinds(7) && checkChartFinds(11)),
     ("sweepNulls", checkSweepNulls(7)),
     ("gasFade", checkGasFade()),
     ("shortLivedGas", checkShortLivedGas()),
@@ -2502,7 +2551,7 @@ pure func checkArchiveOffline(seed: int) -> bool = {
 pure func checkVoiceRecorded(seed: int) -> bool = {
   let said = "{curious} The light from that star left it before your grandmother was born, Captain.";
   let ins = [{ key: "v", note: None, ask: Some("What do you see?"), reply: Some(said), via: Some("live") }, input("W")];
-  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, hopSpeeds: true, inputs: ins };
+  let run = { seed: seed, kernel: "loop-kernel-0.1.0", setupId: "standard", universe: "select", life: true, beacons: true, stars: "embedded", hotRadiators: false, surveyRules: 1, hopSpeeds: true, chartFinds: false, inputs: ins };
   let text = encodeRun(run);
   match decodeRun(text) {
     Err(_) => false,

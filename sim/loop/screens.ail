@@ -11,13 +11,14 @@ module stapledons/sim/loop/screens
 -- Each screen carries one named enhancement slot ("picture: …", "portrait: …", "sound: …")
 -- shown as a one-line caption until E1 brings pictures and sound.
 import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
-  CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, LensedView)
+  CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, LensedView, FindView)
 import ./picture (pictureOf)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap, Span, sp, tx, renderLine, renderLines,
   lineText, lineCells, cells, fit, clip, padText, padTextLeft, thousands, years, kilograms, fixed, chance, chanceShort, roundInt, frac, bar, clockBar, gauge, pips, bandPips, keycap,
   rule, box, beside, Point, chart, chartXY, RibbonRow, ribbonLine, ribbonSpans, ribbonHeader, mergeSpans)
-import std/list (map, filter, foldl, flatMap, range, length, take, drop, reverse, zipWith, find, any, enumerate)
-import std/string (join, startsWith, endsWith, contains, repeat, toUpper, split, words, chars, substring)
+import std/list (map, filter, foldl, flatMap, range, length, take, drop, reverse, zipWith, find, any, enumerate, sortBy, findIndex, groupBy)
+import std/map as M
+import std/string (join, startsWith, endsWith, contains, repeat, toUpper, toLower, split, words, chars, substring, compare, trim)
 import std/math (maxInt, minInt, absFloat, sqrt, floor, floatToInt, log10, intToFloat)
 import std/option (Option, Some, None)
 
@@ -38,7 +39,21 @@ export type NoteRec = { at: int, shipYears: float, earthYears: float, screen: st
 --   build     the play clone's short commit, shown in the title bar ("" in transcripts, so a
 --             replay compares byte for byte whatever build replays it)
 --   lens      the lens look whose card is open (its kernel key; "" none)
-export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string], watch: string, watching: bool, build: string, lens: string }
+--   chart     the chart's query (loop-real-chart M5): its lens, sort, filters, search and the find picked
+export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: int, notes: [NoteRec], message: string, writing: Option[string], watch: string, watching: bool, build: string, lens: string, chart: ChartQuery }
+
+-- The chart as a window onto a query (loop-real-chart M5, D-200: "the chart can list every find").
+-- UI state only: every key that changes it is a recorded key (D-7), never an input to step.
+--   lens    "chart" (the destinations, keys 1..n: the kernel's chart), "finds" (every find), "heard"
+--           (radio and technosignatures), "deep" (through a lens or kept by a sweep), "arrived"
+--   sort    "kind" (minds, life, the habitable zone, then nearest), "distance", "light" (newest first)
+--   kind    "all" | "minds" | "life" | "hz";  host: "all" | "FGK" | "M"
+--   band    "all" | "20" | "59" | "100" (within so many light-years) | "far" (beyond 100)
+--   search  part of a name or a catalogue id ("" none); typing: the search is being typed
+--   find    the world picked on a finds lens ("" none)
+export type ChartQuery = { lens: string, sort: string, kind: string, host: string, band: string, search: string, find: string, typing: bool } deriving (Eq)
+
+export pure func defaultQuery() -> ChartQuery = { lens: "chart", sort: "kind", kind: "all", host: "all", band: "all", search: "", find: "", typing: false }
 
 -- A screen profile: which fields are on screen (design §6.2). `default` shows everything;
 -- A1c adds `lean` for the screen experiments.
@@ -289,9 +304,10 @@ pure func navGroup(k: string, label: string) -> [Span] = [sp(Dim, "[${k}]"), sp(
 
 -- How to move about, for the panel that is open: each key with its word, dim; short, the keys
 -- alone (Help has the words).
-pure func navKeys(v: View, screen: ScreenId) -> [(string, string)] =
-  (if (screen == Chart || screen == Plans) && starKeysLive(v) && length(allCandidates(v)) > 0 then [("↑↓", "stars")] else []) ++
-  [("←→", "panels")] ++
+pure func navKeys(u: UiView, v: View, screen: ScreenId) -> [(string, string)] =
+  (if screen == Chart && findsLens(u.chart) then (if chartCount(v, u.chart) > 0 then [("↑↓", "finds")] else [])
+   else if (screen == Chart || screen == Plans) && starKeysLive(v) && length(allCandidates(v)) > 0 then [("↑↓", "stars")] else []) ++
+  [("←→", "panels")] ++ (if screen == Chart && findsLens(u.chart) then [] else [("k", "finds")]) ++
   (if screen == Bridge || screen == Chronicle then [] else [("Esc", "Bridge")]) ++
   [("n", "note"), ("q", "quit")]
 
@@ -310,18 +326,18 @@ pure func groupOfKind(kind: string) -> string = match kind {
   _ => "LOOK"
 }
 
-pure func barGroups() -> [string] = ["DECIDE", "SURVEY", "GO", "LOOK", "REST", "LISTEN", "BUILD", "END", "ASK", ""]
+pure func barGroups() -> [string] = ["DECIDE", "SURVEY", "GO", "LOOK", "REST", "LISTEN", "BUILD", "END", "ASK", "CHART", ""]
 
 pure func groupTone(g: string) -> Tone = match g {
   "GO" => Ship, "LOOK" => Light, "REST" => Good, "LISTEN" => Note, "BUILD" => Mass, "ASK" => Spire,
-  "DECIDE" => Warn, "SURVEY" => Good, "END" => Bad, _ => Key
+  "DECIDE" => Warn, "SURVEY" => Good, "END" => Bad, "CHART" => Strong, _ => Key
 }
 
 -- Each group's icon: one cell (draw.cells), none East Asian Wide and none an emoji, so the
 -- columns line up in xterm.js on a phone (screens_test barColumns).
 export pure func groupIcon(g: string) -> string = match g {
   "GO" => "▶", "LOOK" => "◉", "REST" => "◷", "LISTEN" => "≈", "BUILD" => "▣", "ASK" => "✉",
-  "DECIDE" => "◆", "SURVEY" => "⊙", "END" => "■", _ => "·"
+  "DECIDE" => "◆", "SURVEY" => "⊙", "END" => "■", "CHART" => "▦", _ => "·"
 }
 
 export pure func barIcons() -> [string] = map(groupIcon, barGroups())
@@ -401,15 +417,15 @@ pure func actionBarRows(items: [HomeItem], nav: [(string, string)], w: int) -> [
 -- bar draws from these two and the shell sends the same two to the companion page (MEDIA=osc), so
 -- the page's buttons and the footer can never disagree.
 export pure func barItems(u: UiView, v: View) -> [HomeItem] = match u.writing {
-  Some(_) => [keyItem("Enter", "keep the note"), keyItem("Esc", "drop it")],
+  Some(_) => if u.chart.typing then [keyItem("Enter", "search"), keyItem("Esc", "drop it")] else [keyItem("Enter", "keep the note"), keyItem("Esc", "drop it")],
   None => if u.watching then [keyItem("any key", "the next tick"), keyItem("Esc", "run to the end"), keyItem("t", "change the tick")]
     else if playing(u) then [keyItem("any key", "skip to the end")]
-    else if lensOpen(u, v) then lensCardItems(u, v) else nowItems(v, u.selected)
+    else if lensOpen(u, v) then lensCardItems(u, v) else if onFinds(u) then findsItems(u, v) else nowItems(v, u.selected)
 }
 
 export pure func barNav(u: UiView, v: View, screen: ScreenId) -> [(string, string)] = match u.writing {
   Some(_) => [],
-  None => if u.watching then [("n", "note"), ("q", "quit")] else if playing(u) then [] else navKeys(v, screen)
+  None => if u.watching then [("n", "note"), ("q", "quit")] else if playing(u) then [] else navKeys(u, v, screen)
 }
 
 -- The panel drawn for the UI's screen (the Chronicle stands in for the Bridge once the voyage is over).
@@ -489,7 +505,7 @@ pure func laidOut(p: Profile, u: UiView, v: View, width: int, height: int) -> La
   let screen = shownScreen(u, v)
   let body = wrapAll(bodyOf(p, u, v, screen, w, height) ++ [slotLine(enhancementFor(screen, v))], w)
   let msg = match u.writing {
-    Some(t) => [[sp(Note, " note ▸ ${t}▏")]],
+    Some(t) => [[sp(Note, if u.chart.typing then " search ▸ ${t}▏" else " note ▸ ${t}▏")]],
     None => if u.message == "" then [] else [[sp(Warn, " ${u.message}")]]
   }
   let top = titleRows(u, v, w) ++ stripRows(u, v, w) ++ tabRows(screen, ended, w) ++ [rule(w)]
@@ -561,7 +577,7 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
       if v.phase == "planned" then lens ++ chosenRows(v, w) ++ commitRows ++ card ++ restRows ++ list else lens ++ card ++ list
     }
   }),
-  Chart => match candidateBy(v, u.selected) {
+  Chart => if findsLens(u.chart) then None else match candidateBy(v, u.selected) {
     Some(c) => Some(cardRows(p, v, c, w) ++ [[]] ++ [listHeader(p, starKeysLive(v), w)] ++ map(\c2. candidateRow(p, starKeysLive(v), c2, u.selected, w), take(13, allCandidates(v)))),
     None => None
   },
@@ -949,7 +965,7 @@ pure func lensCardShort(v: View, k: string) -> [[Span]] = match find(\a. a.key =
 -- the kernel's own label, in the kernel's order.
 export pure func nowItems(v: View, sel: int) -> [HomeItem] = {
   let plan = filter(\it. legalHere(v, it.key), [{ key: "y", label: "commit: final, nothing undoes it", short: "commit (final)", group: "GO", action: "y" }, { key: "x", label: "cancel the plan", short: "cancel", group: "GO", action: "x" }])
-  let rest = map(\a. actionItem(v.actions, a), filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens" && a.kind != "deepsurvey", v.actions))
+  let rest = map(\a. actionItem(v.actions, a), filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens" && a.kind != "deepsurvey" && a.kind != "chart", v.actions))
   plan ++ starItems(v, sel) ++ lensItems(v, sel) ++ surveyItems(v) ++ rest
 }
 
@@ -1107,7 +1123,10 @@ pure func listHeader(p: Profile, live: bool, w: int) -> [Span] =
   [sp(Title, padText(if live then "destinations" else "where next, after the survey", nameWidth(p, w) + 8)), sp(Dim, padTextLeft("ly", 5))] ++ (if listLight(p, w) then [sp(Light, padTextLeft("light", 7))] else []) ++
   [sp(Good, padTextLeft("life", 10)), sp(Warn, padTextLeft("minds", 10))]
 
-pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]] = {
+pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]] =
+  if findsLens(u.chart) then findsScreen(p, u, v, w) else [lensBar(u, v), []] ++ destinationsScreen(p, u, v, w, h)
+
+pure func destinationsScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]] = {
   let cs = allCandidates(v)
   let xmax = niceMax(maxOf(map(\c. c.distanceLy, v.candidates), 1.0))
   let cw0 = if w >= 120 then 44 else if w >= 100 then 26 else 22
@@ -1124,6 +1143,257 @@ pure func chartScreen(p: Profile, u: UiView, v: View, w: int, h: int) -> [[Span]
   let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w), None => [[sp(Dim, hint)]] }
   (if besidePlot then beside(plotLines, cw + 8, 2, list) else plotLines ++ [[]] ++ list) ++ [[]] ++ card
 }
+
+-- ------------------------------------------------------------------ the chart as a query (loop-real-chart M5)
+
+-- Mark, 2026-12-17 (D-200: "the chart can list every find with the chart UI"): the chart is a window
+-- onto a query over what the ship knows (View.finds, its own records: D-68), never a fixed list. One
+-- key each, every one in the action bar: k the lens, K the order, F the kind, H the host star, D how
+-- far, / a search. The list is as long as the finds; PgDn and PgUp page it (the shell's own, which
+-- the phone's pad has as buttons), the page following the find picked. A find's number is its row in
+-- the list as shown; digits (or ↑↓) pick one, and Enter opens its card: a find not yet on the chart
+-- goes there first (the kernel's `@` key: no clock moves), so it becomes a destination in one step.
+export pure func chartLenses() -> [string] = ["chart", "finds", "heard", "deep", "arrived"]
+
+export pure func lensTitle(l: string) -> string = match l {
+  "chart" => "destinations", "finds" => "every find", "heard" => "heard", "deep" => "lens & sweep", "arrived" => "arrived", _ => l
+}
+
+pure func nextOf(xs: [string], x: string) -> string = match drop(1, dropWhileNot(xs, x)) { y :: _ => y, [] => match xs { y :: _ => y, [] => x } }
+
+pure func dropWhileNot(xs: [string], x: string) -> [string] = match xs { [] => [], y :: rest => if y == x then xs else dropWhileNot(rest, x) }
+
+export pure func nextLens(l: string) -> string = nextOf(chartLenses(), l)
+export pure func nextSort(x: string) -> string = nextOf(["kind", "distance", "light"], x)
+export pure func nextKind(x: string) -> string = nextOf(["all", "minds", "life", "hz"], x)
+export pure func nextHost(x: string) -> string = nextOf(["all", "FGK", "M"], x)
+export pure func nextBand(x: string) -> string = nextOf(["all", "20", "59", "100", "far"], x)
+
+-- A finds lens is open: the chart lists finds rather than the destinations.
+export pure func findsLens(q: ChartQuery) -> bool = q.lens != "chart"
+
+export pure func onFinds(u: UiView) -> bool = u.screen == Chart && findsLens(u.chart)
+
+-- What the light shows of a find, as the chart's glyphs and colours say it (kindGlyph): minds (a
+-- technosignature), life (a biosignature), or a world in the habitable zone.
+export pure func findClass(f: FindView) -> string = if f.kind == "techno" then "minds" else if f.kind == "bio" then "life" else "hz"
+
+pure func classRank(c: string) -> int = if c == "minds" then 0 else if c == "life" then 1 else 2
+
+pure func classTone(c: string) -> Tone = if c == "minds" then Warn else if c == "life" then Good else Plain
+
+pure func classGlyph(c: string) -> string = if c == "minds" then "◆" else if c == "life" then "●" else "○"
+
+pure func classWord(c: string) -> string = if c == "minds" then "minds" else if c == "life" then "life" else "HZ"
+
+-- How the ship came to know a find, with the footer's icons (◉ LOOK, ⊙ SURVEY, ≈ LISTEN).
+pure func viaSpan(via: string) -> Span = match via {
+  "arrived" => sp(Good, "◎"), "swept" => sp(Good, "⊙"), "lensed" => sp(Light, "◉"), "heard" => sp(Note, "≈"), _ => sp(Dim, "·")
+}
+
+pure func viaWords(via: string) -> string = match via {
+  "arrived" => "the ship was there", "swept" => "kept by a deep survey's sweep", "lensed" => "seen through a lens", "heard" => "heard by radio", _ => "imaged at rest"
+}
+
+pure func heardSignal(g: string) -> bool = g == "leakage" || g == "beacon" || g == "technosignature: candidate" || g == "technosignature: confirmed"
+
+pure func inLens(l: string, f: FindView) -> bool = match l {
+  "heard" => f.via == "heard" || any(heardSignal, f.signals),
+  "deep" => f.via == "swept" || f.via == "lensed",
+  "arrived" => f.via == "arrived",
+  _ => true
+}
+
+pure func inBand(b: string, d: float) -> bool = match b {
+  "20" => d <= 20.0, "59" => d <= 59.0, "100" => d <= 100.0, "far" => d > 100.0, _ => true
+}
+
+pure func bandWord(b: string) -> string = match b { "20" => "≤ 20 ly", "59" => "≤ 59 ly", "100" => "≤ 100 ly", "far" => "> 100 ly", _ => "all" }
+
+pure func kindWord2(k: string) -> string = match k { "minds" => "◆ minds", "life" => "● life", "hz" => "○ HZ", _ => "all" }
+
+pure func sortWord(x: string) -> string = match x { "distance" => "nearest", "light" => "newest light", _ => "kind" }
+
+pure func matches(q: string, f: FindView) -> bool = {
+  let n = toLower(trim(q))
+  n == "" || contains(toLower(f.name), n) || contains(toLower(f.host), n) || contains(toLower(f.world), n)
+}
+
+pure func findCmp(sort: string, a: FindView, b: FindView) -> int = {
+  let byDist = if a.distanceLy < b.distanceLy then 0 - 1 else if a.distanceLy > b.distanceLy then 1 else compare(a.world, b.world)
+  if sort == "distance" then byDist
+  else if sort == "light" then (if a.lightAgeYears < b.lightAgeYears then 0 - 1 else if a.lightAgeYears > b.lightAgeYears then 1 else byDist)
+  else if classRank(findClass(a)) != classRank(findClass(b)) then classRank(findClass(a)) - classRank(findClass(b))
+  else byDist
+}
+
+-- The lens's finds, filtered and in the query's order: the rows as numbered on the screen.
+export pure func lensFinds(v: View, l: string) -> [FindView] = filter(\f. inLens(l, f), v.finds)
+
+pure func passes(q: ChartQuery, f: FindView) -> bool =
+  inLens(q.lens, f) && (q.kind == "all" || findClass(f) == q.kind) && (q.host == "all" || f.hostClass == q.host) && inBand(q.band, f.distanceLy) && matches(q.search, f)
+
+export pure func chartRows(v: View, q: ChartQuery) -> [FindView] = sortBy(\a b. findCmp(q.sort, a, b), filter(\f. passes(q, f), v.finds))
+
+-- How many rows the query leaves (no sort).
+pure func chartCount(v: View, q: ChartQuery) -> int = length(filter(\f. passes(q, f), v.finds))
+
+-- The find picked on a finds lens, with its row number.
+export pure func pickedFind(v: View, q: ChartQuery) -> Option[(int, FindView)] = if q.find == "" then None else pickedIn(chartRows(v, q), q)
+
+pure func pickedIn(rows: [FindView], q: ChartQuery) -> Option[(int, FindView)] =
+  if q.find == "" then None else match findIndex(\f. f.world == q.find, rows) { Some(i) => (match drop(i, rows) { f :: _ => Some((i + 1, f)), [] => None }), None => None }
+
+-- The lens bar: each lens with how many finds it holds, the open one marked; then the query's keys
+-- and their settings, and how many rows it leaves.
+pure func lensBar(u: UiView, v: View) -> [Span] =
+  [sp(Dim, " "), keycap("k"), tx(" ")] ++ flatMap(\l. {
+    let n = if l == "chart" then length(allCandidates(v)) else length(lensFinds(v, l))
+    let on = l == u.chart.lens
+    [sp(if on then Key else Dim, if on then "▸${lensTitle(l)} ${thousands(n)}" else " ${lensTitle(l)} ${thousands(n)}"), sp(Dim, " ")]
+  }, chartLenses())
+
+pure func queryBar(u: UiView, v: View, n: int) -> [Span] = {
+  let q = u.chart
+  let all = length(lensFinds(v, q.lens))
+  [sp(Dim, " "), keycap("K"), sp(Strong, " by ${sortWord(q.sort)}  "), keycap("F"), sp(if q.kind == "all" then Plain else classTone(q.kind), " ${if q.kind == "all" then "all kinds" else kindWord2(q.kind)}  "),
+   keycap("H"), tx(" ${if q.host == "all" then "all stars" else "${q.host} stars"}  "), keycap("D"), tx(" ${bandWord(q.band)}  "),
+   keycap("/"), sp(if q.search == "" then Dim else Strong, if q.search == "" then " search" else " “${q.search}”"), sp(Dim, "   ${thousands(n)} of ${thousands(all)}")]
+}
+
+-- The √-distance strip, binned (loop-real-chart M5): one row per kind of find, each column a
+-- span of √distance; a digit counts the finds there, + more than nine, · none. Under it the scale
+-- in light-years.
+pure func countCell(n: int) -> string = if n <= 0 then "·" else if n > 9 then "+" else show(n)
+
+pure func colOf(d: float, xmax: float, cw: int) -> int = minInt(cw - 1, maxInt(0, floatToInt(floor(sqrt(d) / sqrt(xmax) * intToFloat(cw)))))
+
+pure func binRow(c: string, fs: [FindView], xmax: float, cw: int) -> [Span] = {
+  let cols = groupBy(\f. colOf(f.distanceLy, xmax, cw), filter(\f. findClass(f) == c, fs))
+  let tone = classTone(c)
+  [sp(tone, padText(" ${classGlyph(c)} ${classWord(c)}", 10))] ++ mergeSpans(map(\i. {
+    let n = match M.lookup(cols, i) { Some(xs) => length(xs), None => 0 }
+    (if n == 0 then Dim else tone, countCell(n))
+  }, range(0, cw)))
+}
+
+-- The scale under the strip: 0, then the distance at a quarter, half, three quarters and all of it.
+pure func axisRow(xmax: float, cw: int) -> [Span] = {
+  let marks = map(\k. { let f = intToFloat(k) / 4.0; (minInt(cw - 1, floatToInt(floor(f * intToFloat(cw)))), fixed(f * f * xmax, 0)) }, range(0, 5))
+  let line = foldl(\acc m. match m { (at, label) => {
+    let start = maxInt(0, minInt(at, cw - cells(label)))
+    if start < cells(acc) then acc else "${acc}${repeat(" ", start - cells(acc))}${label}"
+  } }, "", marks)
+  [sp(Dim, padText("", 10)), sp(Dim, padText(line, cw)), sp(Dim, " ly (√)")]
+}
+
+pure func binStrip(fs: [FindView], w: int) -> [[Span]] = {
+  let xmax = intToFloat(10 * (floatToInt(floor(maxOf(map(\f. f.distanceLy, fs), 1.0) / 10.0)) + 1))
+  let cw = maxInt(20, minInt(72, w - 18))
+  map(\c. binRow(c, fs, xmax, cw), ["minds", "life", "hz"]) ++ [axisRow(xmax, cw)]
+}
+
+-- One find's row: its number, the kind's glyph, its name, how far, how old its light is, (72
+-- columns and up) the chances of life and minds in the ship's belief now, how the ship knows it, and
+-- its key if it is on the chart. Below 72 columns the chances fold into the kind's glyph.
+pure func numWidth(n: int) -> int = maxInt(2, cells(show(n)))
+
+pure func findNameWidth(w: int, nw: int) -> int = minInt(40, maxInt(10, w - nw - (if narrow(w) then 27 else 47)))
+
+pure func findRow(f: FindView, n: int, nw: int, on: bool, w: int) -> [Span] = {
+  let c = findClass(f)
+  [if on then sp(Key, "▶") else tx(" "), sp(if on then Key else Dim, padTextLeft(show(n), nw)), tx(" "), sp(classTone(c), classGlyph(c)), tx(" "),
+   sp(if on then Strong else Plain, padText(f.name, findNameWidth(w, nw))), sp(Dim, padTextLeft(fixed(f.distanceLy, 1), 7)), sp(Light, padTextLeft(years(f.lightAgeYears), 9))] ++
+  (if narrow(w) then [] else [sp(Good, padTextLeft(chanceShort(f.livingNow), 10)), sp(Warn, padTextLeft(chanceShort(f.techNow), 10))]) ++
+  [tx("  "), viaSpan(f.via)] ++ (if f.chart > 0 then [sp(Ship, " ▶${show(f.chart)}")] else [])
+}
+
+pure func findHeader(nw: int, w: int) -> [Span] =
+  [sp(Dim, padText(" ${padTextLeft("#", nw)}", nw + 5)), sp(Title, padText("find", findNameWidth(w, nw))), sp(Dim, padTextLeft("ly", 7)), sp(Light, padTextLeft("light y", 9))] ++
+  (if narrow(w) then [] else [sp(Good, padTextLeft("life", 10)), sp(Warn, padTextLeft("minds", 10))]) ++ [sp(Dim, "  how")]
+
+-- Under the picked find: what was seen and how, then what Enter does with it.
+pure func findDetail(v: View, f: FindView) -> [[Span]] = {
+  let seen = filter(\g. g != "planet" && not startsWith(g, "technosignature"), f.signals)
+  let st = if any(\g. g == "technosignature: confirmed", f.signals) then "confirmed" else if any(\g. g == "technosignature: candidate", f.signals) then "candidate" else ""
+  [[tx("        "), viaSpan(f.via), sp(Dim, " ${viaWords(f.via)} · ${f.hostClass} star · ${fixed(f.fromSolLy, 1)} ly from Sol · light ${years(f.lightAgeYears)} y old")],
+   [tx("        "), sp(Dim, "seen: "), tx(if seen == [] then "the world itself" else join(", ", map(technoWord, seen)))] ++
+     (if st == "" then [] else [sp(Warn, "  ◆ makers? "), sp(if st == "confirmed" then Strong else Plain, st)]),
+   [tx("        ")] ++ enterWords(v, f)]
+}
+
+pure func chartOpen(v: View) -> bool = any(\a. a.kind == "chart", v.actions)
+
+pure func enterWords(v: View, f: FindView) -> [Span] =
+  if f.chart > 0 then [keycap("Enter"), sp(Ship, " its card: on the chart as ${show(f.chart)}"), sp(Dim, " (burns, lens)")]
+  else if f.via == "arrived" then [sp(Dim, "the ship was there: its report is in Hindsight (i) and the Chronicle")]
+  else if chartOpen(v) then [keycap("Enter"), sp(Ship, " put it on the chart"), sp(Dim, ": its burns priced, no clock moves")]
+  else [sp(Dim, "a find goes on the chart at rest, before or with a plan")]
+
+-- The finds lenses' body: the lens bar, the query, the strip, then every row (the picked one with its
+-- details under it). At 150 columns and up, the picked find's reason card (when it is on the chart)
+-- stands beside the list at its row.
+pure func findsScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
+  let q = u.chart
+  let rows = chartRows(v, q)
+  let n = length(rows)
+  let wide = w >= 150
+  let lw = if wide then w - 70 else w
+  let nw = numWidth(n)
+  let picked = pickedIn(rows, q)
+  let list = flatMap(\ix. match ix { (i, f) => {
+    let on = f.world == q.find
+    [findRow(f, i + 1, nw, on, lw)] ++ (if on then findDetail(v, f) else [])
+  } }, enumerate(rows))
+  let empty = if n > 0 then [] else [[sp(Dim, if length(lensFinds(v, q.lens)) == 0 then "   nothing here yet: the ship finds worlds by looking (at rest), through a lens, and by a deep survey's sweep" else "   no find matches: F, H, D or / change the query")]]
+  let head = [lensBar(u, v), queryBar(u, v, n), []] ++ (if n == 0 then [] else binStrip(rows, lw) ++ [[]]) ++ [findHeader(nw, lw)]
+  let card = match picked {
+    Some((_, f)) => if wide && f.chart > 0 then (match candidateBy(v, f.chart) { Some(c) => wrapAll(reasonCard(p, v, c, w - lw - 2), w - lw - 2), None => [] }) else [],
+    None => []
+  }
+  let at = match picked { Some((i, _)) => i - 1, None => 0 }
+  let body = if card == [] then list else beside(list, lw, 2, map(\_. [], range(0, at)) ++ card)
+  let hint = [[], [sp(Dim, if n == 0 then "" else "   a number (or ↑↓) picks a find; Enter opens its card. PgDn and PgUp page the list")]]
+  head ++ body ++ empty ++ hint
+}
+
+-- The page of a tall finds list that shows the find picked (the shell turns to it after a key that
+-- picks one; 0 when nothing is picked or the screen fits).
+export pure func focusPage(p: Profile, u: UiView, v: View, width: int, height: int) -> int =
+  if height <= 0 || not onFinds(u) || u.chart.find == "" then 0 else {
+    let l = laidOut(p, u, v, width, height)
+    let total = length(l.body)
+    match findIndex(\line. startsWith(lineText(line), "▶"), l.body) {
+      None => 0,
+      Some(i) => if total <= l.room || l.room < 3 || i < l.room - 1 then 0 else minInt(pageCount(total, l.room), 1 + (i - (l.room - 1)) / pageRows(l.room))
+    }
+  }
+
+-- The bar on a finds lens: pick a find (its number), Enter for the one picked, then the other
+-- actions open now (not the star keys: the digits pick finds here), then the query's keys.
+pure func findsItems(u: UiView, v: View) -> [HomeItem] = {
+  let q = u.chart
+  let rows = chartRows(v, q)
+  let n = length(rows)
+  let plan = filter(\it. legalHere(v, it.key), [{ key: "y", label: "commit: final, nothing undoes it", short: "commit (final)", group: "GO", action: "y" }, { key: "x", label: "cancel the plan", short: "cancel", group: "GO", action: "x" }])
+  let pick = if n == 0 then [] else [{ key: if n == 1 then "1" else "1-${show(n)}", label: "pick a find by its number (or ↑↓)", short: "find", group: "GO", action: "" }]
+  let enter = match pickedIn(rows, q) {
+    Some((i, f)) => if f.chart > 0 then [{ key: "Enter", label: "open find ${show(i)}'s card: on the chart as ${show(f.chart)}", short: "its card", group: "GO", action: "" }]
+      else if f.via != "arrived" && chartOpen(v) then [{ key: "Enter", label: "put find ${show(i)} on the chart: its burns priced, no clock moves", short: "chart it", group: "GO", action: "" }]
+      else [],
+    None => []
+  }
+  let rest = map(\a. actionItem(v.actions, a), filter(\a. a.kind != "plan" && a.kind != "commit" && a.kind != "cancel" && a.kind != "lens" && a.kind != "deepsurvey" && a.kind != "chart", v.actions))
+  plan ++ pick ++ enter ++ surveyItems(v) ++ rest ++ queryItems(q)
+}
+
+pure func queryItems(q: ChartQuery) -> [HomeItem] =
+  [{ key: "k", label: "the next lens: ${lensTitle(nextLens(q.lens))}", short: "lens", group: "CHART", action: "" },
+   { key: "K", label: "order by ${sortWord(nextSort(q.sort))}", short: "by ${sortWord(q.sort)}", group: "CHART", action: "" },
+   { key: "F", label: "kind: ${kindWord2(nextKind(q.kind))}", short: if q.kind == "all" then "all kinds" else classWord(q.kind), group: "CHART", action: "" },
+   { key: "H", label: "host star: ${nextHost(q.host)}", short: if q.host == "all" then "host" else q.host, group: "CHART", action: "" },
+   { key: "D", label: "within: ${bandWord(nextBand(q.band))}", short: if q.band == "all" then "within" else bandWord(q.band), group: "CHART", action: "" },
+   { key: "/", label: if q.search == "" then "search a name or catalogue id" else "clear the search “${q.search}”", short: if q.search == "" then "search" else "clear “${q.search}”", group: "CHART", action: "" }]
 
 -- Gauges first, then numbers. Each cost has its own fixed bands, one pip per band reached, so a
 -- pip means the same on every card and short hops still differ (0.03, 0.62 and 2.07 ship years
@@ -1287,7 +1557,7 @@ pure func otherActions(v: View, w: int) -> [[Span]] = actionRows(v, w, true)
 
 -- The deep survey (D-196) is listed once, its default preset without its reasons: G opens its card.
 pure func actionRows(v: View, w: int, withReasons: bool) -> [[Span]] =
-  actionRowsOf(filter(\a. a.kind != "plan" && a.kind != "choose" && a.kind != "survey" && a.kind != "ask" && a.kind != "lens" && a.kind != "deepsurvey", v.actions), w, withReasons)
+  actionRowsOf(filter(\a. a.kind != "plan" && a.kind != "choose" && a.kind != "survey" && a.kind != "ask" && a.kind != "lens" && a.kind != "deepsurvey" && a.kind != "chart", v.actions), w, withReasons)
   ++ actionRowsOf(filter(\a. a.kind == "deepsurvey" && a.key == surveyDefault(v), v.actions), w, false)
 
 -- The lens look at the selected star (loop-lab §1.6), on its card: the costs and the reasons (D-201:
@@ -1358,6 +1628,7 @@ pure func eventMark(e: Event) -> [Span] = match e.kind {
   "study" => [sp(Good, "⌕ "), tx(e.title)],
   "lens" => [sp(Light, "◉ "), tx(e.title)],
   "signal" => [sp(Warn, "◆ "), sp(Strong, e.title)],
+  "chart" => [sp(Ship, "▶ "), tx(e.title)],
   "ending" => [sp(Bad, "■ "), sp(Strong, e.title)],
   "mark" => [sp(Dim, e.title)],
   _ => [tx(e.title)]
@@ -1571,6 +1842,9 @@ pure func helpScreen(u: UiView, v: View, w: int) -> [[Span]] =
    [tx("   "), keycap("n"), tx(" write a note (it never changes the game)  "), keycap("q"), tx(" quit (the run is saved)")],
    [tx("   "), keycap("←"), keycap("→"), tx(" or "), keycap("Tab"), tx(" the panels  "), keycap("Esc"), tx(" or "), keycap("b"), tx(" home (the Bridge)  "), keycap("Enter"), tx(" opens a picked star's card")],
    [tx("   "), keycap("t"), tx(" watch tick: off · month · year; with a tick the timeline stops at each tick row until a key")],
+   [tx("   "), keycap("k"), tx(" the chart's lens: destinations · every find · heard · lens & sweep · arrived (from any panel: the finds)")],
+   [tx("   on a finds lens: "), keycap("K"), tx(" order (kind · nearest · newest light)  "), keycap("F"), tx(" kind  "), keycap("H"), tx(" host star  "), keycap("D"), tx(" within  "), keycap("/"), tx(" search (again: clear it)")],
+   [tx("   a number or "), keycap("↑"), keycap("↓"), tx(" picks a find; "), keycap("Enter"), tx(" opens its card (a find off the chart goes on it first: no clock moves); "), keycap("PgDn"), keycap("PgUp"), tx(" page")],
    [tx("   while time plays out, any key skips to the end of the timeline (Esc, when watching)")],
    [],
    [sp(Title, "colours")],
@@ -1595,7 +1869,7 @@ pure func endingTitle(kind: string) -> string = match kind {
 pure func visitedName(legs: [LegView], id: string) -> string = match find(\l. l.to == id, legs) { Some(l) => l.toName, None => id }
 
 pure func chronicleScreen(v: View, w: int) -> [[Span]] = match v.ending {
-  None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: "" }, v, w),
+  None => bridge(defaultProfile(), { screen: Bridge, selected: 0, ribbon: [], shown: 0, notes: [], message: "", writing: None, watch: "off", watching: false, build: "", lens: "", chart: defaultQuery() }, v, w),
   Some(c) => {
     let bw = maxInt(10, minInt(40, w - 52))
     [[sp(Title, "chronicle  "), sp(Strong, endingTitle(c.kind))], [sp(Dim, c.text)], []] ++

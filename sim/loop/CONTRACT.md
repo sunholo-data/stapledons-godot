@@ -46,6 +46,7 @@ game imports allow-listed; each rule has a control that must trip it.
 | `testDilemmaAt` | Option[float] | Tests only: a test dilemma at this fraction of the first leg's ship time |
 | `life` | bool | Ship life (L2, loop-lab §1.5): the people aboard age, are born and die, raise crew cards and can mutiny, stepped at every whole ship year. On in `standard`; the run header records it |
 | `beacons` | bool | Beacons (loop-lab §1.6): a beacon aimed at the star the ship rests at is heard there (see "Beacons"). On in `standard`; the run header records it |
+| `chartFinds` | bool | loop-real-chart M5: any find may be put on the chart (key `@<world>`, see "The finds and the chart"). On in every setup; the run header records it as `"chart_finds":true`, and a header without it (every run before M5) replays with no `@` offered |
 
 The kernel reads no file: stars are embedded (`sim/loop/stars.ail`), so `newGame` needs nothing
 else.
@@ -72,8 +73,8 @@ key script reproduces a run.
 
 | Phase | Meaning | Keys |
 |---|---|---|
-| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `z` study the life of the world a year, `Z` ten years, where the arrival confirmed life (see "Studying a living world"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); every rest basks (see "Basking"); `u` build hot radiators only in a run recorded before D-197 (see "Basking"); `e` end the voyage (at Sol only) |
-| `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` `z` `Z` `d` `a` (each drops the plan, as a wait always has) |
+| `docked` | At rest at a star (or Sol). Choose a destination and burn | `<n>c` `<n>s` `<n>p` plan to candidate `n` with Conserve Mass / Standard Cruise / Relativistic Push; `hc` `hs` `hp` plan home to Sol (away from Sol only); `w` wait one year here, `W` wait ten years (see "Waiting"); `z` study the life of the world a year, `Z` ten years, where the arrival confirmed life (see "Studying a living world"); `d` listen a day with the dish, `a` listen 30 days (see "Listening"); every rest basks (see "Basking"); `u` build hot radiators only in a run recorded before D-197 (see "Basking"); `e` end the voyage (at Sol only); `@<world>` put a find on the chart (see "The finds and the chart") |
+| `planned` | A plan is chosen but not committed | `y` commit (**final**: no action undoes it); `x` cancel the plan; any plan key replaces the plan; `w` `W` `z` `Z` `d` `a` (each drops the plan, as a wait always has); `@<world>` (the plan stays) |
 | `decision` | A jump stopped at an event that needs the captain (a crew card, Earth grief, or the test dilemma), or a crew card raised at rest: a wait, study or stare stops at the first card, at a whole ship year, and the ship waits for the answer (no plan key until then) | `1` `2` `3` (the options of `View.decision`) |
 | `survey` | Just arrived at a star: choose survey depth (`step.surveyDilemma`: strategy_decisions.stopoverDilemma without its Deep Harvest, which made matter inside the sealed bubble, D-11; loop-lab §1.4). The chart (`candidates`, `home`) already lists where the ship could go next, redrawn from the arrival star with the light and free mass as of arrival; no plan key is legal until the survey is chosen, and the survey's look redraws the chart (costs recalculated) | `1` flyby, `2` 30-day survey (neither adds mass or water) |
 | `ended` | The run is over; `View.ending` holds the chronicle | none |
@@ -450,7 +451,7 @@ from events alone.
 | `captainAge` | Captain's age (30 + shipYears) |
 | `newestLightYears` | The Earth year whose light is the newest reaching the ship |
 | `sentYears` | For light-cone news: the Earth year it was sent; `None` otherwise |
-| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `study` `stare` `lens` `deep_survey` `build` `signal` `crew` `ask` `voice` `hole` `ending` |
+| `kind` | `start` `plan` `commit` `mark` `news` `reply` `decision` `answer` `arrival` `hindsight` `survey` `observe` `wait` `bask` `study` `stare` `lens` `deep_survey` `build` `signal` `crew` `ask` `voice` `hole` `chart` `ending` |
 | `title`, `text` | Short words |
 | `needsDecision` | True on the event a jump stopped at |
 
@@ -504,6 +505,7 @@ offline line, undamaged.
 | `stretch` | Option[`StretchView`] | The last stretch of time a step moved (`commit`, `choose`, `survey`, `wait`, `stare`, `lens`, `deepsurvey`): `kind`, the clocks `from…`/`to…`, the time passed (`shipYears`, `earthYears`, the kernel's own clock readings subtracted), `newsReceived`, `repliesReceived`, `newestSentYears`. Kept until the next step that moves time; the Bridge's "while away" line |
 | `crew` | `CrewView` | Ship life (L2): `on`, `total` aboard, `births`, `deaths`, `birthPolicy` (`encourage` `hold` `restrict`), `birthRate` (the policy's births a year per 1,000 adults aged 20 to 44) and `moodBirthRate` (what the people's mood lets through now: the policy's rate × the calm share × the trusting share, crew_core 0.7.0), `calm` and `trusting` (shares), `unrest` (per mille), `warned`, `growthMassKg` (the drive mass the people beyond the founders cost, 70 kg each, RES-43), `shipborn`, `oldest`, `cohorts` (per department: `headcount`, `mood` and `trust` as band counts, `pressure`, `shipborn`) and `faces` (the five officers: role, name, department, age, emotion, trust, generation). `on` false: the rest is zero |
 | `galaxy` | `GalaxyView` | The ship's estimate of how crowded the galaxy is (D-187): `radiusLy` (3,000), `habitableWorlds` within it, `livingShare` (an unseen habitable world's chance of life now), `livingExpected`, `mindsExpected` (means), `noMindsChance` (none with minds now), `worldsLearned`, `arrivalsLearned`, `mindsTrail` (`mindsExpected` after each change of the estimate, oldest first, the prior's first; JSON `minds_trail`). From the ship's knowledge alone: the literature's prior (Sandberg, Drexler & Ord 2018, via `sunholo/worlds` `ensemble`) weighted by the fair census worlds and arrivals it has seen; the Bridge's `◎ minds` line, whose sparkline is `mindsTrail` |
+| `finds` | [`FindView`] | loop-real-chart M5: every world the ship holds a belief about and knows the place of (see "The finds and the chart"); JSON `finds`, left out when empty |
 | `biology` | `BiologyView` | D-190: `here` (the kind of life the ship can study where it rests: `microbial`, `complex`, `remnant`, or ""), the share learned of each kind (0..1), `studyYears` (see "Studying a living world") |
 
 `DecisionView.speaker`: Option[`SpeakerView`] (`role`, `name`, `emotion`, `words`): who raised a
@@ -538,6 +540,97 @@ JSON key `universe` with snake_case fields.
 `BeliefView.p` is eight probabilities in the order sterile, microbial, complex, pretech,
 technological, remnant, transcended, ecocide.
 
+## The finds and the chart (loop-real-chart M5, D-200)
+
+Mark, 2026-12-17 (D-200): *"the chart can list every find with the chart UI"*. A deep survey's sweep
+at the hole finds hundreds of worlds; the chart's twelve destinations cannot show them.
+
+**`View.finds`** (`view.findsOf`) lists every belief the ship holds whose position it knows, from its
+own records only (D-68). They are ordered minds, then life, then the habitable zone, each nearest
+first, then by id. Each is a `FindView`:
+
+| Field | Meaning |
+|---|---|
+| `world`, `host`, `name` | Ids and the readable name (`actions.worldNameIn`) |
+| `kind`, `sure` | As on the chart: `techno` `bio` `hz`; `strong` `hint` `none` |
+| `hostClass` | `FGK` or `M` |
+| `via` | How the ship came to know it, the first that holds: `arrived` (the ship was there), `swept` (kept by a deep survey's sweep), `lensed` (a lens look), `heard` (radio: leakage or a beacon), `imaged` (looked at from rest) |
+| `signals` | The quantities detected (`actions.signalsOf`, as `CandidateView.signals`) |
+| `distanceLy`, `fromSolLy` | From the ship now, and from Sol |
+| `lightAgeYears` | How old the newest light from it is now (Earth years) |
+| `livingNow`, `techNow` | The ship's chances of life and of minds now |
+| `chart` | Its key on the chart (`CandidateView.index`), or 0 when it is not a destination |
+
+JSON: `world host name kind sure host_class via signals distance_ly from_sol_ly light_age_years
+living_now tech_now chart`.
+
+**`@<world>`** (kind `chart`, when `Setup.chartFinds`) puts a find on the chart while docked or with a
+plan. One legal action stands for every find: its `key` is `@`, and `step` takes `@` followed by a
+world id. It moves no clock and spends nothing. The find must be one the ship could go to: a belief
+with a known position, at least 0.5 ly away and not visited (`actions.chartable`); anything else is
+refused. `actions.refreshOptions` keeps the twelve ranked destinations and adds the finds put on the
+chart after them, oldest first, numbered on (`13`, `14`, …, or from `14` when the hole is `1`), while
+the ship could still go there; their burns are priced like any destination's, so `<n>c/s/p` and
+`<n>g` work on them. The newest six are kept (`state.chartedMax`); `@` of one already there moves it
+to the newest. One event, kind `chart`: *"On the chart as 13: Gliese 1061"*. A deep survey's tour
+covers the ranked twelve only. `GameState.charted` holds the list.
+
+**In the TUI the chart is a window onto a query** (`screens.ChartQuery`, UI state only: every key is
+recorded in the key log, D-7, and none reaches `step` but `@`). The lens bar heads the Chart:
+`destinations` (the chart's own keys `1`..`n`, as before), `every find`, `heard` (radio and
+technosignatures), `lens & sweep`, `arrived`, each with its count. A finds lens shows the query line
+(order, kind, host, distance, search, rows left of all), a √-distance strip binned by count (one row
+each for minds, life and HZ; a digit per column, `+` past nine, `·` none; the scale in light-years
+under it), then one row per find: its number, the kind's glyph (◆ minds, ● life, ○ HZ, the chart's
+colours), name, distance, the light's age, (72 columns and up) the chances of life and minds, how
+it is known (◎ arrived, ⊙ swept, ◉ lensed, ≈ heard, · imaged, the footer's icons) and `▶n` when it
+is on the chart as `n`. The picked find opens three lines under its row: how it is known, the host
+class and distance from Sol, what was seen, and what Enter does. At 150 columns and up a picked find
+on the chart has its reason card beside the list. No judging words: the row shows what the
+instruments recorded and how old the light is.
+
+A find's number is its row in the filtered, ordered list, not its row on the page, so a key log
+replays the same whatever page was shown.
+
+## The TUI's keys
+
+Every key is a keyboard key and a button in the tap bar (`screens.barItems`, `barNav`; the phone's
+pad adds ⇡ ⇣ for PgUp and PgDn and a number pad). No key is used twice.
+
+| Key | Where | Does |
+|---|---|---|
+| `b` `m` `o` `f` `r` `i` `l` `j` `?` | anywhere | Bridge, Chart, Plans, Crew, Timeline, Hindsight, Log, Notes, Help |
+| ← → (Tab) | anywhere | The previous and next panel |
+| Esc | anywhere | The Bridge (while typing: drop the text) |
+| digits | Chart (destinations), Plans, Bridge | Pick star `n` (digits typed together: `1` `2` is 12; a pause ends the number) |
+| digits | Chart, a finds lens | Pick find `n` in the list as shown |
+| digits | a decision or survey | Answer option `n` |
+| ↑ ↓ | anywhere but a finds lens | The previous and next star |
+| ↑ ↓ | a finds lens | The previous and next find |
+| Enter | a star picked | Its reason card on Plans |
+| Enter | a find picked | Its card on Plans when it is on the chart; else `@<world>` puts it there, then its card opens |
+| `h` | away from Sol | The leg home |
+| `c` `s` `p` | a star picked | Plan its Conserve, Cruise or Push burn |
+| `g` | a star picked | Its lens look's card (`<n>g`, `f`/`s` for a speed where offered) |
+| `G` | at the hole | The deep survey's card (`G1`..`G3`) |
+| `y` `x` | a plan or card open | Commit (final), cancel |
+| `w` `W` | at rest | Wait a year, ten years |
+| `z` `Z` | at a living world | Study a year, ten years |
+| `d` `a` | at rest | Listen a day, 30 days |
+| `e` | at Sol | End the voyage |
+| `v` | at rest | Ask the Archive (type the question, Enter) |
+| `k` | anywhere | Open the Chart on its finds (`every find`); on the Chart, the next lens |
+| `K` | Chart | Order the finds: kind, nearest, newest light |
+| `F` | Chart | Kind: all, minds, life, HZ |
+| `H` | Chart | Host star: all, FGK, M |
+| `D` | Chart | Within: all, 20, 59, 100 ly, beyond 100 ly |
+| `/` | Chart | Search a name or catalogue id (type, Enter; with a search set, `/` clears it) |
+| `K` `F` `H` `D` `/` | elsewhere | The same, opening the Chart on its finds |
+| PgDn PgUp | a panel taller than the terminal | The next and previous page (the shell's own: never recorded, never an input); a key that picks a find turns to its page |
+| `t` | anywhere | The watch tick: off, month, year |
+| `n` | anywhere | Write a note (into the run file, not the game) |
+| `q` | anywhere | Quit (the run is saved) |
+
 ## Run record (L0c)
 
 NDJSON. Line 1 is the header, then one line per input:
@@ -550,7 +643,8 @@ NDJSON. Line 1 is the header, then one line per input:
 
 A header with `"life":true` was played with ship life; a header without it replays without, so a
 run recorded before L2 replays unchanged (`loop-test lifeOffReplays`). Likewise `"beacons":true`
-(loop-lab §1.6; `loop-test beaconsOffReplays`).
+(loop-lab §1.6; `loop-test beaconsOffReplays`) and `"chart_finds":true` (loop-real-chart M5: without
+it no `@` key is offered; `loop-test chartFinds`).
 
 Notes are never passed to `step`; a run replays identically with or without them. The header's
 `universe` is the setup's mode; a header without one was recorded before the universe modes and

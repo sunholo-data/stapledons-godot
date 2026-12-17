@@ -7,7 +7,7 @@ module stapledons/sim/loop/actions
 -- profiles or from the decision's own effect record (D-21). No formula here.
 
 import stapledons/sim/loop/types (Action, Cost, noCost)
-import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Council, Over, loopParams, origin)
+import stapledons/sim/loop/state (GameState, LensLook, DestOption, PlanSel, Phase, Docked, Planned, InFlight, Survey, Council, Over, loopParams, origin, chartedMax)
 import stapledons/sim/loop/truth (WorldPos)
 import stapledons/sim/loop/knowledge (Knowledge, predictAt)
 import stapledons/sim/data/presets (Preset, presetOf)
@@ -177,12 +177,16 @@ pure func homeOf(s: GameState) -> Option[DestOption] =
     })
   }
 
+-- loop-real-chart M5: the finds the captain put on the chart (GameState.charted, key `@<world>`) follow
+-- the chart's own destinations, oldest first, numbered after them, while the ship may still go there.
 export pure func refreshOptions(s: GameState) -> GameState {
   let seen = flatMap(\wb. match findPos(wb.world, s.positions) {
     Some(wp) => if eligible(s, wb, wp) then [{ wb: wb, wp: wp, dist: norm(sub(wp.pos, s.pos)) }] else [],
     None => []
   }, s.beliefs);
-  let chosen = take(s.setup.maxCandidates, sortBy(seenBefore, seen));
+  let ranked = take(s.setup.maxCandidates, sortBy(seenBefore, seen));
+  let extra = flatMap(\w. if any(\x. x.wb.world == w, ranked) then [] else match find(\x. x.wb.world == w, seen) { Some(x) => [x], None => [] }, s.charted);
+  let chosen = ranked ++ extra;
   let hole = holeOption(s);
   let first = match hole { Some(_) => 2, None => 1 };
   let opts = map(\ix. match ix { (i, x) => optionOf(s, i + first, x) }, enumerate(chosen));
@@ -718,7 +722,8 @@ pure func hasSpectrum(s: GameState, world: string) -> bool =
 pure func surveyAdds(s: GameState, o: DestOption) -> string = if hasSpectrum(s, o.world) then "sharper" else "first look at its air"
 
 -- The worlds a survey from here could visit (the chart, no home, not the hole).
-pure func surveyWorlds(s: GameState) -> [DestOption] = filter(\o. not noWorld(o), s.options)
+-- A find the captain put on the chart (M5) is not among them: the tour is the chart's own.
+pure func surveyWorlds(s: GameState) -> [DestOption] = take(s.setup.maxCandidates, filter(\o. not noWorld(o), s.options))
 
 -- A survey leg: the first (conserve-mass) profile of burnProfilesForTarget, evaluated alone (the
 -- same numbers, a third of the work: legal() prices every leg of the tour).
@@ -1027,6 +1032,27 @@ export pure func surveyActions(s: GameState) -> [Action] =
 pure func endAction() -> Action =
   { key: "e", kind: "end", label: "End the voyage at Sol", target: "Sol", choice: "", cost: noCost(), reasons: ["final"] }
 
+-- ------------------------------------------------------------------ a find on the chart (M5)
+
+-- A find the captain may put on the chart (key `@<world>`): a world the ship holds a belief about,
+-- with a position, that it could go to (not where it rests, not visited).
+export pure func chartable(s: GameState, world: string) -> bool =
+  match find(\wb. wb.world == world, s.beliefs) {
+    Some(wb) => match findPos(world, s.positions) { Some(wp) => eligible(s, wb, wp), None => false },
+    None => false
+  }
+
+-- The key that puts a find on the chart, and the world a key names.
+export pure func chartKey(world: string) -> string = "@${world}"
+
+-- One action stands for them all (a key per find would list hundreds): its key is `@`, and step
+-- takes `@` followed by the world's id (step.actionFor). It moves no clock and costs nothing.
+pure func chartAction() -> Action =
+  { key: "@", kind: "chart", label: "Put a find on the chart", target: "", choice: "", cost: noCost(),
+    reasons: ["moves no clock: the find becomes a destination, its burns priced like the chart's own", "the key is @ and the world's id; the newest ${show(chartedMax())} stay on the chart"] }
+
+pure func chartActions(s: GameState) -> [Action] = if s.setup.chartFinds then [chartAction()] else []
+
 pure func commitAction(sel: PlanSel) -> Action =
   { key: "y", kind: "commit", label: "Commit: ${sel.profile.label} to ${sel.option.name}", target: sel.option.world, choice: burnProfileKindId(sel.profile.kind), cost: profileCost(sel.option, sel.profile), reasons: ["final: nothing undoes a commit"] }
 
@@ -1042,8 +1068,8 @@ pure func askAction() -> Action =
 
 export pure func legal(s: GameState) -> [Action] =
   match s.phase {
-    Docked => planActions(s) ++ waitActions(s) ++ studyActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ buildActions(s) ++ [askAction()],
-    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ studyActions(s) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ [askAction()],
+    Docked => planActions(s) ++ waitActions(s) ++ studyActions(s) ++ (if atSol(s) then [endAction()] else []) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ buildActions(s) ++ [askAction()] ++ chartActions(s),
+    Planned(sel) => [commitAction(sel), cancelAction()] ++ planActions(s) ++ waitActions(s) ++ studyActions(s) ++ stareActions(s) ++ lensActions(s) ++ surveyActions(s) ++ [askAction()] ++ chartActions(s),
     InFlight(f) => match f.pending { Some(d) => decisionActions("choose", d) ++ [askAction()], None => [] },
     Survey(d) => decisionActions("survey", d) ++ [askAction()],
     Council(d) => decisionActions("choose", d) ++ [askAction()],
