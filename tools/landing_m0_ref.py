@@ -18,6 +18,8 @@ PROTON_GEV = 0.93827208816     # GeV (m_p c^2 = 938.272 MeV, higgs-bubble §1)
 PROFILE_SCALE = 70.0           # g/cm^2 (Gaisser-Hillas lambda, V26)
 LATERAL_SCALE = 80.0           # m (air shower Moliere radius scale at sea level, secondary/from memory)
 INTERACTION_DEPTH = 45.0       # g/cm^2 (N-14 nuclear interaction length in air, secondary/from memory)
+EXIT_U = 7.017923929582526     # u_0 = gamma*beta for 0.99c preset escape launch (§4.5)
+BASK_RATE = 0.0203             # kg/yr basking free-mass rate at a Sun-like star (CONTRACT "Basking", V6)
 
 # --- Canon and atmosphere constants ---
 R_BUBBLE = 100.0               # m (HB-1)
@@ -381,6 +383,56 @@ def local_scale_height_m(z_km: float) -> float:
     return ((z1 - z0) * 1000.0) / math.log(density_kg_m3(z0) / density_kg_m3(z1))
 
 
+# --- M0.4: Escape after stop (§4.5) ---
+M_TRUE_KG = 200000.0           # kg (200 t ship contents ceiling (c) floor, §1)
+V_ESC_EARTH = 11186.0          # m/s (HB-181)
+A_CANON_DRIVE = 7.5e5 * 9.80665  # m/s^2 (higgs-bubble §5 canon drive, m_eff=1 kg)
+
+
+def residual_u_after_column(m_eff: float, u0: float, sigma_kg_m2: float) -> float:
+    """Overflow-safe inverse of §4.3: u1 = 1 / sinh(asinh(1/u0) + Sigma * A / m_eff)."""
+    if sigma_kg_m2 <= 0.0:
+        return u0
+    s = math.asinh(1.0 / u0) + sigma_kg_m2 * AREA_BUBBLE / m_eff
+    if s > 700.0:
+        return 0.0
+    if s > 20.0:
+        return 2.0 * math.exp(-s)
+    return 1.0 / math.sinh(s)
+
+
+def kinetic_energy_from_u(m_eff: float, u: float) -> float:
+    """Stable kinetic energy (gamma - 1) m c^2 = u^2 / (sqrt(1+u^2) + 1) * m c^2."""
+    gm1 = (u * u) / (math.hypot(1.0, u) + 1.0)
+    return gm1 * m_eff * (C_LIGHT ** 2)
+
+
+def redeposited_energy_j(m_eff: float, u0: float, sigma_kg_m2: float) -> float:
+    """Energy re-deposited into air by a failed launch over column sigma_kg_m2."""
+    u1 = residual_u_after_column(m_eff, u0, sigma_kg_m2)
+    return kinetic_energy_from_u(m_eff, u0) - kinetic_energy_from_u(m_eff, u1)
+
+
+def launch_column_to_u(m_eff: float, u0: float, u_target: float = 1.0) -> float:
+    delta = math.asinh(1.0 / u_target) - math.asinh(1.0 / u0)
+    return (m_eff / AREA_BUBBLE) * delta
+
+
+def min_mass_for_u_exit(sigma_path: float, u0: float, u_target: float = 1.0) -> float:
+    """Minimum m_eff to retain u >= u_target after traversing column sigma_path."""
+    delta = math.asinh(1.0 / u_target) - math.asinh(1.0 / u0)
+    return sigma_path * AREA_BUBBLE / delta
+
+
+def drive_hold_u_max(m_eff: float, a_m_s2: float, rho: float) -> float:
+    """Maximum u = gamma*beta whose specular drag equals thrust m_eff * a (higgs-bubble §5)."""
+    return math.sqrt((m_eff * a_m_s2) / (rho * (C_LIGHT ** 2) * AREA_BUBBLE))
+
+
+def basking_years_for_mass(mass_kg: float) -> float:
+    return mass_kg / BASK_RATE
+
+
 # --- Preset definitions ---
 PRESETS = [
     ("1 kg @ 0.99c", 1.0, 1e-2),
@@ -735,6 +787,119 @@ def build_checks() -> list:
             f"150km(weak): H={h_150:.0f}m < L_form={lf_150_weak:.2e}m << L_nuc={lnuc_150:.2e}m"
         )
 
+    # --- M0.4: Escape after stop (§4.5) checks ---
+    def check_escape_columns():
+        # Zero-column, inverse §4.3 round-trip, overflow safety, up/down closure, and 58/76/87 km table
+        sig_surf = column_above_kg_m2(0.0)
+        u_zero = residual_u_after_column(1.0, EXIT_U, 0.0)
+        sig_to_u1 = launch_column_to_u(1.0, EXIT_U, 1.0)
+        u_rt = residual_u_after_column(1.0, EXIT_U, sig_to_u1)
+        u_huge = residual_u_after_column(1.0, EXIT_U, sig_surf)
+        # Rounded heights 58, 76, 87 km vs HB-178 (2.92, 0.193, 0.0306)
+        s58 = column_above_kg_m2(58.0)
+        s76 = column_above_kg_m2(76.0)
+        s87 = column_above_kg_m2(87.0)
+        sd58 = (pressure_pa(0.0) - pressure_pa(58.0)) / GRAVITY
+        closure_err = abs((s58 + sd58) - sig_surf)
+        ok = (
+            u_zero == EXIT_U
+            and abs(u_rt - 1.0) < 1e-12
+            and u_huge == 0.0
+            and closure_err < 1e-11
+            and 2.85 < s58 < 3.00
+            and 0.19 < s76 < 0.23
+            and 0.030 < s87 < 0.035
+        )
+        return ok, (
+            f"58/76/87km Sigma_up={s58:.3f}/{s76:.4f}/{s87:.4f} kg/m^2 "
+            f"(HB-178 stops: 2.92@58.0km, 0.193@76.4km, 0.0306@87.2km); "
+            f"closure={closure_err:.1e}, overflow_safe={u_huge}"
+        )
+
+    def check_escape_mass():
+        phi_exit = math.asinh(EXIT_U)
+        sig_u1_99 = launch_column_to_u(1.0, EXIT_U, 1.0)  # ~2.353e-5 kg/m^2
+        u_esc = V_ESC_EARTH / C_LIGHT
+        sig_esc_99 = launch_column_to_u(1.0, EXIT_U, u_esc)
+        e_launch_99 = kinetic_energy_from_u(1.0, EXIT_U)
+
+        # Stops: 115.2 km (1 kg @ 0.999999c), 115.3 km (1 kg @ 0.99c), 58.0 km (6,892 kg @ 0.999999c)
+        sig_up_115 = column_above_kg_m2(115.2)
+        sig_up_58 = column_above_kg_m2(58.0)
+        sig_dn_58 = column_above_kg_m2(0.0) - sig_up_58
+        sig_float = column_above_kg_m2(104.87)
+
+        # Residual speeds & re-deposited energy for 1 kg @ 0.99c upward & downward
+        v_res_115_up = residual_u_after_column(1.0, EXIT_U, sig_up_115) * C_LIGHT
+        v_res_58_up = residual_u_after_column(1.0, EXIT_U, sig_up_58) * C_LIGHT
+        redep_58_up = redeposited_energy_j(1.0, EXIT_U, sig_up_58)
+        redep_115_dn = redeposited_energy_j(1.0, EXIT_U, column_above_kg_m2(0.0) - sig_up_115)
+        # Renewed stop distance at 58 km for 1 kg @ 0.99c upward (column to 1 km/s divided by rho(58 km))
+        dz_restop_58_m = launch_column_to_u(1.0, EXIT_U, V_STOP_PROXY / C_LIGHT) / density_kg_m3(58.0)
+
+        # Minimum masses for u >= 1 and for v >= v_esc
+        m_up_115_u1 = min_mass_for_u_exit(sig_up_115, EXIT_U, 1.0)
+        m_up_115_esc = min_mass_for_u_exit(sig_up_115, EXIT_U, u_esc)
+        m_up_58_u1 = min_mass_for_u_exit(sig_up_58, EXIT_U, 1.0)
+        m_up_58_esc = min_mass_for_u_exit(sig_up_58, EXIT_U, u_esc)
+        m_dn_58_u1 = min_mass_for_u_exit(sig_dn_58, EXIT_U, 1.0)
+
+        # Boost costs (free kg) & brake at u=1 (phi=asinh(1))
+        boost_115_u1 = m_up_115_u1 * phi_exit
+        brake_115_u1 = m_up_115_u1 * math.asinh(1.0)
+        boost_58_u1 = m_up_58_u1 * phi_exit
+        boost_58_esc = m_up_58_esc * phi_exit
+
+        # Ceiling (c) at 58 km: max(M_true, 2*rho*V)
+        ceil_58 = max(M_TRUE_KG, 2.0 * density_kg_m3(58.0) * VOL_BUBBLE)
+
+        # Canon drive-hold speed limit at 58 km and 115.2 km (m_eff=1 kg, a=7.5e5 g)
+        v_hold_58 = drive_hold_u_max(1.0, A_CANON_DRIVE, density_kg_m3(58.0)) * C_LIGHT
+        v_hold_115 = drive_hold_u_max(1.0, A_CANON_DRIVE, density_kg_m3(115.2)) * C_LIGHT
+
+        ok = (
+            abs(sig_u1_99 - 2.3534e-5) / 2.3534e-5 < 2e-3
+            and v_res_115_up < V_ESC_EARTH  # 1 kg fails even at 115.2 km!
+            and v_res_58_up == 0.0
+            and abs(redep_58_up / e_launch_99 - 1.0) < 1e-12
+            and abs(redep_115_dn / e_launch_99 - 1.0) < 1e-12
+            and 0.8 < dz_restop_58_m < 1.5
+            and abs(m_up_115_u1 - 18.02) / 18.02 < 0.01
+            and 1.1 < m_up_115_esc < 1.4
+            and abs(m_up_58_u1 - 124460.0) / 124460.0 < 0.01
+            and m_up_58_u1 < ceil_58 and boost_58_u1 > FREE_MASS_MAX_KG
+            and m_dn_58_u1 > 2000.0 * ceil_58
+            and 700.0 < v_hold_58 < 850.0
+            and 6.5e4 < v_hold_115 < 8.0e4
+            and sig_float > 50.0 * sig_u1_99
+        )
+        return ok, (
+            f"sig_u1(0.99c)={sig_u1_99:.3e}; 115km: v_res={v_res_115_up:.0f}m/s, m_u1={m_up_115_u1:.2f}kg(boost {boost_115_u1:.1f}+brake {brake_115_u1:.1f}kg), m_esc={m_up_115_esc:.2f}kg; "
+            f"58km: restop={dz_restop_58_m:.2f}m, m_u1={m_up_58_u1/1e3:.1f}t(boost {boost_58_u1/1e3:.1f}t > 50t), m_esc={m_up_58_esc/1e3:.2f}t(boost {boost_58_esc/1e3:.1f}t), "
+            f"down m_u1={m_dn_58_u1/1e3:.0f}t; v_hold(58/115)={v_hold_58:.0f}/{v_hold_115/1e3:.0f}km/s; wake_max={sig_u1_99:.2e}({sig_u1_99/sig_up_58:.1e} of 58km)"
+        )
+
+    def check_escape_years():
+        phi99 = rapidity_from_one_minus_beta(1e-2)
+        yrs_265 = basking_years_for_mass(phi99)
+        yrs_53 = basking_years_for_mass(2.0 * phi99)
+        m_up_115_u1 = min_mass_for_u_exit(column_above_kg_m2(115.2), EXIT_U, 1.0)
+        yrs_115_boost = basking_years_for_mass(m_up_115_u1 * phi99)
+        m_up_58_u1 = min_mass_for_u_exit(column_above_kg_m2(58.0), EXIT_U, 1.0)
+        yrs_58_boost = basking_years_for_mass(m_up_58_u1 * phi99)
+        days_ob232 = basking_years_for_mass(2.458e-5) * 365.25
+        ok = (
+            abs(yrs_265 - 130.38) < 0.5
+            and abs(yrs_53 - 260.76) < 1.0
+            and 2200.0 < yrs_115_boost < 2500.0
+            and 1.55e7 < yrs_58_boost < 1.70e7
+            and 0.3 < days_ob232 < 0.6
+        )
+        return ok, (
+            f"2.65kg={yrs_265:.1f}yr, 5.3kg={yrs_53:.1f}yr, 115km_u1_boost={yrs_115_boost:.0f}yr, "
+            f"58km_u1_boost={yrs_58_boost:.0f}yr, OB-232(24.6mg)={days_ob232:.2f}d"
+        )
+
     add("atmos.monotone", check_atmos_monotone)
     add("atmos.roundtrip", check_atmos_roundtrip)
     add("atmos.sea_level", check_atmos_sea_level)
@@ -749,6 +914,9 @@ def build_checks() -> list:
     add("shower.ground", check_shower_ground)
     add("shower.width", check_shower_width)
     add("regime.length", check_regime_length)
+    add("escape.columns", check_escape_columns)
+    add("escape.mass", check_escape_mass)
+    add("escape.years", check_escape_years)
     return checks
 
 

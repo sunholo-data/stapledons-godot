@@ -96,10 +96,10 @@
         "G1 checks V9 pressure at 58, 76 and 87 km, columns above and below every stop, the launch-specific u and column, residual speeds and failed-launch energy re-deposition in both directions.",
         "G1 checks directional minimum masses, ceiling, free mass, brake, drive limits and basking time against the 2.65 kg, 5.3 kg and 130-year claims. G2 detects exit and basking mutants."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-17",
+      "completed": "2026-12-17",
+      "notes": "G1: 17 passed, 0 failed (58/76/87km Sigma_up 2.929/0.2073/0.0319 kg/m2; 1kg 0.99c u=1 col 2.353e-5; 115km v_res=848 m/s, m_u1=18.02kg/boost 47.7kg/2350yr; 58km restop 1.06m, 100% 131Mt redeposited, m_u1=124.5t/boost 329.4t>50t/16.2Myr; down 438,902t; v_hold 769m/s@58km, 71.8km/s@115km); G2 M0.4 drills (EXIT_U, BASK_RATE): all red/green; V32 appended."
     },
     {
       "id": "M0.5",
