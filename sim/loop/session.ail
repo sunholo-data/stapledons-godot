@@ -16,7 +16,7 @@ import ./view (observe, encodeView)
 import ./record (Input, headerLine, inputLine, setupFor, decodeRun, replayRunIn)
 import ./types (View, Event, Setup, VoiceAsk, VoiceReply, defaultSetup, kernelVersion)
 import ./tui (Ui, Outcome, initialUi, uiView, onKey, afterStep, actionKind, onRefused, ribbonDone, ribbonRows, frame, endDigits, lineEvents)
-import ./picture (PictureRef, pictureOf, shortKey, canonical as canonicalOf)
+import ./picture (PictureRef, pictureOf, shortKey, canonical as canonicalOf, holePictureOf, holeWorld, pictureWhere, pictureMade)
 import ./media (CueRef, CueRec, cuesOf, cueOf, spireCue, cueRunLine, isCueRunLine, cueRecOf)
 import ./screens (ScreenId, Timeline, Profile, profileNamed, render, frameText, frameAnsi, screenName)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, KeyCode, Input, Sized, Finished, Cancelled, NoInput, Character, Previous, Next, MoveLeft,
@@ -177,7 +177,7 @@ pure func stepWith(s1: Session, n: int, label: string, k: string, ask: Option[st
       let kind = actionKind(v, k)
       let v2 = observe(st2)
       let ui2 = afterStep(s1.ui, v2, kind, evs)
-      let s2 = { s1 | st: st2, v: v2, ui: ui2, inputs: s1.inputs ++ [recOf(k, joinNotes(s1.pending), ask, reply)], pending: [], wantPicture: if s1.pictures then newPicture(v, v2) else None,
+      let s2 = { s1 | st: st2, v: v2, ui: ui2, inputs: s1.inputs ++ [recOf(k, joinNotes(s1.pending), ask, reply)], pending: [], wantPicture: if s1.pictures then wantedAfter(s1, v, v2, kind) else None,
         cues: if s1.media then s1.cues ++ map(\c. cueRecOf(length(s1.inputs) + 1, c), cuesOf(v, v2, kind, evs)) else s1.cues }
       if ui2.screen == Timeline then { s2 | md: s2.md ++ [section("${show(n)} · key ${label} · step `${k}` · time passes", frame(s2.profile, { ui2 | shown: if ui2.watching then ui2.shown else ribbonRows(ui2) }, v2, transcriptWidth(), 0))] }
       else withFrame(s2, "${show(n)} · key ${label} · step `${k}`")
@@ -187,23 +187,52 @@ pure func stepWith(s1: Session, n: int, label: string, k: string, ask: Option[st
 
 -- ------------------------------------------------------------------ pictures (D-193)
 
--- A new arrival at a world with life wants its picture (the hindsight changed to another arrival).
-pure func newPicture(before: View, after: View) -> Option[PictureRef] = match after.hindsight {
-  None => None,
-  Some(h) => {
-    let fresh = match before.hindsight { Some(b) => b.world != h.world || b.tArrive != h.tArrive, None => true }
-    if fresh then pictureOf(h) else None
-  }
+-- What a step wants pictured: a new arrival's picture (newPicture); or, at the rogue hole, its
+-- picture when a look or a sweep there finds none shown yet (the arrival had none: a resumed run,
+-- or the corpus fetched since), so the hole is pictured whenever the ship is at it or looks
+-- through it. Pictures are the shell's records, never the kernel's: an old run's key log has no
+-- line for the hole, so its replay shows none and is unchanged.
+pure func wantedAfter(s: Session, before: View, after: View, kind: string) -> Option[PictureRef] = match newPicture(before, after) {
+  Some(p) => Some(p),
+  None => if (kind == "lens" || kind == "deepsurvey") && atHole(after) && not any(\r. r.world == holeWorld() && r.sha256 != "", s.shown) then holePictureOf(after) else None
 }
+
+pure func atHole(v: View) -> bool = v.ship.at == holeWorld()
+
+-- A new arrival at a world with life wants its picture (the hindsight changed to another arrival);
+-- an arrival at the rogue hole (loop-lab §1.7; Mark, 2026-12-17) wants the hole's (no hindsight
+-- there: the hole is no world).
+pure func newPicture(before: View, after: View) -> Option[PictureRef] =
+  if atHole(after) && not atHole(before) then holePictureOf(after) else match after.hindsight {
+    None => None,
+    Some(h) => {
+      let fresh = match before.hindsight { Some(b) => b.world != h.world || b.tArrive != h.tArrive, None => true }
+      if fresh then pictureOf(h) else None
+    }
+  }
 
 export pure func withPictures(s: Session, on: bool) -> Session = { s | pictures: on }
 export pure func wantedPicture(s: Session) -> Option[PictureRef] = s.wantPicture
 
--- The picture shown now for the newest arrival, if one was recorded for it.
-export pure func pictureNow(s: Session) -> Option[PictureRec] = match s.v.hindsight {
-  None => None,
-  Some(h) => match reverse(filter(\x. x.world == h.world, s.shown)) { r :: _ => Some(r), [] => None }
-}
+-- The picture shown now: at the rogue hole the hole's, else the newest arrival's, if one was
+-- recorded for it.
+export pure func pictureNow(s: Session) -> Option[PictureRec] =
+  if atHole(s.v) then lastShown(s, holeWorld()) else match s.v.hindsight {
+    None => None,
+    Some(h) => lastShown(s, h.world)
+  }
+pure func lastShown(s: Session, world: string) -> Option[PictureRec] = match reverse(filter(\x. x.world == world, s.shown)) { r :: _ => Some(r), [] => None }
+
+-- What the picture shown now is of, for the screens and the companion page: its name, its caption
+-- and whether it is the hole (rendered, not generated). At the hole the hole; else the newest
+-- arrival, with its world picture's caption ("" when it has none).
+export type PictureSubject = { name: string, caption: string, hole: bool }
+export pure func pictureSubject(s: Session) -> Option[PictureSubject] =
+  if atHole(s.v) then (match holePictureOf(s.v) { Some(p) => Some({ name: p.name, caption: p.caption, hole: true }), None => None })
+  else match s.v.hindsight {
+    Some(h) => Some({ name: h.name, caption: match pictureOf(h) { Some(p) => p.caption, None => "" }, hole: false }),
+    None => None
+  }
 
 pure func viaWords(via: string) -> string = match via {
   "corpus" => "from the corpus", "live" => "generated now", "nearest" => "a similar world's picture (generated), not this one", _ => "no picture yet: caption only"
@@ -216,7 +245,7 @@ export pure func answerPicture(s: Session, r: PictureRec) -> Session = match s.w
     let rec = { r | at: length(s.inputs), key: p.key, world: p.world, late: false }
     { s | wantPicture: None, shown: s.shown ++ [rec], keys: s.keys ++ [pictureLine(rec)], ui: if rec.note == "" then s.ui else { s.ui | message: rec.note },
       painting: if inFlightWhy(rec.why) then s.painting ++ [p] else s.painting,
-      md: s.md ++ ["▣ picture of ${p.name} from orbit: ${p.caption} · ${viaWords(rec.via)}${if rec.why == "" then "" else " (${rec.why})"} · key ${shortKey(p.key)}${if rec.sha256 == "" then "" else " · png ${shortKey(rec.sha256)} · a generated image"}\n"] }
+      md: s.md ++ ["▣ picture of ${p.name} ${pictureWhere(p)}: ${p.caption} · ${viaWords(rec.via)}${if rec.why == "" then "" else " (${rec.why})"} · key ${shortKey(p.key)}${if rec.sha256 == "" then "" else " · png ${shortKey(rec.sha256)} · ${pictureMade(p)}"}\n"] }
   }
 }
 
@@ -326,6 +355,7 @@ export pure func paintRefusal(code: string) -> string =
   else if code == "timeout" then "picture: not painted yet (timeout); it appears here if it lands"
   else if code == "cap" then "picture: this game's paint cap is reached, using block art"
   else if code == "no_corpus" then "picture: no pictures here yet (make pictures-assets fetches the shared ones)"
+  else if code == "not_fetched" then "picture: the hole's picture is not here yet (make pictures-assets fetches it)"
   else if code == "" || code == "skipped" then "" else "picture: not painted (${code}), using block art"
 
 -- The service's answer to a picture request: the PNG's sha256, its path in the service's cache

@@ -1,0 +1,9 @@
+### Added
+
+- **The rogue black hole has a picture (loop-lab §1.7; Mark, 2026-12-17: "we didnt get a image for the rougue black hole ... everyone will need it").** Arriving at the hole now shows what the ship's 10 m telescope records of it from the observing radius (2.69 AU, where every look and sweep there hovers): the black shadow, about 10 GM/c² across, and the real sky bent around it. It is rendered from the physics, not painted: `make hole-picture` traces one float64 Kerr ray per pixel on the CPU (`tools/hole_picture_render.gd`, the R2-KERR mirror of sunholo/relativity's `traceLens`, 10 suns, spin 0.9) against the NOIRLab panorama with its stars, blurs it by the telescope's diffraction, and changes nothing else (True). Its checks are asserted: the zero-spin shadow edge (3√3 GM/c²), the spinning shadow's edges against Bardeen's critical curve, the weak-field bending to fourth order, no failed ray.
+- The picture is an ordinary entry in the shared corpus, under its own key schema (`hole-picture/1`: the hole's mass and spin, the observing radius, the side it is seen from, the telescope, True), so it never stands in for a world and no world for it. Every game shows the same picture; a look or sweep at the hole asks for it again if none was shown. The companion page shows it labelled "rendered from the physics, not painted", focusing the telescope on the hole while it bakes; the terminal shows its art on the Bridge while the ship is at the hole. Named check `holePicture`.
+- `make play` now fetches any pinned picture missing from the local corpus (`tools/picture_assets.sh has-all`), not only into an empty one, so the hole's picture reaches every player.
+
+### Fixed
+
+- `tools/picture_assets.sh` read no pins on macOS: its `sed` used GNU-only `\|` alternation, so `make pictures-assets` and `pictures-verify` would have found no pictures once the shared index existed. It uses `sed -E` now.
