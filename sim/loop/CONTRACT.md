@@ -450,7 +450,7 @@ after the mutiny warning and the birth council:
 | Card | When | Speaker | Options |
 |---|---|---|---|
 | The captain turns 50 / 70 / 90 | the year step the age is reached (the portrait's stages), once each | the counselor | a feast in the Commons (all +, garden −4 %), a testament for the Archive (archive and founders +, Archive trust +4 %), mark it on watch and work on (engineering and navigation +, habitation −, counselor −5) |
-| Who comes after the captain | from 60, again 20 years on while no one is named | the counselor | name the pilot and train them (navigation +, engineering and maintenance −), train a ship-born apprentice (ship-born +, founders −), leave it to the ship's vote (all +, counselor −5) |
+| Who comes after the captain | from 60, again 20 years on while no one is named | the counselor | name the pilot and train them (navigation +, engineering and maintenance −), train a ship-born apprentice (ship-born +, navigation's and engineering's founders −; D-213), leave it to the ship's vote (all +, counselor −5) |
 | The captain's sight / memory / heart | from 75, every 8 years (sight until 83, memory until 91, then the heart) | the medic | build the captain's care into the infirmary (400 kg of free mass, infirmary +, medic +5), let the Archive keep the captain's watch (navigation −, Archive trust +4 %), tell no one and carry on (all −, medic −10) |
 
 Each option's badges say what it does before the key (D-21). None moves a clock or the end age. A

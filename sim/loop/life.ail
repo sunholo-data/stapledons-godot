@@ -239,8 +239,11 @@ export pure func oldestAboard(p: Population) -> int = oldestAge(p)
 
 -- ------------------------------------------------------------------ effects
 
+-- Who a bind's list reaches: "all", a department, "founders" (adults who left Sol), "shipborn", or
+-- "founders:<department>", the founders of that department only (D-213).
 pure func targets(c: Cohort, ds: [string]) -> bool =
-  isAdult(c) && any(\d. d == "all" || d == c.department || (d == "founders" && not isShipborn(c)) || (d == "shipborn" && isShipborn(c)), ds)
+  isAdult(c) && any(\d. d == "all" || d == c.department || (d == "founders" && not isShipborn(c)) || (d == "shipborn" && isShipborn(c))
+    || (d == "founders:${c.department}" && not isShipborn(c)), ds)
 
 -- Up one band (toward content and high trust) at r per mille of each band; down one band likewise.
 pure func liftOne(p: Population, c: Cohort, r: int, key: string) -> Cohort =
@@ -648,7 +651,7 @@ pure func successorCard(l: Life) -> Card = {
   words: "People are asking who comes after you. If you name no one, they will choose for themselves. Some would rather you chose.",
   options: [
     { id: "name_pilot", label: "Name ${speakerName(l, "pilot")}, the pilot, and train them", summary: "The pilot learns the captain's work at the captain's side.", bind: { bind0() | lift: ["navigation"], liftBy: 200, sour: ["engineering", "maintenance"], sourBy: 120, successor: "pilot" } },
-    { id: "train_apprentice", label: "Train a ship-born apprentice", summary: "Someone born aboard, who never saw Earth, learns to command.", bind: { bind0() | lift: ["shipborn"], liftBy: 200, sour: ["founders"], sourBy: 150, successor: "apprentice" } },
+    { id: "train_apprentice", label: "Train a ship-born apprentice", summary: "Someone born aboard, who never saw Earth, learns to command.", bind: { bind0() | lift: ["shipborn"], liftBy: 200, sour: ["founders:navigation", "founders:engineering"], sourBy: 150, successor: "apprentice" } },
     { id: "leave_to_vote", label: "Leave it to the ship's vote", summary: "The captain names no one; the ship will choose when the time comes.", bind: { bind0() | lift: ["all"], liftBy: 60, speaker: 0 - 5, successor: "vote" } }
   ]
 }

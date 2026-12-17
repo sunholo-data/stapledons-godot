@@ -6,3 +6,4 @@
 ### Added
 
 - Loop lab (D-209): the captain's years raise crew cards (Design ages): "The captain turns 50 / 70 / 90" (the counselor), "Who comes after the captain" from 60 (name the pilot, train a ship-born apprentice, or leave it to the ship's vote), and the captain's sight, memory and heart from 75 (the medic; building the captain's care costs 400 kg of free mass). Each option shows what it does before the key; a named successor appears in the ending when the captain dies. Run headers record `"sweep_cards":true`; runs recorded before replay with the D-196 sweep and no ageing cards. `loop_play`'s replay setup now also honours a header's `chart_finds`.
+- Loop lab (D-213, Mark 2026-12-17): "Train a ship-born apprentice" sours only the founders it passes over (navigation's and engineering's), not every department; the D-209 Design numbers are confirmed and recorded in loop-lab item 21.
