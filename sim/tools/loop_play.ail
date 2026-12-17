@@ -31,15 +31,15 @@ import std/crypto (sha256Hex, sha256Bytes)
 import std/terminal (TerminalSession, readEvent)
 import std/list (map, mapE, filter, filterE, filterMap, flatMap, foldl, length, drop, take, any, enumerate, reverse)
 import std/json (Json, encode, decode, get, getString, getNumber, getArray, getBool, jo, kv, js, ja, jb, jint, jnum)
-import std/math (floor, floatToInt)
+import std/math (floor, floatToInt, minInt, maxInt)
 import std/string (join, lines, stripSuffix, endsWith, startsWith, split, substring, stringToInt, length as strLength)
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
-import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished, Cancelled, NoInput, Character)
+import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished, Cancelled, NoInput, Character, PriorPage, FollowingPage)
 import stapledons/sim/loop/types (Setup, VoiceAsk, VoiceReply, defaultSetup)
 import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown, legacyUniverse)
-import stapledons/sim/loop/screens (render, frameAnsi, frameText)
+import stapledons/sim/loop/screens (render, renderPaged, lastPage, barItems, barNav, shownScreen, screenName, frameAnsi, frameText)
 import stapledons/sim/loop/tui (uiView, ribbonRows)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredId, measuredCatalogue)
 import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feedAll, feedLine as feedTyped, settle, needsRibbon, frameNow, transcript, runText,
@@ -567,20 +567,45 @@ func saveIfChanged(ctx: Ctx, before: Session, after: Session) -> () ! {FS} =
 -- ------------------------------------------------------------------ native: raw keys, paced ribbon
 
 func draw(ctx: Ctx, s: Session, cols: int, rows: int) -> () ! {IO, FS} {
-  match artNow(ctx, s, rows) {
+  let last = match artNow(ctx, s, rows) {
     None => {
-      let lines = render(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cols, rows)
-      print(hostText(Native, "\u{1B}[H${frameAnsi(lines)}\u{1B}[J"))
+      let fr = renderPaged(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cols, rows, s.ui.page)
+      print(hostText(Native, "\u{1B}[H${frameAnsi(fr.lines)}\u{1B}[J"))
+      fr.last
     },
     Some(art) => {
       -- D-193: the panel gives up its last rows to the picture, drawn below it (the transcript
       -- keeps the caption line; nothing here reaches the run).
-      let lines = render(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cols, rows - artRows())
-      print(hostText(Native, "\u{1B}[H${frameAnsi(lines)}\u{1B}[J\n"))
+      let fr = renderPaged(s.profile, { uiView(s.ui) | build: buildLine(ctx) }, view(s), cols, rows - artRows(), s.ui.page)
+      print(hostText(Native, "\u{1B}[H${frameAnsi(fr.lines)}\u{1B}[J\n"))
       print(if ctx.args.graphics == "sixel" then art else hostText(Native, join("\n", besideArt(split(stripSuffix(art, "\n"), "\n"), artLabels(s)))))
+      fr.last
     }
   }
+  sendBar(ctx, s, last)
   flush()
+}
+
+-- The rows the panel has: the terminal's, less the picture's when one is drawn below it.
+func panelRows(ctx: Ctx, s: Session, rows: int) -> int ! {FS} = match artNow(ctx, s, rows) { None => rows, Some(_) => rows - artRows() }
+
+-- The tap bar (Mark, 2026-12-17: "using keyboard is hard on mobile ... is it possible to make it
+-- clickable"): with each frame the page gets the actions open now, from the same items and keys the
+-- footer is drawn from (screens.barItems, barNav), so its buttons and the footer never disagree; and
+-- the page of a tall screen and its last page (PgDn, PgUp). A tap sends the key a keyboard would, so
+-- the game cannot tell the difference. Only with media sent (MEDIA=osc, native mode): plain
+-- terminals, transcripts and goldens never see it.
+func sendBar(ctx: Ctx, s: Session, last: int) -> () ! {IO} =
+  if not mediaSends(ctx) then () else emitOsc(ctx, barJson(s, last))
+
+pure func barJson(s: Session, last: int) -> string = {
+  let u = uiView(s.ui)
+  let v = view(s)
+  let screen = shownScreen(u, v)
+  encode(jo([kv("v", jint(1)), kv("kind", js("bar")), kv("screen", js(screenName(screen))),
+    kv("items", ja(map(\it. jo([kv("key", js(it.key)), kv("short", js(it.short)), kv("label", js(it.label)), kv("group", js(if it.group == "" then "nav" else it.group))]), barItems(u, v)))),
+    kv("nav", ja(map(\kw. match kw { (k, l) => jo([kv("key", js(k)), kv("label", js(l))]) }, barNav(u, v, screen)))),
+    kv("page", jint(minInt(s.ui.page, last))), kv("pages", jint(last))]))
 }
 
 -- Play the ribbon one row at a time; any key skips to the end. A resize keeps playing. The
@@ -641,11 +666,27 @@ func onEvent(ctx: Ctx, session: TerminalSession, sent: Session, e: KeyEvent, col
     nativeLoop(ctx, session, sent, c, r)
   },
   NoInput => if digitsPending(sent) then nativeLoop(ctx, session, feed(sent, NoInput), cols, rows) else nativeLoop(ctx, session, sent, cols, rows),
+  -- PgDn and PgUp page a screen taller than the terminal (Mark, 2026-12-17): the shell's own, never
+  -- fed to the game nor logged, so a run and its replay are the same with or without them.
+  Input(FollowingPage) => {
+    let last = lastPage(sent.profile, { uiView(sent.ui) | build: buildLine(ctx) }, view(sent), cols, panelRows(ctx, sent, rows))
+    nativeLoop(ctx, session, { sent | ui: { sent.ui | page: minInt(last, sent.ui.page + 1) } }, cols, rows)
+  },
+  Input(PriorPage) => nativeLoop(ctx, session, { sent | ui: { sent.ui | page: maxInt(0, sent.ui.page - 1) } }, cols, rows),
   ev => {
     let next = feed(sent, ev)
     saveIfChanged(ctx, sent, next)
-    nativeLoop(ctx, session, next, cols, rows)
+    nativeLoop(ctx, session, samePage(sent, next), cols, rows)
   }
+}
+
+-- A key that changes what is on screen (another panel, a step, a card, another star) starts it
+-- at its first page again.
+pure func samePage(before: Session, after: Session) -> Session = {
+  let b = before.ui
+  let a = after.ui
+  if a.screen == b.screen && a.inputs == b.inputs && a.lens == b.lens && a.selected == b.selected && a.watching == b.watching then after
+  else { after | ui: { a | page: 0 } }
 }
 
 -- ------------------------------------------------------------------ line and plain

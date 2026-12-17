@@ -34,18 +34,21 @@ export type Ui = {
   watching: bool,
   asking: bool,
   lens: string,
-  lensWorld: string
+  lensWorld: string,
+  page: int
 }
 
 -- lens: the lens look whose card is open (its kernel key, "" none); g opens it, y (or Enter)
 -- takes it, x (or Esc) backs out (Mark, 2026-12-15). lensWorld: the world it looks at, kept
 -- until the step is done so the screen after it can point at what the lens saw. UI only.
+-- page: the page of a screen taller than the terminal (screens.renderScrolled). Only the shell sets
+-- it, on PgDn and PgUp, which it never feeds here: presentation, never an input or a key logged.
 
 -- One key's result: the next UI, the kernel key to step (legal now), a note just kept, and the
 -- question asked of the Archive with it (act v; A2).
 export type Outcome = { ui: Ui, act: Option[string], note: Option[string], ask: Option[string] }
 
-export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, asking: false, lens: "", lensWorld: "" }
+export pure func initialUi() -> Ui = { screen: Bridge, selected: 0, digits: "", ribbon: [], shown: 0, notes: [], message: "", field: None, quit: false, inputs: 0, watch: 0, watching: false, asking: false, lens: "", lensWorld: "", page: 0 }
 
 -- The watch tick (key t cycles it): 0 off, 1 month, 2 year. UI only: never an input to step.
 export pure func watchName(w: int) -> string = if w == 1 then "month" else if w == 2 then "year" else "off"

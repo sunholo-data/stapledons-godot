@@ -397,14 +397,33 @@ pure func actionBarRows(items: [HomeItem], nav: [(string, string)], w: int) -> [
   }
 }
 
+-- The bar's items and its moving-about keys, as data (Mark, 2026-12-17: the phone's tap bar). The
+-- bar draws from these two and the shell sends the same two to the companion page (MEDIA=osc), so
+-- the page's buttons and the footer can never disagree.
+export pure func barItems(u: UiView, v: View) -> [HomeItem] = match u.writing {
+  Some(_) => [keyItem("Enter", "keep the note"), keyItem("Esc", "drop it")],
+  None => if u.watching then [keyItem("any key", "the next tick"), keyItem("Esc", "run to the end"), keyItem("t", "change the tick")]
+    else if playing(u) then [keyItem("any key", "skip to the end")]
+    else if lensOpen(u, v) then lensCardItems(u, v) else nowItems(v, u.selected)
+}
+
+export pure func barNav(u: UiView, v: View, screen: ScreenId) -> [(string, string)] = match u.writing {
+  Some(_) => [],
+  None => if u.watching then [("n", "note"), ("q", "quit")] else if playing(u) then [] else navKeys(v, screen)
+}
+
+-- The panel drawn for the UI's screen (the Chronicle stands in for the Bridge once the voyage is over).
+export pure func shownScreen(u: UiView, v: View) -> ScreenId = if u.screen == Bridge && v.phase == "ended" then Chronicle else u.screen
+
 export pure func barRows(u: UiView, v: View, screen: ScreenId, w: int) -> [[Span]] = {
-  let items = if lensOpen(u, v) then lensCardItems(u, v) else nowItems(v, u.selected)
+  let items = barItems(u, v)
+  let nav = barNav(u, v, screen)
   match u.writing {
-    Some(_) => packGroups([itemGroup(keyItem("Enter", "keep the note")), itemGroup(keyItem("Esc", "drop it"))], w),
-    None => if u.watching then packGroups(map(itemGroup, [keyItem("any key", "the next tick"), keyItem("Esc", "run to the end"), keyItem("t", "change the tick")]) ++ [navGroup("n", "note"), navGroup("q", "quit")], w)
-      else if playing(u) then packGroups([itemGroup(keyItem("any key", "skip to the end"))], w)
-      else if items == [] then packGroups([[sp(Dim, if v.phase == "ended" then "the voyage is over: look back through the panels" else "nothing to do now")]], w) ++ [[tx(" ")] ++ navFull(navKeys(v, screen))]
-      else actionBarRows(items, navKeys(v, screen), w)
+    Some(_) => packGroups(map(itemGroup, items), w),
+    None => if u.watching then packGroups(map(itemGroup, items) ++ map(\kw. match kw { (k, l) => navGroup(k, l) }, nav), w)
+      else if playing(u) then packGroups(map(itemGroup, items), w)
+      else if items == [] then packGroups([[sp(Dim, if v.phase == "ended" then "the voyage is over: look back through the panels" else "nothing to do now")]], w) ++ [[tx(" ")] ++ navFull(nav)]
+      else actionBarRows(items, nav, w)
   }
 }
 
@@ -458,10 +477,16 @@ pure func wrapAll(lines: [[Span]], w: int) -> [[Span]] = flatMap(\l. wrapLine(l,
 
 -- The whole frame: header, tabs, body, message, the action bar. height 0 means no limit (line
 -- mode). Widths below 48 columns are drawn at 48.
-export pure func render(p: Profile, u: UiView, v: View, width: int, height: int) -> [[Span]] = {
+export pure func render(p: Profile, u: UiView, v: View, width: int, height: int) -> [[Span]] = renderScrolled(p, u, v, width, height, 0)
+
+-- A frame's parts before the body is cut to the room: the rows above it, the body (compact when it
+-- does not fit), the rows below it, and the room the body has.
+type Laid = { top: [[Span]], body: [[Span]], bottom: [[Span]], room: int, w: int }
+
+pure func laidOut(p: Profile, u: UiView, v: View, width: int, height: int) -> Laid = {
   let w = maxInt(48, minInt(160, width))
   let ended = v.phase == "ended"
-  let screen = if u.screen == Bridge && ended then Chronicle else u.screen
+  let screen = shownScreen(u, v)
   let body = wrapAll(bodyOf(p, u, v, screen, w, height) ++ [slotLine(enhancementFor(screen, v))], w)
   let msg = match u.writing {
     Some(t) => [[sp(Note, " note ▸ ${t}▏")]],
@@ -471,8 +496,45 @@ export pure func render(p: Profile, u: UiView, v: View, width: int, height: int)
   let bottom = [rule(w)] ++ wrapAll(msg, w) ++ wrapAll(barRows(u, v, screen, w), w)
   let room = if height <= 0 then length(body) else maxInt(1, height - length(top) - length(bottom))
   let fitted = if length(body) <= room then body else match compactBody(p, u, v, screen, w) { Some(cb) => wrapAll(cb, w), None => body }
-  let shown = if length(fitted) <= room then fitted else take(room - 1, fitted) ++ [[sp(Dim, "  ↓ more below (the terminal is short; resize to see it all)")]]
-  map(\l. fit(l, w), top ++ shown ++ bottom)
+  { top: top, body: fitted, bottom: bottom, room: room, w: w }
+}
+
+-- Scrolling a body taller than the terminal (Mark, 2026-12-17: on a phone the window cannot be made
+-- taller): the shell's PgDn and PgUp move a page at a time; presentation only, never an input. The
+-- first page is the screen as it always was, with "more below"; a later page starts with "more
+-- above" and shows room - 2 rows (room - 1 on the last). Page n starts at row (n - 1) * (room - 2) +
+-- room - 1, so no row is skipped.
+pure func pageRows(room: int) -> int = maxInt(1, room - 2)
+
+pure func pageCount(total: int, room: int) -> int =
+  if total <= room || room < 3 then 0 else { let left = maxInt(0, total - 2 * (room - 1)); 1 + (left + pageRows(room) - 1) / pageRows(room) }
+
+-- The last page this frame has (0: it fits, no scrolling).
+export pure func lastPage(p: Profile, u: UiView, v: View, width: int, height: int) -> int =
+  if height <= 0 then 0 else { let l = laidOut(p, u, v, width, height); pageCount(length(l.body), l.room) }
+
+pure func belowHint() -> [Span] = [sp(Dim, "  ↓ more below: PgDn (A− on the page fits more)")]
+
+pure func aboveHint() -> [Span] = [sp(Dim, "  ↑ more above: PgUp")]
+
+pure func pageOf(body: [[Span]], room: int, page: int) -> [[Span]] = {
+  let n = minInt(maxInt(0, page), pageCount(length(body), room))
+  if length(body) <= room then body
+  else if n == 0 || room < 3 then take(room - 1, body) ++ [belowHint()]
+  else {
+    let from = (room - 1) + (n - 1) * pageRows(room)
+    let rest = drop(from, body)
+    if length(rest) <= room - 1 then [aboveHint()] ++ rest else [aboveHint()] ++ take(room - 2, rest) ++ [belowHint()]
+  }
+}
+
+-- The frame on page `page` of its body (0: the first, as render draws it).
+export pure func renderScrolled(p: Profile, u: UiView, v: View, width: int, height: int, page: int) -> [[Span]] = (renderPaged(p, u, v, width, height, page)).lines
+
+-- The same, with the frame's last page (lastPage), from one layout.
+export pure func renderPaged(p: Profile, u: UiView, v: View, width: int, height: int, page: int) -> { lines: [[Span]], last: int } = {
+  let l = laidOut(p, u, v, width, height)
+  { lines: map(\r. fit(r, l.w), l.top ++ pageOf(l.body, l.room, page) ++ l.bottom), last: if height <= 0 then 0 else pageCount(length(l.body), l.room) }
 }
 
 -- ------------------------------------------------------------------ short terminals (eval F3)
