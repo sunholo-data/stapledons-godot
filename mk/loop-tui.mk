@@ -24,7 +24,7 @@
 # The pinned runtime (runtime/bin/ailang, v1.0.0) unless AILANG names another binary (the
 # Makefile overrides AILANG, so its origin cannot tell): a newer ailang on PATH is not what the goldens were made with.
 LOOP_TUI_AILANG := $(if $(filter ailang,$(AILANG)),$(or $(wildcard $(CURDIR)/runtime/bin/ailang),$(AILANG)),$(AILANG))
-LOOP_TUI_RUN = $(LOOP_TUI_AILANG) run --quiet --bytecode --max-recursion-depth 1000000 --package-dir sim --caps IO,FS
+LOOP_TUI_RUN = $(LOOP_TUI_AILANG) run --quiet --bytecode --max-recursion-depth 1000000 --package-dir sim --caps IO,FS,Clock
 SEED ?= 7
 PACE ?= 90
 MODE ?= auto
@@ -135,3 +135,10 @@ loop-tui-test: loop-tui-firewall loop-tui-golden ## R3-LOOP-LAB AC6: named check
 	echo "loop-tui-test: two-leg scripted game to an ending = golden transcript ($$(grep -c "^## " $$out/golden-7.md) screens, a note), run file = golden, replay identical"
 test: loop-tui-test
 ci-fast: loop-tui-test
+
+# Mark, 2026-12-17 ("do you have a way to track load times?"): a played game's step times, from the
+# sidecar loop_play writes beside the run (<run>.timing.ndjson); the slowest steps and each kind's.
+.PHONY: play-timings
+play-timings: ## the wall-clock times of a played game's steps (RUN=<run id or file>): the slowest, and by kind
+	@test -n "$(RUN)" || { echo "play-timings: give RUN=<date>-<seed> (a run in playtests/runs/) or its file"; exit 2; }
+	@env -u AI_LIVE $(LOOP_TUI_AILANG) run --quiet --package-dir sim --caps IO,FS --entry main --args-json "{\"run\":\"$(RUN)\"}" sim/tools/loop_timings.ail 2>/dev/null

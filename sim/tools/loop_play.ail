@@ -25,6 +25,7 @@ module stapledons/sim/tools/loop_play
 -- the native terminal (raw keys); in line and plain mode, and with no `voices`, every voice is the
 -- offline line, at once.
 import std/io (print, println, eprintln, flush, readLineOpt, exit)
+import std/clock (now)
 import std/fs (writeFile, readFile, readFileRaw, mkdirAll, fileExists, appendFile, readFileBase64, writeFileBytes, renameFile, listDir, isDir)
 import std/bytes (fromBase64)
 import std/crypto (sha256Hex, sha256Bytes)
@@ -47,7 +48,7 @@ import stapledons/sim/loop/session (Session, start, startIn, feed, feedNow, feed
   voiceRequest, voiceReq, voiceAnswer, Heard, isVoiceLine, voiceLine, voiceOfLine, isWaiting,
   PictureRec, withPictures, wantedPicture, answerPicture, pictureNow, pictureRequest, pictureReq, pictureAnswer, paintedCount, isPictureLine, pictureOfLine, pictureLine, paintRefusal,
   inFlight, adoptLate, forgetPainting, pictureIn, pictureWhy, landedFor, picturesWanted, pictureSubject,
-  withMedia, cuesToSend, markCuesSent, ambientCues, runHasCues)
+  withMedia, cuesToSend, markCuesSent, ambientCues, runHasCues, Busy, busyFor)
 import stapledons/sim/loop/picture (PictureRef, CorpusEntry, exactOf, nearestOf, canonical as canonicalText, isHolePicture, holeLabel, holeModelOf, holeModelLabel)
 import stapledons/sim/loop/media (CueRef, PictureView, oscText, cueJson, pictureJson, pictureJsonViews)
 import stapledons/sim/loop/screens (ScreenId, Hindsight, Bridge)
@@ -689,14 +690,17 @@ func playRibbon(ctx: Ctx, session: TerminalSession, s: Session, i: int, cols: in
 -- (NoInput, logged as <boundary> in the .keys file), so a later digit starts a new number.
 pure func digitWindowMs() -> int = 600
 
-func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS} =
-  if s.ui.quit then s else if isWaiting(s) then nativeLoop(ctx, session, voiceNow(ctx, Some(session), s, cols, rows), cols, rows)
+func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int) -> Session ! {IO, FS, Clock} = nativeLoopP(ctx, session, s, cols, rows, None)
+
+-- pend: the step just taken and its wall-clock time, logged once the next frame is drawn (timing).
+func nativeLoopP(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows: int, pend: Option[Pend]) -> Session ! {IO, FS, Clock} =
+  if s.ui.quit then s else if isWaiting(s) then nativeLoopP(ctx, session, voiceNow(ctx, Some(session), s, cols, rows), cols, rows, pend)
   else if wantedPicture(s) != None && not needsRibbon(s) then {
     let pictured = pictureNowResolved(ctx, Some(session), sendCues(ctx, s, false))
     sendPicture(ctx, pictured.s)
     -- view-bank M1: a key pressed while the picture was painting goes on to the game.
     match pictured.key {
-      None => nativeLoop(ctx, session, pictured.s, cols, rows),
+      None => nativeLoopP(ctx, session, pictured.s, cols, rows, pend),
       Some(ev) => onEvent(ctx, session, pictured.s, ev, cols, rows)
     }
   }
@@ -705,11 +709,13 @@ func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows:
     let (c2, r2) = playRibbon(ctx, session, driven, 1, cols, rows)
     let settled = settle(driven)
     save(ctx, settled)
-    nativeLoop(ctx, session, settled, c2, r2)
+    nativeLoopP(ctx, session, settled, c2, r2, pend)
   } else {
     -- view-bank M1: each tick adopts a paint that landed late (never mid-number).
     let sent = sendCues(ctx, if digitsPending(s) then s else adoptLanded(ctx, s), false)
+    let t0 = now()
     draw(ctx, sent, cols, rows)
+    logTiming(ctx, pend, now() - t0)
     let got = if digitsPending(sent) then { s: sent, ev: readKey(session, digitWindowMs()) }
       else if idleWork(ctx, sent) then idleWait(ctx, session, sent, picturePolls(), bakeMissing(ctx, sent))
       else { s: sent, ev: readKey(session, 0 - 1) }
@@ -721,7 +727,7 @@ func nativeLoop(ctx: Ctx, session: TerminalSession, s: Session, cols: int, rows:
   }
 
 -- A key (or resize, or the digit boundary) read by the loop goes to the game.
-func onEvent(ctx: Ctx, session: TerminalSession, sent: Session, e: KeyEvent, cols: int, rows: int) -> Session ! {IO, FS} = match e {
+func onEvent(ctx: Ctx, session: TerminalSession, sent: Session, e: KeyEvent, cols: int, rows: int) -> Session ! {IO, FS, Clock} = match e {
   Sized(c, r) => {
     resend(ctx, sent)
     nativeLoop(ctx, session, sent, c, r)
@@ -734,11 +740,44 @@ func onEvent(ctx: Ctx, session: TerminalSession, sent: Session, e: KeyEvent, col
     nativeLoop(ctx, session, { sent | ui: { sent.ui | page: minInt(last, sent.ui.page + 1) } }, cols, rows)
   },
   Input(PriorPage) => nativeLoop(ctx, session, { sent | ui: { sent.ui | page: maxInt(0, sent.ui.page - 1) } }, cols, rows),
-  ev => {
-    let next = feed(sent, ev)
-    saveIfChanged(ctx, sent, next)
-    nativeLoop(ctx, session, pagedTo(ctx, sent, next, cols, rows), cols, rows)
+  ev => match busyFor(sent, ev) {
+    None => {
+      let next = feed(sent, ev)
+      saveIfChanged(ctx, sent, next)
+      nativeLoop(ctx, session, pagedTo(ctx, sent, next, cols, rows), cols, rows)
+    },
+    Some(b) => {
+      busyLine(b.text, cols, rows)
+      let t0 = now()
+      let next = feed(sent, ev)
+      let ms = now() - t0
+      saveIfChanged(ctx, sent, next)
+      nativeLoopP(ctx, session, pagedTo(ctx, sent, next, cols, rows), cols, rows, Some({ key: b.key, kind: b.kind, stepMs: ms, input: length(next.inputs) }))
+    }
   }
+}
+
+-- ------------------------------------------------------------------ the busy line and timings
+
+-- Mark, 2026-12-17 ("I push y and still get no response"): before a step runs, its bottom row says
+-- what is being worked out (session.busyFor), so a long step is not taken for a frozen game. Drawn
+-- on the terminal only: the transcript, the run and the replay never see it.
+func busyLine(text: string, cols: int, rows: int) -> () ! {IO} {
+  print(hostText(Native, "\u{1B}[${show(rows)};1H\u{1B}[2K\u{1B}[7m ${clip(text, cols - 2)} \u{1B}[0m"))
+  flush()
+}
+
+pure func clip(t: string, w: int) -> string = if strLength(t) <= w then t else "${substring(t, 0, w - 1)}…"
+
+-- A step's wall-clock times, beside the run (<run>.timing.ndjson): the kernel key, the action's
+-- kind, the step and the frame drawn after it, in ms, and the input's number. The clock is read in
+-- the shell only; nothing of it reaches the session, the run or the kernel (D-7, D-68).
+type Pend = { key: string, kind: string, stepMs: int, input: int }
+
+func logTiming(ctx: Ctx, pend: Option[Pend], renderMs: int) -> () ! {FS} = match pend {
+  None => (),
+  Some(p) => if ctx.args.out == "" then () else
+    appendFile("${ctx.base}.timing.ndjson", "${encode(jo([kv("input", jint(p.input)), kv("key", js(p.key)), kv("kind", js(p.kind)), kv("step_ms", jint(p.stepMs)), kv("render_ms", jint(renderMs))]))}\n")
 }
 
 -- A key that changes the chart's query or picks another find (loop-real-chart M5) turns to the page
@@ -790,7 +829,7 @@ func lineLoop(ctx: Ctx, s: Session, printed: int) -> Session ! {IO, FS} =
 
 -- ------------------------------------------------------------------ entries
 
-export func play(args: Args) -> () ! {IO, FS} {
+export func play(args: Args) -> () ! {IO, FS, Clock} {
   let base = "${args.out}/${args.date}-${show(args.seed)}"
   if args.universe == "" || universeKnown(args.universe) then () else {
     eprintln("loop_play: UNIVERSE=${args.universe} is not a universe mode: select, pure, or dial:<preset> (lonely, scattered, stapledon, teeming)")
@@ -830,7 +869,7 @@ func loadingNotice(cat: Catalogue) -> () ! {IO} =
     flush()
   }
 
-func playOn(args: Args, base: string, cat: Catalogue) -> () ! {IO, FS} {
+func playOn(args: Args, base: string, cat: Catalogue) -> () ! {IO, FS, Clock} {
   if args.out == "" then () else mkdirAll(args.out)
   match choose(modeOf(args.mode), Some({ columns: args.cols, rows: args.rows })) {
     Err(e) => {
@@ -843,7 +882,7 @@ func playOn(args: Args, base: string, cat: Catalogue) -> () ! {IO, FS} {
       loadingNotice(cat)
       let s0 = withMedia(withPictures(withLive(startIn(args.seed, withUniverse(setupOf(args.setup), args.universe), cat, args.profile), args.voices != "" && resolved.mode == Native), args.pictures != ""), mediaOn(args))
       save(ctx, s0)
-      let result = run(resolved, func(session: Option[TerminalSession]) -> Session ! {IO, FS} {
+      let result = run(resolved, func(session: Option[TerminalSession]) -> Session ! {IO, FS, Clock} {
         match session {
           Some(handle) => nativeLoop(ctx, handle, s0, resolved.dimensions.columns, resolved.dimensions.rows),
           None => lineLoop(ctx, s0, 0)
