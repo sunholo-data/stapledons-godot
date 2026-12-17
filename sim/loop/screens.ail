@@ -10,7 +10,7 @@ module stapledons/sim/loop/screens
 -- i Hindsight, l Log, j Notes, ? Help; the Chronicle replaces the Bridge once the run has ended.
 -- Each screen carries one named enhancement slot ("picture: …", "portrait: …", "sound: …")
 -- shown as a one-line caption until E1 brings pictures and sound.
-import ./types (View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
+import ./types (Interest, byInterest, View, Clocks, ShipView, NeedsView, NeedView, CandidateView, ProfileView, BeliefView, OfferView, PlanView, DecisionView, OptionView,
   CruiseView, HindsightView, LegView, ChronicleView, StretchView, GalaxyView, Event, Action, Cost, CrewView, CohortView, FaceView, SpeakerView, HoleView, FateView, BiologyView, LensedView, FindView)
 import ./picture (pictureOf)
 import ./draw (Tone, Plain, Dim, Strong, Title, Ship, Earth, Light, Mass, Good, Warn, Bad, Key, Note, Spire, Cap, Span, sp, tx, renderLine, renderLines,
@@ -46,14 +46,20 @@ export type UiView = { screen: ScreenId, selected: int, ribbon: [Event], shown: 
 -- UI state only: every key that changes it is a recorded key (D-7), never an input to step.
 --   lens    "chart" (the destinations, keys 1..n: the kernel's chart), "finds" (every find), "heard"
 --           (radio and technosignatures), "deep" (through a lens or kept by a sweep), "arrived"
---   sort    "kind" (minds, life, the habitable zone, then nearest), "distance", "light" (newest first)
+--   sort    "interest" (types.interestBefore: a heard technosignature, then the chance of minds now, then
+--           of life now, then nearest; Mark, 2026-12-17), "kind" (minds, life, the habitable zone, then
+--           nearest), "distance", "light" (newest first). A new game opens on "interest", a run recorded
+--           before it on "kind" (queryFor, Setup.destRank), the chart's own order either way
 --   kind    "all" | "minds" | "life" | "hz";  host: "all" | "FGK" | "M"
 --   band    "all" | "20" | "59" | "100" (within so many light-years) | "far" (beyond 100)
 --   search  part of a name or a catalogue id ("" none); typing: the search is being typed
 --   find    the world picked on a finds lens ("" none)
 export type ChartQuery = { lens: string, sort: string, kind: string, host: string, band: string, search: string, find: string, typing: bool } deriving (Eq)
 
-export pure func defaultQuery() -> ChartQuery = { lens: "chart", sort: "kind", kind: "all", host: "all", band: "all", search: "", find: "", typing: false }
+export pure func defaultQuery() -> ChartQuery = { lens: "chart", sort: "interest", kind: "all", host: "all", band: "all", search: "", find: "", typing: false }
+
+-- The query a game opens on: the finds in the order its chart ranks destinations (Setup.destRank).
+export pure func queryFor(destRank: string) -> ChartQuery = if destRank == "interest" then defaultQuery() else { defaultQuery() | sort: "kind" }
 
 -- A screen profile: which fields are on screen (design §6.2). `default` shows everything;
 -- A1c adds `lean` for the screen experiments.
@@ -567,7 +573,7 @@ pure func compactBody(p: Profile, u: UiView, v: View, s: ScreenId, w: int) -> Op
     None => {
       let cs = allCandidates(v)
       let card = match candidateBy(v, u.selected) { Some(c) => cardRows(p, v, c, w), None => [] }
-      let list = if length(cs) == 0 then [] else [plansHeader(p, w)] ++ flatMap(\c. plansRows(p, v, c, w), filter(\c. not isSel(c, u.selected), cs))
+      let list = if length(cs) == 0 then [] else [plansHeader(p, v, w)] ++ flatMap(\c. plansRows(p, v, c, w), filter(\c. not isSel(c, u.selected), cs))
       let commitRows = actionRows({ v | actions: filter(\a. a.kind == "commit" || a.kind == "cancel", v.actions) }, w, false)
       let restRows = actionRows({ v | actions: filter(\a. a.kind != "commit" && a.kind != "cancel", v.actions) }, w, false)
       -- Docked, the rests (wait, stare), the end and the radiators are in the action bar with their
@@ -1164,7 +1170,7 @@ pure func nextOf(xs: [string], x: string) -> string = match drop(1, dropWhileNot
 pure func dropWhileNot(xs: [string], x: string) -> [string] = match xs { [] => [], y :: rest => if y == x then xs else dropWhileNot(rest, x) }
 
 export pure func nextLens(l: string) -> string = nextOf(chartLenses(), l)
-export pure func nextSort(x: string) -> string = nextOf(["kind", "distance", "light"], x)
+export pure func nextSort(x: string) -> string = nextOf(["interest", "kind", "distance", "light"], x)
 export pure func nextKind(x: string) -> string = nextOf(["all", "minds", "life", "hz"], x)
 export pure func nextHost(x: string) -> string = nextOf(["all", "FGK", "M"], x)
 export pure func nextBand(x: string) -> string = nextOf(["all", "20", "59", "100", "far"], x)
@@ -1212,7 +1218,11 @@ pure func bandWord(b: string) -> string = match b { "20" => "≤ 20 ly", "59" =>
 
 pure func kindWord2(k: string) -> string = match k { "minds" => "◆ minds", "life" => "● life", "hz" => "○ HZ", _ => "all" }
 
-pure func sortWord(x: string) -> string = match x { "distance" => "nearest", "light" => "newest light", _ => "kind" }
+pure func sortWord(x: string) -> string = match x { "interest" => "most interesting", "distance" => "nearest", "light" => "newest light", _ => "kind" }
+
+-- The tap bar's word for the order: "most interesting" reads "odds" there (the chances of minds,
+-- then of life), no longer than "kind", so the CHART group keeps its two rows at 48 and 100 columns.
+pure func sortShort(x: string) -> string = if x == "interest" then "odds" else sortWord(x)
 
 pure func matches(q: string, f: FindView) -> bool = {
   let n = toLower(trim(q))
@@ -1233,7 +1243,12 @@ export pure func lensFinds(v: View, l: string) -> [FindView] = filter(\f. inLens
 pure func passes(q: ChartQuery, f: FindView) -> bool =
   inLens(q.lens, f) && (q.kind == "all" || findClass(f) == q.kind) && (q.host == "all" || f.hostClass == q.host) && inBand(q.band, f.distanceLy) && matches(q.search, f)
 
-export pure func chartRows(v: View, q: ChartQuery) -> [FindView] = sortBy(\a b. findCmp(q.sort, a, b), filter(\f. passes(q, f), v.finds))
+pure func interestOfFind(f: FindView) -> Interest = { techno: f.kind == "techno", minds: f.techNow, life: f.livingNow, ly: f.distanceLy, world: f.world }
+
+export pure func chartRows(v: View, q: ChartQuery) -> [FindView] = {
+  let rows = filter(\f. passes(q, f), v.finds)
+  if q.sort == "interest" then byInterest(interestOfFind, rows) else sortBy(\a b. findCmp(q.sort, a, b), rows)
+}
 
 -- How many rows the query leaves (no sort).
 pure func chartCount(v: View, q: ChartQuery) -> int = length(filter(\f. passes(q, f), v.finds))
@@ -1295,21 +1310,27 @@ pure func binStrip(fs: [FindView], w: int) -> [[Span]] = {
 
 -- One find's row: its number, the kind's glyph, its name, how far, how old its light is, (72
 -- columns and up) the chances of life and minds in the ship's belief now, how the ship knows it, and
--- its key if it is on the chart. Below 72 columns the chances fold into the kind's glyph.
+-- its key if it is on the chart. Below 72 columns the chances fold into the kind's glyph, except that
+-- in the interest order the chance of minds takes the light's column, so the reason for the order
+-- stays on the row (D-21).
 pure func numWidth(n: int) -> int = maxInt(2, cells(show(n)))
 
 pure func findNameWidth(w: int, nw: int) -> int = minInt(40, maxInt(10, w - nw - (if narrow(w) then 27 else 47)))
 
-pure func findRow(f: FindView, n: int, nw: int, on: bool, w: int) -> [Span] = {
+pure func mindsForLight(sort: string, w: int) -> bool = narrow(w) && sort == "interest"
+
+pure func findRow(sort: string, f: FindView, n: int, nw: int, on: bool, w: int) -> [Span] = {
   let c = findClass(f)
   [if on then sp(Key, "▶") else tx(" "), sp(if on then Key else Dim, padTextLeft(show(n), nw)), tx(" "), sp(classTone(c), classGlyph(c)), tx(" "),
-   sp(if on then Strong else Plain, padText(f.name, findNameWidth(w, nw))), sp(Dim, padTextLeft(fixed(f.distanceLy, 1), 7)), sp(Light, padTextLeft(years(f.lightAgeYears), 9))] ++
+   sp(if on then Strong else Plain, padText(f.name, findNameWidth(w, nw) - (if mindsForLight(sort, w) then 1 else 0))), sp(Dim, padTextLeft(fixed(f.distanceLy, 1), 7)),
+   if mindsForLight(sort, w) then sp(Warn, padTextLeft(chanceShort(f.techNow), 10)) else sp(Light, padTextLeft(years(f.lightAgeYears), 9))] ++
   (if narrow(w) then [] else [sp(Good, padTextLeft(chanceShort(f.livingNow), 10)), sp(Warn, padTextLeft(chanceShort(f.techNow), 10))]) ++
   [tx("  "), viaSpan(f.via)] ++ (if f.chart > 0 then [sp(Ship, " ▶${show(f.chart)}")] else [])
 }
 
-pure func findHeader(nw: int, w: int) -> [Span] =
-  [sp(Dim, padText(" ${padTextLeft("#", nw)}", nw + 5)), sp(Title, padText("find", findNameWidth(w, nw))), sp(Dim, padTextLeft("ly", 7)), sp(Light, padTextLeft("light y", 9))] ++
+pure func findHeader(sort: string, nw: int, w: int) -> [Span] =
+  [sp(Dim, padText(" ${padTextLeft("#", nw)}", nw + 5)), sp(Title, padText("find", findNameWidth(w, nw) - (if mindsForLight(sort, w) then 1 else 0))), sp(Dim, padTextLeft("ly", 7)),
+   if mindsForLight(sort, w) then sp(Warn, padTextLeft("minds", 10)) else sp(Light, padTextLeft("light y", 9))] ++
   (if narrow(w) then [] else [sp(Good, padTextLeft("life", 10)), sp(Warn, padTextLeft("minds", 10))]) ++ [sp(Dim, "  how")]
 
 -- Under the picked find: what was seen and how, then what Enter does with it.
@@ -1343,10 +1364,10 @@ pure func findsScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = {
   let picked = pickedIn(rows, q)
   let list = flatMap(\ix. match ix { (i, f) => {
     let on = f.world == q.find
-    [findRow(f, i + 1, nw, on, lw)] ++ (if on then findDetail(v, f) else [])
+    [findRow(q.sort, f, i + 1, nw, on, lw)] ++ (if on then findDetail(v, f) else [])
   } }, enumerate(rows))
   let empty = if n > 0 then [] else [[sp(Dim, if length(lensFinds(v, q.lens)) == 0 then "   nothing here yet: the ship finds worlds by looking (at rest), through a lens, and by a deep survey's sweep" else "   no find matches: F, H, D or / change the query")]]
-  let head = [lensBar(u, v), queryBar(u, v, n), []] ++ (if n == 0 then [] else binStrip(rows, lw) ++ [[]]) ++ [findHeader(nw, lw)]
+  let head = [lensBar(u, v), queryBar(u, v, n), []] ++ (if n == 0 then [] else binStrip(rows, lw) ++ [[]]) ++ [findHeader(q.sort, nw, lw)]
   let card = match picked {
     Some((_, f)) => if wide && f.chart > 0 then (match candidateBy(v, f.chart) { Some(c) => wrapAll(reasonCard(p, v, c, w - lw - 2), w - lw - 2), None => [] }) else [],
     None => []
@@ -1389,7 +1410,7 @@ pure func findsItems(u: UiView, v: View) -> [HomeItem] = {
 
 pure func queryItems(q: ChartQuery) -> [HomeItem] =
   [{ key: "k", label: "the next lens: ${lensTitle(nextLens(q.lens))}", short: "lens", group: "CHART", action: "" },
-   { key: "K", label: "order by ${sortWord(nextSort(q.sort))}", short: "by ${sortWord(q.sort)}", group: "CHART", action: "" },
+   { key: "K", label: "order by ${sortWord(nextSort(q.sort))}", short: "by ${sortShort(q.sort)}", group: "CHART", action: "" },
    { key: "F", label: "kind: ${kindWord2(nextKind(q.kind))}", short: if q.kind == "all" then "all kinds" else classWord(q.kind), group: "CHART", action: "" },
    { key: "H", label: "host star: ${nextHost(q.host)}", short: if q.host == "all" then "host" else q.host, group: "CHART", action: "" },
    { key: "D", label: "within: ${bandWord(nextBand(q.band))}", short: if q.band == "all" then "within" else bandWord(q.band), group: "CHART", action: "" },
@@ -1601,7 +1622,7 @@ pure func plansScreen(p: Profile, u: UiView, v: View, w: int) -> [[Span]] = matc
       None => []
     }
     let card = match candidateBy(v, u.selected) { Some(c) => reasonCard(p, v, c, w) ++ (if lensOpen(u, v) then [] else lensRows(v, c, w)) ++ [[]], None => [] }
-    let others = if length(cs) == 0 then [] else [[sp(Title, "destinations"), sp(Dim, "  (a number opens its card; then c conserve · s cruise · p push)")], plansHeader(p, w)] ++ flatMap(\c. plansRows(p, v, c, w), filter(\c. not isSel(c, u.selected), cs))
+    let others = if length(cs) == 0 then [] else [[sp(Title, "destinations"), sp(Dim, "  (a number opens its card; then c conserve · s cruise · p push)")], plansHeader(p, v, w)] ++ flatMap(\c. plansRows(p, v, c, w), filter(\c. not isSel(c, u.selected), cs))
     (if lensOpen(u, v) then lensCard(v, u.lens) else []) ++ plan ++ card ++ others ++ [[]] ++ otherActions(v, w)
   }
 }
@@ -1843,7 +1864,7 @@ pure func helpScreen(u: UiView, v: View, w: int) -> [[Span]] =
    [tx("   "), keycap("←"), keycap("→"), tx(" or "), keycap("Tab"), tx(" the panels  "), keycap("Esc"), tx(" or "), keycap("b"), tx(" home (the Bridge)  "), keycap("Enter"), tx(" opens a picked star's card")],
    [tx("   "), keycap("t"), tx(" watch tick: off · month · year; with a tick the timeline stops at each tick row until a key")],
    [tx("   "), keycap("k"), tx(" the chart's lens: destinations · every find · heard · lens & sweep · arrived (from any panel: the finds)")],
-   [tx("   on a finds lens: "), keycap("K"), tx(" order (kind · nearest · newest light)  "), keycap("F"), tx(" kind  "), keycap("H"), tx(" host star  "), keycap("D"), tx(" within  "), keycap("/"), tx(" search (again: clear it)")],
+   [tx("   on a finds lens: "), keycap("K"), tx(" order (most interesting · kind · nearest · newest light)  "), keycap("F"), tx(" kind  "), keycap("H"), tx(" host star  "), keycap("D"), tx(" within  "), keycap("/"), tx(" search (again: clear it)")],
    [tx("   a number or "), keycap("↑"), keycap("↓"), tx(" picks a find; "), keycap("Enter"), tx(" opens its card (a find off the chart goes on it first: no clock moves); "), keycap("PgDn"), keycap("PgUp"), tx(" page")],
    [tx("   while time plays out, any key skips to the end of the timeline (Esc, when watching)")],
    [],
@@ -1894,8 +1915,14 @@ export pure func frameAnsi(lines: [[Span]]) -> string = renderLines(true, lines)
 
 -- ------------------------------------------------------------------ Plans rows
 
--- One destination on the Plans list with the standard cruise's costs (the card shows all three).
-pure func plansRow(p: Profile, v: View, c: CandidateView) -> [Span] = {
+-- One destination on the Plans list with the standard cruise's costs (the card shows all three) and,
+-- where the row has room (plansMinds), the chance of minds in the ship's belief now: the chart ranks
+-- its destinations by it (types.interestBefore), so the reason for the order is on the row (D-21).
+pure func mindsText(c: CandidateView) -> string = if c.kind == "home" || c.kind == "hole" then "—" else chanceShort(c.techNow)
+
+pure func plansMinds(p: Profile, v: View, w: int) -> bool = v.destRank == "interest" && not plansNarrow(w) && (if (plansProfile(p, w)).lightAge then 99 else 89) <= w
+
+pure func plansRow(p: Profile, v: View, c: CandidateView, minds: bool) -> [Span] = {
   let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(padText(c.name, 27))]
   match find(\pr. pr.kind == "standard_cruise", c.profiles) {
     None => head,
@@ -1903,7 +1930,8 @@ pure func plansRow(p: Profile, v: View, c: CandidateView) -> [Span] = {
       head ++ [tx(" ")] ++ bandPips(Ship, pr.cost.shipYears, shipBands()) ++ [sp(Ship, padTextLeft(years(pr.cost.shipYears), 7)), tx("  ")] ++
         bandPips(Earth, pr.cost.earthYears, earthBands()) ++ [sp(Earth, padTextLeft(years(pr.cost.earthYears), 7)), tx("  ")] ++
         bandPips(Mass, pr.cost.massKg, massBands()) ++ [sp(Mass, padTextLeft(kilograms(pr.cost.massKg), 10))] ++
-        (if p.lightAge then match pr.cost.lightAgeOnArrivalYears { Some(a) => [sp(Light, padTextLeft(years(a), 8)), sp(Dim, " y")], None => [] } else []) ++
+        (if p.lightAge then match pr.cost.lightAgeOnArrivalYears { Some(a) => [sp(Light, padTextLeft(years(a), 8)), sp(Dim, " y")], None => if minds then [tx(repeat(" ", 10))] else [] } else []) ++
+        (if minds then [sp(Warn, padTextLeft(mindsText(c), 10))] else []) ++
         (if pr.affordable then [] else [sp(Bad, "  can't afford")])
     }
   }
@@ -1918,18 +1946,32 @@ pure func plansProfile(p: Profile, w: int) -> Profile = if w >= 90 then p else {
 
 pure func plansRows(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] = plansRowsOf(p, v, c, w) ++ lensedRows(c)
 
+-- Narrow, the chance of minds goes where it fits whole: after the name, else after the costs, else on
+-- its own row (a figure is never cut).
 pure func plansRowsOf(p: Profile, v: View, c: CandidateView, w: int) -> [[Span]] =
-  if not plansNarrow(w) then [plansRow(plansProfile(p, w), v, c)] else {
+  if not plansNarrow(w) then [plansRow(plansProfile(p, w), v, c, plansMinds(p, v, w))] else {
     let head = [tx(" ")] ++ keyCell(keycap(candKeyLabel(c)), 5) ++ [kindGlyph(c.kind), tx(" "), tx(c.name)]
+    let mindsSpan = [sp(Warn, "  minds ${mindsText(c)}")]
+    let mindsOn = v.destRank == "interest" && c.kind != "home" && c.kind != "hole"
     match find(\pr. pr.kind == "standard_cruise", c.profiles) {
-      None => [head],
-      Some(pr) => [head, [tx("        "), sp(Ship, "${years(pr.cost.shipYears)} ship y"), tx("  "), sp(Earth, "${years(pr.cost.earthYears)} Earth y"), tx("  "), sp(Mass, kilograms(pr.cost.massKg))] ++
-        (if p.lightAge then match pr.cost.lightAgeOnArrivalYears { Some(a) => [sp(Dim, " · "), sp(Light, "light ${years(a)} y")], None => [] } else []) ++
-        (if pr.affordable then [] else [sp(Bad, "  can't afford")])]
+      None => [head ++ (if mindsOn && lineCells(head ++ mindsSpan) <= w then mindsSpan else [])],
+      Some(pr) => {
+        let costs = [tx("        "), sp(Ship, "${years(pr.cost.shipYears)} ship y"), tx("  "), sp(Earth, "${years(pr.cost.earthYears)} Earth y"), tx("  "), sp(Mass, kilograms(pr.cost.massKg))] ++
+          (if p.lightAge then match pr.cost.lightAgeOnArrivalYears { Some(a) => [sp(Dim, " · "), sp(Light, "light ${years(a)} y")], None => [] } else []) ++
+          (if pr.affordable then [] else [sp(Bad, "  can't afford")])
+        if not mindsOn then [head, costs]
+        else if lineCells(head ++ mindsSpan) <= w then [head ++ mindsSpan, costs]
+        else if lineCells(costs ++ mindsSpan) <= w then [head, costs ++ mindsSpan]
+        else [head, costs, [tx("      ")] ++ mindsSpan]
+      }
     }
   }
 
-pure func plansHeader(p: Profile, w: int) -> [Span] = if plansNarrow(w) then [sp(Dim, "  by cruise: ship years, Earth years, mass spent")] ++ (if p.lightAge then [sp(Dim, ", light on arrival")] else []) else plansHeaderWide(plansProfile(p, w))
+pure func plansHeader(p: Profile, v: View, w: int) -> [Span] = if plansNarrow(w) then [sp(Dim, "  by cruise: ship years, Earth years, mass spent")] ++ (if p.lightAge then [sp(Dim, ", light on arrival")] else []) else plansHeaderWide(plansProfile(p, w), plansMinds(p, v, w))
 
-pure func plansHeaderWide(p: Profile) -> [Span] =
-  [sp(Dim, padText("  by cruise:", 36)), sp(Ship, "ship years    "), sp(Earth, "Earth years    "), sp(Mass, "mass spent      ")] ++ (if p.lightAge then [sp(Light, "light on arrival")] else [])
+-- With the minds column the header's words fit their columns (the light's column says "light age",
+-- as on the card: how old the light will be on arrival).
+pure func plansHeaderWide(p: Profile, minds: bool) -> [Span] =
+  if minds then [sp(Dim, padText("  by cruise:", 36)), sp(Ship, padText("ship years", 14)), sp(Earth, padText("Earth years", 14)), sp(Mass, padText("mass spent", 15))] ++
+    (if p.lightAge then [sp(Light, padText("light age", 10))] else []) ++ [sp(Warn, padTextLeft("minds", 10))]
+  else [sp(Dim, padText("  by cruise:", 36)), sp(Ship, "ship years    "), sp(Earth, "Earth years    "), sp(Mass, "mass spent      ")] ++ (if p.lightAge then [sp(Light, "light on arrival")] else [])

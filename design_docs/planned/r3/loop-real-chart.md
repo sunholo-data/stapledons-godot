@@ -114,6 +114,14 @@ The View is unchanged: it projects beliefs, so the chart is already "what the in
 - **Checks:** `screens_test` `findsQuery`, `findsPick`, `findsFrames` and `findsBar` run over a 2,000-find fixture, at 48, 60, 100 and 160 columns and on an 80×24 terminal. `screensDemo` has five finds frames in the golden. `loop-test chartFinds` covers the kernel's `@`, the header and replay.
 - **Fixture size:** AC9's 300k-star fixture belongs with the catalogue lenses (M6). The finds lenses never hold more than the ship's beliefs.
 
+**The interest order (2026-12-17, branch `loop/interest-sort`; Mark: "sort the list of destinations be interesting? obviously chances of minds etc top").** On the real chart nearly every find is a life world, so ordering by kind came down to nearest first, and Sol's neighbourhood filled the twelve destinations. A world showing a 1-in-21k chance of minds at 25 ly sat below a 1-in-35k world at 7 ly.
+- **One order** (`types.interestBefore`) for the chart's twelve and the finds list. A heard technosignature or leakage comes first. Then the chance of minds now, then the chance of life now, then nearest, then the world id. It uses the ship's beliefs only (D-68): the same `techNow` and `livingNow` the rows show.
+- **Chances compare as shown.** Two worlds that both read "1 in 12k" (two significant figures; life as a whole percentage) tie, and the nearer one leads. A far world never outranks a near one on a digit that no row shows. The rounding is fixed integer arithmetic, `types.percentShown` and `oneInShown`, and `draw.chance` uses the same functions.
+- **Versioned like `chart_finds`.** `Setup.destRank` is `"interest"` in every setup, and the header records `"dest_rank":"interest"`. A header without it ranks by kind, then nearest. Its finds list opens on *kind*, and it replays as played (`loop-test destRank`).
+- **The finds list** opens on *most interesting*; the tap bar calls it *odds*, which is no longer than *kind*, so the CHART group keeps its two rows. `K` cycles most interesting, kind, nearest, newest light. Below 72 columns, in the interest order, the minds chance takes the light-age column, so the reason for the order stays on the row (D-21). The picked find's detail still gives the light's age.
+- **Plans shows the minds chance too** (`View.destRank`): a column from 99 columns, and below 80 columns after the name, after the costs, or on its own row, so a figure is never cut. A run recorded before shows its Plans as played.
+- **Measured** (seed 7, canon-standard, `reach-100pc`, at Sol, 402 finds). Before, the twelve were Alpha Centauri B, Alpha Centauri A and its world 1, Barnard's Star, Lacaille 8760 world 2, Kruger 60 world 2, 70 Ophiuchi A, Eta Cassiopeiae A and four Gaia DR3 worlds, all within 19.4 ly. Three of them were "bio" worlds whose life chance the ship puts at 0%. After, the twelve are Mu Cassiopeiae (25 ly, 1 in 8.9k), Barnard's Star (6 ly, 1 in 11k), LHS 1140 (49 ly, 1 in 11k) and Alpha Centauri A (4.3 ly, 1 in 14k), then eight Gaia DR3 worlds between 18 and 33 ly, each 1 in 14k. The nearest finds fall to these places: Alpha Centauri B to #23 (1 in 15k), Lalande 21185's HZ world to #52 (life 95 %, 1 in 50k), Epsilon Eridani's HZ world to #62 (life 100 %, minds 0 %), and Proxima's worlds to #63 and #64.
+
 ### The hole's sweep over the catalogue (M1b, 2026-12-16)
 
 Mark, 2026-12-16: *"shall we do the hole catalogue now as well?"* The deep survey's blind sweep from the rogue hole (D-196, [loop-lab.md](loop-lab.md) §1.6) counted and visited stars from the disc model (`universe.canonDisc`, FGK share 0.20), because it was built on the embedded 32 stars. In a measured game it now visits the real catalogue:
@@ -174,7 +182,7 @@ The VM opening must stay under 15 s and a look from a new position under 5 s, me
 
 - **Shell latency (now):** ~55 s to open in the TUI. Upstream (ailang#2797). Until then, `STARS=embedded` gives the old 10 s start. M2's gate makes looks cheaper too.
 - **Memory:** 1.9–2.9 GB RSS on the VM, mostly the decoded registry and the populated ball. M6 measures it; the registry could stay columnar (`reach` keeps it packed) if it grows.
-- **The chart crowds near Sol:** 12 life worlds within 20 ly fill the list. That is honest, but it hides the map. M5's lenses and paging fix it.
+- **The chart crowds near Sol:** 12 life worlds within 20 ly fill the list. That is honest, but it hides the map. M5's lenses and paging fix it. Since 2026-12-17 the chart also ranks by interest (see "The interest order" above).
 - **Replay drift:** any change to population order changes a reach-100pc run. Runs record their catalogue id, and M2/M3 bump it (`reach-100pc-2`) so older measured runs keep replaying on the M1 rules.
 
 ## Open questions for Mark

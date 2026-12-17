@@ -38,7 +38,7 @@ import std/result (Result, Ok, Err)
 import pkg/sunholo/terminal_ui/adapter (Mode, Native, Line, Plain, Auto, Resolved, choose, run, modeName, normalize, frameText as hostText)
 import pkg/sunholo/terminal_ui/events (Event as KeyEvent, Input, Sized, Finished, Cancelled, NoInput, Character, PriorPage, FollowingPage)
 import stapledons/sim/loop/types (Setup, VoiceAsk, VoiceReply, defaultSetup)
-import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown, legacyUniverse)
+import stapledons/sim/loop/record (Run, setupFor, decodeRun, universeKnown, legacyUniverse, legacyDestRank)
 import stapledons/sim/loop/screens (render, renderPaged, lastPage, focusPage, barItems, barNav, shownScreen, screenName, frameAnsi, frameText)
 import stapledons/sim/loop/tui (uiView, ribbonRows)
 import stapledons/sim/loop/catalogue (Catalogue, embedded, embeddedId, measuredId, measuredCatalogue)
@@ -543,9 +543,9 @@ pure func withRecord(s: Setup, runFile: Option[string]) -> Setup = match runFile
   Some(text) => match decodeRun(text) {
     Ok(r) => {
       let h = match setupFor(r.setupId) { Some(x) => x, None => s };
-      { h | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators, surveyRules: r.surveyRules, hopSpeeds: r.hopSpeeds }
+      { h | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators, surveyRules: r.surveyRules, hopSpeeds: r.hopSpeeds, chartFinds: r.chartFinds, destRank: r.destRank }
     },
-    Err(_) => { s | universe: legacyUniverse(), life: false, beacons: false, hotRadiators: true, surveyRules: 0, hopSpeeds: false }
+    Err(_) => { s | universe: legacyUniverse(), life: false, beacons: false, hotRadiators: true, surveyRules: 0, hopSpeeds: false, chartFinds: false, destRank: legacyDestRank() }
   }
 }
 
