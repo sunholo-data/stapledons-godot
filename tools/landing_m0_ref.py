@@ -11,6 +11,9 @@ import sys
 C_LIGHT = 299792458.0          # m/s (higgs-bubble §1)
 GRAVITY = 9.80665              # m/s^2 (standard gravity, US 1976 / higgs-bubble §1)
 P_REF_BAR = 1.01325            # bar (biosphere 0.1.1 airDensityRel reference, V7)
+SWEEP_FACTOR = 1.0             # M_trans = E / (SWEEP_FACTOR * c^2); exact 1D u_cm=1 gives sqrt(2)+1=2.414
+SKIN_COUNT = 50.0              # shock formation length in relativistic ion skin depths (V28: 10..50, bracket 10..300)
+SHEET_FACTOR = 1.0             # head-on 1D pile-up multiplier on gamma^2*(1+beta^2)
 
 # --- Canon and atmosphere constants ---
 R_BUBBLE = 100.0               # m (HB-1)
@@ -28,6 +31,9 @@ FREE_MASS_MAX_KG = 50000.0     # kg, 50 t free mass (HB-164)
 M_HEAVY_ROUNDED = 6892.0       # kg, rounded F/phi (HB-164)
 V_STOP_PROXY = 1000.0          # m/s (1 km/s stop proxy, §4.3)
 MT_TNT_J = 4.184e15            # J/Mt (HB-161)
+EPS0 = 8.8541878128e-12        # F/m
+E_CHARGE = 1.602176634e-19     # C
+AMU_KG = 1.66053906660e-27     # kg (atomic mass unit)
 
 # --- US Standard Atmosphere 1976 knots (0–86 km COESA exact layers + 90–200 km PDAS/NASA TM-X-74335) ---
 _COESA_LAYERS = [
@@ -214,6 +220,84 @@ def isothermal_float_km(rho_ground: float, t_k: float, m_eff: float) -> float:
     return h_scale_km * math.log((rho_ground * VOL_BUBBLE) / m_eff)
 
 
+# --- M0.2: Bound A (driven shell & reflected plasma sheet) ---
+def snowplow_cm_u(e_j: float, p_kg_m_s: float, m_swept_kg: float) -> float:
+    """Exact relativistic energy-momentum snowplow bulk four-velocity u_cm = gamma_cm * beta_cm."""
+    e_tot = e_j + m_swept_kg * (C_LIGHT ** 2)
+    pc = p_kg_m_s * C_LIGHT
+    m_inv_c2 = math.sqrt(max(0.0, e_tot * e_tot - pc * pc))
+    return pc / m_inv_c2 if m_inv_c2 > 0.0 else float("inf")
+
+
+def shell_transition_altitude_km(e_j: float, z_launch_km: float, tan_theta: float = 0.0) -> tuple[float, float]:
+    """Solve int A_eff(z) dSigma = E / (SWEEP_FACTOR * c^2) downward from z_launch_km.
+
+    Returns (z_trans_km, sigma_trans_kg_m2). When tan_theta == 0, reduces exactly to fixed-area A.
+    """
+    m_target = e_j / (SWEEP_FACTOR * (C_LIGHT ** 2))
+    sig_launch = column_above_kg_m2(z_launch_km)
+    if tan_theta == 0.0:
+        sig_trans = sig_launch + m_target / AREA_BUBBLE
+        z_t, _ = altitude_for_column_km(sig_trans)
+        return (0.0 if z_t is None else z_t), sig_trans
+
+    # Fine trapezoidal integration in dSigma downward from z_launch_km
+    dz = 0.05  # km
+    z_curr = z_launch_km
+    sig_prev = sig_launch
+    m_acc = 0.0
+    while z_curr > 0.0:
+        z_next = max(0.0, z_curr - dz)
+        sig_next = column_above_kg_m2(z_next)
+        dsig = sig_next - sig_prev
+        z_mid = 0.5 * (z_curr + z_next)
+        r_eff = R_BUBBLE + tan_theta * (z_launch_km - z_mid) * 1000.0
+        a_eff = math.pi * r_eff * r_eff
+        dm = a_eff * dsig
+        if m_acc + dm >= m_target:
+            frac = (m_target - m_acc) / dm if dm > 0 else 0.0
+            z_hit = z_curr - frac * (z_curr - z_next)
+            return z_hit, column_above_kg_m2(z_hit)
+        m_acc += dm
+        sig_prev = sig_next
+        z_curr = z_next
+    return 0.0, column_above_kg_m2(0.0)
+
+
+def sheet_density_ratio(phi: float, dilution: float = 1.0) -> float:
+    """Lab-frame reflected-to-ambient number density ratio: SHEET_FACTOR * cosh(2*phi) * dilution.
+
+    Exact identity: beta / (beta_r - beta) = cosh(2*phi) = gamma^2 * (1 + beta^2) (no 1-beta cancellation).
+    """
+    return SHEET_FACTOR * math.cosh(2.0 * phi) * dilution
+
+
+def sheet_thickness_m(track_length_m: float, phi: float) -> float:
+    """Head-on lab-frame sheet thickness ahead of pocket after track_length_m: L / cosh(2*phi)."""
+    return track_length_m / math.cosh(2.0 * phi)
+
+
+def ion_skin_depth_m(rho: float, mass_amu: float = 28.0, charge_z: float = 1.0, f_ion: float = 1.0) -> float:
+    """Ambient-frame ion skin depth c / omega_pi for species mass_amu, charge Z, ionisation fraction f_ion."""
+    m_i = mass_amu * AMU_KG
+    n_i = f_ion * (rho / m_i)
+    omega_pi = math.sqrt(n_i * ((charge_z * E_CHARGE) ** 2) / (EPS0 * m_i))
+    return C_LIGHT / omega_pi
+
+
+def shock_formation_length_m(
+    rho: float,
+    gamma_rel: float,
+    mass_amu: float = 28.0,
+    charge_z: float = 1.0,
+    f_ion: float = 1.0,
+    skin_count: float | None = None,
+) -> float:
+    """Weibel-mediated relativistic ion shock formation length: N_skin * sqrt(gamma_rel) * (c / omega_pi)."""
+    n_skin = SKIN_COUNT if skin_count is None else skin_count
+    return n_skin * math.sqrt(gamma_rel) * ion_skin_depth_m(rho, mass_amu, charge_z, f_ion)
+
+
 # --- Preset definitions ---
 PRESETS = [
     ("1 kg @ 0.99c", 1.0, 1e-2),
@@ -382,6 +466,88 @@ def build_checks() -> list:
             f"1.00000bar(rel={rel_1bar:.5f}): 1kg={h_1_1bar:.2f}km, td={m_td_1bar/1e3:.1f}t | iso={h_iso_std:.1f}km"
         )
 
+    # --- M0.2: Bound A driven shell, sheet density ratio, and shock formation checks ---
+    def check_shell_transition():
+        phi99 = rapidity_from_one_minus_beta(1e-2)
+        phi6 = rapidity_from_one_minus_beta(1e-6)
+        # Conservation check: exact 1D snowplow at M=(sqrt(2)-1)*E/c^2 gives u_cm=1; at M=E/c^2 gives u_cm=1/sqrt(3)
+        e_ref = 1.0e20
+        u_exact_1 = snowplow_cm_u(e_ref, e_ref / C_LIGHT, (math.sqrt(2.0) - 1.0) * e_ref / (C_LIGHT ** 2))
+        u_at_ec2 = snowplow_cm_u(e_ref, e_ref / C_LIGHT, e_ref / (C_LIGHT ** 2))
+        # Three presets: fixed area, near-zero spread limit, and 15 deg / 30 deg lateral spreading
+        e_99 = strike_energy(1.0, phi99)
+        e_1kg = strike_energy(1.0, phi6)
+        e_heavy = strike_energy(M_HEAVY_ROUNDED, phi6)
+        z_99_fix, sig_99 = shell_transition_altitude_km(e_99, 167.7, 0.0)
+        z_99_spr, _ = shell_transition_altitude_km(e_99, 167.7, math.tan(math.radians(15.0)))
+        z_1kg_fix, sig_1kg = shell_transition_altitude_km(e_1kg, 200.0, 0.0)
+        z_1kg_zero, _ = shell_transition_altitude_km(e_1kg, 200.0, 1e-9)
+        z_1kg_spr, _ = shell_transition_altitude_km(e_1kg, 200.0, math.tan(math.radians(15.0)))
+        z_hvy_fix, sig_hvy = shell_transition_altitude_km(e_heavy, 87.2, 0.0)
+        z_hvy_spr, _ = shell_transition_altitude_km(e_heavy, 87.2, math.tan(math.radians(15.0)))
+        ok = (
+            abs(u_exact_1 - 1.0) < 1e-12
+            and abs(u_at_ec2 - 1.0 / math.sqrt(3.0)) < 1e-12
+            and abs(sig_99 - 2.173e-4) / 2.173e-4 < 0.03
+            and 115.0 < z_99_fix < 126.0 and z_99_spr > z_99_fix
+            and abs(sig_1kg - 0.02248) / 0.02248 < 0.02
+            and 85.0 < z_1kg_fix < 92.0
+            and abs(z_1kg_zero - z_1kg_fix) < 0.05
+            and z_1kg_spr > z_1kg_fix
+            and abs(sig_hvy - 154.9) / 154.9 < 0.02
+            and 25.0 < z_hvy_fix < 32.0
+            and z_hvy_spr > z_hvy_fix
+        )
+        return ok, (
+            f"u_cm(0.414E/c2)={u_exact_1:.6f}; "
+            f"0.99c: {z_99_fix:.1f}km(spr {z_99_spr:.1f}km); "
+            f"1kg@6n: {z_1kg_fix:.1f}km(zero {z_1kg_zero:.1f}km, spr {z_1kg_spr:.1f}km); "
+            f"heavy: {z_hvy_fix:.1f}km(spr {z_hvy_spr:.1f}km)"
+        )
+
+    def check_sheet_ratio():
+        phi99 = rapidity_from_one_minus_beta(1e-2)
+        phi6 = rapidity_from_one_minus_beta(1e-6)
+        r_99 = sheet_density_ratio(phi99, 1.0)
+        r_6 = sheet_density_ratio(phi6, 1.0)
+        dz_10km = sheet_thickness_m(1e4, phi6)
+        # Diluted spherical factor over 10 km at 5 deg divergence
+        r_lat = R_BUBBLE + 1e4 * math.tan(math.radians(5.0))
+        dil = (R_BUBBLE / r_lat) ** 2
+        r_6_dil = sheet_density_ratio(phi6, dil)
+        ok = (
+            abs(r_99 - 99.5) / 99.5 < 0.01
+            and abs(r_6 - 1.0e6) / 1.0e6 < 0.01
+            and abs(dz_10km - 0.010) / 0.010 < 0.01
+            and 0 < r_6_dil < r_6
+        )
+        return ok, f"n_sheet/n_a: 0.99c={r_99:.2f}, 0.999999c={r_6:.4e} (diluted={r_6_dil:.2e}), dz(10km)={dz_10km*100:.2f}cm"
+
+    def check_shock_length():
+        rho70 = density_kg_m3(70.0)
+        rho150 = density_kg_m3(150.0)
+        d_n2_70 = ion_skin_depth_m(rho70, 28.0, 1.0, 1.0)
+        d_n_70 = ion_skin_depth_m(rho70, 14.0, 1.0, 1.0)
+        d_n2_150 = ion_skin_depth_m(rho150, 28.0, 1.0, 1.0)
+        # Check exact rho^(-1/2) density scaling
+        scale_ratio = (d_n2_150 / d_n2_70) / math.sqrt(rho70 / rho150)
+        # Relativistic shock formation length at gamma=707.107 (70 km and 150 km) and weakly ionised (f_ion=1e-4)
+        l_form_70 = shock_formation_length_m(rho70, 707.107, 28.0, 1.0, 1.0)
+        l_form_70_weak = shock_formation_length_m(rho70, 707.107, 28.0, 1.0, 1e-4)
+        l_form_150 = shock_formation_length_m(rho150, 707.107, 14.0, 1.0, 1.0)
+        ok = (
+            abs(d_n2_70 - 0.02845) / 0.02845 < 0.02
+            and abs(d_n_70 - 0.01422) / 0.01422 < 0.02
+            and abs(scale_ratio - 1.0) < 1e-12
+            and abs(l_form_70 - 37.82) / 37.82 < 0.02
+            and abs(l_form_70_weak / l_form_70 - 100.0) < 1e-9
+            and 3500.0 < l_form_150 < 4000.0
+        )
+        return ok, (
+            f"70km N2+: d_i={d_n2_70*100:.2f}cm (N+ {d_n_70*100:.2f}cm), L_form={l_form_70:.1f}m "
+            f"(f_ion=1e-4: {l_form_70_weak:.0f}m); 150km N+: L_form={l_form_150:.0f}m; rho^-1/2 ratio={scale_ratio:.12f}"
+        )
+
     add("atmos.monotone", check_atmos_monotone)
     add("atmos.roundtrip", check_atmos_roundtrip)
     add("atmos.sea_level", check_atmos_sea_level)
@@ -389,6 +555,9 @@ def build_checks() -> list:
     add("air.column", check_air_column)
     add("entry.preset_099c", check_preset_099c_entry)
     add("float.height", check_float_height)
+    add("shell.transition", check_shell_transition)
+    add("sheet.ratio", check_sheet_ratio)
+    add("shock.length", check_shock_length)
     return checks
 
 

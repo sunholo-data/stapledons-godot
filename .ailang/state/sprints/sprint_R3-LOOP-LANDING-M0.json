@@ -62,10 +62,10 @@
         "G1 checks conservation, swept mass, transition column and altitude for fixed area and parameterized spreading including the zero-spread limit.",
         "G1 checks sheet-to-air density, ion skin depth and formation length in skin depths and metres versus altitude with explicit ionisation assumptions. G2 detects shell, sheet and shock mutants."
       ],
-      "passes": null,
-      "started": null,
-      "completed": null,
-      "notes": null
+      "passes": true,
+      "started": "2026-12-17",
+      "completed": "2026-12-17",
+      "notes": "G1: 10 passed, 0 failed (fixed-area shell transition 122.5/89.0/28.4 km, 15 deg spread 163.7/173.8/74.3 km; 70km N2+ d_i=2.84cm, L_form=37.8m, f_ion=1e-4 3782m); G2 M0.2 drills (SWEEP_FACTOR, SKIN_COUNT, SHEET_FACTOR): all red/green; V30 appended."
     },
     {
       "id": "M0.3",
