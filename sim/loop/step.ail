@@ -18,18 +18,18 @@ import stapledons/sim/loop/types (Setup, Action, Event, Refusal, LegView, Hindsi
 import stapledons/sim/loop/voice (archiveOffline, crewOffline, pickLine, heard, spokenTitle, askDigest)
 import stapledons/sim/loop/state (GameState, DestOption, PlanSel, Leg, Flight, Ending, Phase, Docked, Planned, InFlight, Survey, Over,
   loopParams, startMassKg, origin, phaseName, isOver, endTau, ageReached, eventAt, eventNow, logEvents, Council, chartedMax)
-import stapledons/sim/loop/life (Life, Card, CardOpt, Ctx, newLife, yearTick, yearCrossings, dilemmaOf, isCard, answerCard, speakerName, calmShare, unrestMilli)
+import stapledons/sim/loop/life (Life, Card, CardOpt, Ctx, newLifeWith, yearTick, yearCrossings, dilemmaOf, isCard, answerCard, speakerName, calmShare, unrestMilli, successorLine)
 import stapledons/sim/loop/actions (refreshOptions, findPlan, allPlanActions, catalogueFgkRows, chartable, chartKey)
 import stapledons/sim/loop/actions (legal as legalActions)
-import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, catalogueText)
+import stapledons/sim/loop/catalogue (Catalogue, embedded, isMeasured, catalogueText, catalogueRadiusLy)
 import stapledons/sim/reach (imagingRadiusLy)
-import stapledons/sim/loop/truth (Truth, WorldPos, newTruthIn, revealFate, scan, scanAtRest, lensScan, lensSweep, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases)
+import stapledons/sim/loop/truth (Truth, WorldPos, newTruthIn, revealFate, scan, scanAtRest, lensScan, lensSweep, lensSweepWith, sweepLifeChartLy, stopLookS, cruiseLookS, arrivalReport, revealAtEnd, secretPhrases)
 import stapledons/sim/loop/knowledge (literature, believe, learn, learnAllWith, SweepEvidence, learnArrival, predictAt)
 import stapledons/sim/data/presets (presetOf)
 import stapledons/sim/finder (offerAtArrival)
-import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus)
+import stapledons/sim/evidence (WorldBelief, Observation, RadioCand, detections, quantityName, narrowbandStatus, isTechnoQ)
 import stapledons/sim/loop/actions (worldNameIn, baskHere, restGain, driveText, kelvinText, buildKey, studyHere, studyGain, studySpans, LensPlan, lensOnLineYears, lensHoldKg, lensRadioGain, lensName,
-  SurveyPlan, SurveyStop, surveyPlanAt, lensedHere, legAt, surveyLensName, sweepPresets, sweepPlanOf, lensPlanAt, lensKeyed, isSweepKey, surveySpeedOf)
+  SurveyPlan, SurveyStop, surveyPlanAt, lensedHere, legAt, surveyLensName, sweepPresets, sweepPlanOf, lensPlanAt, lensKeyed, isSweepKey, surveySpeedOf, SweepPreset)
 import stapledons/sim/loop/lens (lensIntegrationYears, darkLensRate, lensSettleYears)
 import stapledons/sim/loop/hole (holeId, holeName, holeAt, holeStartLy, holeMassSun, holeSpeedKmS, throwPlan, groupedYears, yearsAgoWords)
 import stapledons/sim/loop/study (noLessons, addYears, builtShare, kindWords)
@@ -49,6 +49,7 @@ import std/list (map, filter, flatMap, foldl, find, any, sortBy, length, range, 
 import std/option (Option, Some, None)
 import std/result (Result, Ok, Err)
 import std/math (floor, floatToInt, intToFloat, maxInt)
+import std/map (fromList, member)
 import std/string (join, formatFixed, trim, startsWith, substring, length as strLength)
 
 -- ------------------------------------------------------------------ the opening
@@ -85,7 +86,7 @@ pure func baseState(seed: int, setup: Setup, cat: Catalogue) -> GameState = {
   radioCands: [],
   looks: 0,
   knowledge: literature(),
-  life: newLife(seed, setup.life),
+  life: newLifeWith(seed, setup.life, setup.sweepCards && setup.life, loopParams().startAge),
   hotRadiatorsAt: None,
   baskedKg: 0.0,
   spoken: None,
@@ -159,11 +160,20 @@ pure func mergePositions(old: [WorldPos], fresh: [WorldPos]) -> [WorldPos] =
 -- and every belief is then rebuilt from its records under them (a world's own records left out
 -- of the prior they update).
 -- A sweep's record after this part (D-200): the stars checked and the worlds kept so far.
-pure func sweptNow(ws: [SweepDone], at: string, r: float, to: float, checked: float, found: [string]) -> SweepDone =
+pure func sweptNow(ws: [SweepDone], at: string, r: float, to: float, checked: float, found: [string]) -> SweepDone = sweptWith(ws, at, r, to, checked, 0.0, found, [])
+
+-- D-209: with the living worlds' signs counted too (added to what earlier parts counted).
+pure func sweptWith(ws: [SweepDone], at: string, r: float, to: float, checked: float, lifeChecked: float, found: [string], signs: [(string, int)]) -> SweepDone =
   match find(\w. w.lensAt == at && w.radiusLy == r, ws) {
-    Some(w) => { lensAt: at, radiusLy: r, done: to, checked: w.checked + checked, found: w.found ++ filter(\x. not any(\y. y == x, w.found), found) },
-    None => { lensAt: at, radiusLy: r, done: to, checked: checked, found: found }
+    Some(w) => { lensAt: at, radiusLy: r, done: to, checked: w.checked + checked, found: w.found ++ filter(\x. not any(\y. y == x, w.found), found), signs: addSigns(w.signs, signs),
+      lifeChecked: w.lifeChecked + lifeChecked },
+    None => { lensAt: at, radiusLy: r, done: to, checked: checked, found: found, signs: addSigns([], signs), lifeChecked: lifeChecked }
   }
+
+pure func addSigns(acc: [(string, float)], xs: [(string, int)]) -> [(string, float)] =
+  foldl(\a x. match x { (k, n) => if any(\y. match y { (k2, _) => k2 == k }, a) then map(\y. match y { (k2, m) => if k2 == k then (k2, m + intToFloat(n)) else (k2, m) }, a) else a ++ [(k, intToFloat(n))] }, acc, xs)
+
+pure func signsTotal(xs: [(string, float)]) -> float = foldl(\a x. match x { (_, n) => a + n }, 0.0, xs)
 
 -- What the sweeps taught, from the ship's own records (D-200): each sweep's absences and finds.
 -- A run recorded before D-200 (Setup.surveyRules 0) learned nothing from a sweep as a whole.
@@ -177,8 +187,24 @@ pure func sweepEvidenceOf(s: GameState, w: SweepDone) -> SweepEvidence = {
   let wider = flatMap(\x. if x.lensAt == w.lensAt && x.radiusLy > w.radiusLy then x.found else [], s.sweeps);
   let own = filter(\f. not any(\x. x == f, wider), w.found);
   let left = if w.done > 0.0 then 1.0 - widerDone(s.sweeps, w) / w.done else 0.0;
-  let nulls = (w.checked - intToFloat(length(w.found))) * left;
-  { id: "${w.lensAt}:${show(floatToInt(w.radiusLy))}", nulls: if nulls > 0.0 then nulls else 0.0, finds: filter(\wb. any(\x. x == wb.world, own), s.beliefs) }
+  if s.setup.sweepCards then {
+    -- D-209: the finds weighed by their own records are those showing makers; every living world is
+    -- in `signs` (kept on the chart or not). A star whose life the sweep could read (lifeChecked) and
+    -- that showed nothing is a null for every sign (signNulls); a star beyond, for makers' gases only.
+    let ownSet = fromList(map(\x. (x, true), own));
+    let mine = filter(\wb. member(ownSet, wb.world), s.beliefs);
+    let makers = filter(\wb. any(\o. o.detected && isTechnoQ(o.quantity), wb.records), mine);
+    let lifeAll = w.lifeChecked >= w.checked;
+    let edge = catalogueRadiusLy(s.stars);
+    let inside = length(filter(\wb. lifeAll || any(\p. p.world == wb.world && norm(p.pos) <= edge, s.positions), makers));
+    let signNulls = (w.lifeChecked - intToFloat(inside) - signsTotal(w.signs)) * left;
+    let nulls = (w.checked - w.lifeChecked - intToFloat(length(makers) - inside)) * left;
+    { id: "${w.lensAt}:${show(floatToInt(w.radiusLy))}", nulls: if nulls > 0.0 then nulls else 0.0, signNulls: if signNulls > 0.0 then signNulls else 0.0,
+      finds: makers, general: true, signs: map(\x. match x { (k, n) => (k, n * left) }, w.signs), kept: own }
+  } else {
+    let nulls = (w.checked - intToFloat(length(w.found))) * left;
+    { id: "${w.lensAt}:${show(floatToInt(w.radiusLy))}", nulls: if nulls > 0.0 then nulls else 0.0, signNulls: 0.0, finds: filter(\wb. any(\x. x == wb.world, own), s.beliefs), general: false, signs: [], kept: [] }
+  }
 }
 
 pure func sweepEvidence(s: GameState) -> [SweepEvidence] =
@@ -445,7 +471,9 @@ pure func endingTitle(kind: string) -> string =
 -- With canon's opening, Earth's clock running out is the hole's pass (the kind stays earth_clock).
 pure func endWith(s: GameState, kind: string) -> (GameState, [Event]) {
   let words = if kind == "earth_clock" && s.setup.opening == "hole" then "hole_pass" else kind;
-  ({ s | phase: Over({ kind: kind, text: endingText(words), universe: revealAtEnd(s.truth), fate: revealFate(s.truth, s.setup, s.t) }) }, [eventNow(s, "ending", endingTitle(words), endingText(words))])
+  -- D-209: at the captain's death the ending names the successor the captain chose, if any.
+  let text = "${endingText(words)}${if kind == "captain_died" then successorLine(s.life) else ""}";
+  ({ s | phase: Over({ kind: kind, text: text, universe: revealAtEnd(s.truth), fate: revealFate(s.truth, s.setup, s.t) }) }, [eventNow(s, "ending", endingTitle(words), text)])
 }
 
 pure func continueFlight(s: GameState, f: Flight) -> (GameState, [Event]) {
@@ -540,9 +568,12 @@ pure func restMarkTimes(span: float) -> [float] =
 
 type RestAcc = { timed: [Timed], frame: int, seq: int }
 
-pure func restStep(s: GameState, acc: RestAcc, d: float, withMark: bool) -> RestAcc {
+pure func restStep(s: GameState, acc: RestAcc, d: float, withMark: bool) -> RestAcc = restStepAs(s, acc, d, withMark, \x. "At rest")
+
+-- markTitle: what a yearly mark says at d years into the rest (a sweep says how far it has gone, D-209).
+pure func restStepAs(s: GameState, acc: RestAcc, d: float, withMark: bool, markTitle: float -> string) -> RestAcc {
   let c = { tau: s.tau + d, t: s.t + d, pos: s.pos };
-  let mark = if withMark then [{ dtau: d, seq: acc.seq, ev: evAtClock(s, c, "mark", "At rest", "The ship waits at ${s.atName}.", None, false) }] else [];
+  let mark = if withMark then [{ dtau: d, seq: acc.seq, ev: evAtClock(s, c, "mark", markTitle(d), "The ship waits at ${s.atName}.", None, false) }] else [];
   let fr = frameOf(lightAt(c));
   let news = if fr > acc.frame then [{ dtau: d, seq: acc.seq + 1, ev: newsEvent(s, c) }] else [];
   { timed: acc.timed ++ mark ++ news, frame: if fr > acc.frame then fr else acc.frame, seq: acc.seq + 2 }
@@ -574,7 +605,9 @@ pure func spanTo(left: float, years: float, reached: float -> bool) -> float {
   if reached(d) then d else years
 }
 
-pure func advanceRest(s: GameState, years: float) -> (GameState, [Event], bool) {
+pure func advanceRest(s: GameState, years: float) -> (GameState, [Event], bool) = advanceRestAs(s, years, \x. "At rest")
+
+pure func advanceRestAs(s: GameState, years: float, markTitle: float -> string) -> (GameState, [Event], bool) {
   let ends = restEnd(s, years);
   let span0 = match ends {
     RestDeath => spanTo(endTau(s) - s.tau, years, \d. ageReached(s, s.tau + d)),
@@ -595,7 +628,7 @@ pure func advanceRest(s: GameState, years: float) -> (GameState, [Event], bool) 
       } else []
     }
   };
-  let marked = foldl(\a d. restStep(s, a, d, true), { timed: [], frame: s.lastNewsFrame, seq: 0 }, restMarkTimes(span));
+  let marked = foldl(\a d. restStepAs(s, a, d, true, markTitle), { timed: [], frame: s.lastNewsFrame, seq: 0 }, restMarkTimes(span));
   let acc = restStep(s, marked, span, false);
   let evs = map(\x. x.ev, sortBy(byTime, acc.timed ++ reply ++ lr.timed));
   let s1 = withLife({ s | tau: c1.tau, t: c1.t, pos: restPos(s, c1.t), lastNewsFrame: acc.frame, pendingReply: if length(reply) > 0 then None else s.pendingReply }, lr);
@@ -679,12 +712,20 @@ pure func answer(s: GameState, f: Flight, d: Dilemma, a: Action) -> Result[(Game
 
 -- A crew card answered at rest: the people move as the card said, the ledger's stocks with them;
 -- no clock moves, and the ship is at rest again.
+-- D-209: a sweep the card paused goes on once the card is answered (sweepRun), unless the captain
+-- took the card's "stop the sweep here" (stopSweep), which leaves the card waiting. The pause is the
+-- card's own: its stop option names the sweep (pausedSweepOf), so the state holds nothing more.
 pure func answerCouncil(s: GameState, d: Dilemma, a: Action) -> Result[(GameState, [Event]), Refusal] =
-  match applyDilemmaChoice(s.ledger, d, a.choice) {
+  if isStopSweep(a.choice) then Ok(stopSweep(s, d))
+  else match applyDilemmaChoice(s.ledger, d, a.choice) {
     Err(e) => Err({ key: a.key, reason: e }),
     Ok(l2) => {
       let s1 = { s | ledger: l2, phase: Docked, life: if isCard(s.life, d.id) then answerCard(s.life, a.choice) else s.life };
-      Ok((s1, [eventNow(s1, "answer", a.label, match findOptionIn(d, a.choice) { Some(o) => o.summary, None => "" })]))
+      let ae = eventNow(s1, "answer", a.label, match findOptionIn(d, a.choice) { Some(o) => o.summary, None => "" });
+      match pausedSweepOf(d) {
+        Some(pr) => { let (s2, evs) = sweepRun(s1, pr, "", true); Ok((s2, [ae] ++ evs)) },
+        None => Ok((s1, [ae]))
+      }
     }
   }
 
@@ -979,7 +1020,11 @@ pure func surveyStep(s: GameState, a: Action) -> (GameState, [Event]) =
 pure func sweepStep(s: GameState, a: Action) -> (GameState, [Event]) =
   match find(\pr. pr.key == a.key, sweepPresets()) {
     None => (s, []),
-    Some(pr) => {
+    Some(pr) => if s.setup.sweepCards then sweepRun(s, pr, a.label, false) else sweepStepD196(s, pr, a)
+  }
+
+-- The sweep as played before D-209 (Setup.sweepCards false): gases only, a card stops it.
+pure func sweepStepD196(s: GameState, pr: SweepPreset, a: Action) -> (GameState, [Event]) = {
       let p = sweepPlanOf(s, pr);
       let le = eventNow(s, "deep_survey", a.label, "${thousandsWords(p.stars.fgk)} stars within ${formatFixed(pr.radiusLy, 0)} ly, round the sky in longitude.");
       let (s1, revs, over) = advanceRest(s, p.cost.shipYears);
@@ -1000,8 +1045,136 @@ pure func sweepStep(s: GameState, a: Action) -> (GameState, [Event]) =
       if over then (s2, [le] ++ revs)
       else if s2.t >= s.setup.earthClockYears then { let (s3, e3) = endWith(s2, "earth_clock"); (s3, [le] ++ revs ++ e3) }
       else { let s3 = refreshOptions(s2); (s3, [le] ++ revs ++ [eventNow(s3, "deep_survey", if to >= 1.0 then "The sweep is done" else "The sweep stops", text)]) }
+}
+
+-- ------------------------------------------------------------------ the sweep under D-209
+
+-- Mark, 2026-12-17 (D-209): "yes it shoudl be a general scan, but obviously minds are primary goal.
+-- and crew cards I guess we shoudl go back to the list, but have a way to abort". Under
+-- Setup.sweepCards the sweep keeps every world whose light shows a sign it reads (truth.lensSweepWith,
+-- general), its events are kind "sweep" and say how far it has gone and what it found by kind, its
+-- yearly marks count down, and a crew card pauses it: the card gets one more option, "Stop the sweep
+-- here" (stopSweepId), and answering the card any other way resumes the sweep for the share left at
+-- the cost left (answerCouncil). The length and cost are the D-196 ones (D-209 item 3: not rebalanced).
+export pure func stopSweepId() -> string = "stop_sweep"
+
+-- The stop option's id names the sweep it stops: "stop_sweep:G2".
+export pure func isStopSweep(id: string) -> bool = startsWith(id, "${stopSweepId()}:")
+
+-- The sweep a card paused: the preset its stop option names, if it has one.
+export pure func pausedSweepOf(d: Dilemma) -> Option[SweepPreset] =
+  match find(\o. isStopSweep(o.id), d.options) {
+    Some(o) => { let k = substring(o.id, strLength(stopSweepId()) + 1, strLength(o.id)); find(\pr. pr.key == k, sweepPresets()) },
+    None => None
+  }
+
+pure func pctOf(x: float) -> string = if x > 0.0 && x < 0.095 then "${formatFixed(100.0 * x, 1)}%" else "${formatFixed(100.0 * x, 0)}%"
+
+pure func sweepMarkTitle(done: float, years: float, d: float) -> string =
+  "sweep ${pctOf(done + (1.0 - done) * (if years > 0.0 then d / years else 1.0))} · ${formatFixed(nonNegY(years - d), 1)} y to go"
+
+-- The worlds of `ws` whose records show makers (a detected technosignature in the ship's ledger).
+pure func mindsAmong(s: GameState, ws: [string]) -> int = {
+  let makers = uniqWorlds(map(\o. o.world, filter(\o. o.detected && isTechnoQ(o.quantity), s.radioLedger)));
+  length(filter(\w. any(\x. x == w, ws), makers))
+}
+
+-- What a part of a sweep found, by kind, and the whole sweep so far: minds first, then the living
+-- worlds read (truth.Sweep.lifeRead; those within sweepLifeChartLy are on the chart, the rest counted).
+pure func sweepResult(s: GameState, part: float, upTo: float, found: [string], lifePart: int, all: [string], lifeAll: float) -> string = {
+  let kinds = \mm n. "minds ${show(mm)} (makers' gases) · life ${groupedInt(n)} (oxygen or a red edge)";
+  let inAll = if part < upTo then " In all, ${pctOf(upTo)}: ${kinds(mindsAmong(s, all), floatToInt(lifeAll))}." else "";
+  let charted = length(all) - mindsAmong(s, all);
+  let tail = if charted > 0 then ", and the ${groupedInt(charted)} living worlds within ${formatFixed(sweepLifeChartLy(), 0)} ly." else ".";
+  let onChart = if length(all) == 0 then "" else " On the chart's finds (k): every world with makers' gases${tail}";
+  "${pctOf(part)} of the sky swept: ${kinds(mindsAmong(s, found), lifePart)}.${inAll}${onChart}"
+}
+
+pure func groupedInt(n: int) -> string = if n < 1000 then show(n) else "${show(n / 1000)},${pad3(n - 1000 * (n / 1000))}"
+pure func pad3(n: int) -> string = if n < 10 then "00${show(n)}" else if n < 100 then "0${show(n)}" else show(n)
+
+pure func noEffect() -> DilemmaEffect = {
+  shipYearsDelta: 0.0, massKgDelta: 0.0, waterDelta: 0.0, gardenDelta: 0.0, archiveTrustDelta: 0.0,
+  cohesionDelta: 0.0, signalIntelDelta: 0.0, calibrationDelta: 0.0, setSlotA: None, setSlotB: None,
+  triggerDispute: false, clearDispute: false
+}
+
+-- The card's extra option while a sweep waits on it (D-21: what it keeps and what it leaves).
+pure func stopOption(s: GameState, pr: SweepPreset) -> DilemmaOption = {
+  let left = sweepPlanOf(s, pr);
+  {
+    id: "${stopSweepId()}:${pr.key}",
+    label: "Stop the sweep here (${pctOf(left.done)} swept)",
+    summary: "The sweep ends where it stands; what it read is kept.",
+    badges: ["keeps what ${pctOf(left.done)} of the sky showed", "leaves ${pctOf(1.0 - left.done)} unswept: ${formatFixed(left.cost.shipYears, 1)} ship y and ${driveText(left.cost.massKg)} not spent",
+      "G continues it later from here", "the card still waits for its answer"],
+    effect: noEffect()
+  }
+}
+
+pure func sweepRun(s: GameState, pr: SweepPreset, label: string, resumed: bool) -> (GameState, [Event]) = {
+  let p = sweepPlanOf(s, pr);
+  if p.cost.massKg > s.ledger.freeMassKg then (s, [eventNow(s, "sweep", "The sweep cannot go on",
+    "The ${pctOf(1.0 - p.done)} of the sky left needs ${driveText(p.cost.massKg)} of free mass and ${driveText(s.ledger.freeMassKg)} is free; what it read is kept.")])
+  else {
+    let le = if resumed then eventNow(s, "sweep", "The sweep resumes · ${pctOf(p.done)} swept · ${formatFixed(p.cost.shipYears, 1)} y to go", "")
+      else eventNow(s, "sweep", label, "${thousandsWords(p.stars.fgk)} stars within ${formatFixed(pr.radiusLy, 0)} ly, round the sky in longitude. A crew card pauses it; answering the card goes on.");
+    let (s1, revs, over) = advanceRestAs(s, p.cost.shipYears, \d. sweepMarkTitle(p.done, p.cost.shipYears, d));
+    let (s2, to, res) = sweepPart(s, s1, pr, p);
+    sweepOutcome(s, s2, pr, [le], revs, over, to, res)
+  }
+}
+
+-- The part of a sweep the rest flew (D-209): the share of the sky its years covered, read, recorded
+-- and learned from; with the share reached and the result line.
+pure func sweepPart(s: GameState, s1: GameState, pr: SweepPreset, p: SweepPlan) -> (GameState, float, string) = {
+  let flown = if p.cost.shipYears > 0.0 then nonNegY(s1.tau - s.tau) / p.cost.shipYears else 1.0;
+  let share = if flown > 1.0 then 1.0 else flown;
+  let from = p.done;
+  let to = p.done + (1.0 - p.done) * share;
+  let extra = share * nonNegY(p.cost.earthYears - p.cost.shipYears);
+  let s1t = { s1 | t: s1.t + extra, pos: restPos(s, s1.t + extra), ledger: { s1.ledger | freeMassKg: s1.ledger.freeMassKg - share * p.cost.massKg } };
+  let sw = lensSweepWith(s1t.truth, s.seed, s.pos, s.t, s1t.t - s.t, pr.radiusLy, from, to, darkLensRate(p.dl), lensSettleYears() * julianYearS(),
+    s1t.beliefs, s1t.radioLedger, s1t.knowledge.predictive, match s.fgkRows { Some(rs) => rs, None => [] }, true);
+  let found = map(\pp. pp.world, sw.positions);
+  let lifeStars = if p.stars.measured > 0.0 then p.stars.measured else p.stars.fgk;
+  let rec = sweptWith(s1t.sweeps, s.at, pr.radiusLy, to, p.stars.fgk * (to - from), lifeStars * (to - from), found, sw.signs);
+  let s2 = relearn({ s1t | truth: sw.truth, beliefs: mergeBeliefs(s1t.beliefs, sw.beliefs), positions: mergePositions(s1t.positions, sw.positions),
+    radioLedger: s1t.radioLedger ++ sw.techno,
+    sweeps: filter(\w. not (w.lensAt == s.at && w.radiusLy == pr.radiusLy), s1t.sweeps) ++ [rec] });
+  (s2, to, sweepResult(s2, to - from, to, found, sw.lifeRead, rec.found, signsTotal(rec.signs)))
+}
+
+-- How a part of a sweep ends: with the run, at Earth's clock, done, paused by a card, or stopped.
+pure func sweepOutcome(s: GameState, s2: GameState, pr: SweepPreset, le: [Event], revs: [Event], over: bool, to: float, res: string) -> (GameState, [Event]) =
+  if over then (s2, le ++ beforeFirst(revs, ["ending"], eventNow(s2, "sweep", "The sweep ends at ${pctOf(to)}", res)))
+  else if s2.t >= s.setup.earthClockYears then { let (s3, e3) = endWith(s2, "earth_clock"); (s3, le ++ revs ++ [eventNow(s2, "sweep", "The sweep ends at ${pctOf(to)}", res)] ++ e3) }
+  else {
+    let s3 = refreshOptions(s2);
+    if to >= 1.0 then (s3, le ++ revs ++ [eventNow(s3, "sweep", "The sweep is done", res)])
+    else match s3.phase {
+      Council(d) => pauseSweep(s3, d, pr, le ++ revs, to, res),
+      _ => (s3, le ++ revs ++ [eventNow(s3, "sweep", "The sweep stops at ${pctOf(to)}", res)])
     }
   }
+
+-- A card paused the sweep: the card gains "stop the sweep here" and the sweep waits for the answer.
+pure func pauseSweep(s3: GameState, d: Dilemma, pr: SweepPreset, evs: [Event], to: float, res: string) -> (GameState, [Event]) = {
+  let rest = sweepPlanOf(s3, pr);
+  ({ s3 | phase: Council({ d | options: d.options ++ [stopOption(s3, pr)] }) },
+    evs ++ [eventNow(s3, "sweep", "Sweep paused · ${pctOf(to)} · ${formatFixed(rest.cost.shipYears, 1)} y to go", "${res} Answer the card and the sweep goes on; or stop it there.")])
+}
+
+-- The card's "stop the sweep here": the sweep ends where it stands (its record keeps the share done),
+-- and the card waits, without that option, for its answer. No clock moves; nothing is spent.
+pure func stopSweep(s: GameState, d: Dilemma) -> (GameState, [Event]) = {
+  let more = match pausedSweepOf(d) {
+    Some(pr) => { let p = sweepPlanOf(s, pr); "G continues it: ${pctOf(1.0 - p.done)} of the sky left, ${formatFixed(p.cost.shipYears, 1)} ship y, ${driveText(p.cost.massKg)}." },
+    None => ""
+  };
+  let s1 = { s | phase: Council({ d | options: filter(\o. not isStopSweep(o.id), d.options) }) };
+  (s1, [eventNow(s1, "sweep", "The sweep stops here", "What it read is kept. ${more}")])
+}
 
 pure func thousandsWords(x: float) -> string = formatFixed(x, 0)
 

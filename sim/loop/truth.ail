@@ -28,11 +28,11 @@ import stapledons/sim/data/presets (Preset, presetOf)
 import stapledons/sim/universe (SelectedUniverse, UniverseError, revealUniverseAtArchive, ModePure, ModeDial, stapledon3000LyAgedSetting, selectUniverseWithProb, selectUniverseWithCapIn,
   defaultSelectionCap, canonBaseline, epicSectorRadiusLy, epicEarthBudgetYr)
 import stapledons/sim/evidence (Target, Observation, WorldBelief, RadioCand, BeaconSite, LensRate, isTechnoQ, observeAtStop, observeAtRest, beaconsAtRest, lensLook, lensRadio, radioRestReachLy, priorOf, toWorldsBelief, worldCandidates, targetHostClasses,
-  inSystemLy)
+  inSystemLy, QPlanet, QOxygen, QOxygenMethane, QRedEdge)
 import pkg/sunholo/observe/belief (HostClass)
 
 import stapledons/sim/lab_source (WorldSource, coreRadiusLy, makeAgedCoreSource, sourceAges, trueAgeYr, farFieldTechPool, queryStopTargets, localDisc, etaPerStar,
-  dedupTargets, farLocalBiospheres, mindsPossible)
+  dedupTargets, farLocalBiospheres, mindsPossible, lifePossible)
 import pkg/sunholo/worlds/disc (starsWithin)
 import pkg/sunholo/worlds/age (AgeEstimate, AgeUnknown)
 import pkg/sunholo/worlds/history (PlanetState, stateAt, Sterile, Microbial, Complex, PreTech, Technological, Remnant, Transcended, Ecocide)
@@ -556,16 +556,48 @@ export pure func lensScan(tr: Truth, focal: Vec3, t: float, world: string, lr: L
 -- for millions of stars is not, so a world nobody saw stays unknown (D-68: a far world appears
 -- only where it shows its makers, which is what the reading found; departure 13). The light left
 -- when the sweep passed the star: t0 + (its longitude - from) / (to - from) of the span.
-export type Sweep = { beliefs: [WorldBelief], positions: [WorldPos], techno: [Observation], truth: Truth }
+-- D-209 (lensSweepWith, general): the sweep is a general scan. It keeps every world whose light shows
+-- a sign the look reads (oxygen, oxygen with methane, a red edge, CF4, CFC-11; night lights would be
+-- kept too, but no settle is long enough to read them), not only the makers' gases; its records all
+-- join the beliefs, and its technosignatures the ledger as before. Over the measured catalogue every
+-- star whose worlds can ever hold life is populated (lifePossible), not only those that can hold
+-- minds. Beyond the catalogue the far field draws only technological lineages, so the living worlds
+-- a sweep keeps are the catalogue's (within 326 ly of Sol; departure 20). Where life is common a
+-- sweep reads thousands of living worlds (13,423 within 300 ly in seed 7's selected universe), so
+-- the chart keeps every world showing makers and the living worlds within sweepLifeChartLy of the
+-- hole (Design, 100 ly); every living world read is counted by the signs it showed (`signs`: oxygen
+-- "o2", "o2ch4" or "", then "|edge" or "|"), which is what the galaxy estimate learns from (knowledge
+-- signsLik), and `lifeRead` counts them. Before D-209 both are empty.
+export type Sweep = { beliefs: [WorldBelief], positions: [WorldPos], techno: [Observation], truth: Truth, signs: [(string, int)], lifeRead: int }
+
+-- The living worlds a general sweep puts on the chart: those this near the hole (Design).
+export pure func sweepLifeChartLy() -> float = 100.0
+
+-- The signs a living world's look showed, as a key (oxygen, then the red edge).
+pure func signKey(rs: [Observation]) -> string = {
+  let ox = if any(\o. o.detected && o.quantity == QOxygenMethane, rs) then "o2ch4" else if any(\o. o.detected && o.quantity == QOxygen, rs) then "o2" else "";
+  let edge = if any(\o. o.detected && o.quantity == QRedEdge, rs) then "edge" else "";
+  "${ox}|${edge}"
+}
+
+pure func countKeys(ks: [string]) -> [(string, int)] =
+  foldl(\acc k. if any(\x. match x { (k2, _) => k2 == k }, acc) then map(\x. match x { (k2, n) => if k2 == k then (k2, n + 1) else (k2, n) }, acc) else acc ++ [(k, 1)], [], ks)
+
+-- A sign a sweep keeps a world for (D-209): any detected record but the planet itself and radio.
+pure func isSign(o: Observation) -> bool = o.detected && o.quantity != QPlanet && not isRadio(o)
 
 -- Where a direction falls in the sweep, 0 to 1: its longitude about the hole.
 export pure func sweepAt(d: Vec3) -> float = (atan2(d.y, d.x) + 3.141592653589793) / (2.0 * 3.141592653589793)
 
 export pure func lensSweep(tr: Truth, seed: int, hole: Vec3, t0: float, spanYears: float, radiusLy: float, from: float, to: float,
-  lr: LensRate, seconds: float, old: [WorldBelief], ledger: [Observation], prior: [float], fgk: [StarRow]) -> Sweep {
+  lr: LensRate, seconds: float, old: [WorldBelief], ledger: [Observation], prior: [float], fgk: [StarRow]) -> Sweep =
+  lensSweepWith(tr, seed, hole, t0, spanYears, radiusLy, from, to, lr, seconds, old, ledger, prior, fgk, false)
+
+export pure func lensSweepWith(tr: Truth, seed: int, hole: Vec3, t0: float, spanYears: float, radiusLy: float, from: float, to: float,
+  lr: LensRate, seconds: float, old: [WorldBelief], ledger: [Observation], prior: [float], fgk: [StarRow], general: bool) -> Sweep {
   let ts0 = match tr.measured {
     None => queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), hole, imagingRadiusLy(), radioRadiusLy(), radiusLy, tr.farPool),
-    Some(m) => sweepTargets(tr, m, seed, hole, radiusLy, from, to, fgk)
+    Some(m) => sweepTargets(tr, m, seed, hole, radiusLy, from, to, fgk, general)
   };
   let inSweep = filter(\tg. tg.hostClass == HostFGK && norm(sub(tg.pos, hole)) <= radiusLy && norm(sub(tg.pos, hole)) >= 0.1
     && sweepAt(sub(tg.pos, hole)) >= from && sweepAt(sub(tg.pos, hole)) < to, ts0);
@@ -573,6 +605,7 @@ export pure func lensSweep(tr: Truth, seed: int, hole: Vec3, t0: float, spanYear
     let at = if to > from then t0 + spanYears * (sweepAt(sub(tg.pos, hole)) - from) / (to - from) else t0;
     (tg, lensLook(shipSuite(), tg, hole, at, lr, seconds))
   }, inSweep);
+  if general then generalKept(tr, hole, looks, old, ledger, prior) else {
   let shows = filter(\x. match x { (_, rs) => any(\o. o.detected && isTechnoQ(o.quantity), rs) }, looks);
   let found = map(\x. match x { (tg, _) => tg }, shows);
   let recs = flatMap(\x. match x { (_, rs) => rs }, shows);
@@ -581,7 +614,31 @@ export pure func lensSweep(tr: Truth, seed: int, hole: Vec3, t0: float, spanYear
     beliefs: flatMap(\tg. worldCandidates(prior, hosts, weighedRecords(tg.world, recs, old, ledger)), found),
     positions: map(\tg. { world: tg.world, host: tg.host, pos: tg.pos }, found),
     techno: filter(\o. isTechnoQ(o.quantity), recs),
-    truth: { tr | known: knownWith(tr.known, found) }
+    truth: { tr | known: knownWith(tr.known, found) },
+    signs: [],
+    lifeRead: 0
+  }
+  }
+}
+
+-- What a general sweep keeps (D-209): every world showing makers, the living worlds near the hole,
+-- and every living world's signs counted. Each kept world is weighed on its own look's records and
+-- its own ledger (byWorld), as weighedRecords over every record would weigh it, in one pass.
+pure func generalKept(tr: Truth, hole: Vec3, looks: [(Target, [Observation])], old: [WorldBelief], ledger: [Observation], prior: [float]) -> Sweep = {
+  let shows = filter(\x. match x { (_, rs) => any(isSign, rs) }, looks);
+  let makers = \rs. any(\o. o.detected && isTechnoQ(o.quantity), rs);
+  let minds = filter(\x. match x { (_, rs) => makers(rs) }, shows);
+  let life = filter(\x. match x { (_, rs) => not makers(rs) }, shows);
+  let kept = minds ++ filter(\x. match x { (tg, _) => norm(sub(tg.pos, hole)) <= sweepLifeChartLy() }, life);
+  let found = map(\x. match x { (tg, _) => tg }, kept);
+  let led = byWorld(ledger);
+  {
+    beliefs: flatMap(\x. match x { (tg, rs) => worldCandidates(prior, [(tg.world, tg.hostClass)], weighedMine(tg.world, rs, old, recordsOf(led, tg.world))) }, kept),
+    positions: map(\tg. { world: tg.world, host: tg.host, pos: tg.pos }, found),
+    techno: flatMap(\x. match x { (_, rs) => filter(\o. isTechnoQ(o.quantity), rs) }, minds),
+    truth: { tr | known: knownWith(tr.known, found) },
+    signs: countKeys(map(\x. match x { (_, rs) => signKey(rs) }, life)),
+    lifeRead: length(life)
   }
 }
 
@@ -593,10 +650,10 @@ export pure func lensSweep(tr: Truth, seed: int, hole: Vec3, t0: float, spanYear
 -- the gate refuses has no world that can show its makers, so leaving it unbuilt changes nothing
 -- the sweep reads. Beyond the catalogue (326 ly of Sol) the stars are the disc model's: the far
 -- field's technological lineages there (no double count inside it).
-pure func sweepTargets(tr: Truth, m: Measured, seed: int, hole: Vec3, radiusLy: float, from: float, to: float, fgk: [StarRow]) -> [Target] = {
+pure func sweepTargets(tr: Truth, m: Measured, seed: int, hole: Vec3, radiusLy: float, from: float, to: float, fgk: [StarRow], general: bool) -> [Target] = {
   let near = filter(\r. { let d = norm(sub(r.pos, hole)); let a = sweepAt(sub(r.pos, hole)); d <= radiusLy && d >= 0.1 && a >= from && a < to }, fgk);
   let ages = catalogueStarAges();
-  let live = filter(\r. mindsPossible(seed, tr.wParams, ages, r), near);
+  let live = filter(\r. if general then lifePossible(seed, tr.wParams, ages, r) else mindsPossible(seed, tr.wParams, ages, r), near);
   let real = populated(seed, tr.wParams, tr.preset.dial, live, hole, radiusLy);
   let beyond = filter(\t. norm(t.pos) > catalogueRadiusLy(m.cat) && norm(sub(t.pos, hole)) <= radiusLy, tr.farPool);
   real ++ beyond
@@ -607,7 +664,7 @@ pure func sweepTargets(tr: Truth, m: Measured, seed: int, hole: Vec3, radiusLy: 
 export pure func sweepCensus(tr: Truth, seed: int, hole: Vec3, radiusLy: float, fgk: [StarRow]) -> [Target] = {
   let ts = match tr.measured {
     None => queryStopTargets(tr.src, seed, tr.wParams, Some(tr.preset.dial), hole, imagingRadiusLy(), radioRadiusLy(), radiusLy, tr.farPool),
-    Some(m) => sweepTargets(tr, m, seed, hole, radiusLy, 0.0, 1.01, fgk)
+    Some(m) => sweepTargets(tr, m, seed, hole, radiusLy, 0.0, 1.01, fgk, false)
   };
   filter(\tg. tg.hostClass == HostFGK && norm(sub(tg.pos, hole)) <= radiusLy && norm(sub(tg.pos, hole)) >= 0.1, ts)
 }

@@ -51,7 +51,10 @@ export type Featured = { role: string, name: string, department: string, age0: f
 --   speaker         the speaker's trust in the captain, points
 --   water, garden, archive   the ledger's stocks, fractions (they move inside the bubble)
 --   policy          a birth policy to set ("" for none)
-export type Bind = { lift: [string], liftBy: int, sour: [string], sourBy: int, speaker: int, water: float, garden: float, archive: float, policy: string }
+--   massKg          free mass spent at once (D-209: the captain's care built from the drive's mass)
+--   successor       who is named to follow the captain (D-209): a featured role id, "apprentice",
+--                   "vote", or "" for none
+export type Bind = { lift: [string], liftBy: int, sour: [string], sourBy: int, speaker: int, water: float, garden: float, archive: float, policy: string, massKg: float, successor: string }
 
 export type CardOpt = { id: string, label: string, summary: string, bind: Bind }
 
@@ -80,7 +83,10 @@ export type Life = {
   vigils: int,
   lostFounder: string,
   births: int,
-  ended: bool
+  ended: bool,
+  ageing: bool,
+  captainAge0: float,
+  successor: string
 }
 
 -- What the ship is like at a year step: the clocks, the cruise's gamma (1 at rest), the stocks,
@@ -152,7 +158,11 @@ export pure func foundingCrew(seed: int) -> [Featured] {
   map(\r. match r { (role, dep, age) => { role: role, name: nameFrom(named.names, role), department: dep, age0: age, deathAge: deathAgeFor(seed, role, 1), trust: 70, generation: 1 } }, roles())
 }
 
-export pure func newLife(seed: int, on: bool) -> Life = {
+export pure func newLife(seed: int, on: bool) -> Life = newLifeWith(seed, on, false, 30.0)
+
+-- ageing (D-209, Setup.sweepCards): the captain's years raise crew cards (captainCard); age0: the
+-- captain's age at ship year 0.
+export pure func newLifeWith(seed: int, on: bool, ageing: bool, age0: float) -> Life = {
   on: on,
   pop: foundingPopulation(seed),
   featured: if on then foundingCrew(seed) else [],
@@ -169,7 +179,10 @@ export pure func newLife(seed: int, on: bool) -> Life = {
   vigils: 0,
   lostFounder: "",
   births: 0,
-  ended: false
+  ended: false,
+  ageing: ageing,
+  captainAge0: age0,
+  successor: ""
 }
 
 -- ------------------------------------------------------------------ readings
@@ -311,12 +324,23 @@ export pure func personKg() -> float = 70.0
 
 -- The badges on a card option: every number is what the choice does to the ship as it is now
 -- (lifeCostsBound checks them against the answer). Departments in the order of the cohorts.
+-- How far a stock in [0, 1] moves by d (the ledger clamps it there); 0 when under a hundredth of a
+-- percent, so a badge never shows a move of "0%".
+pure func stockMove(cur: float, d: float) -> float = {
+  let next = if cur + d > 1.0 then 1.0 else if cur + d < 0.0 then 0.0 else cur + d;
+  let m = next - cur;
+  if m > 0.00005 || m < 0.0 - 0.00005 then m else 0.0
+}
+
 export pure func badgesFor(l: Life, ctx: Ctx, card: Card, o: CardOpt) -> [string] {
   let after = applyBind(l.pop, o.bind, "${card.id}:${o.id}:${show(l.pop.year)}");
   let imp = map(impactText, impacts(l.pop, after));
   let who = if o.bind.speaker == 0 then [] else ["${speakerName(l, card.speaker)} ${signed(o.bind.speaker)} trust"];
-  let stocks = (if o.bind.water == 0.0 then [] else ["water ${signedPct(o.bind.water)}"]) ++
-    (if o.bind.garden == 0.0 then [] else ["garden ${signedPct(o.bind.garden)}"]) ++
+  -- a stock moves only as far as it can (a full garden cannot grow): the badge says what moves
+  let dWater = stockMove(ctx.ledger.waterReserve, o.bind.water);
+  let dGarden = stockMove(ctx.ledger.gardenYield, o.bind.garden);
+  let stocks = (if dWater == 0.0 then [] else ["water ${signedPct(dWater)}"]) ++
+    (if dGarden == 0.0 then [] else ["garden ${signedPct(dGarden)}"]) ++
     (if o.bind.archive == 0.0 then [] else ["Archive trust ${signedPct(o.bind.archive)}"]);
   let births = if o.bind.policy == "" then [] else {
     let b = birthsPreview(l, o.bind.policy, shortOf(ctx, l));
@@ -324,8 +348,10 @@ export pure func badgesFor(l: Life, ctx: Ctx, card: Card, o: CardOpt) -> [string
     ["${o.bind.policy} births: ${show(b.births)} a year", "${grouped(floatToInt(floor(b.massKg + 0.5)))} kg of drive mass a year",
      if r.mood < r.policy then "the people's mood: ${show(r.mood)} of ${show(r.policy)} per 1,000" else "the people's mood: all ${show(r.policy)} per 1,000"]
   };
-  let none = if imp == [] && who == [] && stocks == [] && births == [] then ["changes nothing now"] else [];
-  births ++ imp ++ who ++ stocks ++ none
+  let mass = if o.bind.massKg <= 0.0 then [] else ["${grouped(floatToInt(floor(o.bind.massKg + 0.5)))} kg of free mass"];
+  let heir = if o.bind.successor == "" then [] else ["names the successor: ${successorName(l, o.bind.successor)}"];
+  let none = if imp == [] && who == [] && stocks == [] && births == [] && mass == [] && heir == [] then ["changes nothing now"] else [];
+  births ++ imp ++ who ++ stocks ++ mass ++ heir ++ none
 }
 
 -- The ship's shortages as crew_core reads them: a stock under a fifth, and the free mass under the
@@ -350,7 +376,7 @@ pure func addSecond(xs: [int], n: int) -> [int] = match xs { x :: rest => x :: a
 
 -- ------------------------------------------------------------------ the cards
 
-pure func bind0() -> Bind = { lift: [], liftBy: 0, sour: [], sourBy: 0, speaker: 0, water: 0.0, garden: 0.0, archive: 0.0, policy: "" }
+pure func bind0() -> Bind = { lift: [], liftBy: 0, sour: [], sourBy: 0, speaker: 0, water: 0.0, garden: 0.0, archive: 0.0, policy: "", massKg: 0.0, successor: "" }
 
 -- The authored library's events the loop raises, who raises each, when it can come, and what
 -- each choice does here (voyage_events' own mood and trust numbers are a single ship-wide
@@ -434,6 +460,7 @@ pure func griefCard(tier: int, years: float) -> Card {
 -- Earth grief and the birth council. The mutiny warning is named after its department.
 export pure func cardCatalogue() -> [string] =
   flatMap(\src. match cardFromSource(src) { Some(c) => [c.title], None => [] }, sources()) ++ [(griefCard(5, 35.0)).title, birthCard().title]
+  ++ map(\c. c.title, captainCatalogue())
 
 -- The birth council (D-71): the captain's lever, with what each policy costs in people and mass.
 export pure func birthCouncil() -> Card = birthCard()
@@ -565,13 +592,119 @@ pure func pickWeighted(seed: int, key: string, xs: [(Card, int)]) -> Option[Card
   }
 }
 
+-- ------------------------------------------------------------------ the captain's years (D-209)
+
+-- Mark, 2026-12-17: "WE shoud lhave card events for captain aging etc". Canon: 100 years is the
+-- captain's lifespan (design-decisions 2026-10-04 item 4; voyage-life-loop §5), the captain's death
+-- ends the run (premise-and-loop: the spire's reset), and when the captain dies the ship chooses a
+-- successor whom the captain's legacy shapes (design-decisions 2025-12-06, "Captain Succession
+-- Exists"). The captain's portrait has four life stages, 0/20/40/60 years after Sol (ages 30, 50, 70,
+-- 90; design-decisions 2026-10-03). Three kinds of card, every number Design:
+--   a milestone   at the ages the portrait changes: 50, 70 and 90, once each (the counselor)
+--   the successor from 60, and again 20 years on if no one is named (the counselor)
+--   health        from 75, every 8 years: sight, then memory, then the heart (the medic)
+-- Each option binds what the other cards bind (people, trust, stocks) and the free mass; naming a
+-- successor is recorded (Life.successor) and the run's ending names them. No card moves a clock or
+-- the end age: the captain's years stay canon's hundred.
+pure func captainAgeAt(l: Life, year: int) -> float = l.captainAge0 + intToFloat(year)
+
+pure func seenYear(l: Life, id: string) -> Option[int] = match find(\x. x.id == id, l.seen) { Some(x) => Some(x.year), None => None }
+
+pure func dueAfter(l: Life, id: string, year: int, gap: int) -> bool = match seenYear(l, id) { Some(y) => year - y >= gap, None => true }
+
+-- Who a successor id names, as the cards and the ending say it.
+export pure func successorName(l: Life, who: string) -> string =
+  if who == "apprentice" then "a ship-born apprentice the captain trained"
+  else if who == "vote" then "whoever the ship's vote chooses"
+  else match featuredBy(l, who) { Some(f) => "${f.name}, the ${f.role}", None => "the ${who}" }
+
+-- The ending's words for who follows the captain (empty when no successor was named, or before D-209).
+export pure func successorLine(l: Life) -> string =
+  if l.successor == "" then "" else if l.successor == "whoever the ship's vote chooses" then " The ship votes for the next captain, as the captain asked."
+  else " The captain named a successor: ${l.successor}."
+
+pure func milestoneCard(age: int) -> Card = {
+  id: "captain_age_${show(age)}",
+  title: "The captain turns ${show(age)}",
+  brief: if age == 50 then "Twenty years since Sol. The Commons wants to mark the captain's fiftieth birthday, and the ship-born are asking what a birthday at Sol was like."
+    else if age == 70 then "The captain is seventy. Few of the founders remember a younger captain; most of the ship-born have never known another."
+    else "The captain is ninety. The charter gave the captain a hundred years; the ship is counting the last ten.",
+  speaker: "counselor",
+  words: if age == 50 then "Fifty, Captain. The ship wants to mark it. How you mark it is what they will remember."
+    else if age == 70 then "Seventy. People are asking whether you will speak to them, or whether we simply carry on."
+    else "Ninety, Captain. Everyone aboard knows what the charter says. They are waiting to see what you do with the years left.",
+  options: [
+    { id: "commons_feast", label: "A feast in the Commons", summary: "The whole ship eats together; the gardens pay for it.", bind: { bind0() | lift: ["all"], liftBy: 120, speaker: 5, garden: 0.0 - 0.04 } },
+    { id: "archive_testament", label: "Record a testament for the Archive", summary: "The captain's account of the voyage so far, kept for those who come after.", bind: { bind0() | lift: ["archive", "founders"], liftBy: 100, archive: 0.04 } },
+    { id: "work_on", label: "Mark it on watch, and work on", summary: "A word on the bridge and back to the watch.", bind: { bind0() | lift: ["engineering", "navigation"], liftBy: 100, sour: ["habitation"], sourBy: 100, speaker: 0 - 5 } }
+  ]
+}
+
+pure func successorCard(l: Life) -> Card = {
+  id: "captain_successor",
+  title: "Who comes after the captain",
+  brief: "The charter gives the captain a hundred years. When they end the ship will choose a new captain, and the councils are asking who the captain means to prepare.",
+  speaker: "counselor",
+  words: "People are asking who comes after you. If you name no one, they will choose for themselves. Some would rather you chose.",
+  options: [
+    { id: "name_pilot", label: "Name ${speakerName(l, "pilot")}, the pilot, and train them", summary: "The pilot learns the captain's work at the captain's side.", bind: { bind0() | lift: ["navigation"], liftBy: 200, sour: ["engineering", "maintenance"], sourBy: 120, successor: "pilot" } },
+    { id: "train_apprentice", label: "Train a ship-born apprentice", summary: "Someone born aboard, who never saw Earth, learns to command.", bind: { bind0() | lift: ["shipborn"], liftBy: 200, sour: ["founders"], sourBy: 150, successor: "apprentice" } },
+    { id: "leave_to_vote", label: "Leave it to the ship's vote", summary: "The captain names no one; the ship will choose when the time comes.", bind: { bind0() | lift: ["all"], liftBy: 60, speaker: 0 - 5, successor: "vote" } }
+  ]
+}
+
+pure func healthCard(l: Life, age: float) -> Card {
+  let what = if age < 83.0 then "sight" else if age < 91.0 then "memory" else "heart";
+  {
+    id: "captain_health",
+    title: if what == "sight" then "The captain's sight" else if what == "memory" then "The captain's memory" else "The captain's heart",
+    brief: if what == "sight" then "The captain's eyes are failing: the chart's small figures, faces at the far end of the Commons. The medic has noticed, and so have others."
+      else if what == "memory" then "Twice this month the captain asked for a report already given. The medic has noticed, and so have others."
+      else "The medic hears an uneven beat in the captain's heart. It may be nothing for years; it may not.",
+    speaker: "medic",
+    words: if what == "sight" then "Your eyes are going, Captain. I can build you better instruments, or you can lean on the Archive. Either way, people have seen it."
+      else if what == "memory" then "You asked me the same thing twice today. I would rather we decided together what to do about it."
+      else "Your heart is not keeping time. I want to tell you what I can do, and what it would cost the ship.",
+    options: [
+      { id: "build_care", label: "Build the captain's care into the infirmary", summary: "Instruments and a ward, made from the drive's mass.", bind: { bind0() | lift: ["infirmary"], liftBy: 150, speaker: 5, massKg: 400.0 } },
+      { id: "archive_watch", label: "Let the Archive keep the captain's watch", summary: "The Archive reads the logs and figures to the captain; the pilots see its hand on the bridge.", bind: { bind0() | sour: ["navigation"], sourBy: 150, archive: 0.04 } },
+      { id: "carry_on", label: "Tell no one, and carry on", summary: "The captain asks the medic to keep it quiet.", bind: { bind0() | sour: ["all"], sourBy: 80, speaker: 0 - 10 } }
+    ]
+  }
+}
+
+-- The captain's card due at a year step, if any (Life.ageing): a milestone first, then the successor,
+-- then health. Each keeps its own spacing; none waits for the library's pacing.
+pure func captainCard(l: Life, year: int) -> Option[Card] =
+  if not l.ageing then None else {
+    let age = captainAgeAt(l, year);
+    match find(\m. age >= intToFloat(m) && seenYear(l, "captain_age_${show(m)}") == None, captainMilestones()) {
+      Some(m) => Some(milestoneCard(m)),
+      None => if l.successor == "" && age >= 60.0 && dueAfter(l, "captain_successor", year, 20) then Some(successorCard(l))
+        else if age >= 75.0 && dueAfter(l, "captain_health", year, 8) then Some(healthCard(l, age))
+        else None
+    }
+  }
+
+-- For the tests: the captain's card a year step would raise, before the other cards.
+export pure func captainCardAt(l: Life, year: int) -> Option[Card] = captainCard(l, year)
+
+-- The ages a milestone card marks (the portrait's stages after the first; Design).
+export pure func captainMilestones() -> [int] = [50, 70, 90]
+
+-- Every captain card, for the corpus and the tests (the health card at each of its three ages).
+export pure func captainCatalogue() -> [Card] = {
+  let l = newLifeWith(1, true, true, 30.0);
+  map(milestoneCard, captainMilestones()) ++ [successorCard(l), healthCard(l, 75.0), healthCard(l, 83.0), healthCard(l, 91.0)]
+}
+
 -- The card due at a year step, if any: the mutiny warning first, the birth council at year 2 and
 -- every 20 years after, then a card the ship's state raises (stateCard), else one of the library's
 -- events when its time has come.
 pure func dueCard(l: Life, ctx: Ctx, year: int) -> Option[Card] =
   if not l.warned && unrestMilli(l.pop) >= 350 then Some(warningCard(l.pop))
   else if year == 2 || (year > 2 && (year - 2) % 20 == 0) then Some(birthCard())
-  else match stateCard(l, ctx, year) {
+  else match (match captainCard(l, year) { Some(c) => Some(c), None => stateCard(l, ctx, year) }) {
   Some(c) => Some(c),
   None => if year < l.nextCardYear then None
   else {
@@ -664,7 +797,7 @@ export pure func yearTick(l: Life, ctx: Ctx, year: int) -> Tick =
 -- decision does), with its options' badges bound to the ship as it is now. No option moves a
 -- clock or the free mass at once: the crew's business goes on while the ship flies.
 pure func effectOf(b: Bind) -> DilemmaEffect = {
-  shipYearsDelta: 0.0, massKgDelta: 0.0, waterDelta: b.water, gardenDelta: b.garden, archiveTrustDelta: b.archive,
+  shipYearsDelta: 0.0, massKgDelta: 0.0 - b.massKg, waterDelta: b.water, gardenDelta: b.garden, archiveTrustDelta: b.archive,
   cohesionDelta: 0.0, signalIntelDelta: 0.0, calibrationDelta: 0.0, setSlotA: None, setSlotB: None,
   triggerDispute: false, clearDispute: false
 }
@@ -688,7 +821,7 @@ export pure func answerCard(l: Life, optionId: string) -> Life = match l.card {
     Some(o) => {
       let p = applyBind(l.pop, o.bind, "${c.id}:${o.id}:${show(l.pop.year)}");
       let fs = map(\f. if f.role == c.speaker then { f | trust: clampI(0, 100, f.trust + o.bind.speaker) } else f, l.featured);
-      { l | pop: p, featured: fs, card: None }
+      { l | pop: p, featured: fs, card: None, successor: if o.bind.successor == "" then l.successor else successorName(l, o.bind.successor) }
     }
   }
 }

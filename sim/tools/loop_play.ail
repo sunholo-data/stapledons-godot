@@ -547,9 +547,9 @@ pure func withRecord(s: Setup, runFile: Option[string]) -> Setup = match runFile
   Some(text) => match decodeRun(text) {
     Ok(r) => {
       let h = match setupFor(r.setupId) { Some(x) => x, None => s };
-      { h | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators, surveyRules: r.surveyRules, hopSpeeds: r.hopSpeeds, chartFinds: r.chartFinds, destRank: r.destRank }
+      { h | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators, surveyRules: r.surveyRules, hopSpeeds: r.hopSpeeds, chartFinds: r.chartFinds, destRank: r.destRank, sweepCards: r.sweepCards }
     },
-    Err(_) => { s | universe: legacyUniverse(), life: false, beacons: false, hotRadiators: true, surveyRules: 0, hopSpeeds: false, chartFinds: false, destRank: legacyDestRank() }
+    Err(_) => { s | universe: legacyUniverse(), life: false, beacons: false, hotRadiators: true, surveyRules: 0, hopSpeeds: false, chartFinds: false, destRank: legacyDestRank(), sweepCards: false }
   }
 }
 

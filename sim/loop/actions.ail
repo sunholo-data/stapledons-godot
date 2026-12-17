@@ -1013,19 +1013,25 @@ export pure func sweepReasons(s: GameState, p: SweepPlan) -> [string] =
   ["sweep every FGK star the catalogue holds within ${thousandsText(p.preset.radiusLy)} ly: ${thousandsText(p.stars.fgk)} stars (no worlds known there)${measuredWords(p.stars)}",
    "hover ${formatFixed(holeRadiusM(p.dl) / auM(), 1)} AU from the hole on each star's focal line; hops of ${formatFixed(p.hopAu, 3)} AU at ${formatFixed(p.preset.beta, 3)} c, ${thousandsText(p.tourAu)} AU in all (nearest neighbour, estimated)",
    "each star: 10 min to settle (Design); its habitable zone found and its gases read in under a second (no corona)",
-   "keeps only worlds that show industrial gases; night lights and radio need a single look (g)"]
+   if s.setup.sweepCards then "a general scan, minds first: keeps every world showing makers' gases (CF4, CFC-11) and the living worlds (oxygen, a red edge) within 100 ly; counts every living world it reads; night lights and radio need a single look (g)"
+   else "keeps only worlds that show industrial gases; night lights and radio need a single look (g)"]
+  ++ (if s.setup.sweepCards then ["a crew card pauses the sweep: answering it goes on; the card also offers to stop the sweep there"] else [])
   ++ (if p.done > 0.0 then ["already swept ${formatFixed(100.0 * p.done, 0)} %: the rest"] else [])
   ++ map(\q. presetLine(q), map(\pr. sweepPlanOf(s, pr), sweepPresets()))
   ++ ["a find is a candidate: a single look (g) at it confirms"]
+
+pure func leftPct(x: float) -> string = if x > 0.0 && x < 0.095 then "${formatFixed(100.0 * x, 1)}%" else "${formatFixed(100.0 * x, 0)}%"
 
 pure func measuredWords(c: CatalogueStars) -> string =
   if c.measured <= 0.0 then "" else if c.measured >= c.fgk then "; every one measured by Gaia and the older surveys"
   else "; ${thousandsText(c.measured)} measured by Gaia and the older surveys, the rest beyond 326 ly from the disc model"
 
+-- D-209: a sweep stopped part-way is offered as itself, going on: "Continue the sweep (98% left, 55.6 y)".
 pure func sweepAction(s: GameState, p: SweepPlan) -> Action = {
   key: p.preset.key,
   kind: "deepsurvey",
-  label: "Deep survey through the hole: ${thousandsText(p.preset.radiusLy)} ly at ${formatFixed(p.preset.beta, 3)} c",
+  label: if s.setup.sweepCards && p.done > 0.0 && any(\w. w.lensAt == s.at && w.radiusLy == p.preset.radiusLy && w.done > 0.0, s.sweeps) then "Continue the sweep (${leftPct(1.0 - p.done)} left, ${formatFixed(p.cost.shipYears, 1)} y)"
+    else "Deep survey through the hole: ${thousandsText(p.preset.radiusLy)} ly at ${formatFixed(p.preset.beta, 3)} c",
   target: holeId(),
   choice: "",
   cost: p.cost,

@@ -76,6 +76,13 @@ export pure func kernelVersion() -> string = "loop-kernel-0.1.0"
 --                  technosignature first, then the ship's chance of minds now, then of life now, then
 --                  nearest. "kind": minds, life, the habitable zone, each nearest first, the order every
 --                  run recorded before it has (no "dest_rank" in its header) and replays with, as played
+--   sweepCards     D-209 (Mark, 2026-12-17): true, the hole's sweep is a general scan (it reads life
+--                  as well as makers: makers' worlds and the living worlds within 100 ly go on the
+--                  chart, every living world is counted, all teach the estimate), a crew card
+--                  pauses it (answering resumes it; the card offers to stop it there), its progress
+--                  is shown, and the captain's ageing raises crew cards (life.captainCard). A run
+--                  recorded before D-209 has no "sweep_cards" in its header (false) and replays with
+--                  the D-196 sweep (gases only, stopped by a card) and no ageing cards, as played
 --   opening        §1.7 (D-192): "hole", canon's opening: the run begins at emergence from the
 --                  rogue black hole a few light-years out, the ship is thrown towards Earth, and
 --                  Earth's clock is N, the years to the hole's pass (sim/loop/hole.ail); or "sol",
@@ -107,6 +114,7 @@ export type Setup = {
   hopSpeeds: bool,
   chartFinds: bool,
   destRank: string,
+  sweepCards: bool,
   opening: string,
   difficulty: string,
   stars: string
@@ -127,6 +135,7 @@ export pure func defaultSetup() -> Setup = {
   hopSpeeds: true,
   chartFinds: true,
   destRank: "interest",
+  sweepCards: true,
   opening: "sol",
   difficulty: "",
   stars: "embedded"
@@ -166,6 +175,7 @@ pure func holeSetupOf(prefix: string, d: string, n: float) -> Setup = {
   hopSpeeds: true,
   chartFinds: true,
   destRank: "interest",
+  sweepCards: true,
   opening: "hole",
   difficulty: d,
   stars: "embedded"

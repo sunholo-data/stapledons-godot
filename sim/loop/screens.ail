@@ -980,13 +980,20 @@ export pure func nowItems(v: View, sel: int) -> [HomeItem] = {
 -- afford the Design speed, Gs, then Gf), G2 at the hole.
 export pure func surveyDefault(v: View) -> string = {
   let ks = map(\a. a.key, filter(\a. a.kind == "deepsurvey", v.actions))
-  match find(\k. any(\x. x == k, ks), ["G", "Gs", "Gf", "G2"]) { Some(k) => k, None => match ks { k :: _ => k, [] => "" } }
+  let going = map(\a. a.key, filter(isContinuing, v.actions))
+  match find(\k. any(\x. x == k, going), ["G2", "G3", "G1"]) {
+    Some(k) => k,
+    None => match find(\k. any(\x. x == k, ks), ["G", "Gs", "Gf", "G2"]) { Some(k) => k, None => match ks { k :: _ => k, [] => "" } }
+  }
 }
+-- D-209: a sweep stopped part-way is offered going on (actions.sweepAction); the bar says so.
+pure func isContinuing(a: Action) -> bool = a.kind == "deepsurvey" && startsWith(a.label, "Continue the sweep")
 pure func surveyItems(v: View) -> [HomeItem] = {
   let k = surveyDefault(v)
   match find(\a. a.key == k, v.actions) {
     None => [],
-    Some(a) => [{ key: "G", label: "deep survey", short: "survey", group: "LOOK", action: k }]
+    Some(a) => if isContinuing(a) then [{ key: "G", label: "continue the sweep${substring(a.label, 18, length(chars(a.label)))}", short: "continue sweep", group: "LOOK", action: k }]
+      else [{ key: "G", label: "deep survey", short: "survey", group: "LOOK", action: k }]
   }
 }
 
@@ -1648,6 +1655,7 @@ pure func eventMark(e: Event) -> [Span] = match e.kind {
   "stare" => [sp(Dim, "… "), tx(e.title)],
   "study" => [sp(Good, "⌕ "), tx(e.title)],
   "lens" => [sp(Light, "◉ "), tx(e.title)],
+  "sweep" => [sp(Light, "◉ "), sp(Strong, e.title)] ++ (if e.text == "" then [] else [sp(Dim, ": "), tx(e.text)]),
   "signal" => [sp(Warn, "◆ "), sp(Strong, e.title)],
   "chart" => [sp(Ship, "▶ "), tx(e.title)],
   "ending" => [sp(Bad, "■ "), sp(Strong, e.title)],

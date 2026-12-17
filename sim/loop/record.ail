@@ -19,7 +19,9 @@ module stapledons/sim/loop/record
 -- speed's in every game. A header without "chart_finds" was recorded before loop-real-chart M5 and
 -- replays with no find put on the chart (Setup.chartFinds false: no `@` key offered). A header without
 -- "dest_rank" was recorded before the chart ranked its destinations by interest (Mark, 2026-12-17) and
--- replays with them by kind, then nearest (Setup.destRank "kind"). A header without "stars" was played on the
+-- replays with them by kind, then nearest (Setup.destRank "kind"). A header without "sweep_cards" was
+-- recorded before D-209 and replays with the D-196 sweep (gases only, a card stops it) and no ageing
+-- cards (Setup.sweepCards false). A header without "stars" was played on the
 -- embedded stars (sim/loop/stars.ail); "stars":"reach-100pc" on the measured catalogue
 -- (loop-real-chart M1, sim/loop/catalogue.ail), which the FS entry reads and hands to replayRunIn.
 
@@ -39,7 +41,7 @@ import stapledons/sim/data/presets (allPresets)
 -- this input's voice (step.voiceFor), recorded so a replay hears them again offline (D-7); an
 -- offline line is never recorded (the kernel rebuilds it).
 export type Input = { key: string, note: Option[string], ask: Option[string], reply: Option[string], via: Option[string] }
-export type Run = { seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, hotRadiators: bool, surveyRules: int, hopSpeeds: bool, chartFinds: bool, destRank: string, stars: string, inputs: [Input] }
+export type Run = { seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, hotRadiators: bool, surveyRules: int, hopSpeeds: bool, chartFinds: bool, destRank: string, sweepCards: bool, stars: string, inputs: [Input] }
 export type Replayed = { state: GameState, events: [Event], refusals: [Refusal] }
 
 export pure func input(key: string) -> Input = { key: key, note: None, ask: None, reply: None, via: None }
@@ -74,7 +76,7 @@ export pure func legacyDestRank() -> string = "kind"
 
 -- The legacy universe is written as no universe, so a run recorded before the modes is still the
 -- same file when the session writes it again.
-pure func headerOf(seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, hotRadiators: bool, surveyRules: int, hopSpeeds: bool, chartFinds: bool, destRank: string, stars: string) -> string =
+pure func headerOf(seed: int, kernel: string, setupId: string, universe: string, life: bool, beacons: bool, hotRadiators: bool, surveyRules: int, hopSpeeds: bool, chartFinds: bool, destRank: string, sweepCards: bool, stars: string) -> string =
   encode(jo([kv("kind", js("header")), kv("seed", jint(seed)), kv("kernel", js(kernel)), kv("setup", js(setupId))] ++
     (if universe == legacyUniverse() then [] else [kv("universe", js(universe))]) ++
     (if life then [kv("life", jb(true))] else []) ++
@@ -84,9 +86,10 @@ pure func headerOf(seed: int, kernel: string, setupId: string, universe: string,
     (if hopSpeeds then [kv("hop_speeds", jb(true))] else []) ++
     (if chartFinds then [kv("chart_finds", jb(true))] else []) ++
     (if destRank == legacyDestRank() then [] else [kv("dest_rank", js(destRank))]) ++
+    (if sweepCards then [kv("sweep_cards", jb(true))] else []) ++
     (if stars == embeddedId() then [] else [kv("stars", js(stars))])))
 
-export pure func headerLine(seed: int, setup: Setup) -> string = headerOf(seed, kernelVersion(), setup.setupId, setup.universe, setup.life, setup.beacons, setup.hotRadiators, setup.surveyRules, setup.hopSpeeds, setup.chartFinds, setup.destRank, setup.stars)
+export pure func headerLine(seed: int, setup: Setup) -> string = headerOf(seed, kernelVersion(), setup.setupId, setup.universe, setup.life, setup.beacons, setup.hotRadiators, setup.surveyRules, setup.hopSpeeds, setup.chartFinds, setup.destRank, setup.sweepCards, setup.stars)
 
 export pure func inputLine(i: Input) -> string =
   encode(jo([kv("kind", js("input")), kv("key", js(i.key))] ++ (match i.note { Some(n) => [kv("note", js(n))], None => [] }) ++
@@ -94,7 +97,7 @@ export pure func inputLine(i: Input) -> string =
     (match replyOf(i) { Some(r) => [kv("reply", js(r.text)), kv("via", js(r.via))], None => [] })))
 
 export pure func encodeRun(r: Run) -> string {
-  let header = headerOf(r.seed, r.kernel, r.setupId, r.universe, r.life, r.beacons, r.hotRadiators, r.surveyRules, r.hopSpeeds, r.chartFinds, r.destRank, r.stars);
+  let header = headerOf(r.seed, r.kernel, r.setupId, r.universe, r.life, r.beacons, r.hotRadiators, r.surveyRules, r.hopSpeeds, r.chartFinds, r.destRank, r.sweepCards, r.stars);
   "${join("\n", header :: map(inputLine, r.inputs))}\n"
 }
 
@@ -130,7 +133,7 @@ export pure func decodeRun(text: string) -> Result[Run, string] {
               life: getBool(hj, "life") == Some(true), beacons: getBool(hj, "beacons") == Some(true),
               hotRadiators: getBool(hj, "no_hot_radiators") != Some(true),
               surveyRules: match getInt(hj, "survey_rules") { Some(n) => n, None => 0 },
-              hopSpeeds: getBool(hj, "hop_speeds") == Some(true), chartFinds: getBool(hj, "chart_finds") == Some(true),
+              hopSpeeds: getBool(hj, "hop_speeds") == Some(true), chartFinds: getBool(hj, "chart_finds") == Some(true), sweepCards: getBool(hj, "sweep_cards") == Some(true),
               destRank: match getString(hj, "dest_rank") { Some(d) => d, None => legacyDestRank() }, stars: match getString(hj, "stars") { Some(c) => c, None => embeddedId() }, inputs: ins }),
             Err(e) => Err(e)
           },
@@ -157,7 +160,7 @@ export pure func replayRun(r: Run) -> Result[Replayed, string] = replayRunIn(r, 
 export pure func replayRunIn(r: Run, cat: Catalogue) -> Result[Replayed, string] =
   if r.stars != cat.id then Err("the run was played on the ${r.stars} star catalogue, not ${cat.id}")
   else match setupFor(r.setupId) {
-    Some(setup) => Ok(replayIn(r.seed, { setup | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators, surveyRules: r.surveyRules, hopSpeeds: r.hopSpeeds, chartFinds: r.chartFinds, destRank: r.destRank }, cat, r.inputs)),
+    Some(setup) => Ok(replayIn(r.seed, { setup | universe: r.universe, life: r.life, beacons: r.beacons, hotRadiators: r.hotRadiators, surveyRules: r.surveyRules, hopSpeeds: r.hopSpeeds, chartFinds: r.chartFinds, destRank: r.destRank, sweepCards: r.sweepCards }, cat, r.inputs)),
     None => Err("unknown setup ${r.setupId}")
   }
 

@@ -94,7 +94,11 @@ export type LensLook = { world: string, lensAt: string, lens: string, earthYears
 -- A blind sweep of the hole's catalogue stars (D-196): where (lensAt), how far out (radiusLy) and
 -- how much of it is done (the fraction of the sky's longitude swept; a crew card stops one part-way);
 -- checked: the stars it has looked at so far, found: the worlds it kept (D-200: the absences teach).
-export type SweepDone = { lensAt: string, radiusLy: float, done: float, checked: float, found: [string] }
+-- signs (D-209, a general sweep): every living world it read, counted by the signs it showed (truth
+-- Sweep.signs), kept or not; lifeChecked: the stars among `checked` whose life the sweep could read
+-- (the measured catalogue's; beyond its edge the disc model draws only makers, so a star there that
+-- shows nothing says nothing of life). Both empty before D-209.
+export type SweepDone = { lensAt: string, radiusLy: float, done: float, checked: float, found: [string], signs: [(string, float)], lifeChecked: float }
 
 export type GameState = {
   seed: int,

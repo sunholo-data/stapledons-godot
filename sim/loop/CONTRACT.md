@@ -48,6 +48,7 @@ game imports allow-listed; each rule has a control that must trip it.
 | `beacons` | bool | Beacons (loop-lab §1.6): a beacon aimed at the star the ship rests at is heard there (see "Beacons"). On in `standard`; the run header records it |
 | `chartFinds` | bool | loop-real-chart M5: any find may be put on the chart (key `@<world>`, see "The finds and the chart"). On in every setup; the run header records it as `"chart_finds":true`, and a header without it (every run before M5) replays with no `@` offered |
 | `destRank` | string | How the chart ranks the worlds it offers as `1`..`n` (Mark, 2026-12-17). `interest` (every setup): the interest order (see "The interest order"). `kind`: minds, then life, then the habitable zone, each nearest first. The run header records `"dest_rank":"interest"`; a header without it (every run before) replays with `kind`, as played |
+| `sweepCards` | bool | D-209: the hole's sweep is a general scan that a crew card pauses (see "The deep survey", *D-209*), and the captain's ageing raises crew cards (see "The captain's years"). On in every setup; the run header records it as `"sweep_cards":true`, and a header without it (every run before D-209) replays with the D-196 sweep and no ageing cards |
 
 The kernel reads no file: stars are embedded (`sim/loop/stars.ail`), so `newGame` needs nothing
 else.
@@ -362,8 +363,36 @@ counts worlds only; a crew card stops a sweep part-way (its share of the mass is
 costs only the rest; a wider sweep's progress covers a narrower one. Events: `deep_survey` at the
 start and at the end ("The sweep is done" or "The sweep stops", with what it found).
 
+*D-209* (Mark, 2026-12-17; `Setup.sweepCards`, every new game). The sweep is a general scan, minds
+first: it reads every sign its settle reads (oxygen or oxygen with methane, a red edge, CF4, CFC-11;
+never the planet alone, never radio). Every world showing makers' gases is a find with all its
+records (its technosignatures join the radio ledger, as before); a living world is a find when it is
+within `truth.sweepLifeChartLy` of the hole (100 ly, Design), and every living world read is counted
+by the signs it showed (`SweepDone.signs`). Where life is common that is thousands (seed 7, select:
+13,423 living worlds within 300 ly, 537 of them within 100 ly), more than a chart or a step can carry
+as beliefs, so the rest are counted, not charted. Over the measured catalogue every star whose worlds
+can ever hold life is populated (`lab_source.lifePossible`); beyond the catalogue's edge the far field
+holds only makers, so a sweep's living worlds are the catalogue's (326 ly of Sol). The galaxy estimate
+learns from all of it (`SweepEvidence.general`, `signs`, `kept`): each makers' find by its own records,
+each counted living world by η · (its signs' rows shown, the others' absent, no gas), a null among the
+stars whose life it could read (the measured catalogue's, `SweepDone.lifeChecked`) by 1 − η · (1 − Π over
+the signs of (1 − row)), and a null beyond the catalogue's edge, where the disc model draws only makers,
+by the gas row alone (D-200's reading; `SweepEvidence.signNulls`, `nulls`); the gas row faded as D-201; the
+charted sweep worlds are not also learned as census worlds. A crew card **pauses** the sweep: the ship is
+at the card (`decision`) and the card gets one more option, last, id `stop_sweep:<key>` (the preset it
+paused, e.g. `stop_sweep:G2`; `step.pausedSweepOf` reads it back, so the pause lives in the card and the
+state holds nothing more), "Stop the sweep here (N% swept)", whose badges say what it keeps and leaves.
+Answering the card any other way resumes the sweep at once for the share left, at the cost left (the
+same step; it may pause again at the next card). Taking `stop_sweep:<key>` ends the sweep there and leaves
+the card waiting without that option; the stopped sweep is then offered as `G<n>` labelled "Continue
+the sweep (98% left, 55.6 y)". Its events are kind `sweep` (the start, "Sweep paused · 2% · 55.6 y to
+go", "The sweep resumes · …", "The sweep stops here", "The sweep is done", "The sweep ends at N%"),
+each with its result line: the share swept and the finds by kind, minds (makers' gases) first, then
+life, for the part and for the whole sweep. Its yearly marks read "sweep 12% · 49.8 y to go". The
+length and the cost are D-196's (D-209 item 3: not rebalanced). Checked by `loop-test sweepGeneral`.
+
 **In the TUI.** The bar shows one `[G] survey` in the ◉ LOOK group (its key opens the default: `G` at a
-star, `G2` at the hole), and the Plans list shows that default with its totals. `G` opens the card on the Plans panel as `g` does (nothing steps): the
+star, `G2` at the hole; D-209: a stopped sweep first, as `[G] continue the sweep (98% left, 55.6 y)`), and the Plans list shows that default with its totals. `G` opens the card on the Plans panel as `g` does (nothing steps): the
 reasons, every preset's costs, and at the hole `[1][2][3] preset (now G2)`; `1` to `3` switch
 preset, `y` or Enter takes it, `x` or Esc backs out. On the Chart a world with technosignature
 records carries `◆ makers? candidate · CF4, CFC-11` (or `confirmed`) under its row.
@@ -409,6 +438,23 @@ passes the Sun") and `ChronicleView.fate` (Option[`FateView`]) says what became 
 (the hidden pass distance, revealed), `kick` (Earth's velocity change over its orbital speed,
 observe encounter.earthKickFraction), `chaotic` (a pass within 3 AU) and `lines`. Every ending of
 canon's opening reveals the fate (`atN` false: the pass came after the voyage).
+
+## The captain's years (D-209)
+
+Canon: 100 years is the captain's lifespan, the captain's death ends the run, and the ship chooses
+a successor the captain's legacy shapes (stapledons-design design-decisions 2025-12-06 and
+2026-10-04; premise-and-loop). With `Setup.sweepCards` and ship life on, the captain's age raises
+crew cards (`life.captainCard`, every number Design), before the state's and the library's cards and
+after the mutiny warning and the birth council:
+
+| Card | When | Speaker | Options |
+|---|---|---|---|
+| The captain turns 50 / 70 / 90 | the year step the age is reached (the portrait's stages), once each | the counselor | a feast in the Commons (all +, garden −4 %), a testament for the Archive (archive and founders +, Archive trust +4 %), mark it on watch and work on (engineering and navigation +, habitation −, counselor −5) |
+| Who comes after the captain | from 60, again 20 years on while no one is named | the counselor | name the pilot and train them (navigation +, engineering and maintenance −), train a ship-born apprentice (ship-born +, founders −), leave it to the ship's vote (all +, counselor −5) |
+| The captain's sight / memory / heart | from 75, every 8 years (sight until 83, memory until 91, then the heart) | the medic | build the captain's care into the infirmary (400 kg of free mass, infirmary +, medic +5), let the Archive keep the captain's watch (navigation −, Archive trust +4 %), tell no one and carry on (all −, medic −10) |
+
+Each option's badges say what it does before the key (D-21). None moves a clock or the end age. A
+named successor is kept (`Life.successor`), and when the captain dies the ending's text names them.
 
 ## Endings (limits)
 
@@ -660,8 +706,10 @@ NDJSON. Line 1 is the header, then one line per input:
 A header with `"life":true` was played with ship life; a header without it replays without, so a
 run recorded before L2 replays unchanged (`loop-test lifeOffReplays`). Likewise `"beacons":true`
 (loop-lab §1.6; `loop-test beaconsOffReplays`), `"chart_finds":true` (loop-real-chart M5: without
-it no `@` key is offered; `loop-test chartFinds`) and `"dest_rank":"interest"` (without it the chart
-ranks its destinations by kind, then nearest, and the finds list opens on *kind*; `loop-test destRank`).
+it no `@` key is offered; `loop-test chartFinds`), `"dest_rank":"interest"` (without it the chart
+ranks its destinations by kind, then nearest, and the finds list opens on *kind*; `loop-test destRank`),
+and `"sweep_cards":true` (D-209: without it the hole's sweep is D-196's and the captain's years raise
+no cards; `loop-test sweepGeneral`, `captainCards`).
 
 Notes are never passed to `step`; a run replays identically with or without them. The header's
 `universe` is the setup's mode; a header without one was recorded before the universe modes and
